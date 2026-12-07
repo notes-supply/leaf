@@ -48,6 +48,7 @@ import { floorShown } from "./floor.ts";
 import { updateFx } from "./fx.ts";
 import { offerHome } from "./home/offer.ts";
 import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
+import { stepMapCard } from "./map-press.ts";
 import { countryFar } from "./map/country.ts";
 import { opening } from "./opened.ts";
 import { firstGround } from "./opening.ts";
@@ -64,14 +65,14 @@ import { NO_LESSONS, type Nudge, stepLessons } from "./teach.ts";
 import { cancel, keepAim } from "./tools.ts";
 import { initBoard } from "./ui/board.ts";
 import { followCards, initCard, keepCardBeside, refreshCard } from "./ui/card.ts";
+import { coversMoved, shows } from "./ui/covers.ts";
 import { initDock, refreshDock } from "./ui/dock.ts";
 import { initHud, myYard, refreshHud, sheetFloor } from "./ui/hud.ts";
 import { letters } from "./ui/letter.ts";
 import { feed, initNotes, tickNotes } from "./ui/notes.ts";
 import { initPanels, panelHooks, refreshPanel } from "./ui/panels.ts";
 import { $ } from "./ui/parts.ts";
-import { stepPlace } from "./ui/place-card.ts";
-import { rungHooks, shows } from "./ui/rungs.ts";
+import { rungHooks } from "./ui/rungs.ts";
 import { startSettings } from "./ui/settings.ts";
 import { viewHooks } from "./ui/views.ts";
 import { rememberView } from "./view-choice.ts";
@@ -107,6 +108,8 @@ const MEASURED = ["top", "side", "books", "dock", "hand", "track", "visit", "stu
  * it again.
  */
 function measure(): void {
+  // What stands over the map is read again when next asked (`ui/covers.ts`).
+  coversMoved();
   const root = document.documentElement.style;
   const top = $("top").getBoundingClientRect();
   root.setProperty("--toph", `${Math.round(top.bottom)}px`);
@@ -115,6 +118,9 @@ function measure(): void {
   // alone, whichever stands fixed down the side. What stands beside it keeps clear of it.
   const column = [$("side"), $("books")].find((e) => getComputedStyle(e).position === "fixed") ?? $("books");
   root.setProperty("--sidew", `${Math.round(window.innerWidth - column.getBoundingClientRect().left)}px`);
+  // Where the way out and the gear end: a sheet at the foot that runs under them, the books stepped back, stops there.
+  const corner = [...$("corner").children].map((e) => e.getBoundingClientRect().bottom);
+  root.setProperty("--cornerb", `${Math.round(Math.max(0, ...corner))}px`);
   const dock = $("dock").getBoundingClientRect();
   root.setProperty("--dockh", `${Math.round(dock.height)}px`);
   // The line over the dock is as wide as it: unrounded, so that their edges meet.
@@ -311,8 +317,8 @@ function paceDrawing(frame: (now: number, dt: number) => void, art: Art): void {
     // What a frame does after it is drawn is its own work too, counted by part (`spent.ts`): your yards and the yard's round, then the far map's made ahead.
     // A yard on its site waiting for its country: the gate's word, and you out into the country once its land outside is in.
     stepComing();
-    // A drive a place's card started: the card goes once you are there (`ui/place-card.ts`).
-    stepPlace();
+    // A place's card on the map: what it says now, beside its place as the map moves (`map-press.ts`).
+    stepMapCard();
     lap("round");
     // What the far map makes once (its pictures, the capital's names), and with the trap called the first far picture, made ahead in one share of the frame's time: never in the frame that first shows them.
     // One budget with the floor's painting ahead (`aheadUntil`): what is left of it, and never less than its own least.

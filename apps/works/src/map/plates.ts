@@ -121,17 +121,22 @@ export function clearOf(
   avoid: readonly Bounds[],
   drawn: readonly Bounds[] = [],
 ): Foot | null {
-  const free = (f: Foot): boolean => ![...avoid, ...drawn].some((a) => meet(a, boxAt(f, w, px)));
-  const feet = [{ x: p.x, y: p.y }, ...(p.alts ?? [])].map((f) => ({ x: f.x + dx, y: f.y + dy }));
-  const first = feet[0] ?? { x: p.x + dx, y: p.y + dy };
-  const clear = feet.find(free);
-  if (clear !== undefined) return clear;
+  const hitAt = (f: Foot): Bounds | undefined => {
+    const b = boxAt(f, w, px);
+    return avoid.find((a) => meet(a, b)) ?? drawn.find((a) => meet(a, b));
+  };
+  const first = { x: p.x + dx, y: p.y + dy };
+  if (hitAt(first) === undefined) return first;
+  for (const f of p.alts ?? []) {
+    const at = { x: f.x + dx, y: f.y + dy };
+    if (hitAt(at) === undefined) return at;
+  }
   // Aside out of what it meets, the shorter way, where that is clear of the plates drawn before it.
-  const hit = [...avoid, ...drawn].find((a) => meet(a, boxAt(first, w, px)));
+  const hit = hitAt(first);
   if (hit === undefined) return first;
   const [left, right] = [hit.x0 - (first.x + w / 2 + 2 * px), hit.x1 - (first.x - w / 2 - 2 * px)];
   const aside = { x: first.x + (Math.abs(left) < Math.abs(right) ? left : right), y: first.y };
-  return free(aside) ? aside : null;
+  return hitAt(aside) === undefined ? aside : null;
 }
 
 /** A plate's picture, by what it says, gold or cream, and its letters' pixels: made once and kept while few are. */
@@ -152,11 +157,29 @@ export function platePicture(text: string, gold: boolean, px: number): HTMLCanva
   return c;
 }
 
+/** Where each placed plate is drawn (`clearOf`), by the placing, kept with what it was worked out for: the view and what it keeps clear of. */
+const DRAWN = new WeakMap<readonly Placed[], { readonly key: string; readonly feet: readonly (Foot | null)[] }>();
+/** How many times the plates' places on the screen have been worked out (`drawPlaced`): a test's count. */
+export const plateWork = { feet: 0 };
+
+/** Where the plates placed are drawn, the picture's corner at (`dx`, `dy`), clear of `avoid` and of each other; none for one left off. */
+function feetOf(placed: readonly Placed[], px: number, dx: number, dy: number, avoid: readonly Bounds[]) {
+  plateWork.feet++;
+  const drawn: Bounds[] = [];
+  return placed.map((p) => {
+    const w = platePicture(p.text, p.gold, px).width;
+    const at = avoid.length === 0 ? { x: dx + p.x, y: dy + p.y } : clearOf(p, w, px, dx, dy, avoid, drawn);
+    if (at !== null) drawn.push(boxAt(at, w, px));
+    return at;
+  });
+}
+
 /**
  * The plates placed on a picture (`placePlates`), drawn over what is drawn there so far, the picture's
  * corner at (`dx`, `dy`) on the screen: over the carts and the people far out, so a name is always read
  * (`map/markers.ts`); clear of what must not be covered (`avoid`, the screen's pixels: you, your trap,
- * the interface over the map, `clearOf`).
+ * the interface over the map, `clearOf`). Where each goes is worked out when the view or what it keeps
+ * clear of changes, and drawn from that each frame.
  */
 export function drawPlaced(
   g: Pen,
@@ -166,14 +189,16 @@ export function drawPlaced(
   dy: number,
   avoid: readonly Bounds[] = [],
 ): void {
-  const drawn: Bounds[] = [];
-  for (const p of placed) {
+  const key = `${px}|${dx}|${dy}|${avoid.map((a) => `${a.x0},${a.y0},${a.x1},${a.y1}`).join(";")}`;
+  const had = DRAWN.get(placed);
+  const feet = had?.key === key ? had.feet : feetOf(placed, px, dx, dy, avoid);
+  if (had?.feet !== feet) DRAWN.set(placed, { key, feet });
+  placed.forEach((p, i) => {
+    const at = feet[i];
+    if (at === null || at === undefined) return;
     const pic = platePicture(p.text, p.gold, px);
-    const at = avoid.length === 0 ? { x: dx + p.x, y: dy + p.y } : clearOf(p, pic.width, px, dx, dy, avoid, drawn);
-    if (at === null) continue;
-    drawn.push(boxAt(at, pic.width, px));
     g.pic(pic, Math.round(at.x - pic.width / 2), Math.round(at.y - pic.height));
-  }
+  });
 }
 
 /** Writes the plates that fit on a canvas, the ones that matter most first; `px` screen pixels to a pixel of the letters. */

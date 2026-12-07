@@ -396,6 +396,11 @@ export class CountryFar {
     };
   }
 
+  /** A place pressed on the map as the map has it now: a site's mark, holder and name read again, as the claims it hears change them. */
+  placeNow(place: MapPlace): MapPlace {
+    return place.is === "town" ? place : this.#sitePlace(place.site);
+  }
+
   /** A site as a press on the map finds it: how it is marked, who holds it, and its name where it has one. */
   #sitePlace(p: Parcel): MapPlace {
     return {

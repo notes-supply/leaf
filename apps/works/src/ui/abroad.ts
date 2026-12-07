@@ -13,7 +13,7 @@
  * site that holds your yard, the offer to take it there (`home/here.ts`); and the people nearest you,
  * each a press to look at them, as a visit shows the yard's owner.
  */
-import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
+import { close as closeCards, shown as cardUp } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { CORAL } from "@sequoia-leaf/kit/palette.ts";
 import { faceFor, facesCame } from "@sequoia-leaf/kit/skin.ts";
@@ -128,7 +128,6 @@ export function trapPlace(o: Out): TrapPlace {
 
 /** How the trap is, in words: what its button does and says where you stand (`tip`), and how it is going (null where nothing is to say). */
 export function trapWords(o: Out): { button: string; busy: boolean; state: string | null; tip: string } {
-  const t = o.abroad.trap;
   const waits = o.trapWaitsAt;
   // Where it waits for you, under the button's words while it comes and waits: "At Quillon's gate".
   const at = waits === null ? null : `At ${waits}`;
@@ -148,7 +147,7 @@ export function trapWords(o: Out): { button: string; busy: boolean; state: strin
       return {
         button: "Get down",
         busy: false,
-        state: ridingWords(t, o.trip.left),
+        state: ridingWords(o),
         tip: "It draws up, and you get down beside it.",
       };
     case "down":
@@ -159,11 +158,24 @@ export function trapWords(o: Out): { button: string; busy: boolean; state: strin
   }
 }
 
-/** How the trap is while you are up in it: standing, driven, or driven to a place you chose, with how far is left (`left`, tiles; none where it cannot be known). */
-function ridingWords(t: Out["abroad"]["trap"], left: number | null): string {
+/**
+ * How far is left of a drive to a place you chose, in tiles, while the bar says it ("973 tiles left"):
+ * up in the trap as it goes, on a trip (`Out.trip`); none at any other time. A place's mark stays on the
+ * map for as long (`ui/place-card.ts`): the one condition, read by both.
+ */
+export function tilesLeftSaid(o: Pick<Out, "abroad" | "trip">): number | null {
+  const t = o.abroad.trap;
+  if (o.abroad.phase !== "riding" || t === null || t.settingOff || t.speed <= 0) return null;
+  return o.trip.left;
+}
+
+/** How the trap is while you are up in it: standing, driven, or driven to a place you chose, with how far is left (none where it cannot be known). */
+function ridingWords(o: Out): string {
+  const t = o.abroad.trap;
   // Its way being looked for (`figure/asking.ts`): a moment, said as setting off.
   if (t?.settingOff === true) return "Setting off";
   if (t === null || t.speed <= 0) return "In the trap";
+  const left = tilesLeftSaid(o);
   return left === null ? "Driving" : `${wayWords(Math.max(1, left))} left`;
 }
 
@@ -252,7 +264,9 @@ export function abroadBar(asks: AbroadAsks): () => void {
     document.body.classList.toggle("abroad", away);
     if (!away) return;
     setTool(null);
-    closeCards();
+    // The yard's cards go; the map's (a place's) is not the walk's, and stays.
+    const up = cardUp();
+    if (up === null || !outHooks.mapCard(up.ref)) closeCards();
     asks.closePanel();
     S.nudge = null;
     S.brought = null;

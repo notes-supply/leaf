@@ -11,31 +11,47 @@
  *
  * While the card is up its place is marked on the map (`map/pressed.ts`), and the card stands beside the
  * place and its name on the side with the most room, clear of the interface (`ui/covers.ts`); on a phone
- * a sheet along the foot, the map moved so the place shows above it (`map-press.ts`). The card goes when
- * the rung changes, or a press lands elsewhere; through a drive it started it stays, till you are there.
+ * a sheet along the foot, the map moved so the place shows above it (`map-press.ts`).
+ *
+ * The card is the map's, not the walk's (the owner's call): nothing you do moving lets it go. It goes on
+ * a press elsewhere (that place's card) or on bare land, as the rung changes, on Escape, and as its own
+ * way there is taken: the drive setting off. It follows its place as the map moves, and goes once its
+ * place has left the screen. The place stays marked through the drive to it for as long as the bar says
+ * how far is left of that drive (`tilesLeftSaid`). What it says is made again when that changes: the
+ * claims the map hears, how far it is, what its button would do.
  */
 import { type DepositName, townNames } from "@sequoia-leaf/country";
 import { item, ITEM_INFO, outpostRefusal, yardsOf } from "@sequoia-leaf/factory";
-import { type Action, close, type Description, pick, register, watch } from "@sequoia-leaf/kit/card.ts";
-import type { Box } from "@sequoia-leaf/kit/place.ts";
+import {
+  type Action,
+  canvasCard,
+  close,
+  type Description,
+  moveCard,
+  pick,
+  refresh,
+  register,
+  watch,
+} from "@sequoia-leaf/kit/card.ts";
+import type { Box, Keep } from "@sequoia-leaf/kit/place.ts";
 import type { Parcel, Plan, Region } from "@sequoia-leaf/land";
 
-import { HOME_WALK, type Out, out, outHooks } from "../figure/out.ts";
+import { HOME_WALK, type HomeWay, type Out, out, outHooks } from "../figure/out.ts";
 import { offering as homeOffer } from "../home/offer.ts";
 import type { MapPlace } from "../map/country.ts";
-import { markPlace } from "../map/pressed.ts";
+import { markPlaces } from "../map/pressed.ts";
 import { fromCountry, toCountry } from "../origin.ts";
 import { thingsOf } from "../outposts/card.ts";
 import { offerOutpost } from "../outposts/offer.ts";
 import { roadTilesTo, wayWords } from "../places.ts";
 import { S } from "../state.ts";
 import { wander } from "../wander.ts";
-import { offering as hereOffer } from "./abroad.ts";
+import { offering as hereOffer, tilesLeftSaid } from "./abroad.ts";
 import { coverBoxes } from "./covers.ts";
 import { rungHooks } from "./rungs.ts";
 
-/** What the card reads of you out in the country (`Out`): the region, where you are, and whether you are out of your own fence. */
-export type Going = Pick<Out, "region" | "outside"> & { readonly abroad: Pick<Out["abroad"], "place"> };
+/** What the card reads of you out in the country (`Out`): the region, where you are, where Home is, and what going somewhere would do (`wayTo`). */
+export type Going = Pick<Out, "region" | "wayTo" | "homeAt"> & { readonly abroad: Pick<Out["abroad"], "place"> };
 
 /** What the page does as a card's drive sets off: the view takes hold of you (`map-press.ts`, the camera's). */
 export const placeHooks: { setOff: () => void } = { setOff: () => undefined };
@@ -53,14 +69,23 @@ const TOWN_KINDS: Readonly<Record<string, string>> = {
   open: "A town in open country",
 };
 
-/** The place the card shows and the region it is read from, whether a drive it started is under way, the towns' names, and whether the cards know the kind. */
+/**
+ * The place the card shows, as the map has it now, and the region it is read from; where it stood on the
+ * screen when the card was last placed beside it, how the card is placed (`Keep`), and what the card says
+ * (`print`). The drive its button set off (its place, and the trip's `leg`), marked while the bar says how
+ * far is left of it; the places marked now. The towns' names, and whether the cards know the kind.
+ */
 const held: {
   place: MapPlace | null;
   region: Region | null;
-  driving: boolean;
+  at: Box | null;
+  keep: Keep;
+  print: string;
+  drive: { readonly place: MapPlace; readonly leg: number } | null;
+  marked: string;
   names: ReadonlyMap<number, string> | null;
   told: boolean;
-} = { place: null, region: null, driving: false, names: null, told: false };
+} = { place: null, region: null, at: null, keep: {}, print: "", drive: null, marked: "", names: null, told: false };
 
 /** A thing's name as the rules say it. */
 const named = (d: DepositName): string => ITEM_INFO[item(d)]?.name ?? d;
@@ -89,27 +114,48 @@ function doorOf(plan: Plan, place: MapPlace): { x: number; y: number } | null {
   return { x: at.x * 16 + 8, y: at.y * 16 + 8 };
 }
 
-/** The card's first button: go there (walked when near, driven when far, as Home), with how far it is; none where you are not out. */
+/** Why a way there is off where you are, in words: what `home` would not do now (`HomeWay`). */
+const OFF: Readonly<Record<Exclude<HomeWay, "walk" | "drive">, string>> = {
+  inside: "Walk out of your gate first: the trap does not come into your yard.",
+  coming: "The trap is coming: wait till you are up in it.",
+  up: "You are getting up into the trap.",
+  down: "You are getting down from the trap.",
+  fenced: "The trap cannot come into this yard: walk out of it first.",
+};
+
+/** Where going to a place sends you, in the page's pixels: your home's gate as Home has it, else the place's door. */
+const sentTo = (o: Pick<Out, "homeAt">, place: MapPlace, door: { x: number; y: number }) =>
+  yours(place) ? o.homeAt() : fromCountry(door.x, door.y);
+
+/**
+ * The card's first button: go there as Home does (`Out.home`), with how far it is; none where you are
+ * not out. Its words say what the press does now (`Out.wayTo`): walked, driven, or off, and why.
+ */
 function goThere(o: Going | null, place: MapPlace): Action | null {
   const door = o === null ? null : doorOf(o.region.layout, place);
   if (o === null || door === null) return null;
   const at = toCountry(o.abroad.place.x, o.abroad.place.y);
   const town = place.is === "town" ? place.town : place.site.town;
   const tiles = roadTilesTo(o.region, at, door, town);
-  const walk = Math.hypot(door.x - at.x, door.y - at.y) / 16 <= HOME_WALK;
-  // Inside your own fence nothing comes for you (`Out.home`): you walk out of your gate first.
-  const inside = !o.outside;
-  const how = walk ? "Walk there" : "Drive there";
+  const way = o.wayTo(sentTo(o, place, door));
+  // Off, it says what it would be once it can: driven while the trap comes for you, else as near or far.
+  const near = Math.hypot(door.x - at.x, door.y - at.y) / 16 <= HOME_WALK;
+  const walks = way === "walk" || (near && way !== "drive" && way !== "coming" && way !== "up");
+  const how = walks ? "Walk there" : "Drive there";
+  if (way !== "walk" && way !== "drive") {
+    const label = way === "inside" ? `${how} from your gate` : `${how}: ${wayWords(tiles)}`;
+    return { label, look: "wood sm", off: true, about: OFF[way], on: () => undefined };
+  }
   return {
     // The one number the card exists to give, in the button's own words.
-    label: inside ? `${how} from your gate` : `${how}: ${wayWords(tiles)}`,
+    label: `${how}: ${wayWords(tiles)}`,
     look: "wood sm",
-    ...(inside ? { off: true, about: "Walk out of your gate first: the trap does not come into your yard." } : {}),
     on: () => {
-      // The card stays up through the drive it started, till you are there (`stepPlace`).
-      held.driving = true;
-      if (yours(place)) out()?.home(undefined, tiles);
-      else out()?.home(fromCountry(door.x, door.y), tiles);
+      const go = out();
+      if (go === null || go.home(yours(place) ? undefined : sentTo(go, place, door), tiles) === null) return;
+      // The drive setting off closes the card; its place stays marked while the bar says how far is left of it.
+      held.drive = { place, leg: go.trip.leg };
+      close();
       // The view goes with you as you set off, wherever the card had moved it (`map-press.ts`).
       placeHooks.setOff();
     },
@@ -198,13 +244,13 @@ export function placeCard(plan: Plan, place: MapPlace, o: Going | null): Descrip
 const refOf = (place: MapPlace): string =>
   `${KIND}:${place.is === "town" ? `town-${place.town}` : `site-${place.site.n}`}`;
 
-/** The card's place forgotten: nothing marked, no drive kept. */
+/** The card's place forgotten: its mark goes, but for a drive its button set off (`remark`). */
 function forget(): void {
-  Object.assign(held, { place: null, driving: false });
-  markPlace(null, null);
+  Object.assign(held, { place: null, at: null, print: "" });
+  remark(out());
 }
 
-/** The card kind told the cards once, with what puts the card and its mark away: the card closed (a press elsewhere), the rung changed (not in its own drive). */
+/** The card kind told the cards once, with what puts the card away: closed (a press elsewhere, Escape), the rung changed. */
 function tell(): void {
   if (held.told) return;
   held.told = true;
@@ -218,10 +264,18 @@ function tell(): void {
     if (held.place !== null && pinned !== refOf(held.place)) forget();
   });
   rungHooks.stepped = () => {
-    if (held.place !== null && !held.driving) close();
+    if (held.place !== null) close();
   };
-  // Through the drive it started, the card rides along with you (`Out.step` lets other cards go as you move).
-  outHooks.rides = (ref) => held.driving && held.place !== null && ref === refOf(held.place);
+  // The map's card, not the walk's: nothing you do moving lets it go (`Out.step`, crossing the fence).
+  outHooks.mapCard = (ref) => ref.startsWith(`${KIND}:`);
+}
+
+/** The places marked on the map (`markPlaces`, worked out again only when they change). */
+function mark(places: readonly MapPlace[]): void {
+  const refs = places.map(refOf).join(" ");
+  if (refs === held.marked) return;
+  held.marked = refs;
+  markPlaces(held.region, places);
 }
 
 /**
@@ -241,15 +295,54 @@ export function showPlace(
     return false;
   }
   tell();
-  Object.assign(held, { place, region, driving: false });
-  markPlace(region, place);
+  const keep = { clear, foot: true };
+  Object.assign(held, { place, region, at: box, keep, print: printOf(region.layout, place) });
+  remark(out());
   // Beside the place on the side with most room, clear of the interface; on a phone a sheet at the foot (`Keep`).
-  return pick(refOf(place), box.x, box.y, box.w, box.h, { clear, foot: true });
+  return pick(refOf(place), box.x, box.y, box.w, box.h, keep);
 }
 
-/** A frame: a drive the card started has ended (you are there, or it was called off): the card goes. */
-export function stepPlace(): void {
-  if (!held.driving) return;
-  const left = out()?.trip.left ?? null;
-  if (left === null || left < 1) close();
+/** What the card says, in a line: made again when this changes. */
+const printOf = (plan: Plan, place: MapPlace): string => JSON.stringify(placeCard(plan, place, out()));
+
+/** The place whose card is up, if any. */
+export const placeShown = (): MapPlace | null => held.place;
+
+/**
+ * A frame, with the card's place as the map has it now (`now`; none with no card up): what the card says
+ * made again where it changed, and the mark: the card's place, else the place a drive its button set off
+ * goes to, while the bar says how far is left of that drive.
+ */
+export function stepPlace(now: MapPlace | null): void {
+  const o = out();
+  const d = held.drive;
+  if (d !== null && (o === null || o.trip.leg !== d.leg || o.trip.left === null)) held.drive = null;
+  const region = held.region;
+  if (held.place !== null && now !== null && region !== null) {
+    held.place = now;
+    const print = printOf(region.layout, now);
+    if (print !== held.print) {
+      held.print = print;
+      refresh();
+    }
+  }
+  remark(o);
+}
+
+/** The places marked: the card's, and the place a drive its button set off goes to, while the bar says how far is left of that drive. */
+function remark(o: Out | null): void {
+  const driven = held.drive !== null && o !== null && tilesLeftSaid(o) !== null ? held.drive.place : null;
+  const card = held.place;
+  mark([
+    ...(card === null ? [] : [card]),
+    ...(driven === null || (card !== null && refOf(card) === refOf(driven)) ? [] : [driven]),
+  ]);
+}
+
+/** The card's place stands at `box` on the screen now (CSS pixels): the card is placed beside it again, only where it has moved. */
+export function followPlace(box: Box): void {
+  const a = held.at;
+  if (held.place === null || (a !== null && a.x === box.x && a.y === box.y && a.w === box.w && a.h === box.h)) return;
+  held.at = box;
+  moveCard(canvasCard, { ...box, keep: held.keep });
 }

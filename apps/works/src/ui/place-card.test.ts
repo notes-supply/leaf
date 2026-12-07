@@ -5,12 +5,22 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { create, LAND } from "@sequoia-leaf/factory";
+import { create, LAND, type Solid } from "@sequoia-leaf/factory";
 import type { Parcel } from "@sequoia-leaf/land";
 
 import { testCountry } from "../../test/country.ts";
+import { type HomeWay, Out } from "../figure/out.ts";
+import type { MapPlace } from "../map/country.ts";
+import { fromCountry, toCountry } from "../origin.ts";
 import { S } from "../state.ts";
-import { placeCard } from "./place-card.ts";
+import { type Going, placeCard } from "./place-card.ts";
+
+const OPEN: Solid = { version: () => 0, at: () => null };
+
+/** Steps `me` at 60 frames a second until `done`, or `most` seconds. */
+function run(me: Out, done: () => boolean, most = 20): void {
+  for (let k = 0; k < most * 60 && !done(); k++) me.step(1 / 60);
+}
 
 const was = S.home;
 afterEach(() => {
@@ -99,9 +109,61 @@ describe("the card's first button", () => {
     // You 300 tiles west of the capital's square.
     const at = { x: (capital.x - 300) * 16 + 8, y: capital.y * 16 + 8 };
     const town = { is: "town", town: 0 } as const;
-    const out = placeCard(plan, town, { region, outside: true, abroad: { place: at } }).actions?.[0];
-    const inside = placeCard(plan, town, { region, outside: false, abroad: { place: at } }).actions?.[0];
+    const you = (way: HomeWay): Going => ({ region, wayTo: () => way, homeAt: () => at, abroad: { place: at } });
+    const out = placeCard(plan, town, you("drive")).actions?.[0];
+    const inside = placeCard(plan, town, you("inside")).actions?.[0];
     expect([out?.label, out?.off ?? false]).toEqual(["Drive there: 300 tiles", false]);
     expect([inside?.label, inside?.off]).toEqual(["Drive there from your gate", true]);
+  });
+
+  test("says what a press does now, as Home does it: walked near, driven far and in the trap, off while the trap comes, you get up or down, or inside your fence", () => {
+    const y = create({ seed: 4, tier: 4 });
+    const door = { x: y.land.depot[0] * 16 + 8, y: (y.land.depot[1] + 2) * 16 + 3 };
+    const me = new Out(testCountry(), OPEN, () => y, door);
+    me.put(me.solids.outside());
+    const plan = me.region.layout;
+    // A site of the capital's 20 tiles east of you, and the capital, far.
+    const here = toCountry(me.abroad.place.x, me.abroad.place.y);
+    const [tx, ty] = [Math.floor(here.x / 16) + 20, Math.floor(here.y / 16)];
+    const near = {
+      is: "site",
+      site: { ...site(5, 0), x: tx - 2, y: ty - 2, gate: { x: tx, y: ty }, cut: { x: tx, y: ty } },
+      look: "taken",
+      holder: "Quillon",
+      name: "Ash Lea",
+    } as const;
+    const far = { is: "town", town: 0 } as const;
+    /** The button's words, whether it is off and why, and what Home's press does there (only where the button is off: it does nothing). */
+    const button = (place: MapPlace): string => {
+      const a = placeCard(plan, place, me).actions?.[0];
+      if (a === undefined) return "none";
+      return `${(a.label ?? "").split(":")[0]}${a.off === true ? ` | off: ${a.about}` : ""}`;
+    };
+    const sentTo = (place: MapPlace) => {
+      const d = place.is === "town" ? plan.towns[0] : place.site.gate;
+      return fromCountry((d?.x ?? 0) * 16 + 8, (d?.y ?? 0) * 16 + 8);
+    };
+    expect([button(near), button(far)]).toEqual(["Walk there", "Drive there"]);
+    expect(me.wayTo(sentTo(near))).toBe("walk");
+    me.call();
+    expect(button(far)).toBe("Drive there | off: The trap is coming: wait till you are up in it.");
+    expect(me.home(sentTo(far), 1)).toBeNull();
+    run(me, () => me.abroad.phase === "up");
+    expect(button(near)).toBe("Drive there | off: You are getting up into the trap.");
+    expect(me.home(sentTo(near), 1)).toBeNull();
+    run(me, () => me.abroad.phase === "riding");
+    // Up in the trap, near is driven too: the words follow the press.
+    expect(button(near)).toBe("Drive there");
+    expect(me.home(sentTo(near), 20)).toBe("drive");
+    me.call();
+    expect(button(far)).toBe("Drive there | off: You are getting down from the trap.");
+    expect(me.home(sentTo(far), 1)).toBeNull();
+    run(me, () => me.abroad.phase === "foot");
+    // Inside your own fence: from your gate, off.
+    me.put(door);
+    expect(button(far)).toBe(
+      "Drive there from your gate | off: Walk out of your gate first: the trap does not come into your yard.",
+    );
+    expect(me.home(sentTo(far), 1)).toBeNull();
   });
 });

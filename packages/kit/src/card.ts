@@ -38,7 +38,7 @@ import {
   saidOf,
   thingOf,
 } from "./face.ts";
-import { followSize, placeFloating, placeSheet, putAt, sameBox, type Shown, shownOf, spotOf } from "./floating.ts";
+import { followSize, placeFloating, placeSheet, putAt, sameBox, spotOf } from "./floating.ts";
 import { drawInto } from "./into.ts";
 import { fitHead, length, sheetScreen } from "./measure.ts";
 import { beside, type Box, type Keep, type Side } from "./place.ts";
@@ -590,15 +590,14 @@ export const close = (from: object | null = null): void => deck.close(from);
 export const back = (): boolean => deck.back();
 /** The card is drawn again from a fresh description: the thing has changed. Under a held mouse button, once it lifts. */
 export const refresh: () => void = unheld(() => deck.refresh());
-/** The thing whose card is up, whether it is pinned, and where it stands (a sheet or not: for a game that moves what is under a sheet). */
-export const shown = (): { ref: Ref; pinned: boolean; at: Shown | null } | null => {
+/** The thing whose card is up, and whether it is pinned. */
+export const shown = (): { ref: Ref; pinned: boolean } | null => {
   const ref = deck.shown();
-  return ref === null || !deck.open ? null : { ref, pinned: deck.open.pinned, at: shownOf(page.node) };
+  return ref === null || !deck.open ? null : { ref, pinned: deck.open.pinned };
 };
 /** Whether an element is on the card that is up. */
 export const onCard = (target: EventTarget | null): boolean =>
   target instanceof Node && (page.node?.contains(target) ?? false);
-
 /** How the last card was asked for, by the last pointer down: for a card a game pins by itself. */
 export const lastVia = (): Via => page.via;
 /** The small picture of a thing: its icon and name, linked, so every list of things looks and behaves alike. */

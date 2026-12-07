@@ -34,7 +34,7 @@ import { callTrap, outside as outOfGate } from "./figure/out.ts";
 import { byNewWalk, halt, steerYou, stepYou, walkTo, you } from "./figure/you.ts";
 import { aimOf } from "./hand.ts";
 import { WORKS_KEYS, type WorksAction } from "./keymap.ts";
-import { zoomToRung } from "./ladder.ts";
+import { atMap, zoomToRung } from "./ladder.ts";
 import { pressedMap } from "./map-press.ts";
 import { pinched, wheeled } from "./pinch.ts";
 import { isWhole } from "./plans.ts";
@@ -370,11 +370,16 @@ function pressed(e: PointerEvent, canvas: InputSurface, life: Scope): void {
 
 /**
  * Whether one finger drawn over the ground steers you rather than moving the view: with nothing in
- * hand and the interface up, by the new walk, at a near step or up in the trap. Further out a drag
- * looks about the map, and with a tool in hand, in a visit or with today's walk it moves the view.
+ * hand and the interface up, by the new walk, at a near step, or up in the trap at the rungs it is
+ * driven at (the Site rung and nearer). Further out a drag looks about the map, at the Town and Country
+ * rungs in the trap too (`atMap`), and with a tool in hand, in a visit or with today's walk it moves the view.
  */
 const steering = (): boolean =>
-  byNewWalk() && S.hand.is === "idle" && !isBare() && !S.visiting && (S.view.z >= 1 || pressingNow() === "riding");
+  byNewWalk() &&
+  S.hand.is === "idle" &&
+  !isBare() &&
+  !S.visiting &&
+  (S.view.z >= 1 || (pressingNow() === "riding" && !atMap()));
 
 /**
  * The way held this frame: the walking keys', else a finger's on the ground (`figure/finger.ts`), as

@@ -5,7 +5,8 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { placeClear, shows } from "./rungs.ts";
+import { shows } from "./covers.ts";
+import { placeClear } from "./rungs.ts";
 
 /** The card, 300 wide, its bottom at `bottom`. */
 const card = (bottom: number) => ({ top: 80, right: 310, bottom });

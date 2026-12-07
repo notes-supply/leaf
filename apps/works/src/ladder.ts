@@ -16,6 +16,16 @@ const screen = (): [number, number] => {
   return [Math.round(window.innerWidth * dpr), Math.round(window.innerHeight * dpr)];
 };
 
+/**
+ * Whether the view is a map, at the Town or Country rung: a press there shows what is under it on a
+ * card and never moves you (`map-press.ts`), and a finger's drag looks about the map, never steering
+ * (`input.ts`). The rung a trap is driven at (the Site rung) and nearer are not.
+ */
+export const atMap = (): boolean => {
+  const r = rungNow();
+  return r === "town" || r === "country";
+};
+
 /** The middle of what the interface leaves clear on the screen, CSS pixels: where `look` puts what it looks at. */
 export const clearMiddle = (): Pt => ({
   x: (inset.left + window.innerWidth - inset.right) / 2,

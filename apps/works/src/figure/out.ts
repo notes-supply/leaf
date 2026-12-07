@@ -112,6 +112,12 @@ const SILL = 24;
 const GATE_NEAR = 48;
 /** How near your own gate Home walks you, in tiles; further, it calls the trap and drives you. */
 export const HOME_WALK = 48;
+/**
+ * What Home, or a place's way there, does from where you are (`Out.wayTo`): walks you, drives you, or
+ * nothing: inside your own fence, while the trap comes, as you get up or down, or inside a fence the
+ * trap cannot come to.
+ */
+export type HomeWay = "walk" | "drive" | "inside" | "coming" | "up" | "down" | "fenced";
 /** Where the page keeps that you were last out of your gate, on this device. */
 const LEFT_OUT = "works.abroad.v1";
 
@@ -249,16 +255,31 @@ export class Out {
     return how;
   }
 
+  /**
+   * What `home` does from where you are now, sent to `to`: walked there, driven there, or nothing, and
+   * why (`HomeWay`). The one rule: `home` follows it, and a button that goes there says it.
+   */
+  wayTo(to: Place): HomeWay {
+    const [p, at] = [this.abroad.phase, this.abroad.place];
+    if (this.solids.inside(at)) return "inside";
+    if (p === "riding") return this.abroad.drawingUp ? "down" : "drive";
+    if (p === "coming" || p === "up" || p === "down") return p;
+    // The trap waiting for you (at the gate of the yard you stand in): you walk to it, and once up it drives you there.
+    if (p === "waiting") return this.abroad.waitsAt === null ? "coming" : "drive";
+    if (Math.hypot(at.x - to.x, at.y - to.y) / 16 <= HOME_WALK) return "walk";
+    // Inside a neighbour's fence the trap is called to its gate; a fence with none, it cannot come.
+    return this.solids.trap.at(at.x, at.y) === INSIDE && this.solids.gateFor(at) === null ? "fenced" : "drive";
+  }
+
   #goHome(to: Place): "walk" | "drive" | null {
     this.#sent = null;
     this.#toDoor = false;
-    const [p, at] = [this.abroad.phase, this.abroad.place];
-    if (this.solids.inside(at)) return null;
+    const how = this.wayTo(to);
+    if (how !== "walk" && how !== "drive") return null;
+    const p = this.abroad.phase;
     if (p === "riding") return this.abroad.tap(to) ? "drive" : null;
-    if (!walking(p)) return null;
-    // The trap waiting for you (at the gate of the yard you stand in): you walk to it, and once up it drives you to the place chosen.
     if (p === "waiting") this.#homeward = this.#toTrap() ? to : null;
-    else if (Math.hypot(at.x - to.x, at.y - to.y) / 16 <= HOME_WALK) return this.abroad.tap(to) ? "walk" : null;
+    else if (how === "walk") return this.abroad.tap(to) ? "walk" : null;
     else this.#homeward = this.call() === false ? null : to;
     return this.#homeward === null ? null : "drive";
   }
@@ -493,13 +514,9 @@ export class Out {
     // a frame that made no progress on a way still walked is not one.
     if (this.abroad.phase === "riding" || !this.abroad.figure.going) this.#stopped();
     const card = shown();
-    const pinned = card?.pinned ? card.ref : null;
-    // A card lets go as you move, but one that rides along with you (a place's card through its drive).
-    if (
-      lettingGo(this.#card, pinned, this.abroad.place, t !== null && t.speed > 0) &&
-      !(pinned !== null && outHooks.rides(pinned))
-    )
-      closeCard();
+    // A card lets go as you move; the map's (a place's) is not the walk's, and nothing you do moving lets it go.
+    const pinned = card?.pinned && !outHooks.mapCard(card.ref) ? card.ref : null;
+    if (lettingGo(this.#card, pinned, this.abroad.place, t !== null && t.speed > 0)) closeCard();
     outHooks.stepped();
     this.crowd.step(dt, this.abroad.place);
     this.trip.step(this.abroad.place);
@@ -656,14 +673,14 @@ export const outHooks: {
   short: (at: Place, words: string) => void;
   /** You walked on into Guild Town's doorway: back to the town, by its gate. */
   toTown: () => void;
-  /** Whether a card pinned (by what it is about) rides along with you: a place's card through the drive it started (`ui/place-card.ts`). */
-  rides: (ref: string) => boolean;
+  /** Whether a card pinned (by what it is about) is the map's, not the walk's: a place's (`ui/place-card.ts`), which no moving of yours lets go. */
+  mapCard: (ref: string) => boolean;
 } = {
   crossed: () => {},
   stepped: () => {},
   short: () => {},
   toTown: () => {},
-  rides: () => false,
+  mapCard: () => false,
 };
 
 /**

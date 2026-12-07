@@ -13,6 +13,7 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { setTool } from "../tools.ts";
 import type { Rung } from "../zoom.ts";
+import { coversMoved, shows } from "./covers.ts";
 import { outlineKey } from "./outline-key.ts";
 import { button } from "./parts.ts";
 
@@ -72,6 +73,8 @@ export function tellRung(r: Rung | null): void {
   const was = beyondYard();
   if (r !== shown.rung) rungHooks.stepped();
   shown.rung = r;
+  // What stands over the map changes with the rung (the bar, the key, the yard's building stepping back).
+  coversMoved();
   // Stepping back, the building puts down what was in hand, as going out of the gate does (`abroad.ts`); coming back in picks nothing up.
   if (beyondYard() && !was) setTool(null);
   if (bar.nav === null || bar.back === null) return;
@@ -120,16 +123,6 @@ export function placeClear(card: Box | null, h: number, tall: number, floor: num
     : `left: ${Math.round(card.right + CLEAR)}px; top: ${Math.round(card.top)}px; transform: none`;
 }
 
-/** What of an element tells whether it shows. */
-interface Panel {
-  readonly hidden: boolean | string;
-  getClientRects(): { readonly length: number };
-}
-
-/** Whether an element shows: not hidden, laid out, and not made invisible by its own style or its parents' (`visibility`: the far rungs, a page with no yard). */
-export const shows = <E extends Panel>(e: E | null, visibility: (e: E) => string): e is E =>
-  e !== null && e.hidden === false && e.getClientRects().length > 0 && visibility(e) !== "hidden";
-
 /** An element's visibility as its style and its parents' make it. */
 const styled = (e: Element): string => getComputedStyle(e).visibility;
 
@@ -163,6 +156,8 @@ export function rungBar(): () => void {
   scope().on(window, "resize", () => {
     if (bar.nav !== null) keepClear(bar.nav);
   });
+  // The yard's building fades out and back as the rung changes (`index.html`): once a fade ends, what covers the map is read again.
+  for (const kind of ["transitionend", "transitioncancel"]) scope().on(document, kind, coversMoved);
   return () => {
     tellRung(rungHooks.now());
     if (bar.nav !== null) keepClear(bar.nav);

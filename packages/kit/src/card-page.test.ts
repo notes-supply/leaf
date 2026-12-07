@@ -4,9 +4,21 @@
  */
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
-import { canvasCard, close, deck, moveCard, pick, pinnedBeside, point, refresh, register, surface } from "./card.ts";
+import {
+  canvasCard,
+  close,
+  deck,
+  moveCard,
+  pick,
+  pinnedBeside,
+  point,
+  refresh,
+  register,
+  shown as cardUp,
+  surface,
+} from "./card.ts";
 import { el } from "./dom.ts";
-import { aPage, type Part } from "./standin.ts";
+import { aPage, Part } from "./standin.ts";
 
 /** The window the card is placed in: 1280 by 800, where a finger's card is no sheet. */
 const WINDOW = { innerWidth: 1280, innerHeight: 800, matchMedia: () => ({ matches: false }) };
@@ -199,5 +211,19 @@ describe("a card drawn again", () => {
     refresh();
     expect(document.activeElement?.getAttribute("data-focus")).toBe("in-3");
     expect(card.contains(document.activeElement)).toBe(false);
+  });
+});
+
+describe("the card that is up", () => {
+  test("asked for each frame, reads nothing of the page's layout", () => {
+    const page = shown.page;
+    if (!page) throw new Error("no page");
+    register("gauge", () => ({ name: "Gauge" }));
+    pick("gauge:1", 600, 300, 32, 32);
+    const reads = spyOn(Part.prototype, "getBoundingClientRect");
+    reads.mockClear();
+    for (let i = 0; i < 60; i++) expect(cardUp()).toEqual({ ref: "gauge:1", pinned: true });
+    expect(reads).toHaveBeenCalledTimes(0);
+    reads.mockRestore();
   });
 });

@@ -23,18 +23,6 @@ export const spotOf = (at: Box | object): Box | null => {
   return isBox(at) ? at : null;
 };
 
-/** Where a card stands on the page, and whether it is a sheet. */
-export interface Shown {
-  readonly box: Box;
-  readonly sheet: boolean;
-}
-
-/** Where a card's element stands, and whether it is a sheet; none for none. */
-export function shownOf(node: HTMLElement | null): Shown | null {
-  const box = node === null ? null : spotOf(node);
-  return node === null || box === null ? null : { box, sheet: node.classList.contains("sheet") };
-}
-
 export function putAt(box: HTMLElement, x: number, y: number, most: number, tall: number): void {
   writePlace(box, `translate(${x}px, ${y}px)`, most, tall);
 }

@@ -2004,6 +2004,20 @@
           width: calc(100% - var(--side));
           max-height: min(72vh, calc(100dvh - var(--floor) - var(--sheet-top, 0px) - var(--u) * 2));
         }
+        /*
+         * Out of the gate and beyond the yard's rungs the books step back: the column is the way out and
+         * the gear under the top bar, and a sheet at the foot runs edge to edge, its words inside the
+         * safe area, never up over them (`--cornerb`, where they end: `main.ts`).
+         */
+        :is(body.abroad, body.far) > .k-tip.k-info.sheet:not(.top) {
+          width: 100%;
+          padding-inline: max(calc(var(--u) * 5), env(safe-area-inset-left, 0px))
+            max(calc(var(--u) * 5), env(safe-area-inset-right, 0px));
+          max-height: min(
+            72vh,
+            calc(100dvh - var(--floor) - max(var(--sheet-top, 0px), var(--cornerb, 0px)) - var(--u) * 2)
+          );
+        }
         #hand:has(> .say:empty) {
           border-image: none;
           pointer-events: none;

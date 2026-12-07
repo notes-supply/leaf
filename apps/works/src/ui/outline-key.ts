@@ -7,6 +7,7 @@
 import { el } from "@sequoia-leaf/kit/dom.ts";
 
 import { OUTLINE_KEY } from "../map/fences.ts";
+import { coversMoved } from "./covers.ts";
 import { button } from "./parts.ts";
 
 /** A fence's colours as a small outlined square each, as the map draws a site's fence. */
@@ -31,6 +32,8 @@ export function outlineKey(): HTMLElement {
   const key = el("div", "outline-key k-plaque", { role: "note", "aria-label": "The outlines" });
   const fold = button("wood sm outline-key-fold", [el("span", "", { text: "Key" })], () => {
     key.classList.toggle("open");
+    // Opened or folded, it covers more of the map or less: the names make room again.
+    coversMoved();
   });
   key.append(fold, list);
   return key;

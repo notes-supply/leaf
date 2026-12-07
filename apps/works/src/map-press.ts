@@ -3,24 +3,25 @@
  * press shows what is under it on a card (`ui/place-card.ts`: a town, a site, one of your places), never
  * moving you; walking or driving there is the card's first button, which says how far. The card stands
  * beside the place and its name (`CountryFar.boxOf`); on a phone, a sheet along the foot, the map is
- * moved so the place shows in what is left above it. At the Site rung and nearer a press goes on as it
- * does: a walk, or a drive.
+ * moved so the place shows in what is left above it. As the map moves the card follows its place, and
+ * goes once the place has left the screen. At the Site rung and nearer a press goes on as it does: a
+ * walk, or a drive.
  */
 import type { Place } from "@sequoia-leaf/factory";
-import { shown as cardUp } from "@sequoia-leaf/kit/card.ts";
+import { close } from "@sequoia-leaf/kit/card.ts";
 import type { Box } from "@sequoia-leaf/kit/place.ts";
 
-import { holdView, inset, look, rungNow } from "./camera.ts";
+import { holdView, inset, look } from "./camera.ts";
 import { countryside } from "./countryside.ts";
 import { youAt } from "./figure/you.ts";
-import { clearMiddle } from "./ladder.ts";
+import { atMap, clearMiddle } from "./ladder.ts";
 import { countryFar, type MapPlace } from "./map/country.ts";
 import { markerReach } from "./map/marker-reach.ts";
 import { wordPixels } from "./map/plates.ts";
 import { fromCountry, toCountry } from "./origin.ts";
 import { S, toPage } from "./state.ts";
 import { coverBoxes } from "./ui/covers.ts";
-import { placeHooks, showPlace } from "./ui/place-card.ts";
+import { followPlace, placeHooks, placeShown, showPlace, stepPlace } from "./ui/place-card.ts";
 
 // As a card's drive sets off, the view takes hold of you again, wherever the card had moved it.
 placeHooks.setOff = () => holdView(false);
@@ -43,25 +44,41 @@ function middleOf(place: MapPlace): Place | null {
 
 /** A press at a place of the page (`p`; on the screen at `pageX`, `pageY`): at the Town or Country rung, what is there on its card, or none for bare land; says whether it was the map's. */
 export function pressedMap(p: Place, pageX: number, pageY: number): boolean {
-  const r = rungNow();
-  if (r !== "town" && r !== "country") return false;
+  if (!atMap()) return false;
   const [far, c] = [countryFar.now, countryside()];
   if (far === null || c === null) return true;
   const at = toCountry(p.x, p.y);
   const place = far.placeAt(at.x / 16, at.y / 16);
   // The place and its name on the screen (CSS pixels), for the card to keep clear of; the press itself where there is none.
-  const dpr = window.devicePixelRatio || 1;
-  const b = place === null ? null : far.boxOf(place);
-  const box =
-    b === null
-      ? { x: pageX, y: pageY, w: 1, h: 1 }
-      : { x: b.x0 / dpr, y: b.y0 / dpr, w: (b.x1 - b.x0) / dpr, h: (b.y1 - b.y0) / dpr };
+  const box = (place === null ? null : screenBox(far, place)) ?? { x: pageX, y: pageY, w: 1, h: 1 };
   if (!showPlace(c.region.region, place, box, () => [...coverBoxes(), ...youBox()]) || place === null) return true;
-  // On a phone the card is a sheet along the foot: the place brought into what is left above it.
-  const shown = cardUp()?.at ?? null;
+  // On a phone the card is a sheet along the foot: the place brought into what is left above it (read once, as it is placed).
+  const sheet = document.querySelector(".k-info.sheet:not(.top)");
   const mid = middleOf(place);
-  if (shown?.sheet === true && mid !== null) showAt(mid, window.innerWidth / 2, (inset.top + shown.box.y) / 2);
+  if (sheet !== null && mid !== null)
+    showAt(mid, window.innerWidth / 2, (inset.top + sheet.getBoundingClientRect().top) / 2);
   return true;
+}
+
+/** Where a place and its name are on the screen (CSS pixels), as the far map's last frame drew them. */
+function screenBox(far: NonNullable<typeof countryFar.now>, place: MapPlace): Box | null {
+  const b = far.boxOf(place);
+  const dpr = window.devicePixelRatio || 1;
+  return b === null ? null : { x: b.x0 / dpr, y: b.y0 / dpr, w: (b.x1 - b.x0) / dpr, h: (b.y1 - b.y0) / dpr };
+}
+
+/**
+ * A frame: the place's card (`ui/place-card.ts`) says what is true of its place now, as the map has it,
+ * and stands beside it where the map has moved it; once the place has left the screen, the card goes.
+ */
+export function stepMapCard(): void {
+  const [far, was] = [countryFar.now, placeShown()];
+  stepPlace(was === null || far === null ? null : far.placeNow(was));
+  const box = was === null || far === null ? null : screenBox(far, was);
+  if (box === null) return;
+  const off = box.x + box.w < 0 || box.y + box.h < 0 || box.x > window.innerWidth || box.y > window.innerHeight;
+  if (off) close();
+  else followPlace(box);
 }
 
 /** Eases the view so a point of the page (`p`) shows at a point of the screen (`sx`, `sy`, CSS pixels): what `look` puts at the clear middle is `p` moved by the difference. */

@@ -9,7 +9,7 @@ import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-import { clearOf, drawPlaced, placePlates, plateAt, platePicture } from "./plates.ts";
+import { clearOf, drawPlaced, placePlates, plateAt, platePicture, plateWork } from "./plates.ts";
 
 const away = { take: (): void => undefined };
 beforeAll(() => {
@@ -87,4 +87,23 @@ describe("placing the map's names", () => {
     const all = [{ x0: 0, y0: 0, x1: 1000, y1: 600 }];
     expect(clearOf(mid, 100, 2, 0, 0, you, all)).toBeNull();
   });
+});
+
+test("where each name goes is worked out when the view or what it keeps clear of changes, and drawn from that each frame", () => {
+  const drawn: number[] = [];
+  const g: Pen = { rect: () => {}, pic: (_pic, x) => void drawn.push(x) };
+  const placed = [
+    { x: 300, y: 200, text: "Guild Town", gold: true },
+    { x: 80, y: 60, text: "Fox Meadow", gold: false },
+  ];
+  const you = [{ x0: 280, y0: 170, x1: 320, y1: 210 }];
+  const was = plateWork.feet;
+  for (let k = 0; k < 60; k++) drawPlaced(g, placed, 2, 0, 0, [...you]);
+  expect([plateWork.feet - was, drawn.length]).toEqual([1, 120]);
+  // The view moved: once more; then still again, none.
+  for (let k = 0; k < 60; k++) drawPlaced(g, placed, 2, k === 0 ? 0 : 5, 0, [...you]);
+  expect(plateWork.feet - was).toBe(2);
+  // What it keeps clear of moved (you walked): once more.
+  drawPlaced(g, placed, 2, 5, 0, [{ x0: 0, y0: 0, x1: 10, y1: 10 }]);
+  expect(plateWork.feet - was).toBe(3);
 });
