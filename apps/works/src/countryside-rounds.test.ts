@@ -66,8 +66,8 @@ describe("what stands round the view", () => {
     const help = workers();
     let refuse = true;
     const pool = {
-      stands: (x: number, y: number, w: number, h: number): Promise<Standing | null> =>
-        refuse ? Promise.resolve(null) : help.pool.stands(x, y, w, h),
+      stands: (x: number, y: number, w: number, h: number): Promise<Standing | null> | null =>
+        refuse ? null : help.pool.stands(x, y, w, h),
     };
     const rounds = new Rounds(
       region,
@@ -87,12 +87,17 @@ describe("what stands round the view", () => {
     expect(rounds.round({ ...view, x: view.x + 280 }).things.some(help.isTheirs)).toBe(true);
   });
 
-  test("refused while the view waits to come back in, it is not waited for: the page finds it as it is shown", async () => {
+  test("refused while the view waits to come back in, it is not waited for (the page finds it as it is shown); taken again, it is", async () => {
     let refuse = true;
+    const answers: (() => void)[] = [];
     const help = workers();
     const pool = {
-      stands: (x: number, y: number, w: number, h: number): Promise<Standing | null> =>
-        refuse ? Promise.resolve(null) : help.pool.stands(x, y, w, h),
+      stands: (x: number, y: number, w: number, h: number): Promise<Standing | null> | null => {
+        if (refuse) return null;
+        // Taken: answered when the test says.
+        const found = help.pool.stands(x, y, w, h);
+        return new Promise((done) => answers.push(() => done(found)));
+      },
     };
     const rounds = new Rounds(
       region,
@@ -101,21 +106,19 @@ describe("what stands round the view", () => {
     );
     rounds.round({ x: 0, y: 0, w: 1280, h: 720 });
     const back = { x: JOINS.square.x - 640, y: JOINS.square.y - 360, w: 1280, h: 720 };
+    // Refused: to hand at once, as the page will find it; and still while it is asked again (the next frame) and refused again.
     rounds.ahead(back);
-    expect(rounds.has(back)).toBe(false);
-    await Promise.resolve();
-    // Refused: to hand, as the page will find it; and still while it is asked again (the next frame) and refused again.
     expect(rounds.has(back)).toBe(true);
     rounds.ahead(back);
     expect(rounds.has(back)).toBe(true);
-    await Promise.resolve();
-    expect(rounds.has(back)).toBe(true);
-    rounds.ahead(back);
-    expect(rounds.has(back)).toBe(true);
-    await Promise.resolve();
-    // Taken by the workers once the trap has set off: theirs.
+    // The trap has set off: asked again and taken, it is the workers' again, and waited for until they answer.
     refuse = false;
     rounds.ahead(back);
+    expect(answers.length).toBe(1);
+    expect(rounds.has(back)).toBe(false);
+    answers[0]?.();
+    await Promise.resolve();
+    await Promise.resolve();
     await Promise.resolve();
     expect(rounds.has(back)).toBe(true);
     expect(rounds.round(back).things.some(help.isTheirs)).toBe(true);

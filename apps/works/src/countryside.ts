@@ -215,7 +215,7 @@ export class Rounds {
   #past = AROUND;
   #round: Round = { things: [], lights: [] };
   readonly #asked: { box: Box | null; found: Standing | null; at: number } = { box: null, found: null, at: 0 };
-  /** The box last refused by the workers (a trap setting off has their turns), until an answer comes: the page finds what stands there itself as it is shown. */
+  /** The box last refused by the workers (a trap setting off has their turns), until an ask is taken: the page finds what stands there itself as it is shown. */
   #refused: Box | null = null;
 
   constructor(
@@ -288,9 +288,15 @@ export class Rounds {
     if (pool === null || this.#resting() || (asked.box !== null && holds(asked.box, view))) return;
     if (this.#box !== null && holds(within(this.#box, this.#past / 2), view)) return;
     const box = around(view, ASKED);
-    Object.assign(asked, { box, found: null, at: this.#clock() });
     const at = toCountry(box.x, box.y);
-    void this.#took(box, pool.stands(at.x, at.y, box.w, box.h));
+    const job = pool.stands(at.x, at.y, box.w, box.h);
+    // Refused now (a trap setting off has the workers' turns): asked again at the next frame, as the page finding it
+    // itself costs a frame 10 to 25 ms. Meanwhile nothing waits for it: as shown, the page finds it.
+    if (job === null) return void ([asked.box, this.#refused] = [null, box]);
+    // Taken: what stands round it is the workers' to find again, and waited for.
+    this.#refused = null;
+    Object.assign(asked, { box, found: null, at: this.#clock() });
+    void this.#took(box, job);
   }
 
   /** The page's places moved, or what lies on them changed: what was found or asked is for them no longer. */
@@ -302,11 +308,9 @@ export class Rounds {
   async #took(box: Box, found: Promise<Standing | null>): Promise<void> {
     const got = await found;
     if (this.#asked.box !== box) return;
-    // Refused (a trap setting off has the workers' turns): asked again at the next frame, as the page
-    // finding it itself costs a frame 10 to 25 ms, its land not made on the page any more. Meanwhile
-    // nothing waits for it: as shown, the page finds it.
-    if (got === null) [this.#asked.box, this.#refused] = [null, box];
-    else [this.#asked.found, this.#refused] = [got, null];
+    // None could find it (a worker failed): asked again at the next frame.
+    if (got === null) this.#asked.box = null;
+    else this.#asked.found = got;
   }
 }
 

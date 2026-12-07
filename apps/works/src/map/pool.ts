@@ -300,15 +300,15 @@ export class LandPool implements Makers {
    * found by the worker of its patch unless its hands are full, then the one with the fewest; null
    * where none could.
    */
-  stands(x: number, y: number, w: number, h: number): Promise<Standing | null> {
-    // Not while a mover waits on a search (the trap setting off): asked again once it has set off.
-    if (moverWaits.now()) return Promise.resolve(null);
+  stands(x: number, y: number, w: number, h: number): Promise<Standing | null> | null {
+    // Not while a mover waits on a search (the trap setting off): refused at once, asked again once it has set off.
+    if (moverWaits.now()) return null;
     // A long job (some 10 to 30 ms): to the worker with no block of feet in hand and the fewest jobs.
     const now = performance.now();
     const held = this.#held
       .filter((m) => !m.failed && answers(m, now))
       .toSorted((a, b) => a.feet - b.feet || a.floors + a.stands - b.floors - b.stands || a.jobs.size - b.jobs.size)[0];
-    if (held === undefined) return Promise.resolve(null);
+    if (held === undefined) return null;
     const id = this.#next++;
     gave(held, id);
     held.stands++;
