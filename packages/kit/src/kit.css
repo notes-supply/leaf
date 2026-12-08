@@ -1104,6 +1104,11 @@ button.k-info-stat:hover .k-label,
 .k-info-acts > .k-btn {
   flex: 1 1 auto;
 }
+/* Why a button that is off does nothing, said under the buttons once it is pressed (`face.ts`'s `sayWhyOff`). */
+.k-info-acts > .k-why {
+  flex: 1 1 100%;
+  margin: 0;
+}
 .k-slot.k-info-pin {
   width: calc(var(--u) * 18);
   height: calc(var(--u) * 18);

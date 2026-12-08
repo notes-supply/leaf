@@ -48,7 +48,6 @@ import { offerOutpost } from "../outposts/offer.ts";
 import {
   type Drive,
   drivingOn,
-  fromHomeWords,
   outpostName,
   roadWayTo,
   tilesOf,
@@ -61,6 +60,7 @@ import { S } from "../state.ts";
 import { wander } from "../wander.ts";
 import { offering as hereOffer, tilesLeftSaid } from "./abroad.ts";
 import { coverBoxes } from "./covers.ts";
+import { feed } from "./notes.ts";
 import { rungHooks } from "./rungs.ts";
 
 /** What the card reads of you out in the country (`Out`): the region, where you are, where Home is, and what going somewhere would do (`wayTo`). */
@@ -154,6 +154,9 @@ const OFF: Readonly<Record<Exclude<HomeWay, "walk" | "drive">, string>> = {
   fenced: "The trap cannot come into this yard: walk out of it first.",
 };
 
+/** What the feed says once a press from inside your fence has called the trap to your gate with a place. */
+export const drivesYou = (name: string): string => `The trap waits at your gate. It will drive you to ${name}.`;
+
 /** Whether you are at home: within Home's walk of your home's gate, where Leaf measures its drives from (#516). */
 const atHome = (o: Pick<Out, "homeTiles">): boolean => o.homeTiles() <= HOME_WALK;
 
@@ -213,11 +216,11 @@ function goThere(o: Going | null, place: MapPlace, g: WayThere | null): Action |
     look: "wood sm wraps",
     on: () => {
       const go = out();
-      if (
-        go === null ||
-        go.home(yours(place) ? undefined : sentTo(go, place, door), tiles, nameOf(o.region.layout, place)) === null
-      )
-        return;
+      const name = nameOf(o.region.layout, place);
+      const inside = go?.outside === false;
+      if (go === null || go.home(yours(place) ? undefined : sentTo(go, place, door), tiles, name) === null) return;
+      // From inside your fence the trap is called to your gate with the place: it drives you there once you are up.
+      if (inside) feed(drivesYou(name ?? "there"), "gold");
       // The bar says how much is left in the card's words (`leftWords`).
       drivingOn(go.trip, far);
       // The drive setting off closes the card; its place stays marked while the bar says how far is left of it.
@@ -228,17 +231,6 @@ function goThere(o: Going | null, place: MapPlace, g: WayThere | null): Action |
     },
   };
 }
-
-/** Inside your own fence the button cannot say how far (it is off till you walk out of your gate): the card says it in a line of its own, from your home or from here. */
-function fromHomeLine(g: WayThere | null, place: MapPlace): string {
-  if (g === null || g.way !== "inside" || standingIn(place)) return "";
-  // The way is measured from where you stand: inside your home that is your home; inside an outpost of yours, here.
-  return ` ${fromHomeWords(g.far, S.world.home === null ? "your home" : "here")}`;
-}
-
-/** Whether a place is the yard you stand in (your home's site from inside your home, an outpost's from inside it): no line of how far. */
-const standingIn = (place: MapPlace): boolean =>
-  place.is === "site" && (place.site.n === S.world.site || (yours(place) && S.world.home === null));
 
 /** What the bar calls a place a drive goes to (`Trip.to`): a town by its name; your home, Home; your outpost as Your places names it; a site by its name, else by its town's. */
 function nameOf(plan: Plan, place: MapPlace): string {
@@ -340,7 +332,7 @@ export function placeCard(plan: Plan, place: MapPlace, o: Going | null): Descrip
     return {
       name: townName(plan, place.town),
       tag: townKindWords(t?.kind),
-      glance: `${bringsWords(plan, place.town)}${fromHomeLine(g, place)}`,
+      glance: bringsWords(plan, place.town),
       actions: go === null ? [] : [go],
     };
   }
@@ -349,7 +341,7 @@ export function placeCard(plan: Plan, place: MapPlace, o: Going | null): Descrip
   return {
     name: yours(place) && place.name !== null ? `Your home: ${place.name}` : (outpostNamed(plan, place.site) ?? name),
     tag: siteTag(plan, place),
-    glance: `${siteGlance(plan, place.site)}${fromHomeLine(g, place)}`,
+    glance: siteGlance(plan, place.site),
     actions: [...(go === null ? [] : [go]), ...(offer === null ? [] : [offer])],
   };
 }

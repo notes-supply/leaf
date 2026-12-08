@@ -333,7 +333,11 @@ plan (`openCountry`). Any other yard opens alone. Open:
   figure's hop (one, begun half a hop before so its top is over the fence), and a walk across it goes
   by the gate (where the path south from the depot's door meets it, a point on one smooth way) when
   that is not far out of the way. The site's own gate (Leaf's, where the site meets a
-  lane) is another thing. The pony trap is called (V, or the trap's button) anywhere outside the
+  lane) is another thing. Inside your fence a place's Drive there (a card's, or Home from inside an
+  outpost) beyond the walk out of your gate is live (`figure/out.ts`'s `wayTo`, the owner's call of 12-08):
+  the trap is called to your gate with the place, the feed says "The trap waits at your gate. It will drive
+  you to Broadfield.", and once you are up it sets off; nearer, the button is off and says why when pressed.
+  The pony trap is called (V, or the trap's button) anywhere outside the
   fence: the fence and the whole of the yard's inside are solid to it, so it is never drawn up there
   and never driven in; a tap inside the fence while you drive stops you just outside the gate.
   Called inside any fence, yours or a neighbour's, it draws up just outside that yard's gate and
