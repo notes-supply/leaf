@@ -655,6 +655,13 @@ placed <folder | --ours>` (`review/placed.ts`); until site lands exist, the land
   again, and each member's page from before their take presses build and remove (naming what it
   read, and naming nothing), none of which may be done, and each yard is held against its twin
   again. It prints counts and its findings.
+- **The week after.** `bun apps/api/test/rehearse-week.ts <folder> --plans <baked folder> --db <file>
+[--days 7] [--workers 1] [--gate <path>]`: the opening's first minutes, then each day a day away for
+  every yard, Leaf's own sweep catching them up on its workers, every member back (the letter, a
+  research, an order), outposts and cart routes for the members whose tier allows them, two homes
+  moved and an outpost given up, and each night a snapshot taken beside the running Leaf and restored
+  as the README says. Each day every yard is held against its twin, the carts' rings and the Coins
+  paid against what was shown, and the sizes and the members' waits after a day away are said.
 
 Launch waits until both checks pass for every yard. The repository's own staged yards run through
 the same two checks in CI.
