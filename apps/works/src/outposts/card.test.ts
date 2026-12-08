@@ -5,11 +5,11 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { create, firstWantedWords, item, outpostWords } from "@sequoia-leaf/factory";
+import { create, outpostWords } from "@sequoia-leaf/factory";
 import { bareLand } from "@sequoia-leaf/factory/test/land.ts";
 import { aPage, Part } from "@sequoia-leaf/kit/standin.ts";
 
-import { offerLines, outpostBody, type OutpostShown } from "./card.ts";
+import { LOOKING, offerLines, outpostBody, type OutpostShown } from "./card.ts";
 import type { OutpostChoices, OutpostSite } from "./leaf.ts";
 
 const FREE: OutpostSite = { site: 91, free: true, yours: false, drive: null };
@@ -69,7 +69,7 @@ describe("an outpost site's card", () => {
     expect(takeButton(foot)?.textContent).toBe("Take it for 50,000 Coins");
   });
 
-  test("the lines are the rules': in your own numbers on the land where the page holds it, else when each thing is first wanted", () => {
+  test("the lines are the rules', in your own numbers on the land; never when each thing is first wanted: looking, or not known", () => {
     const home = create({ seed: 7, tier: 7 });
     const land = bareLand(
       6,
@@ -82,10 +82,12 @@ describe("an outpost site's card", () => {
       [3, 2],
     );
     expect(offerLines(home, land, ["crystal", "ore"])).toEqual(outpostWords(home, land, ["crystal", "ore"]));
-    expect(offerLines(home, undefined, ["crystal", "ore"])).toEqual([
-      firstWantedWords(item("crystal")),
-      firstWantedWords(item("ore")),
+    expect(offerLines(home, "looking", ["crystal", "ore"])).toEqual([LOOKING]);
+    expect(offerLines(home, null, ["crystal", "ore"])).toEqual([
+      "Star crystal: how much this land holds is not known.",
+      "Ore: how much this land holds is not known.",
     ]);
+    expect(offerLines(home, null, ["stone", "coal"]).join(" ")).not.toMatch(/first wanted/);
   });
 
   test("Coins short: the button still says its price, not offered, with Leaf's words why", () => {

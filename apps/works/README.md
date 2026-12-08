@@ -507,8 +507,9 @@ plan (`openCountry`). Any other yard opens alone. Open:
   with the claimed sites' signs). A press on it on foot opens its offer in the home offer's own card
   (`offerCard`, `outposts/card.ts`); riding, it is a press on the ground there. The card says whether it is free, what its land would bring you in the rules' own lines, one for
   each of its town's two things (`outpostWords`, in your own numbers on the land Leaf made for it:
-  "Coal: your home digs 0; nothing wants it before tier 9."; `firstWantedWords` where the page does
-  not hold its land), the next outpost's price,
+  "Coal: your home digs 0; nothing wants it before tier 9."; where the near view does not hold its
+  land, "Looking at the land…" while it is got from Leaf, the card drawn again with its lines, and only
+  where it cannot be had, each thing and that how much is not known), the next outpost's price,
   and where one may not be taken now Leaf's own words why, the button not offered. One press on a
   button that says the price ("Take it for 50,000 Coins") takes it
   (`POST /v1/game/country/outposts` with the price shown, which Leaf refuses once it has moved; asked

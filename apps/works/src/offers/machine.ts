@@ -226,6 +226,11 @@ export class Offer<S, A, D, R> {
     return this.#go(deal === null ? "press unpriced" : "press", { deal }) ?? Promise.resolve();
   }
 
+  /** The card up drawn again: what its subject shows has changed (an outpost site's land came, `outposts/offer.ts`). */
+  redraw(): void {
+    if (this.#card !== null) this.#redraw();
+  }
+
   /** A change from elsewhere: what the card up holds is nothing until it is asked again. */
   anew(): void {
     this.#forget();

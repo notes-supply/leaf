@@ -99,6 +99,11 @@ export class OutpostOffer {
     this.#offer.close();
   }
 
+  /** The card up drawn again, with what its site's facts say now (its land's lines came). */
+  redraw(): void {
+    this.#offer.redraw();
+  }
+
   /** The card's gold button: takes its site at the price it shows, one press, unless a take is under way. Gives the take's end, for tests. */
   take(): Promise<void> {
     const c = this.#offer.shown?.answer;

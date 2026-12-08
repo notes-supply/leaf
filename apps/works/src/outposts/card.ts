@@ -2,12 +2,13 @@
  * An outpost site's card (`offering.ts` keeps what it shows): the home offer's card (`offerCard`,
  * `home/here.ts`) with whether the site is free, what its land would bring you, in the rules' own
  * lines, one for each of its town's two things (`offerLines`: `outpostWords`, in your own numbers, on
- * the land Leaf made for it where the page holds it; else `firstWantedWords`, when each is first
- * wanted), what the next outpost costs, and where one may not be taken now, why: Leaf's own words, or
+ * the land Leaf made for it; "Looking at the land…" while the page gets that land, and where it truly
+ * cannot, the thing and that how much is not known), what the next outpost costs, and where one may not
+ * be taken now, why: Leaf's own words, or
  * another site being taken (one is taken at a time). Its gold button says the price it takes it for.
  */
 import { type DepositName, OUTPOST_THINGS } from "@sequoia-leaf/country";
-import { firstWantedWords, item, type Land, outpostWords, type Yard } from "@sequoia-leaf/factory";
+import { item, ITEM_INFO, type Land, outpostWords, type Yard } from "@sequoia-leaf/factory";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { coinsText, whole } from "@sequoia-leaf/kit/say.ts";
 import type { Plan } from "@sequoia-leaf/land";
@@ -25,13 +26,24 @@ export const thingsOf = (layout: Plan, town: number): readonly [DepositName, Dep
   return t === undefined ? null : OUTPOST_THINGS[t.kind];
 };
 
+/** Said in place of an offer's lines while the page gets the site's land (`offer.ts`). */
+export const LOOKING = "Looking at the land…";
+
+/** A thing's line where the site's land cannot be had: the thing, and that how much is not known. */
+export const notKnown = (d: DepositName): string =>
+  `${ITEM_INFO[item(d)]?.name ?? d}: how much this land holds is not known.`;
+
 /**
  * What an outpost site's land would bring `home`, one line for each of its town's two things, in the
- * rules' own words: in your own numbers on its land where the page holds it (`outpostWords`), else
- * when each is first wanted (`firstWantedWords`).
+ * rules' own words, in your own numbers on its land (`outpostWords`): `looking` while the page gets
+ * that land, and where it cannot (`null`), each thing and that how much is not known.
  */
-export const offerLines = (home: Yard, land: Land | undefined, things: readonly DepositName[]): readonly string[] =>
-  land === undefined ? things.map((d) => firstWantedWords(item(d))) : outpostWords(home, land, things);
+export const offerLines = (
+  home: Yard,
+  land: Land | null | "looking",
+  things: readonly DepositName[],
+): readonly string[] =>
+  land === "looking" ? [LOOKING] : land === null ? things.map(notKnown) : outpostWords(home, land, things);
 
 /** What an outpost site's card is drawn from. */
 export interface OutpostShown {

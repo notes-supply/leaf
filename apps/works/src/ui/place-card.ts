@@ -290,7 +290,7 @@ function offerOf(plan: Plan, place: Extract<MapPlace, { is: "site" }>): Action |
   // What it opens, told what brings this card back once an outpost is taken from it (`backAsYours`).
   const open: readonly [string, (back: (() => void) | null) => void] | null =
     thingsOf(plan, p.town) !== null
-      ? ["Outpost offer", (back) => offerOutpost(p.n, back)]
+      ? ["Outpost offer", (back) => void offerOutpost(p.n, back)]
       : wander.yardless
         ? ["Start your yard here", () => hereOffer.show(p.n)]
         : chooser === null

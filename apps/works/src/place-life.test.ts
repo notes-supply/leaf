@@ -43,7 +43,7 @@ const offerModule = await import("./outposts/offer.ts");
 const offered: { site: number | null; taken: (() => void) | null } = { site: null, taken: null };
 void mock.module("./outposts/offer.ts", () => ({
   ...offerModule,
-  offerOutpost: (site: number, taken: (() => void) | null = null) => Object.assign(offered, { site, taken }),
+  offerOutpost: async (site: number, taken: (() => void) | null = null) => void Object.assign(offered, { site, taken }),
 }));
 const { trapWords } = await import("./ui/abroad.ts");
 const {
