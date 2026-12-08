@@ -291,4 +291,45 @@ describe("the country's far map", () => {
     expect(reads.n).toBeGreaterThan(0);
     expect(reads.n).toBeLessThanOrEqual(4);
   });
+
+  test("far out, the far map's tiles make no picture of a site: each tile's sites in one picture, made once for every tile", () => {
+    const made = { n: 0 };
+    const was = Reflect.get(globalThis, "document");
+    // Canvases that keep their size, as a page's do, each counted.
+    const kept = (): unknown => {
+      made.n++;
+      return { width: 300, height: 150, getContext: () => ctx };
+    };
+    Object.defineProperty(globalThis, "document", { value: { createElement: kept }, configurable: true });
+    // 64 sites of 208 tiles a side, a 2 tile road between, as the capital's largest.
+    const big = outlineOf(new Uint8Array(208 * 208).fill(1), 208, 0, 0, 208, 208);
+    const sites = Array.from({ length: 64 }, (_, n) => ({
+      ...site(n, 0),
+      x: 30_000 + (n % 8) * 210,
+      y: 30_000 + Math.floor(n / 8) * 210,
+      w: 208,
+      h: 208,
+    }));
+    const country = new MapDrawing({
+      land: { chunk: () => new Uint8Array(0), more: () => new Uint8Array(0), at: () => 1 },
+      outline: () => big,
+      sitesIn: (b) => sites.filter((p) => p.x < b.x1 && p.x + p.w > b.x0 && p.y < b.y1 && p.y + p.h > b.y0),
+      lines: () => [],
+      squares: () => [],
+      props: () => [],
+      townMap: null,
+      regionMap: null,
+    });
+    const marking = { look: () => "taken" as const, holder: () => "Holder", picked: null };
+    const { g } = makeCanvas(256, 256);
+    made.n = 0;
+    // Every tile over them at a pixel a tile and at a half.
+    for (const s of [1, 1 / 2])
+      for (let ty = Math.floor((30_000 * s) / 256); ty * 256 < 31_700 * s; ty++)
+        for (let tx = Math.floor((30_000 * s) / 256); tx * 256 < 31_700 * s; tx++)
+          country.draw(g, { s, c: { x: tx * 256, y: ty * 256 }, w: 256, h: 256 }, marking);
+    Object.defineProperty(globalThis, "document", { value: was, configurable: true });
+    // The one picture a tile's sites are written in: never one of a site's own.
+    expect(made.n).toBe(1);
+  });
 });

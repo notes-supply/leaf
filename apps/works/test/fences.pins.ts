@@ -146,6 +146,6 @@ describe("the far map's fences over the capital", () => {
       g.end();
     }
     expect(ahead.counts.ahead).toBeGreaterThan(100);
-    expect(ahead.counts.whole).toBe(0);
+    expect([ahead.counts.whole, ahead.counts.missing]).toEqual([0, 0]);
   });
 });

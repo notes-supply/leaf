@@ -575,6 +575,22 @@ export class GlPainter {
     if (tex) this.#box(tex, sx, sy, w, h, x, y, w, h, WHOLE, a);
   }
 
+  /** The part (`sx`, `sy`, `w`, `h`) of a sheet laid at another size (`dw`, `dh`), its corner at (`x`, `y`): the nearest of its pixels to each. */
+  stretchFrom(
+    src: Sheet,
+    sx: number,
+    sy: number,
+    w: number,
+    h: number,
+    x: number,
+    y: number,
+    dw: number,
+    dh: number,
+  ): void {
+    const tex = this.#sheets.get(src);
+    if (tex) this.#box(tex, sx, sy, w, h, x, y, dw, dh, WHOLE, 1);
+  }
+
   /** A layer's texture and what draws onto it, at a size. */
   #size(l: Target, w: number, h: number): void {
     const gl = this.#gl;

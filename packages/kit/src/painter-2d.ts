@@ -185,6 +185,22 @@ export class CanvasPainter {
     if (c?.width && c.height) this.part(c, sx, sy, w, h, x, y, a);
   }
 
+  /** The part (`sx`, `sy`, `w`, `h`) of a sheet laid at another size (`dw`, `dh`), its corner at (`x`, `y`): the nearest of its pixels to each. */
+  stretchFrom(
+    src: Sheet,
+    sx: number,
+    sy: number,
+    w: number,
+    h: number,
+    x: number,
+    y: number,
+    dw: number,
+    dh: number,
+  ): void {
+    const c = this.#sheets.get(src);
+    if (c?.width && c.height) this.#box(1).drawImage(c, sx, sy, w, h, this.#pixel(x), this.#pixel(y), dw, dh);
+  }
+
   layer(): Layer {
     const { c, g } = makeCanvas(1, 1, true);
     const layer: Layer = {

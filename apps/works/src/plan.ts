@@ -292,6 +292,9 @@ export interface Plan {
   window: Window | null;
   /** Counts each time any tile was painted, for whoever keeps a copy of the picture. */
   painted: number;
+  /** The yard's look a painting was begun for (`look`'s turn; -1 for none), and the row of tiles it goes on from: one painted a share at a time (`paintPlan`, `until`). */
+  goal: number;
+  row: number;
   /** The marks for a cart stop and a Study, drawn over the picture. */
   readonly stop: HTMLCanvasElement;
   readonly study: HTMLCanvasElement;
@@ -333,6 +336,8 @@ export function makePlan(px: number): Plan {
     land: null,
     window: null,
     painted: 0,
+    goal: -1,
+    row: 0,
     stop: mark(px, false, GOLD[2], GOLD[0]),
     study: mark(px, true, CREAM, SKY[4]),
   };
@@ -341,6 +346,7 @@ export function makePlan(px: number): Plan {
   scope().on(p.c, "contextrestored", () => {
     p.drawn.fill(UNPAINTED);
     p.turn = -1;
+    p.goal = -1;
   });
   return p;
 }
@@ -494,13 +500,18 @@ function block(g: Ctx, P: number, x: number, y: number, kind: number, lit: boole
   g.fillRect(x + m, y + m, dot, dot);
 }
 
+/** Whether a plan is painted whole as the yard looks now. */
+export const planShown = (p: Plan, y: Yard): boolean => p.turn === look(y).turn;
+
 /**
  * Brings a plan up to date with the yard and gives its picture. `L` is the yard's layout (its
  * belts' arms) and `rev` its count of changes, as the layout is kept. Whatever the yard's size it
  * compares a number for each tile at most once a second, and paints only the tiles that differ. With a
- * window (`at`), the picture is that box of the land's tiles alone.
+ * window (`at`), the picture is that box of the land's tiles alone. Until `until` (the page's clock) at
+ * most, a row of tiles at a time, going on next time from the row it reached; from the top again where
+ * the yard changed meanwhile (`planShown` says once it is whole).
  */
-export function paintPlan(p: Plan, y: Yard, L: Layout, at?: Window): HTMLCanvasElement {
+export function paintPlan(p: Plan, y: Yard, L: Layout, at?: Window, until = Infinity): HTMLCanvasElement {
   const s = look(y);
   const { land } = y;
   const n = y.kind.length;
@@ -513,12 +524,19 @@ export function paintPlan(p: Plan, y: Yard, L: Layout, at?: Window): HTMLCanvasE
     p.c.height = win.h * p.px;
     p.drawn = new Uint32Array(n).fill(UNPAINTED);
     p.turn = -1;
+    p.goal = -1;
   }
   if (p.turn === s.turn) return p.c;
+  if (p.goal !== s.turn) [p.goal, p.row] = [s.turn, win.y0];
   const depot = land.depot[1] * land.w + land.depot[0];
   const P = p.px;
   let painted = false;
-  for (let ty = win.y0; ty < win.y0 + win.h; ty++)
+  for (let ty = p.row; ty < win.y0 + win.h; ty++) {
+    if (ty > p.row && performance.now() >= until) {
+      p.row = ty;
+      if (painted) p.painted++;
+      return p.c;
+    }
     for (let tx = win.x0; tx < win.x0 + win.w; tx++) {
       const i = ty * land.w + tx;
       const now = numberOf(s, y, L, i, depot);
@@ -527,6 +545,7 @@ export function paintPlan(p: Plan, y: Yard, L: Layout, at?: Window): HTMLCanvasE
       tile(p.g, P, (tx - win.x0) * P, (ty - win.y0) * P, now);
       painted = true;
     }
+  }
   if (painted) p.painted++;
   p.turn = s.turn;
   return p.c;

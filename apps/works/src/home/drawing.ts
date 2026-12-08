@@ -89,6 +89,8 @@ export class TownDrawing {
       regionMap: null,
       // The chooser draws its town's sites at every step it has, as far out as it goes.
       sitesFrom: 0,
+      // And draws its whole screen again in each frame of a pan: each site far out a picture of its own, kept.
+      sitePictures: true,
     });
   }
 

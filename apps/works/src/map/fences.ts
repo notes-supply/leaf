@@ -7,14 +7,14 @@
  * straight on the picture it is on, only what that shows of it (`Fences.near`).
  */
 import { CORAL, CREAM, GOLD, GREEN, PAPER, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
-import type { Ctx } from "@sequoia-leaf/kit/util.ts";
+import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import type { Outline, Parcel } from "@sequoia-leaf/land";
 
 import { pack } from "../art/ground.ts";
 import { CLAY, DEEP } from "../art/pal.ts";
 import type { Mark } from "../home/sites.ts";
 import { cssOf, dusk, mixPacked } from "./looks.ts";
-import { drawSprite, type Fenced, sitePicture } from "./pixels.ts";
+import { drawSprite, type Fenced, sitePicture, sitePixels } from "./pixels.ts";
 
 /** Sites drawn far out kept at most: a town's rungs show a few thousand, each a few dozen pixels. */
 const FAR_KEPT = 6000;
@@ -282,6 +282,14 @@ function gateOn(on: On, gate: readonly [number, number, number], k: number, pain
 /** Sites whose fence near in (`Shape`) is kept at most: a few towns' worth. */
 const SHAPES_KEPT = 1000;
 
+/** A site as it is drawn far out: how it is marked, its fence's depth in pixels, and its holder's tint (-1 for none). */
+export interface FarSite {
+  readonly p: Parcel;
+  readonly look: Look;
+  readonly rim: number;
+  readonly holder: number;
+}
+
 /** A picture at a scale: screen pixels a tile, the country's grid's pixel at its corner, and its size in pixels. */
 interface Picture {
   readonly s: number;
@@ -300,6 +308,9 @@ export class Fences {
   readonly #outline: (p: Parcel) => Outline;
   readonly #shapes = new Map<number, Shape>();
   readonly #pictures = new Map<string, { canvas: HTMLCanvasElement; x: number; y: number }>();
+  /** A tile's sites far out as one picture (`farOn`), and the canvas it is laid from: made at a tile's size, used for every tile. */
+  #tile: { readonly c: HTMLCanvasElement; readonly g: Ctx; readonly img: ImageData; readonly px: Uint32Array } | null =
+    null;
 
   constructor(outline: (p: Parcel) => Outline) {
     this.#outline = outline;
@@ -318,6 +329,36 @@ export class Fences {
       this.#pictures.set(key, pic);
     }
     g.drawImage(pic.canvas, pic.x - cx, pic.y - cy);
+  }
+
+  /**
+   * Sites far out (`sc.s` under two pixels a tile) on a tile of the map (`sc`), for whoever keeps what it
+   * draws (`ahead.ts`): each as its own picture would draw it (`sitePixels`), only what the tile shows of
+   * it, all of them in one picture laid over the tile. Nothing of a site is kept, and a tile costs what
+   * it shows.
+   */
+  farOn(g: Ctx, sites: readonly FarSite[], sc: Picture): void {
+    if (sites.length === 0) return;
+    const t = this.#tileOf(sc.w, sc.h);
+    t.px.fill(0);
+    const box = { x0: sc.c.x, y0: sc.c.y, x1: sc.c.x + sc.w, y1: sc.c.y + sc.h };
+    for (const f of sites)
+      sitePixels(f.p, this.#outline(f.p), sc.s, fencedOf(f.look, f.holder), f.rim, box, t.px, sc.w);
+    t.g.putImageData(t.img, 0, 0);
+    g.drawImage(t.c, 0, 0);
+  }
+
+  /** The picture a tile's sites far out are written in, `w` by `h`: the one made, while it is that size. */
+  #tileOf(
+    w: number,
+    h: number,
+  ): { readonly c: HTMLCanvasElement; readonly g: Ctx; readonly img: ImageData; readonly px: Uint32Array } {
+    const had = this.#tile;
+    if (had?.c.width === w && had.c.height === h) return had;
+    const { c, g } = makeCanvas(w, h);
+    const img = g.createImageData(w, h);
+    this.#tile = { c, g, img, px: new Uint32Array(img.data.buffer) };
+    return this.#tile;
   }
 
   /**

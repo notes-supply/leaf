@@ -154,12 +154,75 @@ test("the first picture at a rung made ahead is shown when the view comes, and n
   expect(coversScreen()).toBe(true);
 });
 
-test("with nothing made ahead, the first frame at the rung draws what it shows at once, as before", () => {
-  const g = painter();
-  const ahead = new Ahead();
-  frame(g, ahead, view(192_000), painting(), 0);
-  expect(ahead.counts.whole).toBe(1);
+/** The screen at a rung of `s` pixels a tile, its middle on a tile of the country (`mx`, `my`). */
+const screenAt = (s: number, mx = 32_400, my = 32_300): Scale => ({
+  s,
+  c: { x: Math.round(mx * s - W / 2), y: Math.round(my * s - H / 2) },
+  w: W,
+  h: H,
 });
+
+/** Whether the boxes the last frame laid on the screen cover it (every 32 pixels looked at). */
+function screenCovered(): boolean {
+  const boxes = card.batches.flatMap((b) => b.boxes);
+  for (let y = 0; y < H; y += 32)
+    for (let x = 0; x < W; x += 32)
+      if (!boxes.some((b) => x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h)) return false;
+  return true;
+}
+
+for (const [from, to, way] of [
+  [2, 1, "out"],
+  [1, 2, "in"],
+] as const)
+  test(`a step ${way} to a rung not made ahead draws nothing whole: the view's tiles come in over the next frames, nearest the middle first and within the far map's share, the rung stepped from laid under them at this rung's size until they are all drawn`, () => {
+    const g = painter();
+    const clock = { t: 0 };
+    // Each tile 2 ms of the frame's 3 ms share (60 frames a second): the first of a frame begun whatever, a second only where it fits.
+    const drawn: string[] = [];
+    const p = {
+      ...slow(clock, 2),
+      draw: (_g: unknown, t: Scale) => void ((clock.t += 2), drawn.push(`${t.s}|${t.c.x}|${t.c.y}`)),
+    };
+    const ahead = new Ahead(() => clock.t);
+    for (let k = 0; k < 300 && !ahead.shows(screenAt(from)); k++) frame(g, ahead, screenAt(from), p, k * 16);
+    expect(ahead.shows(screenAt(from))).toBe(true);
+    const sc = screenAt(to);
+    drawn.length = 0;
+    const was = { ...ahead.counts };
+    const most = { ms: 0, frames: 0 };
+    for (let k = 0; k < 400 && !ahead.shows(sc); k++) {
+      card.clear();
+      const began = clock.t;
+      frame(g, ahead, sc, p, 10_000 + k * 16);
+      most.ms = Math.max(most.ms, clock.t - began);
+      most.frames++;
+      // Stepped in, the rung left covers the screen at twice its size until the rung's own do, wherever they are drawn.
+      if (way === "in") expect([k, screenCovered()]).toEqual([k, true]);
+    }
+    // Every tile of the view in the end, over many frames, none of them all at once.
+    expect(ahead.shows(sc)).toBe(true);
+    expect(ahead.counts.whole - was.whole).toBe(0);
+    expect(most.frames).toBeGreaterThan(10);
+    // No frame drew more than the share and the one tile begun at its end.
+    expect(most.ms).toBeLessThanOrEqual(3 + 2);
+    // The rung stepped from was laid under the frames that lacked tiles: about a frame's tiles of it each.
+    expect(ahead.counts.missing - was.missing).toBe(most.frames - 1);
+    expect(ahead.counts.stood - was.stood).toBeGreaterThan(most.frames - 1);
+    // The view's own nearest the middle first.
+    const mid = { x: sc.c.x + W / 2, y: sc.c.y + H / 2 };
+    const far = drawn
+      .filter((k) => k.startsWith(`${to}|`))
+      .map((k) => k.split("|").map(Number))
+      .filter(([, x = 0, y = 0]) => x + 256 > sc.c.x && x < sc.c.x + W && y + 256 > sc.c.y && y < sc.c.y + H)
+      .map(([, x = 0, y = 0]) => Math.hypot(x + 128 - mid.x, y + 128 - mid.y));
+    expect(far.length).toBeGreaterThan(40);
+    expect(far.every((d, n) => n === 0 || d >= (far[n - 1] ?? 0))).toBe(true);
+    // Once all are drawn, nothing of the rung left is laid.
+    const stood = ahead.counts.stood;
+    frame(g, ahead, sc, p, 20_000);
+    expect(ahead.counts.stood).toBe(stood);
+  });
 
 test("the rung under the near view in a move is laid from the tiles made ahead: its frames draw no land", () => {
   const g = painter();

@@ -14,7 +14,7 @@ import { screenFrameMs } from "@sequoia-leaf/kit/pace.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
 
-import { planAt, rungAheadPx } from "./far.ts";
+import { planAt, plansAhead, rungAheadPx } from "./far.ts";
 import { youAt } from "./figure/you.ts";
 import { layout } from "./layout.ts";
 import { countryFar } from "./map/country.ts";
@@ -97,6 +97,8 @@ function underView(px: number, about: Pt): Scale {
  * draws or lays more than what came since.
  */
 export function rungAhead(g: Painter, until: number): void {
+  // Your yard's plan at the rungs that draw it, made ahead too, in what is left (`far.ts`).
+  plansAhead(g, S.world, layout(S.world), until);
   const px = rungAheadPx();
   const far = countryFar.now;
   if (px === null || far === null) {

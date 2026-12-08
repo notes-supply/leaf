@@ -28,7 +28,7 @@ import {
 } from "@sequoia-leaf/land";
 
 import type { MapLand, Stands } from "./blockpaint.ts";
-import { Fences, holderTint, type Look } from "./fences.ts";
+import { type FarSite, Fences, holderTint, type Look } from "./fences.ts";
 import { type Line, LineIndex } from "./lines.ts";
 import { cssOf, dusk } from "./looks.ts";
 import { drawSprite, glow, lit, pixelLine, type Sprite, spriteHeight, spriteWidth } from "./pixels.ts";
@@ -103,6 +103,12 @@ export interface MapPlan {
   readonly country?: { readonly land: Land; readonly base: PlanBase; readonly sites?: FarSites } | null;
   /** What makes the land's pictures off the page (`pool.ts`), when there is something. */
   readonly makers?: () => Makers | null;
+  /**
+   * Whether each site far out is a picture of its own, kept: for whoever draws its whole picture again in
+   * each frame of a pan (the chooser). Else the sites far out are drawn straight on each picture, as the
+   * far map keeps its tiles (`ahead.ts`), nothing of them kept (`Fences.farOn`).
+   */
+  readonly sitePictures?: boolean;
 }
 
 /** How each site is marked, who holds it (null for nobody, or not known), and which is pressed (drawn last). */
@@ -300,21 +306,33 @@ export class MapDrawing {
       });
   }
 
-  /** The sites in view, the one pressed last: fenced land near in, pictures of their own tiles far out. */
+  /** The sites in view, the one pressed last: fenced land near in; far out, all of them in one picture of the tile's (`Fences.farOn`), or each a picture of its own (`sitePictures`). */
   #sites(g: Ctx, sc: Scale, box: Bounds, m: Marking): void {
     const sites = this.plan.sitesIn(box).toSorted((a, b) => (a.n === m.picked ? 1 : 0) - (b.n === m.picked ? 1 : 0));
+    const near = MapDrawing.near(sc.s);
+    if (!near && this.plan.sitePictures !== true) {
+      this.#fences.farOn(
+        g,
+        sites.map((p) => this.#farSite(p, m)),
+        sc,
+      );
+      return;
+    }
     for (const p of sites) {
-      const holder = holderOf(m, p);
-      if (MapDrawing.near(sc.s)) this.#fences.near(g, p, m.look(p), sc, holder);
-      else this.#far(g, p, sc, m.look(p), holder);
+      if (near) this.#fences.near(g, p, m.look(p), sc, holderOf(m, p));
+      else {
+        const f = this.#farSite(p, m);
+        this.#fences.far(g, p, sc.s, f.look, sc.c.x, sc.c.y, f.rim, f.holder);
+      }
     }
   }
 
-  /** A site far out: a free one's land a little lighter and its fence thin, so the sites do not read as roads; the rest fenced as wide as the words' pixels. */
-  #far(g: Ctx, p: Parcel, sc: Scale, look: Look, holder: number): void {
+  /** How a site is drawn far out: a free one's land a little lighter and its fence thin, so the sites do not read as roads; the rest fenced as wide as the words' pixels. */
+  #farSite(p: Parcel, m: Marking): FarSite {
+    const look = m.look(p);
     const free = look === "free";
     const rim = free ? Math.max(1, Math.floor(this.lineWidth / 2)) : this.lineWidth;
-    this.#fences.far(g, p, sc.s, free ? "afar" : look, sc.c.x, sc.c.y, rim, holder);
+    return { p, look: free ? "afar" : look, rim, holder: holderOf(m, p) };
   }
 
   /** Near in, what stands round each town where the town has it, as small pictures, its foot where its foot is; far out, each town's mark. */

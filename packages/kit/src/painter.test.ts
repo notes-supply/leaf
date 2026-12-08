@@ -128,6 +128,20 @@ describe("the painter", () => {
     expect(at.x + at.y).toBeGreaterThan(0);
   });
 
+  test("lays a part of a sheet at another size: one box from the part asked, as large as asked on the picture", () => {
+    const p = open();
+    const sheet = p.sheet(512, 256, () => {});
+    p.begin(null);
+    p.stretchFrom(sheet, 256, 0, 256, 256, 10, 20, 128, 128);
+    p.stretchFrom(sheet, 0, 0, 256, 256, -64, 0, 512, 512);
+    p.end();
+    const boxes = card.batches.flatMap((b) => b.boxes).map((b) => [b.x, b.y, b.w, b.h, b.sx, b.sy, b.sw, b.sh]);
+    expect(boxes).toEqual([
+      [10, 20, 128, 128, 256, 0, 256, 256],
+      [-64, 0, 512, 512, 0, 0, 256, 256],
+    ]);
+  });
+
   test("ends a batch where the texture, the blending, the round mask or the picture drawn on changes, and nowhere else", () => {
     const p = open();
     const a = pic(16, 16);

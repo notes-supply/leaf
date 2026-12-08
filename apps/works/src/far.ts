@@ -42,7 +42,7 @@ import { FarYards } from "./map/yards.ts";
 import { dashes } from "./marks.ts";
 import { fromCountry, origin, toCountry } from "./origin.ts";
 import { markedTiles, pinPulse } from "./pinned.ts";
-import { alarm, blockColour, makePlan, overPlan, paintPlan, type Plan } from "./plan.ts";
+import { alarm, blockColour, makePlan, overPlan, paintPlan, type Plan, planShown } from "./plan.ts";
 import { lap } from "./spent.ts";
 import { builds, eyeX, eyeY, type Group, S, standsOn, tileNudge, type Tool } from "./state.ts";
 import { stillsShown } from "./stills/drawn.ts";
@@ -164,6 +164,15 @@ export function drawPlan(
   if (!plan) plans.set(P, (plan = makePlan(P)));
   const painted = paintPlan(plan, y, L);
   const pic = country?.cut(painted, y, L.owned, P, plan.painted) ?? painted;
+  g.from(onCard(g, plan, pic), 0, 0, pic.width, pic.height, dx, dy);
+  overPlan(g, plan, y, dx, dy, S.borders, view);
+  // In the country, the yard's own lamplight over its plan, as the land round it has its towns' (`map/markers.ts`).
+  if (country !== null) yardLamplight(g, y, L, dx, dy, z);
+  return [dx, dy];
+}
+
+/** A plan's picture (`pic`: cut to its plots in the country) on the card: put there again only when it was painted again. */
+function onCard(g: Painter, plan: Plan, pic: HTMLCanvasElement): Sheet {
   let kept = shown.get(plan);
   if (kept?.sheet.w !== pic.width || kept.sheet.h !== pic.height) {
     if (kept) g.drop(kept.sheet);
@@ -173,11 +182,27 @@ export function drawPlan(
     kept.painted = plan.painted;
     kept.sheet.put(pic, 0, 0);
   }
-  g.from(kept.sheet, 0, 0, pic.width, pic.height, dx, dy);
-  overPlan(g, plan, y, dx, dy, S.borders, view);
-  // In the country, the yard's own lamplight over its plan, as the land round it has its towns' (`map/markers.ts`).
-  if (country !== null) yardLamplight(g, y, L, dx, dy, z);
-  return [dx, dy];
+  return kept.sheet;
+}
+
+/**
+ * Your yard's plan at each far rung that draws it (the driving rung and 2 screen pixels a tile), made
+ * ahead in what is left of a frame (`until`, the page's clock), a share at a time: painted, cut to its
+ * plots in the country and put on the card. So a step to either rung shows it and makes none of it (the
+ * owner's call, 12-08: no frame of a step over half again the frame's time).
+ */
+export function plansAhead(g: Painter, y: Yard, L: Layout, until: number): void {
+  const country = countryFar.now;
+  if (country === null) return;
+  for (const P of farRungs(Math.round(S.view.w * S.view.z), Math.round(S.view.h * S.view.z))) {
+    if (P < 2) return;
+    if (performance.now() >= until) return;
+    let plan = plans.get(P);
+    if (!plan) plans.set(P, (plan = makePlan(P)));
+    paintPlan(plan, y, L, undefined, until);
+    if (!planShown(plan, y) || performance.now() >= until) return;
+    onCard(g, plan, country.cut(plan.c, y, L.owned, P, plan.painted));
+  }
 }
 
 /** The neighbours' yards far out (`map/yards.ts`), one plan a still and used again. */
