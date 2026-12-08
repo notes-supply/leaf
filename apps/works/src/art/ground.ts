@@ -34,7 +34,7 @@ export interface Ground extends YardGround {
    * trunks and ferns round the clearing), each drawn as a picture made the first time it is in view: the floor
    * itself is the card's (`view/yard-ground.ts`).
    */
-  drawThings(p: Pick<Painter, "part">, view: Box, owned: Cleared): void;
+  drawThings(p: Pick<Painter, "part">, view: Box, owned: Cleared, until?: number): boolean;
 }
 
 /** The flat colours of ground not painted yet: grass on land the yard has cleared, the forest's floor, the stream, and the forest round the map. */
@@ -430,7 +430,7 @@ function done<T>(steps: Generator<void, T, undefined>): T {
 }
 
 /** How wide a section of the ferns along the clearing's near edge is, in art pixels. */
-const FERNS = 512;
+const FERNS = 128;
 
 /** What stands on a land's floor, drawn a picture at a time over a view (`Ground.drawThings`), clipped to the ground's bounds. */
 function thingsOn(land: Land, e: Box, ranks: readonly Trunk[]): Ground["drawThings"] {
@@ -438,7 +438,10 @@ function thingsOn(land: Land, e: Box, ranks: readonly Trunk[]): Ground["drawThin
   const standing = new Map<Trunk, HTMLCanvasElement>();
   const ferns: Box = { x: e.x, y: land.h * TILE - 12, w: e.w, h: 70 };
   const fernParts = new Map<number, HTMLCanvasElement>();
-  return (p, view, owned) => {
+  // A redwood painted over several calls (`until`): its picture, a few rows at a time, till it is done.
+  const painting = new Map<Trunk, Generator<void, HTMLCanvasElement, undefined>>();
+  return (p, view, owned, until) => {
+    let whole = true;
     const lay = (c: HTMLCanvasElement, x: number, y: number): void => {
       const [x0, y0] = [Math.max(x, e.x, view.x), Math.max(y, e.y, view.y)];
       const [x1, y1] = [
@@ -482,7 +485,20 @@ function thingsOn(land: Land, e: Box, ranks: readonly Trunk[]): Ground["drawThin
     for (const r of ranks) {
       if (!meets(r, view)) continue;
       let pic = standing.get(r);
-      if (pic === undefined) standing.set(r, (pic = done(painted(r.w, r.h, trunkPixel(r.hw, r.h, r.seed, r.dim)))));
+      if (pic === undefined) {
+        // A trunk is the largest picture here: with a time to keep (`until`), painted a few rows a call and left out till done.
+        const steps = painting.get(r) ?? painted(r.w, r.h, trunkPixel(r.hw, r.h, r.seed, r.dim));
+        const more = (): boolean => until === undefined || performance.now() < until;
+        let step = steps.next();
+        while (step.done !== true && more()) step = steps.next();
+        if (step.done !== true) {
+          painting.set(r, steps);
+          whole = false;
+          continue;
+        }
+        painting.delete(r);
+        standing.set(r, (pic = step.value));
+      }
       lay(pic, r.x, r.y);
     }
     // The ferns in sections, each made when first in view: a land however wide never asks the card for a picture wider than its atlas.
@@ -493,6 +509,7 @@ function thingsOn(land: Land, e: Box, ranks: readonly Trunk[]): Ground["drawThin
         fernParts.set(s, (pic = done(nearFerns(ferns.w, ferns.h, s * FERNS, Math.min(FERNS, ferns.w - s * FERNS)))));
       lay(pic, ferns.x + s * FERNS, ferns.y);
     }
+    return whole;
   };
 }
 

@@ -24,16 +24,26 @@ const SIDE = 128;
 /** How many parts are kept at most, 64 KB each. */
 const KEPT = 640;
 
+/** How large a square of a part has the pictures that stand on its floor made ahead (`ready`), in art pixels. */
+const AHEAD = 32;
+/** A painter that draws nothing: what stands on the floor made ahead, its pictures kept, nothing laid. */
+const NOWHERE = { part: (): void => undefined };
+
 /** A part made: its picture, its box of its yard's land, and the frame it was last laid in. */
 interface Part {
   readonly layer: Layer;
   used: number;
 }
 
-const kept = new Map<string, { readonly yard: Yard; readonly parts: Map<string, Part> }>();
+const kept = new Map<
+  string,
+  { readonly yard: Yard; readonly parts: Map<string, Part>; readonly ahead: Map<string, number> }
+>();
 const spare: Layer[] = [];
 const grounds = new WeakMap<Land, Ground>();
-const clock = { frame: 0 };
+const clock = { frame: 0, squares: 0 };
+/** The painters told to forget every part when their card is restored: its textures come back empty. */
+const heard = new WeakSet<Painter>();
 
 /**
  * Lays the neighbours' yards (`stills`, nearest first) that meet `view` (the page's pixels), making
@@ -48,6 +58,14 @@ export function layNeighbours(
   gone: (yard: Yard) => void,
 ): void {
   clock.frame++;
+  clock.squares = 0;
+  if (!heard.has(g)) {
+    heard.add(g);
+    g.restored(() => {
+      for (const y of kept.values()) for (const part of y.parts.values()) letGo(part);
+      kept.clear();
+    });
+  }
   const shown = new Set(stills.map((d) => d.tag));
   for (const [tag, y] of kept)
     if (!shown.has(tag)) {
@@ -63,7 +81,7 @@ export function layNeighbours(
     const [ax, ay] = [d.at.x - o.x, d.at.y - o.y];
     // The picture's origin reads an art pixel past its right and bottom edges (`readBy`).
     const seen = { x: view.x - ax, y: view.y - ay, w: view.w + 1, h: view.h + 1 };
-    const y = kept.get(d.tag) ?? { yard: d.yard, parts: new Map<string, Part>() };
+    const y = kept.get(d.tag) ?? { yard: d.yard, parts: new Map<string, Part>(), ahead: new Map<string, number>() };
     kept.set(d.tag, y);
     const [mx, my] = [seen.x + seen.w / 2, seen.y + seen.h / 2];
     const away = (b: Box): number => Math.hypot(b.x + b.w / 2 - mx, b.y + b.h / 2 - my);
@@ -72,6 +90,8 @@ export function layNeighbours(
     )) {
       const key = `${box.x},${box.y}`;
       let part = y.parts.get(key);
+      // The pictures that stand on its floor first, a few squares a frame: made for the first time, they are most of a part's cost.
+      if (part === undefined && !ahead(d, box, y.ahead, until)) continue;
       if (part === undefined && (made === 0 || performance.now() < until)) {
         const layer = spare.pop() ?? g.layer();
         if (make(g, layer, d, box, bake)) {
@@ -85,6 +105,33 @@ export function layNeighbours(
     }
   }
   trim();
+}
+
+/** Whether the pictures that stand on the floor of `box` are all made, making more of them, a square at a time, while the frame's time lasts (one square a frame at least). */
+function ahead(d: StillDrawn, box: Box, done: Map<string, number>, until: number): boolean {
+  const key = `${box.x},${box.y}`;
+  const squares = partsIn(box, box, AHEAD);
+  let k = done.get(key) ?? 0;
+  if (k >= squares.length) return true;
+  const L = layout(d.yard);
+  const cleared = (n: number): boolean => L.owned[n] === true;
+  const ground = groundOf(d.yard.land);
+  while (k < squares.length && (performance.now() < until || clock.squares === 0)) {
+    clock.squares++;
+    const square = squares[k];
+    // A square whose redwood is still being painted (`until`) is gone on with next frame.
+    if (square && !ground.drawThings(NOWHERE, square, cleared, until)) break;
+    k++;
+  }
+  done.set(key, k);
+  return k >= squares.length && performance.now() < until;
+}
+
+/** A land's ground, made once: what stands on its floor drawn from it, its pictures kept. */
+export function groundOf(land: Land): Ground {
+  const ground = grounds.get(land) ?? makeGround(land);
+  grounds.set(land, ground);
+  return ground;
 }
 
 /** A part of a neighbour's yard made on `layer`: its floor, what stands on it, and its pieces. False while the floor's shader is not ready. */
@@ -101,9 +148,7 @@ function make(g: Painter, layer: Layer, d: StillDrawn, box: Box, bake: (d: Still
   g.custom((gl, frame) => {
     floor.draw(gl, frame, d.yard.land, { cleared, whose: d.tag }, box.x, box.y);
   });
-  const ground = grounds.get(d.yard.land) ?? makeGround(d.yard.land);
-  grounds.set(d.yard.land, ground);
-  ground.drawThings(g, box, cleared);
+  groundOf(d.yard.land).drawThings(g, box, cleared);
   bake(d, box);
   layer.end();
   return true;
