@@ -6,6 +6,7 @@
  * and the screen's record keeps them, so neither asks for a step the other would not take.
  */
 
+import type { Yard } from "@sequoia-leaf/factory";
 import { clamp } from "@sequoia-leaf/kit/util.ts";
 import { mapShape, REGION } from "@sequoia-leaf/land";
 
@@ -132,6 +133,22 @@ export const furthestNear = (cw: number, ch: number, win: { readonly w: number; 
 
 /** What the view driven at asks of a step: the trap no smaller than so many CSS pixels across (its side is so many art pixels), and so many seconds of its pace across the screen. */
 export const DRIVEN = { trapCss: 24, trapArt: 38, seconds: 3 } as const;
+
+/** How many tiles across and down the plots a yard owns reach, end to end: its plan's steps go out as far as it takes to show them (`farSteps`). */
+export function ownedSpan(y: Yard): { w: number; h: number } {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = 0;
+  let y1 = 0;
+  for (const plot of y.land.plots) {
+    if (!y.plots.includes(plot.plot)) continue;
+    x0 = Math.min(x0, plot.x);
+    y0 = Math.min(y0, plot.y);
+    x1 = Math.max(x1, plot.x + plot.w);
+    y1 = Math.max(y1, plot.y + plot.h);
+  }
+  return { w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0) };
+}
 
 /**
  * The step of the country's ladder a trap is driven on: its first far rung (`drivingPx`), which draws
