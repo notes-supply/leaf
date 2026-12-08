@@ -12,6 +12,7 @@ import { TILE } from "./art/belts.ts";
 import type { Ground } from "./art/ground.ts";
 import type { Box, Cleared } from "./ground-source.ts";
 import type { Sign } from "./layout.ts";
+import { softwareRenderer } from "./resolution.ts";
 import { shapes } from "./shapes.ts";
 import { YardFloor } from "./view/yard-ground.ts";
 
@@ -212,9 +213,16 @@ export function floorOn(p: Painter): YardFloor {
   const floor = new YardFloor();
   floors.set(p, floor);
   p.restored(() => floor.forget());
-  p.custom((gl) => floor.open(gl));
+  if (onCard(p)) p.custom((gl) => floor.open(gl));
   return floor;
 }
+
+/**
+ * Whether the floor is drawn by the card: where the painter has one, and not where it is a software
+ * renderer. There the shader's noise for every pixel of every frame is the CPU's work (11 frames a
+ * second in production), and the floor stays made on the CPU, a part at a time, laid each frame.
+ */
+const onCard = (p: Painter): boolean => p.webgl && !softwareRenderer(p.renderer);
 
 const readyAfter = (ms: number): string => `ready ${Math.round(ms)} ms after it was sent`;
 
@@ -227,8 +235,12 @@ const readyAfter = (ms: number): string => `ready ${Math.round(ms)} ms after it 
 export function tellFloor(p: Painter, longest: number, rested: boolean): void {
   const floor = floors.get(p);
   if (!floor || !p.webgl) return;
-  const card = `Works floor: ${family(p.renderer)}; parallel compile ${floor.parallel ? "yes" : "no"}`;
   const frame = `longest frame in the first 2 s ${Math.round(longest)} ms${rested ? " (the page rested)" : ""}`;
+  if (!onCard(p)) {
+    report("error", `Works floor: ${family(p.renderer)}; kept on the CPU floor: software renderer; ${frame}`);
+    return;
+  }
+  const card = `Works floor: ${family(p.renderer)}; parallel compile ${floor.parallel ? "yes" : "no"}`;
   report("error", `${card}; ${floor.readyIn === null ? "not ready yet" : readyAfter(floor.readyIn)}; ${frame}`);
   // Ready later (a slow compile, the number the report is for): said on a line of its own when it comes.
   if (floor.readyIn === null) floor.whenReady = (ms) => report("error", `${card}; ${readyAfter(ms)}`);
@@ -266,9 +278,10 @@ export function family(renderer: string): string {
 const made = new WeakMap<Ground, GroundOnCard>();
 /** The ground on a painter, one for each ground as long as it is: on the card while the painter has one (not after it falls back to 2D), else made on the CPU. */
 export function madeFor(src: Ground, p: Painter): GroundOnCard {
+  const card = onCard(p);
   const had = made.get(src);
-  if (had && had instanceof ShaderGround === p.webgl) return had;
-  const m = p.webgl ? new ShaderGround(src, p) : new MadeGround(src, p);
+  if (had && had instanceof ShaderGround === card) return had;
+  const m = card ? new ShaderGround(src, p) : new MadeGround(src, p);
   made.set(src, m);
   return m;
 }
