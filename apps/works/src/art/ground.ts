@@ -429,12 +429,15 @@ function done<T>(steps: Generator<void, T, undefined>): T {
   }
 }
 
+/** How wide a section of the ferns along the clearing's near edge is, in art pixels. */
+const FERNS = 512;
+
 /** What stands on a land's floor, drawn a picture at a time over a view (`Ground.drawThings`), clipped to the ground's bounds. */
 function thingsOn(land: Land, e: Box, ranks: readonly Trunk[]): Ground["drawThings"] {
   const lying = new Map<number, HTMLCanvasElement>();
   const standing = new Map<Trunk, HTMLCanvasElement>();
   const ferns: Box = { x: e.x, y: land.h * TILE - 12, w: e.w, h: 70 };
-  const shown: { ferns: HTMLCanvasElement | null } = { ferns: null };
+  const fernParts = new Map<number, HTMLCanvasElement>();
   return (p, view, owned) => {
     const lay = (c: HTMLCanvasElement, x: number, y: number): void => {
       const [x0, y0] = [Math.max(x, e.x, view.x), Math.max(y, e.y, view.y)];
@@ -482,7 +485,14 @@ function thingsOn(land: Land, e: Box, ranks: readonly Trunk[]): Ground["drawThin
       if (pic === undefined) standing.set(r, (pic = done(painted(r.w, r.h, trunkPixel(r.hw, r.h, r.seed, r.dim)))));
       lay(pic, r.x, r.y);
     }
-    if (meets(ferns, view)) lay((shown.ferns ??= done(nearFerns(ferns.w, ferns.h))), ferns.x, ferns.y);
+    // The ferns in sections, each made when first in view: a land however wide never asks the card for a picture wider than its atlas.
+    const [s0, s1] = [Math.floor((view.x - ferns.x) / FERNS), (view.x + view.w - ferns.x) / FERNS];
+    for (let s = Math.max(0, s0); meets(ferns, view) && s < Math.min(s1, ferns.w / FERNS); s++) {
+      let pic = fernParts.get(s);
+      if (pic === undefined)
+        fernParts.set(s, (pic = done(nearFerns(ferns.w, ferns.h, s * FERNS, Math.min(FERNS, ferns.w - s * FERNS)))));
+      lay(pic, ferns.x + s * FERNS, ferns.y);
+    }
   };
 }
 

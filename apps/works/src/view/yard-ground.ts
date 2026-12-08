@@ -204,6 +204,8 @@ export class YardFloor {
   parallel = false;
   /** How long after it was sent the floor came ready, in milliseconds; null until it has. */
   readyIn: number | null = null;
+  /** Told when the floor comes ready, with how long it took. */
+  whenReady: ((ms: number) => void) | null = null;
   #sentAt = 0;
   #gaveUp = false;
   #gl: WebGL2RenderingContext | null = null;
@@ -314,9 +316,10 @@ export class YardFloor {
     if (this.#gl !== gl) this.start(gl);
     if (!this.#linked && this.#program !== null) {
       this.#linked = true;
-      if (gl.getProgramParameter(this.#program, gl.LINK_STATUS) === true)
+      if (gl.getProgramParameter(this.#program, gl.LINK_STATUS) === true) {
         this.readyIn = performance.now() - this.#sentAt;
-      else {
+        this.whenReady?.(this.readyIn);
+      } else {
         this.#program = null;
         report("error", "Works floor: the card could not make it, so the floor stays made on the CPU");
       }

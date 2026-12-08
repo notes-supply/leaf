@@ -344,12 +344,21 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   rememberView(params.get("view"));
   const options = { force2d: params.get("painter") === "2d", fallback };
   // Asked again whenever the picture is opened again: the yard's ground, or with the country behind it (`country-behind.ts`) the whole world round it.
-  const country = countryOn(params);
-  const camera = (c: HTMLCanvasElement): void => setCamera(c, country ? worldBox() : art.ground.bounds);
+  const country = { on: countryOn(params) };
+  const camera = (c: HTMLCanvasElement): void => setCamera(c, country.on ? worldBox() : art.ground.bounds);
   if (!openPicture(scope(), options, camera, cannotDraw, wipe) || !stage.on) return null;
   // The yard's floor sent to the card at once, where it compiles beside the opening (`floorOn`).
   floorOn(stage.on.p);
-  if (country) void openCountry(stage.on.p).then(() => camera(picture.canvas));
+  // The country failing to open leaves the yard as it is without it, and says so.
+  if (country.on)
+    void openCountry(stage.on.p).then(
+      () => camera(picture.canvas),
+      (e: unknown) => {
+        report("error", `Works country did not open: ${String(e)}`);
+        country.on = false;
+        camera(picture.canvas);
+      },
+    );
   document.body.prepend(picture.canvas);
   return { art, canvas, ctx };
 }

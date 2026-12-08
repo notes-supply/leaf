@@ -14,14 +14,15 @@ import { CountryView } from "./view/country.ts";
 const KEY = "works.country.v1";
 const shown: { view: CountryView | null } = { view: null };
 
-/** Whether the switch is on, kept from the address. */
+/** Whether the switch is on: as the address asks (kept, where the device keeps anything), else as kept. */
 export function countryOn(params: URLSearchParams): boolean {
   const asked = params.get("country");
-  if (asked !== null) keepText(KEY, asked === "off" ? "off" : "on");
-  return keptText(KEY) === "on";
+  if (asked === null) return keptText(KEY) === "on";
+  keepText(KEY, asked === "off" ? "off" : "on");
+  return asked !== "off";
 }
 
-/** The world fetched and laid on the painter's card, the yard placed on its site. */
+/** The world fetched and laid on the painter's card (again whenever the card is restored), the yard placed on its site. */
 export async function openCountry(p: Painter): Promise<void> {
   const data = await (await import("./country-data.ts")).countryData();
   const { world } = data;
@@ -30,9 +31,14 @@ export async function openCountry(p: Painter): Promise<void> {
     capital ? Math.hypot(s.x - capital.square.x, s.y - capital.square.y) : 0;
   const site = world.sites.filter((s) => s.kind === "home").toSorted((a, b) => near(a) - near(b))[0];
   if (site) Object.assign(place, { x: site.x, y: site.y });
-  p.custom((gl) => {
-    shown.view = new CountryView(gl, data);
-  });
+  const lay = (): void => {
+    shown.view = null;
+    p.custom((gl) => {
+      shown.view = new CountryView(gl, data);
+    });
+  };
+  lay();
+  p.restored(lay);
 }
 
 /** The country over the whole frame, under everything the yard draws, the picture's corner at `corner`. */

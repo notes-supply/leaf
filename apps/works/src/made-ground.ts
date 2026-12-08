@@ -91,8 +91,15 @@ export class MadeGround implements GroundOnCard {
   }
 
   drop(): void {
-    for (const parts of this.#made.values()) for (const part of parts.values()) this.#p.drop(part.sheet);
-    this.#made.clear();
+    // A Map goes on past what is deleted from it as it is walked.
+    for (const whose of this.#made.keys()) this.#forget(whose);
+  }
+
+  /** The parts made for one line of whose the land is, let go with their sheets: one emptied (the card lost) or no longer kept. */
+  #forget(whose: string): void {
+    const parts = this.#made.get(whose);
+    this.#made.delete(whose);
+    for (const part of parts?.values() ?? []) this.#p.drop(part.sheet);
   }
 
   /** Lays what of the ground lies in `box` and in `view`, at its place in `view`, each part made the first time it is wanted. */
@@ -127,7 +134,7 @@ export class MadeGround implements GroundOnCard {
     const { c, g } = makeCanvas(box.w, box.h);
     const painting = this.#src.painting(g, box, hands.cleared);
     while (painting.next().done !== true);
-    const sheet = this.#p.sheet(box.w, box.h, () => this.#made.delete(hands.whose));
+    const sheet = this.#p.sheet(box.w, box.h, () => this.#forget(hands.whose));
     sheet.put(c, 0, 0);
     return { ...box, sheet };
   }
@@ -136,11 +143,7 @@ export class MadeGround implements GroundOnCard {
     const had = this.#made.get(hands.whose);
     if (had) return had;
     // Two kept: the ground now, and the ground with a plot being cleared cleared.
-    for (const [whose, parts] of this.#made)
-      if (this.#made.size >= 2) {
-        for (const part of parts.values()) this.#p.drop(part.sheet);
-        this.#made.delete(whose);
-      }
+    for (const whose of this.#made.keys()) if (this.#made.size >= 2) this.#forget(whose);
     const parts = new Map<string, Part>();
     this.#made.set(hands.whose, parts);
     return parts;
@@ -213,20 +216,22 @@ export function floorOn(p: Painter): YardFloor {
   return floor;
 }
 
+const readyAfter = (ms: number): string => `ready ${Math.round(ms)} ms after it was sent`;
+
 /**
  * Once a page open, two seconds after its first frame, through the page's reports: how the floor came
  * to the card, for tuning from members' own cards (Direct3D on Windows among them, which cannot be
- * measured here). The renderer's family only, nothing that tells one member's card from another's.
+ * measured here). The renderer's family only, nothing that tells one member's card from another's. A
+ * floor that comes ready after that is said on a line of its own when it does.
  */
 export function tellFloor(p: Painter, longest: number, rested: boolean): void {
   const floor = floors.get(p);
   if (!floor || !p.webgl) return;
-  const ready = floor.readyIn === null ? "not ready" : `ready ${Math.round(floor.readyIn)} ms after it was sent`;
+  const card = `Works floor: ${family(p.renderer)}; parallel compile ${floor.parallel ? "yes" : "no"}`;
   const frame = `longest frame in the first 2 s ${Math.round(longest)} ms${rested ? " (the page rested)" : ""}`;
-  report(
-    "error",
-    `Works floor: ${family(p.renderer)}; parallel compile ${floor.parallel ? "yes" : "no"}; ${ready}; ${frame}`,
-  );
+  report("error", `${card}; ${floor.readyIn === null ? "not ready yet" : readyAfter(floor.readyIn)}; ${frame}`);
+  // Ready later (a slow compile, the number the report is for): said on a line of its own when it comes.
+  if (floor.readyIn === null) floor.whenReady = (ms) => report("error", `${card}; ${readyAfter(ms)}`);
 }
 
 /** A renderer's family: who made the card and what the browser draws through, without the model. */
