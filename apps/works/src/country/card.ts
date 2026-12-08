@@ -152,6 +152,38 @@ export function marksOf(w: World, claims: Claims): Mark[] {
   return [...others, ...free.map((s): Mark => ({ site: s.id, is: "free" }))];
 }
 
+/** A label over the Map: its words, and the world point its sign stands on. */
+export interface Label {
+  readonly text: string;
+  readonly x: number;
+  readonly y: number;
+}
+/** Screen pixels a tile from which sites' labels are drawn; further out, only your home's and the towns'. */
+export const PLATES_FROM = 1;
+/** Screen pixels a tile from which the yard is drawn whole (a pixel a yard pixel): free sites are named there. */
+export const NEAR_FROM = 16;
+
+/**
+ * The Map's labels, best first: drawn in this order, one that would cover another already drawn is dropped
+ * (`names` in `country-behind.ts`). Your home always; the towns; the site picked; held sites; free ones only close in.
+ * From `signposts` screen pixels a tile, a site's name is on its signpost instead, the renderer's.
+ */
+export function labelsOf(w: World, claims: Claims, picked: Picked, scale: number, signposts: number): Label[] {
+  const home = claims.mine === null ? undefined : siteOf(w, claims.mine);
+  const named = (s: Site): Label => ({ text: plateOf(s, claims), x: s.x + s.w / 2, y: s.y + s.h / 2 });
+  const out: Label[] = home ? [{ text: `${home.name}: your home`, x: home.x + home.w / 2, y: home.y }] : [];
+  for (const t of w.towns) out.push({ text: t.name, x: t.square.x + t.square.w / 2, y: t.square.y });
+  if (scale >= signposts) return out;
+  const pick = picked !== null && "site" in picked ? siteOf(w, picked.site) : undefined;
+  if (pick !== undefined && pick !== home) out.push(named(pick));
+  if (scale < PLATES_FROM) return out;
+  const held = new Set(claims.claims.map((c) => c.site));
+  const others = w.sites.filter((s) => s !== home && s !== pick);
+  out.push(...others.filter((s) => held.has(s.id)).map(named));
+  if (scale >= NEAR_FROM) out.push(...others.filter((s) => !held.has(s.id)).map(named));
+  return out;
+}
+
 /** A site's plate: its name, and whose it is where somebody else holds it. */
 export function plateOf(site: { readonly id: number; readonly name: string }, claims: Claims): string {
   const held = claims.claims.find((c) => c.site === site.id);

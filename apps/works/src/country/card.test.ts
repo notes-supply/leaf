@@ -8,11 +8,14 @@ import {
   cardOf,
   type Claims,
   type Country,
+  labelsOf,
   mapHint,
   mapTip,
   marksOf,
+  NEAR_FROM,
   NO_HOME,
   plateOf,
+  PLATES_FROM,
   rideTo,
   statusOf,
 } from "./card.ts";
@@ -152,5 +155,32 @@ describe("the Map button's hint", () => {
   test("not while the lessons are open, nor beside a lesson said at the bar", () => {
     expect(mapHint({ ...hint, lessonsDone: false })).toBeFalse();
     expect(mapHint({ ...hint, barLesson: true })).toBeFalse();
+  });
+});
+
+describe("the Map's labels, best first", () => {
+  const texts = (scale: number, picked: Country["picked"] = null, signposts = Infinity): string[] =>
+    labelsOf(world, HOME, picked, scale, signposts).map((l) => l.text);
+  const towns = world.towns.map((t) => t.name);
+
+  test("your home first at every step, then the towns", () => {
+    for (const scale of [0.25, PLATES_FROM, NEAR_FROM, 64])
+      expect(texts(scale).slice(0, 1 + towns.length)).toEqual([`${homeSite.name}: your home`, ...towns]);
+  });
+
+  test("far out: the site picked, and nothing else of the sites", () => {
+    expect(texts(0.25)).toEqual([`${homeSite.name}: your home`, ...towns]);
+    expect(texts(0.25, { site: freeSite.id }).at(-1)).toBe(freeSite.name);
+  });
+
+  test("from the plates' step held sites, with whose; free ones only close in", () => {
+    expect(texts(PLATES_FROM).slice(1 + towns.length)).toEqual([`${takenSite.name}: Bob`]);
+    const near = texts(NEAR_FROM);
+    expect(near).toContain(freeSite.name);
+    expect(near.indexOf(`${takenSite.name}: Bob`)).toBeLessThan(near.indexOf(freeSite.name));
+  });
+
+  test("from the signposts' step, sites are named on their signposts: only your home and the towns", () => {
+    expect(texts(NEAR_FROM, { site: freeSite.id }, NEAR_FROM)).toEqual([`${homeSite.name}: your home`, ...towns]);
   });
 });

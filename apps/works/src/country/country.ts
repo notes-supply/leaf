@@ -44,7 +44,7 @@ const TONE: Readonly<Record<Button["tone"], string>> = {
 const keyOf = (p: Picked): string => (p === null ? "" : "site" in p ? `s${p.site}` : `t${p.town}`);
 
 /** The interface in `root`; `draw` shows it as `s` says, as often as the page likes (each second while riding). */
-export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown): void } {
+export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown): void; clear(): DOMRect[] } {
   const line = el("div", "c-status k-plaque", { role: "status" });
   const body = el("div", "c-body");
   const dock = el("section", "c-dock k-panel", { "aria-label": "Picked on the map" }, body);
@@ -137,5 +137,8 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     root.classList.toggle("carded", card !== null);
     body.replaceChildren(...(card === null ? [] : cardBody(card)));
   }
-  return { draw };
+  /** What of the page the Map's labels keep clear of: the status line, the card and the key, where shown. */
+  const clear = (): DOMRect[] =>
+    [line, dock, key].filter((e) => !e.hidden && e.isConnected).map((e) => e.getBoundingClientRect());
+  return { draw, clear };
 }

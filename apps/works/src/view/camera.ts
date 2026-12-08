@@ -43,6 +43,17 @@ export const worldBox = (): Box => ({ x: -place.x * TILE, y: -place.y * TILE, w:
  */
 export const framing = { k: 1, map: false };
 
+/**
+ * On the Map, the screen pixels a tile from which a neighbour's yard is drawn on its site (`scene.ts`); further
+ * out, a held site's mark says it is held (`country/wired.ts`).
+ */
+export const YARDS_FROM = 2;
+/**
+ * The screen pixels a tile from which a site's name is on a signpost at its gate, the renderer's; further out, the
+ * Map's labels (`country/card.ts` `labelsOf`). Infinity while no signposts are drawn.
+ */
+export const SIGNPOSTS_FROM = Number.POSITIVE_INFINITY;
+
 /** A camera for drawing into the painter's frame in world tiles, the picture's corner at `corner` (the yard's pixels: `pictureCorner`): the world tile at the frame's middle, and the frame's pixels to a tile. */
 export function frameCamera(frame: CustomFrame, corner: Pt): Camera {
   const k = frame.scale * framing.k;
