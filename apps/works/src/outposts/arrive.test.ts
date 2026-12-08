@@ -60,7 +60,7 @@ void mock.module("../figure/out.ts", () => ({
 }));
 const offerModule = await import("./offer.ts");
 void mock.module("./offer.ts", () => ({ ...offerModule, outpostSigns: () => page.signs }));
-const { arriveWith, FREE_HERE, freeAway, noneFree, outpostTip } = await import("./arrive.ts");
+const { arriveWith, asked, FREE_HERE, freeAway, noneFree, outpostTip } = await import("./arrive.ts");
 const { offersOpened } = await import("./offer.ts");
 const { S } = await import("../state.ts");
 
@@ -68,7 +68,7 @@ const leaf: Outposts = {
   choices: async (town): Promise<OutpostChoices> => {
     page.asked.push(town);
     // Leaf works a town out the first time it is asked ("coming"), and answers the next.
-    if (page.coming.delete(town)) return { is: "coming", seconds: 0 };
+    if (page.coming.delete(town)) return { is: "coming", seconds: 2 };
     const sites = (page.free.get(town) ?? []).map((site) => ({ site, free: true, yours: false, drive: null }));
     return { is: "chosen", town, sites, price: 50_000, refused: null };
   },
@@ -83,8 +83,12 @@ function homeAt(tier: number): Yard {
   return y;
 }
 const unseen = (): boolean => false;
-/** Lets Leaf's answers come, each town worked out first ("coming", asked again at once). */
-const settle = (): Promise<void> => Bun.sleep(5);
+/**
+ * The test's own clock: each wait Leaf's "coming" asks for, in milliseconds, written down and passed at
+ * once, so nothing turns on how fast the runner is.
+ */
+const clock = { waited: [] as number[] };
+const wait = async (ms: number): Promise<void> => void clock.waited.push(ms);
 
 beforeEach(() => {
   Object.assign(page, {
@@ -95,21 +99,23 @@ beforeEach(() => {
     coming: new Set([T.id, U.id]),
     asked: [],
   });
+  clock.waited = [];
   S.world = homeAt(7);
   S.visiting = null;
   S.alone = false;
-  arriveWith(leaf);
+  arriveWith(leaf, wait);
 });
 
 describe("arriving in an outpost town", () => {
   test("on its square: Leaf asked once, and the nearest free site's way and distance over you", async () => {
     page.free.set(T.id, [102, 101]);
     expect(outpostTip(unseen)).toBeNull();
-    await settle();
+    await asked();
     const tip = outpostTip(unseen);
     expect(tip?.text).toBe(freeAway(30, "south-east"));
     expect([tip?.x, tip?.y]).toEqual([T.x * 16 + 8, T.y * 16 + 8 - 28]);
-    expect(page.asked).toEqual([T.id, T.id]);
+    // Asked again once the 2 seconds Leaf said had passed, by the test's clock.
+    expect([page.asked, clock.waited]).toEqual([[T.id, T.id], [2000]]);
   });
 
   test("a free site's sign in view: the tip stands over the nearest such sign, never pointing past it", async () => {
@@ -121,7 +127,7 @@ describe("arriving in an outpost town", () => {
       { site: 102, foot: { x: you.x - 100, y: you.y }, board: { x: you.x - 120, y: you.y - 24, w: 40, h: 20 } },
     ];
     outpostTip(unseen);
-    await settle();
+    await asked();
     expect(outpostTip(() => true)?.x).toBe(you.x - 100);
   });
 
@@ -129,20 +135,20 @@ describe("arriving in an outpost town", () => {
     page.free.set(T.id, [101]);
     page.signs = [{ site: 101, foot: { x: 500, y: 400 }, board: { x: 480, y: 376, w: 40, h: 20 } }];
     outpostTip(unseen);
-    await settle();
+    await asked();
     expect(outpostTip(() => true)).toEqual({ text: FREE_HERE, x: 500, y: 374, under: 404 });
   });
 
   test("none up in the trap, none once an offer is opened on the visit, none to a member who may not take one", async () => {
     page.free.set(T.id, [101]);
     outpostTip(unseen);
-    await settle();
+    await asked();
     page.phase = "riding";
     expect(outpostTip(unseen)).toBeNull();
     page.phase = "foot";
     offersOpened.n++;
     expect(outpostTip(unseen)).toBeNull();
-    arriveWith(leaf);
+    arriveWith(leaf, wait);
     S.world = homeAt(6);
     expect(outpostTip(unseen)).toBeNull();
   });
@@ -156,9 +162,12 @@ describe("arriving in an outpost town", () => {
   test("none free there: says so, and names the nearest town Leaf says has one", async () => {
     page.free.set(U.id, [7]);
     outpostTip(unseen);
-    await settle();
+    await asked();
     const names = townNames(towns);
     expect(outpostTip(unseen)?.text).toBe(noneFree(names.get(T.id) ?? "", names.get(U.id) ?? null));
-    expect(page.asked).toEqual([T.id, T.id, U.id, U.id]);
+    expect([page.asked, clock.waited]).toEqual([
+      [T.id, T.id, U.id, U.id],
+      [2000, 2000],
+    ]);
   });
 });
