@@ -40,6 +40,7 @@ import { type JobTimes, Play, PlayMeter } from "../src/play/service.ts";
 import { PlayStore } from "../src/play/store.ts";
 import { CallMembers } from "../src/sittings/members.ts";
 import { Sittings } from "../src/sittings/service.ts";
+import { WorldFile } from "../src/world/claims.ts";
 import { asleepIn, noSleeps, tellingClock } from "./waits.ts";
 
 export const MINUTE = 60_000;
@@ -128,6 +129,8 @@ export interface Fakes {
   readonly live?: Partial<LiveTuning>;
   /** Which Leaf process this is (`LeafInstance`). Each test Leaf is a process of its own unless given one. */
   readonly instance?: string;
+  /** Where Leaf reads world.json (`WorldFile`), for a test of a file that is not there. */
+  readonly worldFile?: string;
   /** Leaf's dice, for tests that need them to fall the same way every time. Without it they are the machine's. */
   readonly dice?: SecureRandom.SecureRandom["Service"];
   /** Leaf's own warnings and errors, printed as production prints them (the play server's `--log`). Without it Leaf logs nothing. */
@@ -226,6 +229,7 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
     network,
     fakes.testClock === true ? testClock : handClock,
     Layer.succeed(LeafInstance)(fakes.instance ?? crypto.randomUUID()),
+    fakes.worldFile === undefined ? Layer.empty : Layer.succeed(WorldFile)(fakes.worldFile),
     Layer.succeed(PlayMeter)(fakes.meter ?? null),
     BunServices.layer,
     fakes.dice === undefined ? SecureRandom.layerWebCrypto : Layer.succeed(SecureRandom.SecureRandom)(fakes.dice),

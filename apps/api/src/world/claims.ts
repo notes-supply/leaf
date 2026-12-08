@@ -6,6 +6,7 @@ import { readWorld, type Site } from "@sequoia-leaf/world";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
+import { AppConfig } from "../config.ts";
 import { PlayerUuid } from "../wire.ts";
 
 /** What a claim came to: the site held, or why not, changing nothing. */
@@ -15,11 +16,14 @@ export type Claimed =
 const Claim = Schema.Struct({ site: Schema.Int, playerId: PlayerUuid });
 const Held = Schema.Struct({ site: Schema.Int });
 
-/** The world's sites by id, from world.json, read once as Leaf starts. */
-function worldSites(): ReadonlyMap<number, Site["kind"]> {
-  const file = fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/world.json"));
-  return new Map(readWorld(readFileSync(file, "utf8")).sites.map((s) => [s.id, s.kind]));
-}
+/** Where world.json is: the world package's, unless a test gives another. */
+export const WorldFile = Context.Reference<string>("leaf/WorldFile", {
+  defaultValue: () => fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/world.json")),
+});
+
+/** The world's sites by id, from world.json. */
+const worldSites = (file: string): ReadonlyMap<number, Site["kind"]> =>
+  new Map(readWorld(readFileSync(file, "utf8")).sites.map((s) => [s.id, s.kind]));
 
 /**
  * Who holds which home site of the world (`world_homes`). The database holds the two rules (a site
@@ -41,7 +45,8 @@ export class WorldClaims extends Context.Service<
     WorldClaims,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      const sites = worldSites();
+      // Read as Leaf starts only while open: a shut world never stops it starting, an open one with no file does.
+      const sites = (yield* AppConfig).worldOpen ? worldSites(yield* WorldFile) : new Map<number, Site["kind"]>();
       const all = SqlSchema.findAll({
         Request: Schema.Void,
         Result: Claim,

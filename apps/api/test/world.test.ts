@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { minecraftId, type PlayerId, playerId } from "@sequoia-leaf/core";
 import { readWorld } from "@sequoia-leaf/world";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 
 import { WorldShown } from "../src/api/schemas.ts";
 import type { Settings } from "../src/config.ts";
@@ -29,13 +29,13 @@ afterEach(async () => {
 });
 
 /** A Leaf with the world open (unless told otherwise), Alice and Bob signed in. */
-function open(config: Partial<Settings> = { worldOpen: true }) {
+function open(config: Partial<Settings> = { worldOpen: true }, worldFile?: string) {
   const clock = { now: T0 };
   const { fetcher } = fakeBackend({
     "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")),
     "bob-token": () => Response.json(sessionOf(bob, "Bob", "RECRUIT")),
   });
-  const leaf = testLeaf(clock, fetcher, config);
+  const leaf = testLeaf(clock, fetcher, config, worldFile === undefined ? {} : { worldFile });
   const app = leaf.app();
   leaves.push(leaf, app);
   const send = (method: string, path: string, player: PlayerId = alice, body?: unknown) =>
@@ -144,6 +144,25 @@ describe("the world's home sites", () => {
         );
     expect(await write(one, bob)).toBe("refused");
     expect(await write(two, alice)).toBe("refused");
+  });
+});
+
+describe("world.json", () => {
+  const missing = "/nonexistent/world.json";
+
+  it("is not read while the world is shut: Leaf starts without it", async () => {
+    const { leaf, send } = open({}, missing);
+    await leaf.run(Effect.void);
+    expect((await send("GET", "/v1/game/world")).status).toBe(404);
+  });
+
+  it("is read as Leaf starts while the world is open: without it, Leaf does not start", async () => {
+    const { leaf } = open({ worldOpen: true }, missing);
+    const failed = await leaf.run(Effect.void).then(
+      () => "started",
+      (e: unknown) => String(e),
+    );
+    expect(failed).toMatch(/world\.json/);
   });
 });
 

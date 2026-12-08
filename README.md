@@ -716,7 +716,7 @@ below) and asks only when it comes into the room.
 ### The world's home sites
 
 Who holds which home site of the world (`packages/world`, whose `data/world.json`
-Leaf reads as it starts), in `world_homes` (`apps/api/src/world/claims.ts`). The
+Leaf reads as it starts while the world is open; shut, it reads nothing of it), in `world_homes` (`apps/api/src/world/claims.ts`). The
 database holds the two rules: a site has one holder, and a player one site. While
 `WORLD_OPEN` is not `true`, every route here is `404` `world_shut`.
 
