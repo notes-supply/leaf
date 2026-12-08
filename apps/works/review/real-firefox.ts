@@ -77,7 +77,7 @@ import { type Asked, framesNotAsPlayers, notAsPlayers, type PlayerFacts, stateOf
 import type { Recording } from "./record.ts";
 
 const [base = "", scene = "drive-home", size = "2560x1440", secondsText = "2", outDir = ""] = process.argv.slice(2);
-const SCENES = ["stand", "drive-home", "walk", "road", "drive-far", "cross", "out", "far", "steps"] as const;
+const SCENES = ["stand", "drive-home", "walk", "road", "drive-far", "cross", "out", "far", "steps", "court"] as const;
 type Scene = (typeof SCENES)[number];
 const isScene = (s: string): s is Scene => SCENES.some((n) => n === s);
 if (base === "" || !isScene(scene))
@@ -371,6 +371,7 @@ async function until(expr: string, most: number): Promise<boolean> {
 
 /** The scene up to its moment: you among the capital's home sites, and for a drive, up in the trap with Home pressed. */
 async function play(): Promise<void> {
+  if (scene === "court") return court();
   await bidi.send("browsingContext.navigate", {
     context,
     url: `${base}/sign-in?${process.env.AS ? `as=${process.env.AS}&` : ""}return_to=${encodeURIComponent(`${base}/play/works-tour/tour.html?at=square${process.env.TOUR_QUERY ?? ""}`)}`,
@@ -408,6 +409,38 @@ async function play(): Promise<void> {
   )
     throw new Error("Your outpost was never drawn beside you");
   await Bun.sleep(3000);
+}
+
+/**
+ * `court`: the Map over the home's court (`COURT`, a world point; Owl Rise's lane by Fair Lane unless
+ * given), a picture at each zoom asked (`ZOOMS`, 1, 2 and 3 unless given) once its yards have come, in
+ * `<out-dir>/court-z<zoom>.png`; the recording after is of the last.
+ */
+async function court(): Promise<void> {
+  await bidi.send("browsingContext.navigate", {
+    context,
+    url: `${base}/sign-in?return_to=${encodeURIComponent(`${base}/play/works-tour/tour.html?country`)}`,
+    wait: "complete",
+  });
+  if (
+    !(await until(
+      `typeof window.worksCountryAt === "function" && [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Map")`,
+      60,
+    ))
+  )
+    throw new Error("The country never opened");
+  await ev(`([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Map")?.click(), true)`);
+  await Bun.sleep(1500);
+  const [x = 2482, y = 1740] = (process.env.COURT ?? "2482,1740").split(",").map(Number);
+  for (const z of (process.env.ZOOMS ?? "1,2,3").split(",").map(Number)) {
+    await ev(
+      `(() => { for (let i = 0; i < 16 && works.state().z < ${z}; i++) works.zoom(1); for (let i = 0; i < 16 && works.state().z > ${z}; i++) works.zoom(-1); worksCountryAt(${x}, ${y}); return true; })()`,
+    );
+    await Bun.sleep(5000);
+    const shot = await bidi.send("browsingContext.captureScreenshot", { context });
+    const data = Reflect.get(Reflect.get(shot, "result") ?? {}, "data");
+    if (typeof data === "string") writeFileSync(join(out, `court-z${z}.png`), Buffer.from(data, "base64"));
+  }
 }
 
 /**
@@ -520,6 +553,7 @@ const ACT: Readonly<Record<Scene, string>> = {
   cross: `${STEPS} window.worksOut.go(window.crossInto.x, window.crossInto.y);
     const crossed = () => (window.worksOut.yours().site === null ? requestAnimationFrame(crossed) : (window.crossedAt = performance.now()));
     requestAnimationFrame(crossed);`,
+  court: "",
 };
 
 /** What each scene asks of the page beyond a player's (`as-players.ts`): a resting page, or a lowered picture. */
@@ -533,6 +567,7 @@ const ASKS: Readonly<Record<Scene, Omit<Asked, "screen">>> = {
   out: {},
   far: {},
   steps: {},
+  court: {},
 };
 
 try {

@@ -65,7 +65,7 @@ import { straight, turnTile } from "./kinds/carrier.ts";
 import { pageOf } from "./kinds/index.ts";
 import type { Drawn, KindPage } from "./kinds/kind.ts";
 import { farBend, flatBelt } from "./kinds/tunnel.ts";
-import { lamplight, type Light, SPARK } from "./lamplight.ts";
+import { DUSK, DUSK_COLOUR, duskAt, lamplight, type Light, SPARK } from "./lamplight.ts";
 import { eachLamp, lampReach, pageLights } from "./lamps.ts";
 import { armsAt, asIf, isOpenAt, type Layout, layout, pylonTop, rowEnd, rowStart } from "./layout.ts";
 import { CLEARS, type GroundOnCard, type Hands, handsNow, madeFor } from "./made-ground.ts";
@@ -75,6 +75,7 @@ import { origin } from "./origin.ts";
 import { eachPerson } from "./people.ts";
 import { picture, resizeSurface, stage } from "./picture.ts";
 import { marking, pinMark } from "./pinned.ts";
+import { inDaylight } from "./plan.ts";
 import { resolution } from "./resolution.ts";
 import { lap } from "./spent.ts";
 import { builds, draws, eyeX, eyeY, type Group, handGrade, type Mark, S, standsOn, tileNudge } from "./state.ts";
@@ -605,6 +606,9 @@ export function drawYard(art: Art, now: Moment): void {
       const z = S.view.z;
       const seen = { x: at.x, y: at.y, w: W / z, h: H / z };
       const [dx, dy] = drawPlan(g, w, L, corner.x, corner.y, [W, H], neighboursIn(seen));
+      // One light over the country and every yard's plan: the yard's dusk close in, the map's daylight
+      // far out (`duskAt`). A yard alone, with no country, has its plan painted at dusk (`plan.ts`).
+      if (inDaylight()) g.rect(0, 0, W, H, DUSK_COLOUR, (DUSK[3] ?? 0) * duskAt(TILE * z));
       lap("plan");
       drawPlanMarks(g, w, dx, dy);
       lap("marks");

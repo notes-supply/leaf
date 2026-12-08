@@ -59,6 +59,14 @@ export const SPARK = radial(32, [
 ]);
 /** Dusk, as the layer the lamps are cut out of is cleared to: `rgba(32,14,50,0.5)`, each colour multiplied by how solid, in whole 255ths as a canvas keeps it. */
 export const DUSK = [16 / 255, 7 / 255, 25 / 255, 128 / 255] as const;
+/** The dusk's own colour, before how solid it is (`DUSK`). */
+export const DUSK_COLOUR = "#200e32";
+
+/**
+ * How much of the yard's dusk lies over the map at `P` screen pixels a tile: all of it close in (16 and
+ * more, the near steps), none out at 2 and less (the map's daylight), and between, a like share a step.
+ */
+export const duskAt = (P: number): number => Math.min(1, Math.max(0, Math.log2(P / 2) / 3));
 /** A pool of light `r` across each way from (`x`, `y`): the pool's picture enlarged, each pixel taking the pixel of it under its middle. */
 const pool = (g: Painter, src: HTMLCanvasElement, x: number, y: number, r: number, a: number): void =>
   g.stretch(src, x - r, y - r, r * 2, r * 2, a);

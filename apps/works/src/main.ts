@@ -56,6 +56,7 @@ import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
 import { floorOn, tellFloor } from "./made-ground.ts";
 import { opening } from "./opened.ts";
 import { openPicture, picture, stage } from "./picture.ts";
+import { paintInDaylight } from "./plan.ts";
 import { stepClearing } from "./plots.ts";
 import { drawYard, wipe } from "./scene.ts";
 import { murmur, yardSfx } from "./sound.ts";
@@ -346,6 +347,8 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   const options = { force2d: params.get("painter") === "2d", fallback };
   // Asked again whenever the picture is opened again: the yard's ground, or with the country behind it (`country-behind.ts`) the whole world round it.
   const country = { on: countryOn(params) };
+  // With the country, plans are painted in its daylight and the scene lays the dusk over both (`plan.ts`).
+  if (country.on) paintInDaylight();
   const camera = (c: HTMLCanvasElement): void => {
     // With a home, the Yard view reaches half a site past the member's own land each way: the lane and
     // the near edge of the neighbours' yards. Further is the Map's. Without one, the yard's ground alone.

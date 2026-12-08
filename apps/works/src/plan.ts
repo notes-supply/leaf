@@ -71,12 +71,6 @@ const LOOKS = ALL_KINDS.map((k) => pageOf(k)?.map ?? null);
 /** Each kind's lit middle on the map, where it has one (`KindPage.mapMid`). */
 const MIDS = ALL_KINDS.map((k) => pageOf(k)?.mapMid ?? null);
 
-/** The ground by whose it is: the yard's (grass at dusk), a plot for sale (dim), land not for sale (dark). */
-const GROUNDS = [mix(GREEN[1], SKY[0], 0.22), mix(GREEN[0], DEEP[1], 0.5), DEEP[0]] as const;
-const WATERS = [WATER[1], WATER[0], mix(WATER[0], DEEP[0], 0.5)] as const;
-const TRUNKS = [BARK[1], BARK[0], mix(BARK[0], DEEP[0], 0.5)] as const;
-/** The line a plot's edge is drawn in, where land changes hands. */
-const EDGES = GROUNDS.map((g) => mix(g, INK, 0.45));
 /** How much of a thing's colour shows where it lies in the ground: quiet on the yard's own land, quieter beyond. */
 const QUIET = [0.5, 0.34, 0.22] as const;
 /** The things that lie in the ground, a raw each (a thing of step 0), in the tables' order. */
@@ -84,7 +78,38 @@ export const LYING: readonly Item[] = ALL_ITEMS.filter(isRaw);
 /** What lies on a tile as the map keeps it in 4 bits: a thing's place among those that lie in the ground, from 1; 0 for nothing. */
 const LIES_AT = Uint8Array.from(ALL_ITEMS, (n) => LYING.indexOf(n) + 1);
 export const liesOf = (n: number): number => LIES_AT[n] ?? 0;
-const LIES = GROUNDS.map((g, of) => LYING.map((n) => mix(g, HUE[itemName(n)], QUIET[of] ?? 0.3)));
+/**
+ * A plan's ground in one light, by whose it is (the yard's, a plot for sale, land not for sale): the
+ * ground, water and trunks, the line where land changes hands, and what lies in the ground.
+ */
+function lightOf(grounds: readonly string[], waters: readonly string[], trunks: readonly string[]) {
+  return {
+    grounds,
+    waters,
+    trunks,
+    edges: grounds.map((g) => mix(g, INK, 0.45)),
+    lies: grounds.map((g, of) => LYING.map((n) => mix(g, HUE[itemName(n)], QUIET[of] ?? 0.3))),
+  };
+}
+/** At dusk, a yard alone: the yard's grass at dusk, a plot for sale dim, land not for sale dark. */
+const AT_DUSK = lightOf(
+  [mix(GREEN[1], SKY[0], 0.22), mix(GREEN[0], DEEP[1], 0.5), DEEP[0]],
+  [WATER[1], WATER[0], mix(WATER[0], DEEP[0], 0.5)],
+  [BARK[1], BARK[0], mix(BARK[0], DEEP[0], 0.5)],
+);
+/** In daylight, as the country's map is, the scene laying the dusk over plan and country alike (`inDaylight`): its woods as the map's. */
+const IN_DAYLIGHT = lightOf(
+  [GREEN[2], mix(GREEN[1], DEEP[2], 0.5), DEEP[2]],
+  [WATER[0], mix(WATER[0], DEEP[2], 0.3), mix(WATER[0], DEEP[2], 0.5)],
+  [BARK[2], BARK[1], mix(BARK[1], DEEP[2], 0.5)],
+);
+const light = { now: AT_DUSK };
+/** Plans painted in daylight from here on: with the country, chosen as the page opens, before any plan is painted. */
+export function paintInDaylight(): void {
+  light.now = IN_DAYLIGHT;
+}
+/** Whether plans are painted in daylight, the dusk laid over them by the scene. */
+export const inDaylight = (): boolean => light.now === IN_DAYLIGHT;
 /** A belt's dark bed, and the wood of a line that carries nothing. */
 const BED = mix(BARK[0], INK, 0.45);
 const WOOD = BARK[2];
@@ -401,16 +426,17 @@ function tile(g: Ctx, P: number, x: number, y: number, n: number): void {
   // A mark in a tile's middle (a tunnel under, a line's brass, a lamp, a lit machine): the line's width,
   // and one pixel at 2, so that what is round it still shows.
   const dot = t - 1 + Math.min(1, m);
+  const c = light.now;
   g.fillStyle =
     (n >> 4) & 1
-      ? (WATERS[ground] ?? DARK)
+      ? (c.waters[ground] ?? DARK)
       : (n >> 5) & 1
-        ? (TRUNKS[ground] ?? DARK)
+        ? (c.trunks[ground] ?? DARK)
         : lies > 0
-          ? (LIES[ground]?.[lies - 1] ?? DARK)
-          : (GROUNDS[ground] ?? DARK);
+          ? (c.lies[ground]?.[lies - 1] ?? DARK)
+          : (c.grounds[ground] ?? DARK);
   g.fillRect(x, y, P, P);
-  g.fillStyle = EDGES[ground] ?? INK;
+  g.fillStyle = c.edges[ground] ?? INK;
   if (edge & 1) g.fillRect(x, y, P, 1);
   if (edge & 2) g.fillRect(x, y, 1, P);
   if (kind < 0) {
