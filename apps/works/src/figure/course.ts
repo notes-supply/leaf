@@ -38,6 +38,8 @@ interface Round {
 
 /** A turn under this (radians) is driven straight through, rounded or not; at a corner kept as a point that turns more, a mover stands and turns (`sharpAt`). */
 const SHARP = 0.05;
+/** Pixels: two points of a way nearer than this are one (`add`). */
+const MERGE = 2;
 /** How many straight pieces a rounded corner's arc is judged clear by. */
 const ROUND_PIECES = 4;
 
@@ -55,6 +57,9 @@ export interface Rounding {
   readonly from?: number;
 }
 
+/** The fastest a mover may go to come down to `pace` over `d` pixels (none, or less, at once), braking as it does. */
+export type Braked = (pace: number, d: number) => number;
+
 /** A way as a line to follow: its points from where it set off. */
 export class Course {
   readonly #points: Place[];
@@ -63,6 +68,8 @@ export class Course {
   /** How far along the way the mover has come; and where it had come as its step began (`tick`), for a stepped mover. */
   #gone = 0;
   #from: number | null = null;
+  /** How many ways have been joined on after its end (`join`). */
+  #joins = 0;
   /**
    * How far ahead of where it has come its nearest point of the way is looked for, in pixels: a walker
    * keeps to the way's line, 24; a trap rounds a corner on its arc, and its nearest point jumps on further.
@@ -83,6 +90,10 @@ export class Course {
   get length(): number {
     return this.#long;
   }
+  /** How many ways have been joined on after its end (`join`): a proof tells its line grown by a join from anything else by it. */
+  get joins(): number {
+    return this.#joins;
+  }
   /** Its points from the stretch it is on, as kept (not a copy): for a proof to judge its line by. */
   get line(): readonly Place[] {
     return this.#points;
@@ -91,9 +102,16 @@ export class Course {
     return this.#at.at(-1) ?? 0;
   }
 
-  /** More of the way, after its end. */
+  /**
+   * More of the way, after its end. A point within `MERGE` of the way's end only moves its end there: no
+   * stretch so short that the turn between its ends' neighbours reads as the way turning about.
+   */
   add(points: readonly Place[]): void {
     for (const p of points) {
+      if (this.#points.length > 1 && far(this.end, p) < MERGE) {
+        this.#points.pop();
+        this.#at.pop();
+      }
       this.#at.push(this.#long + far(this.end, p));
       this.#points.push(p);
     }
@@ -108,6 +126,7 @@ export class Course {
     this.#points.splice(0, k);
     this.#at.splice(0, k);
     this.add(next.#points.slice(1));
+    this.#joins++;
   }
 
   /** The way cut short `d` pixels on from where the mover has come, its end there: the rest given up, a way to be joined on there anew. */
@@ -323,17 +342,17 @@ export class Course {
 
   /**
    * The fastest a mover at `p` may go to make every bend of the way that begins within `reach` pixels
-   * ahead of it, braking at `brake` pixels a second squared: each bend's own pace (`arc` of its radius,
-   * judged over `BEND` pixels of the way either side of where it begins, or what is left of the way), and
-   * as much faster as braking to it from here allows. Judged from where the mover is to its braking
-   * distance, at any pace and up to the way's end: a junction's hairpin is slowed for before it comes,
-   * not overshot.
+   * ahead of it, braking as it does (`braked`: the fastest pace it comes down to a pace from over a length):
+   * each bend's own pace (`arc` of its radius, judged over `BEND` pixels of the way either side of where it
+   * begins, or what is left of the way), and as much faster as braking to it from here allows. Judged from
+   * where the mover is to its braking distance, at any pace and up to the way's end: a junction's hairpin is
+   * slowed for before it comes, not overshot.
    */
   bendPace(
     p: Place,
     reach: number,
     arc: (radius: number) => number,
-    brake: number,
+    braked: Braked,
     cut = Infinity,
     round?: Rounding,
   ): number {
@@ -341,24 +360,31 @@ export class Course {
     const along = round?.from;
     if (along === undefined) this.#pass(p);
     const gone = along ?? this.#gone;
-    const corners = round === undefined ? Number.POSITIVE_INFINITY : this.#cornersPace(gone, reach, arc, brake, round);
-    return Math.min(corners, this.#lengthsPace(gone, reach, arc, brake, cut));
+    const corners = round === undefined ? Number.POSITIVE_INFINITY : this.#cornersPace(gone, reach, arc, braked, round);
+    return Math.min(corners, this.#lengthsPace(gone, reach, arc, braked, cut));
   }
 
-  /** Each corner within `reach` of `gone` as it is rounded (`rounded`): the pace of its own arc, braked for from here to where that arc begins; a corner that could not be rounded (what stands by it, or a hairpin), at a crawl. */
-  #cornersPace(gone: number, reach: number, arc: (radius: number) => number, brake: number, round: Rounding): number {
+  /**
+   * Each corner within `reach` of `gone` as it is rounded (`rounded`): the pace of its own arc, braked for from here
+   * to where that arc begins, and kept until it is out of it (the corner behind it, past its point, still on its arc's
+   * second half); a corner that could not be rounded (what stands by it, or a hairpin), at a crawl.
+   */
+  #cornersPace(gone: number, reach: number, arc: (radius: number) => number, braked: Braked, round: Rounding): number {
     let most = Number.POSITIVE_INFINITY;
-    for (let v = this.#stretchOf(gone) + 1; v + 1 < this.#points.length && (this.#at[v] ?? 0) <= gone + reach; v++) {
+    for (
+      let v = Math.max(1, this.#stretchOf(gone));
+      v + 1 < this.#points.length && (this.#at[v] ?? 0) <= gone + reach;
+      v++
+    ) {
       const r = this.#roundAt(v, round);
-      if (r === null || Math.abs(r.turn) < SHARP) continue;
-      const pace = arc(r.r);
-      most = Math.min(most, Math.sqrt(pace * pace + 2 * brake * Math.max(0, (this.#at[v] ?? 0) - r.t - gone)));
+      if (r === null || Math.abs(r.turn) < SHARP || (this.#at[v] ?? 0) + r.t <= gone) continue;
+      most = Math.min(most, braked(arc(r.r), (this.#at[v] ?? 0) - r.t - gone));
     }
     return most;
   }
 
   /** Each bend within `reach` of `gone`, judged over lengths of the way (`BEND` either side), braked for from here. */
-  #lengthsPace(gone: number, reach: number, arc: (radius: number) => number, brake: number, cut: number): number {
+  #lengthsPace(gone: number, reach: number, arc: (radius: number) => number, braked: Braked, cut: number): number {
     let most = Number.POSITIVE_INFINITY;
     const at = (s: number): Place => this.#pointAt(Math.min(s, this.#long));
     // Judged over lengths set along the way itself, not from where the mover is: a bend is judged alike at every step.
@@ -373,7 +399,7 @@ export class Course {
       // Its radius over the length it is judged by; and, a sharp corner, the arc round it that keeps within `cut` of it.
       const pace = arc(Math.min((far(a, b) + far(b, c)) / 2 / bend, cut / (1 / Math.cos(bend / 2) - 1)));
       // Its pace by where it bends, the middle of the length it is judged over (`b`).
-      most = Math.min(most, Math.sqrt(pace * pace + 2 * brake * Math.max(0, s + BEND - gone)));
+      most = Math.min(most, braked(pace, s + BEND - gone));
     }
     return most;
   }

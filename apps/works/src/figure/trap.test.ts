@@ -15,7 +15,7 @@ import { Course } from "./course.ts";
 import { DRIVE } from "./feel.ts";
 import { HALVES, type Line, linesOf } from "./lines.ts";
 import { CUT } from "./trap-rail.ts";
-import { type Found, trapWayTo } from "./trap-way.ts";
+import { type Found, planTrapWay, trapWayTo } from "./trap-way.ts";
 import { NEAREST, STUCK, Trap } from "./trap.ts";
 
 const OPEN: Solid = { version: () => 0, at: () => null };
@@ -369,7 +369,7 @@ describe("the trap driven by itself", () => {
     expect([bumps.n, Math.round(t.x), Math.round(t.y)]).toEqual([0, 3024, -1400]);
   });
 
-  test("at a road's pace on open ground, it brakes for a right angle in time: no faster into the turn than the bend allows", () => {
+  test("at a road's pace on open ground, it brakes for a right angle in time, and keeps the arc's pace until out of it", () => {
     // Stops 384 pixels apart east to a junction, then north; the road runs on 200 pixels past it. Nothing is solid: no wall brakes it.
     const junction = { x: 3072, y: 100 };
     const stops = [
@@ -386,16 +386,22 @@ describe("the trap driven by itself", () => {
     // before it, taken at 4 radians a second.
     const radius = CUT / (1 / Math.cos(Math.PI / 4) - 1);
     const allowed = DRIVE.turn * radius;
-    const seen = { top: 0, entering: -1, east: 0 };
+    const seen = { top: 0, entering: -1, east: 0, leaving: 0 };
     drive(t, OPEN, [], frames(60, 14), (tr) => {
       seen.top = Math.max(seen.top, tr.speed);
       // Its pace as it comes into the turn: the first frame on the arc, within its radius of the junction.
       if (seen.entering < 0 && Math.hypot(tr.x - junction.x, tr.y - junction.y) < radius) seen.entering = tr.speed;
       seen.east = Math.max(seen.east, tr.x - junction.x);
+      // Its pace on the arc's second half, past its middle (a radius less a radius over the root of two short of the
+      // junction, northward) and not yet out of it (a radius north of the junction).
+      if (tr.y < junction.y - radius * (1 - Math.SQRT1_2) && tr.y > junction.y - radius)
+        seen.leaving = Math.max(seen.leaving, tr.speed);
     });
     expect(seen.top).toBeGreaterThan(DRIVE.road * 0.97);
     // The first frame within its radius may lie a frame's going short of where the arc begins: braking at its brake, a little faster.
     expect(seen.entering).toBeLessThan(Math.sqrt(allowed * allowed + 2 * DRIVE.brake * 3));
+    // Past the corner's point it keeps the arc's pace until it is out of the arc.
+    expect(seen.leaving).toBeLessThan(allowed * 1.02);
     // It turns at the junction, never runs on past it.
     expect(seen.east).toBeLessThan(24);
     expect([Math.round(t.x), Math.round(t.y)]).toEqual([junction.x, 100 - 384 * 4]);
@@ -429,6 +435,74 @@ describe("the trap driven by itself", () => {
     expect(Math.hypot(t.x - end.x, t.y - end.y)).toBeLessThan(1);
     // Standing only once it is there (the frames before it set off, none).
     expect(seen.stood).toBe(0);
+  });
+
+  test("two points of its way nearer than two pixels are one: a right angle with a pixel-long stretch in it is a right angle", () => {
+    const course = new Course({ x: 0, y: 100 }, [
+      { x: 400, y: 100 },
+      { x: 401, y: 99 },
+      { x: 401, y: -300 },
+    ]);
+    expect(course.line.map((p) => [p.x, p.y])).toEqual([
+      [0, 100],
+      [401, 99],
+      [401, -300],
+    ]);
+  });
+
+  test("at a corner it stands and turns at, it turns once onto its way on and goes, never a hair short of it, back and forth", () => {
+    // South, then a stretch a pixel and a half long east, then west: a corner it stands and turns at, read as a right
+    // angle and the way on (the second playthrough's drive 2, 1,123 tiles from Home's gate).
+    const t = new Trap(400, -400, Math.PI / 2, NO_LINES);
+    t.driveAlong(
+      OPEN,
+      [
+        { x: 400, y: 100 },
+        { x: 401.4, y: 99.4 },
+        { x: 0, y: 100 },
+      ],
+      20_000,
+    );
+    const seen = { turns: 0, since: Number.POSITIVE_INFINITY, stood: 0, most: 0 };
+    drive(t, OPEN, [], frames(60, 12), (tr) => {
+      if (tr.turningRound && seen.since > 30) seen.turns++;
+      seen.since = tr.turningRound ? 0 : seen.since + 1;
+      // Standing short of its end (turning onto its way, or held), the longest, in frames.
+      seen.stood = tr.speed === 0 && tr.x > 20 ? seen.stood + 1 : 0;
+      seen.most = Math.max(seen.most, seen.stood);
+    });
+    expect(seen.turns).toBe(0);
+    expect(seen.most).toBeLessThan(30);
+    expect(Math.hypot(t.x - 0, t.y - 100)).toBeLessThan(1);
+  });
+
+  test("braking onto a corner it stands and turns at, it slows by its brake a frame and no more, and turns there once, on it", () => {
+    // South, then west: a right angle with a block standing inside it, so no arc round it is clear.
+    const inside: Solid = {
+      version: () => 0,
+      at: (x, y) => (x >= 370 && x < 394 && y >= 70 && y < 94 ? IN_THE_WAY : null),
+    };
+    const t = new Trap(400, -800, Math.PI / 2, NO_LINES);
+    t.driveAlong(
+      inside,
+      [
+        { x: 400, y: 100 },
+        { x: 0, y: 100 },
+      ],
+      20_000,
+    );
+    const seen = { was: 0, hardest: 0, turns: 0, turning: false };
+    drive(t, inside, [], frames(60, 12), (tr) => {
+      // Every frame's slowing but the last onto its end, which is short of a step.
+      if (tr.x > 4) seen.hardest = Math.max(seen.hardest, (seen.was - tr.speed) * 60);
+      seen.was = tr.speed;
+      const turning = tr.speed === 0 && tr.turning;
+      if (turning && !seen.turning) seen.turns++;
+      seen.turning = turning;
+    });
+    expect(seen.hardest).toBeLessThan(DRIVE.brake * 1.15);
+    expect(seen.turns).toBe(1);
+    expect(Math.hypot(t.x - 0, t.y - 100)).toBeLessThan(1);
   });
 
   test("its count of its way left never goes up for the leg of its way beside it: where it has come along its way only goes on", () => {
@@ -608,6 +682,20 @@ describe("the trap driven by itself", () => {
     expect(said).toEqual([NEAREST]);
     expect(t.bound).toBeNull();
     expect(t.x).toBeGreaterThan(180);
+  });
+
+  test("its last leg, to the place itself, finding no way, its way ends short: as near as it gets, never a way that leads there", () => {
+    // A stop by a wall and the place behind it: no way round from the stop, nor any nearer.
+    const plan = planTrapWay(
+      wall(false),
+      { x: 40, y: 100 },
+      [
+        { x: 190, y: 100 },
+        { x: 240, y: 100 },
+      ],
+      600,
+    );
+    expect([plan?.whole, plan?.reached]).toEqual(["near", 1]);
   });
 
   test("stopped three times over, it stops and says so", () => {

@@ -9,14 +9,18 @@
  * starves the searches' clock (2 or more: every slice spent before its turn), and `JUMPS=<seed>` makes
  * it jump now and then, and `DELAY=<seconds>` holds each search's answer that long, each the same on any
  * machine;
- * `SKIP=<n>` drives only from drive `n` of the batch on. Printed: each drive, then the counts; it exits 1
- * where any stopped in silence or was still going when its time ran out.
+ * `SKIP=<n>` drives only from drive `n` of the batch on; `PRESS=1` sends every other drive elsewhere once a
+ * third of its way is behind it; `HOLD=<seconds>` holds back every town's part but those round a drive's
+ * start, each coming that long after it is asked for (`Batch.hold`). Printed: each drive, then the counts;
+ * it exits 1 where any stopped in silence or was still going when its time ran out.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import type { Region } from "@sequoia-leaf/land";
+
 import { partIn, regionOn } from "../src/country.ts";
-import { droveWords, randomDrives, ridersSaw } from "../test/drives.ts";
+import { barsSaid, droveWords, type Hold, randomDrives, ridersSaw } from "../test/drives.ts";
 
 const [dir = "", drivesText = "40", seedText = "7"] = process.argv.slice(2);
 if (dir === "") throw new Error("Usage: bun apps/works/review/random-drives.ts <parts-dir> [drives] [seed]");
@@ -49,24 +53,56 @@ const read = (part: string): Uint8Array => {
   if (f === undefined) throw new Error(`No ${part} part in ${dir}`);
   return new Uint8Array(readFileSync(join(dir, f.file)));
 };
-const region = regionOn(read("waters"), read("base"));
-if (region === null) throw new Error("The waters did not read");
-for (const n of named) {
-  if (n.part === "waters" || n.part === "base") continue;
-  // Every part taken in whole, at once.
-  const steps = partIn(region.layout, n.part, new Uint8Array(readFileSync(join(dir, n.file))));
+/** A region on the baked base. */
+function based(): Region {
+  const r = regionOn(read("waters"), read("base"));
+  if (r === null) throw new Error("The waters did not read");
+  return r;
+}
+/** A part taken in whole, at once. */
+function lay(r: Region, part: string): void {
+  const f = named.find((n) => n.part === part);
+  if (f === undefined) return;
+  const steps = partIn(r.layout, part, new Uint8Array(readFileSync(join(dir, f.file))));
   while (steps.next().done !== true);
 }
+const region = based();
+for (const n of named) if (n.part !== "waters" && n.part !== "base") lay(region, n.part);
+// Held back: a second region on the same base, each town's part laid only as it comes.
+const holding = Number(process.env.HOLD ?? 0);
+const heldOn = holding > 0 ? based() : null;
+const hold: Hold | null =
+  heldOn === null ? null : { region: heldOn, lay: (town) => lay(heldOn, `town-${town}`), seconds: holding };
 
-const ended = randomDrives(region, { drives, seed, starve, jumps, delay, skip: Number(process.env.SKIP ?? 0) }, (d) =>
-  console.log(droveWords(d, starve > 0 || jumps > 0)),
-);
+const batch = {
+  drives,
+  seed,
+  starve,
+  jumps,
+  delay,
+  skip: Number(process.env.SKIP ?? 0),
+  press: process.env.PRESS === "1",
+  ...(hold === null ? {} : { hold }),
+};
+const ended = randomDrives(region, batch, (d) => console.log(droveWords(d, starve > 0 || jumps > 0)));
 const count = (e: string): number => ended.filter((d) => d.ended === e).length;
 console.log(
   `${ended.length} drives${starve > 0 ? `, the clock starved (${starve} ms a read),` : ""}${jumps > 0 ? `, the clock jumping (seed ${jumps}),` : ""} in ${Math.round(process.uptime())} s: ${count("arrived")} arrived, ${count("said")} said why they stopped, ${count("silent")} stopped in silence, ${count("time")} still going when their time ran out.`,
 );
 const r = ridersSaw(ended);
+const b = barsSaid(ended);
 console.log(
-  `Riders saw: ${r.offRoad} frames off every lane and road once on one (the longest ${r.offLongest.toFixed(1)} s), up to ${r.toRoad.toFixed(1)} s to come onto one; off their course ${Math.round(r.off)} px at most, ${r.against} frames against it, ${r.stood} standing with nothing to wait on, ${r.turns} turns round where it stood, ${r.waits} waits for the way on (the longest ${r.longest.toFixed(1)} s), ${Math.round(r.fast)} px/s over a bend's pace at most, braking ${Math.round(r.brake)} px/s² at hardest on the way and ${Math.round(r.stop)} coming to stand at the end, ${r.bumps} bumps, ${r.rises} rises of the way left.`,
+  [
+    `Riders saw: ${r.offRoad} frames more than a tile off every lane and road once on their way's, but within 8 tiles of the end (the longest ${r.offLongest.toFixed(1)} s), up to ${r.toRoad.toFixed(1)} s to come onto one`,
+    `off their way's lanes and roads as the land lays them ${Math.round(r.off)} px at most (crossing squares ${Math.round(r.offSquare)}), ${r.against} frames against them`,
+    `${r.stood} frames standing with nothing to wait on, ${r.pivots} pivoting at a corner and ${r.rounds} turning round, ${r.creeps} crawling onto a turn, ${r.creepsEnd} onto an end and ${r.creepsElse} onto neither`,
+    `${r.turns} turns where it stood (${r.turnsBack} round), ${r.waits} waits for the way on (the longest ${r.longest.toFixed(1)} s)`,
+    `${Math.round(r.fast)} px/s over a bend's pace at most, braking ${Math.round(r.brake)} px/s² at hardest on the way and ${Math.round(r.stop)} coming to stand at the end, ${r.bumps} bumps, ${r.rises} rises of the way left`,
+    `the bar's count up ${b.rises} times, wrong ${b.wrong} frames (the longest ${b.wrongLongest.toFixed(1)} s), not saying the new place ${b.stale} frames`,
+    `the worst at: ${Object.entries(r.at)
+      .filter(([, w]) => w !== "")
+      .map(([k, w]) => `${k} ${w}`)
+      .join(", ")}.`,
+  ].join("; "),
 );
 process.exit(count("silent") + count("time") > 0 ? 1 : 0);

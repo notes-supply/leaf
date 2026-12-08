@@ -214,9 +214,10 @@ export function tilesLeftSaid(o: Pick<Out, "abroad" | "trip">): number | null {
 /**
  * How the trap is while you are up in it, at every rung: on a drive to a place you chose (`tilesLeftSaid`,
  * the one condition, from the press), where to (`Trip.to`) and how far is left; else setting off; stopped
- * short, and why, in words (`Trap.why`: no way, stuck, as near as it gets); standing; or driven.
+ * short, and why, in words (`Trap.why`: no way, stuck, as near as it gets); standing; or driven. The drives
+ * proof reads the bar by it (`test/drives.ts`).
  */
-function ridingWords(o: Out): string {
+export function ridingWords(o: Pick<Out, "abroad" | "trip">): string {
   const [t, to, left] = [o.abroad.trap, o.trip.to, tilesLeftSaid(o)];
   // Tiles left alone, as ever: no time while the trap's way is being changed under it. Standing for its way on, it says so.
   if (left !== null) {

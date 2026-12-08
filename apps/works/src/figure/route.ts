@@ -88,13 +88,65 @@ function* nearestLine(region: Region, at: { x: number; y: number }): Search<{ x:
 }
 
 /**
- * A way's line (points) from the foot of a place on it: the nearest point of the line to the place, and the
- * line on from there. A way joins the lanes and roads where you are on them, not at a point of the plan's
- * own (they lie some tiles apart, as often behind you as ahead), so it never begins by going back unless
- * the place it goes to is behind you.
+ * How far from a square's middle, along the way, a way crossing it leaves the road it came in on and comes onto
+ * the road out, in tiles; and how near that a point of the way itself is taken instead: no stretch at the edge
+ * so short that the trap must stand and turn on it.
  */
-export function fromFoot(line: readonly Place[], at: Place): Place[] {
-  let [best, from, foot] = [Number.POSITIVE_INFINITY, 0, line[0] ?? at];
+const [SQUARE_EDGE, EDGE_SNAP] = [3, 1];
+
+/**
+ * A way's points (tiles) with each square it passes through crossed: the square's middle, where its roads end
+ * (by its well), and the way's points within `SQUARE_EDGE` of it along the way, given way to the points that
+ * far along the way in and the way out (`edgeOf`), so the way goes from the one across the square to the
+ * other, never to the middle and back. Its ends as they are.
+ */
+function acrossSquares(region: Region, tiles: readonly At[]): At[] {
+  const out: At[] = [];
+  for (let k = 0; k < tiles.length; k++) {
+    const t = tiles[k];
+    if (t === undefined) continue;
+    const square =
+      k > 0 && k + 1 < tiles.length && region.layout.towns.some((town) => town.x === t.x && town.y === t.y);
+    if (!square) {
+      out.push(t);
+      continue;
+    }
+    // Back along the way put out so far, its points within the edge let go; on along the way, its points within it passed.
+    const back = edgeOf(t, out.toReversed().slice(0, -1));
+    out.splice(out.length - back.passed, back.passed);
+    if (back.edge !== null) out.push(back.edge);
+    const on = edgeOf(t, tiles.slice(k + 1, -1));
+    if (on.edge !== null) out.push(on.edge);
+    k += on.passed;
+  }
+  return out;
+}
+
+/**
+ * Where a way leaves a square's middle `t` along `line` (its points from the middle on, either way): the point
+ * `SQUARE_EDGE` along it, or a point of it within `EDGE_SNAP` of that (null: that point itself, kept); and how
+ * many of its points lie before that, to be let go. Where the line is shorter, none, and all of it before.
+ */
+function edgeOf(t: At, line: readonly At[]): { readonly edge: At | null; readonly passed: number } {
+  let [gone, was] = [0, t];
+  for (const [i, q] of line.entries()) {
+    const d = Math.hypot(q.x - was.x, q.y - was.y);
+    if (gone + d >= SQUARE_EDGE - EDGE_SNAP && gone + d <= SQUARE_EDGE + EDGE_SNAP) return { edge: null, passed: i };
+    if (gone + d > SQUARE_EDGE) {
+      const f = (SQUARE_EDGE - gone) / d;
+      return { edge: { x: was.x + (q.x - was.x) * f, y: was.y + (q.y - was.y) * f }, passed: i };
+    }
+    [gone, was] = [gone + d, q];
+  }
+  return { edge: null, passed: line.length };
+}
+
+/** A point of a way, in tiles. */
+type At = { readonly x: number; readonly y: number };
+
+/** The foot of a place on a way's line: its nearest point (the first, of two as near), and the stretch it is on (from point `k` to `k + 1`). */
+function footOf(line: readonly Place[], at: Place): { readonly k: number; readonly foot: Place } {
+  let [best, k, foot] = [Number.POSITIVE_INFINITY, 0, line[0] ?? at];
   for (let i = 0; i + 1 < line.length; i++) {
     const [a, b] = [line[i], line[i + 1]];
     if (a === undefined || b === undefined) continue;
@@ -103,9 +155,31 @@ export function fromFoot(line: readonly Place[], at: Place): Place[] {
     const t = long < 1e-9 ? 0 : Math.max(0, Math.min(1, ((at.x - a.x) * dx + (at.y - a.y) * dy) / long));
     const p = { x: a.x + dx * t, y: a.y + dy * t };
     const d = Math.hypot(p.x - at.x, p.y - at.y);
-    if (d < best) [best, from, foot] = [d, i + 1, p];
+    if (d < best) [best, k, foot] = [d, i, p];
   }
-  return [foot, ...line.slice(from)];
+  return { k, foot };
+}
+
+/**
+ * A way's line (points) from the foot of a place on it: the nearest point of the line to the place, and the
+ * line on from there. A way joins the lanes and roads where you are on them, not at a point of the plan's
+ * own (they lie some tiles apart, as often behind you as ahead), so it never begins by going back unless
+ * the place it goes to is behind you.
+ */
+export function fromFoot(line: readonly Place[], at: Place): Place[] {
+  const { k, foot } = footOf(line, at);
+  return [foot, ...line.slice(k + 1)];
+}
+
+/**
+ * A way's line (points) to the foot of a place beside it: the line as far as its nearest point to the place,
+ * and that point. A way leaves the lanes and roads for a place where they come nearest it, not at the plan's
+ * point nearest it (they lie some tiles apart, as often past it as short of it), so it never passes a gate
+ * to come back to it.
+ */
+export function toFoot(line: readonly Place[], at: Place): Place[] {
+  const { k, foot } = footOf(line, at);
+  return [...line.slice(0, k + 1), foot];
 }
 
 /**
@@ -132,10 +206,13 @@ export function* roadStopsTo(
   const stops: Place[] = [];
   let last = from;
   // Over the plan's spikes, as its road lines are followed (`withoutNeedles`): a line that doubles back on itself is
-  // not driven out to its tip and back. Joined at the foot of where you are on the way's line, and on from there.
-  const line = withoutNeedles([...way.out, ...way.roads, ...(way.in ?? [])]).map((t) =>
+  // not driven out to its tip and back. A square passed through is crossed, from the road in to the road out: its
+  // middle (where the roads end, by its well) is no stop of the way. Left at the foot of the place, where its lanes
+  // come nearest it; joined at the foot of where you are, and on from there.
+  const all = acrossSquares(region, withoutNeedles([...way.out, ...way.roads, ...(way.in ?? [])])).map((t) =>
     fromCountry(t.x * PX + PX / 2, t.y * PX + PX / 2),
   );
+  const line = way.in === null ? all : toFoot(all, to);
   for (const p of fromFoot(line, from)) {
     const d = Math.hypot(p.x - last.x, p.y - last.y);
     if (d < STRIDE) continue;

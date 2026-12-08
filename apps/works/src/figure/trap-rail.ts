@@ -7,7 +7,20 @@ import type { Place, Solid } from "@sequoia-leaf/factory";
 
 import type { Course, Rounding } from "./course.ts";
 import { DRIVE } from "./feel.ts";
+import { STEP } from "./ticks.ts";
 import { TRAP_ROOM } from "./trap-way.ts";
+
+/**
+ * The fastest pace from which the trap, braking at its brake's rate (`DRIVE.brake`) a step at a time
+ * (`STEP`), comes down to `pace` over `d` pixels: the curve of its own steps, sqrt((pace + h)² + 2·brake·d) − h,
+ * h half a step's braking. Not the smooth curve, sqrt(pace² + 2·brake·d), which near its point asks more of
+ * a step than the brake gives: braking by that one, it came to a corner it turns at, or to its end, a step
+ * late, and stood from 30 to 80 px/s at once.
+ */
+export function brakedFrom(pace: number, d: number): number {
+  const h = (DRIVE.brake * STEP) / 2;
+  return Math.sqrt((pace + h) ** 2 + 2 * DRIVE.brake * Math.max(0, d)) - h;
+}
 
 /**
  * How far a corner of its way may be rounded, driven by itself, in pixels: its pace into a sharp corner
@@ -68,22 +81,4 @@ export function headingOf(
       ? [p, course.rounded(course.where(p).along + ahead, how)]
       : [course.rounded(rail.at, how), course.rounded(rail.at + 0.5, how)];
   return { angle: Math.atan2(to.y - from.y, to.x - from.x), aim: Math.hypot(to.x - p.x, to.y - p.y) };
-}
-
-/**
- * How a trap at `p` is getting on along its course (`Course.where`), on its line (`rail`): how far along it
- * is, and which way that line runs coming there (at a corner kept as a point, the way it came, until it
- * turns); how far off the course's own line, by its rounding.
- */
-export function onRailOf(
-  course: Course,
-  rail: Rail | null,
-  p: Place,
-  how: Rounding,
-): { readonly along: number; readonly off: number; readonly runs: number } {
-  const w = course.where(p);
-  if (rail === null) return w;
-  const back = Math.min(0.5, rail.at);
-  const [a, b] = [course.rounded(rail.at - back, how), course.rounded(rail.at + 0.5 - back, how)];
-  return { along: rail.at, off: w.off, runs: Math.atan2(b.y - a.y, b.x - a.x) };
 }

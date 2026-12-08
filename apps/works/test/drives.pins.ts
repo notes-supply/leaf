@@ -4,23 +4,22 @@
  * banks to squares, gates and Home, on the real plan with every town's part laid. Twice: on a clock that
  * starves the searches (every slice spent before its turn: a step a frame), and with every search's answer
  * held half a second (landing mid-drive, the trap braking toward the end of the way it has). Both on the
- * batch's own clock (`randomDrives`), so both come out the same on any machine, however loaded.
+ * batch's own clock (`randomDrives`), so both come out the same on any machine, however loaded. Seed 23's
+ * are pinned beside it (`drives-23.pins.ts`), with presses mid-drive and parts held back.
  *
- * Every drive arrives, and what its rider sees is held (`Rider`): it never stands mid-drive but for a search
- * it waits on, nor for longer than the time it asks for its way on ahead of needing it (`PLAN_AHEAD`, three
- * seconds); once on its way's lanes and roads it never leaves them for more than a quarter of a second but
- * for its last leg to its place; it keeps to its way (how far off it, frames against it), never knocks into
- * anything, and its count of the way left never goes up with no way joined on; and how much faster than its
- * bends allow it goes, how hard it brakes on its way and to stand at its end, and how often it turns round
- * where it stands are held at what they are, each for its reason (`MOST`), so a change that makes any of
- * them worse fails here, not in a playthrough. Long: run by name, `bun run pins`.
+ * Every drive arrives, and what its rider sees is held (`held`, `test/drives-held.ts`): what they must never
+ * see, never; and how far off its way's lanes and roads it goes and against them, how often it stands and
+ * turns, how hard it brakes and stands at its end, and what the bar says, at what they are, each for its
+ * reason (`MOST`), so a change that makes any of them worse fails here, not in a playthrough. Long: run by
+ * name, `bun run pins`.
  */
 import { describe, expect, test } from "bun:test";
 
 import { COUNTRY_SEED, placeWay, STARTER, TOWNS } from "@sequoia-leaf/country";
 import { keptRegion, keptTown } from "@sequoia-leaf/land/cache";
 
-import { type Drove, droveWords, randomDrives, ridersSaw } from "./drives.ts";
+import { held, type Most } from "./drives-held.ts";
+import { randomDrives } from "./drives.ts";
 
 const REGION = keptRegion(STARTER, COUNTRY_SEED, undefined, true);
 for (let t = 0; t < TOWNS; t++) keptTown(STARTER, REGION, t);
@@ -32,51 +31,47 @@ for (let t = 0; t < TOWNS; t++) keptTown(STARTER, REGION, t);
 const [SEED, DRIVES] = [11, 12];
 
 /**
- * What a rider of these drives may see at most (pixels, frames, seconds, pixels a second, and a second
- * squared), each for its reason:
- * - off its course's own line: 12 px, a corner rounded on an arc within that of its point (`CUT`);
- * - off its way's lanes and roads once on them: a quarter of a second at a stretch, but for its last leg;
- * - against its way, over a bend's pace, knocks, rises of the way left: none;
- * - turns round where it stands: 13, where its way turns back on itself and it stands and turns there, never
- *   looping: 9 at roads that double back on themselves, which the land lays so (road 47 out 22 tiles and back
- *   by 25367,21852, road 47's V by 25547,22136, road 9's comb at its river crossing by 21139,36420); 1 where
- *   two roads leave town 28's square 22 degrees apart; 2 at the middles of towns 20's and 1's squares, gone to
- *   and come back from; and 1 at a corner it stood a hair short of and a way planned afresh behind it;
- * - braking on its way: 1,250, its brake (`DRIVE.brake`, 1,100) as its pace settles;
- * - coming to stand at its end: none, as `Rider.stop` counts it: a slowing from over 90 px/s to a crawl in a
- *   frame, so not a stop from slower than that (the next pull request counts every stop).
+ * What a rider of these drives may see at most (pixels, frames, seconds, pixels a second each second), each for
+ * its reason. Both batches see the same.
+ * - Off its way's lanes and roads as the land lays them (`placeWay`): 48 px, a road's breadth. It comes onto
+ *   them within that (`ON_WAY`), rounds corners inside their own point (a road's sharp corner by 20722,24348 by
+ *   two tiles), and crosses squares from the road in to the road out, 46 px from where their lines meet.
+ * - Against its way: 12 frames, all by town 7's square (25566,17711), on the way found round its well, where
+ *   the road in and the road out meet in a line: a jog of 3.7 px it stands and turns at.
+ * - Turns where it stands: 20.
+ *   - 9 round where roads double back on themselves as the land lays them: road 47 out 22 tiles and back by
+ *     25366,21851, road 47's V by 25546,22135, and road 9's comb at its river crossing by 21138,36419, 3 each.
+ *   - 1 round at town 28's square (22025,35670), where two of its roads leave 22 degrees apart.
+ *   - 10 at corners it cannot round, each on the way found round a square's well where the square's roads meet
+ *     in a line: 3 by town 7's (25566,17710), 4 by town 17's (16559,24504), 3 by town 9's (26963,34478).
+ *     Taking those jogs out is the next pull request's.
+ * - Braking: 1,250, its brake (1,100) a step at a time, and a little more on the step onto a point it turns at,
+ *   which is short of a step.
+ * - Standing at its end: 1,300, its brake a step at a time and the last step, onto its end, short of one.
+ * - The bar's count up once: drive 9, four tiles, "3 tiles left" and then "4 tiles left", the trap's own way a
+ *   tile longer than the press's straight measure.
  */
-const MOST = { off: 12, offLongest: 0.25, turns: 13, brake: 1_250 };
-
-/** What the riders of a batch saw, against what they may. */
-function held(ended: readonly Drove[]): void {
-  expect(ended.filter((d) => d.ended !== "arrived").map((d) => droveWords(d, true))).toEqual([]);
-  expect(ended.length).toBe(DRIVES);
-  const r = ridersSaw(ended);
-  // Never standing mid-drive but for a search the bar says it waits on, and never longer than it asked for that way ahead.
-  expect([r.stood, r.longest <= 3]).toEqual([0, true]);
-  expect({ against: r.against, fast: r.fast, bumps: r.bumps, rises: r.rises, stop: r.stop }).toEqual({
-    against: 0,
-    fast: 0,
-    bumps: 0,
-    rises: 0,
-    stop: 0,
-  });
-  expect({
-    off: r.off <= MOST.off,
-    offLongest: r.offLongest <= MOST.offLongest,
-    turns: r.turns <= MOST.turns,
-    brake: r.brake <= MOST.brake,
-  }).toEqual({ off: true, offLongest: true, turns: true, brake: true });
-}
+const MOST: Most = {
+  off: 48,
+  offSquare: 48,
+  against: 12,
+  turns: 20,
+  turnsBack: 10,
+  brake: 1_250,
+  stop: 1_300,
+  barRises: 1,
+  barWrong: 0,
+  barWrongLongest: 0,
+  toWay: 0,
+};
 
 describe("the pony trap's random drives", () => {
   test(`all ${DRIVES} of seed ${SEED} arrive as a rider would have them, on a clock that starves every search`, () => {
-    held(randomDrives(REGION, { drives: DRIVES, seed: SEED, starve: 2 }));
+    held(randomDrives(REGION, { drives: DRIVES, seed: SEED, starve: 2 }), DRIVES, MOST);
   });
 
   test(`all ${DRIVES} arrive as a rider would have them, every answer landing half a second late`, () => {
-    held(randomDrives(REGION, { drives: DRIVES, seed: SEED, delay: 0.5 }));
+    held(randomDrives(REGION, { drives: DRIVES, seed: SEED, delay: 0.5 }), DRIVES, MOST);
   });
 
   // The plan's own lines double back on themselves in places (a 24-tile spike), which the trap drives over (`withoutNeedles`,
