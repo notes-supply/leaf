@@ -15,7 +15,7 @@ import { freed, type Place, type Solid } from "@sequoia-leaf/factory";
 import type { Region } from "@sequoia-leaf/land";
 
 import { fromCountry, toCountry } from "../origin.ts";
-import { ALL_LAND, drain, type LandAsk, landAt, type Search, settled } from "./asking.ts";
+import { ALL_LAND, drain, type LandAsk, landAt, type Search, settled, spent } from "./asking.ts";
 import { unspiked } from "./lines.ts";
 
 /**
@@ -46,6 +46,34 @@ export interface RoadStops {
 /** The stops of the way by lanes and roads, found at once over a solid all there as it is read (`roadStopsTo`). */
 export function roadStops(region: Region, solid: Solid, from: Place, to: Place): RoadStops | null {
   return drain(roadStopsTo(region, solid, ALL_LAND, from, to));
+}
+
+/**
+ * The nearest point of the nearest lane or road the plan knows to a place (tiles), however far: a
+ * nearest-line question over every road and every known town's lanes, no search of the ground. Looked
+ * through a slice at a time (`asking.ts`). None where the plan knows no lane or road.
+ */
+function* nearestLine(region: Region, at: { x: number; y: number }): Search<{ x: number; y: number } | null> {
+  const plan = region.layout;
+  const best: { far: number; p: { x: number; y: number } | null } = { far: Number.POSITIVE_INFINITY, p: null };
+  const look = (points: readonly { readonly x: number; readonly y: number }[]): void => {
+    for (let i = 0; i + 1 < points.length; i++) {
+      const [a, b] = [points[i], points[i + 1]];
+      if (a === undefined || b === undefined) continue;
+      const [dx, dy] = [b.x - a.x, b.y - a.y];
+      const long = dx * dx + dy * dy;
+      const t = long < 1e-9 ? 0 : Math.max(0, Math.min(1, ((at.x - a.x) * dx + (at.y - a.y) * dy) / long));
+      const p = { x: Math.round(a.x + dx * t), y: Math.round(a.y + dy * t) };
+      const far = Math.hypot(p.x - at.x, p.y - at.y);
+      if (far < best.far) [best.far, best.p] = [far, p];
+    }
+  };
+  for (const road of plan.roads) look(road.points);
+  for (const town of plan.towns) {
+    if (spent()) yield "slice";
+    for (const lane of plan.townPartKnown(town.id)?.lanes ?? []) look(lane.points);
+  }
+  return best.p;
 }
 
 /**
@@ -83,7 +111,12 @@ export function* roadStopsTo(
   from: Place,
   to: Place,
 ): Search<RoadStops | null> {
-  const way = placeWay(region.layout, tileOf(from), tileOf(to));
+  // Further than the lanes and roads reach (`ROAD_REACH`), out in the country: from the nearest point of the
+  // nearest of them, wherever it is, straight there first (`fromFoot` joins it there).
+  const at = tileOf(from);
+  const near = placeWay(region.layout, at, tileOf(to));
+  const meet = near === null ? yield* nearestLine(region, at) : null;
+  const way = near ?? (meet === null ? null : placeWay(region.layout, meet, tileOf(to)));
   if (way === null) return null;
   const stops: Place[] = [];
   let last = from;
