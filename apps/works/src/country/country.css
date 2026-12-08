@@ -53,8 +53,51 @@ body:not(.on-map) .c-status {
 .c-body p {
   margin: 0;
 }
-.c-dock[hidden] {
+.c-dock[hidden],
+.c-key[hidden] {
   display: none;
+}
+/* The map's key, bottom left: each mark as the map draws it (`wired.ts`, `trap.ts`). */
+/* It has nothing to press, so a drag or a wheel that starts on it reaches the map. */
+.c-root > .c-key {
+  pointer-events: none;
+}
+.c-key {
+  position: absolute;
+  left: calc(var(--u) * 4);
+  bottom: calc(var(--u) * 4);
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 2);
+}
+/* Each mark over a patch of the map's grass, as it is seen there. */
+.c-mark {
+  --grass: #3e7238;
+  flex: none;
+  background: var(--grass);
+  box-sizing: border-box;
+  width: calc(var(--u) * 10);
+  height: calc(var(--u) * 7);
+}
+.c-mark.free {
+  border: 2px solid var(--k-leaf);
+}
+.c-mark.held {
+  border: 2px solid #54331f;
+  background: linear-gradient(rgb(128 77 45 / 40%), rgb(128 77 45 / 40%)), var(--grass);
+}
+.c-mark.home {
+  border: 3px solid var(--k-gold);
+  background: linear-gradient(rgb(255 194 71 / 25%), rgb(255 194 71 / 25%)), var(--grass);
+}
+.c-mark.trap {
+  background: none;
+  width: 0;
+  height: 0;
+  margin-right: calc(var(--u) * 3);
+  border-block: calc(var(--u) * 3.5) solid transparent;
+  border-left: calc(var(--u) * 7) solid #f5ba5e;
+  filter: drop-shadow(0 0 1px #1a0f1f);
 }
 .c-head {
   display: flex;
@@ -91,5 +134,9 @@ body:not(.on-map) .c-status {
   }
   .c-buttons > .k-btn {
     flex: 1;
+  }
+  /* On a phone the card's sheet and the key share the foot: the key goes while a card is open. */
+  .c-root.carded .c-key {
+    display: none;
   }
 }

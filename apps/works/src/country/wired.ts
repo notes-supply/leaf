@@ -1,6 +1,7 @@
 // The country's interface on the Works page, only while Leaf has the world open (hello's `world`) and the country is on
 // (`?country`): the Map/Yard switch, presses on the map, Leaf's claims, the yard on its home site, the trap's ride and
 // the marks. Shut, `openWorldUi` does nothing and every other function here is a no-op.
+import { GOALS } from "@sequoia-leaf/factory";
 import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
@@ -47,6 +48,7 @@ const on: {
   following: boolean;
   ui: { draw(s: Shown): void } | null;
   second: number;
+  lessonsDone: boolean;
   yardZoom: number;
   /** The middle of what the member last saw of their yard, in the yard's pixels, kept while the map is up. */
   yardLook: Pt | null;
@@ -60,6 +62,7 @@ const on: {
   following: false,
   ui: null,
   second: -1,
+  lessonsDone: false,
   yardZoom: 0,
   yardLook: null,
   rebound: () => undefined,
@@ -113,8 +116,15 @@ function placeYard(w: World): void {
   if (on.view === "map") lookAt(was.x, was.y, true);
 }
 
+/** Whether every lesson of the yard is done. */
+function lessonsDone(): boolean {
+  const done = new Set<number>(S.world.done);
+  return GOALS.every((g, k) => g.kind !== "lesson" || done.has(k));
+}
+
 function draw(): void {
   if (on.world === null || on.ui === null) return;
+  on.lessonsDone = lessonsDone();
   on.ui.draw({
     world: on.world,
     claims: on.claims,
@@ -123,6 +133,7 @@ function draw(): void {
     picked: on.picked,
     now: clock(),
     view: on.view,
+    lessonsDone: on.lessonsDone,
   });
 }
 
@@ -219,6 +230,7 @@ export const countryDragged = (): void => {
 /** Each frame: the camera follows a riding trap on the map, the ride's end is kept, and the countdown said each second. */
 export function tickCountry(): void {
   const w = on.world;
+  if (w !== null && lessonsDone() !== on.lessonsDone) draw();
   if (w === null || !("ride" in on.trap)) return;
   const ride = on.trap.ride;
   const left = secondsLeft({ world: w, claims: on.claims, me: "", trap: on.trap, picked: null, now: clock() }, ride);
@@ -243,6 +255,8 @@ const CREAM = [1, 0.96, 0.89, 1] as const;
 /** Somebody else's: the bark of a fence over a wash of it, never the free sites' green nor the home's gold. */
 const BARK = [0.33, 0.2, 0.12, 1] as const;
 const BARK_WASH = [0.2, 0.12, 0.07, 0.4] as const;
+/** Close in: a faint brass, seen over grass and woods alike. */
+const BARK_FAINT = [0.12, 0.085, 0.036, 0.15] as const;
 
 /** The marks, the picked site and the trap, over the country on the map. */
 function over(p: Painter, corner: Pt): void {
@@ -258,6 +272,8 @@ function over(p: Painter, corner: Pt): void {
     if (b === undefined) continue;
     if (m.is === "held") {
       if (!plates) all.push({ ...b, rgba: BARK_WASH, px: 0 }, { ...b, rgba: BARK, px: 2 });
+      // Close in, a faint wash until neighbours' yards are drawn on their sites; this line goes when they are.
+      else all.push({ ...b, rgba: BARK_FAINT, px: 0 });
       continue;
     }
     if (m.is === "home") all.push({ ...b, rgba: [0.25, 0.19, 0.07, 0.25], px: 0 });
