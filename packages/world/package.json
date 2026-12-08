@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/world.ts",
+    "./ride": "./src/ride.ts",
     "./data/*": "./data/*"
   },
   "scripts": {

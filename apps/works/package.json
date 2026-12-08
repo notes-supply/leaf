@@ -15,7 +15,8 @@
     "@sequoia-leaf/factory": "workspace:*",
     "@sequoia-leaf/kit": "workspace:*",
     "@sequoia-leaf/land": "workspace:*",
-    "@sequoia-leaf/raid": "workspace:*"
+    "@sequoia-leaf/raid": "workspace:*",
+    "@sequoia-leaf/world": "workspace:*"
   },
   "devDependencies": {
     "@types/bun": "1.4.5"

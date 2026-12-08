@@ -1,0 +1,212 @@
+// What the country's interface says and offers, worked out from what the page knows: no DOM, no clock of its own.
+import { whole } from "@sequoia-leaf/core";
+import type { Site, Town, World } from "@sequoia-leaf/world";
+import { go, type Ride, seconds } from "@sequoia-leaf/world/ride";
+
+export interface Claim {
+  readonly site: number;
+  readonly player: string;
+  readonly name: string | null;
+}
+/** `GET /v1/game/world`. */
+export interface Claims {
+  readonly claims: readonly Claim[];
+  readonly mine: number | null;
+}
+/** Where the trap is: standing at a node, or on a ride (`left` on the same clock as `now`). */
+export type Trap = { readonly at: number } | { readonly ride: Ride };
+export type Picked = { readonly site: number } | { readonly town: number } | null;
+export type View = "yard" | "map";
+/** What a claim or giving up was refused with: the server's codes, and `failed` for no answer. */
+export type Refusal = "taken" | "outpost" | "no_such_site" | "world_shut" | "failed";
+
+export interface Country {
+  readonly world: World;
+  readonly claims: Claims;
+  readonly me: string;
+  readonly trap: Trap;
+  readonly picked: Picked;
+  /** Seconds, on the clock rides are made on. */
+  readonly now: number;
+}
+/** What the card is in the middle of: a question asked once, and the last refusal, each for one site. */
+export interface Asked {
+  readonly asking: { readonly move: number } | { readonly giveUp: number } | null;
+  readonly refused: { readonly site: number; readonly why: Refusal } | null;
+}
+export const NOTHING_ASKED: Asked = { asking: null, refused: null };
+
+export type Does =
+  | { readonly go: number }
+  | { readonly claim: number }
+  | { readonly askMove: number }
+  | { readonly askGiveUp: number }
+  | { readonly giveUp: number }
+  | { readonly cancel: true };
+export interface Button {
+  readonly label: string;
+  readonly does: Does;
+  readonly tone: "go" | "yes" | "no" | "plain";
+}
+export interface Card {
+  readonly title: string;
+  readonly under: string;
+  readonly lines: readonly string[];
+  readonly said: string | null;
+  readonly question: string | null;
+  readonly buttons: readonly Button[];
+}
+export interface Status {
+  readonly text: string;
+  /** The home's gate, when Go home is offered. */
+  readonly goHome: number | null;
+}
+export interface Mark {
+  readonly site: number;
+  readonly is: "home" | "free";
+}
+
+const REFUSED: Readonly<Record<Refusal, string>> = {
+  taken: "Somebody took it a moment ago.",
+  outpost: "Outposts come later.",
+  no_such_site: "This site is not on Leaf's map.",
+  world_shut: "The country is shut for now.",
+  failed: "Leaf did not answer. Try again.",
+};
+
+export const secondsText = (n: number): string => (n === 1 ? "1 second" : `${whole(n)} seconds`);
+
+const siteOf = (w: World, id: number): Site | undefined => w.sites.find((s) => s.id === id);
+const townOf = (w: World, id: number): Town | undefined => w.towns.find((t) => t.id === id);
+
+/** Seconds left on a ride at `now`, whole and rounded up; 0 once it has arrived. */
+export function secondsLeft(c: Country, ride: Ride): number {
+  return Math.max(0, Math.ceil(seconds(c.world, ride) - (c.now - ride.left) - 1e-9));
+}
+
+/** The node the trap stands at, or null while it rides. */
+export function standing(c: Country): number | null {
+  if ("at" in c.trap) return c.trap.at;
+  return secondsLeft(c, c.trap.ride) === 0 ? c.trap.ride.to : null;
+}
+
+/** Whole seconds from where the trap is to node `to`: 0 there, and the rest of the ride where it is going there. */
+export function rideTo(c: Country, to: number): number {
+  if (standing(c) === to) return 0;
+  if ("ride" in c.trap && c.trap.ride.to === to) return secondsLeft(c, c.trap.ride);
+  const from = "at" in c.trap ? c.trap.at : c.trap.ride;
+  return Math.ceil(seconds(c.world, go(c.world, from, to, c.now)) - 1e-9);
+}
+
+/** A node as a sentence names it: a site's gate by the site, a town's middle as its square. */
+function placeAt(w: World, node: number): string {
+  const site = w.sites.find((s) => s.node === node);
+  if (site !== undefined) return site.name;
+  const town = w.towns.find((t) => t.node === node);
+  return town === undefined ? "the road" : `${town.name} square`;
+}
+
+export function statusOf(c: Country): Status {
+  const at = standing(c);
+  const where =
+    at === null && "ride" in c.trap
+      ? `Riding to ${placeAt(c.world, c.trap.ride.to)}: ${secondsText(secondsLeft(c, c.trap.ride))}.`
+      : `At ${placeAt(c.world, at ?? -1)}.`;
+  const home = c.claims.mine === null ? undefined : siteOf(c.world, c.claims.mine);
+  if (home === undefined) return { text: `${where} Press a free site to make it your home.`, goHome: null };
+  const town = townOf(c.world, home.town)?.name ?? "";
+  const going = "ride" in c.trap && c.trap.ride.to === home.node;
+  return {
+    text: `${where} Your home: ${home.name}, ${town}.`,
+    goHome: at === home.node || (at === null && going) ? null : home.node,
+  };
+}
+
+/** What the map marks for this member: their home, or every free home site while they have none. */
+export function marksOf(w: World, claims: Claims): Mark[] {
+  if (claims.mine !== null) return [{ site: claims.mine, is: "home" }];
+  const held = new Set(claims.claims.map((c) => c.site));
+  return w.sites.filter((s) => s.kind === "home" && !held.has(s.id)).map((s) => ({ site: s.id, is: "free" }));
+}
+
+/** How far, said in the card: here, on the way, or the ride's seconds. */
+function rideLine(c: Country, node: number): string {
+  const n = rideTo(c, node);
+  if (n === 0) return "Your trap is here.";
+  const going = standing(c) === null && "ride" in c.trap && c.trap.ride.to === node;
+  return going ? `On the way: ${secondsText(n)}.` : `${secondsText(n)} away.`;
+}
+
+const goButton = (c: Country, node: number, label: string): Button[] =>
+  rideTo(c, node) === 0 || ("ride" in c.trap && c.trap.ride.to === node)
+    ? []
+    : [{ label, does: { go: node }, tone: "go" }];
+
+function siteCard(c: Country, site: Site, asked: Asked): Card {
+  const claim = c.claims.claims.find((k) => k.site === site.id);
+  const home = c.claims.mine === null ? undefined : siteOf(c.world, c.claims.mine);
+  const mine = c.claims.mine === site.id || claim?.player === c.me;
+  const who =
+    site.kind === "outpost"
+      ? "Outposts come later."
+      : mine
+        ? "Your home."
+        : claim === undefined
+          ? "Free."
+          : `${claim.name ?? "A member"}'s home.`;
+  const said = asked.refused?.site === site.id ? REFUSED[asked.refused.why] : null;
+  const card = {
+    title: site.name,
+    under: townOf(c.world, site.town)?.name ?? "",
+    lines: [who, rideLine(c, site.node)],
+    said,
+  };
+  const no: Button = { label: "Cancel", does: { cancel: true }, tone: "no" };
+  const asking = asked.asking;
+  if (asking !== null && "move" in asking && asking.move === site.id && home !== undefined)
+    return {
+      ...card,
+      question: `Move your home from ${home.name} to ${site.name}?`,
+      buttons: [{ label: "Move", does: { claim: site.id }, tone: "yes" }, no],
+    };
+  if (asking !== null && "giveUp" in asking && asking.giveUp === site.id && mine)
+    return {
+      ...card,
+      question: `Give up ${site.name}? Anyone may then make it their home.`,
+      buttons: [{ label: "Give it up", does: { giveUp: site.id }, tone: "yes" }, no],
+    };
+  const offer: Button[] =
+    site.kind === "outpost" || (claim !== undefined && !mine)
+      ? []
+      : mine
+        ? [{ label: "Give up this home", does: { askGiveUp: site.id }, tone: "plain" }]
+        : home === undefined
+          ? [{ label: "Make this my home", does: { claim: site.id }, tone: "yes" }]
+          : [{ label: "Move my home here", does: { askMove: site.id }, tone: "yes" }];
+  return { ...card, question: null, buttons: [...goButton(c, site.node, "Go"), ...offer] };
+}
+
+function townCard(c: Country, town: Town): Card {
+  const homes = c.world.sites.filter((s) => s.town === town.id && s.kind === "home");
+  const held = new Set(c.claims.claims.map((k) => k.site));
+  const free = homes.filter((s) => !held.has(s.id)).length;
+  return {
+    title: town.name,
+    under: town.kind === "capital" ? "The capital" : "A town",
+    lines: [`${whole(free)} of ${whole(homes.length)} home sites free.`, rideLine(c, town.node)],
+    said: null,
+    question: null,
+    buttons: goButton(c, town.node, "Go to the square"),
+  };
+}
+
+/** The card for what is picked, or null for nothing (or something the world does not have). */
+export function cardOf(c: Country, asked: Asked = NOTHING_ASKED): Card | null {
+  if (c.picked === null) return null;
+  if ("site" in c.picked) {
+    const site = siteOf(c.world, c.picked.site);
+    return site === undefined ? null : siteCard(c, site, asked);
+  }
+  const town = townOf(c.world, c.picked.town);
+  return town === undefined ? null : townCard(c, town);
+}

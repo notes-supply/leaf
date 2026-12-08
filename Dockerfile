@@ -3,7 +3,7 @@
 # (packages/raid, packages/factory and packages/town, which the pages share with
 # Leaf's play service), the raid's figures, which the raid's page and the
 # town's draw (packages/figures), and the country's land and plan (packages/land,
-# packages/country), which the Works' page opens. Each build is plain files, so only
+# packages/country), which the Works' page opens, and the world's map (packages/world). Each build is plain files, so only
 # /app/public goes on to the image, with the pages' guard (packages/kit/tools/build-pages.ts).
 FROM docker.io/oven/bun:1.4.5-slim AS pages
 
@@ -20,6 +20,7 @@ COPY packages/pulls/package.json packages/pulls/
 COPY packages/figures/package.json packages/figures/
 COPY packages/land/package.json packages/land/
 COPY packages/country/package.json packages/country/
+COPY packages/world/package.json packages/world/
 COPY apps/town/package.json apps/town/
 COPY apps/works/package.json apps/works/
 COPY apps/battler/package.json apps/battler/
@@ -34,6 +35,7 @@ COPY packages/pulls packages/pulls
 COPY packages/figures packages/figures
 COPY packages/land packages/land
 COPY packages/country packages/country
+COPY packages/world packages/world
 COPY apps/town apps/town
 COPY apps/works apps/works
 COPY apps/battler apps/battler
