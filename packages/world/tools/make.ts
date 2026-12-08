@@ -1406,7 +1406,7 @@ for (const f of features) {
       else if (f.kind === "copse" && e < 0.95) put(x, y, G("trees"), 3);
     }
 }
-// Each site is grass, and where it stands in a wood, a ragged clearing opens round it.
+// Each site is grass (until its woods are laid, below), and where it stands in a wood, a ragged clearing opens round it.
 for (const s of laid) {
   flatten(s);
   for (let y = s.y - 34; y < s.y + s.h + 34; y++)
@@ -1567,6 +1567,24 @@ const sites: Site[] = laid.map((l, id) => {
   used.add(name);
   return Object.assign({ id, name }, s);
 });
+
+// A free plot is woodland, as a member's land is until they clear it: inside its fence, the wood of its town (the
+// hills' pine, the harbour's wet wood, the wood-edge's old wood, broadleaf elsewhere), with a verge of grass so plots
+// read apart and its gate stays clear. Laid after the names, which go by the open ground round a site.
+const WOOD: Readonly<Record<TownKind, number>> = {
+  capital: 0,
+  crossing: 0,
+  harbour: 2,
+  "wood-edge": 3,
+  hills: 1,
+  open: 0,
+};
+const VERGE = 3;
+for (const s of laid) {
+  const wood = WOOD[spots[s.town]?.kind ?? "open"];
+  for (let y = s.y + VERGE; y < s.y + s.h - VERGE; y++)
+    for (let x = s.x + VERGE; x < s.x + s.w - VERGE; x++) put(x, y, G("trees"), wood | ((wood === 2 ? 2 : 0) << 2));
+}
 
 // ---- PNG, 8-bit grey; each row filtered against the row above, which is most of what keeps the file small.
 const CRC = Array.from({ length: 256 }, (_, n) => {
