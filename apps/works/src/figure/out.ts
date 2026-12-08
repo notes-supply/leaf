@@ -263,7 +263,12 @@ export class Out {
    */
   wayTo(to: Place): HomeWay {
     const [p, at] = [this.abroad.phase, this.abroad.place];
-    if (this.solids.inside(at)) return "inside";
+    // Inside your fence a place beyond the walk out of your gate is driven to: the trap is called to your
+    // gate with the place, and once you are up it drives you there (the owner's call, 12-08). Nearer, you walk out.
+    if (this.solids.inside(at)) {
+      const gate = this.solids.outside();
+      return Math.hypot(gate.x - to.x, gate.y - to.y) / 16 <= HOME_WALK ? "inside" : "drive";
+    }
     if (p === "riding") return this.abroad.drawingUp ? "down" : "drive";
     if (p === "coming" || p === "up" || p === "down") return p;
     // The trap waiting for you (at the gate of the yard you stand in): you walk to it, and once up it drives you there.

@@ -9,7 +9,7 @@
  * the head and the glance alone, in the small face. Everything a card names is a link: a thing in a
  * row, a chip, a number, a row of a sum and a thing named in a sentence each has its own card.
  */
-import { add, asking, asksAgain, el, icon, type Spend } from "./dom.ts";
+import { add, asking, asksAgain, el, icon, replay, say, type Spend } from "./dom.ts";
 
 /** A thing, named as `"kind:id"`: `"item:gear"`, `"figure:barrow-gnome"`, `"trait:ember"`. */
 export type Ref = string;
@@ -89,6 +89,7 @@ export interface Action {
   readonly after?: Node | null;
   /** Its name, where it shows only a picture, with `about` under it: said when it is pointed at. */
   readonly hint?: string;
+  /** Said when it is pointed at with `hint`; and for one that is `off`, why, said when it is pressed (`sayWhyOff`). */
   readonly about?: string;
   /**
    * For what spends: its price, as `after` shows it, and the words its button says once pressed.
@@ -411,14 +412,30 @@ export function actionName(a: Action, ask: string | null): string | null {
   return a.label || a.after ? null : (ask ?? a.hint ?? null);
 }
 
+/**
+ * An action that is off says why when it is pressed or tapped, not only when it is pointed at (the
+ * owner's rule, 12-08): its `about` in a line of its own under the card's buttons, and to a screen reader; the
+ * button shakes, and nothing else happens.
+ */
+function sayWhyOff(b: HTMLElement, why: string): void {
+  replay(b, "shake");
+  say(why);
+  const row = b.parentElement;
+  const line = row?.querySelector(".k-why");
+  if (line) line.textContent = why;
+  else row?.append(el("p", "k-coral k-why", { text: why }));
+}
+
 function actionOf(a: Action, card: Ref, h: Hands): HTMLElement {
   const spend = actionSpend(card, a);
   const ask = a.ask !== undefined && asking(spend) ? a.ask.again : null;
   const face = actionFace(a);
+  const why = a.off === true && a.about !== undefined && a.about !== "" ? a.about : null;
+  const press = (): void => (why === null ? h.act(a, b) : sayWhyOff(b, why));
   const b: HTMLButtonElement = el(
     "button",
     actionLook(a, ask),
-    { type: "button", "aria-label": actionName(a, ask), onclick: () => h.act(a, b) },
+    { type: "button", "aria-label": actionName(a, ask), onclick: press },
     // One that asks shows its question through the kit (`asksAgain`), in a slot as on a button.
     ...(a.ask === undefined ? face : [asksAgain(spend, face, a.ask.again)]),
   );

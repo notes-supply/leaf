@@ -17,6 +17,7 @@
 import { type Goal, GOALS, QUEUE, ready, STUDYING } from "@sequoia-leaf/factory";
 import { el, icon, replay } from "@sequoia-leaf/kit/dom.ts";
 
+import { OUTPOSTS_LINE, outpostsOffered, SHOW_TOWNS, showTheTowns } from "../outposts/open.ts";
 import { takeInHand } from "../plots.ts";
 import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
@@ -119,6 +120,7 @@ interface TierResearch {
  */
 export function tierPrint(): {
   readonly tier: number;
+  readonly outposts: boolean;
   readonly hand: Goal | -1;
   readonly queue: readonly Goal[];
   readonly commission: Shown | null;
@@ -142,6 +144,7 @@ export function tierPrint(): {
   const studied = studiedNow();
   return {
     tier,
+    outposts: outpostsOffered(),
     hand: w.hand,
     queue: [...w.queue],
     commission: commission === undefined ? null : shown(commission),
@@ -184,6 +187,23 @@ function researchPart(r: TierResearch, keep: (made: Listed[]) => Listed[]): HTML
 /** A piece of research on the tier's screen, as a card: its head, with `side` at its right, and its lists. */
 const researchCard = (g: Goal, side: HTMLElement | null, lists: readonly Listed[]): HTMLElement =>
   el("div", "k-card goal", { "data-research": GOALS[g]?.id ?? "" }, head(g, side), ...lists.map((l) => l.node));
+
+/** Show the towns, the screen put away first. */
+const showFromTier = (): void => {
+  tierHooks.close();
+  showTheTowns();
+};
+
+/** While the member holds fewer outposts than they may (`outposts/open.ts`): that they may take one, and Show the towns. */
+function outpostsCard(): HTMLElement {
+  return el(
+    "div",
+    "k-card goal outposts-open",
+    {},
+    el("p", "k-read", { text: OUTPOSTS_LINE }),
+    button("sm", [SHOW_TOWNS], showFromTier),
+  );
+}
 
 /** The tier's screen, built into a panel's body. Gives the way to bring it up to date. */
 export function tierScreen(body: HTMLElement): () => void {
@@ -235,6 +255,7 @@ export function tierScreen(body: HTMLElement): () => void {
         taking,
       );
     };
+    if (p.outposts) kids.push(outpostsCard());
     const c = p.commission;
     if (c) kids.push(goalCard(c.goal, side(c, "Take in hand"), lists(c)));
     // Every project of the tiers open is done, and there is no next tier yet: it says so, first.

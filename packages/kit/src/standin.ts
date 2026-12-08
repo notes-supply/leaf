@@ -414,6 +414,10 @@ export class Part extends EventTarget {
   get childNodes(): Part[] {
     return [...this.kids];
   }
+  /** What holds it, as an element's parent. */
+  get parentElement(): Part | null {
+    return this.holder;
+  }
   get lastElementChild(): Part | null {
     return this.kids.at(-1) ?? null;
   }

@@ -13,6 +13,7 @@ import { TILE } from "./art/belts.ts";
 import { plotWords } from "./borders.ts";
 import { inView } from "./camera.ts";
 import { floaters } from "./fx.ts";
+import { outpostTip } from "./outposts/arrive.ts";
 import { otherNameplates } from "./people.ts";
 import { wipes } from "./scene.ts";
 import { signpostTip } from "./square-press.ts";
@@ -113,13 +114,17 @@ function whyNot({ ctx, px, z, cx, cy }: Words): { key: string; said: boolean } {
   return { key: `|${why}|${x},${y}`, said: S.tool !== null };
 }
 
+/** Whether a point of the page is in view, with nothing to spare: where a tip may stand over what it points at. */
+const seen = (x: number, y: number): boolean => inView(x, y, 0);
+
 /**
- * A lesson's tip over its tile, or the square's signpost's for a member with no home (`square-press.ts`),
+ * A lesson's tip over its tile, the square's signpost's for a member with no home (`square-press.ts`), or
+ * an outpost town's for a member who has just come to it (`outposts/arrive.ts`),
  * unless the member is being told why something cannot go where they pointed (`quiet`), or the page is a
  * map (`yardOnly`).
  */
 function nudgeWords({ ctx, px, z, cx, cy, wide }: Words, quiet: boolean, clear: number): string {
-  const tip = yardOnly(tileTip() ?? signpostTip((x, y) => inView(x, y, 0)));
+  const tip = yardOnly(tileTip() ?? signpostTip(seen) ?? outpostTip(seen));
   if (!tip || quiet) return "";
   const { text } = tip;
   const hx = Math.round((tip.x - cx) * z);

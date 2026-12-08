@@ -152,13 +152,12 @@ describe("the card's first button", () => {
     ).toEqual(["Drive there: about 9 minutes", expect.stringMatching(/^Drive there: about \d+ minutes$/)]);
     heardDrives.clear();
     expect([inside?.label, inside?.off]).toEqual(["Drive there from your gate", true]);
-    // Inside your fence the button is off, so the card says how far in a line of its own, from your home.
+    // The button says how far: no line of it from your home besides (the owner's call, 12-08).
     const hillsCard = (way: HomeWay) => placeCard(plan, { is: "town", town: hills.id }, you(way)).glance ?? "";
-    expect(hillsCard("inside")).toMatch(/\. About \d+ minutes' drive from your home\.$/);
-    expect(hillsCard("drive")).not.toMatch(/from your home/);
+    expect([hillsCard("inside"), hillsCard("drive")].some((g) => g.includes("from your home"))).toBe(false);
   });
 
-  test("inside an outpost of yours, a card says how far from here, not from your home; and nothing of how far for the yard you stand in", () => {
+  test("inside an outpost of yours, a card says nothing of how far besides its button; the yard you stand in, what it brings", () => {
     const region = testCountry();
     const plan = region.layout;
     const [capital, hills] = [plan.towns[0], plan.towns.find((t) => t.kind === "hills")];
@@ -181,16 +180,16 @@ describe("the card's first button", () => {
       const guild = placeCard(plan, { is: "town", town: 0 }, you).glance ?? "";
       const mine = { is: "site", site: site(7, hills.id), look: "taken", holder: "Me", name: null } as const;
       expect([
-        guild.endsWith("from here."),
+        guild.includes("from here"),
         guild.includes("from your home"),
         placeCard(plan, mine, you).glance,
-      ]).toEqual([true, false, "It brings ore and star crystal."]);
+      ]).toEqual([false, false, "It brings ore and star crystal."]);
     } finally {
       S.world = stood;
     }
   });
 
-  test("says what a press does now, as Home does it: walked near, driven far and in the trap, off while the trap comes, you get up or down, or inside your fence", () => {
+  test("says what a press does now, as Home does it: walked near, driven far and in the trap, off while the trap comes, you get up or down; inside your fence, driven far and off by your gate", () => {
     const y = create({ seed: 4, tier: 4 });
     const door = { x: y.land.depot[0] * 16 + 8, y: (y.land.depot[1] + 2) * 16 + 3 };
     const me = new Out(testCountry(), OPEN, () => y, door);
@@ -233,11 +232,14 @@ describe("the card's first button", () => {
     expect(button(far)).toBe("Drive there | off: You are getting down from the trap.");
     expect(me.home(sentTo(far), 1)).toBeNull();
     run(me, () => me.abroad.phase === "foot");
-    // Inside your own fence: from your gate, off.
+    // Inside your own fence a place beyond the walk out of your gate is driven to: the trap is called to
+    // your gate with it (the owner's call, 12-08). One by your gate you walk out to: off, saying why.
     me.put(door);
-    expect(button(far)).toBe(
-      "Drive there from your gate | off: Walk out of your gate first: the trap does not come into your yard.",
-    );
-    expect(me.home(sentTo(far), 1)).toBeNull();
+    expect([button(far), button(near)]).toEqual([
+      "Drive there",
+      "Walk there from your gate | off: Walk out of your gate first: the trap does not come into your yard.",
+    ]);
+    expect(me.home(sentTo(near), 1)).toBeNull();
+    expect(me.home(sentTo(far), 1)).toBe("drive");
   });
 });
