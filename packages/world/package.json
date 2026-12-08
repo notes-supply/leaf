@@ -1,0 +1,16 @@
+{
+  "name": "@sequoia-leaf/world",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/world.ts",
+    "./data/*": "./data/*"
+  },
+  "scripts": {
+    "make": "bun tools/make.ts",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5"
+  }
+}

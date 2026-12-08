@@ -1,0 +1,197 @@
+// The country, as `tools/make.ts` made it once: data/world.json (the graph, towns and sites), ground.png and height.png.
+// Units are tiles; x grows east, y grows south.
+
+export const SIZE = 4096;
+/** A home site holds a guild land whole (the factory's LAND). */
+export const SITE = { w: 144, h: 108 } as const;
+/** The tightest arc a trap takes at road pace. */
+export const MIN_RADIUS = 13;
+export const WIDTH = { road: 4, lane: 3, spur: 2 } as const;
+/** height.png (grey, 0 low to 255 high) has one texel for this many tiles a side. */
+export const HEIGHT_STEP = 4;
+
+export const GROUNDS = [
+  "grass",
+  "trees",
+  "clay",
+  "stone",
+  "water",
+  "road",
+  "sand",
+  "shallows",
+  "marsh",
+  "rock",
+  "face",
+] as const;
+export type Ground = (typeof GROUNDS)[number];
+export const TOWN_KINDS = ["capital", "crossing", "harbour", "wood-edge", "hills", "open"] as const;
+export type TownKind = (typeof TOWN_KINDS)[number];
+export type EdgeKind = keyof typeof WIDTH;
+
+export interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+export interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+/** A straight run, or an arc about (cx, cy) from angle a0 to a1 (radians; a1 < a0 turns the other way). */
+export type Piece =
+  | { readonly line: readonly [number, number, number, number] }
+  | { readonly arc: readonly [number, number, number, number, number] };
+/** A stretch of road, lane or spur from node `a` to node `b`, its pieces in that order. */
+export interface Edge {
+  readonly a: number;
+  readonly b: number;
+  readonly kind: EdgeKind;
+  readonly pieces: readonly Piece[];
+}
+export interface Town {
+  readonly id: number;
+  readonly name: string;
+  readonly kind: TownKind;
+  readonly square: Rect;
+  /** The node at the square's middle, where the town's roads meet. */
+  readonly node: number;
+}
+export interface Site extends Rect {
+  readonly id: number;
+  readonly name: string;
+  readonly town: number;
+  /** Outpost sites are marked and not offered yet. */
+  readonly kind: "home" | "outpost";
+  /** The middle of the edge the gate is on, where the site's spur starts. */
+  readonly gate: Point;
+  /** The gate's node. */
+  readonly node: number;
+}
+export interface World {
+  readonly size: number;
+  readonly nodes: readonly Point[];
+  readonly edges: readonly Edge[];
+  readonly towns: readonly Town[];
+  readonly sites: readonly Site[];
+}
+
+/** The file as written (`tools/make.ts`): nodes as [x, y] pairs, the rest as the types above. */
+export interface WorldFile {
+  readonly size: number;
+  readonly nodes: readonly (readonly [number, number])[];
+  readonly edges: readonly Edge[];
+  readonly towns: readonly Town[];
+  readonly sites: readonly Site[];
+}
+
+/** The world from world.json's text. */
+export function readWorld(text: string): World {
+  const file: WorldFile = JSON.parse(text);
+  if (file.size !== SIZE) throw new Error(`a world ${file.size} tiles a side, not ${SIZE}`);
+  return { ...file, nodes: file.nodes.map(([x, y]) => ({ x, y })) };
+}
+
+export function pieceLength(p: Piece): number {
+  if ("line" in p) return Math.hypot(p.line[2] - p.line[0], p.line[3] - p.line[1]);
+  return p.arc[2] * Math.abs(p.arc[4] - p.arc[3]);
+}
+
+export const edgeLength = (e: Edge): number => e.pieces.reduce((n, p) => n + pieceLength(p), 0);
+
+/** Where a piece is `s` tiles along, and the way it heads there (radians). */
+function onPiece(p: Piece, s: number): Point & { readonly heading: number } {
+  if ("line" in p) {
+    const [x0, y0, x1, y1] = p.line;
+    const len = Math.hypot(x1 - x0, y1 - y0) || 1;
+    return { x: x0 + ((x1 - x0) * s) / len, y: y0 + ((y1 - y0) * s) / len, heading: Math.atan2(y1 - y0, x1 - x0) };
+  }
+  const [cx, cy, r, a0, a1] = p.arc;
+  const turn = Math.sign(a1 - a0);
+  const a = a0 + (turn * s) / r;
+  return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a), heading: a + (turn * Math.PI) / 2 };
+}
+
+/** Where an edge is `s` tiles from its node `a` (held to the edge), and the way it heads there. */
+export function along(e: Edge, s: number): Point & { readonly heading: number } {
+  let left = Math.max(0, s);
+  for (const p of e.pieces) {
+    const len = pieceLength(p);
+    if (left <= len) return onPiece(p, left);
+    left -= len;
+  }
+  const last = e.pieces.at(-1);
+  if (last === undefined) throw new Error("an edge with no pieces");
+  return onPiece(last, pieceLength(last));
+}
+
+/** Tiles a second in a trap on each kind of way (today's PACES.trap: 72 on roads, 28 on lanes). */
+export const PACE: Readonly<Record<EdgeKind, number>> = { road: 72, lane: 28, spur: 28 };
+
+/** The edges at each node, by index. */
+function edgesAt(w: World): number[][] {
+  const at: number[][] = w.nodes.map(() => []);
+  w.edges.forEach((e, i) => {
+    at[e.a]?.push(i);
+    at[e.b]?.push(i);
+  });
+  return at;
+}
+
+/** The node not yet done that is soonest reached, or -1 when none is reached. */
+function soonest(seconds: Float64Array, done: Uint8Array): number {
+  let [n, best] = [-1, Infinity];
+  seconds.forEach((t, i) => {
+    if (done[i] === 0 && t < best) [n, best] = [i, t];
+  });
+  return n;
+}
+
+/** The least time in a trap from node `from` to every node (seconds, Infinity where none), and the edge each is reached by (-1 for none). */
+export function reach(w: World, from: number): { readonly seconds: Float64Array; readonly via: Int32Array } {
+  const at = edgesAt(w);
+  const seconds = new Float64Array(w.nodes.length).fill(Infinity);
+  const via = new Int32Array(w.nodes.length).fill(-1);
+  const done = new Uint8Array(w.nodes.length);
+  seconds[from] = 0;
+  for (let n = from; n >= 0; n = soonest(seconds, done)) {
+    done[n] = 1;
+    const here = seconds[n] ?? 0;
+    for (const i of at[n] ?? []) {
+      const e = w.edges[i];
+      if (e === undefined) continue;
+      const m = e.a === n ? e.b : e.a;
+      const t = here + edgeLength(e) / PACE[e.kind];
+      if (t < (seconds[m] ?? 0)) [seconds[m], via[m]] = [t, i];
+    }
+  }
+  return { seconds, via };
+}
+
+/** The quickest way from node `from` to node `to`, as edge indices in order; null where there is none. */
+export function route(w: World, from: number, to: number): number[] | null {
+  const { via } = reach(w, from);
+  const out: number[] = [];
+  for (let n = to; n !== from;) {
+    const e = w.edges[via[n] ?? -1];
+    if (e === undefined) return null;
+    out.push(via[n] ?? -1);
+    n = e.a === n ? e.b : e.a;
+  }
+  return out.toReversed();
+}
+
+/** The site at a tile, if any. */
+export const siteAt = (w: World, x: number, y: number): Site | undefined =>
+  w.sites.find((s) => x >= s.x && y >= s.y && x < s.x + s.w && y < s.y + s.h);
+
+/**
+ * A byte of ground.png (one a tile, row by row from the north-west): its ground in the low four bits, four
+ * bits of detail above. grass: cover (meadow, heath, high) and wetness 0 to 3 two bits up; trees: wood
+ * (broad, pine, wet, old) and wetness; water and shallows: depth 0 to 7, and 8 in a river; road: 1 on a
+ * bridge; the rest: 0.
+ */
+export const groundOf = (byte: number): { readonly ground: Ground; readonly detail: number } => ({
+  ground: GROUNDS[byte & 15] ?? "grass",
+  detail: byte >> 4,
+});
