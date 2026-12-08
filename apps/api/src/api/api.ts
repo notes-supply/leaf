@@ -79,6 +79,8 @@ import {
   Standings,
   Tally,
   WorldShown,
+  WorldYard,
+  YardUnchanged,
 } from "./schemas.ts";
 import {
   CallBody,
@@ -441,8 +443,8 @@ export class InternalApi extends HttpApiGroup.make("internal")
   .prefix("/internal/v1") {}
 
 /**
- * The world's home sites while it is open (`WORLD_OPEN`): who holds which, and the caller's own taken,
- * moved or given up. Shut, every route is `404` `world_shut`.
+ * The world's home sites while it is open (`WORLD_OPEN`): who holds which, the caller's own taken,
+ * moved or given up, and the yard on a held site as it was kept. Shut, every route is `404` `world_shut`.
  */
 export class GameWorldApi extends HttpApiGroup.make("gameWorld")
   .add(
@@ -453,6 +455,11 @@ export class GameWorldApi extends HttpApiGroup.make("gameWorld")
       error: [Invalid, WorldMissing, ClaimRefused],
     }).middleware(ClaimBodyErrors),
     HttpApiEndpoint.delete("giveUp", "/world/claim", { success: MySite, error: WorldMissing }),
+    HttpApiEndpoint.get("yard", "/world/yard/:site", {
+      params: { site: Schema.String },
+      success: [WorldYard, YardUnchanged],
+      error: [WorldMissing, StateUnreadable, SlowDown],
+    }),
   )
   .middleware(Player)
   .prefix("/v1/game") {}

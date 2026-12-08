@@ -111,10 +111,25 @@ export const WorldClaim = Schema.Struct({
   site: Schema.Int,
   player: Schema.String,
   name: Schema.NullOr(Schema.String),
+  /** The holder's Works yard's revision as stored (0 before they have one): a page asks again for a yard only when it moved. */
+  rev: Schema.Int,
 });
 
 /** Every claim on the world's home sites, by site, and the caller's own site (null for none). */
 export const WorldShown = Schema.Struct({ claims: Schema.Array(WorldClaim), mine: Schema.NullOr(Schema.Int) });
+
+/**
+ * The yard on a held site as it was kept, for any page to draw: the rules' still of the stored state
+ * (`Game.still`, null before the holder has a yard), its revision, and as `ETag` a tag of the rules,
+ * the holder and the revision, so a page asking again with it (`If-None-Match`) is answered `304`.
+ */
+export const WorldYard = HttpApiSchema.WithHeaders(
+  Schema.Struct({ site: Schema.Int, player: Schema.String, rev: Schema.Int, still: Schema.Unknown }),
+  { etag: Schema.String },
+);
+
+/** The yard on a site unchanged since the tag the page holds. */
+export const YardUnchanged = HttpApiSchema.Empty(304);
 
 /** A home site to take, or to move to: its id in `world.json`. */
 export const ClaimBody = Schema.Struct({ site: Schema.Int });

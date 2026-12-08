@@ -82,6 +82,9 @@ README of its own.
 - The staff's tools are `apps/api/scripts/`: each says at its top how to run it and what makes it safe.
 - The world's home sites are held in `world_homes` (`apps/api/src/world/claims.ts`) and served at
   `/v1/game/world` only while `WORLD_OPEN` is `true`; it is off, and shut every route is `404`.
+  `/v1/game/world/yard/{site}` is the yard on a held site as kept (the rules' still, its `rev` as
+  the `ETag`): one row read, never caught up and never written, unlike a visit, which catches the
+  yard up and writes it back.
 
 ## License
 

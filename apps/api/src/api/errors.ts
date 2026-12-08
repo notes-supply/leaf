@@ -62,10 +62,13 @@ export class StateUnreadable extends Schema.Error<StateUnreadable>("StateUnreada
   httpApiStatus: 409,
 }) {}
 
-/** The world while it is shut (`WORLD_OPEN`), where every route of it is none; or a site `world.json` does not have. */
-export class WorldMissing extends Schema.Error<WorldMissing>("WorldMissing")(answer("world_shut", "no_such_site"), {
-  httpApiStatus: 404,
-}) {}
+/** The world while it is shut (`WORLD_OPEN`), where every route of it is none; a site `world.json` does not have; or one nobody holds. */
+export class WorldMissing extends Schema.Error<WorldMissing>("WorldMissing")(
+  answer("world_shut", "no_such_site", "not_held"),
+  {
+    httpApiStatus: 404,
+  },
+) {}
 
 /** A home site not claimed, changing nothing: somebody holds it, or it is an outpost site, not offered yet. */
 export class ClaimRefused extends Schema.Error<ClaimRefused>("ClaimRefused")(answer("taken", "outpost"), {
