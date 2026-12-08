@@ -1,7 +1,8 @@
 /**
  * What of the interface stands over the map (`ui/covers.ts`) is read from the page once, and again only
  * once the interface has changed (`coversMoved`), never each frame: the far rungs ask for it twice a
- * frame (the names placed, and drawn).
+ * frame (the names placed, and drawn). And what keeps clear of it (the corner feed) is placed again once
+ * the page is laid out after it changed.
  */
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 
@@ -10,11 +11,12 @@ import { coverReads, coversMoved, mapCovers } from "./covers.ts";
 // The rung bar's module draws onto canvases made as the page's modules load: a document whose canvases keep nothing.
 const inert: () => unknown = new Proxy(() => inert, { get: () => inert, set: () => true });
 Object.defineProperty(globalThis, "document", { value: { createElement: () => inert }, configurable: true });
-const { tellRung } = await import("./rungs.ts");
+const { measureRung, tellRung } = await import("./rungs.ts");
+const { placeFeed } = await import("./feed-place.ts");
 
 /** A part of the interface over the map: shown, 40 by 20 at (10, 10). */
 class Part {
-  readonly hidden = false;
+  hidden = false;
   getClientRects(): { length: number } {
     return { length: 1 };
   }
@@ -61,5 +63,34 @@ describe("what covers the map", () => {
     tellRung("country");
     mapCovers();
     expect(coverReads() - was).toBe(2);
+  });
+
+  test("a feed line said before the country's bar was laid out is placed clear of it once the page is laid out after the bar came", () => {
+    const feed = { childElementCount: 1, offsetWidth: 300, offsetHeight: 60, style: { left: "", bottom: "" } };
+    // The country's bar across the foot of a screen 1280 by 800, not laid out yet when the line is said.
+    const bar = Object.assign(new Part(), {
+      hidden: true,
+      getBoundingClientRect: () => ({ left: 0, top: 700, width: 1280, height: 100 }),
+    });
+    const was = { all: page.querySelectorAll, window: Reflect.get(globalThis, "window") };
+    Object.assign(page, {
+      querySelectorAll: () => [bar],
+      querySelector: (q: string) => (q === "#feed" ? feed : null),
+      body: { classList: { contains: (c: string) => c === "far" } },
+    });
+    Object.defineProperty(globalThis, "window", {
+      value: { devicePixelRatio: 1, innerWidth: 1280, innerHeight: 800 },
+      configurable: true,
+    });
+    coversMoved();
+    placeFeed();
+    expect(feed.style.bottom).toBe("16px");
+    // The bar comes (`ui/abroad.ts` says so); the frame is drawn, the page laid out: the feed stands above it.
+    bar.hidden = false;
+    coversMoved();
+    measureRung();
+    expect(feed.style.bottom).toBe("108px");
+    Object.assign(page, { querySelectorAll: was.all });
+    Object.defineProperty(globalThis, "window", { value: was.window, configurable: true });
   });
 });
