@@ -1,3 +1,4 @@
+// Leaf's raid fights as JSON lines, one a fight, as `raid-stats.ts` exports them from a copy of the database and reads them back.
 import { type FightRecord, readFight } from "@sequoia-leaf/raid/fought.ts";
 import { Effect, Option, Schema } from "effect";
 import type { SqlClient } from "effect/sql";

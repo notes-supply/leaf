@@ -79,6 +79,7 @@ README of its own.
 - Metrics are at `GET /metrics` on `LEAF_METRICS_BIND`; logs go to Loki; the `Leaf` dashboard is in
   Sequoia's Grafana (`sequoia-monitor`).
 - Two hand corrections of 2026-11-19 (#18, #23) are in the ledger as reversal entries with memos.
+- The staff's tools are `apps/api/scripts/`: each says at its top how to run it and what makes it safe.
 
 ## License
 

@@ -1,3 +1,5 @@
+// bun apps/api/test/tally-load.ts [members] [days]
+// How long the Tally's boards take on a database in memory the size of the live one, or larger.
 import { playerId, TALLY_BOARDS, TALLY_STATS } from "@sequoia-leaf/core";
 import { Effect } from "effect";
 

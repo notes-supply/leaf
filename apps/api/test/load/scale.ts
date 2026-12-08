@@ -1,3 +1,5 @@
+// bun apps/api/test/load/scale.ts [presence] [refresh] [streams] [startup]
+// What Leaf's work that could grow with the number of players comes to, in memory, with synthetic players.
 import { type PlayerId, playerId } from "@sequoia-leaf/core";
 import { Array as Arr, Effect, Fiber, Layer, References } from "effect";
 import { SqlClient } from "effect/sql";

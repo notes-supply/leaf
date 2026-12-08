@@ -1,3 +1,5 @@
+// bun apps/api/test/load/drive.ts <port> [walkers] [owners] [visitors] [seconds] [sweep] [churn] [from]
+// Loads a Leaf started with `leaf.ts`, from a process of its own, and says how it held up, as JSON.
 import { monitorEventLoopDelay } from "node:perf_hooks";
 
 import { CLIENT_HZ, Flag, playPath, visitPath } from "@sequoia-leaf/core";

@@ -1,3 +1,6 @@
+// bun apps/api/test/play.ts <port> <public-dir> &
+// bun apps/api/test/sittings-play.ts <port>
+// Plays a whole sitting of the raid against the local play server, through its routes, and says how it went as JSON.
 import { playThrough, type Reach } from "./sittings-drive.ts";
 
 const port = Number(process.argv[2]);

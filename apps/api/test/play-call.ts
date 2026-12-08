@@ -1,3 +1,5 @@
+// bun apps/api/test/play-call.ts <port> <public-dir>
+// Leaf in a Discord call on this machine: the real app on a database in memory, with stand-ins for Discord's API and its app (`/test/discord/?as=<name>&instance=<launch>`).
 import { resolve } from "node:path";
 
 import { Effect, Layer, Redacted } from "effect";

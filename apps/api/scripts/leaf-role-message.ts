@@ -1,3 +1,5 @@
+// bun apps/api/scripts/leaf-role-message.ts channel=<id> text=<file> [image=<png>]... [edit=<message id>] [dry]
+// Posts Leaf's message with its Play and role buttons as Leaf's bot, beside the server (it reads `LEAF_ACTIVITY_CLIENT_ID` and `LEAF_ACTIVITY_BOT_TOKEN`); with `edit` it changes that message instead. It pings nobody.
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 

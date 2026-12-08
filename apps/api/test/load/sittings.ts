@@ -1,3 +1,5 @@
+// bun apps/api/test/load/sittings.ts [ops] [due]
+// How long the raid's sittings take Leaf, in memory, through its routes, as JSON.
 import { playerId } from "@sequoia-leaf/core";
 import { Schema } from "effect";
 

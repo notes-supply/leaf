@@ -1,3 +1,5 @@
+// bun apps/api/scripts/grant.ts <player id> figure=<figure id> | banner=<banner id> by=<staff Leaf id> [copies=1] [dry]
+// Gives a player a pull prize as the staff route does, on Leaf's own database beside the running server: each write to a player's state is kept only over the `rev` it was made from, so the two never write over each other. `dry` prints what it would do.
 import { BunRuntime } from "@effect/platform-bun";
 import { parsePlayerId } from "@sequoia-leaf/core";
 import { GRANT_MOST } from "@sequoia-leaf/pulls";

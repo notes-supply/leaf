@@ -1,3 +1,5 @@
+// bun apps/api/scripts/raid-stats.ts <copy of leaf.db | fights.jsonl> [way=main|own|all] [rules=<version>,...] [least=30] [export=<file.jsonl>]
+// How often each comp, figure, item and boon wins in the raid's fights, beside everybody in the same rooms. It reads a copy of Leaf's database, read-only, never the live file (`src/backup/vacuum.ts` makes a copy).
 import { BunRuntime, BunServices } from "@effect/platform-bun";
 import { SqliteClient } from "@effect/sql-sqlite-bun";
 import { boonIn } from "@sequoia-leaf/raid/content/boons.ts";

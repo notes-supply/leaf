@@ -1,3 +1,5 @@
+// bun apps/api/test/slices-exact.ts <yards folder> [--hours 24] [--ms 250] [--only <8 characters>] [--mode both|one|sliced]
+// Whether a catch-up in slices ends exactly where one run ends, on a folder of real yards: read, never copied, and only counts and a hash of each are said.
 import { playerId } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { forgetting, landsBeside, yardsIn, yardText } from "@sequoia-leaf/factory/review/exact.ts";

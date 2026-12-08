@@ -1,3 +1,5 @@
+// bun apps/api/test/load/leaf.ts <port> [owners] [cold]
+// The real app on a database in memory, for `drive.ts` to load. As the 4-core server would run it: `systemd-run --user --scope -p CPUQuota=400% -p MemoryMax=16G mise x bun@1.4.5 -- bun apps/api/test/load/leaf.ts 4400`.
 import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { monitorEventLoopDelay } from "node:perf_hooks";
