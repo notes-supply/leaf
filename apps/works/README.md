@@ -491,6 +491,13 @@ plan (`openCountry`). Any other yard opens alone. Open:
   screen leads with the same line while it may. Each has Show the towns: the Country rung, every town
   that takes outposts ringed till the map is pressed or left (`ui/place-card.ts`'s `markTowns`), and the
   feed's "Press a town, then Drive there."
+- **Arriving in an outpost town** (`outposts/arrive.ts`, the owner's call of 12-08). On foot on its square
+  or just down from the trap there, a member who may take an outpost and has none in the town is pointed
+  at its nearest free site in a lesson's own tip (drawn by `words.ts`, as the capital's signpost's): over
+  them, "An outpost site is free 40 tiles to the south-east: look for its sign.", over the sign once it
+  is in view, and gone once an outpost's offer is opened on the visit (`offer.ts`'s `offersOpened`).
+  Which are free is Leaf's word on the town, asked once a visit; with none free, it names the nearest
+  town Leaf says has one.
 - **Taking and giving up an outpost** (`outposts/`, the owner's call 3: the offer is built once). A free
   home site of a town that takes outposts has a sign at its gate, "Outpost site" (`outpostSigns`, drawn
   with the claimed sites' signs). A press on it on foot opens its offer in the home offer's own card
