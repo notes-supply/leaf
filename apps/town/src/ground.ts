@@ -41,14 +41,25 @@ const writeTuple = (d: Uint8ClampedArray, off: number, c: readonly [number, numb
 /** Where the floor's picture sits in the world: the town, and the forest floor a way out from it. */
 export const GROUND = { x: LEFT - 72, y: TOP + 48, w: BOUNDS.w + 144, h: BOUNDS.h + 24 };
 
+/** The dark ferns along the near edge, drawn over everything that walks. */
+export const NEAR = { x: LEFT - 72, y: FOOT - 34, w: BOUNDS.w + 144, h: 106 };
+/** The near edge's floor going dark, in its rows: clear at `from`, wholly dark from `to`. */
+export const NEAR_DARK = { from: 30, to: 70 } as const;
+
+/**
+ * Whether the ground at (x, y) is the deep forest's floor: beside the town, and below its foot only where
+ * the near edge has made the floor wholly dark. Down to there the clearing's floor runs on, so at the
+ * lowest view, under the dock, it goes dark evenly, with no straight line where the forest's begins.
+ */
+export const deepFloor = (x: number, y: number): boolean => x < LEFT || x >= RIGHT || y > NEAR.y + NEAR_DARK.to;
+
 function paintGroundPixel(d: Uint8ClampedArray, off: number, x: number, y: number, top: number, inGate: boolean): void {
   if (inGate) {
     if (y < top + 1) return writeTuple(d, off, CREAM_RGB);
     if (y < top + 3) return writeTuple(d, off, GOLD1_RGB);
     if (y < top + 7) return putRgb(d, off, EARTH_RGB, 2);
   } else if (y < top + 5) return putRgb(d, off, DEEP_RGB, clampIdx((y - top) / 3 + hash(x >> 1, y, 71) * 0.8, 2));
-  if (x < LEFT || x >= RIGHT || y > FOOT + 10)
-    return putRgb(d, off, DEEP_RGB, clampIdx(vnoise(x / 12, y / 9, 72) * 2.4, 2));
+  if (deepFloor(x, y)) return putRgb(d, off, DEEP_RGB, clampIdx(vnoise(x / 12, y / 9, 72) * 2.4, 2));
 
   const pd = pondD(x, y);
   if (pd < 0) {
@@ -388,9 +399,6 @@ export function drawFern(g: Ctx, bx: number, by: number, size: number, cols: rea
   }
 }
 
-/** The dark ferns along the near edge, drawn over everything that walks. */
-export const NEAR = { x: LEFT - 72, y: FOOT - 34, w: BOUNDS.w + 144, h: 106 };
-
 /** A row of the way out (`wayOut`): its row of the near strip, its middle, and how far it reaches each way. */
 export interface WayRow {
   readonly y: number;
@@ -454,11 +462,11 @@ function paintWay(g: Ctx, way: readonly WayRow[]): void {
 /** The near edge: its floor going dark, the way out where the town has the country's gate (`gate`, its foot), and its ferns. */
 export function paintNear(gate: Pt | null = null): HTMLCanvasElement {
   const { c, g } = makeCanvas(NEAR.w, NEAR.h);
-  const floor = g.createLinearGradient(0, 30, 0, 70);
+  const floor = g.createLinearGradient(0, NEAR_DARK.from, 0, NEAR_DARK.to);
   floor.addColorStop(0, "rgba(20,31,28,0)");
   floor.addColorStop(1, "rgba(20,31,28,1)");
   g.fillStyle = floor;
-  g.fillRect(0, 30, NEAR.w, NEAR.h - 30);
+  g.fillRect(0, NEAR_DARK.from, NEAR.w, NEAR.h - NEAR_DARK.from);
   const way = wayOut(gate);
   paintWay(g, way);
   for (const f of nearFerns(way)) drawFern(g, f.x, f.y, f.size, f.cols, f.seed);

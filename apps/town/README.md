@@ -586,7 +586,9 @@ words over it (name plates, speech, the prompt by a door) are written in the kit
 number of screen pixels to each of the font's, once the font has loaded. All of the art is drawn
 in code when the page loads: `ground.ts` and `campground.ts` paint the floors, the sunset and the
 trunks a pixel at a time, and `sprites.ts` and `campart.ts` build the shops, the cabin and the
-small things from rectangles and from pictures typed out as rows of letters. Characters come from
+small things from rectangles and from pictures typed out as rows of letters. Below the town's foot
+the clearing's floor runs on until the near edge's ferns have made it wholly dark (`ground.ts`'s
+`deepFloor`), so the lowest view, under the dock, goes dark evenly. Characters come from
 skin sheets (the kit's `skin.ts`).
 
 Everything that is not the world is built from the kit's classes; the style block in `index.html`
