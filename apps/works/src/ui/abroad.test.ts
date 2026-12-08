@@ -6,6 +6,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { townNames } from "@sequoia-leaf/country";
 import { addOutpost, create, NONE, type Place, type Solid, type Yard } from "@sequoia-leaf/factory";
 
 import { testCountry } from "../../test/country.ts";
@@ -14,6 +15,7 @@ import { gateOf } from "../figure/gate.ts";
 import { HOME_WALK, lettingGo, Out } from "../figure/out.ts";
 import { CountrySolid } from "../figure/solid.ts";
 import { townGate } from "../figure/square.ts";
+import { fromCountry } from "../origin.ts";
 import { drivingOn } from "../places.ts";
 import { S } from "../state.ts";
 import { noYard } from "../wander.ts";
@@ -339,6 +341,30 @@ describe("the country's interface", () => {
     expect(told).toEqual([true]);
     walk(doorOf(y));
     expect([told, me.outside]).toEqual([[true, false], false]);
+  });
+
+  test("where you are, in a town with nobody's site to name: the town, and what kind of town under it; out of every town, the country", () => {
+    const region = testCountry();
+    const y = noYard();
+    const me = new Out(region, OPEN, () => y, { x: 0, y: 0 });
+    me.yardless = true;
+    const on = (t: { x: number; y: number }) => {
+      const at = fromCountry(t.x * 16 + 8, t.y * 16 + 40);
+      me.put(at);
+      return whereWords(me);
+    };
+    const [capital, hills] = [region.layout.towns[0], region.layout.towns.find((t) => t.kind === "hills")];
+    if (capital === undefined || hills === undefined) throw new Error("no towns");
+    const name = townNames(region.layout.towns).get(hills.id) ?? null;
+    expect([on(capital), on(hills)]).toEqual([
+      { town: "The capital", site: "Guild Town" },
+      { town: "A hills town", site: name },
+    ]);
+    // Far out of every town's reach.
+    expect(on({ x: hills.x + hills.home + 600, y: hills.y + hills.home + 600 })).toEqual({
+      town: "The country",
+      site: null,
+    });
   });
 
   test("with no yard here: Home is Guild Town and takes you to its gate; at the gate the bar's first line says so; no Land", () => {

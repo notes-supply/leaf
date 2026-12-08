@@ -13,12 +13,13 @@
  * site that holds your yard, the offer to take it there (`home/here.ts`); and the people nearest you,
  * each a press to look at them, as a visit shows the yard's owner.
  */
-import { CAPITAL_NAME } from "@sequoia-leaf/country";
+import { CAPITAL_NAME, townNames } from "@sequoia-leaf/country";
 import { close as closeCards, shown as cardUp } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { CORAL } from "@sequoia-leaf/kit/palette.ts";
 import { faceFor, facesCame } from "@sequoia-leaf/kit/skin.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
+import type { Town } from "@sequoia-leaf/land";
 
 import { type Whose, whoseAt } from "../figure/claims.ts";
 import { callTrap, HOME_WALK, type Out, out, outHooks } from "../figure/out.ts";
@@ -26,7 +27,7 @@ import { atTownGate, townGate } from "../figure/square.ts";
 import { float } from "../fx.ts";
 import type { Here, Offered } from "../home/here.ts";
 import { toCountry } from "../origin.ts";
-import { leftWords, roadWayTo, wayWords } from "../places.ts";
+import { leftWords, roadWayTo, townKindWords, wayWords } from "../places.ts";
 import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
 import { type YardNow, yardNow } from "../stills/awaited.ts";
@@ -39,17 +40,27 @@ import { listsPlaces, pressHome } from "./places-card.ts";
 
 /** How many of the people nearest you the bar shows. */
 export const NEAR = 4;
-/** The capital's name: the plan names no other town yet. */
+/** The capital's name. */
 const CAPITAL = CAPITAL_NAME;
 /** Where you are, at the capital's hall on its square: the way back into the town. */
 export const TOWN_GATE = "Guild Town's gate";
 
-/** Whether you are in Guild Town's country: within its home parcels' reach (`Town.home`, in tiles) of its middle. */
-function nearCapital(o: Out): boolean {
-  const capital = o.region.layout.towns[0];
-  if (capital === undefined) return false;
+/** The town you stand in: the nearest whose home parcels' reach (`Town.home`, in tiles) of its middle you are within; none in open country. */
+function townHere(o: Out): Town | undefined {
   const at = toCountry(o.abroad.place.x, o.abroad.place.y);
-  return Math.hypot(at.x / 16 - capital.x, at.y / 16 - capital.y) <= capital.home;
+  const far = (t: Town): number => Math.hypot(at.x / 16 - t.x, at.y / 16 - t.y);
+  return o.region.layout.towns.filter((t) => far(t) <= t.home).toSorted((a, b) => far(a) - far(b))[0];
+}
+
+/** The towns' names, worked out once for the plan the page has (`townNames`). */
+const named: { towns: readonly Town[] | null; names: ReadonlyMap<number, string> } = { towns: null, names: new Map() };
+
+/** A town's name: the capital's, else as the plan names it. */
+function townNameOf(o: Out, t: Town): string {
+  if (t.id === 0) return CAPITAL;
+  if (named.towns !== o.region.layout.towns)
+    Object.assign(named, { towns: o.region.layout.towns, names: townNames(o.region.layout.towns) });
+  return named.names.get(t.id) ?? CAPITAL;
 }
 
 /**
@@ -89,15 +100,21 @@ export function whereWords(o: Out): { town: string; site: string | null } {
   if (gate !== null && atTownGate(gate, o.abroad.place)) return { town: CAPITAL, site: TOWN_GATE };
   const whose = whoseAt(o.region, o.claims(), o.abroad.place);
   const w = walkedIn.now;
-  // A neighbour away longer than their yard runs on by itself: their yard stands, and the bar says why.
-  const away = whose === null || whose.claim.owner === o.who ? undefined : awayBySite.get(whose.claim.site);
-  const town =
-    notLive(w, whose?.claim.site) ??
-    (away === undefined ? null : awayWords(away)) ??
-    (nearCapital(o) ? CAPITAL : "The country");
+  const here = townHere(o);
+  const name = here === undefined ? null : townNameOf(o, here);
+  const town = siteState(o, whose, w) ?? name ?? "The country";
   // A neighbour's home as the page knows its yard now: drawn, coming, or none (`stills/awaited.ts`).
   const yard = whose === null ? "drawn" : yardNow(whose.claim.site, whose.claim.kind);
-  return { town, site: siteWords(whose, o.who, w !== null && w.site === whose?.claim.site, yard) };
+  const site = siteWords(whose, o.who, w !== null && w.site === whose?.claim.site, yard);
+  // In a town with nobody's site to name: the town, and what kind of town under it, as its card says (arrived somewhere).
+  if (site === null && here !== undefined && town === name) return { town: townKindWords(here.kind), site: name };
+  return { town, site };
+}
+
+/** What the site you stand on is doing, where the bar says so instead of the town: a watch that gave up, a neighbour away longer than their yard runs on by itself. */
+function siteState(o: Out, whose: Whose | null, w: Watched | null): string | null {
+  const away = whose === null || whose.claim.owner === o.who ? undefined : awayBySite.get(whose.claim.site);
+  return notLive(w, whose?.claim.site) ?? (away === undefined ? null : awayWords(away));
 }
 
 /** "Not live" on the site of a watch that gave up (`watch`, the yard you walked into; `site`, the one you are on); null for any other. */

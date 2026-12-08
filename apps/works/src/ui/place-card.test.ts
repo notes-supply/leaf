@@ -151,6 +151,10 @@ describe("the card's first button", () => {
     ).toEqual(["Drive there: about 9 minutes", expect.stringMatching(/^Drive there: about \d+ minutes$/)]);
     heardDrives.clear();
     expect([inside?.label, inside?.off]).toEqual(["Drive there from your gate", true]);
+    // Inside your fence the button is off, so the card says how far in a line of its own, from your home.
+    const hillsCard = (way: HomeWay) => placeCard(plan, { is: "town", town: hills.id }, you(way)).glance ?? "";
+    expect(hillsCard("inside")).toMatch(/\. About \d+ minutes' drive from your home\.$/);
+    expect(hillsCard("drive")).not.toMatch(/from your home/);
   });
 
   test("says what a press does now, as Home does it: walked near, driven far and in the trap, off while the trap comes, you get up or down, or inside your fence", () => {

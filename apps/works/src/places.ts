@@ -84,6 +84,19 @@ export function yourPlaceAt(places: readonly YourPlace[], tx: number, ty: number
   return null;
 }
 
+/** What each kind of town is called (a town's card, the bar on its square): the capital, and the kinds outposts stand in. */
+const TOWN_KINDS: Readonly<Record<string, string>> = {
+  metropolis: "The capital",
+  hills: "A hills town",
+  harbour: "A harbour town",
+  "wood-edge": "A town at a wood's edge",
+  crossing: "A town at a river crossing",
+  open: "A town in open country",
+};
+
+/** What kind of town a town is, in words: "A hills town". */
+export const townKindWords = (kind: string | undefined): string => TOWN_KINDS[kind ?? ""] ?? "A town";
+
 /** A town's second and third outposts, as their names begin. */
 const ORDINALS = ["", "Second ", "Third ", "Fourth "];
 
@@ -240,9 +253,15 @@ export function leftWords(leg: number, left: number): string {
   });
 }
 
-/** A drive from your home as Leaf measured it, in a line (an outpost's offer): "About 10 minutes' drive from your home." */
-export function fromHomeWords(drive: Drive): string {
-  const m = minutesOf(driveSeconds(drive));
+/**
+ * How far a place is from your home, in a line (an outpost's offer, a card pressed inside your fence):
+ * "About 10 minutes' drive from your home."; a drive under a minute says so; a walk, its tiles. Leaf's
+ * drive where it measured one (`Drive`), else the way as the page says it (`Way`).
+ */
+export function fromHomeWords(way: Drive | Way): string {
+  const w: Way = "parts" in way ? way : { parts: way, drive: way };
+  if (w.walk === true) return `${tilesText(tilesOf(w.parts))} from your home.`;
+  const m = minutesOf(waySeconds(w));
   if (m === null) return "Under a minute's drive from your home.";
   return `About ${m === 1 ? "1 minute's" : `${whole(m)} minutes'`} drive from your home.`;
 }
