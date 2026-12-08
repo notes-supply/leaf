@@ -429,6 +429,8 @@ export class CountryView {
   /** The tiles kept; null until the country is first drawn close in, and for good where the card could not keep them. */
   #tiles: Kept | null = null;
   #keeps = true;
+  /** Whether the last draw had every tile in view made (`TILES_A_FRAME` a frame at most): a picture taken before it has is half filled. */
+  complete = true;
   readonly #quad: WebGLVertexArrayObject;
   readonly #sites: WebGLVertexArrayObject;
   readonly #count: number;
@@ -543,6 +545,7 @@ export class CountryView {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindVertexArray(this.#quad);
     // Close in, 8 pixels a tile or more, the country is drawn from tiles kept (made as it is drawn where they cannot be); drawing back, each tile its colour; far out, the map's.
+    this.complete = true;
     if (cam.scale < 8 || !this.#fromKept(cam, w, h, set)) {
       const look = cam.scale < 1 ? this.#far : cam.scale < 8 ? this.#tinted : this.#close;
       set(look);
@@ -602,7 +605,8 @@ export class CountryView {
       gl.bindFramebuffer(gl.FRAMEBUFFER, was);
       gl.viewport(0, 0, w, h);
     }
-    if (index.includes(-1)) {
+    this.complete = !index.includes(-1);
+    if (!this.complete) {
       set(this.#tinted);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
