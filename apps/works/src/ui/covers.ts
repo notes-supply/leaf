@@ -20,17 +20,26 @@ interface Panel {
 export const shows = <E extends Panel>(e: E | null, visibility: (e: E) => string): e is E =>
   e !== null && e.hidden === false && e.getClientRects().length > 0 && visibility(e) !== "hidden";
 
-/** What covers the map as last read (CSS pixels, and the screen's own at a pixel ratio), none once the interface has changed; and how many times the page was read for it. */
-const kept: { css: Box[] | null; screen: { dpr: number; at: Bounds[] } | null; reads: number } = {
+/** What covers the map as last read (CSS pixels, and the screen's own at a pixel ratio), none once the interface has changed; how many times the page was read for it; and whether it changed since `coversChanged` was last asked. */
+const kept: { css: Box[] | null; screen: { dpr: number; at: Bounds[] } | null; reads: number; moved: boolean } = {
   css: null,
   screen: null,
   reads: 0,
+  moved: false,
 };
 
 /** The interface has changed (laid out again, the rung, a fade, the key): what covers the map is read again when next asked. */
 export function coversMoved(): void {
   kept.css = null;
   kept.screen = null;
+  kept.moved = true;
+}
+
+/** Whether what covers the map changed since this was last asked: what keeps clear of it is placed again, once the page is laid out (`ui/rungs.ts`, `measureRung`). */
+export function coversChanged(): boolean {
+  const was = kept.moved;
+  kept.moved = false;
+  return was;
 }
 
 /** How many times what covers the map has been read from the page. */

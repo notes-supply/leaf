@@ -609,16 +609,15 @@ export class CountryFar {
   }
 
   /**
-   * Your home's plate, at every rung, before all others, with your site's name once it is known ("Your
-   * home: Fox Meadow"); none with no home. Touching its mark (`plates.ts`): your home's, with your marker
-   * that stands on it (`markerReach`), or its site where that is larger on the picture.
+   * Your home's plate, at every rung, before all others ("Your home", `HOME_PLATE`); none with no home.
+   * Touching its mark (`plates.ts`): your home's, with your marker that stands on it (`markerReach`), or
+   * its site where that is larger on the picture.
    */
   #homePlate(sc: Scale, px: number): Plate[] {
-    const [at, box, mine] = [this.#homeAt(sc), this.#site?.box, this.#homeSite()];
+    const [at, box] = [this.#homeAt(sc), this.#site?.box];
     if (at === null || box === undefined) return [];
-    const named = mine === undefined ? undefined : this.#names?.now.get(mine.n);
     const half = { w: Math.round((box.w / 2) * sc.s), h: Math.round((box.h / 2) * sc.s) };
-    return [homePlate(at, half, markerReach(px), named === undefined ? "Your home" : `Your home: ${named}`, mine?.n)];
+    return [homePlate(at, half, markerReach(px), this.#homeSite()?.n)];
   }
 
   /** Your home's site, as the plan has it; none with no home. */

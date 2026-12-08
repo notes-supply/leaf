@@ -56,17 +56,27 @@ export function townRanks(
   return (q) => (q.capital ? 0 : ours.has(q.id) ? 0.25 : 0.5) + Math.hypot(q.x - home.x, q.y - home.y) * 1e-7;
 }
 
+/** What your home's plate says on the map (the owner's call, 12-08): no more, so it stands by its mark on any screen; its site's name is on its card and on the bar. */
+export const HOME_PLATE = "Your home";
+
 /** Your home's plate, before all others (-1), touching its mark: your home's at `at`, with your marker that stands on it (`reach`), or its site where that is larger on the picture (`half`, its half size there); naming your home's site, where known. */
 export function homePlate(
   at: Foot,
   half: { readonly w: number; readonly h: number },
   reach: number,
-  text: string,
   site?: number,
 ): Plate {
   const [hw, hh] = [Math.max(reach, half.w), Math.max(reach, half.h)];
   const mark = { x0: at.x - hw, y0: at.y - hh, x1: at.x + hw, y1: at.y + hh };
-  return { x: at.x, y: at.y, text, gold: true, rank: -1, mark, ...(site === undefined ? {} : { of: { site } }) };
+  return {
+    x: at.x,
+    y: at.y,
+    text: HOME_PLATE,
+    gold: true,
+    rank: -1,
+    mark,
+    ...(site === undefined ? {} : { of: { site } }),
+  };
 }
 
 /** Whether two boxes meet. */
@@ -176,23 +186,44 @@ const DRAWN = new WeakMap<readonly Placed[], { readonly key: string; readonly fe
 /** How many times the plates' places on the screen have been worked out (`drawPlaced`): a test's count. */
 export const plateWork = { feet: 0 };
 
-/** Where the plates placed stand on the screen, the picture's corner at (`dx`, `dy`): where each was placed, or none for one that would cover what is in `avoid`. */
-function feetOn(placed: readonly Placed[], px: number, dx: number, dy: number, avoid: readonly Bounds[]) {
+/**
+ * Where the plates placed stand on the screen, the picture's corner at (`dx`, `dy`): where each was placed,
+ * or none for one that would cover what is in `avoid`, or that the screen's edge (`edge`, its size; none
+ * while the view pans) would cut.
+ */
+function feetOn(
+  placed: readonly Placed[],
+  px: number,
+  dx: number,
+  dy: number,
+  avoid: readonly Bounds[],
+  edge: Size | null,
+) {
   plateWork.feet++;
   return placed.map((p) => {
     const at = { x: dx + p.x, y: dy + p.y };
-    const w = platePicture(p.text, p.gold, px).width;
-    return avoid.some((a) => meet(a, boxAt(at, w, px))) ? null : at;
+    // The box it was placed with: what a press finds it by (`plateAt`).
+    const b = boxAt(at, p.w ?? platePicture(p.text, p.gold, px).width, px);
+    const cut = edge !== null && (b.x0 < 0 || b.y0 < 0 || b.x1 > edge.w || b.y1 > edge.h);
+    return cut || avoid.some((a) => meet(a, b)) ? null : at;
   });
+}
+
+/** A screen's size, in its own pixels. */
+interface Size {
+  readonly w: number;
+  readonly h: number;
 }
 
 /**
  * The plates placed on a picture (`placePlates`), drawn over what is drawn there so far, the picture's
  * corner at (`dx`, `dy`) on the screen: over the carts and the people far out, so a name is always read
  * (`map/markers.ts`); each where it was placed, or not at all where it would cover what must not be
- * covered (`avoid`, the screen's pixels: you, your trap, the interface over the map). Worked out when the
- * view or what it keeps clear of changes, and drawn from that each frame. Gives where each stands, none
- * for one left off: what a press on a name finds (`ahead.ts`).
+ * covered (`avoid`, the screen's pixels: you, your trap, the interface over the map), or, with the view
+ * still (`edge`, the screen's size), where the screen's edge would cut it: whole or not at all (the
+ * owner's call, 12-08); while the view pans, a name slides off as a map's does. Worked out when the view
+ * or what it keeps clear of changes, and drawn from that each frame. Gives where each stands, none for
+ * one left off: what a press on a name finds (`ahead.ts`).
  */
 export function drawPlaced(
   g: Pen,
@@ -201,10 +232,11 @@ export function drawPlaced(
   dx: number,
   dy: number,
   avoid: readonly Bounds[] = [],
+  edge: Size | null = null,
 ): readonly (Foot | null)[] {
-  const key = `${px}|${dx}|${dy}|${avoid.map((a) => `${a.x0},${a.y0},${a.x1},${a.y1}`).join(";")}`;
+  const key = `${px}|${dx}|${dy}|${edge === null ? "" : `${edge.w}x${edge.h}`}|${avoid.map((a) => `${a.x0},${a.y0},${a.x1},${a.y1}`).join(";")}`;
   const had = DRAWN.get(placed);
-  const feet = had?.key === key ? had.feet : feetOn(placed, px, dx, dy, avoid);
+  const feet = had?.key === key ? had.feet : feetOn(placed, px, dx, dy, avoid, edge);
   if (had?.feet !== feet) DRAWN.set(placed, { key, feet });
   placed.forEach((p, i) => {
     const at = feet[i];

@@ -475,3 +475,49 @@ test("a town's name stands in one place on the map however the view pans: the in
   expect(moved).toEqual([]);
   expect(missed).toEqual([]);
 });
+
+test("a name the screen's edge would cut is left off while the view is still, slides off while it pans, and is left off again once it stops", () => {
+  const g = painter();
+  const clock = { t: 0 };
+  const px = 2;
+  // One town far out, its mark's middle 5 pixels in from the screen's right edge at the view's first place.
+  const tx = (192_000 + W - 5) / 6;
+  const ty = (194_000 + H / 2) / 6;
+  const plate = (sc: Scale) => {
+    const [x, y] = [tx * sc.s - sc.c.x, ty * sc.s - sc.c.y];
+    return {
+      x,
+      y,
+      text: "Thornridge Crossing",
+      gold: true,
+      rank: 0.5,
+      of: { town: 3 },
+      mark: { x0: x - 11, y0: y - 9, x1: x + 11, y1: y + 9 },
+    };
+  };
+  const p: Painting = { ...painting(), px, plates: (sc) => [plate(sc)] };
+  const drawn: number[] = [];
+  const pen = { rect: () => {}, pic: (_c: HTMLCanvasElement, x: number) => void drawn.push(x) };
+  const ahead = new Ahead(() => clock.t);
+  const at = (x: number, t: number): number => {
+    clock.t = t;
+    const sc = view(x);
+    g.begin(null);
+    ahead.frame(g, sc, p, 1, t);
+    g.end();
+    drawn.length = 0;
+    ahead.plates(pen, sc, px);
+    return drawn.length;
+  };
+  // Still: left off, being cut by the edge.
+  expect(at(192_000, 0)).toBe(0);
+  expect(at(192_000, 500)).toBe(0);
+  // Panned west a little a frame: the name slides in, cut, and is drawn.
+  const panned = [0, 1, 2, 3, 4, 5].map((k) => at(192_000 - 8 * (k + 1), 600 + 16 * k));
+  expect(panned.every((n) => n === 1)).toBe(true);
+  // Stopped where it is still cut: drawn for a moment, then left off once the view is still.
+  expect(at(192_000 - 48, 720)).toBe(1);
+  expect(at(192_000 - 48, 1000)).toBe(0);
+  // A step to another scale is no pan: still at once.
+  expect(at(192_000 - 48, 1016)).toBe(0);
+});

@@ -12,7 +12,7 @@ import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 
 import { testCountry } from "../../test/country.ts";
 import { MapDrawing, type Plate } from "./draw.ts";
-import { drawPlaced, meet, placePlates, plateAt, platePicture, plateWork } from "./plates.ts";
+import { drawPlaced, HOME_PLATE, homePlate, meet, placePlates, plateAt, platePicture, plateWork } from "./plates.ts";
 import type { Bounds } from "./zoom.ts";
 
 const away = { take: (): void => undefined };
@@ -191,6 +191,30 @@ describe("placing the map's names", () => {
       }
     }
     expect(moved).toEqual([]);
+  });
+
+  test('your home\'s plate says "Your home" and no more, whatever its site is called: short enough to stand by its mark on any screen', () => {
+    const plate = homePlate({ x: 200, y: 400 }, { w: 3, h: 3 }, 20, 2_154_594_116);
+    expect([plate.text, HOME_PLATE, plate.rank, plate.of]).toEqual([
+      "Your home",
+      "Your home",
+      -1,
+      { site: 2_154_594_116 },
+    ]);
+  });
+
+  test("drawn with the view still, a name the screen's edge would cut is left off: whole or not at all", () => {
+    const g = pen();
+    const [edge] = placePlates(g, [town("Thornridge", 1260, 300)], 2);
+    if (edge === undefined) throw new Error("not placed");
+    const drawn: number[] = [];
+    const recording: Pen = { rect: () => {}, pic: (_pic, x) => void drawn.push(x) };
+    // A screen 1280 wide: the name, under its mark at 1260 across, runs past its right edge.
+    expect(drawPlaced(recording, [edge], 2, 0, 0, [], { w: 1280, h: 720 })).toEqual([null]);
+    expect(drawn).toEqual([]);
+    // Panning: drawn, cut by the edge as a map's names are.
+    expect(drawPlaced(recording, [edge], 2, 0, 0, [], null)).toEqual([{ x: edge.x, y: edge.y }]);
+    expect(drawn.length).toBe(1);
   });
 
   test("drawn, a name that would cover you is left off, never moved; a press finds a name where it is drawn, and none where it is not", () => {
