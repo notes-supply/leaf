@@ -25,7 +25,10 @@ import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import {
   type Claim,
   type Claims,
+  mapHint,
+  mapTip,
   marksOf,
+  NO_HOME,
   type Picked,
   plateOf,
   type Refusal,
@@ -40,7 +43,6 @@ import { drawTrap } from "./trap.ts";
 const TRAP_KEY = "works.trap.v1";
 /** Kept once the Map button's tip has said, once the lessons were done, where a home is chosen. */
 const SAID_KEY = "works.map-said.v1";
-const NO_HOME = "No home yet. Choose one on the Map.";
 const SAID_FOR = 8;
 const NONE: Claims = { claims: [], mine: null };
 const clock = (): number => Date.now() / 1000;
@@ -54,6 +56,8 @@ const on: {
   following: boolean;
   ui: { draw(s: Shown): void } | null;
   second: number;
+  /** Whether Leaf's claims have been read since the page opened. */
+  read: boolean;
   /** Whether the Map button's tip has said where a home is chosen, on this device; and when it said it (null: not now). */
   said: boolean;
   saidAt: number | null;
@@ -73,6 +77,7 @@ const on: {
   following: false,
   ui: null,
   second: -1,
+  read: false,
   said: false,
   saidAt: null,
   followZoom: 0,
@@ -154,7 +159,7 @@ async function refresh(): Promise<void> {
   const w = on.world;
   const got = readClaims((await ask("/v1/game/world")).body);
   if (w === null || got === null) return;
-  on.claims = got;
+  [on.claims, on.read] = [got, true];
   placeYard(w);
   draw();
 }
@@ -244,15 +249,15 @@ export function tickCountry(): void {
   const w = on.world;
   // Said once, for a few seconds, while no lesson is said beside the bar (a tile's is over the yard, away from it).
   const map = on.mapButton;
-  if (
-    w !== null &&
-    map &&
-    !on.said &&
-    on.view === "yard" &&
-    on.claims.mine === null &&
-    S.nudge?.part === undefined &&
-    lessonsDone()
-  ) {
+  const hint = (): boolean =>
+    mapHint({
+      read: on.read,
+      home: on.claims.mine,
+      lessonsDone: lessonsDone(),
+      barLesson: S.nudge?.part !== undefined,
+      said: on.said,
+    });
+  if (w !== null && map && on.view === "yard" && hint()) {
     [on.said, on.saidAt] = [true, clock()];
     keepText(SAID_KEY, "said");
     tipBeside(map, "Map", NO_HOME);
@@ -351,7 +356,7 @@ export async function openWorldUi(w: World, rebound: () => void): Promise<void> 
   // The country's whole presence in the Yard view: a Map button in the top bar, beside Back to town.
   const map = button("wood c-map", [yardIcon("map"), el("span", "words", { text: "Map" })], () => switchView("map"));
   map.setAttribute("aria-label", "Map");
-  tip(map, "Map", () => (on.claims.mine === null ? NO_HOME : "The country: your home, your trap and the towns."));
+  tip(map, "Map", () => mapTip(on.read, on.claims.mine));
   const corner = document.getElementById("corner");
   corner?.insertBefore(map, corner.querySelector(".way-out"));
   on.mapButton = map;
