@@ -127,6 +127,43 @@ describe("the world file", () => {
     });
   });
 
+  it("paints every way on its centre line: each point on road ground, the painted width centred on it", () => {
+    const ground = grey(join(DATA, "ground.png"));
+    const road = (x: number, y: number): boolean =>
+      groundOf(ground[Math.floor(y) * SIZE + Math.floor(x)] ?? 0).ground === "road";
+    const off: string[] = [];
+    let measured = 0;
+    for (const e of world.edges) {
+      const [half, length] = [WIDTH[e.kind] / 2, edgeLength(e)];
+      for (let s = 0.5; s < length; s++) {
+        const p = along(e, s);
+        if (!road(p.x, p.y)) off.push(`${e.a}-${e.b} at ${s}: off the road`);
+        // Near its ends a way meets others, and its paint runs into theirs.
+        if (s < 5 || s > length - 5) continue;
+        // The painted width's middle: how far across the line, on average, the road tiles lie over four tiles of it.
+        const [tx, ty] = [Math.cos(p.heading), Math.sin(p.heading)];
+        let [sum, tiles, beside] = [0, 0, false];
+        for (let y = Math.floor(p.y - half - 3); y <= p.y + half + 3; y++)
+          for (let x = Math.floor(p.x - half - 3); x <= p.x + half + 3; x++) {
+            const [dx, dy] = [x + 0.5 - p.x, y + 0.5 - p.y];
+            const across = dy * tx - dx * ty;
+            if (Math.abs(dx * tx + dy * ty) > 2 || Math.abs(across) > half + 1.5 || !road(x, y)) continue;
+            beside ||= Math.abs(across) >= half + 0.75;
+            sum += across;
+            tiles++;
+          }
+        // Another way's paint beside this one: its middle is not this way's.
+        if (beside) continue;
+        measured++;
+        // Whole tiles come within a quarter tile of the line; where a nearly straight way steps from one row of
+        // tiles to the next, four tiles across the step read a little more.
+        if (Math.abs(sum / tiles) > 1 / 3) off.push(`${e.a}-${e.b} at ${s}: ${(sum / tiles).toFixed(2)} off`);
+      }
+    }
+    expect(measured).toBeGreaterThan(world.edges.reduce((n, e) => n + edgeLength(e), 0) / 2);
+    expect(off).toEqual([]);
+  });
+
   it("is under a few megabytes, its pictures the map's size", () => {
     const files = ["world.json", "ground.png", "height.png"].map((f) => join(DATA, f));
     expect(files.reduce((n, f) => n + statSync(f).size, 0)).toBeLessThan(4_000_000);

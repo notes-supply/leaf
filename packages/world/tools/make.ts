@@ -11,6 +11,7 @@ import {
   along,
   type Edge,
   type EdgeKind,
+  edgeLength,
   type Feature,
   type FeatureKind,
   type Ground,
@@ -1417,61 +1418,6 @@ towns.forEach((t, i) => {
     for (let x = t.square.x; x < t.square.x + t.square.w; x++)
       put(x, y, spots[i]?.plan.paved === true ? G("stone") : G("green"));
 });
-for (const w of ways)
-  for (let s = 0; s <= w.length && w.pieces.length > 0; s += 0.5) {
-    const half = (WIDTH[w.kind] - 1) / 2;
-    const p = atS(w, s);
-    for (let o = -half; o <= half; o += 0.5) {
-      const [x, y] = [Math.round(p.x - Math.sin(p.heading) * o), Math.round(p.y + Math.cos(p.heading) * o)];
-      const was = kindAt(x, y);
-      if (was !== G("road")) put(x, y, G("road"), was === G("water") || was === G("shallows") ? 1 : 0);
-    }
-  }
-
-// ---- Names: a site's from what lies round it, none twice.
-const WORDS: Record<"water" | "wood" | "rock" | "sand" | "open", readonly [string, string]> = {
-  water: [
-    "Heron Otter Mill Reed Willow Alder Kingfisher Still Swan Ferry",
-    "Bank Ford Reach Bend Pool Mere Water Brook",
-  ],
-  wood: [
-    "Oak Ash Birch Elm Hazel Alder Rowan Beech Holly Yew Dark Deep Old Green",
-    "Wood Copse Grove Holt Spinney Shaw Hurst Thicket",
-  ],
-  rock: ["Grey Stony Flint Raven Hawk Windy High Rough", "Crag Scar Tor Edge Stones Knoll Rocks"],
-  sand: ["Pale Sandy Yellow Golden Bright Wide", "Sands Dunes Links Shore"],
-  open: [
-    "Long Broad Little High Low Green Fair Old Windy Sunny Still Bright Oak Ash Birch Elm Hazel Rowan Fox Hare Lark Wren Owl Raven Badger Kestrel Linnet Thrush Robin Finch",
-    "Field Lea Meadow Green Close Croft Acre Rise Down Hill End Lane",
-  ],
-};
-const used = new Set(spots.map((t) => t.name));
-const sites: Site[] = laid.map((l, id) => {
-  const s = { town: l.town, kind: l.kind, x: l.x, y: l.y, w: l.w, h: l.h, gate: l.gate, node: l.node };
-  const seen = new Map<number, number>();
-  for (let y = s.y - 60; y < s.y + s.h + 60; y += 4)
-    for (let x = s.x - 60; x < s.x + s.w + 60; x += 4)
-      if (x >= 0 && y >= 0 && x < N && y < N) seen.set(kindAt(x, y), (seen.get(kindAt(x, y)) ?? 0) + 1);
-  const all = [...seen.values()].reduce((a, b) => a + b, 0);
-  const share = (...g: number[]): number => g.reduce((n, k) => n + (seen.get(k) ?? 0), 0) / all;
-  const character =
-    share(G("water"), G("shallows")) > 0.04
-      ? "water"
-      : share(G("sand")) > 0.08
-        ? "sand"
-        : share(G("rock"), G("face"), G("stone")) > 0.1
-          ? "rock"
-          : share(G("trees")) > 0.25
-            ? "wood"
-            : "open";
-  const [before, after] = WORDS[character].map((words) => words.split(" "));
-  let name = "";
-  for (let k = 0; name === "" || used.has(name) || name.split(" ")[0] === name.split(" ")[1]; k++)
-    name = `${before?.[Math.floor(hash(id, k, 41) * before.length)]} ${after?.[Math.floor(hash(id, k, 43) * after.length)]}`;
-  used.add(name);
-  return Object.assign({ id, name }, s);
-});
-
 // ---- The edges: each way cut at its joins.
 function cut(pieces: readonly Piece[], s0: number, s1: number): Piece[] {
   const out: Piece[] = [];
@@ -1524,6 +1470,99 @@ const edges: Edge[] = ways.flatMap((w) => {
       },
     ];
   });
+});
+
+// Each way is painted on the centre line the graph publishes (`edges`), a tile road where its middle and the tile
+// across the line from it both lie within half the way's width of the line: the paint centred on the line, a tile
+// narrower where a whole number of tiles cannot be. A stretch ends square, at a gate, and where ways meet, a round
+// as wide as the narrower paint fills the corner.
+const PAINT_STEP = 0.25;
+/** Kept inside half the width, so a line passing exactly through a row of tiles' middles never paints both rows beside it. */
+const PAINT_EDGE = 1 / 64;
+const NEXT: readonly XY[] = [
+  [0, 0],
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
+const pave = (x: number, y: number): void => {
+  const was = kindAt(x, y);
+  if (was !== G("road")) put(x, y, G("road"), was === G("water") || was === G("shallows") ? 1 : 0);
+};
+const meets = new Map<number, number>();
+for (const e of edges) for (const n of [e.a, e.b]) meets.set(n, (meets.get(n) ?? 0) + 1);
+for (const e of edges) {
+  const half = WIDTH[e.kind] / 2 - PAINT_EDGE;
+  const length = edgeLength(e);
+  for (let k = 0; k <= Math.ceil(length / PAINT_STEP); k++) {
+    const p = along(e, Math.min(k * PAINT_STEP, length));
+    const [tx, ty] = [Math.cos(p.heading), Math.sin(p.heading)];
+    const across = (x: number, y: number): number => (y - p.y) * tx - (x - p.x) * ty;
+    for (let y = Math.floor(p.y - half); y <= p.y + half; y++)
+      for (let x = Math.floor(p.x - half); x <= p.x + half; x++) {
+        const d = across(x + 0.5, y + 0.5);
+        if (Math.abs(d) >= half || Math.abs((x + 0.5 - p.x) * tx + (y + 0.5 - p.y) * ty) > PAINT_STEP) continue;
+        // Across the line: of the tile under the mirrored point and its four neighbours, the one as far across as
+        // this (on a slant the rows of tiles alternate along the way, so the tile under the point can be a row out).
+        const [mx, my] = [Math.floor(x + 0.5 + 2 * d * ty), Math.floor(y + 0.5 - 2 * d * tx)];
+        const mirror = NEXT.map(([i, j]) => across(mx + i + 0.5, my + j + 0.5)).reduce((m, o) =>
+          Math.abs(o + d) < Math.abs(m + d) ? o : m,
+        );
+        if (Math.abs(mirror) < half) pave(x, y);
+      }
+  }
+  for (const n of [e.a, e.b]) {
+    const at = nodes[n] ?? O;
+    if ((meets.get(n) ?? 0) > 1)
+      for (let y = Math.floor(at[1] - half); y <= at[1] + half; y++)
+        for (let x = Math.floor(at[0] - half); x <= at[0] + half; x++)
+          if (Math.hypot(x + 0.5 - at[0], y + 0.5 - at[1]) < half - 0.5) pave(x, y);
+  }
+}
+
+// ---- Names: a site's from what lies round it, none twice.
+const WORDS: Record<"water" | "wood" | "rock" | "sand" | "open", readonly [string, string]> = {
+  water: [
+    "Heron Otter Mill Reed Willow Alder Kingfisher Still Swan Ferry",
+    "Bank Ford Reach Bend Pool Mere Water Brook",
+  ],
+  wood: [
+    "Oak Ash Birch Elm Hazel Alder Rowan Beech Holly Yew Dark Deep Old Green",
+    "Wood Copse Grove Holt Spinney Shaw Hurst Thicket",
+  ],
+  rock: ["Grey Stony Flint Raven Hawk Windy High Rough", "Crag Scar Tor Edge Stones Knoll Rocks"],
+  sand: ["Pale Sandy Yellow Golden Bright Wide", "Sands Dunes Links Shore"],
+  open: [
+    "Long Broad Little High Low Green Fair Old Windy Sunny Still Bright Oak Ash Birch Elm Hazel Rowan Fox Hare Lark Wren Owl Raven Badger Kestrel Linnet Thrush Robin Finch",
+    "Field Lea Meadow Green Close Croft Acre Rise Down Hill End Lane",
+  ],
+};
+const used = new Set(spots.map((t) => t.name));
+const sites: Site[] = laid.map((l, id) => {
+  const s = { town: l.town, kind: l.kind, x: l.x, y: l.y, w: l.w, h: l.h, gate: l.gate, node: l.node };
+  const seen = new Map<number, number>();
+  for (let y = s.y - 60; y < s.y + s.h + 60; y += 4)
+    for (let x = s.x - 60; x < s.x + s.w + 60; x += 4)
+      if (x >= 0 && y >= 0 && x < N && y < N) seen.set(kindAt(x, y), (seen.get(kindAt(x, y)) ?? 0) + 1);
+  const all = [...seen.values()].reduce((a, b) => a + b, 0);
+  const share = (...g: number[]): number => g.reduce((n, k) => n + (seen.get(k) ?? 0), 0) / all;
+  const character =
+    share(G("water"), G("shallows")) > 0.04
+      ? "water"
+      : share(G("sand")) > 0.08
+        ? "sand"
+        : share(G("rock"), G("face"), G("stone")) > 0.1
+          ? "rock"
+          : share(G("trees")) > 0.25
+            ? "wood"
+            : "open";
+  const [before, after] = WORDS[character].map((words) => words.split(" "));
+  let name = "";
+  for (let k = 0; name === "" || used.has(name) || name.split(" ")[0] === name.split(" ")[1]; k++)
+    name = `${before?.[Math.floor(hash(id, k, 41) * before.length)]} ${after?.[Math.floor(hash(id, k, 43) * after.length)]}`;
+  used.add(name);
+  return Object.assign({ id, name }, s);
 });
 
 // ---- PNG, 8-bit grey; each row filtered against the row above, which is most of what keeps the file small.
