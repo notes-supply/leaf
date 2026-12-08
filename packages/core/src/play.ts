@@ -305,6 +305,21 @@ export const playPath = (game: GameId): string => `/v1/game/play/${game}`;
  * name and its value. A read without it is held until it is answered, as reads always were.
  */
 export const CATCHING_UP = { header: "leaf-accepts", value: "catching-up" } as const;
+
+/**
+ * How far along a catch-up is, as a page says it (`catching_up`'s `done` of `of`, in milliseconds): in
+ * whole hours once it has two hours or more to run, in minutes under that; `done` rounded down and
+ * never past `of`, `of` to the nearest, at least one. Leaf tells a waiting member nothing that would
+ * say less than it said before.
+ */
+export function catchingSaid(
+  done: number,
+  of: number,
+): { readonly done: number; readonly of: number; readonly unit: "hours" | "minutes" } {
+  const [unit, ms] = of >= 2 * 3_600_000 ? (["hours", 3_600_000] as const) : (["minutes", 60_000] as const);
+  const all = Math.max(1, Math.round(of / ms));
+  return { done: Math.min(all, Math.floor(done / ms)), of: all, unit };
+}
 /** Where a page reads a land record by its id (`docs/COUNTRY.md` 7.4): the land a yard on a site stands on. */
 export const landPath = <Id extends string>(id: Id): `/land/${Id}` => `/land/${id}`;
 /** Where a visitor reads a player's state in a game. */

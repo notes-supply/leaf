@@ -234,6 +234,7 @@ export {
   type CoinChange,
   COMMAND_ID,
   CATCHING_UP,
+  catchingSaid,
   type Ctx,
   type Done,
   GAME_IDS,

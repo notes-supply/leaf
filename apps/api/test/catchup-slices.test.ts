@@ -69,13 +69,28 @@ const askedOf = (id: number, text: string, at: number, ms: number): SliceAsked =
 /** A Leaf with one catch-up worker at `pace`, on `databasePath`, its clock in hand, and each slice's result. */
 function leafWith(pace: Partial<CatchupPace>, databasePath = ":memory:") {
   const clock = { now: T0 };
-  const slices: { readonly player: PlayerId; readonly at: number | null }[] = [];
+  const slices: {
+    readonly player: PlayerId;
+    readonly toward: number;
+    readonly at: number | null;
+    readonly further: boolean | null;
+    readonly text: string | null;
+  }[] = [];
   const catchup = (real: Catchups | null): Catchups | null =>
     real &&
     slicesWatched(real, (ask, slice) =>
       slice.pipe(
         Effect.tap((sliced) =>
-          Effect.sync(() => slices.push({ player: ask.player, at: sliced.status === "kept" ? sliced.at : null })),
+          Effect.sync(() => {
+            const done = sliced.status === "kept" ? sliced : null;
+            slices.push({
+              player: ask.player,
+              toward: ask.at,
+              at: done?.at ?? null,
+              further: done?.further ?? null,
+              text: done?.text ?? null,
+            });
+          }),
         ),
       ),
     );
@@ -121,6 +136,48 @@ describe("a catch-up in slices", () => {
       expect({ name, same: now === oneRun(text, at) }).toEqual({ name, same: true });
       if (name === "large") expect(slices).toBeGreaterThan(10);
     }
+  }, 120_000);
+
+  it("ends every staged yard where one run to its last target ends, its target moved three times on the way, by the rules alone", () => {
+    for (const name of ["large", "mid", "small", "gate", "hall"] as const) {
+      const text = kept(staged(name));
+      // A catch-up waited on runs on toward a member's now as it moves (`catching.ts`'s `targetOf`).
+      const targets = [T0 + 2 * HOUR, T0 + 3 * HOUR + 1234, T0 + 5 * HOUR + 77, T0 + 7 * HOUR + 4321];
+      const [held, fresh] = [slicer(() => GAMES.works), slicer(() => GAMES.works)];
+      let [now, slices, further] = [text, 0, true];
+      for (const [k, at] of targets.entries()) {
+        // A few slices toward each target but the last, which runs to its end.
+        for (let s = 0; further && (k === targets.length - 1 || s < 4); s++, slices++) {
+          const sliced = (slices % 3 === 2 ? fresh : held)(askedOf(1, now, at, 2));
+          if (sliced.status !== "kept") throw new Error(`${name}: a slice came to ${sliced.status}`);
+          [now, further] = [sliced.text, sliced.further];
+        }
+        // A target reached before the next moves: the next slice runs on from there.
+        further = true;
+      }
+      expect({ name, same: now === oneRun(text, targets.at(-1) ?? 0) }).toEqual({ name, same: true });
+    }
+  }, 120_000);
+
+  it("keeps a yard through Leaf where one run to its last target ends, its target moved many times by a member waiting on it", async () => {
+    const { clock, leaf, slices } = leafWith({ sliceMs: 2, answerMs: 40 });
+    const text = kept(saved("v8-whole"));
+    await keep(leaf, alice, text);
+    clock.now = T0 + 20 * HOUR;
+    const swept = sweep(leaf);
+    await until(() => slices.length > 0, "the first slice");
+    // The member's page asks and asks again, Leaf's clock moving on between: the sweep's catch-up runs on to their now.
+    for (let asks = 0; asks < 400; asks++) {
+      // oxlint-disable-next-line no-await-in-loop -- a page asks again once answered
+      if ((await read(leaf, alice)).status !== "catching") break;
+      clock.now += 37_000;
+    }
+    await swept;
+    const mine = slices.filter((one) => one.player === alice);
+    expect(new Set(mine.map((one) => one.toward)).size).toBeGreaterThan(3);
+    // Its last slice ends it, where one run to that slice's target ends.
+    const last = mine.at(-1);
+    expect([last?.further, last?.text === oneRun(text, last?.toward ?? 0)]).toEqual([false, true]);
   }, 120_000);
 
   it("keeps every staged yard through Leaf where one run ends, slice after slice", async () => {

@@ -8,6 +8,7 @@
  * means a page asked for the state within `waitingMs`, or a command waits in its line. One that
  * nobody waits on any more goes back to the sweep, keeping what its slices have done.
  */
+import { catchingSaid } from "@sequoia-leaf/core";
 import { Context, Deferred, Effect, Exit, Metric, Option } from "effect";
 
 import { catchupDropped, type Catchups } from "./catchup.ts";
@@ -155,7 +156,8 @@ const progressed = (progress: Progress, value: Kept, ms: number) => {
 const targetOf = (m: Means, job: Job, from: number, was: number): number => {
   const now = m.now();
   if (!waitedOn(job.lane, now, m.pace.waitingMs)) return Math.max(from, was);
-  const answered = job.lane.jobs.filter((other) => other.kind !== "tend" && !other.gone);
+  // The catch-up's own job caps it whatever its caller did: a change carried on past its caller is done where it came.
+  const answered = job.lane.jobs.filter((other) => other.kind !== "tend" && (other === job || !other.gone));
   return Math.max(from, was, Math.min(now, ...answered.map((other) => other.at)));
 };
 
@@ -269,6 +271,20 @@ interface Wait {
   asked: number;
 }
 
+/**
+ * What a wait is told next: `next`, unless as a page says it (`catchingSaid`, whole hours or minutes) it
+ * would say less of the whole than `told` did ("9 of 25 hours" after "9 of 24"), when it is told the same
+ * again. What a member reads never goes backwards, however `of` grows as their yard waits.
+ */
+export function noLower(
+  told: { readonly done: number; readonly of: number },
+  next: { readonly done: number; readonly of: number },
+): { readonly done: number; readonly of: number } {
+  if (told.of <= 0) return next;
+  const [was, now] = [catchingSaid(told.done, told.of), catchingSaid(next.done, next.of)];
+  return now.done * was.of < was.done * now.of ? { done: told.done, of: told.of } : next;
+}
+
 /** How many waits are kept before those nobody has asked on for `waitingMs` are let go. */
 const WAITS_KEPT = 256;
 
@@ -311,8 +327,8 @@ export const readingOf = (
     const c = lanes.get(key)?.catching;
     if (c !== undefined && c.slices > 0) {
       wait.from ??= c.from ?? c.at;
-      wait.done = Math.max(wait.done, c.at - wait.from);
-      wait.of = Math.max(wait.of, c.until - wait.from, wait.done);
+      const done = Math.max(wait.done, c.at - wait.from);
+      Object.assign(wait, noLower(wait, { done, of: Math.max(wait.of, c.until - wait.from, done) }));
     }
     wait.asked = at;
     const before = wait.done === 0 && wait.of === 0 && c !== undefined && c.slices === 0;

@@ -7,11 +7,11 @@
 import { afterEach, describe, expect, it } from "bun:test";
 
 import { CATCHING_UP, type PlayerId, playerId } from "@sequoia-leaf/core";
-import { FACTORY, here } from "@sequoia-leaf/factory";
-import { staged } from "@sequoia-leaf/factory/test/yards.ts";
+import { FACTORY, here, type Yard } from "@sequoia-leaf/factory";
+import { saved, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { Effect } from "effect";
 
-import type { Behind, CatchupPace } from "../src/play/catching.ts";
+import { type Behind, type CatchupPace, noLower } from "../src/play/catching.ts";
 import type { Catchups } from "../src/play/catchup.ts";
 import { GAMES } from "../src/play/games.ts";
 import { Play } from "../src/play/service.ts";
@@ -38,12 +38,12 @@ function leafWith(
   play?: (real: PlayStore["Service"]) => PlayStore["Service"],
 ) {
   const clock = { now: T0 };
-  const slices: { readonly player: PlayerId; readonly id: number }[] = [];
+  const slices: { readonly player: PlayerId; readonly id: number; readonly toward: number }[] = [];
   const catchup = (real: Catchups | null): Catchups | null =>
     real &&
     slicesWatched(real, (ask, slice) =>
       Effect.andThen(
-        Effect.sync(() => slices.push({ player: ask.player, id: ask.id })),
+        Effect.sync(() => slices.push({ player: ask.player, id: ask.id, toward: ask.at })),
         slice,
       ),
     );
@@ -65,6 +65,19 @@ function keep(leaf: Leaf, player: PlayerId, due = T0 + TEND_AFTER) {
     (sql) => sql`
       INSERT INTO play_state (player_id, game, rev, state, updated_at, due_at)
       VALUES (${player}, 'works', 1, ${state}, ${T0}, ${due})
+    `,
+  );
+}
+
+/** Keeps a yard as `player`'s, its owner gone at `T0`, due a tend as a batch would have it. */
+function keepText(leaf: Leaf, player: PlayerId, yard: Yard) {
+  yard.seen = here(yard);
+  yard.at = T0;
+  const state = FACTORY.encode(yard);
+  return leaf.query(
+    (sql) => sql`
+      INSERT INTO play_state (player_id, game, rev, state, updated_at, due_at)
+      VALUES (${player}, 'works', 1, ${state}, ${T0}, ${T0 + TEND_AFTER})
     `,
   );
 }
@@ -146,6 +159,97 @@ describe("a read of a yard catching up", () => {
     const held = await timed(leaf.run(Play.use((play) => play.open({ playerId: other, guest: false }, GAMES.works))));
     expect([held.answer.status, held.ms >= 1500]).toEqual(["open", true]);
   }, 60_000);
+});
+
+describe("a catch-up waited on, against the jobs in its line", () => {
+  it("does a command sent while a waited-on sweep runs on at the moment it came, no slice past it", async () => {
+    const { clock, leaf, slices } = leafWith({ sliceMs: 2, answerMs: 60 });
+    await keepText(leaf, alice, saved("v8-whole"));
+    clock.now = T0 + 20 * HOUR;
+    const swept = sweep(leaf);
+    await until(() => slices.length > 0, "the first slice");
+    // The member's page waits, Leaf's clock moving on: the sweep runs on toward their now.
+    for (let k = 0; k < 3; k++) {
+      // oxlint-disable-next-line no-await-in-loop -- a page asks again once answered
+      await read(leaf);
+      clock.now += 60_000;
+    }
+    const came = clock.now;
+    const sent = leaf.run(
+      Play.use((play) =>
+        play.send({ playerId: alice, guest: false }, GAMES.works, [{ id: "c1", do: "collect", tick: 1e12 }]),
+      ),
+    );
+    for (let k = 0; k < 6; k++) {
+      clock.now += 60_000;
+      // oxlint-disable-next-line no-await-in-loop -- a page asks again once answered
+      await read(leaf);
+    }
+    const batch = await sent;
+    await swept;
+    expect([batch.status, batch.status === "done" ? batch.now : 0]).toEqual(["done", came]);
+    expect(Math.max(...slices.filter((one) => one.player === alice).map((one) => one.toward))).toBeLessThanOrEqual(
+      came,
+    );
+  }, 120_000);
+
+  it("does a change whose caller has gone during its own catch-up at its own moment, never past it", async () => {
+    const { clock, leaf, slices } = leafWith({ sliceMs: 2, answerMs: 60 });
+    await keepText(leaf, alice, saved("v8-whole"));
+    clock.now = T0 + 10 * HOUR;
+    const seen: { at: number; yardAt: number }[] = [];
+    // A change (as an outpost taken, a route joined) whose caller gives up a moment after asking.
+    const change = leaf.run(
+      Effect.raceFirst(
+        Play.use((play) =>
+          play.change({ playerId: alice, guest: false }, GAMES.works, (now) =>
+            Effect.sync(() => {
+              const y = now.text === null ? null : FACTORY.decode(now.text);
+              seen.push({ at: now.at, yardAt: y?.at ?? -1 });
+              return { answer: "looked" };
+            }),
+          ),
+        ),
+        Effect.as(Effect.sleep(150), "gone"),
+      ),
+    );
+    await until(() => slices.length > 0, "the first slice");
+    // The owner's page waits on the yard meanwhile, Leaf's clock moving on.
+    for (let k = 0; k < 40 && seen.length === 0; k++) {
+      clock.now += 10 * 60_000;
+      // oxlint-disable-next-line no-await-in-loop -- a page asks again once answered
+      await read(leaf);
+    }
+    expect(await change).toBe("gone");
+    await until(() => seen.length > 0, "the change done");
+    // Done on the yard at its own moment: the yard a tend's lead behind it (`LEAD`, 3 s), never further on.
+    expect((seen[0]?.yardAt ?? 0) - (seen[0]?.at ?? 0)).toBeLessThanOrEqual(3000);
+  }, 120_000);
+});
+
+describe("what a member waiting is told", () => {
+  it("never says less of the whole than it said before, in the page's own words", () => {
+    const h = 3_600_000;
+    // "9 of 24 hours", then the yard's target moving on faster than it runs: "9 of 25" would say less.
+    expect(noLower({ done: 9.2 * h, of: 24 * h }, { done: 9.5 * h, of: 25 * h })).toEqual({
+      done: 9.2 * h,
+      of: 24 * h,
+    });
+    // Once it says no less: told.
+    expect(noLower({ done: 9.2 * h, of: 24 * h }, { done: 12 * h, of: 25 * h })).toEqual({ done: 12 * h, of: 25 * h });
+    // From minutes to hours: "45 of 110 minutes", then "0 of 2 hours" would say less; "1 of 2 hours" does not.
+    const m = 60_000;
+    expect(noLower({ done: 45 * m, of: 110 * m }, { done: 50 * m, of: 125 * m })).toEqual({
+      done: 45 * m,
+      of: 110 * m,
+    });
+    expect(noLower({ done: 45 * m, of: 110 * m }, { done: 61 * m, of: 125 * m })).toEqual({
+      done: 61 * m,
+      of: 125 * m,
+    });
+    // Nothing told yet: whatever comes.
+    expect(noLower({ done: 0, of: 0 }, { done: m, of: 40 * m })).toEqual({ done: m, of: 40 * m });
+  });
 });
 
 describe("only a page that takes catching_up is told it", () => {

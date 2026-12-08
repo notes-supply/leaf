@@ -93,9 +93,16 @@ const kept = async (leaf: Leaf) => ({
   postcards: await leaf.query((sql) => sql`SELECT player_id, rev, postcard FROM play_postcards ORDER BY 1`),
 });
 
-/** What Leaf keeps of the yards as the rules have them: all of `kept` but each write's `rev` and moment, which a slice has of its own. */
+/**
+ * What Leaf keeps of the yards as the rules have them: all of `kept` but each write's `rev` and moment,
+ * which a slice has of its own; `stood` as whether the standing kept was worked out from the state as
+ * stored (`stood` its `rev`), which slices may not change, its number being a `rev`.
+ */
 const asRules = (k: Awaited<ReturnType<typeof kept>>) => ({
-  states: k.states.map(({ rev: _rev, stood: _stood, updated_at: _at, ...rest }: Record<string, unknown>) => rest),
+  states: k.states.map(({ rev, stood, updated_at: _at, ...rest }: Record<string, unknown>) => ({
+    ...rest,
+    stoodAsStored: stood === rev,
+  })),
   standings: k.standings.map(({ updated_at: _at, ...rest }: Record<string, unknown>) => rest),
   awards: k.awards.map(({ at: _at, ...rest }: Record<string, unknown>) => rest),
   postcards: k.postcards.map(({ rev: _rev, ...rest }: Record<string, unknown>) => rest),
