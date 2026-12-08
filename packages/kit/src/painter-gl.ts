@@ -1,5 +1,5 @@
 import { Atlas } from "./atlas.ts";
-import type { Blend, Layer, Rgba, Sheet } from "./paint-types.ts";
+import type { Blend, CustomFrame, Layer, Rgba, Sheet } from "./paint-types.ts";
 import { artFragment, artVertex, pictureFragment, pictureVertex } from "./picture-shader.ts";
 import type { Scope } from "./scope.ts";
 
@@ -42,6 +42,7 @@ interface Program {
 }
 
 interface Made extends Program {
+  readonly vao: WebGLVertexArrayObject;
   readonly buffer: WebGLBuffer;
   readonly atlas: Tex;
 }
@@ -89,7 +90,8 @@ function make(gl: WebGL2RenderingContext, atlasSize: number): Made | null {
   const buffer = gl.createBuffer();
   if (!art || !buffer) return null;
   gl.useProgram(art.program);
-  gl.bindVertexArray(gl.createVertexArray());
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
   gl.vertexAttribPointer(0, 4, gl.FLOAT, false, BYTES, 0);
   gl.vertexAttribPointer(1, 4, gl.UNSIGNED_SHORT, false, BYTES, 16);
@@ -102,7 +104,7 @@ function make(gl: WebGL2RenderingContext, atlasSize: number): Made | null {
   gl.disable(gl.DEPTH_TEST);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   const atlas = { t: texture(gl, atlasSize, atlasSize), w: atlasSize, h: atlasSize };
-  return { ...art, buffer, atlas };
+  return { ...art, vao, buffer, atlas };
 }
 
 const bytesOf = (all: Iterable<Tex>): number => [...all].reduce((n, t) => n + t.w * t.h * 4, 0);
@@ -302,6 +304,28 @@ export class GlPainter {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
     this.sent.batches++;
     this.sent.boxes += n;
+  }
+
+  /** Draws with a program of the caller's own, in order with what is drawn round it; the painter's own state is put back after. */
+  custom(draw: (gl: WebGL2RenderingContext, frame: CustomFrame) => void): void {
+    if (this.#lost) return;
+    const gl = this.#gl;
+    this.#flush();
+    const onto = this.#onto;
+    const fine = this.#using === this.#fine && onto === null;
+    draw(gl, {
+      w: onto ? onto.w : this.#c.width,
+      h: onto ? onto.h : this.#c.height,
+      scale: onto ? 1 : this.scale,
+      originX: fine ? this.originX : 0,
+      originY: fine ? this.originY : 0,
+      up: onto !== null,
+      disc: this.#disc,
+    });
+    gl.bindVertexArray(this.#made.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.#made.buffer);
+    gl.useProgram(this.#using.program);
+    gl.activeTexture(gl.TEXTURE0);
   }
 
   blend(how: Blend): void {

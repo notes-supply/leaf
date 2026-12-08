@@ -162,26 +162,21 @@ export function trunkPixel(
   };
 }
 
-/** The dark ferns along the near edge of the clearing, `w` pixels wide: `wide` of them from `from` across, a fern a step. */
-export function* nearFerns(w: number, h: number, from = 0, wide = w): Generator<void, HTMLCanvasElement, undefined> {
-  const { c, g } = makeCanvas(wide, h);
-  g.translate(-from, 0);
+/** The dark ferns along the near edge of the clearing, `w` pixels wide, a fern a step. */
+export function* nearFerns(w: number, h: number): Generator<void, HTMLCanvasElement, undefined> {
+  const { c, g } = makeCanvas(w, h);
   const floor = g.createLinearGradient(0, h * 0.25, 0, h * 0.7);
   floor.addColorStop(0, "rgba(20,31,28,0)");
   floor.addColorStop(1, "rgba(20,31,28,1)");
   g.fillStyle = floor;
   g.fillRect(0, h * 0.25, w, h);
-  // A fern reaches less than 48 pixels either way from its foot: those further from the part drawn are left out.
-  const shows = (x: number): boolean => x > from - 48 && x < from + wide + 48;
   for (let i = 0; i * 22 < w + 22; i++) {
     const x = 6 + i * 22 + Math.round((hash(i, 2, 84) - 0.5) * 10);
-    if (!shows(x)) continue;
     drawFern(g, x, h * 0.55 + Math.round(hash(i, 4, 86) * 8), 18 + hash(i, 3, 85) * 10, [DEEP[1], DEEP[2]], 100 + i);
     yield;
   }
   for (let i = 0; i * 34 < w + 34; i++) {
     const x = i * 34 + Math.round(hash(i, 5, 87) * 16);
-    if (!shows(x)) continue;
     drawFern(g, x, h * 0.8 + Math.round(hash(i, 6, 88) * 6), 24 + hash(i, 7, 89) * 8, [DEEP[0], DEEP[1]], 200 + i);
     yield;
   }

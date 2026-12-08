@@ -1,9 +1,9 @@
-import type { Blend, Layer, Sheet } from "./paint-types.ts";
+import type { Blend, CustomFrame, Layer, Sheet } from "./paint-types.ts";
 import { CanvasPainter } from "./painter-2d.ts";
 import { GlPainter } from "./painter-gl.ts";
 import type { Release, Scope } from "./scope.ts";
 
-export type { Blend, Layer, Sheet } from "./paint-types.ts";
+export type { Blend, CustomFrame, Layer, Sheet } from "./paint-types.ts";
 export { rgba } from "./painter-gl.ts";
 
 type Brush = GlPainter | CanvasPainter;
@@ -171,6 +171,12 @@ export class Painter {
   }
   blend(how: Blend): void {
     this.#brush.blend(how);
+  }
+  /** Draws with a program of the caller's own, in order with what is drawn round it (`GlPainter.custom`); false, drawing nothing, on the 2D painter. */
+  custom(draw: (gl: WebGL2RenderingContext, frame: CustomFrame) => void): boolean {
+    if (!(this.#brush instanceof GlPainter)) return false;
+    this.#brush.custom(draw);
+    return true;
   }
   disc(x = 0, y = 0, r = -1): void {
     this.#brush.disc(x, y, r);

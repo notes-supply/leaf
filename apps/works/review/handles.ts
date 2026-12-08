@@ -27,7 +27,7 @@ import { onFrameShortfall } from "@sequoia-leaf/kit/frame-report.ts";
 import { balance } from "@sequoia-leaf/kit/purse.ts";
 import { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { tipOff } from "@sequoia-leaf/kit/tip.ts";
-import { makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
+import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../src/art/belts.ts";
 import { fitAgain, following, holdView, look, zoom } from "../src/camera.ts";
@@ -35,8 +35,6 @@ import { forget } from "../src/events.ts";
 import { reachPlots } from "../src/figure/reach.ts";
 import { backToDoor, you } from "../src/figure/you.ts";
 import { floorHelp } from "../src/floor-help.ts";
-import { CHUNK, floorCounts, floorSource, floorWaiting } from "../src/floor.ts";
-import { paint } from "../src/ground-source.ts";
 import { fingerTap } from "../src/input.ts";
 import { layout } from "../src/layout.ts";
 import type { Page } from "../src/main.ts";
@@ -439,26 +437,13 @@ export function installHandles(p: Page): void {
       return picture.canvas.toDataURL("image/png");
     },
     record: (ms) => recordFrames(ms, drawnNow),
-    floorCounts: () => ({ floor: floorCounts() }),
+    floorCounts: () => ({ floor: null }),
     stallFloorWorkers() {
       // Workers that take what they are given and never answer: the floor's chunks and what stands alike.
       floorHelp.now = () => ({ room: 8, workers: 4, takes: true, ground: never, stands: never });
       return true;
     },
-    chunkMs(n: number) {
-      const src = floorSource();
-      if (src === null) return null;
-      const { g } = makeCanvas(CHUNK.w, CHUNK.h);
-      const began = performance.now();
-      for (let k = 0; k < n; k++)
-        paint(
-          src,
-          g,
-          { x: S.cam.x + (k % 10) * CHUNK.w, y: S.cam.y + Math.floor(k / 10) * CHUNK.h, w: CHUNK.w, h: CHUNK.h },
-          () => true,
-        );
-      return (performance.now() - began) / n;
-    },
+    chunkMs: (): null => null,
     noLowering() {
       onFrameShortfall(
         new Scope(),
@@ -540,7 +525,7 @@ function drawnNow(): Drawn {
     picture: [c.width, c.height],
     z: S.view.z,
     rung: null,
-    waiting: floorWaiting(),
+    waiting: null,
     scale: resolution.scale,
     resting: resolution.resting,
     lowered: resolution.lowered,

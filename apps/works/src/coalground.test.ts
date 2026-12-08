@@ -1,7 +1,7 @@
 /**
  * Coal, tier 9's deposit (the letter `k` in six plots of the fourth ring,
  * `packages/factory/src/content/plots.ts`), as the page draws and prints it now that tier 9 has given
- * coal its thing: on each of the six plots, the floor and what is painted over it change only on and
+ * coal its thing: on each of the six plots, the floor and what is drawn over it change only on and
  * round the coal, which is drawn in its own dark colours; the map shows coal on its tiles, apart from
  * tar, stone and ore; and each plot's card says the coal it holds, and nothing else it says changes.
  */
@@ -12,9 +12,10 @@ import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./art/belts.ts";
-import { floorOf, makeGround } from "./art/ground.ts";
+import { floorOf } from "./art/ground.ts";
+import { lie, rawAt } from "./art/lying.ts";
 import { COAL as COAL_RAMP } from "./art/pal.ts";
-import { type Box, paint } from "./ground-source.ts";
+import type { Box } from "./ground-source.ts";
 import { liesOf } from "./plan.ts";
 import { S } from "./state.ts";
 import { printOf } from "./ui/prints.ts";
@@ -136,17 +137,21 @@ describe("coal on the page", () => {
     expect(changed).toBeGreaterThan(120 * TILE);
   });
 
-  test("painting each plot draws coal in its own dark colours: its lumps and the dust round them", () => {
-    for (const owned of [(): boolean => true, (): boolean => false]) {
-      const [now, was] = [recorder(), recorder()];
-      for (const p of COAL) {
-        paint(makeGround(LAND), now.g, boxOf(p), owned);
-        paint(makeGround(WAS), was.g, boxOf(p), owned);
-      }
-      expect(now.calls).not.toEqual(was.calls);
-      for (const c of COAL_RAMP) expect([c, now.calls.includes(`fillStyle = "${c}"`)]).toEqual([c, true]);
-      expect(was.calls.some((call) => COAL_RAMP.some((c) => call === `fillStyle = "${c}"`))).toBe(false);
-    }
+  test("what lies on each plot (the pictures drawn over the floor, `drawThings`) draws coal's lumps in its own dark colours", () => {
+    const [now, was] = [recorder(), recorder()];
+    for (const p of COAL)
+      for (let ty = p.y; ty < p.y + p.h; ty++)
+        for (let tx = p.x; tx < p.x + p.w; tx++)
+          for (const [land, rec] of [
+            [LAND, now],
+            [WAS, was],
+          ] as const) {
+            const d = rawAt(land, ty * land.w + tx);
+            if (d) lie(rec.g, d, tx, ty);
+          }
+    expect(now.calls).not.toEqual(was.calls);
+    for (const c of COAL_RAMP) expect([c, now.calls.includes(`fillStyle = "${c}"`)]).toEqual([c, true]);
+    expect(was.calls.some((call) => COAL_RAMP.some((c) => call === `fillStyle = "${c}"`))).toBe(false);
   });
 
   test("on the map, coal lies on each tile of it, apart from tar, stone and ore", () => {

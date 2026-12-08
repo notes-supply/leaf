@@ -47,19 +47,20 @@ import {
   setZoom,
   zoomSteps,
 } from "./camera.ts";
+import { countryOn, openCountry } from "./country-behind.ts";
 import { atTheGate, callers, handOver, onNews, yardFirsts } from "./events.ts";
 import { arrive, onTheWay } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
 import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
+import { floorOn, tellFloor } from "./made-ground.ts";
 import { opening } from "./opened.ts";
-import { firstGround } from "./opening.ts";
 import { openPicture, picture, stage } from "./picture.ts";
 import { stepClearing } from "./plots.ts";
 import { drawYard, wipe } from "./scene.ts";
 import { murmur, yardSfx } from "./sound.ts";
 import { lap, spent } from "./spent.ts";
 import { builds, S } from "./state.ts";
-import { aTurn, inSteps } from "./steps.ts";
+import { aTurn } from "./steps.ts";
 import { NO_LESSONS, type Nudge, stepLessons } from "./teach.ts";
 import { cancel, keepAim } from "./tools.ts";
 import { initBoard } from "./ui/board.ts";
@@ -74,6 +75,7 @@ import { $ } from "./ui/parts.ts";
 import { startSettings } from "./ui/settings.ts";
 import { viewHooks } from "./ui/views.ts";
 import { rememberView } from "./view-choice.ts";
+import { worldBox } from "./view/camera.ts";
 import { drawWords } from "./words.ts";
 import { gate, keepScreen, keepZoom, leadAt, onRefused, openYard, runYard, screen, zoomKept } from "./yard.ts";
 
@@ -304,11 +306,21 @@ function paceDrawing(frame: (now: number, dt: number) => void): void {
   const sc = scope();
   // Lowered only when the card is what frames waited on (`frame-report.ts`).
   onFrameShortfall(sc, lowerResolution, () => stage.on?.p.behind ?? null);
+  // The first two seconds of frames, for the floor's report (`tellFloor`).
+  const first = { at: -1, last: 0, longest: 0, rested: false };
   const loop = paced(sc, (now, dt, resting) => {
     if (stage.on && stage.on.p.scale > 1) stage.on.p.recover();
     restPicture(resting);
     frame(now, dt);
     opening.firstFrame ??= performance.now();
+    if (first.at === Infinity) return;
+    if (first.at < 0) first.at = now;
+    else first.longest = Math.max(first.longest, now - first.last);
+    first.last = now;
+    first.rested ||= resting;
+    if (now - first.at < 2000 || !stage.on) return;
+    tellFloor(stage.on.p, first.longest, first.rested);
+    first.at = Infinity;
   });
   loop.wake();
 }
@@ -331,9 +343,13 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   // The yard's picture, shown small and enlarged by the page; over it, the words, which also take every press.
   rememberView(params.get("view"));
   const options = { force2d: params.get("painter") === "2d", fallback };
-  // Asked again whenever the picture is opened again.
-  const camera = (c: HTMLCanvasElement): void => setCamera(c, art.ground.bounds ?? { x: 0, y: 0, w: 0, h: 0 });
-  if (!openPicture(scope(), options, camera, cannotDraw, wipe)) return null;
+  // Asked again whenever the picture is opened again: the yard's ground, or with the country behind it (`country-behind.ts`) the whole world round it.
+  const country = countryOn(params);
+  const camera = (c: HTMLCanvasElement): void => setCamera(c, country ? worldBox() : art.ground.bounds);
+  if (!openPicture(scope(), options, camera, cannotDraw, wipe) || !stage.on) return null;
+  // The yard's floor sent to the card at once, where it compiles beside the opening (`floorOn`).
+  floorOn(stage.on.p);
+  if (country) void openCountry(stage.on.p).then(() => camera(picture.canvas));
   document.body.prepend(picture.canvas);
   return { art, canvas, ctx };
 }
@@ -494,7 +510,7 @@ async function boot(): Promise<Page | null> {
     keepAim();
     keepCardBeside();
     // The frame's beginning: one start for all that is made ahead in it, the floor's and the far map's (`aheadUntil`).
-    drawYard(art, { lead: S.held ? heldLead : leadAt(now), pace: power(S.world).pace }, now);
+    drawYard(art, { lead: S.held ? heldLead : leadAt(now), pace: power(S.world).pace });
     drawWords(ctx, wordPx, inset.top * S.view.dpr);
     lap("words");
   }
@@ -545,9 +561,6 @@ async function boot(): Promise<Page | null> {
 
   keepAsYouGo();
 
-  // The ground the first frame shows is painted first, a step at a time.
-  await aTurn(held);
-  await inSteps(firstGround(art), held);
   callers();
   refreshAll();
   paceDrawing(frame);
