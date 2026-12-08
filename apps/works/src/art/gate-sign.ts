@@ -3,7 +3,7 @@
  * price sign (`signMaker` in `index.ts`): a post, a paper board edged in bark, and on it a small roof
  * and the owner's name in the yard's own letters. One picture a name, made once.
  */
-import { BARK, INK, PAPER } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, INK, PAPER, STONE } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
@@ -19,6 +19,18 @@ const made = new Map<string, Sprite>();
  * screen, where it would be smaller than every other word.
  */
 export const signSize = (px: number, z: number): number => Math.max(1, Math.ceil(px / z));
+
+/** A gatepost as the Works' gate has them (`gate` in `machines.ts`), on its stone, capped; its foot the middle of its stone. */
+export function gatePost(): Sprite {
+  const { c, g } = makeCanvas(6, 23);
+  R(g, 1, 0, 4, 1, BARK[4]);
+  R(g, 1, 1, 4, 22, BARK[2]);
+  R(g, 1, 1, 1, 22, BARK[3]);
+  R(g, 4, 1, 1, 22, BARK[1]);
+  R(g, 0, 20, 6, 3, STONE[1]);
+  R(g, 0, 20, 6, 1, STONE[3]);
+  return spr(c, 3, 23);
+}
 
 /** The sign with `name` on it, its foot at the foot of its post. */
 export function gateSign(name: string): Sprite {

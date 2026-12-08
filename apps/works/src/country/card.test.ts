@@ -17,6 +17,7 @@ import {
   plateOf,
   PLATES_FROM,
   rideTo,
+  signOf,
   statusOf,
 } from "./card.ts";
 
@@ -135,6 +136,12 @@ test("a site's plate names its holder, but for the member's own home and a free 
   expect(plateOf(takenSite, HOME)).toBe(`${takenSite.name}: Bob`);
   expect(plateOf(homeSite, HOME)).toBe(homeSite.name);
   expect(plateOf(freeSite, HOME)).toBe(freeSite.name);
+});
+
+test("a site's signpost names its holder, the member's own home too, and a free site alone", () => {
+  expect(signOf(takenSite, HOME)).toBe(`${takenSite.name}: Bob`);
+  expect(signOf(homeSite, HOME)).toBe(`${homeSite.name}: Me`);
+  expect(signOf(freeSite, HOME)).toBe(freeSite.name);
 });
 
 describe("the Map button's hint", () => {

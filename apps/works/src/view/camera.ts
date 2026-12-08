@@ -49,10 +49,10 @@ export const framing = { k: 1, map: false };
  */
 export const YARDS_FROM = 2;
 /**
- * The screen pixels a tile from which a site's name is on a signpost at its gate, the renderer's; further out, the
- * Map's labels (`country/card.ts` `labelsOf`). Infinity while no signposts are drawn.
+ * The screen pixels a tile from which a site's name is on a signpost at its gate (`signposts` in
+ * `country-behind.ts`); further out, the Map's labels (`country/card.ts` `labelsOf`).
  */
-export const SIGNPOSTS_FROM = Number.POSITIVE_INFINITY;
+export const SIGNPOSTS_FROM = 8;
 
 /** A camera for drawing into the painter's frame in world tiles, the picture's corner at `corner` (the yard's pixels: `pictureCorner`): the world tile at the frame's middle, and the frame's pixels to a tile. */
 export function frameCamera(frame: CustomFrame, corner: Pt): Camera {

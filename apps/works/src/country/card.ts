@@ -198,6 +198,12 @@ export function plateOf(site: { readonly id: number; readonly name: string }, cl
   return held === undefined || held.site === claims.mine ? site.name : `${site.name}: ${held.name ?? "a member"}`;
 }
 
+/** What a site's signpost at its gate says: its name, and whose it is where it is held, your own too. */
+export function signOf(site: { readonly id: number; readonly name: string }, claims: Claims): string {
+  const held = claims.claims.find((c) => c.site === site.id);
+  return held === undefined ? site.name : `${site.name}: ${held.name ?? "a member"}`;
+}
+
 /** How far, said in the card: here, on the way, or the ride's seconds. */
 function rideLine(c: Country, node: number): string {
   const n = rideTo(c, node);

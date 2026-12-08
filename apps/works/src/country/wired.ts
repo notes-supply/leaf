@@ -34,6 +34,7 @@ import {
   type Picked,
   type Refusal,
   secondsLeft,
+  signOf,
   type Trap,
   type View,
 } from "./card.ts";
@@ -350,6 +351,7 @@ export async function openWorldUi(w: World, rebound: () => void): Promise<void> 
   joined.over = over;
   joined.top = top;
   joined.labels = (world) => labelsOf(world, on.claims, on.picked, TILE * S.view.z, SIGNPOSTS_FROM);
+  joined.sign = (s) => ({ text: signOf(s, on.claims), held: on.claims.claims.some((c) => c.site === s.id) });
   joined.clear = () => on.ui?.clear() ?? [];
   const root = el("div", "c-root");
   document.body.append(root);

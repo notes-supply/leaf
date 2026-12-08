@@ -54,7 +54,7 @@ import type { Sprite } from "./art/pal.ts";
 import { depotOf, depotWears, notesOn } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, markCovers, pointersOn } from "./big.ts";
 import { overYard } from "./borders.ts";
-import { drawCountry, drawCountryNames, drawCountryTop } from "./country-behind.ts";
+import { drawCountry, drawCountryNames, drawCountryTop, standSignposts } from "./country-behind.ts";
 import { drawPlan, drawPlanMarks, farStillGone } from "./far.ts";
 import { bits, rings } from "./fx.ts";
 import type { Box } from "./ground-source.ts";
@@ -822,6 +822,12 @@ function standingLayer(f: Frame, others: readonly Still[]): void {
   for (const o of others) asStill(o, (sf) => listYard(sf, () => stillTrunks(sf)));
   // Free sites' lands: their undergrowth and redwoods (`stills/bare.ts`).
   for (const r of freesIn(origin(), cx, cy, W, H)) standFree(r.d, art, { ...r, W, H, lz: camY - r.cy, t: S.t }, stand);
+
+  // The country's signposts by the sites' gates, and held sites' gates (`country-behind.ts`).
+  const lz = camY - cy;
+  standSignposts({ x: cx, y: cy }, S.view.z, { w: W, h: H }, (s, x, y, k, near) =>
+    put(s.c, x - s.ax * k, y - s.ay * k, near + lz, 1, k),
+  );
 
   // The gnomes, and the member in their own yard.
   eachPerson(art, cx, cy, put);
