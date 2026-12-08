@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { addOutpost, create, LAND, type Solid } from "@sequoia-leaf/factory";
+import { addOutpost, create, LAND, type Solid, yardsOf } from "@sequoia-leaf/factory";
 import type { Parcel } from "@sequoia-leaf/land";
 
 import { testCountry } from "../../test/country.ts";
@@ -151,6 +151,42 @@ describe("the card's first button", () => {
     ).toEqual(["Drive there: about 9 minutes", expect.stringMatching(/^Drive there: about \d+ minutes$/)]);
     heardDrives.clear();
     expect([inside?.label, inside?.off]).toEqual(["Drive there from your gate", true]);
+    // Inside your fence the button is off, so the card says how far in a line of its own, from your home.
+    const hillsCard = (way: HomeWay) => placeCard(plan, { is: "town", town: hills.id }, you(way)).glance ?? "";
+    expect(hillsCard("inside")).toMatch(/\. About \d+ minutes' drive from your home\.$/);
+    expect(hillsCard("drive")).not.toMatch(/from your home/);
+  });
+
+  test("inside an outpost of yours, a card says how far from here, not from your home; and nothing of how far for the yard you stand in", () => {
+    const region = testCountry();
+    const plan = region.layout;
+    const [capital, hills] = [plan.towns[0], plan.towns.find((t) => t.kind === "hills")];
+    if (capital === undefined || hills === undefined) throw new Error("no towns");
+    const at = { x: (hills.x - 300) * 16 + 8, y: hills.y * 16 + 8 };
+    const you: Going = {
+      region,
+      wayTo: () => "inside",
+      homeAt: () => ({ x: capital.x * 16, y: capital.y * 16 }),
+      homeTiles: () => 9_000,
+      abroad: { place: at },
+    };
+    // You stand in your outpost on site 7 (the yard the page runs).
+    const home = addOutpost(create({ seed: 6, tier: 7, land: LAND }), create({ seed: 7 }).land, 7);
+    const [stood, outpost] = [S.world, yardsOf(home)[1]];
+    if (outpost === undefined) throw new Error("no outpost");
+    S.home = home;
+    S.world = outpost;
+    try {
+      const guild = placeCard(plan, { is: "town", town: 0 }, you).glance ?? "";
+      const mine = { is: "site", site: site(7, hills.id), look: "taken", holder: "Me", name: null } as const;
+      expect([
+        guild.endsWith("from here."),
+        guild.includes("from your home"),
+        placeCard(plan, mine, you).glance,
+      ]).toEqual([true, false, "It brings ore and star crystal."]);
+    } finally {
+      S.world = stood;
+    }
   });
 
   test("says what a press does now, as Home does it: walked near, driven far and in the trap, off while the trap comes, you get up or down, or inside your fence", () => {

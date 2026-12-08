@@ -44,7 +44,18 @@ import { fromCountry, toCountry } from "../origin.ts";
 import { thingsOf } from "../outposts/card.ts";
 import { heardDrives, outpostsOn } from "../outposts/leaf.ts";
 import { offerOutpost } from "../outposts/offer.ts";
-import { type Drive, outpostName, roadWayTo, tilesOf, type Way, wayFrom, wayWords } from "../places.ts";
+import {
+  type Drive,
+  drivingOn,
+  fromHomeWords,
+  outpostName,
+  roadWayTo,
+  tilesOf,
+  townKindWords,
+  type Way,
+  wayFrom,
+  wayWords,
+} from "../places.ts";
 import { S } from "../state.ts";
 import { wander } from "../wander.ts";
 import { offering as hereOffer, tilesLeftSaid } from "./abroad.ts";
@@ -61,16 +72,6 @@ export const placeHooks: { setOff: () => void } = { setOff: () => undefined };
 
 /** The kind of card a place on the map is. */
 const KIND = "place";
-
-/** What each kind of town is called on its card: the capital, and the four kinds outposts stand in. */
-const TOWN_KINDS: Readonly<Record<string, string>> = {
-  metropolis: "The capital",
-  hills: "A hills town",
-  harbour: "A harbour town",
-  "wood-edge": "A town at a wood's edge",
-  crossing: "A town at a river crossing",
-  open: "A town in open country",
-};
 
 /**
  * The place the card shows, as the map has it now, and the region it is read from; where it stood on the
@@ -158,23 +159,36 @@ function askDrive(plan: Plan, place: MapPlace): void {
 const sentTo = (o: Pick<Out, "homeAt">, place: MapPlace, door: { x: number; y: number }) =>
   yours(place) ? o.homeAt() : fromCountry(door.x, door.y);
 
-/**
- * The card's first button: go there as Home does (`Out.home`), with how far it is; none where you are
- * not out. Its words say what the press does now (`Out.wayTo`): walked, driven, or off, and why.
- */
-function goThere(o: Going | null, place: MapPlace): Action | null {
+/** The way to a place from where you stand: its door, its length in tiles, what a press would do (`Out.wayTo`), whether it is walked, and the way as the card says it. */
+interface WayThere {
+  readonly door: { x: number; y: number };
+  readonly tiles: number;
+  readonly way: HomeWay;
+  readonly walks: boolean;
+  readonly far: Way;
+}
+
+/** The way to a place from where you stand (`o`); none where you are not out, or it has no door. */
+function goingTo(o: Going | null, place: MapPlace): WayThere | null {
   const door = o === null ? null : doorOf(o.region.layout, place);
   if (o === null || door === null) return null;
   const at = toCountry(o.abroad.place.x, o.abroad.place.y);
-  const town = place.is === "town" ? place.town : place.site.town;
-  const parts = roadWayTo(o.region, at, door, town);
-  const tiles = tilesOf(parts);
+  const parts = roadWayTo(o.region, at, door, place.is === "town" ? place.town : place.site.town);
   const way = o.wayTo(sentTo(o, place, door));
   // Off, it says what it would be once it can: driven while the trap comes for you, else as near or far.
   const near = Math.hypot(door.x - at.x, door.y - at.y) / 16 <= HOME_WALK;
   const walks = way === "walk" || (near && way !== "drive" && way !== "coming" && way !== "up");
-  const how = walks ? "Walk there" : "Drive there";
-  const far = wayOf(o, place, parts, walks);
+  return { door, tiles: tilesOf(parts), way, walks, far: wayOf(o, place, parts, walks) };
+}
+
+/**
+ * The card's first button: go there as Home does (`Out.home`), with how far it is; none where you are
+ * not out. Its words say what the press does now (`Out.wayTo`): walked, driven, or off, and why.
+ */
+function goThere(o: Going | null, place: MapPlace, g: WayThere | null): Action | null {
+  if (o === null || g === null) return null;
+  const { door, tiles, way, far } = g;
+  const how = g.walks ? "Walk there" : "Drive there";
   if (way !== "walk" && way !== "drive") {
     const label = way === "inside" ? `${how} from your gate` : `${how}: ${wayWords(far)}`;
     return { label, look: "wood sm wraps", off: true, about: OFF[way], on: () => undefined };
@@ -186,7 +200,13 @@ function goThere(o: Going | null, place: MapPlace): Action | null {
     look: "wood sm wraps",
     on: () => {
       const go = out();
-      if (go === null || go.home(yours(place) ? undefined : sentTo(go, place, door), tiles) === null) return;
+      if (
+        go === null ||
+        go.home(yours(place) ? undefined : sentTo(go, place, door), tiles, nameOf(o.region.layout, place)) === null
+      )
+        return;
+      // The bar says how much is left in the card's words (`leftWords`).
+      drivingOn(go.trip.leg, far);
       // The drive setting off closes the card; its place stays marked while the bar says how far is left of it.
       held.drive = { place, leg: go.trip.leg };
       close();
@@ -194,6 +214,24 @@ function goThere(o: Going | null, place: MapPlace): Action | null {
       placeHooks.setOff();
     },
   };
+}
+
+/** Inside your own fence the button cannot say how far (it is off till you walk out of your gate): the card says it in a line of its own, from your home or from here. */
+function fromHomeLine(g: WayThere | null, place: MapPlace): string {
+  if (g === null || g.way !== "inside" || standingIn(place)) return "";
+  // The way is measured from where you stand: inside your home that is your home; inside an outpost of yours, here.
+  return ` ${fromHomeWords(g.far, S.world.home === null ? "your home" : "here")}`;
+}
+
+/** Whether a place is the yard you stand in (your home's site from inside your home, an outpost's from inside it): no line of how far. */
+const standingIn = (place: MapPlace): boolean =>
+  place.is === "site" && (place.site.n === S.world.site || (yours(place) && S.world.home === null));
+
+/** What the bar calls a place a drive goes to (`Trip.to`): a town by its name; your home, Home; your outpost as Your places names it; a site by its name, else by its town's. */
+function nameOf(plan: Plan, place: MapPlace): string {
+  if (place.is === "town") return townName(plan, place.town);
+  if (yours(place)) return "Home";
+  return outpostNamed(plan, place.site) ?? place.name ?? townName(plan, place.site.town);
 }
 
 /** Whether a place is your home's site. */
@@ -268,13 +306,14 @@ function offerOf(plan: Plan, place: Extract<MapPlace, { is: "site" }>): Action |
 
 /** What a place's card says, read from the plan: its name, what it is, and its buttons (going there with `o`, you out in the country). */
 export function placeCard(plan: Plan, place: MapPlace, o: Going | null): Description {
-  const go = goThere(o, place);
+  const g = goingTo(o, place);
+  const go = goThere(o, place, g);
   if (place.is === "town") {
     const t = plan.towns[place.town];
     return {
       name: townName(plan, place.town),
-      tag: TOWN_KINDS[t?.kind ?? ""] ?? "A town",
-      glance: bringsWords(plan, place.town),
+      tag: townKindWords(t?.kind),
+      glance: `${bringsWords(plan, place.town)}${fromHomeLine(g, place)}`,
       actions: go === null ? [] : [go],
     };
   }
@@ -283,7 +322,7 @@ export function placeCard(plan: Plan, place: MapPlace, o: Going | null): Descrip
   return {
     name: yours(place) && place.name !== null ? `Your home: ${place.name}` : (outpostNamed(plan, place.site) ?? name),
     tag: siteTag(plan, place),
-    glance: siteGlance(plan, place.site),
+    glance: `${siteGlance(plan, place.site)}${fromHomeLine(g, place)}`,
     actions: [...(go === null ? [] : [go]), ...(offer === null ? [] : [offer])],
   };
 }
