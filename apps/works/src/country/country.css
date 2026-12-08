@@ -58,6 +58,10 @@ body:not(.on-map) .c-status {
   display: none;
 }
 /* The map's key, bottom left: each mark as the map draws it (`wired.ts`, `trap.ts`). */
+/* It has nothing to press, so a drag or a wheel that starts on it reaches the map. */
+.c-root > .c-key {
+  pointer-events: none;
+}
 .c-key {
   position: absolute;
   left: calc(var(--u) * 4);
