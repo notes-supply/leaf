@@ -216,9 +216,16 @@ function goThere(o: Going | null, place: MapPlace, g: WayThere | null): Action |
   };
 }
 
-/** Inside your own fence the button cannot say how far (it is off till you walk out of your gate): the card says it in a line of its own, from your home. */
-const fromHomeLine = (g: WayThere | null): string =>
-  g !== null && g.way === "inside" ? ` ${fromHomeWords(g.far)}` : "";
+/** Inside your own fence the button cannot say how far (it is off till you walk out of your gate): the card says it in a line of its own, from your home or from here. */
+function fromHomeLine(g: WayThere | null, place: MapPlace): string {
+  if (g === null || g.way !== "inside" || standingIn(place)) return "";
+  // The way is measured from where you stand: inside your home that is your home; inside an outpost of yours, here.
+  return ` ${fromHomeWords(g.far, S.world.home === null ? "your home" : "here")}`;
+}
+
+/** Whether a place is the yard you stand in (your home's site from inside your home, an outpost's from inside it): no line of how far. */
+const standingIn = (place: MapPlace): boolean =>
+  place.is === "site" && (place.site.n === S.world.site || (yours(place) && S.world.home === null));
 
 /** What the bar calls a place a drive goes to (`Trip.to`): a town by its name; your home, Home; your outpost as Your places names it; a site by its name, else by its town's. */
 function nameOf(plan: Plan, place: MapPlace): string {
@@ -306,7 +313,7 @@ export function placeCard(plan: Plan, place: MapPlace, o: Going | null): Descrip
     return {
       name: townName(plan, place.town),
       tag: townKindWords(t?.kind),
-      glance: `${bringsWords(plan, place.town)}${fromHomeLine(g)}`,
+      glance: `${bringsWords(plan, place.town)}${fromHomeLine(g, place)}`,
       actions: go === null ? [] : [go],
     };
   }
@@ -315,7 +322,7 @@ export function placeCard(plan: Plan, place: MapPlace, o: Going | null): Descrip
   return {
     name: yours(place) && place.name !== null ? `Your home: ${place.name}` : (outpostNamed(plan, place.site) ?? name),
     tag: siteTag(plan, place),
-    glance: `${siteGlance(plan, place.site)}${fromHomeLine(g)}`,
+    glance: `${siteGlance(plan, place.site)}${fromHomeLine(g, place)}`,
     actions: [...(go === null ? [] : [go]), ...(offer === null ? [] : [offer])],
   };
 }

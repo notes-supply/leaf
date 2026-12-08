@@ -254,16 +254,17 @@ export function leftWords(leg: number, left: number): string {
 }
 
 /**
- * How far a place is from your home, in a line (an outpost's offer, a card pressed inside your fence):
+ * How far a place is from where a drive would set off, in a line: from your home (an outpost's offer, a
+ * card pressed inside your home's fence), or from here (`from`: a card pressed inside an outpost's).
  * "About 10 minutes' drive from your home."; a drive under a minute says so; a walk, its tiles. Leaf's
  * drive where it measured one (`Drive`), else the way as the page says it (`Way`).
  */
-export function fromHomeWords(way: Drive | Way): string {
+export function fromHomeWords(way: Drive | Way, from = "your home"): string {
   const w: Way = "parts" in way ? way : { parts: way, drive: way };
-  if (w.walk === true) return `${tilesText(tilesOf(w.parts))} from your home.`;
+  if (w.walk === true) return `${tilesText(tilesOf(w.parts))} from ${from}.`;
   const m = minutesOf(waySeconds(w));
-  if (m === null) return "Under a minute's drive from your home.";
-  return `About ${m === 1 ? "1 minute's" : `${whole(m)} minutes'`} drive from your home.`;
+  if (m === null) return `Under a minute's drive from ${from}.`;
+  return `About ${m === 1 ? "1 minute's" : `${whole(m)} minutes'`} drive from ${from}.`;
 }
 
 /**
