@@ -89,6 +89,40 @@ describe("a game's frames", () => {
     expect(r.draw(1)).toBe(false);
   });
 
+  test("never rest while the member watches what they set going in a window that is theirs: five minutes untouched", () => {
+    const r = rig(true);
+    r.loop.watch(() => true);
+    r.loop.wake();
+    for (let t = 0; t < 5 * 60_000; t += 1000) expect(r.draw(1000)).toBe(true);
+    expect(r.resting.includes(true)).toBe(false);
+  });
+
+  test("watching, in a window that is not theirs, rest as always", () => {
+    const r = rig(false);
+    r.loop.watch(() => true);
+    r.loop.wake();
+    r.draw(HOVER_MS);
+    expect(r.draw(1)).toBe(false);
+  });
+
+  test("once what they watched is over, rest two minutes after the last touch, as always", () => {
+    const r = rig(true);
+    const watch = { on: true };
+    r.loop.watch(() => watch.on);
+    r.loop.wake();
+    for (let t = 0; t < IDLE_MS + 60_000; t += 1000) r.draw(1000);
+    // Over: untouched for three minutes now, it rests at once.
+    watch.on = false;
+    expect(r.draw(1000)).toBe(true);
+    expect(r.draw(1)).toBe(false);
+    // Touched, and then two minutes untouched: rests again.
+    r.touch("keydown");
+    r.draw(1);
+    r.draw(IDLE_MS - 2);
+    expect(r.draw(1)).toBe(true);
+    expect(r.draw(1)).toBe(false);
+  });
+
   test("wake at once to a touch, and come every frame again", () => {
     const r = rig(false);
     r.loop.wake();

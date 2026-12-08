@@ -104,3 +104,9 @@ export function driveSetOff(take: boolean): boolean {
   heldFor.set(o, to);
   return true;
 }
+
+/** Whether a drive of yours is on: the trap driving itself to a place, not stopped short. You watch it: the page does not rest under it while its window is yours (`main.ts`, `Loop.watch`). */
+export function selfDriving(): boolean {
+  const trap = out()?.abroad.trap ?? null;
+  return trap !== null && trap.goingTo !== null && trap.why === null;
+}
