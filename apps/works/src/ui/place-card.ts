@@ -76,7 +76,7 @@ const KIND = "place";
 /**
  * The place the card shows, as the map has it now, and the region it is read from; where it stood on the
  * screen when the card was last placed beside it, where the card itself stands (`Keep.placed`), how the
- * card is placed (`Keep`), and what it says (`print`). The drive its button set off (its place, and the trip's `leg`), marked while the bar says how
+ * card is placed (`Keep`), and what it says (`print`). The drive its button set off (its place, the trip, and which of its drives), marked while the bar says how
  * far is left of it; the places marked now. The towns' names, and whether the cards know the kind.
  */
 const held: {
@@ -87,7 +87,7 @@ const held: {
   keep: Keep;
   print: string;
   state: string;
-  drive: { readonly place: MapPlace; readonly leg: number } | null;
+  drive: { readonly place: MapPlace; readonly trip: { readonly leg: number }; readonly leg: number } | null;
   marked: string;
   names: ReadonlyMap<number, string> | null;
   told: boolean;
@@ -206,9 +206,9 @@ function goThere(o: Going | null, place: MapPlace, g: WayThere | null): Action |
       )
         return;
       // The bar says how much is left in the card's words (`leftWords`).
-      drivingOn(go.trip.leg, far);
+      drivingOn(go.trip, far);
       // The drive setting off closes the card; its place stays marked while the bar says how far is left of it.
-      held.drive = { place, leg: go.trip.leg };
+      held.drive = { place, trip: go.trip, leg: go.trip.leg };
       close();
       // The view goes with you as you set off, wherever the card had moved it (`map-press.ts`).
       placeHooks.setOff();
@@ -441,7 +441,7 @@ export const placeShown = (): MapPlace | null => held.place;
 export function stepPlace(now: MapPlace | null): void {
   const o = out();
   const d = held.drive;
-  if (d !== null && (o === null || o.trip.leg !== d.leg || o.trip.left === null)) held.drive = null;
+  if (d !== null && (o?.trip !== d.trip || o.trip.leg !== d.leg || o.trip.left === null)) held.drive = null;
   if (held.place !== null && now !== null) {
     held.place = now;
     const state = stateOf(now, o);

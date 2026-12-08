@@ -34,6 +34,7 @@ import { heldBy } from "../home/sites.ts";
 import { opening } from "../opened.ts";
 import { origin } from "../origin.ts";
 import type { Site } from "../site.ts";
+import { lap } from "../spent.ts";
 import { yardComing } from "../stills/awaited.ts";
 import { Ahead, type Painting } from "./ahead.ts";
 import { BEYOND, MapDrawing, pixelAt, type Plate, type Scale, SITES_FROM, tilesOf } from "./draw.ts";
@@ -320,6 +321,7 @@ export class CountryFar {
     if (sc.s >= 1 / 4) this.#wantSiteMaps(tilesOf(wants), now);
     this.#country.work(PARTS_MS);
     if (drawing.prepare(wants, WORK_MS, () => performance.now(), sc)) this.#landCame();
+    lap("far land");
     this.made = drawing.made(wants);
     this.covered = drawing.covered(sc);
     this.#viewMade = drawing.made(sc) ? (this.#viewMade ?? this.#version) : null;
@@ -426,8 +428,8 @@ export class CountryFar {
   /**
    * The picture of a far rung the view is likely to step to (`sc`), made ahead in frames before it
    * does (`ahead.ts`, `prepare`): its land asked for and made, its tiles drawn a little a frame. Asked
-   * by `far.ts` while you are up in the trap with a road step to go to, so the first frame at the rung
-   * draws nothing whole at once; in what is left of the frame's share until `until`.
+   * by `under.ts` (`rungAhead`) from the trap's call with a road step to go to, so the first frame at the
+   * rung draws nothing whole at once; in what is left of the frame's share until `until`.
    */
   prepare(g: Painter, sc: Scale, now: number, until: number): void {
     const drawing = this.#ready();
@@ -515,6 +517,19 @@ export class CountryFar {
     }
     if (drawing.prepare(sc, WORK_MS, () => performance.now())) this.#landCame();
     return this.#ahead.under(g, into, sc, this.#painting(drawing), now);
+  }
+
+  /** Whether every tile of a picture at a far rung is drawn (`ahead.ts`): the move out waits for it (`under.ts`, `rungWaits`). */
+  drawn(sc: Scale): boolean {
+    return this.#drawing !== null && this.#ahead.drawn(sc);
+  }
+
+  /**
+   * The rung under the near view for the move out to it, laid on `into` ahead (`ahead.ts`, `layAhead`):
+   * from the tiles `prepare` drew, `most` a frame at most until `until`, for the screen `sc` at the rung.
+   */
+  layUnder(into: { c: HTMLCanvasElement; g: Ctx }, sc: Scale, most: number, until: number): void {
+    if (this.#drawing !== null) this.#ahead.layAhead(into, sc, most, until);
   }
 
   /** What the sheets are drawn with: the map, your home's mark and the plates, at the page's words' pixels. */

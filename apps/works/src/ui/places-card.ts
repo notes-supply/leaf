@@ -63,7 +63,7 @@ function goTo(p: YourPlace): void {
   const name = placeName(p, held.places, held.towns ?? new Map());
   const door = placeDoor(p);
   const went = p.kind === "home" ? o.home(undefined, tiles, name) : o.home(fromCountry(door.x, door.y), tiles, name);
-  if (went !== null) drivingOn(o.trip.leg, way);
+  if (went !== null) drivingOn(o.trip, way);
 }
 
 /** What the list says: each place, its name and how far by road, a button that takes you there. */
@@ -108,7 +108,7 @@ export function pressHome(button: HTMLElement): void {
 function homeByRoad(o: NonNullable<ReturnType<typeof out>>): void {
   const [at, to] = [toCountry(o.abroad.place.x, o.abroad.place.y), o.homeAt()];
   const parts = roadWayTo(o.region, at, toCountry(to.x, to.y));
-  if (o.home(to, tilesOf(parts), o.yardless ? CAPITAL_NAME : "Home") !== null) drivingOn(o.trip.leg, { parts });
+  if (o.home(to, tilesOf(parts), o.yardless ? CAPITAL_NAME : "Home") !== null) drivingOn(o.trip, { parts });
 }
 
 /** The list beside Home, once Leaf has said where each of your yards stands; home where it places fewer than two. */

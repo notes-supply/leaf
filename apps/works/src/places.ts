@@ -227,22 +227,32 @@ export function wayWords(way: Way): string {
   return tiles < 1 ? "Here" : tilesText(tiles);
 }
 
-/** The way the last drive set off on, as the page said it at the press, by the trip it is (`Trip.leg`): how much is left of it is told from it (`leftWords`). */
-const setOff: { leg: number; way: Way | null } = { leg: -1, way: null };
-
-/** A drive set off, the trip `leg`, on the way the page said it (a place's card, Your places, Home). */
-export function drivingOn(leg: number, way: Way): void {
-  Object.assign(setOff, { leg, way: { ...way, walk: false } });
+/** A trip drives are told by (`figure/trip.ts`, `Trip`): which of its drives is under way, or was last. */
+interface Leg {
+  readonly leg: number;
 }
 
 /**
- * How much is left of a drive, `left` tiles of it (`Trip.left`, at least 1), in the same words as where
- * it set off (`wayWords`): the way it set off on (Leaf's drive or the page's own two parts) cut to what
- * is left, so a drive of a minute or more says about how long, and under a minute its tiles. A drive
- * the page noted nothing of (`drivingOn`) is all road.
+ * The way each trip's last drive set off on, as the page said it at the press, and which of the trip's
+ * drives that was (`Trip.leg`): how much is left of it is told from it (`leftWords`). Kept by the trip,
+ * as each counts its drives from 1: another trip's drive is never told in it.
  */
-export function leftWords(leg: number, left: number): string {
-  const way = setOff.leg === leg ? setOff.way : null;
+const setOff = new WeakMap<Leg, { readonly leg: number; readonly way: Way }>();
+
+/** A drive set off on the trip, on the way the page said it (a place's card, Your places, Home). */
+export function drivingOn(trip: Leg, way: Way): void {
+  setOff.set(trip, { leg: trip.leg, way: { ...way, walk: false } });
+}
+
+/**
+ * How much is left of the trip's drive, `left` tiles of it (`Trip.left`, at least 1), in the same words
+ * as where it set off (`wayWords`): the way it set off on (Leaf's drive or the page's own two parts) cut
+ * to what is left, so a drive of a minute or more says about how long, and under a minute its tiles. A
+ * drive the page noted nothing of (`drivingOn`) is all road.
+ */
+export function leftWords(trip: Leg, left: number): string {
+  const noted = setOff.get(trip);
+  const way = noted?.leg === trip.leg ? noted.way : null;
   if (way === null) return wayWords({ parts: { lanes: 0, roads: left } });
   const all = tilesOf(way.parts);
   const k = all > 0 ? Math.min(1, left / all) : 0;

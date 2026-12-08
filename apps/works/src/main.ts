@@ -41,7 +41,6 @@ import { cameraOver, openPlace } from "./come-out.ts";
 import { stepComing, waiting } from "./coming.ts";
 import { countryside } from "./countryside.ts";
 import { atTheGate, callers, capstones, handOver, onNews } from "./events.ts";
-import { farAhead } from "./far.ts";
 import { goOut, outHooks, outside, restingAt } from "./figure/out.ts";
 import { arrive } from "./figure/you.ts";
 import { farAheadUntil } from "./floor-help.ts";
@@ -77,6 +76,7 @@ import { placeTick } from "./ui/place-card.ts";
 import { rungHooks } from "./ui/rungs.ts";
 import { startSettings } from "./ui/settings.ts";
 import { viewHooks } from "./ui/views.ts";
+import { rungAhead } from "./under.ts";
 import { rememberView } from "./view-choice.ts";
 import { openWandering, wander } from "./wander.ts";
 import { drawWords } from "./words.ts";
@@ -341,7 +341,7 @@ function paceDrawing(frame: (now: number, dt: number) => void, art: Art): void {
     const nearIn = countryside()?.nearIn === true && floorShown();
     if (nearIn) opening.nearIn ??= performance.now();
     if (until !== null) countryFar.now?.ahead(until, nearIn);
-    if (until !== null && stage.on) farAhead(stage.on.p, until);
+    if (until !== null && stage.on) rungAhead(stage.on.p, until);
     lap("ahead");
   }).wake();
 }

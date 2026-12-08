@@ -187,14 +187,16 @@ describe("how far a way is, in words", () => {
   test("how much is left of a drive, in the words it set off with: about how long, and under a minute its tiles", () => {
     // Leaf's drive of 1,204 tiles of lanes and 35,802 of roads: 43 s and 497 s at 28 and 72 a second, 540 s.
     const drive = { lanes: 1_204, roads: 35_802 };
-    drivingOn(3, { parts: own(1_000, 35_000), drive, walk: true });
-    expect([leftWords(3, 36_000), leftWords(3, 18_000), leftWords(3, 2_000)]).toEqual([
+    const trip = { leg: 3 };
+    drivingOn(trip, { parts: own(1_000, 35_000), drive, walk: true });
+    expect([leftWords(trip, 36_000), leftWords(trip, 18_000), leftWords(trip, 2_000)]).toEqual([
       "about 9 minutes",
       "about 5 minutes",
       "2,000 tiles",
     ]);
-    // Another trip, or one the page noted nothing of: all of it road (72 a second).
-    expect([leftWords(4, 2_000), leftWords(4, 10_000)]).toEqual(["2,000 tiles", "about 2 minutes"]);
+    // The trip's next drive, the page noted nothing of: all of it road (72 a second).
+    trip.leg = 4;
+    expect([leftWords(trip, 2_000), leftWords(trip, 10_000)]).toEqual(["2,000 tiles", "about 2 minutes"]);
   });
 
   test("an outpost of yours, by its town and the order taken, as Your places names it", () => {

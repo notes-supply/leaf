@@ -77,6 +77,18 @@ interface Want {
   readonly must: boolean;
 }
 
+/** A canvas of the page's, and its pen. */
+interface Canvas {
+  readonly c: HTMLCanvasElement;
+  readonly g: Ctx;
+}
+
+/** The picture under the near view (`under`): where it lies on the country's grid, and each tile laid on it, by how many times it was drawn then. */
+interface Under {
+  readonly region: Scale;
+  readonly laid: Map<string, number>;
+}
+
 /** Tiles across a picture `n` pixels wide with the margin round it, wherever it lies, and one more for the way it moves. */
 const across = (n: number): number => Math.ceil((n + 2 * MARGIN) / T) + 2;
 const keyOf = (s: number, tx: number, ty: number): string => `${s}|${tx}|${ty}`;
@@ -192,9 +204,9 @@ export class Ahead {
   /** How far the view moved a frame, in pixels, lately. */
   #motion = { x: 0, y: 0 };
   #plates: { region: Scale; version: number; at: number; placed: Placed[] } | null = null;
-  #under: { region: Scale; laid: Map<string, number> } | null = null;
-  /** Frames that drew a tile the view shows at once (nothing made it ahead), tiles drawn a little a frame, and the plates' placings and the milliseconds they took. */
-  readonly counts = { whole: 0, ahead: 0, placed: 0, placing: 0 };
+  #under: Under | null = null;
+  /** Frames that drew a tile the view shows at once (nothing made it ahead), tiles drawn a little a frame, tiles laid under the near view (`under`, `layAhead`), and the plates' placings and the milliseconds they took. */
+  readonly counts = { whole: 0, ahead: 0, laid: 0, placed: 0, placing: 0 };
 
   constructor(clock: () => number = () => performance.now()) {
     this.#clock = clock;
@@ -226,6 +238,11 @@ export class Ahead {
       const t = this.#tiles.get(w.key);
       return t !== undefined && t.landMade && t.stale === null;
     });
+  }
+
+  /** Whether every tile of a picture is drawn, as the map was or is now: a move to it lays it, and draws none at once (`under`). */
+  drawn(sc: Scale): boolean {
+    return this.#cover(sc, sc, null).every((w) => this.#tiles.has(w.key));
   }
 
   /**
@@ -287,8 +304,33 @@ export class Ahead {
    * the screen (`view`), so the move's frames only shift it; a tile drawn again since is laid again.
    * Gives where the canvas's corner lies on the country's grid at the scale.
    */
-  under(g: Painter, into: { c: HTMLCanvasElement; g: Ctx }, view: Scale, p: Painting, now: number): Pt {
+  under(g: Painter, into: Canvas, view: Scale, p: Painting, now: number): Pt {
     this.#ready(g, view);
+    const u = this.#underOf(into, view);
+    this.#work(g, u.region, view, p, now, this.#clock() + drawMs());
+    for (const w of this.#cover(u.region, u.region, view)) this.#lay(into, u, w);
+    return u.region.c;
+  }
+
+  /**
+   * The rung under the near view for a move not begun (`view`: the screen at the rung where it would
+   * begin), laid on `into` ahead from the tiles drawn already (`prepare` draws them): `most` a frame at
+   * most, nearest the middle first, until `until`. So the move's first frame lays only what was drawn
+   * since, and draws only what the view shows that nothing drew.
+   */
+  layAhead(into: Canvas, view: Scale, most: number, until: number): void {
+    // The card took its pages back: the tiles are made again first (`#ready`).
+    if (this.#emptied) return;
+    const u = this.#underOf(into, view);
+    let left = most;
+    for (const w of this.#cover(u.region, view, null)) {
+      if (left === 0 || this.#clock() >= until) return;
+      if (this.#lay(into, u, w)) left--;
+    }
+  }
+
+  /** The picture under the near view for the screen `view`: the one laid, while it holds the screen; else one round it, `into` cleared, nothing on it laid. */
+  #underOf(into: Canvas, view: Scale): Under {
     let u = this.#under;
     if (u === null || !holds(u.region, view)) {
       const region = {
@@ -298,21 +340,25 @@ export class Ahead {
         h: view.h + 2 * UNDER,
       };
       this.#under = u = { region, laid: new Map() };
+      // Nothing of the picture it held for elsewhere stays on it.
+      into.g.clearRect(0, 0, into.c.width, into.c.height);
     }
-    const { region, laid } = u;
-    if (into.c.width !== region.w || into.c.height !== region.h) {
-      [into.c.width, into.c.height] = [region.w, region.h];
+    if (into.c.width !== u.region.w || into.c.height !== u.region.h) {
+      [into.c.width, into.c.height] = [u.region.w, u.region.h];
       into.g.imageSmoothingEnabled = false;
-      laid.clear();
+      u.laid.clear();
     }
-    this.#work(g, region, view, p, now, this.#clock() + drawMs());
-    for (const w of this.#cover(region, region, view)) {
-      const t = this.#tiles.get(w.key);
-      if (t === undefined || laid.get(w.key) === t.drawn) continue;
-      this.#store.lay(into.g, t.slot, w.tx * T - region.c.x, w.ty * T - region.c.y);
-      laid.set(w.key, t.drawn);
-    }
-    return region.c;
+    return u;
+  }
+
+  /** A tile of the picture under the near view laid on it, if drawn and not laid as it is now: whether it was. */
+  #lay(into: Canvas, u: Under, w: Want): boolean {
+    const t = this.#tiles.get(w.key);
+    if (t === undefined || u.laid.get(w.key) === t.drawn) return false;
+    this.#store.lay(into.g, t.slot, w.tx * T - u.region.c.x, w.ty * T - u.region.c.y);
+    u.laid.set(w.key, t.drawn);
+    this.counts.laid++;
+    return true;
   }
 
   /**
