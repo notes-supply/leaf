@@ -28,7 +28,13 @@ export interface CountryOut {
 }
 export interface Shown extends Country {
   readonly view: View;
+  /** Whether the yard's lessons are all done (`statusOf`). */
+  readonly lessonsDone: boolean;
 }
+
+/** One line of the map's key: the mark as the map draws it (`country.css`), and what it is. */
+const keyLine = (mark: string, words: string): HTMLElement =>
+  el("div", "k-row", {}, el("span", `c-mark ${mark}`, { "aria-hidden": "true" }), el("span", "k-read", {}, words));
 
 const TONE: Readonly<Record<Button["tone"], string>> = {
   go: "k-btn",
@@ -44,7 +50,16 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
   const line = el("div", "c-status k-plaque", { role: "status" });
   const body = el("div", "c-body");
   const dock = el("section", "c-dock k-panel", { "aria-label": "Picked on the map" }, body);
-  root.append(line, dock);
+  const key = el(
+    "aside",
+    "c-key k-panel",
+    { "aria-label": "Key to the map" },
+    keyLine("free", "Free"),
+    keyLine("held", "Held"),
+    keyLine("home", "Your home"),
+    keyLine("trap", "Your trap"),
+  );
+  root.append(line, dock, key);
   const state: { shown: Shown | null; asked: Asked; busy: boolean } = {
     shown: null,
     asked: NOTHING_ASKED,
@@ -106,7 +121,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
   function draw(s: Shown): void {
     if (state.shown !== null && keyOf(state.shown.picked) !== keyOf(s.picked)) state.asked = NOTHING_ASKED;
     state.shown = s;
-    const status = statusOf(s);
+    const status = statusOf(s, s.view, s.lessonsDone);
     const goHome = status.goHome;
     const other: View = s.view === "map" ? "yard" : "map";
     const home =
@@ -114,7 +129,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
         ? []
         : [el("button", "k-btn sm", { type: "button", onclick: () => out.go(goHome) }, icon("home"), "Go home")];
     line.replaceChildren(
-      el("span", "k-read c-said", {}, status.text),
+      ...(status.text === null ? [] : [el("span", "k-read c-said", {}, status.text)]),
       ...home,
       el(
         "button",
@@ -125,6 +140,8 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     );
     const card = s.view === "map" ? cardOf(s, state.asked) : null;
     dock.hidden = card === null;
+    key.hidden = s.view !== "map";
+    root.classList.toggle("carded", card !== null);
     body.replaceChildren(...(card === null ? [] : cardBody(card)));
   }
   return { draw };
