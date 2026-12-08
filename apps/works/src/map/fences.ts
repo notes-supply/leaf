@@ -232,3 +232,19 @@ export class Fences {
     if (p.gate !== null) gateOn(g, edges, k, paint, { x: p.gate.x - p.x, y: p.gate.y - p.y });
   }
 }
+
+/**
+ * How a site is marked far out: yours (one of your yards' sites, `own`, or its box your running site's; none with no home), somebody's (held,
+ * `heldBy`), free, or free but not for you (`shut`: an outpost town's while you may take no outpost).
+ */
+export function siteLook(
+  p: Parcel,
+  mine: { readonly x: number; readonly y: number; readonly w: number; readonly h: number } | null,
+  held: ReadonlyMap<number, string | null>,
+  shut = false,
+  own: ReadonlySet<number> = new Set(),
+): Look {
+  if (own.has(p.n)) return "yours";
+  if (mine !== null && p.x === mine.x && p.y === mine.y && p.w === mine.w && p.h === mine.h) return "yours";
+  return held.has(p.n) ? "taken" : shut ? "cannot" : "free";
+}
