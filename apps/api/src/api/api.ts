@@ -534,7 +534,7 @@ export class GameWorldApi extends HttpApiGroup.make("gameWorld")
     HttpApiEndpoint.post("claim", "/world/claim", {
       payload: ClaimBody,
       success: MySite,
-      error: [Invalid, WorldMissing, ClaimRefused, SlowDown],
+      error: [Invalid, WorldMissing, ClaimRefused],
     }).middleware(ClaimBodyErrors),
     HttpApiEndpoint.delete("giveUp", "/world/claim", { success: MySite, error: WorldMissing }),
   )

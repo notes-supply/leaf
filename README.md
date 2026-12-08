@@ -727,9 +727,8 @@ database holds the two rules: a site has one holder, and a player one site. Whil
 | `DELETE /v1/game/world/claim` | Gives the caller's site up; answers `{ "site": null }` whether or not one was. |
 
 A claim answers `{ "site" }`, or `409` `taken` (somebody holds it) or `outpost`
-(not offered yet), `404` `no_such_site`, `400` `invalid_site`, and `429`
-`slow_down` for a second move within a minute of the holder coming to their site.
-Claiming the site already held changes nothing. A merge keeps `into`'s site, or
+(not offered yet), `404` `no_such_site` or `400` `invalid_site`. Claiming the
+site already held changes nothing. A merge keeps `into`'s site, or
 gives it `from`'s where it holds none.
 
 ### The play service

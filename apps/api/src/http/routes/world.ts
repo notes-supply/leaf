@@ -2,7 +2,7 @@ import { Clock, Effect } from "effect";
 import { HttpApiBuilder } from "effect/http-api";
 
 import { CurrentIdentity, LeafApi } from "../../api/api.ts";
-import { ClaimRefused, SlowDown, WorldMissing } from "../../api/errors.ts";
+import { ClaimRefused, WorldMissing } from "../../api/errors.ts";
 import { AppConfig } from "../../config.ts";
 import { PlayerNames } from "../../game/names.ts";
 import { WorldClaims } from "../../world/claims.ts";
@@ -46,11 +46,6 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
               return yield* new ClaimRefused({ code: "outpost", message: "Outpost sites are not offered yet" });
             case "no_such_site":
               return yield* new WorldMissing({ code: "no_such_site", message: "The world has no such site" });
-            case "too_soon":
-              return yield* new SlowDown({
-                code: "slow_down",
-                message: `One move a minute: move again in ${did.seconds} seconds`,
-              });
           }
         }),
       )

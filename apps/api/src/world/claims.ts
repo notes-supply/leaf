@@ -8,17 +8,12 @@ import { SqlClient, SqlSchema } from "effect/sql";
 
 import { PlayerUuid } from "../wire.ts";
 
-/** One move a minute: a holder comes to another site no sooner than this after coming to theirs. */
-export const MOVE_EVERY_MS = 60_000;
-
 /** What a claim came to: the site held, or why not, changing nothing. */
 export type Claimed =
-  | { readonly is: "held"; readonly site: number }
-  | { readonly is: "taken" | "no_such_site" | "outpost" }
-  | { readonly is: "too_soon"; readonly seconds: number };
+  { readonly is: "held"; readonly site: number } | { readonly is: "taken" | "no_such_site" | "outpost" };
 
 const Claim = Schema.Struct({ site: Schema.Int, playerId: PlayerUuid });
-const Held = Schema.Struct({ site: Schema.Int, movedAt: Schema.Int });
+const Held = Schema.Struct({ site: Schema.Int });
 
 /** The world's sites by id, from world.json, read once as Leaf starts. */
 function worldSites(): ReadonlyMap<number, Site["kind"]> {
@@ -55,7 +50,7 @@ export class WorldClaims extends Context.Service<
       const heldBy = SqlSchema.findOneOption({
         Request: Schema.String,
         Result: Held,
-        execute: (player) => sql`SELECT site, moved_at AS movedAt FROM world_homes WHERE player_id = ${player}`,
+        execute: (player) => sql`SELECT site FROM world_homes WHERE player_id = ${player}`,
       });
       const write = (player: PlayerId, site: number, now: number) =>
         Effect.gen(function* () {
@@ -67,8 +62,6 @@ export class WorldClaims extends Context.Service<
             yield* sql`INSERT INTO world_homes (site, player_id, moved_at) VALUES (${site}, ${player}, ${now})`;
             return { is: "held", site } satisfies Claimed;
           }
-          const wait = mine.value.movedAt + MOVE_EVERY_MS - now;
-          if (wait > 0) return { is: "too_soon", seconds: Math.ceil(wait / 1000) } satisfies Claimed;
           // One statement: the old site is free as the new one is held, never both nor neither.
           yield* sql`UPDATE world_homes SET site = ${site}, moved_at = ${now} WHERE player_id = ${player}`;
           return { is: "held", site } satisfies Claimed;

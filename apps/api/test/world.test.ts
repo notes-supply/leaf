@@ -28,7 +28,7 @@ afterEach(async () => {
   await Promise.all(leaves.splice(0).map((l) => l.dispose()));
 });
 
-/** A Leaf with the world open (unless told otherwise), Alice and Bob signed in, its clock in hand. */
+/** A Leaf with the world open (unless told otherwise), Alice and Bob signed in. */
 function open(config: Partial<Settings> = { worldOpen: true }) {
   const clock = { now: T0 };
   const { fetcher } = fakeBackend({
@@ -48,7 +48,7 @@ function open(config: Partial<Settings> = { worldOpen: true }) {
     );
   const claim = (player: PlayerId, site: unknown) => send("POST", "/v1/game/world/claim", player, { site });
   const seen = async (player: PlayerId = alice) => shown(await (await send("GET", "/v1/game/world", player)).json());
-  return { clock, leaf, send, claim, seen };
+  return { leaf, send, claim, seen };
 }
 
 const shown = Schema.decodeUnknownSync(WorldShown);
@@ -92,12 +92,10 @@ describe("the world's home sites", () => {
   });
 
   it("moved, frees the old site as it takes the new; a move to a held site leaves the holder where they were", async () => {
-    const { clock, claim, seen } = open();
+    const { claim, seen } = open();
     await claim(alice, one);
-    clock.now += 60_000;
     expect(await answer(claim(alice, two))).toEqual([200, { site: two }]);
     expect(await answer(claim(bob, one))).toEqual([200, { site: one }]);
-    clock.now += 60_000;
     expect(await answer(claim(alice, one))).toEqual([409, expect.objectContaining({ code: "taken" })]);
     const { claims } = await seen();
     expect(claims).toHaveLength(2);
@@ -109,15 +107,12 @@ describe("the world's home sites", () => {
     );
   });
 
-  it("moves at most once a minute, counted from when the holder came to their site", async () => {
-    const { clock, claim } = open();
+  it("claimed again where it is already held, changes nothing", async () => {
+    const { leaf, claim } = open();
     await claim(alice, one);
-    clock.now += 59_000;
-    expect(await answer(claim(alice, two))).toEqual([429, expect.objectContaining({ code: "slow_down" })]);
-    clock.now += 1_000;
-    expect(await answer(claim(alice, two))).toEqual([200, { site: two }]);
-    // Claiming the site already held changes nothing, and is no move.
-    expect(await answer(claim(alice, two))).toEqual([200, { site: two }]);
+    const before = await homes(leaf);
+    expect(await answer(claim(alice, one))).toEqual([200, { site: one }]);
+    expect(await homes(leaf)).toEqual(before);
   });
 
   it("refuses an outpost site, a site the world does not have, and a body that names none", async () => {
