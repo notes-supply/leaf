@@ -198,7 +198,7 @@ export class Course {
   #roundAt(v: number, how: Rounding): Round | null {
     const [a, b, c] = [this.#points[v - 1], this.#points[v], this.#points[v + 1]];
     if (a === undefined || b === undefined || c === undefined) return null;
-    const { solid, room } = how;
+    const { solid } = how;
     const kept = this.#rounds.get(b);
     if (kept !== undefined && kept.a === a && kept.c === c && kept.version === solid.version()) return kept;
     const [u, w] = [unit(a, b), unit(b, c)];
@@ -206,12 +206,18 @@ export class Course {
     const tan = Math.tan(Math.abs(turn) / 2);
     // Never beginning behind the mover: a corner it is already in the arc of, as wide as the way ahead of it allows.
     const ahead = how.from === undefined ? Number.POSITIVE_INFINITY : (this.#at[v] ?? 0) - how.from;
-    let t = Math.min(how.radius(Math.abs(turn)) * tan, far(a, b) / 2, far(b, c) / 2, ahead);
-    for (; t >= how.least * tan && t >= 0.5; t /= 2) if (this.#arcClear(a, b, c, turn, t, solid, room)) break;
-    const round = t >= how.least * tan && t >= 0.5 && tan > 1e-6;
-    const it = { a, c, turn, t: round ? t : 0, r: round ? t / tan : 0, version: solid.version() };
+    const widest = Math.min(how.radius(Math.abs(turn)) * tan, far(a, b) / 2, far(b, c) / 2, ahead);
+    const t = tan > 1e-6 ? this.#clearArc(a, b, c, turn, widest, how) : 0;
+    const it = { a, c, turn, t, r: t > 0 ? t / tan : 0, version: solid.version() };
     this.#rounds.set(b, it);
     return it;
+  }
+
+  /** How far before and after its point the arc round the corner `b` begins and ends: as far as `widest`, narrowed by halves until it keeps its room from what is solid; 0 (its point kept) under `least` or half a pixel. */
+  #clearArc(a: Place, b: Place, c: Place, turn: number, widest: number, how: Rounding): number {
+    const least = Math.max(0.5, how.least * Math.tan(Math.abs(turn) / 2));
+    for (let t = widest; t >= least; t /= 2) if (this.#arcClear(a, b, c, turn, t, how.solid, how.room)) return t;
+    return 0;
   }
 
   /** How far along the way the first corner after `from`, up to `to`, is that is kept as a point (`rounded`): to be stood at and turned at there; null where none is. */
