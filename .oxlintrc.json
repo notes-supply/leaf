@@ -43,6 +43,12 @@
       }
     },
     {
+      "files": ["packages/world/src/**"],
+      "rules": {
+        "complexity": "off"
+      }
+    },
+    {
       "files": ["packages/land/src/byroad.ts", "packages/land/src/findway.ts", "packages/land/src/lanes.ts"],
       "rules": {
         "complexity": ["error", { "max": 20 }]

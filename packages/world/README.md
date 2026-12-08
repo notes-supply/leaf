@@ -9,6 +9,8 @@ The browser and the server read these files; neither makes land.
 - `data/height.png`: one byte every 4 tiles a side, 0 low to 255 high.
 - `src/world.ts`: the types and the reader: `readWorld`, `along` (a point on an edge), `reach` and `route`
   (the quickest way over the graph at a trap's pace), `siteAt`, `groundOf`.
+- `src/ride.ts`: a ride in a trap over the graph: `go` gives a ride (where it left from, where it is going, when it
+  left), `seen` where the trap is at any second of it, `seconds` how long it takes (what a player is told).
 - `tools/make.ts`: the tool that made the files. The towns, river, coast and roads are laid out in its tables.
 
 To change the country, change the tool, run `bun run make` here, look at the result, and commit the data with it.
