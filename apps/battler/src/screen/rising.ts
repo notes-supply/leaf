@@ -1,15 +1,3 @@
-/**
- * A Graid figure's true form rising, on the table, in five beats (`risetime.ts` says when): it lies
- * a second where it fell; the table dims to its hex; its raid's ring (`rings.ts`) draws round it one
- * gold stud at a time while friends lean away; it stands in its new shape, the ring snaps shut, the
- * board bumps and a low horn sounds; and the ring stays, faint, under it until it falls again.
- *
- * This is the ceremony only. The figure lies there and is stood up by `getsup.ts`, as anyone the
- * rules stand back up is: begun by their `fall` that says `back`, stood up only by their `rise`. If
- * the fight ends first, or goes on past that step without it (nowhere free to stand), it is down for
- * good, goes in its puff as anyone does, and its ring, half drawn, goes out. A Graid figure with no
- * true form gets none of this: it gets back up as itself (`fightshow.ts`'s "Back up!").
- */
 import { GOLD, STONE } from "@sequoia-leaf/kit/palette.ts";
 import { clamp, type Ctx } from "@sequoia-leaf/kit/util.ts";
 import type { Fight, FightEvent } from "@sequoia-leaf/raid";
@@ -31,31 +19,22 @@ interface Riser {
   readonly id: number;
   readonly kind: TrueFormId;
   readonly when: Rising;
-  /** Where it fell (its feet), from the board's corner. */
   readonly spot: Pt;
-  /** The rules have stood it up (`rise`). */
   risen: boolean;
-  /** Friends near it have been told to lean away. */
   leant: boolean;
-  /** It has been seen to stand: its ring lies faint under it from then, until it falls again. */
   stood: number | null;
-  /** It stays down: its ring, as far as it was drawn, goes out from then. */
   out: number | null;
 }
 const risers: Riser[] = [];
 
-/** The horn as a true form stands. */
 const HORN = { n: -17, wave: "triangle", two: 7, hiss: 220, slide: 1.02, vol: 0.11 } as const;
-/** How far friends lean away from it: those within this many pixels. */
 const NEAR = 30;
 
 const actor = (id: number): Actor | undefined => FV.actors[id];
 
-/** A figure with a true form fell, and says it will get back up (`back`): while it lies there (`getsup.ts`), the beats begin. */
 export function fallsToRise(ev: Extract<FightEvent, { t: "fall" }>, at: number): void {
   const a = actor(ev.id);
   const fight = fightNow();
-  // One that falls a second time, for good, takes its ring with it.
   for (let i = risers.length - 1; i >= 0; i--) if (risers[i]?.id === ev.id) risers.splice(i, 1);
   if (!a || !fight || !ev.back || !hasTrueForm(a.unit.kind)) return;
   const spot = { x: a.x, y: a.y };
@@ -72,7 +51,6 @@ export function fallsToRise(ev: Extract<FightEvent, { t: "fall" }>, at: number):
   });
 }
 
-/** The rules stood it up (`getsup.ts` has it standing): its ceremony ends. Whether it had one. */
 export function risesUp(ev: Extract<FightEvent, { t: "rise" }>, at: number): boolean {
   const r = risers.find((x) => x.id === ev.id && x.fight === fightNow() && x.stood === null);
   if (!r) return false;
@@ -81,7 +59,6 @@ export function risesUp(ev: Extract<FightEvent, { t: "rise" }>, at: number): boo
   return true;
 }
 
-/** It stands in its new shape: in its ability's pose, the ring snapping shut, a bump, its name, the horn. */
 function stand(r: Riser, c: number): void {
   const a = actor(r.id);
   r.stood = c;
@@ -97,7 +74,6 @@ function stand(r: Riser, c: number): void {
   snd.ability(HORN);
 }
 
-/** Friends near where it lies lean away while its ring draws. */
 function leanAway(r: Riser, c: number): void {
   r.leant = true;
   const me = actor(r.id);
@@ -109,7 +85,6 @@ function leanAway(r: Riser, c: number): void {
   }
 }
 
-/** Now and then a pebble falls off the Rock's ring, the strata of a cliff. */
 function crumble(r: Riser, c: number): void {
   const a = actor(r.id);
   if (r.kind !== "rock" || !a || Math.floor(c) % 37 !== 0 || Math.floor(c) === Math.floor(c - 0.4)) return;
@@ -122,13 +97,11 @@ function crumble(r: Riser, c: number): void {
   });
 }
 
-/** It is down for good (and goes in its puff, `getsup.ts`): friends stand up straight, and its ring goes out. */
 function staysDown(r: Riser, c: number): void {
   r.out = c;
   for (const o of FV.actors) if (o?.shy) o.shy = null;
 }
 
-/** Moves each true form on its way up through its beats at the fight's clock `c`. */
 export function stepRisings(c: number): void {
   const fight = fightNow();
   for (let i = risers.length - 1; i >= 0; i--) {
@@ -149,7 +122,6 @@ export function stepRisings(c: number): void {
   }
 }
 
-/** What lies on the table for each true form: the dark round its hex and its ring as it draws, and then its faint ring under it. */
 export function drawRisings(g: Ctx): void {
   const c = clockNow();
   for (const r of risers) {

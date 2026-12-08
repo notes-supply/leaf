@@ -6,7 +6,6 @@ import { follower, GATHER_MS, type Went } from "./follow.ts";
 
 afterEach(() => jest.useRealTimers());
 
-/** Lets what was asked land: a few turns of the microtasks. */
 async function landed(): Promise<void> {
   // oxlint-disable-next-line no-await-in-loop -- one turn of the microtasks at a time
   for (let i = 0; i < 20; i++) await Promise.resolve();
@@ -44,7 +43,6 @@ test("a read put off waits for its owner to say it may go, even when it said so 
   await landed();
   jest.advanceTimersByTime(GATHER_MS * 10);
   expect([pending.length, f.owed()]).toEqual([1, true]);
-  // Told it may go: it goes, and is put off again; told so while that one was on its way: it goes again.
   f.kick();
   jest.advanceTimersByTime(GATHER_MS);
   expect(pending).toHaveLength(2);
@@ -56,7 +54,6 @@ test("a read put off waits for its owner to say it may go, even when it said so 
   pending[2]?.("landed");
   await landed();
   expect(f.owed()).toBe(false);
-  // Stopped: nothing more is read, whatever is asked.
   f.stop();
   f.want();
   jest.advanceTimersByTime(GATHER_MS * 10);

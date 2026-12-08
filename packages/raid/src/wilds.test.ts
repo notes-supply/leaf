@@ -40,7 +40,6 @@ import { wayOn } from "./way.ts";
 import { wingOf } from "./wing.ts";
 import { readNotes, readView } from "./wire.ts";
 
-/** A run of the Wilds brought to a room, its board three stars of the best there are: one that wins. */
 function strong(run: Run, room: number): Run {
   const best: FigureId[] = ["greg", "whitefox", "hearthcat", "badger", "crab40", "fogowl", "heron", "apothecary"];
   run.board = run.board.map(() => null);
@@ -57,7 +56,6 @@ function strong(run: Run, room: number): Run {
 }
 const wilds = (seed: number, room: number): Run =>
   strong(startRun(seed, { era: LEGACY_ERA, way: wayOn({ id: "wilds" }) }), room);
-/** Fights the room the run is in and takes the takings. */
 function fought(run: Run): RaidNote[] {
   const begun = beginFight(run);
   if (!begun.ok) throw new Error(begun.why);
@@ -69,7 +67,6 @@ const rulePick = (run: Pick<Run, "stage">): Extract<Choice, { kind: "rule" }> | 
   const up = picksOf(run)[0];
   return up?.kind === "rule" ? up : undefined;
 };
-/** Takes a rule from the pick waiting: the given one if it is offered. */
 function pickRule(run: Run, rule?: RuleId): RaidNote[] {
   const pick = rulePick(run);
   if (!pick) throw new Error("no rule to pick");
@@ -77,7 +74,6 @@ function pickRule(run: Run, rule?: RuleId): RaidNote[] {
   if (!done.ok) throw new Error(done.why);
   return done.notes;
 }
-/** A run of the Wilds in the first room of a wing under a rule, as if it had been picked. */
 function ruled(seed: number, rule: RuleId, room = 5): Run {
   const run = wilds(seed, room);
   run.stage = { phase: "plan", picks: [{ kind: "rule", options: [rule] }] };
@@ -119,7 +115,6 @@ describe("the pick of a rule", () => {
       pickRule(run);
       const played = run.wing?.rule;
       expect(played).toBe(first[0]);
-      // The boss's components (and room 5's boon) come after the rule.
       expect(
         picksOf(run)
           .slice(0, 2)
@@ -127,7 +122,6 @@ describe("the pick of a rule", () => {
       ).toEqual(["component", "component"]);
       expect(picksOf(run).some((c) => c.kind === "rule")).toBe(false);
       run.stage = { phase: "plan", picks: [] };
-      // To the wing's boss: rooms 6 to 10, counting from 1.
       run.room = WILDS.first + WILDS.wing;
       expect(roomOf(run).named).toHaveLength(1);
       expect(roomOf(run).named[0]).toBe(played);
@@ -139,7 +133,6 @@ describe("the pick of a rule", () => {
       expect(next.toSorted()).not.toEqual(first.toSorted());
       for (const r of next) offered.set(r, (offered.get(r) ?? 0) + 1);
     }
-    // Drawn, not dealt in one order: every rule is offered somewhere.
     expect([...offered.keys()].toSorted()).toEqual([...RULE_IDS].toSorted());
   });
   test("the rule holds for the 5 rooms of its wing, and the room after it waits for the next pick", () => {
@@ -151,10 +144,8 @@ describe("the pick of a rule", () => {
   });
 });
 
-/** What a fight under one rule is set up with, as a room in force sets it up: from what the rule drew (`stumps`). */
 const under = (rule: RuleId, stumps: number[] = []): Pick<FightSetup, "rules" | "named"> =>
   setupRules({ rules: rulesOf({ rules: ROOM_RULES[rule].sets(stumps) }), named: [rule] });
-/** A fight's setup under a rule, or none. */
 const setupOf = (
   ours: Placed[],
   theirs: Placed[],
@@ -166,7 +157,6 @@ const setupOf = (
   sides: [partyOfFigures(ours), partyOfFigures(theirs)],
   ...rule,
 });
-/** A fight played to its end: the opening, every step's events, and where everyone stood after each step. */
 function playOut(setup: FightSetup): {
   opening: FightEvent[];
   events: FightEvent[];
@@ -183,14 +173,10 @@ function playOut(setup: FightSetup): {
   }
   return { opening, events, cells, f };
 }
-/** Whether a fight hex is on either front row. */
 const onFront = (c: number): boolean => rowOf(c) === 3 || rowOf(c) === 4;
-/** A figure's attack as the fight starts: the first of a kind on a side. */
 const attackOf = (f: Fight, kind: string, side = 0): number =>
   f.units.find((u) => u.kind === kind && u.side === side)?.attack ?? 0;
-/** How many hex steps apart two seats of one half are. */
 const seatsApart = (a: number, b: number): number => distance(seatCell(0, a), seatCell(0, b));
-/** A field of plain data that has to be an object. */
 function rec(v: unknown, key: string): Record<string, unknown> {
   const inner = typeof v === "object" && v !== null ? Object.entries(v).find(([k]) => k === key)?.[1] : undefined;
   if (typeof inner !== "object" || inner === null || Array.isArray(inner)) throw new Error(`no ${key}`);
@@ -244,7 +230,6 @@ describe("each rule in the fight", () => {
     expect(Math.max(...fogged)).toBeLessThanOrEqual(WILDS.fog);
     const f = openFight(setupOf(far, far, under("fog")));
     expect(f.units.every((u) => attackReach(f, u) <= WILDS.fog)).toBe(true);
-    // Each figure keeps its own reach, for its ability.
     expect(Math.max(...f.units.map((u) => u.range))).toBeGreaterThan(WILDS.fog);
   });
   test("Fog leaves abilities their reach: a Drizzle Frog 3 hexes from a Rock casts at it, and does not attack it", () => {
@@ -273,7 +258,6 @@ describe("each rule in the fight", () => {
     const early = openFight(setupOf(sturdy, sturdy, under("dusk")));
     expect(early.wilds.dusk).toBe(WILDS.dusk);
     expect(openFight(setupOf(sturdy, sturdy)).wilds.dusk).toBe(30);
-    // The first dusk event comes in the step of second 13 under the rule, and later without it.
     const secondOf = (rule?: Pick<FightSetup, "rules" | "named">): number => {
       const f = openFight(setupOf(sturdy, sturdy, rule));
       while (!f.over) if (stepFight(f).some((e) => e.t === "dusk")) return f.tick / HZ;
@@ -293,7 +277,6 @@ describe("each rule in the fight", () => {
     );
     expect(attackOf(elbow, "rock")).toBe(attackOf(plain, "rock"));
     expect(attackOf(elbow, "crab7")).toBe(attackOf(plain, "crab7"));
-    // The badger across the table stands alone too.
     expect(attackOf(elbow, "badger", 1)).toBeGreaterThan(attackOf(plain, "badger", 1));
     const boosts = elbow.opening.filter((e) => e.t === "boost").map((e) => (e.t === "boost" ? e.id : -1));
     expect(boosts.toSorted((a, b) => a - b)).toEqual(
@@ -340,7 +323,6 @@ describe("closed hexes", () => {
       expect(done.ok ? "moved" : done.code).toBe("closed_hex");
     }
     expect(legal(run, onto(2))).toBe(true);
-    // And from one seat of the board to a closed one.
     expect(legal(run, { do: "move", from: { on: "board", at: 3 }, to: { on: "board", at: 0 } })).toBe(false);
   });
   test("the regulars, formation and the forest's plans seat only open hexes", () => {
@@ -408,7 +390,6 @@ describe("moving off a hex that closes", () => {
     expect(seatsApart(0, to?.at ?? 0)).toBe(Math.min(...open.map((seat) => seatsApart(0, seat))));
     expect(run.board[to?.at ?? -1]?.id).toBe(400);
     expect(run.board[1]?.id).toBe(402);
-    // As Leaf sends it to the page.
     expect(readNotes(JSON.parse(JSON.stringify(notes)))).toEqual(notes);
   });
   test("under Long Table the front row moves back, and under Stumps new stumps every room move whoever is on them", () => {
@@ -426,7 +407,6 @@ describe("moving off a hex that closes", () => {
     const stumped = ruled(8, "stumps");
     const seen = new Set<string>();
     for (let n = 0; n < 4; n++) {
-      // Everyone stands everywhere a stump could be, so whichever are drawn, somebody moves.
       const stumps = stumped.wing?.stumps ?? [];
       expect(stumps).toHaveLength(WILDS.stumps);
       seen.add(stumps.join());
@@ -450,8 +430,6 @@ describe("moving off a hex that closes", () => {
   });
 });
 
-// ---------- kept ----------
-
 const ME = "10000000-0000-0000-0000-000000000001";
 const ctx = (seed = 7): Ctx => ({
   now: 1_800_000_000_000,
@@ -467,7 +445,6 @@ function must(state: Table, c: RaidCommand, seed = 7): Table {
   if (!isDone(done)) throw new Error(`${c.do} was refused: ${done.refused}`);
   return done.state;
 }
-/** A table whose run of the Wilds is in room 7, under a rule picked after room 5. */
 function tableInWing(rule: RuleId): Table {
   let state = must(RAID.create(ctx(1)), { do: "start", course: "wilds" });
   const run = state.held.endless;
@@ -508,7 +485,6 @@ describe("a run's rule, kept", () => {
       expect(back?.held.endless?.wing?.rule).toBe(rule);
       const fight = back?.held.endless ? foughtOf(back.held.endless) : null;
       expect(fight?.setup.named).toEqual([rule]);
-      // What binds it is what binds the room it was locked in.
       if (back?.held.endless && fight) expect(rulesOf(fight.setup)).toEqual(roomOf(back.held.endless).rules);
     }
   });
@@ -529,7 +505,6 @@ describe("a run's rule, kept", () => {
     if (!state || !run) throw new Error("does not read");
     let table = must(state, { do: "take", slot: "endless" });
     expect(table.held.endless ? rulePick(table.held.endless) : undefined).toBeUndefined();
-    // On to the wing's boss, room 10.
     const deep = table.held.endless;
     if (!deep) throw new Error("no run");
     strong(deep, 9);
@@ -547,12 +522,10 @@ describe("a run's rule, kept", () => {
     expect(run?.wing).toBeNull();
     expect(run ? rulePick(run)?.options : []).toHaveLength(2);
     if (!state) throw new Error("does not read");
-    // The pick is shown to the page as it is.
     const waiting = readView(JSON.parse(JSON.stringify(RAID.view(state, ctx()))))?.held.endless;
     expect(waiting ? rulePick(waiting)?.options : []).toEqual(run ? rulePick(run)?.options : []);
     taken = must(state, { do: "choose", option: 0, slot: "endless" });
     expect(taken.held.endless?.wing?.at).toBe(wingOf(taken.held.endless?.room ?? 0));
-    // Shown to the page, a rule it does not know is a view it could not have been sent.
     const view = JSON.parse(JSON.stringify(RAID.view(taken, ctx())));
     expect(readView(view)?.held.endless?.wing?.at).toBe(wingOf(taken.held.endless?.room ?? 0));
     view.held.endless.wing.rule = "bighats";

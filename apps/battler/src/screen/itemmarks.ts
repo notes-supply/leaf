@@ -1,8 +1,3 @@
-/**
- * The marks drawn on the table for an item in the hand or pointed at: brackets at the feet of
- * figures that would take it, and a small heart beside the stars of each fielded figure that wants
- * it.
- */
 import { framesOf } from "@sequoia-leaf/figures/sprites.ts";
 import { CREAM, GOLD, INK, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
@@ -30,7 +25,6 @@ function drawHeart(g: Ctx, x: number, y: number): void {
   }
 }
 
-/** Brackets and hearts showing which figures can take or want the item in hand. */
 export function drawItemMarks(g: Ctx, marks: Marks): void {
   for (const id of marks.takers) {
     const p = pawns.get(id);

@@ -1,9 +1,3 @@
-/**
- * Teaching by doing: for a member's first run, one nudge at a time in the place it matters. A hand
- * points at the thing, one line says what to do with it, and the nudge is gone for good once the
- * thing has been done (or, for the ones that only point something out, once it has been seen).
- * Which nudges have been given is kept with the prefs.
- */
 import { el, unit } from "@sequoia-leaf/kit/dom.ts";
 import { fielded, pieces, type RunView } from "@sequoia-leaf/raid";
 
@@ -28,7 +22,6 @@ const LINES: Readonly<Record<NudgeId, string>> = {
   save: "Every 10 acorns you hold earn 1 bonus acorn each room.",
   rustle: "Nothing you want? Reroll the stall. The first reroll each room is free.",
 };
-/** Nudges that only point something out, and go by themselves after this many seconds. */
 const LINGER: Partial<Record<NudgeId, number>> = { watch: 6, three: 9, trait: 9, save: 9 };
 
 let now: { id: NudgeId; since: number } | null = null;
@@ -37,7 +30,6 @@ const teach = (id: NudgeId): void => {
   if (!S.prefs.taught.includes(id)) S.prefs.taught.push(id);
 };
 
-/** Whether the thing a nudge asks for has been done. */
 function done(id: NudgeId, run: RunView): boolean {
   switch (id) {
     case "buy":
@@ -61,7 +53,6 @@ function done(id: NudgeId, run: RunView): boolean {
 
 const of = (sel: string): DOMRect | null => document.querySelector(sel)?.getBoundingClientRect() ?? null;
 
-/** The box on the page a nudge points at. */
 function target(id: NudgeId, run: RunView): DOMRect | null {
   switch (id) {
     case "buy": {
@@ -103,7 +94,6 @@ function put(id: NudgeId, r: DOMRect): void {
     snd.nudge();
   }
   box.hidden = false;
-  // Above the thing where there is room, with the hand pointing down at it; otherwise below, pointing up.
   const above = r.top > 120;
   box.classList.toggle("below", !above);
   const w = Math.min(140 * unit(), window.innerWidth - 16);
@@ -127,7 +117,6 @@ function hide(): void {
   box.dataset.id = "";
 }
 
-/** Shows the nudge that is due, if any. */
 export function renderNudge(): void {
   const run = S.run;
   if (!run || pageUp() || S.screen.at === "front" || S.screen.at === "over" || S.screen.at === "after") {
@@ -140,7 +129,6 @@ export function renderNudge(): void {
     prefsChanged();
     return;
   }
-  // Anything already done without being asked needs no nudge later.
   let learnt = false;
   for (const id of ["buy", "field", "item", "three"] as const) {
     if (!S.prefs.taught.includes(id) && done(id, run) && run.room >= 1) {
@@ -165,7 +153,6 @@ export function renderNudge(): void {
   put(id, r);
 }
 
-/** Every moment: a nudge that only points something out goes after it has been up a while. */
 export function stepNudge(): void {
   if (!now) return;
   const linger = LINGER[now.id];

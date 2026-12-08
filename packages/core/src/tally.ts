@@ -1,16 +1,8 @@
-/**
- * The Tally: where the town keeps count. Each board ranks players by one number Leaf counts itself:
- * from what it records of the guild (raids, wars, quests, the ledger), from where the games' states
- * stand, and from counters it keeps of what players do (`TallyStat`). Nothing on a board is anything
- * Leaf or Coins can buy, and nothing counts days in a row. A board is for all time, and some for
- * the week as the weekly quests count it (`utcWeekStart`).
- */
 import { RAID_KEYS, type RaidKey, RAIDS } from "./activity.ts";
 import { LOGGED } from "./logged.ts";
 import type { Logged } from "./play.ts";
 import { DEFAULT_RULES, levelForXp } from "./rules.ts";
 
-/** The groups the boards are listed in, in order. */
 export const TALLY_GROUPS = ["guild", "works", "raid", "town"] as const;
 export type TallyGroup = (typeof TALLY_GROUPS)[number];
 export const GROUP_NAMES: Readonly<Record<TallyGroup, string>> = {
@@ -20,18 +12,11 @@ export const GROUP_NAMES: Readonly<Record<TallyGroup, string>> = {
   town: "The town",
 };
 
-/** How a board's number is written: a count, a time in seconds, Leaf, Coins, or a level. */
 export type TallyUnit = "count" | "time" | "leaf" | "coins" | "level";
 
-/** The two spans a board may cover. */
 export const PERIODS = ["week", "all"] as const;
 export type Period = (typeof PERIODS)[number];
 
-/**
- * What Leaf counts itself, by player: one row each in `tallies`, for all time and for the week.
- * `played:<game>` and `afk:<game>` are times in milliseconds, counted from visits as a person's card
- * counts them.
- */
 export const TALLY_STATS = [
   "raid_wins",
   "raid_rooms",
@@ -49,7 +34,6 @@ export const TALLY_STATS = [
 ] as const;
 export type TallyStat = (typeof TALLY_STATS)[number];
 
-/** The counters a game's time goes to, as a person's card counts it from visits: played, and in town AFK too. */
 export const TIMED: Readonly<Record<string, { readonly played: TallyStat; readonly afk?: TallyStat }>> = {
   town: { played: "played:town", afk: "afk:town" },
   works: { played: "played:works" },
@@ -60,10 +44,8 @@ export interface TallyBoard {
   readonly id: string;
   readonly group: TallyGroup;
   readonly name: string;
-  /** What it counts, in one plain line, only where the name leaves something out (a limit, an exception); most boards need none. */
   readonly counts?: string;
   readonly unit: TallyUnit;
-  /** Whether it has a board for this week beside the one for all time. */
   readonly week: boolean;
 }
 
@@ -75,7 +57,6 @@ const raidBoard = (key: RaidKey): TallyBoard => ({
   week: true,
 });
 
-/** Every board, in the order the Tally lists them. */
 export const TALLY_BOARDS: readonly [TallyBoard, ...TallyBoard[]] = [
   {
     id: "raids",
@@ -253,47 +234,35 @@ export const TALLY_BOARDS: readonly [TallyBoard, ...TallyBoard[]] = [
   { id: "likes", group: "town", name: "Camp likes", unit: "count", week: false },
 ];
 
-/** A board by its id, or undefined for none. */
 export const tallyBoard = (id: string): TallyBoard | undefined => TALLY_BOARDS.find((b) => b.id === id);
 
-/** How many a board lists: the top three on the podium, then the next seven. */
 export const TALLY_SHOWN = 10;
 
-/** How long a board worked out is kept before it is worked out again. */
 export const TALLY_KEPT_MS = 60_000;
 
-/** How long somebody must stay in another's camp for it to count as a visit. */
 export const STAY_MS = 30_000;
 
-/** Where the Tally reads a board, for a span. */
 export const tallyPath = (board: string, period: Period): string =>
   `/v1/game/tally/${encodeURIComponent(board)}/${period}`;
 
-/** A player's number on a board as Leaf reads it: a count, milliseconds, Leaf, Coins or XP; and when they reached it. */
 export interface Counted<Id extends string = string> {
   readonly playerId: Id;
   readonly value: number;
   readonly at: number;
 }
 
-/** A player's place on a board: how many score higher, and one; and their score as the board writes it. */
 export interface Ranked<Id extends string = string> {
   readonly playerId: Id;
   readonly place: number;
   readonly score: number;
 }
 
-/** A board's score for a number Leaf read: whole seconds of a time, the level of an amount of XP, and the rest as it is. */
 export function scoreOf(unit: TallyUnit, value: number): number {
   if (unit === "time") return Math.floor(value / 1000);
   if (unit === "level") return value > 0 ? levelForXp(value, DEFAULT_RULES.levels).level : 0;
   return value;
 }
 
-/**
- * Everybody on a board, highest first: those whose score is above 0, a tie sharing a place.
- * Within a tie, more of the number read goes first (more XP at a level), then whoever reached it first.
- */
 export function rankTally<Id extends string>(unit: TallyUnit, counted: readonly Counted<Id>[]): Ranked<Id>[] {
   const scored = counted
     .map((c) => ({ ...c, score: scoreOf(unit, c.value) }))
@@ -307,7 +276,6 @@ export function rankTally<Id extends string>(unit: TallyUnit, counted: readonly 
   return ranked;
 }
 
-/** Each counter a thing the games log adds one to (`Done.log`). A raid adds to them only when its line says it is counted (`tallied`). */
 export function talliedFrom(logged: readonly Logged[]): TallyStat[] {
   return logged.flatMap((l): TallyStat[] => {
     switch (l.kind) {
@@ -327,14 +295,9 @@ export function talliedFrom(logged: readonly Logged[]): TallyStat[] {
   });
 }
 
-/** The least time between two acts that count for one player, by the counter they add to. */
 export const ACT_EVERY_MS = { waves: 30_000, taps: 5_000, logs: 5_000, rolls: 10_000 } as const;
 export type ActStat = keyof typeof ACT_EVERY_MS;
 
-/**
- * The counters an act in a live room adds one to: a wave; and a touch on anything, a log on the
- * fire (a touch on it) and the crabs' roll.
- */
 export function talliedActs(kind: string, arg: string): readonly ActStat[] {
   if (kind === "emote") return arg === "wave" ? ["waves"] : [];
   if (kind !== "touch") return [];

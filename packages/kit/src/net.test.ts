@@ -27,7 +27,6 @@ describe("trying again", () => {
   });
 });
 
-/** An answer with `word` beside it, where Leaf says its word on the purse. */
 const beside = (word: string): Response =>
   new Response("{}", { status: 200, headers: { "Content-Type": "application/json", "Leaf-Purse": word } });
 
@@ -81,7 +80,6 @@ describe("a stream", () => {
     expect(opened).toBe(2);
     jest.advanceTimersByTime(10);
     await settle();
-    // It opened, so its tries start again: the first wait.
     jest.advanceTimersByTime(backoff(STREAM_BACKOFF, 0, 1));
     await settle();
     expect(world.sent.map((s) => s.path)).toEqual(["/v1/s?after=5", "/v1/s?after=5", "/v1/s?after=6"]);

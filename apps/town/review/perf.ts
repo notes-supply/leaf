@@ -1,19 +1,3 @@
-/**
- * Repeatable performance probe and soak runner for Guild Town and The Little Raid, in both headless
- * Chromium (CDP) and headless Firefox (WebDriver BiDi), against a local `apps/api/test/play.ts`.
- *
- * Usage (from repo root):
- *   bun apps/town/review/perf.ts [options]
- *
- * Options:
- *   --suite <all|town|raid|soak-town|soak-raid|under-door>  Which suite to run (default: all)
- *   --browser <chromium|firefox|both>                       Which browser(s) (default: both)
- *   --throttle <1|4>                              Chromium CPU throttle factor (default: 1)
- *   --sample <seconds>                            Focused sample duration (default: 6)
- *   --soak <seconds>                              Soak duration (default: 300)
- *   --profile                                     Collect V8 CPU profile top functions in Chromium
- *   --json <file>                                 Write structured results JSON
- */
 /* oxlint-disable no-await-in-loop -- scenarios run sequentially in real time */
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -250,8 +234,6 @@ const signInUrl = (origin: string, path: string): string => {
   return `${origin}/sign-in?return_to=${encodeURIComponent(full.href)}`;
 };
 
-// ---------- Town scenarios ----------
-
 async function dismissArrival(tab: ProbeTab): Promise<void> {
   await tab.eval(`(() => {
     if (window.town) window.town.enter();
@@ -271,7 +253,6 @@ async function waitForTownLive(tab: ProbeTab): Promise<void> {
 }
 
 async function runTownSuite(browser: BrowserKind, siteReal: string, siteStandin: string): Promise<void> {
-  // 1. First load + town alone (--crowd 0) + door open (real works & real raid)
   const aloneServer = await startPlay(siteReal, ["--crowd", "0"]);
   let tab = await openBrowser(browser);
   try {
@@ -297,7 +278,6 @@ async function runTownSuite(browser: BrowserKind, siteReal: string, siteStandin:
       { alloc: true },
     );
 
-    // Door open -> real Works (measures tap to Works first frame)
     await runMeasured(
       tab,
       "town-door-open-works",
@@ -315,7 +295,6 @@ async function runTownSuite(browser: BrowserKind, siteReal: string, siteStandin:
       { minTaskMs: 16 },
     );
 
-    // Close Works door
     await runMeasured(tab, "town-door-close-works", async () => {
       await tab.eval(`window.town.leave()`);
       const until = Date.now() + 10_000;
@@ -326,7 +305,6 @@ async function runTownSuite(browser: BrowserKind, siteReal: string, siteStandin:
       await Bun.sleep(1000);
     });
 
-    // Door open -> real Raid
     await runMeasured(
       tab,
       "town-door-open-raid",
@@ -349,7 +327,6 @@ async function runTownSuite(browser: BrowserKind, siteReal: string, siteStandin:
     await aloneServer.stop();
   }
 
-  // 2. Town with 8+ walking players (--crowd 8) + standin door (isolates town's own cost under open door) + settings + Discord sizing
   const crowdServer = await startPlay(siteStandin, ["--crowd", "8"]);
   tab = await openBrowser(browser);
   try {
@@ -369,7 +346,6 @@ async function runTownSuite(browser: BrowserKind, siteReal: string, siteStandin:
       { alloc: true },
     );
 
-    // Walk around town while 8+ others walk
     await runMeasured(
       tab,
       "town-crowd-8-walk",
@@ -392,7 +368,6 @@ async function runTownSuite(browser: BrowserKind, siteReal: string, siteStandin:
       { alloc: true },
     );
 
-    // Under an open stand-in door: isolates town's own background cost (frames, timers, sockets, layout/paint)
     await tab.eval(`window.town.inside('works')`);
     {
       const until = Date.now() + 15_000;
@@ -400,7 +375,6 @@ async function runTownSuite(browser: BrowserKind, siteReal: string, siteStandin:
         if ((await tab.eval<string>("window.town.door()")) === "inside") break;
         await Bun.sleep(50);
       }
-      // Let closing/opening animations settle completely.
       await Bun.sleep(1200);
     }
     await runMeasured(
@@ -416,7 +390,6 @@ async function runTownSuite(browser: BrowserKind, siteReal: string, siteStandin:
       { minTaskMs: 16 },
     );
 
-    // Close stand-in door and verify instant wake
     await runMeasured(tab, "town-door-wake", async () => {
       await tab.eval(`window.town.leave()`);
       const until = Date.now() + 10_000;
@@ -427,7 +400,6 @@ async function runTownSuite(browser: BrowserKind, siteReal: string, siteStandin:
       await Bun.sleep(1200);
     });
 
-    // Settings menu + panels ("Who is about", Quests, Treasury)
     await runMeasured(tab, "town-panels-settings", async () => {
       await tab.eval(`window.town.about()`);
       await Bun.sleep(1200);
@@ -442,7 +414,6 @@ async function runTownSuite(browser: BrowserKind, siteReal: string, siteStandin:
       await Bun.sleep(800);
     });
 
-    // Discord Activity frame sizing (1066x600 focused, then unfocused -> 20fps rest)
     await tab.size(1066, 600);
     await runMeasured(tab, "town-discord-focused", async () => {
       await Bun.sleep(SAMPLE_SEC * 1000);
@@ -459,16 +430,12 @@ async function runTownSuite(browser: BrowserKind, siteReal: string, siteStandin:
   }
 }
 
-// ---------- Raid scenarios ----------
-
 async function stageCrowdedRaid(tab: ProbeTab): Promise<Record<string, unknown>> {
-  // Endless Wilds at room 24 gives max level (9 chairs) + crowded foe party + plenty of acorns & items.
   await tab.eval(`window.raid.taught()`);
   await tab.eval(`window.raid.endless('wilds', 24, 500)`);
   await tab.eval(`window.raid.items({ thorn: 15, plume: 15, glowcap: 15, bark: 15, chestnut: 15 })`);
   await tab.eval(`window.raid.plan()`);
   await tab.eval(`window.raid.settled()`);
-  // Fill every open board chair up to level and hand out combined items so late-game fights hit full complexity.
   await tab.eval(`(async () => {
     const r = window.raid;
     const kinds = ['barrowgnome', 'glorp', 'mossmote', 'emberkit', 'moth', 'finch', 'kettle', 'slug', 'chickaree'];
@@ -506,7 +473,6 @@ async function stageCrowdedRaid(tab: ProbeTab): Promise<Record<string, unknown>>
 }
 
 async function runRaidSuite(browser: BrowserKind, siteReal: string, siteReview: string): Promise<void> {
-  // 1. First load of shipped battler/index.html
   const realServer = await startPlay(siteReal, ["--crowd", "0"]);
   let tab = await openBrowser(browser);
   try {
@@ -528,7 +494,6 @@ async function runRaidSuite(browser: BrowserKind, siteReal: string, siteReview: 
     await realServer.stop();
   }
 
-  // 2. Crowded solo raid + 8-seat live table + stage changes + skip + watch again + Discord sizing
   const revServer = await startPlay(siteReview, ["--crowd", "0"]);
   tab = await openBrowser(browser);
   try {
@@ -540,7 +505,6 @@ async function runRaidSuite(browser: BrowserKind, siteReal: string, siteReview: 
       tab,
       "raid-plan-crowded",
       async () => {
-        // Hover across board & items while measuring planning frames.
         const end = Date.now() + SAMPLE_SEC * 1000;
         let step = 0;
         while (Date.now() < end) {
@@ -553,14 +517,12 @@ async function runRaidSuite(browser: BrowserKind, siteReal: string, siteReview: 
       { alloc: true },
     );
 
-    // Start crowded fight (measures playsAsKept -> resolveFight + openPlayback + run-in)
     await runMeasured(tab, "raid-fight-start", async () => {
       await tab.eval(`window.raid.fight()`);
       await Bun.sleep(1500);
       return { state: await tab.eval("window.raid.state()") };
     });
 
-    // Crowded fight running at 1x
     await tab.eval(`window.raid.speed(1)`);
     await runMeasured(
       tab,
@@ -572,7 +534,6 @@ async function runRaidSuite(browser: BrowserKind, siteReal: string, siteReview: 
       { alloc: true },
     );
 
-    // Crowded fight running at 4x (stresses stepFight + tally + fx)
     await tab.eval(`window.raid.speed(4)`);
     await runMeasured(tab, "raid-fight-crowded-4x", async () => {
       const end = Date.now() + SAMPLE_SEC * 1000;
@@ -584,7 +545,6 @@ async function runRaidSuite(browser: BrowserKind, siteReal: string, siteReview: 
       return { state: await tab.eval("window.raid.state()") };
     });
 
-    // Carry on to next room, plan, start a fight, then test Skip (playOut + fightsheet played)
     await tab.eval(`(() => { if (window.raid.state().mode === 'after') window.raid.carry(); })()`);
     await Bun.sleep(500);
     await tab.eval(`window.raid.settled()`);
@@ -603,7 +563,6 @@ async function runRaidSuite(browser: BrowserKind, siteReal: string, siteReview: 
       return { mode: await tab.eval<string>("window.raid.state().mode") };
     });
 
-    // Carry on, clear any room picks, test Last Fight sheet (fightsheet.played), then Watch Again (againOf -> resolveFight)
     await tab.eval(`(() => { if (window.raid.state().mode === 'after') window.raid.carry(); })()`);
     await Bun.sleep(500);
     await tab.eval(`(async () => {
@@ -622,7 +581,6 @@ async function runRaidSuite(browser: BrowserKind, siteReal: string, siteReview: 
         return { sheet };
       });
 
-      // Return to front page, open endless return card, click Watch it again (#back-watch)
       await tab.eval(`window.raid.to('front')`);
       await Bun.sleep(400);
       await tab.eval(`document.getElementById('carryon-endless')?.click()`);
@@ -633,7 +591,6 @@ async function runRaidSuite(browser: BrowserKind, siteReal: string, siteReview: 
         return { mode: await tab.eval<string>("window.raid.state().mode") };
       });
       await tab.eval(`document.getElementById('skip')?.click()`);
-      // Wait for the watched fight's 0.7s finish pause to return to planning before going to front.
       {
         const until = Date.now() + 5000;
         while (Date.now() < until && (await tab.eval<string>("window.raid.state().mode")) !== "plan") {
@@ -642,7 +599,6 @@ async function runRaidSuite(browser: BrowserKind, siteReal: string, siteReview: 
       }
     }
 
-    // 3. 8-seat live table: advance to active mid-game crowded spar room, measure plan, scouting, stage changes, fight
     await tab.eval(`window.raid.to('front')`);
     await Bun.sleep(500);
     await tab.eval(`document.querySelector('#k-ways-to-play-versus')?.click()`);
@@ -689,7 +645,6 @@ async function runRaidSuite(browser: BrowserKind, siteReal: string, siteReview: 
       return { live: await tab.eval<string>("window.tables.state()") };
     });
 
-    // Discord Activity frame sizing: 1066x600 focused & unfocused, plus 480x360 PiP
     await tab.size(1066, 600);
     await runMeasured(tab, "raid-discord-focused", async () => {
       await Bun.sleep(SAMPLE_SEC * 1000);
@@ -709,8 +664,6 @@ async function runRaidSuite(browser: BrowserKind, siteReal: string, siteReview: 
     await revServer.stop();
   }
 }
-
-// ---------- Soaks ----------
 
 async function runTownSoak(browser: BrowserKind, siteReal: string): Promise<void> {
   const server = await startPlay(siteReal, ["--crowd", "8"]);
@@ -805,7 +758,6 @@ async function runRaidSoak(browser: BrowserKind, siteReview: string): Promise<vo
         const end = Date.now() + SOAK_SEC * 1000;
         let rounds = 0;
         while (Date.now() < end) {
-          // Solo crowded round
           const mode = await tab.eval<string>("window.raid.state().mode");
           if (mode === "after") {
             await tab.eval("window.raid.carry()");
@@ -895,9 +847,7 @@ async function runUnderDoorSoak(browser: BrowserKind, siteStandin: string): Prom
       for (const ws of wave) {
         try {
           ws.close();
-        } catch {
-          // Ignore.
-        }
+        } catch {}
         sockets.delete(ws);
         await Bun.sleep(250);
       }
@@ -936,17 +886,13 @@ async function runUnderDoorSoak(browser: BrowserKind, siteStandin: string): Prom
     for (const ws of sockets) {
       try {
         ws.close();
-      } catch {
-        // Ignore.
-      }
+      } catch {}
     }
     await sim.catch(() => {});
     await tab.close();
     await server.stop();
   }
 }
-
-// ---------- main ----------
 
 const work = mkdtempSync(join(tmpdir(), "leaf-perf-site-"));
 try {

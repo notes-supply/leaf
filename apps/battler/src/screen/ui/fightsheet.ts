@@ -1,13 +1,3 @@
-/**
- * The sheet of a fight: the tally of a fight that is over, titled with how it went and how long it
- * took ("Room won · 14 s"). It rises over the table as a fight ends, with what the room paid listed
- * beside it as it is counted out into the purse, and a "Carry on" button. While planning, "Last
- * fight" opens it again for the fight the run kept, until the next fight takes its place.
- *
- * The fight is played again from the setup the run kept to be counted, so the sheet says the same
- * after a reload as it did when the fight ended. As a fight ends, its title is how Leaf decided it
- * came out, and a fight these rules would play otherwise has no tally.
- */
 import { register } from "@sequoia-leaf/kit/card.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
@@ -69,17 +59,14 @@ function fillSheet(
   }
 }
 
-/** A figure in the fight the sheet shows, as a card names it. */
 export const foughtRef = (id: number): string => `fought:${id}`;
 
-/** Says what each figure in the sheet's fight is: its card as it stood when the fight ended. */
 export function registerFought(): void {
   register("fought", (raw) => {
     const p = SH.played;
     const u = p?.fight.units[Number(raw)];
     if (!p || !u) return null;
     const across = acrossOf(p.setup);
-    // Read in the fight's own catalogue: its setup's era, however long ago it was fought.
     return figureDesc(p.fight.cat, u.kind, u.stars, {
       unit: u,
       whose: u.side === OWN.side(p.setup) ? "Yours" : `${acrossName(across)}'s`,
@@ -88,7 +75,6 @@ export function registerFought(): void {
   });
 }
 
-/** What "Carry on", and putting the last fight away, do: whoever runs the room says. */
 export function onCarry(carry: () => void, look: () => void): void {
   SH.carry = carry;
   SH.look = look;
@@ -96,7 +82,6 @@ export function onCarry(carry: () => void, look: () => void): void {
 
 export const sheetUp = (): "after" | "again" | null => SH.up;
 
-/** Keeps the sheet clear of the bar along the top, however tall the window is. */
 export function placeSheet(force = true): void {
   const box = SH.box;
   if (!box) return;
@@ -107,7 +92,6 @@ export function placeSheet(force = true): void {
     return;
   }
   const bottom = document.getElementById("bottom")?.getBoundingClientRect().top ?? vh;
-  // On an upright phone it may cover the buttons and the track, which have nothing to do then; the purse stays in view.
   const narrow = window.matchMedia("(max-aspect-ratio: 4/5), (max-width: 620px)").matches;
   const hud = document.getElementById(narrow ? "purse" : "hud")?.getBoundingClientRect().bottom ?? 0;
   const val = `${Math.max(160, Math.floor(bottom - hud - 12))}px`;
@@ -115,10 +99,8 @@ export function placeSheet(force = true): void {
   if (box.style.getPropertyValue("--room") !== val) box.style.setProperty("--room", val);
 }
 
-/** A line of what a room paid: what for, and how much. */
 export type Taking = readonly [label: string, value: Node | string];
 
-/** The list of what a room paid, every line in its place and hidden until it is counted out. */
 const takingsOf = (lines: readonly Taking[] = []): HTMLElement =>
   el(
     "div",
@@ -127,12 +109,6 @@ const takingsOf = (lines: readonly Taking[] = []): HTMLElement =>
     ...lines.map(([label, value]) => el("div", "k-row pay due", {}, el("span", "k-grow", { text: label }), value)),
   );
 
-/**
- * Opens the sheet: `after` as a fight ends, for that fight as Leaf decided it (`leaf`), with the
- * lines of what the room paid (`takings`) and "Carry on"; `again` for the last fight the run kept,
- * with a button to put it away. Every line is in its place from the start, hidden until it is
- * counted out (`sheetTaking`), so the sheet never grows as they come.
- */
 function sheetHeading(
   leaf: { setup: FightSetup; outcome: FightSummary; kept: boolean } | undefined,
   hit: PlayedFight | null,
@@ -201,7 +177,6 @@ export function openSheet(
   const hadRoom = SH.room !== null && SH.room.w === window.innerWidth && SH.room.h === window.innerHeight;
   if (hadRoom) placeSheet(false);
   if (how === "again") snd.open();
-  // Defer live rect measurement and #carry focus to the next task so opening #fsheet never forces a synchronous layout mid-microtask.
   sheetLife().after(0, () => {
     if (SH.seq !== seq || SH.box !== box) return;
     placeSheet(true);
@@ -217,7 +192,6 @@ export function openSheet(
   }
 }
 
-/** Shows the `at`th line of what the room paid as it is counted out, in the place kept for it. */
 export function sheetTaking(at: number): void {
   const line = SH.takings?.children[at];
   if (SH.up !== "after" || !line) return;
@@ -225,7 +199,6 @@ export function sheetTaking(at: number): void {
   line.classList.add("k-rise");
 }
 
-/** Puts the sheet away. */
 export function closeSheet(sound = true): void {
   SH.seq++;
   if (!SH.box) return;

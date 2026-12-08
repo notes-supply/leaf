@@ -1,14 +1,4 @@
 import { nameOf } from "@sequoia-leaf/figures/sprites.ts";
-/**
- * The tally as the page shows it: what every figure in a fight did, a row each, "You" on the left
- * and the other party on the right (one at a time on an upright phone, with a switch). Each row is
- * the figure's small picture, its name, a bar and a number; the rows are sorted by the measure on
- * the tab that is chosen and slide into their new places as it changes. Every bar on a tab is
- * drawn to one scale, the largest number on it, and the row with the most carries a star.
- *
- * The same view is the lower panel while a fight plays and the sheet after it; what it shows is
- * worked out by `tally` in the rules. Every row is a target for the figure's card.
- */
 import { link } from "@sequoia-leaf/kit/card.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { folkName } from "@sequoia-leaf/kit/mark.ts";
@@ -33,7 +23,6 @@ import { headOf } from "./heads.ts";
 
 type Side = 0 | 1;
 
-/** The tab chosen and the party shown on a phone: one choice for every tally, so the sheet opens as the panel was left. */
 export const TV: { measure: Measure; side: Side } = { measure: "damage", side: 0 };
 const views = new Set<TallyView>();
 function choose(measure: Measure | null, side: Side | null): void {
@@ -42,7 +31,6 @@ function choose(measure: Measure | null, side: Side | null): void {
   snd.tap();
   redrawTallies();
 }
-/** Draws every tally again, for the tab and party now chosen. */
 export function redrawTallies(): void {
   for (const v of views) v.redraw();
 }
@@ -55,14 +43,12 @@ const TABS: Readonly<Record<Measure, { label: string; tip: string }>> = {
   },
   healing: { label: "Healing", tip: "Health given back in green, and shields put up in gold, on others or itself." },
 };
-/** The colour of each part of a bar, as a class. */
 const PARTS: Readonly<Record<Measure, readonly string[]>> = {
   damage: ["phys", "magic", "true"],
   tanked: ["took", "kept"],
   healing: ["mend", "ward"],
 };
 
-/** The other party's name as a heading: a regular's in the town's green after the acorn, anyone else's in coral. */
 export const partyName = (party: Pick<Party, "who" | "by">): HTMLElement =>
   regularOf(party) ? folkName(acrossName(party), "k-pix") : el("b", "k-coral", { text: acrossName(party) });
 
@@ -80,22 +66,13 @@ interface Row {
 }
 
 export interface TallyView {
-  /** The whole view: the switch, the tabs and the two parties' rows. */
   readonly el: HTMLElement;
-  /** The tabs and the switch, which a layout may put elsewhere. */
   readonly tabs: HTMLElement;
   readonly switcher: HTMLElement;
-  /**
-   * Shows what everyone in a fight did, named as its catalogue has them (`cat`, its setup's); `units`
-   * says who each one is, and `ours` which side is the member's ("You"; the fight on the table's, unless said).
-   */
   show(cat: Catalog, units: readonly Unit[], rows: readonly Did[], ours?: Side): void;
-  /** Names the party across the table. */
   across(party: Pick<Party, "who" | "by">): void;
   redraw(): void;
-  /** Forgets every row, for a fight that is not the one shown. */
   clear(): void;
-  /** Lets the view go for good: it no longer follows the tab chosen. */
   drop(): void;
 }
 
@@ -246,7 +223,6 @@ function playFlip(rows: ReadonlyMap<number, Row>, was: ReadonlyMap<number, numbe
   }
 }
 
-/** A tally view whose rows are targets for the cards `refOf` names. */
 export function tallyView(refOf: (id: number) => string, cls = ""): TallyView {
   const tabs = el("div", "k-tabs tv-tabs", { role: "tablist", "aria-label": "Measure" });
   const tabButtons = new Map<Measure, HTMLElement>();
@@ -347,7 +323,6 @@ export function tallyView(refOf: (id: number) => string, cls = ""): TallyView {
     tabs,
     switcher,
     show(cat, u, d, ours = FV.ours) {
-      // Each named as the fight's catalogue has it, a banner's member by their own name.
       units = u.map((x) => ({ ...x, side: x.side === ours ? 0 : 1, name: nameOf(cat, x.kind) }));
       did = d;
       redraw();

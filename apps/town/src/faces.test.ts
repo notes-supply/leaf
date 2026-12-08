@@ -36,7 +36,6 @@ describe("faces and door defer queue", () => {
     classes.delete("inside");
     flushOutsideDoor();
     expect(ran).toEqual(["town", "deferred-1", "deferred-2"]);
-    // Second flush is a no-op.
     flushOutsideDoor();
     expect(ran).toEqual(["town", "deferred-1", "deferred-2"]);
   });

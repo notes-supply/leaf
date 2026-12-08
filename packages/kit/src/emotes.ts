@@ -1,21 +1,11 @@
-/**
- * The emotes a player can make where others see it (core's `ACTS`, kind `emote`), each as a small
- * pixel picture: a wave, a cheer, a laugh and a heart. The same pictures are the kit's icons
- * (`tools/frames.ts` draws them into the stylesheet) and, drawn on a canvas, what floats up from
- * somebody who makes one (`emotePicture`).
- */
-
 import { CORAL, CREAM, GOLD, INK } from "./palette.ts";
 import { bitmap, outlined } from "./pix.ts";
 
-/** The emotes a player picks from, in the order they are offered. */
 export const EMOTES = ["wave", "cheer", "laugh", "heart"] as const;
 export type Emote = (typeof EMOTES)[number];
 
-/** Whether a word is one of the emotes. */
 export const isEmote = (v: string): v is Emote => EMOTES.some((e) => e === v);
 
-/** Each emote, as rows of letters (the colours in `EMOTE_PAL`, the kit's icon letters). */
 export const EMOTE_ART: Readonly<Record<Emote, readonly string[]>> = {
   wave: [
     "....w.w.w...",
@@ -66,7 +56,6 @@ export const EMOTE_ART: Readonly<Record<Emote, readonly string[]>> = {
   ],
 };
 
-/** The colours the emotes are drawn in, by letter: the same as the kit's icons. */
 export const EMOTE_PAL: Readonly<Record<string, string>> = {
   k: INK,
   w: CREAM,
@@ -76,7 +65,6 @@ export const EMOTE_PAL: Readonly<Record<string, string>> = {
 };
 
 const pictures = new Map<Emote, HTMLCanvasElement>();
-/** An emote as a small picture with its dark edge, for a canvas, one of its pixels to each of the scene's. Made once. */
 export function emotePicture(e: Emote): HTMLCanvasElement {
   let p = pictures.get(e);
   if (!p) {

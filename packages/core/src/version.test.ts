@@ -5,11 +5,6 @@ import { join } from "node:path";
 import { GAME_IDS, type GameId } from "./play.ts";
 import { RULES_ENTRY, rulesModules, rulesVersion, rulesVersions } from "./version.ts";
 
-/**
- * A repository of a few files: the raid's rules, which take names from core's index (one made in a
- * module of its own, one passed on from everything of another, one only a type), and pass on a name
- * of a page's; core's index, passing on names of modules the raid's rules do not use too.
- */
 function repository(changes: Record<string, string> = {}): (path: string) => string | null {
   const files: Record<string, string> = {
     [RULES_ENTRY.raid.path]: [
@@ -78,7 +73,6 @@ describe("the version of a game's rules", () => {
   });
 });
 
-/** The repository as it is, from its root. */
 const ROOT = join(import.meta.dir, "..", "..", "..");
 const asItIs = (path: string): string | null => {
   try {
@@ -87,14 +81,12 @@ const asItIs = (path: string): string | null => {
     return null;
   }
 };
-/** The repository with one file changed: a line added to it. */
 const withChange =
   (changedPath: string) =>
   (path: string): string | null => {
     const text = asItIs(path);
     return path === changedPath && text !== null ? `${text}\nexport const changedForTheTest = 1;\n` : text;
   };
-/** The games whose version a change to a file changes. */
 const moved = (path: string): GameId[] => {
   const before = rulesVersions(asItIs);
   const after = rulesVersions(withChange(path));

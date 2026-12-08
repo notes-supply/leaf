@@ -1,10 +1,3 @@
-/**
- * Cache and frame-budgeted runner for whole-fight resolution on the page.
- *
- * Prechecking a fight before `go({ e: "sit" | "watch" })` and remembering a played fight's final
- * state and events avoids blocking the main thread for 30-70 ms in `playsAsKept`, `againOf`,
- * `skipFight`, or `fightsheet.played`. Pure unit tests bypass this cache and remain synchronous.
- */
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import {
   type Did,
@@ -20,7 +13,6 @@ import {
 
 import { nextTick } from "./gpu.ts";
 
-/** A fight resolved to completion, kept for `playsAsKept`, `againOf`, and `fightsheet`. */
 export interface PlayedFight {
   readonly key: string;
   readonly setup: FightSetup;
@@ -30,7 +22,6 @@ export interface PlayedFight {
   tallied?: readonly Did[];
 }
 
-/** Returns the cached `tally` rows for a completed fight, computing them once on first read. */
 export function tallyOfPlayed(p: PlayedFight): readonly Did[] {
   p.tallied ??= tally(
     p.events,
@@ -48,7 +39,6 @@ const cache = {
   pending: new WeakMap<FightSetup, Promise<PlayedFight>>(),
 };
 
-/** Looks up a previously resolved fight by object identity first, then by serialised setup. */
 export function cachedPlayed(setup: FightSetup): PlayedFight | null {
   const direct = cache.byRef.get(setup);
   if (direct) return direct;
@@ -62,17 +52,14 @@ export function cachedPlayed(setup: FightSetup): PlayedFight | null {
   return null;
 }
 
-/** Cached `FightSummary` for a setup if already resolved on this page, else null. */
 export const cachedSummary = (setup: FightSetup): FightSummary | null => cachedPlayed(setup)?.summary ?? null;
 
-/** Checks whether two fight summaries match in the exact fields `playsAsKept` verifies. */
 export const matchesSummary = (here: FightSummary, kept: FightSummary): boolean =>
   here.result === kept.result &&
   here.ticks === kept.ticks &&
   here.standing[0] === kept.standing[0] &&
   here.standing[1] === kept.standing[1];
 
-/** Stores a completed fight and its events under both object identity and setup key. */
 export function rememberPlayed(setup: FightSetup, fight: Fight, events: readonly FightEvent[]): PlayedFight {
   const existing = cache.byRef.get(setup);
   if (existing) return existing;
@@ -88,7 +75,6 @@ export function rememberPlayed(setup: FightSetup, fight: Fight, events: readonly
   return entry;
 }
 
-/** Resolves a fight in <= 4 ms slices so main-thread paints and input stay smooth even at 4x throttle. */
 export function precheckFight(setup: FightSetup, life: Scope): Promise<PlayedFight> {
   const hit = cachedPlayed(setup);
   if (hit) return Promise.resolve(hit);

@@ -148,9 +148,7 @@ describe("pending fight precheck cancellation", () => {
     sitDown("main");
     expect(S.screen.at).toBe("plan");
 
-    // Trigger "Set out" — ask({ do: "fight" }) returns an uncached fight, then sitPrepared awaits precheckFight.
     const settingOut = setOut();
-    // Wait until the fight command lands on S.run, while precheckFight is still awaiting its next slice/microtask.
     while (!S.run || !foughtOf(S.run)) {
       // oxlint-disable-next-line no-await-in-loop -- spinning microtasks until ask() resolves before precheck completes
       await Promise.resolve();
@@ -167,7 +165,6 @@ describe("pending fight precheck cancellation", () => {
     installTestDom();
     const { toFront, watchAgain } = await import("./flow.ts");
     const fake = fakeSoloLeaf(202);
-    // Advance one full room on the server so run.last is an uncached FightSetup.
     expect(typeof fake.apply({ do: "start", trail: 0 })).not.toBe("string");
     expect(typeof fake.apply({ do: "choose", option: 0 })).not.toBe("string");
     expect(typeof fake.apply({ do: "fight" })).not.toBe("string");
@@ -178,13 +175,11 @@ describe("pending fight precheck cancellation", () => {
     expect(S.screen.at).toBe("front");
     expect(S.run?.last).not.toBeNull();
 
-    // Start watchAgain on main, then immediately step back via toFront().
     watchAgain("main");
     toFront();
     await Bun.sleep(25);
     expect(S.screen.at).toBe("front");
 
-    // Start watchAgain on a fresh uncached run, then immediately switch selected slot before precheck finishes.
     const fake2 = fakeSoloLeaf(303);
     expect(typeof fake2.apply({ do: "start", trail: 0 })).not.toBe("string");
     expect(typeof fake2.apply({ do: "choose", option: 0 })).not.toBe("string");
@@ -210,7 +205,6 @@ describe("pending fight precheck cancellation", () => {
     const started = command(t, { do: "start" }, call(1000, 78));
     if (!started.ok) throw new Error(started.why);
     t = started.sitting;
-    // Advance until the first fight stage.
     for (let guard = 0; guard < 12 && t.stage.at !== "fight"; guard++) {
       t = advance(t, t.stage.at === "over" ? 0 : t.stage.until);
     }
@@ -239,7 +233,6 @@ describe("pending fight precheck cancellation", () => {
     if (!line) throw new Error("openLine returned null");
     takeUp(line);
 
-    // 1. Enter while on front page (uncached live fight), then immediately press Back (toFront).
     go({ e: "front" });
     enterTable();
     expect(atLiveTable()).toBe(true);
@@ -255,7 +248,6 @@ describe("pending fight precheck cancellation", () => {
     stepBack();
     expect(S.screen.at).toBe("front");
 
-    // 2. Enter a fresh uncached live fight, then advance the sitting out of "fight" before precheck completes.
     let t2 = openSitting(call(0, 99));
     const s2 = command(t2, { do: "start" }, call(1000, 100));
     if (!s2.ok) throw new Error(s2.why);
@@ -270,7 +262,6 @@ describe("pending fight precheck cancellation", () => {
     line.read();
     await Bun.sleep(10);
     enterTable();
-    // Immediately advance sitting to next stage (plan/carousel) and deliver view before precheck settles.
     curSitting = advance(t2, t2.stage.until);
     rev += 1;
     nowMs = curSitting.stage.at === "over" ? nowMs + 10_000 : curSitting.stage.until - 10_000;

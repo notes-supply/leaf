@@ -14,10 +14,8 @@ import type { Moment, Rester, Visitor } from "./guild.ts";
 import { prepare, unprepare } from "./live.ts";
 import type * as Visitors from "./visitors.ts";
 
-/** Noon, by Leaf's clock. */
 const T0 = Date.UTC(2026, 10, 25, 12);
 
-/** The town's members as the page draws them, with the guild saying what a test has it say. */
 let world: Standin | null = null;
 let town: { guild: typeof Guild.guild; visitors: typeof Visitors; events: typeof Events } | null = null;
 let visiting: Visitor[] = [];
@@ -26,7 +24,6 @@ let moments: Moment[] = [];
 let live = new Set<string>();
 
 beforeAll(async () => {
-  // No page here: a blank canvas, and a skin that never loads.
   blankCanvas();
   world = standin({
     "GET /v1/game/hello": HELLO,
@@ -42,7 +39,6 @@ beforeAll(async () => {
   guild.deeds = () => ({ moments, day: { from: 0, party: 0, war: 0 } });
   town = { guild, visitors: await import("./visitors.ts"), events: await import("./events.ts") };
   town.visitors.followLive({ ids: () => live, actor: () => null });
-  // Whoever is drawn stands on the town's ground, for whether a seat is free.
   peopleOn(TOWN, () => G.visitors);
 });
 
@@ -54,7 +50,7 @@ afterAll(() => {
   noCanvas();
 });
 
-/** How long a fade takes, in seconds, and a little more: one step that long puts a fade through. */
+// In seconds.
 const FADED = 0.51;
 
 beforeEach(() => {
@@ -65,13 +61,10 @@ beforeEach(() => {
   G.t = 100;
   G.now = T0;
   G.visitors = [];
-  // Nobody sits anywhere, as far as the town's seats go.
   for (const s of SEATS) s.taken = false;
-  // Whoever an earlier test drew fades out and is taken away.
   step(FADED);
 });
 
-/** A step of the town's members, `dt` seconds on, `awake` being whoever else may sit on its seats; then whoever is in the gateway fades. */
 function step(dt = 0, awake: readonly Actor[] = []): void {
   G.t += dt;
   town?.visitors.stepVisitors(dt, awake);
@@ -82,7 +75,6 @@ const figure = (id: string): Actor => {
   if (!a) throw new Error(`${id} is not drawn`);
   return a;
 };
-/** Somebody gone `ago` milliseconds, or since `seen`, who stays. */
 const rester = (id: string, at: Rester["at"], ago: number, seen = G.now - ago): Rester => ({
   id,
   name: id,
@@ -92,9 +84,7 @@ const rester = (id: string, at: Rester["at"], ago: number, seen = G.now - ago): 
   seen,
   stays: true,
 });
-/** So many people, each named for what they do and their number. */
 const names = (n: number, what: string): string[] => Array.from({ length: n }, (_, i) => `${what}${i}`);
-/** Somebody busy at one of the games, who last did something `ago` milliseconds back. */
 const visitor = (id: string, at: Visitor["at"], ago = 0): Visitor => ({
   id,
   name: id,
@@ -118,7 +108,6 @@ describe("members dozing", () => {
     expect(a.alpha).toBeGreaterThan(0.4);
     step(FADED / 2);
     expect(a.alpha).toBe(1);
-    // Sitting already, not seen to sit down.
     expect(G.t - a.sat).toBeGreaterThan(1);
     expect(a.dozing).toBe(T0 - 3 * 3_600_000);
   });
@@ -166,7 +155,6 @@ describe("members dozing", () => {
     step(FADED / 2);
     const seat = figure("Quillon").seat;
     if (!seat) throw new Error("not on a seat");
-    // A seat for somebody from the Works: by its bench, by the fire, or on the garden bench.
     expect(["works", "fire", "bench"]).toContain(seat.at);
     expect([figure("Quillon").x, figure("Quillon").y, figure("Quillon").alpha]).toEqual([seat.from.x, seat.from.y, 0]);
     step(FADED);
@@ -174,7 +162,6 @@ describe("members dozing", () => {
   });
 
   test("somebody gone who has no seat fades out in their spot and is gone", () => {
-    // Every seat a dozer may have is taken by somebody gone longer.
     resting = SEATS.filter((s) => !s.yours).map((_, i) => rester(`Sleeper${i}`, "town", 3_600_000 + i));
     resting.push(rester("Quillon", "grove", SITS_AFTER - 1000));
     step(FADED);
@@ -192,14 +179,12 @@ describe("at the raid table", () => {
 
   test("somebody playing sits on the stump's free log, nobody dozes on it while they do, and once gone they stay on it", () => {
     visiting = [visitor("Quillon", "table")];
-    // Gone a while from the table, so wanting its log to doze on.
     resting = [rester("Fernhollow", "table", SITS_AFTER + 600_000)];
     step(FADED);
     step(FADED);
     expect(onLog(figure("Quillon"))).toBe(true);
     expect(figure("Quillon").dir).toBe(log.dir);
     expect(onLog(figure("Fernhollow"))).toBe(false);
-    // Gone from the game: still on the log until they doze, and nobody else is put there meanwhile.
     visiting = [];
     resting = [...resting, rester("Quillon", "table", 0)];
     step(FADED);
@@ -254,7 +239,6 @@ describe("nobody drawn here walks", () => {
     const grove = names(3, "Seeker");
     const sleepers = names(14, "Sleeper");
     const party = ["Wanderer0", "Wanderer1", "Wanderer2", works[0] ?? ""];
-    /** Who has left the Works, and when Leaf last saw them. */
     const left = new Map<string, number>();
     const me = makeActor({ name: "Tester", rank: "", level: 1, voice: 1 }, null, 0, 0, true);
     const was = new Map<Actor, { x: number; y: number; alpha: number }>();
@@ -262,9 +246,7 @@ describe("nobody drawn here walks", () => {
       const now = T0 + k * 100;
       G.now = now;
       const s = k / 10;
-      // One of the Works, in two pages at once, is in the town's room for ten seconds in every twenty.
       live = new Set(s % 20 >= 10 ? [works[1] ?? ""] : []);
-      // Three leave the Works a minute in, and two more at four minutes.
       if (k === 600) for (const id of works.slice(5)) left.set(id, now);
       if (k === 2400) for (const id of works.slice(3, 5)) left.set(id, now);
       visiting = [
@@ -272,13 +254,11 @@ describe("nobody drawn here walks", () => {
         ...table.map((id, i) => visitor(id, "table", i === 2 ? 600_000 : 0)),
         ...grove.map((id) => visitor(id, "grove")),
       ];
-      // Sleepers gone for hours, more than there are seats; the one gone longest leaves Leaf's list at five minutes.
       const asleep = s < 300 ? sleepers : sleepers.slice(1);
       resting = [
         ...asleep.map((id, i) => rester(id, "town", 0, T0 - 20 * 3_600_000 + i * 60_000)),
         ...[...left].map(([id, seen]) => rester(id, "works", 0, seen)),
       ];
-      // A raid party is home at two minutes.
       moments = [
         {
           kind: "party",
@@ -288,7 +268,6 @@ describe("nobody drawn here walks", () => {
           at: T0 + 120_000,
         },
       ];
-      // The member sits on a free seat at 150 seconds and gets up at 250.
       if (k === 1500) {
         const free = SEATS.find((seat) => !seat.yours && seatFree(seat, me));
         if (free) sit(me, free);
@@ -304,11 +283,9 @@ describe("nobody drawn here walks", () => {
       }
       for (const id of party.slice(0, 3)) expect(town?.visitors.drawnAs(id)).toBeNull();
     }
-    // In the end, everybody busy is at their spot (but the one in two pages, back from the room just now), and every seat for dozers has a dozer on it.
     const shown = town?.visitors.members() ?? [];
     for (const id of [works[0] ?? "", works[2] ?? "", ...table, ...grove])
       expect(shown.find((m) => m.name === id)).toMatchObject({ alpha: 1, walking: false });
-    // The stump's log is for those from the table, and nobody here left it.
     const dozers = shown.filter((m) => m.dozing);
     expect(dozers.length).toBe(SEATS.filter((seat) => !seat.yours && seat.at !== "table").length);
     expect(dozers.every((m) => m.alpha === 1)).toBe(true);

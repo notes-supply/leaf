@@ -2,11 +2,6 @@ import { expect, test } from "bun:test";
 
 import { Glob } from "bun";
 
-/**
- * A button showing only a picture says nothing to a screen reader unless it is named. In the kit
- * such a button is made by `iconButton`, which cannot make one without a name; on the demo page each
- * has its `aria-label`.
- */
 test("every button in the kit that shows only a picture is made with a name", async () => {
   const dir = import.meta.dir;
   const files = [...new Glob("*.ts").scanSync(dir)].filter((f) => !f.endsWith(".test.ts"));

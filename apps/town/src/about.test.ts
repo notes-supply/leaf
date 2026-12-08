@@ -10,10 +10,6 @@ const NOW = 1_800_000_000_000;
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const ME: InRoom = { id: "me", name: "Tester", rank: "Strategist" };
-/**
- * Somebody on Leaf's list as in the game: there since `NOW` and doing something then (or when `acted`
- * says), in a live room if in town, unless `o` says otherwise.
- */
 const mate = (
   id: string,
   name: string,
@@ -22,7 +18,6 @@ const mate = (
   acted: number | null = NOW,
   o: Partial<Here> = {},
 ): Here => ({ id, name, rank, at, camp: null, live: at === "town" || at === "camp", since: NOW, acted, ...o });
-/** Somebody on Leaf's list as gone, who left at `seen`. */
 const past = (id: string, name: string, at: Place, rank: string | null, seen: number): Gone => ({
   id,
   name,
@@ -31,20 +26,14 @@ const past = (id: string, name: string, at: Place, rank: string | null, seen: nu
   camp: null,
   seen,
 });
-/** Whose camp, by its owner's id, named as Leaf names them. */
 const campOf = (owner: string): { id: string; name: string } => ({
   id: owner,
   name: owner === ME.id ? ME.name : owner.toUpperCase(),
 });
-/** Somebody on Leaf's list at `owner`'s camp (by id); or at a camp Leaf does not say whose. */
 const camper = (id: string, name: string, owner: string | null): Here => ({
   ...mate(id, name, "camp"),
   camp: owner === null ? null : campOf(owner),
 });
-/**
- * Who is about with the member, from the room (or none) and Leaf's lists, by way of where each is;
- * everybody in the room seen doing something just now, but those `idle`.
- */
 function whoIs(o: {
   room: readonly InRoom[] | null;
   present?: readonly Here[];
@@ -63,7 +52,6 @@ function whoIs(o: {
   });
   return whoIsAbout({ me: ME, all, now: NOW });
 }
-/** Each part's title, and each of its rows as "name: line" (with "(you)" for the member). */
 const shown = (a: ReturnType<typeof whoIsAbout>): [string, string[]][] =>
   partsOf(a).map((p) => [p.title, p.rows.map((r) => `${r.name}: ${r.line}${r.you ? " (you)" : ""}`)]);
 
@@ -126,7 +114,6 @@ describe("who is about", () => {
         ],
       ],
     ]);
-    // Seen lately are not in the game now.
     expect(about.count).toBe(1);
     expect(about.alone).toBe(false);
   });
@@ -161,14 +148,7 @@ describe("who is about", () => {
 
   test("the list says where somebody is, for a page in the room with them as for any other, and nobody is in two parts", () => {
     const lists = {
-      present: [
-        // At the Works by Leaf's list, though a page of theirs is in the town's room.
-        mate("b", "Birchwood", "works", "Captain"),
-        // In town by Leaf's list, and not in the room with the member: in town.
-        mate("q", "Quillon", "town"),
-        mate("me", "Tester", "town"),
-      ],
-      // Lists that had somebody twice would still show them once, where they are now.
+      present: [mate("b", "Birchwood", "works", "Captain"), mate("q", "Quillon", "town"), mate("me", "Tester", "town")],
       resting: [past("q", "Quillon", "town", null, NOW - 5 * MIN), past("f", "Fernhollow", "town", null, NOW - MIN)],
     };
     const same: [string, string[]][] = [
@@ -184,7 +164,6 @@ describe("who is about", () => {
   test("a player whose page says the town with no live room is never listed as having just left", () => {
     for (const ago of [61_000, 10 * MIN, 3 * HOUR]) {
       const kira = mate("k", "Kira", "town", "Recruit", null, { live: false, since: NOW - ago });
-      // In the town's room with others, alone in it, or out of it.
       for (const room of [[ME, { id: "b", name: "Birchwood", rank: null }], [ME], null]) {
         const about = whoIs({ room, present: [kira] });
         expect(about.rows.get("k")?.part).toBe("In town");
@@ -257,14 +236,12 @@ describe("who is away", () => {
         mate("b", "Birchwood", "town", null, NOW - 20 * MIN),
         mate("q", "Quillon", "works", null, NOW - 5 * MIN),
         mate("m", "Mossling", "table", "Recruiter", NOW - 5 * MIN + 1),
-        // Nothing heard since they came: counted from then.
         mate("g", "Glimmer", "grove", null, null, { since: NOW - 12 * MIN }),
         mate("n", "Nettle", "works", null, null, { since: NOW - MIN }),
       ],
       idle: ["b", "w"],
     });
     expect(shown(about)).toEqual([
-      // Wrenly, in the room and not on Leaf's list yet: nothing says since when, so nothing is said.
       ["In town", ["Tester: Strategist (you)", "Birchwood: Captain · away for 20 minutes", "Wrenly: "]],
       [
         "Elsewhere",
@@ -276,7 +253,6 @@ describe("who is away", () => {
         ],
       ],
     ]);
-    // Nobody is away without a time.
     expect([...about.rows.values()].filter((r) => /away(?! for )/.test(r.line))).toEqual([]);
   });
 
@@ -377,10 +353,8 @@ describe("who is about, from Leaf's list", () => {
   });
 });
 
-/** The room with the member and these others in it, and who is about with them there. */
 const inRoom = (...others: string[]): InRoom[] => [ME, ...others.map((n) => ({ id: n, name: n, rank: null }))];
 const about = (room: InRoom[], present: Here[] = []): ReturnType<typeof whoIsAbout> => whoIs({ room, present });
-/** Each part's title and its rows' names, with "(gone)" for those no longer in it. */
 const names = (a: ReturnType<typeof whoIsAbout>): [string, string[]][] =>
   partsOf(a).map((p) => [p.title, p.rows.map((r) => `${r.name}${r.gone ? " (gone)" : ""}`)]);
 
@@ -389,7 +363,6 @@ describe("the panel while it stays open", () => {
     const opened = about(inRoom("Birchwood", "Nettlebrook"));
     const arrived = about(inRoom("Birchwood", "Mossling", "Nettlebrook"));
     expect(names(held(opened, arrived))).toEqual([["In town", ["Tester", "Birchwood", "Nettlebrook", "Mossling"]]]);
-    // Opened afresh, it is sorted by name as ever.
     expect(names(arrived)).toEqual([["In town", ["Tester", "Birchwood", "Mossling", "Nettlebrook"]]]);
   });
 
@@ -397,7 +370,6 @@ describe("the panel while it stays open", () => {
     const opened = about(inRoom("Birchwood", "Mossling", "Nettlebrook"));
     const left = held(opened, about(inRoom("Birchwood", "Nettlebrook")));
     expect(names(left)).toEqual([["In town", ["Tester", "Birchwood", "Mossling (gone)", "Nettlebrook"]]]);
-    // Still gone a moment later; and back in the room, they are where they were, and not gone.
     expect(names(held(left, about(inRoom("Nettlebrook"))))).toEqual([
       ["In town", ["Tester", "Birchwood (gone)", "Mossling (gone)", "Nettlebrook"]],
     ]);
@@ -417,7 +389,6 @@ describe("the panel while it stays open", () => {
 
   test("somebody who leaves town stays where they were listed, dimmed, saying how long ago, and is not listed again as seen lately", () => {
     const opened = about(inRoom("Glacade"));
-    // Leaf says they have gone: out of the room, and on its list as gone.
     const left = whoIs({ room: inRoom(), resting: [past("Glacade", "Glacade", "town", GUEST, NOW - 20_000)] });
     expect(names(left)).toEqual([
       ["In town", ["Tester"]],
@@ -426,7 +397,6 @@ describe("the panel while it stays open", () => {
     expect(shown(held(opened, left))).toEqual([
       ["In town", ["Tester: Strategist (you)", `Glacade: ${GUEST} · a moment ago`]],
     ]);
-    // And somebody seen lately who comes back into town stays where they were, saying so.
     const back = held(left, opened);
     expect(shown(back)).toEqual([
       ["In town", ["Tester: Strategist (you)"]],

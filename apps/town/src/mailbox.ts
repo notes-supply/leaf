@@ -1,9 +1,3 @@
-/**
- * The mailbox at the member's own camp: the letters and presents from townsfolk, newest first, and
- * under them its visitors, who likes the camp and who stayed in it this week (`camps.ts`), each
- * with their face, opening their card.
- */
-
 import { el, icon as glyph } from "@sequoia-leaf/kit/dom.ts";
 import { folkName } from "@sequoia-leaf/kit/mark.ts";
 import { fly } from "@sequoia-leaf/kit/pursebar.ts";
@@ -22,19 +16,15 @@ import { button, centre, hammerAt, pic, refreshPanel, when } from "./hud.ts";
 import { doNow, mine, ok, refusal } from "./leaf.ts";
 import { thingSlot } from "./ui.ts";
 
-/** Whoever wrote a letter, if it is one of the town's own: its own picture. */
 function face(name: string): HTMLCanvasElement | null {
   const t = folkNamed(name);
   return t ? pic(folkArt(t).face, 1) : null;
 }
 
-/** A name on a letter: one of the town's own with its mark. */
 const signed = (name: string): HTMLElement =>
   folkNamed(name) ? folkName(name, "k-pix k-grow") : el("b", "k-grow", { text: name });
 
-/** The letters, newest first, each with its present to take; and the button that clears those dealt with. */
 function letters(art: CampArt, list: HTMLElement): () => void {
-  // What had not been read when the box was opened is marked new this once; opening it is reading it.
   const fresh = new Set(
     mine()
       .letters.filter((l) => !l.read)
@@ -69,7 +59,6 @@ function letters(art: CampArt, list: HTMLElement): () => void {
           el("div", "k-read", { text: l.text }),
         );
         if (gift && !l.taken) {
-          // Out of the letter and into the tray: it is seen going to the hammer, which opens it.
           const take = button("sm", [glyph("gift"), "Take it"], (b) => {
             const did = doNow({ do: "takePresent", letter: l.id });
             if (!ok(did)) {
@@ -101,11 +90,9 @@ function letters(art: CampArt, list: HTMLElement): () => void {
   );
 }
 
-/** Somebody's row among the visitors: their face, their name, "Guest" for a guest; it opens their card. */
 const visitorRow = (v: Visitor): HTMLElement =>
   personRow({ id: v.id, name: v.name, line: v.guest ? "Guest" : "", you: false }, faceFor(v.id, v.name, true));
 
-/** The visitors, as Leaf gives them once the box is opened; their faces drawn again in place as they come. */
 function visited(part: HTMLElement): () => void {
   let got: Awaited<ReturnType<typeof visitors>> | undefined;
   void (async () => {
@@ -149,7 +136,6 @@ function visited(part: HTMLElement): () => void {
   };
 }
 
-/** The mailbox's panel: the letters, and under them the visitors. */
 export function mailbox(art: CampArt, body: HTMLElement): () => void {
   const list = el("div", "k-col");
   const part = el("div", "k-col");

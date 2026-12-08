@@ -1,16 +1,3 @@
-/**
- * What abilities leave on the table in a fight, and how figures move for them, beside
- * `fightview.ts`: a zone tints the hexes it holds for as long as it lasts, under the figures, with
- * one line round the whole of it and small marks of its own on each hex, so that zones are told apart
- * without their colour (slime's blobs, a puddle's ripples, dust's specks, ice's glints, snow's
- * drifts); snow is outlined first, then settles under flakes that keep falling; a row Pomp plays to
- * is lit end to end while its fanfare lasts; a telegraph rims the hexes it will land on and fills
- * until it does; a pulled figure is jerked across as a knocked-back one is; a figure channelling
- * holds its cast pose until its last pulse, or until it is stunned.
- *
- * `showMark` is shown every event of the fight first and takes the ones that are its own;
- * `drawFightMarks` draws under the figures, every frame.
- */
 import type { Move } from "@sequoia-leaf/figures/move.ts";
 import { CORAL, CREAM, GOLD, GREEN, PAPER, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
@@ -26,7 +13,6 @@ import { gpuPic } from "./gpu.ts";
 import { FOOT } from "./pawns.ts";
 import { V } from "./stage.ts";
 
-/** A figure as the fight on the table shows it: as much of it as is moved and posed here. */
 interface Body {
   readonly unit: Unit;
   x: number;
@@ -35,24 +21,20 @@ interface Body {
   castUntil: number;
   move: (Move & { under: boolean }) | null;
 }
-/** The fight on the table as `board.ts` keeps it, read as it goes on. */
 interface View {
   readonly fight: Fight | null;
   readonly actors: readonly (Body | undefined)[];
   readonly clock: number;
 }
-/** The events shown here and nowhere else. */
 type Marked =
   Extract<FightEvent, { t: "zone" | "telegraph" | "end" }> | (Extract<FightEvent, { t: "leap" }> & { why: "pull" });
 
-/** Hexes marked by a telegraph, by the fight's clock. */
 interface Telegraph {
   readonly fight: Fight;
   readonly cells: readonly number[];
   readonly t0: number;
   readonly dur: number;
 }
-/** A row of the board lit by a fanfare: its hexes' middles, by the fight's clock. */
 interface Lit {
   readonly fight: Fight;
   readonly at: readonly Pt[];
@@ -62,7 +44,6 @@ const M: {
   view: View | null;
   telegraphs: Telegraph[];
   holds: Map<number, number>;
-  /** The step each hex last became a zone, for snow outlined before it settles. */
   since: Map<number, number>;
   lit: Lit[];
 } = {
@@ -73,14 +54,12 @@ const M: {
   lit: [],
 };
 
-/** A zone's tint (and how strong), the line round it, and its marks on each hex, measured from the hex's middle. */
 interface ZoneLook {
   readonly tint: string;
   readonly alpha: number;
   readonly line: string;
   readonly marks: (g: Ctx, x: number, y: number) => void;
 }
-/** A row of single pixels: `n` of them from `x`, `y`, each `dx`, `dy` on from the last. */
 function dots(g: Ctx, x: number, y: number, n: number, dx: number, dy: number, col: string): void {
   for (let i = 0; i < n; i++) R(g, x + i * dx, y + i * dy, 1, 1, col);
 }
@@ -126,7 +105,6 @@ const ZONE: Readonly<Record<ZoneKind, ZoneLook>> = {
     alpha: 0.14,
     line: dusk(CREAM, 0.3),
     marks: (g, x, y) => {
-      // A drift along the hex's lower edges, and three flakes lying.
       for (let i = 0; i < 4; i++) {
         R(g, x - 8 + i * 2, y + 4 + i, 2, 1, PAPER[2]);
         R(g, x + 6 - i * 2, y + 4 + i, 2, 1, PAPER[2]);
@@ -140,7 +118,6 @@ const ZONE: Readonly<Record<ZoneKind, ZoneLook>> = {
     },
   },
 };
-/** Where dust's five specks lie on a hex. */
 const DUST = [
   [-5, -2],
   [0, -5],
@@ -148,10 +125,8 @@ const DUST = [
   [-2, 3],
   [5, 4],
 ] as const;
-/** Steps snow is only outlined before it begins to settle, and steps it takes to settle. */
 const OUTLINED = 6;
 const SETTLES = 16;
-/** Steps a fanfare's row stays lit (its 4 seconds), and the most flakes falling over all the snow at once. */
 const LIT = 80;
 const FLAKES = 12;
 
@@ -161,7 +136,6 @@ function drawHex(g: Ctx, pic: HTMLCanvasElement, cell: number, alpha: number): v
   g.drawImage(gpuPic(pic), V.bx + at.x - HEX_W / 2, V.by + at.y - HEX_H / 2);
 }
 
-/** The line round each zone, a picture the board's size, by its kind and hexes: a zone changes only when it spreads or dries. */
 const LINES = new Map<string, HTMLCanvasElement>();
 function lineFor(kind: ZoneKind, shown: readonly number[]): HTMLCanvasElement {
   const key = `${kind} ${shown.join(",")}`;
@@ -174,7 +148,6 @@ function lineFor(kind: ZoneKind, shown: readonly number[]): HTMLCanvasElement {
   return line;
 }
 
-/** Flakes falling onto the snow, each a pixel, drifting as they fall, by the clock alone: never more than `FLAKES` at once. */
 function flakes(g: Ctx, cells: readonly number[], c: number): void {
   g.globalAlpha = 1;
   const n = Math.min(FLAKES, cells.length * 2);
@@ -188,7 +161,6 @@ function flakes(g: Ctx, cells: readonly number[], c: number): void {
   }
 }
 
-/** Lights the row of the board a spot (someone's feet, in board pixels) stands in, end to end, while a fanfare lasts. */
 export function lightRow(from: Pt): void {
   const view = M.view;
   const f = view?.fight;
@@ -205,7 +177,6 @@ export function lightRow(from: Pt): void {
   M.lit.push({ fight: f, at, t0: view.clock });
 }
 
-/** Jerked a hex toward whoever pulled it, as a figure knocked back is pushed. */
 function pulled(view: View, id: number, to: number): void {
   const a = view.actors[id];
   if (!a) return;
@@ -216,12 +187,10 @@ function pulled(view: View, id: number, to: number): void {
   burst(a.x, a.y - 4, 6, [CREAM, STONE[3]], { speed: 30, ttl: 0.3 });
 }
 
-/** A figure that begins channelling holds its cast pose until its last pulse has landed. */
 function hold(view: View, ev: Extract<FightEvent, { t: "cast" }>): void {
   if (ev.pulses !== undefined && ev.every !== undefined)
     M.holds.set(ev.id, view.clock + (ev.pulses - 1) * ev.every + 6);
 }
-/** Stunned, it stops channelling. */
 function unhold(view: View, ev: Extract<FightEvent, { t: "status" }>): void {
   if (ev.status !== "stun" || !ev.on) return;
   M.holds.delete(ev.id);
@@ -230,7 +199,6 @@ function unhold(view: View, ev: Extract<FightEvent, { t: "status" }>): void {
 }
 const OWN: ReadonlySet<FightEvent["t"]> = new Set(["zone", "telegraph", "end"]);
 
-/** Shows an event of the fight if it is one of these, and says whether it was. */
 export function showMark(ev: FightEvent, view: View): ev is Marked {
   M.view = view;
   const f = view.fight;
@@ -248,7 +216,6 @@ export function showMark(ev: FightEvent, view: View): ev is Marked {
   return OWN.has(ev.t) || (ev.t === "leap" && ev.why === "pull");
 }
 
-/** Zones and telegraphs on the board, under the figures; and figures channelling kept in their cast pose. */
 export function drawFightMarks(g: Ctx): void {
   const view = M.view;
   const f = view?.fight;
@@ -281,11 +248,6 @@ export function drawFightMarks(g: Ctx): void {
   g.globalAlpha = 1;
 }
 
-/**
- * The zones on the board, kind by kind: the tint over each of their hexes, the line round the whole
- * of each kind, its marks on every hex. Snow is only its line at first; each hex's tint and marks
- * settle in after.
- */
 function drawZones(g: Ctx, f: Fight, c: number): void {
   const by = new Map<ZoneKind, number[]>();
   f.zones.forEach((z, cell) => {
@@ -299,7 +261,6 @@ function drawZones(g: Ctx, f: Fight, c: number): void {
   }
 }
 
-/** A zone of a kind on hexes as the board shows them, the board's corner at (`ox`, `oy`): how settled each is, by its place in `shown`. */
 export function drawZone(
   g: Ctx,
   kind: ZoneKind,

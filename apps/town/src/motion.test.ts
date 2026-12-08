@@ -99,7 +99,6 @@ describe("what the member's figure tells the room", () => {
     const s = socket(world, 0);
     s.open();
     s.says(welcome(1, world.standin.clock.now, [me(1)]));
-    // Walking up to the Works' door; then out of its doorway again, at the threshold, from the dark.
     room.move(stepOf(figure({ x: 373, y: 127, dir: 3 }), { x: 373, y: 127 }, DT));
     const out = figure({ x: 373, y: 121, dir: 0, moving: true });
     room.move(stepOf(out, null, DT), true);
@@ -140,10 +139,8 @@ describe("somebody else, drawn from what the room says", () => {
     follow(f, at(10, 10), DT);
     follow(f, walking(12, 10), 0.5);
     expect([f.moving, f.walked]).toEqual([true, 32]);
-    // Put further along without the moving flag: drawn there, legs still.
     follow(f, at(40, 10), 0.5);
     expect([f.x, f.moving, f.walked]).toEqual([40, false, 32]);
-    // Moving with no speed said: the legs keep up with how far they went.
     follow(f, walking(43, 14, { vx: 0 }), DT);
     expect(f.walked).toBe(37);
   });
@@ -188,8 +185,6 @@ describe("somebody else, drawn from what the room says", () => {
   });
 });
 
-// ---------- in the room, against a stand-in for Leaf ----------
-
 const ALICE: LiveMember = { id: 2, player: "alice-uuid", name: "Alice", rank: "captain", guest: false };
 const BOB: LiveMember = { id: 3, player: "bob-uuid", name: "Bob", rank: null, guest: true };
 const me = (id: number): LiveMember => ({
@@ -211,7 +206,6 @@ afterEach(() => {
   forgetLedger();
 });
 
-/** A live game, as Tester, whose live connections the test plays Leaf's side of. */
 async function live(signedOut = { yes: false }): Promise<{ standin: Standin; sockets: FakeSocket[] }> {
   const world = standin({
     "GET /v1/game/hello": HELLO,
@@ -229,7 +223,6 @@ const socket = (world: { sockets: FakeSocket[] }, i: number): FakeSocket => {
   return s;
 };
 
-/** The town's company in a room: everybody heard of, and every emote and status heard. */
 async function inTown(signedOut = { yes: false }) {
   const world = await live(signedOut);
   const emotes: string[] = [];
@@ -258,7 +251,6 @@ describe("everybody else in the room", () => {
     s.says({ t: "left", id: 3 });
     expect(company.byId(3)).toBeUndefined();
 
-    // A new connection: Leaf numbers the member and Alice afresh. She is the same figure.
     const alice = company.all()[0];
     s.says(welcome(4, now, [{ ...ALICE, id: 1 }, me(4)]));
     expect(company.all()[0]).toBe(alice);
@@ -269,7 +261,6 @@ describe("everybody else in the room", () => {
   test("are drawn from the room's samples, and those who have gone fade away and are forgotten", async () => {
     const { world, company, room, s, now } = await inTown();
     s.says(welcome(1, now, [me(1), ALICE]));
-    // Each snapshot comes 50 ms after Leaf sent it; by the time the page draws, the moment drawn has passed the second.
     world.standin.clock.now = now + 50;
     s.snapshot(now, [{ id: 2, seq: 1, ...walking(100, 50) }]);
     world.standin.clock.now = now + 150;
@@ -296,13 +287,11 @@ describe("everybody else in the room", () => {
       { id: 3, seq: 1, ...at(80, 80) },
     ]);
     world.standin.clock.now = now + 500;
-    // In sight, and faded in.
     company.step((id) => room.sample(id), DT);
     company.step((id) => room.sample(id), FADE);
     const [alice, bob] = company.all();
     s.drop(CLOSE.restart);
 
-    // Back in the new Leaf before the others: they stand where they were, numbered as nobody.
     await Bun.sleep(700);
     const again = socket(world, 1);
     again.open();
@@ -314,7 +303,6 @@ describe("everybody else in the room", () => {
     ]);
     expect(company.awaited().map((f) => f.who.name)).toEqual(["Alice", "Bob"]);
 
-    // Alice comes back, numbered afresh: the same figure, put where she is now.
     again.says({ t: "joined", member: { ...ALICE, id: 7 } });
     world.standin.clock.now = now + 1200;
     again.snapshot(now + 1000, [{ id: 7, seq: 1, ...at(44, 40) }]);
@@ -324,7 +312,6 @@ describe("everybody else in the room", () => {
     expect(company.all()[0]).toBe(alice);
     expect([alice?.id, alice?.fig.x, alice?.fig.alpha]).toEqual([7, 44, 1]);
 
-    // Bob is not back in five seconds: he goes.
     company.step((id) => room.sample(id), REJOIN_FOR);
     expect(bob?.fig.gone).toBe(true);
     expect(company.awaited()).toEqual([]);
@@ -366,13 +353,11 @@ describe("an emote", () => {
     room.act("emote", "wave");
     expect(s.texts().filter((m) => m.t === "act")).toEqual([{ t: "act", kind: "emote", arg: "wave" }]);
 
-    // Alice is drawn; Bob has not moved yet, so there is nobody to see hop.
     s.snapshot(now - 100, [{ id: 2, seq: 1, ...at(40, 40) }]);
     company.step((id) => room.sample(id), DT);
     company.step((id) => room.sample(id), DT);
     s.says({ t: "act", id: 2, kind: "emote", arg: "cheer" });
     s.says({ t: "act", id: 3, kind: "emote", arg: "laugh" });
-    // Only the town's four emotes are anybody's to see here.
     s.says({ t: "act", id: 2, kind: "emote", arg: "crab" });
     s.says({ t: "act", id: 2, kind: "point", arg: "heart" });
 
@@ -384,9 +369,7 @@ describe("an emote", () => {
     s.says(welcome(1, now, [me(1), ALICE]));
     room.act("touch", "post:174,110");
     expect(s.texts().filter((m) => m.t === "act")).toEqual([{ t: "act", kind: "touch", arg: "post:174,110" }]);
-    // Heard before Alice is drawn: a touch needs nobody to see hop.
     s.says({ t: "act", id: 2, kind: "touch", arg: "crab:3" });
-    // From nobody in the room: nothing.
     s.says({ t: "act", id: 9, kind: "touch", arg: "roll" });
     expect(emotes).toEqual(["a touch on crab:3"]);
   });
@@ -400,7 +383,6 @@ describe("the connection, shown", () => {
     s.says(welcome(1, now, [me(1)]));
     expect(shown()).toBe("none");
     s.drop();
-    // A blip is not announced.
     expect(shown()).toBe("none");
     clock.now += QUIET_FOR - 1;
     expect(shown()).toBe("none");
@@ -412,7 +394,6 @@ describe("the connection, shown", () => {
     expect(shown()).toBe("reconnecting");
     again.says(welcome(1, clock.now, [me(1)]));
     expect(shown()).toBe("none");
-    // Stepping out of the room on purpose is no drop: nothing is announced, however long.
     room.go(null);
     clock.now += 60_000;
     expect(shown()).toBe("none");
@@ -446,7 +427,6 @@ describe("the room for the place on the stage", () => {
     expect(liveAt("camp", theirs)).toEqual({ at: "room", room: campRoom(theirs) });
     expect(liveAt("grove", mine)).toEqual({ at: "away" });
     expect(liveAt(null, mine)).toEqual({ at: "shut" });
-    // A camp of nobody the page can name is no room.
     expect(liveAt("camp", "")).toEqual({ at: "away" });
     expect(sameLive(liveAt("camp", mine), liveAt("camp", mine))).toBe(true);
     expect(sameLive(liveAt("camp", mine), liveAt("camp", theirs))).toBe(false);
@@ -470,7 +450,6 @@ describe("the room for the place on the stage", () => {
     };
     into("town", [me(1), ALICE]);
     go("camp", mine);
-    // Alice is in town: heard after the page has left it, she is nobody here.
     s.says({ t: "joined", member: BOB });
     into(campRoom(mine), [me(1), BOB]);
     go("camp", theirs);

@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { aheadUntil, HOVER_MS, IDLE_MS, paced, REST_FPS, ScreenPace } from "./pace.ts";
 import { scope } from "./scope.ts";
 
-/** The screen's frames, by hand: `draw(t)` draws the one asked for, at `t`. */
 const frames = new Map<number, (t: number) => void>();
 let asked = 0;
 beforeEach(() => {
@@ -27,7 +26,6 @@ afterEach(() => {
   Reflect.deleteProperty(globalThis, "cancelAnimationFrame");
 });
 
-/** A page with a hand-set clock and focus, its loop, and the steps its frames were given. */
 function rig(focused: boolean) {
   const page = { target: new EventTarget(), focused: () => state.focused, now: () => state.t };
   const state = { t: 1000, focused };
@@ -42,12 +40,10 @@ function rig(focused: boolean) {
     },
     page,
   );
-  /** Moves the clock on. */
   const wait = (ms: number): void => {
     state.t += ms;
     jest.advanceTimersByTime(ms);
   };
-  /** Moves the clock on and draws the frame asked for then, if there is one. */
   const draw = (ms: number): boolean => {
     wait(ms);
     const [id, fn] = [...frames][0] ?? [];
@@ -72,7 +68,6 @@ describe("a game's frames", () => {
     const r = rig(false);
     r.loop.wake();
     r.draw(HOVER_MS);
-    // Resting, nothing is asked of the screen until just before the rest is over; then its next frame.
     r.wait(1000 / REST_FPS - 8 - 1);
     expect(frames.size).toBe(0);
     r.wait(1);
@@ -111,11 +106,9 @@ describe("a game's frames", () => {
     r.loop.watch(() => watch.on);
     r.loop.wake();
     for (let t = 0; t < IDLE_MS + 60_000; t += 1000) r.draw(1000);
-    // Over: untouched for three minutes now, it rests at once.
     watch.on = false;
     expect(r.draw(1000)).toBe(true);
     expect(r.draw(1)).toBe(false);
-    // Touched, and then two minutes untouched: rests again.
     r.touch("keydown");
     r.draw(1);
     r.draw(IDLE_MS - 2);
@@ -180,7 +173,6 @@ describe("the screen's frame time", () => {
       const pace = new ScreenPace();
       let t = 0;
       for (let k = 0; k < 200; k++) {
-        // A frame in seven runs long (two screen frames), and a stretch of resting frames at 20 a second.
         t += (k % 7 === 6 ? 2 : 1) * (1000 / hz);
         pace.frame(t, true);
       }

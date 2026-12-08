@@ -1,8 +1,3 @@
-/**
- * Every ability, checked against its own sentence. Each test puts the caster on our front line
- * (hex 3,4), stands plain targets where the sentence needs them, fills the caster's mana and steps
- * the clock. Targets have no armour or ward, so the damage that lands is the number in the table.
- */
 import { describe, expect, test } from "bun:test";
 
 import { abilityNumber, type Stars, type UnitKind } from "../content/figures.ts";
@@ -17,7 +12,6 @@ import { slowNow } from "./moves.ts";
 import type { Fight, FightEvent, Unit } from "./types.ts";
 
 const HOME = cellAt(3, 4);
-/** Hexes one, two, three and four away from the caster, straight up the board. */
 const NEAR = cellAt(3, 3);
 const BESIDE = cellAt(2, 3);
 const TWO = cellAt(3, 2);
@@ -26,14 +20,12 @@ const FOUR = cellAt(3, 0);
 
 const n = (kind: UnitKind, name: string, stars: Stars = 1): number => abilityNumber(CAT, kind, name, stars);
 const STARS: readonly Stars[] = [1, 2, 3];
-/** An ability's number at some ability power, as it lands on a target with no armour or ward. */
 const at = (amount: number, power: number): number => Math.round((amount * power) / 100);
 function foeAt(f: Fight, cell: number): Unit {
   const u = f.units.find((o) => o.side === 1 && o.cell === cell);
   if (!u) throw new Error(`nobody of theirs on ${cell}`);
   return u;
 }
-/** The caster with its mana full, facing plain targets on the given hexes. */
 function scene(
   caster: UnitKind,
   foes: readonly number[],
@@ -99,7 +91,6 @@ describe("one-acorn figures", () => {
       const { f, u } = scene("moth", [TWO, THREE, cellAt(6, 0)], { stars });
       u.target = foeAt(f, TWO).id;
       const events = steps(f, 1 + distance(HOME, TWO) * FIGHT.flight + n("moth", "lasts") * HZ);
-      // Drawn round its target, not round the moth.
       expect(only(events, "cast")[0]?.shape).toBe("bolt");
       expect(only(events, "cast")[0]?.cells[0]).toBe(TWO);
       for (const cell of [TWO, THREE]) {
@@ -148,7 +139,6 @@ describe("one-acorn figures", () => {
     for (const stars of STARS) {
       const { f } = scene("finch", [TWO, THREE, cellAt(6, 0)], { stars });
       const target = foeAt(f, TWO);
-      // The first seed fells it.
       target.hp = n("finch", "damage", stars);
       const events = steps(f, 30);
       expect(hitsOn(events, target).length).toBe(1);
@@ -194,7 +184,6 @@ describe("two-acorn figures", () => {
       const crab = still(unitOf(f, "crab7"), 10_000);
       const worm = still(unitOf(f, "worm"), 10_000);
       const sip = n("kettle", "heal", stars);
-      // The crab is the most hurt; once it has had a sip, the worm is.
       crab.hp = 5000;
       worm.hp = 5000 + Math.round(sip / 2);
       const events = steps(f, 2 * HZ);
@@ -259,7 +248,6 @@ describe("two-acorn figures", () => {
       const { f, u } = scene("jay", [TWO, THREE, FOUR], { stars });
       const weak = foeAt(f, THREE);
       weak.hp = 500;
-      // Less health still, but four hexes off.
       foeAt(f, FOUR).hp = 100;
       const plain = speedNow(f, u);
       const events = steps(f, 1);
@@ -322,7 +310,6 @@ describe("three-acorn figures", () => {
     expect(crab.attack).toBe((before[0] ?? 0) + Math.round(crab.attack0 * share));
     expect(kit.attack).toBe((before[1] ?? 0) + Math.round(kit.attack0 * share));
     expect(finch.attack).toBe(before[2] ?? 0);
-    // A Rock is glad of the advice, and still does nothing.
     expect(unitOf(f, "rock").attack).toBe(0);
   });
   test("Cinder Newt: magic damage to every enemy in a cone two hexes deep, three times over a second", () => {
@@ -350,7 +337,6 @@ describe("three-acorn figures", () => {
     const target = foeAt(f, NEAR);
     const behind = foeAt(f, TWO);
     steps(f, 1);
-    // Its target steps round to its side between breaths.
     moveTo(f, target, cellAt(2, 4), "ability");
     const rest = steps(f, n("cindernewt", "lasts") * HZ);
     expect(hitsOn(rest, target).length).toBe(n("cindernewt", "breaths") - 1);
@@ -363,7 +349,6 @@ describe("three-acorn figures", () => {
     steps(f, 1);
     expect(u.casts).toBe(1);
     const cell = u.cell;
-    // It falls after its first breath, and is stood back up where it was before its second.
     hurt(f, u, 1_000_000, "true", "ability", null);
     expect(u.alive).toBe(false);
     expect(getUp(f, u, u.maxHp, "seqwawa")).toBe(true);
@@ -396,7 +381,6 @@ describe("three-acorn figures", () => {
     gnat.hp = 10_000;
     const first = steps(f, 1);
     expect(statusOn(first, rock, "braced")?.ticks).toBe(n("rock", "lasts") * HZ);
-    // It does nothing, pointedly; the gnat goes on attacking it and stubs its toe every time.
     const events = steps(f, 3 * HZ);
     const swings = only(events, "swing");
     const stubbed = only(events, "hit").filter((e) => e.id === gnat.id);
@@ -481,10 +465,8 @@ describe("four-acorn figures", () => {
     for (const stars of STARS) {
       const { f, u } = scene("fogowl", [NEAR, THREE, FOUR], { stars });
       foeAt(f, FOUR).hp = 5000;
-      // A hex nearer than the furthest, with less health: this one.
       const t = foeAt(f, THREE);
       t.hp = 3000;
-      // Less health still, but too near.
       foeAt(f, NEAR).hp = 1000;
       const events = steps(f, 1);
       expect(only(events, "leap")[0]?.id).toBe(u.id);
@@ -507,7 +489,6 @@ describe("four-acorn figures", () => {
       const mark = only(first, "telegraph")[0];
       expect([mark?.id, mark?.cells, mark?.ticks]).toEqual([u.id, path, n("heron", "mark") * HZ]);
       expect(only(first, "hit").length).toBe(0);
-      // One walks off the line before it lands.
       moveTo(f, leaving, cellAt(0, 2), "ability");
       const rest = steps(f, n("heron", "mark") * HZ);
       for (const cell of path.filter((c) => c !== second)) {
@@ -531,7 +512,6 @@ describe("four-acorn figures", () => {
       const near = foeAt(f, NEAR);
       const three = foeAt(f, THREE);
       const events = steps(f, 1);
-      // The one touching it is as near as it can be; the one three hexes off is out of it.
       expect(only(events, "leap").map((l) => [l.id, l.why])).toEqual([[two.id, "pull"]]);
       expect(distance(u.cell, two.cell)).toBe(1);
       expect(u.shield).toBe(n("crab40", "shield", stars));
@@ -645,7 +625,6 @@ describe("the forest's trouble", () => {
   test("Gust: blows its target back and slows it", () => {
     const { f, u } = scene("gust", [TWO]);
     const target = foeAt(f, TWO);
-    // Free to be blown about, but not to wander off before the wind arrives.
     target.rooted = false;
     target.busyUntil = 10_000;
     const events = stepUntil(f, (e) => e.t === "hit");
@@ -741,7 +720,6 @@ describe("the forest's trouble", () => {
       [n("bigcrab", "damage"), "physical"],
     ]);
     expect(hitsOn(events, foeAt(f, THREE)).length).toBe(0);
-    // Roll call.
     u.shield = 0;
     f.out = [];
     hurt(f, u, u.maxHp * 0.6, "true", "item", null);
@@ -750,7 +728,6 @@ describe("the forest's trouble", () => {
     for (const c of called) expect(c.kind).toBe("uncounted");
     hurt(f, u, 10, "true", "item", null);
     expect(f.units.filter((o) => o.kind === "uncounted").length).toBe(n("bigcrab", "crabs"));
-    // Too big to push about: stuns on it last half as long.
     expect(u.steady).toBe(true);
   });
 });
@@ -783,7 +760,6 @@ describe("what an ability says it covers, for whoever draws it", () => {
     expect(cast?.shape).toBe("ring");
     expect(inOrder(cast?.cells ?? [])).toEqual(inOrder([NEAR, ...within(NEAR, 2)]));
     expect(cast?.targets).toEqual([unitOf(f, "mud", 0).id]);
-    // The fall is said before the spores, and the spores before what they did.
     const order = f.out.map((e) => e.t);
     expect(order.indexOf("fall")).toBeLessThan(order.indexOf("cast"));
     expect(order.indexOf("cast")).toBeLessThan(order.lastIndexOf("hit"));
@@ -791,11 +767,8 @@ describe("what an ability says it covers, for whoever draws it", () => {
 });
 
 describe("an ability in flight keeps the strength it was used with", () => {
-  // A Fairy Ring makes its holder's ability power grow the moment its ability is used, before
-  // anything the ability sent has landed: the use it grew after keeps the strength it had.
   const RING: ItemId[] = ["fairyring"];
   const GROW = itemNumber(CAT, "fairyring", "grow");
-  /** The caster's ring went off, and only after that did anything the ability sent arrive. */
   function grewFirst(events: readonly FightEvent[], u: Unit, start: number, arrived: FightEvent["t"]): void {
     const grew = events.findIndex((e) => e.t === "item" && e.id === u.id && e.item === "fairyring");
     expect(grew).toBeGreaterThanOrEqual(0);

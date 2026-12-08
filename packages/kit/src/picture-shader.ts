@@ -1,4 +1,3 @@
-/** The art-resolution program stays on the devices that already use it. */
 export const artVertex = `#version 300 es
 layout(location = 0) in vec4 aBox;
 layout(location = 1) in vec4 aCut;
@@ -28,7 +27,6 @@ void main() {
   colour = texelFetch(uPic, ivec2(vCut), 0) * vTint * cover;
 }`;
 
-/** The atlas and sheets use the same four corners, with one box and tint per instance. */
 export const pictureVertex = `#version 300 es
 precision highp float;
 precision highp int;

@@ -17,7 +17,6 @@ describe("the looks of the table", () => {
     }
     looks.owned.push("gingham");
     expect(owns(looks, "cloth", "gingham")).toBe(true);
-    // A cloth is not a lantern.
     expect(owns(looks, "lantern", "gingham")).toBe(false);
   });
 
@@ -40,7 +39,6 @@ describe("the looks of the table", () => {
     const looks = newLooks();
     expect(looks.place).toBe("clearing");
     expect(wear(looks, "place", "hall")).toBe(false);
-    // Trying it on shows it and changes nothing.
     expect(tryOn(looks, "place", "hall").place).toBe("hall");
     expect(tryOn(looks, "cloth", "hall")).toEqual(looks);
     expect(looks.place).toBe("clearing");

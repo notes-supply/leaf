@@ -6,7 +6,6 @@ import { CALLERS, FOLK, folk } from "@sequoia-leaf/town/folk.ts";
 
 const ROOT = join(import.meta.dir, "..", "..", "..");
 
-/** Every source file of the three games, by its path from the repository's root. */
 function sources(): Map<string, string> {
   const out = new Map<string, string>();
   const walk = (dir: string): void => {
@@ -21,12 +20,6 @@ function sources(): Map<string, string> {
   return out;
 }
 
-/**
- * The files that may draw somebody with the skin figure (`packages/kit/src/skin.ts`), and why: each
- * draws a member and nobody else. The member themself, real members in the game or dozing (and the
- * made-up guild's stand-in members, where there is no server), the drawing of anybody so made, and
- * the art sheet.
- */
 const MEMBERS_ONLY: Readonly<Record<string, string>> = {
   "apps/town/src/townscene.ts": "the member themself",
   "apps/town/src/grovescene.ts": "a pull banner's headliner, a member, in the Grove",
@@ -63,7 +56,6 @@ const MEMBERS_ONLY: Readonly<Record<string, string>> = {
   "apps/works/src/figure/skins.ts": "other players' own skins, kept while they are about",
 };
 
-/** Whether a file takes anything from the skin figure but the name of a facing (`Dir`), which anything that turns uses. */
 function usesSkin(text: string): boolean {
   const taken = [...text.matchAll(/import (?:type )?\{([^}]*)\} from "@sequoia-leaf\/kit\/skin\.ts"/g)].flatMap((m) =>
     (m[1] ?? "").split(",").map(
@@ -83,7 +75,6 @@ describe("the town's own", () => {
     expect(files.size).toBeGreaterThan(50);
     const drawnWithSkins = [...files].filter(([, text]) => usesSkin(text)).map(([path]) => path);
     for (const path of drawnWithSkins) expect(Object.keys(MEMBERS_ONLY)).toContain(path);
-    // How the town's own look and are drawn never touches a skin, in any of the games.
     for (const path of [
       "apps/town/src/folk.ts",
       "apps/town/src/folkart.ts",
@@ -93,7 +84,6 @@ describe("the town's own", () => {
       "apps/battler/src/screen/scene.ts",
     ])
       expect(usesSkin(files.get(path) ?? "skin")).toBe(false);
-    // A figure from a made-up look is only ever made where members are.
     for (const [path, text] of files)
       if (/paintSkin\(/.test(text))
         expect([
@@ -109,7 +99,6 @@ describe("the town's own", () => {
           "apps/works/src/figure/out.ts",
           "apps/works/src/figure/skins.ts",
         ]).toContain(path);
-    // And one of the town's own is only ever made as itself.
     for (const [path, text] of files)
       if (/makeActor\(/.test(text) && !path.endsWith("actors.ts"))
         expect(["apps/town/src/townscene.ts", "apps/town/src/visitors.ts", "apps/town/src/players.ts"]).toContain(path);
@@ -125,7 +114,6 @@ describe("the town's own", () => {
     }
     const names = FOLK.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
-    // Whoever calls at a camp is about the town, or only ever calling; never a keeper away from its post.
     for (const id of CALLERS) expect(folk(id).job === "counter" || typeof folk(id).job === "object").toBe(false);
   });
 

@@ -24,23 +24,10 @@ import { readFight } from "./fought.ts";
 import { decodeTable, encodeTable } from "./game.ts";
 import { decodeSitting, encodeSitting } from "./sitting/keep.ts";
 
-/**
- * Groot, renamed Graid (27 November 2026): in the guild Groot is the Nest of the Grootslangs only,
- * and a graid is any guild raid, which all five of Worm, Moth, Rock, Greg and Orphion are named
- * after. Nothing a player reads says Groot but the Groot Night banner, and what Leaf kept under the
- * old id reads as Graid and is written back so.
- */
-
-/**
- * "Groot" as a word of its own: not in Grootslang, not the Groot Night banner, which is about the
- * Nest, and not a grooter, who raids the Nest (Groot Night's origin, and the Commodore's callers).
- */
 const SAYS_GROOT = /groot(?!slang)(?! night)(?!er)/i;
 
-/** A release's id is its own (`groot`, `groot-night`), never shown, and stays as it is. */
 const RELEASE_IDS = new Set<string>(RELEASES.map((r) => r.id));
 
-/** Every string in a value, however deep. */
 function strings(v: unknown, seen = new Set<unknown>()): string[] {
   if (typeof v === "string") return [v];
   if (typeof v !== "object" || v === null || seen.has(v)) return [];
@@ -65,10 +52,8 @@ const CONTENT = [
   rooms,
   traits,
   wilds,
-  // Every figure, trait, item and boon is in a catalogue: each era's, every release's patch folded in.
   ...RELEASES.map((r) => catalog.catalogAt(eraOf(r.id))),
 ];
-/** The catalogue with every release open: every trait there is. */
 const EVERY = catalog.catalogAt(LAST_ERA);
 
 describe("Groot, renamed Graid", () => {
@@ -105,7 +90,6 @@ describe("Groot, renamed Graid", () => {
   });
 });
 
-/** A row as the goldens keep it (`review/golden/stored`), as far as these tests change it. */
 const stored = (name: string): string =>
   readFileSync(new URL(`../review/golden/stored/${name}`, import.meta.url), "utf8");
 type KeptTable = { almanac: { topped: string[] }; run: { seen: { topped: string[] }; foe: { title: string } } };

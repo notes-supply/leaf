@@ -1,19 +1,8 @@
-/**
- * Penguin Month, the penguins' banner (22 December 2026). A new origin, Huddle, whose figures that
- * start the fight touching share one shield: Dibs, Jet, Flurry, Larp as a third trait, and Yule,
- * the set's own healer, who puts friends in a bubble. Pomp, a gnome with a trumpet, Chorus's fifth.
- * Gnome stays at 2 and 4, with three Gnomes in the set (`RAID-SETS.md`). Sage gains a third step at
- * 6 and Chorus a fourth at 5. A sixth component, the Carving Knife, which turns up only after a boss
- * and makes a class emblem with any other component, or An Extra Chair with a second Knife. LHZ,
- * the guild's strike team, arrives with Yule as its third trait, and the Honorary Badge as its
- * emblem: one LHZ figure turns it on, and two feed each other's casts.
- */
 import { charm, EMBLEM } from "../charms.ts";
 import { type ComponentId, emblem, type ItemSpec, NO_STATS } from "../items.ts";
 import type { Patch } from "../patch.ts";
 import type { TraitId } from "../traits.ts";
 
-/** An emblem the Knife makes with a component: it grants a class and keeps the component's stat. */
 const wooden = (grants: TraitId, name: string, half: readonly [ComponentId, ComponentId], quip: string): ItemSpec => ({
   ...emblem(grants, name, quip),
   made: half,
@@ -22,11 +11,8 @@ const wooden = (grants: TraitId, name: string, half: readonly [ComponentId, Comp
 export const PENGUIN_MONTH: Patch = {
   release: "penguin-month",
   figures: {
-    // Out of normal mode from this release: Hodge, Glorp, Drizzle, Eaves and Dose, each as the figure that
-    // takes its job arrives (Dibs, Jet, Larp, Pomp, and Flurry's seat).
     retire: ["barrowgnome", "glorp", "drizzlefrog", "fogowl", "apothecary"],
     add: {
-      // Shields itself and whoever is most hurt beside it.
       dibs: {
         name: "Dibs",
         tier: 1,
@@ -51,7 +37,6 @@ export const PENGUIN_MONTH: Patch = {
         prize: "Leafkin",
         stands: "touching",
       },
-      // The first Sneak at two acorns.
       jet: {
         name: "Jet",
         tier: 2,
@@ -100,7 +85,6 @@ export const PENGUIN_MONTH: Patch = {
         prize: "Sprite",
         stands: "touching",
       },
-      // The first Sage at four acorns.
       flurry: {
         name: "Flurry",
         tier: 4,
@@ -125,7 +109,6 @@ export const PENGUIN_MONTH: Patch = {
         prize: "Druid",
         stands: "touching",
       },
-      // No penguin: a Gnome, and Chorus's fifth.
       pomp: {
         name: "Pomp",
         tier: 4,
@@ -150,7 +133,6 @@ export const PENGUIN_MONTH: Patch = {
         prize: "Dryad",
         stands: "row",
       },
-      // The set's own: drawn by the set, and on everyone's stall while its banner is open.
       yule: {
         name: "Yule",
         tier: 5,
@@ -163,8 +145,6 @@ export const PENGUIN_MONTH: Patch = {
         range: 4,
         armour: 30,
         ward: 35,
-        // A shorter bar since LHZ, which never fills it at the start: in the five-acorn band, between
-        // Vesta and Greg (`review/swap.ts`).
         mana: [35, 65],
         ability: {
           name: "Bubble Bath",
@@ -181,7 +161,6 @@ export const PENGUIN_MONTH: Patch = {
   },
   traits: {
     add: {
-      // Mana at the start, and at the second step each LHZ's cast feeds the others' (`fight/effects.ts`).
       lhz: {
         name: "LHZ",
         sort: "kin",
@@ -271,7 +250,6 @@ export const PENGUIN_MONTH: Patch = {
       huddlecharm: charm("huddlecharm", "Guild Onesie", "Huddle", "The old uniform. One size."),
       lhzcharm: charm("lhzcharm", "Honorary Badge", "LHZ", "No number. Still counts."),
     },
-    // Two Knives make it: the boon as it was, and a recipe of its own.
     change: { extrachair: { made: ["knife", "knife"] } },
   },
 };

@@ -50,7 +50,6 @@ describe("pawns against Leaf's run", () => {
       [3, { kind: "moth", life: here }],
       [4, { kind: "moth", life: going }],
     ];
-    // The page guessed Emberkit for piece 1; Leaf gave Mossmote. Piece 3 is gone; 4 is finishing its act.
     const pieces = [
       { id: 1, kind: "mossmote" as const },
       { id: 2, kind: "moth" as const },

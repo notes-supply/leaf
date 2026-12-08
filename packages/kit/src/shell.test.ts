@@ -1,4 +1,3 @@
-/** What a game says to the town, as the town reads it (`shell.ts`): leaving, on to a camp, and in by the town's gate. */
 import { describe, expect, test } from "bun:test";
 
 import { readToTown } from "./shell.ts";

@@ -1,4 +1,3 @@
-/** Every item, checked against its own sentence as it plays out in a fight. */
 import { describe, expect, test } from "bun:test";
 
 import { figureIn } from "../content/figures.ts";
@@ -14,7 +13,6 @@ const NEAR = cellAt(3, 3);
 const BESIDE = cellAt(2, 3);
 const num = (id: FinishedId, name: string): number => itemIn(CAT, id).n[name] ?? 0;
 
-/** A Crab #7 holding some items, facing a plain target; it only attacks unless told otherwise. */
 function holder(items: ItemId[], kind: "crab7" | "finch" | "moth" = "crab7"): { f: Fight; u: Unit; target: Unit } {
   const f = fightOf([onCell(kind, 0, HOME, 1, items)], [onCell("mud", 1, NEAR), onCell("mud", 1, BESIDE)]);
   stillSide(f, 1);
@@ -201,7 +199,6 @@ describe("finished items", () => {
     mud.manaFull = 0;
     for (const u of f.units) if (u.side === 0) u.manaFull = 0;
     const hits = only(steps(f, 4 * HZ), "hit").filter((e) => e.id === mud.id);
-    // Two Sneaks' first hits, which would have landed hard on anybody else.
     expect(hits.length).toBeGreaterThan(2);
     expect(hits.some((h) => h.hard)).toBe(false);
     stun(f, mud, 2, null);

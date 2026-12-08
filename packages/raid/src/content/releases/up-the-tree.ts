@@ -1,27 +1,9 @@
-/**
- * Up The Tree (5 January 2027): the four red pandas, the Possum and the woodpecker. A new origin,
- * Canopy, whose figures start the fight up the tree and drop to their seats with a shield and mana:
- * Vi (the dev), Flop, Bhlue (the hacker), Ace and Leetanns, and Unc as a third trait. Leetanns, the
- * banner's headliner, is the set's own red panda with every tool there is, and the only Crafter: a
- * component every third fight it fights. Feather gets two more steps, Slinger a third. A Good Branch
- * is Canopy's emblem.
- *
- * The banner closes on 19 January, where the next release opens (`up-the-tree-ends`, which brings
- * nothing).
- *
- * Vi, Flop and Bhlue are a little stronger than their tier, made for a thinner stall; with the five
- * it retires (`RAID-SETS.md`) the bots still clear the trail within the base's band
- * (`review/balance.ts`, beside it with `era=gaz-stall`). Leetanns is on everyone's
- * stall while its banner is open, so it sits between Vesta and Greg at one star (`review/swap.ts`).
- */
 import type { BoonSpec } from "../boons.ts";
 import { emblem } from "../items.ts";
 import type { Patch } from "../patch.ts";
 
-/** What every emblem adds of its own since Groot Night. */
 const EMBLEM = { health: 10 } as const;
 
-/** A Good Branch, as a charm boon: the emblem, with its health, and the trait it grants. */
 const branch: BoonSpec = {
   name: "A Good Branch",
   sort: "charm",
@@ -35,11 +17,8 @@ const branch: BoonSpec = {
 export const UP_THE_TREE: Patch = {
   release: "up-the-tree",
   figures: {
-    // Out of normal mode from this release: the Grooters after two sets (Peep, Munch, Clutch), Brew, the
-    // last Ember, and Orphion, whose seat Unc takes.
     retire: ["peep", "kettle", "munch", "clutch", "whitefox"],
     add: {
-      // The dev, and an LHZ: gives a cast back to whichever friend cast last.
       vi: {
         name: "Vi",
         tier: 1,
@@ -63,7 +42,6 @@ export const UP_THE_TREE: Patch = {
         quip: "It works on its branch.",
         prize: "Leafkin",
       },
-      // Falls over on purpose, gets up, and everyone near has to hit it.
       flop: {
         name: "Flop",
         tier: 2,
@@ -87,7 +65,6 @@ export const UP_THE_TREE: Patch = {
         quip: "Fine. Completely fine.",
         prize: "Sapling",
       },
-      // The hacker: a shield on its row, and each one's first enemy ability blocked.
       bhlue: {
         name: "Bhlue",
         tier: 3,
@@ -112,7 +89,6 @@ export const UP_THE_TREE: Patch = {
         prize: "Sprite",
         stands: "row",
       },
-      // Its attacks are aces: each card's suit picks its target.
       ace: {
         name: "Ace",
         tier: 4,
@@ -136,7 +112,6 @@ export const UP_THE_TREE: Patch = {
         quip: "Pick a card. It picked you.",
         prize: "Dryad",
       },
-      // The ranged carry at five acorns.
       unc: {
         name: "Unc",
         tier: 5,
@@ -160,7 +135,6 @@ export const UP_THE_TREE: Patch = {
         quip: "Back in its day this was all tree.",
         prize: "Treant",
       },
-      // The headliner, the set's own: every tool there is, in turn.
       leetanns: {
         name: "Leetanns",
         tier: 5,

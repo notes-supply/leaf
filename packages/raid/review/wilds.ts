@@ -2,19 +2,6 @@ import { fondOf, type Habit, planRoom, SENSIBLE } from "@sequoia-leaf/raid/bot.t
 import { catalogAt } from "@sequoia-leaf/raid/content/catalog.ts";
 import { LAST_ERA } from "@sequoia-leaf/raid/content/releases.ts";
 import { ROOM_RULES } from "@sequoia-leaf/raid/content/rules.ts";
-/**
- * The Wilds' rules against a plain wing, with bots of different habits:
- *
- *     bun review/wilds.ts [runs each] [only=<habit>,...] [deepest=<room>]
- *
- * Each run is played in the Wilds by its bot, which picks rules by its own plain rule (`bot.ts`),
- * until it ends or reaches `deepest`. Wherever a rule is to be picked, the wing after it is also
- * played six times more from that same moment, once under each rule, and once under none: rooms
- * won in a wing, each rule's against the plain wing's, is how much the rule helps or hurts that
- * bot (both parties are bound by it, so it should be near nothing). Then how often each rule is
- * offered and picked, and how often it was the better of the two offered; and fights with eleven
- * a side, under Early Dusk and without it: dusk, draws.
- */
 import { CALLINGS, KINS } from "@sequoia-leaf/raid/content/traits.ts";
 import { RULE_IDS, type RuleId, WILDS } from "@sequoia-leaf/raid/content/wilds.ts";
 import { sparAt } from "@sequoia-leaf/raid/endless.ts";
@@ -47,7 +34,6 @@ const HABITS = EVERY.filter((h) => only === undefined || only.includes(h.name));
 const pct = (n: number): string => `${Math.round(n * 100)}%`.padStart(4);
 const pts = (n: number): string => `${n >= 0 ? "+" : ""}${Math.round(n * 100)}`.padStart(4);
 
-/** Fights with eleven or more fielded a side: how many, ended in dusk, ended drawn. */
 interface Eleven {
   fights: number;
   dusk: number;
@@ -63,7 +49,6 @@ const countEleven = (into: Eleven, f: FightSummary): void => {
   if (f.result === "draw") into.draws++;
 };
 
-/** Rooms won and fought in the wing a snapshot is at the start of, under a rule or none. */
 function playWing(snap: Run, rule: RuleId | null, habit: Habit): { won: number; fought: number } {
   const run = structuredClone(snap);
   const pick = picksOf(run)[0];
@@ -175,7 +160,6 @@ for (const [r, o] of offered) {
   );
 }
 
-// Eleven a side: regulars as strong as the deep rooms make them, against each other, under Early Dusk and without.
 const regulars: Record<"dusk" | "plain", Eleven> = {
   dusk: { fights: 0, dusk: 0, draws: 0 },
   plain: { fights: 0, dusk: 0, draws: 0 },

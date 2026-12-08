@@ -36,9 +36,7 @@ const WILDS = wayOn({ id: "wilds" });
 const DEEP = wayOn({ id: "deep" });
 const WILDS_OWN = wayOn({ id: "wilds" }, ROSTER);
 const DEEP_OWN = wayOn({ id: "deep" }, ROSTER);
-/** Every way that can be written: three courses, two pools. */
 const EVERY = [TRAIL_FAIR, TRAIL_OWN, WILDS, DEEP, WILDS_OWN, DEEP_OWN];
-/** A way's lanes at room 5 (4 from 0) and room 17 (16), and its depths. */
 const laneSlots = (way: Way): (string | null)[] => {
   const l = lanes(way);
   return [l.board(4), l.held(16), l.depth("ever"), l.depth("week")];
@@ -73,7 +71,6 @@ describe("everything keyed from a way, pinned as it is stored and sent", () => {
     expect(payKey({ at: "sitting", id: "s-1" }, 2)).toBe("sitting:s-1:seat:2");
   });
   test("what it is written into", () => {
-    // almanac, tally, deepest, levels met
     expect(EVERY.map((way) => Object.values(counts(way)))).toEqual([
       [true, true, false, false],
       [false, false, false, true],
@@ -107,7 +104,6 @@ describe("everything keyed from a way, pinned as it is stored and sent", () => {
     expect(wayOfLogged({ way: "deep", trail: 0 })).toEqual({ course: "deep", trail: 0, pool: "fair" });
     expect(wayOfLogged({ trail: 1 })).toEqual({ course: "trail", trail: 1, pool: "fair" });
     expect(wayOfLogged({ endless: "wilds", trail: 0 })).toEqual({ course: "wilds", trail: 0, pool: "fair" });
-    // A room's line never said its trail.
     expect(wayOfLogged({ own: true, room: 3 })).toEqual({ course: "trail", trail: null, pool: "own" });
     expect(wayOfLogged({ course: "versus", pool: "fair" })).toBeNull();
   });
@@ -139,8 +135,6 @@ describe("whose figures each course offers", () => {
   });
 });
 
-// ---------- old rows ----------
-
 const rows = (shape: string): [string, string][] =>
   readdirSync(STORED)
     .filter((name) => name.startsWith(`${shape}-v`))
@@ -166,8 +160,6 @@ describe("every stored row the goldens keep reads to the way it was", () => {
   });
 });
 
-// ---------- one run of each mode ----------
-
 const NOW = Date.UTC(2026, 10, 28, 12);
 const AWARDS = ["pull:figure:crab7", "pull:figure:greg", "copies:figure:crab7:3"];
 const ctx = (seed: number): Ctx => ({
@@ -179,16 +171,13 @@ const ctx = (seed: number): Ctx => ({
   postcards: {},
 });
 
-/** The keys every line had before ways were logged, and what they said, worked out as the rules then did. */
 function asBefore(way: Way, l: Logged): Readonly<Record<string, unknown>> {
   const { course, pool, tallied, ...rest } = l.data;
   const said: Record<string, unknown> = { ...rest };
-  // A room's line said no trail; the other lines said theirs.
   if (l.kind === LOGGED.raidRoom) delete said.trail;
   expect([course, pool, tallied]).toEqual([wayLogged(way).course, wayLogged(way).pool, counts(way).tally]);
   return said;
 }
-/** What the Tally counted of a line before it read `tallied`: everything but what said `own: true`. */
 const talliedBefore = (l: Logged): TallyStat[] =>
   l.kind === LOGGED.raidRoom
     ? l.data.own === true
@@ -198,10 +187,8 @@ const talliedBefore = (l: Logged): TallyStat[] =>
       ? ["raid_wins"]
       : [];
 
-/** Sets out on a way and plays three rooms as the sensible bot plans them, then walks home: every line logged, every Coin paid. */
 function playOne(start: RaidCommand, slot: "main" | "endless") {
   let t: Table = RAID.create(ctx(1));
-  // Every trail open.
   t.almanac.bosses = [["bigcrab"], ["bigcrab"], []];
   const log: Logged[] = [];
   const notes: RaidNote[] = [];
@@ -229,7 +216,6 @@ function playOne(start: RaidCommand, slot: "main" | "endless") {
   return { log, coins, notes };
 }
 
-/** Today's four modes at a table: how each sets out, its way, and its slot. */
 const MODES: [string, RaidCommand, Way, "main" | "endless"][] = [
   ["a trail, everyone's figures", { do: "start", trail: 1 }, TRAIL_FAIR, "main"],
   [
@@ -258,13 +244,11 @@ describe("a run of each of today's modes pays, records and logs as before", () =
     expect(Object.keys(ended ?? {}).toSorted()).toEqual(
       ["coins", "ended", "rooms_won", "trail", ...Object.keys(old)].toSorted(),
     );
-    // Each fight's record says its way as the first records did, and the way beside it.
     const records = log.filter((l) => l.kind === LOGGED.raidFight).map((l) => l.data);
     expect(records.length).toBeGreaterThan(0);
     const first = way.course.id === "trail" ? (way.figures.pool === "own" ? "own" : "main") : way.course.id;
     for (const r of records)
       expect([r.way, r.course, r.trail, r.pool]).toEqual([first, ...Object.values(wayLogged(way))]);
-    // The Tally counts what it counted, and the Coins are keyed as they were.
     expect(talliedFrom(log)).toEqual(log.flatMap(talliedBefore));
     expect(coins.map((c) => c.key)).toEqual(ended?.coins ? [slot === "main" ? "run:1" : "endless:1"] : []);
   });
@@ -277,7 +261,6 @@ describe("a command retried across a deploy is answered as the older Leaf answer
       const { notes } = playOne(start, slot);
       const ended = notes.find((n) => n.t === "ended");
       if (ended?.t !== "ended") throw new Error("no run ended");
-      // Its run as an older Leaf said it: `trail`, `own` and `endless` in place of `way`.
       const saved = JSON.parse(JSON.stringify({ ...ended, run: runKeptBefore(ended.run) }));
       expect(saved.run.way).toBeUndefined();
       const [read] = readNotes([saved]) ?? [];
@@ -287,9 +270,6 @@ describe("a command retried across a deploy is answered as the older Leaf answer
   );
 });
 
-// ---------- built for the member's own figures in the endless courses ----------
-
-/** A fight won, as a run keeps it. */
 const WON: Parameters<typeof reached>[2] = {
   setup: {
     seed: 1,
@@ -301,7 +281,6 @@ const WON: Parameters<typeof reached>[2] = {
   },
   outcome: { result: "win", ticks: 1, seconds: 1, standing: [1, 0], dusk: false, units: [] },
 };
-/** A table whose endless run on a way has won room 17 (16 from 0) of the Deep Woods' rooms, and is to take it. */
 function wonIn(way: Way): Table {
   const table = must(RAID.create(ctx(1)), { do: "start", course: "deep" });
   const held = table.held.endless;
@@ -313,7 +292,6 @@ function wonIn(way: Way): Table {
 }
 
 describe("the member's own figures on an endless course, not offered yet, are kept apart", () => {
-  // Room 18 (17 from 0) is a sparring room of the cycle, held in the Deep Woods.
   test("a room won in the Deep Woods is held, and written down, in the pool's own lanes and records", () => {
     const fair = { ever: { wilds: 0, deep: 0 }, week: { at: 0, deepest: { wilds: 0, deep: 0 } } };
     const own = structuredClone(fair);

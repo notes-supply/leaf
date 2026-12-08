@@ -1,13 +1,3 @@
-/**
- * The guild's moments, staged in the town: a raid party home puts a lantern in the tree, a war
- * raises the banner, a level or a milestone is a line in the feed and a flourish over whoever it is.
- * Nobody walks in for any of it: whoever of it is drawn in town (the member, a player live, a
- * visitor at one of the games) is pleased where they are. Where everything is at any moment of one
- * follows from the moment's own time by Leaf's clock (the lantern and the banner in `town.ts`), so
- * a page that comes in the middle joins it there; here is only what is heard and seen once, each at
- * its own time (`cue`): the fanfare, the cheer, the feed's line. The town's own cheer along.
- */
-
 import { GOLD } from "@sequoia-leaf/kit/palette.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { clamp } from "@sequoia-leaf/kit/util.ts";
@@ -21,13 +11,10 @@ import { guild, type Happening, type Person } from "./guild.ts";
 import { crownBanner, flown, hangs, landLantern } from "./town.ts";
 import { visitorOf } from "./visitors.ts";
 
-/** The cheers played, for `window.town`. */
 export const cheered: { what: string; at: number }[] = [];
 
-/** Somebody's figure in town, if they have one and are awake: the member's own, a visitor's, another player's. */
 const inTownAs = (p: Person): Actor | null => (p.you ? G.player : visitorOf(p));
 
-/** The town cheers one of the guild's moments, and whoever of it is in town is pleased about it: their hops timed from the cheer (`at`). */
 function cheer(h: Extract<Happening, { at: number }>, at: number): void {
   cheerAll(at);
   for (const p of h.who) {
@@ -38,7 +25,6 @@ function cheer(h: Extract<Happening, { at: number }>, at: number): void {
   if (cheered.length > 20) cheered.shift();
 }
 
-/** A real member reached a level or a milestone: a line in the feed (if it tells it), and a flourish if they are in town. */
 function realNews(who: Person, h: Happening): void {
   guild.say(h, hooks.feed);
   const a = inTownAs(who);
@@ -49,7 +35,6 @@ function realNews(who: Person, h: Happening): void {
   hop(a, 3);
 }
 
-/** One of the guild's moments begins, or is under way: what of it is played once is set for its time. */
 function stage(h: Happening): void {
   if (G.where !== "town") return;
   switch (h.kind) {
@@ -70,7 +55,6 @@ function stage(h: Happening): void {
         guild.say(h, hooks.feed);
         cheer(h, at);
       });
-      // The lantern goes up with a pop, and lands 0.9 seconds on.
       const hang = h.at + HOME.hang;
       cue(hang, () => {
         if (hangs(hang)) sfx.pop();
@@ -85,7 +69,6 @@ function stage(h: Happening): void {
 }
 
 let hearing = false;
-/** The evening begins: from now on the town plays what the guild says is happening. */
 export function beginEvents(): void {
   if (hearing) return;
   hearing = true;
@@ -95,8 +78,6 @@ export function beginEvents(): void {
 export function stepEvents(): void {
   stepLater();
   stepCues();
-  // Whoever is in the gateway is half in the dark beyond it (the member in the Works' doorway, in
-  // the doorway's: the town sets it after). Members visiting never are: they fade by themselves (`visitors.ts`).
   const all = G.player ? [G.player, ...G.folk] : [...G.folk];
   const gate = piece("gate");
   for (const a of all) {

@@ -1,8 +1,3 @@
-/**
- * The guards: the ratchet that holds counts to the base branch's or to a baseline, the import check on a repository of its
- * own, the runs the clone check counts as copied, and the repository's own lint rules, run by oxlint
- * on a file that breaks each.
- */
 import { describe, expect, test } from "bun:test";
 import {
   copyFileSync,
@@ -41,13 +36,11 @@ describe("the ratchet", () => {
     expect(withMoves(base, new Map([["a.ts", "games/a.ts"]]))).toEqual({
       "raw-browser": { "games/a.ts": 3, "b.ts": 1 },
     });
-    // A pair of files is two paths, spaces and all, in order again once moved.
     const pairs = { "apps/a/shared helper.ts": { "apps/b/x.ts": 2 }, "apps/b/y.ts": { "apps/c/z.ts": 1 } };
     expect(withMoves(pairs, new Map([["apps/b/x.ts", "apps/0/x.ts"]]), pairRekey)).toEqual({
       "apps/0/x.ts": { "apps/a/shared helper.ts": 2 },
       "apps/b/y.ts": { "apps/c/z.ts": 1 },
     });
-    // A baseline from before each pair was its two files.
     expect(withMoves({ copied: { "apps/b/x.ts apps/a/y.ts": 4 } }, new Map(), pairRekey)).toEqual({
       "apps/a/y.ts": { "apps/b/x.ts": 4 },
     });
@@ -59,7 +52,6 @@ describe("the ratchet", () => {
   });
 });
 
-/** The lines of a check that counts the lines saying HIT in each `.hit` file, the working tree's as `now`. */
 const COUNTER = [
   'import { readFileSync } from "node:fs";',
   'import { join } from "node:path";',
@@ -73,12 +65,6 @@ const COUNTER = [
   'const now = counted(join(import.meta.dir, "../../.."));',
 ];
 
-/**
- * A repository of its own, with the ratchet and two checks of the lines saying HIT in each `.hit`
- * file: `base.ts` holds them to the base's tree, `baseline.ts` to the baseline `x`. Its main
- * branch has `a.hit` with two, and the baseline `{ hit: { "a.hit": 2 } }`. Runs a check with only
- * the environment it is given, as a developer's machine or GitHub's CI would.
- */
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), "leaf-ratchet-"));
   const tools = join(dir, "packages", "kit", "tools");
@@ -90,20 +76,17 @@ function repo() {
     if (out.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${out.stderr.toString()}`);
     return out.stdout.toString().trim();
   };
-  /** Writes a file of `hits` lines saying HIT, and stages it. */
   const hits = (path: string, n: number): void => {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), "HIT\n".repeat(n));
     git("add", "-A");
   };
   const baselineFile = join(tools, "baseline", "x.json");
-  /** Writes the baseline, and stages it. */
   const baseline = (counts: object): void => {
     writeFileSync(baselineFile, JSON.stringify(counts));
     git("add", "-A");
   };
   mkdirSync(join(tools, "baseline"), { recursive: true });
-  // Where a file is moved to.
   mkdirSync(join(dir, "games"));
   copyFileSync(join(import.meta.dir, "ratchet.ts"), join(tools, "ratchet.ts"));
   const holdBase = 'process.exit((await holdToBase("x", now, counted)) ? 0 : 1);';
@@ -114,7 +97,6 @@ function repo() {
   hits("a.hit", 2);
   baseline({ hit: { "a.hit": 2 } });
   git("commit", "-qm", "two");
-  /** Runs a check, with `args`, in an environment of only `env`: says whether it passed, and what it said. */
   const check = (which: string, env: Record<string, string> = {}, args: string[] = []): [boolean, string] => {
     const out = Bun.spawnSync([process.execPath, join(tools, `${which}.ts`), ...args], {
       cwd: dir,
@@ -133,7 +115,6 @@ describe("the ratchet held to the base branch's tree", () => {
     const r = repo();
     try {
       r.git("update-ref", "refs/remotes/origin/main", "main");
-      // On main itself, held to itself.
       expect(r.check("base")[0]).toBe(true);
       r.git("checkout", "-qb", "change");
       r.hits("a.hit", 1);
@@ -143,7 +124,6 @@ describe("the ratchet held to the base branch's tree", () => {
       r.hits("a.hit", 2);
       r.git("mv", "a.hit", "games/a.hit");
       expect(r.check("base")[0]).toBe(true);
-      // Committed, and moved again: held to the base all the same.
       r.git("commit", "-qm", "moved");
       r.git("mv", "games/a.hit", "games/b.hit");
       expect(r.check("base")[0]).toBe(true);
@@ -164,7 +144,6 @@ describe("the ratchet held to the base branch's tree", () => {
       r.git("merge", "-q", "--no-ff", "-m", "merge", "change");
       const pull = { GITHUB_ACTIONS: "true", GITHUB_BASE_REF: "main" };
       expect(r.check("base", pull)).toEqual([false, expect.stringContaining("more: hit a.hit, 3 (was 2)")]);
-      // No origin/main here, and not a pull request's run: nothing to hold the counts to.
       expect(r.check("base")).toEqual([false, expect.stringContaining("git fetch origin main")]);
     } finally {
       r.done();
@@ -197,7 +176,6 @@ describe("the ratchet held to a baseline", () => {
   test("what reached main past the baseline fails the next change, though its base has it", () => {
     const r = repo();
     try {
-      // Two changes that each passed, together: a hit the baseline never had.
       r.hits("d.hit", 1);
       r.git("commit", "-qm", "both");
       r.git("update-ref", "refs/remotes/origin/main", "main");
@@ -220,7 +198,6 @@ describe("the ratchet held to a baseline", () => {
       expect(r.read()).toEqual({ hit: { "games/a.hit": 2 } });
       r.git("add", "-A");
       expect(r.check("baseline")[0]).toBe(true);
-      // Landed on main, the next change is held to it.
       r.git("commit", "-qm", "moved");
       r.git("update-ref", "refs/remotes/origin/main", "move");
       r.git("checkout", "-qb", "next");
@@ -245,7 +222,6 @@ describe("the import check's loops", () => {
   });
 });
 
-/** A repository of its own, of `files` (path to text), with `node_modules` linked to the packages named in `links`. */
 function fixture(files: Record<string, string>, links: Record<string, string>): { at: string; done: () => void } {
   const at = mkdtempSync(join(tmpdir(), "leaf-imports-"));
   for (const [path, text] of Object.entries(files)) {
@@ -261,7 +237,6 @@ function fixture(files: Record<string, string>, links: Record<string, string>): 
 
 const project = (include: string): string =>
   JSON.stringify({ extends: "../../tsconfig.base.json", include: [include] });
-/** A base for the projects, with `lib`, that passes TypeScript as the repository's does. */
 const base = (lib: readonly string[]): string =>
   JSON.stringify({
     compilerOptions: {
@@ -278,7 +253,6 @@ describe("the import check, on what Bun builds and checks", () => {
   test("finds review code reached through other files, resolved as the build resolves it, types imported in code, and the DOM a rule package inherits", async () => {
     const { at, done } = fixture(
       {
-        // Every project has the DOM from the base, the rules' too.
         "tsconfig.base.json": base(["ES2024", "DOM"]),
         "apps/api/src/main.ts": "console.log(0);\n",
         "apps/town/tsconfig.json": project("src"),
@@ -334,7 +308,6 @@ describe("the import check, on what Bun builds and checks", () => {
           'import { tour } from "./review.ts";\nimport { play } from "../../../packages/raid/src/index.ts";\nconsole.log(tour, play);\n',
         "apps/town/src/review.ts": 'import { step } from "../review/step.ts";\nexport const tour = step;\n',
         "apps/town/review/step.ts": "export const step = 1;\n",
-        // Works ships review code through the barrel the town already reaches it by.
         "apps/works/index.html": '<script type="module" src="./src/init.ts"></script>',
         "apps/works/src/init.ts": 'import { play } from "../../../packages/raid/src/index.ts";\nconsole.log(play);\n',
         "packages/raid/src/index.ts": 'export { bot as play } from "../review/bot.ts";\n',
@@ -414,10 +387,8 @@ describe("the clone check", () => {
     expect(code(`${names}\nconst a = 1;`)).toEqual(["const", "a", "=", "1", ";"]);
     const dynamic = 'const m = import("./m.ts"); const d = import.meta.dir;';
     expect(code(dynamic)).toEqual(tokens(dynamic));
-    // A class field named `import` is code, with its initializer.
     const field = "class Task { done = false; import = runTask(); }";
     expect(code(field)).toEqual(tokens(field));
-    // Every form of a static import is left out.
     const forms = [
       'import "./side.ts";',
       'import * as all from "./all.ts";',
@@ -453,7 +424,6 @@ describe("the clone check", () => {
   });
 });
 
-/** What the repository's own rules, and the restricted imports, say of `lines`, as oxlint finds it: each hit's line and rule. */
 function linted(lines: readonly string[]): string[] {
   const dir = mkdtempSync(join(tmpdir(), "leaf-lint-"));
   try {

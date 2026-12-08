@@ -29,11 +29,9 @@ import { DEFAULT_RULES, leafForLevel, levelForXp } from "./rules.ts";
 
 const alice = playerId("00000000-0000-4000-8000-00000000000a");
 const HOUR = 60 * 60 * 1000;
-/** Monday 2 November 2026, 00:00 UTC. */
 const MONDAY = Date.UTC(2026, 10, 2);
 const WEDNESDAY_NOON = MONDAY + 2 * DAY_MS + 12 * HOUR;
 
-/** One template per slot, so every test knows which quest it will get. */
 const rules: QuestRules = {
   dailyChargeCap: 3,
   templates: [
@@ -70,7 +68,6 @@ function war(occurredAt: number): Activity {
   };
 }
 
-/** Applies activities in order and returns the final book with every quest finished along the way. */
 function play(book: QuestBook, activities: Activity[], questRules = rules) {
   const completed: string[] = [];
   let current = book;
@@ -82,7 +79,6 @@ function play(book: QuestBook, activities: Activity[], questRules = rules) {
   return { book: current, completed };
 }
 
-/** Rules whose only quest is a daily for this much season rating. */
 function ratingDaily(amount: number): QuestRules {
   return {
     dailyChargeCap: 3,
@@ -206,7 +202,6 @@ describe("counting activities", () => {
 
     const late = applyActivityToQuests(book, raid(WEDNESDAY_NOON - HOUR), rules);
 
-    // It still counts toward the daily and weekly, which started at midnight and on Monday.
     expect(progress(late.book, "daily")).toBe(1);
     expect(progress(late.book, "weekly")).toBe(1);
     expect(progress(late.book, "repeatable")).toBe(0);
@@ -216,7 +211,6 @@ describe("counting activities", () => {
 const NOL_RAIDS: QuestObjective = { type: "raids", raid: "nol", count: 3 };
 const NINE_WARS: QuestObjective = { type: "wars", count: 9 };
 
-/** Rules whose only quest is a daily for 3 NOL raids or 9 wars. */
 const raidsOrWars: QuestRules = {
   dailyChargeCap: 3,
   templates: [{ id: "either", slot: "daily", objectives: [NOL_RAIDS, NINE_WARS], reward: { leaf: 300, xp: 150 } }],
@@ -319,7 +313,6 @@ describe("the default quests", () => {
 const TIMED_A: QuestObjective = { type: "raids", count: 2 };
 const TIMED_B: QuestObjective = { type: "wars", count: 3 };
 
-/** Rules with a timed quest every four hours for two, from two templates. */
 const timedRules: QuestRules = {
   dailyChargeCap: 3,
   templates: [
@@ -529,10 +522,8 @@ describe("the repeatable", () => {
   });
 });
 
-/** One free reroll a slot a day, then 100 Leaf, for dailies and weeklies. */
 const REROLLS: RerollRules = { slots: ["daily", "weekly"], freePerDay: 1, leaf: 100, heldMs: 10 * 60_000 };
 
-/** Two dailies and two weeklies to swap between. */
 const rerollRules: QuestRules = {
   dailyChargeCap: 3,
   templates: [
@@ -544,25 +535,21 @@ const rerollRules: QuestRules = {
   reroll: REROLLS,
 };
 
-/** The progress of every goal of a slot's latest quest. */
 function goalProgress(book: QuestBook, slot: QuestSlot): number[] | undefined {
   return book.latest[slot]?.goals.map((goal) => goal.progress);
 }
 
-/** Alice on Wednesday at noon, after a raid and a war, so every quest has some progress. */
 function started() {
   const fresh = refreshQuests(openQuestBook(WEDNESDAY_NOON), alice, WEDNESDAY_NOON, rerollRules).book;
   return play(fresh, [raid(WEDNESDAY_NOON + 1), war(WEDNESDAY_NOON + 2)], rerollRules).book;
 }
 
-/** Alice's book once a reroll of `slot` an hour after `started()`, with the quest it replaced held for late reports. */
 function rerolled(slot: QuestSlot, book = started()) {
   const step = rerollQuest(book, alice, slot, book.latest[slot]?.sequence ?? 0, WEDNESDAY_NOON + HOUR, 0, rerollRules);
   if (step.status !== "rerolled") throw new Error(`refused: ${step.reason}`);
   return { book: { ...step.book, replaced: [step.replaced] }, at: WEDNESDAY_NOON + HOUR };
 }
 
-/** Plays activities in turn, as `play` does, with the rerolls each step undid. */
 function playLate(book: QuestBook, activities: Activity[]) {
   let current = book;
   const completed: string[] = [];
@@ -576,7 +563,6 @@ function playLate(book: QuestBook, activities: Activity[]) {
   return { book: current, completed, undone };
 }
 
-/** One raid and five wars, a minute apart from `from`: with `started()`'s, either daily is finished. */
 const dailyDone = (from: number) => [raid(from), ...[1, 2, 3, 4, 5].map((n) => war(from + n * 60_000))];
 
 describe("activities reported after a reroll, from before it", () => {
@@ -621,12 +607,10 @@ describe("activities reported after a reroll, from before it", () => {
 
   it("count toward the quest open then, and nothing from before a quest began counts for it", () => {
     const { book, at } = rerolled("daily");
-    // Tuesday's raid is from before Wednesday's daily began: it counts for neither.
     const before = playLate(book, [raid(MONDAY + DAY_MS + 12 * HOUR)]);
     expect(before.completed).toEqual([]);
     expect(goalProgress(before.book, "daily")).toEqual([0]);
     expect(before.book.replaced?.[0]?.goals).toEqual(book.replaced[0]?.goals);
-    // A raid and a war from the morning count toward a fresh daily replaced, and finish nothing yet.
     const fresh = rerolled(
       "daily",
       refreshQuests(openQuestBook(WEDNESDAY_NOON), alice, WEDNESDAY_NOON, rerollRules).book,
@@ -639,7 +623,6 @@ describe("activities reported after a reroll, from before it", () => {
 
   it("count toward nothing replaced once the reroll's quest has finished", () => {
     const { book, at } = rerolled("daily");
-    // The reroll's daily finished after the reroll, by both its ways at once.
     const after = playLate(book, dailyDone(at + 60_000).concat(dailyDone(at + 10 * 60_000)));
     expect(after.completed).toContain("daily:2");
 
@@ -677,7 +660,6 @@ describe("rerolling", () => {
     if (step.status !== "rerolled") throw new Error(`refused: ${step.reason}`);
     expect(step.quest).toMatchObject({ sequence: 2, startedAt: at, expiresAt: MONDAY + WEEK_MS });
 
-    // A raid and a war from before the reroll, reported late, count toward neither weekly.
     const late = play(step.book, [raid(at - 60_000), war(at - 60_000)], rerollRules).book;
     expect(goalProgress(late, "weekly")).toEqual([0]);
     expect(late.latest.weekly?.sequence).toBe(2);

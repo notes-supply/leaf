@@ -1,10 +1,3 @@
-/**
- * The floor of a camp's clearing, painted a pixel at a time like the town's: grass with drifts
- * lying across it, shade under the trees that ring it, the far hedge, and earth trodden bare where
- * people walk (in off the trail, round the fire, up to the cabin door). The trodden earth follows
- * where things stand, so it is painted again when they are moved.
- */
-
 import { EARTH, GREEN, STONE } from "@sequoia-leaf/kit/palette.ts";
 import { rgb } from "@sequoia-leaf/kit/pix.ts";
 import { clamp, hash, makeCanvas, type Pt, vnoise } from "@sequoia-leaf/kit/util.ts";
@@ -13,16 +6,12 @@ import { CELL, type Trodden, troddenD } from "@sequoia-leaf/town/map/grid.ts";
 
 import { putRgb, rgbList } from "./gpu.ts";
 
-/** The clearing, in art pixels. */
 export const CW = CGW * CELL;
 export const CH = CGH * CELL;
 
-/** Where the floor's picture sits in the world. */
 export const CAMP_GROUND = { x: -72, y: 48, w: CW + 144, h: CH + 24 };
 
-/** The middle of the trail, as it comes in from the east. */
 export const TRAIL_Y = ((TRAIL.y0 + TRAIL.y1 + 1) * CELL) / 2;
-/** Where somebody on the trail is out of sight among the trees, and where they stand once they are in. */
 export const TRAIL_END: Pt = { x: CW + 14, y: TRAIL_Y + 2 };
 export const TRAIL_IN: Pt = { x: (TRAIL.x0 + 1) * CELL, y: TRAIL_Y + 2 };
 
@@ -34,10 +23,6 @@ const GREEN_RGB = rgbList(GREEN);
 const TRAIL_FADE = rgb("#3a2a22");
 const clampIdx = (i: number, max: number): number => clamp(Math.round(i), 0, max);
 
-/**
- * The earth a camp's comings and goings have worn: in off the trail to the fire, a ring round it,
- * and on to the cabin's door. `fire` and `door` are where those are, if the camp has them out.
- */
 export function wornPaths(fire: Pt | null, door: Pt | null): Trodden[] {
   const paths: Trodden[] = [[CW + 40, TRAIL_Y, TRAIL_IN.x - 10, TRAIL_Y, 8]];
   const hub = fire ?? { x: CW / 2, y: TRAIL_Y };
@@ -47,7 +32,6 @@ export function wornPaths(fire: Pt | null, door: Pt | null): Trodden[] {
   return paths;
 }
 
-/** Where the far hedge tops out; a camp's own number gives it a line of its own. */
 export function campHedge(x: number, seed: number): number {
   return Math.round(58 + vnoise(x / 13, 0, 21 + seed) * 7 + vnoise(x / 5, 3, 22 + seed) * 3);
 }

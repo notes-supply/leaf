@@ -1,11 +1,3 @@
-/**
- * Items on a figure's card. For one of the party's own while planning: what it holds, then the
- * three finished items that suit it, each with the button that gets it for the figure now (made
- * from the rack and what the figure holds, and handed over, in one press) or with what is in the
- * way: the components still missing, by their pictures. For anybody else: pictures only.
- *
- * And the small pictures of the fielded figures that want an item, for a component's recipes.
- */
 import { type Block, type Row, thing } from "@sequoia-leaf/kit/card.ts";
 import { el, shown } from "@sequoia-leaf/kit/dom.ts";
 import {
@@ -26,10 +18,6 @@ import { doNow, S } from "../state.ts";
 import { headOf } from "./heads.ts";
 import { itemRef } from "./refs.ts";
 
-/**
- * The small pictures of the fielded figures that want an item, each figure once; nothing where
- * nobody does. At half the tally's size: a hint beside a recipe, smaller than the items it is about.
- */
 export function wantedBy(run: RunView | null, item: ItemId): HTMLElement | null {
   const kinds = [...new Set(run ? wanters(run, item).map((p) => p.kind) : [])];
   if (kinds.length === 0) return null;
@@ -42,7 +30,6 @@ export function wantedBy(run: RunView | null, item: ItemId): HTMLElement | null 
   );
 }
 
-/** Gets a finished item for one of the party's figures, as its card offers it now. */
 function have(id: number, item: FinishedId): void {
   const run = S.run;
   const to = run ? spotOf(run, id) : null;
@@ -51,7 +38,6 @@ function have(id: number, item: FinishedId): void {
   for (const command of commandsFor(offerOf(run, piece, item), to)) if (!doNow(command)?.ok) return;
 }
 
-/** What stands at the end of an offer's line: its button, the components it needs, or why it is not offered. */
 function ending(offer: Offer, id: number): HTMLElement {
   if (offer.how === "needs")
     return el("span", "needs k-dim", {}, "needs", ...offer.needs.map((part) => thing(itemRef(part), { bare: true })));
@@ -73,7 +59,6 @@ const row = (label: string, look: string, ...things: Node[]): HTMLElement =>
     el("div", "k-info-things", {}, ...things),
   );
 
-/** One of the party's own: what it holds, and each of its three on a line of its own. */
 function ownItems(run: RunView, piece: Piece): HTMLElement {
   const held = piece.items.map((item) => el("span", "k-slot k-info-icon", {}, thing(itemRef(item), { bare: true })));
   const lines = offersFor(run, piece).map((offer) =>
@@ -94,11 +79,6 @@ function ownItems(run: RunView, piece: Piece): HTMLElement {
   );
 }
 
-/**
- * What a figure's card says of items: for one of the party's own while planning (`own`), a block
- * with its buttons; for anybody else, what it holds and the three that suit it as pictures, lit if
- * the rack could make one for it.
- */
 export function itemsOf(
   kind: UnitKind,
   items: readonly ItemId[],

@@ -1,27 +1,3 @@
-/**
- * A run in progress read back from plain data: as Leaf stored it in a table, or as the page is shown
- * it. A run is plain data, so keeping it is writing it out. Reading is the careful half, done in two
- * layers.
- *
- * The first reads the shape every run of this version has, field by field into a fresh run, and
- * refuses anything else with a word about what was wrong: figures, items and boons the content does
- * not have, numbers that are no numbers, parts that contradict each other. It names none of the
- * numbers that tune the game. The second (`settle`) brings a run of that shape under today's
- * numbers, and refuses nothing: experience past a step makes its levels, the stall and the bench
- * are today's size, a figure holds what a figure may hold now, and the rest is clamped or carried.
- * What the run drew (the stall, who waits in the room, what the picks offer, the fight being
- * fought) and no longer reads is drawn again: the room is laid out afresh, as `layOutAfresh` does.
- *
- * A run saved by an older game of the same version is brought up to date as it is read, each change
- * where its field is read: a field it did not keep yet gets what a new run starts with, and a charm
- * taken before charms were emblems gets its emblem on the item bench. A run kept when Greg ate a meal
- * after every fight (`meals`: a table before version 5, a sitting before version 2) has each meal
- * counted as the share of health it gave him (`MEAL`). A run kept before it kept its way (a table
- * before version 8, a sitting before version 4) has it read from its trail, roster and endless way.
- * A run kept before its record kept the last rooms alone (a table before version 9, a sitting before
- * version 5) kept every room, each as an object; those before the last `KEPT_ROOMS` are folded into
- * its totals (`record.ts`) as it is read. Since, a run is stored with its record as rows (`roomRow`).
- */
 import { mix } from "@sequoia-leaf/core";
 
 import { BOON_IDS, type BoonId, isBoonId } from "./content/boons.ts";
@@ -62,7 +38,6 @@ import { oldRunWay, onTrailThere, readWay, type Way } from "./way.ts";
 import { pickAgain } from "./wilds.ts";
 import type { Wing } from "./wing.ts";
 
-/** Thrown by the readers below on the first thing that is wrong, with what it was. */
 export class Nonsense extends Error {}
 const bad = (what: string): never => {
   throw new Nonsense(what);
@@ -72,7 +47,6 @@ const record = (v: unknown, what: string): Record<string, unknown> => (isRecord(
 const whole = (v: unknown, least: number, most: number, what: string): number =>
   typeof v === "number" && Number.isInteger(v) && v >= least && v <= most ? v : bad(what);
 const flag = (v: unknown, what: string): boolean => (typeof v === "boolean" ? v : bad(what));
-/** Whether a run is a seat at a live table; one kept before versus had its own health is not (a sitting reads its own so, `sitting/keep.ts`). */
 const versusOf = (v: unknown): boolean => (v === undefined ? false : flag(v, "versus"));
 const list = (v: unknown, most: number, what: string): unknown[] =>
   Array.isArray(v) && v.length <= most ? v : bad(what);
@@ -83,17 +57,9 @@ function unique<T>(items: T[], what: string): T[] {
   return new Set(items).size === items.length ? items : bad(what);
 }
 const UINT = 0xffffffff;
-/** The most of anything a run could keep, whatever the numbers: room for them to grow. */
 const ROOMY = 999;
-/** The most of what grows room by room for as long as a run goes on (acorns, figures' numbers, what lies on the rack): whatever a number holds exactly. */
 const MOST = Number.MAX_SAFE_INTEGER;
 
-/**
- * The rack, with the emblems on it and held by figures (`held`) checked: every emblem is its charm's,
- * and there is one of it. A run kept before the rack could be melted (`tooled`) has a charm's emblem
- * put back if it has none anywhere, as it was taken before charms were emblems; since, one melted is
- * gone for good.
- */
 function readRackOf(
   r: Record<string, unknown>,
   boons: readonly BoonId[],
@@ -101,23 +67,16 @@ function readRackOf(
   tooled: boolean,
 ): Rack {
   let rack = readRack(r);
-  // The emblems a charm gives; one the Carving Knife made is no boon's, and may be more than one.
   const emblems = () => [...kindsOn(rack), ...held].flatMap((id) => (isEmblemId(id) && isBoonId(id) ? [id] : []));
-  // A charm taken before a charm was an emblem has none anywhere: it is put on the item bench.
   if (!tooled)
     for (const boon of boons)
       if (isEmblemId(boon) && countOn(rack, boon) === 0 && !held.includes(boon)) rack = counted(rack, boon, 1);
-  // Every emblem a charm gives is its charm's, and there is one of each.
   if (emblems().some((emblem) => !boons.includes(emblem))) bad("the emblems");
   if (kindsOn(rack).some((id) => isEmblemId(id) && isBoonId(id) && countOn(rack, id) > 1)) bad("the emblems");
   unique(emblems(), "the emblems");
   return rack;
 }
 
-/**
- * The rack: kept as how many of each kind (`rack`: a table from version 10, a sitting from 7), or
- * before that as a list of what lay on it (`items`), folded into counts.
- */
 function readRack(r: Record<string, unknown>): Rack {
   if (r.rack === undefined) return rackOf(each(r.items, isRackItem, MOST, "the item bench"));
   let rack: Rack = {};
@@ -128,15 +87,10 @@ function readRack(r: Record<string, unknown>): Rack {
   return rack;
 }
 
-// ---------- the shape ----------
-
-/** The share of his health one of Greg's meals gave him, when he ate one after every fight (before `feed`). */
 const MEAL = 3;
-/** What Greg has eaten, as a share of his health: kept as that, or (`meals`) as meals of `MEAL` each. */
 const fedOf = (v: unknown, meals: boolean): number =>
   whole(v, 0, ROOMY, "how much Greg has eaten") * (meals ? MEAL : 1);
 
-/** What a figure holds, or a note says it holds. */
 const readItems = (v: unknown, what: string): ItemId[] => each(v, isItemId, 8, what);
 function readPiece(v: unknown, nextId: number, meals: boolean): Piece | null {
   if (v === null) return null;
@@ -147,23 +101,14 @@ function readPiece(v: unknown, nextId: number, meals: boolean): Piece | null {
     stars: one(p.stars, isStars, "a figure's stars"),
     items: readItems(p.items, "what a figure holds"),
     fed: fedOf(p.fed, meals),
-    // Kept from the version that brought Crafter; none before it.
     fights: p.fights === undefined ? 0 : whole(p.fights, 0, MOST, "the fights a figure has fought"),
   };
 }
-/**
- * How a run set out: as it keeps it (`way`); or for a run kept before it kept one, as its trail, its
- * roster (`own`, kept only with the member's own figures) and its endless way (kept only on an
- * endless run) said it. That is a run of an older table or sitting, and one an older Leaf said in a
- * note its answer was kept with: a command retried across a deploy is answered as it was then.
- */
 const readWayOf = (r: Record<string, unknown>): Way =>
   (r.way === undefined ? oldRunWay(r.trail, r.own, r.endless) : readWay(r.way)) ?? bad("the way");
-/** What a pick of components may offer: a component, or a tool. */
 const isPickable = (v: unknown): v is Pickable => isComponentId(v) || isToolId(v);
 const isChoiceKind = (v: unknown): v is Choice["kind"] =>
   v === "starter" || v === "component" || v === "boon" || v === "rule";
-/** A pick waiting, with nothing on offer: as it is shown behind the first, and before it is drawn again. */
 function blankChoice(v: unknown): Choice {
   const c = record(v, "a choice");
   const kind = one(c.kind, isChoiceKind, "a choice");
@@ -171,7 +116,6 @@ function blankChoice(v: unknown): Choice {
     ? { kind, options: [], redraws: whole(c.redraws, 0, ROOMY, "the boon redraws") }
     : { kind, options: [] };
 }
-/** A pick waiting, with what it offers. */
 function readChoice(v: unknown): Choice {
   const c = record(v, "a choice");
   if (c.kind === "starter") {
@@ -192,10 +136,6 @@ function readChoice(v: unknown): Choice {
   return options.length === 0 ? bad("the boons on offer") : { ...blank, options };
 }
 const isRoomKind = (v: unknown): v is RoomRecord["kind"] => v === "trouble" || v === "spar" || v === "boss";
-/**
- * How a room went, no later than the room the run is in: as an object, as a run shows it and as one
- * was kept before records were stored as rows; or (`rows`) as a row of its fields (`roomRow`).
- */
 function readRecord(v: unknown, room: number, rows: boolean): RoomRecord {
   const at = rows ? list(v, 7, "the record") : [];
   const r = rows
@@ -213,9 +153,7 @@ function readRecord(v: unknown, room: number, rows: boolean): RoomRecord {
     ...(r.met === undefined ? {} : { met: one(r.met, isMemberRef, "the record") }),
   };
 }
-/** A member's Leaf id as a record keeps it: a short string. */
 const isMemberRef = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 64;
-/** How a run set out, and its record: the last rooms in full (of objects, or `rows`), the rest folded into totals. */
 function readRooms(
   r: Record<string, unknown>,
   room: number,
@@ -225,7 +163,6 @@ function readRooms(
   const rooms = list(r.record, MOST_ROOMS, "the record").map((x) => readRecord(x, room, rows));
   return { way, ...folded(way, rooms, readTotals(r.before, room)) };
 }
-/** The rooms a run folded out of its record, as totals no further than the room it is in (none, for a run kept before it folded any). */
 function readTotals(v: unknown, room: number): RoomTotals {
   if (v === undefined) return noRooms();
   const t = record(v, "the rooms before");
@@ -244,7 +181,6 @@ function readTotals(v: unknown, room: number): RoomTotals {
     bossesPast: count(t.bossesPast),
     met: each(t.met, isMemberRef, MET_APART, "the rooms before"),
   };
-  // Rooms won or lost are rooms fought, and every room counted won is a room won.
   const { fought, won, lost, furthest, deepest, cleared, bosses, bossesPast } = totals;
   if (won + lost > fought || deepest > furthest || Math.max(cleared.length, bosses.length, bossesPast) > won)
     bad("the rooms before");
@@ -252,9 +188,7 @@ function readTotals(v: unknown, room: number): RoomTotals {
 }
 
 const isSeat = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0 && v < SEATS;
-/** Seats, each once. */
 const readSeats = (v: unknown, what: string): number[] => unique(each(v, isSeat, SEATS, what), what);
-/** What binds a fight as its setup keeps it (`FightSetup.rules`): the seats it closes, and the numbers it sets apart from plain. */
 function readRules(v: unknown, what: string): Partial<FightRules> {
   const r = record(v, what);
   const set: { -readonly [K in keyof FightRules]?: FightRules[K] } = {};
@@ -265,11 +199,6 @@ function readRules(v: unknown, what: string): Partial<FightRules> {
   if (r.alone !== undefined) set.alone = whole(r.alone, 0, ROOMY, what);
   return set;
 }
-/**
- * What binds a fight and the rules named, as its setup keeps them. One kept before a setup kept its
- * rules by what they set (a table before version 7) names its one rule by id and its stumps: it is
- * read as that rule's row sets it from them. One set up before there were rules has neither.
- */
 function readRuled(r: Record<string, unknown>, what: string): Pick<FightSetup, "rules" | "named"> {
   if (r.rule !== undefined) {
     const rule = record(r.rule, what);
@@ -281,9 +210,7 @@ function readRuled(r: Record<string, unknown>, what: string): Pick<FightSetup, "
     ...(r.named !== undefined && { named: unique(each(r.named, isRuleId, RULE_IDS.length, what), what) }),
   };
 }
-/** An era as a run or a setup keeps it; one kept before there were eras is of the era live then. */
 const readEra = (v: unknown, what: string): Era => (v === undefined ? LEGACY_ERA : one(v, isEra, what));
-/** A fight's setup: a seed, its era and two parties, and what binds its room (`readRuled`). */
 function readSetup(v: unknown, what: string): FightSetup {
   const r = record(v, what);
   const sides = list(r.sides, 2, what);
@@ -296,11 +223,6 @@ function readSetup(v: unknown, what: string): FightSetup {
     ...readRuled(r, what),
   };
 }
-/**
- * The rule a run of the Wilds picked for a wing. A run kept before there were rules has none. So
- * does one whose rule these rules no longer have, and Leaf's run picks again (`pickAgain`); a run
- * shown to the page never has one.
- */
 function readWing(v: unknown, shown: boolean): Wing | null {
   if (v === undefined || v === null) return null;
   const w = record(v, "the wing's rule");
@@ -311,11 +233,9 @@ function readWing(v: unknown, shown: boolean): Wing | null {
     stumps: readSeats(w.stumps, "the stumps"),
   };
 }
-/** The last fight's setup. A run saved before it was kept has none. */
 const readLast = (v: unknown): FightSetup | null =>
   v === undefined || v === null ? null : readSetup(v, "the last fight");
 const isResult = (v: unknown): v is FightResult => v === "win" || v === "loss" || v === "draw";
-/** A count kept as a fraction: health, damage. */
 const amount = (v: unknown, what: string): number =>
   typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : bad(what);
 function readTally(v: unknown, what: string): Tally {
@@ -335,7 +255,6 @@ function readTally(v: unknown, what: string): Tally {
     casts: whole(t.casts, 0, 1_000_000, what),
   };
 }
-/** How a fight came out, as Leaf decided it: read as it was kept, never worked out again. */
 function readOutcome(v: unknown, what: string): FightSummary {
   const o = record(v, what);
   const standing = list(o.standing, 2, what);
@@ -348,7 +267,6 @@ function readOutcome(v: unknown, what: string): FightSummary {
     units: list(o.units, 400, what).map((u) => readTally(u, what)),
   };
 }
-/** The fight being fought: its setup, and how Leaf decided it came out. */
 function readFought(v: unknown): Fought {
   const fight = record(v, "the fight");
   const setup = readSetup(fight.setup, "the fight");
@@ -360,19 +278,13 @@ function readFoe(v: unknown): Party {
   return foe.figures.length === 0 ? bad("who is waiting in the room") : { ...foe, title: renamedTitle(foe.title) };
 }
 
-/** Reading one part of a run: as it is, or what to put in its place if it does not read (`drawn`). */
 type Drawn = <T>(read: () => T, otherwise: T, again?: boolean) => T;
 
-/** The picks waiting: the first with what it offers, and (`shown`) the rest by their kind alone. */
 const readPicks = (v: unknown, shown: boolean, drawn: Drawn): Choice[] =>
   list(v, 8, "the choices").map((c, i) =>
     shown && i > 0 ? blankChoice(c) : drawn(() => readChoice(c), blankChoice(c)),
   );
 
-/**
- * Where the run stands. A table of version 1 kept it as a phase, the picks, two flags for the ending
- * and the fight beside them; from version 2 it is one value.
- */
 function readStage(r: Record<string, unknown>, old: boolean, shown: boolean, drawn: Drawn): Stage {
   const s = old ? r : record(r.stage, "the stage");
   const phase = s.phase === "plan" || s.phase === "fight" || s.phase === "over" ? s.phase : bad("the phase");
@@ -389,11 +301,6 @@ function readStage(r: Record<string, unknown>, old: boolean, shown: boolean, dra
   return { phase, ending: flag(s.won, "the ending") ? "won" : flag(s.left, "the ending") ? "left" : "lost" };
 }
 
-/**
- * Everything of a run but its streams. What the run drew and does not read is left to be drawn again
- * (`afresh`), but for a run as the page is shown it, which has no stream to draw it from: that is
- * refused. Its record is of objects, or (`rows`) of rows; one longer than it keeps is folded.
- */
 function readParts(
   r: Record<string, unknown>,
   old: boolean,
@@ -426,7 +333,6 @@ function readParts(
     [...board, ...bench].flatMap((p) => p?.items ?? []),
     tooled,
   );
-  // A run saved while some figures were locked lists the ones its stall could offer; every figure can now.
   const seen = record(r.seen, "the almanac notes");
   const rooms = readRooms(r, room, rows);
   const run: RunView = {
@@ -437,7 +343,6 @@ function readParts(
     stage: readStage(r, old, shown, drawn),
     resolve: whole(r.resolve, 0, ROOMY, "the resolve"),
     acorns: whole(r.acorns, 0, MOST, "the acorns"),
-    // A run saved before streaks were kept has none.
     streak: r.streak === undefined ? 0 : whole(r.streak, -MOST_ROOMS, MOST_ROOMS, "the streak"),
     level: whole(r.level, 1, ROOMY, "the level"),
     xp: whole(r.xp, 0, 100_000, "the experience"),
@@ -474,13 +379,11 @@ function readParts(
       ),
     },
   };
-  // The parts have to agree with each other, too.
   const picks = picksOf(run);
   if (run.stage.phase === "fight" && fielded(run) === 0) bad("who is fighting");
   if (run.stage.phase !== "over" && run.resolve <= 0) bad("the ending");
   if (run.stage.phase !== "over" && ids.length === 0 && picks[0]?.kind !== "starter") bad("the party");
   if (picks.some((c, i) => c.kind === "starter" && (i > 0 || ids.length > 0))) bad("the choices");
-  // A streak is no longer than the rooms fought, and runs the way the last one went.
   const lastResult = run.record.at(-1)?.result;
   if (Math.abs(run.streak) > roomsFought(run)) bad("the streak");
   if (run.streak > 0 && lastResult !== "win") bad("the streak");
@@ -488,10 +391,6 @@ function readParts(
   return { run, afresh };
 }
 
-/**
- * A party kept when Greg ate a meal after every fight: each Greg's meals read as the share of his
- * health they gave him (`MEAL` each). Any other party, as it is.
- */
 export const partyAsShare = (p: Party): Party => ({
   ...p,
   figures: p.figures.map((x) => (x.kind === "greg" ? { ...x, fed: x.fed * MEAL } : x)),
@@ -500,11 +399,6 @@ const setupAsShare = (s: FightSetup): FightSetup => ({
   ...s,
   sides: [partyAsShare(s.sides[0]), partyAsShare(s.sides[1])],
 });
-/**
- * A run's Gregs that sit in its parties rather than on its board (who waits in the room, the last
- * fight's and the fight being fought's), read as shares when the run was kept as meals (`meals`), as
- * its own pieces are (`readPiece`). A fight being fought then plays again as Leaf decided it.
- */
 function partiesAsShare(run: RunView, meals: boolean): void {
   if (!meals) return;
   run.foe = partyAsShare(run.foe);
@@ -515,11 +409,6 @@ function partiesAsShare(run: RunView, meals: boolean): void {
   }
 }
 
-/**
- * A run as Leaf keeps it, of table version 1 (`old`) or since, kept as meals or not, its record as
- * rows or not, and kept since the rack had tools (`tooled`) or before: with its streams, under
- * today's numbers.
- */
 function readRun(v: unknown, old: boolean, meals: boolean, rows: boolean, tooled: boolean): Run {
   const r = record(v, "the run");
   const { run: parts, afresh } = readParts(r, old, false, meals, rows, tooled);
@@ -535,17 +424,6 @@ function readRun(v: unknown, old: boolean, meals: boolean, rows: boolean, tooled
   return run;
 }
 
-// ---------- today's numbers ----------
-
-/**
- * Brings a run of the right shape under today's numbers, and refuses nothing. Its trail, the room,
- * the level and resolve go no higher than they go now; experience past a level's step makes the
- * levels it makes; the stall is today's size, cut or filled out with empty places; the bench is
- * today's size, its figures past the end moved up into empty places or, with none, sold for what
- * they are worth; a figure holds what a figure may hold now (as many, no two that make something,
- * nothing granting a trait it carries), and the rest goes to the item bench; Greg has gained no
- * more than he may, and nobody else anything; a pick of boons has no more redraws than one has now.
- */
 function settle(run: Run): void {
   run.way = onTrailThere(run.way);
   run.room = Math.min(run.room, lastRoom(run));
@@ -569,7 +447,6 @@ function settle(run: Run): void {
   for (const piece of pieces(run)) {
     const held: ItemId[] = [];
     for (const item of piece.items) {
-      // It keeps what it could have been handed as it is: with a place, making nothing, granting nothing it carries.
       const got = holdItem(catalogOf(run), { kind: piece.kind, items: held }, item);
       if (!("refused" in got) && got.made === null) held.push(item);
       else run.rack = counted(run.rack, item, 1);
@@ -584,13 +461,6 @@ function settle(run: Run): void {
 
 export type Loaded = { ok: true; run: Run } | { ok: false; why: string };
 
-/**
- * A run as Leaf keeps it in a table of version 1 (`old`) or since, with Greg's meals (`meals`: kept
- * before he was fed by hand) or not, its record as rows (`rows`: stored since a table of version 9)
- * or as the run holds it, and kept since the rack had tools and melting (`tooled`: a table from
- * version 10, a sitting from 7) or before; or the reason the data is not one. A run kept before has
- * a charm's emblem put back if it has none anywhere; since, one melted stays melted.
- */
 export function checkRun(v: unknown, old = false, meals = false, rows = false, tooled = true): Loaded {
   try {
     return { ok: true, run: readRun(v, old, meals, rows, tooled) };
@@ -600,7 +470,6 @@ export function checkRun(v: unknown, old = false, meals = false, rows = false, t
   }
 }
 
-/** A run as the page is shown it (no streams, only the first pick's options), or null for one these rules could not have made. */
 export function readRunView(v: unknown): RunView | null {
   try {
     return readParts(record(v, "the run"), false, true, false, false, true).run;
@@ -610,7 +479,6 @@ export function readRunView(v: unknown): RunView | null {
   }
 }
 
-/** The readers above, for reading other plain data the same way: each throws `Nonsense` naming what was wrong. */
 export const fields = {
   record,
   whole,
@@ -620,9 +488,7 @@ export const fields = {
   each,
   unique,
   items: readItems,
-  /** A figure on a board or bench as a page is shown it, or a free place (null). */
   piece: (v: unknown): Piece | null => readPiece(v, Number.MAX_SAFE_INTEGER, false),
-  /** A rack as how many of each kind, as a run's own is read. */
   rack: (v: unknown): Rack => readRack({ rack: v }),
   setup: readSetup,
   outcome: readOutcome,

@@ -1,10 +1,4 @@
 import { beatAt, drawFigure, drawStanding, framesOf, hoverAt } from "@sequoia-leaf/figures/sprites.ts";
-/**
- * The table's moving parts, drawn over the painted table every frame: the two halves of the board,
- * the hexes lit for a figure in the hand, whoever is across the table and whoever is watching, the
- * figures waiting on the far half, the party's own on the near half and the bench, and (while one
- * is on) the fight.
- */
 import { GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import { write } from "@sequoia-leaf/kit/text.ts";
@@ -48,23 +42,16 @@ import { catalogFor, S } from "./state.ts";
 import { drawWoodwork } from "./woodwork.ts";
 import { drawZone } from "./zone.ts";
 
-/** When the board was last found full, for flashing its count. */
 export const boardFull = { at: -9 };
 
-/** What else stands on the table this frame, in among everyone by their feet: the live table's carousel. */
 const alsoStanding: ((g: Ctx) => Standing[])[] = [];
 export const standAlso = (fn: (g: Ctx) => Standing[]): void => void alsoStanding.push(fn);
-/** How see-through the party's own figures standing in their places are drawn: the live table's carousel dims them while it stands over them. */
 const pawnFades: (() => number)[] = [];
 export const fadePawns = (fn: () => number): void => void pawnFades.push(fn);
 const pawnFade = (p: Pawn): number => (p.move ? 1 : pawnFades.reduce((k, fade) => k * fade(), 1));
 
-// ---------- who is waiting on the far half ----------
-
-/** The far party walking in: when it began, and which walk-in it is (`arrivalOf`). */
 const arrival = { t0: -99, key: "", boss: false, stomps: 0 };
 
-/** Starts the far party's walk in from the trees. A boss comes first, and slowly. */
 export function arrive(run: RunView): void {
   arrival.t0 = V.t;
   arrival.key = arrivalOf(run);
@@ -72,9 +59,7 @@ export function arrive(run: RunView): void {
   arrival.stomps = 0;
   if (arrival.boss) snd.boss();
 }
-/** Whether the far party is the one that has already walked in. */
 export const arrived = (run: RunView): boolean => arrival.key === arrivalOf(run);
-/** Puts the far party in its place without the walk. */
 export function settleArrival(run: RunView): void {
   arrival.t0 = -99;
   arrival.key = arrivalOf(run);
@@ -84,7 +69,6 @@ export function settleArrival(run: RunView): void {
 const BOSS_WALK = 1.7;
 const BOSS_STEPS = 5;
 
-/** How far a waiting figure still is from its hex (in pixels, up the board), and how high it has hopped. */
 function approach(order: number, boss: boolean): { away: number; lift: number; here: boolean } {
   const t = V.t - arrival.t0;
   if (boss) {
@@ -101,7 +85,6 @@ export function stepScene(dt: number): void {
   const goal = fightOn() ? 0 : GAP;
   V.gap += (goal - V.gap) * Math.min(1, dt * 9);
   if (Math.abs(goal - V.gap) < 0.2) V.gap = goal;
-  // The boss's footfalls, as its walk passes each one.
   if (arrival.boss && S.run) {
     const k = clamp((V.t - arrival.t0 - 0.5) / BOSS_WALK, 0, 1);
     const steps = Math.floor(k * BOSS_STEPS);
@@ -123,9 +106,6 @@ export function stepScene(dt: number): void {
   }
 }
 
-// ---------- drawing ----------
-
-/** One of the party's own figures, where it stands or hops. */
 function pawnStanding(g: Ctx, p: Pawn, ox: number, oy: number): Standing {
   const f = framesOf(p.kind);
   const spot = spotOfPawn(p);
@@ -183,7 +163,6 @@ function pawnStanding(g: Ctx, p: Pawn, ox: number, oy: number): Standing {
   };
 }
 
-/** The arrow over a figure tapped and waiting to be told where to go, 2 rows clear of `peak`, the top of its plate. */
 function drawPicked(g: Ctx, cx: number, peak: number): void {
   const x = Math.round(cx);
   const y = Math.round(peak) - 6 + Math.round(Math.sin(V.t * 6));
@@ -194,7 +173,6 @@ function drawPicked(g: Ctx, cx: number, peak: number): void {
   R(g, x, y + 2, 1, 1, GOLD[2]);
 }
 
-/** One of the far party's figures, waiting on its hex while the member plans. */
 function foeStanding(
   g: Ctx,
   kind: UnitKind,
@@ -234,11 +212,6 @@ function foeStanding(
   };
 }
 
-/**
- * What the board shows for a figure in the hand: the zone it belongs in as one band, a rim on each
- * seat it may go to (gold in its zone), a blue rim on a figure it would change places with, the seat
- * it is over filled and ringed in cream. Only the band's line breathes.
- */
 function drawMarks(g: Ctx): void {
   const pulse = 0.5 + 0.14 * Math.sin(V.t * 5);
   const marks = handMarks();
@@ -262,7 +235,6 @@ function drawMarks(g: Ctx): void {
     put(hexSign(null, SIGN.aim), t.at, 1);
   }
   g.globalAlpha = 1;
-  // Hollows of the bench a held figure may go to.
   for (const slot of marks.slots) {
     const at = slotXY(slot);
     const aimed = t?.on === "bench" && t.at === slot;
@@ -275,20 +247,11 @@ function drawMarks(g: Ctx): void {
   g.globalAlpha = 1;
 }
 
-/** Where the column of chairs starts, under the front line, and how long it may be: to the board's near edge, never past it. */
 const CAP_TOP = HOME_ROWS * ROW + 4;
 const CAP_ROOM = BOARD_H - CAP_TOP;
-/** The most chairs shown as pips, closer together past ten: fewer on a phone, where the table is narrow. */
 const mostPips = (): number => (V.w < 320 ? 10 : 12);
-/** Whether the chairs are written as a count ("9/14") under one pip, there being more than read as pips at a glance. */
 const capInWords = (run: RunView): boolean => fieldCap(run) > mostPips();
 
-/**
- * The room's chairs, as a column of pips beside the front line: gold for a chair taken, hollow for a
- * free one; past ten they close up to stay beside the board, and past what reads at a glance it is
- * one pip and the count under it (`wordsCap`). Under them, coral, one for each figure on the board
- * in no chair (`drawStowed`).
- */
 function drawCap(g: Ctx, run: RunView): void {
   const cap = fieldCap(run);
   const on = chairsOn(run);
@@ -305,11 +268,9 @@ function drawCap(g: Ctx, run: RunView): void {
     R(g, x + 1, y + 1, size - 2, size - 2, full ? (flash ? "#e67967" : GOLD[1]) : "#3d2050");
     if (full) R(g, x + 1, y + 1, size - 3, 1, flash ? "#f4a08c" : GOLD[2]);
   }
-  // The stowaways under the last pip, or under the count where the chairs are written.
   const stowedAt = capInWords(run) ? 22 : pips * step + 2;
   drawStowed(g, x, y0 + stowedAt, run.board.filter((p) => p !== null).length - on);
 }
-/** The chairs as a count under their pip, when there are more than read as pips: those taken over those there are. */
 function wordsCap(ctx: Ctx, px: number): void {
   const run = S.run;
   if (!run || S.screen.at === "front" || S.screen.at === "over" || fightOn() || !capInWords(run)) return;
@@ -322,7 +283,6 @@ function wordsCap(ctx: Ctx, px: number): void {
   write(ctx, String(fieldCap(run)), x, y + 12 * px, words);
 }
 
-/** A pip for each figure on the board that takes no chair (a Stowaway), in a crab's coral, from `x`, `y` down. */
 function drawStowed(g: Ctx, x: number, y: number, n: number): void {
   for (let i = 0; i < n; i++) {
     R(g, x, y + i * 6, 5, 5, INK);
@@ -331,32 +291,20 @@ function drawStowed(g: Ctx, x: number, y: number, n: number): void {
   }
 }
 
-/**
- * The regular who brought the party across the table, if a regular did: the forest's trouble has
- * nobody sat there, nor has another member's board.
- */
 function regularAcross(run: RunView): FigureId | null {
   return ROOMS[run.room]?.kind === "spar" ? (regularOf(run.foe)?.kind ?? null) : null;
 }
 
-/** When the watchers last had something to hop about. */
 let cheerAt = -9;
 export function watchersCheer(): void {
   cheerAt = V.t;
 }
 
-/** How large the regular across the table is drawn, against a figure on the board. */
 const ACROSS = 2;
 
-/**
- * The regular across the table, drawn large: the upper part of the figure over the stump's far
- * edge, as if sitting just behind it, breathing.
- */
 function drawAcross(g: Ctx, kind: FigureId, cx: number, rim: number): void {
   const f = framesOf(kind, true);
   const pic = f.idle[Math.floor(V.t * 1.4) % 2 === 0 ? 0 : 1];
-  // As much of it as stands over the edge: most of a small figure, the top of a tall one, and on a
-  // window where the far edge is near the top, as much as there is room for.
   const shown = Math.min(f.h, Math.max(6, Math.round(f.tall * 0.72) + 1));
   const top = f.h - (f.tall + 1);
   const rows = Math.min(f.h - top, shown, Math.floor((rim + 3) / ACROSS));
@@ -393,7 +341,6 @@ function drawPeople(g: Ctx, run: RunView): void {
   }
 }
 
-/** The lanterns breathing: a little warm light that comes and goes. */
 function drawLamps(g: Ctx): void {
   g.globalCompositeOperation = "lighter";
   lampsOf(place()).forEach((l, i) => {
@@ -405,7 +352,6 @@ function drawLamps(g: Ctx): void {
 }
 
 export function drawScene(g: Ctx): void {
-  // A big moment in a fight bumps the board and everything on it; the stump around it stays put.
   const bump = fightBump();
   g.save();
   g.translate(bump.x, bump.y);
@@ -488,7 +434,6 @@ export function wordsScene(ctx: Ctx, px: number): void {
   wordsFx(ctx, px);
 }
 
-/** Fast check for whether anything needs the over-interface canvas this frame. */
 export function hasOver(): boolean {
   if (hasFlyers()) return true;
   const marks = handMarks();
@@ -497,7 +442,6 @@ export function hasOver(): boolean {
   return false;
 }
 
-/** What flies over the interface: a figure in the hand, one crossing from the stall, acorns. */
 export function drawOver(g: Ctx): boolean {
   let any = false;
   const marks = handMarks();
@@ -533,7 +477,6 @@ export function drawOver(g: Ctx): boolean {
   return drawFlyers(g) || any;
 }
 
-/** The far party's figure under a point measured from the board's corner, while planning. */
 export function foeAt(run: RunView, x: number, y: number): { kind: UnitKind; stars: Stars; seat: number } | null {
   let best: { kind: UnitKind; stars: Stars; seat: number } | null = null;
   let bestY = -1e9;
@@ -551,7 +494,6 @@ export function foeAt(run: RunView, x: number, y: number): { kind: UnitKind; sta
   return best;
 }
 
-/** The item a figure holds under a point measured from the board's corner: in its row under the base. */
 export function heldUnder(run: RunView, x: number, y: number): HeldAt | null {
   if (S.screen.at === "fight" || S.screen.at === "after") return fightHeldUnder(x, y);
   if (S.screen.at !== "plan") return null;

@@ -1,45 +1,30 @@
-/**
- * Characters. A member's own 64x64 block-game skin sheet, or a made-up one, becomes a small figure
- * for a top-down town: the head is kept pixel for pixel (it is what people recognise), and the body
- * under it is drawn at half size, so the figure is two and a half heads tall.
- */
-
 import { CREAM, INK, SKY } from "./palette.ts";
 import { flipped, outlineInPlace, R, rgb } from "./pix.ts";
 import { strongTones, type Tone } from "./tones.ts";
 import { makeCanvas } from "./util.ts";
 
-/** Facing: down (towards us), left, right, up (away). */
 export type Dir = 0 | 1 | 2 | 3;
 export const FRAME_W = 12;
 export const FRAME_H = 24;
-/** Where the feet stand inside a frame. */
 export const FOOT_X = 6;
 export const FOOT_Y = 22;
-/** The order of poses in a walk. */
 export const WALK = [0, 1, 0, 2] as const;
 export const SIT = 3;
 
 export interface Body {
-  /** frames[dir][pose]: standing, two steps, sitting. A figure's other poses are asked of `posed`. */
   frames: HTMLCanvasElement[][];
-  /** The face alone, 8x8, for cards and buttons. */
   face: HTMLCanvasElement;
-  /** The pieces the frames are put together from, for whoever poses them another way. */
   parts: Parts;
-  /** The skin's own colours on the palette, the one there is most of first (`tones.ts`). */
   tones: readonly Tone[];
 }
 
 type Sheet = HTMLImageElement | HTMLCanvasElement;
 
-/** The sheet's lower layer with its hat and jacket layers laid over it, as one 64x32 picture. */
 function flatten(sheet: Sheet): HTMLCanvasElement {
   const full = makeCanvas(64, 64);
   full.g.drawImage(sheet, 0, 0);
   const { c, g } = makeCanvas(64, 32);
   g.drawImage(full.c, 0, 0, 64, 32, 0, 0, 64, 32);
-  // Old sheets fill the hat layer with a solid colour; a real hat layer has clear pixels in it.
   const hat = full.g.getImageData(32, 0, 32, 16).data;
   let clear = 0;
   for (let i = 3; i < hat.length; i += 4) if ((hat[i] ?? 0) < 255) clear++;
@@ -49,7 +34,6 @@ function flatten(sheet: Sheet): HTMLCanvasElement {
   return c;
 }
 
-/** A piece of the sheet, shrunk to `dw` x `dh` by averaging what each new pixel covers. */
 function take(
   src: HTMLCanvasElement,
   sx: number,
@@ -99,11 +83,6 @@ function take(
   return c;
 }
 
-/**
- * A skin's pieces at the figure's size: the head's four faces (8x8); the body from the front, the
- * back and each side (4x6); an arm from the front, the back and outside (2x6); a leg from the front
- * and the back (2x5) and from outside (4x5). The arm and leg are the right-hand ones.
- */
 export interface Parts {
   headF: HTMLCanvasElement;
   headL: HTMLCanvasElement;
@@ -142,31 +121,17 @@ function parts(flat: HTMLCanvasElement): Parts {
   };
 }
 
-/**
- * How a pose holds the body. A step lifts a foot by a pixel and swings the arms by one, a run by
- * two; nothing leans, and nothing sticks out of the block the figure is made of.
- */
 interface Stance {
-  /** Pixels the head, body and arms sink (a breath), or rise (below zero: off the ground). */
   readonly sink: number;
-  /** Pixels each foot is lifted: the left seen from the front (the fore one seen from the side), then the other. */
   readonly feet: readonly [number, number];
-  /** Whether the legs part, seen from the side, into a fore half and a back half like scissors. */
   readonly parted: boolean;
-  /** Pixels the arms swing: the left arm up and the right down from the front, the arm back from the side. */
   readonly swing: number;
   readonly sitting: boolean;
-  /** The eyes are shut. */
   readonly shut: boolean;
 }
 
 const still: Stance = { sink: 0, feet: [0, 0], parted: false, swing: 0, sitting: false, shut: false };
 
-/**
- * Every pose a figure has, in the order of `POSE`: a `Body`'s own four (standing, the two steps of a
- * walk, sitting), then those of a figure that walks about on its own (`posed`): the two steps of a
- * run, off the ground between them, a breath, and a blink.
- */
 const STANCES: readonly Stance[] = [
   still,
   { ...still, feet: [1, 0], parted: true, swing: 1 },
@@ -179,26 +144,19 @@ const STANCES: readonly Stance[] = [
   { ...still, shut: true },
 ];
 
-/** Every pose by name, as `STANCES` has them: what `posed` is asked for. */
 export const POSE = { stand: 0, stepA: 1, stepB: 2, sit: 3, runA: 4, runB: 5, air: 6, breath: 7, blink: 8 } as const;
-/** The order of poses in a run: off the ground between the steps, and a foot down on every second one. */
 export const RUN = [POSE.air, POSE.runA, POSE.air, POSE.runB] as const;
-/** How many poses a figure has in all, and how many a `Body` bakes at once. */
 const POSES = STANCES.length;
 const BAKED = 4;
 
-/** The row of a frame its legs start at, and the head's corner: feet end on the row above `FOOT_Y`. */
 const HIPS = 17;
 const LEFT = 2;
-/** Every way a figure faces, in the order of a `Body`'s frames. */
 const WAYS: readonly Dir[] = [0, 1, 2, 3];
 
-/** Facing us or facing away: the two views that show both arms. */
 function poseFront(p: Parts, s: Stance, back: boolean): HTMLCanvasElement {
   const { c, g } = makeCanvas(FRAME_W, FRAME_H);
   const arm = back ? p.armB : p.armF;
   const leg = back ? p.legB : p.legF;
-  // The sheet holds the right-hand limbs; seen from the front they are on our left.
   const [armL, armR] = back ? [flipped(arm), arm] : [arm, flipped(arm)];
   const [legL, legR] = back ? [flipped(leg), leg] : [leg, flipped(leg)];
   const top = 3 + (s.sitting ? (back ? 5 : 2) : s.sink);
@@ -230,7 +188,6 @@ function poseSide(p: Parts, s: Stance, west: boolean): HTMLCanvasElement {
   } else if (!s.parted) {
     g.drawImage(leg, LEFT + 2, HIPS - s.feet[0]);
   } else {
-    // A leg is split into its front and back halves, which part like scissors.
     const frontSx = west ? 0 : 2;
     const frontDx = LEFT + 2 + (west ? -1 : 3);
     const backDx = LEFT + 2 + (west ? 3 : -1);
@@ -244,14 +201,12 @@ function poseSide(p: Parts, s: Stance, west: boolean): HTMLCanvasElement {
   return c;
 }
 
-/** One frame: facing a way (`Dir`), in a pose (`POSE`), from a figure's parts. */
 function frame(p: Parts, dir: Dir, pose: number): HTMLCanvasElement {
   const s = STANCES[pose] ?? still;
   const q = s.shut ? shutEyes(p) : p;
   return dir === 0 || dir === 3 ? poseFront(q, s, dir === 3) : poseSide(q, s, dir === 1);
 }
 
-/** The walking figure for a skin sheet. Throws if the sheet cannot be read (a picture from elsewhere). */
 export function bake(sheet: Sheet): Body {
   const flat = flatten(sheet);
   const p = parts(flat);
@@ -263,14 +218,8 @@ export function bake(sheet: Sheet): Body {
   };
 }
 
-/** The poses past a `Body`'s own four, for each body that has been asked for one, made when first asked. */
 const moreOf = new WeakMap<Body, HTMLCanvasElement[][]>();
 
-/**
- * A figure facing a way in any pose (`POSE`): a `Body`'s own four as it baked them, and the poses of
- * a figure that walks about on its own (a run, off the ground, a breath, a blink), made from its
- * parts the first time any of them is asked for.
- */
 export function posed(body: Body, dir: Dir, pose: number): HTMLCanvasElement | undefined {
   if (pose < BAKED) return body.frames[dir]?.[pose];
   let more = moreOf.get(body);
@@ -284,13 +233,8 @@ export function posed(body: Body, dir: Dir, pose: number): HTMLCanvasElement | u
   return more[dir]?.[pose - BAKED];
 }
 
-/** The row of a head's face its eyes are on, as a skin sheet lays a face out. */
 const EYES = 4;
 
-/**
- * A head with its eyes shut: on the row of the eyes, within `cols`, every pixel that stands out from
- * the skin under it is closed, a white to the skin and the eye itself to a lid a little darker.
- */
 function shut(head: HTMLCanvasElement, cols: readonly number[]): HTMLCanvasElement {
   const { c, g } = makeCanvas(head.width, head.height);
   g.drawImage(head, 0, 0);
@@ -310,7 +254,6 @@ function shut(head: HTMLCanvasElement, cols: readonly number[]): HTMLCanvasEleme
   return c;
 }
 
-/** Parts with the head's eyes shut, seen from the front and from each side (the eye is toward the face's front). */
 function shutEyes(p: Parts): Parts {
   return {
     ...p,
@@ -320,12 +263,9 @@ function shutEyes(p: Parts): Parts {
   };
 }
 
-// ---------- made-up skins ----------
-
 export interface Look {
   skin: string;
   hair: string;
-  /** A lighter streak in the hair, or the inside of a cat hood's ears. */
   light: string;
   eye: string;
   top: string;
@@ -349,13 +289,11 @@ function darker(hex: string, by = 0.28): string {
   return `#${m(r, ir)}${m(g, ig)}${m(b, ib)}`;
 }
 
-/** A whole skin sheet for a made-up guild-mate, laid out like a real one. */
 export function paintSkin(l: Look): HTMLCanvasElement {
   const { c, g } = makeCanvas(64, 64);
   const covered = l.style === "hood" || l.style === "ears";
   const crown = l.style === "cap" ? (l.trim ?? l.hair) : l.hair;
 
-  // Head: top, then front, the two sides and the back.
   R(g, 8, 0, 8, 8, crown);
   const f = 8;
   R(g, f, 8, 8, 8, l.skin);
@@ -391,7 +329,6 @@ export function paintSkin(l: Look): HTMLCanvasElement {
   }
   R(g, f + 3, 14, 2, 1, darker(l.skin, 0.35));
 
-  // The sides: the face is towards the front face of the head on both.
   for (const [sx, front] of [
     [0, 1],
     [16, -1],
@@ -419,7 +356,6 @@ export function paintSkin(l: Look): HTMLCanvasElement {
     R(g, 24, 10, 8, 4, l.hair);
   }
 
-  // Body: sides, front and back.
   const topDark = darker(l.top);
   R(g, 16, 20, 24, 12, l.top);
   R(g, 16, 20, 4, 12, topDark);
@@ -438,7 +374,6 @@ export function paintSkin(l: Look): HTMLCanvasElement {
     R(g, 23, 25, 2, 2, trim);
   }
 
-  // Arm and leg, four faces each in a row.
   R(g, 40, 20, 16, 12, l.sleeves === "long" ? l.top : l.skin);
   if (l.sleeves === "short") R(g, 40, 20, 16, 4, l.top);
   R(g, 40, 30, 16, 2, l.hands ?? l.skin);
@@ -447,10 +382,6 @@ export function paintSkin(l: Look): HTMLCanvasElement {
   return c;
 }
 
-/**
- * Nobody yet: a person all of one dusk colour, with the figure's own dark edge. For somebody who is
- * a member but not yet known which: any other face or clothes would be somebody else's.
- */
 export const NOBODY: Look = {
   skin: SKY[2],
   hair: SKY[2],
@@ -462,8 +393,6 @@ export const NOBODY: Look = {
   style: "short",
   sleeves: "long",
 };
-
-// ---------- how a member looks before their own skin arrives ----------
 
 const SKINS = ["#f6dcc2", "#eec39a", "#d9a57c", "#a8714e", "#7a4a30", "#5a3420"] as const;
 const HAIR = ["#2b2530", "#6f3826", "#c2382e", "#e0823a", "#f1e2a6", "#3f6fb0", "#4b8c4a", "#e8e4f0"] as const;
@@ -479,7 +408,6 @@ const seedOf = (name: string): number => {
 const from = <T>(list: readonly T[], seed: number, shift: number, or: T): T =>
   list[(seed >>> shift) % list.length] ?? or;
 
-/** A look of their own, always the same for the same name: what a member wears until their skin arrives. */
 export function lookFor(name: string): Look {
   const s = seedOf(name);
   const hair = from(HAIR, s, 3, "#6f3826");
@@ -497,32 +425,21 @@ export function lookFor(name: string): Look {
   };
 }
 
-// ---------- faces in a list ----------
-
-/** Where a player's skin sheet is served. */
 export const skinOf = (id: string): string => `/v1/game/skins/${encodeURIComponent(id)}`;
 
-/** Somebody's own skin as their figure, once it has come; never, if it cannot be read: what stands for them stays. */
 export function skinFigure(id: string, come: (body: Body) => void): void {
   const img = new Image();
   img.addEventListener("load", () => {
     try {
       come(bake(img));
-    } catch {
-      // A picture that cannot be read.
-    }
+    } catch {}
   });
   img.src = skinOf(id);
 }
 
-/** Faces given by `faceFor`, by player. */
 const faces = new Map<string, { face: HTMLCanvasElement }>();
 let facesCome = 0;
 
-/**
- * Somebody's face, for a list of people: a look of their own at once (`lookFor`), and if `fetch`,
- * their own skin once it has come, asked for once.
- */
 export function faceFor(id: string, name: string, fetch: boolean): HTMLCanvasElement {
   const had = faces.get(id);
   if (had) return had.face;
@@ -536,5 +453,4 @@ export function faceFor(id: string, name: string, fetch: boolean): HTMLCanvasEle
   return got.face;
 }
 
-/** How many faces `faceFor` has had come so far: a list draws again when it goes up. */
 export const facesCame = (): number => facesCome;

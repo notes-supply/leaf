@@ -11,7 +11,6 @@ const party = (who: string, title: string, boss = false): Party => ({
   boons: [],
   might: 100,
 });
-/** A run of the Wilds in a room (from 0), its last room fought against a party with a result. */
 function runAt(room: number, across: Party | null, result: "win" | "loss" | "draw" = "loss"): RunView {
   const run = startRun(3, { era: LEGACY_ERA, way: wayOn({ id: "wilds" }) });
   run.room = room;
@@ -53,12 +52,10 @@ describe("the card that picks a run of the Wilds back up", () => {
       rule: "No rule in these rooms. You pick one after the boss in room 25.",
       last: "Last room: a draw with Crab #7's party.",
     });
-    // A party kept under a regular's old signature, or a boss's old title, reads as it is called now.
     expect(backLines(runAt(22, party("a Barrow Gnome", "brought Moss Fangs")), 22).last).toBe(
       "Last room: lost to Hodge's party.",
     );
     expect(backLines(runAt(5, party("The forest", "Old Bramble", true)), 0).last).toBe("Last room: lost to Snag.");
-    // The crabs' names of release 1's first days read as their numbers.
     expect(backLines(runAt(22, party("Nipper", "brought Ember Slingers")), 22).last).toBe(
       "Last room: lost to Crab #7's party.",
     );

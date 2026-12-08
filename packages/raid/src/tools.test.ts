@@ -17,7 +17,6 @@ import { beginFight, choose, giveItem, newPiece, type Run, startRun, takeTakings
 import { checkRun } from "./save.ts";
 import { wayOn } from "./way.ts";
 
-/** A run planning its first room: a worm on the board at seat 3, holding `held`, with `items` on the rack. */
 function planning(items: RackItem[], held: ItemId[] = [], seed = 5): Run {
   const run = startRun(seed, { era: LEGACY_ERA });
   choose(run, 0);
@@ -113,7 +112,6 @@ describe("the Whetstone", () => {
       expect(now.map(sortOf)).toEqual(["component", "finished", "emblem"]);
       expect(now[0]).not.toBe("thorn");
       expect(now[1]).not.toBe("blackthorn");
-      // The emblem is its charm's: it stays.
       expect(now[2]).toBe("crabcharm");
       expect(run.rack).toEqual({});
       const piece = run.board[3]?.id ?? 0;
@@ -138,7 +136,6 @@ describe("the Whetstone", () => {
       const run = planning(["whetstone"], ["embercharm", "thorn"], seed);
       run.boons = ["embercharm"];
       expect(useWhetstone(run, WORM).ok).toBe(true);
-      // Mosscharm taken later: its emblem is the only Moss one.
       run.stage = { phase: "plan", picks: [{ kind: "boon", options: ["mosscharm"], redraws: 0 }] };
       expect(choose(run, 0).ok).toBe(true);
       const read = checkRun(JSON.parse(JSON.stringify(run)));
@@ -162,7 +159,6 @@ describe("the Whetstone", () => {
   });
 });
 
-/** In how many of `n` runs the picks after a room had a tool, and in how many their first pick was only tools. */
 function tally(room: number, won = true, n = 4000): { any: number; all: number } {
   let any = 0;
   let all = 0;
@@ -214,7 +210,6 @@ describe("the commands off the wire", () => {
   });
 });
 
-/** A run deep in, five thousand on its rack: a thousand of most components, and some of everything else. */
 function deep(): Run {
   const run = planning([], ["thorn"]);
   run.rack = {
@@ -247,7 +242,6 @@ describe("a rack of five thousand", () => {
     const back = RAID.decode(text)?.held.main;
     if (!back) throw new Error("did not read");
     expect(back.rack).toEqual(run.rack);
-    // Plays: things are handed over, forged, melted and used, and a room is planned, fought and taken.
     expect(giveItem(back, "plume", WORM).ok).toBe(true);
     expect(forgeItems(back, "bark", "bark").ok).toBe(true);
     expect(melt(back, "chestnut").ok).toBe(true);
@@ -288,10 +282,6 @@ describe("a rack of five thousand", () => {
   });
 });
 
-/**
- * As production keeps one: the room-400 fixture (a table of version 8) read and written back as
- * version 9 keeps it, its record as rows and its rack a list, with 314 on the rack in 18 kinds.
- */
 function keptAtNine(): { text: string; listed: string[] } {
   const fixture = RAID.decode(readFileSync(join(import.meta.dir, "../stored/wilds-past-room-400.json"), "utf8"));
   if (!fixture?.held.endless) throw new Error("the fixture did not read");
@@ -315,7 +305,6 @@ describe("a deep Wilds run kept at table version 9", () => {
     expect(rackSize(run.rack)).toBe(314);
     expect(Object.keys(run.rack)).toHaveLength(18);
     expect(run.room).toBeGreaterThan(400);
-    // A room played on it as Leaf plays one: planned by the bot, fought, and its takings taken.
     const room = run.room;
     planRoom(run, SENSIBLE);
     expect(beginFight(run).ok).toBe(true);
@@ -327,7 +316,6 @@ describe("a deep Wilds run kept at table version 9", () => {
     expect(kept.held.endless.items).toBeUndefined();
     expect(Object.values(kept.held.endless.rack).reduce((n: number, c) => n + Number(c), 0)).toBe(rackSize(run.rack));
     expect(RAID.decode(again)?.held.endless?.rack).toEqual(run.rack);
-    // Its rack as counts is a few hundred bytes, where the list was some thousands.
     expect(JSON.stringify(kept.held.endless.rack).length).toBeLessThan(400);
     expect(JSON.stringify(listed).length).toBeGreaterThan(2500);
   });

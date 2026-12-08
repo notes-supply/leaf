@@ -1,12 +1,3 @@
-/**
- * What the table keeps in the browser: how fast the member watches a fight, and which of the
- * first-time nudges they have already had. Nothing of the game: the run, the almanac, the looks and
- * the trail picked are Leaf's, and the page only ever holds a copy. It is text with a version on
- * it; text that is not this version's starts over, and inside it each part that makes no sense is
- * put back to how a new member has it. (An older page kept more under the same name; only these
- * two parts of it are read.)
- */
-
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 
 import { NUDGES } from "./logic.ts";
@@ -18,7 +9,6 @@ export type Speed = 1 | 2 | 4;
 
 export interface Prefs {
   speed: Speed;
-  /** Nudges already given, by name. */
   taught: string[];
 }
 
@@ -29,7 +19,6 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 export const savePrefs = (prefs: Prefs): string =>
   JSON.stringify({ game: "little-raid-prefs", v: PREFS_VERSION, prefs });
 
-/** Prefs from text. Anything that is not this version's gives a new member's prefs. */
 export function loadPrefs(text: string | null): Prefs {
   const fresh = newPrefs();
   let raw: unknown;
@@ -58,9 +47,7 @@ export function loadPrefs(text: string | null): Prefs {
   return prefs;
 }
 
-/** The prefs kept in this browser, or a new member's. */
 export const readPrefs = (): Prefs => loadPrefs(keptText(PREFS_KEY));
-/** Keeps the prefs. Without storage, or once the page has stopped, they simply do not last. */
 export function keepPrefs(prefs: Prefs): void {
   keepText(PREFS_KEY, savePrefs(prefs));
 }

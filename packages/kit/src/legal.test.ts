@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { LEGAL_LINKS, legalLinks } from "./legal.ts";
 
-/** An element as `el` makes one: its tag, attributes, words, children and listeners. */
 class Part extends EventTarget {
   readonly attrs = new Map<string, string>();
   readonly kids: Part[] = [];
@@ -30,7 +29,6 @@ afterEach(() => {
   Object.assign(globalThis, { document: real });
 });
 
-/** The links in what `legalLinks` made: the parts it holds. */
 const linksOf = (nav: unknown): Part[] => (nav instanceof Part ? nav.kids : []);
 
 describe("the Privacy and Terms links", () => {

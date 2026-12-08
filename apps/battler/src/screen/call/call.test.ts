@@ -6,7 +6,6 @@ import { sittingView } from "@sequoia-leaf/raid/sitting/view.ts";
 
 import { tableLine } from "./line.ts";
 
-/** Wednesday 25 November 2026, 12:00 UTC. */
 const T0 = Date.UTC(2026, 10, 25, 12);
 const ann = { id: "10000000-0000-0000-0000-000000000001", name: "Ann" };
 const bo = { id: "10000000-0000-0000-0000-000000000002", name: "Bo" };

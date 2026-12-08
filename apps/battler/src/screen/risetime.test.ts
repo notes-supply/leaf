@@ -10,9 +10,7 @@ describe("a true form rising", () => {
     expect(r).toEqual({ fell: 100, up: 120 });
     const beats = [100, 105, 108, 110, 115, 119, 120, 140].map((c) => beatOf(r, c));
     expect(beats).toEqual(["lies", "lies", "dims", "draws", "draws", "draws", "stands", "stands"]);
-    // The table dims through the catch and is lit again the moment it stands.
     expect([dimAt(r, 105), dimAt(r, 110), dimAt(r, 119.9), dimAt(r, 120)]).toEqual([0, 1, 1, 0]);
-    // The ring draws a stud at a time, and is whole as it stands.
     const quarters = [109, 110, 112.5, 115, 117.5, 119.9, 120].map((c) => quartersAt(r, c));
     expect(quarters).toEqual([0, 0, 1, 2, 3, 3, STUDS]);
   });
@@ -28,9 +26,7 @@ describe("a true form rising", () => {
     const r = risingAt(100, 20);
     expect(fateOf(r, { over: false, tick: 110 }, false)).toBe("waits");
     expect(fateOf(r, { over: false, tick: 120 }, true)).toBe("stands");
-    // The fight was decided before its step: there is no rise, and it stays down.
     expect(fateOf(r, { over: true, tick: 112 }, false)).toBe("stays down");
-    // Its step came and went and it did not get up: nowhere was free to stand.
     expect(fateOf(r, { over: false, tick: 121 }, false)).toBe("stays down");
     expect(fateOf(r, playing, false)).toBe("waits");
   });

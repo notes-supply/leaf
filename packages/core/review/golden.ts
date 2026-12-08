@@ -1,11 +1,3 @@
-/**
- * A game's goldens, as plain lines: what each golden is, what it came to in words, and its hashes,
- * each named (`start 3f… end 9a…`), one golden a line, `id | says | hashes`. A game's review writes
- * its own (the Works' `review/golden.ts`); these are what every one of them reads, writes and
- * compares them by, so that a golden that moved says which of its hashes did.
- */
-
-/** One golden: what it is, what it came to in words, and its hashes, each named. */
 export interface Golden {
   readonly id: string;
   readonly says: string;
@@ -25,10 +17,6 @@ export function goldensIn(text: string): Golden[] {
   return out;
 }
 
-/**
- * A value with every object's keys in order, so that the order a writer happens to give a record's
- * fields in hashes as nothing; a list keeps its order, which means something.
- */
 export function canonical(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(canonical);
   if (ArrayBuffer.isView(v)) return v;
@@ -40,7 +28,6 @@ export function canonical(v: unknown): unknown {
   );
 }
 
-/** A short hash of plain values, each written out as JSON, its records' keys in order (`canonical`), as it is added. */
 export class Hash {
   readonly #sha = new Bun.CryptoHasher("sha1");
   add(v: unknown): this {
@@ -54,7 +41,6 @@ export class Hash {
 export const hashOf = (...parts: readonly unknown[]): string =>
   parts.reduce<Hash>((h, part) => h.add(part), new Hash()).short();
 
-/** Hashes by name, from `start a end b`. */
 function hashesBy(hashes: string): Map<string, string> {
   const by = new Map<string, string>();
   const words = hashes.split(" ");
@@ -62,10 +48,6 @@ function hashesBy(hashes: string): Map<string, string> {
   return by;
 }
 
-/**
- * How two sets of goldens differ, a line each: one changed (what it said and says, or which of its
- * hashes moved when its words did not), one new (`+`), one gone (`-`).
- */
 export function changes(was: readonly Golden[], now: readonly Golden[]): string[] {
   const before = new Map(was.map((g) => [g.id, g] as const));
   const ids = new Set(now.map((g) => g.id));
@@ -84,7 +66,6 @@ export function changes(was: readonly Golden[], now: readonly Golden[]): string[
   return out;
 }
 
-/** Says how a set of goldens stands against those written: how many, and the first 40 that differ. */
 export function tell(name: string, was: readonly Golden[], now: readonly Golden[]): void {
   const diff = changes(was, now);
   const shown = diff.slice(0, 40);

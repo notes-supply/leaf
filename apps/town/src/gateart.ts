@@ -1,9 +1,3 @@
-/**
- * Guild Town's gate out to the country, as the town draws it (`townart.ts`), in the town's hand: the
- * camp gate's posts, beam and shingles, narrower, its two lanterns hung inside the posts, and a sign
- * with the way out on it. Painted the first time it is asked for: only while the country is open does
- * the town have it.
- */
 import { BARK, SKY, STONE } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, R, shingles } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
@@ -30,7 +24,6 @@ function paintGate(): Sprite {
   shingles(g, 0, 2, 48, 10, (r) => Math.round((10 - r) * 0.5), [SKY[0], SKY[1], SKY[2], SKY[3]], 5);
   R(g, 5, 0, 38, 2, BARK[1]);
   R(g, 5, 0, 38, 1, BARK[3]);
-  // The sign: the way out, down the road towards us.
   R(g, 18, 18, 1, 3, BARK[0]);
   R(g, 29, 18, 1, 3, BARK[0]);
   R(g, 15, 21, 18, 8, BARK[1]);
@@ -42,9 +35,7 @@ function paintGate(): Sprite {
   return spr(c, 24, 52);
 }
 
-/** What the gate says when pointed at: its place's words, from its own row (the town has its place only while the country is open). */
 export const GATE_TIP: readonly [string, string] = [COUNTRY_PLACE.name, COUNTRY_PLACE.about ?? ""];
 
-/** The gate's picture, painted once. */
 const painted: { gate: Sprite | null } = { gate: null };
 export const gateSprite = (): Sprite => (painted.gate ??= paintGate());

@@ -23,7 +23,6 @@ const answer = (rev: number, t: Sitting, results: unknown[] = []) => ({
   state: wire(sittingView(t, ME.id)),
   results,
 });
-/** The id of the first command a request sent. */
 const firstId = (sent: Sent): unknown => {
   const commands = isRecord(sent.body) && Array.isArray(sent.body.commands) ? sent.body.commands : [];
   return isRecord(commands[0]) ? commands[0].id : null;
@@ -34,7 +33,6 @@ function must(a: ReturnType<typeof command>): Sitting {
 }
 
 let world: Standin | null = null;
-// Each test starts with no table held, whatever ran before it in the process (test files share it).
 beforeEach(() => doneWithTable());
 afterEach(() => {
   doneWithTable();
@@ -52,7 +50,6 @@ test("a list read answered after Leave is let go: the table just left is not fol
     "POST /v1/game/sittings/s1": (sent) => ({ status: 200, body: answer(2, left, [{ id: firstId(sent), notes: [] }]) }),
   });
   knowTables(scope(), ME, () => undefined);
-  // Two reads of the list on their way: the page opening, and the card's own.
   const first = readList();
   const second = readList();
   await until(() => lists.length >= 2, "both list reads to reach Leaf");
@@ -61,7 +58,6 @@ test("a list read answered after Leave is let go: the table just left is not fol
   expect(liveLine()?.id).toBe("s1");
   await leave();
   expect(liveLine()).toBeNull();
-  // The second read was asked before Leave: it says the member is still at s1, and is let go.
   lists[1]?.({ status: 200, body: { open: [], yours: "s1" } });
   await second;
   expect(liveLine()).toBeNull();
@@ -91,11 +87,6 @@ test("a first list read Leaf did not answer is tried again on the kit's timer, w
   held.close();
 });
 
-/**
- * The member's table, held in this tab, after they got up from it in another: somebody opened it,
- * the member sat (`sat`, which this tab holds), and the other tab left (`left`, which Leaf has).
- * Leave pressed here is answered `not_seated`, with the sitting as `shown`.
- */
 async function leaveHereAfterThere(shown: "left" | "sat"): Promise<void> {
   const opened = openSitting(call(0, OTHER));
   const sat = must(command(opened, { do: "sit" }, call(10)));
@@ -150,7 +141,6 @@ test("Leave answered not_seated lets the table go even while this tab's view sti
   expect(T.why).toBeNull();
 });
 
-/** A sitting as Leaf answers it under its id. */
 const answerAs = (id: string, rev: number, t: Sitting) => ({ ...answer(rev, t), id });
 
 test("in a call, a refused join keeps the table the member is at and asks again later; the call's own table is then followed", async () => {
@@ -175,7 +165,6 @@ test("in a call, a refused join keeps the table the member is at and asks again 
 
   await joinCall("i-1-gc-2-3");
 
-  // Turned away from the call's table: still at the one they had, and the call's table not theirs yet.
   expect(liveLine()?.id).toBe("s1");
   expect(T.why).toBe("This table has started. Join the next one when it ends.");
   expect(atCallTable()).toBe(false);

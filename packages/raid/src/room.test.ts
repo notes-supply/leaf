@@ -18,7 +18,6 @@ import { at, partyOfFigures } from "./testkit.ts";
 import { wayOn } from "./way.ts";
 import { wingOf } from "./wing.ts";
 
-/** What one rule sets, from what it drew. */
 const one = (rule: RuleId, drawn: number[] = []) => ruled(ROOM_RULES[rule].sets(drawn));
 const BRAWL = [
   at("rock", 0, 0),
@@ -35,7 +34,6 @@ const setupUnder = (rules: Pick<FightSetup, "rules">, seed = 7): FightSetup => (
   sides: [partyOfFigures(BRAWL), partyOfFigures(BRAWL)],
   ...rules,
 });
-/** A fight played out: every hex anyone stood on after each step, and every event. */
 function playOut(setup: FightSetup): { cells: number[]; events: FightEvent[] } {
   const f = openFight(setup);
   const cells = f.units.filter((u) => u.alive).map((u) => u.cell);
@@ -56,7 +54,6 @@ describe("two rules bound", () => {
     expect(bind(one("fog"), one("dusk"))).toMatchObject({ reach: WILDS.fog, dusk: WILDS.dusk });
     expect(bind(one("dusk"), one("fog"))).toEqual(bind(one("fog"), one("dusk")));
     expect(bind(one("elbow"), one("elbow")).alone).toBe(2 * WILDS.elbow);
-    // Plain rules add nothing to any rule.
     for (const id of RULE_IDS) expect(bind(one(id, [2, 9, 20]), PLAIN_RULES)).toEqual(one(id, [2, 9, 20]));
   });
   test("bind a fight by both: under Fog and Narrow Table nobody stands in the outside columns and no attack goes further than 2 hexes", () => {
@@ -96,14 +93,12 @@ describe("a fight's rule kept by its id", () => {
     expect(fought.setup.named).toEqual(["fog"]);
     expect(fought.setup.rules).toEqual({ reach: WILDS.fog });
     expect(playsAsKept(fought)).toBe(true);
-    // Kept again, it is kept by what the rule sets.
     const again = RAID.encode(table);
     expect(again).not.toContain('"rule":{');
     expect(again).toContain(`"rules":{"reach":${WILDS.fog}},"named":["fog"]`);
   });
 });
 
-/** A run of the Wilds in a room (from 0), under a rule picked for the wing a place is in. */
 function wildsAt(room: number, rule: RuleId | null, wingAt = room, stumps: number[] = [2, 9, 20]): Run {
   const run = startRun(5, { era: LEGACY_ERA, way: wayOn({ id: "wilds" }) });
   run.room = room;
@@ -140,7 +135,6 @@ describe("the room a run is in", () => {
       if (!begun.ok) throw new Error(begun.why);
       expect(rulesOf(begun.setup)).toEqual(roomOf(run).rules);
       expect(begun.setup.named).toEqual([rule]);
-      // Kept as plain data: no Infinity, so nothing turns into null.
       expect(JSON.stringify(begun.setup)).not.toContain("null");
     }
     const plain = wildsAt(6, null);

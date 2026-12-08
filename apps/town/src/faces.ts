@@ -1,8 +1,3 @@
-/**
- * Fast 8x8 member faces for Town lists ("Who is about", The Tally, Mailbox, Signpost, camp strip)
- * without baking all 56 animation frames of a full `Body`, plus a door-aware defer queue so no
- * face cutting or skin baking runs on the shared main thread while a game door is open.
- */
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { lookFor, paintSkin, skinOf } from "@sequoia-leaf/kit/skin.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
@@ -23,11 +18,9 @@ const state: {
   life: null,
 };
 
-/** Whether a game door is currently open over the town. */
 export const doorOpen = (): boolean =>
   typeof document !== "undefined" && (document.body?.classList?.contains("inside") ?? false);
 
-/** Runs `fn` now if in town, or queues it until the open game door closes. */
 export function whenOutsideDoor(fn: () => void): void {
   if (!doorOpen()) {
     fn();
@@ -36,14 +29,12 @@ export function whenOutsideDoor(fn: () => void): void {
   state.deferred.push(fn);
 }
 
-/** Runs work deferred while a game door was open. */
 export function flushOutsideDoor(): void {
   if (state.deferred.length === 0) return;
   const jobs = state.deferred.splice(0);
   for (const fn of jobs) fn();
 }
 
-/** Cuts the 8x8 front face from a 64x64/64x32 skin sheet, matching `bake(sheet).face` pixel for pixel. */
 export function cutFace(sheet: Sheet): HTMLCanvasElement {
   state.scratch ??= makeCanvas(64, 16);
   const { c: strip, g: sg } = state.scratch;
@@ -77,7 +68,6 @@ export function cutFace(sheet: Sheet): HTMLCanvasElement {
   return c;
 }
 
-/** Somebody's 8x8 face for a list: synthetic immediately, replaced by their real skin once loaded (deferred if a door is open). */
 export function faceFor(id: string, name: string, fetch: boolean): HTMLCanvasElement {
   const had = state.faces.get(id);
   if (had) return had.face;
@@ -91,9 +81,7 @@ export function faceFor(id: string, name: string, fetch: boolean): HTMLCanvasEle
         try {
           got.face = cutFace(img);
           state.came++;
-        } catch {
-          // Unreadable picture: keep synthetic face.
-        }
+        } catch {}
       });
     });
     img.src = skinOf(id);
@@ -101,5 +89,4 @@ export function faceFor(id: string, name: string, fetch: boolean): HTMLCanvasEle
   return got.face;
 }
 
-/** How many real skin faces have finished loading since startup. */
 export const facesCame = (): number => state.came;

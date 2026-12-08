@@ -11,7 +11,6 @@ test("contrast is worked out as the guidelines do, from the colours a page compu
   expect(rgba("rgba(0, 0, 0, 0.5)")).toEqual([0, 0, 0, 0.5]);
   expect(rgba("color(srgb 1 0.5 0 / 0.25)")).toEqual([255, 127.5, 0, 0.25]);
   expect(rgba("oklab(0.5 0 0)")).toBeNull();
-  // One colour behind words is that colour; a picture behind them is no one colour.
   expect(
     behind([
       [24, 16, 37],
@@ -117,7 +116,6 @@ test("small words, unnamed and unreachable controls, crowded targets on a phone 
   expect(report([])).toEqual(["nothing found"]);
 });
 
-/** A page with one of each fault the audit finds, and the same things done right beside them. */
 const FIXTURE = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Audit</title><style>
   body { margin: 0; padding: 8px; background: #000; color: #fff; font: 16px sans-serif; }

@@ -1,7 +1,3 @@
-/**
- * The table's postcard for the town (`Game.postcard`), which Leaf keeps with the table: a raid
- * under way and where it got to, or the board set out. The table keeps no till.
- */
 import type { Postcard } from "@sequoia-leaf/core";
 
 import { TRAILS } from "./content/rooms.ts";
@@ -9,7 +5,6 @@ import type { Almanac } from "./outside.ts";
 import type { Run } from "./run.ts";
 import { trailOf } from "./way.ts";
 
-/** The postcard of a table: of the run in hand (`held.main`), or of the almanac. */
 export function postcard({
   held: { main: run },
   almanac,

@@ -36,15 +36,12 @@ describe("TallyStream", () => {
     const stream = new TallyStream();
     const ids = (): number[] => fight.units.map((u) => u.id);
 
-    // Before any events are shown (summoned opening units already exist in fight.units)
     const first = stream.update(seen, ids());
     expect(first.changed).toBe(true);
     expect(first.rows).toEqual(tally(seen, ids()));
 
-    // Unchanged call skips work
     expect(stream.update(seen, ids()).changed).toBe(false);
 
-    // Opening events one by one (including opening summons)
     for (const ev of fight.opening) {
       seen.push(ev);
       const res = stream.update(seen, ids());
@@ -52,7 +49,6 @@ describe("TallyStream", () => {
       expect(res.rows).toEqual(tally(seen, ids()));
     }
 
-    // Step through the whole fight, checking parity every 10 ticks and at the end
     let step = 0;
     while (!fight.over) {
       seen.push(...stepFight(fight));
@@ -63,7 +59,6 @@ describe("TallyStream", () => {
       }
     }
 
-    // Switching to a fresh event list resets cleanly
     const fresh: FightEvent[] = [];
     const afterReset = stream.update(fresh, [0, 1]);
     expect(afterReset.changed).toBe(true);

@@ -1,7 +1,3 @@
-/**
- * Moving a leftover one file of notes into a file each (`notes-move.ts`), held to each note as the
- * branch found it and as main has it now.
- */
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,7 +18,6 @@ const note = (id: string, title: string): Written => ({
   lines: ["One."],
 });
 
-/** A root with main's note files and a branch's one file: the title each note's file has, and whether the one file is left. */
 function scene(files: readonly Written[], incoming: readonly Written[]) {
   const root = mkdtempSync(join(tmpdir(), "leaf-notes-move-"));
   mkdirSync(join(root, "apps/town/notes"), { recursive: true });
@@ -74,7 +69,6 @@ test("a note both changed, differently, is named, nothing is written, and the on
     expect(moveNotes(s.root, BASE)).toEqual({ written: [], conflicts: ["mains"] });
     expect([s.title("theirs"), s.title("mains"), s.left()]).toEqual(["Theirs", "Main's new title", true]);
     expect(existsSync(join(s.root, "apps/town/notes/new.json"))).toBe(false);
-    // Where the branch was cut is not known: every note changed is a conflict.
     expect(moveNotes(s.root, null).conflicts).toEqual(["theirs", "mains"]);
   } finally {
     s.done();

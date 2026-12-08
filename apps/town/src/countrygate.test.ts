@@ -1,8 +1,3 @@
-/**
- * Guild Town's gate out to the country (`countrygate.ts`): with the country shut the town has no gate,
- * no place for it and nothing for it on the dock; open, it grows by it, once, and the gate opens the
- * Works' page out on the capital's square, the view closing in on the gate.
- */
 import { describe, expect, test } from "bun:test";
 
 import { piece, PIECES, PLACES } from "@sequoia-leaf/town/map/map.ts";
@@ -52,7 +47,6 @@ describe("Guild Town's gate out to the country", () => {
     expect(GAMES.country.waiting(homed)).toBe("Walk out onto the square, and on to your yard.");
     expect(GAMES.country.also?.(homed)).toBeNull();
     expect(doorFor(GAMES.country, { home: "choose" }).url).toBe("../works/index.html?home=choose");
-    // As before: to somebody's yard, and straight in.
     expect(doorFor(GAMES.works, { of: "a b" }).url).toBe("../works/index.html?of=a%20b");
     expect(doorFor(GAMES.country)).toBe(GAMES.country);
     expect(GAMES.works.also).toBeUndefined();

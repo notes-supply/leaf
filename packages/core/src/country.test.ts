@@ -109,7 +109,6 @@ describe("a frame of the country", () => {
   });
 });
 
-/** The cell (`cx`, `cy`), by a place a little inside it. */
 const at = (cx: number, cy: number) => cellOf(cx * CELL_UNITS + 5, cy * CELL_UNITS + 5);
 
 describe("hearing", () => {

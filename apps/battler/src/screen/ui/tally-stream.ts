@@ -1,7 +1,3 @@
-/**
- * Incremental delta accumulator over `@sequoia-leaf/raid`'s `tally`: folds only newly arrived
- * `FightEvent`s every 0.35 s instead of rescanning the full fight log from index 0.
- */
 import { type Did, type FightEvent, tally } from "@sequoia-leaf/raid";
 
 function addTotals(dst: Did, src: Did): void {
@@ -79,7 +75,6 @@ export class TallyStream {
     }
   }
 
-  /** Updates the tally for new events/units; `changed` is false when nothing changed since last call. */
   update(
     events: readonly FightEvent[],
     unitIds: readonly number[],

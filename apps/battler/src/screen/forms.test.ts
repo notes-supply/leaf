@@ -9,13 +9,11 @@ describe("a figure's card in a fight", () => {
   test("in its true form says the form's name, that it attacks, and the change the form brings", () => {
     const f = fightOf([at("rock", 3, 0), at("moth", 2, 0)], [at("mud", 3, 3)]);
     const [rock, moth] = [unitOf(f, "rock"), unitOf(f, "moth")];
-    // As itself, the Rock does not attack and has no line of its own.
     expect([shownName(CAT, "rock", rock), attacks(CAT, "rock", rock), formLines(CAT, "rock", rock)]).toEqual([
       "Rock",
       false,
       [],
     ]);
-    // Got back up as Real Rock: it attacks 0.6 a second.
     rock.form = "true";
     rock.speed = 0.6;
     expect([shownName(CAT, "rock", rock), attacks(CAT, "rock", rock), formOf(rock)]).toEqual([

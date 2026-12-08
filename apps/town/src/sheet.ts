@@ -1,5 +1,3 @@
-/** A contact sheet of the art, for looking at it large while drawing it: open the page with `?sheet`. */
-
 import { REQUEST_KINDS } from "@sequoia-leaf/core";
 import { ask } from "@sequoia-leaf/kit/net.ts";
 import { CREAM, GOLD, GREEN } from "@sequoia-leaf/kit/palette.ts";
@@ -18,7 +16,6 @@ import { icon, type Sprite, type Sprites } from "./sprites.ts";
 import { tallyBoard } from "./tallyart.ts";
 import { requestArt } from "./treasuryart.ts";
 
-/** The art, with the members' figures (`bodies`) and the town's own in every picture (`folk`). */
 export function showSheet(s: Sprites, bodies: readonly Body[], folk: readonly Sprite[]): void {
   const part = new URLSearchParams(location.search).get("sheet") ?? "";
   const zoom = part === "ground" || part === "sky" ? 2 : 4;
@@ -93,10 +90,6 @@ export function showSheet(s: Sprites, bodies: readonly Body[], folk: readonly Sp
   document.body.append(c);
 }
 
-/**
- * The era Leaf gives this page, from its view of the member's town; when Leaf does not say (signed
- * out, or no answer), the era every page has from the first, which has nothing dated in it.
- */
 export async function eraFromLeaf(): Promise<Era> {
   const { status, body } = await ask("/v1/game/play/town");
   const state = status === 200 && isRecord(body) && isRecord(body.state) ? body.state : null;
@@ -104,10 +97,6 @@ export async function eraFromLeaf(): Promise<Era> {
 }
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
-/**
- * Every camp thing open in the era Leaf gave the page (`thingOpen`) with its name under it, kind by
- * kind, three screen pixels to each of its own: `?sheet=camp`. The pets and the cabin's roofs come last.
- */
 export function showCampSheet(art: CampArt, cat: Catalog): void {
   const WIDE = 1400;
   const ZOOM = 3;
@@ -124,7 +113,6 @@ export function showCampSheet(art: CampArt, cat: Catalog): void {
     for (const t of open) {
       if (t.kind !== kind) continue;
       const ways = art.things[t.id] ?? [];
-      // Each way round, and for the first way each state it can be in.
       const pics = ways.flatMap((way, i) => (i === 0 ? way.map((sp) => sp.c) : way.slice(0, 1).map((sp) => sp.c)));
       entries.push({ pics, name: t.name });
     }
@@ -150,7 +138,6 @@ export function showCampSheet(art: CampArt, cat: Catalog): void {
     name: "buttons, and a parcel",
   });
 
-  // Lay them out in rows, then draw.
   const probe = makeCanvas(8, 8).g;
   const placed: { e: Entry; x: number; y: number; w: number; h: number }[] = [];
   let x = PAD;

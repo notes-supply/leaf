@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { DISCORD_TOP, passTop } from "./top.ts";
 
-/** A root's styles, as far as passing the top goes: its variables by name. */
 const styles = (vars: Record<string, string> = {}) => ({
   vars: new Map(Object.entries(vars)),
   getPropertyValue(name: string): string {

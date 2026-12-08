@@ -23,13 +23,10 @@ import {
 import { checkRun, type Loaded } from "./save.ts";
 import { CAT, EVERYONES } from "./testkit.ts";
 
-/** A run as a table keeps it, written out and read back. */
 const saveRun = (run: Run): string => JSON.stringify({ run });
 const loadRun = (text: string): Loaded => checkRun(JSON.parse(text).run);
-/** A run as a table kept it before the rack had tools (before version 10). */
 const loadBeforeTools = (text: string): Loaded => checkRun(JSON.parse(text).run, false, false, false, false);
 
-/** A run played by the bot up to a room, stopped in the middle of planning it. */
 function midRun(seed: number, rooms: number): Run {
   const run = startRun(seed, { era: LEGACY_ERA });
   for (let i = 0; i < rooms && run.stage.phase !== "over"; i++) {
@@ -45,13 +42,10 @@ function reload(run: Run): Run {
   return loaded.run;
 }
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-/** A list read out of saved text, to change in place. */
-/** A record in stored data, to change by hand. */
 function recordIn(v: unknown): Record<string, unknown> {
   if (typeof v !== "object" || v === null || Array.isArray(v)) throw new Error("not a record");
   return { ...v };
 }
-/** A stored run's rack as a run kept it before its rack was counts: a list, under `items`. */
 function asList(raw: Record<string, unknown>): void {
   const rack = recordIn(raw.rack);
   raw.items = Object.entries(rack).flatMap(([kind, n]) => Array.from({ length: Number(n) }, () => kind));
@@ -61,20 +55,17 @@ function listIn(v: unknown): unknown[] {
   if (!Array.isArray(v)) throw new Error("not a list");
   return v;
 }
-/** A saved run with one thing changed, as text. */
 function tampered(run: Run, change: (raw: Record<string, unknown>, whole: Record<string, unknown>) => void): string {
   const whole: unknown = JSON.parse(saveRun(run));
   if (!isRecord(whole) || !isRecord(whole.run)) throw new Error("not a save");
   change(whole.run, whole);
   return JSON.stringify(whole);
 }
-/** Loads text that must load. */
 const mustLoad = (text: string): Run => {
   const read = loadRun(text);
   if (!read.ok) throw new Error(read.why);
   return read.run;
 };
-/** Loads text that must be refused, and gives back the reason. */
 const refused = (text: string): string => {
   const loaded = loadRun(text);
   expect(loaded.ok).toBe(false);
@@ -88,7 +79,6 @@ describe("saving a run", () => {
       const text = saveRun(run);
       expect(typeof text).toBe("string");
       expect(reload(run)).toEqual(run);
-      // And saving what was loaded gives the same text again.
       expect(saveRun(reload(run))).toBe(text);
     }
   });
@@ -103,7 +93,6 @@ describe("saving a run", () => {
     expect(reload(run).last).toEqual(run.last);
     const old = loadRun(tampered(run, (raw) => delete raw.last));
     expect(old.ok && old.run.last).toBeNull();
-    // A last fight that no longer reads is only looked back on: the run loads without it.
     const unread = loadRun(tampered(run, (raw) => (raw.last = { seed: 1, sides: [] })));
     expect(unread.ok && unread.run.last).toBeNull();
   });
@@ -132,7 +121,6 @@ describe("saving a run", () => {
     const a = midRun(77, 4);
     const b = reload(a);
     for (let i = 0; i < 6 && a.stage.phase !== "over"; i++) {
-      // The same actions on both: new offers, a purchase, a planned room, a fight.
       expect(rustle(b)).toEqual(rustle(a));
       expect(buy(b, 0)).toEqual(buy(a, 0));
       planRoom(a, SENSIBLE);
@@ -162,7 +150,6 @@ describe("saving a run", () => {
     const begun = beginFight(fighting);
     const back = reload(fighting);
     expect(back.stage.phase).toBe("fight");
-    // The fight plays out the same from its seed, so the takings are the same.
     const original = takeTakings(fighting);
     expect(takeTakings(back)).toEqual(original);
     expect(begun.ok).toBe(true);
@@ -181,7 +168,6 @@ describe("saving a run", () => {
     const run = midRun(12, 4);
     run.rack = rackOf(kindsOn(run.rack).filter((item) => !isEmblemId(item)));
     for (const p of pieces(run)) p.items = p.items.filter((item) => !isEmblemId(item));
-    // As it was stored then: the rack as a list, the charm among the boons, no emblem anywhere, and parties with charms.
     const old = tampered(run, (raw) => {
       asList(raw);
       raw.boons = ["crabcharm"];
@@ -192,10 +178,8 @@ describe("saving a run", () => {
     if (!loaded.ok) throw new Error(loaded.why);
     expect(loaded.run.boons).toEqual(["crabcharm"]);
     expect(loaded.run.rack).toEqual(counted(run.rack, "crabcharm", 1));
-    // Read again, it is still the one.
     const again = loadRun(saveRun(loaded.run));
     expect(again.ok && again.run.rack).toEqual(loaded.run.rack);
-    // A figure holding it is somewhere it is: none is added.
     const figure = pieces(loaded.run).find((p) => figureIn(CAT, p.kind).kin !== "crab" && p.items.length < 3);
     const spot = figure ? spotOf(loaded.run, figure.id) : null;
     if (!spot) throw new Error("nobody to hold it");
@@ -212,7 +196,6 @@ describe("saving a run", () => {
 
 describe("loading puts right what today's rules would not allow", () => {
   const run = midRun(12, 4);
-  /** The run with a worm holding `items` on the bench's last place. */
   const worm = (items: string[], fed = 0) =>
     mustLoad(
       tampered(run, (raw) => {
@@ -229,7 +212,6 @@ describe("loading puts right what today's rules would not allow", () => {
       countOn(run.rack, "plume") + 1,
     ]);
     expect(worm(["hoard", "hoard", "hoard", "hoard"]).bench[8]?.items).toEqual(["hoard", "hoard", "hoard"]);
-    // A worm is a burrow kin already.
     const kin = worm(["burrowcharm"]);
     expect([kin.bench[8]?.items, countOn(kin.rack, "burrowcharm")]).toEqual([[], 1]);
   });
@@ -317,7 +299,6 @@ describe("loading refuses nonsense", () => {
     expect(refused(tampered(run, (raw) => (raw.boons = ["godmode"])))).toContain("the boons");
     expect(refused(tampered(run, (raw) => (raw.rack = { thorn: 1, excalibur: 1 })))).toContain("the rack");
     expect(refused(tampered(run, (raw) => (raw.rack = ["thorn"])))).toContain("the rack");
-    // A run kept with its rack as a list (before version 10).
     expect(refused(tampered(run, (raw) => ((raw.items = ["thorn", "excalibur"]), delete raw.rack)))).toContain(
       "the item bench",
     );
@@ -361,7 +342,6 @@ describe("loading refuses nonsense", () => {
     const stray = tampered(run, (raw) => (raw.rack = { ...recordIn(raw.rack), crabcharm: 1 }));
     const before = loadBeforeTools(stray);
     expect(!before.ok && before.why).toContain("the emblems");
-    // Nor since: a Whetstone leaves emblems as they are.
     expect(refused(stray)).toContain("the emblems");
     expect(
       refused(

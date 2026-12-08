@@ -20,7 +20,6 @@ test("a pet touched again while it is still answering is pleased, but does not a
   expect(said("Erm purrs.")).toBe(1);
   expect(floaters.filter((f) => f.text === "♥")).toHaveLength(3);
 
-  // Once its answer is over, a touch is answered again.
   stepPet(cat, 1, world);
   pleased(cat);
   expect(said("Erm purrs.")).toBe(1);

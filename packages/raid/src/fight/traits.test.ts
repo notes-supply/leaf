@@ -1,4 +1,3 @@
-/** Traits and boons, each checked against its own sentence as it plays out in a fight. */
 import { describe, expect, test } from "bun:test";
 
 import { boonNumber } from "../content/boons.ts";
@@ -27,13 +26,9 @@ import { brace, heal, hurt, HZ, shieldUp } from "./core.ts";
 import { speedNow } from "./engine.ts";
 
 const t = (id: TraitId, name: string, step: number): number => traitNumber(CAT, id, name, step);
-/** Figures holding nothing, as far as their traits go. */
 const kinds = (...list: UnitKind[]): Carrier[] => list.map((kind) => ({ kind, items: [] }));
-/** What Gnome multiplies a gnome's health by at a step. */
 const gnomeHealth = (step: number) => 1 + t("gnome", "health", step) / 100;
-/** One of It Is A Rock's numbers at one star. */
 const rockSays = (name: string) => abilityNumber(CAT, "rock", name, 1);
-/** Greg's health at the start of a fight, having eaten a number of times. */
 const gregsHealth = (fed: number): number => {
   const f = fightOf([{ kind: "greg", stars: 1, seat: 3, items: [], fed }], [at("mud", 3, 3)]);
   return unitOf(f, "greg").maxHp;
@@ -67,7 +62,6 @@ describe("counting traits", () => {
     ]);
     expect(countTraits(CAT, four.figures)).toMatchObject({ crab: 4, burrow: 1, sneak: 1, graid: 1 });
     expect(traitSteps(CAT, four).crab).toBe(2);
-    // On the bench, where nobody else is, it is one of its kin alone.
     expect(countTraits(CAT, [{ kind: "worm", items: ["crabcharm"] }])).toEqual({
       burrow: 1,
       sneak: 1,
@@ -82,7 +76,6 @@ describe("counting traits", () => {
       { kind: "crab7", items: [] },
     ] satisfies Carrier[];
     expect(countTraits(CAT, twins)).toEqual({ burrow: 1, sneak: 1, graid: 1, crab: 2, mist: 1, fang: 1 });
-    // A copy holding nothing still counts the emblem the other copy holds, once.
     expect(
       countTraits(CAT, [
         { kind: "worm", items: [] },
@@ -127,7 +120,6 @@ describe("kins", () => {
     const burnt = only(events, "hit").find((e) => e.source === "burn");
     expect(burnt?.amount).toBe(Math.round((mud.maxHp * t("ember", "burn", 1)) / 100));
 
-    // The fourth Ember is a Finch holding an Ember emblem.
     const hot = fightOf(
       [
         at("emberkit", 3, 0),
@@ -156,7 +148,6 @@ describe("kins", () => {
     const mud = unitOf(f, "mud", 1);
     expect(mud.ward).toBe(specOf(CAT, "mud").ward + t("mist", "ward", 1));
     expect(mud.slip).toBe(t("mist", "slip", 1));
-    // Count them: a still target with Mist's slip, attacked every step until dusk.
     stillSide(f, 1);
     mud.slip = t("mist", "slip", 1);
     const crab = unitOf(f, "crab7");
@@ -186,12 +177,10 @@ describe("kins", () => {
     const braced = only(f.out, "status").find((e) => e.status === "braced" && e.on);
     expect(braced?.ticks).toBe(t("burrow", "lasts", 1) * HZ);
     expect(braced?.amount).toBe(t("burrow", "less", 1));
-    // It is still there to be hit, for less, and it keeps fighting.
     expect(only(f.out, "status").some((e) => e.status === "hidden")).toBe(false);
     expect(hurt(f, worm, 100, "true", "attack", foe)).toBe(Math.round(100 * (1 - t("burrow", "less", 1) / 100)));
     const events = steps(f, t("burrow", "lasts", 1) * HZ);
     expect(only(events, "swing").some((e) => e.id === worm.id)).toBe(true);
-    // Only the once.
     f.out = [];
     hurt(f, worm, 1, "true", "attack", foe);
     expect(only(f.out, "heal").some((e) => e.source === "burrow")).toBe(false);
@@ -206,7 +195,6 @@ describe("kins", () => {
     const base = speedNow(f, crab);
     stepUntil(f, (e) => e.t === "swing" && e.id === crab.id);
     expect(speedNow(f, crab)).toBeCloseTo(base * (1 + t("feather", "quicken", 1) / 100));
-    // Without the emblem there is one Feather, and nobody quickens.
     const plain = fightOf([at("jay", 3, 0), at("crab7", 2, 0)], [at("mud", 3, 1)]);
     expect(plain.traits[0].feather).toBeUndefined();
     expect(unitOf(plain, "crab7").quicken).toBe(0);
@@ -222,11 +210,9 @@ describe("kins", () => {
     stillSide(f, 1);
     const rock = unitOf(f, "rock");
     const foe = unitOf(f, "mud", 1);
-    // Its own ability is up, stronger and longer than Burrow's dig.
     brace(f, rock, rockSays("less"), rockSays("stub"), rockSays("lasts"));
     const until = rock.bracedUntil;
     f.out = [];
-    // Enough, through its brace, to take it under half.
     hurt(f, rock, rock.maxHp * 0.9, "true", "attack", foe);
     expect(only(f.out, "heal").some((e) => e.source === "burrow")).toBe(true);
     expect(rockSays("less")).toBeGreaterThan(t("burrow", "less", 1));
@@ -342,7 +328,6 @@ describe("callings", () => {
     unitOf(f, "lanterngnome").manaFull = 0;
     stepUntil(f, (e) => e.t === "shot" && e.id === moth.id);
     expect(moth.mana).toBe(start + FIGHT.manaAttack + t("sage", "mana", 1));
-    // And the ability lands for that much more.
     moth.mana = moth.manaFull;
     const cast = stepUntil(f, (e) => e.t === "hit" && e.source === "ability");
     const dust = only(cast, "hit").find((e) => e.source === "ability");
@@ -405,7 +390,6 @@ describe("boons that travel into a fight", () => {
     const f = fightOf([at("crab7", 3, 0), at("emberkit", 3, 1), at("finch", 3, 3)], [at("mud", 3, 3)], {
       ours: { boons: ["formation"] },
     });
-    // Crab #7 and Emberkit are both Fangs, which changes neither armour nor speed.
     expect(unitOf(f, "crab7").armour).toBe(figureIn(CAT, "crab7").armour + boonNumber(CAT, "formation", "armour"));
     expect(unitOf(f, "emberkit").armour).toBe(figureIn(CAT, "emberkit").armour);
     expect(unitOf(f, "finch").speed).toBeCloseTo(
@@ -426,7 +410,6 @@ describe("boons that travel into a fight", () => {
     expect(unitOf(f, "crab7", 1).mana).toBe(figureIn(CAT, "crab7").mana[0] + boonNumber(CAT, "headstart", "mana"));
     expect(unitsOf(f, "uncounted", 1).length).toBe(1);
     expect(f.traits[1].crab).toBe(1);
-    // Three crabs' worth with the emblem is still the first step: the second wants four.
     expect(onCell("mud", 0, cellAt(0, 7)).seat).toBe(21);
   });
 });

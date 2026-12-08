@@ -1,8 +1,3 @@
-/**
- * The commit that added each patch note (`added.ts`), on a repository of its own: notes in the one
- * file, the move into a file each, and notes added since, one of them on one line as `bun fmt`
- * writes a short note.
- */
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,10 +5,8 @@ import { dirname, join } from "node:path";
 
 import { addedBy, unrecorded } from "./added.ts";
 
-/** A long note, as a file or an entry of the one file keeps it. */
 const long = (id: string): string =>
   `{\n  "id": "${id}",\n  "at": "2026-11-28T12:00Z",\n  "title": "Long",\n  "lines": ["One.", "Two."]\n}`;
-/** A short note, on one line. */
 const short = (id: string): string =>
   `{ "id": "${id}", "at": "2026-11-28T12:00Z", "title": "Short", "lines": ["One."] }`;
 
@@ -40,7 +33,6 @@ test("each note's commit is the one that added its file, or for a note of the on
     git("init", "-qb", "main");
     write("apps/town/src/notes.json", `[\n  ${short("old-short")},\n${long("old-long")}\n]`);
     const first = commit("the one file");
-    // The move: a file for each, the one file gone.
     write("apps/town/notes/old-short.json", short("old-short"));
     write("apps/town/notes/old-long.json", long("old-long"));
     rmSync(join(dir, "apps/town/src/notes.json"));

@@ -1,8 +1,3 @@
-/**
- * The forest's trouble: what the rooms set against a party besides other members' boards, and its
- * three bosses. Words and numbers only, as for any figure; what an ability does on the board is in
- * `fight/abilities.ts`, keyed by the same name.
- */
 import type { UnitSpec } from "./figures.ts";
 
 export const TROUBLE_IDS = [

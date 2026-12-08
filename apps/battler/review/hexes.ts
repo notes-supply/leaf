@@ -1,9 +1,3 @@
-/**
- * Every state of a hex on the board (`RAID-BOARD.md` section 5), on one sheet, enlarged: open the
- * page with `?sheet=hexes`. Each tile is three hexes of a half of the real board, drawn by the
- * game's own code (the halves, the hand's signs, the zone band, closed hexes, zones, a telegraph).
- * Under them, the swatch each look is tried on with.
- */
 import { drawStanding } from "@sequoia-leaf/figures/sprites.ts";
 import { CORAL, CREAM, INK } from "@sequoia-leaf/kit/palette.ts";
 import { write } from "@sequoia-leaf/kit/text.ts";
@@ -22,26 +16,21 @@ import { drawZone as drawFightZone } from "../src/screen/fightmarks.ts";
 import { BOARD_H, BOARD_W, cellXY, HEX_H, HEX_W, ROW } from "../src/screen/geometry.ts";
 import { drawZone } from "../src/screen/zone.ts";
 
-/** The board's corner in the picture each tile is cut from, and the picture's size. */
 const OX = 12;
 const OY = 12;
-/** A tile: where it is cut from the board (its left and top, in board pixels), its size, and the sheet's zoom. */
 const CUT = { x: 40, w: 64, h: 46 } as const;
 const ZOOM = 4;
 const COLUMNS = 5;
-/** The three hexes of a tile on your half (two on a row and one under them), and on theirs. */
 const NEAR = [37, 38, 45] as const;
 const FAR = [9, 10, 17] as const;
 const NOW = catalogAt(LAST_ERA);
 
-/** Lays a sign on a hex. */
 function put(g: Ctx, pic: HTMLCanvasElement, cell: number, alpha = 1): void {
   const at = cellXY(cell);
   g.globalAlpha = alpha;
   g.drawImage(pic, OX + at.x - HEX_W / 2, OY + at.y - HEX_H / 2);
   g.globalAlpha = 1;
 }
-/** A figure standing on a hex, with its shadow. */
 function stand(g: Ctx, kind: UnitKind, cell: number): void {
   const at = cellXY(cell);
   drawShadow(g, OX + at.x, OY + at.y + 3);
@@ -54,7 +43,6 @@ const zone =
 
 interface Tile {
   readonly label: string;
-  /** Their half, not yours; a fight's quiet board. */
   readonly far?: boolean;
   readonly quiet?: boolean;
   readonly draw?: (g: Ctx) => void;
@@ -115,7 +103,6 @@ const TILES: readonly Tile[] = [
   },
 ];
 
-/** The board as a tile is cut from it: the wood, both halves, and the tile's own state on them. */
 function boardFor(tile: Tile): HTMLCanvasElement {
   const { c, g } = makeCanvas(BOARD_W + OX * 2, BOARD_H + OY * 2);
   g.fillStyle = BOARD.wood;
@@ -127,13 +114,11 @@ function boardFor(tile: Tile): HTMLCanvasElement {
   return c;
 }
 
-/** The swatches: the clearing bare and in each cloth, and the hall. */
 const SWATCHES: readonly Looks[] = [
   ...(["bare", "baize", "plum", "gingham"] as const).map((cloth) => Object.assign(newLooks(), { cloth })),
   Object.assign(newLooks(), { place: "hall" as const }),
 ];
 
-/** Shows the sheet in place of the table. */
 export function showHexes(): void {
   const rows = Math.ceil(TILES.length / COLUMNS);
   const label = 18;

@@ -4,7 +4,6 @@ import { noKeysHeld } from "@sequoia-leaf/kit/keys.ts";
 
 import { RAID_KEYS } from "./keymap.ts";
 
-// Asking what a key is for notes it down (`heldAgain`); no page here lets it go.
 afterEach(noKeysHeld);
 describe("the table's keys", () => {
   test("no two actions share a key, and Escape is the one the table reads", () => {

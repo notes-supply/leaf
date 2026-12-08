@@ -1,10 +1,3 @@
-/**
- * Up The Tree's abilities (5 January 2027), keyed by whose they are, as `abilities.ts` has every
- * other: Vi, Flop, Bhlue, Ace, Unc and Leetanns. Also what they bring besides: Ace's attacks dealt
- * as aces (`dealCard`), the hook a Firewall arms on whoever it walls (`WALL`, at the `struck`
- * moment), the pickaxe's halving of armour (`sunder`), and Canopy's start up the tree (`upTheTree`,
- * at the `seated` moment).
- */
 import { specOf, type UnitKind } from "../../content/figures.ts";
 import { distance, neighbours, rowOf } from "../../hex.ts";
 import { type Cast, ids, say } from "../cast.ts";
@@ -36,21 +29,10 @@ import { channel, over } from "../moves.ts";
 import { attackReach } from "../rules.ts";
 import { type DamageKind, type Fight, GEAR, type Gear, type Suit, SUITS, type Unit } from "../types.ts";
 
-// ---------- cards ----------
-
-/** What a club takes off whoever it lands on: mana. */
 const CLUB_DRAIN = 15;
-/** How much harder a spade lands, in percent. */
 const SPADE_MORE = 40;
 
-/** Breaks a tie the same way for both sides: the hex nearer its own side's front. */
 const tied = (u: Unit) => (a: Unit, b: Unit) => order(u.side, a.cell) - order(u.side, b.cell);
-/**
- * Who a card of a suit goes to, among those within `reach` of its thrower (its attack's for an
- * attack, its own for Full Deck): spades the enemy with the least health, hearts the most hurt
- * friend, diamonds the enemy with the most armour, clubs the enemy with the most mana. Nobody, with
- * none to pick.
- */
 export function cardFor(f: Fight, u: Unit, suit: Suit, reach: number): Unit | undefined {
   if (suit === "hearts")
     return alliesOf(f, u.side)
@@ -62,16 +44,9 @@ export function cardFor(f: Fight, u: Unit, suit: Suit, reach: number): Unit | un
   return foes.toSorted((a, b) => by(a) - by(b) || tied(u)(a, b))[0];
 }
 
-/** Whether a card was thrown as an attack or by Full Deck. */
 type Thrown = "attack" | "ability";
-/** Lands a card on a figure as an attack or an ability does, of a kind: what it dealt, 0 for a hit that did not land (slipped, blocked, hidden). */
 type Lands = (o: Unit, raw: number, kind: DamageKind) => number;
 
-/**
- * What a card does where it lands: hearts heal what it would have done (as an ability heals, for
- * Full Deck's); the rest hurt, a spade harder, a diamond through armour; a club takes mana too, if
- * it landed. One that does not land does nothing.
- */
 function landCard(f: Fight, u: Unit, t: Unit, card: { suit: Suit; amount: number }, what: Thrown, land: Lands): void {
   const { suit, amount } = card;
   if (suit === "hearts") {
@@ -87,7 +62,6 @@ function landCard(f: Fight, u: Unit, t: Unit, card: { suit: Suit; amount: number
   emit(f, { t: "drain", id: t.id, by: u.id, amount: taken });
 }
 
-/** Throws a card of a suit at `t`, `after` steps later than it would fly: a shot that says its suit, landing as the suit says. */
 function throwCard(
   f: Fight,
   u: Unit,
@@ -104,12 +78,6 @@ function throwCard(
   else fly(f, t, amount, suit === "diamonds" ? "true" : "physical", ticks, lands);
 }
 
-/**
- * Ace's attack, dealt as an ace: the suit is its attack's count in fours, and the card goes to the
- * one its suit picks in its reach, once for each hit the attack has (an item's extra hits too, two
- * steps apart). `land` lands it as an attack does (slips, hard hits, focus, riders), of a kind. False
- * with nobody to pick: then it is a plain attack on its usual target.
- */
 export function dealCard(f: Fight, u: Unit, amount: number, hits: number, land: Lands): boolean {
   const suit = SUITS[(u.attacks - 1) % SUITS.length] ?? "spades";
   const to = cardFor(f, u, suit, attackReach(f, u));
@@ -118,18 +86,11 @@ export function dealCard(f: Fight, u: Unit, amount: number, hits: number, land: 
   return true;
 }
 
-// ---------- Firewall ----------
-
-/** Whether the Bhlue who gave a figure its wall is still standing: up, and not fallen since. */
 const giverStands = (f: Fight, u: Unit): boolean => {
   const giver = f.units[u.walledBy];
   return giver !== undefined && giver.alive && giver.downs === u.wallLife;
 };
 
-/**
- * A figure's wall ends at this step if its time is up or the Bhlue who gave it has fallen: gives back
- * whether it did (then the engine says so).
- */
 export function wallEnds(f: Fight, u: Unit): boolean {
   if (u.walledUntil <= 0) return false;
   if (u.walledUntil > f.tick && giverStands(f, u)) return false;
@@ -137,11 +98,6 @@ export function wallEnds(f: Fight, u: Unit): boolean {
   return true;
 }
 
-/**
- * What a Firewall arms on those it walls (`struck`): the first enemy ability to land on one of them
- * while its wall is up and its Bhlue stands is blocked, and so is anything else that enemy lands on
- * it in the same step. Then the wall is gone. Attacks are never asked.
- */
 const WALL: Hooks = {
   struck: (f, u, by) => {
     if (u.wallAt === f.tick && u.wallBy === by.id) return true;
@@ -155,12 +111,8 @@ const WALL: Hooks = {
   },
 };
 
-// ---------- the pickaxe ----------
-
-/** Halves the armour of a figure the pickaxe landed on for some steps, given back after (`restore` in the engine, up or down); one already halved only stays so longer. */
 function sunder(f: Fight, t: Unit, ticks: number, by: Unit): void {
   if (t.sunderedUntil <= f.tick) {
-    // One that ran out at this step and is not given back yet is given back first.
     t.armour += t.sundered;
     t.sundered = Math.floor(t.armour / 2);
     t.armour -= t.sundered;
@@ -169,7 +121,6 @@ function sunder(f: Fight, t: Unit, ticks: number, by: Unit): void {
   emit(f, { t: "status", id: t.id, status: "sundered", on: true, ticks, amount: t.sundered, by: by.id });
 }
 
-/** The enemy furthest away that the rod can pull onto a free hex beside `u`, and that hex; none for nobody. */
 function hooked(f: Fight, u: Unit): { o: Unit; to: number } | null {
   const free = neighbours(u.cell).filter((c) => f.taken[c] === -1);
   for (const o of foesByDistance(f, u.side, u.cell).toReversed()) {
@@ -180,7 +131,6 @@ function hooked(f: Fight, u: Unit): { o: Unit; to: number } | null {
   return null;
 }
 
-/** What a tool does as it comes down on `on` (the one it hooks, for the rod), at the numbers of its owner's stars (`n`). */
 function swing(f: Fight, u: Unit, tool: Gear, on: { o: Unit; to: number }, n: (name: string) => number): void {
   const t = on.o;
   if (tool === "axe") {
@@ -197,12 +147,6 @@ function swing(f: Fight, u: Unit, tool: Gear, on: { o: Unit; to: number }, n: (n
   }
 }
 
-// ---------- Canopy ----------
-
-/**
- * Canopy (`seated`): its figures start up the tree, where nothing reaches them, and come down after
- * some seconds with a shield (until it breaks) and mana, or at the top step a full mana bar.
- */
 export function upTheTree(f: Fight, { members, v }: Switching): void {
   const up = secs(v("up"));
   for (const u of members) {
@@ -215,7 +159,6 @@ export function upTheTree(f: Fight, { members, v }: Switching): void {
   }
 }
 
-/** What Ace does by being what it is: its attacks are aces. */
 export const UP_THE_TREE_KINDS: Readonly<Partial<Record<UnitKind, Hooks>>> = {
   ace: {
     on: (_f, { members }) => {
@@ -226,7 +169,6 @@ export const UP_THE_TREE_KINDS: Readonly<Partial<Record<UnitKind, Hooks>>> = {
 };
 
 export const UP_THE_TREE_CASTS: Partial<Record<UnitKind, Cast>> = {
-  // The friend who cast last gets mana back: never itself, never another Vi; with nobody to give to, it waits.
   vi: (f, u, n) => {
     const t = alliesOf(f, u.side)
       .filter((o) => o.id !== u.id && o.kind !== u.kind && o.castAt >= 0 && o.manaFull > 0)
@@ -237,7 +179,6 @@ export const UP_THE_TREE_CASTS: Partial<Record<UnitKind, Cast>> = {
     return true;
   },
 
-  // Falls over where nothing reaches it, then gets up with health back, and everyone near has to hit it.
   flop: (f, u, n) => {
     const down = secs(n("down"));
     say(f, u, [u.cell], [u.id], 0);
@@ -251,7 +192,6 @@ export const UP_THE_TREE_CASTS: Partial<Record<UnitKind, Cast>> = {
     return true;
   },
 
-  // A shield on everyone in its row, and on each the first enemy ability blocked (`WALL`).
   bhlue: (f, u, n) => {
     const row = alliesOf(f, u.side).filter((o) => rowOf(o.cell) === rowOf(u.cell));
     const lasts = secs(n("lasts"));
@@ -275,12 +215,10 @@ export const UP_THE_TREE_CASTS: Partial<Record<UnitKind, Cast>> = {
     return true;
   },
 
-  // All four at once, each to whoever its suit picks; one with nobody to pick goes to its target.
   ace: (f, u, n) => {
     const t = aim(f, u);
     if (!t) return false;
     const damage = powered(u, n("damage"));
-    // Picked within its ability's reach, as `aim` picks its target: a Fog room shortens attacks alone.
     const pick = (suit: Suit): Unit | undefined => cardFor(f, u, suit, u.range) ?? (suit === "hearts" ? undefined : t);
     const cards = SUITS.map((suit) => ({ suit, to: pick(suit) }));
     say(
@@ -295,7 +233,6 @@ export const UP_THE_TREE_CASTS: Partial<Record<UnitKind, Cast>> = {
     return true;
   },
 
-  // Drums on its target; if it falls, the rest go to the enemy nearest where it fell.
   unc: (f, u, n) => {
     const t = aim(f, u);
     if (!t) return false;
@@ -305,7 +242,6 @@ export const UP_THE_TREE_CASTS: Partial<Record<UnitKind, Cast>> = {
     let on = t;
     channel(f, u, pecks, () => {
       if (!targetable(f, on)) {
-        // From where it fell (or hid), wherever it had got to since the last peck.
         const next = foesByDistance(f, u.side, on.cell)[0];
         if (!next) return;
         on = next;
@@ -315,8 +251,6 @@ export const UP_THE_TREE_CASTS: Partial<Record<UnitKind, Cast>> = {
     return true;
   },
 
-  // The next tool in turn. The rod hooks whoever it can, an enemy in its target's reach or not; with
-  // nobody to hook, its turn passes to the scythe. The rest need a target to swing at.
   leetanns: (f, u, n) => {
     let tool = GEAR[u.turn % GEAR.length] ?? "axe";
     const rod = tool === "rod" ? hooked(f, u) : null;

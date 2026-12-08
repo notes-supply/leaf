@@ -16,12 +16,6 @@ import { CAT } from "./testkit.ts";
 import { wayOn } from "./way.ts";
 import { readView } from "./wire.ts";
 
-/**
- * Tables as Leaf stores them, made by the rules of earlier versions and frozen in `../stored`. Each
- * must read after any change to the content or the numbers: a change that breaks one needs a
- * migration where the table is read, never a player locked out of the table, its almanac or the
- * looks they bought.
- */
 const STORED = new URL("../stored/", import.meta.url);
 const FIXTURES = readdirSync(STORED).map((name): [string, string] => [
   name,
@@ -46,7 +40,6 @@ const runOf = (table: Table): Run => {
   if (!table.held.main) throw new Error("no run");
   return table.held.main;
 };
-/** A run as a table of version 1 kept it: where it stood as a phase, the picks, two flags and the fight. */
 type Kept1 = Omit<Run, "stage"> & {
   phase: Phase;
   choices: Choice[];
@@ -54,7 +47,6 @@ type Kept1 = Omit<Run, "stage"> & {
   left: boolean;
   fight: Fought | null;
 };
-/** A fixture (each is of version 1) as later rules might find it: its text with `change` made to its data. */
 function shifted(name: string, change: (raw: Omit<Table, "run"> & { run: Kept1 }) => void): string {
   const raw: Omit<Table, "run"> & { run: Kept1 } = JSON.parse(fixture(name));
   change(raw);
@@ -106,9 +98,7 @@ describe("a table kept with an endless run", () => {
   });
 });
 
-/** The table as the page reads what Leaf shows of it, through JSON as it goes. */
 const shown = (table: Table) => readView(JSON.parse(JSON.stringify(RAID.view(table, ctx()))));
-/** A table's endless run, fought on a room and taken: its fight, then its takings. */
 function playedOn(table: Table): Table {
   let now = table;
   for (const c of ["fight", "take"] as const) {
@@ -118,7 +108,6 @@ function playedOn(table: Table): Table {
   }
   return now;
 }
-/** The text of a stored table's endless run, as Leaf stores it. */
 const storedEndless = (table: Table): string => JSON.stringify(JSON.parse(RAID.encode(table)).held.endless);
 
 describe("a table kept with an endless run past its four hundredth room", () => {
@@ -138,11 +127,9 @@ describe("a table kept with an endless run past its four hundredth room", () => 
   });
 });
 
-/** The run past room 400, gone on to its 2,000th room, every room won, as a table of version 8 kept it: every room in full. */
 function deep(): { text: string; record: RoomRecord[] } {
   const raw = JSON.parse(fixture("wilds-past-room-400.json"));
   const kept: RoomRecord[] = raw.held.endless.record;
-  // Past room 400 the rooms come round as they did: room 386 to 400 again, and again.
   const record = Array.from({ length: 2000 }, (_, room): RoomRecord => {
     const like = kept[room < kept.length ? room : 386 + ((room - 386) % 15)];
     if (!like) throw new Error("the fixture's record is short");
@@ -211,8 +198,6 @@ describe("a table kept in the fight of a run with the member's own figures", () 
       ["rock", 1, undefined],
       ["crab7", 2, 2],
     ]);
-    // Kept before figures used their abilities as they do now: today's rules play it otherwise, and
-    // the page shows only its end (`playsAsKept`), with the outcome as Leaf kept it.
     const kept: { run: { stage: { fight: Fought } } } = JSON.parse(fixture("own-fighting.json"));
     expect(fight.outcome).toEqual(kept.run.stage.fight.outcome);
   });
@@ -223,7 +208,6 @@ describe("a table of version 1", () => {
     const picks: { run: Kept1 } = JSON.parse(fixture("picks-waiting.json"));
     expect(runOf(read(fixture("picks-waiting.json"))).stage).toEqual({ phase: "plan", picks: picks.run.choices });
     const fighting: { run: Kept1 } = JSON.parse(fixture("fighting.json"));
-    // A fight kept before there were eras is of the era live then.
     const { fight } = fighting.run;
     if (!fight) throw new Error("the fixture fights");
     expect(foughtOf(runOf(read(fixture("fighting.json"))))).toEqual({
@@ -295,7 +279,6 @@ describe("a table stored under other numbers", () => {
       ),
     );
     expect(shorter.bench).toHaveLength(ECONOMY.bench);
-    // A bench twice as long with a figure at its far end, and every place before it taken.
     const extra: Piece = { id: base.nextId, kind: "worm", stars: 1, items: [], fed: 0, fights: 0 };
     const crowded = runOf(
       read(

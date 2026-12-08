@@ -12,7 +12,6 @@ import type { Sitting } from "./sitting/sitting.ts";
 import { predict as predictSeat, sittingView } from "./sitting/view.ts";
 import { EVERY_COMMAND } from "./testkit.ts";
 
-/** Leaf's word on a call to the table, with the dice it is given. */
 const at = (seed: number): Ctx => ({
   now: 1_800_000_000_000,
   player: { id: "10000000-0000-0000-0000-00000000c0dd", guest: false },
@@ -21,14 +20,10 @@ const at = (seed: number): Ctx => ({
   awards: [],
   postcards: {},
 });
-/** A command as it comes off the wire: plain JSON. */
 const wire = (v: object): unknown => JSON.parse(JSON.stringify(v));
-/** What a command of a run is, by its spec. */
 const specOf = (c: RunCommand) => COMMANDS[c.do];
 const EVERY = Object.values(EVERY_COMMAND);
-/** A value named, so that a failing comparison says which command it was. */
 const named = (name: unknown, v: unknown): unknown => [name, v];
-/** A table's command off the wire. */
 const read = (v: object): RaidCommand | null => readCommand(wire(v));
 
 function done(table: Table, c: RaidCommand, seed: number): Table {
@@ -36,7 +31,6 @@ function done(table: Table, c: RaidCommand, seed: number): Table {
   if (isRefused(answer)) throw new Error(`${c.do} was refused: ${answer.refused}`);
   return answer.state;
 }
-/** A table with a run on the first trail and one in the Deep Woods, each made ready for a command. */
 function tableFor(ready: (run: Run) => void): Table {
   const opened = done(done(RAID.create(at(1)), { do: "start", trail: 0 }, 2), { do: "start", course: "deep" }, 3);
   const t = structuredClone(opened);
@@ -46,7 +40,6 @@ function tableFor(ready: (run: Run) => void): Table {
 
 const ME = { id: "10000000-0000-0000-0000-00000000c0de", name: "Mossback" };
 const call = (now: number, seed: number): Call => ({ now, seed, player: ME });
-/** The member and seven regulars at the first room's planning, the member's run made ready for a command. */
 function seatFor(ready: (run: Run) => void): Sitting {
   const started = command(openSitting(call(0, 3)), { do: "start" }, call(1000, 4));
   if (!started.ok) throw new Error(started.why);
@@ -78,7 +71,6 @@ describe("every command of a run, at every kind of table", () => {
         for (const w of said) expect([c.do, slot, readCommand(wire({ id: "c-1", ...w }))]).toEqual([c.do, slot, aimed]);
         const answer = RAID.apply(t, aimed, at(9));
         if (isRefused(answer)) throw new Error(`${c.do} at the ${slot} run was refused: ${answer.refused}`);
-        // The other run is as it was, but for Leaf's dice, which are stirred into every run's.
         const other = slot === "main" ? "endless" : "main";
         expect({ ...answer.state.held[other], rng: 0 }).toEqual({ ...t.held[other], rng: 0 });
         const guess = predict(RAID.view(t, at(9)), aimed);
@@ -132,7 +124,6 @@ describe("setting out and aiming, off the wire", () => {
     expect(read({ do: "start", course: "trail", trail: 1, own: true })).toEqual({ do: "start", trail: 1, own: true });
     expect(read({ do: "start", course: "deep", trail: 2 })).toEqual({ do: "start", course: "deep" });
     expect(read({ do: "start", course: "wilds", own: true })).toEqual({ do: "start", course: "wilds", own: true });
-    // As pages before courses sent them.
     expect(read({ do: "start", trail: 1, own: true })).toEqual({ do: "start", trail: 1, own: true });
     expect(read({ do: "endless", way: "wilds" })).toEqual({ do: "start", course: "wilds" });
     expect(read({ do: "buy", offer: 1, endless: true })).toEqual({ do: "buy", offer: 1, slot: "endless" });

@@ -22,7 +22,6 @@ import { checkRun } from "./save.ts";
 import { CAT } from "./testkit.ts";
 import { wayOn } from "./way.ts";
 
-/** A run of the Deep Woods `n` rooms in: won, lost and drawn, bosses beaten and not, members' boards met. */
 function deepIn(n: number): { run: Run; whole: RoomRecord[] } {
   const whole = Array.from({ length: n }, (_, room): RoomRecord => {
     const kind = roomAt(room)?.kind ?? "spar";
@@ -37,7 +36,6 @@ function deepIn(n: number): { run: Run; whole: RoomRecord[] } {
 }
 const across: Party = { who: "Them", title: "", figures: [], boons: [], might: 100, by: "member-9" };
 
-/** What the readers of a whole record read of it, worked out from every room as they did before rooms were folded. */
 function readOfWhole(run: Run, whole: readonly RoomRecord[]) {
   const wins = whole.filter((r) => r.result === "win");
   const bosses: BossId[] = [];
@@ -84,7 +82,6 @@ describe("a run's record, kept to its last rooms", () => {
       record: run.record,
       before: run.before,
     });
-    // As objects, the rows are no record; and rows are not objects.
     expect(checkRun(stored(run.before), false, false, false).ok).toBe(false);
     for (const before of [
       { ...run.before, won: run.before.fought + 1 },

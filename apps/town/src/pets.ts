@@ -1,9 +1,3 @@
-/**
- * Who lives in a camp: a glorp, a ginger cat, a small white fox with gold antlers. Each wanders
- * about on its own, comes to see whoever is home, and answers when it is touched. They are drawn
- * in their turn among the people and the furniture.
- */
-
 import { CREAM, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { type Ctx, dist, type Pt } from "@sequoia-leaf/kit/util.ts";
 import type { PetId } from "@sequoia-leaf/town/camp.ts";
@@ -22,32 +16,23 @@ export interface PetLive extends Standing {
   art: PetArt;
   x: number;
   y: number;
-  /** Points still to walk to. */
   path: Pt[];
   state: "sit" | "walk" | "sleep";
-  /** Seconds until it thinks of something else to do. */
   wait: number;
-  /** Which way it faces: 1 for right. */
   dir: 1 | -1;
-  /** Seconds of being pleased left, after a touch. */
   joy: number;
-  /** Seconds until it answers a touch aloud again: touches in a row do not pile its sound up. */
   voice: number;
   phase: number;
   alpha: number;
-  /** What it is for whoever points at it: the same thing (`id`) wherever it walks, its name, and what it is like. */
   pointed(): Hover;
 }
 
-/** What each kind is, in a line, for whoever points at one. */
 export const PET_ABOUT: Readonly<Record<PetId, string>> = {
   glorp: "A glorp. Round, and pleased to be here.",
   cat: "A cat. Asleep, mostly.",
   fox: "A small white fox. The antlers are real.",
 };
-/** What the member's own are called. */
 export const MY_PETS: Readonly<Record<PetId, string>> = { glorp: "Glape", cat: "Erm", fox: "Snowdrop" };
-/** How each sits in a list to choose from. */
 export const PET_CHOICE: Readonly<Record<PetId, string>> = {
   glorp: "Round. Wobbles.",
   cat: "Ginger. Naps.",
@@ -56,7 +41,6 @@ export const PET_CHOICE: Readonly<Record<PetId, string>> = {
 
 const SPEED: Readonly<Record<PetId, number>> = { glorp: 26, cat: 24, fox: 40 };
 
-/** A pet, by the name the member's own of its kind has (`MY_PETS`). */
 export function makePet(kind: PetId, art: PetArt, at: Pt): PetLive {
   const p: PetLive = {
     kind,
@@ -87,11 +71,6 @@ export function makePet(kind: PetId, art: PetArt, at: Pt): PetLive {
   return p;
 }
 
-/**
- * The pets about a camp as the camp has them (`here`, by id), from those drawn: one no longer there
- * goes, and each who stays is the same one, where it is; one new to it is made by `come` (given its
- * place among `here`) and joins them.
- */
 export function keepPets(
   drawn: readonly PetLive[],
   here: readonly PetId[],
@@ -108,7 +87,6 @@ function paintPet(g: Ctx, p: PetLive, cx: number, cy: number): void {
   let pic = a.sit[0];
   let up = glad;
   if (p.kind === "glorp") {
-    // A glorp gets about by hopping, squashing as it lands; pleased, it stretches.
     const cyc = Math.sin(p.phase * 7);
     if (p.state === "walk" && cyc > 0) up += Math.sin(cyc * Math.PI * 0.5) * 4;
     if (glad > 1.5 && a.glad) pic = a.glad;
@@ -125,7 +103,6 @@ function paintPet(g: Ctx, p: PetLive, cx: number, cy: number): void {
   g.globalAlpha = p.alpha;
   g.fillStyle = "rgba(20,10,28,0.3)";
   g.fillRect(x - 4, y - 1, 8, 2);
-  // Sitting, a cat and a fox look the way they last went.
   const flip = p.kind !== "glorp" && p.state === "sit" && p.dir > 0;
   if (flip) {
     g.save();
@@ -137,10 +114,8 @@ function paintPet(g: Ctx, p: PetLive, cx: number, cy: number): void {
   g.globalAlpha = 1;
 }
 
-/** What a pet needs to know of the place it is in. */
 export interface PetWorld {
   ground: Ground;
-  /** Where whoever is home is standing, and where the fire is, if there is one. */
   member: Pt | null;
   fire: Pt | null;
 }
@@ -151,7 +126,6 @@ function goTo(p: PetLive, to: Pt, w: PetWorld): void {
   if (p.path.length > 0) p.state = "walk";
 }
 
-/** Sends a pet running to somebody: the member has come home, or somebody is at the gate. */
 export function comeTo(p: PetLive, to: Pt, w: PetWorld): void {
   p.wait = 3 + Math.random() * 2;
   goTo(p, { x: to.x + (Math.random() - 0.5) * 22, y: to.y + 6 + Math.random() * 8 }, w);
@@ -172,7 +146,6 @@ export function stepPet(p: PetLive, dt: number, w: PetWorld): void {
     return;
   }
   if (p.state === "walk") {
-    // A glorp only moves while it is in the air.
     const going = p.kind !== "glorp" || Math.sin(p.phase * 7) > 0;
     let left = going ? SPEED[p.kind] * dt * (p.kind === "glorp" ? 2 : 1) : 0;
     while (left > 0 && p.path.length > 0) {
@@ -201,7 +174,6 @@ export function stepPet(p: PetLive, dt: number, w: PetWorld): void {
   if (p.wait > 0) return;
   const r = Math.random();
   const m = w.member;
-  // The fox follows whoever is home; the cat likes the fire, and a nap; the glorp goes where it likes.
   if (p.kind === "fox" && m && dist(p.x, p.y, m.x, m.y) > 26 && r < 0.75)
     goTo(p, { x: m.x + (Math.random() - 0.5) * 26, y: m.y + 4 + Math.random() * 10 }, w);
   else if (p.kind === "cat" && r < 0.3) {
@@ -214,25 +186,18 @@ export function stepPet(p: PetLive, dt: number, w: PetWorld): void {
   if (p.state === "sit") p.wait = 1.5 + Math.random() * 3.5;
 }
 
-/** The pet under a point, if there is one. */
 export function petAt(pets: readonly PetLive[], wx: number, wy: number): PetLive | null {
   for (const p of pets) if (Math.abs(wx - p.x) < 8 && wy > p.y - 12 && wy < p.y + 3) return p;
   return null;
 }
 
-/** How each kind answers a touch: its sound, and what it does, said after its name. */
 const ANSWERS: Readonly<Record<PetId, { readonly sound: () => void; readonly does: string }>> = {
   cat: { sound: () => csfx.purr(), does: "purrs." },
   fox: { sound: () => csfx.yip(), does: "does a small happy spin." },
   glorp: { sound: () => csfx.blob(), does: "wobbles, delighted." },
 };
-/** Seconds a pet's answer lasts: as long as its line is up. */
 const ANSWER_TIME = 1.8;
 
-/**
- * A pet is touched: it is pleased each time, and answers in its own way, aloud and in a line, unless
- * it is still answering the touch before.
- */
 export function pleased(p: PetLive): void {
   p.joy = 1.1;
   if (p.state === "sleep") {

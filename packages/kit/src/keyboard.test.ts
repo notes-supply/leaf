@@ -32,7 +32,6 @@ afterEach(() => {
   keyboard.found(null);
 });
 
-/** A key going down as a keyboard sends it: its place, what it types, and the keys held with it. */
 const press = (code: string, key: string, held: "shift" | "ctrl" | "meta" | "alt" | null = null, repeat = false) => ({
   code,
   key,
@@ -44,17 +43,14 @@ const press = (code: string, key: string, held: "shift" | "ctrl" | "meta" | "alt
 });
 
 const isLetterPlace = (p: string): p is Place => /^Key[A-Z]$/.test(p);
-/** The places of the letters, as QWERTY has them. */
 const LETTERS: readonly Place[] = "QWERTYUIOPASDFGHJKLZXCVBNM"
   .split("")
   .map((c) => `Key${c}`)
   .filter(isLetterPlace);
 
-/** Chromium's layout map of a layout of the list, as it says it: what each letter's place prints, in small letters. */
 const mapOf = (layout: Layout): Map<string, string> =>
   new Map(LETTERS.map((place) => [place, nameOf(place, layout).toLowerCase()]));
 
-/** What some places are called on a layout. */
 const named = (places: readonly Place[], layout: Layout): string[] => places.map((p) => nameOf(p, layout));
 
 describe("the layouts", () => {
@@ -68,7 +64,6 @@ describe("the layouts", () => {
       ")",
       "=",
     ]);
-    // Marks too small to tell apart are named in words.
     expect(named(["KeyY", "KeyZ", "Minus", "Equal"], "qwertz")).toEqual(["Z", "Y", "ß", "Accent"]);
     expect(named(["KeyR", "KeyQ", "KeyW", "KeyE", "Minus", "Equal"], "dvorak")).toEqual([
       "P",
@@ -81,7 +76,6 @@ describe("the layouts", () => {
     expect(named(["KeyE", "KeyR", "KeyS"], "colemak")).toEqual(["F", "P", "R"]);
     expect(named(["KeyT", "KeyZ", "KeyC", "KeyB", "KeyM"], "colemak-dh")).toEqual(["B", "X", "D", "Z", "H"]);
     expect(named(["KeyW", "KeyD", "KeyC"], "workman")).toEqual(["D", "H", "M"]);
-    // The number row is named by its digits on every one, and keys of words by their words.
     expect(LAYOUTS.map((l) => nameOf("Digit1", l.id))).toEqual(LAYOUTS.map(() => "1"));
     expect(named(["Escape", "Delete", "ArrowUp", "NumpadAdd", "Space"], "dvorak")).toEqual([
       "Esc",
@@ -118,11 +112,8 @@ describe("the layouts", () => {
       "/",
     ]);
     expect(named(block, "qwertz")).toEqual(["^", "Ü", "+", "Ö", "Ä", "Hash", "<", "Comma", "Period", "-"]);
-    // AZERTY's M, and its marks along the bottom row.
     expect(named(block, "azerty")).toEqual(["²", "^", "$", "M", "ù", "*", "<", "Semicolon", "Colon", "!"]);
-    // Dvorak's S, W, V and Z.
     expect(named(block, "dvorak")).toEqual(["Backtick", "/", "=", "S", "-", "\\", "<", "W", "V", "Z"]);
-    // Colemak's and Workman's O and I, where QWERTY has its semicolon.
     expect([nameOf("Semicolon", "colemak"), nameOf("KeyP", "colemak"), nameOf("Semicolon", "workman")]).toEqual([
       "O",
       "Semicolon",
@@ -133,7 +124,6 @@ describe("the layouts", () => {
   test("each prints at every key of the main block, and no letter on two letter keys", () => {
     for (const { id, prints } of LAYOUTS) {
       expect(prints.map((row) => row.length)).toEqual([3, 12, 12, 11]);
-      // The key beside the left Shift may print a letter another key does too (Colemak-DH's Z, for keyboards without that key).
       const onLetters = LETTERS.map((place) => nameOf(place, id)).filter((c) => /^[A-Z]$/.test(c));
       expect(new Set(onLetters).size).toBe(onLetters.length);
     }
@@ -151,21 +141,17 @@ describe("the layouts", () => {
 describe("the browser's word", () => {
   test("is matched to the layout of the list whose letters its keyboard prints", () => {
     for (const { id } of LAYOUTS) expect(layoutOfMap(mapOf(id))).toBe(id);
-    // As Chromium says a French keyboard, with its number row and the letter beside L: only the letter keys count.
     const french = new Map([...mapOf("azerty"), ["Digit1", "&"], ["Semicolon", "m"], ["Minus", ")"]]);
     expect(layoutOfMap(french)).toBe("azerty");
-    // A British keyboard prints its own signs, and QWERTY's letters.
     expect(layoutOfMap(new Map([...mapOf("qwerty"), ["Backquote", "`"], ["Quote", "#"]]))).toBe("qwerty");
   });
 
   test("of a keyboard not on the list, or of none, is no layout", () => {
     expect(layoutOfMap(new Map())).toBeNull();
-    // A Turkish F keyboard: its letters are none of the list's.
     expect(layoutOfMap(new Map([...mapOf("qwerty"), ["KeyQ", "f"], ["KeyW", "g"]]))).toBeNull();
   });
 });
 
-/** The browser's `storage` event, which another page's change raises on this one. */
 class Kept extends Event {
   readonly key: string | null;
   constructor(key: string | null) {
@@ -174,7 +160,6 @@ class Kept extends Event {
   }
 }
 
-/** A page that follows the settings other pages change, for the time of `fn`: it is given how another page keeps a text. */
 function following(fn: (elsewhere: (key: string, text: string | null) => void) => void): void {
   const page = new EventTarget();
   Object.defineProperty(globalThis, "window", { value: page, configurable: true });
@@ -227,7 +212,6 @@ describe("the layout keys are named by", () => {
   });
 });
 
-/** A keymap as a game has one, its changes kept under `game`. */
 const gameKeys = (game: string) =>
   keymap(game, {
     left: { shelf: "Walking", does: "Walk left", keys: ["KeyA", "ArrowLeft"], held: true },
@@ -238,14 +222,12 @@ const gameKeys = (game: string) =>
     back: { shelf: "Building", does: "Put away", keys: ["Escape"] },
   });
 
-/** What a key is for, without whether it is held down said again. */
 const forKey = (keys: ReturnType<typeof gameKeys>, e: ReturnType<typeof press>) => {
   const at = keys.of(e);
   noKeysHeld();
   return at && { id: at.id, nth: at.nth };
 };
 
-/** The caps of a line of the Keys tab, for `does` (a function of the slot's number, for slots each of their own), named so; `fixed` says which cannot be changed. */
 const caps = (
   does: string | ((nth: number) => string),
   names: readonly (string | null)[],
@@ -261,15 +243,12 @@ const caps = (
 describe("a keymap", () => {
   test("finds what a key is for by its place, whatever it types", () => {
     const keys = gameKeys("finds");
-    // AZERTY's Q, where QWERTY has A: it walks left. Its A, where QWERTY has Q, is for nothing here.
     expect(forKey(keys, press("KeyA", "q"))).toEqual({ id: "left", nth: 0 });
     expect(forKey(keys, press("KeyQ", "a"))).toBeUndefined();
     expect(forKey(keys, press("Digit2", "é"))).toEqual({ id: "tool", nth: 1 });
-    // The number pad's digits are the number row's.
     expect([
       placeOf({ code: "Numpad2", key: "2" }),
       placeOf({ code: "NumpadEnter", key: "Enter" }),
-      // With Num Lock off, the pad's digits are arrows, and say so.
       placeOf({ code: "Numpad4", key: "ArrowLeft" }),
       placeOf({ code: "KeyQ", key: "a" }),
     ]).toEqual(["Digit2", "Enter", "ArrowLeft", "KeyQ"]);
@@ -285,7 +264,6 @@ describe("a keymap", () => {
 
   test("with Ctrl or ⌘ goes by the letter typed; with Alt, it is for nothing", () => {
     const keys = gameKeys("ctrl");
-    // AZERTY's Z is where QWERTY has W.
     expect(forKey(keys, press("KeyW", "z", "ctrl"))).toEqual({ id: "undo", nth: 0 });
     expect(forKey(keys, press("KeyZ", "z", "meta"))).toEqual({ id: "undo", nth: 0 });
     expect(forKey(keys, press("KeyA", "a", "ctrl"))).toBeUndefined();
@@ -344,7 +322,6 @@ describe("a keymap", () => {
     const keys = gameKeys("again");
     const again = (code: string, key: string, held: "shift" | "ctrl" | null = null): boolean[] => {
       noKeysHeld();
-      // As the browser says it: once, then again with its word that it is a repeat; a browser that does not say so, again.
       const said = [press(code, key, held), press(code, key, held, true), press(code, key, held)];
       return said.map((e) => keys.of(e)?.again ?? false);
     };
@@ -356,7 +333,6 @@ describe("a keymap", () => {
   });
 });
 
-/** A page opened with `text` kept for its keys: what it reads of some of them, and the keys it has twice. */
 function keptAs(text: string) {
   world?.store.setItem(keysKey("read"), text);
   settings.reread();
@@ -375,15 +351,11 @@ describe("a keymap the player changes", () => {
     ]);
     expect(forKey(keys, press("KeyA", "a"))).toEqual({ id: "rotate", nth: 0 });
     expect(forKey(keys, press("KeyR", "r"))).toBeUndefined();
-    // From another slot of the same action, the same.
     expect(keys.put("left", 0, "ArrowLeft")).toEqual([{ bind: "ArrowLeft", from: "Walk left" }]);
     expect([keys.keysOf("left"), keys.name("left"), keys.shared()]).toEqual([["ArrowLeft", null], "Left", []]);
-    // A slot keeps its place when another of the action's is empty: the third tool is still the third.
     expect(keys.put("left", 1, "Digit2")).toEqual([{ bind: "Digit2", from: "Pick a tool" }]);
     expect([keys.names("tool"), forKey(keys, press("Minus", "-"))]).toEqual([["1", null, "-"], { id: "tool", nth: 2 }]);
-    // A key from nowhere takes nothing from anyone.
     expect(keys.put("tool", 1, "KeyY")).toEqual([]);
-    // An action with no key at all says so in its line, and names none.
     keys.put("tool", 0, "KeyA");
     expect([keys.name("rotate"), keys.titled("Rotate", "rotate"), keys.names("rotate")]).toEqual([
       null,
@@ -410,7 +382,6 @@ describe("a keymap the player changes", () => {
       ["Ctrl+z", "KeyZ"],
       ["KeyR"],
     ]);
-    // Held keys are known by their place alone: Shift+R would take plain R from Rotate.
     expect([
       keys.fits("left", "Shift+KeyR"),
       keys.put("left", 0, "Shift+KeyR"),
@@ -432,7 +403,6 @@ describe("a keymap the player changes", () => {
       left: [null, "ArrowLeft"],
       rotate: ["KeyA"],
     });
-    // A line reset takes its keys back from wherever they went.
     expect(keys.reset("left")).toEqual([{ bind: "KeyA", from: "Rotate" }]);
     expect([keys.keysOf("left"), keys.keysOf("rotate")]).toEqual([["KeyA", "ArrowLeft"], [null]]);
     keys.put("tool", 2, "KeyQ");
@@ -448,7 +418,6 @@ describe("a keymap the player changes", () => {
     const plain: ReturnType<typeof keptAs> = [["KeyA", "ArrowLeft"], ["Ctrl+z", "KeyZ"], ["Escape"], []];
     for (const junk of ["not json", "[]", "7", "null", '{"nope":["KeyA"]}', '{"left":["KeyA"]}', '{"left":"KeyA"}'])
       expect(keptAs(junk)).toEqual(plain);
-    // A slot holding what is not a key, or a key it may not have, keeps the game's; a slot that cannot change keeps its own.
     expect(keptAs('{"left":[5,"Ctrl+a"],"undo":["KeyQ","Shift+KeyZ"],"back":["KeyB"]}')).toEqual([
       ["KeyA", "ArrowLeft"],
       ["Ctrl+z", "Shift+KeyZ"],
@@ -456,7 +425,6 @@ describe("a keymap the player changes", () => {
       [],
     ]);
     expect(keptAs('{"left":[null,"Shift+KeyL"]}')).toEqual([[null, "ArrowLeft"], ["Ctrl+z", "KeyZ"], ["Escape"], []]);
-    // Escape and Tab are no game's with Shift either.
     expect(keptAs('{"undo":["Ctrl+z","Shift+Escape"],"left":["Shift+Tab","ArrowLeft"]}')).toEqual([
       ["KeyA", "ArrowLeft"],
       ["Ctrl+z", "KeyZ"],
@@ -466,7 +434,6 @@ describe("a keymap the player changes", () => {
   });
 
   test("on loading, gives the player's keys first: a game's key the player put elsewhere leaves its own slot empty", () => {
-    // Kept before the game gave Rotate's key, R, to anything: the player had put R on the first tool.
     world?.store.setItem(keysKey("load"), JSON.stringify({ tool: ["KeyR", "Digit2", "Minus"] }));
     settings.reread();
     const keys = gameKeys("load");
@@ -475,12 +442,10 @@ describe("a keymap the player changes", () => {
       [null],
       [],
     ]);
-    // Something broken kept a key twice: the first slot in the keymap's order has it.
     world?.store.setItem(keysKey("twice"), JSON.stringify({ rotate: ["KeyQ"], left: ["KeyQ", "ArrowLeft"] }));
     settings.reread();
     const twice = gameKeys("twice");
     expect([twice.keysOf("left"), twice.keysOf("rotate"), twice.shared()]).toEqual([["KeyQ", "ArrowLeft"], [null], []]);
-    // A slot kept broken is the game's key only where no key the player chose is it, whichever comes first.
     world?.store.setItem(keysKey("broken"), JSON.stringify({ left: [{}, "ArrowLeft"], rotate: ["KeyA"] }));
     settings.reread();
     const broken = gameKeys("broken");
@@ -506,7 +471,6 @@ describe("a keymap the player changes", () => {
       "KeyZ",
       "Enter",
     ] as const;
-    // A small generator of its own, so that every run is the same run.
     let seed = 7;
     const next = (n: number): number => {
       seed = (seed * 1103515245 + 12345) % 2 ** 31;
@@ -520,7 +484,6 @@ describe("a keymap the player changes", () => {
       else keys.put(id, next(3), binds[next(binds.length)] ?? "KeyA");
       expect(keys.shared()).toEqual([]);
     }
-    // A page opened now reads the same keys.
     const again = gameKeys("loop");
     expect(ids.map((id) => again.keysOf(id))).toEqual(ids.map((id) => keys.keysOf(id)));
   });
@@ -534,7 +497,6 @@ describe("a keymap the player changes", () => {
       expect([keys.name("rotate"), keys.titled("Rotate", "rotate")]).toEqual(["Y", "Rotate (Y)"]);
       elsewhere(SETTING_KEYS.keyboard, "qwertz");
       expect(keys.name("rotate")).toBe("Z");
-      // Another game's keys are not this one's.
       elsewhere(keysKey("elsewhere"), JSON.stringify({ rotate: ["KeyU"] }));
       elsewhere(keysKey("follow"), null);
       stop();

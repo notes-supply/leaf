@@ -1,10 +1,3 @@
-/**
- * Party Finder, the Graid emblem, on a figure with no true form, against Graid's sentence at each of
- * its steps and in each era that has it: the holder gets back up once, as itself, with the step's
- * share of its health (at the top step its share of a mana bar too), and the second time it falls it
- * stays down. At the first step only the first Graid figure of a side to fall gets up, the holder or
- * not. On a figure that is Graid already it adds nothing.
- */
 import { describe, expect, test } from "bun:test";
 
 import { catalogAt, type Era } from "../content/catalog.ts";
@@ -22,15 +15,12 @@ const ERAS: readonly (readonly [string, Era])[] = [
   ["Up The Tree", eraOf("up-the-tree")],
   ["the last era", LAST_ERA],
 ];
-/** Graid's number at a step, in an era. */
 const graid = (era: Era, name: string, step: number): number => traitNumber(catalogAt(era), "graid", name, step);
 
 const HOME = cellAt(3, 4);
 const SEATS = [cellAt(1, 5), cellAt(5, 5), cellAt(2, 6), cellAt(4, 6)] as const;
-/** Peep, holding Party Finder, at home. */
 const HOLDER = onCell("peep", 0, HOME, 1, ["graidcharm"]);
 
-/** Our figures, the rest seated behind the first, against one plain target nobody can lose to. */
 function fight(era: Era, first: Placed, rest: readonly Placed["kind"][]): Fight {
   const ours = [first, ...rest.map((kind, i) => onCell(kind, 0, SEATS[i] ?? cellAt(i, 7)))];
   const f = openFight({
@@ -41,19 +31,16 @@ function fight(era: Era, first: Placed, rest: readonly Placed["kind"][]): Fight 
   stillSide(f, 1);
   return f;
 }
-/** Fells a figure at once, as dusk would: what its fall said. */
 function fell(f: Fight, u: Unit): Extract<FightEvent, { t: "fall" }> | undefined {
   const out: FightEvent[] = [];
   f.out = out;
   hurt(f, u, 1e6, "true", "dusk", null);
   return only(out, "fall").find((e) => e.id === u.id);
 }
-/** How it got back up over the next two seconds: why, in what form, with what health. */
 const risesOf = (f: Fight, u: Unit): [string, string, number][] =>
   only(steps(f, 2 * HZ), "rise")
     .filter((e) => e.id === u.id)
     .map((e) => [e.why, e.form, e.hp]);
-/** The health a figure gets back up with at a step. */
 const share = (era: Era, u: Unit, step: number): number => Math.round((u.maxHp * graid(era, "health", step)) / 100);
 
 describe("Party Finder's holder, with no true form", () => {
@@ -67,7 +54,6 @@ describe("Party Finder's holder, with no true form", () => {
       expect(fell(f, peep)?.back).toBe(secs(graid(era, "wait", 2)));
       expect(risesOf(f, peep)).toEqual([["graid", "plain", share(era, peep, 2)]]);
       expect([peep.alive, peep.form, peep.hp]).toEqual([true, "plain", share(era, peep, 2)]);
-      // The second time it falls it says nothing of getting back up, and does not.
       expect(fell(f, peep)?.back).toBeUndefined();
       expect(risesOf(f, peep)).toEqual([]);
       expect(peep.alive).toBe(false);
@@ -81,7 +67,6 @@ describe("Party Finder's holder, with no true form", () => {
       expect(risesOf(first, peep)).toEqual([["graid", "plain", share(era, peep, 1)]]);
       expect(fell(first, worm)?.back).toBeUndefined();
       expect(risesOf(first, worm)).toEqual([]);
-      // The Worm falls first: it gets up in its true form, and the holder after it stays down.
       const after = fight(era, HOLDER, ["worm"]);
       const [peep2, worm2] = [unitOf(after, "peep"), unitOf(after, "worm")];
       fell(after, worm2);

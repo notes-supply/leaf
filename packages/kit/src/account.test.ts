@@ -11,14 +11,11 @@ afterEach(() => {
   restart();
 });
 
-/** The addresses opened outside Discord, by a call's link (`inCall`). */
 let opened: string[] = [];
-/** In a Discord call, on the page Discord signed the player in on, with Leaf's own address. */
 const inCall = (site: string | null = "https://leaf.example"): CallLink => {
   opened = [];
   return { site, open: (url) => opened.push(url) };
 };
-/** The guild's sign-in, coming back to Leaf's own town. */
 const LINKS_BACK_TO_TOWN = `https://api.example/auth/web/start?return_to=${encodeURIComponent("https://leaf.example/play/town/")}`;
 
 const SIGN_IN = HELLO.body.sign_in;
@@ -28,11 +25,9 @@ function memberOf(body: unknown): Member {
   if (!me) throw new Error("not a member");
   return me;
 }
-/** A member signed in on the guild's website, and somebody signed in with Discord alone. */
 const linked = (): Member => memberOf({ ...TESTER, signed_in_with: "sequoia", ask_link: false });
 const discord = (): Member => memberOf({ ...GUEST, signed_in_with: "discord", ask_link: true });
 
-/** Leaf ending its session: no body. */
 const ended = (): Reply => new Response(null, { status: 204 });
 
 describe("the Account tab's rows", () => {
@@ -86,12 +81,9 @@ describe("the Account tab's rows", () => {
   });
 });
 
-/** Somebody who signed in with Discord alone, with no Minecraft account linked: a guest, member of the guild or not. */
 const UNLINKED = { ...GUEST, signed_in_with: "discord", ask_link: true };
 const live = (me: Reply): Standin => standin({ "GET /v1/game/hello": HELLO, "GET /v1/game/me": me });
-/** What a notice says: its title, its line, and the word on each button. */
 const words = (n: Notice): string[] => [n.title, n.line, ...n.buttons.map((b) => b.word)];
-/** Presses the button of a notice with this word on it; `away` is how the notice is taken away. */
 function press(n: Notice, word: string, away: () => void = () => undefined): void {
   const button = n.buttons.find((b) => b.word === word);
   if (!button) throw new Error(`no ${word} button`);
@@ -129,7 +121,6 @@ describe("asking a player with no account linked to link one", () => {
     expect(words(asked)).toEqual(["Link your Wynncraft account", LINK_WHY, "Link in browser", "Later"]);
     press(asked, "Link in browser", () => did.push("away"));
     expect([opened, world.went, did]).toEqual([[LINKS_BACK_TO_TOWN], [], ["away", "opens"]]);
-    // Not linked by the time the page opens again, they are asked again.
     expect(linkNotice(w, () => undefined, inCall())).not.toBeNull();
   });
 
@@ -142,7 +133,6 @@ describe("asking a player with no account linked to link one", () => {
     press(asked, "Later", () => did.push("away"));
     expect(did).toEqual(["away", "opens"]);
     expect(linkNotice(w, () => undefined, null)).toBeNull();
-    // Nothing of it is kept in the browser: only in the tab.
     expect(world.store.length).toBe(0);
     world.done();
     restart();

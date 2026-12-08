@@ -1,17 +1,4 @@
 import { mix } from "@sequoia-leaf/core";
-/**
- * Plays many whole runs with bots of different habits and prints how far each gets, room by room,
- * and which traits, figures and items do better or worse than the rest:
- *
- *     bun review/balance.ts [runs each] [trail 0-2] [section ...] [only=<habit>,...] [rows=<file>] [era=<release>]
- *
- * Sections: habits, rooms, traits, figures, items, suits, fights, tools (all of them if none is named). It
- * is a gauge for tuning the tables in `src/game/content`, not a verdict: the bots are rough players.
- * `suits` is each figure with the finished items it held, worst first, beside the three a card
- * recommends for it. `rows` writes every fight of the habits that are trying to a file, one JSON line
- * each, as Leaf keeps a fight (`src/fought.ts`), for Leaf's `raid-stats.ts` to report on. `era`
- * plays the catalogue as that release left it (`groot`: before Groot Night), every release by default.
- */
 import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts";
 import { CARELESS, fondOf, type Habit, planWith, ROLLER, SAVER, SENSIBLE } from "@sequoia-leaf/raid/bot.ts";
 import { act } from "@sequoia-leaf/raid/command.ts";
@@ -43,10 +30,8 @@ import {
 import { onTrail } from "@sequoia-leaf/raid/way.ts";
 
 const args = process.argv.slice(2);
-/** The era played: as a release left it (`era=<release>`), or with every release open. */
 const asOf = RELEASES.find((r) => `era=${r.id}` === args.find((a) => a.startsWith("era=")));
 const ERA = asOf ? eraOf(asOf.id) : LAST_ERA;
-/** The catalogue these sims play: what is open in that era, which they walk, never a global list. */
 const NOW = catalogAt(ERA);
 const runs = Number(args[0] ?? 200);
 const trail = Number(args[1] ?? 0);
@@ -65,7 +50,6 @@ const EVERY: readonly Habit[] = [
   SENSIBLE,
   SAVER,
   ROLLER,
-  // Fond of a trait the era's set reaches by figures: a bot fond of one it does not is no result.
   ...NOW.ids.traits
     .filter(isKin)
     .filter((t) => reachedByFigures(NOW, t))
@@ -77,24 +61,16 @@ const EVERY: readonly Habit[] = [
   CARELESS,
 ];
 const HABITS = EVERY.filter((h) => only === undefined || only.includes(h.name));
-/** The habits whose fights count toward the trait, figure and item tables: everyone who is trying. */
 const trying = (habit: Habit): boolean => !habit.careless;
 
 const byRoom = Array.from({ length: ROOM_COUNT }, () => new Tally());
 const byPlan = new Map<string, Tally>();
 const byTrait = new Map<string, Tally>();
-/** Everyone's figures open in the era played. */
 const EVERYONES = available(NOW, { for: "regular" });
 const byFigure = tallies<FigureId>(EVERYONES);
 const byFigureStars = new Map<string, Tally>();
 const byItem = tallies<FinishedId>(FINISHED_IDS);
-/**
- * What a finished item does for a figure, keyed `figure item`: in a sample of real fights, the same
- * fight played again with that figure holding one more item, and how much better its side ends
- * (health left on its side minus health left on the other, as shares, so 1 is the whole party).
- */
 const bySuit = new Map<string, { sum: number; n: number }>();
-/** One fight in this many, among those trying, is played again for every figure and item. */
 const SUIT_EVERY = 24;
 let suitTrials = 0;
 function trySuits(setup: FightSetup, base: FightSummary): void {
@@ -123,11 +99,9 @@ let seconds = 0;
 let fights = 0;
 let dusks = 0;
 let draws = 0;
-/** The fights as Leaf would keep them (`rows`), each a JSON line, and the rules' version they say. */
 const kept: string[] = [];
 const rules = rulesVersions().raid;
 
-/** Tools, for each habit: picks that offered one, tools taken, and tools used (Tongs, Whetstone). */
 interface Tools {
   offered: number;
   taken: number;
@@ -135,7 +109,6 @@ interface Tools {
   whetstone: number;
 }
 const toolsOf = new Map<string, Tools>();
-/** Plans a room as the bot does (`planRoom`), counting the tools it takes and uses. */
 function planCounting(run: Run, habit: Habit, t: Tools): void {
   planWith(
     run,
@@ -284,14 +257,8 @@ if (shows("fights")) {
   );
 }
 const roomRates = byRoom.map((t) => t.rate);
-/** How much more often fights with something are won than the same rooms without regard to it. */
 const lean = (t: Tally): number => t.rate - t.expected(roomRates);
 const signed = (n: number): string => `${n >= 0 ? "+" : ""}${Math.round(n * 100)}`.padStart(4);
-/**
- * Prints a table of how often fights were won with something, beside how often the same rooms are
- * won by everybody: the difference is how much it seems to help. Late rooms are harder, so the
- * plain rate alone would make everything dear look bad.
- */
 function table(title: string, rows: [string, Tally, string][]): void {
   console.log(
     `${title}: fights won with it, how that differs from the same rooms without regard to it, and how often seen.`,
@@ -348,7 +315,6 @@ if (shows("items")) {
     NOW.ids.boons.map((id): [BoonId, Tally, string] => [id, byBoon.get(id) ?? new Tally(), boonIn(NOW, id).name]),
   );
 }
-/** A change in points of health left, signed, to one place. */
 const points = (n: number): string => (Number.isNaN(n) ? "?" : `${n >= 0 ? "+" : ""}${n.toFixed(1)}`);
 if (shows("suits")) {
   console.log(

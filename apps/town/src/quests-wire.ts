@@ -1,4 +1,3 @@
-/** Wire parsers for `/v1/me/quests` used by `live.ts`. */
 import { type RaidKey, RAIDS } from "@sequoia-leaf/core";
 import { isRecord } from "@sequoia-leaf/kit/net.ts";
 
@@ -7,7 +6,6 @@ import type { Goal, Quest } from "./guild.ts";
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
-/** What a goal counts, in a word or two. */
 function unitOf(objective: unknown): string {
   if (!isRecord(objective)) return "";
   if (objective.type === "raids")
@@ -17,7 +15,6 @@ function unitOf(objective: unknown): string {
   return "";
 }
 
-/** One goal as Leaf sends it (`type`, `raid`, `progress`, `target`), full for a quest done; null for anything else. */
 function readGoal(g: unknown, done: boolean): Goal | null {
   if (!isRecord(g)) return null;
   const have = num(g.progress);
@@ -28,7 +25,6 @@ function readGoal(g: unknown, done: boolean): Goal | null {
 
 const isRaid = (v: unknown): v is RaidKey => typeof v === "string" && Object.hasOwn(RAIDS, v);
 
-/** The raids a quest names, in the order its title does, each once: from every way to finish it, open or done, so one done by a war still says the raid its title names. */
 function raidsOf(q: Record<string, unknown>): RaidKey[] {
   const named = [...list(q.goals), q.objective].map((g) => (isRecord(g) ? g.raid : null));
   return [...new Set(named.filter(isRaid))];
@@ -40,7 +36,6 @@ function goalsOf(q: Record<string, unknown>, done: boolean, nearest: Goal): Goal
   return each.length > 1 && each.every((g) => g !== null) ? each.filter((g) => g !== null) : [nearest];
 }
 
-/** One quest as Leaf sends it, as a note for the board; null for anything that is not one. */
 export function readQuest(q: unknown): Quest | null {
   if (!isRecord(q) || typeof q.id !== "string" || typeof q.title !== "string" || typeof q.slot !== "string")
     return null;
@@ -50,7 +45,6 @@ export function readQuest(q: unknown): Quest | null {
     done,
   );
   if (nearest === null) return null;
-  // An open quest raids or wars can finish shows both; one done shows the goal that did it, which Leaf sends as its objective.
   const ends = !done && typeof q.expires_at === "string" ? Date.parse(q.expires_at) : NaN;
   return {
     id: q.id,
@@ -64,10 +58,6 @@ export function readQuest(q: unknown): Quest | null {
   };
 }
 
-/**
- * The member's quests from `/v1/me/quests`, as notes for the board: those open now, then those
- * just finished. Nothing is claimed, because a quest pays itself.
- */
 export function readQuests(body: unknown): Quest[] {
   if (!isRecord(body)) return [];
   const out: Quest[] = [];

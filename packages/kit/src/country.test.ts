@@ -111,7 +111,6 @@ describe("the country, on the page", () => {
     const now = w.clock.now;
     t.says(welcome(now));
     t.says({ t: "met", people: [ANN] });
-    // Two frames 100 ms apart by Leaf's clock, each coming 30 ms after it was sent.
     w.clock.now = now + 30;
     t.sends(encodeCountryFrame(0, now, [entry(2, 100, "trap")]));
     w.clock.now = now + 130;
@@ -122,7 +121,6 @@ describe("the country, on the page", () => {
     expect([...country.people().keys()]).toEqual([1, 2]);
 
     t.says({ t: "parted", ids: [2] });
-    // Whoever left hearing is let go of, and a frame of theirs that comes after is not taken.
     t.sends(encodeCountryFrame(2, now + 200, [entry(2, 400)]));
     expect(country.sample(2)).toBeNull();
     expect(heard).toEqual(["welcome 1 1", "met Ann", "act 2 emote wave", "parted 2"]);
@@ -164,7 +162,6 @@ describe("the country, on the page", () => {
     t.says({ t: "watching", room });
     t.says({ t: "did", rev: 4, did: [{}], after: {}, ids: ["c-1"] });
     t.says({ t: "changed", rev: 5 });
-    // Welcomed again (a reconnect), the watch is asked for again.
     t.says(welcome(w.clock.now));
     country.watch(null);
     const watches = t.sent.flatMap((f) => (typeof f === "string" && f.includes('"watch"') ? [JSON.parse(f)] : []));
@@ -184,7 +181,6 @@ describe("the country, on the page", () => {
     t.says(welcome(w.clock.now));
     country?.watch("visit:works:10000000-0000-0000-0000-0000000000c1");
     t.drop();
-    // Ended while nothing could carry it.
     country?.watch(null);
     await Bun.sleep(800);
     const u = sockets[1];

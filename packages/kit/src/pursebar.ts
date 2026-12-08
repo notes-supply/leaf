@@ -1,9 +1,3 @@
-/**
- * The purse as every page of the game shows it: Leaf first, because it is the precious one, then
- * Coins, each a number that rolls to what the purse holds with a small sound. And `fly`, for the
- * little pictures that travel across the page when something is paid or earned. And `closeLeaf`,
- * for a Leaf button that may not take Leaf.
- */
 import { el, icon, type IconName, replay, say } from "./dom.ts";
 import { balance, type Currency, leafShut } from "./purse.ts";
 import { whole } from "./say.ts";
@@ -12,11 +6,8 @@ import { tip, tipAt } from "./tip.ts";
 import type { Pt } from "./util.ts";
 
 export interface PurseBar {
-  /** Call every frame with the seconds since the last: rolls the numbers on. */
   tick(dt: number): void;
-  /** Where on the page a currency's icon is, for things to fly to and from. */
   at(kind: Currency): Pt;
-  /** Gives a currency's icon a small jump: something has just landed in it. */
   bump(kind: Currency): void;
 }
 
@@ -25,11 +16,8 @@ const ABOUT: Readonly<Record<Currency, readonly [string, string]>> = {
   coins: ["Coins", "Made in town: the Works, the games."],
 };
 
-/** What a page shows in its purse, where it is not the purse as it is. */
 export interface PurseOptions {
-  /** The number of Coins to show, when a page counts more than the purse holds (the Works, with its till). */
   readonly coins?: () => number;
-  /** What each currency's tip says of where it comes from, in a page's own words (the town names its places). */
   readonly about?: Readonly<Partial<Record<Currency, string>>>;
 }
 
@@ -38,10 +26,6 @@ const centre = (node: Element): Pt => {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 };
 
-/**
- * Fills `host` (a `k-plaque`, usually) with the two counters, and keeps them in step with the purse,
- * each number as `whole` says it.
- */
 export function purseBar(host: HTMLElement, of: PurseOptions = {}): PurseBar {
   const kinds = ["leaf", "coins"] as const;
   const coins = of.coins ?? (() => balance().coins);
@@ -82,22 +66,14 @@ export function purseBar(host: HTMLElement, of: PurseOptions = {}): PurseBar {
   };
 }
 
-/** What flies: a kit icon, or a picture of the page's own, made for each one. */
 export type Flier = IconName | (() => HTMLElement);
 
-/**
- * Little pictures that fly from one spot on the page to another: Leaf leaving the purse, Coins
- * arriving, a thing going to where it is kept. `each` is called as each one lands (at once, with
- * nothing drawn, for a player who asked for less motion).
- */
 export function fly(what: Flier, from: Pt, to: Pt, count: number, each: ((i: number) => void) | null = null): void {
-  // Asked for less motion, they land at once.
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     for (let i = 0; i < count; i++) each?.(i);
     return;
   }
   for (let i = 0; i < count; i++) {
-    // Carried by a flier of its own, so the picture keeps the size it was made at.
     const c = el("div", "k-flier", {}, typeof what === "string" ? icon(what) : what());
     document.body.append(c);
     const { width, height } = c.getBoundingClientRect();
@@ -121,15 +97,6 @@ export function fly(what: Flier, from: Pt, to: Pt, count: number, each: ((i: num
   }
 }
 
-/**
- * Shows a Leaf button closed beside the guild's ledger, where only a game's command takes Leaf
- * (with the made-up guild it is left open): it looks shut, says why when pointed at or touched
- * (`leafShut`), and pressing it only shakes it and says why again. A button with no command to take
- * its Leaf is closed whatever Leaf's spending is; one with a command is passed here only while
- * `leafOpen()` is false, or with its own `why` (too little Leaf for it). Says whether it closed it;
- * if not, the button is the caller's as before.
- * Call it after the button's own listeners are on, in place of giving it a tip.
- */
 export function closeLeaf(b: HTMLElement, title = "Leaf", why = leafShut()): boolean {
   b.classList.add("off");
   b.setAttribute("aria-disabled", "true");

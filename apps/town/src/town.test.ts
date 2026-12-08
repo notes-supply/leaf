@@ -10,10 +10,8 @@ import { makeProp, type Prop, propUnder } from "./props.ts";
 import { wire } from "./strings.ts";
 import { type Crab, crabAt, crabs, lastTouches, placeCrabs, props, thingName, touchedBy, touchThing } from "./town.ts";
 
-/** A crab that has been running off this many seconds is no longer seen. */
 const BOLTED = 1.2;
 
-/** Every touch a thing standing answered: which, and whether it was the member's own. */
 let answered: string[] = [];
 const thing = (kind: string, x: number, y: number, hit: { x: number; y: number; w: number; h: number }): Prop =>
   makeProp(kind, null, x, y, {
@@ -39,7 +37,6 @@ const crab = (n: number, x: number, y: number): Crab => ({
   perched: false,
 });
 
-/** A little of the town: a lantern post with flowers at its foot, close enough that their edges meet, and a trunk behind. */
 function lay(): void {
   props.push(
     thing("trunk", 160, 140, { x: 140, y: 40, w: 40, h: 100 }),
@@ -57,7 +54,6 @@ afterEach(() => {
   hooks.tell = () => undefined;
 });
 
-/** Somebody else's page: hears the act from Leaf and plays it, as the town's room does. */
 function overTheWire(name: string): string | null {
   if (!isAct("touch", name)) return null;
   const heard = readToClient(JSON.stringify({ t: "act", id: 2, kind: "touch", arg: name }));
@@ -79,7 +75,6 @@ describe("a touch's name", () => {
         expect(answered).toEqual([`${p.kind} ${p.x},${p.y}`]);
         checked++;
       }
-    // The trunk, the post and both flowers, at points on their edges too.
     expect(checked).toBeGreaterThan(7000);
   });
 
@@ -95,7 +90,6 @@ describe("a touch's name", () => {
     ];
     expect(names).toEqual(["water:404,295", `lights:${bulb.x},${bulb.y + 1}`, "sky:256,-41", "crab:3", "roll"]);
     expect(names.map((n) => touchedBy(overTheWire(n) ?? "") !== null)).toEqual([true, true, true, true, true]);
-    // Where nothing is, or nothing like it: no page knows the name, and Leaf passes no word it does not know.
     expect(["water:20,20", "lights:300,300", "sky:256,300", "crab:12", "post:20,20"].map(touchedBy)).toEqual([
       null,
       null,
@@ -138,7 +132,6 @@ describe("a touch", () => {
   });
 });
 
-/** The crabs as they are at a moment of Leaf's clock. */
 function at(now: number): Crab[] {
   G.now = now;
   placeCrabs();
@@ -146,7 +139,6 @@ function at(now: number): Crab[] {
 }
 
 describe("the crabs, by Leaf's clock", () => {
-  /** Noon to noon, so that the UTC day turns in the middle. */
   const T0 = Date.UTC(2026, 10, 25, 12);
 
   test("over a whole day none goes faster than 12 pixels a second, or further from home than it ever did", () => {
@@ -172,14 +164,12 @@ describe("the crabs, by Leaf's clock", () => {
     touchThing(thingName("crab", 7));
     expect(at(from + 20_500)[0]?.bolt).toBe(0.5);
     expect(Math.abs((c?.x ?? 0) - here.x)).toBeCloseTo(45);
-    // Gone, and a second touch finds nothing.
     expect(at(from + 59_000)[0]?.bolt).toBeGreaterThan(BOLTED);
     expect(crabAt(here.x, here.y)).toBeNull();
 
     const next = hiding(SEED, from + STRETCH).at;
     expect(next).not.toEqual(here);
     expect([at(from + STRETCH)[0]?.x, c?.y, c?.bolt]).toEqual([next.x, next.y, 0]);
-    // Left alone, it runs off from there as the stretch turns, and is hiding in its next place just after.
     expect(at(from + 2 * STRETCH + 600)[0]?.bolt).toBe(0.6);
     expect(Math.abs((c?.x ?? 0) - next.x)).toBeCloseTo(54);
     const last = hiding(SEED, from + 2 * STRETCH).at;

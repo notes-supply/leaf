@@ -1,4 +1,3 @@
-/** What each key does in town, the same on every place of it (`keyboard.ts` in the kit). */
 import { type ActionOf, keymap, WALKING } from "@sequoia-leaf/kit/keyboard.ts";
 
 export const TOWN_KEYS = keymap("town", {
@@ -9,5 +8,4 @@ export const TOWN_KEYS = keymap("town", {
   stow: { shelf: "Decorating a camp", does: "Put away in Storage", keys: ["Delete", "Backspace"] },
 });
 
-/** One of the town's actions. */
 export type TownAction = ActionOf<typeof TOWN_KEYS>;

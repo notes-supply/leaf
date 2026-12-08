@@ -1,10 +1,3 @@
-/**
- * A sitting as Leaf stores it, and read back. It is plain data, so keeping it is writing it out.
- * Reading goes as a run's does (`save.ts`): the shape first, field by field into a fresh sitting,
- * each seat's run by the run's own reader, then whether the parts agree with each other. Anything
- * else is refused: a sitting that does not read is not one. One of a version above this Leaf's is a
- * newer Leaf's (`sittingIsNewer`), refused too, and left as it is.
- */
 import { newerThan } from "@sequoia-leaf/core";
 
 import { isFigureId } from "../content/figures.ts";
@@ -28,29 +21,9 @@ import {
 } from "./sitting.ts";
 
 const GAME = "little-raid-sitting";
-/**
- * 9: each seat's run is on versus's health (`Run.versus`): 100 to start, TFT's costs. One of an
- * older version kept the raid's 20 and its costs; its runs are read as versus, their health scaled
- * to 100 (`scaledUp`: 20 is 100, 7 is 35), so a table started before keeps every seat where it stood.
- * 8: each seat's run keeps the fights each figure has fought on the board (`Piece.fights`, Crafter's
- * count); one of an older version has fought none.
- * 7: a seat's run keeps its rack as how many of each kind (`Run.rack`), where it kept a list
- * (`items`); the rack and the picks may hold tools (`content/tools.ts`), and a ring's figure may hold
- * Tongs. 6: a carousel keeps when the turn of the last let in is up (`ends`), planning the members' seats
- * that are ready, and the fights those that have watched theirs; one of an older version reads with
- * nobody ready or done yet, and its carousel's turn up at its deadline. 5: each seat's run keeps its
- * record as a table of version 9 does: its last rooms as rows, the rooms before them as totals. 4:
- * each seat's run keeps how it set out as one value (`Run.way`), where it kept `trail`, `own` and
- * `endless`. 3: the sitting, each seat's run and each fight's setup keep their era. 2: what Greg has
- * eaten is a share of his health (`feed`), where it was meals of 3% each; its runs keep the Wilds'
- * wing as version 1's did. A sitting of versions 1 to 3 is read as well, each run's way from its
- * three fields; one of versions 1 and 2 is of `LEGACY_ERA`; one of versions 1 to 4 keeps every room
- * of each run as an object.
- */
 export const SITTING_VERSION = 9;
 const READS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, SITTING_VERSION];
 
-/** Health kept on the raid's 20, as versus's 100: in the same share, rounded, and never 0 while it was more. */
 export const scaledUp = (resolve: number): number =>
   resolve <= 0 ? 0 : Math.max(1, Math.round((resolve * VERSUS.health) / ECONOMY.resolve));
 
@@ -71,11 +44,9 @@ export const encodeSitting = (t: Sitting): string =>
 
 const { record, whole, list, one, unique, bad } = fields;
 const UINT = 0xffffffff;
-/** A moment of Leaf's clock. */
 const moment = (v: unknown, what: string): number => whole(v, 0, Number.MAX_SAFE_INTEGER, what);
 const text = (v: unknown, most: number, what: string): string =>
   typeof v === "string" && v.length > 0 && v.length <= most ? v : bad(what);
-/** A seat's number. */
 const chair = (v: unknown, what: string): number => whole(v, 0, CHAIRS - 1, what);
 
 function readMember(v: unknown): Member {
@@ -92,11 +63,6 @@ export function readWho(v: unknown): Who {
     habit: one(renamedTrait(w.habit), isTraitId, "a regular"),
   };
 }
-/**
- * A seat, its run kept by a sitting of version 1 (`meals`) or since, its record as rows (`rows`: since
- * version 5) or not, since the rack had tools (`tooled`: since version 7) or before, and on versus's
- * health (`versus`: since version 9) or the raid's, which is read as versus's.
- */
 function readSeat(v: unknown, meals: boolean, rows: boolean, tooled: boolean, versus: boolean): Seat {
   const s = record(v, "a seat");
   const run = checkRun(s.run, false, meals, rows, tooled);
@@ -110,7 +76,6 @@ function readSeat(v: unknown, meals: boolean, rows: boolean, tooled: boolean, ve
   return {
     who: readWho(s.who),
     run: run.run,
-    // Its board as shown across the table, its Greg's meals read as shares as the run's are.
     shown: meals ? partyAsShare(shown) : shown,
     place: s.place === null ? null : whole(s.place, 1, CHAIRS, "a place"),
   };
@@ -123,7 +88,6 @@ function readOffer(v: unknown): Offer {
     by: o.by === null ? null : chair(o.by, "the ring"),
   };
 }
-/** Seats listed once each, in seat order; none in a stage kept before version 6 had the list. */
 function seatList(v: unknown, kept: number, what: string): number[] {
   if (kept < 6) return [];
   const seats = unique(
@@ -132,7 +96,6 @@ function seatList(v: unknown, kept: number, what: string): number[] {
   );
   return seats.join() === seats.toSorted((a, b) => a - b).join() ? seats : bad(what);
 }
-/** A stage, kept by a sitting of version `kept` (a view is always of this one's). */
 export function readStage(v: unknown, kept = SITTING_VERSION): Stage {
   const s = record(v, "the stage");
   if (s.at === "over") return { at: "over", ended: moment(s.ended, "the end") };
@@ -161,7 +124,6 @@ export function readStage(v: unknown, kept = SITTING_VERSION): Stage {
   if (ends < until) bad("the turn's end");
   return { at: "carousel", until, ring, turns, open: whole(s.open, 0, turns.length, "the turns"), ends };
 }
-/** Two different seats. */
 function readTwo(v: unknown, what: string): [number, number] {
   const [a, b] = list(v, 2, what).map((x) => chair(x, what));
   return a === undefined || b === undefined || a === b ? bad(what) : [a, b];
@@ -175,7 +137,6 @@ function readOwed(v: unknown): Owed {
   };
 }
 
-/** Whether each seat agrees with where the sitting stands: in exactly while its run goes on, its run where the stage is, and a winner once it is over. */
 function seatsAgree({ stage, seats }: Sitting): void {
   const phase = stage.at === "fight" ? "fight" : stage.at === "over" ? "over" : "plan";
   for (const { run, place } of seats) {
@@ -185,7 +146,6 @@ function seatsAgree({ stage, seats }: Sitting): void {
   if (stage.at === "over" && seats.length > 0 && !seats.some((seat) => seat.place === 1)) bad("the winner");
 }
 
-/** Whether the parts of a sitting agree: eight seats once started, nobody twice, each place once, and the seats with the stage. */
 function agree(t: Sitting): void {
   const { stage, seats } = t;
   const started = stage.at !== "open" && (stage.at !== "over" || seats.length > 0);
@@ -234,10 +194,8 @@ function read(v: unknown): Sitting {
   return t;
 }
 
-/** Whether the text Leaf stored is a sitting a newer Leaf wrote, beside this one in a deploy. */
 export const sittingIsNewer = (stored: string): boolean => newerThan(stored, SITTING_VERSION);
 
-/** A sitting from the text Leaf stored, or null for anything that is not one. */
 export function decodeSitting(stored: string): Sitting | null {
   try {
     return read(JSON.parse(stored));

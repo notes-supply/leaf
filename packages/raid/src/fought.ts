@@ -1,9 +1,3 @@
-/**
- * A room fought, as Leaf keeps it for the staff's analysis (`raid_fight`, Leaf's `raid_fights`): which
- * run and room, how the run set out, who was across, how it came out, both parties as they fought,
- * and the fight's setup, from which it plays again exactly as it was decided (`replayOf`). One is
- * written for every fight decided, on every way of setting out.
- */
 import { type BoonId, isBoonId } from "./content/boons.ts";
 import { type Catalog, catalogOf } from "./content/catalog.ts";
 import { type Era, eraAt, isEra, LEGACY_ERA } from "./content/releases.ts";
@@ -16,7 +10,6 @@ import { type Fought, type Run } from "./run.ts";
 import { fields, Nonsense } from "./save.ts";
 import { type CourseId, courseOf, type OldWay, oldWayOf, type Pool, wayLogged, wayOfLogged } from "./way.ts";
 
-/** A party as it fought: its figures as they stood, the traits they switched on with their steps, and its boons. */
 export type FoughtSide = {
   figures: Placed[];
   traits: Partial<Record<TraitId, number>>;
@@ -24,42 +17,26 @@ export type FoughtSide = {
 };
 
 export type FightRecord = {
-  /** The run's number at its table. */
   run: number;
-  /** How the run set out, as the first records said it: the main way, the member's own figures, or an endless way by name. */
   way: OldWay;
-  /** How the run set out (`wayLogged`): its course, its trail (the first off a trail), and whose figures. */
   course: CourseId;
   trail: number;
   pool: Pool;
-  /** The era the fight was set up in: what it is played by. */
   era: Era;
-  /** The room, counting from 0 as its course counts them (an endless run's go on past the fifteenth). */
   room: number;
   kind: RoomKind;
-  /** Who was across: `plan:<n>`, the room's nth plan in `ROOMS`; `regular:<figure>`; or `member:<Leaf id>`. */
   across: string;
   result: FightResult;
-  /** Health left on the party's side less the other's, as `margin` measures it. */
   margin: number;
   seconds: number;
-  /** Resolve once the room's takings are taken; the level and the acorns as the party set out. */
   resolve: number;
   level: number;
   acorns: number;
-  /** The party's boons are every boon of the run, not only those that change the fight. */
   party: FoughtSide;
-  /** A regular's or a member's party; null for the forest's. */
   against: FoughtSide | null;
-  /**
-   * What the fight was decided from, as a run keeps its last fight's: its seed, its era, both parties
-   * whole, and what bound its room (`FightRules`, and the rules named). Null for a fight kept before
-   * records kept it: that one cannot be played again.
-   */
   setup: FightSetup | null;
 };
 
-/** Health left on one side as a share of what its own figures came with; the summoned are left out. */
 function left(f: Pick<FightSummary, "units">, side: 0 | 1): number {
   let hp = 0;
   let max = 0;
@@ -70,7 +47,6 @@ function left(f: Pick<FightSummary, "units">, side: 0 | 1): number {
   }
   return max > 0 ? hp / max : 0;
 }
-/** How much better the party's side ended than the other: from -1 (they stand whole) to 1 (we do). */
 export const margin = (f: Pick<FightSummary, "units">): number => left(f, 0) - left(f, 1);
 
 function acrossOf(room: RoomSpec | undefined, foe: Party): string {
@@ -86,7 +62,6 @@ const sideOf = (cat: Catalog, party: Party, boons: readonly BoonId[]): FoughtSid
   boons: [...boons],
 });
 
-/** The record of the fight a run (its `runs`th at the table) is fighting, as Leaf decided it. */
 export function fightRecord(runs: number, run: Run, { setup, outcome }: Fought): FightRecord {
   const [ours, theirs] = setup.sides;
   const room = courseOf(run.way).rooms(run.room);
@@ -115,7 +90,6 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 const whole = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
 const oneOf = <T extends string>(v: unknown, all: readonly T[]): v is T => all.some((one) => one === v);
 
-/** A side read back: figures as a party holds them, traits on at a step, boons the content has. */
 function readSide(v: unknown): FoughtSide | null {
   if (!isRecord(v) || !Array.isArray(v.figures) || !v.figures.every(isPlaced) || !isRecord(v.traits)) return null;
   if (!Array.isArray(v.boons) || !v.boons.every(isBoonId)) return null;
@@ -128,13 +102,6 @@ function readSide(v: unknown): FoughtSide | null {
   return { figures: v.figures, traits, boons: v.boons };
 }
 
-/**
- * Where a record's fight was, how its run set out and who was across, read back. A record with no
- * course, pool or era (one kept before records said them, or one an older Leaf wrote while a deploy
- * was under way: the row's columns empty) says its way by `way` alone (`wayOfLogged`), and was set up
- * in the era live at `at`, the moment its row was written, when the reader has it; else in the era
- * live before records said theirs (`LEGACY_ERA`).
- */
 function whereOf(
   v: Record<string, unknown>,
   at: number | undefined,
@@ -149,7 +116,6 @@ function whereOf(
     : { run, way, course: said.course, trail: said.trail, pool: said.pool, era, room, kind, across };
 }
 
-/** How a record's fight came out, read back. */
 function howOf(
   v: Record<string, unknown>,
 ): Pick<FightRecord, "result" | "margin" | "seconds" | "resolve" | "level" | "acorns"> | null {
@@ -159,7 +125,6 @@ function howOf(
   return { result, margin: by, seconds, resolve, level, acorns };
 }
 
-/** A record's setup read back as a run's last fight is (`fields.setup`); none for one kept before records kept it; undefined for one that does not read. */
 function setupOf(v: unknown): FightSetup | null | undefined {
   if (v === undefined || v === null) return null;
   try {
@@ -170,10 +135,6 @@ function setupOf(v: unknown): FightSetup | null | undefined {
   }
 }
 
-/**
- * A fight's record read back, as Leaf stores it or a report reads it, checked as the rules have it;
- * null for anything else. `at` is when its row was written, where the reader has it.
- */
 export function readFight(v: unknown, at?: number): FightRecord | null {
   if (!isRecord(v)) return null;
   const where = whereOf(v, at);
@@ -185,11 +146,4 @@ export function readFight(v: unknown, at?: number): FightRecord | null {
   return setup === undefined ? null : { ...where, ...how, party, against, setup };
 }
 
-/**
- * A fight's record (`readFight`: a row of `raid_fights` with its JSON columns decoded, as Leaf's
- * `fightLines` gives one, never the row's text as SQLite returns it), as the page plays it again: its
- * setup, which plays to the end Leaf decided while the rules are the ones it was decided by. Null for
- * a row kept before rows kept their setup (its record says `setup: null`), and for one that does not
- * read.
- */
 export const replayOf = (row: unknown, at?: number): FightSetup | null => readFight(row, at)?.setup ?? null;

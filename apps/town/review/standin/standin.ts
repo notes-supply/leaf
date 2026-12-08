@@ -1,7 +1,3 @@
-/**
- * A page that does nothing but speak to the town the way a game does, for looking at the town's
- * doors before the real games do. `?silent` in its address makes it never say it is ready.
- */
 import { fromTown, leave, tell } from "@sequoia-leaf/kit/shell.ts";
 
 const on = (id: string, fn: () => void): void => {

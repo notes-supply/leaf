@@ -1,10 +1,3 @@
-/**
- * What sits over whichever place is on the stage, built from the kit: the purse, the corner
- * buttons, the guild feed, the dock along the bottom, the one panel that is open, a card for
- * whoever was tapped, and at somebody else's camp the strip that says whose it is. The town and the camp each say what goes in the dock and in a panel
- * (`ui.ts`, `campui.ts`); everything here is the same for both.
- */
-
 import { $, add, el, icon as glyph, pic, replay, shown, when } from "@sequoia-leaf/kit/dom.ts";
 import { folkName } from "@sequoia-leaf/kit/mark.ts";
 import type { Currency } from "@sequoia-leaf/kit/purse.ts";
@@ -26,21 +19,15 @@ export { $, pic, when };
 
 export type Kid = Node | string | null;
 
-/**
- * Somebody's face for a card, a chip or a letter, `scale` units to each of a member's face pixels:
- * a member's from their skin, and one of the town's own as its own small picture.
- */
 export function faceOf(a: Actor, scale = 1): HTMLCanvasElement | null {
   if (a.folk) return pic(a.folk.art.face, Math.max(1, scale / 2));
   return a.body ? pic(a.body.face, scale) : null;
 }
 
-/** Somebody's name for a card or a list: one of the town's own with its mark, a member as they are. */
 export function nameOf(a: Actor, classes = ""): HTMLElement {
   return a.folk ? folkName(a.who.name, classes) : el("span", classes, { text: a.who.name });
 }
 
-/** A hollow `size` units square, holding one thing. */
 export function slot(inside: Node | null, size = 20): HTMLElement {
   const s = el("div", "k-slot");
   s.style.width = `calc(var(--u) * ${size})`;
@@ -58,7 +45,6 @@ export function button(cls: string, kids: readonly Kid[], on: (b: HTMLButtonElem
   return b;
 }
 
-/** Numbers under a heading, as the kit's person card has them: the heading on a rule, then a line each, its number at the right. */
 export function sheet(title: string, rows: readonly Count[]): HTMLElement {
   return el(
     "div",
@@ -71,7 +57,6 @@ export function sheet(title: string, rows: readonly Count[]): HTMLElement {
   );
 }
 
-/** The member's level, how far through it they are, and its bar. */
 export function levelBar(me: Pick<Me, "level" | "xp" | "next">): HTMLElement[] {
   const fill = el("i");
   fill.style.setProperty("--v", `${Math.min(100, (me.xp / me.next) * 100)}%`);
@@ -92,15 +77,9 @@ export const centre = (node: Element): Pt => {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 };
 
-// ---------- the purse ----------
-
-/** The purse as every page shows it (`pursebar.ts`), once the interface is built. */
 let purse: PurseBar | null = null;
 
-/** Where a currency's icon is in the purse, for things to fly to and from. */
 export const purseAt = (kind: Currency): Pt => purse?.at(kind) ?? { x: 30, y: 30 };
-
-// ---------- the guild feed ----------
 
 const waiting: (readonly [string, Tone])[] = [];
 const feedState: { life: Scope | null } = { life: null };
@@ -126,10 +105,6 @@ export function feed(text: string, tone: Tone = "gold"): void {
   });
 }
 
-/**
- * While the member is inside a game the interface is put away and news is held back; on the way
- * out it comes back, and what was held is said.
- */
 export function hush(on: boolean): void {
   quiet = on;
   document.body.classList.toggle("inside", on);
@@ -142,9 +117,6 @@ export function hush(on: boolean): void {
   for (const [text, tone] of waiting.splice(0)) feed(text, tone);
 }
 
-// ---------- the dock ----------
-
-/** One button of the dock: somewhere to go, or something to open. */
 export interface DockEntry {
   id: string;
   name: string;
@@ -155,7 +127,6 @@ export interface DockEntry {
 
 const dockButtons = new Map<string, HTMLElement>();
 
-/** Puts these buttons in the dock, in place of whatever was there. */
 export function setDock(entries: readonly DockEntry[]): void {
   const dock = $("dock");
   dock.replaceChildren();
@@ -171,7 +142,6 @@ export function setDock(entries: readonly DockEntry[]): void {
   litFor = null;
 }
 
-/** Where a button of the dock is on the page, for what flies to it. */
 export const dockAt = (id: string): Pt => centre(dockButtons.get(id) ?? $("dock"));
 
 function markDock(): void {
@@ -184,36 +154,21 @@ function markDock(): void {
   document.body.classList.toggle("panel-open", G.panel !== null);
 }
 
-// ---------- the panel ----------
-
-/** A panel: what it is called, the picture by its name, and what goes in it. */
 export interface PanelSpec {
   id: string;
   title: string;
   art: Node | null;
-  /**
-   * Fills the panel's body, with a scope that closes as the panel is put away, however that happens;
-   * gives back how to bring it up to date, if it ever needs it.
-   */
   build: (body: HTMLElement, life: Scope) => (() => void) | null;
 }
 
 let refresh: (() => void) | null = null;
 let onShut: (() => void) | null = null;
-/** The control the panel was opened from (a button of the dock or the corner), which has the focus back when it closes. */
 let opener: HTMLElement | null = null;
 
-/**
- * Opens a panel in place of the one open. Opened from a control that has the focus, the focus goes
- * into the panel (a door's way in, or else the panel itself, named by its title), so that Tab goes
- * on through what is in it; opened by walking up to a place, the focus stays where it was.
- */
 export function openPanel(spec: PanelSpec): void {
   if (G.panel === spec.id) return;
   const p = $("panel");
-  // Read before the panel is emptied, which takes the focus off anything in it.
   const from = document.activeElement;
-  // From inside the panel (one panel's button opening another), the focus stays in it, and so does the opener.
   const inside = from !== null && p.contains(from);
   const control = from instanceof HTMLElement && from !== document.body && !inside ? from : null;
   closeCard();
@@ -253,7 +208,6 @@ export function closePanel(): void {
   if (!G.panel) return;
   G.panel = null;
   const p = $("panel");
-  // The focus was in the panel: it goes back to what opened it.
   const back = p.contains(document.activeElement) || document.activeElement === document.body ? opener : null;
   opener = null;
   p.hidden = true;
@@ -274,16 +228,10 @@ const coverCache: { dirty: boolean; box: { top: number; left: number; under: boo
   box: null,
 };
 
-/** Marks the cached panel/tray bounds stale (called on panel toggle or window/element resize). */
 export function dirtyCovered(): void {
   coverCache.dirty = true;
 }
 
-/**
- * What the open panel, or else the tray or the guide's card, covers of the page, so the camera can keep
- * the member clear of it: everything below `top` when it lies along the bottom (`under`), else everything
- * right of `left`; nothing for the guide's card at the top (`guide.ts`'s `high`).
- */
 export function covered(): { top: number; left: number; under: boolean } | null {
   const tray = $("tray");
   const guide = document.getElementById("guide");
@@ -302,12 +250,9 @@ export function covered(): { top: number; left: number; under: boolean } | null 
   return coverCache.box;
 }
 
-/** Brings the open panel up to date now. */
 export function refreshPanel(): void {
   refresh?.();
 }
-
-// ---------- somebody's card ----------
 
 let cardUntil = 0;
 let doingEl: HTMLElement | null = null;
@@ -317,7 +262,6 @@ function keep(): void {
   cardUntil = performance.now() + 7000;
 }
 
-/** Puts away the card of whoever was tapped. Says whether one was up. */
 export function closeCard(): boolean {
   if (!show.card) return false;
   show.card = null;
@@ -325,19 +269,11 @@ export function closeCard(): boolean {
   return true;
 }
 
-/** What one of the town's own is doing, in a line for its card. */
 const doingLine = (a: Actor): string => {
   const d: Doing = a.doing === "table" || a.doing === "home" || a.doing === "grove" ? "walk" : a.doing;
   return DOING[d];
 };
 
-/**
- * A card for somebody who was tapped. A real member's says who they are: their name and rank, under
- * that what `doing` says of them while it says anything (at one of the games, away for how long),
- * and for one dozing in town how long ago they dozed off; another player live in town has a wave
- * (`waveTo`). One of the town's own says what it is, what it is doing, and has a wave; `doing` says
- * that middle line, if the usual one will not do. Either line is said again while the card is up.
- */
 export function showCard(a: Actor, doing: (() => string) | null = null, waveTo: (() => void) | null = null): void {
   const c = $("card");
   c.hidden = true;
@@ -352,7 +288,6 @@ export function showCard(a: Actor, doing: (() => string) | null = null, waveTo: 
   doingOf = doing;
   const f = a.folk;
   if (!f) {
-    // A real member: their name and rank, and what they are about, if anything.
     doingEl = doing ? el("div", "k-dim") : null;
     const asleep = a.dozing;
     c.append(
@@ -443,28 +378,20 @@ export function showCard(a: Actor, doing: (() => string) | null = null, waveTo: 
   replay(c, "k-rise");
 }
 
-// ---------- the corner ----------
-
 let faceButton: HTMLElement | null = null;
 let faceDoes: () => void = () => undefined;
 let hammer: HTMLButtonElement | null = null;
 let hammerDoes: (() => void) | null = null;
 
-/** The member's face on its button, redrawn once their own skin has loaded. */
 export function refreshFace(): void {
   const f = G.player?.body?.face;
   if (faceButton && f) faceButton.replaceChildren(pic(f, 1.5));
 }
 
-/** What the member's face in the corner opens, wherever they are. */
 export function setFace(does: () => void): void {
   faceDoes = does;
 }
 
-/**
- * The hammer in the corner, which turns decorating on and off. It is only there where there is
- * something of the member's own to decorate; `null` puts it away.
- */
 export function setHammer(does: (() => void) | null, on = false): void {
   hammerDoes = does;
   if (!hammer) return;
@@ -473,17 +400,14 @@ export function setHammer(does: (() => void) | null, on = false): void {
   hammer.setAttribute("aria-pressed", on ? "true" : "false");
 }
 
-/** How many new things are in the camp's Storage, hung on the hammer; for none, nothing is. */
 export function setHammerNew(n: number): void {
   hammer?.replaceChildren(glyph("hammer"), ...(n > 0 ? [el("span", "k-chip lit", { text: n })] : []));
 }
 
-/** Where the hammer is on the page, for what flies into Storage. */
 export const hammerAt = (): Pt => centre(hammer ?? $("corner"));
 
 let strip: (() => void) | null = null;
 
-/** A button of the strip: its picture and its name, which on a narrow screen is said by its tip alone. */
 export function wayButton(picture: "home" | "back", name: string, does: () => void): HTMLButtonElement {
   const b = button(`wood sm way-${picture}`, [glyph(picture), el("span", "t", { text: name })], does);
   b.setAttribute("aria-label", name);
@@ -491,17 +415,11 @@ export function wayButton(picture: "home" | "back", name: string, does: () => vo
   return b;
 }
 
-/** The buttons a camp gives the strip, and what keeps them as they should show (called as the strip is). */
 export interface StripWays {
   readonly els: readonly HTMLElement[];
   readonly follow: () => void;
 }
 
-/**
- * Under the top bar at somebody else's camp: their face, whose camp it is, the buttons the camp
- * gives (`ways`), and the way to the member's own; `null` puts it away. Only the face, and what
- * `ways` follows, are drawn again, as they change, so a button keeps the keyboard.
- */
 export function setStrip(
   host: { readonly id: string; readonly name: string } | null,
   home: () => void,
@@ -537,7 +455,6 @@ export function setStrip(
   strip?.();
 }
 
-/** Builds the town's interface; `gear` (the settings menu's, `settings.ts`) goes in its corner. */
 export function initHud(gear: HTMLElement): void {
   purse = purseBar($("purse"), {
     about: {
@@ -570,8 +487,6 @@ export function initHud(gear: HTMLElement): void {
     if (!quiet) refresh?.();
   });
 }
-
-// ---------- each moment ----------
 
 let slow = 0;
 let litFor: string | null = null;

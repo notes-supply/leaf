@@ -1,11 +1,3 @@
-/**
- * The town's layout, labelled, for whoever edits the map (`@sequoia-leaf/town/map`): open the page
- * with `?sheet=map`. The town is drawn as it stands, by day, three screen pixels to each of its own,
- * and over it the squares, those blocked, every piece's id at its anchor, the rest spots, the
- * places, the busy spots at the games and the spots of the town's own, with a line saying which mark
- * is which.
- */
-
 import { type Ctx, makeCanvas, must, type Pt } from "@sequoia-leaf/kit/util.ts";
 import { CELL } from "@sequoia-leaf/town/map/grid.ts";
 import type { SeatAt } from "@sequoia-leaf/town/map/kinds.ts";
@@ -16,11 +8,9 @@ import type { Sprites } from "./sprites.ts";
 import { props } from "./town.ts";
 import { buildTown } from "./townart.ts";
 
-/** Screen pixels to each of the town's, and the strip the legend takes under it. */
 const K = 3;
 const LEGEND = 22;
 
-/** The colour of a rest spot, by who rests there. */
 const SEAT_COLOUR: Readonly<Record<SeatAt, string>> = {
   fire: "#ff9d3c",
   bench: "#6ee07a",
@@ -31,10 +21,8 @@ const SEAT_COLOUR: Readonly<Record<SeatAt, string>> = {
 const LEGEND_TEXT =
   "red: blocked | +: piece | dot: seat, its line the way they face (orange fire, green bench, blue Works bench, violet stump; ringed: the member's) | square: place, diamond: its prompt | triangle: busy | x: the town's own";
 
-/** A point of the town on the sheet. */
 const at = (x: number, y: number): Pt => ({ x: (x - BOUNDS.x) * K, y: (y - BOUNDS.y) * K });
 
-/** Words on the sheet, light on a dark edge so that they read over anything. */
 function label(g: Ctx, text: string, x: number, y: number, colour = "#fff"): void {
   g.strokeStyle = "rgba(0,0,0,0.85)";
   g.lineWidth = 3;
@@ -43,7 +31,6 @@ function label(g: Ctx, text: string, x: number, y: number, colour = "#fff"): voi
   g.fillText(text, x, y);
 }
 
-/** The town as it stands: its ground, then everything standing, far to near; the chest and the belt are drawn over their spots. */
 function drawTown(s: Sprites): HTMLCanvasElement {
   const ground = paintGround();
   buildTown(s, must(ground.getContext("2d"), "ground"));
@@ -56,7 +43,6 @@ function drawTown(s: Sprites): HTMLCanvasElement {
   return c;
 }
 
-/** Faint lines every square, and the blocked squares tinted. */
 function drawSquares(g: Ctx): void {
   g.fillStyle = "rgba(255,40,40,0.3)";
   for (let cy = 0; cy < TOWN.gh; cy++)
@@ -76,7 +62,6 @@ function drawSquares(g: Ctx): void {
   g.stroke();
 }
 
-/** Each piece's anchor, with its id; the rest of a group by their number in it, the group's id on its first. */
 function drawPieces(g: Ctx): void {
   g.font = "10px monospace";
   for (const p of PIECES) {
@@ -89,7 +74,6 @@ function drawPieces(g: Ctx): void {
   }
 }
 
-/** Which way a mark points for somebody facing `dir`: down towards us, left, right or up, away. */
 const AHEAD: readonly Pt[] = [
   { x: 0, y: 1 },
   { x: -1, y: 0 },
@@ -97,7 +81,6 @@ const AHEAD: readonly Pt[] = [
   { x: 0, y: -1 },
 ];
 
-/** The rest spots: a dot, a line the way the sitter faces, in the colour of who rests there; the member's ringed. */
 function drawRests(g: Ctx): void {
   for (const r of RESTS) {
     const { x, y } = at(r.x, r.y);
@@ -120,7 +103,6 @@ function drawRests(g: Ctx): void {
   }
 }
 
-/** The places: a square where they are used from, with the place's id; a diamond where the prompt floats. */
 function drawPlaces(g: Ctx): void {
   g.font = "bold 11px monospace";
   for (const pl of PLACES) {
@@ -140,7 +122,6 @@ function drawPlaces(g: Ctx): void {
   }
 }
 
-/** A busy spot at a game: a triangle pointing the way they face. */
 function triangle(g: Ctx, s: Spot): void {
   const { x, y } = at(s.x, s.y);
   const a = AHEAD[s.dir] ?? { x: 0, y: 1 };
@@ -152,7 +133,6 @@ function triangle(g: Ctx, s: Spot): void {
   g.fill();
 }
 
-/** A spot of the town's own: a cross. */
 function cross(g: Ctx, s: Spot): void {
   const { x, y } = at(s.x, s.y);
   g.beginPath();
@@ -171,7 +151,6 @@ function drawSpots(g: Ctx): void {
   for (const ss of Object.values(ERRANDS)) for (const s of ss) cross(g, s);
 }
 
-/** The town's layout, labelled: `?sheet=map`. */
 export function showMapSheet(s: Sprites): void {
   const town = drawTown(s);
   const w = BOUNDS.w * K;

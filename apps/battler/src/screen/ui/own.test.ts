@@ -12,12 +12,10 @@ afterEach(() => {
 });
 
 test("a trait card lists the figures of the table on screen: its run's era, a seat's being its sitting's", () => {
-  // Leaf's view has the expansion's first release open; a run of the base's era alone (made up) has no Seqwawa.
   S.era = LEGACY_ERA;
   expect(figuresAt(null)).toContain("seqwawa");
   expect(figuresAt({ era: LEGACY_ERA })).toContain("seqwawa");
   expect(figuresAt({ era: eraOf("base") })).not.toContain("seqwawa");
-  // With no table, the almanac's are Leaf's view's.
   S.era = eraOf("base");
   expect(figuresHere()).not.toContain("seqwawa");
 });
@@ -33,7 +31,6 @@ test("a trait card in normal mode lists the set and every figure the run holds; 
   const tree = eraOf("up-the-tree");
   const flint = { id: 1, kind: "emberkit" as const, stars: 1 as const, items: [], fed: 0, fights: 0 };
   const run = { era: tree, way: onTrail(0), board: [flint], bench: [] };
-  // Flint left every raid at Groot Night: a run that carried one still lists it under Ember.
   expect([figuresAt({ era: tree }).includes("emberkit"), figuresAt(run).includes("emberkit")]).toEqual([false, true]);
   const roster = S.roster;
   S.roster = { glorp: 1 };

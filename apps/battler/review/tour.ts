@@ -1,15 +1,3 @@
-/**
- * Runs one of the screenshot tours against a play server on this machine, as the game is always
- * played against a Leaf:
- *
- *   bun review/tour.ts <steps.json> <out-dir> [<query>]
- *
- * It builds the tours' page (`review/index.html`: the table with its handle, `window.raid`) into a
- * folder of its own, starts `apps/api/test/play.ts` on a free port with
- * Leaf's dice falling the same way every time (so a tour plays the same game each run), signs in as
- * its Tester, and has the kit's driver go through the steps on the page (`?<query>` added to its
- * address, such as `sheet`). The server and the folder go when the tour ends.
- */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -24,7 +12,6 @@ const app = resolve(import.meta.dir, "..");
 const root = resolve(app, "..", "..");
 const site = mkdtempSync(join(tmpdir(), "raid-tour-"));
 
-/** A port nothing is listening on. */
 function freePort(): number {
   const probe = Bun.serve({ port: 0, fetch: () => new Response(null) });
   const port = probe.port ?? 0;
@@ -32,7 +19,6 @@ function freePort(): number {
   return port;
 }
 
-/** Reads a process's output until a line says what is waited for. */
 async function until(stream: ReadableStream<Uint8Array>, said: string, seen = ""): Promise<void> {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
@@ -51,7 +37,6 @@ async function until(stream: ReadableStream<Uint8Array>, said: string, seen = ""
 
 let server: ReturnType<typeof Bun.spawn> | null = null;
 try {
-  // The tours' page: the table with its handle (`review/index.html`), never the one that ships.
   const built = Bun.spawnSync(["bun", "build", "review/index.html", "--outdir", join(site, "battler"), "--minify"], {
     cwd: app,
     stdout: "ignore",

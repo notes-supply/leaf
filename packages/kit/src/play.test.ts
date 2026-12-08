@@ -23,14 +23,12 @@ import {
 import { balance, forgetLedger } from "./purse.ts";
 import { type Reply, type Route, type Sent, type Standin, standin } from "./standin.ts";
 
-/** What Leaf's game routes really answer, from the contract its own tests write. */
 const GAME: unknown = gameContract();
 const contract = (name: string): unknown => {
   const exchange = isRecord(GAME) ? GAME[name] : null;
   return isRecord(exchange) ? exchange.body : null;
 };
 
-/** A counter, as a game: its view is a number, a command adds to it, and its notes say what was added. */
 interface Count {
   n: number;
 }
@@ -43,7 +41,6 @@ const add =
   (by: number) =>
   (copy: Count): Count => ({ n: copy.n + by });
 
-/** The counter answered short: a batch's answer is only the number Leaf has, as `{ sum }`. */
 interface Sum {
   sum: number;
 }
@@ -52,14 +49,12 @@ const SHORT: PlayReader<Count, string, Sum> = {
   short: (v) => (isRecord(v) && typeof v.sum === "number" ? { sum: v.sum } : null),
 };
 
-/** A stand-in Leaf for the counter: it adds what it is asked to, refusing anything over 100; `short`, it answers a batch short. */
 function counterLeaf(start = 0, short = false) {
   const leaf = {
     n: start,
     rev: 0,
     seen: new Map<string, unknown>(),
     batches: [] as unknown[][],
-    /** The batches that came in a request that outlives its page. */
     away: [] as unknown[][],
   };
   const post = (sent: Sent): Reply => {
@@ -108,10 +103,8 @@ async function opened(routes: Record<string, Route>): Promise<Play<Count, Add, s
   if ("trouble" in play) throw new Error(play.trouble);
   return play;
 }
-/** An answer that never comes. */
 const never = (): Promise<Reply> => new Promise<Reply>(() => undefined);
 
-/** Waits until nothing is waiting for Leaf, a millisecond at a time. */
 async function settled(play: Play<Count, Add, string>, tries = 200): Promise<void> {
   if (tries === 0 || !play.waiting()) return;
   await Bun.sleep(1);
@@ -145,7 +138,6 @@ describe("opening a game on Leaf", () => {
     ] as const;
     let answered = 0;
     world = standin({ "GET /v1/game/play/raid": () => cases[answered++]?.[0] ?? "offline" });
-    // Asked one after another, each is answered in turn.
     const troubles = await Promise.all(cases.map(() => openPlay("raid", COUNTER, { player: "p" })));
     expect(troubles).toEqual(cases.map(([, trouble]) => ({ trouble })));
   });
@@ -153,7 +145,6 @@ describe("opening a game on Leaf", () => {
   test("a state Leaf is still bringing up to date is asked for again every two seconds, the page told how far along, never a trouble", async () => {
     expect(CATCHING_EVERY).toBe(2000);
     const { routes } = counterLeaf(7);
-    // Leaf's own answer for a yard still catching up (`contracts/game/play-works.json`), and two more further along, then the state.
     const catching = contract("GET /v1/game/play/{game}, catching up");
     if (!isRecord(catching) || !isRecord(catching.catchingUp))
       throw new Error("the contract has no answer catching up");
@@ -170,7 +161,6 @@ describe("opening a game on Leaf", () => {
     expect("trouble" in play ? play.trouble : play.state).toEqual({ n: 7 });
     expect(told.map((one) => one.done - Number(said.done))).toEqual([0, 1, 2]);
     expect(world.sent).toHaveLength(4);
-    // Each read said the page takes `catching_up` (`CATCHING_UP`): only so does Leaf answer it.
     expect(world.sent.map((s) => s.headers[CATCHING_UP.header])).toEqual(
       Array.from({ length: 4 }, () => CATCHING_UP.value),
     );
@@ -204,7 +194,6 @@ describe("opening a game on Leaf", () => {
   });
 });
 
-/** Leaf's counter, playing by rules of another version than this page's. */
 const otherRules = (rev = 0) => ({ rev, now: "x", state: { n: 1 }, rules: "00000000000000" });
 
 describe("rules other than Leaf's", () => {
@@ -212,10 +201,8 @@ describe("rules other than Leaf's", () => {
     world = standin({ "GET /v1/game/play/raid": { status: 200, body: otherRules() } });
     expect(await openPlay("raid", COUNTER, { player: "p" })).toEqual({ trouble: "closed" });
     expect(world.reloaded.count).toBe(1);
-    // Loaded again, and still Leaf's rules are not the page's (a deploy half done): it says so, and does not go round.
     expect(await openPlay("raid", COUNTER, { player: "p" })).toEqual({ trouble: "closed" });
     expect(world.reloaded.count).toBe(1);
-    // Long after, it may load again.
     world.clock.now += 60_000;
     expect(await openPlay("raid", COUNTER, { player: "p" })).toEqual({ trouble: "closed" });
     expect(world.reloaded.count).toBe(2);
@@ -231,7 +218,6 @@ describe("rules other than Leaf's", () => {
     play.onState((state) => heard.push(state));
     expect(await play.send({ do: "add", by: 1 }, add(1))).toEqual({ refused: "outdated" });
     expect([world?.reloaded.count, heard]).toEqual([1, []]);
-    // The batch said the rules the page plays by, for Leaf to do none of it by others.
     const posted = world?.sent.find((s) => s.method === "POST");
     expect(isRecord(posted?.body) && posted.body.rules).toBe(rulesVersions().raid);
   });
@@ -296,14 +282,12 @@ describe("sending commands", () => {
     const { routes, leaf } = counterLeaf();
     const play = await opened(routes);
     const answers = [1, 2, 3].map((by) => play.send({ do: "add", by }));
-    // The first is on its way and two wait behind it: all three go in the one request that outlives the page.
     play.flush();
     await Promise.all(answers);
     expect(leaf.away.map((b) => b.map((c) => (isRecord(c) ? c.by : null)))).toEqual([[1, 2, 3]]);
     const sent = leaf.batches.flat().map((c) => (isRecord(c) ? c.id : null));
     expect(leaf.away.flat().map((c) => (isRecord(c) ? c.id : null))).toEqual(sent);
     expect(leaf.n).toBe(6);
-    // With nothing waiting, nothing is sent; and the state is read again as the page comes back.
     const before = world?.sent.length;
     play.flush();
     await Bun.sleep(2);
@@ -341,12 +325,10 @@ describe("sending commands", () => {
   test("a few long commands go in more than one request, and a body Leaf will not read is not sent for ever", async () => {
     const { routes, leaf } = counterLeaf();
     const play = await opened(routes);
-    // Each of these is about 5,000 characters: the first goes alone, and only two more fit a request.
     const long = { do: "add" as const, by: 1, pad: "x".repeat(5000) };
     await Promise.all([1, 2, 3, 4].map(() => play.send(long)));
     expect(leaf.batches.map((b) => b.length)).toEqual([1, 2, 1]);
     expect(leaf.n).toBe(4);
-    // A body too large all the same: the command is answered as refused, and the next one goes.
     world?.done();
     world = standin({
       ...routes,
@@ -364,7 +346,6 @@ describe("sending commands", () => {
     const flaky = {
       ...routes,
       "POST /v1/game/play/raid": (sent: Sent): Reply => {
-        // The first time Leaf does the work but the answer is lost; then it is having trouble.
         if (failures === 2) {
           failures -= 1;
           routes["POST /v1/game/play/raid"](sent);
@@ -408,7 +389,6 @@ describe("sending commands", () => {
     const play = await opened(routes);
     const heard: [Count, boolean][] = [];
     play.onState((state, differs) => heard.push([{ ...state }, differs]));
-    // Somebody edits the number in the page's memory.
     play.state.n = 9999;
     await play.send({ do: "add", by: 1 });
     expect(play.state).toEqual({ n: 11 });
@@ -435,7 +415,6 @@ describe("sending commands", () => {
     let reads = 0;
     const play = await opened({
       ...routes,
-      // After the first, Leaf reads the state at once, but its answer is slow to arrive.
       "GET /v1/game/play/raid": () => {
         if (reads++ === 0) return routes["GET /v1/game/play/raid"]();
         const body = new TextEncoder().encode(JSON.stringify({ rev: leaf.rev, now: "x", state: { n: leaf.n } }));
@@ -461,7 +440,6 @@ describe("sending commands", () => {
 
   test("asking for the state again asks once at a time, and lets go of an answer from before a batch answered since", async () => {
     const { routes, leaf } = counterLeaf(0);
-    // Once open, Leaf answers a question for the state only when the test says, with the state as it was asked.
     const held: (() => void)[] = [];
     let hold = false;
     const play = await opened({
@@ -484,13 +462,11 @@ describe("sending commands", () => {
   test("a prediction still waiting is worked out again on top of Leaf's newer state", async () => {
     const { routes, leaf } = counterLeaf(0);
     const play = await opened(routes);
-    // Another page has added 100 meanwhile.
     leaf.n = 100;
     const first = play.send({ do: "add", by: 1 }, add(1));
     const second = play.send({ do: "add", by: 10 }, add(10));
     expect(play.state).toEqual({ n: 11 });
     await first;
-    // Leaf's state (101), with the second worked out on top whether or not Leaf has answered it yet.
     expect(play.state).toEqual({ n: 111 });
     await second;
     expect(play.state).toEqual({ n: 111 });
@@ -524,7 +500,6 @@ describe("sending commands", () => {
     expect(await play.send({ do: "add", by: 1 })).toEqual({ refused: "unreadable" });
     await Bun.sleep(10);
     expect(troubles).toEqual(["unreadable"]);
-    // The first try and three more.
     expect(world?.sent.filter((s) => s.method === "POST")).toHaveLength(1 + 3);
     expect(world?.reloaded.count).toBe(0);
   });
@@ -532,7 +507,6 @@ describe("sending commands", () => {
   test("a state the other Leaf cannot read during a deploy is asked for again: opened, read again and sent to without trouble, each command with one id", async () => {
     const { routes, leaf } = counterLeaf(4);
     const kept = { status: 409, body: { code: "state_unreadable", message: "Kept" } };
-    // Two of every three requests reach the old Leaf, which cannot read the state the new one wrote.
     let asked = 0;
     const old = (): boolean => asked++ % 3 < 2;
     const play = await opened({
@@ -549,7 +523,6 @@ describe("sending commands", () => {
     expect(play.state).toEqual({ n: 14 });
     expect(await answers).toEqual([{ notes: ["added 2"] }, { notes: ["added 3"] }]);
     expect([play.state, leaf.n, troubles]).toEqual([{ n: 14 }, 14, []]);
-    // Each question and each batch three times, a batch with the same ids each time.
     const sent = (world?.sent ?? []).map((s) =>
       isRecord(s.body) && Array.isArray(s.body.commands)
         ? s.body.commands.map((c) => (isRecord(c) ? c.id : null)).join()
@@ -572,7 +545,6 @@ describe("sending commands", () => {
   });
 
   test("asking for the state again ends the page for what ends it at the opening, once waited for, and asks nothing after", async () => {
-    // A state that does not read is asked for four times, as at the opening.
     const ends = [
       [{ status: 409, body: { code: "state_unreadable", message: "Kept" } }, "unreadable", 4],
       [{ status: 404, body: { code: "nothing_to_visit", message: "None" } }, "nothing", 1],
@@ -623,7 +595,6 @@ describe("sending commands", () => {
       );
     expect([ids.length, ids[1]]).toEqual([2, ids[0]]);
     expect(leaf.n).toBe(3);
-    // A read that never settles is let go too, and the next is asked.
     hang = true;
     const reads = world.sent.length;
     await play.refresh();
@@ -693,7 +664,6 @@ describe("sending commands", () => {
   });
 });
 
-/** The counter, answered short, opened on a stand-in Leaf. */
 async function shortly(routes: Record<string, Route>): Promise<Play<Count, Add, string, Sum>> {
   world = standin(routes);
   const play = await openPlay<Count, Add, string, Sum>("raid", SHORT, {
@@ -704,7 +674,6 @@ async function shortly(routes: Record<string, Route>): Promise<Play<Count, Add, 
   return play;
 }
 
-/** A command as a line holds it, for the line's own tests. */
 type P = { readonly id: string; readonly size: number };
 const p = (id: string, size = 10): P => ({ id, size });
 const sending = (batch: P[], queue: P[] = [], tries = 0): Line<P> => ({ at: "sending", batch, queue, tries });
@@ -761,7 +730,6 @@ describe("where a play's line is", () => {
   });
 });
 
-/** The counter's Leaf, its reads saying what a page plays on (`on`), which it holds against each batch: 409 `moved` for another. */
 function placedLeaf() {
   const { leaf, routes } = counterLeaf(0);
   const ground = { on: "land-a@3" as string | null };
@@ -786,7 +754,6 @@ function placedLeaf() {
   };
 }
 
-/** A command as a line holds it, played on `ground`. */
 const playedOn = (id: string, ground: string | null | undefined) => ({ id, size: 10, on: ground });
 
 describe("a state set on other ground from another page", () => {
@@ -807,7 +774,6 @@ describe("a state set on other ground from another page", () => {
   test("answered moved: the batch and everything queued behind it are answered so and never sent again", async () => {
     const placed = placedLeaf();
     const play = await opened(placed.routes);
-    // A home taken from another page: the ground the page drew is not the yard's now.
     placed.ground.on = "land-b@9";
     const a = play.send({ do: "add", by: 1 }, add(1));
     const b = play.send({ do: "add", by: 2 }, add(2));
@@ -815,7 +781,6 @@ describe("a state set on other ground from another page", () => {
     expect([await a, await b, await c]).toEqual([{ refused: "moved" }, { refused: "moved" }, { refused: "moved" }]);
     expect(placed.named).toEqual(["land-a@3"]);
     expect([play.waiting(), play.state, placed.leaf.n]).toEqual([false, { n: 0 }, 0]);
-    // Read again, the page plays on the ground the yard stands on now, and what it sends then is done.
     await play.refresh();
     expect(await play.send({ do: "add", by: 4 })).toEqual({ notes: ["added 4"] });
     expect([placed.named, placed.leaf.n]).toEqual([["land-a@3", "land-b@9"], 4]);
@@ -826,7 +791,6 @@ describe("a state set on other ground from another page", () => {
     let posts = 0;
     const play = await opened({
       ...placed.routes,
-      // The first batch is answered with the yard set on other ground since (a home taken); nothing after is.
       "POST /v1/game/play/raid": (sent: Sent): Reply | Promise<Reply> => {
         posts++;
         if (sent.keepalive || posts > 1) return never();
@@ -839,10 +803,8 @@ describe("a state set on other ground from another page", () => {
     const a = play.send({ do: "add", by: 1 });
     void play.send({ do: "add", by: 2 });
     expect(await a).toEqual({ notes: ["added 1"] });
-    // The second was made on the ground read before, and is on its way; the third on the ground read since.
     void play.send({ do: "add", by: 3 });
     play.close();
-    // The stand-in hears a request a moment after it is made.
     await Bun.sleep(2);
     const away = (world?.sent ?? []).filter((s) => s.keepalive);
     expect(away.map((s) => (isRecord(s.body) ? [s.body.on, s.body.commands] : null))).toEqual([
@@ -862,7 +824,6 @@ describe("a state set on other ground from another page", () => {
     });
     for (const by of [1, 2, 3]) void play.send({ do: "add", by });
     play.close();
-    // The stand-in hears a request a moment after it is made.
     await Bun.sleep(2);
     const away = (world?.sent ?? []).filter((s) => s.keepalive);
     expect(
@@ -908,7 +869,6 @@ describe("the purse", () => {
 describe("a page going", () => {
   test("sends everything Leaf has not answered in one request, in order with its ids, however many are queued", async () => {
     const { routes, leaf } = counterLeaf();
-    // The first batch never comes back: everything after it waits behind it.
     const play = await opened({
       ...routes,
       "POST /v1/game/play/raid": (sent) => (sent.keepalive ? routes["POST /v1/game/play/raid"](sent) : never()),
@@ -1038,7 +998,6 @@ describe("a page in view", () => {
     let reads = 0;
     const w = standin({
       ...routes,
-      // The first read opens the page; the second is held until the test lets it go.
       "GET /v1/game/play/raid": () => {
         if (reads++ === 0) return routes["GET /v1/game/play/raid"]();
         const body = new ReadableStream<Uint8Array>({ start: (c) => void (held.read = c) });
@@ -1080,13 +1039,11 @@ describe("a page in view", () => {
       const visit = await openPlay<Count, Add, string>("raid", COUNTER, { player: "p", of: "bob" });
       if ("trouble" in play || "trouble" in visit) throw new Error("not opened");
       const reads = (): number => w.sent.filter((s) => s.method === "GET").length;
-      /** Whatever was set going settles. */
       const flushed = async (n = 10): Promise<void> => {
         if (n === 0) return;
         await Promise.resolve();
         await flushed(n - 1);
       };
-      /** `n` quarters of a minute go by. */
       const ticks = async (n: number): Promise<void> => {
         if (n === 0) return;
         w.clock.now += STILL_HERE / 4;
@@ -1099,7 +1056,6 @@ describe("a page in view", () => {
       expect(reads()).toBe(before);
       await ticks(1);
       expect(reads()).toBe(before + 1);
-      // A command is a call: the minute counts from it.
       await ticks(1);
       await play.send({ do: "add", by: 1 });
       await ticks(3);
@@ -1137,7 +1093,6 @@ describe("the waiting look", () => {
     await slow;
     await Bun.sleep(0);
     expect(classes.has("k-wait")).toBe(false);
-    // An answer quicker than the moment never shows it.
     await waitingLook(element, Promise.resolve(1), 5);
     await Bun.sleep(15);
     expect(classes.has("k-wait")).toBe(false);

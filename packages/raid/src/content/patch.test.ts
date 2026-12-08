@@ -1,10 +1,3 @@
-/**
- * Numbers by era: a release is a patch, and the catalogue of an era is the base and every patch open
- * by then, folded in order. What release 1 brought and changed is its patch; a patch that changes a
- * trait's steps on a date changes a run's count from that moment, and not a millisecond before; a
- * patch that brings a thing twice, or changes what nothing brought, is refused; and no table of
- * content is read but through a catalogue.
- */
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -54,14 +47,10 @@ describe("release 1 is a patch on the base", () => {
       [2, 3, 4],
       [0, 0, 15],
     ]);
-    // What it changed is changed field by field: the rest of Greg is the base's.
     expect(figureIn(groot, "greg")).toEqual({ ...figureIn(catalogAt(eraOf("base")), "greg"), kin: "graid" });
   });
 });
 
-// ---------- a trait's steps changed on a date ----------
-
-/** A made-up patch on Penguin Month's day, which has none of its own yet: one Moss figure is enough for the first step. */
 const LUSH: Patch = { release: "penguin-month", traits: { change: { moss: { steps: [1, 3, 4] } } } };
 const PATCHED = catalogsOf([BASE, GROOT, LUSH]);
 const patchedOf = (held: { readonly era: Era }): Catalog => {
@@ -97,7 +86,6 @@ describe("a patch that changes a trait's steps at a made-up release", () => {
       table = done(table, c, moment - 1);
     const run = table.held.main;
     if (!run) throw new Error("no run");
-    // Velvet, a Moss Mender, fielded alone where the starter stood.
     const seat = run.board.findIndex((p) => p !== null);
     const starter = run.board[seat];
     if (!starter) throw new Error("no starter");
@@ -105,21 +93,16 @@ describe("a patch that changes a trait's steps at a made-up release", () => {
     const moss = (r: typeof run): number =>
       traitStates(patchedOf(r), pieces({ board: r.board, bench: [] })).find((t) => t.trait === "moss")?.step ?? 0;
 
-    // A millisecond before: the run is in the era before the patch, and one Moss figure switches nothing on.
     expect([run.era, moss(run)]).toEqual([eraAt(moment - 1), 0]);
-    // At the moment it moves, it is in the patch's era, and the same board has Moss on.
     const free = run.board.findIndex((p, i) => p === null && i !== seat);
     const moved = done(table, { do: "move", from: { on: "board", at: seat }, to: { on: "board", at: free } }, moment)
       .held.main;
     if (!moved) throw new Error("no run");
     expect([moved.era, moss(moved)]).toEqual([eraAt(moment), 1]);
-    // The patch was the test's own: the catalogue of that era has Moss at 2/3/4, as release 1 left it.
     expect(traitIn(catalogAt(eraAt(moment)), "moss").steps).toEqual([2, 3, 4]);
     expect(traitIn(patchedOf({ era: eraAt(moment - 1) }), "moss").steps).toEqual([2, 3, 4]);
   });
 });
-
-// ---------- what the fold refuses ----------
 
 describe("the fold", () => {
   test("refuses a patch that brings what is out already, changes what nothing brought, or doubles a release", () => {
@@ -152,9 +135,6 @@ describe("the fold", () => {
         if (gives) expect(cat.items[gives]).toBeDefined();
       }
       for (const id of cat.order) for (const t of traitsOf(cat, id)) expect(cat.traits[t]).toBeDefined();
-      // Items and boons are the base's, from Groot Night its four emblems and their charms, from Penguin Month the
-      // Knife, its five emblems, the Guild Onesie and the Honorary Badge and their charms, and from Up The Tree
-      // A Good Branch and its charm; a release that brings one adds it here.
       const night = cat.era >= eraOf("groot-night") ? 4 : 0;
       const penguin = cat.era >= eraOf("penguin-month") ? 1 : 0;
       const tree = cat.era >= eraOf("up-the-tree") ? 1 : 0;
@@ -171,9 +151,6 @@ describe("the fold", () => {
   });
 });
 
-// ---------- nothing reads a table of content ----------
-
-/** The repository's own TypeScript files, from its root, skipping what is installed. */
 function sources(dir: string, from: string): string[] {
   return readdirSync(join(from, dir)).flatMap((name) => {
     if (name === "node_modules" || name.startsWith(".")) return [];
@@ -190,7 +167,6 @@ test("the base's tables are read by its patch alone, the patches by the catalogu
     .flatMap((dir) => sources(dir, root))
     .filter((path) => path !== join(content, "patch.test.ts"));
   const text = (path: string): string => readFileSync(join(root, path), "utf8");
-  // Each base table is named where it is written and by the base's patch, and nowhere else.
   const homes: Readonly<Record<string, string>> = {
     BASE_FIGURES: "figures.ts",
     BASE_TRAITS: "traits.ts",
@@ -204,12 +180,10 @@ test("the base's tables are read by its patch alone, the patches by the catalogu
       .map((path) => `${name} in ${path}`),
   );
   expect(strays).toEqual([]);
-  // A release's patch is read by the catalogue alone (and by tests that fold made-up spreads of them).
   const read = files.filter(
     (path) => !path.endsWith(".test.ts") && /from "[^"]*releases\/[\w-]+\.ts"/.test(text(path)),
   );
   expect(read).toEqual([join(content, "catalog.ts")]);
-  // Nothing in the raid exports the old tables.
   const exported = files
     .filter((path) => path.startsWith(join("packages", "raid")))
     .filter((path) => /export const (FIGURES|TRAITS|ITEMS|BOONS|COMPONENTS|FINISHED|EMBLEMS)\b/.test(text(path)));

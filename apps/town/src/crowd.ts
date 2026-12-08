@@ -1,11 +1,3 @@
-/**
- * Everybody in a place on top of one another, members and the town's own, standing, sitting or
- * walking the same way, is drawn apart (`apart.ts`), stepping aside and back as they meet and part.
- * A page spreads what it shows: two walking in line may be apart on one page and not on another,
- * and on neither inside each other. The town and a camp each step their own (`makeApart`), and say
- * who is on their ground (`peopleOn`), so that a walk there ends beside them, never on their seat.
- */
-
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 import type { Ground } from "@sequoia-leaf/town/map/grid.ts";
 
@@ -13,14 +5,12 @@ import { headOf, peopleOn } from "./actors.ts";
 import { apart, ease } from "./apart.ts";
 import type { Actor } from "./game.ts";
 
-/** Faster than anybody walks, in pixels a second: put somewhere else, not walking there. */
+// In pixels.
 const JUMP = 300;
 const HOME: Pt = { x: 0, y: 0 };
 
-/** Who a figure is, for `apart`: a member's account, or which of the town's own. */
 const whoIs = (a: Actor): string => (a.folk ? `folk:${a.folk.t.id}` : a.id);
 
-/** Draws everybody in a place (`people`, on its `ground`) apart, a moment of `dt` seconds at a time. */
 export function makeApart(ground: Ground, people: () => readonly Actor[]): (dt: number) => void {
   peopleOn(ground, people);
   const pace = new WeakMap<Actor, { x: number; y: number; vx: number; vy: number }>();

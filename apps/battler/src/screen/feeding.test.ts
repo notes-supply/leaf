@@ -14,7 +14,6 @@ import { viewWith } from "@sequoia-leaf/raid/testkit.ts";
 
 import { feedOffer, feedWords, gregsOf } from "./feeding.ts";
 
-/** A run in its first room, planning, with these on the board from seat 0 and these on the bench from hollow 0. */
 function planning(board: FigureId[], bench: FigureId[], fed = 0): RunView {
   const run = startRun(5, { era: LEGACY_ERA });
   choose(run, 0);
@@ -48,11 +47,9 @@ describe("the feed target", () => {
 
   test("a full Greg does not hide another who can still eat: the target feeds him, with his number", () => {
     const run = planning(["greg"], ["badger", "greg"], 40);
-    // The fielded Greg is full; the one on the bench has eaten nothing.
     const benched = run.bench[1];
     if (benched) benched.fed = 0;
     expect(feedOffer(run, bench(0))).toEqual({ to: bench(1), gained: 8 });
-    // Only when every Greg is full is he full.
     if (benched) benched.fed = 40;
     expect(feedOffer(run, bench(0))).toEqual({ full: true });
   });
@@ -68,7 +65,6 @@ describe("the feed target", () => {
     expect(feedOffer(planning(["worm"], ["badger"]), bench(0))).toBeNull();
     expect(feedOffer(planning(["greg", "worm"], ["badger"]), board(1))).toBeNull();
     expect(feedOffer(planning(["greg"], ["greg"]), bench(0))).toBeNull();
-    // A Greg on the bench is fed too; those on the board first, the most stars first.
     expect(gregsOf(planning(["worm"], ["badger", "greg"]))).toEqual([bench(1)]);
   });
 

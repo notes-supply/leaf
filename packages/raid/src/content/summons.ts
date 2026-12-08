@@ -1,8 +1,3 @@
-/**
- * The ones that are only ever summoned: a figure's own (Glorp's bit, Snag's runners, Clutch's
- * Hatchlings, the Commodore's grooters) and the crabs nobody counted, whom roll call brings. Words
- * and numbers only; a summoner's ability says the health and attack it gives them where it does.
- */
 import type { UnitSpec } from "./figures.ts";
 
 export const SUMMON_IDS = [
@@ -17,10 +12,6 @@ export const SUMMON_IDS = [
   "grooter4",
 ] as const;
 export type SummonId = (typeof SUMMON_IDS)[number];
-/**
- * The Commodore's grooters (Groot Night): one figure, four places in turn. Who each is comes from
- * Leaf (the banner's `called`), and the page wears `grooterN` as the Nth of them.
- */
 export const GROOTER_IDS = ["grooter1", "grooter2", "grooter3", "grooter4"] as const satisfies readonly SummonId[];
 export type GrooterId = (typeof GROOTER_IDS)[number];
 const GROOTER: UnitSpec = {
@@ -90,7 +81,6 @@ export const SUMMONS: Record<SummonId, UnitSpec> = {
     },
     quip: "Where there was one bramble, there are now two.",
   },
-  // Clutch's: health and attack from its ability.
   hatchling: {
     name: "Hatchling",
     hp: 180,
@@ -103,7 +93,6 @@ export const SUMMONS: Record<SummonId, UnitSpec> = {
     ability: null,
     quip: "Out of the egg. Into the fight.",
   },
-  // The Commodore's: health and attack from his ability.
   grooter1: GROOTER,
   grooter2: GROOTER,
   grooter3: GROOTER,

@@ -40,7 +40,6 @@ import { MEMBER_IDS } from "./members.ts";
 import { combine, holdItem } from "./recipes.ts";
 import { eraOf, LAST_ERA, LEGACY_ERA, RELEASES } from "./releases.ts";
 
-/** Everyone's figures of a tier, as the carousel would ring them, in an era (the tests' own, `LEGACY_ERA`, unless said). */
 const figuresOfTier = (tier: Tier, cat = catalogAt(LEGACY_ERA)): readonly FigureId[] =>
   available(cat, { for: "carousel", tier });
 import { CAT } from "../testkit.ts";
@@ -48,11 +47,8 @@ import { BOSS_ROOMS, ECONOMY, MAX_LEVEL, ROOMS, sellPrice, STALL_ODDS, TRAILS, V
 import { CALLINGS, KINS, stepFor, TRAIT_IDS, traitIn, traitText } from "./traits.ts";
 
 const EVERYONE: readonly UnitKind[] = [...FIGURE_IDS, ...MEMBER_IDS, ...SUMMON_IDS, ...TROUBLE_IDS];
-/** The catalogue with every release open: every figure, trait, item and boon there is. */
 const EVERY = catalogAt(LAST_ERA);
-/** A Worm (a Burrow and a Sneak) holding these. */
 const worm = (items: ItemId[]): Carrier => ({ kind: "worm", items });
-/** The mean health of a tier's figures. */
 const mean = (tier: 1 | 2 | 3 | 4 | 5, cat = CAT): number => {
   const list = figuresOfTier(tier, cat);
   return list.reduce((sum, id) => sum + figureIn(cat, id).hp, 0) / list.length;
@@ -61,7 +57,6 @@ const mean = (tier: 1 | 2 | 3 | 4 | 5, cat = CAT): number => {
 describe("the roster", () => {
   test("every era's set is twenty-nine figures, 7, 7, 6, 5, 4, besides an open banner's headliner; every class has one at 1 or 2 acorns and one at 3 to 5", () => {
     expect(FIGURE_IDS.length).toBe(46);
-    // From the era live when eras came in: the base's own, before Seqwawa, is live at no moment.
     for (const r of RELEASES.filter((each) => eraOf(each.id) >= LEGACY_ERA)) {
       const cat = catalogAt(eraOf(r.id));
       const set = available(cat, { for: "regular" }).filter((id) => figureIn(cat, id).access === "shared");
@@ -75,7 +70,6 @@ describe("the roster", () => {
       });
       expect([r.id, short]).toEqual([r.id, []]);
     }
-    // Every figure is still in the catalogue: the pulls, the exchange and own-figure raids have the retired.
     expect(TIERS.map((tier) => EVERY.order.filter((id) => figureIn(EVERY, id).tier === tier).length)).toEqual([
       10, 9, 10, 9, 10,
     ]);
@@ -87,21 +81,14 @@ describe("the roster", () => {
     expect(new Set(GROOTER_IDS.map((k) => specOf(EVERY, k))).size).toBe(1);
   });
   test("every kin has four members, on at least three tiers, starting cheap", () => {
-    // Graid is the five named after the guild's raids, a kin as a third trait for four of them.
-    // Crab has six from Groot Night; Grooter three and the Commodore, with no two-acorn figure, so
-    // that its cracking is not on in the first rooms. Gnome six from Penguin Month, its steps still at 2 and 4.
-    // Up The Tree: Canopy five, Leetanns among them; Feather five with Unc.
     const many: Readonly<Partial<Record<string, number>>> = { crab: 6, grooter: 3, gnome: 6, canopy: 5, feather: 5 };
-    // LHZ is a kin only as a third trait, for those who wore its number.
     for (const kin of KINS.filter((k) => k !== "graid" && k !== "lhz")) {
       const members = FIGURE_IDS.filter((id) => figureIn(EVERY, id).kin === kin);
       expect([kin, members.length]).toEqual([kin, many[kin] ?? 4]);
       expect(new Set(members.map((id) => figureIn(EVERY, id).tier)).size).toBeGreaterThanOrEqual(3);
-      // The two cheapest tiers each have one, so any kin can be started from the first rooms.
       expect(members.some((id) => figureIn(EVERY, id).tier === 1)).toBe(true);
       if (kin !== "grooter") expect(members.some((id) => figureIn(EVERY, id).tier === 2)).toBe(true);
     }
-    // In the tests' own era, before Groot Night, every kin had four.
     for (const kin of CAT.ids.traits.filter((k) => KINS.some((x) => x === k) && k !== "graid"))
       expect(available(CAT, { for: "regular" }).filter((id) => figureIn(CAT, id).kin === kin).length).toBe(4);
   });
@@ -109,11 +96,9 @@ describe("the roster", () => {
     for (const calling of CALLINGS) {
       const members = FIGURE_IDS.filter((id) => traitsOf(EVERY, id).includes(calling));
       expect(members.length).toBeGreaterThanOrEqual(4);
-      // Bulwark has nine with Clutch, Dibs and Flop; Slinger nine with Larp, Ace and Unc (its third step is six); Fang seven with Leetanns.
       const most: Readonly<Partial<Record<string, number>>> = { bulwark: 9, slinger: 9, fang: 7 };
       expect(members.length).toBeLessThanOrEqual(most[calling] ?? 7);
       expect(new Set(members.map((id) => figureIn(EVERY, id).tier)).size).toBeGreaterThanOrEqual(3);
-      // Fang's top step is reachable again: Munch is the sixth, since Orphion left it for Sage.
       expect(members.length).toBeGreaterThanOrEqual(traitIn(EVERY, calling).steps.at(-1) ?? 0);
     }
     expect(FIGURE_IDS.filter((id) => traitsOf(EVERY, id).includes("chorus"))).toEqual([
@@ -242,7 +227,6 @@ describe("items", () => {
       ["woodenbuckler", "bulwark"],
       ["woodenspoon", "mender"],
     ]);
-    // Each keeps its component's stat, and has none of its own.
     for (const c of CAT.ids.components) {
       const m = combine(EVERY, "knife", c);
       if (m?.gives === "item") expect(itemStats(EVERY, m.id)).toEqual(itemIn(EVERY, c).stats);
@@ -279,9 +263,7 @@ describe("items", () => {
       with: "thorn",
     });
     expect(holdItem(CAT, worm(["wasptail", "stump"]), "bark")).toMatchObject({ held: ["wasptail", "stump", "bark"] });
-    // Full of finished things: nothing more fits.
     expect(holdItem(CAT, worm(["wasptail", "stump", "hoard"]), "bark")).toEqual({ refused: "hands_full" });
-    // Full, but one is a loose component: another component still forges with it.
     expect(holdItem(CAT, worm(["wasptail", "stump", "bark"]), "bark")).toMatchObject({
       held: ["wasptail", "stump", "stump"],
     });
@@ -316,9 +298,7 @@ describe("items", () => {
   test("an emblem is refused by a figure that carries its kin already, by its own kin or the same emblem", () => {
     expect(holdItem(CAT, worm([]), "burrowcharm")).toEqual({ refused: "already_kin" });
     expect(holdItem(CAT, worm(["crabcharm"]), "crabcharm")).toEqual({ refused: "already_kin" });
-    // A Worm's calling is not a kin: any other emblem is held.
     expect(holdItem(CAT, worm(["crabcharm"]), "feathercharm")).toMatchObject({ held: ["crabcharm", "feathercharm"] });
-    // Refused for the kin even with no place left.
     expect(holdItem(CAT, worm(["wasptail", "stump", "hoard"]), "burrowcharm")).toEqual({ refused: "already_kin" });
   });
   test("an emblem adds no stats until Groot Night, and 10% health from it; it is named and quipped as the charm that gives it", () => {
@@ -338,12 +318,10 @@ describe("boons", () => {
   test("there are about twenty, with a charm for every kin, each giving the emblem of its own id", () => {
     expect(BOON_IDS.length).toBeGreaterThanOrEqual(16);
     expect(BOON_IDS.length).toBeLessThanOrEqual(28);
-    // Every emblem but those the Knife makes, which no charm gives.
     const charmed = EMBLEM_IDS.flatMap((id) => (isBoonId(id) && itemIn(EVERY, id).made === undefined ? [id] : []));
     expect(charmed.length).toBe(EMBLEM_IDS.filter((id) => itemIn(EVERY, id).made === undefined).length);
     expect(BOON_IDS.filter((id) => boonIn(EVERY, id).sort === "charm")).toEqual([...charmed]);
     expect(BOON_IDS.flatMap((id) => giftOf(EVERY, id))).toEqual([...charmed]);
-    // Every kin but Graid in the tests' own era; Graid's comes with Groot Night, with Grooter's and two classes'.
     for (const kin of KINS) {
       const emblems = (cat: typeof CAT) => cat.ids.emblems.filter((id) => emblemTrait(cat, id) === kin);
       expect([kin, emblems(EVERY).length]).toEqual([kin, 1]);

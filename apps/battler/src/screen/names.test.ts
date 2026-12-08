@@ -14,7 +14,6 @@ import { CAT } from "@sequoia-leaf/raid/testkit.ts";
 import { acrossName } from "./logic.ts";
 import { fedLine, sortWord } from "./ui/words.ts";
 
-/** The names list (`RAID-NAMES.md`, section 1), for everyone in the game today, the crabs by their numbers. Ids never change. */
 const NAMES: Readonly<Record<string, string>> = {
   emberkit: "Flint",
   mossmote: "Velvet",
@@ -45,20 +44,17 @@ const NAMES: Readonly<Record<string, string>> = {
   whitefox: "Orphion",
   hearthcat: "Vesta",
   seqwawa: "Seqwawa",
-  // Groot Night's (RAID-BANNERS.md, section 1); the crabs by their numbers.
   peep: "Peep",
   crab31: "Crab #31",
   munch: "Munch",
   clutch: "Clutch",
   crab8: "Crab #8",
-  // Penguin Month's (RAID-BANNERS.md, section 2).
   dibs: "Dibs",
   jet: "Jet",
   larp: "Larp",
   flurry: "Flurry",
   pomp: "Pomp",
   yule: "Yule",
-  // Up The Tree's (RAID-BANNERS.md, section 3).
   vi: "Vi",
   flop: "Flop",
   bhlue: "Bhlue",
@@ -79,10 +75,8 @@ const NAMES: Readonly<Record<string, string>> = {
   bigcrab: "The Crab Nobody Counted",
 };
 
-/** The catalogue with every release open: everyone in the game, today's and those staged for a release. */
 const EVERY = catalogAt(LAST_ERA);
 
-/** What they were called before, none of which a player reads any more. */
 const OLD = [
   "Emberkit",
   "Mossmote",
@@ -110,7 +104,6 @@ const OLD = [
   "Old Bramble",
   "Magpie With The Hoard",
   "Hold The Line",
-  // The crabs' names of release 1's first days: they have their numbers back.
   "Nipper",
   "Fuss",
   "Barge",
@@ -118,7 +111,6 @@ const OLD = [
 ];
 
 const ROOT = join(import.meta.dir, "..", "..", "..", "..");
-/** Every file under a folder that the page's words come from: its code, not its tests. */
 function filesUnder(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
@@ -126,7 +118,6 @@ function filesUnder(dir: string): string[] {
     return /\.(ts|html|txt|css)$/.test(name) && !name.endsWith(".test.ts") ? [path] : [];
   });
 }
-/** Where what a player reads is written: the page, the rules' words, the town's things. */
 const PAGE_TEXT = [
   ...filesUnder(join(ROOT, "apps/battler/src")),
   join(ROOT, "apps/battler/index.html"),
@@ -134,10 +125,8 @@ const PAGE_TEXT = [
   join(ROOT, "packages/raid/src/run.ts"),
   join(ROOT, "packages/town/src/things.ts"),
 ];
-/** A file's text, without the one table that reads old names in stored runs (`RENAMED` in `rooms.ts`). */
 const textOf = (path: string): string => readFileSync(path, "utf8").replace(/const RENAMED[\s\S]*?\n\};/, "");
 
-/** The strings in a file of code, comments left out, a template's `${...}` parts left out of it. */
 function stringsIn(code: string): string[] {
   const out: string[] = [];
   let i = 0;
@@ -189,7 +178,6 @@ describe("the names", () => {
     expect(regularOf({ who: "Crab #7" })?.kind).toBe("crab7");
     expect(acrossName({ who: "a Barrow Gnome" })).toBe("Hodge");
     expect(nowCalled("The Crab Nobody Counted")).toBe("The Crab Nobody Counted");
-    // A member who happens to be called by an old name is still a member.
     expect(regularOf({ who: "the Hearth Cat", by: "10000000-0000-0000-0000-000000000002" })).toBeNull();
   });
 
@@ -205,15 +193,12 @@ describe("the names", () => {
       "The Crab Nobody Counted",
     ];
     expect(crabs.map((id) => specOf(CAT, id).name)).toEqual(numbers);
-    // Stored since release 1: a regular's signature, a sitting's crab across the table, a boss's title.
     const stored = ["Nipper", "Skip", "Fuss", "Barge", "Miscount", "Big Miscount", "Zero"];
     expect(stored.map(nowCalled)).toEqual(numbers);
     expect(regularOf({ who: "Nipper" })?.kind).toBe("crab7");
     expect(acrossName({ who: "Nipper" })).toBe("Crab #7");
     expect(acrossName({ who: "Skip" })).toBe("Crab #12");
-    // Stored before it: as they are.
     expect(numbers.map(nowCalled)).toEqual(numbers);
-    // A member called Skip is still Skip.
     expect(acrossName({ who: "Skip", by: "10000000-0000-0000-0000-000000000002" })).toBe("Skip");
   });
 
@@ -240,7 +225,6 @@ describe("the names", () => {
 
 describe("the words", () => {
   test("the page says origin and class, never kin or calling", () => {
-    // A sentence in the page's code (a string with a space in it) that says kin or calling.
     const stale = PAGE_TEXT.flatMap((path) =>
       stringsIn(textOf(path))
         .filter((s) => s.includes(" ") && /\b(kins?|callings?)\b/i.test(s))
@@ -253,8 +237,6 @@ describe("the words", () => {
   });
 
   test("the five named after the guild's raids are Graid: the page says Groot only for the Groot Night banner", () => {
-    // Groot is the Nest of the Grootslangs, and a grooter one who raids it; a graid is any guild raid. Old names kept in `RENAMED`, and
-    // the releases' own ids (`groot`, `groot-night`, never shown) and the files of their patches, are let be.
     const groot = [...PAGE_TEXT, ...filesUnder(join(ROOT, "packages/figures/src"))].flatMap((path) =>
       stringsIn(textOf(path))
         .filter(

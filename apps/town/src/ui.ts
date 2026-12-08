@@ -1,9 +1,3 @@
-/**
- * The town's own part of the interface: a panel for each of its places, the arrival letter, and
- * the dock that goes to them. The purse, the feed, the panel's frame and the cards are shared with
- * the camp (`hud.ts`). What a button does still lands in the town behind it.
- */
-
 import { link } from "@sequoia-leaf/kit/card.ts";
 import { dialog } from "@sequoia-leaf/kit/dialog.ts";
 import { amount, asking, asksAgain, el, icon as glyph, replay, shown } from "@sequoia-leaf/kit/dom.ts";
@@ -64,10 +58,6 @@ import { treasury } from "./treasury.ts";
 let S: Sprites | null = null;
 let ART: CampArt | null = null;
 
-/**
- * A camp thing's picture in a hollow, as large as will fit: small things twice their size, most
- * things as they are, and the few very large ones at half.
- */
 export function thingSlot(art: CampArt, id: string, box = 38): HTMLElement {
   const sprite = pictureOf(art, id, 0, 0);
   if (!sprite) return slot(glyph("star"), box);
@@ -79,8 +69,6 @@ export function thingSlot(art: CampArt, id: string, box = 38): HTMLElement {
   s.style.overflow = "hidden";
   return s;
 }
-
-// ---------- what buying things does in the town ----------
 
 function nearby(p: Actor, words: readonly string[], reach = 70): void {
   let n = 0;
@@ -94,13 +82,9 @@ function nearby(p: Actor, words: readonly string[], reach = 70): void {
   }
 }
 
-// ---------- the quest board ----------
-
-/** The quest board's quests: drawn whole again whenever they are no longer the ones it shows. */
 function quests(body: HTMLElement, on: QuestBoard): () => void {
   const note = guild.boardNote();
   if (note !== null) {
-    // Somebody quests are not for: one note says why, and nothing on the board moves.
     body.replaceChildren(el("div", "k-paper quest", {}, el("div", "k-read", { text: note })));
     return () => undefined;
   }
@@ -110,12 +94,6 @@ function quests(body: HTMLElement, on: QuestBoard): () => void {
   );
 }
 
-/**
- * A note for each quest on the board, in place of whatever was there; gives back how to bring them
- * up to date. A quest says what it asks (and what the short name of a raid in it stands for) and
- * what it pays, shows a bar for each way to finish it, and at its foot when it ends and, when it
- * can be rerolled, the reroll.
- */
 function notes(body: HTMLElement, on: QuestBoard): () => void {
   body.replaceChildren();
   const parts = guild.quests().map((first) => {
@@ -136,14 +114,12 @@ function notes(body: HTMLElement, on: QuestBoard): () => void {
     );
     body.append(note);
     const now = (): Quest => guild.quests().find((q) => q.id === first.id) ?? first;
-    /** What a paid reroll of it spends, at its price now. */
     const spend = () => rerollSpend(first.id, now().reroll ?? 0);
     const press = async (b: HTMLButtonElement): Promise<void> => {
       const cost = now().reroll;
       if (cost === null) return;
       said.hidden = true;
       sfx.tap();
-      // A free reroll goes at once; one that costs Leaf is asked once more.
       if (!on.reroll(now(), update)) return;
       const did = await waitingLook(b, guild.reroll(first.id, cost));
       if (!did) return;
@@ -164,12 +140,10 @@ function notes(body: HTMLElement, on: QuestBoard): () => void {
       () => JSON.stringify([now().goals, now().reward, now().reroll, asking(spend())]),
       () => {
         const q = now();
-        // A quest pays by itself the moment it is finished.
         const paid = q.goals.some((g) => g.have >= g.need);
         pay.replaceChildren(amount("leaf", whole(q.reward)));
         kind.textContent = paid ? "" : kindLine(q, outside.now());
         if (bars.length !== q.goals.length) {
-          // Each way to finish it, its bar and its count; "or" between them.
           bars = q.goals.map(() => ({ fill: el("i"), count: el("span", "k-dim") }));
           ways.replaceChildren(
             ...bars.flatMap((b, i) => [
@@ -206,10 +180,6 @@ function notes(body: HTMLElement, on: QuestBoard): () => void {
   };
 }
 
-/**
- * What has changed in the game: the ten newest notes out by Leaf's clock, each its lines. A note
- * with full notes has Read more under them, which opens its parts in the same paper.
- */
 function newsTab(list: HTMLElement): void {
   list.replaceChildren(
     ...newestAt(newsNow()).map((n) =>
@@ -226,14 +196,12 @@ function newsTab(list: HTMLElement): void {
   );
 }
 
-/** The quest board: its quests on one tab, and on the other what has changed in the game. */
 function board(body: HTMLElement, life: Scope): () => void {
   const list = el("div", "k-col");
   const on = questBoard(life, newsNow);
   let update: (() => void) | null = null;
   const { row, show } = tabs(TABS, (i) => {
     on.show(TABS[i] ?? "Quests");
-    // News is drawn once; the quests are brought up to date for as long as they are on show.
     update = TABS[i] === "News" ? null : quests(list, on);
     if (update) update();
     else newsTab(list);
@@ -245,9 +213,6 @@ function board(body: HTMLElement, life: Scope): () => void {
   };
 }
 
-// ---------- tabs ----------
-
-/** Tabs along the top of a panel, one lit at a time: tapping one, or `show`, lights it and opens what it is for. */
 function tabs(labels: readonly string[], open: (i: number) => void): { row: HTMLElement; show: (i: number) => void } {
   const row = el("div", "k-tabs", { role: "tablist" });
   const show = (i: number): void => {
@@ -267,12 +232,6 @@ function tabs(labels: readonly string[], open: (i: number) => void): { row: HTML
   return { row, show };
 }
 
-// ---------- camp things, wherever they are sold ----------
-
-/**
- * A row for one camp thing and the button that buys it (`buy`): its picture, its name, how many the
- * member has (nothing sells out) and its price. What it is like is on its card, from its picture or name.
- */
 function shopRow(body: HTMLElement, s: Stock, buy: HTMLElement): () => void {
   const thing = thingOf(s.thing);
   if (!thing || !ART) return () => undefined;
@@ -299,13 +258,6 @@ function shopRow(body: HTMLElement, s: Stock, buy: HTMLElement): () => void {
   );
 }
 
-// ---------- the market ----------
-
-/**
- * A stall's button for a thing, which asks Leaf to sell it: Leaf takes the price, and the thing
- * goes to the camp's button in the dock: it is in the camp's Storage. Refused, nothing is paid, and
- * the feed says why.
- */
 function stallButton(stall: string, s: Stock, sold: () => void): HTMLElement {
   const sprite = ART ? pictureOf(ART, s.thing, 0, 0) : null;
   const b = button("sm", [glyph("coin"), String(s.price)], (me) => {
@@ -361,7 +313,6 @@ function market(body: HTMLElement): () => void {
     );
     for (const f of rows) f();
   };
-  // Each tab is its stall's first word; the keeper's bubble under them says the whole name.
   const { row, show } = tabs(
     stalls.map((stall) => stall.name.split(/[ ,]/)[0] ?? stall.name),
     pickStall,
@@ -373,9 +324,6 @@ function market(body: HTMLElement): () => void {
   };
 }
 
-// ---------- the campfire ----------
-
-/** What the townsfolk by the fire say back to an emote. Other players see the emote itself, through the room. */
 const REPLIES: Readonly<Record<Emote, readonly string[]>> = {
   wave: ["o/", "hi hi", "\\o"],
   cheer: ["woo!", "yeah!", "glory to the grove!"],
@@ -449,8 +397,6 @@ function fireside(body: HTMLElement): () => void {
   );
 }
 
-// ---------- the crab pond ----------
-
 const CRAB_NOTES = [
   "asleep",
   "being loud",
@@ -511,11 +457,8 @@ function pond(body: HTMLElement): () => void {
   );
 }
 
-// ---------- your camp, and you ----------
-
 const many = (n: number, one: string, more: string): string => `${n} ${n === 1 ? one : more}`;
 
-/** What is waiting at the camp, in a line, for the card at the gate. */
 export function campWaiting(): string {
   const camp = mine();
   const letters = waiting(camp.letters);
@@ -597,7 +540,6 @@ function profile(body: HTMLElement): null {
         ...levelBar(me),
       ),
     ),
-    // A guest has no week with the guild to tell.
     ...(me.week.length === 0 ? [] : [sheet("This week", me.week)]),
     el(
       "div",
@@ -618,8 +560,6 @@ function profile(body: HTMLElement): null {
   return null;
 }
 
-// ---------- panels ----------
-
 const BUILD: Record<PanelId, PanelSpec["build"]> = {
   treasury,
   grove: groveCard,
@@ -635,7 +575,6 @@ const BUILD: Record<PanelId, PanelSpec["build"]> = {
   profile,
 };
 
-/** Opens one of the town's panels. */
 export function openPanel(id: PanelId): void {
   const face = G.player?.body?.face;
   openHudPanel({
@@ -646,15 +585,12 @@ export function openPanel(id: PanelId): void {
   });
 }
 
-// ---------- arrival ----------
-
 let arrived: (() => void) | null = null;
 
 function lineArt(l: AwayLine): Node {
   if (l.art === "leaf" || l.art === "coin") return glyph(l.art);
   if (l.art === "banner") return glyph("star");
   if (l.art === "crab" && S?.crab[0]) return pic(S.crab[0].c, 1);
-  // The town's own the line is about, as their own small pictures.
   const faces = (l.who ?? []).flatMap((name) => {
     const t = folkNamed(name);
     return t ? [pic(folkArt(t).face, 1)] : [];
@@ -662,14 +598,7 @@ function lineArt(l: AwayLine): Node {
   return faces.length > 0 ? el("span", "k-row faces", {}, ...faces) : glyph("heart");
 }
 
-/**
- * The letter that meets the member at the gate. What the guild's ledger has already paid is only
- * shown. It is a layer over the page as the others are (`dialog.ts`): the keyboard is on its button,
- * and Escape puts it away, as does a press anywhere on it or the use key. Each of those is the
- * letter's only while it is the newest layer: with a notice over it, a key is the notice's.
- */
 export function showArrival(letter: Letter, done: () => void): void {
-  /** What the letter holds while it is up: its lines' timers, its layer and its press. */
   const life = scope();
   const root = $("arrival");
   const title = el("h1", "k-title big", { text: letter.title });
@@ -694,7 +623,6 @@ export function showArrival(letter: Letter, done: () => void): void {
     rows.push(row);
     paper.append(row);
   }
-  // The lines arrive one at a time.
   rows.forEach((row, i) => {
     life.after(420 + i * 300, () => {
       row.classList.add("in");
@@ -728,9 +656,6 @@ export function dismissArrival(): boolean {
   return true;
 }
 
-// ---------- setting up ----------
-
-/** The town's buttons along the bottom: every place, one touch away. */
 export function townDock(): void {
   setDock(
     PLACES.map((pl) => ({

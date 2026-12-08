@@ -43,7 +43,6 @@ describe("the settings of a page", () => {
     settings.setVolume(37.6);
     expect(settings.now.volume).toBe(38);
     expect(world?.store.getItem(SETTING_KEYS.volume)).toBe("38");
-    // Another page unmutes meanwhile; this page's volume does not put the mute back.
     world?.store.setItem(SETTING_KEYS.muted, "0");
     settings.setVolume(20);
     expect(world?.store.getItem(SETTING_KEYS.muted)).toBe("0");

@@ -1,17 +1,6 @@
 import { moveAt } from "@sequoia-leaf/figures/move.ts";
 import { type BaseLook, beatAt, drawStanding, framesOf, hoverAt } from "@sequoia-leaf/figures/sprites.ts";
 import type { Swing } from "@sequoia-leaf/figures/tools.ts";
-/**
- * The fight, played on the table from the rules' own steps (`playback.ts`), with the lead-in the
- * table gives each blow (`fightshow.ts`). The rules decide everything; this plays it on, draws
- * everyone in it as their bodies move (`motion.ts`), what flies, the hexes an ability lights, what
- * is on or wrong with each figure, and the health over their feet.
- *
- * Time here is the fight's own clock, in steps (twenty a second), so that playing it at 2x or 4x
- * or stepping it by hand moves everything together; a hit-stop holds it a moment. Before the first
- * step there is a short run-in: the two halves of the board come together, then traits switch on,
- * late crabs turn up and Sneaks leap, one after another.
- */
 import { CREAM, EARTH, GOLD, INK, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import { clamp, type Ctx } from "@sequoia-leaf/kit/util.ts";
@@ -46,18 +35,15 @@ import { drawSpells } from "./spells.ts";
 import { type Standing, V } from "./stage.ts";
 import { drawWalls } from "./walls.ts";
 
-/** An ability's flash on a hex: its owner's colour, a cream rim. */
 const markOf = (col: string): HTMLCanvasElement => gpuPic(hexSign(col, CREAM));
 
 export const fightOn = (): boolean => FV.pb !== null;
-/** Where the fight has got to, for looking from outside. */
 export const fightState = (): {
   stage: string;
   tick: number;
   clock: number;
   over: boolean;
   result: string | null;
-  /** How much is in the air just now: hexes lit by an ability, and things thrown. */
   lit: number;
   thrown: number;
 } => ({
@@ -69,20 +55,13 @@ export const fightState = (): {
   lit: FV.flashes.length,
   thrown: FV.shots.length,
 });
-/** Everyone who has been in the fight on the table, for whoever keeps count. */
 export const fightUnits = (): readonly Unit[] => FV.pb?.fight.units ?? [];
-/** The catalogue of the fight on show: its setup's era. */
 export const fightCatalog = (): Catalog | null => FV.pb?.fight.cat ?? null;
-/** Everything shown happening in the fight on the table so far, for whoever keeps count. */
 export const fightEvents = (): readonly FightEvent[] => FV.seen;
 export function setSpeed(s: Speed): void {
   FV.speed = s;
 }
 
-/**
- * Begins playing a fight. `done` is called once, when it has been played to its end (or skipped
- * to it); the figures then stay as they ended until `endFight`.
- */
 export function startFight(setup: FightSetup, speed: Speed, bases: BaseLook, done: () => void): void {
   const pb = openPlayback(setup, leadOf);
   FV.pb = pb;
@@ -99,13 +78,11 @@ export function startFight(setup: FightSetup, speed: Speed, bases: BaseLook, don
   FV.done = done;
   FV.seen = [];
   FV.ours = OWN.side(setup);
-  // Everyone starts where they were seated; what the opening did to them is acted out in the run-in.
   FV.actors = pb.fight.units.map((u) =>
     actorFor(u, u.summoned ? feetAt(u.cell) : feetAt(seatCell(u.side, u.seat)), u.summoned ? Infinity : -Infinity),
   );
 }
 
-/** Stops showing the fight: the party's own figures stand on their seats again. */
 export function endFight(): void {
   FV.pb = null;
   FV.stage = "off";
@@ -120,7 +97,6 @@ export function endFight(): void {
   pace.k = 1;
 }
 
-/** Goes straight to the end in the same frame: reuses a cached resolution when available, else plays out at once. */
 export function skipFight(): void {
   const pb = FV.pb;
   if (!pb || typeof FV.stage !== "string") return;
@@ -132,12 +108,10 @@ export function skipFight(): void {
     pb.clock = hit.fight.tick;
     FV.seen = [...hit.events];
   } else {
-    // What was still to be shown counts all the same.
     FV.seen.push(...playOut(pb));
   }
   FV.shots = [];
   FV.flashes = [];
-  // Anyone who turned up late is on the board now; everyone is where they ended, and the fallen are gone.
   pb.fight.units.forEach((u, i) => {
     const a = FV.actors[i] ?? actorFor(u, feetAt(u.cell), -Infinity);
     a.unit = u;
@@ -162,7 +136,6 @@ function finish(): void {
   rememberPlayed(pb.setup, pb.fight, FV.seen);
   FV.stage = { done: V.t };
   pace.k = 1;
-  // Whoever is left standing on the side that won hops about it.
   const winner = pb.fight.result === "win" ? 0 : pb.fight.result === "loss" ? 1 : -1;
   let n = 0;
   for (const a of FV.actors) {
@@ -170,13 +143,11 @@ function finish(): void {
   }
 }
 
-/** Plays the fight on: lead-ins begin and things happen as the clock reaches them. */
 function play(dt: number): void {
   const pb = FV.pb;
   if (!pb) return;
   const moved = advance(pb, dt, FV.speed);
   pace.k = pb.held > 0 ? 0 : FV.speed;
-  // The halves meet with a clack a few steps into the run-in.
   if (!FV.clacked && V.gap < 0.5) {
     FV.clacked = true;
     snd.clack();
@@ -192,7 +163,6 @@ function play(dt: number): void {
   }
 }
 
-/** Moves the fight on with the stage's clock. */
 export function stepFightView(dt: number): void {
   const pb = FV.pb;
   if (!pb) return;
@@ -221,7 +191,6 @@ export function stepFightView(dt: number): void {
   FV.signs = FV.signs.filter((p) => c < p.t0 + 16);
 }
 
-/** How far the board is bumped just now by a big moment: down, up, and settling, in whole pixels. */
 export function fightBump(): Pt {
   const d = clockNow() - FV.bump.at;
   if (!FV.pb || FV.bump.px === 0 || d < 0 || d >= 6) return { x: 0, y: 0 };
@@ -229,14 +198,11 @@ export function fightBump(): Pt {
   return { x: 0, y: Math.floor(d) % 2 === 0 ? k : -Math.ceil(k / 2) };
 }
 
-/** What is on, or wrong with, a figure, drawn round it; what shows over its head goes over its plate, whose top is `peak`. */
 function drawStatus(g: Ctx, a: Actor, x: number, y: number, tall: number, tick: number, peak: number): void {
   const u = a.unit;
   const c = clockNow();
-  /** Just clear of its sides. */
   const half = Math.max(8, Math.round(framesOf(u.kind).wide / 2) + 2);
   if (u.shield > 0) {
-    // A shield settles over it: a pale arc that drops into place.
     const drop = clamp(3 - (c - a.shieldAt), 0, 3);
     const top = y - tall - 4 - drop * 2;
     g.globalAlpha = 0.85;
@@ -291,7 +257,6 @@ function drawStatus(g: Ctx, a: Actor, x: number, y: number, tall: number, tick: 
   }
 }
 
-/** What its Huddle group's one shield holds, as a share of the group's health added together; 0 for none. */
 function pooledShare(a: Actor): number {
   const f = FV.pb?.fight;
   const pool = f?.pools[a.unit.pool];
@@ -300,7 +265,6 @@ function pooledShare(a: Actor): number {
   return whole > 0 ? clamp(pool.left / whole, 0, 1) : 0;
 }
 
-/** A figure's plate in the fight: its health as shown (it runs down), its shield, its mana, bright as a friend gives it some. */
 export function plateOf(a: Actor, c: number): Plate {
   const u = a.unit;
   return {
@@ -316,10 +280,8 @@ export function plateOf(a: Actor, c: number): Plate {
   };
 }
 
-/** Steps a mana bar shows bright after a friend gives it mana. */
 const GIFT = 6;
 
-/** Gone to ground: a mound of earth where it went under. */
 function drawMound(g: Ctx, x: number, y: number): void {
   R(g, x - 6, y - 1, 12, 3, INK);
   R(g, x - 5, y - 2, 10, 3, EARTH[1]);
@@ -327,16 +289,11 @@ function drawMound(g: Ctx, x: number, y: number): void {
   R(g, x - 4, y - 1, 2, 1, EARTH[0]);
 }
 
-/** The beat of a swing it is at, held in its picture; nothing for one not swinging. */
 function swingOf(a: Actor, c: number): { swing: Swing } | null {
   const swing = swingNow(a, c);
   return swing ? { swing } : null;
 }
 
-/**
- * One hidden where it is: up the tree it is on its branch (`canopy.ts`, which draws it); Crab #8 is a
- * shut shell, and Flop lies playing dead; anyone else has gone to ground.
- */
 function drawHidden(g: Ctx, cat: Catalog, a: Actor, at: { x: number; y: number; ground: number; left: boolean }): void {
   const kind = a.unit.kind;
   if (hanging(a)) return;
@@ -345,16 +302,13 @@ function drawHidden(g: Ctx, cat: Catalog, a: Actor, at: { x: number; y: number; 
   drawMound(g, at.x, at.ground);
 }
 
-/** One figure in the fight as it stands on the table now, if it is on it. */
 function standing(g: Ctx, cat: Catalog, a: Actor, c: number, tick: number): Standing | null {
   const u = a.unit;
   if (c < a.bornAt || a.gone) return null;
   const p = poseOf(a, c);
   const down = c >= a.fallAt;
-  // A friend of Yule's whose own bubble has not closed yet stands as itself, never as a mound or a shell.
   const hidden = u.alive && u.hiddenUntil > tick && !waitsForBubble(u.id);
   const sunk = a.move?.under === true && Math.abs(moveAt(a.move, c).k - 0.5) < 0.35;
-  // While the halves are still apart, the far party stands back with its half.
   const back = u.side === FV.ours ? 0 : Math.round(V.gap);
   const shine = shineOf(cat, u.kind, u.items, a.x, V.t);
   const x = Math.round(V.bx + a.x + p.dx);
@@ -362,23 +316,19 @@ function standing(g: Ctx, cat: Catalog, a: Actor, c: number, tick: number): Stan
   const y = Math.round(ground - p.lift - shine.hop);
   const hover = down ? 0 : hoverAt(u.kind, V.t, a.phase, a.form);
   const left = p.flip ? !a.left : a.left;
-  // A person on a rig acts with their body; anyone else is their picture, bent.
   const act = stanceOf(a, c, tick);
   return {
     x: a.x,
     y: a.y - back,
     draw: () => {
-      // A friend of Yule's is in a bubble; anyone else hidden is drawn where it hides (`drawHidden`).
       if (hidden && drawBubbled(g, a, x, ground)) return;
       if (hidden) return drawHidden(g, cat, a, { x, y, ground, left });
       if (sunk) return drawMound(g, x, ground);
-      // Off the ground, its shadow stays on it; standing, it throws one; fallen, none.
       if (p.lift > 2) {
         g.fillStyle = "rgba(26,15,30,0.3)";
         g.fillRect(x - 6, ground - 1, 12, 2);
       } else if (!down) drawShadow(g, x, ground, isBossId(u.kind));
       g.globalAlpha = p.alpha * (shine.dim ? DIM : 1);
-      // The member's figures stand on the bases they chose; the forest's, and what is summoned, on plain ones.
       drawStanding(g, cat, u.kind, x, y, u.side === FV.ours ? FV.bases : "plain", {
         form: a.form,
         hover: hover + p.rise,
@@ -401,7 +351,6 @@ function standing(g: Ctx, cat: Catalog, a: Actor, c: number, tick: number): Stan
         a.plate = null;
         return;
       }
-      // Over the figure's head as it is drawn now: casting, some rear up taller than they stand.
       const f = framesOf(u.kind, false, a.form);
       const tall = (p.cast ? Math.max(f.tall, f.castTall) : f.tall) + Math.max(0, p.sy);
       const foot = y - 3 - hover - tall;
@@ -413,10 +362,6 @@ function standing(g: Ctx, cat: Catalog, a: Actor, c: number, tick: number): Stan
   };
 }
 
-/**
- * How much of what it carries a figure has now: Clutch's eggs, one fewer for each of its Hatchlings
- * standing, rocking one after another; nothing to say for anyone who carries nothing.
- */
 function carried(a: Actor, c: number): { carries: { n: number; rock: number } } | null {
   if (!framesOf(a.unit.kind).carries) return null;
   const up = FV.actors.filter((o) => o?.unit.owner === a.unit.id && o.unit.alive && c >= o.bornAt).length;
@@ -425,12 +370,10 @@ function carried(a: Actor, c: number): { carries: { n: number; rock: number } } 
   return { carries: { n, rock: turn < n ? turn : -1 } };
 }
 
-/** Adds everyone in the fight to the list of things standing on the table. */
 export function drawFight(g: Ctx, list: Standing[]): void {
   const pb = FV.pb;
   if (!pb) return;
   const c = pb.clock;
-  // Dusk falling over the table itself; the figures stay lit. A step of it from when healing and shields wane.
   if (FV.dusk > 0 || FV.wane > 0) {
     g.fillStyle = `rgba(32,14,50,${FV.dusk > 0 ? Math.min(0.5, 0.14 + FV.dusk * 0.03) : 0.07})`;
     g.fillRect(0, 0, V.w, V.h);
@@ -449,7 +392,6 @@ export function drawFight(g: Ctx, list: Standing[]): void {
   }
 }
 
-/** What flies over the board, and the small signs that pop over a figure. Drawn after everyone standing. */
 export function drawFightAir(g: Ctx): void {
   const c = clockNow();
   for (const s of FV.shots) drawShot(g, s, c);
@@ -474,13 +416,11 @@ export function drawFightAir(g: Ctx): void {
   drawCanopy(g);
 }
 
-/** The item a figure in the fight holds under a point measured from the board's corner. */
 export function fightHeldUnder(x: number, y: number): HeldAt | null {
   const f = FV.pb?.fight;
   if (!f) return null;
   for (const a of FV.actors) {
     const u = a?.unit;
-    // Where its plate was drawn, so a figure casting taller, leaping or hopping is pointed at where it is seen.
     if (!a?.plate || !u?.alive || clockNow() < a.bornAt || u.hiddenUntil > f.tick) continue;
     const hit = heldAt(plateAt(plateOf(a, clockNow()), a.plate.x, a.plate.foot).held, x, y);
     if (hit) return hit;
@@ -488,7 +428,6 @@ export function fightHeldUnder(x: number, y: number): HeldAt | null {
   return null;
 }
 
-/** The figure in the fight under a point measured from the board's corner. */
 export function unitUnder(x: number, y: number): { unit: Unit; x: number; y: number } | null {
   let best: Actor | null = null;
   for (const a of FV.actors) {

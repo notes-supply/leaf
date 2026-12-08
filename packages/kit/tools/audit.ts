@@ -1,23 +1,3 @@
-/**
- * An audit of the page as it is open in `drive.ts`, for what keeps a player from reading or reaching
- * it: the step `["audit"]` prints a short list, and `["audit", "name"]` saves it as
- * `<out-dir>/<name>.txt` too. It finds
- * - controls with no name (in Chromium's own accessibility tree), things that look pressable that
- *   Tab cannot reach, and things Tab reaches that look no different when it does;
- * - words under 10 CSS pixels, and sentences (in the reading face, or five words or more with a
- *   stop) under 12;
- * - words under 4.5:1 against what is painted behind them, or 3:1 for large words (24 pixels, or 19
- *   bold), from a screenshot with the words taken out; where what is behind is a picture, not one
- *   colour, it says "unknown";
- * - at a phone's width (500 CSS pixels or less), controls under 40 by 40 with another control in
- *   the 40 by 40 around them;
- * - dialogs with no name, and things that look like dialogs (on a scrim, or with a Close button)
- *   that are not one.
- * It focuses each control in turn, as Tab would, and puts the focus back as it was. Only the page
- * itself is audited, not a game in a frame on it: open that page on its own.
- */
-
-/** Asks Chromium something over the DevTools protocol. */
 export type Send = (method: string, params?: Record<string, unknown>) => Promise<unknown>;
 
 export interface Box {
@@ -27,31 +7,23 @@ export interface Box {
   readonly h: number;
 }
 
-/** One element's own words, as they are shown. */
 export interface Words {
   readonly who: string;
   readonly text: string;
-  /** Their size as drawn, in CSS pixels. */
   readonly px: number;
   readonly bold: boolean;
-  /** In the reading face, or five words or more ending in a stop. */
   readonly sentence: boolean;
-  /** Their colour as the page computes it, and the opacity of everything they are in. */
   readonly color: string;
   readonly opacity: number;
-  /** On a control that is off, whose words are not held to a contrast. */
   readonly off: boolean;
   readonly boxes: readonly Box[];
 }
 
-/** Something to press: Tab reaches it, or it looks pressable. */
 export interface Control {
   readonly who: string;
   readonly box: Box;
   readonly tab: boolean;
-  /** Whether it looks different focused by the keyboard; null when Tab does not reach it. */
   readonly ring: boolean | null;
-  /** Another control is in the 40 by 40 around it. */
   readonly crowded: boolean;
 }
 
@@ -60,11 +32,9 @@ export interface Facts {
   readonly height: number;
   readonly words: readonly Words[];
   readonly controls: readonly Control[];
-  /** Things that look like dialogs and are not one, and why they look it. */
   readonly dialogs: readonly { readonly who: string; readonly why: string }[];
 }
 
-/** Something in the accessibility tree that needs a name and has none. */
 export interface Unnamed {
   readonly who: string;
   readonly role: string;
@@ -96,7 +66,6 @@ const isBox = (v: unknown): v is Box =>
   typeof v.w === "number" &&
   typeof v.h === "number";
 
-/** A colour as `getComputedStyle` gives it, with its alpha; null for one it is not written as. */
 export function rgba(css: string): readonly [number, number, number, number] | null {
   const rgb = /^rgba?\(([^)]*)\)$/.exec(css.trim());
   const srgb = /^color\(srgb ([^)]*)\)$/.exec(css.trim());
@@ -109,20 +78,17 @@ export function rgba(css: string): readonly [number, number, number, number] | n
   return [(parts[0] ?? 0) * k, (parts[1] ?? 0) * k, (parts[2] ?? 0) * k, parts[3] ?? 1];
 }
 
-/** One channel, 0 to 255, as light. */
 const linear = (v: number): number => {
   const c = v / 255;
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 };
 const lum = ([r, g, b]: Rgb): number => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
 
-/** The contrast of two colours, 1 to 21. */
 export function contrast(a: Rgb, b: Rgb): number {
   const [x, y] = [lum(a), lum(b)];
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
-/** A colour seen through `alpha` over another. */
 const over = (fg: Rgb, alpha: number, bg: Rgb): Rgb => [
   fg[0] * alpha + bg[0] * (1 - alpha),
   fg[1] * alpha + bg[1] * (1 - alpha),
@@ -132,10 +98,6 @@ const over = (fg: Rgb, alpha: number, bg: Rgb): Rgb => [
 const hex = (c: Rgb): string => `#${c.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
 const cut = (text: string): string => (text.length > 40 ? `${text.slice(0, 39)}…` : text);
 
-/**
- * The colour behind words, from what was sampled there: the middle one by brightness, if most of
- * the rest look the same; null for a picture (a gradient, the world).
- */
 export function behind(samples: readonly Rgb[]): Rgb | null {
   if (samples.length === 0) return null;
   const sorted = samples.toSorted((a, b) => lum(a) - lum(b));
@@ -145,7 +107,6 @@ export function behind(samples: readonly Rgb[]): Rgb | null {
   return alike >= samples.length * 0.7 ? mid : null;
 }
 
-/** What is wrong, from what the page said of itself (`behindWords` in the order of `facts.words`). */
 export function judge(facts: Facts, behindWords: readonly (readonly Rgb[])[], unnamed: readonly Unnamed[]): Finding[] {
   const found: Finding[] = [];
   for (const u of unnamed)
@@ -206,7 +167,6 @@ const ORDER: readonly Finding["kind"][] = [
   "contrast?",
 ];
 
-/** The findings as lines, the same thing found on several alike elements said once, with how many. */
 export function report(found: readonly Finding[]): string[] {
   const groups = new Map<string, { f: Finding; n: number }>();
   for (const f of found) {
@@ -224,10 +184,6 @@ export function report(found: readonly Finding[]): string[] {
   return lines.length > 0 ? lines : ["nothing found"];
 }
 
-// ---------- in the page ----------
-// These run in the page itself (passed as their source), so each holds all it uses.
-
-/** A short way to point at an element: the nearest id over it, its tag, id, classes and label. */
 function whoOf(el: Element): string {
   let at = "";
   for (let a = el.parentElement; a && a !== document.body; a = a.parentElement)
@@ -243,17 +199,14 @@ function whoOf(el: Element): string {
   return `${at}${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${classes}${label ? ` "${label}"` : ""}`;
 }
 
-/** Whether Tab reaches an element. */
 function reach(e: Element): boolean {
   return e instanceof HTMLElement && e.tabIndex >= 0 && !e.matches(":disabled");
 }
 
-/** Whether an element shows the pointing hand. */
 function pointing(e: Element): boolean {
   return getComputedStyle(e).cursor === "pointer";
 }
 
-/** Whether an element draws a ring round itself that can be seen. */
 function outlined(el: Element): boolean {
   const cs = getComputedStyle(el);
   return (
@@ -263,7 +216,6 @@ function outlined(el: Element): boolean {
   );
 }
 
-/** How far a control takes a press: its box, and a pseudo-element of its own laid past its edges. */
 function reachOf(el: HTMLElement, box: Box): Box {
   const cs = getComputedStyle(el);
   const r = el.getBoundingClientRect();
@@ -275,7 +227,6 @@ function reachOf(el: HTMLElement, box: Box): Box {
       continue;
     if (L === undefined || T === undefined || R === undefined || B === undefined || [L, T, R, B].some(Number.isNaN))
       continue;
-    // Laid from inside its border.
     l = Math.min(l, r.left + parseFloat(cs.borderLeftWidth) + L);
     t = Math.min(t, r.top + parseFloat(cs.borderTopWidth) + T);
     rt = Math.max(rt, r.right - parseFloat(cs.borderRightWidth) - R);
@@ -285,20 +236,16 @@ function reachOf(el: HTMLElement, box: Box): Box {
 }
 
 const PAGE = { whoOf, reach, pointing, outlined, reachOf };
-/** The helpers above as one object's source, for a page to be given. */
 const pageHelpers = `{ ${Object.entries(PAGE)
   .map(([k, f]) => `${k}: ${f.toString()}`)
   .join(", ")} }`;
 
-/** Everything the audit needs from the page as it is now. */
 function collect(page: typeof PAGE): Facts {
   const W = window.innerWidth;
   const H = window.innerHeight;
-  // While the page is read, everything is hit by a point, so that what is on top is what is seen.
   const force = document.createElement("style");
   force.textContent = "* { pointer-events: auto !important; }";
   document.head.append(force);
-  /** The part of an element's box that can be seen: in the window and in whatever it scrolls in; null for none. */
   const shown = (el: Element, r: DOMRect): Box | null => {
     let [l, t, rt, b] = [Math.max(0, r.left), Math.max(0, r.top), Math.min(W, r.right), Math.min(H, r.bottom)];
     for (let a = el.parentElement; a; a = a.parentElement) {
@@ -308,7 +255,6 @@ function collect(page: typeof PAGE): Facts {
       [l, t, rt, b] = [Math.max(l, c.left), Math.max(t, c.top), Math.min(rt, c.right), Math.min(b, c.bottom)];
     }
     if (rt - l < 1 || b - t < 1) return null;
-    // On top there, too: nothing covers it.
     const hit = document.elementFromPoint((l + rt) / 2, (t + b) / 2);
     if (hit === null || !(el.contains(hit) || hit.contains(el))) return null;
     return { x: Math.round(l), y: Math.round(t), w: Math.round(rt - l), h: Math.round(b - t) };
@@ -359,7 +305,6 @@ function collect(page: typeof PAGE): Facts {
       if (!box) continue;
       const tab = page.reach(el);
       if (!tab) {
-        // Looks pressable: the top of what has the pointing hand, and no part of something Tab reaches.
         const up = el.parentElement;
         if (!page.pointing(el) || el instanceof HTMLCanvasElement || (up && page.pointing(up))) continue;
         let part = false;
@@ -369,7 +314,6 @@ function collect(page: typeof PAGE): Facts {
       found.push({ el, box: page.reachOf(el, box), tab });
     }
 
-    // How each looks focused by the keyboard, against how it looks now.
     const PROPS = [
       "box-shadow",
       "border-top-color",
@@ -401,7 +345,6 @@ function collect(page: typeof PAGE): Facts {
     const was = document.activeElement;
     const rings = found.map(({ el, tab }) => {
       if (!tab) return null;
-      // Seen unfocused first, even if it has the focus now.
       if (document.activeElement === el) el.blur();
       const before = look(el);
       const ringBefore = page.outlined(el);
@@ -457,7 +400,6 @@ function collect(page: typeof PAGE): Facts {
   }
 }
 
-/** The colours at a few points in each run of words' boxes, from a screenshot in device pixels. */
 async function sample(png: string, runs: readonly (readonly Box[])[], ratio: number): Promise<number[][][]> {
   const img = new Image();
   img.src = `data:image/png;base64,${png}`;
@@ -484,8 +426,6 @@ async function sample(png: string, runs: readonly (readonly Box[])[], ratio: num
     }),
   );
 }
-
-// ---------- over the protocol ----------
 
 async function evaluate(send: Send, expression: string): Promise<unknown> {
   const res = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
@@ -528,7 +468,6 @@ const toRgb = (v: unknown): Rgb | null => {
   return typeof r === "number" && typeof g === "number" && typeof b === "number" ? [r, g, b] : null;
 };
 
-/** Roles that are pressed or typed into, and so need a name. */
 const CONTROLS = new Set([
   "button",
   "link",
@@ -548,7 +487,6 @@ const CONTROLS = new Set([
   "alertdialog",
 ]);
 
-/** What in Chromium's accessibility tree needs a name and has none. */
 async function unnamedOf(send: Send): Promise<Unnamed[]> {
   const tree = await send("Accessibility.getFullAXTree");
   const nodes = isRecord(tree) && Array.isArray(tree.nodes) ? tree.nodes : [];
@@ -581,13 +519,11 @@ async function unnamedOf(send: Send): Promise<Unnamed[]> {
   return said.filter((u): u is Unnamed => u !== null);
 }
 
-/** Audits the page open on the other end of `send`, as lines to print. */
 export async function audit(send: Send): Promise<string[]> {
   await send("DOM.enable");
   await send("Accessibility.enable");
   const facts = readFacts(await evaluate(send, `(${collect.toString()})(${pageHelpers})`));
   if (!facts) throw new Error("audit: the page said nothing readable");
-  // What is behind the words: the page drawn with every word taken out.
   const hide =
     "(() => { const s = document.createElement('style'); s.id = 'k-audit-hide'; s.textContent = '*, *::before, *::after { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; text-decoration-color: transparent !important; caret-color: transparent !important; }'; document.head.append(s); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); })()";
   await evaluate(send, hide);

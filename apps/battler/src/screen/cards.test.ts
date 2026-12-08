@@ -1,7 +1,3 @@
-/**
- * Ace's cards on the page: a card only where Leaf says one was thrown, with its suit all the way to
- * where it flies, and landing on whoever it is for where they stand as it lands.
- */
 import { describe, expect, test } from "bun:test";
 
 import type { FightEvent } from "@sequoia-leaf/raid";
@@ -12,7 +8,6 @@ import { shotLook } from "./looks.ts";
 
 type Shot = Extract<FightEvent, { t: "shot" }>;
 
-/** One of Ace's shots, as Leaf says it. */
 const shot = (extra: Partial<Shot>): Shot => ({
   t: "shot",
   id: 0,
@@ -24,7 +19,6 @@ const shot = (extra: Partial<Shot>): Shot => ({
   ...extra,
 });
 
-/** Draws nothing. */
 const NO_DRAWING = { pip: () => undefined, stick: () => undefined };
 
 describe("Ace's cards on the page", () => {

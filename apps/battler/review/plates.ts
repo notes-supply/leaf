@@ -1,12 +1,3 @@
-/**
- * The plates over figures, close: open the page with `?sheet=plates`, and `&zoom=6` to see it six
- * times as big. On each ground a figure stands on (the bare board's two halves, the gingham's checks,
- * the bench), a figure under its plate in each state: planning at one, two and three stars holding
- * none to three, resting on the bench; in a fight ours and theirs, hurt, shielded, with mana full, a
- * figure of great health, one with no mana, a summon (no badge) and a boss. Under them every item's
- * picture beside how a figure holds it.
- * Drawn by the game's own code.
- */
 import { drawStanding, framesOf } from "@sequoia-leaf/figures/sprites.ts";
 import { CREAM, INK } from "@sequoia-leaf/kit/palette.ts";
 import { write } from "@sequoia-leaf/kit/text.ts";
@@ -25,7 +16,6 @@ const NOW = catalogAt(LAST_ERA);
 const CELL_W = 32;
 const CELL_H = 50;
 
-/** A plate's state, and the figure under it. */
 interface Shown {
   readonly kind: UnitKind;
   readonly plate: Partial<Plate>;
@@ -43,7 +33,6 @@ const plate = (o: Partial<Plate>): Plate => ({
   ...o,
 });
 const THREE: readonly RackItem[] = ["blackthorn", "glowcap", "quilt"];
-/** Planning, then a fight. */
 const STATES: readonly Shown[] = [
   { kind: "finch", plate: { mana: 0 } },
   { kind: "badger", plate: { stars: 2, mana: 0, maxHp: 1100, hp: 1100, items: ["thorn"] } },
@@ -59,7 +48,6 @@ const STATES: readonly Shown[] = [
   { kind: "bigcrab", plate: { stars: 2, ours: false, hp: 9000, maxHp: 12_000, mana: 40, items: ["stump"], big: true } },
 ];
 
-/** The grounds a plate is seen on: each face of the bare board, the gingham's checks, the bench's plank. */
 const GROUNDS: readonly { readonly name: string; readonly at: (x: number, y: number) => string }[] = [
   { name: "your half", at: () => BOARD.near.face },
   { name: "their half", at: () => BOARD.far.face },
@@ -74,7 +62,6 @@ const GROUNDS: readonly { readonly name: string; readonly at: (x: number, y: num
   { name: "bench", at: () => BENCH.plank },
 ];
 
-/** A row of figures under their plates on one ground. */
 function row(g: Ctx, top: number, ground: (x: number, y: number) => string): void {
   for (let y = 0; y < CELL_H; y++)
     for (let x = 0; x < CELL_W * STATES.length; x++) {
@@ -91,7 +78,6 @@ function row(g: Ctx, top: number, ground: (x: number, y: number) => string): voi
   });
 }
 
-/** The items, each large beside how a figure holds it. */
 function items(g: Ctx, top: number): number {
   const all: RackItem[] = [...COMPONENT_IDS, ...FINISHED_IDS, ...EMBLEM_IDS.slice(0, 7)];
   const per = 10;

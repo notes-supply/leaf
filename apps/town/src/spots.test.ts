@@ -21,7 +21,6 @@ import {
   WORK_MS,
 } from "./spots.ts";
 
-/** Noon, by Leaf's clock. */
 const T0 = Date.UTC(2026, 10, 25, 12);
 const PLACES: readonly Stand[] = ["works", "table", "grove"];
 const id = (n: number): string => `7e570000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -45,7 +44,6 @@ describe("who has which spot", () => {
     const first = spots.place("works", [a]).get(a)?.n;
     for (const there of [[a, b], [a, b, c], [c, a], [d, a, c, b], [a]])
       expect(spots.place("works", there).get(a)?.n).toBe(first);
-    // Whoever stays keeps theirs whoever else is there.
     const many = spots.place("works", [a, b, c, d]);
     expect(spots.place("works", [d, b]).get(b)).toEqual(many.get(b));
   });
@@ -56,7 +54,6 @@ describe("who has which spot", () => {
       const taken = [...got.values()];
       expect(new Set(taken).size).toBe(taken.length);
       expect(got.size).toBe(Math.min(n, 14));
-      // Those laid by hand go first, and further ones in order.
       const out = taken.filter((k) => k >= 5).toSorted((x, y) => x - y);
       expect(out).toEqual(Array.from({ length: out.length }, (_, k) => 5 + k));
       if (n <= 5) expect(taken.every((k) => k < 5)).toBe(true);
@@ -72,12 +69,10 @@ describe("who has which spot", () => {
     const two = choose(12, laid, [a, b], new Map(), logs);
     expect([...two.values()].filter((n) => n < logs)).toHaveLength(logs);
     expect([...two.values()].every((n) => n < laid)).toBe(true);
-    // Somebody sitting on the log already: the first to come stands, and keeps their spot when the log is free again.
     const shut = new Set([0]);
     const standing = choose(12, laid, [a], new Map(), logs, shut).get(a);
     expect(standing).toBeGreaterThanOrEqual(logs);
     expect(choose(12, laid, [a], new Map([[a, standing ?? -1]]), logs).get(a)).toBe(standing);
-    // Whoever had the log keeps it.
     expect(choose(12, laid, [a], new Map([[a, 0]]), logs, shut).get(a)).toBe(0);
   });
 
@@ -119,7 +114,6 @@ describe("where the spots are", () => {
   });
 
   test("further out, a spot is on open ground, on nobody, and on or behind no thing standing, however many are wanted", () => {
-    // A bush and a cart where the Works' spots run out, a stall by the stump, and a tree by the stone.
     const things: Thing[] = [
       { box: { x: 380, y: 160, w: 30, h: 20 }, z: 180 },
       { box: { x: 430, y: 150, w: 12, h: 30 }, z: 180 },
@@ -138,7 +132,6 @@ describe("where the spots are", () => {
         expect(open(s)).toBe(true);
         for (const b of boxes[n] ?? []) {
           for (const t of things) {
-            // Not standing on its foot, nor behind it.
             expect(meet({ ...b, y: b.y + b.h - 4, h: 4 }, { ...t.box, y: t.z - 4, h: 5 })).toBe(false);
             if (t.z > b.y + b.h) expect(meet(b, t.box)).toBe(false);
           }
@@ -147,7 +140,6 @@ describe("where the spots are", () => {
           });
         }
       });
-      // A step out: each is near one laid by hand.
       for (const s of spots.slice(LAID[at].length))
         expect(Math.min(...LAID[at].map((l) => Math.hypot(s.x - l.x, s.y - l.y)))).toBeLessThanOrEqual(56);
     }
@@ -184,7 +176,6 @@ describe("what each is doing in their spot", () => {
       expect([p.x, p.y, p.seated, p.dozing]).toEqual([spot.x, spot.y, false, false]);
       const w = p.work;
       if (!w) throw new Error("not at work");
-      // The hammer is out only while the crate is on the ground; held, they turn to us or stay as they were.
       if (w.held) expect(w.hammer).toBeNull();
       expect([spot.dir, 0]).toContain(w.dir);
       seen.add(`${w.held ? "held" : "down"} ${w.hammer ?? "by"}`);
@@ -196,7 +187,6 @@ describe("what each is doing in their spot", () => {
       }
     }
     expect([...seen].toSorted()).toEqual(["down by", "down down", "down up", "held by"]);
-    // Six blows a round.
     expect(blows).toBe(12);
   });
 

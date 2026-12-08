@@ -153,11 +153,9 @@ describe("a scope", () => {
     expect(tab("quests")).toBe(quests);
     const news = tab("news");
     expect([quests.closed, news.closed]).toEqual([true, false]);
-    // Back to the first: not the scope it had, which closed as it left.
     const again = tab("quests");
     expect(again).not.toBe(quests);
     expect([news.closed, again.closed]).toEqual([true, false]);
-    // A thing is itself, not whatever looks like it.
     const card = { stack: ["plot:meadow"] };
     const entry = tab(card);
     expect(tab(card)).toBe(entry);

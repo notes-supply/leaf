@@ -20,7 +20,6 @@ import {
   stopFor,
 } from "./playback.ts";
 
-/** A party seated as a member would seat it: reach 1 in front, reach 2 behind them, the rest at the back. */
 function seated(kinds: readonly UnitKind[], stars: Stars = 1): ReturnType<typeof at>[] {
   const used = new Map<number, number>();
   return kinds.map((kind) => {
@@ -42,12 +41,10 @@ const setupOf = (
   sides: [partyOfFigures(seated(ours, stars)), partyOfFigures(seated(theirs, stars))],
 });
 
-/** Every figure, the banner's member, the forest's own and its bosses, in fights of eight against eight. */
 const SETUPS: readonly FightSetup[] = [
   setupOf(EVERYONES.slice(0, 8), EVERYONES.slice(8, 16), 1),
   setupOf(EVERYONES.slice(16, 24), EVERYONES.slice(0, 8), 2, 2),
   setupOf([...EVERYONES.slice(24), "banner-1", "glorp", "worm", "fogowl"], EVERYONES.slice(8, 16), 3, 2),
-  // Graid at five, falling and rising in true forms, and Seqwawa standing them back up.
   setupOf(["worm", "moth", "rock", "greg", "whitefox", "seqwawa"], EVERYONES.slice(18, 26), 5, 2),
   setupOf(
     EVERYONES.slice(8, 16),
@@ -62,7 +59,6 @@ const SETUPS: readonly FightSetup[] = [
   ),
 ];
 
-/** Plays a fight as the page does, a frame at a time, holding the clock on hard blows and falls; gives back what it showed and the lead-ins as they began, with the clock then. */
 function playAsThePage(
   setup: FightSetup,
   speed: Speed,
@@ -100,7 +96,6 @@ describe("the fight on the table", () => {
       expect(leads.length).toBeGreaterThan(50);
       for (const { lead, clock } of leads) {
         expect(lead.at - lead.from).toBe(Math.min(LOOK, leadOf(lead.ev, pb.ahead)));
-        // Begun within a frame of when it was due, before the step it leads into is shown.
         expect(clock - lead.from).toBeLessThan(1);
         expect(clock).toBeLessThan(lead.at);
       }
@@ -108,7 +103,6 @@ describe("the fight on the table", () => {
   });
 
   test("lunges in time for a blow to peak as its hit lands", () => {
-    // Two figures that touch from the start, so nothing keeps either busy before a blow.
     const setup = setupOf(["crab40"], ["rock"], 9);
     const { leads, shown } = playAsThePage(setup, 1);
     const swings = leads.filter((l) => l.lead.ev.t === "swing");
@@ -121,7 +115,6 @@ describe("the fight on the table", () => {
     const { leads } = playAsThePage(setup, 1);
     const casts = leads.filter((l) => l.lead.ev.t === "cast" && l.lead.ev.kind === "fogowl");
     const leaps = leads.filter((l) => l.lead.ev.t === "leap");
-    // One already beside the enemy furthest away swoops where it stands, without a leap.
     const paired = casts.flatMap(({ lead }) => {
       const owl = lead.ev.t === "cast" ? lead.ev.id : -1;
       const leap = leaps.find((l) => l.lead.at === lead.at && l.lead.ev.t === "leap" && l.lead.ev.id === owl);
@@ -129,7 +122,6 @@ describe("the fight on the table", () => {
     });
     expect(paired.length).toBeGreaterThan(0);
     for (const { cast, leap } of paired) {
-      // The wind-up comes first, then the leap, and both end as the ability goes off.
       expect(cast.from).toBeLessThan(leap.from);
       expect(leap.at - leap.from).toBe(LOOKS.fogowl?.leap ?? 0);
     }
@@ -156,7 +148,6 @@ describe("the hit-stop", () => {
     expect(pb.held).toBeCloseTo(stopFor("hard", 1));
     advance(pb, stopFor("hard", 1) / 2, 1);
     holdFor(pb, "fall", 1);
-    // A fall just after a hard hit: the two together hold for as long as a fall.
     expect(pb.held + stopFor("hard", 1) / 2).toBeCloseTo(stopFor("fall", 1));
     advance(pb, pb.held, 1);
     expect(pb.clock).toBeCloseTo(before);

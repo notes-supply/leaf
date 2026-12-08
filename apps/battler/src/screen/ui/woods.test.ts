@@ -17,7 +17,6 @@ afterEach(() => {
   restart();
 });
 
-/** A room of the Deep Woods (from 0) taken from the member, as their events give it. */
 const taken = (id: number, room: number, by: string): unknown => ({
   id,
   type: "held_taken",
@@ -36,12 +35,10 @@ const at: At = {
   depths: new Map(),
   span: "ever",
 };
-/** Lets every answer on its way land. */
 async function landed(): Promise<void> {
   // oxlint-disable-next-line no-await-in-loop -- one turn of the microtasks at a time
   for (let i = 0; i < 40; i++) await Promise.resolve();
 }
-/** The paths the page asked Leaf for, without the sign-in. */
 const asked = (): string[] => (world?.sent ?? []).map((s) => s.path).filter((p) => !p.startsWith("/v1/game/me"));
 
 describe("the news of a room taken", () => {
@@ -51,14 +48,12 @@ describe("the news of a room taken", () => {
     world = standin({ "GET /v1/me/events": (): Reply => ({ status: 200, body: events[whose.now] }) });
     const drawn: string[] = [];
     await readTaken("member-a", () => drawn.push("a"));
-    // Member b's only news is older than a's newest: kept under one name for the browser, it was never said.
     events.b = { events: [taken(3, 24, "Birchwood")] };
     whose.now = "b";
     woodsAway();
     await readTaken("member-b", () => drawn.push("b"));
     expect(drawn).toEqual(["a", "b"]);
     expect([world.store.map.get(seenKey("member-a")), world.store.map.get(seenKey("member-b"))]).toEqual(["7", "3"]);
-    // Read again, each from their own newest: nothing more is said.
     woodsAway();
     whose.now = "a";
     await readTaken("member-a", () => drawn.push("a"));
@@ -110,10 +105,8 @@ describe("the front page's minute", () => {
     readWoods(THE_DEEP_WOODS, at, () => drawn.push(1));
     frontShown(true);
     await landed();
-    // As it is drawn: the news, the rooms held and the board, each new.
     expect(drawn).toHaveLength(3);
     const first = asked().length;
-    // A minute on, all of it is asked for again; nothing changed, so nothing is drawn.
     jest.advanceTimersByTime(READ_EVERY_MS);
     await landed();
     expect(asked().slice(first).toSorted()).toEqual([
@@ -122,12 +115,10 @@ describe("the front page's minute", () => {
       `/v1/me/events?after=9`,
     ]);
     expect(drawn).toHaveLength(3);
-    // Another minute, and a room held now: drawn again, once.
     held.rooms = [22, 25];
     jest.advanceTimersByTime(READ_EVERY_MS);
     await landed();
     expect(drawn).toHaveLength(4);
-    // The front page has gone: nothing more is asked.
     frontShown(false);
     const before = asked().length;
     jest.advanceTimersByTime(READ_EVERY_MS * 3);

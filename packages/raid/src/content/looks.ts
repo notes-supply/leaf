@@ -1,18 +1,10 @@
-/**
- * How the table may look: the place it stands, a cloth under the board, a lantern over it, and the
- * figures' bases. They change nothing but the picture. The plain one of each kind is everybody's;
- * the rest are bought with Leaf (the table's `buyLook`).
- */
-
 import type { LeafFor } from "@sequoia-leaf/core";
 
 export interface LookSpec<Id extends string> {
   readonly id: Id;
   readonly name: string;
   readonly text: string;
-  /** What it costs in Leaf; 0 for the one everybody has. */
   readonly leaf: number;
-  /** Who may buy it. */
   readonly for: LeafFor;
 }
 
@@ -82,7 +74,6 @@ export const LOOK_TITLES: Readonly<Record<LookKind, string>> = {
   bases: "Under the figures",
 };
 
-/** The looks a member has: what is on the table now, and those bought (the free ones are never listed). */
 export interface Looks {
   place: PlaceId;
   cloth: ClothId;
@@ -100,23 +91,18 @@ export const newLooks = (): Looks => ({
 
 const idOf = <Id extends string>(list: readonly LookSpec<Id>[], v: unknown): Id | null =>
   list.find((l) => l.id === v)?.id ?? null;
-/** A look's name as one of its kind, or null if it is not one. */
 export const lookOf = (kind: LookKind, v: unknown): LookId | null => idOf(LOOKS[kind], v);
 export const isLookKind = (v: unknown): v is LookKind => LOOK_KINDS.some((kind) => kind === v);
-/** A look that is bought: one of any kind, other than the free one. */
 export const isBoughtLook = (v: unknown): v is LookId =>
   LOOK_KINDS.some((kind) => LOOKS[kind].some((l) => l.id === v && l.leaf > 0));
 
-/** Whether the member may use a look: it is free, or they have bought it. */
 export function owns(looks: Pick<Looks, "owned">, kind: LookKind, id: string): boolean {
   const spec = LOOKS[kind].find((l) => l.id === id);
   return spec !== undefined && (spec.leaf === 0 || looks.owned.includes(spec.id));
 }
 
-/** What is worn of a kind. */
 export const wornOf = (looks: Looks, kind: LookKind): LookId => looks[kind];
 
-/** The looks with one more put on, owned or not (trying it on); as they were if it is not one of that kind. */
 export function tryOn(looks: Looks, kind: LookKind, id: string): Looks {
   return {
     ...looks,
@@ -127,7 +113,6 @@ export function tryOn(looks: Looks, kind: LookKind, id: string): Looks {
   };
 }
 
-/** Puts a look on the table, if it is one of that kind the member may use; says whether it did. */
 export function wear(looks: Looks, kind: LookKind, id: string): boolean {
   if (!owns(looks, kind, id)) return false;
   Object.assign(looks, tryOn(looks, kind, id));
@@ -136,11 +121,6 @@ export function wear(looks: Looks, kind: LookKind, id: string): boolean {
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isLookId = (v: unknown): v is LookId => LOOK_KINDS.some((kind) => LOOKS[kind].some((l) => l.id === v));
-/**
- * Looks from plain data, or null if they are not a member's looks. A look bought that is free now
- * is no longer listed as bought, and one worn that is not the member's now is put away for the
- * plain one of its kind. Looks kept before the table had a place are in the clearing.
- */
 export function readLooks(v: unknown): Looks | null {
   if (!isRecord(v) || !Array.isArray(v.owned) || v.owned.length > 64) return null;
   const owned: LookId[] = [];

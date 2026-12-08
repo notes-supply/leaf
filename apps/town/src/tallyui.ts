@@ -1,14 +1,3 @@
-/**
- * The Tally's panel, where the town keeps count. The boards to choose from, by group, and the board
- * chosen, for this week or for all time, as Leaf works it out (`tally.ts` reads it): the top three
- * on the podium, each face as the town draws it on a plinth with their name and number, places 4 to
- * 10 under it, and the member's own place pinned at the foot when they are not in the top ten.
- * Choosing anybody shows their card (`person`). Where the panel is wide the boards are listed
- * beside the board; where it is narrow, "Boards" shows the list in the board's place. A board is
- * read when it is chosen and each minute while it stays open, and its podium rises as it comes,
- * with a note for each place, and the first time the member opens it, a fanfare for the first.
- */
-
 import {
   GROUP_NAMES,
   type Period,
@@ -44,32 +33,23 @@ import {
 } from "./tally.ts";
 import { plinth } from "./tallyart.ts";
 
-/** Whether this is the member's first time at the Tally: first place has a fanfare. */
 let firstTime = false;
-/** The board chosen and the span, while the page is open. */
 let chosen: TallyBoard = TALLY_BOARDS[0];
 let period: Period = "week";
-/** What Leaf answered for each board and span, and when, while the page is open (`tallyBoards`). */
 const answers = new Map<string, Answer>();
 
-/** The span a board is shown for: this week where it has one. */
 const spanOf = (b: TallyBoard): Period => (b.week ? period : "all");
 
-// ---------- people ----------
-
-/** Somebody's face as the town draws them: the member's own figure, anybody else's from their skin. */
 function faceOf(r: { readonly id: string; readonly name: string; readonly you: boolean }): HTMLCanvasElement {
   const own = r.you ? G.player?.body?.face : undefined;
   return own ?? faceFor(r.id, r.name, where().mode === "live");
 }
 
-/** Says who somebody is for their card, and makes `target` open it. */
 function personLink(target: HTMLElement, r: Row, face: HTMLCanvasElement): void {
   known({ id: r.id, name: r.name, line: r.guest ? "Guest" : (knownRanks.get(r.id) ?? ""), face });
   link(target, `person:${r.id}`, { side: true });
 }
 
-/** A score as its board writes it, Leaf and Coins with their mark. */
 function scoreOf(unit: TallyUnit, score: number): HTMLElement {
   const text = scoreText(unit, score);
   if (unit === "leaf") return amount("leaf", text);
@@ -77,16 +57,12 @@ function scoreOf(unit: TallyUnit, score: number): HTMLElement {
   return el("b", "k-name k-gold", { text });
 }
 
-/** A name, with "Guest" under it for a guest. A long name may break after an underscore before anywhere else. */
 function who(r: Row): HTMLElement {
   const parts = r.name.split(/(?<=_)/);
   const name = el("b", "k-name", {}, ...parts.flatMap((part, i) => (i === 0 ? [part] : [el("wbr"), part])));
   return el("span", "tally-who", {}, name, r.guest ? el("span", "k-s k-dim", { text: "Guest" }) : null);
 }
 
-// ---------- the board ----------
-
-/** One of the top three, on the plinth of their place; or the plinth alone, for nobody yet. */
 function spot(r: Row | undefined, at: 1 | 2 | 3, unit: TallyUnit): HTMLElement {
   const place = r === undefined ? at : r.place === 1 || r.place === 2 ? r.place : 3;
   const stand = el("div", `tally-spot p${at}`);
@@ -115,7 +91,6 @@ function spot(r: Row | undefined, at: 1 | 2 | 3, unit: TallyUnit): HTMLElement {
   return stand;
 }
 
-/** A place under the podium. */
 function line(r: Row, unit: TallyUnit, i: number): HTMLElement {
   const face = faceOf(r);
   const row = el(
@@ -132,7 +107,6 @@ function line(r: Row, unit: TallyUnit, i: number): HTMLElement {
   return row;
 }
 
-/** The member's own place, pinned at the foot of a board they are on but not in the top of. */
 function ownPlace(board: Board, unit: TallyUnit): HTMLElement | null {
   const me = member();
   const { own: place } = laidOut(board);
@@ -140,10 +114,6 @@ function ownPlace(board: Board, unit: TallyUnit): HTMLElement | null {
   return el("div", "tally-own", {}, line({ ...place, id: me.id, name: me.name, guest: me.guest, you: true }, unit, 0));
 }
 
-/**
- * Draws a board: the podium, the places under it and the member's own. A board just come rises;
- * gives back its notes, one a place.
- */
 function drawBoard(at: HTMLElement, board: Board, b: TallyBoard, rise: boolean): readonly Note[] {
   const { podium, rest } = laidOut(board);
   const stage = el(
@@ -156,7 +126,6 @@ function drawBoard(at: HTMLElement, board: Board, b: TallyBoard, rise: boolean):
   );
   const empty = podium.length === 0 ? el("div", "k-dim tally-empty", { text: "Nobody yet." }) : null;
   const rows = el("div", rise ? "tally-rows rise" : "tally-rows", {}, ...rest.map((r, i) => line(r, b.unit, i)));
-  // A guest is told nothing of a guild's board, which is for members.
   const canJoin = member()?.guest !== true || b.group !== "guild";
   const foot =
     board.you === null && podium.length > 0
@@ -166,7 +135,6 @@ function drawBoard(at: HTMLElement, board: Board, b: TallyBoard, rise: boolean):
       : ownPlace(board, b.unit);
   at.replaceChildren(stage, ...(empty ? [empty] : []), rows, ...(foot ? [foot] : []));
   if (!rise) return [];
-  // Third, second, then first: a note as each lands; the first board of the first visit, a fanfare.
   const fanfare = firstTime;
   firstTime = false;
   const notes: readonly Note[] = [
@@ -177,7 +145,6 @@ function drawBoard(at: HTMLElement, board: Board, b: TallyBoard, rise: boolean):
   return notes.slice(3 - Math.min(3, podium.length));
 }
 
-/** Draws what the panel shows of a board: while Leaf is asked, the podium bare and waiting; gives back the notes of a board rising. */
 function drawShown(at: HTMLElement, s: Shown): readonly Note[] {
   at.classList.toggle("k-wait", s.at === "asking");
   if (s.at === "board") return drawBoard(at, s.board, s.of, s.rise);
@@ -198,9 +165,6 @@ function drawShown(at: HTMLElement, s: Shown): readonly Note[] {
   return [];
 }
 
-// ---------- the panel ----------
-
-/** Fills the Tally's panel, for as long as `life` lasts; gives back how to keep it up to date. */
 export function tallyPanel(body: HTMLElement, life: Scope): () => void {
   firstTime = sawTally();
   const root = el("div", "tally");
@@ -225,7 +189,6 @@ export function tallyPanel(body: HTMLElement, life: Scope): () => void {
     },
     draw: (s) => drawShown(board, s),
   });
-  /** Shows the board chosen, for its span: marks it and its tab, names it, and draws it at once. */
   const show = (): void => {
     const b = chosen;
     const p = spanOf(b);

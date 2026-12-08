@@ -47,23 +47,19 @@ const at = (over: Partial<At> = {}): At => ({
   span: "ever",
   ...over,
 });
-/** What a mode's Set out sends Leaf off the wire, at a moment of the page. */
 const sent = (mode: Mode, here: At): ReturnType<typeof startOf> | null => {
   const way = mode.setOut?.(here);
   return way ? startOf(way) : null;
 };
 const WON: RoomRecord = { room: 0, kind: "trouble", result: "win", standing: [3, 0], boss: null };
-/** A run laid out, before its first room is fought or (`fought`) after it. */
 function laidOut(fought: boolean): RunView {
   const run = startRun(3, { era: LEGACY_ERA });
   return { ...run, record: fought ? [WON] : [] };
 }
-/** An endless run laid out one way, in a room (from 0), having fought its rooms before it or (`room` 0) none. */
 function endless(way: EndlessWay, room = 0): RunView {
   const run = startRun(3, { era: LEGACY_ERA, way: wayOn({ id: way }) });
   return { ...run, room, record: Array.from({ length: room }, (_, i) => ({ ...WON, room: i })) };
 }
-/** An almanac with the first trail cleared and room 15 reached on it, and room 4 on the second. */
 function walked(): Almanac {
   const a = newAlmanac();
   a.bosses[0] = ["bigcrab"];
@@ -187,7 +183,6 @@ describe("the endless ways", () => {
       off: false,
       line: "A new raid ends your raid in The Deep Woods.",
     });
-    // The run in hand is never touched by an endless run, nor the endless run by a trail's.
     expect(footOf(THE_WILDS, at({ run: laidOut(true) })).line).toBeNull();
     expect(footOf(THE_TRAILS, at({ endless: endless("wilds", 2) })).line).toBeNull();
   });
@@ -207,7 +202,6 @@ describe("the endless ways", () => {
       [2, "Quillfeather", "Room 23", true],
     ]);
     expect(listed(shown, 1).under).toEqual({ place: 2, name: "Quillfeather", value: "Room 23", you: true });
-    // This week's board is another, and before Leaf has given it, the week's deepest the table keeps.
     const week = at({
       depths: new Map([["wilds:ever", board]]),
       span: "week",
@@ -219,7 +213,6 @@ describe("the endless ways", () => {
       rows: [],
       you: { place: null, name: "You", value: "Room 18", you: true },
     });
-    // The Deep Woods' board is this week's, whichever of the Wilds' is chosen.
     const deep = THE_DEEP_WOODS.board(at({ depths: new Map([["deep:week", board]]), span: "ever" }));
     expect([deep.title, deep.rows.length]).toEqual(["Deepest this week", 2]);
     expect(THE_DEEP_WOODS.board(at())).toEqual({

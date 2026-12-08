@@ -1,9 +1,3 @@
-/**
- * The two papers a live table lays over itself: going out (the place, the Coins paid, and watching
- * on or leaving) and the end (every place, the Coins paid, and back to the front page). What the
- * member was paid is the run's own payout (`payout`), as Leaf pays a seat; Leaf pays it within what
- * the member may still earn, and should the purse have grown by less, the paper says so.
- */
 import { amount, el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { payout, type RunView, summariseRun } from "@sequoia-leaf/raid";
 import type { SittingView } from "@sequoia-leaf/raid/sitting/view.ts";
@@ -14,9 +8,7 @@ import { pic } from "../ui/cards.ts";
 import { ordinal, placeText, seatName } from "./reads.ts";
 
 export interface PanelAsks {
-  /** Stays at the table to watch. */
   watch: () => void;
-  /** Back to the front page, done with the table. */
   done: () => void;
 }
 
@@ -32,7 +24,6 @@ export function buildPanels(asks: PanelAsks): void {
   document.body.append(P.box);
 }
 
-/** The Coins a run's seat is paid, as the rules count them; and, when the purse grew by less (`gained`), what it took. */
 function coinsOf(run: RunView | null, gained: number | null): HTMLElement[] {
   if (!run) return [];
   const coins = payout(summariseRun(run)).coins;
@@ -62,7 +53,6 @@ function show(node: HTMLElement, up: "out" | "end"): void {
   P.box.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
 }
 
-/** Going out: the place, the Coins, and watching on or leaving. */
 export function showOut(view: SittingView, gained: number | null): void {
   const mine = view.you === null ? null : view.seats[view.you];
   if (!mine || mine.place === null) return;
@@ -100,7 +90,6 @@ export function showOut(view: SittingView, gained: number | null): void {
   );
 }
 
-/** The end: every seat by its place (the member's own lit), the Coins, and back to the front page. */
 export function showEnd(view: SittingView, gained: number | null): void {
   const mine = view.you === null ? null : view.seats[view.you];
   const places = view.seats
@@ -141,7 +130,6 @@ export function showEnd(view: SittingView, gained: number | null): void {
   );
 }
 
-/** Which paper is up, if one is. */
 export const paperUp = (): "out" | "end" | null => P.up;
 export function hidePaper(): void {
   P.up = null;

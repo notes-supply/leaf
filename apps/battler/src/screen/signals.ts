@@ -1,17 +1,4 @@
-/**
- * Small happenings on the table that more than one part of the screen cares about: an acorn
- * landing in the purse, a star popping, a trait switching on. Whoever makes one happen says so
- * here, and whoever wants to answer listens, so the parts need not know each other.
- */
-export type Signal =
-  /** An acorn has landed in the purse. */
-  | "acorn"
-  /** Three became one; the number is the stars it now has. */
-  | "merged"
-  /** The fight on the table has finished playing. */
-  | "fought"
-  /** The takings have been counted out. */
-  | "counted";
+export type Signal = "acorn" | "merged" | "fought" | "counted";
 
 const heard = new Map<Signal, ((n: number) => void)[]>();
 

@@ -7,7 +7,6 @@ import { pageScopes, TAKEN } from "./scope.ts";
 import { aPage } from "./standin.ts";
 import { must } from "./util.ts";
 
-/** A thing on the page: its own style or script (`own`), or anything else, by address. */
 class Asset extends EventTarget {
   readonly url: string;
   readonly own: boolean;
@@ -21,7 +20,6 @@ class Asset extends EventTarget {
 const CSS = "https://leaf.test/play/battler/index-aaaa1111.css";
 const JS = "https://leaf.test/play/battler/index-bbbb2222.js";
 
-/** A page of styles and a script on a stand-in browser, whose tab is `tab`, and what the guard did to it. */
 function page(tab: Map<string, string> | null, assets = [CSS, JS], empty: readonly string[] = []) {
   const events = new EventTarget();
   const did: string[] = [];
@@ -51,7 +49,6 @@ function page(tab: Map<string, string> | null, assets = [CSS, JS], empty: readon
   return { events, did, sent, stop };
 }
 
-/** A failed load as the browser tells the window of it: an `error` whose target is the element, heard on the way down (it does not bubble). */
 function failAt(events: EventTarget, asset: Asset): void {
   const e = new Event("error");
   Object.defineProperty(e, "target", { value: asset });
@@ -128,7 +125,6 @@ describe("a page whose own styles or script do not load", () => {
   });
 });
 
-/** Stands in for the browser's frames and size watchers, run by hand: `frame` draws what is asked for, `resize` tells every watcher still on. */
 function aBrowser() {
   const frames = new Map<number, (t: number) => void>();
   const watchers = new Set<{ fn: () => void; on: boolean }>();
@@ -169,13 +165,11 @@ describe("a page the guard takes over", () => {
     ["to load it again", new Map<string, string>()],
   ] as const) {
     test(`${what}, stops everything the page opened first: nothing of it runs against the page after`, async () => {
-      // The page first, then this test's own browser: its size watchers, which count, over the page's.
       const shown = aPage();
       const browser = aBrowser();
       try {
         const p = page(tab);
         const life = pageScopes(p.events)();
-        /** The page's own parts, gone once the guard has put its line in place of the page or loaded it again. */
         const top = (): object | null => (p.did.some((d) => d.startsWith("show") || d === "reload") ? null : {});
         const ran: string[] = [];
         const errors: unknown[] = [];

@@ -49,12 +49,9 @@ import {
 } from "./sitting.ts";
 import { predict, sittingView } from "./view.ts";
 
-// ---------- a sitting to test with ----------
-
 const HANDLES = ["Mossback", "Sootpaw", "Embertoe", "Quillfeather", "Fernwhistle", "Wrenly", "Pipwick", "Tindra"];
 const member = (n: number): Member => ({ id: `leaf-${n}`, name: HANDLES[n] ?? `Guest ${n}` });
 const call = (now: number, seed: number, n = 0): Call => ({ now, seed, player: member(n) });
-/** The moment the sittings here start, and one long after any of them is over. */
 const START = 10_000;
 const FAR = START + 3 * 60 * 60_000;
 
@@ -68,17 +65,14 @@ const seat = (t: Sitting, n: number): Seat => {
   if (!found) throw new Error(`no seat ${n}`);
   return found;
 };
-/** The moment the stage a sitting stands at ends. */
 const deadline = (t: Sitting): number => (t.stage.at === "over" ? t.stage.ended : t.stage.until);
 
-/** A sitting started with this many members in its first seats, and regulars in the rest; with none, eight regulars. */
 function started(seed: number, members: number): Sitting {
   let t = openSitting(call(0, seed));
   if (members === 0 && t.stage.at === "open") t.stage.sat = [];
   for (let n = 1; n < members; n++) t = must(command(t, { do: "sit" }, call(n, seed + n, n)));
   return members === CHAIRS ? t : must(command(t, { do: "start" }, call(START, seed * 31)));
 }
-/** A sitting brought on, deadline by deadline, until it is where a test wants it; with `plans`, its members planning each room as the bot does. */
 function until(t: Sitting, there: (t: Sitting) => boolean, plans = false): Sitting {
   let now = t;
   for (let guard = 0; guard < 400 && !there(now); guard++) {
@@ -91,14 +85,12 @@ function until(t: Sitting, there: (t: Sitting) => boolean, plans = false): Sitti
 const planning = (room: number) => (t: Sitting) => t.stage.at === "plan" && t.room === room;
 const fighting = (room: number) => (t: Sitting) => t.stage.at === "fight" && t.room === room;
 
-/** A sitting whose members in have each planned the room as the bot does, as if by their own commands. */
 function planned(t: Sitting): Sitting {
   if (t.stage.at !== "plan") return t;
   const next = structuredClone(t);
   for (const { who, run } of seatsIn(next)) if (who.is === "member") planRoom(run, SENSIBLE);
   return next;
 }
-/** A whole sitting of eight members who plan as the bot does: every stage it stood at, in order, the last one over. */
 function wholeSitting(seed: number): Sitting[] {
   const stages = [started(seed, CHAIRS)];
   for (let guard = 0; guard < 600; guard++) {
@@ -110,16 +102,10 @@ function wholeSitting(seed: number): Sitting[] {
   return stages;
 }
 const SITTINGS = [11, 12, 13].map(wholeSitting);
-/** Each stage of those sittings with the one its deadline makes, before anybody plans in it. */
 const STEPS = SITTINGS.flatMap((stages) =>
   stages.slice(0, -1).map((before): [Sitting, Sitting] => [before, advance(before, deadline(before))]),
 );
 
-/**
- * What not winning a fight in a sitting's room costs, as Teamfight Tactics charges it (patch 16.1):
- * its stage's damage, a wing of five rooms a stage from stage 1, and 1 for each enemy still
- * standing, lost or drawn alike; Warm Blanket 1 less; never below 1.
- */
 const TFT_STAGES = [0, 2, 6, 7, 10, 12, 17, 150];
 function costOf(run: Run, outcome: FightSummary, room: number): number {
   if (outcome.result === "win") return 0;
@@ -128,7 +114,6 @@ function costOf(run: Run, outcome: FightSummary, room: number): number {
   return Math.max(1, stage + outcome.standing[1] - less);
 }
 
-/** Brought to the end through the moments `step` gives. */
 function through(t: Sitting, step: (now: number) => number): Sitting {
   let at = t;
   for (let now = START; now < FAR && at.stage.at !== "over"; now = step(now)) at = advance(at, now);
@@ -141,7 +126,6 @@ interface Sent {
   who: number;
   c: SittingCommand;
 }
-/** What a member would send at a moment: a figure from the ring, the bot's plan for the room, and now and then something refused. */
 function wishes(seen: Sitting, who: number, members: number, dice: Stream): SittingCommand[] {
   const mine = seat(seen, who);
   if (mine.place !== null) return below(dice, 9) === 0 ? [{ do: "buy", offer: 0 }] : [];
@@ -150,18 +134,15 @@ function wishes(seen: Sitting, who: number, members: number, dice: Stream): Sitt
   if (seen.stage.at === "fight") return [below(dice, 5) === 0 ? { do: "rustle" } : { do: "watched", room: seen.room }];
   const view = viewWith(runView(mine.run));
   const plan = planCommands(view, SENSIBLE).flatMap((c) => readCommand(c) ?? []);
-  // Ready when done planning, now and then not after all.
   const ready: SittingCommand = { do: "ready", on: below(dice, 4) > 0, room: seen.room };
   return below(dice, 6) === 0 ? [...plan, { do: "rustle" }] : [...plan, ready];
 }
-/** A sitting played by its members' commands, each at a moment: what was sent, how each was answered, and the end. */
 function played(seed: number, members: number): { sent: Sent[]; codes: string[]; end: Sitting } {
   let t = started(seed, members);
   const dice: Stream = { rng: mix(seed, 77) };
   const sent: Sent[] = [];
   const codes: string[] = [];
   for (let now = START + 500; now < FAR; now += 700 + below(dice, 6000)) {
-    // Only looked at: the sitting itself moves on by the commands alone, over many deadlines at once.
     const seen = advance(t, now);
     if (seen.stage.at === "over") break;
     for (let who = 0; who < members; who++) {
@@ -177,7 +158,6 @@ function played(seed: number, members: number): { sent: Sent[]; codes: string[];
   return { sent, codes, end: advance(t, FAR) };
 }
 const playedSittings = new Map<string, ReturnType<typeof played>>();
-/** `played`, once for each seed and number of members. */
 const playedOnce = (seed: number, members: number): ReturnType<typeof played> => {
   const key = `${seed} ${members}`;
   const known = playedSittings.get(key);
@@ -186,7 +166,6 @@ const playedOnce = (seed: number, members: number): ReturnType<typeof played> =>
   playedSittings.set(key, made);
   return made;
 };
-/** The same commands at the same moments, the sitting brought on through the moments `step` gives between them. */
 function again(seed: number, members: number, sent: Sent[], step: (now: number) => number): [string[], Sitting] {
   let t = started(seed, members);
   let now = START;
@@ -200,15 +179,11 @@ function again(seed: number, members: number, sent: Sent[], step: (now: number) 
   return [codes, advance(t, FAR)];
 }
 const places = (t: Sitting): number[] => t.seats.map((s) => s.place ?? 0).toSorted((a, b) => a - b);
-/** For a value a test needs there: its absence fails the test. */
 const bad = (): never => {
   throw new Error("missing");
 };
 
-// ---------- to a moment ----------
-
 describe("bringing a sitting to a moment", () => {
-  // A sitting to a test: a test's work, not the machine's load, keeps it inside its time.
   test.each([
     [1, 8],
     [2, 8],
@@ -232,13 +207,10 @@ describe("bringing a sitting to a moment", () => {
     const t = started(7, 2);
     const kept = encodeSitting(t);
     expect(advance(t, deadline(t) - 1)).toBe(t);
-    // At it the members' time is up, and the regulars are let in.
     expect(advance(t, deadline(t)).stage).toMatchObject({ at: "carousel", open: CHAIRS });
     expect(encodeSitting(t)).toBe(kept);
   });
 
-  // Each sitting played once (`playedOnce`), and brought on again two ways, a way to a test: a
-  // test's work, not the machine's load, keeps it inside its time.
   const SEEDS = [
     [21, 3],
     [22, 2],
@@ -247,7 +219,6 @@ describe("bringing a sitting to a moment", () => {
   test.each(SEEDS)("played by its members' commands (seed %d, %d members)", (seed, members) => {
     const { sent, codes, end } = playedOnce(seed, members);
     expect(end.stage.at).toBe("over");
-    // The members played: they bought, picked, said they were ready and had watched, were refused, and one left.
     expect(codes.filter((code) => code === "ok").length).toBeGreaterThan(40);
     expect(new Set(codes).size).toBeGreaterThan(2);
     expect(sent.some((entry) => entry.c.do === "leave")).toBe(true);
@@ -275,9 +246,6 @@ describe("bringing a sitting to a moment", () => {
   );
 });
 
-// ---------- the end ----------
-
-/** A room as a run's record keeps it. */
 const roomFought = (room: number, kind: RoomRecord["kind"], result: RoomRecord["result"]): RoomRecord => ({
   room,
   kind,
@@ -287,7 +255,6 @@ const roomFought = (room: number, kind: RoomRecord["kind"], result: RoomRecord["
 });
 
 describe("how a sitting ends", () => {
-  // A sitting to a test, thirty of them: a test's work, not the machine's load, keeps it inside its time.
   test.each(Array.from({ length: 30 }, (_, k) => 100 + k))(
     "every sitting of regulars ends, with one winner and every place given once (seed %d)",
     (seed) => {
@@ -312,14 +279,12 @@ describe("how a sitting ends", () => {
   test("who goes out in the same room is placed by the resolve they had before it, then by seat, below everyone still in", () => {
     let together = 0;
     for (const [before, after] of STEPS) {
-      // Out is at 0 resolve: the one seat left in when the sitting ends is placed first, and is not out.
       const out = before.seats.flatMap((s, i) =>
         s.place === null && seat(after, i).place !== null && seat(after, i).run.resolve === 0 ? [i] : [],
       );
       if (before.stage.at !== "fight" || out.length === 0) continue;
       const order = out.toSorted((a, b) => seat(before, b).run.resolve - seat(before, a).run.resolve || a - b);
       const placed = order.map((i) => seat(after, i).place);
-      // Those out fill the places below everyone in before the room who is not: all of them, if nobody is.
       const first = seatsIn(before).length - out.length + 1;
       expect(placed).toEqual(order.map((_, i) => first + i));
       if (out.length > 1) together++;
@@ -335,7 +300,6 @@ describe("how a sitting ends", () => {
       for (const s of seatsIn(after)) expect(picksOf(s.run)).toEqual([]);
       for (const s of after.seats) if (s.run.record.length > ROOM_COUNT) expect(s.run.record.at(-1)?.kind).toBe("spar");
     }
-    // A room won past the fifteenth clears nothing: the last room lost and then a win after it is not the last room cleared.
     const { run } = seat(started(5, 0), 0);
     run.record = [
       roomFought(ROOM_COUNT - 2, "spar", "win"),
@@ -343,7 +307,6 @@ describe("how a sitting ends", () => {
       roomFought(ROOM_COUNT - 1, "spar", "win"),
     ];
     expect(summariseRun(run).cleared).toBe(1);
-    // Every room's cost, the fifteen and those after: the stage's damage and 1 for each enemy left.
     for (const [before, after] of STEPS.filter(([b]) => b.stage.at === "fight")) {
       before.seats.forEach((s, i) => {
         const fought = foughtOf(s.run);
@@ -363,8 +326,6 @@ describe("how a sitting ends", () => {
   });
 });
 
-// ---------- sparring ----------
-
 describe("a sparring room", () => {
   test("a pair's fight is one fight: the same setup in both runs, and opposite results", () => {
     let pairs = 0;
@@ -378,12 +339,10 @@ describe("a sparring room", () => {
           expect(home.setup.sides).toEqual([seat(t, a).shown, seat(t, b).shown]);
           expect(home.outcome).toEqual(resolveFight(home.setup));
           expect(away.outcome).toEqual(sided(home.outcome, 1));
-          // Who is left standing changes places too, so each run is charged for the other side's.
           expect(away.outcome.standing).toEqual([home.outcome.standing[1], home.outcome.standing[0]]);
           expect([home.outcome.result, away.outcome.result].toSorted()).toEqual(
             home.outcome.result === "draw" ? ["draw", "draw"] : ["loss", "win"],
           );
-          // The page of each knows its side, and that the fight plays as it was kept.
           expect(sideOf(home.setup, seat(t, a).who)).toBe(0);
           expect(sideOf(away.setup, seat(t, b).who)).toBe(1);
           expect(playsAsKept({ setup: away.setup, outcome: sided(away.outcome, 1) })).toBe(true);
@@ -398,7 +357,6 @@ describe("a sparring room", () => {
   test("a draw costs both", () => {
     const t = structuredClone(until(started(41, 8), planning(2)));
     const [a, b] = t.pairs[0] ?? [0, 1];
-    // Two rocks and no boons, none to pick either: neither attacks, and dusk takes both in the same step.
     for (const s of [seat(t, a), seat(t, b)]) {
       s.run.boons = [];
       s.run.stage = { phase: "plan", picks: [] };
@@ -415,7 +373,6 @@ describe("a sparring room", () => {
       expect(seat(after, i).run.resolve).toBe(
         run.resolve - costOf(run, { ...resolveFight(foughtOf(run)?.setup ?? bad()), result: "draw" }, 2),
       );
-      // Both lose it, as in TFT: dusk took both rocks, so nobody is left across, and in stage 1 it costs the least, 1.
       expect(foughtOf(run)?.outcome.standing).toEqual([0, 0]);
       expect(run.resolve - seat(after, i).run.resolve).toBe(1);
     }
@@ -432,7 +389,6 @@ describe("a sparring room", () => {
     const fought = foughtOf(seat(t, odd).run);
     expect(fought?.setup.sides).toEqual([seat(t, odd).shown, seat(t, copied).shown]);
     expect(sideOf(fought?.setup ?? bad(), seat(t, odd).who)).toBe(0);
-    // The seat copied fights its own pair's fight, and is paid for that one alone.
     const theirs = foughtOf(seat(t, copied).run);
     const pair = facing(t, copied) ?? -1;
     expect(theirs?.setup).toEqual(foughtOf(seat(t, pair).run)?.setup ?? bad());
@@ -470,7 +426,6 @@ describe("a sparring room", () => {
       }
     }
     expect(rooms).toBeGreaterThan(20);
-    // With two left there is one pairing, and it is drawn again.
     expect(twos).toBeGreaterThan(0);
   });
 
@@ -493,9 +448,6 @@ describe("a sparring room", () => {
   });
 });
 
-// ---------- the carousel ----------
-
-/** A figure, or its price, and what it held: the Tongs one held are on the rack beside it. */
 const held = (run: Run): number => pieces(run).length + run.acorns + rackSize(run.rack) - countOn(run.rack, "tongs");
 
 describe("the carousel", () => {
@@ -506,23 +458,19 @@ describe("the carousel", () => {
     expect(t.stage.ends).toBe(START + CLOCK.together);
     expect(t.stage.ring.map((offer) => figureIn(CAT, offer.kind).tier)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1]);
     expect(t.stage.open).toBe(3);
-    // The regulars wait for the members: the whole ring is there to choose from.
     expect(t.stage.ring.every((offer) => offer.by === null)).toBe(true);
     const free = t.stage.ring.findIndex((offer) => offer.by === null);
     const wanted = t.stage.ring[free];
     const took = must(command(t, { do: "pick", offer: free }, call(START + 1000, 3, 1)));
     const { run } = seat(took, 1);
-    // The figure holds its component; the Tongs go to the rack instead.
     const holds = wanted?.item === "tongs" ? [] : [wanted?.item ?? "thorn"];
     expect(pieces(run).map((p) => [p.kind, p.items])).toEqual([[wanted?.kind ?? "greg", holds]]);
     expect(run.rack).toEqual(wanted?.item === "tongs" ? { tongs: 1 } : {});
     expect(fielded(run)).toBe(1);
     expect(picksOf(run)).toEqual([]);
-    // A taken figure is refused to the next, and nobody takes two.
     expect(codeOf(command(took, { do: "pick", offer: free }, call(START + 2000, 4, 2)))).toBe("taken");
     expect(codeOf(command(took, { do: "pick", offer: free + 1 }, call(START + 2000, 4, 1)))).toBe("picked");
     expect(codeOf(command(took, { do: "pick", offer: 40 }, call(START + 2000, 4, 2)))).toBe("not_in_ring");
-    // The dice for the late: whoever took none gets one of what is left, and the room is laid out.
     const after = until(took, (s) => s.stage.at === "plan");
     expect(after.stage).toEqual({ at: "plan", until: deadline(took) + 6 * CLOCK.take + CLOCK.plan, ready: [] });
     for (const s of after.seats) expect(pieces(s.run).length).toBe(1);
@@ -546,7 +494,6 @@ describe("the carousel", () => {
           .map((s) => t.seats.indexOf(s))
           .toSorted((a, b) => seat(t, a).run.resolve - seat(t, b).run.resolve || a - b),
       );
-      // A pair every 5 seconds, 8 seconds for the last pair, and its takes seen a take's length longer.
       const waits: number[] = [];
       const opened: number[] = [];
       for (let at = laid; stages[at]?.stage.at === "carousel"; at++) {
@@ -561,7 +508,6 @@ describe("the carousel", () => {
         turns.length,
       ]);
       expect(waits).toEqual([...Array.from({ length: pairsIn - 1 }, () => CLOCK.pair), CLOCK.last, CLOCK.take]);
-      // Whose turn has not opened is refused; whose has may take.
       const late = turns.at(-1) ?? 0;
       const early = turns[0] ?? 0;
       const free = ring.findIndex((offer) => offer.by === null);
@@ -571,7 +517,6 @@ describe("the carousel", () => {
       const took = must(command(t, { do: "pick", offer: free }, call(deadline(before) + 1, 1, early)));
       if (took.stage.at !== "carousel") throw new Error("the carousel ended");
       expect(took.stage.ring[free]?.by).toBe(early);
-      // At the end everyone in has taken one, each a different one.
       const over = stages.find((s, i) => i > laid && s.stage.at === "plan");
       const last = stages[stages.indexOf(over ?? t) - 1];
       if (last?.stage.at !== "carousel" || !over) throw new Error("no end");
@@ -593,7 +538,6 @@ describe("the carousel", () => {
   test("everyone in gets one figure of a carousel, the late by the dice as their turn's time is up", () => {
     const t = until(started(52, 8), (s) => s.stage.at === "carousel" && s.room === 5);
     const counts = t.seats.map((s) => held(s.run));
-    // Nobody chooses: as each pair's time is up the pair gets one each by the dice, and the next is let in.
     let after = t;
     while (after.stage.at === "carousel") {
       const was = after.stage;
@@ -621,13 +565,11 @@ describe("the carousel", () => {
     for (const kind of kinds.slice(0, ECONOMY.bench)) join(run, kind, "bark");
     expect(run.bench.every((p) => p !== null)).toBe(true);
     expect(run.bench.map((p) => p?.items)).toEqual(run.bench.map(() => ["bark"]));
-    // No three to make: its price in acorns, its component to the item bench.
     const acorns = run.acorns;
     expect(join(run, "greg", "plume")).toEqual([]);
     expect(pieces(run).length).toBe(1 + ECONOMY.bench);
     expect(run.acorns).toBe(acorns + figureIn(CAT, "greg").tier);
     expect(run.rack).toEqual({ plume: 1 });
-    // The third of a kind joins the two there, with what it held.
     const notes = join(run, twin, "thorn");
     expect(notes.map((note) => note.t)).toEqual(["merged"]);
     expect(
@@ -639,22 +581,11 @@ describe("the carousel", () => {
   });
 });
 
-// ---------- early ends ----------
-
-/** The places of the ring nobody has taken. */
 const free = (t: Sitting): number[] =>
   t.stage.at === "carousel" ? t.stage.ring.flatMap((offer, i) => (offer.by === null ? [i] : [])) : [];
-/** Whether a seat of the sittings `carouselPlayed` plays is a member's: the first two. */
 const isMember = (n: number): boolean => n < 2;
-/** Who took which place of the ring, by place. */
 const takers = (t: Sitting): (number | null)[] => (t.stage.at === "carousel" ? t.stage.ring.map((o) => o.by) : []);
 
-/**
- * The carousel after the first boss of a sitting of two members and six regulars (`seed`), the
- * members planning as the bot does: played with each member taking the first figure left `wait` ms
- * after their turn opens (never, for `Infinity`). The moment each seat's turn opened and it took,
- * the turns, the sitting after it, and the room it leads to.
- */
 function carouselPlayed(seed: number, wait: number) {
   const before = until(started(seed, 2), (s) => s.stage.at === "fight" && BOSS_ROOMS[0] === s.room, true);
   const laid = deadline(before);
@@ -679,7 +610,6 @@ function carouselPlayed(seed: number, wait: number) {
       took.set(who, at);
       note(at);
     } else {
-      // Whoever's turn is up is given one at the turn's end: noted with the moment it happened.
       const next = stage.until;
       t = advance(t, next);
       note(next);
@@ -696,7 +626,6 @@ describe("a stage ends as soon as nobody has anything left to do", () => {
     for (const [n, at] of [START + 1000, START + 1500, START + 2000].entries()) {
       t = must(command(t, { do: "pick", offer: free(t)[0] ?? 0 }, call(at, 20 + n, n)));
     }
-    // The last member's take ends the members' turn at once: the regulars are let in.
     expect(t.stage).toMatchObject({ at: "carousel", open: CHAIRS, until: START + 2000 + CLOCK.take });
     const moments: number[] = [];
     while (t.stage.at === "carousel") {
@@ -705,7 +634,6 @@ describe("a stage ends as soon as nobody has anything left to do", () => {
       t = advance(t, deadline(t));
       if (t.stage.at === "carousel") expect(takers(t).filter((by) => by !== null).length).toBe(before + 1);
     }
-    // Five regulars a take's length apart, and the last take seen as long again.
     expect(moments).toEqual([1, 2, 3, 4, 5, 6].map((k) => START + 2000 + k * CLOCK.take));
     expect(t.stage).toEqual({ at: "plan", until: START + 2000 + 6 * CLOCK.take + CLOCK.plan, ready: [] });
     for (const s of t.seats) expect(pieces(s.run).length).toBe(1);
@@ -717,11 +645,9 @@ describe("a stage ends as soon as nobody has anything left to do", () => {
       const group = turns.slice(g, g + 2);
       const from = opened.get(group[0] ?? -1) ?? bad();
       for (const n of group) expect(opened.get(n)).toBe(from);
-      // Each regular a moment after the turn opens, the second as long again; a member when they take.
       const regulars = group.filter((n) => !isMember(n));
       regulars.forEach((n, k) => expect(took.get(n)).toBe(from + (k + 1) * CLOCK.take));
       for (const n of group.filter(isMember)) expect(took.get(n)).toBe(from + 1500);
-      // The next pair is let in the moment this one has both taken.
       const done = Math.max(...group.map((n) => took.get(n) ?? bad()));
       const next = turns[g + 2];
       if (next !== undefined) expect(opened.get(next)).toBe(done);
@@ -739,14 +665,12 @@ describe("a stage ends as soon as nobody has anything left to do", () => {
     expect(s.stage).toEqual({ at: "plan", until: end, ready: [0, 1] });
     s = after(s, 1, false, 200);
     expect(s.stage).toEqual({ at: "plan", until: end, ready: [0] });
-    // The last one ready: the boards lock then, as they would have at the deadline.
     const locked = after(after(s, 2, true, 300), 1, true, 400);
     const late = advance(after(after(s, 2, true, 300), 1, false, 400), end);
     expect(locked.stage).toMatchObject({ at: "fight", done: [] });
     expect(late.stage).toMatchObject({ at: "fight", done: [] });
     expect(deadline(locked) - at(400)).toBe(deadline(late) - end);
     expect(locked.seats.map((x) => x.shown)).toEqual(late.seats.map((x) => x.shown));
-    // One not ready leaves: those left are all ready, and planning ends as they go.
     const leaves = (ready: boolean) => must(command(after(s, 2, ready, 300), { do: "leave" }, call(at(500), 7, 1)));
     const left = leaves(true);
     const leftLate = advance(leaves(false), end);
@@ -762,7 +686,6 @@ describe("a stage ends as soon as nobody has anything left to do", () => {
     const one = said(t, 1, 0);
     expect(one.stage).toEqual({ at: "fight", until: end, done: [1] });
     expect(said(one, 1, 100).stage).toEqual(one.stage);
-    // The second: the takings then, and the next room laid out, as at the deadline.
     const both = said(one, 0, 200);
     const late = advance(t, end);
     if (late.stage.at !== "plan") throw new Error("not planning after the fights");
@@ -796,7 +719,6 @@ describe("a stage ends as soon as nobody has anything left to do", () => {
     const room0 = planned(until(started(59, 1), planning(0)));
     const room1 = planned(until(room0, planning(1), true));
     const now = deadline(room1) - 10_000;
-    // A Ready sent while planning room 0, arriving (a retry, say) while room 1 is planned.
     const late = command(room1, readCommand({ do: "ready", on: true, room: 0 }) ?? bad(), call(now, 1));
     expect(codeOf(late)).toBe("moved_on");
     expect(late.sitting.stage).toEqual(room1.stage);
@@ -807,7 +729,6 @@ describe("a stage ends as soon as nobody has anything left to do", () => {
     const watchedLate = command(fight1, readCommand({ do: "watched", room: 0 }) ?? bad(), call(deadline(room1) + 1, 2));
     expect(codeOf(watchedLate)).toBe("moved_on");
     expect(watchedLate.sitting.stage).toEqual(fight1.stage);
-    // Each read off the wire with its room; without one, it is no command.
     expect(readCommand({ do: "ready", on: true })).toBeNull();
     expect(readCommand({ do: "watched" })).toBeNull();
   });
@@ -820,7 +741,6 @@ describe("a stage ends as soon as nobody has anything left to do", () => {
       before = t;
       t = advance(t, deadline(t));
     }
-    // The last stage of the carousel any page can read has every seat's take in it.
     if (before.stage.at !== "carousel") throw new Error("no carousel");
     expect(waitingOn(before)).toEqual([]);
     expect(before.stage.ring.filter((o) => o.by !== null).length).toBe(CHAIRS);
@@ -828,7 +748,6 @@ describe("a stage ends as soon as nobody has anything left to do", () => {
   });
 
   test("a turn with nobody in it still in is skipped at once, not waited out", () => {
-    // A carousel with a later pair of two regulars that has a pair after it: the first seed that lays one out.
     const laid = [55, 56, 57, 58, 59, 60, 61, 62, 63, 64].flatMap((seed) => {
       const before = until(started(seed, 2), (x) => x.stage.at === "fight" && BOSS_ROOMS[0] === x.room, true);
       const at = structuredClone(advance(before, deadline(before)));
@@ -841,7 +760,6 @@ describe("a stage ends as soon as nobody has anything left to do", () => {
     const pair = laid?.pair ?? bad();
     if (t.stage.at !== "carousel") throw new Error("no carousel");
     const { turns } = t.stage;
-    // That pair, both gone out since the carousel was laid out.
     turns.slice(pair, pair + 2).forEach((n, k) => {
       const gone = seat(t, n);
       gone.place = CHAIRS - k;
@@ -855,7 +773,6 @@ describe("a stage ends as soon as nobody has anything left to do", () => {
           ? advance(s, deadline(s))
           : must(command(s, { do: "pick", offer: free(s)[0] ?? 0 }, call(deadline(s) - 1, 70 + guard, members)));
     }
-    // Their turn was never a stage of its own: the pair after it was let in at the same moment.
     expect(s.stage.at === "carousel" ? s.stage.open : CHAIRS).toBeGreaterThan(pair + 2);
   });
 
@@ -871,8 +788,6 @@ describe("a stage ends as soon as nobody has anything left to do", () => {
   });
 });
 
-// ---------- what people do ----------
-
 describe("what people do", () => {
   test("sitting, leaving and starting an open sitting", () => {
     const open = openSitting(call(0, 1));
@@ -882,7 +797,6 @@ describe("what people do", () => {
     expect(codeOf(command(two, { do: "start" }, call(6, 3, 1)))).toBe("not_opener");
     expect(codeOf(command(two, { do: "leave" }, call(6, 3, 4)))).toBe("not_seated");
     expect(codeOf(command(two, { do: "buy", offer: 0 }, call(6, 3, 1)))).toBe("not_started");
-    // Whoever opened it leaves: the next to have sat may start it. The last to leave ends it.
     const one = must(command(two, { do: "leave" }, call(7, 4, 0)));
     expect([one.by, one.stage.at === "open" && one.stage.sat]).toEqual([member(1).id, [member(1)]]);
     expect(must(command(one, { do: "leave" }, call(8, 5, 1))).stage).toEqual({ at: "over", ended: 8 });
@@ -914,7 +828,6 @@ describe("what people do", () => {
     expect(codeOf(command(fight, buy, call(deadline(plan) + 1, 1)))).toBe("fighting");
     expect(codeOf(command(plan, { do: "pick", offer: 0 }, call(deadline(plan) - 1, 1)))).toBe("no_carousel");
     expect(codeOf(command(plan, buy, call(deadline(plan) - 1, 1, 5)))).toBe("not_seated");
-    // The sitting's own moves, each in its own stage alone, by Leaf and by the page alike.
     for (const [t, c, code] of [
       [carousel, { do: "ready", on: true, room: 0 }, "carousel"],
       [fight, { do: "ready", on: true, room: 0 }, "fighting"],
@@ -938,7 +851,6 @@ describe("what people do", () => {
   test("a seat's planning is the run's own, predicted by the page as Leaf does it", () => {
     const room = until(started(63, 2), planning(1));
     const now = deadline(room) - 5000;
-    // The component the first room left is picked first.
     expect(codeOf(command(room, { do: "buy", offer: 1 }, call(now, 8, 1)))).toBe("pick_component");
     const t = must(command(room, { do: "choose", option: 1 }, call(now, 7, 1)));
     const view = sittingView(t, member(1).id);
@@ -948,11 +860,9 @@ describe("what people do", () => {
       if (!answer.ok) expect(guess).toEqual({ refused: answer.code });
       else expect(guess).toEqual({ view: sittingView(answer.sitting, member(1).id), notes: answer.notes });
     }
-    // Leaf's dice are stirred in before anything is drawn: the same rustle with other dice draws another stall.
     const stalls = [1, 2].map((seed) => seat(must(command(t, { do: "rustle" }, call(now, seed, 1))), 1).run.stall);
     expect(stalls[0]).not.toEqual(stalls[1]);
     expect(must(command(t, { do: "rustle" }, call(now, 1, 1))).rng).not.toBe(t.rng);
-    // Nobody else's seat is touched.
     expect(seat(must(command(t, { do: "rustle" }, call(now, 1, 1))), 0)).toEqual(seat(t, 0));
   });
 
@@ -972,7 +882,6 @@ describe("what people do", () => {
   });
 
   test("every command of a run is the member's to plan with or the clock's, and a seat reads only the member's", () => {
-    // Every field a command of a run reads, so that each is read by its name alone.
     const fields = { option: 0, offer: 0, from: { on: "bench", at: 0 }, to: { on: "board", at: 0 }, seat: 0 };
     const read = (name: string) =>
       readCommand({ do: name, ...fields, on: true, item: "thorn", with: "bark" })?.do ?? null;
@@ -1008,7 +917,6 @@ describe("what people do", () => {
     const ring = until(left, (s) => s.stage.at === "carousel", true);
     expect(codeOf(command(ring, { do: "pick", offer: 0 }, call(deadline(ring) - 1, 3, 1)))).toBe("out");
     expect(ring.stage.at === "carousel" && ring.stage.turns).not.toContain(1);
-    // The rest goes on without it.
     expect(seat(advance(left, FAR), 1).run).toEqual(seat(left, 1).run);
   });
 
@@ -1018,7 +926,6 @@ describe("what people do", () => {
     const left = must(command(t, { do: "leave" }, call(now, 2)));
     expect(left.stage).toEqual({ at: "over", ended: now });
     expect(left.seats.map((s) => s.place ?? 0).toSorted((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-    // A member out by the forest's doing ends the waiting in the same way.
     const end = advance(started(66, 1), FAR);
     const fell = until(started(66, 1), (s) => seat(s, 0).place !== null);
     expect(fell.stage.at).toBe("over");
@@ -1043,8 +950,6 @@ describe("what people do", () => {
     expect(readCommand({ do: "start", trail: 0 })).toEqual({ do: "start" });
   });
 });
-
-// ---------- what a page is shown ----------
 
 describe("what a viewer is shown", () => {
   const keys = (v: unknown): string[] => {
@@ -1073,7 +978,6 @@ describe("what a viewer is shown", () => {
           "table",
         ]);
         expect(s.board).toEqual(seat(t, i).shown);
-        // Its table as it stands now, to scout: board, bench, rack, acorns, level, XP and boons, never its stall.
         const { run } = seat(t, i);
         expect(s.table).toEqual({
           board: run.board,
@@ -1100,7 +1004,6 @@ describe("what a viewer is shown", () => {
     const theirs = seat(t, faces);
     expect(signed(theirs)).not.toEqual(theirs.shown);
     expect(view.seats[faces]?.board).toEqual(theirs.shown);
-    // Whom a seat faces is shown, with the board they locked last.
     expect(view.run?.foe).toEqual(theirs.shown);
     expect(view.seats[faces]?.name).toBe(member(faces).name);
     expect(JSON.stringify(view)).not.toContain(JSON.stringify(theirs.run.stall));
@@ -1133,8 +1036,6 @@ describe("what a viewer is shown", () => {
   });
 });
 
-// ---------- keeping it, and what is owed ----------
-
 describe("a stored sitting", () => {
   test("reads back equal, wherever it stands", () => {
     const open = openSitting(call(0, 1));
@@ -1145,7 +1046,6 @@ describe("a stored sitting", () => {
 
   test("one kept before versus's health (version 8) reads with every seat's health in the same share of 100, and plays on to the end", () => {
     const t = until(started(83, 3), planning(7));
-    // As version 8 kept it: no `versus`, health on the raid's 20.
     const old: { v: number; seats: { run: Record<string, unknown> }[] } = JSON.parse(encodeSitting(t));
     old.v = 8;
     const kept = [20, 17, 9, 7, 3, 1, 12, 5];
@@ -1175,13 +1075,11 @@ describe("a stored sitting", () => {
     expect(spoiled(() => {})).toEqual(t);
     expect(decodeSitting("{")).toBeNull();
     expect(decodeSitting(encodeSitting(t).replace(`"v":${SITTING_VERSION}`, `"v":${SITTING_VERSION + 1}`))).toBeNull();
-    // A seat of this version is on versus's health.
     expect(spoiled((raw) => void (seat(raw, 0).run.versus = false))).toBeNull();
     expect(decodeSitting(encodeSitting(t).replace('"little-raid-sitting"', '"little-raid-table"'))).toBeNull();
     expect(spoiled((raw) => void (raw.rng = -1))).toBeNull();
     expect(spoiled((raw) => void raw.seats.pop())).toBeNull();
     expect(spoiled((raw) => void (seat(raw, 3).place = 9))).toBeNull();
-    // Parts that contradict each other: a seat out whose run goes on, two in one place, a run not where the sitting is.
     expect(spoiled((raw) => void (seat(raw, 3).place = 5))).toBeNull();
     expect(spoiled((raw) => void (seat(raw, 0).who = seat(raw, 1).who))).toBeNull();
     expect(spoiled((raw) => void (seat(raw, 0).run.stage = { phase: "plan", picks: [] }))).toBeNull();
@@ -1198,7 +1096,6 @@ describe("a stored sitting", () => {
     ).toBeNull();
     expect(spoiled((raw) => void (raw.stage = { at: "open", until: 5, sat: [member(0)] }))).toBeNull();
     expect(spoiled((raw) => void (raw.owed = [{ key: "seat:0", member: "leaf-0", coins: 0 }]))).toBeNull();
-    // Who has watched: each seat once, in seat order.
     expect(spoiled((raw) => void (raw.stage = { at: "fight", until: deadline(t), done: [0, 1] }))).not.toBeNull();
     for (const done of [[1, 1], [1, 0], [9]])
       expect(spoiled((raw) => void (raw.stage = { at: "fight", until: deadline(t), done }))).toBeNull();

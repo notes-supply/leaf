@@ -1,16 +1,13 @@
-/** Where pictures lie on an atlas (`atlas.ts`): no two on the same pixels, none past its edge, and what happens when it is full. */
 import { describe, expect, test } from "bun:test";
 
 import { Atlas, type Place } from "./atlas.ts";
 import { rng } from "./util.ts";
 
-/** A picture's size, as a thing to place. */
 interface Pic {
   readonly w: number;
   readonly h: number;
 }
 
-/** Whether two placed pictures share any pixel. */
 const overlap = (a: Place & Pic, b: Place & Pic): boolean =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
@@ -24,7 +21,6 @@ describe("an atlas", () => {
       const at = atlas.place(pic, pic.w, pic.h);
       if (at) placed.push({ ...at, ...pic });
     }
-    // 2,000 pictures of about 400 pixels each are far more than it holds: it took what fitted, and is well filled.
     expect(placed.length).toBeGreaterThan(150);
     expect(placed.length).toBeLessThan(2000);
     expect(placed.reduce((sum, p) => sum + p.w * p.h, 0)).toBeGreaterThan(256 * 256 * 0.8);
@@ -58,7 +54,6 @@ describe("an atlas", () => {
     atlas.restart();
     expect([atlas.size, atlas.turn, atlas.count, atlas.at(big)]).toEqual([64, 1, 0, undefined]);
     expect(atlas.place(more, 30, 30)).toEqual({ x: 0, y: 0 });
-    // At its largest it starts again at the same size.
     atlas.restart();
     expect([atlas.size, atlas.turn]).toEqual([64, 2]);
   });

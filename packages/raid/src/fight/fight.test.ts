@@ -55,7 +55,6 @@ const brawl = (seed: number): FightSetup => ({
   ],
 });
 
-/** How long this thread has run, in milliseconds of its own processor time. */
 const threadRan = (): number => {
   const { user, system } = process.threadCpuUsage();
   return (user + system) / 1000;
@@ -105,14 +104,10 @@ describe("a fight is decided by the two boards and a seed", () => {
   test("it runs thousands of fights a second", () => {
     const setup = brawl(1);
     resolveFight(setup);
-    // Counted in the seconds this thread ran, not those the clock went: a busy machine stretches the
-    // clock's, not the work's.
     const started = threadRan();
     const count = 300;
     for (let i = 0; i < count; i++) resolveFight({ ...setup, seed: i });
     const perSecond = (count / (threadRan() - started)) * 1000;
-    // Seven a side with abilities, summons and items. It measures about ten thousand here, so the
-    // bar only catches a fight gone badly slow.
     expect(perSecond).toBeGreaterThan(150);
   });
 });
@@ -170,7 +165,6 @@ describe("attacking", () => {
     const crab = unitOf(f, "crab7");
     crab.manaFull = 0;
     const swings = only(steps(f, 10 * HZ), "swing").filter((e) => e.id === crab.id);
-    // 0.65 attacks a second for ten seconds, give or take the first one.
     expect(swings.length).toBeGreaterThanOrEqual(6);
     expect(swings.length).toBeLessThanOrEqual(7);
   });
@@ -206,7 +200,6 @@ describe("attacking", () => {
     const hit = only(events, "hit")[0];
     expect(shot?.what).toBe("attack");
     expect(shot?.ticks).toBe(distance(shot?.from ?? 0, shot?.to ?? 0) * FIGHT.flight);
-    // It was thrown at step 1 and lands that many steps later.
     expect(f.tick).toBe(1 + (shot?.ticks ?? 0));
     expect(hit?.amount).toBe(finch.attack);
     expect(hit?.kind).toBe("physical");
@@ -219,11 +212,9 @@ describe("attacking", () => {
     const thrown = finch.attack;
     const throwing = stepUntil(f, (e) => e.t === "shot");
     expect(only(throwing, "hit").length).toBe(0);
-    // A bonus lands on the Finch while its seed is in the air, as a Leafling's or an item's would.
     finch.attack += 40;
     const landing = stepUntil(f, (e) => e.t === "hit");
     expect(only(landing, "hit")[0]?.amount).toBe(thrown);
-    // The next one is thrown with the bonus.
     const next = stepUntil(f, (e) => e.t === "hit");
     expect(only(next, "hit")[0]?.amount).toBe(thrown + 40);
   });
@@ -289,7 +280,6 @@ describe("walking", () => {
     expect(f.taken[seatCell(0, 3 * 7)]).toBe(-1);
   });
   test("it goes round friends who are in the way", () => {
-    // A wall of Rocks across our front row, with the Crab behind them and the trouble beyond.
     const rocks = [0, 1, 2, 3, 4, 5].map((col) => at("rock", col, 0));
     const f = fightOf([...rocks, at("crab7", 0, 2)], [at("mud", 0, 1)]);
     stillSide(f, 1);
@@ -298,12 +288,10 @@ describe("walking", () => {
     const events = stepUntil(f, (e) => e.t === "swing" && e.id === crab.id, 600);
     expect(only(events, "swing").some((e) => e.id === crab.id)).toBe(true);
     expect(distance(crab.cell, mud.cell)).toBe(1);
-    // The straight way was shut: it took more steps than the distance.
     expect(only(events, "move").filter((e) => e.id === crab.id).length).toBeGreaterThan(4);
   });
   test("from the back row, a figure that reaches further than two hexes attacks their front row without a step", () => {
     for (const id of EVERYONES) {
-      // Seqwawa's reach only says where it sits: it never attacks.
       if (figureIn(CAT, id).range <= 2 || figureIn(CAT, id).attack === 0) continue;
       const f = fightOf([at(id, 3, HOME_ROWS - 1)], [at("mud", 3, 0)]);
       stillSide(f, 1);
@@ -315,7 +303,6 @@ describe("walking", () => {
     }
   });
   test("having to walk, it makes for the hex furthest from any enemy among the nearest it can attack from", () => {
-    // A Cinder Newt (reach 2) made to go for a Mud seven hexes off, with a Gnat standing beside the Mud.
     const f = fightOf([onCell("cindernewt", 0, 52)], [onCell("mud", 1, 3), onCell("gnat", 1, 11)]);
     stillSide(f, 1);
     const newt = unitOf(f, "cindernewt");
@@ -325,12 +312,10 @@ describe("walking", () => {
     taunt(f, newt, 10, mud);
     const events = stepUntil(f, (e) => e.t === "shot");
     expect(only(events, "shot")[0]?.target).toBe(mud.id);
-    // Five steps either way; the first hex found in reach of the Mud touches the Gnat, and this one does not.
     expect(only(events, "move").length).toBe(5);
     expect([distance(newt.cell, mud.cell), distance(newt.cell, gnat.cell)]).toEqual([2, 2]);
   });
   test("with no way to the one it is after, it goes straight for one it can get at", () => {
-    // A Mud with every hex round it taken, and a Gnat in the far corner of their front row, no nearer.
     const f = fightOf([onCell("crab7", 0, 52)], [onCell("mud", 1, 21), onCell("gnat", 1, 27)]);
     stillSide(f, 1);
     for (const cell of [14, 15, 22, 28, 29]) f.taken[cell] = 99;
@@ -371,7 +356,6 @@ describe("walking", () => {
   });
 });
 
-/** A Crab #7 that only attacks, facing a plain target with a thousand health. */
 const duel = () => {
   const f = fightOf([at("crab7", 3, 0)], [at("mud", 3, 0)]);
   const mud = still(unitOf(f, "mud", 1), 1000);
@@ -409,7 +393,6 @@ describe("statuses", () => {
     for (const b of burns) expect(b.amount).toBe(20);
     expect(mud.hp).toBe(1000 - 20 * lasts);
     expect(only(events, "status").some((e) => e.status === "burn" && !e.on)).toBe(true);
-    // Healing: plain once the fire is out, weaker while it burns.
     expect(heal(f, mud, 50, "ability", null)).toBe(50);
     burn(f, mud, 2, crab);
     expect(heal(f, mud, 20, "ability", null)).toBe(20 * (1 - traitNumber(CAT, "ember", "damp", 1) / 100));
@@ -449,16 +432,13 @@ describe("statuses", () => {
   });
 });
 
-/** Whoever a fight's next attack goes at, thrown or up close. */
 const nextAttack = (f: Fight): number | undefined => {
   const ev = stepUntil(f, (e) => e.t === "shot" || e.t === "swing").findLast((e) => e.t === "shot" || e.t === "swing");
   return ev?.t === "shot" || ev?.t === "swing" ? ev.target : undefined;
 };
 
 describe("draw: who a figure goes for", () => {
-  /** A Twig Finch on our front line that only throws, and reaches everywhere, so its first shot is its pick. */
   const FINCH = seatCell(0, 3);
-  /** Hexes on the far half a number of hexes from the finch, in the order its side breaks ties (the first wins). */
   const away = (hexes: number): number[] => {
     const out: number[] = [];
     for (let cell = 0; cell < CELLS; cell++)
@@ -470,7 +450,6 @@ describe("draw: who a figure goes for", () => {
     if (cell === undefined) throw new Error(`no hex ${hexes} away, number ${i}`);
     return cell;
   };
-  /** The finch against some figures standing still; the id of whoever it first attacks. */
   function firstPick(foes: Parameters<typeof onCell>[]): { picked: number | undefined; f: Fight } {
     const f = fightOf(
       [onCell("finch", 0, FINCH)],
@@ -494,10 +473,8 @@ describe("draw: who a figure goes for", () => {
     expect(drawOf(CAT, "crab7", ["stump", "bark"])).toBe(1);
     expect(drawOf(CAT, "barrowgnome", ["stump"])).toBe(2);
     expect(drawOf(CAT, "worm", ["stump"])).toBe(0);
-    // Never above +2, however much it holds.
     expect(drawOf(CAT, "barrowgnome", ["stump", "stump"])).toBe(FIGHT.drawMost);
     expect(drawOf(CAT, "barrowgnome", ["stump", "stump", "stump"])).toBe(FIGHT.drawMost);
-    // The forest's own and the summoned carry no calling.
     expect(drawOf(CAT, "gnat", [])).toBe(0);
     expect(drawOf(CAT, "bigcrab", [])).toBe(0);
     expect(drawOf(CAT, "glorplet", [])).toBe(0);
@@ -519,7 +496,6 @@ describe("draw: who a figure goes for", () => {
       ["barrowgnome", 1, cellAt(2, 1)],
     ]);
     expect(picked).toBe(unitOf(f, "barrowgnome", 1).id);
-    // Without its draw the gnat would have been picked.
     const plain = firstPick([
       ["gnat", 1, cellAt(2, 0)],
       ["crab7", 1, cellAt(2, 1)],
@@ -527,7 +503,6 @@ describe("draw: who a figure goes for", () => {
     expect(plain.picked).toBe(unitOf(plain.f, "gnat", 1).id);
   });
   test("it never walks off to somebody else while an enemy is in its reach", () => {
-    // To a Crab #7 a Sneak beside it seems two hexes off and a Bulwark two hexes off seems one.
     const f = fightOf(
       [onCell("crab7", 0, FINCH)],
       [onCell("worm", 1, cellAt(1, 0)), onCell("barrowgnome", 1, cellAt(2, 0))],
@@ -546,13 +521,11 @@ describe("draw: who a figure goes for", () => {
     expect(picked).toBe(unitOf(f, "gnat", 1).id);
   });
   test("two draws reach a hex further than one, and no further than two", () => {
-    // +2 three hexes away seems as near as one hex: it beats a figure two hexes away...
     const two = firstPick([
       ["barrowgnome", 1, cellAt(3, 0), 1, ["stump"]],
       ["gnat", 1, cellAt(2, 0)],
     ]);
     expect(two.picked).toBe(unitOf(two.f, "barrowgnome", 1).id);
-    // ...but held to +2, three Stump Shields still tie with one hex away, and the nearer wins.
     const capped = firstPick([
       ["barrowgnome", 1, cellAt(3, 0), 1, ["stump", "stump", "stump"]],
       ["gnat", 1, cellAt(1, 0)],
@@ -572,10 +545,8 @@ describe("draw: who a figure goes for", () => {
     const gnat = unitOf(f, "gnat", 1);
     const puddle = unitOf(f, "puddle", 1);
     expect(nextAttack(f)).toBe(gnat.id);
-    // Once on the gnat, it stays on it while it is in reach, however much the puddle draws.
     puddle.draw = 9;
     expect(nextAttack(f)).toBe(gnat.id);
-    // Taunted, it goes for the puddle, however much the gnat draws.
     taunt(f, finch, 3, puddle);
     puddle.draw = 0;
     gnat.draw = FIGHT.drawMost;
@@ -596,7 +567,6 @@ describe("draw: who a figure goes for", () => {
 
 describe("dusk", () => {
   test("falls after thirty seconds and ends a fight nobody can win", () => {
-    // Two Rocks. Neither will ever do anything.
     const f = fightOf([at("rock", 3, 0)], [at("rock", 3, 0)]);
     const events = stepUntil(f, (e) => e.t === "end", 2000);
     const dusks = only(events, "dusk");
@@ -605,13 +575,11 @@ describe("dusk", () => {
     expect(f.result).toBe("draw");
     expect(f.tick).toBeGreaterThan(FIGHT.dusk * HZ);
     expect(f.tick).toBeLessThan(FIGHT.cap * HZ);
-    // It hurts more every second.
     const hits = only(events, "hit").filter((e) => e.source === "dusk" && e.id === 0);
     expect(hits.length).toBeGreaterThan(2);
     for (let i = 1; i < hits.length; i++) expect(hits[i]?.amount ?? 0).toBeGreaterThan(hits[i - 1]?.amount ?? 0);
   });
   test("leaves the side in better shape standing", () => {
-    // Two Rocks again, but ours has a Winter Hoard and regrows a little every second.
     const summary = resolveFight({
       seed: 4,
       era: LEGACY_ERA,
@@ -661,13 +629,11 @@ describe("falling", () => {
   });
 });
 
-/** A two-star Badger holding Winter Hoard and Blackthorn Sprig, at a level, as it is seated for a fight. */
 const seated = (level: number) =>
   unitOf(
     fightOf([{ ...at("badger", 3, 0, 2, ["hoard", "blackthorn"]), ...(level > 0 && { level }) }], [at("gnat", 3, 0)]),
     "badger",
   );
-/** The brawl with every one of ours at a level. */
 function levelled(seed: number): FightSetup {
   const [ours, theirs] = brawl(seed).sides;
   ours.figures.forEach((p, i) => {
@@ -680,7 +646,6 @@ describe("a level", () => {
   test("is 3% more health and attack, 18% at most, multiplied with stars and with what items add", () => {
     expect([LEVELS.boost, LEVELS.most, levelBoost(3), levelBoost(LEVELS.most)]).toEqual([3, 6, 9, 18]);
     const { hp, attack } = specOf(CAT, "badger");
-    // Two stars, Winter Hoard's +30% health and Blackthorn Sprig's +30% attack.
     for (let level = 0; level <= LEVELS.most; level++) {
       const more = starScale(2) * (1 + (3 * level) / 100);
       expect([seated(level).maxHp, seated(level).attack]).toEqual([
@@ -690,7 +655,6 @@ describe("a level", () => {
     }
     const [plain, most] = [seated(0), seated(LEVELS.most)];
     expect(most.maxHp).toBeGreaterThan(plain.maxHp);
-    // Nothing else of the figure changes, its stars least of all.
     for (const key of ["stars", "speed", "range", "armour", "ward", "power", "manaFull"] as const) {
       expect(most[key]).toBe(plain[key]);
     }

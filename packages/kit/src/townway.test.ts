@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { townWay } from "./townway.ts";
 
-/** An element as `el` makes one: its tag, class, words, children and listeners. */
 class Part extends EventTarget {
   readonly attrs = new Map<string, string>();
   readonly kids: (Part | string)[] = [];
@@ -19,17 +18,14 @@ class Part extends EventTarget {
     if (kid instanceof Part || typeof kid === "string") this.kids.push(kid);
     return kid;
   }
-  /** Its words, as a person reads them. */
   get words(): string {
     return this.kids.map((k) => (typeof k === "string" ? k : k.words)).join("");
   }
 }
 
 const ORIGIN = "https://leaf.test";
-/** What the page has said to the town. */
 let told: unknown[] = [];
 
-/** A page framed by `frame`: the town's door (`#door`) or another page's frame, or nothing. */
 const framedBy = (door: boolean | null): void => {
   const frameElement =
     door === null ? null : { closest: (selector: string) => (door && selector === "#door" ? {} : null) };
@@ -52,7 +48,6 @@ afterEach(() => {
   Reflect.deleteProperty(globalThis, "window");
 });
 
-/** The button in what `townWay` made. */
 const buttonOf = (row: HTMLElement | null): Part | undefined => {
   const kid = row instanceof Part ? row.kids[0] : undefined;
   return kid instanceof Part ? kid : undefined;

@@ -3,13 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { CORAL, GOLD, SKY, WATER } from "./palette.ts";
 import { lightOf, strongTones } from "./tones.ts";
 
-/** A picture of so many solid pixels of each colour. */
 const picture = (...of: readonly (readonly [r: number, g: number, b: number, pixels: number])[]): number[] =>
   of.flatMap(([r, g, b, pixels]) => Array.from({ length: pixels }, () => [r, g, b, 255]).flat());
 
 describe("a picture's own colours", () => {
   test("are its strong tones on the palette, the one there is most of first", () => {
-    // A crimson cloak with purple trim, teal hair, a gold collar, brown boots and a dark robe.
     const tones = strongTones(
       picture(
         [138, 0, 16, 800],

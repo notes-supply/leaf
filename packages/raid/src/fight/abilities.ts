@@ -1,14 +1,3 @@
-/**
- * What each ability does on the board, keyed by whose it is. The names, sentences and numbers are
- * in `content/figures.ts` and the releases' patches; each function here is that sentence carried
- * out with the verbs from `core.ts` and `moves.ts`. A release's own abilities are a file of their
- * own in `casts/` (Groot Night's), joined in here. One gives back false when there is nothing to use it on yet, or it is
- * not worth using yet (`mind.ts`), and the figure keeps its mana and carries on until it is.
- *
- * An ability works out how strong it is once, as it is used. Whatever it sends on its way lands
- * with that strength: what happens to its owner after (a Fairy Ring growing, a fall) does not
- * change it.
- */
 import { abilityNumber, type UnitKind } from "../content/figures.ts";
 import { formNumber } from "../content/graid.ts";
 import { cone, distance, line, neighbours } from "../hex.ts";
@@ -52,7 +41,6 @@ import { aim, crowd, drawnFoe, wanted, weakest } from "./mind.ts";
 import { busiestHex, channel, dash, dashTo, landingBy, over, pull, send, telegraph, zone } from "./moves.ts";
 import type { Fight, Unit } from "./types.ts";
 
-/** Everything touching it: damage, and something on top for each one hurt. */
 function splash(
   f: Fight,
   u: Unit,
@@ -75,7 +63,6 @@ export const CASTS: Partial<Record<UnitKind, Cast>> = {
   ...GROOT_NIGHT_CASTS,
   ...PENGUIN_MONTH_CASTS,
   ...UP_THE_TREE_CASTS,
-  // ---------- one acorn ----------
   emberkit: (f, u, n) => {
     const t = aim(f, u);
     if (!t) return false;
@@ -97,7 +84,6 @@ export const CASTS: Partial<Record<UnitKind, Cast>> = {
   },
   moth: (f, u, n) => {
     const t = aim(f, u);
-    // Real Moth, its true form: the dust covers the hexes two away as well.
     const reach = u.form === "true" ? formNumber("moth", "reach") : 1;
     if (!t || !crowd(f, u, foesOn(f, u.side, spread(t.cell, reach)).length)) return false;
     const damage = powered(u, n("damage"));
@@ -114,7 +100,6 @@ export const CASTS: Partial<Record<UnitKind, Cast>> = {
     const far = farthestFoe(f, u);
     if (!far) return false;
     const to = landingBy(f, u, far);
-    // With nowhere to come up beside it, it bites whoever is in reach instead.
     const t = distance(to, far.cell) <= 1 ? far : aim(f, u);
     if (!t) return false;
     say(f, u, [t === far ? to : u.cell], [t.id], 0);
@@ -122,7 +107,6 @@ export const CASTS: Partial<Record<UnitKind, Cast>> = {
     u.target = t.id;
     const bite = powered(u, n("damage"));
     hurt(f, t, bite, "physical", "ability", u);
-    // Real Worm, its true form: every other enemy touching where it comes up is bitten too.
     if (u.form === "true")
       for (const o of foesWithin(f, u.side, u.cell, 1)) if (o !== t) hurt(f, o, bite, "physical", "ability", u);
     return true;
@@ -132,7 +116,6 @@ export const CASTS: Partial<Record<UnitKind, Cast>> = {
     if (!t) return false;
     const damage = powered(u, n("damage"));
     say(f, u, [t.cell], [t.id], flight(u.cell, t.cell));
-    // A seed whose target has fallen flies on, from where it fell, at the enemy nearest there.
     const seed = (from: number, at: Unit, wait: number): void => {
       const land = (): void => {
         const next = targetable(f, at) ? at : foesByDistance(f, u.side, at.cell)[0];
@@ -161,7 +144,6 @@ export const CASTS: Partial<Record<UnitKind, Cast>> = {
     return true;
   },
 
-  // ---------- two acorns ----------
   kettle: (f, u, n) => {
     const first = mostHurt(f, u.side, false)[0];
     if (!first) return false;
@@ -169,7 +151,6 @@ export const CASTS: Partial<Record<UnitKind, Cast>> = {
     const sips = over(n("pours"), n("sips"));
     say(f, u, [first.cell], [first.id], 0, sips);
     channel(f, u, sips, () => {
-      // Each sip goes to whoever is most hurt as it is poured.
       const t = mostHurt(f, u.side, false)[0];
       if (t) send(f, u, u.cell, t, () => heal(f, t, amount, "ability", u));
     });
@@ -246,9 +227,7 @@ export const CASTS: Partial<Record<UnitKind, Cast>> = {
     return true;
   },
 
-  // ---------- three acorns ----------
   leafling: (f, u, n) => {
-    // A Rock is glad of the advice, and still does nothing.
     const pupils = alliesOf(f, u.side)
       .filter((o) => o.id !== u.id && o.attack0 > 0)
       .toSorted((a, b) => distance(u.cell, a.cell) - distance(u.cell, b.cell) || a.id - b.id)
@@ -279,7 +258,6 @@ export const CASTS: Partial<Record<UnitKind, Cast>> = {
     say(f, u, breath(t.cell), ids(hit), 0, breaths);
     let toward = t.cell;
     channel(f, u, breaths, () => {
-      // Turned toward its target each time; with nobody in reach, the way it last breathed.
       toward = aim(f, u)?.cell ?? toward;
       for (const o of foesOn(f, u.side, breath(toward))) hurt(f, o, damage, "magic", "ability", u);
     });
@@ -310,7 +288,6 @@ export const CASTS: Partial<Record<UnitKind, Cast>> = {
     say(f, u, [first.cell], [first.id], hides);
     hide(f, u, hides);
     later(f, hides, () => {
-      // It jumps out at its target, or with that one gone, at whoever it would pick now.
       const t = targetable(f, first) ? first : drawnFoe(f, u);
       if (!t) return;
       leap(f, u, landingBy(f, u, t), "ability");
@@ -334,7 +311,6 @@ export const CASTS: Partial<Record<UnitKind, Cast>> = {
     return true;
   },
 
-  // ---------- four acorns ----------
   badger: (f, u, n) => {
     const landed = splash(f, u, 1, powered(u, n("damage")), "physical", () => {});
     if (landed < 0) return false;
@@ -344,7 +320,6 @@ export const CASTS: Partial<Record<UnitKind, Cast>> = {
   fogowl: (f, u, n) => {
     const far = farthestFoe(f, u);
     if (!far) return false;
-    // Of the enemies no more than 1 hex nearer than the furthest, the one with the least health.
     const away = distance(u.cell, far.cell) - 1;
     const t =
       weakest(
@@ -391,14 +366,12 @@ export const CASTS: Partial<Record<UnitKind, Cast>> = {
     return true;
   },
 
-  // ---------- five acorns ----------
   greg: (f, u, n) => {
     const to = busiestHex(f, u, n("jump"));
     const near = foesWithin(f, u.side, to, 2);
     if (near.length === 0 || !crowd(f, u, near.length)) return false;
     say(f, u, spread(to, 2), ids(near), 0);
     leap(f, u, to, "ability");
-    // Real Greg, his true form: first every enemy within 3 hexes is pulled 1 hex nearer him.
     const pulls = u.form === "true" ? formNumber("greg", "pull") : 0;
     for (const o of foesByDistance(f, u.side, to)) if (distance(to, o.cell) <= pulls) pull(f, u, o);
     const caught = pulls > 0 ? foesWithin(f, u.side, to, 2) : near;
@@ -411,14 +384,12 @@ export const CASTS: Partial<Record<UnitKind, Cast>> = {
   whitefox: (f, u, n) => {
     if (splash(f, u, 2, powered(u, n("damage")), "magic", () => {}) < 0) return false;
     for (const o of alliesOf(f, u.side)) haste(f, o, powered(u, n("haste")), n("lasts"), u);
-    // Real Orphion, its true form: the party gets a share of its health back.
     if (u.form === "true")
       for (const o of alliesOf(f, u.side)) heal(f, o, (o.maxHp * formNumber("whitefox", "heal")) / 100, "ability", u);
     return true;
   },
   seqwawa: (f, u, n) => {
     const friends = alliesOf(f, u.side);
-    // The last of its party to fall, if still down, fallen within the window and with somewhere to stand.
     const back = lastFallen(f, u.side, secs(n("window")));
     const aimed = back ? [...friends, back] : friends;
     const cells = aimed.map((o) => o.cell);
@@ -437,10 +408,7 @@ export const CASTS: Partial<Record<UnitKind, Cast>> = {
     return true;
   },
 
-  // ---------- a banner's member ----------
   "banner-1": (f, u, n) => {
-    // Whoever the fight has touched least, anywhere on the board: the least damage taken, of those
-    // level the least dealt, then the nearest. The summoned are picked only when nobody else is up.
     const t = foesByDistance(f, u.side, u.cell).toSorted(
       (a, b) => Number(a.summoned) - Number(b.summoned) || a.taken - b.taken || a.dealt - b.dealt,
     )[0];
@@ -448,7 +416,6 @@ export const CASTS: Partial<Record<UnitKind, Cast>> = {
     const damage = powered(u, n("damage"));
     say(f, u, around(t.cell), [t.id], secs(1));
     stun(f, t, n("stun"), u);
-    // It lands where they are by then, if the stun has worn off and they have moved.
     later(f, secs(1), () => {
       hurt(f, t, damage, "magic", "ability", u);
       for (const o of foesWithin(f, u.side, t.cell, 1)) if (o.id !== t.id) hurt(f, o, damage, "magic", "ability", u);
@@ -456,7 +423,6 @@ export const CASTS: Partial<Record<UnitKind, Cast>> = {
     return true;
   },
 
-  // ---------- the forest's trouble ----------
   wasp: (f, u, n) => {
     const t = aim(f, u);
     if (!t) return false;
@@ -531,7 +497,6 @@ export const CASTS: Partial<Record<UnitKind, Cast>> = {
   },
 };
 
-/** Uses a figure's ability, if it has one and there is something to use it on. */
 export function cast(f: Fight, u: Unit): boolean {
   const ability = CASTS[u.kind];
   if (!ability || !wanted(f, u)) return false;

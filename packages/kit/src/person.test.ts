@@ -4,12 +4,10 @@ import { gameContract } from "../../../contracts/game.ts";
 import { isRecord } from "./net.ts";
 import { type GameStats, numbersOf, readBoard, readPerson } from "./person.ts";
 
-/** What Leaf's game routes really answer, from the contract its own tests write. */
 const GAME: unknown = gameContract();
 const answer =
   isRecord(GAME) && isRecord(GAME["GET /v1/game/people/{player}"]) ? GAME["GET /v1/game/people/{player}"].body : null;
 
-/** Two games as a page says them. */
 const WORKS: GameStats = {
   name: "The Works",
   numbers: (p) => [
@@ -70,7 +68,6 @@ describe("a person's card", () => {
         { label: "Time AFK", value: "2 min" },
       ],
     });
-    // A game the page does not say is left out, but counts in all.
     expect(said && numbersOf(said, { raid: RAID })).toEqual({
       stats: [
         { label: "Time played", value: "5 min" },

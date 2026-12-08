@@ -22,7 +22,6 @@ const setupOf = (ours: FightSetup["sides"][0], seed: number): FightSetup => ({
   sides: [ours, partyOfFigures(FOES.map((k, i) => at(k, i + 1, i < 3 ? 0 : 1, 2)))],
 });
 
-/** Two Graid figures and Peep holding Party Finder: Graid at its second step, every Graid figure up once. */
 const PARTY_FINDER = setupOf(
   partyOfFigures([at("peep", 3, 0, 1, ["graidcharm"]), at("worm", 2, 0), at("rock", 4, 0)]),
   2,
@@ -30,21 +29,12 @@ const PARTY_FINDER = setupOf(
 const SECOND_WIND = setupOf(partyOfFigures([at("badger", 3, 0), at("crab7", 2, 0)], { boons: ["secondwind"] }), 1);
 const SEQWAWA = setupOf(partyOfFigures([at("badger", 3, 0), at("crab7", 2, 0), at("seqwawa", 3, 3)]), 1);
 
-/** What became of one figure on the table, as the page played its fight. */
 interface Seen {
-  /** Each `rise`, with the actor as it was the frame it was shown. */
   rises: { ev: Rise; standing: boolean; form: Actor["form"]; to: { x: number; y: number }; hp: number }[];
-  /** Each `fall`, and the clock when the actor was first gone after it and before its next `rise`: null if it never was. */
   falls: { ev: Fall; at: number; goneAt: number | null; up: boolean }[];
-  /** Gone at the end. */
   gone: boolean;
 }
 
-/**
- * Plays a fight as the page does, a frame at a time: each `fall` and `rise` through `getsup.ts`
- * (what `fightshow.ts` does with them before anything is drawn), who stays down, and who is gone
- * for a puff; then a second more, as the table shows the end. Gives back what became of `id`.
- */
 function watch(setup: FightSetup, id: number): Seen {
   const pb = openPlayback(setup, leadOf);
   FV.pb = pb;
@@ -79,7 +69,6 @@ function watch(setup: FightSetup, id: number): Seen {
   return seen;
 }
 
-/** The id in the fight of our first figure of a kind. */
 const idOf = (setup: FightSetup, kind: UnitKind): number =>
   openPlayback(setup, leadOf).fight.units.find((u) => u.side === 0 && u.kind === kind)?.id ?? -1;
 
@@ -94,16 +83,13 @@ describe("a figure the rules stand back up", () => {
     const seen = watch(PARTY_FINDER, peep);
     const [first, second] = seen.falls;
     expect(first?.ev.back).toBeGreaterThan(0);
-    // Never puffed away while it waits.
     expect(first?.goneAt).toBeNull();
     expect(seen.rises).toHaveLength(1);
     const rose = seen.rises[0];
     expect(rose?.ev.why).toBe("graid");
     expect([rose?.standing, rose?.form, rose?.hp]).toEqual([true, "plain", rose?.ev.hp]);
     expect(rose?.to).toEqual(feetAt(rose?.ev.cell ?? -1));
-    // It got up somewhere other than where it fell, and went there.
     expect(rose?.ev.cell).not.toBe(first?.ev.cell);
-    // Down for good the second time: gone once its tumble is over.
     expect(second?.ev.back).toBeUndefined();
     expect((second?.goneAt ?? 0) - (second?.at ?? 0)).toBeGreaterThanOrEqual(TUMBLE);
     expect(seen.gone).toBe(true);
@@ -122,7 +108,6 @@ describe("a figure the rules stand back up", () => {
       expect([rose?.ev.why, rose?.standing, rose?.form, rose?.hp]).toEqual([why, true, form, rose?.ev.hp]);
       expect(rose?.to).toEqual(feetAt(rose?.ev.cell ?? -1));
     }
-    // Seqwawa stands up one that was gone, in its puff, on a hex beside where it fell.
     expect(roots.falls[0]?.goneAt).not.toBeNull();
     expect(roots.rises[0]?.ev.cell).not.toBe(roots.falls[0]?.ev.cell);
   });
@@ -166,7 +151,6 @@ describe("a figure the rules stand back up", () => {
     liesDown({ t: "fall", id: unit.id, by: -1, cell: unit.cell, back: 20 }, 0);
     stepLying();
     expect([goneNow(TUMBLE + 1), a.rising]).toEqual([[], true]);
-    // The fight goes past the step it should have stood on, and nothing stood it up.
     pb.fight.tick = 21;
     stepLying();
     expect([goneNow(TUMBLE + 1), a.rising, a.gone]).toEqual([[a], false, true]);

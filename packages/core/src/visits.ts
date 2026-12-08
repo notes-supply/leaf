@@ -1,41 +1,23 @@
-/**
- * Who played, when, where and for how long: the rules that make visits into sessions, and the
- * staff's report of them (who is where, each player's time, the days, how far players get in each
- * game, and anything out of the ordinary). Pure functions over plain rows; Leaf's store reads the
- * rows and writes what these decide.
- */
-
 import { DAY_MS, utcDay } from "./days.ts";
 import { LOGGED } from "./logged.ts";
 import type { GameId } from "./play.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
 
-// ---------- devices ----------
-
-/** What a page says it is played on, from its own width when it signed in. */
 export const DEVICES = ["phone", "desktop"] as const;
 export type Device = (typeof DEVICES)[number];
 
-/** A page narrower than this, in CSS pixels, when it signs in is a phone's. */
+// In pixels.
 export const PHONE_WIDTH = 700;
 
-/** The device a page of this width (in CSS pixels) is on. */
 export const deviceForWidth = (width: number): Device => (width < PHONE_WIDTH ? "phone" : "desktop");
 
-/** The device a page named, or null for anything that is not one. */
 export const readDevice = (named: unknown): Device | null => DEVICES.find((d) => d === named) ?? null;
 
-// ---------- visits and sessions ----------
-
 export interface VisitRules {
-  /** An open visit not heard of for this long is closed at the last time it was. */
   readonly silentMs: number;
-  /** A player who has done nothing Leaf hears of for this long is AFK: their time is time AFK. */
   readonly afkMs: number;
-  /** Visits by one player less than this apart are one session. */
   readonly sessionGapMs: number;
-  /** Visits and sessions are kept this long after they end. */
   readonly keptMs: number;
 }
 
@@ -46,35 +28,18 @@ export const VISIT_RULES: VisitRules = {
   keptMs: 180 * DAY_MS,
 };
 
-/** How many whole seconds a stay from `enteredAt` to `leftAt` lasted; never fewer than none. */
 export const visitSeconds = (enteredAt: number, leftAt: number): number =>
   Math.max(0, Math.floor((leftAt - enteredAt) / 1000));
 
-/**
- * Whether a visit begun at `at` belongs to the player's last session, which ended at `endedAt`
- * (null while one of its visits is still open): it does when less than the gap came between.
- */
 export const joinsSession = (endedAt: number | null, at: number, rules: VisitRules = VISIT_RULES): boolean =>
   endedAt === null || at - endedAt < rules.sessionGapMs;
 
-/**
- * Whether the time from `from` on is time played rather than time AFK, for a player who last did
- * something at `actedAt` (null for not since Leaf began hearing it): it is when that was less than
- * `afkMs` before. What counts as doing something is a command that is not a chore (`Game.chore`),
- * and in a live room a move that goes somewhere or an act.
- */
 export const playing = (from: number, actedAt: number | null, rules: VisitRules = VISIT_RULES): boolean =>
   actedAt !== null && from - actedAt < rules.afkMs;
 
-/**
- * Whether a player who last did something at `actedAt` (null for not since Leaf began hearing) is
- * away from the keys at `now`, as everybody is shown: by the rule that counts their time AFK
- * (`playing`), so that a page and a person's card never call somebody away whose time is played.
- */
 export const away = (actedAt: number | null, now: number, rules: VisitRules = VISIT_RULES): boolean =>
   !playing(now, actedAt, rules);
 
-/** The game each place is in, as a person's card counts time: the town, the camps and the Grove are the town's. */
 export const GAME_AT: Readonly<Record<string, GameId>> = {
   town: "town",
   camp: "town",
@@ -83,18 +48,12 @@ export const GAME_AT: Readonly<Record<string, GameId>> = {
   table: "raid",
 };
 
-/** Whether an open visit last heard of at `heardAt` has gone silent by `now`, so is to be closed at `heardAt`. */
 export const silentSince = (heardAt: number, now: number, rules: VisitRules = VISIT_RULES): boolean =>
   now - heardAt >= rules.silentMs;
 
-// ---------- out of the ordinary ----------
-
 export interface OddRules {
-  /** Coins a player's balance may rise in any hour before it is worth a look. */
   readonly coinsInAnHour: number;
-  /** Sessions a player may begin in a UTC day before it is worth a look. */
   readonly sessionsInADay: number;
-  /** How long one visit may last before it is worth a look. */
   readonly visitMs: number;
 }
 
@@ -103,11 +62,6 @@ export const ODD_RULES: OddRules = { coinsInAnHour: 5000, sessionsInADay: 20, vi
 export const ODD_KINDS = ["coins_in_an_hour", "sessions_in_a_day", "long_visit", "refused_in_a_day"] as const;
 export type OddKind = (typeof ODD_KINDS)[number];
 
-/**
- * Something about one player worth a look. `at` is when it began (the hour's first entry, the UTC
- * day, the visit's start) and `value` how much: the Coins risen, the sessions begun, the visit's
- * seconds, the commands refused.
- */
 export interface Odd {
   readonly playerId: string;
   readonly kind: OddKind;
@@ -115,14 +69,12 @@ export interface Odd {
   readonly value: number;
 }
 
-/** One entry in a player's Coins ledger. */
 export interface CoinMove {
   readonly playerId: string;
   readonly at: number;
   readonly amount: number;
 }
 
-/** What a player's commands came to on one UTC day (`day` is its first moment). */
 export interface CommandDay {
   readonly playerId: string;
   readonly day: number;
@@ -130,12 +82,10 @@ export interface CommandDay {
   readonly refused: number;
 }
 
-/** The rows the report is made from. */
 export interface VisitRow {
   readonly playerId: string;
   readonly place: string;
   readonly enteredAt: number;
-  /** Null while the player is there. */
   readonly leftAt: number | null;
 }
 
@@ -156,10 +106,6 @@ const byPlayer = <A extends { readonly playerId: string }>(rows: readonly A[]): 
 
 const dayOf = (at: number): number => utcDay(at) * DAY_MS;
 
-/**
- * For each player and UTC day, the most their Coins rose in an hour that began that day, when it
- * is more than the rules allow. An hour is counted from each entry on, to an hour after it.
- */
 function coinRises(coins: readonly CoinMove[], from: number, limit: number): Odd[] {
   const out: Odd[] = [];
   for (const [playerId, moves] of byPlayer(coins)) {
@@ -185,7 +131,6 @@ function coinRises(coins: readonly CoinMove[], from: number, limit: number): Odd
   return out;
 }
 
-/** Everything out of the ordinary from `from` to `now`, newest first. A list to look at; nothing is done about it. */
 export function oddities(
   input: {
     readonly coins: readonly CoinMove[];
@@ -221,9 +166,6 @@ export function oddities(
   return out.toSorted((a, b) => b.at - a.at || a.playerId.localeCompare(b.playerId) || a.kind.localeCompare(b.kind));
 }
 
-// ---------- the report ----------
-
-/** What Leaf keeps of a player for good. */
 export interface SeenRow {
   readonly playerId: string;
   readonly name: string;
@@ -233,7 +175,6 @@ export interface SeenRow {
   readonly secondsTotal: number;
 }
 
-/** Something a player did in a game, as the play service logged it. `data` is as it was stored. */
 export interface DoneRow {
   readonly playerId: string;
   readonly at: number;
@@ -242,19 +183,16 @@ export interface DoneRow {
   readonly data: unknown;
 }
 
-/** A player's part in the Works, as far as the report needs it: when they first did anything there, and how many story orders they have filled. */
 export interface WorksRow {
   readonly playerId: string;
   readonly firstAt: number;
   readonly storyOrders: number;
 }
 
-/** How many of the last things a player did the report shows. */
 export const DONE_SHOWN = 5;
 
 export interface Report {
   readonly now: number;
-  /** Who is in which place now, and since when; by place, then name. */
   readonly here: readonly {
     readonly playerId: string;
     readonly name: string;
@@ -262,23 +200,18 @@ export interface Report {
     readonly place: string;
     readonly since: number;
   }[];
-  /** Everyone who spent any time in the game in the period, most time first. */
   readonly players: readonly {
     readonly playerId: string;
     readonly name: string;
     readonly guest: boolean;
     readonly firstSeenAt: number;
     readonly lastSeenAt: number;
-    /** All their time, ever, in seconds. */
     readonly secondsTotal: number;
-    /** Their sessions in the period, and their seconds in it, in all and by place. */
     readonly sessions: number;
     readonly seconds: number;
     readonly places: Readonly<Record<string, number>>;
-    /** The last few things they did, newest first. */
     readonly done: readonly DoneRow[];
   }[];
-  /** Each UTC day of the period, oldest first. Hours are to two places. */
   readonly days: readonly {
     readonly day: number;
     readonly players: number;
@@ -287,18 +220,14 @@ export interface Report {
     readonly hours: number;
     readonly places: Readonly<Record<string, number>>;
   }[];
-  /** Raid runs begun in the period, and how many rooms each won (so far, for one still going). */
   readonly raid: { readonly began: number; readonly byRoomsWon: readonly { roomsWon: number; runs: number }[] };
-  /** Players who first went to the Works in the period, and how many story orders each player there in the period has filled. */
   readonly works: {
     readonly began: number;
     readonly byStoryOrders: readonly { storyOrders: number; players: number }[];
   };
-  /** Anything out of the ordinary, newest first, with the player's name as last known. */
   readonly odd: readonly (Odd & { readonly name: string })[];
 }
 
-/** One day of the report as it is counted up. */
 interface DayTally {
   readonly day: number;
   readonly players: Set<string>;
@@ -317,14 +246,12 @@ const addTo = (to: Record<string, number>, key: string, n: number): void => {
   to[key] = (to[key] ?? 0) + n;
 };
 
-/** A histogram of counts, by count, smallest first. */
 function tally(counts: Iterable<number>): [number, number][] {
   const by = new Map<number, number>();
   for (const n of counts) by.set(n, (by.get(n) ?? 0) + 1);
   return [...by].toSorted((a, b) => a[0] - b[0]);
 }
 
-/** How many rooms each raid run begun in these rows won, from each player's rows in order. */
 function raidRuns(rows: readonly DoneRow[]): number[] {
   const runs: number[] = [];
   for (const those of byPlayer(rows).values()) {
@@ -343,12 +270,6 @@ function raidRuns(rows: readonly DoneRow[]): number[] {
   return runs;
 }
 
-/**
- * The staff's report of the period from `from` to `now`. `visits` and `sessions` are those that
- * reach into the period; `seen` holds what is kept of each player; `done` the last few things each
- * did; `raid` the raid's logged rows in the period, in the order they were logged; `works` each
- * player in the Works in the period.
- */
 export function activityReport(
   input: {
     readonly now: number;
@@ -379,7 +300,6 @@ export function activityReport(
     }))
     .toSorted((a, b) => a.place.localeCompare(b.place) || a.name.localeCompare(b.name));
 
-  // Each visit's time inside the period, by player and place, and by UTC day.
   const timeOf = new Map<string, { ms: number; places: Record<string, number>; open: number | null }>();
   const firstDay = utcDay(from);
   const lastDay = utcDay(now);

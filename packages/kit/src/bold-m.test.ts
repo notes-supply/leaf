@@ -3,20 +3,12 @@ import { brotliDecompressSync } from "node:zlib";
 
 import { fontsReady } from "./text.ts";
 
-/**
- * Minecraft Bold's m reads as n, so the kit sets an m of its own over it (`fonts/minecraft-bold-m.woff2`,
- * drawn by `tools/bold-m.py`). It must be that one letter and no other, and take exactly the room
- * Bold's m takes, or every bold line with an m in it would be a different width than before.
- */
-
-/** WOFF2's known tables, by the index a table's flags give: the first eight, all this reads. */
 const KNOWN = ["cmap", "head", "hhea", "hmtx", "maxp", "name", "OS/2", "post"];
 
-/** A WOFF2 font's tables, by tag. Its tables must be stored whole, as CFF fonts' are (no `glyf`). */
 async function tables(path: string): Promise<Map<string, DataView>> {
   const file = await Bun.file(path).bytes();
   const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
-  expect(view.getUint32(0)).toBe(0x774f4632); // "wOF2"
+  expect(view.getUint32(0)).toBe(0x774f4632);
   let at = 48;
   const base128 = (): number => {
     let n = 0;
@@ -53,7 +45,6 @@ function table(font: Map<string, DataView>, tag: string): DataView {
   return t;
 }
 
-/** Every character the font draws, with its glyph, from its Windows Unicode `cmap` (format 4). */
 function characters(font: Map<string, DataView>): Map<number, number> {
   const cmap = table(font, "cmap");
   const subtables = cmap.getUint16(2);
@@ -73,7 +64,6 @@ function characters(font: Map<string, DataView>): Map<number, number> {
     const range = cmap.getUint16(ranges + s * 2);
     const start = cmap.getUint16(starts + s * 2);
     for (let c = start; c <= end && c !== 0xffff; c++) {
-      // Through the glyph array when the segment has a range offset, else the character itself; then shifted.
       const looked = range === 0 ? c : cmap.getUint16(ranges + s * 2 + range + (c - start) * 2);
       const glyph = looked === 0 ? 0 : (looked + delta) & 0xffff;
       if (glyph !== 0) out.set(c, glyph);
@@ -82,13 +72,11 @@ function characters(font: Map<string, DataView>): Map<number, number> {
   return out;
 }
 
-/** How far a glyph moves the pen, from `hmtx`. */
 function advance(font: Map<string, DataView>, glyph: number): number {
   const metrics = table(font, "hhea").getUint16(34);
   return table(font, "hmtx").getUint16(Math.min(glyph, metrics - 1) * 4);
 }
 
-/** What sets the height of a line and where the letters sit in it. */
 function lines(font: Map<string, DataView>): Record<string, number> {
   const hhea = table(font, "hhea");
   const os2 = table(font, "OS/2");
@@ -118,17 +106,14 @@ test("bold's own m is one glyph, the m, as wide as Bold's m and set on the same 
   ]);
   const drawn = characters(m);
   expect([...drawn.keys()]).toEqual([M]);
-  // A font's glyph 0 is the one for a missing character; besides it, only the m.
   expect(table(m, "maxp").getUint16(4)).toBe(2);
   const glyph = characters(bold).get(M) ?? 0;
   expect(glyph).not.toBe(0);
-  // Seven pixels of the ten to the em: six of ink and one of space, measured with fontTools as 700.
   expect(advance(bold, glyph)).toBe(700);
   expect(advance(m, drawn.get(M) ?? 0)).toBe(advance(bold, glyph));
   expect(lines(m)).toEqual(lines(bold));
 });
 
-/** What a rule's body says for a property, if it says it. */
 const said = (body: string, name: string): string | undefined =>
   new RegExp(`${name}\\s*:\\s*([^;]+);`).exec(body)?.[1]?.trim();
 
@@ -138,7 +123,6 @@ test("kit.css sets the m over Bold's, for the m alone", async () => {
   const at = (file: string): number => faces.findIndex((face) => face.includes(`/fonts/${file}"`));
   const bold = faces[at("minecraft-bold.woff2")] ?? "";
   const m = faces[at("minecraft-bold-m.woff2")] ?? "";
-  // Of faces alike the last declared is tried first, so the m comes after the face it covers.
   expect(at("minecraft-bold.woff2")).toBeGreaterThanOrEqual(0);
   expect(at("minecraft-bold-m.woff2")).toBeGreaterThan(at("minecraft-bold.woff2"));
   for (const name of ["font-family", "font-weight", "font-display", "font-style"])

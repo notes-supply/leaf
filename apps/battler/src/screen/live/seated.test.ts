@@ -45,7 +45,6 @@ import {
 const ME = { id: "leaf-0", name: "Mossback" };
 const call = (now: number, seed: number): Call => ({ now, seed, player: ME });
 const wire = (v: unknown): unknown => JSON.parse(JSON.stringify(v));
-/** A sitting's answer as Leaf sends it, at a revision and a moment. */
 const answer = (id: string, rev: number, t: Sitting, now: number, results: unknown[] = []) => ({
   id,
   rev,
@@ -54,7 +53,6 @@ const answer = (id: string, rev: number, t: Sitting, now: number, results: unkno
   results,
 });
 
-/** The member and seven regulars, at the first room's planning, and a moment early in it. */
 function planning(): { t: Sitting; now: number } {
   let t = openSitting(call(0, 3));
   const started = command(t, { do: "start" }, call(1000, 4));
@@ -66,7 +64,6 @@ function planning(): { t: Sitting; now: number } {
   return { t, now: t.stage.until - 25_000 };
 }
 
-/** The solo raid as Leaf has it: a run of its own. */
 function soloTable(): unknown {
   const table = newTable({ seed: 1, now: 0 });
   table.held.main = startRun(5, { era: LEGACY_ERA });
@@ -79,18 +76,15 @@ onNotes((notes) => heard.push(...notes));
 onRefused((why) => refused.push(why));
 
 let world: Standin | null = null;
-// Each test starts with no table held, whatever ran before it in the process (test files share it).
 beforeEach(() => doneWithTable());
 afterEach(() => {
   stepBack();
-  // Whatever a test left it at, the table is put away: nothing of one test's carries into the next, nor into the next file.
   doneWithTable();
   world?.done();
   heard.length = 0;
   refused.length = 0;
 });
 
-/** Leaf for the sitting: the rustle the member sends is answered when the test says, by the rules. */
 function sittingLeaf(t: Sitting, now: number) {
   const posted: { sent: Sent; reply: (r: Reply) => void }[] = [];
   const rustled = command(t, { do: "rustle" }, call(now, 9));
@@ -136,7 +130,6 @@ describe("an answer for the live seat", () => {
     expect(solo?.stall).toEqual(startRun(5, { era: LEGACY_ERA }).stall);
     leaf.answerRustle();
     expect(await pending).toBeNull();
-    // The line took Leaf's answer; the solo raid heard nothing of it.
     expect(liveView()).toEqual(leaf.after);
     expect(S.run).toBe(solo);
     expect(tableNow().run).toEqual(solo);
@@ -157,7 +150,6 @@ describe("an answer for the live seat", () => {
   });
 });
 
-/** Leaf for the sitting, answering every batch posted to it with `then`, by the rules. */
 function answeringLeaf(now: number, then: { sitting: Sitting; notes: RaidNote[] }) {
   const posted: unknown[] = [];
   const routes: Record<string, Route | Reply> = {
@@ -266,7 +258,6 @@ test("opened during a fight, the room's takings are told when the table goes on"
   const line = openLine(scope(), "s3", ME.id, answer("s3", 2, fight, fight.stage.until - 5000));
   if (!line) throw new Error("no line");
   takeUp(line);
-  // The page is opened now: the member sits down to the fight already being fought.
   expect(sitAt()).toBe(true);
   line.read();
   await until(() => liveView()?.stage.at !== "fight", "the table to go on from the fight");
@@ -278,12 +269,10 @@ test("opened during a fight, the room's takings are told when the table goes on"
   if (!fought) throw new Error("the seat is not fighting");
   expect(paid?.result).toBe(fought.outcome.result);
   expect(paid?.lines[0]).toMatch(/^(Room won|Room lost|A draw)$/);
-  // Told once.
   expect(paidFor(view)).toBeNull();
 });
 
 test("left in another tab: the next read shows the member without a seat, and the page lets the table go", async () => {
-  // Somebody opened the table, and the member sat; in another tab the member then got up.
   const opened = openSitting({ now: 0, seed: 11, player: { id: "leaf-9", name: "Sootpaw" } });
   const sat = command(opened, { do: "sit" }, call(10, 12));
   if (!sat.ok) throw new Error(sat.why);
@@ -326,8 +315,6 @@ test("Ready is a state the page wants: turned down (an older Leaf's `invalid_com
     body: { code: "invalid_command", message: "Command x is not one of the table's" },
   });
   await until(() => !liveLine()?.waiting(), "Leaf to answer it");
-  // Leaf has not taken it: the next read the page makes sends it again, with the room it is for,
-  // and the seat is drawn again as Ready at once, as the first press drew it.
   const drawn: boolean[] = [];
   onSeatView((view) => drawn.push(view.stage.at === "plan" && view.stage.ready.includes(view.you ?? -1)));
   liveLine()?.read();
@@ -335,7 +322,6 @@ test("Ready is a state the page wants: turned down (an older Leaf's `invalid_com
   expect(readies().length).toBe(2);
   expect(JSON.stringify(readies()[1]?.body)).toContain(`"room":${t.room}`);
   expect(drawn.at(-1)).toBe(true);
-  // Taken: Leaf shows it, and nothing more is sent.
   const id = (() => {
     const body = readies()[1]?.body;
     const c = isRecord(body) && Array.isArray(body.commands) ? body.commands[0] : null;
@@ -343,13 +329,11 @@ test("Ready is a state the page wants: turned down (an older Leaf's `invalid_com
   })();
   readies()[1]?.reply({ status: 200, body: answer("s1", 2, ready.sitting, now + 2, [{ id, notes: [] }]) });
   await until(() => !liveLine()?.waiting(), "Leaf to answer it");
-  // A read after it lands with nothing owed: what the page wants is shown, and nothing is sent again.
   liveLine()?.read();
   await until(() => liveLine()?.owed() === false, "the read to land");
   expect(readies().length).toBe(2);
 });
 
-/** The member's room, with the fourth seat's table made its own: a figure holding an item, a component on the rack, acorns and a level. */
 function scouted(): { t: Sitting; now: number } {
   const { t: room, now } = planning();
   const t = structuredClone(room);
@@ -373,17 +357,13 @@ describe("scouting at the live seat", () => {
     const them = line.view.seats[3];
     const shown = shownRun(line.view);
     if (!them || !shown) throw new Error("nothing shown");
-    // Leaf sent it: the page shows the seat's table as it came, and invents nothing.
     expect(them.table.board[9]).toMatchObject({ kind: "moth", items: ["bark"] });
     expect(them.table.rack).toEqual({ thorn: 2, plume: 1 });
     const { board, bench, rack, acorns, level, xp, boons } = shown;
     expect({ board, bench, rack, acorns, level, xp, boons }).toEqual(them.table);
-    // Their boons come too, so their figures' cards show the numbers those boons give.
     expect(boons).toEqual(["formation"]);
-    // The member's own stall stays theirs; nobody stands across.
     expect(shown.stall).toEqual(line.view.run?.stall ?? []);
     expect([shown.resolve, shown.foe.figures.length]).toEqual([them.resolve, 0]);
-    // Their own row (or nobody's) is the member's own board again.
     expect(scoutAt(line.view.you)).toBe(true);
     expect([scouting(), shownRun(line.view)]).toEqual([null, line.view.run]);
   });
@@ -417,7 +397,6 @@ describe("scouting at the live seat", () => {
     const view = liveView();
     expect(scouting()).toBeNull();
     expect(view && shownRun(view)?.board).toEqual(view?.run?.board);
-    // And no other seat may be scouted while it is fought.
     expect(scoutAt(3)).toBe(false);
   });
 });
