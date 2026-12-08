@@ -1,9 +1,3 @@
-/**
- * Everything in a camp that is drawn once and kept: the cabin, every thing in the catalogue each
- * way round it can stand, the pets, and the small pictures for the camp's buttons. Drawn in the
- * town's way: from the kit's colours, lit from the upper left, with a dark edge.
- */
-
 import { BARK, CREAM, EARTH, GOLD, GREEN, INK, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, ell, flipped, outlined, R, shingles } from "@sequoia-leaf/kit/pix.ts";
 import { type Body, type Dir, FOOT_X, FOOT_Y, FRAME_H, FRAME_W } from "@sequoia-leaf/kit/skin.ts";
@@ -18,7 +12,6 @@ import { lazyRecord, memoKey, memoMap, refreshGpu } from "./gpu.ts";
 import { drawFern } from "./ground.ts";
 import { bush, lantern, PAL, rock, spr, type Sprite, type Sprites, stall, stones, windowLit } from "./sprites.ts";
 
-/** The town's letters, and a few more the camp's things want. */
 const P: Readonly<Record<string, string>> = {
   ...PAL,
   z: BARK[0],
@@ -43,15 +36,12 @@ const P: Readonly<Record<string, string>> = {
 
 const g2 = (c: HTMLCanvasElement): Ctx => must(c.getContext("2d"), "2d context");
 
-/** A picture with its dark edge, standing on the middle of its bottom row. */
 const stood = (c: HTMLCanvasElement): Sprite => spr(c, Math.floor(c.width / 2), c.height);
-/** The same with no edge, for what is painted on the ground. */
 const laid = (c: HTMLCanvasElement): Sprite => ({ c, ax: Math.floor(c.width / 2), ay: c.height });
 const rows = (lines: readonly string[]): Sprite => stood(bitmap(lines, P));
 const mirror = (s: Sprite): Sprite => ({ c: flipped(s.c), ax: s.c.width - s.ax, ay: s.ay });
 const both = (s: Sprite): Sprite[][] => [[s], [mirror(s)]];
 
-/** A picture turned a quarter, for things that lie flat. */
 function quarter(src: HTMLCanvasElement): HTMLCanvasElement {
   const { c, g } = makeCanvas(src.height, src.width);
   g.translate(src.height, 0);
@@ -60,9 +50,6 @@ function quarter(src: HTMLCanvasElement): HTMLCanvasElement {
   return c;
 }
 
-// ---------- the cabin ----------
-
-/** Roofs a cabin may have: shadow, two body tones, light. Somebody else's is chosen by their camp. */
 const ROOFS: readonly (readonly [string, string, string, string])[] = [
   [GREEN[0], GREEN[1], GREEN[2], GREEN[3]],
   [SKY[0], SKY[1], SKY[2], SKY[3]],
@@ -72,7 +59,6 @@ const ROOFS: readonly (readonly [string, string, string, string])[] = [
 
 function cabin(roof: number): Sprite {
   const { c, g } = makeCanvas(80, 76);
-  // Walls of whole logs, lying on a footing of stone.
   for (let i = 0; i < 6; i++) {
     const y = 40 + i * 5;
     R(g, 4, y, 72, 5, i % 2 ? BARK[2] : BARK[3]);
@@ -82,7 +68,6 @@ function cabin(roof: number): Sprite {
       const x = 8 + Math.floor(hash(i, k, 71) * 62);
       R(g, x, y + 2, 3, 1, BARK[1]);
     }
-    // The log ends at the corners.
     for (const x of [2, 74]) {
       R(g, x, y, 4, 5, BARK[1]);
       R(g, x, y + 1, 4, 3, GOLD[0]);
@@ -92,7 +77,6 @@ function cabin(roof: number): Sprite {
   stones(g, 3, 70, 74, 6, 31);
   R(g, 3, 70, 74, 1, STONE[3]);
 
-  // The window, lit, with a box of flowers under it.
   windowLit(g, 16, 49, 13, 12);
   R(g, 14, 63, 17, 3, BARK[1]);
   R(g, 14, 63, 17, 1, BARK[3]);
@@ -101,7 +85,6 @@ function cabin(roof: number): Sprite {
     R(g, 15 + i * 3, 60, 2, 1, i % 2 ? SKY[4] : CREAM);
   }
 
-  // The door, a little to the right, with a step and a lantern by it.
   R(g, 49, 46, 14, 30, BARK[0]);
   R(g, 50, 47, 12, 29, BARK[3]);
   for (const x of [53, 57]) R(g, x, 47, 1, 29, BARK[1]);
@@ -116,7 +99,6 @@ function cabin(roof: number): Sprite {
   R(g, 68, 52, 5, 6, BARK[0]);
   R(g, 69, 53, 3, 4, GOLD[1]);
 
-  // The chimney behind the roof, and the roof.
   stones(g, 12, 2, 11, 16, 33);
   R(g, 10, 0, 15, 3, STONE[0]);
   R(g, 10, 0, 15, 1, STONE[2]);
@@ -126,12 +108,9 @@ function cabin(roof: number): Sprite {
   R(g, 9, 7, 62, 1, BARK[3]);
   R(g, 0, 39, 80, 1, cols?.[0] ?? INK);
   R(g, 4, 40, 72, 1, BARK[0]);
-  // A leaf over the door.
   g.drawImage(bitmap(["...ll", ".lllG", "lllG.", "llG..", "G...."], PAL), 54, 41);
   return stood(c);
 }
-
-// ---------- what a camp starts with ----------
 
 const MAILBOX = [
   ".RRRRRR.",
@@ -162,7 +141,6 @@ function shelf(): Sprite {
   return stood(c);
 }
 
-/** Where a trophy stands on the shelf, from the shelf's foot: five on the upper board, five on the lower. */
 export const SHELF_SLOTS: readonly (readonly [number, number])[] = [
   [-10, -14],
   [-5, -14],
@@ -199,8 +177,6 @@ function logSeat(): Sprite[][] {
   R(v.g, 4, 30, 2, 1, BARK[2]);
   return [[stood(h.c)], [stood(v.c)]];
 }
-
-// ---------- seats ----------
 
 function hammock(): Sprite {
   const { c, g } = makeCanvas(32, 17);
@@ -243,12 +219,10 @@ function picnic(): Sprite {
   R(g, 1, 3, 24, 1, BARK[4]);
   R(g, 1, 9, 24, 1, BARK[1]);
   for (const x of [7, 13, 19]) R(g, x, 4, 1, 5, BARK[2]);
-  // The near bench.
   R(g, 0, 13, 26, 3, BARK[3]);
   R(g, 0, 13, 26, 1, BARK[4]);
   R(g, 0, 15, 26, 1, BARK[1]);
   for (const x of [2, 22]) R(g, x, 16, 2, 2, BARK[1]);
-  // A plate, a pie, and the crumb.
   ell(g, 7, 6, 3, 1.6, CREAM);
   ell(g, 17, 5.5, 3.4, 2, GOLD[0]);
   R(g, 15, 4, 4, 1, GOLD[2]);
@@ -258,7 +232,6 @@ function picnic(): Sprite {
 
 function throne(): Sprite {
   const { c, g } = makeCanvas(18, 20);
-  // The back is the crab itself, with its eyes on stalks.
   R(g, 5, 0, 1, 3, "#b0483a");
   R(g, 12, 0, 1, 3, "#b0483a");
   R(g, 4, 0, 2, 2, CREAM);
@@ -269,7 +242,6 @@ function throne(): Sprite {
   ell(g, 9, 9, 6.5, 4.5, "#b0483a");
   ell(g, 8, 7, 4.6, 3.4, SKY[5]);
   R(g, 5, 5, 3, 1, "#f4a08c");
-  // The claws are its arms.
   for (const [x, flip] of [
     [0, 1],
     [14, -1],
@@ -280,7 +252,6 @@ function throne(): Sprite {
     R(g, x + 1, 9, 2, 2, "#2b141d");
     R(g, x, 13, 4, 1, "#b0483a");
   }
-  // The seat, and the legs.
   R(g, 3, 13, 12, 3, GOLD[1]);
   R(g, 3, 13, 12, 1, GOLD[2]);
   R(g, 3, 15, 12, 1, GOLD[0]);
@@ -288,9 +259,6 @@ function throne(): Sprite {
   return stood(c);
 }
 
-// ---------- lights ----------
-
-/** The colours a paper lantern, a pennant or a pane of glass can be asked to be: body, then heart. */
 export const HUES: readonly (readonly [string, string])[] = [
   [GOLD[1], GOLD[2]],
   [SKY[5], GOLD[1]],
@@ -321,7 +289,6 @@ function candles(): Sprite {
   for (const x of [3, 6, 9]) R(g, x, 11, 1, 4, BARK[1]);
   ell(g, 6, 8.5, 5.6, 3.6, BARK[4]);
   ell(g, 6, 8.5, 3.6, 2.2, GOLD[0]);
-  // Three candles; one is always shorter.
   for (const [x, h] of [
     [3, 6],
     [6, 4],
@@ -332,7 +299,6 @@ function candles(): Sprite {
   }
   return stood(c);
 }
-/** Where each candle's wick is, from the stump's foot. */
 export const WICKS: readonly (readonly [number, number])[] = [
   [-3, -14],
   [0, -12],
@@ -407,7 +373,6 @@ function glassLantern(a: string, b: string): Sprite {
   return stood(c);
 }
 
-/** Two poles for a line to hang between: across, or one behind the other. */
 function poles(tall: number, span: number): Sprite[][] {
   const h = makeCanvas(span, tall);
   for (const x of [1, span - 3]) {
@@ -423,8 +388,6 @@ function poles(tall: number, span: number): Sprite[][] {
   }
   return [[stood(h.c)], [stood(v.c)]];
 }
-
-// ---------- flags ----------
 
 function pennant(col: string, dark: string): Sprite {
   const { c, g } = makeCanvas(13, 25);
@@ -458,7 +421,6 @@ function banner(tall: boolean): Sprite {
   }
   R(g, 2, 4, 1, drop + 3, GOLD[0]);
   R(g, 11, 4, 1, drop + 3, GOLD[0]);
-  // The guild's sun.
   const sy = tall ? 10 : 8;
   R(g, 5, sy, 4, 4, GOLD[1]);
   R(g, 6, sy + 1, 2, 2, CREAM);
@@ -487,7 +449,6 @@ function windsock(): Sprite {
   return stood(c);
 }
 
-/** The vane as it is seen while it turns: face on, and edge on. */
 function vane(edge: boolean): Sprite {
   const { c, g } = makeCanvas(13, 23);
   R(g, 6, 8, 1, 14, STONE[0]);
@@ -503,8 +464,6 @@ function vane(edge: boolean): Sprite {
   }
   return stood(c);
 }
-
-// ---------- plants ----------
 
 const FLOWER_POT = [
   ".p...p..",
@@ -608,7 +567,6 @@ function sapling(): Sprite {
     }
   }
   R(g, 6, 0, 1, 2, GREEN[3]);
-  // The tub.
   R(g, 2, 21, 9, 6, BARK[3]);
   R(g, 2, 21, 9, 1, BARK[4]);
   R(g, 2, 23, 9, 1, STONE[1]);
@@ -666,8 +624,6 @@ const WORM_OUT = [
   "..rrrR..",
   "..rrrR..",
 ];
-
-// ---------- fences and paths ----------
 
 function picket(): Sprite[][] {
   const h = bitmap(
@@ -789,8 +745,6 @@ function doormat(): Sprite {
   return stood(c);
 }
 
-// ---------- oddments ----------
-
 function well(): Sprite {
   const { c, g } = makeCanvas(18, 29);
   for (const x of [1, 15]) {
@@ -809,7 +763,6 @@ function well(): Sprite {
   ell(g, 9, 19, 8.6, 4.2, STONE[3]);
   ell(g, 9, 19.4, 6.4, 2.8, WATER[0]);
   R(g, 6, 19, 3, 1, WATER[2]);
-  // Round the foot off.
   for (const x of [0, 17]) g.clearRect(x, 27, 1, 2);
   return stood(c);
 }
@@ -890,7 +843,6 @@ const CRAB_STATUE = [
 function barrelOpen(base: Sprite): Sprite {
   const { c, g } = makeCanvas(12, 19);
   g.drawImage(base.c, 0, 4);
-  // The lid, tipped back, and somebody looking out from under it.
   R(g, 1, 4, 10, 3, INK);
   R(g, 2, 5, 8, 2, "#2b141d");
   R(g, 3, 5, 2, 2, CREAM);
@@ -914,7 +866,6 @@ function windChime(): Sprite {
   R(g, 4, 3, 6, 1, GOLD[0]);
   return stood(c);
 }
-/** The chime's tubes, from its foot: how far along, and how long each hangs. */
 export const TUBES: readonly (readonly [number, number])[] = [
   [-1, 6],
   [0, 8],
@@ -934,7 +885,6 @@ function musicBox(): Sprite {
   R(g, 0, 0, 9, 5, BARK[2]);
   R(g, 1, 1, 7, 4, SKY[4]);
   R(g, 1, 1, 7, 1, "#9c3f73");
-  // The dancer.
   R(g, 4, 2, 1, 1, CREAM);
   R(g, 3, 3, 3, 1, CREAM);
   R(g, 4, 4, 1, 1, GOLD[2]);
@@ -987,7 +937,6 @@ function rugMoss(): Sprite {
   return stood(c);
 }
 
-/** Rock. */
 function rockFriend(): Sprite {
   const r = rock(13, 9, 311);
   const g = g2(r.c);
@@ -1080,8 +1029,6 @@ function fountain(): Sprite {
   return stood(c);
 }
 
-// ---------- small presents ----------
-
 const PINECONE = ["..nn..", ".nBNn.", "nBNnBn", "nNnBNn", "nBNnBn", ".nNBn.", "..nn.."];
 const PEBBLE = [".tttttt.", "ttrtrttS", "ttrrrtSS", "tStRtSSs", ".SSSSss."];
 const ACORN_JAR = [".bnnnb.", ".UUUUU.", "UQQQQQU", "UQoQnQU", "UnQoQQU", "UQoQnQU", "UonQoQU", ".UUUUU."];
@@ -1122,8 +1069,6 @@ const CRAB_DRAWING = [
   "n...n...n",
 ];
 
-// ---------- trophies ----------
-
 const PLINTH = [".ttttttt.", "tSSSSSSSs", "SSSSSSSss"];
 const FIGURES: Readonly<Record<string, readonly string[]>> = {
   "trophy-oldbramble": [".d.g.d.", "dgGgGgd", "gGYgYGg", "dGgggGd", "gdGGGdg", ".dgdgd."],
@@ -1142,15 +1087,10 @@ function trophy(id: string): { whole: Sprite; small: HTMLCanvasElement } {
   return { whole: stood(c), small: outlined(fig, INK) };
 }
 
-// ---------- pets ----------
-
 export interface PetArt {
-  /** Sitting still; a second picture, where there is one, for a blink. */
   sit: readonly Sprite[];
-  /** Walking, two steps, facing left; `walkR` is the same facing right. */
   walk: readonly Sprite[];
   walkR: readonly Sprite[];
-  /** Asleep, for those that sleep; pleased, for those that stretch. */
   sleep: Sprite | null;
   glad: Sprite | null;
 }
@@ -1161,7 +1101,6 @@ const GLORP = [
   ["...CCCCCCC...", ".CCFFCCCCCCC.", "CCBCCCCCCCBCC", "CMBCCCECCCBMC", ".EEEEEEEEEEE."],
   ["..CCC..", ".CFFCC.", ".CFCCC.", "CCCCCCC", "CBCCCBC", "CBCCCBC", "CMCECMC", "CCCCCCE", ".EEEEE."],
 ] as const;
-/** The colours a glorp comes in: body, shade, shine, cheek. */
 const GLORP_HUES: readonly (readonly [string, string, string, string])[] = [
   ["#6fb0e8", "#4a7fc0", "#b6e2f7", "#e88fb4"],
   ["#e67fb0", "#b84d84", "#f7b6d2", SKY[5]],
@@ -1176,7 +1115,6 @@ const CAT_WALK = [
   ["........a.a", ".A......aaa", ".A......aBa", ".AaaaaaaaaM", "..aaAaaAaa.", "..aaaaaaa..", "...aa...aa."],
 ] as const;
 const CAT_SLEEP = [".a.a.....", "aaaaaaa..", "aaAaAaaa.", "aMaaaaaaA", ".caaaaAA."];
-/** The coats a cat comes in: fur, stripe. */
 const CAT_HUES: readonly (readonly [string, string])[] = [
   ["#ef9a3c", "#c76e2a"],
   ["#3a3340", "#2b2530"],
@@ -1257,8 +1195,6 @@ function pet(kind: PetId, hue: number): PetArt {
   const walk = FOX_WALK.map((r) => stood(bitmap(r, pal)));
   return { sit: [stood(bitmap(FOX_SIT, pal))], walk, walkR: walk.map(mirror), sleep: null, glad: null };
 }
-
-// ---------- pictures for the camp's buttons ----------
 
 const ICON_ROWS = {
   cabin: [
@@ -1349,7 +1285,6 @@ const ICON_ROWS = {
 export type CampIcon = keyof typeof ICON_ROWS;
 
 const icons = new Map<CampIcon, HTMLCanvasElement>();
-/** A picture for one of the camp's buttons or the head of its panel. Each call gives a new copy. */
 export function campIcon(name: CampIcon): HTMLCanvasElement {
   let c = icons.get(name);
   if (!c) {
@@ -1361,36 +1296,23 @@ export function campIcon(name: CampIcon): HTMLCanvasElement {
   return copy.c;
 }
 
-// ---------- the set ----------
-
 export interface CampArt {
-  /** A thing's pictures: first by which way round it is, then by its state (lit, coloured, looking out). */
   things: Readonly<Record<string, readonly (readonly Sprite[])[]>>;
-  /** The cabin under each roof it may have. */
   cabins: readonly Sprite[];
-  /** Each trophy small enough to stand on the shelf. */
   small: Readonly<Record<string, HTMLCanvasElement>>;
   pets: (kind: PetId, hue: number) => PetArt;
-  /** Draws a banner's member (`member-<banner>`) as this figure, wherever they already stand. */
   stand: (id: string, body: Body) => void;
-  /** Things in the catalogue that have no picture of their own yet. */
   undrawn: readonly string[];
-  /** A parcel, which the Grove shows for a prize with no picture of its own, and the posts either side of the trail. */
   parcel: Sprite;
   gatepost: readonly Sprite[];
 }
 
 const one = (sprite: Sprite): Sprite[][] => [[sprite]];
 
-/**
- * The ways a banner's member looks, by which way round they are set down (to the right, then to the
- * left), each a state of their picture: as set down, at us, the other way, away.
- */
 const MEMBER_LOOKS: readonly (readonly Dir[])[] = [
   [2, 0, 1, 3],
   [1, 0, 2, 3],
 ];
-/** The state of their picture in which a member set down so looks from one point towards another; as set down, with nowhere to look. */
 export const lookTowards = (turn: number, from: Pt, to: Pt | null): number =>
   to ? Math.max(0, (MEMBER_LOOKS[turn % 2] ?? []).indexOf(dirOf(to.x - from.x, to.y - from.y))) : 0;
 
@@ -1403,7 +1325,6 @@ const mkStall = (): Sprite[][] => {
   return one({ c: m.c, ax: Math.floor(m.c.width / 2), ay: m.c.height - 1 });
 };
 
-/** Lazy factory table for every camp thing, so opening the town paints nothing of the camp until asked. */
 function thingMakers(s: Sprites, cabinOf: (i: number) => Sprite): Record<string, () => readonly (readonly Sprite[])[]> {
   return {
     cabin: () => one(cabinOf(0)),
@@ -1530,7 +1451,6 @@ export function makeCampArt(s: Sprites): CampArt {
   };
 }
 
-/** The picture of a thing as it stands: this way round, in this state. */
 export function pictureOf(art: CampArt, id: string, turn: number, state: number): Sprite | null {
   const ways = art.things[id];
   const way = ways?.[turn % Math.max(1, ways.length)];

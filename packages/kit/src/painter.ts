@@ -1,6 +1,3 @@
-/** An ordered pixel painter. A change of drawing surface keeps its sheets and layers addressable: each
- * sheet's owner is told it came back empty (the `emptied` it was made with), as after a recovered WebGL
- * context, and puts on it again what it keeps there. */
 import type { Blend, Layer, Sheet } from "./paint-types.ts";
 import { CanvasPainter } from "./painter-2d.ts";
 import { GlPainter } from "./painter-gl.ts";
@@ -24,7 +21,6 @@ function graphicsCard(c: HTMLCanvasElement): WebGL2RenderingContext | null {
   try {
     return c.getContext("webgl2", { alpha: true, antialias: false, depth: false, stencil: false });
   } catch {
-    // Some browsers block graphics context creation as a security setting.
     return null;
   }
 }
@@ -40,7 +36,6 @@ export class Painter {
   readonly renderer: string;
   #canvas: HTMLCanvasElement;
   readonly #sheets = new Map<Sheet, Sheet>();
-  /** What each sheet's owner does when the card empties it: put on it again what it keeps there. */
   readonly #emptied = new Map<Sheet, () => void>();
   readonly #layers = new Map<Layer, Layer>();
   readonly #restored: (() => void)[] = [];
@@ -106,11 +101,9 @@ export class Painter {
   }
 
   #repaint(): void {
-    // Every sheet came back empty: its owner is told first, each one, whoever made it.
     for (const emptied of this.#emptied.values()) emptied();
     for (const tell of this.#restored) tell();
   }
-  /** Hears the card come back (to paint again what was kept on it); gives back what stops the hearing. */
   restored(told: () => void): () => void {
     this.#restored.push(told);
     return () => {
@@ -118,7 +111,6 @@ export class Painter {
       if (k >= 0) this.#restored.splice(k, 1);
     };
   }
-  /** How many hear the card come back: for a test that what listened has let go. */
   get hearing(): number {
     return this.#restored.length;
   }
@@ -143,7 +135,6 @@ export class Painter {
     this.#brush.originY = y;
   }
 
-  /** A caller about to draw can recover a lost surface in this frame. */
   recover(): void {
     if (this.lost) this.#toCanvas?.();
   }
@@ -166,7 +157,6 @@ export class Painter {
   get sent() {
     return this.#brush.sent;
   }
-  /** Whether the card was behind as this frame began (`GlPainter.behind`); null where it cannot be told: the 2D painter. */
   get behind(): boolean | null {
     return this.#brush instanceof GlPainter ? this.#brush.behind : null;
   }
@@ -198,11 +188,6 @@ export class Painter {
     this.#brush.rect(x, y, w, h, colour, a);
   }
 
-  /**
-   * A sheet on the card, `w` by `h`. The card may take back what is on it (the context lost and given
-   * back, or the page moved to the plain canvas): then `emptied` is called, and whoever made the sheet
-   * puts on it again what it keeps there. No sheet is made without saying what to do then.
-   */
   sheet(w: number, h: number, emptied: () => void): Sheet {
     const sheet: Sheet = { w, h, put: (c, x, y) => this.#sheets.get(sheet)?.put(c, x, y) };
     this.#sheets.set(sheet, this.#brush.sheet(w, h));
@@ -232,7 +217,6 @@ export class Painter {
     if (current) this.#brush.from(current, sx, sy, w, h, x, y, a);
   }
 
-  /** The part (`sx`, `sy`, `w`, `h`) of a sheet laid at another size (`dw`, `dh`), its corner at (`x`, `y`): each pixel the nearest of the part's. */
   stretchFrom(
     src: Sheet,
     sx: number,

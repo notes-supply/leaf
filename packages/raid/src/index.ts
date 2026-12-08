@@ -1,10 +1,3 @@
-/**
- * The Little Raid, with no screen in it. Everything a screen needs comes through here; see the
- * README beside this file for how the pieces fit and how to drive them.
- */
-
-// What exists, when: the catalogue of an era (`catalogOf`), the one door to every figure, trait, item and boon
-// and their numbers, and to which figures a draw may draw (`available`), by the era Leaf's clock is in.
 export {
   available,
   type Catalog,
@@ -19,7 +12,6 @@ export {
   type Rarity,
   RARITY_IDS,
 } from "./content/catalog.ts";
-// How far normal mode reaches a trait, and what every view shows of its steps.
 export {
   favourites,
   reachedByFigures,
@@ -31,7 +23,6 @@ export {
 export { type Era, eraAt, eraOf, isEra, LAST_ERA, LEGACY_ERA, type ReleaseId, RELEASES } from "./content/releases.ts";
 export { type Banner, BANNERS, GROVE } from "./content/banners.ts";
 
-// What is in the game: ids, words and numbers, each read from a catalogue.
 export {
   abilityNumber,
   abilityShort,
@@ -168,7 +159,6 @@ export {
 } from "./content/rooms.ts";
 export { PAYOUT } from "./content/keepsakes.ts";
 
-// The board.
 export {
   backRow,
   cellAt,
@@ -192,7 +182,6 @@ export {
   within,
 } from "./hex.ts";
 
-// A party, as plain data.
 export {
   type Carrier,
   chairsUsed,
@@ -209,7 +198,6 @@ export {
 export { arrange } from "./formation.ts";
 export { sparParty } from "./spar.ts";
 
-// The fight.
 export { openFight, recordFight, resolveFight, runFight, speedNow, stepFight, summarise } from "./fight/engine.ts";
 export { drawOf, HZ } from "./fight/core.ts";
 export { type Deals, GEAR, type Gear, RISE_WHYS, type Suit, SUITS } from "./fight/types.ts";
@@ -232,7 +220,6 @@ export type {
   ZoneKind,
 } from "./fight/types.ts";
 
-// The run.
 export {
   abandon,
   type AcornsWhy,
@@ -310,14 +297,11 @@ export {
 } from "./content/tools.ts";
 export { type Fed, feed, mealFor } from "./feed.ts";
 export { boardMet, opposition } from "./foe.ts";
-// A run's record: its last rooms in full, the rest as totals.
 export { KEPT_ROOMS, keepRoom, roomsFought, type RoomTotals, totalsOf } from "./record.ts";
 
-// The endless runs: the Wilds and the Deep Woods.
 export { ENDLESS, ENDLESS_WAYS, type EndlessWay, isEndlessWay } from "./content/endless.ts";
 export { chairsOf, grownAt, isHeld, lastRoom, roomAt, sparAt } from "./endless.ts";
 export { type Apart, type Deepest, type Depths, type Week, weekAt } from "./depths.ts";
-// How a run set out, and everything keyed from it.
 export {
   type Course,
   type CourseId,
@@ -339,14 +323,12 @@ export {
   wayWords,
 } from "./way.ts";
 export { checkRun, type Loaded, readRunView } from "./save.ts";
-// What binds a room: the Wilds' rules, a wing each.
 export { isRuleId, RULE_IDS, type RuleId, WILDS } from "./content/wilds.ts";
 export { bind, type FightRules, PLAIN_RULES, ROOM_RULES, ruled, type RuleRow, shut } from "./content/rules.ts";
 export { closedNow, type Room, roomOf, type RoomRun } from "./room.ts";
 export { type Wing, wingEnd, wingOf } from "./wing.ts";
 export { closedCells, rulesOf } from "./fight/rules.ts";
 
-// Between runs.
 export {
   type Almanac,
   beatenBosses,
@@ -360,7 +342,6 @@ export {
   trailOpen,
 } from "./outside.ts";
 
-// A player with habits, for trying things out.
 export {
   CARELESS,
   DIRECT,
@@ -377,7 +358,6 @@ export {
 } from "./bot.ts";
 export { type Did, type Measure, measureOf, MEASURES, partsOf, tally } from "./tally.ts";
 
-// How the table may look.
 export {
   BASES,
   type BaseId,
@@ -403,7 +383,6 @@ export {
   wornOf,
 } from "./content/looks.ts";
 
-// The table as Leaf plays it.
 export {
   type Aimed,
   aimedAt,

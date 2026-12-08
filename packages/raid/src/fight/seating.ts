@@ -1,9 +1,3 @@
-/**
- * Sitting down: the three moments asked of a whole side, in their order (`ORDER`). `sits` as each of
- * its figures does (`growing`), `on` once all of a side's are seated (`switchOn`, which arms what
- * each hook touches for the moments after), and `seated` once both sides are switched on
- * (`seatedAll`), with the leaps round the back last.
- */
 import { type BoonId, boonNumber } from "../content/boons.ts";
 import type { Catalog } from "../content/catalog.ts";
 import { abilityNumber } from "../content/figures.ts";
@@ -26,11 +20,9 @@ import {
 } from "./hooks.ts";
 import type { Fight, Unit } from "./types.ts";
 
-/** A figure's numbers as it sits down, as items' stats are counted. */
 export type Stats = { -readonly [K in keyof ItemStats]: number };
 const STATS = ["attack", "speed", "power", "armour", "ward", "health"] as const satisfies readonly (keyof ItemStats)[];
 const RANKS = new WeakMap<Catalog, ReadonlyMap<ItemId, number>>();
-/** Where each item comes in the catalogue's order. */
 function ranksOf(cat: Catalog): ReadonlyMap<ItemId, number> {
   const known = RANKS.get(cat);
   if (known) return known;
@@ -39,13 +31,11 @@ function ranksOf(cat: Catalog): ReadonlyMap<ItemId, number> {
   return ranks;
 }
 type Sits = NonNullable<Hooks["sits"]>;
-/** A hook with a `sits` on a side, what it is handed, and which figures sitting down it touches. */
 interface Sitter {
   readonly sits: Sits;
   readonly s: Numbers;
   readonly touches: (p: Placed) => boolean;
 }
-/** The traits, items and boons whose hooks have a `sits`, in the catalogue's order. */
 interface SitIds {
   readonly traits: readonly TraitId[];
   readonly items: readonly ItemId[];
@@ -65,7 +55,6 @@ function sitIds(tables: Tables, cat: Catalog): SitIds {
   byCat.set(cat, ids);
   return ids;
 }
-/** For each place a hook comes from but a figure's own, its hooks on a side that have a `sits`. */
 const SITTERS: Readonly<Record<Exclude<From, "kind" | "ability">, (f: Fight, side: Side, party: Party) => Sitter[]>> = {
   trait: (f, side) =>
     sitIds(f.hooks.tables, f.cat).traits.flatMap((trait): Sitter[] => {
@@ -89,10 +78,6 @@ const SITTERS: Readonly<Record<Exclude<From, "kind" | "ability">, (f: Fight, sid
     }),
 };
 
-/**
- * How a side's figures grow as they sit down: each one's items' stats, then what touches it adds
- * (`sits`, in its order), summed before anything is rounded.
- */
 export function growing(f: Fight, side: Side, party: Party): (p: Placed) => Stats {
   const sitters = ORDER.sits.map((from) =>
     from === "kind" ? from : from === "ability" ? [] : SITTERS[from](f, side, party),
@@ -112,14 +97,12 @@ export function growing(f: Fight, side: Side, party: Party): (p: Placed) => Stat
   };
 }
 
-/** A side's traits switching on, in the catalogue's order, each saying whom it touched. */
 function traitsOn(f: Fight, side: Side, mine: readonly Unit[]): Armed[] {
   const out: Armed[] = [];
   for (const trait of f.cat.ids.traits) {
     const step = f.traits[side][trait] ?? 0;
     if (step <= 0) continue;
     const hooks = f.hooks.tables.traits[trait];
-    // Whoever carries it: as one of its own traits, or by an emblem it holds.
     const members = mine.filter((u) => carries(f.cat, u.kind, u.items, trait));
     const s: Switching = { side, mine, members, step, v: (name) => traitNumber(f.cat, trait, name, step) };
     const touched = hooks.on?.(f, s) ?? members;
@@ -128,7 +111,6 @@ function traitsOn(f: Fight, side: Side, mine: readonly Unit[]): Armed[] {
   }
   return out;
 }
-/** Each figure's items switching on, one by one as it holds them; armed once each, in the catalogue's order. */
 function itemsOn(f: Fight, side: Side, mine: readonly Unit[]): Armed[] {
   const out: Armed[] = [];
   const { items } = f.hooks.tables;
@@ -156,7 +138,6 @@ function itemsOn(f: Fight, side: Side, mine: readonly Unit[]): Armed[] {
   }
   return out;
 }
-/** A party's boons switching on, in the catalogue's order. */
 function boonsOn(f: Fight, side: Side, mine: readonly Unit[], party: Party): Armed[] {
   const out: Armed[] = [];
   if (party.boons.length === 0) return out;
@@ -170,7 +151,6 @@ function boonsOn(f: Fight, side: Side, mine: readonly Unit[], party: Party): Arm
   return out;
 }
 
-/** A side, all seated, switches on: its traits (which say so), its figures' items, its boons and its figures' own, and arms what each touches. */
 export function switchOn(f: Fight, side: Side, party: Party): void {
   const mine = f.units.filter((u) => u.side === side);
   const armed: Armed[] = [];
@@ -183,7 +163,6 @@ export function switchOn(f: Fight, side: Side, party: Party): void {
   arm(f, side, mine, armed);
 }
 
-/** Those who start round the back (`leaps`: Sneaks with their trait on, and magpies) get there, in the order they sat down. */
 function roundTheBack(f: Fight): void {
   for (const u of f.units.slice()) {
     if (!u.leaps || !u.alive || u.rooted) continue;
@@ -192,7 +171,6 @@ function roundTheBack(f: Fight): void {
     u.busyUntil = 0;
   }
 }
-/** Both sides are seated and switched on: `seated` is asked, in its order, side by side in `order`; then the leaps round the back. */
 export function seatedAll(f: Fight, order: readonly Side[]): void {
   for (const from of ORDER.seated) {
     if (from === "kind") for (const u of f.units.slice()) f.hooks.tables.kinds[u.kind]?.seated?.(f, ownOf(f, u));

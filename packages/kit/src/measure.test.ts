@@ -1,12 +1,7 @@
-/**
- * A card's head with no room for its name's longest word (`fitHead`): its picture goes first, then a
- * way back moves to a row of its own above; a head with room is left as it is.
- */
 import { describe, expect, test } from "bun:test";
 
 import { fitHead } from "./measure.ts";
 
-/** A card whose close button's right edge is at `need` (less what each class takes out of the row), in a head whose right edge is at `room`. */
 function cardOf(
   need: number,
   room: number,
@@ -38,7 +33,6 @@ describe("a card's head", () => {
     expect([fitHead(enough), [...a]]).toEqual([true, ["tight"]]);
     const [more, b] = cardOf(420, 340, true, { tight: 60, tighter: 50 });
     expect([fitHead(more), [...b]]).toEqual([true, ["tight", "tighter"]]);
-    // With no way back, the picture is all that can go.
     const [alone, c] = cardOf(420, 340, false, { tight: 60 });
     expect([fitHead(alone), [...c]]).toEqual([true, ["tight"]]);
   });

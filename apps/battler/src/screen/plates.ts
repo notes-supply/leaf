@@ -1,11 +1,5 @@
 import { framesOf, hoverAt } from "@sequoia-leaf/figures/sprites.ts";
 import { catalogOf, partyOf, type RackItem, type RunView, type Stars } from "@sequoia-leaf/raid";
-/**
- * The plates on the table while planning (`plate.ts` draws them): each fielded figure's health full,
- * any shield it starts with and the mana it starts with, as the next fight would start them, so the
- * ticks show how big a figure is before the fight. Worked out once for each table (one fight opened,
- * `startPlates`), not each frame.
- */
 import { isBossId, isSummonId, specOf, starScale, type UnitKind } from "@sequoia-leaf/raid/content/figures.ts";
 
 import type { HeldAt } from "./held.ts";
@@ -104,13 +98,11 @@ function plannedOf(run: RunView): ReadonlyMap<string, StartPlate> {
   return PLANNED.plates;
 }
 
-/** What a figure's own sheet says, for one the fight has no seat for (a figure lifted, or no table yet). */
 function ownPlate(run: RunView, kind: UnitKind, stars: Stars): StartPlate {
   const spec = specOf(catalogOf(run), kind);
   return { hp: Math.round(spec.hp * starScale(stars)), shield: 0, mana: spec.mana[0], manaFull: spec.mana[1] };
 }
 
-/** One figure's plate while planning: on the board (`seat`, its side's) with its numbers, on the bench (no seat) resting. */
 export function planPlate(
   run: RunView,
   who: { kind: UnitKind; stars: Stars; items: readonly RackItem[] },
@@ -133,7 +125,6 @@ export function planPlate(
   };
 }
 
-/** Where what a figure standing with its feet at `feet` holds is, on its plate over its head as it is drawn now, on the board or resting on the bench (for pointing at). */
 export function heldOver(
   who: { kind: UnitKind; stars: Stars; items: readonly RackItem[] },
   resting: boolean,

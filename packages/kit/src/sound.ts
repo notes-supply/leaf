@@ -1,43 +1,23 @@
-/**
- * Small sounds, made on the spot from plain tones and hiss. Nothing plays until the first touch.
- * `sfx` is the set every game shares; a game adds its own from `tone` and `noise`.
- *
- * How loud, and whether the sound is on, are the player's settings (`settings.ts`), shared by every
- * page. Each sound belongs to a kind the player can switch off on its own (`SoundKind`): a sound asks
- * `heard` with its kind's id before it plays. The menu lists the kinds (`menu.ts`).
- */
 import { type Settings, settings } from "./settings.ts";
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let hiss: AudioBuffer | null = null;
-/**
- * Inside `hush`, nothing plays; inside `sample`, a kind switched off plays all the same; inside
- * `within`, every sound is of that kind too (`kind`).
- */
 const playing: { hushed: boolean; sampling: boolean; kind: string | null } = {
   hushed: false,
   sampling: false,
   kind: null,
 };
 
-/** How loud the games have always been, at the top of the volume. */
 const FULL = 0.5;
 
-/**
- * The master gain for the settings: none while muted, and for the volume, the square of its share of
- * the loudest, so that the slider sounds even all the way down: 100% is as loud as ever, 50% about
- * 12 dB quieter, 0% silent.
- */
 export const gainOf = (s: Pick<Settings, "volume" | "muted">): number =>
   s.muted ? 0 : FULL * (Math.max(0, Math.min(100, s.volume)) / 100) ** 2;
 
-// The master gain follows the settings, this page's changes and other pages' alike.
 settings.listen((now) => {
   if (master && ctx) master.gain.setTargetAtTime(gainOf(now), ctx.currentTime, 0.02);
 });
 
-/** Call on any touch or key: browsers only allow sound once the player has done something. */
 export function unlock(): void {
   if (!ctx) {
     try {
@@ -55,10 +35,8 @@ export function unlock(): void {
   if (ctx.state === "suspended") void ctx.resume();
 }
 
-/** Whether sound can be heard at all here: started (`unlock`), and neither muted nor at no volume. */
 export const audible = (): boolean => ctx !== null && ctx.state === "running" && gainOf(settings.now) > 0;
 
-/** Does `f` without a sound: whatever it plays is not heard. */
 export function hush(f: () => void): void {
   const was = playing.hushed;
   playing.hushed = true;
@@ -69,20 +47,14 @@ export function hush(f: () => void): void {
   }
 }
 
-/**
- * A kind of sound the player can switch off on its own: its id (`game.kind`), its name in the menu,
- * and how to hear one of it there (`sample`, played even while the kind is off).
- */
 export interface SoundKind {
   readonly id: string;
   readonly name: string;
   readonly sample: () => void;
 }
 
-/** Whether a sound of a kind should play: its kind is not switched off, or it is being sampled. */
 export const heard = (kind: string): boolean => playing.sampling || !settings.now.quiet.has(kind);
 
-/** Plays `f` as a sample from the menu: its kind is heard even if switched off; the volume and mute still hold. */
 export function sample(f: () => void): void {
   const was = playing.sampling;
   playing.sampling = true;
@@ -93,11 +65,6 @@ export function sample(f: () => void): void {
   }
 }
 
-/**
- * Does `f`, its sounds of the kind `kind` as well as their own: while that kind is off, none of them
- * is heard, and whatever else `f` does (a picture, a move) goes on. For a place that plays its own
- * tones and hiss among what it draws.
- */
 export function within(kind: string, f: () => void): void {
   const was = playing.kind;
   playing.kind = kind;
@@ -108,16 +75,13 @@ export function within(kind: string, f: () => void): void {
   }
 }
 
-/** Whether a tone or a hiss would be heard now. */
 const silent = (): boolean =>
   playing.hushed || gainOf(settings.now) === 0 || (playing.kind !== null && !heard(playing.kind));
 
 export interface Tone {
   type?: OscillatorType;
   vol?: number;
-  /** Where the pitch ends up, as a multiple of where it began. */
   slide?: number;
-  /** Seconds from now. */
   at?: number;
   attack?: number;
 }
@@ -166,13 +130,10 @@ export function noise(
   src.stop(t0 + dur + 0.02);
 }
 
-/** A note some semitones above A. */
 export const note = (semi: number): number => 440 * 2 ** (semi / 12);
-/** Notes that always sound well together. */
 const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
 export const penta = (i: number): number => note(PENTA[((i % PENTA.length) + PENTA.length) % PENTA.length] ?? 0);
 
-/** The kinds of the sounds every game shares, by id. */
 const KIT = {
   buttons: "kit.buttons",
   coins: "kit.coins",
@@ -332,7 +293,6 @@ export const sfx = {
     if (!heard(KIT.sparkles)) return;
     tone(note(28), 0.5, { vol: 0.06, type: "sine", slide: 0.5 });
   },
-  /** A few blips at somebody's own pitch: speaking, more or less. */
   talk(voice: number, words: number): void {
     if (!heard(KIT.voices)) return;
     for (let i = 0; i < Math.min(5, 2 + words); i++)
@@ -340,7 +300,6 @@ export const sfx = {
   },
 };
 
-/** The kinds of the sounds every game shares, as the menu lists them: switching one off does so in every game. */
 export const SHARED_SOUNDS: readonly SoundKind[] = [
   { id: KIT.buttons, name: "Buttons", sample: () => sfx.open() },
   { id: KIT.coins, name: "Coins and Leaf", sample: () => sfx.coin() },

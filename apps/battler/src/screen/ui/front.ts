@@ -1,12 +1,3 @@
-/**
- * The front page, a picker of the ways to play (`modes.ts`): along the top a strip for each run laid
- * out; down the left the categories, and under the chosen one its modes; in the middle the chosen
- * mode's card, with its options and its Set out; on the right its board; along the bottom the
- * almanac, how to play, table looks and leaving. A phone has the same, one under another. Whatever
- * is chosen, the card, the board and the button keep their size and place. In a Discord call it
- * opens on the live tables' card, where the call's table is (`call/`). The endless ways' own
- * parts (their boards, rooms held, a room taken) are `woods.ts`'s.
- */
 import { choices, stepped } from "@sequoia-leaf/kit/choices.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { inCall } from "@sequoia-leaf/kit/launch.ts";
@@ -51,41 +42,24 @@ import {
 import { choosesFigures, setsOutOwn, unshown, wayPrefix, waysOf } from "./own.ts";
 import { readNow, readWoods, spanTabs, woodsAt, woodsAway, woodsOpts } from "./woods.ts";
 
-/** What the front page asks of the rest of the page. */
 export interface FrontAsks {
-  /** Sits down to the run in a slot: the run in hand, or the endless run. */
   carryOn: (slot: Slot) => void;
-  /** Sits down to the run in a slot and plays its last fight again. */
   watch: (slot: Slot) => void;
-  /** Sets out on a way: a trail or an endless way, with all figures or the member's own. */
   setOut: (way: Way) => void;
-  /** Ends the run in a slot early. */
   goHome: (slot: Slot) => void;
   leave: () => void;
   open: (page: "almanac" | "howto" | "looks") => void;
-  /** Draws the page again, the keyboard where it was. */
   redraw: () => void;
 }
 
-/** How many lines a board lists. */
 const BOARD_MOST = 10;
-/** Each trail's picture: the kind of room it is hardest in. */
 const TRAIL_ICONS = ["trouble", "spar", "boss"] as const;
 
-/**
- * What the page keeps for the session: the mode chosen (in a Discord call the live tables, where the
- * call's table is, to begin with), a trail not open yet that the member is looking at (of those open,
- * Leaf keeps the one picked), and which run's ending is being asked.
- */
 const kept: { mode: ModeId; trail: number | null; home: Slot | null } = {
   mode: inCall() ? LIVE_TABLES.id : "trails",
   trail: null,
   home: null,
 };
-/**
- * A page has been opened over it, or it has been put away: ending a run is asked from the start
- * again, a trail not open yet is no longer looked at, and a room taken has been said.
- */
 export const frontAway = (): void => {
   kept.home = null;
   kept.trail = null;
@@ -93,7 +67,6 @@ export const frontAway = (): void => {
   woodsAway();
 };
 
-/** The guild's raid board as last read: read again when the front page is drawn a minute or more after (`readNow`). */
 const guild: { board: Standings | null } = { board: null };
 async function readGuild(redraw: () => void): Promise<void> {
   const answer = await fetchLeaf("/v1/game/play/raid/standings");
@@ -114,12 +87,9 @@ const atNow = (): At => ({
   ...woodsAt(),
   tables: tablesRecord(),
 });
-// ---------- along the top ----------
 
-/** A button's id for a run: as it is for the run in hand, and with `-endless` for the endless run. */
 const idFor = (id: string, slot: Slot): string => (slot === "main" ? id : `${id}-${slot}`);
 
-/** Ending a run before its last room: not before its first room is fought (the rules' `unfought`), and asked first (`strip`). */
 function homeOf(go: FrontAsks, run: RunView): HTMLElement {
   if (unfought(run))
     return el("span", "k-read k-dim", { text: "You can end this raid once its first room is fought." });
@@ -132,19 +102,12 @@ function homeOf(go: FrontAsks, run: RunView): HTMLElement {
   );
 }
 
-/** Asks whether to end a run, or stops asking: drawn again with the keyboard on End raid, or back on End this raid. */
 function askHome(go: FrontAsks, slot: Slot, on: boolean): void {
   kept.home = on ? slot : null;
   go.redraw();
   document.getElementById(idFor(on ? "endraid" : "gohome", slot))?.focus({ preventScroll: true });
 }
 
-/**
- * A run laid out, on one line: what it is (its trail, or its endless way: `wayWords`), its room and
- * health, ending it, and carrying on. Ending it is asked in the same place: the question where the
- * run's line is and its two answers where its buttons are, both held there all along, so the row is
- * one height before, while and after it is asked.
- */
 function strip(go: FrontAsks, run: RunView): HTMLElement {
   const slot = slotOf(run.way);
   const where =
@@ -152,7 +115,6 @@ function strip(go: FrontAsks, run: RunView): HTMLElement {
       ? `${wayPrefix(run)}${endlessWhere(run)}`
       : `${wayPrefix(run)}Room ${run.room + 1} of ${ROOM_COUNT}. Health ${run.resolve}.`;
   const asking = kept.home === slot && !unfought(run);
-  // What it is paid for: the rooms won of the fifteen (an endless run's deeper rooms pay nothing).
   const won = summariseRun(run).cleared;
   const askable = !unfought(run);
   const name = wayWords(run.way).name;
@@ -168,7 +130,6 @@ function strip(go: FrontAsks, run: RunView): HTMLElement {
         "div",
         "what",
         unshown(!asking),
-        // Each on one line, cut where the row is too narrow, and said whole to the pointer.
         el("b", "k-gold", { text: name, title: name }),
         el("span", "k-dim", { text: where, title: where }),
       ),
@@ -219,9 +180,6 @@ function strip(go: FrontAsks, run: RunView): HTMLElement {
   );
 }
 
-// ---------- down the left ----------
-
-/** Chooses a mode, kept for the session. */
 function chooseMode(go: FrontAsks, id: ModeId): void {
   if (id === kept.mode) return;
   kept.mode = id;
@@ -229,7 +187,6 @@ function chooseMode(go: FrontAsks, id: ModeId): void {
   go.redraw();
 }
 
-/** The categories as tabs (only those with a mode shown), and under the chosen one its modes as cards. */
 function picker(go: FrontAsks, shown: readonly Mode[], mode: Mode): HTMLElement {
   const list = el("div", "modes", {});
   const cats = shownCategories(shown);
@@ -260,9 +217,6 @@ function picker(go: FrontAsks, shown: readonly Mode[], mode: Mode): HTMLElement 
   return el("nav", "picker", { "aria-label": "Ways to play" }, tabs.el, list);
 }
 
-// ---------- the chosen mode ----------
-
-/** Chooses a trail: one open is Leaf's to keep (it is the one set out on next, on any page); one not open yet is only looked at. */
 async function chooseTrail(go: FrontAsks, trail: number, byKey: boolean): Promise<void> {
   if (trail === atNow().trail) return;
   snd.tap();
@@ -273,11 +227,6 @@ async function chooseTrail(go: FrontAsks, trail: number, byKey: boolean): Promis
   if (byKey) document.getElementById(`trail-${trail}`)?.focus({ preventScroll: true });
 }
 
-/**
- * The three trails, a radio group (one stop for Tab, the arrows choose), and under them what the
- * chosen one is: every trail's words in one place, the others hidden, so choosing moves nothing. A
- * trail not open yet says why under Set out when it is chosen.
- */
 function trailsOf(go: FrontAsks, at: At): HTMLElement[] {
   const ids = TRAILS.map((_, i) => String(i));
   const group = el("div", "trails", {
@@ -316,10 +265,6 @@ function trailsOf(go: FrontAsks, at: At): HTMLElement[] {
   return [group, el("div", "stack", {}, ...about)];
 }
 
-/**
- * Set out, or carry on with the run laid out, the whole width of the card whichever it is; under it,
- * why not, or New raid and what it ends, on a line of one height either way.
- */
 function footOfCard(go: FrontAsks, mode: Mode, at: At): HTMLElement {
   const foot = footOf(mode, at);
   const run = mode.run(at);
@@ -363,10 +308,6 @@ function footOfCard(go: FrontAsks, mode: Mode, at: At): HTMLElement {
   );
 }
 
-/**
- * A way to set out on's options: whose figures first, in the same place on every card, so going
- * between them moves nothing; then the card's own; then what the figures chosen are, last.
- */
 function setOutOpts(go: FrontAsks, mode: Mode, at: At, keep: boolean): (HTMLElement | null)[] {
   const trails = mode.id === "trails";
   const { choice, said } = waysOf(keep, go.redraw, !trails);
@@ -376,16 +317,8 @@ function setOutOpts(go: FrontAsks, mode: Mode, at: At, keep: boolean): (HTMLElem
   return [choice, ...own, said];
 }
 
-/**
- * The chosen mode: its name, what it is, a picture of the table, its options, and its foot. The
- * words of every mode shown are laid in one place, the others hidden, so the card's head is the
- * same height whichever is chosen and choosing moves nothing (a phone holds only the words of cards
- * like this one, in a card of one height: `other`, raid.css). Like it: every way set out on, whose
- * figures chosen under the head on each, or else Versus alone.
- */
 function card(go: FrontAsks, mode: Mode, at: At, shown: readonly Mode[]): HTMLElement {
   const run = mode.run(at);
-  // The raid laid out, while it has fought no room, stays the one set out on: what is chosen is for the next.
   const keep = run !== null && unfought(run);
   const options = mode.tables ? tablesBody(go.redraw) : setOutOpts(go, mode, at, keep);
   return el(
@@ -412,15 +345,11 @@ function card(go: FrontAsks, mode: Mode, at: At, shown: readonly Mode[]): HTMLEl
         ),
       ),
     ),
-    // A category's own options (`data-category`): another category's are another box, not these moved.
     el("div", "mode-opts k-scroll", { "data-category": mode.category }, ...options),
     mode.tables ? tablesFoot() : footOfCard(go, mode, at),
   );
 }
 
-// ---------- on the right ----------
-
-/** A line of a board: its rank, its name and its number; lit for the member's own. */
 const boardRow = (r: BoardRow): HTMLElement =>
   el(
     "div",
@@ -431,13 +360,6 @@ const boardRow = (r: BoardRow): HTMLElement =>
     el("b", "k-gold", { text: r.value }),
   );
 
-/**
- * A board: whose figures it counts, to a member who can choose them (the line held on every board for
- * them, unseen where a board does not count by figures, so its title and rows never move); its
- * title; its rows (the member's own lit) and the member's own under them when it is below them, in a
- * box of their own that scrolls; one with nobody on it says so. Under the rows, `tabs`, the boards to
- * choose between: a board with tabs starts its rows where one without does.
- */
 export function boardOf(board: Board, tabs: HTMLElement | null = null): HTMLElement {
   const { top, under } = listed(board, BOARD_MOST);
   const figures = board.figures !== undefined && choosesFigures() ? board.figures : null;
@@ -460,8 +382,6 @@ export function boardOf(board: Board, tabs: HTMLElement | null = null): HTMLElem
     tabs,
   );
 }
-
-// ---------- the page ----------
 
 function bottom(go: FrontAsks): HTMLElement {
   const to = (page: "almanac" | "howto" | "looks", words: string, sign: Glyph): HTMLElement =>
@@ -489,7 +409,6 @@ function bottom(go: FrontAsks): HTMLElement {
   );
 }
 
-/** Carrying on with a run of the Wilds puts its card up first (`back.ts`); any other run sits down. */
 const backFirst = (go: FrontAsks): FrontAsks => ({
   ...go,
   carryOn: (slot) => {
@@ -500,7 +419,6 @@ const backFirst = (go: FrontAsks): FrontAsks => ({
   },
 });
 
-/** What the front page's panel holds: the menu, or the card of a run of the Wilds being picked back up. */
 export function frontBody(asked: FrontAsks): HTMLElement {
   const wilds = wildsLaid();
   if (backUp() && wilds) return el("div", "k-body menu", {}, backCard(asked, wilds));
@@ -512,7 +430,6 @@ export function frontBody(asked: FrontAsks): HTMLElement {
   readWoods(mode, at, go.redraw);
   const runs = laidOut(at);
   const live = liveStrip();
-  // The strips, the categories, the card and the board scroll between the title bar and the foot.
   return el(
     "div",
     "k-body menu",

@@ -19,7 +19,6 @@ import {
 import { forgetLedger } from "./purse.ts";
 import { HELLO, type Standin, standin, TESTER } from "./standin.ts";
 
-/** A row of Leaf's lists for Alice, with these fields. */
 const aliceRow = (fields: Record<string, unknown>) => ({
   id: "a",
   username: "Alice",
@@ -29,10 +28,8 @@ const aliceRow = (fields: Record<string, unknown>) => ({
   ...fields,
 });
 
-/** Bob's camp, as Leaf names it. */
 const BOBS = { id: "10000000-0000-0000-0000-000000000002", name: "Bob" };
 
-/** What Leaf's game routes really answer, from the contract its own tests write. */
 const GAME: unknown = gameContract();
 
 describe("who is here", () => {
@@ -108,7 +105,6 @@ describe("who is here", () => {
       }),
     ).toEqual([{ id: "a", name: "Alice", place: "table", camp: null, seen: Date.UTC(2026, 10, 25, 10), guest: false }]);
     expect(readResting({ present: [] })).toEqual([]);
-    // Those whose characters do not stay come in a list of their own, read the same way.
     expect(
       readResting({ gone: [{ id: "z", username: "Zed", place: "town", seen_at: "2026-11-25T10:00:00.000Z" }] }, "gone"),
     ).toEqual([{ id: "z", name: "Zed", place: "town", camp: null, seen: Date.UTC(2026, 10, 25, 10), guest: false }]);
@@ -141,7 +137,6 @@ describe("who is here", () => {
   });
 
   test("reads a row of a Leaf from before it said since when, or whether a live room has them, as somebody there", () => {
-    // What Leaf answered until it said them: for the moment of a deploy, a page may still be given it.
     const older = { id: "d", username: "Dan", place: "town", guest: false, seen_at: "2026-11-25T10:00:00.000Z" };
     expect(
       readPresent({
@@ -154,7 +149,6 @@ describe("who is here", () => {
     ).toEqual([
       ["Dan", "town", null, null, Date.UTC(2026, 10, 25, 9, 58)],
       ["Eve", "works", null, null, null],
-      // Neither said in a way that can be read: not made up either.
       ["Fay", "town", null, null, null],
     ]);
   });
@@ -238,8 +232,6 @@ describe("staying in town after going", () => {
   });
 });
 
-/** Leaf's answer with Alice alone, at `place`. */
-/** Leaf's lists with Alice at `place`, made at `made` by Leaf's clock. */
 const aliceAt = (place: string, made = "2026-11-25T10:00:01.000Z") => ({
   status: 200,
   body: {
@@ -285,7 +277,6 @@ describe("saying where the member is", () => {
     await Bun.sleep(10);
     stay(false);
     await Bun.sleep(10);
-    // Out of the room, for the camp: said, as before.
     inRoom(null);
     here("camp");
     await Bun.sleep(10);
@@ -301,7 +292,6 @@ describe("saying where the member is", () => {
     let calls = 0;
     world = standin({
       ...routes,
-      // The first answer is slow, and says what was so before the second was asked.
       "GET /v1/game/presence": async () => {
         calls++;
         if (calls === 1) {
@@ -336,7 +326,6 @@ describe("saying where the member is", () => {
     here("town");
     await Bun.sleep(10);
     heardAbout(aliceAt("works", "2026-11-25T10:00:03.000Z").body);
-    // Made before the lists already heard, as a frame sent before the answer was: dropped.
     heardAbout(aliceAt("table", "2026-11-25T10:00:00.000Z").body);
     stop();
 

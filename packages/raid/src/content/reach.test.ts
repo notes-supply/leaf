@@ -1,7 +1,3 @@
-/**
- * How far normal mode reaches a trait, and what every view shows of its steps (`reach.ts`): one
- * answer, read by every chip, card and almanac page, every regular and every bot.
- */
 import { describe, expect, test } from "bun:test";
 
 import { command, openSitting } from "../sitting/commands.ts";
@@ -13,23 +9,16 @@ import type { TraitId } from "./traits.ts";
 
 const NIGHT = catalogAt(eraOf("groot-night"));
 const PENGUINS = catalogAt(eraOf("penguin-month"));
-/**
- * January, from 5 January to 19 January: every release open, and of the banners only Up The Tree's,
- * so Leetanns the one headliner in the set.
- */
 const TREE = catalogAt(eraAt(Date.UTC(2027, 0, 5)));
 
 describe("how far normal mode reaches a trait", () => {
   test("the set's figures, and one more for an emblem the era has", () => {
-    // January: Twig, Huff and Unc carry Feather, and its charm is one more.
     expect([traitReach(TREE, "feather", false), traitReach(TREE, "feather")]).toEqual([3, 4]);
     expect(traitShown(TREE, "feather", 0, false).steps).toEqual([2, 3, 4]);
   });
 
   test("every step where the era can make that emblem more than once: the Carving Knife's, from Penguin Month", () => {
-    // Fang has no emblem before Penguin Month: its four figures reach 4 of 2/4/6.
     expect(traitShown(NIGHT, "fang", 0, false).steps).toEqual([2, 4]);
-    // The Knife makes a Wooden Tooth with any Thorn, again and again: all of Fang's steps.
     for (const cat of [PENGUINS, TREE]) {
       for (const trait of ["fang", "slinger", "sage", "bulwark", "mender"] as const) {
         const all: readonly number[] = cat.traits[trait]?.steps ?? [];
@@ -40,19 +29,14 @@ describe("how far normal mode reaches a trait", () => {
         ]);
       }
     }
-    // An origin's charm is a boon, taken once: members and one.
     expect(traitReach(TREE, "huddle")).toBe(5);
   });
 
   test("a trait the set cannot light, even with an emblem, shows no step in normal mode and is not in its almanac", () => {
-    // January: nobody in the set is an Ember, and its charm alone makes 1 of 2.
     expect(traitShown(TREE, "ember", 0, false)).toEqual({ count: 0, step: 0, steps: [], next: null });
     expect(shownInNormal(TREE, "ember")).toBe(false);
-    // A carried Flint counts 1, and its chip says so with no step to count to.
     expect(traitShown(TREE, "ember", 1, false)).toEqual({ count: 1, step: 0, steps: [], next: null });
-    // Lit past the set's reach by two carried Embers, the step it is on shows.
     expect(traitShown(TREE, "ember", 2, false).steps).toEqual([2]);
-    // A raid with the member's own figures, or their collection, shows every step.
     expect(traitShown(TREE, "ember", 0, true).steps).toEqual([2, 4]);
   });
 
@@ -64,7 +48,6 @@ describe("how far normal mode reaches a trait", () => {
 
 describe("the regulars' favourite traits, solo and at a live table", () => {
   test("only traits the set reaches by figures", () => {
-    // January: Moth is a Mist, but the only one in the set.
     expect(favourites(TREE, traitsOf(TREE, "moth"))).toEqual(["sage", "graid"]);
   });
 

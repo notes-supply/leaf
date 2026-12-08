@@ -5,24 +5,20 @@ import { isRecord } from "@sequoia-leaf/kit/net.ts";
 import { gameContract } from "../../../contracts/game.ts";
 import { leBlocked, LOST, named, type Offers, offersOf, type Outcome, outcomeOf, shown } from "./requests.ts";
 
-/** What Leaf answers the Treasury, as recorded from the real routes. */
 const GAME: unknown = gameContract();
 
-/** A recorded exchange's answer: its status and body. */
 function recorded(name: string): { status: number; body: unknown } {
   const exchange = isRecord(GAME) ? GAME[name] : undefined;
   if (!isRecord(exchange) || typeof exchange.status !== "number") throw new Error(`the contract has no ${name}`);
   return { status: exchange.status, body: exchange.body };
 }
 
-/** The recorded offer, LE among it, with `change` made to its body. */
 function offered(change: (body: Record<string, unknown>) => Record<string, unknown>): Offers {
   const { status, body } = recorded("GET /v1/game/requests");
   if (!isRecord(body)) throw new Error("the recorded offer is not an object");
   return offersOf({ status, body: change(body) });
 }
 
-/** An object without one of its keys. */
 const without = (body: Record<string, unknown>, key: string) =>
   Object.fromEntries(Object.entries(body).filter(([k]) => k !== key));
 
@@ -31,7 +27,6 @@ const le = (offers: Offers, outcome?: Outcome) => shown("le", offers.le, outcome
 
 describe("what the Treasury offers, as Leaf last answered", () => {
   test("every answer replaces the offers whole: LE comes, goes and comes back, and turns buyable", () => {
-    // As recorded: Alice has 4,163 Leaf, under 32 LE's 6,400.
     const short = offered((body) => body);
     expect(le(short)).toEqual({
       hidden: false,
@@ -49,12 +44,10 @@ describe("what the Treasury offers, as Leaf last answered", () => {
     const enough = offered((body) => ({ ...body, le: { price: 200, minimum: 32, why_not: null } }));
     expect(le(enough)).toEqual({ hidden: false, sale: { price: 200, minimum: 32 }, rate: RATE, said: null });
 
-    // A backend from before LE, or one that stopped selling it: no LE row at all.
     const none = offered((body) => without(body, "le"));
     expect(none.le).toBeUndefined();
     expect(le(none)).toEqual({ hidden: true, sale: null, rate: null, said: null });
 
-    // And back on sale at the next answer.
     expect(le(offered((body) => body))).toMatchObject({ hidden: false, rate: RATE });
   });
 
@@ -102,12 +95,10 @@ describe("what the member's last try came to", () => {
       rate: RATE,
       said: { text: receipt, tone: "k-gold" },
     });
-    // Leaf stopped offering LE meanwhile: the receipt still shows.
     expect(le(offersOf({ status: 200, body: { aspect: {}, tome: {} } }), made)).toMatchObject({
       hidden: false,
       said: { text: receipt },
     });
-    // An aspect's and a tome's receipts say their kind, as before LE.
     expect(outcomeOf(recorded("POST /v1/game/requests"), named("tome", 0))).toEqual({
       is: "made",
       text: "Added your tome request to the queue at position #2. 3,000 Leaf paid; you have 1,163 left.",

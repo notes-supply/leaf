@@ -1,9 +1,3 @@
-/**
- * The big painted pieces, each worked out a pixel at a time and kept: the clearing's floor, the
- * sunset behind the far trees, the enormous trunks, and the ferns along the near edge, parted by the way
- * out under Guild Town's gate while the town has it.
- */
-
 import { BARK, CREAM, EARTH, GOLD, GREEN, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { R, rgb } from "@sequoia-leaf/kit/pix.ts";
 import { clamp, type Ctx, hash, makeCanvas, type Pt, vnoise } from "@sequoia-leaf/kit/util.ts";
@@ -11,13 +5,11 @@ import { BOUNDS, gateway, hedgeY, pathD, piece, pondD } from "@sequoia-leaf/town
 
 import { putRgb, rgbList } from "./gpu.ts";
 
-/** The town's edges, in its pixels. */
 const LEFT = BOUNDS.x;
 const RIGHT = BOUNDS.x + BOUNDS.w;
 const TOP = BOUNDS.y;
 const FOOT = BOUNDS.y + BOUNDS.h;
 
-/** Deep forest floor, where nobody walks. */
 export const DEEP = ["#141f1c", "#19291f", "#1e3324"] as const;
 
 const DEEP_RGB = rgbList(DEEP);
@@ -38,19 +30,11 @@ const writeTuple = (d: Uint8ClampedArray, off: number, c: readonly [number, numb
   d[off + 3] = 255;
 };
 
-/** Where the floor's picture sits in the world: the town, and the forest floor a way out from it. */
 export const GROUND = { x: LEFT - 72, y: TOP + 48, w: BOUNDS.w + 144, h: BOUNDS.h + 24 };
 
-/** The dark ferns along the near edge, drawn over everything that walks. */
 export const NEAR = { x: LEFT - 72, y: FOOT - 34, w: BOUNDS.w + 144, h: 106 };
-/** The near edge's floor going dark, in its rows: clear at `from`, wholly dark from `to`. */
 export const NEAR_DARK = { from: 30, to: 70 } as const;
 
-/**
- * Whether the ground at (x, y) is the deep forest's floor: beside the town, and below its foot only where
- * the near edge has made the floor wholly dark. Down to there the clearing's floor runs on, so at the
- * lowest view, under the dock, it goes dark evenly, with no straight line where the forest's begins.
- */
 export const deepFloor = (x: number, y: number): boolean => x < LEFT || x >= RIGHT || y > NEAR.y + NEAR_DARK.to;
 
 function paintGroundPixel(d: Uint8ClampedArray, off: number, x: number, y: number, top: number, inGate: boolean): void {
@@ -148,7 +132,6 @@ export function paintGround(): HTMLCanvasElement {
   return c;
 }
 
-/** Paints the clearing floor across short row slices so first load stays under the frame budget. */
 export async function paintGroundSliced(pause: () => Promise<void>): Promise<HTMLCanvasElement> {
   const w = GROUND.w;
   const h = GROUND.h;
@@ -164,14 +147,8 @@ export async function paintGroundSliced(pause: () => Promise<void>): Promise<HTM
   return c;
 }
 
-// ---------- the sunset ----------
-
 const GATE = piece("gate");
 
-/**
- * The backdrop's picture, the sun at `sunX` across it: it hangs with the sun behind the gate, its row
- * `horizon` at world height `SKYLINE.worldY`.
- */
 export const SKYLINE = { w: 760, h: 300, horizon: 252, worldX: GATE.x - 380, worldY: GATE.y - 12, sunX: 380 };
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -187,7 +164,6 @@ const CLOUDS: readonly (readonly [number, number, number, number, number])[] = [
   [660, 214, 70, 2, 6],
 ];
 
-/** Precomputes minimum distance from each column to the nearest trunk edge (negative = inside trunk at flare=0). */
 function farTrunkGap(w: number, spacing: number, thin: number, wide: number, seed: number): Float32Array {
   const gap = new Float32Array(w);
   for (let x = 0; x < w; x++) {
@@ -269,30 +245,22 @@ export function paintBackdrop(): HTMLCanvasElement {
   return c;
 }
 
-// ---------- the enormous trunks ----------
-
 const TRUNK_RAMP = ["#1c1019", "#2a1519", ...BARK];
 const TRUNK_RGB = rgbList(TRUNK_RAMP);
 const TRUNK_MAX = TRUNK_RAMP.length - 1;
 
 export interface Painted {
   c: HTMLCanvasElement;
-  /** Where the picture's foot is: this pixel goes on the trunk's spot in the world. */
   ax: number;
   ay: number;
 }
 
-/**
- * How far a trunk's bark reaches either side of its middle on row `y` of its picture (`paintTrunk`):
- * `hw` up the trunk, spreading into the roots near the foot.
- */
 export function trunkHalf(hw: number, height: number, seed: number, y: number): number {
   const flare = Math.round(hw * 0.5);
   const rootH = hw * 1.5;
   return hw + flare * clamp((y - (height - rootH)) / rootH, 0, 1) ** 2.6 + Math.sin(y * 0.021 + seed) * 1.4;
 }
 
-/** The great trunks round the clearing, by their look in the map: half their width above the roots, and their bark's seed. */
 export const TRUNKS: readonly { hw: number; seed: number }[] = [
   { hw: 44, seed: 1 },
   { hw: 26, seed: 2 },
@@ -304,17 +272,10 @@ export const TRUNKS: readonly { hw: number; seed: number }[] = [
   { hw: 46, seed: 8 },
 ];
 
-/** How tall a trunk's picture is, by the y of its foot: from there to well past the top of the map. */
 export const trunkTall = (y: number): number => y + 210;
 
-/**
- * A redwood trunk seen from its foot upwards: round, deeply furrowed, spreading into roots.
- * `dim` is how many rows from the top are lost in the canopy's shade; `above` more rows of it
- * go on over its top, further into that shade.
- */
 const trunkCache = new Map<string, Painted>();
 
-/** A great trunk by its look, painted from its foot (`y`) to well past the top of the map; none for a look there is not. */
 export const trunkPicture = (p: { readonly look: number; readonly y: number }): Painted | null => {
   const t = TRUNKS[p.look];
   return t ? paintTrunk(t.hw, trunkTall(p.y), t.seed, 250) : null;
@@ -369,9 +330,6 @@ export function paintTrunk(hw: number, height: number, seed: number, dim: number
   return res;
 }
 
-// ---------- ferns ----------
-
-/** A fern: fronds arching out from one foot, each with its rows of leaflets. */
 export function drawFern(g: Ctx, bx: number, by: number, size: number, cols: readonly string[], seed: number): void {
   const n = 5 + Math.floor(hash(seed, 1, 81) * 3);
   for (let i = 0; i < n; i++) {
@@ -399,18 +357,12 @@ export function drawFern(g: Ctx, bx: number, by: number, size: number, cols: rea
   }
 }
 
-/** A row of the way out (`wayOut`): its row of the near strip, its middle, and how far it reaches each way. */
 export interface WayRow {
   readonly y: number;
   readonly x: number;
   readonly half: number;
 }
 
-/**
- * The way out under Guild Town's gate (`countrygate.ts`), while the town has it: the gate's path going on
- * south through the near ferns and out of the picture, wider as it comes nearer, each row of the strip
- * from the gate's foot down (in the strip's pixels). With the country shut there is no gate, and none.
- */
 export function wayOut(gate: Pt | null): WayRow[] {
   if (gate === null) return [];
   const top = Math.round(gate.y) - NEAR.y;
@@ -422,7 +374,6 @@ export function wayOut(gate: Pt | null): WayRow[] {
   }));
 }
 
-/** A fern of the near edge: its foot in the strip's pixels, its size, its two shades and its seed. */
 export interface NearFern {
   readonly x: number;
   readonly y: number;
@@ -431,7 +382,6 @@ export interface NearFern {
   readonly seed: number;
 }
 
-/** The near edge's ferns, a row behind and a row in front, but none whose fronds would close the way out (`way`). */
 export function nearFerns(way: readonly WayRow[]): NearFern[] {
   const ferns: NearFern[] = [];
   for (let i = 0; i < Math.ceil(NEAR.w / 22); i++) {
@@ -447,7 +397,6 @@ export function nearFerns(way: readonly WayRow[]): NearFern[] {
   return ferns.filter((f) => !way.some((r) => r.y === f.y && Math.abs(f.x - r.x) <= r.half + f.size / 2));
 }
 
-/** The way out drawn: the path's earth, its edges darker, going dark into the forest floor as it comes nearer. */
 function paintWay(g: Ctx, way: readonly WayRow[]): void {
   for (const [k, r] of way.entries())
     for (let dx = -r.half; dx <= r.half; dx++) {
@@ -459,7 +408,6 @@ function paintWay(g: Ctx, way: readonly WayRow[]): void {
     }
 }
 
-/** The near edge: its floor going dark, the way out where the town has the country's gate (`gate`, its foot), and its ferns. */
 export function paintNear(gate: Pt | null = null): HTMLCanvasElement {
   const { c, g } = makeCanvas(NEAR.w, NEAR.h);
   const floor = g.createLinearGradient(0, NEAR_DARK.from, 0, NEAR_DARK.to);

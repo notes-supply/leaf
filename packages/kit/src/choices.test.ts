@@ -2,10 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { choices, stepped } from "./choices.ts";
 
-/** Which element has the keyboard. */
 const page: { focused: Part | null } = { focused: null };
 
-/** An element as `el` makes one: its attributes, its children, its listeners, and the keyboard. */
 class Part extends EventTarget {
   readonly attrs = new Map<string, string>();
   readonly kids: Part[] = [];
@@ -30,7 +28,6 @@ class Part extends EventTarget {
   focus(): void {
     page.focused = this;
   }
-  /** Whether a part is this one or inside it, as `Node.contains` says. */
   contains(other: unknown): boolean {
     return other === this || this.kids.some((kid) => kid.contains(other));
   }
@@ -47,14 +44,12 @@ afterEach(() => {
   Reflect.deleteProperty(globalThis, "Node");
 });
 
-/** A key going down on the row, as the browser sends it from whatever has the keyboard. */
 const key = (on: EventTarget, name: string): Event => {
   const e = Object.assign(new Event("keydown", { cancelable: true }), { key: name });
   on.dispatchEvent(e);
   return e;
 };
 
-/** A press on one of the row's controls, as the row hears it. */
 const press = (row: EventTarget, control: Part | undefined): void => {
   const e = new Event("click");
   Object.defineProperty(e, "target", { value: control });
@@ -69,7 +64,6 @@ const TABS = [
 
 const partsOf = (node: unknown): Part[] => (node instanceof Part ? node.kids : []);
 
-/** The row's controls as a screen reader and the keyboard find them: name, chosen, Tab stop, keyboard. */
 const seen = (node: unknown): string[] =>
   partsOf(node).map(
     (b) =>
@@ -88,7 +82,6 @@ describe("a row of choices", () => {
     key(row.el, "ArrowLeft");
     expect(seen(row.el)).toEqual(["Figures false -1", "Traits false -1", "Items true 0 focused"]);
     expect(told).toEqual(["traits", "figures", "items"]);
-    // Up and Down are the page's in a row of tabs: they scroll it.
     expect(key(row.el, "ArrowDown").defaultPrevented).toBe(false);
     expect(told).toEqual(["traits", "figures", "items"]);
   });
@@ -114,7 +107,6 @@ describe("a row of choices", () => {
     expect(told).toEqual(["traits"]);
     expect(book.getAttribute("aria-labelledby")).toBe("k-almanac-traits");
     expect(page.focused).toBe(traits ?? null);
-    // Chosen by the owner, the keyboard stays where it was until the owner moves it.
     row.select("items");
     expect(seen(row.el)).toEqual(["Figures false -1", "Traits false -1 focused", "Items true 0"]);
     row.focus();

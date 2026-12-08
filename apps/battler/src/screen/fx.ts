@@ -1,10 +1,3 @@
-/**
- * The small things that make the table answer: sparks and motes, light gathering in, rings
- * spreading, small pictures that pop up, streaks, words that rise and fade, things that fly from
- * one place to another, and "do this in a moment". All of it is measured from the board's corner,
- * in art pixels. It runs on the stage's clock, at the fight's pace while a fight is played
- * (`pace`), so that a fight at 4x speeds its sparks up with it and a hit-stop holds them.
- */
 import { CREAM, INK } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
@@ -15,26 +8,19 @@ import { gpuPic } from "./gpu.ts";
 import { keepNewest, sparksFor } from "./playback.ts";
 import { V } from "./stage.ts";
 
-/** How fast sparks, rings, pictures and words go by against the stage's clock: the fight's speed while one is played, 0 while it is held. */
 export const pace = { k: 1 };
-
-// ---------- in a moment ----------
 
 interface Due {
   at: number;
   fn: () => void;
 }
 let due: Due[] = [];
-/** Does something after some seconds of the stage's clock. */
 export function later(seconds: number, fn: () => void): void {
   due.push({ at: V.t + seconds, fn });
 }
-/** Forgets everything that was going to happen. */
 export function forgetLater(): void {
   due = [];
 }
-
-// ---------- sparks ----------
 
 interface Bit {
   x: number;
@@ -46,24 +32,20 @@ interface Bit {
   col: string;
   size: number;
   grav: number;
-  /** Drawn over the figures rather than under them. */
   above: boolean;
 }
 const bits: Bit[] = [];
 
 export interface BurstLook {
   speed?: number;
-  /** Which way they mostly go, as an angle, and how widely they spread round it. */
   toward?: number;
   spread?: number;
   ttl?: number;
   grav?: number;
   size?: number;
   above?: boolean;
-  /** How far from the spot they may start. */
   scatter?: number;
 }
-/** A puff of pixels from a spot. The oldest go when there are more than the screen keeps. */
 export function burst(x: number, y: number, n: number, cols: readonly string[], o: BurstLook = {}): void {
   for (let i = 0; i < n; i++) {
     const a = (o.toward ?? 0) + (Math.random() - 0.5) * (o.spread ?? Math.PI * 2);
@@ -84,7 +66,6 @@ export function burst(x: number, y: number, n: number, cols: readonly string[], 
   }
   keepNewest(bits, sparksFor((V.w * V.z) / V.dpr, (V.h * V.z) / V.dpr));
 }
-/** Bits drawn in to a spot from all round it, arriving in `ttl` seconds: an ability gathering. */
 export function gather(x: number, y: number, n: number, cols: readonly string[], ttl: number): void {
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2 + Math.random() * 0.6;
@@ -104,12 +85,9 @@ export function gather(x: number, y: number, n: number, cols: readonly string[],
     });
   }
 }
-/** Motes that drift upward and go out: a heal, a blessing. */
 export function motes(x: number, y: number, n: number, cols: readonly string[]): void {
   burst(x, y, n, cols, { toward: -Math.PI / 2, spread: 0.8, speed: 18, grav: -8, ttl: 0.8, scatter: 10 });
 }
-
-// ---------- rings ----------
 
 interface Ring {
   x: number;
@@ -119,18 +97,13 @@ interface Ring {
   life: number;
   ttl: number;
   col: string;
-  /** Drawn over the figures, as a ring in the air is, rather than lying under them. */
   above: boolean;
 }
 const rings: Ring[] = [];
-/** A ring that spreads out across the board, lying flat on it. */
 export function ring(x: number, y: number, r1: number, col: string, ttl = 0.4, r0 = 2, above = false): void {
   rings.push({ x, y, r0, r1, life: 0, ttl, col, above });
 }
 
-// ---------- small pictures, and streaks ----------
-
-/** How a small picture behaves: plumping up and settling, rising, staying put, or bouncing up and away. */
 export type PopHow = "plump" | "rise" | "stick" | "bounce";
 interface Pic {
   pic: HTMLCanvasElement;
@@ -141,7 +114,6 @@ interface Pic {
   ttl: number;
 }
 const pics: Pic[] = [];
-/** A small picture over the board, its middle at a spot, for `ttl` seconds. */
 export function pop(pic: HTMLCanvasElement, x: number, y: number, how: PopHow, ttl = 0.5): void {
   pics.push({ pic, x, y, how, life: 0, ttl });
 }
@@ -155,12 +127,9 @@ interface Streak {
   ttl: number;
 }
 const streaks: Streak[] = [];
-/** A line drawn fast from one spot to another, which then fades from its far end back: a stab, a spark jumping. */
 export function streak(from: Pt, to: Pt, head: string, tail: string, ttl = 0.3): void {
   streaks.push({ from, to, head, tail, life: 0, ttl });
 }
-
-// ---------- words that rise ----------
 
 interface Floater {
   x: number;
@@ -169,12 +138,10 @@ interface Floater {
   col: string;
   life: number;
   ttl: number;
-  /** Written a size larger, or a size smaller. */
   size: -1 | 0 | 1;
   rise: number;
 }
 const floaters: Floater[] = [];
-/** A word or a number that rises from a spot and fades. */
 export function say(
   x: number,
   y: number,
@@ -195,8 +162,6 @@ export function say(
   });
 }
 
-// ---------- things that fly across the interface ----------
-
 export interface Flyer {
   pic: HTMLCanvasElement;
   from: Pt;
@@ -207,7 +172,6 @@ export interface Flyer {
   land: (() => void) | null;
 }
 const flyers: Flyer[] = [];
-/** Sends a small picture from one spot to another over everything, in an arc; `land` happens when it arrives. */
 export function fly(
   pic: HTMLCanvasElement,
   from: Pt,
@@ -217,9 +181,6 @@ export function fly(
   flyers.push({ pic, from, to, t0: V.t + (o.delay ?? 0), dur: o.dur ?? 0.45, arc: o.arc ?? 14, land: o.land ?? null });
 }
 
-// ---------- every moment ----------
-
-/** Ages everything in a list by `dt`, compacting expired entries in place without allocating. */
 function age(list: { life: number; ttl: number }[], dt: number): void {
   const n = list.length;
   if (n === 0) return;
@@ -269,12 +230,10 @@ function pixelRing(g: Ctx, x: number, y: number, rx: number, ry: number, col: st
   }
 }
 
-/** Rings, and the sparks that lie under the figures. */
 export function drawFxUnder(g: Ctx): void {
   drawRings(g, false);
   drawBits(g, false);
 }
-/** The sparks, pictures and streaks over the figures. */
 export function drawFxOver(g: Ctx): void {
   drawRings(g, true);
   drawBits(g, true);
@@ -299,7 +258,6 @@ function drawPic(g: Ctx, p: Pic): void {
   let h = p.pic.height;
   let dy = 0;
   if (p.how === "plump") {
-    // Wide, then tall, then itself.
     const s = k < 0.15 ? 2 : k < 0.3 ? -1 : 0;
     w += s;
     h -= s;
@@ -331,7 +289,6 @@ function drawBits(g: Ctx, above: boolean): void {
   g.globalAlpha = 1;
 }
 
-/** Words over the enlarged picture. */
 export function wordsFx(ctx: Ctx, px: number): void {
   for (const f of floaters) {
     const k = f.life / f.ttl;
@@ -345,10 +302,8 @@ export function wordsFx(ctx: Ctx, px: number): void {
   ctx.globalAlpha = 1;
 }
 
-/** Whether any item is currently flying over the interface. */
 export const hasFlyers = (): boolean => flyers.length > 0;
 
-/** The things in flight, drawn over the interface. Says whether there were any. */
 export function drawFlyers(g: Ctx): boolean {
   let any = false;
   for (const f of flyers) {
@@ -366,7 +321,6 @@ export function drawFlyers(g: Ctx): boolean {
   return any;
 }
 
-/** Clears everything away, as when a run is put down. */
 export function clearFx(): void {
   bits.length = 0;
   rings.length = 0;

@@ -1,8 +1,3 @@
-/**
- * What the things in a camp do: what happens when each is touched, the parts of them that never
- * keep still (a flame, a string of bulbs, a fountain's water, Moth), and the light they give.
- */
-
 import { beatAt, hoverAt } from "@sequoia-leaf/figures/sprites.ts";
 import { BARK, CREAM, EARTH, GOLD, GREEN, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
@@ -20,47 +15,28 @@ import { bit, burst, float, flutter, puff, ring, sparkle } from "./fx.ts";
 import { G, hooks, today } from "./game.ts";
 import { flame, type Light, type Prop } from "./props.ts";
 
-/** A thing as it stands in a camp: its record, its picture, its light, and a little state of its own. */
 export interface Live {
   placed: Placed;
   thing: Thing;
   prop: Prop;
   light: Light | null;
-  /** When the last thing of its own began (a tune, a ripple, a spin), by the camp's clock. */
   at: number;
-  /** How often it has been touched this visit. */
   taps: number;
-  /**
-   * What it shows for a moment in place of its own state (a lid up, a worm out, a vane round), or
-   * null: only the page knows it, and it is never sent.
-   */
   moment: number | null;
-  /** When to put its picture back as it was (a worm gone in, a wren come back); 0 for never. */
   backAt: number;
-  /** Drawn after dusk has fallen, for what shines. */
   glow: ((g: Ctx, sx: number, sy: number, spark: HTMLCanvasElement) => void) | null;
 }
 
-/** What a thing asks of the camp it stands in. */
 export interface TouchWorld {
   art: CampArt;
-  /** Lights, colours or turns a thing that keeps its state (`toggle`); false where nothing is kept (somebody else's camp). */
   toggle: (live: Live) => boolean;
-  /** The missing crab is spotted: how often it has been now, or null when that does not count (too soon, or not here). */
   spot: () => number | null;
-  /** Sit down on a seat, nearest the point touched. */
   sit: (live: Live, wx: number, wy: number) => void;
-  /** Whether there is mail waiting. */
   mail: () => boolean;
-  /** The trophies to show on the shelf. */
   trophies: () => readonly string[];
-  /** The top of the far hedge at a column, for things that send something into the sky. */
   hedge: (x: number) => number;
 }
 
-// ---------- light ----------
-
-/** Where each thing's light is, from its foot. */
 const GLOW_AT: Readonly<Record<string, readonly [number, number]>> = {
   cabin: [-17, -20],
   "fire-ring": [0, -6],
@@ -80,7 +56,6 @@ const GLOW_AT: Readonly<Record<string, readonly [number, number]>> = {
   "sun-banner": [0, -22],
 };
 
-/** Whether a thing's light is on: one that a touch puts out and lights again is lit at 0. */
 const isLit = (l: Live): boolean => TOGGLES[l.thing.id] !== "lit" || l.placed.s === 0;
 
 export function lightOf(l: Live): Light | null {
@@ -97,12 +72,8 @@ export function lightOf(l: Live): Light | null {
   };
 }
 
-// ---------- pictures ----------
-
-/** The state a thing is drawn in: its moment's, or its own. */
 export const stateOf = (l: Live): number => l.moment ?? l.placed.s;
 
-/** Shows a thing in the state it is in now. */
 function repaint(l: Live, w: TouchWorld): void {
   const s = pictureOf(w.art, l.thing.id, l.placed.t, stateOf(l));
   if (!s) return;
@@ -110,14 +81,12 @@ function repaint(l: Live, w: TouchWorld): void {
   if (l.prop.hit) l.prop.hit = { x: l.prop.x - s.ax, y: l.prop.y - s.ay, w: s.c.width, h: s.c.height };
 }
 
-/** Shows a thing in a state of the page's own (a vane round, a breath in), if it is not in it. */
 function show(l: Live, w: TouchWorld, state: number): void {
   if (state === stateOf(l)) return;
   l.moment = state;
   repaint(l, w);
 }
 
-/** Puts a thing in another state for a moment: something looks out, and goes back in. */
 function forAWhile(l: Live, w: TouchWorld, state: number, secs: number): void {
   l.moment = state;
   l.backAt = G.t + secs;
@@ -128,8 +97,6 @@ const nudge = (l: Live): void => {
   l.prop.bumpAt = G.t;
 };
 const top = (l: Live): number => l.prop.y - (l.prop.sprite ? l.prop.sprite.c.height : 8);
-
-// ---------- what touching each thing does ----------
 
 const STARS = ["The Lost Crab", "Greg Major", "The Big Gnome", "Worm, probably", "Orphion's Antlers", "Cinfy's Coin"];
 const STALL_NEWS = ["Open for business.", "Nobody is buying.", "A crab is browsing.", "Sold: nothing. Proud anyway."];
@@ -370,7 +337,6 @@ const TOUCH: Readonly<Record<string, Touch>> = {
   telescope: (l, w) => {
     nudge(l);
     sfx.star();
-    // A star goes over, in the bit of sky between the trees.
     const x0 = l.prop.x - 40 + Math.random() * 80;
     const y0 = w.hedge(x0) - 30 - Math.random() * 20;
     for (let i = 0; i < 14; i++)
@@ -418,7 +384,6 @@ const TOUCH: Readonly<Record<string, Touch>> = {
   barrel: (l, w) => {
     forAWhile(l, w, 1, 1.3);
     sfx.knock();
-    // Every third look, it is the crab that is never at roll call. It runs.
     const seen = l.taps % 3 === 0 ? w.spot() : null;
     if (seen !== null) {
       sfx.clack();
@@ -501,7 +466,6 @@ const TOUCH: Readonly<Record<string, Touch>> = {
   },
 };
 
-/** A thing is touched: it does what it does, or at the least it shivers and shines. */
 export function touch(l: Live, w: TouchWorld, wx: number, wy: number): void {
   l.taps++;
   const fn = TOUCH[l.thing.id];
@@ -509,8 +473,6 @@ export function touch(l: Live, w: TouchWorld, wx: number, wy: number): void {
     fn(l, w, wx, wy);
     return;
   }
-  // A character hops, and says its line. A banner's member drawn from a skin hops and never says a
-  // word: they turn to whoever is here for a moment, as a member touched in town does.
   if (l.thing.kind === "characters") {
     l.prop.hops = true;
     nudge(l);
@@ -520,14 +482,11 @@ export function touch(l: Live, w: TouchWorld, wx: number, wy: number): void {
     else float(l.prop.x, top(l) - 2, l.thing.about, CREAM, 2.6);
     return;
   }
-  // A trophy: it catches the light, and says what it was for.
   nudge(l);
   sparkle(l.prop.x, top(l) + 2, 8, 5);
   sfx.pluck(8);
   float(l.prop.x, top(l) - 2, l.thing.name, GOLD[2], 1.8);
 }
-
-// ---------- each moment ----------
 
 export function stepLive(l: Live, w: TouchWorld, dt: number): void {
   if (l.light) {
@@ -542,7 +501,6 @@ export function stepLive(l: Live, w: TouchWorld, dt: number): void {
     repaint(l, w);
   } else if (id === "weathervane" && l.backAt > 0) show(l, w, Math.floor((G.t - l.at) * 9) % 2);
   const figure = figureOfThing(l.thing);
-  // A character stands as it does on the raid's table: breathing, and hovering if it flies.
   if (figure) {
     const phase = ((l.placed.x * 7 + l.placed.y * 3) % 10) / 10;
     show(l, w, beatAt(G.t, phase) + 2 * hoverAt(figure, G.t, phase));
@@ -582,11 +540,8 @@ export function stepLive(l: Live, w: TouchWorld, dt: number): void {
   }
 }
 
-// ---------- the parts that move ----------
-
 const BULBS = [GOLD[2], SKY[5], CREAM, SKY[4]] as const;
 
-/** A line slung between a thing's two poles, as points from its foot; it sags in the middle. */
 function slung(l: Live, drop: number): { x: number; y: number }[] {
   const [w, d] = footprint(l.thing, l.placed.t);
   const out: { x: number; y: number }[] = [];
@@ -621,7 +576,6 @@ function fireExtra(l: Live): Extra {
   };
 }
 
-/** What is drawn over a thing's picture every frame, if it has a part that moves. */
 export function extraOf(l: Live, w: TouchWorld): Extra | null {
   const id = l.thing.id;
   const flip = l.thing.turns === "flip" && l.placed.t % 2 === 1;
@@ -630,7 +584,6 @@ export function extraOf(l: Live, w: TouchWorld): Extra | null {
     case "brazier":
       return fireExtra(l);
     case "mailbox":
-      // The flag: up when there is something in the box.
       return (g, sx, sy) => {
         if (w.mail()) {
           R(g, sx + 4, sy - 17, 3, 9, "#1a0f1e");
@@ -652,7 +605,6 @@ export function extraOf(l: Live, w: TouchWorld): Extra | null {
         });
       };
     case "lantern-post":
-      // Put out, its glass goes dark.
       return (g, sx, sy) => {
         if (!isLit(l)) R(g, sx + (flip ? -10 : 7), sy - 27, 3, 5, "#3a2c40");
       };
@@ -710,7 +662,6 @@ export function extraOf(l: Live, w: TouchWorld): Extra | null {
     }
     case "moth-lantern":
       l.glow = (g, sx, sy) => {
-        // Moth goes round the lantern, wider for a while after being noticed.
         const wide = 4 + clamp(1 - (G.t - l.at) / 2, 0, 1) * 5;
         const a = G.t * 3.1;
         const x = sx + 3 + Math.round(Math.cos(a) * wide);
@@ -748,7 +699,6 @@ export function extraOf(l: Live, w: TouchWorld): Extra | null {
         R(g, sx - 1, sy - 17 - Math.round(leap * 4), 2, 2, CREAM);
       };
     case "cabin":
-      // A pennant on the roof once the guild has fought for a land today, its colour by how many.
       return (g, sx, sy) => {
         const lands = today("war").n;
         if (lands <= 0) return;
@@ -767,7 +717,6 @@ export function extraOf(l: Live, w: TouchWorld): Extra | null {
   }
 }
 
-/** How a seat's sitter is carried: a hammock sways and a rocker rocks for a moment after a touch. */
 export function swayOf(l: Live): number {
   const since = G.t - l.at;
   return since < 1.6 ? Math.sin(since * 9) * lerp(1.6, 0, since / 1.6) : 0;

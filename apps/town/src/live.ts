@@ -1,17 +1,3 @@
-/**
- * The live guild: the town's questions (`guild.ts`) answered from the guild's own server. Who the
- * member is, their quests, what happened to them since the town last told them, the guild's news as
- * it happens, and who else is in the game all come from here.
- *
- * `prepare(cursor)` fetches what the town needs before it opens, from how far Leaf's town says the
- * member's news has been told; `makeLive` is the guild from then on.
- *
- * A guest (signed in, not in the guild) gets the same town with none of the guild's own but their
- * Leaf: no quests or news, and nothing is asked of the server that is only for members (`/v1/me...`, the
- * guild's news). Their board holds one note saying why, they are a "Guest" where a member has a
- * rank, and other guests in town are marked the same way.
- */
-
 import { DAY_MS, utcDay } from "@sequoia-leaf/core";
 import { followLeaf, followPurse, type Member, member } from "@sequoia-leaf/kit/live.ts";
 import { ask, type Backoff, backoff, isRecord, listen, outside } from "@sequoia-leaf/kit/net.ts";
@@ -35,46 +21,31 @@ import { type Gone, type Here, resters, standing, type Where, whereabouts } from
 
 export { readQuests };
 
-/** How the guild's news is asked for again when Leaf did not answer: three seconds, doubling. */
 const NEWS_BACKOFF: Backoff = { first: 3000, most: 24_000, jitter: 0.25 };
 
-// ---------- who the member is ----------
-
-/** The guild's ranks, lowest first, as the server sends them. */
 const RANKS = ["recruit", "recruiter", "captain", "strategist", "chief", "owner"] as const;
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** A rank as the town shows it: the guild's own capitalised, any other as it came, and none as a friend of the guild. */
 export function rankName(rank: string | null): string {
   if (rank === null) return "Friend";
   const known = RANKS.find((r) => r === rank.toLowerCase());
   return known ? capital(known) : rank;
 }
 
-/** What the town calls somebody who plays but is not in the guild, where a member's rank would be. */
 export const GUEST = "Guest";
 
-/** The one note on a guest's quest board, in place of quests. */
 export const GUEST_BOARD = "Quests are for members of Sequoia. Join the guild to take part.";
-
-// ---------- the quest board ----------
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
-/** What the board says when a reroll got no answer it can read. */
 export const NO_REROLL = "Could not reroll it. Try again in a moment.";
 
-// ---------- the member's news, and the guild's ----------
-
-/** One thing that happened, as `/v1/me/events` and the guild's events send it. */
 export interface Ev {
   id: number;
   type: string;
-  /** When the server wrote it down, in milliseconds since 1970. */
   at: number;
   data: Record<string, unknown>;
-  /** Whom it happened to, for the guild's events. */
   who: { id: string; name: string } | null;
 }
 
@@ -93,11 +64,7 @@ export const readEvents = (body: unknown): Ev[] =>
 const leafOf = (data: unknown): number => (isRecord(data) ? Math.max(0, num(data.leaf) ?? 0) : 0);
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
-/**
- * The arrival letter's lines from what happened to the member since they were last here: raids
- * and wars (their Leaf summed), quests finished, the levels reached, milestones. Each shows the
- * Leaf the guild's ledger has already paid for it, and pays nothing.
- */
+// Each shows the Leaf the guild's ledger has already paid for it, and pays nothing.
 export function letterLines(events: readonly Ev[]): AwayLine[] {
   let raids = 0;
   let raidLeaf = 0;
@@ -151,10 +118,6 @@ export function letterLines(events: readonly Ev[]): AwayLine[] {
 
 const WEEK = 7 * 24 * 3_600_000;
 
-/**
- * What the member did with the guild this week, from their newest news: raids, wars and quests,
- * each a line of a sheet. If that news does not reach back a whole week, each number has a "+".
- */
 export function weekOf(events: readonly Ev[], now: number, asked = 50): Count[] {
   const since = now - WEEK;
   const recent = events.filter((e) => e.at >= since);
@@ -170,22 +133,12 @@ export function weekOf(events: readonly Ev[], now: number, asked = 50): Count[] 
   ];
 }
 
-/**
- * How long after Leaf wrote down the first of a raid party's or a war's events the town begins to
- * stage it, in milliseconds: Leaf's stream looks for news every 2 seconds, so by then every page
- * has heard of everybody in it.
- */
+// In milliseconds.
 export const BEGINS = 6000;
-/** How many raid parties and wars the page keeps for staging, the newest: a later row of one of them is not another. */
 export const KEPT = 50;
 
 const when = (v: unknown): number => (typeof v === "string" ? Date.parse(v) : NaN);
 
-/**
- * What Leaf says of the guild's day with its newest events (`GET /v1/game/guild/events`): the
- * UTC day and how many raids and wars the guild finished in it, and the last war; null for an
- * answer without them.
- */
 export function readDay(body: unknown): { day: Deeds["day"]; flag: { land: string; happened: number } | null } | null {
   const today = isRecord(body) && isRecord(body.today) ? body.today : null;
   const from = when(today?.from);
@@ -201,23 +154,9 @@ export function readDay(body: unknown): { day: Deeds["day"]; flag: { land: strin
   };
 }
 
-/** What makes a moment itself: its events share what it was and when it happened. */
 const keyOf = (m: Moment): string => `${m.kind}|${m.what}|${m.happened}`;
 const fought = (m: Moment): { land: string; happened: number } => ({ land: m.what, happened: m.happened });
 
-/**
- * The guild's news, turned into the town's moments. Everybody paid for the same raid at the same
- * time is one party (and the same for a war), which begins `BEGINS` after Leaf wrote down the
- * first of them, with whoever Leaf had written down by then: the same on every page, whenever each
- * heard. `due` tells each once as it begins, but not one already over; a level or a milestone is
- * told at once, unless it is `old` (what a page that opens reads to catch up).
- *
- * How many raids and wars the day has had and where the guild last fought are Leaf's to say, which
- * has every event (`said`, with the newest events it was counted with, which are `old`); each raid
- * or war first heard of after that is one more in the UTC day it happened, and a war that happened
- * later than the last is the last. So a page open for long shows what one just opened does. The
- * newest `KEPT` moments are kept for staging. No amount of Leaf goes with any of it.
- */
 export function makeNews(meId: string): {
   said(day: Deeds["day"], flag: { land: string; happened: number } | null): void;
   add(e: Ev, old?: boolean): void;
@@ -225,9 +164,7 @@ export function makeNews(meId: string): {
   deeds(): Deeds;
 } {
   let last = -Infinity;
-  /** Each moment kept by what it was and when it happened, first heard first, with whether it has been told. */
   const known = new Map<string, { m: Moment & { who: Person[] }; told: boolean }>();
-  /** The last war of those no longer kept, or never: Leaf's own word of it, or one let go since. */
   let before: Moment | null = null;
   let day: Deeds["day"] = { from: 0, party: 0, war: 0 };
   let deeds: Deeds = { moments: [], day };
@@ -260,13 +197,11 @@ export function makeNews(meId: string): {
           at: e.at + BEGINS,
         };
         const key = keyOf(m);
-        // A later row of the last war before those kept is not that war again; one Leaf counted the day with is its moment.
         if (!old && !known.has(key) && before && key === keyOf(before)) return;
         const k = known.get(key) ?? { m, told: false };
         if (e.at < k.m.at && !k.m.who.some((p) => p.id === who.id)) k.m.who.push(who);
         if (!known.has(key)) {
           known.set(key, k);
-          // What Leaf counted the day with is in its count already.
           const from = utcDay(m.happened) * DAY_MS;
           if (!old && from > day.from) day = { from, party: 0, war: 0 };
           if (!old && from === day.from) day = { ...day, [kind]: day[kind] + 1 };
@@ -289,9 +224,7 @@ export function makeNews(meId: string): {
         if (k.told || m.at > now) continue;
         k.told = true;
         if (now >= m.at + HOME.over) continue;
-        // The member first, if they were there.
         const who = m.who.toSorted((a, b) => Number(b.you) - Number(a.you));
-        // A war's events say who fought where (and whether it was in the guild's claim), not how it went.
         ready.push(
           m.kind === "party"
             ? { kind: "party", who, raid: m.what || "a raid", at: m.at }
@@ -304,49 +237,36 @@ export function makeNews(meId: string): {
   };
 }
 
-// ---------- who else is here ----------
-
-/** The most members the town draws standing at the games at once. */
 export const VISITORS_MOST = 12;
-/** The most members the town draws dozing at once. */
 export const RESTING_MOST = 12;
 
-/** Somebody's rank as the town shows it from Leaf's list: `GUEST` for a guest, a member's if the list says it. */
 const listedRank = (guest: boolean, rank: string | null): string | null =>
   guest ? GUEST : rank === null ? null : rankName(rank);
 
-/** Somebody Leaf lists as gone, as the town reads them (`where.ts`): where they were last, and when they left. */
 export const listedGone = ({ place, guest, ...r }: Resting): Gone => ({
   ...r,
   rank: listedRank(guest, null),
   at: place,
 });
 
-/** Somebody Leaf lists as in the game, as the town reads them: with their rank, and each thing Leaf says of them there. */
 export const listedHere = ({ place, guest, ...p }: Present): Here => ({
   ...p,
   rank: listedRank(guest, p.rank),
   at: place,
 });
 
-/** What the town needs from the server before it opens. */
 export interface Prepared {
   me: Member;
   quests: Quest[];
-  /** The member's own news since the town last told them any, oldest first. */
   since: Ev[];
-  /** Whether the town has never told this member their news (their first time in it, here). */
   first: boolean;
-  /** Where the letter leaves the member's news told up to. */
   mark: number;
   week: Count[];
 }
 
 let ready: Prepared | null = null;
-/** What `prepare()` fetched, once it has. */
 export const prepared = (): Prepared | null => ready;
 
-/** The most pages of news one letter reads, a hundred to a page. */
 const PAGES = 10;
 
 async function newsAfter(after: number, pages: number): Promise<Ev[] | null> {
@@ -359,16 +279,10 @@ async function newsAfter(after: number, pages: number): Promise<Ev[] | null> {
   return rest === null ? null : [...page, ...rest];
 }
 
-/**
- * Fetches the member's quests, their newest news (for the week) and their news since `cursor`, how
- * far Leaf's town says it has been told (null: never). Says whether it could; for a guest there is
- * nothing that is theirs to fetch.
- */
 export async function prepare(cursor: number | null): Promise<boolean> {
   const me = member();
   if (!me) return false;
   if (me.guest) {
-    // The cursor stays where a member left it, for if they are one again.
     ready = { me, quests: [], since: [], first: cursor === null, mark: cursor ?? 0, week: [] };
     return true;
   }
@@ -389,20 +303,15 @@ export async function prepare(cursor: number | null): Promise<boolean> {
   return true;
 }
 
-/** Forgets what was prepared (for tests). */
 export function unprepare(): void {
   ready = null;
 }
 
-// ---------- the guild ----------
-
-/** How long one account of where everybody is serves: a frame, in milliseconds. */
 const FRAME_MS = 16;
 
-/** How often the board is fetched again besides when a quest moves, in milliseconds. */
+// In milliseconds.
 const BOARD_EVERY = 5 * 60_000;
 
-/** Opens the guild's news: fetches the current day and newest events with backoff, then streams updates. */
 async function followGuildNews(news: ReturnType<typeof makeNews>): Promise<void> {
   let a = await ask("/v1/game/guild/events");
   for (let tries = 0; (a.status === 0 || a.status >= 500) && tries < 5; tries++) {
@@ -443,12 +352,10 @@ export function makeLive(p: Prepared): Guild {
   const tell = (h: Happening): void => {
     for (const fn of ears) fn(h);
   };
-  /** Says whichever of the news's lines has its turn now. */
   const sayDue = (): void => {
     for (const { line, feed } of pace.due(outside.now())) feed(line[0], line[1]);
   };
   let asking = false;
-  /** A reroll is on its way; and how many have been answered. */
   let swapping = false;
   let swapped = 0;
   let inDoor = false;
@@ -466,27 +373,22 @@ export function makeLive(p: Prepared): Guild {
     const a = await ask("/v1/me/quests");
     asking = false;
     if (a.status !== 200) return;
-    // A reroll sent or answered while this was on its way knows more than this does: once the
-    // reroll is answered, the board is read again.
     if (!swapping && swapped === before) {
       quests = readQuests(a.body);
       if (boardStaleGen === staleAt) boardStale = false;
     } else if (!swapping) void fetchBoard();
   }
 
-  /** From the first moment anybody listens: the member's news, the guild's, and who is here. A guest hears only who is here. */
   function begin(): void {
     if (begun) return;
     begun = true;
     hearPresent((seen, staying, gone) => {
       listed = { present: seen.map(listedHere), resting: staying.map(listedGone), gone: gone.map(listedGone) };
     });
-    // Back in view, the town asks Leaf for the purse: another device may have changed it.
     followPurse();
     if (me.guest) return;
     followLeaf(
       (type, event, id) => {
-        // Told here as it happened, so the next letter does not tell it again.
         told = Math.max(told, id);
         if (type === "leaf_earned" || type === "quest_completed" || type === "quest_rerolled") {
           if (inDoor) markBoardStale();
@@ -499,7 +401,6 @@ export function makeLive(p: Prepared): Guild {
         me = fresh;
       },
     );
-    // Leaf's word of the guild's day and its newest news first, for the moments under way; then as it happens.
     void followGuildNews(news);
     setInterval(() => {
       if (inDoor) {
@@ -517,12 +418,10 @@ export function makeLive(p: Prepared): Guild {
         rank: me.guest ? GUEST : rankName(me.rank),
         level: me.level.number,
         voice: 560,
-        // Until their own skin arrives.
         look: lookFor(me.name),
         xp: me.level.into,
         next: Math.max(1, me.level.next),
         skin: skinOf(me.id),
-        // A guest has no week with the guild to show.
         week: me.guest ? [] : p.week,
       };
     },
@@ -541,13 +440,10 @@ export function makeLive(p: Prepared): Guild {
       const fresh = a.status === 200 ? readQuest(body.quest) : null;
       const left = num(body.leaf);
       if (fresh && left !== null) {
-        // The purse took Leaf's word from beside the answer (`net.ts`).
         quests = quests.map((q) => (q.id === id ? fresh : q));
         return { spent: num(body.spent) ?? leaf };
       }
-      // What Leaf found on the way to refusing (the quest finished meanwhile) is read.
       void fetchBoard();
-      // Refused, Leaf says why; with no answer it can read, the board says so.
       const message = a.status >= 400 && a.status < 500 && typeof body.message === "string" ? body.message : null;
       return { said: message ?? NO_REROLL };
     },

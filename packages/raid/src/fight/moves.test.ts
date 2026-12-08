@@ -1,7 +1,3 @@
-/**
- * The verbs that move figures about or take time, each on a board set up for it: dash, pull, zone,
- * channel and telegraph; and a fight full of the figures that use them, played twice.
- */
 import { describe, expect, test } from "bun:test";
 
 import { LEGACY_ERA } from "../content/releases.ts";
@@ -16,7 +12,6 @@ import type { Fight, FightSetup, Unit } from "./types.ts";
 const HOME = cellAt(3, 4);
 const NEAR = cellAt(3, 3);
 
-/** A Dusk Jay of ours at the back and a plain target of theirs, neither of which does anything by itself. */
 function quiet(ours: Parameters<typeof fightOf>[0] = [], theirs: Parameters<typeof fightOf>[1] = []): Fight {
   const f = fightOf([onCell("jay", 0, cellAt(3, 7)), ...ours], [onCell("mud", 1, cellAt(3, 0)), ...theirs]);
   for (const u of f.units) still(u);
@@ -115,7 +110,6 @@ describe("zone", () => {
     expect(slowNow(f, gnat)).toBe(30);
     expect(speedNow(f, gnat)).toBeCloseTo(0.7);
     expect(slowNow(f, friend)).toBe(0);
-    // A slow of its own that is stronger wins; walking out leaves the zone's behind.
     gnat.slowBy = 50;
     gnat.slowUntil = f.tick + HZ;
     expect(slowNow(f, gnat)).toBe(50);
@@ -150,7 +144,6 @@ describe("zone", () => {
     expect(f.zones[NEAR]?.kind).toBe("puddle");
     expect(f.zones[cellAt(4, 3)]?.kind).toBe("dust");
     const events = steps(f, 2 * HZ);
-    // The dust no longer holds the hex the mud stands on, and ends only where it still was.
     expect(only(events, "hit").filter((h) => h.id === mud.id).length).toBe(0);
     expect(only(events, "zone").map((z) => [z.kind, z.cells, z.on])).toEqual([["dust", [cellAt(4, 3)], false]]);
     expect(slowNow(f, mud)).toBe(30);

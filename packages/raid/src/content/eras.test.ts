@@ -1,10 +1,5 @@
-/**
- * Every read uses the catalogue of the thing it is about, never the newest: a run's its run's era, a
- * fight's its setup's, a banner's pool its opening era's, a price the era Leaf is in, a report row its
- * own. What a catalogue does not have is simply not there: no global list of ids is walked to draw,
- * count or show, and nothing throws on an id a catalogue lacks. The base's era is never a player's
- * (the base and the expansion's first open together), so it stands here for any older era.
- */
+// Every read uses the catalogue of the thing it is about, never the newest: a run's its run's era, a fight's its setup's, a banner's pool its opening era's, a price the era Leaf is in, a report row its own.
+// What a catalogue does not have is simply not there: no global list of ids is walked to draw, count or show, and nothing throws on an id a catalogue lacks.
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -25,7 +20,6 @@ import { stepFor, topStep, traitNumber } from "./traits.ts";
 
 const BASE_ERA = eraOf("base");
 const PENGUINS = eraOf("penguin-month");
-/** The catalogue of an era in a made-up spread of releases. */
 const of = (eras: readonly Catalog[], era: Era): Catalog => {
   const cat = eras[era - 1];
   if (!cat) throw new Error(`no era ${era}`);
@@ -34,7 +28,6 @@ const of = (eras: readonly Catalog[], era: Era): Catalog => {
 
 describe("a run's things read its run's era", () => {
   test("a boon staged for a later release is not offered before it, and offering does not trip on it", () => {
-    // Small Fry made up as Penguin Month's: the base brings every other boon.
     const boons: Partial<Record<BoonId, BoonSpec>> = { ...BASE.boons?.add };
     const fry = boons.smallfry;
     if (!fry) throw new Error("no Small Fry in the base");
@@ -78,7 +71,6 @@ describe("a fight's things read its setup's era", () => {
 
 describe("a pool's things read its own era", () => {
   test("an open banner pays at the odds it opened with, though a later release changes a figure's rarity", () => {
-    // Greg made up as a Druid from Penguin Month; the first banner opened with the base.
     const eras = catalogsOf([
       BASE,
       GROOT,
@@ -87,7 +79,6 @@ describe("a pool's things read its own era", () => {
     const later = of(eras, PENGUINS);
     expect(available(later, { for: "pull", pool: "banner-1", rarity: "Treant" })).toContain("greg");
     expect(available(later, { for: "pull", pool: "banner-1", rarity: "Druid" })).not.toContain("greg");
-    // The grove is the era's own: there Greg is a Druid now.
     expect(available(later, { for: "pull", pool: "grove", rarity: "Druid" })).toContain("greg");
   });
 
@@ -124,9 +115,6 @@ describe("what a catalogue does not have is not there", () => {
   });
 });
 
-// ---------- no list of ids is walked but a catalogue's ----------
-
-/** The repository's own TypeScript files under some folders, skipping what is installed and tests. */
 function sources(dir: string, from: string): string[] {
   return readdirSync(join(from, dir)).flatMap((name) => {
     if (name === "node_modules" || name.startsWith(".")) return [];
@@ -154,7 +142,6 @@ test("no global list of trait, item or boon ids is walked to draw, count or show
   ];
   const found = dirs
     .flatMap((dir) => sources(dir, root))
-    // The content's own files make the lists and the catalogues from them.
     .filter((path) => !path.startsWith(join("packages", "raid", "src", "content")))
     .flatMap((path) =>
       readFileSync(join(root, path), "utf8")

@@ -12,12 +12,6 @@ import {
   STONE,
   WATER,
 } from "@sequoia-leaf/kit/palette.ts";
-/**
- * What a fight leaves on the board, drawn: the things thrown, as they fly; the mark each ability
- * leaves where it goes off (`MARKS`, one for each in `looks.ts`); and the puff a figure goes in
- * when it falls. Small and in the town's colours, with the dark edge on anything that is a thing;
- * none of it lasts more than about half a second, and none of it covers the board.
- */
 import { bitmap, outlined, R } from "@sequoia-leaf/kit/pix.ts";
 import { clamp, type Ctx, lerp } from "@sequoia-leaf/kit/util.ts";
 import type { Suit } from "@sequoia-leaf/raid";
@@ -34,7 +28,6 @@ import { card, PIPS, ringOut, stick } from "./woodwork.ts";
 const UP = -Math.PI / 2;
 const CRAB = "#b0483a";
 
-/** The letters the small pictures are typed in. */
 const INKS: Readonly<Record<string, string>> = {
   c: CREAM,
   p: PAPER[1],
@@ -56,7 +49,6 @@ const INKS: Readonly<Record<string, string>> = {
   l: LEAF,
   k: CRAB,
 };
-/** Each small picture as rows of letters; each gets the dark edge. */
 const ROWS = {
   cushion: [".ppppp.", "pcccccp", "pccpccp", "pcccccp", ".ppppp."],
   tea: ["cccc.", "cBBcc", "cccc.", ".cc.."],
@@ -75,20 +67,15 @@ const ROWS = {
   swipe: ["..cc", ".c..", "c..."],
   glint: [".G.", "GcG", ".G."],
   wisp: ["S.", ".S", "S."],
-  // Peep's hat, the top of its shell, its broken rim down.
   cap: [".ccc.", "ccccp", "c.c.p"],
   egg: [".cc.", "cccp", "cccp", ".pp."],
-  // A bite: the arch of teeth Munch leaves, two pixels thick (a Fang's crescent, drawn at the target).
   bite: [".ccc.", "cc.cc", "c...c"],
-  // A note rising over a friend given mana (Chorus).
   note: [".g", ".g", "gg"],
-  // Larp's snowball, shaded on its underside.
   snowball: [".cc.", "cccW", ".WW."],
 } as const satisfies Record<string, readonly string[]>;
 type Art = keyof typeof ROWS;
 
 const baked = new Map<Art, HTMLCanvasElement>();
-/** One of the small pictures, edged, made the first time it is asked for. */
 function art(name: Art): HTMLCanvasElement {
   let c = baked.get(name);
   if (!c) {
@@ -99,7 +86,6 @@ function art(name: Art): HTMLCanvasElement {
 }
 
 const pips = new Map<Suit, HTMLCanvasElement>();
-/** A card's pip at twice its size, edged: what is seen where a card lands. */
 export function pipPic(suit: Suit): HTMLCanvasElement {
   let c = pips.get(suit);
   if (!c) {
@@ -127,15 +113,11 @@ export function pipPic(suit: Suit): HTMLCanvasElement {
   return c;
 }
 
-/** A card landing, drawn (`dealt.ts`): its pip at twice the size off whoever it lands on, and a Full Deck's card stuck in their hex. */
 export const CARD_DRAWN: CardDrawn = {
   pip: (suit, on) => pop(pipPic(suit), on.x, on.y - on.tall - 4, "stick", 0.3),
   stick: (suit, on) => stick({ x: on.x, y: on.y }, suit),
 };
 
-// ---------- things thrown ----------
-
-/** Something thrown, flying on the fight's clock from `t0` for `dur` steps; at whoever it is thrown at (`target`, followed as they move), else to `to`. */
 export interface Shot {
   from: Pt;
   to: Pt;
@@ -143,17 +125,13 @@ export interface Shot {
   t0: number;
   dur: number;
   arc: number;
-  /** An ability's own thing, or (null) the small thing an attack throws, of `col`, with a streak behind it if `trail`. */
   look: Thrown | null;
   col: string;
   trail: boolean;
-  /** What is seen where it lands. */
   land: (() => void) | null;
-  /** One of Ace's cards: its suit, shown as it flies. */
   card?: Suit;
 }
 
-/** How high a thrown thing arcs over a distance in pixels: lobbed things high, a beam not at all. */
 export function arcOf(look: Thrown | null, far: number): number {
   if (look === "beam" || look === "runner" || look === "bolt") return 0;
   if (
@@ -167,7 +145,6 @@ export function arcOf(look: Thrown | null, far: number): number {
   )
     return 6 + far * 0.18;
   if (look === "egg") return 2;
-  // A card curves to whoever it is for, never straight.
   if (look === "card") return 4 + far * 0.12;
   return look === "pebble" ? 3 + far * 0.06 : 3;
 }
@@ -189,23 +166,19 @@ function swirl(g: Ctx, x: number, y: number, c: number, cols: readonly string[])
     );
 }
 
-/** What has its shadow under it as it flies: Peep's hat, Larp's snowballs, Ace's cards. */
 const SHADOWED = new Set<Thrown | null>(["cap", "snowball", "card"]);
 
-/** Draws something in flight at the fight's clock `c`. */
 export function drawShot(g: Ctx, s: Shot, c: number): void {
   const k = clamp((c - s.t0) / s.dur, 0, 1);
   if (c < s.t0) return;
   const p = pointAt(s, k);
   const x = Math.round(p.x);
   const y = Math.round(p.y);
-  // A Slinger's thing has its shadow on the board under it as it flies.
   if (SHADOWED.has(s.look)) {
     g.globalAlpha = 0.3;
     R(g, Math.round(V.bx + lerp(s.from.x, s.to.x, k)) - 2, Math.round(V.by + lerp(s.from.y, s.to.y, k)) + 8, 5, 1, INK);
     g.globalAlpha = 1;
   }
-  // A streak behind it for some.
   if (s.trail || s.look === "beam")
     for (let i = 1; i <= 3; i++) {
       const q = pointAt(s, clamp(k - i * 0.07, 0, 1));
@@ -213,14 +186,12 @@ export function drawShot(g: Ctx, s: Shot, c: number): void {
     }
   if (s.look === null || s.look === "beam") speck(g, x, y, s.look === "beam" ? GOLD[2] : s.col);
   else if (s.look === "bolt") {
-    // A cross of its thrower's colour with a bright middle.
     R(g, x - 2, y - 1, 5, 3, INK);
     R(g, x - 1, y - 2, 3, 5, INK);
     R(g, x - 1, y, 3, 1, s.col);
     R(g, x, y - 1, 1, 3, s.col);
     R(g, x, y, 1, 1, GOLD[2]);
   } else if (s.look === "card") {
-    // Only one Leaf named the suit of is a card; anything else flies as a speck.
     if (s.card) card(g, x, y + 2, s.card);
     else speck(g, x, y, s.col);
   } else if (s.look === "dust") swirl(g, x, y, c, [CREAM, WATER[3]]);
@@ -231,31 +202,23 @@ export function drawShot(g: Ctx, s: Shot, c: number): void {
   }
 }
 
-/** A small edged thing of a colour. */
 function speck(g: Ctx, x: number, y: number, col: string): void {
   R(g, x - 1, y - 1, 3, 3, INK);
   R(g, x, y, 1, 1, col);
 }
 
-// ---------- where abilities go off ----------
-
-/** Where an ability goes off: a spot (feet, or a hex) and how tall whoever stands there is; who used it, the hexes it covered and who it was for; its owner's colour. */
 export interface At {
   readonly x: number;
   readonly y: number;
   readonly tall: number;
   readonly from: Pt;
   readonly cells: readonly Pt[];
-  /** Where each figure it is for stands. */
   readonly hit: readonly Pt[];
   readonly col: string;
-  /** Its owner's own colours (`livery.ts`). */
   readonly own: readonly string[];
-  /** Whether whoever it lands on holds anything (shiny, to a magpie). */
   readonly shiny: boolean;
 }
 
-/** Earth thrown out flat all round a spot, as far as `r`. */
 function dustRing(x: number, y: number, r: number, cols: readonly string[]): void {
   ring(x, y, r, cols[0] ?? PAPER[1], 0.45);
   for (let i = 0; i < 14; i++) {
@@ -274,11 +237,9 @@ const chest = (m: At): Pt => ({ x: m.x, y: m.y - Math.round(m.tall / 2) });
 const head = (m: At): Pt => ({ x: m.x, y: m.y - m.tall - 3 });
 const away = (m: At): number => Math.atan2(m.y - m.from.y, m.x - m.from.x);
 
-/** Flakes of snow coming down onto a spot from above it. */
 const snowOn = (p: Pt, n: number): void =>
   burst(p.x, p.y - 22, n, [CREAM, WATER[3]], { toward: -UP, spread: 0.5, speed: 12, grav: 30, ttl: 0.7, scatter: 8 });
 
-/** Each ability's mark, by the name `looks.ts` gives it. */
 export const MARKS: Readonly<Record<MarkId, (m: At) => void>> = {
   spark: (m) => {
     for (const c of m.hit)
@@ -380,7 +341,6 @@ export const MARKS: Readonly<Record<MarkId, (m: At) => void>> = {
     pop(art("swipe"), chest(m).x, chest(m).y, "stick", 0.25);
     burst(chest(m).x, chest(m).y, 6, [CORAL, CREAM], { speed: 40, ttl: 0.25, toward: away(m), spread: 1 });
   },
-  // What hung comes down, in its owner's colours: lines down onto each hex, the ground thrown out all round, and embers left rising off every hex.
   caught: (m) => {
     const [main = m.col, trim = m.col, core = CREAM] = m.own;
     dustRing(m.x, m.y, 30, [trim, core]);
@@ -397,7 +357,6 @@ export const MARKS: Readonly<Record<MarkId, (m: At) => void>> = {
       });
     }
   },
-  // Anyone with nothing of its own yet: a ring and a few sparks in its owner's colour.
   plain: (m) => {
     ring(m.x, m.y, 12, m.col, 0.35);
     burst(chest(m).x, chest(m).y, 6, [m.col, CREAM], { speed: 26, ttl: 0.3 });
@@ -426,94 +385,75 @@ export const MARKS: Readonly<Record<MarkId, (m: At) => void>> = {
     for (const c of m.hit) pop(art("snip"), c.x, c.y - 10, "stick", 0.3);
     burst(m.from.x, m.from.y - 10, 8, [CRAB, CREAM], { speed: 30, ttl: 0.3 });
   },
-  // Peep's hat shatters on whoever it was thrown at; three chips of it stay on their hex for the fight.
   chips: (m) => {
     burst(chest(m).x, chest(m).y, 8, [CREAM, PAPER[1]], { speed: 34, ttl: 0.3 });
     leave("chips", { x: m.x, y: m.y }, 3);
   },
-  // One bite of Munch's, where it lands: the arch of teeth, and a chip of shell thrown onto the pile.
   bites: (m) => {
     pop(art("bite"), chest(m).x, chest(m).y, "stick", 0.25);
     burst(chest(m).x, chest(m).y, 4, [CREAM, GREEN[3]], { speed: 30, ttl: 0.25 });
     leave("chips", { x: m.x, y: m.y });
   },
-  // Clutch's egg cracking where it rolled to (`summon` rolls it and stands the Hatchling up).
   hatch: (m) => burst(m.x, m.y - 3, 5, [CREAM, PAPER[1]], { speed: 24, toward: UP, spread: 1.6, ttl: 0.3 }),
-  // Crab #31's clack: two arcs closing over it (a Crab's), one thin arc out to every friend, and a note over each.
   clack: (m) => {
     pop(art("snip"), m.from.x, m.from.y - 20, "stick", 0.3);
     const far = Math.max(8, ...m.hit.map((h) => Math.hypot(h.x - m.from.x, h.y - m.from.y)));
     ring(m.from.x, m.from.y - 6, far, "#e88fb4", 0.35);
     m.hit.forEach((h, i) => pop(art("note"), h.x + 4, h.y - 22 - i, "rise", 0.6));
   },
-  // Crab #8 comes up beside them: one pinch, two arcs closing.
   nothere: (m) => {
     for (const h of m.hit.length > 0 ? m.hit : [m]) {
       pop(art("snip"), h.x, h.y - 10, "stick", 0.3);
       burst(h.x, h.y - 8, 6, [CRAB, CREAM], { speed: 32, ttl: 0.3 });
     }
   },
-  // The Commodore's call lands: a ring of gold on every place he called to.
   called: (m) => {
     for (const c of m.cells) ring(c.x, c.y, 9, GOLD[2], 0.3);
   },
-  // Dibs pats a bank of snow up round its own feet and its friend's, which melts as the shield goes.
   bank: (m) => {
     for (const h of m.hit.length > 0 ? m.hit : [m]) {
       leave("bank", h);
       burst(h.x, h.y - 2, 5, [CREAM, WATER[3]], { speed: 20, toward: UP, spread: 1.6, ttl: 0.3, above: false });
     }
   },
-  // Jet's slide: a dotted trail of snow thrown up along the line (the ice is the zone's).
   lane: (m) => {
     for (const c of m.cells) burst(c.x, c.y - 1, 2, [CREAM, WATER[3]], { speed: 8, ttl: 0.5, above: false });
   },
-  // A snowball bursting on whoever it hit.
   splat: (m) => {
     burst(chest(m).x, chest(m).y, 7, [CREAM, WATER[3]], { speed: 28, ttl: 0.3, grav: 60 });
   },
-  // Flurry's snow begins to fall on the hexes it covers (`fightmarks.ts` draws them outlined, then settled).
   snowfall: (m) => {
     for (const c of m.cells) snowOn(c, 3);
   },
-  // Pomp's fanfare: a thin gold arc out to each friend in the row, and the row lit end to end (`fightmarks.ts`).
   fanfare: (m) => {
     lightRow(m.from);
     for (const h of m.hit) streak({ x: m.from.x, y: m.from.y - 14 }, { x: h.x, y: h.y - 14 }, GOLD[2], GOLD[1], 0.3);
   },
-  // Yule's bubbles pop: water thrown off each friend, and a wet ring left on the hex.
   bubble: (m) => {
     for (const h of m.hit) {
       burst(h.x, h.y - 8, 10, [WATER[3], CREAM], { speed: 34, ttl: 0.35, grav: 40 });
       leave("ring", h);
     }
   },
-  // Vi's key: the duck squeaks (gold off the lid), a thin arc out to the friend (their bar ticks up, `gives`).
   reload: (m) => {
     burst(m.from.x + 6, m.from.y - 14, 3, [GOLD[1], GOLD[2]], { speed: 18, ttl: 0.25, toward: UP, spread: 1 });
     for (const h of m.hit)
       streak({ x: m.from.x + 6, y: m.from.y - 12 }, { x: h.x, y: h.y - 10 }, WATER[3], WATER[2], 0.3);
   },
-  // Flop keels over: a puff of dust off the board as it lands on its back.
   dead: (m) =>
     burst(m.from.x, m.from.y, 6, [PAPER[1], CREAM], { speed: 20, toward: UP, spread: 2.4, ttl: 0.3, above: false }),
-  // The bricks settling in front of each friend in the row (`walls.ts` keeps them up): dust off each.
   bricks: (m) => {
     for (const h of m.hit)
       burst(h.x + 6, h.y, 4, [CORAL, BARK[3], PAPER[1]], { speed: 18, toward: UP, spread: 1.6, ttl: 0.3 });
   },
-  // A card lands: a pale puff (the pip comes large off it, `fightshow.ts`).
   pip: (m) => burst(chest(m).x, chest(m).y, 4, [CREAM, PAPER[1]], { speed: 22, ttl: 0.25 }),
-  // A peck of Unc's roll: chips of wood, and one more ring in the wood under them, out from the last.
   rings: (m) => {
     burst(m.x, m.y - 2, 3, [BARK[3], PAPER[1]], { speed: 20, toward: UP, spread: 1.4, ttl: 0.25 });
     ringOut({ x: m.x, y: m.y });
   },
-  // Leetanns' tool comes down: a crescent through whoever it is for (`aimed.ts` leaves the chip).
   gathered: (m) => {
     for (const h of m.hit.length > 0 ? m.hit : [m]) pop(art("swipe"), h.x, h.y - 10, "stick", 0.25);
   },
-  // Seqwawa's roots flash under everyone it reached (`roots.ts` draws the roots): leaves come up off each.
   roots: (m) => {
     for (const c of m.hit)
       burst(c.x, c.y - 2, 5, [GREEN[4], "#c9ef9a"], { speed: 22, toward: UP, spread: 1.2, ttl: 0.45 });
@@ -521,7 +461,6 @@ export const MARKS: Readonly<Record<MarkId, (m: At) => void>> = {
   },
 };
 
-/** The puff a fallen figure goes in, at its feet. */
 export function puff(x: number, y: number, p: Puff, big: boolean): void {
   const n = big ? 22 : 12;
   if (p.drift === "up") burst(x, y - 6, n, p.cols, { speed: 16, grav: -24, ttl: 0.6, scatter: big ? 18 : 10 });

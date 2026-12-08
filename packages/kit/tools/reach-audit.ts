@@ -1,17 +1,8 @@
-/**
- * The proof of `reach.ts` (`bun packages/kit/tools/reach-audit.ts [workspace...]`, by hand, on
- * Linux with `inotifywait`): runs each workspace's tests with every file and folder of the
- * repository they open recorded, and fails each one that `reach` would not have sent their tests
- * for. A file opened must reach the workspace changed in place; a folder opened (listed) must reach
- * it for a file added to it. Run it after adding a test that reads files by their paths, and add
- * what it names to `READS`. Nothing else may touch the working tree while it runs.
- */
 import { join, relative } from "node:path";
 
 import { root } from "./graph.ts";
 import { type How, reach, repository } from "./reach.ts";
 
-/** What the tests of `workspace` open in the repository: files, and folders (listed). */
 async function opened(workspace: string): Promise<{ files: Set<string>; folders: Set<string> }> {
   const watch = Bun.spawn(
     [
@@ -38,7 +29,6 @@ async function opened(workspace: string): Promise<{ files: Set<string>; folders:
       lines.push(...parts);
     }
   })();
-  // inotifywait says nothing once its watches are set (-q); a file it must see says that they are.
   const marker = join(root, workspace, "package.json");
   for (let i = 0; i < 600 && !lines.some((l) => l.endsWith(marker)); i++) {
     // oxlint-disable-next-line no-await-in-loop -- read, then looked for, until it is seen
@@ -46,7 +36,6 @@ async function opened(workspace: string): Promise<{ files: Set<string>; folders:
     // oxlint-disable-next-line no-await-in-loop -- a moment for inotifywait to say it
     await Bun.sleep(50);
   }
-  // Not spawnSync: what inotifywait writes is read all the while, so that none of it is dropped.
   const test = Bun.spawn(["bun", "test", "--parallel=6", "--timeout=60000"], {
     cwd: join(root, workspace),
     stdout: "ignore",

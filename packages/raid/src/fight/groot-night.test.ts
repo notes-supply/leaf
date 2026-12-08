@@ -1,8 +1,3 @@
-/**
- * Groot Night's rules, each against its own sentence, in a fight set up in its era: the crack and
- * the mana gift, Grooter and Chorus at each step, Crab at 2/4/7 and Sneak's softer first hits, the
- * six new abilities, Stowaway's chair, and the four emblems the banner brings.
- */
 import { describe, expect, test } from "bun:test";
 
 import { type Catalog, catalogAt, type Era } from "../content/catalog.ts";
@@ -20,7 +15,6 @@ import { openFight } from "./engine.ts";
 import type { Fight, FightEvent, Unit } from "./types.ts";
 
 const NIGHT = eraOf("groot-night");
-/** The catalogue of Groot Night's era. */
 const GN: Catalog = catalogAt(NIGHT);
 const n = (kind: UnitKind, name: string, stars: Stars = 1): number => abilityNumber(GN, kind, name, stars);
 const t = (id: TraitId, name: string, step: number): number => traitNumber(GN, id, name, step);
@@ -31,10 +25,8 @@ const TWO = cellAt(3, 2);
 const THREE = cellAt(3, 1);
 const FOUR = cellAt(3, 0);
 
-/** A fight between two lists of figures in Groot Night's era, or another, opened and not yet stepped. */
 const night = (ours: Placed[], theirs: Placed[], era: Era = NIGHT): Fight =>
   openFight({ seed: 7, era, sides: [partyOfFigures(ours), partyOfFigures(theirs)] });
-/** Our figure at home, with full mana and no attack, facing plain targets on the given hexes. */
 function scene(caster: UnitKind, foes: readonly number[], allies: Placed[] = []): { f: Fight; u: Unit } {
   const f = night(
     [onCell(caster, 0, HOME), ...allies],
@@ -54,15 +46,10 @@ function foeAt(f: Fight, cell: number): Unit {
 const cracks = (events: readonly FightEvent[], who: Unit) =>
   only(events, "status").filter((e) => e.id === who.id && e.status === "cracked");
 const castBy = (u: Unit) => (e: FightEvent) => e.t === "cast" && e.id === u.id;
-/** How many big and small crabs nobody counted a side's roll call brought. */
 const called = (f: Fight): number[] => [unitsOf(f, "biguncounted", 0).length, unitsOf(f, "uncounted", 0).length];
-/** Some figures, as far as their chairs go. */
 const kinds = (...list: UnitKind[]) => list.map((kind) => ({ kind }));
-/** A Moth's health holding some items, in a fight of an era. */
 const health = (era: Era, items: ItemId[]): number =>
   unitOf(night([onCell("moth", 0, HOME, 1, items)], [onCell("mud", 1, FOUR)], era), "moth").maxHp;
-
-// ---------- the two verbs ----------
 
 describe("the crack", () => {
   test("takes armour and ward off for the rest of the fight, never below 0, counts what was asked, and says so", () => {
@@ -79,7 +66,6 @@ describe("the crack", () => {
       [10, -1],
       [20, peep.id],
     ]);
-    // Physical damage meets the armour left.
     mud.armour = 50;
     crack(f, mud, 25, null);
     const before = mud.hp;
@@ -99,9 +85,7 @@ describe("a mana gift", () => {
       30, 20, 0,
     ]);
     expect(moth.mana).toBe(50);
-    // From another giver it is the same cap: it is the figure's.
     expect(giveMana(f, moth, 30, bare)).toBe(0);
-    // Two seconds after the first it no longer counts.
     f.tick += 2 * HZ - 1;
     expect(giveMana(f, moth, 30, giver)).toBe(0);
     f.tick += 1;
@@ -109,8 +93,6 @@ describe("a mana gift", () => {
     expect([FIGHT.giftMost, FIGHT.giftOver]).toEqual([50, 2]);
   });
 });
-
-// ---------- traits ----------
 
 describe("Grooter", () => {
   const GROOTERS: readonly Placed[] = [
@@ -136,7 +118,6 @@ describe("Grooter", () => {
           [8, 80],
         ][step - 1] ?? [],
       );
-      // Every Grooter carrier cracks, the emblem's holder too.
       for (const u of f.units.filter((o) => o.side === 0))
         expect([u.kind, u.crack, u.crackMost]).toEqual([u.kind, c, most]);
       const by = unitOf(f, "munch");
@@ -146,7 +127,6 @@ describe("Grooter", () => {
       expect(mud.cracked).toBe(2 * c);
       for (const source of ["burn", "thorns", "item", "dusk"] as const) hurt(f, mud, 50, "true", source, by);
       expect(mud.cracked).toBe(2 * c);
-      // Up to its most, and no further.
       mud.cracked = most - 1;
       hurt(f, mud, 50, "physical", "attack", by);
       expect(mud.cracked).toBe(most);
@@ -184,7 +164,6 @@ describe("Chorus", () => {
       );
       expect(unitOf(f, "moth").manaRate).toBe(party);
       for (const p of CHORUS.slice(0, count)) expect(unitOf(f, p.kind).manaRate).toBe(own);
-      // The clock pays it once a second, to a figure doing nothing else.
       still(unitOf(f, "mud", 1));
       const moth = unitOf(f, "moth");
       moth.attack = 0;
@@ -231,8 +210,6 @@ test("Sneak's first hits do 35% and 60% more from Groot Night, 40% and 70% befor
   expect([t("sneak", "extra", 1), t("sneak", "extra", 2)]).toEqual([35, 60]);
   expect([traitNumber(CAT, "sneak", "extra", 1), traitNumber(CAT, "sneak", "extra", 2)]).toEqual([40, 70]);
 });
-
-// ---------- the new abilities ----------
 
 describe("Hat Off (Peep)", () => {
   test("hits the enemy in its reach with the most armour, ties to the nearest, and cracks it", () => {
@@ -295,7 +272,6 @@ describe("Mind The Eggs (Clutch)", () => {
         true,
       ]);
     }
-    // Each came out beside it, where it stood then.
     const summons = f.units.filter((o) => o.kind === "hatchling");
     expect(summons.length).toBe(3);
     ready(u);
@@ -331,7 +307,6 @@ describe("Clack (Crab #31)", () => {
       o.mana = 0;
       o.attack = 0;
     }
-    // One beside it with no mana bar is passed over.
     unitOf(f, "rock").manaFull = 0;
     const events = stepUntil(f, castBy(u));
     const [moth, finch] = [unitOf(f, "moth"), unitOf(f, "finch")];
@@ -342,7 +317,6 @@ describe("Clack (Crab #31)", () => {
     ).toEqual([moth.id, finch.id].toSorted((a, b) => a - b));
     expect([moth.mana, finch.mana, unitOf(f, "kettle").mana]).toEqual([n("crab31", "mana"), n("crab31", "mana"), 0]);
     expect(u.shield).toBe(n("crab31", "shield"));
-    // Again at once: the cap lets only what is left of 50 in 2 seconds through.
     ready(u);
     stepUntil(f, castBy(u));
     expect(moth.mana).toBe(FIGHT.giftMost);
@@ -359,14 +333,11 @@ describe("Was Never Here (Crab #8)", () => {
     const events = stepUntil(f, (e) => e.t === "hit" && e.by === u.id && e.id === three.id);
     const hid = only(events, "status").find((e) => e.id === u.id && e.status === "hidden");
     expect(hid?.ticks).toBe(n("crab8", "hides") * HZ);
-    // It picks as it comes up: Two first, who falls; then at once the next with the least, Three.
     const hits = only(events, "hit").filter((e) => e.by === u.id && e.source === "ability");
     expect(hits.map((e) => e.id)).toEqual([two.id, three.id]);
     expect(hits[1]?.amount).toBe(n("crab8", "damage"));
     expect([two.alive, three.alive, distance(u.cell, three.cell)]).toEqual([false, true, 1]);
-    // One hard cut, a leap, each time it comes up.
     expect(only(events, "leap").filter((e) => e.id === u.id && e.why === "ability")).toHaveLength(2);
-    // At one star, once more at most; at three, twice.
     expect([n("crab8", "again", 1), n("crab8", "again", 3)]).toEqual([1, 2]);
   });
   test("comes up where it stands if it is beside the one it picks: a leap all the same", () => {
@@ -384,7 +355,6 @@ describe("Was Never Here (Crab #8)", () => {
     expect(chairsUsed(GN, kinds("crab8"))).toBe(0);
     expect(chairsUsed(GN, kinds("crab8", "peep"))).toBe(1);
     expect(chairsUsed(GN, kinds("crab8", "crab8", "peep"))).toBe(2);
-    // On a run at level 1: one figure and Crab #8 are fielded; a second Crab #8 is one too many.
     const run = startRun(3, { era: NIGHT });
     expect(choose(run, 0).ok).toBe(true);
     run.board = run.board.map(() => null);
@@ -405,7 +375,6 @@ describe("Any grooters in chat? (the Commodore)", () => {
     const cast = only(stepUntil(f, castBy(u)), "cast").find((e) => e.id === u.id);
     expect([n("commodore", "wait") * HZ, cast?.ticks, cast?.targets]).toEqual([WAIT, WAIT, []]);
     const mine = () => f.units.filter((o) => o.alive && o.owner === u.id && isGrooterId(o.kind));
-    // Nobody has come yet: not until the wait is over, and then all three on the places marked.
     expect(only(steps(f, WAIT - 1), "summon")).toEqual([]);
     const came = only(steps(f, 1), "summon");
     expect(came.map((e) => e.kind)).toEqual(["grooter1", "grooter2", "grooter3"]);
@@ -419,7 +388,6 @@ describe("Any grooters in chat? (the Commodore)", () => {
     const { f, u } = scene("commodore", [FOUR]);
     stepUntil(f, castBy(u));
     steps(f, WAIT);
-    // One hurt, one down: the hurt one is healed to full and the fourth comes in the place of the one down.
     const [one, two] = [unitOf(f, "grooter1"), unitOf(f, "grooter2")];
     one.hp = 10;
     hurt(f, two, 1e6, "true", "dusk", null);
@@ -431,7 +399,6 @@ describe("Any grooters in chat? (the Commodore)", () => {
     const later = steps(f, WAIT);
     expect(one.hp).toBe(one.maxHp);
     expect(only(later, "summon").map((e) => e.kind)).toEqual(["grooter4"]);
-    // Counting on from the fourth, the first not up is the second.
     hurt(f, unitOf(f, "grooter3"), 1e6, "true", "dusk", null);
     ready(u);
     stepUntil(f, castBy(u));
@@ -455,8 +422,6 @@ describe("Any grooters in chat? (the Commodore)", () => {
   });
 });
 
-// ---------- the emblems ----------
-
 describe("the emblems Groot Night brings", () => {
   test("every emblem gives its holder 10% more health from Groot Night, and none before", () => {
     const plain = health(NIGHT, []);
@@ -469,7 +434,6 @@ describe("the emblems Groot Night brings", () => {
       [onCell("peep", 0, HOME, 1, ["graidcharm"]), onCell("crab7", 0, cellAt(1, 4))],
       [onCell("mud", 1, FOUR)],
     );
-    // Its holder alone is one Graid figure; with Worm it is two, and Graid is on.
     expect(f.traits[0].graid).toBeUndefined();
     const g = night(
       [onCell("peep", 0, HOME, 1, ["graidcharm"]), onCell("worm", 0, cellAt(1, 4))],
@@ -514,15 +478,12 @@ describe("the emblems Groot Night brings", () => {
   });
 });
 
-// ---------- review fixes ----------
-
 describe("what lands, and what is received", () => {
   test("the gift cap counts the mana a figure received, not the mana it was offered", () => {
     const f = night([onCell("crab31", 0, HOME), onCell("moth", 0, cellAt(2, 5))], [onCell("mud", 1, NEAR)]);
     const [giver, moth] = [unitOf(f, "crab31"), unitOf(f, "moth")];
     moth.manaFull = 100;
     moth.mana = 90;
-    // Offered 30 with 10 to fill: it receives 10, and 40 more may still come within the 2 seconds.
     expect(giveMana(f, moth, 30, giver)).toBe(10);
     moth.mana = 0;
     expect(giveMana(f, moth, 50, giver)).toBe(FIGHT.giftMost - 10);
@@ -534,13 +495,11 @@ describe("what lands, and what is received", () => {
     still(crab8);
     peep.attack = 0;
     ready(peep);
-    // The hat is thrown at it; it goes into its shell before the hat arrives.
     stepUntil(f, castBy(peep));
     hide(f, crab8, 40);
     const later = steps(f, 30);
     expect(only(later, "hit").filter((e) => e.id === crab8.id)).toEqual([]);
     expect([crab8.cracked, crab8.armour, cracks(later, crab8)]).toEqual([0, 0, []]);
-    // Nor does a crack land of itself on one nothing can reach (Munch's bites, Grooter's hits).
     crack(f, crab8, 10, peep);
     expect(crab8.cracked).toBe(0);
   });
@@ -549,7 +508,6 @@ describe("what lands, and what is received", () => {
     stepUntil(f, castBy(u));
     steps(f, 0.8 * HZ);
     const [one, two] = [unitOf(f, "grooter1"), unitOf(f, "grooter2")];
-    // Kill the third, so he rings again; nobody is hurt as he rings, and the second is hurt during the wait.
     hurt(f, unitOf(f, "grooter3"), 1e6, "true", "dusk", null);
     ready(u);
     const rung = only(stepUntil(f, castBy(u)), "cast").find((e) => e.id === u.id);

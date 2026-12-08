@@ -21,7 +21,6 @@ test("a quantity is said whole from 10 up and to a tenth below, a whole tenth wi
     "1,234",
     "1,000,000",
   ]);
-  // What rounds to none is none, never "0.0" or "-0"; below none the same, with its sign.
   expect([0.04, -0.04, 1.96, -1.25, -12.5].map(num)).toEqual(["0", "0", "2", "-1.3", "-13"]);
 });
 
@@ -54,7 +53,6 @@ test("a rate is always so many /min: the number as a quantity says it, what of w
   expect(perMinute(1.2, "folios")).toBe("1.2 folios /min");
   expect(perMinute([6, 12])).toBe("6–12 /min");
   expect(perMinute([7.5, 15], "planks")).toBe("7.5–15 planks /min");
-  // Ends that come out the same say one number.
   expect(perMinute([40.2, 39.8])).toBe("40 /min");
 });
 

@@ -7,7 +7,6 @@ import type { Fight, FightEvent, FightSetup } from "./fight/types.ts";
 import { type Did, measureOf, partsOf, tally } from "./tally.ts";
 import { at, fightOf, only, partyOfFigures, ready, steps, stepUntil, still, unitOf } from "./testkit.ts";
 
-/** The opening of a fight and whatever was done to it by hand since. */
 const sinceStart = (f: Fight): FightEvent[] => [...f.opening, ...f.out];
 const rowOf = (rows: readonly Did[], id: number): Did => {
   const d = rows.find((r) => r.id === id);
@@ -64,10 +63,10 @@ describe("the tally", () => {
     mud.armour = 100;
     f.out = [];
     shieldUp(f, mud, 20, 0, null);
-    hurt(f, mud, 100, "physical", "attack", crab); // 50 after armour, 20 of it on the shield
-    hurt(f, mud, 40, "magic", "ability", crab); // no ward: 40
+    hurt(f, mud, 100, "physical", "attack", crab);
+    hurt(f, mud, 40, "magic", "ability", crab);
     hurt(f, mud, 15, "true", "burn", crab);
-    hurt(f, mud, 10, "true", "dusk", null); // nobody's
+    hurt(f, mud, 10, "true", "dusk", null);
     const rows = tally(sinceStart(f));
     expect(rowOf(rows, crab.id)).toMatchObject({ physical: 50, magic: 40, true: 15 });
     expect(rowOf(rows, mud.id)).toMatchObject({ taken: 30 + 40 + 15 + 10, kept: 50 + 20, shielded: 20 });
@@ -111,7 +110,6 @@ describe("the tally", () => {
     const glorplet = f.units.find((u) => u.kind === "glorplet");
     if (!glorplet) throw new Error("no glorplet");
     events.push(...steps(f, 200));
-    // The glorplet bites the mud, and is hurt by nobody.
     f.out = [];
     hurt(f, glorplet, 9999, "true", "item", mud);
     events.push(...f.out);
@@ -123,7 +121,6 @@ describe("the tally", () => {
     expect(bitten).toBeGreaterThan(0);
     expect(rowOf(rows, glorp.id).physical).toBe(glorp.dealt + glorplet.dealt);
     expect(rowOf(rows, glorp.id).taken).toBeGreaterThan(0);
-    // The glorplet fell; Glorp still stands.
     expect(rowOf(rows, glorp.id).stood).toBe(true);
     expect(rowOf(rows, mud.id).felled).toBe(1);
   });
@@ -168,7 +165,6 @@ describe("the tally", () => {
       const own = f.units.filter((o) => o.id === u.id || o.owner === u.id);
       const d = rowOf(rows, u.id);
       expect(measureOf(d, "damage"), u.name).toBe(own.reduce((n, o) => n + o.dealt, 0));
-      // The fight counts all of a felling hit; the tally only the health there was left to lose.
       const past = only(events, "hit")
         .filter((h) => own.some((o) => o.id === h.id))
         .reduce((n, h) => n + h.amount - h.soaked - h.lost, 0);

@@ -1,9 +1,3 @@
-/**
- * What every trait, item, boon and figure does in a fight, as hooks (`hooks.ts`): the fight's own
- * tables (`HOOKS`). The moments asked of a whole side as it sits down are asked in `seating.ts`.
- * What a hook sets on a figure (the burn its hits leave, mana by the second, a shield on casting) is
- * a number the verbs in `core.ts` and the clock in `engine.ts` read, and they name none of these.
- */
 import type { BoonId } from "../content/boons.ts";
 import type { Catalog } from "../content/catalog.ts";
 import { figureIn, isFigureId, specOf, type Stars, type UnitKind } from "../content/figures.ts";
@@ -34,14 +28,12 @@ import type { Hooks, Rise, Switching, Tables } from "./hooks.ts";
 import type { Fight, Form, Unit } from "./types.ts";
 
 type On = NonNullable<Hooks["on"]>;
-/** An `on` that sets numbers on each figure that carries it, or holds it. */
 const each =
   (set: (u: Unit, v: Switching["v"]) => void): On =>
   (_f, { members, v }) => {
     for (const u of members) set(u, v);
     return members;
   };
-/** An `on` that sets numbers on its whole side. */
 const whole =
   (set: (u: Unit, v: Switching["v"]) => void): On =>
   (_f, { mine, v }) => {
@@ -49,13 +41,6 @@ const whole =
     return mine;
   };
 
-// ---------- traits ----------
-
-/**
- * Roll call: the crabs nobody counted turn up beside the first of a side's crabs (whoever carries
- * Crab, a Crab emblem's holder too), as starry as the best of them: as many big and small as the
- * step says.
- */
 function rollCall(f: Fight, { side, mine, members, v }: Switching): void {
   const anchor = members[0] ?? mine[0];
   if (!anchor) return;
@@ -64,11 +49,9 @@ function rollCall(f: Fight, { side, mine, members, v }: Switching): void {
   for (let n = v("small"); n > 0; n--) summon(f, "uncounted", stars, side, freeNear(f, anchor.cell, 4), null);
 }
 
-/** Stands a figure in its true form: more attack and ability power, and a form's own attack where it has one (the Rock's). */
 function standTrue(f: Fight, u: Unit): void {
   const own = formNumber(u.kind, "attack");
   if (own > 0) {
-    // Its form's numbers, grown and held as a figure's own are.
     let attack = 0;
     let speed = 0;
     for (const item of u.items) {
@@ -82,25 +65,17 @@ function standTrue(f: Fight, u: Unit): void {
   u.attack = Math.round(u.attack * more);
   u.power *= more;
 }
-/** Graid's getting back up, a moment after falling: in its true form if it has one, with its share of health, and at the top step its share of a mana bar. */
 function graidUp(f: Fight, u: Unit, { v }: Switching): void {
   const form: Form = hasTrueForm(u.kind) ? "true" : u.form;
   if (!getUp(f, u, (u.maxHp * v("health")) / 100, "graid", form)) {
-    // Nowhere to stand: it is down for good after all.
     f.standing[u.side]--;
     u.fellAt = f.tick;
     u.fallNo = ++f.falls;
     return;
   }
   if (form === "true") standTrue(f, u);
-  // At the top step, its mana bar at least this full.
   u.mana = Math.max(u.mana, Math.round((u.manaFull * v("mana")) / 100));
 }
-/**
- * Graid, as a figure falls: one with its getting back up still to come (`rises`) gets back up a
- * moment later (`graidUp`), and meanwhile still counts as standing. At the first step, only the first
- * Graid figure of its side to fall does.
- */
 function graidFalls(f: Fight, u: Unit, s: Switching): Rise | null {
   if (!u.rises) return null;
   u.rises = false;
@@ -137,7 +112,6 @@ const TRAITS: Readonly<Record<TraitId, Hooks>> = {
       u.digLess = v("less");
       u.digFor = v("lasts");
     }),
-    // The first time under half health, it digs in where it stands and keeps fighting.
     hurt: (f, u) => {
       if (!u.digs || u.hp * 2 >= u.maxHp) return;
       u.digs = false;
@@ -152,7 +126,6 @@ const TRAITS: Readonly<Record<TraitId, Hooks>> = {
     }),
   },
   crab: { seated: rollCall },
-  // Each group of its carriers that start the fight touching shares one shield, before the Sneaks leap.
   huddle: {
     seated: (f, { members, v }) => {
       const up = members.filter((u) => u.alive);
@@ -163,9 +136,7 @@ const TRAITS: Readonly<Record<TraitId, Hooks>> = {
       }
     },
   },
-  // Up the tree as the fight opens, then down with a shield and mana (`upTheTree`).
   canopy: { seated: upTheTree },
-  // More mana at the start; at the second step, each one's cast feeds every other's, by the gift's cap.
   lhz: {
     on: each((u, v) => gainMana(u, v("mana"))),
     casts: (f, u, { members, v }) => {
@@ -185,7 +156,6 @@ const TRAITS: Readonly<Record<TraitId, Hooks>> = {
     }),
     falls: graidFalls,
   },
-  // Its hits crack (`leaves` in `core.ts`), and so do what its members summon (`summon`).
   grooter: {
     on: each((u, v) => {
       u.crack = v("crack");
@@ -217,7 +187,6 @@ const TRAITS: Readonly<Record<TraitId, Hooks>> = {
       u.manaMore += v("mana");
     }),
   },
-  // At the top step, healing past a friend's full health becomes a shield (`overflow` in `core.ts`).
   mender: {
     on: each((u, v) => {
       u.mending += v("mending");
@@ -225,7 +194,6 @@ const TRAITS: Readonly<Record<TraitId, Hooks>> = {
       u.overhealFor = v("lasts");
     }),
   },
-  // They start by getting round the back (`roundTheBack`).
   sneak: {
     on: each((u, v) => {
       u.sneakHits = v("hits");
@@ -233,27 +201,21 @@ const TRAITS: Readonly<Record<TraitId, Hooks>> = {
       u.leaps = true;
     }),
   },
-  // Mana by the second: a Chorus figure its own rate, everyone else the party's.
   chorus: {
     on: (_f, { mine, members, v }) => {
       for (const u of mine) u.manaRate += members.includes(u) ? v("own") : v("party");
       return mine;
     },
   },
-  // What Greg has eaten: percent of his health, for good.
   greg: { sits: (_f, p, { v }) => ({ health: Math.min(p.fed, v("most")) }) },
   rooted: {
     on: each((u, v) => {
       u.manaRate += v("mana");
     }),
   },
-  // Takes no chair (`chairsUsed`); nothing in the fight.
-  // A component every few fights it fights: on the run, after a room (`ROOM_HOOKS`).
   crafter: {},
   stowaway: {},
 };
-
-// ---------- items ----------
 
 const ITEMS: Readonly<Partial<Record<ItemId, Hooks>>> = {
   blackthorn: {
@@ -327,7 +289,6 @@ const ITEMS: Readonly<Partial<Record<ItemId, Hooks>>> = {
       shieldUp(f, u, (u.maxHp * u.castShield) / 100, u.castShieldFor, null);
     },
   },
-  // The Stewpot goes round: the most hurt friend is served.
   stewpot: {
     on: each((u, v) => {
       u.serveEvery = secs(v("every"));
@@ -347,7 +308,6 @@ const ITEMS: Readonly<Partial<Record<ItemId, Hooks>>> = {
       u.stunCut = v("steady");
     }),
   },
-  // Once, under a share of its health, it climbs inside.
   hollowlog: {
     on: each((u, v) => {
       u.logUnder = v("under");
@@ -369,15 +329,12 @@ const ITEMS: Readonly<Partial<Record<ItemId, Hooks>>> = {
   },
 };
 
-// ---------- boons ----------
-
 const BOONS: Readonly<Partial<Record<BoonId, Hooks>>> = {
   secondwind: {
     on: (f, { side, mine }) => {
       f.wind[side] = true;
       return mine;
     },
-    // The first to fall gets back up, with whatever was on it shaken off.
     falls: (f, u, { v }) => {
       if (!f.wind[u.side]) return null;
       f.wind[u.side] = false;
@@ -399,9 +356,6 @@ const BOONS: Readonly<Partial<Record<BoonId, Hooks>>> = {
   },
 };
 
-// ---------- what a figure is ----------
-
-/** It starts inside its shell. */
 const shell: Hooks["seated"] = (f, { members, v }) => {
   for (const u of members) shieldUp(f, u, powered(u, v("shell")), 0, null);
 };
@@ -411,7 +365,6 @@ const KINDS: Readonly<Partial<Record<UnitKind, Hooks>>> = {
   crab: { seated: shell },
   bigcrab: {
     seated: shell,
-    // At half health it calls the roll.
     hurt: (f, u, { v }) => {
       if (u.called || u.hp * 2 >= u.maxHp) return;
       u.called = true;
@@ -419,13 +372,11 @@ const KINDS: Readonly<Partial<Record<UnitKind, Hooks>>> = {
       for (let i = 0; i < crabs; i++) summon(f, "uncounted", 2, u.side, freeNear(f, u.cell), u);
     },
   },
-  // Magpies always start by getting round the back.
   magpie: {
     on: each((u) => {
       u.leaps = true;
     }),
   },
-  // It puffs as it goes: said as an ability, so that a screen can show the spores spreading.
   toadstool: {
     fell: (f, u, { v }) => {
       const spores = powered(u, v("damage"));
@@ -445,10 +396,8 @@ const KINDS: Readonly<Partial<Record<UnitKind, Hooks>>> = {
   },
 };
 
-/** The fight's own hooks. */
 export const HOOKS: Tables = { traits: TRAITS, items: ITEMS, boons: BOONS, kinds: KINDS };
 
-/** What every burn in a fight is, by Ember's first step: how long it lasts, and how much weaker healing is meanwhile. */
 export const burnOf = (cat: Catalog): Fight["burning"] => ({
   lasts: secs(traitNumber(cat, "ember", "lasts", 1)),
   damp: traitNumber(cat, "ember", "damp", 1),

@@ -1,14 +1,3 @@
-/**
- * Plays many endless runs with bots of different habits and prints where they end, how long fights
- * run with nine, ten and eleven a side, and whether one wide build runs away with it:
- *
- *     bun review/endless.ts [runs each] [way: wilds|deep] [only=<habit>,...]
- *
- * The Wilds: every sparring room a regular's. The Deep Woods: the runs are played one after
- * another, the habits taking turns, and every sparring room won is held by the board that won it,
- * which the next run to come to that room meets (a regular while nobody holds it); the first
- * quarter of the runs only fills the rooms, and is not counted.
- */
 import type { Met } from "@sequoia-leaf/core";
 import { CARELESS, fondOf, type Habit, planRoom, ROLLER, SAVER, SENSIBLE } from "@sequoia-leaf/raid/bot.ts";
 import { catalogOf } from "@sequoia-leaf/raid/content/catalog.ts";
@@ -39,7 +28,6 @@ const only = args
   ?.slice(5)
   .split(",");
 
-// TUNE="spent,spentGrows,components,componentsEvery,grows,chairs" tries other numbers without editing the content.
 const tune = process.env.TUNE?.split(",").map(Number);
 if (tune) {
   const [spent, spentGrows, components, componentsEvery, grows, chairs] = tune;
@@ -58,10 +46,6 @@ const spread = (xs: number[]): string => {
   return `10% ${String(at(0.1)).padStart(2)}, median ${String(at(0.5)).padStart(2)}, mean ${mean.toFixed(1).padStart(4)}, 90% ${String(at(0.9)).padStart(2)}, most ${at(1)}`;
 };
 
-/**
- * The boards that hold the Deep Woods' sparring rooms, by room: the last `keep` to win each (one
- * met by the dice), from room `heldFrom` (counting from 1) on; all let go every `week` runs.
- */
 const holders = new Map<number, { party: Party; by: string }[]>();
 const option = (name: string, otherwise: number): number =>
   Number(args.find((a) => a.startsWith(`${name}=`))?.slice(name.length + 1) ?? otherwise);
@@ -76,15 +60,11 @@ interface Side {
   draws: number;
   won: number;
 }
-/** Fights after room 15, by how many the party fielded. */
 const bySize = new Map<number, Side>();
-/** Fights after room 15, by how many traits the party had switched on. */
 const byBreadth = new Map<number, Tally>();
-/** Fights after room 15 against a held board and against a regular. */
 const heldTally = new Tally();
 const regularTally = new Tally();
 const deepRooms = new Map<number, Tally>();
-/** By room after 15: what the bots' boards and the regulars across were worth in acorns, and the items they held. */
 const worth = new Map<
   number,
   { ours: number; theirs: number; items: number; theirItems: number; n: number; m: number }

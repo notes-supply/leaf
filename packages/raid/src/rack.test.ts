@@ -12,7 +12,6 @@ import { rackOf } from "./racks.ts";
 import { beginFight, choose, giveItem, pieces, type Run, spotOf, startRun, summariseRun } from "./run.ts";
 import { readNotes } from "./wire.ts";
 
-/** A run in its first room, its starter on the board, with these items on the rack. */
 function planning(items: RackItem[]): Run {
   const run = startRun(5, { era: LEGACY_ERA });
   choose(run, 0);
@@ -28,7 +27,6 @@ const ctx = (seed: number): Ctx => ({
   awards: [],
   postcards: {},
 });
-/** Leaf's table with that run laid out. */
 const tableOf = (run: Run): Table => ({
   ...RAID.create(ctx(1)),
   begun: { main: 1, endless: 0 },
@@ -40,7 +38,6 @@ describe("two components on the rack", () => {
     const run = planning(["bark", "thorn", "mosscharm", "plume", "chestnut"]);
     expect(forgeItems(run, "thorn", "plume")).toEqual({ ok: true, notes: [{ t: "made", item: "wasptail" }] });
     expect(run.rack).toEqual(rackOf(["bark", "wasptail", "mosscharm", "chestnut"]));
-    // Either way round.
     expect(forgeItems(run, "chestnut", "bark")).toEqual({ ok: true, notes: [{ t: "made", item: "hollowlog" }] });
     expect(run.rack).toEqual(rackOf(["wasptail", "mosscharm", "hollowlog"]));
   });
@@ -68,12 +65,12 @@ describe("two components on the rack", () => {
     const run = planning(["thorn", "mosscharm", "wasptail", "plume", "tongs"]);
     const before = structuredClone(run);
     const refused: [ItemId, ItemId, string][] = [
-      ["thorn", "mosscharm", "two_components"], // with an emblem
+      ["thorn", "mosscharm", "two_components"],
       ["mosscharm", "thorn", "two_components"],
-      ["thorn", "wasptail", "two_components"], // with a finished item
+      ["thorn", "wasptail", "two_components"],
       ["wasptail", "plume", "two_components"],
-      ["thorn", "thorn", "no_such_item"], // one of it, twice
-      ["thorn", "bark", "no_such_item"], // a kind that is not there
+      ["thorn", "thorn", "no_such_item"],
+      ["thorn", "bark", "no_such_item"],
       ["glowcap", "thorn", "no_such_item"],
     ];
     for (const [a, b, code] of refused) {
@@ -122,7 +119,6 @@ describe("forging as a command", () => {
     expect(done.state.held.main?.rack).toEqual(rackOf(["bark", "wasptail"]));
     expect(done.notes).toEqual([{ t: "made", item: "wasptail" }]);
     expect(guessed).toEqual({ view: tableView(done.state, ctx(2)), notes: [...done.notes] });
-    // Leaf's notes read back on the page as they were sent.
     expect(readNotes(structuredClone(done.notes))).toEqual([...done.notes]);
   });
 

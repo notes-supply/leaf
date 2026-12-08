@@ -1,13 +1,3 @@
-/**
- * The Grove's stage: one clearing at the edge of town, drawn the way the town is drawn (its sunset,
- * its far trees, its great trunks, its lantern posts), in three lights: day for a filler prize, dusk
- * for a mid-tier one, night for a top one. A scene pixel is two of the picture's art pixels, so the
- * stage is handed over already doubled.
- *
- * It is composed for a frame, and goes on round it as far as the window does: more far trees, sky
- * and ground to either side, and the canopy and the great trunks above.
- */
-
 import { CREAM, EARTH, GOLD, GREEN, INK, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { rgb } from "@sequoia-leaf/kit/pix.ts";
 import { clamp, hash, makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
@@ -18,17 +8,13 @@ export type Light = "day" | "dusk" | "night";
 type Pt = [number, number];
 
 export interface Stage {
-  /** The whole picture in each light, in the screen's art pixels. Every place below is counted from the frame's corner. */
   pic: Record<Light, HTMLCanvasElement>;
-  /** White where the sky shows, and white along the tops of whatever stands against it. */
   sky: HTMLCanvasElement;
   rim: HTMLCanvasElement;
   horizon: number;
   lanterns: Pt[];
-  /** Ten dark places up among the trees, left to right. */
   perches: Pt[];
   stars: [number, number, number][];
-  /** A spot on the path, where a drop of light can land. */
   root: Pt;
 }
 
@@ -36,7 +22,6 @@ const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const dither = (x: number, y: number): number => ((BAYER[(y & 3) * 4 + (x & 3)] ?? 0) + 0.5) / 16;
 const STOPS = [0, 0.3, 0.47, 0.6, 0.73, 0.85, 0.94, 1.2];
 
-/** Over the frame the canopy goes on in hanging rows of boughs: how many hang lower than a pixel, and the shade of each row in turn. */
 const boughs = (x: number, y: number): number => {
   let k = 0;
   while (y < -4 - k * 22 - vnoise(x / 34, k, 64) * 16 - vnoise(x / 9, k, 65) * 9 - vnoise(x / 3, y / 3, 66) * 4) k++;
@@ -44,10 +29,6 @@ const boughs = (x: number, y: number): number => {
 };
 const BOUGHS = [SKY[0], "#22132a", INK, "#22132a"] as const;
 
-/**
- * The frame is `w` by `h` scene pixels, and the picture has `side` more columns to either side of it
- * and `up` more rows above; the path runs from the gap in the far trees down to `standX` at the near edge.
- */
 export function buildStage(s: Sprites, w: number, h: number, standX: number, side: number, up: number): Stage {
   const wide = w > h;
   const fw = w + side * 2;
@@ -55,7 +36,6 @@ export function buildStage(s: Sprites, w: number, h: number, standX: number, sid
   const horizon = Math.round(h * (wide ? 0.7 : 0.72));
   const sunX = Math.round(w / 2);
 
-  // ---- what stands against the sky: 0 nothing, 1 the farthest trees, 2 nearer ones
   const farTrunk = (x: number, y: number, spacing: number, thin: number, fat: number, seed: number): boolean => {
     const flare = Math.max(0, y - (horizon - 12)) * 0.4;
     for (let k = Math.floor(x / spacing) - 1; k <= Math.floor(x / spacing) + 1; k++) {
@@ -103,7 +83,6 @@ export function buildStage(s: Sprites, w: number, h: number, standX: number, sid
     return at(SKY, band(x, y, Math.max(0, 1 - sun / 110) * 0.16));
   };
 
-  // ---- the land this side of the far trees: the floor, the great trunks, and what stands on it
   const land = makeCanvas(fw, fh);
   land.g.translate(side, up);
   const D = h - horizon;
@@ -167,7 +146,6 @@ export function buildStage(s: Sprites, w: number, h: number, standX: number, sid
   stand(s.rocks[0], w * 0.7, horizon + 26);
   things.sort((a, b) => a.y + a.c.height - (b.y + b.c.height));
   for (const t of things) land.g.drawImage(t.c, t.x, t.y);
-  // The dark ferns of the near edge, in the corners.
   for (const [x, size] of [
     [6, 24],
     [26, 17],
@@ -176,7 +154,6 @@ export function buildStage(s: Sprites, w: number, h: number, standX: number, sid
   ] as const)
     drawFern(land.g, x, h + 3, size, [DEEP[1], DEEP[2]], 100 + x);
 
-  // ---- the three lights
   const landPx = land.g.getImageData(0, 0, fw, fh).data;
   const at4 = (x: number, y: number): number => ((y + up) * fw + x + side) * 4;
   const covered = (x: number, y: number): boolean => (landPx[at4(x, y) + 3] ?? 0) > 0;
@@ -205,7 +182,6 @@ export function buildStage(s: Sprites, w: number, h: number, standX: number, sid
           if (light === "day") c = [r, gg, b];
           else if (light === "dusk") c = [(r + plum[0]) / 2, (gg + plum[1]) / 2, (b + plum[2]) / 2];
           else {
-            // At night the land is three dark tones, by how bright it was.
             const lum = 0.3 * r + 0.55 * gg + 0.15 * b;
             c = lum < 62 ? ink : lum < 104 ? [34, 19, 42] : plum;
           }
@@ -221,7 +197,6 @@ export function buildStage(s: Sprites, w: number, h: number, standX: number, sid
     return doubled(d);
   };
 
-  // Seventy stars over the frame, and as many to the same width of sky beside it.
   const stars: [number, number, number][] = [];
   for (const [x0, span, seed] of [
     [0, w, 77],
@@ -235,7 +210,6 @@ export function buildStage(s: Sprites, w: number, h: number, standX: number, sid
       if (isSky(x, y) && isSky(x, y + 2) && isSky(x + 1, y)) stars.push([x * 2, y * 2, hash(k, 3, seed)]);
     }
   }
-  // One perch to each tenth of the width, so the lights spread right across.
   const perches: Pt[] = [];
   for (let i = 0; i < 10; i++)
     for (let k = 0; k < 400; k++) {

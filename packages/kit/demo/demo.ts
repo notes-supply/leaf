@@ -1,4 +1,3 @@
-/** The demo page's cards, tags and tiers: a few made-up things that name each other, and one card pinned open. */
 import { deck, register, thing } from "../src/card.ts";
 import { add, amount, el, icon, shown } from "../src/dom.ts";
 import { INK } from "../src/palette.ts";
@@ -72,7 +71,6 @@ if (list) {
     el("span", "k-d", {}, "Point at one; click to pin it.", icon("star")),
   );
 }
-// A trait or a kind is a hexagon badge with its name beside it; `--c` is its colour.
 const tags = document.getElementById("tags");
 if (tags) {
   const badge = (art: string, text: string, colour?: string): HTMLElement => {
@@ -84,7 +82,6 @@ if (tags) {
   tags.lastElementChild?.classList.add("lit");
 }
 
-// The five tiers side by side: stone, jade, sapphire, amethyst, gold.
 const tiers = document.getElementById("tiers");
 if (tiers) {
   const TIERS = [
@@ -118,7 +115,6 @@ if (tiers) {
   });
 }
 
-// The page shows a card pinned open, beside the lantern, so a picture of the page has one in it.
 const lantern = document.querySelector<HTMLElement>("#things [data-ref='item:lantern']");
 if (lantern) {
   void document.fonts.ready.then(() => deck.press("item:lantern", lantern, "mouse", lantern, true));

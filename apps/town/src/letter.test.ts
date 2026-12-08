@@ -9,7 +9,6 @@ import type { AwayLine } from "./guild.ts";
 import { compose, notLinked, span } from "./letter.ts";
 
 const HOUR = 3_600_000;
-/** Wednesday 25 November 2026, 18:00 UTC. */
 const NOW = Date.UTC(2026, 10, 25, 18);
 const ctx = (now = NOW): Ctx => ({
   now,
@@ -20,9 +19,7 @@ const ctx = (now = NOW): Ctx => ({
   postcards: {},
 });
 
-/** The arrival Leaf shows a town at `now`. */
 const arrivalOf = (s: Town, now = NOW) => TOWN.view(s, ctx(now)).arrival;
-/** A town last here `ago` ago, welcomed on the day of `welcomed`. */
 function back(ago: number, welcomed = NOW - ago): Town {
   const s = TOWN.create(ctx());
   s.seenAt = NOW - ago;
@@ -30,7 +27,6 @@ function back(ago: number, welcomed = NOW - ago): Town {
   return s;
 }
 const raids: AwayLine = { art: "leaf", text: "3 raids with the guild", got: 240 };
-/** The town's doors as Leaf gives them, with so many whole Coins in the Works' till. */
 const till = (coins: number) => ({
   works: { waiting: "The yard is quiet. Somebody should start it up.", till: coins },
 });
@@ -82,7 +78,6 @@ describe("the arrival letter", () => {
     for (const n of ALL_ITEMS) order.filled[n] = order.want[n] ?? 0;
     collect(y);
     expect(play(y, { do: "handOver", order: order.id, tick: y.tick })).not.toHaveProperty("refused");
-    // The page has not collected it yet: closed now, the till still holds the order's pay.
     const card = FACTORY.postcard?.(y);
     expect(card?.till).toBe(order.pay);
     expect(worksWaiting({ works: { waiting: "", till: card?.till ?? 0 } })?.text).toBe(
@@ -105,7 +100,6 @@ describe("the arrival letter", () => {
       "leaf",
       "Your Wynncraft account isn't linked, so you play as a guest with no skin. Any Leaf it earned waits until you link it.",
     ]);
-    // It pays nothing, so it brings no letter of its own.
     expect(compose(arrivalOf(back(2 * 60_000)), [], [notLinked({ askLink: true })]).show).toBe(false);
     expect([notLinked({ askLink: false }), notLinked(null)]).toEqual([null, null]);
     const linked = compose(arrivalOf(back(7 * HOUR, NOW - 24 * HOUR)), [raids], [notLinked({ askLink: false })]);

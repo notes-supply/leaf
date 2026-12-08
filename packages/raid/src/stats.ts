@@ -1,4 +1,3 @@
-/** What The Little Raid says of somebody's standing, for their card: the bosses beaten, the runs, the furthest room. */
 import { type Placed, whole } from "@sequoia-leaf/core";
 
 export const RAID_STATS = {

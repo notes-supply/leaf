@@ -1,7 +1,3 @@
-/**
- * Who is across the table, on a small plate beside them: a regular with the town's mark, "Greg
- * brought Mist Fangs"; the forest's own trouble, and another member's board, by its name.
- */
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { folkName } from "@sequoia-leaf/kit/mark.ts";
 import type { RunView } from "@sequoia-leaf/raid";
@@ -39,7 +35,6 @@ export function renderFoe(run: RunView): void {
   placeFoe();
 }
 
-/** Puts that plate where the far side of the table is, for the size of the window. */
 export function placeFoe(): void {
   const foe = byId("foe");
   if (!foe) return;
@@ -48,13 +43,11 @@ export function placeFoe(): void {
   const px = artPx();
   const under = (byId("hud")?.getBoundingClientRect().bottom ?? 0) + 4;
   if (p.w > 330) {
-    // Beside whoever is sitting across the table.
     foe.style.left = `${Math.round((cx + 16) * px)}px`;
     foe.style.top = `${Math.round(Math.max((rimTop(p) - 16) * px, under))}px`;
     foe.style.maxWidth = "";
     return;
   }
-  // On a narrow window: over their head, in the last of the sky, and clear of the rack where it is up beside them.
   const rack = byId("rack")?.getBoundingClientRect();
   const beside = rack && rack.width > 0 && rack.top < window.innerHeight / 2;
   const right = (beside ? rack.left : window.innerWidth) - 8;

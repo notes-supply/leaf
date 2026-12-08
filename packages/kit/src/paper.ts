@@ -1,13 +1,3 @@
-/**
- * A canvas for tests, where there is no browser: pixels kept in memory and drawn the way the game
- * draws them, whole pixels with no smoothing, each pixel of a picture landing where the canvas's
- * turn, flip or move puts its middle. Enough of a 2D canvas for the game's pictures to be put
- * together (`skin.ts`, the figures' rig) and read back a pixel at a time. Pages never load this.
- *
- * `onPaper()` stands it in for the browser's `document.createElement("canvas")` until what it
- * gives back is called.
- */
-
 type Matrix = readonly [a: number, b: number, c: number, d: number, e: number, f: number];
 type Picture = { readonly width: number; readonly height: number; readonly pixels?: Uint8ClampedArray };
 
@@ -21,7 +11,6 @@ const times = (m: Matrix, n: Matrix): Matrix => [
   m[1] * n[4] + m[3] * n[5] + m[5],
 ];
 
-/** A colour as the canvas is given it: `#rgb`, `#rrggbb`, `rgb()` or `rgba()`. */
 function rgbaOf(style: string): readonly [number, number, number, number] {
   const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(style)?.[1];
   if (hex) {
@@ -37,7 +26,6 @@ function rgbaOf(style: string): readonly [number, number, number, number] {
   throw new Error(`The paper canvas cannot read the colour ${style}`);
 }
 
-/** A canvas's pixels, `width` by `height`, clear until drawn on. */
 export class Paper {
   #w = 300;
   #h = 150;
@@ -62,7 +50,6 @@ export class Paper {
   }
 }
 
-/** What draws on a `Paper`, as a 2D context does. */
 class Pen {
   fillStyle = "#000000";
   globalAlpha = 1;
@@ -156,11 +143,6 @@ class Pen {
     return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4), colorSpace: "srgb" };
   }
 
-  /**
-   * Lays a rectangle of the drawing's own space over the canvas, as it is turned and moved now:
-   * each canvas pixel whose middle falls inside it takes the colour `at` gives for that point of
-   * the rectangle (`u`, `v` from its corner), over what is there (or in place of it, `clear`).
-   */
   #cover(
     x: number,
     y: number,
@@ -187,7 +169,6 @@ class Pen {
       }
   }
 
-  /** The canvas pixels a rectangle of the drawing's own space may cover, as it is turned and moved now. */
   #box(x: number, y: number, w: number, h: number): { x0: number; y0: number; x1: number; y1: number } {
     const m = this.#m;
     const corners = [
@@ -207,7 +188,6 @@ class Pen {
   }
 }
 
-/** A colour laid over the pixel at `i`, as solid as its own alpha times `alpha`. */
 function over(pixels: Uint8ClampedArray, i: number, colour: readonly number[], alpha: number): void {
   const [r = 0, g = 0, b = 0, a = 0] = colour;
   const top = (a / 255) * alpha;
@@ -221,7 +201,6 @@ function over(pixels: Uint8ClampedArray, i: number, colour: readonly number[], a
   );
 }
 
-/** A picture loaded from somewhere, which a test fills with pixels of its own. */
 class Pictured {
   width = 0;
   height = 0;
@@ -230,7 +209,6 @@ class Pictured {
   pixels?: Uint8ClampedArray;
 }
 
-/** Stands the paper canvas in for the browser's, until what it gives back is called. */
 export function onPaper(): () => void {
   const had = Object.getOwnPropertyDescriptors(globalThis);
   const stand = (name: string, value: unknown): void => {
@@ -245,7 +223,6 @@ export function onPaper(): () => void {
   };
 }
 
-/** The pixels of a canvas, `width` by `height`, four numbers each (red, green, blue, how solid). */
 export function pixelsOf(c: HTMLCanvasElement): Uint8ClampedArray {
   const g = c.getContext("2d");
   if (!g) throw new Error("No 2D context");

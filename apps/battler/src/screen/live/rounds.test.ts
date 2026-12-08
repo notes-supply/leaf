@@ -14,7 +14,6 @@ const ME = { id: "leaf-0", name: "Mossback" };
 const call = (now: number, seed: number): Call => ({ now, seed, player: ME });
 const at = (t: Sitting): number => (t.stage.at === "over" ? t.stage.ended : t.stage.until);
 
-/** The member and seven regulars, played on (the member planning as the bot does) to the first moment `there` holds. */
 function table(there: (t: Sitting) => boolean, seed = 3): Sitting {
   const opened = command(openSitting(call(0, seed)), { do: "start" }, call(1000, seed * 7));
   if (!opened.ok) throw new Error(opened.why);
@@ -40,7 +39,6 @@ describe("the round tracker's rounds, from the sitting's schedule", () => {
     const wing = ROOMS.filter((r) => r.wing === 1).map((r) => r.kind);
     expect(rounds.map((r) => r.kind)).toEqual(["carousel", ...wing]);
     expect(rounds.map((r) => r.at)).toEqual(["1-1", "1-2", "1-3", "1-4", "1-5", "1-6"]);
-    // The boss has one plan: its name is known before it is played. A room of many plans says only its kind.
     expect(rounds.map((r) => r.name)).toEqual(["Carousel", "Forest", "Forest", "Fight", "Fight", "Boss: Snag"]);
   });
 
@@ -61,9 +59,7 @@ describe("the round tracker's rounds, from the sitting's schedule", () => {
     if (!them || faces === null) throw new Error("nobody faced");
     const copy = them.faces === view.you ? "" : "copy of ";
     expect(rounds[3]).toMatchObject({ kind: "spar", name: `Fight: ${copy}${seatName(them)}`, against: faces });
-    // Only the round being played knows whom.
     expect(rounds[4]).toMatchObject({ name: "Fight", against: null });
-    // Its card's title holds a player's name, which may break anywhere; a room's does not.
     const fight = rounds[3];
     const carousel = rounds[0];
     expect([fight && roundTitle(fight).member, carousel && roundTitle(carousel).member]).toEqual([true, undefined]);
@@ -81,7 +77,6 @@ describe("the round tracker's rounds, from the sitting's schedule", () => {
     const spar = planningIn(2);
     const view: SittingView = { ...spar, room: 15 };
     const { where, rounds, now } = roundsOf(view);
-    // Fifteen rooms and three carousels are behind it.
     expect([where, now, rounds.length]).toEqual(["Round 19", 0, AHEAD]);
     expect(rounds.map((r) => r.at)).toEqual(Array.from({ length: AHEAD }, (_, k) => `Round ${19 + k}`));
     expect(new Set(rounds.map((r) => r.kind))).toEqual(new Set(["spar"]));

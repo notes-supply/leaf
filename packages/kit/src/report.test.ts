@@ -16,7 +16,6 @@ afterEach(() => {
   restart();
 });
 
-/** The page on a stand-in Leaf that answers `/v1/game/me` with `me`, watched as the town, on `target`. */
 function open(me: Reply = { status: 200, body: TESTER }, reloaded = false, target = new EventTarget()) {
   world = standin({
     "GET /v1/game/hello": HELLO,
@@ -27,7 +26,6 @@ function open(me: Reply = { status: 200, body: TESTER }, reloaded = false, targe
   return { world, target };
 }
 
-/** What the page reported, as it sent it. */
 const reported = (w: Standin) => w.sent.filter((s) => s.path === PAGE_ERRORS_PATH).map((s) => s.body);
 const settle = () => Bun.sleep(5);
 
@@ -96,7 +94,6 @@ describe("a page's reports of its failures", () => {
 
   test("a third load again in a row is reported; a load after a pause, or not again, starts the count over", async () => {
     const { world: w } = open();
-    /** The page loaded in the same tab, `after` ms on: again (a reload), or not. */
     const load = async (after: number, again = true) => {
       w.clock.now += after;
       unwatch?.();

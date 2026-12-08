@@ -1,8 +1,3 @@
-/**
- * The paper at a run's end: how it went (for an endless run, how deep, and the member's deepest), its
- * rooms, the party that got there, what is new in the almanac, the Coins paid, and Again or back to
- * town.
- */
 import { nameOf, portrait, starsPic } from "@sequoia-leaf/figures/sprites.ts";
 import { link } from "@sequoia-leaf/kit/card.ts";
 import { add, amount, el, icon } from "@sequoia-leaf/kit/dom.ts";
@@ -29,13 +24,11 @@ import { figPic, pic } from "./cards.ts";
 import { nothingNew, runTag } from "./own.ts";
 import { pipsOf } from "./rooms.ts";
 
-/** What the end page asks for: the same again, or the town. */
 export interface EndAsks {
   setOut: (way: Way) => void;
   leave: () => void;
 }
 
-/** The figures a run has on its board, with their stars. */
 function partyRow(run: RunView): HTMLElement {
   const row = el("div", "party", {});
   const board = run.board.flatMap((p) => (p ? [p] : []));
@@ -47,7 +40,6 @@ function partyRow(run: RunView): HTMLElement {
   return row;
 }
 
-/** How far a run went: a trail's rooms won and the furthest reached, or an endless run's depth and the member's deepest in its way. */
 function howFar(run: RunView, sum: RunSummary): HTMLElement[] {
   if (sum.ending === "won")
     return [el("div", "", { text: `${ROOM_COUNT} rooms, and the crab nobody counted has been counted.` })];
@@ -57,7 +49,6 @@ function howFar(run: RunView, sum: RunSummary): HTMLElement[] {
     return [el("div", "", { text: `${TRAILS[sum.trail]?.name ?? ""}: ${rooms} won, as far as room ${sum.reached}.` })];
   }
   const { won, deepest } = totalsOf(run);
-  // The member's deepest with the figures the run set out with: everyone's, or their own, kept apart.
   const own = run.way.figures.pool === "own";
   const ever = (own ? S.apart.deepest : S.almanac.deepest)[course.id];
   const week = (own ? S.apart.week : S.week).deepest[course.id];
@@ -68,7 +59,6 @@ function howFar(run: RunView, sum: RunSummary): HTMLElement[] {
   ].filter((e) => e !== null);
 }
 
-/** One thing new in the almanac, with its picture. */
 function newThing(n: News): HTMLElement {
   const cat = catalogFor(S.run);
   if (n.t === "fielded") return el("span", "new", {}, pic(portrait(n.figure)), `Met ${nameOf(cat, n.figure)}`);
@@ -80,7 +70,6 @@ function newThing(n: News): HTMLElement {
   return el("span", "new", {}, pic(glyph("door")), n.t === "trail" ? `${TRAILS[n.trail]?.name ?? ""} is open` : "");
 }
 
-/** What the run paid, a line for each reason, and the whole. */
 function paidLines(paid: Payout, endless: boolean): HTMLElement[] {
   const WHY = {
     rooms: "Rooms won",
@@ -104,7 +93,6 @@ function paidLines(paid: Payout, endless: boolean): HTMLElement[] {
   ];
 }
 
-/** Again (the same way: its course and figures), or back to town. */
 function endsRow(asks: EndAsks | null, run: RunView): HTMLElement {
   const again = (): void => asks?.setOut(run.way);
   return el(
@@ -122,7 +110,6 @@ function endsRow(asks: EndAsks | null, run: RunView): HTMLElement {
   );
 }
 
-/** The paper for the run the screen shows has ended, or null for none. */
 export function summary(asks: EndAsks | null): HTMLElement | null {
   const ended = endedOf(S.screen);
   if (!ended) return null;

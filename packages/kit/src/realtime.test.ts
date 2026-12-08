@@ -47,9 +47,7 @@ describe("Leaf's clock", () => {
     expect(c.server(1500)).toBe(10_500);
     expect(c.rtt()).toBeNull();
 
-    // Sent at 2000, back at 2100: Leaf said 11_060, so it is 9010 ahead, give or take 50.
     c.add(2000, 11_060, 2100);
-    // A slow one (400 ms) says something else; the quick one is believed.
     c.add(3000, 12_500, 3400);
     expect(c.server(4000)).toBe(13_010);
     expect(c.rtt()).toBe(100);
@@ -95,15 +93,12 @@ describe("when to draw others", () => {
   test("INTERP_MS behind the newest snapshots as they come, however far behind Leaf's clock the network has them", () => {
     const p = new Playout();
     expect(p.time(0)).toBeNull();
-    // Leaf's clock is 5 s ahead of the page's, and each snapshot takes 120 ms to come.
     for (let i = 0; i < 20; i++) p.heard(5000 + i * 50, i * 50 + 120);
-    // The newest, sent at 5950 by Leaf's clock, came at 1070 by the page's: drawn INTERP_MS behind it.
     expect(p.time(1070)).toBe(5950 - INTERP_MS);
   });
 
   test("lets most of an uneven network's snapshots come before the moment drawn, all but the slowest tenth", () => {
     const p = new Playout();
-    // Twenty snapshots, every 50 ms: most take 40 ms, every tenth 140.
     for (let i = 0; i < 20; i++) p.heard(i * 50, i * 50 + (i % 10 === 9 ? 140 : 40));
     expect(p.time(1000)).toBe(1000 - 140 - INTERP_MS);
     const q = new Playout();
@@ -115,7 +110,6 @@ describe("when to draw others", () => {
     const p = new Playout();
     p.heard(0, 40);
     expect(p.time(100)).toBe(100 - 40 - INTERP_MS);
-    // The network slows: snapshots now take 240 ms.
     for (let i = 1; i <= 40; i++) p.heard(i * 50, i * 50 + 240);
     const times = Array.from({ length: 30 }, (_, i) => p.time(2100 + i * 100) ?? 0);
     for (let i = 1; i < times.length; i++) expect((times[i] ?? 0) - (times[i - 1] ?? 0)).toBeGreaterThanOrEqual(90);
@@ -123,8 +117,6 @@ describe("when to draw others", () => {
   });
 
   test("follows a walker over a slow, uneven network smoothly, never back, and where they really were", () => {
-    // Alice walks right at 64 a second, her page saying so every 50 ms; Leaf stamps each and sends it
-    // on, and it comes 80 to 200 ms later, in order.
     const p = new Playout();
     const t = new Track();
     let due = 0;
@@ -150,7 +142,6 @@ describe("when to draw others", () => {
       was = x;
       worst = Math.max(worst, Math.abs(x - time * 0.064));
     }
-    // Where she was at the moment drawn, to within the steps her page said it in.
     expect(worst).toBeLessThan(0.5);
   });
 });
@@ -194,19 +185,15 @@ describe("trying again", () => {
   });
 
   test("counts a connection dead after fifteen seconds of quiet, only with a ping unanswered for five", () => {
-    // Pinged ten seconds in, nothing back: dead at fifteen.
     expect(silent(0, 10_000, 14_999)).toBe(false);
     expect(silent(0, 10_000, 15_000)).toBe(true);
-    // The ping was answered (something came after it): quiet since then is the page's own.
     expect(silent(60_000, 59_990, 120_000)).toBe(false);
-    // A page back from the background asks at once, and gives the answer five seconds.
     expect(silent(60_000, 120_000, 124_999)).toBe(false);
     expect(silent(60_000, 120_000, 125_000)).toBe(true);
     expect(silent(0, null, 60_000)).toBe(false);
   });
 });
 
-/** A connection dropped, as its socket says. */
 const drop = (link: string, code: number, now = 5000): ConnEvent<string> => ({
   do: "dropped",
   link,
@@ -264,7 +251,6 @@ describe("where the connection is", () => {
       "a try that did not open counts as failed, and waits longer",
       on("connecting", { shown: "z", tries: 3, failed: 1, restart: true, downSince: 4000 }),
       drop("a", 1006),
-      // Lost since the first drop, not this one.
       down({ shown: "z", tries: 4, failed: 2, restart: true, lastTry: 1000, retryAt: 7000, downSince: 4000 }),
     ],
     [
@@ -379,9 +365,7 @@ describe("where the connection is", () => {
 });
 
 const ALICE = { id: 2, player: "a", name: "Alice", rank: "Captain", guest: false };
-/** A change to who is about, numbered `v`, that changes nothing but when the lists were made. */
 const change = (v: number): ToClient => ({ t: "aboutChanged", v, at: `2026-11-25T10:00:0${v % 10}.000Z`, lists: {} });
-/** Somebody on Leaf's lists of who is about, at a place. */
 const listed = (id: string, place: string) => ({
   id,
   username: id,
@@ -419,7 +403,6 @@ describe("a live room", () => {
     forgetLedger();
   });
 
-  /** A live game, and the sockets it opens. */
   async function live(): Promise<Standin> {
     const w = standin({ "GET /v1/game/hello": HELLO, "GET /v1/game/me": { status: 200, body: TESTER } });
     world = w;
@@ -466,8 +449,6 @@ describe("a live room", () => {
       act: (id, kind, arg) => heard.push(`act ${id} ${kind} ${arg}`),
     });
     const s = socket(0);
-    // Opening it is entering the room: the room is in the address, and nothing need be said to join.
-    // With what the page is on, by its width when it signed in.
     expect(s.url).toBe(`wss://leaf.example${livePath("town")}&device=desktop&player=${TESTER.player.id}`);
     s.open();
     expect(s.texts().map((m) => m.t)).toEqual(["ping"]);
@@ -476,8 +457,6 @@ describe("a live room", () => {
     s.says(welcome(1, now + 5000));
     s.says({ t: "joined", member: ALICE });
     s.says({ t: "act", id: 2, kind: "emote", arg: "wave" });
-    // Alice walks right: two snapshots 100 ms apart by Leaf's clock, each coming 30 ms after it was
-    // sent; the player's own figure (1) is not followed.
     w.clock.now = now + 30;
     s.sends(
       encodeSnapshot(1, now + 5000, [
@@ -490,8 +469,6 @@ describe("a live room", () => {
 
     expect(room.you()).toBe(1);
     expect([...room.members().keys()]).toEqual([1, 2]);
-    // Leaf's clock is 5 s ahead of the page's; Alice is drawn 100 ms behind the newest snapshot as it
-    // came: half way, and then, 50 ms on, where the newest has her.
     expect(room.serverNow()).toBe(now + 5130);
     w.clock.now = now + 180;
     expect(room.sample(2)).toMatchObject({ x: 10, y: 10 });
@@ -512,7 +489,6 @@ describe("a live room", () => {
     const now = w.clock.now;
     s.says(welcome(1, now, [{ ...ALICE, id: 1 }, ALICE, { ...ALICE, id: 3, name: "Bea" }]));
     s.says({ t: "left", id: 2 });
-    // A snapshot made before Alice left, or of somebody the page never heard of, comes after.
     s.sends(
       encodeSnapshot(1, now - 100, [
         { id: 2, seq: 1, ...at(5, 5) },
@@ -533,7 +509,6 @@ describe("a live room", () => {
     const s = socket(0);
     expect(s.url).toBe(`wss://leaf.example${livePath(visited)}&device=desktop&player=${TESTER.player.id}`);
     s.open();
-    // Nothing heard before the welcome counts.
     s.says({ t: "did", rev: 3, did: [{ do: "collect", tick: 9 }], after: { tick: 9 } });
     s.says(welcome(1, w.clock.now, undefined, visited));
     s.says({ t: "did", rev: 4, did: [{ do: "collect", tick: 10 }], after: { tick: 10 } });
@@ -596,12 +571,10 @@ describe("a live room", () => {
     await Bun.sleep(10);
     s.says({ t: "about" });
     await Bun.sleep(10);
-    // A room's word with Leaf's lists in it is taken as it is: nothing is asked.
     s.says({ t: "about", who: { at: "2026-11-25T10:00:00.000Z", present: [], resting: [], gone: [] } });
     await Bun.sleep(10);
     here(null);
 
-    // Said before the room welcomed the page; then asked at the welcome, and again at the room's word without lists.
     expect(w.sent.filter((x) => x.path === "/v1/game/presence").map((x) => x.method)).toEqual(["PUT", "GET", "GET"]);
   });
 
@@ -642,7 +615,6 @@ describe("a live room", () => {
       at: "2026-11-25T10:00:01.000Z",
       lists: { present: { add: [[0, listed("Al", "works")]], put: [{ id: "Bo", place: "camp" }] } },
     });
-    // Number 7 does not follow 5: let go, and all of them asked for, once.
     const missed: ToClient = {
       t: "aboutChanged",
       v: 7,
@@ -689,18 +661,14 @@ describe("a live room", () => {
     s.says(welcome(1, w.clock.now));
     const asks = () => s.texts().filter((m) => m["t"] === "about").length;
     s.says({ t: "about", v: 4, who: { at: "2026-11-25T10:00:00.000Z", present: [], resting: [], gone: [] } });
-    // A number missed: all of them asked for. Leaf may not have taken the ask (the page sent too
-    // much a moment ago): the changes still do not follow, and a few seconds on, it asks again.
     s.says(change(6));
     w.clock.elapsed += 1000;
     s.says(change(7));
     const early = asks();
-    // The machine's clock is set back meanwhile: how long since the last ask is not.
     w.clock.now -= 3_600_000;
     w.clock.elapsed += ABOUT_ASK_AGAIN;
     s.says(change(8));
     const again = asks();
-    // Given all of them: what follows is taken, and nothing more is asked.
     s.says({ t: "about", v: 8, who: { at: "2026-11-25T10:00:08.000Z", present: [], resting: [], gone: [] } });
     w.clock.elapsed += ABOUT_ASK_AGAIN;
     s.says(change(9));
@@ -726,7 +694,6 @@ describe("a live room", () => {
       [2, 0, 0],
       [300, 0, 1],
     ]);
-    // Nothing is left waiting to go after them.
     await Bun.sleep(70);
     expect(s.moves().length).toBe(3);
   });
@@ -748,7 +715,6 @@ describe("a live room", () => {
     const second = socket(1);
     second.open();
     expect(room.members().size).toBe(2);
-    // Leaf gave number 2 to somebody else this time: nothing of the old Alice is drawn for them.
     second.says(
       welcome(5, w.clock.now, [
         { ...ALICE, id: 5 },
@@ -759,7 +725,6 @@ describe("a live room", () => {
     expect(room.sample(2)).toBeNull();
     expect([...room.members().values()].map((m) => m.name)).toEqual(["Alice", "Bob"]);
     expect(second.url).toBe(first.url);
-    // The player is said again on the new connection, at once (Leaf shows others that as a jump).
     expect(second.moves().map((m) => [m?.motion.x, m?.motion.jump])).toEqual([[30, 0]]);
     expect(seen).toEqual(["connecting", "open", "closed", "connecting", "open"]);
   });
@@ -769,7 +734,6 @@ describe("a live room", () => {
     room = joinLive("town");
     const s = socket(0);
     s.open();
-    // The player's place from before this connection, in another room: not this page's to show.
     s.sends(encodeSnapshot(1, w.clock.now, [{ id: 2, seq: 1, ...at(70, 70) }]));
     s.says(welcome(1, w.clock.now, [{ ...ALICE, id: 1 }, ALICE]));
     expect(room.sample(2)).toBeNull();
@@ -823,7 +787,6 @@ describe("a live room", () => {
     await Bun.sleep(800);
     expect(sockets.length).toBe(2);
     expect(seen).toEqual(["connecting", "open", "closed", "connecting"]);
-    // A second signedOut close before welcome stops without looping.
     socket(1).open();
     socket(1).drop(CLOSE.signedOut);
     await Bun.sleep(800);
@@ -872,7 +835,6 @@ describe("a live room", () => {
     expect(sockets.length).toBe(3);
     expect(seen.at(-1)).toBe("connecting");
 
-    // A brief 401 while another tab rotates the cookie recovers on the confirmation retry instead of stranding the tab.
     failFirst = true;
     socket(2).open();
     socket(2).says(welcome(1, world.clock.now));
@@ -904,14 +866,12 @@ describe("a live room", () => {
     room = joinLive("town");
     here("town");
     await Bun.sleep(10);
-    // Not in the room yet: the page says where the player is itself.
     expect(said()).toEqual(["PUT"]);
     socket(0).open();
     socket(0).says(welcome(1, w.clock.now));
     await Bun.sleep(10);
     expect(said()).toEqual(["PUT", "GET"]);
 
-    // The player opened the game live on another page, which says where they are from here.
     socket(0).drop(CLOSE.replaced);
     await askNow();
     here("camp");
@@ -919,7 +879,6 @@ describe("a live room", () => {
     await Bun.sleep(10);
     expect(said()).toEqual(["PUT", "GET"]);
 
-    // "Play here": a room of its own again, and the page is the player's once it is welcomed.
     room = joinLive("camp:10000000-0000-0000-0000-000000000002");
     here("camp");
     await askNow();
@@ -1036,7 +995,6 @@ describe("a live room", () => {
     room.go(null);
     expect(s.texts().at(-1)).toEqual({ t: "leave" });
     expect(room.state()).toEqual({ at: "away" });
-    // Away, the page is in no room: nobody is shown, its moves go nowhere, and it says where the player is itself.
     expect([room.you(), room.members().size]).toEqual([null, 0]);
     const moves = s.moves().length;
     room.move(step(3, 3, Flag.Moving));
@@ -1051,7 +1009,6 @@ describe("a live room", () => {
     s.says(welcome(4, w.clock.now));
     expect(room.state()).toEqual({ at: "in" });
     expect(room.you()).toBe(4);
-    // In again: the player's place goes at once on the same connection.
     expect(s.moves().length).toBeGreaterThan(moves);
     expect(heard).toEqual(["welcome 1", "welcome 4"]);
     expect(sockets).toHaveLength(1);
@@ -1091,10 +1048,8 @@ describe("a live room", () => {
     s.says(welcome(1, w.clock.now));
     s.says({ t: "joined", member: ALICE });
     room.go(camp);
-    // Out of the town's room, and into the camp's.
     expect(s.texts().slice(-2)).toEqual([{ t: "leave" }, { t: "join", room: camp }]);
     expect([room.state(), room.members().size, room.you()]).toEqual([{ at: "joining" }, 0, null]);
-    // What the town's room says before the camp's welcome is the town's, and is not heard.
     s.says({ t: "joined", member: { ...ALICE, id: 3, name: "Bea" } });
     s.sends(encodeSnapshot(1, w.clock.now, [{ id: 2, seq: 1, ...at(5, 5) }]));
     s.says(welcome(4, w.clock.now, [{ ...ALICE, id: 4 }], camp));
@@ -1102,7 +1057,6 @@ describe("a live room", () => {
     expect(room.state()).toEqual({ at: "in" });
     expect([...room.members().keys()]).toEqual([4]);
     expect(heard).toEqual(["welcome 1 town/1", "joined Alice", `welcome 4 ${camp}/1`, "changed 7"]);
-    // Going where it is already is nothing.
     room.go(camp);
     expect(s.texts().filter((m) => m.t === "join")).toHaveLength(1);
     expect(sockets).toHaveLength(1);
@@ -1114,7 +1068,6 @@ describe("a live room", () => {
     room = joinLive("town", { welcome: (_you, name) => heard.push(name) });
     room.go(camp);
     const s = socket(0);
-    // Opened for the town, as the page wanted when it began.
     expect(s.url).toBe(`wss://leaf.example${livePath("town")}&device=desktop&player=${TESTER.player.id}`);
     s.open();
     s.says(welcome(1, w.clock.now));
@@ -1122,7 +1075,6 @@ describe("a live room", () => {
     expect([room.state(), heard]).toEqual([{ at: "joining" }, []]);
     s.says(welcome(2, w.clock.now, undefined, camp));
     expect([room.state(), heard]).toEqual([{ at: "in" }, [`${camp}/1`]]);
-    // Dropped, it comes back into the room it is in.
     s.drop();
     await Bun.sleep(800);
     expect(socket(1).url).toBe(`wss://leaf.example${livePath(camp)}&device=desktop&player=${TESTER.player.id}`);
@@ -1158,7 +1110,6 @@ describe("the page coming back", () => {
         now = type;
         on.dispatchEvent(new Event(type));
       };
-      // Hidden is not back.
       say(doc, "visibilitychange");
       doc.visibilityState = "visible";
       say(doc, "visibilitychange");
@@ -1174,7 +1125,6 @@ describe("the page coming back", () => {
   });
 });
 
-/** Lets what the page is waiting for from the server arrive: a few turns of promises, as the timers are not real. */
 async function settle(): Promise<void> {
   // oxlint-disable-next-line no-await-in-loop -- one turn after another
   for (let i = 0; i < 20; i++) await Promise.resolve();
@@ -1184,7 +1134,6 @@ describe("coming back after a drop", () => {
   let world: Standin | null = null;
   let room: LiveRoom | null = null;
   let undo: (() => void) | null = null;
-  /** Every socket the page opened, with the page's clock when it did. */
   const made: { s: FakeSocket; at: number }[] = [];
   afterEach(() => {
     jest.useRealTimers();
@@ -1199,7 +1148,6 @@ describe("coming back after a drop", () => {
     forgetLedger();
   });
 
-  /** A live game on a clock of its own, whose `/v1/game/me` answers as `me` says once the page has started. */
   async function live(me: () => Reply = () => ({ status: 200, body: TESTER })): Promise<Standin> {
     let started = false;
     const w = standin({
@@ -1220,7 +1168,6 @@ describe("coming back after a drop", () => {
     return w;
   }
 
-  /** Moves the page's clock and its timers on together, ten milliseconds at a time. */
   function pass(ms: number): void {
     const w = world;
     if (!w) throw new Error("no world");
@@ -1237,7 +1184,6 @@ describe("coming back after a drop", () => {
     return s;
   };
 
-  /** How long, from now, until the page opens another socket (at most a minute). */
   function nextTry(): number {
     const w = world;
     if (!w) throw new Error("no world");
@@ -1247,7 +1193,6 @@ describe("coming back after a drop", () => {
     return w.clock.now - from;
   }
 
-  /** Into the room: the socket opens and Leaf welcomes the page. */
   function welcomed(s: FakeSocket): void {
     s.open();
     s.says(welcome(1, world?.clock.now ?? 0));
@@ -1288,7 +1233,6 @@ describe("coming back after a drop", () => {
     room = joinLive("town");
     welcomed(last());
     last().drop();
-    // Away from the page for two minutes: the waits have grown to five seconds.
     while (made.length < 60) {
       nextTry();
       last().drop();
@@ -1297,15 +1241,12 @@ describe("coming back after a drop", () => {
     const had = made.length;
     w.wake();
     expect(made.length).toBe(had + 1);
-    // Back again while that one is still opening: nothing more.
     w.wake();
     expect(made.length).toBe(had + 1);
-    // It did not open; back again at once: the next goes a second after the last, not five.
     last().drop();
     w.wake();
     expect(nextTry()).toBeLessThanOrEqual(1000);
 
-    // Early on, a try already due within the second is left as it is.
     welcomed(last());
     last().drop();
     expect(nextTry()).toBeLessThanOrEqual(320);
@@ -1321,7 +1262,6 @@ describe("coming back after a drop", () => {
     const w = await live();
     room = joinLive("town");
     welcomed(last());
-    // Five quick pings to learn the clock; the next is not due for ten seconds.
     pass(5000);
     last().says({ t: "pong", c: 0, s: 0 });
     pass(1500);
@@ -1333,7 +1273,6 @@ describe("coming back after a drop", () => {
     const before = pings();
     w.wake();
     expect(pings()).toBe(before + 1);
-    // Not again within the second.
     w.wake();
     expect(pings()).toBe(before + 1);
   });
@@ -1344,7 +1283,6 @@ describe("coming back after a drop", () => {
     room = joinLive("town", { status: (s) => seen.push(s) });
     const first = last();
     welcomed(first);
-    // Something heard ten seconds in: quiet counts from then.
     pass(10_000);
     first.snapshot(0, []);
     pass(14_900);
@@ -1353,7 +1291,6 @@ describe("coming back after a drop", () => {
     expect(first.closed).toBe(CLOSE.done);
     expect(seen.at(-1)).toBe("closed");
     expect(nextTry()).toBeLessThanOrEqual(320);
-    // Whenever the browser gets round to saying the old one closed, it is nothing to this page.
     first.drop();
     expect(made.length).toBe(2);
     expect(seen.filter((s) => s === "closed").length).toBe(1);
@@ -1385,12 +1322,10 @@ describe("coming back after a drop", () => {
     }
     await settle();
     expect(asked()).toBe(0);
-    // The third: no answer at all, as while Leaf is away; the page keeps trying.
     nextTry();
     last().drop();
     await settle();
     expect(asked()).toBe(1);
-    // Signed in still (200): the page keeps trying, and asks again at the eighth.
     me = { status: 200, body: TESTER };
     for (let i = 0; i < 4; i++) {
       nextTry();
@@ -1404,7 +1339,6 @@ describe("coming back after a drop", () => {
     last().drop();
     await settle();
     expect(asked()).toBe(2);
-    // Confirmation retry after 250 ms confirms sign-out and stops trying.
     pass(250);
     await settle();
     expect(asked()).toBe(3);
@@ -1420,7 +1354,6 @@ describe("coming back after a drop", () => {
     room = joinLive("town", { status: (s) => seen.push(s) });
     welcomed(last());
     last().drop();
-    // A network that is up and passes nothing: the try never opens, nor closes.
     nextTry();
     const blackHoled = last();
     pass(outside.deadline - 10);
@@ -1429,13 +1362,11 @@ describe("coming back after a drop", () => {
     expect(blackHoled.closed).toBe(CLOSE.done);
     expect(seen.at(-1)).toBe("closed");
     expect(nextTry()).toBeLessThanOrEqual(1260);
-    // Coming back to the page while a try has been opening for over a second: it goes again at once.
     const slow = last();
     pass(1500);
     const had = made.length;
     w.wake();
     expect([slow.closed, made.length]).toEqual([CLOSE.done, had + 1]);
-    // The old one closing late is nothing to the page.
     slow.drop();
     welcomed(last());
     expect(seen.at(-1)).toBe("open");
@@ -1450,7 +1381,6 @@ describe("coming back after a drop", () => {
       nextTry();
       last().drop();
     }
-    // The third opens, and drops before any welcome.
     nextTry();
     last().open();
     last().drop();

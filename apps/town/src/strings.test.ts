@@ -28,10 +28,8 @@ describe("strings of lights", () => {
   });
 
   test("the air beside a post or past a stall is no tie", () => {
-    // Where two strings once ended: past the third stall, and just over the arm of the post at the stump.
     expect(tieAt({ x: 196, y: 232 })).toBeUndefined();
     expect(tieAt({ x: 433, y: 144 })).toBeUndefined();
-    // Their ties now, and a stall's corner.
     expect(tieAt({ x: 197, y: 243 })?.what).toBe("the arm of the post at 188,276");
     expect(tieAt({ x: 433, y: 148 })?.what).toBe("the arm of the post at 424,181");
     expect(tieAt({ x: 175, y: 204 })?.what).toBe("the stall at 136,248");

@@ -9,6 +9,8 @@ The browser and the server read these files; neither makes land.
 - `data/height.png`: one byte every 4 tiles a side, 0 low to 255 high; each site's ground is level.
 - `src/world.ts`: the types and the reader: `readWorld`, `along` (a point on an edge), `reach` and `route`
   (the quickest way over the graph at a trap's pace), `siteAt`, `groundOf`.
+- `src/ride.ts`: a ride in a trap over the graph: `go` gives a ride (where it left from, where it is going, when it
+  left), `seen` where the trap is at any second of it, `seconds` how long it takes (what a player is told).
 - `tools/make.ts`: the generator. Ground first (coast, hills, river), then towns where the ground suits each kind,
   roads between them over the ground, then each town grown from its square in streets and courts.
 

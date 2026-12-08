@@ -1,17 +1,3 @@
-/**
- * A handle on `window.raid` for looking at the game from outside, where a headless browser draws
- * about a frame a second: start a run, let the bot play some rooms, jump to a pick or to the end,
- * hold the clock and step it (and a fight's clock) by hand, pick a figure up, open a card or a page.
- *
- * The table is Leaf's, so whatever plays goes to Leaf as commands, as the member's own do: the bot
- * plans on the page's copy (`planCommands`) and sends what it would do. Staging a moment that play
- * does not reach (more acorns, a figure handed over, a run from a chosen seed, a new member) asks
- * the play server the tours run against (`apps/api/test/play.ts`), which alone answers
- * `/test/play/raid`; the guild's own Leaf has no such route, and there they do nothing.
- *
- * `copy()` is the page's own copy of the run, to change by hand and see that Leaf's next answer
- * puts it back.
- */
 import { PEOPLE } from "@sequoia-leaf/figures/people.ts";
 import { ask as askLeaf } from "@sequoia-leaf/kit/net.ts";
 import { balance } from "@sequoia-leaf/kit/purse.ts";
@@ -75,119 +61,61 @@ import { redrawTallies, TV } from "../src/screen/ui/tally.ts";
 type Jump = "front" | "boon" | "component" | "spar" | "boss" | "lastboss" | "end";
 
 export interface Handle {
-  /** Starts a run on a trail, at its first pick; from a chosen seed where the play server stages it. With `own`, with the figures pulled. */
   start(seed: number, trail?: number, own?: boolean): Promise<string>;
-  /**
-   * Sets out on an endless run one way, and sits down to it: where the play server stages it, in a
-   * room (counting from 0) with every room before it won, at the top level and with acorns. With
-   * `own`, with the figures pulled.
-   */
   endless(way: EndlessWay, room?: number, acorns?: number, own?: boolean): Promise<string>;
-  /**
-   * Has the play server put the other members on the endless boards (`{ woods: true }`), have one
-   * hold a room of the Deep Woods (`{ hold: { room, by } }`), or take one from the member
-   * (`{ taken: { room, by } }`), rooms counting from 0.
-   */
   woods(...ops: unknown[]): Promise<void>;
-  /** Sits down to the run in a slot, as a strip's Carry on does. */
   sit(slot: Slot): string;
-  /** Has a Wilds rule waiting first, offered alone (where the play server stages it), and picks it unless told not to. */
   rule(id: string, pick?: boolean): Promise<string>;
-  /** Has the member hold what pulling these copies of each figure awards (`{ greg: 3 }`), where the play server stages it. */
   pulled(copies: Record<string, number>): Promise<void>;
-  /** Has the nth of the play server's other members be the first banner's member (null: nobody), and asks who it is again. */
   member(n: number | null): Promise<void>;
-  /** A new member: the play server forgets the table, and the page takes the new one. */
   fresh(): Promise<void>;
-  /** The bot plays this many whole rooms, unseen, and the table shows the room after them. */
   bot(rooms?: number): Promise<string>;
-  /** The bot plans the room that is up (shops, seats, hands out items) and stops before the fight. */
   plan(): Promise<string>;
-  /** Plays on with the bot to a moment worth looking at. */
   to(where: Jump): Promise<string>;
-  /** Has whoever is waiting walk in again from the trees. */
   arrive(): void;
-  /** Sets out, as the button does. */
   fight(): Promise<string>;
-  /** Moves a fight's clock on by this many of its steps. */
   tick(steps: number): string;
-  /** Moves a fight on until an ability has hexes lit and something is in the air (or a number of steps has passed). */
   busy(most?: number): string;
-  /** Moves a fight on until a figure of a kind has used its ability (or a number of steps has passed). */
   casts(kind: string, most?: number): string;
-  /**
-   * For looking at a fight: plays one on the table between two parties of the figures named, seated
-   * by their reach, at some stars, from a seed. Nothing is sent to Leaf; the table must be planning.
-   */
   watch(ours: string[], theirs: string[], stars?: 1 | 2 | 3, seed?: number): string;
-  /** Runs a fight on until a figure of a kind uses its ability (or something of a sort happens: "swing", "fall"), and gives back the fight's clock then (-1 if it never does). */
   when(kind: string): number;
-  /** Runs the stage's clock on in sixtieths of a second until a fight's clock has reached a step (hit-stops and all). */
   until(step: number): string;
-  /** Watches fights at 1x, 2x or 4x, as the buttons do. */
   speed(s: 1 | 2 | 4): void;
-  /** Counts every first-time nudge as given, so that none shows. */
   taught(): void;
-  /** Stops the stage's clock, so that only `skip` and `tick` move it; and runs it on by hand. */
   hold(on: boolean): void;
   skip(seconds: number): void;
-  /** Milliseconds to work out and draw a frame. */
   bench(): number;
   state(): unknown;
-  /** The party's figures, with their numbers, for the calls below. */
   party(): { id: number; kind: string; stars: number; on: string; at: number }[];
-  /** Picks a figure up as a drag would, holding it over a point measured from the board's corner; or lets go. */
   grab(id: number | null, x?: number, y?: number): void;
-  /** Taps a figure, as a finger would. */
   tap(id: number): void;
-  /** Where on the page one of the party's figures stands (its body), for a pointer or a finger to go to. */
   at(id: number): { x: number; y: number } | null;
-  /** Where on the page the middle of the picture of the `i`th item a figure holds is. */
   heldAt(id: number, i: number): { x: number; y: number } | null;
-  /** What is on the rack (one of each, as many times as there are), and what each of the party's figures holds. */
   rack(): string[];
   held(): Record<number, string[]>;
-  /** For staging a moment: every figure lets go of what it holds. */
   strip(): Promise<void>;
-  /** Holds one of a kind on the rack over a figure; and hands it over. */
   hover(item: string, id: number): void;
-  /** Holds one of a kind on the rack over another kind's tile. */
   pair(item: string, other: string): void;
-  /** Carries one of a kind on the rack over the stall, where it melts. */
   melting(item: string): void;
-  /** Hands one of a kind on the rack to a figure, as the page does; throws when it is not done. */
   hand(item: string, id: number): string;
   drop(): void;
   page(id: PageId | null): void;
-  /** Goes on from a fight's sheet, as "Carry on" does. */
   carry(): string;
-  /** Opens the last fight's sheet while planning, as "Last fight" does, or puts it away. */
   last(): string;
-  /** Shows a tab of the tally ("damage", "tanked", "healing"), and on a phone one party (0 for yours, 1 for theirs). */
   tally(measure: string, side?: number): string;
-  /** For staging a moment: more acorns, a figure onto the bench, a figure onto the stall, an item onto the rack. */
   acorns(n: number): Promise<void>;
   give(kind: string, stars?: number): Promise<number>;
   offer(at: number, kind: string): Promise<void>;
   item(id: string): Promise<void>;
-  /** For staging a moment: many of each kind onto the rack at once (`{ thorn: 300 }`). */
   items(counts: Record<string, number>): Promise<void>;
-  /** The page's own copy of the run, to change by hand. */
   copy(): RunView | null;
-  /** Every seat of the board and slot of the bench, as boxes on the page: what the rack must never cover. */
   tableBoxes(): Box[];
-  /** Each place the folded rack's button might go, and what is in the way there. */
   foldReport(): string[];
-  /** Draws the table again from the copy as it stands. */
   redraw(): void;
-  /** For looking at a look: dresses the page's own copy of the table in it (not Leaf's), until Leaf next says what the looks are. */
   dress(looks: Partial<Looks>): void;
-  /** Leaf's table as the page last heard it, and whether anything sent is still waiting for an answer. */
   leaf(): TableView | null;
   waiting(): boolean;
-  /** Waits until Leaf has answered everything sent, and the page has shown it. */
   settled(): Promise<string>;
-  /** Sends one command as the page would, and gives back what it did. */
   send(command: RaidCommand): Promise<Did | null>;
 }
 
@@ -197,10 +125,6 @@ declare global {
   }
 }
 
-/**
- * Asks the play server to stage a moment (on the run the table plays), then takes the table as Leaf
- * now has it. Gives back the numbers of figures it made.
- */
 async function staged(...ops: unknown[]): Promise<number[]> {
   const aimed = ops.map((op) => (typeof op === "object" && op !== null ? Object.assign({ slot: S.slot }, op) : op));
   const answer = await askLeaf("/test/play/raid", {
@@ -215,14 +139,12 @@ async function staged(...ops: unknown[]): Promise<number[]> {
     : [];
 }
 
-/** Waits until Leaf has answered everything sent. */
 async function settled(tries = 400): Promise<void> {
   if (tries === 0 || !waitingForLeaf()) return;
   await new Promise((resolve) => setTimeout(resolve, 5));
   await settled(tries - 1);
 }
 
-/** Sends a command as the page does: at once where the rules can say, and otherwise waiting for Leaf. */
 async function send(c: RaidCommand): Promise<Did | null> {
   const now = doNow(c);
   if (now) {
@@ -232,7 +154,6 @@ async function send(c: RaidCommand): Promise<Did | null> {
   return ask(c);
 }
 
-/** The bot plans the room that is up, through commands, until it has nothing left to do. */
 async function plan(rounds = 30): Promise<void> {
   const view = leafView();
   if (rounds === 0 || !view) return;
@@ -245,18 +166,14 @@ async function plan(rounds = 30): Promise<void> {
   await plan(rounds - 1);
 }
 
-/** How the last run the bot played to its end ended, for the page to show it (the screen did not see it taken). */
 let botEnded: Ended | null = null;
-/** Takes a room's takings as the bot, keeping how the run ended if they ended it. */
 async function take(): Promise<boolean> {
   const did = await ask({ do: "take" });
   if (did?.ok) botEnded = endedIn(did.notes) ?? botEnded;
   return did?.ok === true;
 }
 
-/** One whole room played by the bot through the same commands the member's actions send. */
 async function botRoom(): Promise<boolean> {
-  // What the page has sent first (the takings of a fight just watched); a fight not yet taken is taken.
   await settled();
   if (S.run?.stage.phase === "fight" && !(await take())) return false;
   if (S.run?.stage.phase !== "plan") return false;
@@ -266,7 +183,6 @@ async function botRoom(): Promise<boolean> {
   return take();
 }
 
-/** Sits down to the table as Leaf has it now, or at the end of a run the bot played out, and says where it is. */
 function settle(): string {
   const ended = botEnded;
   botEnded = null;
@@ -280,7 +196,6 @@ function settle(): string {
   return `room ${run.room + 1}, ${roomAt(run.room)?.kind ?? ""}, ${picksOf(run)[0]?.kind ?? "planning"}`;
 }
 
-/** Whether the run is at the room a jump is for. */
 const there = (run: RunView, where: Jump): boolean =>
   where === "lastboss"
     ? run.room === ROOMS.length - 1
@@ -293,7 +208,6 @@ async function playTo(where: Jump, guard = 60): Promise<void> {
   const run = S.run;
   if (guard === 0 || !run || run.stage.phase === "over") return;
   if (where === "boon" || where === "component") {
-    // Whatever is waiting ahead of the pick that is wanted is settled plainly; the pick itself is left.
     if (picksOf(run)[0]?.kind === where) return;
     if (picksOf(run).some((c) => c.kind === where)) {
       await ask({ do: "choose", option: 0 });
@@ -316,7 +230,6 @@ async function bot(rooms: number): Promise<void> {
 export function openHandle(): void {
   window.raid = {
     async start(seed, trail = 0, own = false) {
-      // From the chosen seed where the play server stages it; otherwise as the front page sets out.
       playSlot("main");
       const staging = await staged({ start: { seed, trail, own } });
       if (staging.length === 0) await startOn(onTrail(trail, own ? S.roster : null));
@@ -569,7 +482,6 @@ export function openHandle(): void {
     waiting: waitingForLeaf,
     async settled() {
       await settled();
-      // What each answer did is shown just after it comes.
       await new Promise((resolve) => setTimeout(resolve, 20));
       return waitingForLeaf() ? "still waiting" : "answered";
     },

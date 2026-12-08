@@ -1,21 +1,6 @@
-/**
- * The version of a game's rules: a hash of every module its rules run, so that a page and Leaf can
- * tell whether they play by the same rules. A page built with rules other than Leaf's loads again
- * rather than show what its own rules would do (`play.ts` in the kit).
- *
- * The modules are found by following what the game's `Game` needs (`RULES_ENTRY`), by name: a module
- * that makes a name it needs is one of the rules, and everything that module imports is needed in
- * turn; a name a module only passes on (`export { x } from`, `export * from`, as core's index does) is
- * followed to where it is made, and the module passing it on is not one of the rules. What is only a
- * type runs nothing, and is not followed. So a change to a module no game's rules use, the live wire
- * or a page's, leaves every version as it was, and one to a module of a game's leaves the others'.
- * Reading the files is the caller's (`packages/core/build/rules.ts`, a macro run as a page is built
- * and as Leaf starts), since nothing here reads anything.
- */
-
+// A change to a module no game's rules use, the live wire or a page's, leaves every version as it was, and one to a module of a game's leaves the others'.
 import type { GameId } from "./play.ts";
 
-/** Where each game's rules begin, from the repository's root: the module that makes its `Game`, and its name. */
 export const RULES_ENTRY: Readonly<Record<GameId, { readonly path: string; readonly name: string }>> = {
   raid: { path: "packages/raid/src/game.ts", name: "RAID" },
   works: { path: "packages/factory/src/game.ts", name: "FACTORY" },
@@ -23,36 +8,24 @@ export const RULES_ENTRY: Readonly<Record<GameId, { readonly path: string; reado
   pulls: { path: "packages/pulls/src/game.ts", name: "PULLS" },
 };
 
-/** Gives a file's text by its path from the repository's root, or null where there is none. */
 type Read = (path: string) => string | null;
 
-/** Everything a name means of a module: the names it takes from it, or all of it (`*`). */
 type Names = readonly string[] | "all";
 
-/** What a module says of other modules and of itself, read from its text. */
 interface Module {
-  /** Each module it imports for what runs (not only types), with the names it takes. */
   readonly imports: readonly { readonly from: string; readonly names: Names }[];
-  /** Each name it passes on, with the module and the name it is made under there (`*` for all of it). */
   readonly passes: ReadonlyMap<string, { readonly from: string; readonly name: string }>;
-  /** The modules it passes everything of on (`export * from`). */
   readonly all: readonly string[];
-  /** The names it makes itself. */
   readonly own: ReadonlySet<string>;
 }
 
 const WORKSPACE = "@sequoia-leaf/";
-/** An import or a passing on, from another module: the word, `type` if only types, the names, and the address. */
 const LINK = /(?:^|[\s;])(import|export)\s+(type\s+)?([^'";]*?)\s*from\s*["']([^"']+)["']/g;
-/** An import for what it does alone: `import "./x.ts"`. */
 const BARE = /(?:^|[\s;])import\s*["']([^"']+)["']/g;
-/** A name a module makes itself and gives. */
 const OWN =
   /(?:^|[\s;])export\s+(?:declare\s+)?(?:async\s+)?(?:function\s*\*?|const|let|var|class|abstract\s+class|enum)\s+([A-Za-z_$][\w$]*)/g;
-/** Names a module gives of its own, as a list (`export { a, b as c };`). */
 const OWN_LIST = /(?:^|[\s;])export\s+\{([^}]*)\}\s*;?(?!\s*from)/g;
 
-/** A path from `from`'s folder, `..` and `.` worked out: both from the repository's root. */
 function beside(from: string, to: string): string {
   const parts = from.split("/").slice(0, -1);
   for (const part of to.split("/")) {
@@ -62,7 +35,6 @@ function beside(from: string, to: string): string {
   return parts.join("/");
 }
 
-/** The file a workspace package's address names, by its `package.json`'s `exports`; null for none. */
 function inWorkspace(address: string, read: Read): string | null {
   const [name = "", ...rest] = address.slice(WORKSPACE.length).split("/");
   const sub = rest.length === 0 ? "." : `./${rest.join("/")}`;
@@ -83,13 +55,11 @@ function inWorkspace(address: string, read: Read): string | null {
   return null;
 }
 
-/** The file an address in `from` names: a relative path, or a workspace package's; null for one outside. */
 function fileOf(from: string, address: string, read: Read): string | null {
   if (address.startsWith(".")) return beside(from, address);
   return address.startsWith(WORKSPACE) ? inWorkspace(address, read) : null;
 }
 
-/** The names in a list (`a, type B, c as d`), but types: each as `[name there, name here]`. */
 function listed(list: string): [string, string][] {
   return list
     .split(",")
@@ -101,7 +71,6 @@ function listed(list: string): [string, string][] {
     });
 }
 
-/** What a module's text says of other modules and of itself. */
 function moduleOf(path: string, text: string, read: Read): Module {
   const imports: { from: string; names: Names }[] = [];
   const passes = new Map<string, { from: string; name: string }>();
@@ -112,7 +81,6 @@ function moduleOf(path: string, text: string, read: Read): Module {
     if (from === null || onlyTypes !== undefined) continue;
     const braces = /\{([^}]*)\}/.exec(clause);
     if (word === "import") {
-      // `* as ns` is all of it; a default is the name `default`; braces name the rest.
       if (clause.includes("*")) imports.push({ from, names: "all" });
       else {
         const names = braces ? listed(braces[1] ?? "").map(([there]) => there) : [];
@@ -137,15 +105,9 @@ function moduleOf(path: string, text: string, read: Read): Module {
   return { imports, passes, all, own };
 }
 
-/**
- * The modules a game's rules run: from its `Game` (`RULES_ENTRY`), every module that makes a name
- * needed, and what those import, by name. A name found nowhere needs the module it was asked of.
- */
 export function rulesModules(game: GameId, read: Read): Map<string, string> {
   const modules = new Map<string, Module>();
-  /** The rules' modules, with their texts. */
   const run = new Map<string, string>();
-  /** Whether each name looked for in a module was found, so that a module importing its importer ends. */
   const looked = new Map<string, boolean>();
 
   const module = (path: string): Module => {
@@ -154,19 +116,16 @@ export function rulesModules(game: GameId, read: Read): Map<string, string> {
     return found;
   };
 
-  /** The module is one of the rules: its text is kept, and all it imports is needed. */
   function runs(path: string): void {
     if (run.has(path)) return;
     run.set(path, read(path) ?? "");
     for (const { from, names } of module(path).imports) need(from, names);
   }
 
-  /** A name of a module's is needed: where it is made is one of the rules. Says whether it was found. */
   function find(path: string, name: string): boolean {
     const key = `${path}#${name}`;
     const before = looked.get(key);
     if (before !== undefined) return before;
-    // Looked for again while still looking (modules passing names round): not here.
     looked.set(key, false);
     const m = module(path);
     const passed = m.passes.get(name);
@@ -193,7 +152,6 @@ export function rulesModules(game: GameId, read: Read): Map<string, string> {
   return run;
 }
 
-/** A hash of a text, as 14 hexadecimal digits (cyrb53). */
 function hash(text: string): string {
   let a = 0xdeadbeef;
   let b = 0x41c6ce57;
@@ -207,10 +165,6 @@ function hash(text: string): string {
   return (4_294_967_296 * (2_097_151 & b) + (a >>> 0)).toString(16).padStart(14, "0");
 }
 
-/**
- * The version of a game's rules: a hash of the path and text of each module its rules run
- * (`rulesModules`), in the order of their paths.
- */
 export function rulesVersion(game: GameId, read: Read): string {
   return hash(
     [...rulesModules(game, read)]
@@ -220,7 +174,6 @@ export function rulesVersion(game: GameId, read: Read): string {
   );
 }
 
-/** Every game's rules' version. */
 export const rulesVersions = (read: Read): Readonly<Record<GameId, string>> => ({
   raid: rulesVersion("raid", read),
   works: rulesVersion("works", read),

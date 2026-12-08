@@ -18,7 +18,6 @@ import {
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
-/** Wednesday 25 November 2026, 00:00 UTC. */
 const DAY0 = Date.UTC(2026, 10, 25);
 
 describe("devices", () => {
@@ -47,7 +46,6 @@ describe("visits and sessions", () => {
     const ended = DAY0 + HOUR;
     expect(joinsSession(ended, ended + 5 * MINUTE - 1)).toBe(true);
     expect(joinsSession(ended, ended + 5 * MINUTE)).toBe(false);
-    // One of its visits is still open.
     expect(joinsSession(null, ended + DAY_MS)).toBe(true);
     expect(VISIT_RULES.sessionGapMs).toBe(5 * MINUTE);
   });
@@ -78,7 +76,6 @@ describe("visits and sessions", () => {
   });
 });
 
-/** `n` sessions a player began ten minutes apart from the start of a day. */
 const sessions = (playerId: string, n: number, day: number) =>
   Array.from({ length: n }, (_, k) => ({ playerId, startedAt: day + k * 10 * MINUTE }));
 
@@ -89,16 +86,12 @@ describe("out of the ordinary", () => {
     const odd = oddities({
       ...none,
       coins: [
-        // Alice: 5,200 between 10:00 and 10:59, though she spent some of it.
         { playerId: "alice", at: DAY0 + 10 * HOUR, amount: 3000 },
         { playerId: "alice", at: DAY0 + 10 * HOUR + 20 * MINUTE, amount: -800 },
         { playerId: "alice", at: DAY0 + 10 * HOUR + 59 * MINUTE, amount: 3000 },
-        // An hour after her last, so in an hour of its own.
         { playerId: "alice", at: DAY0 + 11 * HOUR + 59 * MINUTE, amount: 3000 },
-        // Bob: exactly 5,000, which is not more.
         { playerId: "bob", at: DAY0 + 12 * HOUR, amount: 2500 },
         { playerId: "bob", at: DAY0 + 12 * HOUR + 30 * MINUTE, amount: 2500 },
-        // Carol: 6,000 over an hour and a minute, never 5,000 in one.
         { playerId: "carol", at: DAY0 + 14 * HOUR, amount: 3000 },
         { playerId: "carol", at: DAY0 + 15 * HOUR + MINUTE, amount: 3000 },
       ],
@@ -154,10 +147,8 @@ describe("the report", () => {
     now,
     from: DAY0,
     visits: [
-      // Alice, across midnight: an hour on the first day and two on the second, then at the Works now.
       { playerId: "alice", place: "town", enteredAt: DAY0 + 23 * HOUR, leftAt: DAY0 + DAY_MS + 2 * HOUR },
       { playerId: "alice", place: "works", enteredAt: now - 30 * MINUTE, leftAt: null },
-      // Bob came before the period: only his time in it counts.
       { playerId: "bob", place: "camp", enteredAt: DAY0 - HOUR, leftAt: DAY0 + HOUR },
     ],
     sessions: [
@@ -196,7 +187,6 @@ describe("the report", () => {
       { playerId: "alice", at: DAY0 + 3, game: "raid", kind: "raid_room", data: { won: true } },
       { playerId: "alice", at: DAY0 + 4, game: "raid", kind: "raid_room", data: { won: false } },
       { playerId: "alice", at: DAY0 + 5, game: "raid", kind: "raid_ended", data: { ended: "lost" } },
-      // A room won after the run ended, and one of a run begun before the period, count for none.
       { playerId: "alice", at: DAY0 + 6, game: "raid", kind: "raid_room", data: { won: true } },
       { playerId: "bob", at: DAY0 + 7, game: "raid", kind: "raid_room", data: { won: true } },
       { playerId: "bob", at: DAY0 + 8, game: "raid", kind: "raid_started", data: {} },
@@ -226,7 +216,6 @@ describe("the report", () => {
         sessions: 2,
         seconds: 3 * 3600 + 30 * 60,
         places: { town: 3 * 3600, works: 30 * 60 },
-        // The last five, newest first.
         done: [6, 5, 4, 3, 2].map((k) => DAY0 + k * MINUTE),
       },
       {

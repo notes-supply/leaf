@@ -1,18 +1,3 @@
-/**
- * The Grove: where the guild's pulls are made, a place of its own inside the town's page as a camp
- * is. The pulls are Leaf's (`@sequoia-leaf/pulls`): the page opens them, draws Leaf's view, and
- * sends `pull` and `exchange`; a ceremony plays the notes Leaf answered with, and never a guess.
- *
- * One timeline: the picture (`grovepicture.ts`) is drawn for the time `t` alone (seconds since the
- * pull was answered), from nothing kept between frames. At a mid-tier or top prize among several
- * the clock stands (`ticked`) until the player goes on, and what moves there moves by how long it
- * has stood. A person is the town's own walking figure (the kit's `bake`), drawn large and moved as
- * the town moves it; a figure of the raid is the raid's own picture of it, as the camp shows it.
- *
- * `main.ts` drives it through `Scene`. What is said and counted is in `pulls.ts`, and the words and
- * buttons over the picture are `groveui.ts`.
- */
-
 import { bannersIn, PEOPLE } from "@sequoia-leaf/figures/people.ts";
 import { member } from "@sequoia-leaf/kit/live.ts";
 import { openPlay, type Play, type Trouble, waitingLook } from "@sequoia-leaf/kit/play.ts";
@@ -71,12 +56,8 @@ import { placeOf as onStage } from "./screen.ts";
 import type { Sprites } from "./sprites.ts";
 import type { Scene, Stage } from "./stage.ts";
 
-// ---------------------------------------------------------------- sound
-
-/** A sound and the moment of the ceremony it falls on. */
 type Beat = readonly [number, () => void];
 
-/** Every sound of a ceremony: the build, the tell by the best finish, each reveal by its own, and the end picture. */
 function beats(s: Show): Beat[] {
   const out: Beat[] = [];
   const ev = (at: number, fn: () => void): void => void out.push([at, fn]);
@@ -159,7 +140,6 @@ function beats(s: Show): Beat[] {
       }
     });
   });
-  // the end picture: a note as each prize lands, then a chord for the Seeds
   if (s.list.length > 1) {
     arrivalOrder(s).forEach((_k, slot) => {
       ev(s.end + arriveAt(slot) + HOP, () => {
@@ -181,9 +161,7 @@ function loadBannerSkin(mine: Face, forget: () => void): void {
       try {
         mine.body = bake(skin);
         forget();
-      } catch {
-        // A picture the page may not read: the look of their own stays.
-      }
+      } catch {}
     });
   });
   skin.src = skinOf(mine.id);
@@ -192,57 +170,37 @@ function loadBannerSkin(mine: Face, forget: () => void): void {
 type PullsPlay = Play<PullsView, PullsCommand, PullsNote>;
 
 export interface Grove extends Scene {
-  /** Opens the pulls from Leaf, or asks for them again; says why not if they will not open. */
   open(): Promise<Trouble | null>;
-  /** Handles for looking at it from outside. */
   readonly handles: {
-    /** Where the screen is (its state), the ceremony's time and beats, and Leaf's view. */
     state(): unknown;
-    /** Moves the ceremony's clock to a time, or the banner's with a negative one. */
     jump(t: number): void;
-    /** Shows a pool: `grove`, or a banner by its id. */
     pool(id: string): void;
-    /** Asks Leaf for the pulls again: for after a tour has staged something. */
     again(): Promise<void>;
   };
 }
 
 export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
-  // ---------------------------------------------------------------- Leaf
-
   let play: PullsPlay | null = null;
-  /** Each banner's person: a look of their own at once, and their own skin once it has come. */
   const faces = makeFaces((face) => loadBannerSkin(face, () => pic.forget()));
-  /** The pool on show through the visit: the banner closing soonest until the player chooses (`grovepool.ts`). */
   const on = poolOnShow();
-  /** Leaf is answering a pull or an exchange. */
   let sent = false;
-  /** When Leaf was last asked for the pulls while nothing told the page to. */
   let asked = 0;
 
   const view = (): PullsView => must(play, "the pulls").state;
-  /** Every banner that can be shown, the one closing soonest first; and the one on show, null on the always-open pool. */
   const shown = (): Showing[] => showings(view(), PEOPLE.people(), BANNERS);
   const banner = (): Showing | null => shown().find((b) => b.id === on.now()) ?? null;
-  /** The Grove's one state: what may be pressed in it, and whether a command may be sent (`takesCommand`). */
   const state = (): GroveState => {
-    // On the way out, or not here at all: the stage says.
     const now = stage.now();
     const leaving = onStage(now) !== "grove" || now.at === "dusk";
     return groveState({ leaving, sent, dark: G.dark, end: show?.end ?? null, t });
   };
   const mark = (): void => ui.at(state());
 
-  /**
-   * Each banner's person is met, and the pool on show follows what Leaf has confirmed: the banner
-   * closing soonest until the player chooses, then their choice while it is open (`poolOnShow`).
-   */
   function settle(): void {
     const all = shown();
     for (const b of all) if (b.person) faces.meet(b.id, b.person);
     on.heard(all);
   }
-  // Leaf has said who a banner's people are: the headliner on show may be one of them.
   PEOPLE.onChange(() => {
     if (play) settle();
   });
@@ -255,7 +213,6 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
         openPlay<PullsView, PullsCommand, PullsNote>(
           "pulls",
           { view: readView, notes: readNotes },
-          // Offstage it says nothing of itself: time in town is not time in the Grove.
           { player: me.id, away: () => G.where !== "grove" },
         ),
       play?.refresh(),
@@ -263,7 +220,6 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
     if ("trouble" in opened) return opened.trouble;
     if (!play) {
       opened.onTrouble(troubleCard);
-      // Each of Leaf's answers says which banners are open; the page's store asks who their people are.
       opened.onState((v) => PEOPLE.see(bannersIn(catalogOf(v))));
     }
     play = opened;
@@ -272,11 +228,7 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
     return null;
   }
 
-  /**
-   * Asks Leaf for the pulls again when a free pull has fallen due, a banner is due to open or to end,
-   * or a release to open, by the page's clock, a minute apart at most. What is open and what each
-   * pool gives is only ever what Leaf's answer says.
-   */
+  // What is open and what each pool gives is only ever what Leaf's answer says.
   function keepFresh(): void {
     const now = Date.now();
     if (!asksNow(play?.state ?? null, now, asked)) return;
@@ -284,16 +236,10 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
     void (play ? play.refresh().then(settle) : open());
   }
 
-  /**
-   * The banner open now and whose it is, in a line, for the Grove's card in town. What is open is
-   * Leaf's to say: the pulls are asked for here, and again as `asksNow` says, in town as in the Grove.
-   */
   hooks.groveBanner = (): string | null => {
     keepFresh();
     return play ? bannerLine(showings(play.state, PEOPLE.people(), BANNERS)) : null;
   };
-
-  // ---------------------------------------------------------------- the page
 
   const ui = makeGroveUi({
     view,
@@ -307,7 +253,6 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
       sfx.tap();
     },
     state,
-    // Only ever from the pool on show: a press drawn for another (a banner since closed, or switched from) sends nothing.
     pull: (from, n, paid, era, button) =>
       void (on.pull(from) && send({ do: "pull", pool: from, n, with: paid, era }, button, n)),
     exchange: (prize, button) => void send({ do: "exchange", prize }, button, null),
@@ -326,18 +271,13 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
     sfx.close();
     mark();
   }
-  // ---------------------------------------------------------------- the whole frame
 
-  /** The ceremony on show, or null on the banner. */
   let show: Show | null = null;
-  /** Seconds since the ceremony began, how long its clock has stood at a wait, and how long the banner has been on. */
   let t = 0;
   let stood = 0;
   let idle = 0;
   let prevT = 0;
   let sounds: Beat[] = [];
-
-  // ---------------------------------------------------------------- a pull
 
   const shownOf = (drawn: PullsNote): Shown => ({
     note: drawn,
@@ -348,7 +288,6 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
     body: faces.bodyOf(drawn.prize),
   });
 
-  /** Begins the ceremony for what Leaf answered: the build and the tell for pulls, the reveal alone for a prize had for Seeds. */
   function begin(notes: readonly PullsNote[], repeat: 1 | 10 | null): void {
     if (notes.length === 0) return;
     const list = notes.map(shownOf);
@@ -367,7 +306,6 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
     );
   }
 
-  /** Sends a pull (of `repeat`) or an exchange, if the state takes one, and plays what Leaf answers. */
   async function send(command: PullsCommand, button: HTMLElement, repeat: 1 | 10 | null): Promise<void> {
     const leaf = play;
     if (!leaf || !takesCommand(state())) return;
@@ -381,13 +319,10 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
     if ("refused" in answer) {
       sfx.no();
       ui.said(refusedLine(answer.refused));
-      // Shown other prizes than the pool gives now, or a banner that has closed: Leaf's view is asked for, and shown.
       if (answer.refused === "prizes_changed" || answer.refused === "closed") void leaf.refresh().then(settle);
     } else begin(answer.notes, repeat);
     mark();
   }
-
-  // ---------------------------------------------------------------- the clock and the taps
 
   function jump(to: number): void {
     t = to;
@@ -395,12 +330,10 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
     prevT = to - 0.0001;
   }
 
-  /** On to the next beat: past the tell, or to the next prize, and so on from a prize the ceremony waits at. */
   function next(): void {
     if (show && t < show.end) jump(onward(show, t));
   }
 
-  /** Back to town from the banner, the way the member came: night closes in, and lifts on the town. */
   function leave(): void {
     if (state() === "banner") hooks.go({ to: "town" });
   }
@@ -423,7 +356,6 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
     },
     putOn() {
       show = null;
-      // The banner closing soonest is the first thing seen, when there is one, and nothing is chosen yet.
       on.enter(shown());
       idle = 0;
       hush(true);
@@ -442,7 +374,6 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
         const to = ticked(show, t, dt);
         stood += t + dt - to;
         t = to;
-        // A jump of the clock is not played through: only what a step of ordinary length passes.
         if (t - prevT < 0.5) for (const [at, fn] of sounds) if (at > prevT && at <= t) fn();
         prevT = t;
       } else {
@@ -451,12 +382,10 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
       }
       const now = state();
       ui.at(now);
-      // While a ceremony plays, the words keep what they said before it: the Seeds and the count would give the prize away.
       if (now !== "sent" && now !== "ceremony") ui.tick();
     },
     draw() {
       if (play) pic.paint(show, t, stood, idle);
-      // Night lifts on the Grove as it does on a place the town draws.
       ui.root.style.opacity = String(1 - G.dark);
       return pic.under.c;
     },
@@ -464,7 +393,6 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
     tap: () => false,
     point: () => null,
     act: next,
-    // The Grove keeps Escape for itself: it always puts away, goes on, or leaves.
     back() {
       if (ui.panelOpen()) ui.closePanel();
       else if (state() === "banner") leave();

@@ -1,9 +1,3 @@
-/**
- * Reading back what Leaf shows a page of a sitting (`sittingView`), field by field, as `wire.ts`
- * reads the solo table's view: the stage and the seats as a stored sitting reads them (`keep.ts`),
- * each board as a party, each fight as a setup, and the viewer's run as a page is shown a run.
- * Anything else is a view these rules could not have made: null.
- */
 import { BOON_IDS, isBoonId } from "../content/boons.ts";
 import { isEra } from "../content/releases.ts";
 import { ECONOMY, MOST_ROOMS } from "../content/rooms.ts";
@@ -21,7 +15,6 @@ const chair = (v: unknown, what: string): number => whole(v, 0, CHAIRS - 1, what
 const text = (v: unknown, what: string): string =>
   typeof v === "string" && v.length > 0 && v.length <= 80 ? v : bad(what);
 
-/** A seat's table as it stands now: its board and bench, its rack, acorns, level and XP, and its boons. */
 function readTable(v: unknown): SeatTable {
   const t = record(v, "a seat's table");
   return {
@@ -51,7 +44,6 @@ function readSeat(v: unknown): SeatView {
   };
 }
 
-/** A sitting as Leaf shows it to the page, or null for anything this version could not have sent. */
 export function readSittingView(v: unknown): SittingView | null {
   try {
     const r = record(v, "the sitting");

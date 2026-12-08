@@ -16,7 +16,6 @@ import {
   stoodAt,
 } from "./apart.ts";
 
-/** Somebody standing still, or (`seated`) sitting, 19 pixels tall as when seen from the front. */
 const still = (id: string, x: number, y: number, seated = false): Someone => ({
   id,
   x,
@@ -27,18 +26,15 @@ const still = (id: string, x: number, y: number, seated = false): Someone => ({
   vy: 0,
 });
 
-/** Somebody walking, at so many pixels a second each way. */
 const walking = (id: string, x: number, y: number, vx: number, vy: number): Someone => ({
   ...still(id, x, y),
   vx,
   vy,
 });
 
-/** `n` members on one spot, give or take a pixel, their accounts in an order of their own. */
 const onOneSpot = (n: number): Someone[] =>
   Array.from({ length: n }, (_, i) => still(`m${String((i * 11) % n).padStart(2, "0")}`, 256 + (i % 2), 152));
 
-/** Where each is drawn, by account. */
 function drawn(everybody: readonly Someone[]): Map<string, Pt> {
   const aside = apart(everybody);
   return new Map(
@@ -46,18 +42,15 @@ function drawn(everybody: readonly Someone[]): Map<string, Pt> {
   );
 }
 
-/** Whether no two of them are drawn on top of one another. */
 function clear(everybody: readonly Someone[]): boolean {
   const at = drawn(everybody);
   const placed = everybody.map((s) => ({ ...s, ...at.get(s.id) }));
   return placed.every((a, i) => placed.slice(i + 1).every((b) => !crowds(a, b)));
 }
 
-/** The furthest any of them is drawn from where they are. */
 const furthest = (everybody: readonly Someone[]): number =>
   Math.max(0, ...[...apart(everybody).values()].map((d) => Math.hypot(d.x, d.y)));
 
-/** A figure with its feet at a point, so tall. */
 const fig = (x: number, y: number, tall = 21): Placed => ({ x, y, tall });
 
 describe("crowds", () => {
@@ -112,23 +105,17 @@ describe("apart", () => {
   });
 
   test("two walking along together are drawn apart, and whoever walks goes round whoever has stopped", () => {
-    // In line up the path, 4 pixels apart, at the same pace: the later by account steps aside.
     const line = [walking("a", 256, 150, 0, -40), walking("b", 256, 154, 0, -40)];
     expect([...apart(line).keys()]).toEqual(["b"]);
     expect(clear(line)).toBe(true);
-    // Whoever walks goes round whoever has stopped, whatever their accounts: nobody standing steps out of the way.
     const round = [walking("a", 256, 154, 0, -40), still("b", 256, 150)];
     expect([...apart(round).keys()]).toEqual(["a"]);
     expect(clear(round)).toBe(true);
-    // Two walking head on past each other are through in a moment: neither steps.
     expect(apart([walking("a", 256, 150, 0, 40), walking("b", 256, 154, 0, -40)]).size).toBe(0);
-    // Overtaking is not passing: at twice the pace, the same way, they are still kept apart.
     expect(clear([walking("a", 256, 150, 0, -32), walking("b", 256, 154, 0, -64)])).toBe(true);
-    // Somebody walking by never moves anybody who has stopped: the one aside stays on their side.
     const two = [still("a", 100, 100), still("b", 100, 100)];
     const side = apart(two).get("b");
     expect(apart([...two, walking("c", 100 + (side?.x ?? 0), 100, 0, -40)]).get("b")).toEqual(side);
-    // And a passer-by moves nobody who has stopped: two standing on one spot step apart as if alone.
     const passed = [still("a", 256, 150), still("b", 256, 151), walking("c", 263, 150, -40, 0)];
     expect(apart(passed).get("b")).toEqual(apart(passed.slice(0, 2)).get("b"));
   });
@@ -147,7 +134,6 @@ describe("apart", () => {
   });
 
   test("nobody steps aside onto somebody standing just beside the spot", () => {
-    // `c` stands just left of where `a` and `b` are: `b` takes the place on the other side.
     const at = drawn([still("a", 100, 100), still("b", 100, 100), still("c", 93, 100)]);
     expect(at.get("c")).toEqual({ x: 93, y: 100 });
     expect(at.get("b")).toEqual({ x: 107, y: 100 });

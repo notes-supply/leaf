@@ -1,5 +1,3 @@
-/** Pixel-art tools: flat rectangles, pictures typed out as rows of letters, outlines, and painting a pixel at a time. */
-
 import { type Ctx, hash, makeCanvas } from "./util.ts";
 
 export function R(g: Ctx, x: number, y: number, w: number, h: number, c: string): void {
@@ -7,16 +5,11 @@ export function R(g: Ctx, x: number, y: number, w: number, h: number, c: string)
   g.fillRect(x, y, w, h);
 }
 
-/**
- * What flat boxes and pictures are drawn with, whichever draws them: the graphics card
- * (`painter.ts`), or a canvas (`penOn`). `a` is how solid, 1 unless said.
- */
 export interface Pen {
   rect(x: number, y: number, w: number, h: number, colour: string, a?: number): void;
   pic(c: HTMLCanvasElement, x: number, y: number, a?: number): void;
 }
 
-/** A pen that draws on a canvas. */
 export function penOn(g: Ctx): Pen {
   return {
     rect(x, y, w, h, colour, a = 1) {
@@ -32,7 +25,6 @@ export function penOn(g: Ctx): Pen {
   };
 }
 
-/** A picture typed as rows of letters, each letter a colour in `pal`; anything else is clear. */
 export function bitmap(rows: readonly string[], pal: Readonly<Record<string, string>>): HTMLCanvasElement {
   const w = rows.reduce((m, r) => Math.max(m, r.length), 1);
   const { c, g } = makeCanvas(w, rows.length);
@@ -56,7 +48,6 @@ export function rgb(hex: string): readonly [number, number, number] {
   return v;
 }
 
-/** A picture made by asking for each pixel's colour in turn (`null` leaves it clear). */
 export function paint(w: number, h: number, fn: (x: number, y: number) => string | null): HTMLCanvasElement {
   const { c, g } = makeCanvas(w, h);
   const img = g.createImageData(w, h);
@@ -77,7 +68,6 @@ export function paint(w: number, h: number, fn: (x: number, y: number) => string
   return c;
 }
 
-/** Gives a picture a one-pixel dark edge, drawn in the clear pixels that touch it. */
 function edge(g: Ctx, w: number, h: number, colour: string): void {
   const img = g.getImageData(0, 0, w, h);
   const d = img.data;
@@ -103,7 +93,6 @@ function edge(g: Ctx, w: number, h: number, colour: string): void {
   g.putImageData(img, 0, 0);
 }
 
-/** A copy one pixel larger all round, with the dark edge. */
 export function outlined(src: HTMLCanvasElement, colour: string): HTMLCanvasElement {
   const { c, g } = makeCanvas(src.width + 2, src.height + 2);
   g.drawImage(src, 1, 1);
@@ -111,7 +100,6 @@ export function outlined(src: HTMLCanvasElement, colour: string): HTMLCanvasElem
   return c;
 }
 
-/** The dark edge, for a picture that already has a clear pixel of room all round. */
 export function outlineInPlace(c: HTMLCanvasElement, g: Ctx, colour: string): void {
   edge(g, c.width, c.height, colour);
 }
@@ -124,7 +112,6 @@ export function flipped(src: HTMLCanvasElement): HTMLCanvasElement {
   return c;
 }
 
-/** A filled ellipse with hard pixel edges. */
 export function ell(g: Ctx, cx: number, cy: number, rx: number, ry: number, c: string): void {
   g.fillStyle = c;
   for (let dy = -Math.ceil(ry); dy <= Math.ceil(ry); dy++) {
@@ -137,7 +124,6 @@ export function ell(g: Ctx, cx: number, cy: number, rx: number, ry: number, c: s
   }
 }
 
-/** Rows of shingles on a roof that narrows towards its ridge. `cols`: shadow, two body tones, light. */
 export function shingles(
   g: Ctx,
   x: number,

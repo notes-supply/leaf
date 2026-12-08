@@ -13,7 +13,6 @@ const banner: Showing | null = first
   : null;
 const nothing = (): void => undefined;
 
-/** Each line of a plaque after its count, bar and "?": its classes and its words. */
 const lines = (plaque: HTMLElement): [string, string | null][] =>
   [...plaque.childNodes].slice(3).map((n) => [n instanceof HTMLElement ? n.className : "", n.textContent]);
 

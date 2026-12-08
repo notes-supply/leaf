@@ -62,8 +62,6 @@ import { readNotes, readView } from "./wire.ts";
 
 const PLAYER = { id: "10000000-0000-0000-0000-000000000001", guest: false };
 let rolls = 0;
-/** Leaf's word on each call: its clock, the player, and fresh dice (counted, so a test can repeat them). */
-/** The tests' moment, past every release, and its catalogue: what a run started then plays by. */
 const NOW = 1_800_000_000_000;
 const NOW_CAT = catalogAt(eraAt(NOW));
 const ctx = (seed = (rolls += 0x9e3779b1) >>> 0): Ctx => ({
@@ -76,24 +74,20 @@ const ctx = (seed = (rolls += 0x9e3779b1) >>> 0): Ctx => ({
 });
 
 type Answer = Done<Table, RaidNote> | Refused;
-/** The pick up at a table, and the fight being fought there. */
 const pick = (state: Table) => (state.held.main ? picksOf(state.held.main)[0] : undefined);
 const fought = (state: Table) => (state.held.main ? foughtOf(state.held.main) : null);
 const isDone = (a: Answer): a is Done<Table, RaidNote> => !("refused" in a);
 
-/** Does a command that must be done, and gives back what it did. */
 function must(state: Table, command: RaidCommand, at: Ctx = ctx()): Done<Table, RaidNote> {
   const done = RAID.apply(state, command, at);
   if (!isDone(done)) throw new Error(`${command.do} was refused: ${done.refused}`);
   return done;
 }
-/** A table with a run laid out and its first figure picked. */
 function started(seed = 7, trail = 0): Table {
   let state = RAID.create(ctx(seed));
   state = must(state, { do: "start", trail }).state;
   return must(state, { do: "choose", option: 0 }).state;
 }
-/** Plans the room that is up as the bot would, through commands, until there is nothing left to plan. */
 function planned(state: Table): Table {
   let s = state;
   for (let guard = 0; guard < 40; guard++) {
@@ -113,13 +107,11 @@ describe("a new player's table", () => {
     expect(state.held.main).toBeNull();
     expect(state.begun.main).toBe(0);
     expect(state.looks).toEqual(newLooks());
-    // It is of the era Leaf's clock is in, and so is the page's view of it.
     expect(state.era).toBe(eraAt(ctx().now));
     expect(RAID.view(state, ctx())).toEqual({
       era: state.era,
       begun: { main: 0, endless: 0 },
       held: { main: null, endless: null },
-      // The week Leaf's clock is in, Monday 00:00 UTC, with nothing won in it, and the same kept apart for the member's own figures.
       week: { at: Date.UTC(2027, 0, 11), deepest: { wilds: 0, deep: 0 } },
       apart: { deepest: { wilds: 0, deep: 0 }, week: { at: Date.UTC(2027, 0, 11), deepest: { wilds: 0, deep: 0 } } },
       almanac: state.almanac,
@@ -175,7 +167,6 @@ describe("every command a player has", () => {
     expect(done.state.begun.main).toBe(1);
     expect(pick(done.state)?.kind).toBe("starter");
     expect(done.notes).toEqual([{ t: "started", trail: 0, run: 1 }]);
-    // The line as it always was, and beside it the way and whether the Tally counts it.
     expect(done.log).toEqual([
       { kind: "raid_started", data: { trail: 0, course: "trail", pool: "fair", tallied: true } },
     ]);
@@ -192,7 +183,6 @@ describe("every command a player has", () => {
     let done = must(state, { do: "buy", offer });
     expect(done.notes[0]).toMatchObject({ t: "bought", offer, to: { on: "bench", at: 0 } });
     state = done.state;
-    // One may be fielded at level 1: the one bought changes places with the first.
     expect(RAID.apply(state, { do: "move", from: { on: "bench", at: 0 }, to: { on: "board", at: 2 } }, ctx())).toEqual({
       refused: "field_full",
     });
@@ -232,7 +222,6 @@ describe("every command a player has", () => {
     expect(note.setup.sides[1]).toEqual(state.held.main?.foe ?? note.setup.sides[0]);
     expect(note.outcome).toEqual(resolveFight(note.setup));
     expect(fought(done.state)).toEqual({ setup: note.setup, outcome: note.outcome });
-    // The boards are locked.
     expect(RAID.apply(done.state, { do: "buy", offer: 0 }, ctx())).toEqual({ refused: "fighting" });
     expect(RAID.apply(done.state, { do: "fight" }, ctx())).toEqual({ refused: "fighting" });
   });
@@ -241,7 +230,6 @@ describe("every command a player has", () => {
     const kept = fought(fighting)?.outcome.result;
     const taken = must(fighting, { do: "take" });
     expect(taken.notes[0]).toMatchObject({ t: "result", result: kept });
-    // Had Leaf kept another outcome, that is what would be paid.
     const other = structuredClone(fighting);
     const fight = fought(other);
     if (!fight) throw new Error("no fight");
@@ -253,7 +241,6 @@ describe("every command a player has", () => {
     const run = fighting.held.main;
     const fight = fought(fighting);
     if (!run || !fight) throw new Error("no fight");
-    // An outcome the rules loaded now would not give from that setup, as after a balance change.
     const kept = { ...fight.outcome, result: fight.outcome.result === "win" ? "loss" : "win", ticks: 4321 } as const;
     const stored = RAID.encode({
       ...fighting,
@@ -290,7 +277,6 @@ describe("every command a player has", () => {
     let state = planned(started(6));
     state = must(state, { do: "fight" }).state;
     state = must(state, { do: "take" }).state;
-    // The first room is trouble: a component pick follows it.
     expect(pick(state)?.kind).toBe("component");
     let done = must(state, { do: "choose", option: 0 });
     expect(done.notes[0]).toMatchObject({ t: "component" });
@@ -301,7 +287,6 @@ describe("every command a player has", () => {
     done = must(state, { do: "give", item: taken, to: { on: "board", at: seat } });
     expect(done.notes[0]).toMatchObject({ t: "gave", forged: null });
     state = done.state;
-    // Play on to the boon after the second room.
     for (let guard = 0; guard < 6 && pick(state)?.kind !== "boon"; guard++) {
       state = planned(state);
       state = must(state, { do: "fight" }).state;
@@ -345,7 +330,6 @@ describe("every command a player has", () => {
     expect(readNotes(structuredClone(done.notes))?.find((n) => n.t === "ended")).toMatchObject({ paid });
     expect(done.coins).toEqual([{ amount: 3, reason: "The Little Raid", key: "run:1" }]);
     expect(done.log?.[0]).toMatchObject({ kind: "raid_ended", data: { coins: 3 } });
-    // With no room at all nothing is paid, and the run ends all the same.
     const none = must(state, { do: "abandon" }, { ...ctx(), room: 0 });
     expect(none.coins).toEqual([]);
     expect(none.state.held.main).toBeNull();
@@ -372,8 +356,6 @@ describe("every command a player has", () => {
     const worn = must(owner, { do: "look", kind: "cloth", look: "baize" });
     expect(worn.state.looks.cloth).toBe("baize");
     expect(worn.notes).toEqual([{ t: "look", kind: "cloth", id: "baize" }]);
-    // A look bought is owned, on the table, and takes its price in Leaf; once owned it is not sold again.
-    // (Dice of their own, so that the draws of the tests after are as they were.)
     expect(RAID.apply(state, { do: "buyLook", kind: "cloth", look: "bare" }, ctx(1))).toEqual({ refused: "owned" });
     expect(RAID.apply(state, { do: "buyLook", kind: "cloth", look: "jar" }, ctx(1))).toEqual({
       refused: "no_such_look",
@@ -389,7 +371,6 @@ describe("every command a player has", () => {
       refused: "owned",
     });
     expect(refusalText("not_enough_leaf")).toBe("Not enough Leaf.");
-    // Once the first trail is cleared, the second may be picked.
     const cleared = structuredClone(state);
     cleared.almanac.bosses[0] = ["bigcrab"];
     expect(must(cleared, { do: "trail", trail: 1 }).state.trail).toBe(1);
@@ -467,7 +448,6 @@ describe("a whole run, played by commands", () => {
     });
     expect(state.almanac.runs).toBe(1);
     expect(state.almanac.best[0]).toBe(ended.summary.reached);
-    // Where the table stands, for the player's card: the bosses beaten, the runs done, the furthest room.
     expect(RAID.standing?.(RAID.create(ctx(42)))).toEqual({ score: 0, also: { runs: 0, room: 0 }, counts: [] });
     expect(RAID.standing?.(state)).toEqual({
       score: beatenBosses(state.almanac).size,
@@ -512,11 +492,9 @@ describe("keeping a table", () => {
       RAID.decode(changed((r) => (r.looks = { cloth: "disco", lantern: "iron", bases: "plain", owned: [] }))),
     ).toBeNull();
     expect(RAID.decode(changed(() => undefined))).not.toBeNull();
-    // What contradicts the rules now is put right, and a run that does not read is let go (`stored.test.ts`).
     expect(RAID.decode(changed((r) => (r.trail = 2)))?.trail).toBe(0);
     expect(RAID.decode(changed((r) => (r.begun = { main: 0, endless: 0 })))?.held.main).toBeNull();
     expect(RAID.decode(changed((r) => (r.held = { main: { phase: "plan" }, endless: null })))?.held.main).toBeNull();
-    // A table of this version keeps both its counts and both its slots.
     expect(RAID.decode(changed((r) => (r.begun = { main: 1 })))).toBeNull();
     expect(RAID.decode(changed((r) => (r.held = null)))).toBeNull();
     expect(
@@ -527,7 +505,6 @@ describe("keeping a table", () => {
     const state = planned(started(9));
     const run = state.held.main;
     if (!run) throw new Error("no run");
-    // A table of version 7: the rack as a list, the charm among the boons, no emblem anywhere, and the foe with the old `charms`.
     const stored = tableKeptAs(RAID.encode(state), 7);
     const { rack: _, ...kept } = stored.run;
     const items = kindsOn(run.rack).flatMap((kind) => Array.from({ length: run.rack[kind] ?? 0 }, () => kind));
@@ -555,7 +532,6 @@ describe("commands off the wire", () => {
     expect(readCommand({ do: "fight", seed: 7 })).toEqual({ do: "fight" });
     expect(readCommand({ do: "start", trail: 1, own: true })).toEqual({ do: "start", trail: 1, own: true });
     expect(readCommand({ do: "start", trail: 1, own: "yes" })).toEqual({ do: "start", trail: 1 });
-    // A command's id is its own: the look it names is `look`.
     expect(readCommand({ id: "c2", do: "buyLook", kind: "bases", look: "gilt" })).toEqual({
       do: "buyLook",
       kind: "bases",
@@ -589,7 +565,6 @@ describe("what the page may show before Leaf answers", () => {
     let state = planned(started(5));
     state = must(state, { do: "fight" }).state;
     state = must(state, { do: "take" }).state;
-    // The first component on offer; the dice this test is handed may have made the pick one of tools.
     const options = state.held.main?.stage.phase === "plan" ? (state.held.main.stage.picks[0]?.options ?? []) : [];
     state = must(state, { do: "choose", option: Math.max(0, options.findIndex(isItemId)) }).state;
     if (kindsOn(state.held.main?.rack ?? {}).every((k) => !isItemId(k)) && state.held.main)
@@ -609,7 +584,6 @@ describe("what the page may show before Leaf answers", () => {
     same({ do: "hold", on: true });
     same({ do: "bench", seat: 20 });
     same({ do: "move", from: { on: "bench", at: 0 }, to: { on: "board", at: 4 } });
-    // Whoever else the bot bought is sold, down to the last figure, which cannot be.
     for (let guard = 0; guard < 20; guard++) {
       const run = state.held.main;
       const other = run ? pieces(run).find((p) => p.id !== run.board[4]?.id) : undefined;
@@ -621,7 +595,6 @@ describe("what the page may show before Leaf answers", () => {
     expect(sold).toEqual({ refused: "last_figure" });
     same({ do: "buy", offer });
     same({ do: "xp" });
-    // The offer just bought has gone from the stall, as Leaf would say.
     expect(predict(RAID.view(state, ctx()), { do: "buy", offer })).toEqual({ refused: "stall_empty" });
     expect(predict(RAID.view(state, ctx()), { do: "rustle" })).toBeNull();
   });
@@ -671,7 +644,6 @@ describe("an emblem handed to a figure of its kin already", () => {
   });
 });
 
-/** Plain data as it comes off the wire. */
 const wire = (v: unknown): unknown => JSON.parse(JSON.stringify(v));
 
 describe("what Leaf sends the page", () => {
@@ -728,7 +700,6 @@ describe("what Leaf sends the page", () => {
     const view = wire(RAID.view(started(), ctx()));
     expect(readView(view)).not.toBeNull();
     const held = { main: { phase: "plan" }, endless: null };
-    // An endless run in the slot of the run in hand is no run this version could have sent.
     const misplaced = { main: Object(view).held.main && { ...Object(view).held.main, way: wayOn({ id: "wilds" }) } };
     for (const bad of [
       null,
@@ -747,17 +718,14 @@ describe("what Leaf sends the page", () => {
   });
 });
 
-// Last, so that the dice it rolls do not change how the tests above fall.
 describe("a run that has fought no room", () => {
   test("setting out afresh, or walking home, before a room is fought is refused: no new opening for free", () => {
     for (const state of [RAID.create(ctx(5)), started(5)]) {
-      // Laid out, and its starter picked or not: either way no room has been fought.
       const laid = state.held.main ? state : must(state, { do: "start", trail: 0 }).state;
       for (const command of [{ do: "start", trail: 0 }, { do: "abandon" }] as const) {
         expect(RAID.apply(laid, command, ctx())).toEqual({ refused: "unfought" });
       }
     }
-    // Nor in the middle of the first fight, once it is decided.
     const fighting = must(planned(started(5)), { do: "fight" }).state;
     expect(RAID.apply(fighting, { do: "start", trail: 0 }, ctx())).toEqual({ refused: "unfought" });
     expect(RAID.apply(fighting, { do: "abandon" }, ctx())).toEqual({ refused: "unfought" });
@@ -776,10 +744,8 @@ describe("a table's numbers on its player's card", () => {
   });
 });
 
-/** A table as Leaf opens it for a player who holds these awards. */
 const won = (state: Table, ...awards: string[]): Table => RAID.advance(state, { ...ctx(1), awards });
 
-/** A raid begun, planned and fought with the same dice, at a table in the hall or in the clearing. */
 const playedIn = (inHall: boolean) => {
   let state = RAID.create(ctx(7));
   if (inHall) state = { ...state, looks: { ...state.looks, place: "hall", owned: ["hall"] } };
@@ -854,7 +820,6 @@ describe("a look won as a pull's prize", () => {
 describe("bosses beaten", () => {
   test("count each boss once, however many trails it was beaten on, with one trophy each and every trail still marked", () => {
     const state = RAID.create(ctx(1));
-    // The same three bosses beaten on the first trail and then on the second.
     for (const trail of [0, 1]) {
       const run: RunSummary = {
         trail,
@@ -870,7 +835,6 @@ describe("bosses beaten", () => {
       state.almanac = recordRun(state.almanac, run).almanac;
     }
     expect(beatenBosses(state.almanac)).toEqual(new Set(["oldbramble", "hoardmagpie", "bigcrab"]));
-    // The score counts the three trophies, reached as the last of them was first won.
     const trophies = ["trophy-oldbramble", "trophy-hoardmagpie", "trophy-bigcrab"];
     expect([RAID.standing?.(state)?.score, RAID.standing?.(state)?.counts]).toEqual([3, trophies]);
     expect(RAID.awards?.(state)).toEqual(trophies);
@@ -892,9 +856,7 @@ describe("awards", () => {
   });
 });
 
-/** Another member, whose board a table may meet. */
 const MEMBER = "10000000-0000-0000-0000-000000000002";
-/** A table taken on through its rooms as the bot plays them, each planned, fought and taken, until its run is in `room`. */
 function reach(state: Table, room: number): Table {
   let s = state;
   for (let guard = 0; guard < 40 && s.held.main && s.held.main.room < room; guard++) {
@@ -904,15 +866,12 @@ function reach(state: Table, room: number): Table {
   if (s.held.main?.room !== room) throw new Error(`the run did not reach room ${room}`);
   return s;
 }
-/** A table fighting the room `room`, planned by the bot. */
 const fighting = (room: number, seed = 5): Table => must(planned(reach(started(seed), room)), { do: "fight" }).state;
-/** A member's board for room 2 as Leaf keeps it: what another table fought it with. */
 function keptBoard(): Party {
   const data = must(planned(reach(started(11), 2)), { do: "fight" }).keep?.[0]?.data;
   if (!isParty(data)) throw new Error("no board was kept");
   return data;
 }
-/** A board another member left, as Leaf hands it to the command that meets it. */
 const metOf = (data: unknown, of = 1000, more: Partial<Met> = {}): Met => ({
   player: MEMBER,
   name: "Fernwick",
@@ -920,11 +879,8 @@ const metOf = (data: unknown, of = 1000, more: Partial<Met> = {}): Met => ({
   of,
   ...more,
 });
-/** Where a command meets another member's board, as Leaf asks the rules (undefined if it could not ask). */
 const meets = (state: Table, c: RaidCommand) => RAID.meets?.(state, c);
-/** A Greg of one star, at a seat. */
 const greg = (seat: number) => ({ kind: "greg", stars: 1, seat, items: [], fed: 0 });
-/** A table's run, which the test needs there. */
 function runOf(state: Table) {
   if (!state.held.main) throw new Error("no run");
   return state.held.main;
@@ -936,10 +892,8 @@ describe("another member's board in a sparring room", () => {
     const done = must(planned(reach(started(5), 2)), { do: "fight" });
     const side = fought(done.state)?.setup.sides[0];
     expect(side?.figures.length).toBeGreaterThan(0);
-    // Kept with the era it was fought in: only a run of that era meets it.
     expect(done.keep).toEqual([{ slot: "board:0:2", data: { ...side, era: fought(done.state)?.setup.era } }]);
     expect(SLOT.test("board:0:2")).toBe(true);
-    // Its takings keep nothing more.
     expect(must(done.state, { do: "take" }).keep).toEqual([]);
   });
   test("a trouble room, a boss room, a guest and a refused command keep nothing", () => {
@@ -956,24 +910,20 @@ describe("another member's board in a sparring room", () => {
     expect(RAID.apply(bare, { do: "fight" }, ctx())).toEqual({ refused: "board_empty" });
   });
   test("a take meets a board only where it moves the run on to a sparring room", () => {
-    // Room 1 is trouble, after room 0; room 2 sparring, after room 1; room 4 a boss, after room 3.
     expect(meets(fighting(0), { do: "take" })).toBeNull();
     const into2 = fighting(1);
     expect(meets(into2, { do: "take" })).toEqual({ slot: "board:0:2", avoid: [] });
     expect(meets(fighting(2), { do: "take" })).toEqual({ slot: "board:0:3", avoid: [] });
     expect(meets(fighting(3), { do: "take" })).toBeNull();
-    // Nothing else meets anything, nor a take with no fight to take, nor a table with no run.
     for (const c of [{ do: "fight" }, { do: "rustle" }, { do: "abandon" }] as const) expect(meets(into2, c)).toBeNull();
     expect(meets(planned(reach(started(5), 1)), { do: "take" })).toBeNull();
     expect(meets(RAID.create(ctx(1)), { do: "take" })).toBeNull();
-    // A loss that ends the run moves it nowhere.
     const ending = structuredClone(into2);
     const fight = fought(ending);
     if (!fight) throw new Error("no fight");
     runOf(ending).resolve = 1;
     fight.outcome.result = "loss";
     expect(meets(ending, { do: "take" })).toBeNull();
-    // The last room, lost, is fought again; won, the run is over.
     runOf(ending).resolve = 20;
     runOf(ending).room = ROOMS.length - 1;
     expect(takenTo(runOf(ending))).toBe(ROOMS.length - 1);
@@ -1022,14 +972,11 @@ describe("another member's board in a sparring room", () => {
     expect(regular.log?.[0]?.data).not.toHaveProperty("met");
   });
   test("a room fought against a member's board keeps whose it was, and the next sparring rooms meet somebody else", () => {
-    // Room 2 is sparring against a member's board, and room 3 sparring after it.
     const met = must(fighting(1), { do: "take" }, { ...ctx(), met: metOf(keptBoard()) }).state;
     const against = must(planned(met), { do: "fight" }).state;
-    // Leaf asks before the take that writes room 2 into the record: the member across now is left out already.
     expect(meets(against, { do: "take" })).toEqual({ slot: "board:0:3", avoid: [MEMBER] });
     const taken = must(against, { do: "take" }).state;
     expect(runOf(taken).record.at(-1)).toMatchObject({ room: 2, kind: "spar", met: MEMBER });
-    // Of several met, only the last two are left out; a regular across now counts for nobody.
     const next = fighting(2);
     const sparred = runOf(taken).record.at(-1);
     if (!sparred) throw new Error("a room taken");
@@ -1055,10 +1002,8 @@ describe("another member's board in a sparring room", () => {
       { ...board, figures: [{ ...first, kind: "gnat" }] },
     ];
     for (const data of wrong) expect(must(into2, { do: "take" }, { ...at, met: metOf(data) }).state).toEqual(plain);
-    // Nor signed with a name longer than a party may have.
     const long = metOf(board, 1000, { name: "x".repeat(81) });
     expect(must(into2, { do: "take" }, { ...at, met: long }).state).toEqual(plain);
-    // Nine figures, as many as anybody can field, is a board.
     expect(
       fieldCap({
         room: 0,
@@ -1084,7 +1029,6 @@ describe("another member's board in a sparring room", () => {
     }
   });
   test("the regular is one of the crowd: the board is a member's `of` times in `of + 1`", () => {
-    // Met in the era the board was kept in.
     const board = keptBoard();
     const share = (of: number): number => {
       const seeds = Array.from({ length: 600 }, (_, n) => n + 1);
@@ -1120,22 +1064,16 @@ describe("another member's board in a sparring room", () => {
   });
 });
 
-/** Every figure pulled seven times over, as the pulls award it, with what else a member may have won. */
 const EVERYTHING = [
   "trophy-oldbramble",
   "pull:look:gilt",
   "pull:thing:fountain",
   "pull:headliner:banner-1",
-  // Everyone's figures of every release: the tests' moment (`ctx`) is past them all.
   ...everyShared().flatMap((id) =>
     [`pull:figure:${id}`].concat([2, 3, 4, 5, 6, 7].map((n) => `copies:figure:${id}:${n}`)),
   ),
 ];
 
-/**
- * A table played by the bot for some rooms, or to its end, with the same dice every time: what it
- * came to, and everything its commands paid, logged and noted.
- */
 function walked(awards: readonly string[], own: boolean, rooms = 99, from: Table | null = null) {
   rolls = 0;
   const at = (): Ctx => ({ ...ctx(), awards });
@@ -1195,7 +1133,6 @@ describe("the roster a member's awards come to", () => {
 
 describe("the main way", () => {
   test("plays the same, draw for draw, whatever the player has pulled", () => {
-    // Four rooms: the run is still going after them, however its dice fall.
     const plain = walked([], false, 4);
     const rich = walked(EVERYTHING, false, 4);
     expect(rich).toEqual(plain);
@@ -1221,7 +1158,6 @@ describe("a run with the member's own figures", () => {
     const first = ["pull:figure:greg", "copies:figure:greg:2", "pull:figure:slug"];
     const begun = walked(first, true, 1);
     expect(begun.state.held.main?.way).toEqual(onTrail(0, { greg: 1, slug: 0 }));
-    // More is pulled while the run is in hand: the page is told, the run is not.
     const later: Ctx = { ...ctx(), awards: EVERYTHING };
     const view = RAID.view(begun.state, later);
     expect([view.held.main?.way, view.roster.greg, view.roster.badger]).toEqual([
@@ -1235,7 +1171,6 @@ describe("a run with the member's own figures", () => {
       onTrail(0, { greg: 1, slug: 0 }),
     );
     expect(RAID.decode(RAID.encode(rustled))).toEqual(rustled);
-    // A roster that names nobody the game has is no run.
     const raw = JSON.parse(RAID.encode(rustled));
     raw.held.main.way.figures.roster = { nobody: 1 };
     expect(RAID.decode(JSON.stringify(raw))?.held.main).toBeNull();
@@ -1251,14 +1186,11 @@ describe("a run with the member's own figures", () => {
     }
   });
   test("leaves and meets its boards apart from the main way's, and only it is met with levels", () => {
-    // Two rooms in, the run stands before room 2, a sparring room.
     const sent = must(planned(walked(EVERYTHING, true, 2).state), { do: "fight" });
     const board = sent.keep?.[0];
     expect(board?.slot).toBe("own:0:2");
     expect(RAID.meets?.(sent.state, { do: "take" })).toEqual({ slot: "own:0:3", avoid: [] });
     const met = metOf(board?.data);
-    // Met in the era the run is in, which has everything its board holds. The main way would meet it
-    // only if all of it were in the era's set: this one holds figures out of January's, so a regular stays.
     const era = catalogAt(eraAt(ctx().now));
     const inOwn = opposition(era, 1, 2, 0, met, true);
     const inMain = opposition(era, 1, 2, 0, met);
@@ -1273,7 +1205,6 @@ describe("a run with the member's own figures", () => {
     const { state, coins, log, notes } = walked(EVERYTHING, true, 99, home);
     const ended = notes.findLast((n) => n.t === "ended");
     if (ended?.t !== "ended") throw new Error("the run did not end");
-    // It did what a run on the main way would have been written down for.
     expect(ended.summary.bosses.length).toBeGreaterThan(0);
     expect(ended.summary.reached).toBeGreaterThan(before.almanac.best[0] ?? 0);
     expect(ended.news).toEqual([]);
@@ -1282,7 +1213,6 @@ describe("a run with the member's own figures", () => {
     expect(RAID.awards?.(state)).toEqual(RAID.awards?.(before) ?? []);
     expect(RAID.standing?.(state)).toEqual(RAID.standing?.(before));
     expect([0, 1, 2].map((trail) => trailOpen(state.almanac, trail))).toEqual([true, false, false]);
-    // Each fight's record says the way it set out, as the other lines say they are of one.
     expect(log.every((l) => (l.kind === "raid_fight" ? l.data["way"] === "own" : l.data["own"] === true))).toBe(true);
     expect(log.map((l) => l.kind)).toEqual([
       "raid_started",
@@ -1302,7 +1232,6 @@ describe("a run with the member's own figures", () => {
   });
 });
 
-/** The fights a command's log keeps for the staff, each read back as Leaf stores one. */
 const fightsOf = (done: Done<Table, RaidNote>) =>
   (done.log ?? []).filter((l) => l.kind === "raid_fight").map((l) => readFight(wire(l.data)));
 
@@ -1328,7 +1257,6 @@ describe("every fight decided, kept for the staff", () => {
         result: decided.outcome.result,
         margin: expect.any(Number),
         seconds: Math.round(decided.outcome.seconds * 10) / 10,
-        // Resolve as the takings leave it; the level and acorns as the party set out.
         resolve: runOf(taken.state).resolve,
         level: runOf(sent.state).level,
         acorns: runOf(sent.state).acorns,
@@ -1338,7 +1266,6 @@ describe("every fight decided, kept for the staff", () => {
       },
     ]);
     expect(fightsOf(taken)).toEqual([]);
-    // A win leaves the party more of itself than the forest has left.
     const margin = fightsOf(sent)[0]?.margin ?? 0;
     expect(decided.outcome.result === "win" ? margin > 0 : margin <= 0).toBe(true);
   });

@@ -8,7 +8,6 @@ import { type Gesture, type HandEvent, handStep, type Held, IDLE, marksOf } from
 const FRONT = Array.from({ length: 14 }, (_, i) => i);
 const BACK = Array.from({ length: 14 }, (_, i) => i + 14);
 
-/** A run planning its first room, with a tank, a ranged figure and a Sneak on the bench. */
 function planning(): { run: RunView; tank: number; ranged: number; sneak: number } {
   const run = startRun(5, { era: LEGACY_ERA });
   choose(run, 0);
@@ -31,13 +30,10 @@ describe("the rows a figure in the hand belongs in", () => {
     expect(marksOf(carried, run).zone).toEqual(FRONT);
     expect(marksOf(after(IDLE, carry(pawn(ranged)), move), run).zone).toEqual(BACK);
     expect(marksOf(after(IDLE, carry(pawn(sneak)), move), run).zone).toEqual([]);
-    // Tapped, waiting to be told where to go, as a finger does it.
     expect(marksOf({ at: "picked", held: pawn(ranged) }, run).zone).toEqual(BACK);
-    // Let go (dropped), or called off (Escape, the window losing the pointer, a new run).
     expect(marksOf(after(carried, { e: "lift", pointer: 1 }), run).zone).toEqual([]);
     expect(marksOf(after(carried, { e: "lift", pointer: null }), run).zone).toEqual([]);
     expect(marksOf(after(carried, { e: "clear" }), run).zone).toEqual([]);
-    // Another finger lifted leaves the carry, and its rows, as they were.
     expect(marksOf(after(carried, { e: "lift", pointer: 2 }), run).zone).toEqual(FRONT);
   });
 
@@ -57,7 +53,6 @@ describe("the rows a figure in the hand belongs in", () => {
     const starter = run.board[seat];
     expect(FRONT).toContain(seat);
     expect(marksOf(after(IDLE, carry(pawn(tank))), run).zone).toContain(seat);
-    // The starter may still be moved to seats outside its rows.
     const moved = marksOf(after(IDLE, carry(pawn(starter?.id ?? -1))), run);
     expect(moved.zone.length).toBe(14);
     expect(moved.seats.some((s) => !moved.zone.includes(s))).toBe(true);
@@ -68,7 +63,6 @@ describe("the rows a figure in the hand belongs in", () => {
     run.wing = { rule: "stumps", at: wingOf(run.room), stumps: [2, 20] };
     expect(marksOf(after(IDLE, carry(pawn(tank))), run).zone).toEqual(FRONT.filter((s) => s !== 2));
     expect(marksOf(after(IDLE, carry(pawn(ranged))), run).zone).toEqual(BACK.filter((s) => s !== 20));
-    // Long Table: the front row is bare while planning, so a tank's rows are the second alone.
     run.wing = { rule: "long", at: wingOf(run.room), stumps: [] };
     expect(marksOf(after(IDLE, carry(pawn(tank))), run).zone).toEqual(FRONT.filter((s) => s >= 7));
   });

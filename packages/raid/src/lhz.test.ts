@@ -1,9 +1,3 @@
-/**
- * LHZ outside the fight: nothing of it before Penguin Month opens and all of it at that moment, with
- * Yule and the Honorary Badge; and Vi one more, as Up The Tree opens at the same moment (6 December,
- * 00:00 UTC). In normal mode every era reaches its second step: its figures in the set and the badge,
- * Vi alone once Yule's banner closes (5 January).
- */
 import { describe, expect, test } from "bun:test";
 
 import { BANNERS } from "./content/banners.ts";
@@ -24,7 +18,6 @@ describe("LHZ arrives", () => {
     expect([before.ids.boons.includes("lhzcharm"), at.ids.boons.includes("lhzcharm")]).toEqual([false, true]);
     expect(traitsOf(at, "yule")).toEqual(["huddle", "mender", "lhz"]);
     expect(traitsOf(at, "vi")).toEqual(["canopy", "chorus", "lhz"]);
-    // The chip: nothing to show before; at the moment both steps, Yule and Vi in the set, and the badge.
     expect([traitShown(before, "lhz", 0, false).steps, traitShown(at, "lhz", 0, false).steps]).toEqual([[], [1, 2]]);
     expect([traitReach(at, "lhz", false), traitReach(at, "lhz")]).toEqual([2, 3]);
   });

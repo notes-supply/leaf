@@ -1,4 +1,3 @@
-/** Canvas 2D implements the same ordered boxes, sheets and layers as the WebGL painter. */
 import type { Blend, Layer, Rgba, Sheet } from "./paint-types.ts";
 import { type Ctx, makeCanvas } from "./util.ts";
 
@@ -25,7 +24,6 @@ function put(g: Ctx, image: TexImageSource, x: number, y: number): void {
         : "displayHeight" in image
           ? image.displayHeight
           : image.height;
-  // A sheet upload replaces transparent pixels too, but leaves the rest of the sheet alone.
   g.clearRect(x, y, w, h);
   g.drawImage(image, x, y);
 }
@@ -104,7 +102,6 @@ export class CanvasPainter {
     this.#present(false);
   }
 
-  /** Keep Canvas 2D's art-grid compositing until an independently moving sprite needs a finer pixel. */
   #present(moving: boolean): void {
     if (this.#g !== this.#root || this.#root === this.#screen) return;
     const g = this.#screen;
@@ -185,7 +182,6 @@ export class CanvasPainter {
     if (c?.width && c.height) this.part(c, sx, sy, w, h, x, y, a);
   }
 
-  /** The part (`sx`, `sy`, `w`, `h`) of a sheet laid at another size (`dw`, `dh`), its corner at (`x`, `y`): the nearest of its pixels to each. */
   stretchFrom(
     src: Sheet,
     sx: number,
@@ -208,7 +204,6 @@ export class CanvasPainter {
         this.#unclip();
         if (c.width !== w) c.width = w;
         if (c.height !== h) c.height = h;
-        // Layer colours from the painter are already premultiplied. CSS accepts straight RGB.
         this.#aim(g, a ? `rgba(${(r * 255) / a},${(green * 255) / a},${(b * 255) / a},${a})` : null);
       },
       end: () => {

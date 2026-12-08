@@ -1,23 +1,9 @@
-/**
- * Builds the game's pages as the image does (`bun run pages`, part of `bun run verify`), so that a
- * page that builds here and not in the image is found here.
- *
- * The image's page stage (the Dockerfile's first stage) copies some of the repository into a clean
- * folder, leaving out what `.dockerignore` leaves out, installs the production dependencies, and
- * builds the pages with `build-pages.ts`. This does the same in a folder of its own: the same paths,
- * the same patterns, the same install and the same build. The folder goes when it is done.
- */
 import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..", "..", "..");
 
-/**
- * Whether `.dockerignore` leaves a path (relative to the repository, with `/`) out of the image, as
- * Docker reads it: each pattern against the path and every folder above it, `**` across folders,
- * `*` and `?` within one, a leading `!` letting back in; the last pattern that matches decides.
- */
 export function ignoring(patterns: string): (path: string) => boolean {
   const rules = patterns
     .split("\n")
@@ -50,7 +36,6 @@ export function ignoring(patterns: string): (path: string) => boolean {
   };
 }
 
-/** What the Dockerfile's first stage copies from the repository, in order: each `COPY`'s sources. */
 export function pageSources(dockerfile: string): string[] {
   const lines = dockerfile.split("\n");
   const second = lines.findIndex(
@@ -62,7 +47,6 @@ export function pageSources(dockerfile: string): string[] {
     .flatMap((line) => line.trim().split(/\s+/).slice(1, -1));
 }
 
-/** Copies a path of the repository into `to`, leaving out what the image leaves out. */
 function copy(path: string, to: string, out: (path: string) => boolean): void {
   const from = join(root, path);
   if (out(path)) return;
@@ -95,5 +79,4 @@ if (import.meta.main) {
   }
 }
 
-/** The repository's root folder. */
 export const repository = root;

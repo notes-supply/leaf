@@ -34,13 +34,11 @@ function must(answer: ReturnType<typeof command>): Sitting {
   return answer.sitting;
 }
 
-/** A sitting of `members` members (the rest regulars), started at `at`. */
 function started(seed: number, members: number, at = 1000): Sitting {
   let t = openSitting(call(0, seed));
   for (let n = 1; n < members; n++) t = must(command(t, { do: "sit" }, call(n, seed + n, n)));
   return members === CHAIRS ? t : must(command(t, { do: "start" }, call(at, seed * 7)));
 }
-/** On to the first moment `there` holds, every member planning each room as the bot does. */
 function until(t: Sitting, there: (t: Sitting) => boolean): Sitting {
   let now = t;
   for (let guard = 0; guard < 400 && !there(now); guard++) {
@@ -93,13 +91,11 @@ describe("the players' list", () => {
     expect(rows.map((r) => r.seat)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     expect(rows.slice(0, 2).map((r) => r.name)).toEqual(["Mossback", "Sootpaw"]);
     expect(rows.map((r) => r.you)).toEqual([false, true, false, false, false, false, false, false]);
-    // Everyone starts at 100, as in TFT, with a full bar; at 50 the bar is half full.
     expect(rows.every((r) => r.resolve === 100 && r.fill === 1 && r.place === null)).toBe(true);
     const half = structuredClone(t);
     const first = half.seats[0];
     if (first) first.run.resolve = 50;
     expect(playerRows(sittingView(half, "leaf-1"))[0]?.fill).toBe(0.5);
-    // A regular's article is a capital, as a name starts a line.
     expect(rows.slice(2).every((r) => /^[A-Z]/.test(r.name))).toBe(true);
   });
 
@@ -177,7 +173,6 @@ describe("the carousel's turn", () => {
   });
 });
 
-/** A sitting as member `n` is shown it. */
 const view = (t: Sitting, n: number) => sittingView(t, member(n).id);
 
 describe("whom a stage waits for", () => {
@@ -207,14 +202,12 @@ describe("what a room paid", () => {
   });
 });
 
-/** A ring of nine, with the places in `taken` taken. */
 const ring = (taken: number[]) => Array.from({ length: 9 }, (_, i) => ({ by: taken.includes(i) ? 3 : null }));
 
 describe("the ring as the sitting changes", () => {
   test("a new carousel is laid out; in the same one only the places taken since move, so a figure being pressed keeps its button", () => {
     expect(ringMoves(null, [], 0, ring([]))).toBe("lay");
     expect(ringMoves(0, ring([]), 5, ring([]))).toBe("lay");
-    // Somebody else takes place 2 while the member's finger is on place 6: only 2 moves.
     expect(ringMoves(5, ring([]), 5, ring([2]))).toEqual([2]);
     expect(ringMoves(5, ring([2]), 5, ring([2, 6]))).toEqual([6]);
     expect(ringMoves(5, ring([2, 6]), 5, ring([2, 6]))).toEqual([]);
@@ -227,7 +220,6 @@ describe("the ring's buttons", () => {
     const lifted = figureBox({ x: 40, y: 30 }, 20, 12);
     expect(lifted.y).toBe(still.y - 12);
     expect([lifted.x, lifted.w, lifted.h]).toEqual([still.x, still.w, still.h]);
-    // The box holds the figure (20 tall over its feet) and its held mark under them.
     expect(still.y).toBeLessThanOrEqual(30 - 20);
     expect(still.y + still.h).toBeGreaterThanOrEqual(30 + 9);
   });
@@ -245,7 +237,6 @@ describe("the ring under the pointer, and its buttons' stacking", () => {
     expect(moved[0]).toBeCloseTo(0.25);
     expect(moved[1]).toBe(1);
     expect(moved[2]).toBeCloseTo(2.25);
-    // The short way round: from just under a full turn to just over none.
     expect(closeUp([6.2], new Map([[0, 0.1]]), 1, false, 1)[0]).toBeCloseTo(0.1 + 2 * Math.PI);
   });
 

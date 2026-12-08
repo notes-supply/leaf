@@ -1,9 +1,3 @@
-/**
- * The items' pictures (`RAID-BOARD.md` section 10), read as grids of colours with no canvas: their
- * sizes, the frames that say what a finished item is made of, a finished drawing's own colours (and
- * the five kept from today), the six components told apart by shape alone, and An Extra Chair framed
- * only from Penguin Month.
- */
 import { describe, expect, test } from "bun:test";
 
 import { BARK, CORAL, CREAM, EARTH, GOLD, GREEN, INK, LEAF, WATER } from "@sequoia-leaf/kit/palette.ts";
@@ -26,15 +20,12 @@ import { COMPONENT_TONE, TRAIT_COLOUR } from "./pal.ts";
 
 const NOW = catalogAt(LAST_ERA);
 const sizeOf = (g: Grid): readonly [number, number] => [Math.max(...g.map((row) => row.length)), g.length];
-/** The frame's pixels, clockwise from the upper left corner, and the drawing inside it. */
 const rimOf = (g: Grid): (string | null)[] =>
   g.flatMap((row, y) => row.filter((_, x) => [x, y].some((v) => v === 0 || v === FRAMED - 1)));
 const insideOf = (g: Grid): (string | null)[] => g.slice(1, -1).flatMap((row) => row.slice(1, -1));
-/** A held box's edge. */
 const rimOf7 = (g: Grid): (string | null)[] =>
   g.flatMap((row, y) => row.filter((_, x) => [x, y].some((v) => v === 0 || v === HELD_BOX - 1)));
 
-/** Every tone a component's drawings are made of: its shade and light, and the steps beside them. */
 const FAMILY: Readonly<Record<Exclude<ComponentId, "knife">, readonly string[]>> = {
   thorn: ["#b0483a", CORAL, "#f4a08c"],
   plume: [GOLD[0], GOLD[1], GOLD[2]],
@@ -45,11 +36,6 @@ const FAMILY: Readonly<Record<Exclude<ComponentId, "knife">, readonly string[]>>
 const familyOf = (tone: string): string =>
   Object.entries(FAMILY).find(([, tones]) => tones.includes(tone))?.[0] ?? tone;
 
-/**
- * The finished items that keep today's drawing in their new frame, each read better than its redraw in
- * its components' colours (the lead's call, 2026-11-28). The frame carries their two colours. A
- * redraw in their colours fails the colour test until its item leaves this list.
- */
 const KEPT: Readonly<Partial<Record<FinishedId, string>>> = {
   blackthorn: "A red fork read as a slingshot; the dark twig with white blossoms is blackthorn.",
   hummingbird: "The green bird is the hummingbird.",
@@ -57,7 +43,6 @@ const KEPT: Readonly<Partial<Record<FinishedId, string>>> = {
   hoard: "A green heap read as grapes.",
   fairyring: "A blue ring read as snowflakes; the ring of red caps reads as mushrooms.",
 };
-/** Whether a finished drawing's two largest colours are its two components' (one in three steps, for two of the same). */
 function inItsColours(id: FinishedId): boolean {
   const [a, b] = halvesOf(NOW, id);
   const inside = insideOf(itemGrid(id)).filter((t): t is string => t !== null && t !== FRAME_GROUND);
@@ -68,16 +53,13 @@ function inItsColours(id: FinishedId): boolean {
   return largest[0] === a && new Set(inside.filter((t) => familyOf(t) === a)).size >= 3;
 }
 
-/** Where a picture has a pixel. */
 const silhouette = (g: Grid): Set<string> =>
   new Set(g.flatMap((row, y) => row.flatMap((c, x) => (c ? [`${x},${y}`] : []))));
-/** The share of the pixels either covers that only one does: 0 for one shape, 1 for two that never meet. */
 function apart(a: Grid, b: Grid): number {
   const [p, q] = [silhouette(a), silhouette(b)];
   const both = [...p].filter((k) => q.has(k)).length;
   return 1 - both / (p.size + q.size - both);
 }
-/** Every pair of components whose pictures (`grid`) are less than a fifth apart. */
 const tooAlike = (grid: (id: ComponentId) => Grid): string[] =>
   COMPONENT_IDS.flatMap((a, i) =>
     COMPONENT_IDS.slice(i + 1).flatMap((b) => (apart(grid(a), grid(b)) < 0.2 ? [`${a}/${b}`] : [])),
@@ -89,7 +71,6 @@ describe("items' pictures", () => {
       expect([id, sizeOf(itemGrid(id)), sizeOf(heldGrid(id))]).toEqual([id, [12, 12], [5, 5]]);
     for (const id of FINISHED_IDS)
       expect([id, sizeOf(itemGrid(id)), sizeOf(heldGrid(id))]).toEqual([id, [12, 12], [5, 5]]);
-    // An emblem's held sign is its trait's halved: a sign 9 by 8 is 5 by 4.
     for (const id of EMBLEM_IDS) {
       const [w, h] = sizeOf(heldGrid(id));
       expect([id, sizeOf(itemGrid(id)), w === 5 && h >= 4 && h <= 5]).toEqual([id, [FRAMED, FRAMED], true]);
@@ -125,7 +106,6 @@ describe("items' pictures", () => {
         .flat()
         .filter((t) => t !== null);
       expect([id, held.filter((t) => !own.has(t))]).toEqual([id, []]);
-      // Most of its half-size picture is drawn: a picture, not a tile of two colours.
       expect([id, new Set(held).size >= 2, held.length >= 8]).toEqual([id, true, true]);
     }
     for (const id of [...COMPONENT_IDS, ...FINISHED_IDS, ...EMBLEM_IDS]) {
@@ -150,7 +130,6 @@ describe("items' pictures", () => {
     const chair = (era: typeof at): Grid => boonGrid(catalogAt(era), "extrachair") ?? [];
     expect(sizeOf(chair(before))).toEqual([10, 10]);
     expect(new Set(rimOf(chair(at)))).toEqual(new Set([CREAM]));
-    // Its frame is the Knife's light, and the Knife's own picture is stone and cream on a dark handle.
     expect(COMPONENT_TONE.knife.light).toBe(CREAM);
     expect(insideOf(itemGrid("knife")).filter((t) => t === BARK[2]).length).toBeGreaterThan(0);
   });

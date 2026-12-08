@@ -17,7 +17,6 @@ import { type Gesture, type HandEvent, handStep, type Held, IDLE, marksOf, tapOf
 import { reachOf, reachOfOffer } from "./logic.ts";
 import { type Aim, dropOf } from "./making.ts";
 
-/** A run in its first room, its starter on the board and an item on the rack. */
 function planning(): RunView {
   const run = startRun(5, { era: LEGACY_ERA });
   choose(run, 0);
@@ -130,7 +129,6 @@ describe("what the table shows of the hand", () => {
     const marks = marksOf({ at: "picked", held: { what: "item", item: "plume" } }, run);
     expect([marks.pairs, marks.pair]).toEqual([["thorn", "bark"], null]);
     expect(marksOf({ at: "picked", held: { what: "item", item: "mosscharm" } }, run).pairs).toEqual([]);
-    // Its own kind, only with two of it.
     run.rack = rackOf(["plume", "plume"]);
     expect(marksOf({ at: "picked", held: { what: "item", item: "plume" } }, run).pairs).toEqual(["plume"]);
     run.rack = rackOf(["plume"]);
@@ -160,7 +158,6 @@ describe("what the table shows of the hand", () => {
     expect(marksOf(picked, run, { aim: { rack: "plume" }, item: null }).pair).toBe("plume");
     expect(marksOf(picked, run, { aim: { piece: 7 }, item: null }).taker).toBe(7);
     expect(marksOf(picked, run).pair).toBe(null);
-    // The tip of an item that has been put down aims nothing.
     const idle = marksOf(IDLE, run, { aim: { rack: "plume" }, item: null });
     expect([idle.pair, idle.taker, idle.pairs]).toEqual([null, -1, []]);
   });
@@ -169,16 +166,13 @@ describe("what the table shows of the hand", () => {
     const run = planning();
     run.rack = rackOf(["thorn", "mosscharm", "plume"]);
     const tapped = (g: Gesture, on: Parameters<typeof tapOf>[2]): string => tapOf(g, marksOf(g, run).pairs, on);
-    // With nothing in the hand, a tap picks the thing up.
     expect([tapped(IDLE, { rack: "thorn" }), tapped(IDLE, { piece: 1 })]).toEqual(["pick", "pick"]);
     const thorn: Gesture = { at: "picked", held: { what: "item", item: "thorn" } };
     expect(tapped(thorn, { rack: "plume" })).toBe("aim");
     expect(tapped(thorn, { piece: 1 })).toBe("aim");
     expect(tapped(thorn, { rack: "thorn" })).toBe("down");
-    // An emblem is no pair: the tap takes it in hand instead. And a figure in the hand is not an item.
     expect(tapped(thorn, { rack: "mosscharm" })).toBe("pick");
     expect(tapped({ at: "picked", held: pawn(1) }, { rack: "plume" })).toBe("pick");
-    // The aim's tip is what the two would make, and its button is the forge.
     expect(dropOf(run, "thorn", { rack: "plume" })).toMatchObject({
       does: "make",
       command: { do: "forge", item: "plume", with: "thorn" },
@@ -196,7 +190,6 @@ describe("what the table shows of the hand", () => {
       item: "blackthorn",
       command: { do: "forge", item: "thorn", with: "thorn" },
     });
-    // Two of a kind that make nothing together: its tile still puts it down.
     const moss: Gesture = { at: "picked", held: { what: "item", item: "mosscharm" } };
     expect(tapped(moss, { rack: "mosscharm" })).toBe("down");
   });
@@ -209,7 +202,6 @@ describe("what the table shows of the hand", () => {
     expect(marksOf({ at: "picked", held: { what: "item", item: part } }, run).wanters).toEqual([figure.id]);
     expect(marksOf(IDLE, run, { aim: null, item: part }).wanters).toEqual([figure.id]);
     expect(marksOf(IDLE, run).wanters).toEqual([]);
-    // A figure in the hand is not an item: what is pointed at meanwhile marks nobody.
     expect(marksOf({ at: "picked", held: pawn(figure.id) }, run, { aim: null, item: part }).wanters).toEqual([]);
   });
 });

@@ -1,9 +1,3 @@
-/**
- * The town as a scene: who is here, what a touch does, how the member gets about and into the
- * places, and the letter at the gate. `main.ts` drives it through `Scene` and knows nothing else
- * about it.
- */
-
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { member } from "@sequoia-leaf/kit/live.ts";
 import { bake, type Body, type Look, paintSkin } from "@sequoia-leaf/kit/skin.ts";
@@ -81,35 +75,22 @@ import { isVisitor, stepVisitors, worksTools } from "./visitors.ts";
 const WORKS = piece("works");
 const FIRE = piece("fire");
 
-/** The Works' threshold: the member fades into the dark between its stand and here. */
 const THRESHOLD = WORKS.y + 1;
 const STROLL = 64;
 const STEP_IN = 15;
 
 const bodyOf = (look: Look): Body => bake(paintSkin(look));
 
-/** How far the camera may go: the town, a little of the forest above it, and a strip below. */
 const CAMERA = { left: BOUNDS.x, w: BOUNDS.w, top: BOUNDS.y - 72, bottom: BOUNDS.y + BOUNDS.h + 24 } as const;
-/** Where in this tab the town keeps where the member stood, for the next page (`stoodAt`). */
 const STOOD = "town.stood.v1";
 
-/** How long somebody chosen in "Who is about" is shown where they are, in seconds. */
+// In seconds.
 export const FOUND_FOR = 3;
 
-/**
- * Somebody chosen in "Who is about": a ring at their feet and their name over them for a few
- * seconds. The view stays where it is, unless they would be out of it once it is back on the
- * member; then it glides to them, and back when the time is up.
- */
 function locate(a: Actor): void {
-  // Whether the view goes to them is decided at the next step, with everybody where they are then.
   show.found = { a, until: G.t + FOUND_FOR, glide: null };
 }
 
-/**
- * Whether a point of the town would be in view, a little way inside its edges (more at the bottom,
- * where the dock is), with the camera settled on `focus` and no panel open.
- */
 function inView(p: Pt, focus: Pt): boolean {
   const { w: vw, h: vh } = G.view;
   const { left, w, top, bottom } = CAMERA;
@@ -118,7 +99,6 @@ function inView(p: Pt, focus: Pt): boolean {
   return p.x > x + 10 && p.x < x + vw - 10 && p.y > y + 16 && p.y < y + vh - 28;
 }
 
-/** Finishes arriving in town once the letter is put away: greets the member, starts events and opens the guide for new players. */
 function finishArrival(view: ReturnType<typeof kept>, showLetter: boolean, player: Actor): void {
   void (async () => {
     await ask({ do: "welcome", cursor: guild.told() });
@@ -147,31 +127,21 @@ function finishArrival(view: ReturnType<typeof kept>, showLetter: boolean, playe
     });
   });
   changed();
-  // After the arrival letter has faded (its 400 ms), so the guide is never under it or holds keys first.
   after(showLetter ? 0.45 : 0, () => void maybeStartGuide(view, player.id));
 }
 
-/** The member's face in the corner opens what the town knows of them, and shuts it again. */
 function openProfile(): void {
   if (G.panel === "profile") closePanel();
   else openPanel("profile");
 }
 
 export interface Town extends Scene {
-  /**
-   * Begins the visit: the member walks in through the gate (or, soon after a page in the same tab
-   * went, is back where they stood), to a letter if there is one to read.
-   */
   arrive(): void;
-  /** The town's painted sky and near ferns, which a camp at the same dusk shares. */
   readonly backdrop: { sky: HTMLCanvasElement; near: HTMLCanvasElement };
-  /** Walks the member to a game's door and on through it (`toward` where it asks for something: `doorFor`). */
   goIn(id: GameId, toward?: Toward): void;
-  /** The town's own handles for looking at it from outside (`review.ts`). */
   readonly handles: TownHandles;
 }
 
-/** The town's picture: its painted sky, ground and near ferns, what stands, everybody in it, and its lights and water. */
 function townPicture(
   painted: { sky: HTMLCanvasElement; ground: HTMLCanvasElement; near: HTMLCanvasElement },
   bufs: Pick<ReturnType<typeof makeSceneBuffers>, "others" | "people">,
@@ -216,15 +186,12 @@ export async function makeTown(
   await pause();
   const standing = crabsStanding();
 
-  // ---------- who is here ----------
-
   const me = guild.me();
   const player = makeActor(me, bodyOf(me.look), TRAIL.out.x, TRAIL.out.y, true);
   player.id = member()?.id ?? "";
   player.alpha = 0;
   G.player = player;
   await pause();
-  // The town's own: drawn as themselves, each where its evening finds it.
   initFolkArt(campArt);
   const cinfy = makeFolk(folk("cinfy"), KEEPERS.counter.x, KEEPERS.counter.y);
   placeFolk(cinfy);
@@ -237,16 +204,13 @@ export async function makeTown(
     return a;
   });
 
-  // The member's own skin, if it is served.
   const skin = new Image();
   skin.addEventListener("load", () => {
     whenOutsideDoor(() => {
       try {
         player.body = bake(skin);
         refreshFace();
-      } catch {
-        // A picture the page may not read: the made-up skin stays.
-      }
+      } catch {}
     });
   });
   skin.src = me.skin;
@@ -257,25 +221,14 @@ export async function makeTown(
 
   initAbout(locate);
 
-  // ---------- going places ----------
-
-  /**
-   * A game's door the member is on the way through: walking up to it, going in (the Works' doors
-   * part and they step into the dark; at the stump the lantern burns up), or coming back out (out of
-   * the Works' doorway to its stand; up from the stump). Only `doorTo` changes it; any halt, and any
-   * change of place, ends it.
-   */
   let door: { readonly game: GameId; readonly phase: "walking" | "in" | "out" } | null = null;
-  /** The member was put somewhere without walking there since the room was last told: a jump. */
   let jumped = false;
-  /** Puts the member somewhere at once, which the room is told is a jump. */
   function putAt(x: number, y: number): void {
     player.x = x;
     player.y = y;
     jumped = true;
   }
 
-  /** The door the member is going through is now `next`: in the Works' doorway they step slowly, and its doors stand open. */
   function doorTo(next: typeof door): void {
     const was = door;
     door = next;
@@ -290,7 +243,6 @@ export async function makeTown(
     show.dest = null;
   }
 
-  /** Opens a place at once and walks the member there meanwhile: its dock button, or a card's way there. */
   function visit(id: PlaceId): void {
     openPanel(id);
     const pl = place(id);
@@ -305,7 +257,6 @@ export async function makeTown(
   }
   hooks.visit = visit;
 
-  /** Through the door: the Works' doors part and the member steps in; at the stump the lantern burns up. */
   function through(id: GameId, toward?: Toward): void {
     if (!stage.goInside(id, doorwayOf(id), toward)) {
       doorTo(null);
@@ -324,7 +275,6 @@ export async function makeTown(
     }
   }
 
-  /** Out of a game's door (`walkBack`): from the dark of the Works' doorway, or up from the town's bottom edge through the country's gate; with `snap`, the view there at once. */
   function comeOut(id: "works" | "country", snap = false): void {
     const walk = walkBack(id, THRESHOLD);
     putAt(walk.from.x, walk.from.y);
@@ -333,7 +283,6 @@ export async function makeTown(
     if (snap) stage.snap();
   }
 
-  /** Walks the member to a game's door and on through it (`toward` where it asks for something: `doorFor`). */
   function goIn(id: GameId, toward?: Toward): void {
     if (!G.home || door?.phase === "in") return;
     closeGuide(true);
@@ -362,24 +311,19 @@ export async function makeTown(
     const pl = place(id);
     halt();
     doorTo({ game: id, phase: "walking" });
-    // Already in the country's gate, walked on into it: on out through it, not back up to its stand first.
     walkTo(player, id === "country" && inGateway(player) ? { x: player.x, y: player.y } : pl.stand, () => {
       player.dir = pl.face;
       through(id, toward);
     });
   }
 
-  /** Somebody in town is touched. */
   function meet(who: Actor): void {
-    // Somebody dozing sleeps on; their card says who they are.
     if (who.dozing !== null) {
       showCard(who);
       return;
     }
-    // The member, or another player live here.
     if (meetLive(who)) return;
     hop(who);
-    // A member really here: they look round, and their card says who they are.
     if (isVisitor(who)) {
       if (!who.seat && !who.moving) face(who, player.x, player.y);
       showCard(who, aboutLine(who));
@@ -397,18 +341,13 @@ export async function makeTown(
 
   const awake = (): boolean => stage.mayAct();
 
-  // The page going (a reload, a deploy's reload) keeps where the member stands in town for the next page
-  // in this tab: not while they walk off, or go through a door.
   addEventListener("pagehide", () => {
     const now = stage.now();
     const here = placeOf(now) === "town" && (now.at === "playing" || now.at === "dawn");
     keepText(STOOD, here ? stood(player, Date.now()) : null, "tab");
   });
 
-  /** Every member in town: the member, visitors and dozers, and live players. */
   const everyone = (): Actor[] => [player, ...G.visitors, ...livePlayers()];
-  /** Everybody on top of one another drawn apart (`crowd.ts`). */
-  // A walk anybody here is sent on ends beside whoever is standing or sitting there.
   const standApart = makeApart(TOWN, () => pic.people());
 
   const doors = makeTownDoors(goIn);
@@ -437,7 +376,6 @@ export async function makeTown(
     halt,
   });
 
-  /** The member is back from a camp: they walk in through the gate, and the town's own buttons are put back. */
   function cameFromCamp(): void {
     halt();
     putAt(TRAIL.out.x, TRAIL.out.y);
@@ -450,7 +388,6 @@ export async function makeTown(
     townDock();
     setFace(openProfile);
     setHammer(null);
-    // Whoever of the town's own is nearest the gate looks up.
     const nearest = G.folk
       .filter((a) => !a.away && !a.seat && a.doing !== "asleep" && dist(a.x, a.y, TRAIL.back.x, TRAIL.back.y) < 90)
       .toSorted((a, b) => dist(a.x, a.y, TRAIL.back.x, TRAIL.back.y) - dist(b.x, b.y, TRAIL.back.x, TRAIL.back.y))[0];
@@ -487,7 +424,6 @@ export async function makeTown(
       G.t += dt;
       stepActor(player, dt);
       touch.step(dt, steer);
-      // The room hears where the member is at once, and everybody else in it is drawn where they are.
       stepPlayers(player, dt, jumped);
       jumped = false;
       stepActor(cinfy, dt);
@@ -497,7 +433,6 @@ export async function makeTown(
       standApart(dt);
       stepTown(dt, walkers);
       stepEvents();
-      // Somebody shown where they are, for a few seconds, or until they go.
       const found = show.found;
       if (found && (G.t >= found.until || found.a.away)) show.found = null;
       else if (found && found.glide === null) {
@@ -507,13 +442,10 @@ export async function makeTown(
       if (G.home) guild.step(dt);
       updateFx(dt);
 
-      // Stepping through the Works' door, in or out: into the dark and back; through the country's gate, away down the road.
       const fade = door === null || door.phase === "walking" ? null : fadeAt(door.game, player.y, THRESHOLD);
       if (fade !== null) player.alpha = fade;
-      // Out once at the Works' stand or the gate's, or up from the stump.
       const out = door?.game === "table" ? player.seat?.at !== "table" : player.path.length === 0;
       if (door?.phase === "out" && out) doorTo(null);
-      // Sitting down at the stump is sitting down to play.
       if (awake() && door === null && player.seat?.at === "table") through("table");
     },
 
@@ -545,7 +477,6 @@ export async function makeTown(
         lightTable(false);
         return;
       }
-      // Out of the dark of the doorway and back to where they stood; up through the country's gate.
       comeOut(id);
     },
 
@@ -553,10 +484,8 @@ export async function makeTown(
       halt();
       closePanel();
       closeCard();
-      // Out through the gate and up the trail beyond it; for anywhere else, night falls where the member stands.
       return to === "camp" ? [...wayTo(player, TRAIL.way), { ...TRAIL.out }] : [];
     },
-    // Night falls from about where the gate's stand is.
     nightFrom: 46,
     putAway: () => void closeGuide(true),
     putOn(_to, from) {
@@ -567,9 +496,7 @@ export async function makeTown(
     arrive() {
       const view = kept();
       const letter = compose(view.arrival, guild.news(), [notLinked(member()), worksWaiting(view.doors)]);
-      // Loaded again in this tab a little after the last page: back where they stood. Otherwise in through the gate.
       const was = stoodAt(keptText(STOOD, "tab"), Date.now());
-      // Come from the country on its own page (`?by=gate`): in by the country's gate, while the town has it.
       if (cameByGate()) comeOut("country", true);
       else if (was && !TOWN.footBlocked(was.x, was.y)) {
         putAt(was.x, was.y);

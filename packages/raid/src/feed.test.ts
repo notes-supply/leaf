@@ -1,4 +1,3 @@
-/** Feeding Greg: the command, its refusals, what Greg keeps, the bot doing it, and runs kept when Greg ate after every fight. */
 import { describe, expect, test } from "bun:test";
 
 import type { Ctx } from "@sequoia-leaf/core";
@@ -24,7 +23,6 @@ const MOST = traitNumber(CAT, "greg", "most", 1);
 const board = (at: number): Spot => ({ on: "board", at });
 const bench = (at: number): Spot => ({ on: "bench", at });
 
-/** A run planning its first room with nothing waiting to be chosen and nothing on the board. */
 function planning(seed = 1): Run {
   const run = startRun(seed, { era: LEGACY_ERA });
   run.stage = { phase: "plan", picks: [] };
@@ -37,7 +35,6 @@ function put(run: Run, spot: Spot, kind: FigureId, stars: Stars = 1, items: Item
 }
 const codeOf = (done: ReturnType<typeof feed>): string => (done.ok ? "ok" : done.code);
 const ONE = { id: "m1", name: "One" };
-/** A live table of one member and seven regulars, brought on to its first planning, and the member's run there. */
 function sittingPlanning(): { t: Sitting; run: Run } {
   const opened = command(
     openSitting({ now: 0, seed: 3, player: ONE }),
@@ -79,7 +76,6 @@ describe("feeding Greg", () => {
     expect(greg.fed).toBe(2);
     expect(run.bench[0]).toBeNull();
     expect(run.acorns).toBe(acorns);
-    // A figure's price is its cost times its copies: a two-star of one-acorn figures is 3, a five-acorn figure 5.
     put(run, bench(1), "moth", 2);
     put(run, bench(2), "hearthcat");
     expect(feed(run, bench(1), board(3)).ok && greg.fed).toBe(2 + 3 * 2);
@@ -215,14 +211,12 @@ describe("the bot", () => {
   });
 });
 
-/** A run as kept, with Greg on the board having eaten `fed` (as meals, or as a share). */
 function kept(fed: number): unknown {
   const run = planning();
   put(run, board(3), "greg", 1, [], fed);
   return JSON.parse(JSON.stringify(run));
 }
 const gregOf = (loaded: ReturnType<typeof checkRun>): number => (loaded.ok ? (loaded.run.board[3]?.fed ?? -1) : -1);
-/** What the member's Greg on the bench at a live table has eaten, read back from the text kept. */
 const benchOf = (text: string): number =>
   decodeSitting(text)?.seats.find((s) => s.who.is === "member")?.run.bench[8]?.fed ?? -1;
 
@@ -231,10 +225,8 @@ test("Greg's card and almanac say a meal is worth its price, its cost times its 
   expect(traitShort(CAT, "greg", 1)).toBe("Eats: +2% health per acorn of price, up to 40%.");
 });
 
-/** What the Greg in a run's parties has eaten: who waits in the room, then each side of the last fight. */
 const fedIn = (loaded: ReturnType<typeof checkRun>): number[] =>
   loaded.ok ? [loaded.run.foe, ...(loaded.run.last?.sides ?? [])].map((p) => p.figures[0]?.fed ?? -1) : [];
-/** What the Greg on the board the member's seat shows across the table has eaten, read back from the text kept. */
 const shownOf = (text: string): number =>
   decodeSitting(text)?.seats.find((s) => s.who.is === "member")?.shown.figures[0]?.fed ?? -1;
 

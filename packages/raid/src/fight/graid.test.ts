@@ -1,8 +1,3 @@
-/**
- * The expansion's first release in a fight, each part against its own sentence: Graid getting back
- * up in its true form, the five true forms, Rooted and the pull, Seqwawa's No GG Left Behind, and
- * Moss and Mender at 2, 3 and 4.
- */
 import { describe, expect, test } from "bun:test";
 
 import { abilityNumber, figureIn, type UnitKind } from "../content/figures.ts";
@@ -32,7 +27,6 @@ import { pull } from "./moves.ts";
 import type { Fight, FightEvent, Unit } from "./types.ts";
 
 const t = (id: TraitId, name: string, step: number): number => traitNumber(CAT, id, name, step);
-/** Our figures in the front row from column 0, against one Mud far off that only stands there. */
 function ours(...kinds: UnitKind[]): Fight {
   const f = fightOf(
     kinds.map((kind, col) => at(kind, col, 0)),
@@ -41,7 +35,6 @@ function ours(...kinds: UnitKind[]): Fight {
   stillSide(f, 1);
   return f;
 }
-/** Does something to a fight outside a step, and gives back what it said. */
 function said(f: Fight, act: () => void): FightEvent[] {
   const out: FightEvent[] = [];
   f.out = out;
@@ -49,9 +42,7 @@ function said(f: Fight, act: () => void): FightEvent[] {
   f.out = [];
   return out;
 }
-/** Brings a figure down at once. */
 const fell = (f: Fight, u: Unit): FightEvent[] => said(f, () => hurt(f, u, 1_000_000, "true", "ability", null));
-/** An enemy that stands and does nothing, but may still be pushed and pulled. */
 function idle(u: Unit): Unit {
   u.attack = 0;
   u.manaFull = 0;
@@ -77,7 +68,6 @@ describe("Graid", () => {
     const down = fell(f, worm);
     expect(only(down, "fall")[0]).toMatchObject({ id: worm.id, back: secs(t("graid", "wait", 1)) });
     expect(worm.alive).toBe(false);
-    // Down for the moment, it still counts as standing.
     expect(f.standing[0]).toBe(standing);
     expect(only(steps(f, secs(1) - 1), "rise")).toEqual([]);
     const up = only(steps(f, 1), "rise");
@@ -92,7 +82,6 @@ describe("Graid", () => {
       },
     ]);
     expect(worm.alive && worm.form === "true").toBe(true);
-    // Only the first: the Moth falls for good.
     expect(only(fell(f, moth), "fall")[0]?.back).toBeUndefined();
     expect(f.standing[0]).toBe(standing - 1);
     expect(only(steps(f, secs(2)), "rise")).toEqual([]);
@@ -106,7 +95,6 @@ describe("Graid", () => {
     const up = only(steps(f, secs(1)), "rise");
     expect(inOrder(up.map((r) => r.id))).toEqual(inOrder([worm.id, moth.id, rock.id]));
     expect(up.every((r) => r.why === "graid" && r.form === "true")).toBe(true);
-    // Once: down again, it stays down.
     expect(only(fell(f, worm), "fall")[0]?.back).toBeUndefined();
     expect(only(steps(f, secs(2)), "rise")).toEqual([]);
     expect(worm.alive).toBe(false);
@@ -147,7 +135,6 @@ describe("Graid", () => {
     const f = ours("worm", "moth");
     const worm = unitOf(f, "worm");
     fell(f, worm);
-    // Every hex taken.
     f.taken = f.taken.map((id) => (id === -1 ? 999 : id));
     expect(only(steps(f, secs(1)), "rise")).toEqual([]);
     expect(worm.alive).toBe(false);
@@ -158,19 +145,16 @@ describe("Graid", () => {
     const f = ours("worm", "moth");
     const worm = unitOf(f, "worm");
     fell(f, worm);
-    // Every hex taken but one on their half, five hexes from where it fell, across the middle line.
     const far = Array.from({ length: SEATS }, (_, cell) => cell).find((cell) => distance(worm.cell, cell) === 5) ?? -1;
     expect(far).toBeGreaterThanOrEqual(0);
     f.taken = f.taken.map((id, cell) => (cell === far ? -1 : id === -1 ? 999 : id));
     expect(only(steps(f, secs(1)), "rise")).toMatchObject([{ id: worm.id, cell: far }]);
-    // Of two free hexes, the nearer; of two as near, the one the fight would take beside it (the lower).
     const g = ours("worm", "moth");
     const w = unitOf(g, "worm");
     fell(g, w);
     const [a, b] = [neighbours(w.cell)[0] ?? -1, neighbours(w.cell)[1] ?? -1];
     g.taken = g.taken.map((id, cell) => (cell === far || cell === a || cell === b ? -1 : id === -1 ? 999 : id));
     expect(only(steps(g, secs(1)), "rise")).toMatchObject([{ id: w.id, cell: Math.min(a, b) }]);
-    // A full board: it stays down.
     const h = ours("worm", "moth");
     const x = unitOf(h, "worm");
     fell(h, x);
@@ -198,7 +182,6 @@ describe("Graid", () => {
   });
 });
 
-/** One of ours, plain or in its true form and ready to cast, against Muds that do nothing. */
 function formed(kind: UnitKind, form: "plain" | "true", foes: [number, number][]): { f: Fight; u: Unit } {
   const f = fightOf(
     [at(kind, 3, kind === "moth" ? 3 : 0)],
@@ -210,7 +193,6 @@ function formed(kind: UnitKind, form: "plain" | "true", foes: [number, number][]
   u.mana = u.manaFull;
   return { f, u };
 }
-/** The enemies an ability of `u` hurt, by id, in order. */
 const hurtBy = (events: readonly FightEvent[], u: Unit): number[] =>
   inOrder([
     ...new Set(
@@ -219,7 +201,6 @@ const hurtBy = (events: readonly FightEvent[], u: Unit): number[] =>
         .map((h) => h.id),
     ),
   ]);
-/** The Moth's first Wing Dust, plain or with its wings open, on a Mud in front and another two hexes behind it. */
 function mothLands(form: "plain" | "true"): { events: FightEvent[]; u: Unit } {
   const { f, u } = formed("moth", form, [
     [3, 0],
@@ -227,12 +208,10 @@ function mothLands(form: "plain" | "true"): { events: FightEvent[]; u: Unit } {
   ]);
   return { events: stepUntil(f, (e) => e.t === "hit" && e.by === u.id), u };
 }
-/** How many hexes the first dust laid covers. */
 const dusted = (events: FightEvent[]): number => only(events, "zone").find((z) => z.on)?.cells.length ?? 0;
 
 describe("the true forms", () => {
   test("the Whole Worm: Under And Up also hits every enemy touching where it comes up", () => {
-    // A full back row, so wherever it comes up beside the furthest it touches more than one.
     const foes = [0, 1, 2, 3, 4, 5, 6].map((col): [number, number] => [col, 3]);
     const plain = formed("worm", "plain", foes);
     expect(
@@ -269,7 +248,6 @@ describe("the true forms", () => {
     const seq = unitOf(f, "seqwawa", 1);
     expect(seq.cell).toBe(before.get(seq.id) ?? -1);
     expect(pulls.some((p) => p.id === seq.id)).toBe(false);
-    // His plain self pulls nobody.
     const g = fightOf([at("greg", 3, 0)], [at("mud", 3, 0), at("mud", 1, 2), at("mud", 5, 2)]);
     for (const o of g.units) if (o.side === 1) idle(o);
     const plain = said(g, () => cast(g, unitOf(g, "greg")));
@@ -313,12 +291,10 @@ describe("Rooted and the pull", () => {
     expect(pull(f, crab, seq)).toBe(false);
     expect(knockBack(f, seq, crab, 2)).toBe(0);
     expect(seq.cell).toBe(cell);
-    // Anyone else is pulled.
     expect(pull(f, crab, idle(unitOf(f, "mud", 1)))).toBe(true);
   });
 });
 
-/** Seqwawa behind a front row of three (and `more` in the second row), nobody hurt yet; the clock at 100. */
 function stump(...more: UnitKind[]): { f: Fight; seq: Unit; crab: Unit; ember: Unit; gnome: Unit } {
   const f = fightOf(
     [
@@ -416,7 +392,6 @@ describe("No GG Left Behind", () => {
         "rise",
       ).map((r) => r.id),
     ).toEqual([ember.id]);
-    // And the other way round.
     const other = stump();
     fell(other.f, other.ember);
     fell(other.f, other.crab);
@@ -457,11 +432,9 @@ describe("Moss and Mender at 2, 3 and 4", () => {
         ticks: secs(4),
       },
     ]);
-    // The shield is the healer's shielding in the tally, not the one it covers.
     const did = tally(events);
     expect(did.find((d) => d.id === kettle.id)?.shielded).toBe(Math.min(135 - 30, most));
     expect(did.find((d) => d.id === rock.id)?.shielded ?? 0).toBe(0);
-    // Up to 15%, shields already on it counted: more healing at full health tops it up to that, and no further.
     expect(
       only(
         said(f, () => heal(f, rock, 1000, "ability", kettle)),
@@ -474,7 +447,6 @@ describe("Moss and Mender at 2, 3 and 4", () => {
         "shield",
       ),
     ).toEqual([]);
-    // Regrowing is nobody's healing, and at Mender 3 there is no shield.
     const three = ours("mossmote", "kettle", "crab23", "rock");
     const r3 = unitOf(three, "rock");
     expect(

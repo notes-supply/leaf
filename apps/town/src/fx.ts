@@ -1,5 +1,3 @@
-/** The small reactions: sparks, leaves, dust, rings on the ground and on the water, and words that rise and fade. */
-
 import type { Emote } from "@sequoia-leaf/kit/emotes.ts";
 import { CREAM, GOLD } from "@sequoia-leaf/kit/palette.ts";
 
@@ -10,16 +8,13 @@ export interface Bit {
   y: number;
   vx: number;
   vy: number;
-  /** Pull downwards (or up, for smoke), and how quickly it slows. */
   pull: number;
   drag: number;
   life: number;
   ttl: number;
   col: string;
   size: number;
-  /** Drawn after dusk falls on the picture, so it shines. */
   glow: boolean;
-  /** Leaves flutter from side to side as they fall. */
   flutter: number;
 }
 
@@ -39,11 +34,9 @@ export interface Ring {
   ttl: number;
   r: number;
   col: string;
-  /** Rings on water lie flat. */
   flat: boolean;
 }
 
-/** An emote's picture floating up from somebody's head. */
 export interface Emoted {
   a: Actor;
   kind: Emote;
@@ -56,10 +49,9 @@ export const floaters: Floater[] = [];
 export const rings: Ring[] = [];
 export const emoted: Emoted[] = [];
 
-/** How long an emote's picture floats over somebody, in seconds. */
+// In seconds.
 export const EMOTE_FOR = 1.5;
 
-/** An emote's picture floats up from somebody's head for a moment and a half; a new one takes the place of theirs. */
 export function emoteOver(a: Actor, kind: Emote): void {
   const i = emoted.findIndex((e) => e.a === a);
   if (i >= 0) emoted.splice(i, 1);
@@ -85,7 +77,6 @@ export function bit(b: Partial<Bit> & { x: number; y: number }): void {
   });
 }
 
-/** Sparks flying out from a point. */
 export function burst(x: number, y: number, count: number, cols: readonly string[], speed = 40, glow = true): void {
   for (let i = 0; i < count; i++) {
     const a = Math.random() * Math.PI * 2;
@@ -104,7 +95,6 @@ export function burst(x: number, y: number, count: number, cols: readonly string
   }
 }
 
-/** Gold motes drifting upwards. */
 export function sparkle(x: number, y: number, count: number, spread = 8): void {
   for (let i = 0; i < count; i++)
     bit({
@@ -118,7 +108,6 @@ export function sparkle(x: number, y: number, count: number, spread = 8): void {
     });
 }
 
-/** Leaves, petals or scraps of paper, fluttering down. */
 export function flutter(x: number, y: number, count: number, cols: readonly string[], spread = 10, up = 20): void {
   for (let i = 0; i < count; i++)
     bit({
@@ -134,7 +123,6 @@ export function flutter(x: number, y: number, count: number, cols: readonly stri
     });
 }
 
-/** A soft puff of dust or smoke. */
 export function puff(x: number, y: number, count: number, col: string, rise = 8): void {
   for (let i = 0; i < count; i++)
     bit({
@@ -194,7 +182,6 @@ export function updateFx(dt: number): void {
   }
 }
 
-/** Every spark, word and ring is gone: another place is about to be shown. */
 export function clearFx(): void {
   bits.length = 0;
   floaters.length = 0;

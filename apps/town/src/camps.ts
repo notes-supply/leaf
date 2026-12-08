@@ -1,15 +1,5 @@
-/**
- * The camps there are, as Leaf lists them (`GET /v1/game/camps`), for the signpost and the strip at
- * somebody's camp: read, put in order, found by name, and the next one along; a like given or taken
- * back; and who likes the member's camp and who stayed in it this week. The page holds the list as
- * Leaf last gave it, and the order last chosen at the signpost, which "Next camp" follows too. How
- * many are at each camp now is not Leaf's list's to say: it is counted from who is about
- * (`atCamps` in `where.ts`), so that the signpost and "Who is about" always agree.
- */
-
 import { ask, isRecord } from "@sequoia-leaf/kit/net.ts";
 
-/** A camp: whose, the things set out in it, how many like it, and whether the member does. */
 export interface Camp {
   readonly id: string;
   readonly name: string;
@@ -19,25 +9,15 @@ export interface Camp {
   readonly liked: boolean;
 }
 
-/** Somebody who likes the member's camp, or stayed in it. */
 export interface Visitor {
   readonly id: string;
   readonly name: string;
   readonly guest: boolean;
 }
 
-/** The orders the signpost lists camps in, by what each is called. */
 export const ORDERS = { liked: "Most liked", set: "Most set out", here: "Most here" } as const;
 export type Order = keyof typeof ORDERS;
 
-/**
- * What the page holds: the camps as Leaf last listed them, the order last chosen, and how far its
- * word on each camp's likes goes. A list is numbered as it is asked for, and Leaf's answer to a
- * like as it comes (`asked`); a camp's likes, and whether the member likes it, are held from the
- * like answered last, unless a list was asked for after that answer (`told`). So a list asked for
- * before a like was answered (which Leaf may have read before it kept the like) does not undo it.
- * Only a list tells the rest (whose, the things set out). `version` counts every change.
- */
 const held: { camps: readonly Camp[]; order: Order; asked: number; told: Map<string, number>; version: number } = {
   camps: [],
   order: "liked",
@@ -46,23 +26,18 @@ const held: { camps: readonly Camp[]; order: Order; asked: number; told: Map<str
   version: 0,
 };
 
-/** A camp as the list asked for as `n` tells of it, with its likes as held if a like was answered since. */
 function take(c: Camp, n: number): Camp {
   const later = (held.told.get(c.id) ?? 0) > n ? held.camps.find((h) => h.id === c.id) : undefined;
   return later ? { ...c, likes: later.likes, liked: later.liked } : c;
 }
 
-/** Holds `list` as the camps: a change the page's parts follow (`campsVersion`). */
 function holdCamps(list: readonly Camp[]): void {
   held.camps = list;
   held.version += 1;
 }
 
-/** The camps as Leaf last listed them. */
 export const camps = (): readonly Camp[] => held.camps;
-/** A number that changes whenever the camps held do. */
 export const campsVersion = (): number => held.version;
-/** The order last chosen at the signpost. */
 export const order = (): Order => held.order;
 export function choose(o: Order): void {
   held.order = o;
@@ -81,7 +56,6 @@ function readCamp(v: unknown): Camp | null {
   return { id, name, guest: v.guest === true, setOut, likes, liked: v.liked === true };
 }
 
-/** The camps from `GET /v1/game/camps`, or null for anything that is not that. */
 export function readCamps(v: unknown): Camp[] | null {
   if (!isRecord(v) || !Array.isArray(v.camps)) return null;
   return v.camps.flatMap((c) => readCamp(c) ?? []);
@@ -90,11 +64,6 @@ export function readCamps(v: unknown): Camp[] | null {
 const byName = (a: Camp, b: Camp): number =>
   a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || (a.id < b.id ? -1 : 1);
 
-/**
- * Camps in an order: the most liked first, a tie going to more set out, then by name; the most set
- * out first, a tie going to more likes, then by name; or the most here now (`here`, by the owner's
- * id), a tie going to more likes, then as the list has them.
- */
 export function inOrder(list: readonly Camp[], o: Order, here: ReadonlyMap<string, number>): Camp[] {
   const at = (c: Camp): number => here.get(c.id) ?? 0;
   if (o === "here") return list.toSorted((a, b) => at(b) - at(a) || b.likes - a.likes);
@@ -105,26 +74,17 @@ export function inOrder(list: readonly Camp[], o: Order, here: ReadonlyMap<strin
   );
 }
 
-/**
- * The camps in an order worked out before (`ids`), so that rows do not move while somebody reads
- * them: each still listed where it was, and any new to the list after them, as `list` has them.
- */
 export function heldOrder(ids: readonly string[], list: readonly Camp[]): Camp[] {
   const byId = new Map(list.map((c) => [c.id, c]));
   const was = new Set(ids);
   return [...ids.flatMap((id) => byId.get(id) ?? []), ...list.filter((c) => !was.has(c.id))];
 }
 
-/** The camps whose owner's name has `words` in it, in any case; all of them for no words. */
 export function named(list: readonly Camp[], words: string): Camp[] {
   const w = words.trim().toLowerCase();
   return w === "" ? [...list] : list.filter((c) => c.name.toLowerCase().includes(w));
 }
 
-/**
- * The camp after `at` in an order (with how many are at each, `here`), never the member's own (`me`)
- * or `at` itself, from the first again after the last; null for none.
- */
 export function nextAfter(
   list: readonly Camp[],
   o: Order,
@@ -138,7 +98,6 @@ export function nextAfter(
   return next === undefined || next.id === at ? null : next;
 }
 
-/** Asks Leaf for the camps, and holds them; null when Leaf did not answer with them. */
 export async function fetchCamps(): Promise<readonly Camp[] | null> {
   const n = ++held.asked;
   const a = await ask("/v1/game/camps");
@@ -147,7 +106,6 @@ export async function fetchCamps(): Promise<readonly Camp[] | null> {
   return read && held.camps;
 }
 
-/** Gives (`on`) or takes back the member's like of `id`'s camp: the camp as Leaf answers, or what Leaf said, or null for no answer. */
 export async function like(id: string, on: boolean): Promise<Camp | string | null> {
   const a = await ask(`/v1/game/camps/${encodeURIComponent(id)}/like`, { method: on ? "PUT" : "DELETE" });
   const body = isRecord(a.body) ? a.body : {};
@@ -176,7 +134,6 @@ function readVisitors(v: unknown): Visitor[] {
   });
 }
 
-/** Who likes the member's camp, newest first, and who stayed in it this week; null when Leaf did not answer. */
 export async function visitors(): Promise<{ likes: Visitor[]; stays: Visitor[] } | null> {
   const a = await ask("/v1/game/camps/visitors");
   if (a.status !== 200 || !isRecord(a.body)) return null;

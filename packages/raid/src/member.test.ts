@@ -1,9 +1,3 @@
-/**
- * A banner's member as a figure of the raid: until `gaz-stall`, never on the main way, whatever a
- * member has pulled; from it, while its banner is open, one of everyone's figures at five acorns,
- * with no level. Sold, levelled and merged with the member's own figures only to whoever pulled it; and its ability,
- * against its own sentence, at each era's numbers.
- */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
@@ -46,15 +40,12 @@ import {
 import { onTrail } from "./way.ts";
 import { readView } from "./wire.ts";
 
-/** Every headliner of the banners open in the tests' catalogue: the first banner's member. */
 const HEADLINERS = CAT.banners.map((b) => b.headliner);
 
 const UNIT = "banner-1";
-/** What the pulls award a member who has pulled the first banner's member four times, and Greg once. */
 const HAS = ["pull:headliner:banner-1", ...[2, 3, 4].map((n) => `copies:headliner:banner-1:${n}`), "pull:figure:greg"];
 
 const ctx = (awards: readonly string[] = [], seed = 5): Ctx => ({
-  // During the first banner, in the tests' era (`CAT`): before Groot Night brings anyone.
   now: Date.UTC(2026, 10, 27, 12),
   player: { id: "10000000-0000-0000-0000-000000000001", guest: false },
   seed,
@@ -62,7 +53,6 @@ const ctx = (awards: readonly string[] = [], seed = 5): Ctx => ({
   awards: [...awards],
   postcards: {},
 });
-/** A table that has set out, by the main way or with the member's own figures, holding these awards. */
 function setOut(awards: readonly string[], own: boolean): Run {
   const done = RAID.apply(RAID.create(ctx()), own ? { do: "start", trail: 0, own } : { do: "start", trail: 0 }, {
     ...ctx(awards),
@@ -71,7 +61,6 @@ function setOut(awards: readonly string[], own: boolean): Run {
   if (!run) throw new Error("did not set out");
   return run;
 }
-/** Everyone the stall offers over many rustles at the top level. */
 function offered(run: Run): Map<FigureId, number> {
   expect(choose(run, 0).ok).toBe(true);
   run.level = MAX_LEVEL;
@@ -83,7 +72,6 @@ function offered(run: Run): Map<FigureId, number> {
   }
   return seen;
 }
-/** A board with a banner's member on it, as Leaf hands another member's over. */
 const boardWith = (kind: FigureId): Met => ({
   player: "10000000-0000-0000-0000-000000000002",
   name: "Quillfeather",
@@ -114,8 +102,6 @@ describe("the twenty-eight", () => {
   });
   test("a banner's member is nobody in particular: its name is what any guild member is, or its banner's title; a set headliner is named by the set", () => {
     for (const id of HEADLINERS) expect(figureIn(CAT, id).name).toBe("A guild member");
-    // Every banner's, with every release open: a banner that shows its member by name is "A guild
-    // member" in the rules; one that shows a title has that title, and the member's skin, never their name.
     const every = catalogAt(LAST_ERA);
     expect(BANNERS.map((b) => [b.id, b.shows, figureIn(every, b.headliner).name])).toEqual([
       ["banner-1", "name", "A guild member"],
@@ -123,7 +109,6 @@ describe("the twenty-eight", () => {
       ["penguin-month", "title", "Yule"],
       ["up-the-tree", "title", "Leetanns"],
     ]);
-    // A member's figure is drawn from their skin; the set's own (Yule) is no member's.
     for (const b of BANNERS) expect([b.id, isMemberId(b.headliner)]).toEqual([b.id, b.look === "skin"]);
   });
 });
@@ -132,7 +117,6 @@ describe("the main way before gaz-stall, whatever a member has pulled", () => {
   test("is told nothing of the roster, and its stall never offers a banner's member", () => {
     const run = setOut(HAS, false);
     expect(run.way).toEqual(onTrail(0));
-    // A run kept at the era before, as Leaf has it until its next command.
     run.era = LEGACY_ERA;
     const seen = offered(run);
     expect([...seen.keys()].filter(isMemberId)).toEqual([]);
@@ -161,12 +145,10 @@ describe("the main way before gaz-stall, whatever a member has pulled", () => {
     for (let seed = 1; seed <= 40; seed++) {
       expect(opposition(CAT, seed, 2, 0, met)).toEqual(opposition(CAT, seed, 2, 0));
     }
-    // The same board without the member is met, so it is the member that keeps it out.
     expect(boardMet(CAT, boardWith("greg"))?.by).toBe(met.player);
   });
 });
 
-/** The catalogue of `gaz-stall`, while the first banner is open: its headliner is everyone's. */
 const GAZ = catalogAt(eraOf("gaz-stall"));
 
 describe("the main way while the first banner is open, whatever a member has pulled", () => {
@@ -196,7 +178,6 @@ describe("the main way while the first banner is open, whatever a member has pul
   });
   test("a live table's carousel has one among its five-acorn figures", () => {
     const player = { id: "10000000-0000-0000-0000-000000000003", name: "A member" };
-    // While the first banner is open: gaz-stall's era.
     const now = Date.UTC(2026, 11, 1);
     const rings = Array.from({ length: 40 }, (_, seed) => {
       const started = command(openSitting({ now, seed, player }), { do: "start" }, { now, seed: seed + 1, player });
@@ -269,7 +250,6 @@ describe("a run with the member's own figures", () => {
       n === 1 ? "pull:headliner:banner-1" : `copies:headliner:banner-1:${n}`,
     );
     expect(rosterOf(many)).toEqual({ [UNIT]: 6 });
-    // Only a banner's own prize is its member: nothing else names one.
     expect(rosterOf(["pull:figure:banner-1", "pull:headliner:greg", "copies:headliner:banner-9:2"])).toEqual({});
     const run = setOut(HAS, true);
     run.board[3] = { id: run.nextId++, kind: UNIT, stars: 1, items: [], fed: 0, fights: 0 };
@@ -299,7 +279,6 @@ describe("a run with the member's own figures", () => {
     expect(piece.items).toEqual(["stewpot"]);
     const traits = traitStates(CAT, [piece]).map((t) => t.trait);
     expect(traits.toSorted()).toEqual(["feather", "sage"]);
-    // With one more Sage on the board the calling switches on, the member counted.
     run.board[9] = { id: run.nextId++, kind: "moth", stars: 1, items: [], fed: 0, fights: 0 };
     expect(
       traitStates(
@@ -354,13 +333,10 @@ describe("a table kept in a run with a banner's member", () => {
   });
 });
 
-// ---------- its ability ----------
-
 const n = (name: string, stars: Stars): number => abilityNumber(CAT, UNIT, name, stars);
 const HOME = cellAt(3, 4);
 const FAR = cellAt(0, 7);
 
-/** The member at home with its mana full, friends where they are put, and still enemies, each having taken and dealt so much. */
 function scene(
   stars: Stars,
   foes: readonly (readonly [cell: number, taken: number, dealt?: number])[],
@@ -371,7 +347,6 @@ function scene(
     foes.map(([cell]) => onCell("mud", 1, cell)),
   );
   for (const o of f.units) if (o.side === 1 || o.kind !== UNIT) still(o, 5000);
-  // In the order they were given, whatever order the fight seats them in.
   const across = foes.flatMap(([cell, taken, dealt]) => {
     const o = f.units.find((x) => x.side === 1 && x.cell === cell);
     return o ? [Object.assign(o, { taken, dealt: dealt ?? 0 })] : [];
@@ -380,7 +355,6 @@ function scene(
   u.attack = 0;
   return { f, u: ready(u), across };
 }
-/** What the member's ability did to each enemy, by id: the damage it was sent with. */
 const blasted = (events: readonly FightEvent[], by: number): number[][] =>
   only(events, "hit")
     .filter((e) => e.by === by && e.source === "ability")
@@ -402,7 +376,6 @@ describe("I heard you weren't graiding.", () => {
       if (!far || !caught || !beside || !tank) throw new Error("four enemies");
       expect(distance(caught.cell, beside.cell)).toBe(1);
       expect([far, tank].map((o) => distance(caught.cell, o.cell) > 1)).toEqual([true, true]);
-      // The one in front of it has dealt nothing, and has taken the most: it is left alone.
       expect(distance(u.cell, tank.cell)).toBe(1);
       const first = steps(f, 1);
       const cast = only(first, "cast")[0];
@@ -414,7 +387,6 @@ describe("I heard you weren't graiding.", () => {
       ]);
       const stunned = only(first, "status").filter((e) => e.status === "stun" && e.on);
       expect(stunned.map((e) => [e.id, e.ticks, e.by])).toEqual([[caught.id, Math.round(n("stun", stars) * HZ), u.id]]);
-      // Nothing lands until the second is up.
       const waiting = steps(f, HZ - 1);
       expect(blasted([...first, ...waiting], u.id)).toEqual([]);
       const landed = steps(f, 1);

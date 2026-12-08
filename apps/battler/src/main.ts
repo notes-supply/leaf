@@ -1,13 +1,3 @@
-/**
- * The Little Raid: the guild's board-and-shop auto battler, played with carved figures on a hex
- * board cut into a great stump at the edge of Guild Town.
- *
- * This file only puts the parts together: the rules are `@sequoia-leaf/raid`, the table and
- * everything on it is in `screen/`. The table is Leaf's: the page opens it from the guild's server
- * and sends every move there as a command. Inside the town it says when it is ready, and sends news
- * worth a line in the town's feed. In a Discord call it sits the player at the call's table at once,
- * and says the table's state in one line when Discord shows the call small (`screen/call/`).
- */
 import { nameOf } from "@sequoia-leaf/figures/sprites.ts";
 import { openLeaf } from "@sequoia-leaf/kit/call.ts";
 import { refresh, settle } from "@sequoia-leaf/kit/card.ts";
@@ -65,37 +55,28 @@ import { placeRack } from "./screen/ui/rackfold.ts";
 import { placeRule, ruleSign, sayShifted } from "./screen/ui/rulecards.ts";
 import { buildTable, placeFoe, renderTable, stepTable, toast, wakeChip } from "./screen/ui/table.ts";
 
-/** What the page says where no Leaf answers: the table is the guild's server's. */
 const NEEDS_LEAF = "The table needs the guild's server.";
 
-/** In a call: the call's table, sat at (or opened) at once, and its line for Discord's small picture. */
 function openCall(tables: Scope): void {
   if (!LAUNCH) return;
   openCallLine(tables);
   void joinCall(LAUNCH.instance);
 }
 
-/**
- * The town is closing the table: it says where the member is from here, so the table says nothing
- * more of it (in case it would come after); and a pick in hand is put down.
- */
 function closing(): void {
   here(null);
   unpick();
 }
 
-/** Whether the front page is up, and drawing it again if it is: for the live tables. */
 const frontUp = (): boolean => pageUp() === "front";
 function redrawFront(): void {
   if (frontUp()) renderPages(true);
 }
 
-/** Sets out from the front page, which goes once Leaf has laid the run out: on a trail, or on an endless run. */
 async function setOutOn(way: Way): Promise<void> {
   if (await startOn(way)) showPage(null);
 }
 
-/** The member's first three-star figure ever is worth a line in the town. */
 function tellFirstThreeStars(notes: readonly RaidNote[]): void {
   for (const note of notes) {
     const first = S.almanac.threeStars.length === 0 && S.run?.seen.threeStars.length === 1;
@@ -107,7 +88,6 @@ function tellFirstThreeStars(notes: readonly RaidNote[]): void {
       });
   }
 }
-/** What the stage asks of the table each frame: its moving parts, its words, and the looks it is dressed in. */
 const STAGE: stage.Hooks = {
   step(dt) {
     stepFx(dt);
@@ -126,14 +106,12 @@ const STAGE: stage.Hooks = {
     placeRack(S.run);
     placeRule();
     placeSheet();
-    // The stall growing or shrinking lays the page out again too: a card stays beside its thing.
     settle();
     renderNudge();
   },
   looks: () => S.looks,
 };
 
-/** Wires table note, change, refusal, hold, and trait callbacks once during boot. */
 function wireTableEvents(): void {
   onNotes((notes) => {
     hearNotes(notes);
@@ -146,14 +124,12 @@ function wireTableEvents(): void {
     renderPicks();
     renderPages();
     renderNudge();
-    // The card that is up says again what its thing is now (and goes, if the thing has gone).
     refresh();
   });
   onRefused((why) => {
     snd.no();
     toast(why);
   });
-  // A tap or a drag while Leaf answers a rustle, a pick, setting out or the takings does nothing, and says so.
   onHeld(() => snd.no());
   onTraitWoke((trait) => wakeChip(trait));
 }
@@ -161,7 +137,6 @@ function wireTableEvents(): void {
 async function boot(): Promise<void> {
   readMirrors();
   await fontsReady();
-  // Who the member is, and then the table as Leaf has it. Without Leaf there is no table.
   const where = await openLeaf("battler");
   if (where === null) return;
   if (where.mode === "shut") {
@@ -182,7 +157,6 @@ async function boot(): Promise<void> {
   const menu = startSettings(life, lookBack);
   registerCards();
   registerFought();
-  // Who each banner's people are: their figures are nobody yet until Leaf has said, and as each banner opens.
   meetMember();
   onCarry(carryOn, lookBack);
   buildTable({
@@ -198,7 +172,6 @@ async function boot(): Promise<void> {
     lastFight: lookBack,
     traitOn,
   });
-  // The Wilds' rule, while it holds: one line over the table.
   document.body.append(ruleSign());
   await nextTick(life);
 
@@ -219,7 +192,6 @@ async function boot(): Promise<void> {
     gear: () => menu.gear(),
   });
   document.getElementById("modal")?.addEventListener("click", pagesClick);
-  // The live tables: the member's own, if they sit at one, and the Versus card's.
   openLive(life, { closePages: () => pageOver() && showPage(null), redrawFront, frontUp });
   openTables(life, { id: where.me.id, name: where.me.name }, redrawFront);
   openCall(life);
@@ -230,7 +202,6 @@ async function boot(): Promise<void> {
   openLight();
   await nextTick(life);
 
-  // A run in progress is offered again on the front page; nothing starts by itself.
   renderTable();
   renderPicks();
   await nextTick(life);
@@ -246,10 +217,8 @@ async function boot(): Promise<void> {
     if (msg.town === "closing") closing();
   });
   here("table");
-  // In the town, the town says when the member's Leaf changes; opened on its own, the table listens itself.
   keepLeaf();
   tell({ town: "ready" });
 }
 
-/** The table, opened and ready: what the tours' page (`review/index.html`) waits for before it opens its handle. */
 export const booted: Promise<void> = boot();

@@ -1,13 +1,3 @@
-/**
- * The doors into the games. A game is a page of its own; going through its door puts that page in
- * a frame over the whole town. The frame opens out of the spot the view closed in on, and closes
- * back into it. The game says `ready` when it has drawn, `leave` to come back (and on to somebody's
- * camp, if it names one), and `news` for a line in the town's feed; the town says `closing` before
- * it puts the game away, and `leaf` each time the guild's ledger gives the member a new Leaf while
- * the game is open. A game that does not say `ready` (not built, not served) gets a note and a way
- * back instead of an empty frame; one that says it late opens over the note.
- */
-
 import { openOutside } from "@sequoia-leaf/kit/call.ts";
 import { close as closeCard } from "@sequoia-leaf/kit/card.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
@@ -23,40 +13,27 @@ import { type Game, READY_WAIT } from "./games.ts";
 import type { Tone } from "./guild.ts";
 
 export interface Visit {
-  /** The view has closed in: from now the frame (or the note) may show, opening out of `at`. */
   arrived(at: Pt): void;
-  /** Put the game away now, as if it had asked to leave. */
   leave(): void;
-  /** Where things stand, for looking at from outside. */
   state(): "knocking" | "inside" | "shut" | "leaving";
 }
 
 export interface Asks {
-  /** A line for the town's feed. */
   news(text: string, tone: Tone): void;
-  /**
-   * The game has been put away: the town may carry on (with `camp`, on to that player's camp; `by`
-   * "gate", in by the town's gate from the country, as the game asked).
-   */
   back(camp?: string, by?: "gate"): void;
 }
 
-/** How long the game has to save after it is told the town is closing it, in milliseconds. */
+// In milliseconds.
 const SAVING = 140;
 const OPENING = 460;
 const CLOSING = 320;
 
 const clip = (r: number, at: Pt): string => `circle(${r}px at ${Math.round(at.x)}px ${Math.round(at.y)}px)`;
 
-/** A circle on the page big enough to cover it from a point. */
 function reach(at: Pt): number {
   return Math.ceil(Math.hypot(Math.max(at.x, window.innerWidth - at.x), Math.max(at.y, window.innerHeight - at.y)));
 }
 
-/**
- * Empties the door. The game's frame had the focus and takes it with it, so the town takes it back:
- * without it the town would rest as if the member had gone (`pace.ts`) until their next press.
- */
 function shutDoor(root: HTMLElement): void {
   root.replaceChildren();
   root.hidden = true;
@@ -64,22 +41,15 @@ function shutDoor(root: HTMLElement): void {
   window.focus();
 }
 
-/**
- * What a game says that is not about its door: Leaf's word on the purse, an address to open outside
- * Discord (in a call), or a line for the feed.
- */
 function heardInside(msg: Exclude<ToTown, { town: "ready" | "leave" }>, asks: Asks): void {
   if (msg.town === "purse") fromLeaf(msg.purse);
   else if (msg.town === "open") void openOutside(msg.url);
   else asks.news(msg.text, msg.tone ?? "gold");
 }
 
-/** Begins going into a game. The frame starts loading at once, out of sight, while the view closes in. */
 export function goIn(game: Game, asks: Asks): Visit {
-  // A card pinned in town would sit over the game, out of reach of its keys and taps.
   closeCard();
   const root = must(document.getElementById("door"), "door");
-  // In a Discord call the game's page carries the launch (`withLaunch`), as every page of Leaf in the call does.
   const frame = el("iframe", "door-frame", { title: game.name, src: withLaunch(game.url, location.href) });
   const sign = el("div", "door-sign k-over", { text: "Knocking..." });
   root.replaceChildren(frame, sign);
@@ -89,17 +59,13 @@ export function goIn(game: Game, asks: Asks): Visit {
 
   let state: ReturnType<Visit["state"]> = "knocking";
   let ready = false;
-  /** It will not open: its page is not there, or it has had long enough to say it is ready. */
   let hopeless = false;
   let spot: Pt | null = null;
   let waited = 0;
   let signIn = 0;
-  /** How the game asked to leave: on to a camp, or in by the town's gate, if either. */
   let left: Extract<ToTown, { town: "leave" }> = { town: "leave" };
 
   function open(): void {
-    // A game that was slow to say it is ready (on the guild's server it fetches the member's saves
-    // first) still opens, even after the note has gone up.
     if ((state !== "knocking" && state !== "shut") || !spot || !ready) return;
     state = "inside";
     window.clearTimeout(waited);
@@ -115,7 +81,6 @@ export function goIn(game: Game, asks: Asks): Visit {
     frame.focus();
   }
 
-  /** The note for a game that will not open: what is wrong, kindly, and the way back. */
   function shut(): void {
     hopeless = true;
     if (state !== "knocking" || !spot || ready) return;
@@ -166,8 +131,6 @@ export function goIn(game: Game, asks: Asks): Visit {
     }, SAVING);
   }
 
-  // The game and the town each say Leaf's newest word on the member's balances to the other, as
-  // each hears it (the town from the member's news and its own answers, the game from its answers).
   const purse = passPurse((word) => {
     toGame(frame, { town: "purse", purse: word });
   });
@@ -182,7 +145,6 @@ export function goIn(game: Game, asks: Asks): Visit {
     } else heardInside(msg, asks);
   });
 
-  // A page that is not there will never say it is ready: no need to stand at the door waiting.
   void fetch(game.url, { method: "HEAD" }).then((res) => (res.ok ? null : shut()), shut);
   waited = window.setTimeout(shut, READY_WAIT);
 

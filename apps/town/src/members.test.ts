@@ -10,7 +10,6 @@ import { nameMembers } from "./members.ts";
 const was = thingOf("member-banner-1")?.name;
 
 beforeAll(() => {
-  // No page here: a blank canvas, and a skin that never loads.
   blankCanvas();
 });
 
@@ -28,15 +27,12 @@ test("a banner's member is called by their name alone once Leaf says who, and dr
   );
   const stood: string[] = [];
   const art = { stand: (id: string): number => stood.push(id) };
-  // Nobody yet: drawn as nobody, and named as no more than is known; Groot Night's by its title.
   nameMembers(art, store);
   expect([thingOf("member-banner-1")?.name, thingOf("member-groot-night")?.name, stood]).toEqual([
     "A guild member",
     "Commodore",
     ["member-banner-1", "member-groot-night"],
   ]);
-  // Leaf says who: their name and nothing else, drawn again as them; their skin is asked for by their id.
-  // Groot Night's member is drawn as them and keeps the title: never their name.
   store.see(["banner-1", "groot-night"]);
   answers.shift()?.({
     status: 200,

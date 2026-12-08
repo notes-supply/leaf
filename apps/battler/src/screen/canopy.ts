@@ -1,14 +1,3 @@
-/**
- * The Canopy origin on the table: its figures start the fight up the tree, where nothing reaches
- * them (hidden from the fight's first step). For as long as they are up, a branch lies across over
- * their party, the width of the board, with each of them along it, evenly spaced in the order of
- * their seats: sitting on it, as red pandas do, and Flop hanging under it by its tail. As each
- * comes down (its `hidden` ends) it jumps down onto its seat with a thump, and a leaf comes down
- * after it.
- *
- * Who is up the tree is whoever is hidden as the fight opens: nothing else hides anyone before the
- * first step. All of it belongs to the fight on show.
- */
 import { drawFigure, framesOf } from "@sequoia-leaf/figures/sprites.ts";
 import { BARK, GREEN, INK, LEAF } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
@@ -23,20 +12,17 @@ import type { Actor } from "./motion.ts";
 import { snd } from "./sounds.ts";
 import { V } from "./stage.ts";
 
-/** Who of the fight on show started it up the tree, and who of them has come down. */
 const UP: { fight: Fight | null; all: readonly number[]; down: Set<number> } = {
   fight: null,
   all: [],
   down: new Set(),
 };
 
-/** Steps a figure takes to jump down from the branch to its seat, and how high it goes on the way. */
 const DROP = 6;
 const ARC = 6;
-/** How far over the highest of their seats the branch lies, in pixels, and how far past the board's edge hexes it reaches. */
+// In pixels.
 const OVER = 12;
 const PAST = 6;
-/** Flop hangs under it by its tail; everyone else sits on it. */
 const BY_TAIL = new Set(["flop"]);
 
 function upTree(): typeof UP {
@@ -49,14 +35,12 @@ function upTree(): typeof UP {
   return UP;
 }
 
-/** Whether a figure is up the tree now: it started there and has not come down. */
 export const hanging = (a: Actor): boolean => {
   const f = fightNow();
   const up = upTree();
   return f !== null && up.all.includes(a.unit.id) && !up.down.has(a.unit.id) && a.unit.alive;
 };
 
-/** A side's branch: the board's width over its highest seat, at `y` from the board's corner, from `x0` to `x1`. */
 function branchOf(side: Side): { x0: number; x1: number; y: number } {
   const ids = upTree().all.flatMap((id) => {
     const a = FV.actors[id];
@@ -68,7 +52,6 @@ function branchOf(side: Side): { x0: number; x1: number; y: number } {
   return { x0: Math.min(...ends) - PAST, x1: Math.max(...ends) + PAST, y: top - OVER };
 }
 
-/** Where on its side's branch a figure is: evenly along it, in the order of their seats from our left. */
 function perchOf(a: Actor): Pt {
   const side = a.unit.side;
   const mine = upTree()
@@ -82,7 +65,6 @@ function perchOf(a: Actor): Pt {
   return { x: Math.round(b.x0 + ((b.x1 - b.x0) * (i + 1)) / (mine.length + 1)), y: b.y };
 }
 
-/** Comes down out of the tree onto its seat at step `at`: a jump, a thump, and a leaf after it. Gives back whether it was up there. */
 export function droppedDown(a: Actor, at: number): boolean {
   if (!hanging(a)) return false;
   const from = perchOf(a);
@@ -103,7 +85,6 @@ export function droppedDown(a: Actor, at: number): boolean {
   return true;
 }
 
-/** A branch from `x0` to `x1` at `y`: bark with a darker underside, a few leaves along its top, a knot here and there. */
 function branch(g: Ctx, x0: number, x1: number, y: number): void {
   R(g, x0 - 1, y - 1, x1 - x0 + 2, 5, INK);
   R(g, x0, y, x1 - x0, 2, BARK[3]);
@@ -114,7 +95,6 @@ function branch(g: Ctx, x0: number, x1: number, y: number): void {
   }
 }
 
-/** Each side's branch with whoever is up it, over everyone standing on the table. */
 export function drawCanopy(g: Ctx): void {
   if (!fightNow()) return;
   for (const side of [0, 1] as const) {
@@ -128,7 +108,6 @@ export function drawCanopy(g: Ctx): void {
       const p = perchOf(a);
       const x = Math.round(V.bx + p.x);
       if (BY_TAIL.has(a.unit.kind)) {
-        // Upside down, its tail round the branch: the picture flipped about the branch's underside.
         const tall = framesOf(a.unit.kind).tall;
         g.save();
         g.translate(0, 2 * (y + 3) + tall);

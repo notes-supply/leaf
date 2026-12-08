@@ -1,13 +1,5 @@
 import { PAL } from "@sequoia-leaf/figures/pal.ts";
 import { drawStanding, withCpuFigures } from "@sequoia-leaf/figures/sprites.ts";
-/**
- * The table, painted once for the size of the window and kept: the top of the great stump with its
- * rings, the clearing and the far trunks behind it, the cloth, the bench along its near edge, the
- * lantern posts, moss and ferns at its rim, and dusk over all of it with the lanterns' light cut
- * out. The two halves of the board are pictures of their own, because the far one slides.
- *
- * It is the stump the town shows from outside, seen close: the same wood, moss and lanterns.
- */
 import { BARK, CREAM, GOLD, GREEN, INK, SKY, STONE } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, ell, outlined, paint, R } from "@sequoia-leaf/kit/pix.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
@@ -37,7 +29,6 @@ import { paintTableBase, paintTableBaseSliced, paintTrunkFast, topDistAt } from 
 export const at = (ramp: readonly string[], i: number): string =>
   ramp[clamp(Math.round(i), 0, ramp.length - 1)] ?? "#000000";
 
-/** Where the table sits in the picture: the picture's size, and the board's top-left corner in it. */
 export interface Place {
   w: number;
   h: number;
@@ -45,22 +36,18 @@ export interface Place {
   by: number;
 }
 
-/** The middle of the stump's top, and how far it reaches. */
 export const stumpOf = (p: Place): { cx: number; cy: number; rx: number; ry: number } => ({
   cx: p.bx + BOARD_W / 2,
   cy: p.by + 71,
   rx: 122,
   ry: 89,
 });
-/** Where the far rim of the stump is, straight across from the member. */
 export const rimTop = (p: Place): number => stumpOf(p).cy - stumpOf(p).ry;
-/** How far down the stump's far edge is at a distance to one side of its middle. */
 function edgeY(p: Place, dx: number): number {
   const { cy, rx, ry } = stumpOf(p);
   const u = Math.min(0.999, Math.abs(dx) / rx);
   return cy - (1 - u ** 2.5) ** (1 / 2.5) * ry;
 }
-/** The two lantern posts: where each stands, just behind the stump's edge, and which way its arm reaches. */
 export function postsOf(p: Place): { x: number; foot: number; side: 1 | -1 }[] {
   const { cx } = stumpOf(p);
   const dx = Math.min(110, Math.floor(p.w / 2) - 12);
@@ -70,18 +57,11 @@ export function postsOf(p: Place): { x: number; foot: number; side: 1 | -1 }[] {
     { x: cx + dx, foot, side: -1 },
   ];
 }
-/** Where each lantern hangs: the flame itself. */
 export const lampsOf = (p: Place): { x: number; y: number }[] =>
   postsOf(p).map((post) => ({ x: post.x + post.side * 9, y: post.foot - 27 }));
 
-// ---------- the two halves of the board ----------
-
 export const HALF_H = (HOME_ROWS - 1) * ROW + HEX_H;
 
-/**
- * One half of the board as a picture `BOARD_W` wide, each hex cut into it in `tones`, with the
- * half's outer edge round it. The near half's top row is the member's front line.
- */
 export function paintHalf(far: boolean, tones: HexTones): HTMLCanvasElement {
   const { c, g } = makeCanvas(BOARD_W, HALF_H);
   const first = far ? 0 : HOME_ROWS * COLS;
@@ -93,9 +73,6 @@ export function paintHalf(far: boolean, tones: HexTones): HTMLCanvasElement {
   return outlined(c, tones.edge);
 }
 
-// ---------- small things at the table's edge ----------
-
-/** A fern: fronds arching out from one foot, each with its rows of leaflets (as in the town). */
 function drawFern(g: Ctx, bx: number, by: number, size: number, cols: readonly string[], seed: number): void {
   const n = 5 + Math.floor(hash(seed, 1, 81) * 3);
   for (let i = 0; i < n; i++) {
@@ -142,7 +119,6 @@ function flowerPics(): readonly HTMLCanvasElement[] {
   return floraCache.flowers;
 }
 
-/** A log to sit on, lying across. */
 function drawLog(g: Ctx, x: number, y: number, w: number): void {
   const { c, g: lg } = makeCanvas(w, 11);
   R(lg, 2, 5, w - 3, 5, BARK[2]);
@@ -159,9 +135,7 @@ function drawLog(g: Ctx, x: number, y: number, w: number): void {
   g.drawImage(pic, Math.round(x - w / 2) - 1, y - 12);
 }
 
-/** The four tones a lantern's post is made of, darkest first. */
 export type PostTones = readonly [string, string, string, string, ...string[]];
-/** A lantern post with its arm reaching `side` (1 right, -1 left), and whichever lantern is hung. */
 export function drawPost(
   g: Ctx,
   x: number,
@@ -225,23 +199,19 @@ const radials: {
   hole: HTMLCanvasElement | null;
   warmCpu: HTMLCanvasElement | null;
 } = { hole: null, warmCpu: null };
-/** The heart of the warm glow: what the lanterns' light adds where it is strongest. */
 export const WARM = [255, 196, 120] as const;
 const WARM_STOPS = [
   [0, `rgba(${WARM.join(",")},1)`],
   [0.4, "rgba(255,160,90,0.5)"],
   [1, "rgba(255,140,80,0)"],
 ] as const;
-/** A soft warm glow, mirrored through `gpuPic` when mirrors are enabled and plain CPU otherwise. */
 export function warmGlow(): HTMLCanvasElement {
   return gpuPic(warmGlowCpu());
 }
-/** CPU-placed warm glow for baking into CPU static table/hall/swatch canvases without GPU readbacks. */
 export function warmGlowCpu(): HTMLCanvasElement {
   radials.warmCpu ??= radial(WARM_STOPS);
   return radials.warmCpu;
 }
-/** A soft hole, for cutting light out of the dark laid over the picture. */
 export function lightHole(): HTMLCanvasElement {
   radials.hole ??= radial([
     [0, "rgba(0,0,0,1)"],
@@ -251,18 +221,8 @@ export function lightHole(): HTMLCanvasElement {
   ]);
   return radials.hole;
 }
-/** Drops any GPU-placed warm glow cache after a canvas context loss (handled via `resetGpuMirrors`). */
-export function dropTableArtGpu(): void {
-  // Warm glow is mirrored through `gpuPic(warmGlowCpu())` and dropped by `resetGpuMirrors()`.
-}
+export function dropTableArtGpu(): void {}
 
-// ---------- the whole table ----------
-
-/**
- * The cloth under the board, if there is one: its colour at a pixel, or null where it does not reach.
- * Its edge, a trim two pixels in, and its ground: a little nap and a fold where it has been kept, or
- * the gingham's checks of four.
- */
 export function clothAt(cloth: ClothId, x: number, y: number, p: Place): string | null {
   if (cloth === "bare") return null;
   const x0 = p.bx - 9;
@@ -287,7 +247,6 @@ export function clothAt(cloth: ClothId, x: number, y: number, p: Place): string 
   return t.ground;
 }
 
-/** The bench: a plank along the near edge with nine hollows cut in it. */
 export function drawBench(g: Ctx, p: Place): void {
   const px = p.bx + BENCH_X - 4;
   const py = p.by + BENCH_Y - 2;
@@ -328,7 +287,6 @@ function finishTable(
   if (!g) return c;
   g.imageSmoothingEnabled = false;
 
-  // Moss creeping over the rim, heaviest on the shaded side.
   for (let i = 0; i < 260; i++) {
     const a = hash(i, 1, 520) * Math.PI * 2;
     const heavy = Math.cos(a - 0.6) > 0.2 ? 1 : 0.45;
@@ -417,7 +375,6 @@ function finishTable(
   return c;
 }
 
-/** The table and everything round it that never moves, lit, for a window this size. */
 export function paintTable(p: Place, cloth: ClothId, lantern: LanternId): HTMLCanvasElement {
   const { cx, cy, rx, ry } = stumpOf(p);
   const horizon = cy - ry - 20;
@@ -432,7 +389,6 @@ export function paintTable(p: Place, cloth: ClothId, lantern: LanternId): HTMLCa
   return finishTable(c, topD, p, lantern, cx, cy, rx, ry, horizon);
 }
 
-/** Paints the clearing table across small frame-budgeted slices during boot. */
 export async function paintTableSliced(
   p: Place,
   cloth: ClothId,
@@ -461,11 +417,6 @@ function swatchRings(x: number, y: number): string {
   return ring - Math.floor(ring) < 0.16 ? BOARD.ring : BOARD.wood;
 }
 
-/**
- * A corner of the table as it would look dressed a certain way, for trying a look on before it is
- * bought: a patch of cloth with a few hexes on it, the lantern lit, and three figures on their bases.
- * Another place than the clearing gives its own wood for the table and tones for the post.
- */
 export function paintSwatch(looks: Dressing, wood = swatchRings, post?: PostTones): HTMLCanvasElement {
   const w = 92;
   const h = 62;

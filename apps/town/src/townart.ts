@@ -1,11 +1,3 @@
-/**
- * The town as it is drawn: built once from the map's pieces as the page loads (`buildTown`: the
- * houses, the stalls, the trees, everything standing, each with its touch from `town.ts`), and the
- * parts that move drawn each frame over it (the Works' door and belt, the fire, the banner, the
- * lanterns in the tree, the water, the strings of lights, the crabs). Where everything stands is the
- * map's (`@sequoia-leaf/town/map`); what the town does is `town.ts`.
- */
-
 import { DAILY_CHEST, type Thing } from "@sequoia-leaf/core";
 import { BARK, CREAM, GOLD, INK, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
@@ -77,15 +69,6 @@ import {
 
 let S: Sprites | null = null;
 
-// ---------- building it ----------
-
-/**
- * What the page makes of a kind of piece that stands: what a touch on it is called (core's
- * `THINGS`), its picture (none for one drawn wholly by `extra`), where it sorts among the people
- * from its foot (`z`), the box a touch finds it in where that is not its picture (`hit`, from its
- * anchor), whether it hops when touched, the place whose door it is part of, what it says to
- * whoever points at it, what it does when touched, and anything drawn over it each frame.
- */
 interface Part {
   thing: Thing;
   sprite: (s: Sprites, p: Piece) => Sprite | null;
@@ -100,10 +83,8 @@ interface Part {
 
 const PETALS = [SKY[4], CREAM, GOLD[1]] as const;
 const SHADE = "rgba(20,10,28,0.3)";
-/** How wide each look of a shop's strip of shade is: the Treasury's, the Works'. */
 const SHADE_W = [96, 104] as const;
 
-/** A "!" bobbing over a piece, at `dx`, `dy` from its foot, while `when` says so. */
 const bang =
   (dx: number, dy: number, when: () => boolean) =>
   (g: Ctx, sx: number, sy: number): void => {
@@ -111,14 +92,12 @@ const bang =
     g.drawImage(gpuCanvas(S.bang.c), sx + dx, sy + dy + Math.round(Math.sin(G.t * 4) * 1.5));
   };
 
-/** A stall's number in the catalogue, by its piece. */
 const stallOf = (p: Piece): number => KEEPERS.stalls.findIndex((k) => k.piece === p.id);
 
 const TREASURY = tipOf("treasury");
 const CAMP = tipOf("camp");
 const seat = (pic: (s: Sprites) => Sprite): Part => ({ thing: "seat", sprite: pic, tap: tapSeat });
 
-/** Every kind that stands, and what the page makes of it. */
 const PARTS: Readonly<Record<StandingKind, Part>> = {
   trunk: { thing: "trunk", sprite: (_s, p) => trunkPicture(p), tap: tapTrunk },
   treasury: { thing: "treasury", sprite: (s) => s.treasury, z: -10, place: "treasury", tap: nudge, tip: TREASURY },
@@ -189,7 +168,6 @@ const PARTS: Readonly<Record<StandingKind, Part>> = {
   },
   gate: { thing: "gate", sprite: (s) => s.gate, place: "camp", tap: nudge, tip: CAMP },
   "country-gate": { thing: "gate", sprite: gateSprite, place: "country", tap: nudge, tip: GATE_TIP },
-  // Something is waiting at the camp: a letter, or a new thing in the tray.
   signpost: {
     thing: "signpost",
     sprite: (s) => s.signpost,
@@ -199,7 +177,6 @@ const PARTS: Readonly<Record<StandingKind, Part>> = {
     tip: CAMP,
     extra: bang(-1, -37, () => mine().fresh.length > 0 || waiting(mine().letters) > 0),
   },
-  // A light hangs over the stone, where the pulls are made.
   grove: {
     thing: "grove",
     sprite: (s) => s.grove,
@@ -216,7 +193,6 @@ const PARTS: Readonly<Record<StandingKind, Part>> = {
       R(g, sx, y, 1, 1, CREAM);
     },
   },
-  // A quest is ready to claim, or there is news the member has not opened.
   "quest-board": {
     thing: "board",
     sprite: (s) => s.board,
@@ -229,7 +205,6 @@ const PARTS: Readonly<Record<StandingKind, Part>> = {
     },
     extra: bang(20, -56, unreadNow),
   },
-  // The Tally, where the town keeps count: a mark over it until the member has looked.
   tally: {
     thing: "board",
     sprite: () => tallyBoard(),
@@ -316,7 +291,6 @@ const PARTS: Readonly<Record<StandingKind, Part>> = {
   reeds: { thing: "reeds", sprite: (s) => s.reeds, tap: tapLeafy },
 };
 
-/** Every kind painted on the ground, and how; the pond's middle is only a point to fix things to. */
 const FLATS: Readonly<Record<FlatKind, (g: Ctx, s: Sprites, p: Piece) => void>> = {
   lily(g, s, p) {
     const pic = p.look === 1 ? s.lilyBloom : s.lily;
@@ -329,7 +303,6 @@ const FLATS: Readonly<Record<FlatKind, (g: Ctx, s: Sprites, p: Piece) => void>> 
   pond: () => undefined,
 };
 
-/** A piece that stands, as a prop: its part's picture, touch and the rest, put at the piece's anchor. */
 function propOf(s: Sprites, part: Part, p: Piece): Prop {
   const { tap, hit } = part;
   return add(part.thing, part.sprite(s, p), p.x, p.y, {
@@ -343,11 +316,6 @@ function propOf(s: Sprites, part: Part, p: Piece): Prop {
   });
 }
 
-/**
- * The town, from the map: a prop for each piece that stands, in the map's order, with the lights it
- * gives (the fire's flame is `fireLight`, which flickers with it); then every shadow, and what is
- * painted on the ground; then the crabs at home and the glints on the pond.
- */
 export function buildTown(s: Sprites, ground: Ctx): void {
   S = s;
   const named = new Map<string, Light>();
@@ -355,7 +323,6 @@ export function buildTown(s: Sprites, ground: Ctx): void {
   finishTown(s, ground, named);
 }
 
-/** Same as `buildTown`, yielding between heavy trunks so first load stays under the task budget. */
 export async function buildTownSliced(s: Sprites, ground: Ctx, pause: () => Promise<void>): Promise<void> {
   S = s;
   const named = new Map<string, Light>();
@@ -385,9 +352,6 @@ function finishTown(s: Sprites, ground: Ctx, named: Map<string, Light>): void {
   initCrabsAndGlints(crabs, glints, LOST_CRAB, CRAB_HOMES, GLINTS, pondD, rng(20261120), placeCrabs);
 }
 
-// ---------- drawing the parts that move ----------
-
-/** Light through the Works' doorway as its inner doors part, from the middle outwards. */
 function drawDoor(g: Ctx, sx: number, sy: number): void {
   if (door.open <= 0.02) return;
   const half = Math.round(13 * door.open);
@@ -400,14 +364,12 @@ function drawDoor(g: Ctx, sx: number, sy: number): void {
     const core = Math.round(half * 0.5);
     if (core > 0 && py > 66 && py < 93) R(g, sx + 29 - core, sy - 98 + py, core * 2, 1, CREAM);
   }
-  // The doors themselves, pushed back against the jambs.
   if (half > 2) {
     R(g, sx + Math.max(16, 29 - half - 2), sy - 98 + 68, 2, 30, BARK[1]);
     R(g, sx + Math.min(40, 29 + half), sy - 98 + 68, 2, 30, BARK[1]);
   }
 }
 
-/** The carved figures on the stump's board, each on its hex: the one the clock is moving on its way, and all of them in the air for a knock. */
 function drawPieces(g: Ctx, sx: number, sy: number): void {
   if (!S) return;
   const jump = (G.t - table.jumpAt) / 0.3;
@@ -461,7 +423,6 @@ function drawBelt(g: Ctx, sx: number, sy: number): void {
   }
 }
 
-/** The banner's fly end is cut to a swallowtail, so its last columns are drawn as two tongues. */
 function tongues(i: number): readonly (readonly [number, number])[] {
   const cut = i > 10 ? i - 10 : 0;
   return cut
@@ -475,7 +436,6 @@ function tongues(i: number): readonly (readonly [number, number])[] {
 function drawBanner(g: Ctx, sx: number, sy: number): void {
   const flag = flown();
   if (!flag || flag.up <= 0.02) return;
-  // Each territory has its own colours, and there is a streamer for every land fought for today.
   const hue = seedOf(flag.land) % BANNERS.length;
   const ribbons = Math.min(5, today("war").n);
   const [a, b] = BANNERS[hue] ?? ["#000", "#000"];
@@ -521,7 +481,6 @@ function drawTreeLanterns(g: Ctx, sx: number, sy: number): void {
     let y = sy + l.at.y;
     const flying = (G.now - l.hung) / RISE;
     if (flying < 1) {
-      // Up from the hands of whoever hung it, beside the tree.
       const e = 1 - (1 - flying) ** 3;
       x = Math.round(lerp(sx - 8, x, e));
       y = Math.round(lerp(sy - 8, y, e) - Math.sin(flying * Math.PI) * 10);
@@ -530,7 +489,6 @@ function drawTreeLanterns(g: Ctx, sx: number, sy: number): void {
   }
 }
 
-/** Under the people: glints and rings on the water, rings on the ground. */
 export function drawWater(g: Ctx, cx: number, cy: number): void {
   for (const q of glints) {
     const v = Math.sin(G.t * 1.2 + q.ph);
@@ -551,7 +509,6 @@ const bakedStrings: { done: boolean; baked: { pic: HTMLCanvasElement; x: number;
   baked: null,
 };
 
-/** Over the people: the strings of lights. */
 export function drawStrings(g: Ctx, cx: number, cy: number): void {
   if (!bakedStrings.done) {
     bakedStrings.done = true;
@@ -561,7 +518,6 @@ export function drawStrings(g: Ctx, cx: number, cy: number): void {
   if (b) g.drawImage(gpuCanvas(b.pic), b.x - cx, b.y - cy);
 }
 
-/** After dusk has been laid over the picture: everything that gives its own light. */
 export function drawGlows(g: Ctx, cx: number, cy: number, glow: HTMLCanvasElement): void {
   if (!S) return;
   drawStringBulbs(g, strings, BULBS, cx, cy, glow);
@@ -581,7 +537,6 @@ export function drawGlows(g: Ctx, cx: number, cy: number, glow: HTMLCanvasElemen
 
 const scratch: Light[] = [];
 const lanternLights: Light[] = [];
-/** Every light there is this moment: the fixed ones, the fire, and each lantern in the tree. */
 export function allLights(): Light[] {
   scratch.length = 0;
   for (const l of lights) scratch.push(l);
@@ -593,7 +548,6 @@ export function allLights(): Light[] {
   return scratch;
 }
 
-/** A crab, drawn where it is: hopping, running off, or up to its middle in the pond. */
 function paintCrab(g: Ctx, c: Crab, cx: number, cy: number): void {
   const pic = crabPic(c);
   if (!pic) return;
@@ -607,7 +561,6 @@ function paintCrab(g: Ctx, c: Crab, cx: number, cy: number): void {
   g.globalAlpha = 1;
 }
 
-/** The crabs, as things to sort among the people. */
 export function crabsStanding(): Standing[] {
   return crabs.map((c) => ({
     get z(): number {

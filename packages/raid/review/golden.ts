@@ -1,35 +1,8 @@
-/**
- * The raid's goldens: what today's rules do, written down, so that a change meant to change nothing
- * proves it, and one meant to change something shows what it changed:
- *
- *     bun review/golden.ts           # every golden against the rules now: what differs, set by set
- *     bun review/golden.ts --write   # the same, then the goldens written as the rules have them now
- *     bun review/golden.ts --pool    # as --write, with the fights' pool taken afresh from the content
- *
- * `golden.test.ts` holds them in `bun run verify`. Regenerating one is a line in the PR's
- * description saying why. In `golden/`:
- *
- * - `fights.txt`: 500 seeded fights, each set up from the ids in `pool.txt` alone, so content added
- *   later changes none of them; by a hash of the setup and one of every event;
- * - `fights-<release>.txt`: 100 more at each of the latest eras (`ERA_GOLDENS`), set up from that
- *   era's own `pool-<release>.txt` and played by its catalogue, so the numbers a release changed are
- *   pinned too;
- * - `runs.txt`: 100 runs for each of the bot's four habits, over the trails, the member's own figures
- *   and both endless ways, each from a table of its own and played by the table's commands off the
- *   wire as Leaf takes them, the bot planning as the page's does (`planCommands`); by a hash of what
- *   every command drew, paid, left and logged, and one of the end;
- * - `sittings.txt`: eight regulars to the end, and two members planning as the sensible bot beside
- *   six regulars, deadline by deadline;
- * - `keys.txt`: for each shape Leaf stores, the keys its writer writes, pinned beside its version. A
- *   version once pinned keeps its keys, so a shape that gains or loses a field takes a new version
- *   (one that re-means a field takes one too, though no key says so);
- * - `stored/`: a row of each shape at each version, written when that version is first seen and
- *   never again. Each must read for ever.
- *
- * What a golden hashes is what the rules did (who stood where, what was drawn, what came of it), never
- * how a run or a table is stored, so a change of shape alone changes no golden but `keys.txt`. A
- * command is hashed as the table reads it (`RAID.command`), never as it was spelt on the wire.
- */
+// A version once pinned keeps its keys, so a shape that gains or loses a field takes a new version (one that re-means a field takes one too, though no key says so).
+// `stored/`: a row of each shape at each version, written when that version is first seen and never again. Each must read for ever.
+// What a golden hashes is what the rules did (who stood where, what was drawn, what came of it), never how a run or a table is stored, so a change of shape alone changes no golden but `keys.txt`.
+// A command is hashed as the table reads it (`RAID.command`), never as it was spelt on the wire.
+// `fights.txt`: seeded fights, each set up from the ids in `pool.txt` alone, so content added later changes none of them.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 
 import {
@@ -73,12 +46,8 @@ import {
 
 export const GOLDEN = new URL("golden/", import.meta.url);
 export const STORED = new URL("golden/stored/", import.meta.url);
-/** Where every golden stream starts. */
 const SEED = 0x601d;
 
-// ---------- a line of a golden ----------
-
-/** One golden: what it is, what it came to in words, and its hashes, each named. */
 export interface Line {
   readonly id: string;
   readonly says: string;
@@ -96,7 +65,6 @@ export function readLines(text: string): Line[] {
     });
 }
 
-/** A short hash of plain values, each written out as JSON as it is added. */
 class Hash {
   private readonly h = new Bun.CryptoHasher("sha1");
   add(part: unknown): void {
@@ -113,10 +81,6 @@ function hashOf(parts: readonly unknown[]): string {
 }
 const pad = (n: number): string => String(n).padStart(3, "0");
 
-/**
- * How two sets of goldens differ, a line each: one changed (what it said and says, or which of its
- * hashes moved when its words did not), one new (`+`), one gone (`-`).
- */
 export function differences(was: readonly Line[], now: readonly Line[]): string[] {
   const before = new Map(was.map((l) => [l.id, l]));
   const after = new Set(now.map((l) => l.id));
@@ -130,20 +94,16 @@ export function differences(was: readonly Line[], now: readonly Line[]): string[
   for (const l of was) if (!after.has(l.id)) out.push(`- ${lineText(l)}`);
   return out;
 }
-/** Hashes by name: `setup a fight b`. */
 function named(hashes: string): Map<string, string> {
   const words = hashes.split(" ");
   return new Map(words.flatMap((w, i) => (i % 2 === 0 ? [[w, words[i + 1] ?? ""]] : [])));
 }
-/** Which named hashes differ: "fight differs" for `setup a fight b` against `setup a fight c`. */
 function moved(was: string, now: string): string {
   const a = named(was);
   const b = named(now);
   const names = [...b].flatMap(([name, h]) => (a.get(name) === h ? [] : [name]));
   return `${names.join(" and ")} ${names.length > 1 ? "differ" : "differs"}`;
 }
-
-// ---------- what the rules did, as plain values ----------
 
 const placed = (p: Placed): unknown => [p.kind, p.stars, p.seat, p.items, p.fed, p.level ?? 0];
 const party = (p: Party): unknown => [p.who, p.by ?? null, p.might, p.boons, p.figures.map(placed)];
@@ -165,7 +125,6 @@ const stage = (s: Stage): unknown =>
       ? [s.phase, fought(s.fight)]
       : [s.phase, s.ending];
 const roomRecord = (r: RoomRecord): unknown => [r.room, r.kind, r.result, r.standing, r.boss, r.met ?? null];
-/** A run as the rules left it: its streams, where it stands, and everything it has; not which way it set out. */
 export const runState = (r: Run): unknown => [
   r.seed,
   r.rng,
@@ -183,21 +142,12 @@ export const runState = (r: Run): unknown => [
   r.nextId,
   r.seen,
 ];
-/** Each room's result, a letter a room: W, L or D. */
 const results = (record: readonly RoomRecord[]): string =>
   record.map((r) => (r.result === "win" ? "W" : r.result === "loss" ? "L" : "D")).join("");
 
-// ---------- what the goldens see of what Leaf stores ----------
-
-/** The shapes Leaf stores that the goldens pin. */
 export const SHAPES = ["table", "sitting", "fight", "board", "depth"] as const;
 export type Shape = (typeof SHAPES)[number];
-/**
- * Each shape's version. A fight (a row of `raid_fights`), a board and a depth (pieces left in
- * `play_kept`) are kept with no version of their own: the number here stands for one, and moves
- * when their keys do, in the PR that says why. Fight 3: a row keeps its fight's setup. Board 2: a
- * board keeps the era it was fought in, and only a run of that era meets it.
- */
+// A fight, a board and a depth are kept with no version of their own: the number here stands for one, and moves when their keys do, in the PR that says why.
 export const VERSIONS: Readonly<Record<Shape, number>> = {
   table: TABLE_VERSION,
   sitting: SITTING_VERSION,
@@ -206,9 +156,8 @@ export const VERSIONS: Readonly<Record<Shape, number>> = {
   depth: 1,
 };
 
-/** Objects keyed by ids rather than by field names: a roster (a run kept before version 8 kept it as `own`), and the traits a side switched on. */
+// Objects keyed by ids rather than by field names: a roster (a run kept before version 8 kept it as `own`), and the traits a side switched on.
 const MAPS = new Set(["own", "roster", "traits"]);
-/** Every key a value is written with, as a path: `run.board[].kind`, `run.own.*`. */
 export function keysOf(v: unknown, into: Set<string>, at = ""): Set<string> {
   if (Array.isArray(v)) for (const x of v) keysOf(x, into, `${at}[]`);
   else if (typeof v === "object" && v !== null) {
@@ -222,10 +171,8 @@ export function keysOf(v: unknown, into: Set<string>, at = ""): Set<string> {
   return into;
 }
 
-/** What the goldens saw written: the keys of each shape, and a first row of each case worth keeping. */
 export class Seen {
   readonly keys = new Map<Shape, Set<string>>(SHAPES.map((s) => [s, new Set()]));
-  /** By the name its stored row would have: `table-v3-own.json`. */
   readonly rows = new Map<string, string>();
   saw(shape: Shape, text: string, kept?: string): void {
     keysOf(JSON.parse(text), this.keys.get(shape) ?? new Set());
@@ -235,27 +182,21 @@ export class Seen {
 }
 export const rowName = (shape: Shape, kept: string): string => `${shape}-v${VERSIONS[shape]}-${kept}.json`;
 
-// ---------- 500 fights ----------
-
 export const FIGHTS = 500;
 
-/** What the golden fights are set up from: ids, and the little the setting up knows of them, as they were when pinned. */
+// What the golden fights are set up from: ids, and the little the setting up knows of them, as they were when pinned.
 export interface Pool {
   readonly figures: readonly string[];
   readonly troubles: readonly string[];
-  /** For each trait, the figures that carry it. */
   readonly traits: Readonly<Record<string, readonly string[]>>;
   readonly components: readonly string[];
   readonly finished: readonly string[];
-  /** For each emblem, the trait it grants its holder. */
   readonly emblems: Readonly<Record<string, string>>;
   readonly boons: readonly string[];
-  /** The highest level a member's figure reaches, and the most times Greg eats. */
   readonly level: number;
   readonly fed: number;
 }
 
-/** The pool as the content has it now, every release open: the goldens' only read of the content's lists. */
 export function poolNow(): Pool {
   const cat = catalogAt(LAST_ERA);
   return {
@@ -303,7 +244,6 @@ export function readPool(text: string): Pool {
   };
 }
 
-/** An id of the pool as the rules know it; one they no longer know means the pool wants taking afresh (`--pool`). */
 function known<T>(id: string, is: (v: unknown) => v is T): T {
   if (!is(id)) throw new Error(`"${id}" in golden/pool.txt is not in the raid now: take the pool afresh with --pool`);
   return id;
@@ -313,7 +253,6 @@ const starsOf = (s: Stream): Stars => {
   return r < 6 ? 1 : r < 9 ? 2 : 3;
 };
 
-/** Up to three things for a figure to hold, as a party could: at most one loose component, no emblem of its own kin, none twice. */
 function itemsFor(pool: Pool, s: Stream, kind: string): ItemId[] {
   const items: string[] = [];
   for (let n = below(s, 4); n > 0; n--) {
@@ -327,14 +266,12 @@ function itemsFor(pool: Pool, s: Stream, kind: string): ItemId[] {
   return items.map((i) => known(i, isItemId));
 }
 
-/** `size` seats of a party's half, none twice. */
 const seatsFor = (s: Stream, size: number): number[] =>
   shuffled(
     s,
     Array.from({ length: SEATS }, (_, n) => n),
   ).slice(0, size);
 
-/** `size` figures, most of them carrying `theme`, seated anywhere, with stars, items and (`levels`) levels. */
 function figuresFor(pool: Pool, s: Stream, size: number, theme: string, levels: boolean): Placed[] {
   const themed = pool.traits[theme] ?? [];
   return seatsFor(s, size).map((seat): Placed => {
@@ -349,7 +286,6 @@ function figuresFor(pool: Pool, s: Stream, size: number, theme: string, levels: 
   });
 }
 
-/** One to six of the forest's trouble, bosses among them. */
 function troubleFor(pool: Pool, s: Stream): Placed[] {
   return seatsFor(s, 1 + below(s, 6)).map((seat): Placed => ({
     kind: known(pick(s, pool.troubles), isUnitKind),
@@ -360,7 +296,6 @@ function troubleFor(pool: Pool, s: Stream): Placed[] {
   }));
 }
 
-/** The `n`th golden fight's setup: drawn from its own stream and the pool alone, at an era (the legacy one but for `ERA_GOLDENS`). */
 export function goldenSetup(pool: Pool, n: number, era: Era = LEGACY_ERA, seed = SEED): FightSetup {
   const s: Stream = { rng: mix(seed, n) };
   const traits = Object.keys(pool.traits);
@@ -381,7 +316,6 @@ export function goldenSetup(pool: Pool, n: number, era: Era = LEGACY_ERA, seed =
   return { seed: draw32(s), era, sides: [home, away] };
 }
 
-/** The `n`th golden fight's line, played from its setup (`setup`: as the pool sets it up, unless given one kept). */
 export function fightLine(pool: Pool, n: number, setup = goldenSetup(pool, n)): Line {
   const { opening, steps, summary } = recordFight(setup);
   const events = opening.length + steps.reduce((a, step) => a + step.length, 0);
@@ -394,14 +328,10 @@ export function fightLine(pool: Pool, n: number, setup = goldenSetup(pool, n)): 
 }
 export const fightLines = (pool: Pool): Line[] => Array.from({ length: FIGHTS }, (_, n) => fightLine(pool, n));
 
-// ---------- 100 fights at each of the latest eras ----------
-
-/** The releases whose eras have fights pinned of their own, each from that era's pool and played by its catalogue. */
 export const ERA_GOLDENS = ["gaz-stall", "groot-night"] as const satisfies readonly ReleaseId[];
 export type EraGolden = (typeof ERA_GOLDENS)[number];
 const ERA_FIGHTS = 100;
 
-/** The pool as a release's era has it open: everything there then, and nothing later. */
 export function poolAt(release: EraGolden): Pool {
   const cat = catalogAt(eraOf(release));
   return {
@@ -416,27 +346,17 @@ export function poolAt(release: EraGolden): Pool {
     fed: traitNumber(cat, "greg", "most", 1),
   };
 }
-/** The `n`th fight pinned at a release's era: set up as a golden fight is, from a stream of that era's own. */
 export const eraSetup = (pool: Pool, release: EraGolden, n: number): FightSetup =>
   goldenSetup(pool, n, eraOf(release), mix(SEED, eraOf(release)));
 export const eraFightLines = (pool: Pool, release: EraGolden): Line[] =>
   Array.from({ length: ERA_FIGHTS }, (_, n) => fightLine(pool, n, eraSetup(pool, release, n)));
 
-// ---------- 100 runs a habit, played at a table ----------
-
-/**
- * The bot's habits as it names them. One fond of a trait is the sensible one with a taste: the
- * regulars of the golden sittings play those.
- */
 export const HABITS: readonly Habit[] = [SENSIBLE, SAVER, ROLLER, CARELESS];
 export const RUNS_A_HABIT = 100;
-/** An endless run walks home after this many rooms. */
 const MOST_ROOMS = 40;
 
-/** A way a golden run sets out, as its first command says it off the wire. */
 interface Way {
   readonly name: string;
-  /** What its stored rows are called. */
   readonly kept: string;
   readonly start: Readonly<Record<string, unknown>>;
   readonly endless: boolean;
@@ -450,7 +370,6 @@ const WAYS: readonly Way[] = [
   { name: "the Deep Woods", kept: "deep", start: { do: "endless", way: "deep" }, endless: true },
 ];
 
-/** The table every golden run sets out from, as Leaf kept one at version 3: every trail open, and nothing else. */
 const START = {
   game: "little-raid-table",
   v: 3,
@@ -475,7 +394,6 @@ const START = {
 };
 const NOW = Date.UTC(2026, 10, 27, 12);
 const PLAYER = { id: "00000000-0000-4000-8000-00000000601d", guest: false };
-/** What the golden member has pulled: some figures with levels, and a banner's member. */
 const AWARDS = [
   ...["crab7", "worm", "slug", "rock", "badger", "greg", "emberkit", "moth", "kettle", "jay", "fogowl", "heron"].map(
     (id) => `pull:figure:${id}`,
@@ -485,7 +403,6 @@ const AWARDS = [
   "copies:figure:badger:5",
   "pull:headliner:banner-1",
 ];
-/** Another member, whose board a run meets at every second room it could. */
 const OTHER = { player: "00000000-0000-4000-8000-0000000060d2", name: "Another member", of: 1 };
 const OTHER_BOARD = {
   who: "Another member",
@@ -502,11 +419,9 @@ const OTHER_BOARD = {
   might: 100,
 };
 
-/** The run a way plays at a table: the one place the goldens read where a table keeps its runs. */
 const heldBy = (table: Table, way: Way): Run | null => table.held[way.endless ? "endless" : "main"];
 type Ended = Extract<RaidNote, { t: "ended" }>;
 
-/** A golden run under way at its table: every command sent as Leaf takes one, and what each did, hashed as it is done. */
 class Playing {
   table: Table;
   ended: Ended | null = null;
@@ -531,7 +446,6 @@ class Playing {
   get run(): Run | null {
     return heldBy(this.table, this.way);
   }
-  /** A command off the wire, at the moment, with Leaf's dice and, at every second meeting, another member's board. */
   send(raw: object): boolean {
     const c = RAID.command(JSON.parse(JSON.stringify(raw)));
     if (!c) throw new Error(`the wire does not read ${JSON.stringify(raw)}`);
@@ -552,11 +466,6 @@ class Playing {
     watch(this.seen, this.way, c.do, this.table, run, keep, log);
     return true;
   }
-  /**
-   * Plans the room as the page's bot does, asking again after every answer, with the room's free
-   * rustle besides. Asked again, the bot may want the same two figures swapped back for ever: moves
-   * and nothing else, the same as the last ask's, end the planning, unsent.
-   */
   plan(habit: Habit): void {
     let rustled = false;
     let last = "";
@@ -576,7 +485,6 @@ class Playing {
   }
 }
 
-/** Plays the `n`th run of a habit, every command off the wire, and gives its golden line. */
 export function runLine(habit: Habit, n: number, seen: Seen): Line {
   const way = WAYS[n % WAYS.length];
   if (!way) throw new Error("no ways");
@@ -599,7 +507,6 @@ export function runLine(habit: Habit, n: number, seen: Seen): Line {
 }
 const ctxOf = (seed: number): Ctx => ({ now: NOW, player: PLAYER, seed, room: 1e9, awards: AWARDS, postcards: {} });
 const keptOf = (k: Kept): unknown => [k.slot, k.held ?? false, isParty(k.data) ? party(k.data) : k.data];
-/** A run as the page is shown it once over: what it had, without its streams. */
 const runViewState = (r: RunView): unknown => [
   r.room,
   [r.resolve, r.acorns, r.streak, r.level, r.xp],
@@ -611,7 +518,6 @@ const runViewState = (r: RunView): unknown => [
   r.seen,
 ];
 
-/** What a command leaves that Leaf stores: the table at a fight, the pieces left, the fights logged. */
 function watch(
   seen: Seen,
   way: Way,
@@ -640,8 +546,6 @@ function watch(
 export const runLines = (habit: Habit, seen: Seen): Line[] =>
   Array.from({ length: RUNS_A_HABIT }, (_, n) => runLine(habit, n, seen));
 
-// ---------- sittings ----------
-
 const SAT_AT = Date.UTC(2026, 10, 27, 18);
 const MEMBERS: readonly Member[] = [
   { id: "00000000-0000-4000-8000-0000000060d3", name: "Golden one" },
@@ -657,7 +561,6 @@ const sittingStage = (s: SittingStage): unknown =>
       : s.at === "over"
         ? [s.at, s.ended]
         : [s.at, s.until];
-/** A sitting as the clock left it: its stream, the room and stage, and every seat. */
 const sittingState = (t: Sitting): unknown => [
   t.rng,
   t.room,
@@ -669,7 +572,6 @@ const sittingState = (t: Sitting): unknown => [
 ];
 const deadline = (t: Sitting): number => (t.stage.at === "over" ? t.stage.ended : t.stage.until);
 
-/** A sitting's golden lines: one for the sitting (`draws`: a hash of every deadline it was seen at), one a seat. */
 function sittingLines(name: string, end: Sitting, draws: string | null): Line[] {
   const over = end.stage.at === "over" ? `over after ${Math.round((end.stage.ended - SAT_AT) / 1000)}s` : end.stage.at;
   return [
@@ -686,7 +588,6 @@ function sittingLines(name: string, end: Sitting, draws: string | null): Line[] 
   ];
 }
 
-/** Eight regulars to the end, in one call of the clock, as nobody waits for anything. */
 function regulars(seen: Seen): Line[] {
   const t = openSitting({ now: SAT_AT, seed: SEED, player: { id: "golden", name: "Golden" } });
   begin(t, [], SAT_AT);
@@ -695,10 +596,6 @@ function regulars(seen: Seen): Line[] {
   return sittingLines("regulars", end, null);
 }
 
-/**
- * Two members and six regulars, deadline by deadline: the members sit, one starts it, and each
- * plans every room as the sensible bot does. Each stage it is seen in is a row worth keeping.
- */
 function members(seen: Seen): Line[] {
   const [one, two] = MEMBERS;
   if (!one || !two) throw new Error("no members");
@@ -730,9 +627,6 @@ function members(seen: Seen): Line[] {
 
 export const sittingGoldens = (seen: Seen): Line[] => [...regulars(seen), ...members(seen)];
 
-// ---------- the keys, pinned ----------
-
-/** For each shape, the keys pinned at each version. */
 export type Pins = Map<Shape, Map<number, readonly string[]>>;
 export function readPins(text: string): Pins {
   const pins: Pins = new Map();
@@ -758,11 +652,6 @@ export const pinsText = (pins: Pins): string =>
       .map(([v, keys]) => `${shape} ${v}\n${keys.map((k) => `  ${k}\n`).join("")}`),
   ).join("");
 
-/**
- * The keys each shape is written with now: what the goldens saw written, and each of their stored
- * rows read and written again. (Not the rows in `../stored`: other changes add to those, and a
- * pin must move only with the rules.)
- */
 export function keysNow(seen: Seen): Map<Shape, string[]> {
   for (const text of storedRows("table")) {
     const table = RAID.decode(text);
@@ -775,10 +664,7 @@ export function keysNow(seen: Seen): Map<Shape, string[]> {
   return new Map(SHAPES.map((shape) => [shape, [...(seen.keys.get(shape) ?? [])].toSorted()]));
 }
 
-/**
- * The pins as they would be written now, or why they cannot be: a version pinned already keeps its
- * keys, so a shape whose keys moved under the same version is refused. A new version is pinned beside the old.
- */
+// A version pinned already keeps its keys, so a shape whose keys moved under the same version is refused.
 export function pinned(was: Pins, now: ReadonlyMap<Shape, readonly string[]>): { pins: Pins; refused: string[] } {
   const pins: Pins = new Map([...was].map(([s, v]) => [s, new Map(v)]));
   const refused: string[] = [];
@@ -798,16 +684,12 @@ export function pinned(was: Pins, now: ReadonlyMap<Shape, readonly string[]>): {
   return { pins, refused };
 }
 
-// ---------- the stored rows ----------
-
-/** The goldens' stored rows of a shape, of every version. */
 export function storedRows(shape: Shape): string[] {
   if (!existsSync(STORED)) return [];
   return readdirSync(STORED)
     .filter((name) => name.startsWith(`${shape}-v`))
     .map((name) => readFileSync(new URL(name, STORED), "utf8"));
 }
-/** A stored row as the repository keeps it: formatted as `bun fmt` would. */
 function formatted(name: string, text: string): string {
   const out = Bun.spawnSync([process.execPath, "fmt", `--stdin-filepath=${name}`], {
     stdin: new TextEncoder().encode(text),
@@ -816,8 +698,6 @@ function formatted(name: string, text: string): string {
   if (!out.success) throw new Error(`bun fmt could not format ${name}`);
   return out.stdout.toString();
 }
-
-// ---------- all of it ----------
 
 export interface Goldens {
   readonly fights: Line[];

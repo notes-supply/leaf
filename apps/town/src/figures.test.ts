@@ -9,7 +9,6 @@ import { figureThing, thingOf } from "@sequoia-leaf/town/things.ts";
 test("every figure of the raid has a thing for the camp and a picture no wider than the ground it takes", () => {
   const wrong = everyShared().filter((id) => {
     const thing = thingOf(figureThing(id));
-    // Its rows as typed, and the dark edge the baking adds on either side.
     const wide = Math.max(0, ...artOf(id).rows.map((row) => row.length)) + 2;
     return !thing || wide <= 2 || wide > thing.w * CELL;
   });

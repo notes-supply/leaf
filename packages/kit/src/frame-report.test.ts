@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import { FrameTally } from "./frame-report.ts";
 
-/** Time only moves when a frame, a focus change or visibility tells the watch it did. */
 function clock() {
   const tally = new FrameTally();
   let now = 0;
@@ -168,7 +167,6 @@ describe("the frame tally", () => {
   });
 });
 
-/** A tally watching a focused page; `run` gives it frames `ms` apart, the card behind as each began or not, and counts the lowerings. */
 function watching() {
   const tally = new FrameTally();
   tally.show(true);
@@ -191,30 +189,22 @@ function watching() {
   return { tally, run, at: () => at };
 }
 
-/**
- * The picture's resolution is lowered only when the card is what frames waited on (`FrameTally.shortfall`):
- * frames short of the screen's pace for two windows running, with the card behind as most of them began.
- */
 describe("the resolution lowered", () => {
   const SCREEN = 1000 / 60;
 
   test("never for frames long for the page's own work or the browser's, every one of them, with the card done", () => {
     const { run } = watching();
-    // The screen's pace first, so the screen's refresh is known; then twenty seconds at half of it, the card drawn each time.
     expect(run(120, SCREEN, false)).toBe(0);
     expect(run(600, 2 * SCREEN, false)).toBe(0);
   });
 
   test("never for collections: a long frame now and then, the card done", () => {
     const { run } = watching();
-    // A collection of 60 to 200 ms every half second, for twenty seconds.
     expect(run(1200, (k) => (k % 30 === 29 ? 60 + (k % 7) * 20 : SCREEN), false)).toBe(0);
   });
 
   test("never in the opening: four seconds slow as a page opens and paints ahead, the card behind only as its pictures go up", () => {
     const { run } = watching();
-    // As measured at 2560 by 1440 and 144 a second, its first two windows at 104 and 137 frames a second
-    // against the screen's 167: every other frame at the screen's pace, the rest late.
     expect(
       run(
         80,
@@ -228,10 +218,7 @@ describe("the resolution lowered", () => {
 
   test("once, when the card was behind as most frames began, two windows running after the opening", () => {
     const { run } = watching();
-    // Windows end every two seconds or so: the opening's at 2 s, then 4, 6, 8.
     expect(run(120, SCREEN, false)).toBe(0);
-    // At half the screen's pace, the card behind each time: the opening window passes, the window at 4 s is
-    // short, and the one at 6 s lowers it; at 8 s it is short again, and once is all until 10 s.
     expect(run(60, 2 * SCREEN, true)).toBe(0);
     expect(run(140, 2 * SCREEN, true)).toBe(1);
   });
@@ -240,14 +227,12 @@ describe("the resolution lowered", () => {
     const { run } = watching();
     expect(run(120, SCREEN, false)).toBe(0);
     expect(run(600, 2 * SCREEN, (k) => k % 3 === 0)).toBe(0);
-    // The card behind, and the frames still at the screen's pace: nothing to gain.
     expect(run(1200, SCREEN, true)).toBe(0);
   });
 
   test("never where the card's state is seldom told: frames copying up the floor painted ahead", () => {
     const { run } = watching();
     expect(run(120, SCREEN, false)).toBe(0);
-    // Slow, and the card behind each time it is told: but told for one frame in five, the rest after a copy.
     expect(run(600, 2 * SCREEN, (k) => (k % 5 === 0 ? true : null))).toBe(0);
   });
 
@@ -260,14 +245,10 @@ describe("the resolution lowered", () => {
   test("never for resting frames, without the focus, nor in the window after either", () => {
     const { tally, run, at } = watching();
     expect(run(120, SCREEN, false)).toBe(0);
-    // Resting: frames at a twentieth of a second, not counted.
     for (let k = 1; k <= 200; k++) tally.frame(at() + k * 50, false, true);
     expect(run(1, 10_000, true)).toBe(0);
-    // Without the focus, the card behind and the frames slow: nothing.
     tally.focus(at(), false);
     expect(run(600, 2 * SCREEN, true)).toBe(0);
-    // The focus back: its first window, two seconds from its first frame, is an opening; the next is
-    // short, at 4 s; only the one after, at 6 s, lowers it.
     tally.focus(at(), true);
     expect(run(150, 2 * SCREEN, true)).toBe(0);
     expect(run(90, 2 * SCREEN, true)).toBe(1);

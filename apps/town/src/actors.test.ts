@@ -28,7 +28,6 @@ import { type Actor, G, type Seat, SEATS } from "./game.ts";
 let people: Actor[] = [];
 peopleOn(TOWN, () => people);
 
-/** Somebody in town at a point, by name. */
 function member(name: string, x: number, y: number, you = false): Actor {
   const a = makeActor({ name, rank: "", level: 1, voice: 1 }, null, x, y, you);
   a.id = name;
@@ -40,14 +39,12 @@ const seatAt = (x: number, y: number): Seat => {
   if (!s) throw new Error(`no seat at ${x},${y}`);
   return s;
 };
-/** A member gone for the day, dozing on a seat. */
 function dozer(name: string, s: Seat): Actor {
   const a = member(name, s.from.x, s.from.y);
   putAs(a, s);
   a.dozing = 1;
   return a;
 }
-/** Time passing for everybody. */
 function run(seconds: number): void {
   for (let t = 0; t < seconds; t += 1 / 30) for (const a of people) stepActor(a, 1 / 30);
 }
@@ -62,7 +59,6 @@ describe("seats", () => {
   test("somebody standing just behind a seat facing us is on its sitter's head: it is not free", () => {
     const s = seatAt(248, 201);
     expect(seatFree(s, null)).toBe(true);
-    // Where a sitter facing us is drawn 19 pixels tall: standing 12 pixels behind is on their head.
     member("Pipwick", 248, 189);
     expect(seatFree(s, null)).toBe(false);
   });
@@ -126,11 +122,9 @@ describe("seats", () => {
 describe("hops", () => {
   test("a hop timed by Leaf's clock is as far along as the clock has it, however late it is played", () => {
     const a = member("Quillon", 256, 170);
-    // Three hops begun 0.4 seconds ago: the first is over, and the second a third done.
     hop(a, 3, HOP + 0.1);
     expect(a.hop).toBeCloseTo(HOP - 0.1);
     expect(a.hops).toBe(1);
-    // All of them over by now: nothing.
     const b = member("Wrenly", 256, 170);
     hop(b, 3, 3 * HOP);
     expect([b.hop, b.hops]).toEqual([0, 0]);
@@ -160,7 +154,6 @@ describe("where a walk ends", () => {
     walkTo(a, { x: 256, y: 160 });
     run(0.5);
     const b = member("Wrenly", 256, 160);
-    // The way round is 136 pixels, and the slowest walker goes 30 a second.
     run(6);
     expect(dist(b.x, b.y, 256, 160)).toBe(0);
     expect(onTop(a, b)).toBe(false);
@@ -173,7 +166,6 @@ describe("what somebody's feet are doing", () => {
     let done = 0;
     walkTo(a, { x: 300, y: 160 }, () => done++);
     expect(a.move.kind).toBe("walking");
-    // Somebody not the member walks at 30 to 40 pixels a second.
     run(4);
     expect(a.move.kind).toBe("still");
     expect(dist(a.x, a.y, 300, 160)).toBeLessThan(2);
@@ -254,9 +246,6 @@ describe("what somebody's feet are doing", () => {
     expect(a.seat).toBeNull();
   });
 
-  // Bug C: a figure fenced in by a camp's rebuild was hopped out with its way emptied and what was
-  // to happen at the end kept: the end was never reached, so a caller walking off never went. Hopped
-  // out now, they walk on to the same end, and it happens.
   test("hopped out of somewhere shut in, a walker goes on to the same end, and what was to happen there does", () => {
     const a = member("Fernwhistle", 200, 160);
     let gone = false;

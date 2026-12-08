@@ -32,10 +32,8 @@ import {
   TESTER,
 } from "./standin.ts";
 
-/** What Leaf's game routes really answer, from the contract its own tests write. */
 const GAME: unknown = gameContract();
 
-/** Waits, a turn at a time, until `so` holds: as long as the work takes, which the test's own limit bounds. */
 async function until(so: () => boolean): Promise<void> {
   // oxlint-disable-next-line no-await-in-loop -- one look a turn
   while (!so()) await Bun.sleep(5);
@@ -58,10 +56,8 @@ afterEach(() => {
 const live = (me: Reply, opts: Parameters<typeof standin>[1] = {}): Standin =>
   standin({ "GET /v1/game/hello": HELLO, "GET /v1/game/me": me }, opts);
 
-/** What a notice says: its title, its line, and the word on each button. */
 const words = (n: Notice): string[] => [n.title, n.line, ...n.buttons.map((b) => b.word)];
 
-/** Presses the button of a notice with this word on it; `away` is how the notice is taken away. */
 function press(n: Notice, word: string, away: () => void = () => undefined): void {
   const button = n.buttons.find((b) => b.word === word);
   if (!button) throw new Error(`no ${word} button`);
@@ -167,7 +163,6 @@ describe("finding out where the game is", () => {
       linked: false,
       askLink: false,
     });
-    // Linked since, in another browser: a Discord sign-in, linked.
     expect(readMember({ ...GUEST, signed_in_with: "discord", linked: true, ask_link: false })).toMatchObject({
       signedInWith: "discord",
       linked: true,
@@ -176,7 +171,6 @@ describe("finding out where the game is", () => {
       signedInWith: "sequoia",
       askLink: false,
     });
-    // A Leaf that says neither: signed in as everyone was before, and nothing to ask.
     expect(readMember(TESTER)).toMatchObject({ signedInWith: "sequoia", askLink: false });
   });
 
@@ -184,11 +178,9 @@ describe("finding out where the game is", () => {
     world = live({ status: 401, body: { code: "unauthorized" } });
     const w = await start();
     expect(w).toMatchObject({ mode: "shut", why: "signedout" });
-    // Nothing goes anywhere by itself, and nothing is kept.
     expect([world.went, world.store.length]).toEqual([[], 0]);
     const gate = shutNotice("signedout");
     expect(words(gate)).toEqual(["Guild Town", "", "Sign in with Discord"]);
-    // Drawn as Discord's own button, here and wherever signing in is asked for.
     expect(gate.buttons[0]?.discord).toBe(true);
     press(gate, "Sign in with Discord");
     expect(world.went).toEqual(["/v1/game/sign-in?to=%2Fplay%2Ftown%2F%3Fx%3D1"]);
@@ -245,10 +237,6 @@ describe("finding out where the game is", () => {
   });
 });
 
-/**
- * The member's event stream as Leaf sends it: from the position asked (`?after=`), or else from
- * their newest event; it opens with a frame saying where it starts.
- */
 function memberStream(events: readonly { id: number; type: string; data: unknown }[], newest: number) {
   return (s: Sent): Reply => {
     const asked = /[?&]after=(\d+)/.exec(s.path)?.[1];
@@ -259,13 +247,11 @@ function memberStream(events: readonly { id: number; type: string; data: unknown
   };
 }
 
-/** Leaf earned, as the member's stream says it. */
 const earned = (id: number): string => `id: ${id}\nevent: leaf_earned\ndata: {"leaf":125}\n\n`;
 
 describe("following the member's Leaf", () => {
   test("Leaf paid between the first look and the stream opening is heard at once, and the purse fetched again", async () => {
     const raid = { id: 141, type: "leaf_earned", data: { source: "raid", leaf: 110, xp: 110 } };
-    // The member as first looked at (newest event 140), and as they are by the time anything listens.
     const now = { ...TESTER, leaf: TESTER.leaf + 110, event_cursor: 141, version: TESTER.version + 1 };
     let asked = 0;
     world = standin({
@@ -289,7 +275,6 @@ describe("following the member's Leaf", () => {
     world = standin(
       {
         "GET /v1/game/hello": HELLO,
-        // The first look, then a question that never comes back, then Leaf's newer word.
         "GET /v1/game/me": () => {
           asked++;
           if (asked === 1) return { status: 200, body: TESTER };
@@ -304,7 +289,6 @@ describe("following the member's Leaf", () => {
     ears = followLeaf();
     await until(stream.opened);
     stream.say(`id: 140\n\n${earned(141)}`);
-    // Asked about, and never answered.
     await until(() => asked === 2);
     stream.say(earned(142));
     await until(() => asked === 3 && balance().leaf === 2700);
@@ -324,11 +308,9 @@ describe("following the member's Leaf", () => {
     await until(stream.opened);
     stream.say(earned(141));
     await until(() => heard.length === 1);
-    // The page is a guest's before the member's news settles.
     restart();
     await start();
     expect([asked, isGuest()]).toEqual([2, true]);
-    // Begun after the page's own wait, it ends after it: the page has had its moment to ask.
     await Bun.sleep(NEWS_SETTLES);
     await Bun.sleep(5);
     expect(asked).toBe(2);
@@ -337,11 +319,6 @@ describe("following the member's Leaf", () => {
 
 const ORIGIN = "https://leaf.example";
 
-/**
- * Stands in for a game's page in the town's frame: a window whose parent is the town, on the same
- * origin, framed by the town's door (`#door`), that hears messages. Returns how the town says
- * something to it, and what the game said to the town.
- */
 function aFramedPage(): { say: (data: unknown) => void; told: unknown[] } {
   const told: unknown[] = [];
   const town = { location: { origin: ORIGIN }, postMessage: (msg: unknown): void => void told.push(msg) };
@@ -359,7 +336,6 @@ function aFramedPage(): { say: (data: unknown) => void; told: unknown[] } {
   };
 }
 
-/** Leaf's word, `by` versions on from the tester's. */
 const word = (by: number, over: Partial<Balances> = {}): Balances => ({
   coins: TESTER.coins,
   leaf: TESTER.leaf,
@@ -385,16 +361,13 @@ describe("the member's purse on the guild's server", () => {
     const stop = keepLeaf();
     town.say({ town: "purse", purse: word(2, { coins: 420, leaf: 2560 }) });
     expect(balance()).toEqual({ coins: 420, leaf: 2560 });
-    // Older, or not Leaf's word at all: nothing.
     for (const purse of [word(1, { coins: 5 }), { coins: -1, leaf: 0, version: 99 }, { coins: 3.5 }, "9", null]) {
       town.say({ town: "purse", purse });
     }
     town.say({ town: "coins", coins: 7 });
     expect(balance()).toEqual({ coins: 420, leaf: 2560 });
-    // The game's own answers bring newer words: the town is told.
     fromLeaf(word(3, { coins: 400 }));
     expect(town.told.at(-1)).toEqual({ town: "purse", purse: word(3, { coins: 400 }) });
-    // In the frame the town listens to the member's news, so the game does not.
     expect(world.sent.map((s) => s.path)).toEqual(["/v1/game/hello", "/v1/game/me"]);
     stop();
     town.say({ town: "purse", purse: word(4, { coins: 1 }) });
@@ -430,13 +403,11 @@ describe("the member's purse on the guild's server", () => {
     await start();
     const passed: Balances[] = [];
     const purse = passPurse((w) => passed.push(w));
-    // Paid while the game is still opening: said when it is ready, and only the newest.
     fromLeaf(word(1, { leaf: 2500 }));
     fromLeaf(word(2, { leaf: 2560 }));
     expect(passed).toEqual([]);
     purse.ready();
     expect(passed).toEqual([word(2, { leaf: 2560 })]);
-    // An older word is nothing to say.
     fromLeaf(word(1, { leaf: 2500 }));
     fromLeaf(word(3, { leaf: 2670 }));
     expect(passed).toEqual([word(2, { leaf: 2560 }), word(3, { leaf: 2670 })]);
@@ -477,7 +448,6 @@ describe("against what Leaf really answers", () => {
       "GET /v1/game/me": said("GET /v1/game/me, a guest"),
     });
     expect(await start()).toMatchObject({ mode: "live", me: { name: "Visitor", guest: true } });
-    // Leaf's spending is on, for a guest as for a member, and the purse asks the ledger again after a spend.
     expect([leafOpen(), leafShut(), leafFor("members")]).toEqual([true, LEAF_NOT_HERE, false]);
     expect(await refreshLeaf()).toMatchObject({ name: "Visitor", guest: true, leaf: 0 });
   });
@@ -489,7 +459,6 @@ describe("against what Leaf really answers", () => {
       "GET /v1/game/me": () => said(asked++ === 0 ? "GET /v1/game/me" : "GET /v1/game/me, after a look bought"),
     });
     await start();
-    // `closeLeaf` closes every Leaf button beside the ledger; a page passes it one with a command only while `leafOpen()` is false.
     expect([leafOpen(), leafShut()]).toEqual([true, LEAF_NOT_HERE]);
     const passed: number[] = [];
     const purse = passPurse((w) => passed.push(w.leaf));
@@ -497,7 +466,6 @@ describe("against what Leaf really answers", () => {
     const before = balance().leaf;
     expect(await refreshLeaf()).toMatchObject({ name: "Alice", leaf: before - 28_000 });
     expect(balance().leaf).toBe(before - 28_000);
-    // The town still passes Leaf's word on to a game in its frame.
     expect(passed).toEqual([before, before - 28_000]);
     purse.stop();
   });

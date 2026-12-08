@@ -5,11 +5,9 @@ import { join } from "node:path";
 
 import { fromMacro } from "./macro.ts";
 
-/** A macro's call as Bun leaves it with macros off: its import dropped, the call as written. */
 const unexpanded = (): never => {
   throw new ReferenceError("rulesVersions is not defined");
 };
-/** A call that fails for a reason of its own. */
 const failing = (): never => {
   throw new TypeError("not a macro's fault");
 };
@@ -19,9 +17,6 @@ describe("what a macro gave", () => {
     expect(fromMacro("rulesVersions", () => ({ works: "1a3be6dbf00be4" }))).toEqual({ works: "1a3be6dbf00be4" });
   });
 
-  // Bun drops a macro's import whatever it makes of the call; a call it does not take for the macro's
-  // (`(0, version)()`) it leaves as written, as it left the rules' under a runtime plugin (which
-  // plugin did that is not known, and Bun's own switches refuse instead: "Macros are disabled").
   test("says plainly that the macro did not run, in a file Bun built with the macro's import dropped and its call left", async () => {
     const at = mkdtempSync(join(tmpdir(), "macro-"));
     try {

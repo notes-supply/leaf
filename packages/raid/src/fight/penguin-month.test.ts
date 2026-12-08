@@ -1,8 +1,3 @@
-/**
- * Penguin Month's rules, each against its own sentence, in a fight set up in its era: Huddle's one
- * shield at 2, 4 and 5 (made as the fight starts, before the Sneaks leap, taken after a figure's own
- * shield, back once at 5, never grown by Mender), and the six new abilities.
- */
 import { describe, expect, test } from "bun:test";
 
 import { type Catalog, catalogAt } from "../content/catalog.ts";
@@ -34,7 +29,6 @@ const FAR = cellAt(0, 7);
 
 const fight = (ours: Placed[], theirs: Placed[]): Fight =>
   openFight({ seed: 7, era: PENGUINS, sides: [partyOfFigures(ours), partyOfFigures(theirs)] });
-/** Our figure at home, with full mana and no attack, facing plain targets on the given hexes. */
 function scene(caster: UnitKind, foes: readonly number[], allies: Placed[] = []): { f: Fight; u: Unit } {
   const f = fight(
     [onCell(caster, 0, HOME), ...allies],
@@ -54,12 +48,9 @@ const foeAt = (f: Fight, cell: number): Unit => {
 const byNumber = (a: number, b: number): number => a - b;
 const castBy = (u: Unit) => (e: FightEvent) => e.t === "cast" && e.id === u.id;
 const castOf = (events: readonly FightEvent[], u: Unit) => only(events, "cast").find((e) => e.id === u.id);
-/** The pools as the fight opened them: who shares each, and what it holds. */
 const pools = (f: Fight) => f.pools.map((p) => ({ ids: [...p.ids], left: p.left }));
 const healthOf = (f: Fight, ids: readonly number[]): number =>
   ids.reduce((sum, id) => sum + (f.units[id]?.maxHp ?? 0), 0);
-
-// ---------- Huddle ----------
 
 describe("Huddle", () => {
   test("hexes that touch make one group, a touch at a time; one touching none is its own", () => {
@@ -94,11 +85,9 @@ describe("Huddle", () => {
     expect([jet.shield, pool.left, jet.hp]).toEqual([0, left - 30, jet.maxHp]);
     const hit = only(f.out, "hit")[0];
     expect([hit?.soaked, hit?.lost]).toEqual([80, 0]);
-    // A hit on the other takes from the same shield; what is over hurts.
     hurt(f, dibs, left, "true", "attack", null);
     expect([pool.left, dibs.hp]).toEqual([0, dibs.maxHp - 30]);
     expect(only(f.out, "pool").at(-1)).toMatchObject({ group: 0, left: 0, on: false });
-    // Broken, it stays broken below 5.
     steps(f, secs(8));
     expect(pool.left).toBe(0);
   });
@@ -136,7 +125,6 @@ describe("Huddle", () => {
     expect(pool.ids.length).toBe(5);
     const jet = unitOf(f, "jet");
     hurt(f, jet, pool.left, "true", "attack", null);
-    // One of the group falls before it comes back: its health is not counted.
     const larp = unitOf(f, "larp");
     larp.hp = 1;
     hurt(f, larp, 1000, "true", "attack", null);
@@ -145,7 +133,6 @@ describe("Huddle", () => {
     const up = pool.ids.filter((id) => f.units[id]?.alive);
     expect(pool.left).toBe(Math.round((healthOf(f, up) * t("huddle", "back", 3)) / 100));
     expect(only(events, "pool").at(-1)).toMatchObject({ group: 0, on: true, left: pool.left });
-    // Only once.
     hurt(f, jet, pool.left, "true", "attack", null);
     steps(f, secs(8));
     expect(pool.left).toBe(0);
@@ -162,7 +149,6 @@ describe("Huddle", () => {
       ],
       [onCell("mud", 1, FOUR)],
     );
-    // Brew and Yule: Mender on, and Brew counts as a Huddle by its emblem.
     expect([f.traits[0].mender, f.traits[0].huddle, f.traits[0].sneak]).toEqual([1, 2, 1]);
     const ids = f.pools[0]?.ids ?? [];
     expect(ids).toContain(unitOf(f, "kettle").id);
@@ -185,8 +171,6 @@ describe("Huddle", () => {
     expect(covered(f, jet)).toBe(true);
   });
 });
-
-// ---------- the abilities ----------
 
 describe("Budge Up (Dibs)", () => {
   test("a shield on itself and on the most hurt friend touching it; with none touching, on itself", () => {
@@ -227,7 +211,6 @@ describe("Belly First (Jet)", () => {
     const free = cells.findLast((c) => c !== first && c !== third);
     expect(u.cell).toBe(free ?? -1);
     for (const c of cells) expect(f.zones[c]).toMatchObject({ kind: "ice", slow: n("jet", "slow"), side: 0 });
-    // Gone after its seconds.
     steps(f, secs(n("jet", "lasts")) + 1);
     expect(cells.every((c) => f.zones[c] === null)).toBe(true);
   });
@@ -288,14 +271,12 @@ describe("Fanfare (Pomp)", () => {
       0,
       0,
     ]);
-    // The gift's cap holds: again at once, only what is left of it in 2 seconds.
     ready(u);
     stepUntil(f, castBy(u));
     expect(moth.mana).toBe(Math.min(FIGHT.giftMost, 2 * n("pomp", "mana")));
   });
 });
 
-/** Yule at the back with friends in front, all hurt, facing a plain target. */
 function bath(): { f: Fight; u: Unit; friends: Unit[] } {
   const { f, u } = scene(
     "yule",
@@ -329,7 +310,6 @@ describe("Bubble Bath (Yule)", () => {
     const later = stepUntil(f, (e) => e.t === "heal" && e.id === moth.id);
     const healed = only(later, "heal").find((e) => e.id === moth.id && e.by === u.id);
     expect(healed?.amount).toBe(Math.min(n("yule", "heal"), moth.maxHp - hp));
-    // Its mana bar full as it comes out: it casts at once, or still has it.
     expect(moth.mana === moth.manaFull || castOf(later, moth) !== undefined).toBe(true);
   });
 
@@ -369,7 +349,6 @@ describe("Bubble Bath (Yule)", () => {
     const cast = castOf(stepUntil(f, castBy(u)), u);
     expect(cast?.pulses).toBeGreaterThan(1);
     hide(f, u, secs(3), unitOf(f, "yule"));
-    // A sip already poured still lands; none more is poured.
     const poured = only(steps(f, secs(3)), "shot").filter((e) => e.id === u.id && e.what === "ability");
     expect(poured).toEqual([]);
   });

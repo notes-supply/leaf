@@ -38,13 +38,11 @@ const ctx = (now = NOW): Ctx => ({
   postcards: {},
 });
 
-/** A brand-new player's town view as Leaf returns it on their very first visit. */
 const freshView = (now = NOW): TownView => {
   const c = ctx(now);
   return TOWN.view(TOWN.create(c), c);
 };
 
-/** Applies the server's `welcome` command once, returning the persisted town state for later visits. */
 function welcomedTown(at = NOW): Town {
   const c = ctx(at);
   const res = TOWN.apply(TOWN.create(c), { do: "welcome", cursor: null }, c);
@@ -52,11 +50,9 @@ function welcomedTown(at = NOW): Town {
   return res.state;
 }
 
-/** Finds a button inside `#guide` by its `data-guide` attribute. */
 const guideButton = (root: Part, role: string): Part | null =>
   root.querySelectorAll("button").find((b) => b.getAttribute("data-guide") === role) ?? null;
 
-/** Dispatches a keydown event on `win` and reports whether the dialog layer prevented or stopped it. */
 function pressKey(
   win: EventTarget,
   key: string,
@@ -80,7 +76,6 @@ function pressKey(
   return { prevented: e.defaultPrevented, stopped };
 }
 
-/** A 2D canvas pen stand-in whose `getImageData` returns blank RGBA pixels for icon outlining. */
 const blankPen: object = new Proxy(
   {},
   {
@@ -92,7 +87,6 @@ const blankPen: object = new Proxy(
   },
 );
 
-/** Sets up a stand-in DOM page with `#guide` and browser storage for guide interaction tests. */
 function mountGuide(search = ""): { root: Part; win: EventTarget; done: () => void } {
   const page = aPage();
   const s = standin({});
@@ -175,7 +169,6 @@ describe("Guild Town guide copy and eligibility", () => {
     expect(guideSeen("player-a")).toBe(true);
     expect(guideKey("player-a")).toBe("town.guide.v1.player-a");
     expect(shouldAutoShowGuide(view, "player-a")).toBe(false);
-    // Another player sharing the same browser still gets the guide on their first arrival.
     expect(shouldAutoShowGuide(view, "player-b")).toBe(true);
   });
 
@@ -240,7 +233,6 @@ describe("Guild Town guide tour flow, navigation and dialogs", () => {
   });
 
   test("does not start when heading to a camp link or pending navigation, and disposes when leaving town", () => {
-    // 1. `?camp=` link in the URL: does not auto-start and does not mark seen.
     env?.done();
     env = mountGuide("?camp=alice");
     const campEnv = mounted();
@@ -250,7 +242,6 @@ describe("Guild Town guide tour flow, navigation and dialogs", () => {
     expect(campEnv.root.hidden).toBe(true);
     expect(guideSeen("player-link")).toBe(false);
 
-    // 2. Pending camp navigation (`setHeadingAway(true)`) blocks start and disposes an active guide.
     env?.done();
     env = mountGuide();
     const { root } = mounted();
@@ -263,7 +254,6 @@ describe("Guild Town guide tour flow, navigation and dialogs", () => {
     expect(guideActive()).toBe(true);
     expect(dialogOpen()).toBe(true);
 
-    // Leaving town into a camp (`setHeadingAway`) or game door (`closeGuide(true)`) disposes cleanly.
     setHeadingAway(true);
     expect(guideActive()).toBe(false);
     expect(dialogOpen()).toBe(false);
@@ -271,7 +261,6 @@ describe("Guild Town guide tour flow, navigation and dialogs", () => {
     expect(show.guide).toBeNull();
     setHeadingAway(false);
 
-    // Stage not playing (e.g. walking through a game door) blocks opening too.
     let playing = false;
     initGuide(() => playing);
     expect(openGuide("player-leave")).toBe(false);
@@ -298,13 +287,11 @@ describe("Guild Town guide tour flow, navigation and dialogs", () => {
     });
 
     try {
-      // Guide refuses to open while Settings is open, registering no layer and leaving `#guide` hidden.
       expect(maybeStartGuide(freshView(), "player-dialog")).toBe(false);
       expect(openGuide("player-dialog")).toBe(false);
       expect(guideActive()).toBe(false);
       expect(root.hidden).toBe(true);
 
-      // Pressing "Tour town" from Settings in a camp queues it; returning to town while Settings is still open waits.
       G.where = "camp";
       queueGuide();
       expect(flushQueuedGuide()).toBe(false);
@@ -313,7 +300,6 @@ describe("Guild Town guide tour flow, navigation and dialogs", () => {
       expect(guideActive()).toBe(false);
       expect(root.hidden).toBe(true);
 
-      // Once Settings closes, flushing opens the guide cleanly in town.
       releaseSettings();
       expect(dialogOpen()).toBe(false);
       expect(flushQueuedGuide()).toBe(true);
@@ -321,7 +307,6 @@ describe("Guild Town guide tour flow, navigation and dialogs", () => {
       expect(root.hidden).toBe(false);
       expect(guideStep()?.id).toBe("works");
 
-      // If Settings opens on top of the guide, Arrow keys, Tab and Escape all reach Settings, not the guide.
       settingsClosed = false;
       releaseSettings = dialog(settingsPanel, settingsTitle, () => {
         settingsClosed = true;
@@ -348,7 +333,6 @@ describe("Guild Town guide tour flow, navigation and dialogs", () => {
       expect(settingsClosed).toBe(true);
       expect(guideActive()).toBe(true);
 
-      // With Settings gone, the guide is on top again: arrows step and Escape closes it, unregistering its layer.
       const guideRight = pressKey(win, "ArrowRight", root);
       expect(guideRight.prevented).toBe(true);
       expect(guideStep()?.id).toBe("raid");
@@ -376,7 +360,6 @@ describe("Guild Town guide tour flow, navigation and dialogs", () => {
     expect(guideSeen("player-skip")).toBe(true);
     expect(maybeStartGuide(freshView(), "player-skip")).toBe(false);
 
-    // Reopening after skipping works, and `hooks.closeGuide` shuts it cleanly.
     initGuide();
     expect(openGuide("player-skip")).toBe(true);
     expect(guideActive()).toBe(true);

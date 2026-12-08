@@ -25,7 +25,6 @@ import { CAT, viewWith } from "@sequoia-leaf/raid/testkit.ts";
 
 import { commandsFor, dropOf, type Offer, offerOf, offersFor, onOffer, pairsOf, wanters, wants } from "./making.ts";
 
-/** A run in its first room with these figures on the board from seat 0 (each holding what is said), and this rack. */
 function planning(
   figures: [FigureId, ItemId[]][],
   rack: RackItem[] = [],
@@ -53,12 +52,10 @@ const first = (run: RunView): Piece => {
   return p;
 };
 const how = (offers: Offer[]): string[] => offers.map((o) => `${o.item}:${o.how}`);
-/** What lies on the rack, one of each as many times as there are. */
 const listOf = (run: RunView): string[] =>
   kindsOn(run.rack).flatMap((kind) => Array.from({ length: countOn(run.rack, kind) }, () => kind));
 
 describe("what a figure's card offers", () => {
-  // A Rock is good with a Hedgehog Coat (Thorn + Bark), a Winter Hoard (Chestnut + Chestnut) and a Hollow Log (Bark + Chestnut).
   test("the three that suit it, each makeable from the rack or saying which components are missing", () => {
     const run = planning([["rock", []]], ["plume", "bark", "glowcap", "thorn", "chestnut"]);
     expect(GOOD_WITH.rock).toEqual(["hedgehog", "hoard", "hollowlog"]);
@@ -78,7 +75,6 @@ describe("what a figure's card offers", () => {
     const run = planning([["rock", ["bark"]]], ["thorn", "chestnut"]);
     expect(offersFor(run, first(run))).toEqual([
       { item: "hedgehog", how: "make", give: "thorn" },
-      // Its Bark is no half of a Winter Hoard, and the rack has one Chestnut.
       { item: "hoard", how: "needs", needs: ["chestnut"] },
       { item: "hollowlog", how: "make", give: "chestnut" },
     ]);
@@ -105,7 +101,6 @@ describe("what a figure's card offers", () => {
   });
 
   test("a press makes exactly that item, the figure holds it, and exactly its two components are used", () => {
-    // Every finished item, for a figure holding nothing, one half of it, or another component, from a rack with one of each and a spare.
     for (const item of FINISHED_IDS) {
       const [a, b] = halvesOf(CAT, item);
       const another = item === "lichen" ? "quilt" : "lichen";
@@ -120,7 +115,6 @@ describe("what a figure's card offers", () => {
           expect(done).toMatchObject({ ok: true });
         }
         expect([item, held, first(run).items.includes(item)]).toEqual([item, held, true]);
-        // Everything is where it was, but for the two halves, which are the item now.
         const after = [...listOf(run), ...first(run).items.flatMap((i) => (i === item ? [a, b] : [i]))].toSorted();
         expect(after).toEqual(before);
       }
@@ -147,7 +141,6 @@ describe("what a figure's card offers", () => {
 });
 
 describe("who on the board wants an item", () => {
-  // A Kettle is good with a Stewpot, a Glowthorn and a Lichen Locket; a Rock with none of those.
   test("a fielded figure wants a finished item that suits it, and so the components it is made of", () => {
     const run = planning(
       [
@@ -161,11 +154,9 @@ describe("who on the board wants an item", () => {
     const ids = (item: ItemId): FigureId[] => wanters(run, item).map((p) => p.kind);
     expect(ids("stewpot")).toEqual(["kettle", "crab23"]);
     expect(ids("hoard")).toEqual(["rock"]);
-    // Glowcap makes a Stewpot, a Glowthorn and a Lichen Locket; Chestnut a Stewpot, a Winter Hoard and a Hollow Log.
     expect(ids("glowcap")).toEqual(["kettle", "crab23"]);
     expect(ids("chestnut")).toEqual(["rock", "kettle", "crab23"]);
     expect(ids("plume")).toEqual([]);
-    // Nobody wants an emblem, and a Leafling on the bench wants nothing.
     expect(ids("mosscharm")).toEqual([]);
     expect(GOOD_WITH.leafling).toContain("stewpot");
   });
@@ -178,7 +169,6 @@ describe("who on the board wants an item", () => {
     ]);
     expect(wanters(run, "stewpot").map((p) => p.kind)).toEqual(["mossmote"]);
     expect(wants(CAT, { kind: "kettle", items: ["stewpot"] }, "glowthorn")).toBe(true);
-    // Full, but its loose Glowcap is half of a Stewpot: it has a place for one, and for nothing else.
     expect(wanters(run, "chestnut").map((p) => p.kind)).toEqual(["mossmote"]);
     expect(wants(CAT, { kind: "mossmote", items: ["hoard", "hedgehog", "bark"] }, "stewpot")).toBe(false);
   });
@@ -201,7 +191,6 @@ describe("an item in the hand", () => {
       item: "wasptail",
       command: { do: "forge", item: "plume", with: "thorn" },
     });
-    // Over an emblem, or its own kind with one of it, there is nothing to say.
     expect(dropOf(run, "thorn", { rack: "mosscharm" })).toBeNull();
     expect(dropOf(run, "thorn", { rack: "thorn" })).toBeNull();
   });
@@ -235,7 +224,6 @@ describe("an item in the hand", () => {
       does: "nothing",
       why: "It is of that origin already.",
     });
-    // Nothing is said of a figure that has gone, or a kind there is none of.
     expect(dropOf(kin, "burrowcharm", { piece: 999 })).toBeNull();
     expect(dropOf(kin, "plume", { piece: first(kin).id })).toBeNull();
     expect(kin.rack).toEqual({ burrowcharm: 1 });
@@ -264,13 +252,11 @@ describe("an item in the hand", () => {
     });
     const worm = { piece: run.board[1]?.id ?? 0 };
     expect(dropOf(run, "tongs", worm)).toMatchObject({ does: "nothing", why: "It holds nothing." });
-    // Over the rack a tool does nothing.
     expect(dropOf(run, "tongs", { rack: "whetstone" })).toBeNull();
     expect(run.rack).toEqual({ tongs: 1, whetstone: 1 });
   });
 });
 
-/** A run of Penguin Month's era with these figures and this rack. */
 function knives(figures: [FigureId, ItemId[]][], rack: RackItem[]): RunView {
   const run = planning(figures, rack);
   run.era = eraOf("penguin-month");

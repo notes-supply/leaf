@@ -1,15 +1,8 @@
-/**
- * The tests every game's pins have (`pins.ts`), as one call from the game's own test file: the keys
- * its writer cases write against the pins, and each standing and log row the inventory lists read as
- * Leaf reads one.
- * A game's own rows (its state, its postcard) it tests itself, by its own reader.
- */
 import { expect, test } from "bun:test";
 
 import { talliedFrom } from "../src/tally.ts";
 import { type Pinned, pinsNow, type Seen, type Versions } from "./pins.ts";
 
-/** Registers the pins' tests for a game: `seen` runs its writer cases; its logs are the shapes named with `logs` before them (`works_`). */
 export function pinTests(at: Pinned, seen: () => Seen, versions: Versions, logs: string): void {
   test("are written with the keys pinned beside each version the game writes now, and every row first seen is kept", () => {
     expect(pinsNow(at, seen(), versions)).toEqual({ refused: [], undeclared: [], unpinned: [], unkept: [], lost: [] });

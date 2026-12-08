@@ -2,10 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import { launchOf, platformOf, withLaunch } from "./launch.ts";
 
-/** Discord's launch query, as its frame opens Leaf. */
 const LAUNCH = "?instance_id=i-1-gc-2-3&location_id=gc-2-3&launch_id=1&frame_id=f-9&platform=desktop";
 const launch = launchOf(LAUNCH);
-/** The town, as Discord's proxy for Leaf serves it in the call. */
 const TOWN = `https://1576204968619417712.discordsays.com/play/town/${LAUNCH}`;
 
 describe("Discord's launch of Leaf", () => {

@@ -18,7 +18,6 @@ const call = (now: number, seed: number, n: number): Call => ({
 });
 const deadline = (t: Sitting): number => (t.stage.at === "over" ? t.stage.ended : t.stage.until);
 
-/** Eight members at a sitting, each planning as the bot does, at its first sparring fight. */
 function sparring(): Sitting {
   let t = openSitting(call(0, 21, 0));
   for (let n = 1; n < CHAIRS; n++) {
@@ -51,7 +50,6 @@ test("the away seat's fight plays as Leaf decided it, from the away seat's own s
     const run = view.run;
     const fought = run ? foughtOf(run) : null;
     if (!seat || !run || !fought) throw new Error("no fight");
-    // Read as the solo table reads a fight, the away run's outcome is the other side's.
     ownFirst();
     if (fought.outcome.result !== "draw") {
       expect(playbackOf(run, fought, 0).kept).toBe(false);

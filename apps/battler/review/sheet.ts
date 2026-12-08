@@ -1,9 +1,3 @@
-/**
- * A contact sheet of every figure with its name, for looking at the art large while drawing it:
- * open the page with `?sheet`. Each is shown standing on its base, then using its ability, then
- * tipped over, and one that swings a tool at each beat of its swing. `?sheet=peep,greg` shows only those, side by side, and `&zoom=6` at that size; the
- * people among them (the Commodore, his grooters) wear the review's skins (`crew.ts`).
- */
 import { SWING_PICTURES, type SwingPicture } from "@sequoia-leaf/figures/figures.ts";
 import { CALLED, drawFigure, drawStanding, drawStars, framesOf, wear } from "@sequoia-leaf/figures/sprites.ts";
 import { BARK, CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
@@ -16,10 +10,8 @@ import { LAST_ERA } from "@sequoia-leaf/raid/content/releases.ts";
 
 import { COMMODORE, crewSheet, GROOTERS } from "./crew.ts";
 
-/** Every release open: the sheet draws everyone any release has. */
 const NOW = catalogAt(LAST_ERA);
 
-/** The beats of a swing a figure has pictures of its own for: drawn back, at the top, brought down. */
 const swingsOf = (kind: UnitKind): SwingPicture[] => SWING_PICTURES.filter((b) => framesOf(kind).beats[b]);
 
 export function showSheet(only: readonly string[] = [], zoom = 3): void {
@@ -67,7 +59,6 @@ export function showSheet(only: readonly string[] = [], zoom = 3): void {
     drawStanding(g, NOW, cell.kind, b, foot, "plain", { pose: "cast", left: true });
     const fell = b + f.w / 2 + f.fallen.width / 2 + 2;
     drawFigure(g, cell.kind, fell, foot, { pose: "fallen" });
-    // A figure that swings a tool, at each beat of its swing that has a picture of its own.
     swingsOf(cell.kind).forEach((swing, i) => {
       drawStanding(g, NOW, cell.kind, fell + f.fallen.width / 2 + 4 + f.ax + i * (f.w + 2), foot, "plain", { swing });
     });

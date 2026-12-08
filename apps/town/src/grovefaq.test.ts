@@ -14,7 +14,6 @@ const showing = (n: number, name: string, title: string): Showing => {
   if (!row) throw new Error("no banners");
   return { id: row.id, until: row.until, name, title, person: null, headliner: row.headliner };
 };
-/** Four banners open, as from 6 December: a member's, then three by the set's own figures. */
 const FOUR = [
   showing(0, "GaztheCat", "GaztheCat"),
   showing(1, "Commodore", "Groot Night"),
@@ -28,7 +27,6 @@ afterEach(() => {
   page = null;
 });
 
-/** The Grove's words (the plaque and a pull button) and its panel, with the questions over them, for the pool `on`. */
 function grove(on: { banner: Showing | null; counters: Counters }) {
   const p = aPage();
   page = p;
@@ -48,7 +46,6 @@ function grove(on: { banner: Showing | null; counters: Counters }) {
   return { words, panel, faq, pull, ask };
 }
 
-/** What the panel shows: its title, the pool's name, then each question and its answer. */
 function read(panel: HTMLElement): string[] {
   const [head, body] = [...panel.childNodes];
   const title = [...(head?.childNodes ?? [])][0]?.textContent ?? "";
@@ -69,14 +66,11 @@ test("the ? opens the questions for the pool on show over the words, so no pull 
   expect(faq.isOpen()).toBe(true);
   expect(panel.hidden).toBe(false);
   expect(read(panel)).toEqual(expected("GaztheCat", "GaztheCat"));
-  // A dialog named by its title, over words that cannot be pressed or reached: the pull buttons among them.
   expect(panel.getAttribute("role")).toBe("dialog");
   expect(panel.getAttribute("aria-labelledby")).toBe("grove-faq-title");
   expect(words.inert).toBe(true);
   expect(words.contains(pull)).toBe(true);
-  // The keyboard goes into it, to its way out.
   expect(document.activeElement?.getAttribute("aria-label")).toBe("Close");
-  // Pressed again, the ? (were it reached) opens nothing more.
   faq.open();
   expect(read(panel)).toEqual(expected("GaztheCat", "GaztheCat"));
 });
@@ -109,7 +103,6 @@ test("closing puts the questions away, lets the words be pressed again, and give
   expect(panel.getAttribute("role")).toBeNull();
   expect(words.inert).toBe(false);
   expect(document.activeElement).toBe(ask);
-  // Put away twice, it does nothing the second time.
   faq.close();
   expect(document.activeElement).toBe(ask);
 });

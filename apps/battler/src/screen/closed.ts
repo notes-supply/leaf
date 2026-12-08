@@ -1,10 +1,3 @@
-/**
- * The Wilds' rules drawn on the board: the hexes a room's rules close, where they are (a rule's own
- * picture, for its cards and lines, is `ruleIcon` in `art/icons.ts`). A stump on each of Stumps'
- * hexes, Narrow Table's outside columns grown over, and Long Table's front rows bare while planning
- * (once a fight is on they are open). In a fight what its setup was bound by says which hexes; while
- * planning, the room's (`roomOf`). Nothing is drawn under no rule.
- */
 import { BARK, EARTH, GREEN, INK } from "@sequoia-leaf/kit/palette.ts";
 import { outlined, R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
@@ -19,20 +12,16 @@ import { gpuPic } from "./gpu.ts";
 import { V } from "./stage.ts";
 import { S } from "./state.ts";
 
-/** The marks, made once: a stump on its hex, a hex grown over. */
 const MARKS: { stump?: HTMLCanvasElement; shut?: HTMLCanvasElement } = {};
 
-/** A hex closed: its face and lip the wood round the board, its grooves kept. */
 export const bare = (): HTMLCanvasElement => hexSign(BOARD.wood, BOARD.wood);
 
-/** A thing that closes a hex, on the hex's wood: `thing` drawn with an ink edge, its top left at `x`, `y`. */
 function closedBy(thing: HTMLCanvasElement, x: number, y: number): HTMLCanvasElement {
   const { c, g } = makeCanvas(HEX_W, HEX_H);
   g.drawImage(bare(), 0, 0);
   g.drawImage(outlined(thing, INK), x, y);
   return c;
 }
-/** A stump on its hex, 12 by 10: the cut top with its heart, the bark below it. */
 function stumpMark(): HTMLCanvasElement {
   const { c, g } = makeCanvas(12, 10);
   R(g, 1, 4, 10, 5, BARK[1]);
@@ -43,7 +32,6 @@ function stumpMark(): HTMLCanvasElement {
   R(g, 4, 1, 4, 1, EARTH[0]);
   return closedBy(c, 3, 2);
 }
-/** A hex grown over: a cushion of moss 14 by 7. */
 function shutMark(): HTMLCanvasElement {
   const { c, g } = makeCanvas(14, 7);
   R(g, 1, 3, 12, 4, GREEN[1]);
@@ -55,13 +43,11 @@ function shutMark(): HTMLCanvasElement {
   return closedBy(c, 2, 6);
 }
 
-/** Draws a mark on a fight cell, the far half `gap` pixels further away. */
 function put(g: Ctx, mark: HTMLCanvasElement, cell: number): void {
   const p = cellXY(cell, Math.round(V.gap));
   g.drawImage(gpuPic(mark), Math.round(V.bx + p.x - HEX_W / 2), Math.round(V.by + p.y - HEX_H / 2));
 }
 
-/** The rules shown and what they set: the fight's on the table, if one is shown; else the room's being planned. Null under none. */
 export function ruleShown(run: RunView): { named: readonly RuleId[]; rules: FightRules } | null {
   const s = S.screen;
   if (fightOn()) {
@@ -73,13 +59,11 @@ export function ruleShown(run: RunView): { named: readonly RuleId[]; rules: Figh
   return room.named.length > 0 ? room : null;
 }
 
-/** How a hex closed all fight long looks: a stump under Stumps, grown over under Narrow Table, else bare wood. */
 export function closedMark(named: readonly RuleId[]): HTMLCanvasElement {
   if (named.includes("stumps")) return (MARKS.stump ??= stumpMark());
   return named.includes("narrow") ? (MARKS.shut ??= shutMark()) : bare();
 }
 
-/** The hexes the rules shown close, drawn over the board and under everyone on it: in a fight those closed all fight long, while planning those closed only for sitting down too. */
 export function drawClosed(g: Ctx, run: RunView): void {
   const shown = ruleShown(run);
   if (!shown) return;

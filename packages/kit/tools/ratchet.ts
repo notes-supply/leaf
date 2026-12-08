@@ -1,30 +1,3 @@
-/**
- * A ratchet: counts that may only go down. A check counts what it finds by group and key, such as a
- * rule's hits by file, and holds the counts one of two ways:
- *
- * - **To the base branch's tree** (`holdToBase`, the lint): the same counter counts the base's tree
- *   too. A key the base does not have, or a count above the base's, fails; a count below it passes
- *   and is written down nowhere, as the next change is held to the base it lands on. Counts by
- *   file add up across changes only within the file, so two changes that each pass cannot
- *   together raise one beyond what both were held to.
- * - **To a committed baseline** (`holdToBaseline`, the imports and the copies), `baseline/<name>.json`:
- *   their counts are across files (a loop of imports, a pair of files sharing code), so two changes
- *   that each pass could together make a new one, which the next change's run against the base
- *   would take as already there. A baseline names every one there may be. A key it does not have,
- *   or a count above it, fails; a count below it fails too, until the baseline is lowered in the
- *   same change (`--lower`, which never adds a key or raises a count). With no baseline file the
- *   check fails; `--start` writes one. The baseline is held to the base branch's: a change cannot
- *   raise its own.
- *
- * A file moved or renamed since the base keeps its counts: git's rename detection between the base
- * and the working tree (`git diff -M`, of what git tracks, so `git add` a moved file) gives each
- * old path its new one, and the base's counts, or the baseline's, are read with the new paths. A
- * baseline that names a moved file by its old path asks for `--lower`, which writes the new one.
- *
- * The base is where HEAD left origin/main, and on main itself HEAD. In a pull request's run on
- * GitHub, where HEAD is the merge commit, it is the merge's first parent (the checkout fetches two
- * commits deep for it). With no base to read, a check fails and says how to fetch it.
- */
 import {
   cpSync,
   existsSync,
@@ -38,13 +11,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-/** The repository's root, the working tree the checks count. */
 const ROOT = join(import.meta.dir, "..", "..", "..");
 
-/** Counts by group and key: a rule's hits by file, say. */
 export type Counts = Record<string, Record<string, number>>;
 
-/** One count that is not what it is held to. */
 export interface Change {
   readonly group: string;
   readonly key: string;
@@ -52,9 +22,7 @@ export interface Change {
   readonly now: number;
 }
 
-/** A count's group and key read with a moved file's new path in place of its old one (`moved`). */
 export type Rekey = (group: string, key: string, moved: (path: string) => string) => readonly [string, string];
-/** Each word of the key a path, the group not. */
 export const byWord: Rekey = (group, key, moved) => [group, key.split(" ").map(moved).join(" ")];
 
 const keysOf = (a: Counts, b: Counts): [string, string][] => {
@@ -68,7 +36,6 @@ const keysOf = (a: Counts, b: Counts): [string, string][] => {
   });
 };
 
-/** What differs from what counts are held to: what is new or more (`worse`), and what is less (`better`). */
 export function compare(held: Counts, now: Counts): { worse: Change[]; better: Change[] } {
   const worse: Change[] = [];
   const better: Change[] = [];
@@ -81,7 +48,6 @@ export function compare(held: Counts, now: Counts): { worse: Change[]; better: C
   return { worse, better };
 }
 
-/** Counts read with moved files' new paths; two keys that come to one add up. */
 export function withMoves(counts: Counts, renamed: ReadonlyMap<string, string>, rekey: Rekey = byWord): Counts {
   const to = (path: string): string => renamed.get(path) ?? path;
   const out: Counts = {};
@@ -93,7 +59,6 @@ export function withMoves(counts: Counts, renamed: ReadonlyMap<string, string>, 
   return out;
 }
 
-/** A baseline lowered to what is so now: never a new key, never a higher count. */
 export function lowered(baseline: Counts, now: Counts): Counts {
   const out: Counts = {};
   for (const [group, keys] of Object.entries(baseline))
@@ -104,16 +69,13 @@ export function lowered(baseline: Counts, now: Counts): Counts {
   return out;
 }
 
-/** Adds one to a count. */
 export function count(counts: Counts, group: string, key: string, by = 1): void {
   const keys = (counts[group] ??= {});
   keys[key] = (keys[key] ?? 0) + by;
 }
 
-/** Runs git in the repository. */
 const git = (...args: string[]) => Bun.spawnSync(["git", ...args], { cwd: ROOT, stdout: "pipe", stderr: "pipe" });
 
-/** The base's commit, or null where there is none to read. */
 export function baseCommit(): string | null {
   const pull = process.env.GITHUB_ACTIONS === "true" && process.env.ACT === undefined && process.env.GITHUB_BASE_REF;
   const base = git("merge-base", "HEAD", pull ? "HEAD^1" : "origin/main");
@@ -121,7 +83,6 @@ export function baseCommit(): string | null {
   return base.exitCode === 0 && git("cat-file", "-e", `${sha}^{tree}`).exitCode === 0 ? sha : null;
 }
 
-/** The base's commit, saying how to fetch it where there is none. */
 function baseOr(name: string): string | null {
   const sha = baseCommit();
   if (sha === null)
@@ -131,7 +92,6 @@ function baseOr(name: string): string | null {
   return sha;
 }
 
-/** Each file renamed or moved between the base and the working tree, by its old path. */
 export function renamesSince(base: string): Map<string, string> {
   const out = git("diff", "-M", "--name-status", "-z", base);
   if (out.exitCode !== 0) throw new Error(`git diff -M ${base}: ${out.stderr.toString()}`);
@@ -148,20 +108,12 @@ export function renamesSince(base: string): Map<string, string> {
   return renamed;
 }
 
-/** The files that say what is installed, from a root: the lockfile and every workspace's manifest. */
 const MANIFESTS = ["bun.lock", "package.json", "apps/*/package.json", "packages/*/package.json"];
 const manifestsAt = (at: string): string =>
   MANIFESTS.flatMap((pattern) => [...new Bun.Glob(pattern).scanSync({ cwd: at })].toSorted())
     .map((f) => `${f}\0${readFileSync(join(at, f), "utf8")}`)
     .join("\0");
 
-/**
- * The base's tree in a folder of its own, ready to count: the files of the commit and what they
- * have installed. Where the base installs what the working tree does (the same lockfile and
- * manifests), the working tree's `node_modules` (the root's linked, each workspace's copied, as its
- * links are relative to where they are); else its own, `bun install --frozen-lockfile`, so a
- * workspace moved or removed since resolves as the base had it. Given to `use`, then removed.
- */
 async function inTree<T>(sha: string, use: (at: string) => T | Promise<T>): Promise<T> {
   const at = mkdtempSync(join(tmpdir(), "leaf-base-"));
   try {
@@ -191,7 +143,6 @@ async function inTree<T>(sha: string, use: (at: string) => T | Promise<T>): Prom
   }
 }
 
-/** Prints what is new or more. */
 function sayWorse(worse: readonly Change[]): void {
   for (const c of worse)
     console.error(
@@ -199,10 +150,6 @@ function sayWorse(worse: readonly Change[]): void {
     );
 }
 
-/**
- * Holds `now`, what a check counts in the working tree, to what `counter` counts in the base's tree,
- * printing what is new or more. `rekey` reads a count with moved files' new paths. Says whether it passed.
- */
 export async function holdToBase(
   name: string,
   now: Counts,
@@ -218,7 +165,6 @@ export async function holdToBase(
   return worse.length === 0;
 }
 
-/** Counts in a stable order, so a baseline changes by the lines that changed. */
 const sorted = (counts: Counts): Counts =>
   Object.fromEntries(
     Object.keys(counts)
@@ -233,18 +179,12 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 const isCounts = (x: unknown): x is Counts =>
   isRecord(x) && Object.values(x).every((keys) => isRecord(keys) && Object.values(keys).every(Number.isInteger));
 
-/** Counts from a baseline's text; `where` names it, should it not be counts. */
 function countsIn(text: string, where: string): Counts {
   const parsed: unknown = JSON.parse(text);
   if (!isCounts(parsed)) throw new Error(`${where} is not counts by group and key`);
   return parsed;
 }
 
-/**
- * Holds `now` to the baseline `baseline/<name>.json`, read with moved files' new paths (`rekey`),
- * printing what differs; with `--lower` on the command line, lowers the baseline first, and with
- * `--start` and no baseline, writes one. `command` is how to run the check. Says whether it passed.
- */
 export function holdToBaseline(name: string, now: Counts, command: string, rekey: Rekey = byWord): boolean {
   const path = join(import.meta.dir, "baseline", `${name}.json`);
   const write = (counts: Counts): void => writeFileSync(path, `${JSON.stringify(sorted(counts), null, 2)}\n`);
@@ -262,7 +202,6 @@ export function holdToBaseline(name: string, now: Counts, command: string, rekey
   const renamed = renamesSince(sha);
   const committed = countsIn(readFileSync(path, "utf8"), path);
   const baseline = withMoves(committed, renamed, rekey);
-  // The baseline cannot raise its own: held to the base branch's, both read with the new paths.
   const atBase = git("show", `${sha}:packages/kit/tools/baseline/${name}.json`);
   if (atBase.exitCode === 0) {
     const before = withMoves(countsIn(atBase.stdout.toString(), `${sha}'s ${name} baseline`), renamed, rekey);

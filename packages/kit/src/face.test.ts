@@ -7,7 +7,6 @@ const LANTERN = { ref: "item:moth-lantern", name: "Moth Lantern" };
 const GEAR = { ref: "item:gear", name: "Gear" };
 const INGOT = { ref: "item:ingot", name: "Ingot" };
 
-/** A sentence as its parts say it: a thing in brackets with what it links to. */
 const said = (text: string, named: Parameters<typeof namedIn>[1]): string => {
   const { parts, after } = namedIn(text, named);
   const words = parts.map((p) => (typeof p === "string" ? p : `[${p.text}=${p.ref}]`)).join("");
@@ -60,7 +59,6 @@ describe("a table's lines", () => {
   });
 });
 
-/** What an action does, in these tests: nothing. */
 const on = (): void => undefined;
 
 describe("what a screen reader calls a card's buttons", () => {

@@ -1,9 +1,3 @@
-/**
- * Direct-pixel table and trunk painters for `table.ts`.
- * Produces the exact clearing, stump, cloth, sunset trunks, grass and side trunks using
- * precomputed column/row tables, cached super-ellipse distances (`topD`), and pre-packed RGB
- * writes into `ImageData`, cutting resize and boot repaint time sharply.
- */
 import { BARK, GREEN, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { rgb } from "@sequoia-leaf/kit/pix.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
@@ -279,7 +273,6 @@ function paintTableRow(t: TableCtx, y: number, invHorizon: number): void {
   }
   for (let x = 0; x < t.w; x++) {
     const sum = (t.uxPow[x] ?? 0) + vyPow;
-    // Whenever sum >= 1.30, sum^0.4 - 0.0175 >= 1.093 > 1.08, outside stump/rim/flower thresholds.
     const dist = sum >= 1.3 ? 2 : sum ** (1 / 2.5) + (vnoise(x / 9, y / 9, 501) - 0.5) * 0.035;
     t.topD[rowOff + x] = dist;
     const off = (rowOff + x) * 4;
@@ -333,7 +326,6 @@ function makeTableCtx(
   return { c, g, img, ctx };
 }
 
-/** Evaluates `inTop` directly for coordinates outside the cached `topD` grid. */
 export function topDistAt(
   topD: Float32Array,
   w: number,
@@ -351,7 +343,6 @@ export function topDistAt(
   return (u ** 2.5 + v ** 2.5) ** (1 / 2.5) + (vnoise(x / 9, y / 9, 501) - 0.5) * 0.035;
 }
 
-/** Paints the base clearing, stump, bark wall, sky, far trunks and grass directly into `ImageData`. */
 export function paintTableBase(
   p: PlaceRect,
   cloth: ClothId,
@@ -368,7 +359,6 @@ export function paintTableBase(
   return { canvas: c, topD: ctx.topD };
 }
 
-/** Paints the base table in <= 4 ms row slices so boot stays responsive at 1x and 4x CPU throttle. */
 export async function paintTableBaseSliced(
   p: PlaceRect,
   cloth: ClothId,
@@ -394,7 +384,6 @@ export async function paintTableBaseSliced(
   return { canvas: c, topD: ctx.topD };
 }
 
-/** Paints a redwood side trunk directly into `ImageData`, hoisting per-row width out of the inner loop. */
 export function paintTrunkFast(hw: number, height: number, seed: number): HTMLCanvasElement {
   const flare = Math.round(hw * 0.5);
   const rootH = hw * 1.5;

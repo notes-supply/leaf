@@ -1,19 +1,3 @@
-/**
- * A camp as a scene: the member's own place behind the town's gate. It lays the clearing out from
- * Leaf's copy of the camp (`leaf.ts`), moves whoever is in it (the member, their pets, the caller
- * Leaf says is waiting), answers touches, and lets everything be picked up and set down somewhere
- * else, each by its id. Everything that changes the camp is a command: the page works out where a
- * thing goes, and the rules (`@sequoia-leaf/town`) check it. `main.ts` drives it through `Scene`.
- *
- * It shows somebody else's camp the same way, in a visit (`leaf.ts`'s `visiting()`, which every
- * part that differs asks): laid out from Leaf's copy of theirs, their pet about, and nothing there
- * to act with (no cabin, mailbox, tray or decorating; only the signpost, home or to town).
- *
- * Whoever else is in the camp, its owner at home or anybody visiting, is there live, as in town
- * (`players.ts`): drawn with the camp's things, walking its ground, hidden behind the great tree out
- * past the trail's posts as the member is.
- */
-
 import { CREAM, GOLD, GREEN, SKY, STONE } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import type { Dir } from "@sequoia-leaf/kit/skin.ts";
@@ -88,24 +72,19 @@ import type { Sprites } from "./sprites.ts";
 import type { Hover, Scene, Stage } from "./stage.ts";
 import { type Door, makeTouch } from "./touch.ts";
 
-/** The camp's own places: things that open something when the member walks up to them. */
 export type CampPlace = "cabin" | "mailbox" | "signpost" | "trail";
 
-/** A thing in the member's hand while decorating: which (by its id), where it would go, and whether it may. */
 interface Hold {
   n: number;
   x: number;
   y: number;
   t: number;
   ok: Verdict;
-  /** While it is dragged, where it stood when taken hold of: it goes back there if the drag is cut short. */
   drag: { readonly x: number; readonly y: number; readonly t: number } | null;
-  /** Where on the thing it was taken hold of, from its foot. */
   grab: Pt;
   moved: boolean;
 }
 
-/** What the tray's bar says about the thing in hand. */
 export interface Held {
   name: string;
   turns: boolean;
@@ -113,38 +92,30 @@ export interface Held {
 }
 
 export interface CampScene extends Scene {
-  /** Walk up to one of the camp's places and use it. */
   go(what: CampPlace): void;
   decorating(): boolean;
   decorate(on: boolean): void;
   held(): Held | null;
-  /** Takes a thing out of the tray and sets it down near the member, in hand. */
   takeOut(id: string): boolean;
   turn(): void;
   stow(): void;
-  /** The member chooses who lives with them first. */
   choose(kind: PetId): void;
-  /** For looking at the camp from outside. */
   readonly handles: {
     home(): void;
     town(): void;
-    /** Walks the member up to one of the camp's places and uses it. */
     walk(what: CampPlace): void;
     decorate(on: boolean): void;
     take(id: string): boolean;
-    /** Takes hold of a thing by its id. */
     grab(n: number): void;
     dragTo(cx: number, cy: number): void;
     drop(): void;
     things(): { n: number; id: string; x: number; y: number; cx: number; cy: number }[];
-    /** The thing in hand while decorating: the square it is held over, and whether it may go there. */
     hand(): { id: string; cx: number; cy: number; ok: string } | null;
     pets(): { name: string; x: number; y: number }[];
     pet(n: number): void;
     choose(kind: PetId): void;
     owner(): string | null;
     guests(): string[];
-    /** Touches the nth of whoever has dropped by, as the member would: it is greeted. */
     greet(n: number): void;
   };
 }
@@ -155,7 +126,6 @@ const nameSeed = (name: string): number => {
   return h >>> 0;
 };
 
-/** The layout on show: Leaf's copy of the camp, the member's own or the one visited. */
 const layout = (): readonly Placed[] => shown().camp.placed;
 const placedAt = (n: number): Placed | null => layout().find((p) => p.n === n) ?? null;
 
@@ -164,13 +134,11 @@ function player(): Actor {
   return G.player;
 }
 
-/** The member stops whatever they are doing: walking somewhere, sitting. */
 function halt(): void {
   stop(player());
   show.dest = null;
 }
 
-/** Where a thing's picture stands: the middle of the near edge of the ground it takes. */
 function footOf(p: Placed): Pt | null {
   const t = thingOf(p.id);
   if (!t) return null;
@@ -178,24 +146,20 @@ function footOf(p: Placed): Pt | null {
   return { x: (b.x0 + b.x1 + 1) * (CELL / 2), y: (b.y1 + 1) * CELL - 1 };
 }
 
-/** Something green at the clearing's edge is touched. */
 function leafy(p: Prop): void {
   p.bumpAt = G.t;
   flutter(p.x, p.y - 6, 5, [GREEN[3], GREEN[4], GREEN[2]], 6, 24);
   sfx.rustle();
 }
 
-/** One square of ground, tinted. */
 function tile(g: Ctx, x: number, y: number, col: string, a: number): void {
   g.globalAlpha = a;
   R(g, x + 1, y + 1, CELL - 2, CELL - 2, col);
   g.globalAlpha = 1;
 }
 
-/** How much of somebody can be seen: out past the posts, they are behind the great tree, and then gone. */
 const seen = (a: Pt): number => clamp((CW + 12 - a.x) / 6, 0, 1);
 
-/** Which way something held near an edge of the view pushes it: -1, 0 or 1. */
 const edgePush = (f: number): number => (f < 0.14 ? -1 : f > 0.86 ? 1 : 0);
 
 export function makeCamp(
@@ -205,22 +169,17 @@ export function makeCamp(
   backdrop: { sky: HTMLCanvasElement; near: HTMLCanvasElement },
   ui: CampUi,
 ): CampScene {
-  // ---------- what is here ----------
-
   let lives: Live[] = [];
-  /** Each thing's life in the camp, by its id, so that it is the same thing whatever Leaf's copy is. */
   const byId = new Map<number, Live>();
   let scenery: Prop[] = [];
   let flats: Prop[] = [];
   let lights: Light[] = [];
   let gateLights: Light[] = [];
   let seats: Seat[] = [];
-  /** Each seat thing's seats by its id, kept while it stands where it stood, so that nobody is tipped off one. */
   const seatsOf = new Map<number, { key: string; seats: Seat[] }>();
   let spots: Door[] = [];
   let pets: PetLive[] = [];
   let guests: Actor[] = [];
-  /** Lanterns going up beyond the far trees, one for each raid the guild finishes. */
   const lanterns: { x: number; y: number; life: number; col: number; over: boolean }[] = [];
   let seed = 0;
   let paths: Trodden[] = wornPaths(null, null);
@@ -243,13 +202,10 @@ export function makeCamp(
       sitOn(l, wx, wy);
     },
     mail: () => waiting(shown().camp.letters) > 0,
-    // Of what the camp has been sent, the trophies alone: a pull's prize is noted there too.
     trophies: () => shown().camp.earned.filter((id) => thingOf(id)?.kind === "trophies"),
     hedge: (x) => campHedge(x, seed),
   };
   const petWorld: PetWorld = { ground, member: null, fire: null };
-
-  // ---------- laying it out ----------
 
   function liveOf(p: Placed): Live | null {
     const thing = thingOf(p.id);
@@ -285,7 +241,6 @@ export function makeCamp(
       tip: [thing.name, thing.about],
       ref: thingRef(thing.id),
       place: p.id,
-      // What a touch plays is of the kind Things you touch, whatever it draws besides.
       tap: (_p, wx, wy) => within(TOWN_SOUND.touch, () => touchThing(me, world, wx, wy)),
     });
     me.glow = null;
@@ -330,7 +285,6 @@ export function makeCamp(
     return out;
   }
 
-  /** Where somebody steps up from to sit: the nearest clear ground to the side they face. */
   function stepUp(s: Seat): void {
     const tries: readonly (readonly [number, number])[] =
       s.dir === 3
@@ -371,15 +325,12 @@ export function makeCamp(
   }
 
   const everybody = (): Actor[] => (G.player ? [G.player, ...guests] : guests);
-  /** Everybody drawn in the camp: those who are here, and the other players live in it. */
   const drawn = (): Actor[] => [...everybody(), ...livePlayers()];
   const standApart = makeApart(ground, drawn);
 
-  /** Whether somebody has been shut off from the trail by what stands round them. */
   const cutOff = (a: Pt): boolean =>
     dist(a.x, a.y, TRAIL_IN.x, TRAIL_IN.y) > CELL * 2 && ground.findPath(a, TRAIL_IN, false).length === 0;
 
-  /** The nearest clear square to somebody from which the trail can still be reached. */
   function wayOut(a: Pt): Pt | null {
     const cx = Math.floor(a.x / CELL);
     const cy = Math.floor(a.y / CELL);
@@ -393,7 +344,6 @@ export function makeCamp(
     return null;
   }
 
-  /** Everything is made again from the layout: after a thing is moved, turned, put away or set out, or Leaf's copy came. */
   function rebuild(): void {
     lives = layout().flatMap((p) => {
       const l = liveOf(p);
@@ -403,7 +353,6 @@ export function makeCamp(
     pic.props = [...scenery, ...lives.filter((l) => !l.thing.flat).map((l) => l.prop)];
     lights = [...gateLights, ...lives.flatMap((l) => (l.light ? [l.light] : []))];
 
-    // Trodden earth follows the fire and the cabin's door; it is painted again only if they moved.
     const cabin = lives.find((l) => l.thing.id === "cabin");
     const door = cabin ? { x: (cabin.placed.x + 6) * CELL + 4, y: (cabin.placed.y + 3) * CELL + 2 } : null;
     const fire = fireAt();
@@ -415,7 +364,6 @@ export function makeCamp(
     }
     block();
 
-    // Seats: kept where the thing they belong to has not moved, so that nobody is tipped off one.
     const old = seats;
     seats = lives.flatMap((l) => {
       const k = `${l.placed.x},${l.placed.y},${l.placed.t}`;
@@ -427,8 +375,6 @@ export function makeCamp(
     });
     for (const a of everybody()) {
       if (a.seat && old.includes(a.seat) && !seats.includes(a.seat)) stop(a);
-      // Nobody is left fenced in: whoever can no longer get to the trail hops over to where they can,
-      // and goes on with whatever walk they were on.
       if (!a.seat && a.x < CW - CELL && !ground.footBlocked(a.x, a.y) && cutOff(a)) {
         const to = wayOut(a);
         if (to) hopTo(a, to, ground);
@@ -443,7 +389,6 @@ export function makeCamp(
       p.path = [];
     }
 
-    // The places somebody can walk up to: at somebody else's camp, only the signpost.
     spots = [];
     const home = !visiting();
     for (const l of lives) {
@@ -465,7 +410,6 @@ export function makeCamp(
         use: () => ui.open(id),
       });
     }
-    // The way out: the trail between the two posts and on past them.
     spots.push({
       id: "trail",
       name: home ? "Town" : "Home",
@@ -479,7 +423,6 @@ export function makeCamp(
     petWorld.fire = fire;
   }
 
-  /** The trees, the green things at the clearing's edge, and the posts either side of the trail. */
   function layScenery(): void {
     scenery = [];
     gateLights = [];
@@ -503,7 +446,6 @@ export function makeCamp(
     trunk(CW - 4, 110, 42, 14);
     trunk(-12, 214, 38, 15);
     trunk(-6, CH + 8, 44, 16);
-    // The trail goes out between these two, and behind the nearer one.
     trunk(CW + 18, TRAIL.y0 * CELL - 8, 34, 17);
     trunk(CW + 44, CH + 4, 44, 18);
 
@@ -544,7 +486,6 @@ export function makeCamp(
           );
       }
     };
-    // Along the back, under the far hedge; down both sides; and along the near edge.
     for (let x = 40; x < CW - 30; x += 22 + Math.floor(random() * 16)) green(x, 84 + Math.floor(random() * 16));
     for (let y = 124; y < CH - 30; y += 26 + Math.floor(random() * 14)) {
       green(14 + Math.floor(random() * 12), y);
@@ -552,7 +493,6 @@ export function makeCamp(
     }
     for (let x = 30; x < CW - 26; x += 24 + Math.floor(random() * 18)) green(x, CH - 12 + Math.floor(random() * 8));
 
-    // The posts either side of the trail, with a lantern each.
     art.gatepost.forEach((stake, i) => {
       const x = CW - 24;
       const y = i === 0 ? TRAIL.y0 * CELL - 2 : (TRAIL.y1 + 1) * CELL + 7;
@@ -572,9 +512,6 @@ export function makeCamp(
     });
   }
 
-  // ---------- getting about ----------
-
-  /** How far the view has been pushed off the member while something is dragged near an edge. */
   const pan = { x: 0, y: 0 };
 
   const awake = (): boolean => stage.mayAct();
@@ -598,7 +535,6 @@ export function makeCamp(
     walkToSeat(p, best, null, ground);
   }
 
-  /** Everything about to happen and everything said is forgotten: the camp is being left. */
   function clear(): void {
     forgetLater("camp");
     for (const s of seats) s.taken = false;
@@ -606,20 +542,16 @@ export function makeCamp(
     caller = null;
   }
 
-  // ---------- who is here ----------
-
   function petOf(kind: PetId, hue: number, at: Pt): PetLive {
     return makePet(kind, art.pets(kind, hue), ground.nearestFree(at.x, at.y));
   }
 
-  /** The `i`th of those who live in the camp shown, somewhere about the fire: somebody else's in a colour of their own. */
   function petAbout(kind: PetId, i: number): PetLive {
     const host = visiting();
     const fire = fireAt() ?? { x: CW / 2, y: TRAIL_Y };
     return petOf(kind, host ? 1 + ((seed + i) % 3) : 0, about(fire, host ? 120 : 100));
   }
 
-  /** Somewhere clear to stand about, not far from a point. */
   function about(at: Pt, reach = 40): Pt {
     return ground.nearestFree(at.x + (Math.random() - 0.5) * reach, at.y + (Math.random() - 0.5) * reach * 0.6);
   }
@@ -636,13 +568,8 @@ export function makeCamp(
     });
   }
 
-  /** The caller Leaf says is waiting at the camp, and their figure here. */
   let caller: { visit: Visit; a: Actor } | null = null;
 
-  /**
-   * One of the town's own walks in off the trail, says hello, and settles by the fire, chatting now
-   * and then, for as long as Leaf says they are waiting. A touch greets them.
-   */
   function callIn(visit: Visit): Actor {
     const t = folk(visit.who);
     const lines = AT_CAMP[visit.who];
@@ -668,7 +595,6 @@ export function makeCamp(
         hop(a);
         say(a, pick(lines.hello, Math.random()), 2.4);
         for (const p of pets) comeTo(p, a, petWorld);
-        // It settles down by the fire: a gnome stands warming its hands, the others curl up.
         after(1.8, () => {
           if (!here()) return;
           walkTo(
@@ -688,11 +614,6 @@ export function makeCamp(
     return a;
   }
 
-  /**
-   * Somebody Leaf no longer has waiting (greeted, or gone as the next set out) says goodbye and
-   * goes: by way of the mailbox if they brought something, where Leaf has put it, or would have
-   * but for a box full of presents.
-   */
   function sendOff({ visit, a }: { visit: Visit; a: Actor }): void {
     const lines = AT_CAMP[visit.who];
     const who = folk(visit.who).name;
@@ -725,7 +646,6 @@ export function makeCamp(
     });
   }
 
-  /** Whoever Leaf says is waiting comes in, and whoever it no longer has goes. */
   function meetCaller(): void {
     if (G.where !== "camp" || !G.home || stage.now().at === "dusk") return;
     const visit = shown().visit;
@@ -736,18 +656,15 @@ export function makeCamp(
     if (visit && !caller) caller = { visit, a: callIn(visit) };
   }
 
-  /** The member touches the caller: they are pleased, Leaf counts the greeting, and they go. */
   function greeted(a: Actor): void {
     const c = caller;
     if (!c || c.a !== a) return;
     if (a.doing === "asleep") a.doing = "call";
     say(a, pick(AT_CAMP[c.visit.who].thanks, Math.random()), 2.4);
     float(a.x, a.y - 22, "\u2665", SKY[5], 1.2);
-    // A pet who has been waiting for a welcoming camp may move in.
     void ask({ do: "greet", visit: c.visit.id });
   }
 
-  /** A letter has gone into the member's mailbox (`posted`), or would have but for the presents in it: said in the feed, and seen at the box. */
   function delivered(who: string, posted: boolean): void {
     if (!posted) {
       hooks.feed(`${who} came by. ${BOX_FULL}`, "coral");
@@ -774,10 +691,6 @@ export function makeCamp(
     });
   }
 
-  /**
-   * The guild's moments, as they reach a camp: a line in the feed, something beyond the trees, and
-   * whoever is here answering, as each begins by Leaf's clock (`cue`, as in town).
-   */
   function hear(h: Happening): void {
     if (G.where !== "camp") return;
     switch (h.kind) {
@@ -788,7 +701,6 @@ export function makeCamp(
           const x = clamp(G.cam.x + G.view.w * (0.25 + Math.random() * 0.5), 30, CW - 30);
           const col = today("party").n % sprites.lanterns.length;
           lanterns.push({ x, y: campHedge(x, seed) + 8, life: 0, col, over: false });
-          // Where the far trees are out of sight, one that has drifted this way goes up over the camp.
           if (G.cam.y > campHedge(x, seed) - 20)
             lanterns.push({ x, y: G.cam.y + G.view.h * 0.62, life: 0, col, over: true });
           cheer();
@@ -811,7 +723,6 @@ export function makeCamp(
   }
   guild.hear(hear);
 
-  /** Somebody new in the member's own camp comes to them: the pet they chose, out of the cabin; one the camp earned, off the trail. */
   function movesIn(kind: PetId): PetLive {
     const chosen = shown().camp.first === kind;
     const cabin = chosen ? lives.find((l) => l.thing.id === "cabin") : undefined;
@@ -825,14 +736,10 @@ export function makeCamp(
     return p;
   }
 
-  /** The pets about the camp are those living in the camp shown, mine or a visit's: newcomers come, and whoever stays stays put. */
   function petsHere(): void {
     pets = keepPets(pets, shown().pets, (kind, i) => (visiting() ? petAbout(kind, i) : movesIn(kind)));
   }
 
-  // ---------- coming in ----------
-
-  /** Lays out the camp walked to (`of`, somebody's opened), or else the member's own, and brings the member in off the trail. */
   function enter(of: Looked | null): void {
     clear();
     lookAt(of);
@@ -863,7 +770,6 @@ export function makeCamp(
     rebuild();
     stage.snap();
 
-    // The member's own come to meet them; somebody else's pets are about their camp, in a colour of their own.
     pets = keepPets([], shown().pets, (kind, i) => {
       const pet = petAbout(kind, i);
       if (!host) comeTo(pet, TRAIL_IN, petWorld);
@@ -879,7 +785,6 @@ export function makeCamp(
     ui.arrived();
   }
 
-  /** Leaf's copy has changed: the camp is laid out from it again, its pets come or go, and its caller comes or goes. */
   onTown(() => {
     if (G.where !== "camp") return;
     rebuild();
@@ -889,19 +794,13 @@ export function makeCamp(
     changed();
   });
 
-  // ---------- decorating ----------
-
-  /** Decorating, and whatever is in hand meanwhile; null while not decorating, when nothing can be in hand. */
   let decorating: { hand: Hold | null } | null = null;
   const decor = (): boolean => decorating !== null;
-  /** What is in hand, while decorating. */
   const hand = (): Hold | null => decorating?.hand ?? null;
-  /** Takes something in hand, or puts it down (null): only while decorating. */
   function grip(h: Hold | null): void {
     if (decorating) decorating.hand = h;
   }
 
-  /** Escape while decorating: decorating stops. Says whether it was decorating. */
   function stopDecorating(): boolean {
     if (!decor()) return false;
     decorate(false);
@@ -929,7 +828,6 @@ export function makeCamp(
 
   const liveAt = (n: number): Live | null => lives.find((l) => l.placed.n === n) ?? null;
 
-  /** Shows the thing in hand where it would go; anything else is where it stands. */
   function showHeld(): void {
     const h = hand();
     const l = h ? liveAt(h.n) : null;
@@ -981,15 +879,12 @@ export function makeCamp(
     showHeld();
   }
 
-  /** The thing in hand is set down where it is held, or goes back where it came from. */
   function settle(): void {
     const h = hand();
     const p = h ? placedAt(h.n) : null;
     if (!h || !p) return;
     const was = h.drag !== null;
     h.drag = null;
-    // Just set out, and not numbered by Leaf yet: it is held where it was let go, and moved there
-    // once it is (`numberedAs`).
     if (h.n < 0) {
       if (was) sfx.tap();
       return;
@@ -1019,7 +914,6 @@ export function makeCamp(
   function turn(): void {
     const h = hand();
     if (!h) return;
-    // Nothing is done to a thing Leaf has not numbered yet: it is a moment.
     if (h.n < 0) {
       sfx.no();
       return;
@@ -1080,11 +974,6 @@ export function makeCamp(
     ui.tray();
   }
 
-  /**
-   * A free spot near a square with air round it (two squares to either side, three behind and one
-   * before, since things stand taller than the ground they take), so that what is taken out of the
-   * tray is not set down in a heap.
-   */
   function roomy(id: string, near: { x: number; y: number }): { x: number; y: number } | null {
     const thing = thingOf(id);
     if (!thing) return null;
@@ -1101,7 +990,6 @@ export function makeCamp(
         for (let cy = y - 3; cy <= y + d && free; cy++)
           for (let cx = x - 2; cx <= x + w + 1 && free; cx++)
             if (cx >= 0 && cy >= 0 && cx < CGW && cy < CGH && on.stand[cy * CGW + cx] !== -1) free = false;
-        // Not on the earth people walk along, either.
         for (let cy = y; cy < y + d && free; cy++)
           for (let cx = x; cx < x + w && free; cx++)
             if (troddenD(paths, cx * CELL + 4, cy * CELL + 4) < 3) free = false;
@@ -1112,11 +1000,6 @@ export function makeCamp(
     return best;
   }
 
-  /**
-   * Leaf has answered for a thing just set out (`mark`, the page's own number for it): whatever has
-   * it in hand from now names Leaf's number, and is moved to where it was let go meanwhile; if Leaf
-   * did not set it out, nothing is in hand.
-   */
   async function numberedAs(mark: number): Promise<void> {
     const n = await numbered(mark);
     const h = hand();
@@ -1135,21 +1018,18 @@ export function makeCamp(
     const thing = thingOf(id);
     if (!decor() || !thing) return false;
     settle();
-    // With as many set out as may be, it stays in the tray.
     if (campFull(mine().placed)) {
       sfx.no();
       hooks.feed(WHY_NOT.full, "coral");
       return false;
     }
     const p = player();
-    // In front of the member, in the middle of what is on screen.
     const near = {
       x: clamp(Math.floor((G.cam.x + G.view.w / 2) / CELL), 6, CGW - 6),
       y: clamp(Math.floor(p.y / CELL) + 2, 14, CGH - 6),
     };
     const spot = roomy(id, near) ?? freeSpot(layout(), id, near);
     const did = spot ? doNow({ do: "setOut", thing: id, x: spot.x, y: spot.y, t: 0 }) : null;
-    // Held by the page's own number for it until Leaf gives it one (`numberedAs`).
     const n = did ? setOutAs(did) : null;
     if (n === null) {
       sfx.no();
@@ -1174,12 +1054,8 @@ export function makeCamp(
     return true;
   }
 
-  // ---------- touches ----------
-
-  /** The thing of the camp's under a point, by its id; null for none. */
   function thingAt(wx: number, wy: number): number | null {
     const all = lives.map((l) => l.prop);
-    // What stands is in front of what lies flat.
     const hit =
       propUnder(
         all.filter((p) => p.z >= 0),
@@ -1190,7 +1066,6 @@ export function makeCamp(
     return l ? l.placed.n : null;
   }
 
-  /** Somebody in the camp is touched. */
   function meet(who: Actor): void {
     if (meetLive(who)) return;
     hop(who);
@@ -1202,7 +1077,6 @@ export function makeCamp(
 
   const touch = makeTouch({
     ground,
-    // While decorating, nothing is walked up to and used.
     doors: () => (decor() ? [] : spots),
     people: drawn,
     greet: meet,
@@ -1233,8 +1107,6 @@ export function makeCamp(
     halt,
   });
 
-  // ---------- drawing ----------
-
   const pic: Picture = {
     sky: backdrop.sky,
     skyAt: { x: -210, y: 86 - 252 },
@@ -1261,7 +1133,6 @@ export function makeCamp(
       }
     },
     under(g, cx, cy) {
-      // A soft grid round whatever is in hand, and the ground it would take.
       const h = hand();
       const l = h ? liveAt(h.n) : null;
       if (decor() && h && l) {
@@ -1303,7 +1174,6 @@ export function makeCamp(
         g.drawImage(lamp.c, x - lamp.ax, y - lamp.ay);
         g.globalAlpha = 1;
       }
-      // Gold corners round the thing in hand.
       const h = hand();
       const l = h ? liveAt(h.n) : null;
       const box = decor() && l ? l.prop.hit : null;
@@ -1324,7 +1194,6 @@ export function makeCamp(
         R(g, x, dy > 0 ? y : y - 3, 1, 4, col);
       }
       if (fits) return;
-      // It may not go here: a mark over it says so before it is let go.
       const mx = Math.round((x0 + x1) / 2) - 3;
       const my = y0 - 9 + Math.round(Math.sin(G.t * 8));
       R(g, mx + 1, my, 5, 7, "#1a0f1e");
@@ -1336,8 +1205,6 @@ export function makeCamp(
       }
     },
   };
-
-  // ---------- the scene ----------
 
   let lastDrag: Pt | null = null;
   let tick = 0;
@@ -1360,7 +1227,6 @@ export function makeCamp(
       const p = player();
       stepActor(p, dt, ground);
       touch.step(dt, hand()?.drag ? null : steer);
-      // The camp's room hears where the member is (a new room each camp: their first move is a jump).
       stepPlayers(p, dt, false, { ground, seen });
       for (const a of guests) stepActor(a, dt, ground);
       for (const a of everybody()) a.alpha = seen(a);
@@ -1386,7 +1252,6 @@ export function makeCamp(
         if (l.life > 10) lanterns.splice(i, 1);
       }
 
-      // The evening itself: a leaf coming down, a firefly, a cricket.
       tick -= dt;
       if (tick <= 0) {
         tick = 0.9 + Math.random() * 1.6;
@@ -1406,7 +1271,6 @@ export function makeCamp(
         petsHere();
       }
 
-      // Something dragged near an edge of the view pushes the view along: of as much of it as the tray leaves.
       if (hand()?.drag && lastDrag) {
         const tray = covered();
         const fx = (lastDrag.x - G.cam.x) / G.view.w;
@@ -1430,7 +1294,6 @@ export function makeCamp(
       lastDrag = { x, y };
       touched();
       if (!decor() || !awake()) return touch.tap(x, y, finger);
-      // Decorating, a touch takes hold of a thing, or puts down what is in hand and walks.
       show.touch = finger;
       closeCard();
       const n = thingAt(x, y);
@@ -1464,7 +1327,6 @@ export function makeCamp(
       lastDrag = null;
       const h = hand();
       if (!h?.drag) return;
-      // Let go of nowhere: it goes back where it was taken hold of, and nothing is done.
       h.x = h.drag.x;
       h.y = h.drag.y;
       h.t = h.drag.t;
@@ -1477,7 +1339,6 @@ export function makeCamp(
 
     point(at) {
       if (!decor() || !at || !awake()) return touch.point(at);
-      // The thing in hand has its own corners.
       const n = hand()?.drag ? null : thingAt(at.x, at.y);
       const l = n !== null && n !== hand()?.n ? liveAt(n) : null;
       const h: Hover | null = l?.prop.hit
@@ -1505,15 +1366,12 @@ export function makeCamp(
       decorate(false);
       closePanel();
       closeCard();
-      // Off down the trail, and on past the posts.
       return [...wayTo(player(), { x: CW - 6, y: TRAIL_Y + 2 }, ground), { ...TRAIL_END }];
     },
-    // Night falls once they are nearly out of sight behind the great tree.
     nightFrom: 70,
     putAway() {
       clear();
       lookAt(null);
-      // The strip that says whose camp it is goes with the camp.
       setStrip(null, () => {});
     },
     putOn(to) {
@@ -1533,7 +1391,6 @@ export function makeCamp(
     turn,
     stow,
 
-    // The pet chosen comes out of the cabin as the camp's copy has it (`movesIn`).
     choose: (kind) => void doNow({ do: "choosePet", pet: kind }),
 
     handles: {

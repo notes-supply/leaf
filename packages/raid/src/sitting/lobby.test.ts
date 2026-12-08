@@ -13,13 +13,11 @@ function must(answer: Answer): Sitting {
   if (!answer.ok) throw new Error(answer.why);
   return answer.sitting;
 }
-/** A table opened by member 0 at `T0`, with members 1 up to `others` sitting down a second apart. */
 function table(others: number): Sitting {
   let t = openSitting(call(T0, 0));
   for (let n = 1; n <= others; n++) t = must(command(t, { do: "sit" }, call(T0 + n * 1000, n)));
   return t;
 }
-/** Everyone there but these, who went at these moments. */
 const awayOf =
   (gone: Record<string, number>): Away =>
   (id) =>
@@ -54,7 +52,6 @@ describe("the countdown", () => {
     const alone = must(command(two, { do: "leave" }, call(T0 + 5000, 1)));
     expect(open(alone).until).toBe(T0 + 5000 + CLOCK.open);
     expect(advance(alone, T0 + 1000 + CLOCK.countdown).stage.at).toBe("open");
-    // A lone member's table closes at its deadline, never starting.
     expect(advance(alone, T0 + 5000 + CLOCK.open).stage).toEqual({ at: "over", ended: T0 + 5000 + CLOCK.open });
   });
 
@@ -73,7 +70,6 @@ describe("a starter away", () => {
     expect(handed.by).toBe("leaf-1");
     expect(handedOn(open(handed), handed.by)).toBe(true);
     expect(handedOn(open(t), t.by)).toBe(false);
-    // The one away keeps their seat, and the countdown stands.
     expect(open(handed).sat.map((m) => m.id)).toEqual(["leaf-0", "leaf-1", "leaf-2"]);
     expect(open(handed).until).toBe(open(t).until);
   });
@@ -87,7 +83,6 @@ describe("a starter away", () => {
 
   test("who comes back sits as anyone does, and may only start it if it is handed back to them", () => {
     const handed = mindAway(table(1), awayOf({ "leaf-0": T0 }), T0 + CLOCK.away);
-    // Back: nothing changes while the new starter is there.
     expect(mindAway(handed, awayOf({}), T0 + CLOCK.away + 5000)).toBe(handed);
     const refused = command(handed, { do: "start" }, call(T0 + CLOCK.away + 5000, 0));
     expect(refused.ok).toBe(false);

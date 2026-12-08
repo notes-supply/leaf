@@ -1,14 +1,3 @@
-/**
- * What each thing the rules say happened looks like on the table (`ON`, one entry for each kind of
- * event), and the lead-in the table gives it before it happens (`begin`): a figure draws back and
- * lunges so that its blow peaks as the hit lands, winds up before its ability goes off, sets off on
- * a leap so that it comes down as its damage does. What an ability looks like is its entry in
- * `looks.ts`; the marks it leaves are `marks.ts`'s.
- *
- * Big moments have weight: the fight's clock holds a moment (a hit-stop) on a hard hit, an ability
- * that hits two or more and a fall, and the board bumps under a five-acorn ability, a boss's, and a
- * three-star figure's fall.
- */
 import { framesOf } from "@sequoia-leaf/figures/sprites.ts";
 import { CREAM, EARTH, GOLD, GREEN, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { type FightEvent, HZ, type RiseWhy, type TraitId, type UnitKind } from "@sequoia-leaf/raid";
@@ -46,10 +35,8 @@ import { hides, statusOff, treeStatus } from "./statuses.ts";
 import { blocked } from "./walls.ts";
 import { bump, weigh } from "./weight.ts";
 
-/** The kinds of damage, coloured as the cards colour their words: coral, rose, cream. */
 const DAMAGE_COL = { physical: "#e67967", magic: "#d88ad0", true: CREAM } as const;
 const UP = -Math.PI / 2;
-/** What the table says as healing and shields wane and damage starts to rise, a line each, with the fight's numbers. */
 function waneLines(ev: { by: number; rises: number; most: number }): string[] {
   const waned = ev.by === 50 ? "Healing and shields halved." : `Healing and shields ${ev.by}% weaker.`;
   const risen = `Damage rises ${ev.rises}% each second, up to ${ev.most}%.`;
@@ -58,14 +45,11 @@ function waneLines(ev: { by: number; rises: number; most: number }): string[] {
 
 const actor = (id: number): Actor | undefined => FV.actors[id];
 const tallOf = (a: Actor): number => framesOf(a.unit.kind, false, a.form).tall;
-/** Where somebody stands and how tall, for what lands on them; nobody, for nobody. */
 const standsAt = (a: Actor | undefined): (Pt & { tall: number }) | null =>
   a ? { x: a.x, y: a.y, tall: tallOf(a) } : null;
-/** Where what rises over somebody's head starts: the row over its plate. */
 const headOf = (a: Actor): number => a.y - tallOf(a) - aboveHead(shapeOf(a.unit));
 const chestOf = (a: Actor): Pt => ({ x: a.x, y: a.y - Math.round(tallOf(a) / 2) });
 
-/** How many of an ability's hits have landed this step, by whose it is: two or more is weight. */
 const landed = { at: -1, by: new Map<number, number>() };
 function countHit(by: number, at: number): number {
   if (landed.at !== at) {
@@ -77,14 +61,12 @@ function countHit(by: number, at: number): number {
   return n;
 }
 
-/** A blow from `a` toward `t`, `reach` pixels long, drawn back from `from` and landing at `at`. */
 function blowAt(a: Actor, t: Actor, from: number, at: number, reach: number, hop = 0): void {
   face(a, t);
   const d = Math.hypot(t.x - a.x, t.y - a.y) || 1;
   a.blow = { from, at, bx: ((t.x - a.x) / d) * reach, by: ((t.y - a.y) / d) * reach * 0.8, hop };
 }
 
-/** Throws something: from a spot at chest height to whoever it is at, landing at `t0 + dur`. */
 function throwAt(
   from: Pt,
   target: number,
@@ -108,7 +90,6 @@ function throwAt(
   });
 }
 
-/** Where an ability is seen going off, for its mark: on whoever it is aimed at, where its owner lands or calls something up, or about its owner. */
 function atOf(cat: Catalog, ev: Extract<FightEvent, { t: "cast" }>): At | null {
   const a = actor(ev.id);
   if (!a) return null;
@@ -132,16 +113,12 @@ function atOf(cat: Catalog, ev: Extract<FightEvent, { t: "cast" }>): At | null {
   };
 }
 
-// ---------- lead-ins ----------
-
-/** Lead-ins of an ability's own, besides its body's and what it throws: Seqwawa's roots running out, the catch and dread of Unc's drum and Leetanns' swing. */
 const OWN_LEADS: Partial<Record<UnitKind, (l: Lead, ev: Extract<FightEvent, { t: "cast" }>) => void>> = {
   seqwawa: reachOut,
   unc: aimAhead,
   leetanns: aimAhead,
 };
 
-/** Winding up for an ability: the body as its look says, light gathering in, a lunge or what it throws ahead. */
 function windUp(cat: Catalog, l: Lead, ev: Extract<FightEvent, { t: "cast" }>): void {
   const a = actor(ev.id);
   const look = LOOKS[ev.kind];
@@ -158,14 +135,12 @@ function windUp(cat: Catalog, l: Lead, ev: Extract<FightEvent, { t: "cast" }>): 
   OWN_LEADS[ev.kind]?.(l, ev);
 }
 
-/** Thrown during the wind-up, at whoever it is for (or the hex it is for), landing as the ability goes off. */
 function throwAhead(l: Lead, ev: Extract<FightEvent, { t: "cast" }>, a: Actor, what: Shot["look"]): void {
   const fly = Math.min(5, l.at - l.from);
   const to = ev.targets.length > 0 ? ev.targets : [-1];
   for (const id of to) throwAt(chestOf(a), id, feetAt(ev.cells[0] ?? a.unit.cell), l.at - fly, fly, what);
 }
 
-/** Begins the lead-in to something about to happen, in a fight played by the catalogue `cat`. */
 export function begin(l: Lead, cat: Catalog): void {
   const ev = l.ev;
   if (ev.t === "cast") windUp(cat, l, ev);
@@ -181,15 +156,11 @@ export function begin(l: Lead, cat: Catalog): void {
     const a = actor(ev.id);
     const worm = a?.unit.kind === "worm";
     const flat = worm || (a && LOOKS[a.unit.kind]?.slides);
-    // A worm goes under the board, Jet slides along it; anyone else leaps, to where it lands as its ability goes off.
     if (a) travel(a, feetAt(ev.to), l.from, l.at - l.from, flat ? 0 : 14, worm);
   }
 }
 
-// ---------- what happens ----------
-
 type Events = { [K in FightEvent["t"]]: Extract<FightEvent, { t: K }> };
-/** What is drawn for each kind of event, at the step it happened, read by the catalogue the fight is played by. */
 type On = { [K in keyof Events]: (ev: Events[K], at: number, cat: Catalog) => void };
 
 const ON: On = {
@@ -209,7 +180,6 @@ const ON: On = {
       return;
     }
     if (ev.why === "ability" && LOOKS[a.unit.kind]?.cut) return cutTo(a, feetAt(ev.from), to, at);
-    // An ability's leap was begun ahead and comes down now; a Sneak's, as the fight opens, starts now.
     if (ev.why === "sneak") travel(a, to, at, 8, 18);
     else if (!a.move || a.move.t0 + a.move.dur > at + 1) travel(a, to, at - 3, 3, 8);
     a.landAt = ev.why === "sneak" ? at + 8 : at;
@@ -240,7 +210,6 @@ const ON: On = {
   },
   hit: (ev, at) => hit(ev, at),
   block: (ev, at) => blocked(ev.id, at),
-  // Mana taken off it: a small number in the mana bar's colour, under its feet.
   drain: (ev) => {
     const a = actor(ev.id);
     if (a) say(a.x + 8, a.y + 8, `-${ev.amount}`, WATER[3], { small: true, ttl: 0.6, rise: 4 });
@@ -279,7 +248,6 @@ const ON: On = {
     say(a.x, headOf(a), `+${ev.amount} attack`, "#f4a08c", { ttl: 0.9 });
     burst(a.x, a.y - 10, 5, ["#f4a08c", GOLD[2]], { speed: 20, grav: -40, ttl: 0.5, toward: UP, spread: 0.7 });
   },
-  // Knocked off its base (`getsup.ts`, which keeps one the rules will stand back up lying there), with weight.
   fall: (ev, at) => {
     const a = liesDown(ev, at);
     if (!a) return;
@@ -290,7 +258,6 @@ const ON: On = {
     snd.fall(big);
     fallsToRise(ev, at);
   },
-  // Standing again (`getsup.ts`), whatever the why; then what its getting up looks like.
   rise: (ev, at) => {
     const a = standsUp(ev, at);
     if (a) RISES[ev.why](a, ev, at);
@@ -313,12 +280,10 @@ const ON: On = {
     FV.dusk = ev.n;
   },
   end: () => undefined,
-  // Drawn by `fightmarks.ts`, which `show` hands them to first.
   telegraph: () => undefined,
   zone: () => undefined,
 };
 
-/** The colours a look names: its owner's own (`livery.ts`) for `"own"`. */
 function coloursOf(
   cat: Catalog,
   kind: UnitKind,
@@ -328,11 +293,9 @@ function coloursOf(
   return typeof named === "string" ? [named] : named;
 }
 
-/** Where something leaves whoever throws it: a person's hand, and for anyone else chest height over where they stand. */
 const handOr = (a: Actor, at: number, from: Pt): Pt =>
   handAt(a, at, fightNow()?.tick ?? 0) ?? { x: from.x, y: from.y - 11 };
 
-/** The mark a thrown ability leaves where it lands on `t` (and one whose hits each leave it, where each lands). */
 function markAt(cat: Catalog, a: Actor, t: Actor): () => void {
   const look = LOOKS[a.unit.kind];
   const col = colourOf(cat, a.unit.kind);
@@ -352,7 +315,6 @@ function markAt(cat: Catalog, a: Actor, t: Actor): () => void {
   };
 }
 
-/** Where a hit of an ability whose mark each of its hits leaves (Munch's bites, Unc's pecks) lands, that mark; a drum's last peck has its weight. */
 function eachMark(ev: Events["hit"], t: Actor): void {
   const by = actor(ev.by);
   const cat = FV.pb?.fight.cat;
@@ -362,11 +324,6 @@ function eachMark(ev: Events["hit"], t: Actor): void {
   if (look.aimed === "drum") pecked(ev.by);
 }
 
-/**
- * What getting back up looks like, by why, over an actor already standing (`getsup.ts`): Graid's, a
- * true form's ring and horn (`rising.ts`) or, for one with no true form, "Back up!" in Graid's
- * colour; Seqwawa's roots (`roots.ts`); Second Wind's gold.
- */
 const RISES: Readonly<Record<RiseWhy, (a: Actor, ev: Events["rise"], at: number) => void>> = {
   graid: (a, ev, at) => {
     if (!risesUp(ev, at)) cheer(a, "Back up!", TRAIT_COLOUR.graid, feetAt(ev.cell));
@@ -374,7 +331,6 @@ const RISES: Readonly<Record<RiseWhy, (a: Actor, ev: Events["rise"], at: number)
   seqwawa: (_a, ev, at) => rootsUp(ev, at),
   wind: (a) => cheer(a, "Second Wind!", GOLD[2]),
 };
-/** A word over its head where it stands up (`to`, its feet), motes in its colour, and a chime. */
 function cheer(a: Actor, word: string, col: string, to: Pt = { x: a.x, y: a.y }): void {
   say(to.x, to.y - (a.y - headOf(a)) - 4, word, col, { ttl: 1.4 });
   motes(to.x, to.y - 6, 10, [col, CREAM]);
@@ -397,7 +353,6 @@ function hit(ev: Events["hit"], at: number): void {
   } else say(a.x, a.y - 12, String(ev.amount), "#cdb6d8", { ttl: 0.5, rise: 6 });
 }
 
-/** Struck by an attack, an ability or an item: knocked back, squashed and flushed, sparks, its number, and weight if it landed hard. */
 function struck(a: Actor, ev: Events["hit"], at: number): void {
   const by = actor(ev.by);
   const dx = by ? a.x - by.x : 0;
@@ -430,15 +385,11 @@ function cast(cat: Catalog, ev: Events["cast"], at: number): void {
   if (!a) return;
   const col = colourOf(cat, ev.kind);
   const look = LOOKS[ev.kind];
-  // A Toadstool says its spores as it falls: it stays fallen.
   if (a.fallAt > at) a.castUntil = at + 9;
   const t = actor(ev.targets[0] ?? -1);
   if (t && t !== a) face(a, t);
-  // The hexes it covers light one after another, nearest first (a ring, a cone or a line spreading); places somebody
-  // is called to are marked by their corners instead.
   if (look?.lands !== "call")
     for (const cell of ev.cells) FV.flashes.push({ cell, t0: at + distance(a.unit.cell, cell) * 1.5, col });
-  // Its name, small, so that it never covers what it does.
   if (ev.name) say(a.x, headOf(a) - 6, ev.name, col, { small: true, ttl: 0.8, rise: 6 });
   if (look?.lands) hold(cat, ev, look, a, t, at);
   else if (look) goesOff(cat, ev, look);
@@ -446,11 +397,6 @@ function cast(cat: Catalog, ev: Events["cast"], at: number): void {
   snd.ability(VOICES[ev.kind] ?? { n: 12, wave: "triangle" });
 }
 
-/**
- * An ability that lands later goes off: its hexes are marked until it lands, its owner holds
- * whoever it is for (a person points at them), and its seal and lance hang on them (`spells.ts`).
- * All of it is counted from the step it went off at, `at`.
- */
 function hold(cat: Catalog, ev: Events["cast"], look: Look, a: Actor, t: Actor | undefined, at: number): void {
   const land = (weight: boolean) => (): void => {
     if (weight) for (const cell of ev.cells) FV.flashes.push({ cell, t0: at + ev.ticks, col: colourOf(cat, ev.kind) });
@@ -458,7 +404,6 @@ function hold(cat: Catalog, ev: Events["cast"], look: Look, a: Actor, t: Actor |
     const landing = VOICES[ev.kind]?.lands;
     if (landing) snd.ability(landing);
   };
-  // The Commodore's weight comes as the grooters he called arrive (`call.ts`).
   if (look.lands === "call") return hangCall(ev, at, land(false));
   if (look.lands === "shell") return hangShell(ev, at, land(true));
   if (look.lands === "bubble") return hangBubble(ev, at, land(true));
@@ -467,11 +412,6 @@ function hold(cat: Catalog, ev: Events["cast"], look: Look, a: Actor, t: Actor |
   hang(ev.kind, { by: ev.id, to: ev.targets[0] ?? -1 }, at, ev.ticks, land(true));
 }
 
-/**
- * An ability going off: its mark (a thrown one leaves its mark where each thing lands instead, and
- * one whose hits each leave it, where each lands), what it gives whoever it is for, and the weight
- * it lands with.
- */
 function goesOff(cat: Catalog, ev: Events["cast"], look: Look, weight = true): void {
   const where = atOf(cat, ev);
   if (where && !look.shot && !look.each) MARKS[look.mark](where);
@@ -481,7 +421,6 @@ function goesOff(cat: Catalog, ev: Events["cast"], look: Look, weight = true): v
   const stop = look.stop ?? (look.bump ? "big" : null);
   if (stop !== null) weigh(stop);
 }
-/** Its mana bar ticks up: given mana by a friend. */
 function gifted(id: number): void {
   const a = actor(id);
   if (a) a.giftAt = clockNow();
@@ -489,7 +428,6 @@ function gifted(id: number): void {
 
 function status(ev: Events["status"], at: number): void {
   const a = actor(ev.id);
-  // A bubble of Yule's is drawn by `bubble.ts`, never as going to ground.
   if (!a || bubbleSays(ev)) return;
   if (!ev.on) return statusOff(a, ev, at);
   if (ev.status === "stun") snd.stun();
@@ -523,14 +461,11 @@ function trait(cat: Catalog, ev: Events["trait"], at: number): void {
   }
 }
 
-/** Shows one thing the rules say happened, at the step it happened, in a fight played by the catalogue `cat`. */
 export function show(cue: Cue, cat: Catalog): void {
   FV.seen.push(cue.ev);
-  // Zones, marked lines and pulls are drawn by their own file, which reads the fight as it goes on.
   if (showMark(cue.ev, MARKED)) return;
   on(cue.ev.t, cue.ev, cue.at, cat);
 }
-/** The fight as the marks see it: always the one on show, at its clock. */
 const MARKED = {
   get fight() {
     return fightNow();
@@ -546,9 +481,6 @@ function on<K extends keyof Events>(t: K, ev: Events[K], at: number, cat: Catalo
   ON[t](ev, at, cat);
 }
 
-// ---------- every moment ----------
-
-/** Things thrown follow whoever they are thrown at, and land; a fallen figure, its tumble over, goes in a puff. */
 export function stepShown(c: number, cat: Catalog): void {
   stepSpells(c);
   stepCalls(c);

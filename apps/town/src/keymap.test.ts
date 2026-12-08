@@ -5,7 +5,6 @@ import { noKeysHeld } from "@sequoia-leaf/kit/keys.ts";
 
 import { TOWN_KEYS } from "./keymap.ts";
 
-/** A key going down as a keyboard sends it: where it is, and what it types there. */
 const sent = (code: string, key: string) => ({
   code,
   key,
@@ -16,7 +15,6 @@ const sent = (code: string, key: string) => ({
   repeat: false,
 });
 
-// Asking what a key is for notes it down (`heldAgain`); no page here lets it go.
 afterEach(noKeysHeld);
 describe("the town's keys", () => {
   test("no two actions share a key; Escape stays Back and the menu", () => {

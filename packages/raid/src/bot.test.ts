@@ -23,7 +23,6 @@ import {
 import { checkRun } from "./save.ts";
 import { CAT, EVERYONES } from "./testkit.ts";
 
-/** Everything that must be true of a run however it has been played. */
 function expectSound(run: Run): void {
   expect(run.acorns).toBeGreaterThanOrEqual(0);
   expect(run.resolve).toBeGreaterThanOrEqual(0);
@@ -39,16 +38,13 @@ function expectSound(run: Run): void {
     expect(p.items.filter(isComponentId).length).toBeLessThanOrEqual(1);
     expect(EVERYONES).toContain(p.kind);
   }
-  // Three of a kind never sit unmerged.
   const counts = new Map<string, number>();
   for (const p of own) if (p.stars < 3) counts.set(`${p.kind}${p.stars}`, (counts.get(`${p.kind}${p.stars}`) ?? 0) + 1);
   for (const n of counts.values()) expect(n).toBeLessThan(3);
-  // And it would be kept and read back as it stands.
   const loaded = checkRun(JSON.parse(JSON.stringify(run)));
   expect(loaded.ok && loaded.run).toEqual(run);
 }
 
-/** How much of what a habit fields, over a dozen runs, is of one kin. */
 const share = (habit: Habit, kin: string): number => {
   let fond = 0;
   let all = 0;
@@ -64,8 +60,6 @@ const share = (habit: Habit, kin: string): number => {
 
 describe("the bot plays by the rules", () => {
   const habits: Habit[] = [SENSIBLE, SAVER, ROLLER, CARELESS, ...KINS.map(fondOf), fondOf("sneak"), fondOf("sage")];
-  // A habit to a test: a test's work, not the machine's load, keeps it inside its time (all of them
-  // in one took 23 s of a test's 20 beside 32 busy processors).
   test.each(habits.map((habit) => [habit.name, habit] as const))(
     "the %s habit plays whole runs to an end, and the run is sound after every room",
     (_, habit) => {

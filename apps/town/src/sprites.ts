@@ -1,5 +1,3 @@
-/** Everything in the town that is drawn once and kept: the shops, the stalls, the small things, the icons. */
-
 import { BARK, CREAM, GOLD, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, ell, outlined, paint, R, shingles } from "@sequoia-leaf/kit/pix.ts";
 import { clamp, type Ctx, hash, makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
@@ -11,7 +9,6 @@ import { placeIcon } from "./placeicons.ts";
 
 export interface Sprite {
   c: HTMLCanvasElement;
-  /** The pixel of the picture that goes on the thing's spot in the world. */
   ax: number;
   ay: number;
 }
@@ -24,7 +21,6 @@ export const spr = (c: HTMLCanvasElement, ax: number, ay: number): Sprite => ({
 export const at = (ramp: readonly string[], i: number): string =>
   ramp[clamp(Math.round(i), 0, ramp.length - 1)] ?? "#000000";
 
-/** Letters for pictures typed out in rows. */
 export const PAL: Readonly<Record<string, string>> = {
   k: INK,
   w: CREAM,
@@ -52,8 +48,6 @@ export const PAL: Readonly<Record<string, string>> = {
   u: WATER[2],
   U: WATER[3],
 };
-
-// ---------- surfaces ----------
 
 export function stones(g: Ctx, x: number, y: number, w: number, h: number, seed: number): void {
   g.save();
@@ -102,7 +96,6 @@ export function windowLit(g: Ctx, x: number, y: number, w: number, h: number): v
   R(g, x - 2, y + h + 1, w + 4, 1, STONE[3]);
 }
 
-/** A doorway with a rounded head. */
 function arch(g: Ctx, x: number, y: number, w: number, h: number, col: string): void {
   R(g, x + 5, y, w - 10, 1, col);
   R(g, x + 3, y + 1, w - 6, 1, col);
@@ -111,7 +104,6 @@ function arch(g: Ctx, x: number, y: number, w: number, h: number, col: string): 
   R(g, x, y + 5, w, h - 5, col);
 }
 
-/** The guild's sun, in gold: a disc and eight short rays, six pixels across at its heart. */
 function sun(g: Ctx, x: number, y: number): void {
   R(g, x + 1, y, 4, 6, GOLD[1]);
   R(g, x, y + 1, 6, 4, GOLD[1]);
@@ -150,8 +142,6 @@ export function lantern(g: Ctx, x: number, y: number): void {
   R(g, x, y + 7, 5, 1, BARK[0]);
 }
 
-// ---------- the Treasury ----------
-
 function treasury(): { body: Sprite; counter: Sprite } {
   const { c, g } = makeCanvas(96, 92);
   stones(g, 4, 46, 88, 46, 11);
@@ -163,7 +153,6 @@ function treasury(): { body: Sprite; counter: Sprite } {
   windowLit(g, 11, 60, 9, 13);
   windowLit(g, 76, 60, 9, 13);
 
-  // The shop front: an arch of pale stone, and the warm dark inside it.
   arch(g, 24, 50, 48, 42, STONE[3]);
   for (let i = 0; i < 7; i++) {
     R(g, 24, 57 + i * 6, 3, 1, STONE[1]);
@@ -195,7 +184,6 @@ function treasury(): { body: Sprite; counter: Sprite } {
   R(g, 9, 5, 78, 1, BARK[3]);
   R(g, 0, 45, 96, 1, SKY[0]);
 
-  // The gable over the arch, timbered, where the sun banner hangs.
   for (let y = 4; y <= 48; y++) {
     const half = Math.round((y - 4) * 0.6);
     R(g, 48 - half - 3, y, half * 2 + 6, 1, y % 4 === 0 ? SKY[2] : SKY[3]);
@@ -220,7 +208,6 @@ function treasury(): { body: Sprite; counter: Sprite } {
   R(g, 53, 15, 1, 24, "#9c3f73");
   sun(g, 45, 23);
 
-  // The counter is its own piece, so that Cinfy can stand behind it.
   const k = makeCanvas(46, 20);
   R(k.g, 1, 10, 44, 10, BARK[2]);
   for (let i = 0; i < 7; i++) R(k.g, 1 + i * 7, 10, 1, 10, BARK[1]);
@@ -247,8 +234,6 @@ function treasury(): { body: Sprite; counter: Sprite } {
   return { body: spr(c, 0, 92), counter: spr(k.c, 0, 20) };
 }
 
-// ---------- the Works ----------
-
 function works(): Sprite {
   const { c, g } = makeCanvas(104, 98);
   planks(g, 4, 50, 96, 38, 17);
@@ -260,7 +245,6 @@ function works(): Sprite {
     R(g, x, 50, 1, 36, BARK[3]);
   }
 
-  // The forge door, with the hearth alight inside.
   arch(g, 13, 60, 32, 38, STONE[2]);
   for (let i = 0; i < 6; i++) {
     R(g, 13, 67 + i * 6, 3, 1, STONE[0]);
@@ -277,7 +261,6 @@ function works(): Sprite {
   R(g, 35, 94, 3, 2, STONE[0]);
   R(g, 33, 96, 7, 2, STONE[0]);
 
-  // The hatch the belt comes out of.
   R(g, 55, 82, 18, 16, STONE[0]);
   R(g, 55, 82, 18, 1, STONE[2]);
   R(g, 57, 84, 14, 14, "#24121a");
@@ -302,8 +285,6 @@ function works(): Sprite {
   return spr(c, 0, 98);
 }
 
-// ---------- the gate, the board, the stalls ----------
-
 function gate(): Sprite {
   const { c, g } = makeCanvas(64, 58);
   for (const x of [3, 55]) {
@@ -323,7 +304,6 @@ function gate(): Sprite {
   shingles(g, 0, 2, 64, 10, (r) => Math.round((10 - r) * 0.6), [SKY[0], SKY[1], SKY[2], SKY[3]], 3);
   R(g, 6, 0, 52, 2, BARK[1]);
   R(g, 6, 0, 52, 1, BARK[3]);
-  // The hanging sign, with a leaf on it.
   R(g, 24, 19, 1, 3, BARK[0]);
   R(g, 39, 19, 1, 3, BARK[0]);
   R(g, 20, 22, 24, 9, BARK[1]);
@@ -340,7 +320,6 @@ function signpost(): Sprite {
   R(g, 8, 4, 3, 22, BARK[1]);
   R(g, 8, 4, 1, 22, BARK[3]);
   R(g, 7, 24, 5, 2, STONE[1]);
-  // "Your camp", pointing through the gate; and the way back to town.
   for (let i = 0; i < 4; i++) R(g, i, 6 - i + 1, 1, i * 2 + 1, BARK[3]);
   R(g, 4, 3, 13, 8, BARK[3]);
   R(g, 4, 3, 13, 1, BARK[4]);
@@ -353,17 +332,11 @@ function signpost(): Sprite {
   return spr(c, 9, 26);
 }
 
-/** How big a notice board's picture is: the quest board's and the Tally's. */
 export const BOARD_W = 44;
 export const BOARD_H = 42;
 
-/** A paper's lower edge on a board, a shade under cream. */
 export const PAPER_EDGE = "#cbb894";
 
-/**
- * A notice board, as the quest board and the Tally both are: two posts, a face of three planks in
- * a frame, and a roof of shingles (`seed` lays them). What is pinned to it is drawn after.
- */
 export function noticeBoard(g: Ctx, seed: number): void {
   for (const x of [3, 38]) {
     R(g, x, 8, 3, 34, BARK[1]);
@@ -417,7 +390,6 @@ export function stall(kind: number): Sprite {
     R(g, x, 8, 1, m === 2 ? 6 : m === 1 || m === 3 ? 5 : 4, stripe ? a2 : b2);
   }
   R(g, 2, 0, 36, 1, CREAM);
-  // The counter, with a runner in the stall's colour.
   R(g, 0, 34, 40, 12, BARK[2]);
   for (let i = 0; i < 6; i++) R(g, i * 7 + 3, 34, 1, 12, BARK[1]);
   R(g, 0, 34, 40, 1, BARK[1]);
@@ -428,7 +400,6 @@ export function stall(kind: number): Sprite {
   R(g, 17, 30, 2, 13, b);
   R(g, 15, 42, 10, 1, a2);
   if (kind === 0) {
-    // Bottles of something.
     [SKY[4], WATER[2], GREEN[4], SKY[3], GOLD[1]].forEach((col, i) => {
       const x = [3, 8, 27, 32, 13][i] ?? 0;
       R(g, x + 1, 23, 1, 2, CREAM);
@@ -436,7 +407,6 @@ export function stall(kind: number): Sprite {
       R(g, x, 25, 1, 2, CREAM);
     });
   } else if (kind === 1) {
-    // Bread, a cheese, a basket.
     ell(g, 7, 28, 4.5, 2.5, GOLD[0]);
     R(g, 5, 26, 1, 1, CREAM);
     R(g, 8, 26, 1, 1, CREAM);
@@ -445,14 +415,12 @@ export function stall(kind: number): Sprite {
     R(g, 26, 26, 1, 4, BARK[3]);
     g.drawImage(bitmap(["..yy", ".yYy", "yYYo", "yoYy"], PAL), 10, 26);
   } else if (kind === 3) {
-    // A stall of the member's own: a jar, a pebble, and a crab that is only looking.
     R(g, 4, 25, 4, 5, WATER[2]);
     R(g, 4, 25, 1, 2, CREAM);
     R(g, 5, 24, 2, 1, BARK[3]);
     ell(g, 30, 28, 3, 2, STONE[2]);
     g.drawImage(bitmap(["r...r", ".rrr.", "rrrrr", ".R.R."], PAL), 9, 26);
   } else {
-    // Pots in flower.
     [SKY[4], GOLD[1], CREAM, SKY[5]].forEach((col, i) => {
       const x = [3, 9, 27, 33][i] ?? 0;
       R(g, x, 27, 4, 3, "#b0483a");
@@ -465,8 +433,6 @@ export function stall(kind: number): Sprite {
   lantern(g, 4, 11);
   return spr(c, 0, 46);
 }
-
-// ---------- posts, poles and trees ----------
 
 function post(): Sprite {
   const { c, g } = makeCanvas(18, 38);
@@ -499,7 +465,6 @@ function pole(): Sprite {
 
 const AMBER = ["#7a3b22", BARK[4], GOLD[0], GOLD[1], GOLD[2]];
 
-/** The lantern tree: a young maple gone gold, with room under it to hang a light for every raid. */
 function lanternTree(): Sprite {
   const { c, g } = makeCanvas(64, 80);
   R(g, 29, 44, 6, 36, BARK[1]);
@@ -533,7 +498,6 @@ function lanternTree(): Sprite {
   return spr(c, 32, 80);
 }
 
-/** A young redwood, its foot at (x, foot): tiers of needles widening downward on a thin trunk. */
 function seedling(g: Ctx, x: number, foot: number, tiers: number): void {
   R(g, x, foot - 5, 1, 5, BARK[1]);
   for (let tier = 0; tier < tiers; tier++) {
@@ -547,7 +511,6 @@ function seedling(g: Ctx, x: number, foot: number, tiers: number): void {
   R(g, x, foot - 6 - tiers * 4, 1, 2, GREEN[3]);
 }
 
-/** The Grove: young redwoods and a ring of stones round a standing stone with a leaf cut in it. */
 function grove(): Sprite {
   const { c, g } = makeCanvas(56, 50);
   seedling(g, 28, 38, 7);
@@ -600,8 +563,6 @@ export function fern(size: number, seed: number): Sprite {
   return { c, ax: size + 3, ay: size + 5 };
 }
 
-// ---------- seats, boxes and the fire ----------
-
 function log(): Sprite {
   const { c, g } = makeCanvas(36, 11);
   R(g, 2, 5, 33, 5, BARK[2]);
@@ -629,7 +590,6 @@ function stump(): Sprite {
   return spr(c, 6, 11);
 }
 
-/** A short log to sit on, for one. */
 function shortLog(): Sprite {
   const { c, g } = makeCanvas(15, 10);
   R(g, 2, 4, 12, 5, BARK[2]);
@@ -645,10 +605,6 @@ function shortLog(): Sprite {
   return spr(c, 7, 10);
 }
 
-/**
- * The great stump at the edge of town: wide enough to play on, its rings showing, a board of
- * hexes cut into the top. The carved figures are drawn on it afresh each frame, because they move.
- */
 function greatStump(): Sprite {
   const W = 48;
   const cx = W / 2;
@@ -659,13 +615,11 @@ function greatStump(): Sprite {
     const lip = Math.sqrt(1 - u * u) * top.ry;
     const d = Math.hypot(u, (y + 0.5 - top.y) / top.ry);
     if (d < 1) {
-      // The cut top: bark round the rim, then the rings.
       if (d > 0.9) return BARK[3];
       const ring = (d * 6.2 + vnoise(x / 5, y / 3, 401) * 0.5) % 1;
       return ring < 0.24 ? BARK[4] : d < 0.14 ? BARK[4] : GOLD[0];
     }
     if (y < top.y) return null;
-    // The side: furrowed bark down to a foot that spreads into roots.
     const foot = top.y + 11 + lip + (hash(x >> 2, 1, 402) > 0.5 ? 1 : 0);
     if (y > foot) return null;
     const furrow = hash(x, 3, 403);
@@ -675,7 +629,6 @@ function greatStump(): Sprite {
     return at(BARK, idx);
   });
   const g = must2d(c);
-  // The board: grooves first, then each hex standing a little proud of them.
   for (const [hx, hy] of BOARD) {
     R(g, hx - 2, hy - 2, 5, 5, BARK[1]);
     R(g, hx - 3, hy - 1, 7, 3, BARK[1]);
@@ -686,7 +639,6 @@ function greatStump(): Sprite {
     R(g, hx - 2, hy, 5, 1, pale ? PAPER[1] : PAPER[0]);
     R(g, hx - 1, hy - 1, 3, 1, pale ? CREAM : PAPER[1]);
   });
-  // Moss on the shaded side, and a mushroom that has moved in.
   for (const [x, y, w] of [
     [36, 24, 5],
     [38, 25, 4],
@@ -706,7 +658,6 @@ function must2d(c: HTMLCanvasElement): Ctx {
   return g;
 }
 
-/** A carved figure for the board: a head, a body, and the dark of its foot. */
 function piece(light: string, body: string, shade: string): HTMLCanvasElement {
   const { c, g } = makeCanvas(3, 6);
   R(g, 1, 0, 1, 1, light);
@@ -815,8 +766,6 @@ function pile(): Sprite {
   return { c, ax: 0, ay: 19 };
 }
 
-// ---------- small things, typed out ----------
-
 const bm = (rows: readonly string[], ax: number, ay: number): Sprite => spr(bitmap(rows, PAL), ax, ay);
 
 const MUSHROOM = [
@@ -869,12 +818,7 @@ function paperLantern(col: string, core: string): Sprite {
   return spr(c, 2, 0);
 }
 
-// ---------- icons for the buttons ----------
-
-/** A place's own picture, for its dock button and the head of its panel. Each call gives a new copy. */
 export const icon = (name: PlaceId): HTMLCanvasElement => placeIcon(name, PAL);
-
-// ---------- the set ----------
 
 export interface Sprites {
   treasury: Sprite;
@@ -895,7 +839,6 @@ export interface Sprites {
   stump: Sprite;
   shortLog: Sprite;
   greatStump: Sprite;
-  /** The carved figures on the stump's board. */
   pieces: HTMLCanvasElement[];
   bench: Sprite;
   fireRing: Sprite;
@@ -993,7 +936,6 @@ export function makeSprites(): Sprites {
   };
 }
 
-/** Builds the town sprites across short tasks so first load stays well under the frame budget. */
 export async function makeSpritesSliced(pause: () => Promise<void>): Promise<Sprites> {
   const t = treasury();
   await pause();

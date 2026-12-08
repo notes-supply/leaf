@@ -18,7 +18,6 @@ import {
 
 const GAME: unknown = gameContract();
 const answer = (name: string): unknown => (isRecord(GAME) && isRecord(GAME[name]) ? GAME[name].body : null);
-/** Somebody at a place on a board. */
 const row = (place: number, you = false) => ({
   place,
   id: `p${place}`,
@@ -76,7 +75,6 @@ const RAIDS: TallyBoard = { id: "raids", group: "guild", name: "Guild raids", un
 const LEVEL: TallyBoard = { id: "level", group: "guild", name: "SEQ level", unit: "level", week: false };
 const boardOf = (id: string): Board => ({ board: id, period: "all", from: null, top: [row(1)], you: null });
 
-/** The panel's boards over a page that writes down what it draws and the notes it plays, and holds each ask until answered. */
 function panel() {
   const life = scope();
   const drawn: string[] = [];
@@ -93,7 +91,6 @@ function panel() {
       ];
     },
   };
-  /** Leaf replies to what was asked at a path. */
   const reply = async (path: string, b: Board | null): Promise<void> => {
     waiting.get(path)?.(b);
     waiting.delete(path);
@@ -118,7 +115,6 @@ describe("the board the panel shows", () => {
     tallyBoards(shut, answers, page).show(RAIDS, "week");
     shut.close();
     tallyBoards(scope(), answers, page).show(RAIDS, "week");
-    // Leaf answers both, the shut panel's first, with the same board.
     const [shutAsked, openAsked] = asked;
     shutAsked?.(boardOf("raids"));
     await Promise.resolve();
@@ -137,12 +133,10 @@ describe("the board the panel shows", () => {
       await reply("/v1/game/tally/raids/week", boardOf("raids"));
       jest.advanceTimersByTime(200);
       expect([drawn, heard]).toEqual([["raids asking", "raids rising"], ["raids third"]]);
-      // The Level board is chosen before the raids' first place has landed, and Leaf takes its time.
       boards.show(LEVEL, "all");
       expect(drawn.at(-1)).toBe("level asking");
       jest.advanceTimersByTime(1000);
       expect(heard).toEqual(["raids third"]);
-      // Back to the raids while the Level is still asked for: kept, so shown at once, rising again.
       boards.show(RAIDS, "week");
       await reply("/v1/game/tally/level/all", boardOf("level"));
       jest.advanceTimersByTime(1000);
@@ -195,7 +189,6 @@ describe("the board the panel shows", () => {
 
 describe("the week of a board", () => {
   test("starts again on Monday at midnight UTC, told in the reader's own time", () => {
-    // A Tuesday afternoon, UTC.
     const now = Date.UTC(2026, 10, 24, 15, 0);
     expect(weeklyReset(now, "UTC")).toBe("Weekly reset: Monday at 00:00");
     expect(weeklyReset(now, "Europe/Stockholm")).toBe("Weekly reset: Monday at 01:00");

@@ -1,9 +1,3 @@
-/**
- * Penguin Month's abilities (22 December 2026), keyed by whose they are, as `abilities.ts` has
- * every other: Dibs, Jet, Larp, Flurry, Pomp and Yule. Each is its sentence carried out with the
- * verbs of `core.ts` and `moves.ts`; Fanfare gives mana through `giveMana`, and Yule's bubble is
- * hiding a friend (`hide`, with Yule as who put them there).
- */
 import type { UnitKind } from "../../content/figures.ts";
 import { distance, line, neighbours, rowOf, touching } from "../../hex.ts";
 import { type Cast, ids, say, spread } from "../cast.ts";
@@ -29,7 +23,6 @@ import { aim } from "../mind.ts";
 import { send, zone } from "../moves.ts";
 import type { Fight, Unit } from "../types.ts";
 
-/** Enemies in a figure's reach, nearest first, ties by where they stand. */
 const inReach = (f: Fight, u: Unit): Unit[] =>
   foesWithin(f, u.side, u.cell, u.range).toSorted(
     (a, b) => distance(u.cell, a.cell) - distance(u.cell, b.cell) || order(u.side, a.cell) - order(u.side, b.cell),
@@ -37,7 +30,6 @@ const inReach = (f: Fight, u: Unit): Unit[] =>
 
 export const PENGUIN_MONTH_CASTS: Partial<Record<UnitKind, Cast>> = {
   dibs: (f, u, n) => {
-    // Itself, and the most hurt friend touching it if it has one.
     const friend = mostHurt(f, u.side, false).find((o) => o.id !== u.id && touching(o.cell, u.cell));
     const to = friend ? [u, friend] : [u];
     say(
@@ -54,7 +46,6 @@ export const PENGUIN_MONTH_CASTS: Partial<Record<UnitKind, Cast>> = {
   jet: (f, u, n) => {
     const t = aim(f, u);
     if (!t) return false;
-    // Up to 4 hexes from where it is, through its target; it stops on the furthest free one.
     const cells = line(u.cell, t.cell, 4);
     const hit = foesOn(f, u.side, cells);
     say(f, u, cells, ids(hit), 0);
@@ -69,7 +60,6 @@ export const PENGUIN_MONTH_CASTS: Partial<Record<UnitKind, Cast>> = {
   larp: (f, u, n) => {
     const foes = inReach(f, u);
     if (foes.length === 0) return false;
-    // Each at a different enemy where it can; spare ones go round again from the nearest.
     const at = Array.from({ length: n("balls") }, (_, i) => foes[i % foes.length]).filter((o) => o !== undefined);
     say(
       f,
@@ -86,7 +76,6 @@ export const PENGUIN_MONTH_CASTS: Partial<Record<UnitKind, Cast>> = {
   },
 
   flurry: (f, u, n) => {
-    // The enemy in its reach with the most enemies touching it; ties go to the nearest.
     const crowd = (o: Unit): number => foesOn(f, u.side, neighbours(o.cell)).length;
     const t = inReach(f, u).reduce<Unit | undefined>(
       (best, o) => (!best || crowd(o) > crowd(best) ? o : best),
@@ -100,7 +89,6 @@ export const PENGUIN_MONTH_CASTS: Partial<Record<UnitKind, Cast>> = {
   },
 
   pomp: (f, u, n) => {
-    // Every friend in the row of hexes it stands in now; itself is not one.
     const row = alliesOf(f, u.side).filter((o) => o.id !== u.id && rowOf(o.cell) === rowOf(u.cell));
     say(f, u, [u.cell, ...row.map((o) => o.cell)], ids(row), 0);
     for (const o of row) {
@@ -111,7 +99,6 @@ export const PENGUIN_MONTH_CASTS: Partial<Record<UnitKind, Cast>> = {
   },
 
   yule: (f, u, n) => {
-    // One more friend each later use, up to its most; never itself (one already hidden is out of reach).
     const count = Math.min(n("most"), 1 + u.casts);
     const ins = mostHurt(f, u.side, true)
       .filter((o) => o.id !== u.id)
@@ -129,7 +116,6 @@ export const PENGUIN_MONTH_CASTS: Partial<Record<UnitKind, Cast>> = {
     later(f, ticks, () => {
       for (const o of ins) {
         heal(f, o, powered(u, n("heal")), "ability", u);
-        // A Yule in a bubble gets the health and not the mana, so that two never bubble each other for ever.
         if (o.kind !== "yule") gainMana(o, o.manaFull);
       }
     });

@@ -1,12 +1,3 @@
-/**
- * The camp's own part of the interface: the cabin (the member's own things), the mailbox
- * (`mailbox.ts`), the signpost (`signpost.ts`: home, town and every camp), and the tray (a player
- * reads "Storage"): everything the member has that is not set out, by kind, which the hammer opens.
- * At somebody else's camp there is only the signpost, and the strip that says whose camp it is,
- * with its likes and the way on to the next camp. The purse, the feed and the panel's frame are
- * shared with the town (`hud.ts`).
- */
-
 import { link } from "@sequoia-leaf/kit/card.ts";
 import { el, icon as glyph, shown } from "@sequoia-leaf/kit/dom.ts";
 import { fly } from "@sequoia-leaf/kit/pursebar.ts";
@@ -49,15 +40,10 @@ import { openPanel as openTownPanel } from "./ui.ts";
 export type CampPanel = "cabin" | "mailbox" | "signpost" | "choose";
 
 export interface CampUi {
-  /** Opens one of the camp's panels. */
   open(what: CampPanel): void;
-  /** The member has just come into a camp: the dock and the corner are set for it. */
   arrived(): void;
-  /** Decorating has been turned on or off. */
   decorating(on: boolean): void;
-  /** The tray, what is new in it, or the thing in hand, has changed. */
   tray(): void;
-  /** A thing's picture flies from a point in the camp to the tray. */
   toTray(pic: HTMLCanvasElement, from: Pt, id: string): void;
 }
 
@@ -74,10 +60,8 @@ const ICONS: Readonly<Record<CampPanel, CampIcon>> = {
   choose: "home",
 };
 
-/** How far along one of the counters a pet moves in for is. */
 const upTo = (have: number, need: number): string => (have >= need ? "Done" : `${have} / ${need}`);
 
-/** A button for the thing in hand: on a phone its picture alone, so its name and key are said by its tip too. */
 function handButton(picture: "turn" | "tray", name: string, act: TownAction, does: () => void): HTMLButtonElement {
   const b = button("wood sm", [glyph(picture), el("span", "t", { text: name })], does);
   b.setAttribute("aria-label", name);
@@ -95,8 +79,6 @@ export function makeCampUi(art: CampArt): CampUi & { bind(scene: CampScene): voi
     return scene;
   };
 
-  // ---------- the cabin: the member's own things ----------
-
   function cabin(body: HTMLElement, life: Scope): () => void {
     const me = guild.me();
     const p = G.player;
@@ -105,7 +87,6 @@ export function makeCampUi(art: CampArt): CampUi & { bind(scene: CampScene): voi
     if (frame) portrait.g.drawImage(frame, 0, 0);
     const living = el("div", "k-col");
     const shelf = el("div", "k-wrap");
-    // Whether the member's character stays in town, dozing, for a day after they go.
     const stayBtn = button("sm", [], () => {
       const on = !town().stay;
       if (doNow({ do: "stay", on }) === null) return;
@@ -249,8 +230,6 @@ export function makeCampUi(art: CampArt): CampUi & { bind(scene: CampScene): voi
     choose,
   };
 
-  // ---------- the tray, while decorating ----------
-
   const tray = $("tray");
   const hand = el("div", "k-grow k-row");
   const list = el("div", "list k-scroll");
@@ -267,7 +246,6 @@ export function makeCampUi(art: CampArt): CampUi & { bind(scene: CampScene): voi
     list,
   );
   const traySlots = new Map<string, HTMLElement>();
-  /** What was new when the tray was opened, or came while it was open: marked until it is shut. */
   const marked = new Set<string>();
 
   function trayPic(id: string): HTMLCanvasElement | null {
@@ -277,7 +255,6 @@ export function makeCampUi(art: CampArt): CampUi & { bind(scene: CampScene): voi
     return pic(sprite.c, big <= 14 ? 2 : big <= 28 ? 1 : 0.5);
   }
 
-  /** One thing in the tray: its picture, its name, and how many when there is more than one. A tap takes one in hand. */
   function traySlot(id: string, n: number): HTMLElement {
     const thing = thingOf(id);
     const fresh = marked.has(id);
@@ -293,7 +270,6 @@ export function makeCampUi(art: CampArt): CampUi & { bind(scene: CampScene): voi
     b.addEventListener("click", () => {
       at().takeOut(id);
     });
-    // A tap sets it out; pointing (or a finger kept on it) shows its card.
     if (thing) link(b, thingRef(id), { acts: true });
     traySlots.set(id, b);
     return b;
@@ -303,7 +279,6 @@ export function makeCampUi(art: CampArt): CampUi & { bind(scene: CampScene): voi
     const s = at();
     setHammerNew(mine().fresh.length);
     if (!s.decorating()) return;
-    // The tray is open, so what is new in it has been looked at: Leaf is told, and it stays marked here.
     const { fresh, looked } = mine();
     for (const id of fresh) marked.add(id);
     if (fresh.length > 0) doNow({ do: "looked", through: looked + fresh.length });
@@ -416,7 +391,6 @@ export function makeCampUi(art: CampArt): CampUi & { bind(scene: CampScene): voi
       marked.clear();
       if (!on) return;
       drawTray();
-      // What is new is brought into sight.
       list.querySelector(".lit")?.scrollIntoView({ block: "nearest" });
     },
 

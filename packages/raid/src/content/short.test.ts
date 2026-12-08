@@ -21,13 +21,10 @@ import { BASE } from "./releases/base.ts";
 import { GROOT } from "./releases/groot.ts";
 import { traitIn, traitShort, traitText } from "./traits.ts";
 
-/** The longest a fragment may be and still fit one line of a card. */
 const FRAGMENT = 48;
 const WORDS: Readonly<Record<string, string>> = { one: "1", two: "2", three: "3", four: "4", five: "5" };
 
-/** A short form's fragments: each ends in a full stop, and a full stop ends one only before a space or the end. */
 const fragments = (short: string): string[] => short.split(/(?<=\.)\s+/);
-/** Every number written in a text in figures; with `words`, the small number words too, as a long sentence may spell them. */
 function numbers(text: string, words = false): Set<string> {
   const found = new Set<string>(text.match(/\d+(?:\.\d+)?/g) ?? []);
   if (!words) return found;
@@ -38,7 +35,6 @@ function numbers(text: string, words = false): Set<string> {
   return found;
 }
 
-/** The checks every short form answers to, against the long sentence it shortens. */
 function checkShort(what: string, short: string, long: string, most: number): void {
   expect(short.length, `${what} has a short form`).toBeGreaterThan(0);
   expect(short, `${what} has every gap filled`).not.toContain("{");
@@ -55,11 +51,8 @@ function checkShort(what: string, short: string, long: string, most: number): vo
 }
 
 const STARS: readonly Stars[] = [1, 2, 3];
-/** Every era's catalogue, each with what it has open: every short form as each era words it. */
 const ERAS: readonly Catalog[] = RELEASES.map((r) => catalogAt(eraOf(r.id)));
-/** Everyone who can stand on the board in a catalogue: its figures, the summoned and the forest's. */
 const everyone = (cat: Catalog): readonly UnitKind[] => [...cat.order, ...SUMMON_IDS, ...TROUBLE_IDS];
-/** The catalogue with every release open: every figure there is. */
 const EVERY = catalogAt(LAST_ERA);
 
 describe("short forms", () => {
@@ -128,17 +121,14 @@ describe("advice for the cards", () => {
       const rows = place === "front row" || place === "second row" ? [0, 1] : place === "back row" ? [2, 3] : [];
       expect([id, zoneOf(EVERY, id)]).toEqual([id, rows]);
     }
-    // Reach 2 is the second row: Toast, Crab #23 and Dose belong at the front, as their cards say.
     for (const id of ["cindernewt", "crab23", "apothecary"] as const) expect(zoneOf(CAT, id)).toEqual([0, 1]);
     expect(zoneOf(CAT, "worm")).toEqual([]);
   });
   test("the rows are read in the catalogue a figure is in: a release that gives it more reach moves them from that era", () => {
-    // Twig made up as reaching 1 hex from Penguin Month: its rows are the front two from then, and the back two before.
     const eras = catalogsOf([BASE, GROOT, { release: "penguin-month", figures: { change: { finch: { range: 1 } } } }]);
     const at = (era: number): Catalog => eras[era - 1] ?? CAT;
     expect(zoneOf(at(eraOf("groot-night")), "finch")).toEqual([2, 3]);
     expect(zoneOf(at(eraOf("penguin-month")), "finch")).toEqual([0, 1]);
-    // A figure the catalogue does not have belongs in no rows: Seqwawa before the expansion.
     expect(zoneOf(at(eraOf("base")), "seqwawa")).toEqual([]);
   });
   test("a draw has a name and a tip", () => {

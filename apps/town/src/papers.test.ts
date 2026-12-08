@@ -5,7 +5,6 @@ import { aPage } from "@sequoia-leaf/kit/standin.ts";
 
 import { questTitle, raidLines } from "./papers.ts";
 
-/** Each line under an element: its words and its classes. */
 const lines = (el: HTMLElement): [string | null, string][] =>
   [...el.childNodes].map((n) => [n.textContent, n instanceof HTMLElement ? n.className : ""]);
 

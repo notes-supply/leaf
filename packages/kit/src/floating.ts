@@ -1,4 +1,3 @@
-/** A floating card follows a moving anchor from its last measured size. */
 import {
   beside,
   type Box,
@@ -13,7 +12,6 @@ import {
 } from "./place.ts";
 import { scope } from "./scope.ts";
 
-/** Puts a box at a corner, no taller than `most` (it scrolls, or shows what fits): its place is written only where it moves. */
 function writePlace(box: HTMLElement, at: string, most: number, tall: number): void {
   const limit = most < tall ? `${most}px` : "";
   if (box.style.maxHeight !== limit) box.style.maxHeight = limit;
@@ -41,8 +39,6 @@ export function putAt(box: HTMLElement, x: number, y: number, most: number, tall
 const middle = (v: number, extent: number) => `calc(${v + extent / 2}px - 50%)`;
 const end = (v: number, extent: number) => `calc(${v + extent}px - 100%)`;
 
-/** A font can settle between a frame and paint. Express the free, centred edges from the node's
- * own size, so it is already beside the anchor before its size observation is delivered. */
 function anchored(
   card: HTMLElement,
   p: Placed,
@@ -61,15 +57,8 @@ function anchored(
   writePlace(card, `translate(${x}, ${y})`, p.most, size.h);
 }
 
-/** The thing a kept card (`Keep`) was last placed beside, where it was then. */
 const keptBeside: { spot: Box | null } = { spot: null };
 
-/**
- * Where a card for a thing that asks for it (`Keep`) stands: as its thing moves (`moved`), where it
- * stood, carried as far as its thing went, on the side it took, while that is in the window and clear
- * of the thing and of what it keeps clear of; else, and when first placed, on the side with the most
- * room (`roomiest`).
- */
 function keptPlace(
   page: { corner: { x: number; y: number } | null; side: Side | null },
   moved: boolean,
@@ -86,7 +75,6 @@ function keptPlace(
   return fits ? { x: at.x, y: at.y, side, most: size.h } : roomiest(size, spot, r0, off);
 }
 
-/** Tells a thing's game where its card stands, where it asked (`Keep.placed`). */
 const told = (spot: Box | null, at: Box, asSheet: boolean): void => spot?.keep?.placed?.(at, asSheet);
 
 export function placeFloating(
@@ -109,7 +97,6 @@ export function placeFloating(
     return true;
   }
   if (!spot) return false;
-  // A thing that asks for the most room, clear of what stands over its canvas (`Keep`), gets it; else the rule.
   const p =
     spot.keep === undefined
       ? beside(size, spot, r0, how === "new" || !page.side ? { side: o.side } : { side: o.side, was: page.side })
@@ -122,7 +109,6 @@ export function placeFloating(
   return true;
 }
 
-/** One size observer for the active canvas card. The intrinsic size may change as its font loads. */
 export function followSize(size: () => { w: number; h: number }, move: (card: HTMLElement) => void) {
   const watch = scope().turns();
   let observed: HTMLElement | null = null;
@@ -143,9 +129,7 @@ export function followSize(size: () => { w: number; h: number }, move: (card: HT
 export function placeSheet(card: HTMLElement, height: number, spot: Box | null, area: Room): void {
   const s = sheet(height, spot, area);
   card.classList.toggle("top", s.edge === "top");
-  // A sheet stands where its edge's rule puts it: not where it stood as a floating card drawn into the same node.
   card.style.transform = "";
-  // As tall as that edge's own rule lets it be, measured there, and no taller than its room: the stricter wins.
   const there = card.getBoundingClientRect().height;
   card.style.maxHeight = s.most < there ? `${s.most}px` : "";
   const h = Math.min(there, s.most);

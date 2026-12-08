@@ -1,4 +1,3 @@
-/** A page's own frame gaps measure the stalls, with the browser's entries to help explain them. */
 import {
   FRAME_CHAR_LIMIT,
   FRAME_DPR_LIMIT,
@@ -19,7 +18,6 @@ import { type Scope, scope } from "./scope.ts";
 
 const MINUTE = 60_000;
 const QUIET = 10 * MINUTE;
-/** A tenth of a millisecond per bin, with the last bin holding gaps of 250 ms or longer. */
 const BINS_PER_MS = 10;
 const LAST_BIN = 250 * BINS_PER_MS;
 
@@ -28,14 +26,10 @@ type Tally = Pick<
   "watchedSeconds" | "frames" | "slow" | "worstGapMs" | "longEntries" | "refreshHz" | "focused"
 >;
 const emptySlow = () => ({ 50: 0, 100: 0, 250: 0, 500: 0, 1000: 0 });
-/** A window of frames judged for the card, in milliseconds. */
 const WINDOW_MS = 2000;
-/** The share of a window's frames the card's state must be told for (`GlPainter.behind`) for the window to be judged by it. */
 const TOLD_SHARE = 0.25;
-/** The share of those the card must have been behind as they began, for the card to be what they waited on. */
 const BEHIND_SHARE = 0.5;
 
-/** All timestamps are on the same clock as requestAnimationFrame. Only a flush builds a report. */
 export class FrameTally {
   #shown = false;
   #last = -1;
@@ -54,9 +48,7 @@ export class FrameTally {
   #rateAt = -1;
   #rateFrames = 0;
   #short = false;
-  /** Whether the window going is a stretch's first: the page opening, or back from hidden, resting or another window. */
   #opening = true;
-  /** In the window going: the frames the card's state was told for, and those it was behind as they began. */
   #told = 0;
   #behind = 0;
 
@@ -85,10 +77,6 @@ export class FrameTally {
     }
   }
 
-  /**
-   * Returns whether a regular report is due. The first frame of any active stretch seeds the clock.
-   * `behind`: whether the card was behind as the frame began (`GlPainter.behind`), null where it cannot be told.
-   */
   frame(at: number, fullRate: boolean, behind: boolean | null = null): boolean {
     if (!this.#shown) return false;
     if (!fullRate) {
@@ -96,7 +84,6 @@ export class FrameTally {
       return false;
     }
     const gap = at - this.#last;
-    // A stretch starts at its first frame, and again after a gap too long to be a stall.
     if (this.#last < 0 || gap > FRAME_GAP_LIMIT_MS) {
       this.#rateAt = -1;
       this.#short = false;
@@ -144,18 +131,6 @@ export class FrameTally {
     return null;
   }
 
-  /**
-   * Whether to lower the picture's resolution: only when the card is what frames waited on. Frames are
-   * judged two seconds at a time, focused and at full rate (a resting frame is never counted). A
-   * window is short when it had fewer frames than nine tenths of the screen's (the fast tenth of this
-   * tally's frame gaps), the card's state was told for a quarter of them or more, and the card was
-   * behind as at least half of those began: it had not drawn the frame before last (`GlPainter.behind`,
-   * told only after frames that copied nothing up to it, as the floor painted ahead does). A frame long
-   * for the page's own work, a collection, or the browser's leaves the card done, so those never count,
-   * however many; nor a window where the card's state is seldom or never told (painting ahead, the 2D
-   * painter). A stretch's first window (the page opening, or back from hidden, resting or another
-   * window: loading, and painting ahead) is never short. Two short windows running lower it once.
-   */
   shortfall(at: number): boolean {
     if (!this.#focused || this.#last < 0) return false;
     if (this.#rateAt < 0) {
@@ -176,7 +151,6 @@ export class FrameTally {
     return lower;
   }
 
-  /** A window begins: its frames and the card's state as they began counted from here. */
   #window(at: number): void {
     this.#rateAt = at;
     this.#rateFrames = this.#frames;
@@ -184,11 +158,6 @@ export class FrameTally {
     this.#behind = 0;
   }
 
-  /**
-   * Diagnostics are only for work that began after the first frame of this full-rate stretch. Work
-   * that ended before the last report was taken went with that report; work still running then
-   * belongs to this one.
-   */
   observe(entry: PerformanceEntry, endingAt: number): void {
     const ended = entry.startTime + entry.duration;
     if (this.#since < 0 || entry.startTime <= this.#since || ended <= this.#sentAt) return;
@@ -201,7 +170,6 @@ export class FrameTally {
     if (this.#long.length > FRAME_ENTRY_LIMIT) this.#long.pop();
   }
 
-  /** Takes the tally once, including quiet stretches when hiding or closing. */
   take(at: number): Tally | null {
     if (this.#frames === 0) return null;
     const tally = {
@@ -241,13 +209,7 @@ function hasScripts(
   return entry.entryType === "long-animation-frame" && "scripts" in entry && Array.isArray(entry.scripts);
 }
 
-/**
- * The script a long frame is blamed on, as its page's folder and its file: `works/index-abc.js`.
- * Town, the Works and the Raid each build to `index-<hash>.js`, and a page's long frames can blame
- * the game in its door, so the file alone does not say whose script it was.
- */
 function scriptFile(source: string): string {
-  // Inline or opaque sources can contain page text. Only the end of a web URL's path is useful here.
   if (!/^https?:\/\//.test(source)) return "";
   try {
     const parts = new URL(source).pathname.split("/").filter((part) => part !== "");
@@ -278,7 +240,6 @@ function topScript(entry: PerformanceEntry, durationMs: number): LongFrame["scri
   };
 }
 
-/** The observer is detached while idle or hidden. The frame loop supplies the only clock for sending. */
 function observeFrames(tally: FrameTally, type: FrameObserver | null) {
   if (type === null) return null;
   const read = (entries: readonly PerformanceEntry[], end: number) => {
@@ -314,12 +275,6 @@ const watched: { current: FrameWatch | null; shortfall?: () => void; behind?: ()
   current: null,
 };
 
-/**
- * The game may trade resolution for frames while its full-rate loop is focused, only when its card is
- * what they waited on: `behind` says whether the card was behind as the last frame began (its
- * painter's, `Painter.behind`), and `fn` is called when two windows running were short for it
- * (`FrameTally.shortfall`).
- */
 export function onFrameShortfall(sc: Scope, fn: () => void, behind: () => boolean | null): void {
   watched.shortfall = fn;
   watched.behind = behind;
@@ -409,6 +364,5 @@ export function watchFrames(
   return () => sc.close();
 }
 
-/** Called only by the game's existing frame loop. */
 export const watchFrame = (at: number, fullRate: boolean): void => watched.current?.frame(at, fullRate);
 export const pauseFrameWatch = (): void => watched.current?.pause();

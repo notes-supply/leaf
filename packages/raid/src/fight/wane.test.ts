@@ -1,11 +1,3 @@
-/**
- * From Groot Night on, late in a fight (`FightRules.wanes`, Groot Night's patch): from 20 seconds,
- * healing and shields of every source are 20% weaker, and damage of every kind, to both sides,
- * rises 5% each second, up to 50% more. The base era is fought as it always was. Every heal (an
- * ability's, regrowth, a bite that heals, an item's, a burrow's, a card's), every shield (a
- * figure's, a group's one shield) and every hit comes through the fight's one door for it, so each
- * is changed there.
- */
 import { describe, expect, test } from "bun:test";
 
 import { catalogAt, type Era } from "../content/catalog.ts";
@@ -20,7 +12,6 @@ import type { DamageKind, DamageSource, Fight, FightEvent, HealSource } from "./
 
 const NIGHT = eraOf("groot-night");
 const AT = 20;
-/** Two plain figures against one, nobody hurting anybody, nothing between a hit and its target: a fight that runs on. */
 function quiet(era: Era): Fight {
   const f = openFight({
     seed: 3,
@@ -56,7 +47,6 @@ describe("late in a fight, from Groot Night: healing and shields wane, damage ri
       const { wanes, wane, rises, risesMost } = catalogAt(eraOf(release)).fight;
       expect([release, wanes, wane, rises, risesMost]).toEqual([release, AT, 20, 5, 50]);
     }
-    // Bound with its room's rules: a fight opened in the era has it.
     expect([quiet(NIGHT).wilds.wanes, quiet(LEGACY_ERA).wilds.wanes]).toEqual([AT, Number.POSITIVE_INFINITY]);
   });
 
@@ -86,7 +76,6 @@ describe("late in a fight, from Groot Night: healing and shields wane, damage ri
 
   test("damage of every kind and source, to both sides: 5% more each second begun from 20, up to 50% more", () => {
     const f = quiet(NIGHT);
-    /** What a hit of 100 does at a moment, to a side's worm, by the other side's. */
     const lands = (tick: number, side: Side, kind: DamageKind, source: DamageSource): number => {
       f.tick = tick;
       const [target, by] = [unitOf(f, "worm", side), unitOf(f, "worm", side === 0 ? 1 : 0)];
@@ -106,7 +95,6 @@ describe("late in a fight, from Groot Night: healing and shields wane, damage ri
             [100, 105, 110, 120, 150, 150],
           ]);
         }
-    // Dusk's own hurt grows by its own count, and is left as it is.
     expect(lands(secs(AT + 15), 0, "true", "dusk")).toBe(100);
   });
 
@@ -120,7 +108,6 @@ describe("late in a fight, from Groot Night: healing and shields wane, damage ri
       heal(f, target, 100, "ability", by);
       return target.shield;
     };
-    // 100, 25% more for Mender: 125 past full; at 20 seconds a fifth less, 100, and no fifth off that again.
     expect([overflowed(secs(AT) - 1), overflowed(secs(AT))]).toEqual([125, 100]);
   });
 
@@ -133,7 +120,6 @@ describe("late in a fight, from Groot Night: healing and shields wane, damage ri
       fly(f, target, 100, "true", ticks, () => {});
       return target.incoming;
     };
-    // Thrown a tick before 20 seconds, landing at 20: 5% more. Thrown at 23, landing a tick later: 20% more.
     expect([counted(secs(AT) - 2, 1), counted(secs(AT) - 1, 1), counted(secs(AT + 3), 1)]).toEqual([100, 105, 120]);
   });
 
@@ -147,7 +133,6 @@ describe("late in a fight, from Groot Night: healing and shields wane, damage ri
     f.out = hits;
     hurt(f, target, 100, "physical", "attack", by);
     f.out = was;
-    // 110 thrown, risen; armour 100 halves it to 55: 55 stopped, of 110.
     expect(hits.find((ev) => ev.t === "hit")).toMatchObject({ amount: 55, before: 110 });
   });
 

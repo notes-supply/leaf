@@ -11,7 +11,6 @@ import { CAROUSEL_EVERY, openLine } from "./line.ts";
 
 const call = (n: number): Call => ({ now: n, seed: 7 + n, player: { id: `leaf-${n}`, name: `M${n}` } });
 const wire = (v: unknown): unknown => JSON.parse(JSON.stringify(v));
-/** A sitting's answer as Leaf sends it, at a revision. */
 const answer = (rev: number, t: Sitting) => ({
   id: "s1",
   rev,
@@ -19,7 +18,6 @@ const answer = (rev: number, t: Sitting) => ({
   state: wire(sittingView(t, "leaf-0")),
 });
 
-/** An open sitting at three revisions: one member sat, then two, then three. */
 function revisions(): Sitting[] {
   const all = [openSitting(call(0))];
   for (let n = 1; n < 3; n++) {
@@ -43,7 +41,6 @@ test("one read at a time: an ask during a read makes one more after it, and an o
   const held = scope();
   const line = openLine(held, "s1", "leaf-0", answer(1, one));
   if (!line) throw new Error("no line");
-  // A deadline's ask and the page coming back: one read on its way, and one owed after it.
   line.read();
   await until(() => answers.length >= 1, "the first read");
   line.read();
@@ -52,12 +49,10 @@ test("one read at a time: an ask during a read makes one more after it, and an o
   answers[0]?.({ status: 200, body: answer(3, three) });
   await until(() => answers.length >= 2, "the read owed after it");
   expect(line.view).toEqual(sittingView(three, "leaf-0"));
-  // The second read is answered with an older revision (as a slow server's might be): it is not taken.
   answers[1]?.({ status: 200, body: answer(2, two) });
   await Bun.sleep(150);
   expect(answers.length).toBe(2);
   expect(line.view).toEqual(sittingView(three, "leaf-0"));
-  // A read Leaf answers unchanged changes nothing.
   line.read();
   await until(() => answers.length >= 3, "the third read");
   answers[2]?.({ status: 200, body: { id: "s1", rev: 3, now: new Date(1000).toISOString(), unchanged: true } });
@@ -79,13 +74,6 @@ test("a stage's deadline is read within 100 ms after it, never before", async ()
     },
   });
   const held = scope();
-  // Leaf's clock, as its answer says, is 200 ms short of the deadline. The read is told against two
-  // marks of the test's own, at the deadline and 100 ms after it: timers go off in the order they
-  // are due, however late a busy machine runs them, so the order says it and the clock does not.
-  // The read is two timers deep (the line's, then the follower's gather), so the later mark is too:
-  // after a stall both second timers are set from the same moment, and the earlier due goes first.
-  // And the read is told a step of promises after its timer (the stand-in answers after one, as a
-  // fetch does), so the later mark is too: late timers run one after another before either is told.
   const told = async (what: string): Promise<void> => {
     await Promise.resolve();
     order.push(what);
@@ -108,11 +96,9 @@ test("Leaf's answer for a sitting in a shape this page cannot read (an older Lea
   if (!started.ok) throw new Error(started.why);
   const plan = { ...answer(1, started.sitting) };
   const state = Object(plan.state);
-  // A carousel as an older Leaf shows it: no `ends`.
   delete state.stage.ends;
   expect(openLine(scope(), "s1", "leaf-0", plan)).toBeNull();
   expect(world.reloaded.count).toBe(1);
-  // Something that is no sitting's answer at all loads nothing.
   expect(openLine(scope(), "s1", "leaf-0", { nonsense: true })).toBeNull();
   expect(world.reloaded.count).toBe(1);
 });
@@ -129,7 +115,6 @@ test("a carousel the member has still to take from is read every take's length w
   });
   const held = scope();
   const began = performance.now();
-  // The live room is down, and the carousel's next moment is 11.9 seconds off.
   const line = openLine(
     held,
     "s1",

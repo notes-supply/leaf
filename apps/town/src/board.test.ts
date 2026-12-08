@@ -19,12 +19,10 @@ import type { Quest } from "./guild.ts";
 import { readQuests } from "./live.ts";
 import { newestAt, type Note, noteAt, NOTES, notesAt } from "./notes.ts";
 
-/** The member's quests as Leaf really sends them, from the contract its own tests write. */
 const contract: unknown = await Bun.file(new URL("../../../contracts/leaf-api-v1.json", import.meta.url)).json();
 const route = isRecord(contract) ? contract["GET /v1/me/quests"] : null;
 const QUESTS = readQuests(isRecord(route) ? route.body : null);
 
-/** A board over whatever quests are fresh, counting how often it is drawn whole and brought up to date. */
 function aBoard(first: readonly Quest[]) {
   let fresh = first;
   const counts = { drawn: 0, updated: 0 };
@@ -39,7 +37,6 @@ function aBoard(first: readonly Quest[]) {
   );
   return {
     counts,
-    /** Fresh quests arrive, and the board is brought up to date, as it is every moment it is open. */
     arrive(quests: readonly Quest[]): void {
       fresh = quests;
       refresh();
@@ -56,7 +53,6 @@ describe("the quest board keeps in step with the quests", () => {
     board.arrive(
       QUESTS.map((q) => ({ ...q, goals: q.goals.map((g) => ({ ...g, have: Math.min(g.need, g.have + 1) })) })),
     );
-    // In another order, they are still the same quests.
     board.arrive(QUESTS.toReversed());
     expect(board.counts).toEqual({ drawn: 1, updated: 3 });
   });
@@ -65,10 +61,8 @@ describe("the quest board keeps in step with the quests", () => {
     const [gone, ...rest] = QUESTS;
     if (!gone) throw new Error("no quests in the contract");
     const board = aBoard(QUESTS);
-    // It expired.
     board.arrive(rest);
     expect(board.counts).toEqual({ drawn: 2, updated: 1 });
-    // From another page, one was swapped for another in its slot: as many as before, but not the same.
     board.arrive([...rest.slice(1), { ...gone, id: `${gone.id}:swapped`, title: "Take part in 3 wars" }]);
     expect(board.counts).toEqual({ drawn: 3, updated: 2 });
     board.arrive([
@@ -80,7 +74,6 @@ describe("the quest board keeps in step with the quests", () => {
 });
 
 describe("what a quest's note says it is", () => {
-  // A Wednesday.
   const now = Date.parse("2026-11-25T12:40:00Z");
 
   test("each kind by Leaf's and the mod's name, with no time for one that does not end at a set time", () => {
@@ -91,24 +84,20 @@ describe("what a quest's note says it is", () => {
   test("when it ends, in the reader's own time: the hour today, the day at midnight, both otherwise", () => {
     const weekly = QUESTS.find((q) => q.slot === "weekly");
     if (!weekly) throw new Error("no weekly in the contract");
-    // Monday 00:00 UTC.
     expect(kindLine(weekly, now, "UTC")).toBe("Weekly · Until Monday");
     expect(kindLine(weekly, now, "Europe/Stockholm")).toBe("Weekly · Until Monday 01:00");
     expect(kindLine(weekly, now, "America/New_York")).toBe("Weekly · Until Sunday 19:00");
     const timed = { slot: "timed", ends: Date.parse("2026-11-25T14:00:00Z") };
     expect(kindLine(timed, now, "UTC")).toBe("Timed · Until 14:00");
     expect(kindLine(timed, now, "Europe/Stockholm")).toBe("Timed · Until 15:00");
-    // 23:30 on Wednesday in Tokyo, for a window that closes at 01:00 there.
     const late = { slot: "timed", ends: Date.parse("2026-11-25T16:00:00Z") };
     expect(kindLine(late, Date.parse("2026-11-25T14:30:00Z"), "Asia/Tokyo")).toBe("Timed · Until Thursday 01:00");
   });
 });
 
-/** Everything a note says on the board: its title, its lines and its full notes. */
 const noteWords = (n: Note): string[] =>
   [n.title, ...n.lines].concat((n.more ?? []).flatMap((p) => [p.head].concat(p.points)));
 
-/** The 150 notes of `apps/town/src/notes.json`, in its order, newest first, before each had a file of its own. */
 const BEFORE_FILES = `
 up-the-tree penguin-month groot-night works-tier-6-still works-tier-5-wire works-outer-land works-assembler
 versus-tracker works-quiet-line works-reach works-tier-5-research raid-item-tools versus-smooth
@@ -134,7 +123,6 @@ top-yards works-follows-you seen-lately-everyone lit-on-phones works-words raid-
 quick-return
 `;
 
-/** A moment of Leaf's clock after every note is out. */
 const LATER = Math.max(...NOTES.map(noteAt)) + 1;
 
 describe("the board's news", () => {
@@ -154,7 +142,6 @@ describe("the board's news", () => {
     }
     expect(ats).toEqual(ats.toSorted().toReversed());
     for (const n of NOTES) expect([1, 2]).toContain(n.lines.length);
-    // Full notes, where a note has them: each part a heading and something under it, and no empty words.
     for (const n of NOTES)
       for (const p of n.more ?? []) {
         expect(p.head.trim()).not.toBe("");
@@ -172,21 +159,17 @@ describe("the board's news", () => {
   test("the notes written before they had a file each come out in the order the one file had them", () => {
     const before = BEFORE_FILES.split(/\s+/).filter((id) => id !== "");
     expect(before).toHaveLength(150);
-    // But the three banners' notes, which now share a moment (the banners open together) and so go by id.
     const together = ["groot-night", "penguin-month", "up-the-tree"];
     expect(NOTES.map((n) => n.id).filter((id) => before.includes(id))).toEqual([
       ...together,
       ...before.filter((id) => !together.includes(id)),
     ]);
     expect(before.slice(0, 3).toSorted()).toEqual(together);
-    // The ten newest of them, as the News tab showed them then (the three banners' by id); notes written since come in above.
     const shown = newestAt(LATER, NOTES.length).map((n) => n.id);
     expect(shown.filter((id) => before.includes(id)).slice(0, 10)).toEqual([...together, ...before.slice(3, 10)]);
   });
 
   test("the news calls Worm, Moth, Rock, Greg and Orphion Graid, and Groot only the Nest of the Grootslangs", () => {
-    // The one note that says why names Groot as the Nest; the Groot Night banner is about the Nest
-    // too, and a grooter is one who raids it.
     const said = NOTES.flatMap((n) =>
       noteWords(n)
         .map((w) => w.replace("Groot is the Nest of the Grootslangs", ""))
@@ -219,27 +202,22 @@ describe("the board's news", () => {
 
   test("a note waits for its moment by Leaf's clock: not shown, not unread, not read until its `at`", () => {
     world = standin({});
-    // Groot Night's note, merged ahead of the banner, which opens at midnight UTC on 6 December with two
-    // more; the note saying all of them are open is on top.
     const night = NOTES.find((n) => n.id === "groot-night");
     expect(night?.at).toBe("2026-12-06T00:00Z");
     const at = Date.UTC(2026, 11, 6);
     expect(notesAt(at - 1).map((n) => n.id)).not.toContain("groot-night");
     expect(notesAt(at)[0]?.id).toBe("all-banners-open");
     expect(notesAt(at).map((n) => n.id)).toContain("groot-night");
-    // Read a millisecond before, the news is read as it stood then; at the moment it is unread again.
     readNews(at - 1);
     expect(world.store.getItem(SEEN)).not.toBe("all-banners-open");
     expect([unread(at - 1), openingTab(at - 1)]).toEqual([false, "Quests"]);
     expect([unread(at), openingTab(at)]).toEqual([true, "News"]);
-    // Every note out by a moment is every note whose `at` has come, newest first.
     for (const t of [at - 1, at, Date.UTC(2026, 10, 27, 14, 24)])
       expect(notesAt(t)).toEqual(NOTES.filter((n) => noteAt(n) <= t));
   });
 });
 
 const redraw = (): void => undefined;
-/** A press on a quest's Reroll: whether it goes ahead. */
 const rerolled = (board: QuestBoard, q: Pick<Quest, "id" | "reroll">, again: () => void): boolean => {
   press();
   return board.reroll(q, again);

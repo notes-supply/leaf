@@ -1,13 +1,3 @@
-/**
- * Plays many whole sittings and prints how long they go, in rooms and in minutes of Leaf's clock,
- * how large a stored sitting gets, and how long bringing one to its end takes:
- *
- *     bun review/sitting.ts [sittings]
- *
- * Two kinds: eight regulars (nobody waits for anything, so the clock does not move), and eight
- * members who each plan as the sensible bot does (every wait is kept, so this is the clock a table
- * of people takes). Every sitting must end with one winner and every place given once.
- */
 import { mix } from "@sequoia-leaf/core";
 import { planRoom, SENSIBLE } from "@sequoia-leaf/raid/bot.ts";
 import { eraAt } from "@sequoia-leaf/raid/content/releases.ts";
@@ -18,7 +8,6 @@ import { CHAIRS, type Member, seatsIn, type Sitting } from "@sequoia-leaf/raid/s
 const count = Number(process.argv[2] ?? 1000);
 const START = 1_000_000;
 
-/** A sitting started at `START` with these members in its first seats and regulars in the rest. */
 function started(seed: number, members: readonly Member[]): Sitting {
   const t: Sitting = {
     rng: mix(seed, 0x5171),
@@ -36,7 +25,6 @@ function started(seed: number, members: readonly Member[]): Sitting {
 }
 const deadline = (t: Sitting): number => (t.stage.at === "over" ? t.stage.ended : t.stage.until);
 
-/** Checks that a sitting is over with every place given once and one winner. */
 function check(t: Sitting, seed: number): void {
   const places = t.seats.map((s) => s.place ?? 0).toSorted((a, b) => a - b);
   if (t.stage.at !== "over" || places.join() !== "1,2,3,4,5,6,7,8")
@@ -51,8 +39,6 @@ const spread = (xs: number[]): string => {
   const mean = s.reduce((a, b) => a + b, 0) / s.length;
   return `least ${at(0)}, 10% ${at(0.1)}, median ${at(0.5)}, mean ${mean.toFixed(1)}, 90% ${at(0.9)}, most ${at(1)}`;
 };
-
-// ---------- eight regulars ----------
 
 const rooms: number[] = [];
 const millis: number[] = [];
@@ -70,8 +56,6 @@ console.log(`${count} sittings of eight regulars: all ended, one winner each, ev
 console.log(`  rooms fought: ${spread(rooms)}`);
 console.log(`  to the end in one call, ms: ${spread(millis.map((m) => Math.round(m)))}`);
 console.log(`  largest stored (at the end), bytes: ${biggest.toLocaleString("en-US")}`);
-
-// ---------- eight members who plan as the bot does ----------
 
 const members: Member[] = Array.from({ length: CHAIRS }, (_, n) => ({ id: `m${n}`, name: `Member ${n}` }));
 const playedRooms: number[] = [];

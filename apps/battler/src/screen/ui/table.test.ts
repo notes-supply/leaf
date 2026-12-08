@@ -186,7 +186,6 @@ describe("level plaque odds memo", () => {
     const fairOdds = findByClass(level, "odds")?.children.map((c) => c.textContent);
     expect(fairOdds).toEqual(["65%", "30%", "5%"]);
 
-    // Switch to the endless slot whose run counter and resource values match, but whose figure pool is own-only.
     S.slot = "endless";
     S.runs = 1;
     S.run = ownRun;

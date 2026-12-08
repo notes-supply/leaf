@@ -4,7 +4,6 @@ import { type Click, LONG_PRESS, longPress } from "./press.ts";
 import { scope } from "./scope.ts";
 import { Listened } from "./standin.ts";
 
-/** A thing on the page to press, 40 by 20 CSS pixels at the window's corner, which counts the listeners on it. */
 class Thing extends Listened {
   isConnected = true;
   getBoundingClientRect(): { left: number; top: number; right: number; bottom: number } {
@@ -14,12 +13,10 @@ class Thing extends Listened {
 
 const pointer = (type: string, pointerId: number, x = 0, y = 0, pointerType = "touch"): Event =>
   Object.assign(new Event(type), { pointerId, pointerType, clientX: x, clientY: y });
-/** A pointer's click, as a browser that says which pointer gives it. */
 const tap = (pointerId: number): Click => ({ detail: 1, pointerId });
-/** A click from the keyboard: Chrome's names no pointer (-1); Safari's has no pointer at all. */
+// A click from the keyboard: Chrome's names no pointer (-1); Safari's has no pointer at all.
 const KEYS: readonly Click[] = [{ detail: 0, pointerId: -1 }, { detail: 0 }];
 
-/** A thing a finger presses: what it asked, and whether each click was the press's. */
 function pressed(): { thing: Thing; asked: string[]; click: (c: Click) => boolean; owner: ReturnType<typeof scope> } {
   const thing = new Thing();
   const owner = scope();
@@ -53,13 +50,10 @@ describe("a long press", () => {
 
   test("takes only the click its own finger makes: never a keyboard's, nor another pointer's", () => {
     const { thing, click } = pressed();
-    // Cancelled after asking: the finger makes no click, and the keyboard's next is the thing's.
     thing.dispatchEvent(pointer("pointerdown", 3));
     jest.advanceTimersByTime(LONG_PRESS);
     thing.dispatchEvent(pointer("pointercancel", 3));
     for (const key of KEYS) expect(click(key)).toBe(false);
-    // Asked and lifted: keys and other pointers still act; the finger's own click is the press's,
-    // whether the browser names its pointer or not.
     for (const own of [tap(4), { detail: 1 }]) {
       thing.dispatchEvent(pointer("pointerdown", 4));
       jest.advanceTimersByTime(LONG_PRESS);
@@ -124,7 +118,6 @@ describe("a long press", () => {
     expect(asked).toEqual([]);
     thing.dispatchEvent(pointer("pointerdown", 1));
     jest.advanceTimersByTime(LONG_PRESS);
-    // The finger slid off and no click came; the mouse presses next, and its click is the thing's.
     thing.dispatchEvent(pointer("pointerdown", 2, 0, 0, "mouse"));
     expect(click(tap(2))).toBe(false);
   });
@@ -146,14 +139,11 @@ describe("a long press", () => {
   });
 
   test("held by a finger the thing has captured, that slides a little way off it, asks nothing (the Grove's Skip)", () => {
-    // Down one pixel in from the right edge; a finger's pointer is the thing's until it lifts, so it
-    // hears the move and no leave comes. Six pixels is resting, by distance, but it is off the thing.
     const { thing, asked } = pressed();
     thing.dispatchEvent(pointer("pointerdown", 1, 39, 10));
     thing.dispatchEvent(pointer("pointermove", 1, 45, 10));
     jest.advanceTimersByTime(LONG_PRESS);
     expect(asked).toEqual([]);
-    // Still on it, the same little wander rests.
     thing.dispatchEvent(pointer("pointerdown", 1, 39, 10));
     thing.dispatchEvent(pointer("pointermove", 1, 33, 10));
     jest.advanceTimersByTime(LONG_PRESS);

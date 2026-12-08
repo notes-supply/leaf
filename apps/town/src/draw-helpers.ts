@@ -1,8 +1,3 @@
-/**
- * Pooled draw-order buffers, GPU-placed light stamps, dusk gradient cache, string-wire baking,
- * and scratch helpers shared by `draw.ts` and `townart.ts`.
- */
-
 import { framesOf, portrait } from "@sequoia-leaf/figures/sprites.ts";
 import { CREAM, GOLD, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
@@ -44,7 +39,6 @@ const radials: {
 
 const sparkCpu = (): HTMLCanvasElement => (radials.spark ??= radial(SPARK_STOPS, 64));
 
-/** A light's reach, as a hole to cut out of the dusk; its warmth; and spark halo (canonical CPU, GPU-mirrored on draw). */
 const holeCanvas = (): HTMLCanvasElement =>
   gpuCanvas(
     (radials.hole ??= radial([
@@ -96,7 +90,6 @@ function duskGradient(d: Ctx, cy: number, night: number): CanvasGradient {
 const lightInView = (l: Light, cx: number, cy: number, r: number, w: number, h: number): boolean =>
   l.x - cx + r >= 0 && l.x - cx - r <= w && l.y - cy + r >= 0 && l.y - cy - r <= h;
 
-/** Paints dusk with punched light holes and additive warmth; returns the fade-to-ink amount. */
 export function drawDuskLayer(
   g: Ctx,
   dusk: { c: HTMLCanvasElement; g: Ctx },
@@ -216,7 +209,6 @@ export function nameWidth(ctx: Ctx, name: string, px: number): number {
   return w;
 }
 
-/** Pre-bakes static light-string wires and bulb sockets onto one canvas. */
 export function bakeStringsCanvas(
   strings: readonly { wire: readonly Pt[]; bulbs: readonly { x: number; y: number }[] }[],
 ): { pic: HTMLCanvasElement; x: number; y: number } | null {
@@ -248,7 +240,6 @@ export function bakeStringsCanvas(
   return { pic: c, x: minX, y: minY };
 }
 
-/** Viewport-culled glowing bulbs along the town's light strings. */
 export function drawStringBulbs(
   g: Ctx,
   strings: readonly { chase: number; bulbs: readonly { x: number; y: number; c: number }[] }[],
@@ -276,7 +267,6 @@ export function drawStringBulbs(
   }
 }
 
-/** Selects the newest hanging lanterns across `slots` from today's count and rise times. */
 export function pickLanterns(
   slots: readonly Pt[],
   all: number,
@@ -289,7 +279,6 @@ export function pickLanterns(
   });
 }
 
-/** Appends pooled lantern lights into `out` without per-frame object allocations. */
 export function appendLanternLights(
   out: Light[],
   pool: Light[],
@@ -314,7 +303,6 @@ export function appendLanternLights(
   }
 }
 
-/** Reusable per-frame actor and standing lists for the town scene. */
 export function makeSceneBuffers(
   standing: readonly Standing[],
   player: Actor,
@@ -357,7 +345,6 @@ export function makeSceneBuffers(
   };
 }
 
-/** One raid figure as a camp prop sprite grid (facing right, then left). */
 export function characterSprites(kind: FigureId): Sprite[][] {
   return [false, true].map((left) => {
     const f = framesOf(kind, left);
@@ -370,7 +357,6 @@ export function characterSprites(kind: FigureId): Sprite[][] {
   });
 }
 
-/** Parcel sprite painted over the town crate. */
 export function parcelSprite(crate: Sprite): Sprite {
   const { c, g } = makeCanvas(crate.c.width, crate.c.height);
   g.drawImage(crate.c, 0, 0);
@@ -380,7 +366,6 @@ export function parcelSprite(crate: Sprite): Sprite {
   return { c, ax: crate.ax, ay: crate.ay };
 }
 
-/** Populates the town's nine crabs and pond glints from deterministic seeds. */
 export function initCrabsAndGlints(
   crabs: {
     n: number;

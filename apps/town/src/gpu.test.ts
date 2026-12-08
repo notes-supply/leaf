@@ -59,7 +59,6 @@ describe("town GPU mirror switch", () => {
     const m1 = gpuCanvas(src);
     expect(stats.created).toBe(1);
 
-    // Mirror loses and restores its own context before the next lookup (isContextLost is false again, canvas is blank).
     m1.dispatchEvent(new Event("contextlost"));
     m1.dispatchEvent(new Event("contextrestored"));
 
@@ -67,7 +66,6 @@ describe("town GPU mirror switch", () => {
     expect(m2).not.toBe(m1);
     expect(stats.created).toBe(2);
 
-    // A bare contextrestored on the active mirror also evicts it.
     m2.dispatchEvent(new Event("contextrestored"));
     const m3 = gpuCanvas(src);
     expect(m3).not.toBe(m2);
