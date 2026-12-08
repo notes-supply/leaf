@@ -523,6 +523,7 @@ export class GlPainter {
         if (this.#tex === l) this.#flush();
         if (l.w !== w || l.h !== h || l.t === null) this.#size(l, w, h);
         this.#aim(l);
+        if (clear === null) return;
         gl.clearColor(clear[0], clear[1], clear[2], clear[3]);
         gl.clear(gl.COLOR_BUFFER_BIT);
       },
@@ -539,6 +540,10 @@ export class GlPainter {
     };
     this.#layers.set(layer, l);
     return layer;
+  }
+
+  texture(layer: Layer): WebGLTexture | null {
+    return this.#layers.get(layer)?.t ?? null;
   }
 
   get memory(): { atlas: number; sheets: number; layers: number; boxes: number } {

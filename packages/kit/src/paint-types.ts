@@ -9,7 +9,8 @@ export interface Sheet {
 }
 
 export interface Layer {
-  begin(w: number, h: number, clear?: Rgba): void;
+  /** Draws into the layer from here to `end`, `w` by `h`, cleared to `clear` (none: clear); null keeps what it holds, where its size is the same. */
+  begin(w: number, h: number, clear?: Rgba | null): void;
   end(): void;
   release(): void;
 }

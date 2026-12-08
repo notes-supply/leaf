@@ -1,10 +1,10 @@
 /**
- * The yard's ground on the painter: drawn by the card each frame where the painter has one
- * (`ShaderGround`), else made from its art on the CPU a part at a time as it comes into view
+ * The yard's ground on the painter: made by the card a part at a time and kept where the painter has
+ * one (`ShaderGround`), else made from its art on the CPU a part at a time as it comes into view
  * (`MadeGround`), and who has cleared what (`Hands`).
  */
 import type { Land, Plot } from "@sequoia-leaf/factory";
-import type { Painter, Sheet } from "@sequoia-leaf/kit/painter.ts";
+import type { Layer, Painter, Sheet } from "@sequoia-leaf/kit/painter.ts";
 import { report } from "@sequoia-leaf/kit/report.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
@@ -12,7 +12,6 @@ import { TILE } from "./art/belts.ts";
 import type { Ground } from "./art/ground.ts";
 import type { Box, Cleared } from "./ground-source.ts";
 import type { Sign } from "./layout.ts";
-import { softwareRenderer } from "./resolution.ts";
 import { shapes } from "./shapes.ts";
 import { YardFloor } from "./view/yard-ground.ts";
 
@@ -59,8 +58,9 @@ const PART = 128;
 
 /**
  * The yard's floor made on the CPU from its art (`Ground.painting`), a part at a time as it comes
- * into view, and over it what stands on it (`Ground.drawThings`). It has two callers and no others: the
- * 2D painter, and the card until its floor is ready (`ShaderGround`).
+ * into view, and over it what stands on it (`Ground.drawThings`). Its callers: the 2D painter, a card
+ * whose largest texture is smaller than the ground (`madeFor`), and the card until its floor is ready
+ * (`ShaderGround`).
  */
 export class MadeGround implements GroundOnCard {
   readonly #src: Ground;
@@ -158,17 +158,59 @@ export interface GroundOnCard {
   drop(): void;
 }
 
+/** How large a part of the floor is made on the card at a time, in art pixels. */
+const CELL = 256;
+
+/** What the floor shows: which plots are cleared (one being cleared is not yet). */
+const lineOf = (hands: Hands): string => hands.whose.replaceAll("2", "0");
+
+/** Whose the land is with the `n`th plot cleared too: what a clearing opens onto. */
+const clearedToo = (land: Land, n: number, hands: Hands): Hands =>
+  handsOf(land.plots.length, (k) => k === n || hands.cleared(k));
+
 /**
- * The yard's floor drawn by the card each frame (`view/yard-ground.ts`), and over it what stands on it
- * (`Ground.drawThings`). Until the card has the floor ready, the floor made on the CPU stands in (the
- * two match to the pixel but a few), so that no frame waits for a compile; if it never comes ready,
- * the stand-in stays.
+ * The art pixels a frame of `view` reads: its picture's origin (`Painter.origin`, a fraction of an
+ * art pixel, from 0 up to 1) puts up to one more past its right and bottom edges.
+ */
+export const readBy = (view: Box): Box => ({ x: view.x, y: view.y, w: view.w + 1, h: view.h + 1 });
+
+/** The parts of a ground within `bounds` that meet `box`: `CELL` art pixels a side from the ground's corner, smaller at its far edges. */
+export function partsIn(box: Box, bounds: Box): Box[] {
+  const out: Box[] = [];
+  const [x1, y1] = [Math.min(box.x + box.w, bounds.x + bounds.w), Math.min(box.y + box.h, bounds.y + bounds.h)];
+  for (let y = bounds.y + Math.max(0, Math.floor((box.y - bounds.y) / CELL)) * CELL; y < y1; y += CELL)
+    for (let x = bounds.x + Math.max(0, Math.floor((box.x - bounds.x) / CELL)) * CELL; x < x1; x += CELL)
+      out.push({ x, y, w: Math.min(CELL, bounds.x + bounds.w - x), h: Math.min(CELL, bounds.y + bounds.h - y) });
+  return out;
+}
+
+/** The floor made on the card as one line of whose the land is: a layer as large as the ground, and the parts of it made. */
+interface Made {
+  readonly layer: Layer;
+  readonly parts: Set<string>;
+}
+
+/**
+ * The yard's floor made by the card's shader (`view/yard-ground.ts`) into a layer as large as the
+ * ground, a part at a time the first time the part is in view, with what stands on it
+ * (`Ground.drawThings`), and kept: a frame draws the layer, each screen pixel the art pixel the shader
+ * would have made for it, and the floor is made again only when plots change hands. Nothing on the
+ * floor moves, so a frame costs one textured quad on any card, a software renderer's among them. Until
+ * the card has the shader ready, the floor made on the CPU stands in (the two match to the pixel but
+ * a few), so that no frame waits for a compile; if it never comes ready, the stand-in stays.
  */
 export class ShaderGround implements GroundOnCard {
   readonly #src: Ground;
   readonly #p: Painter;
   readonly #floor: YardFloor;
   readonly #made: MadeGround;
+  /** The floor made, by what it shows (`lineOf`); and layers let go of, to be used again. */
+  readonly #lines = new Map<string, Made>();
+  readonly #spare: Layer[] = [];
+  /** Which making of the shader the floor was made by: a card lost and restored lost it. */
+  #by = -1;
+  /** Whether this frame's floor is the one made on the card (else the stand-in). */
+  #onCard = false;
 
   constructor(src: Ground, p: Painter) {
     this.#src = src;
@@ -178,30 +220,105 @@ export class ShaderGround implements GroundOnCard {
   }
 
   lay(view: Box, hands: Hands): void {
-    if (this.#drawn(view, hands)) this.#made.drop();
-    else this.#made.layFloor(view, hands);
-    this.#src.drawThings(this.#p, view, hands.cleared);
+    let ready = false;
+    this.#p.custom((gl) => {
+      ready = this.#floor.ready(gl);
+    });
+    if (ready && this.#by !== this.#floor.makings) this.drop();
+    this.#by = this.#floor.makings;
+    const land = this.#src.land;
+    const lines = [hands, ...hands.clearing.map((n) => clearedToo(land, n, hands))];
+    const shown = new Set(lines.map(lineOf));
+    for (const line of this.#lines.keys()) if (!shown.has(line)) this.#forget(line);
+    // A clearing's floor too, now: under its disc (`layClearing`) it would be made clipped.
+    const t0 = performance.now();
+    let made = 0;
+    let failed = false;
+    for (const l of lines) {
+      const n = ready ? this.#make(readBy(view), l) : 0;
+      failed ||= n < 0;
+      made += Math.max(0, n);
+    }
+    // Not made, the floor on the CPU stands in: a frame never shows the ground missing.
+    this.#onCard = ready && !failed;
+    if (!this.#onCard) {
+      for (const line of this.#lines.keys()) this.#forget(line);
+      this.#made.layFloor(view, hands);
+      this.#src.drawThings(this.#p, view, hands.cleared);
+      return;
+    }
+    this.#made.drop();
+    if (made > 0) this.#p.custom((gl) => this.#floor.baked(gl, made, performance.now() - t0));
+    this.#draw(view, hands);
   }
 
   /** The `n`th plot cleared, over the floor in view, inside the clearing's disc (`Painter.disc`, set by the scene). */
   layClearing(view: Box, land: Land, n: number, hands: Hands): void {
-    const next = handsOf(land.plots.length, (k) => k === n || hands.cleared(k));
-    if (!this.#drawn(view, next)) this.#made.layClearing(view, land, n, hands);
+    if (this.#onCard) this.#draw(view, clearedToo(land, n, hands));
+    else this.#made.layClearing(view, land, n, hands);
   }
 
   drop(): void {
     this.#made.drop();
+    for (const line of this.#lines.keys()) this.#forget(line);
   }
 
-  /** Whether the card drew the floor of `view`: not while it is still compiling it. */
-  #drawn(view: Box, hands: Hands): boolean {
-    let drawn = false;
+  #forget(line: string): void {
+    const made = this.#lines.get(line);
+    this.#lines.delete(line);
+    made?.layer.release();
+    if (made) this.#spare.push(made.layer);
+  }
+
+  /** Makes the parts of the floor as `hands` has it that meet `box` and are not made yet: how many, or -1 if the card made none. */
+  #make(box: Box, hands: Hands): number {
+    const line = lineOf(hands);
+    const b = this.#src.bounds;
+    const had = this.#lines.get(line);
+    const made = had ?? { layer: this.#spare.pop() ?? this.#p.layer(), parts: new Set<string>() };
+    this.#lines.set(line, made);
+    const wanted = partsIn(box, b).filter((part) => !made.parts.has(`${part.x},${part.y}`));
+    if (wanted.length === 0) return 0;
+    // Cleared once, when it is first drawn into; after that each part is drawn over what is kept.
+    made.layer.begin(b.w, b.h, had ? null : undefined);
+    let kept = true;
+    for (const part of wanted) {
+      let drawn = false;
+      this.#p.custom((card, frame) => {
+        // WebGL2 promises textures 2048 a side, and a guild's land with its margins is wider: a card may refuse it.
+        if (!had && part === wanted[0] && card.checkFramebufferStatus(card.FRAMEBUFFER) !== card.FRAMEBUFFER_COMPLETE) {
+          this.#floor.onCpu ??= `the card could not keep the ground (${b.w}×${b.h}) in one texture`;
+          kept = false;
+        }
+        drawn =
+          kept &&
+          this.#floor.draw(card, frame, this.#src.land, { cleared: hands.cleared, whose: line }, b.x, b.y, part);
+      });
+      if (!drawn) {
+        made.layer.end();
+        this.#floor.tell();
+        return -1;
+      }
+      const shift = {
+        part: (c: HTMLCanvasElement, sx: number, sy: number, w: number, h: number, x: number, y: number) =>
+          this.#p.part(c, sx, sy, w, h, x + part.x - b.x, y + part.y - b.y),
+      };
+      this.#src.drawThings(shift, part, hands.cleared);
+      made.parts.add(`${part.x},${part.y}`);
+    }
+    made.layer.end();
+    return wanted.length;
+  }
+
+  /** The floor made as `hands` has it, over the frame, its corner at `view`'s. */
+  #draw(view: Box, hands: Hands): void {
+    const made = this.#lines.get(lineOf(hands));
+    const baked = made ? this.#p.texture(made.layer) : null;
+    if (!baked) return;
+    const b = this.#src.bounds;
     this.#p.custom((gl, frame) => {
-      drawn =
-        this.#floor.ready(gl) &&
-        this.#floor.draw(gl, frame, this.#src.land, hands.cleared, hands.whose, view.x, view.y);
+      this.#floor.draw(gl, frame, this.#src.land, { baked, cell: b }, view.x, view.y);
     });
-    return drawn;
   }
 }
 
@@ -213,37 +330,32 @@ export function floorOn(p: Painter): YardFloor {
   const floor = new YardFloor();
   floors.set(p, floor);
   p.restored(() => floor.forget());
-  if (onCard(p)) p.custom((gl) => floor.open(gl));
+  p.custom((gl) => floor.open(gl));
   return floor;
 }
 
 /**
- * Whether the floor is drawn by the card: where the painter has one, and not where it is a software
- * renderer. There the shader's noise for every pixel of every frame is the CPU's work (11 frames a
- * second in production), and the floor stays made on the CPU, a part at a time, laid each frame.
- */
-const onCard = (p: Painter): boolean => p.webgl && !softwareRenderer(p.renderer);
-
-const readyAfter = (ms: number): string => `ready ${Math.round(ms)} ms after it was sent`;
-
-/**
  * Once a page open, two seconds after its first frame, through the page's reports: how the floor came
  * to the card, for tuning from members' own cards (Direct3D on Windows among them, which cannot be
- * measured here). The renderer's family only, nothing that tells one member's card from another's. A
- * floor that comes ready after that is said on a line of its own when it does.
+ * measured here): how long its shader took to be ready, and how long the card took to make the first
+ * view's parts. The renderer's family only, nothing that tells one member's card from another's. A
+ * floor first made after that is said on a line of its own when it is.
  */
 export function tellFloor(p: Painter, longest: number, rested: boolean): void {
   const floor = floors.get(p);
   if (!floor || !p.webgl) return;
   const frame = `longest frame in the first 2 s ${Math.round(longest)} ms${rested ? " (the page rested)" : ""}`;
-  if (!onCard(p)) {
-    report("error", `Works floor: ${family(p.renderer)}; kept on the CPU floor: software renderer; ${frame}`);
-    return;
-  }
   const card = `Works floor: ${family(p.renderer)}; parallel compile ${floor.parallel ? "yes" : "no"}`;
-  report("error", `${card}; ${floor.readyIn === null ? "not ready yet" : readyAfter(floor.readyIn)}; ${frame}`);
-  // Ready later (a slow compile, the number the report is for): said on a line of its own when it comes.
-  if (floor.readyIn === null) floor.whenReady = (ms) => report("error", `${card}; ${readyAfter(ms)}`);
+  const now = (): string => {
+    if (floor.onCpu !== null) return `kept on the CPU floor: ${floor.onCpu}`;
+    const made = floor.firstMade;
+    const ready = floor.readyIn === null ? "not ready yet" : `ready ${Math.round(floor.readyIn)} ms after it was sent`;
+    if (made?.ms == null) return `${ready}; first view not made yet`;
+    return `${ready}; first view made on the card in ${Math.round(made.ms)} ms (${made.parts} parts)`;
+  };
+  report("error", `${card}; ${now()}; ${frame}`);
+  // Made later (a slow compile, the number the report is for), or kept on the CPU after all: said on a line of its own when it is.
+  if (floor.onCpu === null && floor.firstMade?.ms == null) floor.whenMade = () => report("error", `${card}; ${now()}`);
 }
 
 /** A renderer's family: who made the card and what the browser draws through, without the model. */
@@ -278,7 +390,12 @@ export function family(renderer: string): string {
 const made = new WeakMap<Ground, GroundOnCard>();
 /** The ground on a painter, one for each ground as long as it is: on the card while the painter has one (not after it falls back to 2D), else made on the CPU. */
 export function madeFor(src: Ground, p: Painter): GroundOnCard {
-  const card = onCard(p);
+  const { w, h } = src.bounds;
+  // The floor is kept in one texture as large as the ground: a card whose textures are smaller keeps it on the CPU.
+  const fits = Math.max(w, h) <= p.most;
+  if (p.webgl && !fits)
+    floorOn(p).onCpu ??= `the ground (${w}×${h}) is larger than the card's largest texture (${p.most})`;
+  const card = p.webgl && fits && floorOn(p).onCpu === null;
   const had = made.get(src);
   if (had && had instanceof ShaderGround === card) return had;
   const m = card ? new ShaderGround(src, p) : new MadeGround(src, p);
