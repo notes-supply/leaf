@@ -12,6 +12,10 @@
  * for sale (`land-list.ts`), most wanted when you stand on them; with no yard here, on a free home
  * site that holds your yard, the offer to take it there (`home/here.ts`); and the people nearest you,
  * each a press to look at them, as a visit shows the yard's owner.
+ *
+ * From the Site rung out the yard's own building steps back (`body.far`) and the page is the map: there
+ * the bar shows inside your fence too, so the trap is called from every rung (`barShows`); inside your
+ * own fence it has no Home, which would take you nowhere.
  */
 import { CAPITAL_NAME, townNames } from "@sequoia-leaf/country";
 import { close as closeCards, shown as cardUp } from "@sequoia-leaf/kit/card.ts";
@@ -37,6 +41,7 @@ import { setTool } from "../tools.ts";
 import { coversMoved } from "./covers.ts";
 import { $, button, pic, shows } from "./parts.ts";
 import { listsPlaces, pressHome } from "./places-card.ts";
+import { beyondYard } from "./rungs.ts";
 
 /** How many of the people nearest you the bar shows. */
 export const NEAR = 4;
@@ -284,10 +289,19 @@ export function nearest(o: Out): { player: string; name: string; x: number; y: n
     .map((p) => ({ player: p.player, name: p.name, x: p.x, y: p.y }));
 }
 
-/** What the bar prints: nothing while you are inside the fence (or not out at all). */
+/**
+ * Whether the bar shows: out of your fence; and from the Site rung out (`far`, the yard's own interface
+ * stepped back) inside it too, where it is the only way to call the trap.
+ */
+export const barShows = (o: Pick<Out, "outside">, far: boolean): boolean => o.outside || far;
+
+/** Whether Home does anything from where you stand: not inside your own fence, where you are home already. */
+export const homeHere = (o: Pick<Out, "wayTo" | "homeAt">): boolean => o.wayTo(o.homeAt()) !== "inside";
+
+/** What the bar prints: nothing where it does not show (`barShows`), or with you not out at all. */
 function abroadPrint() {
   const o = out();
-  if (o === null || !o.outside) return null;
+  if (o === null || !barShows(o, beyondYard())) return null;
   const offer = offerHere(o);
   return {
     where: whereHere(o, offer),
@@ -295,6 +309,7 @@ function abroadPrint() {
     offer,
     trap: trapWords(o),
     homeName: homeName(o),
+    homeHere: homeHere(o),
     home: homeWords(o),
     people: nearest(o).map((p) => ({ player: p.player, name: p.name })),
     faces: facesCame(),
@@ -367,6 +382,7 @@ export function abroadBar(asks: AbroadAsks): () => void {
       offer.disabled = p.offer.taking;
     }
     home.replaceChildren(p.homeName);
+    home.hidden = !p.homeHere;
     const town = el("span", "k-label", { text: p.where.town });
     where.replaceChildren(
       el("b", "k-name", { text: p.where.site ?? p.where.town }),

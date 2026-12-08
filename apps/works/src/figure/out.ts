@@ -126,6 +126,8 @@ export const leftOut = (): boolean => keptText(LEFT_OUT) === "out";
 
 /** What a player reads when the trap is called inside a fence (`gate`: whose, "your gate", "Quillon's gate"): it waits there. */
 export const trapWaits = (gate: string): string => `The trap waits at ${gate}.`;
+/** What the yard's line says as the trap is sent away (a press while it waits for you: the V key, a trap button). */
+export const SENT_AWAY = "The trap goes.";
 /** The hall round its door, from the door's middle at its foot, in pixels: a tap on it is a walk into its doorway. */
 const HALL = { half: 24, up: 44 } as const;
 
@@ -438,9 +440,11 @@ export class Out {
     const [p, at] = [this.abroad.phase, this.abroad.place];
     this.#sent = null;
     if (p === "waiting") {
-      // Sent away, it forgets where it was to drive you (a place you chose: `home`).
+      // Sent away, it forgets where it was to drive you (a place you chose: `home`); said, as its coming is.
       this.#forget();
-      return this.abroad.sendAway();
+      const gone = this.abroad.sendAway();
+      if (gone) toolHooks.said(SENT_AWAY);
+      return gone;
     }
     if ((p === "foot" || p === "going") && this.solids.trap.at(at.x, at.y) === INSIDE) {
       const gate = this.solids.gateFor(at);
