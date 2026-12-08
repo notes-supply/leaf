@@ -188,7 +188,18 @@ export function partsIn(box: Box, bounds: Box): Box[] {
 interface Made {
   readonly layer: Layer;
   readonly parts: Set<string>;
+  /** The parts whose floor is made but not yet the pictures that stand on it. */
+  readonly bare: Set<string>;
 }
+
+/**
+ * How long a frame may spend making the pictures that stand on the floor (trees, ferns, flowers, what
+ * lies in the ground), in milliseconds: their first making is the CPU's, the most a frame of a large
+ * yard meets (260 ms with the CPU four times slower). Parts past it wait for the next frames, their floor there.
+ */
+const THINGS_MS = 4;
+
+const keyOf = (part: Box): string => `${part.x},${part.y}`;
 
 /**
  * The yard's floor made by the card's shader (`view/yard-ground.ts`) into a layer as large as the
@@ -235,7 +246,7 @@ export class ShaderGround implements GroundOnCard {
     let made = 0;
     let failed = false;
     for (const l of lines) {
-      const n = ready ? this.#make(readBy(view), l) : 0;
+      const n = ready ? this.#make(readBy(view), l, t0 + THINGS_MS, l === hands) : 0;
       failed ||= n < 0;
       made += Math.max(0, n);
     }
@@ -270,44 +281,82 @@ export class ShaderGround implements GroundOnCard {
     if (made) this.#spare.push(made.layer);
   }
 
-  /** Makes the parts of the floor as `hands` has it that meet `box` and are not made yet: how many, or -1 if the card made none. */
-  #make(box: Box, hands: Hands): number {
+  /**
+   * Makes the floor as `hands` has it: each part that meets `box` not made yet at once (the card's work),
+   * and over them the pictures that stand on the floor, those in `box` first, then (`ahead`) the rest of
+   * the ground nearest first, while the frame's time for them lasts (`until`), one at least. How many
+   * parts were made, or -1 if the card made none.
+   */
+  #make(box: Box, hands: Hands, until: number, ahead: boolean): number {
     const line = lineOf(hands);
     const b = this.#src.bounds;
     const had = this.#lines.get(line);
-    const made = had ?? { layer: this.#spare.pop() ?? this.#p.layer(), parts: new Set<string>() };
+    const made = had ?? {
+      layer: this.#spare.pop() ?? this.#p.layer(),
+      parts: new Set<string>(),
+      bare: new Set<string>(),
+    };
     this.#lines.set(line, made);
-    const wanted = partsIn(box, b).filter((part) => !made.parts.has(`${part.x},${part.y}`));
-    if (wanted.length === 0) return 0;
+    const due = (part: Box): boolean => !made.parts.has(keyOf(part)) || made.bare.has(keyOf(part));
+    const seen = partsIn(box, b);
+    const queue = seen.filter(due);
+    if (ahead && (made.bare.size > 0 || made.parts.size < partsIn(b, b).length)) {
+      const [cx, cy] = [box.x + box.w / 2, box.y + box.h / 2];
+      const far = (p: Box): number => Math.hypot(p.x + p.w / 2 - cx, p.y + p.h / 2 - cy);
+      const inView = new Set(seen.map(keyOf));
+      queue.push(
+        ...partsIn(b, b)
+          .filter((p) => !inView.has(keyOf(p)) && due(p))
+          .toSorted((p, q) => far(p) - far(q)),
+      );
+    }
+    if (queue.length === 0) return 0;
     // Cleared once, when it is first drawn into; after that each part is drawn over what is kept.
     made.layer.begin(b.w, b.h, had ? null : undefined);
-    let kept = true;
-    for (const part of wanted) {
+    let checked = had !== undefined;
+    const floor = (part: Box): boolean => {
       let drawn = false;
       this.#p.custom((card, frame) => {
         // WebGL2 promises textures 2048 a side, and a guild's land with its margins is wider: a card may refuse it.
-        if (!had && part === wanted[0] && card.checkFramebufferStatus(card.FRAMEBUFFER) !== card.FRAMEBUFFER_COMPLETE) {
+        if (!checked && card.checkFramebufferStatus(card.FRAMEBUFFER) !== card.FRAMEBUFFER_COMPLETE)
           this.#floor.onCpu ??= `the card could not keep the ground (${b.w}×${b.h}) in one texture`;
-          kept = false;
-        }
+        checked = true;
         drawn =
-          kept &&
+          this.#floor.onCpu === null &&
           this.#floor.draw(card, frame, this.#src.land, { cleared: hands.cleared, whose: line }, b.x, b.y, part);
       });
-      if (!drawn) {
-        made.layer.end();
-        this.#floor.tell();
-        return -1;
+      made.parts.add(keyOf(part));
+      made.bare.add(keyOf(part));
+      return drawn;
+    };
+    let n = 0;
+    for (const part of seen)
+      if (!made.parts.has(keyOf(part))) {
+        if (!floor(part)) return this.#unmade(made);
+        n++;
+      }
+    for (const [k, part] of queue.entries()) {
+      if (k > 0 && performance.now() > until) break;
+      if (!made.parts.has(keyOf(part))) {
+        if (!floor(part)) return this.#unmade(made);
+        n++;
       }
       const shift = {
         part: (c: HTMLCanvasElement, sx: number, sy: number, w: number, h: number, x: number, y: number) =>
           this.#p.part(c, sx, sy, w, h, x + part.x - b.x, y + part.y - b.y),
       };
       this.#src.drawThings(shift, part, hands.cleared);
-      made.parts.add(`${part.x},${part.y}`);
+      made.bare.delete(keyOf(part));
     }
     made.layer.end();
-    return wanted.length;
+    return n;
+  }
+
+  /** A floor the card could not make: let go of, and the page told. */
+  #unmade(made: Made): number {
+    made.layer.end();
+    this.#floor.tell();
+    return -1;
   }
 
   /** The floor made as `hands` has it, over the frame, its corner at `view`'s. */

@@ -30,7 +30,11 @@ Object.assign(window, {
     const [w, h] = [Math.round(innerWidth * ratio), Math.round(innerHeight * ratio)];
     for (const c of [ground, words]) [c.width, c.height] = [w, h];
     const cam = { x, y, scale: scale * ratio };
-    view.draw(cam, w, h);
+    // Drawn until every tile in view is made (a frame makes some at most), so no picture is taken half filled.
+    for (let n = 0; n < 256; n++) {
+      view.draw(cam, w, h);
+      if (view.complete) break;
+    }
     names(g, world, cam, w, h, ratio);
     return `${w}x${h}`;
   },
