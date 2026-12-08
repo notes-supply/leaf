@@ -628,8 +628,12 @@ decided once, from Leaf's word on the member's home (`wander.ts`, `arrival`):
   `chooseAsked`, the chooser at once with no card first); with one, on your yard. The signpost beside it
   (`home/signpost.ts`) says where the homes are: "425 of 425 sites are free. The nearest is Fox Meadow,
   755 tiles." from the chooser's own numbers and names (`Here.homes`), with "Choose your home"; with a
-  home, how far it is, with Home. Every other thing of the square (the well, the crates, the lamps, the
-  notice board) is scenery: a press there is on the ground. Guild Town's gate's card offers "Choose your
+  home, how far it is, with Home. With no home, the signpost is pointed at, in a lesson's own tip
+  (`signpostTip`, drawn by `words.ts`), until you first press it on the page: over it while it is in view,
+  "Where the free sites are: press this signpost."; out of view, over you, "The signpost to the south says
+  where the free sites are." (`home/land.ts`'s `wayOf`), so it points as you come out of Guild Town's
+  gate. Every other thing of the square (the well, the crates, the lamps, the notice board) is scenery:
+  a press there is on the ground. Guild Town's gate's card offers "Choose your
   home" too, opening the same page (`apps/town`'s `games.ts`), to a member whose yard's postcard does not
   say it stands in a home of its own (`packages/factory`'s `postcard`, `home`).
 - **Taking a home where you stand** (`home/here.ts`): with no home, standing on a free home site of

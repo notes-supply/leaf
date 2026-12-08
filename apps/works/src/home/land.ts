@@ -68,12 +68,14 @@ const WAYS = ["east", "south-east", "south", "south-west", "west", "north-west",
 /** Tiles from the depot within which a thing lies "near your yard". */
 const NEAR = 24;
 
+/** Which of the eight ways a step goes (`dx` east, `dy` south), in words: "south-west". */
+export const wayOf = (dx: number, dy: number): string =>
+  WAYS[(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8] ?? "east";
+
 /** Which way a point lies from the depot, in words. */
 export function wayFrom(depot: readonly [number, number], x: number, y: number): string {
   const [dx, dy] = [x - depot[0], y - depot[1]];
-  if (Math.hypot(dx, dy) < NEAR) return "near your yard";
-  const step = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
-  return `to the ${WAYS[(step + 8) % 8] ?? "east"}`;
+  return Math.hypot(dx, dy) < NEAR ? "near your yard" : `to the ${wayOf(dx, dy)}`;
 }
 
 /** What lies in the plots a yard does not own, a thing at a time in the tables' order. */
