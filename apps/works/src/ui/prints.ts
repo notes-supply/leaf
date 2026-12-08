@@ -96,6 +96,7 @@ import { countedAt } from "../grown.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { pageOf } from "../kinds/index.ts";
 import { layout, sendsAllBut, sendsRight } from "../layout.ts";
+import { outpostLine } from "../outposts/lessons.ts";
 import { draws, S } from "../state.ts";
 import { usable } from "../tools.ts";
 import { coins } from "../yard.ts";
@@ -276,7 +277,8 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     x,
     y,
     machine: machinePrint(k, Math.max(1, grade), w.span[i]),
-    line: st?.line ?? null,
+    // At an outpost a gatherer with nothing where it points says what to put there (`outposts/lessons.ts`).
+    line: outpostLine(w, i, st?.line ?? null),
     turns: takesTurns(w, i),
     trouble: st?.trouble ?? false,
     state: st?.state ?? null,

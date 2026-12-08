@@ -4,6 +4,7 @@
  * thing in hand cannot go where it is pointed, a nudge, and what floats up from a piece.
  */
 import { INK, SKY } from "@sequoia-leaf/kit/palette.ts";
+import { tilesText } from "@sequoia-leaf/kit/say.ts";
 import { bubble, bubbleSize, wrap } from "@sequoia-leaf/kit/signs.ts";
 import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { clamp, type Ctx } from "@sequoia-leaf/kit/util.ts";
@@ -12,12 +13,15 @@ import { walkers } from "./actors.ts";
 import { TILE } from "./art/belts.ts";
 import { plotWords } from "./borders.ts";
 import { inView } from "./camera.ts";
+import { youAt } from "./figure/you.ts";
 import { floaters } from "./fx.ts";
+import { wayOf } from "./home/land.ts";
 import { outpostTip } from "./outposts/arrive.ts";
 import { otherNameplates } from "./people.ts";
 import { wipes } from "./scene.ts";
 import { signpostTip } from "./square-press.ts";
-import { builds, eyeX, eyeY, S, tileTip } from "./state.ts";
+import { builds, eyeX, eyeY, S, tileNudge, tileTip, type Tip } from "./state.ts";
+import { coverBoxes, coverReads } from "./ui/covers.ts";
 import { yardOnly } from "./ui/rungs.ts";
 
 /** A dark plate with a line on it, centred over a point of the canvas. */
@@ -118,13 +122,25 @@ function whyNot({ ctx, px, z, cx, cy }: Words): { key: string; said: boolean } {
 const seen = (x: number, y: number): boolean => inView(x, y, 0);
 
 /**
+ * The lesson's tip over its tile; or, where the lesson says what to do from afar (`Nudge.away`, an
+ * outpost's lessons) and its tile is out of view, over you, saying which way and how far it is.
+ */
+function lessonTip(): Tip | null {
+  const [tip, n, you] = [tileTip(), tileNudge(), youAt()];
+  if (tip === null || n?.away === undefined || you === null || seen(tip.x, tip.y)) return tip;
+  const [dx, dy] = [tip.x - you.x, tip.y - you.y];
+  const where = `${tilesText(Math.max(1, Math.round(Math.hypot(dx, dy) / TILE)))} to the ${wayOf(dx, dy)}`;
+  return { text: n.away(where), x: you.x, y: you.y - 28, under: you.y + 4 };
+}
+
+/**
  * A lesson's tip over its tile, the square's signpost's for a member with no home (`square-press.ts`), or
  * an outpost town's for a member who has just come to it (`outposts/arrive.ts`),
  * unless the member is being told why something cannot go where they pointed (`quiet`), or the page is a
  * map (`yardOnly`).
  */
 function nudgeWords({ ctx, px, z, cx, cy, wide }: Words, quiet: boolean, clear: number): string {
-  const tip = yardOnly(tileTip() ?? signpostTip(seen) ?? outpostTip(seen));
+  const tip = yardOnly(lessonTip() ?? signpostTip(seen) ?? outpostTip(seen));
   if (!tip || quiet) return "";
   const { text } = tip;
   const hx = Math.round((tip.x - cx) * z);
@@ -137,16 +153,27 @@ function nudgeWords({ ctx, px, z, cx, cy, wide }: Words, quiet: boolean, clear: 
     const top = hy - size.h - 4 * px + bob;
     // Under the thing it points at, if there is no room over it; and clear of the interface even
     // then, when the thing itself is under it.
+    const y = top < clear + 2 * px ? Math.max(below + bob, clear + 2 * px) : top;
+    // Clear of the interface down the right too (a phone's column of books): read whole, never under it.
+    const right = rightClear(y, size.h, wide);
     bubble(
       ctx,
       lines,
-      clamp(hx - Math.round(size.w / 2), 2 * px, Math.max(2 * px, wide - size.w - 2 * px)),
-      top < clear + 2 * px ? Math.max(below + bob, clear + 2 * px) : top,
+      clamp(hx - Math.round(size.w / 2), 2 * px, Math.max(2 * px, right - size.w - 2 * px)),
+      y,
       px,
       hx,
     );
   });
-  return `|${text}|${hx},${hy},${bob},${clear}`;
+  return `|${text}|${hx},${hy},${bob},${clear},${coverReads()}`;
+}
+
+/** How far right a bubble on the rows `y` to `y + h` may reach (the canvas's pixels): the left edge of the interface over the right half there (`coverBoxes`), else the canvas's width. */
+function rightClear(y: number, h: number, wide: number): number {
+  const k = S.view.dpr;
+  return coverBoxes()
+    .filter((b) => b.x * k > wide / 2 && b.y * k < y + h && (b.y + b.h) * k > y)
+    .reduce((edge, b) => Math.min(edge, b.x * k), wide);
 }
 
 /** What floats up from a piece: a refund, a plot's name, a blueprint saved. */

@@ -52,6 +52,7 @@ import {
 } from "@sequoia-leaf/factory";
 
 import { WORKS_KEYS, type WorksAction } from "./keymap.ts";
+import { homeCartDockLesson, outpostLesson } from "./outposts/lessons.ts";
 
 export interface Nudge {
   /** Which lesson this is; one that has been taken is not given again. */
@@ -70,6 +71,8 @@ export interface Nudge {
    * the ways out on a splitter's card.
    */
   part?: "tier" | "research" | "grades" | "tool" | "ways";
+  /** With its tile out of view, what it says over the member instead, given which way and how far that tile is ("9 tiles to the north"). */
+  away?: (where: string) => string;
 }
 
 /** What the member has before them that the yard does not hold: the tile whose card is open (or -1), and the kind of piece in hand. */
@@ -197,12 +200,23 @@ function orPress(act: WorksAction): string {
  * taught where they are met; `kept` is the nudge said at the last step. A lesson counts as told once
  * taken, or once the yard is past it.
  */
-export function nudge(
+export const nudge = (
   w: Yard,
   taught: ReadonlySet<string>,
   finger: boolean,
   at: Looking = { picked: -1, hand: null },
   kept: Kept | null = null,
+): Nudge | null =>
+  // An outpost's first lessons first, from its first gatherer to its route home (`outposts/lessons.ts`).
+  (w.home === null ? homeCartDockLesson(w) : outpostLesson(w)) ?? yardNudge(w, taught, finger, at, kept);
+
+/** The yard's own lessons and nudges (`nudge`). */
+function yardNudge(
+  w: Yard,
+  taught: ReadonlySet<string>,
+  finger: boolean,
+  at: Looking,
+  kept: Kept | null,
 ): Nudge | null {
   const [cx, cy] = w.land.depot;
   const told = (id: string): boolean => taught.has(id) || past(w, id);

@@ -495,6 +495,14 @@ plan (`openCountry`). Any other yard opens alone. Open:
   screen leads with the same line while it may. Each has Show the towns: the Country rung, every town
   that takes outposts ringed till the map is pressed or left (`ui/place-card.ts`'s `markTowns`), and the
   feed's "Press a town, then Drive there."
+- **An outpost's first lessons** (`outposts/lessons.ts`, the owner's call of 12-08), said by the lessons'
+  own machinery (`teach.ts`'s `nudge`, ahead of the yard's), each the one next thing and taken by doing
+  it: a Gatherer on the nearest heap of what this land holds, wanted by now first; a Loading dock where it
+  points; then Send to… home, or first, where your home has no cart dock free, go Home and build one; at
+  home, a Cart dock beside the depot, west of it, as the page first faces it, so into the depot. An
+  outpost that sends home by a route already is taught none of it. Out of view, a lesson says over you
+  which way and how far its place is (`Nudge.away`, `words.ts`'s `lessonTip`). A gatherer at an outpost
+  with nothing where it points adds "Put a Loading dock there to cart it home." (`outpostLine`).
 - **Arriving in an outpost town** (`outposts/arrive.ts`, the owner's call of 12-08). On foot on its square
   or just down from the trap there, a member who may take an outpost and has none in the town is pointed
   at its nearest free site in a lesson's own tip (drawn by `words.ts`, as the capital's signpost's): over
