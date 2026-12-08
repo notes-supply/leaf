@@ -16,6 +16,7 @@ import type { DiscordId } from "../wire.ts";
 import {
   BadOrigin,
   BodyTooLarge,
+  ClaimRefused,
   GrantRefused,
   IdentityUnavailable,
   InternalError,
@@ -33,6 +34,7 @@ import {
   StaffOnly,
   StateUnreadable,
   Unauthorized,
+  WorldMissing,
 } from "./errors.ts";
 import {
   ActivityReport,
@@ -41,6 +43,7 @@ import {
   Camps,
   CampVisitors,
   CatchingUp,
+  ClaimBody,
   Events,
   GameMe,
   GrantBody,
@@ -50,6 +53,7 @@ import {
   Hello,
   LeafRoleAnswer,
   Me,
+  MySite,
   PageReportBody,
   Person,
   PlayBody,
@@ -74,6 +78,7 @@ import {
   Rerolled,
   Standings,
   Tally,
+  WorldShown,
 } from "./schemas.ts";
 import {
   CallBody,
@@ -188,6 +193,11 @@ export class PlayBodyErrors extends HttpApiMiddleware.Service<PlayBodyErrors>()(
 
 /** Answers an opening of a sitting whose body is not `{ "player" }` with `invalid_command`. */
 export class SittingBodyErrors extends HttpApiMiddleware.Service<SittingBodyErrors>()("leaf/api/SittingBodyErrors", {
+  error: Invalid,
+}) {}
+
+/** Answers a claim whose body is not `{ "site" }` with `invalid_site`. */
+export class ClaimBodyErrors extends HttpApiMiddleware.Service<ClaimBodyErrors>()("leaf/api/ClaimBodyErrors", {
   error: Invalid,
 }) {}
 
@@ -514,6 +524,23 @@ export class InternalApi extends HttpApiGroup.make("internal")
   .middleware(Backend)
   .prefix("/internal/v1") {}
 
+/**
+ * The world's home sites while it is open (`WORLD_OPEN`): who holds which, and the caller's own taken,
+ * moved or given up. Shut, every route is `404` `world_shut`.
+ */
+export class GameWorldApi extends HttpApiGroup.make("gameWorld")
+  .add(
+    HttpApiEndpoint.get("world", "/world", { success: WorldShown, error: WorldMissing }),
+    HttpApiEndpoint.post("claim", "/world/claim", {
+      payload: ClaimBody,
+      success: MySite,
+      error: [Invalid, WorldMissing, ClaimRefused],
+    }).middleware(ClaimBodyErrors),
+    HttpApiEndpoint.delete("giveUp", "/world/claim", { success: MySite, error: WorldMissing }),
+  )
+  .middleware(Player)
+  .prefix("/v1/game") {}
+
 export class LeafApi extends HttpApi.make("sequoia-leaf")
   .add(SystemApi)
   .add(RatesApi)
@@ -530,6 +557,7 @@ export class LeafApi extends HttpApi.make("sequoia-leaf")
   .add(GameRequestsApi)
   .add(GameTallyApi)
   .add(GameAdminApi)
+  .add(GameWorldApi)
   .add(InternalApi)
   .middleware(BodyLimit)
   .middleware(Unexpected)

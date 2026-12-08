@@ -28,8 +28,8 @@ const Count = Schema.Struct({ n: Schema.Int });
  * over, it waits (`LIVE_TABLE`), moving nothing, and why is logged. Each game's state
  * moves over; where both have one, the one played last stays and the other is kept in save history,
  * for staff to bring back. Coins, counters and time add up; likes, stays, events and the places and
- * answers at the raid's sittings move (`sittings/merge.ts`); `into`'s
- * name and skin stay. The merge is recorded in `merges`. Run it in the transaction that links the
+ * answers at the raid's sittings move (`sittings/merge.ts`); `into` keeps its world home site, or
+ * takes `from`'s; `into`'s name and skin stay. The merge is recorded in `merges`. Run it in the transaction that links the
  * account. A database failure is a defect.
  */
 export const mergeInto = Effect.fnUntraced(function* (
@@ -62,6 +62,7 @@ export const mergeInto = Effect.fnUntraced(function* (
   yield* moveLikes(sql, from, into);
   yield* moveHistory(sql, from, into);
   yield* moveSittings(sql, from, into);
+  yield* moveHome(sql, from, into);
   yield* sql`
     INSERT INTO merges (from_id, into_id, account, moved, merged_at)
     VALUES (${from}, ${into}, ${account}, ${JSON.stringify({ games })}, ${now})
@@ -107,6 +108,13 @@ const moveGames = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId, now
       }
     }
     return games;
+  });
+
+/** A home site of the world (`world_homes`): `into` keeps its own, and holding none takes `from`'s. */
+const moveHome = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId) =>
+  Effect.gen(function* () {
+    yield* sql`DELETE FROM world_homes WHERE player_id = ${from} AND EXISTS (SELECT 1 FROM world_homes WHERE player_id = ${into})`;
+    yield* sql`UPDATE world_homes SET player_id = ${into} WHERE player_id = ${from}`;
   });
 
 /**

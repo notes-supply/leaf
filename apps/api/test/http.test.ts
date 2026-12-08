@@ -113,6 +113,8 @@ describe("HTTP", () => {
       "/v1/game/sittings/{id}",
       "/v1/game/skins/{uuid}",
       "/v1/game/tally/{board}/{period}",
+      "/v1/game/world",
+      "/v1/game/world/claim",
       "/v1/me",
       "/v1/me/events",
       "/v1/me/events/stream",

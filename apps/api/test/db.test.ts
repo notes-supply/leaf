@@ -47,8 +47,12 @@ function onFile<A, E>(path: string, program: Effect.Effect<A, E, SqlClient.SqlCl
 }
 
 /** Runs SQL against the database file at `path`. */
-/** Undoes migration 58: no state's placing on a land kept. */
-const beforePlayPlaced = (sql: SqlClient.SqlClient) => sql`ALTER TABLE play_state DROP COLUMN placed`;
+/** Undoes migration 59: no world home sites held. */
+const beforeWorldHomes = (sql: SqlClient.SqlClient) => sql`DROP TABLE world_homes`;
+
+/** Undoes migrations 59 and 58: no state's placing on a land kept. */
+const beforePlayPlaced = (sql: SqlClient.SqlClient) =>
+  Effect.andThen(beforeWorldHomes(sql), sql`ALTER TABLE play_state DROP COLUMN placed`);
 
 /** Undoes migrations 58, 57, 56, 55 and 54: no placing, no site's natural land, no claim and no land record kept. */
 const beforeWorksLands = (sql: SqlClient.SqlClient) =>
@@ -341,6 +345,7 @@ describe("the database", () => {
       { migration_id: 56, name: "world_claims_moved" },
       { migration_id: 57, name: "country_natural_lands" },
       { migration_id: 58, name: "play_placed" },
+      { migration_id: 59, name: "world_homes" },
     ]);
     // Each feed has its own lease and cursor, not started yet.
     expect(await query(path, (sql) => sql`SELECT name, started_at, cursor FROM sync_state ORDER BY name`)).toEqual([
@@ -407,6 +412,7 @@ describe("the database", () => {
           "world_claims",
           "works_lands",
           "country_natural_lands",
+          "world_homes",
         ]) {
           yield* sql`DROP TABLE ${sql(table)}`;
         }
@@ -421,7 +427,7 @@ describe("the database", () => {
 
     expect(account.balance).toBe(110);
     expect(await query(path, (sql) => sql`SELECT max(migration_id) AS latest FROM effect_sql_migrations`)).toEqual([
-      { latest: 58 },
+      { latest: 59 },
     ]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM announcements`)).toEqual([{ n: 0 }]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM saves`)).toEqual([{ n: 0 }]);

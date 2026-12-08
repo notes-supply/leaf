@@ -127,7 +127,25 @@ export const Hello = Schema.Struct({
   sign_in: Schema.String,
   /** Whether the game may offer to spend Leaf. */
   leaf_spending: Schema.Boolean,
+  /** Said, as true, only while the world is open (`WORLD_OPEN`): a page reads it missing as shut. */
+  world: Schema.optionalKey(Schema.Boolean),
 });
+
+/** A claim on a home site of the world, as a page draws its plate: the site, whose, and their name (null for one Leaf does not know). */
+export const WorldClaim = Schema.Struct({
+  site: Schema.Int,
+  player: Schema.String,
+  name: Schema.NullOr(Schema.String),
+});
+
+/** Every claim on the world's home sites, by site, and the caller's own site (null for none). */
+export const WorldShown = Schema.Struct({ claims: Schema.Array(WorldClaim), mine: Schema.NullOr(Schema.Int) });
+
+/** A home site to take, or to move to: its id in `world.json`. */
+export const ClaimBody = Schema.Struct({ site: Schema.Int });
+
+/** The caller's site once a claim is done or given up (null for none). */
+export const MySite = Schema.Struct({ site: Schema.NullOr(Schema.Int) });
 
 /** The Leaf role in the guild's Discord, for a player: they have it (`on`), or said no (`off`). */
 export const LeafRoleSwitch = Schema.Literals(["on", "off"]);

@@ -4,6 +4,7 @@ import { HttpApiBuilder, HttpApiError, HttpApiSecurity } from "effect/http-api";
 
 import {
   BodyLimit,
+  ClaimBodyErrors,
   CurrentIdentity,
   GrantBodyErrors,
   type Identity,
@@ -372,6 +373,11 @@ export const PageErrorBodyErrorsLive = Layer.succeed(PageErrorBodyErrors)(
       message: "Send an error or frame report as the kit's reporter does",
     }),
   ),
+);
+
+/** A claim whose body is not `{ "site": <id> }` gets `invalid_site`. */
+export const ClaimBodyErrorsLive = Layer.succeed(ClaimBodyErrors)(
+  payloadError(new Invalid({ code: "invalid_site", message: 'Send the site as { "site": <its id> }' })),
 );
 
 /** A batch whose body is not `{ "commands": [...] }` gets `invalid_command`. */
