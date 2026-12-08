@@ -38,6 +38,9 @@ const lastFor = new WeakMap<Out, Stretch>();
 /** Tiles out the last stretch begins at, at the trap's pace now. */
 const stretch = (o: Out): number => Math.max(LAST_STRETCH, ((o.abroad.trap?.speed ?? 0) / TILE) * LAST_SECONDS);
 
+/** A last stretch begun since it was last asked (`stretchBegan`). */
+const began = { now: false };
+
 /** Whether the last stretch to `to` has begun: once it has, for the rest of the way there; a drive sent elsewhere has its own. */
 function lastStretch(o: Out, to: Place): boolean {
   const last = lastFor.get(o)?.to;
@@ -46,7 +49,15 @@ function lastStretch(o: Out, to: Place): boolean {
   const at = o.abroad.place;
   if (Math.min(Math.hypot(to.x - at.x, to.y - at.y) / TILE, o.trip.left ?? Infinity) > stretch(o)) return false;
   lastFor.set(o, { to, ended: null });
+  began.now = true;
   return true;
+}
+
+/** Whether a drive's last stretch has begun since this was last asked: the member's own zoom from before it is let go then (`camera.ts`, `DriveZoom.forget`), so the end comes in near once; a zoom of theirs after is kept. */
+export function stretchBegan(): boolean {
+  const was = began.now;
+  began.now = false;
+  return was;
 }
 
 /** A road taken as a lane: the near step, never the driving rung. */

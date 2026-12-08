@@ -492,6 +492,42 @@ describe("a drive set off, whatever set it off", () => {
     }
   });
 
+  test("up in the trap at the Country rung, a card's Drive there gives the drive's own view: near in the lanes, the driving rung on the road, as on foot", () => {
+    const me = begin();
+    // Up in the trap in a lane, standing; then the member's own press of the Country rung, kept while nothing is driven to.
+    driven(me, "lane", 60, 0);
+    stepTo(1 - far.length, null);
+    driven(me, "lane", 120, 0);
+    expect(S.view.z * 16).toBe(tilePx(1 - far.length, far));
+    sentTo(me, 20_000);
+    expect((driven(me, "lane", 180).at(-1) ?? 0) >= 1).toBe(true);
+    expect((driven(me, "road", 180).at(-1) ?? 0) * 16).toBe(rungPx());
+    selfDriven.now = null;
+    driven(me, null, 150);
+  });
+
+  test("zoomed two steps out during a drive, its last stretch comes in near; zoomed again within it, the view stays where the member put it", () => {
+    const me = begin();
+    sentTo(me, 20_000);
+    driven(me, "road", 150);
+    zoom(-1, 720, 450);
+    driven(me, "road", 60);
+    zoom(-1, 720, 450);
+    driven(me, "road", 60);
+    expect(S.view.z * 16).toBeLessThan(rungPx());
+    // The place 140 tiles ahead: the last stretch.
+    const trap = selfDriven.now?.abroad.trap;
+    if (trap) trap.goingTo = { x: me.at.x + 140 * 16, y: me.at.y };
+    driven(me, "road", 150);
+    const near = S.view.z;
+    expect(near >= 1).toBe(true);
+    zoom(-1, 720, 450);
+    const after = driven(me, "road", 120);
+    expect(Math.max(...after.slice(30)) < near).toBe(true);
+    selfDriven.now = null;
+    driven(me, null, 150);
+  });
+
   test("up in the trap, the member's own look lets go for the rest of that drive; a drive to somewhere new takes hold again", () => {
     const me = begin();
     sentTo(me, 20_000);
