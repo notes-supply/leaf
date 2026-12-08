@@ -43,7 +43,8 @@ const [SEED, DRIVES] = [11, 12];
  *   two roads leave town 28's square 22 degrees apart; 2 at the middles of towns 20's and 1's squares, gone to
  *   and come back from; and 1 at a corner it stood a hair short of and a way planned afresh behind it;
  * - braking on its way: 1,250, its brake (`DRIVE.brake`, 1,100) as its pace settles;
- * - coming to stand at its end: none, as `Rider.stop` counts it (a slowing from over three creeps to standing).
+ * - coming to stand at its end: none, as `Rider.stop` counts it: a slowing from over 90 px/s to a crawl in a
+ *   frame, so not a stop from slower than that (the next pull request counts every stop).
  */
 const MOST = { off: 12, offLongest: 0.25, turns: 13, brake: 1_250 };
 
