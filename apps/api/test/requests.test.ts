@@ -19,20 +19,13 @@ import {
   unanswered,
 } from "./support.ts";
 
-/**
- * The Treasury's guild requests (`/v1/game/requests`): Leaf asks the backend's reward queue as the
- * member, and the backend charges them through Leaf's own purchase route.
- */
-
 const alice = playerId("10000000-0000-0000-0000-000000000001");
 const visitor = playerId("10000000-0000-0000-0000-000000000003");
 const discordId = Schema.decodeUnknownSync(DiscordId);
-/** Wednesday 25 November 2026, 12:00 UTC. */
 const T0 = Date.UTC(2026, 10, 25, 12);
 const ORIGIN = "https://leaf.seqwawa.com";
 const LOST = "Could not tell whether the request went through. Check the queue in Discord before trying again.";
 const UNREACHABLE = "The guild's requests could not be reached. Try again in a moment.";
-/** A Discord account Leaf has no player for. */
 const STRANGER = "290000000000000009";
 
 const clock = { now: T0 };
@@ -40,14 +33,10 @@ let services: ReturnType<typeof testLeaf>;
 let app: ReturnType<(typeof services)["app"]>;
 let backend: Backend;
 let queued: Queued;
-/** What the backend was sent under `/api`, in order: where, with which session and version, and the body. */
 let asked: { url: string; session: string | null; version: string | null; body: unknown }[];
-/** Leaf's warnings and errors. */
 let logged: LogLine[];
-/** What Leaf logged, with this message, of a backend that gave it no answer it could use. */
 const warned = (message: string) => logged.filter((line) => line.message === message).map((line) => line.annotations);
 
-/** Notes down what the backend was sent. */
 async function note(request: Request): Promise<void> {
   const body: unknown = request.method === "POST" ? await request.clone().json() : null;
   const header = (name: string) => request.headers.get(name);
@@ -89,14 +78,12 @@ afterEach(async () => {
   await services.dispose();
 });
 
-/** The backend's word on how an account stands: Alice's is a captain's, and it knows no other. */
 function standing(request: Request): Response {
   return new URL(request.url).pathname === `/internal/leaf/members/${alice}`
     ? Response.json({ guild_rank: "CAPTAIN", website_admin: false })
     : new Response("not found", { status: 404 });
 }
 
-/** A call as the town's page makes it, with the session `cookie`, from Leaf's own page. */
 async function callWith(cookie: string, method: string, body?: unknown) {
   const response = await app.request("/v1/game/requests", {
     method,
@@ -106,11 +93,9 @@ async function callWith(cookie: string, method: string, body?: unknown) {
   return { status: response.status, body: await response.json() };
 }
 
-/** A call with the website's session cookie. */
 const call = (method: string, body?: unknown, session = "alice-token") =>
   callWith(`seq_session=${session}`, method, body);
 
-/** The value of the cookie `name` a response sets. */
 const setCookie = (response: Response, name: string) =>
   response.headers
     .getSetCookie()
@@ -118,11 +103,6 @@ const setCookie = (response: Response, name: string) =>
     ?.split(";")[0]
     ?.slice(name.length + 1) ?? "";
 
-/**
- * Signs the Discord account `discord` in with Leaf's own session, as the town's gate does with
- * Discord alone: the `Cookie` it goes with. Alice's website session has made her Discord account
- * sign in as her player first.
- */
 async function withDiscord(discord = discordOf(alice)): Promise<string> {
   expect((await app.request("/v1/game/me", { headers: { Cookie: "seq_session=alice-token" } })).status).toBe(200);
   const started = await app.request("/v1/game/sign-in?to=%2Fplay%2Ftown%2F");
@@ -147,7 +127,6 @@ async function withDiscord(discord = discordOf(alice)): Promise<string> {
 
 const balance = async () => (await services.account(alice)).balance;
 
-/** Gives Alice `amount` more Leaf, from the guild's staff. */
 const grant = (amount: number) =>
   services.post(
     { kind: "earn", playerId: alice, amount: leaf(amount), source: "staff", idempotencyKey: `staff:grant:${amount}` },
@@ -156,7 +135,6 @@ const grant = (amount: number) =>
 
 describe("what the Treasury offers", () => {
   it("asks the backend as the member, and offers each at its price, LE at the backend's rate and minimum", async () => {
-    // 6,400 Leaf: just enough for the fewest LE the backend sells.
     await grant(1400);
     expect(await call("GET")).toEqual({
       status: 200,
@@ -185,7 +163,6 @@ describe("what the Treasury offers", () => {
       le: { price: 200, minimum: 32, why_not: tenure },
     });
 
-    // Enough for an aspect or a tome, and not for 32 LE.
     queued.days = 30;
     expect((await call("GET")).body).toMatchObject({
       aspect: { why_not: null },
@@ -223,7 +200,6 @@ describe("what the Treasury offers", () => {
     backend.api = () => Response.json({ status: 403, message: alt }, { status: 403 });
     expect(await call("GET")).toEqual({ status: 409, body: { code: "request_refused", message: alt } });
 
-    // Spring's own error body, which leaves the reason out unless told otherwise.
     backend.api = () =>
       Response.json({ status: 403, error: "Forbidden", path: "/api/reward-queue/eligibility" }, { status: 403 });
     expect((await call("GET")).body).toEqual({
@@ -246,7 +222,6 @@ describe("what the Treasury offers", () => {
     expect(await call("GET")).toEqual({ status: 409, body: notAMember });
     expect(await call("POST", { type: "aspect" })).toEqual({ status: 409, body: notAMember });
 
-    // The version of the mod Leaf says it is has grown too old for the backend: Leaf's to fix.
     backend.api = gate(426, "mod_version_unsupported", "Update Sequoia mod to 9.9.9 or newer.");
     const unreachable = { code: "requests_unavailable", message: UNREACHABLE };
     expect(await call("GET")).toEqual({ status: 503, body: unreachable });
@@ -275,8 +250,6 @@ describe("what the Treasury offers", () => {
 
 describe("buying a request", () => {
   it("is charged by the backend through Leaf's own purchase route, while Leaf waits holding nothing", async () => {
-    // The stand-in buys it from Leaf before it answers: were Leaf holding its database meanwhile,
-    // that purchase would wait on it, and this would not answer at all.
     expect(await call("POST", { type: "aspect" })).toEqual({
       status: 200,
       body: { type: "aspect", position: 2, leaf_paid: 3000, leaf: 2000 },
@@ -351,7 +324,6 @@ describe("buying a request", () => {
       message: "40 LE costs 8,000 Leaf, and you don't have that much.",
     });
     expect(await balance()).toBe(5000);
-    // One waiting already, said with no words in the body: the backend's words for it.
     backend.api = () => Response.json({ status: 409, error: "Conflict" }, { status: 409 });
     expect((await call("POST", { type: "le", amount: 32 })).body).toEqual({
       code: "request_refused",
@@ -361,32 +333,26 @@ describe("buying a request", () => {
 
   it("passes on each refusal, and takes nothing", async () => {
     await call("POST", { type: "aspect" });
-    // One of that kind already waiting: 409.
     expect(await call("POST", { type: "aspect" })).toEqual({
       status: 409,
       body: { code: "request_refused", message: "You already have a pending aspect request in the queue." },
     });
-    // Not enough Leaf, which Leaf refused and the backend cancelled: 403.
     expect((await call("POST", { type: "tome", reason: "A tower" })).body).toEqual({
       code: "request_refused",
       message: "A tome request costs 3,000 Leaf, and you don't have that much.",
     });
     expect(await balance()).toBe(2000);
-    // Leaf or Discord out of reach for the backend: 503, in its words.
     const unreachable = "Leaf can't be reached right now, so the request wasn't made. Try again in a moment.";
     backend.api = () => Response.json({ message: unreachable }, { status: 503 });
-    // It may be tried again, so it is not a refusal: 503, as the backend answered.
     expect(await call("POST", { type: "tome", reason: "A tower" })).toEqual({
       status: 503,
       body: { code: "requests_unavailable", message: unreachable },
     });
-    // The same with no words in the body: Leaf says nothing was taken and to try again.
     backend.api = () => Response.json({ status: 503, error: "Service Unavailable" }, { status: 503 });
     expect((await call("POST", { type: "tome", reason: "A tower" })).body).toEqual({
       code: "requests_unavailable",
       message: "The guild's server could not take the Leaf just now. No Leaf was taken. Try again in a minute.",
     });
-    // A refusal whose body has no words: the backend's words for that answer.
     backend.api = () => Response.json({ status: 409, error: "Conflict" }, { status: 409 });
     expect((await call("POST", { type: "tome", reason: "A tower" })).body).toEqual({
       code: "request_refused",
@@ -436,7 +402,6 @@ describe("a member signed in with Leaf's own Discord session", () => {
         le: { price: 200, minimum: 32, why_not: null },
       },
     });
-    // Never with Leaf's own session, which the backend did not issue.
     expect(asked).toEqual([
       {
         url: `${forLeaf}/eligibility?discord_id=${discordOf(alice)}`,
@@ -463,7 +428,6 @@ describe("a member signed in with Leaf's own Discord session", () => {
         body: { type: "aspect", pay_with_leaf: true },
       },
     ]);
-    // The queue's own refusal, in its words.
     expect(await callWith(cookie, "POST", { type: "aspect" })).toEqual({
       status: 409,
       body: { code: "request_refused", message: "You already have a pending aspect request in the queue." },
@@ -499,10 +463,8 @@ describe("a member signed in with Leaf's own Discord session", () => {
   });
 });
 
-/** A refusal from the backend's session gate, in its own words, which are not the queue's. */
 const gate = (status: number, code: string, message: string) => () => Response.json({ code, message }, { status });
 
-/** The backend's eligibility answer for a member who may pay. */
 function eligibility() {
   return {
     eligible: false,
@@ -515,7 +477,6 @@ function eligibility() {
   };
 }
 
-/** The relay alone, asking through `fetch`, with what it logs written down in `lines`. */
 function relay(fetch: (input: string | URL | Request, init?: RequestInit) => Promise<Response>, lines: LogLine[]) {
   const fetched = Layer.succeed(FetchHttpClient.Fetch)(
     Object.assign(fetch, { preconnect: globalThis.fetch.preconnect }),

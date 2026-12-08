@@ -13,17 +13,13 @@ import { asPage, fakeBackend, type Fetcher, type LogLine, rejection, sessionOf, 
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
 const ORIGIN = "https://leaf.seqwawa.com";
-/** Wednesday 25 November 2026, 12:00 UTC: not minute 17, so a scheduled sync is a recent one. */
 const T0 = Date.UTC(2026, 10, 25, 12);
 
 const clock = { now: T0 };
 let logged: LogLine[] = [];
-/** The Leaf a test started, and its HTTP API, to be closed after it. */
 let started: { leaf: ReturnType<typeof testLeaf>; app: ReturnType<ReturnType<typeof testLeaf>["app"]> } | null = null;
-/** What else a test opened, to be closed after it, before its Leaf. */
 const closing: (() => unknown)[] = [];
 
-/** Leaf with Alice's session known to the backend, every warning and error it logs kept in `logged`. */
 function start(slow = 0, config: Partial<Settings> = {}, logLevel: "Info" | "Warn" = "Warn") {
   clock.now = T0;
   logged = [];
@@ -41,7 +37,6 @@ afterEach(async () => {
   started = null;
 });
 
-/** A port free just now. */
 function freePort(): number {
   const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
   const { port } = probe;
@@ -49,7 +44,6 @@ function freePort(): number {
   return port ?? 0;
 }
 
-/** The value of the sample of a metric that has these labels, among others; undefined for none. */
 function sample(text: string, name: string, labels: Readonly<Record<string, string>> = {}): number | undefined {
   for (const line of text.split("\n")) {
     const found = /^([a-zA-Z_:][\w:]*)(?:\{(.*)\})? (\S+)$/.exec(line);
@@ -60,10 +54,8 @@ function sample(text: string, name: string, labels: Readonly<Record<string, stri
   return undefined;
 }
 
-/** What Leaf logged with this message, as the JSON logger writes it. */
 const lines = (message: string) => logged.filter((line) => line.message === message);
 
-/** A request as Alice's page sends it; a batch to the Works says its rules (`asPage`). */
 const asAlice = (method: string, body?: unknown, headers: Record<string, string> = {}): RequestInit => ({
   method,
   headers: { Cookie: "seq_session=alice-token", Origin: ORIGIN, "Content-Type": "application/json", ...headers },
@@ -85,7 +77,6 @@ describe("requests", () => {
     expect(sample(text, "http_requests_total", { route: "/v1/game/people/:player", status: "401" })).toBe(1);
     expect(sample(text, "http_request_duration_seconds_count", { route: "/healthz", status: "200" })).toBe(2);
     expect(sample(text, "http_request_duration_seconds_bucket", { route: "/healthz", le: "+Inf" })).toBe(2);
-    // No path as it was asked, and nobody's id.
     expect(text).not.toContain("abc");
     expect(text).not.toContain(alice);
   });
@@ -103,7 +94,6 @@ describe("requests", () => {
         cause: expect.stringContaining("no such table"),
       }),
     ]);
-    // The line is the request's: no other for the same defect.
     expect(logged).toHaveLength(1);
     expect(sample(await leaf.metrics(), "http_requests_total", { route: "/v1/me", status: "500" })).toBe(1);
   });
@@ -148,7 +138,6 @@ describe("Live", () => {
 
     client.close();
     await client.ended();
-    // The close comes off the socket and has nothing to answer: looked for each turn of the event loop.
     const closedThrough = async (turns = 10_000): Promise<string> => {
       const now = await leaf.metrics();
       if (sample(now, "leaf_live_connections") === 0 || turns === 0) return now;
@@ -191,7 +180,6 @@ describe("the play service", () => {
     for (const phase of ["queue", "simulation", "codec", "sqlite", "other"]) {
       expect(sample(text, "leaf_play_job_seconds_count", { game: "works", kind: "batch", phase })).toBe(1);
     }
-    // A rule's refusal is counted, not logged.
     expect(logged).toEqual([]);
   });
 

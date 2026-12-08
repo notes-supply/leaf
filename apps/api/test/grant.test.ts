@@ -8,7 +8,6 @@ import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
 const dave = playerId("10000000-0000-0000-0000-000000000004");
-/** Wednesday 25 November 2026, 12:00 UTC: the first banner is open. */
 const T0 = Date.UTC(2026, 10, 25, 12);
 
 const clock = { now: T0 };
@@ -19,12 +18,10 @@ beforeEach(async () => {
   clock.now = T0;
   const fake = fakeBackend({
     "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")),
-    // A website admin, the guild's staff.
     "dave-token": () => Response.json({ ...sessionOf(dave, "Dave", null), website_admin: true }),
   });
   services = testLeaf(clock, fake.fetcher);
   app = services.app();
-  // Leaf has seen Alice: she is in town.
   const seen = await request("alice", "PUT", "/v1/game/presence", { place: "town" });
   expect(seen.status).toBe(200);
 });
@@ -55,7 +52,6 @@ const Report = Schema.Struct({
   ),
 });
 
-/** What Alice holds, as the Grove reads it (the pulls' own state) and as the raid reads it (her roster, from the awards). */
 async function held() {
   const opened = Schema.decodeUnknownSync(Opened)(await (await request("alice", "GET", "/v1/game/play/pulls")).json());
   const pulls = readView(opened.state);
@@ -79,26 +75,22 @@ describe("POST /v1/game/admin/grants", () => {
       at: new Date(T0).toISOString(),
     };
     expect(await dry.json()).toEqual({ dry: true, ...said });
-    // A dry run writes nothing.
     expect((await held()).have).toEqual({});
 
     const made = await grant({ player: alice, figure: "crab40", copies: 2 });
     expect(made.status).toBe(200);
     expect(await made.json()).toEqual({ dry: false, ...said });
-    // One more, and a banner's headliner.
     const more = await grant({ player: alice, figure: "crab40" });
     expect(await more.json()).toMatchObject({ had: 2, have: 3, awards: ["copies:figure:crab40:3"] });
     const headliner = await grant({ player: alice, banner: "banner-1" });
     expect(await headliner.json()).toMatchObject({ prize: "headliner:banner-1", rarity: "Yggdrasil", have: 1 });
 
-    // The Grove shows what the pulls hold; the raid's roster has the same, each a copy's level; and no pull was made.
     expect(await held()).toEqual({
       have: { "figure:crab40": 3, "headliner:banner-1": 1 },
       pulls: 0,
       seeds: 0,
       roster: { crab40: 2, "banner-1": 0 },
     });
-    // Recorded as the staff's, in the activity the staff's report shows.
     const report = Schema.decodeUnknownSync(Report)(
       await (await request("dave", "GET", "/v1/game/admin/activity")).json(),
     );
@@ -111,7 +103,6 @@ describe("POST /v1/game/admin/grants", () => {
   });
 
   it("refuses a prize not released yet, and gives nothing", async () => {
-    // Before the first banner opens on 23 November.
     clock.now = Date.UTC(2026, 10, 20, 12);
     for (const dry of [true, false]) {
       // oxlint-disable-next-line no-await-in-loop -- one after another

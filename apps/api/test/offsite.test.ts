@@ -34,7 +34,6 @@ const MARKER = `${BACKUPS}/offsite-copied`;
 
 type Method = "readDirectory" | "readFileString" | "rename";
 
-/** A file system in memory, of files and the directories they are in, whose methods can be made to fail. */
 function memoryDisk() {
   const files = new Map<string, string>();
   const broken = new Set<Method>();
@@ -70,7 +69,6 @@ function memoryDisk() {
   return { files, broken, layer, snapshot };
 }
 
-/** A stand-in bucket: what it was given, failing while `failing` is set, and each upload held at `gate` while there is one. */
 function stagedBucket() {
   const started: string[] = [];
   const uploaded: string[] = [];
@@ -91,13 +89,8 @@ function stagedBucket() {
   return { started, uploaded, state, layer };
 }
 
-/** What the job logged: each line's message and annotations. */
 type Logged = { readonly message: unknown; readonly annotations: Readonly<Record<string, unknown>> };
 
-/**
- * The offsite job as Leaf runs it, every minute on its own fiber, over the disk and bucket given, on
- * a test clock set to T0. `start` builds it in a scope of its own, which `stop` closes.
- */
 function harness(disk: ReturnType<typeof memoryDisk>, bucket: ReturnType<typeof stagedBucket>) {
   const lines: Logged[] = [];
   const environment = Layer.mergeAll(
@@ -117,7 +110,6 @@ function harness(disk: ReturnType<typeof memoryDisk>, bucket: ReturnType<typeof 
         yield* TestClock.setTime(T0);
         const scope = yield* Scope.make();
         const job: Job = {
-          // Built, its first run is the one at once.
           start: Layer.buildWithScope(OffsiteCopies, scope).pipe(Effect.andThen(TestClock.adjust(0))),
           stop: Scope.close(scope, Exit.void),
         };
@@ -126,7 +118,6 @@ function harness(disk: ReturnType<typeof memoryDisk>, bucket: ReturnType<typeof 
         return result;
       }).pipe(Effect.provide(environment)),
     );
-  /** The job's series: runs, failures and its last success, in seconds. */
   const series = Effect.map(Metric.snapshot, (all) =>
     ["background_job_runs_total", "background_job_failures_total", "background_job_last_success_timestamp_seconds"].map(
       (id) => {
@@ -192,7 +183,6 @@ describe("copying snapshots off the server", () => {
 
     expect(bucket.started).toEqual([]);
     expect(failures()).toEqual([]);
-    // As it starts, it last succeeded when the snapshot it copied last was taken.
     expect(counted).toEqual([undefined, undefined, T0 / 1000]);
   });
 
@@ -222,7 +212,6 @@ describe("copying snapshots off the server", () => {
         bucket.state.failing = false;
         yield* TestClock.adjust("9 minutes");
         const waited = bucket.started.length;
-        // A snapshot taken meanwhile is the newest, and the one the next attempt copies.
         disk.snapshot("leaf-2026-11-17T01-00-00Z.db");
         yield* TestClock.adjust("1 minute");
         return { waited, series: yield* series };

@@ -114,14 +114,10 @@ jobs:
       - name: Typecheck
         if: *code
         run: bun check --build
-      # Who imports whom, and what is copied between workspaces, held to their baselines; then how
-      # much each page and the API reach, which fails nothing.
+      # Who imports whom, and what is copied between workspaces, held to their baselines.
       - name: Imports and copies
         if: *code
         run: bun run imports && bun run clones
-      - name: Read set
-        if: *code
-        run: bun run budget
 
   # Each reached workspace's tests, the large ones each in a job of their own and the small ones together,
   # each file in a process of its own, four at once: a runner has four processors. Under act every

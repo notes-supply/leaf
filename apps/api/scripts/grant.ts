@@ -1,14 +1,3 @@
-/**
- * Gives a player a pull prize from where Leaf runs, as the staff route does (`POST
- * /v1/game/admin/grants`), for whoever can run commands beside the server:
- *
- *     bun apps/api/scripts/grant.ts <player id> figure=<figure id> | banner=<banner id> by=<staff Leaf id> [copies=1] [dry]
- *
- * It is Leaf's own grant (`src/play/grant.ts`) on Leaf's own database (`DATABASE_PATH`), with the
- * running server: each write to a player's state is kept only over the `rev` it was made from, so
- * the two never write over each other. `by` is the staff member it is given as, logged with it.
- * Prints what it did, or with `dry` what it would do, as one line of JSON.
- */
 import { BunRuntime } from "@effect/platform-bun";
 import { parsePlayerId } from "@sequoia-leaf/core";
 import { GRANT_MOST } from "@sequoia-leaf/pulls";

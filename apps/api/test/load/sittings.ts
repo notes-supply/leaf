@@ -1,18 +1,3 @@
-/**
- * How long the raid's sittings take Leaf, in memory, through its routes (no network), as JSON:
- *
- *   bun apps/api/test/load/sittings.ts [ops] [due]
- *
- * 1. A sitting of eight members, each planning as the raid's bot does (`sittings-drive.ts`), played
- *    to mid-game (planning the sixth room or a later one); then `ops` reads of it (whole, and with the
- *    page's `rev`, unchanged) and `ops` commands at it (a stall held and let go, each one written),
- *    round the eight, the clock 5 ms on before each. Median and 99th percentile, in milliseconds.
- * 2. `due` sittings of one member and seven regulars each, opened and started together, so that all
- *    are due at once: the minute's sweep that brings them on, at the end of the first carousel, at the
- *    lock of the first room (every fight decided) and at its takings.
- *
- * (300 of each and 100 sittings by default.)
- */
 import { playerId } from "@sequoia-leaf/core";
 import { Schema } from "effect";
 
@@ -50,7 +35,6 @@ const post = async (path: string, body: unknown, session: string): Promise<unkno
 const reach: Reach = { get, post, to: async (at) => void (clock.now = Math.max(clock.now + 1000, at)) };
 const act = (id: string, { player, session }: Seated, commands: readonly object[]) =>
   post(`/v1/game/sittings/${id}`, { player, commands }, session);
-/** Opens a sitting as a member, and gives its id. */
 async function opened({ player, session }: Seated): Promise<string> {
   const body = await post("/v1/game/sittings", { player }, session);
   const id = typeof body === "object" && body !== null ? Object.getOwnPropertyDescriptor(body, "id")?.value : null;
@@ -58,14 +42,12 @@ async function opened({ player, session }: Seated): Promise<string> {
   return id;
 }
 
-/** The median and 99th percentile of some timings, in milliseconds. */
 function spread(ms: readonly number[]) {
   const sorted = ms.toSorted((a, b) => a - b);
   const at = (q: number) =>
     Math.round((sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] ?? 0) * 100) / 100;
   return { n: sorted.length, median: at(0.5), p99: at(0.99) };
 }
-/** Times `n` calls of `one`, one after another, Leaf's clock 5 ms on before each. */
 async function timed(n: number, one: (i: number) => Promise<unknown>): Promise<number[]> {
   const took: number[] = [];
   for (let i = 0; i < n; i++) {
@@ -78,7 +60,6 @@ async function timed(n: number, one: (i: number) => Promise<unknown>): Promise<n
   return took;
 }
 
-// 1. Eight members at one sitting, played to mid-game.
 const eight = members.slice(0, 8);
 const at = (i: number): Seated => eight[i % eight.length] ?? members[0] ?? { player: "", session: "" };
 const id = await opened(at(0));
@@ -99,7 +80,6 @@ const commands = await timed(ops, (i) =>
 );
 const after = seen(await get(`/v1/game/sittings/${id}`, at(0).session));
 
-// 2. `due` sittings, opened and started together, swept at three deadlines.
 clock.now += 2 * 60_000;
 for (const member of eight) {
   // oxlint-disable-next-line no-await-in-loop -- one after another

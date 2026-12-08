@@ -1,23 +1,3 @@
-/**
- * What Leaf's work that could grow with the number of players comes to, in memory, with synthetic
- * players who each have a day of visits behind them:
- *
- *   bun apps/api/test/load/scale.ts [presence] [refresh] [streams] [startup]
- *
- * - presence: the CPU and time of one `PUT /v1/game/presence`, with 1,000, 2,000 and 10,000
- *   players about, every one of them on a page that says where it is every 30 seconds: Leaf's clock
- *   moves on 30 seconds over the number of players between calls.
- * - refresh: Live's word every 30 seconds that everybody in the town's room is still there
- *   (`Visits.inRoom`), at the same sizes: how long it takes, and the longest a one-statement write
- *   waits for the database meanwhile.
- * - streams: how many times a second the events table is read with 1,000 and 10,000 members each
- *   with their own event stream open and nothing happening.
- * - startup: how long Leaf's start-up work (`Startup`) takes with 10,000 and 100,000 accounts, one
- *   in ten of them with XP and owed Leaf for levels: at the first start, which pays them, at the
- *   next, and at the one after, as at later deploys.
- *
- * With nothing named it measures them all. Numbers vary with the machine; compare runs on one.
- */
 import { type PlayerId, playerId } from "@sequoia-leaf/core";
 import { Array as Arr, Effect, Fiber, Layer, References } from "effect";
 import { SqlClient } from "effect/sql";
@@ -28,13 +8,10 @@ import { Startup } from "../../src/jobs.ts";
 import { DAY, fakeBackend, MINUTE, sessionOf, testLeaf } from "../support.ts";
 import { spread } from "./shared.ts";
 
-/** Wednesday 25 November 2026, 12:00 UTC. */
 const NOW = Date.UTC(2026, 10, 25, 12);
 const TOWN = { place: "town", camp: null };
 const SIZES = [1000, 2000, 10_000];
-/** Closed visits each player has had in the last day, before the one they are in. */
 const HISTORY = 8;
-/** Players who stay are in rows this many at a time. */
 const BATCH = 200;
 
 const player = (i: number): PlayerId => playerId(`50000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
@@ -42,17 +19,11 @@ const name = (i: number) => `P${i}`;
 const guest = (i: number) => i % 4 === 3;
 const ms = (n: number) => Number(n.toFixed(2));
 const range = (from: number, to: number) => Array.from({ length: to - from }, (_, k) => from + k);
-/** Writes rows into a table in one statement. */
 const insert = (sql: SqlClient.SqlClient, table: string, rows: readonly Record<string, unknown>[]) =>
   Arr.isReadonlyArrayNonEmpty(rows)
     ? sql`INSERT INTO ${sql(table)} ${sql.insert(rows)}`.pipe(Effect.asVoid)
     : Effect.void;
 
-/**
- * `open` players in town now, last heard of in the last 25 seconds, and half as many again gone in
- * the last day; each with `HISTORY` closed visits over the day and one session. Every fifth would
- * rather not stay.
- */
 const stageVisits = (open: number) =>
   SqlClient.SqlClient.use((sql) =>
     Effect.gen(function* () {
@@ -117,10 +88,8 @@ const stageVisits = (open: number) =>
     }).pipe(sql.withTransaction),
   );
 
-/** Leaf with nothing tracing it, as production runs. */
 const untraced = Layer.succeed(References.TracerEnabled)(false);
 
-/** A page's `PUT /v1/game/presence` for each of the first 400 players, 30 s / `open` apart. */
 async function presence(open: number) {
   const calls = 400;
   const tokens = Object.fromEntries(
@@ -140,7 +109,6 @@ async function presence(open: number) {
         headers: { Authorization: `Bearer p${i}`, "Content-Type": "application/json" },
         body: JSON.stringify({ place: "town" }),
       });
-    // Each session is asked of the backend once, and kept.
     for (const i of range(0, calls)) {
       // oxlint-disable-next-line no-await-in-loop -- one after another
       await (await app.request("/v1/game/presence", { headers: { Authorization: `Bearer p${i}` } })).arrayBuffer();
@@ -165,7 +133,6 @@ async function presence(open: number) {
   }
 }
 
-/** Live's word that every player about is still in the town's room, and a small write waiting meanwhile. */
 async function refresh(open: number) {
   const clock = { now: NOW };
   const leaf = testLeaf(clock, fakeBackend().fetcher);
@@ -190,7 +157,6 @@ async function refresh(open: number) {
           yield* Effect.sleep("1 millis");
         });
         const writer = yield* Effect.forkChild(Effect.forever(write));
-        // The writer is under way before the refresh, and has its last wait counted after it.
         yield* Effect.sleep("20 millis");
         const began = performance.now();
         yield* visits.inRoom(everybody, TOWN, NOW + 1000);
@@ -205,7 +171,6 @@ async function refresh(open: number) {
   }
 }
 
-/** `members` each with their own event stream open, and how often the events table is read in six quiet seconds. */
 async function streams(members: number) {
   const tokens = Object.fromEntries(
     range(0, members).map((i) => [`s${i}`, () => Response.json(sessionOf(player(i), name(i)))]),
@@ -259,7 +224,6 @@ async function streams(members: number) {
   }
 }
 
-/** `accounts` accounts, one in ten with 5,000 XP, and Leaf's start-up work three times. */
 async function startup(accounts: number) {
   const leaf = testLeaf({ now: NOW }, fakeBackend().fetcher);
   try {

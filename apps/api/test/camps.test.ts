@@ -9,7 +9,6 @@ const alice = playerId("10000000-0000-0000-0000-000000000001");
 const bob = playerId("10000000-0000-0000-0000-000000000002");
 const carol = playerId("10000000-0000-0000-0000-000000000003");
 const dave = playerId("10000000-0000-0000-0000-000000000004");
-/** Wednesday 25 November 2026, 12:00 UTC: its week began on Monday the 23rd. */
 const T0 = Date.UTC(2026, 10, 25, 12);
 
 const clock = { now: T0 };
@@ -21,7 +20,6 @@ beforeEach(async () => {
   const fake = fakeBackend({
     "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")),
     "bob-token": () => Response.json(sessionOf(bob, "Bob", "RECRUIT")),
-    // Not in the guild: a guest.
     "carol-token": () => Response.json(sessionOf(carol, "Carol", null)),
     "dave-token": () => Response.json(sessionOf(dave, "Dave", "RECRUIT")),
   });
@@ -34,7 +32,6 @@ beforeEach(async () => {
              (${dave}, 'Dave', ${T0}, ${T0})
     `,
   );
-  // Each of them has opened the town, so each has a camp, and Leaf has seen them.
   for (const who of ["alice", "bob", "carol", "dave"]) {
     // oxlint-disable-next-line no-await-in-loop -- one after another
     await call(who, "GET", "/v1/game/play/town");
@@ -74,7 +71,6 @@ const Listed = Schema.Struct({
 const Caller = Schema.Struct({ id: Schema.String, name: Schema.String, guest: Schema.Boolean, at: Schema.String });
 const Visitors = Schema.Struct({ likes: Schema.Array(Caller), stays: Schema.Array(Caller) });
 
-/** `who` likes (`on`) or takes back their like of `whose` camp, and is answered so. */
 async function like(who: string, whose: PlayerId, on = true) {
   const answer = await call(who, on ? "PUT" : "DELETE", `/v1/game/camps/${whose}/like`);
   expect(answer.status).toBe(200);
@@ -87,13 +83,11 @@ async function camps(who = "alice") {
   return Schema.decodeUnknownSync(Listed)(answer.body).camps;
 }
 
-/** Who stayed in `owner`'s camp this week, by name. */
 const stayed = async (owner: string) =>
   Schema.decodeUnknownSync(Visitors)((await call(owner, "GET", "/v1/game/camps/visitors")).body).stays.map(
     (s) => s.name,
   );
 
-/** The camp likes in `who`'s own news, oldest first. */
 async function news(who: string) {
   const answer = await call(who, "GET", "/v1/me/events");
   const events = Schema.decodeUnknownSync(
@@ -106,7 +100,6 @@ describe("a like of a camp", () => {
   it("counts once a person, can be taken back, and tells the owner only the first time", async () => {
     expect(await like("bob", alice)).toEqual({ likes: 1, liked: true });
     expect(await like("bob", alice)).toEqual({ likes: 1, liked: true });
-    // A guest likes like anybody.
     expect(await like("carol", alice)).toEqual({ likes: 2, liked: true });
     expect(await like("bob", alice, false)).toEqual({ likes: 1, liked: false });
     clock.now = T0 + 60_000;
@@ -115,7 +108,6 @@ describe("a like of a camp", () => {
       { by: { id: bob, username: "Bob" } },
       { by: { id: carol, username: "Carol" } },
     ]);
-    // It pays nothing.
     const purse = await call("bob", "GET", "/v1/game/me");
     expect(purse.body).toMatchObject({ leaf: 0, coins: 300 });
   });
@@ -186,7 +178,6 @@ describe("a camp's visitors", () => {
     clock.now = T0 + 1000;
     await like("carol", alice);
     await like("dave", bob);
-    // Dave stayed this week, Bob last week.
     await services.query(
       (sql) => sql`
         INSERT INTO camp_visits (visitor_id, owner_id, first_at, last_at)
@@ -207,7 +198,6 @@ describe("a camp's visitors", () => {
   });
 
   it("count a stay in each camp hopped to, and none in a camp passed through", async () => {
-    // Alice goes from Bob's camp to Carol's and on to Dave's, reading each as her page does.
     for (const [whose, at] of [
       [bob, 0],
       [bob, 30_000],

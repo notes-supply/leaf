@@ -15,7 +15,6 @@ const clock = {
   set now(_: number) {},
 };
 
-/** What was logged, as Leaf's log has it, and a layer that keeps it. */
 function logs() {
   const lines: { message: unknown; annotations: Record<string, unknown> }[] = [];
   const logger = Logger.map(Logger.formatStructured, (line) => {
@@ -25,8 +24,7 @@ function logs() {
 }
 
 describe("when a deploy stops Leaf", () => {
-  // A deploy's proxy sends the old process half of all requests until it has exited, and every one
-  // fails meanwhile: Leaf must be gone at once, not wait for what players hold open.
+  // A deploy's proxy sends the old process half of all requests until it has exited, and every one fails meanwhile: Leaf must be gone at once.
   it("ends the event streams and closes live connections as restarting before the server's own stop would cut them", async () => {
     const { fetcher } = fakeBackend({ "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")) });
     const services = testLeaf(clock, fetcher);
@@ -42,8 +40,6 @@ describe("when a deploy stops Leaf", () => {
 
       await server.close();
 
-      // Ended, not cut after the server's grace (its text would reject): the client reconnects, to
-      // the next Leaf. Told, not counted in time, which a busy machine stretches.
       expect(await stream.text()).toStartWith("id: ");
       expect(await live.ended(100)).toEqual({ code: CLOSE.restart, reason: "restart" });
       expect(await rejection(fetch(`${server.origin}/healthz`))).toBeInstanceOf(Error);
@@ -76,7 +72,6 @@ describe("Leaf's stop", () => {
       Effect.gen(function* () {
         const overdue = yield* Deferred.make<void>();
         const release = yield* Deferred.make<void>();
-        // A part that does not stop until it is let go.
         const stuck = Layer.effectDiscard(Effect.addFinalizer(() => Deferred.await(release)));
         const leaf = Stop.begins("quick").pipe(
           Layer.provideMerge(Stop.begins("stuck")),

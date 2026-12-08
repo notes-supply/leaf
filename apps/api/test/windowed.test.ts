@@ -18,10 +18,8 @@ const T0 = 1_763_000_000_000;
 
 let directory: string;
 let path: string;
-/** Another process's connection to the same file, such as a script run by hand. */
 let other: Database;
 
-/** Runs a program as the server does, on its own connection to the file. */
 function server<A, E>(program: Effect.Effect<A, E, SqlClient.SqlClient | Ledger>): Promise<A> {
   return Effect.runPromise(program.pipe(Effect.provide(Ledger.layer.pipe(Layer.provideMerge(databaseAt(path))))));
 }
@@ -31,7 +29,6 @@ beforeEach(async () => {
   path = join(directory, "leaf.db");
   await server(Effect.void);
   other = new Database(path);
-  // It gives up at once instead of waiting for the lock, so the test shows who holds it.
   other.run("PRAGMA busy_timeout = 0");
 });
 
@@ -40,10 +37,8 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-/** A write that records nothing. */
 const writeNothing = () => Effect.succeed({ recorded: 0, leafPaid: 0 });
 
-/** A feed with nothing in it. */
 const nothing = () => Effect.succeed([]);
 
 describe("windowedSync", () => {
@@ -56,7 +51,6 @@ describe("windowedSync", () => {
           Effect.gen(function* () {
             const sql = yield* SqlClient.SqlClient;
             const ledger = yield* Ledger;
-            // The credit sync reads what it has recorded before it writes.
             yield* sql`SELECT COUNT(*) FROM activities`.pipe(Effect.orDie);
             try {
               other

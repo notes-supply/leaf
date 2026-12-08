@@ -11,10 +11,8 @@ import { until, WITHIN } from "./waits.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
 const bob = playerId("10000000-0000-0000-0000-000000000002");
-/** Wednesday 4 November 2026, 12:00 UTC. */
 const T0 = Date.UTC(2026, 10, 4, 12);
 
-/** One quest per slot, and a first level short enough for two raids and a quest to pass it. */
 const rules: Rules = {
   ...DEFAULT_RULES,
   quests: {
@@ -33,7 +31,6 @@ const rules: Rules = {
   levels: { firstLevelXp: 300, xpGrowthPerLevel: 250, firstLevelLeaf: 30, leafGrowthPerLevel: 25 },
 };
 
-/** A backend whose only session is Alice's. */
 function backend(url: string, init: RequestInit): Promise<Response> {
   const token = new Request(url, init).headers.get("Authorization");
   if (token !== "Bearer alice-token") {
@@ -51,7 +48,6 @@ let app: ReturnType<(typeof services)["app"]>;
 beforeEach(() => {
   clock.now = T0;
   services = testLeaf(clock, backend);
-  // A stream that looks for events every 5 ms, keeps quiet connections alive every 20 ms and closes after 300 ms.
   app = services.app(Layer.succeed(StreamTuning)({ pollMs: 5, heartbeatMs: 20, maxMs: 300 }));
 });
 
@@ -88,7 +84,6 @@ function eventsOf(player: PlayerId) {
   return services.run(Events.use((events) => events.after(player, 0, 10)));
 }
 
-/** Reads a stream until its text contains every one of the strings, and returns the text. */
 async function readUntil(response: Response, ...wanted: string[]): Promise<string> {
   const reader = response.body?.getReader();
   if (reader === undefined) {
@@ -142,7 +137,6 @@ describe("events from the credit sync", () => {
           quest: { id: "daily:1", title: "Complete 2 raids", progress: 2, target: 2, reward: { leaf: 200, xp: 100 } },
         },
       },
-      // 110 + 110 + 100 XP passes the 300 the first level takes, and level 2 pays 30 Leaf.
       { type: "level_up", data: { level: 2, leaf: 30 } },
     ]);
   });
@@ -293,11 +287,6 @@ describe("GET /v1/me/events/stream", () => {
   });
 });
 
-/**
- * Leaf whose next read of Alice's events after the position it is armed with (`arm`) writes
- * another of hers: after the read (it was not there to be read), or before (it is read as it is
- * written).
- */
 function writingWhileRead(when: "after" | "before") {
   const armed = { at: -1 };
   const own = testLeaf(
@@ -321,10 +310,8 @@ function writingWhileRead(when: "after" | "before") {
   const served = own.app(Layer.succeed(StreamTuning)({ pollMs: 5, heartbeatMs: 20, maxMs: 300 }));
   return { own, served, arm: (at: number) => void (armed.at = at) };
 }
-/** Writes a level up of Alice's, as setup. */
 const written = (own: ReturnType<typeof testLeaf>, n: number) =>
   own.run(Events.use((events) => events.insert(alice, { type: "level_up", data: { level: n, leaf: n } }, clock.now)));
-/** The ids a stream's text gives, in order. */
 const ids = (text: string) => [...text.matchAll(/^id: (\d+)$/gm)].map((m) => Number(m[1]));
 
 describe("a stream across reconnects", () => {
@@ -338,7 +325,6 @@ describe("a stream across reconnects", () => {
           await theirs.request("/v1/me/events/stream?after=0", { headers: { Authorization: "Bearer alice-token" } }),
           '"level":2,',
         );
-        // The client saw up to 2; a third is written while it is away, and the fourth as it comes back.
         await written(own, 3);
         arm(2);
         const again = await theirs.request("/v1/me/events/stream", {
@@ -408,11 +394,9 @@ describe("event streams together", () => {
   });
 });
 
-/** Alice's event as Leaf writes it, in `own`. */
 const levelOf = (own: ReturnType<typeof testLeaf>, n: number) =>
   own.run(Events.use((events) => events.insert(alice, { type: "level_up", data: { level: n, leaf: n } }, clock.now)));
 
-/** All a stream sends until it ends; fails if it has not ended within `WITHIN`, which no loaded runner takes. */
 async function untilEnded(reader: { read(): Promise<{ done: boolean; value?: Uint8Array }> }): Promise<string> {
   const decoder = new TextDecoder();
   let text = "";
@@ -455,7 +439,6 @@ describe("a stream when something goes wrong", () => {
       const reader = response.body?.getReader();
       if (reader === undefined) throw new Error("The response has no body");
       await reader.read();
-      // Her event comes after the look that failed.
       await until(() => !failing.once, "the stream's look that fails");
       await levelOf(own, 7);
       const decoder = new TextDecoder();
@@ -505,7 +488,6 @@ describe("a stream when something goes wrong", () => {
       if (reader === undefined) throw new Error("The response has no body");
       await reader.read();
       await own.adjust("0 millis");
-      // Two hundred events, each found by a look of its own, while the client reads nothing.
       for (let n = 1; n <= 200; n++) {
         // oxlint-disable-next-line no-await-in-loop -- one look after another
         await levelOf(own, n);
@@ -559,9 +541,7 @@ describe("a stream when something goes wrong", () => {
       const guild = await theirs.request("/v1/game/guild/events/stream", { headers });
       const mine = (await theirs.request("/v1/me/events/stream", { headers })).body?.getReader();
       if (mine === undefined) throw new Error("The response has no body");
-      // Her stream has caught up, and hears only the look from here on.
       await mine.read();
-      // Bob's raid is the guild's to see, and nobody can name him, whom Leaf knows; Alice's level comes after it is looked at.
       await own.post(
         { kind: "earn", playerId: bob, amount: leaf(5), source: "raid", idempotencyKey: "bob" },
         clock.now,
@@ -578,7 +558,6 @@ describe("a stream when something goes wrong", () => {
           ),
         ),
       );
-      // The guild's stream, looking, asks Mojang for Bob's name, which never comes.
       await until(() => mojang.asked > 0, "the guild's stream asking Mojang for Bob's name");
       await levelOf(own, 3);
 

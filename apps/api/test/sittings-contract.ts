@@ -1,17 +1,9 @@
-/**
- * The raid's sittings in the game's contract (`game-contract.test.ts`): Alice opens one and Bob
- * finds it listed and sits; he may not start it, nor open another while he sits there; Alice's
- * page asks with the `rev` it has; she starts it, the regulars taking the empty seats; a sitting
- * that is not there; and her record, of two tables finished before.
- */
 import type { PlayerId } from "@sequoia-leaf/core";
 import type { Effect } from "effect";
 import type { SqlClient } from "effect/sql";
 
-/** The contract's own call: a request recorded under `name`, as Alice unless another session is named. */
 type Call = (name: string, method: string, path: string, body?: unknown, session?: string) => Promise<void>;
 
-/** What the contract recorded of each call. */
 type Recorded = Readonly<Record<string, { readonly body: unknown }>>;
 
 type Query = (

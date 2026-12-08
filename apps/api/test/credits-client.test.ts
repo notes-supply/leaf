@@ -21,7 +21,6 @@ function answering(body: unknown, status = 200): { fetcher: Fetcher; calls: { ur
   return { fetcher, calls };
 }
 
-/** Reads the window through Leaf's HTTP client, answered by `fetcher`. */
 function read(fetcher: Fetcher) {
   return testLeaf({ now: TO }, fetcher).run(readCredits(config, FROM, TO));
 }

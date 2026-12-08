@@ -1,8 +1,3 @@
-/**
- * Staging a moment in Tester's yard, for the screenshot tours: what play does not reach by itself
- * (a yard part-way through the tiers, or a new one; a time away; a standing order filled). Only the play server on this machine (`play.ts`) serves it, at
- * `POST /test/play/works`; the guild's own Leaf has no such route.
- */
 import type { PlayerId } from "@sequoia-leaf/core";
 import { ALL_ITEMS, clockOf, deliver, FACTORY, GOALS, here, itemName, stepTo, type Yard } from "@sequoia-leaf/factory";
 import { fillHand, isStage, staged } from "@sequoia-leaf/factory/test/yards.ts";
@@ -24,20 +19,6 @@ const tester = (now: number, seed: number) => ({
   postcards: {},
 });
 
-/**
- * Does one staging step to a yard: `{ yard: "mid" }` puts a yard built by commands in its place
- * (`staged` in the rules' test yards: `"small"`, `"short"`, `"mid"`, `"hall"`, `"study"`, `"gate"`, `"large"`; or `"new"`, a new
- * one), and `{ text: "..." }` any yard as its kept text, counting its Coins on from the one it
- * replaces; `{ away: minutes }` has its owner leave it that long ago, and runs it every tick since as
- * Leaf would have; `{ fill: n }` sends the depot what the nth standing order still wants, and what
- * the node in hand wants of the same things first; `{ feed: true }` sends the depot what the node in
- * hand still wants (`fillHand`), so that it is finished, paid and logged as in play; and
- * `{ feed: { but: { hamper: 3 } } }` sends it all of that but so many of the things named, so that
- * the yard's own line brings the last of them and the page sees the node finished. Each arrives
- * through the rules' own function for a thing reaching the depot (`deliver`): a stage is a yard the
- * rules could have made.
- */
-/** A yard put in another's place: it counts its Coins on from the one it replaces, so that no Coins key is made twice; otherwise as given, its owner's last visit with it. */
 const given = (next: Yard, was: Yard | null, now: number): Yard =>
   Object.assign(next, { at: now, bank: was?.bank ?? 0 });
 
@@ -73,17 +54,11 @@ function step(y: Yard | null, op: Record<string, unknown>, now: number): Yard | 
   return y;
 }
 
-/** Somebody else the play server knows, whose yard can be put on the board. */
 export interface Other {
   readonly id: PlayerId;
   readonly guest: boolean;
 }
 
-/**
- * Stages each step in order in Tester's yard, as one change, and writes where it stands as a batch
- * would. `{ others: [coins, ...] }` puts the yards of `others` on the Works' board instead of any
- * there before: the nth has earned that many Coins, a little before the one after it.
- */
 export const stageWorks = (playerId: PlayerId, ops: readonly unknown[], others: readonly Other[]) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -92,10 +67,7 @@ export const stageWorks = (playerId: PlayerId, ops: readonly unknown[], others: 
       Result: Schema.Struct({ rev: Schema.Int, state: Schema.String }),
       execute: (player) => sql`SELECT rev, state FROM play_state WHERE player_id = ${player} AND game = 'works'`,
     })(playerId);
-    // Leaf's own clock: a yard staged is at Leaf's moment, whatever the machine's (`play.ts --still` holds it).
     const now = yield* Clock.currentTimeMillis;
-    // The yard at Leaf's tick now, as the page shows it: a read runs it on without keeping what it
-    // ran, so what is stored may be behind.
     let yard = Option.isSome(stored) ? FACTORY.decode(stored.value.state) : null;
     if (yard) stepTo(yard, clockOf(yard, now));
     for (const op of ops) {

@@ -1,79 +1,3 @@
-/**
- * Leaf on this machine, for trying the game against it:
- *
- *   bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>]
- *
- * It runs the real app on a database in memory, seeded with a day of play for
- * a member called Tester and four other members, and serves `<public-dir>`
- * (the built pages: `town/`, `works/`, `battler/`) under `/play`. Two of the
- * four are in the game (Birchwood in town, Mossling at the table, saying so
- * every half minute) and two left a while ago and doze in town (Fernhollow
- * three hours ago, Quillon forty minutes ago, by the Works). Pebblefoot, who
- * is not in the guild, is in town too, as a guest. Birchwood and Pebblefoot
- * are in the town's live room as well, walking about it (`/v1/game/live`).
- * The backend, Sierra and Mojang are the tests' stand-ins, so nothing leaves
- * the machine. The Treasury's requests go to the tests' stand-in reward queue
- * (`rewardQueue`), where Tester has 30 days in the guild: it charges Tester
- * through Leaf's own purchase route, as the backend does.
- *
- * The cookie `seq_session=tester` is Tester's session; any other, or none, is
- * signed out. `/sign-in?return_to=<address>` sets it and goes back, as the
- * website's sign-in would, and `/sign-out?return_to=<address>` clears it and
- * ends the session, as the website's sign-out does, until Tester signs in again.
- * Each of the others has a session too, `as-<name>` in small letters
- * (`seq_session=as-quillon`), for a second page as somebody else:
- * `/sign-in?as=quillon&return_to=<address>` sets it. A page as somebody the
- * script walks about the town takes their place there, and they stop.
- *
- * SIGTERM or Ctrl-C stops it as a deploy stops Leaf: live connections are told Leaf is
- * restarting (1012), and event streams end, before the server goes.
- *
- * - `--guest`: Tester is signed in but not in the guild (any more), so they play as a guest.
- * - `--discord <name>[:member]`: a sign-in that lets Discord alone through (Leaf's "Sign in with
- *   Discord") comes back as the Discord account `<name>` with no Minecraft account linked, with
- *   the one-time proof the backend gives; `:member` makes it one Sequoia's Discord calls a member.
- * - `--down`: the backend can't be asked who Tester is, so they answer 503.
- * - `--busy`: every minute, a few of the four finish a raid together, for the guild's news.
- * - `--admin`: the backend knows one more session, `staff`, of Warden, a website admin who is not
- *   in the guild, for the staff's view of who played (`GET /v1/game/admin/activity`);
- *   `/sign-in?as=warden` signs a page in as them.
- * - `--crowd <n>`: n more members, each in their own skin, in the town's live room and walking
- *   about it along its paths: stopping, sitting on a log by the fire a while, and waving now and
- *   then. They say nothing of where they are but by being in the room. Every third is on a phone.
- * - `--at <place>:<n>[:<away>],...`: n more members at each of the games with a place in town
- *   (`works`, `table`, `grove`), each in their own skin, saying so every half minute as Mossling
- *   does; the first `away` of each place's never do anything, so Leaf has them away, and the rest do
- *   something in their town every minute. `--at works:5:2,table:4` has five at the Works, two of them
- *   away, and four at the table.
- * - `--dice <n>`: Leaf's dice fall the same way every time from `n`, so that a tour plays the same
- *   game each time it runs. Without it they are the machine's.
- * - `--spending`: Leaf's spending is on (`GAME_LEAF_SPENDING`): a game's command may take Leaf.
- * - `--leaf <n>`: after the day, Tester holds `n` Leaf (the rest spent at once), to look at a price
- *   they cannot pay.
- * - `--log`: Leaf's own warnings and errors are printed, one JSON line each, as production prints
- *   them: a page's copy found not to be Leaf's, a state that does not read.
- * - `--still`: Leaf's clock stands where it was once the day was played, so a yard is at one tick
- *   however long a page takes to open: for pictures of two builds of a page to be compared.
- *
- * The games Leaf plays (the play service) are served as in production. For the screenshot tours,
- * `POST /test/play/raid` with `{ "stage": [...] }` stages a moment at Tester's raid table that play
- * does not reach by itself (`stage-raid.ts`; and for the endless runs, `{ "woods": true }` puts the
- * four on the endless boards, `{ "hold": { room, by } }` has one of them hold a room of the Deep
- * Woods, and `{ "taken": { room, by } }` tells Tester one took a room from them), `POST /test/play/works` one in Tester's yard (a
- * kept yard, a time away, a filled order, the others' yards on the board: `stage-works.ts`), and
- * `POST /test/play/town` one in Tester's town and camp (a lived-in camp, a caller waiting, a time
- * away, a full mailbox, Coins to shop with, the others' camps on the board, prizes won, a
- * banner's person and a timed quest at any hour: `stage-town.ts`; and, for the guild's news,
- * `{ "home": true }` has Alderwick and Sedgewren, two members who are not in the game, finish a
- * raid with Mossling now, `{ "war": true }` has the two fight a war now, and `{ "levels": n }` has
- * the four reach a level n times between them, n more events after those), and `POST /test/play/pulls` one
- * in Tester's pulls (a banner's headliner, Leaf's clock on a day the banner is open, Leaf,
- * counters, Seeds and prizes: `stage-pulls.ts`), and `POST /test/play/tally` fills the Tally's boards
- * with everybody here, Tester off the top of most (`stage-tally.ts`); and for the raid's sittings,
- * `POST /test/play/sittings` with `{ "stage": [{ "later": ms }] }` moves Leaf's clock on by that
- * much from now on, and answers Leaf's clock and the largest sitting stored, in bytes
- * (`sittings-play.ts` plays a whole one with it); nothing like them is served by the guild's own Leaf.
- */
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -122,7 +46,6 @@ const steady = diceText === undefined ? undefined : Number(diceText);
 const leafAt = given.indexOf("--leaf");
 const leftLeaf = leafAt < 0 ? undefined : Number(given[leafAt + 1]);
 const busyAt = given.indexOf("--at");
-/** With `--at`: how many members are at each game with a place in town, and how many of them are away. */
 const atGames = (busyAt < 0 ? "" : (given[busyAt + 1] ?? "?"))
   .split(",")
   .filter((part) => part !== "")
@@ -130,7 +53,6 @@ const atGames = (busyAt < 0 ? "" : (given[busyAt + 1] ?? "?"))
     const [place = "", n = "", afk = "0"] = part.split(":");
     return { place, n: Number(n), afk: Number(afk) };
   });
-/** The options with a value, each with its value, taken out. */
 const discordAt = given.indexOf("--discord");
 const valued = new Set([crowdAt, diceAt, leafAt, busyAt, discordAt].flatMap((i) => (i >= 0 ? [i, i + 1] : [])));
 const flags = given.filter((_, i) => !valued.has(i));
@@ -218,14 +140,12 @@ const [tester, ...mates] = members;
 if (tester === undefined) {
   throw new Error("Tester is missing");
 }
-/** Somebody who is not in the guild, in town as a guest. */
 const pebblefoot = {
   id: playerId("7e570000-0000-4000-8000-000000000006"),
   name: "Pebblefoot",
   look: { skin: [240, 200, 170, 255], hair: [200, 200, 205, 255], shirt: [180, 130, 60, 255], legs: [90, 70, 50, 255] },
 } as const;
 
-/** Two members who are not in the game: they raid and fight when a tour asks (`{ home: true }`, `{ war: true }`). */
 const away: readonly Member[] = [
   {
     id: playerId("7e570000-0000-4000-8000-000000000008"),
@@ -246,12 +166,9 @@ const away: readonly Member[] = [
   },
 ];
 
-/** With `--admin`: one of the guild's staff, a website admin, not in the guild. */
 const warden = { id: playerId("7e570000-0000-4000-8000-000000000007"), name: "Warden" } as const;
-/** Warden's session, for asking `GET /v1/game/admin/activity` with a Bearer header. */
 const STAFF = "staff";
 
-/** Invented handles for `--crowd`: none of them the town's own, the four, or the made-up guild's stand-ins. */
 const CROWD_NAMES = [
   "Thistledown",
   "Brackenfoot",
@@ -280,7 +197,6 @@ const CROWD_NAMES = [
 ] as const;
 const CROWD_RANKS = ["Recruit", "Recruiter", "Captain", "Strategist", "Chief"] as const;
 
-/** A colour of the crowd's, the same for the same member and part each time. */
 const shade = (n: number, part: number): Rgba => {
   const h = Math.imul(n * 7 + part * 131 + 17, 2_654_435_761) >>> 0;
   return [40 + (h % 200), 40 + ((h >>> 8) % 200), 40 + ((h >>> 16) % 200), 255];
@@ -292,7 +208,6 @@ const crowd: readonly Member[] = Array.from({ length: crowdSize }, (_, n) => ({
   look: { skin: shade(n, 0), hair: shade(n, 1), shirt: shade(n, 2), legs: shade(n, 3) },
 }));
 
-/** Invented handles for `--at`: none of them the crowd's, the town's own, the four, or the made-up guild's stand-ins. */
 const AT_NAMES = [
   "Wickerby",
   "Bramblewit",
@@ -307,7 +222,6 @@ const AT_NAMES = [
   "Lichenby",
   "Copperkettle",
 ] as const;
-/** With `--at`: the members at each game, each with where they are and whether they are away. */
 const atMembers: readonly (Member & { readonly place: string; readonly afk: boolean })[] = atGames.flatMap(
   ({ place, n, afk }, g) =>
     Array.from({ length: n }, (_, k) => {
@@ -323,9 +237,6 @@ const atMembers: readonly (Member & { readonly place: string; readonly afk: bool
     }),
 );
 
-// The clock is the real one, except while the past day is being played, and as far ahead as a tour
-// of the pulls has moved it (to a day when a banner is open); with `--still`, it stands where it was
-// once the day was played.
 let playingAt: number | undefined;
 let ahead = 0;
 const clock: TestClock = {
@@ -337,12 +248,9 @@ const clock: TestClock = {
   },
 };
 
-/** The session the script uses for itself while it plays the day, whatever Tester's is. */
 const SEEDING = "seeding";
 let seeding = true;
-/** The script's own session for each of the other four, to say where they are in the game. */
 const sessionFor = (member: { readonly name: string }) => `as-${member.name.toLowerCase()}`;
-/** Tester signed out on the website: their session has ended, until they sign in again. */
 let signedOut = false;
 const { backend, fetcher } = fakeBackend({
   tester: () =>
@@ -384,7 +292,6 @@ const leaf = testLeaf(
   fetcher,
   {
     publicDir,
-    // The pages' files gzipped, as production's proxy sends them: a page measured here is sent as members get it.
     gzipPages: true,
     publicOrigin: origin,
     gameSignInUrl: `${origin}/sign-in?return_to=`,
@@ -398,8 +305,6 @@ const leaf = testLeaf(
 );
 const app = leaf.app();
 backend.api = rewardQueue("tester", tester.id, (path, init) => app.request(path, init)).api;
-
-// The day's play, as the backend and Sierra would report it.
 
 interface RaidCredit {
   completion_id: number;
@@ -433,7 +338,6 @@ const TERRITORIES = ["Detlas", "Ragni", "Almuj", "Nemract", "Troms", "Cinfras", 
 const dayStart = Math.floor((Date.now() - 24 * HOUR) / MINUTE) * MINUTE;
 const at = (minutes: number) => new Date(dayStart + minutes * MINUTE).toISOString();
 
-/** A raid the party finished `minutes` into the day. */
 function raid(minutes: number, party: readonly Member[], name: string, rating = 110) {
   const completion = 5000 + raids.length;
   for (const member of party) {
@@ -483,8 +387,6 @@ const pick = <A>(list: readonly A[], index: number): A => {
   return value;
 };
 
-// Tester plays in the guild's timed windows, which open every four hours for two: a dozen raids
-// with two or three of the others, three a window, and a dozen wars, so the rules finish some quests.
 const windowsOfTheDay = Array.from({ length: 6 }, (_, k) => (Math.ceil(dayStart / (4 * HOUR)) + k) * 4 * HOUR)
   .filter((opens) => opens + 2 * HOUR < Date.now() - 5 * MINUTE)
   .map((opens) => (opens - dayStart) / MINUTE);
@@ -500,7 +402,6 @@ for (let n = 0; n < 12; n++) {
     20 + (n % 5) * 9,
   );
 }
-// The others raid without Tester too, and each reaches a milestone or two.
 for (const [index, mate] of mates.entries()) {
   for (let n = 0; n < 4; n++) {
     raid(45 + index * 17 + n * 260, [mate, pick(mates, index + 1)], pick(RAID_NAMES, index + n), 110);
@@ -508,7 +409,6 @@ for (const [index, mate] of mates.entries()) {
   war(400 + index * 90, [mate], pick(TERRITORIES, index + 3), index % 2 === 0, 35);
   award(300 + index * 200, mate, `raid:${["NOTG", "NOL", "TCC", "TNA"][index] ?? "TNA"}`, "bronze", 25);
 }
-// Tester reaches a dozen milestones.
 for (const [n, [ladder, milestone, threshold]] of (
   [
     ["raid:NOTG", "bronze", 25],
@@ -550,7 +450,6 @@ backend.awards = (from, to) => ({
 const quests = async (): Promise<unknown> =>
   (await app.request("/v1/me/quests", { headers: { Authorization: `Bearer ${SEEDING}` } })).json();
 
-/** Tester swaps their daily or weekly for another, paying what it costs now. */
 async function reroll(slot: "daily" | "weekly") {
   const board = await quests();
   const quest =
@@ -569,15 +468,6 @@ async function reroll(slot: "daily" | "weekly") {
   });
 }
 
-/**
- * Plays the day: the feeds are read every ten minutes, as they happen, and
- * Tester rerolls now and then, never on today's UTC day, so a daily's and a
- * weekly's free reroll are still there to try. Tester first swapped a daily two
- * days before, so they have dailies banked, as a member who plays every few days
- * does. A timed quest is on Tester's board while one of the guild's windows is
- * open (two hours from 00:00, 04:00, 08:00 UTC and so on), or once the town's
- * `{ timed: true }` stage hands one out early.
- */
 async function playTheDay() {
   clock.now = dayStart - 2 * DAY;
   await leaf.run(Effect.all([runCreditSync("recent"), runAchievementSync("recent")]));
@@ -607,7 +497,6 @@ if (leftLeaf !== undefined && held > leftLeaf) {
 }
 seeding = false;
 
-/** One of the four, or Pebblefoot, says where they are in the game, as their game would. */
 async function arrive(member: { readonly name: string }, place: string) {
   await app.request("/v1/game/presence", {
     method: "PUT",
@@ -616,7 +505,6 @@ async function arrive(member: { readonly name: string }, place: string) {
   });
 }
 
-// Two left a while ago, and their characters doze in town; two are in the game, and keep saying so.
 const [birchwood, mossling, fernhollow, quillon] = mates;
 if (birchwood && mossling && fernhollow && quillon) {
   clock.now = Date.now() - 3 * HOUR;
@@ -628,10 +516,8 @@ if (birchwood && mossling && fernhollow && quillon) {
   await here();
   setInterval(() => void here(), 30_000);
 }
-// `--still`: the clock stands here from now on.
 if (still) playingAt = Date.now() + ahead;
 
-/** With `--at`: one of those at a game does something in their town, as Leaf counts it: they are not away. */
 let busyActs = 0;
 async function busyAct(member: Member) {
   const headers = { Authorization: `Bearer ${sessionFor(member)}`, "Content-Type": "application/json" };
@@ -652,7 +538,6 @@ if (atMembers.length > 0) {
   setInterval(() => void act(), 60_000);
 }
 
-/** A party finished a raid, or fought a war, 40 seconds ago, and Leaf reads of it now: the `n`th such, for its name. */
 function justNow(what: "raid" | "war", party: readonly Member[], n: number): Promise<void> {
   const ended = new Date(Date.now() - 40_000).toISOString();
   for (const member of party) {
@@ -678,7 +563,6 @@ function justNow(what: "raid" | "war", party: readonly Member[], n: number): Pro
   return leaf.run(runCreditSync("recent").pipe(Effect.ignore));
 }
 
-/** Every minute, two or three of the four come back from a raid. */
 function keepBusy() {
   let n = 0;
   setInterval(() => {
@@ -690,7 +574,6 @@ if (busy) {
   keepBusy();
 }
 
-/** The website's sign-in and sign-out, as far as the game can tell: the cookie set or cleared, and back. */
 function signing(request: Request): Response | undefined {
   const url = new URL(request.url);
   if (url.pathname !== "/sign-in" && url.pathname !== "/sign-out") {
@@ -701,14 +584,12 @@ function signing(request: Request): Response | undefined {
     return new Response("return_to must be an address on this server", { status: 400 });
   }
   if (url.pathname === "/sign-out") {
-    // Only Tester's session can end: the others' are the script's own.
     if (request.headers.get("cookie")?.includes("seq_session=tester") ?? true) signedOut = true;
     return new Response(null, {
       status: 302,
       headers: { Location: back, "Set-Cookie": "seq_session=; Path=/; Max-Age=0" },
     });
   }
-  // Leaf's own sign-in, as a Discord account with no Minecraft account: back with a one-time proof.
   if (discordName && url.searchParams.get("allow_unlinked") === "true") {
     const code = `leafd_${crypto.randomUUID()}`;
     backend.proofs[code] = () =>
@@ -722,7 +603,6 @@ function signing(request: Request): Response | undefined {
       });
     return new Response(null, { status: 302, headers: { Location: `${back}&leaf_discord=${code}` } });
   }
-  // `?as=<name>`: one of the others, for a second page as somebody else; otherwise Tester.
   const as = url.searchParams.get("as")?.toLowerCase();
   const other = [...mates, pebblefoot, ...crowd, ...(admin ? [warden] : [])].find((m) => m.name.toLowerCase() === as);
   if (as !== undefined && !other) return new Response("There is nobody of that name here", { status: 404 });
@@ -734,7 +614,6 @@ function signing(request: Request): Response | undefined {
   });
 }
 
-// Served as production serves it, so that live connections work too, with the sign-in beside it.
 const signingRoute = (path: "/sign-in" | "/sign-out") =>
   HttpRouter.add(
     "GET",
@@ -746,12 +625,10 @@ const signingRoute = (path: "/sign-in" | "/sign-out") =>
       ),
     ),
   );
-/** Who a request is from: one of the four, or of the crowd (`--crowd`), by their session (`as-<name>`), else Tester. */
 const asking = (request: HttpServerRequest.HttpServerRequest) => {
   const said = /seq_session=as-([a-z0-9]+)/.exec(request.headers.cookie ?? "")?.[1];
   return [...mates, ...crowd].find((m) => m.name.toLowerCase() === said) ?? tester;
 };
-/** Stages a moment in one of Tester's games, for the tours (the Works', in the game of whoever asks): `stage` does it, and says what it made. */
 const stagingRoute = (
   game: string,
   stage: (
@@ -767,16 +644,10 @@ const stagingRoute = (
       const body: unknown = yield* request.json.pipe(Effect.orElseSucceed(() => null));
       const ops =
         typeof body === "object" && body !== null && "stage" in body && Array.isArray(body.stage) ? body.stage : [];
-      // Staged through the same Leaf the routes use, on the same database.
       const made = yield* Effect.promise(() => leaf.run(stage(ops, asking(request)).pipe(Effect.orDie)));
       return HttpServerResponse.jsonUnsafe({ made: made ?? null });
     }),
   );
-/**
- * Stages Tester's pulls (`stage-pulls.ts`), and what only this script can do for them:
- * `{ ahead: days }` has Leaf's clock that many days ahead of the machine's from now on, and
- * `{ leaf: n }` has Tester hold n Leaf.
- */
 const stageThePulls = (ops: readonly unknown[]) =>
   Effect.gen(function* () {
     for (const op of ops) {
@@ -801,7 +672,6 @@ const stageThePulls = (ops: readonly unknown[]) =>
     }
     return yield* stagePulls(tester.id, ops, others, clock.now);
   });
-/** Stages Tester's town (`stage-town.ts`), and the guild's news that only this script can make: a raid party home, a war fought. */
 let staged = 0;
 const stageTheTown = (ops: readonly unknown[]) =>
   Effect.gen(function* () {
@@ -820,7 +690,6 @@ const stageTheTown = (ops: readonly unknown[]) =>
     }
     return yield* stageTown(tester.id, ops, others);
   });
-/** Moves Leaf's clock on for the raid's sittings, which wait on it: `{ later: ms }`; and says how large the largest stored is. */
 const stageTheSittings = (ops: readonly unknown[]) =>
   Effect.gen(function* () {
     for (const op of ops) {
@@ -836,11 +705,6 @@ const stageTheSittings = (ops: readonly unknown[]) =>
     return { now: clock.now, largest: row?.largest ?? 0 };
   });
 
-/**
- * Stages Tester's raid table (`stage-raid.ts`), and the endless runs of the four: their boards and
- * rooms of the Deep Woods they hold (`stageWoods`), and the news to Tester that one of them took a
- * room from them (`{ taken: { room, by } }`, a room counting from 0).
- */
 const stageTheRaid = (ops: readonly unknown[]) =>
   Effect.gen(function* () {
     yield* stageWoods(
@@ -859,7 +723,6 @@ const stageTheRaid = (ops: readonly unknown[]) =>
     }
     return yield* stageRaid(tester.id, ops);
   });
-/** Everybody but Tester whose yard or camp a tour may stage. */
 const others = [
   ...mates.map((m) => ({ id: m.id, guest: false })),
   { id: pebblefoot.id, guest: true },
@@ -872,7 +735,6 @@ const served = await leaf.serve(
     signingRoute("/sign-out"),
     stagingRoute("raid", stageTheRaid),
     stagingRoute("town", stageTheTown),
-    // The requester is never among the others whose yards are staged beside theirs: one standing each.
     stagingRoute("works", (ops, who) =>
       stageWorks(
         who.id,
@@ -886,8 +748,6 @@ const served = await leaf.serve(
   ),
 );
 
-// Stopped as a deploy stops Leaf: every live connection is told Leaf is restarting (1012) before
-// the server goes, so that a page reconnects as it would to the next container.
 let stopping = false;
 const stop = (): void => {
   if (stopping) return;
@@ -897,10 +757,6 @@ const stop = (): void => {
 process.on("SIGTERM", stop);
 process.on("SIGINT", stop);
 
-/**
- * Two of those in town walk about it live, as a player's game would say they do: Birchwood round
- * the square, and Pebblefoot, the guest, from spot to spot with a pause at each.
- */
 async function walk(who: { readonly name: string }, path: readonly (readonly [number, number])[], pause: number) {
   const client = await LiveClient.open(origin, { bearer: sessionFor(who), device: "desktop" });
   await client.welcome();
@@ -919,7 +775,6 @@ async function walk(who: { readonly name: string }, path: readonly (readonly [nu
     const dy = ty - y;
     const d = Math.hypot(dx, dy);
     const step = speed * dt;
-    // The town's facings: 0 down, 1 left, 2 right, 3 up.
     const facing = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : dy < 0 ? 3 : 0;
     if (d <= step) {
       [x, y] = [tx, ty];
@@ -945,7 +800,6 @@ if (birchwood) {
     0,
   );
 }
-// Round the south of the fire, never through it.
 await walk(
   pebblefoot,
   [
@@ -958,13 +812,6 @@ await walk(
   3,
 );
 
-// ---------- the crowd ----------
-
-/**
- * The town's paths as the crowd walks them, in the town's art pixels: spots on open ground, and
- * which two can be walked between in a straight line without crossing anything solid (the fire and
- * its logs, the stumps, the quest board, the lantern tree, the great stump).
- */
 const SPOTS: Readonly<Record<string, readonly [number, number]>> = {
   gate: [256, 112],
   road: [256, 137],
@@ -992,7 +839,6 @@ const SPOTS: Readonly<Record<string, readonly [number, number]>> = {
   garden: [240, 300],
   gardenW: [200, 318],
   bench: [130, 322],
-  // Where somebody steps up to a seat by the fire from.
   logN: [248, 188],
   logSW: [248, 246],
   logSE: [264, 246],
@@ -1030,11 +876,6 @@ const WAYS: readonly (readonly [string, string])[] = [
   ["garden", "gardenW"],
   ["gardenW", "bench"],
 ];
-/**
- * The seats by the fire the crowd sits on: where the sitter is, which way they face, and the spot
- * they step up from. Never the log the town keeps for its member, or the stump on the west where
- * the town's glorp sits.
- */
 const LOGS: readonly { readonly x: number; readonly y: number; readonly facing: number; readonly from: string }[] = [
   { x: 248, y: 201, facing: 0, from: "logN" },
   { x: 248, y: 236, facing: 3, from: "logSW" },
@@ -1046,7 +887,6 @@ for (const [a, b] of WAYS) {
   NEXT.set(a, [...(NEXT.get(a) ?? []), b]);
   NEXT.set(b, [...(NEXT.get(b) ?? []), a]);
 }
-/** The spots along the way from one spot to another, the first left out. */
 function way(from: string, to: string): string[] {
   const back = new Map<string, string>([[from, from]]);
   const queue = [from];
@@ -1063,21 +903,13 @@ function way(from: string, to: string): string[] {
 }
 const chance = <A>(list: readonly A[]): A => pick(list, Math.floor(Math.random() * list.length));
 const between = (low: number, high: number) => low + Math.random() * (high - low);
-/** The town's facings: 0 down, 1 left, 2 right, 3 up. */
 const facingOf = (dx: number, dy: number) => (Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : dy < 0 ? 3 : 0);
 const sitting = new Set<number>();
 const WANDER = Object.keys(SPOTS).filter((name) => !name.startsWith("log"));
 
-/**
- * One of the crowd, in the town's live room as a player's game would be: walking from spot to spot
- * along the paths at about the town's pace, `CLIENT_HZ` moves a second while walking and one when
- * they stop; standing a few seconds at each, now and then sitting on a free log by the fire for a
- * while, and waving (or cheering, laughing, sending a heart) now and then.
- */
 async function wander(member: Member, phone: boolean) {
   const client = await LiveClient.open(origin, { bearer: sessionFor(member), device: phone ? "phone" : "desktop" });
   await client.welcome();
-  // Only the walking is wanted; what Leaf says back would pile up.
   client.onSnapshot = () => {
     client.snapshots.length = 0;
   };
@@ -1085,7 +917,6 @@ async function wander(member: Member, phone: boolean) {
   let [x, y] = SPOTS[spot] ?? [256, 200];
   let facing = 0;
   let route: string[] = [];
-  /** The log they are on their way to (kept for them), and the one they are sitting on. */
   let going: number | null = null;
   let seat: number | null = null;
   let resting = between(0, 4);
@@ -1106,7 +937,6 @@ async function wander(member: Member, phone: boolean) {
     client.texts.length = 0;
     client.arrived.length = 0;
     if (client.closed) {
-      // Somebody signed in as them elsewhere has taken their place: they stop.
       clearInterval(tick);
       letGo();
       return;
@@ -1116,7 +946,6 @@ async function wander(member: Member, phone: boolean) {
       resting -= dt;
       if (resting > 0) return;
       if (seat !== null) {
-        // Up off the log, back to where they stepped up from.
         letGo();
         [x, y] = SPOTS[spot] ?? [x, y];
         say(false);
@@ -1148,7 +977,6 @@ async function wander(member: Member, phone: boolean) {
     if (route.length > 0) return;
     const log = going === null ? undefined : LOGS[going];
     if (log) {
-      // Sits down on the log, facing the fire, for a while.
       seat = going;
       going = null;
       [x, y] = [log.x, log.y];

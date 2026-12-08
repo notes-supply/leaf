@@ -1,27 +1,3 @@
-/**
- * Leaf in a Discord call, on this machine, with stand-ins for Discord:
- *
- *   bun apps/api/test/play-call.ts <port> <public-dir>
- *
- * It runs the real app on a database in memory, with a Discord application set (`activity`), and
- * serves `<public-dir>` (the built pages) under `/play`. Discord's API is a stand-in: the code
- * `as-<name>` is the Discord account `<name>`, made the first time it is asked for. And so is
- * Discord's own app: `/test/discord/?as=<name>&instance=<launch>` is a page that frames Leaf as
- * Discord does (`/` with Discord's launch query), and answers Leaf's SDK as Discord's app would:
- * greeted, it says it is ready; asked to sign in, it gives the code for `<name>`; handed the token,
- * it says who that is; asked to open a link outside, it writes the link down (`window.opened`) and
- * says it did. Asking for that page puts `<name>` in the call `<launch>`, as Discord has everyone who
- * opens a launch in it, and Discord's API says so when Leaf asks who is in it (with the bot's token).
- * Discord's phone app frames Leaf from a page with no origin of its own: the same page, fetched and
- * opened as a `data:` address, does that too (it names Leaf's address in full when it has no origin).
- * `&platform=mobile` says Leaf is in Discord's phone app (`desktop` without it), and `&top=48px` has
- * the page put Discord's top inset on Leaf's page as it loads (`--discord-safe-area-inset-top`, as
- * Discord's mobile guide names it; not from a `data:` address, which may not reach into Leaf's).
- * The backend is the tests' stand-in: it says the Discord account `linden` plays on Linden's Minecraft
- * account, a captain's, as a member who linked theirs on the website, so `?as=linden` signs in as that
- * account's player with its rank; anyone else has none linked, and plays as a guest asked to link one.
- * Nothing leaves the machine. SIGTERM or Ctrl-C stops it.
- */
 import { resolve } from "node:path";
 
 import { Effect, Layer, Redacted } from "effect";
@@ -38,10 +14,8 @@ if (!Number.isInteger(port) || port <= 0 || port > 65_535 || publicDirText === "
   console.error("Usage: bun apps/api/test/play-call.ts <port> <public-dir>");
   process.exit(2);
 }
-// localhost, not 127.0.0.1: browsers keep a `Secure` cookie from it over plain http, as the frame's is.
 const origin = `http://localhost:${port}`;
 
-/** Discord's accounts, by name, each with an id of its own, made the first time a code names it. */
 const accounts = new Map<string, string>();
 const idOf = (name: string): string => {
   const id = accounts.get(name) ?? `3${String(accounts.size + 1).padStart(17, "0")}`;
@@ -49,14 +23,9 @@ const idOf = (name: string): string => {
   return id;
 };
 
-/** Who is in each call, by launch: everyone who opened Discord's stand-in page for it. */
 const calls = new Map<string, Set<string>>();
 const LAUNCH = new RegExp(`^${DISCORD_API}/applications/${CLIENT}/activity-instances/([^/]+)$`);
 
-/**
- * Discord's API as Leaf asks it: a code `as-<name>` traded for `<name>`'s token, who a token is, and
- * who is in a launch.
- */
 const discord =
   (backend: Fetcher): Fetcher =>
   async (url, init) => {
@@ -80,7 +49,6 @@ const discord =
     return Response.json({ message: "401: Unauthorized" }, { status: 401 });
   };
 
-/** Discord's app, as far as Leaf can tell: its frame, and its answers to Leaf's SDK. */
 const discordApp = (userId: string) => `<!doctype html>
 <html lang="en">
 <head>
@@ -138,12 +106,10 @@ window.addEventListener("message", (event) => {
 </html>`;
 
 const { backend, fetcher } = fakeBackend();
-/** Linden's Minecraft account, which the Discord account `linden` plays on. */
 const LINDEN = "7e570000-0000-4000-8000-0000000000c1";
 backend.discordAccounts[idOf("linden")] = () => Response.json(linkedAccountOf(LINDEN, "Linden", "Captain"));
 backend.members = (request) =>
   Response.json({ guild_rank: new URL(request.url).pathname.endsWith(LINDEN) ? "Captain" : null });
-/** Leaf's clock, the machine's. */
 const clock: TestClock = {
   get now() {
     return Date.now();
@@ -161,7 +127,6 @@ const served = await leaf.serve(
       "GET",
       "/test/discord/",
       Effect.map(HttpServerRequest.HttpServerRequest, (request) => {
-        // Opening Leaf in a call puts you in it, as far as Discord is concerned.
         const query = new URL(request.url, origin).searchParams;
         const launch = query.get("instance") || "i-1-gc-1-1";
         const into = calls.get(launch) ?? new Set<string>();

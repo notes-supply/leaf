@@ -12,12 +12,9 @@ const WEBHOOK = "https://discord.test/api/webhooks/123/secret-token";
 
 const card = rateCard(DEFAULT_RULES, RULE_CHANGES);
 
-/** The text of the rate card's field with this name. */
 const value = (name: string) => card.fields.find((field) => field.name === name)?.value ?? "";
 
 describe("rateCard", () => {
-  // When this fails, the rates changed: check the card says what you meant, add a
-  // line to RULE_CHANGES for members, and update the snapshot with `bun test -u`.
   it("says what Leaf pays under the rules it runs with", () => {
     expect(card).toMatchSnapshot();
   });
@@ -61,7 +58,6 @@ describe("rateCard", () => {
   });
 });
 
-/** A request body as text: Effect sends JSON as bytes. */
 function bodyText(body: NonNullable<RequestInit["body"]>): string {
   if (typeof body === "string") {
     return body;
@@ -72,7 +68,6 @@ function bodyText(body: NonNullable<RequestInit["body"]>): string {
   throw new Error("Expected a JSON body");
 }
 
-/** A rate card with no changes listed, under a title that tells versions apart. */
 const embed = (title: string): Embed => ({ ...rateCard(DEFAULT_RULES, []), title });
 
 interface Sent {

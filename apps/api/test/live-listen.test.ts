@@ -6,13 +6,6 @@ import { Live } from "../src/live/live.ts";
 import { LiveClient } from "./live-client.ts";
 import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
 
-/**
- * A player's listener (`listen.ts`): a connection into a listening room (the open tables'), beside
- * their presence connection in town or a camp, that hears what Leaf tells the player and is seen by
- * nobody. Neither kind replaces the other; a new listener replaces only the old one. Against Leaf on
- * a real port, with its live connections.
- */
-
 const alice = playerId("50000000-0000-0000-0000-000000000001");
 const bob = playerId("50000000-0000-0000-0000-000000000002");
 const ORIGIN = "https://leaf.seqwawa.com";
@@ -41,7 +34,6 @@ afterEach(async () => {
   services = null;
 });
 
-/** A player's page, live in a room (`sittings`: a listener), once Leaf has welcomed it. */
 async function into(who: PlayerId, room: string): Promise<LiveClient> {
   const client = await LiveClient.open(server?.origin ?? "", { cookie: token(who), origin: ORIGIN }, room);
   open.push(client);
@@ -71,7 +63,6 @@ describe("a listener", () => {
       SITTINGS_ROOM,
     );
     open.push(listener);
-    // Welcomed into its room by name, with nobody in it.
     expect(await listener.welcome()).toMatchObject({ room: SITTINGS_ROOM, you: 0, roster: [] });
     await presence.settled();
     await listener.settled();
@@ -79,7 +70,6 @@ describe("a listener", () => {
     expect([presence.closed, listener.closed]).toEqual([null, null]);
     expect(bobs.texts.filter((m) => m.t === "left" || m.t === "joined")).toEqual([]);
     expect(await census()).toEqual({ players: 2, connected: 3, rooms: { "town/1": 2 } });
-    // Her presence from another tab replaces only her presence.
     const again = await into(alice, "town");
     expect((await presence.ended()).code).toBe(CLOSE.replaced);
     await listener.settled();
@@ -132,7 +122,6 @@ describe("a listener", () => {
     await start(1);
     await into(alice, "town");
     const listener = await into(alice, SITTINGS_ROOM);
-    // Alice is the one player Live holds; Bob is turned away, for a listener as for presence.
     const bobs = await LiveClient.open(
       server?.origin ?? "",
       { cookie: token(bob), origin: ORIGIN },

@@ -10,7 +10,6 @@ import { fakeBackend, type Fetcher, sessionOf, skinPng, testLeaf } from "./suppo
 const alice = minecraftId("10000000-0000-0000-0000-000000000001");
 const bob = minecraftId("10000000-0000-0000-0000-00000000000b");
 
-/** A profile as Mojang's session server sends it, with its textures property base64-encoded. */
 function profile(name: string, textures: unknown) {
   return {
     id: bob.replaceAll("-", ""),
@@ -22,7 +21,6 @@ function profile(name: string, textures: unknown) {
 
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 7, 7]);
 
-/** Mojang's session server and texture server, answering from `answers` by address; it records each address asked. */
 function mojangAt(answers: Record<string, () => Response>) {
   const asked: string[] = [];
   const fetcher: Fetcher = (url) => {
@@ -33,7 +31,6 @@ function mojangAt(answers: Record<string, () => Response>) {
   return { asked, fetcher };
 }
 
-/** Runs an effect against Mojang over the stand-in network. */
 const run = <A, E>(fetcher: Fetcher, effect: Effect.Effect<A, E, Mojang>) => testLeaf({ now: 0 }, fetcher).run(effect);
 
 describe("Mojang, over the network", () => {
@@ -129,7 +126,6 @@ describe("Mojang, over the network", () => {
     const services = testLeaf({ now: 0 }, (url, init) =>
       new URL(url).hostname === "backend.test" ? backend.fetcher(url, init) : fetcher(url, init),
     );
-    // Bob's account has earned Leaf, so Leaf knows him.
     const bobs = await services.run(Logins.use((logins) => logins.player(bob)));
     await services.post(
       { kind: "earn", playerId: bobs, amount: leaf(110), source: "raid", idempotencyKey: "raid:1" },

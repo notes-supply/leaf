@@ -1,35 +1,3 @@
-/**
- * Leaf under load, in a process of its own, for `drive.ts` (the town, the yards) to load:
- *
- *   bun apps/api/test/load/leaf.ts <port> [owners] [cold]
- *
- * The real app on a database in memory, on the machine's clock, with the tests' stand-in backend
- * knowing a session for each of 3,000 walkers (`w<n>`, every fourth not in the guild), `owners`
- * members (20 by default) whose yard is the largest staged one, written a minute ago (`o<n>`), and
- * 200 who only visit (`v<n>`); and `cold` more such yards (50 by default), left eight hours ago,
- * that no page keeps up. To see it as the 4-core server would run it, start it in a scope of its own:
- *
- *   systemd-run --user --scope -p CPUQuota=400% -p MemoryMax=16G mise x bun@1.4.5 -- bun apps/api/test/load/leaf.ts 4400
- *
- * Beside Leaf's routes, for the driver:
- * - `POST /load/phase?name=<name>` ends the phase under way and begins another.
- * - `POST /load/sweep` puts a tend in the line of every state due one, as the minute's sweep does,
- *   and answers at once; `GET /load/swept` says whether that sweep is done, and how long it took.
- * - `GET /load/report` says what was measured in each phase: the event loop's delay, where the play
- *   service's jobs spent their time (`PlayMeter`), the CPU used, the most memory held, and how far
- *   behind the yard longest unwritten was, sampled each second.
- *
- * `LIVE_MOST_PLAYERS` and `LEAF_PLAY_WORKERS` in the environment set how many players Live holds at
- * once and how many workers catch yards up, as they do for Leaf itself (2,000 and 1). `LOAD_DB` names a
- * database file to use in place of memory (made anew), so that SQLite's writes reach a disk as they
- * do in production; `LOAD_YARDS` a folder of kept yards (`*.json`, as `play_state.state` holds them)
- * to give the owners and the cold yards in turn, in place of the staged one.
- *
- * Each phase also counts the thread's holds: a timer asked for every millisecond, and how late it
- * came, each time it was 5 ms late or more.
- *
- * SIGTERM or Ctrl-C stops it.
- */
 import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { monitorEventLoopDelay } from "node:perf_hooks";
@@ -71,10 +39,8 @@ const { fetcher } = fakeBackend(
   ]),
 );
 
-/** Nanoseconds in milliseconds, to two places. */
 const ms = (ns: number) => Number((ns / 1e6).toFixed(2));
 
-/** What one phase measured, from its beginning to its end. */
 class Phase {
   readonly began = performance.now();
   readonly cpu = process.cpuUsage();
@@ -82,21 +48,17 @@ class Phase {
   readonly jobs: JobTimes[] = [];
   readonly ticks: TickTimes[] = [];
   rss = 0;
-  /** How far behind the yard longest unwritten was, in seconds, each second. */
   readonly behind: number[] = [];
-  /** Each hold of the thread of 5 ms or more: how long, when (in seconds into the phase), and when it ended (Unix ms, to find it in a profile). */
   readonly holds: { ms: number; at: number; ended: number }[] = [];
   readonly name: string;
   constructor(name: string) {
     this.name = name;
     this.loop.enable();
   }
-  /** Ends it: what it measured. */
   end() {
     this.loop.disable();
     return this.summary();
   }
-  /** What it has measured so far. */
   summary() {
     const seconds = (performance.now() - this.began) / 1000;
     const cpu = process.cpuUsage(this.cpu);
@@ -149,7 +111,6 @@ class Phase {
   }
 }
 
-/** A database file to begin with none at, its WAL and shared memory gone too. */
 function anew(path: string): string {
   for (const end of ["", "-wal", "-shm"]) rmSync(`${path}${end}`, { force: true });
   return path;
@@ -166,7 +127,6 @@ const leaf = testLeaf(
   },
   fetcher,
   {
-    // As many catch-up workers as Leaf has by default, or as `LEAF_PLAY_WORKERS` says.
     playWorkers: Number(process.env["LEAF_PLAY_WORKERS"] ?? 1),
     ...(process.env["LOAD_DB"] === undefined ? {} : { databasePath: anew(process.env["LOAD_DB"]) }),
   },
@@ -177,8 +137,6 @@ const leaf = testLeaf(
   },
 );
 
-// The yards: the owners' written a minute ago, and the cold ones eight hours ago, each as if its
-// owner left then; the staged one, or those in `LOAD_YARDS` in turn.
 const folder = process.env["LOAD_YARDS"];
 const yards: Yard[] =
   folder === undefined
@@ -228,7 +186,6 @@ setInterval(() => {
   });
 }, 1000);
 
-// The thread's holds: a timer asked for every millisecond, and how late it came.
 const late = () => {
   const asked = performance.now();
   setTimeout(() => {

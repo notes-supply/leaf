@@ -17,11 +17,9 @@ import { Ledger } from "../src/ledger/store.ts";
 import { rejection, testConfig } from "./support.ts";
 
 const alice = playerId("00000000-0000-4000-8000-00000000000a");
-/** When the fights the migrations meet were written: Tuesday 1 December 2026, before Groot Night, and a day after it opened. */
 const FOUGHT_AT = Date.UTC(2026, 11, 1);
 const LATER = Date.UTC(2026, 11, 9);
 
-/** The awards the pulls give for further copies of prizes, from a state as stored, in order. */
 function copies(text: string): string[] {
   const read = PULLS.decode(text);
   return (read ? (PULLS.awards?.(read) ?? []) : []).filter((id) => id.startsWith("copies:")).toSorted();
@@ -37,7 +35,6 @@ afterEach(() => {
   rmSync(directory, { recursive: true });
 });
 
-/** Runs a program against the database file at `path`, opened as the server opens it. */
 function onFile<A, E>(path: string, program: Effect.Effect<A, E, SqlClient.SqlClient | Ledger>): Promise<A> {
   const database = Ledger.layer.pipe(
     Layer.provideMerge(Database),
@@ -46,11 +43,8 @@ function onFile<A, E>(path: string, program: Effect.Effect<A, E, SqlClient.SqlCl
   return Effect.runPromise(program.pipe(Effect.provide(database)));
 }
 
-/** Runs SQL against the database file at `path`. */
-/** Undoes migration 58: no state's placing on a land kept. */
 const beforePlayPlaced = (sql: SqlClient.SqlClient) => sql`ALTER TABLE play_state DROP COLUMN placed`;
 
-/** Undoes migrations 58, 57, 56, 55 and 54: no placing, no site's natural land, no claim and no land record kept. */
 const beforeWorksLands = (sql: SqlClient.SqlClient) =>
   Effect.andThen(
     beforePlayPlaced(sql),
@@ -60,26 +54,20 @@ const beforeWorksLands = (sql: SqlClient.SqlClient) =>
     ),
   );
 
-/** Undoes migrations 55, 54 and 52 (53 changed only rows): no claim, no land record, and no Leaf role. */
 const beforeLeafRoles = (sql: SqlClient.SqlClient) => Effect.andThen(beforeWorksLands(sql), sql`DROP TABLE leaf_roles`);
 
-/** Undoes migrations 52 and 51: no Leaf role kept, and no session kept as one signed in inside a call. */
 const beforeCallSignIns = (sql: SqlClient.SqlClient) =>
   Effect.andThen(beforeLeafRoles(sql), sql`ALTER TABLE sign_ins DROP COLUMN in_call`);
 
-/** Undoes migrations 51 and 50: no session kept as a call's, and no call's sitting kept. */
 const beforeSittingCalls = (sql: SqlClient.SqlClient) =>
   Effect.andThen(beforeCallSignIns(sql), sql`DROP TABLE raid_sitting_calls`);
 
-/** Undoes migrations 51 to 49: no session kept as a call's, no call's sitting kept, and nobody a banner calls. */
 const beforeBannerCalled = (sql: SqlClient.SqlClient) =>
   Effect.andThen(beforeSittingCalls(sql), sql`DROP TABLE banner_called`);
 
-/** Undoes migrations 51 to 48: no call's sitting, nobody a banner calls, and no fight's setup kept. */
 const beforeFightSetups = (sql: SqlClient.SqlClient) =>
   Effect.andThen(beforeBannerCalled(sql), sql`ALTER TABLE raid_fights DROP COLUMN setup`);
 
-/** Undoes migrations 51 to 47: no call's sitting, nobody a banner calls, no fight's setup, nor its course, pool or era kept beside its way. */
 const beforeFightsWay = (sql: SqlClient.SqlClient) =>
   Effect.andThen(
     beforeFightSetups(sql),
@@ -90,7 +78,6 @@ const beforeFightsWay = (sql: SqlClient.SqlClient) =>
     ]),
   );
 
-/** Undoes migrations 51 to 46: none of the raid's sittings kept, nor whose a call's is. */
 const beforeRaidSittings = (sql: SqlClient.SqlClient) =>
   Effect.andThen(
     beforeFightsWay(sql),
@@ -101,37 +88,30 @@ const beforeRaidSittings = (sql: SqlClient.SqlClient) =>
     ]),
   );
 
-/** Undoes migrations 48 to 45: no raid fights kept. */
 const beforeRaidFights = (sql: SqlClient.SqlClient) =>
   Effect.andThen(beforeRaidSittings(sql), sql`DROP TABLE raid_fights`);
 
-/** Undoes migrations 45 and 43: the pieces players leave not indexed by game and slot (the pulls' counts it let go stay gone). */
 const beforePlayKeptMet = (sql: SqlClient.SqlClient) =>
   Effect.andThen(beforeRaidFights(sql), sql`DROP INDEX IF EXISTS play_kept_slot`);
 
-/** Undoes migrations 43 and 42: no `rev` kept of what each state's standing was worked out from. */
 const beforePlayStood = (sql: SqlClient.SqlClient) =>
   Effect.andThen(
     beforePlayKeptMet(sql),
     Effect.andThen(sql`DROP INDEX play_state_unstood`, sql`ALTER TABLE play_state DROP COLUMN stood`),
   );
 
-/** Undoes migrations 42 and 41: no Leaf sessions, no merges recorded, and no record of why an id is Leaf's. */
 const beforeSignIns = (sql: SqlClient.SqlClient) =>
   Effect.andThen(
     beforePlayStood(sql),
     Effect.all([sql`DROP TABLE sign_ins`, sql`DROP TABLE merges`, sql`ALTER TABLE leaf_ids DROP COLUMN for_discord`]),
   );
 
-/** Undoes migrations 41 and 40: no logins kept, and no player's id marked as not their account's. */
 const beforeLogins = (sql: SqlClient.SqlClient) =>
   Effect.andThen(beforeSignIns(sql), Effect.andThen(sql`DROP TABLE logins`, sql`DROP TABLE leaf_ids`));
 
-/** Undoes migrations 40 and 39: no postcards kept (the states it made due stay due, as Leaf's sweep would leave them). */
 const beforePlayPostcards = (sql: SqlClient.SqlClient) =>
   Effect.andThen(beforeLogins(sql), sql`DROP TABLE play_postcards`);
 
-/** Undoes migrations 39 and 38: no camp kept on visits, and the triggers as migration 37 made them. */
 const beforeVisitCamps = (sql: SqlClient.SqlClient) =>
   Effect.gen(function* () {
     yield* beforePlayPostcards(sql);
@@ -162,7 +142,6 @@ const beforeVisitCamps = (sql: SqlClient.SqlClient) =>
     `;
   });
 
-/** Undoes migrations 39 to 37: no newest visit kept for each player, and visits indexed by when they were last heard of. */
 const beforeLastVisits = (sql: SqlClient.SqlClient) =>
   Effect.gen(function* () {
     yield* beforeVisitCamps(sql);
@@ -180,14 +159,12 @@ const beforeLastVisits = (sql: SqlClient.SqlClient) =>
     yield* sql`CREATE INDEX visits_by_heard ON visits (heard_at)`;
   });
 
-/** Undoes migrations 39 to 36: and no check for missed levels kept. */
 const beforeLevelChecks = (sql: SqlClient.SqlClient) =>
   Effect.gen(function* () {
     yield* beforeLastVisits(sql);
     yield* sql`DROP TABLE level_checks`;
   });
 
-/** Undoes migrations 39 to 34: no likes of camps kept, and `presence` back, empty, as migrations 12 to 29 left it. */
 const beforeDropPresence = (sql: SqlClient.SqlClient) =>
   Effect.gen(function* () {
     yield* beforeLevelChecks(sql);
@@ -206,7 +183,6 @@ const beforeDropPresence = (sql: SqlClient.SqlClient) =>
     yield* sql`CREATE INDEX presence_by_time ON presence (seen_at)`;
   });
 
-/** Undoes migrations 34 and 33 (who is about from visits), for a test going back before them. */
 const beforeAboutFromVisits = (sql: SqlClient.SqlClient) =>
   Effect.gen(function* () {
     yield* beforeDropPresence(sql);
@@ -214,7 +190,6 @@ const beforeAboutFromVisits = (sql: SqlClient.SqlClient) =>
     yield* sql`ALTER TABLE players_seen DROP COLUMN stay`;
   });
 
-/** Undoes migrations 33 and 32 (when each state is next due a tend), for a test going back before them. */
 const beforePlayDue = (sql: SqlClient.SqlClient) =>
   Effect.gen(function* () {
     yield* beforeAboutFromVisits(sql);
@@ -222,10 +197,6 @@ const beforePlayDue = (sql: SqlClient.SqlClient) =>
     yield* sql`ALTER TABLE play_state DROP COLUMN due_at`;
   });
 
-/**
- * Undoes migrations 33 (`about_from_visits`), 32 (`play_due`), 31 (a state's generation,
- * `play_state.born`) and 30 (the Tally's `tallies` and `camp_visits`), for a test going back before them.
- */
 const beforeTallies = (sql: SqlClient.SqlClient) =>
   Effect.gen(function* () {
     yield* beforePlayDue(sql);
@@ -234,10 +205,6 @@ const beforeTallies = (sql: SqlClient.SqlClient) =>
     yield* sql`DROP TABLE camp_visits`;
   });
 
-/**
- * Undoes migrations 33 to 28 (`about_from_visits`, `play_due`, `play_born`, `tallies`, `presence_left`, `time_in`), for a
- * test going back before them: `played` as migrations 23 and 27 left it.
- */
 const beforeTimeIn = (sql: SqlClient.SqlClient) =>
   Effect.gen(function* () {
     yield* beforeTallies(sql);
@@ -261,7 +228,6 @@ function query(path: string, statement: (sql: SqlClient.SqlClient) => Effect.Eff
   return onFile(path, SqlClient.SqlClient.use(statement));
 }
 
-/** A raid fight of a way a record said, written at a moment as Leaf wrote them before migration 47. */
 const insertFight = (sql: SqlClient.SqlClient, at: number, way: string) => sql`
     INSERT INTO raid_fights (player_id, at, rules, run, way, trail, room, kind, across, result, margin, seconds,
       resolve, level, acorns, party, against)
@@ -342,7 +308,6 @@ describe("the database", () => {
       { migration_id: 57, name: "country_natural_lands" },
       { migration_id: 58, name: "play_placed" },
     ]);
-    // Each feed has its own lease and cursor, not started yet.
     expect(await query(path, (sql) => sql`SELECT name, started_at, cursor FROM sync_state ORDER BY name`)).toEqual([
       { name: "achievements", started_at: null, cursor: null },
       { name: "credits", started_at: null, cursor: null },
@@ -358,14 +323,12 @@ describe("the database", () => {
         yield* Ledger.use((ledger) =>
           ledger.post({ kind: "earn", playerId: alice, amount: leaf(110), source: "raid", idempotencyKey: "a" }, 1),
         );
-        // Put the record back the way the old migrator kept it, one row per file.
         yield* sql`CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL) STRICT, WITHOUT ROWID`;
         yield* sql`
           WITH RECURSIVE n(id) AS (SELECT 1 UNION ALL SELECT id + 1 FROM n WHERE id < 10)
           INSERT INTO schema_migrations SELECT printf('%04d_old.sql', id), 1763294400000 FROM n
         `;
         yield* sql`DROP TABLE effect_sql_migrations`;
-        // Nor had it the tables added since.
         yield* sql`DROP TABLE announcements`;
         for (const table of [
           "saves",
@@ -437,8 +400,6 @@ describe("the database", () => {
       path,
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        // Back to before migration 24 (after 23, `played`), with a guest on a board, a guest last seen,
-        // and a player never seen.
         yield* sql`ALTER TABLE play_state DROP COLUMN guest`;
         yield* sql`DROP INDEX activities_wars`;
         yield* sql`DROP TABLE play_kept`;
@@ -484,15 +445,12 @@ describe("the database", () => {
       postcards: {},
     };
     const have = { "figure:greg": 2, "headliner:banner-1": 1 };
-    // With a ware of the Treasury's, retired: let go of as the game reads the state.
     const state = PULLS.encode({ ...PULLS.create(ctx), have: { ...have, "ware:jar": 1 } });
     expect(PULLS.decode(state)?.have).toEqual(have);
     await onFile(
       path,
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        // Back to before migration 26, with a member who has pulled, one who has only opened the
-        // pulls, one who has only played the raid, and a guest.
         yield* sql`DROP TABLE play_kept`;
         yield* beforeTimeIn(sql);
         yield* sql`ALTER TABLE played DROP COLUMN afk_ms`;
@@ -511,7 +469,6 @@ describe("the database", () => {
         }
       }),
     );
-    // Migration 26 kept the member's counts; migration 43 let them go.
     expect(
       await query(path, (sql) => sql`SELECT player_id AS player, game, slot, data, updated_at AS at FROM play_kept`),
     ).toEqual([]);
@@ -524,7 +481,6 @@ describe("the database", () => {
       path,
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        // Back to before migration 43: a member's board for a room of the raid, and two members' pulls counted.
         yield* beforePlayKeptMet(sql);
         yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 43`;
         yield* sql`
@@ -553,11 +509,9 @@ describe("the database", () => {
       path,
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        // Back to before migration 28, Leaf having begun counting calls at migration 23.
         yield* beforeTimeIn(sql);
         yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 28`;
         yield* sql`UPDATE effect_sql_migrations SET created_at = '2026-11-22 22:49:27' WHERE migration_id = 23`;
-        // The member's pages called the town ten minutes, the pulls five and the raid two; the stayer's none.
         for (const [game, ms] of [
           ["town", 10 * MINUTE],
           ["pulls", 5 * MINUTE],
@@ -565,9 +519,6 @@ describe("the database", () => {
         ] as const) {
           yield* sql`INSERT INTO played (player_id, game, ms, seen_at) VALUES (${member}, ${game}, ${ms}, ${began})`;
         }
-        // Since then the member was in town 40 minutes, in a camp 5 and at the table 1 (less than its
-        // calls); and in town before then, which counts for nothing. The stayer came to town half an
-        // hour before then, and is there still, two hours after.
         const [session] = yield* sql<{ id: number }>`
           INSERT INTO sessions (player_id, guest, started_at) VALUES (${member}, 0, ${began}) RETURNING id
         `;
@@ -607,7 +558,6 @@ describe("the database", () => {
       path,
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        // Back to before migration 32, with a yard and a camp stored.
         yield* beforePlayDue(sql);
         yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 32`;
         for (const game of ["works", "town"]) {
@@ -628,7 +578,6 @@ describe("the database", () => {
       path,
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        // Back to before migration 33: two players with presence rows, one without.
         yield* beforeAboutFromVisits(sql);
         yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 33`;
         for (const [player, stay] of [
@@ -660,7 +609,6 @@ describe("the database", () => {
       path,
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        // Back to before migration 37: Alice in town now after a camp, Bob gone who would rather not stay, Carol never seen.
         yield* beforeLastVisits(sql);
         yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 37`;
         yield* sql`INSERT INTO sessions (id, player_id, guest, started_at) VALUES (1, ${alice2}, 0, 1), (2, ${bob2}, 1, 1)`;
@@ -693,7 +641,6 @@ describe("the database", () => {
       path,
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        // Back to before migration 38: Alice at a camp, whose not kept.
         yield* beforeVisitCamps(sql);
         yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 38`;
         yield* sql`INSERT INTO sessions (id, player_id, guest, started_at) VALUES (1, ${alice2}, 0, 1), (2, ${bob2}, 0, 1)`;
@@ -707,13 +654,11 @@ describe("the database", () => {
       path,
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        // Bob at Alice's camp, heard of again, and then gone.
         yield* sql`
           INSERT INTO visits (session_id, player_id, guest, place, camp_owner, source, entered_at, heard_at, instance)
           VALUES (2, ${bob2}, 0, 'camp', ${alice2}, 'call', 6, 6, 'new')
         `;
         yield* sql`UPDATE visits SET heard_at = 7, left_at = 8 WHERE player_id = ${bob2}`;
-        // Whose camp, anywhere but at a camp, is refused.
         return yield* Effect.flip(
           sql`
             INSERT INTO visits (session_id, player_id, guest, place, camp_owner, source, entered_at, heard_at, instance)
@@ -743,7 +688,6 @@ describe("the database", () => {
       path,
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        // Back to before migration 39: a yard standing still, a yard due a tend, a table and a camp.
         yield* beforePlayPostcards(sql);
         yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 39`;
         yield* sql`
@@ -777,7 +721,6 @@ describe("the database", () => {
       path,
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        // Back to before migration 42: a table written, one never written, a yard and a camp.
         yield* beforePlayStood(sql);
         yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 42`;
         yield* sql`
@@ -819,15 +762,12 @@ describe("the database", () => {
       postcards: {},
     };
     const have = { "figure:greg": 3, "figure:worm": 1, "figure:slug": 9, "thing:rock": 2 };
-    // With a ware of the Treasury's, retired: let go of as the game reads the state.
     const state = PULLS.encode({ ...PULLS.create(ctx), have: { ...have, "ware:jar": 4 } });
     expect(copies(state)).toHaveLength(2 + 6 + 1);
     await onFile(
       path,
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        // Back to before migration 44: a member who has pulled (one award for a copy kept already), one
-        // who has only opened the pulls, one who has only played the raid, and a guest who has pulled.
         yield* beforeRaidFights(sql);
         yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 44`;
         yield* sql`DELETE FROM awards`;
@@ -845,7 +785,6 @@ describe("the database", () => {
         }
       }),
     );
-    // The one kept already keeps when it was first won; a player who has pulled nothing is given none.
     const given = (player: string) =>
       copies(state).map((id) => ({ player, id, at: player === pulled && id === "copies:figure:greg:2" ? 1 : 5 }));
     expect(
@@ -867,7 +806,6 @@ describe("the database", () => {
         for (const [n, way] of ["main", "own"].entries()) yield* insertFight(sql, FOUGHT_AT + n, way);
       }),
     );
-    // After it, an older Leaf still writing during a deploy writes as it always did.
     await onFile(
       path,
       Effect.gen(function* () {
@@ -882,8 +820,6 @@ describe("the database", () => {
       await query(path, fightLines),
     );
     const read = lines.map(({ line }) => rowOf(line)?.fight);
-    // Each of the era live when it was written: the later two of the releases that opened between (Groot Night,
-    // Penguin Month and Up The Tree together, and gaz's banner's close).
     expect([eraAt(FOUGHT_AT), eraAt(LATER)].map(Number)).toEqual([3, 7]);
     expect(read.map((f) => f && [f.way, f.course, f.trail, f.pool, f.era, f.setup])).toEqual([
       ["main", "trail", 2, "fair", eraAt(FOUGHT_AT), null],
@@ -903,7 +839,6 @@ describe("the database", () => {
         for (const [n, way] of ["main", "own"].entries()) yield* insertFight(sql, FOUGHT_AT + n, way);
       }),
     );
-    // Opened as the report opens a copy: read-only, nothing migrated.
     const lines = await Effect.runPromise(
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
@@ -929,10 +864,6 @@ describe("the database", () => {
       path,
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
-        // Back to before migration 53, which changes no table, and 54, which makes one. Each player signed in with Discord as
-        // `<x>_d`: one on their own account, one Leaf made for Discord who linked an account since,
-        // one with Discord alone, one whose name Mojang gave since, and one on their own account
-        // whom Leaf knew only by a visit: nobody would ask Mojang for theirs.
         yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 53`;
         yield* beforeWorksLands(sql);
         yield* sql`INSERT INTO leaf_ids (player_id, made_at, for_discord) VALUES (${moved}, 1, 1), (${discordOnly}, 1, 1)`;

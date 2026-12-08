@@ -24,7 +24,6 @@ const feed = {
   wars: [],
 };
 
-/** A backend that answers every request with the feed and remembers what it was asked. */
 function backend(): { requests: Request[]; fetcher: (url: string, init: RequestInit) => Promise<Response> } {
   const requests: Request[] = [];
   return {

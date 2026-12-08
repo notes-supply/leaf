@@ -31,10 +31,6 @@ import { GameHelloHandlers, RatesHandlers, SystemHandlers } from "./routes/syste
 import { GameTallyHandlers } from "./routes/tally.ts";
 import { EventTail, GuildFeed, OpenStreams } from "./streams.ts";
 
-/**
- * The API's routes and the implementations of its middleware, with the event streams they hold open,
- * which Leaf's farewell ends when it stops.
- */
 export const ApiRoutes = HttpApiBuilder.layer(LeafApi, { openapiPath: "/openapi.json" }).pipe(
   Layer.provide([
     SystemHandlers,
@@ -73,7 +69,6 @@ export const ApiRoutes = HttpApiBuilder.layer(LeafApi, { openapiPath: "/openapi.
   ]),
 );
 
-/** Any request no route takes, answered in the same `{ "code", "message" }` shape as every other error. */
 export const NotFound = HttpRouter.add(
   "*",
   "/*",

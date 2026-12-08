@@ -1,24 +1,3 @@
-/**
- * Staging a moment in Tester's town and camp, for the screenshot tours: what play does not reach by
- * itself quickly (a lived-in camp, a caller waiting, a time away, a full mailbox, Coins to shop
- * with). Only the play server on this machine (`play.ts`) serves it, at `POST /test/play/town`; the
- * guild's own Leaf has no such route.
- *
- * Each step: `{ fresh: true }` puts a new member's town in its place (the next visit is a first
- * one), its counter going on from the old one's so that no id or Coins key is made twice; `{ lived: true }`
- * sets out about forty things, puts some in the tray and three more that are new, and a pet
- * chosen; `{ tray: n }` puts the first n things of the catalogue in the tray, one to three of
- * each, none of them new; `{ caller: true }` has the next caller set out at the next look; `{ away: minutes }`
- * has the member last here that long ago, on another UTC day; `{ mailbox: "full" }` fills the
- * mailbox with letters that each hold a present; `{ coins: n }` puts n Coins in the purse.
- * `{ others: [n, ...] }` gives the nth of `others` a camp of their own with that many more things
- * set out (at most the thirty-one a lived-in camp has) and a pet, on the town's board.
- * `{ won: [award, ...] }` gives Tester awards as another game would have (`pull:thing:fountain`), and
- * `{ headliner: n }` makes the nth of `others` the person of the pull game's first banner.
- * `{ timed: true }`, between the guild's timed windows, hands Tester the next window's timed quest
- * now, open for a window's length, so the quest board has one of each kind at any hour; in a window
- * Tester has one already.
- */
 import {
   DAY_MS,
   DEFAULT_RULES,
@@ -45,7 +24,6 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 const whole = (v: unknown, most: number): number | null =>
   typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= most ? v : null;
 
-/** What a lived-in camp has set out, a few of each, round the fire and along the yard. */
 const LIVED = [
   "lantern-post",
   "lantern-post",
@@ -80,7 +58,6 @@ const LIVED = [
   "stepping-stones",
 ] as const;
 
-/** Sets the things of a lived-in camp out where each fits (the first `many` of them), from spots spread over the yard. */
 function liveIn(s: Town, many: number = LIVED.length): void {
   LIVED.slice(0, many).forEach((id, i) => {
     const near = { x: 8 + ((i * 7) % 36), y: 17 + ((i * 5) % 18) };
@@ -94,7 +71,6 @@ function liveIn(s: Town, many: number = LIVED.length): void {
   s.camp.greeted = Math.max(s.camp.greeted, 2);
 }
 
-/** Does one staging step to a town. */
 function step(s: Town, op: Record<string, unknown>, now: number): void {
   if (op.lived === true) liveIn(s);
   const kinds = whole(op.tray, THINGS.length) ?? 0;
@@ -120,7 +96,6 @@ function step(s: Town, op: Record<string, unknown>, now: number): void {
       );
 }
 
-/** Hands a player the next timed window's quest now, if no window is open (`{ timed: true }`). */
 const timedEarly = (playerId: PlayerId, now: number) =>
   Effect.gen(function* () {
     const rules = DEFAULT_RULES.quests;
@@ -143,7 +118,6 @@ const timedEarly = (playerId: PlayerId, now: number) =>
     yield* quests.saveStep(playerId, { book, written: [quest], completed: [] }, now);
   });
 
-/** Stages each step in order in Tester's town, as one change, and gives back what is waiting at the camp. */
 export const stageTown = (playerId: PlayerId, ops: readonly unknown[], others: readonly Other[]) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -179,7 +153,6 @@ export const stageTown = (playerId: PlayerId, ops: readonly unknown[], others: r
     for (const op of ops) {
       const coins = isRecord(op) ? whole(op.coins, 1e6) : null;
       if (coins === null || coins === 0) continue;
-      // The account opened as Leaf opens one, with the welcome, if it was not already.
       yield* sql`INSERT OR IGNORE INTO coins (player_id, balance) VALUES (${playerId}, 0)`;
       yield* sql`
         INSERT INTO coin_entries (player_id, amount, reason, game, key, at, earned)

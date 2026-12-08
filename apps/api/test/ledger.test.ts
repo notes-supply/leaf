@@ -41,7 +41,6 @@ async function entryCount(player: PlayerId): Promise<unknown> {
   return ledger.query((sql) => sql`SELECT count(*) AS entries FROM ledger_entries WHERE player_id = ${player}`);
 }
 
-/** Every account's totals must equal the sums of that player's entries. */
 async function expectAccountsMatchEntries(): Promise<void> {
   const drifted = await ledger.query(
     (sql) => sql`

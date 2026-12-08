@@ -17,7 +17,6 @@ import { Quests } from "../src/quests/store.ts";
 import { feed, MINUTE, noNetwork, raid, testLeaf } from "./support.ts";
 
 const alice = playerId("00000000-0000-4000-8000-00000000000a");
-/** Wednesday 4 November 2026, 12:00 UTC. */
 const T0 = Date.UTC(2026, 10, 4, 12);
 
 let leaf: ReturnType<typeof testLeaf>;
@@ -26,7 +25,6 @@ beforeEach(() => {
   leaf = testLeaf({ now: T0 }, noNetwork);
 });
 
-/** One template per slot, so every test knows which quests it gets. */
 const rules: Rules = {
   ...DEFAULT_RULES,
   quests: {
@@ -87,7 +85,6 @@ describe("quests in the credit sync", () => {
 
     const result = await sync(source, T0 + 5 * MINUTE);
 
-    // Two raids at 110, the daily at 200 and the repeatable at 50.
     expect(result).toEqual({ status: "synced", recorded: 2, leafPaid: 470 });
     expect(await leaf.account(alice)).toEqual({ playerId: alice, balance: 470, xp: 345 });
     expect(await questRows()).toEqual(["daily:1 2 done", "repeatable:1 2 done", "repeatable:2 0", "weekly:1 2"]);
@@ -109,7 +106,6 @@ describe("quests in the credit sync", () => {
     await sync(source, T0 + 10 * MINUTE);
 
     expect(await questRows()).toEqual(["daily:1 2 done", "repeatable:1 2 done", "repeatable:2 1", "weekly:1 3 done"]);
-    // Three raids at 110, the daily at 200, the repeatable at 50 and the weekly at 800.
     expect((await leaf.account(alice)).balance).toBe(1380);
     expect((await book(alice))?.dailyCharges).toBe(0);
   });
@@ -177,7 +173,6 @@ describe("a quest that raids or wars can finish", () => {
     activities.push(war(3, alice, T0 + 6 * MINUTE), war(4, alice, T0 + 7 * MINUTE));
     await leaf.run(syncCredits(source, eitherRules, T0 + 10 * MINUTE, "recent"));
 
-    // One raid at 110, three wars of 40 war points at 20 and the quest at 300.
     expect((await leaf.account(alice)).balance).toBe(470);
     const [finished] = await completedSince(alice, T0);
     expect(finished === undefined ? undefined : questJson(finished)).toMatchObject({
@@ -225,7 +220,6 @@ describe("a season rating quest in the credit sync", () => {
     activities.push(raid(2, alice, T0 + 6 * MINUTE, 220));
     await leaf.run(syncCredits(source, ratingRules, T0 + 10 * MINUTE, "recent"));
 
-    // Two raids at 440 and 220, and the quest at 250.
     expect((await leaf.account(alice)).balance).toBe(910);
     const [finished] = await completedSince(alice, T0);
     expect(finished === undefined ? undefined : questJson(finished)).toMatchObject({

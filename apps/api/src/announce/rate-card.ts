@@ -9,14 +9,12 @@ import {
   whole,
 } from "@sequoia-leaf/core";
 
-/** A Discord embed, as much of one as the rate card uses. */
 export interface Embed {
   readonly title: string;
   readonly description: string;
   readonly color: number;
   readonly fields: readonly EmbedField[];
   readonly footer: { readonly text: string };
-  /** When the rates last changed, as an ISO time. Discord shows it beside the footer. */
   readonly timestamp?: string;
 }
 
@@ -25,16 +23,10 @@ export interface EmbedField {
   readonly value: string;
 }
 
-/** How many of the latest changes the card lists. */
 const CHANGES_SHOWN = 5;
 
-/** Sequoia's green. */
 const COLOR = 0x4f9d5d;
 
-/**
- * A raid member's share of the party's season rating by the gambits they took,
- * from three down to none, as Wynncraft awards it. Leaf pays per point of it.
- */
 const SHARE_BY_GAMBITS = [110, 80, 60, 50] as const;
 
 const TIER_NAMES: readonly (readonly [string, string])[] = [
@@ -51,7 +43,6 @@ const LADDER_NAMES: Readonly<Record<string, string>> = { "raid:": "Raid mileston
 
 const HOUR_MS = 60 * 60 * 1000;
 
-/** An objective in a rate card's words, any raid kind standing in for the one a quest names. */
 function objective(goal: QuestObjective): string {
   switch (goal.type) {
     case "raids":
@@ -63,7 +54,6 @@ function objective(goal: QuestObjective): string {
   }
 }
 
-/** One line per kind of quest in a slot: quests that differ only in which raid they name share a line. */
 function questLines(templates: readonly QuestTemplate[], slot: QuestSlot): string[] {
   const lines = templates
     .filter((template) => template.slot === slot)
@@ -78,7 +68,6 @@ function questField(name: string, intro: string, lines: readonly string[]): Embe
   return lines.length === 0 ? [] : [{ name, value: [intro, ...lines].join("\n") }];
 }
 
-/** A UTC day, `YYYY-MM-DD`, as "21 Nov". */
 function day(date: string): string {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", {
     day: "numeric",
@@ -87,11 +76,6 @@ function day(date: string): string {
   });
 }
 
-/**
- * The rate card Leaf keeps in Discord: what everything pays and costs under
- * `rules`, and the latest of `changes`. It is made from the rules Leaf runs
- * with, so it always says what Leaf really pays.
- */
 export function rateCard(rules: Rules, changes: readonly RuleChange[]): Embed {
   const { earning, quests, levels, achievements } = rules;
   const raidLeaf = SHARE_BY_GAMBITS.map((share) => whole(Math.floor(share * earning.leafPerRaidSeasonRating)));

@@ -19,7 +19,6 @@ import { SqlClient, SqlSchema } from "effect/sql";
 
 import { Ledger } from "../ledger/store.ts";
 
-/** A quest row holds its first goal in the objective columns and a second, when it has one, in the alternative ones. */
 const MAX_GOALS = 2;
 
 const ObjectiveType = Schema.Literals(["raids", "wars", "season_rating"]);
@@ -45,7 +44,6 @@ const QuestRow = Schema.Struct({
 });
 type QuestRow = typeof QuestRow.Type;
 
-/** The quest columns, named as the code names them. */
 const QUEST_COLUMNS = `slot, sequence, template_id AS templateId, objective_type AS objectiveType,
   objective_raid AS objectiveRaid, target, reward_leaf AS rewardLeaf, reward_xp AS rewardXp, progress,
   started_at AS startedAt, expires_at AS expiresAt, completed_at AS completedAt,
@@ -54,7 +52,6 @@ const QUEST_COLUMNS = `slot, sequence, template_id AS templateId, objective_type
 
 const Charges = { dailyCharges: Schema.Int, dailyChargedDay: Schema.Int };
 
-/** A player's daily charges, with the latest quest of one slot, or with NULL quest columns when they have no quest yet. */
 const BookRow = Schema.Union([
   Schema.Struct({ ...Charges, ...QuestRow.fields }),
   Schema.Struct({ ...Charges, slot: Schema.Null }),
@@ -93,7 +90,6 @@ function toQuest(row: QuestRow): Quest {
   };
 }
 
-/** The columns one goal is stored in, all NULL for an alternative the quest doesn't have. */
 function goalColumns(goal: QuestGoal | undefined) {
   const objective = goal?.objective;
   return {
@@ -104,33 +100,15 @@ function goalColumns(goal: QuestGoal | undefined) {
   };
 }
 
-/**
- * Each player's quests, their daily charges and their rerolls. Saving a step
- * also pays the quests it finished, through the ledger. A database failure is
- * a defect.
- */
+// Saving a step also pays the quests it finished, through the ledger.
 export class Quests extends Context.Service<
   Quests,
   {
-    /** A player's quest book, or undefined for a player who has never had a quest. */
     readonly book: (playerId: PlayerId) => Effect.Effect<QuestBook | undefined>;
-    /**
-     * Saves a step: the player's daily charges, every quest handed out or
-     * changed, the reward of every quest finished, and for every reroll the
-     * step undid (`QuestStep.undone`) the Leaf it cost given back, once. Call
-     * it in the same transaction as what caused the step.
-     */
     readonly saveStep: (playerId: PlayerId, step: QuestStep, now: number) => Effect.Effect<void>;
-    /**
-     * The quests rerolls replaced at or after `since`, oldest first, that have not finished: each
-     * still takes an activity from its own time reported late (`QuestBook.replaced`).
-     */
     readonly replaced: (playerId: PlayerId, since: number) => Effect.Effect<readonly Quest[]>;
-    /** A player's quests finished at or after a moment, newest first. */
     readonly completedSince: (playerId: PlayerId, since: number) => Effect.Effect<readonly Quest[]>;
-    /** How many times a player rerolled each slot on the UTC day of `at`. Slots not rerolled that day are absent. */
     readonly rerollsOnDay: (playerId: PlayerId, at: number) => Effect.Effect<ReadonlyMap<QuestSlot, number>>;
-    /** Records that a player swapped quest `slot:sequence` for the next, and what it cost. */
     readonly recordReroll: (
       playerId: PlayerId,
       slot: QuestSlot,
@@ -146,8 +124,6 @@ export class Quests extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
       const ledger = yield* Ledger;
 
-      // One row per slot's latest quest, each carrying the player's daily charges;
-      // a single row of NULL quest columns for a player with charges but no quest.
       const bookRows = SqlSchema.findAll({
         Request: Schema.String,
         Result: BookRow,
@@ -248,7 +224,6 @@ export class Quests extends Context.Service<
         for (const quest of step.written) {
           yield* saveQuest(playerId, quest).pipe(Effect.orDie);
         }
-        // A reroll undone gives back what it cost, once.
         for (const { slot, from } of step.undone ?? []) {
           for (const { sequence } of yield* rerollsFrom({ playerId, slot, from }).pipe(Effect.orDie)) {
             const spent = yield* ledger.entry(`reroll:${playerId}:${slot}:${sequence}`);

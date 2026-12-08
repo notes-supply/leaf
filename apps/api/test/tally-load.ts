@@ -1,15 +1,3 @@
-/**
- * How long the Tally's boards take on a database the size of the live one, or larger:
- *
- *   bun apps/api/test/tally-load.ts [members] [days]
- *
- * It fills a database in memory with `members` members (200 when left out) and `days` days (365)
- * of what the guild does: each member a few raids and wars a day, each paid in the ledger, quests
- * finished, levels and milestones, a yard, a table and a camp, the counters of what they did in
- * town and the camps they stayed in. Then it asks for every board, for the week and for all time,
- * as a member's page does: once worked out (cold) and once kept (warm), and prints how long each
- * took on the HTTP route, slowest first.
- */
 import { playerId, TALLY_BOARDS, TALLY_STATS } from "@sequoia-leaf/core";
 import { Effect } from "effect";
 
@@ -27,7 +15,6 @@ const [first = ids[0]] = ids;
 const { fetcher } = fakeBackend({ "load-token": () => Response.json(sessionOf(first ?? playerId(""), "Load")) });
 const leaf = testLeaf(clock, fetcher);
 
-/** A small steady stream of numbers, so that every run fills the same database. */
 let seed = 7;
 const roll = (n: number): number => {
   seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
@@ -44,7 +31,6 @@ await leaf.query((sql) =>
     for (const [m, id] of ids.entries()) {
       yield* sql`INSERT INTO player_names (player_id, username, updated_at, asked_at) VALUES (${id}, ${`Member${m}`}, ${now}, ${now})`;
       yield* sql`INSERT INTO players_seen (player_id, name, guest, first_seen_at, last_seen_at) VALUES (${id}, ${`Member${m}`}, ${m % 9 === 0 ? 1 : 0}, ${now - days * DAY}, ${now})`;
-      // How busy each member is: some every day, some now and then.
       const busy = 1 + roll(6);
       let sequence = 0;
       for (let d = 0; d < days; d++) {
@@ -116,7 +102,6 @@ console.log(
 );
 
 const app = leaf.app();
-/** How long the route takes to answer, in milliseconds. */
 async function timed(path: string): Promise<number> {
   const t = performance.now();
   const response = await app.request(path, { headers: { Authorization: "Bearer load-token" } });
@@ -124,7 +109,6 @@ async function timed(path: string): Promise<number> {
   if (response.status !== 200) throw new Error(`${path}: ${response.status}`);
   return performance.now() - t;
 }
-// Leaf's first answer of all signs the session in; not a board's time.
 await app.request("/v1/game/me", { headers: { Authorization: "Bearer load-token" } });
 const spans = TALLY_BOARDS.flatMap((b) =>
   (b.week ? (["week", "all"] as const) : (["all"] as const)).map((p) => ({ b, p })),

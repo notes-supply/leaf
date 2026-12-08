@@ -1,13 +1,3 @@
-/**
- * Naming blueprints in the Works, against Leaf on SQLite in memory with the production migrations.
- * A name is kept in the player's yard (`play_state`, by their player id and the game), so it needs no
- * table of its own: a signed-in member saves a blueprint with a name and names it again, and the yard
- * Leaf keeps has the name as the rules clean it, kept as version 19, the notes saying it as kept. A
- * name too long or dirty is kept cleaned; one that is not text is no command, and one past what Leaf
- * reads of a body is refused whole, nothing done. The same command sent again names nothing again.
- * Another member's yard is not touched, a guest names as a member does, and a visitor is given no
- * name.
- */
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { playerId } from "@sequoia-leaf/core";
@@ -30,11 +20,9 @@ import { asPage, fakeBackend, sessionOf, testLeaf } from "./support.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
 const bob = playerId("10000000-0000-0000-0000-000000000002");
-/** Not in the guild: a guest. */
 const carol = playerId("10000000-0000-0000-0000-000000000003");
 const TOKENS = { [alice]: "alice-token", [bob]: "bob-token", [carol]: "carol-token" } as const;
 type Who = typeof alice;
-/** Wednesday 25 November 2026, 12:00 UTC. */
 const T0 = Date.UTC(2026, 10, 25, 12);
 const ORIGIN = "https://leaf.seqwawa.com";
 const clock = { now: T0 };
@@ -53,11 +41,9 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await app.dispose();
-  // The database each test opened is closed with it.
   await services.dispose();
 });
 
-/** A request as a player's page sends it: the website's cookie, from Leaf's own page, with the player it believes it is. */
 function send(who: Who, method: string, path: string, body?: string | Record<string, unknown>): Promise<Response> {
   const text = typeof body === "string" ? body : body && JSON.stringify(asPage(path, { player: who, ...body }));
   return Promise.resolve(
@@ -77,14 +63,12 @@ const Answered = Schema.Struct({
     ]),
   ),
 });
-/** A batch of the Works' commands, as a player's page sends it, and what Leaf answered each. */
 async function batch(who: Who, commands: readonly Record<string, unknown>[]) {
   const response = await send(who, "POST", "/v1/game/play/works", { commands });
   expect(response.status).toBe(200);
   return Schema.decodeUnknownSync(Answered)(await response.json());
 }
 
-/** A player's yard as Leaf keeps it, as text. */
 async function keptText(who: Who): Promise<string> {
   const [row] = await services.query(
     (sql) => sql<{ state: string }>`SELECT state FROM play_state WHERE player_id = ${who} AND game = 'works'`,
@@ -98,7 +82,6 @@ async function kept(who: Who): Promise<Yard> {
   return y;
 }
 
-/** Puts a yard with two belts and one blueprint of them, in place 0, in a player's place, standing at Leaf's clock now; opens it; gives Leaf's tick. */
 async function keepYard(who: Who): Promise<number> {
   const w = create({ seed: 5, tier: 5 });
   for (const [dx, kind] of [
@@ -168,7 +151,6 @@ describe("naming a blueprint in the Works", () => {
       "Belts for the mill",
       "Blueprint 3",
     ]);
-    // Opened again, the page is given the names.
     const opened = await send(alice, "GET", "/v1/game/play/works");
     expect(JSON.stringify(await opened.json())).toContain("Belts for the mill");
   });
@@ -191,7 +173,6 @@ describe("naming a blueprint in the Works", () => {
     expect(dirty.results).toEqual([
       { id: "n-2", notes: [{ kind: "named", slot: 0, name: "Iron Iron Iron Iron Iron" }] },
     ]);
-    // As long as Leaf reads a body, it is cleaned without error.
     const long = await batch(alice, [
       { id: "n-3", do: "namePrint", slot: 0, name: `${"\u{1F468}\u{200d}".repeat(1500)}x`, tick },
     ]);
@@ -217,7 +198,6 @@ describe("naming a blueprint in the Works", () => {
     expect(none.results).toEqual([{ id: "n-0", refused: "no_blueprint" }]);
     const first = await batch(alice, [{ id: "n-1", do: "namePrint", slot: 0, name: "First", tick }]);
     await batch(alice, [{ id: "n-2", do: "namePrint", slot: 0, name: "Second", tick }]);
-    // The page lost Leaf's answer to the first and sends it again: answered as before, and named nothing.
     const again = await batch(alice, [{ id: "n-1", do: "namePrint", slot: 0, name: "First", tick }]);
     expect(again.results).toEqual(first.results);
     expect(printName(await kept(alice), 0)).toBe("Second");
@@ -234,7 +214,6 @@ describe("naming a blueprint in the Works", () => {
     const guest = await batch(carol, [{ id: "n-1", do: "namePrint", slot: 0, name: "Carol's", tick }]);
     expect(guest.results).toEqual([{ id: "n-1", notes: [{ kind: "named", slot: 0, name: "Carol's" }] }]);
     expect(printName(await kept(carol), 0)).toBe("Carol's");
-    // Bob visits Alice's yard: her blueprint is there, called by its place.
     const visit = await send(bob, "GET", `/v1/game/play/works/of/${alice}`);
     expect(visit.status).toBe(200);
     const body = await visit.text();

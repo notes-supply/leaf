@@ -13,21 +13,14 @@ import { Logins } from "../players/logins.ts";
 import { Purchases } from "../purchases/store.ts";
 import { payloadError } from "./routes/middleware.ts";
 
-/** What a purchase's key may be: made by the backend, unique among its purchases. */
 const KEY = /^[A-Za-z0-9_.:-]{1,100}$/;
 
-/** Whether two secrets are the same, taking as long whatever they are. */
 function same(a: string, b: string): boolean {
   const x = Buffer.from(a);
   const y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-/**
- * Lets in sequoia-backend by the internal token the two share. A request that came through the
- * public proxy, which always says whom it came from (`X-Forwarded-For`), is refused, token or not:
- * only the server's private network reaches these routes.
- */
 export const BackendLive = Layer.effect(
   Backend,
   Effect.gen(function* () {
@@ -50,7 +43,6 @@ export const BackendLive = Layer.effect(
   }),
 );
 
-/** A purchase whose body does not decode as `{ "player_id", "kind", "leaf" }` gets `invalid_purchase`. */
 const invalidPurchase = new Invalid({
   code: "invalid_purchase",
   message:
@@ -65,7 +57,6 @@ const invalidPlayer = new Invalid({ code: "invalid_uuid", message: "A player is 
 
 const isKind = (kind: string): kind is RequestKind => REQUEST_KINDS.some((k) => k === kind);
 
-/** Why Leaf refused a purchase, as the backend is told. */
 const REFUSED = {
   insufficient_leaf: "The player does not have that much Leaf",
   key_in_use: "That key was used for another purchase",

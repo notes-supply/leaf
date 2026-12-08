@@ -1,38 +1,15 @@
-/**
- * What tending a player's state comes to, worked out from the state alone, by the same functions on
- * whichever thread does it: whether it stands still, what a batch that leaves it so keeps of it
- * (`left`), and a stored state brought a slice of the way on toward a moment, as Leaf's own tend
- * brings it, on a catch-up worker (`sliceOf`, `slicer`).
- */
 import { type GameId, NO_POSTCARDS, type PlayerId, type Running, type Standing } from "@sequoia-leaf/core";
 
 import { ctxOf, type Given, type Held, NOTHING_GIVEN, type Opened, type Played } from "./games.ts";
 
-/**
- * How long a state of a game that tends its states (`Game.tend`) may go unwritten before Leaf tends
- * it itself: long enough that one whose player's page is open, sending a command now and then, is
- * left to the page.
- */
 export const TEND_AFTER = 2 * 60_000;
 
-/** Whether a state stands still: would never go on by itself, however long. */
 export const standsStill = (held: Held, player: PlayerId, guest: boolean) =>
   !held.run(ctxOf({ playerId: player, guest }, Infinity, 0, 0, NOTHING_GIVEN), () => false);
 
-/**
- * Whether a state is Leaf's no more until it is written again: it stands still, and its postcard is
- * the one stored. One whose postcard is still to be written stays due until the batch that writes
- * it has it due as it then is, so that a write that fails is tried again.
- */
 export const rests = (held: Held, player: PlayerId, guest: boolean) =>
   standsStill(held, player, guest) && held.unposted() === null;
 
-/**
- * What a batch keeps of the state it leaves (`game`, opened from `held`, its text `text`), against
- * the text it came from (`before`): whether it changed, and if so where it stands and what it shows
- * newly won (of `given`); when it is next due a tend (never, standing still); and its postcard, when
- * that is to be written (`Held.post`, which takes it as stored).
- */
 export interface Left {
   readonly text: string;
   readonly changed: boolean;
@@ -58,18 +35,11 @@ export function left(
     changed,
     standing: changed ? game.standing() : null,
     won: changed ? game.awards().filter((id) => !given.awards.includes(id)) : [],
-    // A state that goes on by itself is Leaf's to tend once no page has kept it up for a while.
     dueAt: played.tends && !standsStill(held, player, guest) ? at + TEND_AFTER : null,
     postcard: held.post(changed),
   };
 }
 
-/**
- * A stored state to bring on to a moment (`at`), as Leaf's own tend does: its game, whose it is and
- * whether they were a guest when it was written, its text, the postcard stored with it,
- * whether it was stored due a tend, what its owner has won, and how much they may still earn (for the call
- * that keeps it). Only for a game that shows no doors: its postcards are none.
- */
 export interface TendAsked {
   readonly game: GameId;
   readonly player: PlayerId;
@@ -82,23 +52,11 @@ export interface TendAsked {
   readonly room: number;
 }
 
-/**
- * A stored state to bring a slice of the way to its moment (`TendAsked.at`): at most `ms` of work,
- * and at least one step. `id` names the catch-up it is a slice of: a worker keeps a catch-up's state
- * between its slices (`slicer`), and reads the text again only for one it does not hold as that text.
- */
 export interface SliceAsked extends TendAsked {
   readonly id: number;
   readonly ms: number;
 }
 
-/**
- * A slice done: a state that does not read (the play service says why and lets it be); one stored
- * due that rests (`rests`), due none until written again; one with nothing to write; or what keeping
- * it writes (`left`), with where it stood as it was given (`stood`), whether there is further to go,
- * the moment it is kept at (the asked moment once there, else the one it stands at, `Held.running`),
- * and how far it had run as the slice began and has run now (null for a game that does not say).
- */
 export type Sliced =
   | { readonly status: "unreadable" }
   | { readonly status: "rests" }
@@ -112,26 +70,17 @@ export type Sliced =
       readonly running: Running | null;
     } & Left);
 
-/** `more` for a slice of `ms` milliseconds: at least one step, the clock read once every 32 after it. */
 function within(ms: number): () => boolean {
   const until = performance.now() + ms;
   let steps = 0;
   return () => steps++ === 0 || (steps & 31) !== 0 || performance.now() < until;
 }
 
-/**
- * Brings a state a slice of the way on toward its moment and says what keeping it writes, in the
- * steps the play service takes for a tend on its own thread (running it on, and keeping it as a
- * batch of no commands keeps it). A slice short of the moment is kept at the moment it stands at, as
- * a tend to that moment would keep it: a state ends where it would however its running on is cut
- * up, and slices a game cannot say the moment of (`Held.running`) are not cut short.
- */
 export function sliceOf(played: Played, held: Held, asked: SliceAsked): Sliced {
   const { player, guest, at } = asked;
   if (asked.due && rests(held, player, guest)) return { status: "rests" };
   const stood = held.standing();
   const given: Given = { awards: asked.awards, postcards: NO_POSTCARDS };
-  // Running on is no call: it gets no dice, and nothing to pay.
   const running = ctxOf({ playerId: player, guest }, at, 0, 0, given);
   const from = held.running(at);
   const ran = held.run(running, () => false);
@@ -143,10 +92,8 @@ export function sliceOf(played: Played, held: Held, asked: SliceAsked): Sliced {
   return { status: "kept", stood, further, at: keptAt, from, running: held.running(at), ...kept };
 }
 
-/** How many catch-ups' states a worker keeps between their slices: the one kept longest ago is let go first. */
 const KEPT_STATES = 8;
 
-/** A worker's slices (`sliceOf`), each catch-up's state kept between them, read again only where it is not held as the text given. */
 export function slicer(playedOf: (game: GameId) => Played): (asked: SliceAsked) => Sliced {
   const kept = new Map<number, { readonly held: Held; readonly text: string }>();
   return (asked) => {

@@ -2,11 +2,6 @@ import { expect, test } from "bun:test";
 
 import { Glob } from "bun";
 
-/**
- * The routes' handlers answer with the values their endpoints declare, which the endpoints encode,
- * so a schema's checks and headers hold for every answer. A response made by hand goes past them,
- * and is for what is not JSON alone: these, each where it is made.
- */
 const TRANSPORT = [
   { file: "routes/people.ts", made: "uint8Array", why: "a skin is a picture" },
   { file: "routes/shared.ts", made: "stream", why: "server-sent events" },
@@ -28,7 +23,6 @@ test("the API's handlers make no response by hand but where it is not JSON alone
   const allowed = (one: { file: string; made: string }) =>
     TRANSPORT.some((transport) => transport.file === one.file && transport.made === one.made);
   expect(made.filter((one) => !allowed(one))).toEqual([]);
-  // Every allowance is still used, so the list only shrinks.
   expect(
     TRANSPORT.filter((transport) => !made.some((one) => one.file === transport.file && one.made === transport.made)),
   ).toEqual([]);

@@ -22,11 +22,6 @@ import { Allowances } from "../allowance.ts";
 import { PlayerNames } from "../game/names.ts";
 import { PlayerUuid } from "../wire.ts";
 
-/**
- * Adds `n` to a player's counter, for all time and for the UTC week of `now` (`utcWeekStart`, as the
- * weekly quests count it), as of `now`. A count from a week before the one the counter is on adds to
- * all time only. Written in the transaction of whatever it counts.
- */
 export const tally = (sql: SqlClient.SqlClient, playerId: PlayerId, stat: TallyStat, n: number, now: number) =>
   n <= 0
     ? Effect.void
@@ -44,20 +39,14 @@ export const tally = (sql: SqlClient.SqlClient, playerId: PlayerId, stat: TallyS
           at = max(at, excluded.at)
       `.pipe(Effect.asVoid);
 
-/**
- * The rows Leaf reads for a board (`playerId`, `value`, `at`: when they reached it), for the week
- * beginning at `week`, or for all time when it is null.
- */
 type Source = (
   sql: SqlClient.SqlClient,
   week: number | null,
 ) => Effect.Effect<ReadonlyArray<unknown>, SqlError.SqlError>;
 
-/** `column` from `week` on, or nothing for all time. */
 const since = (sql: SqlClient.SqlClient, column: string, week: number | null): Statement.Fragment[] =>
   week === null ? [] : [sql`${sql(column)} >= ${week}`];
 
-/** What the credit feed recorded (`activities`): raids, one raid, wars or defences counted, or season rating added up. */
 const activities =
   (of: {
     readonly kind?: "raid" | "war";
@@ -77,7 +66,6 @@ const activities =
     GROUP BY player_id
   `;
 
-/** Where each player's state stands in a game (`standings`): its score, or its tier. */
 const standing =
   (game: "works" | "raid", tier = false): Source =>
   (sql) => sql`
@@ -86,7 +74,6 @@ const standing =
     FROM standings WHERE game = ${game}
   `;
 
-/** One of Leaf's own counters, for all time or for the week. */
 const counter =
   (stat: TallyStat): Source =>
   (sql, week) =>
@@ -97,7 +84,6 @@ const counter =
           WHERE stat = ${stat} AND week = ${week} AND week_n > 0
         `;
 
-/** The camps stayed in, counted by whoever stayed (`visitor_id`) or whoever's camp it was (`owner_id`). */
 const stays =
   (by: "visitor_id" | "owner_id"): Source =>
   (sql, week) => sql`
@@ -105,10 +91,8 @@ const stays =
     FROM camp_visits WHERE ${sql.and(since(sql, "last_at", week))} GROUP BY 1
   `;
 
-/** The Leaf a player has earned: everything but the staff's grants, with reversals taking back. */
 const EARNED = EARN_SOURCES.filter((source) => source !== "staff");
 
-/** Each board's numbers, by its id in core (`TALLY_BOARDS`). */
 export const SOURCES: Readonly<Record<string, Source>> = {
   raids: activities({ kind: "raid" }),
   ...Object.fromEntries(RAID_KEYS.map((raid) => [`raid-${raid}`, activities({ kind: "raid", raid })])),
@@ -157,54 +141,36 @@ const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row));
 const Guest = Schema.Struct({ playerId: Schema.String, guest: Schema.BooleanFromBit });
 const decodeGuests = Schema.decodeUnknownEffect(Schema.Array(Guest));
 
-/** A place on a board and the score it is for. */
 export interface Place {
   readonly place: number;
   readonly score: number;
 }
 
-/** Somebody on a board, as the Tally shows them: named as the guild's news names them, "Someone" for one Leaf cannot name. */
 export interface Listed extends Place {
   readonly playerId: PlayerId;
   readonly name: string;
   readonly guest: boolean;
 }
 
-/** A board as the caller is shown it: the week it is of (null for all time), its top `TALLY_SHOWN`, and the caller's own place. */
 export interface Shown {
   readonly from: number | null;
   readonly top: readonly Listed[];
   readonly you: Place | null;
 }
 
-/** A board worked out: its top, and everybody's place on it. */
 interface Worked {
   readonly top: readonly Listed[];
   readonly places: ReadonlyMap<string, Place>;
 }
 
-/** How long a visitor's page may go without reading the camp they are in before their stay there is over. */
 const STAY_GAP_MS = 3 * STAY_MS;
-/** How many players' allowances for acts, and stays in camps, are held before those long over are let go. */
 const HELD = 1000;
 
-/**
- * The Tally: the counters Leaf keeps of what players do (`tallies`, written with `tally` by whatever
- * each counts) and the camps they stay in (`camp_visits`), and the boards worked out from those and
- * from what Leaf records otherwise (`SOURCES`). A board is worked out by one query the first time it
- * is asked for, and kept `TALLY_KEPT_MS`. An act in a live room counts at most once each
- * `ACT_EVERY_MS` for a player and a counter. A camp counts as stayed in once the visitor's page has
- * read it again `STAY_MS` after first reading it, with no other camp read between and no gap longer
- * than `STAY_GAP_MS`. A database failure is a defect.
- */
 export class Tallies extends Context.Service<
   Tallies,
   {
-    /** Somebody did something in a live room (one of `ACTS` in core). */
     readonly acted: (playerId: PlayerId, kind: string, arg: string, now: number) => Effect.Effect<void>;
-    /** `visitor`'s page read `owner`'s camp. */
     readonly visited: (visitor: PlayerId, owner: PlayerId, now: number) => Effect.Effect<void>;
-    /** A board for a span, as `caller` is shown it. */
     readonly board: (board: TallyBoard, period: Period, caller: PlayerId) => Effect.Effect<Shown>;
   }
 >()("leaf/Tallies") {
@@ -216,10 +182,8 @@ export class Tallies extends Context.Service<
       const acts = new Map(
         Object.entries(ACT_EVERY_MS).map(([stat, ms]) => [stat, new Allowances([{ rate: 1000 / ms, burst: 1 }], HELD)]),
       );
-      /** Each visitor's stay: whose camp, when their page first and last read it, and whether it has counted. */
       const camps = new Map<string, { owner: string; since: number; last: number; counted: boolean }>();
 
-      /** Works out a board, by its key: `<board>|<period>|<week>`. */
       const work = (key: string) =>
         Effect.gen(function* () {
           const [id = "", period = "", week = ""] = key.split("|");

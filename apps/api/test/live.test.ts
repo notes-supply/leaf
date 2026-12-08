@@ -31,7 +31,6 @@ const carol = playerId("10000000-0000-0000-0000-000000000003");
 const ORIGIN = "https://leaf.seqwawa.com";
 const LIVE = livePath("town");
 
-/** Where Leaf's test clock starts: Live's ticks and waits pass only as a test moves it on (`pass`). */
 const T0 = Date.UTC(2026, 10, 25, 12);
 const clock = { now: T0 };
 let backend: Backend;
@@ -39,11 +38,6 @@ let services: ReturnType<typeof testLeaf> | null = null;
 let server: Awaited<ReturnType<ReturnType<typeof testLeaf>["serve"]>> | null = null;
 const open: LiveClient[] = [];
 
-/**
- * Leaf on a free port, with Live tuned as the test needs: on its test clock, or (`hand`)
- * `clock.now` as the test sets it, with waits that really pass; and with every fiber
- * taking `stepsBeforeYield` steps of Effect's before the others have a turn, if given.
- */
 async function start(
   live: Partial<LiveTuning> = {},
   real: false | "hand" = false,
@@ -53,7 +47,6 @@ async function start(
     "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")),
     "bob-token": () => Response.json(sessionOf(bob, "Bob", "RECRUIT")),
     "carol-token": () => Response.json(sessionOf(carol, "Carol", null)),
-    // Alice signed in a second time, on another device.
     "alice-2-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")),
   });
   backend = fake.backend;
@@ -79,7 +72,6 @@ afterEach(async () => {
   services = null;
 });
 
-/** A player's game opening the live connection, as a browser on Leaf's page does by default. */
 async function connect(sent: Opening): Promise<LiveClient> {
   const client = await LiveClient.open(server?.origin ?? "", sent);
   open.push(client);
@@ -87,14 +79,10 @@ async function connect(sent: Opening): Promise<LiveClient> {
 }
 
 const census = () => services?.run(Live.use((live) => live.census));
-/** Whether the town's first room has `n` in it now. */
 const townHas = async (n: number) => (await census())?.rooms["town/1"] === n;
 
-/** Leaf's clock moved on, with whatever fell due meanwhile done up to its next wait. */
 const pass = (duration: Duration.Input) => services?.adjust(duration) ?? Promise.resolve();
-/** One of Live's ticks, at which each room sends what moved in it. */
 const tick = () => pass(TICK);
-/** Each client's ping answered (`LiveClient.settled`). */
 const settled = (...clients: LiveClient[]) => Promise.all(clients.map((client) => client.settled()));
 
 const codeOf = async (response: Response) =>
@@ -112,11 +100,6 @@ const at = (x: number, y: number, flags: number = Flag.Moving, jump = 0): Motion
   jump,
 });
 
-/**
- * Waits until Leaf has `connected` connections open, none by default: the last one's close, which
- * comes off the socket and has nothing to answer, is through. Looked for again each turn of the
- * event loop.
- */
 async function closedThrough(connected = 0, turns = 10_000): Promise<void> {
   if ((await census())?.connected === connected) return;
   if (turns === 0) throw new Error("a connection never closed");
@@ -124,7 +107,6 @@ async function closedThrough(connected = 0, turns = 10_000): Promise<void> {
   return closedThrough(connected, turns - 1);
 }
 
-/** Waits until `done()` says so, looked at again each turn of the event loop. */
 async function turnsUntil(done: () => boolean, turns = 10_000): Promise<void> {
   if (done()) return;
   if (turns === 0) throw new Error("it never came");
@@ -132,7 +114,6 @@ async function turnsUntil(done: () => boolean, turns = 10_000): Promise<void> {
   return turnsUntil(done, turns - 1);
 }
 
-/** `n` connections of Alice's, one after another, each dropping as the network drops it: openings that hand nothing over. */
 async function dropped(n: number): Promise<void> {
   for (let i = 0; i < n; i++) {
     // oxlint-disable-next-line no-await-in-loop -- one after another, each dropped before the next
@@ -145,7 +126,6 @@ async function dropped(n: number): Promise<void> {
   }
 }
 
-/** The answer to a request to open a live connection that is refused before it is upgraded. */
 async function refused(path: string, headers: Record<string, string>) {
   const response = await fetch(`${server?.origin ?? ""}${path}`, {
     headers: {
@@ -181,12 +161,10 @@ describe("opening a live connection", () => {
       400,
       "unsupported_version",
     ]);
-    // Version 1 had no jump count; nothing speaks it.
     expect(await refused(`${LIVE_PATH}?v=1&room=town`, { Authorization: "Bearer alice-token" })).toEqual([
       400,
       "unsupported_version",
     ]);
-    // A connection is into a room, one there is.
     expect(await refused(`${LIVE_PATH}?v=${LIVE_VERSION}`, { Authorization: "Bearer alice-token" })).toEqual([
       400,
       "unknown_room",
@@ -235,7 +213,6 @@ describe("opening a live connection", () => {
   it("keeps what a player owes after they have left, so that leaving refills nothing", async () => {
     await start({ graceMs: 50 });
     await dropped(10);
-    // Their grace over, and the tick after it.
     await pass(50);
     await tick();
 
@@ -245,21 +222,14 @@ describe("opening a live connection", () => {
     expect(await refused(LIVE, { Authorization: "Bearer alice-token" })).toEqual([429, "slow_down"]);
   });
 
-  // KIT-SERVER B2 and the Works since #157: going from the town to a game and back is one page of
-  // the player's closing its connection and the next opening one. Each spent an opening, and twenty
-  // in a hundred seconds ran out the allowance: a 429, "Reconnecting", and everybody gone.
   it("hands a player over between their own pages without spending their openings: twenty, five seconds apart", async () => {
     await start();
     const first = await connect(page("alice"));
     await first.welcome();
-    // To a game and back: the page going closes its connection, and then the next opens one; or
-    // the next opens first and takes over, as a frame put away goes a moment after. Each hop is
-    // five seconds after the last.
     const hop = async (tab: LiveClient, i: number): Promise<LiveClient> => {
       if (i === 20) return tab;
       if (i % 2 === 0) {
         tab.close();
-        // The close through, so that the next is no takeover.
         await closedThrough();
       }
       const next = await connect(page("alice"));
@@ -271,7 +241,6 @@ describe("opening a live connection", () => {
     const tab = await hop(first, 0);
     tab.drop();
     await closedThrough();
-    // The openings proper are all there: ten that hand nothing over, and only then a 429.
     await dropped(10);
     expect(await refused(LIVE, { Authorization: "Bearer alice-token" })).toEqual([429, "slow_down"]);
   });
@@ -280,7 +249,6 @@ describe("opening a live connection", () => {
     await start();
     let tab = await connect(page("alice"));
     await tab.welcome();
-    // One opening proper, then each next page taking over at once: ten as handoffs, nine as openings.
     for (let i = 0; i < 19; i++) {
       // oxlint-disable-next-line no-await-in-loop -- one page after another
       const next = await connect(page("alice"));
@@ -294,19 +262,16 @@ describe("opening a live connection", () => {
 
   it("charges an opening long after the page closed its connection, and one after a drop, as any other", async () => {
     await start();
-    // A page closing cleanly, and the next opening only after the few seconds a handoff has.
     const closing = async (left: number): Promise<void> => {
       if (left === 0) return;
       const tab = await connect(page("alice"));
       await tab.welcome();
       tab.close();
       await closedThrough();
-      // A little over six seconds: three openings refilled over the five.
       await pass("6100 millis");
       return closing(left - 1);
     };
     await closing(5);
-    // Five charged, and three refilled over the half minute moved: eight that drop, and the next is refused.
     await dropped(8);
     expect(await refused(LIVE, { Authorization: "Bearer alice-token" })).toEqual([429, "slow_down"]);
   });
@@ -357,13 +322,10 @@ describe("a live room", () => {
     const { you: bobsId } = await b.welcome();
 
     const seq = b.move(at(200, 120));
-    // Leaf has it (its answer to a ping sent after it has come), and one of its ticks goes by:
-    // counted in ticks, not in time, which a busy machine stretches.
     await settled(b);
     await tick();
     const seen = await a.snapshot((s) => s.entries.some((e) => e.id === bobsId));
 
-    // Their first move, and so a jump to everybody else.
     expect(seen.entries).toEqual([{ id: bobsId, seq, ...at(200, 120, Flag.Moving, 1) }]);
   });
 
@@ -378,7 +340,6 @@ describe("a live room", () => {
     const b = await connect(page("bob"));
     await b.welcome();
 
-    // Leaf counts the jumps everybody is shown: their first move is one.
     expect((await b.snapshot()).entries.map((e) => [e.id, e.x, e.y, e.jump])).toEqual([[you, 0, 352, 1]]);
   });
 
@@ -408,7 +369,6 @@ describe("a live room", () => {
 
     expect(await b.next("act")).toEqual({ t: "act", id: you, kind: "touch", arg: "post:174,100" });
     expect(await a.next("error")).toEqual({ t: "error", code: "bad_act" });
-    // Six at once, then three a second: after the post, five of eight sent together pass.
     for (let i = 0; i < 8; i++) a.send({ t: "act", kind: "touch", arg: `crab:${i + 1}` });
     await settled(a);
     await settled(b);
@@ -518,10 +478,7 @@ describe("a player, whatever their connection", () => {
     const { you } = await first.welcome();
     const second = await connect({ bearer: "alice-2-token" });
     await second.welcome();
-    // The first device's session is revoked; the second's is not.
     backend.sessions["alice-token"] = () => Response.json({ error: "unauthorized" }, { status: 401 });
-    // Past the minute a confirmed session is remembered: the second's is asked about again, and
-    // its answer heard by the time each page's ping is answered.
     const asked = backend.calls.length;
     await pass("61 seconds");
     expect(backend.calls.slice(asked)).toContain("/auth/web/me");
@@ -547,7 +504,6 @@ describe("a player, whatever their connection", () => {
     await closedThrough(1);
     await tick();
 
-    // They are seen to stop, not to go.
     const stopped = await b.snapshot((s) => s.entries.some((e) => e.id === you));
     expect(stopped.entries.find((e) => e.id === you)).toMatchObject({ x: 100, vx: 0, flags: 0 });
     const back = await connect(page("alice"));
@@ -559,7 +515,6 @@ describe("a player, whatever their connection", () => {
 
     expect(await b.next("left", (m) => m.id === you)).toEqual({ t: "left", id: you });
     expect(b.texts.filter((m) => m.t === "joined")).toEqual([]);
-    // Alice's record stays a while yet, for what she owes on opening connections; she is in no room.
     expect(await census()).toMatchObject({ connected: 1, rooms: { "town/1": 1 } });
   });
 
@@ -569,8 +524,6 @@ describe("a player, whatever their connection", () => {
     await a.welcome();
     a.drop();
     await closedThrough();
-    // The machine's clock is set back a minute, before the grace began, and stays there: the grace
-    // ends on its own time all the same.
     try {
       clock.now = T0 - 60_000;
       await until(async () => (await census())?.rooms["town/1"] === undefined, "her grace to end");
@@ -588,7 +541,6 @@ describe("a player, whatever their connection", () => {
     const a = await connect(page("alice"));
     const { you } = await a.welcome();
     backend.sessions["alice-token"] = () => Response.json({ error: "unauthorized" }, { status: 401 });
-    // A confirmed session is remembered for a minute; once that is up, it is asked about again.
     await pass(300);
     await settled(a);
     expect(a.closed).toBeNull();
@@ -609,7 +561,6 @@ interface Row {
   stay: number;
   guest: number;
 }
-/** Where each player is, or was last, as everybody else sees them: their newest visit, and whether they stay. */
 const rows = () =>
   services?.query<Row>(
     (sql) => sql`
@@ -619,10 +570,6 @@ const rows = () =>
       ORDER BY username
     `,
   ) ?? Promise.resolve([]);
-/**
- * Where each player is once that passes `which`: Live writes it on a fiber of its own, which nothing
- * answers for, so it is looked for again each turn of the event loop.
- */
 async function rowsWhen(which: (rows: readonly Row[]) => boolean, turns = 10_000): Promise<readonly Row[]> {
   const now = await rows();
   if (which(now)) return now;
@@ -630,11 +577,8 @@ async function rowsWhen(which: (rows: readonly Row[]) => boolean, turns = 10_000
   await new Promise((resolve) => setImmediate(resolve));
   return rowsWhen(which, turns - 1);
 }
-/** How long Live gathers changes to who is about before it tells the rooms. */
 const GATHER = 200;
-/** What a page was told of who is about that it has not taken yet: all of it, or a change. */
 const toldAbout = (c: LiveClient) => c.texts.filter((m) => m.t === "about" || m.t === "aboutChanged");
-/** A player's page saying where they are, as `PUT /v1/game/presence`. */
 const sayHere = (token: string, place: string, stay?: boolean) =>
   fetch(`${server?.origin ?? ""}/v1/game/presence`, {
     method: "PUT",
@@ -656,11 +600,9 @@ describe("where players are, from the room", () => {
     const written = await rowsWhen((r) => r.length === 2 && r.every((row) => row.place === "town"));
     expect(written.map((row) => [row.player_id, row.username, row.place, row.stay, row.guest])).toEqual([
       [alice, "Alice", "town", 0, 0],
-      // Never seen before: they stay, as a game that says nothing about it has them.
       [carol, "Carol", "town", 1, 1],
     ]);
     expect(written.every((row) => row.seen_at >= from)).toBe(true);
-    // Another page asking who is here hears them there, though neither page has said so.
     const heard: unknown = await (await sayHere("bob-token", "works")).json();
     expect(heard).toMatchObject({
       present: [
@@ -691,14 +633,12 @@ describe("where players are, from the room", () => {
     await rowsWhen((r) => r.length === 2);
     await pass("40 seconds");
     const left = T0 + 40_000;
-    // Alice's page leaves the room and closes; Bob's game says he has gone to the Works, then closes.
     a.send({ t: "leave" });
     a.close();
     expect((await sayHere("bob-token", "works")).status).toBe(200);
     b.close();
 
     const after = await rowsWhen((r) => (r[0]?.seen_at ?? 0) >= left);
-    // Both closes through, their grace over, and what that wrote written.
     await closedThrough();
     await pass(100);
     await tick();
@@ -746,8 +686,6 @@ describe("where players are, from the room", () => {
     a.texts.length = 0;
     const b = await connect(page("bob"));
     await b.welcome();
-    // Bob is given all of who is about as he comes in; Bob coming in is a change, and Alice hears of
-    // it, and so does Bob, once for the burst.
     await b.next("about");
     await rowsWhen((r) => r.length === 2);
     await pass(GATHER);
@@ -757,7 +695,6 @@ describe("where players are, from the room", () => {
     await settled(a, b);
     expect([...toldAbout(a), ...toldAbout(b)]).toEqual([]);
 
-    // Carol's game says she is at the Works: a change; saying it again is not.
     expect((await sayHere("carol-token", "works")).status).toBe(200);
     await pass(GATHER);
     await a.next("aboutChanged");
@@ -767,7 +704,6 @@ describe("where players are, from the room", () => {
     await settled(a);
     expect(toldAbout(a)).toEqual([]);
 
-    // Bob leaves the room: Leaf's list says so, and then Alice hears it.
     b.send({ t: "leave" });
     await rowsWhen((r) => r.some((row) => row.username === "Bob" && row.left_at !== null));
     const now: unknown = await (
@@ -791,7 +727,6 @@ describe("where players are, from the room", () => {
     expect((await now.welcome()).v).toBe(LIVE_VERSION);
     await rowsWhen((r) => r.length === 2);
     await pass(GATHER);
-    // The first lists told are all of them, to both, numbered.
     const first = await now.next("about");
     const firstWho = readWho(first.who);
     if (firstWho === null) throw new Error("not the lists");
@@ -816,13 +751,11 @@ describe("where players are, from the room", () => {
       expect(changed.v).toBe(made.v + 1);
       const next = applyAbout(made.who, changed);
       const heard = readWho(whole.who);
-      // Both made into lists, so that two that are not cannot pass for the same.
       if (next === null || heard === null) throw new Error("a change that did not fit, or not the lists");
       expect(next).toEqual(heard);
       expect(whole.v).toBe(changed.v);
       made = { v: changed.v, who: next };
     }
-    // Somebody coming in now is given the lists as they stand, numbered as the last change.
     const late = await connect(page("carol"));
     await late.welcome();
     const given = await late.next("about");
@@ -841,7 +774,6 @@ describe("where players are, from the room", () => {
     b.drop();
     await closedThrough(1);
     const before = await aboutFramesSent();
-    // Carol's game says she is at the Works: Alice is told, and Bob, waiting out his grace, is not.
     expect((await sayHere("carol-token", "works")).status).toBe(200);
     await pass(GATHER);
     await a.next("aboutChanged");
@@ -856,18 +788,15 @@ describe("where players are, from the room", () => {
     await rowsWhen((r) => r.length === 1);
     await pass(GATHER);
     const told = readWho((await a.next("about")).who);
-    // Carol's game says she is at the Works, and the page misses what changed.
     expect((await sayHere("carol-token", "works")).status).toBe(200);
     await pass(GATHER);
     const missed = await a.next("aboutChanged");
     a.send({ t: "about" });
     const given = await a.next("about");
 
-    // All of the lists as they are now, numbered as the change it missed.
     const now = told === null ? null : applyAbout(told, missed);
     expect(now?.present.map((r) => r.id)).toHaveLength(2);
     expect([given.v, readWho(given.who)]).toEqual([missed.v, now]);
-    // Out of every room, nothing is given.
     a.send({ t: "leave" });
     a.send({ t: "about" });
     await settled(a);
@@ -886,7 +815,6 @@ describe("where players are, from the room", () => {
     await settled(a, b);
     a.texts.length = 0;
 
-    // Bob has done nothing Leaf heard of yet: away. His first move somewhere brings him back.
     b.move(at(110, 100));
     await settled(b);
     await pass(GATHER);
@@ -938,7 +866,6 @@ describe("opening a connection", () => {
     const alicesIdentity = { ...signedInAs(alice), username: "Alice", guildRank: "CAPTAIN", admin: false, asker };
     const bobsIdentity = { ...signedInAs(bob), username: "Bob", guildRank: "RECRUIT", admin: false, asker };
     const opening = await Effect.runPromise(Deferred.make<Socket.Socket, Error>());
-    // Alice's socket is slow to open: past the time her open's charge refills.
     const pending = services?.run(
       Effect.scoped(Live.use((live) => live.open(alicesIdentity, "town", Deferred.await(opening), sessionOk))).pipe(
         Effect.exit,
@@ -948,7 +875,6 @@ describe("opening a connection", () => {
     await pass("60 seconds");
 
     expect(await census()).toMatchObject({ players: 1, connected: 0 });
-    // Her place is held: nobody else gets it meanwhile.
     expect(
       await services?.run(
         Effect.scoped(Live.use((live) => live.open(bobsIdentity, "town", Deferred.await(opening), sessionOk))),
@@ -957,7 +883,6 @@ describe("opening a connection", () => {
 
     await Effect.runPromise(Deferred.fail(opening, new Error("never opened")));
     await pending;
-    // Nothing is left of her: she is forgotten within the second.
     await pass("1 second");
     const counted4 = await census();
     expect(counted4).toMatchObject({ players: 0, connected: 0 });
@@ -971,7 +896,6 @@ describe("opening a connection", () => {
     const first = await connect(page("alice"));
     const { you } = await first.welcome();
     await b.next("joined");
-    // Alice is a recruit now, as her second device's session says.
     backend.sessions["alice-2-token"] = () => Response.json(sessionOf(alice, "Alice", "RECRUIT"));
     const second = await connect({ bearer: "alice-2-token" });
     const again = await second.welcome();
@@ -1004,7 +928,6 @@ describe("what a connection may send", () => {
     const b = await connect(page("bob"));
     await a.welcome();
     const { you } = await b.welcome();
-    // Sixty at once: the first burst of forty is taken, the rest dropped.
     for (let seq = 1; seq <= 60; seq++) b.sendRaw(encodeMove(seq, at(seq, 10)));
     await settled(b);
     await tick();
@@ -1024,7 +947,6 @@ describe("what a connection may send", () => {
   });
 });
 
-/** A socket standing in for Bun's, writing down what Leaf writes to it. It is never read. */
 function standInSocket(written: unknown[]): Socket.Socket {
   return Socket.make({
     reader: Effect.succeed({ pull: Effect.never, upgrade: () => Effect.void }),
@@ -1035,7 +957,6 @@ function standInSocket(written: unknown[]): Socket.Socket {
   });
 }
 
-/** A player who signed in with the Minecraft account of their own id, and no Discord account Leaf heard of. */
 function signedInAs(id: typeof alice) {
   return {
     playerId: id,
@@ -1056,22 +977,14 @@ const alicesIdentity = {
 };
 const signedIn = Effect.succeed(true);
 
-/** How many frames of who is about Leaf has counted as sent (`leaf_live_frames_sent_total`). */
 async function aboutFramesSent(): Promise<number> {
   const text = (await services?.metrics()) ?? "";
   return Number(/^leaf_live_frames_sent_total\{kind="about"\} (\S+)$/m.exec(text)?.[1] ?? 0);
 }
 
-/** Somebody signed in, as Alice is but for who they are. */
 const someone = (id: typeof alice, username: string) => ({ ...alicesIdentity, playerId: id, username });
 
-/** A socket's reader's end, as when the page has closed it. */
 const ENDED = "ended";
-/**
- * A socket standing in for Bun's, for a test that drives it: what the page sends comes from
- * `incoming` (`ENDED`, and the socket is closed), and what Leaf writes is kept in `written`. A close
- * Leaf writes ends it, as Bun's does, and is told to `closing`.
- */
 function drivenSocket(
   incoming: Queue.Queue<string | Uint8Array>,
   written: (string | Uint8Array)[],
@@ -1098,17 +1011,9 @@ function drivenSocket(
   });
 }
 
-/** The sweep's turns: a check and its act split by any of the first this many turns of other fibers is found. */
 const TURNS = 40;
 
-/**
- * A race run once for each number of turns, from none to `TURNS`, that its other side waits (`k`),
- * on a Leaf whose fibers each take one, and then two, of Effect's steps before letting the others
- * have a turn: where Effect may let another fiber run falls on a different step for each, so
- * whichever step of one side the other's act falls between, some run finds it. Each run is a test
- * of its own, on a Leaf of its own: one test of all 82 runs took 8 s on a quiet machine and over 20
- * on a busy one, and a test's time is for one run's work.
- */
+// A race run once for each number of turns, from none to `TURNS`, that its other side waits (`k`), on a Leaf whose fibers each take one, and then two, of Effect's steps before letting the others have a turn: where Effect may let another fiber run falls on a different step for each, so whichever step of one side the other's act falls between, some run finds it.
 function everyTurn(name: string, race: (k: number) => Promise<void>, live: Partial<LiveTuning> = {}): void {
   const runs = Array.from({ length: 2 * TURNS + 2 }, (_, run) => [run % (TURNS + 1), run <= TURNS ? 1 : 2] as const);
   it.each(runs)(`${name} (its other side %d turns on, %d of Effect's steps at a time)`, async (k, steps) => {
@@ -1117,7 +1022,6 @@ function everyTurn(name: string, race: (k: number) => Promise<void>, live: Parti
   });
 }
 
-/** Exactly `k` turns of other fibers (none for 0), and then `effect`. */
 const after = <A, E, R>(k: number, effect: Effect.Effect<A, E, R>) =>
   Effect.andThen(
     Effect.gen(function* () {
@@ -1135,8 +1039,6 @@ describe("one step that nothing comes between", () => {
       const oldIn = await Effect.runPromise(Queue.unbounded<string | Uint8Array>());
       const oldOut: (string | Uint8Array)[] = [];
       const go = await Effect.runPromise(Deferred.make<void>());
-      // Her old connection's session has ended, as Leaf finds when it asks: from then it closes,
-      // and her new connection's socket opens `k` turns on.
       const ended = Effect.sync(() => {
         void Effect.runFork(after(k, Deferred.succeed(go, undefined)));
         return false;
@@ -1152,12 +1054,10 @@ describe("one step that nothing comes between", () => {
       void services?.run(Effect.scoped(live.open(alicesIdentity, "town", newSocket, signedIn))).catch(() => undefined);
       await pass(100);
       await turnsUntil(() => newOut.length > 0);
-      // Her old connection has closed, as it does once Leaf finds its session ended.
       await oldClosed;
 
       const now = await census();
       expect([k, now?.rooms, now?.connected]).toEqual([k, { "town/1": 1 }, 1]);
-      // And she can move there: her move comes back in the room's next snapshot.
       Queue.offerUnsafe(newIn, encodeMove(1, at(100, 100)));
       await tick();
       await turnsUntil(() => newOut.some((w) => typeof w !== "string"));
@@ -1172,7 +1072,6 @@ describe("one step that nothing comes between", () => {
       if (!live) throw new Error("no Live");
       const opening = (who: ReturnType<typeof someone>, turns: number) =>
         services?.run(Effect.scoped(after(turns, live.open(who, "town", Effect.succeed(standInSocket([])), signedIn))));
-      // The two let in are served until the test's Leaf stops; the one turned away answers at once.
       const answers: string[] = [];
       const turns = { Alice: 0, Bob: k, Carol: 0 };
       for (const [username, id] of [
@@ -1205,8 +1104,6 @@ describe("a room's snapshot", () => {
     const carols: (string | Uint8Array)[] = [];
     const bobs: (string | Uint8Array)[] = [];
     const alices: (string | Uint8Array)[] = [];
-    // Carol is the first the snapshot goes to, and her socket takes a while over it: meanwhile Bob
-    // leaves the room, and Alice, still to be told, hears that he has.
     let paused = false;
     const carolsSocket = Socket.make({
       reader: Effect.succeed({
@@ -1245,7 +1142,6 @@ describe("a room's snapshot", () => {
     const welcome = readToClient(String(alices[0]));
     const idOf = (name: string) =>
       welcome?.t === "welcome" ? welcome.roster.find((m) => m.name === name)?.id : undefined;
-    // Carol and Bob walk; the tick's snapshot is made with both, for all three.
     Queue.offerUnsafe(carolIn, encodeMove(1, at(100, 100)));
     Queue.offerUnsafe(bobIn, encodeMove(1, at(200, 100)));
     await turnsUntil(() => false, 50).catch(() => undefined);
@@ -1257,7 +1153,6 @@ describe("a room's snapshot", () => {
     );
     const left = said.indexOf("left");
     expect(left).toBeGreaterThan(0);
-    // After Bob's leaving, Alice is told Carol's move, and nothing of Bob's.
     expect(said.slice(left + 1).filter(Array.isArray)).toEqual([[idOf("Carol")]]);
   });
 
@@ -1276,8 +1171,6 @@ describe("a room's snapshot", () => {
     const bobs: (string | Uint8Array)[] = [];
     const alices: (string | Uint8Array)[] = [];
     const welcomes = () => alices.filter((w) => typeof w === "string" && readToClient(w)?.t === "welcome").length;
-    // Carol is the first the snapshot goes to, and her socket takes a while over it: meanwhile Bob
-    // walks on, and Alice's page asks for the town again, which greets her there again.
     let paused = false;
     const carolsSocket = Socket.make({
       reader: Effect.succeed({
@@ -1310,7 +1203,6 @@ describe("a room's snapshot", () => {
     await turnsUntil(() => alices.length > 0);
     const welcome = readToClient(String(alices[0]));
     const bobsId = welcome?.t === "welcome" ? welcome.roster.find((m) => m.name === "Bob")?.id : undefined;
-    // Carol and Bob walk; the tick's snapshot is made with Bob at 200, for all three.
     Queue.offerUnsafe(carolIn, encodeMove(1, at(100, 100)));
     Queue.offerUnsafe(bobIn, encodeMove(1, at(200, 100)));
     await turnsUntil(() => false, 50).catch(() => undefined);
@@ -1318,7 +1210,6 @@ describe("a room's snapshot", () => {
     await turnsUntil(() => carols.some((w) => typeof w !== "string"));
     await turnsUntil(() => false, 50).catch(() => undefined);
 
-    // From her second welcome on, Alice is shown Bob where he is now, and never where he was before it.
     const again = alices.findIndex((w, i) => i > 0 && typeof w === "string" && readToClient(w)?.t === "welcome");
     const bobAt = alices
       .slice(again)
@@ -1335,14 +1226,11 @@ describe("a room's snapshot", () => {
     const live = await services?.run(Live.use((service) => Effect.succeed(service)));
     if (!live) throw new Error("no Live");
     const campWelcomed = () => written.some((w) => typeof w === "string" && w.includes(`"${campRoom(alice)}/1"`));
-    // Other fibers have their turns while this one waits, until the camp's welcome is written, or 200 turns.
     const meanwhile = Effect.repeat(Effect.andThen(Effect.yieldNow, Effect.sync(campWelcomed)), {
       until: (done) => done,
       schedule: Schedule.recurs(200),
     });
     let slow = true;
-    // Alice's socket: what she sends comes from `incoming`; the first snapshot it is written takes
-    // a while, and her page goes to her camp meanwhile, as a page may at any moment.
     const socket = Socket.make({
       reader: Effect.succeed({ pull: Queue.takeAll(incoming), upgrade: () => Effect.void }),
       writer: Effect.succeed({
@@ -1360,11 +1248,9 @@ describe("a room's snapshot", () => {
         writeAll: (chunks) => Effect.sync(() => void written.push(...chunks)),
       }),
     });
-    // Served until the test's Leaf stops, which ends it.
     void services
       ?.run(Effect.scoped(live.open(alicesIdentity, "town", Effect.succeed(socket), signedIn)))
       .catch(() => undefined);
-    // In the town, and walking.
     await turnsUntil(() => written.some((w) => typeof w === "string" && w.includes('"town/1"')));
     Queue.offerUnsafe(incoming, encodeMove(1, at(100, 100)));
     await tick();
@@ -1388,12 +1274,10 @@ describe("an open interrupted while its socket opens", () => {
         const fiber = yield* Effect.forkChild(
           Effect.scoped(live.open(alicesIdentity, "town", Deferred.await(opening), signedIn)),
         );
-        // Opening, waiting for its socket.
         yield* Effect.yieldNow;
         yield* Fiber.interrupt(fiber);
       }),
     );
-    // Long enough for her open's charge to refill, and nothing left of her.
     await pass("60 seconds");
 
     expect(await census()).toEqual({ players: 0, connected: 0, rooms: {} });
@@ -1405,7 +1289,6 @@ describe("when Leaf stops", () => {
     await start();
     const live = await services?.run(Live.use((service) => Effect.succeed(service)));
     if (!live) throw new Error("no Live");
-    // A socket that takes every frame but its close, which it never finishes writing.
     const stuck = Socket.make({
       reader: Effect.succeed({ pull: Effect.never, upgrade: () => Effect.void }),
       writer: Effect.succeed({
@@ -1417,7 +1300,6 @@ describe("when Leaf stops", () => {
       void services
         ?.run(Effect.scoped(live.open(who, "town", Effect.succeed(socket), signedIn)))
         .catch(() => undefined);
-    // Alice's connection first, then Bob's: one after another, Bob's close would wait on hers for ever.
     serve(alicesIdentity, stuck);
     await closedThrough(1);
     const bobs: unknown[] = [];
@@ -1450,7 +1332,6 @@ describe("when Leaf stops", () => {
         const slow = yield* Effect.forkChild(
           Effect.scoped(live.open(alicesIdentity, "town", Deferred.await(opening), signedIn)),
         );
-        // Opening, waiting for its socket.
         yield* Effect.yieldNow;
         yield* live.farewell;
         const late = yield* Effect.scoped(

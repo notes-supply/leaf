@@ -9,15 +9,11 @@ import { Logins } from "../src/players/logins.ts";
 import { DiscordId } from "../src/wire.ts";
 import { discordOf, fakeBackend, feed, raid, sessionOf, testLeaf } from "./support.ts";
 
-/** Wednesday 25 November 2026, 12:00 UTC. */
 const T0 = Date.UTC(2026, 10, 25, 12);
 const MINUTE = 60_000;
-/** The internal token the test Leaf is set up with (`testConfig`). */
 const TOKEN = "internal-token";
 
-/** A player who first came with Discord alone: an id that is no Minecraft account's. */
 const nuss = playerId("6e3a1c2e-7f00-4c4a-9d8e-1f2b3c4d5e6f");
-/** The Minecraft account Nuss linked later, which earned in the guild before he did. */
 const nussAccount = minecraftId("b0b0b0b0-0000-4000-8000-000000000187");
 const alice = playerId("00000000-0000-4000-8000-00000000000a");
 const aliceAccount = minecraftId(alice);
@@ -31,7 +27,6 @@ beforeEach(() => {
 });
 afterEach(() => leafs.dispose());
 
-/** Links a Minecraft account to a player as linking will: a row in `logins`. */
 const link = (account: string, player: string) =>
   leafs.query(
     (sql) => sql`
@@ -137,7 +132,6 @@ describe("what the guild pays a Minecraft account", () => {
 describe("a Sequoia session", () => {
   it("on an alternate account, as the mod's may be, leaves whom the Discord account signs in as alone", async () => {
     const alt = playerId("00000000-0000-4000-8000-0000000000a2");
-    // Alice's own Discord account, in the mod on her alternate.
     backend.backend.sessions["alt-token"] = () =>
       Response.json({ ...sessionOf(alt, "AliceAlt"), discord_id: discordOf(alice), primary_account: false });
     const app = leafs.app();

@@ -2,22 +2,16 @@ import type { MinecraftId } from "@sequoia-leaf/core";
 import { Context, Duration, Effect, Layer, Option, Schema, Stream } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
-/** How long one request to Mojang may take, from asking to the last byte. */
 const TIMEOUT = Duration.seconds(5);
 
-/** The largest skin sheet Leaf takes. A real one, 64 by 64 pixels, is a few kilobytes. */
 export const MAX_SKIN_BYTES = 64 * 1024;
 
 const SESSION_SERVER = "https://sessionserver.mojang.com";
 
-/** Mojang could not be asked, or answered with something that is not what was asked for. */
 export class MojangError extends Schema.TaggedError<MojangError>()("MojangError", { message: Schema.String }) {}
 
-/** A player as Mojang's session server describes them. */
 export interface MojangProfile {
-  /** Their Minecraft name now. */
   readonly name: string;
-  /** The address of their skin sheet, as Mojang wrote it, or undefined when they wear a default skin. */
   readonly skin: string | undefined;
 }
 
@@ -28,7 +22,6 @@ const Profile = Schema.Struct({
 
 const failed = (error: { readonly message: string }) => new MojangError({ message: error.message });
 
-/** The `textures` property of a profile: base64 of JSON that names the skin's address. */
 const Textures = Schema.StringFromBase64.pipe(
   Schema.decodeTo(
     Schema.fromJsonString(
@@ -37,20 +30,13 @@ const Textures = Schema.StringFromBase64.pipe(
   ),
 );
 
-/**
- * Mojang, which knows every player's name and skin. Leaf asks it only for
- * the game, and keeps what it answers (see `Skins` and `PlayerNames`).
- */
 export class Mojang extends Context.Service<
   Mojang,
   {
-    /** A Minecraft account's profile, or none when Mojang knows no such account. */
     readonly profile: (account: MinecraftId) => Effect.Effect<Option.Option<MojangProfile>, MojangError>;
-    /** The bytes at a skin address Leaf has checked, failing past `MAX_SKIN_BYTES`. */
     readonly texture: (address: URL) => Effect.Effect<Uint8Array, MojangError>;
   }
 >()("leaf/Mojang") {
-  /** Mojang itself, over the network. */
   static readonly layer = Layer.effect(
     Mojang,
     Effect.gen(function* () {
@@ -59,7 +45,6 @@ export class Mojang extends Context.Service<
         profile: (account) =>
           client.get(`${SESSION_SERVER}/session/minecraft/profile/${account.replaceAll("-", "")}`).pipe(
             Effect.flatMap((response) =>
-              // Mojang answers a UUID that is no one's with no content.
               response.status === 204 || response.status === 404
                 ? Effect.succeedNone
                 : HttpClientResponse.filterStatusOk(response).pipe(
@@ -93,7 +78,6 @@ const readProfile = (profile: typeof Profile.Type) => {
   );
 };
 
-/** The whole of a body, failing as soon as it passes `limit` bytes rather than reading the rest. */
 const readAtMost = <E>(body: Stream.Stream<Uint8Array, E>, limit: number) =>
   Stream.suspend(() => {
     let total = 0;

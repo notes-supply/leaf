@@ -35,7 +35,6 @@ describe("who is about, as Live tells it", () => {
   it("tells all of it, numbered, whenever saying what changed would be longer", () => {
     const told = new AboutTold();
     told.next(who("t1", [row("a"), row("b")]));
-    // Everybody different: what changed is longer than all of it.
     const all = told.next(who("t2", [row("x"), row("y")]));
     expect(all.changed).toBe(all.whole);
     expect(readToClient(all.changed)).toMatchObject({ t: "about", v: 2 });

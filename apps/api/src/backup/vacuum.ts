@@ -1,9 +1,4 @@
-/**
- * Copies a database to a new file, consistent as of one moment, in a process of its own, so that
- * the copy never holds Leaf's thread: `bun vacuum.ts <database> <into>`. It reads the database as
- * any other reader would, beside Leaf writing it, and writes nothing to it. It exits 0 once the
- * copy is complete, and otherwise not, saying why.
- */
+// A process of its own, so that the copy never holds Leaf's thread.
 import { BunRuntime } from "@effect/platform-bun";
 import { SqliteClient } from "@effect/sql-sqlite-bun";
 import { Effect } from "effect";
