@@ -17,7 +17,6 @@ import {
   type Ground,
   GROUNDS,
   HEIGHT_STEP,
-  ODD_WIDTH,
   type Piece,
   pieceLength,
   reach,
@@ -1475,20 +1474,12 @@ const edges: Edge[] = ways.flatMap((w) => {
   });
 });
 
-// Each way is painted on the centre line the graph publishes (`edges`), a tile road where its middle and the tile
-// across the line from it both lie within half the wider of `WIDTH` and `ODD_WIDTH` of the line: the paint centred on
-// it, `WIDTH` tiles across, or `ODD_WIDTH` where whole tiles cannot be centred. A stretch ends square, at a gate, and
-// where ways meet, a round as wide as the narrower paint fills the corner.
-const PAINT_STEP = 0.25;
-/** Kept inside half the width, so a line passing exactly through a row of tiles' middles never paints both rows beside it. */
-const PAINT_EDGE = 1 / 64;
-const NEXT: readonly XY[] = [
-  [0, 0],
-  [1, 0],
-  [-1, 0],
-  [0, 1],
-  [0, -1],
-];
+// Each way is painted on the centre line the graph publishes (`edges`): in every column it crosses, the `WIDTH` tiles
+// whose middles lie nearest its line (in every row, where it runs nearer north and south), so a way is one width all
+// along, centred within half a tile. A stretch ends square, at a gate; where ways meet, a round fills the corner.
+const PAINT_STEP = 0.1;
+/** |cos| − |sin| of a heading within which (about 3° of the diagonal) a way is painted by columns and rows both. */
+const DIAGONAL_BAND = Math.SQRT2 * Math.sin((3 * Math.PI) / 180);
 const pave = (x: number, y: number): void => {
   const was = kindAt(x, y);
   if (was !== G("road")) put(x, y, G("road"), was === G("water") || was === G("shallows") ? 1 : 0);
@@ -1496,31 +1487,41 @@ const pave = (x: number, y: number): void => {
 const meets = new Map<number, number>();
 for (const e of edges) for (const n of [e.a, e.b]) meets.set(n, (meets.get(n) ?? 0) + 1);
 for (const e of edges) {
-  const half = Math.max(WIDTH[e.kind], ODD_WIDTH[e.kind]) / 2 - PAINT_EDGE;
+  const wide = WIDTH[e.kind];
   const length = edgeLength(e);
+  // Each column (or row) the way crosses, painted once for each time it crosses, from the point nearest where the line
+  // crosses its middle; within a few degrees of the diagonal by columns and rows both, so a bend crossing it has no seam.
+  const runs = [true, false].map((flat) => ({ flat, c: NaN, best: Infinity, first: 0 }));
+  const flush = (r: (typeof runs)[number]): void => {
+    if (r.best <= PAINT_STEP / 2 + 1e-9)
+      for (let k = r.first; k < r.first + wide; k++)
+        if (r.flat) pave(r.c, k);
+        else pave(k, r.c);
+    [r.c, r.best] = [NaN, Infinity];
+  };
   for (let k = 0; k <= Math.ceil(length / PAINT_STEP); k++) {
     const p = along(e, Math.min(k * PAINT_STEP, length));
     const [tx, ty] = [Math.cos(p.heading), Math.sin(p.heading)];
-    const across = (x: number, y: number): number => (y - p.y) * tx - (x - p.x) * ty;
-    for (let y = Math.floor(p.y - half); y <= p.y + half; y++)
-      for (let x = Math.floor(p.x - half); x <= p.x + half; x++) {
-        const d = across(x + 0.5, y + 0.5);
-        if (Math.abs(d) >= half || Math.abs((x + 0.5 - p.x) * tx + (y + 0.5 - p.y) * ty) > PAINT_STEP) continue;
-        // Across the line: of the tile under the mirrored point and its four neighbours, the one as far across as
-        // this (on a slant the rows of tiles alternate along the way, so the tile under the point can be a row out).
-        const [mx, my] = [Math.floor(x + 0.5 + 2 * d * ty), Math.floor(y + 0.5 - 2 * d * tx)];
-        const mirror = NEXT.map(([i, j]) => across(mx + i + 0.5, my + j + 0.5)).reduce((m, o) =>
-          Math.abs(o + d) < Math.abs(m + d) ? o : m,
-        );
-        if (Math.abs(mirror) < half) pave(x, y);
+    const lean = Math.abs(tx) - Math.abs(ty);
+    for (const r of runs) {
+      if (r.flat ? lean < -DIAGONAL_BAND : lean > DIAGONAL_BAND) {
+        flush(r);
+        continue;
       }
+      const [c, at, t, u] = r.flat ? [Math.floor(p.x), p.x, tx, ty] : [Math.floor(p.y), p.y, ty, tx];
+      if (c !== r.c) flush(r);
+      const off = Math.abs((c + 0.5 - at) / t);
+      if (off < r.best)
+        [r.c, r.best, r.first] = [c, off, Math.floor((r.flat ? p.y : p.x) + ((c + 0.5 - at) * u) / t - wide / 2 + 0.5)];
+    }
   }
+  for (const r of runs) flush(r);
   for (const n of [e.a, e.b]) {
     const at = nodes[n] ?? O;
     if ((meets.get(n) ?? 0) > 1)
-      for (let y = Math.floor(at[1] - half); y <= at[1] + half; y++)
-        for (let x = Math.floor(at[0] - half); x <= at[0] + half; x++)
-          if (Math.hypot(x + 0.5 - at[0], y + 0.5 - at[1]) < half - 0.5) pave(x, y);
+      for (let y = Math.floor(at[1] - wide / 2); y <= at[1] + wide / 2; y++)
+        for (let x = Math.floor(at[0] - wide / 2); x <= at[0] + wide / 2; x++)
+          if (Math.hypot(x + 0.5 - at[0], y + 0.5 - at[1]) < wide / 2 - 0.5) pave(x, y);
   }
 }
 
