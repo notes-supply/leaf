@@ -195,6 +195,25 @@ describe("a catch-up in slices", () => {
     await leaf.dispose();
   }, 120_000);
 
+  it("counts each slice on its own (its wait for a turn, its run), and the catch-up as one job", async () => {
+    const { clock, leaf, slices } = leafWith({ sliceMs: 5 });
+    await keep(leaf, alice, kept(staged("large")));
+    clock.now = T0 + 8 * HOUR;
+    await sweep(leaf);
+    const text = await leaf.metrics();
+    const count = (name: string, phase: string): number =>
+      Number(
+        new RegExp(`^${name}_count\\{game="works",kind="tend",phase="${phase}"\\} (\\d+)$`, "m").exec(text)?.[1] ?? -1,
+      );
+    expect(slices.length).toBeGreaterThan(10);
+    expect([count("leaf_play_slice_seconds", "queue"), count("leaf_play_slice_seconds", "simulation")]).toEqual([
+      slices.length,
+      slices.length,
+    ]);
+    expect(count("leaf_play_job_seconds", "simulation")).toBe(1);
+    await leaf.dispose();
+  }, 120_000);
+
   it("tells a page reading through a 24-hour catch-up how far along it is, done only rising, until it opens", async () => {
     const { clock, leaf } = leafWith({ sliceMs: 2, answerMs: 20 });
     // A yard that runs a day while its owner is away.
