@@ -13,7 +13,15 @@ import { PlayerUuid } from "../wire.ts";
 export type Claimed =
   { readonly is: "held"; readonly site: number } | { readonly is: "taken" | "no_such_site" | "outpost" };
 
-const Claim = Schema.Struct({ site: Schema.Int, playerId: PlayerUuid });
+const Claim = Schema.Struct({ site: Schema.Int, playerId: PlayerUuid, rev: Schema.Int });
+/** The yard on a held site as stored: its `rev` and text, or none (0 and null) for a holder who has no Works yard yet. */
+const Kept = Schema.Struct({ playerId: PlayerUuid, rev: Schema.Int, state: Schema.NullOr(Schema.String) });
+
+/** A held site's yard as kept, or why there is none. */
+export type Standing =
+  | { readonly is: "no_such_site" }
+  | { readonly is: "not_held" }
+  | { readonly is: "held"; readonly playerId: PlayerId; readonly rev: number; readonly state: string | null };
 const Held = Schema.Struct({ site: Schema.Int });
 
 /** Where world.json is: the world package's, unless a test gives another. */
@@ -33,8 +41,10 @@ const worldSites = (file: string): ReadonlyMap<number, Site["kind"]> =>
 export class WorldClaims extends Context.Service<
   WorldClaims,
   {
-    /** Every claim, by site. */
+    /** Every claim, by site, with its holder's Works `rev` (0 for none yet). */
     readonly all: Effect.Effect<readonly (typeof Claim.Type)[]>;
+    /** The yard of whoever holds `site`, as stored: a read, never a write. */
+    readonly yard: (site: number) => Effect.Effect<Standing>;
     /** Takes `site` for a player who holds none, or moves theirs to it. */
     readonly claim: (player: PlayerId, site: number, now: number) => Effect.Effect<Claimed>;
     /** Gives up the player's site, if they hold one. */
@@ -50,8 +60,21 @@ export class WorldClaims extends Context.Service<
       const all = SqlSchema.findAll({
         Request: Schema.Void,
         Result: Claim,
-        execute: () => sql`SELECT site, player_id AS playerId FROM world_homes ORDER BY site`,
+        execute: () => sql`
+          SELECT h.site, h.player_id AS playerId, coalesce(s.rev, 0) AS rev
+          FROM world_homes h LEFT JOIN play_state s ON s.player_id = h.player_id AND s.game = 'works'
+          ORDER BY h.site
+        `,
       })(undefined).pipe(Effect.orDie);
+      const keptOn = SqlSchema.findOneOption({
+        Request: Schema.Int,
+        Result: Kept,
+        execute: (site) => sql`
+          SELECT h.player_id AS playerId, coalesce(s.rev, 0) AS rev, s.state
+          FROM world_homes h LEFT JOIN play_state s ON s.player_id = h.player_id AND s.game = 'works'
+          WHERE h.site = ${site}
+        `,
+      });
       const heldBy = SqlSchema.findOneOption({
         Request: Schema.String,
         Result: Held,
@@ -79,6 +102,18 @@ export class WorldClaims extends Context.Service<
           return kind === "home" ? write(player, site, now) : Effect.succeed({ is: "outpost" });
         },
         giveUp: (player) => sql`DELETE FROM world_homes WHERE player_id = ${player}`.pipe(Effect.asVoid, Effect.orDie),
+        yard: (site) =>
+          sites.has(site)
+            ? keptOn(site).pipe(
+                Effect.map(
+                  Option.match({
+                    onNone: (): Standing => ({ is: "not_held" }),
+                    onSome: (k): Standing => ({ is: "held", ...k }),
+                  }),
+                ),
+                Effect.orDie,
+              )
+            : Effect.succeed({ is: "no_such_site" }),
       });
     }),
   );

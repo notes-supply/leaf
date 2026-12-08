@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { minecraftId, type PlayerId, playerId } from "@sequoia-leaf/core";
+import { FACTORY } from "@sequoia-leaf/factory";
+import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
 import { Effect, Schema } from "effect";
 
@@ -38,11 +40,16 @@ function open(config: Partial<Settings> = { worldOpen: true }, worldFile?: strin
   const leaf = testLeaf(clock, fetcher, config, worldFile === undefined ? {} : { worldFile });
   const app = leaf.app();
   leaves.push(leaf, app);
-  const send = (method: string, path: string, player: PlayerId = alice, body?: unknown) =>
+  const send = (method: string, path: string, player: PlayerId = alice, body?: unknown, also = {}) =>
     Promise.resolve(
       app.request(path, {
         method,
-        headers: { Cookie: `seq_session=${SESSIONS[player]}`, Origin: ORIGIN, "Content-Type": "application/json" },
+        headers: {
+          Cookie: `seq_session=${SESSIONS[player]}`,
+          Origin: ORIGIN,
+          "Content-Type": "application/json",
+          ...also,
+        },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       }),
     );
@@ -79,7 +86,7 @@ describe("the world's home sites", () => {
     expect(await (await send("GET", "/v1/game/hello")).json()).toMatchObject({ world: true });
     expect(await seen()).toEqual({ claims: [], mine: null });
     expect(await answer(claim(alice, one))).toEqual([200, { site: one }]);
-    expect(await seen(bob)).toEqual({ claims: [{ site: one, player: alice, name: "Alice" }], mine: null });
+    expect(await seen(bob)).toEqual({ claims: [{ site: one, player: alice, name: "Alice", rev: 0 }], mine: null });
     expect((await seen()).mine).toBe(one);
   });
 
@@ -144,6 +151,101 @@ describe("the world's home sites", () => {
         );
     expect(await write(one, bob)).toBe("refused");
     expect(await write(two, alice)).toBe("refused");
+  });
+});
+
+/** Bob's Works yard, kept at `rev` as Leaf keeps one, at T0: its stored text. */
+async function keepBobs(leaf: Leaf, rev: number) {
+  const yard = staged("mid");
+  yard.at = T0;
+  const text = FACTORY.encode(yard);
+  await leaf.query(
+    (sql) =>
+      sql`INSERT INTO play_state (player_id, game, rev, state, updated_at) VALUES (${bob}, 'works', ${rev}, ${text}, ${T0})`,
+  );
+  return text;
+}
+
+/** Every row of every table, to hold a read to writing nothing. */
+async function everything(leaf: Leaf) {
+  const tables = await leaf.query(
+    (sql) => sql<{ name: string }>`SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name`,
+  );
+  const rows: Record<string, unknown> = {};
+  for (const { name } of tables) {
+    // oxlint-disable-next-line no-await-in-loop -- one table after another
+    rows[name] = await leaf.query((sql) => sql`SELECT * FROM ${sql(name)}`);
+  }
+  return rows;
+}
+
+/** Alice's page asking for the yard on a site, with any headers it adds. */
+const yardOf = (send: ReturnType<typeof open>["send"], site: unknown, also = {}) =>
+  send("GET", `/v1/game/world/yard/${String(site)}`, alice, undefined, also);
+
+describe("a held site's yard", () => {
+  it("is the holder's yard as kept: the rules' still of what is stored, and its rev", async () => {
+    const { leaf, send, claim, seen } = open();
+    const text = await keepBobs(leaf, 3);
+    await claim(bob, one);
+    const still: unknown = JSON.parse(JSON.stringify(FACTORY.still?.(FACTORY.decode(text) ?? staged("new"))));
+    expect(await answer(yardOf(send, one))).toEqual([200, { site: one, player: bob, rev: 3, still }]);
+    expect((await seen()).claims).toEqual([expect.objectContaining({ site: one, player: bob, rev: 3 })]);
+    // What a visitor is shown of it at the moment it was kept, which a visit then writes back (a still does not).
+    expect(await answer(send("GET", `/v1/game/play/works/of/${bob}`))).toEqual([
+      200,
+      expect.objectContaining({ state: still }),
+    ]);
+  });
+
+  it("read, writes nothing: every table as it was, Bob's rev where it was", async () => {
+    const { leaf, send, claim } = open();
+    await keepBobs(leaf, 3);
+    await claim(bob, one);
+    // Alice signs in first: a first sign-in records whose account it is, which is no part of the read.
+    await send("GET", "/v1/game/world");
+    const before = await everything(leaf);
+    const first = await yardOf(send, one);
+    const tag = first.headers.get("etag") ?? "";
+    await yardOf(send, one, { "If-None-Match": tag });
+    await yardOf(send, two);
+    await yardOf(send, 99_999);
+    expect(await everything(leaf)).toEqual(before);
+  });
+
+  it("asked again with its tag is 304 until the yard's rev moves", async () => {
+    const { leaf, send, claim } = open();
+    await keepBobs(leaf, 3);
+    await claim(bob, one);
+    const tag = (await yardOf(send, one)).headers.get("etag") ?? "";
+    const same = await yardOf(send, one, { "If-None-Match": tag });
+    expect([same.status, await same.text()]).toEqual([304, ""]);
+    await leaf.query((sql) => sql`UPDATE play_state SET rev = 4 WHERE player_id = ${bob}`);
+    const moved = await yardOf(send, one, { "If-None-Match": tag });
+    expect(moved.status).toBe(200);
+    expect(moved.headers.get("etag")).not.toBe(tag);
+  });
+
+  it("of a holder with no Works yard yet is an empty still", async () => {
+    const { send, claim } = open();
+    await claim(bob, one);
+    expect(await answer(yardOf(send, one))).toEqual([200, { site: one, player: bob, rev: 0, still: null }]);
+  });
+
+  it("of a free site is `not_held`; of a site the world does not have, `no_such_site`; shut, `world_shut`", async () => {
+    const { send } = open();
+    expect(await answer(yardOf(send, one))).toEqual([404, expect.objectContaining({ code: "not_held" })]);
+    expect(await answer(yardOf(send, 99_999))).toEqual([404, expect.objectContaining({ code: "no_such_site" })]);
+    expect(await answer(yardOf(send, "one"))).toEqual([404, expect.objectContaining({ code: "no_such_site" })]);
+    expect(await answer(yardOf(open({}).send, one))).toEqual([404, expect.objectContaining({ code: "world_shut" })]);
+  });
+
+  it("is read 160 times at once, as a page opening the country cold asks, and no more", async () => {
+    const { send, claim } = open();
+    await claim(bob, one);
+    const all = await Promise.all(Array.from({ length: 161 }, () => yardOf(send, one)));
+    expect(all.filter((r) => r.status === 200)).toHaveLength(160);
+    expect(all.filter((r) => r.status === 429)).toHaveLength(1);
   });
 });
 

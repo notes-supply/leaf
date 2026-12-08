@@ -70,6 +70,8 @@ export interface Played {
   readonly chore: (command: unknown) => boolean;
   readonly needs: (text: string) => readonly string[];
   readonly read: (text: string, postcard: string | null) => Held | null;
+  // What anybody is shown of stored text as it was kept, at its own moment and run on to none (`Game.still`); null where it does not read.
+  readonly still: (text: string) => { readonly view: unknown } | null;
   // Whether stored text is a newer Leaf's (`NEWER`), which `read` refuses: it is left exactly as it is.
   readonly newer: (text: string) => boolean;
   readonly tends: boolean;
@@ -218,6 +220,10 @@ export function played<State, Command, View, Note, Short, Rec>(
     read: (text, postcard) => {
       const decoded = needs(text).length > 0 ? null : game.decode(text, new Map());
       return decoded === null ? null : held(decoded, postcard);
+    },
+    still: (text) => {
+      const decoded = needs(text).length > 0 ? null : game.decode(text, new Map());
+      return decoded === null || game.still === undefined ? null : { view: game.still(decoded) };
     },
     newer: NEWER[game.id],
     tends: game.tend !== undefined,
