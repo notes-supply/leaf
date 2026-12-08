@@ -17,6 +17,7 @@ import {
   type Ground,
   GROUNDS,
   HEIGHT_STEP,
+  ODD_WIDTH,
   type Piece,
   pieceLength,
   reach,
@@ -588,6 +589,8 @@ interface Way {
   readonly joins: { s: number; node: number }[];
 }
 const ways: Way[] = [];
+/** The room each kind of way keeps clear as the map is laid: a lane keeps a verge beside its paint (`WIDTH`). */
+const ROOM: Readonly<Record<EdgeKind, number>> = { road: 4, lane: 3, spur: 2 };
 const atS = (w: Way, s: number): { x: number; y: number; heading: number } =>
   along({ a: 0, b: 0, kind: w.kind, pieces: w.pieces }, s);
 const pointOf = (w: Way, s: number): XY => {
@@ -660,7 +663,7 @@ function wayNear(x: number, y: number, r: number, skip: Skip): boolean {
     for (let i = ci - span; i <= ci + span; i++) {
       if (i < 0 || j < 0 || i >= WC || j >= WC) continue;
       for (const p of wayGrid[j * WC + i] ?? [])
-        if (!skip(p.w, p.s) && Math.hypot(p.x - x, p.y - y) < r + WIDTH[ways[p.w]?.kind ?? "road"] / 2) return true;
+        if (!skip(p.w, p.s) && Math.hypot(p.x - x, p.y - y) < r + ROOM[ways[p.w]?.kind ?? "road"] / 2) return true;
     }
   return false;
 }
@@ -670,7 +673,7 @@ function wayInRect(r: Rect, m: number): boolean {
     for (let i = Math.floor((r.x - m - 3) / WAYCELL); i <= (r.x + r.w + m + 3) / WAYCELL; i++) {
       if (i < 0 || j < 0 || i >= WC || j >= WC) continue;
       for (const p of wayGrid[j * WC + i] ?? []) {
-        const e = m + WIDTH[ways[p.w]?.kind ?? "road"] / 2;
+        const e = m + ROOM[ways[p.w]?.kind ?? "road"] / 2;
         if (p.x > r.x - e && p.y > r.y - e && p.x < r.x + r.w + e && p.y < r.y + r.h + e) return true;
       }
     }
@@ -1067,7 +1070,7 @@ function feature(g: Growth, way: number, s: number, side: number, kind: FeatureK
   const { x, y, heading } = atS(w, s);
   const [fw, fh] = FEATURE_SIZE[kind];
   for (const back of [8, 20, 40]) {
-    const { rect } = facing([x, y], heading, side, back + WIDTH[w.kind] / 2, fw, fh);
+    const { rect } = facing([x, y], heading, side, back + ROOM[w.kind] / 2, fw, fh);
     if (
       !ownsRect(g.id, rect) ||
       taken.some((t) => overlaps(rect, t, 10)) ||
@@ -1122,7 +1125,7 @@ function court(g: Growth, way: number, s: number, side: number, n: number, kind:
     return { node: from.node, lead: pointOf(w, from.s) };
   };
   const nearHere: Skip = (o, os) => o === way && Math.abs(os - s) < 30;
-  const starts = [WIDTH[w.kind] / 2 + 8, 30, 60];
+  const starts = [ROOM[w.kind] / 2 + 8, 30, 60];
   return lay(g, { x, y, d, starts, laneFrom: 12, near: nearHere, join: joinHere }, n, kind);
 }
 function lay(g: Growth, a: Anchor, n: number, kind: Site["kind"]): Rect[] | null {
@@ -1140,7 +1143,7 @@ function lay(g: Growth, a: Anchor, n: number, kind: Site["kind"]): Rect[] | null
     const plots = [
       ...Array.from({ length: pairs * 2 }, (_, i) => {
         const [t, k] = [start + Math.floor(i / 2) * (run + 8) + run / 2, i % 2 === 0 ? 1 : -1];
-        const gate = at(t, k * (WIDTH.lane / 2 + 6));
+        const gate = at(t, k * (ROOM.lane / 2 + 6));
         return { rect: outFrom(gate, [e[0] * k, e[1] * k]), gate, t };
       }),
       ...Array.from({ length: heads }, (_, h) => {
@@ -1473,9 +1476,9 @@ const edges: Edge[] = ways.flatMap((w) => {
 });
 
 // Each way is painted on the centre line the graph publishes (`edges`), a tile road where its middle and the tile
-// across the line from it both lie within half the way's width of the line: the paint centred on the line, a tile
-// narrower where a whole number of tiles cannot be. A stretch ends square, at a gate, and where ways meet, a round
-// as wide as the narrower paint fills the corner.
+// across the line from it both lie within half the wider of `WIDTH` and `ODD_WIDTH` of the line: the paint centred on
+// it, `WIDTH` tiles across, or `ODD_WIDTH` where whole tiles cannot be centred. A stretch ends square, at a gate, and
+// where ways meet, a round as wide as the narrower paint fills the corner.
 const PAINT_STEP = 0.25;
 /** Kept inside half the width, so a line passing exactly through a row of tiles' middles never paints both rows beside it. */
 const PAINT_EDGE = 1 / 64;
@@ -1493,7 +1496,7 @@ const pave = (x: number, y: number): void => {
 const meets = new Map<number, number>();
 for (const e of edges) for (const n of [e.a, e.b]) meets.set(n, (meets.get(n) ?? 0) + 1);
 for (const e of edges) {
-  const half = WIDTH[e.kind] / 2 - PAINT_EDGE;
+  const half = Math.max(WIDTH[e.kind], ODD_WIDTH[e.kind]) / 2 - PAINT_EDGE;
   const length = edgeLength(e);
   for (let k = 0; k <= Math.ceil(length / PAINT_STEP); k++) {
     const p = along(e, Math.min(k * PAINT_STEP, length));
