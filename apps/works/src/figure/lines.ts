@@ -9,7 +9,7 @@
  * a cell is asked about, and found again once more of the plan has come (a town's part brings its
  * lanes). A test may give lines of its own (`linesOf`).
  */
-import { LANE_EDGE, LANE_HALF, type Region, ROAD_EDGE, ROAD_HALF } from "@sequoia-leaf/land";
+import { LANE_EDGE, LANE_HALF, type Region, ROAD_COVER, ROAD_EDGE, ROAD_HALF } from "@sequoia-leaf/land";
 
 import { fromCountry, toCountry } from "../origin.ts";
 
@@ -91,25 +91,63 @@ export function along(n: Near, ahead: number, sign: 1 | -1): { x: number; y: num
   return { x: at.x + n.ux * sign * rest, y: at.y + n.uy * sign * rest };
 }
 
-/** A turn sharper than this (radians) at a point of a line is a spike: the line doubles back on itself there. */
-const SPIKE = (2 * Math.PI) / 3;
+/** How near the line it went out on a line comes back to be coming back along it, in the line's units (tiles): a tile and a half. */
+const ALONG = 1.5;
+/** A turn sharper than this (radians) at a point of a line turns back: a spike's tip, or a sharp bend. */
+const TURNS_BACK = (2 * Math.PI) / 3;
+
+/** Whether a place lies back along a stretch of a line from its end, within `ALONG` of it. */
+function backAlong(p: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }): boolean {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const long = dx * dx + dy * dy;
+  if (long < 1e-9) return false;
+  const t = ((p.x - a.x) * dx + (p.y - a.y) * dy) / long;
+  return t <= 1 && Math.hypot(p.x - (a.x + dx * Math.max(0, t)), p.y - (a.y + dy * Math.max(0, t))) <= ALONG;
+}
+
+/** How far a place is from a stretch of a line. */
+function fromStretch(p: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }): number {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const long = dx * dx + dy * dy;
+  const t = long < 1e-9 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / long));
+  return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+}
 
 /**
- * A line as it is driven along: the plan's points without its spikes. A road's line as the plan has it
- * doubles back on itself here and there (a stretch out and the next straight back, the road laid over
- * both as one patch of ground); a trap led along it would turn round there, so the point of each spike
- * is passed over, again until none is left.
+ * Whether the straight line across a tip (`a` to `c`, over `b`) lies on the ground laid over the two
+ * stretches it cuts off (within `ROAD_COVER` of them, as a road's ground is laid: `laying.ts`), looked at
+ * every half tile: the line out and back laid as one patch of road, not two strips with ground between.
+ */
+function oneRoad(a: { x: number; y: number }, b: { x: number; y: number }, c: { x: number; y: number }): boolean {
+  const n = Math.max(1, Math.ceil(Math.hypot(c.x - a.x, c.y - a.y) * 2));
+  for (let k = 0; k <= n; k++) {
+    const p = { x: a.x + ((c.x - a.x) * k) / n, y: a.y + ((c.y - a.y) * k) / n };
+    if (Math.min(fromStretch(p, a, b), fromStretch(p, b, c)) > ROAD_COVER) return false;
+  }
+  return true;
+}
+
+/**
+ * A line as it is driven along: the plan's points without its spikes. A spike is a line that turns back
+ * on the line it went out on (a lane followed to its end past where the next one meets it, and back:
+ * `byroad.ts`; a road's line laid out and back over one patch of road): its tip is passed over where the
+ * line comes back along the stretch it went out on, or turns back over ground laid as one road with it
+ * (`oneRoad`). A bend, however sharp, between two ways that part over other ground is kept: it is driven,
+ * braked for and turned.
  */
 export function unspiked<P extends { readonly x: number; readonly y: number }>(points: readonly P[]): P[] {
-  const out = [...points];
-  for (let k = 1; k + 1 < out.length;) {
-    const [a, b, c] = [out[k - 1], out[k], out[k + 1]];
-    if (a === undefined || b === undefined || c === undefined) break;
-    const turn = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(b.y - a.y, b.x - a.x);
-    if (Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) > SPIKE) {
-      out.splice(k, 1);
-      k = Math.max(1, k - 1);
-    } else k++;
+  const out: P[] = [];
+  const tip = (p: P, a: P, b: P): boolean => {
+    const t = Math.atan2(p.y - b.y, p.x - b.x) - Math.atan2(b.y - a.y, b.x - a.x);
+    const back = Math.abs(Math.atan2(Math.sin(t), Math.cos(t))) > TURNS_BACK;
+    return backAlong(p, a, b) || (back && oneRoad(a, b, p));
+  };
+  for (const p of points) {
+    for (let a = out.at(-2), b = out.at(-1); a !== undefined && b !== undefined && tip(p, a, b);) {
+      out.pop();
+      [a, b] = [out.at(-2), out.at(-1)];
+    }
+    out.push(p);
   }
   return out;
 }

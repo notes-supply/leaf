@@ -38,7 +38,7 @@
  */
 import { placeWay } from "@sequoia-leaf/country";
 import { freed, type Place } from "@sequoia-leaf/factory";
-import { type Region, WATER } from "@sequoia-leaf/land";
+import { type Region, roadsOf, WATER } from "@sequoia-leaf/land";
 
 import { Abroad, groundOf } from "../src/figure/abroad.ts";
 import { answering } from "../src/figure/asking.ts";
@@ -107,9 +107,11 @@ interface Bend {
 const NEAR_END = 8 * 16;
 const OFF_ROAD = 16;
 
-/** How far a place is beyond the breadth of the nearest lane or road, in pixels (0 or less: on it). */
-function beyondLines(lines: Lines, p: Place): number {
-  return Math.min(Number.POSITIVE_INFINITY, ...lines.near(p.x, p.y, 256).map((n) => n.far - n.line.half));
+/** How far a place is from the ground of a lane, road or square (`roadsOf`, the land as it is laid): 0 on it, `OFF_ROAD` and more where none is within that. */
+function beyondRoads(paved: (x: number, y: number) => boolean, p: Place): number {
+  if (paved(p.x, p.y)) return 0;
+  const near = [-OFF_ROAD, 0, OFF_ROAD].some((dx) => [-OFF_ROAD, 0, OFF_ROAD].some((dy) => paved(p.x + dx, p.y + dy)));
+  return near ? OFF_ROAD : OFF_ROAD + 1;
 }
 
 /** The length a bend of a way is judged over either side of it, the step its line is sampled at, and how far off its line through a bend a trap may be, in pixels. */
@@ -228,6 +230,8 @@ class Batcher {
   readonly #solid: CountrySolid;
   /** The region's roads and lanes, laid out once for the batch: what ground a place is on (`groundOf`). */
   readonly #lines: Lines;
+  /** Where the land is laid as a lane, a road or a square (`roadsOf`). */
+  readonly #paved: (x: number, y: number) => boolean;
   readonly #capital: { x: number; y: number };
   #state: number;
 
@@ -236,6 +240,7 @@ class Batcher {
     this.#region = region;
     this.#solid = new CountrySolid(region);
     this.#lines = regionLines(region);
+    this.#paved = roadsOf(region);
     const towns = region.layout.towns;
     const capital = towns.find((t) => t.kind === "metropolis") ?? towns[0];
     if (capital === undefined) throw new Error("No towns");
@@ -362,7 +367,7 @@ class Batcher {
       me.step(1 / 60);
       const t = me.trap;
       if (t === null) break;
-      watch.frame(t, beyondLines(this.#lines, t));
+      watch.frame(t, beyondRoads(this.#paved, t));
       // Standing with nothing to do for a second (not setting off, no way being driven): it is done.
       still = t.speed === 0 && !t.settingOff && t.bound === null ? still + 1 : 0;
       if (still > 60) break;
