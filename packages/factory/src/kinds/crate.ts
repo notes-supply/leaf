@@ -1,17 +1,22 @@
-/** The crate: stores items and lets them out, whatever it holds most of first. Shut, it takes items in and lets none out. */
+/**
+ * The crate: stores items and lets them out, whatever it holds most of first. Shut, it takes items in
+ * and lets none out. Told one of the sizes, it holds no more than that (`cratesize.ts`): a buffer.
+ */
 import type { KeptPiece } from "../cells.ts";
+import type { Kept } from "../pieces.ts";
 import type { Wire, Yard } from "../yard.ts";
+import { byteOfSize, crateHolds, sizeOfByte } from "./cratesize.ts";
 import { keep, stockOnto } from "./holder.ts";
-import { kind, type Words } from "./kind.ts";
+import { kind, type Unchecked, type Words } from "./kind.ts";
 import type { Kit } from "./kit.ts";
 import { aheadOf, allButAhead, anything } from "./line.ts";
 import { as, holding } from "./say.ts";
 
-/** Room for one more: what it holds and what it has out, under what a crate holds. */
+/** Room for one more: what it holds and what it has out, under what it holds at most. */
 function room(k: Kit, y: Yard, i: number): boolean {
   const h = y.holders;
   const r = k.holderOf(y, i);
-  return (h.count[r] ?? 0) + (h.out[r] === k.NONE ? 0 : 1) < y.open.crate;
+  return (h.count[r] ?? 0) + (h.out[r] === k.NONE ? 0 : 1) < crateHolds(y, i);
 }
 
 /** Loads the crate's most-held item into `out` when `out` is empty. */
@@ -55,7 +60,7 @@ function condition(k: Kit, y: Yard, i: number): number {
 function words(k: Kit, y: Yard, i: number, state: string): Words {
   const r = k.holderOf(y, i);
   const count = y.holders.count[r] ?? 0;
-  const line = `Holds ${count} of ${y.open.crate}${count > 0 ? `: ${holding(k, y, r)}` : ""}.`;
+  const line = `Holds ${count} of ${crateHolds(y, i)}${count > 0 ? `: ${holding(k, y, r)}` : ""}.`;
   return { line: state === "shut" ? `Shut: it lets no items out. ${line}` : line };
 }
 
@@ -74,11 +79,36 @@ function open(k: Kit, y: Yard, i: number, to: boolean): void {
   k.changed(y);
 }
 
-/** A kept crate: what it held, up to what a crate holds now, anything it had out, and shut if it was. */
+/**
+ * Tells it to hold at most one of the sizes, or with none all a crate holds. What it holds past its
+ * size stays, and goes out as it lets things out: it takes nothing in until it holds less.
+ */
+function holds(k: Kit, y: Yard, i: number, size: number | null): void {
+  const b = size === null ? k.NONE : (byteOfSize(size) ?? k.NONE);
+  if (y.set[i] === b) return;
+  y.set[i] = b;
+  k.changed(y);
+}
+
+/**
+ * A kept crate: its size, what it held, up to what any crate holds now (never only its size: a crate
+ * told a size while it held more keeps the rest), anything it had out, and shut if it was.
+ */
 function onto(k: Kit, y: Yard, i: number, r: number, o: KeptPiece): void {
+  if (o.recipe !== undefined && sizeOfByte(o.recipe) !== null) y.set[i] = o.recipe;
   stockOnto(k, y, i, r, o, y.open.crate);
   if (o.out !== undefined && k.isItem(o.out)) y.holders.out[r] = o.out;
   y.holders.open[r] = o.closed === true ? 0 : 1;
+}
+
+/**
+ * What a crate keeps in a blueprint or a copy: its size, by the byte it keeps it as (a thing's number,
+ * as every piece's setting is kept: `Kept.recipe`), and shut if it is.
+ */
+function keeps(k: Kit, _kind: number, v: Unchecked): Kept {
+  const b = v.recipe;
+  const recipe = typeof b === "number" && sizeOfByte(b) !== null && k.isItem(b) ? b : null;
+  return { ...(recipe === null ? {} : { recipe }), ...(v.open === false ? { open: false } : {}) };
 }
 
 export const crate = kind({
@@ -88,7 +118,7 @@ export const crate = kind({
     cost: 20,
     draw: 0,
     gives: 0,
-    what: "Stores items and passes them on. Tap it to shut it and keep what comes in.",
+    what: "Stores items and passes them on. Tap it to shut it, or to set how many items it holds.",
   },
   holds: true,
   shuts: true,
@@ -102,9 +132,9 @@ export const crate = kind({
     ready,
     condition,
     words,
-    set: { open },
+    set: { open, holds },
     most: () => 1e6,
     onto,
-    keeps: (_k, _kind, v) => (v.open === false ? { open: false } : {}),
+    keeps,
   },
 });

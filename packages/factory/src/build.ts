@@ -446,6 +446,13 @@ export function setOpen(y: Yard, x: number, z: number, open: boolean): boolean {
   return s !== null;
 }
 
+/** Tells a crate the most it holds: one of the sizes, or with none all a crate holds. Says whether there was a crate. */
+export function setCrateHolds(y: Yard, x: number, z: number, size: number | null): boolean {
+  const s = setter(y, x, z, "holds");
+  s?.set(KIT, y, s.i, size);
+  return s !== null;
+}
+
 /** Whether a number is one of a splitter's ways out: 0 ahead, 1 left, 2 right. */
 const isWay = (way: number): boolean => way === 0 || way === 1 || way === 2;
 

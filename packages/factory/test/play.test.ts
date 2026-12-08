@@ -208,6 +208,19 @@ describe("what a visitor is told", () => {
                 },
               ]
             : [];
+        // And a crate told to hold at most 64, and all again twenty batches on.
+        const crateAt = batch % 20 === 9 ? y.kind.indexOf(F.CRATE) : -1;
+        const sized =
+          crateAt >= 0
+            ? [
+                {
+                  do: "crateHolds",
+                  x: crateAt % y.land.w,
+                  y: Math.floor(crateAt / y.land.w),
+                  most: F.sizeOfByte(y.set[crateAt] ?? F.NONE) === null ? 64 : null,
+                },
+              ]
+            : [];
         const ready = batch % 20 === 5 && F.clearingReady(y) ? y.clearing : null;
         const handed = ready ? [{ do: "handClearing", plot: F.plotName(F.LAND, ready.plot), start: ready.start }] : [];
         // The board set a tier back, and forward again twenty batches on.
@@ -243,6 +256,7 @@ describe("what a visitor is told", () => {
             ...handed,
             ...backed,
             ...allBut,
+            ...sized,
             ...cleared,
             ...raised,
           ].map((c) => Object.assign(c, { tick: Math.max(0, clock - 40 + player.int(90)) })),

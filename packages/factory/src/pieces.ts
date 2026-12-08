@@ -53,6 +53,7 @@ export { packWays, unpackWays } from "./tiles.ts";
 
 /** What a piece keeps when it is copied, moved or kept in a blueprint, besides what it is, where and which way: only what is not as new. */
 export interface Kept {
+  /** What it is set to (`Yard.set`): a machine's or a sorter's thing, a pad's rocket by its thing, a crate's size by its power of two (`kinds/cratesize.ts`). */
   readonly recipe?: Item;
   readonly open?: false;
   readonly tint?: number;

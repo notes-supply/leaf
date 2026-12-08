@@ -1522,6 +1522,20 @@
         text-wrap: balance;
         line-height: var(--t-m);
       }
+      /*
+       * A crate's choice of how many it holds at most: the sizes share one row, each as wide as its
+       * number needs, with less room either side of it than a button has, so five fit on a phone.
+       */
+      .crate-size > .k-tabs {
+        column-gap: var(--u);
+        padding-inline: 0;
+      }
+      .crate-size > .k-tabs > .k-btn,
+      .crate-size > .k-tabs > .k-btn:active {
+        flex: 1 1 auto;
+        min-width: 0;
+        padding-inline: var(--u);
+      }
       /* Research, as the small tree it is: each row a piece of it, the later hanging off the earlier. */
       .branch {
         display: flex;

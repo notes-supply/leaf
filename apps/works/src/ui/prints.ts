@@ -110,6 +110,7 @@ import type {
   StandingPrint,
   TierPrint,
 } from "./cards.ts";
+import { sizePrint } from "./crate.ts";
 import { openTools } from "./dock.ts";
 import { givenIn } from "./goal.ts";
 import type { ClearingPrint, GroundPrint, PlotPrint, PlotSmogDetail, StandingSmog } from "./land.ts";
@@ -249,8 +250,8 @@ function farOutPrint(i: number, k: Kind): FarOutPrint | null {
 
 /** Whether a kind takes a command that sets something on a piece (its rules' `set`): a sorter its thing, a splitter its ways. */
 const sets = (k: Kind, what: "sort" | "way"): boolean => RULES[k]?.set[what] !== undefined;
-/** How many its card says a kind may hold, where it says (`KindPage.holdsUp`). */
-const holdsUp = (k: Kind): number | null => pageOf(k)?.holdsUp?.(S.world) ?? null;
+/** How many its card says the piece on a tile may hold, where it says (`KindPage.holdsUp`). */
+const holdsUp = (k: Kind, i: number): number | null => pageOf(k)?.holdsUp?.(S.world, i) ?? null;
 
 /** What a piece makes a minute now, in words and as a number, said even when that is none (0 /min where power does not reach); nothing for one that makes nothing of its own. */
 const madeNow = (r: MachineRate): Pick<StandingPrint, "perMinute" | "rate"> =>
@@ -283,7 +284,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     spare: st?.spare ?? null,
     missing: st?.missing ?? [],
     holding: r < 0 ? [] : ALL_ITEMS.filter((t) => held(h, r, t) > 0).map((t) => [t, held(h, r, t)] as const),
-    most: holdsUp(k),
+    most: holdsUp(k, i),
     count: r < 0 ? 0 : (h.count[r] ?? 0),
     making: making ? making.out : null,
     flow: flowOf(w, i, saysNumbers(w)),
@@ -294,6 +295,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     sorts: can ? ALL_ITEMS.filter((t) => can.has(t) || (w.depot[t] ?? 0) > 0 || set === t) : [],
     right: sendsRight(w, i),
     but: sendsAllBut(w, i),
+    size: sizePrint(w, i, k),
     studying: STUDIES[k] === 1 ? (w.line[0] ?? null) : null,
     research: researchOpen() && S.panel !== "research",
     raise: raise === null ? null : { to: grade + 1, cost: raise, enough: coins() >= raise },

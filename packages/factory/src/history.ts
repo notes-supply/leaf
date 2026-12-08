@@ -22,7 +22,7 @@
  *
  * Undo puts back what the player set, never what the yard was doing:
  * - a piece the command changed where it stands (turned, raised, coloured, its ways or side set, a
- *   sorter set to everything but its thing or back) has
+ *   sorter set to everything but its thing or back, a crate told the most it holds) has
  *   back the settings the command changed, and only those, each as the command's own setter sets it,
  *   so that what it holds, carries and is doing (a splitter's next way, beside its ways in) is its own;
  * - a piece the command set down, or set in the place of another, is taken away, as the spade takes it;
@@ -341,6 +341,7 @@ const REACH: { readonly [D in Name]?: (y: Yard, a: ActOf<D>) => readonly number[
   paint: (y, a) => lineOf(y, tileOf(y, a)),
   side: one,
   sortBut: one,
+  crateHolds: one,
   way: one,
   first: one,
   wayIn: one,

@@ -25,6 +25,7 @@ import { NEWER, type Newer } from "./bytes.ts";
 import type { KeptPiece } from "./cells.ts";
 import { PLOTS } from "./content/plots.ts";
 import { historyNamed } from "./history.ts";
+import { sizeOfByte } from "./kinds/cratesize.ts";
 import { ALL_BUT, sortsAllBut } from "./kinds/sorter.ts";
 import { KNOWN_AT_10 } from "./known10.ts";
 import { type Land, plotNamed } from "./land.ts";
@@ -34,6 +35,7 @@ import {
   ALL_ITEMS,
   ALL_KINDS,
   CARRIES,
+  CRATE,
   goalNamed,
   GOALS,
   isItem,
@@ -277,6 +279,27 @@ export function needsSortBut(y: Yard, rec: Rec): boolean {
   }
   if (y.history.length === 0) return false;
   return historyNamed(rec.history, y.land.w * y.land.h).some((p) => p !== NEWER && sortsBut(p.kind, p.ways));
+}
+
+/** Whether a piece kept as its kind and what it is set to is a crate told the most it holds. */
+const sized = (k: number, recipe: number | undefined): boolean =>
+  k === CRATE && recipe !== undefined && sizeOfByte(recipe) !== null;
+
+/**
+ * Whether a player requires version 24 (`CRATE_SIZE`): a crate told the most it holds standing in the
+ * home or an outpost, kept in a blueprint or a plan of the whole yard, or in an Undo entry.
+ */
+export function needsCrateSizes(y: Yard, rec: Rec): boolean {
+  for (const yard of [y, ...y.outposts])
+    for (let i = 0; i < yard.kind.length; i++) if (sized(yard.kind[i] ?? NONE, yard.set[i])) return true;
+  for (const b of y.blueprints) {
+    const bp = b?.pieces;
+    if (!bp) continue;
+    for (let at = 0; at + PIECE_PARTS <= bp.length; at += PIECE_PARTS)
+      if (sized(bp[at] ?? NONE, bp[at + 5])) return true;
+  }
+  if (y.history.length === 0) return false;
+  return historyNamed(rec.history, y.land.w * y.land.h).some((p) => p !== NEWER && sized(p.kind, p.recipe));
 }
 
 /**

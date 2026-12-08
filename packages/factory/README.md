@@ -521,6 +521,17 @@ a yard back.
   were. A yard keeping one set to everything but anywhere (standing, in a blueprint or a plan, or in
   Undo) is kept as version 18 (`SORT_BUT`), which a Leaf of version 17, which would read it as sending
   only its thing, leaves as a newer Leaf's; every other yard is kept byte for byte as before.
+- **A crate's size** (`crateHolds`): a crate may be told to hold at most one of the sizes
+  (`CRATE_SIZES`: 16, 64, 256 or 1,024), or with none all a crate holds (`Open.crate`), so that a crate
+  can be a small buffer on a line. It holds the smaller of its size and what every crate holds
+  (`crateHolds`, `kinds/cratesize.ts`). Told a size below what it holds, it keeps the rest and lets it
+  out, and takes nothing in until it holds less; read back, it keeps all it held, up to what any crate
+  holds. Any yard may set it, for nothing: it is the same crate. The size is kept as its power of two
+  in what a crate is set to (`Yard.set`), as a launch pad keeps its rocket, so blueprints, their codes,
+  copies, plans of the whole yard, Undo and the check carry it as they were. A player keeping one told
+  a size anywhere (standing in the home or an outpost, in a blueprint or a plan, or in Undo) is kept
+  as version 24 (`CRATE_SIZE`), which a Leaf of version 23, which would read it as holding all a crate
+  holds, leaves as a newer Leaf's; every other player is kept byte for byte as before.
 - **A way put first** (`first`, once the yard has unlocked it): a splitter may put one of its open
   ways out first. What it carries goes that way whenever the tile there takes it, and only otherwise
   to its other open ways, in the turn it keeps. Shutting that way puts none first. Who hands to whom

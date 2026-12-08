@@ -1,0 +1,22 @@
+{
+  "id": "works-crate-sizes",
+  "at": "2026-12-08T20:30Z",
+  "title": "The Works: smaller crates",
+  "lines": [
+    "You can now set a crate to hold fewer items, so it works as a small buffer on a line.",
+    "Pick 16, 64, 256 or 1,024 items, or All for a full-size crate."
+  ],
+  "more": [
+    {
+      "head": "How it works",
+      "points": [
+        "Click or tap a crate, then pick a size under Holds at most.",
+        "A crate set to hold fewer items is drawn as a small crate.",
+        "Crates you already have still hold as many items as before.",
+        "If a crate already holds more than its new size, it keeps them and lets them out as usual.",
+        "It takes no new items until it holds fewer than its size.",
+        "Copies, blueprints and Undo keep the setting. It costs nothing to change."
+      ]
+    }
+  ]
+}

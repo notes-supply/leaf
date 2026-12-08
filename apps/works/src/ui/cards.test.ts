@@ -287,7 +287,7 @@ describe("a card", () => {
   test("is drawn by kinds' modules that reach no yard either: each imports only the art, the frame's effects, the tiles and the cards' own parts", async () => {
     // Each kind's page module (`kinds/`), whose card rows and buttons the cards draw, may import these of the page and nothing else.
     const may =
-      /^(?:\.\/[\w-]+\.ts|\.\.\/art\/[\w-]+\.ts|\.\.\/fx\.ts|\.\.\/tiles\.ts|\.\.\/ui\/(?:parts|refs|sorter)\.ts)$/;
+      /^(?:\.\/[\w-]+\.ts|\.\.\/art\/[\w-]+\.ts|\.\.\/fx\.ts|\.\.\/tiles\.ts|\.\.\/ui\/(?:crate|parts|refs|sorter)\.ts)$/;
     const folder = new URL("../kinds/", import.meta.url).pathname;
     const files = [...new Bun.Glob("*.ts").scanSync({ cwd: folder })].filter((f) => !f.endsWith(".test.ts"));
     expect(files.length).toBeGreaterThan(16);

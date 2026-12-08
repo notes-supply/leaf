@@ -52,6 +52,7 @@ import {
   keptNames,
   knownAt10,
   knownHere,
+  needsCrateSizes,
   needsMouths,
   needsMouthWays,
   needsSortBut,
@@ -178,9 +179,18 @@ export const ROUTES = 22;
  * 23: version 22's routes each kept with its own name (`id`), and how many the player has ever joined
  * (`routesMade`, kept though every route has ended), so a route is named by nothing that moves: not its
  * place among the routes, nor its home's dock's tile. A Leaf of version 22 leaves it as a newer Leaf's;
- * version 22 read here names each route by its place. The newest version this Leaf writes and reads.
+ * version 22 read here names each route by its place.
  */
 export const NAMED_ROUTES = 23;
+/**
+ * 24: a crate told the most it holds (`kinds/cratesize.ts`), standing in the home or an outpost, in a
+ * blueprint or a plan of the whole yard, or in Undo. Its bytes are as before, a crate's size in what
+ * it is set to, but a Leaf of version 23 would read the crate as holding all a crate holds, and keep
+ * it so. That Leaf leaves this yard as a newer Leaf's. Every other yard is kept as before. Each version
+ * reads all the ones before it, so a player with outposts or routes keeps them too. The newest version
+ * this Leaf writes and reads.
+ */
+export const CRATE_SIZE = 24;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -250,6 +260,7 @@ export function encode(y: Yard, keep: Keep = {}): string {
  * the whole scan (`WIDER`); else 9.
  */
 function versionFor(y: Yard, rec: Rec, pieces: readonly KeptPiece[]): number {
+  if (needsCrateSizes(y, rec)) return CRATE_SIZE;
   const several = severalVersion(y);
   if (several !== null) return several;
   if (y.land.id !== undefined) return SITED;
@@ -454,6 +465,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  CRATE_SIZE,
   NAMED_ROUTES,
   ROUTES,
   OUTPOSTS,
