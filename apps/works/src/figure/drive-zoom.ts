@@ -85,6 +85,11 @@ export class DriveZoom {
     if (this.#from !== null) this.#stood = at;
   }
 
+  /** The player's own steps over or under the ground's let go: the view goes to its ground's step (a drive set off, or its last stretch begun). */
+  forget(): void {
+    this.#offset = 0;
+  }
+
   /** The ground the view is driven at, once the trap's has held a breath; on getting up, at once. */
   #drive(ground: Ground, at: number): void {
     if (this.#from === null) {

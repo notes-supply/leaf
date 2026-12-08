@@ -78,6 +78,7 @@ import { startSettings } from "./ui/settings.ts";
 import { viewHooks } from "./ui/views.ts";
 import { rungAhead } from "./under.ts";
 import { rememberView } from "./view-choice.ts";
+import { selfDriving } from "./view-ground.ts";
 import { openWandering, wander } from "./wander.ts";
 import { drawWords } from "./words.ts";
 import {
@@ -350,7 +351,7 @@ function paceDrawing(frame: (now: number, dt: number) => void, art: Art): void {
   const sc = scope();
   // Lowered only when the card is what frames waited on (`frame-report.ts`).
   onFrameShortfall(sc, lowerResolution, () => stage.on?.p.behind ?? null);
-  paced(sc, (now, dt, resting) => {
+  const loop = paced(sc, (now, dt, resting) => {
     // While the page becomes a yard on its site (`settle.ts`), the last frame holds.
     if (settling.on) return;
     if (stage.on && stage.on.p.scale > 1) stage.on.p.recover();
@@ -379,7 +380,10 @@ function paceDrawing(frame: (now: number, dt: number) => void, art: Art): void {
     if (until !== null) countryFar.now?.ahead(until, nearIn);
     if (until !== null && stage.on) rungAhead(stage.on.p, until);
     lap("ahead");
-  }).wake();
+  });
+  // A drive of yours you watch is you at the page (`pace.ts`): no rest under it while the window is yours.
+  loop.watch(selfDriving);
+  loop.wake();
 }
 
 // Coming to build in another yard of yours lets go of what was held of the one left (`came.ts`).

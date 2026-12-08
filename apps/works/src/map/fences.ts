@@ -198,6 +198,21 @@ export class Fences {
 
   /** A site near in (`k` whole pixels a tile), drawn once at that size and look and kept, while not too many pixels are. */
   near(g: Ctx, p: Parcel, k: number, look: Look, cx: number, cy: number, holder = -1): void {
+    g.drawImage(this.#nearPic(p, k, look, holder), p.x * k - cx, p.y * k - cy);
+  }
+
+  /** Whether a site's picture near in at `k` pixels a tile, in its look, is made and kept. */
+  has(p: Parcel, k: number, look: Look, holder = -1): boolean {
+    return this.#near.has(`${p.n}|${k}|${look}|${holder}`);
+  }
+
+  /** A site's picture near in made and kept, ahead of the tiles drawn with it (`MapDrawing.ready`). */
+  ready(p: Parcel, k: number, look: Look, holder = -1): void {
+    this.#nearPic(p, k, look, holder);
+  }
+
+  /** A site's picture near in at `k` pixels a tile, in its look: made once and kept while there is room (`NEAR_PIXELS`), the least lately drawn let go first. */
+  #nearPic(p: Parcel, k: number, look: Look, holder: number): HTMLCanvasElement {
     const key = `${p.n}|${k}|${look}|${holder}`;
     let pic = this.#near.get(key);
     if (pic === undefined) {
@@ -212,7 +227,7 @@ export class Fences {
       }
     } else this.#near.delete(key);
     this.#near.set(key, pic);
-    g.drawImage(pic, p.x * k - cx, p.y * k - cy);
+    return pic;
   }
 
   /** A site's tint over its rows, then its fence: rails along its edge, a post every third tile; its box's corner at `ox`, `oy`. */
@@ -231,4 +246,20 @@ export class Fences {
     railsAndPosts(g, edges, k, paint, 0, 0);
     if (p.gate !== null) gateOn(g, edges, k, paint, { x: p.gate.x - p.x, y: p.gate.y - p.y });
   }
+}
+
+/**
+ * How a site is marked far out: yours (one of your yards' sites, `own`, or its box your running site's; none with no home), somebody's (held,
+ * `heldBy`), free, or free but not for you (`shut`: an outpost town's while you may take no outpost).
+ */
+export function siteLook(
+  p: Parcel,
+  mine: { readonly x: number; readonly y: number; readonly w: number; readonly h: number } | null,
+  held: ReadonlyMap<number, string | null>,
+  shut = false,
+  own: ReadonlySet<number> = new Set(),
+): Look {
+  if (own.has(p.n)) return "yours";
+  if (mine !== null && p.x === mine.x && p.y === mine.y && p.w === mine.w && p.h === mine.h) return "yours";
+  return held.has(p.n) ? "taken" : shut ? "cannot" : "free";
 }

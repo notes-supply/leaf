@@ -25,7 +25,15 @@ afterAll(() => away.take());
 
 /** A map whose land is all made, drawn as nothing but counted: the sheets' own work alone. */
 function painting(): Painting & { drawn: number } {
-  const p = { drawn: 0, px: 1, plates: () => [], made: () => true, got: () => 0, draw: () => void p.drawn++ };
+  const p = {
+    drawn: 0,
+    px: 1,
+    plates: () => [],
+    ready: () => true,
+    made: () => true,
+    got: () => 0,
+    draw: () => void p.drawn++,
+  };
   return p;
 }
 const W = 2560;
@@ -253,6 +261,38 @@ test("with nothing laid ahead, the move's first frame lays the whole canvas unde
   expect(workSince(ahead, p, was)).toEqual({ whole: 0, drawn: 0, laid: 13 * 9, placed: 0 });
 });
 
+/** A tile's key by its corner, and whether it is over a town (every third column): dear to draw until its sites' pictures are made. */
+const tileKey = (sc: Scale): string => `${sc.c.x},${sc.c.y}`;
+const dear = (sc: Scale): boolean => Math.floor(sc.c.x / 256) % 3 === 0;
+
+test("a tile drawn ahead waits for what it needs that is dear (its sites' pictures), made a picture a frame: no tile is drawn ahead before, and every one is drawn in the end", () => {
+  const g = painter();
+  // Every third column of tiles is over a town: three sites' pictures to make first, one a frame.
+  const left = new Map<string, number>();
+  const unready = { drawn: 0 };
+  const p = {
+    ...painting(),
+    ready: (sc: Scale) => {
+      if (!dear(sc)) return true;
+      const n = left.get(tileKey(sc)) ?? 3;
+      left.set(tileKey(sc), n - 1);
+      return n - 1 <= 0;
+    },
+    draw: (_g: unknown, sc: Scale) => {
+      if (dear(sc) && (left.get(tileKey(sc)) ?? 3) > 0) unready.drawn++;
+    },
+  };
+  const ahead = new Ahead();
+  for (let t = 0; t < 4000; t += 16) {
+    g.begin(null);
+    ahead.prepare(g, view(192_000), p, 1, t, performance.now() + 2);
+    g.end();
+  }
+  expect(unready.drawn).toBe(0);
+  // The first frame at the rung draws nothing at once: the dear tiles were made ahead too, over frames.
+  expect([frame(g, ahead, view(192_000), p, 4000), ahead.counts.whole]).toEqual([0, 0]);
+});
+
 test("a tile the view shows drawn before its own land is drawn again once it is all made, though as many blocks are made as when it was drawn", () => {
   const g = painter();
   // Drawn over the next rung out's land, five blocks; then its own came and the next rung out's were let go: five still.
@@ -264,6 +304,7 @@ test("a tile the view shows drawn before its own land is drawn again once it is 
     made: () => land.made,
     got: () => land.got,
     draw: (_g, t) => void drawn.add(`${t.c.x},${t.c.y}`),
+    ready: () => true,
   };
   const ahead = new Ahead();
   for (let t = 0; t < 2000; t += 16) frame(g, ahead, view(192_000), p, t);
@@ -299,6 +340,7 @@ function slow(clock: { t: number }, ms: number): Painting & { drawn: number } {
     drawn: 0,
     px: 1,
     plates: () => [],
+    ready: () => true,
     made: () => true,
     got: () => 0,
     draw: () => void ((clock.t += ms), p.drawn++),
@@ -364,6 +406,7 @@ test("a change one cell inside a tile's edge draws again the tile across it wher
     made: (t) => !tiles.making(t.s, tilesOf(t)),
     got: (t) => tiles.got(t.s, tilesOf(t)),
     draw: (_g, t) => void shows.set(`${t.c.x},${t.c.y}`, blocksOf(t)),
+    ready: () => true,
   };
   const ahead = new Ahead();
   const sc = view(192_000);

@@ -38,6 +38,9 @@ const lastFor = new WeakMap<Out, Stretch>();
 /** Tiles out the last stretch begins at, at the trap's pace now. */
 const stretch = (o: Out): number => Math.max(LAST_STRETCH, ((o.abroad.trap?.speed ?? 0) / TILE) * LAST_SECONDS);
 
+/** A last stretch begun since it was last asked (`stretchBegan`). */
+const began = { now: false };
+
 /** Whether the last stretch to `to` has begun: once it has, for the rest of the way there; a drive sent elsewhere has its own. */
 function lastStretch(o: Out, to: Place): boolean {
   const last = lastFor.get(o)?.to;
@@ -46,7 +49,15 @@ function lastStretch(o: Out, to: Place): boolean {
   const at = o.abroad.place;
   if (Math.min(Math.hypot(to.x - at.x, to.y - at.y) / TILE, o.trip.left ?? Infinity) > stretch(o)) return false;
   lastFor.set(o, { to, ended: null });
+  began.now = true;
   return true;
+}
+
+/** Whether a drive's last stretch has begun since this was last asked: the member's own zoom from before it is let go then (`camera.ts`, `DriveZoom.forget`), so the end comes in near once; a zoom of theirs after is kept. */
+export function stretchBegan(): boolean {
+  const was = began.now;
+  began.now = false;
+  return was;
 }
 
 /** A road taken as a lane: the near step, never the driving rung. */
@@ -79,4 +90,34 @@ export function viewGround(ground: Ground | null): Ground | null {
   if (lastStretch(o, to)) return near(ground);
   // Out at the driving rung, held there; until then, the ground takes it out on a road.
   return drivenRoad.atRung ? "road" : ground;
+}
+
+/** Where the trap was sent when the view last took hold of you for it (`driveSetOff`), for each drive of yours out. */
+const heldFor = new WeakMap<Out, Place>();
+
+/**
+ * Whether the view takes hold of you now for a drive set off (the owner's call of 12-08): the trap sent
+ * somewhere new (`Trap.goingTo`), whatever sent it: a place's card, Your places, Home, a press on the map,
+ * on foot or up in the trap. Taken (`take`) once the view goes with you (`camera.ts`), so a drive set off
+ * on foot far out is taken hold of as it sets off; until then it waits. Its drive over, the next one to
+ * the same place is new.
+ */
+export function driveSetOff(take: boolean): boolean {
+  const o = out();
+  const to = o?.abroad.trap?.goingTo ?? null;
+  if (o === null) return false;
+  if (to === null) {
+    heldFor.delete(o);
+    return false;
+  }
+  const was = heldFor.get(o);
+  if (!take || (was?.x === to.x && was.y === to.y)) return false;
+  heldFor.set(o, to);
+  return true;
+}
+
+/** Whether a drive of yours is on: the trap driving itself to a place, not stopped short. You watch it: the page does not rest under it while its window is yours (`main.ts`, `Loop.watch`). */
+export function selfDriving(): boolean {
+  const trap = out()?.abroad.trap ?? null;
+  return trap !== null && trap.goingTo !== null && trap.why === null;
 }

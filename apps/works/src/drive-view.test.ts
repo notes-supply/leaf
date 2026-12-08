@@ -43,11 +43,14 @@ const {
   following,
   holdView,
   inset,
+  inView,
+  look,
   resize,
   rungUnder,
   setCamera,
   setZoom,
   shownAt: shownByCamera,
+  stepTo,
   track,
   zoom,
 } = await import("./camera.ts");
@@ -450,6 +453,94 @@ describe("a far drive the trap drives itself", () => {
     expect(S.view.z * 16).toBe(rungPx());
     const z = driven(me, "lane", 240);
     expect([cameIn(z), (z.at(-1) ?? 0) >= 1]).toEqual([1, true]);
+    driven(me, null, 150);
+  });
+});
+
+/** You on foot at a rung, the member having looked away over the map: let go of, out of view where there is room. */
+const lookedAway = (step: number | null): ReturnType<typeof you> => {
+  const me = begin();
+  if (step !== null) stepTo(step, null);
+  driven(me, null, 90);
+  look(me.at.x + 3000 * 16, me.at.y + 2000 * 16, true);
+  driven(me, null, 2);
+  // Out of view where the rung leaves room to look away (the Country rung shows the whole country); let go on every one.
+  expect(following()).toBe(false);
+  return me;
+};
+
+describe("a drive set off, whatever set it off", () => {
+  const far = countryFar(1440, 900);
+  // The rungs a drive may be set off from: near, and the Site, Town and Country rungs.
+  const RUNGS = [
+    { name: "near", step: null },
+    { name: "site", step: DRIVING_STEP },
+    { name: "town", step: -far.indexOf(1 / 2) },
+    { name: "country", step: 1 - far.length },
+  ] as const;
+  test("from every rung, on foot, the view takes hold of you as the drive sets off, goes with it, and you get down in view, near", () => {
+    for (const { name, step } of RUNGS) {
+      const me = lookedAway(step);
+      // Sent far off (a card, Your places, Home, a press: all send the trap), the trap coming while you stand.
+      sentTo(me, 20_000);
+      driven(me, null, 30);
+      driven(me, "lane", 90);
+      driven(me, "road", 240);
+      expect([name, inView(me.at.x, me.at.y), following()]).toEqual([name, true, true]);
+      selfDriven.now = null;
+      driven(me, null, 240);
+      expect([name, S.view.z >= 1, inView(me.at.x, me.at.y)]).toEqual([name, true, true]);
+    }
+  });
+
+  test("up in the trap at the Country rung, a card's Drive there gives the drive's own view: near in the lanes, the driving rung on the road, as on foot", () => {
+    const me = begin();
+    // Up in the trap in a lane, standing; then the member's own press of the Country rung, kept while nothing is driven to.
+    driven(me, "lane", 60, 0);
+    stepTo(1 - far.length, null);
+    driven(me, "lane", 120, 0);
+    expect(S.view.z * 16).toBe(tilePx(1 - far.length, far));
+    sentTo(me, 20_000);
+    expect((driven(me, "lane", 180).at(-1) ?? 0) >= 1).toBe(true);
+    expect((driven(me, "road", 180).at(-1) ?? 0) * 16).toBe(rungPx());
+    selfDriven.now = null;
+    driven(me, null, 150);
+  });
+
+  test("zoomed two steps out during a drive, its last stretch comes in near; zoomed again within it, the view stays where the member put it", () => {
+    const me = begin();
+    sentTo(me, 20_000);
+    driven(me, "road", 150);
+    zoom(-1, 720, 450);
+    driven(me, "road", 60);
+    zoom(-1, 720, 450);
+    driven(me, "road", 60);
+    expect(S.view.z * 16).toBeLessThan(rungPx());
+    // The place 140 tiles ahead: the last stretch.
+    const trap = selfDriven.now?.abroad.trap;
+    if (trap) trap.goingTo = { x: me.at.x + 140 * 16, y: me.at.y };
+    driven(me, "road", 150);
+    const near = S.view.z;
+    expect(near >= 1).toBe(true);
+    zoom(-1, 720, 450);
+    const after = driven(me, "road", 120);
+    expect(Math.max(...after.slice(30)) < near).toBe(true);
+    selfDriven.now = null;
+    driven(me, null, 150);
+  });
+
+  test("up in the trap, the member's own look lets go for the rest of that drive; a drive to somewhere new takes hold again", () => {
+    const me = begin();
+    sentTo(me, 20_000);
+    driven(me, "road", 150);
+    look(me.at.x + 3000 * 16, me.at.y, true);
+    driven(me, "road", 60);
+    expect([following(), inView(me.at.x, me.at.y)]).toEqual([false, false]);
+    const trap = selfDriven.now?.abroad.trap;
+    if (trap) trap.goingTo = { x: me.at.x, y: me.at.y + 30_000 * 16 };
+    driven(me, "road", 30);
+    expect([following(), inView(me.at.x, me.at.y)]).toEqual([true, true]);
+    selfDriven.now = null;
     driven(me, null, 150);
   });
 });

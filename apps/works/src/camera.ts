@@ -28,7 +28,7 @@ import { corner, sizeBuffers } from "./scene.ts";
 import { eyeX, eyeY, S, toPage, toYard } from "./state.ts";
 import { tellRung } from "./ui/rungs.ts";
 import { drawUnder, hideUnder, rungWaits } from "./under.ts";
-import { viewGround } from "./view-ground.ts";
+import { driveSetOff, stretchBegan, viewGround } from "./view-ground.ts";
 import {
   countryFar,
   countryStep,
@@ -39,6 +39,7 @@ import {
   furthestNear,
   markSize,
   natural,
+  ownedSpan,
   type Rung,
   rungOf,
   tilePx,
@@ -246,23 +247,6 @@ function placePicture(): void {
   canvas.style.transform = `${before}translate(${x}px, ${y}px) scale(${css})`;
 }
 
-/** How many tiles across and down the plots the yard owns reach, end to end. */
-function owned(): { w: number; h: number } {
-  const y = S.world;
-  let x0 = Infinity;
-  let y0 = Infinity;
-  let x1 = 0;
-  let y1 = 0;
-  for (const plot of y.land.plots) {
-    if (!y.plots.includes(plot.plot)) continue;
-    x0 = Math.min(x0, plot.x);
-    y0 = Math.min(y0, plot.y);
-    x1 = Math.max(x1, plot.x + plot.w);
-    y1 = Math.max(y1, plot.y + plot.h);
-  }
-  return { w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0) };
-}
-
 /** The window's size in device pixels. */
 const screenPx = (): [number, number] => {
   const dpr = window.devicePixelRatio || 1;
@@ -279,7 +263,7 @@ export function resize(): void {
   const my = S.cam.y + S.view.h / 2;
   const base = natural(cw, ch);
   // The plan's steps are there only for a yard the window does not show whole, clear of the interface.
-  const yard = owned();
+  const yard = ownedSpan(S.world);
   const clear = ch - (inset.top + inset.bottom) * dpr;
   // In the country the ladder goes on past the plan to the town and the country, for any yard.
   // While a yard on its site waits for its country (`waiting`), the near steps alone: the two ladders share them, so coming out changes no scale.
@@ -498,6 +482,8 @@ export function track(dt: number): void {
     edges.figure = figure;
     edges.drawn = null;
   }
+  // A drive set off takes hold of you, before its zoom goes about you (`holdDrive`).
+  if (driveSetOff(goesWith())) holdDrive();
   // The step the view is driven at first: everything below is worked out at the one scale of this frame.
   // A wait to come back in that the frame does not ask for (the trap gone back out, the drive over) is given up.
   held.frame(() => driveZoom(dt));
@@ -646,8 +632,10 @@ function driveZoom(dt: number): void {
   drivenRoad.atRung = drivenRoad.step !== null && at === drivenRoad.step;
   if (on === null && !drive.on) return;
   const screen = { w, h, dpr: window.devicePixelRatio || 1 };
-  // A trap driving itself far holds the driving rung through the towns on its way (`view-ground.ts`).
-  const to = drive.next(dt, viewGround(on), at, {
+  // A trap driving itself far holds the driving rung through the towns on its way (`view-ground.ts`); its last stretch begun, the member's zoom from before goes.
+  const viewed = viewGround(on);
+  if (stretchBegan()) drive.forget();
+  const to = drive.next(dt, viewed, at, {
     least: 1 - rungs().length,
     most: base + ZOOM.in,
     of: (g) => drivingStep(g, screen, windowNow(), drivenRoad.step),
@@ -684,17 +672,8 @@ function driveTo(at: number, to: number, w: number, h: number): void {
 export function holdView(home: boolean): void {
   const c = youAt(false);
   if (!c || (follow.following && !home)) return;
-  if (!goesWith() && home && country.on) {
-    // Far out in the country: one press back to you, at the near step you left for the far rungs, or on a page opened far out the screen's own.
-    going.in = 0;
-    glide.stop();
-    const base = natural(...screenPx());
-    steps = (country.near ?? base) - base;
-    resize();
-    look(c.x, c.y, true);
-    follow.home(middleAt());
-    return;
-  }
+  // Far out in the country: one press back to you, at the near step you left for the far rungs, or on a page opened far out the screen's own.
+  if (!goesWith() && home && country.on) return nearYou(c);
   if (!goesWith()) {
     if (home) look(c.x, c.y, true);
     return;
@@ -712,6 +691,33 @@ function middleAt(): Pt {
 /** Whether the view may go with you at the step it stands at: any near step, and a far one while you drive or it brings you back in from one (on foot the map is for looking about). */
 const goesWith = (): boolean =>
   S.view.z >= 1 || drivingGround() !== null || drive.on || (going.in > 0 && going.withYou);
+
+/** The view back at you, at the near step left for the far rungs (or the screen's own), going with you. */
+function nearYou(c: Pt): void {
+  going.in = 0;
+  glide.stop();
+  const base = natural(...screenPx());
+  steps = (country.near ?? base) - base;
+  resize();
+  look(c.x, c.y, true);
+  follow.home(middleAt());
+}
+
+/**
+ * A drive set off, whatever set it off (`view-ground.ts`, `driveSetOff`): the view takes hold of you and
+ * goes with the drive, until the member moves it. Far out with nothing driven yet, back at you near (as
+ * Space), so the drive sets off from there and getting down comes back to it; else you brought into view.
+ * Either way the drive's own view: near in the lanes, the driving rung on the road, whatever the member's zoom was.
+ */
+function holdDrive(): void {
+  const c = youAt(false);
+  if (!c) return;
+  // The drive's own view, from any rung: any zoom of the member's own from before the press goes (`DriveZoom.forget`).
+  drive.forget();
+  if (country.on && S.view.z < 1 && !drive.on) return nearYou(c);
+  if (!inView(c.x, c.y)) look(c.x, c.y, true);
+  follow.hold(middleAt());
+}
 
 /** Whether the view goes with the member's figure now. */
 export const following = (): boolean => you() !== null && follow.following && goesWith();

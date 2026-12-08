@@ -22,6 +22,7 @@ import {
 } from "@sequoia-leaf/country";
 import type { Land as YardLand, Yard } from "@sequoia-leaf/factory";
 import { savesData } from "@sequoia-leaf/kit/net.ts";
+import { screenFrameMs } from "@sequoia-leaf/kit/pace.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import type { Ctx, Pt } from "@sequoia-leaf/kit/util.ts";
@@ -38,7 +39,9 @@ import { lap } from "../spent.ts";
 import { yardComing } from "../stills/awaited.ts";
 import { Ahead, type Painting } from "./ahead.ts";
 import { BEYOND, MapDrawing, pixelAt, type Plate, type Scale, SITES_FROM, tilesOf } from "./draw.ts";
-import type { Look } from "./fences.ts";
+import { type Look, siteLook } from "./fences.ts";
+
+export { siteLook };
 import { linesOf, onSquare, squareBox } from "./lines.ts";
 import { markerReach } from "./marker-reach.ts";
 import { drawSprite } from "./pixels.ts";
@@ -54,8 +57,14 @@ const QUIET_MS = 3_000;
 /** Whether the browser says to save data (`savesData`), as the far map reads it: a test's own. */
 export const dataSaving = { now: savesData };
 
-/** Milliseconds a frame spends making the land's pictures, and taking in parts of the plan. */
-const WORK_MS = 8;
+/**
+ * The most milliseconds a frame at a far rung spends making the land's pictures on the page, and the
+ * share of the screen's frame time it takes below that (`screenFrameMs`): a share like every other, so
+ * the land's work never takes a whole frame (it was 8 ms, more than a frame at 144 Hz, until 12-08).
+ */
+const WORK_MS = 4;
+const WORK_SHARE = 1 / 4;
+const workMs = (): number => Math.min(WORK_MS, screenFrameMs() * WORK_SHARE);
 /** Milliseconds of a near frame the land of a far rung not shown yet is made in (`prepare`). */
 const AHEAD_WORK_MS = 2;
 const PARTS_MS = 1;
@@ -111,6 +120,9 @@ export class CountryFar {
    * again with who holds which site.
    */
   outpostsShut: () => boolean = () => false;
+  /** The sites of your yards (your outposts, by their numbers): marked yours (gold) from the frame the page has them, a site just taken included (`countryside.ts`). */
+  ownSites: () => readonly number[] = () => [];
+  #yours: { key: string; sites: ReadonlySet<number> } = { key: "", sites: new Set() };
   #shut = false;
   #askedAt = -Infinity;
   /** The tiles on the card, those round the view made ahead (`ahead.ts`), and the version of what is to be drawn. */
@@ -300,7 +312,16 @@ export class CountryFar {
   #look(p: Parcel): Look {
     const kind = this.#country.region.layout.towns[p.town]?.kind;
     const shut = this.#shut && kind !== undefined && OUTPOST_THINGS[kind] !== null;
-    return siteLook(p, this.#site?.box ?? null, this.#held, shut);
+    return siteLook(p, this.#site?.box ?? null, this.#held, shut, this.#yours.sites);
+  }
+
+  /** Your yards' sites as the page has them now: when they change (an outpost taken or given up), the map is drawn again with them. */
+  #mine(): void {
+    const sites = this.ownSites();
+    const key = sites.join();
+    if (key === this.#yours.key) return;
+    this.#yours = { key, sites: new Set(sites) };
+    this.#changed(null);
   }
 
   /**
@@ -312,6 +333,7 @@ export class CountryFar {
     this.#wantCountry();
     if (drawing === null) return;
     this.#ask(now);
+    this.#mine();
     // The towns' sites and lanes are drawn at a town's rungs: further out, roads and towns alone.
     if (sc.s >= SITES_FROM) this.#country.wantTowns(tilesOf(sc));
     const wants = this.#ahead.wants(sc);
@@ -320,7 +342,7 @@ export class CountryFar {
     // Every site from its own land, from a quarter of a pixel a tile in: further out a site is a few pixels.
     if (sc.s >= 1 / 4) this.#wantSiteMaps(tilesOf(wants), now);
     this.#country.work(PARTS_MS);
-    if (drawing.prepare(wants, WORK_MS, () => performance.now(), sc)) this.#landCame();
+    if (drawing.prepare(wants, workMs(), () => performance.now(), sc)) this.#landCame();
     lap("far land");
     this.made = drawing.made(wants);
     this.covered = drawing.covered(sc);
@@ -515,7 +537,7 @@ export class CountryFar {
       into.g.fillRect(0, 0, sc.w, sc.h);
       return sc.c;
     }
-    if (drawing.prepare(sc, WORK_MS, () => performance.now())) this.#landCame();
+    if (drawing.prepare(sc, workMs(), () => performance.now())) this.#landCame();
     return this.#ahead.under(g, into, sc, this.#painting(drawing), now);
   }
 
@@ -554,6 +576,7 @@ export class CountryFar {
         ...this.#homePlate(sc, px),
         ...drawing.plates(sc, LABEL_ROOM * px, name, whose, null, yardComing),
       ],
+      ready: (sc, until) => drawing.ready(sc, until, marking),
       made: (sc) => drawing.made(sc),
       got: (sc) => drawing.got(sc),
     };
@@ -676,20 +699,6 @@ export class CapitalNames {
   get whole(): boolean {
     return this.#whole;
   }
-}
-
-/**
- * How a site is marked far out: yours (its box is your site's; none with no home), somebody's (held,
- * `heldBy`), free, or free but not for you (`shut`: an outpost town's while you may take no outpost).
- */
-export function siteLook(
-  p: Parcel,
-  mine: { readonly x: number; readonly y: number; readonly w: number; readonly h: number } | null,
-  held: ReadonlyMap<number, string | null>,
-  shut = false,
-): Look {
-  if (mine !== null && p.x === mine.x && p.y === mine.y && p.w === mine.w && p.h === mine.h) return "yours";
-  return held.has(p.n) ? "taken" : shut ? "cannot" : "free";
 }
 
 /** Pixels of the picture round a town's mark far out that a press on it takes. */
