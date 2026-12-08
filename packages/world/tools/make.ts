@@ -740,47 +740,111 @@ const towns: Town[] = spots.map((s, id) => {
   };
 });
 /**
- * Where ways meet a square: its west and east sides level with its node, the middle of its south side, and near each
- * corner (the middle of its north side is the hall's, or houses'). A way leaves a mouth square to its side; inside, a
- * square's way runs on to the node, clear of the well or the great tree, and paints nothing.
+ * A town is its square, the houses fronting it, and a ring street behind them that the town's ways meet. From the
+ * ring's west, south and east a spoke goes in to the square's mouth there (its north is the hall's, or houses'), and a
+ * square's way on across the paving to the node, which paints nothing. Its own road and streets leave the ring at the
+ * middles of its sides, square to them; roads from elsewhere join it anywhere.
  */
+const RING = 9;
+const RING_RADIUS = 14;
+/** How far a street from a ring's corner runs out on the diagonal. */
+const DIAGONAL = 110;
+interface Exit {
+  readonly at: XY;
+  readonly out: number;
+  readonly s: number;
+  /** On a corner, its street runs out on the diagonal before it turns square to the map. */
+  readonly diagonal: boolean;
+  used: boolean;
+}
 interface Mouth {
   readonly at: XY;
   readonly out: number;
-  node: number;
+  readonly node: number;
 }
-/** Tiles in from a square's corner to the mouth beside it. */
-const CORNER_MOUTH = 4;
-const mouths: Mouth[][] = towns.map((t) => {
+const rings: number[] = [];
+const exits: Exit[][] = [];
+const mouths: Mouth[][] = [];
+/** A town's ring street, its spokes and its square's ways: laid by the town, not grown. */
+const fixed = new Set<number>();
+const beyond = (at: XY, out: number, d: number): XY => [at[0] + Math.cos(out) * d, at[1] + Math.sin(out) * d];
+/** How far along a way's straight runs a point on one of them lies. */
+function sOn(w: Way, p: XY): number {
+  let at = 0;
+  for (const q of w.pieces) {
+    const len = pieceLength(q);
+    if ("line" in q) {
+      const [x0, y0, x1, y1] = q.line;
+      const d = Math.hypot(p[0] - x0, p[1] - y0);
+      if (Math.abs(d + Math.hypot(x1 - p[0], y1 - p[1]) - len) < 1e-6) return at + d;
+    }
+    at += len;
+  }
+  throw new Error("not on the way");
+}
+towns.forEach((t, id) => {
   const [q, n] = [t.square, nodes[t.node] ?? O];
-  const [w, e, top, foot, c] = [q.x, q.x + q.w, q.y, q.y + q.h, CORNER_MOUTH];
-  const at = (x: number, y: number, out: number): Mouth => ({ at: [x, y], out, node: -1 });
-  return [
-    at(w, n[1], Math.PI),
-    at(q.x + q.w / 2, foot, Math.PI / 2),
-    at(e, n[1], 0),
-    at(w + c, top, -Math.PI / 2),
-    at(e - c, top, -Math.PI / 2),
-    at(w + c, foot, Math.PI / 2),
-    at(e - c, foot, Math.PI / 2),
+  const [x0, y0, x1, y1, r, cx] = [q.x - RING, q.y - RING, q.x + q.w + RING, q.y + q.h + RING, RING_RADIUS, q.x + q.w / 2];
+  const arc = (ax: number, ay: number, a0: number): Piece => ({ arc: [ax, ay, r, a0, a0 + Math.PI / 2] });
+  const ring = addWay(
+    "road",
+    [
+      { line: [x0, n[1], x0, y0 + r] },
+      arc(x0 + r, y0 + r, Math.PI),
+      { line: [x0 + r, y0, x1 - r, y0] },
+      arc(x1 - r, y0 + r, 1.5 * Math.PI),
+      { line: [x1, y0 + r, x1, y1 - r] },
+      arc(x1 - r, y1 - r, 0),
+      { line: [x1 - r, y1, x0 + r, y1] },
+      arc(x0 + r, y1 - r, Math.PI / 2),
+      { line: [x0, y1 - r, x0, n[1]] },
+    ],
+    id,
+  );
+  const w = ways[ring];
+  if (w === undefined) return;
+  rings[id] = ring;
+  fixed.add(ring);
+  const sides: readonly (readonly [XY, number])[] = [
+    [[x0, n[1]], Math.PI],
+    [[cx, y1], Math.PI / 2],
+    [[x1, n[1]], 0],
+    [[cx, y0], -Math.PI / 2],
   ];
+  // And at the middle of each corner's arc, square to the ring there: on the diagonal.
+  const k = r * (1 - Math.SQRT1_2);
+  const corners: readonly (readonly [XY, number, number])[] = [
+    [[x0 + k, y0 + k], (-3 * Math.PI) / 4, sOn(w, [x0, y0 + r]) + (r * Math.PI) / 4],
+    [[x1 - k, y0 + k], -Math.PI / 4, sOn(w, [x1 - r, y0]) + (r * Math.PI) / 4],
+    [[x1 - k, y1 - k], Math.PI / 4, sOn(w, [x1, y1 - r]) + (r * Math.PI) / 4],
+    [[x0 + k, y1 - k], (3 * Math.PI) / 4, sOn(w, [x0 + r, y1]) + (r * Math.PI) / 4],
+  ];
+  exits[id] = [
+    ...sides.map(([at, out]) => ({ at, out, s: sOn(w, at) % w.length, used: false, diagonal: false })),
+    ...corners.map(([at, out, s2]) => ({ at, out, s: s2, used: false, diagonal: true })),
+  ];
+  mouths[id] = [
+    [q.x, n[1]],
+    [cx, q.y + q.h],
+    [q.x + q.w, n[1]],
+  ].map(([mx = 0, my = 0], k): Mouth => {
+    const e = exits[id]?.[k] ?? { at: O, out: 0, s: 0 };
+    const m = node([mx, my]);
+    fixed.add(addWay("road", [{ line: [e.at[0], e.at[1], mx, my] }], id, joinAt(ring, e.s).node, m));
+    fixed.add(addWay("square", [{ line: [n[0], n[1], mx, my] }], id, t.node, m));
+    return { at: [mx, my], out: e.out, node: m };
+  });
 });
-const free = (t: number): Mouth[] => (mouths[t] ?? []).filter((m) => m.node < 0);
-/** Town `t`'s free mouth facing nearest `heading`. */
-const nearestMouth = (t: number, heading: number): Mouth | undefined =>
-  free(t).toSorted((a, b) => Math.abs(wrap(a.out - heading)) - Math.abs(wrap(b.out - heading)))[0];
-/** A mouth opened: its node, and the square's way to it from the town's node. */
-function open(t: number, m: Mouth): Mouth {
-  const from = nodes[towns[t]?.node ?? 0] ?? O;
-  m.node = node(m.at);
-  addWay("square", [{ line: [from[0], from[1], m.at[0], m.at[1]] }], t, towns[t]?.node, m.node);
-  return m;
+/** Town `t`'s free exit from its ring facing nearest `heading`. */
+const exitFor = (t: number, heading: number): Exit | undefined =>
+  (exits[t] ?? [])
+    .filter((e) => !e.used)
+    .toSorted((a, b) => Math.abs(wrap(a.out - heading)) - Math.abs(wrap(b.out - heading)))[0];
+/** The ring's node at an exit, the exit taken. */
+function leave(t: number, e: Exit): number {
+  e.used = true;
+  return joinAt(rings[t] ?? -1, e.s).node;
 }
-function openMouth(t: number, heading: number): Mouth | null {
-  const m = nearestMouth(t, heading);
-  return m === undefined ? null : open(t, m);
-}
-const outFromMouth = (m: Mouth, d: number): XY => [m.at[0] + Math.cos(m.out) * d, m.at[1] + Math.sin(m.out) * d];
 const crossing = spots.find((s) => s.kind === "crossing");
 const roadCost = Float32Array.from({ length: R * R }, (_, c) => {
   const [x, y] = [(c % R) * ROADCELL + 8, Math.floor(c / R) * ROADCELL + 8];
@@ -804,10 +868,16 @@ const capital = spots[0];
 if (capital === undefined) throw new Error("no capital");
 /** How far a road runs straight out of a square's mouth. */
 const SQUARE_LEAD = 250;
-/** A square on the network while it has a mouth free, so a road may end there: marked by its town (`MARK - town`), not a way. */
-const MARK = -3;
+/** A town's ring on the network once a road reaches it, so later roads may join it there. */
+function onNetwork(t: number, cost: number): void {
+  const w = ways[rings[t] ?? -1];
+  for (let s = 0; w !== undefined && s <= w.length; s += 4) {
+    const c = cellOf(...pointOf(w, s));
+    if ((network.way[c] ?? -2) === -2) [network.way[c], network.s[c], network.cost[c]] = [rings[t] ?? -1, s, cost];
+  }
+}
 const capitalCell = cellOf(capital.x, capital.y);
-[network.way[capitalCell], network.cost[capitalCell]] = [MARK, 0];
+onNetwork(0, 0);
 /** A binary heap of cells, cheapest first. */
 class Heap {
   readonly items: number[] = [];
@@ -888,19 +958,7 @@ for (const t of spots
   /** Where the road turns to meet the way it joins square on, so a ride turning onto it takes no hairpin. */
   let approach: XY | null = null;
   let last: XY = nodes[end.node] ?? O;
-  if (onto <= MARK) {
-    // Into another town's square at its free mouth nearest the way the road comes, square to its side.
-    const u = MARK - onto;
-    const into = spots[u] ?? capital;
-    const prev = path.at(-2) ?? meet;
-    const m = openMouth(
-      u,
-      Math.atan2(Math.floor(prev / R) * ROADCELL + 8 - into.y, (prev % R) * ROADCELL + 8 - into.x),
-    );
-    if (m === null) throw new Error(`seed ${SEED}: ${into.name}'s square has no mouth free`);
-    [end, approach, last] = [{ s: 0, node: m.node }, outFromMouth(m, APPROACH), m.at];
-    if (free(u).length === 0) [network.way[meet], network.cost[meet]] = [-2, Infinity];
-  } else if (target !== undefined) {
+  if (target !== undefined) {
     // Onto the way the road met, at its point nearest the cell where they met.
     const [mx, my] = [(meet % R) * ROADCELL + 8, Math.floor(meet / R) * ROADCELL + 8];
     const base = network.s[meet] ?? 0;
@@ -928,9 +986,10 @@ for (const t of spots
   const cells2 = path.slice(1, -1).map((c): XY => [(c % R) * ROADCELL + 8, Math.floor(c / R) * ROADCELL + 8]);
   // Out of its own square at the mouth facing its way, straight on for `SQUARE_LEAD`, so it meets the square square-on.
   const toward = cells2[Math.min(cells2.length - 1, 20)] ?? last;
-  const first = openMouth(t, Math.atan2(toward[1] - spot.y, toward[0] - spot.x));
-  if (first === null) throw new Error(`seed ${SEED}: ${spot.name}'s square has no mouth free`);
-  const lead = outFromMouth(first, SQUARE_LEAD);
+  const first = exitFor(t, Math.atan2(toward[1] - spot.y, toward[0] - spot.x));
+  if (first === undefined) throw new Error(`seed ${SEED}: ${spot.name}'s ring has no way out`);
+  const from = leave(t, first);
+  const lead = beyond(first.at, first.out, SQUARE_LEAD);
   const far = (p: XY, from: XY, d: number): boolean => Math.hypot(p[0] - from[0], p[1] - from[1]) > d;
   const route = simplify(
     [
@@ -942,7 +1001,7 @@ for (const t of spots
     ],
     22,
   );
-  const id = addWay("road", fit([first.at, ...route, last], ROAD_RADIUS), t, first.node, end.node);
+  const id = addWay("road", fit([first.at, ...route, last], ROAD_RADIUS), t, from, end.node);
   const way = ways[id];
   if (way === undefined) continue;
   const meetCost = network.cost[meet] ?? 0;
@@ -951,12 +1010,8 @@ for (const t of spots
     if ((network.way[c] ?? -2) === -2)
       [network.way[c], network.s[c], network.cost[c]] = [id, s, meetCost + ((way.length - s) / ROADCELL) * 0.8];
   }
-  // Its square is on the network while a mouth is free, so later roads may end there.
-  if (free(t).length > 0)
-    [network.way[cellOf(spot.x, spot.y)], network.cost[cellOf(spot.x, spot.y)]] = [
-      MARK - t,
-      meetCost + (way.length / ROADCELL) * 0.8,
-    ];
+  // Its ring is on the network now, so later roads may join it.
+  onNetwork(t, meetCost + (way.length / ROADCELL) * 0.8);
 }
 
 // ---- Towns grown from their squares.
@@ -998,14 +1053,11 @@ const overlaps = (a: Rect, b: Rect, m: number): boolean =>
   a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
 const laid: (Omit<Site, "id" | "name"> & { readonly far: number })[] = [];
 const features: Feature[] = [];
-/** Tiles round a square kept for the houses that front it. */
-const RING = 6;
-const taken: Rect[] = towns.map(({ square: q }) => ({
-  x: q.x - RING,
-  y: q.y - RING,
-  w: q.w + 2 * RING,
-  h: q.h + 2 * RING,
-}));
+/** A town's square, its houses and its ring street, which sites keep outside. */
+const taken: Rect[] = towns.map(({ square: q }) => {
+  const m = RING + ROOM.road / 2 + 1;
+  return { x: q.x - m, y: q.y - m, w: q.w + 2 * m, h: q.h + 2 * m };
+});
 /** A rectangle `w` by `h` set back `back` from a way's point on side `side`, its gate the middle of the edge facing the way. */
 function facing(p: XY, heading: number, side: number, back: number, w: number, h: number): { rect: Rect; gate: XY } {
   const [nx, ny] = [-Math.sin(heading) * side, Math.cos(heading) * side];
@@ -1305,33 +1357,36 @@ spots.forEach((spot, id) => {
   const town = towns[id];
   if (town === undefined) return;
   const want = Math.round(between(...plan.homes));
-  // Sites start this far along a street from the square's mouth, after the houses along it.
-  const inner = RING + 14;
-  // The roads in already leave the square at its mouths; new streets go out from those still free.
-  const at = new Set((mouths[id] ?? []).map((m) => m.node).filter((n) => n >= 0));
-  const leaving = ways.flatMap((w, i) => (w.kind !== "square" && w.joins.some((j) => at.has(j.node)) ? [i] : []));
+  // Sites start this far along a street from the ring.
+  const inner = 12;
+  const ring = rings[id] ?? -1;
+  // The roads in already meet the ring; new streets go out from its exits still free.
+  const onRing = new Set((ways[ring]?.joins ?? []).map((j) => j.node));
+  const leaving = ways.flatMap((w, i) =>
+    !fixed.has(i) && w.kind !== "square" && w.joins.some((j) => onRing.has(j.node)) ? [i] : [],
+  );
   const own: number[] = [];
-  /** A street out of the free mouth facing nearest `heading`, driven at road pace so the farthest gate stays within a minute. */
+  /** A street out of the free exit facing nearest `heading`, driven at road pace so the farthest gate stays within a minute. */
   const street = (heading: number, bridge: number): number => {
-    const m = nearestMouth(id, heading);
-    if (m === undefined) return -1;
-    const lead: Piece[] = [{ line: [...m.at, ...outFromMouth(m, STEP)] }];
-    const [end, h] = [outFromMouth(m, STEP), m.out];
-    const rest = walk(g, end, h, plan.radius, noSkip, bridge);
+    const e = exitFor(id, heading);
+    if (e === undefined) return -1;
+    const run = e.diagonal ? DIAGONAL : STEP;
+    const out2 = beyond(e.at, e.out, run);
+    if (e.diagonal && [0.25, 0.5, 0.75, 1].some((f) => isBad(...beyond(e.at, e.out, run * f)))) return -1;
+    const rest = walk(g, out2, e.out, plan.radius, noSkip, bridge);
     if (rest.length < 3) return -1;
-    open(id, m);
-    own.push(addWay("road", [...lead, ...rest], id, m.node));
+    own.push(addWay("road", [{ line: [...e.at, ...out2] }, ...rest], id, leave(id, e)));
     return own.at(-1) ?? -1;
   };
   if (spot.kind === "harbour") {
-    // The quay: straight out from the mouth facing the sea into the water, a stone pier at its end.
+    // The quay: straight out from the exit facing the sea into the water, a stone pier at its end.
     const seaward = unframe(frameU(spot.x, spot.y), frameV(spot.x, spot.y) - 100);
-    const m = nearestMouth(id, Math.atan2(seaward[1] - spot.y, seaward[0] - spot.x));
+    const e = exitFor(id, Math.atan2(seaward[1] - spot.y, seaward[0] - spot.x));
     let len = 40;
-    while (m !== undefined && len < 900 && inlandAt(...outFromMouth(m, len)) > -50) len += 4;
-    if (m !== undefined && len < 900) {
-      const [ex, ey] = outFromMouth(open(id, m), len);
-      addWay("lane", [{ line: [m.at[0], m.at[1], ex, ey] }], id, m.node);
+    while (e !== undefined && len < 900 && inlandAt(...beyond(e.at, e.out, len)) > -50) len += 4;
+    if (e !== undefined && len < 900) {
+      const [ex, ey] = beyond(e.at, e.out, len);
+      addWay("lane", [{ line: [e.at[0], e.at[1], ex, ey] }], id, leave(id, e));
       const [qw, qh] = FEATURE_SIZE.quay;
       features.push({ kind: "quay", x: Math.round(ex - qw / 2), y: Math.round(ey - qh / 2), w: qw, h: qh });
     }
@@ -1341,8 +1396,8 @@ spots.forEach((spot, id) => {
     riverNear(spot.x, spot.y);
     street(Math.atan2((water[near.k]?.y ?? 0) - spot.y, (water[near.k]?.x ?? 0) - spot.x), 90);
   }
-  // A street out of every mouth still free; one that finds no room (into the sea, say) leaves its mouth shut.
-  for (const m of free(id)) street(m.out, 0);
+  // A street out of every exit still free; one that finds no room (into the sea, say) leaves its exit shut.
+  for (const e of (exits[id] ?? []).filter((x) => !x.used)) street(e.out, 0);
   // Roads passing through the town's ground carry courts too.
   const passing = ways.flatMap((w, i) =>
     w.kind === "road" &&
@@ -1379,7 +1434,7 @@ spots.forEach((spot, id) => {
       .toSorted((a, b) => Number(own.includes(a.i)) - Number(own.includes(b.i)) || b.far - a.far);
     let placed = outposts(edge);
     for (let more = 0; more < 8 && !placed; more++) {
-      const i = street(free(id)[0]?.out ?? 0, 0);
+      const i = street(exitFor(id, 0)?.out ?? 0, 0);
       const w = ways[i];
       if (w !== undefined)
         placed = outposts(
@@ -1389,12 +1444,13 @@ spots.forEach((spot, id) => {
     if (!placed) console.warn(`seed ${SEED}: ${spot.name} has no room for its outposts' court`);
   };
   const grow = (): void => {
-    // Courts nearest the square first, on every street, so the town fronts its square and thins outward.
+    // Courts on the ring first, then nearest it on every street, so the town fronts its ring and thins outward.
+    courts(g, ring, want, 0);
     for (const i of [...own, ...leaving]) courts(g, i, want, inner, inner + 450);
     for (const i of [...own, ...leaving]) courts(g, i, want, inner);
     for (const i of passing) courts(g, i, want, 0);
     for (let more = 0; more < 10 && g.count < want; more++) {
-      const i = street(free(id)[0]?.out ?? 0, 0);
+      const i = street(exitFor(id, 0)?.out ?? 0, 0);
       if (i >= 0) courts(g, i, want, inner);
     }
     // Side streets off every street of the town's own, those included as they are laid.
@@ -1583,10 +1639,10 @@ towns.forEach((t, id) => {
     [q.x + q.w + 1, q.y + q.h + 1],
   ] as const)
     stand("lamp", x, y);
-  const open2 = (mouths[id] ?? []).filter((m) => m.node >= 0);
+  const open2 = mouths[id] ?? [];
   for (const m of open2) {
     const across = Math.abs(Math.cos(m.out)) > 0.5;
-    const out = outFromMouth(m, 2);
+    const out = beyond(m.at, m.out, 2);
     for (const k of [-1, 1])
       for (const d of [4, 5, 6])
         if (
