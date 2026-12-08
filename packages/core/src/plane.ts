@@ -2,11 +2,6 @@
  * Points, boxes and repeatable noise on a flat plane: what the town's map works out its ground
  * with, and the pages draw with. A module of its own, with nothing of the page in it, so that the
  * rules and Leaf can use them too.
- *
- * The country's land (`packages/land`) is made of `hashU`, `hash` and `vnoise` too: a change to any
- * of them changes the land, which the land's pins catch (`test/alone.test.ts` in every check, and
- * `bun run pins` there). They use whole-number arithmetic, sums and products only, which every
- * engine does alike to the last digit (`packages/land/test/exact.test.ts` reads this file).
  */
 
 export interface Pt {

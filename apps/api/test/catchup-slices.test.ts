@@ -62,7 +62,6 @@ const askedOf = (id: number, text: string, at: number, ms: number): SliceAsked =
   at,
   awards: [],
   room: 0,
-  records: {},
   ms,
 });
 

@@ -93,74 +93,12 @@ export class Missing extends Schema.Error<Missing>("Missing")(
 export class NotYou extends Schema.Error<NotYou>("NotYou")(answer("not_you"), { httpApiStatus: 409 }) {}
 
 /**
- * Commands from a page that plays on what the state stood on before a home was taken or moved
- * (`on`, Leaf's `playsOn`): their tiles are other ground now. Nothing of the batch was done; the
- * page reads the state again, and does none of what it was holding.
- */
-export class Moved extends Schema.Error<Moved>("Moved")(answer("moved"), { httpApiStatus: 409 }) {}
-
-/**
  * The player's state in a game, as Leaf stored it, does not read (a rules change that forgot an
  * older state, say). Nothing was done; it is kept as it is, and Leaf has logged whose it is.
  */
 export class StateUnreadable extends Schema.Error<StateUnreadable>("StateUnreadable")(answer("state_unreadable"), {
   httpApiStatus: 409,
 }) {}
-
-/**
- * The country while it is shut (`COUNTRY_OPEN`), where every route of it is none; or a town or site
- * the country does not have, or a land no home stands on.
- */
-export class CountryMissing extends Schema.Error<CountryMissing>("CountryMissing")(
-  answer("country_shut", "no_such_town", "no_such_site", "no_such_claim", "no_such_yard"),
-  { httpApiStatus: 404 },
-) {}
-
-/**
- * A home Leaf will not let the player take or move, keeping nothing: the site is somebody's (or
- * theirs already), it is not in a town open for homes, it does not hold the player's yard (the
- * message names the plot), they have a home already, it is a larger site offered only to a yard few
- * home sites hold; or, to move, their yard holds land of its site's own (naming a plot), or they
- * moved less than a day ago (saying from when they may); or the site's land could not be made (Leaf
- * says so in its log, and offers the site no more).
- */
-export class HomeRefused extends Schema.Error<HomeRefused>("HomeRefused")(
-  answer(
-    "site_taken",
-    "town_not_open",
-    "does_not_hold",
-    "has_home",
-    "not_offered",
-    "bought_land",
-    "moved_lately",
-    "no_road",
-    "land_not_made",
-  ),
-  { httpApiStatus: 409 },
-) {}
-
-/** An outpost not taken or not given up (`docs/COUNTRY.md` 10), changing nothing; one whose land could not be made too. */
-export class OutpostRefused extends Schema.Error<OutpostRefused>("OutpostRefused")(
-  answer(
-    "site_taken",
-    "town_not_open",
-    "no_home",
-    "too_many",
-    "not_yet",
-    "price_moved",
-    "not_enough_coins",
-    "not_yours",
-    "not_bare",
-    "land_not_made",
-  ),
-  { httpApiStatus: 409 },
-) {}
-
-/** A route not joined, or a cart not bought (`docs/COUNTRY.md` 10), changing nothing. */
-export class RouteRefused extends Schema.Error<RouteRefused>("RouteRefused")(
-  answer("no_home", "same_yard", "no_such_yard", "no_way", "not_joined", "no_such_route", "not_bought"),
-  { httpApiStatus: 409 },
-) {}
 
 /** A request body longer than Leaf reads, refused unread. */
 export class BodyTooLarge extends Schema.Error<BodyTooLarge>("BodyTooLarge")(answer("body_too_large"), {

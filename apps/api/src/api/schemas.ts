@@ -127,8 +127,6 @@ export const Hello = Schema.Struct({
   sign_in: Schema.String,
   /** Whether the game may offer to spend Leaf. */
   leaf_spending: Schema.Boolean,
-  /** Whether the country is open (`COUNTRY_OPEN`): a page offers a home only then, asking nothing more of anybody while it is shut. */
-  country: Schema.Boolean,
 });
 
 /** The Leaf role in the guild's Discord, for a player: they have it (`on`), or said no (`off`). */
@@ -190,7 +188,7 @@ export const GuildEvents = Schema.Struct({
 });
 
 /** The places in the game a member can be. */
-export const PLACES = ["town", "camp", "works", "table", "grove", "country"] as const;
+export const PLACES = ["town", "camp", "works", "table", "grove"] as const;
 
 /**
  * Where the member is, and at a camp whose camp it is when the page says (`camp_owner`: the owner's
@@ -352,11 +350,6 @@ export const PlayShown = Schema.Struct({
   purse: Purse,
   /** The version of the game's rules Leaf played it by: a page built with others loads again. */
   rules: Schema.String,
-  /**
-   * What the page plays on (`playsOn`: the land the state stands on and the `rev` it was set on it
-   * at), which it names with each batch; null for nothing in particular (the guild land), and in a visit.
-   */
-  on: Schema.NullOr(Schema.String),
 });
 
 /**
@@ -376,16 +369,13 @@ export const CatchingUp = HttpApiSchema.WithHeaders(
 
 /**
  * Commands for a game, done in order, from the player the page believes it is (`player`), by the
- * rules the page plays by (`rules`, the version Leaf's answers carry), on what the page plays on
- * (`on`, as Leaf's last answer read to it said). Each has an `id` the page made, unique among its
- * commands. A page from before pages said their rules says none, and its batch is done as before; one
- * from before they said what they play on says none, and its batch is done as before while the state
- * stands on nothing in particular.
+ * rules the page plays by (`rules`, the version Leaf's answers carry). Each has an `id` the page made,
+ * unique among its commands. A page from before pages said their rules says none, and its batch is
+ * done as before. Anything else a page sends (`on`, from pages of the country's time) is not read.
  */
 export const PlayBody = Schema.Struct({
   player: Schema.String,
   rules: Schema.optional(Schema.String),
-  on: Schema.optional(Schema.NullOr(Schema.String)),
   commands: Schema.Array(Schema.Unknown),
 });
 

@@ -52,8 +52,6 @@ COPY packages/raid/package.json packages/raid/
 COPY packages/factory/package.json packages/factory/
 COPY packages/town/package.json packages/town/
 COPY packages/pulls/package.json packages/pulls/
-COPY packages/land/package.json packages/land/
-COPY packages/country/package.json packages/country/
 RUN bun install --frozen-lockfile --production
 
 COPY apps/api apps/api
@@ -62,9 +60,6 @@ COPY packages/raid packages/raid
 COPY packages/factory packages/factory
 COPY packages/town packages/town
 COPY packages/pulls packages/pulls
-# The country's land and plan, which Leaf works out and keeps in /data/plans while the country is open.
-COPY packages/land packages/land
-COPY packages/country packages/country
 COPY --from=pages /app/public /app/public
 
 # The database lives in /data, which production mounts as a volume. Creating

@@ -42,7 +42,6 @@ export const READS: readonly (readonly [reader: string, pattern: string])[] = [
   ["apps/town", "apps/{town,works,battler}/src/**"],
   ["apps/battler", RULES],
   ["packages/core", RULES],
-  ["packages/country", RULES],
   ["packages/factory", RULES],
   // The contracts clients test against: the API's tests write them, the pages' read them.
   ["apps/api", "contracts/**"],
@@ -192,8 +191,13 @@ export async function reached(changed: readonly (readonly [string, How])[]): Pro
     return new Map(all.map((m) => [m.split("/").slice(0, 2).join("/"), "(no graph)"]));
   }
   for (const [file, how] of changed) for (const w of reach(repo, file, how)) if (!out.has(w)) out.set(w, file);
-  return new Map([...out].toSorted(([a], [b]) => a.localeCompare(b)));
+  // A workspace with no tests has none to run (`bun test` there fails on finding none).
+  const tested = [...out].filter(([w]) => new Bun.Glob(TESTS).scanSync({ cwd: join(root, w) }).next().done !== true);
+  return new Map(tested.toSorted(([a], [b]) => a.localeCompare(b)));
 }
+
+/** The files `bun test` takes for tests. */
+const TESTS = "**/*{.test,.spec,_test_,_spec_}.{js,ts,jsx,tsx}";
 
 if (import.meta.main) {
   // `--base=<commit>` reads the change against another commit than the base branch's.

@@ -29,7 +29,6 @@ describe("settings", () => {
       metrics: { hostname: "0.0.0.0", port: 9095 },
       databasePath: "data/leaf.db",
       backupDirectory: "data/backups",
-      plansDirectory: "data/plans",
       backendUrl: "https://api.seqwawa.com",
       backendToken: undefined,
       sierraUrl: undefined,
@@ -46,14 +45,7 @@ describe("settings", () => {
       playWorkers: 1,
       activity: undefined,
       leafRole: undefined,
-      countryOpen: false,
-      countryPlanBaked: true,
     });
-  });
-
-  it("opens the country only when COUNTRY_OPEN says so", () => {
-    expect(readSettings({ COUNTRY_OPEN: "true" }).countryOpen).toBe(true);
-    expect(readSettings({ COUNTRY_OPEN: "false" }).countryOpen).toBe(false);
   });
 
   it("has the Leaf role, in Sequoia's server, only with the Activity's bot", () => {

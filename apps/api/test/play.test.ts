@@ -360,7 +360,11 @@ describe("a player with a state and no Coins account yet", () => {
     const { clock: tick, yard } = yardOf(Schema.decodeUnknownSync(Shown)(await opening.json()).state);
     const till = Math.floor(yard.till / MILLI);
     expect(till).toBeGreaterThan(0);
-    const collected = await send("POST", "/v1/game/play/works", { commands: [{ id: "c-1", do: "collect", tick }] });
+    // A page open since before the country went says what it plays on (`on`): Leaf reads past it.
+    const collected = await send("POST", "/v1/game/play/works", {
+      on: null,
+      commands: [{ id: "c-1", do: "collect", tick }],
+    });
     expect(await purseOf(collected)).toBe(300 + till);
     expect((await entries(alice)).map((e) => e.amount)).toEqual([300, till]);
   });

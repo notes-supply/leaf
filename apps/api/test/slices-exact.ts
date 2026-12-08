@@ -11,16 +11,12 @@
  * `both` says whether the two ended the same; `one` and `sliced` say a hash each, for two processes
  * to run side by side on two cores.
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-
 import { playerId } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { forgetting, landsBeside, yardsIn, yardText } from "@sequoia-leaf/factory/review/exact.ts";
 
 import { GAMES } from "../src/play/games.ts";
 import { type SliceAsked, slicer } from "../src/play/tending.ts";
-import { piecesIn } from "./rehearsal.ts";
 
 const [folder = "", ...flags] = process.argv.slice(2);
 const flag = (name: string, fallback: string): string => {
@@ -39,17 +35,11 @@ const [hours, ms, only, mode] = [
 ];
 const PLAYER = playerId("00000000-0000-4000-8000-000000000001");
 
-/** The land records kept beside a yard's file (`landsBeside`), as a slice is given them: each record's text by its id. */
-function recordsOf(file: string): Record<string, string> {
-  const lands = join(dirname(file), "lands");
-  const named: Record<string, string> = {};
-  for (const f of existsSync(lands) ? readdirSync(lands) : [])
-    named[f.replace(/\.txt$/, "")] = readFileSync(join(lands, f), "utf8");
-  return named;
-}
+/** How many pieces stand in a yard: every tile kind but the empty and the fixed. */
+const piecesIn = (y: F.Yard): number => y.kind.filter((k) => k !== F.NONE && F.FIXED[k] !== 1).length;
 
 /** A yard run on `hours` from where its owner last saw it, in slices of `sliceMs`: its text as it ends, and how many slices. */
-function runOn(text: string, records: Record<string, string>, at: number, sliceMs: number) {
+function runOn(text: string, at: number, sliceMs: number) {
   const [held, fresh] = [slicer(() => GAMES.works), slicer(() => GAMES.works)];
   let [now, slices] = [text, 0];
   for (let further = true; further; slices++) {
@@ -64,7 +54,6 @@ function runOn(text: string, records: Record<string, string>, at: number, sliceM
       at,
       awards: [],
       room: 0,
-      records,
       ms: sliceMs,
     };
     const sliced = (slices % 3 === 2 ? fresh : held)(asked);
@@ -85,11 +74,10 @@ for (const { yard, file } of yardsIn(folder)) {
   y.seen = F.here(y);
   const text = F.encode(y);
   const at = y.at + hours * 3_600_000;
-  const records = recordsOf(file);
   const pieces = piecesIn(y) + y.outposts.reduce((n, o) => n + piecesIn(o), 0);
   const began = performance.now();
-  const one = mode === "sliced" ? null : runOn(text, records, at, 1e12);
-  const sliced = mode === "one" ? null : runOn(text, records, at, ms);
+  const one = mode === "sliced" ? null : runOn(text, at, 1e12);
+  const sliced = mode === "one" ? null : runOn(text, at, ms);
   rows.push({
     yard: yard.slice(0, 8),
     pieces,

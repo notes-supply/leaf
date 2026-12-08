@@ -5,7 +5,6 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { BadOrigin, Unauthorized } from "../api/errors.ts";
 import { countRequest, since } from "../http/observe.ts";
 import { sessionChecks } from "../http/routes/middleware.ts";
-import { CountryRoom } from "./country.ts";
 import { Live } from "./live.ts";
 
 /** An answer in the API's `{ "code", "message" }` shape, for a request that is not let through to a live connection. */
@@ -28,7 +27,6 @@ export const LiveRoute = Layer.unwrap(
   Effect.gen(function* () {
     const checks = yield* sessionChecks;
     const live = yield* Live;
-    const country = yield* CountryRoom;
     const handler = Effect.gen(function* () {
       const began = yield* Clock.clockWith((clock) => clock.monotonicTimeNanos);
       const counted = (status: number) =>
@@ -54,8 +52,7 @@ export const LiveRoute = Layer.unwrap(
           );
         }
         const kindName = query.get("room") ?? "";
-        if (roomKind(kindName) === undefined && !country.takes(kindName))
-          return yield* refuse(400, "unknown_room", "There is no such room");
+        if (roomKind(kindName) === undefined) return yield* refuse(400, "unknown_room", "There is no such room");
         if (request.headers["upgrade"]?.toLowerCase() !== "websocket") {
           return yield* refuse(400, "not_websocket", "Open this as a WebSocket");
         }

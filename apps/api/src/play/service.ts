@@ -21,12 +21,10 @@ import { playOutcome } from "../metrics.ts";
 import { budget } from "./budget.ts";
 import { type Behind, catchingUp, CatchupPace, readingOf } from "./catching.ts";
 import { CatchupWorkers } from "./catchup.ts";
-import { type Change, type ChangeAnswer, changing, fromLine } from "./change.ts";
 import { type CoinEntry, coinKey, Coins, payable } from "./coins.ts";
 import { Copies } from "./copies.ts";
-import { type Attempt, changedIn, ctxOf, type Given, type Played, toRoom, unread } from "./games.ts";
+import { type Attempt, ctxOf, type Given, type Played, toRoom, unread } from "./games.ts";
 import { type Keeping, keptPieces } from "./kept.ts";
-import { LandRecords } from "./lands.ts";
 import {
   type Copy,
   type Job,
@@ -38,7 +36,6 @@ import {
   PlayMeter,
   storedCopy,
 } from "./lanes.ts";
-import { moved, type Named, playsOn, sharedKey } from "./on.ts";
 import { PlayPace } from "./pace.ts";
 import { PlayStore, type StoredAt } from "./store.ts";
 import { left, rests } from "./tending.ts";
@@ -90,15 +87,14 @@ const keptOf = (result: Result): string =>
 
 /**
  * A player's state in a game as their page is given it: how many batches changed it, Leaf's clock,
- * the view, the caller's balances as they stood when it was answered (for a batch, as its
- * transaction left them), and what the page plays on (`playsOn`; null in a visit).
+ * the view, and the caller's balances as they stood when it was answered (for a batch, as its
+ * transaction left them).
  */
 export interface Shown {
   readonly rev: number;
   readonly now: number;
   readonly view: unknown;
   readonly purse: Balances;
-  readonly on: string | null;
 }
 
 /** A player's state opened for their page, or none: the one stored does not read. */
@@ -117,12 +113,7 @@ export type Batch =
   /** A command that is not one of the game's, or a batch that is not a list of them. Nothing was done. */
   | { readonly status: "invalid"; readonly why: string }
   /** The player sent batches, or commands, faster than they may. Nothing was done. */
-  | { readonly status: "slow" }
-  /**
-   * The page plays on what the state stands on no more (`playsOn`): it named another, or, from before
-   * pages named it (`named` false), none while the state stands on a land. Nothing was done.
-   */
-  | { readonly status: "moved"; readonly named: boolean };
+  | { readonly status: "slow" };
 
 /** A command as it came, with its id. */
 interface Sent {
@@ -195,15 +186,15 @@ function sentOf(played: Played, commands: readonly unknown[]): readonly Sent[] |
  * what it did (`did`); for any other, that it changed what a visitor is shown (`changed`). With
  * nobody there, nothing is made for them.
  *
- * Everything asked of one player's state in one game (an open, a visit, a batch, Leaf's own tend, a
- * change from outside the game's commands: `change.ts`) is a job in that state's lane (`Lane`), which holds at most one copy of it in memory (`Copy`).
+ * Everything asked of one player's state in one game (an open, a visit, a batch, Leaf's own tend)
+ * is a job in that state's lane (`Lane`), which holds at most one copy of it in memory (`Copy`).
  * A job takes its place in the lane's line as it arrives, with the moment it arrived, before
  * anything is waited for; the lane does them one at a time in that order. Doing one: the copy is
  * read from what is stored if there is none or the stored `rev` is no longer its own, run on to the
  * job's moment (a slice at a time, for a game that tends its states), and shown; or each of a
  * batch's commands is done to it in order, once it is run on to where the command is done, and
  * weighed against the balances as they stood before; and then a transaction checks and writes: the
- * stored `rev` first, then those balances, then what the batch did. The copy is written by a batch or a change,
+ * stored `rev` first, then those balances, then what the batch did. The copy is written by a batch,
  * and whenever a job leaves the line empty with the copy unsaved or its postcard not the one stored,
  * as a batch of no commands; nothing else writes it. What is stored having moved on (`Lost`),
  * nothing is written, and the job is done again from it, `TRIES` times in all. Anything going wrong drops the copy. A batch is done whatever
@@ -236,12 +227,8 @@ export class Play extends Context.Service<
      * (`Behind`) once it has waited a while (`catching.ts`), for it to ask again.
      */
     readonly read: (playing: Playing, played: Played, differs?: number) => Effect.Effect<Opening | Behind>;
-    /**
-     * Does a batch of commands, as they came off the wire, from a page that says what it plays on
-     * (`named`): none of it where that is not what the state stands on now (`playsOn`). Leaf's own
-     * batches (the staff's) say nothing, and are done to the state as it stands.
-     */
-    readonly send: (playing: Playing, played: Played, commands: readonly unknown[], on?: Named) => Effect.Effect<Batch>;
+    /** Does a batch of commands, as they came off the wire. */
+    readonly send: (playing: Playing, played: Played, commands: readonly unknown[]) => Effect.Effect<Batch>;
     /**
      * Another player's state in a game, as a visitor (`caller`) is given it; `tells`, for a page that
      * takes it, how far along the catch-up it waits on is once it has waited a while (`Behind`, as
@@ -255,8 +242,6 @@ export class Play extends Context.Service<
     ) => Effect.Effect<Visiting | Behind>;
     /** Puts a tend in the line of each of these games' states due one, and is done; what it gives back waits for them. */
     readonly tend: (games: readonly Played[]) => Effect.Effect<Effect.Effect<void>>;
-    /** A change from outside the game's commands, as a job of its own in the state's lane (`change.ts`). */
-    readonly change: <A>(playing: Playing, played: Played, change: Change<A>) => Effect.Effect<ChangeAnswer<A>, Lost>;
   }
 >()("leaf/Play") {
   static readonly layer = Layer.effect(
@@ -265,7 +250,6 @@ export class Play extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
       const store = yield* PlayStore;
       const coins = yield* Coins;
-      const lands = yield* LandRecords;
       const ledger = yield* Ledger;
       // The pieces players leave for others to meet, and what a command meets of them.
       const kept = yield* keptPieces;
@@ -326,12 +310,9 @@ export class Play extends Context.Service<
           }
           lane.copy = undefined;
           const { rev, state: text, guest, dueAt, postcard } = found.value;
-          const named = yield* inSqlite(job, lands.named(played.needs(text)));
-          const held = coded(job, () => played.read(text, postcard, named));
+          const held = coded(job, () => played.read(text, postcard));
           const rest =
-            held === null
-              ? yield* unread(played, player, rev, text, named)
-              : dueAt !== null && rests(held, player, guest);
+            held === null ? yield* unread(played, player, rev, text) : dueAt !== null && rests(held, player, guest);
           // A state stored due that rests (`rests`), or does not read but for a newer Leaf's (`unread`), is due none until it is written again.
           if (dueAt !== null && rest) yield* inSqlite(job, store.rest(player, played.id, rev, held !== null));
           return held && (lane.copy = storedCopy(found.value, held, at));
@@ -349,7 +330,7 @@ export class Play extends Context.Service<
 
       const now = () => clock.currentTimeMillisUnsafe();
       /** Brings the stored state on on the catch-up workers, a slice at a time (`catching.ts`). */
-      const away = catchingUp({ catchups, store, lands, coins, write, inSqlite, coded, nanos, now, pace: catchupPace });
+      const away = catchingUp({ catchups, store, coins, write, inSqlite, coded, nanos, now, pace: catchupPace });
       /**
        * Where the state is stored once `away` has brought it on: read again where its slices wrote it
        * (the lane's copy, if any, is of the `rev` they left), and as it was seen where they did not.
@@ -496,7 +477,7 @@ export class Play extends Context.Service<
           let answered: unknown;
           const view = () => (answered ??= game.answer(ctx(0, room)));
           told?.tell(rev, view);
-          return { now: at, rev, results, view, purse, on: playsOn(copy) };
+          return { now: at, rev, results, view, purse };
         });
 
       /**
@@ -618,15 +599,6 @@ export class Play extends Context.Service<
               ),
         ).pipe(Effect.as(() => {}));
 
-      // What a change's job (`change.ts`) works with: a visitor told what they are shown changed.
-      const told = changedIn(watchers);
-      const means = {
-        brought,
-        given: (p: PlayerId, at: number) => store.given(p, false, at),
-        write,
-        coded,
-        tell: told,
-      };
       /** The player's state opened for them (`Play.open`). */
       const opening = (playing: Playing, played: Played, differs?: number) =>
         ask("open", playing.playerId, played, (job) =>
@@ -640,7 +612,7 @@ export class Play extends Context.Service<
             return (): Opening => {
               const view = got.copy.held.open(ctx(seed)).view(ctx(0));
               // A new state not yet stored, a batch behind it in the line, is one nothing has been done to.
-              return { status: "open", rev: got.copy.rev ?? 0, now: job.at, view, purse, on: playsOn(got.copy) };
+              return { status: "open", rev: got.copy.rev ?? 0, now: job.at, view, purse };
             };
           }),
         ).pipe(
@@ -658,7 +630,7 @@ export class Play extends Context.Service<
       return Play.of({
         open: opening,
         read: (playing, played, differs) => reading(keyOf(playing.playerId, played), opening(playing, played, differs)),
-        send: (playing, played, commands, named) =>
+        send: (playing, played, commands) =>
           Effect.gen(function* () {
             const sent = sentOf(played, commands);
             if (typeof sent === "string") {
@@ -676,7 +648,7 @@ export class Play extends Context.Service<
               return { status: "slow" } satisfies Batch;
             }
             // The same commands sent again while their batch is still in its line (its page's wait ran out) wait for its answer.
-            const same = sharedKey(keyOf(playing.playerId, played), named, sent);
+            const same = JSON.stringify([keyOf(playing.playerId, played), sent.map((one) => one.id)]);
             const inLine = sent.length > 0 ? sending.get(same) : undefined;
             if (inLine !== undefined) return yield* Deferred.await(inLine);
             // Its commands taken and refused are counted as its transaction keeps them; those of a batch
@@ -690,16 +662,12 @@ export class Play extends Context.Service<
                 Effect.gen(function* () {
                   const got = yield* brought(job, playing);
                   if (!got) return (): Batch => ({ status: "unreadable" });
-                  // A page that plays on what the state stood on before a placing names tiles of
-                  // other ground: none of its batch is done, not the first command.
-                  if (moved(named, got.copy)) return (): Batch => ({ status: "moved", named: named !== "unnamed" });
                   const done = yield* batch(job, got.copy, playing, sent, yield* dice);
                   return (): Batch => ({ status: "done", ...done, view: done.view() });
                 }),
               sent.length > 0 ? { answers: sending, key: same } : undefined,
             ).pipe(Effect.onError((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.void : failing)));
             if (answered.status === "unreadable") yield* failing;
-            if (answered.status === "moved") yield* playOutcome(played.id, "moved", sent.length);
             return answered;
           }),
         visit: (player, played, caller, tells = false) =>
@@ -724,15 +692,12 @@ export class Play extends Context.Service<
                     now: job.at,
                     view: visit(ctx(0)),
                     purse,
-                    on: null,
                   };
                 };
               }),
             );
             return yield* tells ? reading(keyOf(player, played), visiting) : visiting;
           }),
-        change: (playing, played, change) =>
-          Effect.flatMap(ask("change", playing.playerId, played, changing(means, playing, change)), fromLine),
         tend: (games) =>
           Effect.gen(function* () {
             const began = yield* Clock.currentTimeMillis;

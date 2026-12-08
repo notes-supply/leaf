@@ -63,7 +63,6 @@ const PLACE_NAMES: ReadonlyArray<readonly [string, string]> = [
   ["table", "Little Raid"],
   ["grove", "Grove"],
   ["camp", "Camps"],
-  ["country", "The country"],
 ];
 
 /** Who is in Leaf, as a card says it: how many in all, and how many in each place anybody is in. */
