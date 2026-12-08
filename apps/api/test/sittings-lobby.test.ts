@@ -11,13 +11,6 @@ import { LiveClient } from "./live-client.ts";
 import { fakeBackend, sessionOf, steadyDice, testLeaf } from "./support.ts";
 import { until } from "./waits.ts";
 
-/**
- * An open table whose starter is away, and the countdown of one with two or more at it: who is there
- * is whose page hears Leaf (their listener, in the room of the open tables), and Leaf minds the open
- * tables by it on its own (`Sittings.mind`, and the minute's sweep), whether or not anybody's page
- * reads. Against Leaf on a real port, with its live connections, and the hand-set clock.
- */
-
 const alice = playerId("50000000-0000-0000-0000-000000000001");
 const bob = playerId("50000000-0000-0000-0000-000000000002");
 const carol = playerId("50000000-0000-0000-0000-000000000003");
@@ -62,14 +55,12 @@ async function call(method: string, path: string, who: PlayerId, body?: unknown)
   return response.json();
 }
 const Results = Schema.Struct({ results: Schema.Array(Schema.Struct({ id: Schema.String })) });
-/** Does commands as a player, and gives back what each was answered. */
 async function act(id: string, who: PlayerId, commands: readonly object[]) {
   const answer = await call("POST", `/v1/game/sittings/${id}`, who, { player: who, commands });
   Schema.decodeUnknownSync(Results)(answer);
   return answer;
 }
 const Listing = Schema.Record(Schema.String, Schema.Unknown);
-/** The open tables, as a player's page is answered them. */
 const listed = async (who: PlayerId) => Schema.decodeUnknownSync(Listing)(await call("GET", "/v1/game/sittings", who));
 async function opened(who: PlayerId): Promise<string> {
   const answer = await call("POST", "/v1/game/sittings", who, { player: who });
@@ -77,7 +68,6 @@ async function opened(who: PlayerId): Promise<string> {
 }
 const sit = (id: string, who: PlayerId) => act(id, who, [{ id: `sit-${clock.now}`, do: "sit" }]);
 
-/** A player's raid page at a table: its connection into the room of the open tables, which Leaf holds as their listener. */
 async function atTable(leaf: NonNullable<typeof services>, who: PlayerId): Promise<LiveClient> {
   const client = await LiveClient.open(server?.origin ?? "", { cookie: token(who), origin: ORIGIN }, SITTINGS_ROOM);
   pages.push(client);
@@ -85,13 +75,11 @@ async function atTable(leaf: NonNullable<typeof services>, who: PlayerId): Promi
   await heardAs(leaf, who, (away) => away === null);
   return client;
 }
-/** Waits for Leaf to have a player's listener as `ok` says: open (null), or closed since a moment (`until`). */
 const heardAs = (leaf: NonNullable<typeof services>, who: PlayerId, ok: (away: number | null) => boolean) =>
   until(
     async () => ok(await leaf.run(LivePlayers.useSync((players) => players.awaySince(who)))),
     "Leaf hearing the page as it should",
   );
-/** Closes a page at the clock's moment, and waits for Leaf to have heard it go. */
 async function goes(leaf: NonNullable<typeof services>, who: PlayerId, client: LiveClient): Promise<void> {
   const at = clock.now;
   client.close();
@@ -108,7 +96,6 @@ async function stored(leaf: NonNullable<typeof services>, id: string): Promise<S
 const mind = (leaf: NonNullable<typeof services>) => leaf.run(Sittings.use((sittings) => sittings.mind));
 const sweep = (leaf: NonNullable<typeof services>) => leaf.run(Sittings.use((sittings) => sittings.sweep));
 const Refused = Schema.Struct({ results: Schema.Array(Schema.Struct({ id: Schema.String, refused: Schema.String })) });
-/** What the first command of a batch was refused for. */
 const refusalOf = (answer: unknown): string | undefined =>
   Schema.decodeUnknownSync(Refused)(answer).results[0]?.refused;
 
@@ -130,7 +117,6 @@ describe("A starter away from an open table", () => {
     expect(await mind(leaf)).toBe(1);
     const handed = await stored(leaf, id);
     expect(handed.by).toBe(bob);
-    // Alice keeps her seat; Bob, told, may start it now.
     expect(handed.stage.at === "open" && handed.stage.sat.map((m) => m.id)).toEqual([alice, bob]);
     await bobs.next("sitting", () => bobs.texts.filter((m) => m.t === "sitting").length > nudges);
     expect(await listed(carol)).toMatchObject({
@@ -151,9 +137,7 @@ describe("A starter away from an open table", () => {
     clock.now += CLOCK.away;
     await mind(leaf);
     expect((await stored(leaf, id)).by).toBe(bob);
-    // Back: nothing moves, and Alice may not start it.
     await atTable(leaf, alice);
-    // Well past the away time, and still within the countdown, which Bob's sitting down began.
     clock.now += CLOCK.away;
     expect(clock.now).toBeLessThan(T0 + CLOCK.countdown);
     expect(await mind(leaf)).toBe(0);
@@ -191,7 +175,6 @@ describe("A starter away from an open table", () => {
 describe("The countdown", () => {
   it("starts when the second member sits, never moves, and starts the table with regulars at 60 seconds", async () => {
     const leaf = await start();
-    // Nobody's page is open: the sweep alone starts it.
     const id = await opened(alice);
     clock.now += 4000;
     const second = clock.now;

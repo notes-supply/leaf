@@ -1,10 +1,3 @@
-/**
- * A copy of a Works yard (`copyYard`) is the yard: it writes out the same, and going back to it plays as
- * going back to the yard's text read back does, which is what Leaf did before it copied. Random play
- * from several starts, each command undone now and then as Leaf undoes one it does not keep: one yard
- * goes back by its text, the other by its copy, and after every command and every run of ticks the
- * two are the same yard to the bit.
- */
 import { describe, expect, test } from "bun:test";
 
 import * as F from "@sequoia-leaf/factory";
@@ -15,7 +8,6 @@ import { delivering, generated, must, saved, SAVES, staged, STAGES } from "@sequ
 
 import { copyYard } from "../src/play/copy.ts";
 
-/** Every part of `a` and `b` of the same kind, all the way down; `land` alone shared. */
 function sameKinds(a: unknown, b: unknown, path: string): void {
   if (typeof a !== "object" || a === null) return;
   expect([path, typeof b === "object" && b !== null ? Object.getPrototypeOf(b) : b]).toEqual([
@@ -61,7 +53,6 @@ describe("a copy of a yard is the yard", () => {
       const r = rng(seed);
       let undone = 0;
       for (let k = 0; k < 200; k++) {
-        // A player of the yard as it is now, each command from dice of its own.
         const command = new Player(byText, seed * 1000 + k, new Map()).command();
         const c = F.readCommand({ ...command, tick: byText.tick + (r() < 0.2 ? Math.floor(r() * 80) : 0) });
         if (!c) continue;
@@ -69,7 +60,6 @@ describe("a copy of a yard is the yard", () => {
         const kept = copyYard(byCopy);
         const did = F.play(byText, c);
         F.play(byCopy, c);
-        // Done by the rules but not kept, as Leaf does not keep one it cannot pay for.
         if (!("refused" in did) && r() < 0.3) {
           byText = F.decode(text, byText.land) ?? byText;
           byCopy = kept;
@@ -81,13 +71,11 @@ describe("a copy of a yard is the yard", () => {
         }
         expect([k, F.check(byCopy), F.encode(byCopy)]).toEqual([k, F.check(byText), F.encode(byText)]);
       }
-      // Enough commands were done and gone back on to say so.
       expect(undone).toBeGreaterThan(5);
     }, 60_000);
 
   test("a player with outposts: each copied as an outpost of the copy, on its land, and the copy plays as the state does", () => {
     const y = beforeReach(delivering());
-    // Outposts on a land of the guild's shape: their places are their own, whatever land they stand on.
     const land = F.LAND;
     for (const site of [3, 4]) F.addOutpost(y, land, site);
     const one = F.yardAt(y, 3);
@@ -99,12 +87,10 @@ describe("a copy of a yard is the yard", () => {
       [3, true, true, null],
       [4, true, true, null],
     ]);
-    // An outpost of the copy is its own: a change to it is the copy's alone, and spends the copy's Coins.
     const till = y.till;
     const at = { x: one.land.depot[0] + 4, y: one.land.depot[1], dir: 0, site: 3 };
     must(copy, { do: "build", kind: "belt", ...at });
     expect([one.kind[F.at(one, at.x, at.y)], y.till]).toEqual([F.NONE, till]);
-    // Played alike from where it was copied, the two are one state.
     const again = copyYard(y);
     for (let k = 0; k < 300; k++) {
       F.step(y);

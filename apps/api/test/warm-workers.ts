@@ -1,15 +1,4 @@
-/**
- * One pool of catch-up workers for a whole file's tests, started once and warmed: its worker has
- * answered a catch-up before any test counts anything, and each test's Leaf is given it (`Fakes`'
- * `catchup`) in place of a pool of its own.
- *
- * Bun (1.4.5) starts a worker slowly now and then, or never: at a load of 60 to 90, 200 starts here
- * were 50 ms from loading to their first word at the median, but 10 took past five seconds and 5 to
- * 9 never spoke in thirty (a timer of the worker's own does not wake it). Leaf gives such a worker up
- * after `READY_WITHIN_MS` and starts another, and what it was asked is done again: right for Leaf,
- * and a read or a job more than a test that counts them expects. Started here, a worker that is slow
- * or never speaks is given up before any test begins, and a file starts one worker, not one a test.
- */
+// Bun (1.4.5) starts a worker slowly now and then, or never (a timer of the worker's own does not wake it).
 import { playerId } from "@sequoia-leaf/core";
 import { FACTORY } from "@sequoia-leaf/factory";
 import { Context, Effect, Exit, Layer, Scope } from "effect";
@@ -17,10 +6,8 @@ import { Context, Effect, Exit, Layer, Scope } from "effect";
 import { type Catchups, catchupsOf, CatchupWorkers } from "../src/play/catchup.ts";
 import type { SliceAsked, Sliced } from "../src/play/tending.ts";
 
-/** How many workers in a row may fail the warming catch-up (each given up, and another started) before it is given up. */
 const TRIES = 6;
 
-/** A pool of one catch-up worker that has answered a catch-up; and how to stop it. */
 export async function warmCatchups(): Promise<{ readonly catchups: Catchups; readonly close: () => Promise<void> }> {
   const scope = Effect.runSync(Scope.make());
   const close = () => Effect.runPromise(Scope.close(scope, Exit.void));
@@ -70,10 +57,6 @@ export async function warmCatchups(): Promise<{ readonly catchups: Catchups; rea
   }
 }
 
-/**
- * The catch-up workers `real`, each slice of theirs run through `watch`: given what was asked and the
- * slice itself (run on the worker the turn holds), for a test to count, time, hold or fail it.
- */
 export const slicesWatched = (
   real: Catchups,
   watch: (asked: SliceAsked, slice: Effect.Effect<Sliced, unknown>) => Effect.Effect<Sliced, unknown>,

@@ -8,7 +8,6 @@ import { HOUR, MINUTE, noNetwork, raid, rejection, testLeaf } from "./support.ts
 
 const alice = playerId("00000000-0000-4000-8000-00000000000a");
 const bob = playerId("00000000-0000-4000-8000-00000000000b");
-/** The first sync runs at T0, so crediting starts at T0. */
 const T0 = 1_763_000_000_000;
 
 let leaf: ReturnType<typeof testLeaf>;
@@ -30,7 +29,6 @@ function war(id: number, player: PlayerId, occurredAt: number, warPoints: number
   return inClaim === undefined ? activity : { ...activity, inClaim };
 }
 
-/** A feed that answers a window with the activities inside it, and remembers what it was asked. */
 function feed(activities: ReportedActivity[]): { source: CreditSource; windows: [number, number][] } {
   const windows: [number, number][] = [];
   const source: CreditSource = (from, to) =>
@@ -54,7 +52,6 @@ async function recordedKeys(): Promise<string[]> {
   return rows.map((row) => row.source_key);
 }
 
-/** A player's ledger entries, newest first. */
 function entries(player: PlayerId) {
   return leaf.query((sql) => sql`SELECT * FROM ledger_entries WHERE player_id = ${player} ORDER BY id DESC`);
 }
@@ -184,7 +181,6 @@ describe("syncCredits", () => {
     const { source } = feed(activities);
     await sync(source, T0);
     await sync(source, T0 + 3 * HOUR);
-    // Bob's name resolved to his account two hours after the raid.
     activities.push(raid(1, bob, T0 + HOUR));
 
     await sync(source, T0 + 3 * HOUR + MINUTE);

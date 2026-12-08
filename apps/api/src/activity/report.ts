@@ -35,20 +35,13 @@ const CommandDayRow = Schema.Struct({
   refused: Schema.Int,
 });
 
-/** What a game logged, as it was stored: JSON, or the text itself if it is not. */
+// What a game logged, as it was stored: JSON, or the text itself if it is not.
 const readData = (text: string): unknown =>
   Option.getOrElse(Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))(text), () => text);
 
-/** What the games logged, with what each holds read back. */
 const readAll = (rows: readonly (typeof DoneRow.Type)[]) =>
   rows.map((r) => ({ playerId: r.playerId, at: r.at, game: r.game, kind: r.kind, data: readData(r.data) }));
 
-/**
- * The staff's report of who played (`GET /v1/game/admin/activity`): read from the visits, sessions
- * and players Leaf records, what the games logged (`activity`), the Coins ledger (`coin_entries`),
- * and the commands done and refused each day (`command_days`). Reading it first closes every visit
- * gone silent, so that the report is as of now. A database failure is a defect.
- */
 export class ActivityReport extends Context.Service<
   ActivityReport,
   { readonly report: (from: number, now: number) => Effect.Effect<Report> }
@@ -85,7 +78,6 @@ export class ActivityReport extends Context.Service<
           FROM players_seen
         `,
       });
-      // The last few things each player in the period did, newest first.
       const doneRows = SqlSchema.findAll({
         Request: Schema.Int,
         Result: DoneRow,
@@ -110,7 +102,6 @@ export class ActivityReport extends Context.Service<
           ORDER BY player_id, at, id
         `,
       });
-      // Everyone in the Works in the period: when they first were, and every story order they have filled.
       const worksRows = SqlSchema.findAll({
         Request: Schema.Int,
         Result: WorksRow,
@@ -122,7 +113,6 @@ export class ActivityReport extends Context.Service<
           GROUP BY player_id
         `,
       });
-      // Coins brought over by hand from the old saves (`import:<player>`) are the lead's doing, not play.
       const coinRows = SqlSchema.findAll({
         Request: Schema.Int,
         Result: CoinRow,
@@ -143,7 +133,6 @@ export class ActivityReport extends Context.Service<
       });
 
       return ActivityReport.of({
-        // Read in one transaction, so that every part is of the same moment.
         report: (from, now) =>
           Effect.gen(function* () {
             yield* visits.closeSilent(now);

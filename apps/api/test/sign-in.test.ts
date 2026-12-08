@@ -10,12 +10,9 @@ import { restandAll } from "../src/play/restand.ts";
 import { discordOf, fakeBackend, sessionOf, testLeaf } from "./support.ts";
 
 const Me = Schema.Struct({ player: Schema.Struct({ id: Schema.String }) });
-/** A sitting opened, as its route answers: its id. */
 const Opened = Schema.Struct({ id: Schema.String });
-/** The player's id in an answer from `/v1/game/me`. */
 const idOf = (body: unknown) => Schema.decodeUnknownSync(Me)(body).player.id;
 
-/** Wednesday 25 November 2026, 12:00 UTC. */
 const T0 = Date.UTC(2026, 10, 25, 12);
 const ORIGIN = "https://leaf.seqwawa.com";
 const NUSS_DISCORD = "100000000000000187";
@@ -36,7 +33,6 @@ afterEach(async () => {
   await leafs.dispose();
 });
 
-/** The cookies a response sets, by name, with their attributes. */
 function setCookies(response: Response): Map<string, string> {
   const cookies = new Map<string, string>();
   for (const line of response.headers.getSetCookie()) {
@@ -47,7 +43,6 @@ function setCookies(response: Response): Map<string, string> {
 }
 const valueOf = (line: string | undefined) => line?.split(";")[0]?.split("=")[1] ?? "";
 
-/** A proof the backend would give for Nuss's Discord account, coming back to `returnTo`. */
 function proof(returnTo: string, member: boolean | null = false, username = "nuss187") {
   return () =>
     Response.json({
@@ -60,7 +55,6 @@ function proof(returnTo: string, member: boolean | null = false, username = "nus
     });
 }
 
-/** Begins a sign-in from the town, as the gate's button does: where it is sent, and its nonce. */
 async function begin(): Promise<{ location: URL; nonce: string; returnTo: string }> {
   const started = await app.request("/v1/game/sign-in?to=%2Fplay%2Ftown%2F");
   expect(started.status).toBe(302);
@@ -70,13 +64,11 @@ async function begin(): Promise<{ location: URL; nonce: string; returnTo: string
   return { location, nonce, returnTo };
 }
 
-/** Comes back from Discord with a one-time code, as the backend sends an account with no Minecraft account. */
 async function comeBack(code: string, returnTo: string, nonce: string) {
   const back = new URL(`${returnTo}&leaf_discord=${code}`);
   return app.request(`${back.pathname}${back.search}`, { headers: { Cookie: `__Host-leaf_signin=${nonce}` } });
 }
 
-/** Signs Nuss in with Discord alone: their Leaf session's token. */
 async function signInNuss(member: boolean | null = false, username = "nuss187"): Promise<string> {
   const { nonce, returnTo } = await begin();
   backend.proofs["code-1"] = proof(returnTo, member, username);
@@ -90,10 +82,8 @@ const meWith = async (cookie: string) => {
   return { status: response.status, body };
 };
 
-/** How many merges Leaf has recorded. */
 const merges = () => leafs.query((sql) => sql`SELECT count(*) AS n FROM merges`);
 
-/** Where a sign-in begun for `to` says it will come back to. */
 async function comesBackTo(to: string): Promise<string | null> {
   const started = await app.request(`/v1/game/sign-in?to=${encodeURIComponent(to)}`);
   const returnTo = new URL(started.headers.get("location") ?? "").searchParams.get("return_to") ?? "";
@@ -113,7 +103,6 @@ describe("signing in with Discord", () => {
   it("keeps the sign-in card's Leaf role box: ticked is on, unticked is off only on same-origin navigation", async () => {
     expect(await meWith(`__Host-leaf_session=${await signInNuss()}`)).toMatchObject({ body: { leaf_role: "on" } });
 
-    // A cross-site link carrying `role=0` cannot silently turn off the Leaf role.
     const crossSite = await app.request("/v1/game/sign-in?to=%2Fplay%2Ftown%2F&role=0", {
       headers: { "Sec-Fetch-Site": "cross-site" },
     });
@@ -141,7 +130,6 @@ describe("signing in with Discord", () => {
     const returnTo = new URL(new URL(started.headers.get("location") ?? "").searchParams.get("return_to") ?? "");
     const nonce = valueOf(setCookies(started).get("__Host-leaf_signin"));
 
-    // A link from elsewhere, with no sign-in begun here, says nothing.
     await app.request(`${returnTo.pathname}${returnTo.search}`, { headers: { Cookie: member } });
     expect(await meWith(member)).toMatchObject({ body: { leaf_role: "on" } });
 
@@ -243,7 +231,6 @@ describe("signing in with Discord", () => {
     const returnTo = new URL(started.headers.get("location") ?? "").searchParams.get("return_to") ?? "";
     const back = new URL(returnTo);
 
-    // Unverified callback (wrong nonce) must neither delete seq_session nor mutate any role.
     const unverified = await app.request(`${back.pathname}${back.search}`, {
       headers: { Cookie: `__Host-leaf_signin=wrong-nonce; seq_session=stale-old; seq_session=fresh-new` },
     });
@@ -266,7 +253,6 @@ describe("signing in with Discord", () => {
     expect((await meWith("seq_session=stale-old")).body).toMatchObject({ leaf_role: "on" });
     expect((await meWith("seq_session=fresh-new")).body).toMatchObject({ leaf_role: "on" });
 
-    // Bounded loop guard: if two cookies still arrive on cleaned=1, exit cleanly without touching roles.
     const stillDup = await app.request(hop2Location, {
       headers: { Cookie: `__Host-leaf_signin=${nonce}; seq_session=stale-old; seq_session=fresh-new` },
     });
@@ -274,7 +260,6 @@ describe("signing in with Discord", () => {
     expect((await meWith("seq_session=stale-old")).body).toMatchObject({ leaf_role: "on" });
     expect((await meWith("seq_session=fresh-new")).body).toMatchObject({ leaf_role: "on" });
 
-    // Once the rogue host-only cookie is gone, the surviving session applies the role switch to NewUser alone.
     const hop2 = await app.request(hop2Location, {
       headers: { Cookie: `__Host-leaf_signin=${nonce}; seq_session=fresh-new` },
     });
@@ -282,8 +267,6 @@ describe("signing in with Discord", () => {
     expect((await meWith("seq_session=stale-old")).body).toMatchObject({ leaf_role: "on" });
     expect((await meWith("seq_session=fresh-new")).body).toMatchObject({ leaf_role: "off" });
 
-    // A verified Discord-only proof callback does NOT clear duplicate seq_session when one belongs to a live different account
-    // (which would unmask that other account's `.seqwawa.com` cookie on `/v1/game/me`).
     const proofLiveBegin = await begin();
     backend.proofs["code-dup-live"] = proof(proofLiveBegin.returnTo);
     const proofLiveBack = new URL(proofLiveBegin.returnTo);
@@ -294,14 +277,11 @@ describe("signing in with Discord", () => {
     const proofLiveSession = valueOf(setCookies(proofLiveResp).get("__Host-leaf_session"));
     expect(proofLiveSession).not.toBe("");
     expect(setCookies(proofLiveResp).get("seq_session")).toBeUndefined();
-    // With the duplicate still intact, `/v1/game/me` refuses rather than opening as OldUser or NewUser.
     const refusedLive = await meWith(
       `seq_session=stale-old; seq_session=fresh-new; __Host-leaf_session=${proofLiveSession}`,
     );
     expect(refusedLive.status).toBe(401);
 
-    // When both duplicate seq_session cookies are dead/expired, the verified proof callback clears the host-only duplicate
-    // and `/v1/game/me` opens as the proof's Discord player.
     const proofDeadBegin = await begin();
     backend.proofs["code-dup-dead"] = proof(proofDeadBegin.returnTo);
     const proofDeadBack = new URL(proofDeadBegin.returnTo);
@@ -354,7 +334,6 @@ describe("signing in with Discord", () => {
   });
 });
 
-/** A Sequoia session for Nuss's Discord account, on `minecraft` as their primary account. */
 function sequoiaSession(token: string, minecraft: string, name: string, discord = NUSS_DISCORD) {
   backend.sessions[token] = () =>
     Response.json({ ...sessionOf(minecraft, name, "RECRUIT"), discord_id: discord, primary_account: true });
@@ -371,7 +350,6 @@ describe("linking a Wynncraft account later", () => {
         INSERT INTO play_state (player_id, game, rev, state, updated_at) VALUES (${guestId}, 'works', 4, '{}', ${T0})
       `,
     );
-    // The guild paid the account before Nuss ever linked it.
     await leafs.post(
       { kind: "earn", playerId: playerId(account), amount: leaf(12_400), source: "raid", idempotencyKey: "raid:1" },
       T0 - 1000,
@@ -392,7 +370,6 @@ describe("linking a Wynncraft account later", () => {
     expect(await leafs.query((sql) => sql`SELECT from_id AS "from", into_id AS "into", account FROM merges`)).toEqual([
       { from: guestId, into: account, account },
     ]);
-    // Their Discord account now signs in as the account's player, with Leaf's own session too.
     expect((await meWith(`__Host-leaf_session=${token}`)).body).toMatchObject({ player: { id: account } });
   });
 
@@ -436,7 +413,6 @@ describe("linking a Wynncraft account later", () => {
     expect(
       await leafs.query((sql) => sql`SELECT player_id AS id FROM visits WHERE left_at IS NULL ORDER BY id`),
     ).toEqual([{ id: account }, { id: guestId }].toSorted((a, b) => a.id.localeCompare(b.id)));
-    // Nobody sees them twice in town, though their visit is still open on record.
     const here = await leafs.run(SqlClient.SqlClient.use((sql) => readHere(sql)(T0 + 2000)));
     expect([...here.present, ...here.resting, ...here.gone].map((seen) => seen.playerId)).toEqual([playerId(account)]);
   });
@@ -490,7 +466,6 @@ describe("linking a Wynncraft account later", () => {
 
     await meWith(`seq_session=nuss-sequoia`);
 
-    // Past both revisions, so no copy of either is taken for it.
     expect(await leafs.query((sql) => sql`SELECT player_id AS id, rev, state FROM play_state`)).toEqual([
       { id: account, rev: 10, state: '{"newer":true}' },
     ]);
@@ -501,7 +476,6 @@ describe("linking a Wynncraft account later", () => {
 
   it("moves a camp nothing was done to as it is: standing nowhere, and nothing for Leaf to work out again", async () => {
     const token = await signInNuss();
-    // Nuss opens the town and goes before reading the welcome letter: the camp is made, and nothing is done to it.
     const opened = await app.request("/v1/game/play/town", { headers: { Cookie: `__Host-leaf_session=${token}` } });
     expect(opened.status).toBe(200);
     const marked = () => leafs.query((sql) => sql`SELECT player_id AS id, rev, stood FROM play_state`);
@@ -519,7 +493,6 @@ describe("linking a Wynncraft account later", () => {
   it("moves a state whose standing is still to be worked out again as it is, for Leaf to work out after", async () => {
     const token = await signInNuss();
     const guestId = idOf((await meWith(`__Host-leaf_session=${token}`)).body);
-    // A table a Leaf from before stood by its rules, at 6, which this one has yet to work out again.
     const table = RAID.encode(
       RAID.create({ now: T0, player: { id: guestId, guest: true }, seed: 1, room: 0, awards: [], postcards: {} }),
     );
@@ -551,7 +524,6 @@ describe("linking a Wynncraft account later", () => {
   it("leaves a state moved by a Leaf from before stand as it stood, though Leaf works it out again", async () => {
     const token = await signInNuss();
     await app.request("/v1/game/play/town", { headers: { Cookie: `__Host-leaf_session=${token}` } });
-    // A Leaf from before, beside this one in a deploy, moves the camp to the account's player, its `rev` past both.
     await leafs.query((sql) => sql`UPDATE play_state SET player_id = ${account}, rev = rev + 1`);
 
     expect(await leafs.run(restandAll)).toBe("done");
@@ -561,7 +533,6 @@ describe("linking a Wynncraft account later", () => {
   });
 
   it("leaves another person's player theirs when the account has gone over to this Discord account", async () => {
-    // Pat played on the account first, signed in with his own Discord account.
     const pat = "200000000000000007";
     sequoiaSession("pat-sequoia", account, "SirVladimirPutin", pat);
     await meWith(`seq_session=pat-sequoia`);
@@ -570,7 +541,6 @@ describe("linking a Wynncraft account later", () => {
         INSERT INTO play_state (player_id, game, rev, state, updated_at) VALUES (${account}, 'works', 4, '{}', ${T0})
       `,
     );
-    // The account is Nuss's now.
     sequoiaSession("nuss-sequoia", account, "Nuss187");
 
     const me = await meWith(`seq_session=nuss-sequoia`);
@@ -581,7 +551,6 @@ describe("linking a Wynncraft account later", () => {
     expect(await leafs.query((sql) => sql`SELECT player_id AS id FROM leaf_ids ORDER BY id`)).toEqual(
       [{ id: account }, { id: nussId }].toSorted((a, b) => a.id.localeCompare(b.id)),
     );
-    // What the account earns from now on is Nuss's.
     expect(
       await leafs.query(
         (sql) => sql`SELECT player_id AS id FROM logins WHERE kind = 'minecraft' AND external_id = ${account}`,
@@ -590,7 +559,6 @@ describe("linking a Wynncraft account later", () => {
   });
 
   it("keeps a player whose account went to someone else apart when its person makes another account their main", async () => {
-    // Pat plays on account A, which goes to Nuss; then Pat makes account B his main.
     const pat = "200000000000000007";
     const b = playerId("00000000-0000-4000-8000-0000000000b2");
     sequoiaSession("pat-on-a", account, "PatA", pat);
@@ -611,7 +579,6 @@ describe("linking a Wynncraft account later", () => {
     expect(await leafs.query((sql) => sql`SELECT player_id AS id FROM play_state`)).toEqual([{ id: account }]);
   });
 
-  /** Nuss signed in with Discord alone, with a Sequoia session on the account ready: their Leaf session's token and Discord player. */
   async function nussBeforeLinking(): Promise<{ token: string; guestId: string }> {
     const token = await signInNuss();
     const guestId = idOf((await meWith(`__Host-leaf_session=${token}`)).body);
@@ -707,14 +674,11 @@ describe("linking a Wynncraft account later", () => {
           sql`SELECT player_id AS player, place FROM raid_sitting_places WHERE sitting = ${id} ORDER BY place DESC`,
       );
 
-    // Out first, the Discord player has their place at once: last of the eight.
     await play(guest, at, { player: guestId, commands: [{ id: "g-2", do: "leave" }] });
     expect(await places()).toEqual([{ player: guestId, place: 8 }]);
-    // Taken into the account's player while the table goes on, and their place with them.
     await meWith("seq_session=nuss-sequoia");
     expect(await merges()).toEqual([{ n: 1 }]);
     expect(await places()).toEqual([{ player: account, place: 8 }]);
-    // Bob gets up too: the regulars play it to its end, and the place stays the account's.
     await play("seq_session=bob", at, { player: bob, commands: [{ id: "b-2", do: "leave" }] });
     expect(await leafs.query((sql) => sql`SELECT stage FROM raid_sittings WHERE id = ${id}`)).toEqual([
       { stage: "over" },
@@ -748,7 +712,6 @@ describe("linking a Wynncraft account later", () => {
 
       expect((await meWith("seq_session=nuss-sequoia")).body).toMatchObject({ player: { id: account } });
 
-      // Nothing taken in or linked, and the table as it was; the Discord account plays on as its own player.
       expect(await merges()).toEqual([{ n: 0 }]);
       expect(await leafs.query((sql) => sql`SELECT player_id AS id FROM play_state`)).toEqual([{ id: guestId }]);
       expect(await leafs.query((sql) => sql`SELECT state, rev FROM raid_sittings`)).toEqual([
@@ -757,7 +720,6 @@ describe("linking a Wynncraft account later", () => {
       expect(await leafs.query((sql) => sql`SELECT player_id AS id FROM raid_sitting_seats`)).toEqual([{ id: seated }]);
       expect(idOf((await meWith(`__Host-leaf_session=${token}`)).body)).toBe(guestId);
 
-      // The table over, the next sign-in takes them in.
       await leafs.query((sql) => sql`DELETE FROM raid_sitting_seats`);
       sequoiaSession("nuss-sequoia-again", account, "Nuss187");
       await meWith("seq_session=nuss-sequoia-again");

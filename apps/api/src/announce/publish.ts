@@ -6,24 +6,17 @@ import { SqlClient, SqlSchema } from "effect/sql";
 
 import type { Embed } from "./rate-card.ts";
 
-/**
- * Discord could not be reached, or refused the message. The message never
- * holds the webhook's address, which is a secret: anyone with it can post.
- */
+// The message never holds the webhook's address, which is a secret: anyone with it can post.
 export class AnnouncementError extends Schema.TaggedError<AnnouncementError>()("AnnouncementError", {
   message: Schema.String,
 }) {}
 
-/** How long one call to Discord may take. */
 const TIMEOUT = Duration.seconds(10);
 
-/** What Discord answers a webhook post made with `wait=true`: the message, of which Leaf keeps the id. */
 const Posted = Schema.Struct({ id: Schema.NonEmptyString });
 
-/** The message Leaf keeps saying something, as stored: Discord's id for it, and a digest of what it says. */
 const Kept = Schema.Struct({ messageId: Schema.NonEmptyString, digest: Schema.String });
 
-/** What a failed call to Discord says, without the request: its address carries the webhook's token. */
 function safely(error: HttpClientError.HttpClientError | Schema.SchemaError | Cause.TimeoutError): AnnouncementError {
   if (HttpClientError.isHttpClientError(error)) {
     const status = error.response?.status;
@@ -38,16 +31,8 @@ function safely(error: HttpClientError.HttpClientError | Schema.SchemaError | Ca
   });
 }
 
-/** What happened to the message: posted anew, edited, or left alone because it already said this. */
 export type Announced = "posted" | "edited" | "unchanged";
 
-/**
- * Keeps one message in a Discord channel saying `embed`, through the channel's
- * webhook. The first time it posts the message; after that it edits the same
- * one when what it says changed, and otherwise only checks that it is still
- * there. A message someone deleted is posted again. Mentions are off, so
- * nothing in it pings anyone.
- */
 export const announce = (name: string, webhook: Redacted.Redacted, embed: Embed, now: number) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -56,7 +41,6 @@ export const announce = (name: string, webhook: Redacted.Redacted, embed: Embed,
     const digest = createHash("sha256").update(JSON.stringify(body)).digest("hex");
     const base = Redacted.value(webhook);
 
-    /** Sends a request about the stored message: true when Discord did it, false when the message is gone. */
     const unlessGone = (request: HttpClientRequest.HttpClientRequest) =>
       client.execute(request).pipe(
         Effect.as(true),
@@ -80,7 +64,6 @@ export const announce = (name: string, webhook: Redacted.Redacted, embed: Embed,
       execute: (named) => sql`SELECT message_id AS messageId, digest FROM announcements WHERE name = ${named}`,
     });
 
-    /** What became of the message kept: left alone or edited, or none when there is none, or it was deleted. */
     const kept = yield* keptOf(name).pipe(
       Effect.orDie,
       Effect.flatMap(
@@ -104,7 +87,6 @@ export const announce = (name: string, webhook: Redacted.Redacted, embed: Embed,
     if (Option.isSome(kept)) {
       return kept.value;
     }
-    // None posted yet, or the one posted was deleted: post a new one.
 
     const posted = yield* HttpClientRequest.post(base, { urlParams: { wait: "true" } }).pipe(
       HttpClientRequest.bodyJsonUnsafe(body),

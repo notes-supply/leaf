@@ -17,12 +17,9 @@ import {
   type Snapshot,
 } from "../src/live/room.ts";
 
-/** Where the room shows somebody, or null before their first move. */
 const motionOf = (o: Occupant) => (o.shown.state === "seen" ? o.shown.motion : null);
-/** The number of the move the room shows of somebody, or null before their first. */
 const seqOf = (o: Occupant) => (o.shown.state === "seen" ? o.shown.seq : null);
 
-/** What one person in a room was sent, on the one connection they have: the text decoded, and the binary frames as they were. */
 function inbox() {
   const texts: ToClient[] = [];
   const frames: Uint8Array[] = [];
@@ -52,7 +49,6 @@ function inbox() {
   };
 }
 
-/** One of the room's ticks: its snapshot, if anything moved, written to everybody it is for as Live writes it. Says whether there was one. */
 function tick(room: Room, n: number, time: number): boolean {
   const snapshot = room.flush(n, time);
   if (snapshot === null) return false;
@@ -60,12 +56,6 @@ function tick(room: Room, n: number, time: number): boolean {
   return true;
 }
 
-/**
- * What a room's snapshot, still to be told to a page, does after each kind of frame the page may
- * be sent meanwhile (`Snapshot`): goes to nobody greeted since (a welcome begins the page again),
- * is made again without whoever left, or goes as it is. A new kind of text frame does not compile
- * until it is placed here; binary frames (`greet`, the tick's snapshot) are not in `ToClient`.
- */
 const AFTER: Record<ToClient["t"], "not told" | "without them" | "as it is"> = {
   welcome: "not told",
   left: "without them",
@@ -81,13 +71,11 @@ const AFTER: Record<ToClient["t"], "not told" | "without them" | "as it is"> = {
   sittings: "as it is",
 };
 
-/** What a snapshot says to the first it is for, decoded. */
 const shownTo = (snapshot: Snapshot | null) => {
   const first = snapshot?.to[0];
   const frame = first ? snapshot?.for(first) : null;
   return frame ? decodeSnapshot(frame) : null;
 };
-/** Whose motion a snapshot's frame shows, by their ids. */
 const idsIn = (frame: Uint8Array | null) => decodeSnapshot(frame ?? new Uint8Array())?.entries.map((e) => e.id);
 
 const TOWN = { width: 512, height: 352, capacity: 3, speed: 160 };
@@ -123,7 +111,6 @@ describe("a room", () => {
       },
     ]);
     expect(a.texts.at(-1)).toEqual({ t: "joined", member: bob.member });
-    // Nobody has moved yet, so there is nobody to show.
     expect(b.frames).toEqual([]);
   });
 
@@ -156,7 +143,6 @@ describe("a room", () => {
     expect(decodeSnapshot(a.frames[0] ?? new Uint8Array())).toEqual({
       tick: 1,
       time: 5000,
-      // Their first move counts as a jump: nobody has seen them anywhere yet.
       entries: [{ id: 1, seq: 2, ...at(12, 10, Flag.Moving, 1) }],
     });
     expect(decodeSnapshot(b.frames[1] ?? new Uint8Array())?.entries.map((e) => e.id)).toEqual([2]);
@@ -176,7 +162,6 @@ describe("a room", () => {
     const alice = room.join(person("Alice"), inbox().outbox, 0, 30, 1);
     const id = alice.member.id;
     room.move(id, 1200, at(1, 1), 0);
-    // A new tab numbers its moves from the start again.
     room.reconnected(id);
     room.move(id, 1, at(2, 2), 0);
 
@@ -196,8 +181,6 @@ describe("a room", () => {
     move(0);
     move(1);
     move(1);
-    // A fresh tab counts from 0 again, and an old tab that had jumped once counts from 1: both are a
-    // jump all the same, since nobody may see them slide from where the last connection left them.
     room.reconnected(id);
     move(1);
     room.reconnected(id);
@@ -217,16 +200,11 @@ describe("a room", () => {
       shown.push(motionOf(alice)?.jump ?? -1);
     };
     move(100, 1000);
-    // Walking at the town's pace, 64 a second, twenty moves a second: never a jump.
     for (let n = 1; n <= 20; n++) move(100 + n * 3.2, 1000 + n * 50);
-    // 50 ms after the last, the pace allows 160 x 0.05 x 1.5 + 8 = 20 units: 19 is a walk, 21 more is not.
     move(183, 2050);
     move(204, 2100);
-    // Half a second standing, then 128 units in one move: within 160 x 0.5 x 1.5 + 8.
     move(332, 2600);
-    // Across the town at once: a jump, however long it has been since.
     move(20, 2700);
-    // A jump the game counted is one jump, not two, however far it goes.
     move(500, 2750, 1);
 
     expect(shown).toEqual([1, ...Array.from({ length: 20 }, () => 1), 1, 2, 2, 3, 4]);
@@ -236,7 +214,6 @@ describe("a room", () => {
     const room = new Room("town", 1, TOWN);
     const alice = room.join(person("Alice"), inbox().outbox, 0, 30, 1);
     room.move(alice.member.id, 1, at(0, 100), 1000);
-    // Far outside the room on its left: kept at its edge, where Alice already is.
     room.move(alice.member.id, 2, at(-5000, 100), 1050);
 
     expect(motionOf(alice)).toMatchObject({ x: 0, jump: 1 });
@@ -294,18 +271,15 @@ describe("a room", () => {
     const b = inbox();
     const alice = room.join(person("Alice"), inbox().outbox, 0, 30, 1);
     room.join(person("Bob"), b.outbox, 0, 30, 1);
-    // Alice walks right, twenty moves a second, and her tab is hidden after the last.
     for (let i = 0; i <= 10; i++)
       room.move(alice.member.id, i + 1, { ...at(50 + i * 3, 60, Flag.Moving), vx: 64 }, i * 50);
     tick(room, 1, 500);
     const shown = () => decodeSnapshot(b.frames.at(-1) ?? new Uint8Array())?.entries.map((e) => [e.x, e.vx, e.flags]);
     expect(shown()).toEqual([[80, 64, Flag.Moving]]);
 
-    // Still walking a moment after her last move: a move may be a little late.
     expect(tick(room, 2, 500 + QUIET_MS - 1)).toBe(false);
     tick(room, 3, 500 + QUIET_MS);
     expect(shown()).toEqual([[80, 0, 0]]);
-    // Standing, she stays as she is, however long it is quiet; her next move walks her on.
     expect(tick(room, 4, 60_000)).toBe(false);
     room.move(alice.member.id, 20, { ...at(83, 60, Flag.Moving), vx: 64 }, 60_010);
     tick(room, 5, 60_010);
@@ -343,11 +317,9 @@ describe("a room", () => {
     const snapshot = room.flush(1, 0);
     expect(snapshot?.to.map((r) => r.occupant.member.name)).toEqual(["Alice", "Bob", "Carol"]);
 
-    // Carol leaves; Bob's page has a new connection, which the room greets afresh.
     room.leave(carol.member.id);
     bobs = inbox().outbox.connection();
     expect(snapshot?.to.map((r) => snapshot.for(r) !== null)).toEqual([true, false, false]);
-    // Somebody whose page has no connection now (in their grace) is not one it is made for.
     bobs = null;
     room.move(alice.member.id, 2, at(12, 10), 10);
     expect(room.flush(2, 10)?.to.map((r) => r.occupant.member.name)).toEqual(["Alice"]);
@@ -363,13 +335,10 @@ describe("a room", () => {
     const snapshot = room.flush(1, 0);
     const [toAlice, toBob, toCarol] = snapshot?.to ?? [];
     if (!snapshot || !toAlice || !toBob || !toCarol) throw new Error("not for all three");
-    // Carol is told it as it was made; then Bob leaves, and somebody comes in.
     expect(idsIn(snapshot.for(toCarol))).toEqual([bob.member.id, carol.member.id]);
     room.leave(bob.member.id);
     room.join(person("Dave"), inbox().outbox, 0, 30, 1);
 
-    // Alice, told after Bob's leaving, is told Carol's move and nothing of Bob's; the frame is made
-    // again once, for everybody still to be told; Bob is told nothing, and Dave is not one it is for.
     const toAliceNow = snapshot.for(toAlice);
     expect(idsIn(toAliceNow)).toEqual([carol.member.id]);
     expect(snapshot.for(toAlice)).toBe(toAliceNow);
@@ -378,7 +347,6 @@ describe("a room", () => {
   });
 
   it("has a rule for every kind of frame a page may be sent before a snapshot reaches it", () => {
-    // Only a welcome and a leaving say where anybody is; each has its test, this and the one before.
     expect(Object.entries(AFTER).filter(([, rule]) => rule !== "as it is")).toEqual([
       ["welcome", "not told"],
       ["left", "without them"],
@@ -393,7 +361,6 @@ describe("a room", () => {
     const snapshot = room.flush(1, 0);
     const [toAlice, toBob] = snapshot?.to ?? [];
     if (!snapshot || !toAlice || !toBob) throw new Error("not for both");
-    // Bob walks on, and Alice is greeted again where she is: her welcome shows Bob where he is now.
     room.move(bob.member.id, 2, at(14, 10), 30);
     room.greet(alice, 30, 30, 1);
 
@@ -406,7 +373,6 @@ describe("a room", () => {
     expect(room.has(alice)).toBe(true);
     room.leave(alice.member.id);
     expect(room.has(alice)).toBe(false);
-    // Numbers wrap round: somebody else comes in with hers, and is not her.
     for (let i = 0; i < 65_534; i++) room.leave(room.join(person("x"), inbox().outbox, 0, 30, 1).member.id);
     const bob = room.join(person("Bob"), inbox().outbox, 0, 30, 1);
     expect(bob.member.id).toBe(alice.member.id);
@@ -444,7 +410,6 @@ describe("the rooms", () => {
       ["town/3", 6],
     ]);
 
-    // Everybody leaves the first copy: it closes, and its number is taken again once the others are full.
     const first = [...rooms.all()][0];
     for (const id of first?.occupants.keys() ?? []) first?.leave(id);
     if (first) rooms.tidy(first);
@@ -463,18 +428,15 @@ describe("the rooms", () => {
     const alice = town.join(person("Alice"), inbox().outbox, 0, 30, 1);
     const bob = town.join(person("Bob"), inbox().outbox, 0, 30, 1);
     const looker = visit.join(person("Carol"), inbox().outbox, 0, 30, 1);
-    // Come in, nobody has moved: no work anywhere. Nothing moves in a still room.
     expect(rooms.busy()).toEqual([]);
     visit.move(looker.member.id, 1, at(5, 5, Flag.Moving), 0);
     expect(rooms.busy()).toEqual([]);
 
-    // A step that stands Alice still is told at the next tick, and then the town has none.
     town.move(alice.member.id, 1, at(10, 10), 0);
     expect(rooms.busy()).toEqual([town]);
     expect(town.flush(1, 0)).not.toBeNull();
     expect(rooms.busy()).toEqual([]);
 
-    // Bob walking keeps it on the list, told or not, until his game goes quiet and he is stood still.
     town.move(bob.member.id, 1, at(20, 20, Flag.Moving), 100);
     expect(town.flush(2, 133)).not.toBeNull();
     expect(town.flush(3, 166)).toBeNull();
@@ -483,7 +445,6 @@ describe("the rooms", () => {
     expect(shownTo(stood)?.entries.map((e) => [e.id, e.flags])).toEqual([[bob.member.id, 0]]);
     expect(rooms.busy()).toEqual([]);
 
-    // A halt of somebody walking is work; of somebody standing, none.
     town.move(bob.member.id, 2, at(21, 20, Flag.Moving), 2000);
     town.flush(5, 2000);
     town.halt(bob.member.id);
@@ -491,7 +452,6 @@ describe("the rooms", () => {
     town.halt(bob.member.id);
     expect(rooms.busy()).toEqual([]);
 
-    // A room closed with somebody walking in it is off the list.
     town.move(bob.member.id, 3, at(22, 20, Flag.Moving), 3000);
     town.leave(alice.member.id);
     town.leave(bob.member.id);
@@ -504,7 +464,6 @@ describe("the rooms", () => {
   });
 });
 
-/** A move walking right along y 100, at the room's pace, with the game's jump count. */
 const walking = (x: number, jump = 0): Motion => ({
   x,
   y: 100,

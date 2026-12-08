@@ -1,4 +1,3 @@
-/** A token bucket: an allowance that refills at `rate` a second, up to `burst`. */
 export class Allowance {
   private readonly spec: { readonly rate: number; readonly burst: number };
   private tokens: number;
@@ -12,28 +11,21 @@ export class Allowance {
     this.tokens = Math.min(this.spec.burst, this.tokens + (Math.max(0, now - this.at) / 1000) * this.spec.rate);
     this.at = now;
   }
-  /** Whether `n` may be taken now, taking nothing. */
   has(now: number, n = 1): boolean {
     this.refill(now);
     return this.tokens >= n;
   }
-  /** Takes `n` if there are that many, and says whether it did: all of them or none. */
   take(now: number, n = 1): boolean {
     if (!this.has(now, n)) return false;
     this.tokens -= n;
     return true;
   }
-  /** Whether it has filled up again: nothing is owed on it. */
   full(now: number): boolean {
     this.refill(now);
     return this.tokens >= this.spec.burst;
   }
 }
 
-/**
- * Allowances kept by player, each made full the first time a player is seen. Once more than `kept`
- * players are held, those whose allowances have filled up again are let go.
- */
 export class Allowances {
   private readonly specs: readonly { readonly rate: number; readonly burst: number }[];
   private readonly kept: number;
@@ -42,10 +34,6 @@ export class Allowances {
     this.specs = specs;
     this.kept = kept;
   }
-  /**
-   * Takes `amounts[i]` from the player's `i`th allowance, all at once or not at all, and says whether
-   * it did.
-   */
   take(player: string, now: number, amounts: readonly number[]): boolean {
     if (this.held.size > this.kept) {
       for (const [id, allowances] of this.held) if (allowances.every((a) => a.full(now))) this.held.delete(id);

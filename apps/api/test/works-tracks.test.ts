@@ -1,13 +1,3 @@
-/**
- * Endless research in the Works (`raiseTrack`, tier 10), against Leaf on SQLite in memory with the
- * production migrations: Leaf raises a track of its own yard from the level the page showed, spends
- * that level's launches of the track's kind, and answers as the page's copy of the same command does,
- * check for check, moving no Coins and logging nothing. Sent again under the same id, as a page that
- * lost Leaf's answer sends it, it is answered as before and spends nothing more. Short of launches, at
- * another level, at a track's top, or before the scholars' log unlocks it, Leaf refuses it and changes
- * nothing; a track there is none of is no command; and Leaf refuses a launch pad set to a rocket its
- * yard has not researched.
- */
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { playerId } from "@sequoia-leaf/core";
@@ -32,7 +22,6 @@ import { Schema } from "effect";
 import { asPage, fakeBackend, sessionOf, testLeaf } from "./support.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
-/** Sunday 6 December 2026, 12:00 UTC. */
 const T0 = Date.UTC(2026, 11, 6, 12);
 const ORIGIN = "https://leaf.seqwawa.com";
 const clock = { now: T0 };
@@ -47,11 +36,9 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await app.dispose();
-  // The database each test opened is closed with it.
   await services.dispose();
 });
 
-/** A request as Alice's page sends it: the website's cookie, from Leaf's own page, with the player it believes it is. */
 function send(method: string, path: string, body?: Record<string, unknown>): Promise<Response> {
   return Promise.resolve(
     app.request(path, {
@@ -71,14 +58,12 @@ const Answered = Schema.Struct({
     ]),
   ),
 });
-/** A batch of the Works' commands, as Alice's page sends it, and what Leaf answered each. */
 async function batch(commands: readonly Record<string, unknown>[]) {
   const response = await send("POST", "/v1/game/play/works", { commands });
   expect(response.status).toBe(200);
   return Schema.decodeUnknownSync(Answered)(await response.json());
 }
 
-/** Alice's yard as Leaf keeps it. */
 async function kept(): Promise<Yard> {
   const [row] = await services.query(
     (sql) => sql<{ state: string }>`SELECT state FROM play_state WHERE player_id = ${alice} AND game = 'works'`,
@@ -88,7 +73,6 @@ async function kept(): Promise<Yard> {
   return y;
 }
 
-/** Puts a yard of the guild land in Alice's place, standing at Leaf's clock now, opens it, and gives Leaf's tick. */
 async function keep(w: Yard): Promise<number> {
   Object.assign(w, { at: clock.now, seen: here(w) });
   await services.query(
@@ -103,10 +87,8 @@ async function keep(w: Yard): Promise<number> {
   return view.clock;
 }
 
-/** A yard of the guild land with every goal of tier 10 done (`tier: 11`), or of tier 9 alone (`tier: 10`), and launches to spend. */
 const tenth = (tier: 10 | 11, ever?: readonly number[]): Yard => launched(create({ seed: 5, tier }), ever);
 
-/** Stands a launch pad, by the rules, on the first tiles of the yard's plot where one may stand: its own tile. */
 function padIn(y: Yard): readonly [number, number] {
   const [x0, z0] = LAND.origin;
   for (let z = z0; z < z0 + 12; z++)
@@ -114,7 +96,6 @@ function padIn(y: Yard): readonly [number, number] {
   throw new Error("no room for a launch pad");
 }
 
-/** Alice's Coins entries and what her commands logged, for the Works. */
 const ledger = async (): Promise<unknown> => [
   await services.query(
     (sql) => sql`SELECT amount, key FROM coin_entries WHERE player_id = ${alice} AND game = 'works' ORDER BY id`,
@@ -124,7 +105,6 @@ const ledger = async (): Promise<unknown> => [
   ),
 ];
 
-/** What a yard's launches are: ever, spent and levels. */
 const launchesOf = (y: Yard): number[][] => [[...y.launches.ever], [...y.launches.spent], [...y.launches.levels]];
 
 describe("raising a track of endless research in the Works", () => {
@@ -132,7 +112,6 @@ describe("raising a track of endless research in the Works", () => {
     const tick = await keep(tenth(11));
     const before = await kept();
     const ledgerBefore = await ledger();
-    // The page's copy, doing the same commands at the same tick.
     const page = FACTORY.decode(FACTORY.encode(before));
     if (!page) throw new Error("the yard does not read");
     const commands = [
@@ -154,7 +133,6 @@ describe("raising a track of endless research in the Works", () => {
       [3, 1, 0, 0, 0],
       [0, 1, 0, 2, 0],
     ]);
-    // A crate holds 10% more of the yard's own 4,096, and the depot makes 5% more of its 750 power.
     expect([after.open.crate, after.open.depot]).toEqual([4096 + 409, 750 + 37]);
     expect(await ledger()).toEqual(ledgerBefore);
   });
@@ -169,7 +147,6 @@ describe("raising a track of endless research in the Works", () => {
     expect(again.results).toEqual(firstAnswer.results);
     const y = await kept();
     expect(launchesOf(y)[2]).toEqual([0, 0, 0, 0, 1]);
-    // Under a new id, from the level it is at now, it is raised again.
     const fresh = await batch([{ ...command, id: "roots-2", from: 1, tick: y.tick }]);
     expect(fresh.results).toEqual([{ id: "roots-2", notes: [] }]);
     expect(launchesOf(await kept())[1]).toEqual([0, 0, 0, 0, 3]);
@@ -188,7 +165,6 @@ describe("raising a track of endless research in the Works", () => {
       { id: "t-2", refused: "cannot_raise" },
       { id: "t-3", refused: "cannot_raise" },
     ]);
-    // A track there is none of is no command: the batch is turned away whole.
     const moss = await send("POST", "/v1/game/play/works", {
       commands: [{ id: "t-4", do: "raiseTrack", track: "moss", from: 0, tick }],
     });

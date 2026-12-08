@@ -14,14 +14,12 @@ const alice = playerId("10000000-0000-0000-0000-000000000001");
 const bob = playerId("10000000-0000-0000-0000-000000000002");
 const ORIGIN = "https://leaf.seqwawa.com";
 
-/** Where each Leaf's test clock starts: Live's ticks and waits pass only as a test moves them on (`pass`). */
 const T0 = Date.UTC(2026, 10, 25, 12);
 const clock = { now: T0 };
 type Served = Awaited<ReturnType<ReturnType<typeof testLeaf>["serve"]>>;
 let services: ReturnType<typeof testLeaf> | null = null;
 let server: Served | null = null;
 const open: LiveClient[] = [];
-/** A second Leaf, beside the first on its database file, as in a deploy; and that file's directory. */
 let beside: { readonly services: ReturnType<typeof testLeaf>; readonly server: Served } | null = null;
 let directory: string | null = null;
 
@@ -31,13 +29,11 @@ const sessions = () =>
     "bob-token": () => Response.json(sessionOf(bob, "Bob", "RECRUIT")),
   });
 
-/** Leaf on a free port, with Live tuned as the test needs. */
 async function start(live: Partial<LiveTuning> = {}): Promise<void> {
   services = testLeaf(clock, sessions().fetcher, {}, { live, testClock: true });
   server = await services.serve();
 }
 
-/** The old Leaf and the new, each on a free port and both on one database file, as during a deploy. */
 async function deploying(): Promise<{ readonly old: Served; readonly next: Served }> {
   directory = mkdtempSync(join(tmpdir(), "leaf-visits-"));
   const databasePath = join(directory, "leaf.db");
@@ -67,7 +63,6 @@ async function connect(sent: Opening, to: Served | null = server, room?: string)
   return client;
 }
 
-/** A player's page saying where they are, as `PUT /v1/game/presence`. */
 const sayHere = (token: string, place: string, to: Served | null = server) =>
   fetch(`${to?.origin ?? ""}/v1/game/presence`, {
     method: "PUT",
@@ -93,10 +88,6 @@ const visits = async (): Promise<readonly Visit[]> =>
         sql`SELECT player_id, place, source, entered_at, heard_at, left_at, seconds, session_id FROM visits ORDER BY id`,
     )) ?? [],
   );
-/**
- * The visits once they pass `which`: Live writes them on a fiber of its own, which nothing answers
- * for, so they are looked for again each turn of the event loop.
- */
 async function visitsWhen(which: (rows: readonly Visit[]) => boolean, turns = 10_000): Promise<readonly Visit[]> {
   const now = await visits();
   if (which(now)) return now;
@@ -104,12 +95,10 @@ async function visitsWhen(which: (rows: readonly Visit[]) => boolean, turns = 10
   await new Promise((resolve) => setImmediate(resolve));
   return visitsWhen(which, turns - 1);
 }
-/** Every Leaf's clock moved on together, with whatever fell due meanwhile done up to its next wait. */
 async function pass(duration: Duration.Input): Promise<void> {
   await services?.adjust(duration);
   await beside?.services.adjust(duration);
 }
-/** Waits until Leaf has no connection open: the last close, which comes off the socket, is through. */
 async function closedThrough(turns = 10_000): Promise<void> {
   if ((await services?.run(Live.use((live) => live.census)))?.connected === 0) return;
   if (turns === 0) throw new Error("a connection never closed");
@@ -160,7 +149,6 @@ describe("visits from the live rooms", () => {
     await pass("20 seconds");
     expect((await sayHere("alice-token", "works")).status).toBe(200);
     a.send({ t: "leave" });
-    // What Live writes is written in the order it happens: once Bob's coming in is, so is her leaving.
     await a.settled();
     const b = await connect({ bearer: "bob-token" });
     await b.welcome();
@@ -190,14 +178,12 @@ describe("visits from the live rooms", () => {
     expect((await sayHere("bob-token", "town")).status).toBe(200);
     const b = await connect({ bearer: "bob-token" });
     await b.welcome();
-    // Once the room's word of him is written, the call's visit is the room's: one, and open.
     await visitsWhen((r) => r[0]?.source === "room");
 
     expect(await visits()).toMatchObject([{ place: "town", source: "room", left_at: null }]);
   });
 });
 
-/** Standing at `x`, `y`, facing one way or another. */
 const standing = (x: number, y: number, facing = 2): Motion => ({
   x,
   y,
@@ -238,7 +224,6 @@ describe("time in the town's room", () => {
   });
 });
 
-/** Those here, as a page is given them: who, where, and whether a live room has them. */
 const Listed = Schema.Struct({
   present: Schema.Array(Schema.Struct({ username: Schema.String, place: Schema.String, live: Schema.Boolean })),
 });
@@ -249,7 +234,6 @@ async function listedHere(token: string, from: Served | null = server): Promise<
   return Schema.decodeUnknownSync(Listed)(await answer.json()).present.map((p) => [p.username, p.place, p.live]);
 }
 
-/** Who is about as a page in the town's room has it: the lists it was given, with each change told since made to them. */
 function aboutOf(c: LiveClient): Who | null {
   let who: Who | null = null;
   for (const m of c.texts) {
@@ -258,7 +242,6 @@ function aboutOf(c: LiveClient): Who | null {
   }
   return who;
 }
-/** Each of a list's people as the page has them: who, and where. */
 const placed = (rows: readonly Who["present"][number][] | undefined) => (rows ?? []).map((r) => [r.id, r["place"]]);
 
 describe("one place a player, the one their live connection is in", () => {
@@ -269,7 +252,6 @@ describe("one place a player, the one their live connection is in", () => {
     const b = await connect({ bearer: "bob-token" });
     await b.welcome();
     await visitsWhen((r) => r.length === 2);
-    // Alice's other page, with no room, says the Works, as it does every half minute.
     expect((await sayHere("alice-token", "works")).status).toBe(200);
     await pass("30 seconds");
     expect((await sayHere("alice-token", "works")).status).toBe(200);
@@ -279,7 +261,6 @@ describe("one place a player, the one their live connection is in", () => {
       [alice, "town", "room", null],
       [bob, "town", "room", null],
     ]);
-    // As a page asks Leaf, and as Bob's page in the room with her is told.
     expect(await listedHere("bob-token")).toEqual([
       ["Alice", "town", true],
       ["Bob", "town", true],
@@ -299,7 +280,6 @@ describe("one place a player, the one their live connection is in", () => {
     expect(await services?.query((sql) => sql`SELECT camp_owner FROM visits`)).toEqual([{ camp_owner: bob }]);
     expect(await listedHere("bob-token")).toEqual([["Alice", "camp", true]]);
 
-    // Her page's own word of the camp is the same place: one visit, the room's still.
     const said = await fetch(`${server?.origin ?? ""}/v1/game/presence`, {
       method: "PUT",
       headers: { Authorization: "Bearer alice-token", "Content-Type": "application/json" },
@@ -328,7 +308,6 @@ describe("every page hears what Leaf's records say within a minute, whichever Le
       [bob, "town"],
     ]);
 
-    // She leaves the old Leaf's room, which tells only its own pages.
     a.send({ t: "leave" });
     await visitsWhen((r) => closed(r.find((v) => v.player_id === alice)));
     await pass("31 seconds");
@@ -349,7 +328,6 @@ describe("who a live room has", () => {
       ["Bob", "town", false],
     ]);
 
-    // Bob's page comes into the room: live, in the visit he had.
     const b = await connect({ bearer: "bob-token" });
     await b.welcome();
     const both = await visitsWhen((r) => r.every((v) => v.source === "room"));
@@ -402,7 +380,6 @@ describe("when Leaf stops", () => {
     const { old, next } = await deploying();
     const headers = { Authorization: "Bearer alice-token", "Content-Type": "application/json" };
     expect((await sayHere("alice-token", "table", old)).status).toBe(200);
-    // She starts a run on the old Leaf, which writes it on her visit as it hears of her again.
     expect((await fetch(`${old.origin}/v1/game/play/raid`, { headers })).status).toBe(200);
     const started = await fetch(`${old.origin}/v1/game/play/raid`, {
       method: "POST",
@@ -413,7 +390,6 @@ describe("when Leaf stops", () => {
     });
     expect(started.status).toBe(200);
     expect((await sayHere("alice-token", "table", old)).status).toBe(200);
-    // Then her page talks to the new Leaf, from the Works, for a minute.
     expect((await sayHere("alice-token", "works", next)).status).toBe(200);
     await pass("60 seconds");
     expect((await sayHere("alice-token", "works", next)).status).toBe(200);
@@ -426,7 +402,6 @@ describe("when Leaf stops", () => {
 
   it("in a deploy nobody leaves: whoever comes back goes on in the visit they had, and whoever does not is gone from when they were last heard of", async () => {
     const { old, next } = await deploying();
-    // Alice in the old Leaf's town, Bob's page in the camp: both heard of by the old Leaf alone.
     const a = await connect({ bearer: "alice-token" }, old);
     await a.welcome();
     expect((await sayHere("bob-token", "camp", old)).status).toBe(200);
@@ -436,7 +411,6 @@ describe("when Leaf stops", () => {
     await pass("20 seconds");
     await old.close();
     expect((await a.ended()).code).toBe(1012);
-    // Alice's page comes back, to the next Leaf's town; Bob's never does.
     const again = await connect({ bearer: "alice-token" }, next);
     await again.welcome();
     const after = await visitsWhen((r) => r.some((v) => v.player_id === alice && v.source === "room"));
@@ -451,7 +425,6 @@ describe("when Leaf stops", () => {
 
     await pass("2 minutes");
     const later = await visitsWhen((r) => r.some((v) => v.player_id === bob && v.left_at !== null));
-    // Gone from his page's last call, which was before the deploy; and Alice's one visit goes on.
     expect(later.map((v) => [v.player_id, v.entered_at, v.left_at])).toEqual([
       [alice, began(alice), null],
       [bob, began(bob), bobHeard],

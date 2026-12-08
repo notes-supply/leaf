@@ -47,6 +47,6 @@ An app lists `"@sequoia-leaf/kit": "workspace:*"`. `demo/index.html` shows every
 
 - `standin.ts` a stand-in server, storage and socket · `standin-gl.ts` a stand-in graphics card
 
-`tools/` holds the repository's checks (`lint.ts`, `imports.ts`, `clones.ts`, `tests.ts`, `budget.ts`),
+`tools/` holds the repository's checks (`lint.ts`, `imports.ts`, `clones.ts`, `tests.ts`),
 the page builder (`build-pages.ts`), and the headless-browser drivers (`drive.ts`, `audit.ts`).
 `review/` holds pages and scripts for looking at the kit in a browser.

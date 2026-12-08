@@ -18,7 +18,6 @@ import { asPage, fakeBackend, sessionOf, steadyDice, testLeaf } from "./support.
 const alice = playerId("10000000-0000-0000-0000-000000000001");
 const bob = playerId("10000000-0000-0000-0000-000000000002");
 const carol = playerId("10000000-0000-0000-0000-000000000003");
-/** Wednesday 25 November 2026, 12:00 UTC; its week started on Monday the 23rd. */
 const T0 = Date.UTC(2026, 10, 25, 12);
 const MONDAY = Date.UTC(2026, 10, 30);
 const ORIGIN = "https://leaf.seqwawa.com";
@@ -55,7 +54,6 @@ const takenFrom = (player: PlayerId) =>
     .run(Events.use((events) => events.latest(player, 50)))
     .then((rows) => rows.filter((row) => row.type === "held_taken").map((row) => JSON.parse(row.data)));
 
-/** A holding command: it leaves its text at `slot` as the slot's holder, and meets the holder of `meet`, if any. */
 interface Holding {
   readonly slot: string;
   readonly text: string;
@@ -70,7 +68,6 @@ const isHolding = (v: unknown): v is Holding =>
   typeof v.text === "string" &&
   "meet" in v &&
   (v.meet === null || typeof v.meet === "string");
-/** A game whose every command holds the slot it names, and meets the holder of the slot it says: its note is what Leaf gave it. */
 const HOLDER: Game<{ n: number }, Holding, { n: number }, Met | null> = {
   id: "town",
   create: () => ({ n: 0 }),
@@ -90,7 +87,6 @@ const HOLDER: Game<{ n: number }, Holding, { n: number }, Met | null> = {
   command: (v) => (isHolding(v) ? { slot: v.slot, text: v.text, meet: v.meet } : null),
 };
 let made = 0;
-/** A player's holding command, through the play service: what it met. */
 async function holds(player: PlayerId, c: Partial<Holding>): Promise<unknown> {
   clock.now += 100;
   const sent = [{ id: `h-${++made}`, slot: c.slot ?? "deep:20", text: c.text ?? "", meet: c.meet ?? null }];
@@ -141,7 +137,6 @@ describe("a held slot", () => {
   });
 });
 
-/** A table mid-fight in a room held in the Deep Woods, its fight undone and its party made unbeatable; with `roster`, the member's own figures. */
 function poised(roster: Roster | null = null): string {
   const text = readFileSync(new URL("../../../packages/raid/stored/endless-deep.json", import.meta.url), "utf8");
   const table = RAID.decode(text);
@@ -173,7 +168,6 @@ async function raided(player: PlayerId, commands: readonly object[]): Promise<Ta
   return view;
 }
 
-/** A depth left at a slot of the raid's boards, as a won room leaves it. */
 const left = (player: PlayerId, slot: string, room: number, at: number) =>
   services.query(
     (sql) =>
@@ -239,13 +233,10 @@ describe("the Deep Woods at Leaf", () => {
   });
 });
 
-/** An endless board as Leaf answers a player. */
 const boardAt = async (path: string, player: PlayerId) =>
   Schema.decodeUnknownSync(RaidDepths)(await (await get(path, player)).json());
-/** The rooms Leaf says a player holds. */
 const roomsAt = async (path: string, player: PlayerId) =>
   Schema.decodeUnknownSync(RaidHeld)(await (await get(path, player)).json()).rooms;
-/** The levels on a kept board: `greg 3`. */
 const levelsIn = (data: unknown): string[] => {
   const party: unknown = JSON.parse(String(data));
   return isParty(party) ? party.figures.flatMap((p) => (p.level ? [`${p.kind} ${p.level}`] : [])) : ["not a party"];
@@ -267,7 +258,6 @@ describe("the Deep Woods with the members' own figures, at Leaf", () => {
     expect(own.map((row) => row.player)).toEqual([bob]);
     expect(levelsIn(own[0]?.data)).toEqual(Array.from({ length: 5 }, () => "greg 3"));
     expect(levelsIn(fair[0]?.data)).toEqual([]);
-    // Neither took the other's room.
     expect([await takenFrom(alice), await takenFrom(bob)]).toEqual([[], []]);
     expect(await roomsAt("/v1/game/raid/held", alice)).toEqual([18]);
     expect(await roomsAt("/v1/game/raid/held?pool=own", alice)).toEqual([]);

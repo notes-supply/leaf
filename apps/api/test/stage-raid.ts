@@ -1,21 +1,3 @@
-/**
- * Staging a moment at the raid's table, for the screenshot tours: what play does not reach by
- * itself (a run from a chosen seed, more acorns, a figure handed over, a figure on the stall, an
- * item on the rack, empty hands, a new member, another member's board across the table, under a
- * name, figures pulled). Only the play server on this machine (`play.ts`) serves it, at
- * `POST /test/play/raid`; the guild's own Leaf has no such route.
- *
- * `{ pulled: { greg: 3 } }` has Tester hold the awards of three copies of Greg pulled (a banner's
- * member by its banner, `{ "banner-1": 2 }`), and
- * `{ start: { seed, trail, own: true } }` sets out with the figures pulled; `{ fresh: true }` is a
- * member who has pulled nothing.
- *
- * The endless run: `{ venture: { way, seed, room, level, acorns } }` sets out on one, in a room
- * (counting from 0) with every room before it won, at a level and with acorns; any other step with
- * `slot: "endless"` is done to it rather than to the run in hand. `{ rule: "fog" }` has a Wilds rule
- * waiting to be picked first, offered alone: picking it plays the wing under it. `stageWoods` fills the endless
- * boards with other members, and has one of them hold rooms of the Deep Woods.
- */
 import { type PlayerId, utcWeekStart } from "@sequoia-leaf/core";
 import {
   boardMet,
@@ -58,12 +40,6 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 const whole = (v: unknown, least: number, most: number): number | null =>
   typeof v === "number" && Number.isInteger(v) && v >= least && v <= most ? v : null;
 
-/**
- * Sets out on an endless run, with the member's own figures (`own`: the roster) or everyone's, in a
- * room with every room before it won (so a boss won past the fifteenth is a chair), at a level and
- * with acorns, its stall and its room laid out afresh; and writes that room down as the deepest won
- * this week and ever with those figures, as play would have.
- */
 function venture(table: Table, v: Record<string, unknown>, own: Roster): Run | null {
   if (!isEndlessWay(v.way)) return null;
   const seed = whole(v.seed, 0, 0xffffffff) ?? 1;
@@ -77,7 +53,6 @@ function venture(table: Table, v: Record<string, unknown>, own: Roster): Run | n
   run.room = room;
   run.level = whole(v.level, 1, MAX_LEVEL) ?? MAX_LEVEL;
   run.acorns = whole(v.acorns, 0, 999) ?? 50;
-  // With nobody in the party yet, the first figure is still to be picked (`layOutAfresh` draws it).
   run.stage = { phase: "plan", picks: [{ kind: "starter", options: [] }] };
   layOutAfresh(run, seed);
   const mine = v.own === true;
@@ -89,7 +64,6 @@ function venture(table: Table, v: Record<string, unknown>, own: Roster): Run | n
   return run;
 }
 
-/** Does one staging step to a table, writing down the number of a run or a figure it made. */
 function step(table: Table, op: Record<string, unknown>, made: number[], own: Roster): void {
   if (isRecord(op.venture)) {
     if (venture(table, op.venture, own)) made.push(table.begun.endless);
@@ -121,12 +95,10 @@ function step(table: Table, op: Record<string, unknown>, made: number[], own: Ro
     const at = whole(op.offer.at, 0, run.stall.length - 1);
     if (at !== null) run.stall[at] = op.offer.kind;
   }
-  // One of a kind onto the rack (`item`), or many (`items`: how many of each).
   if (isRackItem(op.item)) run.rack = counted(run.rack, op.item, 1);
   if (isRecord(op.items))
     for (const [kind, n] of Object.entries(op.items))
       if (isRackItem(kind)) run.rack = counted(run.rack, kind, whole(n, 1, 1_000_000) ?? 0);
-  // The party waiting in the room as another member's board, signed as the rules sign one Leaf hands over.
   if (typeof op.member === "string") {
     const met = { player: "20000000-0000-4000-8000-0000000000aa", name: op.member, data: run.foe, of: 1 };
     run.foe = boardMet(catalogOf(run), met, false, run.way.course.id === "trail" ? 0 : ENDLESS.chairs) ?? run.foe;
@@ -138,16 +110,8 @@ function step(table: Table, op: Record<string, unknown>, made: number[], own: Ro
   }
 }
 
-/**
- * The endless boards with other members on them (`others`, each deeper than the next) as their runs
- * leave them with Leaf (`play_kept`), with everyone's figures and (not as deep) with their own, and
- * rooms of the Deep Woods held by them: `{ hold: { room, by } }` has the `by`th of them hold a room
- * (counting from 0) with a regular's board for it, from `now`.
- */
-/** Where an endless way's depths are left, with everyone's figures or (`own`) the member's own. */
 const depthSlot = (course: EndlessWay, span: Span, own = false): string =>
   lanes(wayOn({ id: course }, own ? {} : null)).depth(span) ?? "";
-/** Where the holder of a room of the Deep Woods, with everyone's figures, keeps their board. */
 export const heldSlot = (room: number): string => lanes(wayOn({ id: "deep" })).held(room) ?? "";
 
 export const stageWoods = (others: readonly PlayerId[], ops: readonly unknown[], now: number) =>
@@ -179,7 +143,6 @@ export const stageWoods = (others: readonly PlayerId[], ops: readonly unknown[],
     }
   });
 
-/** Stages each step in order on the player's table, as one change. Gives back the numbers of what it made. */
 export const stageRaid = (playerId: PlayerId, ops: readonly unknown[]) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -193,7 +156,6 @@ export const stageRaid = (playerId: PlayerId, ops: readonly unknown[]) =>
       yield* sql`DELETE FROM awards WHERE player_id = ${playerId} AND (id LIKE 'pull:figure:%' OR id LIKE 'copies:figure:%' OR id LIKE 'pull:headliner:%' OR id LIKE 'copies:headliner:%')`;
       return [];
     }
-    // What Tester has pulled, as the pulls award it: each figure or banner's member, and each further copy.
     const pulled = ops.flatMap((op) => (isRecord(op) && isRecord(op.pulled) ? Object.entries(op.pulled) : []));
     const won = pulled.flatMap(([id, copies]) => {
       const prize = isMemberId(id) ? `headliner:${id}` : `figure:${id}`;

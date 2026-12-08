@@ -5,36 +5,26 @@ import type { HttpClient } from "effect/http";
 import { type FeedConfig, type FeedError, readFeedWindow } from "../feeds.ts";
 import { IsoTime, MinecraftUuid } from "../wire.ts";
 
-/** One raid party member's credit, as sequoia-backend's `/internal/player-credits` lists it. */
 const RaidCredit = Schema.Struct({
   completion_id: Schema.Int,
   completed_at: IsoTime,
   raid_name: Schema.NonEmptyString,
-  /** This member's share of the rating the raid earned the guild. */
   season_rating: Schema.Int,
   player_uuid: MinecraftUuid,
 });
 
-/** One war participant's credit. */
 const WarCredit = Schema.Struct({
   war_submission_id: Schema.Int,
   completed_at: IsoTime,
   territory: Schema.NonEmptyString,
   season_rating: Schema.Int,
-  /** Null while the backend has not scored the war yet. */
   war_points: Schema.NullOr(Schema.Finite),
-  /** Whether the territory was in Sequoia's claim; left out, or null, when the backend does not know. */
   in_claim: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
   player_uuid: MinecraftUuid,
 });
 
 const CreditFeed = Schema.Struct({ raids: Schema.Array(RaidCredit), wars: Schema.Array(WarCredit) });
 
-/**
- * What each identified player took part in during [from, to), as activities.
- * A war whose points are not calculated yet is left out; a later read returns
- * it once the backend has scored it. Anything else unexpected fails the read.
- */
 export const readCredits = (
   config: FeedConfig,
   from: number,
@@ -56,7 +46,6 @@ function raidActivity(row: typeof RaidCredit.Type): ReportedActivity {
   };
 }
 
-/** None while the backend has not scored the war. */
 function warActivity(row: typeof WarCredit.Type): ReportedActivity[] {
   if (row.war_points === null) {
     return [];

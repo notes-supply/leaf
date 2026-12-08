@@ -27,7 +27,6 @@ import { DAY, fakeBackend, type LogLine, steadyDice, testLeaf } from "./support.
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
 const bob = playerId("10000000-0000-0000-0000-000000000002");
-/** Thursday 26 November 2026, 12:00 UTC. */
 const T0 = Date.UTC(2026, 10, 26, 12);
 const clock = { now: T0 };
 let services: ReturnType<typeof testLeaf>;
@@ -41,7 +40,6 @@ beforeEach(() => {
 afterEach(() => services.dispose());
 
 let made = 0;
-/** Sends a batch of commands to a player's raid, a second after the last, each with an id of its own unless it has one. */
 async function send(commands: readonly (RaidCommand & { readonly id?: string })[], player: PlayerId = alice) {
   clock.now += 1000;
   const sent = commands.map((c) => ({ id: `c-${++made}`, ...c }));
@@ -52,7 +50,6 @@ async function send(commands: readonly (RaidCommand & { readonly id?: string })[
   return { results: done.results, view };
 }
 
-/** The room that is up at a player's table, planned as the bot plays it. */
 async function planned(table: TableView, player: PlayerId = alice): Promise<TableView> {
   let view = table;
   for (let guard = 0; guard < 30; guard++) {
@@ -63,11 +60,9 @@ async function planned(table: TableView, player: PlayerId = alice): Promise<Tabl
   }
   return view;
 }
-/** A player's table set out on, and its first room planned. */
 const ready = async (player: PlayerId = alice, own = false): Promise<TableView> =>
   planned((await send([own ? { do: "start", trail: 0, own } : { do: "start", trail: 0 }], player)).view, player);
 
-/** What a fight was decided from, as its answer's note says. */
 function setupOf(results: readonly unknown[]): FightSetup {
   const notes = results.flatMap((r) =>
     typeof r === "object" && r !== null && "notes" in r ? (readNotes(r.notes) ?? []) : [],
@@ -76,9 +71,7 @@ function setupOf(results: readonly unknown[]): FightSetup {
   if (fight?.t !== "fight") throw new Error("no fight");
   return fight.setup;
 }
-/** The party a fight was decided with, as its answer's note says. */
 const partyOf = (results: readonly unknown[]) => setupOf(results).sides[0];
-/** Each fight as the fight report exports it, a JSON line each, oldest first. */
 const exported = async () =>
   Schema.decodeUnknownSync(Schema.Array(Schema.Struct({ line: Schema.String })))(await services.query(fightLines)).map(
     ({ line }) => line,
@@ -100,7 +93,6 @@ const rows = async () =>
     ),
   );
 
-/** A fight of Bob's written at `at`, as a script would. */
 const old = (at: number) =>
   services.query(
     (sql) => sql`
@@ -129,7 +121,6 @@ describe("each fight decided", () => {
     ]);
     const [row] = await rows();
     expect(row?.party).toEqual({ figures: party.figures, traits: expect.any(Object), boons: [] });
-    // Its takings write no more.
     await send([{ do: "take" }]);
     expect(await rows()).toHaveLength(1);
     const kinds = await services.query((sql) => sql`SELECT DISTINCT kind FROM activity ORDER BY kind`);
@@ -185,13 +176,10 @@ describe("each fight decided", () => {
     expect(read.map((r) => r && [r.player, r.fight.way, r.fight.course, r.fight.pool, r.fight.era])).toEqual([
       [alice, "main", "trail", "fair", eraAt(T0)],
       [bob, "own", "trail", "own", eraAt(T0)],
-      // Written without them: its course and pool as its way says, its era the one live when it was written.
       [bob, "main", "trail", "fair", eraAt(clock.now + 1)],
     ]);
-    // Written without its setup: it says it has none, and does not play again.
     expect(read.map((r) => r?.fight.setup === null)).toEqual([false, false, true]);
     expect(lines.map((line) => replayOf(JSON.parse(line)) === null)).toEqual([false, false, true]);
-    // The line says what the row keeps: the same line read again is the same fight.
     expect(
       read.map((r) => r && rowOf(JSON.stringify({ ...r.fight, at: r.at, player: r.player, rules: r.rules }))),
     ).toEqual(read);
@@ -199,7 +187,6 @@ describe("each fight decided", () => {
 
   it("is written once for a command answered twice, and not at all for one refused", async () => {
     const { view } = await send([{ do: "start", trail: 0 }]);
-    // A pick waits: the party cannot set out.
     const refused = await send([{ do: "fight" }]);
     expect(refused.results).toEqual([{ id: expect.any(String), refused: "pick_starter" }]);
     expect(await rows()).toEqual([]);

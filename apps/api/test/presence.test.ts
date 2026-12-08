@@ -11,7 +11,7 @@ import { testConfig } from "./support.ts";
 import { asleepIn, noSleeps, tellingClock, WITHIN } from "./waits.ts";
 
 const TOKEN = "the-bots-token";
-/** The heartbeat interval the stand-in's Hello gives, in milliseconds. */
+// In milliseconds.
 const INTERVAL = 1000;
 const ACTIVITY = {
   clientId: "1576258873759760577",
@@ -19,10 +19,8 @@ const ACTIVITY = {
   botToken: Redacted.make(TOKEN),
   origin: "https://1576258873759760577.discordsays.com",
 };
-/** Dice that always fall at a half: the first beat half an interval in, every jitter 1x, a new session after 3 s. */
 const HALF: Random.Random = { nextDoubleUnsafe: () => 0.5, nextIntUnsafe: () => 0 };
 
-/** A frame on the gateway, either way. */
 interface Payload {
   readonly op: number;
   readonly d?: unknown;
@@ -30,7 +28,6 @@ interface Payload {
   readonly t?: string | null;
 }
 
-/** A connection Leaf made to the stand-in: the address it asked for, what it said, and how it closed. */
 interface Connection {
   readonly path: string;
   readonly said: Queue.Queue<Payload>;
@@ -39,7 +36,6 @@ interface Connection {
   readonly close: (code: number, reason: string) => void;
 }
 
-/** A stand-in for Discord's gateway: a WebSocket server on this machine that says Hello to each connection. */
 function standIn(interval: number) {
   const arrivals = Effect.runSync(Queue.unbounded<Connection>());
   const server = Bun.serve<Omit<Connection, "send" | "close">>({
@@ -67,14 +63,8 @@ function standIn(interval: number) {
   return { arrivals, origin: `ws://127.0.0.1:${server.port}`, stop: () => server.stop(true) };
 }
 
-/** What Leaf logged: each line's message and annotations. */
 type Logged = { readonly message: unknown; readonly annotations: Readonly<Record<string, unknown>> };
 
-/**
- * Leaf's bot presence against the stand-in, on a test clock, with every address of Discord's gateway
- * dialled to the stand-in. `run` builds the presence, runs `test`, and stops it; `asleep` waits until
- * Leaf has set the sleep a step of the clock is to wake.
- */
 function harness(settings: Partial<Settings> = { activity: ACTIVITY }, interval = INTERVAL) {
   const gateway = standIn(interval);
   const dialed: string[] = [];
@@ -103,35 +93,23 @@ function harness(settings: Partial<Settings> = { activity: ACTIVITY }, interval 
         return yield* test(stop).pipe(Effect.ensuring(stop));
       }).pipe(Effect.provide(environment), Effect.ensuring(Effect.sync(() => void gateway.stop()))),
     );
-  /** What Leaf logged of its gateway session. */
   const logged = () => lines.filter((line) => String(line.message).startsWith("discord_gateway"));
-  /** Waits until Leaf has set the sleep a step of the clock `ms` on is to wake (`asleepIn`). */
   const asleep = asleepIn(sleeps);
   return { run, gateway, dialed, logged, taken, asleep };
 }
 
-/** What comes next, waited for in real time. */
 const next = <A>(queue: Queue.Queue<A>) =>
   TestClock.withLive(Effect.timeout(Queue.take(queue), Duration.millis(WITHIN)));
-/** How a connection closed, waited for in real time. */
 const closed = (connection: Connection) =>
   TestClock.withLive(Effect.timeout(Deferred.await(connection.closed), Duration.millis(WITHIN)));
-/** A moment of real time, for Leaf to take in what the stand-in sent before the clock moves. */
 const settle = TestClock.withLive(Effect.sleep("30 millis"));
-/**
- * Waits until Leaf has logged `name` `count` times, and then a moment more: it has taken in how a
- * connection ended before the clock moves. How long that takes is the machine's to say, so it is
- * waited for, not given a moment: looked at every millisecond of real time, for at most 10 s.
- */
 const loggedAs = (logged: () => readonly Logged[], name: string, count = 1) =>
   TestClock.withLive(
     Effect.gen(function* () {
       while (logged().filter((line) => line.message === name).length < count) yield* Effect.sleep("1 millis");
     }).pipe(Effect.timeout("10 seconds")),
   ).pipe(Effect.andThen(settle));
-/** How many things wait in a queue after a moment of real time: none, if nothing came. */
 const waiting = <A>(queue: Queue.Queue<A>) => Effect.andThen(settle, Queue.size(queue));
-/** Leaf's next connection, once it has opened and Leaf has said its first word on it. */
 const connected = (gateway: ReturnType<typeof standIn>) =>
   Effect.gen(function* () {
     const connection = yield* next(gateway.arrivals);
@@ -145,7 +123,6 @@ const ready = (gateway: ReturnType<typeof standIn>, s: number): Payload => ({
   s,
   d: { v: 10, session_id: "session-one", resume_gateway_url: `${gateway.origin}/resume` },
 });
-/** A beat asked for, whose answer shows Leaf has taken in everything sent before it. */
 const fence = (connection: Connection) =>
   Effect.suspend(() => {
     connection.send({ op: 1 });
@@ -281,7 +258,6 @@ describe("the bot's presence on Discord's gateway", () => {
         connection.send(ready(gateway, 4));
         connection.send({ op: 9, d: false });
         yield* closed(connection);
-        // The dice at a half: 3 s for the new session, then the first loss's 1 s.
         yield* asleep(3000);
         yield* TestClock.adjust(3000);
         yield* asleep(1000);
@@ -336,12 +312,10 @@ describe("the bot's presence on Discord's gateway", () => {
   });
 
   it("waits 1 s, then 2 s, to connect again; after a session that ran two minutes, goes at once and from 1 s again", async () => {
-    // A long interval, so the two minutes take one beat.
     const { run, gateway, asleep } = harness({ activity: ACTIVITY }, 100_000);
     const early = await run(() =>
       Effect.gen(function* () {
         const quiet: number[] = [];
-        /** Drops the connection, waits until Leaf sleeps `wait`, and counts what arrived just before it, before taking the next. */
         const dropAndWait = (connection: Connection, wait: number) =>
           Effect.gen(function* () {
             connection.close(4000, "drop");

@@ -8,16 +8,11 @@ import { Events } from "../events/store.ts";
 import { PlayerNames } from "../game/names.ts";
 import { PlayerUuid } from "../wire.ts";
 
-/** The most camps the list holds: those with the most things set out. */
 export const CAMPS_LISTED = 1000;
-/** The most of each kind of visitor a camp's owner is shown: who likes it, and who stayed in it this week. */
 export const VISITORS_LISTED = 100;
-/** How many likes and likes taken back a player may give: one a second, bursts of five. */
 const LIKES = { rate: 1, burst: 5 } as const;
-/** How many players' allowances are kept before those filled up again are let go. */
 const HELD = 1000;
 
-/** A camp as the list gives it: whose, named as the boards name players, the things set out, its likes, and whether the caller likes it. */
 export interface Listed {
   readonly playerId: PlayerId;
   readonly name: string;
@@ -27,7 +22,6 @@ export interface Listed {
   readonly liked: boolean;
 }
 
-/** Somebody who likes a camp or stayed in it, named, and when they last liked it or stayed. */
 export interface Caller {
   readonly playerId: PlayerId;
   readonly name: string;
@@ -35,7 +29,6 @@ export interface Caller {
   readonly at: number;
 }
 
-/** What a like or taking one back did: the camp's likes and whether the caller likes it now; why not; or too many too fast. */
 export type Liked =
   | { readonly status: "done"; readonly likes: number; readonly liked: boolean }
   | { readonly status: "refused"; readonly why: NoLike }
@@ -52,32 +45,20 @@ const Visitor = Schema.Struct({ playerId: PlayerUuid, guest: Schema.BooleanFromB
 const Kept = Schema.Struct({ first: Schema.Int, at: Schema.Int, liked: Schema.BooleanFromBit });
 const Pair = Schema.Struct({ liker: Schema.String, owner: Schema.String });
 
-/** Whether the player in `column` was a guest when Leaf last saw them. */
 const guestIn = (sql: SqlClient.SqlClient, column: string) =>
   sql`coalesce((SELECT guest FROM players_seen AS g WHERE g.player_id = ${sql(column)}), 0)`;
 
-/** Each of these, named as the boards name players: "Someone" for one Leaf cannot name. */
 const namedBy = <T extends { readonly playerId: PlayerId }>(names: PlayerNames["Service"], found: readonly T[]) =>
   Effect.map(names.of(found.map((r) => r.playerId)), (got) =>
     found.map((r) => ({ ...r, name: got.get(r.playerId) ?? "Someone" })),
   );
 
-/**
- * The camps: every member's town state is a camp, listed by the things set out in it, with its
- * likes (`camp_likes`: one a person and camp, kept when it is taken back, so its owner is told of
- * it once), and who likes it and who stayed in it this week (`camp_visits`, which the Tally keeps).
- * A like pays nothing. A database failure is a defect.
- */
 export class Camps extends Context.Service<
   Camps,
   {
-    /** Every camp, the first `CAMPS_LISTED` by things set out, as `caller` is shown them. */
     readonly list: (caller: PlayerId) => Effect.Effect<readonly Listed[]>;
-    /** `liker`, named `name`, gives (`on`) or takes back a like of `owner`'s camp; its owner is told the first time ever. */
     readonly like: (liker: PlayerId, name: string, owner: PlayerId, on: boolean) => Effect.Effect<Liked>;
-    /** Whether `owner` has a camp: a town state Leaf keeps. */
     readonly has: (owner: PlayerId) => Effect.Effect<boolean>;
-    /** Who likes `owner`'s camp, newest first, and who stayed in it this UTC week, last stay first. */
     readonly visitors: (
       owner: PlayerId,
     ) => Effect.Effect<{ readonly likes: readonly Caller[]; readonly stays: readonly Caller[] }>;

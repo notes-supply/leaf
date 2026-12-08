@@ -1,14 +1,5 @@
-/**
- * Puts Leaf's message in the guild's Discord, for whoever can run commands beside the server (it
- * reads `LEAF_ACTIVITY_CLIENT_ID` and `LEAF_ACTIVITY_BOT_TOKEN` as Leaf does):
- *
- *     bun apps/api/scripts/leaf-role-message.ts channel=<id> text=<file> [image=<png>]... [edit=<message id>] [dry]
- *
- * It makes Leaf's `/leaf` command (or brings it up to date), then posts the message as Leaf's bot:
- * the text, the pictures, and three buttons, Play Leaf, Get the role and Remove the role, which Leaf
- * answers on its gateway session (`src/discord/interactions.ts`). With `edit` it changes that message
- * instead, keeping its pictures unless new ones are given. It pings nobody. Prints the message's id.
- */
+// bun apps/api/scripts/leaf-role-message.ts channel=<id> text=<file> [image=<png>]... [edit=<message id>] [dry]
+// Posts Leaf's message with its Play and role buttons as Leaf's bot, beside the server (it reads `LEAF_ACTIVITY_CLIENT_ID` and `LEAF_ACTIVITY_BOT_TOKEN`); with `edit` it changes that message instead. It pings nobody.
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 
@@ -36,7 +27,6 @@ if (content.length > 2000) throw new Error(`The text is ${content.length} charac
 
 const auth = { authorization: `Bot ${token}` };
 
-/** The command that opens Leaf where it is asked, in a server or a DM. */
 const command = {
   name: COMMAND,
   type: 1,
@@ -66,14 +56,12 @@ if (args.includes("dry")) {
   process.exit(0);
 }
 
-/** Discord's answer, or a thrown error that says what it refused. */
 async function said(response: Response): Promise<unknown> {
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) throw new Error(`Discord answered ${response.status}: ${JSON.stringify(body)}`);
   return body;
 }
 
-// Made again by name, a command is brought up to date; Leaf's other commands stay as they are.
 await said(
   await fetch(`${DISCORD_API}/applications/${app}/commands`, {
     method: "POST",

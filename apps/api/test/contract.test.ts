@@ -8,20 +8,9 @@ import { runAchievementSync } from "../src/achievements/run.ts";
 import { runCreditSync } from "../src/earning/run.ts";
 import { MINUTE, testLeaf } from "./support.ts";
 
-/**
- * Leaf's API as clients see it, from the real routes: `contracts/leaf-api-v1.json`
- * holds what each answers for one member after a day of play. Clients test against
- * a copy of that file instead of answers written by hand, so what they assume about
- * Leaf (shapes, nulls, the order of a list) is checked against what Leaf sends.
- *
- * Changing what a route sends fails this test until the file is written again with
- * `WRITE_CONTRACTS=1 bun test test/contract.test.ts`; then copy it to the clients
- * (see "The contract clients test against" in the README).
- */
 const CONTRACT = join(import.meta.dir, "..", "..", "..", "contracts", "leaf-api-v1.json");
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
-/** Wednesday 25 November 2026, 12:30 UTC: inside the 12:00 timed window. */
 const T0 = Date.UTC(2026, 10, 25, 12, 30);
 
 const member = {
@@ -34,7 +23,6 @@ const member = {
   website_admin: false,
 };
 
-/** A war as the credit feed lists it. */
 function warCredit(index: number, territory: string, inClaim: boolean, warPoints: number) {
   return {
     war_submission_id: 900 + index,
@@ -47,7 +35,6 @@ function warCredit(index: number, territory: string, inClaim: boolean, warPoints
   };
 }
 
-/** Three of every guild raid, a defence and an FFA war, a minute or so apart, as the backend's credit feed lists them. */
 function creditFeed() {
   const raids = Object.values(RAIDS).flatMap((raidName, kind) =>
     [0, 1, 2].map((run) => ({
@@ -73,8 +60,6 @@ const award = {
   earned_at: new Date(T0 + 4 * MINUTE).toISOString(),
 };
 
-/** Plays a day: the backend and Sierra report it, Leaf pays it, and the member rerolls their weekly. */
-/** One call: what the client sent, and what Leaf answered. */
 interface Exchange {
   readonly request: { readonly method: string; readonly path: string; readonly body?: unknown };
   readonly status: number;
@@ -135,12 +120,10 @@ async function exchanges(): Promise<Record<string, Exchange>> {
   return recorded;
 }
 
-/** A field of a JSON object, or undefined when the value is not an object or lacks it. */
 function field(value: unknown, key: string): unknown {
   return typeof value === "object" && value !== null ? Object.getOwnPropertyDescriptor(value, key)?.value : undefined;
 }
 
-/** The kinds of event in the contract's `GET /v1/me/events` answer. */
 function eventTypes(contract: unknown): string[] {
   const events = field(field(field(contract, "GET /v1/me/events"), "body"), "events");
   const types = Array.isArray(events) ? events.map((event: unknown) => field(event, "type")) : [];

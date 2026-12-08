@@ -14,7 +14,6 @@ import { Logins } from "../src/players/logins.ts";
 import { type LogLine, MINUTE, testConfig, testLeaf, unanswered } from "./support.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
-/** Wednesday 4 November 2026, 12:00 UTC. */
 const T0 = Date.UTC(2026, 10, 4, 12);
 
 const member = {
@@ -27,14 +26,11 @@ const member = {
   website_admin: false,
 };
 
-/** What the stand-in backend answers, by bearer token and for the credit feed. */
 let sessions: Record<string, () => Response | Promise<Response>>;
 let credits: unknown;
 let backendCalls: string[];
-/** While set, the credit feed answers only once the test lets it (`holdFeed`). */
 let feedHeld: { readonly asked: () => void; readonly answer: Promise<void> } | null;
 const clock = { now: T0 };
-/** Leaf's warnings and errors. */
 let logged: LogLine[];
 let services: ReturnType<typeof testLeaf>;
 let app: ReturnType<(typeof services)["app"]>;
@@ -58,7 +54,6 @@ function backend(url: string, init: RequestInit): Promise<Response> {
   return Promise.resolve(new Response("not found", { status: 404 }));
 }
 
-/** Holds the credit feed's next answers: `asked` once Leaf has asked it, and they go once `answer` is called. */
 function holdFeed() {
   const asked = Promise.withResolvers<void>();
   const answer = Promise.withResolvers<void>();
@@ -72,9 +67,7 @@ function holdFeed() {
   };
 }
 
-/** Told when a request asks for the feed to be brought in first (`Credits.fresh`), as it takes its turn. */
 let onFresh = () => {};
-/** Once the next request has taken its turn to bring the feed in: it waits for any run under way. */
 function nextInLine(): Promise<void> {
   const { promise, resolve } = Promise.withResolvers<void>();
   onFresh = resolve;
@@ -105,7 +98,6 @@ beforeEach(() => {
   app = services.app();
 });
 
-/** What Leaf logged where it could not ask the backend who a session is. */
 const unasked = () =>
   logged
     .filter((line) => line.message === "The backend could not say whose a session is")
@@ -158,7 +150,6 @@ describe("signing in", () => {
       expect(response.status).toBe(503);
       expect(await response.json()).toMatchObject({ code: "identity_unavailable" });
       expect(unasked()).toEqual([{ route: "/auth/web/me", ...why }]);
-      // Not remembered: the next request asks again, at once.
       sessions["alice-token"] = () => Response.json(member);
       expect((await get("/v1/me")).status).toBe(200);
     },
@@ -167,7 +158,6 @@ describe("signing in", () => {
   it("goes on with a session the backend confirmed while it cannot be asked, for fifteen minutes and no longer", async () => {
     expect((await get("/v1/me")).status).toBe(200);
     sessions["alice-token"] = () => Promise.reject(new Error("connection refused"));
-    // Past the minute a confirmed session is remembered, Leaf asks again, and the backend is down.
     clock.now += 2 * 60_000;
     expect((await get("/v1/me")).status).toBe(200);
     clock.now += 14 * 60_000;
@@ -188,7 +178,6 @@ describe("signing in", () => {
   it("gives the backend three seconds to say, then says so and logs it as a timeout", async () => {
     const lines: unknown[] = [];
     const identities = Identities.layer.pipe(
-      // The backend never answers, so no player is looked up: the database is there only to be needed.
       Layer.provide(Logins.layer),
       Layer.provideMerge(databaseAt(":memory:")),
       Layer.provide(SecureRandom.layerWebCrypto),
@@ -216,7 +205,6 @@ describe("signing in", () => {
     );
 
     expect(outcome).toEqual({ before: undefined, after: { status: "unavailable" } });
-    // Only what Leaf says of the backend: the database's migrations log their own lines.
     const told: unknown[] = lines.filter((line) => typeof line === "object" && line !== null && "route" in line);
     expect(told).toEqual([{ route: "/auth/web/me", reason: "timeout" }]);
   });
@@ -353,7 +341,6 @@ describe("GET /v1/me/quests", () => {
   });
 });
 
-/** Asks to reroll a quest, agreeing to pay `cost` Leaf for it. */
 function reroll(id: string, cost = 0, token = "alice-token") {
   return app.request(`/v1/me/quests/${id}/reroll`, {
     method: "POST",
@@ -373,7 +360,6 @@ function earn(amount: number) {
   );
 }
 
-/** The feed lists three of every raid a minute after T0, which finishes any daily the rules can hand out. */
 function dailyFinished() {
   credits = {
     raids: Object.values(RAIDS).flatMap((raidName, kind) =>
@@ -633,16 +619,13 @@ describe("POST /v1/me/quests/:id/reroll", () => {
 
   it("pays a quest a raid finished though the raid is reported after the quest was rerolled away, and undoes the reroll", async () => {
     await get("/v1/me/quests?sync=1");
-    // A minute after the raids, the backend still holds them back: the reroll's sync finds nothing.
     clock.now = T0 + 2 * MINUTE;
     expect((await reroll("daily:1")).status).toBe(200);
-    // Then the backend lists them, dated before the reroll.
     dailyFinished();
     clock.now = T0 + 5 * MINUTE;
     const after = await (await get("/v1/me/quests?sync=1")).json();
 
     expect(after).toMatchObject({ recently_completed: [{ id: "daily:1" }] });
-    // Its one banked daily used, the daily the reroll gave is withdrawn: only the weekly is left.
     expect(after).toMatchObject({ daily: { charges: 0 }, quests: [{ slot: "weekly" }] });
     const paid = await services.query(
       (sql) => sql`SELECT idempotency_key AS key FROM ledger_entries WHERE kind = 'earn' AND origin = 'quest'`,

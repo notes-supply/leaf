@@ -5,21 +5,7 @@ import { count, type Counts, holdToBase } from "./ratchet.ts";
 
 const root = join(import.meta.dir, "..", "..", "..");
 
-const HELD = new Set(["raw-browser", "module-let", "max-lines", "max-lines-per-function", "complexity"]);
-
-const SIZED: Readonly<Record<string, RegExp>> = {
-  "max-lines": /too many lines \((\d+)\)/,
-  "max-lines-per-function": /too many lines \((\d+)\)/,
-  complexity: /complexity of (\d+)\./,
-};
-
-function weight(rule: string, message: string): number {
-  const sized = SIZED[rule];
-  if (sized === undefined) return 1;
-  const size = sized.exec(message)?.[1];
-  if (size === undefined) throw new Error(`No size in oxlint's ${rule} message: ${message}`);
-  return Number(size);
-}
+const HELD = new Set(["raw-browser", "module-let"]);
 
 interface Diagnostic {
   readonly code: string;
@@ -48,7 +34,7 @@ function lint(at: string): { held: Counts; other: Diagnostic[]; hits: number } {
   const other: Diagnostic[] = [];
   for (const d of out.diagnostics) {
     const rule = d.code.replace(/^[\w-]+\((.+)\)$/, "$1");
-    if (HELD.has(rule)) count(held, rule, d.filename, weight(rule, d.message));
+    if (HELD.has(rule)) count(held, rule, d.filename);
     else other.push(d);
   }
   return { held, other, hits: out.diagnostics.length };

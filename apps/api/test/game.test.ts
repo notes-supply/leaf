@@ -32,11 +32,9 @@ const alice = playerId("10000000-0000-0000-0000-000000000001");
 const bob = playerId("10000000-0000-0000-0000-000000000002");
 const carol = playerId("10000000-0000-0000-0000-000000000003");
 const dave = playerId("10000000-0000-0000-0000-000000000004");
-/** Wednesday 25 November 2026, 12:00 UTC. */
 const T0 = Date.UTC(2026, 10, 25, 12);
 const ORIGIN = "https://leaf.seqwawa.com";
 
-/** A quest as events carry it. */
 const questLike: ReturnType<typeof questJson> = {
   id: "daily:1",
   slot: "daily",
@@ -69,7 +67,6 @@ beforeEach(() => {
   fetcher = fake.fetcher;
   mojang = fakeMojang();
   services = testLeaf(clock, fake.fetcher, {}, { mojang: mojang.service });
-  // A stream that looks for events every 5 ms, keeps quiet connections alive every 20 ms and closes after 300 ms.
   app = services.app(Layer.succeed(StreamTuning)({ pollMs: 5, heartbeatMs: 20, maxMs: 300 }));
 });
 
@@ -78,16 +75,13 @@ afterEach(async () => {
 });
 
 interface Sent {
-  /** The `seq_session` cookie. */
   readonly cookie?: string;
-  /** The Bearer token. */
   readonly bearer?: string;
   readonly origin?: string;
   readonly body?: unknown;
   readonly headers?: Record<string, string>;
 }
 
-/** A request as a browser or the mod would send it. */
 function send(method: string, path: string, sent: Sent = {}): Promise<Response> {
   const headers: Record<string, string> = { ...sent.headers };
   if (sent.cookie !== undefined) {
@@ -115,28 +109,23 @@ function send(method: string, path: string, sent: Sent = {}): Promise<Response> 
 
 const ErrorAnswer = Schema.decodeUnknownSync(Schema.Struct({ code: Schema.String }));
 
-/** The `code` of an error answer. */
 async function codeOf(response: Response): Promise<string> {
   return ErrorAnswer(await response.json()).code;
 }
 
-/** The ids of the events in an answer. */
 const eventIds = (answer: unknown) =>
   Schema.decodeUnknownSync(Schema.Struct({ events: Schema.Array(Schema.Struct({ id: Schema.Number })) }))(
     answer,
   ).events.map((event) => event.id);
 
-/** Alice in the game: her cookie, from Leaf's own page. */
 const alicesPage = { cookie: "alice-token", origin: ORIGIN };
 
 function get(path: string, sent: Sent = { cookie: "alice-token" }) {
   return send("GET", path, sent);
 }
 
-/** Who each session belongs to. */
 const signedIn: Readonly<Record<string, PlayerId>> = { "alice-token": alice, "bob-token": bob, "carol-token": carol };
 
-/** A batch of no commands for the town, as the game sends it: as whoever the page is signed in as. */
 function batch(sent: Sent = alicesPage) {
   const as = signedIn[sent.bearer ?? sent.cookie ?? ""] ?? "nobody";
   return send("POST", "/v1/game/play/town", { ...sent, body: { player: as, commands: [] } });
@@ -146,7 +135,6 @@ function happened(player: PlayerId, event: PlayerEvent): Promise<void> {
   return services.run(Events.use((events) => events.insert(player, event, clock.now)));
 }
 
-/** Pays a player for a raid in the ledger, without its event, so Leaf knows them. */
 function paid(player: PlayerId): Promise<unknown> {
   return services.post(
     { kind: "earn", playerId: player, amount: leaf(110), source: "raid", idempotencyKey: `raid:0:${player}` },
@@ -161,7 +149,6 @@ function raided(player: PlayerId, amount: number, detail = "The Nameless Anomaly
   });
 }
 
-/** Reads a stream until its text contains every one of the strings, and returns the text. */
 async function readUntil(response: Response, ...wanted: string[]): Promise<string> {
   const reader = response.body?.getReader();
   if (reader === undefined) {
@@ -212,7 +199,6 @@ describe("signing in with the website's cookie", () => {
     const staleBearer = await get("/v1/game/me", { cookie: "alice-token", bearer: "stale-token" });
     const guestsBearer = await get("/v1/game/me", { cookie: "alice-token", bearer: "carol-token" });
     const guestsCookie = await get("/v1/game/me", { cookie: "carol-token", bearer: "stale-token" });
-    // Only members pass the mod's routes: a non-member's Bearer lets nobody in there.
     const visitorsBearer = await get("/v1/me", { cookie: "alice-token", bearer: "carol-token" });
     const bothRefused = await get("/v1/me", { cookie: "carol-token", bearer: "stale-token" });
 
@@ -221,7 +207,6 @@ describe("signing in with the website's cookie", () => {
     expect(await guestsBearer.json()).toMatchObject({ player: { id: carol }, guest: true });
     expect(await guestsCookie.json()).toMatchObject({ player: { id: carol }, guest: true });
     expect(await visitorsBearer.json()).toMatchObject({ player: { id: alice } });
-    // When neither lets the request in, the cookie's refusal is the answer.
     expect(bothRefused.status).toBe(403);
     expect(await codeOf(bothRefused)).toBe("not_a_member");
   });
@@ -297,7 +282,6 @@ describe("signing in with the website's cookie", () => {
   });
 });
 
-/** What a route answers a request: the method, the path, the status, and the error code if it refused. */
 async function outcome(
   method: string,
   path: string,
@@ -335,7 +319,6 @@ describe("who may use the game's routes", () => {
       ),
     );
 
-    // Sent with no body, the two writes are let in and then refused for what they lack.
     const expected = {
       "/v1/game/me": [200, null],
       "GET /v1/game/play/town": [200, null],
@@ -356,7 +339,6 @@ describe("who may use the game's routes", () => {
         ];
       }),
     );
-    // Nobody Leaf knows is called Bob for a guest: Mojang is not asked.
     expect(mojang.calls).toEqual([]);
   });
 
@@ -410,7 +392,6 @@ describe("who may use the game's routes", () => {
   });
 });
 
-/** The version `/v1/game/me` gives Alice's balances. */
 const version = async (): Promise<unknown> => Object(await (await get("/v1/game/me")).json()).version;
 
 describe("GET /v1/game/me", () => {
@@ -456,7 +437,6 @@ describe("GET /v1/game/me", () => {
     );
     const second = Number(await version());
     expect(second).toBeGreaterThan(first);
-    // Somebody else's entry is nothing to Alice's version.
     await raided(bob, 220);
     expect(await version()).toBe(second);
     await services.run(Coins.use((coins) => coins.open(alice, T0)));
@@ -482,7 +462,6 @@ describe("GET /v1/game/me", () => {
       },
     );
     const watchedApp = watched.app();
-    // Carol was a member once: the ledger still holds the Leaf and XP she earned then.
     await watched.post(
       { kind: "earn", playerId: carol, amount: leaf(110), source: "raid", idempotencyKey: `raid:0:${carol}` },
       clock.now,
@@ -510,7 +489,6 @@ describe("GET /v1/game/me", () => {
       leaf_role: "on",
     });
     expect(await member.json()).toMatchObject({ guest: false });
-    // Only the member's answer read the news and their XP; and only the member's name is kept for the guild's news.
     expect(asked).toEqual([`events ${alice}`, `ledger ${alice}`]);
     expect(names).toEqual([{ username: "Alice" }]);
   });
@@ -522,7 +500,6 @@ describe("GET /v1/game/me", () => {
   });
 
   it("never gives a cursor past what the Leaf beside it holds, though a raid is paid between its two reads", async () => {
-    /** Alice's raid, paid as the credit sync pays one: its Leaf and its event in one transaction. */
     const payout = Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const ledger = yield* Ledger;
@@ -551,7 +528,6 @@ describe("GET /v1/game/me", () => {
       );
     }).pipe(Effect.orDie);
     const paying = { landed: false, pay: (): Promise<void> => Promise.resolve() };
-    // Whichever of the two reads comes first, the raid is paid, from elsewhere, the moment it has its answer.
     const thenPaid = <A>(read: Effect.Effect<A>): Effect.Effect<A> =>
       Effect.tap(read, () => {
         if (paying.landed) {
@@ -603,8 +579,6 @@ describe("GET /v1/game/me", () => {
     await raced.dispose();
 
     expect(paying.landed).toBe(true);
-    // Event 2 is the raid paid in between, and its 110 Leaf. Up to event 1, the balance is 1300.
-    // The cursor may be older than the balance, which only makes the game ask again; never newer.
     expect([
       { event_cursor: 1, leaf: 1300 },
       { event_cursor: 1, leaf: 1410 },
@@ -613,7 +587,6 @@ describe("GET /v1/game/me", () => {
   });
 });
 
-/** A skin sheet's status and bytes, or its status and error code. */
 async function skin(uuid: string): Promise<[number, Uint8Array | string]> {
   const response = await get(`/v1/game/skins/${uuid}`);
   return [
@@ -641,17 +614,14 @@ const newPng = skinPng({
   legs: [70, 52, 40, 255],
 });
 
-/** Gives a player a skin at Mojang, at its own address. */
 function wears(player: PlayerId, name: string, png: Uint8Array) {
   const texture = `c0de${player.slice(-1)}`;
   mojang.profiles.set(player, { name, skin: `http://textures.minecraft.net/texture/${texture}` });
   mojang.textures.set(`https://textures.minecraft.net/texture/${texture}`, png);
 }
 
-/** The players whose skins Leaf keeps. */
 const keptSkins = () => services.query((sql) => sql`SELECT player_id FROM skins ORDER BY player_id`);
 
-/** The names Leaf keeps. */
 const keptNames = () => services.query((sql) => sql`SELECT username FROM player_names ORDER BY username`);
 
 describe("GET /v1/game/skins/{uuid}", () => {
@@ -724,7 +694,6 @@ describe("GET /v1/game/skins/{uuid}", () => {
       mojang.profiles.set(bob, { name: "Bob", skin: address });
       // oxlint-disable-next-line no-await-in-loop -- each address in turn, on the same database
       expect(await skin(bob)).toEqual([404, "no_skin"]);
-      // A failure is remembered for an hour.
       clock.now += HOUR;
     }
     expect(mojang.calls.filter((call) => call.startsWith("texture"))).toEqual([]);
@@ -872,7 +841,6 @@ describe("GET /v1/game/skins/{uuid}", () => {
   });
 });
 
-/** A raid or a war as the backend's feed lists it: one row for each member of it. */
 const raidOf = (completion: number, at: number, ...members: PlayerId[]) =>
   members.map((member) => ({
     completion_id: completion,
@@ -891,7 +859,6 @@ const warOf = (submission: number, at: number, territory: string, ...members: Pl
     season_rating: 60,
     player_uuid: member,
   }));
-/** Leaf has read the backend's feed since `since`, and reads it now as it stands. */
 async function synced(since: number, raids: unknown[], wars: unknown[] = []): Promise<void> {
   const now = clock.now;
   clock.now = since;
@@ -1004,7 +971,6 @@ describe("GET /v1/game/guild/events", () => {
     await get("/v1/game/me", { bearer: "erin-token" });
     await happened(erin, { type: "level_up", data: { level: 3, leaf: 30 } });
     clock.now = T0 + 20 * DAY;
-    // Erin's level is in the guild's news, which asks for her name.
     await guild();
     clock.now = T0 + 31 * DAY;
     const before = await keptNames();
@@ -1062,7 +1028,6 @@ describe("GET /v1/game/guild/events", () => {
       today: { from: "2026-11-25T00:00:00.000Z", raids: 2, wars: 1 },
       last_war: { territory: "Detlas", occurred_at: new Date(T0 - 15 * MINUTE).toISOString() },
     });
-    // A page that asks from a position is catching up, and is told only the events.
     expect(
       Object.keys(
         Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Unknown))(
@@ -1073,7 +1038,6 @@ describe("GET /v1/game/guild/events", () => {
   });
 
   it("counts a raid once when one of its party's accounts is linked to another player", async () => {
-    // Erin's account signs in as a player who came with Discord first.
     const erinsPlayer = "6e3a1c2e-7f00-4c4a-9d8e-1f2b3c4d5e6f";
     const erin = playerId("10000000-0000-0000-0000-00000000000e");
     await services.query(
@@ -1097,7 +1061,6 @@ describe("GET /v1/game/guild/events", () => {
 
   it("the last war is the one that happened last, whenever Leaf heard of it; of two at one moment, the later name", async () => {
     await synced(T0 - HOUR, [], warOf(900, T0 - 10 * MINUTE, "Detlas", alice));
-    // An older war, reported late.
     backend.credits = () => ({ raids: [], wars: warOf(901, T0 - 15 * MINUTE, "Almuj", bob) });
     clock.now = T0 + MINUTE;
     await services.run(runCreditSync("recent"));
@@ -1195,13 +1158,11 @@ describe("GET /v1/game/guild/events/stream", () => {
   });
 });
 
-/** What these tests read a stream with. */
 interface Reader {
   read(): Promise<{ readonly done: boolean; readonly value?: Uint8Array }>;
   cancel(): Promise<void>;
 }
 
-/** A stream's reader once its first frame, which comes when it opens, has arrived. */
 async function opened(response: Response): Promise<Reader> {
   const reader = response.body?.getReader();
   if (reader === undefined) {
@@ -1211,7 +1172,6 @@ async function opened(response: Response): Promise<Reader> {
   return reader;
 }
 
-/** What a stream says next: its text, or "ended" once it has ended. */
 async function next(reader: Reader): Promise<string> {
   const read = await reader.read();
   return read.done ? "ended" : new TextDecoder().decode(read.value);
@@ -1219,7 +1179,6 @@ async function next(reader: Reader): Promise<string> {
 
 describe("open streams", () => {
   it("lets a member keep six open, their own and the guild's together, closing their oldest when a seventh opens", async () => {
-    // Streams that stay open for a minute unless closed, beating every 20 ms of a clock the test moves.
     const own = testLeaf(clock, fetcher, {}, { mojang: mojang.service, testClock: true });
     const long = own.app(Layer.succeed(StreamTuning)({ pollMs: 5, heartbeatMs: 20, maxMs: 60_000 }));
     const open = async (path: string, token: string) =>
@@ -1235,7 +1194,6 @@ describe("open streams", () => {
     const bobs = await open("/v1/game/guild/events/stream", "bob-token");
     const seventh = await open("/v1/me/events/stream", "alice-token");
 
-    // At the next beat, each stream still open says it is there; the oldest has ended.
     await own.adjust("20 millis");
     const rest = [...kept, seventh, bobs];
     expect(await Promise.all([first, ...rest].map(next))).toEqual(["ended", ...rest.map(() => ": keep-alive\n\n")]);
@@ -1245,13 +1203,11 @@ describe("open streams", () => {
   });
 });
 
-/** A JSON body padded with a field Leaf ignores to exactly `bytes` long. */
 function paddedTo(body: object, bytes: number): string {
   const text = JSON.stringify(body);
   return `${text.slice(0, -1)},"pad":"${"x".repeat(bytes - text.length - 9)}"}`;
 }
 
-/** Somebody's game seen earlier: who, where, when Leaf last heard of them there, and whether they stay. */
 interface Seen {
   readonly playerId: string;
   readonly username: string;
@@ -1260,7 +1216,6 @@ interface Seen {
   readonly stay: number;
   readonly guest?: number;
 }
-/** Writes each one's visit straight into the tables, open since and last heard of at `seenAt`, as their game would have left it. */
 function seen(rows: readonly Seen[]) {
   return services.query((sql) =>
     Effect.forEach(rows, (r) =>
@@ -1288,7 +1243,6 @@ function arrive(place: string, sent: Sent = alicesPage, stay?: unknown) {
 }
 
 const iso = (at: number) => new Date(at).toISOString();
-/** Where each player is, or was last: their newest visit, when Leaf last heard of them there, and whether they stay. */
 const presenceRows = () =>
   services.query(
     (sql) => sql`
@@ -1402,7 +1356,6 @@ describe("PUT /v1/game/presence", () => {
 
   it("lists as resting those seen between 90 seconds and a day ago who stay, newest first, at most 24", async () => {
     const now = T0 + DAY;
-    // Thirty members seen over the last day and a bit: every third would rather not stay.
     const rows = Array.from({ length: 30 }, (_, n) => ({
       playerId: `20000000-0000-0000-0000-${String(n).padStart(12, "0")}`,
       username: `Member${n}`,
@@ -1450,7 +1403,6 @@ describe("PUT /v1/game/presence", () => {
         },
       ],
       resting: kept.slice(0, 24).map(row),
-      // Those who would rather not stay are listed apart, so that nobody draws them dozing.
       gone: rows
         .filter((r) => r.stay === 0 && r.seenAt <= now - 90_000 && r.seenAt >= now - DAY)
         .toSorted((a, b) => b.seenAt - a.seenAt)
@@ -1479,7 +1431,6 @@ describe("PUT /v1/game/presence", () => {
     await arrive("works", { bearer: "bob-token" }, false);
     clock.now = T0 + 5 * MINUTE;
     const without = await arrive("town");
-    // A page of Bob's that is not the town's says nothing of staying.
     clock.now = T0 + 6 * MINUTE;
     await arrive("table", { bearer: "bob-token" });
     clock.now = T0 + 9 * MINUTE;
@@ -1578,7 +1529,6 @@ describe("PUT /v1/game/presence", () => {
   });
 
   it("lists at most the 50 seen most recently as here, in name order", async () => {
-    // Sixty seen in the last minute, one a second; Alice makes sixty-one.
     const rows = Array.from({ length: 60 }, (_, n) => ({
       playerId: `40000000-0000-0000-0000-${String(n).padStart(12, "0")}`,
       username: `Here${String(n).padStart(2, "0")}`,

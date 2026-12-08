@@ -8,12 +8,6 @@ import { Watchers } from "../src/live/watchers.ts";
 import { LiveClient } from "./live-client.ts";
 import { asPage, fakeBackend, sessionOf, testLeaf } from "./support.ts";
 
-/**
- * A camp's room: everybody at one player's camp, the owner at home too, sees everybody else there
- * move as the town's room has them, and hears when the owner's camp changes (`changed`). Against
- * Leaf on a real port, with its live connections, on a test clock that moves only as a test moves it.
- */
-
 const alice = playerId("20000000-0000-0000-0000-000000000001");
 const bob = playerId("20000000-0000-0000-0000-000000000002");
 const carol = playerId("20000000-0000-0000-0000-000000000003");
@@ -32,7 +26,6 @@ async function start(): Promise<void> {
     "bob-token": () => Response.json(sessionOf(bob, "Bob", "RECRUIT")),
     "carol-token": () => Response.json(sessionOf(carol, "Carol", null)),
   });
-  // Somebody whose connection closes leaves their room at once.
   services = testLeaf(clock, fake.fetcher, {}, { live: { graceMs: 0 }, testClock: true });
   server = await services.serve();
 }
@@ -45,7 +38,6 @@ afterEach(async () => {
   services = null;
 });
 
-/** A request as a player's page sends it, with the website's cookie, from Leaf's own page. */
 function call(method: string, path: string, who: PlayerId, body?: unknown): Promise<Response> {
   return fetch(`${server?.origin ?? ""}${path}`, {
     method,
@@ -54,7 +46,6 @@ function call(method: string, path: string, who: PlayerId, body?: unknown): Prom
   });
 }
 
-/** A player's page, live in a room. */
 async function into(who: PlayerId, room: string): Promise<LiveClient> {
   const client = await LiveClient.open(server?.origin ?? "", { cookie: token(who), origin: ORIGIN }, room);
   open.push(client);
@@ -72,11 +63,9 @@ const walking = (x: number, y: number): Motion => ({
   flags: Flag.Moving,
   jump: 0,
 });
-/** One of Live's ticks, at which each room sends what moved in it. */
 const liveTick = () => services?.adjust(TICK) ?? Promise.resolve();
 const census = async () => services?.run(Live.use((live) => live.census));
 const heard = async (room: string) => services?.run(Watchers.use((w) => Effect.sync(() => w.heard(room))));
-/** Waits until Leaf has no connection open: the last close, which comes off the socket, is through. */
 async function closedThrough(turns = 10_000): Promise<void> {
   if ((await census())?.connected === 0) return;
   if (turns === 0) throw new Error("a connection never closed");
@@ -100,7 +89,6 @@ describe("a camp's room", () => {
     const joined = await home.next("joined");
     expect(joined.member.name).toBe("Bob");
 
-    // Out past the trail's posts, where whoever comes in appears, and on beyond the camp: kept to it.
     visitor.move(walking(430, 218));
     await visitor.settled();
     await liveTick();
@@ -129,12 +117,10 @@ describe("a camp's room", () => {
     expect((await bobs.join(campRoom(carol))).room).toBe(`${campRoom(carol)}/1`);
     expect(await atAlices.next("left")).toEqual({ t: "left", id: bob1 });
     expect((await atCarols.next("joined")).member.name).toBe("Bob");
-    // Carol goes into town ahead of him, and sees him come in after her.
     await atCarols.join("town");
     expect((await bobs.join("town")).roster.map((m) => m.name)).toEqual(["Carol", "Bob"]);
     expect((await atCarols.next("joined")).member.name).toBe("Bob");
     expect((await census())?.rooms).toEqual({ [`${campRoom(alice)}/1`]: 1, "town/1": 2 });
-    // Three players, three connections, all the while.
     expect((await services?.run(Live.use((live) => live.line)))?.opened).toBe(3);
     expect(bobs.closed).toBeNull();
   });
@@ -171,14 +157,11 @@ describe("a camp's room", () => {
     });
     expect(lit.status).toBe(200);
     const { rev } = await shown(lit);
-    // Named for the room it was told for, as every batch and change Leaf tells a room is.
     expect(await visitor.next("changed")).toEqual({ t: "changed", rev, room: campRoom(alice) });
-    // Read again at once, the camp is as the owner left it.
     const seen = await shown(await call("GET", `/v1/game/play/town/of/${alice}`, bob));
     expect(seen.rev).toBe(rev);
     expect(seen.state.camp.placed.find((p) => p.n === lantern.n)?.s).not.toBe(lantern.s);
 
-    // Saying she is still here changes her town, and nothing a visitor sees.
     const here = await call("POST", "/v1/game/play/town", alice, {
       player: alice,
       commands: [{ id: "a-2", do: "here", cursor: null }],

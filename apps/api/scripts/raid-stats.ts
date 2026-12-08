@@ -1,18 +1,5 @@
-/**
- * A report on the Little Raid's fights as Leaf keeps them (`raid_fights`, `src/play/logs.ts`): how
- * often each comp, figure, figure at its stars, item, item on each figure and boon wins, beside how
- * often everybody wins the same rooms (a room on its trail), with a 95% interval and the fights each
- * line rests on:
- *
- *     bun apps/api/scripts/raid-stats.ts <copy of leaf.db | fights.jsonl> [way=main|own|all] [rules=<version>,...] [least=30] [export=<file.jsonl>]
- *
- * It reads a copy of Leaf's database, read-only (never the live file: `src/backup/vacuum.ts` makes a
- * copy), or JSON lines, one fight each, as `export` writes them from a database and the raid's
- * `review/balance.ts rows=<file>` writes the bot's. It counts the main way's fights only unless
- * `way` says otherwise, of every version of the rules unless `rules` names some, and leaves out a
- * line resting on fewer than `least` fights. A comp is the traits switched on, each at the count its
- * step takes ("Crab 4 + Fang 2").
- */
+// bun apps/api/scripts/raid-stats.ts <copy of leaf.db | fights.jsonl> [way=main|own|all] [rules=<version>,...] [least=30] [export=<file.jsonl>]
+// How often each comp, figure, item and boon wins in the raid's fights, beside everybody in the same rooms. It reads a copy of Leaf's database, read-only, never the live file (`src/backup/vacuum.ts` makes a copy).
 import { BunRuntime, BunServices } from "@effect/platform-bun";
 import { SqliteClient } from "@effect/sql-sqlite-bun";
 import { boonIn } from "@sequoia-leaf/raid/content/boons.ts";
@@ -34,11 +21,9 @@ const rulesAsked = option("rules")?.split(",");
 const least = Number(option("least") ?? 30);
 const exportTo = option("export");
 
-/** Each fight in a database file, oldest first, as a JSON line (`fightLines`). */
 const linesOf = (file: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    // A copy from before a later migration lacks its columns: those read as null.
     const has = yield* fightColumns(sql);
     const all = SqlSchema.findAll({
       Request: Schema.Void,
@@ -52,11 +37,6 @@ const pct = (n: number): string => `${Math.round(n * 100)}%`;
 const signed = (n: number): string => `${n >= 0 ? "+" : ""}${Math.round(n * 100)}`;
 const named = (cat: Catalog, kind: UnitKind): string => specOf(cat, kind).name;
 
-/**
- * The tables, each with the lines a fight's party counts toward in it, each once a fight, read in the
- * catalogue of the fight's own era: the one its record says it was set up in (for a record that says
- * none, the era on Leaf's clock when its row was written, which is the era its run fought it in).
- */
 const TABLES: readonly { title: string; mostPlayed?: true; lines: (party: FoughtSide, cat: Catalog) => string[] }[] = [
   { title: "Comps, the most played first", mostPlayed: true, lines: (party, cat) => [compOf(cat, party.traits)] },
   { title: "Figures fielded", lines: (party, cat) => party.figures.map((p) => named(cat, p.kind)) },
@@ -77,7 +57,6 @@ const TABLES: readonly { title: string; mostPlayed?: true; lines: (party: Fought
   { title: "Boons", lines: (party, cat) => party.boons.map((b) => boonIn(cat, b).name) },
 ];
 
-/** A table: how often each line's fights were won, beside the same rooms, and on how many fights. */
 function print(title: string, lines: ReadonlyMap<string, Tally>, rates: readonly number[], mostPlayed = false): void {
   const lean = (t: Tally): number => t.rate - t.expected(rates);
   const shown = [...lines].filter(([, t]) => t.tried >= least);

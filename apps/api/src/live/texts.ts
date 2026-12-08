@@ -1,4 +1,3 @@
-/** What the game may send as text (core's `ToServer`), read as Leaf reads it: anything else is not read. */
 import { Schema } from "effect";
 
 const ToServerJson = Schema.fromJsonString(
@@ -12,5 +11,4 @@ const ToServerJson = Schema.fromJsonString(
   ]),
 );
 
-/** A text frame from the game, as one of its messages; none for anything else. */
 export const readText = Schema.decodeUnknownOption(ToServerJson);

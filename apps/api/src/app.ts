@@ -43,33 +43,16 @@ import { Sittings } from "./sittings/service.ts";
 import { Tallies } from "./tally/store.ts";
 import { WorldClaims } from "./world/claims.ts";
 
-/**
- * Leaf's HTTP routes, the game's live connection, and the game's pages when there are any, with the
- * headers every answer carries. They need the services below.
- */
 export const Routes = Layer.mergeAll(
-  // Each answered request is counted, and 5xx and slow ones logged; the live connection counts its own.
   Layer.mergeAll(ApiRoutes, Pages, NotFound, SignInRoutes, ActivityRoutes).pipe(Layer.provide(Observed.layer)),
   LiveRoute,
   SafetyHeaders,
 ).pipe(Layer.provide(Identities.layer));
 
-/** Effect's router takes `/healthz/` for `/healthz` unless told otherwise; Leaf's routes are exact. */
 export const routerConfig = { ignoreTrailingSlash: false };
 
-/**
- * How long a request already being answered has to finish once Leaf stops; whatever is still open
- * then is closed. The server stops listening at once, and a proxy that sends this process a request
- * before it has exited gets no answer, so Leaf does not linger.
- */
 const STOP_GRACE = Duration.millis(200);
 
-/**
- * Leaf's farewell, when it stops, before the HTTP server underneath it does: every live player is
- * told Leaf is restarting (the server's own stop closes WebSockets with no word of why), and every
- * event stream ends, which would otherwise hold the server's stop up for all of `STOP_GRACE`. Their
- * clients reconnect, to the next Leaf.
- */
 const Farewell = Layer.effectDiscard(
   Effect.gen(function* () {
     const live = yield* Live;
@@ -78,12 +61,6 @@ const Farewell = Layer.effectDiscard(
   }),
 );
 
-/**
- * Leaf served by Bun, as production and the tests both serve it: its routes and any `extra`, live
- * connections and all. The farewell sits on top of the server, so that when it stops, live players
- * and event streams are seen off first, and the server's own stop has only requests in flight to
- * wait for, for at most `STOP_GRACE`.
- */
 export const serveLeaf = (options: {
   readonly port: number;
   readonly hostname?: string;
@@ -99,9 +76,7 @@ export const serveLeaf = (options: {
           BunHttpServer.layer({
             port: options.port,
             ...(options.hostname === undefined ? {} : { hostname: options.hostname }),
-            // No route reads more than a save's body; Leaf refuses anything near this itself.
             maxRequestBodySize: 1024 * 1024,
-            // Seconds. An event stream writes a keep-alive every 20, well inside this.
             idleTimeout: 60,
             gracefulShutdownTimeout: STOP_GRACE,
             websocket: LIVE_SOCKETS,
@@ -111,12 +86,6 @@ export const serveLeaf = (options: {
     ),
   );
 
-/**
- * Leaf's stores: who signs in as whom (`Logins`), the ledger, the events and the quests, what the game keeps (the games' states and
- * Coins among them), who played it, and the requests the backend buys with Leaf, on whichever
- * database is provided. Skins and names come
- * from whichever Mojang is.
- */
 export const Stores = Layer.mergeAll(
   Quests.layer,
   ActivityReport.layer.pipe(Layer.provideMerge(Visits.layer)),
@@ -138,22 +107,13 @@ export const Stores = Layer.mergeAll(
   Layer.provideMerge(Logins.layer),
 );
 
-/**
- * What Leaf reaches outside its own code (its settings, its database, Mojang, the network, the
- * machine's dice and its processes), the play service and the credit sync on the stores, and the live rooms, which the routes serve and
- * the server's farewell closes, and which write who is in them into the stores' presence and visits.
- */
 export const Services = Layer.mergeAll(
-  // The play service: the games' states caught up on workers, off the thread that serves (`LEAF_PLAY_WORKERS`).
   Play.layer.pipe(Layer.provide(Catchup)),
-  // The sittings ask Discord who is in a call before seating anyone at a call's sitting.
   Sittings.layer,
   Credits.layer,
   Live.layer.pipe(Layer.provide(LiveTuned)),
-  // What the bot is asked on Discord: `/leaf`, and the Leaf role's buttons.
   Interactions.layer,
 ).pipe(
-  // Shared between sittings and `/leaf` cards so both honour Discord's `/activity-instances` rate limits together.
   Layer.provideMerge(CallMembers.layer),
   Layer.provideMerge(Watchers.layer),
   Layer.provideMerge(LivePlayers.layer),

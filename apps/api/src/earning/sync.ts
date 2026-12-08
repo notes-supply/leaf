@@ -24,7 +24,6 @@ import { questJson } from "../quests/json.ts";
 import { Quests } from "../quests/store.ts";
 import { type SyncMode, windowedSync } from "../sync/windowed.ts";
 
-/** Reads what Minecraft accounts did during [from, to), in milliseconds since the Unix epoch. */
 export type CreditSource<E = never, R = never> = (
   from: number,
   to: number,
@@ -32,13 +31,7 @@ export type CreditSource<E = never, R = never> = (
 
 export { DEEP_LOOKBACK_MS, RECENT_OVERLAP_MS, SETTLE_MS, type SyncMode, type SyncResult } from "../sync/windowed.ts";
 
-/**
- * Records new activities from the source, pays the Leaf they earn, and moves
- * the players' quests forward. A run writes everything in one transaction, so
- * an activity is never recorded without its Leaf and quest progress, and
- * nothing is paid twice. Running it again over the same window changes
- * nothing.
- */
+// A run writes everything in one transaction, so an activity is never recorded without its Leaf and quest progress, and nothing is paid twice.
 export const syncCredits = <E, R>(source: CreditSource<E, R>, rules: Rules, now: number, mode: SyncMode) =>
   windowedSync("credits", now, mode, source, (reported, from, to) =>
     Effect.gen(function* () {
@@ -65,10 +58,6 @@ export const syncCredits = <E, R>(source: CreditSource<E, R>, rules: Rules, now:
     }),
   );
 
-/**
- * Records one player's new activities, oldest first, with what they earn, and
- * an event for each thing a client would want to show. Returns the Leaf paid.
- */
 const recordPlayer = Effect.fnUntraced(function* (
   playerId: PlayerId,
   activities: readonly Activity[],
@@ -81,7 +70,6 @@ const recordPlayer = Effect.fnUntraced(function* (
   let leafPaid = 0;
   const levelBefore = yield* levelOf(playerId, rules.levels);
   const stored = (yield* quests.book(playerId)) ?? openQuestBook(activities[0]?.occurredAt ?? now);
-  // The quests rerolls replaced lately take activities from their own time reported late.
   const held = rules.quests.reroll?.heldMs;
   let book = held === undefined ? stored : { ...stored, replaced: yield* quests.replaced(playerId, now - held) };
   const written = new Map<string, Quest>();
@@ -134,7 +122,6 @@ const recordPlayer = Effect.fnUntraced(function* (
   return leafPaid + (yield* levelUp(playerId, levelBefore, rules.levels, now));
 });
 
-/** The activities in [from, to) that are not recorded yet, oldest first, each source key once. */
 const newActivities = Effect.fnUntraced(function* (activities: readonly ReportedActivity[], from: number, to: number) {
   const sql = yield* SqlClient.SqlClient;
   const recordedKeys = SqlSchema.findAll({

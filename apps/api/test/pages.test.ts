@@ -11,7 +11,6 @@ import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
 
-/** Built pages as `bun build` leaves them: an index and its hashed script and styles, for each app. */
 let publicDir: string;
 
 beforeAll(() => {
@@ -24,9 +23,7 @@ beforeAll(() => {
     );
     writeFileSync(join(publicDir, app, "index-meamkakx.js"), `console.log("${app}")`);
     writeFileSync(join(publicDir, app, "index-78k15kx1.css"), "body { margin: 0 }");
-    // A part of the page, fetched when it is needed, as `bun build --splitting` names it.
     writeFileSync(join(publicDir, app, "main-yxtpzszz.js"), "void 0");
-    // A font the styles take in, which the build names by its hash too.
     writeFileSync(join(publicDir, app, "inter-variable-fxjyg8gv.woff2"), "wOF2");
   }
   writeFileSync(join(publicDir, "guard.js"), "void 0");
@@ -59,7 +56,6 @@ describe("the game's pages, with PUBLIC_DIR set", () => {
       expect(await head.text()).toBe("");
     }
     expect((await app.request("/play/works/nothing.html", { method: "HEAD" })).status).toBe(404);
-    // Anything else asked of a page is no route, as ever.
     expect((await app.request("/play/works/index.html", { method: "POST" })).status).toBe(404);
   });
 
@@ -204,7 +200,6 @@ describe("the game's pages, with PUBLIC_DIR set", () => {
 });
 
 describe("Leaf in a Discord call", () => {
-  /** Discord's launch query, as its frame opens Leaf. */
   const LAUNCH = "?instance_id=i-1-gc-2-3&location_id=gc-2-3&launch_id=1&frame_id=f-9&platform=desktop";
 
   it("lets any page frame a page opened as part of a launch: Discord's phone app frames it from no origin", () => {
@@ -217,15 +212,12 @@ describe("Leaf in a Discord call", () => {
 
     const entry = await app.request(`/${LAUNCH}`);
 
-    // A redirect is followed by Discord's proxy on its own server, which serves the town at `/`, where
-    // the town's relative script and style addresses find nothing: the browser must make the step.
     expect(entry.status).toBe(200);
     expect(entry.headers.get("Location")).toBeNull();
     expect(entry.headers.get("Content-Type")).toContain("text/html");
     const page = await entry.text();
     const to = `/play/town/${LAUNCH}`.replaceAll("&", "&amp;");
     expect(page).toContain(`<meta http-equiv="refresh" content="0; url=${to}">`);
-    // The town is then the page Discord frames, and Discord's SDK answers the address it came from: none.
     expect(page).toContain('<meta name="referrer" content="no-referrer">');
     expect(page).not.toContain("<script");
     expect(entry.headers.get("Content-Security-Policy")).toBe(CALL_PAGE_POLICY);
@@ -253,7 +245,6 @@ describe("Leaf in a Discord call", () => {
 
   it("serves each page opened as part of a launch with the call's policy, and every other page as ever", async () => {
     const app = leafServing(publicDir);
-    // As the town carries the launch to a game's frame: Leaf's own words first, Discord's after them.
     const carried = `?of=10000000-0000-0000-0000-000000000002&${LAUNCH.slice(1)}`;
     const paths = [
       `/play/town/${LAUNCH}`,
@@ -279,7 +270,6 @@ describe("Leaf in a Discord call", () => {
       ["/play/works/?of=someone", PAGE_POLICY],
       ["/play/battler/?frame_id=f-9", PAGE_POLICY],
       ["/play/town/?instance_id=i-1", PAGE_POLICY],
-      // A script is framed by nothing: its policy says nothing a frame needs.
       ["/play/battler/index-meamkakx.js", PAGE_POLICY],
     ]);
     await app.dispose();
@@ -317,12 +307,10 @@ describe("without PUBLIC_DIR", () => {
 });
 
 describe("the game's pages on a play server (gzipPages)", () => {
-  /** A page's script large enough to pack, as a page's is. */
   const big = `console.log(${JSON.stringify("works ".repeat(400))});`;
   const path = "/play/works/index-bigpage1.js";
   beforeAll(() => writeFileSync(join(publicDir, "works", "index-bigpage1.js"), big));
 
-  /** What Leaf sends the big script, asked with `accept` (`gzipPages` as `gz`): its encoding and its text, read whole. */
   async function sent(gz: boolean, accept: string): Promise<[string | null, string]> {
     const app = leafServing(publicDir, gz);
     try {
@@ -347,14 +335,12 @@ describe("the game's pages on a play server (gzipPages)", () => {
       const bytes = new Uint8Array(await zipped.arrayBuffer());
       expect(bytes.length).toBeLessThan(big.length / 10);
       expect(new TextDecoder().decode(Bun.gunzipSync(bytes))).toBe(big);
-      // Still the page's own headers: its type, its year's keeping, its policy.
       expect(zipped.headers.get("content-type")).toContain("javascript");
       expect(zipped.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
       expect(zipped.headers.get("content-security-policy")).toBe(PAGE_POLICY);
     } finally {
       await app.dispose();
     }
-    // A browser that takes no gzip, and Leaf as production runs it (its proxy packs): the file as it is.
     expect(await Promise.all([sent(true, "identity"), sent(false, "gzip")])).toEqual([
       [null, big],
       [null, big],

@@ -1,12 +1,3 @@
-/**
- * Clearing a belt line in the Works (`clearLine`), against Leaf on SQLite in memory with the
- * production migrations: Leaf works the line out from its own yard and empties it, and its notes say
- * how many things went from how many belts; it pays, takes and logs nothing, and leaves the till, the
- * depot, the orders and what the machines hold as the page's copy of the same command leaves them,
- * check for check. Sent again under the same id, as a page that lost Leaf's answer sends it, it is
- * answered as before and clears nothing more. Aimed where no belt of the player's stands (a plot
- * they do not own, bare ground), it is refused and changes nothing.
- */
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { playerId } from "@sequoia-leaf/core";
@@ -30,7 +21,6 @@ import { Schema } from "effect";
 import { asPage, fakeBackend, sessionOf, testLeaf } from "./support.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
-/** Wednesday 25 November 2026, 12:00 UTC. */
 const T0 = Date.UTC(2026, 10, 25, 12);
 const ORIGIN = "https://leaf.seqwawa.com";
 const clock = { now: T0 };
@@ -45,11 +35,9 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await app.dispose();
-  // The database each test opened is closed with it.
   await services.dispose();
 });
 
-/** A request as Alice's page sends it: the website's cookie, from Leaf's own page, with the player it believes it is. */
 function send(method: string, path: string, body?: Record<string, unknown>): Promise<Response> {
   return Promise.resolve(
     app.request(path, {
@@ -69,14 +57,12 @@ const Answered = Schema.Struct({
     ]),
   ),
 });
-/** A batch of the Works' commands, as Alice's page sends it, and what Leaf answered each. */
 async function batch(commands: readonly Record<string, unknown>[]) {
   const response = await send("POST", "/v1/game/play/works", { commands });
   expect(response.status).toBe(200);
   return Schema.decodeUnknownSync(Answered)(await response.json());
 }
 
-/** Alice's yard as Leaf keeps it. */
 async function kept(): Promise<Yard> {
   const [row] = await services.query(
     (sql) => sql<{ state: string }>`SELECT state FROM play_state WHERE player_id = ${alice} AND game = 'works'`,
@@ -86,7 +72,6 @@ async function kept(): Promise<Yard> {
   return y;
 }
 
-/** Puts a delivering yard in Alice's place, standing at Leaf's clock now, opens it, and gives Leaf's tick. */
 async function keepDelivering(): Promise<number> {
   const w = delivering(5);
   Object.assign(w, { at: clock.now, seen: here(w) });
@@ -102,7 +87,6 @@ async function keepDelivering(): Promise<number> {
   return view.clock;
 }
 
-/** Alice's Coins entries and what her commands logged, for the Works. */
 const ledger = async (): Promise<unknown> => [
   await services.query(
     (sql) => sql`SELECT amount, key FROM coin_entries WHERE player_id = ${alice} AND game = 'works' ORDER BY id`,
@@ -112,10 +96,8 @@ const ledger = async (): Promise<unknown> => [
   ),
 ];
 
-/** How many things ride on the gatherer's line north-west of the depot. */
 const riding = (y: Yard): number => loadOf(y, beltLine(y, at(y, ...xy(-4, -3)))).items;
 
-/** What a yard holds that clearing a line must leave be. */
 const untouched = (y: Yard): unknown => ({
   till: y.till,
   bank: y.bank,
@@ -129,7 +111,6 @@ describe("clearing a belt line in the Works", () => {
     const tick = await keepDelivering();
     const before = await kept();
     const ledgerBefore = await ledger();
-    // The page's copy, doing the same command at the same tick.
     const page = FACTORY.decode(FACTORY.encode(before));
     if (!page) throw new Error("the yard does not read");
     const command = { id: "line-1", do: "clearLine", ...near(-4, -3), tick } as const;
@@ -152,16 +133,13 @@ describe("clearing a belt line in the Works", () => {
     const command = { id: "line-1", do: "clearLine", ...near(-4, -3), tick };
     const first = await batch([command]);
     expect(first.results).toEqual([{ id: "line-1", notes: [expect.objectContaining({ kind: "cleared" })] }]);
-    // Six seconds on, opened again, the gatherer has put more on the line.
     clock.now += 6000;
     expect((await send("GET", "/v1/game/play/works")).status).toBe(200);
     expect(riding(await kept())).toBeGreaterThan(0);
-    // The page lost Leaf's answer and sends the command again: answered as before, and what rides on the line stays.
     const again = await batch([command]);
     expect(again.results).toEqual(first.results);
     const y = await kept();
     expect(riding(y)).toBeGreaterThan(0);
-    // Under a new id it is a new command: the line is cleared again.
     const fresh = await batch([{ ...command, id: "line-2", tick: y.tick }]);
     expect(fresh.results).toEqual([{ id: "line-2", notes: [expect.objectContaining({ kind: "cleared" })] }]);
   });
@@ -181,7 +159,6 @@ describe("clearing a belt line in the Works", () => {
       { id: "line-2", refused: "nothing_to_clear" },
       { id: "line-3", refused: "nothing_to_clear" },
     ]);
-    // Leaf ran the yard on to the commands' tick, and did nothing else to it.
     stepTo(before, tick);
     expect(check(await kept())).toBe(check(before));
   });

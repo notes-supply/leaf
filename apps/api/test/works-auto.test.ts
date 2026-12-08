@@ -1,10 +1,3 @@
-/**
- * A hand-over the Works' page sends by itself (`auto`), against Leaf on SQLite in memory with the
- * production migrations: on a yard without the order clerk (tier 8 research) it is refused `locked`,
- * pays and logs nothing, and is not the player at the keys, while one they pressed is paid as always;
- * on a yard with it, sent again, as a page that lost Leaf's answer sends it, it pays and logs once;
- * and a batch of nothing else is not the player at the keys, while a hand-over they pressed is.
- */
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { playerId } from "@sequoia-leaf/core";
@@ -15,7 +8,6 @@ import { Schema } from "effect";
 import { asPage, fakeBackend, sessionOf, testLeaf } from "./support.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
-/** Wednesday 25 November 2026, 12:00 UTC. */
 const T0 = Date.UTC(2026, 10, 25, 12);
 const ORIGIN = "https://leaf.seqwawa.com";
 const clock = { now: T0 };
@@ -32,7 +24,6 @@ afterEach(async () => {
   await app.dispose();
 });
 
-/** A request as Alice's page sends it: the website's cookie, from Leaf's own page, with the player it believes it is. */
 function send(method: string, path: string, body?: Record<string, unknown>): Promise<Response> {
   return Promise.resolve(
     app.request(path, {
@@ -52,17 +43,12 @@ const Answered = Schema.Struct({
     ]),
   ),
 });
-/** A batch of the Works' commands, as Alice's page sends it, and what Leaf answered each. */
 async function batch(commands: readonly Record<string, unknown>[]) {
   const response = await send("POST", "/v1/game/play/works", { commands });
   expect(response.status).toBe(200);
   return Schema.decodeUnknownSync(Answered)(await response.json());
 }
 
-/**
- * Puts a yard with its board filled in Alice's place (by default one at tier 8 that knows the order
- * clerk), standing at Leaf's clock now, her there now; opens it, and gives Leaf's tick and the filled orders.
- */
 async function keepFilled(w: Yard = clerkFilled(true)): Promise<{ tick: number; filled: Yard["board"] }> {
   Object.assign(w, { at: clock.now, seen: here(w) });
   const text = FACTORY.encode(w);
@@ -80,7 +66,6 @@ async function keepFilled(w: Yard = clerkFilled(true)): Promise<{ tick: number; 
   return { tick: view.clock, filled };
 }
 
-/** Alice's yard as Leaf keeps it. */
 async function kept(): Promise<Yard> {
   const [row] = await services.query(
     (sql) => sql<{ state: string }>`SELECT state FROM play_state WHERE player_id = ${alice} AND game = 'works'`,
@@ -89,18 +74,15 @@ async function kept(): Promise<Yard> {
   if (!y) throw new Error("no yard kept");
   return y;
 }
-/** Alice's Coins entries for the Works, as the ledger has them. */
 const earned = () =>
   services.query(
     (sql) => sql`SELECT amount, key FROM coin_entries WHERE player_id = ${alice} AND game = 'works' ORDER BY id`,
   );
-/** What Alice's Works commands logged. */
 const logged = () =>
   services.query(
     (sql) => sql`SELECT kind, data FROM activity WHERE player_id = ${alice} AND game = 'works' ORDER BY id`,
   );
 
-/** When Alice last did something, as Leaf's list of who is about has it, a couple of seconds on. */
 async function actedAt(): Promise<unknown> {
   clock.now += 2000;
   const lists: unknown = await (await send("GET", "/v1/game/presence")).json();
@@ -140,13 +122,11 @@ describe("a hand-over the Works' page sends by itself, on a yard without the ord
         [],
       ]);
       expect(await actedAt()).toBeNull();
-      // Sent again, as a page that lost Leaf's answer sends it: answered as before, and still nothing.
       expect((await batch(marked)).results).toEqual([
         { id: "auto-1", refused: LOCKED },
         { id: "auto-2", refused: LOCKED },
       ]);
       expect([(await kept()).handed, await earned(), await logged()]).toEqual([before.handed, [], []]);
-      // Pressed, the same order is handed over, paid into the till and logged, and Alice is at the keys.
       const pressedAt = clock.now;
       expect((await batch([{ id: "hand-1", do: "handOver", order: a.id, tick }])).results).toEqual([
         { id: "hand-1", notes: expect.any(Array) },
@@ -168,7 +148,6 @@ describe("a hand-over the Works' page sends by itself, on a yard with the order 
     const commands = [
       { id: "auto-1", do: "handOver", order: a.id, auto: true, tick },
       { id: "auto-2", do: "handOver", order: b.id, auto: true, tick },
-      // The page collects too, now and then: the till paid into the ledger.
       { id: "collect-1", do: "collect", tick },
     ];
     const first = await batch(commands);
@@ -182,7 +161,6 @@ describe("a hand-over the Works' page sends by itself, on a yard with the order 
       ["works_order", b.id],
     ]);
 
-    // The answer was lost: the page sends the same batch again, under the same ids.
     clock.now += 2000;
     const again = await batch(commands);
     expect(again.results).toEqual(first.results);
@@ -193,7 +171,6 @@ describe("a hand-over the Works' page sends by itself, on a yard with the order 
       once.coins,
       once.log,
     ]);
-    // Under a new id, the order is not there to hand over: an order's id is never used again.
     const fresh = await batch([{ id: "auto-3", do: "handOver", order: a.id, auto: true, tick }]);
     expect(fresh.results).toEqual([{ id: "auto-3", refused: "not_filled" }]);
     expect((await kept()).handed).toBe(once.yard.handed);
@@ -215,7 +192,6 @@ describe("a hand-over the Works' page sends by itself, on a yard with the order 
       { id: "hand-1", notes: expect.any(Array) },
     ]);
     expect(await actedAt()).toBe(new Date(pressedAt).toISOString());
-    // Both were handed over, and both logged as hand-overs.
     expect([(await kept()).handed - handed, (await logged()).map((l) => l.kind)]).toEqual([
       2,
       ["works_order", "works_order"],

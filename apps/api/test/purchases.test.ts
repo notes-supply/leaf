@@ -6,20 +6,11 @@ import { leaf, playerId } from "@sequoia-leaf/core";
 
 import { noNetwork, testLeaf } from "./support.ts";
 
-/**
- * sequoia-backend's routes: a member's Leaf, and the tome, aspect and LE requests it buys for them.
- * `contracts/leaf-internal-v1.json` holds what they answer, from the real routes; sequoia-backend's
- * tests read its copy of it (`src/test/resources/contracts/leaf-internal-v1.json`). Changing what a
- * route sends fails the last test here until the file is written again with
- * `WRITE_CONTRACTS=1 bun test test/purchases.test.ts`, and then copied to the backend.
- */
 const CONTRACT = join(import.meta.dir, "..", "..", "..", "contracts", "leaf-internal-v1.json");
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
 const bob = playerId("10000000-0000-0000-0000-000000000002");
-/** Wednesday 25 November 2026, 12:00 UTC. */
 const T0 = Date.UTC(2026, 10, 25, 12);
-/** The internal token the test Leaf is set up with (`testConfig`). */
 const TOKEN = "internal-token";
 
 const clock = { now: T0 };
@@ -41,7 +32,6 @@ afterEach(async () => {
   await services.dispose();
 });
 
-/** A call as sequoia-backend makes it, over the private network with the internal token. */
 async function call(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
   const response = await app.request(path, {
     method,
@@ -214,7 +204,6 @@ describe("cancelling a purchase", () => {
   });
 
   it("refunds a purchase whatever other purchases' keys are", async () => {
-    // Keys that would be each other's refund key, were the two kept in the same names.
     await buy("k", { player_id: alice, kind: "tome", leaf: 1000 });
     await buy("k:refund", { player_id: alice, kind: "aspect", leaf: 1000 });
     await buy("purchase-refund:k", { player_id: alice, kind: "aspect", leaf: 1000 });
@@ -247,7 +236,6 @@ describe("the backend's contract", () => {
     const tome = { player_id: alice, kind: "tome", leaf: 3000 };
     await record("GET /internal/v1/players/{player}/leaf", "GET", `/internal/v1/players/${alice}/leaf`);
     await record("PUT /internal/v1/purchases/{key}", "PUT", "/internal/v1/purchases/request:1", tome);
-    // LE at 200 Leaf for 1 LE, the fewest the backend sells (32): Alice's raids since pay for it.
     await services.post(
       { kind: "earn", playerId: alice, amount: leaf(6400), source: "raid", idempotencyKey: "raid:2:alice" },
       T0 - 1000,

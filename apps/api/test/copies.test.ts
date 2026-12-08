@@ -20,7 +20,6 @@ describe("the copies held past their lanes", () => {
     const copies = new Copies(10);
     copies.put("a", copy("aaaa"));
     copies.put("b", copy("bbbb"));
-    // Used again, `a` is held as the newest.
     const a = copies.take("a");
     if (a !== undefined) copies.put("a", a);
     copies.put("c", copy("cccc"));
