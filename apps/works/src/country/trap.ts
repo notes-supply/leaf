@@ -1,7 +1,7 @@
 // The pony trap on the country, where a ride has it (`Seen`), through the world's camera: close in, the yard's own
 // trap (`art/trap.ts`) facing the way it heads in sixteen ways, its wheels turning as it rolls, its legs in step and
-// its driver on the bench; far out, a small marker pointing the way it goes. Drawn over the ground and under the
-// names, with a soft shadow; nothing at all when it is off the frame.
+// its driver on the bench; further out, where the art would be too small to read, a marker pointing the way it goes,
+// pulsing while it rides. Drawn over the ground and under the names, with a soft shadow; nothing off the frame.
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { type Body, type Dir, FOOT_X, FOOT_Y, POSE, posed } from "@sequoia-leaf/kit/skin.ts";
 import { makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
@@ -20,6 +20,7 @@ import {
   trapSide,
   TURNS_A_SECOND,
 } from "../art/trap.ts";
+import { S } from "../state.ts";
 import { type Camera, inWorld, toScreen } from "../view/camera.ts";
 
 /** A way it faces: which picture, slanted how far (`slanted`: down the screen for a slope above 0), turned over to its left side. */
@@ -56,8 +57,12 @@ const FACES: readonly Face[] = [
 const [MOMENTS, SPOKES] = [4, 2];
 /** A cell of the atlas, in art pixels, and where the trap's spot (the ground under its middle) is in it. */
 const [CELL_W, CELL_H, SPOT_X, SPOT_Y] = [40, 44, 20, 34];
-/** Below this many screen pixels a tile it is too small to read: the marker instead. */
-const MARK_BELOW = 8;
+/** The fewest CSS pixels to an art pixel at which the trap reads (about 28 across); fewer, the marker instead. */
+const READS = 0.75;
+/** The marker's arrow, in CSS pixels across its square (the arrow about 14 across), and the square its pulse fills. */
+const [MARK, PULSE] = [20, 36];
+/** Seconds between one pulse of a riding marker and the next. */
+const BEAT = 1.4;
 /** Art pixels rolled between one place of the spokes and the next (a wheel of radius 5, four spokes), and the most changes a second. */
 const SPOKE_ROLL = (2 * Math.PI * 5) / 8;
 const SPOKES_A_SECOND = 12;
@@ -116,6 +121,7 @@ uniform vec4 cell;
 uniform int mode;
 uniform float alpha;
 uniform float heading;
+uniform float beat;
 out vec4 colour;
 void main() {
   if (mode == 0) {
@@ -127,13 +133,22 @@ void main() {
     float a = 0.32 * (1.0 - smoothstep(0.55, 1.0, d));
     colour = vec4(vec3(0.03, 0.01, 0.06) * a, a);
   } else {
-    // An arrow pointing the way it heads, crisp-edged: a gold head with a dark rim.
-    vec2 p = (at - 0.5) * 2.0;
+    // An arrow pointing the way it heads, crisp-edged: a gold head with a dark rim. In the arrow's own units (its
+    // square 2 across; the quad is alpha times wider, room for the pulse): riding (beat 0 to 1), it nods ahead.
+    vec2 p = (at - 0.5) * 2.0 * alpha;
     vec2 q = vec2(cos(heading) * p.x + sin(heading) * p.y, -sin(heading) * p.x + cos(heading) * p.y);
+    if (beat >= 0.0) q.x -= 0.14 * sin(beat * 6.2832);
     float inside = max(abs(q.y) * 1.1 - (0.75 - q.x) * 0.62, max(-q.x - 0.55, q.x - 0.8));
-    if (inside > 0.12) discard;
-    vec3 c = inside > -0.06 ? vec3(0.1, 0.06, 0.12) : vec3(0.96, 0.73, 0.37);
-    colour = vec4(c, 1.0);
+    if (inside <= 0.12) {
+      colour = vec4(inside > -0.06 ? vec3(0.1, 0.06, 0.12) : vec3(0.96, 0.73, 0.37), 1.0);
+      return;
+    }
+    // The pulse: a gold ring with a dark edge, swelling from the arrow to the quad's edge and fading as it goes.
+    if (beat < 0.0) discard;
+    float ring = abs(length(p) - mix(0.9, alpha - 0.12, beat));
+    if (ring > 0.12) discard;
+    float a = 1.0 - beat;
+    colour = vec4((ring > 0.05 ? vec3(0.1, 0.06, 0.12) : vec3(0.96, 0.73, 0.37)) * a, a);
   }
 }`;
 
@@ -212,7 +227,16 @@ export function stepOf(seen: Seen, now: number): { moment: number; turned: boole
   return { moment, turned };
 }
 
-/** Draws the trap into a frame `w` by `h` device pixels seen through `cam`, `now` seconds on any clock (its idle moments); `driver`, the member's own figure on its bench (none: the bench empty). */
+/** Whether the art, at its own scale (16 art pixels a tile), reads on a screen showing `screen` CSS pixels a tile; if not, the marker. */
+export const artReads = (screen: number): boolean => screen / TILE >= READS;
+
+/**
+ * Draws the trap into a frame `w` by `h` pixels seen through `cam`, `now` seconds on any clock (its idle moments and
+ * pulse), on a screen showing `screen` CSS pixels a tile; `driver`, the member's own figure on its bench (none: the
+ * bench empty). Art or marker goes by the screen, which changes only with the zoom's step: the frame may be drawn
+ * coarser than the screen (the page resting, a device drawing art pixels only, a lowered budget), so its own pixels
+ * (`cam.scale` a tile) only size what is drawn.
+ */
 export function drawTrapOn(
   gl: WebGL2RenderingContext,
   cam: Camera,
@@ -220,13 +244,15 @@ export function drawTrapOn(
   h: number,
   seen: Seen,
   now: number,
+  screen: number,
   driver: Body | null = null,
 ): void {
   const [fx, fy] = toScreen(cam, w, h, seen.x, seen.y);
   const [sx, sy] = [Math.round(fx), Math.round(fy)];
-  const far = cam.scale < MARK_BELOW;
-  const px = far ? 0 : Math.max(1, Math.round(cam.scale / TILE));
-  const reach = far ? 14 : CELL_W * px;
+  const far = !artReads(screen);
+  // The frame's pixels to an art pixel (the art at its own scale), and to a CSS pixel.
+  const [px, css] = [far ? 0 : Math.max(1, Math.round(cam.scale / TILE)), cam.scale / screen];
+  const reach = far ? PULSE * css : CELL_W * px;
   if (sx < -reach || sy < -reach || sx > w + reach || sy > h + reach) return;
   const c = onCard(gl, driver);
   gl.viewport(0, 0, w, h);
@@ -245,7 +271,10 @@ export function drawTrapOn(
   };
   if (far) {
     gl.uniform1f(c.at("heading"), seen.heading);
-    const r = Math.round(9 * Math.max(1, w / 1600));
+    // Riding, a ring swells out from it and fades while the arrow nods the way it goes; standing, it is still.
+    gl.uniform1f(c.at("beat"), seen.speed > 0.05 ? (now / BEAT) % 1 : -1);
+    gl.uniform1f(c.at("alpha"), PULSE / MARK);
+    const r = Math.round((PULSE / 2) * css);
     quad(2, sx - r, sy - r, 2 * r, 2 * r);
     return;
   }
@@ -288,5 +317,7 @@ export function blendOf(heading: number): { face: number; weight: number }[] {
 
 /** The trap where a ride has it, drawn into the painter's frame in world tiles (`inWorld`), the picture's corner at `corner`. */
 export function drawTrap(p: Painter, corner: Pt, seen: Seen, now: number, driver: Body | null = null): void {
-  inWorld(p, corner, (gl, cam, w, h) => drawTrapOn(gl, cam, w, h, seen, now, driver));
+  // CSS pixels a tile on the screen, as the world's camera has it (`worldCamera`).
+  const screen = (S.view.z / S.view.dpr) * TILE;
+  inWorld(p, corner, (gl, cam, w, h) => drawTrapOn(gl, cam, w, h, seen, now, screen, driver));
 }

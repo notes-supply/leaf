@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
-import { blendOf, faceOf, stepOf } from "./trap.ts";
+import { TILE } from "../art/belts.ts";
+import { mapFar } from "../zoom.ts";
+import { artReads, blendOf, faceOf, stepOf } from "./trap.ts";
 
 const seen = (speed: number, wheel: number) => ({ x: 0, y: 0, heading: 0, speed, wheel, arrived: speed === 0 });
 
@@ -16,6 +18,23 @@ describe("the trap as it is drawn", () => {
     }
     // East, south, west and north: the side, the front, the side turned over, the back.
     expect([0, 0.5, 1, 1.5].map((q) => faceOf(q * Math.PI))).toEqual([0, 4, 8, 12]);
+  });
+
+  test("down the Map's ladder, on any screen, it is the art where the art reads, then the marker", () => {
+    for (const ratio of [1, 1.25, 1.5, 2, 3])
+      for (const [cw, ch] of [
+        [1280, 760],
+        [390, 800],
+      ] as const) {
+        // CSS pixels a tile, nearest first: the near steps, then the Map's far rungs out to the whole world.
+        const ladder = [112, 96, 80, 64, 48, 32, 16, ...mapFar(cw * ratio, ch * ratio)].map((px) => px / ratio);
+        const art = ladder.map(artReads);
+        // The art at the nearest steps, and nowhere further out once the marker has taken over.
+        expect(art[0]).toBe(true);
+        expect(art.lastIndexOf(true) + 1).toBe(art.indexOf(false));
+        // Where it is the art, the trap (38 art pixels long, 16 to a tile) is at least 28 CSS pixels across.
+        ladder.forEach((screen, k) => expect(!art[k] || (38 * screen) / TILE >= 28).toBe(true));
+      }
   });
 
   test("its legs and spokes never change faster than the eye follows, at any pace; standing, it now and then swishes its tail", () => {
