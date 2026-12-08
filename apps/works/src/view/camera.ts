@@ -1,0 +1,53 @@
+import type { CustomFrame, Painter } from "@sequoia-leaf/kit/painter.ts";
+import type { Pt } from "@sequoia-leaf/kit/util.ts";
+import { SIZE } from "@sequoia-leaf/world";
+
+import { TILE } from "../art/belts.ts";
+import type { Box } from "../ground-source.ts";
+
+/** One camera for everything drawn: the world tile at the view's middle, and screen pixels to a tile. */
+export interface Camera {
+  readonly x: number;
+  readonly y: number;
+  readonly scale: number;
+}
+
+/** Where a world point is on a view `w` by `h` screen pixels. */
+export const toScreen = (c: Camera, w: number, h: number, x: number, y: number): [number, number] => [
+  (x - c.x) * c.scale + w / 2,
+  (y - c.y) * c.scale + h / 2,
+];
+
+/** The world point under a screen point. */
+export const toWorld = (c: Camera, w: number, h: number, sx: number, sy: number): [number, number] => [
+  c.x + (sx - w / 2) / c.scale,
+  c.y + (sy - h / 2) / c.scale,
+];
+
+/** The camera zoomed to `scale` about a screen point, which stays over the same world point. */
+export function zoomAt(c: Camera, w: number, h: number, sx: number, sy: number, scale: number): Camera {
+  const [wx, wy] = toWorld(c, w, h, sx, sy);
+  return { x: wx - (sx - w / 2) / scale, y: wy - (sy - h / 2) / scale, scale };
+}
+
+/** Where the running yard's land lies in the world: its corner, in world tiles. */
+export const place = { x: 0, y: 0 };
+
+/** The whole world in the yard's pixels, for a camera that goes anywhere in it. */
+export const worldBox = (): Box => ({ x: -place.x * TILE, y: -place.y * TILE, w: SIZE * TILE, h: SIZE * TILE });
+
+/** A camera for drawing into the painter's frame in world tiles, the picture's corner at `corner` (the yard's pixels: `pictureCorner`): the world tile at the frame's middle, and the frame's pixels to a tile. */
+export function frameCamera(frame: CustomFrame, corner: Pt): Camera {
+  return {
+    x: place.x + (corner.x + frame.originX + frame.w / 2 / frame.scale) / TILE,
+    y: place.y + (corner.y + frame.originY + frame.h / 2 / frame.scale) / TILE,
+    scale: frame.scale * TILE,
+  };
+}
+
+/** Draws into the painter's frame with the world's camera, between the painter's own draws (`Painter.custom`); false on the 2D painter. */
+export const inWorld = (
+  p: Painter,
+  corner: Pt,
+  draw: (gl: WebGL2RenderingContext, cam: Camera, w: number, h: number) => void,
+): boolean => p.custom((gl, frame) => draw(gl, frameCamera(frame, corner), frame.w, frame.h));

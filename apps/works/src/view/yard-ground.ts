@@ -1,0 +1,403 @@
+/**
+ * The yard's floor on the graphics card: the rules of `art/ground.ts`'s `floorOf` as a fragment shader,
+ * an art pixel at a time, from a texture of the land's tiles (what lies in the ground, the stream and its
+ * fords, and whether the yard has cleared the plot). The same hashes and noise as the art, so it reads the same.
+ */
+import type { Land } from "@sequoia-leaf/factory";
+import type { CustomFrame } from "@sequoia-leaf/kit/painter.ts";
+import { BARK, CREAM, EARTH, GOLD, GREEN, PAPER, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
+import { report } from "@sequoia-leaf/kit/report.ts";
+
+import { TILE } from "../art/belts.ts";
+import { MARGIN } from "../art/ground.ts";
+import { LYING, rawAt } from "../art/lying.ts";
+import { CLAY, COAL, DEEP, IRON, LILAC } from "../art/pal.ts";
+import type { Box, Cleared } from "../ground-source.ts";
+
+const vec3 = (hex: string): string =>
+  `vec3(${[1, 3, 5].map((i) => (Number.parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(5)).join(", ")})`;
+const ramp = (name: string, hexes: readonly string[]): string =>
+  `const vec3 ${name}[${hexes.length}] = vec3[${hexes.length}](${hexes.map(vec3).join(", ")});`;
+
+/** A tile of the land as the shader reads it: what lies on it (its place in `LYING` and one), water (1, 2 forded), and cleared (1). */
+export function yardTiles(land: Land, cleared: Cleared): Uint8Array {
+  const out = new Uint8Array(land.w * land.h * 4);
+  for (let i = 0; i < land.w * land.h; i++) {
+    const raw = rawAt(land, i);
+    out[i * 4] = raw ? LYING.indexOf(raw) + 1 : 0;
+    out[i * 4 + 1] = land.water[i] === 1 ? (land.ford[i] === 1 ? 2 : 1) : 0;
+    out[i * 4 + 2] = cleared(land.plot[i] ?? -1) ? 1 : 0;
+    out[i * 4 + 3] = 255;
+  }
+  return out;
+}
+
+export const YARD_GROUND = `#version 300 es
+precision highp float;
+precision highp int;
+uniform highp usampler2D tiles;
+uniform ivec2 land;
+uniform vec2 depot;
+/** The picture's corner in the land's art pixels, its pixels to an art pixel, where the art pixel grid lies, its size, whether its rows run up, and the disc that clips it (art pixels from the corner; r below 0, none). */
+uniform vec2 corner;
+uniform float scale;
+uniform vec2 origin;
+uniform vec2 size;
+uniform bool up;
+uniform vec3 disc;
+out vec4 colour;
+${ramp("GREEN", GREEN)}
+${ramp("EARTH", EARTH)}
+${ramp("STONE", STONE)}
+${ramp("WATER", WATER)}
+${ramp("BARK", BARK)}
+${ramp("PAPER", PAPER)}
+${ramp("GOLD", GOLD)}
+${ramp("DEEP", DEEP)}
+${ramp("CLAY", CLAY)}
+${ramp("IRON", IRON)}
+${ramp("LILAC", LILAC)}
+${ramp("COAL", COAL)}
+const vec3 CREAM = ${vec3(CREAM)};
+const vec3 TAR = ${vec3("#1f1b24")};
+const vec3 SALVAGE = ${vec3("#7a6a5c")};
+const int TILE = ${TILE};
+
+uint hashU(int x, int y, int s) {
+  uint h = (uint(x) * 374761393u) ^ (uint(y) * 668265263u) ^ (uint(s) * 1442695041u);
+  h = (h ^ (h >> 13u)) * 1274126177u;
+  return h ^ (h >> 16u);
+}
+float hash(int x, int y, int s) { return float(hashU(x, y, s)) / 4294967296.0; }
+float vnoise(float x, float y, int s) {
+  int xi = int(floor(x)), yi = int(floor(y));
+  float fx = x - floor(x), fy = y - floor(y);
+  float sx = fx * fx * (3.0 - 2.0 * fx), sy = fy * fy * (3.0 - 2.0 * fy);
+  float a = hash(xi, yi, s), b = hash(xi + 1, yi, s), c = hash(xi, yi + 1, s), d = hash(xi + 1, yi + 1, s);
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}
+ivec2 tileOf(float x, float y) { return clamp(ivec2(floor(vec2(x, y) / float(TILE))), ivec2(0), land - 1); }
+uvec4 at(ivec2 t) { return texelFetch(tiles, clamp(t, ivec2(0), land - 1), 0); }
+bool wet(float x, float y) { return at(tileOf(x, y)).g > 0u; }
+bool ringedWet(float x, float y, float r) { return wet(x - r, y) && wet(x + r, y) && wet(x, y - r) && wet(x, y + r); }
+bool ringedDry(float x, float y, float r) { return !wet(x - r, y) && !wet(x + r, y) && !wet(x, y - r) && !wet(x, y + r); }
+vec3 tone3(int i) { return GREEN[clamp(i, 0, 4)]; }
+
+int tuft(int x, int y) {
+  int gx = int(floor(float(x) / 13.0)), gy = int(floor(float(y) / 9.0));
+  if (hash(gx, gy, 31) <= 0.62) return 0;
+  int dx = x - (gx * 13 + 1 + int(floor(hash(gx, gy, 32) * 9.0)));
+  int dy = y - (gy * 9 + 3 + int(floor(hash(gx, gy, 33) * 5.0)));
+  if ((dx == 0 && dy == 0) || (dx == 2 && dy == 0)) return -1;
+  return dx == 1 && dy == -1 ? 1 : 0;
+}
+bool stone(int x, int y, out vec3 c) {
+  ivec2 cs[3] = ivec2[3](ivec2(3, 4), ivec2(8, 8), ivec2(13, 12));
+  for (int k = 0; k < 3; k++) {
+    float dx = float(x - cs[k].x), dy = float(y - cs[k].y);
+    if (dx * dx * 0.6 + dy * dy > 4.5) continue;
+    c = dy >= 1.5 ? STONE[0] : dx + dy <= -2.0 ? STONE[2] : STONE[1];
+    return true;
+  }
+  return false;
+}
+vec3 patchOf(int d, bool rim, float f, float g2, int x, int y, float jy) {
+  if (d == 1) return rim ? GREEN[0] : g2 > 0.55 ? EARTH[0] : f > 0.9 ? BARK[1] : f < 0.08 ? GREEN[1] : GREEN[0];
+  if (d == 2) return rim ? EARTH[0] : g2 > 0.8 ? STONE[1] : f > 0.95 ? STONE[2] : STONE[0];
+  if (d == 3) return rim ? BARK[0] : f > 0.965 ? GOLD[0] : g2 > 0.8 ? BARK[2] : BARK[1];
+  if (d == 4) {
+    int m = int(floor(jy + vnoise(float(x) / 9.0, float(y) / 30.0, 47) * 6.0));
+    return rim || m - 5 * (m / 5) == 0 ? CLAY[0] : g2 > 0.84 ? CLAY[2] : CLAY[1];
+  }
+  if (d == 5) return rim ? EARTH[2] : g2 > 0.7 ? PAPER[1] : f > 0.95 ? CREAM : PAPER[0];
+  if (d == 6) return rim ? GREEN[0] : f > 0.975 ? GOLD[0] : g2 > 0.6 ? EARTH[0] : GREEN[0];
+  if (d == 7) return rim ? EARTH[0] : f > 0.98 ? PAPER[1] : g2 > 0.62 ? SALVAGE : EARTH[0];
+  if (d == 8) return rim ? EARTH[0] : f > 0.975 ? IRON[3] : g2 > 0.6 ? TAR : BARK[0];
+  if (d == 9) return rim ? EARTH[0] : f > 0.985 ? LILAC[3] : g2 > 0.6 ? IRON[1] : IRON[2];
+  return rim ? EARTH[0] : f > 0.92 ? COAL[2] : g2 > 0.55 ? COAL[0] : COAL[1];
+}
+
+vec3 floorAt(int x, int y) {
+  float fx = float(x), fy = float(y);
+  float mw = float(land.x * TILE), mh = float(land.y * TILE);
+  if (fx < 0.0 || fy < 0.0 || fx >= mw || fy >= mh) return DEEP[clamp(int(floor(vnoise(fx / 12.0, fy / 9.0, 72) * 2.4 + 0.5)), 0, 2)];
+  float jx = fx + (vnoise(fx / 6.0, fy / 6.0, 21) - 0.5) * 7.0;
+  float jy = fy + (vnoise(fx / 6.0, fy / 6.0, 22) - 0.5) * 7.0;
+  ivec2 ti = tileOf(jx, jy);
+  // The stream and its banks.
+  bool wetNear = false;
+  for (int oy = -1; oy <= 1; oy++) for (int ox = -1; ox <= 1; ox++) if (at(ti + ivec2(ox, oy)).g > 0u) wetNear = true;
+  if (wetNear) {
+    uint w = at(ti).g;
+    if (w > 0u) {
+      vec3 c;
+      if (at(tileOf(fx, fy)).g == 2u && stone(x & 15, y & 15, c)) return c;
+      if (!ringedWet(jx, jy, 3.0)) return WATER[2];
+      if (!ringedWet(jx, jy, 8.0)) return WATER[1];
+      return (y & 3) == 0 && hash(x >> 2, y, 52) > 0.86 ? WATER[1] : WATER[0];
+    }
+    if (!ringedDry(jx, jy, 3.0)) {
+      float peb = hash(x >> 1, y >> 1, 53);
+      return peb > 0.9 ? STONE[2] : peb > 0.8 ? STONE[1] : EARTH[2];
+    }
+    if (!ringedDry(jx, jy, 5.0)) return EARTH[0];
+  }
+  // What lies in the ground: a soft-edged patch round every tile that holds it.
+  ivec2 t = ivec2(floor(vec2(fx, fy) / float(TILE)));
+  int d = 0;
+  float near = 99.0;
+  for (int oy = -1; oy <= 1; oy++)
+    for (int ox = -1; ox <= 1; ox++) {
+      ivec2 o = t + ivec2(ox, oy);
+      if (o.x < 0 || o.y < 0 || o.x >= land.x || o.y >= land.y) continue;
+      int k = int(at(o).r);
+      if (k == 0) continue;
+      float far = length(vec2(fx, fy) - (vec2(o) + 0.5) * float(TILE));
+      if (far < near) { near = far; d = k; }
+    }
+  float reach = d > 0 ? 12.5 + (vnoise(fx / 5.0, fy / 5.0, 23) - 0.5) * 6.0 : 0.0;
+  if (d > 0 && near < reach) return patchOf(d, near > reach - 1.5, hash(x, y, 30 + d), hash(x >> 1, y >> 1, 40 + d), x, y, jy);
+  // The forest's floor where the yard has not cleared the plot.
+  if (at(t).b == 0u) {
+    float n = vnoise(fx / 22.0, fy / 16.0, 7);
+    if (hash(x, y, 8) > 0.975) return GREEN[1];
+    return n > 0.62 ? GREEN[0] : n < 0.3 ? DEEP[1] : DEEP[2];
+  }
+  // The packed earth round the depot, and the path from its door down to the gate.
+  float cxp = (depot.x + 0.5) * float(TILE), cyp = (depot.y + 0.5) * float(TILE);
+  float path = 99.0;
+  if (fy > cyp) path = abs(fx - cxp + (vnoise(3.0, fy / 30.0, 6) - 0.5) * 8.0) - (6.0 + vnoise(5.0, fy / 14.0, 6) * 4.0);
+  float ax = (fx - cxp) / 1.35, ay = fy - cyp;
+  float yard = ax * ax + ay * ay > 81.0 * 81.0 ? 99.0 : length(vec2(ax, ay)) - (62.0 + (vnoise(fx / 24.0, fy / 24.0, 5) - 0.5) * 34.0);
+  float td = min(yard, path);
+  if (td < 0.0) {
+    if (td > -2.2) return EARTH[0];
+    if (hash(x >> 1, y, 43) > 0.994) return STONE[1];
+    if (hash(x, y >> 1, 44) > 0.985) return EARTH[0];
+    return vnoise(fx / 15.0, fy / 8.0, 41) > 0.62 ? EARTH[2] : EARTH[1];
+  }
+  // Grass, with lighter and darker drifts and tufts, darker along the map's edge.
+  float n = vnoise(fx / 34.0, fy / 13.0, 3);
+  int idx = n > 0.7 ? 3 : n < 0.27 ? 1 : 2;
+  float edge = min(min(fx, mw - fx), min(fy, mh - fy));
+  if (edge < 34.0 && edge < 4.0 + vnoise(fx / 26.0, fy / 20.0, 8) * 30.0) idx -= 1;
+  if (td < 1.6) idx -= 1;
+  return tone3(clamp(idx, 0, 3) + tuft(x, y));
+}
+
+void main() {
+  vec2 px = up ? gl_FragCoord.xy : vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
+  vec2 rel = px / scale + origin;
+  if (disc.z >= 0.0 && distance(floor(rel) + 0.5, disc.xy) > disc.z + 0.5) discard;
+  ivec2 art = ivec2(floor(corner + rel));
+  // Past the ground's bounds (the land and the forest's margin round it) nothing is drawn, as on the CPU.
+  if (art.x < -${MARGIN.l} || art.y < -${MARGIN.t} || art.x >= land.x * TILE + ${MARGIN.r} || art.y >= land.y * TILE + ${MARGIN.b}) discard;
+  colour = vec4(floorAt(art.x, art.y), 1.0);
+}`;
+
+/** How long the card has to make the floor ready before the page keeps the floor made on the CPU for good, in milliseconds. */
+const GIVE_UP_MS = 5000;
+
+/** The floor on the card: its program made once for a card, its tiles' texture made again when whose the land is changes. */
+export class YardFloor {
+  /** Whether the card can say it is still compiling (`KHR_parallel_shader_compile`), known once the picture opens. */
+  parallel = false;
+  /** How long after it was sent the floor came ready, in milliseconds; null until it has. */
+  readyIn: number | null = null;
+  /** Told when the floor comes ready, with how long it took. */
+  whenReady: ((ms: number) => void) | null = null;
+  #sentAt = 0;
+  #gaveUp = false;
+  #gl: WebGL2RenderingContext | null = null;
+  #program: WebGLProgram | null = null;
+  /** Whether the program's linking has been asked after: not until it is first drawn, so that it links while the page opens. */
+  #linked = false;
+  /** Whether the page has asked if the floor is ready before it was sent to the card. */
+  #asked = false;
+  /** How the card says it is still compiling, where it can (`KHR_parallel_shader_compile`). */
+  #compiling: KHR_parallel_shader_compile | null = null;
+  #vao: WebGLVertexArrayObject | null = null;
+  #tiles: WebGLTexture | null = null;
+  #whose: string | null = null;
+  readonly #at = new Map<string, WebGLUniformLocation | null>();
+
+  /**
+   * As the picture opens. Where the card cannot say it is still compiling (Firefox) the floor is sent
+   * at once, to compile while the page opens, and waited for at the first frame. Where it can
+   * (Chromium) it is sent after the first frame (`ready`): there the card finishes a link on the same
+   * thread that serves the page's other calls to it (60 ms on an RTX 5090), which holds back whatever
+   * frame or call meets it. The extension is only looked for until then: turned on, it slows the
+   * painter's own compiling as the page opens.
+   */
+  open(gl: WebGL2RenderingContext): void {
+    this.parallel = gl.getSupportedExtensions()?.includes("KHR_parallel_shader_compile") === true;
+    if (!this.parallel) this.start(gl);
+  }
+
+  /**
+   * Whether the floor can be drawn without waiting on the card: not while it is still compiling it
+   * (where it can say so), nor if it could not, nor once it has taken too long. Not yet sent to the
+   * card, it is sent at the next ask, not this one, so that the first frame never meets it.
+   */
+  ready(gl: WebGL2RenderingContext): boolean {
+    if (this.#gl !== gl) {
+      if (this.#asked) this.start(gl);
+      this.#asked = true;
+      return false;
+    }
+    const p = this.#program;
+    if (p === null || this.#gaveUp) return false;
+    if (
+      this.#linked ||
+      this.#compiling === null ||
+      gl.getProgramParameter(p, this.#compiling.COMPLETION_STATUS_KHR) === true
+    )
+      return true;
+    if (performance.now() - this.#sentAt < GIVE_UP_MS) return false;
+    this.#gaveUp = true;
+    report("error", `Works floor not ready ${GIVE_UP_MS / 1000} s after it was sent: the floor stays made on the CPU`);
+    return false;
+  }
+
+  /** Draws the floor of `land` as `cleared` says (`whose` naming it) over the picture's frame, its corner at (`x`, `y`) of the land's art pixels; false if the card could not make it. */
+  draw(
+    gl: WebGL2RenderingContext,
+    frame: CustomFrame,
+    land: Land,
+    cleared: Cleared,
+    whose: string,
+    x: number,
+    y: number,
+  ): boolean {
+    const p = this.#linkedOn(gl);
+    if (p === null) return false;
+    gl.useProgram(p);
+    gl.bindVertexArray(this.#vao);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.#tiles);
+    if (this.#whose !== whose) {
+      // The painter has the card premultiply what it is given by its alpha: tiles are numbers, not colours.
+      const premultiplied = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) === true;
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA8UI,
+        land.w,
+        land.h,
+        0,
+        gl.RGBA_INTEGER,
+        gl.UNSIGNED_BYTE,
+        yardTiles(land, cleared),
+      );
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiplied);
+      this.#whose = whose;
+    }
+    const at = (name: string): WebGLUniformLocation | null => {
+      if (!this.#at.has(name)) this.#at.set(name, gl.getUniformLocation(p, name));
+      return this.#at.get(name) ?? null;
+    };
+    gl.uniform1i(at("tiles"), 0);
+    gl.uniform2i(at("land"), land.w, land.h);
+    gl.uniform2f(at("depot"), land.depot[0], land.depot[1]);
+    gl.uniform2f(at("corner"), x, y);
+    gl.uniform1f(at("scale"), frame.scale);
+    gl.uniform2f(at("origin"), frame.originX, frame.originY);
+    gl.uniform2f(at("size"), frame.w, frame.h);
+    gl.uniform1i(at("up"), Number(frame.up));
+    gl.uniform3f(at("disc"), ...frame.disc);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    return true;
+  }
+
+  /** The program on `gl`, its link asked after the first time; null if the card could not make it. */
+  #linkedOn(gl: WebGL2RenderingContext): WebGLProgram | null {
+    if (this.#gl !== gl) this.start(gl);
+    if (!this.#linked && this.#program !== null) {
+      this.#linked = true;
+      if (gl.getProgramParameter(this.#program, gl.LINK_STATUS) === true) {
+        this.readyIn = performance.now() - this.#sentAt;
+        this.whenReady?.(this.readyIn);
+      } else {
+        this.#program = null;
+        report("error", "Works floor: the card could not make it, so the floor stays made on the CPU");
+      }
+    }
+    return this.#program;
+  }
+
+  /** The texture made again at the next draw: what is cleared changed without its line changing (a clearing drawn ahead). */
+  stale(): void {
+    this.#whose = null;
+  }
+
+  /** All of it made again at the next draw: the card was lost, and what it held with it. */
+  forget(): void {
+    this.#gl = null;
+  }
+
+  /**
+   * The program sent to the card to be made, and not waited for: the card compiles it beside the
+   * page's own work (on its own threads where the browser offers that), and the first draw waits
+   * only for what is left. A slow card's compile would otherwise fall on the first frame.
+   */
+  start(gl: WebGL2RenderingContext): void {
+    this.#sentAt = performance.now();
+    this.#gaveUp = false;
+    this.#gl = gl;
+    this.#at.clear();
+    this.#whose = null;
+    this.#linked = false;
+    this.#compiling = gl.getExtension("KHR_parallel_shader_compile");
+    this.#program = link(gl);
+    this.#vao = gl.createVertexArray();
+    gl.bindVertexArray(this.#vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    this.#tiles = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.#tiles);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.flush();
+  }
+}
+
+const QUAD = `#version 300 es
+in vec2 corner2;
+void main() { gl_Position = vec4(corner2 * 2.0 - 1.0, 0.0, 1.0); }`;
+
+function link(gl: WebGL2RenderingContext): WebGLProgram | null {
+  const p = gl.createProgram();
+  for (const [type, src] of [
+    [gl.VERTEX_SHADER, QUAD],
+    [gl.FRAGMENT_SHADER, YARD_GROUND],
+  ] as const) {
+    const s = gl.createShader(type);
+    if (s === null) return null;
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    gl.attachShader(p, s);
+  }
+  // Its corner at 0, so that nothing need wait for the link to ask where it is.
+  gl.bindAttribLocation(p, 0, "corner2");
+  gl.linkProgram(p);
+  return p;
+}
+
+/** The floor of `box` (the land's art pixels) drawn onto the whole of `gl`'s drawing buffer, a texel to an art pixel stretched to fit: for a review page. */
+export function drawYardGround(gl: WebGL2RenderingContext, land: Land, cleared: Cleared, box: Box): void {
+  const frame: CustomFrame = {
+    w: gl.drawingBufferWidth,
+    h: gl.drawingBufferHeight,
+    scale: gl.drawingBufferWidth / box.w,
+    originX: 0,
+    originY: 0,
+    up: false,
+    disc: [0, 0, -1],
+  };
+  gl.viewport(0, 0, frame.w, frame.h);
+  new YardFloor().draw(gl, frame, land, cleared, "review", box.x, box.y);
+}

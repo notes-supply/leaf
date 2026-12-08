@@ -17,22 +17,20 @@ import {
   setLevel,
   type Yard,
 } from "@sequoia-leaf/factory";
-import { standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
+import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 
-import { card, frame, settle, watched } from "../test/floor-watch.ts";
 import { ELL, GROWN } from "../test/lands.ts";
 import { TILE } from "./art/belts.ts";
-import { makeGround } from "./art/ground.ts";
 import { makeArt } from "./art/index.ts";
 import { IRON } from "./art/pal.ts";
 import { drawPlanBorders, drawPlotBorders } from "./borders.ts";
-import { handsOf } from "./floor.ts";
 import { haze, hazeOnPlan, type HazeSurface, overHaze, resetHaze } from "./haze.ts";
 import { layout } from "./layout.ts";
 import { innerPoints, meets, shapes } from "./shapes.ts";
 import { salesOf } from "./ui/mapprice.ts";
 
+const card = new FakeCard();
 const away = { take: (): void => undefined };
 beforeAll(() => {
   away.take = standInCanvases(card);
@@ -105,7 +103,6 @@ function near(own: readonly Plot[]): ReturnType<typeof recorder> {
 const signsOf = (yard: Yard): [string, number, number][] =>
   layout(yard).signs.map((s) => [s.plot.id, (s.x - 8) / TILE, (s.y - 14) / TILE]);
 /** Whose the small land is: the yard plot cleared, and `clearing` being cleared. */
-const handsOn = (clearing: readonly number[]) => handsOf(ELL.plots.length, (n) => n === YARD, clearing);
 
 describe("a plot's shape, worked out once for its land", () => {
   test("the outline of an L, its inner corner where it turns round the yard, and of a plot round a hole", () => {
@@ -254,19 +251,6 @@ describe("what is drawn along a plot's edge and over it", () => {
     for (const s of layout(g).signs)
       expect(GROWN.plot[((s.y - 14) / TILE) * GROWN.w + (s.x - 8) / TILE]).toBe(s.plot.plot);
     expect(layout(g).signs.length).toBeGreaterThan(3);
-  });
-
-  test("a clearing on an L lays the cleared ground on the L's tiles alone", () => {
-    const w = watched(makeGround(ELL));
-    const view = { x: 0, y: 0, w: ELL.w * TILE, h: ELL.h * TILE };
-    settle(w, handsOn([]), view);
-    frame(w, view, handsOn([THE_L]));
-    card.clear();
-    w.p.begin(null);
-    w.floor.layClearing(view, ELL, THE_L);
-    w.p.end();
-    const laid = pixels(card.batches.flatMap((b) => b.boxes));
-    expect([laid.twice, laid.all.size, onPlot(ELL, THE_L, laid.all)]).toEqual([0, 12 * 256, true]);
   });
 
   test("undergrowth grows on each plot's own tiles, and the map's price stands at its point furthest in", () => {

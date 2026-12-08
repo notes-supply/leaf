@@ -14,8 +14,8 @@ import { TILE } from "../art/belts.ts";
 import { glintsIn } from "../art/ground.ts";
 import type { Art, Under } from "../art/index.ts";
 import type { Sprite } from "../art/pal.ts";
-import { CLEARS } from "../floor.ts";
 import { waterIndex } from "../layout.ts";
+import { CLEARS } from "../made-ground.ts";
 import { drawShades } from "../trees.ts";
 import { type FreeDrawn, freesShown, inSight } from "./drawn.ts";
 

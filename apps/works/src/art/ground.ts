@@ -7,6 +7,7 @@
  */
 
 import type { Land } from "@sequoia-leaf/factory";
+import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { EARTH, GREEN, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, type Pen, rgb } from "@sequoia-leaf/kit/pix.ts";
 import { clamp, type Ctx, hash, makeCanvas, type Pt, vnoise } from "@sequoia-leaf/kit/util.ts";
@@ -28,6 +29,12 @@ export const MARGIN = { l: 56, r: 56, t: 88, b: 56 } as const;
  */
 export interface Ground extends YardGround {
   readonly bounds: Box;
+  /**
+   * What stands on the floor in a view (flowers on the yard's own plots, what lies in the ground, the forest's
+   * trunks and ferns round the clearing), each drawn as a picture made the first time it is in view: the floor
+   * itself is the card's (`view/yard-ground.ts`).
+   */
+  drawThings(p: Pick<Painter, "part">, view: Box, owned: Cleared): void;
 }
 
 /** The flat colours of ground not painted yet: grass on land the yard has cleared, the forest's floor, the stream, and the forest round the map. */
@@ -255,19 +262,6 @@ interface Trunk extends Box {
   readonly dim: number;
 }
 
-/** The trunks painted last, newest last: one stands over two or three patches, painted one after another. */
-const TRUNKS_KEPT = 8;
-const kept = new Map<Trunk, HTMLCanvasElement>();
-/** A trunk's picture (`trunk`), painted a few rows a step unless it was painted a moment ago. */
-function* trunkOf(t: Trunk): Generator<void, HTMLCanvasElement, undefined> {
-  let c = kept.get(t);
-  if (c) kept.delete(t);
-  else c = yield* painted(t.w, t.h, trunkPixel(t.hw, t.h, t.seed, t.dim));
-  kept.set(t, c);
-  for (const old of kept.keys()) if (kept.size > TRUNKS_KEPT) kept.delete(old);
-  return c;
-}
-
 /** A picture painted a pixel at a time, exactly as the kit's `paint` paints it, eight rows a step. */
 function* painted(
   w: number,
@@ -315,20 +309,6 @@ function trunks(land: Land): Trunk[] {
 }
 
 const meets = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-
-/** The great trunks that ring the clearing and the dark ferns along its near edge, as much of them as reaches into a box. */
-function* forest(g: Ctx, gr: Ground, ranks: readonly Trunk[], b: Box): Generator<void, void, undefined> {
-  for (const t of ranks) {
-    if (!meets(t, b)) continue;
-    g.drawImage(yield* trunkOf(t), t.x, t.y);
-    yield;
-  }
-  const ferns: Box = { x: gr.bounds.x, y: gr.land.h * TILE - 12, w: gr.bounds.w, h: 70 };
-  if (!meets(ferns, b)) return;
-  const from = Math.max(b.x, ferns.x) - ferns.x;
-  const wide = Math.min(b.x + b.w, ferns.x + ferns.w) - ferns.x - from;
-  g.drawImage(yield* nearFerns(ferns.w, ferns.h, from, wide), ferns.x + from, ferns.y);
-}
 
 const FLOWER_PICS: HTMLCanvasElement[] = [];
 /** Small flowers in the grass, where nothing lies in the ground: drawn on all of it, and shown only on the yard's own land. */
@@ -425,22 +405,6 @@ export function* landOver(g: Ctx, land: Land, b: Box, owned: Cleared): Generator
   }
 }
 
-/** Everything drawn over the floor's pixels in a box, a thing (or a row of tiles) at a time: the land's own, then the forest round it. */
-function* over(g: Ctx, gr: Ground, ranks: readonly Trunk[], b: Box, owned: Cleared): Generator<void, void, undefined> {
-  const { land, bounds: e } = gr;
-  g.save();
-  try {
-    g.translate(-b.x, -b.y);
-    g.beginPath();
-    g.rect(e.x, e.y, e.w, e.h);
-    g.clip();
-    yield* onLand(g, land, b, owned);
-    yield* forest(g, gr, ranks, b);
-  } finally {
-    g.restore();
-  }
-}
-
 /**
  * What a box of a land's ground shows: which of the plots under it are cleared (nothing else of the
  * yard changes its floor), by their places in the land's list, in order.
@@ -457,6 +421,81 @@ export function keyOf(land: Land, b: Box, cleared: Cleared): string {
   return key;
 }
 
+/** A generator's value, run to its end at once. */
+function done<T>(steps: Generator<void, T, undefined>): T {
+  for (;;) {
+    const step = steps.next();
+    if (step.done === true) return step.value;
+  }
+}
+
+/** How wide a section of the ferns along the clearing's near edge is, in art pixels. */
+const FERNS = 512;
+
+/** What stands on a land's floor, drawn a picture at a time over a view (`Ground.drawThings`), clipped to the ground's bounds. */
+function thingsOn(land: Land, e: Box, ranks: readonly Trunk[]): Ground["drawThings"] {
+  const lying = new Map<number, HTMLCanvasElement>();
+  const standing = new Map<Trunk, HTMLCanvasElement>();
+  const ferns: Box = { x: e.x, y: land.h * TILE - 12, w: e.w, h: 70 };
+  const fernParts = new Map<number, HTMLCanvasElement>();
+  return (p, view, owned) => {
+    const lay = (c: HTMLCanvasElement, x: number, y: number): void => {
+      const [x0, y0] = [Math.max(x, e.x, view.x), Math.max(y, e.y, view.y)];
+      const [x1, y1] = [
+        Math.min(x + c.width, e.x + e.w, view.x + view.w),
+        Math.min(y + c.height, e.y + e.h, view.y + view.h),
+      ];
+      if (x1 > x0 && y1 > y0) p.part(c, x0 - x, y0 - y, x1 - x0, y1 - y0, x0 - view.x, y0 - view.y);
+    };
+    const t = tilesUnder(land, view);
+    if (FLOWER_PICS.length === 0) FLOWER_PICS.push(...FLOWERS.map((rows) => bitmap(rows, PAL)));
+    for (let ty = t.ty0; ty <= t.ty1; ty++)
+      for (let tx = t.tx0; tx <= t.tx1; tx++) {
+        const i = ty * land.w + tx;
+        if (
+          !owned(land.plot[i] ?? -1) ||
+          rawAt(land, i) ||
+          land.water[i] ||
+          (land.tree[i] ?? -1) >= 0 ||
+          hash(tx, ty, 97) < 0.86
+        )
+          continue;
+        if (Math.hypot(tx - land.depot[0], ty - land.depot[1]) < 6) continue;
+        const pic = FLOWER_PICS[Math.floor(hash(tx, ty, 98) * FLOWER_PICS.length)];
+        if (pic) lay(pic, tx * TILE + 3 + Math.floor(hash(tx, ty, 99) * 8), ty * TILE + 5);
+      }
+    for (let ty = t.ty0; ty <= t.ty1; ty++)
+      for (let tx = t.tx0; tx <= t.tx1; tx++) {
+        const i = ty * land.w + tx;
+        const d = rawAt(land, i);
+        if (!d) continue;
+        let pic = lying.get(i);
+        if (pic === undefined) {
+          // A tile's things reach past it: a tile's room each way.
+          const { c, g } = makeCanvas(TILE * 3, TILE * 3);
+          g.translate(TILE - tx * TILE, TILE - ty * TILE);
+          lie(g, d, tx, ty);
+          lying.set(i, (pic = c));
+        }
+        lay(pic, (tx - 1) * TILE, (ty - 1) * TILE);
+      }
+    for (const r of ranks) {
+      if (!meets(r, view)) continue;
+      let pic = standing.get(r);
+      if (pic === undefined) standing.set(r, (pic = done(painted(r.w, r.h, trunkPixel(r.hw, r.h, r.seed, r.dim)))));
+      lay(pic, r.x, r.y);
+    }
+    // The ferns in sections, each made when first in view: a land however wide never asks the card for a picture wider than its atlas.
+    const [s0, s1] = [Math.floor((view.x - ferns.x) / FERNS), (view.x + view.w - ferns.x) / FERNS];
+    for (let s = Math.max(0, s0); meets(ferns, view) && s < Math.min(s1, ferns.w / FERNS); s++) {
+      let pic = fernParts.get(s);
+      if (pic === undefined)
+        fernParts.set(s, (pic = done(nearFerns(ferns.w, ferns.h, s * FERNS, Math.min(FERNS, ferns.w - s * FERNS)))));
+      lay(pic, ferns.x + s * FERNS, ferns.y);
+    }
+  };
+}
+
 /** The ground of a land, to be painted a box at a time: the source of a yard alone. */
 export function makeGround(land: Land): Ground {
   const at = floorOf(land);
@@ -470,10 +509,11 @@ export function makeGround(land: Land): Ground {
   const gr: Ground = {
     land,
     bounds,
+    // The floor alone: what stands on it is drawn over it each frame (`drawThings`), whichever way the floor is drawn.
     *painting(g, b, owned) {
       yield* floorPixels(g, gr, at, b, owned);
-      yield* over(g, gr, ranks, b, owned);
     },
+    drawThings: thingsOn(land, bounds, ranks),
     colour(x, y) {
       const e = bounds;
       return x < e.x || y < e.y || x >= e.x + e.w || y >= e.y + e.h ? null : at(x, y, false);

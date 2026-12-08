@@ -23,13 +23,12 @@ import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { hash, makeCanvas, must, vnoise } from "@sequoia-leaf/kit/util.ts";
 
-import type { YardGround } from "../ground-source.ts";
 import { pageOf } from "../kinds/index.ts";
 import type { Parts } from "../kinds/kind.ts";
 import { shapes } from "../shapes.ts";
 import { atOnce, inSteps } from "../steps.ts";
 import { arms, TILE } from "./belts.ts";
-import { makeGround } from "./ground.ts";
+import { type Ground, makeGround } from "./ground.ts";
 import { type ItemArt, makeItems, makePlain } from "./items.ts";
 import { type Machines, makeMachines } from "./machines.ts";
 import { headsOn, meeting } from "./meeting.ts";
@@ -49,7 +48,7 @@ export interface Under {
 
 export interface Art {
   /** The ground the yard is drawn on: its own alone, or the country's round it once that has opened (`countryside.ts`). */
-  ground: YardGround;
+  ground: Ground;
   item: ItemArt;
   m: Machines;
   /** Each of the land's redwoods, by its place in the land's `trees`, with where its foot goes. */

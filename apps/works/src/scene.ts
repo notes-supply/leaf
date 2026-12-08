@@ -54,8 +54,8 @@ import type { Sprite } from "./art/pal.ts";
 import { depotOf, depotWears, notesOn } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, markCovers, pointersOn } from "./big.ts";
 import { overYard } from "./borders.ts";
+import { drawCountry } from "./country-behind.ts";
 import { drawPlan, drawPlanMarks, farStillGone } from "./far.ts";
-import { CLEARS, type Floor, floorFor, type Hands, handsNow } from "./floor.ts";
 import { bits, rings } from "./fx.ts";
 import type { Box } from "./ground-source.ts";
 import { onGround } from "./haze.ts";
@@ -67,6 +67,7 @@ import { farBend, flatBelt } from "./kinds/tunnel.ts";
 import { lamplight, type Light, SPARK } from "./lamplight.ts";
 import { eachLamp, lampReach, pageLights } from "./lamps.ts";
 import { armsAt, asIf, isOpenAt, type Layout, layout, pylonTop, rowEnd, rowStart } from "./layout.ts";
+import { CLEARS, type GroundOnCard, type Hands, handsNow, madeFor } from "./made-ground.ts";
 import { boxCorners, corners, dashes, pixelRing } from "./marks.ts";
 import { origin } from "./origin.ts";
 import { eachPerson } from "./people.ts";
@@ -127,6 +128,8 @@ let used = 0;
 /** The picture's corner in the yard this frame, to the pixel and as the camera has it. */
 let camX = 0;
 let camY = 0;
+/** The picture's corner in the yard this frame, in the yard's pixels: where a draw into its frame (`Painter.custom`) begins. */
+export const pictureCorner = (): Pt => ({ x: camX, y: camY });
 
 /** Lists a thing to draw: `x`, `y` is its corner in the picture. */
 function put(c: HTMLCanvasElement, x: number, y: number, z: number, a = 1, k = 1): void {
@@ -499,7 +502,7 @@ interface Frame {
   /** The layers the dusk and the pieces in hand are drawn on. */
   readonly dusk: Layer;
   readonly held: Layer;
-  readonly floor: Floor;
+  readonly floor: GroundOnCard;
   readonly W: number;
   readonly H: number;
   /** The picture's box of the yard: `cx`, `cy`, `W`, `H`. */
@@ -528,7 +531,7 @@ const depotAt = (f: Frame): { dx: number; dfoot: number } => ({
  * or is about to be built. Each layer draws only what can show in the picture, judged by how far
  * what it draws reaches.
  */
-export function drawYard(art: Art, now: Moment, began = performance.now()): void {
+export function drawYard(art: Art, now: Moment): void {
   const on = stage.on;
   if (!on) return;
   const g = on.p;
@@ -544,7 +547,7 @@ export function drawYard(art: Art, now: Moment, began = performance.now()): void
   const clear = near ? BEYOND : null;
   if (!g.begin(clear)) return;
   on.check(clear);
-  const floor = floorFor(art.ground, g);
+  const floor = madeFor(art.ground, g);
   const hands = handsNow(L, S.clearing);
   if (near) {
     if (w !== drawn) carry(w);
@@ -573,7 +576,7 @@ export function drawYard(art: Art, now: Moment, began = performance.now()): void
       steps: marchAt(w.tick + now.lead),
     };
     const others = stillFrames(f);
-    floorLayer(f, hands, others, began);
+    floorLayer(f, hands, others);
     lap("floor");
     flatLayer(f);
     for (const o of others) asStill(o, flatLayer);
@@ -603,24 +606,21 @@ export function drawYard(art: Art, now: Moment, began = performance.now()): void
   }
   g.end();
   lap("card");
-  // In what is left of the frame, the ground that is not painted yet: at the plan's zoom too, for when the view comes back in.
-  floor.paintAhead(hands, { x: S.cam.x, y: S.cam.y, w: S.view.w, h: S.view.h }, began);
-  lap("painting");
 }
 
 /** The floor: the forest's everywhere, the yard's own over it where the land is the yard's, the stream's glints and the rings things land with. */
-function floorLayer(f: Frame, hands: Hands, others: readonly Still[], began: number): void {
+function floorLayer(f: Frame, hands: Hands, others: readonly Still[]): void {
   const { g, W, H, cx, cy, tx0, ty0, tx1, ty1, view } = f;
   const { land } = f.w;
-  // From the frame's beginning: one start for all that is made ahead in it (`aheadUntil`).
-  f.floor.lay(view, hands, began);
+  drawCountry(g, { x: cx, y: cy });
+  f.floor.lay(view, hands);
   // Bought a moment ago: the cleared ground opens out from the signpost, over the forest's floor.
   for (const n of hands.clearing) {
     const plot = land.plots[n];
     const at = plot && S.clearing.get(plot.plot);
     if (!at) continue;
     g.disc(at.x - cx, at.y - cy, Math.max(1, (S.t - at.at) * CLEARS.speed));
-    f.floor.layClearing(view, land, n);
+    f.floor.layClearing(view, land, n, hands);
   }
   g.disc();
 

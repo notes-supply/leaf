@@ -7,9 +7,9 @@ import { GOLD, GREEN } from "@sequoia-leaf/kit/palette.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./art/belts.ts";
-import { CLEARS } from "./floor.ts";
 import { float, flutter } from "./fx.ts";
 import { layout } from "./layout.ts";
+import { CLEARS } from "./made-ground.ts";
 import { innerPoints, shapes } from "./shapes.ts";
 import { yardSfx } from "./sound.ts";
 import { S, toolHooks } from "./state.ts";
