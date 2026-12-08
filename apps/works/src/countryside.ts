@@ -15,7 +15,7 @@
  * (`standing`), but on the yard's own plots, which are the yard's to draw.
  */
 import { townPart } from "@sequoia-leaf/country";
-import { type Land, NONE, outpostRefusal } from "@sequoia-leaf/factory";
+import { type Land, NONE, outpostRefusal, yardsOf } from "@sequoia-leaf/factory";
 import { REGION, type Region } from "@sequoia-leaf/land";
 
 import { TILE } from "./art/belts.ts";
@@ -349,6 +349,7 @@ export async function openCountryside(
   const { site, region, ground } = on;
   const far = new CountryFar(region, site, net, homesOn());
   far.outpostsShut = outpostsShut;
+  far.ownSites = () => yardsOf(S.home).flatMap((y) => (y.site === null ? [] : [y.site]));
   // The floor's chunks of the country's ground, and what stands round the view, are the land's workers' to make too:
   // from the moment the ground has the country's region (`countryCame`), the same pixels the page would paint.
   floorHelp.now = landWorkers(region);
