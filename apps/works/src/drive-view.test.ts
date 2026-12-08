@@ -421,6 +421,28 @@ describe("a far drive the trap drives itself", () => {
     driven(me, null, 150);
   });
 
+  test("the last stretch is the drive's: sent elsewhere and back from far, it is not the last stretch again; stopped short, the ground has it", () => {
+    const me = begin();
+    sentTo(me, 140);
+    expect(viewGround("road")).toBe("lane");
+    const trap = selfDriven.now?.abroad.trap;
+    if (trap === undefined) throw new Error("no trap");
+    const first = trap.goingTo;
+    // Sent far off, then back to the first place from two thousand tiles away.
+    trap.goingTo = { x: me.at.x + 20_000 * 16, y: me.at.y };
+    expect(viewGround("road")).toBe("road");
+    me.at = { x: me.at.x - 2000 * 16, y: me.at.y };
+    trap.goingTo = first;
+    expect(viewGround("road")).toBe("road");
+    // In its last stretch again, then stopped short of the place: a road is a road's.
+    me.at = { x: (first?.x ?? 0) - 100 * 16, y: first?.y ?? 0 };
+    expect(viewGround("road")).toBe("lane");
+    trap.why = "It cannot get through.";
+    expect(viewGround("road")).toBe("road");
+    selfDriven.now = null;
+    driven(me, null, 60);
+  });
+
   test("driven on the keys, the same way comes back in near at the lane, as the ground has it", () => {
     const me = begin();
     driven(me, "road", 150);

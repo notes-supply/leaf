@@ -35,19 +35,14 @@ interface Stretch {
 /** The last stretch begun, for each drive of yours out: the view stays near for the rest of the way there, and after while the trap stays where it ended. */
 const lastFor = new WeakMap<Out, Stretch>();
 
-/** Where the trap drives itself to now: none on the keys, stopped short of where it was sent, or on foot. */
-function selfDrivenTo(o: Out | null): Place | null {
-  const trap = o?.abroad.trap ?? null;
-  return trap === null || trap.why !== null ? null : trap.goingTo;
-}
-
 /** Tiles out the last stretch begins at, at the trap's pace now. */
 const stretch = (o: Out): number => Math.max(LAST_STRETCH, ((o.abroad.trap?.speed ?? 0) / TILE) * LAST_SECONDS);
 
-/** Whether the last stretch to `to` has begun: once it has, for the rest of the way there. */
+/** Whether the last stretch to `to` has begun: once it has, for the rest of the way there; a drive sent elsewhere has its own. */
 function lastStretch(o: Out, to: Place): boolean {
   const last = lastFor.get(o)?.to;
   if (last?.x === to.x && last.y === to.y) return true;
+  lastFor.delete(o);
   const at = o.abroad.place;
   if (Math.min(Math.hypot(to.x - at.x, to.y - at.y) / TILE, o.trip.left ?? Infinity) > stretch(o)) return false;
   lastFor.set(o, { to, ended: null });
@@ -71,8 +66,15 @@ function stands(o: Out): boolean {
 /** The ground the view goes by now, for the trap's ground `ground` (null on foot). */
 export function viewGround(ground: Ground | null): Ground | null {
   const o = out();
-  if (ground === null || o === null) return ground;
-  const to = selfDrivenTo(o);
+  const trap = o?.abroad.trap ?? null;
+  if (ground === null || o === null || trap === null) return ground;
+  // Stopped short of where it was sent: the ground under the wheels, its last stretch over.
+  if (trap.why !== null) {
+    lastFor.delete(o);
+    return ground;
+  }
+  const to = trap.goingTo;
+  // On the keys: in near where its drive ended, until driven on from there; else the ground.
   if (to === null) return stands(o) ? near(ground) : ground;
   if (lastStretch(o, to)) return near(ground);
   // Out at the driving rung, held there; until then, the ground takes it out on a road.
