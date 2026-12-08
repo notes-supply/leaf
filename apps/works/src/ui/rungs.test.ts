@@ -8,7 +8,7 @@ import { describe, expect, test } from "bun:test";
 import { aPage } from "@sequoia-leaf/kit/standin.ts";
 
 import { coverReads, mapCovers, shows } from "./covers.ts";
-import { foldLadder, placeClear, rungBar, rungName } from "./rungs.ts";
+import { foldLadder, measureRung, placeClear, rungBar, rungHooks, rungName, tellRung } from "./rungs.ts";
 
 /** The card, 300 wide, its bottom at `bottom`. */
 const card = (bottom: number) => ({ top: 80, right: 310, bottom });
@@ -84,6 +84,35 @@ describe("the phone's folded ladder", () => {
       expect(foldLadder()).toBe(false);
     } finally {
       pg.done();
+      Reflect.deleteProperty(globalThis, "window");
+    }
+  });
+});
+
+describe("the step beyond the yard", () => {
+  test("has what covers the map read again at the next frame's start, once, never in the step's own frame", () => {
+    aPage();
+    Object.assign(document, { addEventListener: () => {}, querySelectorAll: () => [] });
+    Object.defineProperty(globalThis, "window", {
+      value: Object.assign(new EventTarget(), { devicePixelRatio: 1 }),
+      configurable: true,
+    });
+    const was = rungHooks.changed;
+    const read = { n: 0 };
+    rungHooks.changed = () => void read.n++;
+    try {
+      rungBar();
+      tellRung("yard");
+      measureRung();
+      read.n = 0;
+      // Out to the Site rung: the building steps back.
+      tellRung("site");
+      expect(read.n).toBe(0);
+      measureRung();
+      measureRung();
+      expect(read.n).toBe(1);
+    } finally {
+      rungHooks.changed = was;
       Reflect.deleteProperty(globalThis, "window");
     }
   });

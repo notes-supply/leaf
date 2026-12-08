@@ -113,6 +113,8 @@ export const weighed = (job: Job): Asked => ({ tend: job.kind === "tend", seq: j
 export interface JobTimes {
   readonly game: string;
   readonly kind: Kind;
+  /** Whose state it was. */
+  readonly player: PlayerId;
   readonly waited: number;
   readonly sqlite: number;
   readonly worked: number;
@@ -168,6 +170,7 @@ export const measured = (job: Job, nanos: () => bigint, meter: ((times: JobTimes
     meter?.({
       game,
       kind: job.kind,
+      player: job.lane.player,
       waited: msOf(job.waited),
       sqlite: msOf(job.sqlite),
       worked: msOf(total - job.waited - job.sqlite),

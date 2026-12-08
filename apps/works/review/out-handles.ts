@@ -309,6 +309,12 @@ export const outHandles = {
     const g = o && townGate(o.region);
     return g && { door: g.door, stand: g.stand };
   },
+  /** The plan's towns: each one's number, kind, and its square's middle in the page's pixels. */
+  towns: () =>
+    out()?.region.layout.towns.map((t) => {
+      const at = fromCountry(t.x * 16 + 8, t.y * 16 + 8);
+      return { id: t.id, kind: t.kind, x: at.x, y: at.y };
+    }) ?? [],
   /** The free outpost sites' signs in view (`outposts/offer.ts`): each site and its post's foot, in the page's pixels. */
   outpostSigns: () => outpostSigns(),
   /** The cart docks with a cart drawn up at them, as one picture's data URL (`dock-picture.ts`). */

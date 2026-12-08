@@ -6,6 +6,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { townNames } from "@sequoia-leaf/country";
 import { addOutpost, create, NONE, type Place, type Solid, type Yard } from "@sequoia-leaf/factory";
 
 import { testCountry } from "../../test/country.ts";
@@ -14,6 +15,8 @@ import { gateOf } from "../figure/gate.ts";
 import { HOME_WALK, lettingGo, Out } from "../figure/out.ts";
 import { CountrySolid } from "../figure/solid.ts";
 import { townGate } from "../figure/square.ts";
+import { fromCountry } from "../origin.ts";
+import { drivingOn } from "../places.ts";
 import { S } from "../state.ts";
 import { noYard } from "../wander.ts";
 import {
@@ -143,6 +146,44 @@ describe("the country's interface", () => {
     expect(trapWords(me).state).toBe("Driving");
     run(me, () => me.abroad.trap?.settingOff === false && (me.abroad.trap?.speed ?? 0) > 0, 2);
     expect(trapWords(me).state).toBe("Driving");
+  });
+
+  test("driven to a place you chose a long way off, the trap says where to and about how long is left, in the words the press said", () => {
+    const y = yard();
+    const me = new Out(testCountry(), OPEN, () => y, doorOf(y));
+    me.put(me.solids.outside());
+    me.call();
+    run(me, () => me.abroad.phase === "riding");
+    // A drive the press said was 1,204 tiles of lanes and 35,802 of roads (Leaf's), about 9 minutes at 28 and 72 a second.
+    const parts = { lanes: 1_204, roads: 35_802 };
+    expect(me.home({ x: me.place.x + 3_200, y: me.place.y }, 37_006, "Broadfield")).toBe("drive");
+    drivingOn(me.trip, { parts, drive: parts });
+    run(me, () => (me.abroad.trap?.speed ?? 0) > 0, 2);
+    expect(trapWords(me).state).toBe("To Broadfield: about 9 minutes left");
+  });
+
+  test("a drive the page noted nothing of says the all-road words, though another trip's drive of the same number was noted", () => {
+    /** An `Out` up in the trap, set off for Broadfield 37,006 tiles off: its trip's first drive. */
+    const setOff = (): Out => {
+      const y = yard();
+      const me = new Out(testCountry(), OPEN, () => y, doorOf(y));
+      me.put(me.solids.outside());
+      me.call();
+      run(me, () => me.abroad.phase === "riding");
+      expect(me.home({ x: me.place.x + 3_200, y: me.place.y }, 37_006, "Broadfield")).toBe("drive");
+      return me;
+    };
+    // The first noted as all lanes, 37,006 tiles at 28 a second: about 22 minutes.
+    const first = setOff();
+    const lanes = { lanes: 37_006, roads: 0 };
+    drivingOn(first.trip, { parts: lanes, drive: lanes });
+    run(first, () => (first.abroad.trap?.speed ?? 0) > 0, 2);
+    expect(trapWords(first).state).toBe("To Broadfield: about 22 minutes left");
+    const second = setOff();
+    expect(second.trip.leg).toBe(first.trip.leg);
+    run(second, () => (second.abroad.trap?.speed ?? 0) > 0, 2);
+    // All of it road, at 72 a second.
+    expect(trapWords(second).state).toBe("To Broadfield: about 9 minutes left");
   });
 
   test("the trap's button and its tip say what it does wherever you stand: inside a fence, on a road or a lane, on your land, on a neighbour's, in the open", () => {
@@ -325,6 +366,30 @@ describe("the country's interface", () => {
     expect(told).toEqual([true]);
     walk(doorOf(y));
     expect([told, me.outside]).toEqual([[true, false], false]);
+  });
+
+  test("where you are, in a town with nobody's site to name: the town, and what kind of town under it; out of every town, the country", () => {
+    const region = testCountry();
+    const y = noYard();
+    const me = new Out(region, OPEN, () => y, { x: 0, y: 0 });
+    me.yardless = true;
+    const on = (t: { x: number; y: number }) => {
+      const at = fromCountry(t.x * 16 + 8, t.y * 16 + 40);
+      me.put(at);
+      return whereWords(me);
+    };
+    const [capital, hills] = [region.layout.towns[0], region.layout.towns.find((t) => t.kind === "hills")];
+    if (capital === undefined || hills === undefined) throw new Error("no towns");
+    const name = townNames(region.layout.towns).get(hills.id) ?? null;
+    expect([on(capital), on(hills)]).toEqual([
+      { town: "The capital", site: "Guild Town" },
+      { town: "A hills town", site: name },
+    ]);
+    // Far out of every town's reach.
+    expect(on({ x: hills.x + hills.home + 600, y: hills.y + hills.home + 600 })).toEqual({
+      town: "The country",
+      site: null,
+    });
   });
 
   test("with no yard here: Home is Guild Town and takes you to its gate; at the gate the bar's first line says so; no Land", () => {

@@ -42,6 +42,6 @@ export function moved(named: Named | undefined, copy: Placed | undefined): boole
  * its commands' ids, so an exact retry still shares its answer.
  */
 export function sharedKey(lane: string, named: Named | undefined, sent: readonly { readonly id: string }[]): string {
-  const on = named === undefined ? "leaf" : named === "unnamed" ? "unnamed" : `on:${named.on ?? "none"}`;
-  return `${lane} ${on} ${sent.map((one) => one.id).join(" ")}`;
+  // What was named, written as itself: no two things named can make one key, whatever a land's id looks like.
+  return JSON.stringify([lane, named ?? null, sent.map((one) => one.id)]);
 }

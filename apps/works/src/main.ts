@@ -41,7 +41,6 @@ import { cameraOver, openPlace } from "./come-out.ts";
 import { stepComing, waiting } from "./coming.ts";
 import { countryside } from "./countryside.ts";
 import { atTheGate, callers, capstones, handOver, onNews } from "./events.ts";
-import { farAhead } from "./far.ts";
 import { goOut, outHooks, outside, restingAt } from "./figure/out.ts";
 import { arrive } from "./figure/you.ts";
 import { farAheadUntil } from "./floor-help.ts";
@@ -74,9 +73,10 @@ import { feed, initNotes, tickNotes } from "./ui/notes.ts";
 import { initPanels, panelHooks, refreshPanel } from "./ui/panels.ts";
 import { $ } from "./ui/parts.ts";
 import { placeTick } from "./ui/place-card.ts";
-import { rungHooks } from "./ui/rungs.ts";
+import { measureAgain, measureRung, rungHooks } from "./ui/rungs.ts";
 import { startSettings } from "./ui/settings.ts";
 import { viewHooks } from "./ui/views.ts";
+import { rungAhead } from "./under.ts";
 import { rememberView } from "./view-choice.ts";
 import { openWandering, wander } from "./wander.ts";
 import { drawWords } from "./words.ts";
@@ -125,59 +125,93 @@ const MEASURED = ["top", "side", "books", "dock", "hand", "track", "visit", "stu
 function measure(): void {
   // What stands over the map is read again when next asked (`ui/covers.ts`).
   coversMoved();
+  // Every box read first, then what changed written: a read after a write would lay the page out again.
+  const read = sheetsRead();
   const root = document.documentElement.style;
+  let changed = false;
+  for (const [name, value] of Object.entries(read.props)) {
+    if (measured.get(name) === value) continue;
+    measured.set(name, value);
+    root.setProperty(name, value);
+    changed = true;
+  }
+  Object.assign(inset, read.inset);
+  // Keep an active Replace? confirmation slot in view when rotating between portrait and landscape strips.
+  const asking = $("hand").querySelector(".place.asking");
+  if (asking && typeof asking.scrollIntoView === "function")
+    asking.scrollIntoView({ block: "nearest", inline: "nearest" });
+  // What stands where the page's properties say is read again after the next frame is drawn, the page laid out by then.
+  if (changed) measureAgain();
+}
+
+/** The page's properties as `measure` last wrote them: each written only when it changed. */
+const measured = new Map<string, string>();
+
+/** The bars round the screen, read: the top bar, the side column, what stands down the sides, the key, the dock. */
+function barsRead(): { top: DOMRect; dock: DOMRect; bars: Record<string, string> } {
   const top = $("top").getBoundingClientRect();
-  root.setProperty("--toph", `${Math.round(top.bottom)}px`);
   // How far the side column reaches in from the screen's right edge, in one column or two: on an
   // upright phone the way out, the gear and the books (`#side`), on a phone on its side the books
   // alone, whichever stands fixed down the side. What stands beside it keeps clear of it.
   const column = [$("side"), $("books")].find((e) => getComputedStyle(e).position === "fixed") ?? $("books");
-  root.setProperty("--sidew", `${Math.round(window.innerWidth - column.getBoundingClientRect().left)}px`);
   // Where what stands down the sides ends (the way out and the gear; the rung bar): a sheet at the foot,
   // the books stepped back, runs under them and stops there.
   const sides = [...$("corner").children, ...document.querySelectorAll("nav.rungs:not([hidden])")];
-  root.setProperty("--sideb", `${Math.round(Math.max(0, ...sides.map((e) => e.getBoundingClientRect().bottom)))}px`);
-  // The key to the outlines over the country's bar at the Town rung: a sheet at the foot stands over it (`index.html`).
-  root.setProperty(
-    "--keyh",
-    `${Math.round(document.querySelector(".outline-key")?.getBoundingClientRect().height ?? 0)}px`,
-  );
   const dock = $("dock").getBoundingClientRect();
-  root.setProperty("--dockh", `${Math.round(dock.height)}px`);
-  // The line over the dock is as wide as it: unrounded, so that their edges meet.
-  root.setProperty("--dockw", `${dock.width}px`);
+  return {
+    top,
+    dock,
+    bars: {
+      "--toph": `${Math.round(top.bottom)}px`,
+      "--sidew": `${Math.round(window.innerWidth - column.getBoundingClientRect().left)}px`,
+      "--sideb": `${Math.round(Math.max(0, ...sides.map((e) => e.getBoundingClientRect().bottom)))}px`,
+      // The key to the outlines over the country's bar at the Town rung: a sheet at the foot stands over it (`index.html`).
+      "--keyh": `${Math.round(document.querySelector(".outline-key")?.getBoundingClientRect().height ?? 0)}px`,
+      "--dockh": `${Math.round(dock.height)}px`,
+      // The line over the dock is as wide as it: unrounded, so that their edges meet.
+      "--dockw": `${dock.width}px`,
+    },
+  };
+}
+
+/** What hangs under the top bar and along the bottom, read, with the bars (`barsRead`): the page's properties and what the interface leaves clear (`inset`). */
+function sheetsRead(): { props: Record<string, string>; inset: { top: number; bottom: number } } {
+  const { top, dock, bars } = barsRead();
   // Under the top bar: the order in hand, or in a visit whose yard it is.
   const track = $(S.visiting ? "visit" : "track").getBoundingClientRect();
-  root.setProperty("--trackb", `${Math.round(track.bottom)}px`);
   // The research being studied hangs under the order in hand, when it is there.
   const study = $("study").hidden ? track : $("study").getBoundingClientRect();
   const handEl = $("hand");
   const hand = handEl.getBoundingClientRect();
-  root.setProperty("--handh", `${Math.round(hand.height)}px`);
-  root.setProperty("--handt", `${Math.round(hand.top)}px`);
-  // Keep an active Replace? confirmation slot in view when rotating between portrait and landscape strips.
-  const asking = handEl.querySelector(".place.asking");
-  if (asking && typeof asking.scrollIntoView === "function")
-    asking.scrollIntoView({ block: "nearest", inline: "nearest" });
   // A finger's card stops above the line over the dock (or the dock, in a visit; out of the gate, the
   // country's bar: `sheetFloor`), and on a phone below what hangs under the top bar: the order in hand,
   // the research, a walk's bar (`index.html`).
   const floor = sheetFloor(hand, dock);
-  root.setProperty("--sheet-floor", `${Math.round(window.innerHeight - floor)}px`);
-  // The country's bar, which the key to the outlines stands over on a phone (`ui/outline-key.ts`).
-  root.setProperty("--abroadh", `${Math.round($("abroad").getBoundingClientRect().height)}px`);
+  const abroad = $("abroad");
   const walk = $("walk").getBoundingClientRect();
-  root.setProperty("--sheet-top", `${Math.round(Math.max(top.bottom, track.bottom, study.bottom, walk.bottom))}px`);
   // On a narrow screen the order in hand runs the width of it, and the yard is clear only below. What
   // is not shown covers nothing: beyond the yard's rungs, and with no yard here, the building steps
   // back (`body.far`, `body.yardless`), along the bottom the country's bar alone, so Back to you puts
   // you in the middle of what you see.
   const narrow = shown($(S.visiting ? "visit" : "track")) && track.width > window.innerWidth * 0.6;
-  inset.top = narrow ? Math.max(top.bottom, track.bottom, study.bottom) : top.bottom;
-  const abroad = $("abroad");
   const bottom = shown(handEl) ? hand.top : shown(abroad) ? abroad.getBoundingClientRect().top : window.innerHeight;
-  // A visit has nothing along the bottom.
-  inset.bottom = S.visiting ? 0 : Math.max(0, window.innerHeight - bottom);
+  return {
+    props: {
+      ...bars,
+      "--trackb": `${Math.round(track.bottom)}px`,
+      "--handh": `${Math.round(hand.height)}px`,
+      "--handt": `${Math.round(hand.top)}px`,
+      "--sheet-floor": `${Math.round(window.innerHeight - floor)}px`,
+      // The country's bar, which the key to the outlines stands over on a phone (`ui/outline-key.ts`).
+      "--abroadh": `${Math.round(abroad.getBoundingClientRect().height)}px`,
+      "--sheet-top": `${Math.round(Math.max(top.bottom, track.bottom, study.bottom, walk.bottom))}px`,
+    },
+    inset: {
+      top: narrow ? Math.max(top.bottom, track.bottom, study.bottom) : top.bottom,
+      // A visit has nothing along the bottom.
+      bottom: S.visiting ? 0 : Math.max(0, window.innerHeight - bottom),
+    },
+  };
 }
 
 /** Whether a part of the interface shows: not hidden, laid out, and not made invisible by its style or its parents'. */
@@ -332,6 +366,8 @@ function paceDrawing(frame: (now: number, dt: number) => void, art: Art): void {
     stepComing();
     // A place's card on the map: what it says now, beside its place as the map moves (`map-press.ts`).
     stepMapCard();
+    // What a rung changed over the map, read after the frame is drawn, the page laid out by then (`tellRung`).
+    measureRung();
     lap("round");
     // What the far map makes once (its pictures, the capital's names), and with the trap called the first far picture, made ahead in one share of the frame's time: never in the frame that first shows them.
     // One budget with the floor's painting ahead, never less than its own least; none while the way back in waits (`farAheadUntil`).
@@ -341,7 +377,7 @@ function paceDrawing(frame: (now: number, dt: number) => void, art: Art): void {
     const nearIn = countryside()?.nearIn === true && floorShown();
     if (nearIn) opening.nearIn ??= performance.now();
     if (until !== null) countryFar.now?.ahead(until, nearIn);
-    if (until !== null && stage.on) farAhead(stage.on.p, until);
+    if (until !== null && stage.on) rungAhead(stage.on.p, until);
     lap("ahead");
   }).wake();
 }

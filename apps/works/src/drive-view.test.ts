@@ -5,7 +5,7 @@
  * between towns the view eases out to the country's driving rung (`DRIVING_STEP`) and goes with the
  * trap there, its corner on the screen's grid, as near.
  */
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, mock, test } from "bun:test";
 
 import type { Place } from "@sequoia-leaf/factory";
 
@@ -22,6 +22,21 @@ Object.defineProperty(globalThis.performance, "now", { value: () => clock.ms, co
 // after the modules have loaded: the camera reads it as it works.
 const inert: () => unknown = new Proxy(() => inert, { get: () => inert, set: () => true });
 Object.defineProperty(globalThis, "document", { value: { createElement: () => inert }, configurable: true });
+// Whether the driving rung's first picture is still to be drawn, as the camera asks (`under.ts`, `rungWaits`): drawn, unless a test says not.
+const rungPicture = { waits: false };
+const underModule = await import("./under.ts");
+void mock.module("./under.ts", () => ({ ...underModule, rungWaits: () => rungPicture.waits }));
+/** You out as the page has you (`figure/out.ts`, `out`), as far as the view's ground reads it (`view-ground.ts`): a trap driving itself, while a test says so. */
+interface SelfDriven {
+  readonly abroad: {
+    readonly trap: { goingTo: Place | null; why: string | null; readonly speed: number };
+    readonly place: Place;
+  };
+  readonly trip: { left: number | null };
+}
+const selfDriven: { now: SelfDriven | null } = { now: null };
+const outModule = await import("./figure/out.ts");
+void mock.module("./figure/out.ts", () => ({ ...outModule, out: () => selfDriven.now }));
 const {
   drivenRoad,
   ease,
@@ -34,13 +49,15 @@ const {
   setZoom,
   shownAt: shownByCamera,
   track,
+  zoom,
 } = await import("./camera.ts");
 const { Abroad } = await import("./figure/abroad.ts");
 const { GROUNDS, testCountry } = await import("../test/country.ts");
 const { goesOut, leave } = await import("./figure/you.ts");
 const { Walker } = await import("./figure/walker.ts");
 const { eyeX, eyeY, S, toPage } = await import("./state.ts");
-const { countryFar, DRIVING_STEP, tilePx } = await import("./zoom.ts");
+const { countryFar, DRIVING_STEP, ROAD_STEP, tilePx } = await import("./zoom.ts");
+const { viewGround } = await import("./view-ground.ts");
 Object.defineProperty(globalThis, "window", {
   value: { innerWidth: 1440, innerHeight: 900, devicePixelRatio: 1 },
   configurable: true,
@@ -52,7 +69,7 @@ afterAll(() => {
   setCamera({ width: 0, height: 0, style: { transform: "" } }, { x: -100_000, y: -100_000, w: 200_000, h: 200_000 });
   resize();
   Object.defineProperty(globalThis.performance, "now", { value: realNow, configurable: true });
-  drivenRoad.step = null;
+  drivenRoad.step = ROAD_STEP;
   leave();
   Reflect.deleteProperty(globalThis, "window");
 });
@@ -144,8 +161,8 @@ function shownAt(p: Place, transform: string): Place {
 
 describe("the view at the rung a road is driven on", () => {
   test("eases out to it while you drive a road, goes with the trap there below a screen pixel an art pixel, its corner on the screen's grid, and comes back in with you once you are down", () => {
-    // As it is once the rung's art has landed (`ROAD_STEP`).
-    drivenRoad.step = DRIVING_STEP;
+    // As it ships (`ROAD_STEP`).
+    drivenRoad.step = ROAD_STEP;
     const me = you();
     const canvas = { width: 0, height: 0, style: { transform: "" } };
     S.visiting = null;
@@ -260,6 +277,183 @@ describe("the view at the rung a road is driven on", () => {
   });
 });
 
+/** You driven east on `ground` at a road's pace (or `pace`, pixels a second) for `frames` frames; standing, on none. */
+const driven = (
+  me: ReturnType<typeof you>,
+  ground: Ground | null,
+  frames: number,
+  pace = ground === null ? 0 : 832,
+): number[] => {
+  me.ground = ground;
+  me.pace = pace;
+  const z: number[] = [];
+  for (let k = 0; k < frames; k++) {
+    me.at = { x: me.at.x + me.pace / 60, y: me.at.y };
+    tick();
+    z.push(S.view.z);
+  }
+  return z;
+};
+/** You up in the trap at the screen's own step, the view holding you, roads driven at the driving rung as it ships. */
+const begin = (): ReturnType<typeof you> => {
+  drivenRoad.step = ROAD_STEP;
+  const me = you();
+  S.visiting = null;
+  setZoom(0);
+  setCamera(
+    { width: 0, height: 0, style: { transform: "" } },
+    { x: -100_000, y: -100_000, w: 200_000, h: 200_000 },
+    true,
+  );
+  resize();
+  holdView(true);
+  for (let k = 0; k < 60; k++) tick();
+  return me;
+};
+/** The screen pixels a tile of the driving rung, on this window. */
+const rungPx = (): number => tilePx(DRIVING_STEP, countryFar(1440, 900));
+
+describe("the move out waiting for the driving rung's first picture", () => {
+  test("goes out to it on a road only once its picture is drawn: the trap drives on near in meanwhile", () => {
+    const me = begin();
+    rungPicture.waits = true;
+    driven(me, "road", 120);
+    expect([S.view.z >= 1, rungUnder()]).toEqual([true, 0]);
+    rungPicture.waits = false;
+    driven(me, "road", 120);
+    expect(S.view.z * 16).toBe(rungPx());
+    driven(me, null, 150);
+  });
+
+  test("a move out to another rung never waits for it", () => {
+    const me = begin();
+    rungPicture.waits = true;
+    // In a lane near in, a step further out by the player's own zoom: kept, so a road is driven a rung beyond the driving rung.
+    driven(me, "lane", 120);
+    zoom(-1, 720, 450);
+    driven(me, "lane", 30);
+    driven(me, "road", 120);
+    expect(S.view.z * 16).toBeLessThan(rungPx());
+    rungPicture.waits = false;
+    driven(me, null, 150);
+  });
+});
+
+/** The trap driving itself to a place `tiles` tiles east of you, the trip counting `left` tiles left. */
+const sentTo = (me: ReturnType<typeof you>, tiles: number, left: number | null = null): void => {
+  const to = { x: me.at.x + tiles * 16, y: me.at.y };
+  selfDriven.now = {
+    abroad: {
+      trap: {
+        goingTo: to,
+        why: null,
+        get speed() {
+          return me.pace;
+        },
+      },
+      get place() {
+        return me.at;
+      },
+    },
+    trip: { left },
+  };
+};
+/** How many times the view came back in near from a far rung, frame by frame. */
+const cameIn = (z: readonly number[]): number => z.filter((v, k) => k > 0 && v >= 1 && (z[k - 1] ?? 1) < 1).length;
+
+describe("a far drive the trap drives itself", () => {
+  test("holds the driving rung through a town's lanes on its way: road, lane, road again, never in", () => {
+    const me = begin();
+    sentTo(me, 20_000);
+    driven(me, "road", 150);
+    expect(S.view.z * 16).toBe(rungPx());
+    const z = [...driven(me, "lane", 240), ...driven(me, "road", 120), ...driven(me, "off", 60)];
+    expect(Math.max(...z) * 16).toBe(rungPx());
+    selfDriven.now = null;
+    driven(me, null, 150);
+  });
+
+  test("comes back in near once for the last stretch, by the straight line or by the trip's count, and stays in", () => {
+    for (const by of ["line", "trip"] as const) {
+      const me = begin();
+      sentTo(me, 20_000);
+      driven(me, "road", 150);
+      expect(S.view.z * 16).toBe(rungPx());
+      // The place 140 tiles off as the crow flies; or the trip's own count at 140 though the place is far.
+      if (by === "line") sentTo(me, 140);
+      else sentTo(me, 20_000, 140);
+      const z = [...driven(me, "road", 150), ...driven(me, "lane", 90), ...driven(me, "road", 240)];
+      const first = z.findIndex((v) => v >= 1);
+      // In once, and never out again for the rest of the way: four seconds of road after a lane included.
+      expect([by, cameIn(z), first >= 0 && z.slice(first).every((v) => v >= 1)]).toEqual([by, 1, true]);
+      selfDriven.now = null;
+      driven(me, null, 150);
+    }
+  });
+
+  test("at a road's pace the last stretch begins four seconds out, not only at 150 tiles: room for the breath, the near floor and the move in", () => {
+    const me = begin();
+    // At 72 tiles a second: 288 tiles. At a lane's 28, 150 (four seconds would be 112).
+    me.pace = 72 * 16;
+    sentTo(me, 250);
+    expect(viewGround("road")).toBe("lane");
+    // At a lane's pace 151 tiles off is not the last stretch yet: a road there is still a road's.
+    me.pace = 28 * 16;
+    sentTo(me, 151);
+    expect(viewGround("road")).toBe("road");
+    selfDriven.now = null;
+    driven(me, null, 60);
+  });
+
+  test("there, it stays in while the trap stands on the road at the place; driven on by the keys, the ground has it again", () => {
+    const me = begin();
+    sentTo(me, 20_000);
+    driven(me, "road", 150);
+    sentTo(me, 140);
+    expect(driven(me, "road", 150).at(-1) ?? 0).toBeGreaterThanOrEqual(1);
+    // Arrived: where it was going cleared, the trap standing on a road at the place.
+    const trap = selfDriven.now?.abroad.trap;
+    if (trap) trap.goingTo = null;
+    // Creeping onto where it stops (60 pixels a second, half a second), then standing: in, all of it.
+    expect(Math.min(...driven(me, "road", 30, 60), ...driven(me, "road", 240, 0))).toBeGreaterThanOrEqual(1);
+    // Off along the road on the keys: out to the driving rung, as any road.
+    expect((driven(me, "road", 240).at(-1) ?? 1) * 16).toBe(rungPx());
+    selfDriven.now = null;
+    driven(me, null, 150);
+  });
+
+  test("the last stretch is the drive's: sent elsewhere and back from far, it is not the last stretch again; stopped short, the ground has it", () => {
+    const me = begin();
+    sentTo(me, 140);
+    expect(viewGround("road")).toBe("lane");
+    const trap = selfDriven.now?.abroad.trap;
+    if (trap === undefined) throw new Error("no trap");
+    const first = trap.goingTo;
+    // Sent far off, then back to the first place from two thousand tiles away.
+    trap.goingTo = { x: me.at.x + 20_000 * 16, y: me.at.y };
+    expect(viewGround("road")).toBe("road");
+    me.at = { x: me.at.x - 2000 * 16, y: me.at.y };
+    trap.goingTo = first;
+    expect(viewGround("road")).toBe("road");
+    // In its last stretch again, then stopped short of the place: a road is a road's.
+    me.at = { x: (first?.x ?? 0) - 100 * 16, y: first?.y ?? 0 };
+    expect(viewGround("road")).toBe("lane");
+    trap.why = "It cannot get through.";
+    expect(viewGround("road")).toBe("road");
+    selfDriven.now = null;
+    driven(me, null, 60);
+  });
+
+  test("driven on the keys, the same way comes back in near at the lane, as the ground has it", () => {
+    const me = begin();
+    driven(me, "road", 150);
+    expect(S.view.z * 16).toBe(rungPx());
+    const z = driven(me, "lane", 240);
+    expect([cameIn(z), (z.at(-1) ?? 0) >= 1]).toEqual([1, true]);
+    driven(me, null, 150);
+  });
+});
+
 describe("where you are shown while the view moves between rungs", () => {
   test("is where the picture last placed you: a page held between frames still says so as its clock goes on", () => {
     drivenRoad.step = DRIVING_STEP;
@@ -283,7 +477,7 @@ describe("where you are shown while the view moves between rungs", () => {
     // No frame drawn; the clock goes on half a second.
     clock.ms += 500;
     expect(shownByCamera(p)).toEqual(placed);
-    drivenRoad.step = null;
+    drivenRoad.step = ROAD_STEP;
   });
 });
 
@@ -299,6 +493,8 @@ describe("the view's lead while you drive", () => {
 
   test("on a phone either way up, with a bar above and below, the page's own lead keeps the trap at least a third of the clear part from every edge, driving any of the four ways", () => {
     const region = testCountry();
+    // Open ground's lead: the road north of the grass is driven at the near step here, as the move out to the driving rung is its own case (`the view at the rung a road is driven on`).
+    drivenRoad.step = null;
     const worst: Record<string, number> = {};
     for (const [w, h] of [
       [412, 915],
@@ -359,6 +555,7 @@ describe("the view's lead while you drive", () => {
       }
     Object.assign(window, { innerWidth: 1440, innerHeight: 900, devicePixelRatio: 1 });
     Object.assign(inset, { top: 0, bottom: 0, left: 0, right: 0 });
+    drivenRoad.step = ROAD_STEP;
     if (process.env.DBG) console.log(worst);
     // Within a pixel of a third, whichever way it heads and whichever way up the phone is.
     for (const [key, near] of Object.entries(worst)) expect([key, near > 1 / 3 - 0.01]).toEqual([key, true]);

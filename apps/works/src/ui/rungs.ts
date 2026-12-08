@@ -61,6 +61,12 @@ export const rungName = (r: Rung, yardless: boolean): string =>
 
 /** The rung the view stands at, as last told: what the page shows of the yard by it (`beyondYard`). */
 const shown: { rung: Rung | null } = { rung: null };
+/**
+ * What covers the map changed with the rung (the building stepping back or forward), read again after
+ * the frame is drawn (`measureRung`): read in the step itself, the classes just changed, it would lay
+ * the whole page out there and then (5 ms on 12-08).
+ */
+const remeasure = { due: false };
 
 /**
  * Whether the yard's building has stepped back: from the first far rung on (the site, the town, the
@@ -107,8 +113,20 @@ export function tellRung(r: Rung | null): void {
   if (first && first.textContent !== rungName("yard", yardless)) first.textContent = rungName("yard", yardless);
   const named = bar.now?.firstElementChild;
   if (named && r !== null && named.textContent !== rungName(r, yardless)) named.textContent = rungName(r, yardless);
-  // What covers the screen changed with the building stepping back or forward: the middle the view keeps you in with it.
-  if (beyondYard() !== was) rungHooks.changed();
+  // What covers the screen changed with the building stepping back or forward: the middle the view keeps you in with it, from the next frame.
+  if (beyondYard() !== was) remeasure.due = true;
+}
+
+/** What covers the map read again after the next frame is drawn (`measureRung`): what was measured moved what stands by it (`main.ts`, `measure`). */
+export const measureAgain = (): void => {
+  remeasure.due = true;
+};
+
+/** After a frame is drawn, the page laid out by the browser: what covers the map read again once, where the last rung changed it (`tellRung`), or what was measured last moved what stands by it (`measureAgain`). */
+export function measureRung(): void {
+  if (!remeasure.due) return;
+  remeasure.due = false;
+  rungHooks.changed();
 }
 
 /** Room kept between the bar and what it keeps clear of, in the page's pixels. */

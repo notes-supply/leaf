@@ -673,7 +673,11 @@ step. Nothing is smoothed, stretched by a fraction, or stroked.
 - **Between the near steps and the driving rung** (`under.ts`, `glide.ts`): the near view is drawn
   through the move, shrinking to the rung's size going out and growing from it going in, never
   larger than its own pixels, about where you were as it began; the rung is drawn as it is, live,
-  on a canvas under it.
+  on a canvas under it. From the trap's call the rung's first picture is made where the move will
+  show it, about where you are drawn, in a share of each frame of its own (`rungAhead`), and the
+  canvas is laid from it ahead, six tiles a frame at most; the move out to it waits until every
+  tile of the screen there is drawn, a second at most (`rungWaits`), as the way back in waits for
+  the near floor. So neither the move's first frame nor the rung's draws the rung at once.
 - **Colours** (`looks.ts`): each ground's rough colour from the country's art, at dusk as the yard's
   plan has its grass, the far map's texels and the land's tiles alike.
 - **Sites** (`fences.ts`): fenced land, tinted by who holds it. Far out, a picture of its own tiles with
@@ -763,7 +767,11 @@ the crowd (`out.ts`, above).
   driven at the step for the trap's ground (`DriveZoom`, `drive-zoom.ts`; `drivingStep`, `zoom.ts`): on
   open ground and in a lane the nearest step that shows three seconds of its pace across with the trap
   at least 24 CSS pixels, never further out than the floor's window holds; on a road the country's
-  driving rung (`ROAD_STEP`, `DRIVING_STEP`: a tile 4 to 6 screen pixels, movers as markers). A change
+  driving rung (`ROAD_STEP`, `DRIVING_STEP`: a tile 4 to 6 screen pixels, movers as markers). While
+  the trap drives itself to a place (`Trap.goingTo`), the view once out at the driving rung holds it
+  whatever the ground, through towns and their lanes, and comes back in near once for the last
+  stretch: 150 tiles from the place by the straight line or by the trip's count, or four seconds of
+  its pace if that is further, and stays in while the trap stands where it ended (`view-ground.ts`). A change
   of ground waits a breath; near steps are taken a step at a time over about a second, and the move
   out to the driving rung and back in from it is one eased move of a second (`glideBy`). A player's
   own zoom is kept as an offset from it, and once you are down the view goes back to where it was.
@@ -852,7 +860,7 @@ bun apps/works/review/build-tour.ts <site>         # then /play/works-tour/tour.
   resolution rule's own readings, below). `REFRESH=144` sets the screen's rate, `RENDER` its card (a
   render node: `/dev/dri/renderD129` is this machine's integrated one), `BEFORE=<expression>` is run in
   the page before it is judged (`works.pixelCap(1e9)` lifts the cap, `works.noLowering()` holds the
-  resolution, `works.roadStep(0)` drives roads at the driving rung), `CLIP=<frames>` screenshots a
+  resolution, `works.roadStep(null)` drives roads at the furthest near step), `CLIP=<frames>` screenshots a
   held walk frame by frame instead of recording, and `KEEP=1` keeps a recording refused for its frames
   as `refused-frames.json`. The camera's and the floor's faults that only a real painter shows are
   proved here.

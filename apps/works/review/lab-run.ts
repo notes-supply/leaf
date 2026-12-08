@@ -16,7 +16,7 @@ import { openRegion, readBase, readStretch, readTown, readWaters, STARTER } from
 
 import { CountrySolid } from "../src/figure/solid.ts";
 import { runAt } from "../src/origin.ts";
-import { natural } from "../src/zoom.ts";
+import { natural, ROAD_STEP } from "../src/zoom.ts";
 import { runCarts } from "./lab-carts.ts";
 import { countryRig } from "./lab-country.ts";
 import { againstGround, gone, onRoad, pace, stood, walked } from "./lab-measures.ts";
@@ -24,8 +24,9 @@ import { scenesOf } from "./lab-scenes.ts";
 import { frameTimes, play, RATES, type Seen } from "./lab.ts";
 
 const [dir = "", out = ""] = process.argv.slice(2);
-// `ROAD=0`: a road is driven at the driving rung (`DRIVING_STEP`), as once its art has landed (`ROAD_STEP`).
-const road = process.env.ROAD === undefined ? null : Number(process.env.ROAD);
+// A road is driven at the driving rung, as it ships (`ROAD_STEP`); `ROAD=<step>` at another, `ROAD=near` at the furthest near step.
+const roadAt = process.env.ROAD;
+const road = roadAt === undefined ? ROAD_STEP : roadAt === "near" ? null : Number(roadAt);
 if (dir === "") throw new Error("Give the folder the country's parts were baked into.");
 const parts = new Map(
   readdirSync(dir)

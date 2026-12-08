@@ -27,7 +27,8 @@ import { resolution } from "./resolution.ts";
 import { corner, sizeBuffers } from "./scene.ts";
 import { eyeX, eyeY, S, toPage, toYard } from "./state.ts";
 import { tellRung } from "./ui/rungs.ts";
-import { drawUnder, hideUnder } from "./under.ts";
+import { drawUnder, hideUnder, rungWaits } from "./under.ts";
+import { viewGround } from "./view-ground.ts";
 import {
   countryFar,
   countryStep,
@@ -609,9 +610,10 @@ export const backInAsked = (): Box | null => backInView(held.step, true);
 /**
  * Whether the view, going from the step `at` back in to `step` from a far rung, waits a frame for the near floor
  * lacking there. One box: waited on, painted ahead and shown, about the point the move goes about (`driveAbout`).
+ * Going out to the step a road is driven at (and no other), it waits for the rung's first picture there (`under.ts`, `rungWaits`).
  */
 function waitsForFloor(at: number, step: number): boolean {
-  if (step <= at) return false;
+  if (step <= at) return step < at && step === drivenRoad.step && rungWaits();
   backIn.view = backInView(step, true);
   return held.waits(backIn.view, backIn.view === null ? null : floorLacking(backIn.view), countryside(), step);
 }
@@ -644,11 +646,11 @@ function driveZoom(dt: number): void {
   drivenRoad.atRung = drivenRoad.step !== null && at === drivenRoad.step;
   if (on === null && !drive.on) return;
   const screen = { w, h, dpr: window.devicePixelRatio || 1 };
-  const win = windowNow();
-  const to = drive.next(dt, on, at, {
+  // A trap driving itself far holds the driving rung through the towns on its way (`view-ground.ts`).
+  const to = drive.next(dt, viewGround(on), at, {
     least: 1 - rungs().length,
     most: base + ZOOM.in,
-    of: (g) => drivingStep(g, screen, win, drivenRoad.step),
+    of: (g) => drivingStep(g, screen, windowNow(), drivenRoad.step),
   });
   if (to !== at) driveTo(at, to, w, h);
 }

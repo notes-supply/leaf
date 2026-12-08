@@ -15,6 +15,7 @@ import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { Effect } from "effect";
 
 import { MOVE_EVERY } from "../src/country/homes.ts";
+import { sharedKey } from "../src/play/on.ts";
 import type { PlayStore } from "../src/play/store.ts";
 import { alice, countryLeaves, jsonOf, keep, onNow, stateOf } from "./country-leaf.ts";
 import { A, B } from "./country-sites.ts";
@@ -410,4 +411,15 @@ describe("a batch and a home's move in one yard's line", () => {
     expect([res.status, (await jsonOf(res))["code"]]).toEqual([409, "moved"]);
     expect(await stored(other)).toEqual(moved);
   }, 30_000);
+});
+
+describe("what a batch in line is shared by", () => {
+  it('is made from what was named itself: nothing named, none, a land, and a land named "none" are four keys', () => {
+    const sent = [{ id: "c-1" }];
+    const keys = [undefined, "unnamed" as const, { on: null }, { on: "none" }].map((named) =>
+      sharedKey("lane", named, sent),
+    );
+    expect(new Set(keys).size).toBe(4);
+    expect(sharedKey("lane", { on: "x@1" }, sent)).toBe(sharedKey("lane", { on: "x@1" }, [{ id: "c-1" }]));
+  });
 });
