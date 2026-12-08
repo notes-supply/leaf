@@ -29,12 +29,15 @@ export const countryWorld = (): World | null => shown.world;
 export const joined: {
   behind: () => boolean;
   over: (p: Painter, corner: Pt) => void;
+  /** Drawn last of the frame, over the yard and the names (the trap). */
+  top: (p: Painter, corner: Pt) => void;
   /** The names to draw, best first; and what of the page they keep clear of (the status line, the card, the key). */
   labels: (world: World) => readonly { readonly text: string; readonly x: number; readonly y: number }[];
   clear: () => readonly DOMRect[];
 } = {
   behind: () => true,
   over: () => undefined,
+  top: () => undefined,
   labels: (world) => [
     ...world.towns.map((t) => ({ text: t.name, x: t.square.x + t.square.w / 2, y: t.square.y })),
     ...(TILE * framing.k >= 1 ? world.sites : [])
@@ -90,6 +93,11 @@ export function drawCountry(p: Painter, corner: Pt): void {
 }
 
 /** The country's name plates, over the yards on their sites (`drawCountry` lays the country under them). */
+/** What is drawn over everything else of the frame (`joined.top`), the picture's corner at `corner`. */
+export function drawCountryTop(p: Painter, corner: Pt): void {
+  if (shown.view?.ready() === true && joined.behind()) joined.top(p, corner);
+}
+
 export function drawCountryNames(p: Painter, corner: Pt): void {
   if (shown.view?.ready() === true && joined.behind()) names(p, corner);
 }
@@ -103,8 +111,10 @@ function names(p: Painter, corner: Pt): void {
   const world = shown.world;
   if (!world) return;
   const k = framing.k < 1 ? Math.max(1, Math.round((window.devicePixelRatio || 1) * 1.5)) : 1;
+  // In the painter's own units (the canvas's pixels over its scale), as the signs are placed and drawn.
   const box = p.canvas.getBoundingClientRect();
-  const [kx, ky] = [p.canvas.width / (box.width || 1), p.canvas.height / (box.height || 1)];
+  const [W, H] = [p.canvas.width / p.scale, p.canvas.height / p.scale];
+  const [kx, ky] = [W / (box.width || 1), H / (box.height || 1)];
   const taken = joined
     .clear()
     .map((r) => [(r.left - box.left) * kx, (r.top - box.top) * ky, r.width * kx, r.height * ky]);
@@ -115,7 +125,7 @@ function names(p: Painter, corner: Pt): void {
     const [w, h] = [s.c.width * k, s.c.height * k];
     const px = ((l.x - place.x) * TILE - corner.x) * framing.k - s.ax * k;
     const py = ((l.y - place.y) * TILE - corner.y) * framing.k - s.ay * k;
-    if (px + w <= 0 || py + h <= 0 || px >= p.canvas.width || py >= p.canvas.height || !free(px, py, w, h)) continue;
+    if (px + w <= 0 || py + h <= 0 || px >= W || py >= H || !free(px, py, w, h)) continue;
     taken.push([px, py, w, h]);
     p.stretch(s.c, px, py, w, h);
   }
