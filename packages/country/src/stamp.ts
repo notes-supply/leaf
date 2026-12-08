@@ -1,5 +1,5 @@
 /**
- * The stamp (`docs/COUNTRY.md`, section 6): the guild land laid at a home's heart, out to the
+ * The stamp: the guild land laid at a home's heart, out to the
  * furthest ring among the plots the yard has reached, the homestead (its first ring) at least. Every
  * plot of it that is laid lies whole inside the site's outline with `CLEAR` tiles of the outline all
  * round it; the plots the yard has reached and the homestead must, and any other that does not is

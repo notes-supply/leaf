@@ -1,5 +1,5 @@
 /**
- * Natural plots (`docs/COUNTRY.md`, section 6, step 3): the tiles of a site no plot of the stamp
+ * Natural plots: the tiles of a site no plot of the stamp
  * holds, divided into plots of about `about` tiles. Every plot grows from a start tile of its own over
  * the tiles round it, all of them at once and the cheapest step first (`grow`), a step to any of the
  * eight tiles round a tile costing alike, so on even ground plots meet along straight lines across

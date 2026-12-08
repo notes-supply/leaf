@@ -1,5 +1,5 @@
 /**
- * What an outpost's land would bring a player, in their own numbers (`docs/COUNTRY.md` 10): for each
+ * What an outpost's land would bring a player, in their own numbers: for each
  * of its town's two things, what their yards dig of it a minute now (its tiles on the plots they own,
  * at the highest grade of gatherer they may build, `gathers`), what their tier's goals want of it a
  * minute (`wantedPerMinute`), and what the land holds as they would dig it: the tiles by the house,

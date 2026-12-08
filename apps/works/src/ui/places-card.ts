@@ -1,5 +1,5 @@
 /**
- * Your places (`docs/COUNTRY.md` 10): with an outpost, Home in the country's bar (`abroad.ts`) is a
+ * Your places: with an outpost, Home in the country's bar (`abroad.ts`) is a
  * short list, as a card pinned beside it: Home first, then each outpost by its town (`placeName`),
  * each with how far it is in its button's words (`wayWords`): on foot, tiles; a drive, about how long,
  * by Leaf's drive from your home's gate at home (`placeDrive`, asked as the list opens), else by the

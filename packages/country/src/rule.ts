@@ -1,5 +1,5 @@
 /**
- * What a site's land is made under (`siteLand`, `docs/COUNTRY.md` section 6): its rule. A home's is
+ * What a site's land is made under (`siteLand`): its rule. A home's is
  * `homeRule`: the guild land at its heart out to the furthest ring the yard has reached, natural
  * plots of about 400 tiles round it, and in each ring of those at least what the guild land's ring of
  * that number holds of each thing that lies in the ground. Outposts and estates (section 10) are
@@ -132,7 +132,7 @@ export const shareAt = (tiles: number): number =>
  * The side of the bed of each of its town's two things by an outpost's house: two tiles by two, four
  * gatherers' worth, so its first go down at once and fill a route's first two carts at any distance
  * (320 things a minute at grade III), while the first beds of four times a home's lie on the plots it
- * clears (`docs/COUNTRY.md` 10).
+ * clears.
  */
 export const OUTPOST_HOUSE_BED = 2;
 /**
@@ -141,7 +141,7 @@ export const OUTPOST_HOUSE_BED = 2;
  */
 export const OUTPOST_CLEARING = 0.5;
 /**
- * The two things an outpost of each kind of town is rich in (`docs/COUNTRY.md` 10): hills ore and star
+ * The two things an outpost of each kind of town is rich in: hills ore and star
  * crystal (stone lies everywhere in hill ground already), a harbour sand and salvage, a wood's edge
  * deadfall and resin, a crossing clay and tar, and open country stone and coal, for tier 9's furnace
  * as the hills are for tiers 7 and 8. The capital takes no outposts.

@@ -1,5 +1,5 @@
 /**
- * The cart routes the page knows (`docs/COUNTRY.md` 10), one list for whatever draws them (`carts.ts`,
+ * The cart routes the page knows, one list for whatever draws them (`carts.ts`,
  * and through it the far rungs' markers): Leaf's public list of every route (`GET
  * /v1/game/country/routes`, `apps/api`'s `country/route-marks.ts`), joined with your own routes from
  * your state (`ownRoutes`), so a route you make is drawn from the frame it is made, not from the next

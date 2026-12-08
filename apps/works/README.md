@@ -185,7 +185,7 @@ negative places or far past the land.
   what is made ahead (`aheadUntil`, `@sequoia-leaf/kit/pace.ts`: from a frame's beginning half the
   screen's frame time, at most 8 ms; 8 at 60 frames a second, 3.5 at 144), which the far map's work
   made ahead after the frame shares (`main.ts`). The country's
-  grounds are held to 200 ns a pixel (`docs/COUNTRY.md`, section 11): 2.5 ms a chunk, 4.0 measured in
+  grounds are held to 200 ns a pixel: 2.5 ms a chunk, 4.0 measured in
   Firefox (`works.chunkMs`).
 - **In the country the land's workers paint the floor** (`floor-help.ts`, `map/pool.ts`): a chunk of
   the country's ground alone (`GroundSource.plain`: no yard's land over it) is given to them, with

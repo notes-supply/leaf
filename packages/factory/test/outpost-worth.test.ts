@@ -1,5 +1,5 @@
 /**
- * An outpost's offer in the player's own numbers (`src/worth.ts`, `docs/COUNTRY.md` 10): for each of
+ * An outpost's offer in the player's own numbers (`src/worth.ts`): for each of
  * its town's two things, what their yards dig of it a minute, what their tier wants a minute, that
  * their home already digs more than that where it does, and what the land holds as they would dig it:
  * the tiles by the house and what they give, the tiles left to clear and what one gives;

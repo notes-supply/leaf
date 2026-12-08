@@ -1,7 +1,7 @@
 import { hash, vnoise } from "@sequoia-leaf/core/plane.ts";
 import { readTownSiteMap, SITE, type SiteCodes, siteCodes, townSiteMap } from "@sequoia-leaf/country";
 /**
- * Sites far out, each from its own land (`docs/COUNTRY.md` 11): Leaf's map of each town's sites
+ * Sites far out, each from its own land: Leaf's map of each town's sites
  * (`GET /v1/game/country/towns/<town>/sitemap`, `packages/country` `sitemap.ts`) and your own site
  * from your running yard's land, its owned plots cleared; read a tile at a time by the far rungs' land
  * (`SitedLand`) and what stands (`sitedStands`), so a site's plots, redwoods and stream are drawn as its

@@ -421,7 +421,7 @@ export const visitOwnerOf = (name: string): PlayerId | undefined => {
 
 /**
  * One yard's room (`yard:works:<uuid>:home`, or `:<site>` for an outpost): the watches of that one of a
- * player's yards (`docs/COUNTRY.md` 8 and 11), who are told the commands of each batch that name it,
+ * player's yards, who are told the commands of each batch that name it,
  * and nothing done to the player's other yards. Nobody stands in it: it is heard, as a watch is. The
  * visit's room (`visitRoom`) is told every command, for a visitor's copy of the whole state.
  */

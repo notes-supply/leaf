@@ -1,5 +1,5 @@
 /**
- * Leaf's routes for outposts (`docs/COUNTRY.md` 10), as the page reads them: a town's sites as
+ * Leaf's routes for outposts, as the page reads them: a town's sites as
  * outposts, with what the next one costs and why one may not be taken now; taking one; giving one up.
  * Each answer is read into one value, whatever came: a refusal is its code and Leaf's own words, said
  * to the player as Leaf says them; anything that is not one of the route's answers is `failed`, never a

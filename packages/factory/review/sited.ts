@@ -1,6 +1,6 @@
 /**
  * Lands for review, until site lands exist (`packages/country`): the guild land's stamp, out to a
- * ring, laid at an offset inside a larger land (`docs/COUNTRY.md`, section 6), with irregular plots
+ * ring, laid at an offset inside a larger land, with irregular plots
  * round it, some ground in them, and a stream. Each is made as a land record (`landText`) and read
  * back from it under the SHA-256 of its text, as Leaf names one, so a yard placed on it is a yard on
  * a record (`SITED`).

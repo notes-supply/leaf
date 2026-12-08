@@ -1,5 +1,5 @@
 /**
- * Guild Town's gate on the capital's square (`docs/COUNTRY.md` 1): the capital's hall (the town's
+ * Guild Town's gate on the capital's square: the capital's hall (the town's
  * `hall`, `packages/land`'s `TOWN`), its door open and the light of the place coming out. It is the way
  * between the country and Guild Town both ways: somebody who leaves the town by its gate arrives
  * on the square just in front of it, and walking on into its doorway takes them back to the town,

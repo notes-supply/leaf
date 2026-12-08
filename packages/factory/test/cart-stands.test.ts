@@ -1,5 +1,5 @@
 /**
- * A cart stands 5 seconds at each end of its way (`CART_STANDS`, `docs/COUNTRY.md` 10): at the cart
+ * A cart stands 5 seconds at each end of its way (`CART_STANDS`): at the cart
  * dock as its load comes off, at the loading dock as its load goes on. The timetable keeps the stands
  * (`cartAt`, `cartAtTime`), the rules move loads by it, the numbers a route's card gives count them,
  * and on a short route the carts that would come closer together than a stand wait in a line behind

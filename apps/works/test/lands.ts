@@ -7,7 +7,7 @@
  *   meets the L only at a corner.
  * - `GROWN`: a yard plot of 12 by 10 tiles and about twenty plots grown round it over a noisy ground,
  *   each from its own start tile, a step costing more where the ground changes, so that borders wander
- *   along wood edges and wet ground as natural plots' will (`docs/COUNTRY.md`, section 6). It stands
+ *   along wood edges and wet ground as natural plots' will. It stands
  *   in for that rule, which is another's; only its shapes matter here.
  */
 import { item, type Land, landOf, NONE, type PlotParts, type Wants } from "@sequoia-leaf/factory";

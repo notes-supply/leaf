@@ -5,7 +5,7 @@ The country's seeded land and its plan (`@sequoia-leaf/land`): the ground of eve
 them, lanes round each town, and every site's outline. The land is a pure function of the seed, so the
 server and every page work out the same tiles. It is a rules package: it imports only Leaf's hashes
 and noise (`packages/core/src/plane.ts`), reads no DOM and knows nothing of the Works. Nothing uses
-it yet (`docs/COUNTRY.md`, sections 4 and 5).
+it yet.
 
 Copied from Outworks at `eff89a0`, the same owner's work, AGPL-3.0-only here. The generator is not
 edited: its files are pinned by hashes, and the pins say when anything moved.

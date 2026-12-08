@@ -1,5 +1,5 @@
 /**
- * Guild Town's gate out to the country (`docs/COUNTRY.md` 11): an area of the town's table it has
+ * Guild Town's gate out to the country: an area of the town's table it has
  * only while the country is open (`@sequoia-leaf/town`'s `areas/country.ts`). The front door grows
  * the town by it as it opens (`open.ts`), once Leaf has said the country is open and before the town
  * is loaded and drawn; with the country shut, the town is as it always was.

@@ -1,5 +1,5 @@
 /**
- * Proof that a change to the rules changed nothing a yard does (`docs/COUNTRY.md`, section 9): every
+ * Proof that a change to the rules changed nothing a yard does: every
  * yard in a folder is read, woken, run on for an hour and written back, by the rules checked out
  * beside this file, and what it came to is written down as one line; two such recordings are then
  * compared field by field.

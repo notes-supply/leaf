@@ -1,5 +1,5 @@
 /**
- * What a member has in their yard, with the land it stands on taken out (`docs/COUNTRY.md` 6 and 8: a
+ * What a member has in their yard, with the land it stands on taken out (a
  * yard set down on a site keeps everything it had): every field of its kept record as it is (Coins
  * in the till and the bank, goals and research done, the board, its depot, what it sold and paid, its
  * plots owned and cleared, by name), but the land's id; and the tiles it keeps (its pieces and what

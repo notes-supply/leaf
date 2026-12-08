@@ -1,5 +1,5 @@
 /**
- * The capital's second-kind sites a yard is offered (`docs/COUNTRY.md` 6): those whose land, under the
+ * The capital's second-kind sites a yard is offered: those whose land, under the
  * home rule, passes every check a home's land is held to (`test/checks.ts`) for a yard reaching each
  * ring of the guild land, first to fourth, that the site holds. 168 of the 439. The others' large,
  * irregular outlines leave plots no chain from the yard reaches, or none beside them, or a ring short

@@ -1,5 +1,5 @@
 /**
- * A site's land (`docs/COUNTRY.md`, section 6): `siteLand(region, site, rule)` gives the parts the
+ * A site's land: `siteLand(region, site, rule)` gives the parts the
  * factory makes a land from (`LandParts`, which `landOf` takes) for a site of the plan. It is pure:
  * the same site and rule give the same parts, byte for byte, and a rule of another version another
  * land. It runs once, when a site is taken, and what it gives is kept and never made again.

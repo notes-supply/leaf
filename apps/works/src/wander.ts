@@ -1,5 +1,5 @@
 /**
- * You in the country with no yard of your own there (`docs/COUNTRY.md` 11, "Guild Town's gate"): a
+ * You in the country with no yard of your own there: a
  * member who came out of Guild Town by its gate (`?at=square`) with no home, whether their yard stands
  * on the guild land or they have none. The page runs no yard of theirs. Leaf is not asked for it, as
  * opening the yard would start one. In its place stands a yard with no land (`noYard`): one tile, no

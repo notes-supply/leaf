@@ -1,5 +1,5 @@
 /**
- * A natural plot's name, id and line of why (`docs/COUNTRY.md`, section 6), made from what the plot
+ * A natural plot's name, id and line of why, made from what the plot
  * is: what it is for first (`characterOf`: its main thing, else its wood, its bank or its open
  * ground), then what it is like (long, broad or little; high or low) and where it lies from
  * the yard. Names read as the guild land's do ("Long Meadow", "Iron Knoll", "The Seeps") and are

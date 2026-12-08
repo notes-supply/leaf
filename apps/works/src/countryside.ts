@@ -1,5 +1,5 @@
 /**
- * The country round a yard on its site (`docs/COUNTRY.md`, section 11). It opens for a yard whose land
+ * The country round a yard on its site. It opens for a yard whose land
  * is a land record (`Land.id`) on a site Leaf knows (`siteOf`, `site.ts`), on a Leaf that has the country's
  * plan (`openCountry`); any other yard opens alone, as before, and nothing of the country is fetched.
  * It opens too round a member with no yard there (`wander.ts`), whose yard with no land lies at the

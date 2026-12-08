@@ -1,6 +1,6 @@
 import { layer } from "@sequoia-leaf/kit/dialog.ts";
 /**
- * Taking a home where you stand (`docs/COUNTRY.md` 11, "Guild Town's gate"). Out in the country with no
+ * Taking a home where you stand. Out in the country with no
  * yard there (`wander.ts`), standing on a free home site of the capital's that holds your yard, the
  * country's bar offers it (`ui/abroad.ts`): "Make Fox Meadow your home", or with no yard at all "Start
  * your yard here". The offer opens the site's card, which is the chooser's own (`panel.ts`'s

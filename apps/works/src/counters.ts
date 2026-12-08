@@ -4,7 +4,7 @@
  * while some count wants it (`counting`); each is begun before a tick, noted after it, read again
  * after a command, and carried over to Leaf's yard read afresh, in the same order. Each is kept by its
  * yard, as are the launches they show (`fx.ts`): a neighbour's yard ticked beside yours touches none.
- * A state of several yards (the home and its outposts, `docs/COUNTRY.md` 10) is counted in every yard
+ * A state of several yards (the home and its outposts) is counted in every yard
  * of it, each its own, as the rules tick each.
  */
 import { type Yard, yardAt, yardsOf } from "@sequoia-leaf/factory";
