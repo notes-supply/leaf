@@ -74,12 +74,8 @@ const LIGHT = `  float e = 4.0;
 const QUAD = `#version 300 es
 in vec2 corner;
 void main() { gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0); }`;
-/**
- * The country's ground: close in, every tile's sixteen art pixels a side drawn in the yard's own hand
- * (`GROUND_ART`), each kind as the yard draws its like, the edges between kinds as soft as the yard's
- * patches; drawing back, each tile its colour, then the map's averaged colours. Light falls from the hills.
- */
-const GROUND = `#version 300 es
+/** What every look of the country's ground reads: the world's files, and the frame it draws into. */
+const HEAD = `#version 300 es
 precision highp float;
 precision highp int;
 uniform highp usampler2D ground;
@@ -89,10 +85,19 @@ uniform sampler2D far;
 uniform vec2 centre;
 uniform float scale;
 uniform vec2 size;
+out vec4 colour;
+const float N = ${SIZE}.0;`;
+
+/**
+ * The country's ground in each of its looks, each a program of its own (a renderer that runs every
+ * branch of a shader, a software one, would otherwise make the close look under the far ones): close
+ * in, every tile's sixteen art pixels a side drawn in the yard's own hand (`GROUND_ART`), each kind as
+ * the yard draws its like, the edges between kinds as soft as the yard's patches; drawing back, each
+ * tile its colour (`TINTED`), then the map's averaged colours (`FAR`). Light falls from the hills.
+ */
+const CLOSE = `${HEAD}
 /** Made into a kept tile (\`CountryView\`): the colour before the light, which is laid when the tile is drawn. */
 uniform bool unlit;
-out vec4 colour;
-const float N = ${SIZE}.0;
 ${GROUND_ART}
 uint byteAt(float x, float y) { return texelFetch(ground, clamp(ivec2(floor(vec2(x, y) / 16.0)), ivec2(0), ivec2(${SIZE - 1})), 0).r; }
 bool wet(float x, float y) { uint k = byteAt(x, y) & 15u; return k == 4u || k == 7u; }
@@ -228,17 +233,24 @@ vec3 countryAt(int x, int y, float high) {
 
 void main() {
 ${WORLD_HERE}
-  vec3 c;
-  if (scale < 1.0) c = texture(far, w / N).rgb;
-  else if (scale < 8.0) c = texelFetch(tints, ivec2(int(texelFetch(ground, ivec2(w), 0).r), 0), 0).rgb;
-  else {
-    ivec2 a = ivec2(floor(w * 16.0));
-    c = countryAt(a.x, a.y, texture(height, w / N).r);
-  }
+  ivec2 a = ivec2(floor(w * 16.0));
+  vec3 c = countryAt(a.x, a.y, texture(height, w / N).r);
   if (unlit) colour = vec4(c, 1.0);
   else {
 ${LIGHT}
   }
+}`;
+const TINTED = `${HEAD}
+void main() {
+${WORLD_HERE}
+  vec3 c = texelFetch(tints, ivec2(int(texelFetch(ground, ivec2(w), 0).r), 0), 0).rgb;
+${LIGHT}
+}`;
+const FAR = `${HEAD}
+void main() {
+${WORLD_HERE}
+  vec3 c = texture(far, w / N).rgb;
+${LIGHT}
 }`;
 
 /** How large a kept tile of the country close in is, in art pixels a side. */
@@ -405,7 +417,10 @@ const PER = (SIZE * 16) / KEPT_SIDE;
 
 export class CountryView {
   readonly #gl: WebGL2RenderingContext;
-  readonly #ground: WebGLProgram;
+  /** The ground's looks, close in, drawing back and far out (`CLOSE`, `TINTED`, `FAR`). */
+  readonly #close: WebGLProgram;
+  readonly #tinted: WebGLProgram;
+  readonly #far: WebGLProgram;
   readonly #fences: WebGLProgram;
   readonly #kept: WebGLProgram;
   /** The tiles kept; null until the country is first drawn close in, and for good where the card could not keep them. */
@@ -421,7 +436,9 @@ export class CountryView {
 
   constructor(gl: WebGL2RenderingContext, data: CountryData) {
     this.#gl = gl;
-    this.#ground = program(gl, QUAD, GROUND);
+    this.#close = program(gl, QUAD, CLOSE);
+    this.#tinted = program(gl, QUAD, TINTED);
+    this.#far = program(gl, QUAD, FAR);
     this.#fences = program(gl, FENCE_V, FENCE_F);
     this.#kept = program(gl, QUAD, KEPT);
     const q = SIZE / HEIGHT_STEP;
@@ -492,20 +509,18 @@ export class CountryView {
     const gl = this.#gl;
     if (this.#linked !== null) return this.#linked;
     const ext = gl.getExtension("KHR_parallel_shader_compile");
-    const programs = [this.#ground, this.#fences, this.#kept];
+    const programs = this.#programs();
     if (ext && programs.some((p) => gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR) !== true)) return false;
     this.#linked = programs.every((p) => gl.getProgramParameter(p, gl.LINK_STATUS) === true);
     if (!this.#linked)
-      report("error", `Works country: the card could not make it: ${gl.getProgramInfoLog(this.#ground) ?? ""}`);
+      report("error", `Works country: the card could not make it: ${gl.getProgramInfoLog(this.#close) ?? ""}`);
     return this.#linked;
   }
 
   draw(cam: Camera, w: number, h: number): void {
     const gl = this.#gl;
     if (this.#linked === null)
-      this.#linked = [this.#ground, this.#fences, this.#kept].every(
-        (p) => gl.getProgramParameter(p, gl.LINK_STATUS) === true,
-      );
+      this.#linked = this.#programs().every((p) => gl.getProgramParameter(p, gl.LINK_STATUS) === true);
     if (!this.#linked) return;
     gl.viewport(0, 0, w, h);
     const set = (p: WebGLProgram, c: Camera = cam, cw = w, ch = h): void => {
@@ -514,20 +529,21 @@ export class CountryView {
       gl.uniform1f(gl.getUniformLocation(p, "scale"), c.scale);
       gl.uniform2f(gl.getUniformLocation(p, "size"), cw, ch);
     };
-    ["ground", "tints", "height", "far"].forEach((name, unit) => {
-      gl.useProgram(this.#ground);
-      gl.uniform1i(gl.getUniformLocation(this.#ground, name), unit);
-    });
+    for (const p of [this.#close, this.#tinted, this.#far]) {
+      gl.useProgram(p);
+      ["ground", "tints", "height", "far"].forEach((name, unit) => gl.uniform1i(gl.getUniformLocation(p, name), unit));
+    }
     this.#textures.forEach((t, unit) => {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, t);
     });
     gl.activeTexture(gl.TEXTURE0);
     gl.bindVertexArray(this.#quad);
-    // Close in, an art pixel a screen pixel or larger, the country is drawn from tiles kept; further out, made as it is drawn.
-    if (cam.scale < 16 || !this.#fromKept(cam, w, h, set)) {
-      set(this.#ground);
-      gl.uniform1i(gl.getUniformLocation(this.#ground, "unlit"), 0);
+    // Close in, 8 pixels a tile or more, the country is drawn from tiles kept (made as it is drawn where they cannot be); drawing back, each tile its colour; far out, the map's.
+    if (cam.scale < 8 || !this.#fromKept(cam, w, h, set)) {
+      const look = cam.scale < 1 ? this.#far : cam.scale < 8 ? this.#tinted : this.#close;
+      set(look);
+      gl.uniform1i(gl.getUniformLocation(look, "unlit"), 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     set(this.#fences);
@@ -566,13 +582,13 @@ export class CountryView {
           if (!made) {
             gl.bindFramebuffer(gl.FRAMEBUFFER, k.into);
             gl.viewport(0, 0, KEPT_SIDE, KEPT_SIDE);
-            gl.useProgram(this.#ground);
-            gl.uniform1i(gl.getUniformLocation(this.#ground, "unlit"), 1);
+            gl.useProgram(this.#close);
+            gl.uniform1i(gl.getUniformLocation(this.#close, "unlit"), 1);
             made = true;
           }
           gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, k.tiles, 0, layer);
           const side = KEPT_SIDE / 16;
-          set(this.#ground, { x: tx * side + side / 2, y: ty * side + side / 2, scale: 16 }, KEPT_SIDE, KEPT_SIDE);
+          set(this.#close, { x: tx * side + side / 2, y: ty * side + side / 2, scale: 16 }, KEPT_SIDE, KEPT_SIDE);
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         }
         k.at.set(key, layer);
@@ -597,6 +613,10 @@ export class CountryView {
     return true;
   }
 
+  #programs(): WebGLProgram[] {
+    return [this.#close, this.#tinted, this.#far, this.#fences, this.#kept];
+  }
+
   /** The layer of the tile longest out of view (none of those from (`tx0`, `ty0`) to (`tx1`, `ty1`)), let go of. */
   #oldest(k: Kept, tx0: number, tx1: number, ty0: number, ty1: number): number {
     for (const [key, layer] of k.at) {
@@ -614,7 +634,8 @@ export class CountryView {
     const had = this.#tiles;
     if (had && had.layers >= n) return had;
     if (!this.#keeps) return null;
-    const layers = Math.min(Number(gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)) || 256, n + Math.max(8, n >> 1));
+    // At most 256 tiles (64 MB): a view wanting more (a large screen 8 pixels a tile) has the country made as it is drawn.
+    const layers = Math.min(Number(gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)) || 256, 256, n + Math.max(8, n >> 1));
     if (had) {
       gl.deleteTexture(had.tiles);
       gl.deleteTexture(had.index);
@@ -642,6 +663,9 @@ export class CountryView {
     const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     gl.bindFramebuffer(gl.FRAMEBUFFER, was);
     if (!complete) {
+      gl.deleteTexture(tiles);
+      gl.deleteTexture(index);
+      gl.deleteFramebuffer(into);
       this.#keeps = false;
       report("error", "Works country: the card could not keep the country's tiles; it is made as it is drawn");
       return null;
