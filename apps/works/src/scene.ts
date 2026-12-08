@@ -60,6 +60,7 @@ import { bits, rings } from "./fx.ts";
 import type { Box } from "./ground-source.ts";
 import { onGround } from "./haze.ts";
 import { heldBox, heldMarks } from "./held.ts";
+import { layNeighbours } from "./kept-yards.ts";
 import { straight, turnTile } from "./kinds/carrier.ts";
 import { pageOf } from "./kinds/index.ts";
 import type { Drawn, KindPage } from "./kinds/kind.ts";
@@ -69,6 +70,7 @@ import { eachLamp, lampReach, pageLights } from "./lamps.ts";
 import { armsAt, asIf, isOpenAt, type Layout, layout, pylonTop, rowEnd, rowStart } from "./layout.ts";
 import { CLEARS, type GroundOnCard, type Hands, handsNow, madeFor } from "./made-ground.ts";
 import { boxCorners, corners, dashes, pixelRing } from "./marks.ts";
+import { neighboursIn } from "./neighbours.ts";
 import { origin } from "./origin.ts";
 import { eachPerson } from "./people.ts";
 import { picture, resizeSurface, stage } from "./picture.ts";
@@ -622,6 +624,8 @@ function floorLayer(f: Frame, hands: Hands, others: readonly Still[]): void {
   const { land } = f.w;
   drawCountry(g, view);
   f.floor.lay(view, hands);
+  // The neighbours' yards on their sites, each made once into kept pictures (`kept-yards.ts`).
+  layNeighbours(g, view, neighboursIn(view), (d, part) => bakeStill(f, d, part), letStillGo);
   // Bought a moment ago: the cleared ground opens out from the signpost, over the forest's floor.
   for (const n of hands.clearing) {
     const plot = land.plots[n];
@@ -1059,6 +1063,45 @@ function asStill(o: Still, draw: (f: Frame) => void): void {
     S.t = t;
     stillNow.of = null;
   }
+}
+
+/**
+ * A part of a neighbour's yard held still (`kept-yards.ts`), drawn once onto the painter's layer by the
+ * layers its frame is drawn by: what lies flat and rides on it, what stands, and its power lines.
+ */
+function bakeStill(f: Frame, d: StillDrawn, part: Box): void {
+  if (d.art === null) return;
+  const { land } = d.yard;
+  const art = stillArt.get(d) ?? { ...f.art, ...d.art };
+  stillArt.set(d, art);
+  const [tx0, ty0] = [Math.max(0, Math.floor(part.x / TILE) - 2), Math.max(0, Math.floor(part.y / TILE) - 2)];
+  const tx1 = Math.min(land.w - 1, Math.ceil((part.x + part.w) / TILE) + 2);
+  const ty1 = Math.min(land.h - 1, Math.ceil((part.y + part.h) / TILE) + 2);
+  const { x: cx, y: cy, w: W, h: H } = part;
+  const steps = marchAt(d.yard.tick);
+  const sf: Frame = {
+    ...f,
+    art,
+    now: STILL_MOMENT,
+    view: part,
+    cx,
+    cy,
+    W,
+    H,
+    w: d.yard,
+    L: layout(d.yard),
+    tx0,
+    ty0,
+    tx1,
+    ty1,
+    steps,
+  };
+  asStill({ d, f: sf }, (s) => {
+    flatLayer(s);
+    listYard(s, () => stillTrunks(s));
+    drawListed(s.g, 0);
+    wiresOf(s.w).draw(s.g, s.view, s.L, corner);
+  });
 }
 
 /** A still's redwoods, those standing as it was kept, at the page's depths. */

@@ -174,13 +174,13 @@ const clearedToo = (land: Land, n: number, hands: Hands): Hands =>
  */
 export const readBy = (view: Box): Box => ({ x: view.x, y: view.y, w: view.w + 1, h: view.h + 1 });
 
-/** The parts of a ground within `bounds` that meet `box`: `CELL` art pixels a side from the ground's corner, smaller at its far edges. */
-export function partsIn(box: Box, bounds: Box): Box[] {
+/** The parts of a ground within `bounds` that meet `box`: `side` art pixels a side from the ground's corner, smaller at its far edges. */
+export function partsIn(box: Box, bounds: Box, side = CELL): Box[] {
   const out: Box[] = [];
   const [x1, y1] = [Math.min(box.x + box.w, bounds.x + bounds.w), Math.min(box.y + box.h, bounds.y + bounds.h)];
-  for (let y = bounds.y + Math.max(0, Math.floor((box.y - bounds.y) / CELL)) * CELL; y < y1; y += CELL)
-    for (let x = bounds.x + Math.max(0, Math.floor((box.x - bounds.x) / CELL)) * CELL; x < x1; x += CELL)
-      out.push({ x, y, w: Math.min(CELL, bounds.x + bounds.w - x), h: Math.min(CELL, bounds.y + bounds.h - y) });
+  for (let y = bounds.y + Math.max(0, Math.floor((box.y - bounds.y) / side)) * side; y < y1; y += side)
+    for (let x = bounds.x + Math.max(0, Math.floor((box.x - bounds.x) / side)) * side; x < x1; x += side)
+      out.push({ x, y, w: Math.min(side, bounds.x + bounds.w - x), h: Math.min(side, bounds.y + bounds.h - y) });
   return out;
 }
 

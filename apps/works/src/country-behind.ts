@@ -22,6 +22,9 @@ const shown: { view: CountryView | null; world: World | null; asked: (() => void
   world: null,
   asked: null,
 };
+/** The world as the country holds it, once it has come; null till then. */
+export const countryWorld = (): World | null => shown.world;
+
 /** What the country's interface (`country/wired.ts`) asks of the drawing: whether the country is behind the yard, its marks over it, and what a site's plate says. */
 export const joined: {
   behind: () => boolean;

@@ -286,8 +286,6 @@ const CREAM = [1, 0.96, 0.89, 1] as const;
 /** Somebody else's: the bark of a fence over a wash of it, never the free sites' green nor the home's gold. */
 const BARK = [0.33, 0.2, 0.12, 1] as const;
 const BARK_WASH = [0.2, 0.12, 0.07, 0.4] as const;
-/** Close in: a faint brass, seen over grass and woods alike. */
-const BARK_FAINT = [0.12, 0.085, 0.036, 0.15] as const;
 
 /** The marks, the picked site and the trap, over the country on the map. */
 function over(p: Painter, corner: Pt): void {
@@ -302,9 +300,8 @@ function over(p: Painter, corner: Pt): void {
     const b = box(m.site);
     if (b === undefined) continue;
     if (m.is === "held") {
+      // Close in, the yard on it says it is held (`kept-yards.ts`).
       if (!plates) all.push({ ...b, rgba: BARK_WASH, px: 0 }, { ...b, rgba: BARK, px: 2 });
-      // Close in, a faint wash until neighbours' yards are drawn on their sites; this line goes when they are.
-      else all.push({ ...b, rgba: BARK_FAINT, px: 0 });
       continue;
     }
     if (m.is === "home") all.push({ ...b, rgba: [0.25, 0.19, 0.07, 0.25], px: 0 });
