@@ -24,6 +24,7 @@ export const GROUNDS = [
   "face",
   "field",
   "green",
+  "lying",
 ] as const;
 export type Ground = (typeof GROUNDS)[number];
 export const TOWN_KINDS = ["capital", "crossing", "harbour", "wood-edge", "hills", "open"] as const;
@@ -199,7 +200,8 @@ export const siteAt = (w: World, x: number, y: number): Site | undefined =>
  * A byte of ground.png (one a tile, row by row from the north-west): its ground in the low four bits, four
  * bits of detail above. grass: cover (meadow, heath, high) and wetness 0 to 3 two bits up; trees: wood
  * (broad, pine, wet, old) and wetness; water and shallows: depth 0 to 7, and 8 in a river; road: 1 on a
- * bridge; field: 1 when its rows run north to south, and its crop (0 to 3) one bit up; the rest: 0.
+ * bridge; field: 1 when its rows run north to south, and its crop (0 to 3) one bit up; lying: what lies there,
+ * by its place in the Works' list of things that lie in the ground (`art/lying.ts`); the rest: 0.
  */
 export const groundOf = (byte: number): { readonly ground: Ground; readonly detail: number } => ({
   ground: GROUNDS[byte & 15] ?? "grass",
