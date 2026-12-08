@@ -9,7 +9,7 @@
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
-import type { World } from "@sequoia-leaf/world";
+import type { Site, World } from "@sequoia-leaf/world";
 
 import { TILE } from "./art/belts.ts";
 import { gateSign } from "./art/gate-sign.ts";
@@ -22,10 +22,15 @@ const shown: { view: CountryView | null; world: World | null; asked: (() => void
   world: null,
   asked: null,
 };
-/** What the country's interface (`country/wired.ts`) asks of the drawing: whether the country is behind the yard, and its marks over it. */
-export const joined: { behind: () => boolean; over: (p: Painter, corner: Pt) => void } = {
+/** What the country's interface (`country/wired.ts`) asks of the drawing: whether the country is behind the yard, its marks over it, and what a site's plate says. */
+export const joined: {
+  behind: () => boolean;
+  over: (p: Painter, corner: Pt) => void;
+  plate: (site: Site) => string;
+} = {
   behind: () => true,
   over: () => undefined,
+  plate: (site) => site.name,
 };
 
 /** Whether the switch is on: as the address asks (kept, where the device keeps anything), else as kept. */
@@ -92,6 +97,7 @@ function names(p: Painter, corner: Pt): void {
     if (px + w > 0 && py + h > 0 && px < p.canvas.width && py < p.canvas.height) p.stretch(s.c, px, py, w, h);
   };
   if (TILE * framing.k >= 1)
-    for (const s of world.sites) if (s.x !== place.x || s.y !== place.y) plate(s.name, s.x + s.w / 2, s.y + s.h / 2);
+    for (const s of world.sites)
+      if (s.x !== place.x || s.y !== place.y) plate(joined.plate(s), s.x + s.w / 2, s.y + s.h / 2);
   for (const t of world.towns) plate(t.name, t.square.x + t.square.w / 2, t.square.y);
 }

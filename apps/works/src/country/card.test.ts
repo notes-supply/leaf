@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { readWorld, type Site } from "@sequoia-leaf/world";
 import { go, seconds } from "@sequoia-leaf/world/ride";
 
-import { type Asked, cardOf, type Claims, type Country, marksOf, rideTo, statusOf } from "./card.ts";
+import { type Asked, cardOf, type Claims, type Country, marksOf, plateOf, rideTo, statusOf } from "./card.ts";
 
 const world = readWorld(await Bun.file(new URL("../../../../packages/world/data/world.json", import.meta.url)).text());
 // Sites picked by kind and town, never by name, so the test stands on any seed's file; names come from what was picked.
@@ -106,9 +106,18 @@ describe("the status line", () => {
   });
 });
 
-test("the map marks the member's home, or every free home site while they have none", () => {
-  expect(marksOf(world, HOME)).toEqual([{ site: homeSite.id, is: "home" }]);
+test("the map marks every site somebody else holds, and the member's home, or every free home site while they have none", () => {
+  expect(marksOf(world, HOME)).toEqual([
+    { site: takenSite.id, is: "held" },
+    { site: homeSite.id, is: "home" },
+  ]);
   const marks = marksOf(world, NONE);
-  expect(marks.length).toBe(world.sites.filter((s) => s.kind === "home").length - 1);
-  expect(marks.some((m) => m.site === takenSite.id)).toBeFalse();
+  expect(marks.filter((m) => m.is === "free").length).toBe(world.sites.filter((s) => s.kind === "home").length - 1);
+  expect(marks.filter((m) => m.site === takenSite.id)).toEqual([{ site: takenSite.id, is: "held" }]);
+});
+
+test("a site's plate names its holder, but for the member's own home and a free site", () => {
+  expect(plateOf(takenSite, HOME)).toBe(`${takenSite.name}: Bob`);
+  expect(plateOf(homeSite, HOME)).toBe(homeSite.name);
+  expect(plateOf(freeSite, HOME)).toBe(freeSite.name);
 });

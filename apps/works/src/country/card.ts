@@ -63,7 +63,7 @@ export interface Status {
 }
 export interface Mark {
   readonly site: number;
-  readonly is: "home" | "free";
+  readonly is: "home" | "held" | "free";
 }
 
 const REFUSED: Readonly<Record<Refusal, string>> = {
@@ -124,9 +124,17 @@ export function statusOf(c: Country): Status {
 
 /** What the map marks for this member: their home, or every free home site while they have none. */
 export function marksOf(w: World, claims: Claims): Mark[] {
-  if (claims.mine !== null) return [{ site: claims.mine, is: "home" }];
+  const others: Mark[] = claims.claims.filter((c) => c.site !== claims.mine).map((c) => ({ site: c.site, is: "held" }));
+  if (claims.mine !== null) return [...others, { site: claims.mine, is: "home" }];
   const held = new Set(claims.claims.map((c) => c.site));
-  return w.sites.filter((s) => s.kind === "home" && !held.has(s.id)).map((s) => ({ site: s.id, is: "free" }));
+  const free = w.sites.filter((s) => s.kind === "home" && !held.has(s.id));
+  return [...others, ...free.map((s): Mark => ({ site: s.id, is: "free" }))];
+}
+
+/** A site's plate: its name, and whose it is where somebody else holds it. */
+export function plateOf(site: { readonly id: number; readonly name: string }, claims: Claims): string {
+  const held = claims.claims.find((c) => c.site === site.id);
+  return held === undefined || held.site === claims.mine ? site.name : `${site.name}: ${held.name ?? "a member"}`;
 }
 
 /** How far, said in the card: here, on the way, or the ride's seconds. */
