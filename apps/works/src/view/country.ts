@@ -61,6 +61,16 @@ export const TINTS = Uint8Array.from({ length: 256 * 4 }, (_, i) =>
   i % 4 === 3 ? 255 : (rgb(colourOf(i >> 2))[i % 4] ?? 0),
 );
 
+/** The world point under this pixel of the frame (`w`, in tiles), and past the world's edge its colour. */
+const WORLD_HERE = `  vec2 px = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
+  vec2 w = centre + (px - size * 0.5) / scale;
+  if (w.x < 0.0 || w.y < 0.0 || w.x >= N || w.y >= N) { colour = vec4(0.08, 0.05, 0.11, 1.0); return; }`;
+/** The light from the hills on the colour `c` at `w`, as the frame's colour. */
+const LIGHT = `  float e = 4.0;
+  float hx = texture(height, (w + vec2(e, 0.0)) / N).r - texture(height, (w - vec2(e, 0.0)) / N).r;
+  float hy = texture(height, (w + vec2(0.0, e)) / N).r - texture(height, (w - vec2(0.0, e)) / N).r;
+  colour = vec4(c * clamp(1.0 + (hx + hy) * 7.0, 0.6, 1.35), 1.0);`;
+
 const QUAD = `#version 300 es
 in vec2 corner;
 void main() { gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0); }`;
@@ -79,6 +89,8 @@ uniform sampler2D far;
 uniform vec2 centre;
 uniform float scale;
 uniform vec2 size;
+/** Made into a kept tile (\`CountryView\`): the colour before the light, which is laid when the tile is drawn. */
+uniform bool unlit;
 out vec4 colour;
 const float N = ${SIZE}.0;
 ${GROUND_ART}
@@ -215,9 +227,7 @@ vec3 countryAt(int x, int y, float high) {
 }
 
 void main() {
-  vec2 px = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
-  vec2 w = centre + (px - size * 0.5) / scale;
-  if (w.x < 0.0 || w.y < 0.0 || w.x >= N || w.y >= N) { colour = vec4(0.08, 0.05, 0.11, 1.0); return; }
+${WORLD_HERE}
   vec3 c;
   if (scale < 1.0) c = texture(far, w / N).rgb;
   else if (scale < 8.0) c = texelFetch(tints, ivec2(int(texelFetch(ground, ivec2(w), 0).r), 0), 0).rgb;
@@ -225,10 +235,40 @@ void main() {
     ivec2 a = ivec2(floor(w * 16.0));
     c = countryAt(a.x, a.y, texture(height, w / N).r);
   }
-  float e = 4.0;
-  float hx = texture(height, (w + vec2(e, 0.0)) / N).r - texture(height, (w - vec2(e, 0.0)) / N).r;
-  float hy = texture(height, (w + vec2(0.0, e)) / N).r - texture(height, (w - vec2(0.0, e)) / N).r;
-  colour = vec4(c * clamp(1.0 + (hx + hy) * 7.0, 0.6, 1.35), 1.0);
+  if (unlit) colour = vec4(c, 1.0);
+  else {
+${LIGHT}
+  }
+}`;
+
+/** How large a kept tile of the country close in is, in art pixels a side. */
+export const KEPT_SIDE = 256;
+/**
+ * The country close in drawn from kept tiles (`CountryView`): each pixel takes the art pixel the
+ * ground's shader would have made for it, by the same lines (`WORLD_HERE`), its colour from the tile
+ * it lies in (`index`: each tile in view, the layer of `kept` it is in), and the light laid as the
+ * ground's shader lays it. A program of its own, the ground's left out: a renderer that runs every
+ * branch of a shader (a software one) would otherwise make the country again under it every frame.
+ */
+const KEPT = `#version 300 es
+precision highp float;
+precision highp int;
+uniform highp sampler2DArray kept;
+uniform highp isampler2D index;
+uniform ivec2 first;
+uniform sampler2D height;
+uniform vec2 centre;
+uniform float scale;
+uniform vec2 size;
+out vec4 colour;
+const float N = ${SIZE}.0;
+void main() {
+${WORLD_HERE}
+  ivec2 a = ivec2(floor(w * 16.0));
+  int layer = texelFetch(index, a / ${KEPT_SIDE} - first, 0).r;
+  if (layer < 0) discard;
+  vec3 c = texelFetch(kept, ivec3(a.x % ${KEPT_SIDE}, ${KEPT_SIDE - 1} - a.y % ${KEPT_SIDE}, layer), 0).rgb;
+${LIGHT}
 }`;
 const FENCE_V = `#version 300 es
 in vec2 corner;
@@ -344,10 +384,33 @@ export async function grey(url: string): Promise<Uint8Array> {
   return out;
 }
 
+/** The country close in kept on the card: tiles in the layers of one texture, which tile each layer holds (the last drawn last), the layers free, and the view's tiles' layers as the card reads them. */
+interface Kept {
+  readonly tiles: WebGLTexture;
+  readonly layers: number;
+  readonly at: Map<number, number>;
+  readonly free: number[];
+  readonly index: WebGLTexture;
+  readonly into: WebGLFramebuffer;
+}
+
+/** The kept tiles a frame `size` pixels across reads along one side, its middle at world point `c`, `scale` pixels a tile: an art pixel past each edge, inside the world. */
+export const keptSpan = (c: number, size: number, scale: number): [number, number] => [
+  Math.floor(Math.max(0, Math.floor((c - size / 2 / scale) * 16) - 1) / KEPT_SIDE),
+  Math.floor(Math.min(SIZE * 16 - 1, Math.floor((c + size / 2 / scale) * 16) + 1) / KEPT_SIDE),
+];
+
+/** Kept tiles a side of the world. */
+const PER = (SIZE * 16) / KEPT_SIDE;
+
 export class CountryView {
   readonly #gl: WebGL2RenderingContext;
   readonly #ground: WebGLProgram;
   readonly #fences: WebGLProgram;
+  readonly #kept: WebGLProgram;
+  /** The tiles kept; null until the country is first drawn close in, and for good where the card could not keep them. */
+  #tiles: Kept | null = null;
+  #keeps = true;
   readonly #quad: WebGLVertexArrayObject;
   readonly #sites: WebGLVertexArrayObject;
   readonly #count: number;
@@ -360,6 +423,7 @@ export class CountryView {
     this.#gl = gl;
     this.#ground = program(gl, QUAD, GROUND);
     this.#fences = program(gl, FENCE_V, FENCE_F);
+    this.#kept = program(gl, QUAD, KEPT);
     const q = SIZE / HEIGHT_STEP;
     const nearest = (): void => {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -428,7 +492,7 @@ export class CountryView {
     const gl = this.#gl;
     if (this.#linked !== null) return this.#linked;
     const ext = gl.getExtension("KHR_parallel_shader_compile");
-    const programs = [this.#ground, this.#fences];
+    const programs = [this.#ground, this.#fences, this.#kept];
     if (ext && programs.some((p) => gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR) !== true)) return false;
     this.#linked = programs.every((p) => gl.getProgramParameter(p, gl.LINK_STATUS) === true);
     if (!this.#linked)
@@ -439,31 +503,174 @@ export class CountryView {
   draw(cam: Camera, w: number, h: number): void {
     const gl = this.#gl;
     if (this.#linked === null)
-      this.#linked = [this.#ground, this.#fences].every((p) => gl.getProgramParameter(p, gl.LINK_STATUS) === true);
+      this.#linked = [this.#ground, this.#fences, this.#kept].every(
+        (p) => gl.getProgramParameter(p, gl.LINK_STATUS) === true,
+      );
     if (!this.#linked) return;
     gl.viewport(0, 0, w, h);
-    const set = (p: WebGLProgram): void => {
+    const set = (p: WebGLProgram, c: Camera = cam, cw = w, ch = h): void => {
       gl.useProgram(p);
-      gl.uniform2f(gl.getUniformLocation(p, "centre"), cam.x, cam.y);
-      gl.uniform1f(gl.getUniformLocation(p, "scale"), cam.scale);
-      gl.uniform2f(gl.getUniformLocation(p, "size"), w, h);
+      gl.uniform2f(gl.getUniformLocation(p, "centre"), c.x, c.y);
+      gl.uniform1f(gl.getUniformLocation(p, "scale"), c.scale);
+      gl.uniform2f(gl.getUniformLocation(p, "size"), cw, ch);
     };
-    set(this.#ground);
-    ["ground", "tints", "height", "far"].forEach((name, unit) =>
-      gl.uniform1i(gl.getUniformLocation(this.#ground, name), unit),
-    );
+    ["ground", "tints", "height", "far"].forEach((name, unit) => {
+      gl.useProgram(this.#ground);
+      gl.uniform1i(gl.getUniformLocation(this.#ground, name), unit);
+    });
     this.#textures.forEach((t, unit) => {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, t);
     });
     gl.activeTexture(gl.TEXTURE0);
     gl.bindVertexArray(this.#quad);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    // Close in, an art pixel a screen pixel or larger, the country is drawn from tiles kept; further out, made as it is drawn.
+    if (cam.scale < 16 || !this.#fromKept(cam, w, h, set)) {
+      set(this.#ground);
+      gl.uniform1i(gl.getUniformLocation(this.#ground, "unlit"), 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
     set(this.#fences);
     gl.bindVertexArray(this.#sites);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.#count);
     gl.bindVertexArray(null);
   }
+
+  /**
+   * The country in view drawn from tiles kept, each tile made by the ground's shader (its colour before
+   * the light) the first time it is in view, into the layer of the tile longest out of view when none
+   * is free. False where they cannot be kept, to be made as they are drawn.
+   */
+  #fromKept(
+    cam: Camera,
+    w: number,
+    h: number,
+    set: (p: WebGLProgram, c?: Camera, w?: number, h?: number) => void,
+  ): boolean {
+    const gl = this.#gl;
+    const [tx0, tx1] = keptSpan(cam.x, w, cam.scale);
+    const [ty0, ty1] = keptSpan(cam.y, h, cam.scale);
+    const [gw, gh] = [Math.max(1, tx1 - tx0 + 1), Math.max(1, ty1 - ty0 + 1)];
+    const k = this.#keep(gw * gh);
+    if (!k) return false;
+    const index = new Int16Array(gw * gh).fill(-1);
+    let made = false;
+    const was = drawingInto(gl);
+    for (let ty = ty0; ty <= ty1; ty++)
+      for (let tx = tx0; tx <= tx1; tx++) {
+        const key = ty * PER + tx;
+        let layer = k.at.get(key);
+        k.at.delete(key);
+        if (layer === undefined) {
+          layer = k.free.pop() ?? this.#oldest(k, tx0, tx1, ty0, ty1);
+          if (!made) {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, k.into);
+            gl.viewport(0, 0, KEPT_SIDE, KEPT_SIDE);
+            gl.useProgram(this.#ground);
+            gl.uniform1i(gl.getUniformLocation(this.#ground, "unlit"), 1);
+            made = true;
+          }
+          gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, k.tiles, 0, layer);
+          const side = KEPT_SIDE / 16;
+          set(this.#ground, { x: tx * side + side / 2, y: ty * side + side / 2, scale: 16 }, KEPT_SIDE, KEPT_SIDE);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        }
+        k.at.set(key, layer);
+        index[(ty - ty0) * gw + tx - tx0] = layer;
+      }
+    if (made) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, was);
+      gl.viewport(0, 0, w, h);
+    }
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, k.index);
+    numbers(gl, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16I, gw, gh, 0, gl.RED_INTEGER, gl.SHORT, index));
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, k.tiles);
+    gl.activeTexture(gl.TEXTURE0);
+    set(this.#kept);
+    gl.uniform1i(gl.getUniformLocation(this.#kept, "kept"), 4);
+    gl.uniform1i(gl.getUniformLocation(this.#kept, "index"), 5);
+    gl.uniform1i(gl.getUniformLocation(this.#kept, "height"), 2);
+    gl.uniform2i(gl.getUniformLocation(this.#kept, "first"), tx0, ty0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    return true;
+  }
+
+  /** The layer of the tile longest out of view (none of those from (`tx0`, `ty0`) to (`tx1`, `ty1`)), let go of. */
+  #oldest(k: Kept, tx0: number, tx1: number, ty0: number, ty1: number): number {
+    for (const [key, layer] of k.at) {
+      const [tx, ty] = [key % PER, Math.floor(key / PER)];
+      if (tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1) continue;
+      k.at.delete(key);
+      return layer;
+    }
+    return 0;
+  }
+
+  /** Tiles kept for a view of `n` of them, and half as many again to go back to; made again larger as the view needs. Null where the card cannot keep them. */
+  #keep(n: number): Kept | null {
+    const gl = this.#gl;
+    const had = this.#tiles;
+    if (had && had.layers >= n) return had;
+    if (!this.#keeps) return null;
+    const layers = Math.min(Number(gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)) || 256, n + Math.max(8, n >> 1));
+    if (had) {
+      gl.deleteTexture(had.tiles);
+      gl.deleteTexture(had.index);
+      gl.deleteFramebuffer(had.into);
+    }
+    this.#tiles = null;
+    if (layers < n) return null;
+    const tiles = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, tiles);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, KEPT_SIDE, KEPT_SIDE, layers);
+    const index = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, index);
+    for (const [k, v] of [
+      [gl.TEXTURE_MIN_FILTER, gl.NEAREST],
+      [gl.TEXTURE_MAG_FILTER, gl.NEAREST],
+    ] as const)
+      gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.activeTexture(gl.TEXTURE0);
+    const into = gl.createFramebuffer();
+    const was = drawingInto(gl);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, into);
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tiles, 0, 0);
+    const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, was);
+    if (!complete) {
+      this.#keeps = false;
+      report("error", "Works country: the card could not keep the country's tiles; it is made as it is drawn");
+      return null;
+    }
+    this.#tiles = {
+      tiles,
+      layers,
+      at: new Map(),
+      free: Array.from({ length: layers }, (_, i) => layers - 1 - i),
+      index,
+      into,
+    };
+    return this.#tiles;
+  }
+}
+
+/** The framebuffer the card draws into now (null: the page's own), to put back after drawing a tile. */
+function drawingInto(gl: WebGL2RenderingContext): WebGLFramebuffer | null {
+  const bound: unknown = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+  return bound instanceof WebGLFramebuffer ? bound : null;
+}
+
+/** Numbers sent to the card as they are: a painter sharing it has it premultiply what it is given by its alpha. */
+function numbers(gl: WebGL2RenderingContext, send: () => void): void {
+  const premultiplied = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) === true;
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  send();
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiplied);
 }
 
 /** Town names always, and sites' names once a site is wide enough on the screen to hold one. */
