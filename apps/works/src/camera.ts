@@ -609,10 +609,10 @@ export const backInAsked = (): Box | null => backInView(held.step, true);
 /**
  * Whether the view, going from the step `at` back in to `step` from a far rung, waits a frame for the near floor
  * lacking there. One box: waited on, painted ahead and shown, about the point the move goes about (`driveAbout`).
- * Going out to the driving rung, it waits for the rung's first picture there as well (`under.ts`, `rungWaits`).
+ * Going out to the step a road is driven at (and no other), it waits for the rung's first picture there (`under.ts`, `rungWaits`).
  */
 function waitsForFloor(at: number, step: number): boolean {
-  if (step <= at) return step < at && rungWaits();
+  if (step <= at) return step < at && step === drivenRoad.step && rungWaits();
   backIn.view = backInView(step, true);
   return held.waits(backIn.view, backIn.view === null ? null : floorLacking(backIn.view), countryside(), step);
 }

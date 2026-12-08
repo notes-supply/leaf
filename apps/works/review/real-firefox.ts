@@ -34,10 +34,10 @@
  *   - `walk`: you stand there and walk east (D held, a real key from the browser's own input) for the
  *     whole recording, close in.
  *   - `drive-far`: as `drive-home`, from a road `FAR` tiles out (800 unless given): a drive of tens of
- *     seconds at the driving rung (`BEFORE=works.roadStep(0)`).
+ *     seconds at the driving rung.
  *   - `road`: you stand on the road nearest there (out of the square), call the trap and get up: on a
- *     road the view eases out to the step a road is driven at (`BEFORE=works.roadStep(0)` for the
- *     driving rung), and stays there; the recording holds the trap coming, getting up, the ease-out and
+ *     road the view eases out to the step a road is driven at (the driving rung;
+ *     `BEFORE=works.roadStep(null)` for the furthest near step), and stays there; the recording holds the trap coming, getting up, the ease-out and
  *     the first of the rung.
  *   - `cross`: you stand just outside your outpost's gate (a player who holds one: `AS=<name>`, signed
  *     in as them; staged first), and walk in: the recording holds the walk, coming to rest on its land,

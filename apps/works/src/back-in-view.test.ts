@@ -23,7 +23,7 @@ const { backIn } = await import("./floor-help.ts");
 const { goesOut, leave } = await import("./figure/you.ts");
 const { Walker } = await import("./figure/walker.ts");
 const { S } = await import("./state.ts");
-const { DRIVING_STEP } = await import("./zoom.ts");
+const { DRIVING_STEP, ROAD_STEP } = await import("./zoom.ts");
 const { DRIVE, VIEW } = await import("./figure/feel.ts");
 const { Painter } = await import("@sequoia-leaf/kit/painter.ts");
 const { scope } = await import("@sequoia-leaf/kit/scope.ts");
@@ -31,7 +31,7 @@ const { scope } = await import("@sequoia-leaf/kit/scope.ts");
 afterAll(() => {
   setZoom(0);
   resize();
-  drivenRoad.step = null;
+  drivenRoad.step = ROAD_STEP;
   leave();
   away();
   Object.defineProperty(globalThis.performance, "now", { value: realNow, configurable: true });

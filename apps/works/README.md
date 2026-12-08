@@ -673,7 +673,11 @@ step. Nothing is smoothed, stretched by a fraction, or stroked.
 - **Between the near steps and the driving rung** (`under.ts`, `glide.ts`): the near view is drawn
   through the move, shrinking to the rung's size going out and growing from it going in, never
   larger than its own pixels, about where you were as it began; the rung is drawn as it is, live,
-  on a canvas under it.
+  on a canvas under it. From the trap's call the rung's first picture is made where the move will
+  show it, about where you are drawn, in a share of each frame of its own (`rungAhead`), and the
+  canvas is laid from it ahead, six tiles a frame at most; the move out to it waits until every
+  tile of the screen there is drawn, a second at most (`rungWaits`), as the way back in waits for
+  the near floor. So neither the move's first frame nor the rung's draws the rung at once.
 - **Colours** (`looks.ts`): each ground's rough colour from the country's art, at dusk as the yard's
   plan has its grass, the far map's texels and the land's tiles alike.
 - **Sites** (`fences.ts`): fenced land, tinted by who holds it. Far out, a picture of its own tiles with
@@ -851,7 +855,7 @@ bun apps/works/review/build-tour.ts <site>         # then /play/works-tour/tour.
   resolution rule's own readings, below). `REFRESH=144` sets the screen's rate, `RENDER` its card (a
   render node: `/dev/dri/renderD129` is this machine's integrated one), `BEFORE=<expression>` is run in
   the page before it is judged (`works.pixelCap(1e9)` lifts the cap, `works.noLowering()` holds the
-  resolution, `works.roadStep(0)` drives roads at the driving rung), `CLIP=<frames>` screenshots a
+  resolution, `works.roadStep(null)` drives roads at the furthest near step), `CLIP=<frames>` screenshots a
   held walk frame by frame instead of recording, and `KEEP=1` keeps a recording refused for its frames
   as `refused-frames.json`. The camera's and the floor's faults that only a real painter shows are
   proved here.

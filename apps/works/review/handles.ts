@@ -224,7 +224,7 @@ declare global {
       chunkMs: (n: number) => number | null;
       /** No lowering from here on, whatever the frames: for measuring a resolution held. */
       noLowering: () => boolean;
-      /** Roads driven at this step from here on (`zoom.ts`, `drivenRoad`): `DRIVING_STEP` (0) for the driving rung before `ROAD_STEP` is turned on. */
+      /** Roads driven at this step from here on (`zoom.ts`, `drivenRoad`; `ROAD_STEP`, the driving rung, unless set): null for the furthest near step. */
       roadStep: (step: number | null) => number | null;
       /** What says whether this page is as a player's, for the rig to judge (`as-players.ts`). */
       player: () => Promise<PlayerFacts>;
