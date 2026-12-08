@@ -1,7 +1,8 @@
 /**
  * A press on the page at the Town and Country rungs (`map-press.ts`, `pressedMap`; the owner's call,
  * 12-07): by mouse or by finger it never moves you, and a drag looks about the map and opens nothing. At
- * the Site rung, and nearer, a press walks you as it did. Up in the trap, one finger drawn over the map
+ * the Site rung a press on bare land walks you as it did; on a site you do not stand in it opens its
+ * card (the owner's call, 12-08), and on the one you stand in it walks. Up in the trap, one finger drawn over the map
  * steers only at the rungs the trap is driven at (the Site rung and nearer); at the Town and Country
  * rungs it looks about the map. With the far map there, a tap or a click on a town opens its card, and
  * Escape puts it away, through the page's own input.
@@ -254,6 +255,45 @@ describe("with the far map there", () => {
       "Escape: none",
       "touch drag: none",
     ]);
+    runAt({ x: 0, y: 0 });
+  });
+
+  test("at the Site rung, a tap or a click on a site you do not stand in opens its card, you not moving; on bare land, and on the site you stand in, you walk", async () => {
+    const capital = testCountry().layout.towns[0];
+    const site = testCountry().layout.townPartKnown(0)?.cuts[0]?.parcel;
+    if (capital === undefined || site === undefined) throw new Error("no capital, or no site beside it");
+    runAt({ x: capital.x * 16 - 1500, y: capital.y * 16 - 900 });
+    const { canvas, c, at } = await atRung("site");
+    await cardsAndMap();
+    expect(rungNow()).toBe("site");
+    const middle = fromCountry(site.cut.x * 16 + 8, site.cut.y * 16 + 8);
+    const seen: string[] = [];
+    for (const how of ["mouse", "touch"] as const) {
+      press(canvas, how, middle.x, middle.y);
+      seen.push(`${how}: ${cardUp()?.ref ?? "none"}, going ${String(c.going)}`);
+      escape();
+    }
+    // Bare land beside you: walked to.
+    press(canvas, "mouse", at.x + 64, at.y);
+    seen.push(`bare land: ${cardUp()?.ref ?? "none"}, going ${String(c.going)}`);
+    expect(seen).toEqual([
+      `mouse: place:site-${site.n}, going false`,
+      `touch: place:site-${site.n}, going false`,
+      "bare land: none, going true",
+    ]);
+    runAt({ x: 0, y: 0 });
+  });
+
+  test("at the Site rung, a press on the site you stand in walks you there", async () => {
+    const site = testCountry().layout.townPartKnown(0)?.cuts[0]?.parcel;
+    if (site === undefined) throw new Error("no site beside the capital");
+    // Your yard laid so that where you stand (`atRung`) is the site's middle.
+    const you = { x: LAND.depot[0] * 16 + 8, y: LAND.depot[1] * 16 + 200 };
+    runAt({ x: site.cut.x * 16 + 8 - you.x, y: site.cut.y * 16 + 8 - you.y });
+    const { canvas, c, at } = await atRung("site");
+    await cardsAndMap();
+    press(canvas, "mouse", at.x + 48, at.y);
+    expect([cardUp()?.ref ?? "none", c.going]).toEqual(["none", true]);
     runAt({ x: 0, y: 0 });
   });
 });

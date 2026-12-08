@@ -1,18 +1,20 @@
 /**
- * A press on the map (the owner's call, 12-07): at the Town and Country rungs the page is a map, and a
- * press shows what is under it on a card (`ui/place-card.ts`: a town, a site, one of your places), never
- * moving you; walking or driving there is the card's first button, which says how far. The card stands
- * beside the place and its name (`CountryFar.boxOf`); on a phone, a sheet along the foot, the map is
- * moved so the place shows in what is left above it. As the map moves the card follows its place, and
- * goes once the place has left the screen. At the Site rung and nearer a press goes on as it does: a
- * walk, or a drive.
+ * A press on the map (the owner's calls, 12-07 and 12-08): at the Town and Country rungs the page is a
+ * map, and a press shows what is under it on a card (`ui/place-card.ts`: a town, a site, one of your
+ * places), never moving you; walking or driving there is the card's first button, which says how far.
+ * At the Site rung too a press on a site that is not the yard you stand in, or on a name, opens its card;
+ * a press on bare land there, or on the yard you stand in, walks, as nearer in. So a member looking at
+ * the map never loses themselves by pressing it. The card stands beside the place and its name
+ * (`CountryFar.boxOf`); on a phone, a sheet along the foot, the map is moved so the place shows in what
+ * is left above it. As the map moves the card follows its place, and goes once the place has left the
+ * screen.
  */
 import type { Place } from "@sequoia-leaf/factory";
 import { close } from "@sequoia-leaf/kit/card.ts";
 import type { Box } from "@sequoia-leaf/kit/place.ts";
 import type { Region } from "@sequoia-leaf/land";
 
-import { holdView, inset, look } from "./camera.ts";
+import { holdView, inset, look, rungNow } from "./camera.ts";
 import { youAt } from "./figure/you.ts";
 import { atMap, clearMiddle } from "./ladder.ts";
 import { countryFar, type MapPlace } from "./map/country.ts";
@@ -51,13 +53,28 @@ function middleOf(region: Region, place: MapPlace): Place | null {
   return t === undefined ? null : fromCountry(t.x * 16 + 8, t.y * 16 + 8);
 }
 
-/** A press at a place of the page (`p`; on the screen at `pageX`, `pageY`): at the Town or Country rung, what is there on its card, or none for bare land; says whether it was the map's. */
+/** Whether a place is the yard you stand in: the site under you. */
+function standsIn(region: Region, place: MapPlace): boolean {
+  const c = youAt();
+  if (c === null || place.is !== "site") return false;
+  const at = toCountry(c.x, c.y);
+  return region.layout.siteAt(Math.floor(at.x / 16), Math.floor(at.y / 16))?.n === place.site.n;
+}
+
+/**
+ * A press at a place of the page (`p`; on the screen at `pageX`, `pageY`): at the Town or Country rung,
+ * what is there on its card, or none for bare land; at the Site rung, a site you do not stand in or a
+ * name on its card, else nothing of the map's (a walk). Says whether it was the map's.
+ */
 export function pressedMap(p: Place, pageX: number, pageY: number): boolean {
-  if (!atMap()) return false;
+  const site = rungNow() === "site";
+  if (!site && !atMap()) return false;
   const far = countryFar.now;
-  if (far === null) return true;
+  if (far === null) return !site;
   const at = toCountry(p.x, p.y);
-  const place = far.placeAt(at.x / 16, at.y / 16);
+  // At the Site rung a town's square is ground to walk on: a town is pressed there by its name alone.
+  const place = far.placeAt(at.x / 16, at.y / 16, !site);
+  if (site && (place === null || standsIn(far.region, place))) return false;
   // The place and its name on the screen (CSS pixels), for the card to keep clear of; the press itself where there is none.
   const box = (place === null ? null : screenBox(far, place)) ?? { x: pageX, y: pageY, w: 1, h: 1 };
   if (!showPlace(far.region, place, box, () => [...coverBoxes(), ...youBox()]) || place === null) return true;
