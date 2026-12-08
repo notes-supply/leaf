@@ -11,6 +11,7 @@
 import { catchingSaid } from "@sequoia-leaf/core";
 import { Context, Deferred, Effect, Exit, Metric, Option } from "effect";
 
+import { playSliceSeconds } from "../metrics.ts";
 import { catchupDropped, type Catchups } from "./catchup.ts";
 import type { Coins } from "./coins.ts";
 import type { Named } from "./games.ts";
@@ -184,10 +185,13 @@ const slicesOf = (m: Means, catchups: Catchups, c: Catch) =>
       for (let stood: Stood = first; ;) {
         const began = m.nanos();
         job.waited += began - asked.at;
+        yield* sliceTimed(job, "queue", began - asked.at);
         asked.toward = targetOf(m, job, asking.at, asked.toward);
         const where = { at: asked.toward, text: stood.text, postcard: stood.postcard, due: stood.due };
         const sliced = yield* Effect.exit(turn.slice({ ...asking, ...where }));
-        job.simulated += m.nanos() - began;
+        const ran = m.nanos() - began;
+        job.simulated += ran;
+        yield* sliceTimed(job, "simulation", ran);
         if (Exit.isFailure(sliced)) return yield* failedAway(job, sliced.cause);
         const { value } = sliced;
         if (value.status === "rests")
@@ -204,6 +208,10 @@ const slicesOf = (m: Means, catchups: Catchups, c: Catch) =>
       }
     }),
   );
+
+/** Counts one slice's wait for its turn, or its run, in nanoseconds (`leaf_play_slice_seconds`). */
+const sliceTimed = (job: Job, phase: "queue" | "simulation", ns: bigint) =>
+  Metric.update(playSliceSeconds({ game: job.lane.played.id, kind: job.kind, phase }), Math.max(0, Number(ns)) / 1e9);
 
 /**
  * Brings the stored state on to the job's moment on the catch-up workers, a slice at a time
