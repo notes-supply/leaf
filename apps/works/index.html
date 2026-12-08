@@ -332,8 +332,8 @@
           translate 0.18s ease-out,
           visibility 0s;
       }
-      /* From the Site rung out nobody builds (`ui/rungs.ts`): the yard's building and its order step back too. */
-      body.far :is(#track, #feed),
+      /* From the Site rung out nobody builds (`ui/rungs.ts`): the yard's building and its order step back too; the feed stays, placed clear of the map's own things (`ui/feed-place.ts`). */
+      body.far #track,
       body.abroad :is(#power, #books, #study, #walk, #hand, #code, #dock, #coach),
       body.far :is(#power, #books, #study, #walk, #hand, #code, #dock, #coach) {
         opacity: 0;

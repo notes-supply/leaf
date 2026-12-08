@@ -67,6 +67,7 @@ import { initBoard } from "./ui/board.ts";
 import { followCards, initCard, keepCardBeside, refreshCard } from "./ui/card.ts";
 import { coversMoved, shows } from "./ui/covers.ts";
 import { initDock, refreshDock } from "./ui/dock.ts";
+import { placeFeed } from "./ui/feed-place.ts";
 import { initHud, myYard, refreshHud, sheetFloor } from "./ui/hud.ts";
 import { letters } from "./ui/letter.ts";
 import { feed, initNotes, tickNotes } from "./ui/notes.ts";
@@ -138,11 +139,11 @@ function measure(): void {
   }
   Object.assign(inset, read.inset);
   // Keep an active Replace? confirmation slot in view when rotating between portrait and landscape strips.
-  const asking = $("hand").querySelector(".place.asking");
-  if (asking && typeof asking.scrollIntoView === "function")
-    asking.scrollIntoView({ block: "nearest", inline: "nearest" });
+  $("hand").querySelector(".place.asking")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   // What stands where the page's properties say is read again after the next frame is drawn, the page laid out by then.
   if (changed) measureAgain();
+  // The corner feed, at the far rungs clear of what covers the map (`ui/feed-place.ts`).
+  placeFeed();
 }
 
 /** The page's properties as `measure` last wrote them: each written only when it changed. */
