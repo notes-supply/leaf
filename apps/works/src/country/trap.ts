@@ -1,7 +1,7 @@
 // The pony trap on the country, where a ride has it (`Seen`), through the world's camera: close in, the yard's own
 // trap (`art/trap.ts`) facing the way it heads in sixteen ways, its wheels turning as it rolls, its legs in step and
-// its driver on the bench; further out, where the art would be too small to read, a marker pointing the way it goes,
-// pulsing while it rides. Drawn over the ground and under the names, with a soft shadow; nothing off the frame.
+// its driver on the bench; further out, where the art would be too small to read, a marker: riding, an arrow pointing
+// the way it goes, pulsing; standing, a still mark of a trap. Drawn over the ground and under the names, with a soft shadow; nothing off the frame.
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { type Body, type Dir, FOOT_X, FOOT_Y, POSE, posed } from "@sequoia-leaf/kit/skin.ts";
 import { makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
@@ -123,6 +123,16 @@ uniform float alpha;
 uniform float heading;
 uniform float beat;
 out vec4 colour;
+const vec3 GOLD = vec3(0.96, 0.73, 0.37);
+const vec3 RIM = vec3(0.1, 0.06, 0.12);
+float box(vec2 p, vec2 c, vec2 size) {
+  vec2 q = abs(p - c) - size;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+}
+float bar(vec2 p, vec2 a, vec2 b, float w) {
+  vec2 pa = p - a, ba = b - a;
+  return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)) - w;
+}
 void main() {
   if (mode == 0) {
     vec4 c = texture(art, cell.xy + at * cell.zw);
@@ -133,22 +143,32 @@ void main() {
     float a = 0.32 * (1.0 - smoothstep(0.55, 1.0, d));
     colour = vec4(vec3(0.03, 0.01, 0.06) * a, a);
   } else {
-    // An arrow pointing the way it heads, crisp-edged: a gold head with a dark rim. In the arrow's own units (its
-    // square 2 across; the quad is alpha times wider, room for the pulse): riding (beat 0 to 1), it nods ahead.
+    // In the mark's own units: its square 2 across, the quad alpha times wider (room for the pulse).
     vec2 p = (at - 0.5) * 2.0 * alpha;
+    if (beat < 0.0) {
+      // Standing: a still mark of a trap from the side, gold with a dark rim, the same whichever way it faces: its
+      // seat and back over a tall wheel, its shafts reaching out ahead.
+      vec2 hub = p - vec2(-0.2, 0.28);
+      float seat = min(box(p, vec2(-0.2, -0.22), vec2(0.42, 0.16)), box(p, vec2(-0.56, -0.5), vec2(0.08, 0.3)));
+      float d = min(min(length(hub) - 0.46, seat - 0.04), bar(p, vec2(0.2, -0.16), vec2(0.92, 0.08), 0.08));
+      if (d > 0.12) discard;
+      bool rim = d > -0.06 || abs(length(hub) - 0.46) < 0.06 || length(hub) < 0.11;
+      colour = vec4(rim ? RIM : GOLD, 1.0);
+      return;
+    }
+    // Riding: an arrow pointing the way it heads, crisp-edged, a gold head with a dark rim, nodding ahead.
     vec2 q = vec2(cos(heading) * p.x + sin(heading) * p.y, -sin(heading) * p.x + cos(heading) * p.y);
-    if (beat >= 0.0) q.x -= 0.14 * sin(beat * 6.2832);
+    q.x -= 0.14 * sin(beat * 6.2832);
     float inside = max(abs(q.y) * 1.1 - (0.75 - q.x) * 0.62, max(-q.x - 0.55, q.x - 0.8));
     if (inside <= 0.12) {
-      colour = vec4(inside > -0.06 ? vec3(0.1, 0.06, 0.12) : vec3(0.96, 0.73, 0.37), 1.0);
+      colour = vec4(inside > -0.06 ? RIM : GOLD, 1.0);
       return;
     }
     // The pulse: a gold ring with a dark edge, swelling from the arrow to the quad's edge and fading as it goes.
-    if (beat < 0.0) discard;
     float ring = abs(length(p) - mix(0.9, alpha - 0.12, beat));
     if (ring > 0.12) discard;
     float a = 1.0 - beat;
-    colour = vec4((ring > 0.05 ? vec3(0.1, 0.06, 0.12) : vec3(0.96, 0.73, 0.37)) * a, a);
+    colour = vec4((ring > 0.05 ? RIM : GOLD) * a, a);
   }
 }`;
 
@@ -271,7 +291,7 @@ export function drawTrapOn(
   };
   if (far) {
     gl.uniform1f(c.at("heading"), seen.heading);
-    // Riding, a ring swells out from it and fades while the arrow nods the way it goes; standing, it is still.
+    // Riding, the arrow, a ring swelling out from it and fading as it nods the way it goes; standing, the still mark.
     gl.uniform1f(c.at("beat"), seen.speed > 0.05 ? (now / BEAT) % 1 : -1);
     gl.uniform1f(c.at("alpha"), PULSE / MARK);
     const r = Math.round((PULSE / 2) * css);
