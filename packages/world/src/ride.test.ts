@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { CUT, edgesOf, go, PIVOT, type Ride, seconds, seen, TURN } from "./ride.ts";
+import { CUT, edgesOf, go, PIVOT, type Ride, seconds, seen, stands, TURN } from "./ride.ts";
 import { along, edgeLength, PACE, type Piece, pieceLength, readWorld } from "./world.ts";
 
 const world = readWorld(readFileSync(join(import.meta.dir, "../data/world.json"), "utf8"));
@@ -67,7 +67,10 @@ function faults(r: Ride, was?: Ride, hz = 120): string[] {
     if (p.speed >= 2) slowed = null;
     if (Math.hypot(p.x - q.x, p.y - q.y) > PACE.road * dt + GAP) out.push(`a jump at ${k * dt}s`);
     if (Math.abs(wrap(p.heading - q.heading)) > Math.max(PIVOT, TURN) * dt + 1e-9) out.push(`a snap at ${k * dt}s`);
-    if (near(p.x, p.y) > CUT) out.push(`${near(p.x, p.y).toFixed(2)} off its way at ${k * dt}s`);
+    const across = world.towns.some(
+      ({ square: sq }) => p.x > sq.x && p.y > sq.y && p.x < sq.x + sq.w && p.y < sq.y + sq.h,
+    );
+    if (near(p.x, p.y) > CUT && !across) out.push(`${near(p.x, p.y).toFixed(2)} off its way at ${k * dt}s`);
     if (p.speed > PACE.road + 1e-9) out.push(`${p.speed} at ${k * dt}s`);
     q = p;
   }
@@ -79,7 +82,7 @@ function faults(r: Ride, was?: Ride, hz = 120): string[] {
 }
 
 describe("a ride", () => {
-  it("takes a trap from every site's gate to every other's, standing at its gate at the second it told, its way the graph's", () => {
+  it("takes a trap from every gate to every other without standing but at its ends, there at the second it told, by the graph", () => {
     const short: string[] = [];
     for (const a of gates)
       for (const b of gates) {
@@ -87,13 +90,16 @@ describe("a ride", () => {
         const r = go(world, a, b, 0);
         const end = seen(world, r, seconds(world, r));
         if (end.x !== world.nodes[b]?.x || end.y !== world.nodes[b]?.y || !end.arrived) short.push(`${a} to ${b}`);
-        // Its length is the graph's less what its corners cut: at most a tile and a half each.
+        // Its length is the graph's less what its corners cut: a tile and a half each, more across a town's square.
         const edges = edgesOf(world, r)
           .map((i) => world.edges[i])
           .filter((e) => e !== undefined);
         const graph = edges.reduce((n, e) => n + edgeLength(e), 0);
-        if (end.wheel > graph + 1e-6 || end.wheel < graph - 1.5 * edges.length)
+        const squares = edges.filter((e) => world.towns.some((t) => t.node === e.b || t.node === e.a)).length;
+        if (end.wheel > graph + 1e-6 || end.wheel < graph - 1.5 * edges.length - 60 * squares)
           short.push(`${a} to ${b}: ${end.wheel} of ${graph}`);
+        // It never stands but at its ends: every junction and square is taken on a corner arc.
+        if (stands(world, r) > 0) short.push(`${a} to ${b} stands ${stands(world, r)} times`);
       }
     expect(short.slice(0, 5)).toEqual([]);
   }, 120_000);

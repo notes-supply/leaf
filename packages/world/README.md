@@ -15,4 +15,4 @@ The browser and the server read these files; neither makes land.
   roads between them over the ground, then each town grown from its square in streets and courts.
 
 To change the country: change the tool, run `bun run make -- <seed> <folder>`, look at it, check it with
-`WORLD_DATA=<folder> bun test`, and commit the data once it is chosen. `bun run make` alone remakes `data/` (seed 3).
+`WORLD_DATA=<folder> bun test`, and commit the data once it is chosen. `bun run make` alone remakes `data/` (seed 1).

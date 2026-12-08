@@ -1,7 +1,17 @@
 // A ride in a trap over the world's graph. A ride is a value (where it left from, where it is going, when it left);
 // where the trap is at any second is a function of the time since, so every frame rate and every watcher sees the
 // same ride, and the seconds a player is told are the seconds the ride takes.
-import { along, edgeLength, MIN_RADIUS, PACE, type Piece, pieceLength, type Point, type World } from "./world.ts";
+import {
+  along,
+  edgeLength,
+  MIN_RADIUS,
+  PACE,
+  type Piece,
+  pieceLength,
+  type Point,
+  type Rect,
+  type World,
+} from "./world.ts";
 
 /** Tiles a second gained and lost each second; radians a second turning where it stands. */
 export const ACCEL = 24;
@@ -12,6 +22,8 @@ export const TURN = PACE.road / MIN_RADIUS;
 /** Where ways meet, the corner is cut by an arc coming this near the node (tiles); a sharper turn is stood and turned at. */
 export const CUT = 1;
 const SHARP = (2 * Math.PI) / 3;
+/** The sharpest turn taken across a town's square on a corner arc. */
+const ACROSS = (17 * Math.PI) / 18;
 /** A turn under this (radians) is driven straight through: the file's pieces of a way meet within it. */
 const STRAIGHT = 1e-3;
 
@@ -173,20 +185,43 @@ function quickest(w: World, starts: Seed[], to: number): { seed: Seed; halves: n
   return seed === undefined ? null : { seed, halves: halves.toReversed() };
 }
 
-/** Line `a` into line `b` round a corner cut by an arc, each trimmed to it; null where it must be stood and turned at. */
-function corner(a: Bit, b: Bit): Bit[] | null {
+/**
+ * Line `a` into line `b` round a corner cut by an arc, each trimmed to it; null where it must be stood and turned at.
+ * At a town's `square`, a sharp turn is taken across the paved square: the arc keeps inside it, or within a tile of the way.
+ */
+function corner(a: Bit, b: Bit, square?: Rect): Bit[] | null {
   if (!("line" in a.p) || !("line" in b.p)) return null;
-  const [ha, turn] = [headingOf(a, true), wrap(headingOf(b, false) - headingOf(a, true))];
+  const [ha, hb] = [headingOf(a, true), headingOf(b, false)];
+  const [turn, node] = [wrap(hb - ha), point(a.p, a.len)];
   const half = Math.abs(turn) / 2;
-  // Never all of either line: the way after a corner is what a ride sent on from it leaves along.
-  const r = Math.min(CUT / (1 / Math.cos(half) - 1), (Math.min(a.len, b.len) * (1 - 1e-6)) / Math.tan(half));
-  if (Math.abs(turn) > SHARP || r < CUT / 2) return null;
-  const [t, a0] = [r * Math.tan(half), ha - (Math.sign(turn) * Math.PI) / 2];
-  const at = point(a.p, a.len - t);
-  const arc: Piece = { arc: [at.x - r * Math.cos(a0), at.y - r * Math.sin(a0), r, a0, a0 + turn] };
-  // A line used up by the corner leaves nothing of itself (a nothing has no heading).
-  const arcBit = { p: arc, len: r * Math.abs(turn), top: Math.min(a.top, b.top, r * TURN), on: null };
-  return [part(a, 0, a.len - t), arcBit, part(b, t, b.len)].filter((x) => x.len > 1e-9);
+  if (Math.abs(turn) > (square === undefined ? SHARP : ACROSS)) return null;
+  // The distance from a point to a way leaving the node along `h` (a half-line: none of it lies behind the node).
+  const off = (x: number, y: number, h: number): number => {
+    const [dx, dy] = [x - node.x, y - node.y];
+    return dx * Math.cos(h) + dy * Math.sin(h) < 0 ? Math.hypot(dx, dy) : Math.abs(dx * Math.sin(h) - dy * Math.cos(h));
+  };
+  const keeps = (p: Piece): boolean => {
+    const n = Math.ceil(pieceLength(p) * 2);
+    return Array.from({ length: n + 1 }, (_, k) => point(p, (pieceLength(p) * k) / n)).every(
+      ({ x, y }) =>
+        Math.min(off(x, y, ha + Math.PI), off(x, y, hb)) <= CUT ||
+        (square !== undefined && x > square.x && y > square.y && x < square.x + square.w && y < square.y + square.h),
+    );
+  };
+  const room = square === undefined ? CUT : Math.min(square.w, square.h) / 2 - 2;
+  for (const within of [room, room / 2, room / 4, CUT].filter((c, k) => k === 0 || c >= CUT)) {
+    // At most half of either line: the corner at its other end has the other half.
+    const r = Math.min(within / (1 / Math.cos(half) - 1), Math.min(a.len, b.len) / 2 / Math.tan(half));
+    if (r < CUT / 2) return null;
+    const [t, a0] = [r * Math.tan(half), ha - (Math.sign(turn) * Math.PI) / 2];
+    const at = point(a.p, a.len - t);
+    const arc: Piece = { arc: [at.x - r * Math.cos(a0), at.y - r * Math.sin(a0), r, a0, a0 + turn] };
+    if (!keeps(arc)) continue;
+    // A line used up by the corner leaves nothing of itself (a nothing has no heading).
+    const arcBit = { p: arc, len: r * Math.abs(turn), top: Math.min(a.top, b.top, r * TURN), on: null };
+    return [part(a, 0, a.len - t), arcBit, part(b, t, b.len)].filter((x) => x.len > 1e-9);
+  }
+  return null;
 }
 
 /** Steps over `bits` from `v0` to rest, each bit no faster than its top: as fast as speeding up and braking allow. */
@@ -221,6 +256,14 @@ function run(bits: Bit[], v0: number, s0: number, steps: Step[]): void {
   });
 }
 
+/** The square of the town whose node a bit ends at, if it ends at one. */
+function squareAt(w: World, b: Bit): Rect | undefined {
+  const e = b.on === null ? undefined : w.edges[b.on.edge];
+  if (e === undefined || b.on === null) return undefined;
+  const node = b.on.e1 < 1e-9 ? e.a : Math.abs(b.on.e1 - (graphOf(w).ends[b.on.edge]?.len ?? 0)) < 1e-9 ? e.b : -1;
+  return w.towns.find((t) => t.node === node)?.square;
+}
+
 const PLANS = new WeakMap<Ride, Plan>();
 function planOf(w: World, ride: Ride): Plan {
   const kept = PLANS.get(ride);
@@ -237,7 +280,7 @@ function planOf(w: World, ride: Ride): Plan {
       gone = bit === "turn" ? Infinity : gone + bit.len;
       return void items.push(bit);
     }
-    const round = last === undefined || last === "turn" ? null : corner(last, bit);
+    const round = last === undefined || last === "turn" ? null : corner(last, bit, squareAt(w, last));
     const arc = round?.find((x) => x.on === null);
     const into = gone - (last === undefined || last === "turn" ? 0 : last.len) + (round?.[0]?.on ? round[0].len : 0);
     if (round === null || (arc !== undefined && ride.from.speed ** 2 - 2 * BRAKE * into > arc.top ** 2)) {
@@ -301,6 +344,13 @@ function moment(w: World, ride: Ride, now: number) {
 
 /** How long a ride takes, in seconds: what a player is told. */
 export const seconds = (w: World, ride: Ride): number => moment(w, ride, -Infinity).left;
+
+/** How many times a ride stands mid-way to turn where it cannot round a corner (none at its ends). */
+export const stands = (w: World, ride: Ride): number => {
+  const p = planOf(w, ride);
+  const end = p.at.at(-1) === undefined ? 0 : (p.at.at(-1) ?? 0) + (p.bits.at(-1)?.len ?? 0);
+  return p.steps.filter((x) => "dh" in x && x.dur > 0 && x.s0 > 0 && x.s0 < end).length;
+};
 
 /** The edges a ride drives after the one it leaves along, in order. */
 export const edgesOf = (w: World, ride: Ride): readonly number[] => planOf(w, ride).edges;

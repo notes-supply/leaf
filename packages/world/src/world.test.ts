@@ -3,6 +3,7 @@ import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { inflateSync } from "node:zlib";
 
+import { go, seconds } from "./ride.ts";
 import {
   along,
   edgeLength,
@@ -11,7 +12,6 @@ import {
   HEIGHT_STEP,
   MIN_RADIUS,
   pieceLength,
-  reach,
   readWorld,
   type Rect,
   SIZE,
@@ -23,6 +23,9 @@ const DATA = process.env.WORLD_DATA ?? join(import.meta.dir, "../data");
 const world = readWorld(readFileSync(join(DATA, "world.json"), "utf8"));
 const overlap = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const inside = (r: Rect, x: number, y: number): boolean => x > r.x && y > r.y && x < r.x + r.w && y < r.y + r.h;
+/** How far apart two rectangles are, edge to edge. */
+const gap = (a: Rect, b: Rect): number =>
+  Math.hypot(Math.max(0, a.x - b.x - b.w, b.x - a.x - a.w), Math.max(0, a.y - b.y - b.h, b.y - a.y - a.h));
 /** A PNG's width, from its header. */
 const side = (f: string): number => readFileSync(f).readUInt32BE(16);
 /** The grey bytes of a PNG as the tool writes them: one IDAT, every row filtered against the row above. */
@@ -40,19 +43,21 @@ function grey(f: string): Uint8Array {
 const samples = world.edges.map((e) => Array.from({ length: Math.floor(edgeLength(e)) + 1 }, (_, s) => along(e, s)));
 
 describe("the world file", () => {
-  it("brings every site's gate to the capital's square by the graph within a minute, so no drive is over two", () => {
+  it("brings every site's gate within a minute's ride of the capital's square, timed as a player is told", () => {
     const capital = world.towns.find((t) => t.kind === "capital");
     if (capital === undefined) throw new Error("no capital");
-    const { seconds } = reach(world, capital.node);
     for (const s of world.sites) {
       expect(world.nodes[s.node]).toEqual(s.gate);
-      expect(seconds[s.node]).toBeLessThanOrEqual(60);
+      expect(seconds(world, go(world, capital.node, s.node, 0))).toBeLessThanOrEqual(60);
     }
   });
 
-  it("has 130 home sites or more, the capital the most, and four outpost sites in every town", () => {
+  it("has 140 home sites or more, the capital the most, four outpost sites in every town, and towns apart", () => {
     const homes = (town: number): number => world.sites.filter((s) => s.town === town && s.kind === "home").length;
-    expect(world.sites.filter((s) => s.kind === "home").length).toBeGreaterThanOrEqual(130);
+    expect(world.sites.filter((s) => s.kind === "home").length).toBeGreaterThanOrEqual(140);
+    // No two towns' sites within 100 tiles of each other, edge to edge.
+    const close = world.sites.flatMap((a) => world.sites.filter((b) => a.town < b.town && gap(a, b) < 100));
+    expect(close.length).toBe(0);
     const capital = world.towns.find((t) => t.kind === "capital")?.id ?? -1;
     for (const t of world.towns) {
       expect(world.sites.filter((s) => s.town === t.id && s.kind === "outpost").length).toBe(4);
