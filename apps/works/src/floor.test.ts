@@ -15,6 +15,7 @@ import { area, bitsOf, card, frame, laidRight, settle, watched } from "../test/f
 import { TILE } from "./art/belts.ts";
 import { makeGround } from "./art/ground.ts";
 import { floorOf } from "./figure/dust.ts";
+import { DRIVE } from "./figure/feel.ts";
 import { CHUNK, type Hands, handsNow, handsOf } from "./floor.ts";
 import type { Box, Cleared, GroundSource } from "./ground-source.ts";
 import { runAt, toCountry } from "./origin.ts";
@@ -150,7 +151,7 @@ describe("the floor on the screen", () => {
     for (let k = 0; k < 120; k++) {
       const began = w.clock.at;
       w.clock.at += 3;
-      const view: Box = { x: Math.floor(36 + (k * 832) / 60), y: 190, w: 427, h: 219 };
+      const view: Box = { x: Math.floor(36 + (k * DRIVE.road) / 60), y: 190, w: 427, h: 219 };
       const f = frame(w, view, hands(ALL));
       // The first frame is a jump across the land, and paints its whole view.
       if (k > 0) painted += f.painted;

@@ -294,11 +294,13 @@ jobs:
   # hour at the trap's paces (apps/works/test/pace.pins.ts), and a batch of the random drives, each of
   # which must arrive, on a clock that starves the searches so it comes out the same on any machine
   # (apps/works/test/drives.pins.ts). Run when the land, the plan, the paces or the trap change. Its
-  # parts are its own, or the country's routes' (every town laid), or any under the same mark.
+  # parts are its own, or the country's routes' (every town laid), or any under the same mark. Where the
+  # land's pins run too, it waits for them: when the code's mark changes, the routes job bakes every town
+  # and keeps them, and this job takes them rather than baking all 41 itself inside its step's limit.
   drives:
     name: the pony trap's drives
-    needs: changes
-    if: ${{ needs.changes.outputs.drives == 'true' }}
+    needs: [changes, land]
+    if: ${{ !cancelled() && needs.changes.outputs.drives == 'true' && needs.land.result != 'failure' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:

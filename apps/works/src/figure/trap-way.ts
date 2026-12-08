@@ -4,10 +4,10 @@
  * room (`way.ts`); the stops are those a tap gives (`route.ts`: lanes and roads first, leaving them as
  * late as it can). And what is solid once something has stopped the trap on its way (`Stuck`).
  */
-import type { Place, Solid } from "@sequoia-leaf/factory";
+import { type Place, type Solid, unsound } from "@sequoia-leaf/factory";
 import { IN_THE_WAY } from "@sequoia-leaf/land";
 
-import { ALL_LAND, clearAlong, drain, type LandAsk, REACH, type Search, spent } from "./asking.ts";
+import { ALL_LAND, clearAlong, drain, type LandAsk, landAt, REACH, type Search, spent } from "./asking.ts";
 import { Course } from "./course.ts";
 import { wayTo } from "./way.ts";
 
@@ -33,6 +33,31 @@ export interface Planned {
 /** How far ahead along its course the trap's nearest point is looked for (`Course`): about its arc round a corner at a bend's pace. */
 const PASS = 64;
 
+/**
+ * The trap's way from `at` to a stop: straight where its room is clear that far, else round what is solid
+ * (`wayTo`, as near as a search of `most` squares comes, `whole` false); or, the straight line clear as far
+ * as is judged at once (`REACH`) but going on, that far (`ahead`).
+ */
+function* legTo(
+  solid: Solid,
+  land: LandAsk,
+  at: Place,
+  stop: Place,
+  most: number,
+): Search<{ readonly points: Place[]; readonly whole: boolean; readonly ahead: boolean }> {
+  const straight = yield* clearAlong(solid, land, at, stop, TRAP_ROOM);
+  if (straight.why === null) return { points: [straight.to], whole: straight.to === stop, ahead: straight.to !== stop };
+  return { ...(yield* wayTo(solid, land, at, stop, most, TRAP_ROOM)), ahead: false };
+}
+
+/** Whether the trap has room at a stop (`TRAP_ROOM`), its land waited for. */
+function* roomAt(solid: Solid, land: LandAsk, at: Place): Search<boolean> {
+  yield* landAt(land, at.x, at.y);
+  return unsound(solid, at.x, at.y, TRAP_ROOM) === null;
+}
+
+/** How many stops are planned on in a turn of the frame's share once it is spent (`trapWayTo`). */
+const STOPS_A_TURN = 8;
 /** The most of a way planned at once along its stops, in pixels: a long road's stops are planned on as the trap comes. */
 const PLAN_MOST = 2 * REACH;
 
@@ -62,20 +87,34 @@ export function* trapWayTo(
     stopsAt,
     cut,
   });
-  for (const stop of stops) {
-    if (spent()) yield "slice";
+  // A stop passed over is reached where the way has come to, so each stop reached keeps its own place in
+  // `stopsAt` (the trap's count of stops passed, `passedOf`, and where it plans on from, `reached`).
+  const passOver = (): void => {
+    reached++;
+    stopsAt.push(long);
+  };
+  for (const [k, stop] of stops.entries()) {
+    // A few stops a turn (they lie a few tiles apart, `route.ts`), its share of the frame spent: as much as one
+    // stretch between a road's own points was, before its stops lay so near.
+    if (k % STOPS_A_TURN === 0 && spent()) yield "slice";
     // Far enough planned at once, its stops going on: planned on as it comes.
     if (long >= PLAN_MOST && reached > 0) return near(true);
-    const straight = yield* clearAlong(solid, land, at, stop, TRAP_ROOM);
+    // A stop on the way's line where the trap has no room (a square's well on the middle of its square):
+    // passed over for the next, a few tiles on (`route.ts`); never the last, the place it is going to.
+    if (k + 1 < stops.length && !(yield* roomAt(solid, land, stop))) {
+      passOver();
+      continue;
+    }
+    const way = yield* legTo(solid, land, at, stop, most);
     // Clear only as far ahead as is judged at once (`REACH`): it leads there, and is planned on well before its end.
-    if (straight.why === null && straight.to !== stop) {
-      points.push(straight.to);
+    if (way.ahead) {
+      points.push(...way.points);
       return near(true);
     }
-    const way =
-      straight.why === null ? { points: [stop], whole: true } : yield* wayTo(solid, land, at, stop, most, TRAP_ROOM);
-    const end = way.points.at(-1);
-    if (end === undefined) continue;
+    if (way.points.length === 0) {
+      passOver();
+      continue;
+    }
     for (const p of way.points) [long, at] = [long + Math.hypot(p.x - at.x, p.y - at.y), p];
     points.push(...way.points);
     if (!way.whole) return near(false);
@@ -139,6 +178,8 @@ export interface Route {
   again: number;
   /** The stop it was planned again from last: once it is `AGAIN_PAST` stops past it, it was getting on, and may be stopped as often again. */
   againAt: number;
+  /** Where it was, and how many stops it had passed, when it was last planned again from where it was stopped: from there again it would only find the same way. */
+  tried: { readonly at: Place; readonly passed: number } | null;
 }
 
 /** A way found for it to drive by itself: the way planned, the stops it was planned along, and whether they end short of where it was sent. */
@@ -159,6 +200,93 @@ export interface OnWay {
   /** How far it stands off its course there, in pixels, and which way the course runs there (radians). */
   readonly off: number;
   readonly runs: number;
-  /** The fastest the bends of its way ahead allow it now (`bendPace`), in pixels a second. */
-  readonly allowed: number;
+  /** Its course's points (`Course.line`). */
+  readonly line: readonly Place[];
+}
+
+/** How far a trap at `at` has to go along a way it drives (`Trap.wayLeft`): its course left, then its stops still to plan on through, straight between them, and on to the place where they end short of it. */
+export function wayLeftOf(r: Route, at: Place): number {
+  const [end, next, last] = [r.course.end, r.stops[r.next], r.stops.at(-1)];
+  const left = r.course.left(at);
+  const on = next === undefined ? 0 : Math.hypot(next.x - end.x, next.y - end.y) + (restOf(r.stops)[r.next] ?? 0);
+  const from = next === undefined || last === undefined ? end : last;
+  return left + on + (r.short ? Math.hypot(r.goal.x - from.x, r.goal.y - from.y) : 0);
+}
+
+/** Each stop's way on to the last stop, in pixels, worked out once for a way's stops (read every frame by the bar). */
+const RESTS = new WeakMap<readonly Place[], Float64Array>();
+function restOf(stops: readonly Place[]): Float64Array {
+  const kept = RESTS.get(stops);
+  if (kept !== undefined) return kept;
+  const rest = new Float64Array(stops.length);
+  for (let k = stops.length - 2; k >= 0; k--) {
+    const [a, b] = [stops[k], stops[k + 1]];
+    rest[k] = (rest[k + 1] ?? 0) + (a === undefined || b === undefined ? 0 : Math.hypot(b.x - a.x, b.y - a.y));
+  }
+  RESTS.set(stops, rest);
+  return rest;
+}
+
+/** How many of a way's stops lie at or behind `gone` along its course (`stopsAt`, in order): by halving. */
+export function passedOf(stopsAt: readonly number[], gone: number): number {
+  let [lo, hi] = [0, stopsAt.length];
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((stopsAt[mid] ?? Infinity) <= gone) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** A way to drive by itself, as planned along stops (`f`), to `goal`: from its start, nothing yet passed, stopped at, or tried again. */
+export function routeOf(solid: Solid, f: Found, most: number, goal: Place, onward: Onward | null): Route {
+  return {
+    course: f.plan.course,
+    solid,
+    stopped: [],
+    most,
+    last: false,
+    stops: f.stops,
+    base: 0,
+    next: f.plan.reached,
+    stopsAt: f.plan.stopsAt,
+    goal,
+    short: f.short === true,
+    onward,
+    whole: f.plan.whole === "whole",
+    cut: f.plan.cut,
+    nearest: Infinity,
+    lost: 0,
+    again: 0,
+    againAt: 0,
+    tried: null,
+  };
+}
+
+/**
+ * A way planned again from where the trap was stopped (`plan`, along the stops from `from` on), over what
+ * stopped it (`blocking`, every place it was stopped on this way): how far along its stops it reaches, how
+ * often it has been planned again, and where it was and what it had passed when it was (`tried`).
+ */
+export function triedAgain(
+  r: Route,
+  plan: Planned,
+  a: { readonly from: number; readonly blocking: Solid; readonly stopped: readonly Place[]; readonly here: Place },
+): Route {
+  return {
+    ...r,
+    course: plan.course,
+    whole: plan.whole === "whole",
+    cut: plan.cut,
+    base: a.from,
+    next: a.from + plan.reached,
+    stopsAt: plan.stopsAt,
+    solid: a.blocking,
+    stopped: a.stopped,
+    nearest: Infinity,
+    lost: 0,
+    again: r.again + 1,
+    againAt: a.from,
+    tried: { at: a.here, passed: a.from },
+  };
 }

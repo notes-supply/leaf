@@ -14,13 +14,13 @@ import { describe, expect, test } from "bun:test";
 
 import type { Place } from "@sequoia-leaf/factory";
 
-import { VIEW } from "./feel.ts";
+import { DRIVE, VIEW } from "./feel.ts";
 import { Follow, within } from "./follow.ts";
 
 /** The part of the view the interface leaves clear, in the yard's pixels. */
 const CLEAR = { w: 600, h: 400 };
 /** The fastest a trap goes, in pixels a second: a road's pace. */
-const PACE = 832;
+const PACE = DRIVE.road;
 /** The most the view's middle may be from a driven trap each way: a third of half the clear part. */
 const BOUND = { x: (CLEAR.w / 2) * VIEW.ahead.most, y: (CLEAR.h / 2) * VIEW.ahead.most };
 const EPS = 1e-6;

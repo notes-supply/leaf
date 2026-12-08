@@ -763,9 +763,10 @@ the crowd (`out.ts`, above).
   page's corner, are told apart.
 - **The trap** (`trap.ts`, pictures in `art/trap.ts`): called, it trots up beside you and you get
   up; called again it draws up, you get down beside it and it goes. Its pace is steady
-  (`reins.ts`): the way's it is on or beside (the one it is kept on, else the nearest), a road's (832
-  pixels a second) or a lane's (448, and on a town's square), and leaving every way for open ground,
-  that pace for a breath and then the open ground's (288), each change eased over about a second. It is
+  (`reins.ts`): the way's it is on or beside (the one it is kept on, else the nearest), a road's (72
+  tiles, 1,152 pixels, a second: core's `PACES`) or a lane's (28 tiles, 448 pixels, and on a town's
+  square), and leaving every way for open ground, that pace for a breath and then the open ground's
+  (288 pixels), each change eased over about a second. It is
   steered freely, never on rails; on a road and asked within 35 degrees of the road's own way (the
   plan's line, `lines.ts`, its doubled-back spikes passed over), it is turned to the line and kept on
   it, heading for a point along it no further than keeps the straight way there inside the road; it

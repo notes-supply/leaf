@@ -67,6 +67,6 @@ console.log(
 );
 const r = ridersSaw(ended);
 console.log(
-  `Riders saw: off their course ${Math.round(r.off)} px at most, ${r.against} frames against it, ${r.stood} standing with nothing to wait on, ${r.turns} turns round where it stood, ${r.waits} waits for the way on (the longest ${r.longest.toFixed(1)} s), ${Math.round(r.fast)} px/s over a bend's pace at most, braking ${Math.round(r.brake)} px/s² at hardest on the way and ${Math.round(r.stop)} coming to stand at the end, ${r.bumps} bumps.`,
+  `Riders saw: ${r.offRoad} frames off every lane and road once on one (the longest ${r.offLongest.toFixed(1)} s), up to ${r.toRoad.toFixed(1)} s to come onto one; off their course ${Math.round(r.off)} px at most, ${r.against} frames against it, ${r.stood} standing with nothing to wait on, ${r.turns} turns round where it stood, ${r.waits} waits for the way on (the longest ${r.longest.toFixed(1)} s), ${Math.round(r.fast)} px/s over a bend's pace at most, braking ${Math.round(r.brake)} px/s² at hardest on the way and ${Math.round(r.stop)} coming to stand at the end, ${r.bumps} bumps, ${r.rises} rises of the way left.`,
 );
 process.exit(count("silent") + count("time") > 0 ? 1 : 0);

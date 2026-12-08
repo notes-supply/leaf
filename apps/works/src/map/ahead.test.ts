@@ -11,6 +11,7 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
+import { DRIVE } from "../figure/feel.ts";
 import { Ahead, type Painting } from "./ahead.ts";
 import { type Scale, tilesOf } from "./draw.ts";
 import { LandTiles, Needed } from "./tiles.ts";
@@ -84,16 +85,17 @@ test("a drive at a road's pace sends only the land that comes into the margin, n
   const p = painting();
   const ahead = new Ahead();
   for (let t = 0; t < 2000; t += 16) frame(g, ahead, view(192_000), p, t);
-  // Ten seconds east at a road's pace at the driving rung (832 art pixels a second, 6 of 16 to the screen): 5 pixels a frame.
+  // Ten seconds east at a road's pace at the driving rung (`DRIVE.road`, 6 of 16 to the screen), a frame at a time.
+  const step = Math.round((DRIVE.road * 6) / 16 / 60);
   let sent = 0;
   let most = 0;
   for (let k = 0, t = 2000; k < 600; k++, t += 16) {
-    const up = frame(g, ahead, view(192_000 + 5 * k), p, t);
+    const up = frame(g, ahead, view(192_000 + step * k), p, t);
     sent += up;
     most = Math.max(most, up);
   }
   // What came into the margin: the drive's length, a tile either side, the margin's height and a tile either side.
-  const swept = (5 * 600 + 2 * 256) * (H + 2 * 384 + 2 * 256);
+  const swept = (step * 600 + 2 * 256) * (H + 2 * 384 + 2 * 256);
   expect(sent).toBeLessThanOrEqual(swept);
   // A column of the margin's tiles in a frame at most (the margin moved on ahead as the drive began): never the whole picture in one.
   expect(most).toBeLessThanOrEqual((Math.ceil((H + 2 * 384) / 256) + 1) * 256 * 256);
@@ -172,7 +174,7 @@ test("the rung under the near view in a move is laid from the tiles made ahead: 
   card.clear();
   // A move (`GLIDE_MS`, 150 ms), the point it goes about driven east at a road's pace: the under picture laid where it is, no land drawn.
   for (let k = 0, t = 3000; k < 10; k++, t += 16) {
-    const sc = view(192_000 + 5 * k);
+    const sc = view(192_000 + Math.round((DRIVE.road * 6) / 16 / 60) * k);
     const at = ahead.under(g, under, sc, p, t);
     expect(at.x).toBeLessThanOrEqual(sc.c.x);
     expect(at.x + under.c.width).toBeGreaterThanOrEqual(sc.c.x + W);
@@ -386,7 +388,8 @@ test("a steady drive places the plates once a margin's travel, not every frame",
   };
   const ahead = new Ahead(() => clock.t);
   // A hundred frames at five pixels a frame: 500 pixels of travel.
-  for (let k = 0; k < 100; k++, clock.t += 16) frame(g, ahead, view(192_000 + 5 * k), p, clock.t);
+  for (let k = 0; k < 100; k++, clock.t += 16)
+    frame(g, ahead, view(192_000 + Math.round((DRIVE.road * 6) / 16 / 60) * k), p, clock.t);
   expect(placed.n).toBeLessThanOrEqual(Math.ceil(500 / 384) + 1);
 });
 
