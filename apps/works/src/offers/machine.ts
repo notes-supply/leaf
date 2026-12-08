@@ -305,9 +305,14 @@ export class Offer<S, A, D, R> {
     return this.#answer(subject, deal);
   }
 
-  /** Done: its card put away where it is up, said in the feed; a card still up asks again; then the kind's after. */
+  /**
+   * Done: its card put away where it is up, said in the feed; a card still up asks again; then the kind's
+   * after, of the card that was up for it (opened again on the same thing, maybe from elsewhere: its own
+   * follow-up), else of the act's.
+   */
   async #done(busy: S | null, here: boolean): Promise<void> {
     this.#busy = null;
+    const of = here ? (this.#card?.subject ?? busy) : busy;
     if (here) {
       this.#letGo();
       sfx.close();
@@ -315,7 +320,7 @@ export class Offer<S, A, D, R> {
     if (busy !== null) feed(this.#kind.done(busy), "gold");
     this.#redraw();
     this.#forget();
-    await this.#kind.after(busy, here);
+    await this.#kind.after(of, here);
   }
 
   /** Not done: Leaf's words under its card's buttons where it is up, else in the feed; the card up asked again. */

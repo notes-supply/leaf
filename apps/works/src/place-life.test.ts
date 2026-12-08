@@ -310,6 +310,17 @@ describe("a place's card on the map", () => {
     offered.taken?.();
     expect(cardWords()).toContain("Your outpost");
     expect(cardWords()).not.toContain("Outpost offer");
+    // Taken again, but another place's card opened meanwhile (while Leaf's yard was read again): that one stays.
+    S.home = create({ seed: 6, tier: 8 });
+    close();
+    showPlace(me.region, free, BOX, () => []);
+    placeCard(me.region.layout, free, me)
+      .actions?.find((a) => a.label === "Outpost offer")
+      ?.on(document.createElement("button"));
+    expect(typeof offered.taken).toBe("function");
+    showPlace(me.region, capital, BOX, () => []);
+    offered.taken?.();
+    expect(placeShown()).toEqual(capital);
     S.home = was;
     placeHooks.now = (place) => place;
   });

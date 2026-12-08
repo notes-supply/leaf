@@ -233,6 +233,23 @@ describe("a take done", () => {
     await Bun.sleep(5);
     expect([o.phase, shownAgain]).toEqual(["none", [91]]);
   });
+
+  test("taken from its sign, then its card opened again from the map: what follows is the map card's", async () => {
+    const l = heldLeaf();
+    const o = new OutpostOffer(l.leaf);
+    const shownAgain: string[] = [];
+    // From the sign: nothing to follow.
+    o.open(A, A.townNumber, null);
+    l.choices.shift()?.give(chosen(1));
+    await settle();
+    pressTake();
+    // The same site's offer from the map while the take waits: its own card, with the map's follow-up.
+    o.open(A, A.townNumber, () => void shownAgain.push("map"));
+    l.choices.shift()?.give(chosen(1));
+    l.takes.shift()?.give(taken(91));
+    await Bun.sleep(5);
+    expect([o.phase, shownAgain]).toEqual(["none", ["map"]]);
+  });
 });
 
 describe("every ask belongs to its card", () => {

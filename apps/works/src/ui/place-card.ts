@@ -97,6 +97,8 @@ const held: {
   marked: string;
   names: ReadonlyMap<number, string> | null;
   told: boolean;
+  /** How many places' cards have been shown: one shown since a card's own follow-up was made outranks it. */
+  shows: number;
 } = {
   place: null,
   region: null,
@@ -109,6 +111,7 @@ const held: {
   marked: "",
   names: null,
   told: false,
+  shows: 0,
 };
 
 /** A thing's name as the rules say it. */
@@ -320,8 +323,10 @@ function offerOf(plan: Plan, place: Extract<MapPlace, { is: "site" }>): Action |
  * no place on the screen.
  */
 function backAsYours(place: MapPlace): (() => void) | null {
-  const [region, at, clear] = [held.region, held.at, held.keep.clear ?? coverBoxes];
-  return region === null || at === null ? null : () => void showPlace(region, placeHooks.now(place), at, clear);
+  const [region, at, clear, shown] = [held.region, held.at, held.keep.clear ?? coverBoxes, held.shows];
+  if (region === null || at === null) return null;
+  // Another place's card opened since (while Leaf's yard was read again): that one stays.
+  return () => void (held.shows === shown && showPlace(region, placeHooks.now(place), at, clear));
 }
 
 /** What a place's card says, read from the plan: its name, what it is, and its buttons (going there with `o`, you out in the country). */
@@ -402,6 +407,7 @@ export function showPlace(
     return false;
   }
   tell();
+  held.shows++;
   const keep: Keep = { clear, foot: true, placed: (at, sheet) => void (held.card = { at, sheet }) };
   Object.assign(held, {
     place,
