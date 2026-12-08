@@ -255,6 +255,7 @@ export {
   type Placed,
   playPath,
   type Refused,
+  type Running,
   SLOT,
   type Standing,
   visitPath,

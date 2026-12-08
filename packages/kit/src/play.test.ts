@@ -3,6 +3,7 @@ import { afterEach, describe, expect, jest, test } from "bun:test";
 import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts";
 
 import { gameContract } from "../../../contracts/game.ts";
+import { CATCHING_EVERY, type CatchingUp } from "./catching.ts";
 import { isRecord } from "./net.ts";
 import {
   type Answer,
@@ -146,6 +147,29 @@ describe("opening a game on Leaf", () => {
     // Asked one after another, each is answered in turn.
     const troubles = await Promise.all(cases.map(() => openPlay("raid", COUNTER, { player: "p" })));
     expect(troubles).toEqual(cases.map(([, trouble]) => ({ trouble })));
+  });
+
+  test("a state Leaf is still bringing up to date is asked for again every two seconds, the page told how far along, never a trouble", async () => {
+    expect(CATCHING_EVERY).toBe(2000);
+    const { routes } = counterLeaf(7);
+    // Leaf's own answer for a yard still catching up (`contracts/game/play-works.json`), and two more further along, then the state.
+    const catching = contract("GET /v1/game/play/{game}, catching up");
+    if (!isRecord(catching) || !isRecord(catching.catchingUp))
+      throw new Error("the contract has no answer catching up");
+    const said = catching.catchingUp;
+    const further = (by: number) => ({ ...catching, catchingUp: { ...said, done: Number(said.done) + by, ahead: 0 } });
+    const answers: Reply[] = [catching, further(1), further(2)].map((body) => ({ status: 202, body }));
+    world = standin({ "GET /v1/game/play/raid": () => answers.shift() ?? routes["GET /v1/game/play/raid"]() });
+    const told: CatchingUp[] = [];
+    const play = await openPlay<Count, Add, string>("raid", COUNTER, {
+      player: "p",
+      catching: (one) => told.push(one),
+      catchingEvery: 1,
+    });
+    expect("trouble" in play ? play.trouble : play.state).toEqual({ n: 7 });
+    expect(told.map((one) => one.done - Number(said.done))).toEqual([0, 1, 2]);
+    expect(world.sent).toHaveLength(4);
+    expect(world.reloaded.count).toBe(0);
   });
 
   test("a state Leaf still cannot read once waited for, each second for 30 seconds, is said so, and the page does not load again", async () => {

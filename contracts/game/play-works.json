@@ -203,5 +203,21 @@
         }
       ]
     }
+  },
+  "GET /v1/game/play/{game}, catching up": {
+    "request": {
+      "method": "GET",
+      "path": "/v1/game/play/works"
+    },
+    "status": 202,
+    "body": {
+      "code": "catching_up",
+      "message": "This yard is catching up. Ask again in 2 seconds.",
+      "catchingUp": {
+        "done": 3100,
+        "of": 28800000,
+        "ahead": 0
+      }
+    }
   }
 }

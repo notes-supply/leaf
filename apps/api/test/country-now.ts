@@ -19,6 +19,7 @@ import type { Play } from "../src/play/service.ts";
 import type { PlayStore } from "../src/play/store.ts";
 import { TEND_AFTER } from "../src/play/tending.ts";
 import { alice, type countryLeaves, jsonOf, T0 } from "./country-leaf.ts";
+import { slicesWatched } from "./warm-workers.ts";
 
 /** A test Leaf of the country (`country-leaf.ts`), and what makes one. */
 export type LeafWith = ReturnType<typeof countryLeaves>["leafWith"];
@@ -196,13 +197,12 @@ export function counted(
   const catchup = (real: Catchups | null): Catchups | null =>
     real === null
       ? null
-      : {
-          tend: (...a) =>
-            Effect.andThen(
-              Effect.sync(() => (asked.tends += 1)),
-              real.tend(...a),
-            ),
-        };
+      : slicesWatched(real, (_, slice) =>
+          Effect.andThen(
+            Effect.sync(() => (asked.tends += 1)),
+            slice,
+          ),
+        );
   // While `moving` is on, a page's batch kept just before every keep: the state is never where it was read.
   const play = (real: PlayStore["Service"]): PlayStore["Service"] => ({
     ...real,

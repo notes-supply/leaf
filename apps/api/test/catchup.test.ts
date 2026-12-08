@@ -15,9 +15,9 @@ import { Effect } from "effect";
 import type { Catchups } from "../src/play/catchup.ts";
 import { GAMES } from "../src/play/games.ts";
 import { Play } from "../src/play/service.ts";
-import { TEND_AFTER, type TendAsked } from "../src/play/tending.ts";
+import { type SliceAsked, TEND_AFTER } from "../src/play/tending.ts";
 import { fakeBackend, HOUR, MINUTE, steadyDice, testLeaf } from "./support.ts";
-import { warmCatchups } from "./warm-workers.ts";
+import { slicesWatched, warmCatchups } from "./warm-workers.ts";
 
 /** Sunday 29 November 2026, noon UTC. */
 const T0 = Date.UTC(2026, 10, 29, 12);
@@ -26,6 +26,9 @@ const alice = owner(999);
 
 /** Every yard the tests have: each staged one and each save. */
 const fixtures = (): Yard[] => [...STAGES.map((name) => staged(name)), ...SAVES.map((name) => saved(name))];
+
+/** Slices as long as a whole catch-up: the slices themselves are held in `catchup-slices.test.ts`. */
+const WHOLE = { sliceMs: 600_000 };
 
 /** The one pool of catch-up workers every Leaf here with workers is given, warmed before the tests (`warmCatchups`). */
 const pool: { catchups: Catchups | null; close: () => Promise<void> } = {
@@ -47,7 +50,8 @@ function leafWith(workers: number, catchup?: (real: Catchups | null) => Catchups
     clock,
     fakeBackend().fetcher,
     { databasePath },
-    { dice: steadyDice(7), catchup: () => (catchup === undefined ? given : catchup(given)) },
+    // A catch-up in one slice, as the serving thread does it: the yards here are held to the bit against it, `rev` and all.
+    { dice: steadyDice(7), catchup: () => (catchup === undefined ? given : catchup(given)), pace: WHOLE },
   );
   return { clock, leaf };
 }
@@ -89,32 +93,26 @@ const collect = (leaf: Leaf, player: PlayerId, id: string) =>
  * first until `release`.
  */
 function asking() {
-  const asked: TendAsked[] = [];
+  const asked: SliceAsked[] = [];
   const started: PlayerId[] = [];
   const gate = Promise.withResolvers<void>();
   const first = Promise.withResolvers<void>();
   const catchup = (real: Catchups | null): Catchups | null =>
-    real && {
-      tend: (ask, whose, taken) =>
-        Effect.suspend(() => {
-          asked.push(ask);
-          first.resolve();
-          return asked.length === 1 ? Effect.promise(() => gate.promise) : Effect.void;
-        }).pipe(
-          Effect.andThen(
-            real.tend(ask, whose, () => {
-              started.push(ask.player);
-              taken();
-            }),
-          ),
-        ),
-    };
+    real &&
+    slicesWatched(real, (ask, slice) =>
+      Effect.suspend(() => {
+        asked.push(ask);
+        started.push(ask.player);
+        first.resolve();
+        return asked.length === 1 ? Effect.promise(() => gate.promise) : Effect.void;
+      }).pipe(Effect.andThen(slice)),
+    );
   return { asked, started, catchup, release: () => gate.resolve(), first: first.promise };
 }
 
 /** Workers that fail every catch-up, as one that stops would. */
 const failing = (real: Catchups | null): Catchups | null =>
-  real && { tend: () => Effect.die(new Error("The worker stopped")) };
+  real && slicesWatched(real, () => Effect.die(new Error("The worker stopped")));
 
 /** Whether a promise is still waiting after a moment. */
 const waiting = (promise: Promise<unknown>) =>
@@ -275,21 +273,21 @@ describe("catching the Works up on a worker", () => {
       const leafs: { leaf?: Leaf } = {};
       // Another Leaf writes the yard as this one's worker finishes it.
       const catchup = (real: Catchups | null): Catchups | null =>
-        real && {
-          tend: (ask, whose, started) =>
-            real.tend(ask, whose, started).pipe(
-              Effect.tap(() =>
-                writes.done
-                  ? Effect.void
-                  : Effect.promise(async () => {
-                      writes.done = true;
-                      await leafs.leaf?.query(
-                        (sql) => sql`UPDATE play_state SET rev = rev + 1, state = ${movedText}, due_at = ${T0}`,
-                      );
-                    }),
-              ),
+        real &&
+        slicesWatched(real, (_, slice) =>
+          slice.pipe(
+            Effect.tap(() =>
+              writes.done
+                ? Effect.void
+                : Effect.promise(async () => {
+                    writes.done = true;
+                    await leafs.leaf?.query(
+                      (sql) => sql`UPDATE play_state SET rev = rev + 1, state = ${movedText}, due_at = ${T0}`,
+                    );
+                  }),
             ),
-        };
+          ),
+        );
       const { clock, leaf } = leafWith(workers, catchup);
       leafs.leaf = leaf;
       // oxlint-disable-next-line no-await-in-loop -- one Leaf after the other

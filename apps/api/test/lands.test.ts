@@ -18,8 +18,9 @@ import { GAMES } from "../src/play/games.ts";
 import { LandRecords } from "../src/play/lands.ts";
 import { recent } from "../src/play/recent.ts";
 import { Play } from "../src/play/service.ts";
-import { TEND_AFTER, type TendAsked } from "../src/play/tending.ts";
+import { type SliceAsked, TEND_AFTER } from "../src/play/tending.ts";
 import { fakeBackend, HOUR, type LogLine, MINUTE, steadyDice, testLeaf } from "./support.ts";
+import { slicesWatched } from "./warm-workers.ts";
 
 /** Sunday 6 December 2026, noon UTC. */
 const T0 = Date.UTC(2026, 11, 6, 12);
@@ -45,16 +46,23 @@ afterEach(async () => {
 function leafWith() {
   const clock = { now: T0 };
   const logged: LogLine[] = [];
-  const asked: TendAsked[] = [];
+  const asked: SliceAsked[] = [];
   const catchup = (real: Catchups | null): Catchups | null =>
-    real && {
-      tend: (ask, whose, taken) =>
-        Effect.andThen(
-          Effect.sync(() => asked.push(ask)),
-          real.tend(ask, whose, taken),
-        ),
-    };
-  const leaf = testLeaf(clock, fakeBackend().fetcher, { playWorkers: 1 }, { dice: steadyDice(7), logged, catchup });
+    real &&
+    slicesWatched(real, (ask, slice) =>
+      Effect.andThen(
+        Effect.sync(() => asked.push(ask)),
+        slice,
+      ),
+    );
+  // A catch-up in one slice, so that the worker is asked once.
+  const pace = { sliceMs: 600_000 };
+  const leaf = testLeaf(
+    clock,
+    fakeBackend().fetcher,
+    { playWorkers: 1 },
+    { dice: steadyDice(7), logged, catchup, pace },
+  );
   leaves.push(leaf);
   return { clock, leaf, logged, asked };
 }

@@ -40,6 +40,7 @@ import { Live, LiveMeter, LiveTuning, type TickTimes } from "../src/live/live.ts
 import { LivePlayers } from "../src/live/players.ts";
 import { Watchers } from "../src/live/watchers.ts";
 import { MetricsListener, metricsText, RuntimeMetrics } from "../src/metrics.ts";
+import { CATCHUP_PACE, CatchupPace } from "../src/play/catching.ts";
 import { type Catchups, catchupsOf, CatchupWorkers } from "../src/play/catchup.ts";
 import { GAMES } from "../src/play/games.ts";
 import { type JobTimes, Play, PlayMeter } from "../src/play/service.ts";
@@ -133,6 +134,8 @@ export interface Fakes {
   readonly playing?: (real: Play["Service"]) => Play["Service"];
   /** Steps in between the play service and its catch-up workers (none unless the settings ask for some), the same way. */
   readonly catchup?: (real: Catchups | null) => Catchups | null;
+  /** The catch-ups' pace (`CatchupPace`): a slice's length, how long a read waits before it is told, how long a page counts as waiting. */
+  readonly pace?: Partial<CatchupPace>;
   /**
    * What works the country's plan out while the country is open (`countryPlanOf`). Without it
    * nothing is ever worked out: a test of the country's room has no thread baking the plan.
@@ -314,6 +317,13 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
       ),
     ),
     Layer.provide(catchupsOf(configured.playWorkers)),
+    Layer.provide(
+      Layer.succeed(CatchupPace)({
+        sliceMs: fakes.pace?.sliceMs ?? CATCHUP_PACE.sliceMs,
+        answerMs: fakes.pace?.answerMs ?? CATCHUP_PACE.answerMs,
+        waitingMs: fakes.pace?.waitingMs ?? CATCHUP_PACE.waitingMs,
+      }),
+    ),
   );
   const layer = Layer.merge(
     Layer.mergeAll(

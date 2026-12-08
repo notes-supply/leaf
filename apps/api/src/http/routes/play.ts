@@ -1,11 +1,12 @@
 import { parsePlayerId } from "@sequoia-leaf/core";
 import { Clock, Effect, Option } from "effect";
-import { HttpApiBuilder } from "effect/http-api";
+import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
 
 import { Visits } from "../../activity/visits.ts";
 import { CurrentIdentity, LeafApi } from "../../api/api.ts";
 import { Invalid, Missing, Moved, SlowDown } from "../../api/errors.ts";
 import { PlayerNames } from "../../game/names.ts";
+import type { Behind } from "../../play/catching.ts";
 import type { Played } from "../../play/games.ts";
 import { type Opening, Play, type Shown } from "../../play/service.ts";
 import { PlayStore } from "../../play/store.ts";
@@ -32,6 +33,20 @@ const shownOf = (shown: Shown, played: Played) => ({
   rules: played.rules,
   on: shown.on,
 });
+
+/** How long a page waits before it asks again for a state catching up, in seconds. */
+const ASK_AGAIN = 2;
+
+/** A read of a state still catching up (`Behind`): how far along it is, and when to ask again. */
+const catchingUp = ({ done, of, ahead }: Behind) =>
+  HttpApiSchema.withHeaders({
+    body: {
+      code: "catching_up" as const,
+      message: `This yard is catching up. Ask again in ${ASK_AGAIN} seconds.`,
+      catchingUp: { done, of, ahead },
+    },
+    headers: { "retry-after": String(ASK_AGAIN) },
+  });
 
 /**
  * A batch from a page playing by other rules than Leaf's, answered as a read is: none of it done,
@@ -68,11 +83,11 @@ export const GamePlayHandlers = HttpApiBuilder.group(LeafApi, "gamePlay", (handl
             const identity = yield* CurrentIdentity;
             // A page whose copy turned out not to be Leaf's says at which tick as it asks for the state.
             const differs = /^\d{1,13}$/.test(query.differs ?? "") ? Number(query.differs) : undefined;
-            const shown = yield* play.open(playingOf(identity), played, differs);
+            const shown = yield* play.read(playingOf(identity), played, differs);
             if (shown.status === "unreadable") {
               return yield* unreadable;
             }
-            return shownOf(shown, played);
+            return shown.status === "catching" ? catchingUp(shown) : shownOf(shown, played);
           }),
         )
         // Commands, done in order in one transaction. A command whose id was seen before answers as
@@ -162,7 +177,7 @@ export const GamePlayHandlers = HttpApiBuilder.group(LeafApi, "gamePlay", (handl
                 message: "Visits are coming faster than Leaf takes them. Ask again in a moment",
               });
             }
-            return shownOf(shown, played);
+            return shown.status === "catching" ? catchingUp(shown) : shownOf(shown, played);
           }),
         )
     );

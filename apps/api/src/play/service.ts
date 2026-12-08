@@ -9,7 +9,7 @@ import {
   MOST_FLUSHED,
   type PlayerId,
 } from "@sequoia-leaf/core";
-import { Cause, Clock, Context, Deferred, Effect, Exit, Fiber, Layer, Metric, Option, Schema } from "effect";
+import { Cause, Clock, Context, Deferred, Effect, Exit, Fiber, Layer, Option, Schema } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { SqlClient } from "effect/sql";
 
@@ -19,7 +19,8 @@ import { Ledger } from "../ledger/store.ts";
 import { Watchers } from "../live/watchers.ts";
 import { playOutcome } from "../metrics.ts";
 import { budget } from "./budget.ts";
-import { catchupDropped, CatchupWorkers } from "./catchup.ts";
+import { type Behind, catchingUp, CatchupPace, readingOf } from "./catching.ts";
+import { CatchupWorkers } from "./catchup.ts";
 import { type Change, type ChangeAnswer, changing, fromLine } from "./change.ts";
 import { type CoinEntry, coinKey, Coins, payable } from "./coins.ts";
 import { Copies } from "./copies.ts";
@@ -28,24 +29,20 @@ import { type Keeping, keptPieces } from "./kept.ts";
 import { LandRecords } from "./lands.ts";
 import {
   type Copy,
-  failedAway,
   type Job,
   jobTimes,
   keyOf,
   type Kind,
   type Lane,
   measured,
-  onWorkers,
   PlayMeter,
   storedCopy,
-  weighed,
-  whose,
 } from "./lanes.ts";
 import { moved, type Named, playsOn, sharedKey } from "./on.ts";
 import { PlayPace } from "./pace.ts";
 import { PlayStore, type StoredAt } from "./store.ts";
-import { left, rests, type TendAsked } from "./tending.ts";
-import { type Lost, NOTHING_DONE, sum, type Taken, writer } from "./write.ts";
+import { left, rests } from "./tending.ts";
+import { type Lost, sum, type Taken, writer } from "./write.ts";
 
 /** How many players' differences logged are kept before those filled up again are let go. */
 const ALLOWANCES_KEPT = 1000;
@@ -221,6 +218,9 @@ function sentOf(played: Played, commands: readonly unknown[]): readonly Sent[] |
  * states that is due one (`due_at`: `TEND_AFTER` after it was written, never while it stands
  * still), and of a game that writes postcards made due by hand (a state stored before its postcard
  * was), but those with one in line, and waits for none; each reads nothing until its first turn.
+ * A game the catch-up workers tend is caught up there a slice at a time, each slice kept as it is
+ * done (`catching.ts`); a page that reads a state still catching up is told how far along it is once
+ * it has waited a while (`read`, and `visit`), and asks again.
  */
 export class Play extends Context.Service<
   Play,
@@ -232,13 +232,21 @@ export class Play extends Context.Service<
      */
     readonly open: (playing: Playing, played: Played, differs?: number) => Effect.Effect<Opening>;
     /**
+     * `open`, for a page that reads its state: told how far along the catch-up it waits on is
+     * (`Behind`) once it has waited a while (`catching.ts`), for it to ask again.
+     */
+    readonly read: (playing: Playing, played: Played, differs?: number) => Effect.Effect<Opening | Behind>;
+    /**
      * Does a batch of commands, as they came off the wire, from a page that says what it plays on
      * (`named`): none of it where that is not what the state stands on now (`playsOn`). Leaf's own
      * batches (the staff's) say nothing, and are done to the state as it stands.
      */
     readonly send: (playing: Playing, played: Played, commands: readonly unknown[], on?: Named) => Effect.Effect<Batch>;
-    /** Another player's state in a game, as a visitor (`caller`) is given it. Takes one of the caller's batches. */
-    readonly visit: (player: PlayerId, played: Played, caller: Playing) => Effect.Effect<Visiting>;
+    /**
+     * Another player's state in a game, as a visitor (`caller`) is given it, or how far along the
+     * catch-up it waits on is (`Behind`, as `read`). Takes one of the caller's batches.
+     */
+    readonly visit: (player: PlayerId, played: Played, caller: Playing) => Effect.Effect<Visiting | Behind>;
     /** Puts a tend in the line of each of these games' states due one, and is done; what it gives back waits for them. */
     readonly tend: (games: readonly Played[]) => Effect.Effect<Effect.Effect<void>>;
     /** A change from outside the game's commands, as a job of its own in the state's lane (`change.ts`). */
@@ -261,6 +269,7 @@ export class Play extends Context.Service<
       const watchers = yield* Watchers;
       const meter = yield* PlayMeter;
       const catchups = yield* CatchupWorkers;
+      const catchupPace = yield* CatchupPace;
       const write = writer({ sql, store, coins, ledger, kept });
       const scope = yield* Effect.scope;
       const dice = random.intBetween(0, 0xffffffff);
@@ -289,9 +298,9 @@ export class Play extends Context.Service<
         Effect.gen(function* () {
           const { lane, at } = job;
           const { player, played } = lane;
-          const storedAt = yield* inSqlite(job, store.storedAt(player, played.id));
-          // A state a player's job finds due a tend is brought on on a worker first, as its copy (`away`).
-          yield* away(job, storedAt);
+          const seen = yield* inSqlite(job, store.storedAt(player, played.id));
+          // A state a player's job finds due a tend is brought on on a worker first (`away`): what its slices kept, and its copy.
+          const storedAt = yield* afterAway(job, seen);
           // While the stored `rev` is the copy's own, the copy is the state; its postcard is taken as stored (`Held.stored`).
           if (Option.isSome(storedAt) && lane.copy?.rev === storedAt.value.rev) {
             lane.copy.held.stored(storedAt.value.postcard);
@@ -332,70 +341,21 @@ export class Play extends Context.Service<
           for (let more = true; more;) more = yield* slice(job, (time) => copy.held.run(ctx, time, command));
         });
 
+      const now = () => clock.currentTimeMillisUnsafe();
+      /** Brings the stored state on on the catch-up workers, a slice at a time (`catching.ts`). */
+      const away = catchingUp({ catchups, store, lands, coins, write, inSqlite, coded, nanos, now, pace: catchupPace });
       /**
-       * Brings the stored state on to the job's moment on a catch-up worker (`tendOf`), as the slices
-       * here would: for Leaf's own tend, and for a player's job that has `seen` it stored due one, with
-       * no copy of it in its lane (a tend's own look, falling back to the slices, has tried already). A tend whose line is empty
-       * behind it keeps what the worker made, over the `rev` it read, as it would keep its copy; for
-       * anything else, what the worker made is the lane's copy, not yet kept, for the line's next
-       * write to keep. Says whether that was done (or the state needed nothing, or rests); false
-       * leaves it to the job here: no workers, a game they do not tend (`onWorkers`), nothing stored
-       * or due, a state that does not read (one naming a land record Leaf does not have among them),
-       * or a worker that failed. A worker's result kept over a `rev` moved on is dropped (`Lost`).
+       * Where the state is stored once `away` has brought it on: read again where its slices wrote it
+       * (the lane's copy, if any, is of the `rev` they left), and as it was seen where they did not.
        */
-      const away = (job: Job, seen?: Option.Option<StoredAt>) =>
-        Effect.gen(function* () {
-          const { lane } = job;
-          const { player, played } = lane;
-          const theirs = seen !== undefined;
-          if (catchups === null || !onWorkers(played)) return false;
-          // A player's job asks only for a state stored due, and none its lane holds a copy of, which may be further on.
-          const due = Option.exists(
-            seen ?? Option.none(),
-            (at) => at.dueAt !== null && at.dueAt <= job.at && at.rev !== lane.copy?.rev,
-          );
-          if (theirs && (job.kind === "tend" || !due)) return false;
-          const found = yield* inSqlite(job, store.read(player, played.id));
-          if (Option.isNone(found)) return false;
-          const { rev, state: text, guest, born, dueAt, placed, postcard } = found.value;
-          const named = yield* inSqlite(job, lands.named(played.needs(text)));
-          if ("missing" in named) return false;
-          const { awards } = yield* store.given(player, false, job.at);
-          const room = yield* coins.room(player, job.at);
-          const question: TendAsked = {
-            game: played.id,
-            player,
-            guest,
-            text,
-            postcard,
-            due: dueAt !== null,
-            at: job.at,
-            awards,
-            room,
-            records: Object.fromEntries(named.records),
-          };
-          const timed = { asked: nanos(), began: nanos() };
-          const started = () => void (job.waited += (timed.began = nanos()) - timed.asked);
-          const tended = yield* Effect.exit(catchups.tend(question, () => weighed(whose({ job })), started));
-          job.simulated += nanos() - timed.began;
-          if (Exit.isFailure(tended)) return yield* failedAway(job, tended.cause);
-          const { value } = tended;
-          if (value.status === "rests") yield* inSqlite(job, store.rest(player, played.id, rev, true));
-          if (value.status !== "kept") return value.status !== "unreadable";
-          if (!theirs && lane.jobs.length === 1) {
-            const writing = { player, played, rev, made: text, stood: value.stood, guest, at: job.at, left: value };
-            yield* inSqlite(job, write({ ...writing, done: NOTHING_DONE })).pipe(
-              Effect.tapError(() => Metric.update(catchupDropped({ game: played.id }), 1)),
-            );
-            // Its copy, if any, is of the `rev` before.
-            lane.copy = undefined;
-            return true;
-          }
-          const held = coded(job, () => played.read(value.text, postcard, named));
-          if (held !== null)
-            lane.copy = { rev, text, guest, born, placed, at: job.at, held, unsaved: true, stood: value.stood };
-          return held !== null;
-        });
+      const afterAway = (job: Job, seen: Option.Option<StoredAt>) =>
+        Effect.flatMap(away(job, seen), (went) =>
+          went && job.lane.copy?.rev !== Option.getOrUndefined(seen)?.rev
+            ? inSqlite(job, store.storedAt(job.lane.player, job.lane.played.id))
+            : Effect.succeed(seen),
+        );
+      // A page's read, told how far along a catch-up is once it would wait too long (`catching.ts`).
+      const reading = readingOf(lanes, catchups, catchupPace, now);
 
       /** The lane's copy (`copyOf`) brought to the job's moment (`runOn`), with what its owner has won; or none. */
       const brought = (job: Job, maker: Playing | null) =>
@@ -576,7 +536,15 @@ export class Play extends Context.Service<
         Effect.gen(function* () {
           const key = keyOf(player, played);
           const idle = lanes.get(key);
-          const lane = idle ?? { key, player, played, jobs: [], copy: copies.take(key) };
+          const lane = idle ?? {
+            key,
+            player,
+            played,
+            jobs: [],
+            copy: copies.take(key),
+            wanted: -Infinity,
+            catching: undefined,
+          };
           const done = Deferred.makeUnsafe<A>();
           shared?.answers.set(shared.key, done);
           const unshare = () => void shared?.answers.delete(shared.key);
@@ -652,34 +620,37 @@ export class Play extends Context.Service<
         coded,
         tell: told,
       };
-      return Play.of({
-        open: (playing, played, differs) =>
-          ask("open", playing.playerId, played, (job) =>
-            Effect.gen(function* () {
-              const got = yield* brought(job, playing);
-              if (!got) return (): Opening => ({ status: "unreadable" });
-              const room = yield* coins.room(playing.playerId, job.at);
-              const ctx = (seed: number): Ctx => ctxOf(playing, job.at, seed, room, got.given);
-              const seed = yield* dice;
-              const purse = yield* coins.balances(playing.playerId);
-              return (): Opening => {
-                const view = got.copy.held.open(ctx(seed)).view(ctx(0));
-                // A new state not yet stored, a batch behind it in the line, is one nothing has been done to.
-                return { status: "open", rev: got.copy.rev ?? 0, now: job.at, view, purse, on: playsOn(got.copy) };
-              };
-            }),
-          ).pipe(
-            Effect.ensuring(
-              Effect.suspend(() =>
-                differs === undefined ||
-                !differed.take(keyOf(playing.playerId, played), clock.currentTimeMillisUnsafe(), [1])
-                  ? Effect.void
-                  : Effect.logWarning(`A page's copy of the ${played.id} state was not Leaf's`).pipe(
-                      Effect.annotateLogs({ player: playing.playerId, game: played.id, tick: differs }),
-                    ),
-              ),
+      /** The player's state opened for them (`Play.open`). */
+      const opening = (playing: Playing, played: Played, differs?: number) =>
+        ask("open", playing.playerId, played, (job) =>
+          Effect.gen(function* () {
+            const got = yield* brought(job, playing);
+            if (!got) return (): Opening => ({ status: "unreadable" });
+            const room = yield* coins.room(playing.playerId, job.at);
+            const ctx = (seed: number): Ctx => ctxOf(playing, job.at, seed, room, got.given);
+            const seed = yield* dice;
+            const purse = yield* coins.balances(playing.playerId);
+            return (): Opening => {
+              const view = got.copy.held.open(ctx(seed)).view(ctx(0));
+              // A new state not yet stored, a batch behind it in the line, is one nothing has been done to.
+              return { status: "open", rev: got.copy.rev ?? 0, now: job.at, view, purse, on: playsOn(got.copy) };
+            };
+          }),
+        ).pipe(
+          Effect.ensuring(
+            Effect.suspend(() =>
+              differs === undefined ||
+              !differed.take(keyOf(playing.playerId, played), clock.currentTimeMillisUnsafe(), [1])
+                ? Effect.void
+                : Effect.logWarning(`A page's copy of the ${played.id} state was not Leaf's`).pipe(
+                    Effect.annotateLogs({ player: playing.playerId, game: played.id, tick: differs }),
+                  ),
             ),
           ),
+        );
+      return Play.of({
+        open: opening,
+        read: (playing, played, differs) => reading(keyOf(playing.playerId, played), opening(playing, played, differs)),
         send: (playing, played, commands, named) =>
           Effect.gen(function* () {
             const sent = sentOf(played, commands);
@@ -729,20 +700,30 @@ export class Play extends Context.Service<
             if (!pace.take(caller.playerId, yield* Clock.currentTimeMillis, [1, 0])) {
               return { status: "slow" } satisfies Visiting;
             }
-            return yield* ask("visit", player, played, (job) =>
-              Effect.gen(function* () {
-                const got = yield* brought(job, null);
-                if (!got) return (): Visiting => ({ status: got === null ? "unreadable" : "nothing" });
-                // Nothing is earned by a visit: the call may pay none.
-                const ctx = (seed: number): Ctx => ctxOf(caller, job.at, seed, 0, got.given);
-                const seed = yield* dice;
-                const purse = yield* coins.balances(caller.playerId);
-                return (): Visiting => {
-                  const { visit } = got.copy.held.open(ctx(seed));
-                  if (visit === null) return { status: "nothing" };
-                  return { status: "open", rev: got.copy.rev ?? 0, now: job.at, view: visit(ctx(0)), purse, on: null };
-                };
-              }),
+            return yield* reading(
+              keyOf(player, played),
+              ask("visit", player, played, (job) =>
+                Effect.gen(function* () {
+                  const got = yield* brought(job, null);
+                  if (!got) return (): Visiting => ({ status: got === null ? "unreadable" : "nothing" });
+                  // Nothing is earned by a visit: the call may pay none.
+                  const ctx = (seed: number): Ctx => ctxOf(caller, job.at, seed, 0, got.given);
+                  const seed = yield* dice;
+                  const purse = yield* coins.balances(caller.playerId);
+                  return (): Visiting => {
+                    const { visit } = got.copy.held.open(ctx(seed));
+                    if (visit === null) return { status: "nothing" };
+                    return {
+                      status: "open",
+                      rev: got.copy.rev ?? 0,
+                      now: job.at,
+                      view: visit(ctx(0)),
+                      purse,
+                      on: null,
+                    };
+                  };
+                }),
+              ),
             );
           }),
         change: (playing, played, change) =>

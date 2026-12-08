@@ -13,6 +13,7 @@ import {
   type Meeting,
   newerThan,
   type PlayerId,
+  type Running,
   type Standing,
   type ToClient,
   visitRoom,
@@ -111,6 +112,8 @@ export interface Held {
   readonly standing: () => Standing | null;
   /** The land it stands on (`PlayedWith.stands`): its id, or null for none in particular. */
   readonly stands: () => string | null;
+  /** How far it has run toward `now` (`Game.running`); null for a game that does not say. */
+  readonly running: (now: number) => Running | null;
 }
 
 /** A game as the play service handles it: in stored text and JSON, whatever the game's own types. */
@@ -345,6 +348,7 @@ export function played<State, Command, View, Note, Short, Rec>(
       },
       standing: opened.standing,
       stands: () => rest.stands?.(current()) ?? null,
+      running: (now) => game.running?.(current(), now) ?? null,
     };
   };
   return {

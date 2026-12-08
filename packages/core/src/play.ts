@@ -159,6 +159,12 @@ export interface Placed extends Standing {
   readonly place: number;
 }
 
+/** How far a state that tends itself has run (`Game.running`): the moment it stands at, and the moment it would run to before it stands still. */
+export interface Running {
+  readonly at: number;
+  readonly until: number;
+}
+
 /** A command that may not be done, with a code, as API errors have. Nothing changed. */
 export interface Refused {
   readonly refused: string;
@@ -183,6 +189,13 @@ export interface Game<State, Command, View, Note, Short = never, Rec = never> {
    * and before each command, so that neither `advance` nor `apply` has any running on left to do.
    */
   tend?(state: State, ctx: Ctx, more: () => boolean, command?: Command): boolean;
+  /**
+   * For a game that tends its states: how far the state has run, as two moments of Leaf's clock.
+   * `at` is the moment it stands at (a tend toward `at` leaves it where it is), and `until` is the
+   * moment it would run to toward `now` before it stands still. Leaf uses this to tell a page that
+   * waits on a long catch-up how far along it is. A game without it says nothing of that.
+   */
+  running?(state: State, now: number): Running;
   /**
    * Does one command, or refuses it. Refused, the state is as running on to the command alone
    * leaves it: time only goes forward.
