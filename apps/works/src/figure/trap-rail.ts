@@ -1,0 +1,88 @@
+/**
+ * The pony trap on its way's line, driven by itself (`trap.ts`, `#rails`): the line with its corners
+ * rounded on arcs the trap can drive at the pace it has there, each kept clear of what stands by it
+ * (`Course.rounded`), where it is along that line, and which way to head, on it or back onto it.
+ */
+import type { Place, Solid } from "@sequoia-leaf/factory";
+
+import type { Course, Rounding } from "./course.ts";
+import { DRIVE } from "./feel.ts";
+import { TRAP_ROOM } from "./trap-way.ts";
+
+/**
+ * How far a corner of its way may be rounded, driven by itself, in pixels: its pace into a sharp corner
+ * (`Course.bendPace`) is the pace of the arc round it within this of its point, a right angle at 116 px/s
+ * and a hairpin at a crawl, so that it pulls up and turns round there, never loops round it. Three quarters
+ * of a lane's half-breadth: it keeps to the ground a lane is laid on.
+ */
+export const CUT = 12;
+
+/**
+ * How the trap's way's corners are rounded for it to drive (`Course.rounded`): on its widest circle, or on
+ * the arc within `CUT` of the corner's point, whichever is tighter, keeping `TRAP_ROOM` from what is solid;
+ * a hairpin, or a corner it could round only tighter than `least`, kept as a point, to stand and turn at.
+ */
+export function trapRounding(solid: Solid, least: number): Rounding {
+  return { radius: trapRadius, least, solid, room: TRAP_ROOM };
+}
+const trapRadius = (turn: number): number =>
+  turn >= DRIVE.back ? 0 : Math.min(DRIVE.circle, CUT / (1 / Math.cos(turn / 2) - 1));
+
+/**
+ * Off its way's line (set down beside it, or rolled on past where its way was planned from), driven by
+ * itself, the trap heads back onto the line a little ahead: within `HOLD` pixels of a line that bends no
+ * tighter than its circle at its pace, a chord's sagitta on (√(8·r·HOLD)).
+ */
+const HOLD = 2;
+export const aimAhead = (pace: number): number =>
+  Math.max(12, Math.sqrt(8 * Math.min(pace / DRIVE.turn, DRIVE.circle) * HOLD));
+
+/** Where the trap is along its way's line (`Course`, `of`) while it is on it. */
+export interface Rail {
+  readonly of: Course;
+  at: number;
+}
+
+/** Where a trap at `p` is along its way's line: as it was while on that line, or where it comes onto it (within a pixel); null while off it. */
+export function railOn(rail: Rail | null, course: Course, p: Place): Rail | null {
+  if (rail?.of === course) return rail;
+  const w = course.where(p);
+  return w.off < 1 ? { of: course, at: w.along } : null;
+}
+
+/**
+ * Which way a trap at `p` is asked to head along its course, and how far off the point it heads for is: on
+ * its line (`rail`), the way that line goes on from there (rounded, `how`); off it, toward a point of the line
+ * `ahead` on from the nearest, to come back onto it.
+ */
+export function headingOf(
+  course: Course,
+  rail: Rail | null,
+  p: Place,
+  ahead: number,
+  how: Rounding,
+): { readonly angle: number; readonly aim: number } {
+  const [from, to] =
+    rail === null
+      ? [p, course.rounded(course.where(p).along + ahead, how)]
+      : [course.rounded(rail.at, how), course.rounded(rail.at + 0.5, how)];
+  return { angle: Math.atan2(to.y - from.y, to.x - from.x), aim: Math.hypot(to.x - p.x, to.y - p.y) };
+}
+
+/**
+ * How a trap at `p` is getting on along its course (`Course.where`), on its line (`rail`): how far along it
+ * is, and which way that line runs coming there (at a corner kept as a point, the way it came, until it
+ * turns); how far off the course's own line, by its rounding.
+ */
+export function onRailOf(
+  course: Course,
+  rail: Rail | null,
+  p: Place,
+  how: Rounding,
+): { readonly along: number; readonly off: number; readonly runs: number } {
+  const w = course.where(p);
+  if (rail === null) return w;
+  const back = Math.min(0.5, rail.at);
+  const [a, b] = [course.rounded(rail.at - back, how), course.rounded(rail.at + 0.5 - back, how)];
+  return { along: rail.at, off: w.off, runs: Math.atan2(b.y - a.y, b.x - a.x) };
+}

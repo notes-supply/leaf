@@ -319,11 +319,13 @@ export class Abroad {
     // search for a lane could come (`ANY_LANE_MOST`), so as near as the way straight there comes.
     if (road === null) return near === null ? null : { plan: near, stops: [to] };
     const plan = yield* trapWayTo(solid, land, from, road.stops, TO_LANES_MOST);
-    // Through to a stop, cut for its length, or as near as a search came that is nearer the first stop (a far
-    // run across the country to the lanes, round what stands in it): driven, and planned on from its end.
+    // Through to a stop, cut for its length, or, further than any lane or road reaches, as near as a search came
+    // that is nearer the first stop (a far run across the country to the lanes, round what stands in it): driven,
+    // and planned on from its end. Nearer the lanes, a way not through to them is the nearest lane's (below).
     const first = road.stops[0] ?? to;
     const nearer = (p: Place): number => Math.hypot(first.x - p.x, first.y - p.y);
-    const gets = plan !== null && (plan.reached > 0 || plan.cut || nearer(plan.course.end) < nearer(from) - 16);
+    const gets =
+      plan !== null && (plan.reached > 0 || plan.cut || (road.far && nearer(plan.course.end) < nearer(from) - 16));
     if (plan !== null && gets) return { plan, stops: road.stops, short: road.short };
     // Not through to where the lanes come nearest (a fence, a wood): the nearest of them it can reach, and on from there.
     const round = yield* this.#byNearestLane(from, to, road.stops[0] ?? to);

@@ -10,16 +10,48 @@
  * is not clear from where the mover is, it heads for the first point of the way far enough off that
  * can be seen.
  */
-import type { Place } from "@sequoia-leaf/factory";
+import { blocked, type Place, type Solid } from "@sequoia-leaf/factory";
 
 /** How far ahead of where it has come the mover's nearest point of the way is looked for, in pixels: a walker's (`Course.reach`). */
 const REACH = 24;
 
 const far = (a: Place, b: Place): number => Math.hypot(b.x - a.x, b.y - a.y);
+/** The way from `a` to `b`, one pixel long (none where they are one place). */
+const unit = (a: Place, b: Place): Place => {
+  const d = far(a, b);
+  return d < 1e-9 ? { x: 0, y: 0 } : { x: (b.x - a.x) / d, y: (b.y - a.y) / d };
+};
 /** The nearest point along the way ahead the aim comes down to (`aim`), in pixels, where none further can be seen. */
 const AIM_LEAST = 8;
 /** Pixels of the way a bend is judged over (`bendPace`): its radius is this over how far it turns. */
 const BEND = 96;
+
+/** A corner of a way rounded (`Course.rounded`): its turn (radians, signed), how far either side of its point the arc begins and ends, its radius, the points either side it was worked out between, and the solid's version it was judged by. */
+interface Round {
+  readonly a: Place;
+  readonly c: Place;
+  readonly turn: number;
+  readonly t: number;
+  readonly r: number;
+  readonly version: number;
+}
+
+/** A turn under this (radians) is driven straight through, rounded or not; at a corner kept as a point that turns more, a mover stands and turns (`sharpAt`). */
+const SHARP = 0.05;
+/** How many straight pieces a rounded corner's arc is judged clear by. */
+const ROUND_PIECES = 4;
+
+/**
+ * How a way's corners are rounded for a mover to be driven along (`Course.rounded`): the radius for a turn
+ * of so many radians (none: the corner kept as a point), the least radius worth rounding on (a tighter
+ * corner is kept as a point, to be turned at where it stands), and the solid each arc keeps `room` from.
+ */
+export interface Rounding {
+  readonly radius: (turn: number) => number;
+  readonly least: number;
+  readonly solid: Solid;
+  readonly room: number;
+}
 
 /** A way as a line to follow: its points from where it set off. */
 export class Course {
@@ -84,6 +116,88 @@ export class Course {
     this.#at.splice(k + 1);
     this.#points.push(p);
     this.#at.push(s);
+  }
+
+  /** The point `s` pixels along the way (its end past it), looked at only. */
+  at(s: number): Place {
+    return this.#pointAt(Math.min(s, this.#long));
+  }
+
+  /** The corners worked out so far (`rounded`), by the point of each. */
+  readonly #rounds = new WeakMap<Place, Round>();
+
+  /**
+   * The point `s` pixels along the way (its end past it) with its corners rounded, looked at only: each
+   * on the arc that meets both its stretches, of the radius `how` gives for how far it turns (none: its
+   * point kept), never further from its point than half of either stretch, and as near its point as it
+   * must be for the arc to keep its room from anything solid (narrowed by halves; under `least`, kept).
+   */
+  rounded(s: number, how: Rounding): Place {
+    const along = Math.max(0, Math.min(s, this.#long));
+    const k = this.#stretchOf(along);
+    for (const v of [k, k + 1]) {
+      const round = this.#roundAt(v, how);
+      const b = this.#points[v];
+      const d = along - (this.#at[v] ?? 0);
+      if (round === null || round.t <= 0 || b === undefined || Math.abs(d) >= round.t) continue;
+      const u = unit(round.a, b);
+      const side = Math.sign(round.turn);
+      const p1 = { x: b.x - u.x * round.t, y: b.y - u.y * round.t };
+      const c = { x: p1.x - u.y * side * round.r, y: p1.y + u.x * side * round.r };
+      const f = (round.turn * (d + round.t)) / (2 * round.t);
+      const [dx, dy, cos, sin] = [p1.x - c.x, p1.y - c.y, Math.cos(f), Math.sin(f)];
+      return { x: c.x + dx * cos - dy * sin, y: c.y + dx * sin + dy * cos };
+    }
+    return this.#pointAt(along);
+  }
+
+  /** The corner at the way's point `v` rounded (`rounded`), worked out once for its two stretches and the solid as it is (`t` 0: its point kept); null at either end. */
+  #roundAt(v: number, how: Rounding): Round | null {
+    const [a, b, c] = [this.#points[v - 1], this.#points[v], this.#points[v + 1]];
+    if (a === undefined || b === undefined || c === undefined) return null;
+    const { solid, room } = how;
+    const kept = this.#rounds.get(b);
+    if (kept !== undefined && kept.a === a && kept.c === c && kept.version === solid.version()) return kept;
+    const [u, w] = [unit(a, b), unit(b, c)];
+    const turn = Math.atan2(u.x * w.y - u.y * w.x, u.x * w.x + u.y * w.y);
+    const tan = Math.tan(Math.abs(turn) / 2);
+    let t = Math.min(how.radius(Math.abs(turn)) * tan, far(a, b) / 2, far(b, c) / 2);
+    for (; t >= how.least * tan && t >= 0.5; t /= 2) if (this.#arcClear(a, b, c, turn, t, solid, room)) break;
+    const round = t >= how.least * tan && t >= 0.5 && tan > 1e-6;
+    const it = { a, c, turn, t: round ? t : 0, r: round ? t / tan : 0, version: solid.version() };
+    this.#rounds.set(b, it);
+    return it;
+  }
+
+  /** How far along the way the first corner after `from`, up to `to`, is that is kept as a point (`rounded`): to be stood at and turned at there; null where none is. */
+  sharpAt(from: number, to: number, how: Rounding): number | null {
+    for (let v = this.#stretchOf(from) + 1; v + 1 < this.#points.length && (this.#at[v] ?? 0) <= to; v++) {
+      const at = this.#at[v] ?? 0;
+      const r = at > from ? this.#roundAt(v, how) : null;
+      if (r !== null && r.t <= 0 && Math.abs(r.turn) >= SHARP) return at;
+    }
+    return null;
+  }
+
+  /** Whether the arc round the corner `b` (between `a` and `c`) beginning `t` before it keeps `room` from anything `solid`. */
+  #arcClear(a: Place, b: Place, c: Place, turn: number, t: number, solid: Solid, room: number): boolean {
+    const [u, w] = [unit(a, b), unit(b, c)];
+    const p1 = { x: b.x - u.x * t, y: b.y - u.y * t };
+    const r = t / Math.tan(Math.abs(turn) / 2);
+    const side = Math.sign(turn);
+    const centre = { x: p1.x - u.y * side * r, y: p1.y + u.x * side * r };
+    let last = p1;
+    for (let k = 1; k <= ROUND_PIECES; k++) {
+      const f = (turn * k) / ROUND_PIECES;
+      const [dx, dy] = [p1.x - centre.x, p1.y - centre.y];
+      const q =
+        k === ROUND_PIECES
+          ? { x: b.x + w.x * t, y: b.y + w.y * t }
+          : { x: centre.x + dx * Math.cos(f) - dy * Math.sin(f), y: centre.y + dx * Math.sin(f) + dy * Math.cos(f) };
+      if (blocked(solid, last.x, last.y, q.x, q.y, room) !== null) return false;
+      last = q;
+    }
+    return true;
   }
 
   /** The point `s` pixels along the way. */
@@ -164,9 +278,25 @@ export class Course {
    * distance, at any pace and up to the way's end: a junction's hairpin is slowed for before it comes,
    * not overshot.
    */
-  bendPace(p: Place, reach: number, arc: (radius: number) => number, brake: number): number {
+  bendPace(
+    p: Place,
+    reach: number,
+    arc: (radius: number) => number,
+    brake: number,
+    cut = Infinity,
+    round?: Rounding,
+  ): number {
     this.#pass(p);
     let most = Number.POSITIVE_INFINITY;
+    // Each corner as it is rounded (`rounded`): the pace of its own arc, from where that arc begins; a corner
+    // that could not be rounded (what stands by it, or a hairpin), at a crawl.
+    const last = round === undefined ? 0 : this.#points.length - 1;
+    for (let v = this.#stretchOf(this.#gone) + 1; v < last && (this.#at[v] ?? 0) <= this.#gone + reach; v++) {
+      const r = round === undefined ? null : this.#roundAt(v, round);
+      if (r === null || Math.abs(r.turn) < SHARP) continue;
+      const pace = arc(r.r);
+      most = Math.min(most, Math.sqrt(pace * pace + 2 * brake * Math.max(0, (this.#at[v] ?? 0) - r.t - this.#gone)));
+    }
     const at = (s: number): Place => this.#pointAt(Math.min(s, this.#long));
     // Judged over lengths set along the way itself, not from where the mover is: a bend is judged alike at every step.
     const step = BEND / 4;
@@ -177,7 +307,8 @@ export class Course {
       const turn = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(b.y - a.y, b.x - a.x);
       const bend = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)));
       if (bend < 0.05) continue;
-      const pace = arc((far(a, b) + far(b, c)) / 2 / bend);
+      // Its radius over the length it is judged by; and, a sharp corner, the arc round it that keeps within `cut` of it.
+      const pace = arc(Math.min((far(a, b) + far(b, c)) / 2 / bend, cut / (1 / Math.cos(bend / 2) - 1)));
       most = Math.min(most, Math.sqrt(pace * pace + 2 * brake * Math.max(0, s - this.#gone)));
     }
     return most;

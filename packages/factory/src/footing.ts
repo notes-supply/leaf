@@ -81,18 +81,21 @@ export function yardSolid(y: Yard): Solid {
 export const kept = (v: number): number => Math.round(v * SUB) / SUB;
 
 /**
- * Why a figure's feet do not fit at a place, or null: a little box round the point must be clear.
- * `foot` is half the box's width and its height: a figure's own, unless more room is asked for.
+ * Why a figure's feet do not fit at a place, or null: a little box round the point must be clear,
+ * looked at its middle and corners. `foot` is half the box's width and its height: a figure's own,
+ * unless more room is asked for; a box wider than feet by more than a pixel is looked at as feet are too,
+ * so it never steps over what feet would meet between its corners (a pony trap's room of 5 has them 5 apart, and a trunk's foot is
+ * four across): whatever a way was judged clear for in more room, feet go along it.
  */
 export function unsound(solid: Solid, x: number, y: number, foot = FOOT): string | null {
-  return (
+  const corners =
     solid.at(x, y) ??
     solid.at(x - foot, y) ??
     solid.at(x + foot, y) ??
     solid.at(x, y - foot) ??
     solid.at(x - foot, y - foot) ??
-    solid.at(x + foot, y - foot)
-  );
+    solid.at(x + foot, y - foot);
+  return corners !== null || foot <= FOOT + 1 ? corners : unsound(solid, x, y, FOOT);
 }
 
 /**

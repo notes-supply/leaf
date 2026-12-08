@@ -447,6 +447,7 @@ class Watch {
       speed: number;
       waiting: boolean;
       turningRound: boolean;
+      turning: boolean;
       knocks: number;
       onWay: OnWay | null;
     },
@@ -479,10 +480,10 @@ class Watch {
     // A turn round where it stands: once, however often its latch lets go and takes hold again within half a second.
     if (t.turningRound && this.#sinceTurning > 30) s.turns++;
     this.#sinceTurning = t.turningRound ? 0 : this.#sinceTurning + 1;
-    // Against its way: moving the other way along it, not pulling up to turn round where it stands.
-    if (t.speed > MOVING && off > (2 * Math.PI) / 3 && !t.turningRound) s.against++;
+    // Against its way: moving the other way along it, not turning where it stands.
+    if (t.speed > MOVING && off > (2 * Math.PI) / 3 && !t.turning) s.against++;
     // Standing: waiting for its way on (the bar says so), or a fault.
-    if (t.speed > 0 || t.turningRound) this.#waiting = 0;
+    if (t.speed > 0 || t.turning) this.#waiting = 0;
     else if (t.waiting) {
       if (this.#waiting++ === 0) s.waits++;
       s.longest = Math.max(s.longest, this.#waiting / 60);

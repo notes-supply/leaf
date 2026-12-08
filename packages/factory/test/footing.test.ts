@@ -123,3 +123,17 @@ describe("a figure something is built on", () => {
     expect(F.kept(-0.5)).toBe(-0.5);
   });
 });
+
+describe("more room than feet", () => {
+  test("never steps over what feet would meet between its corners: a trunk's foot, four across, inside a pony trap's room", () => {
+    // A trunk's foot, four pixels across and three up, a pixel to the side of where the trap goes: its feet
+    // (three either side) meet it, and its room of five, looked at only at its middle and corners, would not.
+    const trunk: F.Solid = {
+      version: () => 0,
+      at: (x, y) => (x >= 1 && x < 5 && y >= -7 && y < -4 ? IN_THE_WAY : null),
+    };
+    expect(F.blocked(trunk, 0, 0, 0, -2.4)).toBe(IN_THE_WAY);
+    expect(F.blocked(trunk, 0, 0, 0, -2.4, 5)).toBe(IN_THE_WAY);
+    expect(F.unsound(trunk, 0, -2.4, 5)).toBe(IN_THE_WAY);
+  });
+});

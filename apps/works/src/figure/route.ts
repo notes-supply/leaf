@@ -27,9 +27,15 @@ import { unspiked } from "./lines.ts";
  */
 export const COUNTRY_MOST = 2000;
 
-/** Pixels of the art to a tile; the least stride between two stops of the way by road. */
+/**
+ * Pixels of the art to a tile; the least stride between two stops of the way by road, and the most along
+ * its line: a road's own points lie up to 50 tiles apart, and a way found round something between two
+ * stops (a square's well, by the point a road ends on) is pulled straight over whatever is not solid,
+ * grass too; between stops a few tiles apart it leaves the line only round what is on it.
+ */
 const PX = 16;
 const STRIDE = 3 * PX;
+const STOP_MOST = 4 * PX;
 
 /** The tile a place of the page is on, in the country. */
 const tileOf = (p: Place): { x: number; y: number } => {
@@ -37,10 +43,11 @@ const tileOf = (p: Place): { x: number; y: number } => {
   return { x: Math.floor(c.x / PX), y: Math.floor(c.y / PX) };
 };
 
-/** The stops of a way by lanes and roads, and whether they end short of the place: at the far town's square, its part not come. */
+/** The stops of a way by lanes and roads, whether they end short of the place (at the far town's square, its part not come), and whether you are further than any lane or road reaches (`ROAD_REACH`: the first stop the nearest point of the nearest, however far). */
 export interface RoadStops {
   readonly stops: Place[];
   readonly short: boolean;
+  readonly far: boolean;
 }
 
 /** The stops of the way by lanes and roads, found at once over a solid all there as it is read (`roadStopsTo`). */
@@ -126,12 +133,18 @@ export function* roadStopsTo(
     fromCountry(t.x * PX + PX / 2, t.y * PX + PX / 2),
   );
   for (const p of fromFoot(line, from)) {
-    if (Math.hypot(p.x - last.x, p.y - last.y) < STRIDE) continue;
+    const d = Math.hypot(p.x - last.x, p.y - last.y);
+    if (d < STRIDE) continue;
+    // From its first stop on, along the way's line: a stop every `STOP_MOST` at most. Not from you to it.
+    const n = stops.length === 0 ? 1 : Math.ceil(d / STOP_MOST);
+    for (let i = 1; i < n; i++)
+      stops.push({ x: last.x + ((p.x - last.x) * i) / n, y: last.y + ((p.y - last.y) * i) / n });
     stops.push(p);
     last = p;
   }
-  if (way.in === null) return { stops, short: true };
+  const far = near === null;
+  if (way.in === null) return { stops, short: true, far };
   yield* landAt(land, to.x, to.y);
   stops.push(yield* settled(land, () => freed(solid, to.x, to.y)));
-  return { stops, short: false };
+  return { stops, short: false, far };
 }
