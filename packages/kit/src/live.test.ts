@@ -17,6 +17,7 @@ import {
   shutNotice,
   start,
   where,
+  worldOpen,
 } from "./live.ts";
 import { isRecord, type Listening } from "./net.ts";
 import { balance, forgetLedger, fromLeaf, LEAF_NOT_HERE, LEAF_SHUT, leafFor, leafOpen, leafShut } from "./purse.ts";
@@ -84,6 +85,7 @@ describe("finding out where the game is", () => {
       mode: "live",
       signIn: HELLO.body.sign_in,
       country: false,
+      world: false,
       me: {
         id: TESTER.player.id,
         name: "Tester",
@@ -110,6 +112,15 @@ describe("finding out where the game is", () => {
     });
     expect(await start()).toMatchObject({ mode: "live", country: true });
     expect(countryOpen()).toBe(true);
+  });
+
+  test("hello says the world is open (`WORLD_OPEN`): the page may show the map", async () => {
+    world = standin({
+      "GET /v1/game/hello": { status: 200, body: { ...HELLO.body, world: true } },
+      "GET /v1/game/me": { status: 200, body: TESTER },
+    });
+    expect(await start()).toMatchObject({ mode: "live", world: true });
+    expect(worldOpen()).toBe(true);
   });
 
   test("200 as a guest: live, as them, with the ledger's Leaf, to spend on what is for everyone but not for members", async () => {

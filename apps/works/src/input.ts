@@ -27,6 +27,7 @@ import { unlock } from "@sequoia-leaf/kit/sound.ts";
 import { bareHooks, isBare, toggleBare, unbare } from "./bare.ts";
 import { holdView, pan, track, zoom } from "./camera.ts";
 import { pressedCart } from "./carts/card.ts";
+import { countryDragged, countryPress, mapShown, switchView } from "./country/wired.ts";
 import { callerAt } from "./events.ts";
 import { Finger, type Held } from "./figure/finger.ts";
 import { stepOthers } from "./figure/others.ts";
@@ -125,7 +126,7 @@ const DOES: Readonly<Record<WorksAction, (e: KeyboardEvent, nth: number) => void
   },
   trap: callTrap,
   // The town and the country are out of the page: the key is kept in the settings, and does nothing.
-  map: () => undefined,
+  map: () => switchView(),
   zoomIn: () => zoomBy(1),
   zoomOut: () => zoomBy(-1),
   borders: toggleBorders,
@@ -246,6 +247,8 @@ function hoverOn(t: { x: number; y: number }): void {
  * member's own, walk to a point of the ground. What the view was brought to with no card is no longer marked.
  */
 function ask(tx: number, ty: number, pageX: number, pageY: number): void {
+  // On the country's map a press picks a site or a town (`country/wired.ts`), and nothing of the yard.
+  if (countryPress(pageX, pageY)) return;
   // With the interface put away, a tap or a click brings it back, and does nothing else.
   if (unbare()) return;
   S.brought = null;
@@ -322,7 +325,7 @@ function lift(e: PointerEvent): void {
   const t = tileAt(e.clientX, e.clientY);
   if (d.finger) {
     if (d.moved || !lifted) return;
-    if (S.hand.is === "idle") ask(...onYard(e, t), e.clientX, e.clientY);
+    if (S.hand.is === "idle" || mapShown()) ask(...onYard(e, t), e.clientX, e.clientY);
     else fingerTap(t.x, t.y);
     return;
   }
@@ -402,7 +405,7 @@ function fingerDown(d: Down, t: { x: number; y: number }, when: number): void {
   }
   // A finger kept on a thing asks what it is (what rides a belt first): its card, pinned, even with a tool in hand.
   d.hold.after(LONG_PRESS, () => {
-    if (d.moved || downs.get(d.id) !== d || isBare() || beyondYard()) return;
+    if (d.moved || downs.get(d.id) !== d || isBare() || beyondYard() || mapShown()) return;
     d.moved = true;
     openCard(...onYard({ clientX: d.x, clientY: d.y }, t), true);
   });
@@ -410,6 +413,10 @@ function fingerDown(d: Down, t: { x: number; y: number }, when: number): void {
 
 /** A mouse button goes down: the right takes away, the middle or an empty hand moves the view, else the hand's drag begins. */
 function mouseDown(e: PointerEvent, d: Down, t: { x: number; y: number }): void {
+  if (mapShown()) {
+    d.doing = "pan";
+    return;
+  }
   if (e.button === 2 && !S.visiting && !isBare() && !beyondYard()) {
     // With pieces in hand it lets them go: taking one away would leave the hand holding what is not
     // there. With a tunnel's way in set, it lets that go.
@@ -481,6 +488,7 @@ export function initInput(canvas: InputSurface): void {
     if (!d.moved && Math.hypot(d.x - d.sx, d.y - d.sy) > (d.finger ? 9 : 4)) {
       d.moved = true;
       d.hold.close();
+      countryDragged();
     }
     if (d.finger) {
       fingerMoved(d, dx, dy, e.timeStamp);

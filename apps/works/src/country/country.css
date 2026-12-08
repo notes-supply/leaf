@@ -1,4 +1,25 @@
 /* The status line along the top; the card docked on the right, or a sheet along the bottom on a phone. */
+.c-root {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+.c-root > * {
+  pointer-events: auto;
+}
+/* On the map the yard's interface is put away, as `body.bare` puts it (`index.html`), all but the country's own. */
+body.on-map > :not(canvas, .k-scrim, .c-root),
+body.on-map > :not(canvas, .k-scrim, .c-root) * {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+body.on-map #words {
+  opacity: 0;
+}
+/* Over the yard, under the top bar's row; on the map, at the top. */
+body:not(.on-map) .c-status {
+  top: calc(var(--u) * 40);
+}
 .c-status {
   position: absolute;
   top: calc(var(--u) * 4);
@@ -49,6 +70,11 @@
 }
 
 @media (max-width: 760px) {
+  /* Over the yard on a phone, above the dock and its words. */
+  body:not(.on-map) .c-status {
+    top: auto;
+    bottom: calc(var(--u) * 92);
+  }
   .c-status {
     top: calc(var(--u) * 2);
     flex-wrap: wrap;
