@@ -120,6 +120,7 @@ export function clearOf(
   dy: number,
   avoid: readonly Bounds[],
   drawn: readonly Bounds[] = [],
+  screen = Infinity,
 ): Foot | null {
   const hitAt = (f: Foot): Bounds | undefined => {
     const b = boxAt(f, w, px);
@@ -131,12 +132,15 @@ export function clearOf(
     const at = { x: f.x + dx, y: f.y + dy };
     if (hitAt(at) === undefined) return at;
   }
-  // Aside out of what it meets, the shorter way, where that is clear of the plates drawn before it.
+  // Aside out of what it meets, the shorter way that stays on the screen (`screen` pixels wide), where that is clear of the plates drawn before it.
   const hit = hitAt(first);
   if (hit === undefined) return first;
   const [left, right] = [hit.x0 - (first.x + w / 2 + 2 * px), hit.x1 - (first.x - w / 2 - 2 * px)];
-  const aside = { x: first.x + (Math.abs(left) < Math.abs(right) ? left : right), y: first.y };
-  return hitAt(aside) === undefined ? aside : null;
+  const ways = Math.abs(left) < Math.abs(right) ? [left, right] : [right, left];
+  const aside = ways
+    .map((by) => ({ x: first.x + by, y: first.y }))
+    .find((f) => boxAt(f, w, px).x0 >= 0 && boxAt(f, w, px).x1 <= screen);
+  return aside !== undefined && hitAt(aside) === undefined ? aside : null;
 }
 
 /** A plate's picture, by what it says, gold or cream, and its letters' pixels: made once and kept while few are. */
@@ -163,12 +167,19 @@ const DRAWN = new WeakMap<readonly Placed[], { readonly key: string; readonly fe
 export const plateWork = { feet: 0 };
 
 /** Where the plates placed are drawn, the picture's corner at (`dx`, `dy`), clear of `avoid` and of each other; none for one left off. */
-function feetOf(placed: readonly Placed[], px: number, dx: number, dy: number, avoid: readonly Bounds[]) {
+function feetOf(
+  placed: readonly Placed[],
+  px: number,
+  dx: number,
+  dy: number,
+  avoid: readonly Bounds[],
+  screen: number,
+) {
   plateWork.feet++;
   const drawn: Bounds[] = [];
   return placed.map((p) => {
     const w = platePicture(p.text, p.gold, px).width;
-    const at = avoid.length === 0 ? { x: dx + p.x, y: dy + p.y } : clearOf(p, w, px, dx, dy, avoid, drawn);
+    const at = avoid.length === 0 ? { x: dx + p.x, y: dy + p.y } : clearOf(p, w, px, dx, dy, avoid, drawn, screen);
     if (at !== null) drawn.push(boxAt(at, w, px));
     return at;
   });
@@ -188,10 +199,11 @@ export function drawPlaced(
   dx: number,
   dy: number,
   avoid: readonly Bounds[] = [],
+  screen = Infinity,
 ): void {
-  const key = `${px}|${dx}|${dy}|${avoid.map((a) => `${a.x0},${a.y0},${a.x1},${a.y1}`).join(";")}`;
+  const key = `${px}|${dx}|${dy}|${screen}|${avoid.map((a) => `${a.x0},${a.y0},${a.x1},${a.y1}`).join(";")}`;
   const had = DRAWN.get(placed);
-  const feet = had?.key === key ? had.feet : feetOf(placed, px, dx, dy, avoid);
+  const feet = had?.key === key ? had.feet : feetOf(placed, px, dx, dy, avoid, screen);
   if (had?.feet !== feet) DRAWN.set(placed, { key, feet });
   placed.forEach((p, i) => {
     const at = feet[i];

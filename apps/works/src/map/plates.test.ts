@@ -87,6 +87,17 @@ describe("placing the map's names", () => {
     const all = [{ x0: 0, y0: 0, x1: 1000, y1: 600 }];
     expect(clearOf(mid, 100, 2, 0, 0, you, all)).toBeNull();
   });
+
+  test("moved aside out of the interface, a name never goes past the screen's edge: at the left edge, out of the ladder to its right", () => {
+    const g = pen();
+    // A name 120 pixels wide at 100 across, under a ladder 50 to 480 across down the left of a screen 1080 wide.
+    const [edge] = placePlates(g, [town("Hazelshaw", 100, 300)], 2, 1080, 600);
+    if (edge === undefined) throw new Error("not placed");
+    const ladder = [{ x0: 50, y0: 200, x1: 480, y1: 400 }];
+    const at = clearOf(edge, 120, 2, 0, 0, ladder, [], 1080);
+    // Aside to the ladder's right, never to its left, off the screen.
+    expect(at !== null && at.x - 60 - 2 >= 480).toBe(true);
+  });
 });
 
 test("where each name goes is worked out when the view or what it keeps clear of changes, and drawn from that each frame", () => {
