@@ -16,10 +16,6 @@ body.on-map > :not(canvas, .k-scrim, .c-root) * {
 body.on-map #words {
   opacity: 0;
 }
-/* Over the yard, under the top bar's row; on the map, at the top. */
-body:not(.on-map) .c-status {
-  top: calc(var(--u) * 40);
-}
 .c-status {
   position: absolute;
   top: calc(var(--u) * 4);
@@ -53,6 +49,7 @@ body:not(.on-map) .c-status {
 .c-body p {
   margin: 0;
 }
+.c-status[hidden],
 .c-dock[hidden],
 .c-key[hidden] {
   display: none;
@@ -113,11 +110,6 @@ body:not(.on-map) .c-status {
 }
 
 @media (max-width: 760px) {
-  /* Over the yard on a phone, above the dock and its words. */
-  body:not(.on-map) .c-status {
-    top: auto;
-    bottom: calc(var(--u) * 92);
-  }
   .c-status {
     top: calc(var(--u) * 2);
     flex-wrap: wrap;
@@ -137,6 +129,20 @@ body:not(.on-map) .c-status {
   }
   /* On a phone the card's sheet and the key share the foot: the key goes while a card is open. */
   .c-root.carded .c-key {
+    display: none;
+  }
+}
+
+/* The Map button in the top bar's corner, beside Back to town: in words where the corner is a row, its picture alone in an upright phone's column (`index.html`). */
+#corner > .c-map {
+  padding-inline: calc(var(--u) * 3) calc(var(--u) * 5);
+}
+@media (max-width: 659px) and (min-height: 501px) {
+  #corner > .c-map {
+    width: calc(var(--u) * 20);
+    padding-inline: 0;
+  }
+  #corner > .c-map > .words {
     display: none;
   }
 }

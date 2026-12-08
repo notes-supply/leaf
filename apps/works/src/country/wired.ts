@@ -8,6 +8,7 @@ import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { member, worldOpen } from "@sequoia-leaf/kit/live.ts";
 import { type Answer, ask, isRecord } from "@sequoia-leaf/kit/net.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
+import { tip, tipBeside, tipOff } from "@sequoia-leaf/kit/tip.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 import { siteAt, type World } from "@sequoia-leaf/world";
 import { go, type Ride, seen } from "@sequoia-leaf/world/ride";
@@ -18,6 +19,7 @@ import { joined } from "../country-behind.ts";
 import { SKINS } from "../figure/skins.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
+import { button, yardIcon } from "../ui/parts.ts";
 import { framing, inWorld, place } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import {
@@ -36,6 +38,10 @@ import { drawOutlines, type Outline } from "./marks.ts";
 import { drawTrap } from "./trap.ts";
 
 const TRAP_KEY = "works.trap.v1";
+/** Kept once the Map button's tip has said, once the lessons were done, where a home is chosen. */
+const SAID_KEY = "works.map-said.v1";
+const NO_HOME = "No home yet. Choose one on the Map.";
+const SAID_FOR = 8;
 const NONE: Claims = { claims: [], mine: null };
 const clock = (): number => Date.now() / 1000;
 
@@ -48,7 +54,12 @@ const on: {
   following: boolean;
   ui: { draw(s: Shown): void } | null;
   second: number;
-  lessonsDone: boolean;
+  /** Whether the Map button's tip has said where a home is chosen, on this device; and when it said it (null: not now). */
+  said: boolean;
+  saidAt: number | null;
+  /** The Map's zoom step while it follows a ride: a zoom of the member's own lets the trap go. */
+  followZoom: number;
+  mapButton: HTMLButtonElement | null;
   yardZoom: number;
   /** The middle of what the member last saw of their yard, in the yard's pixels, kept while the map is up. */
   yardLook: Pt | null;
@@ -62,7 +73,10 @@ const on: {
   following: false,
   ui: null,
   second: -1,
-  lessonsDone: false,
+  said: false,
+  saidAt: null,
+  followZoom: 0,
+  mapButton: null,
   yardZoom: 0,
   yardLook: null,
   rebound: () => undefined,
@@ -124,7 +138,6 @@ function lessonsDone(): boolean {
 
 function draw(): void {
   if (on.world === null || on.ui === null) return;
-  on.lessonsDone = lessonsDone();
   on.ui.draw({
     world: on.world,
     claims: on.claims,
@@ -133,7 +146,6 @@ function draw(): void {
     picked: on.picked,
     now: clock(),
     view: on.view,
-    lessonsDone: on.lessonsDone,
   });
 }
 
@@ -230,10 +242,29 @@ export const countryDragged = (): void => {
 /** Each frame: the camera follows a riding trap on the map, the ride's end is kept, and the countdown said each second. */
 export function tickCountry(): void {
   const w = on.world;
-  if (w !== null && lessonsDone() !== on.lessonsDone) draw();
+  // Said once, for a few seconds, while no lesson is said beside the bar (a tile's is over the yard, away from it).
+  const map = on.mapButton;
+  if (
+    w !== null &&
+    map &&
+    !on.said &&
+    on.view === "yard" &&
+    on.claims.mine === null &&
+    S.nudge?.part === undefined &&
+    lessonsDone()
+  ) {
+    [on.said, on.saidAt] = [true, clock()];
+    keepText(SAID_KEY, "said");
+    tipBeside(map, "Map", NO_HOME);
+  }
+  if (map && on.saidAt !== null && clock() - on.saidAt > SAID_FOR) {
+    on.saidAt = null;
+    tipOff(map);
+  }
   if (w === null || !("ride" in on.trap)) return;
   const ride = on.trap.ride;
   const left = secondsLeft({ world: w, claims: on.claims, me: "", trap: on.trap, picked: null, now: clock() }, ride);
+  if (on.following && on.view === "map" && zoomSteps() !== on.followZoom) on.following = false;
   if (on.following && on.view === "map") {
     const s = seen(w, ride, clock());
     lookAt(s.x, s.y);
@@ -306,8 +337,12 @@ export async function openWorldUi(w: World, rebound: () => void): Promise<void> 
     },
     go: (node) => {
       on.trap = { ride: go(w, from(on.trap), node, clock()) };
-      on.following = true;
       keepTrap();
+      // The Map eases to the trap at the step where its art reads (a tile 16 pixels), and follows it.
+      const t = trapAt(w);
+      zoomTo({ x: t.x - innerWidth / 32, y: t.y - innerHeight / 32, w: innerWidth / 16, h: innerHeight / 16 });
+      on.followZoom = zoomSteps();
+      on.following = true;
       draw();
     },
     claim: (site) =>
@@ -316,6 +351,14 @@ export async function openWorldUi(w: World, rebound: () => void): Promise<void> 
     again: () => void refresh(),
     view: switchView,
   });
+  // The country's whole presence in the Yard view: a Map button in the top bar, beside Back to town.
+  const map = button("wood c-map", [yardIcon("map"), el("span", "words", { text: "Map" })], () => switchView("map"));
+  map.setAttribute("aria-label", "Map");
+  tip(map, "Map", () => (on.claims.mine === null ? NO_HOME : "The country: your home, your trap and the towns."));
+  const corner = document.getElementById("corner");
+  corner?.insertBefore(map, corner.querySelector(".way-out"));
+  on.mapButton = map;
+  on.said = keptText(SAID_KEY) === "said";
   // For a review page: where a world point is on the page, after looking at it (only while the world is open).
   Reflect.set(globalThis, "worksCountryAt", (x: number, y: number): { x: number; y: number } => {
     lookAt(x, y, true);

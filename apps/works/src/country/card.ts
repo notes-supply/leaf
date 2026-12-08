@@ -57,8 +57,7 @@ export interface Card {
   readonly buttons: readonly Button[];
 }
 export interface Status {
-  /** Null where the line says nothing: the Yard view, no home, while the lessons are still open. */
-  readonly text: string | null;
+  readonly text: string;
   /** The home's gate, when Go home is offered. */
   readonly goHome: number | null;
 }
@@ -107,16 +106,14 @@ function placeAt(w: World, node: number): string {
   return town === undefined ? "the road" : `${town.name} square`;
 }
 
-/** Never tells a member to do what the view they are in cannot: in the Yard view no site can be pressed. */
-export function statusOf(c: Country, view: View = "map", lessonsDone = true): Status {
+/** The Map's status line: the Yard view has none (`wired.ts` puts the Map button in the top bar). */
+export function statusOf(c: Country): Status {
   const at = standing(c);
   const where =
     at === null && "ride" in c.trap
       ? `Riding to ${placeAt(c.world, c.trap.ride.to)}: ${secondsText(secondsLeft(c, c.trap.ride))}.`
       : `At ${placeAt(c.world, at ?? -1)}.`;
   const home = c.claims.mine === null ? undefined : siteOf(c.world, c.claims.mine);
-  if (home === undefined && view === "yard")
-    return { text: lessonsDone ? "No home yet. Choose one on the Map." : null, goHome: null };
   if (home === undefined) return { text: `${where} Press a free site to make it your home.`, goHome: null };
   const town = townOf(c.world, home.town)?.name ?? "";
   const going = "ride" in c.trap && c.trap.ride.to === home.node;
