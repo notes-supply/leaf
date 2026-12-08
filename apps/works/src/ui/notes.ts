@@ -8,6 +8,7 @@ import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { coins } from "../yard.ts";
+import { placeFeed } from "./feed-place.ts";
 import { head, leaves, some, unlocks } from "./goal.ts";
 import { $, button, iconButton, pic, wantWords } from "./parts.ts";
 import { nextUp, nextWords } from "./standing.ts";
@@ -42,6 +43,8 @@ export function feed(text: string, tone: Tone = "gold"): void {
   const row = el("div", tone === "gold" ? "k-toast" : `k-toast ${tone}`, { text });
   f.append(row);
   while (f.children.length > 3) f.firstElementChild?.remove();
+  // At the far rungs, clear of the ladder, the key, the bar and a place's card.
+  placeFeed();
   setTimeout(() => {
     row.classList.add("gone");
   }, 6500);

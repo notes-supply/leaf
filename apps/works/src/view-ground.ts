@@ -98,14 +98,39 @@ const heldFor = new WeakMap<Out, Place>();
 /**
  * Whether the view takes hold of you now for a drive set off (the owner's call of 12-08): the trap sent
  * somewhere new (`Trap.goingTo`), whatever sent it: a place's card, Your places, Home, a press on the map,
- * on foot or up in the trap. Taken (`take`) once the view goes with you (`camera.ts`), so a drive set off
+ * on foot or up in the trap; or you just got up into it (`gotUp`). Taken (`take`) once the view goes with you (`camera.ts`), so a drive set off
  * on foot far out is taken hold of as it sets off; until then it waits. Its drive over, the next one to
  * the same place is new.
  */
 export function driveSetOff(take: boolean): boolean {
   const o = out();
-  const to = o?.abroad.trap?.goingTo ?? null;
   if (o === null) return false;
+  // Both noted each frame, so each says its own once.
+  const up = gotUp(o, take);
+  return sentAnew(o, take) || up;
+}
+
+/** The drives of yours you are up for that the view has taken hold of you in (`gotUp`). */
+const boarded = new WeakSet<Out>();
+
+/**
+ * Whether you have just got up into the trap: the view takes hold of you then as for a drive set off,
+ * wherever it stood (the Country rung on foot included), though the trap is sent nowhere yet; else the
+ * trap's own zoom would go about the screen's middle, the view let go of you far out on foot.
+ */
+function gotUp(o: Out, take: boolean): boolean {
+  if (!o.abroad.driving) {
+    boarded.delete(o);
+    return false;
+  }
+  if (!take || boarded.has(o)) return false;
+  boarded.add(o);
+  return true;
+}
+
+/** Whether the trap has been sent somewhere new since the view last took hold of you for it. */
+function sentAnew(o: Out, take: boolean): boolean {
+  const to = o.abroad.trap?.goingTo ?? null;
   if (to === null) {
     heldFor.delete(o);
     return false;

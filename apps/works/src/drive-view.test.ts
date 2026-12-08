@@ -30,6 +30,7 @@ interface SelfDriven {
   readonly abroad: {
     readonly trap: { goingTo: Place | null; why: string | null; readonly speed: number };
     readonly place: Place;
+    readonly driving: boolean;
   };
   readonly trip: { left: number | null };
 }
@@ -342,8 +343,8 @@ describe("the move out waiting for the driving rung's first picture", () => {
 });
 
 /** The trap driving itself to a place `tiles` tiles east of you, the trip counting `left` tiles left. */
-const sentTo = (me: ReturnType<typeof you>, tiles: number, left: number | null = null): void => {
-  const to = { x: me.at.x + tiles * 16, y: me.at.y };
+const sentTo = (me: ReturnType<typeof you>, tiles: number | null, left: number | null = null): void => {
+  const to = tiles === null ? null : { x: me.at.x + tiles * 16, y: me.at.y };
   selfDriven.now = {
     abroad: {
       trap: {
@@ -355,6 +356,10 @@ const sentTo = (me: ReturnType<typeof you>, tiles: number, left: number | null =
       },
       get place() {
         return me.at;
+      },
+      // Up in the trap while it has a ground under it, as the page's own says from getting up to getting down.
+      get driving() {
+        return me.ground !== null;
       },
     },
     trip: { left },
@@ -490,6 +495,18 @@ describe("a drive set off, whatever set it off", () => {
       driven(me, null, 240);
       expect([name, S.view.z >= 1, inView(me.at.x, me.at.y)]).toEqual([name, true, true]);
     }
+  });
+
+  test("getting up into the trap at the Country rung, sent nowhere yet, the view takes hold of you: near, you in view", () => {
+    // On foot at the Country rung, looked away over the map; the trap called, sent nowhere.
+    const me = lookedAway(1 - far.length);
+    sentTo(me, null);
+    driven(me, null, 30);
+    // Up in it on open ground, standing.
+    driven(me, "off", 150, 0);
+    expect([S.view.z >= 1, inView(me.at.x, me.at.y), following()]).toEqual([true, true, true]);
+    selfDriven.now = null;
+    driven(me, null, 150);
   });
 
   test("up in the trap at the Country rung, a card's Drive there gives the drive's own view: near in the lanes, the driving rung on the road, as on foot", () => {

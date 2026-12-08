@@ -21,6 +21,7 @@ import { wordPixels } from "./map/plates.ts";
 import { fromCountry, toCountry } from "./origin.ts";
 import { S, toPage } from "./state.ts";
 import { coverBoxes } from "./ui/covers.ts";
+import { placeFeed } from "./ui/feed-place.ts";
 import { followPlace, keepClearOf, placeHooks, placeShown, showPlace, stepPlace } from "./ui/place-card.ts";
 
 // As a card's drive sets off, the view takes hold of you again, wherever the card had moved it.
@@ -60,6 +61,8 @@ export function pressedMap(p: Place, pageX: number, pageY: number): boolean {
   // The place and its name on the screen (CSS pixels), for the card to keep clear of; the press itself where there is none.
   const box = (place === null ? null : screenBox(far, place)) ?? { x: pageX, y: pageY, w: 1, h: 1 };
   if (!showPlace(far.region, place, box, () => [...coverBoxes(), ...youBox()]) || place === null) return true;
+  // The feed clear of the card now up.
+  placeFeed();
   // On a phone the card is a sheet along the foot: the place brought into what is left above it (read once, as it is placed).
   const sheet = document.querySelector(".k-info.sheet:not(.top)");
   const mid = middleOf(far.region, place);
