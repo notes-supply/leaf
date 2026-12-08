@@ -63,7 +63,7 @@ jobs:
           rules=$(has -E '^(packages/(factory|core)/.*\.ts|bun\.lock|\.github/workflows/ci\.yml)$')
           times=$(has -E '^(packages/(factory|town|core)/.*\.ts|packages/(factory|town)/package\.json|bun\.lock|\.github/workflows/ci\.yml)$')
           land=$(has -E '^(packages/(land|country)/|packages/core/src/plane\.ts$|apps/works/src/country\.ts$|apps/works/src/map/(fences|ahead)\.ts$|apps/works/test/(country|fences)\.pins\.ts$|\.github/workflows/ci\.yml$)')
-          drives=$(has -E '^(packages/(land|country)/|packages/core/src/(plane|country)\.ts$|apps/works/src/(country\.ts$|figure/)|apps/works/test/(drives\.ts|pace\.pins\.ts|drives\.pins\.ts)$|\.github/workflows/ci\.yml$)')
+          drives=$(has -E '^(packages/(land|country)/|packages/core/src/(plane|country)\.ts$|apps/works/src/(country\.ts$|figure/)|apps/works/test/(drives\.ts|drive-watch\.ts|drive-bar\.ts|drives-held\.ts|pace\.pins\.ts|drives(-23)?\.pins\.ts)$|\.github/workflows/ci\.yml$)')
           ask=$ask
           EOF
       # Which workspaces' tests the change reaches (`reach.ts`, which says why on its way), as the
@@ -261,7 +261,7 @@ jobs:
           - name: the Works page's region
             key: works
             dir: apps/works
-            run: bun run pin $(ls ./test/*.pins.ts | grep -vE '/(pace|drives)\.pins\.ts$')
+            run: bun run pin $(ls ./test/*.pins.ts | grep -vE '/(pace|drives|drives-23)\.pins\.ts$')
     steps:
       - *checkout
       - *mise
@@ -292,18 +292,25 @@ jobs:
           key: land-plans-${{ steps.mark.outputs.code }}-${{ matrix.pins.key }}-${{ hashFiles('.cache/plans/**') }}
 
   # The pony trap's drives on the real plan, every town laid: the furthest town under a quarter of an
-  # hour at the trap's paces (apps/works/test/pace.pins.ts), and a batch of the random drives, each of
-  # which must arrive, on a clock that starves the searches so it comes out the same on any machine
-  # (apps/works/test/drives.pins.ts). Run when the land, the plan, the paces or the trap change. Its
-  # parts are its own, or the country's routes' (every town laid), or any under the same mark. Where the
-  # land's pins run too, it waits for them: when the code's mark changes, the routes job bakes every town
-  # and keeps them, and this job takes them rather than baking all 41 itself inside its step's limit.
+  # hour at the trap's paces (apps/works/test/pace.pins.ts), and batches of the random drives, each of
+  # which must arrive, on the batch's own clock so it comes out the same on any machine: seed 11's
+  # (apps/works/test/drives.pins.ts) and seed 23's, with presses mid-drive and parts held back
+  # (apps/works/test/drives-23.pins.ts), one job each. Run when the land, the plan, the paces or the trap
+  # change. Its parts are its own, or the country's routes' (every town laid), or any under the same mark.
+  # Where the land's pins run too, it waits for them: when the code's mark changes, the routes job bakes
+  # every town and keeps them, and this job takes them rather than baking all 41 itself inside its step's limit.
   drives:
-    name: the pony trap's drives
+    name: the pony trap's drives (${{ matrix.pins.name }})
     needs: [changes, land]
     if: ${{ !cancelled() && needs.changes.outputs.drives == 'true' && needs.land.result != 'failure' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        pins:
+          - { name: seed 11 and the paces, key: drives, run: bun run pin ./test/pace.pins.ts ./test/drives.pins.ts }
+          - { name: seed 23, key: drives-23, run: bun run pin ./test/drives-23.pins.ts }
     steps:
       - *checkout
       - *mise
@@ -316,15 +323,15 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/plans
-          key: land-plans-${{ steps.mark.outputs.code }}-drives-
+          key: land-plans-${{ steps.mark.outputs.code }}-${{ matrix.pins.key }}-
           restore-keys: |
-            land-plans-${{ steps.mark.outputs.code }}-drives-
+            land-plans-${{ steps.mark.outputs.code }}-${{ matrix.pins.key }}-
             land-plans-${{ steps.mark.outputs.code }}-routes-
             land-plans-${{ steps.mark.outputs.code }}-
       - name: The drives
         timeout-minutes: 9
         working-directory: apps/works
-        run: bun run pin ./test/pace.pins.ts ./test/drives.pins.ts
+        run: ${{ matrix.pins.run }}
       - name: Keep the baked parts
         if: ${{ always() && hashFiles('.cache/plans/**') != '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -332,7 +339,7 @@ jobs:
           path: |
             .cache/plans
             !.cache/plans/*.making
-          key: land-plans-${{ steps.mark.outputs.code }}-drives-${{ hashFiles('.cache/plans/**') }}
+          key: land-plans-${{ steps.mark.outputs.code }}-${{ matrix.pins.key }}-${{ hashFiles('.cache/plans/**') }}
 
   # Clients test against a copy of contracts/leaf-api-v1.json. A copy that drifts from ours tests
   # nothing true, as when the mod read GET /v1/me/events backwards. The mod is public, so this

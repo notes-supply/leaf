@@ -112,6 +112,8 @@ export function* trapWayTo(
       return near(true);
     }
     if (way.points.length === 0) {
+      // No way to the last, the place it goes to: a way that ends short, said as one (as near as it gets), never one that leads there.
+      if (k + 1 === stops.length) return points.length === 0 ? null : near(false);
       passOver();
       continue;
     }
@@ -121,12 +123,15 @@ export function* trapWayTo(
     reached++;
     stopsAt.push(long);
   }
+  return wholeWay(from, points, reached, stopsAt);
+}
+
+/** A way that leads all the way, ending on a whole pixel, as anything at rest stands; none where it has no points. */
+function wholeWay(from: Place, points: Place[], reached: number, stopsAt: number[]): Planned | null {
   const end = points.at(-1);
-  // A way ends on a whole pixel, as anything at rest stands.
-  if (end !== undefined) points[points.length - 1] = { x: Math.round(end.x), y: Math.round(end.y) };
-  return end === undefined
-    ? null
-    : { course: new Course(from, points, PASS), whole: "whole", reached, stopsAt, cut: false };
+  if (end === undefined) return null;
+  points[points.length - 1] = { x: Math.round(end.x), y: Math.round(end.y) };
+  return { course: new Course(from, points, PASS), whole: "whole", reached, stopsAt, cut: false };
 }
 
 /** What is solid, and round a place where something stopped the trap. */
@@ -197,9 +202,8 @@ export interface OnWay {
   /** Which course it is on this drive (a new one only where it plans again from where it was stopped), and how far along it it has come, in pixels: on one course, only growing. */
   readonly course: number;
   readonly along: number;
-  /** How far it stands off its course there, in pixels, and which way the course runs there (radians). */
-  readonly off: number;
-  readonly runs: number;
+  /** How many ways have been joined on after that course's end (`Course.joins`): its line longer for a way joined, not for anything else. */
+  readonly joins: number;
   /** Its course's points (`Course.line`). */
   readonly line: readonly Place[];
 }

@@ -8,8 +8,14 @@
 import { describe, expect, test } from "bun:test";
 
 import { meeting, type PlaceWay, placeWay, routeLegs } from "@sequoia-leaf/country";
+import type { Solid } from "@sequoia-leaf/factory";
 
 import { routeCountry } from "../../test/route-country.ts";
+import { roadStops } from "./route.ts";
+
+/** Nothing in the way; and the middle of a tile, in the page's pixels. */
+const OPEN: Solid = { version: () => 0, at: () => null };
+const px = (t: { x: number; y: number }): { x: number; y: number } => ({ x: t.x * 16 + 8, y: t.y * 16 + 8 });
 
 /** Whether two points are the same one. */
 const same = (p: { x: number; y: number } | undefined, q: { x: number; y: number } | undefined): boolean =>
@@ -68,6 +74,23 @@ describe("the way by lanes and roads between two places", () => {
     expect(way?.roads.at(-1)).toEqual({ x: third.x, y: third.y });
   });
 
+  test("through a town, the trap's stops cross its square from the road in to the road out: its middle, by its well, is no stop", () => {
+    const rc = routeCountry(100);
+    const plan = rc.region.layout;
+    const [capital, other, third] = [plan.roads[0]?.from, plan.roads[0]?.to, plan.roads[1]?.to].map(
+      (n) => plan.towns[n ?? -1],
+    );
+    if (capital === undefined || other === undefined || third === undefined) throw new Error("No towns");
+    rc.addFar();
+    // From beside the other town to beside the third, by the capital's square.
+    const way = roadStops(rc.region, OPEN, px({ x: other.x + 30, y: other.y }), px({ x: third.x + 40, y: third.y }));
+    const middle = px(capital);
+    const near = (way?.stops ?? []).map((p) => Math.hypot(p.x - middle.x, p.y - middle.y));
+    // It passes the square, within four tiles of its middle; the middle itself, where the roads end, is not one of its stops.
+    expect(Math.min(...near)).toBeLessThan(4 * 16);
+    expect(Math.min(...near)).toBeGreaterThan(4);
+  });
+
   test("from beside a road between two towns, it goes on along that road, never back to a square and out again", () => {
     const rc = routeCountry(100);
     const plan = rc.region.layout;
@@ -84,6 +107,24 @@ describe("the way by lanes and roads between two places", () => {
     // And back the other way, to the capital's own site: not by the other town's square.
     const home = placeWay(plan, mid, rc.home);
     expect(home?.out.concat(home.roads).some((p) => p.x === b.x && p.y === b.y)).toBe(false);
+  });
+
+  test("to a place beside a road, it leaves the road where it comes nearest the place, never passing it to come back", () => {
+    const rc = routeCountry(100);
+    const plan = rc.region.layout;
+    const road = plan.roads[0];
+    const [a, b] = [road?.points[0], road?.points.at(-1)];
+    if (road === undefined || a === undefined || b === undefined) throw new Error("No road");
+    // Three tiles beside the road, a third of the way along it from the capital; from the capital's square.
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const long = Math.hypot(dx, dy);
+    const beside = { x: Math.round(a.x + dx / 3 - (dy / long) * 3), y: Math.round(a.y + dy / 3 + (dx / long) * 3) };
+    const [from, to] = [px({ x: a.x + Math.round(dx / long) * 4, y: a.y + Math.round(dy / long) * 4 }), px(beside)];
+    const stops = roadStops(rc.region, OPEN, from, to)?.stops ?? [];
+    // How far along the road each stop is, against how far along it the place is: none past it by more than a tile.
+    const along = (p: { x: number; y: number }): number => ((p.x - from.x) * dx + (p.y - from.y) * dy) / long;
+    expect(stops.length).toBeGreaterThan(1);
+    expect(Math.max(...stops.map(along))).toBeLessThan(along(to) + 16);
   });
 
   test("from further than any lane or road reaches, there is none: a start off them finds them first", () => {

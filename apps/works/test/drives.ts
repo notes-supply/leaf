@@ -33,23 +33,37 @@
  * where none is given), so how much of a search a frame takes, and the frame its answer lands on, are the
  * same on any machine, however loaded.
  *
- * What a rider sees is held on every drive, not only where it ends (`Rider`): it never drives away from
- * its way (off it, or against it); it never stands mid-drive but for a search it waits on, which the bar
- * says (`Trap.waiting`); it is never faster than the bends of its way allow (`Trap.onWay`); and how hard
- * it brakes, and how often it bumps something.
+ * `press`: every other drive is sent elsewhere mid-drive, as a member presses Home or a place of theirs
+ * while the trap drives (`Out.home`): once a third of its way is behind it, a second place, picked by a
+ * random of its own so the drives after it are picked as ever.
+ *
+ * `hold`: the plan's parts held back, as a slow page has them: driven on a plan with no town's part laid
+ * but those round the start (the page holds the land round you), every other town's part coming `seconds`
+ * after it is first asked for, by the drive (`Abroad.wantTown`: its far town) or by the land round the
+ * trap (within a town's reach, as the page's view asks for it), and the trap's solid told (`changed`).
+ * The places are picked on the whole plan, so the drives are the same as without.
+ *
+ * What a rider sees is held on every drive, not only where it ends (`Rider`, `test/drive-watch.ts`): how
+ * far it goes off its way's lanes and roads and against them, as the land lays them; every frame it
+ * stands, turns where it stands or crawls, each with its reason; every turn where it stands; every
+ * slowing; how often it bumps something. And what the bar says (`BarSaw`, `test/drive-bar.ts`), each press
+ * made as Home's.
  */
 import { placeWay } from "@sequoia-leaf/country";
 import { freed, type Place } from "@sequoia-leaf/factory";
-import { type Region, roadsOf, WATER } from "@sequoia-leaf/land";
+import { type Region, roadsOf, WATER, withoutNeedles } from "@sequoia-leaf/land";
 
 import { Abroad, groundOf } from "../src/figure/abroad.ts";
 import { answering } from "../src/figure/asking.ts";
-import { DRIVE } from "../src/figure/feel.ts";
 import { type Lines, regionLines } from "../src/figure/lines.ts";
 import { CountrySolid } from "../src/figure/solid.ts";
-import { type OnWay, TRAP_ROOM } from "../src/figure/trap-way.ts";
+import { TRAP_ROOM } from "../src/figure/trap-way.ts";
 import { freedFor } from "../src/figure/way.ts";
 import { runAt } from "../src/origin.ts";
+import { Bar, type BarSaw } from "./drive-bar.ts";
+import { beyondRoads, type Rider, ridersSaw as ridersOf, Watch } from "./drive-watch.ts";
+
+export type { Rider } from "./drive-watch.ts";
 
 /** How a drive ended. */
 export type End = "arrived" | "said" | "silent" | "time";
@@ -72,128 +86,10 @@ export interface Drove {
   /** Where the trap stood at the end, in tiles, and the ground there. */
   readonly at: string;
   readonly rider: Rider;
+  readonly bar: BarSaw;
+  /** Where it was sent mid-drive (`Batch.press`), in tiles, as words; none where it was not. */
+  readonly pressed: string | null;
 }
-
-/** What a rider saw on a drive, from setting off to its end. */
-export interface Rider {
-  /** The furthest it stood off its course, in pixels; and the frames it moved against its course's way (more than a third of a turn off it). */
-  readonly off: number;
-  readonly against: number;
-  /** Frames it stood mid-drive with no search to wait on, and not turning round where it stands. */
-  readonly stood: number;
-  /** Times it turned round where it stood (where its way turns back on itself, or after a scrape). */
-  readonly turns: number;
-  /** Times it stood mid-drive waiting for its way on (the bar saying so), and the longest, in seconds. */
-  readonly waits: number;
-  readonly longest: number;
-  /** The most it went faster than the bends of its way allowed, in pixels a second. */
-  readonly fast: number;
-  /** The hardest it slowed but against something, in pixels a second each second; and how often it came up against something solid (`Trap.knocks`). */
-  readonly brake: number;
-  readonly bumps: number;
-  /** How hard it slowed in its last frames, coming to stand at its end, in pixels a second each second. */
-  readonly stop: number;
-  /**
-   * Frames it was off every lane and road once it had come onto those of its way (its way by lanes and
-   * roads, `placeWay`: within `ON_WAY` of its line, on their ground), but near its end; the longest such
-   * run, in seconds; and how long it took to come onto them, in seconds (from off them, or from a lane or
-   * road its way does not take).
-   */
-  readonly offRoad: number;
-  readonly offLongest: number;
-  readonly toRoad: number;
-  /** How often the count of its way left (`Trap.wayLeft`, the bar's) went up by more than `RISE` with no way joined on. */
-  readonly rises: number;
-}
-
-/** A bend of a drive's way, and the fastest a trap may pass it (`allowedFor`). */
-interface Bend {
-  readonly at: Place;
-  readonly allowed: number;
-}
-
-/** Within this of its end, a drive may leave the lanes and roads for its place; and how far beyond a line's breadth it is off it (a corner rounded on its arc goes a little past). */
-const NEAR_END = 8 * 16;
-const OFF_ROAD = 16;
-/** Within this of its way's line (`placeWay`), in pixels, a lane or road is its way's: three tiles, a road's breadth and the wander of its edge. */
-const ON_WAY = 48;
-/** How much the count of its way left may go up at once, in pixels, for a step's flicker: a tile. */
-const RISE = 16;
-
-/** How far a place is from a way's line (points), in pixels. */
-function fromWay(way: readonly Place[], p: Place): number {
-  let near = Number.POSITIVE_INFINITY;
-  for (let k = 1; k < way.length; k++) {
-    const [a, b] = [way[k - 1], way[k]];
-    if (a === undefined || b === undefined) continue;
-    const [dx, dy] = [b.x - a.x, b.y - a.y];
-    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / Math.max(1e-9, dx * dx + dy * dy)));
-    near = Math.min(near, Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t)));
-  }
-  return near;
-}
-
-/** How far a place is from the ground of a lane, road or square (`roadsOf`, the land as it is laid): 0 on it, `OFF_ROAD` and more where none is within that. */
-function beyondRoads(paved: (x: number, y: number) => boolean, p: Place): number {
-  if (paved(p.x, p.y)) return 0;
-  const near = [-OFF_ROAD, 0, OFF_ROAD].some((dx) => [-OFF_ROAD, 0, OFF_ROAD].some((dy) => paved(p.x + dx, p.y + dy)));
-  return near ? OFF_ROAD : OFF_ROAD + 1;
-}
-
-/** The length a bend of a way is judged over either side of it, the step its line is sampled at, and how far off its line through a bend a trap may be, in pixels. */
-const [BEND_OVER, BEND_STEP, BEND_TOLERANCE] = [96, 24, 8];
-
-/**
- * The fastest a trap takes an arc of radius `r` staying within `BEND_TOLERANCE` of it over the bend's
- * length (both sides of it): its own tightest arc at a pace is `DRIVE.turn` radians a second, and never
- * tighter than `DRIVE.circle`; the arc it cannot make is missed by the difference of the two sagittas.
- * Any pace where even its circle stays within that.
- */
-function allowedFor(r: number): number {
-  const slack = (BEND_TOLERANCE * 8) / (2 * BEND_OVER) ** 2;
-  return 1 / r - 1 / DRIVE.circle <= slack ? Number.POSITIVE_INFINITY : DRIVE.turn / (1 / r - slack);
-}
-
-/**
- * The bends of a way of points (pixels), each with the fastest a trap may pass it, worked out here from
- * the way's own line, not the trap's: its line sampled every `BEND_STEP` pixels, the turn from the
- * `BEND_OVER` pixels before each sample to the `BEND_OVER` after taken as an arc of that length, at the
- * pace a trap keeps within a few pixels of it (`allowedFor`); of each run of samples that bend, the slowest. A line that steps
- * from tile to tile is not a run of sharp corners: the steps cancel over the length.
- */
-export function bendsOf(points: readonly Place[]): Bend[] {
-  const samples: Place[] = [];
-  for (let i = 0; i + 1 < points.length; i++) {
-    const [a, b] = [points[i], points[i + 1]];
-    if (a === undefined || b === undefined) continue;
-    const n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / BEND_STEP));
-    for (let k = 0; k < n; k++) samples.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
-  }
-  const span = BEND_OVER / BEND_STEP;
-  const dir = (i: number): number => {
-    const [a, b] = [samples[i], samples[i + span]];
-    return a === undefined || b === undefined ? Number.NaN : Math.atan2(b.y - a.y, b.x - a.x);
-  };
-  const out: Bend[] = [];
-  let run: Bend | null = null;
-  for (let i = span; i + span < samples.length; i++) {
-    const t = dir(i) - dir(i - span);
-    const turn = Math.abs(Math.atan2(Math.sin(t), Math.cos(t)));
-    const allowed = turn < 0.05 ? Number.POSITIVE_INFINITY : allowedFor(BEND_OVER / turn);
-    const at = samples[i];
-    if (Number.isFinite(allowed) && at !== undefined) {
-      if (run === null || allowed < run.allowed) run = { at, allowed };
-    } else if (run !== null) {
-      out.push(run);
-      run = null;
-    }
-  }
-  if (run !== null) out.push(run);
-  return out;
-}
-
-/** Pixels a second under which it is standing or creeping, its way across the ground not judged. */
-const MOVING = 30;
 
 /** What a batch is: how many drives, picked by which seed, from which on (`skip`), on a clock starved by how much, and jumping by which seed. */
 export interface Batch {
@@ -204,6 +100,72 @@ export interface Batch {
   /** Seconds each search's answer is held once found. */
   readonly delay?: number;
   readonly skip?: number;
+  /** Every other drive sent elsewhere once a third of its way is behind it. */
+  readonly press?: boolean;
+  /** The plan's parts held back. */
+  readonly hold?: Hold;
+}
+
+/** The plan's parts held back, as a slow page has them (`Batch.hold`). */
+export interface Hold {
+  /** The plan driven on: no town's part laid but as `lay` lays it. */
+  readonly region: Region;
+  /** Lays a town's part on it. */
+  readonly lay: (town: number) => void;
+  /** Seconds after it is first asked for that a town's part comes. */
+  readonly seconds: number;
+}
+
+/** How far round a town its part is wanted by the land round you, beyond its home sites, in tiles: the page's (`CountryRegion.wantTowns`). */
+const TOWN_MARGIN = 200;
+
+/** A plan's parts held back (`Hold`): asked for, and each laid once its time has come, the trap's solid told. */
+class Held {
+  readonly #hold: Hold;
+  readonly #solid: CountrySolid;
+  /** Each town asked for and not come, and the frame it comes. */
+  readonly #asked = new Map<number, number>();
+  #frame = 0;
+
+  constructor(hold: Hold, solid: CountrySolid) {
+    [this.#hold, this.#solid] = [hold, solid];
+  }
+
+  /** The towns whose reach a place is within (`TOWN_MARGIN`). */
+  #round(at: Place): number[] {
+    const [x, y] = [at.x / 16, at.y / 16];
+    return this.#hold.region.layout.towns
+      .filter((t) => Math.hypot(t.x - x, t.y - y) < t.home + TOWN_MARGIN)
+      .map((t) => t.id);
+  }
+
+  /** The towns round a drive's start, laid at once: the page holds the land round you. */
+  start(at: Place): void {
+    for (const t of this.#round(at)) this.#lay(t);
+  }
+
+  /** A town's part asked for: it comes `seconds` later. */
+  want(town: number): void {
+    if (this.#hold.region.layout.townPartKnown(town) === undefined && !this.#asked.has(town))
+      this.#asked.set(town, this.#frame + Math.round(this.#hold.seconds * 60));
+  }
+
+  /** A frame: the towns round the trap asked for, and each part whose time has come laid. */
+  step(at: Place): void {
+    this.#frame++;
+    for (const t of this.#round(at)) this.want(t);
+    for (const [t, when] of this.#asked) if (when <= this.#frame) this.#lay(t);
+  }
+
+  #lay(town: number): void {
+    this.#asked.delete(town);
+    const plan = this.#hold.region.layout;
+    const t = plan.towns[town];
+    if (t === undefined || plan.townPartKnown(town) !== undefined) return;
+    this.#hold.lay(town);
+    const r = t.home + TOWN_MARGIN;
+    this.#solid.changed({ x0: t.x - r, y0: t.y - r, x1: t.x + r, y1: t.y + r });
+  }
 }
 
 /** How often a jumping clock jumps, in reads, and by how much. */
@@ -242,7 +204,7 @@ export function randomDrives(region: Region, batch: Batch, say: (d: Drove) => vo
   if (own) Object.defineProperty(performance, "now", { value: batchClock(starve, jumps), configurable: true });
   answering.after = Math.round((batch.delay ?? 0) * 60);
   try {
-    return new Batcher(region, batch.seed).run(batch, say);
+    return new Batcher(region, batch.seed, batch.hold ?? null).run(batch, say);
   } finally {
     answering.after = 0;
     // Put back exactly as it was: the page's own, or none of its own (the prototype's).
@@ -260,12 +222,21 @@ class Batcher {
   /** Where the land is laid as a lane, a road or a square (`roadsOf`). */
   readonly #paved: (x: number, y: number) => boolean;
   readonly #capital: { x: number; y: number };
+  /** The squares' middles, in the page's pixels: where a way's roads end in a town (`Watch`). */
+  readonly #middles: readonly Place[];
+  /** The plan the drives are driven on, and the trap's solid there: the whole plan's, or one with its parts held back (`Batch.hold`). */
+  readonly #driven: { readonly region: Region; readonly solid: CountrySolid; readonly held: Held | null };
+  readonly #seed: number;
   #state: number;
 
-  constructor(region: Region, seed: number) {
+  constructor(region: Region, seed: number, hold: Hold | null = null) {
     runAt({ x: 0, y: 0 });
     this.#region = region;
     this.#solid = new CountrySolid(region);
+    const solid = hold === null ? this.#solid : new CountrySolid(hold.region);
+    this.#driven = { region: hold?.region ?? region, solid, held: hold === null ? null : new Held(hold, solid) };
+    this.#middles = region.layout.towns.map(px);
+    this.#seed = seed;
     this.#lines = regionLines(region);
     this.#paved = roadsOf(region);
     const towns = region.layout.towns;
@@ -287,7 +258,8 @@ class Batcher {
       }
       // Only from drive `skip` on: its places picked as ever, so a drive is had again alone.
       if (i + 1 < (batch.skip ?? 0)) continue;
-      const d = { n: i + 1, start: s, end: e, from, to, ...this.#drive(from, to) };
+      const pressed = batch.press === true && (i + 1) % 2 === 0;
+      const d = { n: i + 1, start: s, end: e, from, to, ...this.#drive(from, to, pressed ? i + 1 : null) };
       out.push(d);
       say(d);
     }
@@ -365,39 +337,79 @@ class Batcher {
     },
   };
 
-  /** One drive: from `from` to `to`, as a player's page does it; how it ended. */
-  #drive(from: Place, to: Place): Omit<Drove, "n" | "start" | "end" | "from" | "to"> {
-    const solid = this.#solid;
-    const me = new Abroad(this.#region, solid, from);
+  /** A place of a kind of end picked by a random of its own (`seed`): the drives after it are picked as ever. */
+  #aside(seed: number): { kind: string; to: Place } | null {
+    const kept = this.#state;
+    this.#state = seed >>> 0 || 1;
+    try {
+      const kind = this.#pick(Object.keys(this.#ends));
+      const to = this.#ends[kind]?.() ?? null;
+      return to === null ? null : { kind, to };
+    } finally {
+      this.#state = kept;
+    }
+  }
+
+  /** A drive's way to a place by lanes and roads as the land lays them (`placeWay`, its needles taken out), in the page's pixels; and how long, in tiles. */
+  #landWay(from: Place, to: Place): { line: Place[]; tiles: number } {
+    const way = placeWay(this.#region.layout, { x: from.x / 16, y: from.y / 16 }, { x: to.x / 16, y: to.y / 16 });
+    const tiles = way === null ? [] : withoutNeedles([...way.out, ...way.roads, ...(way.in ?? [])]);
+    return { line: tiles.map(px), tiles: long(tiles) };
+  }
+
+  /** Frames a drive is given: half as long again as its way by the lanes and roads at a lane's pace, and three minutes more. */
+  static #given(tiles: number, from: Place, to: Place): number {
+    return 60 * (180 + (1.5 * Math.max(tiles, far(from, to)) * 16) / 448);
+  }
+
+  /**
+   * One drive: from `from` to `to`, as a player's page does it, each press as Home's (`Bar`); sent elsewhere
+   * once a third of its way is behind it where `press` (its number) is given. How it ended.
+   */
+  #drive(from: Place, to: Place, press: number | null): Omit<Drove, "n" | "start" | "end" | "from" | "to"> {
+    const { region, solid, held } = this.#driven;
+    held?.start(from);
+    const me = new Abroad(region, solid, from);
     const said: string[] = [];
     me.said = (text: string) => void said.push(text);
-    const none = { short: far(from, to), waited: 0, at: tileAt(from), rider: new Watch().seen };
-    if (!me.call()) return { ended: "silent", words: "no trap came", seconds: 0, ...none };
+    if (held !== null) me.wantTown = (town) => held.want(town);
+    const bar = new Bar();
+    const none = { short: far(from, to), waited: 0, at: tileAt(from), rider: new Watch().seen, bar: bar.saw(false) };
+    if (!me.call()) return { ended: "silent", words: "no trap came", seconds: 0, pressed: null, ...none };
     let k = 0;
     for (; k < 60 * 20 && me.phase !== "riding"; k++) me.step(1 / 60);
-    if (me.phase !== "riding") return { ended: "silent", words: "never up in the trap", seconds: k / 60, ...none };
+    if (me.phase !== "riding")
+      return { ended: "silent", words: "never up in the trap", seconds: k / 60, pressed: null, ...none };
+    const going = { to, way: this.#landWay(from, to), pressed: null as string | null, most: 0, at: press };
+    going.most = Batcher.#given(going.way.tiles, from, to);
+    bar.press(this.#region, from, to, tileAt(to));
     me.tap(to);
-    // Where the trap itself ends there: its own room freed (`freedFor`), from the place, or from the clear ground a walker's way ends on.
-    const goals = [
-      to,
-      freedFor(solid, to.x, to.y, TRAP_ROOM),
-      freedFor(solid, ...xy(freed(solid, to.x, to.y)), TRAP_ROOM),
-    ];
-    // Half as long again as its way by the lanes and roads (`placeWay`) at a lane's pace, and three minutes more.
-    const way = placeWay(this.#region.layout, { x: from.x / 16, y: from.y / 16 }, { x: to.x / 16, y: to.y / 16 });
-    const tiles = way === null ? [] : [...way.out, ...way.roads, ...(way.in ?? [])];
-    const length = long(tiles);
-    const most = 60 * (180 + (1.5 * Math.max(length, far(from, to)) * 16) / 448);
-    let [still, waited, driven] = [0, 0, 0];
-    const watch = new Watch(
-      to,
-      tiles.map((p) => ({ x: p.x * 16 + 8, y: p.y * 16 + 8 })),
-    );
-    for (k = 0; driven < most && k < 4 * most; k++) {
+    const watch = new Watch(to, going.way.line, this.#middles);
+    let [still, waited, driven, whole] = [0, 0, 0, 0];
+    for (k = 0; driven < going.most && k < 4 * going.most; k++) {
       me.step(1 / 60);
       const t = me.trap;
       if (t === null) break;
+      held?.step(t);
+      bar.frame(me);
       watch.frame(t, beyondRoads(this.#paved, t));
+      // A third of its way behind it, going: sent elsewhere, as a press of Home or a place of yours does.
+      const left = t.wayLeft ?? 0;
+      whole = Math.max(whole, left);
+      if (going.at !== null && t.speed > 30 && left < (2 * whole) / 3) {
+        const next = this.#aside(this.#seed * 7919 + going.at);
+        going.at = null;
+        if (next !== null) {
+          bar.press(this.#region, t, next.to, tileAt(next.to));
+          me.tap(next.to);
+          // Its new way is planned from where it can stand (`Trap.redirect`, its course cut there): the land's lanes and roads from there.
+          const stands = me.trap?.onWay?.line.at(-1) ?? t;
+          going.way = this.#landWay(stands, next.to);
+          [going.to, going.pressed] = [next.to, `${next.kind} ${tileAt(next.to)}`];
+          going.most = driven + Batcher.#given(going.way.tiles, stands, next.to);
+          watch.sentTo(next.to, going.way.line);
+        }
+      }
       // Standing with nothing to do for a second (not setting off, no way being driven): it is done.
       still = t.speed === 0 && !t.settingOff && t.bound === null ? still + 1 : 0;
       if (still > 60) break;
@@ -405,198 +417,78 @@ class Batcher {
       if (t.settingOff || (t.speed === 0 && t.bound !== null)) waited++;
       else driven++;
     }
-    const t = me.trap;
-    const short = t === null ? far(from, to) : Math.min(...goals.map((g) => far(t, g)));
+    return this.#ended(me, going, said, { k, waited, timeUp: driven >= going.most || k >= 4 * going.most }, watch, bar);
+  }
+
+  /** How a drive ended: where the trap stands against where it last went, and what it said. */
+  #ended(
+    me: Abroad,
+    going: { readonly to: Place; readonly pressed: string | null },
+    said: readonly string[],
+    run: { readonly k: number; readonly waited: number; readonly timeUp: boolean },
+    watch: Watch,
+    bar: Bar,
+  ): Omit<Drove, "n" | "start" | "end" | "from" | "to"> {
+    const [solid, to, t] = [this.#driven.solid, going.to, me.trap];
+    // Where the trap itself ends there: its own room freed (`freedFor`), from the place, or from the clear ground a walker's way ends on.
+    const goals = [
+      to,
+      freedFor(solid, to.x, to.y, TRAP_ROOM),
+      freedFor(solid, ...xy(freed(solid, to.x, to.y)), TRAP_ROOM),
+    ];
+    const short = t === null ? Number.POSITIVE_INFINITY : Math.min(...goals.map((g) => far(t, g)));
     const words = t?.why ?? said.at(-1) ?? null;
-    const timeUp = driven >= most || k >= 4 * most;
-    const ended = short <= 3 ? "arrived" : timeUp ? "time" : words !== null ? "said" : "silent";
+    const ended = short <= 3 ? "arrived" : run.timeUp ? "time" : words !== null ? "said" : "silent";
     return {
       ended,
       words,
-      short: Math.round(short),
-      seconds: Math.round(k / 60),
-      waited: Math.round(waited / 60),
-      at: t === null ? tileAt(from) : `${tileAt(t)} on ${me.groundUnder()}`,
+      short: Math.round(Number.isFinite(short) ? short : 0),
+      seconds: Math.round(run.k / 60),
+      waited: Math.round(run.waited / 60),
+      at: t === null ? "gone" : `${tileAt(t)} on ${me.groundUnder()}`,
       rider: watch.seen,
+      bar: bar.saw(ended === "arrived"),
+      pressed: going.pressed,
     };
   }
 }
 
-/** A drive watched frame by frame as its rider sees it (`Rider`), from the moment it first moves. */
-class Watch {
-  #seen = {
-    off: 0,
-    against: 0,
-    stood: 0,
-    turns: 0,
-    waits: 0,
-    longest: 0,
-    fast: 0,
-    brake: 0,
-    bumps: 0,
-    stop: 0,
-    offRoad: 0,
-    offLongest: 0,
-    toRoad: 0,
-    rises: 0,
-  };
-  /** The count of its way left at the last frame, and the length of its course's line then (a way joined on, longer). */
-  #left: { readonly at: number; readonly points: number } | null = null;
-  /** Its last slowing from going to a creep: braking on its way once it goes on, else its coming to stand at its end. */
-  #drop = 0;
-  #sinceTurning = Number.POSITIVE_INFINITY;
-  #knocks: number | null = null;
-  #was: { x: number; y: number; speed: number } | null = null;
-  #moved = false;
-  #waiting = 0;
-  /** Frames since it set off, whether it has come onto a lane or road, and the run of frames it has been off them since. */
-  #frames = 0;
-  #onRoads = false;
-  #offRun = 0;
-  /** The bend it comes to next (`bends`), and how near it has come to it, at what speed. */
-  #bend = 0;
-  #nearest = { far: Number.POSITIVE_INFINITY, speed: 0 };
-  readonly #to: Place;
-  /** Its way by lanes and roads (`placeWay`), the page's pixels: its lanes and roads are those within `ON_WAY` of it. */
-  readonly #way: readonly Place[];
-  /** The bends of its course's line, worked out here (`bendsOf`), and the line they were worked out from, as it was. */
-  #bends: readonly Bend[] = [];
-  #line: { readonly of: readonly Place[] | null; readonly length: number; readonly first: Place | undefined } = {
-    of: null,
-    length: 0,
-    first: undefined,
-  };
-
-  constructor(to: Place = { x: 0, y: 0 }, way: readonly Place[] = []) {
-    [this.#to, this.#way] = [to, way];
-  }
-
-  get seen(): Rider {
-    return { ...this.#seen, stop: this.#drop };
-  }
-
-  frame(
-    t: {
-      x: number;
-      y: number;
-      speed: number;
-      waiting: boolean;
-      turningRound: boolean;
-      turning: boolean;
-      knocks: number;
-      onWay: OnWay | null;
-      wayLeft: number | null;
-    },
-    beyond: number,
-  ): void {
-    const was = this.#was ?? t;
-    this.#was = { x: t.x, y: t.y, speed: t.speed };
-    const s = this.#seen;
-    const way = t.onWay;
-    // Knocks from the first frame, setting off too.
-    const knocked = this.#knocks !== null && t.knocks > this.#knocks;
-    if (knocked) s.bumps += t.knocks - (this.#knocks ?? 0);
-    this.#knocks = t.knocks;
-    this.#moved ||= t.speed > 0 && way !== null;
-    if (!this.#moved) return;
-    this.#frames++;
-    // Its braking, and its stop at its end: every frame once it has moved, the one it arrives in too.
-    const slowed = was.speed > 3 * MOVING ? (was.speed - t.speed) * 60 : 0;
-    if (!knocked && was.speed > 3 * MOVING && t.speed <= MOVING)
-      [s.brake, this.#drop] = [Math.max(s.brake, this.#drop), slowed];
-    else if (!knocked) s.brake = Math.max(s.brake, slowed);
-    if (t.speed > MOVING) [s.brake, this.#drop] = [Math.max(s.brake, this.#drop), 0];
-    this.#road(t, beyond);
-    this.#rise(t.wayLeft, way?.line.length ?? 0, t.waiting);
-    if (way !== null) this.#lineOf(way.line);
-    this.#bendPassed(t);
-    if (way === null) return;
-    s.off = Math.max(s.off, way.off);
-    const going = Math.atan2(t.y - was.y, t.x - was.x);
-    const off = Math.abs(Math.atan2(Math.sin(going - way.runs), Math.cos(going - way.runs)));
-    // A turn round where it stands: once, however often its latch lets go and takes hold again within half a second.
-    if (t.turningRound && this.#sinceTurning > 30) s.turns++;
-    this.#sinceTurning = t.turningRound ? 0 : this.#sinceTurning + 1;
-    // Against its way: moving the other way along it, not turning where it stands.
-    if (t.speed > MOVING && off > (2 * Math.PI) / 3 && !t.turning) s.against++;
-    // Standing: waiting for its way on (the bar says so), or a fault.
-    if (t.speed > 0 || t.turning) this.#waiting = 0;
-    else if (t.waiting) {
-      if (this.#waiting++ === 0) s.waits++;
-      s.longest = Math.max(s.longest, this.#waiting / 60);
-    } else s.stood++;
-  }
-
-  /** The count of its way left going up, its course's line no longer (no way joined on), not waiting for one. */
-  #rise(left: number | null, points: number, waiting: boolean): void {
-    const was = this.#left;
-    if (left !== null && was !== null && points === was.points && !waiting && left > was.at + RISE) this.#seen.rises++;
-    this.#left = left === null ? null : { at: left, points };
-  }
-
-  /** On its way's lanes and roads, or off every lane and road once it had come onto those (not near its end). */
-  #road(t: Place, beyond: number): void {
-    const s = this.#seen;
-    if (!this.#onRoads && beyond <= 0 && (this.#way.length === 0 || fromWay(this.#way, t) <= ON_WAY))
-      [this.#onRoads, s.toRoad] = [true, this.#frames / 60];
-    const off = this.#onRoads && beyond > OFF_ROAD && Math.hypot(t.x - this.#to.x, t.y - this.#to.y) > NEAR_END;
-    this.#offRun = off ? this.#offRun + 1 : 0;
-    if (off) [s.offRoad, s.offLongest] = [s.offRoad + 1, Math.max(s.offLongest, this.#offRun / 60)];
-  }
-
-  /** Its course's bends, worked out again whenever its line changes (a way joined on, or planned again). */
-  #lineOf(line: readonly Place[]): void {
-    const was = this.#line;
-    if (was.of === line && was.length === line.length && was.first === line[0]) return;
-    this.#line = { of: line, length: line.length, first: line[0] };
-    [this.#bends, this.#bend, this.#nearest] = [bendsOf(line), 0, { far: Number.POSITIVE_INFINITY, speed: 0 }];
-  }
-
-  /** Each bend of its way as it passes it: its speed at its nearest against the bend's own pace; one it never comes near is passed for the next. */
-  #bendPassed(t: { x: number; y: number; speed: number }): void {
-    for (;;) {
-      const [b, next] = [this.#bends[this.#bend], this.#bends[this.#bend + 1]];
-      if (b === undefined) return;
-      const d = Math.hypot(t.x - b.at.x, t.y - b.at.y);
-      if (d < this.#nearest.far) this.#nearest = { far: d, speed: t.speed };
-      const past = this.#nearest.far < 64 && d > this.#nearest.far + 8;
-      const skipped = next !== undefined && Math.hypot(t.x - next.at.x, t.y - next.at.y) < d && this.#nearest.far >= 64;
-      if (!past && !skipped) return;
-      if (past) this.#seen.fast = Math.max(this.#seen.fast, this.#nearest.speed - b.allowed);
-      [this.#bend, this.#nearest] = [this.#bend + 1, { far: Number.POSITIVE_INFINITY, speed: 0 }];
-    }
-  }
-}
-
-/** A drive as a line of words: how it ended, and what its rider saw. */
+/** A drive as a line of words: how it ended, what its rider saw, and what the bar said. */
 export function droveWords(d: Drove, starved: boolean): string {
   const how = d.ended === "arrived" ? "" : `, ${d.short} tiles short at ${d.at}`;
   const wait = starved ? ` (${d.waited} s waiting)` : "";
   const words = d.words === null ? "" : ` ("${d.words}")`;
+  const sent = d.pressed === null ? "" : `, sent on to ${d.pressed}`;
   const r = d.rider;
-  const saw = `off road ${r.offRoad} (${r.offLongest.toFixed(1)} s), to road ${r.toRoad.toFixed(1)} s, off course ${Math.round(r.off)} px, against ${r.against}, stood ${r.stood}, turns ${r.turns}, waits ${r.waits} (${r.longest.toFixed(1)} s), fast ${Math.round(r.fast)}, brake ${Math.round(r.brake)}, stop ${Math.round(r.stop)}, bumps ${r.bumps}, rises ${r.rises}`;
-  return `${String(d.n).padStart(3)} ${d.start.padEnd(5)} ${tileAt(d.from)} → ${d.end.padEnd(6)} ${tileAt(d.to)} ${String(Math.round(far(d.from, d.to))).padStart(6)} tiles: ${d.ended}${how} in ${d.seconds} s${wait}${words}; ${saw}`;
+  const b = d.bar;
+  const saw = [
+    `off road ${r.offRoad} (${r.offLongest.toFixed(1)} s), to road ${r.toRoad.toFixed(1)} s`,
+    `off its roads ${Math.round(r.off)} px (squares ${Math.round(r.offSquare)}), against ${r.against}`,
+    `stood ${r.stood}, pivots ${r.pivots}, rounds ${r.rounds}, creeps ${r.creeps}/${r.creepsEnd}/${r.creepsElse}`,
+    `turns ${r.turns} (${r.turnsBack} back${r.turnsAt.length > 0 ? `: ${r.turnsAt.join("; ")}` : ""}), waits ${r.waits} (${r.longest.toFixed(1)} s)`,
+    `fast ${Math.round(r.fast)}, brake ${Math.round(r.brake)}, stop ${Math.round(r.stop)}, bumps ${r.bumps}, rises ${r.rises}`,
+    `bar rises ${b.rises}${b.rose.length > 0 ? ` [${b.rose.join(" | ")}]` : ""}, wrong ${b.wrong} (${b.wrongLongest.toFixed(1)} s), stale ${b.stale}${b.pressed.length > 2 ? ` [${b.pressed.slice(2).join(" | ")}]` : ""}`,
+    `to its new way ${r.toWay.toFixed(1)} s`,
+    `worst at: ${Object.entries(r.at)
+      .filter(([, w]) => w !== "")
+      .map(([k, w]) => `${k} ${w}`)
+      .join("; ")}`,
+  ].join(", ");
+  return `${String(d.n).padStart(3)} ${d.start.padEnd(5)} ${tileAt(d.from)} → ${d.end.padEnd(6)} ${tileAt(d.to)} ${String(Math.round(far(d.from, d.to))).padStart(6)} tiles${sent}: ${d.ended}${how} in ${d.seconds} s${wait}${words}; ${saw}`;
 }
 
 /** What the riders of a batch saw, at worst and in all. */
 export function ridersSaw(ended: readonly Drove[]): Rider {
-  const all = ended.map((d) => d.rider);
-  const most = (f: (r: Rider) => number): number => Math.max(0, ...all.map(f));
-  const sum = (f: (r: Rider) => number): number => all.reduce((n, r) => n + f(r), 0);
+  return ridersOf(ended.map((d) => d.rider));
+}
+
+/** What the bars of a batch said, at worst and in all. */
+export function barsSaid(ended: readonly Drove[]): Omit<BarSaw, "pressed" | "rose"> {
+  const all = ended.map((d) => d.bar);
   return {
-    off: most((r) => r.off),
-    against: sum((r) => r.against),
-    stood: sum((r) => r.stood),
-    turns: sum((r) => r.turns),
-    waits: sum((r) => r.waits),
-    longest: most((r) => r.longest),
-    fast: most((r) => r.fast),
-    brake: most((r) => r.brake),
-    bumps: sum((r) => r.bumps),
-    stop: most((r) => r.stop),
-    offRoad: sum((r) => r.offRoad),
-    offLongest: most((r) => r.offLongest),
-    toRoad: most((r) => r.toRoad),
-    rises: sum((r) => r.rises),
+    rises: all.reduce((n, b) => n + b.rises, 0),
+    wrong: all.reduce((n, b) => n + b.wrong, 0),
+    wrongLongest: Math.max(0, ...all.map((b) => b.wrongLongest)),
+    stale: all.reduce((n, b) => n + b.stale, 0),
   };
 }

@@ -264,12 +264,13 @@ export class Abroad {
    * cannot reach the lanes it does not try, and says so. Gives back whether there is anywhere to go.
    */
   tap(to: Place): boolean {
-    this.#supersede();
     const t = this.#trap;
-    if (this.#phase === "riding" && t !== null && !this.#leaving) {
-      // Where it is going already: nothing changes, no new way, no braking.
-      const going = t.goingTo;
-      if (going !== null && Math.hypot(going.x - to.x, going.y - to.y) < SAME_PLACE) return true;
+    const riding = this.#phase === "riding" && t !== null && !this.#leaving;
+    // Where it is going already: nothing changes, no new way, no braking, and nothing it waits on let go.
+    const going = riding ? t.goingTo : null;
+    if (going !== null && Math.hypot(going.x - to.x, going.y - to.y) < SAME_PLACE) return true;
+    this.#supersede();
+    if (riding) {
       // Elsewhere: it drives on along the way it has until the new way is found, from a point ahead on it.
       this.#sending.sendTo(t, to);
       return true;
