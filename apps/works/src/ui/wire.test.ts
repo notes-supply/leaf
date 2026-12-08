@@ -274,7 +274,7 @@ const NO_HANDS: LandHands = {
   fell: () => false,
   refuse: () => undefined,
   giveUp: () => undefined,
-  dockAt: () => ({ joined: null, loading: [] }),
+  dockAt: () => ({ joined: null, loading: [], outpost: false }),
   send: () => undefined,
   cart: () => undefined,
 };

@@ -474,8 +474,9 @@ plan (`openCountry`). Any other yard opens alone. Open:
   landing with a hatch, shut until a load comes, then open with what came rising in it); an outpost's house
   says on its card, in the rules' own words, that it sells nothing and takes only what its clearing
   asks for (how much is still asked, that it takes nothing until a clearing is under way, or that it
-  has all it asks for). At an outpost a plot's card offers Clear it and says how its goods come: by
-  cart from home, a loading dock at home sending to a cart dock there and a belt into the house.
+  has all it asks for), and how a cart dock feeds it (`FEEDING_THE_HOUSE`). At an outpost a plot's card
+  offers Clear it and says how its goods come: by cart from home, a loading dock at home sending to a
+  cart dock there, which hands them into the house, facing it or by a belt.
 - **Taking and giving up an outpost** (`outposts/`, the owner's call 3: the offer is built once). A free
   home site of a town that takes outposts has a sign at its gate, "Outpost site" (`outpostSigns`, drawn
   with the claimed sites' signs). A press on it on foot opens its offer in the home offer's own card
@@ -505,7 +506,11 @@ plan (`openCountry`). Any other yard opens alone. Open:
   minutes after the join, the rules' `CARTS_WAIT`) how long until the first leaves, what is on the road
   and what waits at the far end; and "Buy a cart" at its price, with how often one would leave with it, bought
   at the price shown (Leaf refuses one that has moved). A cart dock with no route says "Nothing is sent
-  here yet" and which of your other yards have a loading dock free to send there. The "Send to…" card
+  here yet" and which of your other yards have a loading dock free to send there. Every cart dock's card
+  says it hands its load out of its front, the way its pointer points, and at an outpost how the house
+  is fed; stopped, it says why first (`sends/docks.ts`'s `stopOf`): the piece ahead does not take what
+  it holds ("Stopped: the outpost house ahead does not take lamp oil."), takes nothing from its side,
+  or nothing stands ahead. The "Send to…" card
   and an outpost site's offer are one machine (`offers/machine.ts`: one table, numbered asks, one act
   at a time), each a kind of it.
 - **A cart's arrival and departure** (`carts/landing.ts`, `kinds/docking.ts`). A route's way ends at

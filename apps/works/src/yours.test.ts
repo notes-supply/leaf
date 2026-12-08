@@ -29,6 +29,7 @@ import { act, clear, ctx, fakeLeaf, isRecord, kindOn, net, until, useFakeLeaf } 
 import { DOCK_FILLS, fillOf } from "./art/docks.ts";
 import { GIVING_UP } from "./kinds/house.ts";
 import { pageOf } from "./kinds/index.ts";
+import { FEEDING_THE_HOUSE } from "./kinds/route-card.ts";
 import { origin, runAt } from "./origin.ts";
 import { giveUpHere } from "./outposts/offer.ts";
 import type { YourPlace } from "./places.ts";
@@ -132,7 +133,7 @@ describe("the yard you build in", () => {
   test("the outpost's house says what it does in the rules' own words, and what giving it up loses before its button, pressed twice, does", () => {
     const standing = pageOf(HOUSE)?.standing;
     const blocks = standing?.blocks?.(Object.create(null));
-    expect(blocks?.map((b) => b.body)).toEqual([KIND_INFO[HOUSE]?.what, GIVING_UP]);
+    expect(blocks?.map((b) => b.body)).toEqual([KIND_INFO[HOUSE]?.what, FEEDING_THE_HOUSE, GIVING_UP]);
     expect(KIND_INFO[HOUSE]?.what).toContain("Takes what this outpost's clearing asks for");
     const given: string[] = [];
     const hands = { giveUp: () => given.push("given up") };
