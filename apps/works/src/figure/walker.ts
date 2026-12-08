@@ -295,7 +295,7 @@ export class Walker extends Figure {
     // What it could not go, it is not going: up against something, only the slide is kept.
     [this.#vx, this.#vy] = [(this.x - x) / STEP, (this.y - y) / STEP];
     this.speed = gone / STEP;
-    this.#arriveAt();
+    this.#arriveAt(solid);
     if (this.#going !== null) this.#keepGoing(solid, gone);
   }
 
@@ -335,7 +335,7 @@ export class Walker extends Figure {
     }
     const going = this.#going;
     if (going !== null) return this.#along(solid, going);
-    if (this.speed > 0.01 && this.#stop === null) this.#stop = this.#stopAhead();
+    if (this.speed > 0.01 && this.#stop === null) this.#stop = this.#standable(solid, this.#stopAhead());
     return this.#stop === null ? { x: 0, y: 0 } : this.#onto(this.#stop, 0);
   }
 
@@ -348,6 +348,24 @@ export class Walker extends Figure {
       x: this.#vx > 0 ? Math.ceil(x) : this.#vx < 0 ? Math.floor(x) : Math.round(x),
       y: this.#vy > 0 ? Math.ceil(y) : this.#vy < 0 ? Math.floor(y) : Math.round(y),
     };
+  }
+
+  /**
+   * A whole pixel to stand on: `p` where its feet stand there and it gets there straight from where it is;
+   * else the nearest whole pixel round where it is that they do (up against a wall, the one short of it);
+   * else where it is. Never one inside something, to be set aside from next frame, its way asked then lost.
+   */
+  #standable(solid: Solid, p: Place): Place {
+    const reach = (q: Place): boolean => blocked(solid, this.x, this.y, q.x, q.y) === null;
+    if (reach(p)) return p;
+    const [x0, y0] = [Math.floor(this.x), Math.floor(this.y)];
+    const near = [
+      { x: x0, y: y0 },
+      { x: x0 + 1, y: y0 },
+      { x: x0, y: y0 + 1 },
+      { x: x0 + 1, y: y0 + 1 },
+    ].toSorted((a, b) => Math.hypot(a.x - this.x, a.y - this.y) - Math.hypot(b.x - this.x, b.y - this.y));
+    return near.find(reach) ?? { x: this.x, y: this.y };
   }
 
   /** The speed that takes it onto a place, `left` pixels short of the end of its way: the pace until it is within half a tile of the end, easing to stand there. */
@@ -371,10 +389,12 @@ export class Walker extends Figure {
   }
 
   /** Once it stands on the place it was stopping on, or at the end of its last way, it is there, exactly. */
-  #arriveAt(): void {
+  #arriveAt(solid: Solid): void {
     const g = this.#going;
-    const p = this.#stop ?? (g !== null && g.beyond.length === 0 && g.whole ? g.course.end : null);
-    if (p === null || Math.hypot(p.x - this.x, p.y - this.y) > 0.05 || this.speed > SHED * STEP * 2) return;
+    const end = this.#stop ?? (g !== null && g.beyond.length === 0 && g.whole ? g.course.end : null);
+    if (end === null || Math.hypot(end.x - this.x, end.y - this.y) > 0.05 || this.speed > SHED * STEP * 2) return;
+    // Onto it only where its feet stand there: held a hair short by a wall, the nearest whole pixel they do.
+    const p = this.#standable(solid, end);
     [this.x, this.y, this.#vx, this.#vy, this.speed] = [p.x, p.y, 0, 0, 0];
     this.#stop = null;
     if (g !== null) this.#going = null;

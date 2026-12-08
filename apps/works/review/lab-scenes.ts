@@ -6,11 +6,11 @@
  * played again by a finger (`byFinger`), whose numbers are the keys'.
  */
 import { type Solid, unsound } from "@sequoia-leaf/factory";
-import type { Region } from "@sequoia-leaf/land";
+import { type Region, withoutNeedles } from "@sequoia-leaf/land";
 
 import { standingIn } from "../src/art/country/standing.ts";
 import { FINGER } from "../src/figure/feel.ts";
-import { type Lines, regionLines, unspiked } from "../src/figure/lines.ts";
+import { type Lines, regionLines } from "../src/figure/lines.ts";
 import { fromCountry } from "../src/origin.ts";
 import type { Span } from "./lab-measures.ts";
 import type { Act, Pt, Scene } from "./lab.ts";
@@ -63,11 +63,11 @@ function turning(points: readonly Pt[]): number {
   return out;
 }
 
-/** The capital's most winding road, from the capital out, in tiles, as it is driven along (`unspiked`). */
+/** The capital's most winding road, from the capital out, in tiles, as it is driven along (`withoutNeedles`). */
 function windingRoad(r: Region): readonly Pt[] {
   const out = r.layout.roads
     .filter((x) => x.from === 0 || x.to === 0)
-    .map((x) => unspiked(x.from === 0 ? x.points : x.points.toReversed()))
+    .map((x) => withoutNeedles(x.from === 0 ? x.points : x.points.toReversed()))
     .toSorted((a, b) => turning(b) - turning(a));
   return out[0] ?? [];
 }
@@ -93,7 +93,7 @@ function windingStretch(r: Region, long: number): { points: readonly Pt[]; key: 
   let best: { points: readonly Pt[]; key: [number, number]; turn: number } | null = null;
   const lines = regionLines(r);
   for (const road of r.layout.roads.filter((x) => x.from === 0 || x.to === 0))
-    for (const pts of [unspiked(road.points), unspiked(road.points.toReversed())]) {
+    for (const pts of [withoutNeedles(road.points), withoutNeedles(road.points.toReversed())]) {
       const lanes = lanesBeside(lines, pts);
       for (let a = 2; a < pts.length; a++) {
         let [far, b] = [0, a];
