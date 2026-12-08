@@ -1227,6 +1227,10 @@
       #hand.quiet {
         visibility: hidden;
       }
+      /* What it says (a refusal, most often) is read over a panel, even a screen of its own, while it is said. */
+      #hand:has(> .say.bad) {
+        z-index: 13;
+      }
 
       /* A panel: beside the yard on a wide screen, under it on a tall one. */
       #panel {
@@ -1913,8 +1917,12 @@
           bottom: var(--bottom);
           max-height: none;
         }
+        /* A panel up has the screen: of the feed, only what was refused shows, over it. */
+        body.panel-open #feed {
+          z-index: 13;
+        }
         #feed > :nth-last-child(n + 3),
-        body.panel-open #feed,
+        body.panel-open #feed > :not(.coral),
         body.panel-open #track,
         body.panel-open #study,
         body.walking #track,

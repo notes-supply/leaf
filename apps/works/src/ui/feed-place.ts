@@ -1,12 +1,13 @@
 /**
  * Where the corner feed stands at the far rungs (the owner's call of 12-08: it shows at every rung):
  * from its own corner, lifted clear of what covers the map (the ladder, the key, the country's bar:
- * `covers.ts`) and a place's card, as the map's names keep clear of them. Near in, the page's style
- * places it, as it always has.
+ * `covers.ts`) and a place's card, as the map's names keep clear of them. Near in, where the page's
+ * style places it, lifted clear of the tools and the line over them only where they reach its corner
+ * (a long row of tools on a wide screen): what Leaf refused is said in the feed, and must be read.
  */
 import type { Box } from "@sequoia-leaf/kit/place.ts";
 
-import { coverBoxes } from "./covers.ts";
+import { coverBoxes, shows } from "./covers.ts";
 
 /** CSS pixels kept between the feed and what it keeps clear of. */
 const GAP = 8;
@@ -44,13 +45,39 @@ export function feedPlace(
 /** Whether the feed stands where `placeFeed` put it, not where the page's style does. */
 const placed = { on: false };
 
-/** The feed placed at the far rungs, clear of what covers the map and a place's card; near in, as the page's style has it. */
+const boxOf = (r: { left: number; top: number; width: number; height: number }): Box => ({
+  x: r.left,
+  y: r.top,
+  w: r.width,
+  h: r.height,
+});
+
+/** The tools and the line over them, while the tools show; the line keeps its place with nothing to say, and says something without moving. */
+function toolBoxes(): Box[] {
+  const dock = document.querySelector<HTMLElement>("#dock");
+  if (!shows(dock, (e) => getComputedStyle(e).visibility)) return [];
+  return [dock, document.querySelector("#hand")].flatMap((e) => (e ? [boxOf(e.getBoundingClientRect())] : []));
+}
+
+/** Near in: the feed where the page's style has it, unless the tools or the line over them stand there; then above them. */
+function placeNear(f: HTMLElement): void {
+  const r = f.getBoundingClientRect();
+  if (r.width === 0) return;
+  const at = feedPlace(r.width, r.height, r.left, r.top + r.height, toolBoxes(), GAP * 2, window.innerWidth - GAP * 2);
+  if (at === null || (at.x === r.left && at.foot === r.top + r.height)) return;
+  Object.assign(f.style, { left: `${Math.round(at.x)}px`, bottom: `${Math.round(window.innerHeight - at.foot)}px` });
+  placed.on = true;
+}
+
+/** The feed placed at the far rungs, clear of what covers the map and a place's card; near in, clear of the tools. */
 export function placeFeed(): void {
   const f = document.querySelector<HTMLElement>("#feed");
   if (f === null) return;
-  if (!document.body.classList.contains("far") || f.childElementCount === 0) {
+  const far = document.body.classList.contains("far");
+  if (!far || f.childElementCount === 0) {
     if (placed.on) Object.assign(f.style, { left: "", bottom: "" });
     placed.on = false;
+    if (f.childElementCount > 0) placeNear(f);
     return;
   }
   const card = document.querySelector(".k-info:not([hidden])");

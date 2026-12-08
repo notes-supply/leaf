@@ -10,6 +10,7 @@
 import { isCode, pasteBlueprint } from "./code.ts";
 import type { Spec } from "./commands.ts";
 import { done, doneUnless } from "./did.ts";
+import { tilesOnWire } from "./fields.ts";
 import { deleteBlueprint, saveBlueprint } from "./pieces.ts";
 import { cleanName, nameOnto, namePrint } from "./printname.ts";
 import { saveYard } from "./whole.ts";
@@ -53,7 +54,7 @@ export const PRINT_COMMANDS: { readonly [D in keyof PrintCarries]: Spec<D> } = {
       const name = nameOf(v);
       return f.tiles && f.slot !== null && name ? { do: "saveBlueprint", slot: f.slot, tiles: f.tiles, ...name } : null;
     },
-    write: (a) => ({ slot: a.slot, tiles: a.tiles, ...nameOnWire(a) }),
+    write: (a) => ({ slot: a.slot, tiles: tilesOnWire(a.tiles), ...nameOnWire(a) }),
     act: (y, a, _coins, no) => doneUnless(saveBlueprint(y, a.slot, a.tiles), no, keptThen(y, a.slot, a.name)),
   },
   saveYard: {

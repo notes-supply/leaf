@@ -50,6 +50,14 @@ const MOST_BYTES = 12_000;
 const FLUSH_BYTES = 15_500;
 const ID_ROOM = 40;
 
+/** The longest body Leaf reads (`MAX_BODY` in `apps/api`); a longer one is answered 413 unread, as nothing a page could fix by sending it again. */
+export const BODY_MOST = 16 * 1024;
+/** Room in a body for what goes round one command: the player, the rules, where it was played, its id. */
+const AROUND_ONE = 512;
+/** Whether a command, as the wire has it, fits a body of its own that Leaf reads. A game asks before doing one: one that does not is never read. */
+export const fitsBody = (command: object): boolean =>
+  new TextEncoder().encode(JSON.stringify(command)).length + AROUND_ONE <= BODY_MOST;
+
 export const RETRY: Backoff = { first: 500, most: 10_000, jitter: 0.25 };
 
 export interface NotYet {
