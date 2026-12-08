@@ -484,6 +484,13 @@ plan (`openCountry`). Any other yard opens alone. Open:
   has all it asks for), and how a cart dock feeds it (`FEEDING_THE_HOUSE`). At an outpost a plot's card
   offers Clear it and says how its goods come: by cart from home, a loading dock at home sending to a
   cart dock there, which hands them into the house, facing it or by a belt.
+- **Outposts told when they open** (`outposts/open.ts`, the owner's call of 12-08). Whether a home may
+  take one is the rules' own test, Coins left out (`outposts/may.ts`); the offer, the map's sites and the
+  telling all go by it. The moment it may, round your own yard in its home with the country open, the
+  notice says so once ("Outposts open", kept as told among the lessons taken), and from then the tier's
+  screen leads with the same line while it may. Each has Show the towns: the Country rung, every town
+  that takes outposts ringed till the map is pressed or left (`ui/place-card.ts`'s `markTowns`), and the
+  feed's "Press a town, then Drive there."
 - **Taking and giving up an outpost** (`outposts/`, the owner's call 3: the offer is built once). A free
   home site of a town that takes outposts has a sign at its gate, "Outpost site" (`outpostSigns`, drawn
   with the claimed sites' signs). A press on it on foot opens its offer in the home offer's own card

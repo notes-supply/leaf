@@ -43,6 +43,7 @@ import { markPlaces } from "../map/pressed.ts";
 import { fromCountry, toCountry } from "../origin.ts";
 import { thingsOf } from "../outposts/card.ts";
 import { heardDrives, outpostsOn } from "../outposts/leaf.ts";
+import { mayTakeOutpost } from "../outposts/may.ts";
 import { offerOutpost } from "../outposts/offer.ts";
 import {
   type Drive,
@@ -99,6 +100,8 @@ const held: {
   told: boolean;
   /** How many places' cards have been shown: one shown since a card's own follow-up was made outranks it. */
   shows: number;
+  /** The towns ringed by Show the towns (`markTowns`), and whether the map has been seen with them since. */
+  towns: { readonly places: readonly MapPlace[]; seen: boolean };
 } = {
   place: null,
   region: null,
@@ -112,6 +115,7 @@ const held: {
   names: null,
   told: false,
   shows: 0,
+  towns: { places: [], seen: false },
 };
 
 /** A thing's name as the rules say it. */
@@ -260,9 +264,7 @@ function outpostNamed(plan: Plan, p: Parcel): string | null {
 
 /** Whether a free site is for you to take: a home site of the capital's (a move or a first home), or an outpost site while you may take another. */
 function forYou(plan: Plan, p: Parcel): boolean {
-  if (thingsOf(plan, p.town) === null) return true;
-  const no = outpostRefusal(S.home, Number.POSITIVE_INFINITY);
-  return no === null || (no.code !== "too_many" && no.code !== "not_yet");
+  return thingsOf(plan, p.town) === null || mayTakeOutpost(S.home);
 }
 
 /** What a site's card says of it under its name: yours, whose, free, or not for you yet. */
@@ -401,6 +403,8 @@ export function showPlace(
   box: Box,
   clear: () => readonly Box[] = coverBoxes,
 ): boolean {
+  // A press on the map is the member's answer to the towns ringed: they go.
+  held.towns = { places: [], seen: false };
   if (place === null) {
     close();
     forget();
@@ -479,14 +483,28 @@ export function stepPlace(now: MapPlace | null): void {
   remark(o);
 }
 
-/** The places marked: the card's, and the place a drive its button set off goes to, while the bar says how far is left of that drive. */
+/**
+ * The places marked: the card's, the place a drive its button set off goes to while the bar says how far
+ * is left of that drive, and the towns Show the towns rang, until the map is pressed or left.
+ */
 function remark(o: Out | null): void {
   const driven = held.drive !== null && o !== null && tilesLeftSaid(o) !== null ? held.drive.place : null;
   const card = held.place;
+  const map = rungHooks.now() === "town" || rungHooks.now() === "country";
+  if (map) held.towns.seen = true;
+  else if (held.towns.seen) held.towns = { places: [], seen: false };
   mark([
     ...(card === null ? [] : [card]),
     ...(driven === null || (card !== null && refOf(card) === refOf(driven)) ? [] : [driven]),
+    ...held.towns.places,
   ]);
+}
+
+/** Rings the towns given (Show the towns, `outposts/open.ts`), till the map is pressed or left. */
+export function markTowns(region: Region, towns: readonly MapPlace[]): void {
+  held.region ??= region;
+  held.towns = { places: towns, seen: false };
+  remark(out());
 }
 
 /** The card's place stands at `box` on the screen now (CSS pixels): the card is carried with it, only where it has moved, on the side it took (`Keep`). */
