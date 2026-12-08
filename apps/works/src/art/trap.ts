@@ -16,8 +16,12 @@ import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { IRON, spr, type Sprite } from "./pal.ts";
 
-/** Moments of its going: at rest, and the two halves of a trot. */
+/** Moments of its going: at rest, and the two halves of a trot; and standing with its tail and lantern swung (`IDLE`). */
 export const TURNS = 3;
+export const IDLE = 3;
+/** Whether a moment swings the mane, tail and lantern (a trot's first half, or idle), and whether it lifts the pony a pixel. */
+const swung = (moment: number): number => (moment === 1 || moment === IDLE ? 1 : 0);
+const lifted = (moment: number): number => (moment === 1 || moment === 2 ? 1 : 0);
 /** Pixels rolled between one moment and the next, and the most moments a second (legs that changed every few pixels would flicker at speed). */
 export const ROLL = 5;
 export const TURNS_A_SECOND = 9;
@@ -62,12 +66,12 @@ const TROT: readonly (readonly [-1 | 0 | 1, -1 | 0 | 1])[] = [
   [0, 0],
   [1, -1],
   [-1, 1],
+  [0, 0],
 ];
 
 /** The pony from its right side: its hooves on row 22 from `oy`. Going, its legs trot, it rises a pixel each stride, and its mane and tail swing. */
 export function ponySide(g: Ctx, ox: number, oy: number, moment: number): void {
-  const sway = moment === 1 ? 1 : 0;
-  const up = moment === 0 ? 0 : 1;
+  const [sway, up] = [swung(moment), lifted(moment)];
   const y = oy + 11 - up;
   const [a, b] = TROT[moment] ?? [0, 0];
   leg(g, ox + 23, y + 6 + up, b, true);
@@ -90,8 +94,7 @@ export function ponySide(g: Ctx, ox: number, oy: number, moment: number): void {
 
 /** The pony coming, from the front: its legs, its chest in its collar, its head with a blaze, its ears; hooves on row 27 from `oy`. */
 export function ponyFront(g: Ctx, ox: number, oy: number, moment: number): void {
-  const sway = moment === 1 ? 1 : 0;
-  const up = moment === 0 ? 0 : 1;
+  const [sway, up] = [swung(moment), lifted(moment)];
   R(g, ox + 9, oy + 22, 2, moment === 1 ? 3 : 5, COAT[1]);
   R(g, ox + 13, oy + 22, 2, moment === 2 ? 3 : 5, COAT[1]);
   R(g, ox + 9, oy + (moment === 1 ? 25 : 27), 2, 1, IRON[0]);
@@ -113,7 +116,7 @@ export function ponyFront(g: Ctx, ox: number, oy: number, moment: number): void 
 
 /** The pony going away: its ears, its head and its swinging mane, a narrow neck, and its round rump with its tail down the middle. */
 export function ponyBack(g: Ctx, ox: number, oy: number, moment: number): void {
-  const sway = moment === 1 ? 1 : 0;
+  const sway = swung(moment);
   for (const x of [9, 14]) R(g, ox + x, oy, 1, 2, COAT[1]);
   R(g, ox + 9, oy + 1, 6, 3, COAT[2]);
   R(g, ox + 10, oy + 4, 4, 2, COAT[1]);
@@ -142,7 +145,7 @@ export function wheelEnd(g: Ctx, x: number, y: number, turned: boolean): void {
 }
 
 /** Two layers of one size with one spot, under the sitters and over them. */
-interface Layers {
+export interface Layers {
   readonly under: Sprite;
   readonly over: Sprite;
 }
@@ -153,8 +156,8 @@ function layered(w: number, h: number, draw: (under: Ctx, over: Ctx) => void): L
 }
 
 /** The trap from its right side: the bench's back and the lantern's pole behind the sitters; the cart's planks, the pack, the shaft, a wheel and the pony before them. */
-function trapSide(moment: number): Layers {
-  const sway = moment === 1 ? 1 : 0;
+export function trapSide(moment: number, turned = moment === 1): Layers {
+  const sway = swung(moment);
   return layered(38, 24, (u, o) => {
     R(u, 3, 7, 2, 5, BARK[2]);
     lantern(u, 16, 1, 11, 1, sway);
@@ -168,18 +171,18 @@ function trapSide(moment: number): Layers {
     R(o, 0, 8, 3, 1, PAPER[1]);
     R(o, 1, 8, 1, 5, BARK[2]);
     R(o, 16, 14, 12, 1, BARK[2]);
-    cartWheel(o, 9, 18, moment === 1);
+    cartWheel(o, 9, 18, turned);
     ponySide(o, 0, 0, moment);
   });
 }
 
 /** The trap coming: the bench's back behind the sitters; the front board between the wheels, the lantern and the pony before them. */
-function trapFront(moment: number): Layers {
-  const sway = moment === 1 ? 1 : 0;
+export function trapFront(moment: number, turned = moment === 1): Layers {
+  const sway = swung(moment);
   return layered(24, 28, (u, o) => {
     R(u, 5, 7, 14, 4, BARK[2]);
     R(u, 5, 7, 14, 1, BARK[3]);
-    for (const x of [0, 21]) wheelEnd(o, x, 13, moment === 1);
+    for (const x of [0, 21]) wheelEnd(o, x, 13, turned);
     R(o, 4, 12, 16, 7, BARK[3]);
     R(o, 4, 12, 16, 1, BARK[4]);
     R(o, 4, 18, 16, 2, BARK[0]);
@@ -190,14 +193,14 @@ function trapFront(moment: number): Layers {
 }
 
 /** The trap going away: the pony and the lantern beyond the sitters; the bench's back, the back board with its pack and the wheels before them. */
-function trapBack(moment: number): Layers {
-  const sway = moment === 1 ? 1 : 0;
+export function trapBack(moment: number, turned = moment === 1): Layers {
+  const sway = swung(moment);
   return layered(24, 26, (u, o) => {
     ponyBack(u, 0, 0, moment);
     lantern(u, 20, 0, 12, -1, sway);
     R(o, 5, 8, 14, 3, BARK[2]);
     R(o, 5, 8, 14, 1, BARK[3]);
-    for (const x of [0, 21]) wheelEnd(o, x, 12, moment === 1);
+    for (const x of [0, 21]) wheelEnd(o, x, 12, turned);
     R(o, 4, 11, 16, 7, BARK[3]);
     R(o, 4, 11, 16, 1, BARK[4]);
     R(o, 4, 17, 16, 1, BARK[1]);
@@ -211,9 +214,9 @@ function trapBack(moment: number): Layers {
 }
 
 /** How far the far end of a trap seen between two ways is lowered (coming toward you) or raised (going away): a pixel for each four along it. */
-const SLANT = 0.25;
+export const SLANT = 0.25;
 /** Rows added above and below a side picture to make room for its slant. */
-const SLANT_ROOM = 5;
+const SLANT_ROOM = 8;
 
 /**
  * A side picture (`trapSide`) slanted: each column of it moved down by a quarter of a pixel for each
@@ -221,7 +224,7 @@ const SLANT_ROOM = 5;
  * (`slope` -1, going away up it). Upright lines stay upright (legs, the lantern's pole, a wheel's
  * spoke), the pony keeps its own profile, and the long lines of cart and shaft step a pixel in four.
  */
-export function slanted(side: Sprite, slope: 1 | -1): Sprite {
+export function slanted(side: Sprite, slope: number): Sprite {
   const { c: src, ax, ay } = side;
   const { c, g } = makeCanvas(src.width, src.height + SLANT_ROOM * 2);
   for (let x = 0; x < src.width; x++)
@@ -255,13 +258,13 @@ const kept: { look: TrapLook | null } = { look: null };
 export function trapLook(): TrapLook {
   kept.look ??= {
     frames: [
-      [0, 1, 2].map(trapFront),
+      [0, 1, 2].map((m) => trapFront(m)),
       [0, 1, 2].map((m) => {
         const side = trapSide(m);
         return { under: mirror(side.under), over: mirror(side.over) };
       }),
-      [0, 1, 2].map(trapSide),
-      [0, 1, 2].map(trapBack),
+      [0, 1, 2].map((m) => trapSide(m)),
+      [0, 1, 2].map((m) => trapBack(m)),
       [0, 1, 2].map((m) => mirrored(trapSlanted(m, 1))),
       [0, 1, 2].map((m) => trapSlanted(m, 1)),
       [0, 1, 2].map((m) => mirrored(trapSlanted(m, -1))),

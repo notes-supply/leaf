@@ -13,6 +13,7 @@ import { go, type Ride, seen } from "@sequoia-leaf/world/ride";
 
 import { resize, setZoom, zoomSteps } from "../camera.ts";
 import { joined } from "../country-behind.ts";
+import { SKINS } from "../figure/skins.ts";
 import { setTool } from "../tools.ts";
 import { inWorld, place } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
@@ -28,6 +29,7 @@ import {
 } from "./card.ts";
 import { countryUi, type Shown } from "./country.ts";
 import { drawOutlines, type Outline } from "./marks.ts";
+import { drawTrap } from "./trap.ts";
 
 const TRAP_KEY = "works.trap.v1";
 const NONE: Claims = { claims: [], mine: null };
@@ -237,16 +239,11 @@ function over(p: Painter, corner: Pt): void {
   }
   const picked = on.picked !== null && "site" in on.picked ? box(on.picked.site) : undefined;
   if (picked !== undefined) all.push({ ...picked, rgba: CREAM, px: 3 });
-  const t = trapAt(w);
-  inWorld(p, corner, (gl, cam, fw, fh) => {
-    const r = 6 / cam.scale;
-    const trap = { x: t.x - r, y: t.y - r, w: 2 * r, h: 2 * r };
-    drawOutlines(gl, cam, fw, fh, [
-      ...all,
-      { ...trap, rgba: GOLD, px: 0 },
-      { ...trap, rgba: [0.04, 0.03, 0.06, 1], px: 2 },
-    ]);
-  });
+  inWorld(p, corner, (gl, cam, fw, fh) => drawOutlines(gl, cam, fw, fh, all));
+  // The trap where its ride has it, or standing at its node facing the way a ride from there sets off; the member drives.
+  const t = "at" in on.trap ? seen(w, go(w, on.trap.at, on.trap.at, 0), 0) : seen(w, on.trap.ride, clock());
+  const me = member();
+  drawTrap(p, corner, t, clock(), me === null ? null : SKINS.of(me.id, me.name));
 }
 
 /** Joins the interface to the page once the country's world is open, if Leaf has it open; `rebound` sets the camera's bounds again. */

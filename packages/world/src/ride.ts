@@ -19,6 +19,8 @@ export const BRAKE = 48;
 export const PIVOT = 4;
 /** Turning fastest at road pace on the tightest arc, a trap takes an arc of radius r at r × TURN tiles a second. */
 export const TURN = PACE.road / MIN_RADIUS;
+/** Radians a second it turns round a corner where ways meet: slower than on a road's own arcs, so a right angle is seen as slowing, turning and going on (about 8 tiles a second, half a second round). */
+export const CORNER = 3.5;
 /** Where ways meet, the corner is cut by an arc coming this near the node (tiles); a sharper turn is stood and turned at. */
 export const CUT = 1;
 const SHARP = (2 * Math.PI) / 3;
@@ -96,7 +98,7 @@ function drive(w: World, i: number, n: number): { to: number; h0: number; h1: nu
 function cornerCost(turn: number, v: number): number {
   const a = Math.abs(turn);
   if (a < STRAIGHT) return 0;
-  const slow = a > SHARP ? 0 : Math.min(v, (CUT / (1 / Math.cos(a / 2) - 1)) * TURN);
+  const slow = a > SHARP ? 0 : Math.min(v, (CUT / (1 / Math.cos(a / 2) - 1)) * CORNER);
   return ((v - slow) ** 2 / (2 * v)) * (1 / ACCEL + 1 / BRAKE) + (a > SHARP ? a / PIVOT : 0);
 }
 
@@ -111,7 +113,7 @@ function seeds(w: World, f: From): Seed[] {
   const lead = f.lead && {
     p: f.lead,
     len: pieceLength(f.lead),
-    top: Math.max(f.speed, Math.min(PACE[e.kind], "arc" in f.lead ? f.lead.arc[2] * TURN : 0)),
+    top: Math.max(f.speed, Math.min(PACE[e.kind], "arc" in f.lead ? f.lead.arc[2] * CORNER : 0)),
     on: null,
   };
   const bits = [...(lead ? [lead] : []), ...stretch(w, f.edge, f.s, f.dir > 0 ? len : 0)];
@@ -218,7 +220,7 @@ function corner(a: Bit, b: Bit, square?: Rect): Bit[] | null {
     const arc: Piece = { arc: [at.x - r * Math.cos(a0), at.y - r * Math.sin(a0), r, a0, a0 + turn] };
     if (!keeps(arc)) continue;
     // A line used up by the corner leaves nothing of itself (a nothing has no heading).
-    const arcBit = { p: arc, len: r * Math.abs(turn), top: Math.min(a.top, b.top, r * TURN), on: null };
+    const arcBit = { p: arc, len: r * Math.abs(turn), top: Math.min(a.top, b.top, r * CORNER), on: null };
     return [part(a, 0, a.len - t), arcBit, part(b, t, b.len)].filter((x) => x.len > 1e-9);
   }
   return null;
