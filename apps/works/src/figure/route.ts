@@ -49,6 +49,27 @@ export function roadStops(region: Region, solid: Solid, from: Place, to: Place):
 }
 
 /**
+ * A way's line (points) from the foot of a place on it: the nearest point of the line to the place, and the
+ * line on from there. A way joins the lanes and roads where you are on them, not at a point of the plan's
+ * own (they lie some tiles apart, as often behind you as ahead), so it never begins by going back unless
+ * the place it goes to is behind you.
+ */
+export function fromFoot(line: readonly Place[], at: Place): Place[] {
+  let [best, from, foot] = [Number.POSITIVE_INFINITY, 0, line[0] ?? at];
+  for (let i = 0; i + 1 < line.length; i++) {
+    const [a, b] = [line[i], line[i + 1]];
+    if (a === undefined || b === undefined) continue;
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const long = dx * dx + dy * dy;
+    const t = long < 1e-9 ? 0 : Math.max(0, Math.min(1, ((at.x - a.x) * dx + (at.y - a.y) * dy) / long));
+    const p = { x: a.x + dx * t, y: a.y + dy * t };
+    const d = Math.hypot(p.x - at.x, p.y - at.y);
+    if (d < best) [best, from, foot] = [d, i + 1, p];
+  }
+  return [foot, ...line.slice(from)];
+}
+
+/**
  * The stops of the way by lanes and roads from one place of the page to another (`placeWay`), the place
  * itself last (or the clear ground nearest it), each at least a few tiles from the one before; ending
  * at the far town's square where its part has not come (`short`); null where you meet no lanes or roads
@@ -67,9 +88,11 @@ export function* roadStopsTo(
   const stops: Place[] = [];
   let last = from;
   // Over the plan's spikes, as its road lines are followed (`unspiked`): a line that doubles back on itself is
-  // not driven out to its tip and back.
-  for (const t of unspiked([...way.out, ...way.roads, ...(way.in ?? [])])) {
-    const p = fromCountry(t.x * PX + PX / 2, t.y * PX + PX / 2);
+  // not driven out to its tip and back. Joined at the foot of where you are on the way's line, and on from there.
+  const line = unspiked([...way.out, ...way.roads, ...(way.in ?? [])]).map((t) =>
+    fromCountry(t.x * PX + PX / 2, t.y * PX + PX / 2),
+  );
+  for (const p of fromFoot(line, from)) {
     if (Math.hypot(p.x - last.x, p.y - last.y) < STRIDE) continue;
     stops.push(p);
     last = p;
