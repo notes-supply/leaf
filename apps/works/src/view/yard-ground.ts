@@ -243,8 +243,10 @@ export class YardFloor {
   readyIn: number | null = null;
   /** The first parts of the floor made (`baked`): how many, and how long the card took, from the page sending them to a fence after them read done at a later frame; null until it has. */
   firstMade: { parts: number; ms: number | null } | null = null;
-  /** Told when the first parts are made. */
+  /** Told when the first parts are made, or the floor is kept on the CPU after all (`tell`). */
   whenMade: (() => void) | null = null;
+  /** Why the floor is kept on the CPU on this card, for the report; null while it is the card's. */
+  onCpu: string | null = null;
   /** Which making of the program this is: the parts made by an earlier one went with the card. */
   makings = 0;
   #fence: { sync: WebGLSync; at: number } | null = null;
@@ -295,7 +297,7 @@ export class YardFloor {
       this.firstMade.ms = performance.now() - f.at;
       gl.deleteSync(f.sync);
       this.#fence = null;
-      this.whenMade?.();
+      this.tell();
     }
     const done = this.#compiling?.COMPLETION_STATUS_KHR;
     if (
@@ -402,6 +404,12 @@ export class YardFloor {
       }
     }
     return this.#programs;
+  }
+
+  /** The page's report told how the floor stands now, where it waits to be (`whenMade`). */
+  tell(): void {
+    this.whenMade?.();
+    this.whenMade = null;
   }
 
   /** Said by the first parts made (`parts` of them, sent `ms` ago): timed by a fence after them. */
