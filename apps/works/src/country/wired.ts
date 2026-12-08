@@ -11,17 +11,20 @@ import type { Pt } from "@sequoia-leaf/kit/util.ts";
 import { siteAt, type World } from "@sequoia-leaf/world";
 import { go, type Ride, seen } from "@sequoia-leaf/world/ride";
 
+import { TILE } from "../art/belts.ts";
 import { resize, setZoom, zoomSteps } from "../camera.ts";
 import { joined } from "../country-behind.ts";
 import { SKINS } from "../figure/skins.ts";
+import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
-import { inWorld, place } from "../view/camera.ts";
+import { framing, inWorld, place } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import {
   type Claim,
   type Claims,
   marksOf,
   type Picked,
+  plateOf,
   type Refusal,
   secondsLeft,
   type Trap,
@@ -45,6 +48,8 @@ const on: {
   ui: { draw(s: Shown): void } | null;
   second: number;
   yardZoom: number;
+  /** The middle of what the member last saw of their yard, in the yard's pixels, kept while the map is up. */
+  yardLook: Pt | null;
   rebound: () => void;
 } = {
   world: null,
@@ -56,6 +61,7 @@ const on: {
   ui: null,
   second: -1,
   yardZoom: 0,
+  yardLook: null,
   rebound: () => undefined,
 };
 
@@ -95,13 +101,16 @@ function keptTrap(w: World): Trap | null {
 }
 const keepTrap = (): boolean => keepText(TRAP_KEY, JSON.stringify(on.trap));
 
-/** The yard laid on the member's home site, the camera kept over the same world point; with none, where the renderer put it. */
+/**
+ * The yard laid on the member's home site; with none, where the renderer put it. The Yard view's camera is the
+ * yard's own (its pixels), so it stays on the same part of the yard; on the map it stays over the same world point.
+ */
 function placeYard(w: World): void {
   const home = w.sites.find((s) => s.id === on.claims.mine);
   if (home === undefined || (place.x === home.x && place.y === home.y)) return;
   const was = worldCamera();
   Object.assign(place, { x: home.x, y: home.y });
-  lookAt(was.x, was.y, true);
+  if (on.view === "map") lookAt(was.x, was.y, true);
 }
 
 function draw(): void {
@@ -149,7 +158,10 @@ const trapAt = (w: World): Pt =>
 export function switchView(to: View = on.view === "map" ? "yard" : "map"): void {
   const w = on.world;
   if (w === null || to === on.view) return;
-  if (to === "map") on.yardZoom = zoomSteps();
+  if (to === "map") {
+    on.yardZoom = zoomSteps();
+    on.yardLook = { x: S.cam.x + S.view.w / 2, y: S.cam.y + S.view.h / 2 };
+  }
   on.view = to;
   // On the map the yard's interface is put away (`country.css`), and nothing of the yard stays in hand.
   document.body.classList.toggle("on-map", to === "map");
@@ -164,6 +176,11 @@ export function switchView(to: View = on.view === "map" ? "yard" : "map"): void 
   } else {
     setZoom(on.yardZoom);
     resize();
+    const look = on.yardLook;
+    if (look !== null) {
+      [S.cam.x, S.cam.y] = [look.x - S.view.w / 2, look.y - S.view.h / 2];
+      resize();
+    }
   }
   draw();
 }
@@ -223,6 +240,9 @@ export function tickCountry(): void {
 const GOLD = [1, 0.76, 0.28, 1] as const;
 const LEAF = [0.66, 0.94, 0.49, 1] as const;
 const CREAM = [1, 0.96, 0.89, 1] as const;
+/** Somebody else's: the bark of a fence over a wash of it, never the free sites' green nor the home's gold. */
+const BARK = [0.33, 0.2, 0.12, 1] as const;
+const BARK_WASH = [0.2, 0.12, 0.07, 0.4] as const;
 
 /** The marks, the picked site and the trap, over the country on the map. */
 function over(p: Painter, corner: Pt): void {
@@ -231,9 +251,15 @@ function over(p: Painter, corner: Pt): void {
   const box = (id: number): { x: number; y: number; w: number; h: number } | undefined =>
     w.sites.find((s) => s.id === id);
   const all: Outline[] = [];
+  // Where the plates are not drawn (`names` in `country-behind.ts`), a held site's look says it is held; where they are, its plate names whose.
+  const plates = TILE * framing.k >= 1;
   for (const m of marksOf(w, on.claims)) {
     const b = box(m.site);
     if (b === undefined) continue;
+    if (m.is === "held") {
+      if (!plates) all.push({ ...b, rgba: BARK_WASH, px: 0 }, { ...b, rgba: BARK, px: 2 });
+      continue;
+    }
     if (m.is === "home") all.push({ ...b, rgba: [0.25, 0.19, 0.07, 0.25], px: 0 });
     all.push({ ...b, rgba: m.is === "home" ? GOLD : LEAF, px: m.is === "home" ? 3 : 2 });
   }
@@ -254,6 +280,7 @@ export async function openWorldUi(w: World, rebound: () => void): Promise<void> 
   const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
   joined.behind = () => on.view === "map" || on.claims.mine !== null;
   joined.over = over;
+  joined.plate = (site) => plateOf(site, on.claims);
   const root = el("div", "c-root");
   document.body.append(root);
   on.ui = countryUi(root, {
