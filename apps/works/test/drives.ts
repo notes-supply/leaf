@@ -29,7 +29,9 @@
  *
  * `delay`: every search's answer is held that many seconds once it is found (`asking.ts`, `answering`),
  * so it lands mid-drive: the trap braking toward the end of the way it has, or in a bend, as on a slow
- * machine. The same on any machine.
+ * machine. On the batch's own clock, as `starve` and `jumps` are (a thousandth of a millisecond a read
+ * where none is given), so how much of a search a frame takes, and the frame its answer lands on, are the
+ * same on any machine, however loaded.
  *
  * What a rider sees is held on every drive, not only where it ends (`Rider`): it never drives away from
  * its way (off it, or against it); it never stands mid-drive but for a search it waits on, which the bar
@@ -234,8 +236,9 @@ const long = (points: readonly { readonly x: number; readonly y: number }[]): nu
 /** A batch of drives over a region, every part of it there as it is read; each told to `say` as it ends. */
 export function randomDrives(region: Region, batch: Batch, say: (d: Drove) => void = () => {}): Drove[] {
   const real = Object.getOwnPropertyDescriptor(performance, "now");
-  const [starve, jumps] = [batch.starve ?? 0, batch.jumps ?? 0];
-  const own = starve > 0 || jumps > 0;
+  const [starve, jumps, delay] = [batch.starve ?? 0, batch.jumps ?? 0, batch.delay ?? 0];
+  // A clock of its own wherever the frames' shares or the answers' lateness are what is tried: the same on any machine.
+  const own = starve > 0 || jumps > 0 || delay > 0;
   if (own) Object.defineProperty(performance, "now", { value: batchClock(starve, jumps), configurable: true });
   answering.after = Math.round((batch.delay ?? 0) * 60);
   try {

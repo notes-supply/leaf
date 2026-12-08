@@ -48,8 +48,8 @@ function oneRoad(a: { x: number; y: number }, b: { x: number; y: number }, c: { 
  * A way's points without its needles: where the way goes out along a road and comes back along the line it
  * went out on (within `ALONG`), or turns back over ground laid as one road with it (within the road's
  * breadth, `ROAD_COVER`: `oneRoad`), the needle's tip is dropped, and the way goes on from where it came
- * back. A bend, however sharp, whose two arms part over other ground is kept, to be driven round. One rule
- * for every reader of a way's line: the pony trap's way (`apps/works`) and the carts' routes.
+ * back. A bend, however sharp, whose two arms part over other ground is kept, to be driven round. The pony
+ * trap's way reads it (`apps/works`, `route.ts`); it is here, in the land, for every reader of a way's line.
  */
 export function withoutNeedles<P extends { readonly x: number; readonly y: number }>(points: readonly P[]): P[] {
   const out: P[] = [];

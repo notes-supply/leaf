@@ -3,8 +3,8 @@
  * (`test/drives.ts`, the seed that found the faults), from roads, lanes, open ground, home sites and river
  * banks to squares, gates and Home, on the real plan with every town's part laid. Twice: on a clock that
  * starves the searches (every slice spent before its turn: a step a frame), and with every search's answer
- * held half a second (landing mid-drive, the trap braking toward the end of the way it has). Both come out
- * the same on any machine.
+ * held half a second (landing mid-drive, the trap braking toward the end of the way it has). Both on the
+ * batch's own clock (`randomDrives`), so both come out the same on any machine, however loaded.
  *
  * Every drive arrives, and what its rider sees is held (`Rider`): it never stands mid-drive but for a search
  * it waits on, nor for longer than the time it asks for its way on ahead of needing it (`PLAN_AHEAD`, three
@@ -38,11 +38,12 @@ const [SEED, DRIVES] = [11, 12];
  * - off its way's lanes and roads once on them: a quarter of a second at a stretch, but for its last leg;
  * - against its way, over a bend's pace, knocks, rises of the way left: none;
  * - turns round where it stands: 13, where its way turns back on itself and it stands and turns there, never
- *   looping: 7 at roads that double back on themselves (road 9 by 25367,21852, its strokes back and forth;
- *   road 47 by 25547,22136 and 10237,26340), and 6 where two roads leave a town's square at a narrow angle
- *   (towns 20, 1 and 28, and the square by 22024,35668);
+ *   looping: 9 at roads that double back on themselves, which the land lays so (road 47 out 22 tiles and back
+ *   by 25367,21852, road 47's V by 25547,22136, road 9's comb at its river crossing by 21139,36420); 1 where
+ *   two roads leave town 28's square 22 degrees apart; 2 at the middles of towns 20's and 1's squares, gone to
+ *   and come back from; and 1 at a corner it stood a hair short of and a way planned afresh behind it;
  * - braking on its way: 1,250, its brake (`DRIVE.brake`, 1,100) as its pace settles;
- * - coming to stand at its end: none (it brakes onto its end to `LEAST`, a fifteenth of a pixel a frame).
+ * - coming to stand at its end: none, as `Rider.stop` counts it (a slowing from over three creeps to standing).
  */
 const MOST = { off: 12, offLongest: 0.25, turns: 13, brake: 1_250 };
 
