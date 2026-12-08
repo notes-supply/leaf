@@ -16,7 +16,16 @@
  */
 import { EARTH, GREEN } from "@sequoia-leaf/kit/palette.ts";
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
-import { type Land, lightsOf, type Outline, type Parcel, type PlanBase, type Prop, REGION } from "@sequoia-leaf/land";
+import {
+  type Land,
+  lightsOf,
+  type Outline,
+  type Parcel,
+  type PlanBase,
+  type Prop,
+  REGION,
+  type TownKind,
+} from "@sequoia-leaf/land";
 
 import type { MapLand, Stands } from "./blockpaint.ts";
 import { Fences, holderTint, type Look } from "./fences.ts";
@@ -50,7 +59,7 @@ export const tilesOf = (sc: Scale): Bounds => ({
   y1: (sc.c.y + sc.h) / sc.s,
 });
 
-/** A town's square on the map: its town (none on the chooser's own), its middle, half its width and height, in tiles, and the town's name. */
+/** A town's square on the map: its town (none on the chooser's own), its middle, half its width and height, in tiles, the town's name, and its kind (its mark far out, `markOf`; open country where not said). */
 export interface Square {
   readonly id?: number;
   readonly x: number;
@@ -59,7 +68,21 @@ export interface Square {
   readonly h: number;
   readonly name: string;
   readonly capital: boolean;
+  readonly kind?: TownKind;
 }
+
+/** Each kind of town's mark far out: the capital's hall, and a town's houses with what its ground is known by. */
+const MARKS: Readonly<Record<TownKind, Sprite>> = {
+  metropolis: "capital",
+  crossing: "townCrossing",
+  harbour: "townHarbour",
+  "wood-edge": "townWood",
+  hills: "townHills",
+  open: "townOpen",
+};
+
+/** A town's mark far out, by its kind. */
+export const markOf = (q: Square): Sprite => (q.capital ? "capital" : MARKS[q.kind ?? "open"]);
 
 /** What the map is drawn from: the land, the sites (by the box asked for) and their outlines, the roads and lanes, the towns' squares, and the far maps Leaf keeps. */
 export interface MapPlan {
@@ -94,7 +117,8 @@ export type Named = { readonly town: number } | { readonly site: number };
 
 /**
  * A name to write on the map: where (the picture's pixels), what, in gold or cream, how much it matters
- * (0 the most; under 0 before all), what it names, and where else it may stand where that is taken.
+ * (0 the most; under 0 before all), what it names, and the mark of the place it names (the picture's
+ * pixels), which it stands touching (`plates.ts`); with none, at its own place (a site's, on the site).
  */
 export interface Plate {
   readonly x: number;
@@ -103,7 +127,7 @@ export interface Plate {
   readonly gold: boolean;
   readonly rank: number;
   readonly of?: Named;
-  readonly alts?: readonly { readonly x: number; readonly y: number }[];
+  readonly mark?: Bounds;
 }
 
 /** The line under a held site's holder on the map while the page is bringing its yard (`stills/awaited.ts`), as its gate's sign says. */
@@ -300,7 +324,7 @@ export class MapDrawing {
     if (!MapDrawing.near(sc.s)) {
       for (const q of this.plan.squares()) {
         const at = pixelAt(sc, q.x, q.y);
-        if (on(at)) drawSprite(g, q.capital ? "capital" : "town", this.lineWidth, at);
+        if (on(at)) drawSprite(g, markOf(q), this.lineWidth, at);
       }
       return;
     }
@@ -326,7 +350,8 @@ export class MapDrawing {
   }
 
   /**
-   * The names a scale shows, where they go and how much each matters: each town's (0); a site's, with
+   * The names a scale shows, where they go and how much each matters: each town's (`townRank`: the
+   * capital 0, the rest under 1 unless said); a site's, with
    * `room` pixels on it for its plate, and its holder's (1 where somebody holds it or it is pressed, 3
    * where it is free); and under a holder's, where its yard is coming (`coming`), `YARD_COMING` (2: of
    * a held site's, the first to give way where plates crowd, never its name or its holder's).
@@ -338,9 +363,10 @@ export class MapDrawing {
     whose: (p: Parcel) => string | null,
     picked: number | null,
     coming: (p: Parcel) => boolean = () => false,
+    townRank: (q: Square) => number = (q) => (q.capital ? 0 : 0.75),
   ): Plate[] {
     const out: Plate[] = [];
-    for (const q of this.plan.squares()) out.push(this.#townPlate(sc, room, q));
+    for (const q of this.plan.squares()) out.push(this.#townPlate(sc, q, townRank(q)));
     if (!this.showsSites(sc.s)) return out;
     for (const p of this.plan.sitesIn(tilesOf(sc))) {
       const text = name(p);
@@ -357,27 +383,32 @@ export class MapDrawing {
     return out;
   }
 
-  /** A town's name under its square; where that is taken, over it, then beside it either way (`placePlates`). */
-  #townPlate(sc: Scale, room: number, q: Square): Plate {
-    const at = pixelAt(sc, q.x, q.y);
-    const near = MapDrawing.near(sc.s);
-    const [below, over] = near
-      ? [Math.round(q.h * sc.s) + 6 * sc.s, Math.round(q.h * sc.s) + 2 * sc.s]
-      : [4 * this.lineWidth, 3 * this.lineWidth];
-    const side = Math.round(q.w * (near ? sc.s : 0)) + room;
+  /** A town's name, touching its mark (`markBox`): under it, over it or beside it (`placePlates`). */
+  #townPlate(sc: Scale, q: Square, rank: number): Plate {
+    const mark = this.markBox(sc, q);
     return {
-      x: at.x,
-      y: at.y + below + room / 2,
+      x: (mark.x0 + mark.x1) / 2,
+      y: (mark.y0 + mark.y1) / 2,
       text: q.name,
       gold: true,
-      rank: 0,
+      rank,
+      mark,
       ...(q.id === undefined ? {} : { of: { town: q.id } }),
-      alts: [
-        { x: at.x, y: at.y - over },
-        { x: at.x + side, y: at.y + room / 8 },
-        { x: at.x - side, y: at.y + room / 8 },
-      ],
     };
+  }
+
+  /** Where a town's mark is on a picture: far out, its picture by its kind (`markOf`) as large as the words' pixels; near in, its square. */
+  markBox(sc: Scale, q: Square): Bounds {
+    if (MapDrawing.near(sc.s)) {
+      const [a, b] = [pixelAt(sc, q.x - q.w, q.y - q.h), pixelAt(sc, q.x + q.w + 1, q.y + q.h + 1)];
+      return { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
+    }
+    const at = pixelAt(sc, q.x, q.y);
+    const name = markOf(q);
+    const [w, h] = [spriteWidth(name) * this.lineWidth, spriteHeight(name, this.lineWidth)];
+    // As `drawSprite` lays it: its middle on the town's.
+    const [x0, y0] = [Math.round(at.x - w / 2), Math.round(at.y - h / 2)];
+    return { x0, y0, x1: x0 + w, y1: y0 + h };
   }
 }
 
