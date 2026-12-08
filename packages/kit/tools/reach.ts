@@ -182,38 +182,55 @@ export function changes(base: string): [string, How][] {
 /** The workspaces a change reaches, each with the first of its files that reached it; everything where no graph can be made. */
 export async function reached(changed: readonly (readonly [string, How])[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
-  let repo: Repository;
   try {
-    repo = await repository();
+    const repo = await repository();
+    for (const [file, how] of changed) for (const w of reach(repo, file, how)) if (!out.has(w)) out.set(w, file);
   } catch (e) {
     console.error(`No graph to read the change against, so every workspace is reached: ${String(e).slice(0, 2000)}`);
-    const all = [...new Bun.Glob("{apps,packages}/*/package.json").scanSync({ cwd: root })];
-    return new Map(all.map((m) => [m.split("/").slice(0, 2).join("/"), "(no graph)"]));
+    for (const w of everyWorkspace()) out.set(w, "(no graph)");
   }
-  for (const [file, how] of changed) for (const w of reach(repo, file, how)) if (!out.has(w)) out.set(w, file);
-  // A workspace with no tests has none to run (`bun test` there fails on finding none).
-  const tested = [...out].filter(([w]) => new Bun.Glob(TESTS).scanSync({ cwd: join(root, w) }).next().done !== true);
-  return new Map(tested.toSorted(([a], [b]) => a.localeCompare(b)));
+  return new Map([...out].filter(([w]) => tested(w)).toSorted(([a], [b]) => a.localeCompare(b)));
 }
+
+/** Every workspace of the repository. */
+const everyWorkspace = (): string[] =>
+  [...new Bun.Glob("{apps,packages}/*/package.json").scanSync({ cwd: root })].map((m) =>
+    m.split("/").slice(0, 2).join("/"),
+  );
 
 /** The files `bun test` takes for tests. */
 const TESTS = "**/*{.test,.spec,_test_,_spec_}.{js,ts,jsx,tsx}";
 
+/** Whether a workspace has tests: `bun test` fails in one that has none. */
+const tested = (w: string): boolean => new Bun.Glob(TESTS).scanSync({ cwd: join(root, w) }).next().done !== true;
+
 if (import.meta.main) {
+  // `--all`: every workspace with tests, as main's run and a change to CI take them.
+  const all = process.argv.includes("--all");
   // `--base=<commit>` reads the change against another commit than the base branch's.
   const base = process.argv.find((a) => a.startsWith("--base="))?.slice("--base=".length) ?? baseCommit();
-  if (base === null) {
+  if (!all && base === null) {
     console.error("No base to read the change against: `git fetch origin main`, then run it again.");
     process.exit(1);
   }
-  const found = await reached(changes(base));
+  const found =
+    all || base === null
+      ? new Map(
+          everyWorkspace()
+            .filter(tested)
+            .toSorted()
+            .map((w) => [w, "(all)"]),
+        )
+      : await reached(changes(base));
   // Why each is reached, where it does not take the place of the answer (`--json`, for CI).
   const json = process.argv.includes("--json");
   for (const [w, by] of found) (json ? console.error : console.log)(`${w.padEnd(18)} reached by ${by}`);
   if (found.size === 0) (json ? console.error : console.log)("No workspace's tests are reached.");
   if (json) console.log(JSON.stringify([...found.keys()]));
   else if (process.argv.includes("--test") && found.size > 0) {
-    const args = process.argv.slice(2).filter((a) => a.startsWith("-") && a !== "--test" && !a.startsWith("--base="));
+    const args = process.argv
+      .slice(2)
+      .filter((a) => a.startsWith("-") && a !== "--test" && a !== "--all" && !a.startsWith("--base="));
     process.exit((await runTests([...found.keys()], args)) ? 0 : 1);
   }
 }

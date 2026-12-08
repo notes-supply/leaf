@@ -80,7 +80,7 @@ jobs:
         run: |
           if [ "${{ steps.changed.outputs.ask }}" != true ]; then echo "tests=[]" | tee -a "$GITHUB_OUTPUT"; exit; fi
           if [ -n "$ACT" ] || [ "$GITHUB_EVENT_NAME" = push ] || grep -qx '.github/workflows/ci.yml' <<< "$(git diff --name-only HEAD^1 HEAD)"; then
-            reached=$(printf '%s\n' apps/* packages/* | jq -Rsc 'split("\n") | map(select(. != ""))')
+            reached=$(bun packages/kit/tools/reach.ts --json --all)
           else
             reached=$(bun packages/kit/tools/reach.ts --json)
           fi
