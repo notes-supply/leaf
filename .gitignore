@@ -5,6 +5,8 @@ node_modules/
 
 # The local development database.
 data/
+# but the country's files, made once (packages/world).
+!packages/world/data/
 
 # OpenTofu's downloaded providers, and any state or saved plan made by hand.
 .terraform/
