@@ -70,6 +70,7 @@ import {
   type News,
   play,
   readAnswer,
+  readCommand,
   readNotes,
   readView,
   type Standing,
@@ -88,7 +89,7 @@ import {
 import { unask } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { outside } from "@sequoia-leaf/kit/net.ts";
-import { type Answered, openPlay, type Play, type Trouble } from "@sequoia-leaf/kit/play.ts";
+import { type Answered, fitsBody, openPlay, type Play, type Trouble } from "@sequoia-leaf/kit/play.ts";
 import { balance } from "@sequoia-leaf/kit/purse.ts";
 import { joinVisit, type LiveRoom } from "@sequoia-leaf/kit/realtime.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
@@ -247,6 +248,8 @@ export type Did = Turned | Done<Yard, News>;
 
 /** What the yard says, and what anything the member does while Leaf's yard is being taken is refused with. */
 export const CATCHING_UP = "The yard is catching up with the guild's server";
+/** What a command too large to send is refused with, before it is done: Leaf would read no body that held it. */
+export const TOO_MUCH = "That is too much for one go. Select a smaller area";
 /** What anything the member does is refused with while the yard is saved for a new home (`saveForHome`). */
 export const MOVING_HOME = "Your yard is being saved for its new home";
 /** Whether the yard is held for a home being taken: it takes no command until it is let go. */
@@ -604,12 +607,14 @@ export function doNow(act: Act): Did {
   // Done in the yard you stand in: an outpost of yours is named by its site (the home by none).
   const { site } = S.world;
   const command: Command = { ...act, tick: home.tick, id, ...(site === null ? {} : { site }) };
+  // One Leaf would not read is refused here, in words, rather than shown done and taken back unread.
+  const sending = writeCommand(command);
+  if (!fitsBody(sending) || readCommand(sending) === null) return { refused: "too_large", why: TOO_MUCH };
   const done = play(home, command, balance().coins);
   if ("refused" in done) return done;
   commanded(home);
   // A review page's own yard (`S.alone`) sends nothing: what is done is all there is.
   if (link.is !== "inStep") return done;
-  const sending = writeCommand(command);
   if (act.do === "collect") collectedAt = performance.now();
   go({ do: "send", sent: { command: sending, tick: home.tick, check: check(home) } });
   // What it pays or takes shows in the purse until Leaf answers, whose answer brings Leaf's word.
