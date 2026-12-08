@@ -773,12 +773,14 @@ the crowd (`out.ts`, above).
   its pace if that is further, and stays in while the trap stands where it ended (`view-ground.ts`). A change
   of ground waits a breath; near steps are taken a step at a time over about a second, and the move
   out to the driving rung and back in from it is one eased move of a second (`glideBy`). A player's
-  own zoom is kept as an offset from it, and once you are down the view goes back to where it was.
+  own zoom during a drive is kept as an offset from it, until the drive's last stretch begins (a zoom
+  within the last stretch is kept), and once you are down the view goes back to where it was.
   The step is set before the frame's middle is worked out, so the view never jumps a frame. A drive
   set off, whatever set it off (a place's card, Your places, Home, a press on the map; on foot or up
   in the trap: the trap sent somewhere new, `driveSetOff`), takes hold of you and goes with the drive
-  until the member moves the view; far out with nothing driven yet it first comes back to you near,
-  so getting down is near too. At a far
+  until the member moves the view, at the drive's own step: any zoom of the member's own from before
+  the press goes (`DriveZoom.forget`); far out with nothing driven yet it first comes back to you
+  near, so getting down is near too. At a far
   step the view goes with the trap you drive (on foot it lets go: the map is for looking about), its
   corner on the screen's grid by the one rounding, and markers are drawn where movers are drawn.
 - **The room** (`abroad.tell`, `crowd.ts`): your moves go to the country's room (`joinCountry`)

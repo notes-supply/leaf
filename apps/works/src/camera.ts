@@ -28,7 +28,7 @@ import { corner, sizeBuffers } from "./scene.ts";
 import { eyeX, eyeY, S, toPage, toYard } from "./state.ts";
 import { tellRung } from "./ui/rungs.ts";
 import { drawUnder, hideUnder, rungWaits } from "./under.ts";
-import { driveSetOff, viewGround } from "./view-ground.ts";
+import { driveSetOff, stretchBegan, viewGround } from "./view-ground.ts";
 import {
   countryFar,
   countryStep,
@@ -632,8 +632,10 @@ function driveZoom(dt: number): void {
   drivenRoad.atRung = drivenRoad.step !== null && at === drivenRoad.step;
   if (on === null && !drive.on) return;
   const screen = { w, h, dpr: window.devicePixelRatio || 1 };
-  // A trap driving itself far holds the driving rung through the towns on its way (`view-ground.ts`).
-  const to = drive.next(dt, viewGround(on), at, {
+  // A trap driving itself far holds the driving rung through the towns on its way (`view-ground.ts`); its last stretch begun, the member's zoom from before goes.
+  const viewed = viewGround(on);
+  if (stretchBegan()) drive.forget();
+  const to = drive.next(dt, viewed, at, {
     least: 1 - rungs().length,
     most: base + ZOOM.in,
     of: (g) => drivingStep(g, screen, windowNow(), drivenRoad.step),
@@ -705,10 +707,13 @@ function nearYou(c: Pt): void {
  * A drive set off, whatever set it off (`view-ground.ts`, `driveSetOff`): the view takes hold of you and
  * goes with the drive, until the member moves it. Far out with nothing driven yet, back at you near (as
  * Space), so the drive sets off from there and getting down comes back to it; else you brought into view.
+ * Either way the drive's own view: near in the lanes, the driving rung on the road, whatever the member's zoom was.
  */
 function holdDrive(): void {
   const c = youAt(false);
   if (!c) return;
+  // The drive's own view, from any rung: any zoom of the member's own from before the press goes (`DriveZoom.forget`).
+  drive.forget();
   if (country.on && S.view.z < 1 && !drive.on) return nearYou(c);
   if (!inView(c.x, c.y)) look(c.x, c.y, true);
   follow.hold(middleAt());
