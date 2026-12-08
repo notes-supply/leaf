@@ -83,7 +83,7 @@ import { floorFree, freesIn, standFree, standUnder } from "./stills/bare.ts";
 import { inSight, type StillDrawn, stillHooks, stillsShown } from "./stills/drawn.ts";
 import { beltDir, cameFrom, dirAt, hooded } from "./tiles.ts";
 import { eachTrunk, treeShows } from "./trees.ts";
-import { framing } from "./view/camera.ts";
+import { framing, YARDS_FROM } from "./view/camera.ts";
 import { Wires } from "./wires.ts";
 
 /** What the frame needs to know about the moment: how far into the next tick it is, and how the yard is going. */
@@ -601,7 +601,7 @@ export function drawYard(art: Art, now: Moment): void {
     // pixels a tile, the yard is only its site on the country (its fence), and its plan is not drawn.
     const at = { x: eyeX() + corner.x, y: eyeY() + corner.y };
     inFrame(() => drawCountry(g, at));
-    if (!framing.map || TILE * S.view.z >= 2) {
+    if (!framing.map || TILE * S.view.z >= YARDS_FROM) {
       // The neighbours' yards here too, each its plan kept (`far.ts`), from the yard's own pixels in view.
       const z = S.view.z;
       const seen = { x: at.x, y: at.y, w: W / z, h: H / z };

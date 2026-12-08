@@ -20,17 +20,17 @@ import { SKINS } from "../figure/skins.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
 import { button, yardIcon } from "../ui/parts.ts";
-import { framing, inWorld, place } from "../view/camera.ts";
+import { inWorld, place, SIGNPOSTS_FROM, YARDS_FROM } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import {
   type Claim,
   type Claims,
+  labelsOf,
   mapHint,
   mapTip,
   marksOf,
   NO_HOME,
   type Picked,
-  plateOf,
   type Refusal,
   secondsLeft,
   type Trap,
@@ -38,7 +38,7 @@ import {
 } from "./card.ts";
 import { countryUi, type Shown } from "./country.ts";
 import { drawOutlines, type Outline } from "./marks.ts";
-import { drawTrap } from "./trap.ts";
+import { artReads, drawTrap } from "./trap.ts";
 
 const TRAP_KEY = "works.trap.v1";
 /** Kept once the Map button's tip has said, once the lessons were done, where a home is chosen. */
@@ -54,7 +54,7 @@ const on: {
   picked: Picked;
   view: View;
   following: boolean;
-  ui: { draw(s: Shown): void } | null;
+  ui: { draw(s: Shown): void; clear(): DOMRect[] } | null;
   second: number;
   /** Whether Leaf's claims have been read since the page opened. */
   read: boolean;
@@ -186,6 +186,16 @@ const from = (t: Trap): number | Ride => ("at" in t ? t.at : t.ride);
 const trapAt = (w: World): Pt =>
   "at" in on.trap ? (w.nodes[on.trap.at] ?? { x: 0, y: 0 }) : seen(w, on.trap.ride, clock());
 
+/** Steps in from where the Map is, one step at a time, until the trap is drawn as art (`artReads`, `trap.ts`), and eases to it. */
+function toTrapArt(t: Pt): void {
+  for (let n = zoomSteps(); !artReads(worldCamera().scale); n = zoomSteps()) {
+    setZoom(n + 1);
+    resize();
+    if (zoomSteps() === n) break;
+  }
+  lookAt(t.x, t.y);
+}
+
 /** Switches between the yard, as today, and the map over the country. */
 export function switchView(to: View = on.view === "map" ? "yard" : "map"): void {
   const w = on.world;
@@ -303,14 +313,13 @@ function over(p: Painter, corner: Pt): void {
   const box = (id: number): { x: number; y: number; w: number; h: number } | undefined =>
     w.sites.find((s) => s.id === id);
   const all: Outline[] = [];
-  // Where the plates are not drawn (`names` in `country-behind.ts`), a held site's look says it is held; where they are, its plate names whose.
-  const plates = TILE * framing.k >= 1;
+  // Until a neighbour's yard is drawn on its site (`YARDS_FROM`), a held site's mark says it is held.
+  const yards = TILE * S.view.z >= YARDS_FROM;
   for (const m of marksOf(w, on.claims)) {
     const b = box(m.site);
     if (b === undefined) continue;
     if (m.is === "held") {
-      // Close in, the yard on it says it is held (`kept-yards.ts`).
-      if (!plates) all.push({ ...b, rgba: BARK_WASH, px: 0 }, { ...b, rgba: BARK, px: 2 });
+      if (!yards) all.push({ ...b, rgba: BARK_WASH, px: 0 }, { ...b, rgba: BARK, px: 2 });
       continue;
     }
     if (m.is === "home") all.push({ ...b, rgba: [0.25, 0.19, 0.07, 0.25], px: 0 });
@@ -333,7 +342,8 @@ export async function openWorldUi(w: World, rebound: () => void): Promise<void> 
   const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
   joined.behind = () => on.view === "map" || on.claims.mine !== null;
   joined.over = over;
-  joined.plate = (site) => plateOf(site, on.claims);
+  joined.labels = (world) => labelsOf(world, on.claims, on.picked, TILE * S.view.z, SIGNPOSTS_FROM);
+  joined.clear = () => on.ui?.clear() ?? [];
   const root = el("div", "c-root");
   document.body.append(root);
   on.ui = countryUi(root, {
@@ -344,9 +354,8 @@ export async function openWorldUi(w: World, rebound: () => void): Promise<void> 
     go: (node) => {
       on.trap = { ride: go(w, from(on.trap), node, clock()) };
       keepTrap();
-      // The Map eases to the trap at the step where its art reads (a tile 16 pixels), and follows it.
-      const t = trapAt(w);
-      zoomTo({ x: t.x - innerWidth / 32, y: t.y - innerHeight / 32, w: innerWidth / 16, h: innerHeight / 16 });
+      // The Map eases to the trap at the nearest step where it is drawn as art (`artReads`), and follows it.
+      toTrapArt(trapAt(w));
       on.followZoom = zoomSteps();
       on.following = true;
       draw();

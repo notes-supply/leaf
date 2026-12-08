@@ -9,7 +9,7 @@
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
-import type { Site, World } from "@sequoia-leaf/world";
+import type { World } from "@sequoia-leaf/world";
 
 import { TILE } from "./art/belts.ts";
 import { gateSign } from "./art/gate-sign.ts";
@@ -29,11 +29,19 @@ export const countryWorld = (): World | null => shown.world;
 export const joined: {
   behind: () => boolean;
   over: (p: Painter, corner: Pt) => void;
-  plate: (site: Site) => string;
+  /** The names to draw, best first; and what of the page they keep clear of (the status line, the card, the key). */
+  labels: (world: World) => readonly { readonly text: string; readonly x: number; readonly y: number }[];
+  clear: () => readonly DOMRect[];
 } = {
   behind: () => true,
   over: () => undefined,
-  plate: (site) => site.name,
+  labels: (world) => [
+    ...world.towns.map((t) => ({ text: t.name, x: t.square.x + t.square.w / 2, y: t.square.y })),
+    ...(TILE * framing.k >= 1 ? world.sites : [])
+      .filter((s) => s.x !== place.x || s.y !== place.y)
+      .map((s) => ({ text: s.name, x: s.x + s.w / 2, y: s.y + s.h / 2 })),
+  ],
+  clear: () => [],
 };
 
 /** Whether the switch is on: as the address asks (kept, where the device keeps anything), else as kept. */
@@ -87,24 +95,28 @@ export function drawCountryNames(p: Painter, corner: Pt): void {
 }
 
 /**
- * The names over the country, in the yard's own sign (`gateSign`): each town's over its square, and each
- * site's in its middle (not the yard's own) once a site is a pixel a tile or more on the screen. Close in,
- * a pixel of the sign to the yard's; out where the yard is its plan, a whole number of times enlarged,
- * as large as the page's words.
+ * The names over the country, in the yard's own sign (`gateSign`), in the order `joined.labels` gives them: one
+ * that would cover a name already drawn, or what `joined.clear` keeps clear, is not drawn. Close in, a pixel of
+ * the sign to the yard's; out where the yard is its plan, a whole number of times enlarged, as large as the page's words.
  */
 function names(p: Painter, corner: Pt): void {
   const world = shown.world;
   if (!world) return;
   const k = framing.k < 1 ? Math.max(1, Math.round((window.devicePixelRatio || 1) * 1.5)) : 1;
-  const plate = (name: string, x: number, y: number): void => {
-    const s = gateSign(name);
+  const box = p.canvas.getBoundingClientRect();
+  const [kx, ky] = [p.canvas.width / (box.width || 1), p.canvas.height / (box.height || 1)];
+  const taken = joined
+    .clear()
+    .map((r) => [(r.left - box.left) * kx, (r.top - box.top) * ky, r.width * kx, r.height * ky]);
+  const free = (x: number, y: number, w: number, h: number): boolean =>
+    taken.every(([tx = 0, ty = 0, tw = 0, th = 0]) => x + w <= tx || tx + tw <= x || y + h <= ty || ty + th <= y);
+  for (const l of joined.labels(world)) {
+    const s = gateSign(l.text);
     const [w, h] = [s.c.width * k, s.c.height * k];
-    const px = ((x - place.x) * TILE - corner.x) * framing.k - s.ax * k;
-    const py = ((y - place.y) * TILE - corner.y) * framing.k - s.ay * k;
-    if (px + w > 0 && py + h > 0 && px < p.canvas.width && py < p.canvas.height) p.stretch(s.c, px, py, w, h);
-  };
-  if (TILE * framing.k >= 1)
-    for (const s of world.sites)
-      if (s.x !== place.x || s.y !== place.y) plate(joined.plate(s), s.x + s.w / 2, s.y + s.h / 2);
-  for (const t of world.towns) plate(t.name, t.square.x + t.square.w / 2, t.square.y);
+    const px = ((l.x - place.x) * TILE - corner.x) * framing.k - s.ax * k;
+    const py = ((l.y - place.y) * TILE - corner.y) * framing.k - s.ay * k;
+    if (px + w <= 0 || py + h <= 0 || px >= p.canvas.width || py >= p.canvas.height || !free(px, py, w, h)) continue;
+    taken.push([px, py, w, h]);
+    p.stretch(s.c, px, py, w, h);
+  }
 }
