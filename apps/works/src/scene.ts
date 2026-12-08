@@ -80,6 +80,7 @@ import { floorFree, freesIn, standFree, standUnder } from "./stills/bare.ts";
 import { inSight, type StillDrawn, stillHooks, stillsShown } from "./stills/drawn.ts";
 import { beltDir, cameFrom, dirAt, hooded } from "./tiles.ts";
 import { eachTrunk, treeShows } from "./trees.ts";
+import { framing } from "./view/camera.ts";
 import { Wires } from "./wires.ts";
 
 /** What the frame needs to know about the moment: how far into the next tick it is, and how the yard is going. */
@@ -593,10 +594,17 @@ export function drawYard(art: Art, now: Moment): void {
     // Further out than a screen pixel for each of the yard's, the yard is its plan (`far.ts`), and
     // the dusk is not laid: its layer, as large as the picture was near, is let go of until then.
     on.dusk.release();
-    const [dx, dy] = drawPlan(g, w, L, corner.x, corner.y, [W, H]);
-    lap("plan");
-    drawPlanMarks(g, w, dx, dy);
-    lap("marks");
+    // The country under it, its frame a screen pixel to a pixel out here; over the map, past 2 screen
+    // pixels a tile, the yard is only its site on the country (its fence), and its plan is not drawn.
+    framing.k = S.view.z;
+    drawCountry(g, { x: eyeX() + corner.x, y: eyeY() + corner.y });
+    framing.k = 1;
+    if (!framing.map || TILE * S.view.z >= 2) {
+      const [dx, dy] = drawPlan(g, w, L, corner.x, corner.y, [W, H]);
+      lap("plan");
+      drawPlanMarks(g, w, dx, dy);
+      lap("marks");
+    }
   }
   // The pieces in hand have a layer as large as they are (a whole yard's is some 10 MB): let go of
   // once nothing is in hand, and at the plan's zoom, where they are boxes.
