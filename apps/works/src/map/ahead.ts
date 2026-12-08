@@ -40,6 +40,8 @@ const DRAW_SHARE = 1 / 4;
 const drawMs = (): number => Math.min(DRAW_MS, screenFrameMs() * DRAW_SHARE);
 /** The fewest milliseconds between two placings of the plates for a change, while the view stays within. */
 const AGAIN_MS = 250;
+/** Milliseconds the view stays where it is before it counts as still (`plates`): a pan's frames come unevenly. */
+const STILL_MS = 150;
 /** Milliseconds a tile the view shows that changed waits for its land before it is drawn again with what there is. */
 const LAND_MS = 250;
 
@@ -225,6 +227,8 @@ export class Ahead {
   #plates: { region: Scale; version: number; at: number; placed: Placed[] } | null = null;
   /** The plates drawn last (`plates`), where they were placed for its picture (`region`): those a press may be on. */
   #shown: { region: Scale; placed: readonly Placed[] } | null = null;
+  /** Where the view's corner was at the plates' last drawing, and when it last moved at the same scale (`STILL_MS`). */
+  #viewAt: { s: number; x: number; y: number; moved: number } | null = null;
   #under: Under | null = null;
   /** The scale of the rung the view stepped from, while the view's own tiles are not all drawn: laid under them. */
   #left: number | null = null;
@@ -325,8 +329,22 @@ export class Ahead {
       this.#shown = null;
       return;
     }
-    const feet = drawPlaced(g, placed.placed, px, placed.region.c.x - sc.c.x, placed.region.c.y - sc.c.y, avoid);
+    // Still a moment since it last panned: a name the screen's edge would cut is left off; while it pans, one slides off.
+    const still = this.#clock() - this.#panned(sc) >= STILL_MS;
+    const edge = still ? { w: sc.w, h: sc.h } : null;
+    const feet = drawPlaced(g, placed.placed, px, placed.region.c.x - sc.c.x, placed.region.c.y - sc.c.y, avoid, edge);
     this.#shown = { region: placed.region, placed: placed.placed.filter((_, i) => feet[i] !== null) };
+  }
+
+  /** When the view last panned (its corner moved at the same scale), by the page's clock; a step to another scale is no pan. */
+  #panned(sc: Scale): number {
+    const was = this.#viewAt;
+    const moved =
+      was !== null && was.s === sc.s && (was.x !== sc.c.x || was.y !== sc.c.y)
+        ? this.#clock()
+        : (was?.moved ?? -Infinity);
+    this.#viewAt = { s: sc.s, x: sc.c.x, y: sc.c.y, moved: was?.s === sc.s ? moved : -Infinity };
+    return this.#viewAt.moved;
   }
 
   /** The box of the plate drawn for what `of` names, on the view `sc`'s picture; none where none is. */

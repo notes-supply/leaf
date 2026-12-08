@@ -50,13 +50,31 @@ type Word =
   | { readonly is: "free"; readonly sites: readonly number[] }
   | { readonly is: "none"; readonly other: string | null };
 
-/** The visit: the town you came to, Leaf's word on it, and how many offers had been opened when you came. */
-const visit: { town: number | null; word: Word; offers: number; leaf: Outposts } = {
+/** Waits `ms` of the page's clock (the scope's timer): between Leaf's "coming" and asking again. */
+const pageWait = (ms: number): Promise<void> => new Promise<void>((go) => scope().after(ms, go));
+
+/**
+ * The visit: the town you came to, Leaf's word on it, and how many offers had been opened when you
+ * came; the asking of Leaf about it, done once Leaf's last word is in (`asked`); and the clock it waits by.
+ */
+const visit: {
+  town: number | null;
+  word: Word;
+  offers: number;
+  leaf: Outposts;
+  asking: Promise<void>;
+  wait: (ms: number) => Promise<void>;
+} = {
   town: null,
   word: { is: "asking" },
   offers: 0,
   leaf: outpostsOn(),
+  asking: Promise.resolve(),
+  wait: pageWait,
 };
+
+/** The asking of Leaf about the town you came to, done once its last word is in: what a test waits for. */
+export const asked = (): Promise<void> => visit.asking;
 
 /** The town nearest a tile of the country (`x`, `y`), and whether the tile is on its square or just down from it. */
 function nearestTown(plan: Plan, x: number, y: number): { town: number; arrived: boolean } | null {
@@ -75,7 +93,7 @@ const yoursIn = (plan: Plan, town: number): boolean =>
 async function wordOn(town: number, tries = TRIES): Promise<OutpostChoices> {
   const c = await visit.leaf.choices(town);
   if (c.is !== "coming" || tries <= 1 || visit.town === null) return c;
-  await new Promise<void>((go) => scope().after(c.seconds * 1000, go));
+  await visit.wait(c.seconds * 1000);
   return wordOn(town, tries - 1);
 }
 
@@ -132,7 +150,7 @@ export function outpostTip(seen: (x: number, y: number) => boolean): Tip | null 
   if (visit.town === null) {
     if (!near.arrived) return null;
     Object.assign(visit, { town: near.town, word: { is: "asking" }, offers: offersOpened.n });
-    void ask(plan, near.town);
+    visit.asking = ask(plan, near.town);
   }
   if (offersOpened.n > visit.offers) return null;
   return tipOf(plan, visit.word, p, seen);
@@ -171,7 +189,14 @@ function tipOf(
   return over(freeAway(Math.round(Math.hypot(dx, dy) / PX), wayOf(dx, dy)));
 }
 
-/** Leaf as a test has it (`open.test.ts`'s kind); the visit forgotten. */
-export function arriveWith(leaf: Outposts): void {
-  Object.assign(visit, { town: null, word: { is: "asking" }, offers: offersOpened.n, leaf });
+/** Leaf and the clock as a test has them (`arrive.test.ts`); the visit forgotten. */
+export function arriveWith(leaf: Outposts, wait: (ms: number) => Promise<void> = pageWait): void {
+  Object.assign(visit, {
+    town: null,
+    word: { is: "asking" },
+    offers: offersOpened.n,
+    leaf,
+    asking: Promise.resolve(),
+    wait,
+  });
 }

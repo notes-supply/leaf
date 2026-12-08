@@ -16,7 +16,8 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { setTool } from "../tools.ts";
 import type { Rung } from "../zoom.ts";
-import { coversMoved, shows } from "./covers.ts";
+import { coversChanged, coversMoved, shows } from "./covers.ts";
+import { placeFeed } from "./feed-place.ts";
 import { outlineKey } from "./outline-key.ts";
 import { button } from "./parts.ts";
 
@@ -122,11 +123,19 @@ export const measureAgain = (): void => {
   remeasure.due = true;
 };
 
-/** After a frame is drawn, the page laid out by the browser: what covers the map read again once, where the last rung changed it (`tellRung`), or what was measured last moved what stands by it (`measureAgain`). */
+/**
+ * After a frame is drawn, the page laid out by the browser: what covers the map read again once, where the
+ * last rung changed it (`tellRung`), or what was measured last moved what stands by it (`measureAgain`);
+ * else, where what covers the map changed (`coversChanged`: the rung, the country's bar come or grown,
+ * the key folded), the feed placed clear of it again (`ui/feed-place.ts`): never left where it was put
+ * before the bar was laid out.
+ */
 export function measureRung(): void {
-  if (!remeasure.due) return;
-  remeasure.due = false;
-  rungHooks.changed();
+  const covers = coversChanged();
+  if (remeasure.due) {
+    remeasure.due = false;
+    rungHooks.changed();
+  } else if (covers) placeFeed();
 }
 
 /** Room kept between the bar and what it keeps clear of, in the page's pixels. */
