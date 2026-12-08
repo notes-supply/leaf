@@ -142,15 +142,15 @@ export const DRIVING_STEP = 0;
 
 /**
  * The step a road between towns is driven at: the driving rung (`DRIVING_STEP`, a tile 4 to 6 screen
- * pixels, you and other people as markers), once its art has landed; until then none, and a road is
- * driven at the furthest near step. The view already goes with the trap there, on the screen's grid,
- * and eases out and back in a second (`camera.ts`): this one line is turned to `DRIVING_STEP`.
+ * pixels, you and other people as markers). At a road's pace (72 tiles a second) a road cannot be
+ * driven near in. The view goes with the trap there, on the screen's grid, and eases out and back in a
+ * second (`camera.ts`), once the rung's first picture is drawn (`under.ts`, `rungWaits`).
  */
-export const ROAD_STEP: number | null = null;
+export const ROAD_STEP: number = DRIVING_STEP;
 
 /**
- * The step a road between towns is driven at now (`ROAD_STEP`; a test or a review page stands at the
- * driving rung here before its art lands), and whether the view is at it (or going out to it) just now
+ * The step a road between towns is driven at now (`ROAD_STEP`; a test or a review page may set another,
+ * or none, for the furthest near step), and whether the view is at it (or going out to it) just now
  * (`atRung`, the camera's): there a road is held more strongly as it is driven (`figure/reins.ts`).
  */
 export const drivenRoad: { step: number | null; atRung: boolean } = { step: ROAD_STEP, atRung: false };
@@ -181,7 +181,7 @@ export function stepOf(step: number, rungs: FarRungs, country: boolean): Step {
  * nearest step that shows `DRIVEN.seconds` of the pace across the screen, but never one where the trap
  * is under `DRIVEN.trapCss` CSS pixels, nor one further out than the floor's window holds
  * (`furthestNear`), nor one nearer than the screen's own (`natural`); on a road, `road` (`ROAD_STEP`),
- * or the furthest near step while there is none.
+ * or the furthest near step where none is given.
  */
 export function drivingStep(
   ground: "road" | "lane" | "off",
