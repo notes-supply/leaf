@@ -216,7 +216,7 @@ function ridingWords(o: Out): string {
   // Tiles left alone, as ever: no time while the trap's way is being changed under it. Standing for its way on, it says so.
   if (left !== null) {
     // How much is left, in the words it set off with (`leftWords`): about how long, or under a minute its tiles.
-    const words = `${t?.waiting === true ? "finding the way on, " : ""}${leftWords(o.trip.leg, Math.max(1, left))} left`;
+    const words = `${t?.waiting === true ? "finding the way on, " : ""}${leftWords(o.trip, Math.max(1, left))} left`;
     return to === null ? words.charAt(0).toUpperCase() + words.slice(1) : `To ${to}: ${words}`;
   }
   // Its way being looked for (`figure/asking.ts`): a moment, said as setting off.

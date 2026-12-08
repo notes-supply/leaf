@@ -43,6 +43,7 @@ import { dashes } from "./marks.ts";
 import { fromCountry, origin, toCountry } from "./origin.ts";
 import { markedTiles, pinPulse } from "./pinned.ts";
 import { alarm, blockColour, makePlan, overPlan, paintPlan, type Plan } from "./plan.ts";
+import { lap } from "./spent.ts";
 import { builds, eyeX, eyeY, type Group, S, standsOn, tileNudge, type Tool } from "./state.ts";
 import { stillsShown } from "./stills/drawn.ts";
 import { troubled } from "./trouble.ts";
@@ -114,23 +115,16 @@ function handMarks(g: Pen, y: Yard, grp: Group, dx: number, dy: number, P: numbe
 const wantsPower = (kind: Kind): boolean => (DRAW[kind] ?? 0) > 0 || (GIVES[kind] ?? 0) > 0 || REACHES[kind] === 1;
 
 /**
- * From the trap called until you are up in it, with a road step to go to, near in still (`drivenRoad`), the first far
- * picture you will see is made ahead (`CountryFar.prepare`): the step a road is driven at, centred
- * where the view is, on the screen (the view's size at its zoom, as the far picture is laid). Its land
- * and its sheet a little a frame, so the first frame at that rung draws nothing whole at once.
+ * The screen pixels a tile of the step a road is driven at, while its first picture is made ahead
+ * (`under.ts`, `rungAhead`): from the trap's call until the view is out at a far step, with a road step
+ * to go to (`drivenRoad`). Null while nothing is.
  */
-export function farAhead(g: Painter, until: number): void {
-  const country = countryFar.now;
+export function rungAheadPx(): number | null {
   const step = drivenRoad.step;
   const phase = abroadNow()?.abroad.phase;
-  if (country === null || step === null || S.view.z < 1 || phase === undefined || phase === "foot") return;
+  if (countryFar.now === null || step === null || S.view.z < 1 || phase === undefined || phase === "foot") return null;
   // The screen in its own pixels, as the far rungs lay their picture.
-  const view = [Math.round(S.view.w * S.view.z), Math.round(S.view.h * S.view.z)] as const;
-  const z = tilePx(step, farRungs(view[0], view[1])) / TILE;
-  const o = origin();
-  const [mx, my] = [S.cam.x + S.view.w / 2 + o.x, S.cam.y + S.view.h / 2 + o.y];
-  const c = { x: Math.round(mx * z - view[0] / 2), y: Math.round(my * z - view[1] / 2) };
-  country.prepare(g, { s: TILE * z, c, w: view[0], h: view[1] }, performance.now(), until);
+  return tilePx(step, farRungs(Math.round(S.view.w * S.view.z), Math.round(S.view.h * S.view.z)));
 }
 
 /**
@@ -160,7 +154,9 @@ export function drawPlan(
     const near = neighboursFar(dx, dy, z);
     country.stillLands(near);
     // The names placed clear of the interface over the map where it is now (`ui/covers.ts`).
+    lap("plan");
     country.frame(g, { s: TILE * z, c, w: view[0], h: view[1] }, performance.now(), mapCovers());
+    lap("far tiles");
     if (P < 2) return [dx, dy];
     // The neighbours' yards the page holds still, as your own is drawn, under it.
     farYards.draw(g, near, P);

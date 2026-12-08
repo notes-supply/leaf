@@ -180,6 +180,77 @@ test("the rung under the near view in a move is laid from the tiles made ahead: 
   expect(p.drawn - drawn).toBe(0);
 });
 
+/** The page's own work since `from`: frames that drew a tile at once, tiles drawn, tiles laid under the near view, the plates placed. */
+function workSince(ahead: Ahead, p: { drawn: number }, from: Work): Work {
+  return {
+    whole: ahead.counts.whole - from.whole,
+    drawn: p.drawn - from.drawn,
+    laid: ahead.counts.laid - from.laid,
+    placed: ahead.counts.placed - from.placed,
+  };
+}
+interface Work {
+  whole: number;
+  drawn: number;
+  laid: number;
+  placed: number;
+}
+const workNow = (ahead: Ahead, p: { drawn: number }): Work => ({ ...ahead.counts, drawn: p.drawn });
+
+/** The near view's frames from the trap's call for three seconds: the rung made ahead (centred on the view), and with `lays` the canvas under the move out laid ahead for the screen at the rung about you (`about`); the most tiles a frame laid. */
+function trapCalled(
+  g: Painter,
+  ahead: Ahead,
+  p: Painting,
+  under: ReturnType<typeof makeCanvas>,
+  about: Scale,
+  lays: boolean,
+): number {
+  let most = 0;
+  for (let t = 0; t < 3000; t += 16) {
+    const laid = ahead.counts.laid;
+    g.begin(null);
+    ahead.prepare(g, view(192_000), p, 1, t, performance.now() + 2);
+    g.end();
+    if (lays) ahead.layAhead(under, about, 6, performance.now() + 2);
+    most = Math.max(most, ahead.counts.laid - laid);
+  }
+  return most;
+}
+
+test("from the trap's call the canvas under the move out is laid ahead, six tiles a frame at most: the move's first frame, and the first at the rung, draw and lay nothing", () => {
+  const g = painter();
+  const p = painting();
+  const ahead = new Ahead();
+  const under = makeCanvas(1, 1);
+  // You are drawn 100 pixels of the rung's east of the screen's middle: the move goes about you.
+  const about = view(192_100);
+  // Nothing of it drawn yet: the move out waits for it (`under.ts`, `rungWaits`).
+  expect(ahead.drawn(about)).toBe(false);
+  expect(trapCalled(g, ahead, p, under, about, true)).toBe(6);
+  expect(ahead.drawn(about)).toBe(true);
+  const was = workNow(ahead, p);
+  ahead.under(g, under, about, p, 3000);
+  expect(workSince(ahead, p, was)).toEqual({ whole: 0, drawn: 0, laid: 0, placed: 0 });
+  // The rest of the move, then its first frame at the rung, the view where the move left it.
+  for (let t = 3016; t < 3150; t += 16) ahead.under(g, under, about, p, t);
+  frame(g, ahead, about, p, 3150);
+  expect(workSince(ahead, p, was)).toEqual({ whole: 0, drawn: 0, laid: 0, placed: 0 });
+});
+
+test("with nothing laid ahead, the move's first frame lays the whole canvas under it at once, as before", () => {
+  const g = painter();
+  const p = painting();
+  const ahead = new Ahead();
+  const under = makeCanvas(1, 1);
+  const about = view(192_100);
+  trapCalled(g, ahead, p, under, about, false);
+  const was = workNow(ahead, p);
+  ahead.under(g, under, about, p, 3000);
+  // The screen and 256 pixels round it: 13 tiles by 9.
+  expect(workSince(ahead, p, was)).toEqual({ whole: 0, drawn: 0, laid: 13 * 9, placed: 0 });
+});
+
 test("a tile the view shows drawn before its own land is drawn again once it is all made, though as many blocks are made as when it was drawn", () => {
   const g = painter();
   // Drawn over the next rung out's land, five blocks; then its own came and the next rung out's were let go: five still.

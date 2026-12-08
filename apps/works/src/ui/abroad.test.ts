@@ -156,9 +156,33 @@ describe("the country's interface", () => {
     // A drive the press said was 1,204 tiles of lanes and 35,802 of roads (Leaf's), about 9 minutes at 28 and 72 a second.
     const parts = { lanes: 1_204, roads: 35_802 };
     expect(me.home({ x: me.place.x + 3_200, y: me.place.y }, 37_006, "Broadfield")).toBe("drive");
-    drivingOn(me.trip.leg, { parts, drive: parts });
+    drivingOn(me.trip, { parts, drive: parts });
     run(me, () => (me.abroad.trap?.speed ?? 0) > 0, 2);
     expect(trapWords(me).state).toBe("To Broadfield: about 9 minutes left");
+  });
+
+  test("a drive the page noted nothing of says the all-road words, though another trip's drive of the same number was noted", () => {
+    /** An `Out` up in the trap, set off for Broadfield 37,006 tiles off: its trip's first drive. */
+    const setOff = (): Out => {
+      const y = yard();
+      const me = new Out(testCountry(), OPEN, () => y, doorOf(y));
+      me.put(me.solids.outside());
+      me.call();
+      run(me, () => me.abroad.phase === "riding");
+      expect(me.home({ x: me.place.x + 3_200, y: me.place.y }, 37_006, "Broadfield")).toBe("drive");
+      return me;
+    };
+    // The first noted as all lanes, 37,006 tiles at 28 a second: about 22 minutes.
+    const first = setOff();
+    const lanes = { lanes: 37_006, roads: 0 };
+    drivingOn(first.trip, { parts: lanes, drive: lanes });
+    run(first, () => (first.abroad.trap?.speed ?? 0) > 0, 2);
+    expect(trapWords(first).state).toBe("To Broadfield: about 22 minutes left");
+    const second = setOff();
+    expect(second.trip.leg).toBe(first.trip.leg);
+    run(second, () => (second.abroad.trap?.speed ?? 0) > 0, 2);
+    // All of it road, at 72 a second.
+    expect(trapWords(second).state).toBe("To Broadfield: about 9 minutes left");
   });
 
   test("the trap's button and its tip say what it does wherever you stand: inside a fence, on a road or a lane, on your land, on a neighbour's, in the open", () => {

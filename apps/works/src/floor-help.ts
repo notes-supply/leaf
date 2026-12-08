@@ -54,8 +54,7 @@ export const floorHelp: { now: () => FloorHelp | null } = { now: () => null };
 export const backIn: { view: Box | null; coming: boolean } = { view: null, coming: false };
 
 /**
- * When what the far map makes ahead after a frame that began at `now` stops (`main.ts`: `CountryFar.ahead`,
- * `farAhead`): what is left of the frame's one share (`aheadUntil`), and never less than its own least, a
+ * When what the far map makes ahead after a frame that began at `now` stops (`main.ts`: `CountryFar.ahead`): what is left of the frame's one share (`aheadUntil`), and never less than its own least, a
  * quarter of the screen's frame time and at most 4 ms (with less, less of the rung is drawn ahead before the
  * trap reaches a road, and the move out draws the rest in the page's own step). None while the way back in
  * waits (`backIn.coming`): the far picture is held still and the floor takes the frame's whole time.
