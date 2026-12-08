@@ -15,7 +15,7 @@
  * (`standing`), but on the yard's own plots, which are the yard's to draw.
  */
 import { townPart } from "@sequoia-leaf/country";
-import { type Land, NONE, outpostRefusal, yardsOf } from "@sequoia-leaf/factory";
+import { type Land, NONE, yardsOf } from "@sequoia-leaf/factory";
 import { REGION, type Region } from "@sequoia-leaf/land";
 
 import { TILE } from "./art/belts.ts";
@@ -32,6 +32,7 @@ import type { Light } from "./lamplight.ts";
 import { CountryFar, countryFar } from "./map/country.ts";
 import { landWorkers } from "./map/pool.ts";
 import { fromCountry, runAt, toCountry } from "./origin.ts";
+import { mayTakeOutpost } from "./outposts/may.ts";
 import { type Site, siteOf } from "./site.ts";
 import { S } from "./state.ts";
 
@@ -168,10 +169,7 @@ function stepNear(region: CountryRegion, view: Box): boolean {
 }
 
 /** Whether you may take no outpost now (as many as may be taken, or your tier's commission not done; the rules' own refusal): an outpost town's free sites are not for you then. */
-function outpostsShut(): boolean {
-  const no = outpostRefusal(S.home, Number.POSITIVE_INFINITY);
-  return no?.code === "too_many" || no?.code === "not_yet";
-}
+const outpostsShut = (): boolean => !mayTakeOutpost(S.home);
 
 /** A yard on its site before the country round it is open: the site, and the yard's ground, the country plain round it till the country comes. */
 export interface Sited {

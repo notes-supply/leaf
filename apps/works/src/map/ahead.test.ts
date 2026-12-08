@@ -11,9 +11,11 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
+import { testCountry } from "../../test/country.ts";
 import { DRIVE } from "../figure/feel.ts";
 import { Ahead, type Painting } from "./ahead.ts";
-import { type Scale, tilesOf } from "./draw.ts";
+import { MapDrawing, type Scale, tilesOf } from "./draw.ts";
+import { platePicture } from "./plates.ts";
 import { LandTiles, Needed } from "./tiles.ts";
 
 const card = new FakeCard();
@@ -400,3 +402,76 @@ test("a change one cell inside a tile's edge draws again the tile across it wher
       ]);
     }
 }, 60_000);
+
+test("a town's name stands in one place on the map however the view pans: the interface over it hides it, never moves it; a press where a name is drawn finds that name", () => {
+  const g = painter();
+  const { layout } = testCountry();
+  const squares = layout.towns.map((t) => ({
+    id: t.id,
+    x: t.x,
+    y: t.y,
+    w: t.square[0],
+    h: t.square[1],
+    name: `Town ${t.id}`,
+    capital: t.id === 0,
+    kind: t.kind,
+  }));
+  const map = new MapDrawing({
+    land: { chunk: () => new Uint8Array(0), more: () => new Uint8Array(0), at: () => 1 },
+    outline: () => {
+      throw new Error("no site");
+    },
+    sitesIn: () => [],
+    lines: () => [],
+    squares: () => squares,
+    props: () => [],
+    townMap: null,
+    regionMap: null,
+  });
+  const px = 2;
+  map.lineWidth = px;
+  const p: Painting = {
+    ...painting(),
+    px,
+    plates: (sc) =>
+      map.plates(
+        sc,
+        128,
+        () => undefined,
+        () => null,
+        null,
+      ),
+  };
+  // Each name's picture, to tell which was drawn where.
+  const named = new Map(squares.map((q) => [platePicture(q.name, true, px), q.name]));
+  const drawn: { text: string; x: number; y: number; w: number }[] = [];
+  const pen = {
+    rect: () => {},
+    pic: (c: HTMLCanvasElement, x: number, y: number) =>
+      void drawn.push({ text: named.get(c) ?? "?", x, y, w: c.width }),
+  };
+  // The rung bar down the left of a screen 2560 by 1440 (`ui/covers.ts`), panned under at the Country rung, 40 pixels a frame.
+  const bar = [{ x0: 12, y0: 300, x1: 258, y1: 1200 }];
+  const ahead = new Ahead();
+  const stands = new Map<string, Set<string>>();
+  const missed: string[] = [];
+  for (let k = 0; k < 60; k++) {
+    const sc = { s: 1 / 32, c: { x: 1024 - 1280 + 40 * k - 600, y: 1024 - 720 }, w: W, h: H };
+    g.begin(null);
+    ahead.frame(g, sc, p, 1, k * 16);
+    g.end();
+    drawn.length = 0;
+    ahead.plates(pen, sc, px, bar);
+    for (const d of drawn) {
+      // Its foot on the country's grid at the rung.
+      const foot = `${d.x + d.w / 2 + sc.c.x},${d.y + sc.c.y}`;
+      stands.set(d.text, (stands.get(d.text) ?? new Set()).add(foot));
+      const at = ahead.plateAt(sc, px, d.x + d.w / 2, d.y + 6 * px);
+      if (at?.text !== d.text) missed.push(`${d.text} at ${foot}: found ${at?.text ?? "none"}`);
+    }
+  }
+  const moved = [...stands].filter(([, at]) => at.size > 1).map(([text, at]) => `${text}: ${[...at].join(" ")}`);
+  expect(stands.size).toBeGreaterThan(15);
+  expect(moved).toEqual([]);
+  expect(missed).toEqual([]);
+});

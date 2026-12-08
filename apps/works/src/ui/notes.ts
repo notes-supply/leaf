@@ -75,11 +75,9 @@ const DONE = { lesson: "Lesson done", project: "Project done", commission: "Comm
  * passed.
  */
 export function banner(done: Goal, next: Goal | null): void {
-  const b = $("banner");
   const info = GOALS[done];
   if (!info) return;
   const node = isNode(done) ? NODES[done] : undefined;
-  const close = iconButton("wood sm", icon("close"), "Close", closeBanner);
   const then = next === null ? undefined : GOALS[next];
   const from = next === null ? undefined : NODES[next]?.from;
   const says = node
@@ -93,31 +91,56 @@ export function banner(done: Goal, next: Goal | null): void {
         el("b", "", { text: "The Study" }),
         then ? `Studied next: ${then.title}.` : "Nothing is studied next. Choose in Research.",
       );
+  putUp(node ? DONE[node.kind] : "Research known", info.id, [
+    head(done, info.pay > 0 ? amount("coin", `+${whole(info.pay)}`) : null),
+    ...some(unlocks(done), leaves(done)).map((l) => l.node),
+    says,
+    button("wide", ["Back to work"], closeBanner),
+  ]);
+}
+
+/**
+ * Puts the notice up, titled `title` with what it says (`body`), until it is put away or, where `passes`,
+ * a while has passed; `id`, what it is about.
+ */
+function putUp(title: string, id: string, body: readonly HTMLElement[], passes = true): void {
+  const b = $("banner");
+  const close = iconButton("wood sm", icon("close"), "Close", closeBanner);
   b.replaceChildren(
-    el(
-      "header",
-      "k-head",
-      {},
-      icon("check"),
-      el("h2", "k-title", { text: node ? DONE[node.kind] : "Research known" }),
-      close,
-    ),
-    el(
-      "div",
-      "k-body",
-      {},
-      head(done, info.pay > 0 ? amount("coin", `+${whole(info.pay)}`) : null),
-      ...some(unlocks(done), leaves(done)).map((l) => l.node),
-      says,
-      button("wide", ["Back to work"], closeBanner),
-    ),
+    el("header", "k-head", {}, icon("check"), el("h2", "k-title", { text: title }), close),
+    el("div", "k-body", {}, ...body),
   );
-  b.dataset.goal = info.id;
+  b.dataset.goal = id;
   b.hidden = false;
   replay(b, "k-rise");
   window.clearTimeout(bannerTimer);
-  bannerTimer = window.setTimeout(closeBanner, 16000);
+  if (passes) bannerTimer = window.setTimeout(closeBanner, 16000);
   sfx.open();
+}
+
+/**
+ * Something newly open to the member, told once in the notice as a tier's opening is (`outposts/open.ts`):
+ * what it is, a button that goes to it (`go`), and Back to work. Told once, it stays until it is put away.
+ */
+export function tellOpened(
+  title: string,
+  line: string,
+  go: { readonly words: string; readonly act: () => void },
+): void {
+  const act = (): void => {
+    closeBanner();
+    go.act();
+  };
+  putUp(
+    title,
+    "opened",
+    [
+      el("p", "k-read", { text: line }),
+      button("wide", [go.words], act),
+      button("wood wide", ["Back to work"], closeBanner),
+    ],
+    false,
+  );
 }
 
 /** With nothing in hand, what comes next in the corner's words, as one line: "Take a project. 3 ready." */

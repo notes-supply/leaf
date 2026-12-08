@@ -257,7 +257,8 @@ right, words in the reading face; `line` puts them on one line, `lit` picks one 
 small label and things, as icon and name, as pictures only, or as tiles; each may be lit, tagged,
 counted, given a note, locked with what opens it, or drawn as "this, an arrow, that") and
 `actions` (buttons, shown only on a pinned card; one showing only a picture says its `hint` when
-pointed at). Everything a card names has its own card. A tip's words, `tip(el, title, text)`, are
+pointed at; one that is `off` says why, its `about`, under the buttons when it is pressed: `face.ts`'s
+`sayWhyOff`). Everything a card names has its own card. A tip's words, `tip(el, title, text)`, are
 a thing with no kind of its own (`said(title, text)`): a name and a glance.
 
 **How a thing becomes a target.** An element: `link(el, ref)`; with `{ acts: true }` for one that

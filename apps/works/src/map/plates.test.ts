@@ -1,15 +1,19 @@
 /**
  * The map's names far out (`map/plates.ts`, `map/ahead.ts`): placed on a sheet as it is made but drawn
  * over the markers each frame, each its own picture, its foot's middle where the plate was placed, the
- * sheet's corner moved to where the view has it.
+ * sheet's corner moved to where the view has it. A place's name stands touching its mark, or is left off;
+ * it stands in the same place however the view is framed; and a press finds a name where it is drawn
+ * (the owner's calls, 12-08).
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
-import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-import { clearOf, drawPlaced, placePlates, plateAt, platePicture, plateWork } from "./plates.ts";
+import { testCountry } from "../../test/country.ts";
+import { MapDrawing, type Plate } from "./draw.ts";
+import { drawPlaced, meet, placePlates, plateAt, platePicture, plateWork } from "./plates.ts";
+import type { Bounds } from "./zoom.ts";
 
 const away = { take: (): void => undefined };
 beforeAll(() => {
@@ -19,12 +23,12 @@ afterAll(() => away.take());
 
 test("a placed plate is drawn as its own picture, its foot's middle where it was placed, moved with the sheet", () => {
   const drawn: { pic: unknown; x: number; y: number }[] = [];
-  const pen: Pen = { rect: () => {}, pic: (pic, x, y) => void drawn.push({ pic, x, y }) };
+  const recording: Pen = { rect: () => {}, pic: (pic, x, y) => void drawn.push({ pic, x, y }) };
   const placed = [
     { x: 300, y: 200, text: "Guild Town", gold: true },
     { x: 80, y: 60, text: "Fox Meadow", gold: false },
   ];
-  drawPlaced(pen, placed, 2, -50, 30);
+  drawPlaced(recording, placed, 2, -50, 30);
   const [town, home] = [platePicture("Guild Town", true, 2), platePicture("Fox Meadow", false, 2)];
   expect(drawn).toEqual([
     { pic: town, x: Math.round(-50 + 300 - town.width / 2), y: 30 + 200 - town.height },
@@ -35,68 +39,173 @@ test("a placed plate is drawn as its own picture, its foot's middle where it was
   expect(platePicture("Guild Town", false, 2)).not.toBe(town);
 });
 
-/** A town's name at a place, with where else it may stand. */
-const town = (text: string, x: number, y: number, alts: { x: number; y: number }[] = []) =>
-  ({ x, y, text, gold: true, rank: 0, alts, of: { town: x } }) as const;
-/** A canvas's pen for measuring words, once the stand-in canvases are there. */
-const pen = () => makeCanvas(1, 1).g;
+/** A town's name, its mark a box 20 pixels wide and 16 tall about (`x`, `y`). */
+const town = (text: string, x: number, y: number, rank = 0.5): Plate => ({
+  x,
+  y,
+  text,
+  gold: true,
+  rank,
+  of: { town: x },
+  mark: { x0: x - 10, y0: y - 8, x1: x + 10, y1: y + 8 },
+});
+/** Whether a stand-in measures words as a 2D canvas does. */
+const measures = (g: object): g is CanvasRenderingContext2D => "measureText" in g;
+/** A pen for measuring words as the page's font does, near enough: each letter half the font's size wide (the stand-in canvases measure none). */
+function pen(): CanvasRenderingContext2D {
+  const g = {
+    font: "",
+    measureText(text: string) {
+      return { width: text.length * Number.parseFloat(this.font) * 0.5 };
+    },
+  };
+  if (!measures(g)) throw new Error("no pen");
+  return g;
+}
+/** The box a placed plate takes, as `plates.ts` has it: its foot the middle of its bottom edge, 12 pixels of letters tall. */
+const boxOf = (p: { x: number; y: number; w?: number }, px: number): Bounds => ({
+  x0: p.x - (p.w ?? 0) / 2 - px,
+  y0: p.y - 13 * px,
+  x1: p.x + (p.w ?? 0) / 2 + px,
+  y1: p.y + px,
+});
+/** How far apart two boxes are, 0 where they meet. */
+const apart = (a: Bounds, b: Bounds): number =>
+  Math.max(0, Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1), Math.max(a.y0, b.y0) - Math.min(a.y1, b.y1));
 
 describe("placing the map's names", () => {
-  test("where two towns' names would meet, the one nearer the middle of the picture is placed; the other at its next free place", () => {
-    // Two towns' names on one spot, the second nearer the middle (500, 300); the first may also stand above its square.
-    const placed = placePlates(
-      pen(),
-      [town("Broadfield", 494, 300, [{ x: 494, y: 250 }]), town("Thornridge", 500, 300)],
-      2,
-      1000,
-      600,
-    );
-    expect(placed.map((p) => [p.text, p.x, p.y])).toEqual([
-      ["Thornridge", 500, 300],
-      ["Broadfield", 494, 250],
-    ]);
+  test("a town's name stands touching its mark: under it, else over it, else beside it, never further than its own height, never over a mark", () => {
+    const px = 2;
+    // Three towns in a row 60 pixels apart, a fourth just under the first: names crowd round the marks.
+    const towns = [
+      town("Broadfield", 300, 300, 0.4),
+      town("Thornridge", 360, 300),
+      town("Westby", 420, 300),
+      town("Elmwood", 300, 340),
+    ];
+    const placed = placePlates(pen(), towns, px);
+    expect(placed.length).toBeGreaterThan(2);
+    for (const p of placed) {
+      const mine = towns.find((t) => t.text === p.text);
+      if (mine?.mark === undefined) throw new Error("no mark");
+      // A pixel of the letters from its own mark: touching it, never off by its own height.
+      expect([p.text, apart(boxOf(p, px), mine.mark) > 0, apart(boxOf(p, px), mine.mark) <= 12 * px]).toEqual([
+        p.text,
+        true,
+        true,
+      ]);
+      for (const t of towns)
+        expect([p.text, t.text, meet(boxOf(p, px), t.mark ?? boxOf(p, px))]).toEqual([p.text, t.text, false]);
+    }
   });
 
-  test("a name with nowhere free is left off, and none is placed over what is kept clear (the interface over the map)", () => {
-    const kept = [{ x0: 0, y0: 200, x1: 200, y1: 400 }];
-    const placed = placePlates(
-      pen(),
-      [town("Westby", 100, 300), town("Elmwood", 100, 300, [{ x: 400, y: 300 }])],
-      2,
-      1000,
-      600,
-      kept,
-    );
-    expect(placed.map((p) => [p.text, p.x])).toEqual([["Elmwood", 400]]);
+  test("a name with nowhere free beside its mark is left off, its mark still there; never moved to stand by another town's mark", () => {
+    const px = 2;
+    // A town whose mark is hemmed in on every side by other towns' marks, a few pixels off: no side of it is free.
+    const hemmed = town("Southwood", 500, 300, 0.1);
+    const round = [
+      town("North", 500, 278),
+      town("South", 500, 322),
+      town("Eastend", 522, 300),
+      town("Westend", 478, 300),
+    ];
+    const placed = placePlates(pen(), [hemmed, ...round], px);
+    expect(placed.map((p) => p.text)).not.toContain("Southwood");
   });
 
-  test("a press on a name finds what it names; drawn, a name keeps clear of you, at its next place where that is clear of the names drawn before it", () => {
+  test("where your home's mark meets the capital's, both names stand touching the two, your home's first", () => {
+    const px = 2;
+    // Your home's mark (your marker's reach) on the capital's, as at the Country rung.
+    const home = { ...town("Your home: Kestrel Croft", 500, 300, -1), mark: { x0: 480, y0: 280, x1: 520, y1: 320 } };
+    const capital = { ...town("Guild Town", 504, 296, 0), mark: { x0: 490, y0: 285, x1: 518, y1: 307 } };
+    const placed = placePlates(pen(), [capital, home], px);
+    expect(placed.map((p) => p.text)).toEqual(["Your home: Kestrel Croft", "Guild Town"]);
+    const both = { x0: 480, y0: 280, x1: 520, y1: 320 };
+    for (const p of placed)
+      expect([p.text, apart(boxOf(p, px), both) > 0 && apart(boxOf(p, px), both) <= 12 * px]).toEqual([p.text, true]);
+    // Your home's under them, the capital's over them.
+    expect(placed.map((p) => p.y > 320)).toEqual([true, false]);
+  });
+
+  test("where a name stands is the place's and the rung's alone: the same however the view is framed, on the test country's towns", () => {
+    const { layout } = testCountry();
+    const map = new MapDrawing({
+      land: { chunk: () => new Uint8Array(0), more: () => new Uint8Array(0), at: () => 1 },
+      outline: () => {
+        throw new Error("no site");
+      },
+      sitesIn: () => [],
+      lines: () => [],
+      squares: () =>
+        layout.towns.map((t) => ({
+          id: t.id,
+          x: t.x,
+          y: t.y,
+          w: t.square[0],
+          h: t.square[1],
+          name: `Town ${t.id}`,
+          capital: t.id === 0,
+          kind: t.kind,
+        })),
+      props: () => [],
+      townMap: null,
+      regionMap: null,
+    });
+    map.lineWidth = 2;
+    // The Country rung on a large screen, the view's picture 2560 by 1440 and the margin round it, panned about.
+    const s = 1 / 32;
+    const at = (dx: number, dy: number) => {
+      const sc = {
+        s,
+        c: { x: Math.round(32_768 * s) - 2048 + dx, y: Math.round(32_768 * s) - 1488 + dy },
+        w: 4096,
+        h: 2976,
+      };
+      const placed = placePlates(
+        pen(),
+        map.plates(
+          sc,
+          128,
+          () => undefined,
+          () => null,
+          null,
+        ),
+        2,
+      );
+      // Each name's foot on the country's grid at the rung: where it stands, whatever the framing.
+      return new Map(placed.map((p) => [p.text, `${p.x + sc.c.x},${p.y + sc.c.y}`]));
+    };
+    const first = at(0, 0);
+    expect(first.size).toBeGreaterThan(20);
+    const moved: string[] = [];
+    for (const [dx, dy] of [
+      [300, 0],
+      [-450, 120],
+      [0, -380],
+      [700, 500],
+    ] as const) {
+      const now = at(dx, dy);
+      for (const [text, foot] of now) {
+        const was = first.get(text);
+        if (was !== undefined && was !== foot) moved.push(`${text}: ${was} to ${foot} panned ${dx},${dy}`);
+      }
+    }
+    expect(moved).toEqual([]);
+  });
+
+  test("drawn, a name that would cover you is left off, never moved; a press finds a name where it is drawn, and none where it is not", () => {
     const g = pen();
-    const [mid] = placePlates(g, [town("Guild Town", 500, 300, [{ x: 500, y: 200 }])], 2, 1000, 600);
+    const [mid] = placePlates(g, [town("Guild Town", 500, 300)], 2);
     if (mid === undefined) throw new Error("not placed");
-    expect(plateAt(g, [mid], 2, 500, 290)?.of).toEqual({ town: 500 });
-    expect(plateAt(g, [mid], 2, 500, 150)).toBeNull();
-    // You stand on its first place: it is drawn at its next.
-    const you = [{ x0: 480, y0: 280, x1: 520, y1: 320 }];
-    expect(clearOf(mid, 100, 2, 0, 0, you)).toEqual({ x: 500, y: 200 });
-    // Its next is taken by a name drawn before it: moved aside out of you instead.
-    const drawn = [{ x0: 400, y0: 170, x1: 600, y1: 210 }];
-    const aside = clearOf(mid, 100, 2, 0, 0, you, drawn);
-    expect([aside?.y, aside !== null && (aside.x < 480 - 50 || aside.x > 520 + 50)]).toEqual([300, true]);
-    // Nowhere clear (you, and names drawn before it all round): not drawn, waiting for room.
-    const all = [{ x0: 0, y0: 0, x1: 1000, y1: 600 }];
-    expect(clearOf(mid, 100, 2, 0, 0, you, all)).toBeNull();
-  });
-
-  test("moved aside out of the interface, a name never goes past the screen's edge: at the left edge, out of the ladder to its right", () => {
-    const g = pen();
-    // A name 120 pixels wide at 100 across, under a ladder 50 to 480 across down the left of a screen 1080 wide.
-    const [edge] = placePlates(g, [town("Hazelshaw", 100, 300)], 2, 1080, 600);
-    if (edge === undefined) throw new Error("not placed");
-    const ladder = [{ x0: 50, y0: 200, x1: 480, y1: 400 }];
-    const at = clearOf(edge, 120, 2, 0, 0, ladder, [], 1080);
-    // Aside to the ladder's right, never to its left, off the screen.
-    expect(at !== null && at.x - 60 - 2 >= 480).toBe(true);
+    const drawn: { x: number; y: number }[] = [];
+    const recording: Pen = { rect: () => {}, pic: (_pic, x, y) => void drawn.push({ x, y }) };
+    expect(drawPlaced(recording, [mid], 2, 0, 0)).toEqual([{ x: mid.x, y: mid.y }]);
+    expect(plateAt(g, [mid], 2, mid.x, mid.y - 6)?.of).toEqual({ town: 500 });
+    // You stand on it: not drawn at all, nowhere else either.
+    const you = [{ x0: mid.x - 20, y0: mid.y - 20, x1: mid.x + 20, y1: mid.y + 20 }];
+    drawn.length = 0;
+    expect(drawPlaced(recording, [mid], 2, 0, 0, you)).toEqual([null]);
+    expect(drawn).toEqual([]);
   });
 });
 
@@ -110,7 +219,8 @@ test("where each name goes is worked out when the view or what it keeps clear of
   const you = [{ x0: 280, y0: 170, x1: 320, y1: 210 }];
   const was = plateWork.feet;
   for (let k = 0; k < 60; k++) drawPlaced(g, placed, 2, 0, 0, [...you]);
-  expect([plateWork.feet - was, drawn.length]).toEqual([1, 120]);
+  // Guild Town is under you: left off. Fox Meadow drawn each frame.
+  expect([plateWork.feet - was, drawn.length]).toEqual([1, 60]);
   // The view moved: once more; then still again, none.
   for (let k = 0; k < 60; k++) drawPlaced(g, placed, 2, k === 0 ? 0 : 5, 0, [...you]);
   expect(plateWork.feet - was).toBe(2);

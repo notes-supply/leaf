@@ -40,7 +40,7 @@ import { ease, inset, inView, look, lowerResolution, pan, resize, restPicture, s
 import { cameraOver, openPlace } from "./come-out.ts";
 import { stepComing, waiting } from "./coming.ts";
 import { countryside } from "./countryside.ts";
-import { atTheGate, callers, capstones, handOver, onNews } from "./events.ts";
+import { atTheGate, callers, handOver, onNews, yardFirsts } from "./events.ts";
 import { goOut, outHooks, outside, restingAt } from "./figure/out.ts";
 import { arrive, onTheWay } from "./figure/you.ts";
 import { farAheadUntil } from "./floor-help.ts";
@@ -568,7 +568,7 @@ async function boot(): Promise<Page | null> {
     slow -= dt;
     if (slow > 0) return;
     slow = 0.25;
-    if (!S.visiting) capstones();
+    if (!S.visiting) yardFirsts();
     atTheGate(letter.reading());
     refreshAll();
   }

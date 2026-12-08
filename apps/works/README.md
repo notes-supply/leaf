@@ -333,7 +333,11 @@ plan (`openCountry`). Any other yard opens alone. Open:
   figure's hop (one, begun half a hop before so its top is over the fence), and a walk across it goes
   by the gate (where the path south from the depot's door meets it, a point on one smooth way) when
   that is not far out of the way. The site's own gate (Leaf's, where the site meets a
-  lane) is another thing. The pony trap is called (V, or the trap's button) anywhere outside the
+  lane) is another thing. Inside your fence a place's Drive there (a card's, or Home from inside an
+  outpost) beyond the walk out of your gate is live (`figure/out.ts`'s `wayTo`, the owner's call of 12-08):
+  the trap is called to your gate with the place, the feed says "The trap waits at your gate. It will drive
+  you to Broadfield.", and once you are up it sets off; nearer, the button is off and says why when pressed.
+  The pony trap is called (V, or the trap's button) anywhere outside the
   fence: the fence and the whole of the yard's inside are solid to it, so it is never drawn up there
   and never driven in; a tap inside the fence while you drive stops you just outside the gate.
   Called inside any fence, yours or a neighbour's, it draws up just outside that yard's gate and
@@ -484,6 +488,20 @@ plan (`openCountry`). Any other yard opens alone. Open:
   has all it asks for), and how a cart dock feeds it (`FEEDING_THE_HOUSE`). At an outpost a plot's card
   offers Clear it and says how its goods come: by cart from home, a loading dock at home sending to a
   cart dock there, which hands them into the house, facing it or by a belt.
+- **Outposts told when they open** (`outposts/open.ts`, the owner's call of 12-08). Whether a home may
+  take one is the rules' own test, Coins left out (`outposts/may.ts`); the offer, the map's sites and the
+  telling all go by it. The moment it may, round your own yard in its home with the country open, the
+  notice says so once ("Outposts open", kept as told among the lessons taken), and from then the tier's
+  screen leads with the same line while it may. Each has Show the towns: the Country rung, every town
+  that takes outposts ringed till the map is pressed or left (`ui/place-card.ts`'s `markTowns`), and the
+  feed's "Press a town, then Drive there."
+- **Arriving in an outpost town** (`outposts/arrive.ts`, the owner's call of 12-08). On foot on its square
+  or just down from the trap there, a member who may take an outpost and has none in the town is pointed
+  at its nearest free site in a lesson's own tip (drawn by `words.ts`, as the capital's signpost's): over
+  them, "An outpost site is free 40 tiles to the south-east: look for its sign.", over the sign once it
+  is in view, and gone once an outpost's offer is opened on the visit (`offer.ts`'s `offersOpened`).
+  Which are free is Leaf's word on the town, asked once a visit; with none free, it names the nearest
+  town Leaf says has one.
 - **Taking and giving up an outpost** (`outposts/`, the owner's call 3: the offer is built once). A free
   home site of a town that takes outposts has a sign at its gate, "Outpost site" (`outpostSigns`, drawn
   with the claimed sites' signs). A press on it on foot opens its offer in the home offer's own card
