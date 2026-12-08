@@ -11,11 +11,24 @@
  *   after the docks are joined.
  * - A cart dock not joined: "Nothing is sent here yet", and which of your other yards have a loading
  *   dock free to send here.
+ * - A cart dock, joined or not: which way it hands its load (out of its front, the way its pointer
+ *   points), and at an outpost how the house is fed (`FEEDING_THE_HOUSE`). Stopped, why: the thing it
+ *   holds that the piece ahead will not take, or nothing ahead to take it (`Stop`, `stopWords`).
  *
  * What a card reads of the yard comes through its hands (`RouteHands`; `sends/docks.ts` reads it for
  * the page), as everything a card does, so a kind's module reaches no yard.
  */
-import { CART_HOLDS, CART_STANDS, cartEvery, CARTS_WAIT, cartsMostWords, TICK_MS } from "@sequoia-leaf/factory";
+import {
+  CART_HOLDS,
+  CART_STANDS,
+  cartEvery,
+  CARTS_WAIT,
+  cartsMostWords,
+  ITEM_INFO,
+  KIND_INFO,
+  NONE,
+  TICK_MS,
+} from "@sequoia-leaf/factory";
 import { amount } from "@sequoia-leaf/kit/dom.ts";
 import type { Action, Block } from "@sequoia-leaf/kit/face.ts";
 import { tilesText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
@@ -39,10 +52,27 @@ export interface RouteView {
   readonly arrived: number;
   readonly price: number | null;
   readonly short: number;
+  /** For a cart dock, what stops it handing on now; none while it hands on, or is a loading dock. */
+  readonly stops: Stop | null;
 }
 
-/** A dock as its card says it: its route, or none and (for a cart dock) the names of your other yards with a loading dock free to send here. */
-export type DockView = { readonly joined: RouteView } | { readonly joined: null; readonly loading: readonly string[] };
+/**
+ * What stops a cart dock: the thing it holds (`thing`), and the kind of piece ahead of it that will not
+ * take it (`ahead`; `NONE` where nothing stands ahead), or that takes nothing from the dock's side (`side`).
+ */
+export interface Stop {
+  readonly thing: number;
+  readonly ahead: number;
+  readonly side: boolean;
+}
+
+/**
+ * A dock as its card says it: its route, or none and (for a cart dock) the names of your other yards with
+ * a loading dock free to send here; and whether it stands at an outpost, where a cart dock feeds the house.
+ */
+export type DockView = (
+  { readonly joined: RouteView } | { readonly joined: null; readonly loading: readonly string[] }
+) & { readonly outpost: boolean };
 
 /** What a dock's card reads and does through its hands. */
 export interface RouteHands {
@@ -80,19 +110,51 @@ function joinedBlocks(r: RouteView, load: boolean): Block[] {
   ];
 }
 
-/** A dock's blocks about its route: its numbers, or that it is not joined yet. */
+/** Which way a cart dock hands its load, and how it does: said on its card, joined or not. */
+export const HANDS_AHEAD =
+  "It hands its load out of its front, the way its pointer points: onto a belt, or into the piece there. Rotate turns it.";
+
+/** How an outpost's house is fed by cart, said on a cart dock's card there and on the house's own. */
+export const FEEDING_THE_HOUSE =
+  "The house takes only what this outpost's clearing asks for. Face a cart dock into the house, or belt it there. Anything else stops the dock and all behind it: send only what the clearing asks for.";
+
+/** Why a cart dock is stopped, in words: "Stopped: the outpost house ahead does not take pipes." */
+export function stopWords(s: Stop): string {
+  const name = (KIND_INFO[s.ahead]?.name ?? "").toLowerCase();
+  if (s.ahead === NONE)
+    return "Stopped: nothing stands ahead of it to take what it holds. Rotate it toward a belt, or the piece its load is for.";
+  if (s.side) return `Stopped: the ${name} ahead takes nothing from this side.`;
+  return `Stopped: the ${name} ahead does not take ${ITEM_INFO[s.thing]?.many ?? "it"}.`;
+}
+
+/** What a cart dock's card says of how it hands on: what stops it first, then its route, its way, and at an outpost how the house is fed. */
+function cartDockBlocks(d: DockView): Block[] {
+  const stops = d.joined?.stops ?? null;
+  return [
+    ...(stops === null ? [] : [{ body: stopWords(stops) }]),
+    ...(d.joined === null ? notJoined(d.loading) : joinedBlocks(d.joined, false)),
+    { body: HANDS_AHEAD },
+    ...(d.outpost ? [{ body: FEEDING_THE_HOUSE }] : []),
+  ];
+}
+
+/** A dock's blocks about its route: its numbers, or that it is not joined yet; a cart dock's, how it hands on. */
 export function routeBlocks(x: number, y: number, load: boolean, hands: RouteHands): Block[] {
   const d = hands.dockAt(x, y, load);
+  if (!load) return cartDockBlocks(d);
   if (d.joined !== null) return joinedBlocks(d.joined, load);
-  if (load)
-    return [
-      { body: "Not sending anywhere yet. Send to… lists your other yards, and joins this dock to a cart dock there." },
-      { body: `The first cart leaves ${CARTS_WAIT_WORDS} after you join the docks.` },
-    ];
+  return [
+    { body: "Not sending anywhere yet. Send to… lists your other yards, and joins this dock to a cart dock there." },
+    { body: `The first cart leaves ${CARTS_WAIT_WORDS} after you join the docks.` },
+  ];
+}
+
+/** A cart dock not joined: nothing sent here yet, and which of your other yards could send here. */
+function notJoined(loading: readonly string[]): Block[] {
   const from =
-    d.loading.length === 0
+    loading.length === 0
       ? "None of your other yards has a loading dock free to send here yet."
-      : `A loading dock free to send here stands at: ${d.loading.map(fromWords).join(", ")}. Its Send to… joins it here.`;
+      : `A loading dock free to send here stands at: ${loading.map(fromWords).join(", ")}. Its Send to… joins it here.`;
   return [{ body: "Nothing is sent here yet." }, { body: from }];
 }
 

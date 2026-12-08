@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { type Asked, nextSlice } from "../src/play/slices.ts";
+import { type Asked, nextCatchup, nextSlice, type Weighed } from "../src/play/slices.ts";
 
 /** A state's job asking for slices: a player's or a tend, with when it came, and how many slices it has left. */
 interface Asking extends Asked {
@@ -56,5 +56,46 @@ describe("the slices' budget", () => {
     expect(nextSlice([player("a", 1, 1), tend("T", 2, 1)], 3, 3)).toEqual({ index: 1, waited: 0 });
     expect(nextSlice([player("a", 1, 1), tend("T", 2, 1)], 2, 3)).toEqual({ index: 0, waited: 3 });
     expect(nextSlice([player("a", 1, 1)], 7, 3)).toEqual({ index: 0, waited: 0 });
+  });
+});
+
+/** A catch-up as the turns weigh it, by name. */
+const ask = (
+  name: string,
+  waiting: boolean,
+  begun: boolean,
+  left: number,
+  seq: number,
+): Weighed & { name: string } => ({
+  name,
+  waiting,
+  begun,
+  left,
+  seq,
+});
+/** Whose catch-up a free worker takes of these. */
+const next = (asks: readonly (Weighed & { name: string })[]) => asks[nextCatchup(asks) ?? -1]?.name;
+
+describe("the catch-up workers' turns", () => {
+  it("takes those somebody waits on before Leaf's own sweep, however long the sweep's have waited", () => {
+    expect(next([ask("sweep", false, true, 10, 1), ask("member", true, true, 9000, 5)])).toBe("member");
+    expect(next([ask("sweep", false, false, 0, 1), ask("member", true, false, 0, 5)])).toBe("member");
+  });
+
+  it("gives a member who has just asked their first slice before the rest of anybody's", () => {
+    expect(next([ask("begun", true, true, 5, 1), ask("new", true, false, 0, 9)])).toBe("new");
+    expect(next([ask("new 2", true, false, 0, 9), ask("new 1", true, false, 0, 7)])).toBe("new 1");
+  });
+
+  it("takes the members waiting smallest first, whoever asked first", () => {
+    expect(next([ask("large", true, true, 4000, 1), ask("small", true, true, 120, 2)])).toBe("small");
+  });
+
+  it("takes Leaf's own sweep in the order it came, the one begun on to its end", () => {
+    expect(next([ask("second", false, false, 0, 4), ask("first", false, true, 9000, 2)])).toBe("first");
+  });
+
+  it("takes none of none", () => {
+    expect(nextCatchup([])).toBeNull();
   });
 });

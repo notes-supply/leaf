@@ -85,9 +85,10 @@ describe("a place pressed on the map", () => {
     if (hills === undefined) throw new Error("no hills town");
     // Tier 7 with one outpost: the next may not be taken yet, which a free site's card says and this one never does.
     S.home = addOutpost(create({ seed: 6, tier: 7, land: LAND }), create({ seed: 7 }).land, 7);
+    // Marked yours on the map, as your home is (#540): still your outpost, never your home.
     const mine = placeCard(
       plan,
-      { is: "site", site: site(7, hills.id), look: "taken", holder: "Me", name: null },
+      { is: "site", site: site(7, hills.id), look: "yours", holder: "Me", name: null },
       null,
     );
     const town = placeCard(plan, { is: "town", town: hills.id }, null).name;

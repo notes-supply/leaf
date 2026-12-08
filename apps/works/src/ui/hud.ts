@@ -28,7 +28,7 @@ import { WORKS_KEYS, type WorksAction } from "../keymap.ts";
 import { S } from "../state.ts";
 import { collect, keepScreen } from "../yard.ts";
 import { standingIn } from "../yours.ts";
-import { abroadBar } from "./abroad.ts";
+import { abroadBar, trapWords } from "./abroad.ts";
 import { foldedCard } from "./folds.ts";
 import { goalPicture, nodeKind, wantsShort } from "./goal.ts";
 import { closePanel, openPanel, type PanelId, togglePanel } from "./panels.ts";
@@ -245,6 +245,7 @@ export const booksPrint = () => ({
   research: researchOpen(),
   yard: hasViews(),
   out: out() !== null,
+  trapBusy: trapNow()?.busy === true,
   bordersOn: S.borders,
   bordersShown: bordersAvailable(S.world),
   // Looked for at most once a second, and not at all in a yard of one plot or in a visit.
@@ -252,6 +253,12 @@ export const booksPrint = () => ({
   panel: S.panel,
   nudged: S.nudge?.part ?? null,
 });
+
+/** What the trap's button says and does now, as the country's bar has it (`trapWords`); none with you not out. */
+const trapNow = (): ReturnType<typeof trapWords> | null => {
+  const o = out();
+  return o === null ? null : trapWords(o);
+};
 
 /** Toggles owned plot borders and corner plates, keeping the choice on this device. */
 export function toggleBorders(): void {
@@ -320,12 +327,12 @@ function bookButtons(): () => void {
     () => WORKS_KEYS.titled("Plot borders", "borders"),
     () => (isSpark(S.world) ? "Shows plot edges and each plot's smog balance." : "Shows the edges between your plots."),
   );
-  // Out of your gate on a yard on its site: the pony trap, for a phone, which has no V.
+  // A yard on its site, near in: the pony trap (for a phone, which has no V), in the country's bar's own words for what a press does now (`trapWords`); from the Site rung out, the bar has it.
   const trapBtn = iconButton("wood", yardIcon("trap"), "Pony trap", callTrap);
   tip(
     trapBtn,
-    () => WORKS_KEYS.titled("Pony trap", "trap"),
-    () => "Call the pony trap, or get down. It waits outside the fence.",
+    () => WORKS_KEYS.titled(trapNow()?.button ?? "Pony trap", "trap"),
+    () => trapNow()?.tip ?? "",
   );
   host.append(trapBtn, bordersBtn, bareButton());
   return shows(booksPrint, (p) => {
@@ -338,6 +345,7 @@ function bookButtons(): () => void {
     yardBtn.hidden = !p.yard;
     bordersBtn.hidden = !p.bordersShown;
     trapBtn.hidden = !p.out;
+    trapBtn.disabled = p.trapBusy;
     bordersBtn.classList.toggle("down", p.bordersOn);
     bordersBtn.classList.toggle("blue", p.bordersOn);
     bordersBtn.classList.toggle("wood", !p.bordersOn);

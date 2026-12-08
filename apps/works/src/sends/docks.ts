@@ -1,27 +1,34 @@
 /**
  * A dock's route as its card says it (`route-card.ts`), read from the yard you build in: the far yard's
  * name, the road, the carts and what is where, and the next cart's price against your Coins; for a cart
- * dock with none, your other yards with a loading dock free to send here. And another cart bought at
+ * dock with none, your other yards with a loading dock free to send here; for a cart dock, what stops it
+ * handing on (`stopOf`); and whether the dock stands at an outpost. And another cart bought at
  * the price its card showed (Leaf refuses one that has moved): one at a time, Leaf's yard read again
  * once it is bought.
  */
 import {
+  ahead,
   ARRIVED,
   at,
   CARTDOCK,
+  holderOf,
   LOADING,
   nextCart,
+  NONE,
+  pieceOf,
   ringSize,
   roundTrip,
   type Route,
   routeAt,
+  takes,
   TICK_MS,
   WAITING,
+  wants,
   type Yard,
   yardsOf,
 } from "@sequoia-leaf/factory";
 
-import type { DockView } from "../kinds/route-card.ts";
+import type { DockView, Stop } from "../kinds/route-card.ts";
 import { S } from "../state.ts";
 import { feed } from "../ui/notes.ts";
 import { again, coins } from "../yard.ts";
@@ -42,16 +49,35 @@ const freeLoading = (y: Yard): boolean =>
     (i) => y.kind[i] === LOADING && (y.part[i] ?? 0) === 0 && routeAt(y, i, true) === null,
   );
 
+/**
+ * What stops the cart dock on tile `i` handing on (`Stop`): the thing in its hand, which the rules keep
+ * there while the tile ahead will not take it (`kinds/cartdock.ts`): nothing stands ahead, the piece
+ * there takes nothing from the dock's side (`takes`), or it does not take that thing (`wants`: an
+ * outpost's house takes only what its clearing asks for). None while it hands on.
+ */
+function stopOf(w: Yard, i: number): Stop | null {
+  const thing = w.holders.out[holderOf(w, i)] ?? NONE;
+  if (thing === NONE) return null;
+  const to = ahead(w, i);
+  const kind = to < 0 ? NONE : (w.kind[pieceOf(w, to)] ?? NONE);
+  if (kind === NONE) return { thing, ahead: NONE, side: false };
+  if (!takes(w, to, i)) return { thing, ahead: kind, side: true };
+  return wants(w, to, thing) ? null : { thing, ahead: kind, side: false };
+}
+
 /** The dock on tile (`x`, `y`) of the yard you build in, a loading dock (`load`) or a cart dock, as its card says it. */
 export function dockView(x: number, y: number, load: boolean): DockView {
   const w = S.world;
-  const r = routeAt(w, at(w, x, y), load);
+  const i = at(w, x, y);
+  const r = routeAt(w, i, load);
+  const outpost = w.site !== null;
   if (r === null) {
     const loading = load ? [] : yardsOf(S.home).filter((o) => o.site !== w.site && freeLoading(o));
-    return { joined: null, loading: loading.map((o) => nameWords(o.site)) };
+    return { joined: null, loading: loading.map((o) => nameWords(o.site)), outpost };
   }
   const price = nextCart(r);
   return {
+    outpost,
     joined: {
       route: r.id,
       far: nameWords(load ? r.to : r.from),
@@ -64,6 +90,7 @@ export function dockView(x: number, y: number, load: boolean): DockView {
       arrived: ringSize(r, ARRIVED),
       price,
       short: price === null ? 0 : Math.max(0, price - coins()),
+      stops: load ? null : stopOf(w, i),
     },
   };
 }

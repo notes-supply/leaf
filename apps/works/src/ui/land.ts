@@ -166,7 +166,7 @@ const clearButton = (plot: Plot, other: string | null, hands: Pick<LandHands, "c
 
 /** How an outpost's clearing gets its goods, said on a plot's card there. */
 export const BY_CART =
-  "They come by cart from home: a loading dock at home sends them to a cart dock here, and a belt takes them into the house.";
+  "They come by cart from home: a loading dock at home sends them to a cart dock here, which hands them into the house, facing it or by a belt.";
 
 /** What a plot's clearing says on its card: what it wants before it is taken on (at an outpost, how its goods come), or that it is being cleared. */
 function clearingBlocks(c: ClearingPrint | null): Block[] {

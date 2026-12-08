@@ -474,8 +474,9 @@ plan (`openCountry`). Any other yard opens alone. Open:
   landing with a hatch, shut until a load comes, then open with what came rising in it); an outpost's house
   says on its card, in the rules' own words, that it sells nothing and takes only what its clearing
   asks for (how much is still asked, that it takes nothing until a clearing is under way, or that it
-  has all it asks for). At an outpost a plot's card offers Clear it and says how its goods come: by
-  cart from home, a loading dock at home sending to a cart dock there and a belt into the house.
+  has all it asks for), and how a cart dock feeds it (`FEEDING_THE_HOUSE`). At an outpost a plot's card
+  offers Clear it and says how its goods come: by cart from home, a loading dock at home sending to a
+  cart dock there, which hands them into the house, facing it or by a belt.
 - **Taking and giving up an outpost** (`outposts/`, the owner's call 3: the offer is built once). A free
   home site of a town that takes outposts has a sign at its gate, "Outpost site" (`outpostSigns`, drawn
   with the claimed sites' signs). A press on it on foot opens its offer in the home offer's own card
@@ -492,7 +493,9 @@ plan (`openCountry`). Any other yard opens alone. Open:
   one table, `MOVES`): while one waits, any other card says so and offers nothing. A card put away during
   it says so in the feed, and the answer is said where it can be seen, under its card's button or in the
   feed. Every ask of Leaf has a number of its own, and the card takes only its newest ask's answer; a newer ask, or the card put away, lets the older ask's retry go. The map's
-  builder opens the same offer from the Town rung (`offerOutpost`). The house is its own picture, a lodge (`art/house.ts`), drawn in the depot's place with no order board, and a claimed site's sign stands clear of it (`figure/sign-clear.ts`). Its house's card says first what giving it up loses (not the Coins it cost, nor
+  builder opens the same offer from the Town rung (`offerOutpost`); taken with its card up, the place's
+  card comes back on the site where it stood, saying what is true now ("Your outpost", with Drive
+  there), as a purchase is answered where it was made (`Opened.taken`, `backAsYours`). The house is its own picture, a lodge (`art/house.ts`), drawn in the depot's place with no order board, and a claimed site's sign stands clear of it (`figure/sign-clear.ts`). Its house's card says first what giving it up loses (not the Coins it cost, nor
   its plots, and Undo forgets), then "Give up this outpost", pressed twice: the rules' own refusal while
   anything but the house stands on it, else Leaf's call, its refusal in its words (`giveUpHere`).
 - **Send to… and a dock's route** (`sends/`, `kinds/route-card.ts`). A loading dock's card offers
@@ -505,7 +508,11 @@ plan (`openCountry`). Any other yard opens alone. Open:
   minutes after the join, the rules' `CARTS_WAIT`) how long until the first leaves, what is on the road
   and what waits at the far end; and "Buy a cart" at its price, with how often one would leave with it, bought
   at the price shown (Leaf refuses one that has moved). A cart dock with no route says "Nothing is sent
-  here yet" and which of your other yards have a loading dock free to send there. The "Send to…" card
+  here yet" and which of your other yards have a loading dock free to send there. Every cart dock's card
+  says it hands its load out of its front, the way its pointer points, and at an outpost how the house
+  is fed; stopped, it says why first (`sends/docks.ts`'s `stopOf`): the piece ahead does not take what
+  it holds ("Stopped: the outpost house ahead does not take lamp oil."), takes nothing from its side,
+  or nothing stands ahead. The "Send to…" card
   and an outpost site's offer are one machine (`offers/machine.ts`: one table, numbered asks, one act
   at a time), each a kind of it.
 - **A cart's arrival and departure** (`carts/landing.ts`, `kinds/docking.ts`). A route's way ends at
@@ -529,7 +536,13 @@ plan (`openCountry`). Any other yard opens alone. Open:
   marks, `figure/claims.ts`), holds the trap (its state on its button) and Home (near your gate it
   walks you there; further, it calls the trap and drives you there by the roads), and lists the four
   people nearest you, each a press to look at them. A sign at each claimed gate in view says whose yard
-  it is. Left out in the country, the page opens just outside your own gate (`works.abroad.v1`).
+  it is. Left out in the country, the page opens just outside your own gate (`works.abroad.v1`). From
+  the Site rung out, where the yard's own interface steps back (`body.far`), the bar shows inside your
+  fence too, so the trap is called from every rung (`barShows`); inside your own fence it has no Home,
+  which would take you nowhere (`homeHere`). Near in, inside the fence, the yard's own Pony trap button
+  says in the bar's words what a press does now (`trapWords`: "Trap to the gate", "Send the trap
+  away"), is off while the trap is busy, and a press that sends the trap away says "The trap goes." on
+  the yard's line, as the V key's does.
 
 ## Choosing a home
 

@@ -233,6 +233,8 @@ export { type AboutChange, aboutChange, applyAbout, readWho, type Who } from "./
 export {
   type CoinChange,
   COMMAND_ID,
+  CATCHING_UP,
+  catchingSaid,
   type Ctx,
   type Done,
   GAME_IDS,
@@ -255,6 +257,7 @@ export {
   type Placed,
   playPath,
   type Refused,
+  type Running,
   SLOT,
   type Standing,
   visitPath,

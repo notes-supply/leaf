@@ -18,8 +18,9 @@ import { GAMES } from "../src/play/games.ts";
 import { LandRecords } from "../src/play/lands.ts";
 import { recent } from "../src/play/recent.ts";
 import { Play } from "../src/play/service.ts";
-import { TEND_AFTER, type TendAsked } from "../src/play/tending.ts";
+import { type SliceAsked, TEND_AFTER } from "../src/play/tending.ts";
 import { fakeBackend, HOUR, type LogLine, MINUTE, steadyDice, testLeaf } from "./support.ts";
+import { slicesWatched } from "./warm-workers.ts";
 
 /** Sunday 6 December 2026, noon UTC. */
 const T0 = Date.UTC(2026, 11, 6, 12);
@@ -41,20 +42,26 @@ afterEach(async () => {
   await Promise.all(leaves.splice(0).map((leaf) => leaf.dispose()));
 });
 
-/** A Leaf with one catch-up worker, its clock in hand, what it logs, and what its worker is asked. */
-function leafWith() {
+/** A Leaf with one catch-up worker, its slices `sliceMs` long (as long as a whole catch-up unless given), its clock in hand, what it logs, and what its worker is asked. */
+function leafWith(sliceMs = 600_000) {
   const clock = { now: T0 };
   const logged: LogLine[] = [];
-  const asked: TendAsked[] = [];
+  const asked: SliceAsked[] = [];
   const catchup = (real: Catchups | null): Catchups | null =>
-    real && {
-      tend: (ask, whose, taken) =>
-        Effect.andThen(
-          Effect.sync(() => asked.push(ask)),
-          real.tend(ask, whose, taken),
-        ),
-    };
-  const leaf = testLeaf(clock, fakeBackend().fetcher, { playWorkers: 1 }, { dice: steadyDice(7), logged, catchup });
+    real &&
+    slicesWatched(real, (ask, slice) =>
+      Effect.andThen(
+        Effect.sync(() => asked.push(ask)),
+        slice,
+      ),
+    );
+  const pace = { sliceMs };
+  const leaf = testLeaf(
+    clock,
+    fakeBackend().fetcher,
+    { playWorkers: 1 },
+    { dice: steadyDice(7), logged, catchup, pace },
+  );
   leaves.push(leaf);
   return { clock, leaf, logged, asked };
 }
@@ -104,42 +111,48 @@ function rulesAt(text: string, land: Land, now: number): Yard {
 }
 
 describe("a yard on a land of its own, played through Leaf", () => {
-  it("is caught up on a worker, visited and commanded as the rules alone do it", async () => {
-    const { clock, leaf, asked } = leafWith();
-    const { yard, land, text } = placedMid();
-    expect(await leaf.run(LandRecords.use((lands) => lands.keep(text, T0)))).toBe(land.id ?? "");
-    await keep(leaf, alice, yard);
-    const kept = (await stored(leaf, alice))?.state ?? "";
+  // In one slice, and in slices of 2 ms: each slice is given the record.
+  it.each([600_000, 2])(
+    "is caught up on a worker in slices of %p ms, visited and commanded as the rules alone do it",
+    async (sliceMs) => {
+      const { clock, leaf, asked } = leafWith(sliceMs);
+      const { yard, land, text } = placedMid();
+      expect(await leaf.run(LandRecords.use((lands) => lands.keep(text, T0)))).toBe(land.id ?? "");
+      await keep(leaf, alice, yard);
+      const kept = (await stored(leaf, alice))?.state ?? "";
 
-    // A catch-up, on the worker, given the record with the job: what it keeps is the rules' yard, run on and opened.
-    clock.now = T0 + 2 * HOUR;
-    await sweep(leaf);
-    expect(asked.map((ask) => ask.records)).toEqual([{ [land.id ?? ""]: text }]);
-    const caught = (await stored(leaf, alice))?.state ?? "";
-    expect(caught).not.toBe(kept);
-    expect(caught).toBe(FACTORY.encode(rulesAt(kept, land, clock.now)));
+      // A catch-up, on the worker, given the record with the job: what it keeps is the rules' yard, run on and opened.
+      clock.now = T0 + 2 * HOUR;
+      await sweep(leaf);
+      expect(new Set(asked.map((ask) => JSON.stringify(ask.records)))).toEqual(
+        new Set([JSON.stringify({ [land.id ?? ""]: text })]),
+      );
+      const caught = (await stored(leaf, alice))?.state ?? "";
+      expect(caught).not.toBe(kept);
+      expect(caught).toBe(FACTORY.encode(rulesAt(kept, land, clock.now)));
 
-    // A visit: what the visitor is shown is the rules' visit of the yard at that moment.
-    clock.now += 5 * MINUTE;
-    const visited = await visit(leaf, alice, bob);
-    expect(visited).toMatchObject({ status: "open" });
-    const shown = "view" in visited ? visited.view : null;
-    expect(shown).toEqual(FACTORY.visit?.(rulesAt(caught, land, clock.now), ctxAt(clock.now, bob)));
+      // A visit: what the visitor is shown is the rules' visit of the yard at that moment.
+      clock.now += 5 * MINUTE;
+      const visited = await visit(leaf, alice, bob);
+      expect(visited).toMatchObject({ status: "open" });
+      const shown = "view" in visited ? visited.view : null;
+      expect(shown).toEqual(FACTORY.visit?.(rulesAt(caught, land, clock.now), ctxAt(clock.now, bob)));
 
-    // A command: what Leaf keeps is the rules' yard with the command done.
-    const sent = await leaf.run(
-      Play.use((play) =>
-        play.send({ playerId: alice, guest: false }, GAMES.works, [{ id: "c-1", do: "collect", tick: 0 }]),
-      ),
-    );
-    expect(sent).toMatchObject({ status: "done" });
-    const y = rulesAt(caught, land, clock.now);
-    const command = readCommand({ do: "collect", tick: 0 });
-    if (!command) throw new Error("collect does not read");
-    const done = FACTORY.apply(y, command, ctxAt(clock.now));
-    if ("refused" in done) throw new Error(done.refused);
-    expect((await stored(leaf, alice))?.state).toBe(FACTORY.encode(done.state));
-  });
+      // A command: what Leaf keeps is the rules' yard with the command done.
+      const sent = await leaf.run(
+        Play.use((play) =>
+          play.send({ playerId: alice, guest: false }, GAMES.works, [{ id: "c-1", do: "collect", tick: 0 }]),
+        ),
+      );
+      expect(sent).toMatchObject({ status: "done" });
+      const y = rulesAt(caught, land, clock.now);
+      const command = readCommand({ do: "collect", tick: 0 });
+      if (!command) throw new Error("collect does not read");
+      const done = FACTORY.apply(y, command, ctxAt(clock.now));
+      if ("refused" in done) throw new Error(done.refused);
+      expect((await stored(leaf, alice))?.state).toBe(FACTORY.encode(done.state));
+    },
+  );
 
   it("reads a record from the database once, however often the yards on it are read", async () => {
     const { clock, leaf } = leafWith();

@@ -46,7 +46,7 @@ export type OfferEvent = "open" | "open its" | "close" | "press" | "press unpric
  * - let go: the card put away, its asks with it.
  * - let go, tell: the same, and the feed says what is under way.
  * - act: Leaf asked to do what the card offered.
- * - done here: the act's card put away; the feed says it is done; the kind's after.
+ * - done here: the act's card put away; the feed says it is done; the kind's after, told its card was up.
  * - done: the feed says it is done; the kind's after; a card up asks again.
  * - said here: Leaf's words under the act's card's buttons, and it asks again.
  * - said: the feed says Leaf's words; a card up asks again.
@@ -124,8 +124,8 @@ export interface OfferKind<S, A, D, R> {
   readonly underWay: (s: S) => string;
   readonly done: (s: S) => string;
   readonly notDone: (s: S, words: string) => string;
-  /** What follows an act done (Leaf's yard read again). */
-  readonly after: () => Promise<void>;
+  /** What follows an act done on `s` (Leaf's yard read again): `here` where its own card was up as it was done. */
+  readonly after: (s: S | null, here: boolean) => Promise<void>;
 }
 
 /** What a card shows: what it is opened on, Leaf's word, what an act of it came to, and the act under way (any card's). */
@@ -305,9 +305,14 @@ export class Offer<S, A, D, R> {
     return this.#answer(subject, deal);
   }
 
-  /** Done: its card put away where it is up, said in the feed; a card still up asks again; then the kind's after. */
+  /**
+   * Done: its card put away where it is up, said in the feed; a card still up asks again; then the kind's
+   * after, of the card that was up for it (opened again on the same thing, maybe from elsewhere: its own
+   * follow-up), else of the act's.
+   */
   async #done(busy: S | null, here: boolean): Promise<void> {
     this.#busy = null;
+    const of = here ? (this.#card?.subject ?? busy) : busy;
     if (here) {
       this.#letGo();
       sfx.close();
@@ -315,7 +320,7 @@ export class Offer<S, A, D, R> {
     if (busy !== null) feed(this.#kind.done(busy), "gold");
     this.#redraw();
     this.#forget();
-    await this.#kind.after();
+    await this.#kind.after(of, here);
   }
 
   /** Not done: Leaf's words under its card's buttons where it is up, else in the feed; the card up asked again. */

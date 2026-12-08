@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import * as F from "@sequoia-leaf/factory";
 import { aPage, Part } from "@sequoia-leaf/kit/standin.ts";
 
-import { routeActions, routeBlocks, type RouteHands } from "../kinds/route-card.ts";
+import { FEEDING_THE_HOUSE, HANDS_AHEAD, routeActions, routeBlocks, type RouteHands } from "../kinds/route-card.ts";
 import { S } from "../state.ts";
 import { type Dock, sendsBody, type SendsShown } from "./card.ts";
 import { dockSays, dockView } from "./docks.ts";
@@ -284,6 +284,63 @@ const pressSend = (): void => {
   const [b] = allIn(body, "send-here");
   if (b !== undefined && !b.hasAttribute("disabled")) b.dispatchEvent(new Event("click"));
 };
+
+/** A player with an outpost: a loading dock at home and a cart dock at the outpost against its house's west side, facing it, joined; the outpost the yard you build in. */
+function intoHouse(): { y: F.Yard; o: F.Yard; dock: { x: number; y: number }; route: F.Route } {
+  const y = F.create({ seed: 3, tier: 5 });
+  const o = F.addOutpost(y, F.create({ seed: 4, tier: 5 }).land, SITE);
+  const [dx, dz] = o.land.depot;
+  const load = bare(y)[40] ?? 0;
+  const play = (c: Record<string, unknown>) => {
+    const read = F.readCommand({ tick: y.tick, ...c });
+    const did = read === null ? null : F.play(y, read);
+    if (did === null || "refused" in did) throw new Error(`refused: ${JSON.stringify(did)}`);
+  };
+  play({ do: "build", kind: "loading", x: load % y.land.w, y: Math.floor(load / y.land.w), dir: 0 });
+  play({ do: "build", kind: "cartdock", x: dx - 2, y: dz, dir: 0, site: SITE });
+  expect(F.joinDocks(y, { from: null, load, to: SITE, drop: F.at(o, dx - 2, dz) }, 160)).toBeNull();
+  const route = y.routes[0];
+  if (route === undefined) throw new Error("no route");
+  S.world = y;
+  S.site = SITE;
+  return { y, o, dock: { x: dx - 2, y: dz }, route };
+}
+
+describe("a cart dock's card: which way it hands on, and what stops it", () => {
+  test("at an outpost, facing its house: its way and how the house is fed; a thing the house does not take, held and named", () => {
+    const { y, dock, route } = intoHouse();
+    const hands = handsOn();
+    const words = () =>
+      routeBlocks(dock.x, dock.y, false, hands).map((b) => (typeof b.body === "string" ? b.body : ""));
+    expect(words()).toContain(HANDS_AHEAD);
+    expect(words()).toContain(FEEDING_THE_HOUSE);
+    expect(words().some((w) => w.startsWith("Stopped"))).toBe(false);
+    // No clearing is under way: the house takes nothing, so the pipe come by cart stops the dock, and what is behind it waits.
+    F.push(route, F.ARRIVED, F.item("pipe"));
+    F.push(route, F.ARRIVED, F.item("lantern"));
+    for (let k = 0; k < 20; k++) F.step(y);
+    expect(words()[0]).toBe("Stopped: the outpost house ahead does not take pipes.");
+    expect(F.ringSize(route, F.ARRIVED)).toBe(1);
+    // Turned away from the house, onto bare ground: nothing ahead takes it.
+    const turn = F.readCommand({ do: "turn", x: dock.x, y: dock.y, dir: 2, site: SITE, tick: y.tick });
+    if (turn === null) throw new Error("no turn");
+    F.play(y, turn);
+    expect(words()[0]).toBe(
+      "Stopped: nothing stands ahead of it to take what it holds. Rotate it toward a belt, or the piece its load is for.",
+    );
+  });
+
+  test("at home: its way, and nothing of a house", () => {
+    const { y } = joined();
+    S.site = null;
+    const d = Array.from(y.kind.keys()).find((k) => y.kind[k] === F.CARTDOCK) ?? 0;
+    const words = routeBlocks(d % y.land.w, Math.floor(d / y.land.w), false, handsOn()).map((b) =>
+      typeof b.body === "string" ? b.body : "",
+    );
+    expect(words).toContain(HANDS_AHEAD);
+    expect(words).not.toContain(FEEDING_THE_HOUSE);
+  });
+});
 
 describe("joining a route at Send to…", () => {
   test("Send here: Leaf asked to join the dock to that yard's cart dock, the card put away, and the feed says so", async () => {
