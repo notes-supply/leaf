@@ -33,6 +33,31 @@ export interface Planned {
 /** How far ahead along its course the trap's nearest point is looked for (`Course`): about its arc round a corner at a bend's pace. */
 const PASS = 64;
 
+/**
+ * The trap's way from `at` to a stop: straight where its room is clear that far, else round what is solid
+ * (`wayTo`, as near as a search of `most` squares comes, `whole` false); or, the straight line clear as far
+ * as is judged at once (`REACH`) but going on, that far (`ahead`).
+ */
+function* legTo(
+  solid: Solid,
+  land: LandAsk,
+  at: Place,
+  stop: Place,
+  most: number,
+): Search<{ readonly points: Place[]; readonly whole: boolean; readonly ahead: boolean }> {
+  const straight = yield* clearAlong(solid, land, at, stop, TRAP_ROOM);
+  if (straight.why === null) return { points: [straight.to], whole: straight.to === stop, ahead: straight.to !== stop };
+  return { ...(yield* wayTo(solid, land, at, stop, most, TRAP_ROOM)), ahead: false };
+}
+
+/** Whether the trap has room at a stop (`TRAP_ROOM`), its land waited for. */
+function* roomAt(solid: Solid, land: LandAsk, at: Place): Search<boolean> {
+  yield* landAt(land, at.x, at.y);
+  return unsound(solid, at.x, at.y, TRAP_ROOM) === null;
+}
+
+/** How many stops are planned on in a turn of the frame's share once it is spent (`trapWayTo`). */
+const STOPS_A_TURN = 8;
 /** The most of a way planned at once along its stops, in pixels: a long road's stops are planned on as the trap comes. */
 const PLAN_MOST = 2 * REACH;
 
@@ -69,28 +94,24 @@ export function* trapWayTo(
     stopsAt.push(long);
   };
   for (const [k, stop] of stops.entries()) {
-    if (spent()) yield "slice";
+    // A few stops a turn (they lie a few tiles apart, `route.ts`), its share of the frame spent: as much as one
+    // stretch between a road's own points was, before its stops lay so near.
+    if (k % STOPS_A_TURN === 0 && spent()) yield "slice";
     // Far enough planned at once, its stops going on: planned on as it comes.
     if (long >= PLAN_MOST && reached > 0) return near(true);
     // A stop on the way's line where the trap has no room (a square's well on the middle of its square):
     // passed over for the next, a few tiles on (`route.ts`); never the last, the place it is going to.
-    if (k + 1 < stops.length) {
-      yield* landAt(land, stop.x, stop.y);
-      if (unsound(solid, stop.x, stop.y, TRAP_ROOM) !== null) {
-        passOver();
-        continue;
-      }
+    if (k + 1 < stops.length && !(yield* roomAt(solid, land, stop))) {
+      passOver();
+      continue;
     }
-    const straight = yield* clearAlong(solid, land, at, stop, TRAP_ROOM);
+    const way = yield* legTo(solid, land, at, stop, most);
     // Clear only as far ahead as is judged at once (`REACH`): it leads there, and is planned on well before its end.
-    if (straight.why === null && straight.to !== stop) {
-      points.push(straight.to);
+    if (way.ahead) {
+      points.push(...way.points);
       return near(true);
     }
-    const way =
-      straight.why === null ? { points: [stop], whole: true } : yield* wayTo(solid, land, at, stop, most, TRAP_ROOM);
-    const end = way.points.at(-1);
-    if (end === undefined) {
+    if (way.points.length === 0) {
       passOver();
       continue;
     }
@@ -179,8 +200,7 @@ export interface OnWay {
   /** How far it stands off its course there, in pixels, and which way the course runs there (radians). */
   readonly off: number;
   readonly runs: number;
-  /** The fastest the bends of its way ahead allow it now (`bendPace`), in pixels a second; and its course's points (`Course.line`). */
-  readonly allowed: number;
+  /** Its course's points (`Course.line`). */
   readonly line: readonly Place[];
 }
 

@@ -8,10 +8,12 @@
  *
  * Every drive arrives, and what its rider sees is held (`Rider`): it never stands mid-drive but for a search
  * it waits on, nor for longer than the time it asks for its way on ahead of needing it (`PLAN_AHEAD`, three
- * seconds); it keeps to its way (how far off it, frames against it); and how much faster than its bends
- * allow it goes, how hard it brakes on its way and to stand at its end, how often it turns round where it
- * stands and how often it knocks into something are held at what they are today, so a change that makes
- * any of them worse fails here, not in a playthrough. Long: run by name, `bun run pins`.
+ * seconds); once on its way's lanes and roads it never leaves them for more than a quarter of a second but
+ * for its last leg to its place; it keeps to its way (how far off it, frames against it), never knocks into
+ * anything, and its count of the way left never goes up with no way joined on; and how much faster than its
+ * bends allow it goes, how hard it brakes on its way and to stand at its end, and how often it turns round
+ * where it stands are held at what they are, each for its reason (`MOST`), so a change that makes any of
+ * them worse fails here, not in a playthrough. Long: run by name, `bun run pins`.
  */
 import { describe, expect, test } from "bun:test";
 
@@ -31,16 +33,18 @@ const [SEED, DRIVES] = [11, 12];
 
 /**
  * What a rider of these drives may see at most (pixels, frames, seconds, pixels a second, and a second
- * squared). Held at what they are on 12-08, where they are not nil:
- * - off its way: a corner rounded on its arc, 47 px;
- * - against its way: 2 frames, pulling out of a scrape;
- * - turns round where it stands: 6, where its way turns back on itself (a lane's end at a gate);
- * - over a bend's pace: 115, at one corner where it comes out of the last one off its line;
- * - braking on its way: 16,456, drive 2's start in a field, where it knocks on what stands about;
- * - coming to stand: 6,181, its last frame reaching its end part of the way through;
- * - knocks: 12, six of them drive 2's start.
+ * squared), each for its reason:
+ * - off its course's own line: 12 px, a corner rounded on an arc within that of its point (`CUT`);
+ * - off its way's lanes and roads once on them: a quarter of a second at a stretch, but for its last leg;
+ * - against its way, over a bend's pace, knocks, rises of the way left: none;
+ * - turns round where it stands: 13, where its way turns back on itself and it stands and turns there, never
+ *   looping: 7 at roads that double back on themselves (road 9 by 25367,21852, its strokes back and forth;
+ *   road 47 by 25547,22136 and 10237,26340), and 6 where two roads leave a town's square at a narrow angle
+ *   (towns 20, 1 and 28, and the square by 22024,35668);
+ * - braking on its way: 1,250, its brake (`DRIVE.brake`, 1,100) as its pace settles;
+ * - coming to stand at its end: none (it brakes onto its end to `LEAST`, a fifteenth of a pixel a frame).
  */
-const MOST = { off: 48, against: 2, turns: 6, fast: 116, brake: 16_500, stop: 6_200, bumps: 12 };
+const MOST = { off: 12, offLongest: 0.25, turns: 13, brake: 1_250 };
 
 /** What the riders of a batch saw, against what they may. */
 function held(ended: readonly Drove[]): void {
@@ -49,15 +53,19 @@ function held(ended: readonly Drove[]): void {
   const r = ridersSaw(ended);
   // Never standing mid-drive but for a search the bar says it waits on, and never longer than it asked for that way ahead.
   expect([r.stood, r.longest <= 3]).toEqual([0, true]);
+  expect({ against: r.against, fast: r.fast, bumps: r.bumps, rises: r.rises, stop: r.stop }).toEqual({
+    against: 0,
+    fast: 0,
+    bumps: 0,
+    rises: 0,
+    stop: 0,
+  });
   expect({
     off: r.off <= MOST.off,
-    against: r.against <= MOST.against,
+    offLongest: r.offLongest <= MOST.offLongest,
     turns: r.turns <= MOST.turns,
-    fast: r.fast <= MOST.fast,
     brake: r.brake <= MOST.brake,
-    stop: r.stop <= MOST.stop,
-    bumps: r.bumps <= MOST.bumps,
-  }).toEqual({ off: true, against: true, turns: true, fast: true, brake: true, stop: true, bumps: true });
+  }).toEqual({ off: true, offLongest: true, turns: true, brake: true });
 }
 
 describe("the pony trap's random drives", () => {

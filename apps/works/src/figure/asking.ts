@@ -151,7 +151,8 @@ export function* clearAlong(
     yield* landAlong(land, px, py, qx, qy, room + 2);
     const why = blocked(solid, px, py, qx, qy, room);
     if (why !== null) return { why, to };
-    if (spent()) yield "slice";
+    // Between its stretches, its share of the frame spent: the next in the next. After its last, its caller says.
+    if (k + 1 < stretches && spent()) yield "slice";
   }
   return { why: null, to };
 }

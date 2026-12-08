@@ -20,10 +20,11 @@ export const CUT = 12;
 /**
  * How the trap's way's corners are rounded for it to drive (`Course.rounded`): on its widest circle, or on
  * the arc within `CUT` of the corner's point, whichever is tighter, keeping `TRAP_ROOM` from what is solid;
- * a hairpin, or a corner it could round only tighter than `least`, kept as a point, to stand and turn at.
+ * a hairpin, or a corner it could round only tighter than `least`, kept as a point, to stand and turn at;
+ * `from`, where it is along its way (`Rounding.from`).
  */
-export function trapRounding(solid: Solid, least: number): Rounding {
-  return { radius: trapRadius, least, solid, room: TRAP_ROOM };
+export function trapRounding(solid: Solid, least: number, from?: number): Rounding {
+  return { radius: trapRadius, least, solid, room: TRAP_ROOM, ...(from === undefined ? {} : { from }) };
 }
 const trapRadius = (turn: number): number =>
   turn >= DRIVE.back ? 0 : Math.min(DRIVE.circle, CUT / (1 / Math.cos(turn / 2) - 1));

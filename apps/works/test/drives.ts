@@ -91,10 +91,17 @@ export interface Rider {
   readonly bumps: number;
   /** How hard it slowed in its last frames, coming to stand at its end, in pixels a second each second. */
   readonly stop: number;
-  /** Frames it was off every lane and road once it had come onto one (but near its end), and the longest such run, in seconds; and how long it took to come onto one, in seconds. */
+  /**
+   * Frames it was off every lane and road once it had come onto those of its way (its way by lanes and
+   * roads, `placeWay`: within `ON_WAY` of its line, on their ground), but near its end; the longest such
+   * run, in seconds; and how long it took to come onto them, in seconds (from off them, or from a lane or
+   * road its way does not take).
+   */
   readonly offRoad: number;
   readonly offLongest: number;
   readonly toRoad: number;
+  /** How often the count of its way left (`Trap.wayLeft`, the bar's) went up by more than `RISE` with no way joined on. */
+  readonly rises: number;
 }
 
 /** A bend of a drive's way, and the fastest a trap may pass it (`allowedFor`). */
@@ -106,6 +113,23 @@ interface Bend {
 /** Within this of its end, a drive may leave the lanes and roads for its place; and how far beyond a line's breadth it is off it (a corner rounded on its arc goes a little past). */
 const NEAR_END = 8 * 16;
 const OFF_ROAD = 16;
+/** Within this of its way's line (`placeWay`), in pixels, a lane or road is its way's: three tiles, a road's breadth and the wander of its edge. */
+const ON_WAY = 48;
+/** How much the count of its way left may go up at once, in pixels, for a step's flicker: a tile. */
+const RISE = 16;
+
+/** How far a place is from a way's line (points), in pixels. */
+function fromWay(way: readonly Place[], p: Place): number {
+  let near = Number.POSITIVE_INFINITY;
+  for (let k = 1; k < way.length; k++) {
+    const [a, b] = [way[k - 1], way[k]];
+    if (a === undefined || b === undefined) continue;
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / Math.max(1e-9, dx * dx + dy * dy)));
+    near = Math.min(near, Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t)));
+  }
+  return near;
+}
 
 /** How far a place is from the ground of a lane, road or square (`roadsOf`, the land as it is laid): 0 on it, `OFF_ROAD` and more where none is within that. */
 function beyondRoads(paved: (x: number, y: number) => boolean, p: Place): number {
@@ -362,7 +386,10 @@ class Batcher {
     const length = long(tiles);
     const most = 60 * (180 + (1.5 * Math.max(length, far(from, to)) * 16) / 448);
     let [still, waited, driven] = [0, 0, 0];
-    const watch = new Watch(to);
+    const watch = new Watch(
+      to,
+      tiles.map((p) => ({ x: p.x * 16 + 8, y: p.y * 16 + 8 })),
+    );
     for (k = 0; driven < most && k < 4 * most; k++) {
       me.step(1 / 60);
       const t = me.trap;
@@ -408,7 +435,10 @@ class Watch {
     offRoad: 0,
     offLongest: 0,
     toRoad: 0,
+    rises: 0,
   };
+  /** The count of its way left at the last frame, and the length of its course's line then (a way joined on, longer). */
+  #left: { readonly at: number; readonly points: number } | null = null;
   /** Its last slowing from going to a creep: braking on its way once it goes on, else its coming to stand at its end. */
   #drop = 0;
   #sinceTurning = Number.POSITIVE_INFINITY;
@@ -424,6 +454,8 @@ class Watch {
   #bend = 0;
   #nearest = { far: Number.POSITIVE_INFINITY, speed: 0 };
   readonly #to: Place;
+  /** Its way by lanes and roads (`placeWay`), the page's pixels: its lanes and roads are those within `ON_WAY` of it. */
+  readonly #way: readonly Place[];
   /** The bends of its course's line, worked out here (`bendsOf`), and the line they were worked out from, as it was. */
   #bends: readonly Bend[] = [];
   #line: { readonly of: readonly Place[] | null; readonly length: number; readonly first: Place | undefined } = {
@@ -432,8 +464,8 @@ class Watch {
     first: undefined,
   };
 
-  constructor(to: Place = { x: 0, y: 0 }) {
-    this.#to = to;
+  constructor(to: Place = { x: 0, y: 0 }, way: readonly Place[] = []) {
+    [this.#to, this.#way] = [to, way];
   }
 
   get seen(): Rider {
@@ -450,6 +482,7 @@ class Watch {
       turning: boolean;
       knocks: number;
       onWay: OnWay | null;
+      wayLeft: number | null;
     },
     beyond: number,
   ): void {
@@ -471,6 +504,7 @@ class Watch {
     else if (!knocked) s.brake = Math.max(s.brake, slowed);
     if (t.speed > MOVING) [s.brake, this.#drop] = [Math.max(s.brake, this.#drop), 0];
     this.#road(t, beyond);
+    this.#rise(t.wayLeft, way?.line.length ?? 0, t.waiting);
     if (way !== null) this.#lineOf(way.line);
     this.#bendPassed(t);
     if (way === null) return;
@@ -490,10 +524,18 @@ class Watch {
     } else s.stood++;
   }
 
-  /** On the plan's lanes and roads, or off them once it had come onto one (not near its end). */
+  /** The count of its way left going up, its course's line no longer (no way joined on), not waiting for one. */
+  #rise(left: number | null, points: number, waiting: boolean): void {
+    const was = this.#left;
+    if (left !== null && was !== null && points === was.points && !waiting && left > was.at + RISE) this.#seen.rises++;
+    this.#left = left === null ? null : { at: left, points };
+  }
+
+  /** On its way's lanes and roads, or off every lane and road once it had come onto those (not near its end). */
   #road(t: Place, beyond: number): void {
     const s = this.#seen;
-    if (!this.#onRoads && beyond <= 0) [this.#onRoads, s.toRoad] = [true, this.#frames / 60];
+    if (!this.#onRoads && beyond <= 0 && (this.#way.length === 0 || fromWay(this.#way, t) <= ON_WAY))
+      [this.#onRoads, s.toRoad] = [true, this.#frames / 60];
     const off = this.#onRoads && beyond > OFF_ROAD && Math.hypot(t.x - this.#to.x, t.y - this.#to.y) > NEAR_END;
     this.#offRun = off ? this.#offRun + 1 : 0;
     if (off) [s.offRoad, s.offLongest] = [s.offRoad + 1, Math.max(s.offLongest, this.#offRun / 60)];
@@ -529,7 +571,7 @@ export function droveWords(d: Drove, starved: boolean): string {
   const wait = starved ? ` (${d.waited} s waiting)` : "";
   const words = d.words === null ? "" : ` ("${d.words}")`;
   const r = d.rider;
-  const saw = `off road ${r.offRoad} (${r.offLongest.toFixed(1)} s), to road ${r.toRoad.toFixed(1)} s, off course ${Math.round(r.off)} px, against ${r.against}, stood ${r.stood}, turns ${r.turns}, waits ${r.waits} (${r.longest.toFixed(1)} s), fast ${Math.round(r.fast)}, brake ${Math.round(r.brake)}, stop ${Math.round(r.stop)}, bumps ${r.bumps}`;
+  const saw = `off road ${r.offRoad} (${r.offLongest.toFixed(1)} s), to road ${r.toRoad.toFixed(1)} s, off course ${Math.round(r.off)} px, against ${r.against}, stood ${r.stood}, turns ${r.turns}, waits ${r.waits} (${r.longest.toFixed(1)} s), fast ${Math.round(r.fast)}, brake ${Math.round(r.brake)}, stop ${Math.round(r.stop)}, bumps ${r.bumps}, rises ${r.rises}`;
   return `${String(d.n).padStart(3)} ${d.start.padEnd(5)} ${tileAt(d.from)} → ${d.end.padEnd(6)} ${tileAt(d.to)} ${String(Math.round(far(d.from, d.to))).padStart(6)} tiles: ${d.ended}${how} in ${d.seconds} s${wait}${words}; ${saw}`;
 }
 
@@ -552,5 +594,6 @@ export function ridersSaw(ended: readonly Drove[]): Rider {
     offRoad: sum((r) => r.offRoad),
     offLongest: most((r) => r.offLongest),
     toRoad: most((r) => r.toRoad),
+    rises: sum((r) => r.rises),
   };
 }
