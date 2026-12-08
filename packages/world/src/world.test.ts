@@ -11,7 +11,6 @@ import {
   GROUNDS,
   HEIGHT_STEP,
   MIN_RADIUS,
-  ODD_WIDTH,
   pieceLength,
   readWorld,
   type Rect,
@@ -118,7 +117,7 @@ describe("the world file", () => {
         if (turn > 1 / MIN_RADIUS + 1e-3 || Math.hypot(q.x - p.x, q.y - p.y) > 1.01) kinks.push(k);
       }
       expect(kinks).toEqual([]);
-      const width = Math.max(WIDTH[e.kind], ODD_WIDTH[e.kind]);
+      const width = WIDTH[e.kind];
       const passes: number[] = [];
       for (let j = 0; j < points.length; j++)
         for (let k = j + 2 * width; k < points.length; k++)
@@ -128,37 +127,37 @@ describe("the world file", () => {
     });
   });
 
-  it("paints every way on its centre line: each point on road ground, its width and middle as `WIDTH` says", () => {
+  it("paints every way on its centre line, one width all along: each point on road ground, `WIDTH` tiles across", () => {
     const ground = grey(join(DATA, "ground.png"));
     const road = (x: number, y: number): boolean =>
       groundOf(ground[Math.floor(y) * SIZE + Math.floor(x)] ?? 0).ground === "road";
     const off: string[] = [];
     let measured = 0;
     for (const e of world.edges) {
-      const [length, widths] = [edgeLength(e), [WIDTH[e.kind], ODD_WIDTH[e.kind]]];
-      const [fewest, most] = [Math.min(...widths), Math.max(...widths)];
+      const [wide, length] = [WIDTH[e.kind], edgeLength(e)];
       for (let s = 0.5; s < length; s++) {
         const p = along(e, s);
         if (!road(p.x, p.y)) off.push(`${e.a}-${e.b} at ${s}: off the road`);
         // Near its ends a way meets others, and its paint runs into theirs.
-        if (s < 5 || s > length - 5) continue;
-        // The road over four tiles of the way, at points an eighth of a tile apart: how wide, and how far across its middle.
+        if (s < 2 * wide + 1 || s > length - 2 * wide - 1) continue;
+        // The column under the point (the row, where the way runs nearer north and south): its run of road tiles.
         const [tx, ty] = [Math.cos(p.heading), Math.sin(p.heading)];
-        let [sum, points, beside] = [0, 0, false];
-        for (let a = -2 + 1 / 16; a < 2; a += 1 / 8)
-          for (let c = -most / 2 - 1.5; c <= most / 2 + 1.5; c += 1 / 8)
-            if (road(p.x + a * tx - c * ty, p.y + a * ty + c * tx)) {
-              beside ||= Math.abs(c) > most / 2 + 1;
-              sum += c;
-              points++;
-            }
-        // Another way's paint beside this one: its width and middle are not this way's.
-        if (beside) continue;
+        // Within 3° of the diagonal it is painted by columns and rows both, so a bend crossing it has no seam.
+        if (Math.abs(Math.abs(tx) - Math.abs(ty)) < Math.SQRT2 * Math.sin((3 * Math.PI) / 180)) continue;
+        const flat = Math.abs(tx) >= Math.abs(ty);
+        const c = Math.floor(flat ? p.x : p.y);
+        // Where the line crosses the middle of that column.
+        const mid = flat ? p.y + ((c + 0.5 - p.x) * ty) / tx : p.x + ((c + 0.5 - p.y) * tx) / ty;
+        const at = (r: number): boolean => (flat ? road(c, r) : road(r, c));
+        let [lo, hi] = [Math.floor(mid), Math.floor(mid)];
+        while (at(lo - 1) && mid - lo < wide + 2) lo--;
+        while (at(hi + 1) && hi - mid < wide + 2) hi++;
+        // Another way's paint beside this one: its width is not this way's.
+        if (mid - lo >= wide + 2 || hi - mid >= wide + 2) continue;
         measured++;
-        const [width, middle] = [points / 8 / 32, sum / points];
-        // A tile's corners stand out of a curve or a slant, so the paint may read up to half a tile wider.
-        if (width < fewest - 1 / 8 || width > most + 1 / 2) off.push(`${e.a}-${e.b} at ${s}: ${width.toFixed(2)} wide`);
-        if (Math.abs(middle) > 1 / 4) off.push(`${e.a}-${e.b} at ${s}: ${middle.toFixed(2)} off`);
+        if (hi - lo + 1 !== wide) off.push(`${e.a}-${e.b} at ${s}: ${hi - lo + 1} wide`);
+        // Half a tile, and a little for the line followed along its tangent from the point on a bend.
+        if (Math.abs((lo + hi + 1) / 2 - mid) > 0.55) off.push(`${e.a}-${e.b} at ${s}: off its middle`);
       }
     }
     expect(measured).toBeGreaterThan(world.edges.reduce((n, e) => n + edgeLength(e), 0) / 2);

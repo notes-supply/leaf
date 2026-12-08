@@ -6,13 +6,8 @@ export const SIZE = 4096;
 export const SITE = { w: 144, h: 108 } as const;
 /** The tightest arc a trap takes at road pace. */
 export const MIN_RADIUS = 13;
-/** Tiles of road painted across each kind of way (`tools/make.ts`), centred on a line that runs along tile edges. */
+/** Tiles of road painted across each kind of way (`tools/make.ts`), in every column it crosses (every row where it runs nearer north and south). */
 export const WIDTH = { road: 4, lane: 2, spur: 2 } as const;
-/**
- * Tiles across where the line runs nearer tile middles, so `WIDTH` cannot be centred: a road one fewer, never wider; a
- * lane one more, as one tile is too narrow for a trap; a spur one fewer, as on its slants one more paints ragged.
- */
-export const ODD_WIDTH: Readonly<Record<EdgeKind, number>> = { road: 3, lane: 3, spur: 1 };
 /** height.png (grey, 0 low to 255 high) has one texel for this many tiles a side. */
 export const HEIGHT_STEP = 4;
 
