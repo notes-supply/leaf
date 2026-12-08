@@ -298,6 +298,13 @@ export const COMMAND_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
 
 /** The play service's routes, by game. */
 export const playPath = (game: GameId): string => `/v1/game/play/${game}`;
+
+/**
+ * What a page sends with a read of a state (a player's own, or a visit) to say it takes the answer
+ * that the state is still being brought up to date (202 `catching_up`), and asks again: the header's
+ * name and its value. A read without it is held until it is answered, as reads always were.
+ */
+export const CATCHING_UP = { header: "leaf-accepts", value: "catching-up" } as const;
 /** Where a page reads a land record by its id (`docs/COUNTRY.md` 7.4): the land a yard on a site stands on. */
 export const landPath = <Id extends string>(id: Id): `/land/${Id}` => `/land/${id}`;
 /** Where a visitor reads a player's state in a game. */

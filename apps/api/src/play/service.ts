@@ -243,10 +243,16 @@ export class Play extends Context.Service<
      */
     readonly send: (playing: Playing, played: Played, commands: readonly unknown[], on?: Named) => Effect.Effect<Batch>;
     /**
-     * Another player's state in a game, as a visitor (`caller`) is given it, or how far along the
-     * catch-up it waits on is (`Behind`, as `read`). Takes one of the caller's batches.
+     * Another player's state in a game, as a visitor (`caller`) is given it; `tells`, for a page that
+     * takes it, how far along the catch-up it waits on is once it has waited a while (`Behind`, as
+     * `read`). Takes one of the caller's batches.
      */
-    readonly visit: (player: PlayerId, played: Played, caller: Playing) => Effect.Effect<Visiting | Behind>;
+    readonly visit: (
+      player: PlayerId,
+      played: Played,
+      caller: Playing,
+      told?: boolean,
+    ) => Effect.Effect<Visiting | Behind>;
     /** Puts a tend in the line of each of these games' states due one, and is done; what it gives back waits for them. */
     readonly tend: (games: readonly Played[]) => Effect.Effect<Effect.Effect<void>>;
     /** A change from outside the game's commands, as a job of its own in the state's lane (`change.ts`). */
@@ -364,7 +370,8 @@ export class Play extends Context.Service<
           if (!copy) return copy;
           // The owner's own open of the town is given their postcards as well; a batch reads them itself.
           const given = yield* store.given(job.lane.player, job.kind === "open" && job.lane.played.showsDoors, job.at);
-          copy.at = job.at;
+          // A copy a catch-up ran on past the job's moment, while somebody waited on it, stays where it is (`catching.ts`).
+          copy.at = Math.max(copy.at, job.at);
           yield* runOn(job, copy, given);
           return { copy, given };
         });
@@ -695,36 +702,34 @@ export class Play extends Context.Service<
             if (answered.status === "moved") yield* playOutcome(played.id, "moved", sent.length);
             return answered;
           }),
-        visit: (player, played, caller) =>
+        visit: (player, played, caller, tells = false) =>
           Effect.gen(function* () {
             if (!pace.take(caller.playerId, yield* Clock.currentTimeMillis, [1, 0])) {
               return { status: "slow" } satisfies Visiting;
             }
-            return yield* reading(
-              keyOf(player, played),
-              ask("visit", player, played, (job) =>
-                Effect.gen(function* () {
-                  const got = yield* brought(job, null);
-                  if (!got) return (): Visiting => ({ status: got === null ? "unreadable" : "nothing" });
-                  // Nothing is earned by a visit: the call may pay none.
-                  const ctx = (seed: number): Ctx => ctxOf(caller, job.at, seed, 0, got.given);
-                  const seed = yield* dice;
-                  const purse = yield* coins.balances(caller.playerId);
-                  return (): Visiting => {
-                    const { visit } = got.copy.held.open(ctx(seed));
-                    if (visit === null) return { status: "nothing" };
-                    return {
-                      status: "open",
-                      rev: got.copy.rev ?? 0,
-                      now: job.at,
-                      view: visit(ctx(0)),
-                      purse,
-                      on: null,
-                    };
+            const visiting = ask("visit", player, played, (job) =>
+              Effect.gen(function* () {
+                const got = yield* brought(job, null);
+                if (!got) return (): Visiting => ({ status: got === null ? "unreadable" : "nothing" });
+                // Nothing is earned by a visit: the call may pay none.
+                const ctx = (seed: number): Ctx => ctxOf(caller, job.at, seed, 0, got.given);
+                const seed = yield* dice;
+                const purse = yield* coins.balances(caller.playerId);
+                return (): Visiting => {
+                  const { visit } = got.copy.held.open(ctx(seed));
+                  if (visit === null) return { status: "nothing" };
+                  return {
+                    status: "open",
+                    rev: got.copy.rev ?? 0,
+                    now: job.at,
+                    view: visit(ctx(0)),
+                    purse,
+                    on: null,
                   };
-                }),
-              ),
+                };
+              }),
             );
+            return yield* tells ? reading(keyOf(player, played), visiting) : visiting;
           }),
         change: (playing, played, change) =>
           Effect.flatMap(ask("change", playing.playerId, played, changing(means, playing, change)), fromLine),

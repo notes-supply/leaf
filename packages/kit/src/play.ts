@@ -59,6 +59,7 @@
  */
 
 import {
+  CATCHING_UP,
   fromMacro,
   type GameId,
   MOST_COMMANDS,
@@ -417,7 +418,9 @@ export async function openPlay<View, Command extends object, Note, Short = never
     await wait(waitFor.every);
     return line.at === "stopped" ? reply : patiently(asking, tried + 1);
   }
-  const first = await caughtUp(() => patiently(() => ask(read)), options, {
+  // The opening says it takes `catching_up` and asks again (`catching.ts`): only so is Leaf's answer a 202 while it catches up.
+  const takes = { headers: { [CATCHING_UP.header]: CATCHING_UP.value } };
+  const first = await caughtUp(() => patiently(() => ask(read, takes)), options, {
     stopped: () => line.at === "stopped",
     wait,
   });

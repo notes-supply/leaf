@@ -58,13 +58,6 @@ const leftOf = (p: Progress): number => {
   return ran <= 0 ? p.worked : ((p.until - p.at) * p.worked) / ran;
 };
 
-/** How far along a catch-up is, for a page waiting on it (`Behind`). */
-export const behindOf = (p: Progress, ahead: (id: number) => number): Behind => {
-  const from = p.from ?? p.at;
-  const done = Math.max(0, p.at - from);
-  return { status: "catching", done, of: Math.max(done, p.until - from), ahead: p.slices > 0 ? 0 : ahead(p.id) };
-};
-
 /** What a catch-up works with: the workers, what it reads and writes, the play service's clocks and the pace. */
 export interface Means {
   readonly catchups: Catchups | null;
@@ -135,7 +128,7 @@ const lastKept = (m: Means, c: Catch, stood: Stood, value: Kept) =>
       guest,
       born,
       placed,
-      at: c.job.at,
+      at: value.at,
       held,
       unsaved: true,
       stood: value.stood,
@@ -152,8 +145,24 @@ const progressed = (progress: Progress, value: Kept, ms: number) => {
 };
 
 /**
- * A job's catch-up, slice after slice on the worker its turn holds, each written over the `rev` the
- * one before wrote but the last (`lastKept`), the turn passed on between them (`Turn.pass`). True once
+ * The moment a catch-up's next slice runs toward: its job's own (`from`), or, while somebody waits on
+ * the state, on to now, so that when it ends the state is not due again while they wait, nor caught up
+ * a second time; never past the moment a job in the line arrived that is still answered at it (a
+ * command, which is done where it came, or a read not yet told to ask again; the catch-up's own job
+ * among them), nor back from where it ran before (`was`). So Leaf's own sweep runs on to a member who
+ * waits, and so does a read whose page has been told to ask again.
+ */
+const targetOf = (m: Means, job: Job, from: number, was: number): number => {
+  const now = m.now();
+  if (!waitedOn(job.lane, now, m.pace.waitingMs)) return Math.max(from, was);
+  const answered = job.lane.jobs.filter((other) => other.kind !== "tend" && !other.gone);
+  return Math.max(from, was, Math.min(now, ...answered.map((other) => other.at)));
+};
+
+/**
+ * A job's catch-up, slice after slice on the worker its turn holds, each toward its moment (`targetOf`)
+ * and written over the `rev` the one before wrote but the last (`lastKept`), the turn passed on between
+ * them (`Turn.pass`). True once
  * caught up (or needing nothing, or resting); false to leave it to the job on the serving thread (a
  * state that does not read, or a worker that failed), from what the slices before kept.
  */
@@ -167,15 +176,15 @@ const slicesOf = (m: Means, catchups: Catchups, c: Catch) =>
         left: leftOf(progress),
         seq: job.seq,
       });
-      const asked = { at: m.nanos() };
+      const asked = { at: m.nanos(), toward: asking.at };
       const turn = yield* catchups.turn(progress.id, weigh);
       const first = { rev: found.rev, text: found.state, postcard: found.postcard, due: found.dueAt !== null };
       for (let stood: Stood = first; ;) {
         const began = m.nanos();
         job.waited += began - asked.at;
-        const sliced = yield* Effect.exit(
-          turn.slice({ ...asking, text: stood.text, postcard: stood.postcard, due: stood.due }),
-        );
+        asked.toward = targetOf(m, job, asking.at, asked.toward);
+        const where = { at: asked.toward, text: stood.text, postcard: stood.postcard, due: stood.due };
+        const sliced = yield* Effect.exit(turn.slice({ ...asking, ...where }));
         job.simulated += m.nanos() - began;
         if (Exit.isFailure(sliced)) return yield* failedAway(job, sliced.cause);
         const { value } = sliced;
@@ -249,10 +258,27 @@ export const catchingUp = (m: Means) => {
 };
 
 /**
- * A page's read of a state (an open, a visit: `asking`), answered as soon as it is done. If the state
- * is still catching up on a worker once `answerMs` has gone, the page is told how far along it is
- * (`Behind`) and the read is let go of, for the page to ask again. A read that finds a catch-up already
- * on waits up to as long for that one to end before it asks. Each read marks its lane as waited on.
+ * A member's wait on a state catching up, across the reads it takes: the moment the state stood at as
+ * the first catch-up of the wait began (null until one has said), what the wait was last told, and when
+ * it last asked. A wait ends with the state answered, or once nobody has asked for `waitingMs`.
+ */
+interface Wait {
+  from: number | null;
+  done: number;
+  of: number;
+  asked: number;
+}
+
+/** How many waits are kept before those nobody has asked on for `waitingMs` are let go. */
+const WAITS_KEPT = 256;
+
+/**
+ * A page's read of a state (an open, a visit: `asking`), answered as soon as it is done, and by its
+ * deadline (`answerMs` from when it came) whatever it waits on: past it, it is told how far along the
+ * state's catch-up is (`Behind`), catch-up or none, and let go of, for the page to ask again. A read
+ * that finds a catch-up on waits for its end, never joining the line meanwhile. What a member is told
+ * only rises across their whole wait, however many reads and catch-ups it takes. Each read marks its
+ * lane as waited on.
  */
 export const readingOf = (
   lanes: ReadonlyMap<string, Lane>,
@@ -260,26 +286,48 @@ export const readingOf = (
   pace: CatchupPace,
   now: () => number,
 ) => {
-  const ahead = (id: number) => catchups?.ahead(id) ?? 0;
+  const waits = new Map<string, Wait>();
   /** The catch-up on in `key`'s lane, if any, the lane marked as waited on. */
   const wanted = (key: string) => {
     const lane = lanes.get(key);
     if (lane !== undefined) lane.wanted = now();
     return lane?.catching;
   };
-  /** How far along `key`'s catch-up is, once one is on: looked for again every `answerMs`. */
-  const behind = (key: string): Effect.Effect<Behind> =>
-    Effect.suspend(() => {
-      const catching = wanted(key);
-      return catching === undefined
-        ? Effect.andThen(Effect.sleep(pace.answerMs), behind(key))
-        : Effect.succeed(behindOf(catching, ahead));
-    });
+  /** The wait of `key` as it stands at `at`: the one asked on lately, or a new one; the waits nobody asks on any more let go. */
+  const waitOf = (key: string, at: number): Wait => {
+    if (waits.size > WAITS_KEPT) for (const [k, w] of waits) if (at - w.asked >= pace.waitingMs) waits.delete(k);
+    const was = waits.get(key);
+    const wait = was !== undefined && at - was.asked < pace.waitingMs ? was : { from: null, done: 0, of: 0, asked: at };
+    waits.set(key, wait);
+    return wait;
+  };
+  /**
+   * What a read past its deadline is told: how far along the catch-up on is, from where the wait's first
+   * began, never less than the wait was told before; the catch-ups ahead only while it has been told nothing.
+   */
+  const told = (key: string): Behind => {
+    const at = now();
+    const wait = waitOf(key, at);
+    const c = lanes.get(key)?.catching;
+    if (c !== undefined && c.slices > 0) {
+      wait.from ??= c.from ?? c.at;
+      wait.done = Math.max(wait.done, c.at - wait.from);
+      wait.of = Math.max(wait.of, c.until - wait.from, wait.done);
+    }
+    wait.asked = at;
+    const before = wait.done === 0 && wait.of === 0 && c !== undefined && c.slices === 0;
+    return { status: "catching", done: wait.done, of: wait.of, ahead: before ? (catchups?.ahead(c.id) ?? 0) : 0 };
+  };
   return <A>(key: string, asking: Effect.Effect<A>): Effect.Effect<A | Behind> =>
     Effect.gen(function* () {
       const on = wanted(key);
-      if (on !== undefined && Option.isNone(yield* Effect.timeoutOption(Deferred.await(on.ended), pace.answerMs)))
-        return behindOf(on, ahead);
-      return yield* Effect.raceFirst(asking, Effect.andThen(Effect.sleep(pace.answerMs), behind(key)));
+      const answered = Effect.gen(function* () {
+        if (on !== undefined) yield* Deferred.await(on.ended);
+        return { answer: yield* asking };
+      });
+      const got = yield* Effect.raceFirst(answered, Effect.as(Effect.sleep(pace.answerMs), null));
+      if (got === null) return told(key);
+      waits.delete(key);
+      return got.answer;
     });
 };

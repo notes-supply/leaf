@@ -233,6 +233,7 @@ export { type AboutChange, aboutChange, applyAbout, readWho, type Who } from "./
 export {
   type CoinChange,
   COMMAND_ID,
+  CATCHING_UP,
   type Ctx,
   type Done,
   GAME_IDS,

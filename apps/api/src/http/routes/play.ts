@@ -1,5 +1,6 @@
-import { parsePlayerId } from "@sequoia-leaf/core";
+import { CATCHING_UP, parsePlayerId, type PlayerId } from "@sequoia-leaf/core";
 import { Clock, Effect, Option } from "effect";
+import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
 
 import { Visits } from "../../activity/visits.ts";
@@ -8,7 +9,7 @@ import { Invalid, Missing, Moved, SlowDown } from "../../api/errors.ts";
 import { PlayerNames } from "../../game/names.ts";
 import type { Behind } from "../../play/catching.ts";
 import type { Played } from "../../play/games.ts";
-import { type Opening, Play, type Shown } from "../../play/service.ts";
+import { type Opening, Play, type Playing, type Shown } from "../../play/service.ts";
 import { PlayStore } from "../../play/store.ts";
 import { Tallies } from "../../tally/store.ts";
 import { iso, notYou, playedGame, playingOf, unreadable } from "./shared.ts";
@@ -36,6 +37,22 @@ const shownOf = (shown: Shown, played: Played) => ({
 
 /** How long a page waits before it asks again for a state catching up, in seconds. */
 const ASK_AGAIN = 2;
+
+/** Whether the read being answered says its page takes `catching_up` and asks again (`CATCHING_UP`): only such a read is told so. */
+const takesCatchingUp = Effect.map(
+  HttpServerRequest.HttpServerRequest,
+  (request) => request.headers[CATCHING_UP.header] === CATCHING_UP.value,
+);
+
+/** The player's own state for their page: told how far along a long catch-up is, for a page that takes it (`takesCatchingUp`); any other read held until answered. */
+const readOrOpen = (play: Play["Service"], playing: Playing, played: Played, differs: number | undefined) =>
+  Effect.flatMap(takesCatchingUp, (tells) =>
+    tells ? play.read(playing, played, differs) : play.open(playing, played, differs),
+  );
+
+/** Somebody's state for a visitor's page, told as the player's own is (`readOrOpen`). */
+const visitFor = (play: Play["Service"], player: PlayerId, played: Played, caller: Playing) =>
+  Effect.flatMap(takesCatchingUp, (tells) => play.visit(player, played, caller, tells));
 
 /** A read of a state still catching up (`Behind`): how far along it is, and when to ask again. */
 const catchingUp = ({ done, of, ahead }: Behind) =>
@@ -83,7 +100,7 @@ export const GamePlayHandlers = HttpApiBuilder.group(LeafApi, "gamePlay", (handl
             const identity = yield* CurrentIdentity;
             // A page whose copy turned out not to be Leaf's says at which tick as it asks for the state.
             const differs = /^\d{1,13}$/.test(query.differs ?? "") ? Number(query.differs) : undefined;
-            const shown = yield* play.read(playingOf(identity), played, differs);
+            const shown = yield* readOrOpen(play, playingOf(identity), played, differs);
             if (shown.status === "unreadable") {
               return yield* unreadable;
             }
@@ -157,7 +174,7 @@ export const GamePlayHandlers = HttpApiBuilder.group(LeafApi, "gamePlay", (handl
             const played = yield* playedGame(params.game);
             const identity = yield* CurrentIdentity;
             const player = parsePlayerId(params.player);
-            const shown = player === undefined ? null : yield* play.visit(player, played, playingOf(identity));
+            const shown = player === undefined ? null : yield* visitFor(play, player, played, playingOf(identity));
             // A camp read again while the visitor stays in it counts toward the Tally's visits.
             if (player !== undefined && played.id === "town" && shown?.status === "open") {
               yield* tallies.visited(identity.playerId, player, yield* Clock.currentTimeMillis);

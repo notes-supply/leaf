@@ -4,7 +4,7 @@
  * one slice of its catch-up done. The kit reads it (`play.test.ts`). Its slices are of 31 ticks each
  * (`sliceMs` 0: the clock read at every 32nd step, and found past), so the answer is the same every time.
  */
-import { playerId } from "@sequoia-leaf/core";
+import { CATCHING_UP, playerId } from "@sequoia-leaf/core";
 import { FACTORY, here } from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { Effect } from "effect";
@@ -15,9 +15,9 @@ import { fakeBackend, HOUR, sessionOf, testLeaf } from "./support.ts";
 import { until } from "./waits.ts";
 import { slicesWatched } from "./warm-workers.ts";
 
-/** One call as the contract keeps it. */
+/** One call as the contract keeps it: the request with the header that says the page takes `catching_up`. */
 interface Exchange {
-  readonly request: { readonly method: string; readonly path: string };
+  readonly request: { readonly method: string; readonly path: string; readonly headers: Record<string, string> };
   readonly status: number;
   readonly body: unknown;
 }
@@ -58,9 +58,10 @@ export async function catchingExchanges(
     `,
   );
   const path = "/v1/game/play/works";
+  const takes = { [CATCHING_UP.header]: CATCHING_UP.value };
   const ask = async (): Promise<Exchange> => {
-    const res = await app.request(path, { headers: { Cookie: "seq_session=alice-token" } });
-    return { request: { method: "GET", path }, status: res.status, body: await res.json() };
+    const res = await app.request(path, { headers: { Cookie: "seq_session=alice-token", ...takes } });
+    return { request: { method: "GET", path, headers: takes }, status: res.status, body: await res.json() };
   };
   try {
     // The first read begins the catch-up; the second is answered once its first slice is kept.

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, jest, test } from "bun:test";
 
+import { CATCHING_UP } from "@sequoia-leaf/core";
 import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts";
 
 import { gameContract } from "../../../contracts/game.ts";
@@ -169,6 +170,10 @@ describe("opening a game on Leaf", () => {
     expect("trouble" in play ? play.trouble : play.state).toEqual({ n: 7 });
     expect(told.map((one) => one.done - Number(said.done))).toEqual([0, 1, 2]);
     expect(world.sent).toHaveLength(4);
+    // Each read said the page takes `catching_up` (`CATCHING_UP`): only so does Leaf answer it.
+    expect(world.sent.map((s) => s.headers[CATCHING_UP.header])).toEqual(
+      Array.from({ length: 4 }, () => CATCHING_UP.value),
+    );
     expect(world.reloaded.count).toBe(0);
   });
 

@@ -207,7 +207,10 @@
   "GET /v1/game/play/{game}, catching up": {
     "request": {
       "method": "GET",
-      "path": "/v1/game/play/works"
+      "path": "/v1/game/play/works",
+      "headers": {
+        "leaf-accepts": "catching-up"
+      }
     },
     "status": 202,
     "body": {
