@@ -38,7 +38,6 @@ import {
 } from "./live.ts";
 import { inTownLine, lineFor, makePace, PACE, STALE } from "./news.ts";
 
-/** What Leaf really sends, from the contract its own tests write. */
 const contract: unknown = await Bun.file(new URL("../../../contracts/leaf-api-v1.json", import.meta.url)).json();
 const answer = (route: string): unknown => {
   const r = isRecord(contract) ? contract[route] : null;
@@ -47,15 +46,12 @@ const answer = (route: string): unknown => {
 const GAME: unknown = gameContract();
 const QUESTS = answer("GET /v1/me/quests");
 const EVENTS = answer("GET /v1/me/events");
-/** A list, or nothing. */
 const listed = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 const ME = "10000000-0000-0000-0000-00000000000a";
 
-/** When Leaf wrote the guild's events down, unless a test says. */
 const T0 = Date.UTC(2026, 10, 25, 12, 40);
 
-/** One of the guild's events, as the guild's stream sends it, written down by Leaf at `at`. */
 function guildEvent(id: number, who: string, type: string, data: Record<string, unknown>, at = T0): Ev {
   const e = readEvent({
     id,
@@ -71,7 +67,6 @@ const sse = (text: string): Reply =>
   new Response(text, { status: 200, headers: { "Content-Type": "text/event-stream" } });
 const frame = (id: number, type: string, data: unknown): string =>
   `id: ${id}\nevent: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
-/** One of the guild's events as a frame of the guild's stream, written down by Leaf at `at`. */
 const ev = (id: number, who: string, type: string, data: Record<string, unknown>, at: number): string =>
   frame(id, type, {
     id,
@@ -81,7 +76,6 @@ const ev = (id: number, who: string, type: string, data: Record<string, unknown>
     data,
   });
 
-/** Somebody paid for a raid that ended at `ended`, written down by Leaf at `at`. */
 const raid = (
   id: number,
   who: string,
@@ -91,13 +85,10 @@ const raid = (
 ): Ev => guildEvent(id, who, "leaf_earned", { source: "raid", detail, occurred_at: ended }, at);
 
 const iso = (at: number): string => new Date(at).toISOString();
-/** Somebody fought a war at `ended`, written down by Leaf at `at`. */
 const warAt = (id: number, who: string, land: string, ended: number, at = T0): Ev =>
   guildEvent(id, who, "leaf_earned", { source: "war", detail: land, occurred_at: iso(ended) }, at);
-/** When the day of `T0` began. */
 const DAY = Date.UTC(2026, 10, 25);
 
-/** A quest of two raids and wars as Leaf sends it, nearest by `objective`, every way by `goals`, done at `completed_at`. */
 const twoRaids = (objective: unknown, goals: unknown[], completed_at: string | null = null) => ({
   id: "daily:7",
   slot: "daily",
@@ -109,7 +100,6 @@ const twoRaids = (objective: unknown, goals: unknown[], completed_at: string | n
   reward: { leaf: 300 },
   completed_at,
 });
-/** The raids the board says a quest as Leaf sends it names. */
 const raidsOf = (q: unknown) => readQuests({ quests: [q] })[0]?.raids;
 
 describe("the quest board, live", () => {
@@ -185,9 +175,7 @@ describe("the quest board, live", () => {
     const tcc = { type: "raids", raid: "tcc", progress: 0, target: 2 };
     const wars = { type: "wars", raid: null, progress: 1, target: 9 };
     expect(raidsOf(twoRaids(wars, [tna, tcc, wars]))).toEqual(["tna", "tcc"]);
-    // Done by a war, it still says the raids its title names.
     expect(raidsOf(twoRaids(wars, [tna, tcc, wars], "2026-11-25T12:00:00.000Z"))).toEqual(["tna", "tcc"]);
-    // Leaf sends only the nearest goal: that one is all it can name.
     expect(raidsOf(twoRaids(tna, []))).toEqual(["tna"]);
     expect(raidsOf(twoRaids(tna, [tna, { ...tna, raid: "xyz" }, { type: "raids", progress: 0, target: 2 }]))).toEqual([
       "tna",
@@ -267,7 +255,6 @@ describe("the guild's news, live", () => {
         at: at + 900,
       },
     ]);
-    // A name Leaf wrote down after the party began is not of it, and does not tell it again.
     news.add(raid(5, "Eli", at + 9000));
     expect(news.due(at + 60_000)).toEqual([]);
     expect(news.deeds().moments.map((m) => m.who.length)).toEqual([3, 1]);
@@ -282,7 +269,6 @@ describe("the guild's news, live", () => {
     ];
     const live = makeNews(ME);
     const told: Happening[] = [];
-    // Heard as Leaf's stream sends them, a couple of seconds after each was written down.
     for (let now = T0; now <= T0 + 30_000; now += 100) {
       for (const e of events) if (e.at + 2000 <= now) live.add(e);
       told.push(...live.due(now));
@@ -291,7 +277,6 @@ describe("the guild's news, live", () => {
       ["party", T0 + BEGINS],
       ["war", T0 + 2000 + BEGINS],
     ]);
-    // A page that hears everything late, and one that opens after and reads Leaf's newest: the same moments.
     const late = makeNews(ME);
     const opened = makeNews(ME);
     for (const e of events) {
@@ -315,21 +300,18 @@ describe("the guild's news, live", () => {
     after.add(raid(1, "Alice"), true);
     after.add(guildEvent(2, "Bob", "level_up", { level: 10 }), true);
     expect(after.due(T0 + 5 * 60_000)).toEqual([]);
-    // It is still kept, so that a later row of it is not another.
     expect(after.deeds().moments).toMatchObject([{ kind: "party", at: T0 + BEGINS }]);
   });
 
   test("the day's raids and the last war are Leaf's to say: sixty later events of other kinds change neither", () => {
     const opened = makeNews(ME);
     opened.said({ from: DAY, party: 9, war: 2 }, { land: "Detlas", happened: T0 - 3_600_000 });
-    // What Leaf counted the day with: none of it is counted again.
     opened.add(raid(1, "Alice"), true);
     opened.add(warAt(2, "Bob", "Detlas", T0 - 3_600_000), true);
     const live = makeNews(ME);
     live.said({ from: DAY, party: 8, war: 1 }, null);
     live.add(raid(1, "Alice"));
     live.add(warAt(2, "Bob", "Detlas", T0 - 3_600_000));
-    // A page that opens as the last war begins joins it there: it is a moment of its own time, and is told.
     expect(opened.deeds().moments).toMatchObject([{ kind: "party" }, { kind: "war", at: T0 + BEGINS }]);
     expect(opened.due(T0 + BEGINS).map((h) => h.kind)).toEqual(["party", "war"]);
     for (const news of [opened, live]) {
@@ -359,7 +341,6 @@ describe("the guild's news, live", () => {
     expect(news.deeds().day).toEqual({ from: DAY, party: 5, war: 0 });
     news.add(raid(2, "Bob", midnight + 40_000, iso(midnight + 5000)));
     expect(news.deeds().day).toEqual({ from: midnight, party: 1, war: 0 });
-    // Written after midnight, it happened the day before.
     news.add(raid(3, "Cleo", midnight + 50_000, iso(midnight - 30_000)));
     expect(news.deeds().day).toEqual({ from: midnight, party: 1, war: 0 });
   });
@@ -368,14 +349,12 @@ describe("the guild's news, live", () => {
     const news = makeNews(ME);
     news.said({ from: DAY, party: 0, war: 0 }, { land: "Almuj", happened: T0 - 7_200_000 });
     news.add(warAt(1, "Alice", "Detlas", T0 - 60_000));
-    // An older war, heard of late.
     news.add(warAt(2, "Bob", "Ragni", T0 - 3_600_000));
     for (let i = 0; i < KEPT; i++) news.add(raid(3 + i, "Cleo", T0, iso(T0 - 1000 * (i + 1))));
     const { moments, day } = news.deeds();
     expect(moments.length).toBe(KEPT + 1);
     expect(moments.filter((m) => m.kind === "war")).toMatchObject([{ what: "Detlas", happened: T0 - 60_000 }]);
     expect(day).toEqual({ from: DAY, party: KEPT, war: 2 });
-    // A later row of the war let go is not that war again.
     news.add(warAt(900, "Dara", "Detlas", T0 - 60_000, T0 + 60_000));
     expect(news.deeds().day.war).toBe(2);
     expect(news.due(T0 + 120_000).filter((h) => h.kind === "war")).toEqual([]);
@@ -434,7 +413,6 @@ describe("the guild's news, live", () => {
       expect(party && lineFor(party)?.[0]).toBe("Alice, Bob and Cleo came back from TNA.");
       expect(war && lineFor(war)).toEqual(["Alice, Bob and 2 more fought at Ragni.", "rose"]);
     }
-    // The member is "You", first, as in a raid party's line; among the moment's own they are where Leaf told of them.
     const news = makeNews("id-Alice");
     news.add(guildEvent(1, "Bob", "leaf_earned", { source: "war", detail: "Detlas", occurred_at: "t" }));
     news.add(guildEvent(2, "Alice", "leaf_earned", { source: "war", detail: "Detlas", occurred_at: "t" }));
@@ -462,7 +440,6 @@ describe("the guild's news, live", () => {
     news.add(mine(20, 74));
     news.add(mine(21, 75));
     const told = news.due(0);
-    // Every level still reaches the town, for whatever it does in the world; only the feed is choosy.
     expect(told.length).toBe(9);
     expect(told.flatMap((h) => lineFor(h)?.[0] ?? [])).toEqual([
       "Wrenly reached level 75.",
@@ -517,7 +494,6 @@ describe("the feed's pace, live", () => {
       [1000 + PACE, "second"],
       [1000 + 2 * PACE, "third"],
     ]);
-    // A line after a quiet spell is said at once.
     pace.add("fourth", 1000 + 5 * PACE);
     expect(pace.due(1000 + 5 * PACE)).toEqual(["fourth"]);
     pace.add("fifth", 1000 + 5 * PACE + 1);
@@ -530,14 +506,12 @@ describe("the feed's pace, live", () => {
     for (let n = 0; n < 20; n++) pace.add(n, 0);
     const said: number[] = [];
     for (let t = 0; t <= 20 * PACE; t += 1000) said.push(...pace.due(t));
-    // Each waits twenty seconds more than the last: those whose turn came within five minutes are said.
     expect(said).toEqual(Array.from({ length: STALE / PACE + 1 }, (_, n) => n));
     pace.add(99, 20 * PACE);
     expect(pace.due(20 * PACE)).toEqual([99]);
   });
 });
 
-/** A reroll answered as Leaf answers one: its body, and Leaf's word as of the spend beside it, `ahead` versions on. */
 const rerolled =
   (body: unknown, leaf: number, ahead = 2) =>
   () =>
@@ -581,7 +555,6 @@ describe("the live guild", () => {
         ),
     });
     await start();
-    // How far Leaf's town says the member's news has been told.
     expect(await prepare(120)).toBe(true);
     const p = prepared();
     if (!p) throw new Error("nothing prepared");
@@ -621,7 +594,6 @@ describe("the live guild", () => {
     expect(world.sent.some((s) => s.path.includes("after="))).toBe(false);
   });
 
-  /** The guild over Leaf's quests with the weekly as `weekly:1`, free to reroll, its reroll answered by `reroll`. */
   async function onTheBoard(reroll: Route | Reply) {
     world = standin({
       "GET /v1/game/hello": HELLO,
@@ -645,7 +617,6 @@ describe("the live guild", () => {
     expect(await guild.reroll("weekly:1", 0)).toEqual({ spent: 0 });
     expect(posted().map((s) => [s.path, s.body])).toEqual([["/v1/me/quests/weekly:1/reroll", { leaf: 0 }]]);
     expect(guild.quests().map((q) => q.id)).toEqual(["weekly:2", "timed:1", "daily:1"]);
-    // The next one costs Leaf.
     expect(guild.quests()[0]?.reroll).toBe(100);
     expect(balance().leaf).toBe(5135);
   });
@@ -660,10 +631,8 @@ describe("the live guild", () => {
 
   test("a play answer read before a reroll's spend, come after it, does not take back the Leaf it left", async () => {
     const paid = isRecord(REROLLED) ? { ...REROLLED, leaf: 2350, spent: 100 } : {};
-    // Leaf's word as of the spend, beside the answer the mod reads.
     const { guild } = await onTheBoard(rerolled(paid, 2350));
     expect(await guild.reroll("weekly:1", 100)).toEqual({ spent: 100 });
-    // A play answer on its way meanwhile, read before the spend.
     fromLeaf({ coins: 300, leaf: 2450, version: TESTER.version + 1 });
     expect(balance().leaf).toBe(2350);
   });
@@ -672,7 +641,6 @@ describe("the live guild", () => {
     const replies: Reply[] = [
       { status: 409, body: answer("POST /v1/me/quests/{id}/reroll, the cost changed") },
       { status: 409, body: answer("POST /v1/me/quests/{id}/reroll, the same quest again") },
-      // Leaf's words for the other two.
       { status: 409, body: { code: "insufficient_leaf", message: "You don't have enough Leaf to reroll it" } },
       { status: 409, body: { code: "not_rerollable", message: "That quest can't be rerolled" } },
       { status: 500 },
@@ -681,7 +649,6 @@ describe("the live guild", () => {
     const { guild } = await onTheBoard(() => replies.shift() ?? "offline");
     const board = guild.quests();
     const leaf = balance().leaf;
-    // One after another: while one is on its way, the next is not sent.
     const again = () => guild.reroll("weekly:1", 0);
     const said = [await again(), await again(), await again(), await again(), await again(), await again()];
     expect(said).toEqual([
@@ -700,7 +667,6 @@ describe("the live guild", () => {
     const { guild, posted } = await onTheBoard({ status: 200, body: REROLLED });
     const twice = await Promise.all([guild.reroll("weekly:1", 0), guild.reroll("weekly:1", 0)]);
     expect(twice).toEqual([{ spent: 0 }, null]);
-    // Pressed on the note just swapped away, before the board is drawn again.
     expect(await guild.reroll("weekly:1", 0)).toBeNull();
     expect(posted()).toHaveLength(1);
   });
@@ -726,7 +692,6 @@ describe("the live guild", () => {
       "GET /v1/me/events": { status: 200, body: EVENTS },
       "PUT /v1/game/presence": { status: 200, body: reply },
     });
-    // The moment Leaf's answer was given, by its clock: everybody it lists as here was seen then.
     world.clock.now = Date.UTC(2026, 10, 25, 12, 55);
     await start();
     expect(await prepare(null)).toBe(true);
@@ -739,7 +704,6 @@ describe("the live guild", () => {
     await Bun.sleep(20);
     for (let i = 0; i < 300; i++) guild.step(1);
 
-    // Those Leaf's own answer has are in town, where they are drawn live.
     expect(guild.visitors().map((v) => v.name)).toEqual(["Mira"]);
     expect(guild.resting().map((r) => r.name)).toEqual(["Bob"]);
     const named = new Set(
@@ -750,7 +714,6 @@ describe("the live guild", () => {
       expect(named.has(m.id)).toBe(true);
       expect(m.skin).toBe(`/v1/game/skins/${m.id}`);
     }
-    // Nothing of the guild's happened, so nothing is told.
     expect(heard).toEqual([]);
   });
 
@@ -771,7 +734,6 @@ describe("the live guild", () => {
     guild.hear(() => undefined);
     const first = guild.whereabouts();
 
-    // The figures, the visitors and Who is about, all in one frame, see the one account.
     expect([guild.whereabouts(), guild.whereabouts()]).toEqual([first, first]);
     expect(guild.whereabouts()).toBe(first);
     world.clock.now += 20;
@@ -784,7 +746,6 @@ describe("the live guild", () => {
       "GET /v1/game/me": { status: 200, body: TESTER },
       "GET /v1/me/quests": { status: 200, body: QUESTS },
       "GET /v1/me/events": { status: 200, body: EVENTS },
-      // What a page that opens reads to catch up: a raid long over, and a level, which is not told again.
       "GET /v1/game/guild/events": () => ({
         status: 200,
         body: {
@@ -806,7 +767,6 @@ describe("the live guild", () => {
       },
     });
     const asked: string[] = [];
-    /** One of the guild's events as Leaf's list has it, written down `ago` from now. */
     const guildFrame = (id: number, who: string, type: string, data: Record<string, unknown>, ago: number) => ({
       id,
       type,
@@ -822,21 +782,18 @@ describe("the live guild", () => {
     const heard: string[] = [];
     const said: [number, string][] = [];
     const t0 = world.clock.now;
-    // As the town stages it: whatever happens in the world at once, and the line handed to the feed.
     guild.hear((h) => {
       heard.push(h.kind);
       guild.say(h, (text) => said.push([(world?.clock.now ?? 0) - t0, text]));
     });
     await Bun.sleep(20);
     guild.step(0.1);
-    // The stream goes on from where the newest it read ended.
     expect(asked).toEqual(["/v1/game/guild/events/stream?after=881"]);
     expect(heard.toSorted()).toEqual(["milestone", "reached"]);
     expect(said).toEqual([[0, "Dara reached a milestone: Gold."]]);
     world.clock.now += BEGINS;
     guild.step(0.1);
     expect(heard.toSorted()).toEqual(["milestone", "party", "reached", "war"]);
-    // The raid an hour ago is over, and still kept, so that a later row of it is not another.
     expect(guild.deeds().moments.map((m) => m.what)).toEqual(["NOL", "TNA", "Detlas"]);
     expect(said.length).toBe(1);
     for (let s = 0; s < 60; s++) {
@@ -939,26 +896,22 @@ describe("the live guild", () => {
     const p = prepared();
     if (!p) throw new Error("nothing prepared");
     const guild = makeLive(p);
-    // Enter a door before listening so the quest_completed event marks the board stale without fetching immediately.
     guild.here(null);
     guild.hear(() => undefined);
     await Bun.sleep(25);
     expect(questCalls).toBe(1);
 
-    // Return to town while offline: fetchBoard fails (status 0) and must leave boardStale set.
     guild.here("town");
     await Bun.sleep(25);
     expect(questCalls).toBe(2);
     expect(guild.quests().map((q) => q.id)).not.toContain("daily:fresh");
 
-    // Connectivity returns; another door visit and return retries the stale refresh and updates quests.
     guild.here(null);
     guild.here("town");
     await Bun.sleep(25);
     expect(questCalls).toBe(3);
     expect(guild.quests().map((q) => q.id)).toEqual(["daily:fresh"]);
 
-    // Once refreshed successfully, boardStale is cleared and another door round-trip does not re-fetch.
     guild.here(null);
     guild.here("town");
     await Bun.sleep(25);
@@ -1060,7 +1013,6 @@ describe("a guest's town", () => {
     unprepare();
   });
 
-  /** A guest's town, opened and listening, against a server that refuses (and writes down) anything only a member may ask. */
   async function guestTown(asked: string[]) {
     world = standin({
       "GET /v1/game/hello": HELLO,
@@ -1091,7 +1043,6 @@ describe("a guest's town", () => {
     if (!p) throw new Error("nothing prepared");
     const guild = makeLive(p);
     guild.hear(() => undefined);
-    // Away first, so that arriving in town says so even when an earlier test left this page there.
     guild.here(null);
     guild.here("town");
     await Bun.sleep(20);
@@ -1103,15 +1054,12 @@ describe("a guest's town", () => {
     const asked: string[] = [];
     const guild = await guestTown(asked);
     expect(asked).toEqual([]);
-    // Their own town's state is a guest's too, and is asked for when the page gets to it.
     expect(world?.sent.map((s) => s.path).filter((path) => path !== "/v1/game/play/town")).toEqual([
       "/v1/game/hello",
       "/v1/game/me",
       "/v1/game/presence",
     ]);
-    // Others in town, members and guests, are there all the same.
     expect(guild.visitors()).toEqual([
-      // Nothing heard of what they did: counted from when they came.
       {
         id: "g-2",
         name: "Drifter",

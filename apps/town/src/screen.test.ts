@@ -28,14 +28,12 @@ const walk = (place: Place, of?: string): Cue<To, string> => ({ kind: "walk", to
 const door: Cue<To, string> = { kind: "door", game: "works", door: DOOR, visit: "frame" };
 const back: Cue<To, string> = { kind: "back" };
 
-/** The state after `secs` of ticks a thirtieth of a second each. */
 function wait(s: S, secs: number, near = false): S {
   let at = s;
   for (let i = 0; i < Math.round(secs * 30); i++) at = next(at, tick(1 / 30, near));
   return at;
 }
 
-/** Every kind of state there is, each part-way through. */
 const EVERY: readonly S[] = [
   town,
   camp,
@@ -62,7 +60,6 @@ describe("back out of a game by another door", () => {
       open: openOf(inside),
       onward: null,
     });
-    // Plain back: where it went in.
     expect(next(inside, back)).toEqual({
       at: "opening",
       place: "town",
@@ -80,20 +77,16 @@ describe("walking from one place to another", () => {
     expect(off).toEqual({ at: "dusk", from: "town", to: { place: "camp" }, lead: LEAD, dark: 0 });
     expect(placeOf(off)).toBe("town");
     expect(mayAct(off)).toBe(false);
-    // Walking, before night begins: it stays light.
     const walking = wait(off, LEAD / 2);
     expect(walking.at).toBe("dusk");
     expect(darkOf(walking)).toBe(0);
-    // Then night falls, still on the town.
     const falling = wait(walking, LEAD / 2 + NIGHTFALL / 2);
     expect(placeOf(falling)).toBe("town");
     expect(darkOf(falling)).toBeGreaterThan(0.3);
-    // At its darkest the camp is on.
     const there = wait(falling, NIGHTFALL);
     expect(there.at).toBe("dawn");
     expect(placeOf(there)).toBe("camp");
     expect(mayAct(there)).toBe(false);
-    // And it lifts.
     const home = wait(there, DAYBREAK + 0.1);
     expect(home).toEqual(camp);
   });
@@ -113,15 +106,11 @@ describe("walking from one place to another", () => {
     expect(mayAct(soon)).toBe(true);
   });
 
-  // Bug A: the walk back asked in the last quarter second of arriving was refused, and the page
-  // stayed with the member walking off and nothing ever falling. Whenever the member may act, a
-  // walk off is taken.
   test("a walk off asked while night lifts turns into night falling from where it has got to", () => {
     const lifting: S = { at: "dawn", place: "camp", dark: 0.2 };
     expect(mayAct(lifting)).toBe(true);
     const turned = next(lifting, walk("town"));
     expect(turned).toEqual({ at: "dusk", from: "camp", to: { place: "town" }, lead: 0, dark: 0.2 });
-    // Darkest a fifth sooner than from a lit place: it had a fifth of the way to go back.
     expect(wait(turned, NIGHTFALL * 0.8 - 0.05).at).toBe("dusk");
     expect(wait(turned, NIGHTFALL * 0.8 + 0.02)).toMatchObject({ at: "dawn", place: "town" });
   });
@@ -154,7 +143,6 @@ describe("through a game's door and back", () => {
     const inside = wait(closing, CLOSE_IN + 0.05);
     expect(inside).toEqual({ at: "inside", place: "town", game: "works", door: DOOR, visit: "frame" });
     expect(openOf(inside)).toBe(0);
-    // Time passing inside changes nothing: the game has the page.
     expect(next(inside, tick(5))).toBe(inside);
     const opening = next(inside, back);
     expect(opening).toMatchObject({ at: "opening", open: 0, onward: null });
@@ -183,8 +171,6 @@ describe("through a game's door and back", () => {
     expect(darkOf(after)).toBe(0);
   });
 
-  // Bug B's first half: "Visit camp" from inside a game is asked as the view opens out. The walk
-  // waits until it is open, and then the member sets off from the door.
   test("a walk asked while the view opens out sets off once it is open", () => {
     const opening = next({ at: "inside", place: "town", game: "works", door: DOOR, visit: "frame" }, back);
     const asked = next(opening, walk("camp", "someone"));

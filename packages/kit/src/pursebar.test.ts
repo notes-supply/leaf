@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { fly } from "./pursebar.ts";
 
-/** A picture in flight, or what carries it: it is placed, measured, and animated, and its animation finishes when told. */
 class Flying extends EventTarget {
   readonly style = { cssText: "" };
   readonly classList = { add: (): void => undefined };
@@ -30,7 +29,6 @@ class Flying extends EventTarget {
   }
 }
 
-/** A page that may ask for less motion, where everything made is a picture in flight. */
 function page(lessMotion: boolean): Flying[] {
   const made: Flying[] = [];
   const win = { matchMedia: (q: string) => ({ matches: lessMotion && q === "(prefers-reduced-motion: reduce)" }) };

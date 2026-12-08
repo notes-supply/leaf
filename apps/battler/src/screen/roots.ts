@@ -1,16 +1,3 @@
-/**
- * Seqwawa's No GG Left Behind on the table, in five beats over the lead-in the table gives it
- * (`LOOKS.seqwawa.wind` steps before the rules say it goes off):
- *
- * 1. Wind-up: its sprout shakes (the `rustle` body, `motion.ts`).
- * 2. The catch: roots run out from its hex along the hex lines to every friend at once.
- * 3. Dread: they reach the fallen one's hex and wait there, coiled, the table dark round it.
- * 4. Release (the step it goes off): the roots flash, green numbers rise on everyone, and the
- *    fallen one is stood back up by the root (`rootsUp`).
- * 5. Aftermath: the roots stay, faint, under those hexes for the rest of the fight.
- *
- * Everything is counted from the step it goes off, on the fight's clock, as `hung.ts` counts gaz's.
- */
 import { CREAM, EARTH, GREEN, INK, LEAF } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import { clamp, type Ctx } from "@sequoia-leaf/kit/util.ts";
@@ -25,28 +12,21 @@ import { snd } from "./sounds.ts";
 import { dimRound } from "./spells.ts";
 import { V } from "./stage.ts";
 
-/** Steps before it goes off that the roots set out, and that they reach where they are going. */
 const SHOOT = 12;
 const WAIT = 7;
-/** Steps the roots stay bright after it goes off, before they sink to faint. */
 const FADE = 10;
 
 interface Reach {
   readonly fight: Fight;
   readonly by: number;
-  /** Whoever it is for, and the hexes they stand on, in the same order. */
   readonly to: readonly number[];
   readonly cells: readonly number[];
-  /** The step it goes off. */
   readonly at: number;
-  /** Each root's way, hex by hex, from Seqwawa's hex to one of the cells. */
   readonly ways: readonly (readonly number[])[];
 }
 const reaches: Reach[] = [];
-/** The hexes roots lie under for the rest of a fight. */
 const stays: { fight: Fight; cell: number }[] = [];
 
-/** The hexes from one to another, a neighbour at a time, each nearer than the last. */
 function wayTo(from: number, to: number): number[] {
   const way = [from];
   let here = from;
@@ -59,7 +39,6 @@ function wayTo(from: number, to: number): number[] {
   return way;
 }
 
-/** The roots set out: begun by the lead-in to the cast, from Seqwawa's hex to every hex it is for. */
 export function reachOut(l: Lead, ev: Extract<FightEvent, { t: "cast" }>): void {
   const fight = fightNow();
   const by = FV.actors[ev.id];
@@ -75,7 +54,6 @@ export function reachOut(l: Lead, ev: Extract<FightEvent, { t: "cast" }>): void 
   });
 }
 
-/** The one it is for who is down at the clock `c`: the fallen one the roots wait for. */
 function fallenOf(r: Reach, c: number): number {
   return r.to.findIndex((id) => {
     const a = FV.actors[id];
@@ -83,14 +61,12 @@ function fallenOf(r: Reach, c: number): number {
   });
 }
 
-/** The corners of a hex as it is drawn, from the board's corner, clockwise from the top point. */
 function cornersOf(cell: number): Pt[] {
   const c = cellXY(shownCell(cell));
   return HEX_CORNERS.map(([dx, dy]) => ({ x: c.x + dx, y: c.y + dy }));
 }
 const same = (p: Pt, q: Pt): boolean => Math.abs(p.x - q.x) < 1 && Math.abs(p.y - q.y) < 1;
 
-/** Round a hex's edge from one of its corners to another, the shorter way, as corners after the first. */
 function round(corners: readonly Pt[], from: number, to: number): Pt[] {
   const n = corners.length;
   const step = (to - from + n) % n <= n / 2 ? 1 : -1;
@@ -102,10 +78,6 @@ function round(corners: readonly Pt[], from: number, to: number): Pt[] {
   return out;
 }
 
-/**
- * A root's way along the hex lines: out of Seqwawa's hex where it touches the next, round each hex on
- * the way to where it touches the one after, and once all the way round the hex it is for.
- */
 function linesOf(way: readonly number[]): Pt[] {
   const first = way[0];
   if (first === undefined) return [];
@@ -115,7 +87,6 @@ function linesOf(way: readonly number[]): Pt[] {
     const here = cornersOf(way[i] ?? first);
     const next = way[i + 1];
     if (next === undefined) {
-      // All the way round the hex it is for.
       for (let j = 1; j <= 6; j++) pts.push(here[(at + j) % 6] ?? { x: 0, y: 0 });
       break;
     }
@@ -130,7 +101,6 @@ function linesOf(way: readonly number[]): Pt[] {
   return pts;
 }
 
-/** A line of root through points, `k` of its length grown: Moss green, two pixels wide, edged dark. */
 function drawLine(g: Ctx, pts: readonly Pt[], k: number, bright: boolean): void {
   const lens = pts.slice(1).map((p, i) => Math.hypot(p.x - (pts[i]?.x ?? p.x), p.y - (pts[i]?.y ?? p.y)));
   let left = k * lens.reduce((a, b) => a + b, 0);
@@ -152,7 +122,6 @@ function drawLine(g: Ctx, pts: readonly Pt[], k: number, bright: boolean): void 
   dots.forEach((p, i) => i % 7 === 3 && R(g, p.x, p.y, 1, 1, GREEN[4]));
 }
 
-/** The root round the fallen one's hex, waiting there: lit a corner at a time, going round. */
 function drawCoil(g: Ctx, cell: number, c: number): void {
   const corners = cornersOf(cell);
   const lit = Math.floor(c) % 6;
@@ -161,7 +130,6 @@ function drawCoil(g: Ctx, cell: number, c: number): void {
   if (p) R(g, Math.round(V.bx + p.x) - 1, Math.round(V.by + p.y) - 1, 3, 3, LEAF);
 }
 
-/** The faint root left round a hex it reached, for the rest of the fight. */
 function drawStay(g: Ctx, cell: number): void {
   const corners = cornersOf(cell);
   g.globalAlpha = 0.4;
@@ -169,7 +137,6 @@ function drawStay(g: Ctx, cell: number): void {
   g.globalAlpha = 1;
 }
 
-/** Through the dread, the table dark but round the fallen one's hex (or Seqwawa's, with nobody down). */
 function dread(g: Ctx, r: Reach, fallen: number, c: number): void {
   const pool = r.cells[fallen] ?? FV.actors[r.by]?.unit.cell ?? -1;
   if (c < r.at - WAIT || c >= r.at || pool < 0) return;
@@ -177,7 +144,6 @@ function dread(g: Ctx, r: Reach, fallen: number, c: number): void {
   dimRound(g, Math.round(V.bx + p.x), Math.round(V.by + p.y) - FOOT, 15, 10, (c - (r.at - WAIT)) / 2);
 }
 
-/** One reach of roots at the clock `c`: running out, waiting coiled at the fallen one's hex, flashing as it goes off, then going. */
 function drawReach(g: Ctx, r: Reach, c: number): void {
   const fallen = fallenOf(r, c);
   dread(g, r, fallen, c);
@@ -191,7 +157,6 @@ function drawReach(g: Ctx, r: Reach, c: number): void {
   if (wait !== undefined && c >= r.at - WAIT && c < r.at) drawCoil(g, wait, c);
 }
 
-/** The roots on the table at the clock `c`, under everyone: those of each cast, and those that stay. */
 export function drawRoots(g: Ctx): void {
   const c = clockNow();
   const fight = fightNow();
@@ -199,7 +164,6 @@ export function drawRoots(g: Ctx): void {
   for (const r of reaches) if (r.fight === fight && c >= r.at - SHOOT) drawReach(g, r, c);
 }
 
-/** It goes off: the roots under every hex it reached stay there, faint, for the rest of the fight. */
 export function stepRoots(c: number): void {
   const fight = fightNow();
   for (let i = reaches.length - 1; i >= 0; i--) {
@@ -217,7 +181,6 @@ export function stepRoots(c: number): void {
   for (let i = stays.length - 1; i >= 0; i--) if (stays[i]?.fight !== fight) stays.splice(i, 1);
 }
 
-/** The fallen one stood back up by the root: up out of the ground on its hex, with its health in green. */
 export function rootsUp(ev: Extract<FightEvent, { t: "rise" }>, at: number): void {
   const a = FV.actors[ev.id];
   if (!a) return;

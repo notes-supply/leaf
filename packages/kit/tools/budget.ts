@@ -1,16 +1,9 @@
-/**
- * The read set (`bun run budget`, printed by `bun run verify`; it fails nothing): how many lines of
- * source each page and the API run, which is what a change to one of them may need read: each
- * script, page and style Bun's bundler reads for it (`graph.ts`), counted once whole, as physical
- * lines; by workspace, the largest first.
- */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { built, entries, root } from "./graph.ts";
 
 const lines = (f: string): number => readFileSync(join(root, f), "utf8").split("\n").length - 1;
-/** The workspace a file is in: `apps/town`, `packages/kit`. */
 const home = (f: string): string => f.split("/").slice(0, 2).join("/");
 
 if (import.meta.main) {

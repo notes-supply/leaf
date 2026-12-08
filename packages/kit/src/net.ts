@@ -1,25 +1,9 @@
-/**
- * Everything the game asks of the world outside its page, in one place so tests can stand in for
- * it: the guild's server, the browser's storage, where the page is and how to go somewhere else,
- * and the clock. Every request to the server goes through `ask` or `listen` here, under one policy:
- *
- * - every request has a deadline (`Outside.deadline`): one not answered by then is let go as no
- *   answer, so nothing waits on a request that will never come back;
- * - whatever is tried again after a failure waits by one rule (`Backoff`, `backoff`), with numbers
- *   of its own for each channel;
- * - an answer that is no longer news is let go by what it answers: a state's `rev`, the purse's
- *   `version`, the connection it came on; never by a flag kept beside the question;
- * - an answer that moved the player's Leaf outside the play service says Leaf's word beside it
- *   (`PURSE_HEADER`), which the purse is given here, whoever asked.
- */
-
 import { PURSE_HEADER, readBalances } from "@sequoia-leaf/core";
 
 import { inCall, withLaunch } from "./launch.ts";
 import { fromLeaf } from "./purse.ts";
 import { fromTown, inTown } from "./shell.ts";
 
-/** The part of a WebSocket the game uses. */
 export interface LiveSocket {
   binaryType: BinaryType;
   send(data: string | Uint8Array<ArrayBuffer>): void;
@@ -29,7 +13,6 @@ export interface LiveSocket {
   addEventListener(type: "close", fn: (e: CloseEvent) => void): void;
 }
 
-/** The part of the browser's storage the game uses. */
 export interface Store {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -40,45 +23,22 @@ export interface Store {
 
 export interface Outside {
   fetch(path: string, init?: RequestInit): Promise<Response>;
-  /** The browser's storage, or null where there is none. */
   store(): Store | null;
-  /** The tab's own storage, gone when the tab closes, or null where there is none. */
   tab(): Store | null;
-  /** The page's own address. */
   href(): string;
-  /** Whether the page is the whole window, rather than in a frame (in a Discord call, rather than in the town's frame). */
   top(): boolean;
-  /** Leaves the page for another of Leaf's addresses, in a Discord call with the launch (`withLaunch`). */
   go(url: string): void;
-  /** Leaves for another address with the whole window: out of the town's frame too, when the page is in it. */
   away(url: string): void;
-  /** Loads the page again. */
   reload(): void;
   now(): number;
-  /**
-   * Milliseconds on a clock that only goes forward (`performance.now()`): for how long since
-   * something, which a wall clock set back or forward meanwhile would get wrong; never for when.
-   */
   elapsed(): number;
-  /** Opens a WebSocket to an address. */
   socket(url: string): LiveSocket;
-  /** How wide the window is, in CSS pixels (0 where there is none). */
   width(): number;
-  /**
-   * Calls `fn` whenever the page may have been away and is back: it becomes visible again, it gains
-   * focus, or the browser says the network is back. Returns how to stop.
-   */
   wake(fn: () => void): () => void;
-  /**
-   * Calls `fn` whenever the page may be going: hidden, put away, or closed by the town it is
-   * framed in. Returns how to stop.
-   */
   leaving(fn: () => void): () => void;
-  /** How long a request may go unanswered before it is let go as no answer, in milliseconds. */
   deadline: number;
 }
 
-/** The browser's `wake`: the page shown again, focused, or back on the network. */
 export function onWake(fn: () => void): () => void {
   if (typeof window === "undefined" || typeof document === "undefined") return () => undefined;
   const shown = (): void => {
@@ -94,7 +54,6 @@ export function onWake(fn: () => void): () => void {
   };
 }
 
-/** The browser's `leaving`: the page hidden or put away, or the town closing the game in its frame. */
 export function onLeaving(fn: () => void): () => void {
   if (typeof window === "undefined" || typeof document === "undefined") return () => undefined;
   const hidden = (): void => {
@@ -120,7 +79,6 @@ function browserStore(kind: "localStorage" | "sessionStorage"): Store | null {
   }
 }
 
-/** Whether the page is the whole window: in a Discord call, the page Discord frames, which is not in the town's. */
 function isTop(): boolean {
   try {
     return typeof window !== "undefined" && (window.top === window || (inCall() && !inTown()));
@@ -142,7 +100,6 @@ export const outside: Outside = {
     try {
       (window.top ?? window).location.assign(url);
     } catch {
-      // A frame of somebody else's page may not send it anywhere: the frame goes.
       location.assign(url);
     }
   },
@@ -158,7 +115,6 @@ export const outside: Outside = {
   deadline: 10_000,
 };
 
-/** Puts stand-ins in place of parts of the outside world (for tests). Returns how to put them back. */
 export function pretend(parts: Partial<Outside>): () => void {
   const was = { ...outside };
   Object.assign(outside, parts);
@@ -167,32 +123,23 @@ export function pretend(parts: Partial<Outside>): () => void {
   };
 }
 
-/** What the server said: its status and its JSON, or status 0 when there was no answer at all. */
 export interface Answer {
   status: number;
   body: unknown;
 }
 
-/** A signal that lets a request go after `ms`, or when `also` does. */
 const within = (ms: number, also?: AbortSignal | null): AbortSignal =>
   also ? AbortSignal.any([also, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms);
 
-/** Leaf's word on the purse an answer says beside it, if it says one. */
 function purseOf(res: Response): void {
   const said = res.headers.get(PURSE_HEADER);
   if (said === null) return;
   try {
     const word = readBalances(JSON.parse(said));
     if (word) fromLeaf(word);
-  } catch {
-    // Not Leaf's word: nothing.
-  }
+  } catch {}
 }
 
-/**
- * Asks the server something. Never throws: no answer, or none within the deadline, is status 0, and
- * a body that is not JSON is null. Leaf's word on the purse beside the answer is taken (`purseOf`).
- */
 export async function ask(path: string, init: RequestInit = {}): Promise<Answer> {
   let res: Response;
   const signal = within(outside.deadline, init.signal);
@@ -211,10 +158,6 @@ export async function ask(path: string, init: RequestInit = {}): Promise<Answer>
   return { status: res.status, body };
 }
 
-/**
- * Asks the server for a text: the text, or null for any answer but 200, or none within the
- * deadline. Never throws.
- */
 export async function askText(path: string): Promise<string | null> {
   try {
     const res = await outside.fetch(path, { credentials: "same-origin", signal: within(outside.deadline) });
@@ -224,7 +167,6 @@ export async function askText(path: string): Promise<string | null> {
   }
 }
 
-/** Sends JSON with a PUT. */
 export const put = (path: string, body: unknown, keepalive = false): Promise<Answer> =>
   ask(path, {
     method: "PUT",
@@ -233,41 +175,27 @@ export const put = (path: string, body: unknown, keepalive = false): Promise<Ans
     keepalive,
   });
 
-/** Whether the browser says to save data (`navigator.connection.saveData`: a phone on a metered line): what a page fetches ahead of need waits until it is needed. False where it says nothing. */
 export const savesData = (): boolean =>
   typeof navigator !== "undefined" && Reflect.get(Reflect.get(navigator, "connection") ?? {}, "saveData") === true;
 
 export const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-/**
- * How long to wait before trying again: `first` after the first failure, twice as long after each
- * one after it, up to `most`; each with up to `jitter` (a fraction of it) more by chance, so that
- * pages that failed together do not all come back in the same instant.
- */
 export interface Backoff {
   readonly first: number;
   readonly most: number;
   readonly jitter: number;
 }
 
-/** The wait before try `tries` (0, the first after a failure), with `chance` from 0 to 1. */
 export const backoff = (b: Backoff, tries: number, chance: number = Math.random()): number =>
   Math.min(b.most, b.first * 2 ** Math.max(0, tries)) * (1 + b.jitter * chance);
 
-// ---------- streams ----------
-
-/** One message of a server-sent event stream. A frame with only an id says where the stream starts. */
 export interface Frame {
   id: number | null;
   type: string;
   data: string | null;
 }
 
-/**
- * Reads whole frames out of what a stream has sent so far; gives back the frames and what is left
- * over, the start of a frame still on its way. Comment lines (`:`) are passed over.
- */
 export function frames(text: string): { frames: Frame[]; rest: string } {
   const out: Frame[] = [];
   const parts = text.replace(/\r\n?/g, "\n").split("\n\n");
@@ -291,7 +219,6 @@ export function frames(text: string): { frames: Frame[]; rest: string } {
   return { frames: out, rest };
 }
 
-/** An event as a stream carries it: its id, its type and its JSON. */
 export interface Heard {
   id: number;
   type: string;
@@ -302,21 +229,9 @@ export interface Listening {
   stop(): void;
 }
 
-/** How a stream is opened again after it ended or failed: two seconds, doubling to a minute. */
 export const STREAM_BACKOFF: Backoff = { first: 2000, most: 60_000, jitter: 0.25 };
-/**
- * How long an open stream may say nothing before it is let go and opened again: Leaf writes a
- * comment on every stream every 20 seconds, so this much quiet is a connection that has died.
- */
 export const STREAM_QUIET = 45_000;
 
-/**
- * Keeps a server-sent event stream open, and opens it again from where it got to whenever it ends
- * (the server closes one every quarter of an hour), fails, or goes quiet (`STREAM_QUIET`); one that
- * does not start answering within the deadline is let go as failed. `after` is where to start;
- * without it, only what happens from now on. A stream the server refuses because the member is
- * signed out or not a member is let go.
- */
 export function listen(
   path: string,
   hear: (e: Heard) => void,
@@ -324,10 +239,8 @@ export function listen(
 ): Listening {
   let last = opts.after ?? null;
   let stopped = false;
-  /** Tries since the stream last opened. */
   let tries = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  /** Lets go of the connection open now, if any. */
   let current: AbortController | null = null;
 
   function take(text: string, held: { rest: string }): void {
@@ -349,12 +262,10 @@ export function listen(
     }
   }
 
-  /** One connection, read until it ends: whether to open another. */
   async function once(): Promise<"again" | "done"> {
     const url = last === null ? path : `${path}${path.includes("?") ? "&" : "?"}after=${last}`;
     const conn = new AbortController();
     current = conn;
-    // Let go if it has not started answering by the deadline, or once it has, if it goes quiet.
     let quiet = setTimeout(() => conn.abort(), outside.deadline);
     try {
       const res = await outside.fetch(url, {
@@ -366,7 +277,6 @@ export function listen(
       if (!res.ok || !res.body) return "again";
       tries = 0;
       const reader = res.body.getReader();
-      // Let go, the read on its way ends at once.
       conn.signal.addEventListener("abort", () => void reader.cancel().catch(() => undefined), { once: true });
       const decoder = new TextDecoder();
       const held = { rest: "" };
@@ -379,7 +289,6 @@ export function listen(
         take(decoder.decode(value, { stream: true }), held);
       }
     } catch {
-      // No answer, or the connection dropped or went quiet: open it again from where it got to.
       return "again";
     } finally {
       clearTimeout(quiet);

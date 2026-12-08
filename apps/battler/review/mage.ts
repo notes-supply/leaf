@@ -1,12 +1,6 @@
-/**
- * The mage's skin the review's banner member wears (`standin.ts`), drawn by code: pictures stay out
- * of the repository. Like gaz's own today: teal hair, a crimson cloak and hood with purple trim, a
- * gold collar, a dark robe, brown boots.
- */
 import { bitmap } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-/** A mage's colours, as painted and not the palette's: teal hair, a crimson cloak and hood trimmed purple, a gold collar, a dark robe, brown boots. */
 const INKS = {
   T: "#109e85",
   t: "#0a584a",
@@ -44,7 +38,6 @@ const SIDE = ["RRRR", "RRRR", "RRRR", "RRRR", "RRRR", "RRRR", "RRRR", "RRRR", "R
 const ARM = ["RRRR", "RRRR", "RRRR", "RRRR", "RRRR", "RRRR", "RRRR", "RRRR", "rRRr", "VVVV", "KKKK", "kKKk"];
 const LEG = ["RnnR", "RnnR", "RnnR", "RnnR", "VnnV", "nnnn", "nnnn", "NNNN", "NNNN", "BBBB", "BBBB", "NNNN"];
 
-/** A whole skin sheet laid out as a real one is: the head's faces, the body's, an arm and a leg. */
 export function mageSheet(): HTMLCanvasElement {
   const { c, g } = makeCanvas(64, 64);
   const put = (rows: readonly string[], x: number, y: number, mirrored = false): void => {

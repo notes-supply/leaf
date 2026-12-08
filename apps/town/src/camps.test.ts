@@ -28,10 +28,8 @@ const ALL = [
   camp("Pipwick", 4, 9),
 ];
 const names = (list: readonly Camp[]): string[] => list.map((c) => c.name);
-/** Nobody at any camp. */
 const NOBODY: ReadonlyMap<string, number> = new Map();
 
-/** A like of the member's camp as their stream sends it (`eventJsonText`): the event, its details in `data`. */
 const event = (by: unknown) => ({ id: 9, type: "camp_liked", created_at: "x", data: { by } });
 
 let world: Standin | null = null;
@@ -68,10 +66,8 @@ describe("the signpost's camps", () => {
   test("hold the order they were put in while somebody reads them, whoever comes and goes; a camp new to the list goes last", () => {
     const opened = inOrder(ALL, "here", new Map([["wrenly", 2]])).map((c) => c.id);
     expect(names(heldOrder(opened, ALL))).toEqual(["Wrenly", "Mossback", "Pipwick", "sootpaw", "Embertoe"]);
-    // Three come to Embertoe's and Wrenly's empties while the list is open: the rows stay where they were.
     expect(inOrder(ALL, "here", new Map([["embertoe", 3]]))[0]?.name).toBe("Embertoe");
     expect(names(heldOrder(opened, ALL))).toEqual(["Wrenly", "Mossback", "Pipwick", "sootpaw", "Embertoe"]);
-    // Leaf lists a new camp, and no longer lists Mossback's.
     const later = [...ALL.filter((c) => c.id !== "mossback"), camp("Fennel", 9, 9)];
     expect(names(heldOrder(opened, later))).toEqual(["Wrenly", "Pipwick", "sootpaw", "Embertoe", "Fennel"]);
   });
@@ -84,15 +80,12 @@ describe("the signpost's camps", () => {
   });
 
   test("go on to the next in the order chosen, never the member's own, and round from the last to the first", () => {
-    // The member is Mossback.
     expect(nextAfter(ALL, "liked", "pipwick", "mossback", NOBODY)?.name).toBe("sootpaw");
     expect(nextAfter(ALL, "liked", "embertoe", "mossback", NOBODY)?.name).toBe("Pipwick");
     expect(nextAfter(ALL, "set", "sootpaw", "mossback", NOBODY)?.name).toBe("Wrenly");
     expect(nextAfter(ALL, "set", "pipwick", "mossback", NOBODY)?.name).toBe("Embertoe");
     expect(nextAfter(ALL, "here", "sootpaw", "mossback", new Map([["sootpaw", 2]]))?.name).toBe("Pipwick");
-    // A camp no longer listed goes to the first.
     expect(nextAfter(ALL, "liked", "gone", "mossback", NOBODY)?.name).toBe("Pipwick");
-    // Nowhere else to go.
     expect(nextAfter([camp("Wrenly", 0, 0), camp("Mossback", 0, 0)], "liked", "wrenly", "mossback", NOBODY)).toBeNull();
   });
 
@@ -112,7 +105,6 @@ describe("the signpost's camps", () => {
   });
 
   test("keep a like Leaf answered over a list it was asked for before the like, and the list's word on the rest", async () => {
-    // A camp the page has not listed yet (opened by its link), liked while the first list is on its way.
     const before = { camps: [{ id: "cy", name: "Cy", guest: true, set_out: 7, likes: 1, liked: false }] };
     const list = Promise.withResolvers<Reply>();
     world = standin({
@@ -124,7 +116,6 @@ describe("the signpost's camps", () => {
     list.resolve({ status: 200, body: before });
     await listed;
     expect(camps()).toEqual([{ id: "cy", name: "Cy", guest: true, setOut: 7, likes: 2, liked: true }]);
-    // A list asked for after the like is Leaf's word again.
     world.done();
     world = standin({ "GET /v1/game/camps": { status: 200, body: before } });
     await fetchCamps();

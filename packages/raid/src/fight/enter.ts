@@ -1,25 +1,16 @@
 import { abilityNumber, specOf, type Stars, starScale, type UnitKind } from "../content/figures.ts";
-/**
- * Coming into a fight: a figure sitting down (`enter`), one summoned in the middle of it (`summon`),
- * and one getting back up (`getUp`): from Second Wind, from Graid (in its true form; `effects.ts`) or
- * from Seqwawa's No GG Left Behind. Each writes down what it did as an event.
- */
 import type { ItemId } from "../content/items.ts";
 import { FIGHT } from "../content/rooms.ts";
 import { CELLS, distance, type Side, within } from "../hex.ts";
 import { emit } from "./clock.ts";
 import type { Fight, Form, RiseWhy, Unit } from "./types.ts";
 
-/** The free hex nearest a hex, within a few steps; the hex itself if it is free. -1 if there is none. */
 export function freeNear(f: Fight, cell: number, steps = 3): number {
   if (f.taken[cell] === -1) return cell;
   for (const c of within(cell, steps)) if (f.taken[c] === -1) return c;
   return -1;
 }
 
-// ---------- sitting down ----------
-
-/** What a new figure in a fight starts from; everything not given starts plain (`PLAIN`). */
 export interface Start {
   side: Side;
   kind: UnitKind;
@@ -29,14 +20,12 @@ export interface Start {
   summoned: boolean;
   owner: number;
   items: readonly ItemId[];
-  /** What its stars, level and party's might multiply its health and attack by. */
   grown: number;
   maxHp: number;
   attack: number;
   speed: number;
   power: number;
 }
-/** How every figure starts a fight, whoever it is: up, nothing on it, nothing from traits or items, nothing done yet. */
 const PLAIN = {
   alive: true,
   shield: 0,
@@ -127,7 +116,6 @@ const PLAIN = {
   castAt: -1,
 } as const satisfies Partial<Unit>;
 
-/** Puts a figure on the board. Whoever calls this has made sure the hex is free. */
 export function enter(f: Fight, s: Start): Unit {
   const spec = specOf(f.cat, s.kind);
   const maxHp = Math.max(1, Math.round(s.maxHp));
@@ -160,7 +148,6 @@ export function enter(f: Fight, s: Start): Unit {
     manaFull: spec.mana[1],
     rooted: spec.rooted === true,
     steady: spec.steady === true,
-    // Only the brambles have a number for it.
     thorns: (abilityNumber(f.cat, s.kind, "thorns", s.stars) * s.power) / 100,
   };
   f.units.push(u);
@@ -168,10 +155,6 @@ export function enter(f: Fight, s: Start): Unit {
   f.standing[s.side]++;
   return u;
 }
-/**
- * Brings a new figure into the fight on a free hex, with its kind's own numbers for its stars
- * unless others are given. It finds its feet for a moment before it does anything.
- */
 export function summon(
   f: Fight,
   kind: UnitKind,
@@ -200,7 +183,6 @@ export function summon(
     power: 100 * might,
   });
   u.busyUntil = f.tick + FIGHT.cast;
-  // What a Grooter figure summons cracks as it does.
   if (by) {
     u.crack = by.crack;
     u.crackMost = by.crackMost;
@@ -209,13 +191,6 @@ export function summon(
   return u;
 }
 
-// ---------- getting back up ----------
-
-/**
- * Where a figure that is down gets back up: its own hex if it is free, else the nearest free open hex
- * anywhere on the board, of two as near the one `freeNear` would take (so it gets up where it fell or
- * right beside it, never sent home); -1 when the board has none.
- */
 export function standOn(f: Fight, u: Unit): number {
   if (f.taken[u.cell] === -1) return u.cell;
   for (let d = 1; d < CELLS; d++) {
@@ -230,10 +205,6 @@ export function standOn(f: Fight, u: Unit): number {
   return -1;
 }
 
-/**
- * The last of a side to fall for good, if it fell within `window` steps and has somewhere to stand
- * (`standOn`): the one Seqwawa's No GG Left Behind stands back up. Never one that was summoned.
- */
 export function lastFallen(f: Fight, side: Side, window: number): Unit | undefined {
   const last = f.units
     .filter((o) => o.side === side && !o.summoned && o.fellAt >= 0)
@@ -241,17 +212,10 @@ export function lastFallen(f: Fight, side: Side, window: number): Unit | undefin
   return last && f.tick - last.fellAt <= window && standOn(f, last) >= 0 ? last : undefined;
 }
 
-/**
- * Gets a figure back up with some health, in a form, shaken free of what was on it (burning, stunned,
- * slowed, taunted). One still up (Second Wind, as it would fall) stays where it is; one that is down
- * comes back on its hex, or the nearest free open hex anywhere on the board (`standOn`), and finds
- * its feet for a moment. False, and nothing done, when there is nowhere free for it to stand.
- */
 export function getUp(f: Fight, u: Unit, hp: number, why: RiseWhy, form: Form = u.form): boolean {
   const cell = u.alive ? u.cell : standOn(f, u);
   if (cell < 0) return false;
   if (!u.alive) {
-    // One that was down for good counts as standing again; one down for a moment never stopped.
     if (u.fellAt >= 0) f.standing[u.side]++;
     u.alive = true;
     u.cell = cell;

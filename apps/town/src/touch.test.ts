@@ -18,10 +18,8 @@ const me = makeActor(who("Tester"), null, 0, 0, true);
 const friend = makeActor(who("Wrenly"), null, 200, 200);
 const other = makeActor(who("Pipwick"), null, 206, 206);
 const ground = makeGround(40, 30, () => 0);
-// The counter is solid: walking on into it, the member stays at it.
 ground.fill(11, 9, 13, 11, 1);
 let used: string[] = [];
-/** A way out at the east edge, with ground beyond it that is the way out too. */
 const out: Door = {
   id: "out",
   name: "Out",
@@ -32,7 +30,6 @@ const out: Door = {
   box: { x: 285, y: 105, w: 30, h: 30 },
   use: () => used.push("out"),
 };
-/** A game behind a counter: using it opens its card, walking on into it goes in. */
 const game: Door = {
   id: "game",
   name: "Game",
@@ -63,7 +60,6 @@ const touch = makeTouch({
   },
 });
 
-/** Time passing, with the member steered that way or left to walk. */
 function run(seconds: number, dx = 0, dy = 0): void {
   const steer: Steer | null = dx === 0 && dy === 0 ? null : { dx, dy, toward: null };
   for (let t = 0; t < seconds; t += 1 / 30) {
@@ -71,7 +67,6 @@ function run(seconds: number, dx = 0, dy = 0): void {
     touch.step(1 / 30, steer);
   }
 }
-/** The member standing at a door with its prompt up, written where `draw.ts` would write it. */
 function at(d: Door): void {
   me.x = d.stand.x;
   me.y = d.stand.y;
@@ -117,7 +112,6 @@ describe("what a touch means", () => {
     expect(used).toEqual(["ring"]);
     run(3);
     expect(used).toEqual(["ring", "card"]);
-    // Standing at it, the same touch uses it at once.
     touch.tap(92, 75, false);
     expect(used).toEqual(["ring", "card", "ring", "card"]);
   });
@@ -127,10 +121,8 @@ describe("what a touch means", () => {
     run(0.2, 0, 1);
     run(0.2, 1, 0);
     expect(used).toEqual([]);
-    // On past the stand and out over the door's own ground, it is still walking into it.
     run(0.4, 1, 0);
     expect(used).toEqual(["out"]);
-    // A game's door goes further than its prompt: in, not its card.
     at(game);
     run(0.4, 0.3, -1);
     expect(used).toEqual(["out", "in"]);
@@ -165,7 +157,6 @@ describe("what a touch means", () => {
   });
 
   test("of two figures a touch is on, it means the one whose middle is nearest, in front or behind", () => {
-    // Pipwick stands in front of Wrenly and 6 across; both touches are on both of them.
     touch.tap(201, 188, false);
     touch.tap(205, 198, false);
     expect(used).toEqual(["hello Wrenly", "hello Pipwick"]);
@@ -189,7 +180,6 @@ describe("what a touch means", () => {
   });
 });
 
-/** How long somebody keeps hopping once nothing more is asked of them, in seconds. */
 const hopsOn = (a: typeof me): number => {
   let t = 0;
   while ((a.hop > 0 || a.hops > 0) && t < 60) {

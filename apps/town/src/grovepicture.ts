@@ -1,15 +1,3 @@
-/**
- * The Grove's picture: its frame on the window, the pictures made from the stage and the prizes,
- * and the banner, the tell, a reveal and the end picture, each drawn for a moment of the ceremony
- * alone (`paint`), from nothing kept between frames; and the words and buttons over it put where
- * that moment puts them. `grovescene.ts` says what is on show and when, and sends and keeps
- * everything; nothing here does.
- *
- * It is composed for a frame of 640 by 360 art pixels (360 by 640 in an upright window), which is
- * shown as large as the window allows (`fit`) and stands in the middle of the window's foot; the
- * stage and whatever crosses the whole picture are drawn on from the frame to the window's edges.
- */
-
 import { beatAt } from "@sequoia-leaf/figures/sprites.ts";
 import { CORAL, CREAM, EARTH, GOLD, GREEN, INK, LEAF, SKY, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { ell, rgb } from "@sequoia-leaf/kit/pix.ts";
@@ -25,16 +13,11 @@ import type { makeGroveUi } from "./groveui.ts";
 import { GROVE, RARITY_NAMES, type Reveal, seedsOf, setHeadliner, type Showing, type Timeline } from "./pulls.ts";
 import type { Sprites } from "./sprites.ts";
 
-// ---------------------------------------------------------------- what a ceremony shows
-
-/** The ceremony's three weights, one for each tier: by day, by lantern-light at dusk, under an aurora at night. */
 export type Finish = "leaf" | "lantern" | "aurora";
 export const FINISH = { filler: "leaf", mid: "lantern", top: "aurora" } as const;
 export const RANK: Record<Finish, number> = { leaf: 0, lantern: 1, aurora: 2 };
 export const STARS: Record<Finish, number> = { leaf: 1, lantern: 2, aurora: 3 };
-/** An aurora's reveal begins with half a second of black. */
 export const BLACK = 0.5;
-/** How long the build and the tell take, before the first reveal. */
 export const TELL = 2.6;
 
 export interface Trio {
@@ -43,45 +26,34 @@ export interface Trio {
   l: string;
 }
 
-/** One prize of a ceremony: what Leaf drew, what the reveal says of it, and what is drawn. */
 export interface Shown {
   readonly note: PullsNote;
   readonly says: Reveal;
   readonly finish: Finish;
-  /** Its rarity's colour, with a darker and a lighter one beside it. */
   readonly tones: Trio;
-  /** Its picture, a pixel to each of its own; a headliner has their walking figure too. */
   readonly pic: HTMLCanvasElement;
   readonly body: Body | null;
 }
 
-/** A ceremony: the prizes in the order Leaf drew them, and when each beat falls. */
 export interface Show extends Timeline {
   readonly list: readonly Shown[];
   readonly best: Finish;
-  /** The rarest of them, which stands at the front of the end picture. */
   readonly rarest: number;
 }
 
-/** The name's letters land one a frame from 0.30 of a reveal; then the stars, then the tags. */
 export const LETTER = 1 / 60;
 const nameDoneAt = (p: Shown): number => 0.3 + p.says.name.length * LETTER;
 export const starAt = (p: Shown, j: number): number => Math.max(nameDoneAt(p) + 0.06, 0.55) + j * 0.08;
 export const tagAt = (p: Shown): number => starAt(p, STARS[p.finish] - 1) + 0.09;
-/** In the tell, when each light sets off from the path, and when it flares in its colour. */
 export const lightStart = (i: number): number => 1.04 + i * 0.03;
 export const flareAt = (i: number): number => 1.9 + i * 0.035;
-/** In the end picture, when each prize hops in, by its turn; then the line, then the buttons. */
 export const arriveAt = (slot: number): number => slot * 0.11;
 export const HOP = 0.22;
 export const END_LINE = 1.3;
 const END_BUTTONS = 1.45;
 
-/** The order the prizes arrive in the end picture: as drawn, the rarest last. */
 export const arrivalOrder = (show: Show): number[] =>
   [...show.list.keys()].filter((k) => k !== show.rarest).concat([show.rarest]);
-
-// ---------------------------------------------------------------- colours and easing
 
 const AUR: Trio[] = [
   { d: GREEN[2], m: GREEN[4], l: LEAF },
@@ -100,9 +72,7 @@ export const tonesOf = (colour: string): Trio => ({
   m: colour,
   l: mixed(colour, CREAM, 0.5),
 });
-/** A prize's light: its rarity's colour, and for a top prize the aurora's, turning. */
 const lit = (p: Shown, t = 0, k = 0): Trio => (p.finish === "aurora" ? auroraAt(t, k) : p.tones);
-/** Whether dark letters or light ones read on a colour. */
 const dark = (colour: string): boolean => {
   const [r, g, b] = rgb(colour);
   return 0.3 * r + 0.55 * g + 0.15 * b > 140;
@@ -115,8 +85,6 @@ const outBack = (x: number, s = 1.70158): number => 1 + (s + 1) * (x - 1) ** 3 +
 const inBack = (x: number, s = 1.70158): number => (s + 1) * x * x * x - s * x * x;
 const r = Math.round;
 
-// ---------------------------------------------------------------- pictures
-
 function memo(cache: Map<string, HTMLCanvasElement>, id: string, make: () => HTMLCanvasElement): HTMLCanvasElement {
   let c = cache.get(id);
   if (!c) {
@@ -126,40 +94,31 @@ function memo(cache: Map<string, HTMLCanvasElement>, id: string, make: () => HTM
   return c;
 }
 
-/** The largest of these sizes at which a picture fits a box. */
 const fitting = (src: HTMLCanvasElement, w: number, h: number, sizes: readonly number[]): number =>
   sizes.find((k) => src.width * k <= w && src.height * k <= h) ?? sizes.at(-1) ?? 1;
 
-/** Where a picture is drawn to stand with its feet at (x, y), `up` pixels off the ground: a figure's frame has two rows under its feet. */
 const footed = (p: Shown, spr: HTMLCanvasElement, k: number, x: number, y: number, up = 0): [number, number] => [
   r(x - spr.width / 2),
   r(y - spr.height + (p.body ? 2 * k : 0) - up),
 ];
-/** The town's hop: up and down again `times` over, five of a figure's pixels high. */
 const hopOf = (t: number, k: number, times = 1, each = 0.26): number =>
   t >= 0 && t < each * times ? Math.abs(Math.sin((t / each) * Math.PI)) * 5 * k : 0;
 
-/** Where one aurora colour gives way to the next, the columns of the two are shuffled together. */
 const seam = (x: number): number => (hash(x >> 1, 7, 3) - 0.5) * 0.2;
-/** How large a prize stands in a reveal and in the end picture: a person, or a figure of the raid, each kind at one size. */
 const revealSize = (p: Shown): number => (p.body ? 10 : 7);
 const endSize = (p: Shown): number => (p.body ? 6 : 3);
-/** How rare a prize is, among the rarities. */
 export const worth = (p: Shown): number => RARITY_NAMES.indexOf(p.note.rarity);
 
-/** Which part of a ceremony a moment is in, and how far into it. */
 type Part = { kind: "tell" } | { kind: "reveal"; i: number; u: number } | { kind: "end"; v: number };
 function partAt(s: Show, at: number): Part {
   if (at < s.tell) return { kind: "tell" };
   for (const [i, p] of s.list.entries()) {
-    // One prize alone stays on show: its reveal is the end picture.
     if (at < (s.starts[i + 1] ?? s.end) || s.list.length === 1)
       return { kind: "reveal", i, u: at - (s.starts[i] ?? 0) - (p.finish === "aurora" ? BLACK : 0) };
   }
   return { kind: "end", v: at - s.end };
 }
 
-/** What the picture asks of the Grove: a banner's person, the pool on show, and the banner on show. */
 export interface GroveOn {
   person(banner: string): { readonly id: string; readonly body: Body } | null;
   pool(): string;
@@ -169,24 +128,18 @@ export interface GroveOn {
 export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<typeof makeGroveUi>, grove: GroveOn) {
   const canvas = ui.canvas;
   const screen2d = must(canvas.getContext("2d"), "2d context");
-  /** The picture, a pixel to an art pixel, drawn in the frame's places: (0, 0) is the frame's corner. */
   const { c: whole, g } = makeCanvas(1, 1, true);
   const fx = makeCanvas(1, 1, true);
 
-  /** The frame, and whether it is the upright one. */
   let W = 640;
   let H = 360;
   let TALL = false;
-  /** CSS pixels to an art pixel. */
   let SCALE = 2;
-  /** The window's left, top and right edges in the frame's art pixels; the frame's foot is the window's. */
   let X0 = 0;
   let Y0 = 0;
   let X1 = 640;
-  /** The stage for this frame and this much round it, built when it is first drawn. */
   let built: Backdrop | null = null;
   const scene = (): Backdrop => (built ??= buildStage(sprites, W / 2, H / 2, TALL ? 90 : 86, -X0 / 2, -Y0 / 2));
-  /** What the town's canvas shows under this one: nothing. */
   const under = makeCanvas(1, 1);
 
   function resize(w: number, h: number): void {
@@ -197,21 +150,15 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     fit();
   }
 
-  /**
-   * The frame as large as the window allows, in the middle of the window's foot, and the picture on
-   * from it to the window's edges. An upright window takes the upright frame, which is the larger there.
-   */
   function fit(): void {
     const dpr = devicePixelRatio || 1;
     const was = `${W} ${X0} ${Y0}`;
     TALL = innerHeight > innerWidth;
     W = TALL ? 360 : 640;
     H = TALL ? 640 : 360;
-    // Device pixels to an art pixel: a fraction if it must be, and within a hundredth over a whole number, that number.
     let px = Math.min(innerWidth / W, innerHeight / H) * dpr;
     if (px - Math.floor(px) < Math.floor(px) / 100) px = Math.floor(px);
     SCALE = px / dpr;
-    // The frame stands on a device pixel; the picture goes on round it in scene pixels, two art pixels each.
     const left = Math.round(((innerWidth - W * SCALE) / 2) * dpr) / dpr;
     const top = Math.ceil((innerHeight - H * SCALE) * dpr) / dpr;
     X0 = -2 * Math.ceil(Math.max(left, innerWidth - left - W * SCALE) / SCALE / 2);
@@ -226,10 +173,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     whole.height = H - Y0;
     g.imageSmoothingEnabled = false;
     g.translate(-X0, -Y0);
-    // An art pixel is seldom a whole number of device pixels, and enlarged to one by the browser
-    // some rows would be fatter than others. So the picture is shown enlarged by the next whole
-    // number up, and the browser brings that down smoothly: every art pixel is as wide as the next.
-    // At a whole number the browser enlarges it evenly by itself, and it is shown as it is.
     const plain = Number.isInteger(px);
     const up = plain ? 1 : Math.ceil(px);
     canvas.width = whole.width * up;
@@ -245,22 +188,14 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     ui.fit(W, H, SCALE, TALL, left, top);
   }
 
-  // ---------------------------------------------------------------- pictures
-
-  /** Pictures made from the stage, kept; and pictures made for what is on show, let go with it. */
   const keptCache = new Map<string, HTMLCanvasElement>();
   const shownCache = new Map<string, HTMLCanvasElement>();
-  /**
-   * A prize's own picture, a pixel to each of its own: the headliner's walking figure, or a figure of
-   * the raid as the camp shows it, in the first or the second of its two standing pictures.
-   */
   function picture(prize: string, beat: 0 | 1 = 0): HTMLCanvasElement {
     const [kind, id = ""] = prize.split(":");
     if (kind === "headliner" && !setHeadliner(id)) return grove.person(id)?.body.frames[0]?.[0] ?? art.parcel.c;
     return pictureOf(art, figureThing(setHeadliner(id) ?? id), 0, beat)?.c ?? art.parcel.c;
   }
 
-  /** A picture `k` art pixels to each of its own. */
   function sized(src: HTMLCanvasElement, id: string, k: number): HTMLCanvasElement {
     return memo(shownCache, `s${id}/${k}`, () => {
       const { c, g: cg } = makeCanvas(src.width * k, src.height * k);
@@ -279,7 +214,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     });
   }
 
-  /** A picture grown by `rad` pixels all round, in one colour: an edge to draw behind it. */
   function grown(src: HTMLCanvasElement, id: string, colour: string, rad: number): HTMLCanvasElement {
     return memo(shownCache, `g${id}${colour}${rad}`, () => {
       const s = tinted(src, id, colour);
@@ -292,7 +226,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
   }
 
   const edgeCache = new Map<string, [number, number, number][]>();
-  /** Points just outside a picture's outline, with which way is out (-1 left, 1 right). */
   function edgePoints(s: HTMLCanvasElement, id: string): [number, number, number][] {
     let pts = edgeCache.get(id);
     if (pts) return pts;
@@ -309,7 +242,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     return pts;
   }
 
-  /** The stage in one light, darkened by `k` so that what stands on it stands out. */
   function dimmed(light: Light, k: number): HTMLCanvasElement {
     return memo(keptCache, `dim${light}${k}`, () => {
       const src = scene().pic[light];
@@ -322,7 +254,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     });
   }
 
-  /** Night over the stage, a step at a time: a quarter of its pixels, a checker, three quarters, all. */
   function nightStep(step: number): HTMLCanvasElement {
     return memo(keptCache, `night${step}`, () => {
       const src = scene().pic.night;
@@ -336,26 +267,18 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     });
   }
 
-  /**
-   * A prize's picture as it stands at a size: a person facing `dir` in a pose of their walk, or a
-   * figure of the raid in the first of its two standing pictures or (`pose` 1) the second.
-   */
   function standing(p: Shown, k: number, dir = 0, pose = 0): { spr: HTMLCanvasElement; id: string } {
     const id = `${p.note.prize}${p.body ? dir : ""}${pose}`;
     const src = p.body?.frames[dir]?.[pose] ?? picture(p.note.prize, pose === 1 ? 1 : 0);
     return { spr: sized(src, id, k), id: `${id}/${k}` };
   }
-  // ---------------------------------------------------------------- drawing helpers
 
   function R(x: number, y: number, w: number, h: number, c: string, cx: Ctx = g): void {
     cx.fillStyle = c;
     cx.fillRect(r(x), r(y), r(w), r(h));
   }
-  /** A picture as large as the whole picture (the stage in a light, or the offscreen picture), laid over it. */
   const lay = (c: HTMLCanvasElement): void => g.drawImage(c, X0, Y0);
-  /** One colour over the whole picture. */
   const flood = (c: string): void => R(X0, Y0, X1 - X0, H - Y0, c);
-  /** The offscreen picture, emptied, to be drawn in as the picture is. */
   function blank(): Ctx {
     fx.c.width = whole.width;
     fx.c.height = whole.height;
@@ -367,7 +290,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
   const ellipse = (cx: number, cy: number, rx: number, ry: number, c: string): void =>
     ell(g, r(cx), r(cy), r(rx), Math.max(1, r(ry)), c);
 
-  /** A ring lying on the ground: an ellipse `ratio` as tall as wide, `w` pixels thick across the ground. */
   function groundRing(cx: number, cy: number, rx: number, ratio: number, w: number, c: string): void {
     g.fillStyle = c;
     cx = r(cx);
@@ -386,7 +308,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     }
   }
 
-  /** Soft light in banded rings, added to what is under it. */
   function glow(cx: number, cy: number, rad: number, c: string, a: number): void {
     if (a <= 0) return;
     g.save();
@@ -402,14 +323,9 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     if (shadow) write(g, s, x + px, y + px, { px, colour: shadow, shadow: false });
     return write(g, s, x, y, { px, colour, shadow: false });
   }
-  /** The largest of these letter sizes at which a line is no wider than `most`. */
   const letters = (s: string, most: number, sizes: readonly number[]): number =>
     sizes.find((px) => widthOf(g, s, px) <= most) ?? sizes.at(-1) ?? 1;
 
-  /**
-   * A name at the largest letters at which it fits a line no wider than `most`, or two lines no
-   * taller together than `tall`, broken at the space that leaves the shorter longest line.
-   */
   function nameLines(name: string, most: number, tall: number): { px: number; rows: string[] } {
     const words = name.split(" ");
     const breaks = words.slice(1).map((_w, k) => [words.slice(0, k + 1).join(" "), words.slice(k + 1).join(" ")]);
@@ -422,7 +338,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     return { px: 2, rows: [name] };
   }
 
-  /** A four-point sparkle: size 1 a dot, 2 a plus, 3 and up a long plus. */
   function sparkle(x: number, y: number, size: number, c: string, core: string = CREAM): void {
     x = r(x);
     y = r(y);
@@ -470,9 +385,7 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     });
   }
 
-  /** A tag's words, its plate, the plate's light top, and its letters. */
   type Tag = readonly [string, string, string, string];
-  /** A small tag: a plate with an ink edge, a light top and a word in the pixel font, whose tails (g, y) clear the foot's edge. */
   const chipWidth = (text: string, px = 2): number => widthOf(g, text, px) + 5 * px;
   function chip(text: string, x: number, y: number, bg: string, top: string, fg: string, px = 2): number {
     const w = chipWidth(text, px);
@@ -485,10 +398,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     return w;
   }
 
-  /**
-   * Aurora curtains, two pixels to a column: a bright hem along a slow wave, light above it, then rays
-   * that thin out upward in a checker. Only columns left of `front` are drawn (with a ragged edge).
-   */
   function curtains(
     c: Ctx,
     t: number,
@@ -505,7 +414,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
       const hem = r(
         base + Math.sin(n * 5.2 + t * 0.7 + seed) * amp + Math.sin(n * 14 - t * 1.5 + seed * 2) * amp * 0.35,
       );
-      // rays: narrow streaks that drift along the curtain, under a broad swell
       const swell = 0.7 + 0.3 * Math.sin(n * 9 + t * 0.9 + seed);
       const streak = vnoise(x / 7 - t * 3, seed * 7, 11);
       const L = r(len * swell * (0.3 + 0.7 * streak));
@@ -516,13 +424,11 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
       R(x, hem - 9 - solid, 2, solid, k.d, c);
       c.fillStyle = k.d;
       for (let yy = hem - 10 - solid; yy > hem - 9 - L; yy--) if ((yy + (x >> 1)) % 2 === 0) c.fillRect(x, yy, 2, 1);
-      // the hem's light spills a little below it in a checker
       c.fillStyle = k.m;
       for (let yy = hem; yy < hem + 4; yy++) if ((yy + (x >> 1)) % 2 === 0) c.fillRect(x, yy, 2, 1);
     }
   }
 
-  /** Draw into the offscreen picture with `draw`, keep only what lands on `mask`, lay it on. */
   function throughMask(draw: (c: Ctx) => void, mask: HTMLCanvasElement): void {
     const c = blank();
     draw(c);
@@ -531,14 +437,10 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     lay(fx.c);
   }
 
-  // ---------------------------------------------------------------- the banner and the tell
-
   const LIGHT_RISE = 0.3;
-  /** The aurora's two curtains: the near one's hem, sway and length, then the far one's hem and length. */
   const auroraShape = (): [number, number, number, number, number] =>
     TALL ? [330, 14, 190, 200, 56] : [150, 12, 104, 86, 34];
 
-  /** The posts' lanterns: a slow pulse in four steps, each a little out of time with the other. */
   function lanternGlow(ti: number, k: number, size = 20): void {
     if (k <= 0) return;
     scene().lanterns.forEach(([x, y], i) => {
@@ -557,7 +459,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     }
   }
 
-  /** The plum ground the words stand on, on an upright screen: its top edge steps up to the right. */
   function lowerThird(base: number): void {
     for (let x = Math.floor(X0 / 12) * 12; x < X1; x += 12) {
       const top = base - Math.floor(x / 24) * 3;
@@ -566,15 +467,12 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     }
     R(X0, Math.max(base, H - 32), X1 - X0, 32, SKY[0]);
   }
-  /** How far the banner has dropped out of the picture, `at` seconds into a pull: a little lift first. */
   const dropped = (at: number): number => r(inBack(at / 0.4, 1.4) * (H - Y0));
 
-  /** Where the banner's plum ground begins on an upright screen, and where its name is written. */
   const THIRD = 372;
   const NAME_AT = (): { x: number; y: number; most: number } =>
     TALL ? { x: W / 2, y: THIRD + 2, most: W - 24 } : { x: W - 16, y: 92, most: 256 };
 
-  /** The banner's own ground for its words: a slanted plum field at the right, or the lower third; and the pool's name on it. */
   function bannerField(sink: number): void {
     if (TALL) lowerThird(THIRD + sink);
     else
@@ -591,7 +489,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     say(name, x, at.y + sink + (4 - px) * 5, px, CREAM, INK);
   }
 
-  /** What stands in the clearing on the banner: its headliner, hopping now and then, or the always-open pool's three top figures. `sink` drops them out of the picture. */
   function faces(ti: number, sink: number): void {
     const feet = (TALL ? THIRD - 18 : 344) + sink;
     const cx = TALL ? 118 : 110;
@@ -623,7 +520,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     const st = scene();
     lay(st.pic.day);
     lanternGlow(ti, 1);
-    // a few motes drift up from each lantern
     for (let k = 0; k < 8; k++) {
       const [lx, ly] = st.lanterns[k % st.lanterns.length] ?? [0, 0];
       const ph = mod(ti / (2.4 + hash(k, 1, 5) * 1.6) + hash(k, 2, 5), 1);
@@ -640,20 +536,17 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     bannerField(0);
   }
 
-  /** The aurora's three colours drifting by in turn, for a column. */
   const drifting =
     (t: number, speed: number, layer: number) =>
     (x: number): Trio =>
       AUR[mod(Math.floor((x / W) * 1.3 - t * speed + layer + seam(x)), 3)] ?? auroraAt(0);
 
-  /** The best finish's colour in the sky, for a column: for a top prize, green, blue and rose drift by in turn. */
   function tellColour(s: Show, t: number, layer: number): (x: number) => Trio {
     if (s.best === "aurora") return drifting(t, 0.9, layer);
     const c: Trio = s.best === "leaf" ? { d: GREEN[2], m: GREEN[4], l: LEAF } : { d: GOLD[0], m: GOLD[1], l: GOLD[3] };
     return () => c;
   }
 
-  /** The aurora over the stage's sky, as far across as `front`: two curtains, and their light along the tops of the trees. */
   function aurora(t: number, col: (layer: number) => (x: number) => Trio, front: number): void {
     const st = scene();
     const [hem, amp, len, hem2, len2] = auroraShape();
@@ -670,11 +563,9 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
   }
 
   function drawTell(s: Show, t: number): void {
-    const tt = Math.min(t, 2.4); // hold the last 0.2 s; only an aurora goes on moving
+    const tt = Math.min(t, 2.4);
     const ta = s.best === "aurora" ? t : tt;
     const st = scene();
-    // 0.0–0.4: night comes down over the stage in four dithered steps, the lanterns going out, and
-    // whoever is on the banner and its words drop away together
     if (tt < 0.4) {
       const step = Math.floor(tt / 0.1);
       const sink = dropped(tt);
@@ -688,12 +579,10 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     lay(st.pic.night);
     stars(ta);
 
-    // 1.6–2.6: the aurora unrolls left to right across the sky, in the colour of the best finish
     if (t >= 1.6)
       aurora(ta, (layer) => tellColour(s, ta, layer), X0 + inOutSine(clamp01((t - 1.6) / 0.6)) * (X1 - X0 + 40));
 
     const [lx, ly] = st.root;
-    // 0.4–1.0: a glint gathers at the top of the screen, then one bright drop falls to the path
     const top = Y0 + 3;
     if (tt < 1.0) {
       if (tt < 0.6) {
@@ -713,7 +602,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
         R(lx, y - 4, 2, 7, CREAM);
       }
     }
-    // 1.0: it lands; a flash, a splash, and rings of light run out along the ground
     if (tt >= 1.0) {
       const u = tt - 1.0;
       if (u < 0.1) {
@@ -735,7 +623,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
         groundRing(lx, ly, rx, 0.15, 2 + k * 7, k < 0.25 ? CREAM : c0);
         g.restore();
       };
-      // the light shows the clearing as it was by day, in a pool that runs out and fades
       if (u < 0.8) {
         const k = outCubic(Math.min(1, u / 0.5));
         const rx = 16 + k * W * 0.6;
@@ -758,16 +645,13 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
       }
       ring(0, TALL ? 230 : 320, GOLD[2]);
       ring(0.1, TALL ? 150 : 210, GOLD[1]);
-      // the path keeps a little light
       glow(lx, ly, 14, GOLD[0], 0.16);
       R(lx - 2, ly, 6, 2, GOLD[2]);
     }
-    // 1.04–1.6: a small light for each pull rises up among the trees; 1.9 on: each flares in its prize's colour
     s.list.forEach((p, i) => {
       const s0 = lightStart(i);
       if (tt < s0) return;
       const k = clamp01((tt - s0) / LIGHT_RISE);
-      // One pull's light goes to the middle of the trees.
       const [pxw, pyw] = st.perches[s.list.length === 1 ? 5 : i] ?? [lx, ly - 100];
       const e = outCubic(k);
       const sway = Math.sin(k * Math.PI * 2 + i * 1.7) * 12 * (1 - k);
@@ -796,15 +680,11 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     });
   }
 
-  // ---------------------------------------------------------------- a reveal
-
-  /** Where the prize stands and where its name is written (`nameX` null: centred), and how wide a line of it and how tall two lines may be. */
   const placeOf = (): { cx: number; feet: number; nameX: number | null; nameY: number; most: number; tall: number } =>
     TALL
       ? { cx: 180, feet: 390, nameX: null, nameY: 424, most: 336, tall: 70 }
       : { cx: 172, feet: 340, nameX: 318, nameY: 84, most: 306, tall: 115 };
 
-  /** The stage in the finish's own light: day for a leaf, lantern-lit dusk, a night under the aurora. */
   function backdrop(f: Finish, u: number): void {
     if (f === "leaf") return lay(dimmed("day", 0.35));
     if (f === "lantern") {
@@ -816,10 +696,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     aurora(u + 3, (layer) => drifting(u, 1.1, layer), X1 + 60);
   }
 
-  /**
-   * One of the two bands behind a reveal: a slanted strip, moved in from the lower left by `off`
-   * (0..1). With `shade`, the stage to the right of the band is darkened by that much, so words there read.
-   */
   function band(cx: number, cy: number, slope: number, half: number, colour: string, off: number, shade = 0): void {
     const d = off * (X1 - X0 - Y0 + 260);
     for (let y = Y0; y < H; y++) {
@@ -835,7 +711,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     }
   }
 
-  /** A square for each pull along the foot of the picture: the one on show picked out, those shown in their colours. */
   function drawPips(s: Show, cur: number, revealedCur: boolean): void {
     const n = s.list.length;
     if (n < 2) return;
@@ -863,15 +738,14 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     const p = must(s.list[i], "a prize");
     const f = p.finish;
     flood(INK);
-    if (u < 0) return; // an aurora's half second of black, one note held
+    if (u < 0) return;
 
     const pl = placeOf();
     backdrop(f, u);
 
-    // 0.00–0.15: the two bands sweep in from the lower left: a wide one in the finish's colour, a narrow one in the rarity's
     const slope = TALL ? -0.62 : 0.62;
     const bcy = TALL ? 230 : H / 2;
-    const snap = u >= 0.35 && u < 0.35 + 2 / 60; // the bands flash as the prize snaps to colour
+    const snap = u >= 0.35 && u < 0.35 + 2 / 60;
     const wide = f === "leaf" ? GREEN[2] : f === "lantern" ? CORAL : SKY[2];
     band(pl.cx - 8, bcy, slope, TALL ? 82 : 76, snap ? lit(p, u).l : wide, 1 - outCubic(clamp01(u / 0.12)));
     band(
@@ -884,13 +758,10 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
       TALL ? 0 : f === "aurora" ? 0.15 : 0.5,
     );
 
-    // the lanterns burn on this side of the shade
     if (f === "lantern") lanternGlow(u, 1, 22);
-    // the lower third on a phone: a plum ground for the name
     if (TALL) lowerThird(410);
 
     const isLit = u >= 0.35;
-    // warm motes rise behind a lantern
     if (f === "lantern")
       for (let k = 0; k < 46; k++) {
         const h1 = hash(k, i, 1);
@@ -904,27 +775,21 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
         R(x, y, size, size, h3 > 0.66 ? GOLD[3] : h3 > 0.33 ? GOLD[2] : GOLD[1]);
       }
 
-    // 0.10–0.35: it comes in from the left as a flat shape in its rarity's colour (a person walks,
-    // as the town's people walk); 0.35: it is in its own colours, a person turned to face us, and
-    // hops (twice for an aurora); from then a figure of the raid breathes as it does on the raid's table
     if (u >= 0.1) {
       const K = revealSize(p);
       const half = (p.body ? 12 : p.pic.width) * K * 0.5;
       const k = clamp01((u - 0.1) / 0.23);
       const from = X0 - half - 20;
       const x = isLit ? pl.cx : r(lerp(from, pl.cx, outCubic(k)));
-      // a step of the walk for every five of its own pixels walked, as in the town
       const step = WALK[Math.floor((x - from) / K / 5) % 4] ?? 0;
       const pose = p.body ? (isLit ? 0 : step) : isLit ? beatAt(u - 0.35) : 0;
       const { spr, id } = standing(p, K, isLit ? 0 : 2, pose);
-      // a person the ceremony waits at goes on hopping now and then, as they do on the banner
       const again = p.body ? hopOf(mod(u - 0.35, 4) - 3, 10) : 0;
       const up = isLit ? Math.max(again, hopOf(u - 0.35, 10, f === "aurora" ? 2 : 1)) : 0;
       const [sx, sy] = footed(p, spr, K, x, pl.feet, up);
       ellipse(x, pl.feet - 2, half * 0.84, 5, INK);
       if (!isLit) {
         const col = lit(p, u * 1.5).l;
-        // speed lines trail the shape while it is fast
         const speed = 3 * (1 - k) ** 2;
         if (speed > 0.25)
           for (let n = 0; n < 7; n++) {
@@ -937,7 +802,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
         const frame = Math.floor((u - 0.35) * 60);
         if (frame < 3) g.drawImage(grown(spr, id, "#ffffff", 3 - frame), sx - (3 - frame), sy - (3 - frame));
         g.drawImage(spr, sx, sy);
-        // an aurora sparkles round its outline
         if (f === "aurora") {
           const pts = edgePoints(spr, id);
           for (let n = 0; n < 34; n++) {
@@ -951,7 +815,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
       }
     }
 
-    // 0.30 on: the name is stamped a letter a frame; then its rarity and the stars, what it is for, and the tags
     const { name, rarity } = p.says;
     const { px: PX, rows: lines } = nameLines(name, pl.most, pl.tall);
     const left = (w: number): number => (pl.nameX === null ? r(W / 2 - w / 2) : pl.nameX);
@@ -959,14 +822,12 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     const landing = stamped > 0 && u - (0.3 + (stamped - 1) * LETTER) < LETTER;
     lines.forEach((line, n) => {
       const shown = Math.min(line.length, stamped);
-      // the space a name was broken at is stamped too, and takes its frame
       stamped -= line.length + 1;
       if (shown <= 0) return;
       const nx = left(widthOf(g, line, PX));
       const jolt = landing && stamped < 0 ? 1 : 0;
       const ny = pl.nameY + n * PX * 11 + jolt;
       say(line.slice(0, shown), nx, ny, PX, CREAM, f === "aurora" ? auroraAt(u * 1.25).d : SKY[2]);
-      // the newest letter lands white for its frame
       if (jolt)
         write(g, line.charAt(shown - 1), nx + widthOf(g, line.slice(0, shown - 1), PX), ny, {
           px: PX,
@@ -1008,7 +869,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
           R(sx + Math.cos(ang) * d, sy + Math.sin(ang) * d, τ < 0.12 ? 2 : 1, τ < 0.12 ? 2 : 1, k % 2 ? sc.l : CREAM);
         }
     }
-    // the tags, a beat apart: whether it is new, and the Seeds it gave. How a banner's 50/50 fell is not said.
     const ta = tagAt(p);
     const tags: Tag[][] = [
       [p.says.owned ? [p.says.have, SKY[1], SKY[3], WATER[3]] : [p.says.have, GOLD[1], GOLD[3], INK]],
@@ -1026,15 +886,11 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     drawPips(s, i, isLit);
   }
 
-  // ---------------------------------------------------------------- the end picture
-
   interface Spot {
     x: number;
     feet: number;
-    /** The name goes over it: the row in front hides its foot. */
     above?: true;
   }
-  /** Where each prize of ten stands, by its pull: two rows (three on an upright screen), the rarest in the middle of the front one. */
   function spots(s: Show): Spot[] {
     const rows: readonly (readonly [number, readonly number[], boolean])[] = TALL
       ? [
@@ -1047,7 +903,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
           [302, [136, 241, 346, 451, 556], false],
         ];
     const all = rows.flatMap(([feet, xs, above]) => xs.map((x): Spot => (above ? { x, feet, above } : { x, feet })));
-    // The rarest takes the middle of the front row, a step nearer; the rest fill the others in the order they were drawn.
     const front = TALL ? 8 : 7;
     const [best] = all.splice(front, 1);
     const out: Spot[] = [];
@@ -1060,7 +915,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
 
   function drawEnd(s: Show, v: number): void {
     backdrop(s.best, v);
-    // the fire is just this side of the picture: its light on the ground, flickering, and its sparks
     const flick = Math.floor(v * 8) % 3;
     g.save();
     g.globalCompositeOperation = "lighter";
@@ -1081,7 +935,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     const at = must(sp[s.rarest], "its spot");
     const rc = lit(rare, v);
     const rareLand = arriveAt(order.indexOf(s.rarest)) + HOP * 0.5;
-    // a soft glow behind the rarest, and a pool of its light on the ground
     if (v >= rareLand - 0.05) {
       const k = Math.min(1, (v - rareLand + 0.05) / 0.15);
       const pulse = Math.floor((0.5 + 0.5 * Math.sin(v * 2.2)) * 2.99);
@@ -1109,7 +962,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
       }
     }
 
-    // back to front, so nearer prizes stand in front
     const drawOrder = [...s.list.keys()].toSorted((a, b) => (sp[a]?.feet ?? 0) - (sp[b]?.feet ?? 0));
     let shaded = false;
     for (const k of drawOrder) {
@@ -1119,10 +971,8 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
       const τ = v - arriveAt(order.indexOf(k));
       if (τ < 0) continue;
       const isRare = k === s.rarest;
-      // a small hop: up and down again
       const q = clamp01(τ / HOP);
       const dy = τ < HOP ? r((isRare ? 16 : 9) * 4 * q * (1 - q)) : 0;
-      // on a wide screen the row behind stands in a little shade, so the row in front reads
       if (!TALL && spot.feet > 250 && !shaded) {
         shaded = true;
         g.save();
@@ -1130,7 +980,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
         flood(INK);
         g.restore();
       }
-      // the rarest goes on hopping, pleased; a figure of the raid breathes, each out of step with the next
       const size = endSize(p);
       const { spr, id } = standing(p, size, 0, p.body ? 0 : beatAt(v, k / 3));
       const glad = isRare && τ >= HOP ? hopOf(mod(τ - HOP, 1.6) - 1.0, 6, 2) : 0;
@@ -1141,7 +990,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
         if (isRare && τ >= HOP && τ < HOP + 0.06) g.drawImage(grown(spr, id, CREAM, 2), x - 2, y - 2);
         g.drawImage(spr, x, y);
       }
-      // dust where it lands
       if (τ >= HOP && τ < HOP + 0.18) {
         const d = (τ - HOP) / 0.18;
         for (const side of [-1, 1])
@@ -1149,7 +997,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
       }
     }
 
-    // then, at the top, the Seeds the ten gave
     if (v >= END_LINE) {
       const text = seedsOf(s.list.map((p) => p.note));
       const drop = v - END_LINE < 0.08 ? -4 + r(((v - END_LINE) / 0.08) * 4) : 0;
@@ -1157,7 +1004,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     }
   }
 
-  /** Draws the whole picture: the banner, `idle` seconds on, or the ceremony on show at `t` (and `stood` seconds stood at a wait). */
   function paint(show: Show | null, t: number, stood: number, idle: number): void {
     if (!show) drawBanner(idle);
     else {
@@ -1170,12 +1016,10 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     layout(show, t, stood);
   }
 
-  /** The words and buttons over the picture, where the time puts them. */
   function layout(show: Show | null, t: number, stood: number): void {
     const s = show;
     const many = s !== null && s.list.length > 1;
     const v = s ? t - s.end : -1;
-    // The names in the end picture are the page's own words, so they stay readable on a phone.
     ui.names.hidden = !many || v < 0;
     if (s && many && v >= 0) {
       const sp = spots(s);
@@ -1191,7 +1035,6 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
         tag.classList.toggle("above", spot.above === true);
       });
     }
-    // 0.0–0.4 of a pull: the banner's interface drops away downward, a little lift first
     const dropping = s !== null && s.tell > 0 && t < 0.4;
     ui.banner.hidden = s !== null && !dropping;
     ui.banner.style.transform = dropping ? `translateY(${dropped(t) * SCALE}px)` : "";
@@ -1204,13 +1047,11 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
   }
 
   return {
-    /** What the town's canvas shows under the Grove's: nothing. */
     under,
     resize,
     fit,
     picture,
     paint,
-    /** Lets go of the pictures made for what was on show: a new ceremony, or a new face. */
     forget(): void {
       shownCache.clear();
       edgeCache.clear();

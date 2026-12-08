@@ -1,22 +1,3 @@
-/**
- * Who is on the stump: the carved figures a member can buy at the stall, the forest's trouble and
- * its three bosses (`trouble.ts`), and the few that only ever turn up by being summoned (`summons.ts`). Words and numbers only;
- * what an ability does on the board is in `fight/abilities.ts`, keyed by the same name as its owner
- * here.
- *
- * The figures here are the twenty-eight the raid opened with and the first banner's member, as the
- * base release brought them (`releases/base.ts`); later releases bring more and change these in
- * their patches (`releases/`), and `FIGURE_IDS` names every one any release brings everyone. A
- * figure is read from a catalogue (`catalog.ts`), as its era has it.
- *
- * Every number is for one star. Two stars multiply health and attack by `STAR[1]`, three by
- * `STAR[2]`; an ability's own numbers are written out for each star. In an ability's sentence,
- * `{name}` is filled from its numbers.
- *
- * Every ability is said twice: `text` is the sentence in the guild's voice that the almanac shows,
- * and `short` is what a card on the table shows: effects and numbers only, in at most two short
- * fragments.
- */
 import type { Catalog, Figure } from "./catalog.ts";
 import { MEMBER_IDS, type MemberId, MEMBERS } from "./members.ts";
 import { opened } from "./patch.ts";
@@ -24,22 +5,17 @@ import { isSummonId, type SummonId, SUMMONS } from "./summons.ts";
 import type { CallingId, KinId, TraitId } from "./traits.ts";
 import { isTroubleId, TROUBLE, type TroubleId } from "./trouble.ts";
 
-/** What health and attack are multiplied by at one, two and three stars. */
 export const STAR = [1, 1.8, 3.24] as const;
 export type Stars = 1 | 2 | 3;
-/** What health and attack are multiplied by at a number of stars. */
 export const starScale = (stars: Stars): number => (stars === 1 ? STAR[0] : stars === 2 ? STAR[1] : STAR[2]);
 
-/** How an ability lies on the board, so a screen knows what to draw. */
 export type Shape = "bolt" | "line" | "cone" | "ring" | "leap" | "ally" | "self" | "summon" | "chain" | "always";
 
 export interface AbilitySpec {
   readonly name: string;
   readonly shape: Shape;
   readonly text: string;
-  /** The same in a few words for a card: `Shield {shield} for {lasts}s.` */
   readonly short: string;
-  /** The numbers in the sentence, for one, two and three stars. */
   readonly n: Readonly<Record<string, readonly [number, number, number]>>;
 }
 
@@ -47,19 +23,14 @@ export interface UnitSpec {
   readonly name: string;
   readonly hp: number;
   readonly attack: number;
-  /** Attacks a second. */
   readonly speed: number;
-  /** Reach, in hexes. */
   readonly range: number;
   readonly armour: number;
   readonly ward: number;
-  /** Mana it starts a fight with, and how much fills the bar. A bar of 0 never fills: the ability is always on. */
   readonly mana: readonly [start: number, full: number];
   readonly ability: AbilitySpec | null;
   readonly quip: string;
-  /** Stays on the hex it was put on, and cannot be pushed off it. */
   readonly rooted?: boolean;
-  /** Too big to push about: stuns last half as long and nothing knocks it back. */
   readonly steady?: boolean;
 }
 
@@ -70,15 +41,12 @@ export const TIERS = [1, 2, 3, 4, 5] as const;
 export type Tier = (typeof TIERS)[number];
 
 export interface FigureSpec extends UnitSpec {
-  /** What it costs at the stall. */
   readonly tier: Tier;
   readonly kin: KinId;
   readonly calling: CallingId;
-  /** A third trait, for a few of the dearest. */
   readonly extra: readonly TraitId[];
 }
 
-/** Groot Night's and Penguin Month's, each in the order its release brought them. */
 const NIGHT_IDS = ["peep", "crab31", "munch", "clutch", "crab8"] as const;
 const PENGUIN_IDS = ["dibs", "jet", "larp", "flurry", "pomp", "yule"] as const;
 const TREE_IDS = ["vi", "flop", "bhlue", "ace", "unc", "leetanns"] as const;
@@ -116,13 +84,10 @@ export const FIGURE_IDS = [
   ...PENGUIN_IDS,
   ...TREE_IDS,
 ] as const;
-/** A figure a member can field: one of everyone's, or a banner's member (`members.ts`). */
 export type FigureId = (typeof FIGURE_IDS)[number] | MemberId;
 
-/** The figures the base release brought, as it brought them: read only by its patch (`releases/base.ts`). */
 export const BASE_FIGURES: Readonly<Partial<Record<FigureId, FigureSpec>>> = {
   ...MEMBERS,
-  // ---------- one acorn ----------
   emberkit: {
     name: "Flint",
     tier: 1,
@@ -278,7 +243,6 @@ export const BASE_FIGURES: Readonly<Partial<Record<FigureId, FigureSpec>>> = {
     quip: "Nobody has seen what is in the barrow.",
   },
 
-  // ---------- two acorns ----------
   kettle: {
     name: "Brew",
     tier: 2,
@@ -434,7 +398,6 @@ export const BASE_FIGURES: Readonly<Partial<Record<FigureId, FigureSpec>>> = {
     quip: "Keeps the lantern lit. Will not say for whom.",
   },
 
-  // ---------- three acorns ----------
   leafling: {
     name: "Bud",
     tier: 3,
@@ -569,7 +532,6 @@ export const BASE_FIGURES: Readonly<Partial<Record<FigureId, FigureSpec>>> = {
     quip: "A plaster in each claw. Applies them sideways.",
   },
 
-  // ---------- four acorns ----------
   badger: {
     name: "Grudge",
     tier: 4,
@@ -681,7 +643,6 @@ export const BASE_FIGURES: Readonly<Partial<Record<FigureId, FigureSpec>>> = {
     quip: "It is good for you. Do not ask what is in it.",
   },
 
-  // ---------- five acorns ----------
   greg: {
     name: "Greg",
     tier: 5,
@@ -750,31 +711,24 @@ export const BASE_FIGURES: Readonly<Partial<Record<FigureId, FigureSpec>>> = {
   },
 };
 
-// ---------- everyone ----------
-
 export type UnitKind = FigureId | SummonId | TroubleId;
 const EVERY_FIGURE: ReadonlySet<string> = new Set([...FIGURE_IDS, ...MEMBER_IDS]);
-/** Whether stored data names a figure: one any release has, open or not (`everyFigure`). */
+// Whether stored data names a figure: one any release has, open or not (`everyFigure`).
 export const isFigureId = (v: unknown): v is FigureId => typeof v === "string" && EVERY_FIGURE.has(v);
 export const isUnitKind = (v: unknown): v is UnitKind => isFigureId(v) || isSummonId(v) || isTroubleId(v);
 export const isStars = (v: unknown): v is Stars => v === 1 || v === 2 || v === 3;
 
-/** A figure as a catalogue has it. */
 export const figureIn = (cat: Catalog, id: FigureId): Figure => opened(cat.figures, id, cat.era);
-/** The numbers and words for anyone who can stand on the board: a figure as the catalogue has it. */
 export const specOf = (cat: Catalog, kind: UnitKind): UnitSpec =>
   isFigureId(kind) ? figureIn(cat, kind) : isSummonId(kind) ? SUMMONS[kind] : TROUBLE[kind];
 
-/** A figure's traits: its kin, its calling, and a third if it has one. */
 export const traitsOf = (cat: Catalog, kind: FigureId): readonly TraitId[] => {
   const f = figureIn(cat, kind);
   return [f.kin, f.calling, ...f.extra];
 };
-/** One of an ability's numbers at a number of stars; 0 if it has no such number. */
 export function abilityNumber(cat: Catalog, kind: UnitKind, name: string, stars: Stars): number {
   return specOf(cat, kind).ability?.n[name]?.[stars - 1] ?? 0;
 }
-/** An ability's sentence (`text`) or card words (`short`) at a number of stars, its `{name}` gaps filled with its numbers. */
 function filled(cat: Catalog, kind: UnitKind, words: "text" | "short", stars: Stars): string {
   const ability = specOf(cat, kind).ability;
   return (ability?.[words] ?? "").replaceAll(/\{(\w+)\}/g, (whole: string, key: string) => {
@@ -782,7 +736,5 @@ function filled(cat: Catalog, kind: UnitKind, words: "text" | "short", stars: St
     return v === undefined ? whole : String(v);
   });
 }
-/** What an ability does at a number of stars, in a sentence. */
 export const abilityText = (cat: Catalog, kind: UnitKind, stars: Stars): string => filled(cat, kind, "text", stars);
-/** What an ability does at a number of stars, in a few words for a card. */
 export const abilityShort = (cat: Catalog, kind: UnitKind, stars: Stars): string => filled(cat, kind, "short", stars);

@@ -1,16 +1,3 @@
-/**
- * An ability that lands later, between going off and landing, in its owner's colours
- * (`livery.ts`): the table goes dark but for a pool of light round whoever it is for; a seal is
- * stamped on the ground round that pool, its studs lighting one after another until it lands, each
- * sending a spark in at them; a ball grows between its owner's hands, held at the hip; and gold
- * corners close round them. As it lands the dark is gone at once, its owner pushes both hands out
- * at them and a beam runs from the hands to them for a moment, and embers fly. What hangs over
- * them lies on the ground, or is no wider than the corners, so the one caught is never out of
- * sight; only the beam crosses them, for as long as it lasts.
- *
- * When it lands is `hung.ts`'s to say, counted from the step it went off. Whoever it is for falling
- * first takes the corners with them; the seal stays, and it still lands where they stood.
- */
 import { framesOf } from "@sequoia-leaf/figures/sprites.ts";
 import { CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
@@ -27,38 +14,29 @@ import { V } from "./stage.ts";
 
 interface Spell {
   readonly fight: Fight;
-  /** Whose it is and whoever it is for, by their numbers in the fight. */
   readonly by: number;
   readonly to: number;
   readonly hung: Hung;
   readonly livery: Livery;
-  /** Where whoever it is for stands (their feet), kept when they fall, and how tall they are. */
   spot: Pt;
   readonly tall: number;
-  /** How many of the seal's studs are lit. */
   lit: number;
-  /** Whoever it was for fell before it landed: nothing hangs over them any more. */
   free: boolean;
-  /** It has landed: only the seal is left, going out. */
   done: boolean;
-  /** What happens as it lands. */
   readonly land: () => void;
 }
 const spells: Spell[] = [];
 
 const UP = -Math.PI / 2;
-/** How large the ball between its owner's hands grows (its radius in pixels), and the steps its beam lasts. */
+// In pixels.
 const BALL = 3;
 const BEAM = 5;
-/** The seal: half its width and its height, how many studs, and the steps it stays after landing. */
 const SEAL = { rx: 27, ry: 19 } as const;
 const STUDS = 12;
 const STAYS = 14;
-/** How dark the table goes round a seal while it hangs, and the steps that takes. */
 const HUSH = 0.42;
 const FALLS = 3;
 
-/** Hangs an ability that went off at step `at` over whoever it is for (`to`), to land `ticks` steps on. */
 export function hang(
   kind: UnitKind,
   who: { readonly by: number; readonly to: number },
@@ -78,13 +56,11 @@ export function hang(
   burst(spot.x, spot.y - FOOT, 10, [livery.spark[1], livery.core[1]], { speed: 60, grav: 0, ttl: 0.25, above: false });
 }
 
-/** Where a stud of a seal is, from the seal's middle: the first at the top, the rest clockwise. */
 const studAt = (i: number, grown: number): Pt => {
   const a = UP + (i / STUDS) * Math.PI * 2;
   return { x: Math.round(Math.cos(a) * SEAL.rx * grown), y: Math.round(Math.sin(a) * SEAL.ry * grown) };
 };
 
-/** What is seen as it lands where whoever it was for stands, or stood: the ground thrown up in embers of its owner's colours. */
 function strikes(s: Spell): void {
   const { main, trim } = s.livery;
   const { x, y } = s.spot;
@@ -98,7 +74,6 @@ function strikes(s: Spell): void {
   });
 }
 
-/** Whoever it is for is followed while they stand, and the seal's studs light, each sending a spark in along the ground at them. */
 function tighten(s: Spell, c: number): void {
   const a = FV.actors[s.to];
   if (a) s.spot = { x: a.x, y: a.y };
@@ -116,7 +91,6 @@ function tighten(s: Spell, c: number): void {
   }
 }
 
-/** One that hangs, at the clock `c`: tightened while whoever it is for is under it, let go of when they are not, and landed when it is due. */
 function step(s: Spell, c: number, fate: "hangs" | "lands"): void {
   const a = FV.actors[s.to];
   const under = !s.free && stillCaught(s.hung, a?.fallAt ?? -1, c);
@@ -129,7 +103,6 @@ function step(s: Spell, c: number, fate: "hangs" | "lands"): void {
   s.land();
 }
 
-/** Lands what is due, lets go of whoever fell from under theirs, and forgets what will never land or has gone out. */
 export function stepSpells(c: number): void {
   for (const s of spells.splice(0)) {
     const fate = s.fight === fightNow() ? fateOf(s.hung, c, s.fight) : "never";
@@ -144,7 +117,6 @@ export function stepSpells(c: number): void {
   }
 }
 
-/** Half of a ring lying flat, a pixel thick: the half nearer us (`near` 1) or the far half (-1). */
 function arc(g: Ctx, x: number, y: number, rx: number, ry: number, near: 1 | -1, col: string): void {
   const n = Math.max(8, Math.round(rx * 2.5));
   for (let i = 0; i <= n; i++) {
@@ -153,7 +125,6 @@ function arc(g: Ctx, x: number, y: number, rx: number, ry: number, near: 1 | -1,
   }
 }
 
-/** A seal on the ground: stamped down larger than it settles, its studs lit so far; after landing only its ring, going out. */
 function seal(g: Ctx, s: Spell, c: number): void {
   const since = c - s.hung.at;
   const grown = since < 1 ? 1.3 : since < 2 ? 1.12 : 1;
@@ -176,21 +147,14 @@ function seal(g: Ctx, s: Spell, c: number): void {
   g.globalAlpha = 1;
 }
 
-/**
- * The table dark all round a pool of light lying on it, `rx` and `ry` round the screen point `x`,
- * `y`, the dark `k` of the way in (0 none, 1 as dark as a big moment goes). Drawn under everyone
- * standing on it, so nobody is darkened.
- */
 export function dimRound(g: Ctx, x: number, y: number, rx: number, ry: number, k: number): void {
   dimRounds(g, [{ x, y }], rx, ry, k);
 }
-/** The same round several pools at once, each `rx` and `ry` round its screen point: the places somebody is called to. */
 export function dimRounds(g: Ctx, pools: readonly Pt[], rx: number, ry: number, k: number): void {
   if (k <= 0 || pools.length === 0) return;
   g.fillStyle = INK;
   g.globalAlpha = HUSH * clamp(k, 0, 1);
   for (let y = 0; y < V.h; y++) {
-    // The row lit where any pool crosses it; dark everywhere else on it.
     const lit = pools
       .filter((p) => Math.abs(y - p.y) <= ry)
       .map((p) => {
@@ -208,17 +172,14 @@ export function dimRounds(g: Ctx, pools: readonly Pt[], rx: number, ry: number, 
   g.globalAlpha = 1;
 }
 
-/** The table goes dark all round a seal while it hangs, a row at a time, and is as it was the moment it lands. */
 function hush(g: Ctx, s: Spell, c: number): void {
   const x = Math.round(V.bx + s.spot.x);
   const y = Math.round(V.by + s.spot.y) - FOOT;
   dimRound(g, x, y, SEAL.rx, SEAL.ry, (c - s.hung.at) / FALLS);
 }
 
-/** Whether a seal hangs over the table now, dark round it: the one dark at a time, which others leave be. */
 export const hushing = (): boolean => spells.some((s) => s.fight === fightNow() && !s.done);
 
-/** The seals, on the ground under everyone standing on it, and the dark round the first of them. */
 export function drawSeals(g: Ctx): void {
   const c = clockNow();
   const live = spells.filter((s) => s.fight === fightNow());
@@ -227,7 +188,6 @@ export function drawSeals(g: Ctx): void {
   for (const s of live) seal(g, s, c);
 }
 
-/** A round spot of a colour, `r` pixels out from the pixel at its middle. */
 function disc(g: Ctx, x: number, y: number, r: number, col: string): void {
   if (r < 0) return;
   for (let dy = -r; dy <= r; dy++) {
@@ -236,7 +196,6 @@ function disc(g: Ctx, x: number, y: number, r: number, col: string): void {
   }
 }
 
-/** A ball of its owner's colours, edged dark and brightest in the middle, `r` pixels out. */
 function orb(g: Ctx, l: Livery, x: number, y: number, r: number, hot: boolean): void {
   disc(g, x, y, r + 1, INK);
   disc(g, x, y, r, l.main[0]);
@@ -245,14 +204,12 @@ function orb(g: Ctx, l: Livery, x: number, y: number, r: number, hot: boolean): 
   if (hot) R(g, x, y, 1, 1, CREAM);
 }
 
-/** Where its owner's leading hand is at the clock `c` (`both`: halfway between their hands), on the screen; null once they have fallen. */
 function handsOf(s: Spell, c: number, both: boolean): Pt | null {
   const owner = FV.actors[s.by];
   const hands = owner && c < owner.fallAt ? handAt(owner, c, s.fight.tick, both) : null;
   return hands && { x: Math.round(V.bx + hands.x), y: Math.round(V.by + hands.y) };
 }
 
-/** The ball growing between its owner's hands while it hangs, flickering as it comes, with sparks wheeling in to it. */
 function ball(g: Ctx, s: Spell, c: number): void {
   const at = handsOf(s, c, true);
   if (!at) return;
@@ -267,10 +224,6 @@ function ball(g: Ctx, s: Spell, c: number): void {
   }
 }
 
-/**
- * As it lands: a beam from just past its owner's leading hand to where whoever it was for stands
- * (or stood), white-hot and widest at first, so that the hands pushing it are seen at its foot.
- */
 function beam(g: Ctx, s: Spell, c: number): void {
   const since = c - s.hung.lands;
   const hand = since >= 0 && since < BEAM ? handsOf(s, c, false) : null;
@@ -300,12 +253,10 @@ function beam(g: Ctx, s: Spell, c: number): void {
   orb(g, s.livery, to.x, to.y, w + 2, true);
 }
 
-/** The corners marking whoever is caught: they close in, then stay, blinking as it comes. */
 function corners(g: Ctx, s: Spell, c: number): void {
   if (s.hung.lands - c < 6 && Math.floor(c) % 2 === 0) return;
   goldCorners(g, Math.round(V.bx + s.spot.x), Math.round(V.by + s.spot.y), c - s.hung.at);
 }
-/** Gold corners round somebody standing with their feet at the screen point `x`, `y`, closing in over the first steps `since` they were marked. */
 export function goldCorners(g: Ctx, x: number, y: number, since: number): void {
   const out = Math.max(0, 4 - Math.floor(since)) * 2;
   for (const sx of [-1, 1] as const)
@@ -321,7 +272,6 @@ export function goldCorners(g: Ctx, x: number, y: number, since: number): void {
     }
 }
 
-/** What is drawn over everyone standing on the table: each ball and the corners round whoever is caught, and each beam as it lands. */
 export function drawSpells(g: Ctx): void {
   const c = clockNow();
   for (const s of spells) {

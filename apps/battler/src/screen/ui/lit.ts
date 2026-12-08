@@ -1,12 +1,3 @@
-/**
- * Traits you can click, on the page. A trait's chip (in the strip, or on a figure's card) is a link
- * to the trait's card (the kit's `card.ts`): pointing at it lights its figures, and pinning its
- * card (a click or a tap) keeps them lit until the card is put away. The cards say which thing is
- * pointed at and which is pinned; this file turns that into which trait is lit.
- *
- * Which trait is lit is kept in `light.ts`; the table draws its figures from there, and this file
- * marks the chips and the stall's offers.
- */
 import { close, deck, watch } from "@sequoia-leaf/kit/card.ts";
 import { replay } from "@sequoia-leaf/kit/dom.ts";
 import { type TraitId, traitsOf } from "@sequoia-leaf/raid";
@@ -17,10 +8,8 @@ import { V } from "../stage.ts";
 import { catalogFor, prefsChanged, S } from "../state.ts";
 import { traitOfRef } from "./cards.ts";
 
-/** The trait the stall and the chips were last marked for, so a change can hop. */
 let painted: TraitId | null = null;
 
-/** Marks the chips and the stall's offers for the trait that is lit. */
 export function paintLight(): void {
   const lit = litTrait();
   const changed = lit !== painted;
@@ -39,7 +28,6 @@ export function paintLight(): void {
   document.body.classList.toggle("trait-lit", lit !== null);
 }
 
-/** Lets go of whatever is lit and kept: a new run, the front page. A trait's card only pointed at stays while the pointer does. */
 export function forgetLight(): void {
   forget(V.t);
   if (keptTrait()) close();
@@ -47,7 +35,6 @@ export function forgetLight(): void {
   paintLight();
 }
 
-/** The trait a pinned card keeps lit: the last one in the cards followed to, so a figure opened from a trait's card keeps it lit. */
 function keptTrait(): TraitId | null {
   const o = deck.open;
   if (!o?.pinned) return null;
@@ -58,7 +45,6 @@ function keptTrait(): TraitId | null {
   return null;
 }
 
-/** Starts listening to the cards: what is pointed at and pinned lights its trait. */
 export function openLight(): void {
   watch((pointed) => {
     const kept = keptTrait();

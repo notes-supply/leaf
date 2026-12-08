@@ -1,10 +1,3 @@
-/**
- * Drawing a frame of a place: the town, or a camp. It is drawn small, one art pixel to a pixel,
- * with dusk laid over it and the lights cut out of the dusk; then it is blown up to the screen, and
- * the words (name plates, speech, the prompt by a door) are written over it in the guild's font, a
- * whole number of screen pixels to each of the font's.
- */
-
 import { emotePicture } from "@sequoia-leaf/kit/emotes.ts";
 import { acornPicture, acornScale, FOLK_COLOUR } from "@sequoia-leaf/kit/mark.ts";
 import { CREAM, GOLD, INK, SKY } from "@sequoia-leaf/kit/palette.ts";
@@ -35,31 +28,20 @@ import { drawClipped, gpuCanvas } from "./gpu.ts";
 import { TOWN_KEYS } from "./keymap.ts";
 import { crate, type Light, type Prop, type Standing } from "./props.ts";
 
-/**
- * A place as it is drawn: its painted pieces and where each goes in the world, what stands in it,
- * who is there, and the parts of it that are its own to draw.
- */
 export interface Picture {
-  /** The sunset behind the far trees: its picture, and where its top-left corner goes. */
   sky: HTMLCanvasElement;
   skyAt: Pt;
   ground: HTMLCanvasElement;
   groundAt: Pt;
-  /** The dark ferns along the near edge, drawn over everything that walks. */
   near: HTMLCanvasElement;
   nearAt: Pt;
   props: readonly Prop[];
-  /** Whatever else stands among the people: crabs, pets, a thing in the air. */
   others(): readonly Standing[];
   people(): readonly Actor[];
   lights(): Light[];
-  /** Beyond the far trees: drawn over the sky and under the ground. */
   beyond(g: Ctx, cx: number, cy: number): void;
-  /** On the ground, under everything that stands. */
   under(g: Ctx, cx: number, cy: number): void;
-  /** Over everything that stands, before dusk falls. */
   over(g: Ctx, cx: number, cy: number): void;
-  /** After dusk has fallen: whatever gives its own light. */
   glows(g: Ctx, cx: number, cy: number, spark: HTMLCanvasElement): void;
 }
 
@@ -68,7 +50,6 @@ const buffers = {
   dusk: makeCanvas(320, 190, true),
 };
 
-/** Recreates offscreen frame buffers if lost or after a GPU context reset. */
 export function resetDrawBuffers(): void {
   const w = buffers.buf.c.width;
   const h = buffers.buf.c.height;
@@ -91,7 +72,6 @@ export function sizeBuffers(w: number, h: number): void {
   resetDuskCache();
 }
 
-/** The shadow on the ground under somebody standing at a point of the picture; smaller while they are `up` off it. */
 function shadow(g: Ctx, x: number, y: number, up: boolean): void {
   g.fillStyle = "rgba(20,10,28,0.34)";
   const lift = up ? 1 : 0;
@@ -99,7 +79,6 @@ function shadow(g: Ctx, x: number, y: number, up: boolean): void {
   g.fillRect(x - 3 + lift, y - 2, 6 - lift * 2, 4);
 }
 
-/** A thing where it stands, or where a touch has just moved it (`bumped`). */
 export function drawProp(g: Ctx, p: Prop, cx: number, cy: number): void {
   const by = bumped(p);
   const sx = Math.round(p.x) - cx + by.x;
@@ -115,7 +94,6 @@ export function drawProp(g: Ctx, p: Prop, cx: number, cy: number): void {
   p.extra?.(g, sx, sy);
 }
 
-/** One of the town's own, in the picture for what it is doing: walking, asleep, counting, pleased. */
 function drawFolk(g: Ctx, a: Actor, cx: number, cy: number): void {
   const f = a.folk;
   if (!f) return;
@@ -174,7 +152,6 @@ export function pixelRing(g: Ctx, x: number, y: number, rx: number, ry: number, 
   }
 }
 
-/** Half a ring of whole pixels, close together: the half towards the viewer (`front`), or the half away. */
 function halfRing(g: Ctx, x: number, y: number, rx: number, ry: number, col: string, front: boolean): void {
   const n = Math.ceil(rx * 10);
   g.fillStyle = col;
@@ -185,7 +162,6 @@ function halfRing(g: Ctx, x: number, y: number, rx: number, ry: number, col: str
   }
 }
 
-/** The ring round the feet of somebody chosen in "Who is about", gently pulsing, gold round cream; one half of it. */
 function foundRing(g: Ctx, cx: number, cy: number, front: boolean): void {
   const found = show.found;
   if (!found || G.t >= found.until) return;
@@ -196,7 +172,6 @@ function foundRing(g: Ctx, cx: number, cy: number, front: boolean): void {
   halfRing(g, at.x - cx, at.y - cy, r - 1, (r - 1) * 0.45, CREAM, front);
 }
 
-/** Draws pulsing gold brackets around a world box. */
 function drawBrackets(g: Ctx, r: Rect, cx: number, cy: number, arm: number): void {
   const breathe = Math.sin(G.t * 6) > 0 ? 1 : 0;
   const x0 = Math.round(r.x) - cx - 2 + breathe;
@@ -213,7 +188,6 @@ function drawBrackets(g: Ctx, r: Rect, cx: number, cy: number, arm: number): voi
   R(g, x1, y1 - arm + 1, 1, arm, GOLD[2]);
 }
 
-/** Draws the hover brackets and, while the town guide is open, its highlight brackets and arrow. */
 function drawOverlay(g: Ctx, cx: number, cy: number): void {
   if (show.guide) {
     const { box, ring } = show.guide;
@@ -236,7 +210,6 @@ function drawOverlay(g: Ctx, cx: number, cy: number): void {
   if (show.hover) drawBrackets(g, show.hover, cx, cy, 3);
 }
 
-/** A whole place as it is this moment, small. */
 export function drawPicture(pic: Picture): HTMLCanvasElement {
   const { buf, dusk } = ensureDrawBuffers();
   const g = buf.g;
@@ -334,8 +307,6 @@ export function drawPicture(pic: Picture): HTMLCanvasElement {
   return buf.c;
 }
 
-// ---------- words, in the guild's font ----------
-
 interface Box {
   x: number;
   y: number;
@@ -346,14 +317,10 @@ interface Box {
 const touching = (a: Box, b: Box, pad: number): boolean =>
   a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad;
 
-/** How far from the member somebody's name shows, in the town's pixels. */
 const NAME_REACH = 44;
-/** A sentence is broken into lines about this many font pixels wide. */
 const SAY_WIDTH = 100;
 
-/** How far each name plate has faded in, and the lines of what each person is saying. */
 const plates = new WeakMap<Actor, number>();
-/** Where above each person's head the words end this frame, on the canvas: the top of their plate, if it shows. */
 const tops = new Map<Actor, number>();
 const sayings = new WeakMap<Actor, { text: string; px: number; lines: string[] }>();
 let wordsAt = 0;
@@ -477,16 +444,13 @@ function drawPeople(ctx: Ctx, px: number, taken: readonly Box[], people: readonl
 
 export function drawWords(ctx: Ctx, px: number, people: readonly Actor[]): void {
   show.sign = null;
-  // Nothing is said in the dark between two places.
   if (G.dark > 0.5) return;
   const z = G.view.z;
   const cx = Math.round(G.cam.x);
   const cy = Math.round(G.cam.y);
   const wide = ctx.canvas.width;
 
-  // The soft prompt by a place the member is standing at. Names and speech keep clear of it.
   const pl = show.promptT > 0.02 ? show.prompt : null;
-  // With no key to use things, only what it is.
   const key = show.touch ? "Tap" : (TOWN_KEYS.name("use") ?? "");
   const sign: Box | null = pl
     ? (() => {
@@ -520,7 +484,6 @@ export function drawWords(ctx: Ctx, px: number, people: readonly Actor[]): void 
   }
   ctx.globalAlpha = 1;
 
-  // Words that rise and fade.
   for (const f of floaters) {
     const lines = wrap(ctx, f.text, wide - 12 * px, px, true);
     ctx.globalAlpha = clamp((f.ttl - f.life) / 0.4, 0, 1);
@@ -541,10 +504,6 @@ export function drawWords(ctx: Ctx, px: number, people: readonly Actor[]): void 
   }
 }
 
-/**
- * The view closing in on a point, as a round hole in the dark with hard, blocky edges. `r` is the
- * hole's radius in canvas pixels and `block` the size of one of the scene's pixels.
- */
 export function drawIris(ctx: Ctx, x: number, y: number, r: number, block: number): void {
   const wide = ctx.canvas.width;
   const tall = ctx.canvas.height;
@@ -561,7 +520,6 @@ export function drawIris(ctx: Ctx, x: number, y: number, r: number, block: numbe
     ctx.fillStyle = INK;
     ctx.fillRect(0, y0, left, block);
     ctx.fillRect(right, y0, wide - right, block);
-    // A rim, like the edge of a doorway.
     ctx.fillStyle = SKY[1];
     ctx.fillRect(left, y0, block, block);
     ctx.fillRect(right - block, y0, block, block);

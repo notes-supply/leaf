@@ -1,7 +1,3 @@
-/**
- * The card on the stand-in page (`standin.ts`), through the page's own deck: a card drawn again
- * stays where it is, the same node on the page, so it is never on the page without its place.
- */
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import {
@@ -20,7 +16,6 @@ import {
 import { el } from "./dom.ts";
 import { aPage, Part } from "./standin.ts";
 
-/** The window the card is placed in: 1280 by 800, where a finger's card is no sheet. */
 const WINDOW = { innerWidth: 1280, innerHeight: 800, matchMedia: () => ({ matches: false }) };
 
 const shown = { page: null as ReturnType<typeof aPage> | null };
@@ -34,11 +29,8 @@ afterEach(() => {
   Reflect.deleteProperty(globalThis, "window");
 });
 
-/** The words of an element and of everything it holds. */
 const words = (at: Part): string => at.textContent + at.kids.map(words).join(" ");
-/** Whether an element is a card. */
 const isCard = (at: Part): boolean => at.className.split(" ").includes("k-info");
-/** The cards on the page. */
 const cards = (body: Part): Part[] => body.kids.filter(isCard);
 
 describe("a card drawn again", () => {
@@ -47,7 +39,6 @@ describe("a card drawn again", () => {
     if (!page) throw new Error("no page");
     const said = { n: 0 };
     register("gauge", () => ({ name: "Gauge", tag: `Holds ${said.n}` }));
-    // Clicked on a canvas, beside the tile at 600, 300: pinned, and placed.
     pick("gauge:1", 600, 300, 32, 32);
     const [card] = cards(page.body);
     if (!card) throw new Error("no card");
@@ -57,7 +48,6 @@ describe("a card drawn again", () => {
     for (let i = 1; i <= 8; i++) {
       said.n = i;
       refresh();
-      // Nothing put on the page is a card without its place.
       expect(page.put.filter((p) => isCard(p.part) && p.transform === "").length).toBe(0);
       expect(cards(page.body)).toEqual([card]);
       expect(card.style.transform).toBe(place);
@@ -106,17 +96,14 @@ describe("a card drawn again", () => {
   test("as a sheet, after it passed by as a floating card, keeps no floating place on its node", () => {
     const page = shown.page;
     if (!page) throw new Error("no page");
-    // A screen where a finger's card is a sheet.
     Object.defineProperty(globalThis, "window", { value: { ...WINDOW, matchMedia: () => ({ matches: true }) } });
     register("gauge", () => ({ name: "Gauge" }));
-    // A mouse rests on a thing: its passing card, placed beside it.
     const at = { x: 600, y: 300, w: 32, h: 32 };
     const from = {};
     deck.rest("gauge:1", at, "mouse", from);
     const [card] = cards(page.body);
     if (!card) throw new Error("no card");
     expect(card.style.transform).toMatch(/^translate\(/);
-    // Then the same thing is tapped: the same card, drawn again into its node, now a sheet along an edge.
     deck.pin("gauge:1", at, "touch", from);
     expect(cards(page.body)[0]).toBe(card);
     expect(card.className.split(" ")).toContain("sheet");
@@ -127,17 +114,14 @@ describe("a card drawn again", () => {
     if (!page) throw new Error("no page");
     register("gauge", (id) => ({ name: `Gauge ${id}` }));
     pick("gauge:1", 600, 300, 32, 32);
-    /** Where the card on the page stands. */
     const place = (): number[] => {
       const [card] = cards(page.body);
       return (/translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(card?.style.transform ?? "") ?? []).slice(1).map(Number);
     };
     const [x = 0, y = 0] = place();
     expect([pinnedBeside("gauge:1"), pinnedBeside("gauge:2")]).toEqual([true, false]);
-    // The view is dragged: the thing is 200 to the left and 100 up, and the card stays beside it.
     moveCard(canvasCard, { x: 400, y: 200, w: 32, h: 32 });
     expect(place()).toEqual([x - 200, y - 100]);
-    // A thing named in the card is followed: its card stands where the first stood, and is still the first thing's.
     deck.follow("gauge:2");
     expect(place()).toEqual([x - 200, y - 100]);
     expect([pinnedBeside("gauge:1"), pinnedBeside("gauge:2")]).toEqual([true, false]);
@@ -176,7 +160,6 @@ describe("a card drawn again", () => {
     Object.defineProperty(globalThis, "window", { value: { ...WINDOW, matchMedia: () => ({ matches: true }) } });
     deck.pin("gauge:2", { x: 600, y: 300, w: 32, h: 32, keep: { ...keep, foot: true } }, "touch", canvasCard);
     expect(told.map((t) => t.sheet)).toEqual([false, true]);
-    // Beside the thing, clear of it; along the foot, across the page from its left.
     expect([told[0]?.x !== 600 || told[0]?.y !== 300, told[1]?.x]).toEqual([true, 0]);
   });
   test("kept by its game (`Keep`), moves with its thing by as much, on the side it took, across the middle; it chooses again only where it no longer fits", () => {
@@ -185,11 +168,9 @@ describe("a card drawn again", () => {
     const at: { x: number; y: number }[] = [];
     const keep = { placed: (b: { x: number; y: number }) => void at.push({ x: b.x, y: b.y }) };
     pick("gauge:1", 200, 300, 32, 32, keep);
-    // The thing carried across the middle of an 1280 wide page, 12 a frame: 60 frames.
     for (let k = 1; k <= 60; k++) moveCard(canvasCard, { x: 200 + k * 12, y: 300, w: 32, h: 32, keep });
     const offsets = new Set(at.map((p, k) => `${p.x - (200 + k * 12)},${p.y - 300}`));
     expect([at.length, offsets.size]).toEqual([61, 1]);
-    // Carried past the page's edge, it does not leave it: it chooses again.
     moveCard(canvasCard, { x: 1270, y: 300, w: 32, h: 32, keep });
     expect(at.at(-1)?.x).toBeLessThanOrEqual(1280 - 4);
   });
@@ -197,7 +178,6 @@ describe("a card drawn again", () => {
     const page = shown.page;
     if (!page) throw new Error("no page");
     register("gauge", () => ({ name: "Gauge" }));
-    // A button drawn again before its card came: what the card was for is no longer on the page.
     const gone = el("button");
     deck.pin("gauge:1", gone, "mouse", gone);
     expect(page.put.filter((p) => isCard(p.part) && p.transform === "" && p.part.isConnected).length).toBe(0);
@@ -235,15 +215,12 @@ describe("a card drawn again", () => {
     pick("gauge:1", 600, 300, 32, 32);
     const [card] = cards(page.body);
     if (!card) throw new Error("no card");
-    // Focus "Send ahead" (index 1 in the block, data-focus="out-0").
     const sendAhead = card.querySelectorAll("button").find((b) => b.getAttribute("data-focus") === "out-0");
     sendAhead?.focus();
     expect(document.activeElement?.getAttribute("data-focus")).toBe("out-0");
-    // After refresh, "out-0" moves to index 0 and "in-3" now occupies index 1: focus must stay on "out-0".
     shifted = true;
     refresh();
     expect(document.activeElement?.getAttribute("data-focus")).toBe("out-0");
-    // If a keyed button disappears on refresh, focus does not jump onto an unrelated button by index.
     const leftIn = card.querySelectorAll("button").find((b) => b.getAttribute("data-focus") === "in-3");
     leftIn?.focus();
     shifted = false;

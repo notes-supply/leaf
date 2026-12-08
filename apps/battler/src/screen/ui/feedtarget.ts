@@ -1,14 +1,3 @@
-/**
- * Feeding Greg on the page. While a figure from the bench is carried over the stall and the party
- * has a Greg, the stall's sell target splits in two: "Sell for +2" and beside it "Feed Greg +6%",
- * the number being what this figure would add, shown before it is let go (`feeding.ts`; "Greg is
- * full", with no target, when he has all he can). Let go on the second half, the figure is fed to
- * him (`feed`, shown at once as the run's planning is). The keyboard and a finger reach it as they
- * reach selling: a button on a bench figure's card.
- *
- * Fed, the figure hops into Greg and is gone, Greg gulps and his number rises over him, and what it
- * held flies back to the rack as selling sends it.
- */
 import type { Action } from "@sequoia-leaf/kit/card.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { LEAF } from "@sequoia-leaf/kit/palette.ts";
@@ -34,19 +23,13 @@ import { snd } from "../sounds.ts";
 import { boardSpot } from "../stage.ts";
 import { doNow, S } from "../state.ts";
 
-/** What the feed target is for, while a figure is carried: Greg's place and what this one would add; null for no target. */
 const SHOP: { feed: Exclude<FeedOffer, { full: true }> } = { feed: null };
 
-/** Whether the pointer at a point of the page is over the feed target, over the stall. */
 function overFeed(x: number, y: number): boolean {
   const r = document.querySelector("#sellhint .feed:not(.full)")?.getBoundingClientRect();
   return r !== undefined && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
 }
 
-/**
- * What the stall says while a figure from `from` is carried: what selling it gives, and beside it,
- * for a figure from the bench in a party with a Greg, what feeding him would.
- */
 export function fillShopHint(run: RunView, from: Spot | null): void {
   const hint = document.getElementById("sellhint");
   const piece = from ? pieceAt(run, from) : null;
@@ -69,7 +52,6 @@ export function fillShopHint(run: RunView, from: Spot | null): void {
   );
 }
 
-/** What the stall says while one of a kind from the rack is carried: what melting it gives. */
 export function fillMeltHint(item: RackItem): void {
   const hint = document.getElementById("sellhint");
   document.body.classList.remove("feed-hot");
@@ -81,19 +63,16 @@ export function fillMeltHint(item: RackItem): void {
   );
 }
 
-/** The pointer carrying a figure has moved: the feed target lights while it is over it. */
 export function aimShop(e: { clientX: number; clientY: number }, shop: boolean): void {
   document.body.classList.toggle("feed-hot", shop && SHOP.feed !== null && overFeed(e.clientX, e.clientY));
 }
 
-/** What letting a figure from `from` go over the stall does: feeds Greg on the feed target, else sells it. */
 export function shopCommand(from: Spot): RaidCommand {
   const feed = document.body.classList.contains("feed-hot") ? SHOP.feed : null;
   document.body.classList.remove("feed-hot");
   return feed ? { do: "feed", from, to: feed.to } : { do: "sell", from };
 }
 
-/** For a figure on the bench of a party with a Greg, its card's button that feeds him (as the feed target does); none for anyone else. */
 export function feedActions(run: RunView, piece: Piece): Action[] {
   const from = spotOf(run, piece.id);
   const offer = from ? feedOffer(run, from) : null;
@@ -112,7 +91,6 @@ export function feedActions(run: RunView, piece: Piece): Action[] {
   ];
 }
 
-/** Greg ate a figure from the bench: it hops into him, he gulps and his number rises, and what it held flies to the rack. */
 export function hearFed(notes: readonly RaidNote[]): void {
   for (const note of notes) {
     if (note.t !== "fed") continue;

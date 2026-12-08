@@ -1,5 +1,3 @@
-/** Place icons for the town's dock buttons and panel headers. */
-
 import { INK } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, outlined } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
@@ -48,7 +46,6 @@ const ICON_ROWS: Readonly<Record<PlaceId, readonly string[]>> = {
     "owwwwwwwwwwo",
     ".oooooooooo.",
   ],
-  // Four strokes and one across them: the old way of counting.
   tally: [
     "............",
     "..w.w.w.w.y.",
@@ -165,7 +162,6 @@ const ICON_ROWS: Readonly<Record<PlaceId, readonly string[]>> = {
 
 const icons = new Map<PlaceId, HTMLCanvasElement>();
 
-/** A place's own picture, for its dock button and the head of its panel. Each call gives a new copy. */
 export function placeIcon(name: PlaceId, pal: Readonly<Record<string, string>>): HTMLCanvasElement {
   let c = icons.get(name);
   if (!c) {

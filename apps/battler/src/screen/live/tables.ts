@@ -1,12 +1,3 @@
-/**
- * The live tables on the raid's front page, in its Versus category, as the page draws them (what
- * the card knows and asks of Leaf is `listing.ts`): the tables open to sit at (who opened each, how
- * many sat), Open a table and Sit down; once sat, the table's eight seats until it starts, with
- * Start for whoever opened it and Leave for anyone; once started, Carry on (and the strip along the
- * top, as a run in hand has); once over, how it ended. The member's record at the tables is the
- * card's board (`tablesBoard` in `modes.ts`). In a Discord call the card is the call's table alone
- * (`call/`): no list of tables, Join the table in place of Open a table, and Next table once it is over.
- */
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { LAUNCH } from "@sequoia-leaf/kit/launch.ts";
 import { outside } from "@sequoia-leaf/kit/net.ts";
@@ -25,7 +16,6 @@ import { liveLine, liveView } from "./seated.ts";
 
 export { tablesRecord } from "./listing.ts";
 
-/** A press on the card: a tap, and the thing done (what asks Leaf goes one at a time). */
 const pressed =
   (act: () => unknown): (() => void) =>
   () => {
@@ -33,10 +23,6 @@ const pressed =
     void act();
   };
 
-/**
- * When a table starts by itself, as a countdown ("Starts in 0:42") kept up by the card's tick
- * (`tickCountdowns`), not drawn again: `at` on Leaf's clock as `now` is.
- */
 function countdown(at: number, now: number): HTMLElement {
   const at0 = outside.now() + at - now;
   return el("span", "k-gold live-starts", {
@@ -44,7 +30,6 @@ function countdown(at: number, now: number): HTMLElement {
     text: `Starts in ${countdownText(at0, outside.now())}`,
   });
 }
-/** Keeps every countdown on the page up to the second. */
 export function tickCountdowns(): void {
   const now = outside.now();
   for (const node of document.querySelectorAll<HTMLElement>("[data-starts]"))
@@ -54,9 +39,6 @@ export function tickCountdowns(): void {
 const mineOf = (view: SittingView) => (view.you === null ? null : (view.seats[view.you] ?? null));
 const inCount = (view: SittingView): number => view.seats.filter((s) => s.place === null).length;
 
-// ---------- the card ----------
-
-/** The eight seats of a table not started: who sat, in order, and the rest for regulars. */
 function seatsOf(view: Extract<SittingView["stage"], { at: "open" }>, by: string): HTMLElement {
   const rows = Array.from({ length: CHAIRS }, (_, i) => {
     const m = view.sat[i];
@@ -72,7 +54,6 @@ function seatsOf(view: Extract<SittingView["stage"], { at: "open" }>, by: string
   return el("div", "k-col tight live-seats", { id: "live-seats" }, ...rows);
 }
 
-/** The tables open to sit at, each with Sit down. */
 function openList(): HTMLElement[] {
   if (T.open === null) return [el("p", "k-d k-dim", { text: "Looking for tables." })];
   if (T.open.length === 0)
@@ -112,12 +93,10 @@ function openList(): HTMLElement[] {
   ];
 }
 
-/** In a call with no table: Leaf being asked for it, or no table yet (why is said under the button). */
 const callWaits = (): HTMLElement[] => [
   el("p", "k-d", { text: T.asking ? "Finding this call's table." : "No table yet." }),
 ];
 
-/** What the card holds: the open tables (or in a call, its table), the member's table before it starts, or how it stands. */
 export function tablesBody(redraw: () => void): HTMLElement[] {
   T.redraw = redraw;
   recordIfOld();
@@ -138,7 +117,6 @@ export function tablesBody(redraw: () => void): HTMLElement[] {
 const button = (id: string, words: string, act: () => unknown, look = "", sign: HTMLElement | null = null) =>
   el("button", `k-btn ${look}`.trim(), { type: "button", id, disabled: T.asking, onclick: pressed(act) }, sign, words);
 
-/** The buttons of a table started: Carry on, and leaving it (asked first: it is going out). */
 function startedFoot(view: SittingView): HTMLElement[] {
   if (T.leaving)
     return [
@@ -170,10 +148,6 @@ function startedFoot(view: SittingView): HTMLElement[] {
   ].filter((b) => b !== null);
 }
 
-/**
- * In a call: Join the table (or Next table, once one is over), when the page follows no table, or one
- * that is not the call's (the call's would not have them); none at the call's own, or out of a call.
- */
 function callButton(view: SittingView | null): HTMLElement | null {
   const call = LAUNCH;
   if (call === null || (view !== null && view.stage.at !== "over" && atCallTable())) return null;
@@ -182,10 +156,6 @@ function callButton(view: SittingView | null): HTMLElement | null {
   return button(id, words, () => joinCall(call.instance), "", pic(glyph("swords")));
 }
 
-/**
- * The foot of a table not started: Leave, and Start for its starter; who starts it (said when it was
- * handed on), and under that when it starts by itself, or that it waits for a second member.
- */
 function openFoot(view: SittingView, stage: Extract<SittingView["stage"], { at: "open" }>) {
   const opener = view.by === T.me?.id;
   const empty = CHAIRS - stage.sat.length;
@@ -207,7 +177,6 @@ function openFoot(view: SittingView, stage: Extract<SittingView["stage"], { at: 
   return { buttons, line, under };
 }
 
-/** The card's foot: its buttons, and the line under them. */
 export function tablesFoot(): HTMLElement {
   const view = liveView();
   let buttons: (HTMLElement | null)[];
@@ -227,7 +196,6 @@ export function tablesFoot(): HTMLElement {
   return el("div", "mode-foot", {}, el("div", "k-row", {}, ...shown), el("p", "k-d", { text: T.why ?? line }), under);
 }
 
-/** The strip along the top for the member's live table, started and not over, as a run in hand has one. */
 export function liveStrip(): HTMLElement | null {
   const view = liveView();
   const mine = view ? mineOf(view) : null;
@@ -236,7 +204,6 @@ export function liveStrip(): HTMLElement | null {
     "div",
     "k-card lit run",
     {},
-    // One line, as the runs' strips above it are: its name and where it stands, beside Carry on.
     el(
       "div",
       "what k-grow",
@@ -250,7 +217,6 @@ export function liveStrip(): HTMLElement | null {
   );
 }
 
-/** Starts following the live tables: the member's own sitting, if they are at one, and the list while the card is up. */
 export function openTables(scope: Scope, me: { id: string; name: string }, redraw: () => void): void {
   followTables(scope, me, redraw, () => document.getElementById("live-tables")?.isConnected === true);
   scope.every(1000, tickCountdowns);

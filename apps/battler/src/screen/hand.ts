@@ -1,17 +1,4 @@
 import { framesOf } from "@sequoia-leaf/figures/sprites.ts";
-/**
- * The member's hand: picking figures up and putting them down, with a mouse or a finger. Anything
- * may be dragged (a figure about the board and bench or onto the stall to sell it, an offer off
- * the stall, an item onto a figure or onto a component on the rack), and anything may be done by
- * tapping instead: tap a thing, then tap where it goes. An item's aim, carried over or tapped, shows
- * what letting go there would do (`ui/drop.ts`): carried, letting go does it; tapped, the tip's
- * button does. Resting the pointer on a figure, or keeping a finger on it, says what it is; a
- * mouse's click on one of the party's opens its card beside the board.
- *
- * The hand only works out what was meant and asks the rules to do it. What it is doing is one value
- * (`gesture.ts`): a thing tapped, or a thing carried by one pointer, which no other pointer moves or
- * lets go of; `scene.ts` draws the marks worked out from it (`handMarks`).
- */
 import {
   canvasCard,
   close,
@@ -42,34 +29,27 @@ import { hearMade, hearRack, paintRack, rackSlot, registerDrop, seenNow } from "
 import { aimShop, fillMeltHint, fillShopHint, hearFed, shopCommand } from "./ui/feedtarget.ts";
 import { toggleRack } from "./ui/rackfold.ts";
 
-/** One pointer's press: what was under it, where, whether it has moved or asked what the thing is. */
 interface Press {
   held: Held | null;
   x: number;
   y: number;
   touch: boolean;
   moved: boolean;
-  /** A finger kept still long enough to be asking what the thing is. */
   asked: boolean;
   timer: number;
 }
 
-/** What each pointer pressed: two thumbs on the stall at once are two presses. */
 const presses = new Map<number, Press>();
-/** What the hand is doing: nothing, a thing tapped, or a thing carried by one pointer. */
 let gesture: Gesture = IDLE;
 let canvas: HTMLCanvasElement | null = null;
-/** What the resting mouse is on, as a card's reference. */
 let restKey = "";
 
-/** Whether figures may be moved about just now: planning, with nothing waiting to be chosen. */
 export const planning = (): boolean =>
   S.screen.at === "plan" && S.run?.stage.phase === "plan" && S.run.stage.picks.length === 0;
 
 const placeOfPawn = (id: number): Spot | null => spotOfPawn(pawns.get(id));
 const sameSpot = (a: Spot, b: Spot): boolean => a.on === b.on && a.at === b.at;
 
-/** A box on the page, for a card to sit beside. */
 interface Box {
   x: number;
   y: number;
@@ -77,20 +57,17 @@ interface Box {
   h: number;
 }
 
-/** Where a pawn is on the page, as a box for a card to sit beside. */
 function pageBox(x: number, y: number, tall: number): Box {
   const top = boardToPage(x - 9, y - tall - 8);
   const px = artPx();
   return { x: top.x, y: top.y, w: 18 * px, h: (tall + 12) * px };
 }
 
-/** Moves the hand on, and the page's look with it: something carried, a figure over the stall to sell. */
 function hand(ev: HandEvent): void {
   gesture = handStep(gesture, ev);
   const carried = gesture.at === "dragging" ? gesture : null;
   document.body.classList.toggle("dragging", carried !== null);
   document.body.classList.toggle("selling", carried?.held.what === "pawn");
-  // An item from the rack carried: the stall is where it is melted.
   document.body.classList.toggle("melting", carried?.held.what === "item");
   document.body.classList.toggle(
     "sell-hot",
@@ -99,11 +76,6 @@ function hand(ev: HandEvent): void {
 }
 
 let marked: { g: Gesture; run: RunView | null; seen: string; marks: Marks } | null = null;
-/**
- * What the table shows of the hand, worked out again only when the hand, the run or what the page
- * says besides (`seenNow`) has changed; the rack is marked with it then. An item in the hand of a
- * kind there is no more of on the rack is put down first.
- */
 export function handMarks(): Marks {
   const held = gesture.at === "idle" ? null : gesture.held;
   if (held?.what === "item" && (!S.run || countOn(S.run.rack, held.item) === 0)) unpick();
@@ -116,7 +88,6 @@ export function handMarks(): Marks {
   return marked.marks;
 }
 
-/** Puts down whatever was tapped or carried, and the card that went with it. */
 export function unpick(): void {
   const was = gesture.at === "dragging";
   hand({ e: "clear" });
@@ -127,16 +98,13 @@ export function unpick(): void {
   close(canvasCard);
 }
 
-/** A box on the page round a pawn, for its card. */
 const pawnBox = (p: Pawn): Box => pageBox(p.x, p.y, framesOf(p.kind).tall);
 
-/** The whole board and bench on the page, and on to the window's right edge: a card beside it goes to its left, clear of the rack. */
 function boardBox(): Box {
   const top = boardToPage(BENCH_X, -GAP);
   return { x: top.x, y: top.y, w: window.innerWidth - top.x, h: (BENCH_Y + BENCH_H + GAP) * artPx() };
 }
 
-/** Where the aim of an item in the hand is on the page: a figure, or a kind's tile on the rack. */
 function aimBox(aim: Aim): Box | null {
   if ("piece" in aim) {
     const p = pawns.get(aim.piece);
@@ -146,21 +114,11 @@ function aimBox(aim: Aim): Box | null {
   return r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
 }
 
-/**
- * Pins a card to a box on the page: asked for by keyboard, the card takes the focus. With `side`
- * (a place on the rack) it goes beside it, so the rest of the rack stays in reach.
- */
 function pin(ref: string, box: Box, via: Via, side = false): void {
   if (via !== "key" && !side) pickCard(ref, box.x, box.y, box.w, box.h);
   else deck.press(ref, box, via, canvasCard, side);
 }
 
-/**
- * Takes a thing in the hand by a tap. A figure's card is pinned for a mouse only, beside the board;
- * an item's for a mouse and the keyboard, beside the rack, with its buttons (Melt among them). Never
- * for a finger: its card would be a sheet over the board, and a finger kept on the thing asks for it
- * instead.
- */
 function pick(held: Held, via: Via = "touch"): void {
   unpick();
   hand({ e: "pick", held });
@@ -168,17 +126,12 @@ function pick(held: Held, via: Via = "touch"): void {
     snd.lift();
     if (via === "mouse") pin(pieceRef(held.id), boardBox(), via);
   } else if (held.what === "item") {
-    // By mouse or keyboard its card is pinned beside the rack, with its buttons (Melt among them).
     const box = aimBox({ rack: held.item });
     if (box && via !== "touch") pin(itemRef(held.item, true), box, via, true);
     snd.tap();
   }
 }
 
-/**
- * Pins the tip of the item in the hand on its aim: what letting go there would do, and the button
- * that does it. Tapped again with the tip up, the aim lets the item go there, as the button does.
- */
 function aimTip(item: RackItem, aim: Aim, via: Via): void {
   const run = S.run;
   const ref = dropRef(item, aim);
@@ -193,7 +146,6 @@ function aimTip(item: RackItem, aim: Aim, via: Via): void {
   snd.tap();
 }
 
-/** A tap on a tile of the rack: one of it is picked up or put down, or the one in the hand is aimed at it. */
 function tapItem(held: Extract<Held, { what: "item" }>, via: Via): void {
   const does = tapOf(gesture, handMarks().pairs, { rack: held.item });
   if (does === "down") unpick();
@@ -202,11 +154,9 @@ function tapItem(held: Extract<Held, { what: "item" }>, via: Via): void {
   else pick(held, via);
 }
 
-/** Carries a thing off with a pointer (`-1` for one moved from outside), from a point of the board. */
 function startDrag(run: RunView, held: Held, pointer: number, at: { x: number; y: number }): void {
   close();
   hold(true);
-  // Carried from the folded rack's panel, the panel goes: the stall under it is where an item melts.
   if (held.what === "item") {
     toggleRack(false);
     fillMeltHint(held.item);
@@ -216,11 +166,6 @@ function startDrag(run: RunView, held: Held, pointer: number, at: { x: number; y
   snd.lift();
 }
 
-/**
- * What the item in the hand is over at a point of the page: a tile on the rack of a kind it pairs
- * with, or one of the party's figures. Anywhere else, letting go does nothing (over the stall, it
- * melts: `drop`).
- */
 function aimAt(run: RunView, e: PointerEvent): Aim | null {
   const slot = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("#rack [data-item]");
   if (slot) {
@@ -232,7 +177,6 @@ function aimAt(run: RunView, e: PointerEvent): Aim | null {
   return p ? { piece: p.id } : null;
 }
 
-/** The pointer carrying something has moved: it goes with it, and an item says what letting go on its aim would do. */
 function whileDragging(run: RunView, e: PointerEvent, carried: Extract<Gesture, { at: "dragging" }>): void {
   const b = toBoard(e.clientX, e.clientY);
   const shop = document.elementFromPoint(e.clientX, e.clientY)?.closest("#shop") != null;
@@ -245,7 +189,6 @@ function whileDragging(run: RunView, e: PointerEvent, carried: Extract<Gesture, 
   else show(null);
 }
 
-/** The pointer carrying something has let go of it. */
 function drop(run: RunView, e: PointerEvent, held: Held): void {
   const b = toBoard(e.clientX, e.clientY);
   const under = document.elementFromPoint(e.clientX, e.clientY);
@@ -260,7 +203,6 @@ function drop(run: RunView, e: PointerEvent, held: Held): void {
     const p = pawns.get(held.id);
     const from = placeOfPawn(held.id);
     if (!p || !from) return;
-    // It comes down from where the hand let go of it.
     p.x = b.x;
     p.y = b.y + 6;
     if (overShop) {
@@ -272,24 +214,16 @@ function drop(run: RunView, e: PointerEvent, held: Held): void {
     if (done?.ok) return;
     if (done && spot?.on === "board") boardFull.at = V.t;
     hop(p, spotXY(from), 0.2, 6);
-    // Held off while Leaf answers (null): the refusal sound has said so.
     if (done !== null) snd.place();
     return;
   }
   if (held.what === "offer") {
-    // Let go over the stall it goes back, but over its own offer it was a tap that drifted, and buys.
     if (!overShop || under?.closest(`[data-offer="${held.at}"]`)) buyTo(held.at, spot);
     return;
   }
 }
 
-/**
- * The pointer carrying one of a kind from the rack has let go of it: over the stall it melts; on a
- * figure it is handed over (a tool, used); on a component it pairs with the two are forged; anywhere
- * else, nothing.
- */
 function dropItem(run: RunView, e: PointerEvent, item: RackItem, overShop: boolean): void {
-  // Asked while the item is still in the hand: what it pairs with goes when it is put down.
   const aim = overShop ? null : aimAt(run, e);
   unpick();
   if (overShop) {
@@ -300,7 +234,6 @@ function dropItem(run: RunView, e: PointerEvent, item: RackItem, overShop: boole
   if (command) doOrAsk(command);
 }
 
-/** Buys an offer, and if a place was meant, puts the figure there. */
 function buyTo(offer: number, spot: Spot | null): void {
   const done = doNow({ do: "buy", offer });
   if (!done?.ok || !spot) return;
@@ -311,10 +244,8 @@ function buyTo(offer: number, spot: Spot | null): void {
   if (moved && !moved.ok && spot.on === "board") boardFull.at = V.t;
 }
 
-/** Whether a press was the mouse's or a finger's, as the cards say it. */
 const viaOf = (e: PointerEvent): Via => (e.pointerType === "mouse" ? "mouse" : "touch");
 
-/** A tap on the thing that was pressed. */
 function tap(run: RunView, held: Held | null, e: PointerEvent): void {
   const b = toBoard(e.clientX, e.clientY);
   const picked = gesture.at === "picked" ? gesture.held : null;
@@ -338,12 +269,10 @@ function tap(run: RunView, held: Held | null, e: PointerEvent): void {
     const from = picked?.what === "pawn" ? placeOfPawn(picked.id) : null;
     const same = picked?.what === "pawn" && picked.id === held.id;
     unpick();
-    // A finger's tap on another figure changes their places. A mouse drags for that: its click on another opens that one.
     if (from && !same && via === "touch") doNow({ do: "move", from, to: here });
     else if (!same) pick(held, via);
     return;
   }
-  // A tap on the bare table: put the tapped thing there, or ask about whoever is waiting.
   const spot = spotAt(b.x, b.y);
   if (picked?.what === "pawn" && spot) {
     const from = placeOfPawn(picked.id);
@@ -355,11 +284,9 @@ function tap(run: RunView, held: Held | null, e: PointerEvent): void {
     return;
   }
   unpick();
-  // Nothing of the party's here: whoever is waiting or fighting here has their card pinned; on bare table, cards are put away.
   if (!showStranger(run, b.x, b.y, true)) close();
 }
 
-/** The card for a figure that is not the party's to move: one waiting across the board, or anyone in a fight. */
 function showStranger(run: RunView, x: number, y: number, pinned: boolean): boolean {
   const found = strangerAt(run, x, y);
   if (!found) return false;
@@ -368,7 +295,6 @@ function showStranger(run: RunView, x: number, y: number, pinned: boolean): bool
   return true;
 }
 
-/** Someone not the party's to move under a point: in a fight, anyone; while planning, one waiting across the board. */
 function strangerAt(
   run: RunView,
   x: number,
@@ -386,7 +312,6 @@ function strangerAt(
   };
 }
 
-/** What the pointer is on at a point of the table: an item a figure holds, a figure of the party's, or a stranger. */
 function cardUnder(
   run: RunView,
   x: number,
@@ -404,7 +329,6 @@ function cardUnder(
   return strangerAt(run, x, y);
 }
 
-/** The mouse resting on a figure, or on an item one holds, says what it is, after a moment. */
 function rest(run: RunView, e: PointerEvent): void {
   if (e.target !== canvas) {
     if (restKey) {
@@ -446,7 +370,6 @@ function down(e: PointerEvent): void {
     const p = planning() ? pawnAt(run, b.x, b.y) : null;
     if (p) held = { what: "pawn", id: p.id };
   } else {
-    // Anything else on the page: a button does its own work; the tapped thing is put down.
     if (gesture.at === "picked" && !target.closest("#shop, #rack")) unpick();
     return;
   }
@@ -454,13 +377,11 @@ function down(e: PointerEvent): void {
   const press: Press = { held, x: e.clientX, y: e.clientY, touch, moved: false, asked: false, timer: 0 };
   presses.set(e.pointerId, press);
   if (touch) {
-    // A finger kept still is asking what the thing is, not using it.
     const onTable = target === canvas;
     press.timer = window.setTimeout(() => {
       if (presses.get(e.pointerId) !== press || press.moved || !S.run) return;
       press.asked = true;
       if (!onTable) return;
-      // A finger kept on a thing asks for its card, pinned, without picking it up.
       const b = toBoard(press.x, press.y);
       const under = cardUnder(S.run, b.x, b.y);
       if (under) pickCard(under.ref, under.box.x, under.box.y, under.box.w, under.box.h);
@@ -477,7 +398,6 @@ function moveTo(e: PointerEvent): void {
     if (far > (press.touch ? 9 : 5)) {
       press.moved = true;
       window.clearTimeout(press.timer);
-      // One thing is carried at a time: a second finger moving off what it pressed carries nothing.
       if (press.held && !press.asked && gesture.at !== "dragging")
         startDrag(run, press.held, e.pointerId, toBoard(e.clientX, e.clientY));
     }
@@ -495,7 +415,6 @@ function up(e: PointerEvent): void {
   window.clearTimeout(was.timer);
   if (was.touch) lifted.at = e.timeStamp;
   if (!run) return;
-  // The pointer carrying something puts it down; any other pointer lifted meanwhile does nothing.
   if (gesture.at === "dragging") {
     if (gesture.pointer === e.pointerId) drop(run, e, gesture.held);
     return;
@@ -504,14 +423,8 @@ function up(e: PointerEvent): void {
   if (was.held || e.target === canvas) tap(run, was.held, e);
 }
 
-/** When a finger last lifted off something it pressed on the table or the rack, by the events' clock. */
 const lifted = { at: -1e9 };
 
-/**
- * A click on the page. One that ends a finger's tap on the table or the rack, and lands on the card
- * that tap has just put up (a sheet now under the finger), is that tap's, not a press on the card:
- * it is dropped. By keyboard (Enter, no pointer), an offer is bought and a place on the rack tapped.
- */
 function clicked(e: MouseEvent): void {
   if (e.detail !== 0 && e.timeStamp - lifted.at < 400 && onCard(e.target)) {
     e.stopPropagation();
@@ -525,7 +438,6 @@ function clicked(e: MouseEvent): void {
   if (isRackItem(item) && S.run && countOn(S.run.rack, item) > 0) tapItem({ what: "item", item }, "key");
 }
 
-/** Calls off one pointer's press, or with none named every one, and what it was carrying. */
 function cancel(id?: number): void {
   for (const [at, press] of presses) {
     if (id !== undefined && id !== at) continue;
@@ -536,7 +448,6 @@ function cancel(id?: number): void {
   if (carrying) unpick();
 }
 
-/** Puts down whatever is picked or carried, as Escape does (`main.ts`). Says whether there was anything. */
 export function letGoHand(): boolean {
   const held = gesture.at !== "idle" || presses.size > 0;
   cancel();
@@ -544,15 +455,12 @@ export function letGoHand(): boolean {
   return held;
 }
 
-/** What the hand asks of the page: whether it is paused (the settings menu is up over the table). */
 export const handHooks: { paused: () => boolean } = { paused: () => false };
 
-/** Starts listening to the mouse and to fingers. */
 export function openHand(view: HTMLCanvasElement): void {
   canvas = view;
   // A press on the table is the hand's to read: the cards do not put themselves away for it.
   surface(view);
-  // While the settings menu is up, a press on it is not the table's.
   window.addEventListener("pointerdown", (e) => {
     if (!handHooks.paused()) down(e);
   });
@@ -563,17 +471,13 @@ export function openHand(view: HTMLCanvasElement): void {
   window.addEventListener("keydown", () => {
     unlock();
   });
-  // An offer is a button too: the keyboard buys it, and Enter on a place on the rack is a tap on it.
-  // Before anything else hears a click, so that one a finger's tap ends on a card it put up is dropped.
   document.addEventListener("click", clicked, true);
-  // The tip of an item in the hand: its button lets the item go, and it is in the hand no more.
   registerDrop(unpick);
   onNotes(hearMade);
   onNotes(hearRack);
   onNotes(hearFed);
 }
 
-/** For looking at the table from outside: picks a figure up as a finger would, or lets go. */
 export function grab(id: number | null, at?: { x: number; y: number }): void {
   const run = S.run;
   unpick();
@@ -582,11 +486,9 @@ export function grab(id: number | null, at?: { x: number; y: number }): void {
   startDrag(run, { what: "pawn", id }, -1, where);
   if (at) hand({ e: "move", pointer: -1, x: at.x, y: at.y, over: spotAt(at.x, at.y), aim: null, shop: false });
 }
-/** For looking from outside: taps one of the party's figures. */
 export function tapPawn(id: number): void {
   if (S.run) pick({ what: "pawn", id });
 }
-/** For looking from outside: holds one of a kind on the rack over its aim, one of the party's figures or a tile on the rack. */
 export function hover(item: RackItem, aim: Aim): void {
   const run = S.run;
   const box = aimBox(aim);
@@ -597,7 +499,6 @@ export function hover(item: RackItem, aim: Aim): void {
   hand({ e: "move", pointer: -1, x: at.x, y: at.y, over: null, aim, shop: false });
   show(dropRef(item, aim), box.x, box.y, box.w, box.h, "rack" in aim);
 }
-/** For looking from outside: carries one of a kind on the rack over the stall, where it melts. */
 export function overStall(item: RackItem): void {
   const run = S.run;
   const shop = document.getElementById("shop")?.getBoundingClientRect();

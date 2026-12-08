@@ -52,7 +52,6 @@ describe("what the games log", () => {
         { kind: LOGGED.raidRoom, data: { won: false, tallied: true } },
         { kind: LOGGED.raidEnded, data: { ended: "lost", tallied: true } },
         { kind: LOGGED.raidEnded, data: { ended: "won", tallied: true } },
-        // A raid its line says is not counted (one with the member's own figures) is counted nowhere.
         { kind: LOGGED.raidRoom, data: { won: true, own: true, tallied: false } },
         { kind: LOGGED.raidEnded, data: { ended: "won", own: true, tallied: false } },
         { kind: LOGGED.worksOrder, data: { order: 3 } },

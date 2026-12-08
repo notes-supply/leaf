@@ -53,13 +53,11 @@ import { sparParty } from "./spar.ts";
 import { abc, at, CAT, EVERYONES, partyOfFigures } from "./testkit.ts";
 import { onTrail } from "./way.ts";
 
-/** A run with its first figure picked. */
 function started(seed = 1): Run {
   const run = startRun(seed, { era: LEGACY_ERA });
   expect(choose(run, 0).ok).toBe(true);
   return run;
 }
-/** Puts a figure straight onto the board or bench, as if it had been bought and moved there. */
 function put(run: Run, kind: FigureId, seat: number, stars: Stars = 1, items: ItemId[] = []): Piece {
   const piece: Piece = { id: run.nextId++, kind, stars, items, fed: 0, fights: 0 };
   run.board[seat] = piece;
@@ -70,7 +68,6 @@ function onBench(run: Run, kind: FigureId, slot: number, stars: Stars = 1, items
   run.bench[slot] = piece;
   return piece;
 }
-/** Fills a place on the stall with a figure of our choosing. */
 const stock = (run: Run, offer: number, kind: FigureId): void => {
   run.stall[offer] = kind;
 };
@@ -86,7 +83,6 @@ const WALL: Party = partyOfFigures(
   ],
   { who: "The forest", title: "Far too much mud", might: 300 },
 );
-/** A run whose party will win its next fight, or lose it. */
 function winning(seed = 1): Run {
   const run = started(seed);
   run.level = 3;
@@ -101,7 +97,6 @@ function losing(seed = 1): Run {
   run.foe = structuredClone(WALL);
   return run;
 }
-/** Fights the room and takes the takings, which must both be allowed. */
 function fight(run: Run) {
   const begun = beginFight(run);
   if (!begun.ok) throw new Error(begun.why);
@@ -109,7 +104,6 @@ function fight(run: Run) {
   if (!taken.ok) throw new Error(taken.why);
   return taken;
 }
-/** Settles whatever is waiting to be chosen, taking the first option each time. */
 function settle(run: Run): void {
   while (picksOf(run).length > 0) expect(choose(run, 0).ok).toBe(true);
 }
@@ -296,7 +290,6 @@ describe("selling and moving", () => {
       ok: false,
       why: "You can field 2 figures for now.",
     });
-    // Changing places with somebody already on the board is always allowed.
     const swapped = move(run, { on: "bench", at: 1 }, { on: "board", at: 10 });
     expect(swapped.ok).toBe(true);
     expect(run.board[10]?.kind).toBe("finch");
@@ -344,7 +337,6 @@ describe("three of a kind", () => {
     const done = buy(run, 0);
     expect(done.ok).toBe(true);
     expect(pieces(run).length).toBe(1);
-    // The one on the board is the one that stays.
     expect(pieces(run)[0]).toBe(front);
     expect(pieceAt(run, { on: "board", at: 3 })?.id).toBe(front.id);
     expect(front.stars).toBe(2);
@@ -365,7 +357,6 @@ describe("three of a kind", () => {
     expect(pieces(run)).toEqual([keeper]);
     expect(done.ok && done.notes.filter((n) => n.t === "merged").length).toBe(2);
     expect(run.seen.threeStars).toEqual(["worm"]);
-    // Three stars is the top: more copies just sit there.
     onBench(run, "worm", 0, 3);
     onBench(run, "worm", 1, 3);
     stock(run, 1, "worm");
@@ -518,7 +509,6 @@ describe("items", () => {
     });
     expect(finch.items).toEqual([]);
     expect(run.rack).toEqual(rackOf(["feathercharm", "crabcharm"]));
-    // A Finch is no Crab, and takes the other.
     expect(giveItem(run, "crabcharm", { on: "board", at: 3 }).ok).toBe(true);
     expect(finch.items).toEqual(["crabcharm"]);
   });
@@ -691,7 +681,6 @@ describe("the takings", () => {
   });
 });
 
-/** A seat at a live table with its first figure picked, as if it had fought `rooms` rooms already. */
 function seated(rooms: number, seed = 1): Run {
   const run = startRun(seed, { era: LEGACY_ERA, versus: true });
   expect(choose(run, 0).ok).toBe(true);
@@ -699,7 +688,6 @@ function seated(rooms: number, seed = 1): Run {
   return run;
 }
 describe("health in versus", () => {
-  /** TFT's base damage by stage, 1 to 8 and after (patches 14.8, 14.9 and 16.1), and the room each starts at: one wing of five a stage. */
   const TFT = [
     [1, 0, 0],
     [2, 5, 2],
@@ -723,7 +711,6 @@ describe("health in versus", () => {
       const row = TFT.findLast(([, from]) => from <= room) ?? TFT[0];
       expect(versusStage(room).damage).toBe(row[2]);
     }
-    // Every room of every stage, lost with 0 to 9 enemies left.
     const lost = fight(losing()).fight;
     for (const [, from, damage] of TFT) {
       for (const room of [from, from + 4]) {
@@ -742,11 +729,9 @@ describe("health in versus", () => {
     expect(taken.fight.standing[1]).toBe(6);
     expect(run.resolve).toBe(100 - 13);
     expect(taken.notes).toContainEqual({ t: "resolve", change: -13, left: 87 });
-    // The same fight at the raid's table is capped at 7.
     const solo = losing();
     fight(solo);
     expect(solo.resolve).toBe(20 - 7);
-    // Stage 8 ends anyone: 150 and 6 more.
     const late = seated(35);
     late.foe = structuredClone(WALL);
     const ended = fight(late);
@@ -897,7 +882,6 @@ describe("the rooms", () => {
     expect(run.room).toBe(ROOM_COUNT - 1);
     expect(run.foe.figures.some((p) => p.kind === "bigcrab")).toBe(true);
     settle(run);
-    // The second go is its own fight, not a replay of the first.
     const again = beginFight(run);
     expect(again.ok && again.setup.seed).not.toBe(undefined);
     takeTakings(run);
@@ -987,7 +971,6 @@ describe("choices after a room", () => {
       if (offer?.kind !== "boon") throw new Error("no boon offered");
       for (const boon of offer.options) {
         expect(run.boons).not.toContain(boon);
-        // The party is a Badger and a Crab #40: Burrow and Crab.
         if (boon.endsWith("charm")) expect(["burrowcharm", "crabcharm"]).toContain(boon);
       }
       expect(offer.options.filter((b) => b.endsWith("charm")).length).toBeLessThanOrEqual(1);
@@ -998,7 +981,6 @@ function settleComponents(run: Run): void {
   while (picksOf(run)[0]?.kind === "component") choose(run, 0);
 }
 
-/** A winning run that has just been offered, and taken, one boon. */
 const withBoon = (boon: Run["boons"][number], prepare: (run: Run) => void = () => {}): Run => {
   const run = winning();
   prepare(run);
@@ -1006,7 +988,6 @@ const withBoon = (boon: Run["boons"][number], prepare: (run: Run) => void = () =
   expect(choose(run, 0).ok).toBe(true);
   return run;
 };
-/** What sparring partners have spent on their figures in a room, on average. */
 const spent = (room: number, trail: number): number => {
   let total = 0;
   for (let seed = 1; seed <= 40; seed++) total += partyWorth(CAT, sparParty(catalogAt(LEGACY_ERA), seed, room, trail));
@@ -1081,9 +1062,7 @@ describe("boons", () => {
     ]);
     expect(run.rack).toEqual({ crabcharm: 1 });
     expect(run.boons).toEqual(["crabcharm"]);
-    // The party is a Badger and a Crab #40: one Crab.
     expect(traitsNow(run).find((t) => t.trait === "crab")).toEqual({ trait: "crab", count: 1, step: 0 });
-    // The Badger takes it, and is a Crab as well.
     expect(giveItem(run, "crabcharm", { on: "board", at: 3 }).ok).toBe(true);
     expect(run.rack).toEqual({});
     expect(traitsNow(run).find((t) => t.trait === "crab")).toEqual({ trait: "crab", count: 2, step: 1 });
@@ -1173,7 +1152,6 @@ describe("who is waiting", () => {
         if (f.kin === kin?.toLowerCase() || `${f.calling}s` === calling?.toLowerCase()) matching++;
       }
     }
-    // By chance about a quarter of the roster shares the kin or the calling.
     expect(matching / total).toBeGreaterThan(0.45);
   });
 });
@@ -1188,7 +1166,6 @@ describe("a room laid out afresh", () => {
     );
     beginFight(run);
     takeTakings(run);
-    // Picks waiting, one drawn from a stream that cannot be trusted.
     run.stage = {
       phase: "plan",
       picks: [
@@ -1223,7 +1200,6 @@ describe("a room laid out afresh", () => {
     ]);
     expect(picksOf(run)[1]).toMatchObject({ redraws: ECONOMY.boonRedraws });
     expect(run.rustles).toBe(ECONOMY.freeRustles);
-    // Laid out from another seed, it comes out otherwise; from the same, the same.
     const again = structuredClone(before);
     layOutAfresh(again, 0xdecaf);
     expect(again).toEqual(run);
@@ -1234,7 +1210,6 @@ describe("a room laid out afresh", () => {
 });
 
 const costing = (tier: number): FigureId[] => EVERYONES.filter((id) => figureIn(CAT, id).tier === tier);
-/** How often each figure is offered over many rustles at a level, and whether a place was ever left empty. */
 function stallOver(own: Roster, level: number): { seen: Map<FigureId, number>; empty: boolean } {
   const run = startRun(3, { era: LEGACY_ERA, way: onTrail(0, own) });
   expect(choose(run, 0).ok).toBe(true);
@@ -1262,7 +1237,6 @@ describe("the stall of a run with the member's own figures", () => {
     const { seen, empty } = stallOver({ slug: 0, badger: 1, greg: 0 }, MAX_LEVEL);
     expect(abc([...seen.keys()])).toEqual(abc([...costing(1), "slug", "badger", "greg"]));
     expect(empty).toBe(false);
-    // At the top level the odds are 12/20/30/28/10; without the 30, a two-acorn figure is 20 in 70.
     const odds = STALL_ODDS[MAX_LEVEL - 1] ?? [0, 0, 0, 0, 0];
     const total = [...seen.values()].reduce((a, b) => a + b, 0);
     expect((seen.get("slug") ?? 0) / total).toBeCloseTo(odds[1] / (100 - odds[2]), 1);
@@ -1310,7 +1284,6 @@ describe("the stall of a run with the member's own figures", () => {
     expect(isParty(JSON.parse(JSON.stringify(partyOf(own))))).toBe(true);
     const [first] = partyOf(own).figures;
     expect(isParty({ ...partyOf(own), figures: [{ ...first, level: 0 }] })).toBe(false);
-    // A roster kept with a level higher than levels go now acts as the top one.
     expect(levelOf({ way: onTrail(0, { greg: 9 }) }, "greg")).toBe(6);
   });
 });

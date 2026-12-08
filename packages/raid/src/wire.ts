@@ -1,13 +1,7 @@
+// Anything that does not read is a view or a note this version of the rules could not have made: the page was built for other rules than Leaf's, and loads again.
 import { BOON_IDS, isBoonId } from "./content/boons.ts";
 import { everyFigure } from "./content/catalog.ts";
 import { isEndlessWay } from "./content/endless.ts";
-/**
- * Reading back what Leaf sends the page: the table's view and the notes of each command, field by
- * field, into the game's own types. Anything that does not read is a view or a note this version of
- * the rules could not have made: the page was built for other rules than Leaf's, and loads again.
- * A fight's outcome is read as Leaf decided it: the page plays the fight from its setup, and loads
- * again if its rules do not play it to that (`playsAsKept`).
- */
 import { BOSS_IDS, isBossId, isFigureId, isStars } from "./content/figures.ts";
 import { type ComponentId, FINISHED_IDS, isComponentId, isFinishedId, isItemId } from "./content/items.ts";
 import { isLookKind, lookOf, readLooks } from "./content/looks.ts";
@@ -38,14 +32,11 @@ const { record, whole, flag, list, one, each, items, setup, outcome, bad } = fie
 const UINT = 0xffffffff;
 const MOST = 1_000_000;
 
-/** What a pick of components may offer, and what may lie on the rack: an item, or a tool. */
 const isPickable = (v: unknown): v is ComponentId | ToolId => isComponentId(v) || isToolId(v);
 const isRoomKind = (v: unknown): v is "trouble" | "spar" | "boss" => v === "trouble" || v === "spar" || v === "boss";
 const text = (v: unknown, what: string): string => (typeof v === "string" && v.length <= 200 ? v : bad(what));
 
-/** A run as the page is shown it. */
 const runOf = (v: unknown, what: string): RunView => readRunView(v) ?? bad(what);
-/** The run held in a slot of a table as the page is shown it, or none: one of another slot (`slotOf` its way), or over, is not. */
 function heldOf(v: unknown, slot: Slot): RunView | null {
   const what = `the run held in ${slot}`;
   const run = v === null ? null : runOf(v, what);
@@ -53,7 +44,6 @@ function heldOf(v: unknown, slot: Slot): RunView | null {
 }
 const isEnding = (v: unknown): v is Ending => v === "won" || v === "lost" || v === "left";
 
-/** The table as Leaf shows it to the page, or null for anything this version could not have sent. */
 export function readView(v: unknown): TableView | null {
   try {
     const r = record(v, "the table");
@@ -141,7 +131,6 @@ function newsOf(v: unknown): News {
   }
 }
 
-/** Greg ate a figure from the bench. */
 const fedOf = (n: Record<string, unknown>, what: string): Fed => ({
   t: "fed",
   piece: piece(n.piece),
@@ -159,7 +148,6 @@ const isResult = (v: unknown): v is "win" | "loss" | "draw" => v === "win" || v 
 const isChoiceKind = (v: unknown): v is "starter" | "component" | "boon" | "rule" =>
   v === "starter" || v === "component" || v === "boon" || v === "rule";
 
-/** One of the run's own notes. */
 function runNote(n: Record<string, unknown>): Note {
   const what = `a "${String(n.t)}" note`;
   switch (n.t) {
@@ -236,7 +224,6 @@ function runNote(n: Record<string, unknown>): Note {
     case "resolve":
       return {
         t: "resolve",
-        // A lost room in versus may cost more than a run has (stage 8 costs 150 and more).
         change: whole(n.change, -1000, VERSUS.health, what),
         left: whole(n.left, 0, VERSUS.health, what),
       };
@@ -276,7 +263,6 @@ function runNote(n: Record<string, unknown>): Note {
   }
 }
 
-/** One of the rack's own notes: something melted, the Tongs, a Whetstone. */
 function rackNote(n: Record<string, unknown>, what: string): Note {
   switch (n.t) {
     case "melted":
@@ -324,7 +310,6 @@ function noteOf(v: unknown): RaidNote {
   }
 }
 
-/** The notes of a command as Leaf sent them, or null for any this version could not have made. */
 export function readNotes(v: unknown): RaidNote[] | null {
   try {
     return list(v, 400, "the notes").map(noteOf);

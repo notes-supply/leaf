@@ -18,7 +18,6 @@ afterEach(() => {
   settings.reread();
 });
 
-/** A key going down: its place, what it types, and the keys held with it. */
 const press = (code: string, key: string, held: "shift" | "ctrl" | "alt" | null = null, repeat = false) => ({
   code,
   key,
@@ -44,11 +43,9 @@ describe("a slot of the Keys tab waiting for a key", () => {
     expect(waiter.wait({ id: "up", nth: 0, does: "Walk up", was: "W" })).toBe(
       "Press a key for Walk up. Escape keeps W.",
     );
-    // Shift on its own: still waiting, nothing said.
     expect(waiter.key(press("ShiftLeft", "Shift", "shift"))).toEqual({ taken: true, prevent: false });
     expect(waiter.key(press("KeyI", "i"))).toEqual({ taken: true, prevent: true, say: { text: "", bad: false } });
     expect([waiter.slot, keys.keysOf("up"), keys.name("up")]).toEqual([null, ["KeyI", "ArrowUp"], "I"]);
-    // Nothing waits now: the next key is the menu's own.
     expect(waiter.key(press("KeyQ", "q")).taken).toBe(false);
   });
 
@@ -98,16 +95,13 @@ describe("a slot of the Keys tab waiting for a key", () => {
   test("the key that pressed the slot's button, held, is not taken for it", () => {
     const keys = townKeys("held");
     const waiter = new Waiter(keys);
-    // Enter went down on the button and pressed it; the browser says it again while it is held.
     expect(waiter.key(press("Enter", "Enter")).taken).toBe(false);
     waiter.wait({ id: "rotate", nth: 0, does: "Rotate", was: "R" });
     expect(waiter.key(press("Enter", "Enter", null, true))).toEqual({ taken: true, prevent: true });
     expect(keys.keysOf("rotate")).toEqual(["KeyR"]);
-    // Let go, and pressed again, it is the key.
     noKeysHeld();
     waiter.key(press("Enter", "Enter"));
     expect(keys.keysOf("rotate")).toEqual(["Enter"]);
-    // Held on after going in the slot, it presses nothing (not the slot's button, to wait again).
     expect(waiter.key(press("Enter", "Enter", null, true))).toEqual({ taken: true, prevent: true });
     noKeysHeld();
     expect(waiter.key(press("Enter", "Enter")).taken).toBe(false);

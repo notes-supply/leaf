@@ -1,9 +1,3 @@
-/**
- * Up The Tree's rules, each against its own sentence, in a fight set up in its era: Canopy at both
- * steps, Vi's mana back, Flop playing dead, Bhlue's Firewall blocking at the `struck` moment, Ace's
- * aces and Full Deck, Unc's drumming, Leetanns' tools in turn, Feather and Slinger's new steps, and A
- * Good Branch.
- */
 import { describe, expect, test } from "bun:test";
 
 import { type Catalog, catalogAt } from "../content/catalog.ts";
@@ -26,13 +20,10 @@ const t = (id: TraitId, name: string, step: number): number => traitNumber(UT, i
 const HOME = cellAt(3, 4);
 const NEAR = cellAt(3, 3);
 const FAR = cellAt(3, 0);
-/** Beside home on our own half. */
 const BESIDE = cellAt(2, 4);
 
-/** A fight between two lists of figures in Up The Tree's era (under a room's `rules`), opened and not yet stepped. */
 const tree = (ours: Placed[], theirs: Placed[], rules: FightSetup["rules"] = {}): Fight =>
   openFight({ seed: 7, era: TREE, sides: [partyOfFigures(ours), partyOfFigures(theirs)], rules });
-/** Our caster at home with full mana and no attack, against plain targets on the given hexes. */
 function scene(caster: UnitKind, foes: readonly number[], allies: Placed[] = []): { f: Fight; u: Unit } {
   const f = tree(
     [onCell(caster, 0, HOME), ...allies],
@@ -49,7 +40,6 @@ const foeAt = (f: Fight, cell: number): Unit => {
   if (!u) throw new Error(`nobody of theirs on ${cell}`);
   return u;
 };
-/** Takes every shield off a figure. */
 const unshield = (u: Unit): void => {
   u.shield = 0;
   u.shields = [];
@@ -58,7 +48,6 @@ const castBy = (u: Unit) => (e: FightEvent) => e.t === "cast" && e.id === u.id;
 const statusOf = (events: readonly FightEvent[], who: Unit, status: string) =>
   only(events, "status").filter((e) => e.id === who.id && e.status === status);
 
-/** Three or five Canopy figures in a row at home, their mana spent. */
 const canopy = (count: 3 | 5): { f: Fight; them: Unit[] } => {
   const kinds: UnitKind[] = ["vi", "flop", "bhlue", "ace", "unc"];
   const f = tree(
@@ -78,14 +67,12 @@ describe("Canopy", () => {
     steps(f, 2 * HZ);
     expect(them.map((u) => u.shield)).toEqual(them.map((u) => Math.round((u.maxHp * t("canopy", "shield", 1)) / 100)));
     expect(them.map((u, i) => u.mana - (mana[i] ?? 0))).toEqual(them.map((u) => Math.min(30, u.manaFull)));
-    // The shield lasts until it breaks.
     expect(them.every((u) => u.shields.every((g) => g.until > 1000 * HZ))).toBe(true);
   });
   test("at 5: a shield of 35%, and a full mana bar", () => {
     const { f, them } = canopy(5);
     expect(f.traits[0].canopy).toBe(2);
     const events = steps(f, 2 * HZ);
-    // The tree's own shields (given by nobody), before any of them uses its full bar.
     const own = only(events, "shield").filter((e) => e.by === -1);
     expect(own.map((e) => [e.id, e.amount])).toEqual(them.map((u) => [u.id, Math.round((u.maxHp * 35) / 100)]));
     expect(them.every((u) => u.mana >= u.manaFull || u.casts > 0)).toBe(true);
@@ -143,7 +130,6 @@ describe("Flop, Plays Dead", () => {
   });
 });
 
-/** Bhlue having cast, with two friends in its row and one behind, against a mud. */
 function walled(): { f: Fight; u: Unit; row: Unit[]; behind: Unit; foe: Unit } {
   const { f, u } = scene(
     "bhlue",
@@ -174,7 +160,6 @@ describe("Bhlue, Firewall", () => {
     expect([a.hp + a.shield, a.stunUntil]).toEqual([before, 0]);
     expect(only(f.out, "block")).toEqual([{ t: "block", id: a.id, by: foe.id }]);
     steps(f, 1);
-    // The next step, the wall is gone: the same enemy's next ability lands.
     expect(hurt(f, a, 50, "true", "ability", foe)).toBe(50);
   });
   test("never blocks an attack, nor a friend's ability", () => {
@@ -211,7 +196,6 @@ describe("Bhlue, Firewall", () => {
   });
 });
 
-/** Ace with a hurt friend in reach, a low, an armoured and a full-manaed enemy. */
 function table(rules: FightSetup["rules"] = {}): {
   f: Fight;
   u: Unit;
@@ -281,7 +265,6 @@ describe("Ace", () => {
           "shot",
         ).filter((e) => e.id === u.id),
       );
-    // A spade, then no friend to heal: a plain attack.
     expect(shots.map((e) => (e.t === "shot" ? (e.card ?? "plain") : ""))).toEqual(["spades", "plain"]);
   });
   test("Full Deck throws all four at once, each to the one its suit picks", () => {
@@ -362,7 +345,6 @@ describe("shields keep their own clocks", () => {
       if (forever) shieldUp(f, a, 100, 0, null);
       shieldUp(f, a, 180, 4, a);
       if (!forever) shieldUp(f, a, 100, 0, null);
-      // A hit of 50 takes from the one that runs out first.
       hurt(f, a, 50, "true", "attack", low);
       steps(f, 4 * HZ + 1);
       expect(a.shield).toBe(100);
@@ -430,7 +412,6 @@ describe("Leetanns, Gathering Run", () => {
     const { f, u } = scene("leetanns", [NEAR, touching, FAR]);
     const [near, beside, far] = [foeAt(f, NEAR), foeAt(f, touching), foeAt(f, FAR)];
     for (const o of [near, beside, far]) o.armour = 40;
-    // Loose only while it swings, so that nobody walks up to it between swings.
     const loose = (on: boolean): void => {
       for (const o of [near, beside, far]) o.rooted = !on;
     };
@@ -489,8 +470,6 @@ describe("Leetanns, Gathering Run", () => {
     expect([under.armour, under.sundered]).toEqual([40, 0]);
   });
   test("a pickaxe again at the very step the last one runs out halves the armour as it is, given back", () => {
-    // Leetanns steps before whoever it swings at (a hex further up the board), so its swing comes
-    // before anything else of theirs at that step.
     const f = tree([onCell("mud", 0, HOME)], [onCell("leetanns", 1, NEAR)]);
     const [under, u] = [still(unitOf(f, "mud")), unitOf(f, "leetanns", 1)];
     expect(u.id).toBeLessThan(under.id);

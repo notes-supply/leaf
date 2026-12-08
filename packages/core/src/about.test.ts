@@ -21,7 +21,6 @@ const row = (id: string, fields: Record<string, string | number | boolean | null
   ...fields,
 });
 
-/** Somebody's row at `owner`'s camp, with whose it is as Leaf names it; or in town, with nothing of a camp. */
 const atCamp = (r: Row, owner: string | null): Row => {
   const { camp_owner: _owner, camp_owner_name: _name, ...rest } = r;
   return owner === null
@@ -36,7 +35,6 @@ const who = (at: string, present: Row[], resting: Row[] = [], gone: Row[] = []):
   gone,
 });
 
-/** The lists a change says, from the ones before it, by the wire: as Leaf sends it and a page reads it. */
 const sent = (before: Who, after: Who): Who | null => {
   const change = readAboutChange(JSON.parse(JSON.stringify(aboutChange(before, after))));
   return change === null ? null : applyAbout(before, change);
@@ -78,7 +76,6 @@ describe("a change to who is about", () => {
   });
 
   test("keeps in their order only those with every field they had, the rest dropped and added again anyway", () => {
-    // Alice lost a field and moved; Bob only moved: keeping Bob in his place, Alice alone is said again.
     const before = [row("a", { acted_at: "x" }), row("b")];
     const after = [row("b"), row("a")];
 
@@ -114,10 +111,8 @@ describe("a change to who is about", () => {
           });
           return chance(stream) < 0.2 ? atCamp(r, `p${below(stream, 5)}`) : r;
         });
-    // Each next set of lists is mostly the last, with some people come, gone, moved or changed.
     const nudged = (rows: readonly Row[]): Row[] => {
       const out: Row[] = [];
-      // Some do something, and some go to another camp, or leave theirs for town.
       for (const r of rows) {
         if (chance(stream) <= 0.1) continue;
         const roll = chance(stream);
@@ -145,15 +140,9 @@ describe("a change to who is about", () => {
   });
 });
 
-/** Whether `after` is the same person as `before` with every field `before` had. */
 const sameWithAll = (before: Row | undefined, after: Row | undefined): boolean =>
   before !== undefined && before.id === after?.id && Object.keys(before).every((key) => Object.hasOwn(after, key));
 
-/**
- * The most of `before`'s people, each with every field they had, `after` can keep in their order,
- * by the table `listChange` once filled whole (the longest sequence common to both): what its
- * changes are held to.
- */
 function mostKept(before: readonly Row[], after: readonly Row[]): number {
   let next = Array.from({ length: after.length + 1 }, () => 0);
   for (let i = before.length - 1; i >= 0; i--) {
@@ -169,12 +158,10 @@ describe("how one list became the next", () => {
   test("keeps as many in their order as the whole table did, and makes the new list exactly", () => {
     const stream: Stream = { rng: 20261125 };
     const people = Array.from({ length: 40 }, (_, i) => `p${i}`);
-    // Half of them have a field the rest lack, which they may lose.
     const list = (): Row[] =>
       shuffled(stream, people)
         .slice(0, below(stream, people.length + 1))
         .map((id) => (chance(stream) < 0.5 ? row(id, { acted_at: "t0" }) : row(id)));
-    // People come, go, change, lose a field and move, a few or many at once.
     const changedFrom = (rows: readonly Row[]): Row[] => {
       const out = rows
         .filter(() => chance(stream) > 0.2)
@@ -211,14 +198,11 @@ describe("how one list became the next", () => {
       people.toReversed(),
       shuffled({ rng: 7 }, people),
     ];
-    // Counted in rows looked at, which a busy machine does not stretch: the whole table this replaced
-    // would fill 400 million cells for each.
     const looks = { n: 0 };
     const looked = (list: readonly Row[]): readonly Row[] =>
       new Proxy(list, {
         get(target, key) {
           if (typeof key === "string" && key.charCodeAt(0) >= 48 && key.charCodeAt(0) <= 57) looks.n++;
-          // An array's own methods, run on the proxy, are counted too.
           return Reflect.get(target, key);
         },
       });
@@ -241,7 +225,6 @@ describe("a change made from other lists", () => {
     expect(applyList(base, { add: [[-1, row("c")]] })).toBeNull();
     expect(applyList(base, { add: [[0, row("a")]] })).toBeNull();
     expect(applyList(base, listChange(base, [row("b"), row("c")]))).toEqual([row("b"), row("c")]);
-    // A list with somebody in it twice is none of Leaf's: nothing fits it, not even no change.
     expect(applyList([row("a"), row("a")], undefined)).toBeNull();
     expect(applyList([row("a"), row("a")], { drop: ["a"] })).toBeNull();
   });
@@ -254,7 +237,6 @@ describe("reading who is about", () => {
     expect(readWho({ at: "t1", present: [{ id: 1 }], resting: [], gone: [] })).toBeNull();
     expect(readWho({ at: "t1", present: [{ id: "a", nested: {} }], resting: [], gone: [] })).toBeNull();
     expect(readWho({ present: [], resting: [], gone: [] })).toBeNull();
-    // Nobody is in a list twice: lists that have somebody so are none of Leaf's.
     expect(readWho({ at: "t1", present: [row("a"), row("a")], resting: [], gone: [] })).toBeNull();
     expect(readWho({ at: "t1", present: [row("a")], resting: [row("a")], gone: [] })).not.toBeNull();
     expect(readAboutChange({ at: "t2", lists: { present: { drop: ["a"] } } })).toEqual({

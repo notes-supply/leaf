@@ -5,7 +5,6 @@ import { LEGACY_ERA, newAlmanac, type RoomRecord, startRun, wayOn } from "@sequo
 import { askToBeMet, chairsSaid, readDepthBoard, takenNews } from "./endless.ts";
 
 const WEEK = Date.parse("2026-11-23T00:00:00Z");
-/** A room of the Deep Woods (from 0) taken from the member, as their events give it. */
 const taken = (id: number, room: number, by: string, at = "2026-11-26T12:00:00Z", lane = "deep"): unknown => ({
   id,
   type: "held_taken",

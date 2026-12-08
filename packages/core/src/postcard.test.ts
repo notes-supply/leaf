@@ -1,8 +1,3 @@
-/**
- * A postcard off the wire (`readPostcard`): what is waiting, the till, and the lights a game has put in
- * the town's sky, each a short name, a few at most; a sky that is anything else is let go and the
- * postcard still reads, as one from a Leaf that names none.
- */
 import { describe, expect, test } from "bun:test";
 
 import { readPostcard, readPostcards } from "./postcard.ts";

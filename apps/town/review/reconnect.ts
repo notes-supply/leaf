@@ -1,21 +1,3 @@
-/**
- * How long the town takes to come back after Leaf restarts, measured on a real page:
- *
- *   bun apps/town/review/reconnect.ts [rounds] [down-seconds] [port]
- *
- * From the repository's root. It builds the town into a folder of its own, runs Leaf on this
- * machine with it (`apps/api/test/play.ts`), and opens the town as Tester in headless Chromium
- * with the kit's driver (`packages/kit/tools/drive.ts`). Once the page is in the town's live room,
- * each round stops Leaf as a deploy does (SIGTERM: the live connections are told Leaf is
- * restarting), starts it again `down-seconds` later (15 unless said), and times from Leaf answering
- * `GET /healthz` again to the page's connection being open, and to its welcome. Five rounds unless
- * said; port 4100 unless said.
- *
- * The page's side is watched from inside it: every WebSocket it makes is written down as it is
- * made, opens, hears its welcome and closes, so each round also says how many tries the page made
- * while Leaf was away. Both clocks are this machine's.
- */
-
 /* oxlint-disable no-await-in-loop -- a run is one step after another, in time */
 
 import { mkdtempSync, rmSync } from "node:fs";
@@ -34,16 +16,12 @@ if (!Number.isInteger(rounds) || rounds < 1 || !(downMs >= 0) || !Number.isInteg
 const origin = `http://127.0.0.1:${port}`;
 const work = mkdtempSync(join(tmpdir(), "town-reconnect-"));
 
-// ---------- the town, built ----------
-
 const built = Bun.spawnSync(["bun", "build", "index.html", "--outdir", join(work, "public", "town"), "--minify"], {
   cwd: join(ROOT, "apps/town"),
   stdout: "ignore",
   stderr: "inherit",
 });
 if (built.exitCode !== 0) throw new Error("the town did not build");
-
-// ---------- Leaf ----------
 
 let leaf: ReturnType<typeof Bun.spawn> | null = null;
 
@@ -55,7 +33,6 @@ function startLeaf(): void {
   });
 }
 
-/** Stops Leaf as a deploy does, and waits for it to be gone. */
 async function stopLeaf(): Promise<void> {
   const was = leaf;
   leaf = null;
@@ -64,24 +41,18 @@ async function stopLeaf(): Promise<void> {
   await was.exited;
 }
 
-/** Asks `/healthz` every 20 ms until Leaf answers it; says when it did. */
 async function healthy(within = 60_000): Promise<number> {
   const until = Date.now() + within;
   while (Date.now() < until) {
     try {
       const res = await fetch(`${origin}/healthz`, { signal: AbortSignal.timeout(500) });
       if (res.ok) return Date.now();
-    } catch {
-      // Not yet.
-    }
+    } catch {}
     await Bun.sleep(20);
   }
   throw new Error("Leaf did not answer /healthz");
 }
 
-// ---------- the page ----------
-
-/** Writes down, inside the page, every WebSocket it makes: when made, opened, welcomed and closed, and the code. */
 const RECORD = `(() => {
   if (window.__wire) return "recording";
   const log = (window.__wire = []);
@@ -101,17 +72,12 @@ const RECORD = `(() => {
   return "recording";
 })()`;
 
-/** Waits, inside the page, for the town's live connection to be open and in the room. */
 const OPEN = `new Promise((resolve) => {
   const t = setInterval(() => {
     if (window.town?.link().state?.at === "in" && window.town.link().you !== null) { clearInterval(t); resolve("open"); }
   }, 10);
 })`;
 
-/**
- * Waits, inside the page, for one round: the connection drops, then a WebSocket made after it
- * opens and is welcomed. Says when it dropped, every try since, and when the one that worked opened.
- */
 const ROUND = `new Promise((resolve) => {
   const log = window.__wire;
   const from = log.length;
@@ -146,7 +112,6 @@ const drive = Bun.spawn(["bun", join(ROOT, "packages/kit/tools/drive.ts"), page,
   stderr: "inherit",
 });
 
-/** The driver's lines, as it prints each step's value. */
 async function* lines(stream: ReadableStream<Uint8Array>): AsyncGenerator<string> {
   const decoder = new TextDecoder();
   let held = "";
@@ -176,7 +141,6 @@ try {
   if ((await next()) !== "open") throw new Error("the page never got into the room");
   const results: { opened: number; welcomed: number; tries: number }[] = [];
   for (let round = 1; round <= rounds; round++) {
-    // Leaf goes, and stays away; then it is started again, and is back once it answers.
     await stopLeaf();
     const stopped = Date.now();
     await Bun.sleep(Math.max(0, stopped + downMs - Date.now()));
@@ -202,8 +166,6 @@ try {
       `median ${opens.toSorted((a, b) => a - b)[Math.floor(opens.length / 2)]?.toFixed(2)} s, worst ${Math.max(...opens).toFixed(2)} s`,
   );
 } finally {
-  // After its last step the driver closes its browser and ends; stopped early, its browser is
-  // found by its profile's name, which carries the driver's process id.
   const ended = await Promise.race([drive.exited.then(() => true), Bun.sleep(5000).then(() => false)]);
   if (!ended) {
     drive.kill();

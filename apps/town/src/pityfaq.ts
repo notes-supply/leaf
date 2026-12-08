@@ -1,45 +1,28 @@
-/**
- * The few questions the Grove answers about top prizes, behind the "?" beside its count, for the
- * pool on show: a banner, by its headliner's name as the page shows it, or the always-open pool.
- * Each answer is a few plain sentences, one thing to a sentence, as a guildmate would say it out
- * loud. Every number is read from `RATES`. `grovefaq.ts` shows them.
- */
-
 import { type Rarity, RATES } from "@sequoia-leaf/pulls";
 
 import { EVERGREEN, pc, percent } from "./pulls.ts";
 
-/** A question and its answer, a sentence to a string. */
 export interface Asked {
   readonly q: string;
   readonly a: readonly string[];
 }
 
-/**
- * What the questions are about: the banner on show by its headliner's name (null on the
- * always-open pool), how many banners are open to choose from, and whether a lost 50/50 means the
- * next top prize on a banner is its headliner.
- */
 export interface FaqOf {
   readonly name: string | null;
   readonly banners: number;
   readonly owed: boolean;
 }
 
-/** The top prize that is not a headliner. */
 const TREANT: Rarity = "Treant";
 
-/** A number as a place in a row: 1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st, 66th. */
 export function nth(n: number): string {
   const teen = n % 100 >= 11 && n % 100 <= 13;
   const ends: Readonly<Record<number, string>> = { 1: "st", 2: "nd", 3: "rd" };
   return `${n}${teen ? "th" : (ends[n % 10] ?? "th")}`;
 }
 
-/** The players' word for a banner's top prize being its headliner or not: "50/50". */
 export const fiftyFifty = (): string => `${pc(RATES.top.headliner)}/${pc(1 - RATES.top.headliner)}`;
 
-/** How likely a top prize is, and when it is certain: the same in every pool. */
 function odds(): Asked[] {
   const { chance, rampAfter, certainAt } = RATES.top;
   return [
@@ -61,7 +44,6 @@ function odds(): Asked[] {
   ];
 }
 
-/** On a banner whose headliner is `name`: who its top prize is, what a Treant brings, and how its count goes with the other pools. */
 function onBanner(name: string, banners: number, owed: boolean): Asked[] {
   const yours: Asked = owed
     ? {
@@ -118,7 +100,6 @@ function onBanner(name: string, banners: number, owed: boolean): Asked[] {
   ];
 }
 
-/** In the always-open pool: its top prizes, that it has no 50/50, and that its count is its own, with banners open or not. */
 function inEvergreen(banners: number): Asked[] {
   return [
     {
@@ -145,6 +126,5 @@ function inEvergreen(banners: number): Asked[] {
   ];
 }
 
-/** The questions and answers for the pool on show (`FaqOf`). */
 export const pityFaq = ({ name, banners, owed }: FaqOf): Asked[] =>
   name === null ? inEvergreen(banners) : onBanner(name, banners, owed);

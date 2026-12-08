@@ -1,10 +1,3 @@
-/**
- * Where the rack goes. It never covers a seat of the board, a slot of the bench, the players' list
- * at a live table, the top bar, the traits or the stall: where it would, at the window's size and the
- * table's kind, it folds into one "Rack N" button in a place free of all of them, and the button opens
- * it as a panel over the stall. It is worked out again only when the window, the screen, the kind of
- * table or what is on the rack's first row changes, never by what the member does, so nothing moves.
- */
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { rackSize, type RunView } from "@sequoia-leaf/raid";
 import { COLS, ROWS } from "@sequoia-leaf/raid/hex.ts";
@@ -13,7 +6,6 @@ import { BENCH_H, BENCH_SLOTS, BENCH_X, BENCH_Y, cellXY, HEX_H, HEX_W, SLOT_W } 
 import { artPx, boardToPage, V } from "../stage.ts";
 import { S } from "../state.ts";
 
-/** A box on the page. */
 export interface Box {
   readonly x: number;
   readonly y: number;
@@ -21,7 +13,6 @@ export interface Box {
   readonly h: number;
 }
 const boxOf = (r: DOMRect): Box => ({ x: r.left, y: r.top, w: r.width, h: r.height });
-/** An element's own box, as laid out: a chip swelling for a moment (`woke`) is not bigger. */
 function laidOut(e: Element): Box {
   const r = e.getBoundingClientRect();
   if (!(e instanceof HTMLElement)) return boxOf(r);
@@ -29,11 +20,9 @@ function laidOut(e: Element): Box {
   const cy = r.top + r.height / 2;
   return { x: cx - e.offsetWidth / 2, y: cy - e.offsetHeight / 2, w: e.offsetWidth, h: e.offsetHeight };
 }
-/** Whether two boxes share any of the page (touching edges do not). */
 export const overlaps = (a: Box, b: Box): boolean =>
   a.w > 0 && a.h > 0 && b.w > 0 && b.h > 0 && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-/** Every seat of the board, both halves, and every slot of the bench, as boxes on the page. */
 export function tableBoxes(): Box[] {
   const px = artPx();
   const box = (x: number, y: number, w: number, h: number): Box => {
@@ -48,13 +37,9 @@ export function tableBoxes(): Box[] {
   return [...seats, ...slots];
 }
 
-/** Something the rack keeps clear of: `hard` never covered (the table, the players, the top bar, the stall); else only if nothing is free. */
 type Obstacle = Box & { readonly what: string; readonly hard: boolean };
-/** What the rack, folded or not, must keep clear of: the table, the players, the top bar, the stall; and the traits and the plate. */
-/** An element on the page as something the rack keeps clear of. */
 const obstacleOf = (e: Element, hard: boolean): Obstacle =>
   Object.assign(laidOut(e), { what: e.id || e.className, hard });
-/** A seat or a slot of the table as something the rack never covers. */
 const tableObstacle = (b: Box, i: number): Obstacle =>
   Object.assign({}, b, { what: i < ROWS * COLS ? `seat ${i}` : `slot ${i - ROWS * COLS}`, hard: true });
 function obstacles(): Obstacle[] {
@@ -68,7 +53,6 @@ function obstacles(): Obstacle[] {
   ];
 }
 
-/** For looking from outside: what the rack in its own place would cover, then each place the folded button might go and what is in the way there. */
 export function foldReport(): string[] {
   const size = document.getElementById("rackbtn")?.getBoundingClientRect();
   const clear = obstacles();
@@ -93,7 +77,6 @@ export function foldReport(): string[] {
   ];
 }
 
-/** The folded rack's button, made the first time it is asked for. */
 function rackButton(): HTMLElement {
   const had = document.getElementById("rackbtn");
   if (had) return had;
@@ -107,10 +90,6 @@ function rackButton(): HTMLElement {
   return made;
 }
 
-/**
- * Where the button may go, in order: the top bar's last row at the right, under the top bar at the
- * right, beside the bench at either end, over the stall at either end.
- */
 function places(w: number, h: number): Box[] {
   const edge = Math.max(6, window.innerWidth * 0.015);
   const right = window.innerWidth - edge - w;
@@ -131,13 +110,8 @@ function places(w: number, h: number): Box[] {
   return out.filter((b) => b.x >= 0 && b.y >= 0 && b.x + b.w <= window.innerWidth && b.y + b.h <= window.innerHeight);
 }
 
-/** A phone's layout, where the rack is a column at the side (`raid.css`). */
 const PHONE = "(max-aspect-ratio: 4/5), (max-width: 620px)";
 
-/**
- * On a phone, the rack's column goes in the strip between the board's last seats and the window's
- * edge, under the room track: as far right of the seats and as low under the track as it must be.
- */
 function besideTheBoard(rack: HTMLElement): void {
   if (!window.matchMedia(PHONE).matches) return;
   const seats = tableBoxes().slice(0, ROWS * COLS);
@@ -148,20 +122,14 @@ function besideTheBoard(rack: HTMLElement): void {
   if (track && own.top < track.bottom + 2) rack.style.top = `${Math.ceil(track.bottom + 2)}px`;
 }
 
-/** What the rack's place was last worked out from. */
 const PLACED = { key: "" };
 
-/**
- * Works out whether the rack folds, and where its button goes: the rack where its own rules put it,
- * unless that covers anything it must keep clear of. Its button shows how many things are on it.
- */
 export function placeRack(run: RunView | null): void {
   const rack = document.getElementById("rack");
   if (!rack) return;
   const button = rackButton();
   const label = `Rack ${run ? rackSize(run.rack) : 0}`;
   if (button.textContent !== label) button.textContent = label;
-  // Both #rack and #rackbtn are display:none on the front and over pages; keep the table placement memo intact.
   if (S.screen.at === "front" || S.screen.at === "over") return;
   const traits = document.querySelectorAll("#traits > *").length;
   const key = `${window.innerWidth}x${window.innerHeight}|${document.body.dataset.live ?? ""}|${rack.classList.contains("empty")}|${traits}|${V.z}`;
@@ -174,7 +142,6 @@ export function placeRack(run: RunView | null): void {
   button.setAttribute("aria-expanded", "false");
   const own = boxOf(rack.getBoundingClientRect());
   const clear = obstacles();
-  // Folded by what never moves on its own: the table, the players, the top bar, the stall.
   if (!clear.some((b) => b.hard && overlaps(own, b))) return;
   body.classList.add("rack-folded");
   const size = button.getBoundingClientRect();
@@ -184,7 +151,6 @@ export function placeRack(run: RunView | null): void {
   if (at) Object.assign(button.style, { left: `${Math.round(at.x)}px`, top: `${Math.round(at.y)}px` });
 }
 
-/** Opens or closes the folded rack over the stall. */
 export function toggleRack(open = !document.body.classList.contains("rack-open")): void {
   const shop = document.getElementById("shop")?.getBoundingClientRect();
   const rack = document.getElementById("rack");
@@ -200,7 +166,6 @@ export function toggleRack(open = !document.body.classList.contains("rack-open")
     });
 }
 
-/** Forgets where the rack was placed, so that it is worked out again: for a new table. */
 export function forgetRackPlace(): void {
   PLACED.key = "";
 }

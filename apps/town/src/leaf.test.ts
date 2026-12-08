@@ -42,16 +42,13 @@ const theirs = TOWN.create(ctx(2));
 theirs.camp.first = "cat";
 theirs.camp.placed.push({ n: theirs.made++, id: "well", x: 30, y: 30, t: 0, s: 0 });
 
-/** A pet new to a camp, drawn as nothing (the page's pictures are not made here), by the fire. */
 const come = (kind: PetId) =>
   makePet(kind, { sit: [], walk: [], walkR: [], sleep: null, glad: null }, { x: 100, y: 100 });
 
-/** What Leaf sends a visitor of Alice's camp, as recorded from the real routes. */
 const GAME: unknown = gameContract();
 const aliceCamp = isRecord(GAME) ? GAME["GET /v1/game/play/{game}/of/{player}, a camp"] : undefined;
 
 let world: Standin | null = null;
-/** Until Leaf has answered everything sent, a turn of the page's clock at a time, for a while at most. */
 async function answeredAll(turns = 50): Promise<void> {
   if (!waitingForLeaf()) return;
   if (turns <= 0) throw new Error("Leaf never answered");
@@ -78,7 +75,6 @@ test("a camp visited shows who lives there as Leaf sends it, and nothing of the 
 });
 
 test("a visitor staying while the owner greets their third caller sees the pet that moves in, the pets there staying where they are", async () => {
-  // Bob's camp: the glorp he chose, two callers greeted, and the 24 things that bring a second pet.
   const bobs = TOWN.create(ctx(3));
   bobs.camp.first = "glorp";
   bobs.camp.greeted = 2;
@@ -93,7 +89,6 @@ test("a visitor staying while the owner greets their third caller sees the pet t
   const bob = await openCamp("bob", "Bob");
   if (typeof bob === "string") throw new Error(bob);
   lookAt(bob);
-  // The pets drawn, kept as the camp scene keeps them on every change it hears.
   let drawn = keepPets([], shown().pets, come);
   let looking = true;
   onTown(() => {
@@ -101,10 +96,8 @@ test("a visitor staying while the owner greets their third caller sees the pet t
   });
   const [glorp, cat] = drawn;
   if (!glorp || !cat || cat.kind !== "cat") throw new Error(`drawn: ${drawn.map((p) => p.kind).join()}`);
-  // They have wandered off about the camp.
   [glorp.x, cat.x] = [33, 66];
   try {
-    // Bob greets his third caller; Leaf keeps the camp at rev 5, and the camp's room says so.
     bobs.camp.greeted = 3;
     rev = 5;
     await campChanged(5);
@@ -114,7 +107,6 @@ test("a visitor staying while the owner greets their third caller sees the pet t
       ["fox", 100],
     ]);
     expect([drawn[0], drawn[1]]).toEqual([glorp, cat]);
-    // Bob puts one of his 24 things away: a pet goes, and nobody else moves.
     bobs.camp.placed.pop();
     rev = 6;
     await campChanged(6);
@@ -171,7 +163,6 @@ test("a camp left is put away: its copy hears the page no more, and is read no m
   const carol = await openCamp("carol", "Carol");
   if (typeof bob === "string" || typeof carol === "string") throw new Error("not opened");
   lookAt(bob);
-  // On from one camp to the next, and then home: each camp left goes with it.
   lookAt(carol);
   expect(w.hearing()).toBe(before + 1);
   lookAt(null);
@@ -193,7 +184,6 @@ test("the camp looked at is read again while the member is in it, and not once t
   if (typeof bob === "string") throw new Error(bob);
   lookAt(bob);
   await lookAgain(true);
-  // On the way to Carol's: hers is opened, Bob's still shown until the walk is over, and read no more.
   const carol = await openCamp("carol", "Carol");
   if (typeof carol === "string") throw new Error(carol);
   await lookAgain(false);
@@ -214,7 +204,6 @@ test("a camp visited is read again as the page comes into its room, after any re
   const camp = { status: 200, body: { rev: 4, now: "x", state: visitView(theirs, 0) } };
   const w = standin({
     "GET /v1/game/play/town": { status: 200, body: { rev: 1, now: "x", state: own } },
-    // The second read of Bob's camp left before the room's welcome, and comes back after it.
     "GET /v1/game/play/town/of/bob": () => (++reads === 2 ? late.promise : camp),
   });
   world = w;
@@ -227,7 +216,6 @@ test("a camp visited is read again as the page comes into its room, after any re
   late.resolve(camp);
   await Promise.all([before, entered]);
   expect(reads).toBe(3);
-  // Out of sight, the page reads it as it comes back instead.
   Object.defineProperty(globalThis, "document", { value: { hidden: true }, configurable: true });
   try {
     await campEntered();
@@ -249,11 +237,6 @@ test("a camp there is nothing of is the trouble nothing; a name already known is
   expect(w.sent.map((s) => s.path)).toEqual(["/v1/game/play/town", "/v1/game/play/town/of/nobody"]);
 });
 
-/**
- * Leaf keeping the member's town with the real rules, as the play service does: it reads the
- * town, and answers a batch command by command. `elsewhere` is another page of the member's doing
- * a command first.
- */
 function townLeaf(): { routes: Record<string, Route>; elsewhere: (c: TownCommand) => void; town: () => Town } {
   let s = TOWN.create(ctx(1));
   s.camp.tray["stump"] = 1;
@@ -289,10 +272,6 @@ function townLeaf(): { routes: Record<string, Route>; elsewhere: (c: TownCommand
   };
 }
 
-// Astra 2: two pages of the member's see the same next number; one sets out a stump; before the
-// other hears of it, the other sets out a gnome and puts it away. That page named the gnome by the
-// number its own copy would give it, which Leaf had given the stump: the stump went. What follows a
-// thing set out now names the number Leaf gives it, and nothing is sent for it until Leaf has.
 test("a thing set out is named by the number Leaf gives it, not the one the page would", async () => {
   const leaf = townLeaf();
   world = standin(leaf.routes);
@@ -303,14 +282,12 @@ test("a thing set out is named by the number Leaf gives it, not the one the page
   leaf.elsewhere({ do: "setOut", thing: "stump", ...stumpAt, t: 0 });
   const stump = leaf.town().camp.placed.find((p) => p.id === "stump")?.n;
 
-  // Somewhere else in the camp, so that Leaf takes both.
   const gnomeAt = freeSpot(town().camp.placed, "gnome", { x: near.x + 8, y: near.y });
   if (!gnomeAt) throw new Error("no room for the gnome");
   const did = doNow({ do: "setOut", thing: "gnome", ...gnomeAt, t: 0 });
   if (!ok(did)) throw new Error("not set out");
   const mine = setOutAs(did);
   if (mine === null) throw new Error("no number for the gnome");
-  // The page's own number for it is no number Leaf gives, and nothing is sent naming it.
   expect(mine).toBeLessThan(0);
   expect(town().camp.placed.some((p) => p.n === mine && p.id === "gnome")).toBe(true);
   expect(doNow({ do: "putAway", n: mine })).toBeNull();
@@ -322,7 +299,6 @@ test("a thing set out is named by the number Leaf gives it, not the one the page
   if (n === null) return;
   expect(ok(doNow({ do: "putAway", n }))).toBe(true);
   await answeredAll();
-  // The camp's own stump and the other page's are both still out; the gnome is back in Storage.
   expect(leaf.town().camp.placed.filter((p) => p.id === "stump")).toHaveLength(2);
   expect(leaf.town().camp.placed.map((p) => p.id)).not.toContain("gnome");
   expect(leaf.town().camp.tray["gnome"]).toBe(1);
@@ -333,7 +309,6 @@ test("the doors and the letter say what Leaf keeps of each game, never what a pa
   const state = TOWN.view(TOWN.create(ctx(1)), { ...ctx(1), postcards: doors });
   const w = standin({ "GET /v1/game/play/town": { status: 200, body: { rev: 1, now: "x", state } } });
   world = w;
-  // What a Works page from before this left in the browser: the till as that page last saw it.
   w.store.setItem("town.postcard.works.v1", JSON.stringify({ waiting: "The yard is quiet.", till: 3, trophies: [] }));
   expect(await openTown("me", () => undefined)).toBeNull();
   expect(town().doors).toEqual(doors);
@@ -342,7 +317,6 @@ test("the doors and the letter say what Leaf keeps of each game, never what a pa
   expect(GAMES.table.waiting(town().doors)).toBe("The board is set out. One crab is uncounted.");
 });
 
-/** The town's rules as the Leaf before the doors ran them (main at 7cb91a56). */
 const BEFORE_DOORS = "1e233b596ff9a1";
 
 test("a town page with the doors, answered by a Leaf from before them, loads again rather than show a town without them", async () => {
@@ -351,7 +325,6 @@ test("a town page with the doors, answered by a Leaf from before them, loads aga
   world = standin({ "GET /v1/game/play/town": answer });
   expect(await openTown("me", () => undefined)).toBe("closed");
   expect(world.reloaded.count).toBe(1);
-  // Loaded again within half a minute and answered by the same Leaf, it stays shut instead of loading again.
   expect(await openTown("me", () => undefined)).toBe("closed");
   expect(world.reloaded.count).toBe(1);
 });

@@ -1,9 +1,3 @@
-/**
- * What happens when, as it is shown: sitting down to a run, setting out, the fight, counting out
- * what the room paid, and going on to the next room or to the end. Leaf and the rules do all the
- * deciding, and the screen (`screen.ts`) says where the table is; this asks for its moves and acts
- * each one out.
- */
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { GOLD, LEAF } from "@sequoia-leaf/kit/palette.ts";
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
@@ -62,12 +56,10 @@ const flowLife = (): Scope => {
   return flowState.life;
 };
 
-/** Cancels any in-flight sliced fight precheck so stepping away or changing runs never pulls the player in. */
 function cancelPrepared(): void {
   flowState.seq++;
 }
 
-/** Sits down to the table as Leaf has it: a run just begun, or one picked up again. */
 export function enterRun(): void {
   cancelPrepared();
   go({ e: "sit", ...tableNow() });
@@ -96,7 +88,6 @@ const stillCurrent = (g: EntryGuard): boolean =>
   S.screen.at === g.screenAt &&
   LIVE.seat === g.seat;
 
-/** Prechecks an uncached active fight in small slices before entering it, staying synchronous otherwise. */
 async function sitPrepared(): Promise<void> {
   const guard = beginGuard();
   const now = tableNow();
@@ -110,17 +101,11 @@ async function sitPrepared(): Promise<void> {
   enterRun();
 }
 
-/** Sits down to the run in a slot: the run in hand, or the endless run. */
 export function sitDown(slot: Slot): void {
   playSlot(slot);
   void sitPrepared();
 }
 
-/**
- * Sets out on a way (a trail or an endless way, with all figures or the member's own): Leaf lays a
- * new run out in the way's slot (putting down the run there), and the table shows it. The run in the
- * other slot is not touched. Says whether it did.
- */
 export async function startOn(way: Way): Promise<boolean> {
   const did = await ask(startOf(way), document.getElementById("start"));
   if (!did?.ok) return false;
@@ -128,7 +113,6 @@ export async function startOn(way: Way): Promise<boolean> {
   return true;
 }
 
-/** Sits down to the run in a slot and plays its last fight again; then the room is planned as it was. */
 export function watchAgain(slot: Slot): void {
   cancelPrepared();
   playSlot(slot);
@@ -145,13 +129,11 @@ export function watchAgain(slot: Slot): void {
   })();
 }
 
-/** Steps back from the board to the front page; the run is kept as it is. */
 export function toFront(): void {
   cancelPrepared();
   go({ e: "front" });
 }
 
-/** Ends the run in a slot early: it ends here, and is still paid for the rooms it cleared. */
 export async function goHome(slot: Slot = S.slot): Promise<void> {
   cancelPrepared();
   playSlot(slot);
@@ -165,7 +147,6 @@ export async function goHome(slot: Slot = S.slot): Promise<void> {
   }
 }
 
-/** Leaves the table for the town. */
 export function leaveTable(): void {
   leave();
 }
@@ -197,7 +178,6 @@ export function doSpeed(s: Speed): void {
   prefsChanged();
 }
 
-/** A trait has switched on while planning: its chip lights, its figures hop, and it says so. */
 export function traitOn(trait: TraitId, step: number): void {
   const run = S.run;
   if (!run) return;
@@ -213,7 +193,6 @@ export function traitOn(trait: TraitId, step: number): void {
   );
 }
 
-/** Sends the party in: Leaf locks both boards and decides the fight, and the table plays it. */
 export async function setOut(): Promise<void> {
   if (!planning()) return;
   unpick();
@@ -228,25 +207,17 @@ export function doSkip(): void {
   if (S.screen.at === "fight" && fightOn()) skipFight();
 }
 
-/** Goes on from a fight's sheet: to planning the next room, or to the end of the raid. */
 export function carryOn(): void {
   if (S.screen.at !== "after" || !S.screen.takings.notes) return;
   snd.tap();
   go({ e: "carry", ...tableNow() });
 }
 
-/** Opens the last fight's sheet while planning with nothing to pick, or puts it away. */
 export function lookBack(): void {
   const s = S.screen;
   if (s.at === "plan" && (s.looking || (S.run?.last && picksOf(S.run).length === 0))) go({ e: "look" });
 }
 
-/**
- * Acts out a move of the screen. Sitting down from the front page lays the table out afresh; a
- * fight that is new to the screen is played (or, one these rules would play otherwise than Leaf
- * decided it, only ended); Leaf's answer for the takings opens the sheet and counts them out;
- * leaving them puts the fight and the sheet away; a room planned that is new has its party walk in.
- */
 function acted(before: Screen, now: Screen): void {
   const run = S.run;
   const away = before.at === "front" || before.at === "over";
@@ -274,7 +245,6 @@ function acted(before: Screen, now: Screen): void {
     clearFx();
   }
   changed();
-  // Open the post-fight sheet after `changed()` updates `data-mode="after"` and the stall so layout runs once.
   if (now.at === "after" && now.takings.notes && !(before.at === "after" && before.takings.notes))
     counting(now.takings.notes, now.play);
 }
@@ -283,7 +253,7 @@ onScreen((before, now) => {
   if (typeof document !== "undefined") acted(before, now);
 });
 
-/** Plays a fight new to the screen, as Leaf decided it; one these rules would play otherwise is only ended. */
+// Plays a fight new to the screen, as Leaf decided it; one these rules would play otherwise is only ended.
 function played(play: Playback): void {
   unpick();
   if (play.kept) startFight(play.fought.setup, S.prefs.speed, S.looks.bases, () => go({ e: "played", key: play.key }));
@@ -298,10 +268,8 @@ const WHY: Readonly<Record<AcornsWhy, string>> = {
   streak: "Streak",
   windfall: "Windfall",
 };
-/** What a line of the takings is called. The run has taken the room by then, so its streak is the one paid for. */
 const whyName = (why: AcornsWhy): string => (why === "streak" && S.run ? streakName(S.run.streak) : WHY[why]);
 
-/** The line a note adds to what the room paid, if any. With a level gained, the XP is not a line of its own. */
 function takingOf(note: RaidNote, levels: boolean): Taking | null {
   if (note.t === "resolve") {
     const change = `${note.change > 0 ? "+" : ""}${note.change}`;
@@ -314,7 +282,6 @@ function takingOf(note: RaidNote, levels: boolean): Taking | null {
   return null;
 }
 
-/** Leaf has settled the room: its sheet rises with a place for each line it paid, and they are counted out. */
 function counting(notes: readonly RaidNote[], play: Playback): void {
   signal("fought");
   const levels = notes.some((n) => n.t === "level");
@@ -347,10 +314,8 @@ function counting(notes: readonly RaidNote[], play: Playback): void {
   });
 }
 
-/** Where the purse of acorns is, from the board's corner. */
 const purse = (): { x: number; y: number } => boardSpot(document.getElementById("acorns")) ?? MIDDLE;
 
-/** Acts out one note of the takings, showing its line (`line`, the place kept for it, or -1 for none), and says when the next may start. */
 function count(note: RaidNote, at: number, line: number): number {
   if (note.t === "result") {
     {
@@ -403,7 +368,6 @@ function count(note: RaidNote, at: number, line: number): number {
         sheetTaking(line);
         say(MIDDLE.x, MIDDLE.y + 12, `${whyName(note.why)} +${note.amount}`, GOLD[2], { ttl: 1.1 });
         const to = purse();
-        // Savings pay out of the purse's own piles, an acorn at a time; the rest comes off the board.
         const from = slow ? { x: to.x - 4, y: to.y - 30 } : MIDDLE;
         for (let i = 0; i < note.amount; i++) {
           fly(glyphPic("acorn"), { x: from.x + (slow ? i * 3 : (i % 3) * 6 - 6), y: from.y }, to, {
@@ -423,7 +387,6 @@ function count(note: RaidNote, at: number, line: number): number {
   }
   if (note.t === "xp") {
     {
-      // With a level gained, the level's line says it.
       if (line < 0) return at;
       later(at, () => {
         sheetTaking(line);

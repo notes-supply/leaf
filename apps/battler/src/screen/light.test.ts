@@ -19,7 +19,6 @@ describe("which trait is lit", () => {
     expect(toggle("moss", 1.1, l)).toBe(true);
     unpoint("moss", 2, l);
     expect(litTrait(l)).toBe("moss");
-    // Moving off the chip changed nothing that is lit, so the figures do not hop again.
     expect(l.since).toBe(1);
     expect(toggle("moss", 3, l)).toBe(false);
     expect(litTrait(l)).toBe(null);

@@ -1,11 +1,3 @@
-/**
- * How a figure's body moves in a fight, made from the pictures it has: leaning, squashing and
- * stretching, bobbing and tumbling. Each figure on the table is an `Actor`, which keeps when each
- * thing that moves it began, by the fight's clock; `poseOf` says how it stands at a moment, adding
- * up everything that is moving it then (a figure may lunge while it winds up, or be hit mid-step).
- *
- * Squash and stretch are whole pixels added to the picture's width and height, so it stays crisp.
- */
 import { type Move, moveAt } from "@sequoia-leaf/figures/move.ts";
 import type { Form, Unit } from "@sequoia-leaf/raid";
 
@@ -13,7 +5,6 @@ import { FV } from "./board.ts";
 import type { Pt } from "./geometry.ts";
 import type { Body } from "./looks.ts";
 
-/** A blow: it draws back from `from`, strikes at `at`, `bx`, `by` pixels toward its target, and comes back; `hop` lifts it on the way, as a pounce does. */
 export interface Blow {
   readonly from: number;
   readonly at: number;
@@ -24,47 +15,32 @@ export interface Blow {
 
 export interface Actor {
   unit: Unit;
-  /** Feet, from the board's corner, with the halves together. */
   x: number;
   y: number;
-  /** Where it is going, by the fight's clock, and whether it goes under the board for the middle of the way; null standing. */
   move: (Move & { under: boolean }) | null;
   left: boolean;
-  /** Not yet on the board: one that turns up later. */
   bornAt: number;
   blow: Blow | null;
-  /** When it was last hit, how far that knocked it, and whether it landed hard. */
   hurtAt: number;
   hx: number;
   hy: number;
   hard: boolean;
-  /** Winding up for its ability, from `from` until it goes off `at`. */
   wind: { readonly from: number; readonly at: number; readonly body: Body } | null;
-  /** In its ability's pose until then. */
   castUntil: number;
-  /** An ability of its own that has gone off and not yet landed: when each, and how it points at whoever it is for (`aim`, as `acts.ts` has it; `left` for our left). */
   held: { readonly at: number; readonly lands: number; readonly aim: number; readonly left: boolean } | null;
-  /** Caught by somebody's ability that has not yet landed: it shrinks, and shakes as the moment comes. */
   dread: { readonly from: number; readonly until: number } | null;
-  /** When it fell (`Infinity` standing), which way it tumbles, and whether its puff has been made and it is gone. */
   fallAt: number;
   tumble: 1 | -1;
   gone: boolean;
-  /** Down only for a moment: lying there until the rules stand it back up (`getsup.ts`), never puffed away. */
   rising: boolean;
-  /** As itself, or in its true form: as it is drawn, which changes as it is seen to rise. */
   form: Form;
-  /** Leaning away from something on the board (`dir` -1 to our left, 1 to our right) until a step. */
   shy: { readonly from: number; readonly until: number; readonly dir: 1 | -1 } | null;
   hopAt: number;
-  /** When it last came down from a leap or a hop, for the squash of landing. */
   landAt: number;
   shieldAt: number;
-  /** When a friend last gave it mana, for its mana bar to tick. */
   giftAt: number;
   hpShown: number;
   phase: number;
-  /** Where its plate was last drawn (its middle and foot, from the board's corner), so what it holds is pointed at where it is seen; null when none was. */
   plate: { readonly x: number; readonly foot: number } | null;
 }
 
@@ -101,36 +77,28 @@ export function actorFor(unit: Unit, at: Pt, bornAt: number): Actor {
   };
 }
 
-/** How a figure stands at a moment. */
 export interface Pose {
-  /** How far the figure and its base are moved, and how high off the board. */
   dx: number;
   dy: number;
   lift: number;
-  /** How far the figure is off its base (tumbling off it). */
   rise: number;
-  /** Pixels wider and taller than its picture, its top leaned forward (toward where it faces) by `lean` pixels, and turned by `turn`. */
   sx: number;
   sy: number;
   lean: number;
   turn: number;
-  /** In its ability's pose; drawn pale (just hit) or in the hurt colour; how solid; turned the other way. */
   cast: boolean;
   tint: "flash" | "hurt" | null;
   alpha: number;
   flip: boolean;
 }
 
-/** Steps a fall takes, from the blow to the puff that it goes in. */
 export const TUMBLE = 8;
-/** Steps a blow takes to come back after it lands. */
 const BACK = 3;
 
 function blowPose(p: Pose, b: Blow | null, c: number): void {
   if (!b || c < b.from || c >= b.at + BACK) return;
   let k: number;
   if (c < b.at) {
-    // Drawn back for the first part, then driven forward to land as the clock reaches `at`.
     const t = (c - b.from) / Math.max(1e-9, b.at - b.from);
     k = t < 0.45 ? -0.35 * (t / 0.45) : -0.35 + 1.35 * ((t - 0.45) / 0.55) ** 2;
     p.lean += t < 0.45 ? -1 : 1;
@@ -164,7 +132,6 @@ function hurtPose(p: Pose, a: Actor, c: number): void {
   if (d < 3) p.tint = d < 1 ? "flash" : "hurt";
 }
 
-/** A hop on the spot (a trait switching on, a win, coming back up), and coming down from one or from a leap. */
 function hopPose(p: Pose, a: Actor, c: number): void {
   const d = c - a.hopAt;
   if (d >= 0 && d < 6) {
@@ -183,7 +150,6 @@ function hopPose(p: Pose, a: Actor, c: number): void {
     p.sx += s;
     p.sy -= s;
   }
-  // Dropped onto the board as it turns up.
   const born = c - a.bornAt;
   if (born >= 0 && born < 4) p.lift += (4 - born) * 2;
 }
@@ -193,7 +159,6 @@ function movePose(p: Pose, a: Actor, c: number): void {
   const m = moveAt(a.move, c);
   p.lift += m.lift;
   if (a.move.arc >= 6) {
-    // Stretched out in the air.
     if (m.k > 0.15 && m.k < 0.85) {
       p.sy += 2;
       p.sx -= 1;
@@ -205,7 +170,6 @@ function movePose(p: Pose, a: Actor, c: number): void {
   } else p.lean += 1;
 }
 
-/** Each body's wind-up, `k` of the way from its beginning to the ability going off; and after it goes off, `d` steps on. */
 const BODIES: Readonly<
   Record<Body, { wind: (p: Pose, k: number, c: number) => void; after?: (p: Pose, d: number) => void }>
 > = {
@@ -219,7 +183,6 @@ const BODIES: Readonly<
       if (d < 1.5) p.sy += 2;
     },
   },
-  // Up on its toes, then down hard: Greg sitting down.
   rise: {
     wind: (p, k) => {
       p.sy += Math.round(3 * k);
@@ -252,7 +215,6 @@ const BODIES: Readonly<
   },
   stare: { wind: (p, k) => (p.lean += Math.round(1.5 * k)), after: (p, d) => (p.lean += d < 2 ? 2 : 0) },
   still: { wind: () => undefined },
-  // Still, but it shudders (the cast picture and the standing one in turn, its sprout and arms with them), then holds the cast.
   rustle: { wind: (p, k, c) => (p.cast = k > 0.35 || Math.floor(c) % 2 === 0) },
   dig: { wind: (p, k) => (p.sy -= Math.round(5 * k)) },
   fade: {
@@ -281,7 +243,6 @@ function windPose(p: Pose, a: Actor, c: number): void {
   } else if (c - w.at < 4) body.after?.(p, c - w.at);
 }
 
-/** Caught, and waiting for it to land: smaller and smaller, and shaking for the last of it. */
 function dreadPose(p: Pose, a: Actor, c: number): void {
   const d = a.dread;
   if (!d || c < d.from || c >= d.until) return;
@@ -291,7 +252,6 @@ function dreadPose(p: Pose, a: Actor, c: number): void {
   if (k > 0.65) p.dx += Math.floor(c) % 2 === 0 ? 1 : -1;
 }
 
-/** Leaning away from something on the board, the top first, and a pixel back on its feet. */
 function shyPose(p: Pose, a: Actor, c: number): void {
   const s = a.shy;
   if (!s || c < s.from || c >= s.until) return;
@@ -300,7 +260,6 @@ function shyPose(p: Pose, a: Actor, c: number): void {
   p.dx += s.dir;
 }
 
-/** A fall: knocked up off its base, a quarter turn over, and down. */
 function fallPose(p: Pose, a: Actor, c: number): void {
   const d = c - a.fallAt;
   if (d < 0) return;
@@ -310,7 +269,6 @@ function fallPose(p: Pose, a: Actor, c: number): void {
   if (t >= 1) p.sx += 1;
 }
 
-/** How a figure stands at the fight's clock `c`, from everything that is moving it. */
 export function poseOf(a: Actor, c: number): Pose {
   const p: Pose = {
     dx: 0,

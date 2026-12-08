@@ -49,13 +49,11 @@ import {
   whereIs,
 } from "./logic.ts";
 
-/** A run past its first pick, with the starter on the front row. */
 function begun(seed = 5): Run {
   const run = startRun(seed, { era: LEGACY_ERA });
   choose(run, 0);
   return run;
 }
-/** Puts a figure straight onto the bench or the board, as if it had been bought. */
 function put(run: Run, kind: FigureId, on: "board" | "bench", at: number, items: ItemId[] = []): Piece {
   const piece: Piece = { id: run.nextId++, kind, stars: 1, items, fed: 0, fights: 0 };
   if (on === "board") run.board[at] = piece;
@@ -75,7 +73,6 @@ describe("where a held figure may go", () => {
   test("a figure on the bench may only take a free seat while there is room on the board", () => {
     const run = begun();
     put(run, "worm", "bench", 0);
-    // Level one fields one, and the starter is already there.
     const full = reachOf(run, { on: "bench", at: 0 });
     expect(full.seats).toEqual([]);
     expect(full.swaps).toEqual([3]);
@@ -145,7 +142,6 @@ describe("whether an offer can be bought", () => {
   });
 });
 
-/** A Finch (a Feather and a Slinger) holding these. */
 const finch = (items: ItemId[]): Pick<Piece, "kind" | "items"> => ({ kind: "finch", items });
 
 describe("handing an item over", () => {
@@ -173,13 +169,11 @@ describe("handing an item over", () => {
     const run = begun();
     run.rack = { thorn: 2, hoard: 1, bark: 1 };
     put(run, "worm", "bench", 0, ["plume"]);
-    // One of the thorns on the rack, against everything else that is held.
     expect(combosWithHeld(run, "thorn", true)).toEqual([
       { with: "thorn", makes: "blackthorn" },
       { with: "bark", makes: "hedgehog" },
       { with: "plume", makes: "wasptail" },
     ]);
-    // A component not on the rack yet is tried against all of it.
     expect(combosWithHeld(run, "chestnut").map((c) => c.makes)).toEqual(["conker", "hollowlog", "honeycake"]);
   });
 });
@@ -229,7 +223,6 @@ describe("a trait switching on", () => {
     const before = stepsOf(run);
     expect(steppedUp(before, run)).toEqual([]);
     put(run, "crab7", "board", 1);
-    // Emberkit and Crab #7 are both Fangs: that is two.
     expect(steppedUp(before, run)).toEqual([{ trait: "fang", step: 1 }]);
     expect(steppedUp(stepsOf(run), run)).toEqual([]);
   });
@@ -241,23 +234,19 @@ describe("a trait switching on", () => {
     put(run, "emberkit", "board", 0);
     put(run, "crab7", "bench", 0);
     const watch = new TraitWatch();
-    // The page's copy as Leaf last gave it, and as the move left it: another object, the same run.
     const before = structuredClone(run);
     expect(watch.look(before, 1)).toEqual([]);
     const after = structuredClone(before);
     expect(move(after, { on: "bench", at: 0 }, { on: "board", at: 1 }).ok).toBe(true);
     expect(after).not.toBe(before);
     expect(watch.look(after, 1)).toEqual([{ trait: "fang", step: 1 }]);
-    // Seen once, it is not told again on the next copy.
     expect(watch.look(structuredClone(after), 1)).toEqual([]);
-    // Another run, by its number, starts afresh; so does a run forgotten.
     expect(watch.look(structuredClone(before), 2)).toEqual([]);
     watch.forget();
     expect(watch.look(after, 2)).toEqual([]);
   });
 });
 
-/** A list of nudges already given. */
 const all = (...ids: NudgeId[]): string[] => ids;
 
 describe("teaching by doing", () => {
@@ -346,10 +335,8 @@ describe("what a card says about a figure", () => {
     run.board[1] = { id: 2, kind: "slug", stars: 1, items: [], fed: 0, fights: 0 };
     const plain = plainNumbers(CAT, "barrowgnome", 1);
     const now = pieceNumbers(run, { on: "board", at: 0 });
-    // Stump Shield's 40 armour and two Bulwarks' own.
     expect(now?.armour).toBe(plain.armour + 40 + traitNumber(CAT, "bulwark", "armour", 1));
     expect(now?.health).toBe(plain.health);
-    // On the bench the trait does not count, the item still does.
     run.bench[0] = run.board[0];
     run.board[0] = null;
     expect(pieceNumbers(run, { on: "bench", at: 0 })?.armour).toBe(plain.armour + 40);
@@ -362,12 +349,10 @@ describe("what a card says about a figure", () => {
     run.board[1] = { id: 2, kind: "kettle", stars: 1, items: [], fed: 0, fights: 0 };
     expect(ownTraitCount(run, "ember")).toMatchObject({ count: 2, next: 4, step: 1 });
     expect(ownTraitCount(run, "sage")).toMatchObject({ count: 0, next: 2, step: 0 });
-    // A Finch holding an Ember emblem is a third Ember.
     run.board[2] = { id: 3, kind: "finch", stars: 1, items: ["embercharm"], fed: 0, fights: 0 };
     expect(ownTraitCount(run, "ember")).toMatchObject({ count: 3, next: 4, step: 1 });
   });
   test("every counter counts to the step normal mode shows: 4 Feathers in January read 4/4, with the member's own 4/5", () => {
-    // January, 5 to 19 January: every release open, and of the banners Up The Tree's alone.
     const tree = catalogAt(eraAt(Date.UTC(2027, 0, 5)));
     const party = partyOfFigures([
       placedAt("finch", 0, 0),
@@ -379,7 +364,6 @@ describe("what a card says about a figure", () => {
       countWords(traitCount(tree, party, "feather", false)),
       countWords(traitCount(tree, party, "feather", true)),
     ]).toEqual(["4/4", "4/5"]);
-    // Nobody in January's set is an Ember: a carried Flint counts 1, with no step to count to.
     expect(countWords(traitCount(tree, partyOfFigures([placedAt("emberkit", 0, 0)]), "ember", false))).toBe("1");
   });
   test("a trait's figures run cheapest first", () => {
@@ -435,12 +419,10 @@ describe("who watches from the side logs", () => {
 describe("the name across the table", () => {
   test("is a regular's name as it is now (old signatures too), and a member's or the forest's as written", () => {
     expect(acrossName({ who: "Vesta" })).toBe("Vesta");
-    // A party stored before the figures had names reads as the regular is called now.
     expect(acrossName({ who: "the Hearth Cat" })).toBe("Vesta");
     expect(acrossName({ who: "a Moth" })).toBe("Moth");
     expect(acrossName({ who: "The forest" })).toBe("The forest");
     expect(acrossName({ who: "mossy_fern", by: "10000000-0000-0000-0000-000000000002" })).toBe("mossy_fern");
-    // A member called as a regular is a member still.
     expect(acrossName({ who: "a Moth", by: "10000000-0000-0000-0000-000000000002" })).toBe("a Moth");
   });
 });
@@ -456,7 +438,6 @@ describe("the far party walking in", () => {
   });
 });
 
-/** A seat at a live table, as if it had fought `rooms` rooms already. */
 const seated = (rooms: number) => {
   const run = startRun(1, { era: LEGACY_ERA, versus: true });
   run.before = { ...run.before, fought: rooms };

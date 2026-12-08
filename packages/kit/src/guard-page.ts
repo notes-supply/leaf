@@ -1,20 +1,9 @@
-/**
- * The guard on a real page (`guard.ts`): built on its own into `/play/guard.js`, a plain script
- * that runs before the page's styles and script are asked for, so it hears them fail. It reads the
- * page and its rules' version off its own tag, `<script src="../guard.js" data-page data-version>`.
- *
- * Its report goes out by the browser's own `fetch`, not the kit's `ask`: the guard carries nothing
- * of the kit but its scope, since it runs when nothing else of the page does.
- */
-
 import { PAGES } from "@sequoia-leaf/core/page-errors.ts";
 
 import { guard } from "./guard.ts";
 
-/** The page's own styles and scripts: every stylesheet and every script with an address, but the guard. */
 const OWN = 'link[rel~="stylesheet"][href], script[src]:not([data-guard])';
 
-/** Where a stylesheet or script of the page's own is, in full. */
 function addressOf(el: Element): string | null {
   if (el instanceof HTMLLinkElement) return el.href;
   if (el instanceof HTMLScriptElement) return el.src;
@@ -24,7 +13,6 @@ function addressOf(el: Element): string | null {
 const me = document.currentScript;
 const named = me?.dataset["page"];
 
-/** Hidden by a style on the root itself, which needs nothing loaded. */
 const root = document.documentElement;
 
 guard({
@@ -58,7 +46,6 @@ guard({
     body.style.cssText = "margin:0;background:#1d1b24";
     root.style.visibility = "";
   },
-  // Bounded: a request that stalls through the swap gives up after 5 s, and the page reloads anyway.
   refetch: (url) => fetch(url, { cache: "reload", credentials: "same-origin", signal: AbortSignal.timeout(5_000) }),
   reload: () => {
     location.reload();

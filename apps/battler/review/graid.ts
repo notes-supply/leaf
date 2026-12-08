@@ -1,11 +1,3 @@
-/**
- * For looking at Graid and Seqwawa in a fight from outside (`window.graid`), beside the tours'
- * handle: `watch()` plays a fight on the table as `window.raid.watch` does and keeps its setup, so
- * that `moments()` can say, from a copy of the same fight played to its end, the steps a tour stops
- * at: each fall of a figure that will get back up (and in how many steps it is), its fall after
- * that, each rise, and each of Seqwawa's casts. A figure named `kind:item` holds that item (an
- * emblem, such as `badger:graidcharm`).
- */
 import { catalogAt, type FightSetup, LAST_ERA, openFight, stepFight } from "@sequoia-leaf/raid";
 import { isUnitKind, specOf } from "@sequoia-leaf/raid/content/figures.ts";
 import { isItemId } from "@sequoia-leaf/raid/content/items.ts";
@@ -14,7 +6,6 @@ import { COLS } from "@sequoia-leaf/raid/hex.ts";
 import { startFight } from "../src/screen/fightview.ts";
 import { S } from "../src/screen/state.ts";
 
-/** One thing a tour stops for: what it is, whose, the step it happens at, and for a fall the steps until it is back up. */
 interface Moment {
   readonly t: string;
   readonly kind: string;
@@ -26,7 +17,6 @@ interface Moment {
 
 const kept: { setup: FightSetup | null } = { setup: null };
 
-/** A party seated by reach, as the tours' handle seats one: reach 1 in front, 2 behind, the rest at the back. */
 function seated(named: readonly string[], stars: 1 | 2 | 3): FightSetup["sides"][0] {
   const used = new Map<number, number>();
   const figures = named.flatMap((name) => {
@@ -43,7 +33,6 @@ function seated(named: readonly string[], stars: 1 | 2 | 3): FightSetup["sides"]
 }
 
 const graid = {
-  /** Plays a fight on the table between two parties of the figures named; the table must be planning. */
   watch(ours: string[], theirs: string[], stars: 1 | 2 | 3 = 1, seed = 1): string {
     if (S.screen.at !== "plan") return "not planning";
     const setup: FightSetup = { seed, era: LAST_ERA, sides: [seated(ours, stars), seated(theirs, stars)] };
@@ -52,7 +41,6 @@ const graid = {
     document.body.dataset.mode = "fight";
     return "watching";
   },
-  /** The steps a tour stops at in the fight being watched: those who get back up falling, rising and falling again, and Seqwawa's casts. */
   moments(): Moment[] {
     if (!kept.setup) return [];
     const f = openFight(kept.setup);

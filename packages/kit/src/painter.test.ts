@@ -1,8 +1,3 @@
-/**
- * The painter (`painter.ts`) on a stand-in graphics card (`standin-gl.ts`), which writes down what it
- * is asked: the order boxes are drawn in and where a batch ends, pictures copied to the atlas once,
- * the atlas started again when full, layers, and the card taking everything back and returning.
- */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import { Painter } from "./painter.ts";
@@ -17,7 +12,6 @@ beforeAll(() => {
 });
 afterAll(() => away.take());
 
-/** A canvas of a size, as the art code makes one. */
 function pic(w: number, h: number): HTMLCanvasElement {
   const c = document.createElement("canvas");
   c.width = w;
@@ -25,7 +19,6 @@ function pic(w: number, h: number): HTMLCanvasElement {
   return c;
 }
 
-/** A painter on a canvas of 200 by 100, with nothing drawn or copied written down yet. */
 function open(): Painter {
   const p = must(Painter.open(pic(200, 100), scope()), "painter");
   card.clear();
@@ -101,7 +94,6 @@ describe("the painter", () => {
       [30, 40, 8, 24],
       [50, 60, 16, 16],
     ]);
-    // A flat colour is the atlas's white pixel, tinted with the colour multiplied by how solid it is.
     expect([boxes[1]?.sx, boxes[1]?.sy, boxes[1]?.sw, boxes[1]?.sh]).toEqual([0, 0, 1, 1]);
     expect(boxes[1]?.tint.map((v) => Math.round(v * 100) / 100)).toEqual([0.5, 0, 0, 0.5]);
     expect(boxes[2]?.tint.map((v) => Math.round(v * 100) / 100)).toEqual([0.5, 0.5, 0.5, 0.5]);
@@ -124,7 +116,6 @@ describe("the painter", () => {
       [at.x, at.y, 16, 16],
       [at.x + 4, at.y + 2, 8, 6],
     ]);
-    // Not on the white pixel in the atlas's corner.
     expect(at.x + at.y).toBeGreaterThan(0);
   });
 
@@ -186,10 +177,8 @@ describe("the painter", () => {
     ]);
     expect(card.batches[4]?.disc).toEqual([5, 5, 3]);
     expect(card.batches[5]?.disc).toEqual([0, 0, -1]);
-    // The layer's picture is drawn from the texture that was drawn onto.
     const drawnOn = card.batches[5]?.onto ?? -1;
     expect(card.batches[6]?.from).toBe(drawnOn);
-    // Let go of, its texture is given back; begun again, it has one of that size again.
     expect(card.textures.has(drawnOn)).toBe(true);
     layer.release();
     expect(card.textures.has(drawnOn)).toBe(false);
@@ -208,12 +197,10 @@ describe("the painter", () => {
     p.begin(null);
     p.pic(first, 0, 0);
     expect(p.atlas).toEqual({ size: 1024, pictures: 2, turns: 0 });
-    // No room beside the first on an atlas of 1,024: it starts again at 2,048.
     p.pic(second, 1, 0);
     expect(p.atlas).toEqual({ size: 2048, pictures: 2, turns: 1 });
     p.pic(first, 2, 0);
     p.end();
-    // The first was drawn, from the old atlas, before that was let go of.
     expect(card.batches.map((b) => b.boxes.map((x) => x.x))).toEqual([[0], [1, 2]]);
     expect(card.batches[0]?.from).not.toBe(card.batches[1]?.from ?? -1);
     expect(card.copied.filter((c) => c.pic === first).length).toBe(2);
@@ -240,13 +227,11 @@ describe("the painter", () => {
     p.end();
     expect([card.batches.length, card.copied.length]).toEqual([0, 0]);
     card.restore();
-    // Every painter on the card makes its program again: this one too.
     expect([p.lost, told.times, told.emptied, card.programs > programs]).toEqual([false, 1, 1, true]);
     expect(p.begin(null)).toBe(true);
     p.pic(a, 0, 0);
     p.from(sheet, 0, 0, 64, 64, 0, 0);
     p.end();
-    // The picture is copied to the new atlas, and the sheet has a texture again, empty until its owner paints it.
     expect(card.copied.filter((c) => c.pic === a).length).toBe(1);
     expect(card.batches.length).toBe(2);
     for (const b of card.batches) expect(card.textures.has(b.from)).toBe(true);
@@ -262,13 +247,11 @@ describe("the painter", () => {
       p.end();
       return p.behind;
     };
-    // Unasked, it sets no fences: a page that never asks (the town) pays nothing for it.
     for (let k = 0; k < 5; k++) {
       p.begin(null);
       p.end();
     }
     expect(card.fences.size).toBe(0);
-    // Asked, it is told from the fourth frame begun: the card caught up each time, so not behind.
     expect(p.behind).toBeNull();
     const told: (boolean | null)[] = [];
     for (let k = 0; k < 5; k++) {
@@ -276,20 +259,15 @@ describe("the painter", () => {
       told.push(frame());
     }
     expect(told).toEqual([null, null, null, false, false]);
-    // A frame long for the page's own work or a collection: the card drew everything meanwhile.
     card.catchUp();
     expect(frame()).toBe(false);
-    // The card not done with the frames before: behind, and it keeps no more than three fences however far behind.
     expect(frame()).toBe(true);
     for (let k = 0; k < 20; k++) expect(frame()).toBe(true);
     expect(card.fences.size).toBeLessThanOrEqual(3);
-    // A picture copied up (new to the atlas, as the floor's chunks painted ahead are put on their sheets):
-    // not told until four frames have copied nothing, however far behind the card is.
     expect(frame(pic(32, 32))).toBe(true);
     expect([frame(), frame(), frame(), frame(), frame()]).toEqual([null, null, null, null, true]);
     card.catchUp();
     expect(frame()).toBe(false);
-    // Lost and back: the fences went with the card; told again from the fourth frame.
     card.lose();
     expect(p.behind).toBeNull();
     card.restore();

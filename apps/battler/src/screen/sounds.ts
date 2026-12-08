@@ -1,13 +1,7 @@
-/**
- * The table's own sounds, made from the kit's tones and hiss: a different small sound for buying,
- * placing, selling, each kind of hit, casting, falling, a star, a trait, a win. Sounds that can
- * come many at once (hits in a fast fight) are held to a few a second each.
- */
 import { heard, noise, note, penta, sfx, type SoundKind, tone } from "@sequoia-leaf/kit/sound.ts";
 
 import type { Voice } from "./looks.ts";
 
-/** The kinds of the table's own sounds, by id: each one the player can switch off on its own. */
 const RAID = {
   shop: "raid.shop",
   merge: "raid.merge",
@@ -19,7 +13,6 @@ const RAID = {
 } as const;
 
 const last = new Map<string, number>();
-/** Whether a sound of this name may play now: no more often than every `gap` milliseconds. */
 function may(name: string, gap: number): boolean {
   const now = performance.now();
   if (now - (last.get(name) ?? -1e9) < gap) return false;
@@ -28,12 +21,10 @@ function may(name: string, gap: number): boolean {
 }
 
 export const snd = {
-  /** A figure lifted off the table. */
   lift(): void {
     if (!heard(RAID.shop)) return;
     tone(note(7), 0.05, { vol: 0.08, type: "sine", slide: 1.5 });
   },
-  /** Wood on wood: a figure set down. */
   place(): void {
     if (!heard(RAID.shop)) return;
     noise(0.03, 1900, { vol: 0.14, q: 5 });
@@ -78,7 +69,6 @@ export const snd = {
     if (!heard(RAID.shop)) return;
     if (may("acorn", 45)) sfx.coin(i);
   },
-  /** Three become one: a small run upward, and a much grander one for three stars. */
   star(stars: number): void {
     if (!heard(RAID.merge)) return;
     const n = stars >= 3 ? 9 : 5;
@@ -96,7 +86,6 @@ export const snd = {
     if (!heard(RAID.merge)) return;
     tone(220, 0.16, { vol: 0.12, type: "sine", slide: 2.2 });
   },
-  /** A trait switching on: two bell notes, higher for a higher step. */
   trait(step: number): void {
     if (!heard(RAID.traits)) return;
     if (!may("trait", 120)) return;
@@ -127,7 +116,6 @@ export const snd = {
     if (!heard(RAID.menus)) return;
     sfx.tap();
   },
-  /** The two halves of the board coming together. */
   clack(): void {
     if (!heard(RAID.fights)) return;
     noise(0.05, 900, { vol: 0.2, q: 2 });
@@ -164,7 +152,6 @@ export const snd = {
     if (!heard(RAID.fights)) return;
     if (may("slip", 90)) noise(0.09, 3000, { vol: 0.04, q: 0.8, slide: 0.5 });
   },
-  /** An ability, in its own voice (`looks.ts`): a note in its timbre, a second note after it, a breath of noise. */
   ability(v: Voice): void {
     if (!heard(RAID.fights)) return;
     if (!may("cast", 80)) return;
@@ -214,7 +201,6 @@ export const snd = {
       tone(note(9), 0.14, { vol: 0.07, type: "triangle", at: 0.04 });
     }
   },
-  /** A figure tips over. */
   fall(big: boolean): void {
     if (!heard(RAID.fights)) return;
     if (!may("fall", 70)) return;
@@ -244,13 +230,11 @@ export const snd = {
     tone(note(-5), 0.3, { vol: 0.12, type: "triangle" });
     tone(note(-5), 0.3, { vol: 0.12, type: "triangle", at: 0.3 });
   },
-  /** A stage begins at a live table: two bright notes, under its banner. */
   round(): void {
     if (!heard(RAID.fights) || !may("round", 600)) return;
     tone(note(7), 0.16, { vol: 0.08, type: "triangle" });
     tone(note(12), 0.3, { vol: 0.08, type: "triangle", at: 0.12 });
   },
-  /** Something big is coming up the path. */
   boss(): void {
     if (!heard(RAID.bosses)) return;
     sfx.horn();
@@ -287,7 +271,6 @@ export const snd = {
   },
 };
 
-/** The table's own kinds of sound, as the settings menu lists them, each with one to hear. */
 export const RAID_SOUNDS: readonly SoundKind[] = [
   { id: RAID.shop, name: "Shop and board", sample: () => snd.buy() },
   { id: RAID.merge, name: "Three become one", sample: () => snd.star(2) },

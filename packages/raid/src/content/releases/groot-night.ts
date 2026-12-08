@@ -1,30 +1,13 @@
-/**
- * Groot Night, the Nest's banner (8 December 2026). A new origin, Grooter, whose hits crack armour
- * and ward: Peep, Munch and Clutch (the Nest the gnomes carved as a bird's nest), and the
- * Commodore, a member's figure who calls four more members as his grooters. A new class, Chorus,
- * for mana by the second: Twig, Brew and Drizzle carry it as a third trait, and Crab #31. Crab #8,
- * a Sneak who takes no place on the board (Stowaway). Crab's top step at 7 with six members,
- * Sneak's first hits a little softer, the four emblems the banner brings, and +10% health on every
- * emblem.
- *
- * It retires as many figures from normal mode as it brings (`RAID-SETS.md`), so the stall has as
- * many a cost as before and copies come round as often: Peep, Munch and Crab #31 have their tier's
- * numbers, as `RAID-BANNERS.md` gave them. Crab keeps its opener at 2. The bots clear the trail
- * about as often as before (`review/balance.ts`, beside it with `era=gaz-stall`).
- */
 import type { BoonSpec } from "../boons.ts";
 import { charm, EMBLEM } from "../charms.ts";
 import { emblem, type ItemId, type ItemSpec, NO_STATS } from "../items.ts";
 import type { Patch } from "../patch.ts";
 
-/** A charm the base brought, as Groot Night words it: the same, with its emblem's health. */
 function worded(gives: ItemId, trait: string): Partial<BoonSpec> {
   const { text, short } = charm(gives, "", trait, "");
   return { text, short };
 }
-/** The health every emblem the base brought has from Groot Night. */
 const STATS: Partial<ItemSpec> = { stats: { ...NO_STATS, ...EMBLEM } };
-/** Party Finder's own words, in full and for a card: Graid's sentence says "in its true form", and its holder has none. */
 const AS_ITSELF = {
   text: "A figure with no true form gets back up as itself.",
   short: "With no true form, gets back up as itself.",
@@ -32,16 +15,10 @@ const AS_ITSELF = {
 
 export const GROOT_NIGHT: Patch = {
   release: "groot-night",
-  // Ember's burn, the one thing that cut healing, leaves normal mode with this release. Instead, from
-  // 20 seconds into a fight, healing and shields of every source are 20% weaker and damage rises 5%
-  // each second, up to 50% more, so that long fights end before dusk (`review/balance.ts`).
   fight: { wanes: 20, wane: 20, rises: 5, risesMost: 50 },
   figures: {
-    // Out of normal mode from this release (`RAID-SETS.md`): Flint, Toast, Shrub, Reed and Vesta, one a
-    // figure it brings, cost for cost. Ember leaves but Brew, Chorus's two-acorn figure.
     retire: ["emberkit", "cindernewt", "bushgnome", "heron", "hearthcat"],
     add: {
-      // Goes for whoever is hardest to crack.
       peep: {
         name: "Peep",
         tier: 1,
@@ -65,7 +42,6 @@ export const GROOT_NIGHT: Patch = {
         quip: "Halfway out. Staying there.",
         prize: "Leafkin",
       },
-      // Keeps time for the roll call, and the party's mana coming.
       crab31: {
         name: "Crab #31",
         tier: 3,
@@ -90,7 +66,6 @@ export const GROOT_NIGHT: Patch = {
         prize: "Sprite",
         stands: "mana",
       },
-      // Eats you shell and all: three bites, each at whoever it is after then.
       munch: {
         name: "Munch",
         tier: 3,
@@ -114,7 +89,6 @@ export const GROOT_NIGHT: Patch = {
         quip: "Eats the shell first.",
         prize: "Sprite",
       },
-      // The Nest, carved as a nest. With as many Hatchlings up as it may have, it keeps its mana.
       clutch: {
         name: "Clutch",
         tier: 4,
@@ -138,7 +112,6 @@ export const GROOT_NIGHT: Patch = {
         quip: "It is a nest. It walked here.",
         prize: "Druid",
       },
-      // A four-acorn figure's numbers at every star, because it takes no place on the board.
       crab8: {
         name: "Crab #8",
         tier: 5,
@@ -163,9 +136,6 @@ export const GROOT_NIGHT: Patch = {
         prize: "Treant",
         chairs: 0,
       },
-      // A member's figure, shown as the Commodore (the banner `shows` its title): never the member's name.
-      // Light himself, his grooters doing the work: on everyone's stall while his banner is open, so between Vesta and
-      // Greg at one star, as gaz is (`review/swap.ts`).
       commodore: {
         name: "Commodore",
         tier: 5,
@@ -191,7 +161,6 @@ export const GROOT_NIGHT: Patch = {
         stands: "room",
       },
     },
-    // Chorus as a third trait.
     change: { finch: { extra: ["chorus"] }, kettle: { extra: ["chorus"] }, drizzlefrog: { extra: ["chorus"] } },
   },
   traits: {
@@ -242,7 +211,6 @@ export const GROOT_NIGHT: Patch = {
     },
     change: {
       crab: {
-        // The opener at 2 as before; the top step at 7, with six crabs and one of them free.
         steps: [2, 4, 7],
         text: [
           "Roll call: when the fight starts, a Crab #?? joins beside your crabs, with as many stars as your best crab.",
@@ -252,7 +220,6 @@ export const GROOT_NIGHT: Patch = {
         short: ["A Crab #?? joins.", "A Big Crab #?? joins.", "A Big Crab #?? and two Crab #?? join."],
         n: { big: [0, 1, 1], small: [1, 0, 2] },
       },
-      // Five Sneaks now, and one of them takes no place.
       sneak: { n: { hits: [2, 3], extra: [35, 60] } },
     },
   },
@@ -260,7 +227,6 @@ export const GROOT_NIGHT: Patch = {
     add: {
       grootercharm: emblem("grooter", "Grooter Ping", "It has been pinged.", EMBLEM),
       choruscharm: emblem("chorus", "Tin Whistle", "One note. Everyone knows it.", EMBLEM),
-      // A holder with no true form (no figure that has one may hold it) gets back up as itself.
       graidcharm: {
         ...emblem("graid", "Party Finder", "Looking for one more.", EMBLEM),
         ...AS_ITSELF,

@@ -29,7 +29,6 @@ const WON = summary({
   bosses: ["oldbramble", "hoardmagpie", "bigcrab"],
 });
 
-/** An almanac as a table keeps it, written out and read back. */
 const saveAlmanac = (almanac: Almanac): string => JSON.stringify({ almanac });
 function loadAlmanac(text: string): Almanac | null {
   try {
@@ -108,7 +107,6 @@ describe("the almanac", () => {
     expect(second.almanac.best[0]).toBe(9);
     expect(second.almanac.bosses[0]).toEqual(["oldbramble"]);
     expect(second.almanac.runs).toBe(2);
-    // The almanac handed in is left as it was.
     expect(first.almanac.fielded).toEqual(["worm"]);
     expect(first.almanac.runs).toBe(1);
   });
@@ -153,7 +151,6 @@ describe("the open table", () => {
     };
     expect(loadAlmanac(saveAlmanac(full))).toEqual(full);
     expect(loadAlmanac(saveAlmanac(fresh))).toEqual(fresh);
-    // A run takes nothing from the almanac: the same seed is the same run, stall and all, for both.
     expect(startRun(6, { era: LEGACY_ERA })).toEqual(startRun(6, { era: LEGACY_ERA }));
     expect(startRun(6, { era: LEGACY_ERA }).stall.every((id) => id === null || figureIn(CAT, id) !== undefined)).toBe(
       true,
@@ -207,7 +204,6 @@ describe("keeping the almanac", () => {
     expect(loadAlmanac(change((a) => (a.bosses = [["gnat"], [], []])))).toBeNull();
     expect(loadAlmanac(change((a) => (a.best = [3, "far", 0])))).toBeNull();
     expect(loadAlmanac(change((a) => (a.runs = -1)))).toBeNull();
-    // An almanac kept while some figures were locked still loads, whatever it says it opened.
     const kept = loadAlmanac(change((a) => (a.opened = ["kettle", "crab40"])));
     expect(kept).not.toBeNull();
     expect(kept && "opened" in kept).toBe(false);

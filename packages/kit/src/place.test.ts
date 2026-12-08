@@ -2,23 +2,19 @@ import { describe, expect, test } from "bun:test";
 
 import { beside, type Box, clear, EDGE, GAP, type Room, roomiest, sheet } from "./place.ts";
 
-/** The two windows every page is checked at: a laptop's and a phone's. */
 const ROOMS: readonly Room[] = [
   { w: 1280, h: 760 },
   { w: 390, h: 844, floor: 96, ceiling: 120 },
 ];
 
-/** A card's width in a window (`kit.css`: 220 units of 2 pixels, or the window less 8). */
 const cardW = (room: Room): number => Math.min(440, room.w - 8);
 
-/** Boxes the size a glance, a card and a long card are, in a window. */
 const sizes = (room: Room): { w: number; h: number }[] => [
   { w: 150, h: 56 },
   { w: cardW(room), h: 320 },
   { w: cardW(room), h: 1200 },
 ];
 
-/** Things to point at, laid over the window and past its edges: small, a button, a panel's width. */
 function things(room: Room): Box[] {
   const out: Box[] = [];
   for (const [w, h] of [
@@ -114,7 +110,6 @@ describe("a card asking for the most room, clear of what stands over the canvas 
   const size = { w: 200, h: 150 };
 
   test("goes to the side with the most room, never over the thing", () => {
-    // A thing at the top in the middle: most room below it; one near the left edge: most to its right.
     const top: Box = { x: 450, y: 50, w: 60, h: 40 };
     const left: Box = { x: 60, y: 280, w: 60, h: 40 };
     const [p, q] = [roomiest(size, top, room, []), roomiest(size, left, room, [])];
@@ -124,7 +119,6 @@ describe("a card asking for the most room, clear of what stands over the canvas 
 
   test("slides along that side clear of what stands over the canvas, and stays clear of the thing", () => {
     const thing: Box = { x: 400, y: 100, w: 60, h: 40 };
-    // A bar where the box would first stand, below the thing.
     const bar: Box = { x: 300, y: 140, w: 300, h: 200 };
     const p = roomiest(size, thing, room, [bar]);
     const box = { x: p.x, y: p.y, w: size.w, h: size.h };

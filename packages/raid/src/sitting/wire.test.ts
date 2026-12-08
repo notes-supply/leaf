@@ -10,7 +10,6 @@ import { readSittingView } from "./wire.ts";
 const call = (now: number, seed: number): Call => ({ now, seed, player: { id: "leaf-1", name: "Mossback" } });
 const deadline = (t: Sitting): number => (t.stage.at === "over" ? t.stage.ended : t.stage.until);
 
-/** Every stage of a sitting of one member and seven regulars, the member planning as the bot does. */
 function stages(): Sitting[] {
   const opened = openSitting(call(0, 7));
   const begun = command(opened, { do: "start" }, call(1000, 8));
@@ -27,7 +26,6 @@ function stages(): Sitting[] {
 }
 const STAGES = stages();
 const wire = (v: unknown): unknown => JSON.parse(JSON.stringify(v));
-/** The member's view of the first stage `at` as an older Leaf would show it: without `key` in its stage. */
 function older(at: string, key: string): unknown {
   const t = STAGES.find((s) => s.stage.at === at);
   if (!t) throw new Error(`no ${at}`);

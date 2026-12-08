@@ -1,9 +1,3 @@
-/**
- * Up The Tree outside the fight: nothing of it reaches a stall, a first pick, a regular, a carousel,
- * a pull, the exchange or the almanac before its banner opens (with Groot Night's and Penguin
- * Month's, `ALL_OPEN`), and all of it does at that moment; Leetanns is everyone's while its banner
- * is open, until 19 January, and no longer; and Crafter's component every third fight on the board.
- */
 import { describe, expect, test } from "bun:test";
 
 import { planRoom, SENSIBLE } from "./bot.ts";
@@ -24,7 +18,6 @@ import { at as seated, partyOfFigures } from "./testkit.ts";
 const BANNER = BANNERS.find((b) => b.id === "up-the-tree");
 const OPENS = BANNER?.from ?? 0;
 const CLOSES = BANNER?.until ?? 0;
-/** Everyone's figures Up The Tree brings, and its headliner. */
 const EVERYONES: readonly FigureId[] = ["vi", "flop", "bhlue", "ace", "unc"];
 const ALL: Roster = Object.fromEntries([...EVERYONES, "leetanns"].map((id) => [id, 0]));
 
@@ -87,7 +80,6 @@ describe("Up The Tree opens on Leaf's clock", () => {
 });
 
 const five: Purpose = { for: "stall", holds: [], figures: { pool: "fair" }, tier: 5 };
-/** Whether Leetanns is on everyone's five-acorn stall at a moment of Leaf's clock. */
 const has = (t: number): boolean => available(catalogAt(eraAt(t)), five).includes("leetanns");
 
 describe("Leetanns is everyone's while its banner is open", () => {
@@ -103,7 +95,6 @@ describe("Leetanns is everyone's while its banner is open", () => {
   });
 });
 
-/** A run in Up The Tree's era with Leetanns on the board, and a figure on the bench. */
 function crafting(): ReturnType<typeof startRun> {
   const run = startRun(3, { era: eraOf("up-the-tree") });
   run.board = run.board.map(() => null);
@@ -113,7 +104,6 @@ function crafting(): ReturnType<typeof startRun> {
 }
 
 describe("Crafter", () => {
-  /** A fight the hook is handed; Crafter counts the board, whatever the fight was. */
   const setup: FightSetup = {
     seed: 1,
     era: eraOf("up-the-tree"),
@@ -139,7 +129,6 @@ describe("Crafter", () => {
   });
 });
 
-/** What the bot fields at level 3 in Up The Tree's era with nothing to spend, holding these (the board's, then the bench's). */
 function fields(board: readonly [FigureId, Stars][], bench: readonly [FigureId, Stars][]): FigureId[] {
   const run = startRun(3, { era: eraOf("up-the-tree") });
   run.level = 3;
@@ -191,10 +180,8 @@ describe("the bot", () => {
         party.map((kind) => ({ kind, health: specOf(cat, kind).hp })),
         false,
       );
-    // Three up front, nobody in the second row: Bhlue (reach 2) joins the front.
     const front: FigureId[] = ["bhlue", "rock", "crab40", "flop"];
     expect(Math.floor((seat(front)[0] ?? -1) / COLS)).toBe(0);
-    // However the rest sit, no row it reaches from has more friends than the one it is in.
     for (const party of [
       front,
       ["bhlue", "finch", "heron", "rock"],

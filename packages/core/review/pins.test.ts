@@ -95,7 +95,6 @@ describe("how goldens differ", () => {
   });
 });
 
-/** An empty folder for a game's pins. */
 const folder = (): Pinned => new Pinned(pathToFileURL(`${mkdtempSync(join(process.env.TMPDIR ?? "/tmp", "pins-"))}/`));
 
 describe("a game's pins on disk", () => {

@@ -1,8 +1,3 @@
-/**
- * The Wilds and the Deep Woods with the member's own figures: setting out takes their roster, their
- * boards and holders are their own lane's, their deepest rooms are kept apart and start again each
- * week as everyone's figures' do, and they pay as a run with everyone's figures does.
- */
 import { describe, expect, test } from "bun:test";
 
 import { type Ctx, type Done, isRefused, LOGGED, type Logged } from "@sequoia-leaf/core";
@@ -21,9 +16,7 @@ import { foughtOf, type Run, startRun, summariseRun } from "./run.ts";
 import { type Way, wayOn } from "./way.ts";
 
 const ME = "10000000-0000-0000-0000-000000000001";
-/** Friday 15 January 2027, 08:00 UTC. */
 const NOW = 1_800_000_000_000;
-/** The Monday after it, 00:00 UTC. */
 const MONDAY = Date.UTC(2027, 0, 18);
 const AWARDS = ["pull:figure:greg", "copies:figure:greg:4", "pull:figure:heron"];
 const ROSTER = { greg: 3, heron: 0 };
@@ -47,7 +40,6 @@ const DEEP = wayOn({ id: "deep" });
 const DEEP_OWN = wayOn({ id: "deep" }, ROSTER);
 const WILDS_OWN = wayOn({ id: "wilds" }, ROSTER);
 
-/** A run on a way brought to a room, its board three stars of the best there are, at the top level: one that wins. */
 function strong(way: Way, room: number): Run {
   const run = startRun(4, { era: LEGACY_ERA, way });
   const best: FigureId[] = ["greg", "whitefox", "hearthcat", "badger", "crab40", "fogowl", "heron", "apothecary"];
@@ -62,29 +54,24 @@ function strong(way: Way, room: number): Run {
   run.foe = foeOf(run, 99);
   return run;
 }
-/** A table with an endless run in hand. */
 const table = (run: Run): Table => {
   const t = RAID.create(ctx());
   return { ...t, held: { ...t.held, endless: run }, begun: { ...t.begun, endless: 1 } };
 };
-/** What a fight in a run's room leaves with Leaf, fought at the table. */
 const keptBy = (run: Run, at: Ctx = ctx()): { slot: string; held?: boolean }[] =>
   (must(table(run), { do: "fight", slot: "endless" }, at).keep ?? []).map(({ slot, held }) =>
     held ? { slot, held } : { slot },
   );
 
-/** Where a run going on from a room (counting from 0) is met, once its fight there is decided. */
 function metGoingOn(way: Way, room: number) {
   const done = must(table(strong(way, room)), { do: "fight", slot: "endless" });
   return meets(done.state, { do: "take", slot: "endless" });
 }
-/** The levels on the boards a fight left as a room's holder: `greg 3`. */
 const heldLevels = (d: Done<Table, RaidNote>): string[] =>
   (d.keep ?? [])
     .flatMap((k) => (k.held && isParty(k.data) ? k.data.figures : []))
     .flatMap((p) => (p.level ? [`${p.kind} ${p.level}`] : []));
 
-/** Sets out with the member's own figures and plays rooms, as the sensible bot plans them, until the run is over or `rooms` are fought. */
 function playOwn(course: "wilds" | "deep", rooms: number) {
   let t = RAID.create(ctx(1));
   const log: Logged[] = [];
@@ -109,7 +96,6 @@ function playOwn(course: "wilds" | "deep", rooms: number) {
   send({ do: "abandon", slot: "endless" });
   return { log, coins, table: t };
 }
-/** A run on a way that won thirty rooms and then lost. */
 function wonThirty(way: Way): Run {
   const run = startRun(8, { era: LEGACY_ERA, way });
   run.record = Array.from({ length: 30 }, (_, room) => ({

@@ -1,9 +1,3 @@
-/**
- * A banner's member on the rig (`rig.ts` in the figures) is the same person the town draws: at rest
- * from the front, pixel for pixel the town's front walking frame (`bake` in the kit's `skin.ts`), for
- * the review's stand-in (gaz's look) and for made-up looks; and posed, each arm and leg is still the
- * whole piece, as wide as it was, never a line.
- */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import { REST, RIG, rigPic, type Stance } from "@sequoia-leaf/figures/rig.ts";
@@ -20,7 +14,6 @@ beforeAll(() => {
 });
 afterAll(() => putBack());
 
-/** The pixels of a picture as `#rrggbbaa`, clear ones as "", by where they are from the feet. */
 function byFeet(c: HTMLCanvasElement, fx: number, fy: number): Map<string, string> {
   const px = pixelsOf(c);
   const out = new Map<string, string>();
@@ -34,20 +27,17 @@ function byFeet(c: HTMLCanvasElement, fx: number, fy: number): Map<string, strin
   return out;
 }
 
-/** How many pixels differ between two pictures stood on the same spot. */
 function differing(a: Map<string, string>, b: Map<string, string>): number {
   const keys = new Set([...a.keys(), ...b.keys()]);
   return [...keys].filter((k) => a.get(k) !== b.get(k)).length;
 }
 
-/** A skin with nothing but its arms, or its legs, in one colour: what the rig draws of it is those limbs and their edge. */
 function onlyLimbs(which: "arms" | "legs"): ReturnType<typeof bake> {
   const { c, g } = makeCanvas(64, 64);
   if (which === "arms") R(g, 40, 20, 16, 12, "#30c060");
   else R(g, 0, 20, 16, 12, "#30c060");
   return bake(c);
 }
-/** The limb's own pixels in a posed picture: how many, and how many lie in a solid two-by-two square of them. */
 function limbPixels(c: HTMLCanvasElement): { all: number; solid: number } {
   const px = pixelsOf(c);
   const on = (x: number, y: number): boolean =>
@@ -64,7 +54,6 @@ function limbPixels(c: HTMLCanvasElement): { all: number; solid: number } {
   return { all, solid };
 }
 
-/** Each angle from `from` to `to`, as the stance `pose` gives for it. */
 function turns(from: number, to: number, pose: (a: number) => Partial<Stance>): Stance[] {
   return Array.from({ length: to - from + 1 }, (_, i) => Object.assign({}, REST, pose(from + i)));
 }
@@ -90,7 +79,6 @@ describe("a banner's member on the rig", () => {
   test("swings each arm and leg at its joint as the whole piece, as wide at any angle as at rest", () => {
     const arms = onlyLimbs("arms");
     const legs = onlyLimbs("legs");
-    // Every angle each is held at, two limbs at once where they never cross each other.
     const poses: [string, ReturnType<typeof bake>, Stance[]][] = [
       ["arms out, front", arms, turns(0, 8, (a) => ({ arm: a, offArm: a }))],
       ["an arm across, front", arms, turns(-3, 0, (a) => ({ arm: a }))],
@@ -103,8 +91,6 @@ describe("a banner's member on the rig", () => {
       for (const s of stances) {
         const { all, solid } = limbPixels(rigPic(body, s));
         const seen = `${what}, arm ${s.arm} leg ${s.leg}: ${all} pixels, ${solid} in solid squares, ${atRest} at rest`;
-        // As much of it as at rest (a piece turned covers about as many pixels), and thick all along:
-        // drawn as lines, a limb at a slant had a third of its pixels in solid squares.
         expect(Math.abs(all - atRest), seen).toBeLessThanOrEqual(atRest * 0.2);
         expect(solid / all, seen).toBeGreaterThanOrEqual(0.6);
       }

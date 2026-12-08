@@ -1,17 +1,9 @@
-/**
- * The expansion's first release, open on merge: Graid, a new origin whose figures get back up in
- * their true form (`graid.ts`); Seqwawa, the guild's own tree as a five-acorn healer on everyone's
- * stall; Moss and Mender at 2/3/4, with Mender 4 turning overhealing into a shield. Worm, Moth,
- * Rock, Greg and Orphion are Graid from here, and Orphion a Sage. What the figures are called is
- * the base's: they had their names before this release changed anything.
- */
 import type { Patch } from "../patch.ts";
 
 export const GROOT: Patch = {
   release: "groot",
   figures: {
     add: {
-      // It never moves and never attacks (its own trait, Rooted); its reach only says where it sits, at the back, behind the party it heals.
       seqwawa: {
         name: "Seqwawa",
         tier: 5,

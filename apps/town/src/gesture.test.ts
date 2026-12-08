@@ -5,7 +5,6 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { CLEAR_MS, type World, worldPress } from "./gesture.ts";
 
-/** The world's canvas: it hears presses, and holds on to a pointer when asked. */
 class Canvas extends EventTarget {
   captured: number[] = [];
   setPointerCapture(id: number): void {
@@ -16,7 +15,6 @@ class Canvas extends EventTarget {
 const pointer = (type: string, pointerId: number, x = 0, y = 0, pointerType = "touch"): Event =>
   Object.assign(new Event(type), { pointerId, pointerType, clientX: x, clientY: y });
 
-/** A press on the world, with a stage that writes down what it is told; `ground` says whether a touch is on bare ground. */
 function stage(ground = false) {
   const told: string[] = [];
   const world: World = {
@@ -150,7 +148,6 @@ describe("a press on the world", () => {
     press.newPlace();
     jest.advanceTimersByTime(CLEAR_MS);
     expect(told.filter((t) => t === "cleared")).toEqual([]);
-    // A second line, asked for before the first's wait ran out: cleared once, at its own time.
     canvas.dispatchEvent(pointer("pointerdown", 1, 10, 10));
     jest.advanceTimersByTime(LONG_PRESS);
     canvas.dispatchEvent(pointer("pointerup", 1, 10, 10));

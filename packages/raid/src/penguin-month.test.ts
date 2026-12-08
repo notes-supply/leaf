@@ -1,10 +1,3 @@
-/**
- * Penguin Month outside the fight: nothing of it reaches a stall, a first pick, a regular, a
- * carousel, a pull, the exchange or the almanac before its banner opens (with Groot Night's and Up
- * The Tree's, `ALL_OPEN`), and all of it does at that moment; the Carving Knife turns up only in the
- * second pick after a boss is beaten; and what the bot learns of it: Huddle seated touching, the
- * Knife used.
- */
 import { describe, expect, test } from "bun:test";
 
 import { planRoom, SENSIBLE } from "./bot.ts";
@@ -27,7 +20,6 @@ const BANNER = BANNERS.find((b) => b.id === "penguin-month");
 const OPENS = BANNER?.from ?? 0;
 const PENGUINS = eraOf("penguin-month");
 const PM: Catalog = catalogAt(PENGUINS);
-/** Everyone's figures Penguin Month brings, and its headliner. */
 const EVERYONES: readonly FigureId[] = ["dibs", "jet", "larp", "flurry", "pomp"];
 const ALL: Roster = Object.fromEntries([...EVERYONES, "yule"].map((id) => [id, 0]));
 
@@ -78,7 +70,6 @@ describe("Penguin Month opens on Leaf's clock", () => {
       ["larp"],
       ["flurry", "pomp"],
     ]);
-    // Every banner is open at the moment: gaz, the Commodore, Yule and Leetanns are all on everyone's stall.
     expect(sold(5).filter((id) => ["yule", "commodore", "banner-1", "leetanns"].includes(id))).toEqual([
       "banner-1",
       "commodore",
@@ -96,7 +87,6 @@ describe("Penguin Month opens on Leaf's clock", () => {
   });
 });
 
-/** A run of the era before Penguin Month with two gnomes fielded, sent in, and Leaf's clock past its opening before the takings. */
 function across(room: number): ReturnType<typeof startRun> {
   const run = startRun(3, { era: eraAt(OPENS - 1) });
   expect(choose(run, 0).ok).toBe(true);
@@ -150,7 +140,6 @@ describe("the Carving Knife", () => {
       for (const picks of [roomPicks(run, roomOf(run, BOSS), false), roomPicks(run, roomOf(run, TROUBLE), true)])
         expect(picks.flatMap((p) => p.options).includes("knife")).toBe(false);
     }
-    // Before its release a boss leaves no Knife.
     const before = startRun(1, { era: eraAt(OPENS - 1) });
     expect(roomPicks(before, roomOf(before, BOSS), true).flatMap((p) => p.options)).not.toContain("knife");
   });
@@ -176,17 +165,14 @@ describe("the Carving Knife", () => {
   });
 });
 
-/** Seats for a party as the bot seats it, in Penguin Month's era. */
 const seated = (party: readonly FigureId[]): number[] =>
   arrange(
     PM,
     party.map((kind) => ({ kind, health: specOf(PM, kind).hp })),
     false,
   );
-/** The row of its own half a seat is in, 0 the front. */
 const rowOfSeat = (s: number): number => Math.floor(s / 7);
 
-/** Whether Dibs, Jet and the third of a party are seated in one touching group. */
 const touchingDibs = (seats: number[]): boolean =>
   besideOf(seats[0] ?? -1).includes(seats[2] ?? -2) ||
   groupsTouching([0, 1, 2].map((i) => seatCell(0, seats[i] ?? 0))).length === 1;
@@ -201,10 +187,8 @@ describe("the bot", () => {
     );
     const huddle = (["dibs", "jet", "flurry", "yule"] as const).map((k) => seats[party.indexOf(k)] ?? -1);
     expect(groupsTouching(huddle.map((s) => seatCell(0, s)))).toEqual([[0, 1, 2, 3]]);
-    // Dibs, a Bulwark, in the middle of the front row.
     expect(seats[0]).toBe(3);
     expect(new Set(seats).size).toBe(party.length);
-    // Larp counts too, by its Huddle.
     const withLarp = arrange(
       PM,
       (["dibs", "larp"] as const).map((kind) => ({ kind, health: specOf(PM, kind).hp })),
@@ -223,12 +207,10 @@ describe("the bot", () => {
     expect(touchingDibs(arrange(PM, party(false), false))).toBe(false);
   });
   test("seats Pomp in the row with the most mana bars, which its fanfare fills; with most at the back it stays there", () => {
-    // Three close fighters in front, and one with reach behind them: Pomp joins the front.
     const front: FigureId[] = ["pomp", "badger", "crab40", "crab7", "finch"];
     const inFront = seated(front);
     expect(rowOfSeat(inFront[0] ?? -1)).toBe(rowOfSeat(inFront[1] ?? -2));
     expect(inFront.slice(1, 4).every((s) => rowOfSeat(s) === 0)).toBe(true);
-    // Most of them at the back: Pomp stays in the row its reach gives.
     const back: FigureId[] = ["pomp", "badger", "finch", "heron", "lanterngnome"];
     const atBack = seated(back);
     expect(rowOfSeat(atBack[0] ?? -1)).toBe(3);
@@ -246,7 +228,6 @@ describe("the bot", () => {
     run.rack = rackOf(["knife", "knife"]);
     planRoom(run, SENSIBLE);
     expect(run.boons).toContain("extrachair");
-    // One Knife and a Bark, with Bulwark one short of its step: a Wooden Buckler on the worthiest who is no Bulwark.
     const second = startRun(11, { era: PENGUINS });
     expect(choose(second, 0).ok).toBe(true);
     second.board = second.board.map(() => null);

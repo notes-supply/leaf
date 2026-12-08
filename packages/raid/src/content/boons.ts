@@ -1,13 +1,3 @@
-/**
- * Boons: three times a run the party is offered three and keeps one. Some change the stall and the
- * purse, some change the fight, and some are charms, each of which gives an emblem (`gives`,
- * `items.ts`): an item whose holder carries a trait as well. A boon may also be made by a recipe
- * (`made`, `recipes.ts`). Words and numbers only; `run.ts` and `fight/` read the numbers.
- *
- * The boons here are those the base release brought (`releases/base.ts`); later releases bring
- * more and change these in their patches (`releases/`). A boon is read from a catalogue
- * (`catalog.ts`), as its era has it.
- */
 import type { Catalog } from "./catalog.ts";
 import { type ComponentId, grantOf, type ItemId } from "./items.ts";
 import { opened } from "./patch.ts";
@@ -47,22 +37,14 @@ export type BoonId = (typeof BOON_IDS)[number];
 export interface BoonSpec {
   readonly name: string;
   readonly sort: "purse" | "party" | "charm";
-  /** With `{name}` filled from `n`. */
   readonly text: string;
-  /** The same in a few words for a card, filled the same way. */
   readonly short: string;
   readonly n: Readonly<Record<string, number>>;
   readonly quip: string;
-  /** For a charm, the item it gives, for one figure to hold. */
   readonly gives?: ItemId;
-  /**
-   * The two items that make it when they meet (`combine`), held or on the rack. Such a boon is only
-   * held: taking it does nothing else, so making it draws nothing.
-   */
   readonly made?: readonly [ComponentId, ComponentId];
 }
 
-/** The boons the base release brought: read only by its patch (`releases/base.ts`). */
 export const BASE_BOONS: Readonly<Partial<Record<BoonId, BoonSpec>>> = {
   deeppockets: {
     name: "Deep Pockets",
@@ -234,35 +216,27 @@ export const BASE_BOONS: Readonly<Partial<Record<BoonId, BoonSpec>>> = {
 };
 
 export const isBoonId = (v: unknown): v is BoonId => BOON_IDS.some((id) => id === v);
-/** A boon as a catalogue has it. */
 export const boonIn = (cat: Catalog, id: BoonId): BoonSpec => opened(cat.boons, id, cat.era);
 const filled = (spec: BoonSpec, text: string): string =>
   text.replaceAll(/\{(\w+)\}/g, (whole: string, key: string) => {
     const v = spec.n[key];
     return v === undefined ? whole : String(v);
   });
-/** What a boon does, in a sentence. */
 export function boonText(cat: Catalog, id: BoonId): string {
   const spec = boonIn(cat, id);
   return filled(spec, spec.text);
 }
-/** What a boon does, in a few words for a card. */
 export function boonShort(cat: Catalog, id: BoonId): string {
   const spec = boonIn(cat, id);
   return filled(spec, spec.short);
 }
-/** One of a boon's numbers; 0 if it has no such number, or the catalogue has no such boon. */
 export const boonNumber = (cat: Catalog, id: BoonId, name: string): number => cat.boons[id]?.n[name] ?? 0;
-/** One of a boon's numbers if it is among the boons held (`has`); else what it is without. */
 export const boonOr = (cat: Catalog, has: readonly BoonId[], id: BoonId, name: string, without: number): number =>
   has.includes(id) ? boonNumber(cat, id, name) : without;
-/** What a boon gives to hold: a charm's emblem; nothing for any other boon. */
 export function giftOf(cat: Catalog, id: BoonId): ItemId[] {
   const { gives } = boonIn(cat, id);
   return gives === undefined ? [] : [gives];
 }
-/** The trait what a boon gives grants its holder: a charm's; none for any other boon. */
 export const giftsTrait = (cat: Catalog, id: BoonId): TraitId | undefined =>
   giftOf(cat, id).flatMap((item) => grantOf(cat, item) ?? [])[0];
-/** Boons that change something inside a fight, and so travel with a party. */
 export const FIGHT_BOONS: readonly BoonId[] = ["secondwind", "headstart", "smallfry", "formation"];

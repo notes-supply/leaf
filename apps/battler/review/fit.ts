@@ -1,25 +1,3 @@
-/**
- * The stall's cards measured from outside (`window.fit`, beside the tours' handle), for `stallfit.ts`.
- * `check()` puts every figure of every era's catalogue on the stall, five at a time, the first
- * banner's member and the Commodore wearing the longest name a member can have, each with none of it
- * owned, one, two (the next makes three) and one of two stars, its level shown and not, the stall held
- * and not; and on every card it finds:
- *
- * - a word or a tab (a trait's line, how many are owned, the cost, the level, the name) nearer the
- *   frame's inner edge than `--in`, or lying over another;
- * - a trait's name in any face but the small one (where it does not fit, the sign is shown alone), or
- *   a sign larger than its line (every line is one height, so the lines under it never move);
- * - a name cut short whose card does not say it whole (its label);
- * - a card or its frame off the pixel grid (the page at one device pixel to a CSS pixel).
- *
- * It gives back what it found and which names were cut, and puts the run back as it was.
- *
- * `column()` does the same for the level's column at the stall's left: at every level, with and
- * without An Extra Chair, its XP at the longest it can say, and the board as full as the chairs let
- * it with two Stowaways over, every line it shows (the level, its bar and XP, how many are fielded,
- * the odds) lies inside the column and over no other. Run on a run with no chairs and on an endless
- * run with all of them, that is every number of chairs it can show.
- */
 import { wear } from "@sequoia-leaf/figures/sprites.ts";
 import { bake } from "@sequoia-leaf/kit/skin.ts";
 import { ECONOMY, fieldCap, type FigureId, MAX_LEVEL, type Piece, type RunView, type Stars } from "@sequoia-leaf/raid";
@@ -30,10 +8,8 @@ import { syncPawns } from "../src/screen/pawns.ts";
 import { changed, S } from "../src/screen/state.ts";
 import { mageSheet } from "./mage.ts";
 
-/** Sixteen letters, as long as a member's name can be, of the widest the face has. */
 const LONGEST = "Wwwwwwwwwwwwwwww";
 
-/** How much of a figure the party owns while its card is looked at: none, one, two of one star, one of two. */
 const OWNED: readonly (readonly Stars[])[] = [[], [1], [1, 1], [2]];
 
 interface Box {
@@ -50,7 +26,6 @@ const meets = (a: Box, b: Box): boolean => a.l < b.r && b.l < a.r && a.t < b.b &
 const whole = (n: number): boolean => Math.abs(n - Math.round(n)) < 0.01;
 const px = (v: string): number => Number.parseFloat(v) || 0;
 
-/** What is wrong with one card, each said with what it shows. */
 function cardFaults(card: HTMLElement): string[] {
   const said = card.getAttribute("aria-label") ?? "?";
   const cs = getComputedStyle(card);
@@ -103,7 +78,6 @@ function cardFaults(card: HTMLElement): string[] {
   return faults;
 }
 
-/** The run as it is looked at: these five on the stall, owned as `owned` says, its level shown or not, held or not. */
 function staged(
   was: RunView,
   era: Era,
@@ -129,14 +103,12 @@ function staged(
   };
 }
 
-/** What the cards of one look over every era's catalogue came to: faults, cards looked at, names cut. */
 interface Found {
   cards: number;
   readonly faults: Set<string>;
   readonly cut: Set<string>;
 }
 
-/** Every figure of every era's catalogue on the stall, five at a time, in every way it can be shown. */
 function lookAtAll(was: RunView, found: Found): void {
   for (let n = 1; n <= RELEASES.length; n++) {
     if (!isEra(n)) continue;
@@ -163,10 +135,6 @@ function lookAtAll(was: RunView, found: Found): void {
   }
 }
 
-/**
- * Every card checked, the members' figures under their own names and then under the longest a member
- * can have; what was wrong, how many cards were looked at, and which names were cut.
- */
 function check(): { cards: number; faults: string[]; cut: string[] } {
   const was = S.run;
   if (!was) return { cards: 0, faults: ["there is no run on the table"], cut: [] };
@@ -182,11 +150,9 @@ function check(): { cards: number; faults: string[]; cut: string[] } {
   return { cards: found.cards, faults: [...found.faults], cut: [...found.cut] };
 }
 
-/** What is wrong with the level's column as it is drawn now, each said with what the run is. */
 function columnNow(said: string): string[] {
   const level = document.getElementById("level");
   if (!level) return [`${said}: there is no level column`];
-  // As it rests: a level reached bumps it bigger for a moment.
   for (const a of level.getAnimations({ subtree: true })) a.finish();
   const room = boxOf(level);
   const parts = [...level.children].filter((p) => p.getClientRects().length > 0);
@@ -203,7 +169,6 @@ function columnNow(said: string): string[] {
   return faults;
 }
 
-/** The board as full as a run's chairs let it, with `over` Stowaways more (they take no chair). */
 function fullBoard(run: RunView, over: number): (Piece | null)[] {
   const cap = fieldCap(run);
   let id = 2000;
@@ -215,7 +180,6 @@ function fullBoard(run: RunView, over: number): (Piece | null)[] {
   return run.board.map((_, i) => seated[i] ?? null);
 }
 
-/** The level's column at every level, with and without An Extra Chair, its numbers at their longest. */
 function column(): { looks: number; faults: string[] } {
   const was = S.run;
   if (!was) return { looks: 0, faults: ["there is no run on the table"] };

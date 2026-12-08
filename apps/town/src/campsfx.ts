@@ -1,8 +1,5 @@
-/** The camp's own small sounds, made from the kit's tones and hiss. */
-
 import { heard, noise, note, penta, type SoundKind, tone } from "@sequoia-leaf/kit/sound.ts";
 
-/** The kinds of the town's and the camps' own sounds, by id: each one the player can switch off on its own. */
 export const TOWN_SOUND = {
   pets: "town.pets",
   music: "town.music",
@@ -12,17 +9,12 @@ export const TOWN_SOUND = {
   doors: "town.doors",
 } as const;
 
-/** A purr's two breaths: when each starts, its beats, the hiss's pitch, and how loud at its fullest. */
 const PURR = [
   { at: 0, beats: 13, freq: 170, vol: 0.9 },
   { at: 0.6, beats: 10, freq: 210, vol: 0.65 },
 ] as const;
 
 export const csfx = {
-  /**
-   * A purr: a breath out and a breath in, each a low hiss beating 25 times a second and swelling and
-   * fading with the breath. The band is narrow, so the gain is high.
-   */
   purr(): void {
     if (!heard(TOWN_SOUND.pets)) return;
     for (const b of PURR)
@@ -39,13 +31,11 @@ export const csfx = {
     tone(210, 0.16, { vol: 0.14, type: "sine", slide: 1.9 });
     tone(420, 0.1, { vol: 0.05, type: "sine", slide: 0.6, at: 0.12 });
   },
-  /** One tube of a wind chime. */
   chime(i: number): void {
     if (!heard(TOWN_SOUND.music)) return;
     tone(penta(5 + i), 0.9, { vol: 0.09, type: "sine" });
     tone(penta(5 + i) * 2.76, 0.4, { vol: 0.025, type: "sine" });
   },
-  /** The music box's one tune: a few notes, and a good tune. */
   tune(): void {
     if (!heard(TOWN_SOUND.music)) return;
     [7, 9, 12, 9, 7, 4, 7, 12].forEach((semi, i) => {
@@ -66,18 +56,15 @@ export const csfx = {
     if (!heard(TOWN_SOUND.touch)) return;
     for (let i = 0; i < 3; i++) tone(2600 + i * 260, 0.05, { vol: 0.05, type: "sine", slide: 1.2, at: i * 0.09 });
   },
-  /** The mailbox's flag going up. */
   mail(): void {
     if (!heard(TOWN_SOUND.mail)) return;
     tone(note(7), 0.08, { vol: 0.1, type: "square" });
     tone(note(14), 0.16, { vol: 0.1, type: "square", at: 0.09 });
   },
-  /** Something picked up, and something set down. */
   lift(): void {
     if (!heard(TOWN_SOUND.decorating)) return;
     tone(520, 0.07, { vol: 0.1, type: "sine", slide: 1.6 });
   },
-  /** A thing carried while decorating, set over another square: higher where it fits, lower where it does not. */
   carry(fits: boolean): void {
     if (!heard(TOWN_SOUND.decorating)) return;
     tone(fits ? 620 : 300, 0.02, { vol: 0.035, type: "sine" });
@@ -87,24 +74,20 @@ export const csfx = {
     tone(110, 0.12, { vol: 0.2, type: "sine", slide: 0.6 });
     noise(0.05, 700, { vol: 0.08 });
   },
-  /** A knock on the stump in town. */
   knock(): void {
     if (!heard(TOWN_SOUND.touch)) return;
     noise(0.03, 1900, { vol: 0.1, q: 5 });
     tone(330, 0.07, { vol: 0.08, type: "square" });
   },
-  /** A door opening: the Works' door in town. */
   door(): void {
     if (!heard(TOWN_SOUND.doors)) return;
     noise(0.18, 420, { vol: 0.1, slide: 0.5, q: 2 });
     tone(98, 0.16, { vol: 0.14, type: "sine", slide: 0.7, at: 0.12 });
   },
-  /** A game's door shutting behind the player. */
   doorShut(): void {
     if (!heard(TOWN_SOUND.doors)) return;
     noise(0.14, 380, { vol: 0.08, slide: 0.6, q: 2 });
   },
-  /** Two knocks: a game's door asks the player to sign in. */
   knockKnock(): void {
     if (!heard(TOWN_SOUND.doors)) return;
     tone(196, 0.05, { vol: 0.08, type: "square" });
@@ -121,7 +104,6 @@ export const csfx = {
   },
 };
 
-/** The camps' own kinds of sound, as the settings menu lists them, each with one to hear. */
 export const CAMP_SOUNDS: readonly SoundKind[] = [
   { id: TOWN_SOUND.pets, name: "Pets", sample: () => csfx.purr() },
   { id: TOWN_SOUND.music, name: "Chimes and the music box", sample: () => csfx.tune() },

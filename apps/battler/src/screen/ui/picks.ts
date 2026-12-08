@@ -1,10 +1,4 @@
 import { portrait } from "@sequoia-leaf/figures/sprites.ts";
-/**
- * Picks: three cards laid on the table to choose one from. The first figure to set out with, a
- * component after trouble, a boon now and then (with the one redraw); in the Wilds, after a boss,
- * one of two rules for the next five rooms, with the boss they end at beside them. Nothing else can
- * be done until the pick is made, so the cards sit over the board.
- */
 import { link, thing } from "@sequoia-leaf/kit/card.ts";
 import { add, el, icon } from "@sequoia-leaf/kit/dom.ts";
 import {
@@ -45,18 +39,15 @@ import { ruleTitle } from "./wilds.ts";
 
 let key = "";
 
-/** A pick's title, and under it only what the cards cannot show. */
 const TITLES: Readonly<Record<Choice["kind"], readonly [string, string | null]>> = {
   starter: ["Who sets out with you?", null],
   component: ["Something from the room", "Two components make an item."],
   boon: ["A boon", "For the rest of the raid."],
   rule: ["A rule", "Both sides play by it."],
 };
-/** A pick's title and what is under it: a rule's says which rooms it is for. */
 const titleOf = (run: RunView, choice: Choice): readonly [string, string | null] =>
   choice.kind === "rule" ? [ruleTitle(run.room), TITLES.rule[1]] : TITLES[choice.kind];
 
-/** A picture on a pick that explains itself when pointed at; a tap on it chooses, as anywhere on the card. */
 function art(c: HTMLCanvasElement, ref: string): HTMLElement {
   const box = el("span", "art", {}, pic(c, 3));
   link(box, ref, { acts: true });
@@ -83,13 +74,6 @@ function starterCard(cat: Catalog, kind: FigureId): HTMLElement[] {
     rich(abilityShort(cat, kind, 1)),
   ];
 }
-/**
- * A component on offer: what it adds, and what it makes with each of the others, as the other
- * half's picture, an arrow and the finished item. The ones whose other half the party already
- * holds come first, lit and tagged "have", so the pick that finishes an item is plain. Under its
- * name are the fielded figures that want anything it makes, and on each line the ones that want
- * that item.
- */
 function componentCard(cat: Catalog, run: RunView, item: ComponentId): (HTMLElement | null)[] {
   const lines = makesLines(cat, item, run).map((line) =>
     el(
@@ -109,7 +93,6 @@ function componentCard(cat: Catalog, run: RunView, item: ComponentId): (HTMLElem
     el("div", "makeslist", {}, ...lines),
   ];
 }
-/** A tool on offer among the components: its picture, its name and what it does. */
 function toolCard(tool: ToolId): HTMLElement[] {
   return [
     art(itemIcon(tool), itemRef(tool)),
@@ -128,7 +111,6 @@ function boonCardParts(cat: Catalog, boon: BoonId): HTMLElement[] {
   ];
 }
 
-/** What one of a pick's cards shows. */
 function partsOf(run: RunView, choice: Choice, i: number): (HTMLElement | null)[] {
   switch (choice.kind) {
     case "starter":
@@ -144,12 +126,10 @@ function partsOf(run: RunView, choice: Choice, i: number): (HTMLElement | null)[
   }
 }
 
-/** Asks Leaf for three other boons. */
 async function redrawn(button: Element | null): Promise<void> {
   if ((await ask({ do: "redraw" }, button))?.ok) snd.rustle();
 }
 
-/** Takes one of the cards: Leaf settles it, and what was taken goes where it lives. */
 async function take(index: number, card: HTMLElement): Promise<void> {
   const run = S.run;
   const choice = run ? picksOf(run)[0] : undefined;
@@ -189,7 +169,6 @@ async function take(index: number, card: HTMLElement): Promise<void> {
   }
 }
 
-/** Puts the cards down to look at the table, or picks them up again; the pick still waits either way. */
 function hideButton(box: HTMLElement): HTMLElement {
   const button = el("button", "k-btn blue sm", { type: "button", id: "pickhide" });
   const face = (down: boolean): void => button.replaceChildren(icon(down ? "up" : "down"), down ? "Show" : "Hide");
@@ -203,7 +182,6 @@ function hideButton(box: HTMLElement): HTMLElement {
   return button;
 }
 
-/** Shows the pick that is waiting, or puts the cards away. */
 export function renderPicks(): void {
   const box = document.getElementById("picks");
   if (!box) return;
@@ -215,7 +193,6 @@ export function renderPicks(): void {
     box.replaceChildren();
     return;
   }
-  // What the party holds too: a component's lines light the halves it already has.
   const held = `${JSON.stringify(run.rack)}|${pieces(run)
     .map((p) => p.items.join())
     .join(";")}`;
@@ -232,7 +209,6 @@ export function renderPicks(): void {
     card.style.animationDelay = `${i * 70}ms`;
     add(card, ...partsOf(run, choice, i));
     card.addEventListener("click", () => void take(i, card));
-    // Named by what it is; the links inside it stay stops, so a keyboard can read what each is before choosing.
     card.setAttribute("aria-label", card.querySelector(".k-gold")?.textContent ?? "");
     cards.append(card);
   });

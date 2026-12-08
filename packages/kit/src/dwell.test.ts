@@ -2,10 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import { dwell } from "./dwell.ts";
 
-/** A thing as a page describes it in one frame: made anew each time, where it is now. */
 const pet = (x: number) => ({ id: "pet:cat", tip: ["Moss", "A cat."], x });
 
-/** A dwell that writes down what it does. */
 function resting(): { told: string[]; at: (on: ReturnType<typeof pet> | null, now: number) => void } {
   const told: string[] = [];
   const at = dwell<ReturnType<typeof pet>>({

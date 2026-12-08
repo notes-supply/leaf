@@ -1,13 +1,3 @@
-/**
- * The Grove's words and buttons over its picture, built from the kit: the way back, the pools, the
- * Leaf, the pulls towards a top prize (`grovepity.ts`, with the "?" beside them that opens a few
- * questions about top prizes in the panel, `grovefaq.ts`), the pull buttons, Skip, Next where a
- * ceremony waits, the names in the end picture, and one panel with the prizes and their chances
- * (the rules behind its "?"), the Seeds and what they buy, and the last pulls.
- * Everything shown is Leaf's view (`pulls.ts` says how it is worded); a press goes to
- * `grovescene.ts`, which asks Leaf.
- */
-
 import { type Choice, type Choices, choices } from "@sequoia-leaf/kit/choices.ts";
 import {
   amount,
@@ -58,29 +48,21 @@ import {
   viewKey,
 } from "./pulls.ts";
 
-/** What the words and buttons ask of the scene behind them. */
 export interface GroveHost {
   view(): PullsView;
   banners(): readonly BannerPerson[];
-  /** Every banner that is open and whose headliner is known, the one closing soonest first. */
   shown(): readonly Showing[];
-  /** The one of them on show; null on the always-open pool. */
   banner(): Showing | null;
-  /** The pool on show, and showing another. */
   pool(): string;
   choose(pool: string): void;
-  /** What the Grove is doing: only at the banner and at a ceremony's end do its pulls and exchanges take a press. */
   state(): GroveState;
-  /** Pulls from a pool (`from`, the one the button was drawn for) if it is still the one on show, from the prizes it was shown with in an era (`era`). */
+  // Pulls from a pool (`from`, the one the button was drawn for) if it is still the one on show, from the prizes it was shown with in an era (`era`).
   pull(from: string, n: 1 | 10, paid: "leaf" | "free", era: Era, button: HTMLElement): void;
   exchange(prize: string, button: HTMLElement): void;
   leave(): void;
-  /** The ceremony is put away. */
   done(): void;
-  /** On to the next beat of the ceremony, and straight to its end picture. */
   next(): void;
   toEnd(): void;
-  /** A prize's own picture, a pixel to each of its own: a figure of the raid, or the headliner. */
   picture(prize: string): HTMLCanvasElement;
 }
 
@@ -91,24 +73,18 @@ const TABS: readonly Choice<Tab>[] = [
   { id: "history", name: "History" },
 ];
 
-/** A rarity's name on its colour. */
 const plate = (rarity: Rarity): HTMLElement => {
   const b = el("b", "grove-rarity", { text: rarity });
   b.style.setProperty("--c", RARITIES[rarity].colour);
   return b;
 };
 
-/** A button that will not do what it says: it looks shut, and a press shakes it and says why. */
 function refused(b: HTMLElement, why: string): void {
   replay(b, "shake");
   const box = b.getBoundingClientRect();
   tipAt({ x: box.left, y: box.top, w: box.width, h: box.height }, why, "", b);
 }
 
-/**
- * Every open banner, the one closing soonest first, each with its closing day, and the always-open
- * pool after them, one of them on show: a radio group (`choices.ts`). None while no banner is open.
- */
 function poolChoices(open: readonly Showing[], host: GroveHost): Choices<string> {
   const pools =
     open.length === 0
@@ -123,7 +99,6 @@ function poolChoices(open: readonly Showing[], host: GroveHost): Choices<string>
   });
 }
 
-/** The last pulls, newest first: for a top prize, the pull it came on. */
 function history(host: GroveHost, body: HTMLElement): void {
   const rows = past(host.view().history, host.banners());
   if (rows.length === 0) body.append(el("div", "k-dim", { text: "No pulls yet." }));
@@ -141,12 +116,6 @@ function history(host: GroveHost, body: HTMLElement): void {
     );
 }
 
-/**
- * The button for `n` pulls: its price in Leaf, asked for twice (`confirm`) and only for the pool it
- * was drawn for. One pull is a free pull while one waits. With too little Leaf, or Leaf closed, it is
- * shut and says why. There is one at a time for each count, on the banner or at a ceremony's end,
- * and drawn again, free or paid, the button for the same count keeps the keyboard.
- */
 function pullButton(host: GroveHost, n: 1 | 10, confirm: (spend: Spend) => boolean): HTMLElement {
   const { era, free: due } = host.view();
   const waiting = due.waiting;
@@ -166,7 +135,6 @@ function pullButton(host: GroveHost, n: 1 | 10, confirm: (spend: Spend) => boole
         [asksAgain(spend, [el("span", "", { text: `Pull ${n}` }), amount("leaf", whole(spend.price))], "Pull?")],
         (pressed) => {
           sfx.tap();
-          // Drawn for one pool, it never spends in another: a banner may have ended under the pointer.
           if (host.pool() === pool && confirm(spend)) host.pull(pool, n, "leaf", era, pressed);
         },
       );
@@ -176,10 +144,6 @@ function pullButton(host: GroveHost, n: 1 | 10, confirm: (spend: Spend) => boole
   return b;
 }
 
-/**
- * Under the banner: when the next free pull comes, the pull buttons (not at a ceremony's end, which
- * offers its own), and why not even one pull can be made.
- */
 function pullsRow(
   next: string | null,
   shut: string | null,
@@ -194,11 +158,8 @@ function pullsRow(
 }
 
 export function makeGroveUi(host: GroveHost) {
-  /** What the Grove's words and buttons hold for as long as the page stands. */
   const lasting = scope();
-  /** What the Grove holds while it shows one thing (`at`, by its state and pool): a pull waiting for its second press. */
   const showing = lasting.turns();
-  /** What the Grove shows now, as `showing` names it. */
   const seen = (): string => `${host.state()} ${host.pool()} ${host.view().era}`;
   const canvas = el("canvas");
   const pools = el("div", "grove-pools");
@@ -209,7 +170,6 @@ export function makeGroveUi(host: GroveHost) {
   });
   const banner = el("div", "grove-banner", {}, back, pools, leaf, words);
   const skip = el("button", "k-btn wood sm grove-skip", { type: "button", text: "Skip", hidden: true });
-  /** On from a prize the ceremony waits at: shown only there. */
   const go = button("wood grove-go", ["Next"], () => {
     host.next();
   });
@@ -218,29 +178,22 @@ export function makeGroveUi(host: GroveHost) {
   const end = el("div", "grove-end", { hidden: true });
   const panel = el("div", "k-panel grove-panel", { hidden: true });
   const faq = makeFaq(panel, words, host);
-  /** What Leaf refused, said where it stays whatever is drawn again. */
   const said = el("div", "k-plaque k-read grove-said", { hidden: true });
   const stage = el("div", "grove-stage", {}, canvas, banner, skip, go, names, end, said, panel);
   const root = $("grove");
   root.append(stage);
 
-  // A press on Skip goes on to the next prize; held (`press.ts`, one pointer's), to the end picture.
   const heldToEnd = longPress(lasting, skip, { starts: (e) => e.button === 0, asked: () => host.toEnd() });
   lasting.on(skip, "click", (e) => {
     if (!heldToEnd(e)) host.next();
   });
 
-  /** The banner on show (and not the always-open pool). */
   const onBanner = (): Showing | null => host.banner();
-  /** The pulls are offered at a ceremony's end, and not on the banner behind it. */
   const atEnd = (): boolean => host.state() === "end";
   const nameOf = (prize: string): string => prizeName(catalogOf(host.view()), prize, host.banners());
-  // ---------- the pulls ----------
 
-  /** What the last ceremony was for, so that its end picture offers the same again. */
   let again: 1 | 10 | null = null;
 
-  /** The button for `n` pulls, asked for twice while the Grove shows the same thing (`showing`). */
   const pull = (n: 1 | 10): HTMLElement => pullButton(host, n, (spend) => pressedTwice(showing(seen()), spend, render));
 
   function renderBanner(): void {
@@ -248,7 +201,6 @@ export function makeGroveUi(host: GroveHost) {
     const open = host.shown();
     const b = onBanner();
     pools.hidden = open.length === 0;
-    // Drawn again under the keyboard (an arrow chose), the pool chosen keeps it.
     const keyed = pools.contains(document.activeElement);
     const strip = poolChoices(open, host);
     pools.replaceChildren(strip.el);
@@ -256,12 +208,9 @@ export function makeGroveUi(host: GroveHost) {
     leaf.replaceChildren(amount("leaf", whole(balance().leaf)));
 
     const next = nextFree(v.free);
-    // Said under the buttons when not even one pull can be made.
     const shut = v.free.waiting > 0 ? null : cannotPull(1, balance().leaf, leafOpen(), leafShut());
-    // Drawn again under the keyboard (a pull stopped asking, the Leaf changed), the same button keeps it.
     keepingFocus(words, () =>
       words.replaceChildren(
-        // Only beside a banner does the always-open pool need saying.
         ...bannerHead(v, open.length > 0, b),
         pityPlaque(b ? v.counters.banner : v.counters.grove, b, open.length, faq.open),
         el(
@@ -287,7 +236,6 @@ export function makeGroveUi(host: GroveHost) {
     renderEnd();
   }
 
-  /** What the end of a ceremony offers: the same pull again, and putting it away. */
   function renderEnd(): void {
     const done = button("wood", ["Done"], () => {
       host.done();
@@ -296,18 +244,9 @@ export function makeGroveUi(host: GroveHost) {
     keepingFocus(end, () => end.replaceChildren(...(again && atEnd() ? [pull(again)] : []), done));
   }
 
-  // ---------- the panel ----------
-
-  /**
-   * The panel while it is open: the tab on show, the row of tabs, the page under it, what the page
-   * holds while that tab is on show (an exchange waiting for its second press), and which of the
-   * banner's buttons opened it, which has the keyboard back as it closes.
-   */
   let book: { tab: Tab; tabs: Choices<Tab>; page: HTMLElement; life: Scope; from: Tab | null } | null = null;
-  /** The rules are on show among the prizes: the "?" there shows them and puts them away. */
   let ruled = false;
 
-  /** Opens the panel at a tab, or turns it to another. Opened from the banner with the keyboard, the keyboard goes to the tab. */
   function openPanel(to: Tab): void {
     ruled &&= to === book?.tab;
     if (book) {
@@ -332,7 +271,6 @@ export function makeGroveUi(host: GroveHost) {
       choose: openPanel,
     });
     panel.replaceChildren(el("header", "k-head", {}, tabs.el, closeButton(closePanel)), page);
-    // The book lies over the banner's words: nothing under it can be pressed or reached while it is open.
     [panel.hidden, words.inert] = [false, true];
     const at = document.activeElement;
     const from = at instanceof HTMLElement ? (TABS.find((t) => t.id === at.dataset.book)?.id ?? null) : null;
@@ -350,17 +288,14 @@ export function makeGroveUi(host: GroveHost) {
     const inside = panel.contains(document.activeElement);
     [panel.hidden, words.inert] = [true, false];
     panel.replaceChildren();
-    // The keyboard was in it: back to the banner's button for the tab it was opened at, drawn again or not.
     if (inside && from) words.querySelector<HTMLElement>(`[data-book="${from}"]`)?.focus({ preventScroll: true });
     sfx.close();
   }
 
-  /** Every prize of the pool on show by rarity, the rarest first (under where its figures are played): the chance of each rarity, and how many of each prize the player has. */
   function prizes(body: HTMLElement): void {
     const v = host.view();
     const b = onBanner();
     const shown = chances(b !== null);
-    /** The prizes this pool can give, by rarity, in the era of Leaf's view. */
     const listed = prizeBook(v, b ? b.id : GROVE);
     body.append(
       el(
@@ -406,7 +341,7 @@ export function makeGroveUi(host: GroveHost) {
     }
   }
 
-  /** The Seeds in hand, and each mid-tier prize they buy: the exchange asks twice, while the tab stays on show (`life`). */
+  // The Seeds' exchange asks twice, while the tab stays on show.
   function seeds(body: HTMLElement, life: Scope): void {
     const v = host.view();
     body.append(el("div", "k-title", {}, "Seeds: ", el("span", "k-leafy", { text: whole(v.seeds) })));
@@ -414,7 +349,6 @@ export function makeGroveUi(host: GroveHost) {
       const spend: Spend = { on: `seeds:${o.prize}`, price: o.price };
       const buy = button(
         `green sm${asking(spend) ? " asking" : ""}${o.enough ? "" : " off"}`,
-        // One the Seeds do not reach is locked, so that it is not told from the others by its colour alone.
         [asksAgain(spend, [o.enough ? null : glyph("lock"), `${whole(o.price)} Seeds`], "Exchange?")],
         (b) => {
           if (!o.enough) refused(b, "Not enough Seeds.");
@@ -441,11 +375,6 @@ export function makeGroveUi(host: GroveHost) {
     }
   }
 
-  /**
-   * The page under the tabs, drawn again: the tabs and the keyboard on them stay. The keyboard on
-   * the page stays on the same button (an offer, by its prize), or with that gone goes to the tab
-   * on show, so that closing the panel can give it back to the button that opened it.
-   */
   function renderPanel(): void {
     if (!book) return;
     const { tab, tabs, page, life } = book;
@@ -466,7 +395,6 @@ export function makeGroveUi(host: GroveHost) {
     renderPanel();
     faq.render();
   }
-  /** Everything the words show: drawn again only when any of it has changed. */
   const tick = when(() => {
     const v = host.view();
     return JSON.stringify([host.pool(), host.shown(), viewKey(v), balance().leaf, leafOpen(), again, atEnd()]);
@@ -481,33 +409,24 @@ export function makeGroveUi(host: GroveHost) {
     names,
     tick,
     closePanel,
-    /**
-     * The Grove is in `state` now: what cannot be used in it cannot be pressed or reached, and a
-     * pull waiting to be pressed again stops waiting when the state, the pool or the era changes.
-     */
     at(state: GroveState): void {
       banner.inert = state !== "banner";
       panel.inert = state !== "banner";
       end.inert = state !== "end";
       showing(`${state} ${host.pool()} ${host.view().era}`);
     },
-    /** Says what Leaf refused, or nothing; the buttons are drawn again, none of them asking. */
     said(line: string | null): void {
       said.textContent = line ?? "";
       said.hidden = line === null;
       if (line !== null) render();
     },
     panelOpen: (): boolean => book !== null || faq.isOpen(),
-    /** The name of the pool on show, as the picture writes it. */
     poolName: (): string => onBanner()?.title ?? EVERGREEN,
-    /** Who stands in the clearing of the pool on show (`clearing`). */
     treants: (): readonly string[] => clearing(host.view(), onBanner()),
-    /** The frame is `w` by `h` art pixels, `scale` CSS pixels to each, upright or not, `left` and `top` CSS pixels in from the window's corner. */
     fit(w: number, h: number, scale: number, tall: boolean, left: number, top: number): void {
       stage.style.cssText = `left:${left}px;top:${top}px;width:${w * scale}px;height:${h * scale}px;--g:${scale}px;--fx:${left}px;--fy:${top}px`;
       stage.className = `grove-stage ${tall ? "tall" : "desk"}`;
     },
-    /** A ceremony begins: the names for its end picture, and what its end offers again (`n` pulls; nothing after an exchange). */
     began(list: readonly { name: string; colour: string; have: number }[], n: 1 | 10 | null): void {
       closePanel();
       again = n;

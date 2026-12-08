@@ -30,7 +30,6 @@ import { lanes, onTrail, wayOn } from "./way.ts";
 
 const ME = "10000000-0000-0000-0000-000000000001";
 const OTHER = "10000000-0000-0000-0000-000000000002";
-/** Friday 15 January 2027, 08:00 UTC. */
 const NOW = 1_800_000_000_000;
 const ctx = (seed = 7, more: Partial<Ctx> = {}): Ctx => ({
   now: NOW,
@@ -48,7 +47,6 @@ function must(state: Table, c: RaidCommand, at: Ctx = ctx()): Done<Table, RaidNo
   return done;
 }
 
-/** A run brought to a room, its board three stars of the best there are, at the top level: one that wins. */
 function strong(run: Run, room: number): Run {
   const best: FigureId[] = ["greg", "whitefox", "hearthcat", "badger", "crab40", "fogowl", "heron", "apothecary"];
   run.board = run.board.map(() => null);
@@ -70,7 +68,6 @@ const boss = (room: number, won: boolean): RoomRecord => ({
   boss: "oldbramble",
 });
 
-/** A room won, as a run's record keeps it. */
 const won = (room: number) => ({
   room,
   kind: roomAt(room)?.kind ?? "spar",
@@ -78,21 +75,18 @@ const won = (room: number) => ({
   standing: [1, 0] as [number, number],
   boss: roomAt(room)?.kind === "boss" ? ("oldbramble" as const) : null,
 });
-/** A member's board, as Leaf hands it over. */
 const board = (who: string): Met => ({
   player: who,
   name: who,
   data: partyOf(strong(startRun(2, { era: LEGACY_ERA }), 3)),
   of: 1,
 });
-/** The fight a run sets out to, as decided. */
 const fought = (run: Run) => {
   beginFight(run);
   const f = foughtOf(run);
   if (!f) throw new Error("no fight");
   return f;
 };
-/** A table with an endless run in hand. */
 const table = (run: Run): Table => {
   const t = RAID.create(ctx());
   return { ...t, held: { ...t.held, endless: run }, begun: { ...t.begun, endless: 1 } };
@@ -147,7 +141,6 @@ describe("an endless run goes on", () => {
     expect(takeTakings(run).ok).toBe(true);
     expect(run.room).toBe(ROOM_COUNT);
     expect(run.stage.phase).toBe("plan");
-    // A party of one Moth, with 1 resolve left, deep down: the room is lost and the run is over.
     run.board = run.board.map((_, i) =>
       i === 3 ? { id: 1, kind: "moth", stars: 1, items: [], fed: 0, fights: 0 } : null,
     );
@@ -236,7 +229,6 @@ describe("rooms held in the Deep Woods", () => {
       data: { ...partyOf(run), figures: [{ kind: "seqwawa", stars: 1, seat: 3, items: [], fed: 0 }] },
     };
     expect(foeOf(run, 4, seqwawa).by).toBe(OTHER);
-    // A run of the base's era alone (made up: the expansion's first release opens with it) has no Seqwawa.
     const before = { ...run, era: eraOf("base") };
     expect(foeOf(before, 4, seqwawa)).toEqual(foeOf(before, 4));
     expect([boardMet(catalogAt(eraOf("base")), seqwawa), boardMet(catalogAt(LEGACY_ERA), seqwawa)?.by]).toEqual([

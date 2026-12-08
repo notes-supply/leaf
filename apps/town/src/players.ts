@@ -1,27 +1,3 @@
-/**
- * Other players where the member is, live (on the guild's own server; with the made-up guild nobody
- * is here): in town, and in a camp, the member's own or anybody's. The page is in one of Leaf's
- * rooms at a time, the one for the place on the stage (`onStage`, by `motion.ts`'s `liveAt`): the
- * town's, or the camp's own. It tells the room where the member's figure is, as it moves, and draws
- * everybody else in the room exactly where the room says they are, each in their own skin, on the
- * place's ground and as much of them as can be seen there (`stepPlayers`). They are never solid. The
- * room is made once: going from place to place goes from room to room on the same connection, the
- * Grove steps out of every room, and coming back steps in again. Only a game closes it, being a
- * page of its own with a connection of its own (a player is live on one connection at a time), and
- * coming out of it opens one again.
- *
- * Here too: telling the town's room of the member's touches on things in town (`town.ts`'s
- * `touchThing`) and playing everybody else's there, the member's emotes (the plaque over their own
- * figure, and what everybody sees of them), a live player's card with its wave (`meetLive`), the
- * small "Reconnecting…" once the connection has been down a couple of seconds, the kit's cards for
- * a connection Leaf has let go of, and in a camp's room Leaf's word that the owner changed the camp
- * (`leaf.ts`'s `campChanged`). The rules are in `motion.ts`.
- *
- * Somebody away (Leaf's rule, as everything else has it: `where.ts`) has sat down where they are and
- * nodded off: facing us unless they sat on a seat, eyes closed, a "z" now and then, the same moments
- * on every page; the moment they move or do anything, they are up and about again.
- */
-
 import { fromMacro } from "@sequoia-leaf/core";
 import { builtAt } from "@sequoia-leaf/core/build/moment.ts" with { type: "macro" };
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
@@ -71,10 +47,8 @@ import { touchThing } from "./town.ts";
 import { dozy, followLive } from "./visitors.ts";
 import { awayFor, inGame, type Where } from "./where.ts";
 
-/** After this many milliseconds with the connection down, the others fade away and the town plays on alone. */
 const ALONE_AFTER = 5000;
 
-/** What each emote is called, for whoever cannot see its picture. */
 export const EMOTE_NAMES: Readonly<Record<Emote, string>> = {
   wave: "Wave",
   cheer: "Cheer",
@@ -158,9 +132,7 @@ function drainSkinQueue(): void {
       skinState.real.set(job.player, body);
       job.target.open = body;
       job.target.shut = null;
-    } catch {
-      // Unreadable picture: keep fallback look.
-    }
+    } catch {}
     return;
   }
   if (skinState.real.has(job.player)) return;
@@ -174,12 +146,10 @@ function drainSkinQueue(): void {
   job.target.shut = null;
 }
 
-/** Everybody else in the room, by their account, each drawn with an actor of their own. */
 const company = new Company<Drawn>(drawnOf, {
   emote: (f, kind) => {
     express(f.own.a, kind);
   },
-  // Touches on things are the town's alone.
   touch: (name) => {
     if (inTown()) touchThing(name, false);
   },
@@ -189,31 +159,16 @@ const company = new Company<Drawn>(drawnOf, {
     showLink();
   },
 });
-/**
- * The page's room: where the page stands with it is its own state (`room.state()`), down, away or let
- * go of included. Let go of by Leaf, it is kept, shown as let go, until the member says to play here.
- */
 let room: LiveRoom | null = null;
-/** Where the stage has the page live: in a room (the town's, a camp's), out of every room for the Grove, or under a game. */
 let stage: LiveAt = { at: "shut" };
-/** What the room was last told of the member: where their feet were, the step, and when. */
 let said: { was: Pt; step: Step; at: number } | null = null;
 
-/** Whether the game is live here, as somebody: only then is there a room. */
 const isLive = (): boolean => where().mode === "live" && member() !== null;
-/** Whether the page is live in the town's room (and not a camp's). */
 const inTown = (): boolean => stage.at === "room" && stage.room === ROOM;
 
 const rankOf = (m: LiveMember): string => (m.guest ? GUEST : m.rank === null ? "" : rankName(m.rank));
 
-// ---------- the room ----------
-
-/** Everybody's rank as the room last showed it, by their account, for those other lists do not say it of. */
 export const knownRanks = new Map<string, string>();
-/**
- * When this page last saw each of the others do something in the room, by Leaf's clock and their
- * account: a move somewhere, an emote, a touch, which is what Leaf counts as doing something too.
- */
 export const stirred = new Map<string, number>();
 const learn = (m: LiveMember): void => {
   const rank = rankOf(m);
@@ -221,7 +176,6 @@ const learn = (m: LiveMember): void => {
   else knownRanks.set(m.player, rank);
 };
 
-/** What the page hears from the room: the company's, and the welcome ends any drop. */
 const ears: LiveEars = {
   ...company.ears,
   welcome(you, name, roster, restarted) {
@@ -250,21 +204,11 @@ const ears: LiveEars = {
   },
 };
 
-/**
- * Whether the connection has been down long enough that the room's last roster is no longer who is
- * here: the same moment everybody's figure goes (`ALONE_AFTER`). The room keeps its old roster
- * until its next welcome, so nothing may read it as current after this.
- */
 function alone(): boolean {
   const s = room?.state();
   return s?.at === "down" && s.ms > ALONE_AFTER;
 }
 
-/**
- * Everybody in the town's room with the member, the member too, with their rank as the town shows
- * it, and those awaited back after Leaf restarted, who stand where they were; null while the page is
- * in no room, or in a camp's.
- */
 export function roomNow(): { id: string; name: string; rank: string | null }[] | null {
   if (!room || room.you() === null || alone() || !inTown()) return null;
   if (!skinState.roomDirty && skinState.roomCache) return skinState.roomCache;
@@ -297,7 +241,6 @@ function drawnOf(m: LiveMember): Drawn {
   return d;
 }
 
-/** The connection is let go of for good: everybody fades away, and the kit's card says why; playing here starts a room afresh. */
 function letGoOf(why: LetGo): void {
   company.goAll();
   closeEmotes();
@@ -308,7 +251,6 @@ function letGoOf(why: LetGo): void {
   });
 }
 
-/** Into a room: on the connection there is, or on a new one if there is none. The member's place is said again, which the room shows as a jump. */
 function enterRoom(name: string): void {
   if (!isLive()) return;
   said = null;
@@ -316,12 +258,6 @@ function enterRoom(name: string): void {
   else room = joinLive(name, ears);
 }
 
-/**
- * The place on the stage now (null: under a game), and so the room the page is in (`liveAt`), for a
- * camp the one of whoever's camp it is: in a room, the page is in it (unless Leaf let it go); out of
- * every room for the Grove, it keeps the connection; under a game, it closes it. Whoever was drawn
- * from the room before is gone at once, as the places change in the dark between them.
- */
 export function onStage(place: Place | null): void {
   const to = liveAt(place, whoseCamp());
   if (sameLive(to, stage)) return;
@@ -340,20 +276,15 @@ export function onStage(place: Place | null): void {
   showLink();
 }
 
-/** Whether the page is in the room just now, or coming back to it (live, on the stage, and not let go of). */
 export function inRoom(): boolean {
   const s = room?.state();
   return s !== undefined && s.at !== "away" && s.at !== "gone";
 }
 
-/** Leaf's clock now, as far as this page can tell: out of a room, as it last heard. */
 export const leafNow = (): number => room?.serverNow() ?? leafClock(Date.now());
-/** The moment this page was built, written into it then. */
 const BUILT = fromMacro("builtAt", () => builtAt());
-/** The moment the News tab shows notes at (`newsMoment`): Leaf's clock once known, the page's build before. */
 export const newsNow = (): number => newsMoment(leafNow(), leafKnown(), BUILT);
 const unreadCache = { at: -1, val: false };
-/** Whether there is news out by that moment the member has not opened (cached briefly to avoid 60 Hz storage reads). */
 export function unreadNow(): boolean {
   const now = performance.now();
   if (now >= unreadCache.at && now - unreadCache.at < 200) return unreadCache.val;
@@ -361,21 +292,12 @@ export function unreadNow(): boolean {
   return (unreadCache.val = unread(newsNow()));
 }
 
-// ---------- each moment ----------
-
-/** What a place lends whoever is drawn live in it: its ground, for their footfalls; and how much of somebody at a point can be seen there (behind the camp's great tree, nothing). */
 export interface LivePlace {
   readonly ground: Ground;
   readonly seen: (at: Pt) => number;
 }
 const IN_TOWN: LivePlace = { ground: TOWN, seen: () => 1 };
 
-/**
- * A moment in a place (`at`, the town's unless said): the room hears where the member's figure is at
- * once, from their own walking (`jumped` when they were put there without walking), and nothing
- * waits for it; then everybody else is drawn where the room says they are now, and those who have
- * gone fade away.
- */
 export function stepPlayers(me: Actor, dt: number, jumped: boolean, at: LivePlace = IN_TOWN): void {
   if (room) {
     const step = stepOf(me, jumped ? null : (said?.was ?? null), dt);
@@ -385,7 +307,6 @@ export function stepPlayers(me: Actor, dt: number, jumped: boolean, at: LivePlac
   drawOthers(dt, at);
 }
 
-/** Whether somebody in the game by the one account (`where.ts`) is away (`awayFor`). */
 const dozes = (w: Where | undefined, now: number): boolean => w !== undefined && inGame(w) && awayFor(w, now) !== null;
 
 function drawOthers(dt: number, at: LivePlace): void {
@@ -419,7 +340,6 @@ function drawOthers(dt: number, at: LivePlace): void {
   placeEmotes();
 }
 
-/** Puts somebody's actor where their figure is: on their feet, or seated where they are; `idle`, nodded off there. */
 function dress(f: Fellow<Drawn>, idle: boolean): void {
   const { fig, own } = f;
   const a = own.a;
@@ -435,17 +355,14 @@ function dress(f: Fellow<Drawn>, idle: boolean): void {
   a.alpha = fig.alpha;
   a.moving = fig.moving;
   if (fig.seated || idle) {
-    // Nodded off on their feet, they sit down where they are, facing us.
     const dir = fig.seated ? fig.dir : 0;
     Object.assign(own.seat, { x: fig.x, y: fig.y, dir, from: { x: fig.x, y: fig.y } });
     putAs(a, own.seat);
     a.dir = dir;
-    // Already sitting: not drawn on the way into the seat.
     a.sat = -9;
   } else putAs(a, null);
   a.body = idle ? (own.shut ??= dozy(own.open)) : own.open;
   if (!idle) return;
-  // A "z" now and then, at the same moments on every page.
   const z = zAt(SEED, a.id, G.now);
   if (z === own.z) return;
   own.z = z;
@@ -457,16 +374,13 @@ export function livePlayers(): readonly Actor[] {
   return skinState.actors;
 }
 
-/** Whether somebody where the member is is another player, live. */
 export const isLivePlayer = (a: Actor): boolean => livePlayers().includes(a);
 
-/** How many others are in the room, once it has said; null before it has welcomed the page. */
 function othersHere(): number | null {
   const you = room?.you() ?? null;
   return room && you !== null && !alone() ? othersIn(room.members(), you) : null;
 }
 
-/** How many others are in town, once the town's room has said; null before, and out of it. */
 export const othersInTown = (): number | null => (inTown() ? othersHere() : null);
 
 followLive({
@@ -479,9 +393,6 @@ followLive({
   load: requestSkin,
 });
 
-// ---------- emotes ----------
-
-/** Somebody makes an emote: they hop once, with its picture floating up from their head. */
 function express(a: Actor, kind: Emote): void {
   hop(a);
   emoteOver(a, kind);
@@ -494,15 +405,9 @@ function express(a: Actor, kind: Emote): void {
 
 hooks.tell = (name) => room?.act("touch", name);
 
-/** What somebody's card says they are about, under their rank, as everything else has it (`where.ts`). */
 export const aboutLine = (who: Actor) => (): string =>
   cardLine(guild.whereabouts().get(who.id), leafNow(), member()?.id ?? "") ?? "";
 
-/**
- * Somebody touched, if it is the member or another player live here (says whether it was): in a room
- * the member's own figure offers its emotes, a second tap putting them away (`touched`); out of one it
- * hops and says so. Another player is drawn where they really are, so does not turn; their card has a wave.
- */
 export function meetLive(who: Actor): boolean {
   if (who.you && inRoom()) {
     if (!plaqueWas) openEmotes();
@@ -514,7 +419,6 @@ export function meetLive(who: Actor): boolean {
   return true;
 }
 
-/** The member makes an emote, and everybody in the room sees them make it. */
 export function emote(kind: Emote): void {
   const p = G.player;
   if (!p) return;
@@ -522,7 +426,6 @@ export function emote(kind: Emote): void {
   room?.act("emote", kind);
 }
 
-/** The member waves to another player from their card: they turn to face them, and wave. */
 export function waveAt(a: Actor): void {
   const p = G.player;
   if (p && !p.seat) face(p, a.x, a.y);
@@ -530,16 +433,13 @@ export function waveAt(a: Actor): void {
 }
 
 let plaque: HTMLElement | null = null;
-/** Whether the plaque was up when the last touch on the world came (`touched`). */
 let plaqueWas = false;
 
-/** A touch on the world: the plaque of emotes goes, and whether it was up is kept for `meetLive`. */
 export function touched(): void {
   plaqueWas = plaque !== null;
   closeEmotes();
 }
 
-/** The small plaque of emotes over the member's own figure, for choosing one. */
 export function openEmotes(): void {
   closeEmotes();
   const buttons = EMOTES.map((kind) => {
@@ -561,10 +461,8 @@ export function closeEmotes(): void {
   plaque = null;
 }
 
-/** Whether the plaque of emotes is open. */
 export const emotesOpen = (): boolean => plaque !== null;
 
-/** Keeps the plaque over the member's head as the view moves, inside the page. */
 function placeEmotes(): void {
   const p = G.player;
   if (!plaque || !p) return;
@@ -575,17 +473,10 @@ function placeEmotes(): void {
   plaque.style.top = `${Math.round(Math.max(plaque.offsetHeight + 4, top.y))}px`;
 }
 
-// ---------- the connection, shown ----------
-
 let link: HTMLElement | null = null;
 
-/** What the page shows of its room just now: nothing while it is out of every room. */
 const shownNow = (): ReturnType<typeof linkShown> => (stage.at === "room" ? linkShown(room?.state() ?? null) : "none");
 
-/**
- * The small "Reconnecting…" under the purse, once the connection has been down a couple of seconds and
- * the page is not let go of. Looked at again each frame while it is down.
- */
 function showLink(): void {
   const shown = shownNow();
   if (shown === "reconnecting" && !link) {
@@ -596,9 +487,6 @@ function showLink(): void {
   if (link && link.hidden !== hidden) link.hidden = hidden;
 }
 
-// ---------- looking at it from outside ----------
-
-/** For `window.town`: everybody else as they would be drawn this moment, what the room was last told of the member, and the connection and its room. */
 export const liveHandles = {
   players: (): {
     name: string;
@@ -614,7 +502,6 @@ export const liveHandles = {
       .all()
       .filter((f) => !f.fig.gone)
       .map((f) => {
-        // Where a frame drawn now would put them: the room's sample this moment, as `stepPlayers` takes it.
         const m = room?.sample(f.id) ?? null;
         return {
           name: f.who.name,
@@ -638,11 +525,6 @@ export const liveHandles = {
   }),
 };
 
-/**
- * Puts away the newest of what is up over a scene: the emotes, a panel, what the scene has of its
- * own (`own`, which says whether it put anything away), then the card of whoever was tapped. Says
- * whether anything was put away: with nothing, Escape is the settings menu.
- */
 export function putAway(own: () => boolean = () => false): boolean {
   if (emotesOpen()) closeEmotes();
   else if (G.panel) closePanel();

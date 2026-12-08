@@ -44,14 +44,10 @@ import {
   writtenPool,
 } from "./golden.ts";
 
-/**
- * The goldens (`golden.ts`) against what the rules do now. A golden that differs fails with a line
- * for each difference: regenerate with `bun review/golden.ts --write`, and say why in the PR.
- */
+// A golden that differs fails: regenerate with `bun review/golden.ts --write`, and say why in the PR.
 const seen = new Seen();
 const pool = writtenPool();
 const played = new Map<string, Line>();
-/** A habit's runs from `from` up to `to` (all of them by default), each played once in this file, in order. */
 const runsOf = (habit: Habit, from = 0, to = RUNS_A_HABIT): Line[] =>
   Array.from({ length: to - from }, (_, k) => {
     const key = `${habit.name} ${from + k}`;
@@ -112,8 +108,6 @@ describe("the golden fights at the latest eras", () => {
 });
 
 describe("the golden runs", () => {
-  // A tenth of a habit's runs to a test: a test's work, not the machine's load, keeps it inside its
-  // time. A quarter of the sensible bot's took 23 s of a test's 20 beside 32 busy processors.
   const TENTH = RUNS_A_HABIT / 10;
   const tenths = HABITS.flatMap((h) =>
     Array.from({ length: 10 }, (_, q): [string, number, number, Habit] => [h.name, q * TENTH, (q + 1) * TENTH - 1, h]),
@@ -241,7 +235,6 @@ describe("every row the goldens keep", () => {
   );
   test.each(rows("board"))("%s is met as a board, with levels only on a lane that keeps them", (name, text) => {
     const data: unknown = JSON.parse(text);
-    // Met by a run of the era it was kept in: one kept before boards said, by the tests' own.
     const cat = catalogAt(keptEra(data) ?? LEGACY_ERA);
     if (name.includes("-own")) {
       expect(boardMet(cat, met(data), true)?.figures.some((p) => (p.level ?? 0) > 0)).toBe(true);

@@ -1,8 +1,4 @@
-/**
- * The page reads each thing in the catalogue of what it is about: the almanac in Leaf's view's era, a
- * run's cards and panels in the run's (a seat's being its sitting's), never a newer one. The base's
- * era is never a player's, so it stands here for any older era.
- */
+// The page reads each thing in the catalogue of what it is about: the almanac in Leaf's view's era, a run's cards and panels in the run's (a seat's being its sitting's), never a newer one.
 import { afterEach, expect, test } from "bun:test";
 
 import { carriedTraits, eraOf, LEGACY_ERA, startRun, traitIn } from "@sequoia-leaf/raid";

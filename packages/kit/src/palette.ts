@@ -1,17 +1,13 @@
-/** The guild's dusk palette, darkest first in every ramp. Everything on screen is drawn from these. */
-
 export const SKY = ["#2a1733", "#3d2050", "#5a296e", "#7a348a", "#b84d84", "#e67967", "#f5b95e"] as const;
 export const GOLD = ["#d49045", "#f5b95e", "#ffd98a", "#fff3cf"] as const;
 export const BARK = ["#3b1f19", "#542a1f", "#6f3826", "#8a4a30", "#a35d3b"] as const;
 export const GREEN = ["#24482a", "#2f5c34", "#3b7340", "#4b8c4a", "#62a658"] as const;
 export const EARTH = ["#593d29", "#79553a", "#966c4a"] as const;
 export const STONE = ["#525252", "#6e6d6d", "#888788", "#a6a6a6"] as const;
-/** The pond at dusk: the one cool note in a warm place. */
 export const WATER = ["#243a66", "#2f5884", "#4a86a6", "#93cfd0"] as const;
 export const PAPER = ["#c9aa72", "#e6cf9c", "#f8e6bd"] as const;
 export const INK = "#1a0f1e";
 export const CREAM = "#fff3cf";
-/** The colour of Leaf wherever it is written, and of Coins. */
 export const LEAF = "#c9ef9a";
 export const COIN = GOLD[1];
 export const CORAL = SKY[5];

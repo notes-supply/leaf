@@ -7,8 +7,6 @@ import { RAID, type RaidCommand, type RaidNote, type RunView, type Table as Kept
 import { endedIn, type Event, playbackOf, type Screen, shownCounts, step, type Table, watchable } from "./screen.ts";
 import { again, ask, go, openTable, S, tableNow } from "./state.ts";
 
-// ---------- a table played by the rules, for the screen to follow ----------
-
 let rolled = 7;
 const ctx = (): Ctx => ({
   now: 0,
@@ -23,7 +21,6 @@ function must(state: Kept, command: RaidCommand): { state: Kept; notes: RaidNote
   if (isRefused(done)) throw new Error(`${command.do}: ${done.refused}`);
   return { state: done.state, notes: [...done.notes] };
 }
-/** A table with a run in its first room, its starter on the board. */
 const begun = (): Kept =>
   must(must(RAID.create(ctx()), { do: "start", trail: 0 }).state, { do: "choose", option: 0 }).state;
 const at = (state: Kept): Table => ({ run: tableView(state, ctx()).held.main, runs: state.begun.main });
@@ -32,7 +29,6 @@ const runOf = (state: Kept): RunView => {
   if (!run) throw new Error("no run");
   return run;
 };
-/** The screen after each event in turn. */
 const after = (screen: Screen, ...events: Event[]): Screen => events.reduce(step, screen);
 
 describe("the screen", () => {
@@ -83,7 +79,6 @@ describe("the screen", () => {
       xp: run.xp,
       level: run.level,
     });
-    // Counting never goes back.
     expect(after(some, { e: "count", upTo: 1 })).toEqual(some);
   });
 
@@ -98,7 +93,6 @@ describe("the screen", () => {
     if (!ended) throw new Error("not ended");
     const last: Screen = { ...counted, takings: { ...counted.takings, notes: home.notes } };
     expect(after(last, { e: "carry", ...at(home.state) })).toEqual({ at: "over", ended });
-    // Not before Leaf has answered.
     const waiting: Screen = { ...counted, takings: { ...counted.takings, notes: null } };
     expect(after(waiting, { e: "carry", ...at(taken.state) })).toBe(waiting);
   });
@@ -116,13 +110,11 @@ describe("the screen", () => {
     expect(after({ at: "front" }, { e: "look" })).toEqual({ at: "front" });
     const fighting = must(begun(), { do: "fight" }).state;
     expect(after({ at: "plan", looking: true }, { e: "leaf", ...at(fighting) }).at).toBe("fight");
-    // A run that has fought nothing has no last fight to keep looking at.
     expect(after({ at: "plan", looking: true }, { e: "leaf", ...at(begun()) })).toEqual(planning);
   });
 
   test("the last fight is watched again only while the run is planning, and then the room is planned again", () => {
     let planning = must(must(begun(), { do: "fight" }).state, { do: "take" }).state;
-    // What the first room left to pick is picked: the next room is planned with nothing waiting.
     for (let n = 0; n < 4 && (runOf(planning).stage.phase !== "plan" || picksWaiting(planning)); n++)
       planning = must(planning, { do: "choose", option: 0 }).state;
     expect(watchable(runOf(planning))).toBe(true);
@@ -130,13 +122,10 @@ describe("the screen", () => {
     if (watching.at !== "fight") throw new Error("not watching");
     expect(watching.play.again).toBe(true);
     expect(after(watching, { e: "played", key: watching.play.key })).toEqual({ at: "plan", looking: false });
-    // Picked up again in a fight Leaf has decided (a reload in the middle of one), the run keeps its
-    // last fight but is not planning: there is nothing to watch again, and the front page stays.
     const fighting = must(planning, { do: "fight" }).state;
     expect(runOf(fighting).last).not.toBeNull();
     expect(watchable(runOf(fighting))).toBe(false);
     expect(after({ at: "front" }, { e: "watch", ...at(fighting) })).toEqual({ at: "front" });
-    // Nor has a run that has fought no room yet.
     expect(watchable(runOf(begun()))).toBe(false);
     expect(after({ at: "plan", looking: false }, { e: "watch", ...at(begun()) })).toEqual({
       at: "plan",
@@ -153,7 +142,6 @@ describe("the screen", () => {
   });
 });
 
-/** Whether a pick is waiting in the run in hand. */
 const picksWaiting = (state: Kept): boolean => {
   const { stage } = runOf(state);
   return stage.phase === "plan" && stage.picks.length > 0;
@@ -165,10 +153,7 @@ function fightOf(state: Kept) {
   return run.stage.fight;
 }
 
-// ---------- the page on a stand-in Leaf ----------
-
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-/** A stand-in Leaf with the real rules, and another page of the member's (`elsewhere`). */
 function fakeLeaf() {
   const leaf = { state: RAID.create(ctx()), rev: 0 };
   const shown = (): unknown => RAID.view(leaf.state, ctx());
@@ -221,12 +206,10 @@ describe("a page whose room another page settled", () => {
     go({ e: "sit", ...tableNow() });
     const fight = S.screen;
     if (fight.at !== "fight") throw new Error(`at ${fight.at}`);
-    // Another page of the member's takes the room, and this page hears of it as it wakes.
     fake.elsewhere({ do: "take" });
     await again();
     expect(S.run?.room).toBe(1);
     expect(S.screen).toBe(fight);
-    // The fight on screen ends: Leaf will not settle the room twice, and the table goes on.
     go({ e: "played", key: fight.play.key });
     await until(() => S.screen.at !== "after");
     expect(S.screen).toEqual({ at: "plan", looking: false });

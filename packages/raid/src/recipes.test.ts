@@ -1,15 +1,3 @@
-/**
- * Items and chairs. `combine` is the only maker, so every recipe gives the same thing on the rack,
- * on a holder and through a merge, and a recipe may make a boon (An Extra Chair). An emblem grants
- * any trait, an origin or a class, and the trait it grants counts and fights. A figure that takes
- * no chair (a Stowaway) is fielded on a full board, as the member's own party and as a board met,
- * and a second copy of it takes one.
- *
- * Nothing open today grants a class, takes no chair or makes a boon, so the made-up release here (on
- * Penguin Month's day, which has no patch yet) is the test's own: the Jar Of Fog grants Sneak, Crab
- * #12 takes no chair, and Bark and Bark make An Extra Chair (the base without the Stump Shield, whose
- * recipe that was).
- */
 import { describe, expect, test } from "bun:test";
 
 import { chairsOn, overfills } from "./chairs.ts";
@@ -33,7 +21,6 @@ import { rackOf } from "./racks.ts";
 import { beginFight, buy, choose, fieldCap, fielded, giveItem, move, type Piece, type Run, startRun } from "./run.ts";
 import { at, CAT, partyOfFigures } from "./testkit.ts";
 
-/** The base's items without the Stump Shield, so that Bark and Bark are free for a boon. */
 const NO_STUMP: Partial<Record<ItemId, ItemSpec>> = Object.fromEntries(
   Object.entries(BASE.items?.add ?? {}).filter(([id]) => id !== "stump"),
 );
@@ -46,7 +33,6 @@ const MADE_UP: Patch = {
 const ERAS = catalogsOf([{ ...BASE, items: { add: NO_STUMP } }, GROOT, MADE_UP]);
 const PATCHED: Catalog = ERAS[eraOf("penguin-month") - 1] ?? CAT;
 
-/** A run with its first figure picked, which stands in the middle of the front row. */
 function started(seed = 1): Run {
   const run = startRun(seed, { era: LEGACY_ERA });
   expect(choose(run, 0).ok).toBe(true);
@@ -80,7 +66,6 @@ describe("every recipe gives the same thing, however the two meet", () => {
         const gave = giveItem(holder, b, { on: "board", at: MIDDLE });
         expect(gave.ok && gave.notes[0]).toMatchObject({ t: "gave", item: b, forged: made.id });
 
-        // Three Worms: the one on the board holds one half, a copy on the bench the other, and the third is bought.
         const merged = started();
         const keeper = piece(merged, "worm", [a]);
         merged.board[MIDDLE] = keeper;
@@ -119,7 +104,6 @@ describe("a recipe that makes a boon", () => {
       forged: null,
       with: "bark",
     });
-    // A Bark meets the first item held that it makes anything with: here the Thorn.
     expect(holdItem(PATCHED, { kind: "worm", items: ["thorn", "bark"] }, "bark")).toMatchObject({
       held: ["hedgehog", "bark"],
     });
@@ -145,16 +129,12 @@ describe("a recipe that makes a boon", () => {
   });
 });
 
-/** Flint, an Ember Fang: no Sneak and no Mist of its own. */
 const holder: FigureId = "emberkit";
-/** A Worm and Flint holding some items, against a mud. */
 const sides = (items: ItemId[]): [Party, Party] => [
   partyOfFigures([at("worm", 2, 0), at(holder, 4, 0, 1, items)]),
   partyOfFigures([at("mud", 3, 0)]),
 ];
-/** So many of Crab #12. */
 const crabs = (n: number): { kind: FigureId }[] => Array.from({ length: n }, () => ({ kind: "crab12" }));
-/** Another member's board of these figures, one a seat, kept in an era (Penguin Month's), as Leaf hands it over. */
 const met = (kinds: readonly FigureId[], era = PATCHED.era) => ({
   player: "10000000-0000-0000-0000-00000000ca7c",
   name: "Someone",
@@ -168,7 +148,6 @@ const met = (kinds: readonly FigureId[], era = PATCHED.era) => ({
   },
 });
 
-/** For each of the party, whether it is a Sneak in the fight (its first hits do more) and leapt as it began. */
 const sneaks = (items: ItemId[]): [boolean, boolean][] => {
   const f = openFight({ seed: 7, era: PATCHED.era, sides: sides(items) }, PATCHED);
   const leapt = new Set(f.opening.flatMap((e) => (e.t === "leap" && e.why === "sneak" ? [e.id] : [])));
@@ -186,9 +165,7 @@ describe("an emblem that grants a class", () => {
       ]).sneak,
     ).toBe(2);
     expect(drawOf(PATCHED, holder, ["mistcharm"])).toBe(drawOf(PATCHED, holder, []) - 1);
-    // The Worm is a Sneak already.
     expect(holdItem(PATCHED, { kind: "worm", items: [] }, "mistcharm")).toEqual({ refused: "already_kin" });
-    // In today's catalogue the same emblem makes a Mist, and nothing else.
     expect(carriedTraits(CAT, holder, ["mistcharm"])).toEqual([...traitsOf(CAT, holder), "mist"]);
   });
 
@@ -197,7 +174,6 @@ describe("an emblem that grants a class", () => {
       [true, true],
       [true, true],
     ]);
-    // Without the emblem one Worm is no step of Sneak, and nobody leaps.
     expect(sneaks([])).toEqual([
       [false, false],
       [false, false],
@@ -209,7 +185,6 @@ describe("a figure that takes no chair", () => {
   test("takes none, a second copy of it takes one, and every other figure one", () => {
     expect([0, 1, 2, 3].map((n) => chairsUsed(PATCHED, crabs(n)))).toEqual([0, 0, 1, 2]);
     expect(chairsUsed(PATCHED, [...crabs(1), { kind: "worm" }, { kind: "moth" }])).toBe(2);
-    // Today every figure takes a chair.
     expect(chairsUsed(CAT, crabs(2))).toBe(2);
   });
 
@@ -218,17 +193,14 @@ describe("a figure that takes no chair", () => {
     expect([fielded(run), fieldCap(run)]).toEqual([1, 1]);
     const stowaway = piece(run, "crab12");
     const worm = piece(run, "worm");
-    // A full board: nobody else sits down, but the Stowaway does.
     expect(overfills(run, worm, null, PATCHED)).toBe(true);
     expect(overfills(run, stowaway, null, PATCHED)).toBe(false);
     run.board[0] = stowaway;
     expect([fielded(run), chairsOn(run, PATCHED), chairsOn(run)]).toEqual([2, 1, 2]);
     expect(overfills(run, piece(run, "crab12"), null, PATCHED)).toBe(true);
-    // Changing places with one who takes a chair takes no more; with the Stowaway, one more.
     const starter = run.board[MIDDLE] ?? worm;
     expect(overfills(run, worm, starter, PATCHED)).toBe(false);
     expect(overfills(run, worm, stowaway, PATCHED)).toBe(true);
-    // Today, with the catalogue every figure takes a chair in: the move is refused, and so is the fight.
     run.board[0] = null;
     run.bench[0] = stowaway;
     expect(move(run, { on: "bench", at: 0 }, { on: "board", at: 0 })).toMatchObject({ ok: false, code: "field_full" });
@@ -246,7 +218,6 @@ describe("a figure that takes no chair", () => {
     expect(boardMet(PATCHED, met([...full, "crab12"]))).not.toBeNull();
     expect(boardMet(PATCHED, met([...full, "moth"]))).toBeNull();
     expect(boardMet(PATCHED, met([...full, "crab12", "crab12"]))).toBeNull();
-    // Today the crab takes a chair like anyone.
     expect(boardMet(CAT, met([...full, "crab12"], CAT.era))).toBeNull();
   });
 });

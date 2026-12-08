@@ -1,27 +1,3 @@
-/**
- * Cards: the one way anything in any of the games explains itself, and the one tip.
- *
- * A game registers each kind of thing it has once (`register("item", describe)`), and from then on
- * names a thing by a reference, `"kind:id"`. Anything on the page can be made to stand for a thing
- * (`link`), `thing(ref)` is the standard small picture of one (its icon and name, already linked),
- * and something drawn on a canvas is told about with `point` and `pick` by the game's own
- * hit-testing. A tip's words (`tip.ts`) are a thing too, with no kind of its own (`said`).
- *
- * It behaves the same everywhere. With a mouse, coming onto a thing shows its glance beside it at
- * once (its name and a line), and resting on it for a moment grows that into its card; clicking pins
- * it open, and clicking the thing again, clicking elsewhere, its close button or Escape puts it away.
- * The keyboard's focus shows the card, and Enter pins it. With a finger a tap pins it, and on a
- * thing a tap uses (a button, a figure to buy) a long press does: as a sheet the window's width,
- * along the bottom (above the game's bar: `--sheet-floor`) or along the top (under what hangs from
- * the game's top bar: `--sheet-top`) where the bottom would cover the thing, and it stays until put
- * away. A thing named inside an open card is itself a link:
- * pointing at it says its glance, and following it shows its card in the same place with a back
- * arrow. One card is up at a time, placed by one rule (`place.ts`): never over what it is about,
- * always inside the window, floating over the page so it moves nothing. `hold(true)` keeps every card
- * shut while the game is dragging something, and `watch` tells a game which thing is pointed at or pinned.
- *
- * The rules of that (`Deck`) touch no page and are tested; the rest draws them (`face.ts`).
- */
 import { givingBack, layer } from "./dialog.ts";
 import { pressedTwice, unheld } from "./dom.ts";
 import {
@@ -50,33 +26,23 @@ export { deep, partsOf, said } from "./face.ts";
 
 export type Describe = (id: string) => Description | null;
 
-/** A box on the page, in CSS pixels, for a card to sit beside. */
 export type Spot = Box;
 
-/** How a card was asked for. */
 export type Via = "mouse" | "touch" | "key";
 
-/** The card that is up. */
 export interface Open {
-  /** The things followed to, the first one first; the card shows the last. */
   readonly stack: readonly Ref[];
   readonly pinned: boolean;
   readonly via: Via;
-  /** Where it sits: beside an element, or a box on a canvas. */
   readonly at: Spot | object;
-  /** Whoever opened it: an element, or a canvas's token. */
   readonly from: object;
-  /** Goes to the side of what it is about, rather than above or below. */
   readonly side: boolean;
-  /** Shown by the game while it holds something, whatever `hold` says. */
   readonly preview: boolean;
-  /** Shows only its glance: the pointer came onto the thing and has not rested on it yet. */
   readonly glance?: boolean;
 }
 
 export type Watcher = (pointed: Ref | null, pinned: Ref | null) => void;
 
-/** What a deck asks of whoever draws it. */
 export interface View {
   render(open: Open | null, description: Description | null): void;
 }
@@ -86,17 +52,11 @@ const kindOf = (ref: Ref): [string, string] => {
   return at < 0 ? [ref, ""] : [ref.slice(0, at), ref.slice(at + 1)];
 };
 
-/** Whether a reference is a tip's words (`said`), which belong to whoever said them. */
 export const isSaid = (ref: Ref | null | undefined): boolean =>
   ref !== null && ref !== undefined && kindOf(ref)[0] === SAID;
 
-/** The same thing, from the same place: the same reference, or a tip's words, whatever they say now. */
 const sameThing = (a: Ref | undefined, b: Ref | undefined): boolean => a === b || (isSaid(a) && isSaid(b));
 
-/**
- * The rules of the cards, with no page in them: what is registered, which card is up and how it
- * got there, how deep it shows, what is pointed at, and whether cards are held shut.
- */
 export class Deck {
   readonly kinds = new Map<string, Describe>([[SAID, saidOf]]);
   open: Open | null = null;
@@ -105,9 +65,7 @@ export class Deck {
   readonly view: View;
   readonly #watchers = new Set<Watcher>();
   #told: string = "|";
-  /** Whoever asked for a card whose description is still coming, and whether to pin it. */
   #awaited: { from: object; pinned: boolean } | null = null;
-  /** What the card on show holds while it is the one on show (`confirms`): a scope for each pinned card drawn, kept by its things while it is drawn again or moves with its thing. */
   readonly #entries = scope().turns();
 
   constructor(view: View) {
@@ -123,12 +81,10 @@ export class Deck {
     return this.kinds.get(kind)?.(id) ?? null;
   }
 
-  /** The thing the card that is up is about, if any. */
   shown(): Ref | null {
     return this.open?.stack.at(-1) ?? null;
   }
 
-  /** The thing pinned open, if any. */
   pinned(): Ref | null {
     return this.open?.pinned ? this.shown() : null;
   }
@@ -148,27 +104,16 @@ export class Deck {
 
   #set(open: Open | null, description: Description | null): void {
     this.open = open;
-    // Another card on show (followed to, gone back to, pinned anew, put away): what the last held goes.
     this.#entries(open?.pinned ? open.stack : null);
     this.view.render(open, description);
     this.#tell();
   }
 
-  /**
-   * An action of the card on show was pressed: whether it goes ahead. One that does not ask, at
-   * once; one that asks (`Action.ask`), on its second press for the same price while this very
-   * card is on show, pinned, and nothing has been followed to, gone back from or put away since.
-   * Drawn again with what it says changed (`refresh`), it is still the same card.
-   */
   confirms(a: Action, redraw: () => void): boolean {
     const life = this.open?.pinned ? this.#entries(this.open.stack) : null;
     return !a.ask || (life !== null && pressedTwice(life, actionSpend(this.shown() ?? "", a), redraw));
   }
 
-  /**
-   * A card asked for while its description is still coming is shown once, whole, when it has come
-   * (`then` asks again), unless something else was asked for meanwhile or the pointer has left.
-   */
   #wait(d: Description, from: object, pinned: boolean, then: () => void): boolean {
     this.#awaited = null;
     if (!d.coming) return false;
@@ -183,18 +128,15 @@ export class Deck {
     return true;
   }
 
-  /** Whether a card was asked for and is still coming: putting cards away (`close`) drops it. */
   waiting(): boolean {
     return this.#awaited !== null;
   }
 
-  /** Something is pointed at now (or nothing): told to watchers at once, card or no card. */
   point(ref: Ref | null): void {
     this.pointed = ref;
     this.#tell();
   }
 
-  /** A passing card, unless one is pinned (or was clicked and is still coming) or cards are held; `glance`, only its glance where it has more. */
   #pass(ref: Ref, at: Spot | object, via: Via, from: object, side: boolean, glance: boolean): boolean {
     if (this.held || this.open?.pinned || this.#awaited?.pinned) return false;
     const d = this.describe(ref);
@@ -204,7 +146,6 @@ export class Deck {
     }
     if (this.#wait(d, from, false, () => this.#pass(ref, at, via, from, side, glance))) return false;
     const o = this.open;
-    // Up already for this thing from here, as a whole card: drawn again (what it says may have changed), as deep as it was.
     const whole = o !== null && o.from === from && sameThing(o.stack.at(-1), ref) && !o.glance;
     this.#set(
       { stack: [ref], pinned: false, via, at, from, side, preview: false, glance: glance && !whole && deep(d) },
@@ -213,26 +154,19 @@ export class Deck {
     return true;
   }
 
-  /** The pointer has come onto a thing: its glance shows beside it at once. */
   glance(ref: Ref, at: Spot | object, via: Via, from: object, side = false): boolean {
     return this.#pass(ref, at, via, from, side, true);
   }
 
-  /** The pointer has rested on a thing (or the keyboard is on it): its whole card shows beside it. */
   rest(ref: Ref, at: Spot | object, via: Via, from: object, side = false): boolean {
     return this.#pass(ref, at, via, from, side, false);
   }
 
-  /** The pointer has left whatever `from` is: its passing card goes. */
   leave(from: object): void {
     if (this.#awaited?.from === from && !this.#awaited.pinned) this.#awaited = null;
     if (this.open && !this.open.pinned && this.open.from === from) this.#set(null, null);
   }
 
-  /**
-   * A thing was clicked or tapped: its card is pinned open. Pressed again (the same thing, from the
-   * same place, and nothing followed since), it is put away.
-   */
   press(ref: Ref, at: Spot | object, via: Via, from: object, side = false): boolean {
     if (this.held) return false;
     const o = this.open;
@@ -243,14 +177,12 @@ export class Deck {
     return this.pin(ref, at, via, from, side);
   }
 
-  /** A thing's card is pinned open, whatever was up: pressed again, it stays. */
   pin(ref: Ref, at: Spot | object, via: Via, from: object, side = false): boolean {
     if (this.held) return false;
     const o = this.open;
     const d = this.describe(ref);
     if (!d) return false;
     if (this.#wait(d, from, true, () => this.pin(ref, at, via, from, side))) return true;
-    // A passing card for the same thing stays where it is and is pinned.
     if (o && !o.pinned && o.from === from && o.stack.at(-1) === ref && via !== "touch") {
       this.#set({ ...o, pinned: true, via, preview: false, glance: false }, d);
       return true;
@@ -259,7 +191,6 @@ export class Deck {
     return true;
   }
 
-  /** A thing named inside the open card was followed: its card takes the place of this one, with a way back. */
   follow(ref: Ref): boolean {
     const o = this.open;
     if (!o || o.stack.at(-1) === ref) return false;
@@ -269,32 +200,27 @@ export class Deck {
     return true;
   }
 
-  /** Back to the card before. */
   back(): boolean {
     const o = this.open;
     if (!o || o.stack.length < 2) return false;
     const stack = o.stack.slice(0, -1);
     const d = this.describe(stack.at(-1) ?? "");
-    // The card before is gone (the thing is no more): the card is put away.
     this.#set(d ? { ...o, stack } : null, d);
     return d !== null;
   }
 
-  /** The card on show is about this now (a tip's words have changed), as it was in every other way. */
   swap(ref: Ref): void {
     const o = this.open;
     const d = o ? this.describe(ref) : null;
     if (o && d) this.#set({ ...o, stack: [...o.stack.slice(0, -1), ref] }, d);
   }
 
-  /** What `from` opened is beside another box now (a thing walking): whether it was, for the page to place it again. */
   moveTo(from: object, at: Spot): boolean {
     if (!this.open || this.open.from !== from) return false;
     this.open = { ...this.open, at };
     return true;
   }
 
-  /** Shows what dropping the thing in hand would do, while cards are otherwise held shut; with `side`, beside it. */
   preview(ref: Ref | null, at: Spot, from: object, side = false): void {
     const d = ref === null ? null : this.describe(ref);
     if (ref === null || !d) {
@@ -304,21 +230,18 @@ export class Deck {
     this.#set({ stack: [ref], pinned: false, via: "mouse", at, from, side, preview: true, glance: false }, d);
   }
 
-  /** Puts the card away; with `from`, only if that is who opened it. */
   close(from: object | null = null): void {
     if (from === null || this.#awaited?.from === from) this.#awaited = null;
     if (!this.open || (from !== null && this.open.from !== from)) return;
     this.#set(null, null);
   }
 
-  /** While held, no card opens, and a passing one goes. */
   hold(on: boolean): void {
     this.held = on;
     if (on) this.#awaited = null;
     if (this.open && (on ? !this.open.pinned : this.open.preview)) this.#set(null, null);
   }
 
-  /** Asks the thing shown for its description again (it may have changed), and goes if it has none now. */
   refresh(): void {
     const ref = this.shown();
     if (!this.open || ref === null) return;
@@ -328,19 +251,12 @@ export class Deck {
   }
 }
 
-// ---------- on the page ----------
-
-/** Who `point` and `pick` speak for: something drawn on a canvas. */
 const CANVAS = { framed: false };
-/** How long the mouse rests on a thing before its glance grows into its card. */
 const REST_MS = 220;
-/** The passing card's id, by which what it is about is described while it shows. */
 const TIP_ID = "k-tip";
-/** What can be pressed of itself: anything else that stands for a thing is made a button. */
 const CONTROLS = "button, a[href], input, select, textarea, summary";
 const nothing: Release = () => undefined;
 
-/** What the page holds of the cards: the card on show and what it was drawn as, where it sits, the glance inside it, and the last pointer. */
 const page: {
   node: HTMLElement | null;
   drawn: Open | null;
@@ -366,10 +282,8 @@ const page: {
   pointAt: null,
   pointWait: nothing,
 };
-/** The page's own listeners and waits. */
 const live = scope();
 
-/** The window, the game's bar along its bottom that a sheet stands on, and where what hangs from its top ends: read as each card is placed. */
 const room = (): { w: number; h: number; floor: number; ceiling: number } => ({
   w: window.innerWidth,
   h: window.innerHeight,
@@ -377,13 +291,11 @@ const room = (): { w: number; h: number; floor: number; ceiling: number } => ({
   ceiling: length("--sheet-top"),
 });
 
-/** Lets go of the pinned card's layer over the page (`dialog.ts`), where Escape puts it away and Tab stays in it. */
 const unpin = (): void => {
   page.layer?.();
   page.layer = null;
 };
 
-/** Adds the card's id to what an element is described by, or takes it away, leaving any of the element's own. */
 function described(target: Element, on: boolean): void {
   const ids = (target.getAttribute("aria-describedby") ?? "").split(/\s+/).filter((id) => id !== "" && id !== TIP_ID);
   if (on) ids.push(TIP_ID);
@@ -391,18 +303,12 @@ function described(target: Element, on: boolean): void {
   else target.removeAttribute("aria-describedby");
 }
 
-/** What the passing card describes, while it shows: nothing once it has gone. */
 function describedBy(by: object | null): void {
   if (page.described) described(page.described, false);
   page.described = by !== null && by instanceof Element ? by : null;
   if (page.described) described(page.described, true);
 }
 
-/**
- * Places the card by the one rule (`place.ts`), scrolled as it was: measuring it takes off the
- * height it was given, which takes away what it was scrolled by, so that is given back once its
- * height is.
- */
 function placeCard(card: HTMLElement, o: Open, how: "keep" | "follow" | "new"): boolean {
   const scrolled = card.scrollTop;
   const placed = placeNow(card, o, how);
@@ -410,12 +316,6 @@ function placeCard(card: HTMLElement, o: Open, how: "keep" | "follow" | "new"): 
   return placed;
 }
 
-/**
- * `keep`: drawn again, the card keeps its corner while that is still clear of its thing (a card
- * followed to stays put); `follow`: it moves with its thing, on the side it was on; `new`: wherever
- * the rule says first. A sheet goes to whichever edge does not cover its thing. Says whether it has
- * a place: not a card beside nothing (what it was for has left the page) with no corner kept.
- */
 function placeNow(card: HTMLElement, o: Open, how: "keep" | "follow" | "new"): boolean {
   const isSheet = card.classList.contains("sheet");
   const r0 = isSheet ? room() : { w: window.innerWidth, h: window.innerHeight, floor: 0, ceiling: 0 };
@@ -439,7 +339,6 @@ function floatCard(card: HTMLElement, o: Open, how: "keep" | "follow" | "new", s
 }
 const measured = { size: { w: 0, h: 0 }, room: { w: 0, h: 0, floor: 0, ceiling: 0 } };
 
-/** The glance of a thing pointed at inside the open card goes; with `by`, only that thing's. */
 function unpeek(by: HTMLElement | null = null): void {
   if (!page.peek || (by && page.peek.by !== by)) return;
   page.peek.node.remove();
@@ -447,7 +346,6 @@ function unpeek(by: HTMLElement | null = null): void {
   page.peek = null;
 }
 
-/** A thing pointed at inside the open card says its glance beside it: its name too, where only its picture shows. */
 function peekAt(target: HTMLElement, ref: Ref): void {
   unpeek();
   const d = deck.describe(ref);
@@ -468,7 +366,6 @@ function peekAt(target: HTMLElement, ref: Ref): void {
   page.peek = { node: box, by: target };
 }
 
-/** How an open card is drawn. */
 const faceOf = (o: Open): Face => ({
   pinned: o.pinned,
   sheet: o.pinned && (o.via === "touch" || footed(o.at)) && sheetScreen(),
@@ -477,28 +374,17 @@ const faceOf = (o: Open): Face => ({
   card: o.stack.at(-1) ?? "",
 });
 
-/** The same card again (pinned where it was, followed on, refreshed, its glance grown), which keeps its place as far as it can. */
 const sameCard = (prev: Open | null, o: Open): prev is Open =>
   prev !== null && prev.from === o.from && sameThing(prev.stack[0], o.stack[0]) && prev.at === o.at;
 
-/** How the card is placed: the same card keeps its place, a glance grown follows its thing, anything else is placed anew. */
 const howPlaced = (prev: Open | null, o: Open): "keep" | "follow" | "new" =>
   !sameCard(prev, o) ? "new" : prev.glance && !o.glance ? "follow" : "keep";
 
-/** The very card that was up, drawn again: the same card, showing the same thing (not one followed to from it). */
 const sameShown = (prev: Open | null, o: Open): boolean =>
   sameCard(prev, o) && prev.stack.length === o.stack.length && sameThing(prev.stack.at(-1), o.stack.at(-1));
 
-/** The node the card is on the page, and how far it was scrolled when it was the very card drawn again. */
 type Swapped = { node: HTMLElement; scrolled: number | null };
 
-/**
- * The very card that was up, drawn again (`again`: what it says changed, it was pinned, its glance
- * grew), is drawn into its node on the page, which keeps its place, its layer, its focus and whoever
- * is on its buttons: a new node has no place until placed, which Firefox at times showed for a frame
- * at the page's corner. It gives back how far it was scrolled, for once it is placed. Another card
- * goes in beside the old before the old goes, keeping the focus the old one had.
- */
 function swapIn(was: HTMLElement | null, card: HTMLElement, again: boolean): Swapped {
   if (was && again) return { node: was, scrolled: drawInto(was, card) };
   const focused = was?.contains(document.activeElement) ?? false;
@@ -510,7 +396,6 @@ function swapIn(was: HTMLElement | null, card: HTMLElement, again: boolean): Swa
   return { node: card, scrolled: null };
 }
 
-/** Nothing is up: the card, its place and its layer go. */
 function putAway(was: HTMLElement | null): void {
   watching(null);
   was?.remove();
@@ -540,17 +425,13 @@ const view: View = {
     const { node: card, scrolled } = swapIn(was, drawCard(d, faceOf(o), hands), sameShown(prev, o));
     page.node = card;
     observeOpen(card, o.from);
-    // Beside nothing, with no corner of its own (what it was for has left the page): it goes, rather than stand at the page's corner.
     if (!placeCard(card, o, howPlaced(prev, o))) return deck.close();
-    // Placed, its head has the width it is shown at: where its name has no room, it is placed again.
     if (fitHead(card)) placeCard(card, o, "keep");
-    // The same card, as high as it is to be: scrolled where it was, so what was under a finger is still under it.
     if (scrolled !== null) card.scrollTop = scrolled;
     if (!o.pinned) {
       card.id = TIP_ID;
       describedBy(o.from);
     }
-    // A card newly pinned is a new layer, which gives the focus back to where it was before this card.
     const fresh = !(prev?.pinned && sameCard(prev, o));
     if (!o.pinned || fresh) unpin();
     if (!o.pinned) return;
@@ -559,67 +440,45 @@ const view: View = {
   },
 };
 
-/** The page's one deck. */
 export const deck = new Deck(view);
 
-/** What a card drawn on this page does with what is in it. */
 const hands: Hands = {
   describe: (ref) => deck.describe(ref),
   link: (target, ref, opts) => link(target, ref, opts),
   act(a, b) {
     if (!deck.confirms(a, refresh)) return;
     a.on(b);
-    // Done or refused, the button no longer asks.
     if (a.ask !== undefined) deck.refresh();
   },
   back: () => deck.back(),
   close: () => deck.close(),
 };
 
-/** Registers a kind of thing: `describe(id)` gives its description, or null if there is no such thing. */
 export const register = (kind: string, describe: Describe): void => deck.register(kind, describe);
-/** A thing's description, or null. */
 export const describe = (ref: Ref): Description | null => deck.describe(ref);
-/** Asks to be told, now and whenever it changes, which thing is pointed at and which is pinned. */
 export const watch = (fn: Watcher): (() => void) => deck.watch(fn);
-/** While the game is dragging something, no card opens. */
 export const hold = (on: boolean): void => deck.hold(on);
-/** Puts the card away; with `from`, only if that is who opened it. */
 export const close = (from: object | null = null): void => deck.close(from);
-/** Back to the card before, if this one was followed to. */
 export const back = (): boolean => deck.back();
-/** The card is drawn again from a fresh description: the thing has changed. Under a held mouse button, once it lifts. */
 export const refresh: () => void = unheld(() => deck.refresh());
-/** The thing whose card is up, and whether it is pinned. */
 export const shown = (): { ref: Ref; pinned: boolean } | null => {
   const ref = deck.shown();
   return ref === null || !deck.open ? null : { ref, pinned: deck.open.pinned };
 };
-/** Whether an element is on the card that is up. */
 export const onCard = (target: EventTarget | null): boolean =>
   target instanceof Node && (page.node?.contains(target) ?? false);
-/** How the last card was asked for, by the last pointer down: for a card a game pins by itself. */
 export const lastVia = (): Via => page.via;
-/** The small picture of a thing: its icon and name, linked, so every list of things looks and behaves alike. */
 export const thing = (
   ref: Ref,
   opts: Omit<Entry, "ref" | "from" | "locked"> & { readonly bare?: boolean } = {},
 ): HTMLElement => thingOf(hands, ref, opts);
 
-/** Options for `link`. */
 export interface LinkOpts {
-  /**
-   * It does something of its own when clicked or tapped (buys, picks up): a click only puts the
-   * passing card away, and a finger asks for the card with a long press instead of a tap.
-   */
   readonly acts?: boolean;
-  /** Its card goes to its side, not above or below it. */
   readonly side?: boolean;
-  /** It is a tip (`tip.ts`), which is no thing: a press on it puts any other card away, as a press on anything else does. */
   readonly tip?: boolean;
 }
 
-/** Makes something that is not a control a button, which a picture alone names by its thing. */
 function pressable(target: HTMLElement, ref: Ref): void {
   if (target.matches(CONTROLS)) return;
   if (!target.hasAttribute("role")) target.setAttribute("role", "button");
@@ -628,10 +487,6 @@ function pressable(target: HTMLElement, ref: Ref): void {
     target.setAttribute("aria-label", deck.describe(ref)?.name ?? ref);
 }
 
-/**
- * Makes an element stand for a thing (`ref`, or what it is now, asked each time). Inside an open
- * card, it says its glance when pointed at and is followed when pressed, unless it acts.
- */
 export function link(target: HTMLElement, ref: Ref | (() => Ref), opts: LinkOpts = {}): void {
   const now = typeof ref === "function" ? ref : (): Ref => ref;
   if (opts.tip) target.dataset.tip = "";
@@ -641,14 +496,11 @@ export function link(target: HTMLElement, ref: Ref | (() => Ref), opts: LinkOpts
   const { acts = false, side = false, tip = false } = opts;
   const own = scope();
   const inCard = (): boolean => page.node?.contains(target) ?? false;
-  /** Whether it is this link that was pressed, not one inside it, which answers for itself. */
   const owns = (e: Event): boolean => (e.target instanceof Element ? e.target.closest(".k-link") : target) === target;
-  /** Tells the watchers what is pointed at: a thing, not a tip. */
   const told = (r: Ref | null): void => {
     if (!tip && (r !== null || deck.pointed === now())) deck.point(r);
   };
   let rested = nothing;
-  /** After a moment, if the mouse is still on it, its glance grows into its card. */
   const later = (): void => {
     rested();
     rested = own.after(REST_MS, () => {
@@ -680,14 +532,12 @@ export function link(target: HTMLElement, ref: Ref | (() => Ref), opts: LinkOpts
     deck.leave(target);
   });
   own.on(target, "keydown", (e) => {
-    // Enter asks about it, and Space as well where it is no control (a control's Space is a click).
     if (acts || !owns(e) || !(e.key === "Enter" || (e.key === " " && !target.matches(CONTROLS)))) return;
     e.preventDefault();
     if (inCard()) deck.follow(now());
     else deck.press(now(), target, "key", target, side);
   });
   own.on(target, "pointerdown", () => rested());
-  // A finger asks about a thing that acts by resting on it: its card is pinned (inside a card, followed).
   const asked = longPress(own, target, {
     starts: (e) => e.pointerType !== "mouse" && acts && owns(e),
     asked: () => (inCard() ? deck.follow(now()) : deck.press(now(), target, "touch", target, side)),
@@ -697,18 +547,15 @@ export function link(target: HTMLElement, ref: Ref | (() => Ref), opts: LinkOpts
     "click",
     (e) => {
       if (!owns(e)) return;
-      // The tap that ends a long press was asking what the thing is, not using it.
       if (asked(e)) {
         e.stopPropagation();
         e.preventDefault();
         return;
       }
-      // Pressed with a pointer, it does its own thing and its passing card goes; the keyboard's stays with the focus.
       if (acts) {
         if (!inCard() && e.detail > 0) deck.leave(target);
         return;
       }
-      // A thing shown inside something bigger that can be clicked (a pick) is asked about, not chosen.
       e.stopPropagation();
       if (inCard()) {
         e.preventDefault();
@@ -717,17 +564,12 @@ export function link(target: HTMLElement, ref: Ref | (() => Ref), opts: LinkOpts
         return;
       }
       const via: Via = e.detail === 0 ? "key" : page.via;
-      // Clicked shut with the mouse still on it: its card comes back as a passing one.
       if (!deck.press(now(), target, via, target, side) && via === "mouse") later();
     },
     { capture: true },
   );
 }
 
-/**
- * Something drawn on a canvas is pointed at (or nothing is), in a box on the page: its glance shows
- * at once, and its card after a moment, as for an element.
- */
 export function point(ref: Ref | null, x: number, y: number, w = 0, h = 0): void {
   if (ref === page.pointing) {
     const a = page.pointAt;
@@ -741,7 +583,6 @@ export function point(ref: Ref | null, x: number, y: number, w = 0, h = 0): void
   page.pointing = ref;
   page.pointWait();
   if (!CANVAS.framed || ref === null) deck.leave(CANVAS);
-  // Leaving the canvas for a link: the link has already said what is pointed at.
   if (ref !== null) deck.point(ref);
   else if (deck.pointed === was) deck.point(null);
   page.pointAt = ref === null ? null : spot;
@@ -752,7 +593,6 @@ export function point(ref: Ref | null, x: number, y: number, w = 0, h = 0): void
   });
 }
 
-/** Something drawn on a canvas is clicked or tapped (or nothing is): its card is pinned (placed as `keep` asks, `place.ts`), or put away if it was the one pinned. */
 export function pick(ref: Ref | null, x: number, y: number, w = 0, h = 0, keep?: Keep): boolean {
   page.pointWait();
   if (ref !== null) return deck.press(ref, { x, y, w, h, ...(keep && { keep }) }, page.via, CANVAS);
@@ -760,24 +600,17 @@ export function pick(ref: Ref | null, x: number, y: number, w = 0, h = 0, keep?:
   return false;
 }
 
-/** While the game holds something, shows what letting it go here would do (or nothing); with `side`, beside the box. */
 export function show(ref: Ref | null, x = 0, y = 0, w = 0, h = 0, side = false): void {
   deck.preview(ref, { x, y, w, h }, CANVAS, side);
 }
 
-/** The canvas's token, for `close(canvasCard)`: puts away only a card that `point` or `pick` opened. */
 export const canvasCard: object = CANVAS;
 
-/**
- * Marks a canvas (or any element) whose game does its own hit-testing: a press on it does not put
- * the card away by itself, since the game says with `pick` what the press meant.
- */
 export function surface(target: Pick<HTMLElement, "dataset">, framed = false): void {
   CANVAS.framed = framed;
   target.dataset.cards = "";
 }
 
-/** The page has been laid out again: the card moves with what it is beside, or goes if that has gone. */
 export function settle(): void {
   const o = deck.open;
   const node = page.node;
@@ -786,33 +619,21 @@ export function settle(): void {
     if (!o.pinned) deck.close();
     return;
   }
-  // The card takes the screen's form first: a screen that changed size (a folding phone opened or
-  // closed) may want a finger's card as a sheet where it stood beside its thing, or the other way.
-  // Then a card followed to stays where it is; a sheet goes to whichever edge keeps it off its thing now.
   if (!node.classList.toggle("sheet", faceOf(o).sheet) && o.pinned && o.stack.length > 1) return;
   placeCard(node, o, "follow");
 }
 
-/** What `from` opened (a canvas's card: `canvasCard`) is beside another box now, the view moved under it: it moves with it, on its side, a card followed to from it too. */
 export function moveCard(from: object, spot: Spot): void {
   if (!deck.moveTo(from, spot) || !page.node || !deck.open) return;
   page.drawn = deck.open;
-  // A moving canvas anchor changes only its box. Content and viewport changes measure the card in placeNow.
   if (CANVAS.framed && from === CANVAS && !page.node.classList.contains("sheet"))
     floatCard(page.node, deck.open, "follow", spot);
   else if (!placeCard(page.node, deck.open, "follow")) deck.close();
 }
 
-/** Whether the canvas's pinned card was asked for `ref` (its first thing, before any followed to) and stands beside it, no sheet: for a game that keeps it there (`moveCard`). */
 export const pinnedBeside = (ref: Ref): boolean =>
   deck.open?.stack[0] === ref && deck.open.pinned && deck.open.from === CANVAS && !page.node?.matches(".sheet");
 
-/**
- * Puts away the passing card once what it was shown for leaves the page or, unless it was shown for
- * the keyboard's focus, once the mouse is on something outside it. A panel drawn again under a
- * resting mouse takes its old buttons away with no `pointerleave`, so this is asked whenever the page
- * changes and whenever the mouse comes onto something new.
- */
 function sweep(on: EventTarget | null): void {
   if (page.peek && !page.peek.by.isConnected) unpeek();
   const o = deck.open;
@@ -829,7 +650,6 @@ if (typeof window !== "undefined") {
       if (!deck.open && !deck.waiting()) return;
       const t = e.target instanceof Element ? e.target : null;
       if (t && page.node?.contains(t)) return;
-      // What the card is for, a thing that is a link, or a canvas a game points into, says for itself what a press means.
       const from = deck.open?.from;
       if (t && from instanceof Element && from.contains(t)) return;
       if (t?.closest("[data-ref], [data-cards]")) return;
@@ -838,17 +658,11 @@ if (typeof window !== "undefined") {
     { capture: true },
   );
   live.on(window, "keydown", (e) => {
-    // A pinned card is a layer, which has its Escape first (`dialog.ts`); this is for a passing one,
-    // which holds no focus, so the focus stays where it is.
-    // One press puts away one thing: an Escape something before took is not this card's.
     if (e.key !== "Escape" || e.defaultPrevented || (!deck.open && !deck.waiting())) return;
-    // A card took this Escape: a page listening after it should not put anything else away too. A
-    // tip's words go with an Escape the page hears as well, as they always have.
     if (!isSaid(deck.shown())) e.preventDefault();
     deck.close();
   });
   live.on(window, "resize", settle);
-  // A face that came late changes how long the words are: the card is placed again.
   live.on(document.fonts, "loadingdone", settle);
   live.on(
     window,

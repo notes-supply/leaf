@@ -1,9 +1,3 @@
-/**
- * Somebody summoned turning up on the table, never a pop: a bit of the Glorp comes off it and
- * hops to its hex; a grooter the Commodore called runs in from his own table edge (`call.ts`); a
- * Hatchling comes out of an egg Clutch rolls onto its hex, and the halves stay there
- * (`litter.ts`); anyone else turns up where the rules put them, in a puff of their colour.
- */
 import { CREAM, GREEN } from "@sequoia-leaf/kit/palette.ts";
 import type { Catalog, FightEvent } from "@sequoia-leaf/raid";
 
@@ -17,10 +11,8 @@ import { type Actor, actorFor } from "./motion.ts";
 import { snd } from "./sounds.ts";
 
 const UP = -Math.PI / 2;
-/** Steps Clutch's egg takes to roll to where it hatches. */
 const ROLL = 5;
 
-/** Somebody summoned turns up, by whoever summoned them, at the step `at`. */
 export function turnsUp(cat: Catalog, ev: Extract<FightEvent, { t: "summon" }>, at: number): void {
   const u = FV.pb?.fight.units[ev.id];
   if (!u) return;
@@ -34,7 +26,6 @@ export function turnsUp(cat: Catalog, ev: Extract<FightEvent, { t: "summon" }>, 
   a.bornAt = at;
   if (arrive(a, from, spot, at)) return snd.summon();
   if (from && ev.kind === "hatchling") return hatched(a, from, spot, at);
-  // A bit of somebody comes off them; anyone else just turns up.
   if (from && ev.kind === "glorplet") {
     a.x = from.x;
     a.y = from.y;
@@ -51,7 +42,6 @@ export function turnsUp(cat: Catalog, ev: Extract<FightEvent, { t: "summon" }>, 
   snd.summon();
 }
 
-/** An egg rolls out of the nest to the spot, cracks, and the Hatchling stands up out of it; the halves stay. */
 function hatched(a: Actor, nest: Actor, spot: Pt, at: number): void {
   a.x = spot.x;
   a.y = spot.y;

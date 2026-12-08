@@ -7,10 +7,8 @@ import { EVERY_PLANNING } from "@sequoia-leaf/raid/testkit.ts";
 import { ask, busy, doNow, onHeld, onRefused, openTable, playSlot, S, tableNow, waitingForLeaf } from "./state.ts";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-/** What Leaf tells the game about each call. */
 type Ctx = Parameters<typeof RAID.apply>[2];
 
-/** A stand-in Leaf that plays the raid with the real rules, as the play service does. */
 function fakeLeaf() {
   let rolled = 1;
   const ctx = (): Ctx => ({
@@ -22,7 +20,6 @@ function fakeLeaf() {
     postcards: {},
   });
   const leaf = { state: RAID.create(ctx()), rev: 0, seen: new Map<string, unknown>(), posts: 0, sent: [] as unknown[] };
-  /** Does a command as Leaf would, from another page of the member's. */
   const elsewhere = (command: RaidCommand): void => {
     const done = RAID.apply(leaf.state, command, ctx());
     if ("refused" in done) throw new Error(done.refused);
@@ -72,14 +69,12 @@ afterEach(() => {
   S.screen = { at: "front" };
 });
 
-/** Waits until a condition holds, a millisecond at a time. */
 async function until(ok: () => boolean, tries = 300): Promise<void> {
   if (ok() || tries === 0) return;
   await Bun.sleep(1);
   await until(ok, tries - 1);
 }
 
-/** A table opened on the stand-in Leaf, with a run laid out and its first figure picked. */
 async function seated() {
   const fake = fakeLeaf();
   world = standin(fake.routes);
@@ -89,7 +84,6 @@ async function seated() {
   return fake;
 }
 
-/** The places on the stall that hold a figure, as the page shows it. */
 const offers = (): number[] => (S.run?.stall ?? []).flatMap((kind, i) => (kind === null ? [] : [i]));
 
 describe("the table, on Leaf", () => {
@@ -119,7 +113,6 @@ describe("the table, on Leaf", () => {
     const [offer = 0] = offers();
     expect(doNow({ do: "move", from: { on: "board", at: seat }, to: { on: "board", at: 20 } })?.ok).toBe(true);
     expect(doNow({ do: "buy", offer })?.ok).toBe(true);
-    // Shown before Leaf has even been asked.
     expect(S.run?.board[20]).not.toBeNull();
     expect(S.run?.acorns).toBeLessThan(acorns);
     expect(fake.leaf.posts).toBe(posts);
@@ -133,7 +126,6 @@ describe("the table, on Leaf", () => {
     let held = 0;
     onHeld(() => held++);
     const [offer = 0] = offers();
-    // The stall is about to hold other figures: the purchase is dropped, not sent to land on whoever comes next.
     const rustled = ask({ do: "rustle" });
     expect(busy()).toBe(true);
     expect(doNow({ do: "buy", offer })).toBeNull();
@@ -149,7 +141,6 @@ describe("the table, on Leaf", () => {
     onRefused((why) => refusals.push(why));
     const acorns = S.run?.acorns ?? 0;
     const [offer = 0] = offers();
-    // Another page of the member's has sent the party in: Leaf sells nothing now.
     fake.elsewhere({ do: "fight" });
     expect(doNow({ do: "buy", offer })?.ok).toBe(true);
     expect(S.run?.bench.some((p) => p !== null)).toBe(true);
@@ -190,11 +181,9 @@ describe("the table, on Leaf", () => {
 
   test("an endless run beside the run in hand: every command for a run goes to the one the table plays", async () => {
     const fake = await seated();
-    // The run in hand, but for its dice (Leaf stirs every run's with each command).
     const kept = () => ({ ...fake.leaf.state.held.main, rng: 0 });
     const inHand = structuredClone(kept());
     expect((await ask({ do: "start", course: "deep" }))?.ok).toBe(true);
-    // Setting out on it leaves the table on the run in hand until the page sits down to the endless one.
     expect(S.run?.way.course.id).toBe("trail");
     expect(S.laid.endless?.way.course.id).toBe("deep");
     playSlot("endless");
@@ -205,7 +194,6 @@ describe("the table, on Leaf", () => {
     expect(fake.leaf.state.held.endless?.held).toBe(true);
     expect(fake.leaf.state.held.endless?.board.some((p) => p !== null)).toBe(true);
     expect(kept()).toEqual(inHand);
-    // Back to the run in hand: its commands are its own again.
     playSlot("main");
     doNow({ do: "hold", on: true });
     await until(() => !waitingForLeaf());
@@ -223,7 +211,6 @@ describe("the table, on Leaf", () => {
   });
 });
 
-/** A command as the page sent it, without the id it was sent under. */
 const unsent = (v: unknown): unknown =>
   isRecord(v) ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== "id")) : v;
 

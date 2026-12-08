@@ -1,9 +1,3 @@
-/**
- * Headless Chromium (CDP) and Firefox (WebDriver BiDi) drivers plus the in-page timing probe for
- * `perf.ts`. Measures per-frame main-thread work, frame gaps, allocation per frame, WebSocket /
- * EventSource / timer costs, Chromium main-thread tasks (via CDP Tracing and Performance.getMetrics),
- * and V8 CPU profiles.
- */
 /* oxlint-disable no-await-in-loop -- browser startup and readiness polling are sequential */
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
@@ -12,7 +6,6 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 const errMsg = (err: Record<string, unknown>): string =>
   typeof err.message === "string" ? err.message : JSON.stringify(err);
 
-/** Current 1m / 5m / 15m load averages from `/proc/loadavg`. */
 export function machineLoad(): string {
   try {
     return readFileSync("/proc/loadavg", "utf8").trim().split(/\s+/).slice(0, 3).join(" ");
@@ -133,10 +126,6 @@ export interface ProbeTab {
   close(): Promise<void>;
 }
 
-/**
- * In-page probe injected before page scripts run. Keeps work per frame tiny (fixed numeric arrays)
- * so it neither stalls frames nor skews idle/covered-door measurements.
- */
 export const PROBE_INIT = String.raw`(() => {
   if (window.__perf) return;
   const origHasFocus = Document.prototype.hasFocus;
@@ -422,7 +411,6 @@ interface RawTraceEvent {
   readonly args?: Record<string, unknown>;
 }
 
-/** Summarizes streamed Chromium main-thread trace events into task buckets and longest tasks. */
 class TraceCollector {
   private readonly mainThreads = new Set<string>();
   private readonly children: {
@@ -517,7 +505,6 @@ class TraceCollector {
     let worstUs = 0;
     let minTs = Infinity;
     const longTasks: { readonly key: string; readonly ts: number; readonly dur: number; readonly tdur: number }[] = [];
-    // Deduplicate nested top-level events (e.g. a microtask checkpoint nested inside a RunTask on the same thread).
     const byKey = new Map<
       string,
       { readonly key: string; readonly ts: number; readonly dur: number; readonly tdur: number }[]
@@ -628,14 +615,14 @@ function summarizeCpuProfile(profile: unknown): CpuProfileEntry[] {
     .map(([fn, v]) => ({ fn, selfMs: Math.round((v.us / 1000) * 100) / 100, hits: v.hits }));
 }
 
-/** Short temp root on home disk: Chromium SingletonSocket fails if TMPDIR exceeds ~70 chars. */
+// Chromium SingletonSocket fails if TMPDIR exceeds ~70 chars.
 function shortTmpRoot(): string {
   const dir = `${homedir()}/.cache/lp`;
   mkdirSync(dir, { recursive: true });
   return dir;
 }
 
-/** Launches headless Chromium and attaches to its own first tab (required so rAF runs). */
+// Launches headless Chromium and attaches to its own first tab (required so rAF runs).
 export async function launchChromium(
   width = 1280,
   height = 760,
@@ -692,7 +679,6 @@ export async function launchChromium(
     throw new Error(`Chromium did not start:\n${(await stderrText).slice(-1200)}`);
   }
 
-  // Page socket for direct tab control & CPU profiler.
   const ws = new WebSocket(firstTabWsUrl);
   await new Promise((r) => ws.addEventListener("open", r, { once: true }));
   const errors: string[] = [];
@@ -811,9 +797,7 @@ export async function launchChromium(
         await Bun.sleep(50);
         try {
           if (await tab.eval<boolean>(`Boolean(${readyExpr})`)) return Math.round(performance.now() - t0);
-        } catch {
-          // Navigating.
-        }
+        } catch {}
       }
       throw new Error(`Chromium never became ready for ${url} (${readyExpr}); errors: ${errors.join(" | ")}`);
     },
@@ -919,7 +903,6 @@ export async function launchChromium(
   return tab;
 }
 
-/** Launches headless Firefox over WebDriver BiDi with the preload timing probe and focus stub. */
 export async function launchFirefox(width = 1280, height = 760, dpr = 1): Promise<ProbeTab> {
   const port = 9900 + Math.floor(Math.random() * 80);
   const tmpRoot = shortTmpRoot();
@@ -971,9 +954,7 @@ export async function launchFirefox(width = 1280, height = 760, dpr = 1): Promis
         s.addEventListener("error", no, { once: true });
       });
       socket = s;
-    } catch {
-      // Starting.
-    }
+    } catch {}
   }
   if (!socket) {
     kill();
@@ -1051,9 +1032,7 @@ export async function launchFirefox(width = 1280, height = 760, dpr = 1): Promis
         await Bun.sleep(80);
         try {
           if (await tab.eval<boolean>(`Boolean(${readyExpr})`)) return Math.round(performance.now() - t0);
-        } catch {
-          // Navigating.
-        }
+        } catch {}
       }
       throw new Error(`Firefox never became ready for ${url} (${readyExpr}); errors: ${errors.join(" | ")}`);
     },
@@ -1076,7 +1055,7 @@ export async function launchFirefox(width = 1280, height = 760, dpr = 1): Promis
       await tab.eval(`window.__perfFocus = ${on ? "true" : "false"}`);
     },
     async setThrottle(): Promise<void> {
-      // WebDriver BiDi has no CPU throttling primitive; Firefox runs at 1x.
+      // Firefox runs at 1x.
     },
     async click(x, y): Promise<void> {
       await send("input.performActions", {

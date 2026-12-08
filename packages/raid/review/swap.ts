@@ -1,24 +1,3 @@
-/**
- * How good a five-acorn figure is, measured by putting each into the same boards:
- *
- *     bun review/swap.ts [runs each habit] [figure,...] [era=<release>]
- *
- * The bots play whole runs on the first trail, and every fight from room 5 on is kept as it was
- * set up. Each is then fought again with the board's cheapest figure swapped for the one measured,
- * at one, two and three stars, holding nothing: a caster in a free back-row seat, anyone else in a
- * free front-row one. The seed and the party across stay the same, so the figures differ and
- * nothing else does. It prints, for each figure and star, how many of those fights are won and how
- * much damage the figure deals in one, beside the same fights as the bots set them out. Most of
- * those fights are won whoever is swapped in, so it also prints how many of the fights the bots
- * lost are won with the figure: that is where one figure differs from another.
- *
- * Three more tables: in a full party (the largest boards the bots fielded); beside a two-star
- * Orphion in the place of a board's two cheapest, from room 11 on; and the figure alone against
- * the fifteen rooms.
- *
- * A banner's member is one of the stall's five-acorn figures, measured with them. Like `balance.ts` it
- * is a gauge: the bots are rough players, and every board here was built without the figure.
- */
 import { fondOf, type Habit, planRoom, ROLLER, SAVER, SENSIBLE } from "@sequoia-leaf/raid/bot.ts";
 import { available, catalogAt } from "@sequoia-leaf/raid/content/catalog.ts";
 import { type FigureId, figureIn, isFigureId, type Stars } from "@sequoia-leaf/raid/content/figures.ts";
@@ -35,13 +14,10 @@ import { beginFight, startRun, takeTakings } from "@sequoia-leaf/raid/run.ts";
 import { onTrail } from "@sequoia-leaf/raid/way.ts";
 
 const args = process.argv.slice(2);
-/** The era played: as a release left it (`era=<release>`), or with every release open. */
 const asOf = RELEASES.find((r) => `era=${r.id}` === args.find((a) => a.startsWith("era=")));
 const ERA = asOf ? eraOf(asOf.id) : LAST_ERA;
-/** The catalogue these sims play. */
 const NOW = catalogAt(ERA);
 const runs = Number(args[0] ?? 60);
-// Every five-acorn figure on the stall, gaz's among them, and each open banner's headliner, once.
 const FIVES: readonly FigureId[] = [
   ...new Set([
     ...available(NOW, { for: "stall", holds: [], figures: { pool: "fair" }, tier: 5 }),
@@ -51,13 +27,11 @@ const FIVES: readonly FigureId[] = [
 const measured: readonly FigureId[] =
   args[1] && !args[1].startsWith("era=") ? args[1].split(",").filter(isFigureId) : FIVES;
 const STARS: readonly Stars[] = [1, 2, 3];
-/** The first room whose fights are kept: room 5, where a five-acorn figure can first be on a stall. */
 const FROM_ROOM = 4;
 const HABITS: readonly Habit[] = [
   SENSIBLE,
   SAVER,
   ROLLER,
-  // Fond of a trait the era's set reaches by figures: a bot fond of one it does not is no result.
   ...NOW.ids.traits
     .filter(isKin)
     .filter((t) => reachedByFigures(NOW, t))
@@ -69,7 +43,6 @@ const HABITS: readonly Habit[] = [
 ];
 const MIDDLE_OUT = [3, 2, 4, 1, 5, 0, 6] as const;
 
-/** A free seat for a figure: the back row for a caster, the front row for anyone else, the next row along when that one is full. */
 function freeSeat(kind: FigureId, taken: ReadonlySet<number>): number {
   const far = figureIn(NOW, kind).range > 1;
   for (let n = 0; n < HOME_ROWS; n++) {
@@ -78,7 +51,6 @@ function freeSeat(kind: FigureId, taken: ReadonlySet<number>): number {
   }
   return 0;
 }
-/** A party with its cheapest figures swapped for others, one for each given, holding nothing. */
 function swapped(party: Party, put: readonly (readonly [FigureId, Stars])[]): Party {
   const cheapest = party.figures
     .map((p, i) => ({
@@ -97,7 +69,6 @@ function swapped(party: Party, put: readonly (readonly [FigureId, Stars])[]): Pa
   return { ...party, figures };
 }
 
-/** The id a fight gives our figure at `seat`, as it seats everyone (`openFight`). */
 const seated = (setup: FightSetup, seat: number | undefined): number | undefined =>
   seat === undefined ? undefined : openFight(setup).units.find((u) => u.side === 0 && u.seat === seat)?.id;
 
@@ -105,7 +76,6 @@ class Score {
   fights = 0;
   won = 0;
   dealt = 0;
-  /** A fight, and the damage of the figure measured (`id`, as `seated` finds it), never another of its kind on the board. */
   add(fight: FightSummary, id?: number): void {
     this.fights++;
     if (fight.result === "win") this.won++;
@@ -117,12 +87,9 @@ class Score {
 }
 const pct = (n: number, of: number): string => `${Math.round((n / Math.max(1, of)) * 100)}%`.padStart(4);
 
-// ---------- the boards ----------
-
 interface Kept {
   room: number;
   setup: FightSetup;
-  /** Whether the bots won it as they set it out. */
   won: boolean;
 }
 const kept: Kept[] = [];
@@ -157,7 +124,6 @@ function table(title: string, fights: readonly Kept[], put: (kind: FigureId, sta
         const [ours, theirs] = setup.sides;
         const given = put(kind, stars);
         const party = swapped(ours, given);
-        // The measured figure is the first put in, so the first of those added at the end.
         const seat = party.figures[party.figures.length - given.length]?.seat;
         const match: FightSetup = { seed: setup.seed, era: setup.era, sides: [party, theirs] };
         const fight = resolveFight(match);
@@ -186,8 +152,6 @@ table(
     ["whitefox", 2],
   ],
 );
-
-// ---------- alone ----------
 
 console.log("Alone against the fifteen rooms, 40 seeds a room: rooms won, and damage dealt a fight.");
 console.log("  figure            1 star: won  dealt   2 stars: won  dealt   3 stars: won  dealt");

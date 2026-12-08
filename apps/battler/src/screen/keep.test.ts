@@ -64,7 +64,6 @@ describe("what the table keeps in the browser", () => {
     world = standin({});
     for (const speed of [4, 1, 2, 4] as const) {
       keepPrefs({ ...readPrefs(), speed });
-      // A page opened again (a new session, an endless run picked up past room 15) reads it back.
       expect(readPrefs().speed).toBe(speed);
     }
   });

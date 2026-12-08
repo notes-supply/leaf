@@ -1,13 +1,3 @@
-/**
- * GPU-backed canvas mirrors, clipped blits, and fast pixel painters for the town and camps.
- *
- * Static painted art (`makeCanvas(..., false)`) keeps its canonical pixels in CPU memory so mobile
- * GPU context loss never erases them. Blitting a `willReadFrequently` canvas directly onto a GPU
- * frame buffer uploads its pixels on every frame; mirroring it lazily into a GPU-placed canvas
- * (`makeCanvas(..., true)`) lets every frame blit GPU-to-GPU while still rebuilding cleanly from
- * the CPU backing store if the context is lost.
- */
-
 import { createMirrorCache } from "@sequoia-leaf/kit/mirrors.ts";
 import { rgb } from "@sequoia-leaf/kit/pix.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
@@ -15,19 +5,14 @@ import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 
 const mirrors = createMirrorCache();
 
-/** Marks whether the GPU 2D context is currently lost; while lost, callers draw directly from plain CPU canvases. */
 export const setGpuLost = (lost: boolean): void => mirrors.setLost(lost);
 
-/** Returns a GPU-placed copy of a static painted canvas when mirrors are enabled, else plain `src` directly. */
 export const gpuCanvas = (src: HTMLCanvasElement): HTMLCanvasElement => mirrors.get(src);
 
-/** Drops one canvas's GPU mirror (when its CPU pixels were redrawn in place). */
 export const refreshGpu = (src: HTMLCanvasElement): void => mirrors.evict(src);
 
-/** Drops every GPU mirror so the next frame rebuilds them from the CPU canvases (after context loss). */
 export const dropGpuCache = (): void => mirrors.clear();
 
-/** Draws only the part of a large canvas that falls inside `[0..vw, 0..vh]`. */
 export function drawClipped(g: Ctx, src: HTMLCanvasElement, dx: number, dy: number, vw: number, vh: number): void {
   const sw = src.width;
   const sh = src.height;
@@ -41,13 +26,11 @@ export function drawClipped(g: Ctx, src: HTMLCanvasElement, dx: number, dy: numb
   g.drawImage(gpuCanvas(src), x0, y0, cw, ch, dx + x0, dy + y0, cw, ch);
 }
 
-/** Yields to a fresh browser task through a scope so first-load work never blocks one frame. */
 export const yieldTask = (life: Scope): Promise<void> =>
   new Promise((resolve) => {
     life.after(0, resolve);
   });
 
-/** Pre-parsed RGB triplets for a palette list, indexed by palette position. */
 export function rgbList(cols: readonly string[]): Uint8Array {
   const out = new Uint8Array(cols.length * 3);
   for (let i = 0; i < cols.length; i++) {
@@ -59,7 +42,6 @@ export function rgbList(cols: readonly string[]): Uint8Array {
   return out;
 }
 
-/** Writes RGB from a packed `rgbList` entry into `ImageData.data` at byte offset `off`. */
 export function putRgb(d: Uint8ClampedArray, off: number, pal: Uint8Array, idx: number): void {
   const p = idx * 3;
   d[off] = pal[p] ?? 0;
@@ -68,7 +50,6 @@ export function putRgb(d: Uint8ClampedArray, off: number, pal: Uint8Array, idx: 
   d[off + 3] = 255;
 }
 
-/** Lazily constructs keys on first property read and caches them on a backing object. */
 export function lazyRecord<T>(resolve: (key: string) => T | undefined): Record<string, T> {
   const target: Record<string, T> = {};
   return new Proxy(target, {
@@ -83,7 +64,6 @@ export function lazyRecord<T>(resolve: (key: string) => T | undefined): Record<s
   });
 }
 
-/** Memoizes single-key lookups in a `Map`. */
 export function memoMap<K, V>(make: (key: K) => V): (key: K) => V {
   const cache = new Map<K, V>();
   return (key) => {
@@ -93,7 +73,6 @@ export function memoMap<K, V>(make: (key: K) => V): (key: K) => V {
   };
 }
 
-/** Memoizes two-argument lookups by a string key. */
 export function memoKey<A, B, V>(keyOf: (a: A, b: B) => string, make: (a: A, b: B) => V): (a: A, b: B) => V {
   const cache = new Map<string, V>();
   return (a, b) => {
@@ -104,7 +83,6 @@ export function memoKey<A, B, V>(keyOf: (a: A, b: B) => string, make: (a: A, b: 
   };
 }
 
-/** Caches one computed value by two reference/number keys. */
 export function memo2<A, B, R>(compute: (a: A, b: B) => R): (a: A, b: B) => R {
   let slot: { a: A; b: B; val: R } | null = null;
   return (a, b) => {
@@ -115,7 +93,6 @@ export function memo2<A, B, R>(compute: (a: A, b: B) => R): (a: A, b: B) => R {
   };
 }
 
-/** Caches a snapshot for `ttlMs` while `(a, b, c)` remain equal. */
 export function memoTtl3<A, B, C, R>(
   ttlMs: number,
   compute: (a: A, b: B, c: C) => R,

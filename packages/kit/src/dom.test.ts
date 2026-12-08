@@ -17,7 +17,6 @@ import { heldAgain, noKeysHeld } from "./keys.ts";
 import { type Scope, scope } from "./scope.ts";
 import { aPage, type Part } from "./standin.ts";
 
-/** What the buttons are on in these tests: a panel that stays open. */
 const panel = scope();
 
 const MEADOW: Spend = { on: "plot:meadow", price: 900 };
@@ -25,23 +24,18 @@ const RAKES: Spend = { on: "plan:rakes", price: 40 };
 const PULL: Spend = { on: "pull:grove:10", price: 1000 };
 const FERN: Spend = { on: "seeds:fern", price: 30 };
 
-/** A press lands on `on` (on no page, nothing in particular). */
 const press = (on: EventTarget | null = null): void => heard({ is: "down", on });
-/** A key goes down on `target`. */
 const key = (code: string, repeat = false, target: EventTarget | null = null): void =>
   heard({ is: "key", key: { code, repeat, target } });
-/** The press is over, and the tick after it has passed. */
 async function over(): Promise<void> {
   heard({ is: "up" });
   await Bun.sleep(1);
 }
-/** `pressedTwice` for a new press on `on`. */
 const pressOn = (on: EventTarget | null, life: Scope, spend: Spend, redraw: () => void): boolean => {
   press(on);
   return pressedTwice(life, spend, redraw);
 };
 
-/** A button drawn by nothing: these presses only ask what they are. */
 const undrawn = (): void => undefined;
 
 test("a button that spends is done on its second press, and goes back if it is left alone", () => {
@@ -54,11 +48,9 @@ test("a button that spends is done on its second press, and goes back if it is l
   expect(drawn).toBe(1);
   expect(pressOn(null, panel, MEADOW, redraw)).toBe(true);
   expect(asking(MEADOW)).toBe(false);
-  // Another button pressed in between: the first is no longer waiting.
   pressOn(null, panel, MEADOW, redraw);
   expect(pressOn(null, panel, RAKES, redraw)).toBe(false);
   expect(asking(MEADOW)).toBe(false);
-  // Left alone for four seconds, it is drawn as it was.
   const before = drawn;
   jest.advanceTimersByTime(4000);
   expect(asking(RAKES)).toBe(false);
@@ -68,10 +60,8 @@ test("a button that spends is done on its second press, and goes back if it is l
 
 test("a second press is for the same thing at the same price: another thing, or a new price, only asks", () => {
   noKeysHeld();
-  // Pressed once over one belt; the area marked is now two others.
   expect(pressOn(null, panel, { on: "upgrade:18,13,18,13", price: 40 }, undrawn)).toBe(false);
   expect(pressOn(null, panel, { on: "upgrade:19,13,20,13", price: 80 }, undrawn)).toBe(false);
-  // The same area, at a price that changed between the presses.
   expect(pressOn(null, panel, { on: "upgrade:19,13,20,13", price: 120 }, undrawn)).toBe(false);
   expect(asking({ on: "upgrade:19,13,20,13", price: 80 })).toBe(false);
   expect(asking({ on: "upgrade:19,13,20,13", price: 120 })).toBe(true);
@@ -80,7 +70,6 @@ test("a second press is for the same thing at the same price: another thing, or 
 
 test("a key that presses no button, held through both presses, does not stop the second", () => {
   noKeysHeld();
-  // Shift is down the whole time, as when placing several pieces in the Works; the mouse presses twice.
   heldAgain({ code: "ShiftLeft", repeat: false });
   expect(pressOn(null, panel, RAKES, undrawn)).toBe(false);
   expect(pressOn(null, panel, RAKES, undrawn)).toBe(true);
@@ -90,11 +79,9 @@ test("a key that presses no button, held through both presses, does not stop the
 test("only the very next press is a second one: any press between, on anything, makes the next a first", () => {
   noKeysHeld();
   expect(pressOn(null, panel, PULL, undrawn)).toBe(false);
-  // History, Back to town, a tab, empty space: a press the button does not hear.
   press();
   expect(pressOn(null, panel, PULL, undrawn)).toBe(false);
   expect(pressOn(null, panel, PULL, undrawn)).toBe(true);
-  // One press heard twice (a press's own handler asking again) is still the first.
   expect(pressOn(null, panel, PULL, undrawn)).toBe(false);
   expect(pressedTwice(panel, PULL, undrawn)).toBe(false);
   expect(asking(PULL)).toBe(true);
@@ -117,7 +104,6 @@ test("a key held from the first press does not make the second, and leaving what
   let drawn = 0;
   const redraw = (): void => void drawn++;
   const banner = scope();
-  // Enter goes down and presses the button; held, the browser says it again and again.
   key("Enter");
   expect(pressedTwice(banner, PULL, redraw)).toBe(false);
   for (const repeat of [true, true, false]) {
@@ -126,11 +112,9 @@ test("a key held from the first press does not make the second, and leaving what
   }
   expect(asking(PULL)).toBe(true);
   expect(drawn).toBe(1);
-  // Let go and pressed again, it is a second press.
   noKeysHeld();
   key("Enter");
   expect(pressedTwice(banner, PULL, redraw)).toBe(true);
-  // Left (the pool or the screen changed), it no longer asks, and the next press there is a first.
   noKeysHeld();
   pressOn(null, banner, PULL, redraw);
   banner.close();
@@ -142,12 +126,10 @@ test("a key held from the first press does not make the second, and leaving what
 
 test("a click no press made (a screen reader's) is a press of its own; the clicks a held key makes are not", () => {
   noKeysHeld();
-  // A screen reader presses the button twice, by clicks alone.
   heard({ is: "click", on: null });
   expect(pressedTwice(panel, MEADOW, undrawn)).toBe(false);
   heard({ is: "click", on: null });
   expect(pressedTwice(panel, MEADOW, undrawn)).toBe(true);
-  // Enter held on a button clicks it again and again: one press.
   key("Enter");
   heard({ is: "click", on: null });
   expect(pressedTwice(panel, MEADOW, undrawn)).toBe(false);
@@ -165,19 +147,15 @@ test("a button waits only while what it is on is open: put away and opened again
   jest.useFakeTimers();
   let drawn = 0;
   const redraw = (): void => void drawn++;
-  // The Seeds panel: an exchange is pressed once, and the panel is put away.
   const seeds = scope();
   expect(pressOn(null, seeds, FERN, redraw)).toBe(false);
   seeds.close();
   expect(asking(FERN)).toBe(false);
-  // Opened again within the four seconds: the same offer, pressed once, only asks.
   const reopened = scope();
   expect(pressOn(null, reopened, FERN, redraw)).toBe(false);
   expect(pressOn(null, reopened, FERN, redraw)).toBe(true);
-  // A button left on what was put away does nothing, and waits for nothing.
   expect(pressOn(null, seeds, FERN, redraw)).toBe(false);
   expect(asking(FERN)).toBe(false);
-  // The closed panel drew nothing as it went, and nothing is drawn when its four seconds are up.
   expect(drawn).toBe(2);
   jest.advanceTimersByTime(4000);
   expect(drawn).toBe(2);
@@ -192,13 +170,11 @@ test("a press on a button of another panel stops the first waiting, and draws th
   expect(pressOn(null, book, FERN, () => drawn.push("book"))).toBe(false);
   expect(drawn).toEqual(["banner", "banner", "book"]);
   expect([asking(PULL), asking(FERN)]).toEqual([false, true]);
-  // The same spend on the other panel is a first press there.
   expect(pressOn(null, banner, FERN, () => drawn.push("banner"))).toBe(false);
   banner.close();
   book.close();
 });
 
-/** A part of the page holding one button for `spend`, drawn again by `draw` as it is now: asking or not. */
 function shelf(body: Part, spend: Spend, label: string, question: string) {
   const holder = el("div");
   body.appendChild(holder);
@@ -216,8 +192,6 @@ function shelf(body: Part, spend: Spend, label: string, question: string) {
 describe("on a page, the second press is only on a button that shows the question", () => {
   let page: ReturnType<typeof aPage> | null = null;
   afterEach(() => {
-    // A test may end while a button still asks: put it away while the page is there, or its wait
-    // ends in a later test, with no page to draw on.
     unask();
     page?.done();
     page = null;
@@ -232,7 +206,6 @@ describe("on a page, the second press is only on a button that shows the questio
     expect(asking(PULL)).toBe(true);
     expect(pressOn(pull.button(), panel, PULL, pull.draw)).toBe(true);
     await over();
-    // Enter on the button, then Enter again once let go.
     key("Enter", false, pull.button());
     expect(pressedTwice(panel, PULL, pull.draw)).toBe(false);
     noKeysHeld();
@@ -252,7 +225,6 @@ describe("on a page, the second press is only on a button that shows the questio
     page.body.append(history, close);
     expect(pressOn(pull.button(), banner, PULL, pull.draw)).toBe(false);
     await over();
-    // History opens: the button no longer asks, and is drawn so once the press is over.
     press(history);
     expect(asking(PULL)).toBe(true);
     await over();
@@ -276,7 +248,6 @@ describe("on a page, the second press is only on a button that shows the questio
     page.body.append(back);
     expect(pressOn(fern.button(), book, FERN, fern.draw)).toBe(false);
     await over();
-    // Back to town is pressed; the panel is still the same when the Grove is opened again.
     press(back);
     await over();
     expect(asking(FERN)).toBe(false);
@@ -297,12 +268,10 @@ describe("on a page, the second press is only on a button that shows the questio
     noKeysHeld();
     const meadow = shelf(page.body, MEADOW, "Buy for 900", "Press again to buy");
     const stale = meadow.button();
-    // Asked, but drawn by nothing: the button the player sees still says "Buy for 900".
     expect(pressOn(stale, panel, MEADOW, undrawn)).toBe(false);
     expect(asking(MEADOW)).toBe(true);
     expect(pressOn(stale, panel, MEADOW, undrawn)).toBe(false);
     await over();
-    // Drawn asking, then hidden with what holds it, or put away: still a first press.
     expect(pressOn(stale, panel, MEADOW, meadow.draw)).toBe(false);
     meadow.holder.hidden = true;
     expect(pressOn(meadow.button(), panel, MEADOW, meadow.draw)).toBe(false);
@@ -312,7 +281,6 @@ describe("on a page, the second press is only on a button that shows the questio
     shown.remove();
     expect(pressOn(shown, panel, MEADOW, meadow.draw)).toBe(false);
     await over();
-    // On the question as it shows: done.
     expect(pressOn(meadow.button(), panel, MEADOW, meadow.draw)).toBe(true);
   });
 
@@ -324,7 +292,6 @@ describe("on a page, the second press is only on a button that shows the questio
     await over();
     expect(pressOn(reroll.button(), panel, RAKES, undrawn)).toBe(true);
     await over();
-    // Nothing drew it again (refused, say): it still says "Reroll?", and nothing new is drawn as it asks.
     expect(pressOn(reroll.button(), panel, RAKES, undrawn)).toBe(false);
     await over();
     expect(pressOn(reroll.button(), panel, RAKES, undrawn)).toBe(true);
@@ -340,7 +307,6 @@ describe("on a page, the second press is only on a button that shows the questio
       expect(pressOn(rakes.button(), panel, RAKES, rakes.draw)).toBe(false);
       await over();
       press(elsewhere);
-      // Not drawn again under the press: once it is over.
       expect(asking(RAKES)).toBe(true);
       await over();
       expect(asking(RAKES)).toBe(false);
@@ -369,7 +335,6 @@ describe("on a page, the second press is only on a button that shows the questio
     expect(asking(RAKES)).toBe(false);
     expect(reroll.button()).not.toBe(asked);
     expect(document.activeElement).toBe(reroll.button());
-    // Pressed elsewhere, the keyboard went with the press: it is left there.
     key("Enter", false, reroll.button());
     expect(pressedTwice(panel, RAKES, reroll.draw)).toBe(false);
     noKeysHeld();
@@ -407,12 +372,10 @@ describe("on a page, the second press is only on a button that shows the questio
     };
     expect([tap(yard), tap(yard)]).toEqual([false, true]);
     await over();
-    // Asked by a tap, done on the dock's Place showing the question; or asked there, done by a tap.
     expect([tap(yard), tap(place.button())]).toEqual([false, true]);
     await over();
     expect([tap(place.button()), tap(yard)]).toEqual([false, true]);
     await over();
-    // A button pressed between, or one that does not show the question: a first press.
     expect(tap(yard)).toBe(false);
     press(rotate);
     await over();
@@ -420,7 +383,6 @@ describe("on a page, the second press is only on a button that shows the questio
     await over();
     expect(tap(yard)).toBe(false);
     expect(tap(rotate)).toBe(false);
-    // A spend not taken by taps is never done by one.
     await over();
     expect([pressOn(yard, panel, MEADOW, undrawn), pressOn(yard, panel, MEADOW, undrawn)]).toEqual([false, false]);
   });
@@ -467,7 +429,6 @@ describe("on a page, the second press is only on a button that shows the questio
     page.body.appendChild(empty);
     expect(pressOn(pull.button(), panel, PULL, pull.draw)).toBe(false);
     await over();
-    // A mouse button held down on nothing, and a click no press made on the question before it is let go.
     press(empty);
     heard({ is: "click", on: pull.button() });
     expect(pressedTwice(panel, PULL, pull.draw)).toBe(false);

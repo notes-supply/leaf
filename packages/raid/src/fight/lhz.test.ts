@@ -1,9 +1,3 @@
-/**
- * LHZ, the strike team, against its sentences in a fight of Penguin Month's era: more mana at the
- * start at each step, and at the second step a cast that feeds every other LHZ through the gift's
- * cap; the Honorary Badge counting as one more; nothing for a figure without it. Vi, from Up The
- * Tree, is one too.
- */
 import { describe, expect, test } from "bun:test";
 
 import { catalogAt } from "../content/catalog.ts";
@@ -31,14 +25,12 @@ const FAR = cellAt(0, 0);
 const fight = (ours: Placed[], era = PENGUINS): Fight =>
   openFight({ seed: 7, era, sides: [partyOfFigures(ours), partyOfFigures([onCell("mud", 1, FAR)])] });
 const castBy = (u: Unit) => (e: FightEvent) => e.t === "cast" && e.id === u.id;
-/** Keeps a figure where it is, with no attack and an empty mana bar, so only a gift fills it. */
 function waiting(u: Unit): Unit {
   u.attack = 0;
   u.rooted = true;
   u.mana = 0;
   return u;
 }
-/** A fight whose foe stands still far away, Dibs about to cast, and everyone else waiting. */
 function dibsCasts(ours: Placed[], era = PENGUINS): { f: Fight; dibs: Unit } {
   const f = fight(ours, era);
   for (const o of f.units) if (o.side === 1) still(o);
@@ -91,7 +83,6 @@ describe("LHZ", () => {
     for (const o of f.units) if (o.side === 1) still(o);
     for (const o of f.units) if (o.side === 0) waiting(o);
     const [dibs, yule] = [ready(unitOf(f, "dibs")), unitOf(f, "yule")];
-    // Given nearly all a figure may receive just before Dibs casts: only what is left of it.
     const left = 5;
     for (let i = 0; i < 1200 && dibs.casts === 0; i++) {
       yule.gifts = [{ at: f.tick, n: FIGHT.giftMost - left }];

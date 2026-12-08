@@ -1,18 +1,7 @@
-/**
- * Graid's true forms: the five figures named after the guild's raids, as the raiders saw them. A
- * Graid figure that gets back up (the Graid trait, `traits.ts`) does so in its true form: the same
- * figure with the same ability, with more attack and ability power (Graid's `more`), and the one
- * change each has here. Words and numbers only; what a form changes in a fight is in `fight/`
- * (`enter.ts` for the Rock's numbers, `abilities.ts` for the rest).
- *
- * A figure that carries Graid and has no true form here (one made Graid by an emblem, when there is
- * one) gets back up as itself.
- */
 import type { FigureId } from "./figures.ts";
 
 export interface TrueForm {
   readonly name: string;
-  /** The one thing that changes besides the look, in a sentence; `{name}` is filled from `n`. */
   readonly text: string;
   readonly n: Readonly<Record<string, number>>;
 }
@@ -41,10 +30,8 @@ export const TRUE_FORMS: Readonly<Record<TrueFormId, TrueForm>> = {
 };
 
 export const hasTrueForm = (kind: string): kind is TrueFormId => TRUE_FORM_IDS.some((id) => id === kind);
-/** One of a true form's numbers; 0 for a figure with no true form, or a form with no such number. */
 export const formNumber = (kind: string, name: string): number =>
   hasTrueForm(kind) ? (TRUE_FORMS[kind].n[name] ?? 0) : 0;
-/** A true form's change in a sentence, its numbers filled in; empty for a figure with none. */
 export function formText(kind: string): string {
   if (!hasTrueForm(kind)) return "";
   const form = TRUE_FORMS[kind];

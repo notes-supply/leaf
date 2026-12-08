@@ -54,7 +54,6 @@ describe("the purse", () => {
 
   test("a purchase on its way stays shown when Leaf answers the one before it, and goes as Leaf answers it", () => {
     fromLeaf({ coins: 300, leaf: 0, version: 1 });
-    // Two builds, A and B, shown at once; A is answered first, with Leaf's word after A alone.
     owe("a", -50);
     owe("b", -20);
     expect(balance().coins).toBe(230);
@@ -62,7 +61,6 @@ describe("the purse", () => {
     expect(balance().coins).toBe(230);
     settle(["b"], { coins: 230, leaf: 0, version: 3 });
     expect(balance().coins).toBe(230);
-    // A's answer again, late (sent again after a lost answer): nothing.
     settle(["a"], { coins: 250, leaf: 0, version: 2 });
     expect(balance().coins).toBe(230);
   });

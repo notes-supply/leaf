@@ -1,7 +1,3 @@
-/**
- * How a figure thinks, rule by rule, on small boards: a heal or a shield waits for somebody who
- * needs it, an area ability waits a moment for a crowd, and nobody wastes a blow on the fallen.
- */
 import { describe, expect, test } from "bun:test";
 
 import { FIGHT } from "../content/rooms.ts";
@@ -14,7 +10,6 @@ import type { Fight, Unit } from "./types.ts";
 const HOME = cellAt(3, 4);
 const NEAR = cellAt(3, 3);
 
-/** A Badger touching one enemy, with two more away across the board. */
 function crowdScene(): Fight {
   const f = fightOf(
     [onCell("badger", 0, HOME)],
@@ -24,7 +19,6 @@ function crowdScene(): Fight {
   ready(unitOf(f, "badger")).attack = 0;
   return f;
 }
-/** A Twig Finch with two enemies in its reach, the nearer one at little health. */
 function twoInReach(): { f: Fight; near: Unit; other: Unit } {
   const f = fightOf([onCell("finch", 0, cellAt(3, 6))], [onCell("mud", 1, NEAR), onCell("mud", 1, cellAt(2, 2))]);
   stillSide(f, 1);
@@ -47,7 +41,6 @@ describe("a heal or a shield waits for somebody who needs it", () => {
       expect(only(events, "cast").length, kind).toBe(0);
       expect(healer.mana, kind).toBe(healer.manaFull);
       expect(healer.attacks, kind).toBeGreaterThan(0);
-      // At 85% somebody needs it.
       crab.hp = 850;
       expect(only(steps(f, 2), "cast").length, kind).toBe(1);
     }
@@ -103,7 +96,6 @@ describe("nobody wastes a blow on the fallen", () => {
     fly(f, near, 50, "true", 10, () => {});
     expect(covered(f, near)).toBe(true);
     expect(drawnFoe(f, finch)?.id).toBe(other.id);
-    // With nobody else in reach, it is picked all the same.
     leap(f, other, cellAt(6, 0), "ability");
     finch.range = 3;
     expect(drawnFoe(f, finch)?.id).toBe(near.id);
@@ -114,7 +106,6 @@ describe("nobody wastes a blow on the fallen", () => {
     finch.manaFull = 0;
     finch.target = near.id;
     fly(f, near, 50, "physical", 30, () => {});
-    // Physical damage meets armour: 50 against no armour covers 50 health.
     expect(covered(f, near)).toBe(true);
     const shot = only(steps(f, 1), "shot")[0];
     expect(shot?.target).toBe(other.id);

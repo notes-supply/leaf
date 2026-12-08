@@ -5,10 +5,8 @@ import { RATES } from "@sequoia-leaf/pulls";
 import { type Asked, nth, pityFaq } from "./pityfaq.ts";
 import { EVERGREEN, pc, percent } from "./pulls.ts";
 
-/** Each question with its answer as one paragraph, as the page shows them. */
 const shown = (asked: readonly Asked[]): [string, string][] => asked.map(({ q, a }) => [q, a.join(" ")]);
 
-// Every number below is read from `RATES`, as the page reads it: a change of the rates changes the words.
 const { chance, rampAfter, certainAt, headliner } = RATES.top;
 const fifty = `${pc(headliner)}/${pc(1 - headliner)}`;
 const ODDS: [string, string][] = [
@@ -29,7 +27,6 @@ const FIFTY: [string, string] = [
   "Will my top prize be GaztheCat?",
   `Each top prize on this banner has a ${percent(headliner)} chance to be GaztheCat. Players call this the ${fifty}. If you get a Treant instead, your next top prize here is sure to be GaztheCat.`,
 ];
-/** The always-open pool's questions, the last of them (`count`) as its count goes with the banners'. */
 const evergreen = (count: [string, string]): [string, string][] => [
   WHAT(`In ${EVERGREEN}, every top prize is a Treant figure.`),
   ...ODDS,
@@ -77,7 +74,6 @@ describe("the questions behind the ? beside the count", () => {
       "Will my top prize be GaztheCat?",
       "Yes, your next top prize on this banner is sure to be GaztheCat. That is because your last top prize was a Treant.",
     ]);
-    // Everything else is as before the 50/50 was lost.
     const before = shown(pityFaq({ name: "GaztheCat", banners: 4, owed: false }));
     expect(asked.toSpliced(3, 1)).toEqual(before.toSpliced(3, 1));
   });
@@ -95,7 +91,6 @@ describe("the questions behind the ? beside the count", () => {
         `No, ${EVERGREEN} keeps its own counter. All banners share a different counter.`,
       ]),
     );
-    // Owed or not, the always-open pool never names a headliner.
     expect(pityFaq({ name: null, banners: 1, owed: true })).toEqual(pityFaq({ name: null, banners: 1, owed: false }));
   });
 

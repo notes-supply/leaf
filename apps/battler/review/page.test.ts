@@ -4,7 +4,6 @@ import { join, resolve } from "node:path";
 
 const app = resolve(import.meta.dir, "..");
 
-/** A page as markup only: no comments, its stylesheets as the files they are, and no script. */
 function markup(file: string): string {
   const dir = join(app, file, "..");
   return readFileSync(join(app, file), "utf8")

@@ -1,10 +1,4 @@
 import { nameOf, portrait } from "@sequoia-leaf/figures/sprites.ts";
-/**
- * The interface round the table, built from the kit's pieces: the purse and the track along the
- * top, the traits the party has, the rack of items, and the stall along the bottom with the acorns,
- * the level and the buttons. It is drawn again from the run whenever something changes; nothing
- * here decides anything, it only shows and asks.
- */
 import { link } from "@sequoia-leaf/kit/card.ts";
 import { add, amount, el, icon, replay } from "@sequoia-leaf/kit/dom.ts";
 import { balance, watch } from "@sequoia-leaf/kit/purse.ts";
@@ -53,7 +47,6 @@ import { type TallyView, tallyView } from "./tally.ts";
 
 export { placeFoe };
 
-/** What the buttons ask for. The table only asks; whoever built it answers. */
 export interface Asks {
   rustle: () => void;
   hold: () => void;
@@ -62,12 +55,9 @@ export interface Asks {
   speed: (s: Speed) => void;
   skipFight: () => void;
   help: () => void;
-  /** A gear for the settings menu. */
   gear: () => HTMLElement;
   frontPage: () => void;
-  /** Opens the last fight's sheet again, or puts it away. */
   lastFight: () => void;
-  /** A trait has just switched on, or on harder. */
   traitOn: (trait: TraitId, step: number) => void;
 }
 
@@ -80,10 +70,8 @@ const currentRunId = (): string => `${S.slot}:${S.runs}`;
 
 const byId = (id: string): HTMLElement | null => document.getElementById(id);
 
-/** An amount of acorns in words, for a control's name. */
 const acornsSaid = (n: number): string => `${n} acorn${n === 1 ? "" : "s"}`;
 
-/** The bar in the stall's place during a fight: the tally, its tabs, the speeds and Skip. */
 function fightBar(a: Asks): HTMLElement {
   const speeds = el("div", "k-tabs", { id: "speeds", role: "tablist" });
   for (const s of [1, 2, 4] as const) {
@@ -110,11 +98,6 @@ function fightBar(a: Asks): HTMLElement {
   );
 }
 
-/**
- * The top bar's corner: the way out of a run, How to play and the gear. The way out says Leave at
- * every size, and goes to the front page, which keeps the run and has Back to town. It comes first,
- * so that where it is hidden (the front page, a run over) the other two stand where they always do.
- */
 function cornerOf(a: Asks): HTMLElement {
   const help = el(
     "button",
@@ -136,7 +119,6 @@ function cornerOf(a: Asks): HTMLElement {
   return el("div", "", { id: "corner" }, door, help, sound);
 }
 
-/** Builds everything round the table, once. */
 export function buildTable(a: Asks): void {
   asks = a;
   const hud = el("div", "", { id: "hud" });
@@ -187,16 +169,13 @@ export function buildTable(a: Asks): void {
     "div",
     "",
     { id: "plan" },
-    // In the order they are read, left to right, for Tab: the left column, the acorns over the cards, the right column.
     level,
     rustle,
     levelUp,
     acornsBtn,
-    // Five empty slots until there is a run: the panel has its height from the start, which the table is fitted above.
     el("div", "", { id: "stall" }, ...Array.from({ length: 5 }, emptySlot)),
     hold,
     setOut,
-    // What letting a carried figure go does, over the cards only: the level and the acorns stay in view.
     el("div", "k-over", { id: "sellhint" }),
   );
 
@@ -210,10 +189,8 @@ export function buildTable(a: Asks): void {
       "div",
       "",
       { id: "bottom" },
-      // The one polite live region: a refusal or a line of news is read out once.
       el("div", "", { id: "says", role: "status", "aria-atomic": "false" }),
       el("div", "", { id: "traits" }),
-      // At the top right on a wide window; on a phone, beside the traits over the stall (`raid.css`).
       el("div", "", { id: "rack" }),
       el("div", "k-panel", { id: "shop" }, plan, fightbar),
     ),
@@ -222,14 +199,12 @@ export function buildTable(a: Asks): void {
   renderPurse();
 }
 
-/** Leaf from the guild's ledger, and the Coins Leaf holds for the member (the kit's purse). */
 export function renderPurse(): void {
   const purse = byId("purse");
   if (!purse) return;
   purse.replaceChildren(amount("leaf", balance().leaf), amount("coin", balance().coins));
 }
 
-/** A line of news at the table: a refusal, in the rules' own words. Three at most, the oldest giving way. */
 export function toast(text: string, tone: "coral" | "gold" | "leaf" = "coral"): void {
   const says = byId("says");
   if (!says) return;
@@ -239,7 +214,6 @@ export function toast(text: string, tone: "coral" | "gold" | "leaf" = "coral"): 
   window.setTimeout(() => lineGone(line), 2200);
 }
 
-/** Low health, shown in coral: a quarter of what the run starts with, or less (5 of the raid's 20, 25 of versus's 100). */
 const low = (run: RunView, n: number): boolean => n * 4 <= mostResolve(run.versus);
 
 function renderResolve(run: RunView): void {
@@ -256,13 +230,11 @@ function renderResolve(run: RunView): void {
   if (was !== undefined && was !== next) replay(node, "k-bump");
 }
 
-/** The strip's chips, one for each trait, kept from one drawing to the next so the pointer on one is not lost. */
 const chips = new Map<TraitId, HTMLButtonElement>();
 function chipFor(trait: TraitId): HTMLButtonElement {
   let chip = chips.get(trait);
   if (!chip) {
     chip = el("button", "k-chip trait", { type: "button", "data-trait": trait, "aria-pressed": "false" });
-    // Its card goes to its side, so the rest of the strip stays in view.
     link(chip, traitRef(trait), { side: true });
     chips.set(trait, chip);
   }
@@ -274,7 +246,6 @@ function renderTraits(run: RunView): void {
   if (!box) return;
   const states = traitsNow(run);
   const key = traitsDrawn(run, states);
-  // A step that has gone up since the last look is an event: the chip lights and the figures answer.
   const ups = traitSteps.look(run, S.runs);
   if (S.screen.at === "plan") {
     for (const up of ups) asks?.traitOn(up.trait, up.step);
@@ -290,24 +261,20 @@ function renderTraits(run: RunView): void {
     const chip = chipFor(state.trait);
     chip.classList.toggle("lit", state.step > 0);
     chip.classList.toggle("top", shown.steps.length > 0 && state.step >= shown.steps.length);
-    // On a phone the chip shows no name: it is said all the same.
     chip.setAttribute("aria-label", `${spec.name} ${countWords(shown)}`);
     chip.replaceChildren(
       pic(traitIcon(state.trait)),
       el("b", "", { text: countWords(shown) }),
       el("span", "name", { text: spec.name }),
     );
-    // Moved only when out of place: a chip under the pointer stays where it is.
     if (box.children[i] !== chip) box.insertBefore(chip, box.children[i] ?? null);
     if (lit.includes(state.trait)) replay(chip, "woke");
   });
   paintLight();
 }
 
-/** A place on the stall with nothing in it: a hollow the size of a card. */
 const emptySlot = (): HTMLElement => el("div", "k-slot offer gone");
 
-/** A figure's traits on its card, one to a line: the sign, and its name where the card has room (raid.css). */
 const traitLines = (run: RunView, kind: FigureId): HTMLElement =>
   el(
     "div",
@@ -318,14 +285,9 @@ const traitLines = (run: RunView, kind: FigureId): HTMLElement =>
     ),
   );
 
-/**
- * The stall: cards of one size whatever they hold (raid.css), an offer bought leaving a hollow of the
- * same size, so that the panel under the table never changes size and the table above it never moves.
- */
 function renderStall(run: RunView): void {
   const stall = byId("stall");
   if (!stall) return;
-  // During a fight #plan is visibility:hidden; keep existing offers holding its height and rebuild when planning resumes.
   if (S.screen.at === "fight" && stall.childElementCount > 0) return;
   const key = stallDrawn(run);
   const cat = catalogOf(run);
@@ -367,7 +329,6 @@ function renderStall(run: RunView): void {
         el("span", `k-cur cost${price < spec.tier ? " cut" : ""}`, {}, icon("acorn-sm"), String(price)),
       ),
     );
-    // Tapping an offer buys it; a finger kept on it asks what it is.
     link(card, figureRef(kind), { acts: true });
     stall.append(card);
   });
@@ -437,10 +398,6 @@ function renderPurseSide(run: RunView): void {
   renderLevelBox(level, run, shown.level, shown.xp);
 }
 
-/**
- * Fills a button again only when what it says has changed: with a mouse, a press on a button whose
- * insides are replaced before it is let go makes no click.
- */
 function face(node: HTMLElement, says: string, ...kids: Node[]): void {
   if (node.dataset.says === says) return;
   node.dataset.says = says;
@@ -477,7 +434,6 @@ function renderFightBar(run: RunView): void {
   }
 }
 
-/** Draws the interface again from the run. */
 export function renderTable(): void {
   document.body.dataset.mode = S.screen.at;
   const run = S.run;
@@ -487,15 +443,12 @@ export function renderTable(): void {
   if (!run) return;
   const picking = picksOf(run).length > 0 && S.screen.at === "plan";
   document.body.dataset.picking = picking ? "yes" : "no";
-  // While a pick waits, the stall can do nothing: the keyboard passes it by too.
   const plan = byId("plan");
   if (plan) plan.inert = picking;
   const last = byId("lastfight");
-  // Off rather than gone: its room in the bar is held, so the health and the corner never slide.
   if (last) last.toggleAttribute("data-off", S.screen.at !== "plan" || run.last === null || picksOf(run).length > 0);
   const inFight = S.screen.at === "fight";
   if (inFight && !uiMemo.wasFight) {
-    // Let the data-mode="fight" transition paint before populating the 16 tally rows during run-in.
     talliedAt = V.t - 0.15;
     uiMemo.stream.reset();
     panelTally?.clear();
@@ -531,7 +484,6 @@ export function forgetTable(): void {
   forgetRackPlace();
   forgetTrack();
 }
-/** Clears board-local highlight and trait-step state when scouting another seat. */
 export function forgetScout(): void {
   forgetLight();
   traitSteps.forget();

@@ -1,15 +1,5 @@
 import { chance, mix } from "@sequoia-leaf/core";
 
-/**
- * The fight itself: two parties sit down, and a clock of small steps runs until one side is gone.
- * Everything is decided by the two parties and a seed. `openFight` seats everyone and switches the
- * traits on; `stepFight` moves the clock one step and gives back what happened in it, for a screen;
- * `runFight` goes straight to the end, for the bot and for "skip".
- *
- * A step, in order: things in flight land; once a second burns, regrowth, mana by the second and
- * dusk tick; then every figure still up has its turn (uses its ability if its mana is full and it is
- * worth using, else attacks whoever it is after if they are in reach, else walks a hex toward them).
- */
 import { catalogOf } from "../content/catalog.ts";
 import { specOf, starScale } from "../content/figures.ts";
 import { FIGHT, levelBoost } from "../content/rooms.ts";
@@ -51,9 +41,6 @@ import type {
   Unit,
 } from "./types.ts";
 
-// ---------- sitting down ----------
-
-/** Puts one of a party's figures on its hex, with its stars, its level, and its items and what touches it as it sits down (`growing`) counted in. */
 function seat(f: Fight, side: Side, p: Placed, party: Party, grows: (p: Placed) => Stats): Unit {
   const spec = specOf(f.cat, p.kind);
   const might = party.might / 100;
@@ -63,7 +50,6 @@ function seat(f: Fight, side: Side, p: Placed, party: Party, grows: (p: Placed) 
     side,
     kind: p.kind,
     stars: p.stars,
-    // Its seat, or (should a rule have closed it) the nearest free hex.
     cell: freeNear(f, seatCell(side, p.seat), 8),
     seat: p.seat,
     summoned: false,
@@ -81,11 +67,6 @@ function seat(f: Fight, side: Side, p: Placed, party: Party, grows: (p: Placed) 
   return u;
 }
 
-/**
- * Seats both parties and switches everything on, by the catalogue of the setup's era and the fight's
- * own hooks (a test may hand it made-up ones). What happened is in `opening`; the clock has not
- * started.
- */
 export function openFight(setup: FightSetup, cat = catalogOf(setup), hooks: Tables = HOOKS): Fight {
   const [ours, theirs] = setup.sides;
   const seed = setup.seed >>> 0;
@@ -107,7 +88,6 @@ export function openFight(setup: FightSetup, cat = catalogOf(setup), hooks: Tabl
     traits: [traitSteps(cat, ours), traitSteps(cat, theirs)],
     dusk: 0,
     falls: 0,
-    // Its room's rules, bound with those its era's every fight is fought under (`Catalog.fight`).
     wilds: bind(wildsOf(setup), cat.fight),
     out: opening,
     pending: [],
@@ -117,7 +97,6 @@ export function openFight(setup: FightSetup, cat = catalogOf(setup), hooks: Tabl
     burning: burnOf(cat),
     hooks: unarmed(hooks),
   };
-  // Seated turn and turn about, starting with a side the seed picks, so neither always moves first.
   const first: Side = (seed & 1) === 0 ? 0 : 1;
   const order: readonly Side[] = [first, otherSide(first)];
   const lists = [ours, theirs].map((party) => party.figures.toSorted((a, b) => a.seat - b.seat));
@@ -141,33 +120,18 @@ export function openFight(setup: FightSetup, cat = catalogOf(setup), hooks: Tabl
   return f;
 }
 
-// ---------- the clock ----------
-
-/** Attacks a second, with everything timed counted in. */
 export function speedNow(f: Fight, u: Unit): number {
   const more = u.quick * u.quicken + (u.hasteUntil > f.tick ? u.hasteBy : 0);
   return u.speed * (1 + more / 100) * (1 - slowNow(f, u) / 100);
 }
 
-/**
- * What an attack takes with it from the moment it is made: how hard its maker hit then, and how
- * likely it was to land hard. A shot in the air is not made stronger, or weaker, by what happens to
- * its maker before it arrives, and it still arrives if its maker has fallen.
- */
 interface Blow {
   readonly attack: number;
   readonly crit: number;
-  /** What kind of damage it is: physical, but for an ace of diamonds, which meets no armour. */
   readonly kind: DamageKind;
 }
 const blowOf = (u: Unit): Blow => ({ attack: u.attack, crit: u.crit, kind: "physical" });
 
-/**
- * An attack arrives, as strong as it was made (`blow`). Whether it slips and whether it lands hard
- * are rolled as it arrives, in that order, so a fight draws its chances in the order it always has;
- * the odds of landing hard are its maker's when it was made.
- */
-/** Lands one hit of an attack, and all that rides on it: what it dealt, 0 for one that did not land (slipped, blocked, hidden), which then does nothing more. */
 function land(f: Fight, u: Unit, t: Unit, upClose: boolean, blow: Blow): number {
   if (!targetable(f, t)) return 0;
   if (t.slip > 0 && chance(f) * 100 < t.slip) {
@@ -177,7 +141,6 @@ function land(f: Fight, u: Unit, t: Unit, upClose: boolean, blow: Blow): number 
   let amount = blow.attack;
   let hard = false;
   if (u.sneakHits > 0) {
-    // A Sneak's first hits land hard, unless what they land on cannot be hit hard.
     u.sneakHits--;
     if (!t.noHard) {
       hard = true;
@@ -188,7 +151,6 @@ function land(f: Fight, u: Unit, t: Unit, upClose: boolean, blow: Blow): number 
     amount *= 1 + FIGHT.hard / 100;
   }
   if (u.focusBy > 0) {
-    // A Slinger's aim builds while it keeps to one target.
     if (u.focusOn !== t.id) {
       u.focusOn = t.id;
       u.focus = 0;
@@ -217,7 +179,6 @@ function strike(f: Fight, u: Unit, t: Unit): void {
   gainMana(u, FIGHT.manaAttack + u.manaMore);
   const hits = 1 + whenAttacks(f, u);
   const blow = blowOf(u);
-  // An ace goes to whoever its suit picks, a card for each hit, landing as an attack (`dealCard`); with nobody to pick it is a plain attack.
   const card = (o: Unit, attack: number, kind: DamageKind): number => land(f, u, o, false, { ...blow, attack, kind });
   if (u.deals === "aces" && dealCard(f, u, blow.attack, hits, card)) {
     if (u.quicken > 0 && u.quick < u.quickMost) u.quick++;
@@ -227,7 +188,6 @@ function strike(f: Fight, u: Unit, t: Unit): void {
     emit(f, { t: "swing", id: u.id, target: t.id });
     for (let n = 0; n < hits; n++) land(f, u, t, true, blowOf(u));
   } else {
-    // Thrown now, with the strength it has now, however long it is in the air.
     const ticks = flight(u.cell, t.cell);
     for (let n = 0; n < hits; n++) {
       const wait = ticks + n * 2;
@@ -238,10 +198,6 @@ function strike(f: Fight, u: Unit, t: Unit): void {
   if (u.quicken > 0 && u.quick < u.quickMost) u.quick++;
 }
 
-/**
- * Who a figure goes for: whoever is making it, then whoever it is already on if they are still in
- * reach and not already done for (`onTarget`), then the enemy it would pick anew (`drawnFoe`).
- */
 function choose(f: Fight, u: Unit): Unit | undefined {
   if (u.tauntUntil > f.tick) {
     const by = f.units[u.tauntBy];
@@ -250,13 +206,6 @@ function choose(f: Fight, u: Unit): Unit | undefined {
   return onTarget(f, u) ?? drawnFoe(f, u);
 }
 
-/**
- * Takes a step toward a hex it can attack from. It makes for whoever it is after, if there is a way;
- * else whoever it was on its way to already; else whoever else it can get at, in the order it would
- * pick them, so that it neither queues behind one it cannot get at nor turns about between two.
- * If that one is in its reach already (it was made to go for somebody out of the way), it takes no
- * step and gives them back to be attacked.
- */
 function walk(f: Fight, u: Unit, t: Unit): Unit | undefined {
   if (u.rooted) return undefined;
   const range = attackReach(f, u);
@@ -272,7 +221,6 @@ function walk(f: Fight, u: Unit, t: Unit): Unit | undefined {
     if (o !== t) u.target = o.id;
     break;
   }
-  // With no way to anybody it closes up on the one it is after, and then stands.
   for (let reach = range + 1; step < 0 && reach < distance(u.cell, t.cell); reach++) step = way(t, reach);
   if (step < 0) {
     u.busyUntil = f.tick + 3;
@@ -291,7 +239,6 @@ function walk(f: Fight, u: Unit, t: Unit): Unit | undefined {
 function off(f: Fight, u: Unit, status: StatusId): void {
   emit(f, { t: "status", id: u.id, status, on: false, ticks: 0, amount: 0, by: -1 });
 }
-/** Statuses that run out at this step say so. */
 function expire(f: Fight, u: Unit): void {
   const now = f.tick;
   if (u.stunUntil === now) off(f, u, "stun");
@@ -304,7 +251,6 @@ function expire(f: Fight, u: Unit): void {
   if (u.hiddenUntil === now) off(f, u, "hidden");
   if (wallEnds(f, u)) off(f, u, "firewall");
 }
-/** Timed changes to a figure's numbers that end at this step end, up or down: the pickaxe's armour comes back. */
 function restore(f: Fight, u: Unit): void {
   if (u.sunderedUntil !== f.tick) return;
   u.armour += u.sundered;
@@ -314,7 +260,6 @@ function restore(f: Fight, u: Unit): void {
 
 function act(f: Fight, u: Unit): void {
   const now = f.tick;
-  // Hidden or stunned: nothing until it ends.
   if (!targetable(f, u) || u.stunUntil > now) return;
   if (u.cool > 0) u.cool -= 1;
   if (u.busyUntil > now) return;
@@ -332,10 +277,8 @@ function act(f: Fight, u: Unit): void {
   if (at && u.cool <= 0 && u.attack > 0) strike(f, u, at);
 }
 
-/** Once a second: burns bite, the regrowing regrow, mana comes by the second, `second` is asked, and after dusk everyone hurts. */
 function everySecond(f: Fight): void {
   const second = f.tick / HZ;
-  // Healing and shields wane, and damage rises, from this second on (`wanes`): said once, as it comes.
   const { wanes, wane, rises, risesMost } = f.wilds;
   if (second === wanes && (wane > 0 || rises > 0)) emit(f, { t: "wane", by: wane, rises, most: risesMost });
   for (const u of f.units) {
@@ -373,7 +316,6 @@ function judge(f: Fight): void {
 
 function advance(f: Fight): void {
   f.tick++;
-  // What runs out at this step runs out before anything else happens in it, whoever is up.
   for (const u of f.units) restore(f, u);
   if (f.pending.length > 0) {
     const due: Pending[] = [];
@@ -391,7 +333,6 @@ function advance(f: Fight): void {
   judge(f);
 }
 
-/** Moves the clock one step and gives back what happened in it, in order. Nothing, once the fight is over. */
 export function stepFight(f: Fight): FightEvent[] {
   if (f.over) return [];
   const out: FightEvent[] = [];
@@ -400,7 +341,6 @@ export function stepFight(f: Fight): FightEvent[] {
   return out;
 }
 
-/** How a fight stands, or ended: who is up, and what everyone did. */
 export function summarise(f: Fight): FightSummary {
   return {
     result: f.result ?? "draw",
@@ -425,7 +365,6 @@ export function summarise(f: Fight): FightSummary {
   };
 }
 
-/** Runs a fight on to its end without keeping what happened on the way. */
 export function runFight(f: Fight): FightSummary {
   const scratch: FightEvent[] = [];
   f.out = scratch;
@@ -437,10 +376,8 @@ export function runFight(f: Fight): FightSummary {
   return summarise(f);
 }
 
-/** A whole fight from its setup, in one call. */
 export const resolveFight = (setup: FightSetup): FightSummary => runFight(openFight(setup));
 
-/** A whole fight from its setup, with everything that happened: the opening, then one list for each step. */
 export function recordFight(setup: FightSetup): {
   opening: FightEvent[];
   steps: FightEvent[][];

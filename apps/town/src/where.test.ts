@@ -23,7 +23,6 @@ const room = (...names: string[]): InRoom[] => [
   { id: ME, name: "Tester", rank: "Strategist" },
   ...names.map((n) => ({ id: n, name: n, rank: null })),
 ];
-/** Somebody on Leaf's list as in the game: there since `NOW`, doing something then, in a live room in town or at a camp, unless said. */
 const here = (id: string, at: Place, o: Partial<Here> = {}): Here => ({
   id,
   name: id,
@@ -35,16 +34,13 @@ const here = (id: string, at: Place, o: Partial<Here> = {}): Here => ({
   acted: NOW,
   ...o,
 });
-/** Somebody on Leaf's list as gone, who left at `seen`. */
 const left = (id: string, at: Place, seen: number): Gone => ({ id, name: id, rank: null, at, camp: null, seen });
-/** Somebody on Leaf's list at `owner`'s camp. */
 const camping = (id: string, owner: string | null): Here => ({
   ...here(id, "camp"),
   camp: owner === null ? null : { id: owner, name: owner },
 });
 const all = (o: Partial<Parameters<typeof whereabouts>[0]>): ReadonlyMap<string, Where> =>
   whereabouts({ me: ME, room: null, present: [], resting: [], gone: [], ...o });
-/** Each record as "id: where", with "live", "gone" and when for those gone. */
 const said = (m: ReadonlyMap<string, Where>): string[] =>
   [...m.values()].map(
     (w) =>
@@ -61,7 +57,6 @@ describe("where everybody is", () => {
     });
     expect(said(m)).toEqual([
       "Ash: town live",
-      // In the room, and at the Works by Leaf's list: at the Works, as every other page reads them.
       "Birch: works",
       "Quill: works",
       "Oak: camp gone 1 min not staying",
@@ -70,7 +65,6 @@ describe("where everybody is", () => {
   });
 
   test("somebody Leaf lists in town who is not in the room with the page is in town, and never gone", () => {
-    // Another of the town's rooms has one; only their page says the other is there.
     const m = all({ room: room(), present: [here("Glac", "town"), here("Kira", "town", { live: false })] });
     expect(said(m)).toEqual(["Glac: town", "Kira: town"]);
     expect([...m.values()].map((w) => w.state)).toEqual(["listed", "listed"]);
@@ -79,7 +73,6 @@ describe("where everybody is", () => {
   test("a player whose page says the town with no live room, for over a minute or for hours, is never one who has just left", () => {
     for (const ago of [MIN + 1, 5 * MIN, 3 * HOUR]) {
       const kira = here("Kira", "town", { live: false, since: NOW - ago, acted: null });
-      // Whether the page is in the town's room or not, and whoever else is.
       for (const inRoom of [room(), room("Birch"), null]) {
         const w = all({ room: inRoom, present: [kira] }).get("Kira");
         expect(w?.state).toBe("listed");
@@ -94,7 +87,6 @@ describe("where everybody is", () => {
       present: [here("Quill", "works", { since: NOW - 3 * HOUR, acted: NOW - 2 * HOUR })],
       resting: [left("Fern", "town", NOW - 30_000)],
     });
-    // Quill, at the Works for hours and away, is at the Works: the list says so, and it is Leaf's to say otherwise.
     expect(said(m)).toEqual(["Quill: works", "Fern: town gone 0.5 min"]);
   });
 
@@ -104,11 +96,6 @@ describe("where everybody is", () => {
   });
 });
 
-/**
- * Every pairing of the two things Leaf says of somebody: in the room with the member or not, and on
- * Leaf's list as here in town with a live room, here in town by their page alone, here elsewhere,
- * gone, or not at all.
- */
 describe("every pairing of the room and Leaf's list has one reading, each part of it something Leaf said", () => {
   const SINCE = NOW - 20 * MIN;
   const LEFT = NOW - 7 * MIN;
@@ -165,10 +152,8 @@ describe("every pairing of the room and Leaf's list has one reading, each part o
   });
 });
 
-/** X in town, as a Leaf from before it said since when or whether live lists them. */
 const older = (o: Partial<Here>): Here => here("X", "town", { live: null, since: null, ...o });
 
-/** X, who is in the game, from the room and Leaf's lists. */
 const one = (o: Partial<Parameters<typeof whereabouts>[0]>): Extract<Where, { state: "live" | "listed" }> => {
   const w = all(o).get("X");
   if (w === undefined || !inGame(w)) throw new Error("X is not in the game");
@@ -184,7 +169,6 @@ describe("for how long somebody has been away", () => {
       5 * MIN,
       3 * HOUR,
     ]);
-    // At a game, whose page tells Leaf what they do, the same.
     expect(awayFor(one({ present: [here("X", "works", { acted: NOW - 20 * MIN })] }), NOW)).toBe(20 * MIN);
   });
 
@@ -278,7 +262,6 @@ describe("the town's figures, from where everybody is", () => {
       ],
     });
     const s = standing(m, 12);
-    // Birch, at the Works by Leaf's list, is at the Works, though the room has a figure of theirs.
     expect(s.map((w) => `${w.id}@${w.at}`).slice(0, 3)).toEqual(["Birch@works", "Grim@grove", "n00@table"]);
     expect(s.length).toBe(12);
   });
@@ -286,7 +269,6 @@ describe("the town's figures, from where everybody is", () => {
   test("dozing or leaving: gone by Leaf's word, not from a camp, newest first, staying as Leaf last said", () => {
     const m = all({
       room: room(),
-      // In town by Leaf's list, in the room or not, Glac and Kira are nobody's to draw dozing.
       present: [here("Glac", "town"), here("Kira", "town", { live: false, since: NOW - 3 * HOUR, acted: null })],
       resting: [left("Fern", "town", NOW - 180 * MIN), left("Moss", "table", NOW - 3 * MIN)],
       gone: [left("Oak", "camp", NOW - MIN), left("Wren", "grove", NOW - 4 * MIN)],

@@ -1,14 +1,3 @@
-/**
- * Opens the built pages in headless Chromium while their styles or script are not there, as while
- * Leaf is updating, and checks the guard (`src/guard.ts`) does what it says:
- * `bun packages/kit/review/deploy.ts [<built-pages>]`. Without a folder it builds the pages first
- * (`tools/build-pages.ts`), under `TMPDIR`.
- *
- * Each case serves one page from a server of its own, one of whose files answers 404 for its first
- * asks or for all of them, and reads after a while how many times the page loaded, what it says,
- * whether its styles hold, and what it reported. One case answers that 404 as Leaf did before
- * (kept a year), to show the guard's second ask past the cache replaces it.
- */
 import { mkdtempSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -30,11 +19,8 @@ if (given === undefined) {
 interface Case {
   readonly name: string;
   readonly page: string;
-  /** Which of the page's own files fails: its styles or its script. */
   readonly missing: "css" | "js";
-  /** How many asks for it fail, from the first. */
   readonly fails: number;
-  /** Whether the 404 is kept a year, as Leaf answered it before. */
   readonly kept?: boolean;
   readonly expect: { readonly loads: number; readonly updating: boolean; readonly reports: number };
 }
@@ -88,7 +74,6 @@ const CASES: Case[] = [
   },
 ];
 
-/** A server for one case: the built pages, one file failing, Leaf's API answering nothing but reports. */
 function serve(c: Case) {
   const seen = { loads: 0, asks: 0, reports: [] as unknown[] };
   const server = Bun.serve({
@@ -137,7 +122,6 @@ process.on("exit", () => {
   if (process.argv[2] === undefined) rmSync(site, { recursive: true, force: true });
 });
 
-/** What `key` of `x` is, when `x` is an object. */
 const field = (x: unknown, key: string): unknown =>
   typeof x === "object" && x !== null ? Reflect.get(x, key) : undefined;
 
@@ -154,7 +138,6 @@ async function tab(tries = 80): Promise<string> {
   }
 }
 
-/** A tab of its own for each case; with a server of its own, on a port of its own, no case shares another's storage or cache. */
 async function open(): Promise<{ send: (method: string, params?: object) => Promise<unknown>; close: () => void }> {
   const ws = new WebSocket(await tab());
   await new Promise((r) => ws.addEventListener("open", r, { once: true }));
@@ -180,7 +163,6 @@ const READ = `(() => ({
   hidden: getComputedStyle(document.documentElement).visibility === "hidden",
 }))()`;
 
-/** Runs one case in a tab of its own: whether it did as it should. */
 async function check(c: Case): Promise<boolean> {
   const { server, seen } = serve(c);
   const { send, close } = await open();

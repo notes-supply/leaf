@@ -1,13 +1,3 @@
-/**
- * What the town's things say about themselves, in the kit's one card (`card.ts`):
- *
- * - `thing:<id>` a thing for a camp (in the market, the tray, set out in the camp, a present, a
- *   trophy): its picture, name and kind, what it does when touched, how many the member has, and
- *   where it comes from (a stall and its price, a present, or what earns it);
- * - `stall:<id>` a market stall: who keeps it and what it sells.
- *
- * People keep the card they have (`hud.ts`).
- */
 import { type Description, type Entry, link, register, type Stat } from "@sequoia-leaf/kit/card.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { coinsText, whole } from "@sequoia-leaf/kit/say.ts";
@@ -23,15 +13,12 @@ import { mine } from "./leaf.ts";
 export const thingRef = (id: string): string => `thing:${id}`;
 export const stallRef = (id: string): string => `stall:${id}`;
 
-/** What is said of a trophy not yet won, before what wins it. */
 export const TO_WIN = "Not won yet.";
 
-/** A thing's picture for its card: a trophy's small carving, anything else as it stands. */
 function pictureFor(art: CampArt, id: string): HTMLCanvasElement | null {
   return art.small[id] ?? pictureOf(art, id, 0, 0)?.c ?? null;
 }
 
-/** Where a camp thing comes from: the stalls that sell it, or how it is had. */
 function whereFrom(id: string): { rows: Entry[]; words: string } {
   const thing = thingOf(id);
   const stalls = STALLS.flatMap((s) => {
@@ -87,13 +74,11 @@ function stallDesc(id: string): Description | null {
   };
 }
 
-/** Says what the town's things are. */
 export function registerCards(art: CampArt): void {
   register("thing", (id) => thingDesc(art, id));
   register("stall", (id) => stallDesc(id));
 }
 
-/** A thing's name in a row, as a link to its card. */
 export function named(text: string, ref: string, cls = ""): HTMLElement {
   const name = el("span", `k-pix${cls ? ` ${cls}` : ""}`, { text });
   link(name, ref);

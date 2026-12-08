@@ -1,16 +1,3 @@
-/**
- * Traits: what a figure is (its kin) and what it does (its calling). A trait switches on when a
- * party fields enough *different* figures that carry it, and switches on harder at each further
- * step. Words and numbers only; what they do in a fight is in `fight/`, and what the gnomes find
- * is in `run.ts`.
- *
- * The traits here are those the base release brought (`releases/base.ts`); later releases bring
- * more and change these in their patches (`releases/`). A trait is read from a catalogue
- * (`catalog.ts`), as its era has it.
- *
- * In the sentences, `{name}` is filled from the trait's numbers for the step in question. Each step
- * is said twice: `text` in the guild's voice, for the almanac, and `short` for a card on the table.
- */
 import type { Catalog } from "./catalog.ts";
 import { opened } from "./patch.ts";
 import { FIGHT } from "./rooms.ts";
@@ -32,34 +19,23 @@ export const KINS = [
 export type KinId = (typeof KINS)[number];
 export const CALLINGS = ["bulwark", "fang", "slinger", "sage", "mender", "sneak", "chorus"] as const;
 export type CallingId = (typeof CALLINGS)[number];
-/** A trait of one figure's own. */
 export const OWN_TRAITS = ["greg", "rooted", "stowaway", "crafter"] as const;
 export type OwnTraitId = (typeof OWN_TRAITS)[number];
 export type TraitId = KinId | CallingId | OwnTraitId;
 export const TRAIT_IDS: readonly TraitId[] = [...KINS, ...CALLINGS, ...OWN_TRAITS];
 
-/**
- * A name with "a" or "an" before it, as it is said: "a Crab", "an Ember", and an initialism by its
- * first letter's sound, "an LHZ".
- */
 export const withA = (name: string): string => `${/^([AEIOU]|[FHLMNRSX][A-Z]+\b)/.test(name) ? "an" : "a"} ${name}`;
 
 export interface TraitSpec {
   readonly name: string;
   readonly sort: "kin" | "calling" | "own";
-  /** How many different figures it takes to reach each step. */
   readonly steps: readonly number[];
-  /** The trait in a line, whatever the step. */
   readonly gist: string;
-  /** What each step does, one sentence a step. */
   readonly text: readonly string[];
-  /** The same in a few words for a card, one fragment a step. */
   readonly short: readonly string[];
-  /** The numbers behind the sentences: one entry a step for each. */
   readonly n: Readonly<Record<string, readonly number[]>>;
 }
 
-/** The traits the base release brought, as it brought them: read only by its patch (`releases/base.ts`). */
 export const BASE_TRAITS: Readonly<Partial<Record<TraitId, TraitSpec>>> = {
   ember: {
     name: "Ember",
@@ -187,7 +163,6 @@ export const BASE_TRAITS: Readonly<Partial<Record<TraitId, TraitSpec>>> = {
       "+{attack}% attack, +{crit}% crit chance.",
       "+{attack}% attack, +{crit}% crit chance.",
     ],
-    // How much more a crit does is the fight's own number.
     n: { attack: [12, 25, 45], crit: [10, 15, 30], hard: [FIGHT.hard, FIGHT.hard, FIGHT.hard] },
   },
   slinger: {
@@ -251,67 +226,44 @@ export const BASE_TRAITS: Readonly<Partial<Record<TraitId, TraitSpec>>> = {
   },
 };
 
-/** A trait as a catalogue has it. */
 export const traitIn = (cat: Catalog, id: TraitId): TraitSpec => opened(cat.traits, id, cat.era);
 
-/** The step a trait is on for a number of different figures: 0 for not switched on, and for a trait the catalogue does not have. */
 export function stepFor(cat: Catalog, id: TraitId, count: number): number {
   let step = 0;
   for (const need of count > 0 ? (cat.traits[id]?.steps ?? []) : []) if (count >= need) step++;
   return step;
 }
-/** The top step a trait has; 0 for one the catalogue does not have. */
 export const topStep = (cat: Catalog, id: TraitId): number => cat.traits[id]?.steps.length ?? 0;
-/** One of a trait's numbers at a step (1 is the first step); 0 when the trait is off. */
 export const stepValue = (list: readonly number[], step: number): number => (step > 0 ? (list[step - 1] ?? 0) : 0);
-/** One of a trait's named numbers at a step; 0 when the trait is off, not in the catalogue, or has no such number. */
 export const traitNumber = (cat: Catalog, id: TraitId, name: string, step: number): number =>
   step > 0 ? stepValue(cat.traits[id]?.n[name] ?? [], step) : 0;
-/** Fills the `{name}` gaps in a sentence. */
 export const fill = (text: string, values: Readonly<Record<string, number | string>>): string =>
   text.replaceAll(/\{(\w+)\}/g, (whole: string, key: string) => {
     const v = values[key];
     return v === undefined ? whole : String(v);
   });
-/** One of a trait's sentences for a step, filled with that step's numbers. */
 function stepWords(spec: TraitSpec, step: number, words: readonly string[]): string {
   const at = Math.min(Math.max(step, 1), spec.steps.length);
   const values: Record<string, number> = {};
   for (const [key, list] of Object.entries(spec.n)) values[key] = list[at - 1] ?? 0;
   return fill(words[at - 1] ?? "", values);
 }
-/** What a trait does at a step, in a sentence. */
 export function traitText(cat: Catalog, id: TraitId, step: number): string {
   const spec = traitIn(cat, id);
   return stepWords(spec, step, spec.text);
 }
-/** What a trait does at a step, in a few words for a card. */
 export function traitShort(cat: Catalog, id: TraitId, step: number): string {
   const spec = traitIn(cat, id);
   return stepWords(spec, step, spec.short);
 }
-/**
- * How much a calling draws: enemies pick their target as if a figure of it stood this many hexes
- * nearer (fewer, for a negative number). A figure's draw is the sum over what it carries and holds.
- */
 export const CALLING_DRAW: Readonly<Partial<Record<CallingId, number>>> = { bulwark: 1, sneak: -1 };
 export const isTraitId = (v: unknown): v is TraitId => TRAIT_IDS.some((id) => id === v);
-/**
- * Traits a table, sitting or fight row may have kept from before a rename, by their old id: what
- * each is now, the name it had, and the name it was given. Groot became Graid (27 November 2026),
- * since in the guild Groot is the Nest of the Grootslangs and a graid is any guild raid. A reader
- * passes a kept id through `renamedTrait` before `isTraitId`, and a kept sparring partner's title
- * through `renamedTitle`.
- */
 const RENAMED: Readonly<Record<string, { now: TraitId; was: string; is: string }>> = {
   groot: { now: "graid", was: "Groot", is: "Graid" },
 };
-/** A kept trait id as it is now (`RENAMED`); anything else as it is, for the reader to judge. */
 export const renamedTrait = (v: unknown): unknown =>
   typeof v === "string" && Object.hasOwn(RENAMED, v) ? (RENAMED[v]?.now ?? v) : v;
-/** A kept list of trait ids, each as it is now (`renamedTrait`); anything not a list as it is. */
 export const renamedTraits = (v: unknown): unknown => (Array.isArray(v) ? v.map(renamedTrait) : v);
-/** A sparring partner's title (`spar.ts`, "brought Moss Sages") kept under a trait's old name, as it reads now. */
 export function renamedTitle(title: string): string {
   for (const { was, is } of Object.values(RENAMED))
     if (title.startsWith(`brought ${was} `)) return `brought ${is} ${title.slice(`brought ${was} `.length)}`;
@@ -319,5 +271,4 @@ export function renamedTitle(title: string): string {
 }
 export const isKin = (v: TraitId): v is KinId => KINS.some((id) => id === v);
 export const isCalling = (v: TraitId): v is CallingId => CALLINGS.some((id) => id === v);
-/** What carrying a trait adds to a figure's draw: a calling's own, else 0. */
 export const traitDraw = (id: TraitId): number => (isCalling(id) ? (CALLING_DRAW[id] ?? 0) : 0);

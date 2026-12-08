@@ -47,7 +47,6 @@ describe("the board", () => {
     for (let a = 0; a < CELLS; a++) for (const b of neighbours(a)) expect(neighbours(b)).toContain(a);
   });
   test("odd rows sit half a hex to the right", () => {
-    // (3,4) is on an even row: above it are columns 2 and 3. (3,3) is on an odd row: above it are 3 and 4.
     expect(touching(cellAt(3, 4), cellAt(2, 3))).toBe(true);
     expect(touching(cellAt(3, 4), cellAt(3, 3))).toBe(true);
     expect(touching(cellAt(3, 4), cellAt(4, 3))).toBe(false);
@@ -119,7 +118,6 @@ describe("shapes", () => {
   test("a line runs straight from one hex through another and on", () => {
     const path = line(cellAt(0, 2), cellAt(2, 2), 5);
     expect(path).toEqual([cellAt(1, 2), cellAt(2, 2), cellAt(3, 2), cellAt(4, 2), cellAt(5, 2)]);
-    // Each hex is one further than the last, and each touches the one before.
     const slant = line(cellAt(3, 7), cellAt(3, 5), 6);
     slant.forEach((c, i) => {
       expect(distance(cellAt(3, 7), c)).toBe(i + 1);
@@ -138,12 +136,10 @@ describe("shapes", () => {
     expect(cells).toContain(toward);
     for (const c of cells) {
       expect(distance(from, c)).toBeLessThanOrEqual(2);
-      // Nothing in it is behind or beside where it starts.
       expect(rowOf(c)).toBeLessThan(5);
     }
     expect(cells.filter((c) => distance(from, c) === 1).length).toBeLessThanOrEqual(2);
     expect(cells.filter((c) => distance(from, c) === 2).length).toBeGreaterThanOrEqual(2);
-    // Along a row it is exactly one hex, then three.
     const flat = cone(cellAt(2, 4), cellAt(3, 4), 2);
     expect(flat.filter((c) => distance(cellAt(2, 4), c) === 1)).toEqual([cellAt(3, 4)]);
     expect(flat.filter((c) => distance(cellAt(2, 4), c) === 2).length).toBe(3);
@@ -161,7 +157,6 @@ describe("finding a way", () => {
   });
   test("stops short by its reach", () => {
     const board = free();
-    // Three away with a reach of three: any step is a step that is already in reach.
     const step = stepToward(0, board, cellAt(3, 7), cellAt(3, 3), 3);
     expect(distance(step, cellAt(3, 3))).toBeLessThanOrEqual(3);
   });
@@ -171,24 +166,20 @@ describe("finding a way", () => {
     const other = cellAt(4, 1);
     board[goal] = 1;
     board[other] = 2;
-    /** Where a walk from the back row ends, with a reach of two, knowing where some enemies stand. */
     const end = (foes: readonly number[]): number => {
       let here = cellAt(3, 7);
       for (let i = 0; i < 9 && distance(here, goal) > 2; i++) here = stepToward(0, board, here, goal, 2, foes);
       return here;
     };
-    // Told of nobody it takes the first hex found, which touches the other enemy.
     expect(distance(end([]), other)).toBe(1);
     expect([distance(end([goal, other]), goal), distance(end([goal, other]), other)]).toEqual([2, 2]);
   });
   test("walks round a wall", () => {
     const board = free();
-    // A wall across row 4 with one gap at the far right.
     for (let col = 0; col < COLS - 1; col++) board[cellAt(col, 4)] = 99;
     const from = cellAt(0, 6);
     const goal = cellAt(0, 2);
     expect(walkLength(board, from, goal)).toBeGreaterThan(distance(from, goal));
-    // Following the steps gets there, through the gap.
     let here = from;
     const trail: number[] = [];
     for (let i = 0; i < 40 && distance(here, goal) > 1; i++) {
