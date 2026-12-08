@@ -220,7 +220,9 @@ export const BIG_ROUTE = (y: F.Yard): number => {
 /** A cart bought for the route named `route`, at the price shown for it: a route's first unless said. */
 export const buy = (l: Leaf, route: number, price = F.cartPrice(F.CARTS_FIRST)): Promise<Response> =>
   l.call("alice", "POST", "/v1/game/country/routes/carts", { route, price });
-export const open = (l: Leaf): Promise<Response> => l.call("alice", "GET", "/v1/game/play/works");
+/** Alice's page reads her yard, asking again while Leaf says it is catching up (`202`), as the page does. */
+export const open = (l: Leaf): Promise<Response> =>
+  l.settled("alice", "GET", "/v1/game/play/works", undefined, performance.now() + 120_000);
 export const balance = (l: Leaf, player: PlayerId): Promise<number> => l.leaf.run(Coins.use((c) => c.balance(player)));
 
 /**

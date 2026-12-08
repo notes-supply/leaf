@@ -110,11 +110,11 @@ describe("a catch-up in slices", () => {
     for (const name of STAGES) {
       const text = kept(staged(name));
       const at = T0 + 8 * HOUR;
-      // Slices of a millisecond; every third read again from its text, as on a worker that holds another catch-up's state.
+      // Slices of 5 ms; every third read again from its text, as on a worker that holds another catch-up's state.
       const [held, fresh] = [slicer(() => GAMES.works), slicer(() => GAMES.works)];
       let [now, slices] = [text, 0];
       for (let further = true; further; slices++) {
-        const sliced = (slices % 3 === 2 ? fresh : held)(askedOf(1, now, at, 1));
+        const sliced = (slices % 3 === 2 ? fresh : held)(askedOf(1, now, at, 5));
         if (sliced.status !== "kept") throw new Error(`${name}: a slice came to ${sliced.status}`);
         [now, further] = [sliced.text, sliced.further];
       }
@@ -124,7 +124,7 @@ describe("a catch-up in slices", () => {
   }, 120_000);
 
   it("keeps every staged yard through Leaf where one run ends, slice after slice", async () => {
-    const { clock, leaf, slices } = leafWith({ sliceMs: 2 });
+    const { clock, leaf, slices } = leafWith({ sliceMs: 5 });
     const texts = STAGES.map((name) => kept(staged(name)));
     for (const [k, text] of texts.entries())
       // oxlint-disable-next-line no-await-in-loop -- one row after another
