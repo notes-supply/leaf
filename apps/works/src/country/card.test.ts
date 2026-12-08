@@ -3,7 +3,19 @@ import { describe, expect, test } from "bun:test";
 import { readWorld, type Site } from "@sequoia-leaf/world";
 import { go, seconds } from "@sequoia-leaf/world/ride";
 
-import { type Asked, cardOf, type Claims, type Country, marksOf, plateOf, rideTo, statusOf } from "./card.ts";
+import {
+  type Asked,
+  cardOf,
+  type Claims,
+  type Country,
+  mapHint,
+  mapTip,
+  marksOf,
+  NO_HOME,
+  plateOf,
+  rideTo,
+  statusOf,
+} from "./card.ts";
 
 const world = readWorld(await Bun.file(new URL("../../../../packages/world/data/world.json", import.meta.url)).text());
 // Sites picked by kind and town, never by name, so the test stands on any seed's file; names come from what was picked.
@@ -120,4 +132,25 @@ test("a site's plate names its holder, but for the member's own home and a free 
   expect(plateOf(takenSite, HOME)).toBe(`${takenSite.name}: Bob`);
   expect(plateOf(homeSite, HOME)).toBe(homeSite.name);
   expect(plateOf(freeSite, HOME)).toBe(freeSite.name);
+});
+
+describe("the Map button's hint", () => {
+  const hint = { read: true, home: null, lessonsDone: true, barLesson: false, said: false };
+  test("said once, to a member Leaf's claims say has no home, after the lessons", () => {
+    expect(mapHint(hint)).toBeTrue();
+    expect(mapHint({ ...hint, said: true })).toBeFalse();
+  });
+
+  test("never before the claims are read, nor to a member with a home", () => {
+    expect(mapHint({ ...hint, read: false })).toBeFalse();
+    expect(mapHint({ ...hint, home: homeSite.id })).toBeFalse();
+    expect(mapTip(false, null)).not.toBe(NO_HOME);
+    expect(mapTip(true, homeSite.id)).not.toBe(NO_HOME);
+    expect(mapTip(true, null)).toBe(NO_HOME);
+  });
+
+  test("not while the lessons are open, nor beside a lesson said at the bar", () => {
+    expect(mapHint({ ...hint, lessonsDone: false })).toBeFalse();
+    expect(mapHint({ ...hint, barLesson: true })).toBeFalse();
+  });
 });
