@@ -86,6 +86,25 @@ export interface Lane {
   /** The line: the jobs in the order they came, the one being done first. */
   readonly jobs: Job[];
   copy: Copy | undefined;
+  /** When a page last asked for the state (an open, a visit), by Leaf's clock: it counts as waited on for a while after (`catching.ts`). */
+  wanted: number;
+  /** The catch-up on a worker that one of its jobs is doing, if any: how far along it is. */
+  catching: Progress | undefined;
+}
+
+/**
+ * How far along a catch-up on a worker is (`catching.ts`): the moment its state stood at as its
+ * first slice began (null until a slice has said), the moment it stands at now and the moment it
+ * will run to; how many slices it has had and how long they took, in milliseconds; and its end.
+ */
+export interface Progress {
+  readonly id: number;
+  from: number | null;
+  at: number;
+  until: number;
+  slices: number;
+  worked: number;
+  readonly ended: Deferred.Deferred<void>;
 }
 
 /** Which job it is: a player's open, visit or batch, or Leaf's own tend. */

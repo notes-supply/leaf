@@ -213,6 +213,12 @@ export const FACTORY: Game<Yard, Command, View, News, Short, Land> = {
   },
   advance,
   tend: (y, ctx, more, c) => runOn(y, ctx.now, more, c),
+  // A tend toward `at` leaves a yard where it is (`LEAD` behind the moment); toward `now` it runs on until it stands still (`stillAt`).
+  running: (y, now) => {
+    const at = y.at + LEAD * TICK_MS;
+    const still = at + Math.max(0, stillAt(y) - y.tick) * TICK_MS;
+    return { at, until: Math.max(at, Math.min(now, still)) };
+  },
   apply: (y, c, ctx) => play(y, { ...c, tick: tickOf(y, c, ctx.now) }),
   view: (y, ctx) => view(y, ctx.now),
   answer: (y, ctx) => shortOf(clockOf(y, ctx.now), answer(y)),

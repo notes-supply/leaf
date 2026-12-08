@@ -31,6 +31,8 @@
  *   Leaf does none of a batch that plays on what the state stands on no more (a home taken or moved
  *   from another page: 409 `moved`): that batch and everything queued behind it, made on the same
  *   ground, are answered `moved` and never sent again, and the page reads its state again.
+ * - While Leaf brings a state that was left for a long time up to date, it answers a read 202
+ *   `catching_up`: the opening tells the page and asks again (`catching.ts`), never a trouble.
  * - During a deploy a call can reach the Leaf before this one, which cannot read the state the new
  *   one wrote (409 `state_unreadable`): it is asked again each second for 30 seconds (`NOT_YET`), and
  *   only then stops the page, for a state that does not read, with nothing sent again: the page
@@ -57,6 +59,7 @@
  */
 
 import {
+  CATCHING_UP,
   fromMacro,
   type GameId,
   MOST_COMMANDS,
@@ -67,6 +70,7 @@ import {
 } from "@sequoia-leaf/core";
 import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts" with { type: "macro" };
 
+import { type Catching, caughtUp } from "./catching.ts";
 import { keepText, keptText } from "./keep.ts";
 import { ask, type Backoff, backoff, isRecord, outside } from "./net.ts";
 import { fromLeaf, owe, settle } from "./purse.ts";
@@ -375,6 +379,16 @@ function pageIds(): { readonly next: () => string; readonly owns: (id: string) =
 const json = (v: unknown): string => JSON.stringify(v);
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** How a play is opened (`openPlay`): who the page believes it is, whose state it visits, and how it waits on Leaf. */
+interface Opening extends Catching {
+  readonly player: string;
+  readonly of?: string;
+  /** Whether the page is put aside for now and says nothing of itself (the town, under a game). */
+  readonly away?: () => boolean;
+  readonly retry?: Backoff;
+  readonly notYet?: NotYet;
+}
+
 /**
  * Opens a game on Leaf: its state as Leaf has it now, ready to send commands. Answers why not when
  * it cannot: `signedout`; `closed` for no answer, trouble, or a game Leaf does not play;
@@ -384,14 +398,7 @@ const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(
 export async function openPlay<View, Command extends object, Note, Short = never>(
   game: GameId,
   reader: PlayReader<View, Note, Short>,
-  options: {
-    readonly player: string;
-    readonly of?: string;
-    /** Whether the page is put aside for now and says nothing of itself (the town, under a game). */
-    readonly away?: () => boolean;
-    readonly retry?: Backoff;
-    readonly notYet?: NotYet;
-  },
+  options: Opening,
 ): Promise<Play<View, Command, Note, Short> | { trouble: Trouble }> {
   type P = Pending<View, Command, Note>;
   const path = playPath(game);
@@ -411,7 +418,12 @@ export async function openPlay<View, Command extends object, Note, Short = never
     await wait(waitFor.every);
     return line.at === "stopped" ? reply : patiently(asking, tried + 1);
   }
-  const first = await patiently(() => ask(read));
+  // The opening says it takes `catching_up` and asks again (`catching.ts`): only so is Leaf's answer a 202 while it catches up.
+  const takes = { headers: { [CATCHING_UP.header]: CATCHING_UP.value } };
+  const first = await caughtUp(() => patiently(() => ask(read, takes)), options, {
+    stopped: () => line.at === "stopped",
+    wait,
+  });
   const end = endOf(first);
   if (end !== null) return { trouble: end };
   if (first.status !== 200 || !isRecord(first.body)) return { trouble: "closed" };

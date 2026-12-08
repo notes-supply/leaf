@@ -19,6 +19,7 @@ import type { Play } from "../src/play/service.ts";
 import type { PlayStore } from "../src/play/store.ts";
 import { TEND_AFTER } from "../src/play/tending.ts";
 import { alice, type countryLeaves, jsonOf, T0 } from "./country-leaf.ts";
+import { slicesWatched } from "./warm-workers.ts";
 
 /** A test Leaf of the country (`country-leaf.ts`), and what makes one. */
 export type LeafWith = ReturnType<typeof countryLeaves>["leafWith"];
@@ -196,13 +197,12 @@ export function counted(
   const catchup = (real: Catchups | null): Catchups | null =>
     real === null
       ? null
-      : {
-          tend: (...a) =>
-            Effect.andThen(
-              Effect.sync(() => (asked.tends += 1)),
-              real.tend(...a),
-            ),
-        };
+      : slicesWatched(real, (_, slice) =>
+          Effect.andThen(
+            Effect.sync(() => (asked.tends += 1)),
+            slice,
+          ),
+        );
   // While `moving` is on, a page's batch kept just before every keep: the state is never where it was read.
   const play = (real: PlayStore["Service"]): PlayStore["Service"] => ({
     ...real,
@@ -220,7 +220,9 @@ export const BIG_ROUTE = (y: F.Yard): number => {
 /** A cart bought for the route named `route`, at the price shown for it: a route's first unless said. */
 export const buy = (l: Leaf, route: number, price = F.cartPrice(F.CARTS_FIRST)): Promise<Response> =>
   l.call("alice", "POST", "/v1/game/country/routes/carts", { route, price });
-export const open = (l: Leaf): Promise<Response> => l.call("alice", "GET", "/v1/game/play/works");
+/** Alice's page reads her yard, asking again while Leaf says it is catching up (`202`), as the page does. */
+export const open = (l: Leaf): Promise<Response> =>
+  l.settled("alice", "GET", "/v1/game/play/works", undefined, performance.now() + 120_000);
 export const balance = (l: Leaf, player: PlayerId): Promise<number> => l.leaf.run(Coins.use((c) => c.balance(player)));
 
 /**

@@ -94,6 +94,7 @@ import { joinVisit, type LiveRoom } from "@sequoia-leaf/kit/realtime.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { runOn } from "./catch-up.ts";
+import { showCatching } from "./catching.ts";
 import { commanded, keepCounts } from "./counters.ts";
 import { attachLive, detachLive, onLiveJoined, onLiveLeft, onLiveStatus, onLiveWelcome } from "./figure/others.ts";
 import { beyondReach } from "./figure/reach.ts";
@@ -298,8 +299,14 @@ export async function openYard(
   const opened = await openPlay<View, Sending, News, Heard>(
     "works",
     { view: readView, notes: readNotes, short: readAnswer },
-    { player, ...(S.visiting ? { of: S.visiting.id } : {}) },
+    {
+      player,
+      ...(S.visiting ? { of: S.visiting.id } : {}),
+      // While Leaf brings the yard up to date, the plaque says how far along it is (`catching.ts`).
+      catching: (said) => showCatching(said, S.visiting ? "theirs" : "yours"),
+    },
   );
+  showCatching(null);
   if ("trouble" in opened) return opened.trouble;
   // A yard on a land of its own is read with its land's record: fetched first (`lands.ts`).
   const landed = await fetchLands(opened.state.yard);

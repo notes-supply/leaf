@@ -61,6 +61,7 @@ import {
   CampLiked,
   Camps,
   CampVisitors,
+  CatchingUp,
   Events,
   GameMe,
   GrantBody,
@@ -364,7 +365,7 @@ export class GamePlayApi extends HttpApiGroup.make("gamePlay")
       params: GameParams,
       // From a page that found its copy of the state not Leaf's: the tick it found it at.
       query: { differs: Schema.optional(Schema.String) },
-      success: PlayShown,
+      success: [PlayShown, CatchingUp],
       error: [Missing, StateUnreadable],
     }),
     HttpApiEndpoint.post("command", "/play/:game", {
@@ -380,7 +381,7 @@ export class GamePlayApi extends HttpApiGroup.make("gamePlay")
     }),
     HttpApiEndpoint.get("visit", "/play/:game/of/:player", {
       params: { ...GameParams, player: Schema.String },
-      success: PlayShown,
+      success: [PlayShown, CatchingUp],
       error: [Missing, StateUnreadable, SlowDown],
     }),
   )

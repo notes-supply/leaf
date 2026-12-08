@@ -159,6 +159,12 @@ export interface Placed extends Standing {
   readonly place: number;
 }
 
+/** How far a state that tends itself has run (`Game.running`): the moment it stands at, and the moment it would run to before it stands still. */
+export interface Running {
+  readonly at: number;
+  readonly until: number;
+}
+
 /** A command that may not be done, with a code, as API errors have. Nothing changed. */
 export interface Refused {
   readonly refused: string;
@@ -183,6 +189,13 @@ export interface Game<State, Command, View, Note, Short = never, Rec = never> {
    * and before each command, so that neither `advance` nor `apply` has any running on left to do.
    */
   tend?(state: State, ctx: Ctx, more: () => boolean, command?: Command): boolean;
+  /**
+   * For a game that tends its states: how far the state has run, as two moments of Leaf's clock.
+   * `at` is the moment it stands at (a tend toward `at` leaves it where it is), and `until` is the
+   * moment it would run to toward `now` before it stands still. Leaf uses this to tell a page that
+   * waits on a long catch-up how far along it is. A game without it says nothing of that.
+   */
+  running?(state: State, now: number): Running;
   /**
    * Does one command, or refuses it. Refused, the state is as running on to the command alone
    * leaves it: time only goes forward.
@@ -285,6 +298,28 @@ export const COMMAND_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
 
 /** The play service's routes, by game. */
 export const playPath = (game: GameId): string => `/v1/game/play/${game}`;
+
+/**
+ * What a page sends with a read of a state (a player's own, or a visit) to say it takes the answer
+ * that the state is still being brought up to date (202 `catching_up`), and asks again: the header's
+ * name and its value. A read without it is held until it is answered, as reads always were.
+ */
+export const CATCHING_UP = { header: "leaf-accepts", value: "catching-up" } as const;
+
+/**
+ * How far along a catch-up is, as a page says it (`catching_up`'s `done` of `of`, in milliseconds): in
+ * whole hours once it has two hours or more to run, in minutes under that; `done` rounded down and
+ * never past `of`, `of` to the nearest, at least one. Leaf tells a waiting member nothing that would
+ * say less than it said before.
+ */
+export function catchingSaid(
+  done: number,
+  of: number,
+): { readonly done: number; readonly of: number; readonly unit: "hours" | "minutes" } {
+  const [unit, ms] = of >= 2 * 3_600_000 ? (["hours", 3_600_000] as const) : (["minutes", 60_000] as const);
+  const all = Math.max(1, Math.round(of / ms));
+  return { done: Math.min(all, Math.floor(done / ms)), of: all, unit };
+}
 /** Where a page reads a land record by its id (`docs/COUNTRY.md` 7.4): the land a yard on a site stands on. */
 export const landPath = <Id extends string>(id: Id): `/land/${Id}` => `/land/${id}`;
 /** Where a visitor reads a player's state in a game. */
