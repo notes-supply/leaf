@@ -39,9 +39,9 @@ const page: { offer: OutpostOffer | null; leaf: Outposts } = { offer: null, leaf
 /**
  * Opens the offer of an outpost site: from its sign, and from the map's Town rung (the map's builder's).
  * What is known of it now: its town, and what its land would bring you in the rules' own lines, on
- * its land where the page holds it (`freesShown`).
+ * its land where the page holds it (`freesShown`). `taken`: what follows its take done with its card up.
  */
-export function offerOutpost(site: number): void {
+export function offerOutpost(site: number, taken: (() => void) | null = null): void {
   const layout = countryside()?.region.region.layout;
   const p = layout?.siteKnown(site);
   if (layout === undefined || p === undefined) return;
@@ -50,7 +50,7 @@ export function offerOutpost(site: number): void {
   const lines = things === null ? [] : offerLines(S.home, land, things);
   const town = townNames(layout.towns).get(p.town) ?? "the country";
   page.offer ??= new OutpostOffer(page.leaf);
-  page.offer.open({ site, town, lines }, p.town);
+  page.offer.open({ site, town, lines }, p.town, taken);
 }
 
 /** A free outpost site's sign: its site, the foot of its post, and its board, in the page's pixels. */

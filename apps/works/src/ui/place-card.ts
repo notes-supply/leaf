@@ -67,8 +67,14 @@ export type Going = Pick<Out, "region" | "wayTo" | "homeAt" | "homeTiles"> & {
   readonly abroad: Pick<Out["abroad"], "place">;
 };
 
-/** What the page does as a card's drive sets off: the view takes hold of you (`map-press.ts`, the camera's). */
-export const placeHooks: { setOff: () => void } = { setOff: () => undefined };
+/**
+ * What the page does as a card's drive sets off: the view takes hold of you (`map-press.ts`, the camera's);
+ * and a place as the map has it now (`now`, the far map's `placeNow`): taken a moment ago, yours.
+ */
+export const placeHooks: { setOff: () => void; now: (place: MapPlace) => MapPlace } = {
+  setOff: () => undefined,
+  now: (place) => place,
+};
 
 /** The kind of card a place on the map is. */
 const KIND = "place";
@@ -91,6 +97,8 @@ const held: {
   marked: string;
   names: ReadonlyMap<number, string> | null;
   told: boolean;
+  /** How many places' cards have been shown: one shown since a card's own follow-up was made outranks it. */
+  shows: number;
 } = {
   place: null,
   region: null,
@@ -103,6 +111,7 @@ const held: {
   marked: "",
   names: null,
   told: false,
+  shows: 0,
 };
 
 /** A thing's name as the rules say it. */
@@ -234,11 +243,11 @@ function nameOf(plan: Plan, place: MapPlace): string {
   return outpostNamed(plan, place.site) ?? place.name ?? townName(plan, place.site.town);
 }
 
-/** Whether a place is your home's site. */
-const yours = (place: MapPlace): boolean => place.is === "site" && place.look === "yours";
-
 /** Whether a site is one of your outposts. */
 const yourOutpost = (p: Parcel): boolean => yardsOf(S.home).some((y) => y.site === p.n);
+
+/** Whether a place is your home's site: marked yours on the map and none of your outposts, which the map marks yours too. */
+const yours = (place: MapPlace): boolean => place.is === "site" && place.look === "yours" && !yourOutpost(place.site);
 
 /** An outpost of yours as Your places names it (`outpostName`: by its town, in the order taken); none for a site not yours. */
 function outpostNamed(plan: Plan, p: Parcel): string | null {
@@ -259,7 +268,7 @@ function forYou(plan: Plan, p: Parcel): boolean {
 /** What a site's card says of it under its name: yours, whose, free, or not for you yet. */
 function siteTag(plan: Plan, place: Extract<MapPlace, { is: "site" }>): string {
   const p = place.site;
-  if (place.look === "yours") return "Your home";
+  if (yours(place)) return "Your home";
   if (yourOutpost(p)) return "Your outpost";
   if (place.holder !== null) return `${place.holder}'s`;
   return forYou(plan, p) ? "Free" : "Free, but not for you yet";
@@ -284,24 +293,40 @@ function offerOf(plan: Plan, place: Extract<MapPlace, { is: "site" }>): Action |
   const p = place.site;
   if (place.look !== "free" || place.holder !== null || !forYou(plan, p)) return null;
   const chooser = homeOffer.chooser;
-  const open =
+  // What it opens, told what brings this card back once an outpost is taken from it (`backAsYours`).
+  const open: readonly [string, (back: (() => void) | null) => void] | null =
     thingsOf(plan, p.town) !== null
-      ? (["Outpost offer", () => offerOutpost(p.n)] as const)
+      ? ["Outpost offer", (back) => offerOutpost(p.n, back)]
       : wander.yardless
-        ? (["Start your yard here", () => hereOffer.show(p.n)] as const)
+        ? ["Start your yard here", () => hereOffer.show(p.n)]
         : chooser === null
           ? null
-          : (["Make it your home", () => chooser.showAt(p.n)] as const);
+          : ["Make it your home", () => chooser.showAt(p.n)];
   if (open === null) return null;
   const [label, offer] = open;
   return {
     label,
     look: "gold sm",
     on: () => {
+      // Where the card stands is read before it is put away, which forgets it.
+      const back = backAsYours(place);
       close();
-      offer();
+      offer(back);
     },
   };
+}
+
+/**
+ * What follows an outpost taken from this card's offer, its card up as it was taken: this card back on
+ * the site, where it stood and clear of what it kept clear of, saying what is true of it now ("Your
+ * outpost", with its way there), as a purchase is answered where it was made. None where the card had
+ * no place on the screen.
+ */
+function backAsYours(place: MapPlace): (() => void) | null {
+  const [region, at, clear, shown] = [held.region, held.at, held.keep.clear ?? coverBoxes, held.shows];
+  if (region === null || at === null) return null;
+  // Another place's card opened since (while Leaf's yard was read again): that one stays.
+  return () => void (held.shows === shown && showPlace(region, placeHooks.now(place), at, clear));
 }
 
 /** What a place's card says, read from the plan: its name, what it is, and its buttons (going there with `o`, you out in the country). */
@@ -382,6 +407,7 @@ export function showPlace(
     return false;
   }
   tell();
+  held.shows++;
   const keep: Keep = { clear, foot: true, placed: (at, sheet) => void (held.card = { at, sheet }) };
   Object.assign(held, {
     place,

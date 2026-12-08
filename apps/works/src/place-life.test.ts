@@ -8,7 +8,7 @@
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 
-import { create, type Solid } from "@sequoia-leaf/factory";
+import { addOutpost, create, type Solid } from "@sequoia-leaf/factory";
 import { close, shown as cardUp } from "@sequoia-leaf/kit/card.ts";
 import { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
@@ -38,9 +38,17 @@ void mock.module("./places.ts", () => ({
     return { lanes: way.lanes, roads: way.roads + estimate.over };
   },
 }));
+// An outpost's offer as the card's button opens it: the site, and what follows its take done with its card up.
+const offerModule = await import("./outposts/offer.ts");
+const offered: { site: number | null; taken: (() => void) | null } = { site: null, taken: null };
+void mock.module("./outposts/offer.ts", () => ({
+  ...offerModule,
+  offerOutpost: (site: number, taken: (() => void) | null = null) => Object.assign(offered, { site, taken }),
+}));
 const { trapWords } = await import("./ui/abroad.ts");
-const { followPlace, keepClearOf, placeCard, placeShown, placeTick, placeWork, showPlace, stepPlace } =
+const { followPlace, keepClearOf, placeCard, placeHooks, placeShown, placeTick, placeWork, showPlace, stepPlace } =
   await import("./ui/place-card.ts");
+const { S } = await import("./state.ts");
 const { markedPlaces } = await import("./map/pressed.ts");
 const { tellRung } = await import("./ui/rungs.ts");
 const { CountryRegion } = await import("./country.ts");
@@ -277,6 +285,44 @@ describe("a place's card on the map", () => {
     stepMapCard();
     expect(cardWords()).toContain("Quillon's");
     expect(cardWords()).not.toContain("Free");
+  });
+
+  test("an outpost taken from its offer: the card comes back where it stood, saying what is true now, yours", async () => {
+    const me = outThere();
+    const site = me.region.layout.siteAt(32_580, 32_876);
+    const hills = me.region.layout.towns.find((t) => t.kind === "hills");
+    if (site === undefined || hills === undefined) throw new Error("no site, or no hills town");
+    // The site as an outpost town's, for a member who may take one; the map's word on it once it is taken.
+    const there = { ...site, town: hills.id };
+    const was = S.home;
+    S.home = create({ seed: 6, tier: 8 });
+    const free = { is: "site", site: there, look: "free", holder: null, name: null } as const;
+    placeHooks.now = (place) => (place.is === "site" ? { ...place, look: "taken", holder: "Me" } : place);
+    showPlace(me.region, free, BOX, () => []);
+    expect(cardWords()).toContain("Outpost offer");
+    // Its gold button, as the card shows it now.
+    const shownNow = placeShown();
+    const offer = shownNow === null ? undefined : placeCard(me.region.layout, shownNow, me).actions;
+    offer?.find((a) => a.label === "Outpost offer")?.on(document.createElement("button"));
+    expect([offered.site, cardUp(), typeof offered.taken]).toEqual([there.n, null, "function"]);
+    // Taken (`outposts/offering.ts` calls `taken` once Leaf's yard is read again): the card is back on the site, as the map has it now.
+    S.home = addOutpost(S.home, create({ seed: 7 }).land, there.n);
+    offered.taken?.();
+    expect(cardWords()).toContain("Your outpost");
+    expect(cardWords()).not.toContain("Outpost offer");
+    // Taken again, but another place's card opened meanwhile (while Leaf's yard was read again): that one stays.
+    S.home = create({ seed: 6, tier: 8 });
+    close();
+    showPlace(me.region, free, BOX, () => []);
+    placeCard(me.region.layout, free, me)
+      .actions?.find((a) => a.label === "Outpost offer")
+      ?.on(document.createElement("button"));
+    expect(typeof offered.taken).toBe("function");
+    showPlace(me.region, capital, BOX, () => []);
+    offered.taken?.();
+    expect(placeShown()).toEqual(capital);
+    S.home = was;
+    placeHooks.now = (place) => place;
   });
 
   test("looks at its words only when they can have changed: 60 frames of a drive, its distance four times a second", () => {
