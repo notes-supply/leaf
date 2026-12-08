@@ -17,8 +17,9 @@
 import { townNames } from "@sequoia-leaf/country";
 import { giveUpRefusal, type Place } from "@sequoia-leaf/factory";
 
-import { gateSign } from "../art/gate-sign.ts";
+import { gateSign, signSize } from "../art/gate-sign.ts";
 import { countryside } from "../countryside.ts";
+import { wordPixels } from "../map/plates.ts";
 import { fromCountry } from "../origin.ts";
 import { S } from "../state.ts";
 import { freesShown } from "../stills/drawn.ts";
@@ -36,12 +37,16 @@ const SIGN_BESIDE = 14;
 /** The page's offer, made the first time a site is offered. */
 const page: { offer: OutpostOffer | null; leaf: Outposts } = { offer: null, leaf: outpostsOn() };
 
+/** How many outposts' offers have been opened on this page: one opened ends an arrival's tip (`arrive.ts`). */
+export const offersOpened = { n: 0 };
+
 /**
  * Opens the offer of an outpost site: from its sign, and from the map's Town rung (the map's builder's).
  * What is known of it now: its town, and what its land would bring you in the rules' own lines, on
  * its land where the page holds it (`freesShown`). `taken`: what follows its take done with its card up.
  */
 export function offerOutpost(site: number, taken: (() => void) | null = null): void {
+  offersOpened.n++;
   const layout = countryside()?.region.region.layout;
   const p = layout?.siteKnown(site);
   if (layout === undefined || p === undefined) return;
@@ -62,9 +67,9 @@ export interface OutpostSign {
 }
 
 /** A sign whose post stands at `foot`: its board as `gateSign` draws it. */
-function signOf(site: number, foot: Place): OutpostSign {
+function signOf(site: number, foot: Place, k: number): OutpostSign {
   const s = gateSign(SIGN_WORDS);
-  return { site, foot, board: { x: foot.x - s.ax, y: foot.y - s.ay, w: s.c.width, h: s.ay + 2 } };
+  return { site, foot, board: { x: foot.x - s.ax * k, y: foot.y - s.ay * k, w: s.c.width * k, h: s.ay * k + 2 } };
 }
 
 /** The signs of the free outpost sites the page holds near the view (`freesShown`): home sites of towns that take outposts. */
@@ -72,11 +77,13 @@ export function outpostSigns(): readonly OutpostSign[] {
   const c = countryside();
   if (c === null || S.visiting !== null || S.alone) return [];
   const { layout } = c.region.region;
+  // As big as it is drawn: so many times its own size as its words need (`figure/out-draw.ts`'s `drawSigns`).
+  const k = signSize(wordPixels(S.view.dpr), S.view.z);
   return freesShown().flatMap((d): OutpostSign[] => {
     const n = Number(d.tag.slice("free-".length));
     const p = layout.siteKnown(n);
     if (p === undefined || p.gate === null || thingsOf(layout, p.town) === null) return [];
-    return [signOf(n, fromCountry(p.gate.x * 16 + 8 + SIGN_BESIDE, p.gate.y * 16 + 8 + 4))];
+    return [signOf(n, fromCountry(p.gate.x * 16 + 8 + SIGN_BESIDE, p.gate.y * 16 + 8 + 4), k)];
   });
 }
 

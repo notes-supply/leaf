@@ -46,11 +46,21 @@ void mock.module("./outposts/offer.ts", () => ({
   offerOutpost: (site: number, taken: (() => void) | null = null) => Object.assign(offered, { site, taken }),
 }));
 const { trapWords } = await import("./ui/abroad.ts");
-const { followPlace, keepClearOf, placeCard, placeHooks, placeShown, placeTick, placeWork, showPlace, stepPlace } =
-  await import("./ui/place-card.ts");
+const {
+  followPlace,
+  keepClearOf,
+  markTowns,
+  placeCard,
+  placeHooks,
+  placeShown,
+  placeTick,
+  placeWork,
+  showPlace,
+  stepPlace,
+} = await import("./ui/place-card.ts");
 const { S } = await import("./state.ts");
 const { markedPlaces } = await import("./map/pressed.ts");
-const { tellRung } = await import("./ui/rungs.ts");
+const { rungHooks, tellRung } = await import("./ui/rungs.ts");
 const { CountryRegion } = await import("./country.ts");
 const { CountryFar, countryFar } = await import("./map/country.ts");
 const { stepMapCard } = await import("./map-press.ts");
@@ -267,6 +277,33 @@ describe("a place's card on the map", () => {
     showPlace(me.region, capital, BOX, () => []);
     expect(showPlace(me.region, null, BOX, () => [])).toBe(false);
     expect([cardUp(), placeShown(), markedPlaces()]).toEqual([null, null, []]);
+  });
+
+  test("Show the towns' rings stay till the map is pressed, or left once it has been seen", () => {
+    const me = outThere();
+    const towns = [
+      { is: "town", town: 1 },
+      { is: "town", town: 2 },
+    ] as const;
+    const rung = { now: "yard" as "yard" | "country" };
+    rungHooks.now = () => rung.now;
+    // Rung while the view still glides out to the Country rung: kept.
+    markTowns(me.region, towns);
+    stepPlace(placeShown());
+    expect(markedPlaces()).toEqual([...towns]);
+    // At the Country rung, a press on a town: its card, and the rings go.
+    rung.now = "country";
+    stepPlace(placeShown());
+    showPlace(me.region, capital, BOX, () => []);
+    expect(markedPlaces()).toEqual([capital]);
+    close();
+    // Rung again, seen at the map, and the view brought back to the yard: they go.
+    markTowns(me.region, towns);
+    stepPlace(placeShown());
+    rung.now = "yard";
+    stepPlace(placeShown());
+    expect(markedPlaces()).toEqual([]);
+    rungHooks.now = () => null;
   });
 
   test("says what is true now: somebody takes the site, the map hears it, and the card says so", async () => {

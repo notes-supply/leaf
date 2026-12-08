@@ -253,6 +253,35 @@ describe("a card drawn again", () => {
   });
 });
 
+describe("a button on a card that is off", () => {
+  test("says why when it is pressed, under the buttons, once however often; nothing else happens, and a live one acts", () => {
+    const page = shown.page;
+    if (!page) throw new Error("no page");
+    const done: string[] = [];
+    register("drive", () => ({
+      name: "Broadfield",
+      actions: [
+        { label: "Drive there", off: true, about: "Walk out of your gate first.", on: () => void done.push("off") },
+        { label: "Back", on: () => void done.push("back") },
+      ],
+    }));
+    pick("drive:1", 600, 300, 32, 32);
+    const [card] = cards(page.body);
+    if (!card) throw new Error("no card");
+    const all = (at: Part): Part[] => [at, ...at.kids.flatMap(all)];
+    const buttons = all(card).filter((p) => p.localName === "button");
+    const [off, live] = [buttons.find((b) => words(b) === "Drive there"), buttons.find((b) => words(b) === "Back")];
+    if (off === undefined || live === undefined) throw new Error("no buttons");
+    off.dispatchEvent(new Event("click"));
+    off.dispatchEvent(new Event("click"));
+    const whys = all(card).filter((p) => p.className.split(" ").includes("k-why"));
+    expect(whys.map(words)).toEqual(["Walk out of your gate first."]);
+    expect(done).toEqual([]);
+    live.dispatchEvent(new Event("click"));
+    expect(done).toEqual(["back"]);
+  });
+});
+
 describe("the card that is up", () => {
   test("asked for each frame, reads nothing of the page's layout", () => {
     const page = shown.page;

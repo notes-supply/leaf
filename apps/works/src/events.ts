@@ -16,6 +16,7 @@ import { PIPWICK_HAT } from "./art/hats.ts";
 import { handOverAct, handOverDue } from "./auto.ts";
 import { burst, sparkle } from "./fx.ts";
 import { layout } from "./layout.ts";
+import { tellOutpostsOnce } from "./outposts/open.ts";
 import { yardSfx } from "./sound.ts";
 import { S, toPage } from "./state.ts";
 import { banner, coinsFrom, feed } from "./ui/notes.ts";
@@ -197,8 +198,14 @@ export function onNews(news: readonly News[]): void {
 const CAPSTONES = [item("beacon"), item("crab")] as const;
 let firsts: number[] | null = null;
 
+/** The yard's firsts, each told once: the first Beacon or clockwork crab made, and outposts opening to its member (`outposts/open.ts`). */
+export function yardFirsts(): void {
+  capstones();
+  tellOutpostsOnce();
+}
+
 /** Tells the town the first time a Beacon or a clockwork crab is made. */
-export function capstones(): void {
+function capstones(): void {
   const w = S.world;
   const now = CAPSTONES.map((k) => w.depot[k] ?? 0);
   if (firsts) {

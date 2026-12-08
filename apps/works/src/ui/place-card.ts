@@ -43,11 +43,11 @@ import { markPlaces } from "../map/pressed.ts";
 import { fromCountry, toCountry } from "../origin.ts";
 import { thingsOf } from "../outposts/card.ts";
 import { heardDrives, outpostsOn } from "../outposts/leaf.ts";
+import { mayTakeOutpost } from "../outposts/may.ts";
 import { offerOutpost } from "../outposts/offer.ts";
 import {
   type Drive,
   drivingOn,
-  fromHomeWords,
   outpostName,
   roadWayTo,
   tilesOf,
@@ -60,6 +60,7 @@ import { S } from "../state.ts";
 import { wander } from "../wander.ts";
 import { offering as hereOffer, tilesLeftSaid } from "./abroad.ts";
 import { coverBoxes } from "./covers.ts";
+import { feed } from "./notes.ts";
 import { rungHooks } from "./rungs.ts";
 
 /** What the card reads of you out in the country (`Out`): the region, where you are, where Home is, and what going somewhere would do (`wayTo`). */
@@ -99,6 +100,8 @@ const held: {
   told: boolean;
   /** How many places' cards have been shown: one shown since a card's own follow-up was made outranks it. */
   shows: number;
+  /** The towns ringed by Show the towns (`markTowns`), and whether the map has been seen with them since. */
+  towns: { readonly places: readonly MapPlace[]; seen: boolean };
 } = {
   place: null,
   region: null,
@@ -112,6 +115,7 @@ const held: {
   names: null,
   told: false,
   shows: 0,
+  towns: { places: [], seen: false },
 };
 
 /** A thing's name as the rules say it. */
@@ -149,6 +153,9 @@ const OFF: Readonly<Record<Exclude<HomeWay, "walk" | "drive">, string>> = {
   down: "You are getting down from the trap.",
   fenced: "The trap cannot come into this yard: walk out of it first.",
 };
+
+/** What the feed says once a press from inside your fence has called the trap to your gate with a place. */
+export const drivesYou = (name: string): string => `The trap waits at your gate. It will drive you to ${name}.`;
 
 /** Whether you are at home: within Home's walk of your home's gate, where Leaf measures its drives from (#516). */
 const atHome = (o: Pick<Out, "homeTiles">): boolean => o.homeTiles() <= HOME_WALK;
@@ -209,11 +216,11 @@ function goThere(o: Going | null, place: MapPlace, g: WayThere | null): Action |
     look: "wood sm wraps",
     on: () => {
       const go = out();
-      if (
-        go === null ||
-        go.home(yours(place) ? undefined : sentTo(go, place, door), tiles, nameOf(o.region.layout, place)) === null
-      )
-        return;
+      const name = nameOf(o.region.layout, place);
+      const inside = go?.outside === false;
+      if (go === null || go.home(yours(place) ? undefined : sentTo(go, place, door), tiles, name) === null) return;
+      // From inside your fence the trap is called to your gate with the place: it drives you there once you are up.
+      if (inside) feed(drivesYou(name ?? "there"), "gold");
       // The bar says how much is left in the card's words (`leftWords`).
       drivingOn(go.trip, far);
       // The drive setting off closes the card; its place stays marked while the bar says how far is left of it.
@@ -224,17 +231,6 @@ function goThere(o: Going | null, place: MapPlace, g: WayThere | null): Action |
     },
   };
 }
-
-/** Inside your own fence the button cannot say how far (it is off till you walk out of your gate): the card says it in a line of its own, from your home or from here. */
-function fromHomeLine(g: WayThere | null, place: MapPlace): string {
-  if (g === null || g.way !== "inside" || standingIn(place)) return "";
-  // The way is measured from where you stand: inside your home that is your home; inside an outpost of yours, here.
-  return ` ${fromHomeWords(g.far, S.world.home === null ? "your home" : "here")}`;
-}
-
-/** Whether a place is the yard you stand in (your home's site from inside your home, an outpost's from inside it): no line of how far. */
-const standingIn = (place: MapPlace): boolean =>
-  place.is === "site" && (place.site.n === S.world.site || (yours(place) && S.world.home === null));
 
 /** What the bar calls a place a drive goes to (`Trip.to`): a town by its name; your home, Home; your outpost as Your places names it; a site by its name, else by its town's. */
 function nameOf(plan: Plan, place: MapPlace): string {
@@ -260,9 +256,7 @@ function outpostNamed(plan: Plan, p: Parcel): string | null {
 
 /** Whether a free site is for you to take: a home site of the capital's (a move or a first home), or an outpost site while you may take another. */
 function forYou(plan: Plan, p: Parcel): boolean {
-  if (thingsOf(plan, p.town) === null) return true;
-  const no = outpostRefusal(S.home, Number.POSITIVE_INFINITY);
-  return no === null || (no.code !== "too_many" && no.code !== "not_yet");
+  return thingsOf(plan, p.town) === null || mayTakeOutpost(S.home);
 }
 
 /** What a site's card says of it under its name: yours, whose, free, or not for you yet. */
@@ -338,7 +332,7 @@ export function placeCard(plan: Plan, place: MapPlace, o: Going | null): Descrip
     return {
       name: townName(plan, place.town),
       tag: townKindWords(t?.kind),
-      glance: `${bringsWords(plan, place.town)}${fromHomeLine(g, place)}`,
+      glance: bringsWords(plan, place.town),
       actions: go === null ? [] : [go],
     };
   }
@@ -347,7 +341,7 @@ export function placeCard(plan: Plan, place: MapPlace, o: Going | null): Descrip
   return {
     name: yours(place) && place.name !== null ? `Your home: ${place.name}` : (outpostNamed(plan, place.site) ?? name),
     tag: siteTag(plan, place),
-    glance: `${siteGlance(plan, place.site)}${fromHomeLine(g, place)}`,
+    glance: siteGlance(plan, place.site),
     actions: [...(go === null ? [] : [go]), ...(offer === null ? [] : [offer])],
   };
 }
@@ -401,6 +395,8 @@ export function showPlace(
   box: Box,
   clear: () => readonly Box[] = coverBoxes,
 ): boolean {
+  // A press on the map is the member's answer to the towns ringed: they go.
+  held.towns = { places: [], seen: false };
   if (place === null) {
     close();
     forget();
@@ -479,14 +475,28 @@ export function stepPlace(now: MapPlace | null): void {
   remark(o);
 }
 
-/** The places marked: the card's, and the place a drive its button set off goes to, while the bar says how far is left of that drive. */
+/**
+ * The places marked: the card's, the place a drive its button set off goes to while the bar says how far
+ * is left of that drive, and the towns Show the towns rang, until the map is pressed or left.
+ */
 function remark(o: Out | null): void {
   const driven = held.drive !== null && o !== null && tilesLeftSaid(o) !== null ? held.drive.place : null;
   const card = held.place;
+  const map = rungHooks.now() === "town" || rungHooks.now() === "country";
+  if (map) held.towns.seen = true;
+  else if (held.towns.seen) held.towns = { places: [], seen: false };
   mark([
     ...(card === null ? [] : [card]),
     ...(driven === null || (card !== null && refOf(card) === refOf(driven)) ? [] : [driven]),
+    ...held.towns.places,
   ]);
+}
+
+/** Rings the towns given (Show the towns, `outposts/open.ts`), till the map is pressed or left. */
+export function markTowns(region: Region, towns: readonly MapPlace[]): void {
+  held.region ??= region;
+  held.towns = { places: towns, seen: false };
+  remark(out());
 }
 
 /** The card's place stands at `box` on the screen now (CSS pixels): the card is carried with it, only where it has moved, on the side it took (`Keep`). */
