@@ -59,6 +59,8 @@ export type Phase = "foot" | "coming" | "waiting" | "up" | "riding" | "down" | "
 
 /** What a player reads when the trap cannot reach the lanes from where it stands. */
 export const CANNOT = "The trap cannot get through to the lane from here. Walk to the lane and call it there.";
+/** Within this of where the trap is driving already, in pixels, a press is for the same place: a tile. */
+const SAME_PLACE = 16;
 /** What a player reads when there is no way at all to where the trap was sent: in the bar, with Home beside it. */
 export const NO_WAY = "The trap finds no way there from here. Press Home to drive back by the roads.";
 /** How many squares the trap's way from where it stands to the lanes may look at: a start deep in a site goes round its fences. */
@@ -268,11 +270,14 @@ export class Abroad {
     this.#supersede();
     const t = this.#trap;
     if (this.#phase === "riding" && t !== null && !this.#leaving) {
+      // Where it is going already: nothing changes, no new way, no braking.
+      const going = t.goingTo;
+      if (going !== null && Math.hypot(going.x - to.x, going.y - to.y) < SAME_PLACE) return true;
       const cannot = { said: false };
       // No way at all is said, in the bar, as plainly as one it cannot take.
       const none = (): void => t.stopped(cannot.said ? CANNOT : NO_WAY);
-      const onward = (from: Place): Search<Found | null> => this.#driving(from, to, cannot);
-      t.drive(this.#trapSolid, onward({ x: t.x, y: t.y }), COUNTRY_MOST, to, none, onward);
+      // Elsewhere: it drives on along the way it has until the new way is found, from a point ahead on it.
+      t.redirect(this.#trapSolid, (from) => this.#driving(from, to, cannot), COUNTRY_MOST, to, none);
       return true;
     }
     if (this.#phase !== "foot" && this.#phase !== "going" && this.#phase !== "waiting") return false;

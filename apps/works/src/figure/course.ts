@@ -76,6 +76,16 @@ export class Course {
     this.add(next.#points.slice(1));
   }
 
+  /** The way cut short `d` pixels on from where the mover has come, its end there: the rest given up, a way to be joined on there anew. */
+  cutAhead(d: number): void {
+    const s = Math.min(this.#long, this.#gone + d);
+    const [k, p] = [this.#stretchOf(s), this.#pointAt(s)];
+    this.#points.splice(k + 1);
+    this.#at.splice(k + 1);
+    this.#points.push(p);
+    this.#at.push(s);
+  }
+
   /** The point `s` pixels along the way. */
   #pointAt(s: number): Place {
     const k = this.#stretchOf(s);

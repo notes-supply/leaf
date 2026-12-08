@@ -31,7 +31,7 @@ import { type Asking, type Ground, Reins } from "./reins.ts";
 import { Steering, STEP, Ticks } from "./ticks.ts";
 import { type Face, faceOf } from "./trap-face.ts";
 import type { Found, Onward, OnWay, Planned, Route } from "./trap-way.ts";
-import { Stuck, TRAP_ROOM, trapWayTo, wayLeftOf } from "./trap-way.ts";
+import { routeOf, Stuck, TRAP_ROOM, trapWayTo, triedAgain, wayLeftOf } from "./trap-way.ts";
 
 export { type Face, faceOf } from "./trap-face.ts";
 
@@ -233,7 +233,7 @@ export class Trap {
    */
   driveAlong(solid: Solid, stops: readonly Place[], most: number): Planned | null {
     const plan = drain(trapWayTo(solid, this.land, this, stops, most));
-    this.#route = plan === null ? null : this.#routeOf(solid, { plan, stops }, most, stops.at(-1) ?? this, null);
+    this.#route = plan === null ? null : routeOf(solid, { plan, stops }, most, stops.at(-1) ?? this, null);
     return plan;
   }
 
@@ -257,34 +257,44 @@ export class Trap {
       find,
       (f) => {
         if (f === null) none();
-        else this.#route = this.#routeOf(solid, f, most, to, onward);
+        else this.#route = routeOf(solid, f, most, to, onward);
       },
       to,
     );
   }
 
-  /** A way to drive by itself, as planned along stops, to `goal`. */
-  #routeOf(solid: Solid, f: Found, most: number, goal: Place, onward: Onward | null): Route {
-    return {
-      course: f.plan.course,
-      solid,
-      stopped: [],
-      most,
-      last: false,
-      stops: f.stops,
+  /**
+   * Sent somewhere else while it drives itself: it keeps to the way it has until the new way is found, planned
+   * from as far ahead on its course as it needs to stand (its course cut there), and joined on there. A place
+   * behind it is turned round for once, there. Not driving itself, it is sent off as ever (`drive`).
+   */
+  redirect(solid: Solid, find: (from: Place) => Search<Found | null>, most: number, to: Place, none: () => void): void {
+    const r = this.#route;
+    if (r === null) return this.drive(solid, find({ x: this.x, y: this.y }), most, to, none, find);
+    r.course.cutAhead((this.#pace * this.#pace) / (2 * DRIVE.brake) + 32);
+    const cut: Route = {
+      ...r,
+      stops: [],
       base: 0,
-      next: f.plan.reached,
-      stopsAt: f.plan.stopsAt,
-      goal,
-      short: f.short === true,
-      onward,
-      whole: f.plan.whole === "whole",
-      cut: f.plan.cut,
-      nearest: Infinity,
-      lost: 0,
-      again: 0,
-      againAt: 0,
+      next: 0,
+      stopsAt: [],
+      whole: true,
+      short: false,
+      last: true,
+      goal: to,
     };
+    [this.#route, this.#why] = [cut, null];
+    this.#lookFor(
+      find(r.course.end),
+      (f) => {
+        if (this.#route !== cut) return;
+        if (f === null) [this.#route, this.#why] = [null, null];
+        if (f === null) return none();
+        const on = routeOf(solid, f, most, to, f.short === true ? find : null);
+        this.#route = this.#joined(cut, { ...on, stopsAt: f.plan.stopsAt.map((a) => cut.course.length + a) });
+      },
+      to,
+    );
   }
 
   /** A way looked for over frames (any before it superseded), and what is done with what it finds, while it is the one wanted. */
@@ -566,7 +576,7 @@ export class Trap {
             else
               // What it has learned on this drive (where it was stopped, how often) goes on with it.
               this.#route = this.#joined(r, {
-                ...this.#routeOf(r.solid, f, r.most, r.goal, f.short === true ? onward : null),
+                ...routeOf(r.solid, f, r.most, r.goal, f.short === true ? onward : null),
                 stopsAt: f.plan.stopsAt.map((a) => r.course.length + a),
                 stopped: r.stopped,
                 again: r.again,
@@ -609,19 +619,6 @@ export class Trap {
     return { ...on, course: r.course };
   }
 
-  /** A way planned again along its stops from `from`: its course and how far along them it reaches. */
-  #along(r: Route, plan: Planned, from: number): Route {
-    return {
-      ...r,
-      course: plan.course,
-      whole: plan.whole === "whole",
-      cut: plan.cut,
-      base: from,
-      next: from + plan.reached,
-      stopsAt: plan.stopsAt,
-    };
-  }
-
   /** Along its way: getting no nearer its end for two seconds, it plans again from here with what stopped it counted solid; after three times, it stops and says so. */
   #progress(solid: Solid): void {
     const r = this.#route;
@@ -647,23 +644,18 @@ export class Trap {
     // Planned again on what it is driven over, and every place it has been stopped on this way.
     const stopped = [...r.stopped, { x: this.x + Math.cos(this.head) * 10, y: this.y + Math.sin(this.head) * 10 }];
     const blocking = stopped.reduce<Solid>((under, at) => new Stuck(under, at), solid);
-    const from = this.#passed(r);
+    const [from, here] = [this.#passed(r), { x: this.x, y: this.y }];
+    // From where it was last planned again, nothing passed since, it would only find the same way: it says so, and stops.
+    const t = r.tried;
+    if (t !== null && t.passed === from && Math.hypot(here.x - t.at.x, here.y - t.at.y) < AT_STOP) {
+      [this.#route] = [null];
+      return this.stopped(STUCK);
+    }
     this.#lookFor(
       trapWayTo(blocking, this.land, { x: this.x, y: this.y }, r.stops.slice(from), STUCK_SEARCH),
       (plan) => {
         if (this.#route !== r) return;
-        this.#route =
-          plan === null
-            ? null
-            : {
-                ...this.#along(r, plan, from),
-                solid: blocking,
-                stopped,
-                nearest: Infinity,
-                lost: 0,
-                again: r.again + 1,
-                againAt: from,
-              };
+        this.#route = plan === null ? null : triedAgain(r, plan, { from, blocking, stopped, here });
         if (plan === null) this.stopped(STUCK);
       },
       null,

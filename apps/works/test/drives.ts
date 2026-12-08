@@ -406,7 +406,7 @@ class Watch {
   };
   /** Its last slowing from going to a creep: braking on its way once it goes on, else its coming to stand at its end. */
   #drop = 0;
-  #turning = false;
+  #sinceTurning = Number.POSITIVE_INFINITY;
   #knocks: number | null = null;
   #was: { x: number; y: number; speed: number } | null = null;
   #moved = false;
@@ -471,8 +471,9 @@ class Watch {
     s.off = Math.max(s.off, way.off);
     const going = Math.atan2(t.y - was.y, t.x - was.x);
     const off = Math.abs(Math.atan2(Math.sin(going - way.runs), Math.cos(going - way.runs)));
-    if (t.turningRound && !this.#turning) s.turns++;
-    this.#turning = t.turningRound;
+    // A turn round where it stands: once, however often its latch lets go and takes hold again within half a second.
+    if (t.turningRound && this.#sinceTurning > 30) s.turns++;
+    this.#sinceTurning = t.turningRound ? 0 : this.#sinceTurning + 1;
     // Against its way: moving the other way along it, not pulling up to turn round where it stands.
     if (t.speed > MOVING && off > (2 * Math.PI) / 3 && !t.turningRound) s.against++;
     // Standing: waiting for its way on (the bar says so), or a fault.

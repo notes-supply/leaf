@@ -139,6 +139,8 @@ export interface Route {
   again: number;
   /** The stop it was planned again from last: once it is `AGAIN_PAST` stops past it, it was getting on, and may be stopped as often again. */
   againAt: number;
+  /** Where it was, and how many stops it had passed, when it was last planned again from where it was stopped: from there again it would only find the same way. */
+  tried: { readonly at: Place; readonly passed: number } | null;
 }
 
 /** A way found for it to drive by itself: the way planned, the stops it was planned along, and whether they end short of where it was sent. */
@@ -170,4 +172,57 @@ export function wayLeftOf(r: Route, at: Place): number {
   for (const p of [...r.stops.slice(r.next), ...(r.short ? [r.goal] : [])])
     [left, from] = [left + Math.hypot(p.x - from.x, p.y - from.y), p];
   return left;
+}
+
+/** A way to drive by itself, as planned along stops (`f`), to `goal`: from its start, nothing yet passed, stopped at, or tried again. */
+export function routeOf(solid: Solid, f: Found, most: number, goal: Place, onward: Onward | null): Route {
+  return {
+    course: f.plan.course,
+    solid,
+    stopped: [],
+    most,
+    last: false,
+    stops: f.stops,
+    base: 0,
+    next: f.plan.reached,
+    stopsAt: f.plan.stopsAt,
+    goal,
+    short: f.short === true,
+    onward,
+    whole: f.plan.whole === "whole",
+    cut: f.plan.cut,
+    nearest: Infinity,
+    lost: 0,
+    again: 0,
+    againAt: 0,
+    tried: null,
+  };
+}
+
+/**
+ * A way planned again from where the trap was stopped (`plan`, along the stops from `from` on), over what
+ * stopped it (`blocking`, every place it was stopped on this way): how far along its stops it reaches, how
+ * often it has been planned again, and where it was and what it had passed when it was (`tried`).
+ */
+export function triedAgain(
+  r: Route,
+  plan: Planned,
+  a: { readonly from: number; readonly blocking: Solid; readonly stopped: readonly Place[]; readonly here: Place },
+): Route {
+  return {
+    ...r,
+    course: plan.course,
+    whole: plan.whole === "whole",
+    cut: plan.cut,
+    base: a.from,
+    next: a.from + plan.reached,
+    stopsAt: plan.stopsAt,
+    solid: a.blocking,
+    stopped: a.stopped,
+    nearest: Infinity,
+    lost: 0,
+    again: r.again + 1,
+    againAt: a.from,
+    tried: { at: a.here, passed: a.from },
+  };
 }

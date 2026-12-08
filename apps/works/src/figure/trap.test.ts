@@ -10,8 +10,10 @@ import { describe, expect, test } from "bun:test";
 import { blocked, type Place, type Solid, unsound } from "@sequoia-leaf/factory";
 import { IN_THE_WAY } from "@sequoia-leaf/land";
 
+import { ALL_LAND, type Search } from "./asking.ts";
 import { DRIVE } from "./feel.ts";
 import { HALVES, type Line, linesOf } from "./lines.ts";
+import { type Found, trapWayTo } from "./trap-way.ts";
 import { NEAREST, STUCK, Trap } from "./trap.ts";
 
 const OPEN: Solid = { version: () => 0, at: () => null };
@@ -39,6 +41,15 @@ function winding(long: number): Line {
   }
   return road(points);
 }
+
+/** A way to a place found as a trap's is, over open ground, from wherever it is asked from. */
+const found =
+  (to: Place) =>
+  (from: Place): Search<Found | null> =>
+    (function* (): Search<Found | null> {
+      const plan = yield* trapWayTo(OPEN, ALL_LAND, from, [to], 20_000);
+      return plan === null ? null : { plan, stops: [to] };
+    })();
 
 /** How far a place is from a line's nearest stretch. */
 const fromLine = (line: Line, p: Place): number =>
@@ -413,6 +424,67 @@ describe("the trap driven by itself", () => {
     expect(Math.hypot(t.x - end.x, t.y - end.y)).toBeLessThan(1);
     // Standing only once it is there (the frames before it set off, none).
     expect(seen.stood).toBe(0);
+  });
+
+  test("sent elsewhere at a road's pace, it drives on to where it can stand, turns round once for a place behind, and goes there", () => {
+    const lines = linesOf([
+      road([
+        { x: 0, y: 100 },
+        { x: 12_000, y: 100 },
+      ]),
+    ]);
+    const t = new Trap(4000, 100, 0, lines);
+    t.driveAlong(OPEN, [{ x: 11_000, y: 100 }], 20_000);
+    drive(
+      t,
+      OPEN,
+      [],
+      frames(60, 3),
+      () => {},
+      () => true,
+    );
+    expect(t.speed).toBeGreaterThan(DRIVE.road * 0.95);
+    const back = { x: 2000, y: 100 };
+    t.redirect(OPEN, found(back), 20_000, back, () => {});
+    // A turn round, however often its latch lets go and takes hold again within half a second.
+    const seen = { turns: 0, since: Number.POSITIVE_INFINITY };
+    drive(t, OPEN, [], frames(60, 12), (tr) => {
+      if (tr.turningRound && seen.since > 30) seen.turns++;
+      seen.since = tr.turningRound ? 0 : seen.since + 1;
+    });
+    expect(seen.turns).toBe(1);
+    expect(Math.hypot(t.x - back.x, t.y - back.y)).toBeLessThan(2);
+  });
+
+  test("sent further on its way at a road's pace, it never slows for it", () => {
+    const lines = linesOf([
+      road([
+        { x: 0, y: 100 },
+        { x: 20_000, y: 100 },
+      ]),
+    ]);
+    const t = new Trap(40, 100, 0, lines);
+    t.driveAlong(OPEN, [{ x: 9000, y: 100 }], 20_000);
+    drive(
+      t,
+      OPEN,
+      [],
+      frames(60, 3),
+      () => {},
+      () => true,
+    );
+    const on = { x: 18_000, y: 100 };
+    t.redirect(OPEN, found(on), 20_000, on, () => {});
+    let least = Number.POSITIVE_INFINITY;
+    drive(
+      t,
+      OPEN,
+      [],
+      frames(60, 4),
+      (tr) => void (least = Math.min(least, tr.speed)),
+      () => true,
+    );
+    expect(least).toBeGreaterThan(DRIVE.road * 0.95);
   });
 
   test("stopped on a way that doubles back, it plans again on from the stops still ahead, never back through one it passed", () => {

@@ -138,9 +138,9 @@ describe("the country's interface", () => {
     const later = left();
     expect(later).toBeLessThan(first);
     expect(first - later).toBeLessThanOrEqual(73);
-    // Sent to a tap instead, how far is left cannot be known: setting off while its way is looked for, then driving.
+    // Sent to a tap instead, how far is left cannot be known: it drives on while its new way is looked for, then on it.
     me.tap({ x: me.place.x - 800, y: me.place.y });
-    expect(trapWords(me).state).toBe("Setting off");
+    expect(trapWords(me).state).toBe("Driving");
     run(me, () => me.abroad.trap?.settingOff === false && (me.abroad.trap?.speed ?? 0) > 0, 2);
     expect(trapWords(me).state).toBe("Driving");
   });
