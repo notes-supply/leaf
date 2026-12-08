@@ -43,10 +43,15 @@ const tileOf = (p: Place): { x: number; y: number } => {
   return { x: Math.floor(c.x / PX), y: Math.floor(c.y / PX) };
 };
 
-/** The stops of a way by lanes and roads, whether they end short of the place (at the far town's square, its part not come), and whether you are further than any lane or road reaches (`ROAD_REACH`: the first stop the nearest point of the nearest, however far). */
+/**
+ * The stops of a way by lanes and roads; whether they end short of the place, at the far town's square
+ * (`town`, whose part has not come; null where they do not); and whether you are further than any lane or
+ * road reaches (`ROAD_REACH`: the first stop the nearest point of the nearest, however far).
+ */
 export interface RoadStops {
   readonly stops: Place[];
   readonly short: boolean;
+  readonly town: number | null;
   readonly far: boolean;
 }
 
@@ -143,8 +148,8 @@ export function* roadStopsTo(
     last = p;
   }
   const far = near === null;
-  if (way.in === null) return { stops, short: true, far };
+  if (way.in === null) return { stops, short: true, town: way.towns[1], far };
   yield* landAt(land, to.x, to.y);
   stops.push(yield* settled(land, () => freed(solid, to.x, to.y)));
-  return { stops, short: false, far };
+  return { stops, short: false, town: null, far };
 }

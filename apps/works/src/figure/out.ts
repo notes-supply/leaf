@@ -623,6 +623,8 @@ export function goOut(
   c.region.came(() => you.carts.came());
   // A route's leg in view toward a town the page does not hold yet: that town's part asked for, its carts drawn once it comes.
   you.carts.wantTown = (town) => c.region.wantTown(town);
+  // A drive's far town not held yet: its part asked for, the way on planned as it comes.
+  you.abroad.wantTown = (town) => c.region.wantTown(town);
   you.abroad.body = bake(paintSkin(lookFor(who.name)));
   skinFigure(who.id, (body) => {
     you.abroad.body = body;
