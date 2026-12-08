@@ -201,6 +201,9 @@ const THINGS_MS = 4;
 
 const keyOf = (part: Box): string => `${part.x},${part.y}`;
 
+/** A painter that draws nothing: the pictures that stand on the floor made, nothing laid. */
+const NOWHERE = { part: (): void => undefined };
+
 /**
  * The yard's floor made by the card's shader (`view/yard-ground.ts`) into a layer as large as the
  * ground, a part at a time the first time the part is in view, with what stands on it
@@ -341,6 +344,8 @@ export class ShaderGround implements GroundOnCard {
         if (!floor(part)) return this.#unmade(made);
         n++;
       }
+      // Its pictures made first, a redwood a few rows a frame (`until`): the part stays bare till they all are.
+      if (!this.#src.drawThings(NOWHERE, part, hands.cleared, until)) break;
       const shift = {
         part: (c: HTMLCanvasElement, sx: number, sy: number, w: number, h: number, x: number, y: number) =>
           this.#p.part(c, sx, sy, w, h, x + part.x - b.x, y + part.y - b.y),
