@@ -42,7 +42,7 @@ import { stepComing, waiting } from "./coming.ts";
 import { countryside } from "./countryside.ts";
 import { atTheGate, callers, capstones, handOver, onNews } from "./events.ts";
 import { goOut, outHooks, outside, restingAt } from "./figure/out.ts";
-import { arrive } from "./figure/you.ts";
+import { arrive, onTheWay } from "./figure/you.ts";
 import { farAheadUntil } from "./floor-help.ts";
 import { floorShown } from "./floor.ts";
 import { updateFx } from "./fx.ts";
@@ -527,9 +527,10 @@ async function boot(): Promise<Page | null> {
     screen.taught.push(...step.taken);
     const n = step.show;
     S.nudge = n;
-    // The first lessons bring the place they are about into view.
-    if (n && step.fresh && n.lasting && S.world.done.length === 0 && !inView(n.x * TILE + 8, n.y * TILE + 8))
-      look(n.x * TILE + 8, n.y * TILE - 8);
+    // The first lessons bring their place into view the first time each is said, never while you are on your
+    // way anywhere: said once per step, walked away from, the tip waits where it is (`stepLessons`' `begun`).
+    const bring = n && step.fresh && n.lasting && S.world.done.length === 0 && !onTheWay();
+    if (bring && !inView(n.x * TILE + 8, n.y * TILE + 8)) look(n.x * TILE + 8, n.y * TILE - 8);
     // About a part of the interface, it is said beside that part; about a tile, over the tile.
     coach(n?.part === undefined ? null : n);
   }

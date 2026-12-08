@@ -129,6 +129,15 @@ export interface Seen {
   readonly fresh: boolean;
 }
 
+/** Whether you are on your way anywhere: walking, steered or sent, or driven. */
+export function onTheWay(): boolean {
+  const y = here.you;
+  if (!y) return false;
+  if (y.going) return y.going.moving;
+  const c = y.character;
+  return c.moving || c.steered || c.going;
+}
+
 /**
  * Where the view goes with you this frame (`most`, how far across and down it may look ahead): your
  * feet, or the trap and a look ahead the way it heads; whether you are going anywhere; and whether you

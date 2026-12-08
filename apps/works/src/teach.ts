@@ -416,21 +416,26 @@ const LEARNT: Readonly<Record<string, (w: Yard) => boolean>> = {
 
 /**
  * Where the lessons stand between steps: the nudge being said and when the last step was; how long
- * each lesson not yet taken has been said, added up over every time it was; and the lasting lessons
- * said and not yet learnt. Time said is each lesson's own, so two said in turn cannot keep each other
- * from being taken.
+ * each lesson not yet taken has been said, added up over every time it was; the lasting lessons
+ * said and not yet learnt; and the lessons said at all on this page (`begun`). Time said is each
+ * lesson's own, so two said in turn cannot keep each other from being taken.
  */
 export interface Lessons {
   readonly said: Kept | null;
   readonly t: number;
   readonly heard: Readonly<Record<string, number>>;
   readonly owed: readonly string[];
+  readonly begun: readonly string[];
 }
-export const NO_LESSONS: Lessons = { said: null, t: 0, heard: {}, owed: [] };
+export const NO_LESSONS: Lessons = { said: null, t: 0, heard: {}, owed: [], begun: [] };
 /** How long a lesson that is not learnt by doing is said, in seconds of the screen's clock, all told, before it counts as taken. */
 export const SAID_FOR = 14;
 
-/** One step of the lessons: what is said now, whether it has just begun to be, and the lessons taken in this step. */
+/**
+ * One step of the lessons: what is said now; whether it is said for the first time on this page
+ * (`fresh`: a lesson said once per step, so one hidden meanwhile, by walking out of the fence or the
+ * letter, or said again after another, is not); and the lessons taken in this step.
+ */
 export interface LessonStep {
   readonly lessons: Lessons;
   readonly show: Nudge | null;
@@ -459,15 +464,16 @@ export function stepLessons(
   const left = (taken: readonly string[]): Record<string, number> =>
     Object.fromEntries(Object.entries(heard).filter(([id]) => !taken.includes(id)));
   const quiet = (taken: readonly string[]): LessonStep => ({
-    lessons: { said: null, t: at.t, heard: left(taken), owed },
+    lessons: { said: null, t: at.t, heard: left(taken), owed, begun: was.begun },
     show: null,
     fresh: false,
     taken,
   });
   if (!n) return quiet(learnt);
   if (!n.lasting && (heard[n.id] ?? 0) > SAID_FOR) return quiet([...learnt, n.id]);
-  const fresh = was.said?.id !== n.id;
+  const fresh = !was.begun.includes(n.id);
   const kept = n.lasting && LEARNT[n.id] !== undefined && !owed.includes(n.id) ? [...owed, n.id] : owed;
   const said = { id: n.id, x: n.x, y: n.y };
-  return { lessons: { said, t: at.t, heard: left(learnt), owed: kept }, show: n, fresh, taken: learnt };
+  const begun = fresh ? [...was.begun, n.id] : was.begun;
+  return { lessons: { said, t: at.t, heard: left(learnt), owed: kept, begun }, show: n, fresh, taken: learnt };
 }

@@ -305,6 +305,20 @@ describe("lessons, step by step", () => {
     ).toBeNull();
   });
 
+  test("a lesson is new once a page: hidden meanwhile (out of the fence, the letter) and said again, it does not move the view again", () => {
+    const w = create({ seed: 4, tier: 1 });
+    const told = new Set(["select", "short", "starved"]);
+    let now = stepLessons(NO_LESSONS, w, told, when(0));
+    expect([now.show?.id, now.fresh]).toEqual(["board", true]);
+    // Walked out of the fence: the lessons wait; walked back in, the same lesson is said, not new.
+    now = stepLessons(now.lessons, w, told, when(1, { hidden: true }));
+    expect(now.show).toBeNull();
+    now = stepLessons(now.lessons, w, told, when(2));
+    expect([now.show?.id, now.fresh]).toEqual(["board", false]);
+    // A page opened again begins the lessons again: the first saying of it there is new.
+    expect(stepLessons(NO_LESSONS, w, told, when(3)).fresh).toBe(true);
+  });
+
   test("a lesson not learnt by doing is said for a while and then taken", () => {
     const w = create({ seed: 4, tier: 1 });
     const told = new Set(["select", "short", "starved"]);

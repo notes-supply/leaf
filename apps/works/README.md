@@ -135,6 +135,10 @@ test` over several files stops at once and says so; one file alone runs as it is
   home is asked of a new member (its card due or up, or the chooser shown) or told them (the card
   saying the home just taken is yours, up until "To my yard": `home/offer.ts`'s `homeAsked`), the
   lesson waits: one thing at a time.
+- **A lesson's tip is said once per step** (`stepLessons`' `begun`): the first lessons bring their place
+  into view the first time they are said on the page, and never while you are on your way anywhere
+  (`figure/you.ts`'s `onTheWay`). Hidden meanwhile (out of the fence, the letter, the interface put
+  away) and said again, the tip waits where it is: the view stays with you.
 - **The yard's zoom and the country's are kept apart** (`yard.ts`'s `zoomKept`, `keepZoom`): a page
   opened by Guild Town's gate keeps the country's, any other the yard's, so a zoom kept far out on the
   square is never taken up by the Works' door, and the yard opens as the member left it. With the
