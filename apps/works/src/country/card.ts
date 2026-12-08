@@ -177,16 +177,24 @@ export function labelsOf(w: World, claims: Claims, picked: Picked, scale: number
   const pick = picked !== null && "site" in picked ? siteOf(w, picked.site) : undefined;
   if (pick !== undefined && pick !== home) out.push(named(pick));
   if (scale < PLATES_FROM) return out;
-  const held = new Set(claims.claims.map((c) => c.site));
+  const held = { has: (site: number): boolean => claimOn(claims, site) !== undefined };
   const others = w.sites.filter((s) => s !== home && s !== pick);
   out.push(...others.filter((s) => held.has(s.id)).map(named));
   if (scale >= NEAR_FROM) out.push(...others.filter((s) => !held.has(s.id)).map(named));
   return out;
 }
 
+/** Each read of the claims indexed once by site, for the labels' pass over every site. */
+const bySite = new WeakMap<Claims, ReadonlyMap<number, Claim>>();
+function claimOn(claims: Claims, site: number): Claim | undefined {
+  const index = bySite.get(claims) ?? new Map(claims.claims.map((c) => [c.site, c]));
+  bySite.set(claims, index);
+  return index.get(site);
+}
+
 /** A site's plate: its name, and whose it is where somebody else holds it. */
 export function plateOf(site: { readonly id: number; readonly name: string }, claims: Claims): string {
-  const held = claims.claims.find((c) => c.site === site.id);
+  const held = claimOn(claims, site.id);
   return held === undefined || held.site === claims.mine ? site.name : `${site.name}: ${held.name ?? "a member"}`;
 }
 

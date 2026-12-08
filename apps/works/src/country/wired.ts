@@ -17,6 +17,7 @@ import { TILE } from "../art/belts.ts";
 import { resize, setZoom, zoomSteps } from "../camera.ts";
 import { joined } from "../country-behind.ts";
 import { SKINS } from "../figure/skins.ts";
+import { neighbourDrawn } from "../neighbours.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
 import { button, yardIcon } from "../ui/parts.ts";
@@ -313,13 +314,13 @@ function over(p: Painter, corner: Pt): void {
   const box = (id: number): { x: number; y: number; w: number; h: number } | undefined =>
     w.sites.find((s) => s.id === id);
   const all: Outline[] = [];
-  // Until a neighbour's yard is drawn on its site (`YARDS_FROM`), a held site's mark says it is held.
+  // Until a neighbour's yard is drawn on its site (from `YARDS_FROM`, once it has come), a held site's mark says it is held.
   const yards = TILE * S.view.z >= YARDS_FROM;
   for (const m of marksOf(w, on.claims)) {
     const b = box(m.site);
     if (b === undefined) continue;
     if (m.is === "held") {
-      if (!yards) all.push({ ...b, rgba: BARK_WASH, px: 0 }, { ...b, rgba: BARK, px: 2 });
+      if (!yards || !neighbourDrawn(m.site)) all.push({ ...b, rgba: BARK_WASH, px: 0 }, { ...b, rgba: BARK, px: 2 });
       continue;
     }
     if (m.is === "home") all.push({ ...b, rgba: [0.25, 0.19, 0.07, 0.25], px: 0 });
@@ -328,7 +329,12 @@ function over(p: Painter, corner: Pt): void {
   const picked = on.picked !== null && "site" in on.picked ? box(on.picked.site) : undefined;
   if (picked !== undefined) all.push({ ...picked, rgba: CREAM, px: 3 });
   inWorld(p, corner, (gl, cam, fw, fh) => drawOutlines(gl, cam, fw, fh, all));
-  // The trap where its ride has it, or standing at its node facing the way a ride from there sets off; the member drives.
+}
+
+/** The trap, over everything else of the frame (the yard's own picture, the towns' names): where its ride has it, or standing at its node facing the way a ride from there sets off; the member drives. */
+function top(p: Painter, corner: Pt): void {
+  const w = on.world;
+  if (w === null || on.view !== "map") return;
   const t = "at" in on.trap ? seen(w, go(w, on.trap.at, on.trap.at, 0), 0) : seen(w, on.trap.ride, clock());
   const me = member();
   drawTrap(p, corner, t, clock(), me === null ? null : SKINS.of(me.id, me.name));
@@ -342,6 +348,7 @@ export async function openWorldUi(w: World, rebound: () => void): Promise<void> 
   const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
   joined.behind = () => on.view === "map" || on.claims.mine !== null;
   joined.over = over;
+  joined.top = top;
   joined.labels = (world) => labelsOf(world, on.claims, on.picked, TILE * S.view.z, SIGNPOSTS_FROM);
   joined.clear = () => on.ui?.clear() ?? [];
   const root = el("div", "c-root");

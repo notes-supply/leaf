@@ -153,6 +153,12 @@ export function neighboursIn(view: Box): readonly StillDrawn[] {
   return out;
 }
 
+/** Whether a neighbour's yard on `site` has come and is made ready, so that it is drawn (`ready`). */
+export function neighbourDrawn(site: number): boolean {
+  const h = on.held.get(site);
+  return h !== undefined && h.still !== null && h.still.art !== null && h.laid && h.ground;
+}
+
 /**
  * A neighbour that has come, once ready to be drawn, its land laid at `at`: its land's art (`artOf`, a
  * few trees at a time), then its layout, then its land's ground, each a frame's work at most, while the

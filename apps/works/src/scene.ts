@@ -54,7 +54,7 @@ import type { Sprite } from "./art/pal.ts";
 import { depotOf, depotWears, notesOn } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, markCovers, pointersOn } from "./big.ts";
 import { overYard } from "./borders.ts";
-import { drawCountry, drawCountryNames } from "./country-behind.ts";
+import { drawCountry, drawCountryNames, drawCountryTop } from "./country-behind.ts";
 import { drawPlan, drawPlanMarks, farStillGone } from "./far.ts";
 import { bits, rings } from "./fx.ts";
 import type { Box } from "./ground-source.ts";
@@ -593,6 +593,8 @@ export function drawYard(art: Art, now: Moment): void {
     for (const o of others) overYard(g, o.d.yard, o.f.cx, o.f.cy, W, H, o.d.t, false, o.d.runs);
     marksLayer(f);
     lap("marks");
+    // Last, over the yard's own picture: the trap (`country/wired.ts`).
+    drawCountryTop(g, f.view);
   } else {
     // Further out than a screen pixel for each of the yard's, the yard is its plan (`far.ts`), and
     // the dusk is not laid: its layer, as large as the picture was near, is let go of until then.
@@ -614,6 +616,7 @@ export function drawYard(art: Art, now: Moment): void {
       lap("marks");
     }
     inFrame(() => drawCountryNames(g, at));
+    inFrame(() => drawCountryTop(g, at));
   }
   // The pieces in hand have a layer as large as they are (a whole yard's is some 10 MB): let go of
   // once nothing is in hand, and at the plan's zoom, where they are boxes.
