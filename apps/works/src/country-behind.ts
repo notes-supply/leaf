@@ -7,12 +7,18 @@
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
+import type { World } from "@sequoia-leaf/world";
 
 import { inWorld, place } from "./view/camera.ts";
 import { CountryView } from "./view/country.ts";
 
 const KEY = "works.country.v1";
 const shown: { view: CountryView | null } = { view: null };
+/** What the country's interface (`country/wired.ts`) asks of the drawing: whether the country is behind the yard, and its marks over it. */
+export const joined: { behind: () => boolean; over: (p: Painter, corner: Pt) => void } = {
+  behind: () => true,
+  over: () => undefined,
+};
 
 /** Whether the switch is on: as the address asks (kept, where the device keeps anything), else as kept. */
 export function countryOn(params: URLSearchParams): boolean {
@@ -23,7 +29,7 @@ export function countryOn(params: URLSearchParams): boolean {
 }
 
 /** The world fetched and laid on the painter's card (again whenever the card is restored), the yard placed on its site. */
-export async function openCountry(p: Painter): Promise<void> {
+export async function openCountry(p: Painter): Promise<World> {
   const data = await (await import("./country-data.ts")).countryData();
   const { world } = data;
   const capital = world.towns.find((t) => t.kind === "capital") ?? world.towns[0];
@@ -39,10 +45,12 @@ export async function openCountry(p: Painter): Promise<void> {
   };
   lay();
   p.restored(lay);
+  return world;
 }
 
 /** The country over the whole frame, under everything the yard draws, the picture's corner at `corner`. */
 export function drawCountry(p: Painter, corner: Pt): void {
   const view = shown.view;
-  if (view) inWorld(p, corner, (_, cam, w, h) => view.draw(cam, w, h));
+  if (view && joined.behind()) inWorld(p, corner, (_, cam, w, h) => view.draw(cam, w, h));
+  joined.over(p, corner);
 }

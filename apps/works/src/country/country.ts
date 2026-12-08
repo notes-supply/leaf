@@ -89,7 +89,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
         "header",
         "c-head",
         {},
-        el("div", "k-col", {}, el("h2", "k-title", {}, card.title), el("span", "k-label", {}, card.under)),
+        el("div", "k-col", {}, el("h2", "k-title", {}, card.title), el("span", "k-d", {}, card.under)),
         el(
           "button",
           "k-btn icon sm slate",
