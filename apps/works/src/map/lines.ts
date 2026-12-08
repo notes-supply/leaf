@@ -78,13 +78,16 @@ export class LineIndex {
     this.#lines = lines;
   }
 
-  /** The lines that pass through the squares a box of tiles touches. */
+  /** The lines that pass through the squares a box of tiles touches; every line where the box spans more squares than there are lines, which is quicker than looking in each. */
   near(box: Bounds): Line[] {
     const all = this.#lines();
+    const [cx0, cx1] = [Math.floor(box.x0 / LINE_CELL), Math.floor(box.x1 / LINE_CELL)];
+    const [cy0, cy1] = [Math.floor(box.y0 / LINE_CELL), Math.floor(box.y1 / LINE_CELL)];
+    if ((cx1 - cx0 + 1) * (cy1 - cy0 + 1) > all.length) return [...all];
     if (all.length !== this.#cells.count) this.#cells = { count: all.length, cells: cellsOf(all) };
     const near = new Set<Line>();
-    for (let cy = Math.floor(box.y0 / LINE_CELL); cy <= Math.floor(box.y1 / LINE_CELL); cy++)
-      for (let cx = Math.floor(box.x0 / LINE_CELL); cx <= Math.floor(box.x1 / LINE_CELL); cx++)
+    for (let cy = cy0; cy <= cy1; cy++)
+      for (let cx = cx0; cx <= cx1; cx++)
         for (const l of this.#cells.cells.get(cy * CELLS_ACROSS + cx) ?? []) near.add(l);
     return [...near];
   }

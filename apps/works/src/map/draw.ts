@@ -147,6 +147,8 @@ export class MapDrawing {
   readonly #region: TownPicture | null;
   readonly #tiles: LandTiles;
   readonly #fences: Fences;
+  /** The roads and lanes by the squares they pass through: a picture draws those near it. */
+  readonly #ways: LineIndex;
   readonly #beyond: string;
 
   constructor(plan: MapPlan) {
@@ -154,12 +156,13 @@ export class MapDrawing {
     this.#town = plan.townMap === null ? null : new TownPicture(plan.townMap);
     this.#region = plan.regionMap === null ? null : new TownPicture(plan.regionMap);
     const squares = plan.squares().map((q) => ({ x0: q.x - q.w, y0: q.y - q.h, x1: q.x + q.w + 1, y1: q.y + q.h + 1 }));
-    const lines = new LineIndex(plan.lines);
+    const ways = new LineIndex(plan.lines);
+    this.#ways = ways;
     this.#tiles = new LandTiles(
       plan.land,
       squares,
       plan.stands,
-      (box) => lines.near(box),
+      (box) => ways.near(box),
       plan.country ?? null,
       plan.makers,
     );
@@ -229,17 +232,6 @@ export class MapDrawing {
     return this.#tiles.work(new Needed(view, sooner ? [{ s: out, box: view }, own] : [own], keeps), ms, now);
   }
 
-  /** Makes what drawing a picture needs that is dear and kept, its sites' pictures near in (`fences.ts`), until `until` (the page's clock): whether all of it is made. */
-  ready(sc: Scale, until: number, m: Marking): boolean {
-    if (!this.showsSites(sc.s) || !MapDrawing.near(sc.s)) return true;
-    for (const p of this.plan.sitesIn(tilesOf(sc))) {
-      if (this.#fences.has(p, sc.s, m.look(p), holderOf(m, p))) continue;
-      if (performance.now() >= until) return false;
-      this.#fences.ready(p, sc.s, m.look(p), holderOf(m, p));
-    }
-    return true;
-  }
-
   /** Draws the map at a scale on a canvas the picture's size. */
   draw(g: Ctx, sc: Scale, m: Marking): void {
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -269,13 +261,13 @@ export class MapDrawing {
         g.drawImage(b.canvas, b.x0 * sc.s - sc.c.x, b.y0 * sc.s - sc.c.y, b.px * times, b.px * times);
   }
 
-  /** Roads and lanes far out, as pixel lines of the earth they are, at least as wide as the words' pixels. */
+  /** Roads and lanes far out, as pixel lines of the earth they are, at least as wide as the words' pixels: those near the picture, never every one in the country. */
   #lines(g: Ctx, sc: Scale, box: Bounds): void {
     const w = Math.max(this.lineWidth, Math.round(3 * sc.s));
     const margin = 4 / sc.s;
     const near = { x0: box.x0 - margin, y0: box.y0 - margin, x1: box.x1 + margin, y1: box.y1 + margin };
     g.fillStyle = ROAD;
-    for (const line of this.plan.lines())
+    for (const line of this.#ways.near(near))
       line.points.forEach((b, k) => {
         const a = line.points[k - 1];
         if (a === undefined) return;
@@ -289,7 +281,7 @@ export class MapDrawing {
     const sites = this.plan.sitesIn(box).toSorted((a, b) => (a.n === m.picked ? 1 : 0) - (b.n === m.picked ? 1 : 0));
     for (const p of sites) {
       const holder = holderOf(m, p);
-      if (MapDrawing.near(sc.s)) this.#fences.near(g, p, sc.s, m.look(p), sc.c.x, sc.c.y, holder);
+      if (MapDrawing.near(sc.s)) this.#fences.near(g, p, m.look(p), sc, holder);
       else this.#far(g, p, sc, m.look(p), holder);
     }
   }

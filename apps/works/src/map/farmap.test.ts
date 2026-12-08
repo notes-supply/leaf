@@ -6,6 +6,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { mapShape, outlineOf, type Parcel } from "@sequoia-leaf/land";
 
 // The land's blocks are canvases: a document whose canvases take any drawing and keep none of it, but
@@ -247,4 +248,47 @@ describe("the country's far map", () => {
     }
     expect(country.made(sc)).toBe(true);
   }, 60_000);
+
+  test("far out, a picture reads only the roads near it, never every road in the country", () => {
+    const reads = { n: 0 };
+    // A road of two points, its points counted each time they are read.
+    const road = (x: number, y: number) => {
+      const points = [
+        { x, y },
+        { x: x + 40, y },
+      ];
+      return {
+        kind: "road" as const,
+        get points() {
+          reads.n++;
+          return points;
+        },
+      };
+    };
+    // 500 roads 2,000 tiles apart over the country west of x 49,040, and one through the picture east of them.
+    const roads = [
+      ...Array.from({ length: 500 }, (_, n) => road(1000 + (n % 25) * 2000, 1000 + Math.floor(n / 25) * 2000)),
+      road(50_200, 33_000),
+    ];
+    const country = new MapDrawing({
+      land: { chunk: () => new Uint8Array(0), more: () => new Uint8Array(0), at: () => 1 },
+      outline: () => outlineOf(new Uint8Array(900).fill(1), 30, 0, 0, 30, 30),
+      sitesIn: () => [],
+      lines: () => roads,
+      squares: () => [],
+      props: () => [],
+      townMap: null,
+      regionMap: null,
+    });
+    // A tile of the far map, a quarter of a pixel a tile: 1,024 tiles a side from (50,000, 32,768).
+    const sc = { s: 1 / 4, c: { x: 12_500, y: 8192 }, w: 256, h: 256 };
+    const marking = { look: () => "free" as const, holder: () => null, picked: null };
+    const { g } = makeCanvas(256, 256);
+    country.draw(g, sc, marking);
+    reads.n = 0;
+    country.draw(g, sc, marking);
+    // The one road there (its points read as it is drawn, a read a point and one more): not the other 500.
+    expect(reads.n).toBeGreaterThan(0);
+    expect(reads.n).toBeLessThanOrEqual(4);
+  });
 });
