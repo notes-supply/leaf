@@ -1,0 +1,22 @@
+{
+  "id": "works-new-ground",
+  "at": "2026-12-08T19:49Z",
+  "title": "The Works: its ground drawn a new way",
+  "lines": [
+    "The Works now draws its ground a new way, ready for what comes next.",
+    "For some hours on 8 December, the Works ran slowly on computers without a graphics card. That is fixed. Sorry about that."
+  ],
+  "more": [
+    {
+      "head": "Changed",
+      "points": ["A plot being cleared shows its ground, with what lies in it, from the first moment."]
+    },
+    {
+      "head": "Fixed",
+      "points": [
+        "Looking round a yard for the first time no longer stutters as trees and ferns appear.",
+        "Zoomed out, a lesson's bubble no longer slides under the lesson or commission card in the top left."
+      ]
+    }
+  ]
+}

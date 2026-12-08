@@ -114,6 +114,19 @@ function whyNot({ ctx, px, z, cx, cy }: Words): { key: string; said: boolean } {
   return { key: `|${why}|${x},${y}`, said: S.tool !== null };
 }
 
+/** The lesson's card at the top left (`#track`), in the words' pixels: a lesson's bubble never goes under it. */
+function trackBox(): { x0: number; y0: number; x1: number; y1: number } | null {
+  const r = document.getElementById("track")?.getBoundingClientRect();
+  if (!r || r.width === 0) return null;
+  const k = S.view.dpr;
+  return {
+    x0: Math.floor(r.left * k),
+    y0: Math.floor(r.top * k),
+    x1: Math.ceil(r.right * k),
+    y1: Math.ceil(r.bottom * k),
+  };
+}
+
 /** Whether a point of the page is in view, with nothing to spare: where a tip may stand over what it points at. */
 const seen = (x: number, y: number): boolean => inView(x, y, 0);
 
@@ -131,22 +144,19 @@ function nudgeWords({ ctx, px, z, cx, cy, wide }: Words, quiet: boolean, clear: 
   const hy = Math.round((tip.y - cy) * z);
   const below = Math.round((tip.under - cy) * z);
   const bob = Math.round(Math.sin(S.t * 3)) * px;
+  const card = trackBox();
   todo.push(() => {
     const lines = wrap(ctx, text, Math.min(130 * px, wide - 16 * px), px);
     const size = bubbleSize(ctx, lines, px);
-    const top = hy - size.h - 4 * px + bob;
+    const over = hy - size.h - 4 * px + bob;
     // Under the thing it points at, if there is no room over it; and clear of the interface even
     // then, when the thing itself is under it.
-    bubble(
-      ctx,
-      lines,
-      clamp(hx - Math.round(size.w / 2), 2 * px, Math.max(2 * px, wide - size.w - 2 * px)),
-      top < clear + 2 * px ? Math.max(below + bob, clear + 2 * px) : top,
-      px,
-      hx,
-    );
+    const left = clamp(hx - Math.round(size.w / 2), 2 * px, Math.max(2 * px, wide - size.w - 2 * px));
+    const top = over < clear + 2 * px ? Math.max(below + bob, clear + 2 * px) : over;
+    const under = card && left < card.x1 && left + size.w > card.x0 && top < card.y1 && top + size.h > card.y0;
+    bubble(ctx, lines, left, under ? card.y1 + 2 * px : top, px, hx);
   });
-  return `|${text}|${hx},${hy},${bob},${clear}`;
+  return `|${text}|${hx},${hy},${bob},${clear},${card?.y1 ?? 0}`;
 }
 
 /** What floats up from a piece: a refund, a plot's name, a blueprint saved. */

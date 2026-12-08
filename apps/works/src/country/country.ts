@@ -28,8 +28,6 @@ export interface CountryOut {
 }
 export interface Shown extends Country {
   readonly view: View;
-  /** Whether the yard's lessons are all done (`statusOf`). */
-  readonly lessonsDone: boolean;
 }
 
 /** One line of the map's key: the mark as the map draws it (`country.css`), and what it is. */
@@ -121,26 +119,21 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
   function draw(s: Shown): void {
     if (state.shown !== null && keyOf(state.shown.picked) !== keyOf(s.picked)) state.asked = NOTHING_ASKED;
     state.shown = s;
-    const status = statusOf(s, s.view, s.lessonsDone);
+    const status = statusOf(s);
     const goHome = status.goHome;
-    const other: View = s.view === "map" ? "yard" : "map";
     const home =
       goHome === null
         ? []
         : [el("button", "k-btn sm", { type: "button", onclick: () => out.go(goHome) }, icon("home"), "Go home")];
     line.replaceChildren(
-      ...(status.text === null ? [] : [el("span", "k-read c-said", {}, status.text)]),
+      el("span", "k-read c-said", {}, status.text),
       ...home,
-      el(
-        "button",
-        "k-btn sm wood",
-        { type: "button", onclick: () => out.view(other) },
-        other === "map" ? "Map" : "Yard",
-      ),
+      el("button", "k-btn sm wood", { type: "button", onclick: () => out.view("yard") }, "Yard"),
     );
     const card = s.view === "map" ? cardOf(s, state.asked) : null;
     dock.hidden = card === null;
     key.hidden = s.view !== "map";
+    line.hidden = s.view !== "map";
     root.classList.toggle("carded", card !== null);
     body.replaceChildren(...(card === null ? [] : cardBody(card)));
   }

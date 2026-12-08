@@ -84,15 +84,6 @@ describe("the status line", () => {
     });
   });
 
-  test("in the Yard view with no home it sends them to the Map, and says nothing while the lessons are open", () => {
-    expect(statusOf(at(NONE, null), "yard", true)).toEqual({
-      text: "No home yet. Choose one on the Map.",
-      goHome: null,
-    });
-    expect(statusOf(at(NONE, null), "yard", false)).toEqual({ text: null, goHome: null });
-    expect(statusOf(at(HOME, null), "yard", false)).toEqual(statusOf(at(HOME, null)));
-  });
-
   test("with a home elsewhere it names it, and Go home rides to its gate", () => {
     expect(statusOf(at(HOME, null))).toEqual({
       text: `At ${capital.name} square. Your home: ${homeSite.name}, ${capital.name}.`,
