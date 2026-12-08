@@ -766,7 +766,11 @@ the crowd (`out.ts`, above).
   driven at the step for the trap's ground (`DriveZoom`, `drive-zoom.ts`; `drivingStep`, `zoom.ts`): on
   open ground and in a lane the nearest step that shows three seconds of its pace across with the trap
   at least 24 CSS pixels, never further out than the floor's window holds; on a road the country's
-  driving rung (`ROAD_STEP`, `DRIVING_STEP`: a tile 4 to 6 screen pixels, movers as markers). A change
+  driving rung (`ROAD_STEP`, `DRIVING_STEP`: a tile 4 to 6 screen pixels, movers as markers). While
+  the trap drives itself to a place (`Trap.goingTo`), the view once out at the driving rung holds it
+  whatever the ground, through towns and their lanes, and comes back in near once for the last
+  stretch: 150 tiles from the place by the straight line or by the trip's count, or four seconds of
+  its pace if that is further, and stays in while the trap stands where it ended (`view-ground.ts`). A change
   of ground waits a breath; near steps are taken a step at a time over about a second, and the move
   out to the driving rung and back in from it is one eased move of a second (`glideBy`). A player's
   own zoom is kept as an offset from it, and once you are down the view goes back to where it was.

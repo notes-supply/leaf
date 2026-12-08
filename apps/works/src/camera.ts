@@ -28,6 +28,7 @@ import { corner, sizeBuffers } from "./scene.ts";
 import { eyeX, eyeY, S, toPage, toYard } from "./state.ts";
 import { tellRung } from "./ui/rungs.ts";
 import { drawUnder, hideUnder, rungWaits } from "./under.ts";
+import { viewGround } from "./view-ground.ts";
 import {
   countryFar,
   countryStep,
@@ -645,11 +646,11 @@ function driveZoom(dt: number): void {
   drivenRoad.atRung = drivenRoad.step !== null && at === drivenRoad.step;
   if (on === null && !drive.on) return;
   const screen = { w, h, dpr: window.devicePixelRatio || 1 };
-  const win = windowNow();
-  const to = drive.next(dt, on, at, {
+  // A trap driving itself far holds the driving rung through the towns on its way (`view-ground.ts`).
+  const to = drive.next(dt, viewGround(on), at, {
     least: 1 - rungs().length,
     most: base + ZOOM.in,
-    of: (g) => drivingStep(g, screen, win, drivenRoad.step),
+    of: (g) => drivingStep(g, screen, windowNow(), drivenRoad.step),
   });
   if (to !== at) driveTo(at, to, w, h);
 }

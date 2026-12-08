@@ -1,0 +1,80 @@
+/**
+ * The ground the view is driven at while you are up in the trap (`camera.ts`, `DriveZoom`): the trap's
+ * own, as when you drive it on the keys; but while it drives itself to a place (`Trap.goingTo`, the
+ * owner's call of 12-08), once the view is out at the driving rung it holds it whatever is under the
+ * wheels, a town's lanes included, until the last stretch to the place (`stretch`); then it comes
+ * back in near once, a road taken as a lane, for the rest of that way and while the trap stands where
+ * it took it. So a far drive's view never dives in and out at each town it passes through.
+ */
+import type { Place } from "@sequoia-leaf/factory";
+
+import { type Out, out } from "./figure/out.ts";
+import type { Ground } from "./figure/reins.ts";
+import { drivenRoad } from "./zoom.ts";
+
+/**
+ * Tiles from where the trap drives itself to at which the last stretch begins: by the straight line
+ * there, which is never longer than the way, or by the trip's own count of what is left (`Trip.left`,
+ * from the estimate said at the press), whichever comes first. Further out at a pace that would cover it
+ * in under `LAST_SECONDS`: coming back in takes a breath (`DRIVE.breath`), the near floor (waited on, a
+ * second or two at most) and a second's move, and 150 tiles of road are two seconds.
+ */
+export const LAST_STRETCH = 150;
+export const LAST_SECONDS = 4;
+/** Pixels of the page to a tile. */
+const TILE = 16;
+/** Tiles from where a drive ended the trap goes before the view goes by the ground again: driven on, not creeping onto where it stops. */
+const LEAVES = 4;
+
+/** A drive's last stretch: the place it goes to, and where it ended once it has (where it was going cleared). */
+interface Stretch {
+  readonly to: Place;
+  ended: Place | null;
+}
+
+/** The last stretch begun, for each drive of yours out: the view stays near for the rest of the way there, and after while the trap stays where it ended. */
+const lastFor = new WeakMap<Out, Stretch>();
+
+/** Where the trap drives itself to now: none on the keys, stopped short of where it was sent, or on foot. */
+function selfDrivenTo(o: Out | null): Place | null {
+  const trap = o?.abroad.trap ?? null;
+  return trap === null || trap.why !== null ? null : trap.goingTo;
+}
+
+/** Tiles out the last stretch begins at, at the trap's pace now. */
+const stretch = (o: Out): number => Math.max(LAST_STRETCH, ((o.abroad.trap?.speed ?? 0) / TILE) * LAST_SECONDS);
+
+/** Whether the last stretch to `to` has begun: once it has, for the rest of the way there. */
+function lastStretch(o: Out, to: Place): boolean {
+  const last = lastFor.get(o)?.to;
+  if (last?.x === to.x && last.y === to.y) return true;
+  const at = o.abroad.place;
+  if (Math.min(Math.hypot(to.x - at.x, to.y - at.y) / TILE, o.trip.left ?? Infinity) > stretch(o)) return false;
+  lastFor.set(o, { to, ended: null });
+  return true;
+}
+
+/** A road taken as a lane: the near step, never the driving rung. */
+const near = (ground: Ground): Ground => (ground === "road" ? "lane" : ground);
+
+/** Whether the trap is still where its last stretch ended (there, or stopped short on it): the view stays in until it is driven on from there. */
+function stands(o: Out): boolean {
+  const last = lastFor.get(o);
+  if (last === undefined) return false;
+  const at = o.abroad.place;
+  const ended = (last.ended ??= { x: at.x, y: at.y });
+  if (Math.hypot(at.x - ended.x, at.y - ended.y) <= LEAVES * TILE) return true;
+  lastFor.delete(o);
+  return false;
+}
+
+/** The ground the view goes by now, for the trap's ground `ground` (null on foot). */
+export function viewGround(ground: Ground | null): Ground | null {
+  const o = out();
+  if (ground === null || o === null) return ground;
+  const to = selfDrivenTo(o);
+  if (to === null) return stands(o) ? near(ground) : ground;
+  if (lastStretch(o, to)) return near(ground);
+  // Out at the driving rung, held there; until then, the ground takes it out on a road.
+  return drivenRoad.atRung ? "road" : ground;
+}
