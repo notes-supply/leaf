@@ -54,7 +54,14 @@ import type { Sprite } from "./art/pal.ts";
 import { depotOf, depotWears, notesOn } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, markCovers, pointersOn } from "./big.ts";
 import { overYard } from "./borders.ts";
-import { drawCountry, drawCountryNames, drawCountryTop, standSignposts } from "./country-behind.ts";
+import {
+  countryBehind,
+  drawCountry,
+  drawCountryFronts,
+  drawCountryNames,
+  drawCountryTop,
+  standSignposts,
+} from "./country-behind.ts";
 import { drawPlan, drawPlanMarks, farStillGone } from "./far.ts";
 import { bits, rings } from "./fx.ts";
 import type { Box } from "./ground-source.ts";
@@ -551,7 +558,8 @@ export function drawYard(art: Art, now: Moment): void {
   const clear = near ? BEYOND : null;
   if (!g.begin(clear)) return;
   on.check(clear);
-  const floor = madeFor(art.ground, g);
+  // On its site, with the country drawn round it, the yard is its land alone, to its edge, as a neighbour's is.
+  const floor = madeFor(countryBehind() ? art.sited : art.ground, g);
   const hands = handsNow(L, S.clearing);
   if (near) {
     if (w !== drawn) carry(w);
@@ -833,6 +841,7 @@ function standingLayer(f: Frame, others: readonly Still[]): void {
   eachPerson(art, cx, cy, put);
 
   drawListed(g, 0);
+  drawCountryFronts(g, f.view);
 
   // What the depot takes in hops over the sill and is gone; what a cart stop takes hops into its cart, which rolls under with it.
   for (let n = 0; n < L.intoDepot.length; n++) {

@@ -94,9 +94,13 @@ export function drawCountry(p: Painter, corner: Pt): void {
   go?.();
   const v = shown.view;
   const ready = v !== null && v.ready() && joined.behind();
-  if (ready) inWorld(p, corner, (_, cam, w, h) => v.draw(cam, w, h));
+  // Close in, the sites' fences go over the yards on them (`drawCountryNames`); out where a yard is its plan, under it.
+  if (ready) inWorld(p, corner, (_, cam, w, h) => v.draw(cam, w, h, framing.k < 1));
   joined.over(p, corner);
 }
+
+/** Whether the country is drawn behind the yard: the yard on its site ends at its land's edge (`Art.sited`). */
+export const countryBehind = (): boolean => shown.view?.ready() === true && joined.behind();
 
 /** What is drawn over everything else of the frame (`joined.top`), the picture's corner at `corner`. */
 export function drawCountryTop(p: Painter, corner: Pt): void {
@@ -105,13 +109,23 @@ export function drawCountryTop(p: Painter, corner: Pt): void {
 
 /** The country's name plates over the yards on their sites (`drawCountry` lays the country under them); out where the yard is its plan, its signposts too. */
 export function drawCountryNames(p: Painter, corner: Pt): void {
-  if (shown.view?.ready() !== true || !joined.behind()) return;
+  const v = shown.view;
+  if (v === null || !v.ready() || !joined.behind()) return;
+  // Close in, the sites' fences over the yards on them: a held site's land ends at its fence, as a free one's does.
+  // The south sides stand in front of what stands on the land (`drawCountryFronts`); the rest behind it.
+  if (framing.k >= 1) inWorld(p, corner, (_, cam, w, h) => v.fences(cam, w, h, [0, 2, 3]));
   // Close in they stand among the yard's things (`standSignposts`).
   if (framing.k < 1)
     signposts(corner, framing.k, { w: p.canvas.width, h: p.canvas.height }, (s, x, y, by) =>
       p.stretch(s.c, x - s.ax * by, y - s.ay * by, s.c.width * by, s.c.height * by),
     );
   names(p, corner);
+}
+
+/** Close in, the sites' fences along their south sides, in front of what stands on the land inside them. */
+export function drawCountryFronts(p: Painter, corner: Pt): void {
+  const v = shown.view;
+  if (v !== null && v.ready() && joined.behind()) inWorld(p, corner, (_, cam, w, h) => v.fences(cam, w, h, [1]));
 }
 
 /** A picture of the country's among the yard's: its foot in the frame's pixels from its corner, the frame's pixels to one of its own, and how near it stands (the yard's pixels down; a sign over all). */

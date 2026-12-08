@@ -194,15 +194,19 @@ export class Woods {
     gl.activeTexture(gl.TEXTURE6);
     gl.bindTexture(gl.TEXTURE_2D, this.#atlas);
     gl.activeTexture(gl.TEXTURE0);
-    // Laid over what is there (the painter's own way, its colours premultiplied), its shade a little dark.
-    const blending = gl.isEnabled(gl.BLEND);
-    const was = [gl.BLEND_SRC_RGB, gl.BLEND_DST_RGB, gl.BLEND_SRC_ALPHA, gl.BLEND_DST_ALPHA].map((k) =>
-      Number(gl.getParameter(k)),
-    );
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, (x1 - x0 + 1) * (y1 - y0 + 1));
-    gl.blendFuncSeparate(was[0] ?? gl.ONE, was[1] ?? gl.ZERO, was[2] ?? gl.ONE, was[3] ?? gl.ZERO);
-    if (!blending) gl.disable(gl.BLEND);
+    laidOver(gl, () => gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, (x1 - x0 + 1) * (y1 - y0 + 1)));
   }
+}
+
+/** Draws laid over what is there, as the painter lays its own (its colours premultiplied), and puts the card's blending back as it was. */
+export function laidOver(gl: WebGL2RenderingContext, draw: () => void): void {
+  const blending = gl.isEnabled(gl.BLEND);
+  const was = [gl.BLEND_SRC_RGB, gl.BLEND_DST_RGB, gl.BLEND_SRC_ALPHA, gl.BLEND_DST_ALPHA].map((k) =>
+    Number(gl.getParameter(k)),
+  );
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  draw();
+  gl.blendFuncSeparate(was[0] ?? gl.ONE, was[1] ?? gl.ZERO, was[2] ?? gl.ONE, was[3] ?? gl.ZERO);
+  if (!blending) gl.disable(gl.BLEND);
 }

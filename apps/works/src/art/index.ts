@@ -47,8 +47,9 @@ export interface Under {
 }
 
 export interface Art {
-  /** The ground the yard is drawn on: its own alone, or the country's round it once that has opened (`countryside.ts`). */
+  /** The ground the yard is drawn on: its own alone, the forest round it; and on its site, the country drawn round it, its land alone (`sited`). */
   ground: Ground;
+  sited: Ground;
   item: ItemArt;
   m: Machines;
   /** Each of the land's redwoods, by its place in the land's `trees`, with where its foot goes. */
@@ -275,6 +276,7 @@ function* paintArt(land: Land): Generator<void, Art> {
   const trunks = yield* redwoods(land);
   return {
     ground: makeGround(land),
+    sited: makeGround(land, true),
     item,
     m,
     trunks,
