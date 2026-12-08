@@ -49,6 +49,10 @@ export class Course {
   get length(): number {
     return this.#long;
   }
+  /** Its points from the stretch it is on, as kept (not a copy): for a proof to judge its line by. */
+  get line(): readonly Place[] {
+    return this.#points;
+  }
   get #long(): number {
     return this.#at.at(-1) ?? 0;
   }

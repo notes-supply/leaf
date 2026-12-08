@@ -159,8 +159,9 @@ export interface OnWay {
   /** How far it stands off its course there, in pixels, and which way the course runs there (radians). */
   readonly off: number;
   readonly runs: number;
-  /** The fastest the bends of its way ahead allow it now (`bendPace`), in pixels a second. */
+  /** The fastest the bends of its way ahead allow it now (`bendPace`), in pixels a second; and its course's points (`Course.line`). */
   readonly allowed: number;
+  readonly line: readonly Place[];
 }
 
 /** How far a trap at `at` has to go along a way it drives (`Trap.wayLeft`): its course left, then its stops still to plan on through, straight between them, and on to the place where they end short of it. */

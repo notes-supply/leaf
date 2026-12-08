@@ -170,7 +170,7 @@ export class Trap {
     const r = this.#route;
     if (r === null) return null;
     if (r.course !== this.#courses.seen) [this.#courses.seen, this.#courses.n] = [r.course, this.#courses.n + 1];
-    return { course: this.#courses.n, ...r.course.where(this), allowed: this.#allowed };
+    return { course: this.#courses.n, ...r.course.where(this), allowed: this.#allowed, line: r.course.line };
   }
 
   /** How many times it has come up against something solid (slid along it, gone round it, or stopped at it). */
