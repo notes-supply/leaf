@@ -866,7 +866,8 @@ export function depot(): Sprite {
   return spr(c, 26, 64);
 }
 
-function gate(): Sprite {
+/** The Works' gate: two posts under a little roof, the Works' wheel on a plate and a lantern; its foot the middle of its sill. */
+export function gate(): Sprite {
   const { c, g } = makeCanvas(26, 28);
   for (const x of [1, 21]) {
     R(g, x, 6, 4, 22, BARK[2]);

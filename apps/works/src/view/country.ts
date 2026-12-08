@@ -9,6 +9,7 @@ import { groundOf, HEIGHT_STEP, SIZE, type World } from "@sequoia-leaf/world";
 
 import { DEEP } from "../art/pal.ts";
 import { type Camera, toScreen } from "./camera.ts";
+import { Woods } from "./woods.ts";
 import { GROUND_ART } from "./yard-ground.ts";
 
 /** The world's files as the view reads them: the graph and places, a byte a tile, a byte a height texel. */
@@ -65,11 +66,15 @@ export const TINTS = Uint8Array.from({ length: 256 * 4 }, (_, i) =>
 const WORLD_HERE = `  vec2 px = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
   vec2 w = centre + (px - size * 0.5) / scale;
   if (w.x < 0.0 || w.y < 0.0 || w.x >= N || w.y >= N) { colour = vec4(0.08, 0.05, 0.11, 1.0); return; }`;
-/** The light from the hills on the colour `c` at `w`, as the frame's colour. */
-const LIGHT = `  float e = 4.0;
+/** How the hills light the world point `w` (in tiles), the `height` texture read, `N` tiles a side: lit from the north-west. */
+export const LIGHT_AT = `float lightAt(vec2 w) {
+  float e = 4.0;
   float hx = texture(height, (w + vec2(e, 0.0)) / N).r - texture(height, (w - vec2(e, 0.0)) / N).r;
   float hy = texture(height, (w + vec2(0.0, e)) / N).r - texture(height, (w - vec2(0.0, e)) / N).r;
-  colour = vec4(c * clamp(1.0 + (hx + hy) * 7.0, 0.6, 1.35), 1.0);`;
+  return clamp(1.0 + (hx + hy) * 7.0, 0.6, 1.35);
+}`;
+/** The light from the hills on the colour `c` at `w`, as the frame's colour. */
+const LIGHT = `  colour = vec4(c * lightAt(w), 1.0);`;
 
 const QUAD = `#version 300 es
 in vec2 corner;
@@ -86,7 +91,8 @@ uniform vec2 centre;
 uniform float scale;
 uniform vec2 size;
 out vec4 colour;
-const float N = ${SIZE}.0;`;
+const float N = ${SIZE}.0;
+${LIGHT_AT}`;
 
 /**
  * The country's ground in each of its looks, each a program of its own (a renderer that runs every
@@ -96,8 +102,6 @@ const float N = ${SIZE}.0;`;
  * tile its colour (`TINTED`), then the map's averaged colours (`FAR`). Light falls from the hills.
  */
 const CLOSE = `${HEAD}
-/** Made into a kept tile (\`CountryView\`): the colour before the light, which is laid when the tile is drawn. */
-uniform bool unlit;
 ${GROUND_ART}
 uint byteAt(float x, float y) { return texelFetch(ground, clamp(ivec2(floor(vec2(x, y) / 16.0)), ivec2(0), ivec2(${SIZE - 1})), 0).r; }
 bool wet(float x, float y) { uint k = byteAt(x, y) & 15u; return k == 4u || k == 7u; }
@@ -115,30 +119,17 @@ vec3 grassAt(int x, int y, uint d) {
   return c;
 }
 
-/** The wood's floor, and round crowns on it lit from the north-west, the nearer (further south) over the further. */
-vec3 treesAt(int x, int y, uint d) {
+/**
+ * The woods' floor under their trees (\`Woods\`), as the yard's forest floor where it is not cleared:
+ * dark, a little green coming through; pine needles in the pine woods, standing water in the wet, leaf
+ * litter in the old.
+ */
+vec3 woodsAt(int x, int y, uint d) {
   uint wood = d & 3u;
-  float r = wood == 3u ? 8.5 : wood == 1u ? 5.0 : 6.5;
-  ivec2 base = ivec2(floor((vec2(x, y) - 6.0) / 12.0));
-  float best = -1.0;
-  vec2 at = vec2(0.0);
-  for (int oy = 0; oy <= 1; oy++)
-    for (int ox = 0; ox <= 1; ox++) {
-      ivec2 cell = base + ivec2(ox, oy);
-      vec2 c = vec2(cell) * 12.0 + 6.0 + (vec2(hash(cell.x, cell.y, 64), hash(cell.x, cell.y, 65)) - 0.5) * 6.0;
-      vec2 rel = vec2(float(x), float(y)) - c;
-      if (wood == 1u) rel.x *= 1.45;
-      if (dot(rel, rel) <= r * r && c.y > best) { best = c.y; at = rel; }
-    }
-  if (best < 0.0) {
-    float n = vnoise(float(x) / 22.0, float(y) / 16.0, 7);
-    return hash(x, y, 8) > 0.975 ? GREEN[1] : n > 0.62 ? GREEN[0] : n < 0.3 ? DEEP[1] : DEEP[2];
-  }
-  vec3 body = wood == 1u ? DEEP[2] : wood == 2u ? mix(GREEN[1], WATER[1], 0.25) : wood == 3u ? GREEN[0] : GREEN[1];
-  vec3 lit = wood == 1u ? GREEN[0] : wood == 3u ? GREEN[1] : GREEN[2];
-  if (length(at) > r - 1.2) return wood == 1u || wood == 3u ? DEEP[0] : DEEP[1];
-  if (at.y < -r * 0.25 && at.x < r * 0.3 && at.x + at.y < -r * 0.35) return lit;
-  return hash(x, y, 66) > 0.94 ? lit : body;
+  float n = vnoise(float(x) / 22.0, float(y) / 16.0, 7);
+  if (wood == 2u && vnoise(float(x) / 11.0, float(y) / 8.0, 77) > 0.72) return (y & 3) == 0 && hash(x >> 2, y, 78) > 0.8 ? WATER[1] : mix(WATER[0], DEEP[0], 0.35);
+  if (hash(x, y, 8) > 0.975) return wood == 1u ? BARK[1] : wood == 3u ? CLAY[0] : GREEN[1];
+  return n > 0.62 ? GREEN[0] : n < 0.3 ? DEEP[1] : DEEP[2];
 }
 
 /** Rock: grey, cracked, flecked. */
@@ -197,7 +188,7 @@ vec3 countryAt(int x, int y, float high) {
     if (!ringedDry(jx, jy, 5.0)) return EARTH[0];
   }
   float f = hash(x, y, 34), g2 = hash(x >> 1, y >> 1, 44);
-  if (k == 1u) return treesAt(x, y, d);
+  if (k == 1u) return woodsAt(x, y, d);
   if (k == 2u) return mix(patchOf(4, false, f, g2, x, y, jy), EARTH[1], 0.45);
   if (k == 3u) return stoneAt(x, y, high);
   if (k == 13u) return patchOf(int(d) + 1, false, f, g2, x, y, jy);
@@ -235,10 +226,7 @@ void main() {
 ${WORLD_HERE}
   ivec2 a = ivec2(floor(w * 16.0));
   vec3 c = countryAt(a.x, a.y, texture(height, w / N).r);
-  if (unlit) colour = vec4(c, 1.0);
-  else {
 ${LIGHT}
-  }
 }`;
 const TINTED = `${HEAD}
 void main() {
@@ -258,16 +246,18 @@ export const KEPT_SIDE = 256;
 /**
  * The country close in drawn from kept tiles (`CountryView`): each pixel takes the art pixel the
  * ground's shader would have made for it, by the same lines (`WORLD_HERE`), its colour from the tile
- * it lies in (`index`: each tile in view, the layer of `kept` it is in), and the light laid as the
- * ground's shader lays it. A program of its own, the ground's left out: a renderer that runs every
- * branch of a shader (a software one) would otherwise make the country again under it every frame.
+ * it lies in (`index`: each tile in view, the layer of `kept` it is in), lit as it was made. A program
+ * of its own, the ground's left out: a renderer that runs every branch of a shader (a software one)
+ * would otherwise make the country again under it every frame; and the light is not worked out again
+ * each frame. Drawing back, where the art fades into each tile's colour (`fading`), a program of its own
+ * again, so that close in none of the fading is worked out.
  */
-const KEPT = `#version 300 es
+const keptOf = (fading: boolean): string => `#version 300 es
 precision highp float;
 precision highp int;
 uniform highp usampler2D ground;
 uniform sampler2D tints;
-/** How much of the art shows over each tile's colour: all of it from 16 pixels a tile, half at 8 (\`detailAt\`). */
+/** How much of the art shows over each tile's colour, but the woods': all of it from 16 pixels a tile, half at 8 (\`detailAt\`). */
 uniform float detail;
 uniform highp sampler2DArray kept;
 uniform highp isampler2D index;
@@ -278,42 +268,69 @@ uniform float scale;
 uniform vec2 size;
 out vec4 colour;
 const float N = ${SIZE}.0;
+${LIGHT_AT}
 void main() {
 ${WORLD_HERE}
   ivec2 a = ivec2(floor(w * 16.0));
   int layer = texelFetch(index, a / ${KEPT_SIDE} - first, 0).r;
   if (layer < 0) discard;
   vec3 c = texelFetch(kept, ivec3(a.x % ${KEPT_SIDE}, ${KEPT_SIDE - 1} - a.y % ${KEPT_SIDE}, layer), 0).rgb;
-  if (detail < 1.0) c = mix(texelFetch(tints, ivec2(int(texelFetch(ground, ivec2(w), 0).r), 0), 0).rgb, c, detail);
-${LIGHT}
+${
+  fading
+    ? `  // The woods keep their trees whole: drawn back, they are what says a plot is woods.
+  uint b = texelFetch(ground, ivec2(w), 0).r;
+  if ((b & 15u) != 1u) c = mix(texelFetch(tints, ivec2(int(b), 0), 0).rgb * lightAt(w), c, detail);`
+    : ""
+}
+  colour = vec4(c, 1.0);
 }`;
+/**
+ * Each site's fence along one side of it (`side`: north, south, west, east), a band as deep as the fence is
+ * drawn there (`FENCE_F`): only the fence's pixels are worked out, not the whole site's.
+ */
 const FENCE_V = `#version 300 es
 in vec2 corner;
 in vec4 rect;
 in float kind;
+in vec2 gate;
 uniform vec2 centre;
 uniform float scale;
 uniform vec2 size;
+uniform int side;
 out vec2 local;
 out vec2 dims;
 flat out float outpost;
+flat out vec2 opening;
 void main() {
-  vec2 s = (rect.xy + corner * rect.zw - centre) * scale + size * 0.5;
-  local = corner * rect.zw * scale;
+  // Close in, fourteen art pixels across the view and three down it; far out, the line.
+  float deep = scale < 8.0 ? max(1.0, scale * 0.25) / scale + 1.0 / scale : side < 2 ? 14.0 / 16.0 : 3.0 / 16.0;
+  vec4 band = side == 0 ? vec4(0.0, 0.0, rect.z, deep) : side == 1 ? vec4(0.0, rect.w - deep, rect.z, deep)
+    : side == 2 ? vec4(0.0, 0.0, deep, rect.w) : vec4(rect.z - deep, 0.0, deep, rect.w);
+  vec2 at = band.xy + corner * band.zw;
+  vec2 s = (rect.xy + at - centre) * scale + size * 0.5;
+  local = at * scale;
   dims = rect.zw * scale;
   outpost = kind;
+  opening = (gate - rect.xy) * 16.0;
   gl_Position = vec4(s.x / size.x * 2.0 - 1.0, 1.0 - s.y / size.y * 2.0, 0.0, 1.0);
 }`;
-/** A site's fence in the yard's hand close in (a rail lit along its top, posts every 32 art pixels; an outpost's rail reddened), a thin line far out. */
+/**
+ * A site's fence in the yard's hand close in (its post-and-rail, `fence` in `art/machines.ts`: a post a
+ * tile, two rails across the view, one running away down it; an outpost's rails reddened), open for two
+ * tiles at the site's gate between two gateposts; a thin line far out.
+ */
 const FENCE_F = `#version 300 es
 precision highp float;
 precision highp int;
 in vec2 local;
 in vec2 dims;
 flat in float outpost;
+flat in vec2 opening;
 uniform float scale;
 out vec4 colour;
 ${GROUND_ART}
+/** A gatepost four art pixels wide, \`u\` across it and \`v\` down it from its cap. */
+vec3 gatepost(float u, float v) { return v < 1.0 ? BARK[4] : u < 1.0 ? BARK[3] : u >= 3.0 ? BARK[1] : BARK[2]; }
 void main() {
   if (scale < 8.0) {
     float d = min(min(local.x, dims.x - local.x), min(local.y, dims.y - local.y));
@@ -321,20 +338,37 @@ void main() {
     colour = vec4(outpost > 0.5 ? CLAY[1] : BARK[2], 1.0);
     return;
   }
-  vec2 a = local / (scale / 16.0);
-  vec2 da = dims / (scale / 16.0);
-  float across = min(a.y, da.y - a.y), along = a.x;
-  if (min(a.x, da.x - a.x) < across) { across = min(a.x, da.x - a.x); along = a.y; }
-  if (across >= 4.0) discard;
-  vec3 rail = outpost > 0.5 ? mix(BARK[2], CLAY[1], 0.5) : BARK[2];
-  vec3 c;
-  if (mod(along, 32.0) < 4.0) c = mod(along, 32.0) < 1.0 ? BARK[3] : mod(along, 32.0) >= 3.0 ? BARK[0] : BARK[1];
-  else c = across < 1.0 || across >= 3.0 ? BARK[0] : across < 2.0 ? BARK[3] : rail;
-  colour = vec4(c, 1.0);
+  vec2 a = floor(local / (scale / 16.0));
+  vec2 da = floor(dims / (scale / 16.0) + 0.5);
+  vec3 rail = outpost > 0.5 ? mix(BARK[3], CLAY[1], 0.5) : BARK[3];
+  vec3 under = outpost > 0.5 ? mix(BARK[1], CLAY[0], 0.5) : BARK[1];
+  // Across the view, north and south: fourteen rows inside the edge, the yard's fence in the lower ten.
+  float row = a.y < 14.0 ? a.y : a.y >= da.y - 14.0 ? a.y - (da.y - 14.0) : -1.0;
+  if (row >= 0.0) {
+    bool gated = abs(opening.y - (a.y < 14.0 ? 0.0 : da.y)) < 0.5;
+    float off = abs(a.x + 0.5 - opening.x);
+    if (gated && off < 16.0) discard;
+    if (gated && off < 20.0) { colour = vec4(gatepost(a.x + 0.5 < opening.x ? 19.5 - off : off - 16.5, row), 1.0); return; }
+    float r = row - 4.0, m = mod(a.x, 16.0);
+    if (r >= 0.0 && m < 2.0) { colour = vec4(r < 1.0 || m < 1.0 ? BARK[4] : BARK[2], 1.0); return; }
+    if (r == 4.0 || r == 7.0) { colour = vec4(rail, 1.0); return; }
+    if (r == 5.0 || r == 8.0) { colour = vec4(under, 1.0); return; }
+  }
+  // Running away down the view, west and east: three columns inside the edge, a post's top a tile.
+  float col = a.x < 3.0 ? a.x : a.x >= da.x - 3.0 ? da.x - 1.0 - a.x : -1.0;
+  if (col < 0.0) discard;
+  bool gated = abs(opening.x - (a.x < 3.0 ? 0.0 : da.x)) < 0.5;
+  float off = abs(a.y + 0.5 - opening.y);
+  if (gated && off < 16.0) discard;
+  if (gated && off < 20.0) { colour = vec4(gatepost(col, a.y + 0.5 < opening.y ? 19.5 - off : off - 16.5), 1.0); return; }
+  float m = mod(a.y, 16.0);
+  if (m < 10.0) colour = vec4(m < 1.0 && col < 2.0 ? BARK[4] : col < 1.0 ? BARK[3] : col < 2.0 ? BARK[2] : BARK[0], 1.0);
+  else if (col < 1.0) discard;
+  else colour = vec4(col < 2.0 ? rail : BARK[0], 1.0);
 }`;
 
 /** Where each program's inputs are, fixed before it links, so that nothing waits on the link to ask. */
-const INPUTS = ["corner", "rect", "kind"] as const;
+const INPUTS = ["corner", "rect", "kind", "gate"] as const;
 
 /** A program sent to the card to be made, not waited for (`CountryView.ready`). */
 export function program(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram {
@@ -417,8 +451,8 @@ export const keptSpan = (c: number, size: number, scale: number): [number, numbe
   Math.floor(Math.min(SIZE * 16 - 1, Math.floor((c + size / 2 / scale) * 16) + 1) / KEPT_SIDE),
 ];
 
-/** The most tiles made in a frame: some 6 ms each on a software renderer, 16 of them a frame well under its tenth of a second. */
-const TILES_A_FRAME = 16;
+/** The most tiles made in a frame: some 7 ms each with the woods' trees on a software renderer, 12 of them a frame under its tenth of a second. */
+const TILES_A_FRAME = 12;
 
 /**
  * How much of the ground's art shows over each tile's colour at `scale` screen pixels a tile: all of it
@@ -429,6 +463,15 @@ export const detailAt = (scale: number): number => Math.min(1, Math.max(0, Math.
 
 /** Kept tiles a side of the world. */
 const PER = (SIZE * 16) / KEPT_SIDE;
+/** The most tiles kept: 256 of them, 64 MB. */
+const MOST_LAYERS = 256;
+/** A box of kept tiles, its first and last a side. */
+interface Span {
+  readonly tx0: number;
+  readonly tx1: number;
+  readonly ty0: number;
+  readonly ty1: number;
+}
 
 export class CountryView {
   readonly #gl: WebGL2RenderingContext;
@@ -437,7 +480,11 @@ export class CountryView {
   readonly #tinted: WebGLProgram;
   readonly #far: WebGLProgram;
   readonly #fences: WebGLProgram;
+  /** The country from kept tiles: as made, and fading into each tile's colour (`detailAt`). */
   readonly #kept: WebGLProgram;
+  readonly #fading: WebGLProgram;
+  /** The woods' trees, laid over the ground close in. */
+  readonly #woods: Woods;
   /** The tiles kept; null until the country is first drawn close in, and for good where the card could not keep them. */
   #tiles: Kept | null = null;
   #keeps = true;
@@ -446,6 +493,8 @@ export class CountryView {
   readonly #quad: WebGLVertexArrayObject;
   readonly #sites: WebGLVertexArrayObject;
   readonly #count: number;
+  /** Where the camera was at the last frame drawn from kept tiles: the way it goes says which tiles to make ahead. */
+  #was: { x: number; y: number } | null = null;
   /** Whether both programs linked; null until asked. */
   #linked: boolean | null = null;
   /** The ground, its tints, its height and its far colours, bound to their units at each draw: a painter sharing the card binds its own between. */
@@ -457,7 +506,9 @@ export class CountryView {
     this.#tinted = program(gl, QUAD, TINTED);
     this.#far = program(gl, QUAD, FAR);
     this.#fences = program(gl, FENCE_V, FENCE_F);
-    this.#kept = program(gl, QUAD, KEPT);
+    this.#kept = program(gl, QUAD, keptOf(false));
+    this.#fading = program(gl, QUAD, keptOf(true));
+    this.#woods = new Woods(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT);
     const q = SIZE / HEIGHT_STEP;
     const nearest = (): void => {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -488,17 +539,20 @@ export class CountryView {
     const sites = data.world.sites;
     this.#count = sites.length;
     this.#sites = this.#vao(corners);
-    const rects = new Float32Array(sites.flatMap((s) => [s.x, s.y, s.w, s.h, s.kind === "outpost" ? 1 : 0]));
+    const rects = new Float32Array(
+      sites.flatMap((s) => [s.x, s.y, s.w, s.h, s.kind === "outpost" ? 1 : 0, s.gate.x, s.gate.y]),
+    );
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, rects, gl.STATIC_DRAW);
     for (const [name, n, off] of [
       ["rect", 4, 0],
       ["kind", 1, 16],
+      ["gate", 2, 20],
     ] as const) {
       const at = INPUTS.indexOf(name);
       gl.enableVertexAttribArray(at);
-      gl.vertexAttribPointer(at, n, gl.FLOAT, false, 20, off);
+      gl.vertexAttribPointer(at, n, gl.FLOAT, false, 28, off);
       gl.vertexAttribDivisor(at, 1);
     }
     gl.bindVertexArray(null);
@@ -561,19 +615,23 @@ export class CountryView {
     if (cam.scale < 8 || !this.#fromKept(cam, w, h, set)) {
       const look = cam.scale < 1 ? this.#far : cam.scale < 8 ? this.#tinted : this.#close;
       set(look);
-      gl.uniform1i(gl.getUniformLocation(look, "unlit"), 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if (look === this.#close) this.#woods.draw(cam, w, h);
     }
     set(this.#fences);
     gl.bindVertexArray(this.#sites);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.#count);
+    for (let side = 0; side < 4; side++) {
+      gl.uniform1i(gl.getUniformLocation(this.#fences, "side"), side);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.#count);
+    }
     gl.bindVertexArray(null);
   }
 
   /**
-   * The country in view drawn from tiles kept, each tile made by the ground's shader (its colour before
-   * the light) the first time it is in view, into the layer of the tile longest out of view when none
-   * is free. False where they cannot be kept, to be made as they are drawn.
+   * The country in view drawn from tiles kept, each tile made by the ground's shader and the woods' trees,
+   * lit, the first time it is in view, into the layer of the tile longest out of view when none is free;
+   * and where the view needs none made, a tile just past its edge the way the camera is going (`#next`),
+   * so a drag finds the next tiles made. False where they cannot be kept, to be made as they are drawn.
    */
   #fromKept(
     cam: Camera,
@@ -585,11 +643,29 @@ export class CountryView {
     const [tx0, tx1] = keptSpan(cam.x, w, cam.scale);
     const [ty0, ty1] = keptSpan(cam.y, h, cam.scale);
     const [gw, gh] = [Math.max(1, tx1 - tx0 + 1), Math.max(1, ty1 - ty0 + 1)];
-    const k = this.#keep(gw * gh);
+    // Room for the view's tiles and the ring round them, where the most layers allow; else the view's.
+    const ring = (gw + 2) * (gh + 2);
+    const k = this.#keep(ring <= MOST_LAYERS ? ring : gw * gh);
     if (!k) return false;
+    const ahead = k.layers >= ring;
+    const keep = { tx0: tx0 - 1, tx1: tx1 + 1, ty0: ty0 - 1, ty1: ty1 + 1 };
     const index = new Int16Array(gw * gh).fill(-1);
     let made = 0;
     const was = drawingInto(gl);
+    const make = (tx: number, ty: number): number => {
+      const layer = k.free.pop() ?? this.#oldest(k, ahead ? keep : { tx0, tx1, ty0, ty1 });
+      if (made++ === 0) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, k.into);
+        gl.viewport(0, 0, KEPT_SIDE, KEPT_SIDE);
+      }
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, k.tiles, 0, layer);
+      const side = KEPT_SIDE / 16;
+      const at = { x: tx * side + side / 2, y: ty * side + side / 2, scale: 16 };
+      set(this.#close, at, KEPT_SIDE, KEPT_SIDE);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      this.#woods.draw(at, KEPT_SIDE, KEPT_SIDE);
+      return layer;
+    };
     for (let ty = ty0; ty <= ty1; ty++)
       for (let tx = tx0; tx <= tx1; tx++) {
         const key = ty * PER + tx;
@@ -597,22 +673,14 @@ export class CountryView {
         // The rest come over the next frames, each tile its colour until then: a step to a new zoom never stalls.
         if (layer === undefined && made >= TILES_A_FRAME) continue;
         k.at.delete(key);
-        if (layer === undefined) {
-          layer = k.free.pop() ?? this.#oldest(k, tx0, tx1, ty0, ty1);
-          if (made++ === 0) {
-            gl.bindFramebuffer(gl.FRAMEBUFFER, k.into);
-            gl.viewport(0, 0, KEPT_SIDE, KEPT_SIDE);
-            gl.useProgram(this.#close);
-            gl.uniform1i(gl.getUniformLocation(this.#close, "unlit"), 1);
-          }
-          gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, k.tiles, 0, layer);
-          const side = KEPT_SIDE / 16;
-          set(this.#close, { x: tx * side + side / 2, y: ty * side + side / 2, scale: 16 }, KEPT_SIDE, KEPT_SIDE);
-          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-        }
+        layer ??= make(tx, ty);
         k.at.set(key, layer);
         index[(ty - ty0) * gw + tx - tx0] = layer;
       }
+    // Where the view needs none made, the next it will need: before anything is drawn over the frame, so that
+    // turning to the kept tiles and back costs no more than it does for the view's own.
+    const next = made === 0 && ahead ? this.#next(k, cam, { tx0, tx1, ty0, ty1 }) : null;
+    if (next !== null) k.at.set(next.ty * PER + next.tx, make(next.tx, next.ty));
     if (made > 0) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, was);
       gl.viewport(0, 0, w, h);
@@ -628,24 +696,48 @@ export class CountryView {
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, k.tiles);
     gl.activeTexture(gl.TEXTURE0);
-    set(this.#kept);
-    gl.uniform1i(gl.getUniformLocation(this.#kept, "kept"), 4);
-    gl.uniform1i(gl.getUniformLocation(this.#kept, "index"), 5);
-    gl.uniform1i(gl.getUniformLocation(this.#kept, "height"), 2);
-    gl.uniform1i(gl.getUniformLocation(this.#kept, "ground"), 0);
-    gl.uniform1i(gl.getUniformLocation(this.#kept, "tints"), 1);
-    gl.uniform1f(gl.getUniformLocation(this.#kept, "detail"), detailAt(cam.scale));
-    gl.uniform2i(gl.getUniformLocation(this.#kept, "first"), tx0, ty0);
+    const detail = detailAt(cam.scale);
+    const p = detail < 1 ? this.#fading : this.#kept;
+    set(p);
+    gl.uniform1i(gl.getUniformLocation(p, "kept"), 4);
+    gl.uniform1i(gl.getUniformLocation(p, "index"), 5);
+    gl.uniform1i(gl.getUniformLocation(p, "height"), 2);
+    gl.uniform1i(gl.getUniformLocation(p, "ground"), 0);
+    gl.uniform1i(gl.getUniformLocation(p, "tints"), 1);
+    gl.uniform1f(gl.getUniformLocation(p, "detail"), detail);
+    gl.uniform2i(gl.getUniformLocation(p, "first"), tx0, ty0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    this.#was = { x: cam.x, y: cam.y };
     return true;
   }
 
   #programs(): WebGLProgram[] {
-    return [this.#close, this.#tinted, this.#far, this.#fences, this.#kept];
+    return [this.#close, this.#tinted, this.#far, this.#fences, this.#kept, this.#fading, this.#woods.program];
   }
 
-  /** The layer of the tile longest out of view (none of those from (`tx0`, `ty0`) to (`tx1`, `ty1`)), let go of. */
-  #oldest(k: Kept, tx0: number, tx1: number, ty0: number, ty1: number): number {
+  /**
+   * The next tile to make ahead of a view (`view`) the camera is moving over: of the row or column just past
+   * the view's edge the way it went since the last frame, one not made yet, nearest the middle; null when
+   * it stands still or all are made. Only those it will come to: a drag makes no more than it shows.
+   */
+  #next(k: Kept, cam: Camera, view: Span): { tx: number; ty: number } | null {
+    const [dx, dy] = [cam.x - (this.#was?.x ?? cam.x), cam.y - (this.#was?.y ?? cam.y)];
+    if (dx === 0 && dy === 0) return null;
+    const across = Math.abs(dx) >= Math.abs(dy);
+    const edge = across ? (dx > 0 ? view.tx1 + 1 : view.tx0 - 1) : dy > 0 ? view.ty1 + 1 : view.ty0 - 1;
+    const [from, to] = across ? [view.ty0, view.ty1] : [view.tx0, view.tx1];
+    const mid = (from + to) / 2;
+    let best: { tx: number; ty: number } | null = null;
+    for (let n = from; n <= to; n++) {
+      const [tx, ty] = across ? [edge, n] : [n, edge];
+      if (tx < 0 || ty < 0 || tx >= PER || ty >= PER || k.at.has(ty * PER + tx)) continue;
+      if (best === null || Math.abs(n - mid) < Math.abs((across ? best.ty : best.tx) - mid)) best = { tx, ty };
+    }
+    return best;
+  }
+
+  /** The layer of the tile longest out of view (none of those in `span`), let go of. */
+  #oldest(k: Kept, { tx0, tx1, ty0, ty1 }: Span): number {
     for (const [key, layer] of k.at) {
       const [tx, ty] = [key % PER, Math.floor(key / PER)];
       if (tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1) continue;
@@ -662,7 +754,11 @@ export class CountryView {
     if (had && had.layers >= n) return had;
     if (!this.#keeps) return null;
     // At most 256 tiles (64 MB): a view wanting more (a large screen 8 pixels a tile) has the country made as it is drawn.
-    const layers = Math.min(Number(gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)) || 256, 256, n + Math.max(8, n >> 1));
+    const layers = Math.min(
+      Number(gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)) || MOST_LAYERS,
+      MOST_LAYERS,
+      n + Math.max(8, n >> 1),
+    );
     if (had) {
       gl.deleteTexture(had.tiles);
       gl.deleteTexture(had.index);

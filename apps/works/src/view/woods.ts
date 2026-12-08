@@ -1,0 +1,208 @@
+/**
+ * The country's woods on the card: on a tile of woods now and then a tree of the wood's kind (broad, pine,
+ * wet, old: `art/woods.ts`, as the old country chose them), else now and then undergrowth, each drawn
+ * whole from one texture of their pictures, its shade at its foot, north to south so that the nearer
+ * stands in front. A tree whose picture would leave the woods stands back, so no crown crosses a lane
+ * or a plot's fence: undergrowth in its place where that fits.
+ */
+import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
+import { SIZE } from "@sequoia-leaf/world";
+
+import type { Sprite } from "../art/pal.ts";
+import { type WoodPictures, woodPictures } from "../art/woods.ts";
+import type { Camera } from "./camera.ts";
+import { GROUND_ART } from "./yard-ground.ts";
+
+const LISTS = ["broad", "pines", "birches", "giants", "under"] as const satisfies readonly (keyof WoodPictures)[];
+
+/** The pictures side by side in one canvas: each one's box in it and its foot, and where each list starts. */
+interface Atlas {
+  readonly canvas: HTMLCanvasElement;
+  readonly boxes: readonly (readonly [number, number, number, number])[];
+  readonly feet: readonly (readonly [number, number])[];
+  readonly lists: Readonly<Record<(typeof LISTS)[number], readonly [number, number]>>;
+}
+
+function atlasOf(pics: WoodPictures): Atlas {
+  const all: Sprite[] = LISTS.flatMap((l) => [...pics[l]]);
+  const { c, g } = makeCanvas(
+    all.reduce((x, s) => x + s.c.width + 1, 0),
+    Math.max(...all.map((s) => s.c.height)),
+  );
+  const boxes: [number, number, number, number][] = [];
+  let x = 0;
+  for (const s of all) {
+    g.drawImage(s.c, x, 0);
+    boxes.push([x, 0, s.c.width, s.c.height]);
+    x += s.c.width + 1;
+  }
+  // A list's first picture is after all those of the lists before it.
+  const at = (l: (typeof LISTS)[number]): readonly [number, number] => [
+    LISTS.slice(0, LISTS.indexOf(l)).reduce((n, m) => n + pics[m].length, 0),
+    pics[l].length,
+  ];
+  const lists = {
+    broad: at("broad"),
+    pines: at("pines"),
+    birches: at("birches"),
+    giants: at("giants"),
+    under: at("under"),
+  };
+  return { canvas: c, boxes, feet: all.map((s) => [s.ax, s.ay] as const), lists };
+}
+
+/** How far a picture reaches from the tile its foot is on, in tiles: left and right, up, and down (its shade). */
+const REACH = { side: 2, up: 4, down: 1 } as const;
+
+const vec = (n: number[]): string => n.map((v) => v.toFixed(1)).join(", ");
+
+/** Each tile's tree or undergrowth, placed, as quads over its picture and its shade, lit as the hills light its foot (`light`, a GLSL `lightAt`). */
+const treesV = (a: Atlas, light: string): string => `#version 300 es
+precision highp float;
+precision highp int;
+in vec2 corner;
+uniform highp usampler2D ground;
+uniform sampler2D height;
+uniform vec2 centre;
+uniform float scale;
+uniform vec2 size;
+/** The first tile of those whose trees are drawn, and how many tiles to a row of them. */
+uniform ivec2 first;
+uniform int across;
+out vec2 art;
+flat out vec4 box;
+flat out vec2 corner0;
+flat out vec2 foot;
+flat out float lit;
+const float N = ${SIZE}.0;
+${light}
+const int PICS = ${a.boxes.length};
+const vec4 BOX[PICS] = vec4[PICS](${a.boxes.map((b) => `vec4(${vec([...b])})`).join(", ")});
+const vec2 FOOT[PICS] = vec2[PICS](${a.feet.map((f) => `vec2(${vec([...f])})`).join(", ")});
+${GROUND_ART}
+uint byteAt(ivec2 t) { return texelFetch(ground, clamp(t, ivec2(0), ivec2(${SIZE - 1})), 0).r; }
+bool wooded(vec2 p) { return (byteAt(ivec2(floor(p / 16.0))) & 15u) == 1u; }
+int pick(int from, int count, float r) { return from + min(count - 1, int(r * float(count))); }
+/** Whether picture \`i\` with its foot at \`f\` lies within the woods: its lower corners and its top. */
+bool fits(int i, vec2 f) {
+  vec4 b = BOX[i];
+  vec2 lo = f - FOOT[i];
+  return wooded(vec2(lo.x + 2.0, f.y - 2.0)) && wooded(vec2(lo.x + b.z - 3.0, f.y - 2.0)) && wooded(vec2(f.x, lo.y + 3.0));
+}
+void main() {
+  gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  ivec2 t = first + ivec2(gl_InstanceID % across, gl_InstanceID / across);
+  uint b = byteAt(t);
+  if ((b & 15u) != 1u) return;
+  uint wood = (b >> 4) & 3u;
+  float r = hash(t.x, t.y, 801), kind = hash(t.x, t.y, 802), n = hash(t.x, t.y, 803);
+  vec2 f = vec2(t) * 16.0 + vec2(8.0 + floor((hash(t.x, t.y, 804) - 0.5) * 10.0), 13.0 + floor((hash(t.x, t.y, 805) - 0.5) * 6.0));
+  float dense = wood == 1u ? 0.7 : wood == 2u ? 0.45 : wood == 3u ? 0.42 : 0.55;
+  int i = -1;
+  if (r < dense) {
+    if (wood == 1u) i = kind < 0.1 ? pick(${a.lists.birches[0]}, ${a.lists.birches[1]}, n) : pick(${a.lists.pines[0]}, ${a.lists.pines[1]}, n);
+    else if (wood == 2u) i = kind < 0.2 ? pick(${a.lists.broad[0]}, ${a.lists.broad[1]}, n) : pick(${a.lists.birches[0]}, ${a.lists.birches[1]}, n);
+    else if (wood == 3u) i = kind < 0.45 ? pick(${a.lists.giants[0]}, ${a.lists.giants[1]}, n) : pick(${a.lists.broad[0] + 3}, ${a.lists.broad[1] - 3}, n);
+    else i = kind < 0.08 ? pick(${a.lists.pines[0]}, ${a.lists.pines[1]}, n) : kind < 0.16 ? pick(${a.lists.birches[0]}, ${a.lists.birches[1]}, n) : pick(${a.lists.broad[0]}, ${a.lists.broad[1]}, n);
+    if (!fits(i, f)) i = -1;
+  }
+  if (i < 0 && r < dense + (1.0 - dense) * (wood == 2u ? 0.5 : 0.35)) {
+    i = pick(${a.lists.under[0]}, ${a.lists.under[1]}, n);
+    if (!fits(i, f)) return;
+  }
+  if (i < 0) return;
+  box = BOX[i];
+  foot = f;
+  lit = lightAt(f / 16.0);
+  corner0 = f - FOOT[i];
+  // The picture, and its shade about its foot below it (\`TREES_F\`).
+  art = mix(corner0, vec2(corner0.x + box.z, max(corner0.y + box.w, f.y + 3.0)), corner);
+  vec2 s = (art / 16.0 - centre) * scale + size * 0.5;
+  gl_Position = vec4(s.x / size.x * 2.0 - 1.0, 1.0 - s.y / size.y * 2.0, 0.0, 1.0);
+}`;
+
+/** A picture's pixels where they are solid, else its shade on the ground about its foot, a little to the south-east. */
+const TREES_F = `#version 300 es
+precision highp float;
+precision highp int;
+in vec2 art;
+flat in vec4 box;
+flat in vec2 corner0;
+flat in vec2 foot;
+flat in float lit;
+uniform sampler2D atlas;
+out vec4 colour;
+void main() {
+  vec2 a = floor(art);
+  ivec2 t = ivec2(a - corner0);
+  if (t.x >= 0 && t.y >= 0 && t.x < int(box.z) && t.y < int(box.w)) {
+    vec4 c = texelFetch(atlas, ivec2(box.xy) + t, 0);
+    if (c.a > 0.5) { colour = vec4(c.rgb * lit, 1.0); return; }
+  }
+  vec2 d = (a + 0.5 - foot - vec2(box.z * 0.1, -0.5)) / vec2(box.z * 0.45, 2.5);
+  if (dot(d, d) > 1.0) discard;
+  colour = vec4(vec3(0.078, 0.039, 0.11) * 0.4, 0.4);
+}`;
+
+/** The woods' trees and undergrowth on a card: their pictures' texture and the program that lays them. */
+export class Woods {
+  readonly #gl: WebGL2RenderingContext;
+  readonly program: WebGLProgram;
+  readonly #atlas: WebGLTexture;
+
+  constructor(gl: WebGL2RenderingContext, made: (vs: string, fs: string) => WebGLProgram, light: string) {
+    this.#gl = gl;
+    const a = atlasOf(woodPictures());
+    this.program = made(treesV(a, light), TREES_F);
+    this.#atlas = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE6);
+    gl.bindTexture(gl.TEXTURE_2D, this.#atlas);
+    const premultiplied = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) === true;
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, a.canvas);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiplied);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  /**
+   * The trees over a frame `w` by `h` pixels seen by `cam`, the ground on unit 0, the height on unit 2
+   * and the program's corners bound: those of every tile whose picture may reach into it, over what is
+   * drawn there.
+   */
+  draw(cam: Camera, w: number, h: number): void {
+    const gl = this.#gl;
+    const p = this.program;
+    const [x0, x1] = [
+      Math.floor(cam.x - w / 2 / cam.scale) - REACH.side,
+      Math.floor(cam.x + w / 2 / cam.scale) + REACH.side,
+    ];
+    const [y0, y1] = [
+      Math.floor(cam.y - h / 2 / cam.scale) - REACH.down,
+      Math.floor(cam.y + h / 2 / cam.scale) + REACH.up,
+    ];
+    gl.useProgram(p);
+    gl.uniform2f(gl.getUniformLocation(p, "centre"), cam.x, cam.y);
+    gl.uniform1f(gl.getUniformLocation(p, "scale"), cam.scale);
+    gl.uniform2f(gl.getUniformLocation(p, "size"), w, h);
+    gl.uniform1i(gl.getUniformLocation(p, "ground"), 0);
+    gl.uniform1i(gl.getUniformLocation(p, "height"), 2);
+    gl.uniform1i(gl.getUniformLocation(p, "atlas"), 6);
+    gl.uniform2i(gl.getUniformLocation(p, "first"), x0, y0);
+    gl.uniform1i(gl.getUniformLocation(p, "across"), x1 - x0 + 1);
+    gl.activeTexture(gl.TEXTURE6);
+    gl.bindTexture(gl.TEXTURE_2D, this.#atlas);
+    gl.activeTexture(gl.TEXTURE0);
+    // Laid over what is there (the painter's own way, its colours premultiplied), its shade a little dark.
+    const blending = gl.isEnabled(gl.BLEND);
+    const was = [gl.BLEND_SRC_RGB, gl.BLEND_DST_RGB, gl.BLEND_SRC_ALPHA, gl.BLEND_DST_ALPHA].map((k) =>
+      Number(gl.getParameter(k)),
+    );
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, (x1 - x0 + 1) * (y1 - y0 + 1));
+    gl.blendFuncSeparate(was[0] ?? gl.ONE, was[1] ?? gl.ZERO, was[2] ?? gl.ONE, was[3] ?? gl.ZERO);
+    if (!blending) gl.disable(gl.BLEND);
+  }
+}

@@ -9,11 +9,13 @@
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
-import type { World } from "@sequoia-leaf/world";
+import type { Site, World } from "@sequoia-leaf/world";
 
 import { TILE } from "./art/belts.ts";
-import { gateSign } from "./art/gate-sign.ts";
-import { framing, inWorld, place } from "./view/camera.ts";
+import { gatePost, gateSign, signSize } from "./art/gate-sign.ts";
+import { gate } from "./art/machines.ts";
+import type { Sprite } from "./art/pal.ts";
+import { framing, inWorld, place, SIGNPOSTS_FROM } from "./view/camera.ts";
 import { CountryView } from "./view/country.ts";
 
 const KEY = "works.country.v1";
@@ -34,6 +36,8 @@ export const joined: {
   /** The names to draw, best first; and what of the page they keep clear of (the status line, the card, the key). */
   labels: (world: World) => readonly { readonly text: string; readonly x: number; readonly y: number }[];
   clear: () => readonly DOMRect[];
+  /** What a site's signpost says, and whether somebody holds it (its gate is drawn over the yard). */
+  sign: (site: Site) => { readonly text: string; readonly held: boolean };
 } = {
   behind: () => true,
   over: () => undefined,
@@ -45,6 +49,7 @@ export const joined: {
       .map((s) => ({ text: s.name, x: s.x + s.w / 2, y: s.y + s.h / 2 })),
   ],
   clear: () => [],
+  sign: (site) => ({ text: site.name, held: false }),
 };
 
 /** Whether the switch is on: as the address asks (kept, where the device keeps anything), else as kept. */
@@ -92,14 +97,81 @@ export function drawCountry(p: Painter, corner: Pt): void {
   joined.over(p, corner);
 }
 
-/** The country's name plates, over the yards on their sites (`drawCountry` lays the country under them). */
 /** What is drawn over everything else of the frame (`joined.top`), the picture's corner at `corner`. */
 export function drawCountryTop(p: Painter, corner: Pt): void {
   if (shown.view?.ready() === true && joined.behind()) joined.top(p, corner);
 }
 
+/** The country's name plates over the yards on their sites (`drawCountry` lays the country under them); out where the yard is its plan, its signposts too. */
 export function drawCountryNames(p: Painter, corner: Pt): void {
-  if (shown.view?.ready() === true && joined.behind()) names(p, corner);
+  if (shown.view?.ready() !== true || !joined.behind()) return;
+  // Close in they stand among the yard's things (`standSignposts`).
+  if (framing.k < 1)
+    signposts(corner, framing.k, { w: p.canvas.width, h: p.canvas.height }, (s, x, y, by) =>
+      p.stretch(s.c, x - s.ax * by, y - s.ay * by, s.c.width * by, s.c.height * by),
+    );
+  names(p, corner);
+}
+
+/** A picture of the country's among the yard's: its foot in the frame's pixels from its corner, the frame's pixels to one of its own, and how near it stands (the yard's pixels down; a sign over all). */
+type Lay = (s: Sprite, x: number, y: number, by: number, near: number) => void;
+
+/** How near a sign stands: over all that stands, as a name is never under what moves. */
+const OVER_ALL = 1e9;
+
+/** Close in, each signpost and held gate in a frame `view` large whose corner is `corner`, the view `z` screen pixels to a yard's pixel: listed among what stands (`lay`). */
+export function standSignposts(
+  corner: Pt,
+  z: number,
+  view: { readonly w: number; readonly h: number },
+  lay: Lay,
+): void {
+  if (shown.view?.ready() === true && joined.behind()) signposts(corner, z, view, lay);
+}
+
+/** Where a site's signpost stands, in tiles, its board `half` tiles either side of its post: beside its gate, clear of its spur (two tiles across); on a west or east side, inside the fence, the board over the plot, not the lane. */
+export function signpostAt(s: Site, half: number): Pt {
+  const { x, y } = s.gate;
+  if (y === s.y + s.h) return { x: x + 1.2 + half, y: y + 1 };
+  if (y === s.y) return { x: x + 1.2 + half, y: y - 0.2 };
+  return { x: x === s.x ? x + 0.4 + half : x - 0.4 - half, y: y - 1.3 };
+}
+
+const pictures: { arch: Sprite | null; post: Sprite | null } = { arch: null, post: null };
+
+/**
+ * From `SIGNPOSTS_FROM` in, each site's signpost by its gate, saying whose it is (`joined.sign`); and at a held
+ * site's gate, over its yard, the Works' gate (`gate`), or on its west or east side its two posts. A free
+ * site's gate is in its fence (`view/country.ts`). A gate is a pixel to a yard's pixel; a sign's words are no
+ * smaller than the page's (`signSize`), as large as them out where the yard is its plan, as a label's.
+ */
+function signposts(corner: Pt, z: number, view: { readonly w: number; readonly h: number }, lay: Lay): void {
+  const world = shown.world;
+  if (!world || TILE * z < SIGNPOSTS_FROM) return;
+  const words = Math.max(1, Math.round((window.devicePixelRatio || 1) * 1.5));
+  // The frame's pixels to a yard's: one close in, the zoom out at the plan's steps.
+  const fk = framing.k;
+  const by = fk < 1 ? words : signSize(words, z);
+  const put = (s: Sprite, x: number, y: number, k: number, near: number): void => {
+    const [fx, fy] = [((x - place.x) * TILE - corner.x) * fk, ((y - place.y) * TILE - corner.y) * fk];
+    const [l, t] = [fx - s.ax * k, fy - s.ay * k];
+    if (l + s.c.width * k > 0 && t + s.c.height * k > 0 && l < view.w && t < view.h) lay(s, fx, fy, k, near);
+  };
+  for (const site of world.sites) {
+    const g = site.gate;
+    // Nothing of a site far from the frame is asked for: its sign's words are a picture of their own.
+    const [gx, gy] = [((g.x - place.x) * TILE - corner.x) * fk, ((g.y - place.y) * TILE - corner.y) * fk];
+    if (gx < -view.w || gy < -view.h || gx > 2 * view.w || gy > 2 * view.h) continue;
+    const { text, held } = joined.sign(site);
+    if (held && (g.y === site.y || g.y === site.y + site.h))
+      put((pictures.arch ??= gate()), g.x, g.y, fk, (g.y - place.y) * TILE);
+    else if (held)
+      for (const dy of [-1.05, 1.3])
+        put((pictures.post ??= gatePost()), g.x, g.y + dy, fk, (g.y + dy - place.y) * TILE);
+    const s = gateSign(text);
+    const at = signpostAt(site, (s.ax * by) / fk / TILE);
+    put(s, at.x, at.y, by, OVER_ALL + (at.y - place.y) * TILE);
+  }
 }
 
 /**
