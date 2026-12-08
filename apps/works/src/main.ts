@@ -47,7 +47,7 @@ import {
   setZoom,
   zoomSteps,
 } from "./camera.ts";
-import { countryOn, openCountry } from "./country-behind.ts";
+import { askCountry, countryOn } from "./country-behind.ts";
 import { mapShown, openWorldUi, tickCountry, yardOnly } from "./country/wired.ts";
 import { atTheGate, callers, handOver, onNews, yardFirsts } from "./events.ts";
 import { arrive, onTheWay } from "./figure/you.ts";
@@ -353,7 +353,8 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   floorOn(stage.on.p);
   // The country failing to open leaves the yard as it is without it, and says so.
   if (country.on)
-    void openCountry(stage.on.p).then(
+    askCountry(
+      stage.on.p,
       (world) => {
         camera(picture.canvas);
         return openWorldUi(world, () => camera(picture.canvas));

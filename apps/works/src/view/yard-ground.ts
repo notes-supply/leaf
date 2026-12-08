@@ -32,21 +32,12 @@ export function yardTiles(land: Land, cleared: Cleared): Uint8Array {
   return out;
 }
 
-export const YARD_GROUND = `#version 300 es
-precision highp float;
-precision highp int;
-uniform highp usampler2D tiles;
-uniform ivec2 land;
-uniform vec2 depot;
-/** The picture's corner in the land's art pixels, its pixels to an art pixel, where the art pixel grid lies, its size, whether its rows run up, and the disc that clips it (art pixels from the corner; r below 0, none). */
-uniform vec2 corner;
-uniform float scale;
-uniform vec2 origin;
-uniform vec2 size;
-uniform bool up;
-uniform vec3 disc;
-out vec4 colour;
-${ramp("GREEN", GREEN)}
+/**
+ * The ground art's hand in GLSL, shared by the yard's floor and the country's ground (`view/country.ts`):
+ * the art's colour ramps, its hashes and value noise, the grass's tones and tufts, the ford's stones and
+ * the soft-edged patch of each thing that lies in the ground. Pure functions of art pixels.
+ */
+export const GROUND_ART = `${ramp("GREEN", GREEN)}
 ${ramp("EARTH", EARTH)}
 ${ramp("STONE", STONE)}
 ${ramp("WATER", WATER)}
@@ -76,11 +67,6 @@ float vnoise(float x, float y, int s) {
   float a = hash(xi, yi, s), b = hash(xi + 1, yi, s), c = hash(xi, yi + 1, s), d = hash(xi + 1, yi + 1, s);
   return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
 }
-ivec2 tileOf(float x, float y) { return clamp(ivec2(floor(vec2(x, y) / float(TILE))), ivec2(0), land - 1); }
-uvec4 at(ivec2 t) { return texelFetch(tiles, clamp(t, ivec2(0), land - 1), 0); }
-bool wet(float x, float y) { return at(tileOf(x, y)).g > 0u; }
-bool ringedWet(float x, float y, float r) { return wet(x - r, y) && wet(x + r, y) && wet(x, y - r) && wet(x, y + r); }
-bool ringedDry(float x, float y, float r) { return !wet(x - r, y) && !wet(x + r, y) && !wet(x, y - r) && !wet(x, y + r); }
 vec3 tone3(int i) { return GREEN[clamp(i, 0, 4)]; }
 
 int tuft(int x, int y) {
@@ -116,6 +102,28 @@ vec3 patchOf(int d, bool rim, float f, float g2, int x, int y, float jy) {
   if (d == 9) return rim ? EARTH[0] : f > 0.985 ? LILAC[3] : g2 > 0.6 ? IRON[1] : IRON[2];
   return rim ? EARTH[0] : f > 0.92 ? COAL[2] : g2 > 0.55 ? COAL[0] : COAL[1];
 }
+`;
+
+export const YARD_GROUND = `#version 300 es
+precision highp float;
+precision highp int;
+uniform highp usampler2D tiles;
+uniform ivec2 land;
+uniform vec2 depot;
+/** The picture's corner in the land's art pixels, its pixels to an art pixel, where the art pixel grid lies, its size, whether its rows run up, and the disc that clips it (art pixels from the corner; r below 0, none). */
+uniform vec2 corner;
+uniform float scale;
+uniform vec2 origin;
+uniform vec2 size;
+uniform bool up;
+uniform vec3 disc;
+out vec4 colour;
+${GROUND_ART}
+ivec2 tileOf(float x, float y) { return clamp(ivec2(floor(vec2(x, y) / float(TILE))), ivec2(0), land - 1); }
+uvec4 at(ivec2 t) { return texelFetch(tiles, clamp(t, ivec2(0), land - 1), 0); }
+bool wet(float x, float y) { return at(tileOf(x, y)).g > 0u; }
+bool ringedWet(float x, float y, float r) { return wet(x - r, y) && wet(x + r, y) && wet(x, y - r) && wet(x, y + r); }
+bool ringedDry(float x, float y, float r) { return !wet(x - r, y) && !wet(x + r, y) && !wet(x, y - r) && !wet(x, y + r); }
 
 vec3 floorAt(int x, int y) {
   float fx = float(x), fy = float(y);

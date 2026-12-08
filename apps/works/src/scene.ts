@@ -620,7 +620,7 @@ export function drawYard(art: Art, now: Moment): void {
 function floorLayer(f: Frame, hands: Hands, others: readonly Still[]): void {
   const { g, W, H, cx, cy, tx0, ty0, tx1, ty1, view } = f;
   const { land } = f.w;
-  drawCountry(g, { x: cx, y: cy });
+  drawCountry(g, view);
   f.floor.lay(view, hands);
   // Bought a moment ago: the cleared ground opens out from the signpost, over the forest's floor.
   for (const n of hands.clearing) {
