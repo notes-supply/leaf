@@ -62,7 +62,7 @@ jobs:
           contract=$(has -E '^(contracts/leaf-api-v1\.json|\.github/workflows/ci\.yml)$')
           rules=$(has -E '^(packages/(factory|core)/.*\.ts|bun\.lock|\.github/workflows/ci\.yml)$')
           times=$(has -E '^(packages/(factory|town|core)/.*\.ts|packages/(factory|town)/package\.json|bun\.lock|\.github/workflows/ci\.yml)$')
-          land=$(has -E '^(packages/(land|country)/|packages/core/src/plane\.ts$|apps/works/src/country\.ts$|apps/works/test/country\.pins\.ts$|\.github/workflows/ci\.yml$)')
+          land=$(has -E '^(packages/(land|country)/|packages/core/src/plane\.ts$|apps/works/src/country\.ts$|apps/works/src/map/(fences|ahead)\.ts$|apps/works/test/(country|fences)\.pins\.ts$|\.github/workflows/ci\.yml$)')
           drives=$(has -E '^(packages/(land|country)/|packages/core/src/(plane|country)\.ts$|apps/works/src/(country\.ts$|figure/)|apps/works/test/(drives\.ts|pace\.pins\.ts|drives\.pins\.ts)$|\.github/workflows/ci\.yml$)')
           ask=$ask
           EOF
@@ -215,8 +215,9 @@ jobs:
   # job and the outposts and second-kind sites each in two parts (`PINS_PART`, `test/parts.ts`), none
   # over about six minutes on four processors (7 December, whole: outposts 310 to 377 s, routes 204 s,
   # second-kind sites 546 s); and the Works page's region opened from fetched parts
-  # (apps/works/test/country.pins.ts). Run when that code changes or Leaf's hashes and noise the land
-  # is made of (packages/core/src/plane.ts) do; one job failing lets the others finish.
+  # (apps/works/test/country.pins.ts) and its far map's fences over the capital, the town of the most
+  # big sites (apps/works/test/fences.pins.ts). Run when that code changes or Leaf's hashes and noise
+  # the land is made of (packages/core/src/plane.ts) do; one job failing lets the others finish.
   #
   # The parts the pins bake are kept between runs under the code's mark (`codeMark`,
   # packages/land/src/cache.ts), which is what a kept part's name is made of, so a part kept is always

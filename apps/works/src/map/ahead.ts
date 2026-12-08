@@ -6,8 +6,7 @@
  * map (a town's part came, a site's map) only the tiles it meets (`changed`).
  *
  * The margin's tiles, further the way the view moves, are drawn a few milliseconds a frame, the nearest
- * the view first, once their land is made (or a quarter second after they were wanted) and what they
- * need that is dear (their sites' pictures, `Painting.ready`) has been made, a share at a time; a tile that
+ * the view first, once their land is made (or a quarter second after they were wanted); a tile that
  * changed is drawn again so, shown as it was until then. Only a tile the view shows that was never
  * drawn (the view left the margin first, or stepped to a rung not made ahead) is drawn at once. The
  * plates are placed for the margin, again when the view nears its edge or the map changed (no more than
@@ -42,12 +41,11 @@ const LAND_MS = 250;
 
 /**
  * What draws the map: on a canvas at a scale, its plates (written over it), whether its land is all made
- * and how much of it is, and its words' pixels; and what drawing a tile needs that is dear and kept (its
- * sites' pictures), made until `until` (the page's clock): whether all of it is.
+ * and how much of it is, and its words' pixels. Nothing else a tile needs is kept elsewhere to be made
+ * first (a site's fence is drawn straight on the tile, `fences.ts`): a tile is drawn once its land is.
  */
 export interface Painting {
   draw(g: Ctx, sc: Scale): void;
-  ready(sc: Scale, until: number): boolean;
   plates(sc: Scale): Plate[];
   made(sc: Scale): boolean;
   got(sc: Scale): number;
@@ -451,9 +449,8 @@ export class Ahead {
         done.whole = true;
       } else if (t === undefined || t.stale !== null || t.more) {
         // Begun only where it fits in what is left of the time.
-        // What it needs that is dear (its sites' pictures) made first, a frame's share at a time: the tile drawn once it is all there.
         if (this.#clock() + this.#took > until) done.late = true;
-        else if (this.#due(t, w, region.s, p, now) && p.ready(tileScale(region.s, w.tx, w.ty), until)) {
+        else if (this.#due(t, w, region.s, p, now)) {
           this.#draw(g, region.s, w, p);
           done.ahead++;
         }

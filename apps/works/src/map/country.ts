@@ -576,7 +576,6 @@ export class CountryFar {
         ...this.#homePlate(sc, px),
         ...drawing.plates(sc, LABEL_ROOM * px, name, whose, null, yardComing),
       ],
-      ready: (sc, until) => drawing.ready(sc, until, marking),
       made: (sc) => drawing.made(sc),
       got: (sc) => drawing.got(sc),
     };
