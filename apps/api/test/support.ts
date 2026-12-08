@@ -40,6 +40,7 @@ import { type JobTimes, Play, PlayMeter } from "../src/play/service.ts";
 import { PlayStore } from "../src/play/store.ts";
 import { CallMembers } from "../src/sittings/members.ts";
 import { Sittings } from "../src/sittings/service.ts";
+import { WorldFile } from "../src/world/claims.ts";
 import { asleepIn, noSleeps, tellingClock } from "./waits.ts";
 
 export const MINUTE = 60_000;
@@ -104,6 +105,8 @@ export interface Fakes {
   readonly pace?: Partial<CatchupPace>;
   readonly live?: Partial<LiveTuning>;
   readonly instance?: string;
+  /** Where Leaf reads world.json (`WorldFile`), for a test of a file that is not there. */
+  readonly worldFile?: string;
   readonly dice?: SecureRandom.SecureRandom["Service"];
   readonly log?: boolean;
   readonly stepsBeforeYield?: number;
@@ -173,6 +176,7 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
     network,
     fakes.testClock === true ? testClock : handClock,
     Layer.succeed(LeafInstance)(fakes.instance ?? crypto.randomUUID()),
+    fakes.worldFile === undefined ? Layer.empty : Layer.succeed(WorldFile)(fakes.worldFile),
     Layer.succeed(PlayMeter)(fakes.meter ?? null),
     BunServices.layer,
     fakes.dice === undefined ? SecureRandom.layerWebCrypto : Layer.succeed(SecureRandom.SecureRandom)(fakes.dice),

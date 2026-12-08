@@ -99,7 +99,7 @@ function seeds(w: World, f: From): Seed[] {
   const lead = f.lead && {
     p: f.lead,
     len: pieceLength(f.lead),
-    top: Math.max(f.speed, "arc" in f.lead ? f.lead.arc[2] * TURN : 0),
+    top: Math.max(f.speed, Math.min(PACE[e.kind], "arc" in f.lead ? f.lead.arc[2] * TURN : 0)),
     on: null,
   };
   const bits = [...(lead ? [lead] : []), ...stretch(w, f.edge, f.s, f.dir > 0 ? len : 0)];
@@ -178,7 +178,8 @@ function corner(a: Bit, b: Bit): Bit[] | null {
   if (!("line" in a.p) || !("line" in b.p)) return null;
   const [ha, turn] = [headingOf(a, true), wrap(headingOf(b, false) - headingOf(a, true))];
   const half = Math.abs(turn) / 2;
-  const r = Math.min(CUT / (1 / Math.cos(half) - 1), Math.min(a.len, b.len) / Math.tan(half));
+  // Never all of either line: the way after a corner is what a ride sent on from it leaves along.
+  const r = Math.min(CUT / (1 / Math.cos(half) - 1), (Math.min(a.len, b.len) * (1 - 1e-6)) / Math.tan(half));
   if (Math.abs(turn) > SHARP || r < CUT / 2) return null;
   const [t, a0] = [r * Math.tan(half), ha - (Math.sign(turn) * Math.PI) / 2];
   const at = point(a.p, a.len - t);

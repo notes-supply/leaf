@@ -43,7 +43,12 @@ function onFile<A, E>(path: string, program: Effect.Effect<A, E, SqlClient.SqlCl
   return Effect.runPromise(program.pipe(Effect.provide(database)));
 }
 
-const beforePlayPlaced = (sql: SqlClient.SqlClient) => sql`ALTER TABLE play_state DROP COLUMN placed`;
+/** Undoes migration 59: no world home sites held. */
+const beforeWorldHomes = (sql: SqlClient.SqlClient) => sql`DROP TABLE world_homes`;
+
+/** Undoes migrations 59 and 58: no state's placing on a land kept. */
+const beforePlayPlaced = (sql: SqlClient.SqlClient) =>
+  Effect.andThen(beforeWorldHomes(sql), sql`ALTER TABLE play_state DROP COLUMN placed`);
 
 const beforeWorksLands = (sql: SqlClient.SqlClient) =>
   Effect.andThen(
@@ -307,6 +312,7 @@ describe("the database", () => {
       { migration_id: 56, name: "world_claims_moved" },
       { migration_id: 57, name: "country_natural_lands" },
       { migration_id: 58, name: "play_placed" },
+      { migration_id: 59, name: "world_homes" },
     ]);
     expect(await query(path, (sql) => sql`SELECT name, started_at, cursor FROM sync_state ORDER BY name`)).toEqual([
       { name: "achievements", started_at: null, cursor: null },
@@ -370,6 +376,7 @@ describe("the database", () => {
           "world_claims",
           "works_lands",
           "country_natural_lands",
+          "world_homes",
         ]) {
           yield* sql`DROP TABLE ${sql(table)}`;
         }
@@ -384,7 +391,7 @@ describe("the database", () => {
 
     expect(account.balance).toBe(110);
     expect(await query(path, (sql) => sql`SELECT max(migration_id) AS latest FROM effect_sql_migrations`)).toEqual([
-      { latest: 58 },
+      { latest: 59 },
     ]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM announcements`)).toEqual([{ n: 0 }]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM saves`)).toEqual([{ n: 0 }]);

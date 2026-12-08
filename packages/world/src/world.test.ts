@@ -1,15 +1,41 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { inflateSync } from "node:zlib";
 
-import { along, edgeLength, HEIGHT_STEP, MIN_RADIUS, reach, readWorld, type Rect, SIZE, WIDTH } from "./world.ts";
+import {
+  along,
+  edgeLength,
+  groundOf,
+  GROUNDS,
+  HEIGHT_STEP,
+  MIN_RADIUS,
+  pieceLength,
+  reach,
+  readWorld,
+  type Rect,
+  SIZE,
+  WIDTH,
+} from "./world.ts";
 
-const DATA = join(import.meta.dir, "../data");
+// Any country the tool made can be checked: WORLD_DATA=<folder> bun test.
+const DATA = process.env.WORLD_DATA ?? join(import.meta.dir, "../data");
 const world = readWorld(readFileSync(join(DATA, "world.json"), "utf8"));
 const overlap = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const inside = (r: Rect, x: number, y: number): boolean => x > r.x && y > r.y && x < r.x + r.w && y < r.y + r.h;
 /** A PNG's width, from its header. */
 const side = (f: string): number => readFileSync(f).readUInt32BE(16);
+/** The grey bytes of a PNG as the tool writes them: one IDAT, every row filtered against the row above. */
+function grey(f: string): Uint8Array {
+  const file = readFileSync(f);
+  const n = side(f);
+  const raw = inflateSync(file.subarray(41, 41 + file.readUInt32BE(33)));
+  const out = new Uint8Array(n * n);
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++)
+      out[y * n + x] = ((raw[y * (n + 1) + 1 + x] ?? 0) + (y > 0 ? (out[(y - 1) * n + x] ?? 0) : 0)) & 255;
+  return out;
+}
 /** Points a tile apart along every edge, with the way it heads at each. */
 const samples = world.edges.map((e) => Array.from({ length: Math.floor(edgeLength(e)) + 1 }, (_, s) => along(e, s)));
 
@@ -22,17 +48,44 @@ describe("the world file", () => {
       expect(world.nodes[s.node]).toEqual(s.gate);
       expect(seconds[s.node]).toBeLessThanOrEqual(60);
     }
-    expect(world.sites.filter((s) => s.kind === "home").length).toBeGreaterThanOrEqual(280);
   });
 
-  it("keeps sites apart, whole on the map, and clear of every square and way", () => {
+  it("has 130 home sites or more, the capital the most, and four outpost sites in every town", () => {
+    const homes = (town: number): number => world.sites.filter((s) => s.town === town && s.kind === "home").length;
+    expect(world.sites.filter((s) => s.kind === "home").length).toBeGreaterThanOrEqual(130);
+    const capital = world.towns.find((t) => t.kind === "capital")?.id ?? -1;
+    for (const t of world.towns) {
+      expect(world.sites.filter((s) => s.town === t.id && s.kind === "outpost").length).toBe(4);
+      if (t.id !== capital) expect(homes(t.id)).toBeLessThan(homes(capital));
+    }
+  });
+
+  it("keeps sites apart, whole on the map, and clear of every square, feature and way", () => {
     for (const [i, a] of world.sites.entries()) {
       expect(a.x >= 0 && a.y >= 0 && a.x + a.w <= SIZE && a.y + a.h <= SIZE).toBe(true);
       expect(world.sites.slice(i + 1).filter((b) => overlap(a, b))).toEqual([]);
-      expect(world.towns.filter((t) => overlap(a, t.square))).toEqual([]);
+      expect([...world.towns.map((t) => t.square), ...world.features].filter((r) => overlap(a, r))).toEqual([]);
     }
-    const crossing = samples.flat().filter((p) => world.sites.some((s) => inside(s, p.x, p.y)));
-    expect(crossing).toEqual([]);
+    expect(samples.flat().filter((p) => world.sites.some((s) => inside(s, p.x, p.y)))).toEqual([]);
+  });
+
+  it("puts every site on dry ground, level across it", () => {
+    const ground = grey(join(DATA, "ground.png"));
+    const height = grey(join(DATA, "height.png"));
+    const q = SIZE / HEIGHT_STEP;
+    const wet = new Set(["water", "shallows", "marsh", "rock", "face"]);
+    for (const s of world.sites) {
+      const kinds = new Set<string>();
+      for (let y = s.y; y < s.y + s.h; y++)
+        for (let x = s.x; x < s.x + s.w; x++) kinds.add(groundOf(ground[y * SIZE + x] ?? 0).ground);
+      expect([...kinds].filter((k) => wet.has(k))).toEqual([]);
+      const levels = new Set<number>();
+      for (let j = Math.ceil(s.y / HEIGHT_STEP); j < Math.floor((s.y + s.h) / HEIGHT_STEP); j++)
+        for (let i = Math.ceil(s.x / HEIGHT_STEP); i < Math.floor((s.x + s.w) / HEIGHT_STEP); i++)
+          levels.add(height[j * q + i] ?? 0);
+      expect(levels.size).toBe(1);
+    }
+    expect(GROUNDS.length).toBeLessThanOrEqual(16);
   });
 
   it("lays every way from its node to its node without a kink, a turn tighter than the least radius, or a pass by itself", () => {
@@ -43,6 +96,14 @@ describe("the world file", () => {
       const end = along(e, edgeLength(e));
       expect(Math.hypot(end.x - (b?.x ?? 0), end.y - (b?.y ?? 0))).toBeLessThan(0.05);
       for (const p of e.pieces) if ("arc" in p) expect(p.arc[2]).toBeGreaterThanOrEqual(MIN_RADIUS);
+      // Each piece starts exactly where the one before ends.
+      const gaps = e.pieces.slice(1).map((q, k) => {
+        const p = e.pieces[k];
+        const ends = p === undefined ? { x: 0, y: 0 } : along({ ...e, pieces: [p] }, pieceLength(p));
+        const starts = along({ ...e, pieces: [q] }, 0);
+        return Math.hypot(ends.x - starts.x, ends.y - starts.y);
+      });
+      expect(gaps.filter((d) => d > 1e-9)).toEqual([]);
       const kinks: number[] = [];
       for (let k = 1; k < points.length; k++) {
         const [p, q] = [points[k - 1], points[k]];

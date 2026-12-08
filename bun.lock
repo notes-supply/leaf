@@ -19,6 +19,7 @@
         "@sequoia-leaf/pulls": "workspace:*",
         "@sequoia-leaf/raid": "workspace:*",
         "@sequoia-leaf/town": "workspace:*",
+        "@sequoia-leaf/world": "workspace:*",
         "effect": "4.1.4",
       },
       "devDependencies": {

@@ -41,6 +41,7 @@ import { Quests } from "./quests/store.ts";
 import { CallMembers } from "./sittings/members.ts";
 import { Sittings } from "./sittings/service.ts";
 import { Tallies } from "./tally/store.ts";
+import { WorldClaims } from "./world/claims.ts";
 
 export const Routes = Layer.mergeAll(
   Layer.mergeAll(ApiRoutes, Pages, NotFound, SignInRoutes, ActivityRoutes).pipe(Layer.provide(Observed.layer)),
@@ -98,6 +99,7 @@ export const Stores = Layer.mergeAll(
   Purchases.layer,
   SignIns.layer,
   LeafRole.layer,
+  WorldClaims.layer,
 ).pipe(
   Layer.provideMerge(PlayerNames.layer),
   Layer.provideMerge(Events.layer),

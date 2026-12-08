@@ -68,6 +68,8 @@ export interface Settings {
   readonly gameSignInUrl: string;
   /** Whether the game may offer to spend Leaf. Only `/v1/game/hello` reads it, to tell the game. */
   readonly gameLeafSpending: boolean;
+  /** Whether the world is open (`WORLD_OPEN`, off by default): while it is not, its routes are `404` and hello says nothing of it. */
+  readonly worldOpen: boolean;
   /**
    * The most players Live holds at once, connected or in their grace; more are turned away
    * (`live_full`) until some go. Read as Leaf starts: a new number takes a restart.
@@ -194,6 +196,7 @@ export const settings: Config.Config<Settings> = Config.all({
     Config.withDefault("https://api.seqwawa.com/auth/web/start?return_to="),
   ),
   gameLeafSpending: Config.Boolean("GAME_LEAF_SPENDING").pipe(Config.withDefault(false)),
+  worldOpen: Config.Boolean("WORLD_OPEN").pipe(Config.withDefault(false)),
   gzipPages: Config.Boolean("GZIP_PAGES").pipe(Config.withDefault(false)),
   liveMostPlayers: Config.schema(Schema.Int.check(Schema.isGreaterThan(0)), "LIVE_MOST_PLAYERS").pipe(
     Config.withDefault(LIVE_MOST_PLAYERS),
@@ -237,6 +240,7 @@ export const settings: Config.Config<Settings> = Config.all({
       gzipPages: read.gzipPages,
       gameSignInUrl: read.gameSignInUrl,
       gameLeafSpending: read.gameLeafSpending,
+      worldOpen: read.worldOpen,
       liveMostPlayers: read.liveMostPlayers,
       playWorkers: read.playWorkers,
       activity:

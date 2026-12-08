@@ -80,6 +80,8 @@ README of its own.
   Sequoia's Grafana (`sequoia-monitor`).
 - Two hand corrections of 2026-11-19 (#18, #23) are in the ledger as reversal entries with memos.
 - The staff's tools are `apps/api/scripts/`: each says at its top how to run it and what makes it safe.
+- The world's home sites are held in `world_homes` (`apps/api/src/world/claims.ts`) and served at
+  `/v1/game/world` only while `WORLD_OPEN` is `true`; it is off, and shut every route is `404`.
 
 ## License
 

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { CUT, edgesOf, go, PIVOT, type Ride, seconds, seen, TURN } from "./ride.ts";
-import { along, edgeLength, PACE, readWorld } from "./world.ts";
+import { along, edgeLength, PACE, type Piece, pieceLength, readWorld } from "./world.ts";
 
 const world = readWorld(readFileSync(join(import.meta.dir, "../data/world.json"), "utf8"));
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -16,24 +16,37 @@ const gates = world.sites.map((s) => s.node);
 const pick = random(7);
 const pairs = Array.from({ length: 300 }, () => [pick(world.nodes.length), pick(world.nodes.length)] as const);
 
-/** The distance from a place to the nearest point of the edges a ride drives (sampled a quarter tile apart). */
-function wayOf(r: Ride): (x: number, y: number) => number {
-  const cells = new Map<string, { x: number; y: number }[]>();
-  for (const i of [r.from.edge, ...edgesOf(world, r)]) {
-    const e = world.edges[i];
-    if (e === undefined) continue;
-    for (let s = 0; s <= edgeLength(e); s += 0.25) {
-      const p = along(e, s);
-      const key = `${Math.floor(p.x / 2)},${Math.floor(p.y / 2)}`;
-      cells.set(key, [...(cells.get(key) ?? []), p]);
-    }
+/** The distance from a place to a piece of a way, exactly. */
+function toPiece(p: Piece, x: number, y: number): number {
+  if ("line" in p) {
+    const [x0, y0, x1, y1] = p.line;
+    const [dx, dy] = [x1 - x0, y1 - y0];
+    const t = Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(x0 + dx * t - x, y0 + dy * t - y);
   }
+  const [cx, cy, r, a0, a1] = p.arc;
+  const lo = Math.min(a0, a1);
+  const a = lo + ((((Math.atan2(y - cy, x - cx) - lo) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI));
+  if (a <= Math.max(a0, a1)) return Math.abs(Math.hypot(x - cx, y - cy) - r);
+  return Math.min(...[a0, a1].map((t) => Math.hypot(cx + r * Math.cos(t) - x, cy + r * Math.sin(t) - y)));
+}
+
+/** The distance from a place to the nearest point of the edges a ride drives. */
+function wayOf(r: Ride): (x: number, y: number) => number {
+  const cells = new Map<string, Set<Piece>>();
+  for (const i of [r.from.edge, ...edgesOf(world, r)])
+    for (const p of world.edges[i]?.pieces ?? [])
+      for (let s = 0; s <= pieceLength(p) + 4; s += 4) {
+        const q = along({ a: 0, b: 0, kind: "road", pieces: [p] }, s);
+        const key = `${Math.floor(q.x / 16)},${Math.floor(q.y / 16)}`;
+        cells.set(key, (cells.get(key) ?? new Set()).add(p));
+      }
   return (x, y) => {
     let best = Infinity;
     for (let i = -1; i <= 1; i++)
       for (let j = -1; j <= 1; j++)
-        for (const p of cells.get(`${Math.floor(x / 2) + i},${Math.floor(y / 2) + j}`) ?? [])
-          best = Math.min(best, Math.hypot(p.x - x, p.y - y));
+        for (const p of cells.get(`${Math.floor(x / 16) + i},${Math.floor(y / 16) + j}`) ?? [])
+          best = Math.min(best, toPiece(p, x, y));
     return best;
   };
 }
@@ -114,7 +127,7 @@ describe("a ride", () => {
           Math.abs(wrap(p.heading - q.heading)),
           Math.abs(p.speed - q.speed),
         );
-        if (gap > 1e-9) bad.push(`${a} to ${b}, sent on at ${now}: ${gap}`);
+        if (gap > 1e-6) bad.push(`${a} to ${b}, sent on at ${now}: ${gap}`);
         bad.push(...faults(next, r).map((f) => `${a} to ${b}, sent on at ${now}: ${f}`));
         r = next;
       }

@@ -52,6 +52,7 @@ COPY packages/raid/package.json packages/raid/
 COPY packages/factory/package.json packages/factory/
 COPY packages/town/package.json packages/town/
 COPY packages/pulls/package.json packages/pulls/
+COPY packages/world/package.json packages/world/
 RUN bun install --frozen-lockfile --production
 
 COPY apps/api apps/api
@@ -60,6 +61,8 @@ COPY packages/raid packages/raid
 COPY packages/factory packages/factory
 COPY packages/town packages/town
 COPY packages/pulls packages/pulls
+# The world's map: Leaf reads its sites from data/world.json as it starts.
+COPY packages/world packages/world
 COPY --from=pages /app/public /app/public
 
 # The database lives in /data, which production mounts as a volume. Creating

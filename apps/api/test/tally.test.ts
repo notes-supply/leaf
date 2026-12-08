@@ -460,6 +460,7 @@ describe("the counters' first counts", () => {
       }
       await before.query((sql) => sql`DROP TABLE last_visits`);
       for (const table of [
+        "world_homes",
         "country_natural_lands",
         "world_claims",
         "works_lands",
