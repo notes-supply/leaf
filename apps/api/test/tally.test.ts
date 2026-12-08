@@ -16,7 +16,6 @@ const alice = playerId("10000000-0000-0000-0000-000000000001");
 const bob = playerId("10000000-0000-0000-0000-000000000002");
 const carol = playerId("10000000-0000-0000-0000-000000000003");
 const dave = playerId("10000000-0000-0000-0000-000000000004");
-/** Wednesday 25 November 2026, 12:00 UTC: its week began on Monday the 23rd. */
 const T0 = Date.UTC(2026, 10, 25, 12);
 const MONDAY = Date.UTC(2026, 10, 23);
 const LAST_WEEK = MONDAY - 2 * DAY;
@@ -30,7 +29,6 @@ beforeEach(async () => {
   const fake = fakeBackend({
     "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")),
     "bob-token": () => Response.json(sessionOf(bob, "Bob", "RECRUIT")),
-    // Not in the guild: a guest.
     "carol-token": () => Response.json(sessionOf(carol, "Carol", null)),
   });
   services = testLeaf(clock, fake.fetcher);
@@ -66,7 +64,6 @@ const Shown = Schema.Struct({
   you: Schema.NullOr(Schema.Struct({ place: Schema.Number, score: Schema.Number })),
 });
 
-/** A board as `who` is shown it. */
 async function board(id: string, period: "week" | "all", who = "alice") {
   const response = await app.request(`/v1/game/tally/${id}/${period}`, {
     headers: { Authorization: `Bearer ${who}-token` },
@@ -75,13 +72,11 @@ async function board(id: string, period: "week" | "all", who = "alice") {
   return Schema.decodeUnknownSync(Shown)(await response.json());
 }
 
-/** Who is on a board and with what, in order: `name place score`. */
 async function rows(id: string, period: "week" | "all", who = "alice") {
   return (await board(id, period, who)).top.map((r) => `${r.name} ${r.place} ${r.score}`);
 }
 
 let activityId = 0;
-/** A raid or war the credit feed recorded. */
 const activity = (
   player: PlayerId,
   kind: "raid" | "war",
@@ -96,11 +91,9 @@ const activity = (
     `,
   );
 
-/** Does `f` with each of `items` in turn, each once the one before has been done. */
 const inTurn = <A>(items: readonly A[], f: (item: A) => Promise<unknown>): Promise<unknown> =>
   items.reduce<Promise<unknown>>((before, item) => before.then(() => f(item)), Promise.resolve());
 
-/** What the games log, as the play service has it logged for a player. */
 const log = (
   player: PlayerId,
   game: string,
@@ -118,7 +111,6 @@ const log = (
     ),
   );
 
-/** A batch of Carol's commands to her town; what Leaf answers. */
 async function carolsTown(commands: readonly Record<string, unknown>[]) {
   const response = await app.request("/v1/game/play/town", {
     method: "POST",
@@ -131,10 +123,8 @@ async function carolsTown(commands: readonly Record<string, unknown>[]) {
   )(await response.json());
 }
 
-/** Something Alice does in a live room, as the room tells the Tally. */
 const act = (kind: string, arg: string, at: number) => services.run(Tallies.use((t) => t.acted(alice, kind, arg, at)));
 
-/** `who` reads `whose` camp at `at`, as their page does every half minute while there. */
 async function look(who: string, whose: PlayerId, at: number) {
   clock.now = at;
   const response = await app.request(`/v1/game/play/town/of/${whose}`, {
@@ -143,14 +133,12 @@ async function look(who: string, whose: PlayerId, at: number) {
   expect(response.status).toBe(200);
 }
 
-/** Asks for a board that is not, and is told so. */
 async function notKept(path: string) {
   const response = await app.request(path, { headers: { Authorization: "Bearer alice-token" } });
   expect(response.status).toBe(404);
   expect(await response.json()).toMatchObject({ code: "no_such_board" });
 }
 
-/** Runs something against Leaf's own database, as the counters' writers do. */
 const withSql = <A>(f: (sql: SqlClient.SqlClient) => Effect.Effect<A, unknown>) =>
   services.run(Effect.orDie(SqlClient.SqlClient.use(f)));
 
@@ -175,7 +163,6 @@ describe("the guild's boards", () => {
     await activity(bob, "war", T0 - HOUR, { claim: 0, rating: 40 });
     await activity(dave, "war", LAST_WEEK, { claim: 1 });
 
-    // Alice reached her two this week before Bob reached his.
     expect(await rows("raids", "week")).toEqual(["Alice 1 2", "Bob 1 2"]);
     expect(await rows("raids", "all")).toEqual(["Alice 1 3", "Bob 2 2"]);
     expect(await rows("raid-nol", "all")).toEqual(["Alice 1 2", "Bob 2 1"]);
@@ -269,7 +256,6 @@ describe("the boards of where the games stand", () => {
       (sql) =>
         sql`INSERT INTO players_seen (player_id, name, guest, first_seen_at, last_seen_at) VALUES (${carol}, 'Carol', 1, ${T0}, ${T0})`,
     );
-    // Each score reached as long before now as it is big, so a tie goes to the bigger yard.
     await services.query(
       (sql) => sql`
         INSERT INTO standings (player_id, game, score, also, guest, updated_at) VALUES
@@ -326,7 +312,6 @@ describe("the counters", () => {
 
   it("count the crab spotted and callers greeted in a town, as Leaf does the commands", async () => {
     await carolsTown([{ id: "c-1", do: "spotCrab" }]);
-    // Once a hiding place: the same 60 seconds counts nothing more.
     await carolsTown([{ id: "c-2", do: "spotCrab" }]);
     clock.now += 2 * MINUTE;
     const later = await carolsTown([{ id: "c-3", do: "spotCrab" }]);
@@ -337,9 +322,7 @@ describe("the counters", () => {
   });
 
   it("count the time in each game from visits, as a person's card counts it", async () => {
-    // She does something as she comes, and nothing after.
     await services.run(Visits.use((v) => v.acted(alice, T0)));
-    // Her page says where she is each minute, as time passes: four at the Works, then town.
     await inTurn(
       Array.from({ length: 11 }, (_, i) => T0 + i * MINUTE),
       (at) => {
@@ -352,13 +335,11 @@ describe("the counters", () => {
       },
     );
     expect(await rows("works-time", "week")).toEqual(["Alice 1 240"]);
-    // Nothing done since she came: from five minutes on, she is AFK in town.
     expect(await rows("town-time", "all")).toEqual(["Alice 1 60"]);
     expect(await rows("dozing", "week")).toEqual(["Alice 1 300"]);
   });
 
   it("count an act in a live room at most once in its time for each counter", async () => {
-    // A script sending a log on the fire and a wave each second, for a minute.
     await inTurn(
       Array.from({ length: 60 }, (_, s) => T0 + s * 1000),
       (at) => act("touch", "fire:256,211", at).then(() => act("emote", "wave", at)),
@@ -382,13 +363,9 @@ describe("the counters", () => {
 
 describe("visits to camps", () => {
   it("count a stay of 30 seconds, once a camp, by whoever stayed and whoever's camp it was", async () => {
-    // Their camps made.
     await inTurn(["bob", "carol"], (who) =>
       app.request("/v1/game/play/town", { headers: { Authorization: `Bearer ${who}-token` } }),
     );
-    // Alice stays in Bob's camp a minute, and goes back the next day; she looks in on Carol's for
-    // under 30 seconds, then Carol's again after Bob's, and neither is a stay. Carol stays in Bob's,
-    // and Bob's own reading of his camp counts nothing.
     await inTurn(
       [
         ["alice", bob, 0],
@@ -421,7 +398,6 @@ describe("a board worked out", () => {
     expect(await rows("raids", "week")).toEqual(["Bob 1 1"]);
     clock.now = T0 + 61_000;
     expect(await rows("raids", "week")).toEqual(["Alice 1 2", "Bob 2 1"]);
-    // The caller off the top is given their own place.
     expect((await board("raids", "week", "carol")).you).toBeNull();
     expect((await board("raids", "week", "bob")).you).toEqual({ place: 2, score: 1 });
   });
@@ -464,7 +440,6 @@ describe("the counters' first counts", () => {
       await before.query(
         (sql) => sql`INSERT INTO time_in (player_id, game, played_ms, afk_ms) VALUES (${bob}, 'town', 7200000, 60000)`,
       );
-      // Leaf as it was before the Tally: the counters' migration, and those after it, not yet run.
       await before.query(
         (sql) => sql`
           CREATE TABLE presence (
@@ -485,6 +460,7 @@ describe("the counters' first counts", () => {
       }
       await before.query((sql) => sql`DROP TABLE last_visits`);
       for (const table of [
+        "world_homes",
         "country_natural_lands",
         "world_claims",
         "works_lands",

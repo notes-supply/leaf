@@ -30,23 +30,17 @@ import { tipOff } from "@sequoia-leaf/kit/tip.ts";
 import { makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../src/art/belts.ts";
-import { paintAll } from "../src/art/country/paint.ts";
-import { fitAgain, following, holdView, look, rungNow, zoom } from "../src/camera.ts";
-import { countryside } from "../src/countryside.ts";
+import { fitAgain, following, holdView, look, zoom } from "../src/camera.ts";
 import { forget } from "../src/events.ts";
-import { BLOCK as FEET_BLOCK } from "../src/figure/feet.ts";
 import { reachPlots } from "../src/figure/reach.ts";
 import { backToDoor, you } from "../src/figure/you.ts";
-import { backInWaits, floorHelp } from "../src/floor-help.ts";
+import { floorHelp } from "../src/floor-help.ts";
 import { CHUNK, floorCounts, floorSource, floorWaiting } from "../src/floor.ts";
 import { paint } from "../src/ground-source.ts";
 import { fingerTap } from "../src/input.ts";
 import { layout } from "../src/layout.ts";
 import type { Page } from "../src/main.ts";
-import { countryFar } from "../src/map/country.ts";
-import { landWorkersMost } from "../src/map/pool.ts";
 import { opening } from "../src/opened.ts";
-import { toCountry } from "../src/origin.ts";
 import { cardHolds, picture, settle, stage } from "../src/picture.ts";
 import { buyLand } from "../src/plots.ts";
 import { resolution } from "../src/resolution.ts";
@@ -71,7 +65,6 @@ import { closeBanner } from "../src/ui/notes.ts";
 import { closePanel, openPanel, type PanelId } from "../src/ui/panels.ts";
 import { $ } from "../src/ui/parts.ts";
 import { again, differences, doNow, screen, visitFollowing, yardReads } from "../src/yard.ts";
-import { drivenRoad } from "../src/zoom.ts";
 import type { PlayerFacts } from "./as-players.ts";
 import { type Drawn, recordFrames, type Recording, stepClock } from "./record.ts";
 
@@ -191,15 +184,13 @@ declare global {
         y: number;
         w: number;
         h: number;
-        rung: string | null;
-        sheets: { whole: number; ahead: number } | null;
-        made: boolean | null;
-        shown: boolean | null;
-        covered: boolean | null;
-        workers: { workers: number; given: number; came: number; ms: number; viewMade: boolean } | null;
+        opening: {
+          firstFrame: number | null;
+          nearIn: number | null;
+          farMaps: number | null;
+          countryMap: number | null;
+        };
       };
-      /** The most land workers the page starts, before it first goes far out: to see a phone's few on a large machine. */
-      landWorkers: (most: number) => void;
       /** Draws a frame now and gives the yard's picture as a PNG's data address: the graphics card keeps a frame only until the page has shown it. */
       shot: () => string;
       /**
@@ -210,12 +201,6 @@ declare global {
       record: (ms: number) => Promise<Recording>;
       /** The pixel cap set (`resolution.ts`), the picture fitted again; gives its pixels to an art pixel. For measuring what the cap buys. */
       pixelCap: (n: number) => number;
-      /**
-       * The floor's chunks round the view with a yard's land over them (up to `n`): milliseconds a chunk
-       * for the country's ground under it alone (what a worker could paint), its pixels with the yards'
-       * own over them, and the whole painting with what stands of the yard laid over (as the page does).
-       */
-      yardChunkMs: (n: number) => { chunks: number; country: number; pixels: number; whole: number } | null;
       /** The floor's workers stall from now: what they are given never comes back (to see the way back in wait its longest). */
       stallFloorWorkers: () => boolean;
       /** Where the floor's chunks were painted (by the land's workers, on the page's thread, of those a yard's land lies over), and what came from the workers no longer wanted. */
@@ -224,8 +209,6 @@ declare global {
       chunkMs: (n: number) => number | null;
       /** No lowering from here on, whatever the frames: for measuring a resolution held. */
       noLowering: () => boolean;
-      /** Roads driven at this step from here on (`zoom.ts`, `drivenRoad`; `ROAD_STEP`, the driving rung, unless set): null for the furthest near step. */
-      roadStep: (step: number | null) => number | null;
       /** What says whether this page is as a player's, for the rig to judge (`as-players.ts`). */
       player: () => Promise<PlayerFacts>;
       /** What the graphics card holds for the picture: bytes by what they are for, the atlas's size and pictures, and what the last frame sent. */
@@ -456,40 +439,7 @@ export function installHandles(p: Page): void {
       return picture.canvas.toDataURL("image/png");
     },
     record: (ms) => recordFrames(ms, drawnNow),
-    floorCounts: () => ({ floor: floorCounts(), waits: { ...backInWaits }, workers: countryFar.now?.workers ?? null }),
-    yardChunkMs(n: number) {
-      const land = countryside();
-      if (land === null) return null;
-      const [src, region] = [land.ground, land.region.region];
-      const { g } = makeCanvas(CHUNK.w, CHUNK.h);
-      const o = toCountry(0, 0);
-      const sum = { chunks: 0, country: 0, pixels: 0, whole: 0 };
-      for (let k = 0; k < 400 && sum.chunks < n; k++) {
-        const box = {
-          x: Math.floor(S.cam.x / CHUNK.w + (k % 20) - 5) * CHUNK.w,
-          y: Math.floor(S.cam.y / CHUNK.h + Math.floor(k / 20) - 5) * CHUNK.h,
-          ...CHUNK,
-        };
-        if (src.plain?.(box) !== null) continue;
-        const px = new Uint32Array(CHUNK.w * CHUNK.h);
-        const t0 = performance.now();
-        paintAll(region, box.x + o.x, box.y + o.y, CHUNK.w, CHUNK.h, px);
-        const t1 = performance.now();
-        const steps = src.pixels(px, box, () => true);
-        while (!steps.next().done);
-        const t2 = performance.now();
-        paint(src, g, box, () => true);
-        const t3 = performance.now();
-        Object.assign(sum, {
-          chunks: sum.chunks + 1,
-          country: sum.country + t1 - t0,
-          pixels: sum.pixels + t2 - t1,
-          whole: sum.whole + t3 - t2,
-        });
-      }
-      const k = Math.max(1, sum.chunks);
-      return { chunks: sum.chunks, country: sum.country / k, pixels: sum.pixels / k, whole: sum.whole / k };
-    },
+    floorCounts: () => ({ floor: floorCounts() }),
     stallFloorWorkers() {
       // Workers that take what they are given and never answer: the floor's chunks and what stands alike.
       floorHelp.now = () => ({ room: 8, workers: 4, takes: true, ground: never, stands: never });
@@ -509,10 +459,6 @@ export function installHandles(p: Page): void {
         );
       return (performance.now() - began) / n;
     },
-    roadStep(step: number | null) {
-      drivenRoad.step = step;
-      return drivenRoad.step;
-    },
     noLowering() {
       onFrameShortfall(
         new Scope(),
@@ -531,21 +477,12 @@ export function installHandles(p: Page): void {
       const card = cardHolds();
       return card && { memory: card.memory, atlas: card.atlas, sent: { ...card.sent } };
     },
-    landWorkers(most) {
-      landWorkersMost.now = most;
-    },
     view: () => ({
       z: S.view.z,
       x: eyeX(),
       y: eyeY(),
       w: S.view.w,
       h: S.view.h,
-      rung: rungNow(),
-      sheets: countryFar.now === null ? null : { ...countryFar.now.sheets },
-      made: countryFar.now?.made ?? null,
-      shown: countryFar.now?.shown ?? null,
-      covered: countryFar.now?.covered ?? null,
-      workers: countryFar.now?.workers ?? null,
       opening: { ...opening },
     }),
     state() {
@@ -602,7 +539,7 @@ function drawnNow(): Drawn {
   return {
     picture: [c.width, c.height],
     z: S.view.z,
-    rung: rungNow(),
+    rung: null,
     waiting: floorWaiting(),
     scale: resolution.scale,
     resting: resolution.resting,
@@ -612,33 +549,15 @@ function drawnNow(): Drawn {
   };
 }
 
-/** The longest the land's workers are waited on to answer, in milliseconds. */
-const WORKERS_MS = 15_000;
-
-/**
- * What says whether this page is as a player's (`as-players.ts`): the focus, resting, the painter, the
- * picture's resolution, the window, the pages' guard (a page the image's build made), and the land's
- * workers, asked for a block of the walking solid's feet under the view and waited on to answer.
- */
-async function player(): Promise<PlayerFacts> {
+/** What says whether this page is as a player's (`as-players.ts`): the focus, resting, the painter, the picture's resolution, the window, and the pages' guard (a page the image's build made). */
+function player(): Promise<PlayerFacts> {
   const painter = stage.on?.p ?? null;
-  const far = countryFar.now;
-  const c = toCountry(eyeX(), eyeY());
-  const [bx, by] = [Math.floor(c.x / 16 / FEET_BLOCK), Math.floor(c.y / 16 / FEET_BLOCK)];
-  const answered =
-    far === null
-      ? null
-      : await Promise.race([far.feet(bx, by).then((p) => p !== null), waited(WORKERS_MS).then(() => false)]);
-  return {
+  return Promise.resolve({
     focus: document.hasFocus(),
     resting: resolution.resting,
     painter: painter === null ? null : { webgl: painter.webgl, renderer: painter.renderer, fine: resolution.fine },
     resolution: { lowered: resolution.lowered, scale: resolution.scale, z: resolution.zoom, below: resolution.below },
     screen: { w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio || 1 },
     guard: document.querySelector("script[data-guard]") !== null,
-    workers: far === null || answered === null ? null : { live: far.workers?.workers ?? 0, answered },
-  };
+  });
 }
-
-/** Waits `ms` milliseconds, on a scope of its own. */
-const waited = (ms: number): Promise<void> => new Promise((done) => void new Scope().after(ms, done));

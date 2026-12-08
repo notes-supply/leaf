@@ -16,31 +16,18 @@ import { SqlClient, type SqlError, SqlSchema } from "effect/sql";
 
 import { PlayerUuid } from "../wire.ts";
 
-export type PostRejection =
-  /** The balance does not cover the spend. */
-  | "insufficient_leaf"
-  /** The idempotency key was already used to record a different fact. */
-  | "idempotency_conflict"
-  /** The entry being reversed already has a reversal. */
-  | "already_reversed";
+export type PostRejection = "insufficient_leaf" | "idempotency_conflict" | "already_reversed";
 
 export type PostResult =
   | { readonly status: "posted"; readonly entry: LedgerEntry }
-  /** The same fact was posted before; `entry` is the one written then. Safe to treat as success. */
   | { readonly status: "duplicate"; readonly entry: LedgerEntry }
   | { readonly status: "rejected"; readonly reason: PostRejection };
 
-/** An earn entry, and whether a reversal has undone it. */
 export interface Earn {
   readonly entry: LedgerEntry;
   readonly reversed: boolean;
 }
 
-/**
- * A ledger entry as stored. Rows are decoded as they leave the database, so a
- * row written by anything other than this module fails loudly here instead of
- * flowing on as a wrongly typed entry.
- */
 const Entry = Schema.Struct({
   id: Schema.Int,
   playerId: PlayerUuid,
@@ -55,16 +42,11 @@ const Entry = Schema.Struct({
   createdAt: Schema.Int,
 });
 
-/** The entry columns, named as the code names them. */
 const ENTRY_COLUMNS = `id, player_id AS playerId, kind, balance_delta AS balanceDelta, xp_delta AS xpDelta, origin,
   idempotency_key AS idempotencyKey, reverses_id AS reversesId, actor, memo, created_at AS createdAt`;
 
 const Totals = Schema.Struct({ balance: Schema.Int, xp: Schema.Int });
 
-/**
- * Why the database refused an entry, when it is a refusal the ledger expects:
- * the balance does not cover a spend, or a unique column is taken.
- */
 function refusal(error: SqlError.SqlError): "insufficient_leaf" | "unique" | undefined {
   const { reason } = error;
   if (Predicate.isTagged(reason, "UniqueViolation")) {
@@ -76,32 +58,14 @@ function refusal(error: SqlError.SqlError): "insufficient_leaf" | "unique" | und
     : undefined;
 }
 
-/**
- * The Leaf ledger. Every change to a balance is one entry here; a trigger
- * applies it to the player's account in the same statement. A database
- * failure that is not one of the refusals below is a defect.
- */
 export class Ledger extends Context.Service<
   Ledger,
   {
-    /**
-     * Inserts one entry, and through the trigger applies it to the account.
-     * Dies when the database refuses it. Use it in a transaction to record an
-     * entry together with what caused it, as the feed syncs do.
-     */
     readonly insert: (draft: EntryDraft, now: number) => Effect.Effect<LedgerEntry>;
-    /**
-     * Adds one entry. Posting the same fact twice is safe: the second post
-     * answers `duplicate` with the original entry and changes nothing.
-     */
     readonly post: (posting: Posting, now: number) => Effect.Effect<PostResult>;
-    /** A player's totals. A player with no entries has an account of zero. */
     readonly account: (playerId: PlayerId) => Effect.Effect<Account>;
-    /** A player's earn entries from one source, oldest first. */
     readonly earns: (playerId: PlayerId, source: EarnSource) => Effect.Effect<readonly Earn[]>;
-    /** Whether an entry with this idempotency key exists. */
     readonly isRecorded: (idempotencyKey: string) => Effect.Effect<boolean>;
-    /** The entry with this idempotency key, if there is one. */
     readonly entry: (idempotencyKey: string) => Effect.Effect<Option.Option<LedgerEntry>>;
   }
 >()("leaf/Ledger") {
@@ -150,8 +114,6 @@ export class Ledger extends Context.Service<
             if (why === "insufficient_leaf") {
               return Effect.succeed<PostResult>({ status: "rejected", reason: why });
             }
-            // The key or the reversed entry is taken. A retried reversal takes both,
-            // and SQLite names only one, so the key decides which case this is.
             return byKey(draft.idempotencyKey).pipe(
               Effect.map(
                 Option.match({

@@ -26,7 +26,6 @@ let server: ReturnType<typeof testLeaf>;
 
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), "leaf-snapshot-"));
-  // On a file, as on the server: a snapshot is copied from the database's file.
   server = testLeaf({ now: T0 }, noNetwork, { databasePath: join(directory, "leaf.db") });
 });
 
@@ -110,9 +109,6 @@ describe("snapshots", () => {
 
   it("keeps the newest snapshots and leaves other files alone", async () => {
     const backups = join(directory, "backups");
-    // The oldest is taken as Leaf takes one, and the others before the last are copies of it under the
-    // names Leaf gives them: what is kept goes by the name alone, so the test copies the database
-    // twice, not thirty-one times.
     const first = await snapshotAt(backups, T0);
     for (let index = 1; index < SNAPSHOTS_KEPT + 2; index++)
       copyFileSync(first, join(backups, nameAt(T0 + index * HOUR)));

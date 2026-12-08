@@ -1,17 +1,5 @@
 import { DAY_MS } from "@sequoia-leaf/core";
-/**
- * The Leaf role in the guild's Discord server (`AppConfig.leafRole`): Leaf's bot gives it to every
- * Leaf player, anyone with a Discord account Leaf signs in (`logins`), unless they said no. Saying
- * nothing is yes, so players from before the role have it too. A player says yes or no on the
- * sign-in card (an untick says no; a tick changes nothing already said), in Leaf's settings, or with
- * the buttons on the bot's message in the server (`press`).
- *
- * Leaf keeps what it last made true in Discord (`given`) and changes the role only where that
- * differs from what the player wants, so a role a moderator took away by hand stays away. Every
- * minute it catches up (`catchUp`); a choice is carried out at once as well. Discord answers that an
- * account is not in the server with 10007; Leaf asks again for it after a day, so someone who joins
- * later has the role by the next day, or the next time they sign in after a day.
- */
+// Leaf changes the role only where what it last made true (`given`) differs from what the player wants, so a role a moderator took away by hand stays away.
 import { Clock, Context, Duration, Effect, Layer, Option, Redacted, Schema, Semaphore } from "effect";
 import { HttpClient, HttpClientRequest, type HttpClientResponse } from "effect/http";
 import { SqlClient, SqlSchema } from "effect/sql";
@@ -20,28 +8,20 @@ import { AppConfig, DISCORD_API, type LeafRoleAt } from "../config.ts";
 import type { JobRun } from "../metrics.ts";
 import { DiscordId } from "../wire.ts";
 
-/** How long Discord has to answer one change. */
 const CHANGE_WITHIN = Duration.seconds(3);
-/** How long a button press waits on its change, so that Discord, which waits 3 s, still hears the answer. */
 const PRESS_WITHIN = Duration.millis(1800);
-/** How many changes one catch-up makes at most; the rest wait for the next minute. */
 const PER_CATCH_UP = 100;
-/** The longest Leaf waits on a 429 inside one catch-up; a longer wait ends it until the next minute. */
 const LONGEST_WAIT_MS = 10_000;
-/** The reason the server's audit log shows for each change. */
 const AUDIT_REASON = "Leaf role: Leaf player, as they chose";
 
-/** A player's switch for the role: they have it, or said no. */
 export type RoleSwitch = "on" | "off";
 
-/** What came of asking Discord for a change: done, not in the server, wait this long, or trouble. */
 export type Outcome =
   | { readonly kind: "done" }
   | { readonly kind: "absent" }
   | { readonly kind: "wait"; readonly ms: number }
   | { readonly kind: "trouble"; readonly status: number | null; readonly code: number | null };
 
-/** A press of one of the bot's buttons, of what Leaf reads. */
 const Press = Schema.Struct({
   id: Schema.String,
   token: Schema.String,
@@ -52,17 +32,14 @@ const Press = Schema.Struct({
 });
 const readPress = Schema.decodeUnknownOption(Press);
 
-/** The buttons' ids, as the bot's message carries them (`scripts/leaf-role-message.ts`). */
 export const BUTTONS = { on: "leaf_role:on", off: "leaf_role:off" } as const;
 
-/** Discord's error body, of what Leaf reads: its code. */
 const DiscordError = Schema.Struct({
   code: Schema.optional(Schema.Number),
   retry_after: Schema.optional(Schema.Number),
 });
 const readError = Schema.decodeUnknownOption(Schema.fromJsonString(DiscordError));
 
-/** The words a press is answered with, seen by the presser alone. */
 export const REPLIES = {
   on: "Done. You have the Leaf role.",
   off: "Done. You no longer have the Leaf role. Leaf will not give it back unless you ask, here or in Leaf's settings.",
@@ -77,15 +54,10 @@ const SwitchRow = Schema.Struct({ wants: Schema.NullOr(Schema.BooleanFromBit) })
 export class LeafRole extends Context.Service<
   LeafRole,
   {
-    /** A Discord account's switch: off only when its person said no. */
     readonly switchOf: (discord: DiscordId) => Effect.Effect<RoleSwitch>;
-    /** Records a choice and carries it out at once, as far as Discord lets it now. */
     readonly choose: (discord: DiscordId, wants: boolean) => Effect.Effect<Outcome | null>;
-    /** What a sign-in's box says: unticked is no; ticked is yes only for someone who never said. */
     readonly signedIn: (discord: DiscordId, ticked: boolean) => Effect.Effect<void>;
-    /** One catch-up: the role given or taken where Leaf has not yet made Discord match the choice. */
     readonly catchUp: Effect.Effect<JobRun>;
-    /** Answers a press of one of the bot's buttons (an `INTERACTION_CREATE`'s data). */
     readonly press: (data: unknown) => Effect.Effect<void>;
   }
 >()("leaf/LeafRole") {
@@ -99,13 +71,11 @@ export class LeafRole extends Context.Service<
 
       const { due, switchRow, isPlayer, want, keep } = roleRows(sql);
       const change = changeRole(client, at, token);
-      // One change at a time, each made as the player wants it when it is made: a catch-up's change
-      // and a choice's never cross in Discord, nor are kept in the wrong order.
+      // One change at a time: a catch-up's change and a choice's never cross in Discord, nor are kept in the wrong order.
       const oneAtATime = yield* Semaphore.make(1);
       const wantsNow = (discord: DiscordId) =>
         Effect.map(switchRow(discord), (row) => Option.isNone(row) || row.value.wants !== false).pipe(Effect.orDie);
 
-      /** Makes the role in Discord what the player wants now, and keeps what came of it. */
       const carryOut = (discord: DiscordId) =>
         oneAtATime.withPermit(
           Effect.gen(function* () {
@@ -134,7 +104,6 @@ export class LeafRole extends Context.Service<
           }
           if (outcome.kind === "wait") break;
           if (outcome.kind === "trouble") {
-            // The bot not in the server, or its role under the Leaf role: every change would fail alike.
             yield* Effect.logError("leaf_role_trouble").pipe(
               Effect.annotateLogs({ status: outcome.status, code: outcome.code }),
             );
@@ -159,7 +128,6 @@ export class LeafRole extends Context.Service<
             return yield* answer(id, interactionToken, REPLIES.elsewhere);
           const discord = member.user.id;
           if (wants && !(yield* isPlayer(discord))) return yield* answer(id, interactionToken, REPLIES.notPlayer);
-          // Saved first; a change Discord is slow with is the catch-up's to finish, as the answer says.
           const outcome = yield* choose(discord, wants).pipe(
             Effect.timeoutOption(PRESS_WITHIN),
             Effect.map(Option.getOrNull),
@@ -189,13 +157,10 @@ export class LeafRole extends Context.Service<
   );
 }
 
-/** The rows Leaf keeps of the Leaf role (`leaf_roles`), and who is a Leaf player (`logins`). */
 const roleRows = (sql: SqlClient.SqlClient) => {
   const due = SqlSchema.findAll({
     Request: Schema.Struct({ now: Schema.Number }),
     Result: Due,
-    // Every Leaf player, and anyone who said something with a button, whose role in Discord
-    // is not yet what they want; not one Discord said was not in the server within the day.
     execute: ({ now }) => sql`
       SELECT d.discord_id AS discord, COALESCE(r.wants, 1) AS wants
       FROM (
@@ -233,9 +198,7 @@ const roleRows = (sql: SqlClient.SqlClient) => {
         `
     ).pipe(Effect.asVoid, Effect.orDie);
 
-  /** Keeps what came of a change: the role as given or taken, or the account not in the server. */
   const keep = (discord: DiscordId, gave: boolean, outcome: Outcome, now: number) => {
-    // Not in the server, nobody has the role: taking it away is done.
     if (outcome.kind === "done" || (outcome.kind === "absent" && !gave))
       return sql`
         INSERT INTO leaf_roles (discord_id, given, given_at) VALUES (${discord}, ${gave ? 1 : 0}, ${now})
@@ -251,7 +214,6 @@ const roleRows = (sql: SqlClient.SqlClient) => {
   return { due, switchRow, isPlayer, want, keep };
 };
 
-/** Asks Discord to give the role or take it away: what came of it. */
 const changeRole =
   (client: HttpClient.HttpClient, at: LeafRoleAt | undefined, token: Redacted.Redacted | undefined) =>
   (discord: DiscordId, give: boolean): Effect.Effect<Outcome> => {
@@ -268,7 +230,6 @@ const changeRole =
     );
   };
 
-/** Answers a press, for the presser's eyes alone, pinging nobody. */
 const answerPress = (client: HttpClient.HttpClient) => (id: string, interactionToken: string, content: string) =>
   client
     .execute(
@@ -287,7 +248,6 @@ const answerPress = (client: HttpClient.HttpClient) => (id: string, interactionT
       Effect.catch(() => Effect.logWarning("leaf_role_answer_failed")),
     );
 
-/** What Discord's answer to a change means. */
 const outcomeOf = (response: HttpClientResponse.HttpClientResponse): Effect.Effect<Outcome> =>
   Effect.gen(function* () {
     if (response.status === 204 || response.status === 200) return { kind: "done" } as const;

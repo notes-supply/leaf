@@ -12,10 +12,8 @@ import { feed, MINUTE, noNetwork, raid, rejection, testLeaf } from "./support.ts
 
 const alice = playerId("00000000-0000-4000-8000-00000000000a");
 const bob = playerId("00000000-0000-4000-8000-00000000000b");
-/** Wednesday 4 November 2026, 12:00 UTC. */
 const T0 = Date.UTC(2026, 10, 4, 12);
 
-/** No quests, so only raids and levels pay. Level 2 takes 1,000 XP and pays 100 Leaf, level 3 1,250 more and 125. */
 const rules: Rules = { ...DEFAULT_RULES, quests: { ...DEFAULT_RULES.quests, templates: [] } };
 
 let ledger: ReturnType<typeof testLeaf>;
@@ -24,7 +22,6 @@ beforeEach(() => {
   ledger = testLeaf({ now: T0 }, noNetwork);
 });
 
-/** The player's level entries, payouts and their reversals, newest first. */
 async function levelEntries(player: PlayerId): Promise<[string, number, number][]> {
   const rows = await ledger.query<{ idempotency_key: string; balance_delta: number; xp_delta: number }>(
     (sql) => sql`
@@ -45,7 +42,6 @@ function sync(source: CreditSource, now: number, mode: "recent" | "deep" = "rece
   return ledger.run(syncCredits(source, rules, now, mode));
 }
 
-/** Gives a player XP the way a raid paid before levels paid Leaf: an earn entry with no level pay. */
 async function earnedBefore(player: PlayerId, amount: number, key: string): Promise<LedgerEntry> {
   const result = await ledger.post(
     { kind: "earn", playerId: player, amount: leaf(amount), source: "raid", idempotencyKey: key },
@@ -57,7 +53,6 @@ async function earnedBefore(player: PlayerId, amount: number, key: string): Prom
   return result.entry;
 }
 
-/** Takes an entry back in full, as a correction does. */
 async function reverse(entry: LedgerEntry): Promise<void> {
   await ledger.post(
     { kind: "reversal", playerId: entry.playerId, reverses: entry, idempotencyKey: `undo:${entry.idempotencyKey}` },
@@ -65,7 +60,6 @@ async function reverse(entry: LedgerEntry): Promise<void> {
   );
 }
 
-/** The entry that paid for a level. */
 async function levelPayout(player: PlayerId, key: string): Promise<LedgerEntry> {
   const payouts = await ledger.run(Ledger.use((store) => store.earns(player, "level")));
   const entry = payouts.map((payout) => payout.entry).find((candidate) => candidate.idempotencyKey === key);
@@ -222,7 +216,6 @@ describe("Leaf for levels", () => {
       }
       await rejection(own.run(payMissedLevels(rules.levels, T0)));
       stopping.on = false;
-      // An entry made while Leaf was stopped, after the stopped check's last.
       await own.post({ kind: "earn", playerId: late, amount: leaf(1000), source: "raid", idempotencyKey: "late" }, T0);
 
       const finished = await own.run(payMissedLevels(rules.levels, T0 + MINUTE));
@@ -238,10 +231,8 @@ describe("Leaf for levels", () => {
   it("lets a check begun under other rules finish nothing of a check begun after it, so the newer pays what is owed", async () => {
     await earnedBefore(alice, 1000, "raid:old:a");
     const unpaid = { ...rules.levels, firstLevelLeaf: 0, leafGrowthPerLevel: 0 };
-    // A check under rules that pay nothing goes through its players, and waits before it ends its range.
     const old = Option.getOrThrow(await ledger.run(beginLevelCheck(unpaid)));
     await ledger.run(payLevelCheckPart(old, [alice], T0));
-    // A check under the new rules begins, and stops before it pays anyone.
     await ledger.run(beginLevelCheck(rules.levels));
     const ended = await ledger.run(endLevelRange(old));
 
@@ -255,10 +246,8 @@ describe("Leaf for levels", () => {
     const unpaid = { ...rules.levels, firstLevelLeaf: 0, leafGrowthPerLevel: 0 };
     const fresh = Option.getOrThrow(await ledger.run(beginLevelCheck(rules.levels)));
     await ledger.run(payLevelCheckPart(fresh, [alice], T0));
-    // An older Leaf's check begins under rules that pay nothing, and stops before it pays anyone.
     await ledger.run(beginLevelCheck(unpaid));
     const ended = await ledger.run(endLevelRange(fresh));
-    // Bob reaches a level by an entry that did not pay it, after both began.
     await earnedBefore(bob, 1000, "raid:old:b");
 
     expect(Option.isNone(ended)).toBe(true);
@@ -306,7 +295,6 @@ describe("Leaf for levels", () => {
       await own.post({ kind: "earn", playerId: alice, amount: leaf(2300), source: "raid", idempotencyKey: "a" }, T0);
       await own.post({ kind: "earn", playerId: bob, amount: leaf(500), source: "raid", idempotencyKey: "b" }, T0);
       await own.run(payMissedLevels(rules.levels, T0));
-      // Alice's level payouts are new since that check: she is looked at once more, and owes nothing.
       await own.run(payMissedLevels(rules.levels, T0 + MINUTE));
       asked.length = 0;
 

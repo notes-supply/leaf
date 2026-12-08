@@ -13,7 +13,6 @@ const bucket = {
   BACKUP_S3_SECRET_ACCESS_KEY: "key-secret",
 };
 
-/** How starting the app with this `PUBLIC_ORIGIN` goes, as far as its settings. */
 function starting(origin: string) {
   return Effect.runSyncExit(
     Effect.scoped(Layer.build(AppConfig.layer)).pipe(
@@ -37,10 +36,10 @@ describe("settings", () => {
       offsitePartlySet: [],
       publicOrigin: "https://leaf.seqwawa.com",
       publicDir: undefined,
-      // Production leaves the pages' gzip to its proxy.
       gzipPages: false,
       gameSignInUrl: "https://api.seqwawa.com/auth/web/start?return_to=",
       gameLeafSpending: false,
+      worldOpen: false,
       liveMostPlayers: LIVE_MOST_PLAYERS,
       playWorkers: 1,
       activity: undefined,
@@ -71,7 +70,6 @@ describe("settings", () => {
     expect(JSON.stringify(both)).not.toContain("s3cret");
     expect(readSettings({ LEAF_ACTIVITY_CLIENT_ID: "1576204968619417712" }).activity).toBeUndefined();
     expect(readSettings({ LEAF_ACTIVITY_CLIENT_SECRET: "s3cret" }).activity).toBeUndefined();
-    // An id is digits, so it names one of Discord's hosts and nothing else.
     expect(() =>
       readSettings({ LEAF_ACTIVITY_CLIENT_ID: "evil.example/x", LEAF_ACTIVITY_CLIENT_SECRET: "s3cret" }),
     ).toThrow();
@@ -87,7 +85,6 @@ describe("settings", () => {
   it("holds as many players in Live as LIVE_MOST_PLAYERS says, and refuses anything but a whole number above 0", async () => {
     expect(readSettings({ LIVE_MOST_PLAYERS: "2500" }).liveMostPlayers).toBe(2500);
     for (const bad of ["0", "-5", "1.5", "lots"]) expect(() => readSettings({ LIVE_MOST_PLAYERS: bad })).toThrow();
-    // Live is given the number Leaf started with, and its other tuning as ever.
     const tuned = await Effect.runPromise(
       Effect.provide(
         Effect.gen(function* () {

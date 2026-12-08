@@ -47,6 +47,7 @@ import {
   researchOf,
   spot,
   TILES,
+  tilesOnWire,
   whole,
   withWas,
   writeClearing,
@@ -281,7 +282,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     lock: needs({ use: "select" }),
     read: (v, f) =>
       f.spot && f.tiles && isDir(v.turns) ? { do: "move", tiles: f.tiles, turns: v.turns, ...f.spot } : null,
-    write: (a) => ({ tiles: a.tiles, turns: a.turns, ...spot(a) }),
+    write: (a) => ({ tiles: tilesOnWire(a.tiles), turns: a.turns, ...spot(a) }),
     act: (y, a, _coins, no) => doneUnless(move(y, a.tiles, a.turns, a.x, a.y), no),
   },
   copy: {
@@ -289,7 +290,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     lock: needs({ use: "select" }),
     read: (v, f) =>
       f.spot && f.tiles && isDir(v.turns) ? { do: "copy", tiles: f.tiles, turns: v.turns, ...f.spot } : null,
-    write: (a) => ({ tiles: a.tiles, turns: a.turns, ...spot(a) }),
+    write: (a) => ({ tiles: tilesOnWire(a.tiles), turns: a.turns, ...spot(a) }),
     act: (y, a, coins, no) => {
       const pieces = copyOf(y, a.tiles, a.turns, a.x, a.y);
       if (!pieces) return no("There is nothing here to copy");
@@ -307,7 +308,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     refused: "nothing_to_clear",
     lock: needs({ use: "select" }),
     read: (_v, f) => f.tiles && { do: "clear", tiles: f.tiles },
-    write: (a) => ({ tiles: a.tiles }),
+    write: (a) => ({ tiles: tilesOnWire(a.tiles) }),
     act: (y, a, _coins, no) => refunded(y, clear(y, a.tiles), no),
   },
   clearLine: CLEAR_LINE,
@@ -317,7 +318,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     // An Upgrade with no price (from a page before prices were sent) does not read, and is refused, as a fell's.
     read: (_v, f) =>
       f.tiles && f.raise && f.price !== null ? { do: "upgrade", tiles: f.tiles, ...f.raise, price: f.price } : null,
-    write: ({ tiles, raise, price }) => ({ tiles, ...raiseWire(raise), price }),
+    write: ({ tiles, raise, price }) => ({ tiles: tilesOnWire(tiles), ...raiseWire(raise), price }),
     act: (y, a, coins, no) => spent(y, upgradeAs(y, a.tiles, a.price, coins, a.raise), REASON.upgrade, no),
   },
   ...PRINT_COMMANDS,

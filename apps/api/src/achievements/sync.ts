@@ -16,18 +16,12 @@ import { levelOf, levelUp } from "../levels/pay.ts";
 import { Logins } from "../players/logins.ts";
 import { type SyncMode, windowedSync } from "../sync/windowed.ts";
 
-/** Reads the achievement milestones Minecraft accounts reached during [from, to), in milliseconds since the Unix epoch. */
 export type AwardSource<E = never, R = never> = (
   from: number,
   to: number,
 ) => Effect.Effect<readonly ReportedAward[], E, R>;
 
-/**
- * Pays the Leaf each new achievement milestone earns, with an event for each.
- * Milestones reached before the first run pay nothing, so nothing is paid for
- * history. Each award pays once: its ledger entry is keyed by the award's id,
- * so reading a window again, or the same award in two windows, changes nothing.
- */
+// Each award pays once: its ledger entry is keyed by the award's id, so reading a window again, or the same award in two windows, changes nothing.
 export const syncAchievements = <E, R>(source: AwardSource<E, R>, rules: Rules, now: number, mode: SyncMode) =>
   windowedSync("achievements", now, mode, source, (awards, from, to) =>
     Effect.gen(function* () {
@@ -86,7 +80,6 @@ export const syncAchievements = <E, R>(source: AwardSource<E, R>, rules: Rules, 
     }),
   );
 
-/** The awards earned in [from, to), each once, oldest first. */
 function inWindow(awards: readonly ReportedAward[], from: number, to: number): ReportedAward[] {
   const unique = new Map<string, ReportedAward>();
   for (const award of awards) {

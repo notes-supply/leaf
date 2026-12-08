@@ -9,6 +9,8 @@ import { isRecord } from "./net.ts";
 import {
   type Answer,
   type Answered,
+  BODY_MOST,
+  fitsBody,
   fitting,
   type Line,
   type LineEvent,
@@ -250,7 +252,23 @@ describe("visiting somebody's game", () => {
   });
 });
 
+/** A command naming something `n` letters long. */
+const nameOf = (n: number, c = "a") => ({ do: "name", name: c.repeat(n) });
+
 describe("sending commands", () => {
+  test("a command fits a body of its own only with room left for what goes round it, counted in bytes, not letters", () => {
+    expect([fitsBody(nameOf(1000)), fitsBody(nameOf(BODY_MOST - 600)), fitsBody(nameOf(BODY_MOST - 400))]).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    // A letter of two bytes counts twice: as many plain letters fit, those do not.
+    expect([fitsBody(nameOf((BODY_MOST - 400) / 2)), fitsBody(nameOf((BODY_MOST - 400) / 2, "é"))]).toEqual([
+      true,
+      false,
+    ]);
+  });
+
   test("returns at once, shows a prediction at once, and takes Leaf's state when it answers", async () => {
     const { routes, leaf } = counterLeaf(5);
     const play = await opened(routes);

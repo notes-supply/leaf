@@ -19,14 +19,13 @@ import { callLine, openLeaf } from "@sequoia-leaf/kit/call.ts";
 import { el, unit } from "@sequoia-leaf/kit/dom.ts";
 import { onFrameShortfall } from "@sequoia-leaf/kit/frame-report.ts";
 import { keepLeaf, pageCard, serverCard, shutCard, troubleCard } from "@sequoia-leaf/kit/live.ts";
-import { outside as onLeaf } from "@sequoia-leaf/kit/net.ts";
 import { paced } from "@sequoia-leaf/kit/pace.ts";
 import { askPerson } from "@sequoia-leaf/kit/person.ts";
 import type { Trouble } from "@sequoia-leaf/kit/play.ts";
 import { here } from "@sequoia-leaf/kit/presence.ts";
 import { failedToOpen, report } from "@sequoia-leaf/kit/report.ts";
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
-import { fromTown, leaveByGate, tell } from "@sequoia-leaf/kit/shell.ts";
+import { fromTown, tell } from "@sequoia-leaf/kit/shell.ts";
 import { fontsReady } from "@sequoia-leaf/kit/text.ts";
 import { must, type Pt } from "@sequoia-leaf/kit/util.ts";
 
@@ -35,71 +34,51 @@ import { noteArrivals } from "./arrivals.ts";
 import { TILE } from "./art/belts.ts";
 import { type Art, openArt } from "./art/index.ts";
 import { isBare } from "./bare.ts";
-import { cameToBuild } from "./came.ts";
-import { ease, inset, inView, look, lowerResolution, pan, resize, restPicture, setZoom, zoomSteps } from "./camera.ts";
-import { cameraOver, openPlace } from "./come-out.ts";
-import { stepComing, waiting } from "./coming.ts";
-import { countryside } from "./countryside.ts";
+import {
+  ease,
+  inset,
+  inView,
+  look,
+  lowerResolution,
+  pan,
+  resize,
+  restPicture,
+  setCamera,
+  setZoom,
+  zoomSteps,
+} from "./camera.ts";
 import { atTheGate, callers, handOver, onNews, yardFirsts } from "./events.ts";
-import { goOut, outHooks, outside, restingAt } from "./figure/out.ts";
 import { arrive, onTheWay } from "./figure/you.ts";
-import { farAheadUntil } from "./floor-help.ts";
-import { floorShown } from "./floor.ts";
 import { updateFx } from "./fx.ts";
-import { homeAsked, offerHome } from "./home/offer.ts";
 import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
-import { stepMapCard } from "./map-press.ts";
-import { countryFar } from "./map/country.ts";
 import { opening } from "./opened.ts";
 import { firstGround } from "./opening.ts";
 import { openPicture, picture, stage } from "./picture.ts";
 import { stepClearing } from "./plots.ts";
 import { drawYard, wipe } from "./scene.ts";
-import { offerWhereYouStand, settling } from "./settle.ts";
 import { murmur, yardSfx } from "./sound.ts";
 import { lap, spent } from "./spent.ts";
 import { builds, S } from "./state.ts";
 import { aTurn, inSteps } from "./steps.ts";
-import { stepRound } from "./stills/neighbours.ts";
 import { NO_LESSONS, type Nudge, stepLessons } from "./teach.ts";
 import { cancel, keepAim } from "./tools.ts";
 import { initBoard } from "./ui/board.ts";
 import { followCards, initCard, keepCardBeside, refreshCard } from "./ui/card.ts";
-import { coversMoved, shows } from "./ui/covers.ts";
+import { shows } from "./ui/covers.ts";
 import { initDock, refreshDock } from "./ui/dock.ts";
-import { placeFeed } from "./ui/feed-place.ts";
 import { initHud, myYard, refreshHud, sheetFloor } from "./ui/hud.ts";
 import { letters } from "./ui/letter.ts";
 import { feed, initNotes, tickNotes } from "./ui/notes.ts";
 import { initPanels, panelHooks, refreshPanel } from "./ui/panels.ts";
 import { $ } from "./ui/parts.ts";
-import { placeTick } from "./ui/place-card.ts";
-import { measureAgain, measureRung, rungHooks } from "./ui/rungs.ts";
 import { startSettings } from "./ui/settings.ts";
 import { viewHooks } from "./ui/views.ts";
-import { rungAhead } from "./under.ts";
 import { rememberView } from "./view-choice.ts";
-import { selfDriving } from "./view-ground.ts";
-import { openWandering, wander } from "./wander.ts";
 import { drawWords } from "./words.ts";
-import {
-  gate,
-  keepScreen,
-  keepZoom,
-  leadAt,
-  leaveRoom,
-  onRefused,
-  openYard,
-  runYard,
-  screen,
-  zoomKept,
-} from "./yard.ts";
-import { stepYours, yoursHooks } from "./yours.ts";
+import { gate, keepScreen, keepZoom, leadAt, onRefused, openYard, runYard, screen, zoomKept } from "./yard.ts";
 
 /** What the page says where no Leaf answers: the yard is the guild's server's. */
 const NEEDS_LEAF = "The Works needs the guild's server.";
-/** What the page says where Leaf gave no word on the home of somebody come out by Guild Town's gate. */
-const NO_WORD = "The guild's server did not answer";
 /** What the page says in the yard's place where the browser cannot draw it. */
 const NO_CANVAS = "This browser cannot draw the yard.";
 
@@ -110,8 +89,6 @@ function refreshAll(): void {
   refreshDock();
   refreshPanel();
   refreshCard();
-  // A place's card on the map says how far it is again (`ui/place-card.ts`).
-  placeTick();
 }
 
 /** The parts whose size `measure` reads: it reads them again whenever one of them changes size. */
@@ -125,8 +102,6 @@ const MEASURED = ["top", "side", "books", "dock", "hand", "track", "visit", "stu
  * it again.
  */
 function measure(): void {
-  // What stands over the map is read again when next asked (`ui/covers.ts`).
-  coversMoved();
   // Every box read first, then what changed written: a read after a write would lay the page out again.
   const read = sheetsRead();
   const root = document.documentElement.style;
@@ -140,10 +115,7 @@ function measure(): void {
   Object.assign(inset, read.inset);
   // Keep an active Replace? confirmation slot in view when rotating between portrait and landscape strips.
   $("hand").querySelector(".place.asking")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  // What stands where the page's properties say is read again after the next frame is drawn, the page laid out by then.
-  if (changed) measureAgain();
-  // The corner feed, at the far rungs clear of what covers the map (`ui/feed-place.ts`).
-  placeFeed();
+  void changed;
 }
 
 /** The page's properties as `measure` last wrote them: each written only when it changed. */
@@ -219,9 +191,6 @@ function sheetsRead(): { props: Record<string, string>; inset: { top: number; bo
 /** Whether a part of the interface shows: not hidden, laid out, and not made invisible by its style or its parents'. */
 const shown = (e: HTMLElement): boolean => shows(e, (x) => getComputedStyle(x).visibility);
 
-// The building stepping back beyond the yard's rungs, or forward again, changes what covers the screen.
-rungHooks.changed = measure;
-
 /**
  * Says a nudge beside the part of the interface it is about (a book's button, the grades over the
  * toolbar, a tool's slot), its tail on that part; or puts it away, where the nudge is about a tile
@@ -263,14 +232,8 @@ const home = (): Pt => ({ x: S.world.land.depot[0] * TILE + 8, y: S.world.land.d
 
 /** Keeps how the member had the screen. */
 const keepSettings = (): void => {
-  keepZoom(screen, wander.square, zoomSteps());
+  keepZoom(screen, false, zoomSteps());
   keepScreen();
-};
-
-/** Walking on into Guild Town's doorway on the square (`figure/out.ts`): back to the town, in by its gate. */
-outHooks.toTown = (): void => {
-  keepSettings();
-  leaveByGate();
 };
 
 /** Keeping how the member had the screen as the page goes, and telling the town where they are. */
@@ -319,17 +282,6 @@ async function opened(params: URLSearchParams): Promise<{ id: string; name: stri
   const of = params.get("of");
   if (of !== null && of !== me.id) S.visiting = { id: of, name: "Someone" };
   document.body.classList.toggle("visiting", S.visiting !== null);
-  // By Guild Town's gate with no home, no yard of yours opens (`wander.ts`): opening it would start one;
-  // with no word from Leaf on the home, nothing opens, and the page says so.
-  const way = S.visiting === null ? await openWandering(params.get("at")) : "yard";
-  if (way === "unknown") {
-    pageCard(NO_WORD, "Nothing was opened. Try again in a moment.", "Try again", () => onLeaf.reload());
-    return null;
-  }
-  if (way === "country") {
-    callLine(scope(), () => "In the country");
-    return me;
-  }
   // In a visit, the owner's name is asked of Leaf meanwhile.
   const [trouble, owner] = await Promise.all([openYard(me.id, card), S.visiting && askPerson(S.visiting.id)]);
   if (trouble) {
@@ -348,47 +300,18 @@ function cannotDraw(): null {
   return null;
 }
 
-function paceDrawing(frame: (now: number, dt: number) => void, art: Art): void {
+function paceDrawing(frame: (now: number, dt: number) => void): void {
   const sc = scope();
   // Lowered only when the card is what frames waited on (`frame-report.ts`).
   onFrameShortfall(sc, lowerResolution, () => stage.on?.p.behind ?? null);
   const loop = paced(sc, (now, dt, resting) => {
-    // While the page becomes a yard on its site (`settle.ts`), the last frame holds.
-    if (settling.on) return;
     if (stage.on && stage.on.p.scale > 1) stage.on.p.recover();
     restPicture(resting);
     frame(now, dt);
     opening.firstFrame ??= performance.now();
-    // The yard you build in is the one of yours you come to rest on (`yours.ts`).
-    stepYours(art, restingAt());
-    // Round a yard on its site, near: the land in view asked for, and the neighbours held still (far, the map asks, `map/country.ts`).
-    if (S.view.z >= 1) stepRound(now);
-    // What a frame does after it is drawn is its own work too, counted by part (`spent.ts`): your yards and the yard's round, then the far map's made ahead.
-    // A yard on its site waiting for its country: the gate's word, and you out into the country once its land outside is in.
-    stepComing();
-    // A place's card on the map: what it says now, beside its place as the map moves (`map-press.ts`).
-    stepMapCard();
-    // What a rung changed over the map, read after the frame is drawn, the page laid out by then (`tellRung`).
-    measureRung();
-    lap("round");
-    // What the far map makes once (its pictures, the capital's names), and with the trap called the first far picture, made ahead in one share of the frame's time: never in the frame that first shows them.
-    // One budget with the floor's painting ahead, never less than its own least; none while the way back in waits (`farAheadUntil`).
-    const until = farAheadUntil(now);
-    // The far maps are asked for once what a player needs first has come: the near view's land and its ground.
-    // Nothing of what you see outstanding: the view's land in, and none of it left unpainted (the window round it may still be painting ahead).
-    const nearIn = countryside()?.nearIn === true && floorShown();
-    if (nearIn) opening.nearIn ??= performance.now();
-    if (until !== null) countryFar.now?.ahead(until, nearIn);
-    if (until !== null && stage.on) rungAhead(stage.on.p, until);
-    lap("ahead");
   });
-  // A drive of yours you watch is you at the page (`pace.ts`): no rest under it while the window is yours.
-  loop.watch(selfDriving);
   loop.wake();
 }
-
-// Coming to build in another yard of yours lets go of what was held of the one left (`came.ts`).
-yoursHooks.crossed = cameToBuild;
 
 function fallback(reason: string, renderer: string): void {
   report("error", `painter 2d: ${reason}${renderer ? " · " + renderer : ""}`);
@@ -398,25 +321,18 @@ function fallback(reason: string, renderer: string): void {
  * The 2D interface and art also need a canvas when the yard itself uses WebGL. The art is painted a
  * few milliseconds at a time, and the picture opened in a task of its own (`steps.ts`).
  */
-async function openDrawing(params: URLSearchParams, held: Scope, me: { readonly id: string; readonly name: string }) {
+async function openDrawing(params: URLSearchParams, held: Scope) {
   const canvas = must(document.querySelector<HTMLCanvasElement>("#words"), "canvas");
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   const art = await openArt(S.world.land, held);
-  // The yard on its site drawn first, or the country waited for (`come-out.ts`, `openPlace`).
-  const { alone, sited, country } = await openPlace(art, me, held);
-  const ground = country?.ground ?? sited?.ground ?? null;
-  if (ground) art.ground = ground;
-  // With no yard here the page is in the country's room from the first (`figure/out.ts`); a yard on its site goes into it as you come out.
-  if (country && !S.visiting && !S.alone) leaveRoom();
   await aTurn(held);
 
   // The yard's picture, shown small and enlarged by the page; over it, the words, which also take every press.
   rememberView(params.get("view"));
   const options = { force2d: params.get("painter") === "2d", fallback };
-  // A yard alone's ground; in the country the camera works out the country's bounds itself, as the page's places move.
-  // Asked again whenever the picture is opened again: in the country once it is the page's (as you come out of a yard drawn first, or at once).
-  const camera = (c: HTMLCanvasElement): void => cameraOver(c, art.ground.bounds, countryside() !== null, alone);
+  // Asked again whenever the picture is opened again.
+  const camera = (c: HTMLCanvasElement): void => setCamera(c, art.ground.bounds ?? { x: 0, y: 0, w: 0, h: 0 });
   if (!openPicture(scope(), options, camera, cannotDraw, wipe)) return null;
   document.body.prepend(picture.canvas);
   return { art, canvas, ctx };
@@ -432,8 +348,6 @@ async function openInterface(art: Art, me: string, canvas: HTMLCanvasElement, he
   initCard(art);
   await aTurn(held);
   initHud(startSettings(scope(), refreshAll).gear());
-  // While the country is open, a yard on the guild land is offered a home (`home/offer.ts`); with no yard here, where you stand (`settle.ts`).
-  offerHome();
   initDock(art);
   await aTurn(held);
   initInput(canvas);
@@ -447,7 +361,7 @@ async function boot(): Promise<Page | null> {
   const me = S.alone ? { id: "", name: "" } : await opened(params);
   if (!me) return null;
   const held = scope();
-  const drawing = await openDrawing(params, held, me);
+  const drawing = await openDrawing(params, held);
   if (!drawing) return cannotDraw();
   const { art, canvas, ctx } = drawing;
   canvas.addEventListener("contextrestored", wipe);
@@ -481,12 +395,11 @@ async function boot(): Promise<Page | null> {
     wordPx = Math.max(1, Math.round(unit() * dpr * (dpr >= 2 ? 0.75 : 1)));
   }
 
-  // By Guild Town's gate the country's zoom, else the yard's: each as kept, and neither the other's.
-  setZoom(zoomKept(screen, wander.square));
+  setZoom(zoomKept(screen, false));
   fit();
   // The dock's height is only known once it has been laid out with its tools in it.
   measure();
-  if (!(!waiting() && goOut(me, art.ground, wander)) && !arrive(me, art.ground)) look(home().x, home().y, true);
+  if (!arrive(me, art.ground)) look(home().x, home().y, true);
   held.on(window, "resize", fit);
   // The dock grows a row when the story opens more tools than fit: everything over it moves up. All
   // that one layout resized is measured once.
@@ -520,7 +433,7 @@ async function boot(): Promise<Page | null> {
     const step = stepLessons(lessons, S.world, new Set(screen.taught), {
       t: S.t,
       // One thing at a time: while a home is asked of a new member, the lesson waits.
-      hidden: letter.reading() || S.visiting !== null || isBare() || outside() || homeAsked(),
+      hidden: letter.reading() || S.visiting !== null || isBare(),
       finger: S.finger,
       looking: { picked: S.picked, hand: builds(S.tool) ? S.tool : null },
     });
@@ -637,7 +550,7 @@ async function boot(): Promise<Page | null> {
   await inSteps(firstGround(art), held);
   callers();
   refreshAll();
-  paceDrawing(frame, art);
+  paceDrawing(frame);
   /** A yard was put in place of the one the page had: the depot's sounds and the lessons begin again from it (with these taken). */
   function restaged(lessonsTaken: string[] | null): void {
     heard = Float64Array.from(S.world.depot);
@@ -645,8 +558,6 @@ async function boot(): Promise<Page | null> {
     lessons = NO_LESSONS;
     nudgeAt = 0;
   }
-  // With no yard here, a free home site may be taken where you stand, and the page becomes a yard on it.
-  offerWhereYouStand({ me: me.id, art, held, trouble: card, done: () => restaged(null) });
 
   return {
     advance,

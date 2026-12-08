@@ -4,11 +4,6 @@ import { Effect } from "effect";
 import { Events } from "../events/store.ts";
 import { Ledger } from "../ledger/store.ts";
 
-/**
- * The key of a level's payout. The first time a player reaches a level it is
- * `level:<player>:<level>`; the n-th time, after the earlier payouts were
- * reversed because the player lost the XP, it is `level:<player>:<level>:<n>`.
- */
 function levelKey(playerId: PlayerId, level: number, time: number): string {
   return time === 1 ? `level:${playerId}:${level}` : `level:${playerId}:${level}:${time}`;
 }
@@ -23,16 +18,7 @@ function levelOfKey(key: string): number {
   return Number(level);
 }
 
-/**
- * Pays the Leaf for every level the player has reached and is not paid for,
- * lowest first, and returns the Leaf paid. A level is paid for while its
- * payout stands, so paying again changes nothing. A payout that was reversed,
- * because a correction took back the XP that reached the level, no longer
- * counts: reaching the level again pays it again, once. The Leaf grants no XP,
- * so it can never reach a level by itself.
- *
- * Call it in the transaction that added the XP.
- */
+// The Leaf grants no XP, so it can never reach a level by itself.
 export const payLevels = Effect.fn("payLevels")(function* (playerId: PlayerId, rules: LevelRules, now: number) {
   const ledger = yield* Ledger;
   const reached = levelForXp((yield* ledger.account(playerId)).xp, rules).level;
@@ -61,15 +47,9 @@ export const payLevels = Effect.fn("payLevels")(function* (playerId: PlayerId, r
   return total;
 });
 
-/** The level a player's XP has reached. */
 export const levelOf = (playerId: PlayerId, rules: LevelRules) =>
   Ledger.use((ledger) => ledger.account(playerId)).pipe(Effect.map((account) => levelForXp(account.xp, rules).level));
 
-/**
- * When the player's XP has passed `levelBefore`, pays the levels reached and
- * says so with a `level_up` event. Returns the Leaf paid. Call it in the
- * transaction that added the XP.
- */
 export const levelUp = Effect.fn("levelUp")(function* (
   playerId: PlayerId,
   levelBefore: number,

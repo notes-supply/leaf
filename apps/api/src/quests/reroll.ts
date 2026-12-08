@@ -21,9 +21,7 @@ export type RerollResult =
       readonly status: "rerolled";
       readonly replaced: Quest;
       readonly quest: Quest;
-      /** The Leaf it cost. */
       readonly spent: number;
-      /** The player's balance after it. */
       readonly balance: number;
     }
   | {
@@ -31,13 +29,6 @@ export type RerollResult =
       readonly reason: "not_current" | "not_rerollable" | "cost_changed" | "insufficient_leaf";
     };
 
-/**
- * Swaps a player's quest `slot:sequence` for another and charges what it costs,
- * all in one transaction: the quests, the spend, the count of the day's rerolls
- * and a `quest_rerolled` event. `agreedLeaf` is the cost the player was shown;
- * when the reroll costs anything else now, it is refused. Nothing is written
- * when it is refused.
- */
 export const rerollQuestFor = Effect.fn("rerollQuestFor")(function* (
   playerId: PlayerId,
   slot: QuestSlot,
@@ -62,7 +53,6 @@ export const rerollQuestFor = Effect.fn("rerollQuestFor")(function* (
         if (step.cost !== agreedLeaf) {
           return { status: "refused", reason: "cost_changed" } satisfies RerollResult;
         }
-        // A free reroll needs no Leaf, even from a member a correction left in debt.
         if (step.cost > 0 && (yield* ledger.account(playerId)).balance < step.cost) {
           return { status: "refused", reason: "insufficient_leaf" } satisfies RerollResult;
         }

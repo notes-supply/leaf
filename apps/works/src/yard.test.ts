@@ -20,6 +20,7 @@ import {
   REFUSED,
   stepTo,
   TICK_MS,
+  within,
   type Yard,
 } from "@sequoia-leaf/factory";
 import { near, xy } from "@sequoia-leaf/factory/test/near.ts";
@@ -62,6 +63,7 @@ import {
   onRefused,
   openYard,
   runYard,
+  TOO_MUCH,
 } from "./yard.ts";
 
 useFakeLeaf();
@@ -212,6 +214,26 @@ describe("the yard, on Leaf", () => {
     expect("refused" in refused && refused.why).toBe("There is nothing here");
     await Bun.sleep(5);
     expect(fake.leaf.posts).toBe(1);
+  });
+
+  test("a command no body Leaf reads could hold is refused in words before it is done, and not sent; a whole yard's Remove is done", async () => {
+    const yard = create({ seed: 5, tier: 4 });
+    yard.at = ctx().now;
+    for (let dx = -6; dx < 6; dx++) build(yard, BELT, ...xy(dx, -2), 0, Infinity);
+    const fake = await opened(yard);
+    const was = check(S.world);
+    // Tiles falling and apart, as no Select marks them: neither runs nor a bitmap write 5,000 of them in 16 KiB.
+    const apart = Array.from({ length: 5000 }, (_, k) => 15_000 - 2 * k);
+    expect(doNow(act({ do: "clear", tiles: apart }))).toEqual({ refused: "too_large", why: TOO_MUCH });
+    await Bun.sleep(5);
+    expect([check(S.world), fake.leaf.posts]).toEqual([was, 0]);
+    const { w, h } = S.world.land;
+    const all = within(S.world, 0, 0, w - 1, h - 1);
+    expect(all.length).toBeGreaterThanOrEqual(12);
+    const did = doNow(act({ do: "clear", tiles: all }));
+    expect("refused" in did ? did.why : null).toBeNull();
+    await until(() => fake.leaf.posts >= 1);
+    expect([within(S.world, 0, 0, w - 1, h - 1), within(fake.leaf.yard, 0, 0, w - 1, h - 1)]).toEqual([[], []]);
   });
 
   test("a raise still on its way stays paid for in the purse when Leaf answers the one before it", async () => {

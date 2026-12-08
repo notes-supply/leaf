@@ -8,7 +8,9 @@ import { describe, expect, test } from "bun:test";
 
 import type { Ctx } from "@sequoia-leaf/core";
 
+import { NAMED_MOST, tilesOffWire, tilesOnWire } from "../src/fields.ts";
 import * as F from "../src/index.ts";
+import { bareLand } from "./land.ts";
 import { near, xy } from "./near.ts";
 import { delivering, must } from "./yards.ts";
 
@@ -23,6 +25,8 @@ const ctx = (now: number): Ctx => ({
 const at0 = 1_800_000_000_000;
 /** A command as the wire has it, read as Leaf reads it, at tick 7. */
 const readAt7 = (c: Record<string, unknown>): F.Command | null => F.readCommand({ ...c, tick: 7 });
+/** Tiles read back as Leaf reads them: through JSON. */
+const back = (tiles: readonly number[]): unknown => tilesOffWire(JSON.parse(JSON.stringify(tilesOnWire(tiles))));
 /** An act read back as Leaf reads it: through JSON, with its tick. */
 const readBack = (a: F.Act, tick = 7): F.Command | null =>
   F.readCommand(JSON.parse(JSON.stringify({ ...F.writeAct(a), tick })));
@@ -212,6 +216,39 @@ describe("what the page writes for an act", () => {
     expect(read && "refused" in F.play(leaf, read)).toBe(false);
     expect([F.check(page), F.encode(page)]).toEqual([F.check(leaf), F.encode(leaf)]);
     expect(page.tint[F.at(page, ...xy(-4, -3))]).toBe(0);
+  });
+
+  test("for tiles is every tile in its order, in few bytes: rising ones as a bitmap where shorter, others as runs", () => {
+    const each = [[], [5], [5, 5], [7, 6], [300, 2, 1], [1, 2, 3, 9, 10], [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20]];
+    for (const tiles of [...each, [F.TILES - 2, F.TILES - 1]]) expect(back(tiles)).toEqual(tiles);
+    // A run is a tile and minus how many follow it; a bitmap is the first tile and a bit for each from it.
+    expect(tilesOnWire([300, 301, 302, 7])).toEqual([300, -2, 7]);
+    expect(tilesOnWire([0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20])).toBe("0:VVUV");
+    // One number a tile, as a page before these rules wrote them, reads as it is.
+    expect(tilesOffWire([10, 11, 300])).toEqual([10, 11, 300]);
+  });
+
+  test("for tiles reads nothing that is not tiles, nor more of them than Leaf would look through", () => {
+    const tooMany = `0:${F.toBase64(new Uint8Array(NAMED_MOST / 8 + 1).fill(255))}`;
+    for (const bad of [[-1], [3, -1, -1], [F.TILES - 1, -1], [1.5], ["1"], [0, -NAMED_MOST], {}, "x:AA==", "1:A"])
+      expect(tilesOffWire(bad)).toBeNull();
+    for (const bad of ["1:AA==:2", `${F.TILES}:AQ==`, tooMany]) expect(tilesOffWire(bad)).toBeNull();
+    expect(tilesOffWire([0, -(NAMED_MOST - 1)])).toHaveLength(NAMED_MOST);
+  });
+
+  test("for a whole yard's Remove is one command Leaf reads: 3,500 belts in lines, read back the same, and all taken away", () => {
+    const y = F.create({ land: bareLand(144, 108, [], [140, 4]), tier: 4, seed: 1 });
+    y.spare.fill(0);
+    for (let x = 2; x < 72; x += 2) for (let z = 2; z < 102; z++) F.build(y, F.BELT, x, z, 1, Infinity);
+    const tiles = F.within(y, 0, 0, y.land.w - 1, y.land.h - 1);
+    const a: F.Act = { do: "clear", tiles };
+    // One number a tile was more than the 16 KiB Leaf reads; with the room the kit keeps round a command (`fitsBody`), it fits.
+    expect([tiles.length, JSON.stringify(tiles).length > 16 * 1024]).toEqual([3500, true]);
+    expect(JSON.stringify(F.writeAct(a)).length + 512).toBeLessThan(16 * 1024);
+    const read = readBack(a, y.tick);
+    expect(read).toEqual({ ...a, tick: y.tick });
+    expect(read && "refused" in F.play(y, read)).toBe(false);
+    expect(y.kind.filter((k) => k === F.BELT)).toHaveLength(0);
   });
 
   test("names every thing, kind, plot and goal, and holds no number for one", () => {

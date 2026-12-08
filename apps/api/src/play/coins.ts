@@ -2,41 +2,23 @@ import { type Balances, type CoinChange, DAY_MS, EARNINGS, type PlayerId, utcDay
 import { Context, Effect, Layer, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
-/** An hour, the shorter span over which a player's earnings are capped. */
 const HOUR_MS = 60 * 60 * 1000;
 
-/** What a new player's Coins open at. */
 export const WELCOME_COINS = 300;
 
-/**
- * The key a game's change of Coins is posted under (`CoinEntry.key`): the game, the player, the
- * state's generation (0 for the first, then left out) and the change's own key (`CoinChange.key`, from
- * the state's count of changes), so a change done again, by a retry or another Leaf, is posted once.
- */
 export const coinKey = (game: string, player: string, born: number, key: string): string =>
   `${game}:${player}:${born === 0 ? key : `${born}:${key}`}`;
 
-/** A change to a balance: what it is, why, which game's command made it (if any), and the fact it records. */
 export interface CoinEntry {
   readonly amount: number;
   readonly reason: string;
   readonly game: string | null;
   readonly key: string;
-  /** Not weighed against what the player may earn (`CoinChange.free`): posted with `earned` 0. */
   readonly free?: boolean;
 }
 
-/** What posting an entry did. */
-export type CoinPost =
-  | { readonly status: "posted" }
-  /** An entry with the same key was posted before: nothing was changed. */
-  | { readonly status: "duplicate" };
+export type CoinPost = { readonly status: "posted" } | { readonly status: "duplicate" };
 
-/**
- * What each of a command's Coins changes comes to, worked out in order from the balance: one that
- * pays in is cut to what the player may still earn (`room`) unless it is `free`. Null when the
- * balance would go below nothing at any point: the command cannot be paid for.
- */
 export function payable(changes: readonly CoinChange[], balance: number, room: number): number[] | null {
   let after = balance;
   let left = room;
@@ -53,47 +35,18 @@ export function payable(changes: readonly CoinChange[], balance: number, room: n
 
 const Balance = Schema.Struct({ balance: Schema.Int });
 
-/**
- * Coins, kept as Leaf keeps Leaf: one balance per player, changed only by an entry, each entry keyed
- * by the fact it records so that it is never made twice. A trigger applies each entry to its
- * balance, and the balance can never go below zero; entries are never changed or removed. A
- * player's account opens with `WELCOME_COINS`, as one entry keyed `welcome:<player>`; the welcome is
- * theirs from the first moment, so a player with no account yet holds it (`balance`, `balances`), and
- * their first entry, whether it takes Coins or pays them in, opens the account with it. A database
- * failure is a defect.
- */
+// Coins, kept as Leaf keeps Leaf: one balance per player, changed only by an entry, each entry keyed by the fact it records so that it is never made twice.
+// A trigger applies each entry to its balance, and the balance can never go below zero; entries are never changed or removed.
 export class Coins extends Context.Service<
   Coins,
   {
-    /** What the player holds: their account's balance, or the welcome for a player with no account yet. */
     readonly balance: (playerId: PlayerId) => Effect.Effect<number>;
-    /**
-     * Opens the player's account with the welcome, unless they have one already (opened before, or
-     * with Coins brought over). Says whether it opened one now.
-     */
     readonly open: (playerId: PlayerId, now: number) => Effect.Effect<boolean>;
-    /**
-     * Posts one entry, unless its key was posted before; a player with no account yet has it opened
-     * with the welcome first. The caller makes sure what they hold (`balance`) covers what it takes.
-     */
     readonly post: (playerId: PlayerId, entry: CoinEntry, now: number) => Effect.Effect<CoinPost>;
-    /** Whether an entry with this key has been posted. */
     readonly posted: (key: string) => Effect.Effect<boolean>;
-    /**
-     * How many more Coins the player's play may pay in now: `EARNINGS.hourly` in any hour and
-     * `EARNINGS.daily` in a UTC day at most, whatever the games (worked out from the entries of the
-     * last day alone). Whatever a game pays in counts, but for what is `free` (Coins given back for
-     * something paid for, or paid by Leaf's own clock); the welcome and Coins brought over do not.
-     */
     readonly room: (playerId: PlayerId, now: number) => Effect.Effect<number>;
-    /** The Coins each game's commands have taken from the player, by game: none for a game that has taken none. */
     readonly spentOf: (playerId: PlayerId) => Effect.Effect<ReadonlyMap<string, number>>;
-    /**
-     * The player's Coins (`balance`'s reading) and Leaf, as one moment of
-     * both ledgers has them, read in one statement and writing nothing; and that moment's version:
-     * the newest entry of the player's in each ledger, added, which only grows, as both are
-     * append-only and their ids are never used again.
-     */
+    // The version is the newest entry of the player's in each ledger, added: it only grows, as both are append-only and their ids are never used again.
     readonly balances: (playerId: PlayerId) => Effect.Effect<Balances>;
   }
 >()("leaf/Coins") {
@@ -101,7 +54,6 @@ export class Coins extends Context.Service<
     Coins,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      /** What a player holds, the one reading of it: their account's balance, or the welcome with none yet. */
       const held = (playerId: string) =>
         sql`coalesce((SELECT balance FROM coins WHERE player_id = ${playerId}), ${WELCOME_COINS})`;
       const balance = SqlSchema.findOne({
@@ -150,7 +102,6 @@ export class Coins extends Context.Service<
         ON CONFLICT (key) DO NOTHING
         RETURNING id
       `;
-      /** Opens the player's account with the welcome, unless they have one: says whether it did. */
       const opening = (playerId: PlayerId, now: number) =>
         Effect.gen(function* () {
           const opened =

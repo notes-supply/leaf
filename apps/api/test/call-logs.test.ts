@@ -8,20 +8,12 @@ import { Redacted } from "effect";
 import { DISCORD_API } from "../src/config.ts";
 import { fakeBackend, type Fetcher, type LogLine, testLeaf } from "./support.ts";
 
-/**
- * Each step of a launch of Leaf in a Discord call is one info line in Leaf's log, so a launch that
- * fails on a phone shows how far it got: Discord's `/` (`call_entry`), each page served in the call
- * (`call_page`), the sign-in (`call_sign_in`) and a seat at the call's table (`call_seat`). None says
- * the launch, a code Discord gave or a token.
- */
-
 const CLIENT = "1576258873759760577";
 const FRAME = `https://${CLIENT}.discordsays.com`;
 const BOT = "the-bot-token";
 const INSTANCE = "i-1503012345678901234-gc-1386049999999999999-1386050000000000000";
 const LAUNCH = `?instance_id=${INSTANCE}&location_id=gc-1-2&launch_id=1503012345678901235&frame_id=frame-z9&platform=mobile&mobile_app_version=250.17`;
 
-/** Discord standing in: the code `code-<name>` is the account `<name>`, and only Ann is in the call. */
 const discord =
   (backend: Fetcher): Fetcher =>
   async (url, init) => {
@@ -72,13 +64,11 @@ afterEach(async () => {
   await leafs.dispose();
 });
 
-/** The lines of a launch's steps, each its message and what it said. */
 const steps = () =>
   logged
     .filter((line) => typeof line.message === "string" && line.message.startsWith("call_"))
     .map((line) => [line.message, line.annotations]);
 
-/** Signs in from the page Discord frames with a code for `name`: the session's cookie, if any. */
 async function signIn(name: string): Promise<string> {
   const answer = await app.request("/v1/activity/sign-in", {
     method: "POST",
@@ -88,7 +78,6 @@ async function signIn(name: string): Promise<string> {
   return answer.headers.getSetCookie()[0]?.split(";")[0] ?? "";
 }
 
-/** Asks for a seat at the call's table, as the raid's page does. */
 async function seat(cookie: string): Promise<void> {
   const me: unknown = await (await app.request("/v1/game/me", { headers: { Cookie: cookie } })).json();
   const player = typeof me === "object" && me !== null && "player" in me ? me.player : null;

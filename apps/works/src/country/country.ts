@@ -1,0 +1,131 @@
+// The country's interface over the map: one status line with Go home and the view switch, and one docked card for what is
+// picked. The map draws itself and says what was pressed (`select`); this never measures it. Its look is `country.css`.
+import { el, icon } from "@sequoia-leaf/kit/dom.ts";
+
+import {
+  type Asked,
+  type Button,
+  type Card,
+  cardOf,
+  type Country,
+  type Does,
+  NOTHING_ASKED,
+  type Picked,
+  type Refusal,
+  statusOf,
+  type View,
+} from "./card.ts";
+
+export interface CountryOut {
+  select(p: Picked): void;
+  go(node: number): void;
+  /** Takes the site, or moves the member's home to it; null once done. */
+  claim(site: number): Promise<Refusal | null>;
+  giveUp(): Promise<Refusal | null>;
+  /** Asks Leaf for the claims again. */
+  again(): void;
+  view(v: View): void;
+}
+export interface Shown extends Country {
+  readonly view: View;
+}
+
+const TONE: Readonly<Record<Button["tone"], string>> = {
+  go: "k-btn",
+  yes: "k-btn green",
+  no: "k-btn slate",
+  plain: "k-btn wood",
+};
+/** A question asked or a refusal said is for the thing picked when it was: picking another forgets it. */
+const keyOf = (p: Picked): string => (p === null ? "" : "site" in p ? `s${p.site}` : `t${p.town}`);
+
+/** The interface in `root`; `draw` shows it as `s` says, as often as the page likes (each second while riding). */
+export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown): void } {
+  const line = el("div", "c-status k-plaque", { role: "status" });
+  const body = el("div", "c-body");
+  const dock = el("section", "c-dock k-panel", { "aria-label": "Picked on the map" }, body);
+  root.append(line, dock);
+  const state: { shown: Shown | null; asked: Asked; busy: boolean } = {
+    shown: null,
+    asked: NOTHING_ASKED,
+    busy: false,
+  };
+
+  const redraw = (): void => {
+    if (state.shown !== null) draw(state.shown);
+  };
+  const ask = (asked: Asked): void => {
+    state.asked = asked;
+    redraw();
+  };
+  const settle = async (site: number, done: Promise<Refusal | null>): Promise<void> => {
+    state.busy = true;
+    redraw();
+    const why = await done.catch((): Refusal => "failed");
+    state.busy = false;
+    ask({ asking: null, refused: why === null ? null : { site, why } });
+    if (why === "taken") out.again();
+  };
+  const press = (d: Does): void => {
+    if ("go" in d) out.go(d.go);
+    else if ("claim" in d) void settle(d.claim, out.claim(d.claim));
+    else if ("giveUp" in d) void settle(d.giveUp, out.giveUp());
+    else if ("askMove" in d) ask({ asking: { move: d.askMove }, refused: null });
+    else if ("askGiveUp" in d) ask({ asking: { giveUp: d.askGiveUp }, refused: null });
+    else ask(NOTHING_ASKED);
+  };
+
+  const button = (b: Button): HTMLButtonElement =>
+    el(
+      "button",
+      TONE[b.tone],
+      { type: "button", disabled: state.busy && !("go" in b.does), onclick: () => press(b.does) },
+      b.label,
+    );
+
+  const cardBody = (card: Card): Node[] =>
+    [
+      el(
+        "header",
+        "c-head",
+        {},
+        el("div", "k-col", {}, el("h2", "k-title", {}, card.title), el("span", "k-label", {}, card.under)),
+        el(
+          "button",
+          "k-btn icon sm slate",
+          { type: "button", "aria-label": "Close", onclick: () => out.select(null) },
+          icon("close"),
+        ),
+      ),
+      ...card.lines.map((l) => el("p", "k-read", {}, l)),
+      card.said === null ? null : el("p", "k-read k-coral", { role: "alert" }, card.said),
+      card.question === null ? null : el("p", "k-read c-question", {}, card.question),
+      el("div", "k-wrap c-buttons", {}, ...card.buttons.map(button)),
+    ].filter((n): n is HTMLElement => n !== null);
+
+  function draw(s: Shown): void {
+    if (state.shown !== null && keyOf(state.shown.picked) !== keyOf(s.picked)) state.asked = NOTHING_ASKED;
+    state.shown = s;
+    const status = statusOf(s);
+    const goHome = status.goHome;
+    const other: View = s.view === "map" ? "yard" : "map";
+    const home =
+      goHome === null
+        ? []
+        : [el("button", "k-btn sm", { type: "button", onclick: () => out.go(goHome) }, icon("home"), "Go home")];
+    line.replaceChildren(
+      el("span", "k-read c-said", {}, status.text),
+      ...home,
+      el(
+        "button",
+        "k-btn sm wood",
+        { type: "button", onclick: () => out.view(other) },
+        other === "map" ? "Map" : "Yard",
+      ),
+    );
+    const card = s.view === "map" ? cardOf(s, state.asked) : null;
+    dock.hidden = card === null;
+    body.replaceChildren(...(card === null ? [] : cardBody(card)));
+  }
+  return { draw };
+}

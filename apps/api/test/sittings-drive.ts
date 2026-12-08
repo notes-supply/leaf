@@ -1,36 +1,23 @@
-/**
- * Plays members at one of the raid's sittings through Leaf's routes, as pages would with nobody
- * clever at them: each member plans each room as the raid's bot does (`planCommands`, its sensible
- * habit), takes the first figure left in a carousel when their turn comes, and Leaf's clock is moved
- * on to each deadline once everyone has done what they do before it. The tests drive the routes in
- * memory with it; `sittings-play.ts` drives the local play server.
- */
 import { newTable, planCommands, type RunView, SENSIBLE, tableView } from "@sequoia-leaf/raid";
 import { fields, Nonsense, readRunView } from "@sequoia-leaf/raid/save.ts";
 
-/** How a driver reaches Leaf: a GET and a POST as a member's session, each answered with its JSON; and moving Leaf's clock to a moment. */
 export interface Reach {
   readonly get: (path: string, session: string) => Promise<unknown>;
   readonly post: (path: string, body: unknown, session: string) => Promise<unknown>;
-  /** Moves Leaf's clock on from `now` to `at`. */
   readonly to: (at: number, now: number) => Promise<void>;
 }
 
-/** A member at the sitting: their Leaf id and their session. */
 export interface Seated {
   readonly player: string;
   readonly session: string;
 }
 
-/** What the driver reads of a sitting's answer. */
 export interface Seen {
   readonly rev: number;
   readonly now: number;
   readonly at: string;
   readonly room: number;
-  /** The stage's deadline (for `over`, when it ended). */
   readonly until: number;
-  /** In a carousel: whose turns are open, and which places of the ring are still there. */
   readonly turns: readonly number[];
   readonly left: readonly number[];
   readonly taken: readonly number[];
@@ -41,7 +28,6 @@ export interface Seen {
 const { record, whole, list } = fields;
 const MOMENT = Number.MAX_SAFE_INTEGER;
 
-/** A sitting's answer as the driver reads it; anything else stops it. */
 export function seen(answer: unknown): Seen {
   try {
     const a = record(answer, "the answer");
@@ -71,10 +57,8 @@ export function seen(answer: unknown): Seen {
   }
 }
 
-/** The page's view of a solo table the bot's planning is worked out on: only its run and its count of runs are read. */
 const BLANK = tableView(newTable({ seed: 1, now: 0 }), { awards: [], now: 0 });
 
-/** One member's turn at the sitting as it stands: their pick in a carousel, or their room planned. Gives back the sitting after. */
 async function turn(reach: Reach, id: string, { player, session }: Seated, next: () => string): Promise<Seen> {
   const path = `/v1/game/sittings/${id}`;
   let now = seen(await reach.get(path, session));
@@ -85,7 +69,6 @@ async function turn(reach: Reach, id: string, { player, session }: Seated, next:
     const offer = now.left[0];
     if (offer !== undefined) now = await send([{ do: "pick", offer }]);
   }
-  // A pick waiting is sent alone (what follows it is Leaf's to say), so planning is asked for again until it is done.
   for (let ask = 0; ask < 16 && now.at === "plan" && now.run?.stage.phase === "plan"; ask++) {
     const commands = planCommands(
       { ...BLANK, held: { main: now.run, endless: null }, begun: { main: now.rev, endless: 0 } },
@@ -98,11 +81,6 @@ async function turn(reach: Reach, id: string, { player, session }: Seated, next:
   return now;
 }
 
-/**
- * Plays a started sitting to its end, or until `stop` says (once everyone has had their turn):
- * everyone's turn, then the clock to the next deadline, again and again. Gives back how many
- * deadlines it went through, and the sitting at its end as the last member is shown it.
- */
 export async function playThrough(
   reach: Reach,
   id: string,

@@ -1,9 +1,3 @@
-/**
- * Catching the Works' yards up on a worker (`LEAF_PLAY_WORKERS`, `src/play/catchup.ts`): to the bit
- * what the serving thread makes of every yard the tests have, and kept once, whatever comes between:
- * a command while the worker runs, a second sweep, a worker that fails, Leaf stopping, a backlog
- * with a player waiting, and another Leaf writing the yard meanwhile.
- */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { join } from "node:path";
 
@@ -19,27 +13,18 @@ import { type SliceAsked, TEND_AFTER } from "../src/play/tending.ts";
 import { fakeBackend, HOUR, MINUTE, steadyDice, testLeaf } from "./support.ts";
 import { slicesWatched, warmCatchups } from "./warm-workers.ts";
 
-/** Sunday 29 November 2026, noon UTC. */
 const T0 = Date.UTC(2026, 10, 29, 12);
 const owner = (k: number): PlayerId => playerId(`00000000-0000-4000-8000-${String(k).padStart(12, "0")}`);
 const alice = owner(999);
 
-/** Every yard the tests have: each staged one and each save. */
 const fixtures = (): Yard[] => [...STAGES.map((name) => staged(name)), ...SAVES.map((name) => saved(name))];
 
-/**
- * The two passes every case here runs. Catch-ups in one slice, as the serving thread does them, held to
- * the bit against it, `rev` and every time. And in slices of 2 ms, held where slices may not differ: each
- * yard's text, what it won, the Coins, what it tells the town and where it stands (`asRules`); each slice
- * is written as a tend is, a `rev` and a moment of its own.
- */
 const PASSES = [
   { name: "in one slice", pace: { sliceMs: 600_000 }, whole: true },
   { name: "in slices of 2 ms", pace: { sliceMs: 2 }, whole: false },
 ] as const;
 type Pass = (typeof PASSES)[number];
 
-/** The one pool of catch-up workers every Leaf here with workers is given, warmed before the tests (`warmCatchups`). */
 const pool: { catchups: Catchups | null; close: () => Promise<void> } = {
   catchups: null,
   close: () => Promise.resolve(),
@@ -51,7 +36,6 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => pool.close());
 
-/** A Leaf with the catch-up workers (`workers` past 0) or none, its clock in hand, and a way between it and them. */
 function leafWith(
   pass: Pass,
   workers: number,
@@ -70,7 +54,6 @@ function leafWith(
 }
 type Leaf = ReturnType<typeof leafWith>["leaf"];
 
-/** Keeps a yard as `player`'s, written at `at`, its owner gone then, due a tend as a batch would have it. */
 function keep(leaf: Leaf, player: PlayerId, yard: Yard, at = T0) {
   yard.seen = here(yard);
   yard.at = at;
@@ -83,7 +66,6 @@ function keep(leaf: Leaf, player: PlayerId, yard: Yard, at = T0) {
   );
 }
 
-/** Everything Leaf keeps of the yards: the states, where they stand, what they won and what they tell the town. */
 const kept = async (leaf: Leaf) => ({
   states: await leaf.query(
     (sql) => sql`SELECT player_id, rev, state, guest, born, due_at, stood, updated_at FROM play_state ORDER BY 1`,
@@ -93,11 +75,6 @@ const kept = async (leaf: Leaf) => ({
   postcards: await leaf.query((sql) => sql`SELECT player_id, rev, postcard FROM play_postcards ORDER BY 1`),
 });
 
-/**
- * What Leaf keeps of the yards as the rules have them: all of `kept` but each write's `rev` and moment,
- * which a slice has of its own; `stood` as whether the standing kept was worked out from the state as
- * stored (`stood` its `rev`), which slices may not change, its number being a `rev`.
- */
 const asRules = (k: Awaited<ReturnType<typeof kept>>) => ({
   states: k.states.map(({ rev, stood, updated_at: _at, ...rest }: Record<string, unknown>) => ({
     ...rest,
@@ -107,13 +84,11 @@ const asRules = (k: Awaited<ReturnType<typeof kept>>) => ({
   awards: k.awards.map(({ at: _at, ...rest }: Record<string, unknown>) => rest),
   postcards: k.postcards.map(({ rev: _rev, ...rest }: Record<string, unknown>) => rest),
 });
-/** Holds what Leaf kept with workers (`a`) against what it kept without (`b`), as the pass holds it. */
 const same = (
   pass: Pass,
   a: Awaited<ReturnType<typeof kept>> | undefined,
   b: Awaited<ReturnType<typeof kept>> | undefined,
 ) => (pass.whole ? expect(a).toEqual(b) : expect(a && asRules(a)).toEqual(b && asRules(b)));
-/** How many catch-ups the slices asked were of. */
 const catchupsIn = (asked: readonly SliceAsked[]) => new Set(asked.map((ask) => ask.id)).size;
 
 const sweep = (leaf: Leaf) => leaf.run(Play.use((play) => Effect.flatten(play.tend([GAMES.works]))));
@@ -124,10 +99,6 @@ const collect = (leaf: Leaf, player: PlayerId, id: string) =>
     Play.use((play) => play.send({ playerId: player, guest: false }, GAMES.works, [{ id, do: "collect", tick: 0 }])),
   );
 
-/**
- * Counts what the workers are asked, and in what order a worker takes each (`started`), holding the
- * first until `release`.
- */
 function asking() {
   const asked: SliceAsked[] = [];
   const started: PlayerId[] = [];
@@ -146,11 +117,9 @@ function asking() {
   return { asked, started, catchup, release: () => gate.resolve(), first: first.promise };
 }
 
-/** Workers that fail every catch-up, as one that stops would. */
 const failing = (real: Catchups | null): Catchups | null =>
   real && slicesWatched(real, () => Effect.die(new Error("The worker stopped")));
 
-/** Whether a promise is still waiting after a moment. */
 const waiting = (promise: Promise<unknown>) =>
   Promise.race([promise.then(() => false), Bun.sleep(150).then(() => true)]);
 
@@ -166,7 +135,6 @@ for (const pass of PASSES)
         // oxlint-disable-next-line no-await-in-loop -- one row after another
         for (const [k, yard] of yards.entries()) await keep(leaf, owner(k), yard);
         clock.now = T0 + 2 * HOUR;
-        // The first half are tended by the sweep; the second half are due as their owners open them.
         const openings = [];
         for (let k = Math.ceil(yards.length / 2); k < yards.length; k++)
           // oxlint-disable-next-line no-await-in-loop -- each open on its own
@@ -175,13 +143,11 @@ for (const pass of PASSES)
         await sweep(leaf);
         // oxlint-disable-next-line no-await-in-loop -- the two Leafs one after the other
         results.push({ kept: await kept(leaf), openings });
-        // The worker did every one of them, and the serving thread none.
         expect(catchupsIn(asked)).toBe(workers === 0 ? 0 : yards.length);
         // oxlint-disable-next-line no-await-in-loop -- the two Leafs one after the other
         await leaf.dispose();
       }
       same(pass, results[1]?.kept, results[0]?.kept);
-      // What each owner's page was shown, but in slices the `rev` it was shown at.
       const shown = (o: unknown) => (pass.whole || typeof o !== "object" || o === null ? o : { ...o, rev: 0 });
       expect(results[1]?.openings.map(shown)).toEqual(results[0]?.openings.map(shown));
     }, 120_000);
@@ -213,11 +179,9 @@ for (const pass of PASSES)
       same(pass, results[1]?.kept, results[0]?.kept);
       const [w, none] = [results[1], results[0]];
       expect([w?.coins, w?.sent.status]).toEqual([none?.coins, none?.sent.status]);
-      // Each command's answer, as the serving thread gave it.
       expect(w?.sent.status === "done" ? w.sent.results : null).toEqual(
         none?.sent.status === "done" ? none.sent.results : null,
       );
-      // In one slice, one write: the tend's run on, kept by the command's batch; and the till paid in once.
       if (pass.whole) expect(results[1]).toEqual(results[0]);
       if (pass.whole) expect(results[1]?.kept.states).toMatchObject([{ rev: 2 }]);
     });
@@ -288,7 +252,6 @@ for (const pass of PASSES)
         await keep(leaf, owner(k), staged("mid"));
       await keep(leaf, alice, staged("mid"));
       clock.now = T0 + 10 * MINUTE;
-      // The sweep's first yard holds the worker; alice's yard waits in the sweep's line behind it, and her open behind that.
       const swept = sweep(leaf);
       await first;
       const opened = open(leaf, alice);
@@ -296,10 +259,8 @@ for (const pass of PASSES)
       const done = Promise.all([opened.then(() => order.push("open")), swept.then(() => order.push("sweep"))]);
       release();
       await done;
-      // Her yard was the worker's second, ahead of the seven others the sweep put in line before it.
       expect([...new Set(started)][1]).toBe(alice);
       expect(order).toEqual(["open", "sweep"]);
-      // Each yard caught up once, and kept: in one slice, once.
       expect(catchupsIn(asked)).toBe(9);
       const states = (await kept(leaf)).states;
       expect(states.length).toBe(9);
@@ -324,7 +285,6 @@ for (const pass of PASSES)
       for (const workers of [0, 1]) {
         const writes = { done: false };
         const leafs: { leaf?: Leaf } = {};
-        // Another Leaf writes the yard as this one's worker finishes it.
         const catchup = (real: Catchups | null): Catchups | null =>
           real &&
           slicesWatched(real, (_, slice) =>
@@ -345,7 +305,6 @@ for (const pass of PASSES)
         leafs.leaf = leaf;
         // oxlint-disable-next-line no-await-in-loop -- one Leaf after the other
         await keep(leaf, alice, staged("mid"));
-        // As the serving thread meets it: written before its tend reads it.
         const moving =
           workers === 0
             ? leaf.query((sql) => sql`UPDATE play_state SET rev = rev + 1, state = ${movedText}, due_at = ${T0}`)
@@ -360,7 +319,6 @@ for (const pass of PASSES)
         // oxlint-disable-next-line no-await-in-loop -- one Leaf after the other
         await leaf.dispose();
       }
-      // Kept over what the other Leaf wrote, as the serving thread keeps it, and counted as dropped once.
       same(pass, results[1]?.kept, results[0]?.kept);
       if (pass.whole) expect(results[1]?.kept.states).toMatchObject([{ rev: 3 }]);
       expect(results[1]?.metrics).toMatch(/^leaf_play_catchup_dropped_total\{game="works"\} 1$/m);

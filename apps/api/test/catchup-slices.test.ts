@@ -1,9 +1,3 @@
-/**
- * A catch-up on a worker, a slice at a time (`catching.ts`, `tending.ts`'s `sliceOf`): a yard caught
- * up in slices ends exactly where one run ends, cut by the rules alone and kept through Leaf; a page
- * reading its state through a long catch-up is told how far along it is, and `done` only rises; and
- * Leaf stopped in the middle of one loses one slice at most, the next Leaf ending where one run ends.
- */
 import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
 
@@ -21,18 +15,15 @@ import { fakeBackend, HOUR, steadyDice, testLeaf } from "./support.ts";
 import { until } from "./waits.ts";
 import { slicesWatched } from "./warm-workers.ts";
 
-/** Sunday 6 December 2026, noon UTC. */
 const T0 = Date.UTC(2026, 11, 6, 12);
 const alice = playerId("00000000-0000-4000-8000-000000000a11");
 
-/** A yard as kept, its owner gone at `T0`: its text. */
 function kept(yard: Yard): string {
   yard.seen = here(yard);
   yard.at = T0;
   return FACTORY.encode(yard);
 }
 
-/** What Leaf tells the rules of a moment, as its running on is told it: no dice, nothing to earn. */
 const ctxAt = (now: number): Ctx => ({
   now,
   player: { id: alice, guest: false },
@@ -42,7 +33,6 @@ const ctxAt = (now: number): Ctx => ({
   postcards: {},
 });
 
-/** A kept yard brought to `now` by the rules alone in one run, as Leaf keeps it: run on, then opened. */
 function oneRun(text: string, now: number): string {
   const y = FACTORY.decode(text);
   if (!y) throw new Error("the yard does not read");
@@ -50,7 +40,6 @@ function oneRun(text: string, now: number): string {
   return FACTORY.encode(FACTORY.advance(y, ctxAt(now)));
 }
 
-/** A slice asked of a worker for the kept yard `text`, toward `at`, of `ms` milliseconds. */
 const askedOf = (id: number, text: string, at: number, ms: number): SliceAsked => ({
   id,
   game: "works",
@@ -65,7 +54,6 @@ const askedOf = (id: number, text: string, at: number, ms: number): SliceAsked =
   ms,
 });
 
-/** A Leaf with one catch-up worker at `pace`, on `databasePath`, its clock in hand, and each slice's result. */
 function leafWith(pace: Partial<CatchupPace>, databasePath = ":memory:") {
   const clock = { now: T0 };
   const slices: {
@@ -103,7 +91,6 @@ function leafWith(pace: Partial<CatchupPace>, databasePath = ":memory:") {
 }
 type Leaf = ReturnType<typeof leafWith>["leaf"];
 
-/** Keeps the yard text `text` as `player`'s, written at `T0`, due a tend as a batch would have it. */
 const keep = (leaf: Leaf, player: PlayerId, text: string) =>
   leaf.query(
     (sql) => sql`
@@ -124,7 +111,6 @@ describe("a catch-up in slices", () => {
     for (const name of STAGES) {
       const text = kept(staged(name));
       const at = T0 + 8 * HOUR;
-      // Slices of 5 ms; every third read again from its text, as on a worker that holds another catch-up's state.
       const [held, fresh] = [slicer(() => GAMES.works), slicer(() => GAMES.works)];
       let [now, slices] = [text, 0];
       for (let further = true; further; slices++) {
@@ -140,18 +126,15 @@ describe("a catch-up in slices", () => {
   it("ends every staged yard where one run to its last target ends, its target moved three times on the way, by the rules alone", () => {
     for (const name of ["large", "mid", "small", "gate", "hall"] as const) {
       const text = kept(staged(name));
-      // A catch-up waited on runs on toward a member's now as it moves (`catching.ts`'s `targetOf`).
       const targets = [T0 + 2 * HOUR, T0 + 3 * HOUR + 1234, T0 + 5 * HOUR + 77, T0 + 7 * HOUR + 4321];
       const [held, fresh] = [slicer(() => GAMES.works), slicer(() => GAMES.works)];
       let [now, slices, further] = [text, 0, true];
       for (const [k, at] of targets.entries()) {
-        // A few slices toward each target but the last, which runs to its end.
         for (let s = 0; further && (k === targets.length - 1 || s < 4); s++, slices++) {
           const sliced = (slices % 3 === 2 ? fresh : held)(askedOf(1, now, at, 2));
           if (sliced.status !== "kept") throw new Error(`${name}: a slice came to ${sliced.status}`);
           [now, further] = [sliced.text, sliced.further];
         }
-        // A target reached before the next moves: the next slice runs on from there.
         further = true;
       }
       expect({ name, same: now === oneRun(text, targets.at(-1) ?? 0) }).toEqual({ name, same: true });
@@ -165,7 +148,6 @@ describe("a catch-up in slices", () => {
     clock.now = T0 + 20 * HOUR;
     const swept = sweep(leaf);
     await until(() => slices.length > 0, "the first slice");
-    // The member's page asks and asks again, Leaf's clock moving on between: the sweep's catch-up runs on to their now.
     for (let asks = 0; asks < 400; asks++) {
       // oxlint-disable-next-line no-await-in-loop -- a page asks again once answered
       if ((await read(leaf, alice)).status !== "catching") break;
@@ -174,7 +156,6 @@ describe("a catch-up in slices", () => {
     await swept;
     const mine = slices.filter((one) => one.player === alice);
     expect(new Set(mine.map((one) => one.toward)).size).toBeGreaterThan(3);
-    // Its last slice ends it, where one run to that slice's target ends.
     const last = mine.at(-1);
     expect([last?.further, last?.text === oneRun(text, last?.toward ?? 0)]).toEqual([false, true]);
   }, 120_000);
@@ -189,7 +170,6 @@ describe("a catch-up in slices", () => {
     await sweep(leaf);
     const after = await Promise.all(texts.map((_, k) => stored(leaf, owner(k))));
     expect(after).toEqual(texts.map((text) => oneRun(text, clock.now)));
-    // The large yard was kept a slice at a time.
     expect(slices.filter((one) => one.player === owner(STAGES.indexOf("large"))).length).toBeGreaterThan(10);
     await leaf.dispose();
   }, 120_000);
@@ -215,7 +195,6 @@ describe("a catch-up in slices", () => {
 
   it("tells a page reading through a 24-hour catch-up how far along it is, done only rising, until it opens", async () => {
     const { clock, leaf } = leafWith({ sliceMs: 2, answerMs: 20 });
-    // A yard that runs a day while its owner is away.
     await keep(leaf, alice, kept(saved("v8-whole")));
     clock.now = T0 + 24 * HOUR;
     const told: Behind[] = [];
@@ -231,7 +210,6 @@ describe("a catch-up in slices", () => {
     expect(told.length).toBeGreaterThan(2);
     const rises = told.every((one, k) => k === 0 || one.done >= (told[k - 1]?.done ?? 0));
     expect([rises, told.every((one) => one.of >= one.done)]).toEqual([true, true]);
-    // The day it was away, as its last answer said it; and the yard as one run keeps it.
     expect(Math.round((told.at(-1)?.of ?? 0) / HOUR)).toBe(24);
     await leaf.dispose();
   }, 120_000);
@@ -246,7 +224,6 @@ describe("a catch-up in slices", () => {
     await until(() => stopping.slices.length >= 5, "five slices");
     await stopping.leaf.dispose();
     expect(await swept).toBe("stopped");
-    // Every slice the worker had given back but the last was kept: the yard stands at the one before it, or later.
     const given = stopping.slices.map((one) => one.at ?? 0);
     const next = leafWith({ sliceMs: 10 }, path);
     next.clock.now = T0 + 8 * HOUR;

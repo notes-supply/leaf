@@ -5,7 +5,6 @@ import { playerId } from "@sequoia-leaf/core";
 import { HOUR, noNetwork, testLeaf } from "./support.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
-/** Wednesday 25 November 2026, 12:00 UTC. */
 const T0 = Date.UTC(2026, 10, 25, 12);
 
 let services: ReturnType<typeof testLeaf>;

@@ -40,35 +40,27 @@ import { type JobTimes, Play, PlayMeter } from "../src/play/service.ts";
 import { PlayStore } from "../src/play/store.ts";
 import { CallMembers } from "../src/sittings/members.ts";
 import { Sittings } from "../src/sittings/service.ts";
+import { WorldFile } from "../src/world/claims.ts";
 import { asleepIn, noSleeps, tellingClock } from "./waits.ts";
 
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
 export const DAY = 24 * HOUR;
 
-/**
- * A clock that tests set by hand: the time (`now`), and for a test that counts work in the play
- * service's slices, the clock that only goes forward (`monotonic`, in nanoseconds), which is the
- * machine's without it.
- */
 export interface TestClock {
   now: number;
   monotonic?: () => bigint;
 }
 
-/** A stand-in for the network: answers each request Leaf makes. */
 export type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 
-/** A network that answers nothing, for tests that make no calls. */
 export const noNetwork: Fetcher = () => Promise.reject(new Error("No network in this test"));
 
-/** A `fetch` whose answer never comes, until the request is given up. */
 export const unanswered = (_input: string | URL | Request, init?: RequestInit) =>
   new Promise<Response>((_resolve, reject) => {
     init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
   });
 
-/** A raid `player`'s own Minecraft account took part in, as the credit feed reports it. */
 export function raid(id: number, player: PlayerId, occurredAt: number, seasonRating = 110): ReportedActivity {
   return {
     kind: "raid",
@@ -81,18 +73,15 @@ export function raid(id: number, player: PlayerId, occurredAt: number, seasonRat
   };
 }
 
-/** A credit feed that answers each window with the activities inside it. */
 export function feed(activities: readonly ReportedActivity[]): CreditSource {
   return (from, to) =>
     Effect.succeed(activities.filter((activity) => activity.occurredAt >= from && activity.occurredAt < to));
 }
 
-/** Leaf's settings as these environment variables give them, or fails with why they are invalid. */
 export function readSettings(env: Record<string, string>): Settings {
   return Effect.runSync(settings.pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env })))));
 }
 
-/** Leaf's settings in tests: a backend and Sierra at made-up addresses, with an internal token. */
 export function testConfig(overrides: Partial<Settings> = {}): Settings {
   return {
     ...readSettings({}),
@@ -100,64 +89,36 @@ export function testConfig(overrides: Partial<Settings> = {}): Settings {
     backendUrl: "https://backend.test",
     backendToken: Redacted.make("internal-token"),
     sierraUrl: "https://sierra.test",
-    // The tests about catching states up on workers ask for them; the rest catch up as Leaf did without.
     playWorkers: 0,
     ...overrides,
   };
 }
 
-/** Stand-ins for services Leaf reaches outside the network stand-in. */
 export interface Fakes {
-  /** Mojang, for skins and names. Without it Leaf asks the network stand-in, as it would ask Mojang. */
   readonly mojang?: Mojang["Service"];
-  /** Steps in between Leaf and its ledger, such as to have something happen between two reads of it. */
   readonly ledger?: (real: Ledger["Service"]) => Ledger["Service"];
-  /** Steps in between Leaf and its events, the same way. */
   readonly events?: (real: Events["Service"]) => Events["Service"];
-  /** Steps in between the play service and what it keeps, the same way. */
   readonly play?: (real: PlayStore["Service"]) => PlayStore["Service"];
-  /** Steps in between Leaf and its credit sync, the same way, such as to hear a request take its turn. */
   readonly credits?: (real: Credits["Service"]) => Credits["Service"];
-  /** Steps in between the play service and what asks it for jobs, the same way, such as to hear a job arrive. */
   readonly playing?: (real: Play["Service"]) => Play["Service"];
-  /** Steps in between the play service and its catch-up workers (none unless the settings ask for some), the same way. */
   readonly catchup?: (real: Catchups | null) => Catchups | null;
-  /** The catch-ups' pace (`CatchupPace`): a slice's length, how long a read waits before it is told, how long a page counts as waiting. */
   readonly pace?: Partial<CatchupPace>;
-  /** Live's timings and sizes, for tests that cannot wait for the real ones. */
   readonly live?: Partial<LiveTuning>;
-  /** Which Leaf process this is (`LeafInstance`). Each test Leaf is a process of its own unless given one. */
   readonly instance?: string;
-  /** Leaf's dice, for tests that need them to fall the same way every time. Without it they are the machine's. */
+  /** Where Leaf reads world.json (`WorldFile`), for a test of a file that is not there. */
+  readonly worldFile?: string;
   readonly dice?: SecureRandom.SecureRandom["Service"];
-  /** Leaf's own warnings and errors, printed as production prints them (the play server's `--log`). Without it Leaf logs nothing. */
   readonly log?: boolean;
-  /**
-   * How many of Effect's steps a fiber takes before it lets others have a turn. One has every fiber
-   * let the others run between any two of its steps, as Effect may: a test of what must happen in
-   * one step (a check and the act it guards) fails at the first split.
-   */
   readonly stepsBeforeYield?: number;
-  /** Told what each of Live's ticks took (`LiveMeter`), for the load test. */
   readonly liveMeter?: (times: TickTimes) => void;
-  /** Told where each of the play service's jobs spent its time (`PlayMeter`), for the load test. */
   readonly meter?: (times: JobTimes) => void;
-  /** Where Leaf's warnings and errors go, as the JSON logger would write them, for tests that read them. */
   readonly logged?: LogLine[];
-  /** The least a line logged must be to be kept: warnings and errors (`Warn`) unless a test reads Leaf's info lines too. */
   readonly logLevel?: "Info" | "Warn";
-  /**
-   * Leaf's clock as Effect's test clock, from `clock.now` as Leaf starts: its waits (Live's ticks,
-   * a stream's beats, a session's recheck) pass only as the test moves it, with `adjust`. Without
-   * it, the hand-set clock tells the time and waits really pass.
-   */
   readonly testClock?: boolean;
 }
 
-/** A line Leaf logged, as the JSON logger writes it. */
 export type LogLine = typeof Logger.formatStructured extends Logger.Logger<unknown, infer Line> ? Line : never;
 
-/** Dice that fall the same way every time from the same seed: a counter, mixed (for tests and play only). */
 export function steadyDice(seed: number): SecureRandom.SecureRandom["Service"] {
   let n = seed >>> 0;
   return SecureRandom.make((size) => {
@@ -173,13 +134,6 @@ export function steadyDice(seed: number): SecureRandom.SecureRandom["Service"] {
   });
 }
 
-/**
- * Leaf around a fresh, fully migrated database in memory (or the file
- * `config.databasePath` names, for two Leafs on one file as in a deploy), a
- * hand-set clock and a stand-in network: the layer Leaf's code runs with, `run`
- * to run an effect against it, and `app` for its HTTP API. They all share the
- * one database.
- */
 export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Settings> = {}, fakes: Fakes = {}) {
   const configured = testConfig(config);
   const handClock = Layer.effect(
@@ -192,7 +146,6 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
         currentTimeNanos: Effect.sync(() => BigInt(clock.now) * 1_000_000n),
         monotonicTimeNanosUnsafe: () => clock.monotonic?.() ?? real.monotonicTimeNanosUnsafe(),
         monotonicTimeNanos: Effect.sync(() => clock.monotonic?.() ?? real.monotonicTimeNanosUnsafe()),
-        // Waits really pass, so an event stream polls as it would.
         sleep: (duration) => real.sleep(duration),
       }),
     ),
@@ -200,7 +153,6 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
   const network = FetchHttpClient.layer.pipe(
     Layer.provideMerge(
       Layer.succeed(FetchHttpClient.Fetch)(
-        // Bun's fetch type carries `preconnect` as well.
         Object.assign(
           (input: string | URL | Request, init?: RequestInit) =>
             fetcher(input instanceof Request ? input.url : input.toString(), init ?? {}),
@@ -211,8 +163,6 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
       ),
     ),
   );
-  // Leaf's loops always have a wait due, so the test clock's warning that nobody moves it would be noise.
-  // It tells each sleep set on it (`waits.ts`), so a test can wait until Leaf sleeps before stepping it.
   const sleeps = noSleeps();
   const testClock = tellingClock(
     sleeps,
@@ -226,6 +176,7 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
     network,
     fakes.testClock === true ? testClock : handClock,
     Layer.succeed(LeafInstance)(fakes.instance ?? crypto.randomUUID()),
+    fakes.worldFile === undefined ? Layer.empty : Layer.succeed(WorldFile)(fakes.worldFile),
     Layer.succeed(PlayMeter)(fakes.meter ?? null),
     BunServices.layer,
     fakes.dice === undefined ? SecureRandom.layerWebCrypto : Layer.succeed(SecureRandom.SecureRandom)(fakes.dice),
@@ -239,11 +190,9 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
           Layer.succeed(References.MinimumLogLevel)(fakes.logLevel ?? "Warn"),
         )
       : Layer.succeed(References.MinimumLogLevel)("None"),
-    // Each Leaf counts on its own.
     Layer.succeed(Metric.MetricRegistry)(new Map()),
   );
   const stores = Stores.pipe(Layer.provideMerge(databaseAt(configured.databasePath)), Layer.provideMerge(outside));
-  // The real stores, or whatever the test puts in between; everything built on top sees the same.
   const between = Layer.mergeAll(
     Layer.effect(
       Ledger,
@@ -271,8 +220,6 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
     ),
     Layer.provide(Layer.succeed(LiveMeter)(fakes.liveMeter ?? null)),
   );
-  // Who hears what Leaf does to a state: the play service tells them, Live puts them there; and
-  // Live's players by id, whom the sittings tell when one they are at moves on.
   const credits = Layer.effect(
     Credits,
     Credits.useSync((real) => fakes.credits?.(real) ?? real),
@@ -309,30 +256,19 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
     Layer.provideMerge(LivePlayers.layer),
     Layer.provideMerge(Layer.succeed(References.MaxOpsBeforeYield)(fakes.stepsBeforeYield ?? 2048)),
   );
-  // Layers built through the same memo map are built once, so `run` and `app` see the same database.
   const memoMap = Layer.makeMemoMapUnsafe();
   const runtime = ManagedRuntime.make(layer, { memoMap });
   return {
-    /** Runs an effect against this Leaf. */
     run: <A, E>(effect: Effect.Effect<A, E, Layer.Success<typeof layer>>): Promise<A> => runtime.runPromise(effect),
-    /** Moves Leaf's test clock (`Fakes.testClock`) on, and waits for whatever was due by then to have run up to its next wait. */
     adjust: (duration: Duration.Input) => runtime.runPromise(EffectTestClock.adjust(duration)),
-    /** On Leaf's test clock, the sleeps set so far: taken before what sets a sleep a test waits on (`asleep`). */
     sleepsMade: () => sleeps.made,
-    /** On Leaf's test clock, waits until Leaf has set a sleep that ends `ms` from now, after the first `after` (`waits.ts`): run inside `run`. */
     asleep: asleepIn(sleeps),
-    /** A player's account, as the ledger has it now. */
     account: (playerId: PlayerId) => runtime.runPromise(Ledger.use((ledger) => ledger.account(playerId))),
-    /** Posts one entry to the ledger, as setup for a test. */
     post: (posting: Posting, now: number) => runtime.runPromise(Ledger.use((ledger) => ledger.post(posting, now))),
-    /** Runs SQL against the database directly, as a script would. */
     query: <A>(statement: (sql: SqlClient.SqlClient) => Effect.Effect<ReadonlyArray<A>, unknown>) =>
       runtime.runPromise(SqlClient.SqlClient.use(statement)),
-    /** Leaf's metrics, as Prometheus reads them from its metrics listener. */
     metrics: () => runtime.runPromise(metricsText),
-    /** Closes the database. */
     dispose: () => runtime.dispose(),
-    /** The HTTP API, answering a standard Request with a standard Response, without opening a port. */
     app: (extra: Layer.Layer<never> = Layer.empty) => {
       const { handler, dispose } = HttpRouter.toWebHandler(
         Routes.pipe(Layer.provideMerge(layer), Layer.provide(extra), Layer.provide(HttpServer.layerServices)),
@@ -340,12 +276,10 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
       );
       return {
         dispose,
-        /** Answers a request as the server would, such as one a browser sent. */
         handle: (request: Request) => handler(request),
         request: (path: string, init: RequestInit = {}) => handler(new Request(`http://leaf.test${path}`, init)),
       };
     },
-    /** Leaf's metrics listener, where the settings' `metrics` say, with the process's figures, as production starts it. */
     listen: async () => {
       const listener = ManagedRuntime.make(Layer.merge(MetricsListener, RuntimeMetrics).pipe(Layer.provide(layer)), {
         memoMap,
@@ -353,10 +287,6 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
       await listener.runPromise(Effect.void);
       return { close: () => listener.dispose() };
     },
-    /**
-     * Leaf on a real port of this machine, served by Bun as in production, live connections and
-     * all, with any routes of the caller's beside its own. Port 0 takes any free one.
-     */
     serve: async (port = 0, extra: Layer.Layer<never, never, HttpRouter.HttpRouter> = Layer.empty) => {
       const server = serveLeaf({ port, hostname: "127.0.0.1", extra }).pipe(Layer.provide(layer));
       const served = ManagedRuntime.make(server, { memoMap });
@@ -370,14 +300,12 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
       return {
         port: at,
         origin: `http://127.0.0.1:${at}`,
-        /** Stops serving as production stops: live connections are told Leaf is restarting, event streams end. */
         close: () => served.dispose(),
       };
     },
   };
 }
 
-/** What a promise rejects with. Fails the test when the promise resolves instead. */
 export async function rejection(promise: Promise<unknown>): Promise<unknown> {
   try {
     await promise;
@@ -387,8 +315,6 @@ export async function rejection(promise: Promise<unknown>): Promise<unknown> {
   throw new Error("Expected the promise to reject, but it resolved");
 }
 
-/** A member's session as the backend's `/auth/web/me` describes it. `rank` null is someone not in the guild. */
-/** A Discord id of the player's own, made from their UUID: each player in a test has one. */
 export function discordOf(player: string): string {
   return `1${BigInt(`0x${player.replaceAll("-", "").slice(-15)}`)
     .toString()
@@ -408,10 +334,6 @@ export function sessionOf(player: string, username: string, rank: string | null 
   };
 }
 
-/**
- * The Minecraft account a Discord account's member made their primary one, as the backend's
- * `/internal/leaf/discord-accounts/{id}` answers. `rank` null is someone not in the guild.
- */
 export function linkedAccountOf(player: string, username: string, rank: string | null = "CAPTAIN") {
   return {
     minecraft_uuid: player,
@@ -422,30 +344,17 @@ export function linkedAccountOf(player: string, username: string, rank: string |
   };
 }
 
-/** What a stand-in backend answers. Each is read when asked, so a test can change it as it goes. */
 export interface Backend {
-  /** The answer to `/auth/web/me`, by the session token Leaf sends; any other token is refused. */
   sessions: Record<string, () => Response>;
-  /** The credit feed's answer for the window [from, to), in milliseconds. */
   credits: (from: number, to: number) => unknown;
-  /** Sierra's awards feed's answer for the window [from, to). */
   awards: (from: number, to: number) => unknown;
-  /** The answer to anything under `/api`, the routes asked with a member's own session. */
   api: (request: Request) => Response | Promise<Response>;
-  /** The answer to anything under `/internal/leaf/members/`, asked with Leaf's token for an account. */
   members: (request: Request) => Response | Promise<Response>;
-  /** The answer to redeeming a Discord-only sign-in's one-time code, by the code. */
   proofs: Record<string, () => Response>;
-  /**
-   * The answer to which Minecraft account a Discord account plays on (`/internal/leaf/discord-accounts/{id}`),
-   * by its id, asked with Leaf's token; any other has none linked (404), as a backend before the route says too.
-   */
   discordAccounts: Record<string, () => Response | Promise<Response>>;
-  /** The path of every request it was sent, in order. */
   readonly calls: string[];
 }
 
-/** A stand-in sequoia-backend and Sierra, with no sessions and empty feeds until a test gives them some. */
 export function fakeBackend(sessions: Record<string, () => Response> = {}): { backend: Backend; fetcher: Fetcher } {
   const backend: Backend = {
     sessions,
@@ -491,7 +400,6 @@ export function fakeBackend(sessions: Record<string, () => Response> = {}): { ba
     const proof = /^\/internal\/leaf\/discord-proofs\/(.+)$/.exec(path)?.[1];
     if (proof !== undefined && request.headers.get("Authorization") === "Bearer internal-token") {
       const answer = backend.proofs[decodeURIComponent(proof)];
-      // Each code is redeemed once.
       delete backend.proofs[decodeURIComponent(proof)];
       return Promise.resolve(answer?.() ?? Response.json({ error: "unknown or expired code" }, { status: 404 }));
     }
@@ -500,31 +408,16 @@ export function fakeBackend(sessions: Record<string, () => Response> = {}): { ba
   return { backend, fetcher };
 }
 
-/** A refusal from the stand-in reward queue, with the backend's words in it. */
 const no = (status: number, message: string) => Response.json({ status, message }, { status });
 
-/** One member's place with the stand-in reward queue (`rewardQueue`). */
 export interface Queued {
-  /** Days in the guild: paying Leaf for a request takes 7. */
   days: number;
-  /** The kinds the member has a request waiting for. */
   readonly waiting: Set<string>;
-  /** Paid requests ahead of the member's next one in each kind's queue. */
   ahead: number;
 }
 
-/** LE as the stand-in reward queue sells it, as the backend's config has it: 200 Leaf for 1 LE, at least 32. */
 export const LE_OFFER = { leaf_per_le: 200, minimum: 32 } as const;
 
-/**
- * A stand-in for the backend's reward queue for one member, as `Backend.api` and `Backend.members`:
- * asked as the member's website session `token` (`/api/reward-queue`), or by Leaf's token for their
- * account and Discord account (`/internal/leaf/members/<uuid>/requests`), as for a player Leaf signed
- * in itself. Either way it says whether they may pay Leaf for a request as the backend does, and
- * makes one as the backend does, by buying it from Leaf's own purchase route (`leaf`, as the backend
- * reaches it) before it answers, and cancelling it there when Leaf refuses. Aspects and tomes cost
- * 3,000 Leaf each, and LE as `LE_OFFER` says. Its refusals carry the backend's words.
- */
 export function rewardQueue(
   token: string,
   player: PlayerId,
@@ -541,7 +434,6 @@ export function rewardQueue(
         url.searchParams.get("discord_id") === discordOf(player)
       : request.headers.get("Authorization") === `Bearer ${token}`;
     if (!authorized) {
-      // The backend's session gate, which answers in its own words, not the queue's.
       return Response.json({ code: "token_invalid", message: "Invalid token" }, { status: 401 });
     }
     const path = asLeaf ? `/api/reward-queue${url.pathname.slice(forLeaf.length) || "/requests"}` : url.pathname;
@@ -608,28 +500,20 @@ export function rewardQueue(
   return { queued, api };
 }
 
-/** What a stand-in Mojang knows, and what it was asked. */
 export interface FakeMojang {
-  /** Each player's profile; a player missing is one Mojang knows nothing of. */
   readonly profiles: Map<string, MojangProfile>;
-  /** The skin sheet at each address. */
   readonly textures: Map<string, Uint8Array>;
-  /** While true, every request fails as if Mojang could not be reached. */
   down: boolean;
-  /** How long, in milliseconds, each answer takes. */
   latencyMs: number;
-  /** Every request, as `profile <uuid>` or `texture <address>`. */
   readonly calls: string[];
   readonly service: Mojang["Service"];
 }
 
-/** Answers after the fake's latency, if it has any. */
 const after =
   (fake: FakeMojang) =>
   <A, E>(answer: Effect.Effect<A, E>): Effect.Effect<A, E> =>
     fake.latencyMs === 0 ? answer : Effect.delay(answer, Duration.millis(fake.latencyMs));
 
-/** A stand-in for Mojang that answers from what a test gives it, and never reaches the network. */
 export function fakeMojang(): FakeMojang {
   const fake: FakeMojang = {
     profiles: new Map(),
@@ -658,7 +542,6 @@ export function fakeMojang(): FakeMojang {
   return fake;
 }
 
-/** One chunk of a PNG file: its length, type, data and checksum. */
 function pngChunk(type: string, data: Uint8Array): Uint8Array {
   const typed = new Uint8Array([...new TextEncoder().encode(type), ...data]);
   const chunk = new Uint8Array(12 + data.length);
@@ -669,10 +552,8 @@ function pngChunk(type: string, data: Uint8Array): Uint8Array {
   return chunk;
 }
 
-/** A colour as red, green, blue and alpha. */
 export type Rgba = readonly [number, number, number, number];
 
-/** A real PNG of `width` by `height` pixels, from their colours as red, green, blue and alpha, row by row. */
 export function encodePng(width: number, height: number, pixels: Uint8Array) {
   const stride = width * 4;
   const rows = new Uint8Array(height * (1 + stride));
@@ -683,7 +564,7 @@ export function encodePng(width: number, height: number, pixels: Uint8Array) {
   const view = new DataView(header.buffer);
   view.setUint32(0, width);
   view.setUint32(4, height);
-  header.set([8, 6, 0, 0, 0], 8); // 8 bits a channel, red, green, blue and alpha
+  header.set([8, 6, 0, 0, 0], 8);
   return new Uint8Array([
     0x89,
     0x50,
@@ -699,7 +580,6 @@ export function encodePng(width: number, height: number, pixels: Uint8Array) {
   ]);
 }
 
-/** A picture of `width` by `height` pixels in one colour, as a real PNG. */
 export function plainPng(width: number, height: number, colour: Rgba) {
   const pixels = new Uint8Array(width * height * 4);
   for (let at = 0; at < pixels.length; at += 4) {
@@ -708,10 +588,6 @@ export function plainPng(width: number, height: number, colour: Rgba) {
   return encodePng(width, height, pixels);
 }
 
-/**
- * A 64 by 64 skin sheet as a real PNG: the parts of a character, laid out as
- * Minecraft lays them out, in plain colours, with a face.
- */
 export function skinPng(colours: {
   readonly skin: Rgba;
   readonly hair: Rgba;
@@ -726,30 +602,26 @@ export function skinPng(colours: {
       }
     }
   };
-  fill(0, 0, 32, 16, colours.skin); // the head
-  fill(8, 0, 16, 8, colours.hair); // its top
+  fill(0, 0, 32, 16, colours.skin);
+  fill(8, 0, 16, 8, colours.hair);
   for (const x of [0, 8, 16, 24]) {
-    fill(x, 8, x + 8, 10, colours.hair); // a fringe all round
+    fill(x, 8, x + 8, 10, colours.hair);
   }
-  fill(24, 10, 32, 16, colours.hair); // the back of the head
-  fill(9, 12, 11, 13, [255, 255, 255, 255]); // the eyes, on the face
+  fill(24, 10, 32, 16, colours.hair);
+  fill(9, 12, 11, 13, [255, 255, 255, 255]);
   fill(13, 12, 15, 13, [255, 255, 255, 255]);
   fill(10, 12, 11, 13, [40, 40, 60, 255]);
   fill(13, 12, 14, 13, [40, 40, 60, 255]);
-  fill(16, 16, 40, 32, colours.shirt); // the body
-  fill(40, 16, 56, 32, colours.shirt); // the right arm
-  fill(32, 48, 48, 64, colours.shirt); // the left arm
-  fill(44, 28, 48, 32, colours.skin); // the hands
+  fill(16, 16, 40, 32, colours.shirt);
+  fill(40, 16, 56, 32, colours.shirt);
+  fill(32, 48, 48, 64, colours.shirt);
+  fill(44, 28, 48, 32, colours.skin);
   fill(36, 60, 40, 64, colours.skin);
-  fill(0, 16, 16, 32, colours.legs); // the right leg
-  fill(16, 48, 32, 64, colours.legs); // the left leg
+  fill(0, 16, 16, 32, colours.legs);
+  fill(16, 48, 32, 64, colours.legs);
   return encodePng(64, 64, pixels);
 }
 
-/**
- * A body as a game's page sends it to `path`: a batch of commands (`/v1/game/play/<game>`) says the
- * rules the page plays by, Leaf's own, unless it says some itself, as the kit's page does (`play.ts`).
- */
 export function asPage(path: string, body: unknown): unknown {
   const name = /^\/v1\/game\/play\/([a-z]+)$/.exec(path)?.[1];
   const id = name === undefined ? undefined : gameId(name);

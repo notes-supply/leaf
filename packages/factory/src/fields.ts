@@ -3,6 +3,7 @@
  * checked, and the pieces and legs of a run read off it and written back onto it by name.
  */
 import { isDir } from "./build.ts";
+import { fromBase64, toBase64 } from "./bytes.ts";
 import { isStart } from "./clearing.ts";
 import type { ActOf } from "./commands.ts";
 import { isPlotId, SIDE_MOST, XY_MOST } from "./land.ts";
@@ -34,8 +35,82 @@ export const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 export const whole = (v: unknown, most: number): v is number =>
   typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= most;
-/** The most tiles a command may name, and one past the highest tile: every tile of the largest land (`SIDE_MOST`). */
+/** One past the highest tile a command may name: every tile of the largest land (`SIDE_MOST`). */
 export const TILES = SIDE_MOST * SIDE_MOST;
+/**
+ * The most tiles a command may name, all of a 256 by 256 land, past any yard's: on the wire a run or
+ * a bitmap names many tiles in a few bytes (`tilesOnWire`), and Leaf reads no more than these.
+ */
+export const NAMED_MOST = 1 << 16;
+
+/** Tiles in their order as runs: a tile, then minus how many follow it one past another. */
+function runsOf(tiles: readonly number[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < tiles.length;) {
+    const first = tiles[i] ?? 0;
+    let more = 0;
+    while (tiles[i + more + 1] === first + more + 1) more++;
+    out.push(first);
+    if (more > 0) out.push(-more);
+    i += more + 1;
+  }
+  return out;
+}
+
+/** Rising tiles as `<first>:<base64>`: tile `first + k` is named where bit k is set, each byte's lowest bit first. */
+function bitsOf(tiles: readonly number[]): string {
+  const first = tiles[0] ?? 0;
+  const bits = new Uint8Array(Math.ceil(((tiles.at(-1) ?? first) - first + 1) / 8));
+  for (const t of tiles) bits[(t - first) >> 3] = (bits[(t - first) >> 3] ?? 0) | (1 << ((t - first) & 7));
+  return `${first}:${toBase64(bits)}`;
+}
+
+const rising = (tiles: readonly number[]): boolean => tiles.every((t, i) => i === 0 || t > (tiles[i - 1] ?? t));
+
+/**
+ * Tiles as the wire has them, read back in the same order (`tilesOffWire`): rising ones, as a marked
+ * area's are, as a bitmap where that is shorter, else as runs. A whole yard's Remove then fits the body
+ * Leaf reads (16 KiB), as one number a tile does not for a yard of a few thousand pieces.
+ */
+export function tilesOnWire(tiles: readonly number[]): number[] | string {
+  const runs = runsOf(tiles);
+  if (tiles.length < 2 || !rising(tiles)) return runs;
+  const bits = bitsOf(tiles);
+  return JSON.stringify(bits).length < JSON.stringify(runs).length ? bits : runs;
+}
+
+/** A bitmap of tiles read back (`bitsOf`), rising; null for one that does not read, or names a tile past `TILES` or more than `NAMED_MOST`. */
+function bitsRead(v: string): number[] | null {
+  const [head = "", tail = "", ...rest] = v.split(":");
+  const first = /^\d{1,9}$/.test(head) ? Number(head) : -1;
+  const bits = fromBase64(tail);
+  if (rest.length > 0 || !whole(first, TILES - 1) || bits === null) return null;
+  const out: number[] = [];
+  for (let k = 0; k < bits.length * 8; k++) {
+    if ((((bits[k >> 3] ?? 0) >> (k & 7)) & 1) === 0) continue;
+    if (first + k >= TILES || out.length === NAMED_MOST) return null;
+    out.push(first + k);
+  }
+  return out;
+}
+
+/** Tiles read off the wire (`tilesOnWire`), in their order; a list of tiles alone reads as itself. Null for anything else, or past `NAMED_MOST` tiles. */
+export function tilesOffWire(v: unknown): number[] | null {
+  if (typeof v === "string") return bitsRead(v);
+  if (!Array.isArray(v) || v.length > NAMED_MOST) return null;
+  const out: number[] = [];
+  for (let i = 0; i < v.length; i++) {
+    const t: unknown = v[i];
+    const before: unknown = v[i - 1];
+    if (whole(t, TILES - 1)) out.push(t);
+    else if (whole(-Number(t), NAMED_MOST) && whole(before, TILES - 1) && before - Number(t) < TILES) {
+      const more = -Number(t);
+      if (out.length + more > NAMED_MOST) return null;
+      for (let k = 1; k <= more; k++) out.push(before + k);
+    } else return null;
+  }
+  return out;
+}
 /** A grade off the wire: 1 when it is not said. */
 export const gradeOf = (v: unknown): number | null => (v === undefined ? 1 : whole(v, TOP) && v >= 1 ? v : null);
 
@@ -98,10 +173,7 @@ export function fieldsOf(v: Record<string, unknown>): Fields {
   return {
     spot: whole(v.x, XY_MOST) && whole(v.y, XY_MOST) ? { x: v.x, y: v.y } : null,
     item: v.item === null ? null : (itemNamed(v.item) ?? undefined),
-    tiles:
-      Array.isArray(v.tiles) && v.tiles.length <= TILES && v.tiles.every((t): t is number => whole(t, TILES - 1))
-        ? v.tiles
-        : null,
+    tiles: tilesOffWire(v.tiles),
     slot: whole(v.slot, BLUEPRINTS_MOST - 1) ? v.slot : null,
     raise: v.grade === undefined ? {} : raiseOf(v),
     price: whole(v.price, Number.MAX_SAFE_INTEGER) ? v.price : null,

@@ -6,7 +6,6 @@ import { Schema } from "effect";
 import { rateCard } from "../src/announce/rate-card.ts";
 import { testLeaf } from "./support.ts";
 
-/** The parts of an OpenAPI document these tests read. */
 const OpenApiDocument = Schema.decodeUnknownSync(
   Schema.Struct({
     paths: Schema.Record(Schema.String, Schema.Unknown),
@@ -59,7 +58,6 @@ describe("HTTP", () => {
   });
 
   it("answers a failure nothing expected with the standard error shape", async () => {
-    // A backend that confirms any session as a member's.
     const broken = testLeaf({ now: 0 }, () =>
       Promise.resolve(
         Response.json({
@@ -113,6 +111,9 @@ describe("HTTP", () => {
       "/v1/game/sittings/{id}",
       "/v1/game/skins/{uuid}",
       "/v1/game/tally/{board}/{period}",
+      "/v1/game/world",
+      "/v1/game/world/claim",
+      "/v1/game/world/yard/{site}",
       "/v1/me",
       "/v1/me/events",
       "/v1/me/events/stream",

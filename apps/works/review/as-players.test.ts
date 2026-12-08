@@ -10,7 +10,7 @@ import { type Asked, framesNotAsPlayers, notAsPlayers, type PlayerFacts, stateOf
 
 const SCREEN = { w: 2560, h: 1440, dpr: 1 } as const;
 const ASKED: Asked = { screen: SCREEN };
-/** A page as a player's: focused, awake, WebGL on a hardware card, full resolution, the window asked, built by the image's build, its workers answering. */
+/** A page as a player's: focused, awake, WebGL on a hardware card, full resolution, the window asked, built by the image's build. */
 const PLAYERS: PlayerFacts = {
   focus: true,
   resting: false,
@@ -18,7 +18,6 @@ const PLAYERS: PlayerFacts = {
   resolution: { lowered: false, scale: 8, z: 8, below: null },
   screen: SCREEN,
   guard: true,
-  workers: { live: 4, answered: true },
 };
 
 describe("a page measured", () => {
@@ -35,9 +34,6 @@ describe("a page measured", () => {
       [{ resolution: { lowered: true, scale: 4, z: 8, below: "lowered" } }, "resolution is lowered"],
       [{ screen: { w: 1920, h: 1080, dpr: 1 } }, "1920x1080@1, not the 2560x1440@1"],
       [{ guard: false }, "not built by the image's build"],
-      [{ workers: { live: 0, answered: false } }, "land.worker.js"],
-      [{ workers: { live: 4, answered: false } }, "did not answer"],
-      [{ workers: null }, "no country"],
     ];
     for (const [change, says] of cases) {
       const wrong = notAsPlayers({ ...PLAYERS, ...change }, ASKED);
@@ -45,15 +41,7 @@ describe("a page measured", () => {
       expect(wrong[0]).toContain(says);
     }
     // Together, each said.
-    expect(notAsPlayers({ ...PLAYERS, guard: false, workers: { live: 0, answered: false } }, ASKED)).toHaveLength(2);
-  });
-
-  test("a scene asking for a page with no land workers has it, and is refused one that has some", () => {
-    const none = { ...PLAYERS, workers: { live: 0, answered: false } };
-    expect(notAsPlayers(none, { ...ASKED, workers: false })).toEqual([]);
-    expect(notAsPlayers(PLAYERS, { ...ASKED, workers: false })).toEqual([
-      "it has 4 land workers, where none were asked for",
-    ]);
+    expect(notAsPlayers({ ...PLAYERS, guard: false, focus: false }, ASKED)).toHaveLength(2);
   });
 
   test("a scene asking for a resting page or a lowered picture has it", () => {
@@ -79,7 +67,7 @@ describe("a page measured", () => {
 
   test("its state is said in words, as every table of its frames says it", () => {
     expect(stateOf(PLAYERS)).toBe(
-      "focused, awake, WebGL on NVIDIA GeForce RTX 5090, the picture at the screen's resolution, 2560x1440@1, built by the image's build, 4 land workers, answering",
+      "focused, awake, WebGL on NVIDIA GeForce RTX 5090, the picture at the screen's resolution, 2560x1440@1, built by the image's build",
     );
   });
 

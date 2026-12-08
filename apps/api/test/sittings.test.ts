@@ -22,14 +22,12 @@ import { asPage, fakeBackend, fakeMojang, type Fakes, MINUTE, sessionOf, steadyD
 const alice = playerId("10000000-0000-0000-0000-000000000001");
 const bob = playerId("10000000-0000-0000-0000-000000000002");
 const carol = playerId("10000000-0000-0000-0000-000000000003");
-/** Wednesday 25 November 2026, 12:00 UTC. */
 const T0 = Date.UTC(2026, 10, 25, 12);
 const ORIGIN = "https://leaf.seqwawa.com";
 const SESSIONS: Record<PlayerId, string> = { [alice]: "alice-token", [bob]: "bob-token", [carol]: "carol-token" };
 const sessions = fakeBackend({
   "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")),
   "bob-token": () => Response.json(sessionOf(bob, "Bob", "RECRUIT")),
-  // Not in the guild: a guest, who sits at tables all the same.
   "carol-token": () => Response.json(sessionOf(carol, "Carol", null)),
 });
 
@@ -57,7 +55,6 @@ interface Answered {
   readonly body: unknown;
 }
 
-/** A request as the game's page sends it: the website's cookie, from Leaf's own page. */
 async function call(method: string, path: string, body: unknown, who: PlayerId, on = app): Promise<Answered> {
   const response = await on.request(path, {
     method,
@@ -75,9 +72,7 @@ const list = (who: PlayerId) => call("GET", "/v1/game/sittings", undefined, who)
 const record = (who: PlayerId) => call("GET", "/v1/game/sittings/record", undefined, who);
 const sweep = (on = services) => on.run(Sittings.use((sittings) => sittings.sweep));
 
-/** The id of a sitting answered. */
 const idOf = (answer: Answered): string => Schema.decodeUnknownSync(SittingShown)(answer.body).id;
-/** Opens a sitting as `who`, and gives its id. */
 async function opened(who: PlayerId = alice, on = app): Promise<string> {
   const answer = await open(who, on);
   expect(answer.status).toBe(200);
@@ -85,7 +80,6 @@ async function opened(who: PlayerId = alice, on = app): Promise<string> {
 }
 
 const Row = Schema.Struct({ state: Schema.String, rev: Schema.Int, stage: Schema.String });
-/** A sitting as stored: its text, `rev` and stage, and the sitting the text is. */
 async function stored(
   id: string,
   on = services,
@@ -98,9 +92,7 @@ async function stored(
 }
 const rowsOf = <A>(statement: (sql: SqlClient.SqlClient) => Effect.Effect<ReadonlyArray<A>, unknown>, on = services) =>
   on.query(statement);
-/** A sitting's whole row. */
 const rowOf = (id: string) => rowsOf((sql) => sql`SELECT * FROM raid_sittings WHERE id = ${id}`);
-/** Stores a sitting's text again as `change` leaves it. */
 async function rewrite(id: string, change: (raw: Record<string, unknown>) => void) {
   const raw: Record<string, unknown> = JSON.parse((await stored(id)).text);
   change(raw);
@@ -114,7 +106,6 @@ const sittingCoins = (on = services) =>
     on,
   );
 
-/** The driver's way to Leaf, in memory: the clock is the test's own, moved on to each deadline. */
 const inMemory = (moved: (at: number) => Promise<void> = async () => {}): Reach => ({
   get: async (path, session) => (await app.request(path, { headers: { Cookie: `seq_session=${session}` } })).json(),
   post: async (path, body, session) =>
@@ -126,7 +117,6 @@ const inMemory = (moved: (at: number) => Promise<void> = async () => {}): Reach 
       })
     ).json(),
   to: async (at) => {
-    // A second at least, so that the pages' allowances fill up again between deadlines.
     clock.now = Math.max(clock.now + 1000, at);
     await moved(at);
   },
@@ -154,7 +144,6 @@ describe("Sittings through the routes", () => {
     });
     expect((await list(alice)).body).toMatchObject({ yours: id });
 
-    // Bob sits, and again; he may not start it; he gets up and sits again.
     const sat = await act(id, bob, [{ id: "b-1", do: "sit" }]);
     expect(sat.body).toMatchObject({ rev: 1, results: [{ id: "b-1", notes: [] }], state: { stage: { at: "open" } } });
     expect(
@@ -177,7 +166,6 @@ describe("Sittings through the routes", () => {
       state: { stage: { sat: [{ id: alice }] } },
     });
     await act(id, bob, [{ id: "b-5", do: "sit" }]);
-    // Two sat: it starts by itself a minute after the second sat down, unless it is started before.
     const starts = new Date(T0 + CLOCK.countdown).toISOString();
     expect((await list(carol)).body).toMatchObject({ open: [{ id, sat: 2, closes: starts, starts }] });
     expect(await seats()).toEqual([
@@ -185,7 +173,6 @@ describe("Sittings through the routes", () => {
       { player: bob, sitting: id },
     ]);
 
-    // Alice starts it: the regulars take the six seats left, and the first carousel is open.
     const started = await act(id, alice, [{ id: "a-1", do: "start" }]);
     expect(started.body).toMatchObject({
       rev: 4,
@@ -193,7 +180,6 @@ describe("Sittings through the routes", () => {
       state: { stage: { at: "carousel", until: T0 + CLOCK.together }, you: 0 },
     });
     expect((await list(carol)).body).toMatchObject({ open: [] });
-    // Somebody not seated is shown it all the same, with no seat or run of their own.
     const watched = await look(id, carol);
     expect(watched.body).toMatchObject({ rev: 4, state: { you: null, run: null } });
     expect(
@@ -205,14 +191,12 @@ describe("Sittings through the routes", () => {
     const id = await opened();
     await act(id, carol, [{ id: "c-1", do: "sit" }]);
     await act(id, alice, [{ id: "a-1", do: "start" }]);
-    // Both get up: with no member left in, the regulars play straight to the end.
     await act(id, carol, [{ id: "c-2", do: "leave" }]);
     await act(id, alice, [{ id: "a-2", do: "leave" }]);
     const logged = await rowsOf(
       (sql) =>
         sql`SELECT player_id AS player, game, kind, data FROM activity WHERE kind LIKE 'raid_table_%' ORDER BY id`,
     );
-    // The rooms the regulars fought to the end, the most of any seat.
     const { sitting } = await stored(id);
     const rooms = Math.max(...sitting.seats.map((seat) => seat.run.record.length));
     expect(rooms).toBeGreaterThan(0);
@@ -247,11 +231,9 @@ describe("Sittings through the routes", () => {
     expect((await look(id, alice, 0)).body).toMatchObject({ rev: 1, state: { stage: { at: "open" } } });
     expect((await look(id, alice, 1)).body).toMatchObject({ rev: 1, unchanged: true });
     await act(id, alice, [{ id: "a-1", do: "start" }]);
-    // The first carousel ends, the regulars taking one by one: the same rev is a sitting that has moved on since.
     clock.now = T0 + CLOCK.together + 7 * CLOCK.take;
     expect((await look(id, alice, 2)).body).toMatchObject({ rev: 3, state: { stage: { at: "plan" } } });
     expect((await look(id, alice, 3)).body).toMatchObject({ rev: 3, unchanged: true });
-    // A rev that is not one is no rev.
     expect((await call("GET", `/v1/game/sittings/${id}?rev=x`, undefined, alice)).body).toMatchObject({ rev: 3 });
     expect(await look("nosuchsitting", alice)).toEqual({
       status: 404,
@@ -268,7 +250,6 @@ describe("Sittings through the routes", () => {
     expect((await stored(id)).rev).toBe(1);
     await act(id, alice, [{ id: "a-1", do: "start" }]);
     clock.now = T0 + CLOCK.together + 7 * CLOCK.take;
-    // The figure from the carousel stands in the front row's middle: benched, there is nobody there to bench again.
     const bench = [{ id: "a-2", do: "move", from: { on: "board", at: 3 }, to: { on: "bench", at: 0 } }];
     const moved = await act(id, alice, bench);
     expect(moved.body).toMatchObject({ results: [{ id: "a-2", notes: [{ t: "moved" }] }] });
@@ -317,7 +298,6 @@ describe("One sitting a player", () => {
       { player: alice, sitting: first },
       { player: bob, sitting: second },
     ]);
-    // Whatever the code does, the database keeps one seat a player.
     const twice = services.query(
       (sql) => sql`INSERT INTO raid_sitting_seats (player_id, sitting, since) VALUES (${alice}, ${second}, ${T0})`,
     );
@@ -325,8 +305,6 @@ describe("One sitting a player", () => {
   });
 
   it("holds it with two requests at once: the one written second is refused", async () => {
-    // Carol's sit at Alice's sitting is let through Leaf's check, and then, before it is kept, her
-    // other page opens a sitting of her own.
     let asked = 0;
     let other: Promise<Answered> | undefined;
     await restart({
@@ -371,13 +349,11 @@ describe("One sitting a player", () => {
   it("frees a player once their sitting is over, whether or not anybody has looked at it since", async () => {
     const id = await opened(alice);
     clock.now = T0 + CLOCK.open;
-    // Nobody brought it to the clock: Alice opening another brings it there first.
     expect(await open(alice)).toMatchObject({ status: 200 });
     expect((await stored(id)).stage).toBe("over");
   });
 });
 
-/** Alice alone at a sitting she starts at T0, brought to each moment one way; gives what is stored after each. */
 async function brought(way: "read" | "command" | "sweep", moments: readonly number[]) {
   await restart();
   const id = await opened(alice);
@@ -387,7 +363,6 @@ async function brought(way: "read" | "command" | "sweep", moments: readonly numb
     clock.now = at;
     // oxlint-disable-next-line no-await-in-loop -- one moment after another
     if (way === "read") await look(id, bob);
-    // A command refused is the sitting brought to the moment, and nothing more.
     // oxlint-disable-next-line no-await-in-loop -- one moment after another
     else if (way === "command") expect((await act(id, alice, [{ id: `a-${n + 1}`, do: "start" }])).status).toBe(200);
     // oxlint-disable-next-line no-await-in-loop -- one moment after another
@@ -406,12 +381,10 @@ describe("The clock", () => {
     const read = await brought("read", moments);
     expect(await brought("command", moments)).toEqual(read);
     expect(await brought("sweep", moments)).toEqual(read);
-    // It went somewhere: by the hour Alice was out, and the regulars had played it to its end.
     expect(JSON.parse(String(field(read.at(-1), "text")))).toMatchObject({ stage: { at: "over" } });
   });
 
   it("closes an open sitting nobody starts, and frees its seats", async () => {
-    // Alice alone, with no page hearing Leaf: she is away, and it closes once she has been five minutes.
     const id = await opened(alice);
     clock.now = T0 + CLOCK.alone - 1;
     expect(await sweep()).toBe(0);
@@ -423,7 +396,6 @@ describe("The clock", () => {
     expect((await list(carol)).body).toMatchObject({ open: [] });
     expect((await record(alice)).body).toEqual({ played: 0, won: 0, top_four: 0 });
     expect(await open(bob)).toMatchObject({ status: 200 });
-    // A day after it ended, it is let go of; and a page asking for it is told there is none.
     clock.now = T0 + CLOCK.alone + 24 * 60 * MINUTE + 1;
     await sweep();
     expect(await look(id, alice)).toMatchObject({ status: 404 });
@@ -439,7 +411,6 @@ describe("The clock", () => {
   });
 
   it("leaves a sitting a newer Leaf stored as it is, through the sweep and a read; one of its own version that does not read it shelves", async () => {
-    // Mid-play, as a newer Leaf beside this one in a deploy kept it; and one of this version spoilt.
     const newer = await opened(alice);
     await act(newer, alice, [{ id: "a-0", do: "start" }]);
     const spoilt = await opened(bob);
@@ -464,7 +435,6 @@ describe("The clock", () => {
   });
 });
 
-/** Alice and Bob at a started sitting, the clock moved to each deadline (read by Alice) until it stands at `stage`. */
 async function standingAt(stage: string): Promise<{ id: string; t: Sitting }> {
   const id = await opened(alice);
   await act(id, bob, [{ id: "b-1", do: "sit" }]);
@@ -480,7 +450,6 @@ async function standingAt(stage: string): Promise<{ id: string; t: Sitting }> {
   }
   throw new Error(`The sitting never stood at ${stage}`);
 }
-/** Where a sitting stands as stored, and when it is next due. */
 const due = async (id: string) =>
   (await rowsOf((sql) => sql`SELECT stage, due_at AS dueAt FROM raid_sittings WHERE id = ${id}`))[0];
 
@@ -494,10 +463,8 @@ describe("Early ends, decided by Leaf at their moment", () => {
     expect(await due(id)).toEqual({ stage: "carousel", dueAt: T0 + CLOCK.together });
     clock.now = T0 + 1500;
     const both = await act(id, bob, [{ id: "b-2", do: "pick", offer: 1 }]);
-    // Bob's take ends it for the members: the regulars are let in at that moment, the first to take a moment later.
     expect(both.body).toMatchObject({ state: { stage: { at: "carousel", open: 8, until: T0 + 1500 + CLOCK.take } } });
     expect(await due(id)).toEqual({ stage: "carousel", dueAt: T0 + 1500 + CLOCK.take });
-    // The last regular takes six takes' length after Bob, and the room is laid out a take's length later.
     clock.now = T0 + 1500 + 7 * CLOCK.take;
     expect((await look(id, alice)).body).toMatchObject({
       state: { stage: { at: "plan", until: T0 + 1500 + 7 * CLOCK.take + CLOCK.plan, ready: [] } },
@@ -516,7 +483,6 @@ describe("Early ends, decided by Leaf at their moment", () => {
       results: [{ id: "b-r", notes: [] }],
       state: { stage: { at: "fight", done: [] } },
     });
-    // Locked then: the fights last from that moment as long as the longest of them, and a little more.
     const { sitting } = await stored(id);
     const ticks = Math.max(...sitting.seats.map((seat) => foughtOf(seat.run)?.outcome.ticks ?? 0));
     const until = clock.now + ticks * STEP_MS + CLOCK.after;
@@ -534,7 +500,6 @@ describe("Early ends, decided by Leaf at their moment", () => {
     const both = await act(id, alice, [{ id: "a-w", do: "watched", room: t.room }]);
     expect(both.body).toMatchObject({ state: { stage: { at: "plan", until: clock.now + CLOCK.plan, ready: [] } } });
     expect(await due(id)).toEqual({ stage: "plan", dueAt: clock.now + CLOCK.plan });
-    // Late, after it went on: turned down, and nothing changes.
     const rev = (await stored(id)).rev;
     expect((await act(id, bob, [{ id: "b-w2", do: "watched", room: t.room }])).body).toMatchObject({
       results: [{ id: "b-w2", refused: "no_fight" }],
@@ -562,7 +527,6 @@ describe("Coins and places", () => {
       won: place === 1 ? 1 : 0,
       top_four: place <= 4 ? 1 : 0,
     });
-    // Read again, swept again: nothing more is paid or kept.
     await look(id, alice);
     await sweep();
     expect(await sittingCoins()).toHaveLength(1);
@@ -570,7 +534,6 @@ describe("Coins and places", () => {
   });
 
   it("pays each member seat once within what its member may still earn, a regular nothing, with the sweep and a read racing at every deadline", async () => {
-    // Bob has earned all but 10 of the hour's Coins already.
     await services.run(Coins.use((coins) => coins.open(bob, clock.now)));
     const amount = EARNINGS.hourly - 10;
     await services.query(
@@ -594,7 +557,6 @@ describe("Coins and places", () => {
       { player: alice, amount: aliceOwed, key: `sitting:${id}:seat:0` },
       { player: bob, amount: 10, key: `sitting:${id}:seat:1` },
     ]);
-    // Places: one each, as the rules placed them, and counted on each one's record.
     const places = await rowsOf(
       (sql) => sql`SELECT player_id AS player, place, seats FROM raid_sitting_places ORDER BY player_id`,
     );
@@ -608,9 +570,7 @@ describe("Coins and places", () => {
 
   it("pays nothing twice when another Leaf brings the sitting on while a command is being done", async () => {
     const path = join(tmpdir(), `leaf-sittings-${crypto.randomUUID()}.db`);
-    // Leaf B's sweep, run once Leaf A's job has read the sitting and before it keeps what it did.
     let between: (() => Promise<unknown>) | null = null;
-    // How often Leaf A asked whether the command was done before: as it came, and in each go at the job.
     let asked = 0;
     try {
       await restart(
@@ -637,19 +597,16 @@ describe("Coins and places", () => {
       await act(id, alice, [{ id: "a-0", do: "start" }]);
       let races = 0;
       const racing = inMemory(async (at) => {
-        // At the deadline that has Alice owed Coins, Leaf B sweeps while Leaf A does her command.
         const { sitting } = await stored(id);
         if (races > 0 || advance(sitting, at).owed.length === 0) return;
         races++;
         between = () => sweep(other);
-        // Started, or over by then: refused either way, so it only brings the sitting to the clock.
         const raced = await act(id, alice, [{ id: "a-race", do: "start" }]);
         expect(JSON.stringify(field(raced.body, "results"))).toMatch(/"refused":"(not_open|table_over)"/);
         expect(between).toBeNull();
       });
       await playThrough(racing, id, seated(alice));
       expect(races).toBe(1);
-      // Leaf B wrote it first: Leaf A's go at it was not kept, and it did the job again from what was stored.
       expect(asked).toBe(3);
       expect(await sittingCoins()).toHaveLength(1);
       await other.dispose();
@@ -659,7 +616,6 @@ describe("Coins and places", () => {
   });
 });
 
-/** `n` commands holding the stall, their ids counted from `from`. */
 const holds = (from: number, n: number) =>
   Array.from({ length: n }, (_, i) => ({ id: `h-${from + i}`, do: "hold", on: true }));
 
@@ -689,7 +645,6 @@ describe("Limits", () => {
   });
 
   it("opens only one of two sittings opened at once when one more may be going", async () => {
-    // Each opening waits, as it names its opener, until the other has come that far too.
     const waiting: (() => void)[] = [];
     const meet = Effect.promise(
       () =>
@@ -700,7 +655,6 @@ describe("Limits", () => {
     );
     const mojang = fakeMojang().service;
     await restart({ mojang: { ...mojang, profile: () => Effect.as(meet, Option.none()) } });
-    // Players Leaf knows are named by Mojang.
     for (const [n, player] of [alice, bob].entries()) {
       // oxlint-disable-next-line no-await-in-loop -- one after another
       await services.query(
@@ -728,9 +682,7 @@ describe("Limits", () => {
 
   it("counts commands at a sitting against the player's allowance for every game", async () => {
     const id = await opened(alice);
-    // Opening it was one command: 39 more are let through at once.
     expect((await act(id, alice, holds(0, 39))).status).toBe(200);
-    // The play service's own allowance is the same one.
     const raid = await call(
       "POST",
       "/v1/game/play/raid",
@@ -739,12 +691,10 @@ describe("Limits", () => {
     );
     expect(raid).toMatchObject({ status: 429, body: { code: "slow_down" } });
     expect(await act(id, alice, holds(39, 1))).toMatchObject({ status: 429 });
-    // Sent again, what was done before takes nothing of it.
     expect((await act(id, alice, holds(0, 39))).status).toBe(200);
   });
 });
 
-/** A field of a JSON object, or undefined when the value is not an object or lacks it. */
 function field(value: unknown, key: string): unknown {
   return typeof value === "object" && value !== null ? Object.getOwnPropertyDescriptor(value, key)?.value : undefined;
 }

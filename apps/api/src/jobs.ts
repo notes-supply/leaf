@@ -18,13 +18,8 @@ import { Play } from "./play/service.ts";
 import { Sittings } from "./sittings/service.ts";
 import type { SyncMode, SyncResult } from "./sync/windowed.ts";
 
-/** The minute of each hour whose run re-reads the last week instead of the last few minutes. */
 const DEEP_SYNC_MINUTE = 17;
 
-/**
- * Runs one of the scheduled jobs, `job` in the metrics, and counts the run (`jobRun`); logs a failure
- * and carries on, so one job failing never stops the others or its own next run.
- */
 const step = <R>(job: string, what: string, effect: Effect.Effect<JobRun, unknown, R>) =>
   effect.pipe(
     Effect.flatMap((run) => jobRun(job, run)),
@@ -35,12 +30,10 @@ const step = <R>(job: string, what: string, effect: Effect.Effect<JobRun, unknow
     ),
   );
 
-/** A deep sync at minute 17 of each hour, a recent one every other minute. */
 export function scheduledMode(now: number): SyncMode {
   return new Date(now).getUTCMinutes() === DEEP_SYNC_MINUTE ? "deep" : "recent";
 }
 
-/** One scheduled run of a feed's sync, in the mode the minute calls for. Logs what it did, or why it failed. */
 export const scheduledSync = <E, R>(
   feed: "credit" | "achievement",
   run: (mode: SyncMode) => Effect.Effect<SyncResult | undefined, E, R>,
@@ -60,10 +53,8 @@ export const scheduledSync = <E, R>(
     );
   });
 
-/** Snapshots the database every six hours. A run is one that took one; it last succeeded when the newest was taken. */
 const snapshots = Effect.gen(function* () {
   const { backupDirectory } = yield* AppConfig;
-  // Unreadable, the directory is said so by the first run.
   const newest = (yield* Effect.orElseSucceed(snapshotsIn(backupDirectory), () => [])).at(-1);
   if (newest !== undefined) yield* jobSucceededAt("snapshot", newest.takenAt);
   return step(
@@ -78,21 +69,12 @@ const snapshots = Effect.gen(function* () {
   );
 });
 
-/**
- * Copies the newest snapshot off the server (`Offsite`), each minute, on one fiber. A failed attempt
- * (the snapshots unreadable, the bucket not taking one, or the record of it not kept) is logged
- * with why and when a copy last succeeded, and counted; the whole attempt is made again after
- * `RETRY`, and the minutes wait meanwhile, so no two copies ever run at once. As Leaf starts, the
- * copy last succeeded when the snapshot copied last was taken.
- */
 export const OffsiteCopies = Layer.effectDiscard(
   Effect.gen(function* () {
     const { backupDirectory } = yield* AppConfig;
-    // Unreadable, the record is said so by the first attempt.
     const copied = yield* Effect.orElseSucceed(copiedLast(backupDirectory), () => Option.none());
     if (Option.isSome(copied)) yield* jobSucceededAt("snapshot_offsite", copied.value.takenAt);
     const lastSuccess = yield* Ref.make(Option.map(copied, (snapshot) => snapshot.takenAt));
-    // The snapshot the bucket last took, so that one whose record failed is only recorded next time.
     const taken = yield* Ref.make(Option.none<string>());
     const failed = (error: CopyFailed) =>
       Effect.gen(function* () {
@@ -129,7 +111,6 @@ export const OffsiteCopies = Layer.effectDiscard(
                     yield* Effect.logInfo("snapshot_copied_offsite").pipe(Effect.annotateLogs({ name: snapshot.name }));
                     return "done" as const;
                   }
-                  // Copied before: Leaf that could not read its record as it started says now when.
                   if (Option.isNone(yield* Ref.get(lastSuccess))) {
                     yield* jobSucceededAt("snapshot_offsite", snapshot.takenAt);
                     yield* Ref.set(lastSuccess, Option.some(snapshot.takenAt));
@@ -144,10 +125,6 @@ export const OffsiteCopies = Layer.effectDiscard(
   }),
 );
 
-/**
- * Closes the visits gone silent, so that what is kept of sessions and players is as of the minute,
- * and removes some of what has been kept 180 days (`Visits.removeOld`).
- */
 const silentVisits = step(
   "silent_visits",
   "Closing silent visits",
@@ -160,11 +137,6 @@ const silentVisits = step(
   }),
 );
 
-/**
- * Puts a tend in the line of the games' states that go on by themselves, where no page has kept them
- * up for a while (a yard whose owner is away), and waits for none of them; then brings each of the
- * raid's sittings due by now to the clock (`Sittings.sweep`), so that one nobody looks at goes on.
- */
 const tending = step(
   "tend_sweep",
   "Tending the games' states",
@@ -176,19 +148,13 @@ const tending = step(
   }),
 );
 
-/** Gives the Leaf role in the guild's Discord, or takes it away, where Discord is not yet as players chose. */
 const leafRoles = step(
   "leaf_role",
   "Catching the Leaf role up",
   LeafRole.use((role) => role.catchUp),
 );
 
-/**
- * How often the open sittings are minded by who is at them (`Sittings.mind`): well within the time a
- * starter may be away (`CLOCK.away`), so that a table is handed on about when it is due to be.
- */
 const MIND_EVERY = "5 seconds";
-/** Minds the open sittings: one whose starter is away is handed on, or closed with nobody else at it. */
 const minding = Sittings.use((sittings) => sittings.mind).pipe(
   Effect.flatMap((n) =>
     n > 0 ? Effect.annotateLogs(Effect.logInfo("sittings_minded"), { sittings: n }) : Effect.void,
@@ -198,23 +164,11 @@ const minding = Sittings.use((sittings) => sittings.mind).pipe(
   ),
 );
 
-/** Works out again where each state stands whose standing was not worked out from it as stored. */
 const restanding = step("restand", "Working out where states stand", restandAll);
 
-/**
- * Runs a job at the start of every minute on its own fiber, so a slow run of one never holds up
- * another: the first at once, or once `after` has passed.
- */
 const everyMinute = <R>(job: Effect.Effect<void, never, R>, after: Duration.Input = 0) =>
   Effect.sleep(after).pipe(Effect.andThen(job.pipe(Effect.repeat(Schedule.cron("* * * * *")))), Effect.forkScoped);
 
-/**
- * What Leaf does every minute, for as long as it runs: the two feed syncs,
- * snapshots and offsite copies, closing silent visits, the Leaf role, and from its second minute tending the
- * games' states and working out again where they stand, each on its own; and from then on, every
- * `MIND_EVERY`, minding the open sittings. An offsite copy can take minutes; the syncs, the deep sync at minute 17, and snapshots carry
- * on meanwhile.
- */
 export const EveryMinute = Layer.merge(
   Layer.effectDiscard(
     Effect.gen(function* () {
@@ -223,18 +177,14 @@ export const EveryMinute = Layer.merge(
       yield* everyMinute(yield* snapshots);
       yield* everyMinute(silentVisits);
       yield* everyMinute(leafRoles);
-      // A minute after Leaf starts: one starting beside one stopping, as in a deploy, does not tend against it.
       yield* everyMinute(tending, "1 minute");
-      // As late, for the same reason, and so that pages at a table have come back to this Leaf first.
       yield* Effect.sleep("1 minute").pipe(
         Effect.andThen(minding.pipe(Effect.repeat(Schedule.spaced(MIND_EVERY)))),
         Effect.forkScoped,
       );
-      // As late: until then the one stopping finds its standings as it left them, and what it writes keeps when each was reached.
       yield* everyMinute(restanding, "1 minute");
     }),
   ),
-  // Offsite copies while a bucket is set.
   Layer.unwrap(
     AppConfig.useSync(({ offsite }) =>
       offsite === undefined ? Layer.empty : OffsiteCopies.pipe(Layer.provide(Offsite.bucket(offsite))),
@@ -242,10 +192,6 @@ export const EveryMinute = Layer.merge(
   ),
 );
 
-/**
- * Brings the rate card in Discord up to the rules this Leaf runs with. Rules
- * change only with a deploy, so once at start is enough.
- */
 const rateCardUpdate = Effect.gen(function* () {
   const { ratesWebhook } = yield* AppConfig;
   if (ratesWebhook === undefined) {
@@ -257,10 +203,6 @@ const rateCardUpdate = Effect.gen(function* () {
   return "done";
 });
 
-/**
- * Pays at start the levels reached and not paid for (`payMissedLevels`: those reached before levels
- * paid Leaf, or with new level rules, or by an entry that did not pay them), and says what runs.
- */
 export const Startup = Layer.effectDiscard(
   Effect.gen(function* () {
     const config = yield* AppConfig;

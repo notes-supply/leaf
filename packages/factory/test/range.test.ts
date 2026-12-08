@@ -223,7 +223,9 @@ describe("a card's Upgrade: the grade command for one piece, one grade up", () =
   test("on the wire: the grade only when it is said, and every Upgrade with the price the player was shown", () => {
     const area: F.Act = { do: "upgrade", tiles: [4, 5], price: 6 };
     const one: F.Act = { do: "upgrade", tiles: [4], raise: { kind: F.BELT, from: 1, grade: 2 }, price: 2 };
-    expect(F.writeAct(area)).toEqual({ do: "upgrade", tiles: [4, 5], price: 6 });
+    // Tiles one past another go as a run (`tilesOnWire`): 4, and one more.
+    expect(F.writeAct(area)).toEqual({ do: "upgrade", tiles: [4, -1], price: 6 });
+    expect(F.readCommand({ tick: 0, ...F.writeAct(area) })).toMatchObject(area);
     expect(F.writeAct(one)).toEqual({ do: "upgrade", tiles: [4], grade: 2, kind: "belt", from: 1, price: 2 });
     expect(F.readCommand({ tick: 0, ...F.writeAct(one) })).toMatchObject(one);
     expect(F.readCommand({ tick: 0, do: "upgrade", tiles: [4], grade: 0, kind: "belt", from: 1, price: 2 })).toBeNull();

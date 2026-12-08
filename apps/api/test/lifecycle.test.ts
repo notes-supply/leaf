@@ -35,7 +35,6 @@ describe("a player's connection", () => {
       unlinked<string>({ state: "grace", grace: { since: 50 }, handoff: false }, "a", false, 100, true),
     ).toBeNull();
     expect(unlinked(NO_LINK, "a", false, 100, true)).toBeNull();
-    // Closed by its page itself: the player may be going to another of their pages.
     expect(unlinked(open, "a", false, 100, true)).toEqual({ state: "grace", grace: { since: 100 }, handoff: true });
   });
 
@@ -44,9 +43,7 @@ describe("a player's connection", () => {
     const first = unlinked(open, "a", false, 100, true);
     if (first?.state !== "grace") throw new Error("no grace");
     expect(graceRunsOut(first, first.grace)).toBe(true);
-    // An opening that hands the player over and never opens keeps them in the same period.
     expect(graceRunsOut(handedOver(first), first.grace)).toBe(true);
-    // Back, and dropped again at the same moment: a period of its own, which the first does not end.
     const again = unlinked(linked(first, "b").link, "b", false, 100, false);
     if (again?.state !== "grace") throw new Error("no grace");
     expect([graceRunsOut(again, first.grace), graceRunsOut(again, again.grace)]).toEqual([false, true]);
@@ -74,14 +71,12 @@ describe("going from one of a player's pages to another", () => {
   });
 });
 
-/** Live's stop after these, in order, from `from`. */
 const after = (from: Stop, ...events: ("farewell" | "handed over")[]) => events.reduce(stopped, from);
 
 describe("Live's stop", () => {
   it("goes from running to handing every open visit over to handed over, and never back", () => {
     expect(after("running", "farewell")).toBe("handing over");
     expect(after("running", "farewell", "handed over")).toBe("handed over");
-    // Out of order, or again: nothing changes.
     expect(after("running", "handed over")).toBe("running");
     expect(after("running", "farewell", "farewell")).toBe("handing over");
     expect(after("running", "farewell", "handed over", "farewell")).toBe("handed over");

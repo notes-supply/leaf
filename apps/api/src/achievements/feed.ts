@@ -5,10 +5,8 @@ import type { HttpClient } from "effect/http";
 import { type FeedConfig, type FeedError, readFeedWindow } from "../feeds.ts";
 import { IsoTime, MinecraftUuid } from "../wire.ts";
 
-/** Text that is left out, null, or a non-empty string. */
 const OptionalText = Schema.optionalKey(Schema.NullOr(Schema.NonEmptyString));
 
-/** One milestone a player reached, as Sierra's `/internal/v1/achievements/awards` lists it. */
 const Award = Schema.Struct({
   award_id: Schema.NonEmptyString,
   player_uuid: MinecraftUuid,
@@ -22,10 +20,7 @@ const Award = Schema.Struct({
 
 const AwardFeed = Schema.Struct({ awards: Schema.Array(Award) });
 
-/**
- * The achievement milestones players reached during [from, to). Anything
- * unexpected fails the whole read, so a malformed feed is never partly paid out.
- */
+// Anything unexpected fails the whole read, so a malformed feed is never partly paid out.
 export const readAwards = (
   config: FeedConfig,
   from: number,

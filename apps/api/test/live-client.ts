@@ -1,8 +1,3 @@
-/**
- * A live connection as tests, the local play server's walkers and the load test use it: Bun's
- * WebSocket, sending a session as the cookie (with an `Origin`, as a browser would) or as a Bearer
- * header, and keeping everything Leaf sends for the caller to wait on.
- */
 import {
   decodeSnapshot,
   encodeMove,
@@ -21,15 +16,12 @@ export interface Opening {
   readonly cookie?: string;
   readonly bearer?: string;
   readonly origin?: string;
-  /** What the page says it is on, as `&device=` in the address. */
   readonly device?: string;
-  /** The version of the wire the page speaks, if not the newest: a page loaded before Leaf spoke it. */
   readonly speaks?: number;
 }
 
 type Of<T extends ToClient["t"]> = Extract<ToClient, { t: T }>;
 
-/** Whether a message from Leaf is of a kind. */
 const isOf =
   <T extends ToClient["t"]>(t: T) =>
   (m: ToClient): m is Of<T> =>
@@ -38,13 +30,9 @@ const isOf =
 export class LiveClient {
   readonly texts: ToClient[] = [];
   readonly snapshots: { at: number; snapshot: Snapshot }[] = [];
-  /** What arrived, in order: each text's `t`, or `snapshot`. */
   readonly arrived: string[] = [];
-  /** How the connection closed, once it has. */
   closed: { code: number; reason: string } | null = null;
-  /** Told each snapshot as it arrives, with when (`performance.now()`). */
   onSnapshot: (snapshot: Snapshot, at: number) => void = () => undefined;
-  /** How much has arrived: binary frames' bytes, and text frames' characters (their bytes, as Leaf's text is ASCII but for names). */
   readonly received = { binary: 0, text: 0 };
   private readonly ws: WebSocket;
   private readonly waiting = new Set<() => void>();
@@ -78,7 +66,6 @@ export class LiveClient {
     });
   }
 
-  /** Opens a connection into a room on Leaf at `origin` (`http://127.0.0.1:4000`), resolving once it is open. */
   static open(origin: string, sent: Opening, room = "town"): Promise<LiveClient> {
     const path =
       sent.speaks === undefined ? livePath(room) : `${LIVE_PATH}?v=${sent.speaks}&room=${encodeURIComponent(room)}`;
@@ -103,17 +90,12 @@ export class LiveClient {
     this.ws.send(frame);
   }
 
-  /** Sends the player's motion, numbering it. Returns its number. */
   move(motion: Motion): number {
     this.seq = (this.seq + 1) & 0xffff;
     this.ws.send(encodeMove(this.seq, motion));
     return this.seq;
   }
 
-  /**
-   * Once Leaf has answered a ping: it has taken everything this connection sent before it, and this
-   * connection has everything Leaf sent it before the answer, so what has not come by then was not sent.
-   */
   async settled(): Promise<void> {
     this.pings += 1;
     const c = this.pings;
@@ -121,12 +103,10 @@ export class LiveClient {
     await this.next("pong", (m) => m.c === c);
   }
 
-  /** The welcome a connection opens with, or the next one. */
   welcome(): Promise<Of<"welcome">> {
     return this.next("welcome");
   }
 
-  /** Moves into a room of another kind on this connection (or is greeted again in this one). */
   join(room = "town"): Promise<Of<"welcome">> {
     this.send({ t: "join", room });
     return this.next("welcome");
@@ -136,12 +116,10 @@ export class LiveClient {
     this.ws.close();
   }
 
-  /** The connection drops, as the network drops it: no closing handshake, which Leaf sees as 1006. */
   drop(): void {
     this.ws.terminate();
   }
 
-  /** The first text of this kind (that passes `which`) not yet taken, waiting for it if need be. */
   next<T extends ToClient["t"]>(t: T, which: (m: Of<T>) => boolean = () => true, ms = WITHIN): Promise<Of<T>> {
     const of = isOf(t);
     return this.until(() => {
@@ -152,7 +130,6 @@ export class LiveClient {
     }, ms);
   }
 
-  /** The first snapshot that passes `which` not yet taken, waiting for it if need be. */
   snapshot(which: (s: Snapshot) => boolean = () => true, ms = WITHIN): Promise<Snapshot> {
     return this.until(() => {
       const i = this.snapshots.findIndex((s) => which(s.snapshot));
@@ -161,7 +138,6 @@ export class LiveClient {
     }, ms);
   }
 
-  /** How the connection closes, waiting for it if need be. */
   ended(ms = WITHIN): Promise<{ code: number; reason: string }> {
     return this.until(() => this.closed ?? undefined, ms);
   }

@@ -4,7 +4,6 @@ import { SqlClient, SqlSchema } from "effect/sql";
 
 import { DiscordId, MinecraftUuid, PlayerUuid } from "../wire.ts";
 
-/** How many ids one query asks about, well under SQLite's limit on bound values. */
 const BATCH = 500;
 
 const AccountRow = Schema.Struct({ account: MinecraftUuid, playerId: PlayerUuid });
@@ -13,40 +12,17 @@ const Ids = Schema.Array(Schema.String);
 const chunks = <T>(items: readonly T[]): T[][] =>
   Array.from({ length: Math.ceil(items.length / BATCH) }, (_, k) => items.slice(k * BATCH, (k + 1) * BATCH));
 
-/**
- * Which player each Minecraft account and Discord account signs in as. A Minecraft account is its
- * own player, the one with the account's UUID for an id, unless `logins` links it to another; every
- * account Leaf hears of from outside (a session, the guild's credits, Sierra's awards, the backend
- * asking about a purchase) comes through here to find its player. A player's name and skin come from
- * the Minecraft account linked to them last, or else from the account with their own id, unless
- * `leaf_ids` says their id is not their account's. A database failure is a defect.
- */
 export class Logins extends Context.Service<
   Logins,
   {
-    /** The player this Minecraft account signs in as. */
     readonly player: (account: MinecraftId) => Effect.Effect<PlayerId>;
-    /** The player each of these accounts signs in as. */
     readonly players: (accounts: readonly MinecraftId[]) => Effect.Effect<ReadonlyMap<MinecraftId, PlayerId>>;
-    /** The Minecraft account each of these players' names and skins come from, for those that have one. */
     readonly minecraftOf: (players: readonly PlayerId[]) => Effect.Effect<ReadonlyMap<PlayerId, MinecraftId>>;
-    /** The player this Discord account signs in as, if it signs in as one. */
     readonly discordPlayer: (discord: DiscordId) => Effect.Effect<Option.Option<PlayerId>>;
-    /** Makes this Discord account sign in as this player, from whichever it signed in as before. */
     readonly linkDiscord: (discord: DiscordId, player: PlayerId, now: number) => Effect.Effect<void>;
-    /** Makes this Minecraft account sign in as this player, from whichever it signed in as before. */
     readonly linkMinecraft: (account: MinecraftId, player: PlayerId, now: number) => Effect.Effect<void>;
-    /**
-     * Marks a player's id as not their Minecraft account's: one Leaf made for a Discord account
-     * (`madeForDiscord`), or one whose account went to another person.
-     */
     readonly notOwnAccount: (player: PlayerId, now: number, madeForDiscord: boolean) => Effect.Effect<void>;
-    /** Whether a Discord account other than this one signs in as the player. */
     readonly claimedByOther: (player: PlayerId, discord: DiscordId) => Effect.Effect<boolean>;
-    /**
-     * Whether the player came with Discord alone: an id Leaf made for a Discord account, with no
-     * Minecraft account linked to them since. Not one whose own account went to someone else.
-     */
     readonly discordOnly: (player: PlayerId) => Effect.Effect<boolean>;
   }
 >()("leaf/Logins") {
@@ -65,7 +41,6 @@ export class Logins extends Context.Service<
       const linkedTo = SqlSchema.findAll({
         Request: Ids,
         Result: AccountRow,
-        // The newest link of each player's: a player linked to a second account shows as that one.
         execute: (players) => sql`
           SELECT player_id AS playerId, external_id AS account FROM logins AS l
           WHERE kind = 'minecraft' AND ${sql.in("player_id", players)}
@@ -124,7 +99,6 @@ export class Logins extends Context.Service<
   );
 }
 
-/** The links that change who signs in as whom. */
 const writes = (
   sql: SqlClient.SqlClient,
 ): Pick<Logins["Service"], "linkDiscord" | "linkMinecraft" | "notOwnAccount" | "claimedByOther" | "discordOnly"> => ({

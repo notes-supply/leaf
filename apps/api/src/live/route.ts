@@ -7,22 +7,9 @@ import { countRequest, since } from "../http/observe.ts";
 import { sessionChecks } from "../http/routes/middleware.ts";
 import { Live } from "./live.ts";
 
-/** An answer in the API's `{ "code", "message" }` shape, for a request that is not let through to a live connection. */
 const answer = (status: number, code: string, message: string) =>
   HttpServerResponse.jsonUnsafe({ code, message }, { status, headers: { "cache-control": "no-store" } });
 
-/**
- * `GET /v1/game/live?v=2&room=<kind>` (`livePath`): a WebSocket into a room, for anyone the game's
- * routes let in, members and guests, with the session as the cookie (from Leaf's own pages only)
- * or a Bearer header. `&device=phone` or `desktop` is what the page is on, for the player's visits;
- * anything else there is taken as nothing said. It is refused, before it is upgraded, as the API refuses: 401
- * `unauthorized`, 403 `bad_origin`, 503 `identity_unavailable`; 400 `unsupported_version`,
- * `unknown_room` or `not_websocket`; 503 `live_full`, or `restarting` while Leaf stops; and 429
- * `slow_down` for a player who opens connections too often. Each refusal is counted, by its code,
- * for Live's log line and its metrics, and logged as `live_refused` with the code and the player when
- * known. The opening is counted as one request (`countRequest`): refused, with its status; let in, as
- * 101 once its socket is open, however long it then stays.
- */
 export const LiveRoute = Layer.unwrap(
   Effect.gen(function* () {
     const checks = yield* sessionChecks;
@@ -31,7 +18,6 @@ export const LiveRoute = Layer.unwrap(
       const began = yield* Clock.clockWith((clock) => clock.monotonicTimeNanos);
       const counted = (status: number) =>
         Effect.flatMap(since(began), (seconds) => countRequest("GET", LIVE_PATH, status, seconds));
-      /** Who asked, once their session is known. */
       let player: string | null = null;
       const refuse = (status: number, code: string, message: string) =>
         Effect.gen(function* () {
@@ -62,8 +48,6 @@ export const LiveRoute = Layer.unwrap(
         if (expectedPlayer !== null && expectedPlayer !== "" && identity.playerId !== expectedPlayer) {
           return yield* refuse(401, "unauthorized", "Your session belongs to another player. Sign in again");
         }
-        // The session is asked about again as the connection goes on: it holds only while the session
-        // does. The backend being out of reach is not taken to mean it has ended.
         const asked = yield* Effect.context<
           HttpServerRequest.HttpServerRequest | HttpServerRequest.ParsedSearchParams
         >();

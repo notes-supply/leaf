@@ -19,6 +19,7 @@ import {
   MILL,
   NONE,
   piecesAt,
+  readCommand,
   reopen,
   SORTER,
   SPLITTER,
@@ -141,9 +142,9 @@ describe("Upgrade belts", () => {
     expect(sent(fake)).toEqual(["upgrade"]);
     const command = fake.leaf.commands[0];
     expect(command).toMatchObject({ do: "upgrade", price: cost });
-    expect(isRecord(command) && Array.isArray(command.tiles) ? command.tiles.toSorted(order) : null).toEqual(
-      tiles.toSorted(order),
-    );
+    // Its tiles as Leaf reads them off the wire.
+    const read = isRecord(command) ? readCommand({ tick: 0, ...command }) : null;
+    expect(read && "tiles" in read ? read.tiles.toSorted(order) : null).toEqual(tiles.toSorted(order));
     expect(undo()).toBe(true);
     expect(gradesAt(BELTS)).toEqual([1, 1, 1, 1, 1]);
     await until(() => fake.leaf.commands.length >= 2);

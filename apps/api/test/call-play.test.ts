@@ -7,28 +7,14 @@ import { Redacted } from "effect";
 import { DISCORD_API } from "../src/config.ts";
 import { asPage, discordOf, fakeBackend, type Fetcher, sessionOf, testLeaf } from "./support.ts";
 
-/**
- * Leaf in a Discord call plays as on the website, signed in by Discord (`/v1/activity/sign-in`): a
- * member is the member their website session would be, with their rank, quests and the guild's news;
- * Leaf's spending works as anywhere, the pulls too.
- */
-
 const alice = playerId("10000000-0000-0000-0000-000000000001");
-/** Wednesday 25 November 2026, 12:00 UTC. */
 const T0 = Date.UTC(2026, 10, 25, 12);
 const CLIENT = "1576258873759760577";
-/** Where Discord serves Leaf in a call, proxying it. */
 const FRAME = `https://${CLIENT}.discordsays.com`;
-/** A Discord account Leaf has no player for: a guest's. */
 const STRANGER = "290000000000000009";
 
-/** The Minecraft accounts the backend was asked about, in order. */
 let standingsAsked: string[];
 
-/**
- * Discord and the backend, standing in. Discord's code `code-<id>` signs its account `<id>` in; the
- * backend says Alice's Minecraft account is a captain's, and any other no member's.
- */
 const standIn =
   (backend: Fetcher): Fetcher =>
   async (url, init) => {
@@ -67,7 +53,6 @@ afterEach(async () => {
 
 const WEBSITE = "seq_session=alice-token";
 
-/** Signs the Discord account `discord` in inside a call: the `Cookie` its session goes with. */
 async function inCall(discord: string): Promise<string> {
   const answer = await app.request("/v1/activity/sign-in", {
     method: "POST",
@@ -78,13 +63,11 @@ async function inCall(discord: string): Promise<string> {
   return answer.headers.getSetCookie()[0]?.split(";")[0] ?? "";
 }
 
-/** Alice, signed in inside a call: her Discord account is her player's, as her website session made it. */
 async function aliceInCall(): Promise<string> {
   expect((await app.request("/v1/game/me", { headers: { Cookie: WEBSITE } })).status).toBe(200);
   return inCall(discordOf(alice));
 }
 
-/** A request with a session (`cookie`), from `origin`: its status and body. */
 async function sent(path: string, cookie: string, origin = FRAME, body?: unknown) {
   clock.now += 1000;
   const response = await app.request(path, {
@@ -96,7 +79,6 @@ async function sent(path: string, cookie: string, origin = FRAME, body?: unknown
   return { status: response.status, body: said };
 }
 
-/** Alice's Leaf: earned in a raid, and what is left. */
 const raided = (amount: number) =>
   leafs.post(
     { kind: "earn", playerId: alice, amount: leaf(amount), source: "raid", idempotencyKey: `raid:${alice}` },
@@ -157,8 +139,6 @@ describe("Leaf in a Discord call", () => {
     });
     expect(await balance()).toBe(15_000);
 
-    // Sent again after a lost answer, the same batch answers as it did (at the same moment, word for
-    // word) and spends nothing more.
     clock.now -= 1000;
     expect(await sent("/v1/game/play/pulls", call, FRAME, batch)).toEqual(drawn);
     expect(await balance()).toBe(15_000);

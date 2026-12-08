@@ -20,7 +20,6 @@ const alice = playerId("00000000-0000-4000-8000-00000000000a");
 const bob = playerId("00000000-0000-4000-8000-00000000000b");
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
-/** The first sync runs at T0, so paying starts at T0. */
 const T0 = 1_763_000_000_000;
 
 let ledger: ReturnType<typeof testLeaf>;
@@ -44,7 +43,6 @@ function award(player: PlayerId, ladder: string, milestoneId: string | null, ear
 
 const unreachable: AwardSource<Error> = () => Effect.fail(new Error("Sierra is down"));
 
-/** A feed that answers a window with the awards inside it. The list can grow, as Sierra's does. */
 function feed(awards: ReportedAward[]): AwardSource {
   return (from, to) => Effect.succeed(awards.filter((one) => one.earnedAt >= from && one.earnedAt < to));
 }
@@ -83,7 +81,6 @@ describe("syncAchievements", () => {
     await sync(source, T0 + 2 * MINUTE);
     await sync(source, T0 + 3 * MINUTE, "deep");
 
-    // A milestone's Leaf comes with no XP, so it gains no level.
     expect(await ledger.account(alice)).toMatchObject({ balance: 15_000, xp: 0 });
     const entries = await ledger.query(
       (sql) =>
@@ -118,7 +115,6 @@ describe("syncAchievements", () => {
     await sync(source, T0, "recent", rules);
     await sync(source, T0 + MINUTE, "recent", rules);
 
-    // 2,500 XP reaches level 3, and levels 2 and 3 pay 100 and 125 Leaf.
     expect(await ledger.account(alice)).toMatchObject({ balance: 2500 + 225, xp: 2500 });
     expect((await events(alice)).at(-1)).toEqual({ type: "level_up", data: { level: 3, leaf: 225 } });
   });
@@ -133,7 +129,6 @@ describe("syncAchievements", () => {
     ]);
 
     await sync(source, T0);
-    // A war Silver at 500 and an all-raids Bronze at 1,000.
     expect(await sync(source, T0 + MINUTE)).toEqual({ status: "synced", recorded: 2, leafPaid: 1500 });
 
     expect((await events(alice)).map((event) => event.type)).toEqual(["achievement_paid", "achievement_paid"]);

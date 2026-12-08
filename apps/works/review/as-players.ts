@@ -37,8 +37,6 @@ export interface PlayerFacts {
   readonly screen: { readonly w: number; readonly h: number; readonly dpr: number };
   /** Whether the pages' guard's tag is in its head: a page the image's build made. */
   readonly guard: boolean;
-  /** The land's workers: how many run, and whether they answered a block asked of them; null with no country here. */
-  readonly workers: { readonly live: number; readonly answered: boolean } | null;
 }
 
 /** What a scene asks: the window (its CSS pixels and screen pixels to one), and a resting page or a lowered picture where it means to measure one. */
@@ -46,8 +44,6 @@ export interface Asked {
   readonly screen: { readonly w: number; readonly h: number; readonly dpr: number };
   readonly resting?: boolean;
   readonly lowered?: boolean;
-  /** False: a page given no land workers (`?workers=0`, a browser that starts none), measured as such. */
-  readonly workers?: boolean;
 }
 
 /** Each thing about a page that is not as a player's, in words; none: it is. */
@@ -69,15 +65,6 @@ export function notAsPlayers(f: PlayerFacts, asked: Asked): string[] {
   if (!f.guard)
     wrong.push(
       "it was not built by the image's build (no guard in its head): build it with `bun apps/works/review/build-tour.ts <site>`",
-    );
-  if (f.workers === null) wrong.push("it has no country, so no land workers to judge");
-  else if (asked.workers === false) {
-    if (f.workers.live > 0) wrong.push(`it has ${f.workers.live} land workers, where none were asked for`);
-  } else if (!f.workers.answered)
-    wrong.push(
-      f.workers.live === 0
-        ? "its land workers did not start (is `land.worker.js` beside it?), so it draws the far rungs itself"
-        : `its land workers (${f.workers.live}) did not answer`,
     );
   return wrong;
 }
@@ -120,10 +107,6 @@ export function stateOf(f: PlayerFacts): string {
       : f.painter.webgl
         ? `WebGL on ${f.painter.renderer || "a card"}`
         : "the 2D painter";
-  const workers =
-    f.workers === null
-      ? "no land workers"
-      : `${f.workers.live} land workers${f.workers.answered ? ", answering" : ", not answering"}`;
   return [
     f.focus ? "focused" : "without the focus",
     f.resting ? "resting" : "awake",
@@ -131,6 +114,5 @@ export function stateOf(f: PlayerFacts): string {
     pictureOf(f.resolution),
     `${f.screen.w}x${f.screen.h}@${f.screen.dpr}`,
     f.guard ? "built by the image's build" : "not built by the image's build",
-    workers,
   ].join(", ");
 }

@@ -7,11 +7,6 @@ import {
   questTitle,
 } from "@sequoia-leaf/core";
 
-/**
- * A quest as the API sends it. `goals` lists every way to finish it, each with its
- * own progress. `objective`, `progress` and `target` repeat the goal nearest to
- * being met, for clients that show one bar.
- */
 export function questJson(quest: Quest) {
   const leading = leadingGoal(quest);
   return {

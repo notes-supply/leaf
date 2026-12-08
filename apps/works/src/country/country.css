@@ -1,0 +1,69 @@
+/* The status line along the top; the card docked on the right, or a sheet along the bottom on a phone. */
+.c-status {
+  position: absolute;
+  top: calc(var(--u) * 4);
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 4);
+  max-width: calc(100% - var(--u) * 8);
+  padding: calc(var(--u) * 2) calc(var(--u) * 4);
+}
+.c-said {
+  color: var(--k-cream);
+}
+.c-dock {
+  position: absolute;
+  top: calc(var(--u) * 30);
+  right: calc(var(--u) * 4);
+  width: calc(var(--u) * 150);
+  max-height: calc(100% - var(--u) * 34);
+  display: flex;
+}
+/* The panel's frame is drawn outside it, so what scrolls is inside. */
+.c-body {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 3);
+}
+.c-body p {
+  margin: 0;
+}
+.c-dock[hidden] {
+  display: none;
+}
+.c-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: calc(var(--u) * 4);
+}
+.c-question {
+  color: var(--k-gold);
+}
+.c-buttons {
+  margin-top: calc(var(--u) * 2);
+}
+
+@media (max-width: 760px) {
+  .c-status {
+    top: calc(var(--u) * 2);
+    flex-wrap: wrap;
+    justify-content: center;
+    width: calc(100% - var(--u) * 4);
+  }
+  .c-dock {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    max-height: 55%;
+  }
+  .c-buttons > .k-btn {
+    flex: 1;
+  }
+}

@@ -8,43 +8,30 @@ import { DISCORD_API } from "../src/config.ts";
 import { afterRefusedSit } from "../src/sittings/calls.ts";
 import { discordOf, fakeBackend, type Fetcher, sessionOf, testLeaf } from "./support.ts";
 
-/** Wednesday 25 November 2026, 12:00 UTC. */
 const T0 = Date.UTC(2026, 10, 25, 12);
 const ORIGIN = "https://leaf.seqwawa.com";
 const CLIENT = "1576204968619417712";
-/** Where Discord serves the raid in a call, proxying Leaf. */
 const FRAME = `https://${CLIENT}.discordsays.com`;
 const SECRET = "the-application-secret";
 const BOT = "the-bot-token";
 const alice = playerId("10000000-0000-0000-0000-000000000001");
 
-/**
- * A stand-in Discord: codes it would take, each for an account, and the tokens they give; and its
- * launches of the raid, each with the Discord ids in it. With `down` it does not answer at all; with
- * `failing` it answers 500.
- */
 interface Discord {
   codes: Record<string, { id: string; username: string }>;
   instances: Record<string, string[]>;
   down: boolean;
   failing: boolean;
-  /** Seconds a 429 asks Leaf to wait, while Discord says Leaf has asked too much; 0 when it has not. */
   limited: number;
-  /** While set, each question about a launch waits here for the test to answer it. */
   hold: ((answer: (response: Response) => void) => void) | null;
-  /** The form of every code traded, as Discord got it. */
   readonly traded: URLSearchParams[];
-  /** Every launch Leaf asked about, in order. */
   readonly asked: string[];
 }
 
 let discord: Discord;
-/** Leaf's clock, set by hand. */
 const clock = { now: T0 };
 let leafs: ReturnType<typeof testLeaf>;
 let app: ReturnType<(typeof leafs)["app"]>;
 
-/** A launch as Discord answers for it, with the bot's token: who is in it, or 404 for one it does not know. */
 function instanceAnswer(request: Request, instance: string): Response {
   if (request.headers.get("Authorization") !== `Bot ${BOT}`)
     return Response.json({ message: "401: Unauthorized" }, { status: 401 });
@@ -66,7 +53,6 @@ function instanceAnswer(request: Request, instance: string): Response {
       });
 }
 
-/** Discord's routes Leaf asks, around the backend's stand-in. */
 function withDiscord(backend: Fetcher): Fetcher {
   return async (url, init) => {
     if (!url.startsWith(`${DISCORD_API}/`)) return backend(url, init);
@@ -80,7 +66,6 @@ function withDiscord(backend: Fetcher): Fetcher {
       const user = discord.codes[form.get("code") ?? ""];
       if (form.get("client_secret") !== SECRET || user === undefined)
         return Response.json({ error: "invalid_grant" }, { status: 400 });
-      // Each code is used once.
       delete discord.codes[form.get("code") ?? ""];
       return Response.json({ access_token: `token-of-${user.id}`, token_type: "Bearer", expires_in: 604800 });
     }
@@ -102,10 +87,8 @@ function withDiscord(backend: Fetcher): Fetcher {
     return new Response("not found", { status: 404 });
   };
 }
-/** Every account a code was made for, by id: who a token is. */
 let known: Record<string, { id: string; username: string }>;
 
-/** A code Discord would take, for a Discord account of its own (`n`), named `player<n>`. */
 function codeFor(n: number, id = `2${String(n).padStart(17, "0")}`): string {
   const user = { id, username: `player${n}` };
   known[id] = user;
@@ -113,7 +96,6 @@ function codeFor(n: number, id = `2${String(n).padStart(17, "0")}`): string {
   return `code-${n}`;
 }
 
-/** A Leaf with the Discord application (`activity`), and its bot's token (`bot`). */
 function start(activity = true, bot = true) {
   discord = { codes: {}, instances: {}, down: false, failing: false, limited: 0, hold: null, traded: [], asked: [] };
   known = {};
@@ -133,7 +115,6 @@ afterEach(async () => {
   await leafs.dispose();
 });
 
-/** The page in Discord's frame sending the code Discord gave it. */
 const signIn = (code: unknown, origin = FRAME) =>
   app.request("/v1/activity/sign-in", {
     method: "POST",
@@ -141,13 +122,11 @@ const signIn = (code: unknown, origin = FRAME) =>
     body: JSON.stringify({ code }),
   });
 
-/** The session's cookie a response sets: its value, and the whole line. */
 function sessionCookie(response: Response): { value: string; line: string } {
   const line = response.headers.getSetCookie().find((l) => l.startsWith("__Host-leaf_session=")) ?? "";
   return { value: line.split(";")[0]?.split("=")[1] ?? "", line };
 }
 
-/** Signs in in Discord's frame with a code for account `n`: the session's token. */
 async function signedIn(n: number, id?: string): Promise<string> {
   const response = await signIn(codeFor(n, id));
   expect(response.status).toBe(200);
@@ -155,7 +134,6 @@ async function signedIn(n: number, id?: string): Promise<string> {
 }
 
 const Me = Schema.Struct({ player: Schema.Struct({ id: Schema.String, username: Schema.String }) });
-/** Who a frame's session is, by `/v1/game/me`. */
 async function me(token: string): Promise<typeof Me.Type & { body: unknown }> {
   const response = await app.request("/v1/game/me", { headers: { Cookie: `__Host-leaf_session=${token}` } });
   expect(response.status).toBe(200);
@@ -175,7 +153,6 @@ describe("signing in to the raid in a Discord call", () => {
     expect(returning.status).toBe(200);
     expect(await returning.json()).toEqual({ client_id: CLIENT, site: ORIGIN, discord_id: "200000000000000001" });
 
-    // Same-account renewal rotates the token and revokes the replaced one so no orphaned token survives sign-out or switch.
     const renewed = await app.request("/v1/activity/sign-in", {
       method: "POST",
       headers: { Origin: FRAME, Cookie: `__Host-leaf_session=${token}`, "Content-Type": "application/json" },
@@ -186,7 +163,6 @@ describe("signing in to the raid in a Discord call", () => {
     const oldAfterRenew = await app.request("/v1/activity", { headers: { Cookie: `__Host-leaf_session=${token}` } });
     expect(await oldAfterRenew.json()).toEqual({ client_id: CLIENT, site: ORIGIN, discord_id: null });
 
-    // Switching accounts using the renewed cookie ends the renewed Leaf session row.
     const switched = await app.request("/v1/activity/sign-in", {
       method: "POST",
       headers: { Origin: FRAME, Cookie: `__Host-leaf_session=${renewedToken}`, "Content-Type": "application/json" },
@@ -196,7 +172,6 @@ describe("signing in to the raid in a Discord call", () => {
     const oldHello = await app.request("/v1/activity", { headers: { Cookie: `__Host-leaf_session=${renewedToken}` } });
     expect(await oldHello.json()).toEqual({ client_id: CLIENT, site: ORIGIN, discord_id: null });
 
-    // `/v1/game/me?discord_id=...` refuses a session belonging to another Discord account.
     const secondToken = sessionCookie(switched).value;
     const mismatch = await app.request("/v1/game/me?discord_id=200000000000000001", {
       headers: { Cookie: `__Host-leaf_session=${secondToken}` },
@@ -239,7 +214,6 @@ describe("signing in to the raid in a Discord call", () => {
   });
 
   it("signs a Discord account Leaf knows in as its player: a member's, with their Minecraft account", async () => {
-    // Alice signed in on the guild's website once, with her Discord account: Leaf knows it is hers.
     const site = await app.request("/v1/game/me", { headers: { Cookie: "seq_session=alice-token" } });
     expect(site.status).toBe(200);
 
@@ -331,7 +305,6 @@ describe("the session's cookie", () => {
   });
 });
 
-/** Who sits where, from an answer: the stage, and the names sat, in order. */
 const Seated = Schema.Struct({
   id: Schema.String,
   state: Schema.Struct({
@@ -342,7 +315,6 @@ const Seated = Schema.Struct({
   }),
 });
 
-/** A player signed in in the frame: their token, their Leaf id, and their Discord id. */
 interface Signed {
   readonly token: string;
   readonly id: string;
@@ -352,17 +324,14 @@ async function player(n: number): Promise<Signed> {
   const token = await signedIn(n);
   return { token, id: (await me(token)).player.id, discord: `2${String(n).padStart(17, "0")}` };
 }
-/** Discord has `who` in the launch `instance`, as it has everyone who opens it. */
 function intoCall(who: Signed, instance: string): void {
   const users = (discord.instances[instance] ??= []);
   if (!users.includes(who.discord)) users.push(who.discord);
 }
-/** `who` opens the raid in the launch `instance` as the page does once signed in, Discord having them in it. */
 function join(who: Signed, instance: string) {
   intoCall(who, instance);
   return ask(who, instance);
 }
-/** `who` asks for the table of the launch `instance`, whoever Discord has in it. */
 async function ask(who: Signed, instance: string) {
   const response = await app.request("/v1/game/sittings/call", {
     method: "POST",
@@ -386,7 +355,6 @@ describe("a call's table", () => {
     expect([opened.status, sat.status]).toEqual([200, 200]);
     expect(seated(sat.body).id).toBe(seated(opened.body).id);
     expect(seated(sat.body).state.stage).toEqual({ at: "open", sat: [{ name: "player1" }, { name: "player2" }] });
-    // Opened again, as a page reloaded: the same table, nothing changed.
     expect(seated((await join(first, "i-100-gc-1-2")).body)).toEqual(seated(sat.body));
   });
 
@@ -427,7 +395,6 @@ describe("a call's table", () => {
     const second = await player(2);
     for (const who of [first, second]) intoCall(who, "i-400-gc-1-2");
     const before = seated((await join(first, "i-400-gc-1-2")).body).id;
-    // The only one sat gets up: the table is over.
     const left = await app.request(`/v1/game/sittings/${before}`, {
       method: "POST",
       headers: { Cookie: `__Host-leaf_session=${first.token}`, Origin: FRAME, "Content-Type": "application/json" },
@@ -448,14 +415,12 @@ describe("a call's table", () => {
     for (const who of [first, second]) intoCall(who, "i-600-gc-1-2");
     const old = seated((await join(first, "i-600-gc-1-2")).body).id;
     expect((await join(second, "i-600-gc-1-2")).status).toBe(200);
-    // A minute on, so that opening another is not too soon.
     await leafs.query((sql) => sql`UPDATE raid_sittings SET opened_at = opened_at - 120000`);
 
     const moved = await join(first, "i-601-gc-1-2");
 
     expect(moved.status).toBe(200);
     expect(seated(moved.body).id).not.toBe(old);
-    // The old call's table goes on without them.
     expect(seated((await join(second, "i-600-gc-1-2")).body).state.stage).toEqual({
       at: "open",
       sat: [{ name: "player2" }],
@@ -470,7 +435,6 @@ describe("a call's table", () => {
       body: JSON.stringify({ player: first.id }),
     });
     expect(open.status).toBe(200);
-    // A minute on, so that opening another is not too soon.
     await leafs.query((sql) => sql`UPDATE raid_sittings SET opened_at = opened_at - 120000`);
 
     expect(await join(first, "i-700-gc-1-2")).toEqual({
@@ -490,7 +454,6 @@ describe("a call's table", () => {
   });
 });
 
-/** What a call's table answers when Discord cannot say who is in the call. */
 const CANNOT = {
   status: 503,
   body: { code: "call_unchecked", message: "Can't check this call right now. Try again in a moment" },
@@ -504,7 +467,6 @@ describe("who sits at a call's table, as Discord says", () => {
     const outside = await player(2);
 
     expect((await join(inside, "i-800-gc-1-2")).status).toBe(200);
-    // A second on: someone missing from Discord's kept answer has it asked again.
     clock.now += 2000;
     expect(await ask(outside, "i-800-gc-1-2")).toEqual(NOT_IN);
     expect(discord.asked).toEqual(["i-800-gc-1-2", "i-800-gc-1-2"]);
@@ -525,17 +487,14 @@ describe("who sits at a call's table, as Discord says", () => {
     for (const who of [a, b, c]) expect((await ask(who, "i-810-gc-1-2")).status).toBe(200);
     expect(discord.asked).toHaveLength(1);
 
-    // d comes into the call after Discord's answer: asked again, once that answer is a second old.
     intoCall(d, "i-810-gc-1-2");
     clock.now += 2000;
     expect((await ask(d, "i-810-gc-1-2")).status).toBe(200);
     expect(discord.asked).toHaveLength(2);
 
-    // Someone outside the call trying again and again within that second asks Discord nothing more.
     expect([await ask(e, "i-810-gc-1-2"), await ask(e, "i-810-gc-1-2")]).toEqual([NOT_IN, NOT_IN]);
     expect(discord.asked).toHaveLength(2);
 
-    // Discord's answer is kept a few seconds only.
     clock.now += 10_000;
     expect((await ask(a, "i-810-gc-1-2")).status).toBe(200);
     expect(discord.asked).toHaveLength(3);
@@ -566,7 +525,6 @@ describe("who sits at a call's table, as Discord says", () => {
 
     expect([down, failing]).toEqual([CANNOT, CANNOT]);
     expect(await sittingsMade()).toEqual([{ n: 0 }]);
-    // Discord is back, but no answer is what Leaf heard of this launch a moment ago.
     expect(await ask(who, "i-830-gc-1-2")).toEqual(CANNOT);
     clock.now += 6000;
     expect((await ask(who, "i-830-gc-1-2")).status).toBe(200);
@@ -581,7 +539,6 @@ describe("who sits at a call's table, as Discord says", () => {
     expect(answers.slice(0, 6)).toEqual(Array.from({ length: 6 }, () => NOT_IN));
     expect(answers[6]).toEqual(CANNOT);
     expect(discord.asked).toHaveLength(6);
-    // Ten seconds on, one more.
     clock.now += 10_000;
     expect(await ask(who, "i-made-up-7")).toEqual(NOT_IN);
     expect(discord.asked).toHaveLength(7);
@@ -605,7 +562,6 @@ describe("who sits at a call's table, as Discord says", () => {
   });
 });
 
-/** `who` sends commands to a sitting by its id, as any page may. */
 async function command(who: Signed, id: string, commands: readonly object[]) {
   const response = await app.request(`/v1/game/sittings/${id}`, {
     method: "POST",
@@ -665,7 +621,6 @@ describe("a call's table, whichever way someone asks", () => {
       status: 409,
       body: { code: "table_started", message: "This table has started. Join the next one when it ends" },
     });
-    // Still at their own, which goes on with them.
     expect(seated((await join(lone, "i-920-gc-1-2")).body)).toMatchObject({
       id: mine,
       state: { stage: { at: "open", sat: [{ name: "player1" }] } },
@@ -686,7 +641,6 @@ describe("a call's table, whichever way someone asks", () => {
   });
 });
 
-/** A page's report of a failure, from Discord's frame, with a cookie or none. */
 const report = (cookie: string | null) =>
   app.request("/v1/game/page-errors", {
     method: "POST",
@@ -701,14 +655,12 @@ const report = (cookie: string | null) =>
     }),
   });
 
-/** Signing out, from a page at `origin`, with the frame's session. */
 const out = (origin: string, token: string) =>
   app.request("/v1/game/sign-out", {
     method: "POST",
     headers: { Origin: origin, Cookie: `__Host-leaf_session=${token}` },
   });
 
-/** A 429 from Discord, asking Leaf to wait `seconds`. */
 const limited = (seconds: number) =>
   Response.json(
     { message: "You are being rate limited.", retry_after: seconds, global: false },
@@ -768,7 +720,6 @@ describe("the review's nine", () => {
     const sat = await command(second, id, [{ id: "sit-1", do: "sit" }]);
     expect(sat.status).toBe(200);
     discord.instances["i-950-gc-1-2"] = [first.discord];
-    // Past what Leaf kept of the call, which still had them in it.
     clock.now += 6000;
 
     const again = await command(second, id, [{ id: "sit-1", do: "sit" }]);

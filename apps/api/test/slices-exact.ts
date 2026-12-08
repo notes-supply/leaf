@@ -1,16 +1,5 @@
-/**
- * Whether a catch-up in slices ends exactly where one run ends, on a folder of real yards (read, never
- * copied; each named by its file's name, 8 characters of its owner's id; only counts and a hash of
- * the yard as it ends are said). Each yard runs on from where its owner last saw it for `--hours`, as
- * a catch-up worker runs it (`slicer`): in one run, or in slices of `--ms` milliseconds, every third
- * read again from its text as on a worker holding another catch-up's state.
- *
- *     bun apps/api/test/slices-exact.ts <yards folder> [--hours 24] [--ms 250] [--only <8 characters>]
- *       [--mode both|one|sliced]
- *
- * `both` says whether the two ended the same; `one` and `sliced` say a hash each, for two processes
- * to run side by side on two cores.
- */
+// bun apps/api/test/slices-exact.ts <yards folder> [--hours 24] [--ms 250] [--only <8 characters>] [--mode both|one|sliced]
+// Whether a catch-up in slices ends exactly where one run ends, on a folder of real yards: read, never copied, and only counts and a hash of each are said.
 import { playerId } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { forgetting, landsBeside, yardsIn, yardText } from "@sequoia-leaf/factory/review/exact.ts";
@@ -35,10 +24,8 @@ const [hours, ms, only, mode] = [
 ];
 const PLAYER = playerId("00000000-0000-4000-8000-000000000001");
 
-/** How many pieces stand in a yard: every tile kind but the empty and the fixed. */
 const piecesIn = (y: F.Yard): number => y.kind.filter((k) => k !== F.NONE && F.FIXED[k] !== 1).length;
 
-/** A yard run on `hours` from where its owner last saw it, in slices of `sliceMs`: its text as it ends, and how many slices. */
 function runOn(text: string, at: number, sliceMs: number) {
   const [held, fresh] = [slicer(() => GAMES.works), slicer(() => GAMES.works)];
   let [now, slices] = [text, 0];
@@ -70,7 +57,6 @@ for (const { yard, file } of yardsIn(folder)) {
   const lands = landsBeside(file);
   const y = F.decode(forgetting(yardText(file)), lands);
   if (y === null) continue;
-  // As its owner left it just now: its away limit runs from here.
   y.seen = F.here(y);
   const text = F.encode(y);
   const at = y.at + hours * 3_600_000;

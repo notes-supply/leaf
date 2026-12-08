@@ -18,22 +18,10 @@ import {
   testLeaf,
 } from "./support.ts";
 
-/**
- * Leaf asks the backend which Minecraft account a Discord account plays on
- * (`/internal/leaf/discord-accounts/{id}`) for a player signed in with Discord alone, as everyone in
- * a Discord call is. A member who linked their account on the website plays as it in a call, with
- * their rank and skin; a Discord-only player who has linked one since is taken into it on their next
- * request. A backend that names none, has no such route yet, or cannot be asked leaves them as
- * before: a guest of their own, asked to link an account.
- */
-
 const alice = playerId("10000000-0000-0000-0000-000000000001");
-/** Wednesday 2 December 2026, 12:00 UTC. */
 const T0 = Date.UTC(2026, 11, 2, 12);
 const CLIENT = "1576258873759760577";
-/** Where Discord serves Leaf in a call, proxying it. */
 const FRAME = `https://${CLIENT}.discordsays.com`;
-/** Alice's Discord account, whose member's primary Minecraft account is hers. */
 const ALICE = discordOf(alice);
 const LOOKUP = `/internal/leaf/discord-accounts/${ALICE}`;
 const ALICES_TEXTURE = "https://textures.minecraft.net/texture/a11ce";
@@ -47,7 +35,6 @@ const alicesPng = skinPng({
 const Me = Schema.Struct({ player: Schema.Struct({ id: Schema.String }) });
 const idOf = (body: unknown) => Schema.decodeUnknownSync(Me)(body).player.id;
 
-/** Discord, standing in: the code `code-<id>` signs its account `<id>` in, whose username is `alice_d`. */
 const standIn =
   (backend: Fetcher): Fetcher =>
   async (url, init) => {
@@ -74,7 +61,6 @@ beforeEach(() => {
   clock.now = T0;
   const fake = fakeBackend();
   backend = fake.backend;
-  // Alice's account is a captain's; any other no member's.
   backend.members = (request) =>
     Response.json({ guild_rank: new URL(request.url).pathname.endsWith(alice) ? "CAPTAIN" : null });
   mojang = fakeMojang();
@@ -90,12 +76,10 @@ afterEach(async () => {
   await leafs.dispose();
 });
 
-/** The backend says Alice's Discord account plays on her Minecraft account. */
 const linksAlice = () => {
   backend.discordAccounts[ALICE] = () => Response.json(linkedAccountOf(alice, "Alice"));
 };
 
-/** Signs the Discord account `discord` in inside a call: the `Cookie` its session goes with. */
 async function inCall(discord: string): Promise<string> {
   const answer = await app.request("/v1/activity/sign-in", {
     method: "POST",
@@ -106,7 +90,6 @@ async function inCall(discord: string): Promise<string> {
   return answer.headers.getSetCookie()[0]?.split(";")[0] ?? "";
 }
 
-/** `GET /v1/game/me` with a session: its status and body. */
 async function me(cookie: string) {
   clock.now += 1000;
   const response = await app.request("/v1/game/me", { headers: { Cookie: cookie } });
@@ -114,16 +97,12 @@ async function me(cookie: string) {
   return { status: response.status, body };
 }
 
-/** How many times Leaf asked the backend about Alice's Discord account. */
 const lookups = () => backend.calls.filter((path) => path === LOOKUP).length;
-/** What Leaf logged, with this message, of a backend that gave it no answer it could use. */
 const warned = (message: string) => logged.filter((line) => line.message === message).map((line) => line.annotations);
 const NO_ANSWER = "The backend could not say which account a Discord account plays on";
 
-/** Players Leaf made for Discord accounts alone. */
 const discordOnly = () => leafs.query((sql) => sql`SELECT player_id AS id FROM leaf_ids WHERE for_discord = 1`);
 
-/** What a Discord-only guest is, as `/v1/game/me` says it. */
 const GUEST = { rank: null, guest: true, signed_in_with: "discord", linked: false, ask_link: true };
 
 describe("signing in inside a call", () => {
@@ -145,7 +124,6 @@ describe("signing in inside a call", () => {
     const skin = await app.request(`/v1/game/skins/${alice}`, { headers: { Cookie: call } });
     expect(skin.status).toBe(200);
     expect(new Uint8Array(await skin.arrayBuffer())).toEqual(alicesPng);
-    // No player of its own was made for the Discord account, and the backend was asked once.
     expect(await discordOnly()).toEqual([]);
     expect(lookups()).toBe(1);
   });
@@ -180,7 +158,6 @@ describe("a Discord-only player", () => {
       `,
     );
 
-    // Linked on the website since; Leaf asks again once its last answer is a minute old.
     linksAlice();
     clock.now += MINUTE;
 
@@ -193,7 +170,6 @@ describe("a Discord-only player", () => {
     ]);
     expect(await leafs.query((sql) => sql`SELECT player_id AS id FROM play_state`)).toEqual([{ id: alice }]);
     expect(await leafs.query((sql) => sql`SELECT name FROM sign_ins`)).toEqual([{ name: "Alice" }]);
-    // Linked now, the backend is asked how the account stands, not whose the Discord account is.
     const asked = lookups();
     clock.now += 2 * MINUTE;
     await me(call);
@@ -223,9 +199,7 @@ describe("a Discord-only player", () => {
   });
 });
 
-/** The names Leaf keeps for players, to show them by. */
 const keptNames = () => leafs.query((sql) => sql`SELECT player_id AS id, username FROM player_names`);
-/** Leaf has Alice's Discord account sign in as her account's player, as a website session of it once made it. */
 const linkedInLeaf = () =>
   leafs.query(
     (sql) =>
@@ -234,8 +208,6 @@ const linkedInLeaf = () =>
 
 describe("a linked player's name", () => {
   it("is their Minecraft account's in a call, not their Discord username, though the backend names none", async () => {
-    // Signed in on the website once: Leaf links her Discord account to her account's player, and keeps
-    // its name, the website's, which Mojang is not asked for while Leaf keeps one.
     backend.sessions["alice-web"] = () => Response.json(sessionOf(alice, "AliceKept"));
     const website = await app.request("/v1/game/me", { headers: { Cookie: "seq_session=alice-web" } });
     expect(website.status).toBe(200);
@@ -246,13 +218,11 @@ describe("a linked player's name", () => {
       status: 200,
       body: { player: { id: alice, username: "AliceKept" }, rank: "CAPTAIN", linked: true, ask_link: false },
     });
-    // The name the guild's news shows her by stays her account's.
     expect(await keptNames()).toEqual([{ id: alice, username: "AliceKept" }]);
   });
 
   it("is the one Mojang has for the account when Leaf keeps none", async () => {
     await linkedInLeaf();
-    // A member Leaf knows, whose name it has not kept.
     await leafs.post(
       { kind: "earn", playerId: alice, amount: leaf(100), source: "raid", idempotencyKey: "raid:1" },
       T0,
