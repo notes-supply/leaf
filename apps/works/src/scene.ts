@@ -54,7 +54,7 @@ import type { Sprite } from "./art/pal.ts";
 import { depotOf, depotWears, notesOn } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, markCovers, pointersOn } from "./big.ts";
 import { overYard } from "./borders.ts";
-import { drawCountry, drawCountryNames } from "./country-behind.ts";
+import { countryWorld, drawCountry, drawCountryNames } from "./country-behind.ts";
 import { drawPlan, drawPlanMarks, farStillGone } from "./far.ts";
 import { bits, rings } from "./fx.ts";
 import type { Box } from "./ground-source.ts";
@@ -65,7 +65,7 @@ import { straight, turnTile } from "./kinds/carrier.ts";
 import { pageOf } from "./kinds/index.ts";
 import type { Drawn, KindPage } from "./kinds/kind.ts";
 import { farBend, flatBelt } from "./kinds/tunnel.ts";
-import { lamplight, type Light, SPARK } from "./lamplight.ts";
+import { DUSK, DUSK_COLOUR, duskAt, lamplight, type Light, SPARK } from "./lamplight.ts";
 import { eachLamp, lampReach, pageLights } from "./lamps.ts";
 import { armsAt, asIf, isOpenAt, type Layout, layout, pylonTop, rowEnd, rowStart } from "./layout.ts";
 import { CLEARS, type GroundOnCard, type Hands, handsNow, madeFor } from "./made-ground.ts";
@@ -605,6 +605,10 @@ export function drawYard(art: Art, now: Moment): void {
       const z = S.view.z;
       const seen = { x: at.x, y: at.y, w: W / z, h: H / z };
       const [dx, dy] = drawPlan(g, w, L, corner.x, corner.y, [W, H], neighboursIn(seen));
+      // One light over the country and every yard's plan: the yard's dusk close in, the map's daylight
+      // far out (`duskAt`); a yard alone, with no country, is under the dusk at every step.
+      const dusk = countryWorld() === null ? 1 : duskAt(TILE * z);
+      if (dusk > 0) g.rect(0, 0, W, H, DUSK_COLOUR, (DUSK[3] ?? 0) * dusk);
       lap("plan");
       drawPlanMarks(g, w, dx, dy);
       lap("marks");

@@ -265,6 +265,10 @@ export const KEPT_SIDE = 256;
 const KEPT = `#version 300 es
 precision highp float;
 precision highp int;
+uniform highp usampler2D ground;
+uniform sampler2D tints;
+/** How much of the art shows over each tile's colour: all of it from 16 pixels a tile, half at 8 (\`detailAt\`). */
+uniform float detail;
 uniform highp sampler2DArray kept;
 uniform highp isampler2D index;
 uniform ivec2 first;
@@ -280,6 +284,7 @@ ${WORLD_HERE}
   int layer = texelFetch(index, a / ${KEPT_SIDE} - first, 0).r;
   if (layer < 0) discard;
   vec3 c = texelFetch(kept, ivec3(a.x % ${KEPT_SIDE}, ${KEPT_SIDE - 1} - a.y % ${KEPT_SIDE}, layer), 0).rgb;
+  if (detail < 1.0) c = mix(texelFetch(tints, ivec2(int(texelFetch(ground, ivec2(w), 0).r), 0), 0).rgb, c, detail);
 ${LIGHT}
 }`;
 const FENCE_V = `#version 300 es
@@ -414,6 +419,13 @@ export const keptSpan = (c: number, size: number, scale: number): [number, numbe
 
 /** The most tiles made in a frame: some 6 ms each on a software renderer, 16 of them a frame well under its tenth of a second. */
 const TILES_A_FRAME = 16;
+
+/**
+ * How much of the ground's art shows over each tile's colour at `scale` screen pixels a tile: all of it
+ * from 16 (an art pixel a screen pixel and more), half at 8, none at 4, where each tile is its colour:
+ * the detail fades as the map draws back, never flat at one step and noise at the next.
+ */
+export const detailAt = (scale: number): number => Math.min(1, Math.max(0, Math.log2(scale / 4) / 2));
 
 /** Kept tiles a side of the world. */
 const PER = (SIZE * 16) / KEPT_SIDE;
@@ -620,6 +632,9 @@ export class CountryView {
     gl.uniform1i(gl.getUniformLocation(this.#kept, "kept"), 4);
     gl.uniform1i(gl.getUniformLocation(this.#kept, "index"), 5);
     gl.uniform1i(gl.getUniformLocation(this.#kept, "height"), 2);
+    gl.uniform1i(gl.getUniformLocation(this.#kept, "ground"), 0);
+    gl.uniform1i(gl.getUniformLocation(this.#kept, "tints"), 1);
+    gl.uniform1f(gl.getUniformLocation(this.#kept, "detail"), detailAt(cam.scale));
     gl.uniform2i(gl.getUniformLocation(this.#kept, "first"), tx0, ty0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     return true;

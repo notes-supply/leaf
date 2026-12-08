@@ -71,10 +71,13 @@ const LOOKS = ALL_KINDS.map((k) => pageOf(k)?.map ?? null);
 /** Each kind's lit middle on the map, where it has one (`KindPage.mapMid`). */
 const MIDS = ALL_KINDS.map((k) => pageOf(k)?.mapMid ?? null);
 
-/** The ground by whose it is: the yard's (grass at dusk), a plot for sale (dim), land not for sale (dark). */
-const GROUNDS = [mix(GREEN[1], SKY[0], 0.22), mix(GREEN[0], DEEP[1], 0.5), DEEP[0]] as const;
-const WATERS = [WATER[1], WATER[0], mix(WATER[0], DEEP[0], 0.5)] as const;
-const TRUNKS = [BARK[1], BARK[0], mix(BARK[0], DEEP[0], 0.5)] as const;
+/**
+ * The ground by whose it is, in daylight as the country's map is (the scene lays the dusk over plan
+ * and country alike): the yard's grass, a plot for sale, and land not for sale (its woods).
+ */
+const GROUNDS = [GREEN[2], mix(GREEN[1], DEEP[2], 0.5), DEEP[2]] as const;
+const WATERS = [WATER[0], mix(WATER[0], DEEP[2], 0.3), mix(WATER[0], DEEP[2], 0.5)] as const;
+const TRUNKS = [BARK[2], BARK[1], mix(BARK[1], DEEP[2], 0.5)] as const;
 /** The line a plot's edge is drawn in, where land changes hands. */
 const EDGES = GROUNDS.map((g) => mix(g, INK, 0.45));
 /** How much of a thing's colour shows where it lies in the ground: quiet on the yard's own land, quieter beyond. */
