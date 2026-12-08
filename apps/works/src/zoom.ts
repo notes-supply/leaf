@@ -9,6 +9,7 @@
 import type { Yard } from "@sequoia-leaf/factory";
 import { clamp } from "@sequoia-leaf/kit/util.ts";
 import { mapShape, REGION } from "@sequoia-leaf/land";
+import { SIZE } from "@sequoia-leaf/world";
 
 /** The most steps the view may be zoomed in, and out, from the size that suits the screen. */
 export const ZOOM = { in: 3, out: 32 } as const;
@@ -47,6 +48,18 @@ export function countryFar(cw: number, ch: number): number[] {
 
 /** No rung is further out than a pixel a texel of the country's far map, the finest picture of the whole country Leaf gives: a small screen pans the country there. */
 const FURTHEST = 1 / mapShape("region", { x: 0, y: 0 }).tiles;
+
+/**
+ * The map's far rungs, in screen pixels a tile: the plan's 8 and 4, then each half the one before while
+ * the world (`SIZE` tiles a side) is wider than a screen of `cw` by `clear` shows, and last the rung
+ * that shows all of it there.
+ */
+export function mapFar(cw: number, clear: number): number[] {
+  const whole = Math.min(cw, clear) / SIZE;
+  const out: number[] = [...FAR];
+  for (let px = 2; px > whole; px /= 2) out.push(px);
+  return [...out.filter((px) => px > whole), whole];
+}
 
 /** A ladder's far rungs: a yard alone's plan steps, or the country's. */
 export type FarRungs = readonly number[];

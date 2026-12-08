@@ -48,7 +48,7 @@ import {
   zoomSteps,
 } from "./camera.ts";
 import { countryOn, openCountry } from "./country-behind.ts";
-import { openWorldUi, tickCountry, yardOnly } from "./country/wired.ts";
+import { mapShown, openWorldUi, tickCountry, yardOnly } from "./country/wired.ts";
 import { atTheGate, callers, handOver, onNews, yardFirsts } from "./events.ts";
 import { arrive, onTheWay } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
@@ -347,7 +347,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   // Asked again whenever the picture is opened again: the yard's ground, or with the country behind it (`country-behind.ts`) the whole world round it.
   const country = { on: countryOn(params) };
   const camera = (c: HTMLCanvasElement): void =>
-    setCamera(c, country.on && !yardOnly() ? worldBox() : art.ground.bounds);
+    setCamera(c, country.on && !yardOnly() ? worldBox() : art.ground.bounds, mapShown());
   if (!openPicture(scope(), options, camera, cannotDraw, wipe) || !stage.on) return null;
   // The yard's floor sent to the card at once, where it compiles beside the opening (`floorOn`).
   floorOn(stage.on.p);

@@ -16,7 +16,8 @@ import type { Box } from "./ground-source.ts";
 import { resolution } from "./resolution.ts";
 import { corner, sizeBuffers } from "./scene.ts";
 import { eyeX, eyeY, S, toPage } from "./state.ts";
-import { FAR, farSteps, markSize, natural, ownedSpan, tilePx, zoomFor } from "./zoom.ts";
+import { framing } from "./view/camera.ts";
+import { FAR, farSteps, mapFar, markSize, natural, ownedSpan, tilePx, zoomFor } from "./zoom.ts";
 
 /** The view going with the member's figure. */
 const follow = new Follow();
@@ -52,8 +53,9 @@ let goal: Pt | null = null;
 const transform = { x: NaN, y: NaN, scale: NaN };
 const raster = { marks: 1, lower: false };
 
-/** The camera over a picture, which may travel over the yard's ground `g`. */
-export function setCamera(c: Picture, g: Box): void {
+/** The camera over a picture, which may travel over the yard's ground `g`; over the map (`map`), out as far as the whole world. */
+export function setCamera(c: Picture, g: Box, map = false): void {
+  framing.map = map;
   transform.scale = NaN;
   canvas = c;
   ground = g;
@@ -119,9 +121,11 @@ export function resize(): void {
   // The plan's steps are there only for a yard the window does not show whole, clear of the interface.
   const yard = ownedSpan(S.world);
   const clear = ch - (inset.top + inset.bottom) * dpr;
-  const far = farSteps(yard.w, yard.h, cw, clear);
-  steps = zoomFor(base, steps, far, FAR) - base;
-  const z = tilePx(base + steps, FAR) / 16;
+  // Over the map, every rung out to the whole world; over the yard, the plan's steps as the yard needs them.
+  const rungs = framing.map ? mapFar(cw, clear) : FAR;
+  const far = framing.map ? rungs.length : farSteps(yard.w, yard.h, cw, clear);
+  steps = zoomFor(base, steps, far, rungs) - base;
+  const z = tilePx(base + steps, rungs) / 16;
   S.view = { w: Math.ceil(cw / z), h: Math.ceil(ch / z), z, dpr };
   resolution.origin.x = resolution.origin.y = resolution.from.x = resolution.from.y = 0;
   raster.marks = Math.min(markSize(base, z), markSize(base, 1 / 4));

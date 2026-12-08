@@ -36,12 +36,20 @@ export const place = { x: 0, y: 0 };
 /** The whole world in the yard's pixels, for a camera that goes anywhere in it. */
 export const worldBox = (): Box => ({ x: -place.x * TILE, y: -place.y * TILE, w: SIZE * TILE, h: SIZE * TILE });
 
+/**
+ * How the page's frame stands this frame: `k`, its pixels to a yard's pixel past the painter's own scale
+ * (1 near in; the zoom itself further out, where the yard is its plan and a frame pixel a screen
+ * pixel), set by the scene; and `map`, whether the camera is over the map, set by the camera.
+ */
+export const framing = { k: 1, map: false };
+
 /** A camera for drawing into the painter's frame in world tiles, the picture's corner at `corner` (the yard's pixels: `pictureCorner`): the world tile at the frame's middle, and the frame's pixels to a tile. */
 export function frameCamera(frame: CustomFrame, corner: Pt): Camera {
+  const k = frame.scale * framing.k;
   return {
-    x: place.x + (corner.x + frame.originX + frame.w / 2 / frame.scale) / TILE,
-    y: place.y + (corner.y + frame.originY + frame.h / 2 / frame.scale) / TILE,
-    scale: frame.scale * TILE,
+    x: place.x + (corner.x + frame.originX + frame.w / 2 / k) / TILE,
+    y: place.y + (corner.y + frame.originY + frame.h / 2 / k) / TILE,
+    scale: k * TILE,
   };
 }
 

@@ -9,11 +9,13 @@ import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 import type { World } from "@sequoia-leaf/world";
 
-import { inWorld, place } from "./view/camera.ts";
+import { TILE } from "./art/belts.ts";
+import { gateSign } from "./art/gate-sign.ts";
+import { framing, inWorld, place } from "./view/camera.ts";
 import { CountryView } from "./view/country.ts";
 
 const KEY = "works.country.v1";
-const shown: { view: CountryView | null } = { view: null };
+const shown: { view: CountryView | null; world: World | null } = { view: null, world: null };
 /** What the country's interface (`country/wired.ts`) asks of the drawing: whether the country is behind the yard, and its marks over it. */
 export const joined: { behind: () => boolean; over: (p: Painter, corner: Pt) => void } = {
   behind: () => true,
@@ -45,6 +47,7 @@ export async function openCountry(p: Painter): Promise<World> {
   };
   lay();
   p.restored(lay);
+  shown.world = world;
   return world;
 }
 
@@ -53,4 +56,27 @@ export function drawCountry(p: Painter, corner: Pt): void {
   const view = shown.view;
   if (view && joined.behind()) inWorld(p, corner, (_, cam, w, h) => view.draw(cam, w, h));
   joined.over(p, corner);
+  if (view && joined.behind() && framing.k < 1) farNames(p, corner);
+}
+
+/**
+ * Out where the yard is its plan, the names over the country, as large as the page's words: each town's
+ * over its square, and each site's in its middle once a site is wide enough on the screen to carry one
+ * (not the yard's own). The yard's own sign (`gateSign`), a whole number of times enlarged.
+ */
+function farNames(p: Painter, corner: Pt): void {
+  const world = shown.world;
+  if (!world) return;
+  const k = Math.max(1, Math.round((window.devicePixelRatio || 1) * 1.5));
+  const perTile = TILE * framing.k;
+  const plate = (name: string, x: number, y: number): void => {
+    const s = gateSign(name);
+    const [w, h] = [s.c.width * k, s.c.height * k];
+    const px = ((x - place.x) * TILE - corner.x) * framing.k - s.ax * k;
+    const py = ((y - place.y) * TILE - corner.y) * framing.k - s.ay * k;
+    if (px + w > 0 && py + h > 0 && px < p.canvas.width && py < p.canvas.height) p.stretch(s.c, px, py, w, h);
+  };
+  if (perTile >= 1)
+    for (const s of world.sites) if (s.x !== place.x || s.y !== place.y) plate(s.name, s.x + s.w / 2, s.y + s.h / 2);
+  for (const t of world.towns) plate(t.name, t.square.x + t.square.w / 2, t.square.y);
 }
