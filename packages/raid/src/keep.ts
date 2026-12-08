@@ -12,6 +12,7 @@ import { type Slot, slotOf } from "./way.ts";
 const UINT = 0xffffffff;
 
 const GAME = "little-raid-table";
+// Every version once written is read for ever; a shape that gains, loses or re-means a field takes a new one, and the goldens pin each version's keys (`review/golden.ts`).
 export const TABLE_VERSION = 12;
 const READS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, TABLE_VERSION] as const;
 
@@ -41,6 +42,7 @@ function keptRun(v: unknown, version: number, begun: number, slot: Slot): Run | 
 }
 
 const MOST_RUNS = 1_000_000_000;
+// A table before version 8 kept the run in hand and its count (`run`, `runs`), and from version 3 the endless run beside it and its own (`endless`, `ventures`: none before).
 function keptSlots(raw: Record<string, unknown>, version: number): Pick<Table, "begun" | "held"> | null {
   const old = version < 8;
   const kept = old ? { main: raw.run, endless: raw.endless } : isRecord(raw.held) ? raw.held : null;
@@ -59,6 +61,7 @@ function keptSlots(raw: Record<string, unknown>, version: number): Pick<Table, "
   };
 }
 
+// A table's era as it kept it, or null for one that is none; a table kept before there were eras is of the era live then.
 const keptEra = (v: unknown): Era | null => (v === undefined ? LEGACY_ERA : isEra(v) ? v : null);
 
 export function decodeTable(text: string): Table | null {

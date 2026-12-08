@@ -1,3 +1,4 @@
+// The guild's ledger has already paid the Leaf the member's news shows, and the letter only shows it.
 import type { Arrival } from "@sequoia-leaf/town";
 import { LOST_CRAB } from "@sequoia-leaf/town/catalogue.ts";
 import { capital, FOLK } from "@sequoia-leaf/town/folk.ts";

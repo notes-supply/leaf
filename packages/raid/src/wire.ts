@@ -1,3 +1,4 @@
+// Anything that does not read is a view or a note this version of the rules could not have made: the page was built for other rules than Leaf's, and loads again.
 import { BOON_IDS, isBoonId } from "./content/boons.ts";
 import { everyFigure } from "./content/catalog.ts";
 import { isEndlessWay } from "./content/endless.ts";

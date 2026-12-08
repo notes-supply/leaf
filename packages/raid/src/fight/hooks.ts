@@ -45,6 +45,7 @@ export interface Tables {
 
 export type From = "trait" | "item" | "boon" | "kind" | "ability";
 const PLAIN = ["trait", "item", "boon", "kind"] as const;
+// The order each moment asks: traits in the catalogue's order, items figure by figure and each figure's in the catalogue's order, boons in the catalogue's order, and a figure's own.
 export const ORDER: Readonly<Record<Moment, readonly From[]>> = {
   sits: PLAIN,
   on: PLAIN,
@@ -191,6 +192,7 @@ export const ROOM_HOOKS: Readonly<Partial<Record<TraitId, RoomHook>>> = {
     return [{ t: "acorns", why: "gnomes", amount }];
   },
 };
+// Every trait's doing after a room is by the catalogue of the era the fight was locked in (its setup's), never the clock's.
 export function afterRoom(run: Run, fight: Fought, steps: Partial<Record<TraitId, number>>): Note[] {
   const cat = catalogAt(fight.setup.era);
   return cat.ids.traits.flatMap((trait) => {

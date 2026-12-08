@@ -14,6 +14,7 @@ import { CAT } from "@sequoia-leaf/raid/testkit.ts";
 import { acrossName } from "./logic.ts";
 import { fedLine, sortWord } from "./ui/words.ts";
 
+// Ids never change.
 const NAMES: Readonly<Record<string, string>> = {
   emberkit: "Flint",
   mossmote: "Velvet",
@@ -237,6 +238,7 @@ describe("the words", () => {
   });
 
   test("the five named after the guild's raids are Graid: the page says Groot only for the Groot Night banner", () => {
+    // Old names kept in `RENAMED`, and the releases' own ids (`groot`, `groot-night`, never shown) and the files of their patches, are let be.
     const groot = [...PAGE_TEXT, ...filesUnder(join(ROOT, "packages/figures/src"))].flatMap((path) =>
       stringsIn(textOf(path))
         .filter(

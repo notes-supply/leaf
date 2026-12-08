@@ -1,3 +1,4 @@
+// Leaf does none of a batch that plays on ground the state no longer stands on (409 `moved`): it and everything queued behind it are never sent again.
 import {
   CATCHING_UP,
   fromMacro,
@@ -59,6 +60,7 @@ export const NOT_YET: NotYet = { every: 1000, tries: 30 };
 
 export const STILL_HERE = 60_000;
 
+// The version of each game's rules this page was built with (core's `rulesVersion`), made as it was built.
 const RULES = fromMacro("rulesVersions", () => rulesVersions());
 
 export const RULES_AGAIN = 30_000;
@@ -419,6 +421,7 @@ export async function openPlay<View, Command extends object, Note, Short = never
     return promise;
   }
 
+  // Leaf does each command once; if the page stays after all, they go again in turn and are answered as before.
   function flush(): void {
     for (const run of runsOf(unanswered(line))) {
       const n = fitting(run, MOST_FLUSHED, FLUSH_BYTES);

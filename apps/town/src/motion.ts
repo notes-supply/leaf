@@ -136,6 +136,7 @@ export interface Fellow<T> {
   awaited: number;
 }
 
+// The number of somebody awaited back in the room, which is nobody's: Leaf never numbers anybody 0.
 export const NO_ID = 0;
 
 export interface Heard<T> {

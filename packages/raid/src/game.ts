@@ -1,3 +1,4 @@
+// The page is never shown either stream, nor any pick drawn but not yet offered.
 import {
   type CoinChange,
   type Ctx,
@@ -282,6 +283,7 @@ function play(s: Table, c: Aimed, ctx: Ctx): Answer {
   if (!run) return no("no_run");
   run.era = s.era;
   const rooms = roomsFought(run);
+  // The takings are paid from the fight as it was decided when the party set out, against whoever was across.
   const before = foughtOf(run);
   const seconds = before?.outcome.seconds ?? 0;
   const across = before?.setup.sides[1].by;
@@ -332,6 +334,7 @@ export function applyCommand(state: Table, c: RaidCommand, ctx: Ctx): Answer {
   if (c.do === "start" && !("course" in c) && !trailOpen(state.almanac, c.trail)) return no("trail_closed");
   if (putsDownUnfought(state, c)) return no("unfought");
   const s = structuredClone(state);
+  // Leaf's clock says the era the command is done in; Leaf's dice are stirred into every stream before anything is drawn.
   s.era = eraAt(ctx.now);
   s.rng = mix(s.rng, ctx.seed);
   for (const run of [s.held.main, s.held.endless]) if (run) run.rng = mix(run.rng, ctx.seed);
@@ -401,6 +404,7 @@ const tableSpec = <D extends TableDo>(name: D): TableSpec<TableCommandOf<D>> => 
 const isTableDo = (name: unknown): name is TableDo => typeof name === "string" && Object.hasOwn(TABLE, name);
 const doTable = (s: Table, c: TableCommand, ctx: Ctx): Answer => tableSpec(c.do).run(s, c, ctx);
 
+// Setting out on an endless run is still read as it was once sent, `{ do: "endless", way }`.
 export function readCommand(v: unknown): RaidCommand | null {
   if (!isRecord(v)) return null;
   if (v.do === "endless") return readStart({ course: v.way });
@@ -457,6 +461,7 @@ export function planCommands(view: TableView, habit: Habit, slot: Slot = "main")
 
 export { decodeTable, encodeTable, TABLE_VERSION } from "./keep.ts";
 
+// A run moves into the era only when it next moves (`play`).
 function advance(state: Table, ctx: Pick<Ctx, "awards" | "now">): Table {
   const won = ctx.awards
     .map((award) => award.replace(/^pull:look:/, ""))

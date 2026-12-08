@@ -42,6 +42,7 @@ export interface QuestBoard {
   reroll(q: Pick<Quest, "id" | "reroll">, redraw: () => void): boolean;
 }
 
+// A free Reroll goes ahead at once; one that costs Leaf only on its second press, for that quest at that price, while Quests stays on show.
 export function questBoard(life: Scope, now: () => number): QuestBoard {
   const onShow = life.turns();
   let tab: (typeof TABS)[number] = openingTab(now());

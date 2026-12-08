@@ -1,3 +1,8 @@
+// A version once pinned keeps its keys, so a shape that gains or loses a field takes a new version (one that re-means a field takes one too, though no key says so).
+// `stored/`: a row of each shape at each version, written when that version is first seen and never again. Each must read for ever.
+// What a golden hashes is what the rules did (who stood where, what was drawn, what came of it), never how a run or a table is stored, so a change of shape alone changes no golden but `keys.txt`.
+// A command is hashed as the table reads it (`RAID.command`), never as it was spelt on the wire.
+// `fights.txt`: seeded fights, each set up from the ids in `pool.txt` alone, so content added later changes none of them.
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 
 import {
@@ -142,6 +147,7 @@ const results = (record: readonly RoomRecord[]): string =>
 
 export const SHAPES = ["table", "sitting", "fight", "board", "depth"] as const;
 export type Shape = (typeof SHAPES)[number];
+// A fight, a board and a depth are kept with no version of their own: the number here stands for one, and moves when their keys do, in the PR that says why.
 export const VERSIONS: Readonly<Record<Shape, number>> = {
   table: TABLE_VERSION,
   sitting: SITTING_VERSION,
@@ -150,6 +156,7 @@ export const VERSIONS: Readonly<Record<Shape, number>> = {
   depth: 1,
 };
 
+// Objects keyed by ids rather than by field names: a roster (a run kept before version 8 kept it as `own`), and the traits a side switched on.
 const MAPS = new Set(["own", "roster", "traits"]);
 export function keysOf(v: unknown, into: Set<string>, at = ""): Set<string> {
   if (Array.isArray(v)) for (const x of v) keysOf(x, into, `${at}[]`);
@@ -177,6 +184,7 @@ export const rowName = (shape: Shape, kept: string): string => `${shape}-v${VERS
 
 export const FIGHTS = 500;
 
+// What the golden fights are set up from: ids, and the little the setting up knows of them, as they were when pinned.
 export interface Pool {
   readonly figures: readonly string[];
   readonly troubles: readonly string[];
@@ -656,6 +664,7 @@ export function keysNow(seen: Seen): Map<Shape, string[]> {
   return new Map(SHAPES.map((shape) => [shape, [...(seen.keys.get(shape) ?? [])].toSorted()]));
 }
 
+// A version pinned already keeps its keys, so a shape whose keys moved under the same version is refused.
 export function pinned(was: Pins, now: ReadonlyMap<Shape, readonly string[]>): { pins: Pins; refused: string[] } {
   const pins: Pins = new Map([...was].map(([s, v]) => [s, new Map(v)]));
   const refused: string[] = [];

@@ -1,3 +1,4 @@
+// A change to a module no game's rules use, the live wire or a page's, leaves every version as it was, and one to a module of a game's leaves the others'.
 import type { GameId } from "./play.ts";
 
 export const RULES_ENTRY: Readonly<Record<GameId, { readonly path: string; readonly name: string }>> = {

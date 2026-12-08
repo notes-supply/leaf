@@ -185,6 +185,7 @@ const clickOf = (pressed: EventTarget | null, on: EventTarget | null): boolean =
     on instanceof Element &&
     (pressed === on || pressed.contains(on) || on.contains(pressed)));
 
+// A spend is confirmed only by the very next press, and once any other press is over, it is drawn as it was.
 class Asking {
   #presses = 0;
   #on: EventTarget | null = null;
@@ -359,6 +360,7 @@ if (typeof window !== "undefined") {
     first,
   );
   page.on(window, "keyup", () => heard({ is: "up" }), first);
+  // A spend waiting stops waiting once the page is left at all: a lift outside the window, or a press in another tab, is never heard here.
   page.on(window, "blur", () => {
     up();
     unask();

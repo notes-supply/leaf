@@ -1,5 +1,6 @@
 declare const leafBrand: unique symbol;
 
+// Leaf is never fractional and an amount is never zero or negative: the direction of a movement comes from the kind of ledger entry, not from the sign of the amount.
 export type Leaf = number & { readonly [leafBrand]: true };
 
 export const MAX_LEAF = 1_000_000_000;

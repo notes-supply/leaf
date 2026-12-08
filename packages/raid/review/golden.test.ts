@@ -44,6 +44,7 @@ import {
   writtenPool,
 } from "./golden.ts";
 
+// A golden that differs fails: regenerate with `bun review/golden.ts --write`, and say why in the PR.
 const seen = new Seen();
 const pool = writtenPool();
 const played = new Map<string, Line>();

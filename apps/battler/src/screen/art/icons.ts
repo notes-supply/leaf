@@ -162,13 +162,13 @@ export function heldBox(id: RackItem): Grid {
   );
 }
 
-// Do not put it on the page.
+// The kept picture, shared, for drawing on the table: do not put it on the page.
 export const traitPic = (id: TraitId): HTMLCanvasElement => bakedOf(`t:${id}`, rowsOf("trait", id));
 export const traitIcon = (id: TraitId): HTMLCanvasElement => copy(traitPic(id));
-// Do not put it on the page.
+// The kept picture, shared, for drawing on the table: do not put it on the page.
 export const itemPic = (id: RackItem): HTMLCanvasElement => baking(`i:${id}`, () => itemGrid(id), INK);
 export const itemIcon = (id: RackItem): HTMLCanvasElement => copy(itemPic(id));
-// Do not put it on the page.
+// The kept picture, shared, for drawing on the table: do not put it on the page.
 export function heldPic(id: RackItem): HTMLCanvasElement {
   const key = `h:${id}`;
   let c = baked.get(key);

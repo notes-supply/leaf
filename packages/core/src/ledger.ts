@@ -8,6 +8,7 @@ export type EarnSource = (typeof EARN_SOURCES)[number];
 export const SPEND_SINKS = ["shop", "reroll", "request"] as const;
 export type SpendSink = (typeof SPEND_SINKS)[number];
 
+// Each request is named in the ledger as it is here.
 export const REQUESTS = { tome: "Tome request", aspect: "Aspect request", le: "LE payout" } as const;
 export type RequestKind = keyof typeof REQUESTS;
 export const REQUEST_KINDS = ["tome", "aspect", "le"] as const satisfies readonly RequestKind[];
@@ -38,11 +39,13 @@ export function isEntryOrigin(value: string): value is EntryOrigin {
   return EARN_SOURCES.some((source) => source === value) || SPEND_SINKS.some((sink) => sink === value);
 }
 
+// One immutable row of the ledger.
 export interface LedgerEntry {
   readonly id: number;
   readonly playerId: PlayerId;
   readonly kind: EntryKind;
   readonly balanceDelta: number;
+  // Signed change to XP, which drives SEQ level and never drops when Leaf is spent.
   readonly xpDelta: number;
   readonly origin: EntryOrigin;
   readonly idempotencyKey: string;

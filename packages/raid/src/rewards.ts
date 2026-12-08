@@ -20,6 +20,7 @@ export const componentOptions = (run: Drawing, count: number, cat: Catalog = cat
 const afterBoss = (cat: Catalog): ComponentId[] =>
   cat.ids.components.filter((id) => itemIn(cat, id).turnsUp === "boss");
 
+// The dice are the run's; what may be drawn is the catalogue's (`cat`): the era of the fight a room was settled from, never the clock's.
 export function roomPicks(run: Drawing, room: Leaving, won: boolean, cat: Catalog = catalogOf(run)): ComponentPick[] {
   const n = won ? room.picks.won : room.picks.lost;
   const count = won ? ECONOMY.componentsWon : ECONOMY.componentsLost;

@@ -56,6 +56,7 @@ export interface GroveHost {
   pool(): string;
   choose(pool: string): void;
   state(): GroveState;
+  // Pulls from a pool (`from`, the one the button was drawn for) if it is still the one on show, from the prizes it was shown with in an era (`era`).
   pull(from: string, n: 1 | 10, paid: "leaf" | "free", era: Era, button: HTMLElement): void;
   exchange(prize: string, button: HTMLElement): void;
   leave(): void;
@@ -340,6 +341,7 @@ export function makeGroveUi(host: GroveHost) {
     }
   }
 
+  // The Seeds' exchange asks twice, while the tab stays on show.
   function seeds(body: HTMLElement, life: Scope): void {
     const v = host.view();
     body.append(el("div", "k-title", {}, "Seeds: ", el("span", "k-leafy", { text: whole(v.seeds) })));

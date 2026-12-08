@@ -1,3 +1,4 @@
+// Never a stream, never a pick drawn and not yet offered, and of another seat's board only what it locked last.
 import { isPredicted, plan } from "../command.ts";
 import type { BoonId } from "../content/boons.ts";
 import { catalogOf } from "../content/catalog.ts";

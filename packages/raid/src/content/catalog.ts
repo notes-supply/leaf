@@ -1,3 +1,5 @@
+// A run, a table, a sitting, a fight's setup and the views Leaf sends each carry their era, and `catalogOf` reads the catalogue from it: never from a clock.
+// There is no table of them to read but a catalogue's, so what exists, and what its numbers are, cannot be asked without when.
 import { type Banner, BANNERS, GROVE, type Look } from "./banners.ts";
 import { BOON_IDS, type BoonId, type BoonSpec } from "./boons.ts";
 import { FIGURE_IDS, type FigureId, type FigureSpec, type Tier } from "./figures.ts";
@@ -47,6 +49,7 @@ export interface Figure extends FigureSpec {
 export const PATCHES: readonly Patch[] = [BASE, GROOT, GAZ_STALL, GROOT_NIGHT, PENGUIN_MONTH, UP_THE_TREE];
 
 const ALL_FIGURES: readonly FigureId[] = [...FIGURE_IDS, ...MEMBER_IDS];
+// Every figure after these comes in the order its release brings it, after all of them, so the order only grows at its end and a draw never changes because a list was reordered.
 const DRAWN: readonly FigureId[] = [
   "emberkit",
   "mossmote",
@@ -83,6 +86,7 @@ const DRAWN: readonly FigureId[] = [
 export interface Catalog {
   readonly era: Era;
   readonly figures: Readonly<Partial<Record<FigureId, Figure>>>;
+  // The order draws are made in: only ever added to at its end (`DRAWN`).
   readonly order: readonly FigureId[];
   readonly traits: Readonly<Partial<Record<TraitId, TraitSpec>>>;
   readonly items: Readonly<Partial<Record<ItemId, ItemSpec>>>;
@@ -103,6 +107,7 @@ type Kinds = Pick<Catalog, "traits" | "items" | "boons">;
 const present = <K extends string>(ids: readonly K[], table: Readonly<Partial<Record<K, unknown>>>): K[] =>
   ids.filter((id) => table[id] !== undefined);
 
+// An era the next opens with is live at no moment, so no banner is open in it, and its stored runs keep a headliner to whoever pulled it.
 function openIn(banner: Banner, era: Era): boolean {
   const [from, until] = [RELEASES[era - 1]?.at ?? Infinity, RELEASES[era]?.at ?? Infinity];
   return from < until && banner.from < until && banner.until > from;
@@ -212,6 +217,7 @@ export function catalogAt(era: Era): Catalog {
 }
 export const catalogOf = (held: { readonly era: Era }): Catalog => catalogAt(held.era);
 
+// Every figure any release has: what stored data may name, never what anything offers.
 export const everyFigure = (): readonly FigureId[] => catalogAt(LAST_ERA).order;
 export const everySetDrawn = (): readonly FigureId[] =>
   catalogAt(LAST_ERA).order.filter((id) => catalogAt(LAST_ERA).figures[id]?.look === "set");

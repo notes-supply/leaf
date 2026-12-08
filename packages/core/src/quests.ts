@@ -16,6 +16,7 @@ export interface QuestReward {
   readonly xp: number;
 }
 
+// The id is stored with every quest made from it, so never reuse one.
 export interface QuestTemplate {
   readonly id: string;
   readonly slot: QuestSlot;
@@ -164,6 +165,7 @@ export function applyActivityToQuests(book: QuestBook, activity: Activity, rules
   const step = startStep(book, activity.playerId, rules);
   const at = activity.occurredAt;
   refresh(step, at);
+  // The quests are fixed before counting, so one handed out below never sees this activity.
   for (const latest of QUEST_SLOTS.map((slot) => step.latest[slot])) {
     if (latest === undefined || latest.completedAt !== null) {
       continue;

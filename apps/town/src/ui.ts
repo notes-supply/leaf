@@ -598,6 +598,7 @@ function lineArt(l: AwayLine): Node {
   return faces.length > 0 ? el("span", "k-row faces", {}, ...faces) : glyph("heart");
 }
 
+// What the guild's ledger has already paid is only shown.
 export function showArrival(letter: Letter, done: () => void): void {
   const life = scope();
   const root = $("arrival");

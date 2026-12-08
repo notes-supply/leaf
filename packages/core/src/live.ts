@@ -3,7 +3,9 @@ import { type GameId, gameId } from "./games.ts";
 import { parsePlayerId, type PlayerId } from "./player.ts";
 
 export const LIVE_PATH = "/v1/game/live";
+// Version 2 was told all of who is about at every change; version 3 is told what changed (`aboutChanged`).
 export const LIVE_VERSION = 3;
+// The oldest version Leaf still speaks, for pages loaded before it spoke the newest: a page of version 2 cannot be told to load again, and is served as it was until it does.
 export const LIVE_OLDEST = 2;
 
 export const livePath = (room: string): string => `${LIVE_PATH}?v=${LIVE_VERSION}&room=${encodeURIComponent(room)}`;

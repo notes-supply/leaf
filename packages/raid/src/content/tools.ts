@@ -25,6 +25,7 @@ export const TOOLS: Readonly<Record<ToolId, ToolSpec>> = {
 };
 
 export const isToolId = (v: unknown): v is ToolId => TOOL_IDS.some((id) => id === v);
+// The one order a rack keeps its kinds in, any release's: only an order, never what is open.
 export const RACK_IDS: readonly RackItem[] = [...ITEM_IDS, ...TOOL_IDS];
 export const rackName = (cat: Catalog, id: RackItem): string => (isToolId(id) ? TOOLS[id].name : itemName(cat, id));
 export const rackSortOf = (id: RackItem): "component" | "finished" | "emblem" | "tool" =>

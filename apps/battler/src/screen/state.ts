@@ -59,6 +59,7 @@ export const S: {
   screen: { at: "front" },
 };
 
+// The catalogue of a run's things (a seat's run is in its sitting's era), or, with no run, of Leaf's view of the table: never a newer one, and never the page's own clock.
 export const catalogFor = (run: { readonly era: Era } | null): Catalog => catalogOf(run ?? S);
 
 export type Did = { ok: true; notes: RaidNote[] } | { ok: false; why: string };

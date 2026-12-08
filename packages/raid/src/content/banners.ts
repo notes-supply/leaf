@@ -1,3 +1,4 @@
+// Every other `from` and `until` is a release's moment, so a banner is open for the whole of an era or none of it.
 import type { FigureId } from "./figures.ts";
 import { ALL_OPEN, CLOSES, type ReleaseId } from "./releases.ts";
 

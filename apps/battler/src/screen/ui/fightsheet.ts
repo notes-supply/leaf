@@ -1,3 +1,4 @@
+// As a fight ends, its title is how Leaf decided it came out, and a fight these rules would play otherwise has no tally.
 import { register } from "@sequoia-leaf/kit/card.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
@@ -67,6 +68,7 @@ export function registerFought(): void {
     const u = p?.fight.units[Number(raw)];
     if (!p || !u) return null;
     const across = acrossOf(p.setup);
+    // Read in the fight's own catalogue: its setup's era, however long ago it was fought.
     return figureDesc(p.fight.cat, u.kind, u.stars, {
       unit: u,
       whose: u.side === OWN.side(p.setup) ? "Yours" : `${acrossName(across)}'s`,

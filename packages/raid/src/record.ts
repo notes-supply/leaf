@@ -94,6 +94,7 @@ export const foughtAt = (run: Pick<Recorded, "record" | "before">, room: number)
 export const metLately = (run: Recorded, now: Party): string[] =>
   [...totalsOf(run).met, ...(now.by === undefined ? [] : [now.by])].slice(-MET_APART);
 
+// A room's record as a run is stored: its fields in order, and whose board it was only when it was a member's.
 export type RoomRow =
   | [room: number, kind: RoomKind, result: FightResult, ours: number, theirs: number, boss: BossId | null]
   | [room: number, kind: RoomKind, result: FightResult, ours: number, theirs: number, boss: BossId | null, met: string];

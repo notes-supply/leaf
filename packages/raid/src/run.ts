@@ -1,3 +1,4 @@
+// `beginFight` locks both boards, draws the fight's seed from the run's stream and works the fight out to its end there and then; the run keeps how it came out, and the takings are paid from that, so the result never depends on what the screen did.
 import { draw32, type Met, mix, pick } from "@sequoia-leaf/core";
 
 import { chairsOn, overfills } from "./chairs.ts";
@@ -46,6 +47,7 @@ export type Stage =
 export type Phase = Stage["phase"];
 export type { RoomRecord, RoomTotals } from "./record.ts";
 export interface Run {
+  // The bot's own habits are drawn from it; the run's draws never are.
   seed: number;
   rng: number;
   era: Era;
@@ -467,6 +469,7 @@ export function buy(run: RunView, offerAt: number): Done {
   if (stop) return no(stop);
   const kind = run.stall[offerAt];
   if (!kind) return no("stall_empty");
+  // What is on the stall is bought as it was drawn: an offer of a figure retired from normal mode stays after the run sells its last copy, as drawn stock stays across a change of era.
   const cost = priceOf(run, offerAt);
   if (run.acorns < cost) return no("not_enough_acorns");
   const slot = run.bench.indexOf(null);
@@ -622,6 +625,7 @@ export function takeTakings(run: Run, met?: Met, more?: boolean): Taken {
     return { ok: true, notes, fight };
   }
 
+  // Everything the fight earns is by the catalogue of the era it was locked in, never the clock's.
   const cat = catalogAt(setup.era);
   const paid: [AcornsWhy, number][] = [
     ["room", ECONOMY.roomAcorns],

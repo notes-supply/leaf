@@ -1,3 +1,5 @@
+// Every read uses the catalogue of the thing it is about, never the newest: a run's its run's era, a fight's its setup's, a banner's pool its opening era's, a price the era Leaf is in, a report row its own.
+// What a catalogue does not have is simply not there: no global list of ids is walked to draw, count or show, and nothing throws on an id a catalogue lacks.
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";

@@ -1,3 +1,4 @@
+// One of a version above this Leaf's is a newer Leaf's (`sittingIsNewer`), refused too, and left as it is.
 import { newerThan } from "@sequoia-leaf/core";
 
 import { isFigureId } from "../content/figures.ts";
@@ -24,6 +25,7 @@ const GAME = "little-raid-sitting";
 export const SITTING_VERSION = 9;
 const READS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, SITTING_VERSION];
 
+// Health kept on the raid's 20, as versus's 100: in the same share, rounded, and never 0 while it was more.
 export const scaledUp = (resolve: number): number =>
   resolve <= 0 ? 0 : Math.max(1, Math.round((resolve * VERSUS.health) / ECONOMY.resolve));
 
@@ -88,6 +90,7 @@ function readOffer(v: unknown): Offer {
     by: o.by === null ? null : chair(o.by, "the ring"),
   };
 }
+// Seats listed once each, in seat order; none in a stage kept before version 6 had the list.
 function seatList(v: unknown, kept: number, what: string): number[] {
   if (kept < 6) return [];
   const seats = unique(

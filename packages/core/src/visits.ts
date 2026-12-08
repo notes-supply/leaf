@@ -175,6 +175,7 @@ export interface SeenRow {
   readonly secondsTotal: number;
 }
 
+// `data` is as it was stored.
 export interface DoneRow {
   readonly playerId: string;
   readonly at: number;

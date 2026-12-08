@@ -7,6 +7,7 @@ export interface AchievementAward {
   readonly milestoneId: string | null;
   readonly tier: string | null;
   readonly threshold: number | null;
+  // The milestone's name, such as `Diamond`, as it was when reached.
   readonly label: string | null;
   readonly earnedAt: number;
 }

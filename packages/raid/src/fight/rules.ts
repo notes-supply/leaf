@@ -1,3 +1,4 @@
+// The fight reads these numbers and never which rule set them, and a fight set up with none is played as it always was.
 import { type FightRules, ruled } from "../content/rules.ts";
 import { CELLS, seatCell, touching } from "../hex.ts";
 import { emit } from "./core.ts";

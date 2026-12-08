@@ -325,6 +325,7 @@ export const REGULARS = [
 
 export const HANDLES: readonly string[] = REGULARS.map((r) => r.name);
 
+// Old names a stored party may still be signed or titled with, and what each is called now.
 const RENAMED: Readonly<Record<string, string>> = {
   "Old Bramble": "Snag",
   "The Magpie With The Hoard": "Swipe",

@@ -29,9 +29,12 @@ export type RiseWhy = (typeof RISE_WHYS)[number];
 
 export interface FightSetup {
   seed: number;
+  // The era it was locked in (`releases.ts`): it is played by that era's catalogue for ever.
   era: Era;
   sides: [Party, Party];
+  // It is played by these numbers for ever, and never by which rules set them.
   rules?: Partial<FightRules>;
+  // The Wilds' rules in force in its room, for what the page says and draws of the fight; the fight never reads them.
   named?: RuleId[];
 }
 

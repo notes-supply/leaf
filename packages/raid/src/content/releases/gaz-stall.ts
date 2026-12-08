@@ -1,3 +1,4 @@
+// The eras before this one are live at no moment, so their stored runs keep it to whoever pulled it.
 import type { Patch } from "../patch.ts";
 
 export const GAZ_STALL: Patch = {

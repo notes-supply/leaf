@@ -98,6 +98,7 @@ const isSigned = (v: Record<string, unknown>): boolean =>
   v.title.length <= 200 &&
   (v.by === undefined || (typeof v.by === "string" && v.by.length <= 64));
 
+// A party stored when charms counted for a kin has `charms` too, which is let be.
 export function isParty(v: unknown): v is Party {
   if (!isRecord(v) || !isSigned(v)) return false;
   const { figures, boons } = v;

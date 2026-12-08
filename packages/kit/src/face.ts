@@ -55,6 +55,7 @@ export interface Action {
   readonly after?: Node | null;
   readonly hint?: string;
   readonly about?: string;
+  // The first press only changes the button's words to `again`; a second press does it, while the card stays on show at that price (`Deck.confirms`).
   readonly ask?: { readonly again: string; readonly price: number };
   readonly on: (button: HTMLButtonElement) => void;
 }

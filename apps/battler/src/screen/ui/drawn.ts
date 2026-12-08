@@ -1,3 +1,4 @@
+// Each word has the run's era in it, since what a run's traits, items and figures say and count is that era's (`catalogOf(run)`): a run picked up in a new era is drawn anew even where nothing else changed.
 import { shownAs } from "@sequoia-leaf/figures/sprites.ts";
 import { type FigureId, pieces, priceOf, type RunView, type TraitState } from "@sequoia-leaf/raid";
 

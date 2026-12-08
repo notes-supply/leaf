@@ -218,6 +218,7 @@ export function bannerLine(shown: readonly Showing[], zone?: string): string | n
 export const closesOn = (until: number, zone?: string): string =>
   `Until ${new Date(until).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: zone })}`;
 
+// What is open and what each pool gives is only ever what Leaf then says.
 export const askAgain = (v: PullsView, now: number): boolean =>
   (v.free.waiting < RATES.free.most && now >= v.free.next) ||
   eraAt(now) !== v.era ||
@@ -258,6 +259,7 @@ export interface Offer {
   readonly enough: boolean;
 }
 
+// What a pool gives, by rarity, in the era Leaf's view is of (`prizesOf`): never by the page's own clock.
 export const poolPrizes = (view: Pick<PullsView, "era">, pool: string): Prizes => prizesOf(catalogOf(view), pool);
 export const viewKey = (v: PullsView): string =>
   JSON.stringify([v.era, v.counters, v.seeds, v.free, v.pulls, Object.keys(v.have).length]);

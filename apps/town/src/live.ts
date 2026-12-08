@@ -64,6 +64,7 @@ export const readEvents = (body: unknown): Ev[] =>
 const leafOf = (data: unknown): number => (isRecord(data) ? Math.max(0, num(data.leaf) ?? 0) : 0);
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
+// Each shows the Leaf the guild's ledger has already paid for it, and pays nothing.
 export function letterLines(events: readonly Ev[]): AwayLine[] {
   let raids = 0;
   let raidLeaf = 0;

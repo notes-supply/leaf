@@ -253,6 +253,7 @@ onScreen((before, now) => {
   if (typeof document !== "undefined") acted(before, now);
 });
 
+// Plays a fight new to the screen, as Leaf decided it; one these rules would play otherwise is only ended.
 function played(play: Playback): void {
   unpick();
   if (play.kept) startFight(play.fought.setup, S.prefs.speed, S.looks.bases, () => go({ e: "played", key: play.key }));

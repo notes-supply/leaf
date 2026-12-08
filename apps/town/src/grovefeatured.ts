@@ -1,3 +1,4 @@
+// All of it read from the catalogue of Leaf's view, so a banner before its release opens has nothing to show.
 import { portrait } from "@sequoia-leaf/figures/sprites.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { featuredOf, type PullsView, type Rarity } from "@sequoia-leaf/pulls";

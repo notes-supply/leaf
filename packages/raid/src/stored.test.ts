@@ -16,6 +16,7 @@ import { CAT } from "./testkit.ts";
 import { wayOn } from "./way.ts";
 import { readView } from "./wire.ts";
 
+// Each must read after any change to the content or the numbers: a change that breaks one needs a migration where the table is read, never a player locked out of the table, its almanac or the looks they bought.
 const STORED = new URL("../stored/", import.meta.url);
 const FIXTURES = readdirSync(STORED).map((name): [string, string] => [
   name,

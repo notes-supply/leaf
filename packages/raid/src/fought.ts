@@ -102,6 +102,7 @@ function readSide(v: unknown): FoughtSide | null {
   return { figures: v.figures, traits, boons: v.boons };
 }
 
+// A record with no course, pool or era (kept before records said them, or by an older Leaf mid-deploy) is read by `way` alone, in the era live at `at`, else `LEGACY_ERA`.
 function whereOf(
   v: Record<string, unknown>,
   at: number | undefined,

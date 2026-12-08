@@ -31,11 +31,13 @@ function asMet(p: Placed, levels: boolean): Placed {
   };
 }
 
+// A run meets only boards kept in its own era.
 export const keptBoard = (setup: Pick<FightSetup, "era" | "sides">): Party & { readonly era: Era } => ({
   ...setup.sides[0],
   era: setup.era,
 });
 export const keptEra = (data: unknown): Era | null => (isRecord(data) && isEra(data.era) ? data.era : null);
+// Whether a run of an era meets a kept board: one kept in that era; one kept before boards said, by a run of an era up to gaz-stall's, which every board was kept in until then.
 function keptFor(data: unknown, era: Era): boolean {
   const kept = keptEra(data);
   return kept === null ? era <= eraOf("gaz-stall") : kept === era;

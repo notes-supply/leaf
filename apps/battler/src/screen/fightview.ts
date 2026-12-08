@@ -56,6 +56,7 @@ export const fightState = (): {
   thrown: FV.shots.length,
 });
 export const fightUnits = (): readonly Unit[] => FV.pb?.fight.units ?? [];
+// The catalogue of the fight on show: its setup's era.
 export const fightCatalog = (): Catalog | null => FV.pb?.fight.cat ?? null;
 export const fightEvents = (): readonly FightEvent[] => FV.seen;
 export function setSpeed(s: Speed): void {

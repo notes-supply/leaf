@@ -7,6 +7,7 @@ export const pieceRef = (id: number): string => `piece:${id}`;
 export const foeRef = (seat: number): string => `foe:${seat}`;
 export const unitRef = (id: number): string => `unit:${id}`;
 export const traitRef = (id: TraitId): string => `trait:${id}`;
+// The almanac's lore card is in Leaf's era, never an idle run's.
 export const traitRefFrom = (id: TraitId, lore: boolean | undefined, own: boolean): string =>
   lore === true ? `${traitRef(id)}/lore${own ? "/own" : ""}` : traitRef(id);
 export const itemRef = (id: RackItem, onRack = false): string => (onRack ? `item:${id}@rack` : `item:${id}`);

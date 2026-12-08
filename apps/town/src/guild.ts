@@ -91,6 +91,7 @@ export type Happening =
 export interface AwayLine {
   art: "leaf" | "coin" | "folk" | "crab" | "banner";
   text: string;
+  // Leaf the guild's ledger has already paid for it: shown, and not paid again.
   got?: number;
   who?: readonly string[];
 }

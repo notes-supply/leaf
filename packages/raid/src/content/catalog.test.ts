@@ -1,3 +1,4 @@
+// A run and a sitting picked up across a release draw from the new era from their next move, and what was drawn before stays as drawn.
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -59,6 +60,7 @@ describe("the releases", () => {
       expect([eraAt(at - 1), eraAt(at)].map(Number)).toEqual([before, by]);
     }
     expect(OPENINGS.map(({ at }) => Number(eraAt(at)))).toEqual([6, 7, 8, 9, 10]);
+    // What no era means stays the era of the expansion's first release, whatever opens after it; the era live today, gaz-stall's, keeps its number.
     expect([eraAt(0), eraAt(ALL_OPEN - 1), LEGACY_ERA, LAST_ERA, eraAt(Number.MAX_SAFE_INTEGER)]).toEqual([
       eraOf("gaz-stall"),
       eraOf("gaz-stall"),

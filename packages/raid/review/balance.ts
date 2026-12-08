@@ -32,6 +32,7 @@ import { onTrail } from "@sequoia-leaf/raid/way.ts";
 const args = process.argv.slice(2);
 const asOf = RELEASES.find((r) => `era=${r.id}` === args.find((a) => a.startsWith("era=")));
 const ERA = asOf ? eraOf(asOf.id) : LAST_ERA;
+// The catalogue these sims play: what is open in that era, never a global list.
 const NOW = catalogAt(ERA);
 const runs = Number(args[0] ?? 200);
 const trail = Number(args[1] ?? 0);

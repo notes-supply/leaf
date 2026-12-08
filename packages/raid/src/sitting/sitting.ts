@@ -71,6 +71,7 @@ export interface Owed {
 
 export interface Sitting {
   rng: number;
+  // The era of its last deadline, at that deadline's own moment (or of its opening, or its start): what it and every seat's run draw from.
   era: Era;
   by: string;
   room: number;

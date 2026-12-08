@@ -21,6 +21,7 @@ export const RELEASES = [
 export type ReleaseId = (typeof RELEASES)[number]["id"];
 
 declare const eraBrand: unique symbol;
+// An era is how many releases are open: it only grows.
 export type Era = number & { readonly [eraBrand]: true };
 
 export const isEra = (v: unknown): v is Era =>
@@ -30,12 +31,15 @@ function era(n: number): Era {
   return n;
 }
 
+// Every release open: what any stored id may be one of.
 export const LAST_ERA: Era = era(RELEASES.length);
 
+// Only Leaf's clock: a page reads the era Leaf sent it.
 export const eraAt = (now: number): Era => era(Math.max(1, RELEASES.filter((r) => r.at <= now).length));
 
 export const eraOf = (release: ReleaseId): Era => era(RELEASES.findIndex((r) => r.id === release) + 1);
 
+// What "no era" means, for everything kept before there was one: the era live when eras came in, the base and the expansion's first release.
 export const LEGACY_ERA: Era = eraOf("groot");
 
 export function pullsEra(at: Era): Era {

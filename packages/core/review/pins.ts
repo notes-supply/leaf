@@ -1,3 +1,6 @@
+// Leaf runs two containers on one database during a deploy, so a row one writes must mean the same to the other: a version once pinned keeps its keys for ever.
+// `inventory.txt` lists every row kept, and only grows: each must be there, and must read as it says for ever.
+// A shape kept with no version of its own is given a number that stands for one, and moves when its keys do.
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 
 import type { Logged } from "../src/play.ts";
@@ -90,6 +93,7 @@ export function pinsText(pins: Pins): string {
   return out.map((l) => `${l}\n`).join("");
 }
 
+// A version pinned already keeps its keys, so a shape written with other keys under it is refused.
 export function pinned(was: Pins, now: Pins): { pins: Pins; refused: string[] } {
   const pins: Pins = new Map([...was].map(([s, v]) => [s, new Map(v)]));
   const refused: string[] = [];
@@ -228,6 +232,7 @@ export function writePins(at: Pinned, seen: Seen, versions: Versions, write: boo
   return true;
 }
 
+// A key the row does not say (one a later reader adds) is let be, so that a row reads as it says for ever.
 export function readsOtherwise(was: unknown, now: unknown, at = ""): string[] {
   const read: unknown = now === undefined ? undefined : JSON.parse(JSON.stringify(now));
   if (Array.isArray(was)) {

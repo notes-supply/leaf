@@ -1,3 +1,4 @@
+// Real members' news never says how much Leaf anybody was paid, nor more than the server's event does.
 import { isRecord } from "@sequoia-leaf/kit/net.ts";
 
 import type { Happening, Person, Tone } from "./guild.ts";

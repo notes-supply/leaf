@@ -1,3 +1,4 @@
+// Time is Leaf's (`Ctx.now`) and so are the dice (`Ctx.seed`): a state holds its own random stream, which `apply` draws from and moves on, and which `view` never shows.
 import type { GameId } from "./games.ts";
 import type { Postcard, Postcards } from "./postcard.ts";
 
@@ -8,6 +9,7 @@ export interface Ctx {
   readonly player: { readonly id: string; readonly guest: boolean };
   readonly seed: number;
   readonly room: number;
+  // Leaf keeps each award, and never takes one away.
   readonly awards: readonly string[];
   readonly postcards: Postcards;
   readonly met?: Met;
@@ -86,6 +88,7 @@ export interface Refused {
   readonly refused: string;
 }
 
+// A record is a text Leaf keeps for good under an id and never changes, such as the land a Works yard stands on.
 export interface Game<State, Command, View, Note, Short = never, Rec = never> {
   readonly id: GameId;
   create(ctx: Ctx): State;
@@ -110,6 +113,7 @@ export interface Game<State, Command, View, Note, Short = never, Rec = never> {
   postcard?(state: State): Postcard;
 }
 
+// Stored text of a version above this Leaf's was written by a newer Leaf in a deploy: left exactly as it is, never written, ended or rested.
 export function newerThan(text: string, version: number): boolean {
   let raw: unknown;
   try {

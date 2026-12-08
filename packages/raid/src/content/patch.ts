@@ -1,3 +1,4 @@
+// The catalogue of an era is the base and every patch open by then, folded in order (`catalog.ts`), so a number that changes on a date is a `change` in that date's patch and nothing else.
 import type { BoonId, BoonSpec } from "./boons.ts";
 import type { Rarity } from "./catalog.ts";
 import type { FigureId, FigureSpec } from "./figures.ts";

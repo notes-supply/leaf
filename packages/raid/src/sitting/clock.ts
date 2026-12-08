@@ -1,3 +1,4 @@
+// Everything that happens by itself at a sitting happens at a deadline, worked out from the sitting alone: `advance` does each passed deadline in order, at its own moment.
 import { draw32, pick, shuffled } from "@sequoia-leaf/core";
 
 import { fondOf, planRoom } from "../bot.ts";
@@ -220,6 +221,7 @@ function enter(t: Sitting, at: number): void {
   for (const { run } of t.seats) run.era = t.era;
 }
 
+// A stage draws in the era it began in, to its end: a carousel's last turns, and at the lock the regulars' planning, are in the era the members planned in.
 function step(t: Sitting): void {
   const { stage } = t;
   switch (stage.at) {

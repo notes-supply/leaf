@@ -713,6 +713,7 @@ export const BASE_FIGURES: Readonly<Partial<Record<FigureId, FigureSpec>>> = {
 
 export type UnitKind = FigureId | SummonId | TroubleId;
 const EVERY_FIGURE: ReadonlySet<string> = new Set([...FIGURE_IDS, ...MEMBER_IDS]);
+// Whether stored data names a figure: one any release has, open or not (`everyFigure`).
 export const isFigureId = (v: unknown): v is FigureId => typeof v === "string" && EVERY_FIGURE.has(v);
 export const isUnitKind = (v: unknown): v is UnitKind => isFigureId(v) || isSummonId(v) || isTroubleId(v);
 export const isStars = (v: unknown): v is Stars => v === 1 || v === 2 || v === 3;

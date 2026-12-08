@@ -124,6 +124,7 @@ export const DEFAULT_RULES: Rules = {
   achievements: ACHIEVEMENT_RULES,
 };
 
+// The Leaf an activity pays, as a whole number that is never negative.
 export function leafForActivity(activity: Activity, rules: EarningRules): number {
   const raw =
     activity.kind === "raid"
@@ -150,6 +151,7 @@ export function levelForXp(xp: number, rules: LevelRules): LevelProgress {
   return { level, xpIntoLevel: remaining, xpForNextLevel: needed };
 }
 
+// The Leaf paid for reaching a level, as a whole number that is never negative.
 export function leafForLevel(level: number, rules: LevelRules): number {
   if (!Number.isInteger(level) || level < 2) {
     return 0;

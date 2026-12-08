@@ -129,6 +129,7 @@ export function readWay(v: unknown): Way | null {
   return roster ? wayOn(kept, roster) : null;
 }
 
+// A run kept before runs kept a way (a table before version 8, a sitting before version 4) has it read from the three fields it kept instead.
 export function oldRunWay(trail: unknown, own: unknown, endless: unknown): Way | null {
   if (!whole(trail)) return null;
   const roster = own === undefined || own === null ? null : readRoster(own);

@@ -18,6 +18,7 @@ import { ask, outside } from "./net.ts";
 import type { Trouble } from "./play.ts";
 import type { LiveStatus } from "./realtime.ts";
 
+// The version of each game's rules this page was built with, made as it was built.
 const RULES = fromMacro("rulesVersions", () => rulesVersions());
 
 export const MOST = 5;

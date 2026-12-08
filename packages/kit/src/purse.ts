@@ -1,3 +1,4 @@
+// Of two words from Leaf, the purse keeps the newer (the higher version) and nothing else, so an answer that comes late never takes the purse back.
 import { type Balances, type LeafFor, mayBuy } from "@sequoia-leaf/core";
 
 export interface Purse {

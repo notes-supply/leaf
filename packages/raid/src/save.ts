@@ -60,6 +60,7 @@ const UINT = 0xffffffff;
 const ROOMY = 999;
 const MOST = Number.MAX_SAFE_INTEGER;
 
+// A run kept before the rack could be melted (`tooled`) has a charm's emblem put back if it has none anywhere, as it was taken before charms were emblems; since, one melted is gone for good.
 function readRackOf(
   r: Record<string, unknown>,
   boons: readonly BoonId[],
@@ -77,6 +78,7 @@ function readRackOf(
   return rack;
 }
 
+// The rack: kept as how many of each kind (`rack`: a table from version 10, a sitting from 7), or before that as a list of what lay on it (`items`), folded into counts.
 function readRack(r: Record<string, unknown>): Rack {
   if (r.rack === undefined) return rackOf(each(r.items, isRackItem, MOST, "the item bench"));
   let rack: Rack = {};
@@ -101,9 +103,11 @@ function readPiece(v: unknown, nextId: number, meals: boolean): Piece | null {
     stars: one(p.stars, isStars, "a figure's stars"),
     items: readItems(p.items, "what a figure holds"),
     fed: fedOf(p.fed, meals),
+    // Kept from the version that brought Crafter; none before it.
     fights: p.fights === undefined ? 0 : whole(p.fights, 0, MOST, "the fights a figure has fought"),
   };
 }
+// A run of an older table or sitting, or one an older Leaf noted its answer with, has no `way`: a command retried across a deploy is answered as it was then.
 const readWayOf = (r: Record<string, unknown>): Way =>
   (r.way === undefined ? oldRunWay(r.trail, r.own, r.endless) : readWay(r.way)) ?? bad("the way");
 const isPickable = (v: unknown): v is Pickable => isComponentId(v) || isToolId(v);
@@ -199,6 +203,7 @@ function readRules(v: unknown, what: string): Partial<FightRules> {
   if (r.alone !== undefined) set.alone = whole(r.alone, 0, ROOMY, what);
   return set;
 }
+// One kept before a setup kept its rules by what they set (a table before version 7) names its one rule by id and its stumps: it is read as that rule's row sets it from them.
 function readRuled(r: Record<string, unknown>, what: string): Pick<FightSetup, "rules" | "named"> {
   if (r.rule !== undefined) {
     const rule = record(r.rule, what);
@@ -210,6 +215,7 @@ function readRuled(r: Record<string, unknown>, what: string): Pick<FightSetup, "
     ...(r.named !== undefined && { named: unique(each(r.named, isRuleId, RULE_IDS.length, what), what) }),
   };
 }
+// An era as a run or a setup keeps it; one kept before there were eras is of the era live then.
 const readEra = (v: unknown, what: string): Era => (v === undefined ? LEGACY_ERA : one(v, isEra, what));
 function readSetup(v: unknown, what: string): FightSetup {
   const r = record(v, what);
@@ -255,6 +261,7 @@ function readTally(v: unknown, what: string): Tally {
     casts: whole(t.casts, 0, 1_000_000, what),
   };
 }
+// How a fight came out, as Leaf decided it: read as it was kept, never worked out again.
 function readOutcome(v: unknown, what: string): FightSummary {
   const o = record(v, what);
   const standing = list(o.standing, 2, what);
@@ -285,6 +292,7 @@ const readPicks = (v: unknown, shown: boolean, drawn: Drawn): Choice[] =>
     shown && i > 0 ? blankChoice(c) : drawn(() => readChoice(c), blankChoice(c)),
   );
 
+// A table of version 1 kept it as a phase, the picks, two flags for the ending and the fight beside them; from version 2 it is one value.
 function readStage(r: Record<string, unknown>, old: boolean, shown: boolean, drawn: Drawn): Stage {
   const s = old ? r : record(r.stage, "the stage");
   const phase = s.phase === "plan" || s.phase === "fight" || s.phase === "over" ? s.phase : bad("the phase");

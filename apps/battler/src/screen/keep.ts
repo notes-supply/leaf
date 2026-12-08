@@ -1,3 +1,5 @@
+// It is text with a version on it; text that is not this version's starts over, and inside it each part that makes no sense is put back to how a new member has it.
+// Nothing of the game: the run, the almanac, the looks and the trail picked are Leaf's, and the page only ever holds a copy.
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 
 import { NUDGES } from "./logic.ts";

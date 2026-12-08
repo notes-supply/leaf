@@ -228,6 +228,7 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
     return null;
   }
 
+  // What is open and what each pool gives is only ever what Leaf's answer says.
   function keepFresh(): void {
     const now = Date.now();
     if (!asksNow(play?.state ?? null, now, asked)) return;

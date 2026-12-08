@@ -1,3 +1,4 @@
+// The rack as a run keeps it: how many of each kind lie on it, never a list of them, so that a rack a run has filled for hundreds of rooms is as small as one with a handful on it.
 import { isItemId, type ItemId } from "./content/items.ts";
 import { isToolId, RACK_IDS, type RackItem } from "./content/tools.ts";
 

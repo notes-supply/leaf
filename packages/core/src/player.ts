@@ -2,6 +2,7 @@ declare const playerIdBrand: unique symbol;
 
 declare const minecraftIdBrand: unique symbol;
 
+// Which Minecraft and Discord accounts sign in as a player is Leaf's `logins` table: names are attributes, never keys.
 export type PlayerId = string & { readonly [playerIdBrand]: true };
 
 export type MinecraftId = string & { readonly [minecraftIdBrand]: true };

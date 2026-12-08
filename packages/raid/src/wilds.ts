@@ -55,6 +55,7 @@ export function enterRoom(run: Run, seed: number, met?: Met): Note[] {
   return moveOff(run);
 }
 
+// A run read back whose wing's rule these rules no longer have picks a rule again for the rest of that wing.
 export function pickAgain(run: Run, kept: unknown): void {
   const lost =
     typeof kept === "object" &&
