@@ -132,8 +132,9 @@ test` over several files stops at once and says so; one file alone runs as it is
   site Leaf knows (`site.ts`) opens the country round it (`countryside.ts`): nothing else asks for
   the plan or a land, and the floor, the camera and the scene do exactly what they did before.
 - **A lesson is taken only when it is learnt** (`stepLessons`), never because something hid it. While a
-  home is asked of a new member (its card due or up, or the chooser shown: `home/offer.ts`'s
-  `homeAsked`), the lesson waits: one thing at a time.
+  home is asked of a new member (its card due or up, or the chooser shown) or told them (the card
+  saying the home just taken is yours, up until "To my yard": `home/offer.ts`'s `homeAsked`), the
+  lesson waits: one thing at a time.
 - **The yard's zoom and the country's are kept apart** (`yard.ts`'s `zoomKept`, `keepZoom`): a page
   opened by Guild Town's gate keeps the country's, any other the yard's, so a zoom kept far out on the
   square is never taken up by the Works' door, and the yard opens as the member left it. With the
