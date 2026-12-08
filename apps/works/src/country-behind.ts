@@ -79,7 +79,11 @@ export function drawCountry(p: Painter, corner: Pt): void {
   const ready = v !== null && v.ready() && joined.behind();
   if (ready) inWorld(p, corner, (_, cam, w, h) => v.draw(cam, w, h));
   joined.over(p, corner);
-  if (ready) names(p, corner);
+}
+
+/** The country's name plates, over the yards on their sites (`drawCountry` lays the country under them). */
+export function drawCountryNames(p: Painter, corner: Pt): void {
+  if (shown.view?.ready() === true && joined.behind()) names(p, corner);
 }
 
 /**

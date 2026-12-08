@@ -48,7 +48,7 @@ import {
   zoomSteps,
 } from "./camera.ts";
 import { askCountry, countryOn } from "./country-behind.ts";
-import { mapShown, openWorldUi, tickCountry, yardOnly } from "./country/wired.ts";
+import { homeSite, mapShown, openWorldUi, tickCountry, yardOnly } from "./country/wired.ts";
 import { atTheGate, callers, handOver, onNews, yardFirsts } from "./events.ts";
 import { arrive, onTheWay } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
@@ -346,8 +346,15 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   const options = { force2d: params.get("painter") === "2d", fallback };
   // Asked again whenever the picture is opened again: the yard's ground, or with the country behind it (`country-behind.ts`) the whole world round it.
   const country = { on: countryOn(params) };
-  const camera = (c: HTMLCanvasElement): void =>
-    setCamera(c, country.on && !yardOnly() ? worldBox() : art.ground.bounds, mapShown());
+  const camera = (c: HTMLCanvasElement): void => {
+    // With a home, the Yard view reaches half a site past the member's own land each way: the lane and
+    // the near edge of the neighbours' yards. Further is the Map's. Without one, the yard's ground alone.
+    const site = country.on && yardOnly() ? homeSite() : null;
+    const { w, h } = S.world.land;
+    const [hw, hh] = site ? [(site.w * TILE) / 2, (site.h * TILE) / 2] : [0, 0];
+    const yard = site ? { x: -hw, y: -hh, w: w * TILE + 2 * hw, h: h * TILE + 2 * hh } : art.ground.bounds;
+    setCamera(c, country.on && !yardOnly() ? worldBox() : yard, mapShown());
+  };
   if (!openPicture(scope(), options, camera, cannotDraw, wipe) || !stage.on) return null;
   // The yard's floor sent to the card at once, where it compiles beside the opening (`floorOn`).
   floorOn(stage.on.p);
