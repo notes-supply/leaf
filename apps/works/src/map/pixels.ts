@@ -37,6 +37,67 @@ export interface Fenced {
   readonly tint: number;
 }
 
+/** Where a site's picture far out lies on the country's grid of pixels at `s` (`sitePicture`): its corner, and its size. */
+export function siteBox(p: Parcel, s: number): { x: number; y: number; w: number; h: number } {
+  const [x, y] = [Math.floor(p.x * s), Math.floor(p.y * s)];
+  return { x, y, w: Math.max(1, Math.ceil((p.x + p.w) * s) - x), h: Math.max(1, Math.ceil((p.y + p.h) * s) - y) };
+}
+
+/** A box of pixels of the country's grid at a scale. */
+interface Px4 {
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+}
+
+/**
+ * A site far out as its picture has it (`sitePicture`), only what lies in a box of the country's grid of
+ * pixels at `s` (`from`): written into `out`, a picture of the box `ow` pixels a row; nothing written
+ * where the site is not. Whether a pixel is the site's is looked at only within the box and as far round
+ * it as its fence (`rim`) looks, so a tile of the map costs what it shows of a site.
+ */
+export function sitePixels(
+  p: Parcel,
+  outline: Outline,
+  s: number,
+  look: Fenced,
+  rim: number,
+  from: Px4,
+  out: Uint32Array,
+  ow: number,
+): void {
+  const b = siteBox(p, s);
+  const [i0, j0, i1, j1] = [
+    Math.max(0, from.x0 - b.x),
+    Math.max(0, from.y0 - b.y),
+    Math.min(b.w, from.x1 - b.x),
+    Math.min(b.h, from.y1 - b.y),
+  ];
+  if (i0 >= i1 || j0 >= j1) return;
+  // The site's own pixels the box's need looked at: its own, and its fence's depth round it, within its picture.
+  const [e0, f0, e1, f1] = [
+    Math.max(0, i0 - rim),
+    Math.max(0, j0 - rim),
+    Math.min(b.w, i1 + rim),
+    Math.min(b.h, j1 + rim),
+  ];
+  const ew = e1 - e0;
+  const inside = new Uint8Array(ew * (f1 - f0));
+  for (let j = f0; j < f1; j++) {
+    const ly = Math.floor((b.y + j + 0.5) / s) - p.y;
+    for (let i = e0; i < e1; i++)
+      inside[(j - f0) * ew + i - e0] = outline.has(Math.floor((b.x + i + 0.5) / s) - p.x, ly) ? 1 : 0;
+  }
+  // Past what was looked at is past the site's picture: not the site's.
+  const at = (i: number, j: number): number =>
+    i < e0 || j < f0 || i >= e1 || j >= f1 ? 0 : (inside[(j - f0) * ew + i - e0] ?? 0);
+  for (let j = j0; j < j1; j++)
+    for (let i = i0; i < i1; i++)
+      if (at(i, j) !== 0)
+        out[(b.y + j - from.y0) * ow + b.x + i - from.x0] = edged(at, i, j, rim) ? look.fence : look.tint;
+}
+
 /**
  * A site far out as a picture at `s` of the screen's pixels a tile (under one): a pixel for each
  * `1 / s` tiles, lit where the tile at the pixel's middle is the site's, its edge (a pixel of it beside
@@ -50,25 +111,21 @@ export function sitePicture(
   look: Fenced,
   rim = 1,
 ): { canvas: HTMLCanvasElement; x: number; y: number } {
-  const [x0, y0] = [Math.floor(p.x * s), Math.floor(p.y * s)];
-  const [w, h] = [Math.max(1, Math.ceil((p.x + p.w) * s) - x0), Math.max(1, Math.ceil((p.y + p.h) * s) - y0)];
-  const inside = new Uint8Array((w + 2) * (h + 2));
-  for (let j = 0; j < h; j++)
-    for (let i = 0; i < w; i++) {
-      const [lx, ly] = [Math.floor((x0 + i + 0.5) / s) - p.x, Math.floor((y0 + j + 0.5) / s) - p.y];
-      inside[(j + 1) * (w + 2) + i + 1] = outline.has(lx, ly) ? 1 : 0;
-    }
-  const { c, g } = makeCanvas(w, h);
-  const img = g.createImageData(w, h);
-  const px = new Uint32Array(img.data.buffer);
-  const at = (i: number, j: number): number => inside[(j + 1) * (w + 2) + i + 1] ?? 0;
-  for (let j = 0; j < h; j++)
-    for (let i = 0; i < w; i++) {
-      if (at(i, j) === 0) continue;
-      px[j * w + i] = edged(at, i, j, rim) ? look.fence : look.tint;
-    }
+  const b = siteBox(p, s);
+  const { c, g } = makeCanvas(b.w, b.h);
+  const img = g.createImageData(b.w, b.h);
+  sitePixels(
+    p,
+    outline,
+    s,
+    look,
+    rim,
+    { x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.h },
+    new Uint32Array(img.data.buffer),
+    b.w,
+  );
   g.putImageData(img, 0, 0);
-  return { canvas: c, x: x0, y: y0 };
+  return { canvas: c, x: b.x, y: b.y };
 }
 
 /** Whether a pixel of a site's picture is within `rim` pixels of its edge (a pixel beside one that is not the site's). */

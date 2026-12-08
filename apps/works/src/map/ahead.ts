@@ -7,8 +7,12 @@
  *
  * The margin's tiles, further the way the view moves, are drawn a few milliseconds a frame, the nearest
  * the view first, once their land is made (or a quarter second after they were wanted); a tile that
- * changed is drawn again so, shown as it was until then. Only a tile the view shows that was never
- * drawn (the view left the margin first, or stepped to a rung not made ahead) is drawn at once. The
+ * changed is drawn again so, shown as it was until then. A tile the view shows that was never drawn
+ * (the view left the margin first, or stepped to a rung not made ahead) is drawn first, nearest the
+ * middle, the first of them in any frame and the rest while they fit in the frame's share: never all at
+ * once. Until the view's own are all drawn, the rung it stepped from is laid under them at this rung's
+ * size (`stretchFrom`), so a step shows at once what there is (as the near view shows the rung under it
+ * in a move, `under`). The
  * plates are placed for the margin, again when the view nears its edge or the map changed (no more than
  * four times a second), and drawn over the markers each frame (`plates`), so a name is never under a cart.
  */
@@ -72,6 +76,8 @@ interface Tile {
   used: number;
   /** Times drawn: the picture under the near view lays it again when this moved on. */
   drawn: number;
+  /** When it was last laid under a step, at the size of the rung stepped to (`#stamp`): its slot is let go last. */
+  stoodIn: number;
 }
 
 /** A tile wanted: drawn yet or not. */
@@ -99,6 +105,9 @@ interface Under {
 const across = (n: number): number => Math.ceil((n + 2 * MARGIN) / T) + 2;
 const keyOf = (s: number, tx: number, ty: number): string => `${s}|${tx}|${ty}`;
 const tileScale = (s: number, tx: number, ty: number): Scale => ({ s, c: { x: tx * T, y: ty * T }, w: T, h: T });
+
+/** Whether a tile is not drawn as the map is now: never drawn, changed since, or more of its land came. */
+const unshown = (t: Tile | undefined): boolean => t === undefined || t.stale !== null || t.more;
 
 /** Whether a picture holds the whole of another at the same scale. */
 const holds = (d: Scale, sc: Scale): boolean =>
@@ -181,6 +190,12 @@ class Store {
     g.from(at.page.sheet, at.x + sx, at.y + sy, w, h, x, y);
   }
 
+  /** A tile laid on the picture at another size, its box from (`x0`, `y0`) to (`x1`, `y1`). */
+  stretch(g: Painter, slot: number, x0: number, y0: number, x1: number, y1: number): void {
+    const at = this.#at(slot);
+    g.stretchFrom(at.page.sheet, at.x, at.y, T, T, x0, y0, x1 - x0, y1 - y0);
+  }
+
   /** A tile laid on a canvas of the page's at (`x`, `y`), from its copy. */
   lay(g: Ctx, slot: number, x: number, y: number): void {
     const at = this.#at(slot);
@@ -215,8 +230,15 @@ export class Ahead {
   /** Where the view's corner was at the plates' last drawing, and when it last moved at the same scale (`STILL_MS`). */
   #viewAt: { s: number; x: number; y: number; moved: number } | null = null;
   #under: Under | null = null;
-  /** Frames that drew a tile the view shows at once (nothing made it ahead), tiles drawn a little a frame, tiles laid under the near view (`under`, `layAhead`), and the plates' placings and the milliseconds they took. */
-  readonly counts = { whole: 0, ahead: 0, laid: 0, placed: 0, placing: 0 };
+  /** The scale of the rung the view stepped from, while the view's own tiles are not all drawn: laid under them. */
+  #left: number | null = null;
+  /**
+   * Frames that drew a tile the view shows at once (only under the near view in a move, after it waited,
+   * `under`), tiles drawn a little a frame, frames that showed a tile of the view not drawn yet, tiles
+   * of the rung stepped from laid under them, tiles laid under the near view (`under`, `layAhead`), and
+   * the plates' placings and the milliseconds they took.
+   */
+  readonly counts = { whole: 0, ahead: 0, missing: 0, stood: 0, laid: 0, placed: 0, placing: 0 };
 
   constructor(clock: () => number = () => performance.now()) {
     this.#clock = clock;
@@ -271,10 +293,23 @@ export class Ahead {
   /** A frame at a far rung: the tiles the view `sc` needs drawn, laid on the card; `version` what the plates are placed for. */
   frame(g: Painter, sc: Scale, p: Painting, version: number, now: number): void {
     this.#ready(g, sc);
+    const was = this.#last?.s;
     this.#moved(sc);
+    if (was !== undefined && was !== sc.s) this.#left = was;
+    const view = this.#cover(sc, sc, sc);
+    const stand = this.#left === null || this.#all(view) ? [] : this.#standIn(sc, this.#left);
     this.#work(g, this.#region(sc), sc, p, now, this.#clock() + drawMs());
     this.#place(sc, p, version, now);
-    for (const w of this.#cover(sc, sc, sc)) {
+    if (this.#all(view)) this.#left = null;
+    else {
+      this.counts.missing++;
+      for (const u of stand)
+        if (this.#tiles.get(u.t.key) === u.t) {
+          this.#store.stretch(g, u.t.slot, u.x0, u.y0, u.x1, u.y1);
+          this.counts.stood++;
+        }
+    }
+    for (const w of view) {
       const t = this.#tiles.get(w.key);
       if (t === undefined) continue;
       const [x0, y0] = [Math.max(sc.c.x, w.tx * T), Math.max(sc.c.y, w.ty * T)];
@@ -336,7 +371,7 @@ export class Ahead {
   under(g: Painter, into: Canvas, view: Scale, p: Painting, now: number): Pt {
     this.#ready(g, view);
     const u = this.#underOf(into, view);
-    this.#work(g, u.region, view, p, now, this.#clock() + drawMs());
+    this.#work(g, u.region, view, p, now, this.#clock() + drawMs(), true);
     for (const w of this.#cover(u.region, u.region, view)) this.#lay(into, u, w);
     return u.region.c;
   }
@@ -428,6 +463,29 @@ export class Ahead {
     };
   }
 
+  /** Whether every tile of the view (`#cover`) is drawn. */
+  #all(view: readonly Want[]): boolean {
+    return view.every((w) => this.#tiles.has(w.key));
+  }
+
+  /**
+   * The tiles of the rung the view stepped from (`s0`) that meet the view `sc`, each with its box at this
+   * rung's size; each marked laid under the step now (`stoodIn`), so the view's own take their slots last.
+   */
+  #standIn(sc: Scale, s0: number): { t: Tile; x0: number; y0: number; x1: number; y1: number }[] {
+    const r = sc.s / s0;
+    const out: { t: Tile; x0: number; y0: number; x1: number; y1: number }[] = [];
+    for (let ty = Math.floor(sc.c.y / r / T); ty * T * r < sc.c.y + sc.h; ty++)
+      for (let tx = Math.floor(sc.c.x / r / T); tx * T * r < sc.c.x + sc.w; tx++) {
+        const t = this.#tiles.get(keyOf(s0, tx, ty));
+        if (t === undefined) continue;
+        t.stoodIn = this.#stamp;
+        const [x0, y0] = [Math.round(tx * T * r) - sc.c.x, Math.round(ty * T * r) - sc.c.y];
+        out.push({ t, x0, y0, x1: Math.round((tx + 1) * T * r) - sc.c.x, y1: Math.round((ty + 1) * T * r) - sc.c.y });
+      }
+    return out;
+  }
+
   #moved(sc: Scale): void {
     const last = this.#last;
     this.#last = sc;
@@ -460,30 +518,41 @@ export class Ahead {
   }
 
   /**
-   * The tiles of `region` drawn as needed: those the view `must` show and never drawn, at once; the
-   * rest, and those changed, nearest first until `until` (the page's clock), each begun only where a
-   * tile's drawing (`#took`, lately) fits in what is left, and once its land is made or it waited.
+   * The tiles of `region` drawn as needed, nearest the view's middle first until `until` (the page's
+   * clock), each begun only where a tile's drawing (`#took`, lately) fits in what is left: those the
+   * view `must` show and never drawn whatever of their land is made, the first of them in any frame
+   * (at once, all of them, `atOnce`); the rest, and those changed, once their land is made or they waited.
    */
-  #work(g: Painter, region: Scale, must: Scale | null, p: Painting, now: number, until: number): void {
+  #work(g: Painter, region: Scale, must: Scale | null, p: Painting, now: number, until: number, atOnce = false): void {
     const done = { whole: false, ahead: 0, late: false };
     for (const w of this.#cover(region, must ?? region, must)) {
       const t = this.#tiles.get(w.key);
       if (t !== undefined) t.used = this.#stamp;
-      if (t === undefined && w.must) {
+      const shown = t === undefined && w.must;
+      if (shown && atOnce) {
         this.#draw(g, region.s, w, p);
         done.whole = true;
-      } else if (t === undefined || t.stale !== null || t.more) {
-        // Begun only where it fits in what is left of the time.
-        if (this.#clock() + this.#took > until) done.late = true;
-        else if (this.#due(t, w, region.s, p, now)) {
+      } else if (unshown(t)) {
+        // Begun only where it fits in what is left of the time; but one the view shows, the first of a frame.
+        if (!this.#fits(until, shown && done.ahead === 0)) done.late = true;
+        else if (shown || this.#due(t, w, region.s, p, now)) {
           this.#draw(g, region.s, w, p);
           done.ahead++;
         }
       }
     }
+    this.#tally(done);
+  }
+
+  /** Whether a tile begun now fits in what is left of the time until `until`, by how long one took lately; `first`, it is begun whatever. */
+  #fits(until: number, first: boolean): boolean {
+    return first || this.#clock() + this.#took <= until;
+  }
+
+  /** A frame's work counted (`counts`). A tile that never fits the time a frame leaves is begun in a later one: the time it is thought to take eases while none is drawn. */
+  #tally(done: { readonly whole: boolean; readonly ahead: number; readonly late: boolean }): void {
     if (done.whole) this.counts.whole++;
     this.counts.ahead += done.ahead;
-    // A tile that never fits the time a frame leaves is begun in a later one: the time it is thought to take eases while none is drawn.
     if (done.late && done.ahead === 0) this.#took *= 0.8;
   }
 
@@ -529,6 +598,7 @@ export class Ahead {
       more: false,
       used: this.#stamp,
       drawn: 0,
+      stoodIn: -1,
     };
     // Drawn without all its land: drawn again once more of it is made (`landCame`).
     tile.landMade = p.made(sc);
@@ -543,8 +613,8 @@ export class Ahead {
   #slot(g: Painter, s: number): number {
     const free = this.#store.take();
     if (free !== undefined) return free;
-    // Another scale's first, then the one wanted least lately; never one wanted now.
-    const age = (t: Tile): number => (t.s === s ? t.used : -Infinity);
+    // Another scale's first, then the one wanted least lately, and last another scale's laid under a step now; never one wanted now.
+    const age = (t: Tile): number => (t.s === s ? t.used : t.stoodIn === this.#stamp ? Infinity : -Infinity);
     let least: Tile | null = null;
     for (const t of this.#tiles.values())
       if (t.used < this.#stamp && (least === null || age(t) < age(least))) least = t;

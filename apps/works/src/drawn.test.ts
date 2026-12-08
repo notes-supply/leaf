@@ -15,10 +15,13 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { must as sure } from "@sequoia-leaf/kit/util.ts";
 
-import { drawPlan } from "./far.ts";
+import { testCountry } from "../test/country.ts";
+import { CountryRegion } from "./country.ts";
+import { drawPlan, plansAhead } from "./far.ts";
 import { layout } from "./layout.ts";
+import { CountryFar, countryFar } from "./map/country.ts";
 import { dashes } from "./marks.ts";
-import { makePlan, paintPlan } from "./plan.ts";
+import { makePlan, paintPlan, planShown } from "./plan.ts";
 import { S } from "./state.ts";
 import { Wires } from "./wires.ts";
 
@@ -193,5 +196,70 @@ describe("a plan's picture", () => {
     expect(plan.drawn.every((n) => n === 0xffffffff)).toBe(true);
     paintPlan(plan, y, layout(y));
     expect([plan.painted, plan.drawn.some((n) => n === 0xffffffff)]).toEqual([2, false]);
+  });
+
+  test("painted a share at a time, it goes on from the row it reached, is whole only at the end, and is the plan painted at once; from the top again where the yard changed meanwhile", () => {
+    const y = create({ land: bareLand(18, 9, [[2, 4, "deadfall"]], [12, 4]), tier: 4, seed: 1 });
+    must(y, { do: "build", kind: "pylon", x: 6, y: 6, dir: 0 });
+    const whole = makePlan(4);
+    paintPlan(whole, y, layout(y));
+    // A clock a row of tiles moves on past the share: one row a call.
+    const clock = { t: 0 };
+    const was = performance.now.bind(performance);
+    performance.now = () => (clock.t += 1);
+    const share = makePlan(4);
+    let calls = 0;
+    for (; !planShown(share, y) && calls < 100; calls++) paintPlan(share, y, layout(y), undefined, clock.t + 0.5);
+    performance.now = was;
+    expect(calls).toBe(y.land.h);
+    expect([...share.drawn]).toEqual([...whole.drawn]);
+    // The yard changed halfway through: painted from the top again, and whole as it is now.
+    const again = makePlan(4);
+    performance.now = () => (clock.t += 1);
+    for (let k = 0; k < 4; k++) paintPlan(again, y, layout(y), undefined, clock.t + 0.5);
+    performance.now = was;
+    must(y, { do: "build", kind: "pylon", x: 10, y: 2, dir: 0 });
+    for (let k = 0; k < 10; k++) step(y);
+    paintPlan(again, y, layout(y));
+    paintPlan(whole, y, layout(y));
+    expect(planShown(again, y)).toBe(true);
+    expect([...again.drawn]).toEqual([...whole.drawn]);
+  });
+
+  test("in the country, made ahead at the far rungs that draw it, a step to one paints none of it and puts nothing new on the card", () => {
+    const y = create({ land: bareLand(18, 9, [[2, 4, "deadfall"]], [12, 4]), tier: 4, seed: 1 });
+    must(y, { do: "build", kind: "pylon", x: 6, y: 6, dir: 0 });
+    const was = { world: S.world, view: S.view, far: countryFar.now };
+    const net = { get: async () => new Response(null, { status: 404 }), after: (_ms: number, fn: () => void) => fn() };
+    const homes = {
+      choices: async () => ({ is: "shut" }) as const,
+      take: async () => ({ is: "failed" }) as const,
+      claims: async () => [],
+    };
+    countryFar.now = new CountryFar(new CountryRegion(net, testCountry()), null, net, homes);
+    S.world = y;
+    // Near in on a screen 1280 by 800: its far rungs that draw the plan, 4 and 2 screen pixels a tile.
+    S.view = { w: 1280, h: 800, z: 1, dpr: 1 };
+    // A window and a page as the far frame reads them: nothing of the interface over the map.
+    Object.defineProperty(globalThis, "window", {
+      value: { devicePixelRatio: 1, innerWidth: 1280, innerHeight: 800 },
+      configurable: true,
+    });
+    Object.assign(document, { querySelectorAll: () => [] });
+    const p = sure(Painter.open(document.createElement("canvas"), scope()), "painter");
+    for (let k = 0; k < 10; k++) plansAhead(p, y, layout(y), performance.now() + 50);
+    for (const z of [4 / 16, 2 / 16]) {
+      S.view = { w: 1280 / (z * 16), h: 800 / (z * 16), z, dpr: 1 };
+      card.clear();
+      p.begin(null);
+      drawPlan(p, y, layout(y), 0, 0, [1280, 800]);
+      p.end();
+      // Nothing of the plan put on the card in the step's frame: it is there, as made ahead.
+      expect([z, card.copied.filter((c) => c.w === y.land.w * z * 16).length]).toEqual([z, 0]);
+    }
+    Object.assign(S, { world: was.world, view: was.view });
+    countryFar.now = was.far;
+    Reflect.deleteProperty(globalThis, "window");
+    Reflect.deleteProperty(document, "querySelectorAll");
   });
 });

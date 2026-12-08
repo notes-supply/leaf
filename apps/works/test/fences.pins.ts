@@ -129,7 +129,8 @@ describe("the far map's fences over the capital", () => {
     };
     const g = Painter.open(makeCanvas(2560, 1440).c, scope());
     if (g === null) throw new Error("no painter");
-    const ahead = new Ahead();
+    // A clock that stands still: every tile fits in a frame's share, so the count is the same on any machine.
+    const ahead = new Ahead(() => 0);
     const k = 6;
     // Across the capital's middle, west to east, at a road's pace (72 tiles a second), 60 frames a second.
     const y = Math.round(((capital.y0 + capital.y1) / 2) * k - 720);
@@ -137,7 +138,7 @@ describe("the far map's fences over the capital", () => {
     const x0 = capital.x0 * k;
     for (let t = 0; t < 2000; t += 16) {
       g.begin(null);
-      ahead.prepare(g, view(x0), p, 1, t, performance.now() + 4);
+      ahead.prepare(g, view(x0), p, 1, t, 4);
       g.end();
     }
     for (let f = 0, x = x0; x < capital.x1 * k - 2560; f++, x += (72 * k) / 60) {
@@ -146,6 +147,6 @@ describe("the far map's fences over the capital", () => {
       g.end();
     }
     expect(ahead.counts.ahead).toBeGreaterThan(100);
-    expect(ahead.counts.whole).toBe(0);
+    expect([ahead.counts.whole, ahead.counts.missing]).toEqual([0, 0]);
   });
 });
