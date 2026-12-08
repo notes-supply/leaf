@@ -1,4 +1,4 @@
-// bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>]
+// bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--origin <url>] [--world <n>]
 // Leaf on this machine for trying the game: the real app on a database in memory, seeded with a day of play for Tester, serving the built pages under `/play`. The backend, Sierra and Mojang are stand-ins, so nothing leaves the machine.
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
@@ -11,14 +11,17 @@ import { SqlClient } from "effect/sql";
 import { runAchievementSync } from "../src/achievements/run.ts";
 import { runCreditSync } from "../src/earning/run.ts";
 import { Events } from "../src/events/store.ts";
+import type { PlayerNames } from "../src/game/names.ts";
 import type { Coins } from "../src/play/coins.ts";
 import type { Quests } from "../src/quests/store.ts";
+import type { WorldClaims } from "../src/world/claims.ts";
 import { LiveClient } from "./live-client.ts";
 import { stagePulls } from "./stage-pulls.ts";
 import { heldSlot, stageRaid, stageWoods } from "./stage-raid.ts";
 import { stageTally } from "./stage-tally.ts";
 import { stageTown } from "./stage-town.ts";
 import { stageWorks } from "./stage-works.ts";
+import { seedNeighbours, stageWorld } from "./stage-world.ts";
 import {
   DAY,
   fakeBackend,
@@ -35,7 +38,7 @@ import {
 } from "./support.ts";
 
 const USAGE =
-  "Usage: bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--log] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--discord <name>[:member]] [--still]";
+  "Usage: bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--log] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--discord <name>[:member]] [--still] [--origin <url>] [--world <n>]";
 
 const [portText = "", publicDirText = "", ...given] = process.argv.slice(2);
 const port = Number(portText);
@@ -56,7 +59,15 @@ const atGames = (busyAt < 0 ? "" : (given[busyAt + 1] ?? "?"))
     return { place, n: Number(n), afk: Number(afk) };
   });
 const discordAt = given.indexOf("--discord");
-const valued = new Set([crowdAt, diceAt, leafAt, busyAt, discordAt].flatMap((i) => (i >= 0 ? [i, i + 1] : [])));
+// Where pages are opened, when not at this machine's own address (a preview served on, as the tailnet's).
+const originAt = given.indexOf("--origin");
+const originGiven = originAt < 0 ? undefined : given[originAt + 1];
+// The world open, with this many neighbours holding homes over its towns (`stage-world.ts`).
+const worldAt = given.indexOf("--world");
+const worldSize = worldAt < 0 ? 0 : Number(given[worldAt + 1]);
+const valued = new Set(
+  [crowdAt, diceAt, leafAt, busyAt, discordAt, originAt, worldAt].flatMap((i) => (i >= 0 ? [i, i + 1] : [])),
+);
 const flags = given.filter((_, i) => !valued.has(i));
 if (
   !Number.isInteger(port) ||
@@ -70,6 +81,10 @@ if (
   (diceAt >= 0 && (steady === undefined || !Number.isInteger(steady))) ||
   (leftLeaf !== undefined && (!Number.isInteger(leftLeaf) || leftLeaf < 0)) ||
   (busyAt >= 0 && atGames.length === 0) ||
+  (originAt >= 0 && !/^https?:\/\/[^/]+$/.test(originGiven ?? "")) ||
+  !Number.isInteger(worldSize) ||
+  worldSize < 0 ||
+  worldSize > 120 ||
   atGames.some(
     ({ place, n, afk }) =>
       !["works", "table", "grove"].includes(place) ||
@@ -97,7 +112,8 @@ const [discordName, discordMember] = (discordAt === -1 ? "" : (given[discordAt +
 const spending = flags.includes("--spending");
 const printLog = flags.includes("--log");
 const still = flags.includes("--still");
-const origin = `http://127.0.0.1:${port}`;
+const local = `http://127.0.0.1:${port}`;
+const origin = originGiven ?? local;
 
 interface Member {
   readonly id: PlayerId;
@@ -239,6 +255,29 @@ const atMembers: readonly (Member & { readonly place: string; readonly afk: bool
     }),
 );
 
+const WORLD_NAMES = [
+  "Ashgrove",
+  "Brackenridge",
+  "Coldharbour",
+  "Dunmere",
+  "Elderwick",
+  "Foxglove",
+  "Gorsefield",
+  "Heathcote",
+  "Ivybridge",
+  "Juniper",
+  "Kestrelby",
+  "Larchmont",
+  "Marrowfield",
+  "Nettlecombe",
+] as const;
+const neighbours: readonly Member[] = Array.from({ length: worldSize }, (_, n) => ({
+  id: playerId(`7e570000-0000-4000-8000-${String(500 + n).padStart(12, "0")}`),
+  name: `${WORLD_NAMES[n % WORLD_NAMES.length] ?? "Neighbour"}${n < WORLD_NAMES.length ? "" : String(Math.floor(n / WORLD_NAMES.length) + 1)}`,
+  rank: CROWD_RANKS[n % CROWD_RANKS.length] ?? "Recruit",
+  look: { skin: shade(n + 120, 0), hair: shade(n + 120, 1), shirt: shade(n + 120, 2), legs: shade(n + 120, 3) },
+}));
+
 let playingAt: number | undefined;
 let ahead = 0;
 const clock: TestClock = {
@@ -283,7 +322,7 @@ const { backend, fetcher } = fakeBackend({
 });
 
 const mojang = fakeMojang();
-for (const [index, member] of [...members, pebblefoot, ...crowd, ...away, ...atMembers].entries()) {
+for (const [index, member] of [...members, pebblefoot, ...crowd, ...away, ...atMembers, ...neighbours].entries()) {
   const texture = `5e1f${index.toString(16)}a`;
   mojang.profiles.set(member.id, { name: member.name, skin: `http://textures.minecraft.net/texture/${texture}` });
   mojang.textures.set(`https://textures.minecraft.net/texture/${texture}`, skinPng(member.look));
@@ -298,7 +337,7 @@ const leaf = testLeaf(
     publicOrigin: origin,
     gameSignInUrl: `${origin}/sign-in?return_to=`,
     gameLeafSpending: spending,
-    worldOpen: process.env["WORLD_OPEN"] === "1",
+    worldOpen: process.env["WORLD_OPEN"] === "1" || worldAt >= 0,
   },
   {
     mojang: mojang.service,
@@ -637,7 +676,7 @@ const stagingRoute = (
   stage: (
     ops: readonly unknown[],
     who: { readonly id: PlayerId; readonly name: string },
-  ) => Effect.Effect<unknown, unknown, SqlClient.SqlClient | Quests | Coins>,
+  ) => Effect.Effect<unknown, unknown, SqlClient.SqlClient | Quests | Coins | WorldClaims | PlayerNames>,
 ) =>
   HttpRouter.add(
     "POST",
@@ -748,8 +787,10 @@ const served = await leaf.serve(
     stagingRoute("pulls", (ops) => stageThePulls(ops)),
     stagingRoute("tally", () => stageTally(tester.id, others, clock.now)),
     stagingRoute("sittings", stageTheSittings),
+    stagingRoute("world", (ops, who) => stageWorld(who.id, ops)),
   ),
 );
+if (neighbours.length > 0) await leaf.run(seedNeighbours(neighbours));
 
 let stopping = false;
 const stop = (): void => {
@@ -761,7 +802,7 @@ process.on("SIGTERM", stop);
 process.on("SIGINT", stop);
 
 async function walk(who: { readonly name: string }, path: readonly (readonly [number, number])[], pause: number) {
-  const client = await LiveClient.open(origin, { bearer: sessionFor(who), device: "desktop" });
+  const client = await LiveClient.open(local, { bearer: sessionFor(who), device: "desktop" });
   await client.welcome();
   const speed = 30;
   let leg = 0;
@@ -911,7 +952,7 @@ const sitting = new Set<number>();
 const WANDER = Object.keys(SPOTS).filter((name) => !name.startsWith("log"));
 
 async function wander(member: Member, phone: boolean) {
-  const client = await LiveClient.open(origin, { bearer: sessionFor(member), device: phone ? "phone" : "desktop" });
+  const client = await LiveClient.open(local, { bearer: sessionFor(member), device: phone ? "phone" : "desktop" });
   await client.welcome();
   client.onSnapshot = () => {
     client.snapshots.length = 0;
@@ -999,7 +1040,7 @@ await Promise.all(crowd.map((member, n) => wander(member, n % 3 === 0)));
 
 const state = `${guest ? " (Tester is a guest)" : down ? " (the backend is down)" : ""}${spending ? " (Leaf's spending is on)" : ""}`;
 console.log(
-  `Leaf is playing at ${origin}/play/town/${state}${crowd.length > 0 ? `, with a crowd of ${crowd.length}` : ""}${atMembers.length > 0 ? `, with ${atGames.map((g) => `${g.n} at ${g.place} (${g.afk} away)`).join(", ")}` : ""}`,
+  `Leaf is playing at ${origin}/play/town/${state}${crowd.length > 0 ? `, with a crowd of ${crowd.length}` : ""}${neighbours.length > 0 ? `, the world open with ${neighbours.length} neighbours` : ""}${atMembers.length > 0 ? `, with ${atGames.map((g) => `${g.n} at ${g.place} (${g.afk} away)`).join(", ")}` : ""}`,
 );
 console.log(
   `Sign in: ${origin}/sign-in?return_to=${encodeURIComponent(`${origin}/play/town/`)}, or send the cookie seq_session=tester`,
