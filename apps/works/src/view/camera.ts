@@ -53,6 +53,8 @@ export const YARDS_FROM = 2;
  * `country-behind.ts`); further out, the Map's labels (`country/card.ts` `labelsOf`).
  */
 export const SIGNPOSTS_FROM = 8;
+/** Whether the gate signs are drawn at the zoom `z` (`S.view.z`): there they are the sites' names, and the Map draws no label for a site. The one test both sides read. */
+export const signsAt = (z: number): boolean => TILE * z >= SIGNPOSTS_FROM;
 
 /** A camera for drawing into the painter's frame in world tiles, the picture's corner at `corner` (the yard's pixels: `pictureCorner`): the world tile at the frame's middle, and the frame's pixels to a tile. */
 export function frameCamera(frame: CustomFrame, corner: Pt): Camera {

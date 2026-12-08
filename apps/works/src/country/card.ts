@@ -157,30 +157,41 @@ export interface Label {
   readonly text: string;
   readonly x: number;
   readonly y: number;
+  /** For a free site's name: the site's width in tiles, which must carry the name with margin (`hasRoom`). */
+  readonly room?: number;
 }
 /** Screen pixels a tile from which sites' labels are drawn; further out, only your home's and the towns'. */
 export const PLATES_FROM = 1;
-/** Screen pixels a tile from which the yard is drawn whole (a pixel a yard pixel): free sites are named there. */
-export const NEAR_FROM = 16;
+/** Pixels of margin each side of a free site's name, inside its box on screen. */
+export const ROOM_MARGIN = 12;
+
+/** Whether a site `tiles` wide, at `pxPerTile`, carries a name `nameW` pixels wide with margin each side. */
+export const hasRoom = (nameW: number, tiles: number, pxPerTile: number): boolean =>
+  tiles * pxPerTile >= nameW + 2 * ROOM_MARGIN;
 
 /**
  * The Map's labels, best first: drawn in this order, one that would cover another already drawn is dropped
- * (`names` in `country-behind.ts`). Your home always; the towns; the site picked; held sites; free ones only close in.
- * From `signposts` screen pixels a tile, a site's name is on its signpost instead, the renderer's.
+ * (`names` in `country-behind.ts`). Your home; the towns; the site picked; held sites; free ones where their box has
+ * room for the name. Where the gate signs are drawn (`signs`, `signsAt`), they are the sites' names: no site's label.
  */
-export function labelsOf(w: World, claims: Claims, picked: Picked, scale: number, signposts: number): Label[] {
+export function labelsOf(w: World, claims: Claims, picked: Picked, scale: number, signs: boolean): Label[] {
   const home = claims.mine === null ? undefined : siteOf(w, claims.mine);
   const named = (s: Site): Label => ({ text: plateOf(s, claims), x: s.x + s.w / 2, y: s.y + s.h / 2 });
+  const towns = w.towns.map((t): Label => ({ text: t.name, x: t.square.x + t.square.w / 2, y: t.square.y }));
+  if (signs) return towns;
   const out: Label[] = home ? [{ text: `${home.name}: your home`, x: home.x + home.w / 2, y: home.y }] : [];
-  for (const t of w.towns) out.push({ text: t.name, x: t.square.x + t.square.w / 2, y: t.square.y });
-  if (scale >= signposts) return out;
+  out.push(...towns);
   const pick = picked !== null && "site" in picked ? siteOf(w, picked.site) : undefined;
   if (pick !== undefined && pick !== home) out.push(named(pick));
   if (scale < PLATES_FROM) return out;
   const held = { has: (site: number): boolean => claimOn(claims, site) !== undefined };
   const others = w.sites.filter((s) => s !== home && s !== pick);
   out.push(...others.filter((s) => held.has(s.id)).map(named));
-  if (scale >= NEAR_FROM) out.push(...others.filter((s) => !held.has(s.id)).map(named));
+  out.push(
+    ...others
+      .filter((s) => !held.has(s.id))
+      .map((s): Label => ({ text: plateOf(s, claims), x: s.x + s.w / 2, y: s.y + s.h / 2, room: s.w })),
+  );
   return out;
 }
 

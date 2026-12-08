@@ -8,15 +8,16 @@ import {
   cardOf,
   type Claims,
   type Country,
+  hasRoom,
   labelsOf,
   mapHint,
   mapTip,
   marksOf,
-  NEAR_FROM,
   NO_HOME,
   plateOf,
   PLATES_FROM,
   rideTo,
+  ROOM_MARGIN,
   signOf,
   statusOf,
 } from "./card.ts";
@@ -166,28 +167,42 @@ describe("the Map button's hint", () => {
 });
 
 describe("the Map's labels, best first", () => {
-  const texts = (scale: number, picked: Country["picked"] = null, signposts = Infinity): string[] =>
-    labelsOf(world, HOME, picked, scale, signposts).map((l) => l.text);
+  const texts = (scale: number, picked: Country["picked"] = null, signs = false): string[] =>
+    labelsOf(world, HOME, picked, scale, signs).map((l) => l.text);
   const towns = world.towns.map((t) => t.name);
+  const homeLabel = `${homeSite.name}: your home`;
 
-  test("your home first at every step, then the towns", () => {
-    for (const scale of [0.25, PLATES_FROM, NEAR_FROM, 64])
-      expect(texts(scale).slice(0, 1 + towns.length)).toEqual([`${homeSite.name}: your home`, ...towns]);
+  test("where the gate signs are not drawn: your home first, then the towns, at every step", () => {
+    for (const scale of [0.25, PLATES_FROM, 4, 7.9])
+      expect(texts(scale).slice(0, 1 + towns.length)).toEqual([homeLabel, ...towns]);
+  });
+
+  test("where the gate signs are drawn, they are the sites' names: no site has a label, your home included", () => {
+    expect(texts(8, { site: freeSite.id }, true)).toEqual(towns);
+    expect(texts(16, null, true)).not.toContain(homeLabel);
   });
 
   test("far out: the site picked, and nothing else of the sites", () => {
-    expect(texts(0.25)).toEqual([`${homeSite.name}: your home`, ...towns]);
+    expect(texts(0.25)).toEqual([homeLabel, ...towns]);
     expect(texts(0.25, { site: freeSite.id }).at(-1)).toBe(freeSite.name);
   });
 
-  test("from the plates' step held sites, with whose; free ones only close in", () => {
-    expect(texts(PLATES_FROM).slice(1 + towns.length)).toEqual([`${takenSite.name}: Bob`]);
-    const near = texts(NEAR_FROM);
-    expect(near).toContain(freeSite.name);
-    expect(near.indexOf(`${takenSite.name}: Bob`)).toBeLessThan(near.indexOf(freeSite.name));
+  test("from the plates' step: held sites, with whose, then free ones, each free one carrying its room", () => {
+    const all = labelsOf(world, HOME, null, 4, false);
+    const held = all.findIndex((l) => l.text === `${takenSite.name}: Bob`);
+    const free = all.findIndex((l) => l.text === freeSite.name);
+    expect(held).toBeGreaterThan(towns.length);
+    expect(free).toBeGreaterThan(held);
+    expect(all[held]?.room).toBeUndefined();
+    expect(all[free]?.room).toBe(freeSite.w);
   });
+});
 
-  test("from the signposts' step, sites are named on their signposts: only your home and the towns", () => {
-    expect(texts(NEAR_FROM, { site: freeSite.id }, NEAR_FROM)).toEqual([`${homeSite.name}: your home`, ...towns]);
+describe("a free site's name, by room", () => {
+  test("named where its box on screen carries the name with margin each side", () => {
+    expect(hasRoom(140, 144, 4)).toBeTrue();
+    expect(hasRoom(140, 144, 1)).toBeFalse();
+    expect(hasRoom(144 - 2 * ROOM_MARGIN, 144, 1)).toBeTrue();
+    expect(hasRoom(145 - 2 * ROOM_MARGIN, 144, 1)).toBeFalse();
   });
 });
