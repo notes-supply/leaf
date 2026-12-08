@@ -1,5 +1,5 @@
 /**
- * What joins the land (`@sequoia-leaf/land`) to the Works (`docs/COUNTRY.md`, section 4): the
+ * What joins the land (`@sequoia-leaf/land`) to the Works: the
  * country's plan as Leaf and the page both name it (`plan.ts`), and a site's land (`site.ts`) under
  * its rule (`rule.ts`).
  */

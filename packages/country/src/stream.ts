@@ -1,5 +1,5 @@
 /**
- * The stamp's stream carried on (`docs/COUNTRY.md`, section 6). On the guild land the stream runs off
+ * The stamp's stream carried on. On the guild land the stream runs off
  * the map's edge; on a site, where it leaves the stamp onto the site's own ground it runs on, as wide
  * as it was (two tiles), wandering a tile aside now and then, with a ford every `FORD_EVERY` tiles,
  * and ends in a pool `RUN` tiles or so out: sooner where the outline's edge or the stamp comes within

@@ -95,27 +95,24 @@ left out that its change did reach fails there.
 
 The server is configured with environment variables:
 
-| Variable                      | Default                    | What it is                                               |
-| ----------------------------- | -------------------------- | -------------------------------------------------------- |
-| `PORT`                        | `3000`                     | The port to listen on.                                   |
-| `DATABASE_PATH`               | `data/leaf.db`             | The SQLite file. It is created when missing.             |
-| `BACKUP_DIR`                  | `backups` beside the file  | Where snapshots of the database are written.             |
-| `BACKEND_URL`                 | `https://api.seqwawa.com`  | sequoia-backend, for the credit feed and session check.  |
-| `BACKEND_INTERNAL_TOKEN`      | none                       | sequoia-backend's `APP_INTERNAL_API_TOKEN`.              |
-| `SIERRA_URL`                  | none                       | Sierra's internal API, for the awards feed.              |
-| `LEAF_RATES_WEBHOOK_URL`      | none                       | A Discord webhook where Leaf keeps its rate card.        |
-| `BACKUP_S3_ENDPOINT`          | none                       | The S3 endpoint snapshots are copied to.                 |
-| `BACKUP_S3_BUCKET`            | none                       | The bucket there.                                        |
-| `BACKUP_S3_ACCESS_KEY_ID`     | none                       | A key that may write to that bucket.                     |
-| `BACKUP_S3_SECRET_ACCESS_KEY` | none                       | Its secret.                                              |
-| `PUBLIC_ORIGIN`               | `https://leaf.seqwawa.com` | The origin Leaf's own pages are served from.             |
-| `PUBLIC_DIR`                  | none                       | The built game pages to serve under `/play`.             |
-| `GAME_SIGN_IN_URL`            | see below                  | Where the game sends a member to sign in.                |
-| `GAME_LEAF_SPENDING`          | `false`                    | Whether a game's command may spend Leaf.                 |
-| `LIVE_MOST_PLAYERS`           | `2000`                     | The most players Live holds at once (read at start).     |
-| `COUNTRY_OPEN`                | `false`                    | Whether the country is open: its room, its plan (start). |
-| `PLANS_DIR`                   | `plans` beside the file    | Where the country's plan is kept while it is open.       |
-| `COUNTRY_PLAN_BAKED`          | `true`                     | Open, Leaf starts only with the whole plan baked in.     |
+| Variable                      | Default                    | What it is                                              |
+| ----------------------------- | -------------------------- | ------------------------------------------------------- |
+| `PORT`                        | `3000`                     | The port to listen on.                                  |
+| `DATABASE_PATH`               | `data/leaf.db`             | The SQLite file. It is created when missing.            |
+| `BACKUP_DIR`                  | `backups` beside the file  | Where snapshots of the database are written.            |
+| `BACKEND_URL`                 | `https://api.seqwawa.com`  | sequoia-backend, for the credit feed and session check. |
+| `BACKEND_INTERNAL_TOKEN`      | none                       | sequoia-backend's `APP_INTERNAL_API_TOKEN`.             |
+| `SIERRA_URL`                  | none                       | Sierra's internal API, for the awards feed.             |
+| `LEAF_RATES_WEBHOOK_URL`      | none                       | A Discord webhook where Leaf keeps its rate card.       |
+| `BACKUP_S3_ENDPOINT`          | none                       | The S3 endpoint snapshots are copied to.                |
+| `BACKUP_S3_BUCKET`            | none                       | The bucket there.                                       |
+| `BACKUP_S3_ACCESS_KEY_ID`     | none                       | A key that may write to that bucket.                    |
+| `BACKUP_S3_SECRET_ACCESS_KEY` | none                       | Its secret.                                             |
+| `PUBLIC_ORIGIN`               | `https://leaf.seqwawa.com` | The origin Leaf's own pages are served from.            |
+| `PUBLIC_DIR`                  | none                       | The built game pages to serve under `/play`.            |
+| `GAME_SIGN_IN_URL`            | see below                  | Where the game sends a member to sign in.               |
+| `GAME_LEAF_SPENDING`          | `false`                    | Whether a game's command may spend Leaf.                |
+| `LIVE_MOST_PLAYERS`           | `2000`                     | The most players Live holds at once (read at start).    |
 
 Without `BACKEND_INTERNAL_TOKEN` the server answers requests but does not read
 the credit feed, which is what local development wants. Without `SIERRA_URL` it
@@ -142,8 +139,8 @@ and lets a game's command take Leaf (see the play service).
 | `packages/factory`    | The Works' rules on flat data, no screen in them; Leaf and the page use them. |
 | `packages/town`       | The town's and the camp's rules and catalogue, and the town's map, as data.   |
 | `packages/pulls`      | The pulls' rules: prizes, banners, odds and Seeds.                            |
-| `packages/land`       | The country's seeded land and plan, from Outworks.                            |
-| `packages/country`    | What joins the land to the Works: the seed, its plan's parts by name.         |
+| `packages/land`       | The country's land; only the Works page's unopened country reads it.          |
+| `packages/country`    | What joined the land to the Works; goes with the page's country.              |
 | `apps/api`            | The server, on Effect: the HTTP API, database and feed syncs.                 |
 | `apps/api/migrations` | The database schema, as Effect migrations applied in order at start.          |
 | `apps/town`           | Guild Town, the browser game's home screen.                                   |
@@ -578,11 +575,9 @@ answers. Refused, it answers 409 `request_refused` with the backend's reason and
 nothing taken. With no answer that says, 504 `request_unknown`: it may have been
 made, and is not to be sent again. Leaf waits 30 seconds for it.
 
-`GET /v1/game/hello` answers `{ "sign_in", "leaf_spending", "country" }`:
-`GAME_SIGN_IN_URL`, `GAME_LEAF_SPENDING` and `COUNTRY_OPEN`. A page that gets it
-knows it is on a live server, and whether the country is open: every page asks
-it once as it opens, so the Works offers a home without asking anything more of
-anybody while the country is shut.
+`GET /v1/game/hello` answers `{ "sign_in", "leaf_spending" }`:
+`GAME_SIGN_IN_URL` and `GAME_LEAF_SPENDING`. A page that gets it knows it is on
+a live server.
 
 `GET /v1/game/me` answers `{ "player": { "id", "username" }, "rank", "guest",
 "leaf", "xp", "level", "event_cursor", "coins", "version" }`. `rank` is the member's guild rank as
@@ -742,29 +737,18 @@ The games on it now: `raid`, The Little Raid (`packages/raid`), `works`, the Wor
   by a macro, `packages/core/build/rules.ts`, as Leaf starts and as a page is
   built; a change to a module no game runs, such as the live wire, changes no
   version). A page built with other rules loads again rather than show what
-  Leaf does not do. `on` is what the page plays on: the land the state stands
-  on and the `rev` it was set on it at (a Works yard on a site: its land
-  record's id and the `rev` of the home's take or move, `play_state.placed`),
-  or null for nothing in particular (every state of the other games, a yard
-  on the guild land, and in a visit).
-  Every answer below has the same six, a batch's `results` beside them. A
+  Leaf does not do.
+  Every answer below has the same five, a batch's `results` beside them. A
   player with no state yet gets a new one (and, if they have no Coins account
   yet, the welcome). Nothing is ever read from the old saves. `?differs=<tick>`
   is from a page that found its own copy not to be Leaf's state at that tick;
   Leaf logs it, with whose and which game.
-- `POST /v1/game/play/{game}` takes `{ "player", "on", "commands": [{ "id", ... }] }`:
+- `POST /v1/game/play/{game}` takes `{ "player", "commands": [{ "id", ... }] }`:
   `player` is the id the page believes it is (409 `not_you`, nothing done, when
   it is not the session's player, as for a page left open after someone else
   signed in; the kit's play client then sends nothing more and loads the page
-  again); `on` is what the page played on as it sent them, as Leaf's last
-  answer read to it said (409 `moved`, none of the batch done, when it is not
-  what the state stands on now: a page from before a home was taken or moved
-  from another, whose tiles are other ground; the kit answers everything it
-  holds `moved`, sends none of it again, and the page reads the state again).
-  A page from before pages named it sends no `on`: its batch is done as before
-  while the state stands on nothing in particular, and once it stands on a
-  site none of it is done, answered as a read, on which the page takes the
-  state and, on another land, loads again. The commands are at most 128 (a page puts at most 32 in a batch;
+  again). An `on` a page sends (pages of the country's time named what they
+  played on) is not read. The commands are at most 128 (a page puts at most 32 in a batch;
   going away, it sends everything Leaf has not answered in one request, since
   two could arrive in either order), each with an id the page made (up to 64
   letters, digits and `_ . : -`),
@@ -1436,15 +1420,12 @@ it hears `{ "t": "changed", "rev" }` once Leaf keeps a batch of the owner's that
 changes what a visitor is shown of the camp (where things stand, their state,
 who lives there), and nothing of any other; a visitor's page then reads the camp. What was done while a page was not in
 the room is never told, so the Works' visit reads the yard each time the room
-welcomes it. **One yard's room** (`yardRoom` in core: `yard:works:<player>:home`, or
-`:<site>` for an outpost) is heard only through a watch, never stood in: it is told the commands
-of each batch that name that yard (a command's `site`), and nothing done to the player's other
-yards. Going into a game, the town leaves its own room at once, before
+welcomes it. Going into a game, the town leaves its own room at once, before
 the game's page is made, since that page may go into a visit's room on the same
 connection. The `live` line counts `told`, the batches told to visits' rooms.
 
-**Where they are, for everybody else.** A player in the town's room, the
-country's, or a camp's (`camp:<owner>`), is there as `PUT /v1/game/presence` would have them,
+**Where they are, for everybody else.** A player in the town's room or a
+camp's (`camp:<owner>`) is there as `PUT /v1/game/presence` would have them,
 by Live, and `live`: their visit there opens when they come into the room
 (keeping what they last said about staying, and staying if they never said), is
 heard of again every 30 seconds while they are in it, and closes when they leave
@@ -1477,74 +1458,6 @@ the same people, fields and order as Leaf's; a change that does not follow them
 }`), once. A page of version 2 is told all of the lists at every change, as it
 was before; a page from before `who` was sent asks for the lists when told, and
 a page that does not know `about` at all asks every 30 seconds.
-
-**The country** (`COUNTRY_ROOM` in core: `country`; the wire is
-`packages/core/src/country.ts`, the room `apps/api/src/live/country.ts` and the
-tick's frames `hearing.ts`). One room with no copies, for thousands in one land
-65,536 tiles each way (`docs/COUNTRY.md`), up to `LIVE_MOST_PLAYERS`. While
-`COUNTRY_OPEN` is not `true` there is no such room: opening it is refused,
-`unknown_room`, and a `join` of it is answered `unknown_room` and moves nobody.
-Sign-in, `Origin`, the session's recheck, the allowances and the close codes are
-every room's. A place is two whole numbers, in sixteenths of an art pixel from
-the country's corner, so 24 bits each way. Its own frames (other rooms' do not
-change, and every version Leaf speaks may open it):
-
-| Frame | From | Bytes              | Holds                                                                                                                                     |
-| ----- | ---- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Move  | game | 18                 | `3`, `seq` u16, then a going: `x`, `y` u24, `vx`, `vy` i16 (units a second), `facing`, `pose`, `flags`, `jump` u8, `mode` u8              |
-| Frame | Leaf | 15, and 19 a mover | `4`, `tick` u32 (0 after a welcome or a meeting), `time` f64 (Leaf's clock, ms), `count` u16, then per mover `id` u16, `seq` u16, a going |
-
-| From | `t`        | Holds                                                                                                                                                               |
-| ---- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Leaf | `met`      | `people`: who came into hearing, each as a roster has them; a frame of their motion follows at once                                                                 |
-| Leaf | `parted`   | `ids`: who left hearing, or the room                                                                                                                                |
-| Leaf | `marks`    | `put`: marks that came into hearing or changed, each `key`, `x`, `y`, `body`; `gone`: keys dropped or out of hearing                                                |
-| game | `watch`    | `room`: a visit's room (`visit:<game>:<player>`), or one yard's (`yard:<game>:<player>:<home or site>`), to be told what it is told, beside the country; null stops |
-| Leaf | `watching` | `room`: the room now watched, or null; what that room is told comes after it                                                                                        |
-
-`mode` is 0 on foot and 1 in a trap; a move goes with its mode. A move further
-than the pace of the faster of its mode and the one before allows (on foot 128
-art pixels a second, in a trap 832), half as far again and a quarter of a
-second's going more, is shown as a jump. The country is cut into cells of 128
-tiles, and a player hears the people in their own cell and the eight round it,
-and nobody else. Until their first move says where they are they are in no
-cell: their welcome's roster is themselves alone, and nobody hears of them (a
-page's move goes again at once after every welcome). A welcome's roster is
-whoever they hear, then a frame of where those are, then the marks they hear.
-A move into another cell is met by whoever comes into hearing, both ways (`met`
-and a frame of motion), and parted from by whoever is left behind, both ways.
-Leaving the room is parting from whoever heard them; an `act` goes to whoever
-hears them. Nobody is ever sent the whole room. At each tick, the movers that
-changed in a cell go to everybody who hears that cell: where a cell's hearing
-holds 64 others or fewer (`NEAREST`), its people all hear the same, and their
-frame is made once and shared. Where it holds more, each of its people hears the
-64 nearest that changed (chosen again each second, and at once in a new cell),
-and of the rest, each whose motion changed in the last second once that second,
-at their turn (one in thirty of them at each tick). Everybody whose motion
-changed is told once more at their turn to every cell that hears them, so
-nobody is left shown where they were when a crowd forms, thins or is chosen
-again. A mark is a thing with a
-fixed place Leaf puts in the room (`CountryRoom` in `country.ts`: `mark(key, x,
-y, body)`, again to change it, `unmark(key)`); a player is told it as its cell
-comes into their hearing and whenever it changes, and that it is gone as it
-leaves their hearing or is dropped. The room knows nothing of what a mark means.
-
-**A watch** (`apps/api/src/live/watch.ts`). A player in the country may also be
-told what one visit's room is told (`did` and `changed`, the play service's
-frames for that yard) without being in it, counted in it or seen by it: its
-visitors' roster, its census and its copies are as they were. One watch a
-player; another `watch` changes it in one message, `watch` with null ends it,
-and leaving the country (a `join` of another room, `leave`, or the connection
-ending for good) ends it. Every `watch` is answered `watching`; outside the
-country it is `not_in_room`, and a room that is not a visit's `unknown_room`. A
-connection that drops and comes back within the grace keeps it, and the kit
-says again after every welcome what it would watch, nothing too, once a watch
-was ever asked for, so one ended while the connection was down is ended. A watch lacks what a visit's room has of
-its people: the owner's figure moving in their yard is told in that room alone
-(`ownerMovesOnly`), so a page watching from the country sees the owner move
-only through the country's own frames, while the owner is in the country and
-in hearing. The wire only gains: nothing any room says or hears changes, and a
-page that never sends `watch` is sent nothing new.
 
 **What it is not, yet.** Positions are the game's to say, inside the room and
 at its pace: right for walking about together, never for anything that pays or
@@ -1608,31 +1521,6 @@ every 100 ms for 24 seconds: the second draws the first where the first said it
 was 125 to 135 ms before, and so at most 10 of the town's pixels behind it at
 the town's walk.
 
-`country.ts` loads the country's room of the same Leaf (`leaf.ts` opens it):
-its walkers come in over five seconds and walk at the pace on foot, straight on
-for two to six seconds at a time and back at the edges, anywhere on a square of
-4,000 by 4,000 tiles at the country's middle (`spread`), or on one of 60 by 60
-(`square`); it times each move from its sender to each other walker told it, and
-counts what each was sent. Measured on the development machine on 5 December
-2026, while other work held most of its cores, each run beside one of the town's
-in the same few minutes (walking the town with 2,000 players took 92 to 102% of
-one core then, behind its ticks, against 50% in the table above; with 1,000, 40
-to 62%, against 25%), drivers of at most 1,000 walkers each:
-
-|               Ground | Players | Leaf's CPU, of one core | Sent to each a second | Moves seen, median and 99th percentile |
-| -------------------: | ------: | ----------------------: | --------------------: | -------------------------------------: |
-| 4,000 by 4,000 tiles |   1,000 |               43 to 69% |         3.7 to 4.1 KB |              28 to 40 and 59 to 165 ms |
-| 4,000 by 4,000 tiles |   2,000 |               87 to 93% |         5.5 to 6.6 KB |             41 to 60 and 161 to 229 ms |
-|       60 by 60 tiles |     400 |               22 to 41% |           28 to 30 KB |              24 to 34 and 54 to 152 ms |
-
-With 2,000 spread, Leaf was behind its ticks (16 to 22 a second, not 30), as the
-town's walk was beside it: what each was sent is less than it would be on time,
-about 7.1 KB a second by the 1,000's, who each hear half as many. A player in the
-country costs what one in the town does, and for the same things: writing their
-frame once a tick, and reading their connection's moves; in a profile, the
-room's own work (hearing, meeting, choosing in a crowd) was about a tenth. In a
-crowd each hears 64 at 20 moves a second and the rest once a second.
-
 ## The game's pages
 
 When `PUBLIC_DIR` is set, the server serves its contents under `/play`, with
@@ -1653,255 +1541,6 @@ two a file gets is decided by its path alone, never by the query.
 The `Dockerfile` builds the three apps with `bun build index.html --minify`,
 each into `/app/public/<app>`, in a stage of its own, and the image sets
 `PUBLIC_DIR=/app/public`.
-
-### The country's plan
-
-While `COUNTRY_OPEN` is `true`, Leaf keeps the 558 parts of the country's plan
-(`packages/country`: the waters, the base, three far maps, 41 towns, 256
-pieces of the land kept round the capital and 256 stretches of seed 14) as
-files in `PLANS_DIR`, `/data/plans` in the image (`apps/api/src/country`). At
-start it looks which are there and works the rest out one at a time on a worker
-thread of its own, started only when a part is missing and let go once none is:
-the waters, the base, the maps and the capital first, then outward from the
-capital, the kept land last. Nothing of the plan is worked out on the thread
-that serves. A part is named by the land's code too (its mark: a hash of
-`packages/land/src` and `packages/core/src/plane.ts`, the same in the image as
-in a checkout of the same commit), so a release that changes either works it
-all out again. Leaf says so at start when the folder holds another build's
-parts ("The plans kept here are for another build: N parts will be made"),
-never reads them, and lets them go at start. That is only where
-`COUNTRY_PLAN_BAKED` is `false` (a play server, a test): by default, a part of
-this build's plan missing at start stops Leaf from starting (below), so it never
-works the plan out while players wait.
-
-#### Opening the country
-
-The first page of every player meets the plan, so it is baked before the
-switch is turned, not by the players' first start. And the release whose pages
-name what they play on (`on`, below) is live before it, the country still shut:
-a page from before it, open on a yard already on a site, names nothing and has
-every press answered "That could not be done after all" until it loads again;
-deployed first, there is no such page, as no yard stands on a site yet.
-
-1. At the commit that will run (the image's), bake the whole plan into a
-   folder: `cd packages/land && bun tools/bake.ts --seed 14 --into <folder>`.
-   It takes about four minutes and up to eight processes (251 s on a busy
-   32-core machine on 7 December) and makes about 170 MB.
-2. Check it from the same commit: `bun tools/bake.ts check --seed 14 <folder>`
-   says how many of the 558 parts it keeps for this build and how many files
-   are another's, and fails unless it keeps them all. A release that changed
-   `packages/land/src` since the bake fails here.
-3. Copy the plan in and turn the country on, each a line to tick:
-   - [ ] The folder's files are in production's `PLANS_DIR` (`/data/plans`:
-         the `plans` folder of the app's `/data` volume, `leaf-data`, on the
-         Sequoia server). Another build's parts already there may stay: with
-         this build's all there, Leaf lets them go at start.
-   - [ ] They belong to the user the image runs as (`bun`, uid 1000), so Leaf
-         can let another build's parts go: on the Sequoia server,
-         `sudo find /var/lib/docker/volumes/*-leaf-data/_data/plans ! -uid 1000 | head`
-         prints nothing.
-   - [ ] `COUNTRY_OPEN` is `true` in the app's environment in Coolify, set by
-         hand: it is not in `infra/leaf.tofu`.
-   - [ ] Deployed, and the app's logs in Coolify say `plan_parts` with
-         `missing: 0` (step 4).
-4. Leaf's log at start (the app's logs in Coolify) says `plan_parts` with
-   `missing: 0`. If any part of this
-   build's plan is missing (the folder was not baked at this commit, or not
-   copied), Leaf does not start: it logs `plan_not_baked` with how many of the
-   558 it keeps and how many files are another build's, says what to do, and
-   exits; nothing in the folder is let go. The new container never becomes
-   healthy (the image's `HEALTHCHECK`), so Coolify's rolling update rolls back:
-   it fails the deployment, stops the new container, and the release before
-   keeps serving (Coolify 4.7.10, read from its deploy job on 7 December). That
-   holds while the app maps no host port and sets no fixed or custom container
-   name, any of which makes Coolify stop the old container first. Bake and copy again, or set
-   `COUNTRY_PLAN_BAKED=false` for Leaf to work the missing parts out itself
-   (one at a time, while players are told "coming").
-5. Nothing to do for the natural lands: Leaf makes the country ahead from its
-   start (`apps/api/src/country/warm.ts`), the capital first. The log says
-   `country_warm` with `town: 0` once the capital's 425 natural lands and its
-   map are made (about a minute; `country_natural_lands` with `made: 425`), then
-   each outpost town's, nearest first (about 20 s each; all 40 in about a quarter
-   of an hour). Deploy at least that long before opening. The lands are kept in
-   the database (`country_natural_lands`), so a later start makes none again
-   (`made: 0`) until a release changes the land's code or a rule's version; a
-   restart costs a member asking in its first seconds one "coming". To measure a
-   start as production has it, before the day:
-   `bun apps/api/test/cold-country.ts --plans <folder> --members 40 --after 120`.
-   On a quiet machine (load 5 to 8 of 32 cores, 7 December) its table said:
-   the capital made in 51 s and each outpost town in 18 to 19 s; the 40 members
-   asking at once two minutes in were never told "coming", a home was taken in
-   0.7 s at most and an outpost in 0.6 s; the longest everyday answer meanwhile
-   (hello, the town, a Works yard) was 11 ms, and the serving thread was late by
-   50 ms or more twice, by 85 ms at most.
-6. To rehearse the day on a copy of production's yards (outside the
-   repository; counts only): `bun apps/api/test/rehearse.ts <yards folder>
---plans <folder> --db <file>` (`docs/COUNTRY.md` 9).
-
-A rollback while the country is open loses one case: a home moved away and back
-under the release before notes no new placing (`play_state.placed`), so a page
-from before that move names what the yard stands on again and plays on, on the
-ground it drew. Accept it: turning the country off and on again for it shuts
-every member out of the country for a case smaller than that.
-
-`GET /plan/<mark>/<seed>/<part>` (no sign-in) answers a kept part's bytes,
-`application/octet-stream`, `Cache-Control: public, max-age=31536000,
-immutable`, gzipped for a browser that takes gzip (`Vary: Accept-Encoding`;
-each part zipped once, off the serving thread, and kept so: the country's far
-map is 16.8 MB as it is and 0.9 MB so). A part not kept yet is put
-at the front of the line and answered `202` with `Retry-After` (1 to 30
-seconds) and `{"code": "plan_part_coming"}`, kept by nobody; the Works' page
-asks again then (`apps/works/src/country.ts`). Another mark, seed or part is
-`404`. While the country is shut there is no folder, no thread and no route.
-
-### Land records
-
-A Works yard placed on a land of its own (a site's) names the land's record:
-one canonical text the rules write (`landText`), named by its SHA-256 in hex
-(`docs/COUNTRY.md` 7.4). Leaf keeps each in `works_lands`, written once and
-never changed (`apps/api/src/play/lands.ts`). The play service asks a stored
-state which records it names (`Played.needs`; a yard on the guild land names
-none, found without reading it) and reads it with them; a catch-up worker is
-given them with the job. Leaf holds the 64 records asked for last in memory, as
-text and as read, so each is read from the database once while in use. A state
-naming a record Leaf does not have does not read: Leaf logs which, and leaves it
-as it is, still due.
-
-`GET /land/<id>` (no sign-in: a land holds nothing of any player) answers the
-record's text as `application/json`, `Cache-Control: public, max-age=31536000,
-immutable`, or `404` with `no-store` for an id Leaf does not have. The Works'
-page fetches the record of a yard it is given before reading the yard
-(`apps/works/src/lands.ts`), a visit too. While the country is shut the table is
-empty, so every id is `404`.
-
-### The country's homes
-
-While the country is open a player takes a site of the plan for their home,
-and from then on their Works yard stands there, on its own land
-(`apps/api/src/country/homes.ts`, `docs/COUNTRY.md` 6 and 8). Shut, every
-route below is `404` with `country_shut`, and nothing is written.
-
-| Route                                        | What it returns                                                                                               |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `GET /v1/game/country/towns/{town}/homes`    | The town's home sites, free or not, holding the yard or not, and the home.                                    |
-| `POST /v1/game/country/homes`                | Takes `{ "site": <id> }` for a home, or moves one; answers its land and rev.                                  |
-| `GET /v1/game/country/towns/{town}/claims`   | The town's claims: site, kind, owner's name. Needs no session.                                                |
-| `GET /v1/game/country/towns/{town}/lands`    | Each site's land record, taken or free (its natural land). No session.                                        |
-| `GET /v1/game/country/lands/{land}`          | Where the yard on a land record stands, and whose it is. Needs no session.                                    |
-| `GET /v1/game/country/stills/{site}`         | The yard on a site as Leaf last kept it, not run. Needs no session.                                           |
-| `GET /v1/game/country/towns/{town}/outposts` | A town's home sites as outposts, the next one's price and why not yet.                                        |
-| `POST /v1/game/country/outposts`             | Takes `{ "site": <id> }` as an outpost; answers its land and rev.                                             |
-| `DELETE /v1/game/country/outposts/{site}`    | Gives up the player's outpost there, while only its house stands.                                             |
-| `GET /v1/game/country/places`                | The player's home and outposts, with the drive to each from the home's gate.                                  |
-| `POST /v1/game/country/routes`               | Joins a loading dock and a cart dock in two of the player's yards by road; answers the route's name and dock. |
-| `POST /v1/game/country/routes/carts`         | Takes `{ "route", "price" }`: buys the route of that name another cart; answers its carts and rev.            |
-| `GET /v1/game/country/stills?sites=`         | Up to 16 sites' stills at once, each with the tag the page holds.                                             |
-| `GET /v1/game/country/routes`                | Every cart route in the country, with a tag (`304` when held). No session.                                    |
-
-- **The sites a player may take** (`{ "town", "home", "yard", "sites": [{ "site",
-"kind", "free", "holds", "yours" }], "move" }`): every home site of an open town, whether it
-  is somebody's, and whether it holds the player's yard (the plots it owns, has
-  cleared, is clearing or has smog on, `holds`). A yard within the first ring is
-  held by every site, so nothing is worked out for it; for one that has reached
-  further, which sites hold it is seconds of work, done on the sites' thread
-  and kept (what is being worked out is held apart from the answers kept, so
-  none is worked out twice), and answered meanwhile `202` with `{ "code": "coming", "seconds" }`
-  and `Retry-After`. Where fewer than 20 free home sites of the open towns hold
-  the yard, the capital's answer lists its second-kind sites that hold it too
-  (`"kind": "second"`). A player with a home is answered `"home": <site>`, the
-  sites as for anybody with their own `"yours": true`, and `"move": { "allowed",
-"code", "message", "from" }`: whether they may move it now, and if not why
-  (`bought_land`, `moved_lately`) and from when; `"move"` is null for a player
-  with no home. `"yard"` says whether the player has a Works yard at all: one with
-  none is offered a site to start one on (the Works' page by Guild Town's gate).
-- **Taking one**: the site's land is made on the sites' thread (`siteLand`
-  under the home rule, as a land record), then in the yard's one transaction
-  the record is kept, the claim kept (`world_claims`, migration 55) and the yard
-  placed on the land and kept, or a new yard made there for a player with none.
-  It answers `{ "site", "town", "land", "rev" }`, `land` the record's id
-  (`GET /land/<id>`). Refused with `409`, keeping nothing: `site_taken`,
-  `town_not_open`, `does_not_hold` (the message names the plot), `has_home`,
-  `not_offered` (a second-kind site not offered to the yard: they are
-  offered only to a yard fewer than 20 home sites hold, and only those whose
-  land passes every check a home's land is held to, `SOUND_SECONDS`),
-  `land_not_made` ("This site's land could not be made. Choose another site.":
-  Leaf logs `country_land_not_made` and offers the site no more); `404`
-  `no_such_site`; `400` `invalid_site` for a body that names no site; `202`
-  while a part of the plan it needs is not kept yet.
-- **Moving one**: the same call, for a player with a home, while every plot
-  their yard holds is a guild plot (it holds none of its site's own land) and a
-  day has passed since they last moved (the first take is no move). The yard
-  goes to the new site as it went to the first, and in the one transaction the
-  old claim is let go and the new kept (`moved_at`, migration 56); the old land
-  record stays. Refused, keeping nothing, as a take is (`site_taken` for the
-  player's own site too), and `bought_land` (naming a plot of the site's own)
-  or `moved_lately` (saying from when).
-- **Where a yard stands** (`{ "site", "kind", "town", "x", "y", "w", "h",
-"gate": [x, y], "name" }`, in the country's tiles): the claim whose yard
-  stands on a land record, for a page holding the yard (the player's own or one
-  visited); `404` `no_such_claim` for a land on no claim, one a move left among
-  them. Kept by a browser for 5 seconds, as a home can move.
-- **A still** (`{ "site", "land", "rev", "tag", "rules", "state" }`): the yard that
-  stands on a site as Leaf last kept it (`apps/api/src/country/stills.ts`), for
-  a page drawing a neighbour's yard frozen. Nothing is caught up, run or
-  written: `state` is what a visit is given (`{ "yard", "clock" }`), at the
-  moment the yard was kept (`Game.still`), so it depends on `rev` alone. Its
-  `tag` is the rev and 12 hex of a hash of whose yard it is on which land
-  (`tagOf`): revisions are each player's own, and two yards holding the same
-  plots are placed on one land record, so a site another player took could hold
-  a yard at the rev a page holds, on the same land. Sent with the tag as `ETag`;
-  asked with it in `If-None-Match`, an unchanged yard is `304` with no body. Kept by a browser for 10 seconds, and by Leaf: the last
-  still of each site (the 256 asked for last), as sent, is given as it is for
-  those 10 seconds, then the yard's rev is read again (one row) and the still
-  made again only if it moved on. `404` `no_such_claim` for a site that is
-  nobody's, or whose yard is not kept.
-- **Several stills** (`?sites=<id>,<id>&held=<tag>,<tag>`, `held` optional,
-  each empty for none held): `{ "rules", "stills": [...] }` in the order asked,
-  each a still (`{ "site", "land", "rev", "tag", "state" }`), the same as the
-  tag held (`{ "site", "tag", "same": true }`) or none (`{ "site", "none": true }`).
-  At most 16 sites (`STILLS_AT_ONCE`), else `400` `invalid_sites`. A site is
-  written as a number is (no 0 before it), else it is no site: `404`
-  `no_such_site` in the path, `400` `invalid_sites` in the list.
-- **Outposts** (`docs/COUNTRY.md` 8 and 10, `outpost-keeping.ts`): every town but the
-  capital takes them, on its home sites (`outpostTown`). The list is
-  `{ "town", "sites": [{ "site", "free", "yours", "drive" }], "price", "refused" }`:
-  the next outpost's price (null past the third), and why one may not be taken
-  now (null: it may). `drive` is the drive to the site from the player's home's
-  gate, `{ "lanes", "roads" }`: its tiles through the towns' lanes at either end
-  (each site's gate to its town's square) and along the roads between the
-  squares, as a cart route between them goes (`legsOf`). They add up to the
-  route's length (`routeLength`), which a route card says, so a drive has one
-  length wherever it is said, and its time is each part at its own pace (core's
-  `PACES`, `driveSeconds`). Null for a player with no home, or where no way joins
-  them. A town's drives from a home are worked out together on the sites' thread
-  (about 0.1 s a town) and kept for the 256 towns and homes asked for last, `202`
-  meanwhile. `GET /v1/game/country/places` answers the player's places the same
-  way, `{ "places": [{ "site", "kind", "town", "drive" }] }`: the home first
-  (`"kind": "home"`, `"drive": { "lanes": 0, "roads": 0 }`), then each outpost in
-  the yard's order with its drive from the home's gate; none for a player with
-  no home. Taking one makes the site's land on the sites' thread under
-  its town's kind's rule, then in the yard's one transaction keeps the record,
-  the claim (kind `outpost`) and the yard with its new outpost and house, and
-  posts its Coins, keyed as a command's are; asked again for the player's own
-  outpost, it answers as taken and moves nothing. It answers as a home's take
-  does; refused with `409` `site_taken`, `town_not_open`, `no_home`, `too_many`,
-  `not_yet` (its tier's commission not done), `not_enough_coins` or
-  `land_not_made` (as a home's), `404` `no_such_site`, `202` while a part is not kept. Giving one up answers `{ "rev" }`,
-  or `409` `not_yours` or `not_bare` (something stands on it but its house).
-- **The claims of a town** (`{ "town", "claims": [{ "site", "kind", "name" }]
-}`, `name` null while Leaf knows none), kept by a browser for 5 seconds.
-- **Marks.** Each claim is a mark in the country's room at its site's gate
-  (`site:<id>`: the site, its kind, its owner's player id and name, its land
-  record), put as Leaf starts, as a home is taken or moved, and each minute (one
-  refresh at a time), so a name
-  that changed or a claim a merge let go changes the room within the minute. A
-  merge keeps the claims of the Works yard that stays.
-- **The sites' thread** opens the country's region from the parts Leaf keeps
-  in `PLANS_DIR` (it works no part out; a part not kept yet is "coming"),
-  started at the first question and kept. On the seed's capital it holds about
-  16 MB once opened, up to about 90 MB while a land is made; which of the 425
-  home sites hold a yard is 2 to 5 seconds, a home's land 0.3 to 0.5 seconds,
-  a second-kind site's 0.7 to 1.6.
 
 ### Trying the game on this machine
 

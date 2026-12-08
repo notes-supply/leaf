@@ -1,5 +1,5 @@
 /**
- * A yard on a land of its own (`docs/COUNTRY.md`, 7.4 to 7.7): a land record and its id, a yard on
+ * A yard on a land of its own: a land record and its id, a yard on
  * one past tile 255 each way (commands, the kept yard, plans and blueprints in 16 bits), version 20
  * (`SITED`), a kept yard that names a record it is not given, and placing a yard (`placeOn`).
  */

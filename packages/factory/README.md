@@ -148,8 +148,7 @@ built, bought and used, worked out from the goals done (`openOf`) and never kept
 
 ### A player's yards
 
-A player's state is the home yard and a list of outpost yards (`Yard.outposts`, `docs/COUNTRY.md`
-10), each a whole yard on its own land record, named by its site's number (`Yard.site`, null for the
+A player's state is the home yard and a list of outpost yards (`Yard.outposts`), each a whole yard on its own land record, named by its site's number (`Yard.site`, null for the
 home). What is the player's and not a place's is the home's alone (`SHARED` in `newyard.ts`): the
 clock, Coins and the till, the goals and research and what they open, the board, the depot's stock
 (only a depot puts anything in it, and an outpost has none), the pieces to hand, the blueprints, the
@@ -924,7 +923,7 @@ each, where one is not. A blueprint's code is written as before: its pieces are 
 corner. A yard keeps its pieces and redwoods as tiles, which were always varints.
 
 `placeOn(yard, land)` sets a yard that stands on the guild land on a land whose stamp is the guild
-land out to some ring (`docs/COUNTRY.md`, section 6). Every tile keeps its offset from the yard
+land out to some ring. Every tile keeps its offset from the yard
 plot's corner and every plot its id, so everything comes across: pieces and what they hold, belts and
 what rides them, tunnels, power, felled redwoods, plans, plots owned, cleared and being cleared, and
 smog by plot; what Undo would undo is let go, as it is on any other land. It refuses whole, saying

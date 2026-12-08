@@ -15,11 +15,8 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { must as sure } from "@sequoia-leaf/kit/util.ts";
 
-import { testCountry } from "../test/country.ts";
-import { CountryRegion } from "./country.ts";
-import { drawPlan, plansAhead } from "./far.ts";
+import { drawPlan } from "./far.ts";
 import { layout } from "./layout.ts";
-import { CountryFar, countryFar } from "./map/country.ts";
 import { dashes } from "./marks.ts";
 import { makePlan, paintPlan, planShown } from "./plan.ts";
 import { S } from "./state.ts";
@@ -224,42 +221,5 @@ describe("a plan's picture", () => {
     paintPlan(whole, y, layout(y));
     expect(planShown(again, y)).toBe(true);
     expect([...again.drawn]).toEqual([...whole.drawn]);
-  });
-
-  test("in the country, made ahead at the far rungs that draw it, a step to one paints none of it and puts nothing new on the card", () => {
-    const y = create({ land: bareLand(18, 9, [[2, 4, "deadfall"]], [12, 4]), tier: 4, seed: 1 });
-    must(y, { do: "build", kind: "pylon", x: 6, y: 6, dir: 0 });
-    const was = { world: S.world, view: S.view, far: countryFar.now };
-    const net = { get: async () => new Response(null, { status: 404 }), after: (_ms: number, fn: () => void) => fn() };
-    const homes = {
-      choices: async () => ({ is: "shut" }) as const,
-      take: async () => ({ is: "failed" }) as const,
-      claims: async () => [],
-    };
-    countryFar.now = new CountryFar(new CountryRegion(net, testCountry()), null, net, homes);
-    S.world = y;
-    // Near in on a screen 1280 by 800: its far rungs that draw the plan, 4 and 2 screen pixels a tile.
-    S.view = { w: 1280, h: 800, z: 1, dpr: 1 };
-    // A window and a page as the far frame reads them: nothing of the interface over the map.
-    Object.defineProperty(globalThis, "window", {
-      value: { devicePixelRatio: 1, innerWidth: 1280, innerHeight: 800 },
-      configurable: true,
-    });
-    Object.assign(document, { querySelectorAll: () => [] });
-    const p = sure(Painter.open(document.createElement("canvas"), scope()), "painter");
-    for (let k = 0; k < 10; k++) plansAhead(p, y, layout(y), performance.now() + 50);
-    for (const z of [4 / 16, 2 / 16]) {
-      S.view = { w: 1280 / (z * 16), h: 800 / (z * 16), z, dpr: 1 };
-      card.clear();
-      p.begin(null);
-      drawPlan(p, y, layout(y), 0, 0, [1280, 800]);
-      p.end();
-      // Nothing of the plan put on the card in the step's frame: it is there, as made ahead.
-      expect([z, card.copied.filter((c) => c.w === y.land.w * z * 16).length]).toEqual([z, 0]);
-    }
-    Object.assign(S, { world: was.world, view: was.view });
-    countryFar.now = was.far;
-    Reflect.deleteProperty(globalThis, "window");
-    Reflect.deleteProperty(document, "querySelectorAll");
   });
 });

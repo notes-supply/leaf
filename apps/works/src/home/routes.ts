@@ -1,8 +1,7 @@
 /**
- * Leaf's routes for a home in the country, as the page reads them (the README's "The country's
- * homes", `docs/COUNTRY.md` 8): which sites of a town the player may take, taking one, and the
- * town's claims with their owners' names. Each answer is read into one value the chooser shows,
- * whatever came: a refusal is its code and the words a player is told; anything that is not one of
+ * Leaf's routes for a home in the country, as the page reads them: which sites of a town the player
+ * may take, taking one, and the town's claims with their owners' names. Each answer is read into one
+ * value the chooser shows, whatever came: a refusal is its code and the words a player is told; anything that is not one of
  * the route's answers is `failed`, never a guess.
  *
  * The page asks only while hello said the country is open (`countryOpen`), and only for a yard on

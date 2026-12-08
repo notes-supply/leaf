@@ -1,7 +1,7 @@
 /**
  * Leaf on this machine, for trying the game against it:
  *
- *   bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--country <parts>]
+ *   bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>]
  *
  * It runs the real app on a database in memory, seeded with a day of play for
  * a member called Tester and four other members, and serves `<public-dir>`
@@ -54,26 +54,13 @@
  *   them: a page's copy found not to be Leaf's, a state that does not read.
  * - `--still`: Leaf's clock stands where it was once the day was played, so a yard is at one tick
  *   however long a page takes to open: for pictures of two builds of a page to be compared.
- * - `--country <parts>`: the country is open (`COUNTRY_OPEN`): its room in Live, and the plan's parts
- *   served from the folder `<parts>` (`/plan/<mark>/<seed>/<part>`), as `packages/land`'s bake keeps
- *   them. A part not in the folder (none at all, or another build's) is worked out on the plan's own
- *   thread and kept there, as production's Leaf does (`apps/api/src/country/plan.ts`). The
- *   country's review page (`apps/works/review/country.ts`) is built into `<public-dir>` to walk it.
- *   A home can be taken (`POST /v1/game/country/homes`, its sites worked out on the sites' thread
- *   from the same folder), and the Works' page opened after shows the yard on its site; the Works'
- *   staging takes a capital home site for a yard's home too (`{ "place": { "near": 0 } }`, or
- *   `{ "beside": n }` for a neighbour's), through the chooser's own call, so it is claimed and Leaf
- *   says it: Tester's or, staged from one of the four's session, theirs (their earlier claims let go);
- *   and `GET /test/play/works/site` answers each the site last taken.
- *   `POST /test/play/country` with `{ "stage": [...] }` marks cart routes in the country's room, as
- *   Leaf marks a route, for the carts on the page (`stageCountry` in `country-routes.ts`).
  *
  * The games Leaf plays (the play service) are served as in production. For the screenshot tours,
  * `POST /test/play/raid` with `{ "stage": [...] }` stages a moment at Tester's raid table that play
  * does not reach by itself (`stage-raid.ts`; and for the endless runs, `{ "woods": true }` puts the
  * four on the endless boards, `{ "hold": { room, by } }` has one of them hold a room of the Deep
  * Woods, and `{ "taken": { room, by } }` tells Tester one took a room from them), `POST /test/play/works` one in Tester's yard (a
- * kept yard, a time away, a filled order, the others' yards on the board, the yard's home taken on a site: `stage-works.ts`), and
+ * kept yard, a time away, a filled order, the others' yards on the board: `stage-works.ts`), and
  * `POST /test/play/town` one in Tester's town and camp (a lived-in camp, a caller waiting, a time
  * away, a full mailbox, Coins to shop with, the others' camps on the board, prizes won, a
  * banner's person and a timed quest at any hour: `stage-town.ts`; and, for the guild's news,
@@ -91,23 +78,15 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { CLIENT_HZ, Flag, leaf as leafOf, type PlayerId, playerId, utcDay } from "@sequoia-leaf/core";
-import { Effect, Layer, Option, Schema } from "effect";
+import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { SqlClient } from "effect/sql";
 
 import { runAchievementSync } from "../src/achievements/run.ts";
-import type { Claims } from "../src/country/claims.ts";
-import type { Homes } from "../src/country/homes.ts";
-import { threadPlanner } from "../src/country/plan.ts";
 import { runCreditSync } from "../src/earning/run.ts";
 import { Events } from "../src/events/store.ts";
-import type { CountryRoom } from "../src/live/country.ts";
 import type { Coins } from "../src/play/coins.ts";
-import { GAMES } from "../src/play/games.ts";
-import type { LandRecords } from "../src/play/lands.ts";
-import type { PlayStore } from "../src/play/store.ts";
 import type { Quests } from "../src/quests/store.ts";
-import { countryRoutes, stageCountry, STAGED_STATES, watchHold } from "./country-routes.ts";
 import { LiveClient } from "./live-client.ts";
 import { stagePulls } from "./stage-pulls.ts";
 import { heldSlot, stageRaid, stageWoods } from "./stage-raid.ts";
@@ -130,7 +109,7 @@ import {
 } from "./support.ts";
 
 const USAGE =
-  "Usage: bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--log] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--discord <name>[:member]] [--country <parts>] [--still]";
+  "Usage: bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--log] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--discord <name>[:member]] [--still]";
 
 const [portText = "", publicDirText = "", ...given] = process.argv.slice(2);
 const port = Number(portText);
@@ -153,11 +132,7 @@ const atGames = (busyAt < 0 ? "" : (given[busyAt + 1] ?? "?"))
   });
 /** The options with a value, each with its value, taken out. */
 const discordAt = given.indexOf("--discord");
-const countryAt = given.indexOf("--country");
-const plans = countryAt < 0 ? undefined : given[countryAt + 1];
-const valued = new Set(
-  [crowdAt, diceAt, leafAt, busyAt, discordAt, countryAt].flatMap((i) => (i >= 0 ? [i, i + 1] : [])),
-);
+const valued = new Set([crowdAt, diceAt, leafAt, busyAt, discordAt].flatMap((i) => (i >= 0 ? [i, i + 1] : [])));
 const flags = given.filter((_, i) => !valued.has(i));
 if (
   !Number.isInteger(port) ||
@@ -171,7 +146,6 @@ if (
   (diceAt >= 0 && (steady === undefined || !Number.isInteger(steady))) ||
   (leftLeaf !== undefined && (!Number.isInteger(leftLeaf) || leftLeaf < 0)) ||
   (busyAt >= 0 && atGames.length === 0) ||
-  (countryAt >= 0 && (plans === undefined || !existsSync(plans))) ||
   atGames.some(
     ({ place, n, afk }) =>
       !["works", "table", "grove"].includes(place) ||
@@ -405,28 +379,6 @@ for (const [index, member] of [...members, pebblefoot, ...crowd, ...away, ...atM
   mojang.textures.set(`https://textures.minecraft.net/texture/${texture}`, skinPng(member.look));
 }
 
-/** The play store, with the state of a player whose routes were staged read as those routes (`country-routes.ts`). */
-const withStagedRoutes = (real: PlayStore["Service"]): PlayStore["Service"] => ({
-  ...real,
-  read: (player, game) => {
-    const staged = game === GAMES.works.id ? STAGED_STATES.get(player) : undefined;
-    return staged === undefined
-      ? real.read(player, game)
-      : Effect.succeed(
-          Option.some({
-            rev: 1,
-            state: staged,
-            updatedAt: 0,
-            guest: false,
-            born: 0,
-            dueAt: null,
-            placed: 0,
-            postcard: null,
-          }),
-        );
-  },
-});
-
 const leaf = testLeaf(
   clock,
   fetcher,
@@ -437,13 +389,11 @@ const leaf = testLeaf(
     publicOrigin: origin,
     gameSignInUrl: `${origin}/sign-in?return_to=`,
     gameLeafSpending: spending,
-    ...(plans === undefined ? {} : { countryOpen: true, plansDirectory: resolve(plans) }),
   },
   {
     mojang: mojang.service,
     log: printLog,
     ...(steady === undefined ? {} : { dice: steadyDice(steady) }),
-    ...(plans === undefined ? {} : { planner: threadPlanner, play: withStagedRoutes }),
   },
 );
 const app = leaf.app();
@@ -807,11 +757,7 @@ const stagingRoute = (
   stage: (
     ops: readonly unknown[],
     who: { readonly id: PlayerId; readonly name: string },
-  ) => Effect.Effect<
-    unknown,
-    unknown,
-    SqlClient.SqlClient | Quests | LandRecords | Coins | CountryRoom | Claims | Homes
-  >,
+  ) => Effect.Effect<unknown, unknown, SqlClient.SqlClient | Quests | Coins>,
 ) =>
   HttpRouter.add(
     "POST",
@@ -932,14 +878,8 @@ const served = await leaf.serve(
         who.id,
         ops,
         others.filter((o) => o.id !== who.id),
-        plans,
-        who.name,
       ),
     ),
-    countryRoutes(asking),
-    // Routes are staged as players' own, owned by the crowd where there is one (players with no yard of their own).
-    stagingRoute("country", (ops) => stageCountry(ops, plans ?? "", clock.now, crowd.length > 0 ? crowd : mates)),
-    stagingRoute("hold", (ops) => watchHold(ops)),
     stagingRoute("pulls", (ops) => stageThePulls(ops)),
     stagingRoute("tally", () => stageTally(tester.id, others, clock.now)),
     stagingRoute("sittings", stageTheSittings),

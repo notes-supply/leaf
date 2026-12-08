@@ -201,7 +201,7 @@ function pinnedTile(): number {
 export const S: {
   /**
    * The page's copy of Leaf's yard (`yard.ts`), as the rules hold it: the home, and in it the outposts
-   * (`Yard.outposts`, `docs/COUNTRY.md` 10). This is what runs, what a command is done to and sent
+   * (`Yard.outposts`). This is what runs, what a command is done to and sent
    * for, and what is held to Leaf's check.
    */
   home: Yard;

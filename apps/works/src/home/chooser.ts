@@ -8,7 +8,7 @@ import { sfx } from "@sequoia-leaf/kit/sound.ts";
 
 /**
  * The chooser: a screen of its own over the yard (the yard's camera does not move) where the player
- * chooses the site their yard will stand on (`docs/COUNTRY.md` 11). The map of Guild Town's country
+ * chooses the site their yard will stand on. The map of Guild Town's country
  * (`map.ts`) beside a panel (`panel.ts`); Leaf's word on the sites (`routes.ts`) kept as one value
  * (`choosing.ts`); a site's land made on the page as Leaf will make it (`land.ts`).
  *

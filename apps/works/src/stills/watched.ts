@@ -1,5 +1,5 @@
 /**
- * A neighbour's yard you walk into (`docs/COUNTRY.md` 11), followed live. Leaf's watch, one at a
+ * A neighbour's yard you walk into, followed live. Leaf's watch, one at a
  * time, moves from your own yard's room to their visit's room as you step inside their fence, and back
  * as you step out. Their running copy (`run.ts`) is then moved on by what Leaf tells of it as well as
  * by time, joined to its still by revision: what their owner builds appears as they build it.

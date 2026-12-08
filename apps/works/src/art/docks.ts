@@ -1,5 +1,5 @@
 /**
- * The two docks a cart route joins (`docs/COUNTRY.md` 10), in the cart's hand (`cart.ts`): a timber
+ * The two docks a cart route joins, in the cart's hand (`cart.ts`): a timber
  * deck on a tile, its planks lit along the front edge, its face in shade, and on it what the dock is
  * for. Each is drawn at four fills, from none to a cartload (`DOCK_FILLS`), so a dock shows how much
  * waits on it.

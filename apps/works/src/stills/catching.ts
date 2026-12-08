@@ -1,6 +1,6 @@
 /**
  * Which neighbours' yards are brought on to now, and when a yard brought on takes the running one's
- * place (`docs/COUNTRY.md` 11; the owner's calls, 12-07). A yard never stands still waiting: it runs
+ * place (the owner's calls, 12-07). A yard never stands still waiting: it runs
  * from its still at once (`run.ts`) while a copy of it is brought on to now (`now.ts`), and the copy
  * takes its place when it is ready: one jump, soon after you come, in place of a jump of the same size
  * whenever its owner comes back.

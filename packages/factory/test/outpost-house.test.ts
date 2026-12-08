@@ -1,5 +1,5 @@
 /**
- * An outpost's house takes what its clearing asks for (`kinds/house.ts`, `docs/COUNTRY.md` 10): what a
+ * An outpost's house takes what its clearing asks for (`kinds/house.ts`): what a
  * belt brings into it fills its own yard's clearing, and nothing the home's depot takes ever does; it
  * takes nothing else and pays nothing; the plot cleared that way is handed over and bought as at home;
  * a route from home carries a whole clearing to it; it reads back equal. A route's carts leave first

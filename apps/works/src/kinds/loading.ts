@@ -1,5 +1,5 @@
 /**
- * A loading dock on the page (`routes.ts`, `docs/COUNTRY.md` 10): a deck with a hoist (`art/docks.ts`),
+ * A loading dock on the page (`routes.ts`): a deck with a hoist (`art/docks.ts`),
  * its waiting cartload stacked on it in crates as it fills, which hop up off it as a cart takes them;
  * its bell swings while a cart of its route stands at the gate for its load (`docking.ts`). It takes
  * things in from every side, as a cart stop does, for the carts of its route; its card says in the

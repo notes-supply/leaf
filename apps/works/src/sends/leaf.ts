@@ -1,5 +1,5 @@
 /**
- * Leaf's routes for cart routes (`docs/COUNTRY.md` 10), as the page reads them: where a loading dock
+ * Leaf's routes for cart routes, as the page reads them: where a loading dock
  * may send (each of your other yards, the road's length, a cart's time there and back, or why not), a
  * route joined, and a cart bought at the price shown. Each answer is read into one value, whatever
  * came: a refusal is its code and Leaf's own words; anything that is not one of the route's answers is

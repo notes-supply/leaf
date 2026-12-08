@@ -1,5 +1,5 @@
 /**
- * The country's plan as Leaf and the page both name it (`docs/COUNTRY.md`, sections 5 and 8): the
+ * The country's plan as Leaf and the page both name it: the
  * seed, the game its land is made under, which towns are open for homes, the name of every part of
  * the seed's plan, and where a page fetches a part from. Leaf works the parts out and keeps them
  * (`apps/api/src/country`); the page fetches them (`apps/works/src/country.ts`).
@@ -34,7 +34,7 @@ export const OPEN_TOWNS: readonly number[] = [0];
 export const TOWNS = 41;
 
 /**
- * Whether a town is open for outposts (`docs/COUNTRY.md` 10): every town but the capital. A page
+ * Whether a town is open for outposts: every town but the capital. A page
  * reads this, as Leaf does, and Leaf's outposts' routes answer `town_not_open` for any other.
  */
 export const outpostTown = (town: number): boolean => town > 0 && town < TOWNS;

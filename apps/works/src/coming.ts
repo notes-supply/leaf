@@ -1,5 +1,5 @@
 /**
- * A yard on its site, opened at home, is drawn before the country round it (`docs/COUNTRY.md` 11): as
+ * A yard on its site, opened at home, is drawn before the country round it: as
  * a yard alone is drawn, the country plain round it (`siteYard`), the camera on its near steps, you the
  * yard's own figure, the page in the yard's own room; building goes on as ever. The country opens
  * meanwhile (`openCountryside`: its waters and base, then the land round the view). Once the land

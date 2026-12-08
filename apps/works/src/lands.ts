@@ -1,5 +1,5 @@
 /**
- * The land records the page holds (`docs/COUNTRY.md` 7.4), by id: a yard that stands on a land of
+ * The land records the page holds, by id: a yard that stands on a land of
  * its own, a site's, names its record (and its outposts' records after it), and is read with them
  * (`decode`); one on the guild land names none. Each is fetched from Leaf (`GET /land/<id>`) before
  * the yard naming it is read.

@@ -1,5 +1,5 @@
 /**
- * The claims you hear in the country (`docs/COUNTRY.md` 8): each a mark the country's room puts at
+ * The claims you hear in the country: each a mark the country's room puts at
  * its site's gate (`apps/api`'s `country/marks.ts`), saying the site, its kind, its owner's player id
  * and name, and its land record. From them: whose site a place is on or beside, for the country's
  * interface (`ui/abroad.ts`), and a sign at each claimed gate with its owner's name (`art/gate-sign.ts`).

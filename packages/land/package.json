@@ -7,14 +7,6 @@
     "./cache": "./src/cache.ts",
     "./waters-bytes": "./src/waters-bytes.ts"
   },
-  "scripts": {
-    "test": "bun test",
-    "pins": "BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 bun tools/bake.ts tested && BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 bun test --timeout=600000 ./test/*.pins.ts",
-    "landing": "bun tools/bake.ts && bun test --timeout=1800000 ./test/seeds.landing.ts",
-    "bake": "bun tools/bake.ts",
-    "survey": "bun tools/survey.ts",
-    "engines": "bun tools/engines.ts"
-  },
   "dependencies": {
     "@sequoia-leaf/core": "workspace:*"
   },

@@ -1,5 +1,5 @@
 /**
- * The placed check (`docs/COUNTRY.md`, section 9), the second kind of `exact.ts`: each yard is run an
+ * The placed check, the second kind of `exact.ts`: each yard is run an
  * hour on the guild land, and placed on a land of its own (`placeOn`) and run the same hour; the two
  * are equal in the ticks run, till, sold, paid, the Coins the chore moved, the goals, the board's
  * orders, each plot of the stamp's state, price and smog, and every piece and what it holds, every
@@ -130,7 +130,7 @@ export function placedDifferences(yard: string, text: string, without = 0, on?: 
 }
 
 /**
- * A yard moved (`docs/COUNTRY.md` 8, moving a home): placed on `first`, then moved to `second`,
+ * A yard moved (moving a home): placed on `first`, then moved to `second`,
  * against the same yard placed straight on `second`. The two are kept alike (every field and tile,
  * the kept text whole), and each run an hour, equal in all the placed check compares; every
  * difference, or why one was refused.

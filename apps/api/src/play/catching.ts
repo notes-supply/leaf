@@ -14,8 +14,6 @@ import { Context, Deferred, Effect, Exit, Metric, Option } from "effect";
 import { playSliceSeconds } from "../metrics.ts";
 import { catchupDropped, type Catchups } from "./catchup.ts";
 import type { Coins } from "./coins.ts";
-import type { Named } from "./games.ts";
-import type { LandRecords } from "./lands.ts";
 import { failedAway, type Job, type jobTimes, type Lane, onWorkers, type Progress } from "./lanes.ts";
 import type { Weighed } from "./slices.ts";
 import type { PlayStore, Stored, StoredAt } from "./store.ts";
@@ -64,7 +62,6 @@ const leftOf = (p: Progress): number => {
 export interface Means {
   readonly catchups: Catchups | null;
   readonly store: PlayStore["Service"];
-  readonly lands: LandRecords["Service"];
   readonly coins: Coins["Service"];
   readonly write: ReturnType<typeof writer>;
   readonly inSqlite: ReturnType<typeof jobTimes>["inSqlite"];
@@ -85,7 +82,7 @@ interface Stood {
 /**
  * One catch-up: the job doing it, how far along it is, what it asks of every slice (all of
  * `SliceAsked` but where it has got to), whether a player's job does it (`theirs`), and the state as
- * it was first read with the land records it names.
+ * it was first read.
  */
 interface Catch {
   readonly job: Job;
@@ -93,7 +90,6 @@ interface Catch {
   readonly asking: Omit<SliceAsked, "text" | "postcard" | "due">;
   readonly theirs: boolean;
   readonly found: Stored;
-  readonly named: Named;
 }
 
 /** A slice kept: what it says it writes, over the `rev` it was given at. */
@@ -121,15 +117,14 @@ const lastKept = (m: Means, c: Catch, stood: Stood, value: Kept) =>
       yield* written(m, c, stood, value);
       return true;
     }
-    const held = m.coded(c.job, () => lane.played.read(value.text, stood.postcard, c.named));
+    const held = m.coded(c.job, () => lane.played.read(value.text, stood.postcard));
     if (held === null) return false;
-    const { guest, born, placed } = c.found;
+    const { guest, born } = c.found;
     lane.copy = {
       rev: stood.rev,
       text: stood.text,
       guest,
       born,
-      placed,
       at: value.at,
       held,
       unsaved: true,
@@ -237,8 +232,8 @@ export const catchingUp = (m: Means) => {
       if (seen !== undefined && (job.kind === "tend" || !due)) return false;
       const found = yield* m.inSqlite(job, m.store.read(player, played.id));
       if (Option.isNone(found)) return false;
-      const named = yield* m.inSqlite(job, m.lands.named(played.needs(found.value.state)));
-      if ("missing" in named) return false;
+      // A state that names a land record does not read (`Played.needs`): the serving thread logs it.
+      if (played.needs(found.value.state).length > 0) return false;
       const { awards } = yield* m.store.given(player, false, job.at);
       const room = yield* m.coins.room(player, job.at);
       const id = ++begun.catchups;
@@ -253,9 +248,8 @@ export const catchingUp = (m: Means) => {
       };
       lane.catching = progress;
       const { guest } = found.value;
-      const records = Object.fromEntries(named.records);
-      const asking = { id, game: played.id, player, guest, at: job.at, awards, room, records, ms: m.pace.sliceMs };
-      const c: Catch = { job, progress, asking, theirs: seen !== undefined, found: found.value, named };
+      const asking = { id, game: played.id, player, guest, at: job.at, awards, room, ms: m.pace.sliceMs };
+      const c: Catch = { job, progress, asking, theirs: seen !== undefined, found: found.value };
       return yield* slicesOf(m, catchups, c).pipe(
         Effect.ensuring(
           Effect.sync(() => {

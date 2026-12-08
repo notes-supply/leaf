@@ -1,6 +1,6 @@
 /**
  * The ground of a yard on its site: the country's (`art/country/`, `countryGround`) with the running
- * yard's land laid over it (`docs/COUNTRY.md`, section 11), and the land of each neighbour's yard
+ * yard's land laid over it, and the land of each neighbour's yard
  * held still (`lay`, `stills/`). On the tiles of a yard's plots, its own ground as a yard alone has it
  * (`art/ground.ts`): its floor on the plots it has cleared, the forest's elsewhere, the stream, what
  * lies in the ground and the flowers on its own plots. Everywhere else, the country's. The forest that

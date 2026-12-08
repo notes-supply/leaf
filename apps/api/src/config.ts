@@ -31,11 +31,6 @@ export interface Settings {
   readonly databasePath: string;
   /** Where snapshots of the database are written. */
   readonly backupDirectory: string;
-  /**
-   * Where the parts of the country's plan are kept while the country is open (`country/plan.ts`):
-   * `PLANS_DIR`, else the folder `plans` beside the database.
-   */
-  readonly plansDirectory: string;
   /** Origin of sequoia-backend, which reports raids and wars and checks sessions. */
   readonly backendUrl: string;
   /** sequoia-backend's `APP_INTERNAL_API_TOKEN`. Without it the credit feed is not read. */
@@ -87,19 +82,6 @@ export interface Settings {
   readonly activity: Activity | undefined;
   /** The role Leaf's bot gives Leaf players in the guild's Discord (`discord/roles.ts`), when the bot's token is set. */
   readonly leafRole: LeafRoleAt | undefined;
-  /**
-   * Whether the country is open (`COUNTRY_OPEN`, `docs/COUNTRY.md`): while it is not, its room in
-   * Live takes nobody, and nothing else of it is there. Read as Leaf starts.
-   */
-  readonly countryOpen: boolean;
-  /**
-   * Whether the country's plan must be whole in `plansDirectory` for this build as Leaf starts
-   * (`COUNTRY_PLAN_BAKED`, true by default): with the country open and a part of it missing (none
-   * copied in, or another build's), Leaf does not start, and says why, rather than work it out itself
-   * for an hour while every member is told "coming". False lets Leaf work missing parts out (a play
-   * server, a test).
-   */
-  readonly countryPlanBaked: boolean;
 }
 
 /** Where the Leaf role is: the guild's Discord server, and the role in it. */
@@ -194,7 +176,6 @@ export const settings: Config.Config<Settings> = Config.all({
   metrics: Config.schema(HostPort, "LEAF_METRICS_BIND").pipe(Config.withDefault({ hostname: "0.0.0.0", port: 9095 })),
   databasePath: Config.String("DATABASE_PATH").pipe(Config.withDefault("data/leaf.db")),
   backupDirectory: optional(Config.String("BACKUP_DIR")),
-  plansDirectory: optional(Config.String("PLANS_DIR")),
   backendUrl: Config.String("BACKEND_URL").pipe(Config.withDefault("https://api.seqwawa.com")),
   backendToken: optional(Config.Redacted("BACKEND_INTERNAL_TOKEN")),
   sierraUrl: optional(Config.String("SIERRA_URL")),
@@ -213,8 +194,6 @@ export const settings: Config.Config<Settings> = Config.all({
     Config.withDefault("https://api.seqwawa.com/auth/web/start?return_to="),
   ),
   gameLeafSpending: Config.Boolean("GAME_LEAF_SPENDING").pipe(Config.withDefault(false)),
-  countryOpen: Config.Boolean("COUNTRY_OPEN").pipe(Config.withDefault(false)),
-  countryPlanBaked: Config.Boolean("COUNTRY_PLAN_BAKED").pipe(Config.withDefault(true)),
   gzipPages: Config.Boolean("GZIP_PAGES").pipe(Config.withDefault(false)),
   liveMostPlayers: Config.schema(Schema.Int.check(Schema.isGreaterThan(0)), "LIVE_MOST_PLAYERS").pipe(
     Config.withDefault(LIVE_MOST_PLAYERS),
@@ -247,7 +226,6 @@ export const settings: Config.Config<Settings> = Config.all({
       metrics: read.metrics,
       databasePath,
       backupDirectory: read.backupDirectory ?? join(dirname(databasePath), "backups"),
-      plansDirectory: read.plansDirectory ?? join(dirname(databasePath), "plans"),
       backendUrl: read.backendUrl,
       backendToken: read.backendToken,
       sierraUrl: read.sierraUrl,
@@ -259,8 +237,6 @@ export const settings: Config.Config<Settings> = Config.all({
       gzipPages: read.gzipPages,
       gameSignInUrl: read.gameSignInUrl,
       gameLeafSpending: read.gameLeafSpending,
-      countryOpen: read.countryOpen,
-      countryPlanBaked: read.countryPlanBaked,
       liveMostPlayers: read.liveMostPlayers,
       playWorkers: read.playWorkers,
       activity:

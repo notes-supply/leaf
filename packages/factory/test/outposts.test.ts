@@ -1,5 +1,5 @@
 /**
- * A player's state of several yards (`src/outposts.ts`, `docs/COUNTRY.md` 10): a home and outposts
+ * A player's state of several yards (`src/outposts.ts`): a home and outposts
  * ticked together equal each ticked alone where nothing is shared, and differ exactly where something
  * is; kept, read back and equal; a command to each, and Undo in each.
  */

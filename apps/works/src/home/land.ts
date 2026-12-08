@@ -1,5 +1,5 @@
 /**
- * What a site would be for the player's yard, before they take it (`docs/COUNTRY.md` 6): the site's
+ * What a site would be for the player's yard, before they take it: the site's
  * land made by the very function and rule Leaf makes it by when the site is taken (`siteLand` under
  * `homeRule` for the plots the yard holds anything of, `reachedPlots`), written as the land record
  * Leaf keeps (`landText`) and read back as Leaf reads it, so what is shown is the land the yard will

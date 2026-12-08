@@ -88,10 +88,10 @@ export const jobRun = (name: string, run: JobRun | "failed") =>
 export const jobSucceededAt = (name: string, at: number) => Metric.update(jobLastSuccess({ name }), at / 1000);
 
 /**
- * What became of a play command: done, refused by the rules (or for Coins or Leaf), failed, its batch
- * turned away, or none of its batch done for it played on ground the state stands on no more (`moved`).
+ * What became of a play command: done, refused by the rules (or for Coins or Leaf), failed, or its
+ * batch turned away.
  */
-export type CommandOutcome = "taken" | "refused" | "failed" | "slow" | "invalid" | "moved";
+export type CommandOutcome = "taken" | "refused" | "failed" | "slow" | "invalid";
 /** Play commands by game and what became of them. */
 export const playCommands = seriesOf(
   Metric.counter("leaf_play_commands_total", { description: "Play commands, by game and outcome", incremental: true }),

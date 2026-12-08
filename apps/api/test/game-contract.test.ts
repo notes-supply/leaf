@@ -11,7 +11,6 @@ import { GAME_CONTRACT, gameContract, gameContractGroups } from "../../../contra
 import { runAchievementSync } from "../src/achievements/run.ts";
 import { runCreditSync } from "../src/earning/run.ts";
 import { catchingExchanges } from "./catching-contract.ts";
-import { countryExchanges } from "./country-contract.ts";
 import { sittingExchanges } from "./sittings-contract.ts";
 import { asPage, fakeBackend, fakeMojang, MINUTE, rewardQueue, sessionOf, steadyDice, testLeaf } from "./support.ts";
 
@@ -398,8 +397,6 @@ async function exchanges(): Promise<Record<string, Exchange>> {
   await call("POST /v1/game/admin/grants, dry", "POST", grants, { ...crab, dry: true }, "staff-token");
   await call("POST /v1/game/admin/grants", "POST", grants, crab, "staff-token");
   await app.dispose();
-  // A town's sites' lands, from a Leaf with the country open.
-  await countryExchanges(clock.now, (name, exchange) => (recorded[name] = exchange));
   // A member's yard still catching up, from a Leaf with a catch-up worker.
   await catchingExchanges(clock.now, (name, exchange) => (recorded[name] = exchange));
   return recorded;

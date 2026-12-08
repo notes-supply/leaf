@@ -1,5 +1,5 @@
 /**
- * When a home is offered (`docs/COUNTRY.md` 3.12 and 11, "First time"), while the country is open:
+ * When a home is offered, while the country is open:
  * to the owner of a yard that still stands on the guild land, a card the first time the Works opens,
  * which they may put off (it comes back a day later, not at every load), and a gold button beside the
  * way back to town that stays until a home is taken; either opens the chooser. To the owner of a yard

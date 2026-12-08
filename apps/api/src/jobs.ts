@@ -8,7 +8,6 @@ import { rateCard } from "./announce/rate-card.ts";
 import { copiedLast, type CopyFailed, copyNewest, Offsite, RETRY } from "./backup/offsite.ts";
 import { snapshotIfDue, snapshotsIn } from "./backup/snapshot.ts";
 import { AppConfig } from "./config.ts";
-import { Homes } from "./country/homes.ts";
 import { LeafRole } from "./discord/roles.ts";
 import { runCreditSync } from "./earning/run.ts";
 import { payMissedLevels } from "./levels/check.ts";
@@ -199,18 +198,6 @@ const minding = Sittings.use((sittings) => sittings.mind).pipe(
   ),
 );
 
-/**
- * Keeps the country room's marks to the claims kept (`country/marks.ts`): a claim a merge let go, or
- * an owner's name that changed, changes the room within the minute. Nothing while the country is shut.
- */
-const countryMarks = step(
-  "country_marks",
-  "Keeping the country's marks",
-  Homes.use((homes) => homes.mark).pipe(
-    Effect.map(({ put, dropped }): JobRun => (put + dropped > 0 ? "done" : "idle")),
-  ),
-);
-
 /** Works out again where each state stands whose standing was not worked out from it as stored. */
 const restanding = step("restand", "Working out where states stand", restandAll);
 
@@ -223,7 +210,7 @@ const everyMinute = <R>(job: Effect.Effect<void, never, R>, after: Duration.Inpu
 
 /**
  * What Leaf does every minute, for as long as it runs: the two feed syncs,
- * snapshots and offsite copies, closing silent visits, the Leaf role, the country's marks, and from its second minute tending the
+ * snapshots and offsite copies, closing silent visits, the Leaf role, and from its second minute tending the
  * games' states and working out again where they stand, each on its own; and from then on, every
  * `MIND_EVERY`, minding the open sittings. An offsite copy can take minutes; the syncs, the deep sync at minute 17, and snapshots carry
  * on meanwhile.
@@ -236,7 +223,6 @@ export const EveryMinute = Layer.merge(
       yield* everyMinute(yield* snapshots);
       yield* everyMinute(silentVisits);
       yield* everyMinute(leafRoles);
-      yield* everyMinute(countryMarks);
       // A minute after Leaf starts: one starting beside one stopping, as in a deploy, does not tend against it.
       yield* everyMinute(tending, "1 minute");
       // As late, for the same reason, and so that pages at a table have come back to this Leaf first.

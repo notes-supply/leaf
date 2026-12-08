@@ -1,5 +1,5 @@
 /**
- * Rings, prices and clearings of natural plots (`docs/COUNTRY.md`, section 6, steps 4 and 6). A
+ * Rings, prices and clearings of natural plots. A
  * natural plot's ring is one more than the stamp's last, and one more for each plot between it and
  * the stamp. The natural plots of a ring, the nearest the depot first, take the base prices and
  * clearings of the guild land's plots of that ring, the cheapest first, the dearest again where the
@@ -182,7 +182,7 @@ function firstOf(d: DepositName): First {
 
 /**
  * Where each thing first lies on the guild land, worked out from its plots (`First`). A home holds
- * each no further out, opened no later and no less (`docs/COUNTRY.md`, section 6): nothing a tier
+ * each no further out, opened no later and no less: nothing a tier
  * needs comes later, or dearer, in a home than on the guild land.
  */
 export const FIRSTS: Readonly<Record<DepositName, First>> = {

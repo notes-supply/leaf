@@ -1,5 +1,5 @@
 /**
- * Placing a yard (`docs/COUNTRY.md`, 7.7, `place` there: `placeOn` here, as `place` is a piece's): a yard that stands on the guild land set on a land of its
+ * Placing a yard (`place` there: `placeOn` here, as `place` is a piece's): a yard that stands on the guild land set on a land of its
  * own whose stamp is the guild land out to some ring; or one that stands on a land of its own moved
  * to another, while it holds nothing of the land's own plots (every plot it holds is the guild
  * land's, by id: section 8, moving a home). Every tile of the stamp keeps its offset from

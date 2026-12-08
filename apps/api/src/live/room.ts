@@ -78,12 +78,11 @@ export interface Told {
 }
 
 /**
- * A room as Live has players in it: a copy of a kind of `ROOMS` (`Room`), or the country
- * (`Country`). Each says what it has to say through its occupants' outboxes, and what it has to
+ * A room as Live has players in it: a copy of a kind of `ROOMS` (`Room`). Each says what it has to say through its occupants' outboxes, and what it has to
  * tell at a tick (`flush`) the tick writes.
  */
 export interface Hall {
-  /** The kind and the copy, as `town/1`; the country's alone, as it has none. */
+  /** The kind and the copy, as `town/1`. */
   readonly name: string;
   /** The kind alone, as `town`. */
   readonly kindName: string;
@@ -98,15 +97,6 @@ export interface Hall {
   halt(id: number): void;
   act(id: number, kind: string, arg: string): void;
   flush(tick: number, time: number): Told | null;
-}
-
-/**
- * A room that is the only one of its kind and is always there (the country's, `country.ts`): which
- * names it takes now (none while it is shut), and whether it has work at the next tick.
- */
-export interface Lone extends Hall {
-  takes(kindName: string): boolean;
-  readonly working: boolean;
 }
 
 /**
@@ -466,29 +456,22 @@ const text = (message: ToClient): string => JSON.stringify(message);
 const entryOf = (o: Occupant, shown: Seen): Entry => ({ id: o.member.id, seq: shown.seq, ...shown.motion });
 
 /**
- * Every copy of every room, and the country. A player asks for a kind of room and is put in the
- * first copy with space, or a new one; a copy is closed when its last player leaves, and its number
- * used again. The country is one room, always there, and takes nobody while it is shut (`Lone`):
- * to Live it is then no room at all.
+ * Every copy of every room. A player asks for a kind of room and is put in the first copy with
+ * space, or a new one; a copy is closed when its last player leaves, and its number used again.
  */
 export class Rooms {
   private readonly byKind = new Map<string, Room[]>();
   /** The rooms with work at the next tick (`Room`). */
   private readonly working = new Set<Room>();
-  private readonly country: Lone | null;
 
-  constructor(country: Lone | null = null) {
-    this.country = country;
-  }
-
-  /** Whether a player may be put in a room of a kind: one of `ROOMS`, a camp's, a visit's, or the country while it is open. */
+  /** Whether a player may be put in a room of a kind: one of `ROOMS`, a camp's or a visit's. */
   knows(kindName: string): boolean {
-    return this.country?.takes(kindName) === true || roomKind(kindName) !== undefined;
+    return roomKind(kindName) !== undefined;
   }
 
-  /** The room a player asking for a kind is put in: the country, while it takes them, or a copy (`place`). */
+  /** The room a player asking for a kind is put in (`place`). */
   hall(kindName: string): Hall | undefined {
-    return this.country?.takes(kindName) === true ? this.country : this.place(kindName);
+    return this.place(kindName);
   }
 
   /** A copy of the room of this kind with space for one more, opened if need be; none for a kind there is not. */
@@ -509,7 +492,7 @@ export class Rooms {
     return room;
   }
 
-  /** Closes a copy nobody is in. The country is never closed. */
+  /** Closes a copy nobody is in. */
   tidy(room: Hall): void {
     if (room.size > 0 || !(room instanceof Room)) return;
     this.working.delete(room);
@@ -522,16 +505,13 @@ export class Rooms {
     for (const copies of this.byKind.values()) yield* copies;
   }
 
-  /** Every room with anybody in it, or that may have: every copy, and the country while anybody is in it. */
+  /** Every room with anybody in it, or that may have. */
   *halls(): Iterable<Hall> {
     yield* this.all();
-    if (this.country !== null && this.country.size > 0) yield this.country;
   }
 
   /** The rooms with work at this tick, as they are when it begins: each is off the list once its tick finds none left. */
   busy(): readonly Hall[] {
-    const busy: Hall[] = [...this.working];
-    if (this.country?.working === true) busy.push(this.country);
-    return busy;
+    return [...this.working];
   }
 }

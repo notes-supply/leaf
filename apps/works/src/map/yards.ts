@@ -1,5 +1,5 @@
 /**
- * Yards far out (`docs/COUNTRY.md` 11): from 2 pixels a tile in, a yard is its plan (`plan.ts`) on the
+ * Yards far out: from 2 pixels a tile in, a yard is its plan (`plan.ts`) on the
  * plots it owns, under the yard's dusk, over its site's own land: your own (`far.ts`), and each
  * neighbour the page holds still (`stills/`), drawn the same way where its site lies (`FarYards`), so
  * a driver sees the roofs, belts and depot of the yards along the road. A site with no still held is

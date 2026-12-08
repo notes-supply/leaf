@@ -1,5 +1,5 @@
 /**
- * Neighbours' yards as they are now (`docs/COUNTRY.md` 11). A still is a yard as Leaf last kept it,
+ * Neighbours' yards as they are now. A still is a yard as Leaf last kept it,
  * at its owner's last command: for an owner away a while, long ago. Leaf brings it on only when they
  * come back, by its rules; the page has the same rules, so it brings each still it shows on to Leaf's
  * now itself (`bringOn`, the same calls), off the frame, and the yard stands as its still until then,

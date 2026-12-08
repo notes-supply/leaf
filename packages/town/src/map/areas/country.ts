@@ -1,5 +1,5 @@
 /**
- * Guild Town's gate out to the country (`docs/COUNTRY.md` 11), in the ferns along the bottom, where the
+ * Guild Town's gate out to the country, in the ferns along the bottom, where the
  * garden path leaves the town: on the capital's square it is the hall's door, which faces south, so
  * the way out goes south here too. The town has it only while the country is open: the page adds
  * this area as it opens (`grow`, `map.ts`), and with the country shut the town is as it was.

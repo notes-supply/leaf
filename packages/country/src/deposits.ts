@@ -1,5 +1,5 @@
 /**
- * What lies in a site's natural plots (`docs/COUNTRY.md`, section 6, step 5). The seed's clay, stone
+ * What lies in a site's natural plots. The seed's clay, stone
  * and sand stay where they lie. A redwood stands for each `PER_REDWOOD` tiles of wood on a plot, in
  * its deepest wood, and a wood's floor is deadfall in drifts (`DRIFT`). Then each plot is given its
  * role (`districts.ts`): first each thing's first place, no further out, no later and no less than on
@@ -415,7 +415,7 @@ const HOUSE_REACH = squared(REACH.depot);
 const HOUSE_CLEAR = 2;
 
 /**
- * Lays an outpost's house's plot (`docs/COUNTRY.md` 10), never on the house or the ring round it
+ * Lays an outpost's house's plot, never on the house or the ring round it
  * (`HOUSE_CLEAR`, from its middle `at`): first each of the rule's things (`firsts`, its town's two) a
  * bed `house.side` tiles by `house.side`, wholly within the house's power (`HOUSE_REACH`), where its
  * tiles suit the thing best (`bedBy`); then the seed's clay, stone and sand round them, redwoods and

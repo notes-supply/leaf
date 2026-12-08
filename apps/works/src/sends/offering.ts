@@ -1,5 +1,5 @@
 /**
- * A loading dock's "Send to…" (`docs/COUNTRY.md` 10): the offers' machine (`offers/machine.ts`) on a
+ * A loading dock's "Send to…": the offers' machine (`offers/machine.ts`) on a
  * dock. Leaf is asked where it may send once the page's own commands are with Leaf (`drained`), so a
  * cart dock built a moment ago is in the answer; "Send here" joins a route to that yard's cart dock
  * (Leaf's call, its length the plan's). One route is joined at a time; its answer is said under its
