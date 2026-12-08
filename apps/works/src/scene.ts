@@ -54,7 +54,7 @@ import type { Sprite } from "./art/pal.ts";
 import { depotOf, depotWears, notesOn } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, markCovers, pointersOn } from "./big.ts";
 import { overYard } from "./borders.ts";
-import { drawCountry } from "./country-behind.ts";
+import { drawCountry, drawCountryNames } from "./country-behind.ts";
 import { drawPlan, drawPlanMarks, farStillGone } from "./far.ts";
 import { bits, rings } from "./fx.ts";
 import type { Box } from "./ground-source.ts";
@@ -598,15 +598,18 @@ export function drawYard(art: Art, now: Moment): void {
     on.dusk.release();
     // The country under it, its frame a screen pixel to a pixel out here; over the map, past 2 screen
     // pixels a tile, the yard is only its site on the country (its fence), and its plan is not drawn.
-    framing.k = S.view.z;
-    drawCountry(g, { x: eyeX() + corner.x, y: eyeY() + corner.y });
-    framing.k = 1;
+    const at = { x: eyeX() + corner.x, y: eyeY() + corner.y };
+    inFrame(() => drawCountry(g, at));
     if (!framing.map || TILE * S.view.z >= 2) {
-      const [dx, dy] = drawPlan(g, w, L, corner.x, corner.y, [W, H]);
+      // The neighbours' yards here too, each its plan kept (`far.ts`), from the yard's own pixels in view.
+      const z = S.view.z;
+      const seen = { x: at.x, y: at.y, w: W / z, h: H / z };
+      const [dx, dy] = drawPlan(g, w, L, corner.x, corner.y, [W, H], neighboursIn(seen));
       lap("plan");
       drawPlanMarks(g, w, dx, dy);
       lap("marks");
     }
+    inFrame(() => drawCountryNames(g, at));
   }
   // The pieces in hand have a layer as large as they are (a whole yard's is some 10 MB): let go of
   // once nothing is in hand, and at the plan's zoom, where they are boxes.
@@ -618,6 +621,13 @@ export function drawYard(art: Art, now: Moment): void {
   lap("card");
 }
 
+/** Draws with the country's frame out at the plan's steps, a screen pixel to a pixel (`framing.k`). */
+function inFrame(draw: () => void): void {
+  framing.k = S.view.z;
+  draw();
+  framing.k = 1;
+}
+
 /** The floor: the forest's everywhere, the yard's own over it where the land is the yard's, the stream's glints and the rings things land with. */
 function floorLayer(f: Frame, hands: Hands, others: readonly Still[]): void {
   const { g, W, H, cx, cy, tx0, ty0, tx1, ty1, view } = f;
@@ -626,6 +636,7 @@ function floorLayer(f: Frame, hands: Hands, others: readonly Still[]): void {
   f.floor.lay(view, hands);
   // The neighbours' yards on their sites, each made once into kept pictures (`kept-yards.ts`).
   layNeighbours(g, view, neighboursIn(view), (d, part) => bakeStill(f, d, part), letStillGo);
+  drawCountryNames(g, view);
   // Bought a moment ago: the cleared ground opens out from the signpost, over the forest's floor.
   for (const n of hands.clearing) {
     const plot = land.plots[n];

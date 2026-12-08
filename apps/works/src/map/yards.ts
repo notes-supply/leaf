@@ -1,18 +1,13 @@
 /**
- * Yards far out: from 2 pixels a tile in, a yard is its plan (`plan.ts`) on the
- * plots it owns, under the yard's dusk, over its site's own land: your own (`far.ts`), and each
- * neighbour the page holds still (`stills/`), drawn the same way where its site lies (`FarYards`), so
- * a driver sees the roofs, belts and depot of the yards along the road. A site with no still held is
- * its land with its holder's fence and sign (`draw.ts`). A neighbour's plan is painted only over the
- * box of its owned plots, and the plans are few and used again, one a still held.
+ * Neighbours' yards far out: from 2 pixels a tile in, a yard is its plan (`plan.ts`), its whole land
+ * as your own is drawn (`far.ts`), where its site lies. The plans are few and used again, one a still
+ * held, each painted again only when its yard changed.
  */
 import type { Yard } from "@sequoia-leaf/factory";
 import type { Painter, Sheet } from "@sequoia-leaf/kit/painter.ts";
-import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 
 import type { Layout } from "../layout.ts";
 import { makePlan, paintPlan, type Plan } from "../plan.ts";
-import { cutPlan, ownedBox, plotMask, type Window } from "./plots.ts";
 
 /** A yard to draw far out: the yard, its layout, and where its land's corner lies on the picture, in its pixels. */
 export interface FarYard {
@@ -26,7 +21,7 @@ export interface FarYard {
 interface InHand {
   readonly plan: Plan;
   yard: Yard | null;
-  cut: { c: HTMLCanvasElement; g: Ctx; painted: number; key: string } | null;
+  cut: { c: HTMLCanvasElement; painted: number } | null;
   /** How many times its cut picture was made, and which of them its sheet holds. */
   made: number;
   sheet: Sheet | null;
@@ -56,16 +51,13 @@ export class FarYards {
       }
   }
 
-  /** Draws each yard's plan at `P` pixels a tile, cut to the plots it owns, its corner where the yard says. */
+  /** Draws each yard's plan at `P` pixels a tile, its whole land, its corner where the yard says. */
   draw(g: Painter, yards: readonly FarYard[], P: number): void {
     this.#frame++;
     this.#painter = g;
     for (const y of yards) {
-      const owned = y.layout.owned;
-      const win = ownedBox(y.yard.land, owned);
-      if (win === null) continue;
       const hand = this.#handFor(g, P, y.yard);
-      const pic = this.#cutOf(hand, y, win);
+      const pic = this.#pictureOf(hand, y);
       if (hand.sheet?.w !== pic.width || hand.sheet.h !== pic.height) {
         if (hand.sheet !== null) g.drop(hand.sheet);
         // The card may take back what the sheet holds: then the plan is put on it again at the next frame.
@@ -78,7 +70,7 @@ export class FarYards {
         hand.put = hand.made;
         hand.sheet.put(pic, 0, 0);
       }
-      g.from(hand.sheet, 0, 0, pic.width, pic.height, y.x + win.x0 * P, y.y + win.y0 * P);
+      g.from(hand.sheet, 0, 0, pic.width, pic.height, y.x, y.y);
     }
   }
 
@@ -101,14 +93,13 @@ export class FarYards {
     return hand;
   }
 
-  /** A yard's plan over the box of its owned plots, cut to them: made again only when it was painted again or its plots changed. */
-  #cutOf(hand: InHand, y: FarYard, win: Window): HTMLCanvasElement {
-    const plan = paintPlan(hand.plan, y.yard, y.layout, win);
-    const key = `${win.x0},${win.y0},${win.w},${win.h}|${y.layout.owned.map((o) => (o ? 1 : 0)).join("")}|${y.yard.rev}`;
-    if (hand.cut?.painted === hand.plan.painted && hand.cut.key === key) return hand.cut.c;
-    const made = cutPlan(plan, plotMask(y.yard, y.layout.owned, win), hand.cut);
-    hand.cut = { ...made, painted: hand.plan.painted, key };
-    hand.made++;
-    return made.c;
+  /** A yard's plan, its whole land: a picture made again only when the plan was painted again. */
+  #pictureOf(hand: InHand, y: FarYard): HTMLCanvasElement {
+    const pic = paintPlan(hand.plan, y.yard, y.layout);
+    if (hand.cut?.painted !== hand.plan.painted) {
+      hand.cut = { c: pic, painted: hand.plan.painted };
+      hand.made++;
+    }
+    return pic;
   }
 }

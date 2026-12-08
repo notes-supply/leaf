@@ -44,7 +44,7 @@ import { markedTiles, pinPulse } from "./pinned.ts";
 import { alarm, blockColour, makePlan, overPlan, paintPlan, type Plan } from "./plan.ts";
 import { lap } from "./spent.ts";
 import { builds, eyeX, eyeY, type Group, S, standsOn, tileNudge, type Tool } from "./state.ts";
-import { stillsShown } from "./stills/drawn.ts";
+import { type StillDrawn, stillsShown } from "./stills/drawn.ts";
 import { troubled } from "./trouble.ts";
 import { mapCovers } from "./ui/covers.ts";
 
@@ -124,6 +124,7 @@ export function drawPlan(
   cornerX: number,
   cornerY: number,
   view?: readonly [number, number],
+  neighbours: readonly StillDrawn[] = [],
 ): readonly [number, number] {
   const z = S.view.z;
   const P = Math.round(TILE * z);
@@ -145,6 +146,18 @@ export function drawPlan(
     // The neighbours' yards the page holds still, as your own is drawn, under it.
     farYards.draw(g, near, P);
   }
+  // The neighbours' yards on their sites, as your own is drawn: one plan a still, kept (`map/yards.ts`).
+  if (P >= 2 && neighbours.length > 0)
+    farYards.draw(
+      g,
+      neighbours.map((d) => ({
+        yard: d.yard,
+        layout: layout(d.yard),
+        x: Math.round(dx + d.at.x * z),
+        y: Math.round(dy + d.at.y * z),
+      })),
+      P,
+    );
   let plan = plans.get(P);
   if (!plan) plans.set(P, (plan = makePlan(P)));
   const painted = paintPlan(plan, y, L);

@@ -10,7 +10,7 @@ import { type Answer, ask, isRecord } from "@sequoia-leaf/kit/net.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { tip, tipBeside, tipOff } from "@sequoia-leaf/kit/tip.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
-import { siteAt, type World } from "@sequoia-leaf/world";
+import { type Site, siteAt, type World } from "@sequoia-leaf/world";
 import { go, type Ride, seen } from "@sequoia-leaf/world/ride";
 
 import { TILE } from "../art/belts.ts";
@@ -91,6 +91,8 @@ const on: {
 export const mapShown = (): boolean => on.world !== null && on.view === "map";
 /** Whether only the yard is shown, as today: the Yard view of an open world. */
 export const yardOnly = (): boolean => on.world !== null && on.view === "yard";
+/** The member's home site, once Leaf's claims say it; null without one. */
+export const homeSite = (): Site | null => on.world?.sites.find((s) => s.id === on.claims.mine) ?? null;
 
 const readClaim = (v: unknown): Claim | null =>
   isRecord(v) && typeof v.site === "number" && typeof v.player === "string"
@@ -161,6 +163,8 @@ async function refresh(): Promise<void> {
   if (w === null || got === null) return;
   [on.claims, on.read] = [got, true];
   placeYard(w);
+  // A home known or moved: the Yard view's bounds reach round it (`homeSite`).
+  on.rebound();
   draw();
 }
 
