@@ -22,6 +22,7 @@ import {
 } from "@sequoia-leaf/country";
 import type { Land as YardLand, Yard } from "@sequoia-leaf/factory";
 import { savesData } from "@sequoia-leaf/kit/net.ts";
+import { screenFrameMs } from "@sequoia-leaf/kit/pace.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import type { Ctx, Pt } from "@sequoia-leaf/kit/util.ts";
@@ -56,8 +57,14 @@ const QUIET_MS = 3_000;
 /** Whether the browser says to save data (`savesData`), as the far map reads it: a test's own. */
 export const dataSaving = { now: savesData };
 
-/** Milliseconds a frame spends making the land's pictures, and taking in parts of the plan. */
-const WORK_MS = 8;
+/**
+ * The most milliseconds a frame at a far rung spends making the land's pictures on the page, and the
+ * share of the screen's frame time it takes below that (`screenFrameMs`): a share like every other, so
+ * the land's work never takes a whole frame (it was 8 ms, more than a frame at 144 Hz, until 12-08).
+ */
+const WORK_MS = 4;
+const WORK_SHARE = 1 / 4;
+const workMs = (): number => Math.min(WORK_MS, screenFrameMs() * WORK_SHARE);
 /** Milliseconds of a near frame the land of a far rung not shown yet is made in (`prepare`). */
 const AHEAD_WORK_MS = 2;
 const PARTS_MS = 1;
@@ -335,7 +342,7 @@ export class CountryFar {
     // Every site from its own land, from a quarter of a pixel a tile in: further out a site is a few pixels.
     if (sc.s >= 1 / 4) this.#wantSiteMaps(tilesOf(wants), now);
     this.#country.work(PARTS_MS);
-    if (drawing.prepare(wants, WORK_MS, () => performance.now(), sc)) this.#landCame();
+    if (drawing.prepare(wants, workMs(), () => performance.now(), sc)) this.#landCame();
     lap("far land");
     this.made = drawing.made(wants);
     this.covered = drawing.covered(sc);
@@ -530,7 +537,7 @@ export class CountryFar {
       into.g.fillRect(0, 0, sc.w, sc.h);
       return sc.c;
     }
-    if (drawing.prepare(sc, WORK_MS, () => performance.now())) this.#landCame();
+    if (drawing.prepare(sc, workMs(), () => performance.now())) this.#landCame();
     return this.#ahead.under(g, into, sc, this.#painting(drawing), now);
   }
 
@@ -569,6 +576,7 @@ export class CountryFar {
         ...this.#homePlate(sc, px),
         ...drawing.plates(sc, LABEL_ROOM * px, name, whose, null, yardComing),
       ],
+      ready: (sc, until) => drawing.ready(sc, until, marking),
       made: (sc) => drawing.made(sc),
       got: (sc) => drawing.got(sc),
     };

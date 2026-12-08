@@ -198,6 +198,21 @@ export class Fences {
 
   /** A site near in (`k` whole pixels a tile), drawn once at that size and look and kept, while not too many pixels are. */
   near(g: Ctx, p: Parcel, k: number, look: Look, cx: number, cy: number, holder = -1): void {
+    g.drawImage(this.#nearPic(p, k, look, holder), p.x * k - cx, p.y * k - cy);
+  }
+
+  /** Whether a site's picture near in at `k` pixels a tile, in its look, is made and kept. */
+  has(p: Parcel, k: number, look: Look, holder = -1): boolean {
+    return this.#near.has(`${p.n}|${k}|${look}|${holder}`);
+  }
+
+  /** A site's picture near in made and kept, ahead of the tiles drawn with it (`MapDrawing.ready`). */
+  ready(p: Parcel, k: number, look: Look, holder = -1): void {
+    this.#nearPic(p, k, look, holder);
+  }
+
+  /** A site's picture near in at `k` pixels a tile, in its look: made once and kept while there is room (`NEAR_PIXELS`), the least lately drawn let go first. */
+  #nearPic(p: Parcel, k: number, look: Look, holder: number): HTMLCanvasElement {
     const key = `${p.n}|${k}|${look}|${holder}`;
     let pic = this.#near.get(key);
     if (pic === undefined) {
@@ -212,7 +227,7 @@ export class Fences {
       }
     } else this.#near.delete(key);
     this.#near.set(key, pic);
-    g.drawImage(pic, p.x * k - cx, p.y * k - cy);
+    return pic;
   }
 
   /** A site's tint over its rows, then its fence: rails along its edge, a post every third tile; its box's corner at `ox`, `oy`. */

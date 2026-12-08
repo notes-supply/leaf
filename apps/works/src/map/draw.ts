@@ -132,6 +132,12 @@ const STANDS: Partial<Record<Prop["is"], { readonly sprite: Sprite; readonly wid
 
 const meets = (a: Bounds, b: Bounds): boolean => !(a.x1 < b.x0 || a.x0 > b.x1 || a.y1 < b.y0 || a.y0 > b.y1);
 
+/** A site holder's tint, as its fence is drawn: none (-1) for nobody's. */
+const holderOf = (m: Marking, p: Parcel): number => {
+  const who = m.holder(p);
+  return who === null ? -1 : holderTint(who);
+};
+
 /** The map: made once for its plan, drawn at whatever scale it is asked for. */
 export class MapDrawing {
   readonly plan: MapPlan;
@@ -223,6 +229,17 @@ export class MapDrawing {
     return this.#tiles.work(new Needed(view, sooner ? [{ s: out, box: view }, own] : [own], keeps), ms, now);
   }
 
+  /** Makes what drawing a picture needs that is dear and kept, its sites' pictures near in (`fences.ts`), until `until` (the page's clock): whether all of it is made. */
+  ready(sc: Scale, until: number, m: Marking): boolean {
+    if (!this.showsSites(sc.s) || !MapDrawing.near(sc.s)) return true;
+    for (const p of this.plan.sitesIn(tilesOf(sc))) {
+      if (this.#fences.has(p, sc.s, m.look(p), holderOf(m, p))) continue;
+      if (performance.now() >= until) return false;
+      this.#fences.ready(p, sc.s, m.look(p), holderOf(m, p));
+    }
+    return true;
+  }
+
   /** Draws the map at a scale on a canvas the picture's size. */
   draw(g: Ctx, sc: Scale, m: Marking): void {
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -271,8 +288,7 @@ export class MapDrawing {
   #sites(g: Ctx, sc: Scale, box: Bounds, m: Marking): void {
     const sites = this.plan.sitesIn(box).toSorted((a, b) => (a.n === m.picked ? 1 : 0) - (b.n === m.picked ? 1 : 0));
     for (const p of sites) {
-      const who = m.holder(p);
-      const holder = who === null ? -1 : holderTint(who);
+      const holder = holderOf(m, p);
       if (MapDrawing.near(sc.s)) this.#fences.near(g, p, sc.s, m.look(p), sc.c.x, sc.c.y, holder);
       else this.#far(g, p, sc, m.look(p), holder);
     }
