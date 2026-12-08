@@ -31,6 +31,7 @@ export {
   yardSolid,
 } from "./footing.ts";
 export * from "./content/asks.ts";
+export * from "./content/crates.ts";
 export * from "./content/grow.ts";
 export * from "./content/items.ts";
 export * from "./content/machines.ts";
@@ -42,6 +43,7 @@ export * from "./content/tiers.ts";
 export {
   BLUEPRINT_NAMES,
   BOARD_BACK,
+  CRATE_SIZE,
   decode,
   encode,
   FOURTH,
@@ -134,7 +136,16 @@ export {
   unnamed,
 } from "./printname.ts";
 export { PRINT_NAMES } from "./content/printnames.ts";
-export { gradePast, type KeptNames, knownAt10, knownHere, needsSortBut, pastTen, WIDER } from "./named.ts";
+export {
+  gradePast,
+  type KeptNames,
+  knownAt10,
+  knownHere,
+  needsCrateSizes,
+  needsSortBut,
+  pastTen,
+  WIDER,
+} from "./named.ts";
 export * from "./game.ts";
 export { handOf, sameHand, sameYardHand, yardHandOf } from "./hand.ts";
 export { UNDO_BYTES, UNDO_ENTRY, UNDO_MOST } from "./history.ts";
@@ -181,6 +192,7 @@ export {
 } from "./wire.ts";
 export { KIND_DEFS, type KindRules, RULES } from "./kinds/list.ts";
 export { wayNames } from "./kinds/ports.ts";
+export { byteOfSize, crateHolds, sizeOfByte } from "./kinds/cratesize.ts";
 export {
   cornerOf,
   FACING,

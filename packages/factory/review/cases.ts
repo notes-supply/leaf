@@ -10,8 +10,9 @@
  *   being cleared, part filled, and smog; in version 12, launches and levels too, and the first
  *   launch done (its postcard names the light in the town's sky); in version 13, belts at grade 4,
  *   standing, in a blueprint and in what Undo would put back; in version 18, a sorter sending
- *   everything but its item, standing, in a blueprint and a plan, and in Undo; and in version 19,
- *   blueprints named, a plain one and a plan of the whole yard, beside one called by its place;
+ *   everything but its item, standing, in a blueprint and a plan, and in Undo; in version 19,
+ *   blueprints named, a plain one and a plan of the whole yard, beside one called by its place; and in
+ *   version 24, crates told the most they hold, in the home, an outpost, a blueprint and Undo;
  * - `yard-v11-part-<part>`: a yard of one piece, on the guild's land, with one part of its bytes set
  *   to a value that is not its kind's new one (`PARTS`); its bytes from the piece's own on are pinned
  *   as `cells` (`bytesOf`), which is the layout itself: the part's bit, where its payload goes and how
@@ -54,6 +55,7 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.SITED,
     F.OUTPOSTS,
     F.NAMED_ROUTES,
+    F.CRATE_SIZE,
   ],
   cells: [F.VERSION],
   standing: [1],
@@ -481,6 +483,24 @@ function fullV23(): F.Yard {
   return y;
 }
 
+/**
+ * A player kept as version 24: version 23's with a crate in its home told to hold at most 16, kept so
+ * in a blueprint and told 256 and back for Undo, and the crate in its first outpost told to hold 64.
+ */
+function fullV24(): F.Yard {
+  const y = fullV23();
+  const [x, z] = xyOf(y, -5, 6);
+  sent(y, { do: "build", kind: "crate", x, y: z, dir: 0 });
+  sent(y, { do: "crateHolds", x, y: z, most: 16 });
+  sent(y, { do: "saveBlueprint", slot: 3, tiles: F.within(y, x, z, x, z) });
+  sent(y, { do: "crateHolds", x, y: z, most: 256 });
+  sent(y, { do: "crateHolds", x, y: z, most: 16 });
+  const [site] = CASE_SITES;
+  const [ox, oz] = xyOf(F.yardAt(y, site) ?? y, -4, 2);
+  sent(y, { do: "crateHolds", x: ox, y: oz, most: 64, site });
+  return y;
+}
+
 // ---------- every part of a piece's bytes ----------
 
 /** A part of a piece's bytes: its bit (`cells.ts`), the kind it is set on, and how it is set. */
@@ -631,6 +651,7 @@ export function cases(seen: Seen): void {
   watch(seen, fullV20(), "full");
   watch(seen, fullV21(), "full");
   watch(seen, fullV23(), "full");
+  watch(seen, fullV24(), "full");
   for (const part of PART_CASES) {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);

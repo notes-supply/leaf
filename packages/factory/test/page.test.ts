@@ -14,6 +14,13 @@ import { bareLand } from "./land.ts";
 import { near, xy } from "./near.ts";
 import { delivering, must } from "./yards.ts";
 
+/** The byte a crate told to hold at most 16 keeps, as a piece on the wire has it. */
+const SIXTEEN = ((): F.Item => {
+  const b = F.byteOfSize(16);
+  if (b === null || !F.isItem(b)) throw new Error("16 is kept as no byte");
+  return b;
+})();
+
 const ctx = (now: number): Ctx => ({
   now,
   player: { id: "p", guest: false },
@@ -45,6 +52,7 @@ describe("what the page writes for an act", () => {
       pieces: [
         { kind: F.BENCH, x: 1, y: 1, dir: 0, span: 0, recipe: F.item("tool"), grade: 3 },
         { kind: F.CRATE, x: 2, y: 1, dir: 1, span: 0, open: false },
+        { kind: F.CRATE, x: 8, y: 1, dir: 0, span: 0, recipe: SIXTEEN },
         { kind: F.SPLITTER, x: 3, y: 1, dir: 2, span: 0, tint: 4, shut: 5, first: 1 },
         { kind: F.SPLITTER, x: 6, y: 1, dir: 0, span: 0, shut: 1, ins: 4, first: 1 },
         { kind: F.SORTER, x: 4, y: 1, dir: 3, span: 0, recipe: F.item("plank") },
@@ -82,6 +90,8 @@ describe("what the page writes for an act", () => {
     { do: "tipOut", item: null, x: 4, y: 5 },
     { do: "tipOut", item: F.DEADFALL, x: 4, y: 5 },
     { do: "crate", open: false, x: 6, y: 7 },
+    { do: "crateHolds", most: 64, x: 6, y: 7 },
+    { do: "crateHolds", most: null, x: 6, y: 7 },
     { do: "way", way: 2, open: true, x: 6, y: 7 },
     { do: "first", way: 1, x: 6, y: 7 },
     { do: "first", way: null, x: 6, y: 7 },

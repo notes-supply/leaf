@@ -70,6 +70,7 @@ import { pageOf } from "../kinds/index.ts";
 import type { Standing } from "../kinds/kind.ts";
 import { yardSfx } from "../sound.ts";
 import { clearLineAction } from "./clear-line.ts";
+import type { CratePrint } from "./crate.ts";
 import { flowNode, ownPace } from "./flow.ts";
 import {
   type Given,
@@ -162,7 +163,7 @@ export interface MachinePrint {
   readonly smogHint: string;
 }
 
-export interface StandingPrint extends SorterPrint {
+export interface StandingPrint extends SorterPrint, CratePrint {
   readonly card: "standing";
   readonly x: number;
   readonly y: number;

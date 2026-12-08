@@ -61,6 +61,8 @@ export interface Setters {
   readonly but?: (k: Kit, y: Yard, i: number, on: boolean) => void;
   /** A crate let out, or shut (`crate`). */
   readonly open?: (k: Kit, y: Yard, i: number, open: boolean) => void;
+  /** The most a crate holds: one of the sizes, or none for all a crate holds (`crateHolds`). */
+  readonly holds?: (k: Kit, y: Yard, i: number, size: number | null) => void;
   /** One of a splitter's ways out shut or opened (`way`). */
   readonly way?: (k: Kit, y: Yard, i: number, way: number, open: boolean) => void;
   /** One of a splitter's ways put first, or none (`first`). Says why not, or nothing. */

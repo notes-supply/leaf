@@ -8,6 +8,7 @@ import { num } from "@sequoia-leaf/core";
 
 import type { Item, Recipe } from "../tables.ts";
 import type { Yard } from "../yard.ts";
+import { crateHolds } from "./cratesize.ts";
 import type { Words } from "./kind.ts";
 import type { Kit } from "./kit.ts";
 
@@ -138,7 +139,7 @@ export function jammedAhead(k: Kit, y: Yard, i: number, n: Item, also = false): 
 function fullAndShut(k: Kit, y: Yard, i: number): boolean {
   const r = i < 0 ? -1 : k.holderOf(y, i);
   const h = y.holders;
-  return r >= 0 && h.open[r] === 0 && (h.count[r] ?? 0) + (h.out[r] === k.NONE ? 0 : 1) >= y.open.crate;
+  return r >= 0 && h.open[r] === 0 && (h.count[r] ?? 0) + (h.out[r] === k.NONE ? 0 : 1) >= crateHolds(y, i);
 }
 
 /** The name of the way out of a piece of more than one tile that sends a thing it holds ready (`Out.name`): "left", "middle", "right". */

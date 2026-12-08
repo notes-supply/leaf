@@ -18,7 +18,6 @@ import {
   setFirst,
   setIn,
   setMouth,
-  setOpen,
   setRecipe,
   setWay,
   tipOut,
@@ -27,6 +26,7 @@ import {
 import { clearRefusal, handClearing, stopClearing, takeClearing } from "./clearing.ts";
 import { CLEAR_LINE } from "./clearline.ts";
 import { STAND_MOST } from "./content/machines.ts";
+import { CRATE_COMMANDS, type CrateCarries } from "./crates.ts";
 import { type Did, done, doneUnless, payIn, priced, refunded, spent, type Turned } from "./did.ts";
 import {
   type At,
@@ -95,8 +95,8 @@ import {
 import { placeYard } from "./whole.ts";
 import type { Yard } from "./yard.ts";
 
-/** What each command carries, by its name; the sorter's are in `sorters.ts`, those that keep blueprints in `printcommands.ts`, and raising a track of endless research in `raisetrack.ts`. */
-interface Carries extends SorterCarries, PrintCarries, TrackCarries {
+/** What each command carries, by its name; the sorter's are in `sorters.ts`, the crate's in `crates.ts`, those that keep blueprints in `printcommands.ts`, and raising a track of endless research in `raisetrack.ts`. */
+interface Carries extends SorterCarries, CrateCarries, PrintCarries, TrackCarries {
   build: At & { readonly kind: Kind; readonly dir: Dir; readonly grade: number; readonly right?: boolean };
   lay: { readonly legs: readonly Leg[]; readonly turn?: At & { readonly dir: Dir } };
   stand: { readonly pieces: readonly Piece[] };
@@ -118,7 +118,6 @@ interface Carries extends SorterCarries, PrintCarries, TrackCarries {
   /** `was`: for a launch pad, the rocket its card showed it set to, by what it counts as (`kinds/launchpad.ts`). */
   recipe: At & { readonly item: Item | null; readonly was?: Item };
   tipOut: At & { readonly item: Item | null };
-  crate: At & { readonly open: boolean };
   way: At & { readonly way: number; readonly open: boolean };
   first: At & { readonly way: number | null };
   wayIn: At & { readonly way: number; readonly on: boolean };
@@ -351,12 +350,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     write: writeItem,
     act: (y, a, _coins, no) => (tipOut(y, a.x, a.y, a.item) > 0 ? done() : no("There is nothing to tip out")),
   },
-  crate: {
-    refused: "not_a_crate",
-    read: (v, f) => (f.spot && typeof v.open === "boolean" ? { do: "crate", open: v.open, ...f.spot } : null),
-    write: (a) => ({ open: a.open, ...spot(a) }),
-    act: (y, a, _coins, no) => (setOpen(y, a.x, a.y, a.open) ? done() : no("There is no crate there")),
-  },
+  ...CRATE_COMMANDS,
   way: {
     refused: "not_a_splitter",
     read: (v, f) =>

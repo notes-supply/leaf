@@ -191,8 +191,8 @@ export interface KindPage {
   readonly standing?: Standing;
   /** Whether its standing card's own rows say what it holds, in place of the list every holder's card has (a launch pad's parts filling and cells by bars). */
   readonly holdsOwn?: true;
-  /** How many its card says it may hold (`Holds, of 8`), where it says. */
-  readonly holdsUp?: (y: Yard) => number;
+  /** How many its card says the piece on a tile may hold (`Holds, of 8`), where it says. */
+  readonly holdsUp?: (y: Yard, i: number) => number;
   /** Whether its card empties it whatever it is doing (a crate); else only while it is idle or full of a part. */
   readonly empties?: true;
   /** Whether it has a way to face that its card turns (it hands on, or takes in from one side). */

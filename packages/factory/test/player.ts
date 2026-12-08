@@ -252,8 +252,12 @@ export class Player {
           item: this.r() < 0.5 ? null : this.pick(things),
           ...this.of(F.MILL, F.BENCH, F.WORKSHOP, F.CRATE, F.BOILER, F.STUDY),
         };
-      case 15:
-        return { do: "crate", open: this.r() < 0.5, ...this.of(F.CRATE) };
+      case 15: {
+        // Opened or shut, or for a player told to name everything, now and then told the most it holds: the same draws either way.
+        const r = this.r();
+        if (this.every && r >= 0.8) return { do: "crateHolds", most: r >= 0.95 ? null : 64, ...this.of(F.CRATE) };
+        return { do: "crate", open: r < 0.5, ...this.of(F.CRATE) };
+      }
       case 16: {
         // Opened or shut, or now and then turned to take things in, or a tunnel mouth side toggled (`every`): the same draws either way.
         const way = this.int(4);
