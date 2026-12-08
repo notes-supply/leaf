@@ -41,6 +41,7 @@ import { Quests } from "./quests/store.ts";
 import { CallMembers } from "./sittings/members.ts";
 import { Sittings } from "./sittings/service.ts";
 import { Tallies } from "./tally/store.ts";
+import { WorldClaims } from "./world/claims.ts";
 
 /**
  * Leaf's HTTP routes, the game's live connection, and the game's pages when there are any, with the
@@ -129,6 +130,7 @@ export const Stores = Layer.mergeAll(
   Purchases.layer,
   SignIns.layer,
   LeafRole.layer,
+  WorldClaims.layer,
 ).pipe(
   Layer.provideMerge(PlayerNames.layer),
   Layer.provideMerge(Events.layer),

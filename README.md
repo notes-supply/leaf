@@ -112,6 +112,7 @@ The server is configured with environment variables:
 | `PUBLIC_DIR`                  | none                       | The built game pages to serve under `/play`.            |
 | `GAME_SIGN_IN_URL`            | see below                  | Where the game sends a member to sign in.               |
 | `GAME_LEAF_SPENDING`          | `false`                    | Whether a game's command may spend Leaf.                |
+| `WORLD_OPEN`                  | `false`                    | Whether the world's home sites can be claimed.          |
 | `LIVE_MOST_PLAYERS`           | `2000`                     | The most players Live holds at once (read at start).    |
 
 Without `BACKEND_INTERNAL_TOKEN` the server answers requests but does not read
@@ -577,7 +578,7 @@ made, and is not to be sent again. Leaf waits 30 seconds for it.
 
 `GET /v1/game/hello` answers `{ "sign_in", "leaf_spending" }`:
 `GAME_SIGN_IN_URL` and `GAME_LEAF_SPENDING`. A page that gets it knows it is on
-a live server.
+a live server. While `WORLD_OPEN` is `true` it also says `"world": true`.
 
 `GET /v1/game/me` answers `{ "player": { "id", "username" }, "rank", "guest",
 "leaf", "xp", "level", "event_cursor", "coins", "version" }`. `rank` is the member's guild rank as
@@ -711,6 +712,25 @@ opens no visit after they left.
 `GET /v1/game/presence` answers the same lists and writes nothing, for a page in
 one of Live's rooms, which is told the lists whenever they change (`about`,
 below) and asks only when it comes into the room.
+
+### The world's home sites
+
+Who holds which home site of the world (`packages/world`, whose `data/world.json`
+Leaf reads as it starts), in `world_homes` (`apps/api/src/world/claims.ts`). The
+database holds the two rules: a site has one holder, and a player one site. While
+`WORLD_OPEN` is not `true`, every route here is `404` `world_shut`.
+
+| Route                         | What it does                                                                   |
+| ----------------------------- | ------------------------------------------------------------------------------ |
+| `GET /v1/game/world`          | Every claim (`site`, `player`, `name`), by site, and the caller's (`mine`).    |
+| `POST /v1/game/world/claim`   | `{ "site" }`: takes it, or moves the caller's site to it, in one transaction.  |
+| `DELETE /v1/game/world/claim` | Gives the caller's site up; answers `{ "site": null }` whether or not one was. |
+
+A claim answers `{ "site" }`, or `409` `taken` (somebody holds it) or `outpost`
+(not offered yet), `404` `no_such_site`, `400` `invalid_site`, and `429`
+`slow_down` for a second move within a minute of the holder coming to their site.
+Claiming the site already held changes nothing. A merge keeps `into`'s site, or
+gives it `from`'s where it holds none.
 
 ### The play service
 
