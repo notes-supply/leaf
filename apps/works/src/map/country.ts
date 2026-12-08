@@ -366,10 +366,11 @@ export class CountryFar {
 
   /**
    * What a press on the map at a tile of the country (`tx`, `ty`, in fractions of tiles) is on, as the
-   * last frame drew it: a name's plate first (what it names), then at a town's rungs a site under it, then
-   * a town whose square, or whose mark far out, is within a finger's reach; none for bare land.
+   * last frame drew it: a name's plate first (what it names), then a site under it where sites are
+   * drawn, then (`towns`) a town whose square, or whose mark far out, is within a finger's reach; none
+   * for bare land.
    */
-  placeAt(tx: number, ty: number): MapPlace | null {
+  placeAt(tx: number, ty: number, towns = true): MapPlace | null {
     const sc = this.#lastSc;
     if (sc === null) return null;
     const { layout } = this.#country.region;
@@ -380,6 +381,7 @@ export class CountryFar {
     if (site !== undefined) return this.#sitePlace(site);
     const under = sc.s >= SITES_FROM ? layout.siteAt(Math.floor(tx), Math.floor(ty)) : undefined;
     if (under?.kind === "home") return this.#sitePlace(under);
+    if (!towns) return null;
     const reach = (t: { readonly x: number; readonly y: number; readonly square: readonly [number, number] }) =>
       Math.max(
         Math.abs(t.x - tx) / Math.max(t.square[0], TOWN_REACH / sc.s),
