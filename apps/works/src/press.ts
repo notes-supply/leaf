@@ -2,7 +2,10 @@
  * What a press with nothing in hand asks about (`input.ts`, `ask`): the tile whose card it opens, or
  * nothing, where the press is on ground and your figure walks there.
  *
- * A piece or a standing redwood is asked about everywhere. Land for sale is asked about by pressing it
+ * A piece or a standing redwood is asked about in a yard alone, and on foot inside your fence. From
+ * outside your fence, a press on anything inside it is where to walk, and a piece's card opens once you
+ * are inside (the owner's call, 12-08): walking home to the depot, a press on a redwood in the way walks.
+ * Land for sale is asked about by pressing it
  * in a yard alone, as it always has been. On a yard on its site on foot it is ground like any other,
  * walked over; it is asked about at its sign, which stands just inside it on the border it shares with
  * the yard's land (`layout.ts`), or from the yard's Land list. Up in the trap, a press on anything you
@@ -49,18 +52,31 @@ export function signAt(w: Yard, p: Place): Tile | null {
   return null;
 }
 
-/** The tile a press on tile `tx`, `ty` at `p` asks about, or null where it is a place to go to. */
-export function askedAt(w: Yard, tx: number, ty: number, p: Place, how: Pressing): Tile | null {
+/**
+ * The tile a press on tile `tx`, `ty` at `p` asks about, or null where it is a place to go to; `outside`,
+ * whether you stand outside your fence, where a press inside it is a walk.
+ */
+export function askedAt(w: Yard, tx: number, ty: number, p: Place, how: Pressing, outside = false): Tile | null {
   if (how === "riding") return null;
   const sited = how === "foot";
   const sign = sited ? signAt(w, p) : null;
   if (sign !== null) return sign;
   const i = at(w, tx, ty);
   if (i < 0) return null;
-  if ((w.kind[i] ?? NONE) !== NONE || redwoodAt(w, i)) return { x: tx, y: ty };
-  const plot = w.land.plots[w.land.plot[i] ?? NONE];
-  return !sited && plot !== undefined && !w.plots.includes(plot.plot) ? { x: tx, y: ty } : null;
+  const owned = ownedAt(w, i);
+  if (sited && outside && owned === true) return null;
+  if (holds(w, i)) return { x: tx, y: ty };
+  return !sited && owned === false ? { x: tx, y: ty } : null;
 }
+
+/** Whose land tile `i` is: the yard's own (true, inside its fence), for sale (false), or no plot's (null). */
+function ownedAt(w: Yard, i: number): boolean | null {
+  const plot = w.land.plots[w.land.plot[i] ?? NONE];
+  return plot === undefined ? null : w.plots.includes(plot.plot);
+}
+
+/** Whether tile `i` holds what a press asks about: a piece, or a standing redwood. */
+const holds = (w: Yard, i: number): boolean => (w.kind[i] ?? NONE) !== NONE || redwoodAt(w, i);
 
 /**
  * The tile a press (`e`, on the screen) acts on, worked out as `t` before: on the land of another yard

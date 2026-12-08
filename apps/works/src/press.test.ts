@@ -1,11 +1,12 @@
 /**
  * What a press with nothing in hand asks about (`press.ts`): on a yard on its site, unowned land is
  * ground and walked to, never a card, and its sign opens its card; in a yard alone, as ever, pressing
- * land for sale asks about it. A piece is asked about in both.
+ * land for sale asks about it. A piece is asked about in both, but from outside your fence a press inside
+ * it is a walk.
  */
 import { describe, expect, test } from "bun:test";
 
-import { build, create, kind, NONE, type Yard } from "@sequoia-leaf/factory";
+import { build, buyPlot, create, kind, NONE, plotPrice, redwoodAt, type Yard } from "@sequoia-leaf/factory";
 
 import { TILE } from "./art/belts.ts";
 import { layout } from "./layout.ts";
@@ -58,6 +59,42 @@ describe("a press with nothing in hand", () => {
       expect(askedAt(y, dx + 4, dy + 3, p, how)).toEqual({ x: dx + 4, y: dy + 3 });
       expect(askedAt(y, dx + 6, dy + 3, { x: p.x + 32, y: p.y }, how)).toBeNull();
     }
+  });
+
+  test("from outside your fence, a press on a piece or a redwood inside it walks you there; inside, it opens its card", () => {
+    const y = create({ seed: 4, tier: 4 });
+    const [dx, dy] = y.land.depot;
+    expect(build(y, kind("crate"), dx + 4, dy + 3, 0, Number.POSITIVE_INFINITY).ok).toBe(true);
+    const crate = { x: (dx + 4) * TILE + 8, y: (dy + 3) * TILE + 8 };
+    expect(askedAt(y, dx + 4, dy + 3, crate, "foot", true)).toBeNull();
+    expect(askedAt(y, dx + 4, dy + 3, crate, "foot", false)).toEqual({ x: dx + 4, y: dy + 3 });
+    // A redwood on land the yard has bought, inside its fence now, the same.
+    const { land } = y;
+    const owned = (i: number): boolean => {
+      const id = land.plots[land.plot[i] ?? NONE]?.plot;
+      return id !== undefined && y.plots.includes(id);
+    };
+    const tree = land.plot.findIndex((plot, i) => {
+      const id = land.plots[plot]?.plot;
+      if (!redwoodAt(y, i) || id === undefined) return false;
+      if (!owned(i)) buyPlot(y, id, plotPrice(y, id), Number.POSITIVE_INFINITY);
+      return owned(i);
+    });
+    if (tree < 0) throw new Error("no redwood on land the yard could buy");
+    const [rx, ry] = [tree % land.w, Math.floor(tree / land.w)];
+    const r = { x: rx * TILE + 8, y: ry * TILE + 8 };
+    expect(askedAt(y, rx, ry, r, "foot", true)).toBeNull();
+    expect(askedAt(y, rx, ry, r, "foot", false)).toEqual({ x: rx, y: ry });
+    // Outside the fence a plot's sign still opens its card: it is how land is bought.
+    const sign = layout(y).signs[0];
+    if (sign === undefined) throw new Error("no sign");
+    const onSign = { x: sign.x - 12, y: sign.y - 18 };
+    expect(askedAt(y, Math.floor(onSign.x / TILE), Math.floor(onSign.y / TILE), onSign, "foot", true)).toEqual({
+      x: Math.floor(sign.x / TILE),
+      y: Math.floor(sign.y / TILE),
+    });
+    // In a yard alone there is no fence to be outside of: as ever.
+    expect(askedAt(y, dx + 4, dy + 3, crate, "alone", false)).toEqual({ x: dx + 4, y: dy + 3 });
   });
 
   test("up in the trap, a press on anything is where to go: a piece, a sign, land for sale; never a card", () => {

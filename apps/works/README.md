@@ -321,7 +321,9 @@ plan (`openCountry`). Any other yard opens alone. Open:
   site's land the yard does not own is wild land, walked but for water and redwoods; off the site's
   plots, the country's. A press with nothing in hand on any ground you can stand on walks you there
   (`press.ts`): inside the yard, on your site's land for sale, out in the country; far, the way goes by
-  lanes and roads. A press on a piece or a redwood opens its card; land for sale is asked about at its
+  lanes and roads. A press on a piece or a redwood opens its card inside your fence; from outside it, a
+  press on anything inside it walks you there, and the card opens once you are in (the owner's call,
+  12-08: `askedAt`'s `outside`). Land for sale is asked about at its
   sign, or from the sheet's Land list with its Show me (`ui/land-list.ts`), never by pressing the ground.
   A held press or a drag moves the camera. A fence does not hold you: you cross it anywhere with the
   figure's hop (one, begun half a hop before so its top is over the fence), and a walk across it goes
