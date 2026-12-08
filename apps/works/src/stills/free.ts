@@ -1,5 +1,5 @@
 /**
- * A free site's land on the near view (`docs/COUNTRY.md` 11): a site's land is the land there, whether
+ * A free site's land on the near view: a site's land is the land there, whether
  * anybody holds it or not. A home or outpost site nobody holds is laid with its natural land, the land
  * its rule makes with no yard, as a taken one is laid with its kept record (`held.ts`): its ground over
  * the country's, its redwoods and undergrowth, walked and solid as its own land says. The country's

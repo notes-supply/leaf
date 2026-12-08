@@ -1,5 +1,5 @@
 /**
- * A cart route's way and length (`docs/COUNTRY.md` 10): the plan's road distance between where two sites meet
+ * A cart route's way and length: the plan's road distance between where two sites meet
  * the lanes and roads, worked out once, when the route is made or its home moves, and kept in the
  * player's state, so the Works' rules never read the plan. Where a site meets them (`meeting`): a home
  * site at its gate, by the way its town's lanes lead to it; any other site a home may stand on (the

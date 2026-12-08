@@ -1,5 +1,5 @@
 /**
- * A yard's plots far out (`docs/COUNTRY.md` 11): which tiles of its owned plots have something built on
+ * A yard's plots far out: which tiles of its owned plots have something built on
  * them (`builtTiles`, `plotMask`), the box round its owned plots (`ownedBox`), and its plan's picture cut to them
  * under the yard's dusk (`cutPlan`), for your own yard (`map/country.ts`) and the neighbours'
  * (`map/yards.ts`) alike.

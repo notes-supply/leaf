@@ -17,7 +17,6 @@ import {
   type Standing,
   type ToClient,
   visitRoom,
-  yardRoom,
 } from "@sequoia-leaf/core";
 import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts" with { type: "macro" };
 import { FACTORY } from "@sequoia-leaf/factory/game.ts";
@@ -28,24 +27,6 @@ import { TOWN, TOWN_VERSION } from "@sequoia-leaf/town";
 import { Effect } from "effect";
 
 import { copyYard } from "./copy.ts";
-import { recent } from "./recent.ts";
-
-/**
- * The land records a stored state names (`Played.needs`), as Leaf keeps them (`lands.ts`): each
- * one's text, by its id.
- */
-export type Records = ReadonlyMap<string, string>;
-/** The records a stored state names, as Leaf found them (`LandRecords.named`); or the first that Leaf does not have. */
-export type Named = { readonly records: Records } | { readonly missing: string };
-const NONE_NAMED: Named = { records: new Map() };
-
-/**
- * How many land records Leaf holds in memory once read, each as its text (`LandRecords`) and as
- * each game read it (`played`): those asked for last. A land of 250 by 220 tiles is held in about
- * 0.7 MB once read, one of 500 by 450 in 2.5 MB; a site's, smaller. A yard held holds its land
- * besides, whatever this lets go.
- */
-export const RECORDS_HELD = 64;
 
 /** What one command came to, before Leaf keeps it: a refusal, or what it did and how to keep the state it left. */
 export type Attempt =
@@ -110,8 +91,6 @@ export interface Held {
   readonly stored: (postcard: string | null) => void;
   /** Where it stands among everyone's as it is, brought to no moment; null for a game with no board. */
   readonly standing: () => Standing | null;
-  /** The land it stands on (`PlayedWith.stands`): its id, or null for none in particular. */
-  readonly stands: () => string | null;
   /** How far it has run toward `now` (`Game.running`); null for a game that does not say. */
   readonly running: (now: number) => Running | null;
 }
@@ -127,13 +106,13 @@ export interface Played {
   readonly reads: (command: unknown) => boolean;
   /** Whether a command is one of the game's that its page sends by itself (`Game.chore`), not for anything the player did. */
   readonly chore: (command: unknown) => boolean;
-  /** The land records stored text names (`Game.needs`), by id, for Leaf to give `read`: none for most. */
+  /** The land records stored text names (`Game.needs`): Leaf keeps none, so a state that names one does not read. */
   readonly needs: (text: string) => readonly string[];
   /**
-   * A stored state read into memory, with the postcard stored with it (null: none) and the records
-   * it names (`needs`); null when the text is not one the game can read, or names one not given.
+   * A stored state read into memory, with the postcard stored with it (null: none); null when the
+   * text is not one the game can read, or names a land record (`needs`).
    */
-  readonly read: (text: string, postcard: string | null, named?: Named) => Held | null;
+  readonly read: (text: string, postcard: string | null) => Held | null;
   /** Whether stored text is a newer Leaf's (`NEWER`), which `read` refuses: it is left exactly as it is. */
   readonly newer: (text: string) => boolean;
   /** Whether its states go on by themselves (`Game.tend`), for Leaf to tend. */
@@ -150,13 +129,6 @@ export interface Played {
    * what a visitor is shown (`changed`).
    */
   readonly room: (player: PlayerId) => string | null;
-  /**
-   * The room of one of a player's yards (the home's, `null`, or an outpost's, by its site), for a game
-   * whose commands each name the yard they are done to (an echo's `site`): told the commands of each
-   * batch that name that yard (`yardRoom`), beside the visit's room, which is told them all. None for
-   * a game of one place.
-   */
-  readonly yardRoom: ((player: PlayerId, site: number | null) => string) | null;
 }
 
 /** What a command done comes to, as the service weighs it: every part there, as nothing where the game left it out. */
@@ -213,8 +185,6 @@ const NEWER: Readonly<Record<GameId, (text: string) => boolean>> = {
 export interface PlayedWith<State, Command> {
   /** The live room whose people see a player's state (`Played.room`); none by default. */
   readonly room?: (player: PlayerId) => string | null;
-  /** The room of one of a player's yards (`Played.yardRoom`); none by default. */
-  readonly yardRoom?: (player: PlayerId, site: number | null) => string;
   /** Whether it shows the doors to the other games (`Played.showsDoors`). */
   readonly showsDoors?: boolean;
   /** Reads the staff's commands (`StaffCommand`); none for a game the staff give nothing in. */
@@ -224,12 +194,6 @@ export interface PlayedWith<State, Command> {
    * than its text read back (the Works': `copyYard`); by default the state's text, read back.
    */
   readonly copy?: (state: State) => State;
-  /**
-   * The land a state stands on (`Held.stands`), for a game whose states are set on lands from outside
-   * its commands (the Works' yard, on a site): the land's id, or null for none in particular (the
-   * guild land). None for every state by default.
-   */
-  readonly stands?: (state: State) => string | null;
 }
 
 /**
@@ -250,25 +214,6 @@ function keeperOf<State>(
   };
 }
 
-/**
- * Reads the records Leaf gives a state (`Records`) as its game does (`Game.record`), each once while
- * it is in use: the `RECORDS_HELD` asked for last are held as read, as a record never changes. One
- * that does not read is left out, so that a state naming it does not read either.
- */
-function recordsOf<Rec>(record: (id: string, body: string) => Rec | null) {
-  const held = recent<Rec>(RECORDS_HELD);
-  return (records: Records): ReadonlyMap<string, Rec> => {
-    const read = new Map<string, Rec>();
-    for (const [id, body] of records) {
-      const rec = held.get(id) ?? record(id, body);
-      if (rec === null) continue;
-      held.set(id, rec);
-      read.set(id, rec);
-    }
-    return read;
-  };
-}
-
 /** Whether a command read (null: none) is one the game's page sends by itself (`Game.chore`). */
 const choreOf = <Command>(game: { readonly chore?: (command: Command) => boolean }, command: Command | null): boolean =>
   command !== null && game.chore?.(command) === true;
@@ -282,11 +227,11 @@ const choreOf = <Command>(game: { readonly chore?: (command: Command) => boolean
  */
 export function played<State, Command, View, Note, Short, Rec>(
   game: Game<State, Command, View, Note, Short, Rec>,
-  { room = () => null, showsDoors = false, staff = () => null, copy, ...rest }: PlayedWith<State, Command> = {},
+  { room = () => null, showsDoors = false, staff = () => null, copy }: PlayedWith<State, Command> = {},
 ): Played {
   const commandOf = readerOf((raw) => game.command(raw), staff);
+  const needs = (text: string): readonly string[] => game.needs?.(text) ?? [];
   const keeping = keeperOf(game, copy);
-  const recordsFor = recordsOf((id, body) => game.record?.(id, body) ?? null);
   const held = (decoded: State, stored: string | null): Held => {
     let state = decoded;
     /** Gives the state as it was before a command that has not been kept. */
@@ -347,7 +292,6 @@ export function played<State, Command, View, Note, Short, Rec>(
         kept = postcard;
       },
       standing: opened.standing,
-      stands: () => rest.stands?.(current()) ?? null,
       running: (now) => game.running?.(current(), now) ?? null,
     };
   };
@@ -357,9 +301,9 @@ export function played<State, Command, View, Note, Short, Rec>(
     create: (ctx) => game.encode(game.create(ctx)),
     reads: (command) => commandOf(command) !== null,
     chore: (raw) => choreOf(game, commandOf(raw)),
-    needs: (text) => game.needs?.(text) ?? [],
-    read: (text, postcard, named = NONE_NAMED) => {
-      const decoded = "missing" in named ? null : game.decode(text, recordsFor(named.records));
+    needs,
+    read: (text, postcard) => {
+      const decoded = needs(text).length > 0 ? null : game.decode(text, new Map());
       return decoded === null ? null : held(decoded, postcard);
     },
     newer: NEWER[game.id],
@@ -368,7 +312,6 @@ export function played<State, Command, View, Note, Short, Rec>(
     showsDoors,
     echoes: game.echo !== undefined,
     room,
-    yardRoom: rest.yardRoom ?? null,
   };
 }
 
@@ -377,14 +320,6 @@ interface Telling {
   readonly heard: (room: string) => boolean;
   readonly tell: (room: string, frame: string) => void;
 }
-
-/** Tells the room where a player's state is seen (`Played.room`) that what a visitor is shown changed, at `rev`: for a change from outside the game's commands (`change.ts`). */
-export const changedIn =
-  (watchers: Telling) =>
-  (of: Played, player: PlayerId, rev: number): void => {
-    const room = of.room(player);
-    if (room !== null && watchers.heard(room)) watchers.tell(room, JSON.stringify({ t: "changed", rev, room }));
-  };
 
 /**
  * What the people in the room where a player's state is seen hear of a batch done to it (`of`'s
@@ -397,7 +332,7 @@ export const changedIn =
 export function toRoom(of: Played, player: PlayerId, game: Opened, ctx: Ctx, watchers: Telling) {
   const room = of.room(player);
   const visited = room !== null && watchers.heard(room);
-  if (!visited && of.yardRoom === null) return null;
+  if (!visited) return null;
   const shown = (): string => JSON.stringify(game.visit?.(ctx) ?? null);
   const before = of.echoes ? "" : shown();
   const did: unknown[] = [];
@@ -416,39 +351,9 @@ export function toRoom(of: Played, player: PlayerId, game: Opened, ctx: Ctx, wat
           : changed
             ? { t: "changed", rev, ...(room === null ? {} : { room }) }
             : null;
-      if (told && visited) watchers.tell(room, JSON.stringify(told));
-      if (of.yardRoom !== null) toYards(of.yardRoom, player, { rev, did, ids, after }, watchers);
+      if (told) watchers.tell(room, JSON.stringify(told));
     },
   };
-}
-
-/** The yard an echoed command names: its `site`, or the home's (null). */
-const siteOf = (echo: unknown): number | null => {
-  const site: unknown = typeof echo === "object" && echo !== null ? Reflect.get(echo, "site") : undefined;
-  return typeof site === "number" ? site : null;
-};
-
-/** Tells each yard's room heard the commands of a batch that name that yard (`Played.yardRoom`). */
-function toYards(
-  roomOf: (player: PlayerId, site: number | null) => string,
-  player: PlayerId,
-  batch: {
-    readonly rev: number;
-    readonly did: readonly unknown[];
-    readonly ids: readonly string[];
-    readonly after: () => unknown;
-  },
-  watchers: Telling,
-): void {
-  const bySite = new Map<number | null, number[]>();
-  batch.did.forEach((echo, k) => bySite.set(siteOf(echo), [...(bySite.get(siteOf(echo)) ?? []), k]));
-  for (const [site, ks] of bySite) {
-    const yard = roomOf(player, site);
-    if (!watchers.heard(yard)) continue;
-    const did = ks.map((k) => batch.did[k]);
-    const ids = ks.flatMap((k) => batch.ids[k] ?? []);
-    watchers.tell(yard, JSON.stringify({ t: "did", rev: batch.rev, did, after: batch.after(), ids, room: yard }));
-  }
 }
 
 /** What Leaf tells every call of a player's, whatever the game: what they have won, and for the town, what each game tells it. */
@@ -469,9 +374,10 @@ export const unreadable = (game: string, player: PlayerId, rev: number, so: stri
  * none until it is written again. One a newer Leaf wrote (`Played.newer`) may not, nor one that names
  * a land record Leaf does not have (`missing`): each is left as it is.
  */
-export function unread(game: Played, player: PlayerId, rev: number, text: string, named: Named = NONE_NAMED) {
-  if ("missing" in named) {
-    const so = `it names the land record ${named.missing}, which Leaf does not have; it is left as it is`;
+export function unread(game: Played, player: PlayerId, rev: number, text: string) {
+  const [missing] = game.needs(text);
+  if (missing !== undefined) {
+    const so = `it names the land record ${missing}, which Leaf does not have; it is left as it is`;
     return Effect.as(unreadable(game.id, player, rev, so), false);
   }
   const newer = game.newer(text);
@@ -496,10 +402,7 @@ export const GAMES: Readonly<Record<GameId, Played>> = {
   raid: played(RAID),
   works: played(FACTORY, {
     room: (player) => visitRoom("works", player),
-    yardRoom: (player, site) => yardRoom("works", player, site),
     copy: copyYard,
-    // A yard on a site stands on its land's record; on the guild land, on none in particular.
-    stands: (y) => y.land.id ?? null,
   }),
   // The town's doors and letter say what each of the member's games tells it.
   town: played(TOWN, { room: campRoom, showsDoors: true }),

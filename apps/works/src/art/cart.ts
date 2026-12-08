@@ -1,5 +1,5 @@
 /**
- * The carts that go along the roads between a player's yards (`docs/COUNTRY.md` 10), of the pony trap's
+ * The carts that go along the roads between a player's yards, of the pony trap's
  * family (`trap.ts`): the same pony between the shafts and the same iron-rimmed wheels, drawing a longer
  * flat cart with low rails and no bench, lantern or rider. Going out it is loaded with crates; coming
  * back it is empty. It is drawn eight ways as the trap is (down, left, right, up, then the four between,

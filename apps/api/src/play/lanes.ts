@@ -26,12 +26,6 @@ export interface Copy {
   stood?: ReturnType<Held["standing"]>;
   guest: boolean;
   born: number | null;
-  /**
-   * The `rev` at which it was set on a land (`placed`), read in the one read with its text, or set by
-   * the change that set it there; none for never. With the land and `rev`, one fact: never assembled
-   * from two reads.
-   */
-  placed?: number;
   /** The moment it has been brought to. */
   at: number;
   readonly held: Held;
@@ -45,14 +39,13 @@ export const storedCopy = (stored: Stored, held: Held, at: number): Copy => ({
   text: stored.state,
   guest: stored.guest,
   born: stored.born,
-  placed: stored.placed,
   at,
   held,
   unsaved: false,
   stood: held.standing(),
 });
 
-/** One thing asked of a lane: an open, a visit, a batch of commands, Leaf's own tend, or a change from outside the commands (`change.ts`). */
+/** One thing asked of a lane: an open, a visit, a batch of commands, or Leaf's own tend. */
 export interface Job {
   readonly kind: Kind;
   /** The lane whose line it is in. */
@@ -108,7 +101,7 @@ export interface Progress {
 }
 
 /** Which job it is: a player's open, visit or batch, or Leaf's own tend. */
-export type Kind = "open" | "visit" | "batch" | "tend" | "change";
+export type Kind = "open" | "visit" | "batch" | "tend";
 /** A slice of running a state on, asked for by a lane's job, when it was asked for (monotonic, in nanoseconds). */
 export interface Ask {
   readonly job: Job;

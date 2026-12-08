@@ -70,12 +70,7 @@ describe("Leaf's workers", () => {
     // Bun collects a worker's heap as its entry has run; on a heap of Leaf's modules, with other
     // workers collecting at once, that collection could never end (`workers/start.ts`).
     const entries = workerEntries();
-    expect(entries.map((e) => e.slice(SRC.length + 1))).toEqual([
-      "country/plan-thread.ts",
-      "country/site-thread.ts",
-      "play/catchup-worker.ts",
-      "workers/checkpointer.ts",
-    ]);
+    expect(entries.map((e) => e.slice(SRC.length + 1))).toEqual(["play/catchup-worker.ts", "workers/checkpointer.ts"]);
     for (const entry of entries)
       expect([entry, loadsWith(entry).map((p) => basename(p))]).toEqual([entry, ["start.ts"]]);
     expect(loadsWith(join(SRC, "workers", "start.ts"))).toEqual([]);

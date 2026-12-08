@@ -1,5 +1,5 @@
 /**
- * The ways of the cart routes the page draws (`docs/COUNTRY.md` 10), in a route's three legs (out of
+ * The ways of the cart routes the page draws, in a route's three legs (out of
  * its first site to its town's square, the roads between the towns, and from the far town's square
  * into its second site), each from what it needs alone: an end leg from its town's part (`endWay`),
  * the roads from the plan's base (`roadsWay`); all three at once where both towns' parts are held

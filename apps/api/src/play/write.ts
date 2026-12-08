@@ -73,8 +73,6 @@ export interface Writing {
   readonly at: number;
   readonly left: Left;
   readonly done: Done;
-  /** Whether it sets the state on a land (a home taken or moved): its `rev` is noted as where it was placed (`placed`). */
-  readonly places?: boolean;
 }
 
 /** What the services the transaction writes through are. */
@@ -124,7 +122,7 @@ export const writer = ({ sql, store, coins, ledger, kept }: Writers) => {
       { discard: true },
     );
   return <E = never>(
-    { player, played, rev, made, stood, guest, at, left, done, places = false }: Writing,
+    { player, played, rev, made, stood, guest, at, left, done }: Writing,
     also: Effect.Effect<void, E> = Effect.void,
   ): Effect.Effect<{ readonly rev: number; readonly purse: Balances }, Lost | E> =>
     sql
@@ -142,7 +140,7 @@ export const writer = ({ sql, store, coins, ledger, kept }: Writers) => {
           const next = (rev ?? 0) + (left.changed ? 1 : 0);
           if (left.changed) {
             yield* store.stand(player, played.id, rev, stood, left.standing, guest, at);
-            yield* store.write(player, played.id, left.text, guest, at, left.dueAt, places);
+            yield* store.write(player, played.id, left.text, guest, at, left.dueAt);
             yield* store.award(player, left.won, at);
           }
           // What the state tells the town, kept with it whenever it is not what is stored.

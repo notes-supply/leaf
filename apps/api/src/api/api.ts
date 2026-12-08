@@ -14,42 +14,21 @@ import {
 import type { Asker } from "../backend/requests.ts";
 import type { DiscordId } from "../wire.ts";
 import {
-  CartBody,
-  CartBought,
-  Coming,
-  CountryClaimsApi,
-  HomeChoices,
-  HomeTaken,
-  OutpostBody,
-  OutpostChoices,
-  OutpostGiven,
-  RouteBody,
-  RouteJoined,
-  RouteSends,
-  TakeBody,
-  YourPlaces,
-} from "./country.ts";
-import {
   BadOrigin,
   BodyTooLarge,
-  CountryMissing,
   GrantRefused,
-  HomeRefused,
   IdentityUnavailable,
   InternalError,
   Invalid,
   MembersOnly,
   Missing,
-  Moved,
   NotAMember,
   NotYou,
-  OutpostRefused,
   PurchaseRefused,
   Refused,
   RequestRefused,
   RequestsUnavailable,
   RequestUnknown,
-  RouteRefused,
   SlowDown,
   StaffOnly,
   StateUnreadable,
@@ -217,21 +196,6 @@ export class RequestBodyErrors extends HttpApiMiddleware.Service<RequestBodyErro
   error: Invalid,
 }) {}
 
-/** Answers a home to take whose body is not `{ "site" }` with `invalid_site`. */
-export class HomeBodyErrors extends HttpApiMiddleware.Service<HomeBodyErrors>()("leaf/api/HomeBodyErrors", {
-  error: Invalid,
-}) {}
-
-/** Answers an outpost to take whose body is not `{ "site", "price" }` with `invalid_site`. */
-export class OutpostBodyErrors extends HttpApiMiddleware.Service<OutpostBodyErrors>()("leaf/api/OutpostBodyErrors", {
-  error: Invalid,
-}) {}
-
-/** Answers a cart to buy whose body is not `{ "price" }` with `invalid_request`. */
-export class CartBodyErrors extends HttpApiMiddleware.Service<CartBodyErrors>()("leaf/api/CartBodyErrors", {
-  error: Invalid,
-}) {}
-
 /** Answers a staff grant whose body is not one (`GrantBody`) with `invalid_grant`. */
 export class GrantBodyErrors extends HttpApiMiddleware.Service<GrantBodyErrors>()("leaf/api/GrantBodyErrors", {
   error: Invalid,
@@ -372,7 +336,7 @@ export class GamePlayApi extends HttpApiGroup.make("gamePlay")
       params: GameParams,
       payload: PlayBody,
       success: Played,
-      error: [Invalid, Missing, NotYou, Moved, StateUnreadable, SlowDown],
+      error: [Invalid, Missing, NotYou, StateUnreadable, SlowDown],
     }).middleware(PlayBodyErrors),
     HttpApiEndpoint.get("standings", "/play/:game/standings", {
       params: GameParams,
@@ -550,62 +514,6 @@ export class InternalApi extends HttpApiGroup.make("internal")
   .middleware(Backend)
   .prefix("/internal/v1") {}
 
-const TownParams = { town: Schema.String };
-
-/**
- * The country's homes (`docs/COUNTRY.md` 8): the sites of an open town the player may take, and
- * taking one. While the country is shut, every route is `404` (`country_shut`).
- */
-export class GameCountryApi extends HttpApiGroup.make("gameCountry")
-  .add(
-    HttpApiEndpoint.get("homes", "/towns/:town/homes", {
-      params: TownParams,
-      success: [HomeChoices, Coming],
-      error: [CountryMissing, HomeRefused, StateUnreadable],
-    }),
-    HttpApiEndpoint.post("takeHome", "/homes", {
-      payload: TakeBody,
-      success: [HomeTaken, Coming],
-      error: [Invalid, CountryMissing, HomeRefused, StateUnreadable],
-    }).middleware(HomeBodyErrors),
-    HttpApiEndpoint.get("outposts", "/towns/:town/outposts", {
-      params: TownParams,
-      success: [OutpostChoices, Coming],
-      error: [CountryMissing, OutpostRefused, StateUnreadable],
-    }),
-    HttpApiEndpoint.get("places", "/places", {
-      success: [YourPlaces, Coming],
-      error: [CountryMissing, StateUnreadable],
-    }),
-    HttpApiEndpoint.post("takeOutpost", "/outposts", {
-      payload: OutpostBody,
-      success: [HomeTaken, Coming],
-      error: [Invalid, CountryMissing, OutpostRefused, StateUnreadable],
-    }).middleware(OutpostBodyErrors),
-    HttpApiEndpoint.post("joinRoute", "/routes", {
-      payload: RouteBody,
-      success: [RouteJoined, Coming],
-      error: [Invalid, CountryMissing, RouteRefused, StateUnreadable],
-    }).middleware(HomeBodyErrors),
-    HttpApiEndpoint.get("routeSends", "/routes/sends", {
-      query: { from: Schema.String, x: Schema.String, y: Schema.String },
-      success: [RouteSends, Coming],
-      error: [Invalid, CountryMissing, RouteRefused, StateUnreadable],
-    }),
-    HttpApiEndpoint.post("buyCart", "/routes/carts", {
-      payload: CartBody,
-      success: CartBought,
-      error: [Invalid, CountryMissing, RouteRefused, StateUnreadable],
-    }).middleware(CartBodyErrors),
-    HttpApiEndpoint.delete("giveUpOutpost", "/outposts/:site", {
-      params: { site: Schema.String },
-      success: OutpostGiven,
-      error: [CountryMissing, OutpostRefused, StateUnreadable],
-    }),
-  )
-  .middleware(Player)
-  .prefix("/v1/game/country") {}
-
 export class LeafApi extends HttpApi.make("sequoia-leaf")
   .add(SystemApi)
   .add(RatesApi)
@@ -622,8 +530,6 @@ export class LeafApi extends HttpApi.make("sequoia-leaf")
   .add(GameRequestsApi)
   .add(GameTallyApi)
   .add(GameAdminApi)
-  .add(GameCountryApi)
-  .add(CountryClaimsApi)
   .add(InternalApi)
   .middleware(BodyLimit)
   .middleware(Unexpected)

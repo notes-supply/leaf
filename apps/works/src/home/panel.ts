@@ -46,7 +46,7 @@ export interface Acts {
   take(): void;
 }
 
-/** The rule about moving, as the chooser says it (`docs/COUNTRY.md` 3.12: a home moves once a day while its yard holds none of its site's own plots). */
+/** The rule about moving, as the chooser says it (a home moves once a day while its yard holds none of its site's own plots). */
 export const MOVING =
   "You can move your home, once a day, until you buy one of this site's own plots. After that your yard stays here.";
 

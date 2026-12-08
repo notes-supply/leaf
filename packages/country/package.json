@@ -6,12 +6,6 @@
     ".": "./src/index.ts",
     "./ground": "./src/ground.ts"
   },
-  "scripts": {
-    "test": "bun test",
-    "pins": "BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 bun test --timeout=600000 ./test/*.pins.ts",
-    "pin": "BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 bun test --timeout=600000",
-    "sites": "bun tools/sites.ts"
-  },
   "dependencies": {
     "@sequoia-leaf/core": "workspace:*",
     "@sequoia-leaf/factory": "workspace:*",

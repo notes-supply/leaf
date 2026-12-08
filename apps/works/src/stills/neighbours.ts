@@ -1,5 +1,5 @@
 /**
- * The neighbours' yards round you, held still and drawn (`docs/COUNTRY.md` 11). Each frame round your
+ * The neighbours' yards round you, held still and drawn. Each frame round your
  * own yard on its site: the claimed sites within reach of the view are wanted (`held.ts`), your own
  * never; each still that has come is given its land's own art (kept by the land), a few trees a frame
  * within `ART_MS`; and those with their art are laid over the country's ground (`art/sited.ts`), take

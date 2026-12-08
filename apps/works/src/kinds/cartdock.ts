@@ -1,5 +1,5 @@
 /**
- * A cart dock on the page (`routes.ts`, `docs/COUNTRY.md` 10): a landing with a hatch (`art/docks.ts`),
+ * A cart dock on the page (`routes.ts`): a landing with a hatch (`art/docks.ts`),
  * shut until a load comes; then open, what came rising in it as it fills, and coming up through it
  * and hopping onto the belt ahead as it is handed on, the way its brass pointer shows (its card turns
  * it). Its bell swings while a cart of its route stands at the gate (`docking.ts`). Its card says in

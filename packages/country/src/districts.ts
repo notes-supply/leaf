@@ -1,5 +1,5 @@
 /**
- * Where each thing lies in a home (`docs/COUNTRY.md`, section 6): its districts. A natural plot is for
+ * Where each thing lies in a home: its districts. A natural plot is for
  * one thing, with at most one lesser thing beside it, or for nothing to dig at all, and is then sold
  * for its room, its bank or its wood. Things go by the home's own shape and height (`suitOf`): ore and
  * stone on its high side, coal with them on open ground, clay, sand and tar on its low and wet side and by the water, resin in its

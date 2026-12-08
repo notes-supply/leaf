@@ -1,5 +1,5 @@
 /**
- * Sites drawn for one member (`docs/COUNTRY.md` 8): a few of the best few, so that members arriving
+ * Sites drawn for one member: a few of the best few, so that members arriving
  * together are rarely offered the same ones and one member is offered the same ones each time. Their
  * id seeds the draw. The page's suggestions draw with it (`apps/works/src/home/suggest.ts`), and so
  * does the rehearsal of opening day (`apps/api/test/rehearse.ts`), as a member would press them.

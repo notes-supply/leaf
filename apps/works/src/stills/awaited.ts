@@ -1,5 +1,5 @@
 /**
- * A neighbour's site held, its yard not drawn (`docs/COUNTRY.md` 11): what the page knows of it at that
+ * A neighbour's site held, its yard not drawn: what the page knows of it at that
  * moment shows, never bare land that reads as nobody's. The site is fenced along its outline in its
  * holder's tint (`holderTint`, the map's own: the same holder in the same colour at every rung), rails on
  * the ground and a stake every second tile, as the map fences it near in. At its gate a sign

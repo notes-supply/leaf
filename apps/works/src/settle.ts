@@ -1,7 +1,6 @@
 import { outside } from "@sequoia-leaf/kit/net.ts";
 /**
- * The page with no yard of yours becoming a yard on its site where you stand (`docs/COUNTRY.md` 11,
- * "Guild Town's gate"), once a home is taken there (`home/here.ts`), with nothing loading again. The
+ * The page with no yard of yours becoming a yard on its site where you stand, once a home is taken there (`home/here.ts`), with nothing loading again. The
  * screen holds its last frame while the page changes under it (`settling`). The yard is read from Leaf
  * as a page opening on it reads it (`openYard`), but into no room of its own: Leaf holds one presence
  * connection a player, and the country's room, which the page stays in, watches the yard's. The

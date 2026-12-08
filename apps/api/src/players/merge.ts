@@ -27,7 +27,7 @@ const Count = Schema.Struct({ n: Schema.Int });
  * is left as it is, and they are kept apart. While either is seated at a raid sitting that is not
  * over, it waits (`LIVE_TABLE`), moving nothing, and why is logged. Each game's state
  * moves over; where both have one, the one played last stays and the other is kept in save history,
- * for staff to bring back. The country's claims go with the Works' yard that stays. Coins, counters and time add up; likes, stays, events and the places and
+ * for staff to bring back. Coins, counters and time add up; likes, stays, events and the places and
  * answers at the raid's sittings move (`sittings/merge.ts`); `into`'s
  * name and skin stay. The merge is recorded in `merges`. Run it in the transaction that links the
  * account. A database failure is a defect.
@@ -89,9 +89,6 @@ const moveGames = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId, now
       if (other !== undefined) {
         yield* dropGame(sql, keepFrom ? into : from, game, into, now);
       }
-      // The country's claims go with the yard that stays, which stands on one's land; the other's are
-      // let go (`docs/COUNTRY.md` 8), and the room's marks follow within the minute (`country/marks.ts`).
-      if (game === "works") yield* moveClaims(sql, keepFrom ? from : into, keepFrom ? into : from, into);
       if (keepFrom) {
         // The postcard goes with the state it was made from; the state is made due, so Leaf writes it again.
         // Its revision passes both players' so that no copy of either, kept anywhere, is taken for it. Where
@@ -110,13 +107,6 @@ const moveGames = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId, now
       }
     }
     return games;
-  });
-
-/** The claims of `stays` become `into`'s, and those of `goes` are let go. */
-const moveClaims = (sql: SqlClient.SqlClient, stays: PlayerId, goes: PlayerId, into: PlayerId) =>
-  Effect.gen(function* () {
-    yield* sql`DELETE FROM world_claims WHERE player_id = ${goes}`;
-    if (stays !== into) yield* sql`UPDATE world_claims SET player_id = ${into} WHERE player_id = ${stays}`;
   });
 
 /**

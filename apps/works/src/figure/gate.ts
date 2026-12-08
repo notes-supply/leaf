@@ -1,5 +1,5 @@
 /**
- * A yard on its site, walked (`docs/COUNTRY.md`, section 11): what is solid for you and for the pony
+ * A yard on its site, walked: what is solid for you and for the pony
  * trap inside the yard's fence and out of it.
  *
  * Inside the fence, the yard's own rule (`yardSolid`: the stream but its fords, a standing redwood,

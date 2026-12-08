@@ -1,5 +1,5 @@
 /**
- * A neighbour's yard in view runs (`docs/COUNTRY.md` 11): a yard held still that lies in the view or
+ * A neighbour's yard in view runs: a yard held still that lies in the view or
  * within a screen of it is run on the page from where its still stands, by the rules' own tick
  * (`stepTo`), one tick a tick at the ordinary pace, purely to be looked at: its belts carry, its
  * machines work and puff, its lamps flicker, its smog eases, as your own yard's do. It is not the

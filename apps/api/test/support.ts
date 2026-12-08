@@ -22,12 +22,6 @@ import { TestClock as EffectTestClock } from "effect/testing";
 
 import { routerConfig, Routes, serveLeaf, Stores } from "../src/app.ts";
 import { AppConfig, type Settings, settings } from "../src/config.ts";
-import { Homes } from "../src/country/homes.ts";
-import { NaturalLands } from "../src/country/natural.ts";
-import { countryPlanOf, type Keeping } from "../src/country/plan.ts";
-import { countrySitesOf, threadSites } from "../src/country/sites.ts";
-import { Stills } from "../src/country/stills.ts";
-import { WarmCountry } from "../src/country/warm.ts";
 import { databaseAt } from "../src/db.ts";
 import { Credits } from "../src/earning/run.ts";
 import type { CreditSource } from "../src/earning/sync.ts";
@@ -35,7 +29,6 @@ import { Events } from "../src/events/store.ts";
 import { Mojang, MojangError, type MojangProfile } from "../src/game/mojang.ts";
 import { LeafInstance } from "../src/instance.ts";
 import { Ledger } from "../src/ledger/store.ts";
-import { CountryRoom } from "../src/live/country.ts";
 import { Live, LiveMeter, LiveTuning, type TickTimes } from "../src/live/live.ts";
 import { LivePlayers } from "../src/live/players.ts";
 import { Watchers } from "../src/live/watchers.ts";
@@ -109,14 +102,9 @@ export function testConfig(overrides: Partial<Settings> = {}): Settings {
     sierraUrl: "https://sierra.test",
     // The tests about catching states up on workers ask for them; the rest catch up as Leaf did without.
     playWorkers: 0,
-    // A test's country works its plan out as it is asked (or never); it is never baked in.
-    countryPlanBaked: false,
     ...overrides,
   };
 }
-
-/** A planner that never works anything out: the country's plan in a test that does not ask for one. */
-const idlePlanner: Keeping["planner"] = () => Effect.succeed({ make: () => Effect.never, order: () => Effect.never });
 
 /** Stand-ins for services Leaf reaches outside the network stand-in. */
 export interface Fakes {
@@ -136,18 +124,6 @@ export interface Fakes {
   readonly catchup?: (real: Catchups | null) => Catchups | null;
   /** The catch-ups' pace (`CatchupPace`): a slice's length, how long a read waits before it is told, how long a page counts as waiting. */
   readonly pace?: Partial<CatchupPace>;
-  /**
-   * What works the country's plan out while the country is open (`countryPlanOf`). Without it
-   * nothing is ever worked out: a test of the country's room has no thread baking the plan.
-   */
-  readonly planner?: Keeping["planner"];
-  /** Whether the country is made ahead from Leaf's start, as production does (`warm.ts`); not by default. */
-  readonly warm?: boolean;
-  /**
-   * What works the country's sites out while the country is open (`countrySitesOf`): the sites'
-   * thread on the plan's folder unless given, as a test of homes gives the work on a region of its own.
-   */
-  readonly sites?: Parameters<typeof countrySitesOf>[0];
   /** Live's timings and sizes, for tests that cannot wait for the real ones. */
   readonly live?: Partial<LiveTuning>;
   /** Which Leaf process this is (`LeafInstance`). Each test Leaf is a process of its own unless given one. */
@@ -283,8 +259,6 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
     ),
   );
   const live = Live.layer.pipe(
-    // The country's room, which Live puts players in and the routes ask whether it is open.
-    Layer.provideMerge(CountryRoom.layer),
     Layer.provide(stores),
     Layer.provide(outside),
     Layer.provide(
@@ -326,23 +300,14 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
     ),
   );
   const layer = Layer.merge(
-    Layer.mergeAll(
-      playing,
-      credits,
-      Sittings.layer.pipe(Layer.provideMerge(CallMembers.layer)),
-      Homes.layer.pipe(Layer.provide(CountryRoom.layer), Layer.provide(playing), Layer.provide(NaturalLands.layer)),
-      Stills.layer,
-      NaturalLands.layer,
-    ).pipe(Layer.provideMerge(between.pipe(Layer.provideMerge(stores)))),
+    Layer.mergeAll(playing, credits, Sittings.layer.pipe(Layer.provideMerge(CallMembers.layer))).pipe(
+      Layer.provideMerge(between.pipe(Layer.provideMerge(stores))),
+    ),
     live,
   ).pipe(
     Layer.provideMerge(Watchers.layer),
     Layer.provideMerge(LivePlayers.layer),
-    Layer.provideMerge(countryPlanOf(fakes.planner ?? idlePlanner).pipe(Layer.provide(outside))),
-    Layer.provideMerge(countrySitesOf(fakes.sites ?? threadSites).pipe(Layer.provide(outside))),
     Layer.provideMerge(Layer.succeed(References.MaxOpsBeforeYield)(fakes.stepsBeforeYield ?? 2048)),
-    // The country is made ahead from the start only where a test asks for it (`warm.ts`).
-    Layer.provideMerge(Layer.succeed(WarmCountry)(fakes.warm ?? false)),
   );
   // Layers built through the same memo map are built once, so `run` and `app` see the same database.
   const memoMap = Layer.makeMemoMapUnsafe();

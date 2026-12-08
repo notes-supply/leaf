@@ -192,39 +192,6 @@ describe("a catch-up waited on, against the jobs in its line", () => {
       came,
     );
   }, 120_000);
-
-  it("does a change whose caller has gone during its own catch-up at its own moment, never past it", async () => {
-    const { clock, leaf, slices } = leafWith({ sliceMs: 2, answerMs: 60 });
-    await keepText(leaf, alice, saved("v8-whole"));
-    clock.now = T0 + 10 * HOUR;
-    const seen: { at: number; yardAt: number }[] = [];
-    // A change (as an outpost taken, a route joined) whose caller gives up a moment after asking.
-    const change = leaf.run(
-      Effect.raceFirst(
-        Play.use((play) =>
-          play.change({ playerId: alice, guest: false }, GAMES.works, (now) =>
-            Effect.sync(() => {
-              const y = now.text === null ? null : FACTORY.decode(now.text);
-              seen.push({ at: now.at, yardAt: y?.at ?? -1 });
-              return { answer: "looked" };
-            }),
-          ),
-        ),
-        Effect.as(Effect.sleep(150), "gone"),
-      ),
-    );
-    await until(() => slices.length > 0, "the first slice");
-    // The owner's page waits on the yard meanwhile, Leaf's clock moving on.
-    for (let k = 0; k < 40 && seen.length === 0; k++) {
-      clock.now += 10 * 60_000;
-      // oxlint-disable-next-line no-await-in-loop -- a page asks again once answered
-      await read(leaf);
-    }
-    expect(await change).toBe("gone");
-    await until(() => seen.length > 0, "the change done");
-    // Done on the yard at its own moment: the yard a tend's lead behind it (`LEAD`, 3 s), never further on.
-    expect((seen[0]?.yardAt ?? 0) - (seen[0]?.at ?? 0)).toBeLessThanOrEqual(3000);
-  }, 120_000);
 });
 
 describe("what a member waiting is told", () => {

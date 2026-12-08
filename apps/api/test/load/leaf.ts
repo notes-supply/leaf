@@ -1,6 +1,5 @@
 /**
- * Leaf under load, in a process of its own, for `drive.ts` (the town, the yards) and `country.ts`
- * (the country's room, which it opens) to load:
+ * Leaf under load, in a process of its own, for `drive.ts` (the town, the yards) to load:
  *
  *   bun apps/api/test/load/leaf.ts <port> [owners] [cold]
  *
@@ -24,10 +23,7 @@
  * once and how many workers catch yards up, as they do for Leaf itself (2,000 and 1). `LOAD_DB` names a
  * database file to use in place of memory (made anew), so that SQLite's writes reach a disk as they
  * do in production; `LOAD_YARDS` a folder of kept yards (`*.json`, as `play_state.state` holds them)
- * to give the owners and the cold yards in turn, in place of the staged one. `LOAD_PLANS` names a
- * folder the country's plan is kept in, as Leaf keeps it beside its database (`country/plan.ts`):
- * whatever of it is missing is worked out on the plan's own thread meanwhile, as it would be at a
- * first start; without it nothing of the plan is worked out.
+ * to give the owners and the cold yards in turn, in place of the staged one.
  *
  * Each phase also counts the thread's holds: a timer asked for every millisecond, and how late it
  * came, each time it was 5 ms late or more.
@@ -44,7 +40,6 @@ import { Effect, Layer, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { SqlClient, SqlSchema } from "effect/sql";
 
-import { threadPlanner } from "../../src/country/plan.ts";
 import type { TickTimes } from "../../src/live/live.ts";
 import { GAMES } from "../../src/play/games.ts";
 import { type JobTimes, Play } from "../../src/play/service.ts";
@@ -173,13 +168,9 @@ const leaf = testLeaf(
   {
     // As many catch-up workers as Leaf has by default, or as `LEAF_PLAY_WORKERS` says.
     playWorkers: Number(process.env["LEAF_PLAY_WORKERS"] ?? 1),
-    // The country is open, for `country.ts` to load.
-    countryOpen: true,
     ...(process.env["LOAD_DB"] === undefined ? {} : { databasePath: anew(process.env["LOAD_DB"]) }),
-    ...(process.env["LOAD_PLANS"] === undefined ? {} : { plansDirectory: process.env["LOAD_PLANS"] }),
   },
   {
-    ...(process.env["LOAD_PLANS"] === undefined ? {} : { planner: threadPlanner }),
     meter: (times) => phase.jobs.push(times),
     liveMeter: (times) => phase.ticks.push(times),
     ...(mostPlayers === undefined ? {} : { live: { mostPlayers } }),

@@ -1,6 +1,6 @@
 /**
  * What a dock shows of its route's carts, which stop at the gate, often far from it and out of view
- * (`docs/COUNTRY.md` 10; the rules' `cartAt`):
+ * (the rules' `cartAt`):
  *
  * - **Its bell** swings while a cart of its route stands at the gate for it: at the far end, the
  *   cart dock's, as the load comes off; at the near end, the loading dock's, as the next goes on.

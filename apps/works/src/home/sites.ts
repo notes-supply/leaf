@@ -1,5 +1,5 @@
 /**
- * The home sites of a town as the chooser tells of them (`docs/COUNTRY.md` 5 and 6): what the plan
+ * The home sites of a town as the chooser tells of them: what the plan
  * says of each (`SiteFacts`: its number in the town, its box and size, how far it is from the square
  * by lane and road, how much water lies by it and wood in it, who is next door), and what the map
  * marks on each for this player (`Mark`): free, somebody's (with their name), unable to hold the

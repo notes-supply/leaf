@@ -53,8 +53,6 @@ export class Player {
   device: Device | null = null;
   /** When Leaf was last told they did something here (`Visits.acted`), now and then. */
   actedTold = Number.NEGATIVE_INFINITY;
-  /** The visit's room they watch from the country, beside their own room (`watch.ts`), and how to stop. */
-  watch: { readonly room: string; readonly stop: () => void } | null = null;
   readonly moves: Allowance;
   readonly texts: Allowance;
   readonly acts: Allowance;

@@ -45,7 +45,6 @@ export class Catching extends RpcGroup.make(
       at: Schema.Number,
       awards: Schema.Array(Schema.String),
       room: Schema.Number,
-      records: Schema.Record(Schema.String, Schema.String),
       ms: Schema.Number,
     },
     success: Schema.Union([

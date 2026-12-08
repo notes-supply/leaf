@@ -220,8 +220,8 @@ export interface Game<State, Command, View, Note, Short = never, Rec = never> {
   visit?(state: State, ctx: Ctx): View;
   /**
    * What anybody is shown of a state as it was kept, brought to no moment: a still of it, as a visit
-   * is given it but at the state's own moment, so that it depends on the state alone (`docs/COUNTRY.md`
-   * 8). A game without it has none.
+   * is given it but at the state's own moment, so that it depends on the state alone. A game without
+   * it has none.
    */
   still?(state: State): View;
   /**
@@ -320,7 +320,7 @@ export function catchingSaid(
   const all = Math.max(1, Math.round(of / ms));
   return { done: Math.min(all, Math.floor(done / ms)), of: all, unit };
 }
-/** Where a page reads a land record by its id (`docs/COUNTRY.md` 7.4): the land a yard on a site stands on. */
+/** Where a page reads a land record by its id: the land a yard on a site stands on. */
 export const landPath = <Id extends string>(id: Id): `/land/${Id}` => `/land/${id}`;
 /** Where a visitor reads a player's state in a game. */
 export const visitPath = (game: GameId, player: string): string => `${playPath(game)}/of/${encodeURIComponent(player)}`;

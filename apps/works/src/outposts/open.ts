@@ -1,5 +1,5 @@
 /**
- * Outposts opening to a member (`docs/COUNTRY.md` 10; the owner's call, 12-08). The moment their yard may
+ * Outposts opening to a member (the owner's call, 12-08). The moment their yard may
  * take its first, by the rules' own test (`may.ts`), it is told once, as a tier's opening is: the notice
  * over the yard (`ui/notes.ts`'s `tellOpened`), kept as told with the lessons taken (`yard.ts`'s screen).
  * From then the tier's screen carries the same line while they hold fewer outposts than they may

@@ -1,5 +1,5 @@
 /**
- * Taking an outpost (`docs/COUNTRY.md` 10; the owner's call 3: the offer is built once). A free home
+ * Taking an outpost (the owner's call 3: the offer is built once). A free home
  * site of a town open for outposts has a sign at its gate, "Outpost site" (`outpostSigns`, drawn with
  * the claimed sites' signs, `figure/out-draw.ts`); a press on it opens the site's offer, and the map's
  * builder opens the same offer from the Town rung (`offerOutpost`). The offer is the home offer's card

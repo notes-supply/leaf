@@ -1,5 +1,5 @@
 /**
- * Routes and carts (`src/routes.ts`, `docs/COUNTRY.md` 10): what a loading dock takes goes by cart, in
+ * Routes and carts (`src/routes.ts`): what a loading dock takes goes by cart, in
  * the order it came, to the cart dock at the route's other end; carts go by a timetable, a pure
  * function of the route and the clock, equal to the state's own after any catching up; the far end
  * full, no cart free, a dock taken up, a state kept with goods on the road, more carts bought; and an

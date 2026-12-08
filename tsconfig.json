@@ -50,13 +50,7 @@
       "path": "./packages/land/tsconfig.cache.json"
     },
     {
-      "path": "./packages/land/tsconfig.test.json"
-    },
-    {
       "path": "./packages/country"
-    },
-    {
-      "path": "./packages/country/tsconfig.test.json"
     },
     {
       "path": "./apps/api"

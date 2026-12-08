@@ -65,8 +65,7 @@
         "coins": 300,
         "leaf": 32163,
         "version": 16
-      },
-      "on": null
+      }
     }
   },
   "POST /v1/game/play/{game}": {
@@ -260,7 +259,6 @@
         "leaf": 32163,
         "version": 16
       },
-      "on": null,
       "results": [
         {
           "id": "c-1",
@@ -474,7 +472,6 @@
         "leaf": 32163,
         "version": 16
       },
-      "on": null,
       "results": [
         {
           "id": "c-3",
@@ -674,7 +671,6 @@
         "leaf": 32163,
         "version": 16
       },
-      "on": null,
       "results": [
         {
           "id": "c-1",
@@ -910,7 +906,6 @@
         "leaf": 4163,
         "version": 17
       },
-      "on": null,
       "results": [
         {
           "id": "c-5",
@@ -1112,7 +1107,6 @@
         "leaf": 4163,
         "version": 17
       },
-      "on": null,
       "results": [
         {
           "id": "c-5",
@@ -1205,7 +1199,6 @@
         "leaf": 0,
         "version": 2
       },
-      "on": null,
       "results": [
         {
           "id": "v-1",
@@ -1543,7 +1536,6 @@
         "leaf": 4163,
         "version": 19
       },
-      "on": null,
       "results": [
         {
           "id": "endless-1",

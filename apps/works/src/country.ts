@@ -1,5 +1,5 @@
 /**
- * The country's region on the page (`docs/COUNTRY.md`, section 11), as Leaf keeps its plan: nothing
+ * The country's region on the page, as Leaf keeps its plan: nothing
  * of the plan is worked out here that Leaf has. `openCountry` fetches the waters and the plan's base
  * (`@sequoia-leaf/country`'s `partPath`) and opens the region on them (`openRegion`), which lays the
  * roads and squares. `CountryRegion.want` asks for the land over a box: each town whose country

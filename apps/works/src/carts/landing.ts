@@ -1,5 +1,5 @@
 /**
- * A cart at the end of its way, at a gate (`docs/COUNTRY.md` 10; the rules' `cartAt`, which holds it
+ * A cart at the end of its way, at a gate (the rules' `cartAt`, which holds it
  * there 5 seconds: its `stand`, 0 to 1):
  *
  * - **The landing.** A small timber stage by the gate on the cart's side of the road, a step beyond

@@ -1,5 +1,5 @@
 /**
- * Neighbours' yards, held still (`docs/COUNTRY.md` 8 and 11). Round a yard on its site, every other
+ * Neighbours' yards, held still. Round a yard on its site, every other
  * claimed site within `STILL_REACH` tiles of the view holds a yard that the page draws as Leaf last
  * kept it: fetched, never run, and asked again each minute, when Leaf answers only what changed.
  *
@@ -258,7 +258,7 @@ export class Stills {
   }
 }
 
-/** The sites claimed for a home, which hold a yard: an outpost's holds its house (`docs/COUNTRY.md` 10), and has no still. */
+/** The sites claimed for a home, which hold a yard: an outpost's holds its house, and has no still. */
 export const homesOf = (claims: readonly { readonly site: number; readonly kind: string }[]): Set<number> =>
   new Set(claims.flatMap((k) => (k.kind === "home" ? [k.site] : [])));
 

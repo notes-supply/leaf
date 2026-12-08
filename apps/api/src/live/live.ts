@@ -33,7 +33,6 @@ import { PLACES } from "../api/schemas.ts";
 import { AppConfig, LIVE_MOST_PLAYERS } from "../config.ts";
 import { Tallies } from "../tally/store.ts";
 import { AboutTold, CHANGES_FROM } from "./about.ts";
-import { CountryRoom } from "./country.ts";
 import { type Census, LiveCounts, type LiveLine, reportLive } from "./counts.ts";
 import {
   type Grace,
@@ -53,7 +52,6 @@ import { LivePlayers } from "./players.ts";
 import { Rooms } from "./room.ts";
 import { readText } from "./texts.ts";
 import { ticking } from "./tick.ts";
-import { unwatch, watch as watchRoom } from "./watch.ts";
 import { Watchers } from "./watchers.ts";
 
 /**
@@ -328,7 +326,7 @@ export class Live extends Context.Service<
       const visits = yield* Visits;
       const watchers = yield* Watchers;
       const tallies = yield* Tallies;
-      const rooms = new Rooms(yield* CountryRoom);
+      const rooms = new Rooms();
       // By Leaf id, where the rest of Leaf can tell a player something of their own (`LivePlayers`).
       const livePlayers = yield* LivePlayers;
       const players = livePlayers.held;
@@ -402,8 +400,6 @@ export class Live extends Context.Service<
         p.place = NOWHERE;
         if (was.at !== "room") return;
         const { room, occupant } = was;
-        // Out of the country, out of any watch beside it (`watch.ts`).
-        unwatch(p);
         was.hearing();
         room.leave(occupant.member.id);
         rooms.tidy(room);
@@ -492,8 +488,9 @@ export class Live extends Context.Service<
             return leave(p, now);
           case "act":
             return act(p, m.kind, m.arg, now);
+          // A watch was the country's, and there is no country: as it was answered while it was shut.
           case "watch":
-            return void p.send(JSON.stringify(watchRoom(p, m.room, watchers)));
+            return void p.send(say({ t: "error", code: "not_in_room" }));
         }
       };
 

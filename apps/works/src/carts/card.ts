@@ -1,5 +1,5 @@
 /**
- * A cart you can read (`docs/COUNTRY.md` 10): pressing a cart on foot pins its card, as pressing
+ * A cart you can read: pressing a cart on foot pins its card, as pressing
  * anything does (the kit's `pick`), saying whose route it is and between which two towns (the route's
  * own, as its mark sends them, named from the plan's base), and which
  * of its carts it is and how it goes: "Quillon's cart", "Guild Town to Stonehill", "Cart 3 of 5,

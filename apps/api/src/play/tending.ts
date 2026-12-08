@@ -66,8 +66,8 @@ export function left(
 
 /**
  * A stored state to bring on to a moment (`at`), as Leaf's own tend does: its game, whose it is and
- * whether they were a guest when it was written, its text, the postcard stored with it and the
- * land records it names, whether it was stored due a tend, what its owner has won, and how much they may still earn (for the call
+ * whether they were a guest when it was written, its text, the postcard stored with it,
+ * whether it was stored due a tend, what its owner has won, and how much they may still earn (for the call
  * that keeps it). Only for a game that shows no doors: its postcards are none.
  */
 export interface TendAsked {
@@ -80,8 +80,6 @@ export interface TendAsked {
   readonly at: number;
   readonly awards: readonly string[];
   readonly room: number;
-  /** The land records the state names (`Played.needs`), each one's text by its id. */
-  readonly records: Readonly<Record<string, string>>;
 }
 
 /**
@@ -155,8 +153,7 @@ export function slicer(playedOf: (game: GameId) => Played): (asked: SliceAsked) 
     const played = playedOf(asked.game);
     const was = kept.get(asked.id);
     kept.delete(asked.id);
-    const records = { records: new Map(Object.entries(asked.records)) };
-    const held = was?.text === asked.text ? was.held : played.read(asked.text, asked.postcard, records);
+    const held = was?.text === asked.text ? was.held : played.read(asked.text, asked.postcard);
     if (held === null) return { status: "unreadable" };
     held.stored(asked.postcard);
     const sliced = sliceOf(played, held, asked);

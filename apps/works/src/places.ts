@@ -1,5 +1,5 @@
 /**
- * Which yards are yours and where (`docs/COUNTRY.md` 10): the home and each outpost, the home first
+ * Which yards are yours and where: the home and each outpost, the home first
  * and then the outposts in the order they were taken (`yardsOf`), each with where its site stands in
  * the country as Leaf says it of its land (`siteOf`, `site.ts`). The one answer for the country bar's
  * list of your places and for which of your yards you stand in (`yourPlaceAt`): both ask it, nothing

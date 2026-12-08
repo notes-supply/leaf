@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { COUNTRY_ROOM, livePath, playerId, type ToClient, visitRoom } from "@sequoia-leaf/core";
+import { livePath, playerId, type ToClient, visitRoom } from "@sequoia-leaf/core";
 import {
   check,
   clockOf,
@@ -14,14 +14,12 @@ import {
   type Yard,
 } from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
-import { joinCountry } from "@sequoia-leaf/kit/country.ts";
 import { restart, start } from "@sequoia-leaf/kit/live.ts";
 import { type FakeSocket, HELLO, liveSockets, type Reply, standin, TESTER } from "@sequoia-leaf/kit/standin.ts";
 
 import { ctx, fakeLeaf, kindAt, net, until, useFakeLeaf } from "../test/fake-leaf.ts";
-import { watchEars } from "./figure/out.ts";
 import { S } from "./state.ts";
-import { differences, doNow, leaveRoom, openYard, runYard, visitFollowing, yardReads } from "./yard.ts";
+import { differences, doNow, openYard, runYard, visitFollowing, yardReads } from "./yard.ts";
 
 useFakeLeaf();
 
@@ -354,50 +352,6 @@ async function owned(yard: Yard = staged("mid"), withRoom = true) {
   };
   return { leaf, room, at, elsewhere, said, tellTo };
 }
-
-describe("the owner's own page, out in the country", () => {
-  test("opened for a home taken where you stand, the yard is read and the page goes into no room of the yard's: the country's watches it", async () => {
-    const o = await owned(staged("mid"), false);
-    expect(sockets?.sockets).toEqual([]);
-    expect(o.room).toBeNull();
-    expect(o.leaf.reads).toHaveLength(1);
-  });
-
-  test("hears its yard's room by Leaf's watch: read again as the watch begins, another page's batch taken, its own let go, a home moved read", async () => {
-    const o = await owned();
-    await o.at(500);
-    // Out of the gate: the page leaves the yard's room for the country's, and asks Leaf to watch the yard's.
-    leaveRoom();
-    const room = visitRoom("works", playerId(TESTER.player.id));
-    const country = joinCountry(watchEars(room));
-    const c = sockets?.sockets.at(-1);
-    if (!c || c === o.room) throw new Error("the page did not join the country");
-    c.open();
-    c.says({ t: "welcome", v: 3, you: 1, room: COUNTRY_ROOM, hz: 30, time: 0, roster: [] });
-    country.watch(room);
-    expect(c.texts().filter((m) => m["t"] === "watch")).toEqual([{ t: "watch", room }]);
-    o.tellTo(c);
-    const reads = o.leaf.reads.length;
-    c.says({ t: "watching", room });
-    await o.at(600);
-    expect(o.leaf.reads.length).toBe(reads + 1);
-    // Another page of the owner's builds: told through the watch, taken at once, no fault.
-    const spot = pylonSpot();
-    o.elsewhere([{ do: "build", kind: "pylon", ...spot, dir: 0 }]);
-    await o.at(800);
-    expect([kindAt(spot), o.leaf.reads.length, differences()]).toEqual(["pylon", reads + 2, 0]);
-    // Its own batch, told back through the watch: let go, nothing read.
-    expect(doNow({ do: "collect" })).not.toHaveProperty("refused");
-    await until(() => o.leaf.posts >= 1);
-    await o.at(1000);
-    expect(o.leaf.reads.length).toBe(reads + 2);
-    // A home moved from another page: the yard read again.
-    c.says({ t: "changed", rev: o.leaf.rev, room });
-    await o.at(1200);
-    expect(o.leaf.reads.length).toBe(reads + 3);
-    country.close();
-  });
-});
 
 describe("the owner's own page, in its yard's room", () => {
   test("is told what another page of the owner's did, and takes Leaf's yard at once, counting no fault", async () => {

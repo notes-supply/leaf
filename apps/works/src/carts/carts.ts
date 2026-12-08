@@ -1,5 +1,5 @@
 /**
- * The carts on the roads (`docs/COUNTRY.md` 10), drawn for everybody who can see the road: each where
+ * The carts on the roads, drawn for everybody who can see the road: each where
  * the rules say it is at Leaf's clock (`cartAtTime`), loaded going out and empty coming back, facing
  * the way it goes (of eight, as the trap, keeping its face through a little wandering), and trotting.
  * Nothing steers them and nothing stops against them.

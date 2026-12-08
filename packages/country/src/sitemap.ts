@@ -1,5 +1,5 @@
 /**
- * Sites far out drawn from their own land (`docs/COUNTRY.md` 11): what a far rung needs of a site's
+ * Sites far out drawn from their own land: what a far rung needs of a site's
  * land, a byte a tile (`SITE`), and a town's sites each with its box (`townSiteMap`),
  * as Leaf answers it from the records it keeps (a taken site's claim's land, a free site's natural
  * land) and as a page reads it. The near view lays a land over the country on its plots: its floor on

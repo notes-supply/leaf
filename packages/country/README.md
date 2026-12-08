@@ -1,7 +1,6 @@
 # The country, as rules
 
-What joins the seeded land (`@sequoia-leaf/land`) to the Works (`@sequoia-leaf/factory`):
-`docs/COUNTRY.md`, section 4. A rules package: it imports the land, the factory and Leaf's hashes,
+What joins the seeded land (`@sequoia-leaf/land`) to the Works (`@sequoia-leaf/factory`). A rules package: it imports the land, the factory and Leaf's hashes,
 nothing of the kit or an app, and reads no DOM. It holds what Leaf and the page must agree on about
 the country's plan, and a site's land (`siteLand`, section 6).
 
@@ -161,7 +160,7 @@ In order (`src/site.ts`):
    Seeps", "Iron Knoll", "Long Meadow"), never numbered, no two alike and none a guild plot's; its why
    is the one reason to buy it, as the guild land's say it.
 
-**An outpost's land** (`outpostRule(kind)`, `docs/COUNTRY.md` 10) goes through the same steps with
+**An outpost's land** (`outpostRule(kind)`) goes through the same steps with
 other values: no stamp, so natural plots are grown over the whole outline, and the one nearest the
 gate is the house's (the land's first plot, `yard`, priced at nothing, which comes with the claim),
 the house's depot place on the nine of its tiles nearest the gate; the rest are ringed from the guild

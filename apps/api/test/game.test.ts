@@ -385,14 +385,13 @@ describe("who may use the game's routes", () => {
     );
   });
 
-  it("answers hello to anyone, with where to sign in, whether Leaf may be spent and whether the country is open", async () => {
+  it("answers hello to anyone, with where to sign in and whether Leaf may be spent", async () => {
     const response = await send("GET", "/v1/game/hello");
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       sign_in: "https://api.seqwawa.com/auth/web/start?return_to=",
       leaf_spending: false,
-      country: false,
     });
     expect(backend.calls).toEqual([]);
   });
@@ -401,13 +400,11 @@ describe("who may use the game's routes", () => {
     const configured = testLeaf(clock, fakeBackend().fetcher, {
       gameSignInUrl: "https://staging.seqwawa.com/auth/web/start?return_to=",
       gameLeafSpending: true,
-      countryOpen: true,
     }).app();
 
     expect(await (await configured.request("/v1/game/hello")).json()).toEqual({
       sign_in: "https://staging.seqwawa.com/auth/web/start?return_to=",
       leaf_spending: true,
-      country: true,
     });
     await configured.dispose();
   });

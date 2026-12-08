@@ -1,5 +1,5 @@
 /**
- * What a dock's card says of its route (`docs/COUNTRY.md` 10), in the rules' numbers, so that another
+ * What a dock's card says of its route, in the rules' numbers, so that another
  * cart at its price is a choice a player can weigh:
  *
  * - Joined: where it goes or comes from and the road's length; how many carts, what a cart carries and
