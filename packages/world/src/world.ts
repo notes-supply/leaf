@@ -22,11 +22,16 @@ export const GROUNDS = [
   "marsh",
   "rock",
   "face",
+  "field",
+  "green",
 ] as const;
 export type Ground = (typeof GROUNDS)[number];
 export const TOWN_KINDS = ["capital", "crossing", "harbour", "wood-edge", "hills", "open"] as const;
 export type TownKind = (typeof TOWN_KINDS)[number];
 export type EdgeKind = keyof typeof WIDTH;
+/** What lies between a town's closes, and a harbour's quay: drawn by the page, never built on. */
+export const FEATURE_KINDS = ["green", "pond", "copse", "field", "quay"] as const;
+export type FeatureKind = (typeof FEATURE_KINDS)[number];
 
 export interface Rect {
   readonly x: number;
@@ -57,6 +62,9 @@ export interface Town {
   /** The node at the square's middle, where the town's roads meet. */
   readonly node: number;
 }
+export interface Feature extends Rect {
+  readonly kind: FeatureKind;
+}
 export interface Site extends Rect {
   readonly id: number;
   readonly name: string;
@@ -74,6 +82,7 @@ export interface World {
   readonly edges: readonly Edge[];
   readonly towns: readonly Town[];
   readonly sites: readonly Site[];
+  readonly features: readonly Feature[];
 }
 
 /** The file as written (`tools/make.ts`): nodes as [x, y] pairs, the rest as the types above. */
@@ -83,6 +92,7 @@ export interface WorldFile {
   readonly edges: readonly Edge[];
   readonly towns: readonly Town[];
   readonly sites: readonly Site[];
+  readonly features: readonly Feature[];
 }
 
 /** The world from world.json's text. */
@@ -189,7 +199,7 @@ export const siteAt = (w: World, x: number, y: number): Site | undefined =>
  * A byte of ground.png (one a tile, row by row from the north-west): its ground in the low four bits, four
  * bits of detail above. grass: cover (meadow, heath, high) and wetness 0 to 3 two bits up; trees: wood
  * (broad, pine, wet, old) and wetness; water and shallows: depth 0 to 7, and 8 in a river; road: 1 on a
- * bridge; the rest: 0.
+ * bridge; field: 1 when its rows run north to south, and its crop (0 to 3) one bit up; the rest: 0.
  */
 export const groundOf = (byte: number): { readonly ground: Ground; readonly detail: number } => ({
   ground: GROUNDS[byte & 15] ?? "grass",
