@@ -280,7 +280,7 @@ export class Ahead {
   plates(g: Pen, sc: Scale, px: number, avoid: readonly Bounds[] = []): void {
     const placed = this.#plates;
     if (placed !== null && placed.region.s === sc.s)
-      drawPlaced(g, placed.placed, px, placed.region.c.x - sc.c.x, placed.region.c.y - sc.c.y, avoid);
+      drawPlaced(g, placed.placed, px, placed.region.c.x - sc.c.x, placed.region.c.y - sc.c.y, avoid, sc.w);
   }
 
   /** The box of the plate placed for what `of` names, on the view `sc`'s picture; none where it has none. */

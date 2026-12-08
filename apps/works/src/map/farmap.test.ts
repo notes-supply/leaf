@@ -69,6 +69,15 @@ describe("who holds a site, far out", () => {
     expect(siteLook(site(10, 900), mine, held)).toBe("yours");
     expect([held.get(7), held.get(8)]).toEqual([null, "Quillon"]);
   });
+
+  test("a site of one of your yards is yours (gold) from the moment the page has it, an outpost just taken included, though Leaf's list still says somebody's or nobody's", () => {
+    const held = heldBy([{ site: 8, name: "Quillon" }]);
+    const own = new Set([8, 9]);
+    expect([siteLook(site(8, 100), null, held, false, own), siteLook(site(9, 200), null, held, true, own)]).toEqual([
+      "yours",
+      "yours",
+    ]);
+  });
 });
 
 /** Who holds a site in the plates' test: every site but 9, which is free. */

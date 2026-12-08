@@ -81,6 +81,30 @@ export function viewGround(ground: Ground | null): Ground | null {
   return drivenRoad.atRung ? "road" : ground;
 }
 
+/** Where the trap was sent when the view last took hold of you for it (`driveSetOff`), for each drive of yours out. */
+const heldFor = new WeakMap<Out, Place>();
+
+/**
+ * Whether the view takes hold of you now for a drive set off (the owner's call of 12-08): the trap sent
+ * somewhere new (`Trap.goingTo`), whatever sent it: a place's card, Your places, Home, a press on the map,
+ * on foot or up in the trap. Taken (`take`) once the view goes with you (`camera.ts`), so a drive set off
+ * on foot far out is taken hold of as it sets off; until then it waits. Its drive over, the next one to
+ * the same place is new.
+ */
+export function driveSetOff(take: boolean): boolean {
+  const o = out();
+  const to = o?.abroad.trap?.goingTo ?? null;
+  if (o === null) return false;
+  if (to === null) {
+    heldFor.delete(o);
+    return false;
+  }
+  const was = heldFor.get(o);
+  if (!take || (was?.x === to.x && was.y === to.y)) return false;
+  heldFor.set(o, to);
+  return true;
+}
+
 /** Whether a drive of yours is on: the trap driving itself to a place, not stopped short. You watch it: the page does not rest under it while its window is yours (`main.ts`, `Loop.watch`). */
 export function selfDriving(): boolean {
   const trap = out()?.abroad.trap ?? null;
