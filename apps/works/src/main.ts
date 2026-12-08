@@ -48,6 +48,7 @@ import {
   zoomSteps,
 } from "./camera.ts";
 import { countryOn, openCountry } from "./country-behind.ts";
+import { openWorldUi, tickCountry, yardOnly } from "./country/wired.ts";
 import { atTheGate, callers, handOver, onNews, yardFirsts } from "./events.ts";
 import { arrive, onTheWay } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
@@ -345,14 +346,18 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   const options = { force2d: params.get("painter") === "2d", fallback };
   // Asked again whenever the picture is opened again: the yard's ground, or with the country behind it (`country-behind.ts`) the whole world round it.
   const country = { on: countryOn(params) };
-  const camera = (c: HTMLCanvasElement): void => setCamera(c, country.on ? worldBox() : art.ground.bounds);
+  const camera = (c: HTMLCanvasElement): void =>
+    setCamera(c, country.on && !yardOnly() ? worldBox() : art.ground.bounds);
   if (!openPicture(scope(), options, camera, cannotDraw, wipe) || !stage.on) return null;
   // The yard's floor sent to the card at once, where it compiles beside the opening (`floorOn`).
   floorOn(stage.on.p);
   // The country failing to open leaves the yard as it is without it, and says so.
   if (country.on)
     void openCountry(stage.on.p).then(
-      () => camera(picture.canvas),
+      (world) => {
+        camera(picture.canvas);
+        return openWorldUi(world, () => camera(picture.canvas));
+      },
       (e: unknown) => {
         report("error", `Works country did not open: ${String(e)}`);
         country.on = false;
@@ -519,6 +524,7 @@ async function boot(): Promise<Page | null> {
     keepAim();
     keepCardBeside();
     // The frame's beginning: one start for all that is made ahead in it, the floor's and the far map's (`aheadUntil`).
+    tickCountry();
     drawYard(art, { lead: S.held ? heldLead : leadAt(now), pace: power(S.world).pace });
     drawWords(ctx, wordPx, inset.top * S.view.dpr);
     lap("words");

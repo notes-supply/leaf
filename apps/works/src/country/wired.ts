@@ -1,0 +1,290 @@
+// The country's interface on the Works page, only while Leaf has the world open (hello's `world`) and the country is on
+// (`?country`): the Map/Yard switch, presses on the map, Leaf's claims, the yard on its home site, the trap's ride and
+// the marks. Shut, `openWorldUi` does nothing and every other function here is a no-op.
+import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
+import { el } from "@sequoia-leaf/kit/dom.ts";
+import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
+import { member, worldOpen } from "@sequoia-leaf/kit/live.ts";
+import { type Answer, ask, isRecord } from "@sequoia-leaf/kit/net.ts";
+import type { Painter } from "@sequoia-leaf/kit/painter.ts";
+import type { Pt } from "@sequoia-leaf/kit/util.ts";
+import { siteAt, type World } from "@sequoia-leaf/world";
+import { go, type Ride, seen } from "@sequoia-leaf/world/ride";
+
+import { resize, setZoom, zoomSteps } from "../camera.ts";
+import { joined } from "../country-behind.ts";
+import { setTool } from "../tools.ts";
+import { inWorld, place } from "../view/camera.ts";
+import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
+import {
+  type Claim,
+  type Claims,
+  marksOf,
+  type Picked,
+  type Refusal,
+  secondsLeft,
+  type Trap,
+  type View,
+} from "./card.ts";
+import { countryUi, type Shown } from "./country.ts";
+import { drawOutlines, type Outline } from "./marks.ts";
+
+const TRAP_KEY = "works.trap.v1";
+const NONE: Claims = { claims: [], mine: null };
+const clock = (): number => Date.now() / 1000;
+
+const on: {
+  world: World | null;
+  claims: Claims;
+  trap: Trap;
+  picked: Picked;
+  view: View;
+  following: boolean;
+  ui: { draw(s: Shown): void } | null;
+  second: number;
+  yardZoom: number;
+  rebound: () => void;
+} = {
+  world: null,
+  claims: NONE,
+  trap: { at: 0 },
+  picked: null,
+  view: "yard",
+  following: false,
+  ui: null,
+  second: -1,
+  yardZoom: 0,
+  rebound: () => undefined,
+};
+
+/** Whether the map is up: the camera free over the country, the card and marks live. */
+export const mapShown = (): boolean => on.world !== null && on.view === "map";
+/** Whether only the yard is shown, as today: the Yard view of an open world. */
+export const yardOnly = (): boolean => on.world !== null && on.view === "yard";
+
+const readClaim = (v: unknown): Claim | null =>
+  isRecord(v) && typeof v.site === "number" && typeof v.player === "string"
+    ? { site: v.site, player: v.player, name: typeof v.name === "string" ? v.name : null }
+    : null;
+function readClaims(v: unknown): Claims | null {
+  if (!isRecord(v) || !Array.isArray(v.claims)) return null;
+  const claims = v.claims.map(readClaim).filter((c): c is Claim => c !== null);
+  return { claims, mine: typeof v.mine === "number" ? v.mine : null };
+}
+
+const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+/** A ride as kept, if it still reads as one. */
+function readRide(v: unknown): Ride | null {
+  if (!isRecord(v) || !num(v.to) || !num(v.left) || !isRecord(v.from)) return null;
+  const { edge, s, dir, speed, heading } = v.from;
+  if (!num(edge) || !num(s) || (dir !== 1 && dir !== -1) || !num(speed) || !num(heading)) return null;
+  return { from: { edge, s, dir, speed, heading }, to: v.to, left: v.left };
+}
+
+/** The trap as kept on this device, if it still reads; a ride kept is a value, so it goes on while the page is shut. */
+function keptTrap(w: World): Trap | null {
+  try {
+    const t: unknown = JSON.parse(keptText(TRAP_KEY) ?? "null");
+    if (isRecord(t) && num(t.at) && w.nodes[t.at]) return { at: t.at };
+    const ride = isRecord(t) ? readRide(t.ride) : null;
+    if (ride !== null && w.nodes[ride.to] && w.edges[ride.from.edge]) return { ride };
+  } catch {}
+  return null;
+}
+const keepTrap = (): boolean => keepText(TRAP_KEY, JSON.stringify(on.trap));
+
+/** The yard laid on the member's home site, the camera kept over the same world point; with none, where the renderer put it. */
+function placeYard(w: World): void {
+  const home = w.sites.find((s) => s.id === on.claims.mine);
+  if (home === undefined || (place.x === home.x && place.y === home.y)) return;
+  const was = worldCamera();
+  Object.assign(place, { x: home.x, y: home.y });
+  lookAt(was.x, was.y, true);
+}
+
+function draw(): void {
+  if (on.world === null || on.ui === null) return;
+  on.ui.draw({
+    world: on.world,
+    claims: on.claims,
+    me: member()?.id ?? "",
+    trap: on.trap,
+    picked: on.picked,
+    now: clock(),
+    view: on.view,
+  });
+}
+
+/** Asks Leaf who holds which site, and lays the yard on the member's home. */
+async function refresh(): Promise<void> {
+  const w = on.world;
+  const got = readClaims((await ask("/v1/game/world")).body);
+  if (w === null || got === null) return;
+  on.claims = got;
+  placeYard(w);
+  draw();
+}
+
+/** What Leaf said to a claim or a give-up, as the card says it: null for done. */
+function refusal(a: Answer): Refusal | null {
+  if (a.status === 200) return null;
+  const code = isRecord(a.body) ? a.body.code : null;
+  if (code === "taken" || code === "outpost" || code === "no_such_site" || code === "world_shut") return code;
+  return "failed";
+}
+async function change(init: RequestInit): Promise<Refusal | null> {
+  const why = refusal(await ask("/v1/game/world/claim", init));
+  await refresh();
+  return why;
+}
+
+/** The trap's place as a ride leaves from: the node it stands at, or the ride it is on. */
+const from = (t: Trap): number | Ride => ("at" in t ? t.at : t.ride);
+const trapAt = (w: World): Pt =>
+  "at" in on.trap ? (w.nodes[on.trap.at] ?? { x: 0, y: 0 }) : seen(w, on.trap.ride, clock());
+
+/** Switches between the yard, as today, and the map over the country. */
+export function switchView(to: View = on.view === "map" ? "yard" : "map"): void {
+  const w = on.world;
+  if (w === null || to === on.view) return;
+  if (to === "map") on.yardZoom = zoomSteps();
+  on.view = to;
+  // On the map the yard's interface is put away (`country.css`), and nothing of the yard stays in hand.
+  document.body.classList.toggle("on-map", to === "map");
+  if (to === "map") {
+    setTool(null);
+    closeCards();
+  }
+  on.rebound();
+  if (to === "map") {
+    const t = trapAt(w);
+    zoomTo({ x: t.x - 600, y: t.y - 400, w: 1200, h: 800 }, true);
+  } else {
+    setZoom(on.yardZoom);
+    resize();
+  }
+  draw();
+}
+
+/** A town pressed: on its square, or on its name over it. */
+function townAt(w: World, at: Pt, pageX: number, pageY: number): number | null {
+  const cam = worldCamera();
+  for (const t of w.towns) {
+    const q = t.square;
+    if (at.x >= q.x && at.y >= q.y && at.x < q.x + q.w && at.y < q.y + q.h) return t.id;
+    const x = (q.x + q.w / 2 - cam.x) * cam.scale + innerWidth / 2;
+    const y = (q.y - cam.y) * cam.scale + innerHeight / 2 - 8;
+    const half = (t.name.length * (t.kind === "capital" ? 20 : 16) * 0.3) | 0;
+    if (Math.abs(pageX - x) <= half && pageY <= y + 4 && pageY >= y - 22) return t.id;
+  }
+  return null;
+}
+
+/** A press on the map picks the site or town under it, or nothing; false while the map is not up. */
+export function countryPress(pageX: number, pageY: number): boolean {
+  const w = on.world;
+  if (w === null || on.view !== "map") return false;
+  const at = worldAt(pageX, pageY);
+  const site = siteAt(w, at.x, at.y);
+  const town = site === undefined ? townAt(w, at, pageX, pageY) : null;
+  on.picked = site !== undefined ? { site: site.id } : town !== null ? { town } : null;
+  draw();
+  return true;
+}
+
+/** The member dragged the map: the camera stops following the trap until the next Go. */
+export const countryDragged = (): void => {
+  on.following = false;
+};
+
+/** Each frame: the camera follows a riding trap on the map, the ride's end is kept, and the countdown said each second. */
+export function tickCountry(): void {
+  const w = on.world;
+  if (w === null || !("ride" in on.trap)) return;
+  const ride = on.trap.ride;
+  const left = secondsLeft({ world: w, claims: on.claims, me: "", trap: on.trap, picked: null, now: clock() }, ride);
+  if (on.following && on.view === "map") {
+    const s = seen(w, ride, clock());
+    lookAt(s.x, s.y);
+  }
+  if (left === 0) {
+    on.trap = { at: ride.to };
+    on.following = false;
+    keepTrap();
+  }
+  if (left !== on.second) {
+    on.second = left;
+    draw();
+  }
+}
+
+const GOLD = [1, 0.76, 0.28, 1] as const;
+const LEAF = [0.66, 0.94, 0.49, 1] as const;
+const CREAM = [1, 0.96, 0.89, 1] as const;
+
+/** The marks, the picked site and the trap, over the country on the map. */
+function over(p: Painter, corner: Pt): void {
+  const w = on.world;
+  if (w === null || on.view !== "map") return;
+  const box = (id: number): { x: number; y: number; w: number; h: number } | undefined =>
+    w.sites.find((s) => s.id === id);
+  const all: Outline[] = [];
+  for (const m of marksOf(w, on.claims)) {
+    const b = box(m.site);
+    if (b === undefined) continue;
+    if (m.is === "home") all.push({ ...b, rgba: [0.25, 0.19, 0.07, 0.25], px: 0 });
+    all.push({ ...b, rgba: m.is === "home" ? GOLD : LEAF, px: m.is === "home" ? 3 : 2 });
+  }
+  const picked = on.picked !== null && "site" in on.picked ? box(on.picked.site) : undefined;
+  if (picked !== undefined) all.push({ ...picked, rgba: CREAM, px: 3 });
+  const t = trapAt(w);
+  inWorld(p, corner, (gl, cam, fw, fh) => {
+    const r = 6 / cam.scale;
+    const trap = { x: t.x - r, y: t.y - r, w: 2 * r, h: 2 * r };
+    drawOutlines(gl, cam, fw, fh, [
+      ...all,
+      { ...trap, rgba: GOLD, px: 0 },
+      { ...trap, rgba: [0.04, 0.03, 0.06, 1], px: 2 },
+    ]);
+  });
+}
+
+/** Joins the interface to the page once the country's world is open, if Leaf has it open; `rebound` sets the camera's bounds again. */
+export async function openWorldUi(w: World, rebound: () => void): Promise<void> {
+  if (!worldOpen()) return;
+  on.world = w;
+  on.rebound = rebound;
+  const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
+  joined.behind = () => on.view === "map" || on.claims.mine !== null;
+  joined.over = over;
+  const root = el("div", "c-root");
+  document.body.append(root);
+  on.ui = countryUi(root, {
+    select: (p) => {
+      on.picked = p;
+      draw();
+    },
+    go: (node) => {
+      on.trap = { ride: go(w, from(on.trap), node, clock()) };
+      on.following = true;
+      keepTrap();
+      draw();
+    },
+    claim: (site) =>
+      change({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ site }) }),
+    giveUp: () => change({ method: "DELETE" }),
+    again: () => void refresh(),
+    view: switchView,
+  });
+  // For a review page: where a world point is on the page, after looking at it (only while the world is open).
+  Reflect.set(globalThis, "worksCountryAt", (x: number, y: number): { x: number; y: number } => {
+    lookAt(x, y, true);
+    const cam = worldCamera();
+    return { x: (x - cam.x) * cam.scale + innerWidth / 2, y: (y - cam.y) * cam.scale + innerHeight / 2 };
+  });
+  rebound();
+  await refresh();
+  const home = w.sites.find((s) => s.id === on.claims.mine);
+  on.trap = keptTrap(w) ?? { at: home?.node ?? capital?.node ?? 0 };
+  draw();
+}

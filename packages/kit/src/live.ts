@@ -27,7 +27,7 @@ export type Shut = "signedout" | "member" | "closed";
 
 export type Where =
   | { mode: "none" }
-  | { mode: "live"; me: Member; signIn: string; country: boolean }
+  | { mode: "live"; me: Member; signIn: string; country: boolean; world: boolean }
   | { mode: "shut"; why: Shut; signIn: string };
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -71,7 +71,8 @@ async function look(expectedDiscord?: string): Promise<Where> {
     leafSpending(isRecord(hello.body) && hello.body.leaf_spending === true);
     fromLeaf(readBalances(me.body) ?? { coins: 0, leaf: member.leaf, version: 0 });
     signedInOn = deviceForWidth(outside.width());
-    return { mode: "live", me: member, signIn, country: isRecord(hello.body) && hello.body.country === true };
+    const hi = isRecord(hello.body) ? hello.body : {};
+    return { mode: "live", me: member, signIn, country: hi.country === true, world: hi.world === true };
   }
   if (me.status === 401) return { mode: "shut", why: "signedout", signIn };
   if (me.status === 403) return { mode: "shut", why: "member", signIn };
@@ -117,6 +118,11 @@ export const member = (): Member | null => {
 export const countryOpen = (): boolean => {
   const w = where();
   return w.mode === "live" && w.country;
+};
+/** Whether Leaf has the world's home sites open (`WORLD_OPEN`): its hello says `world: true`. */
+export const worldOpen = (): boolean => {
+  const w = where();
+  return w.mode === "live" && w.world;
 };
 export const isGuest = (): boolean => member()?.guest === true;
 export const device = (): Device | null => (member() === null ? null : signedInOn);

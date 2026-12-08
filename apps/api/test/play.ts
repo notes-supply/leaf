@@ -298,6 +298,7 @@ const leaf = testLeaf(
     publicOrigin: origin,
     gameSignInUrl: `${origin}/sign-in?return_to=`,
     gameLeafSpending: spending,
+    worldOpen: process.env["WORLD_OPEN"] === "1",
   },
   {
     mojang: mojang.service,
