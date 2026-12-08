@@ -54,7 +54,7 @@ import type { Sprite } from "./art/pal.ts";
 import { depotOf, depotWears, notesOn } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, markCovers, pointersOn } from "./big.ts";
 import { overYard } from "./borders.ts";
-import { countryWorld, drawCountry, drawCountryNames } from "./country-behind.ts";
+import { drawCountry, drawCountryNames } from "./country-behind.ts";
 import { drawPlan, drawPlanMarks, farStillGone } from "./far.ts";
 import { bits, rings } from "./fx.ts";
 import type { Box } from "./ground-source.ts";
@@ -75,6 +75,7 @@ import { origin } from "./origin.ts";
 import { eachPerson } from "./people.ts";
 import { picture, resizeSurface, stage } from "./picture.ts";
 import { marking, pinMark } from "./pinned.ts";
+import { inDaylight } from "./plan.ts";
 import { resolution } from "./resolution.ts";
 import { lap } from "./spent.ts";
 import { builds, draws, eyeX, eyeY, type Group, handGrade, type Mark, S, standsOn, tileNudge } from "./state.ts";
@@ -606,9 +607,8 @@ export function drawYard(art: Art, now: Moment): void {
       const seen = { x: at.x, y: at.y, w: W / z, h: H / z };
       const [dx, dy] = drawPlan(g, w, L, corner.x, corner.y, [W, H], neighboursIn(seen));
       // One light over the country and every yard's plan: the yard's dusk close in, the map's daylight
-      // far out (`duskAt`); a yard alone, with no country, is under the dusk at every step.
-      const dusk = countryWorld() === null ? 1 : duskAt(TILE * z);
-      if (dusk > 0) g.rect(0, 0, W, H, DUSK_COLOUR, (DUSK[3] ?? 0) * dusk);
+      // far out (`duskAt`). A yard alone, with no country, has its plan painted at dusk (`plan.ts`).
+      if (inDaylight()) g.rect(0, 0, W, H, DUSK_COLOUR, (DUSK[3] ?? 0) * duskAt(TILE * z));
       lap("plan");
       drawPlanMarks(g, w, dx, dy);
       lap("marks");
