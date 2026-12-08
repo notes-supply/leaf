@@ -34,8 +34,6 @@ import { callTrap, outside as outOfGate } from "./figure/out.ts";
 import { byNewWalk, halt, steerYou, stepYou, walkTo, you } from "./figure/you.ts";
 import { aimOf } from "./hand.ts";
 import { WORKS_KEYS, type WorksAction } from "./keymap.ts";
-import { atMap, zoomToRung } from "./ladder.ts";
-import { pressedMap } from "./map-press.ts";
 import { pinched, wheeled } from "./pinch.ts";
 import { isWhole } from "./plans.ts";
 import { askedAt, onYard, pressedSign, pressingNow } from "./press.ts";
@@ -126,7 +124,8 @@ const DOES: Readonly<Record<WorksAction, (e: KeyboardEvent, nth: number) => void
     holdView(true);
   },
   trap: callTrap,
-  map: () => zoomToRung("town"),
+  // The town and the country are out of the page: the key is kept in the settings, and does nothing.
+  map: () => undefined,
   zoomIn: () => zoomBy(1),
   zoomOut: () => zoomBy(-1),
   borders: toggleBorders,
@@ -253,8 +252,7 @@ function ask(tx: number, ty: number, pageX: number, pageY: number): void {
   const p = toYard(pageX, pageY);
   const who = callerAt(p.x, p.y);
   if (who && !S.visiting) return inputHooks.caller(who.order);
-  // At the Town and Country rungs the map shows what is pressed on a card, and never moves you (`map-press.ts`).
-  if (pressedCart(p) || pressedSign(p) || pressedMap(p, pageX, pageY)) return;
+  if (pressedCart(p) || pressedSign(p)) return;
   // What is there is asked about (`press.ts`); ground is walked to, on a yard on its site anywhere you can stand.
   // Beyond the yard's rungs the page is a map: no piece's card (with its Remove), only the walk.
   const asked = beyondYard() ? null : askedAt(S.world, tx, ty, p, pressingNow(), outOfGate());
@@ -375,11 +373,7 @@ function pressed(e: PointerEvent, canvas: InputSurface, life: Scope): void {
  * rungs in the trap too (`atMap`), and with a tool in hand, in a visit or with today's walk it moves the view.
  */
 const steering = (): boolean =>
-  byNewWalk() &&
-  S.hand.is === "idle" &&
-  !isBare() &&
-  !S.visiting &&
-  (S.view.z >= 1 || (pressingNow() === "riding" && !atMap()));
+  byNewWalk() && S.hand.is === "idle" && !isBare() && !S.visiting && (S.view.z >= 1 || pressingNow() === "riding");
 
 /**
  * The way held this frame: the walking keys', else a finger's on the ground (`figure/finger.ts`), as
@@ -515,7 +509,7 @@ export function initInput(canvas: InputSurface): void {
     "wheel",
     (e) => {
       e.preventDefault();
-      wheeled(e.deltaY, e.deltaMode, e.clientX, e.clientY, e.timeStamp);
+      wheeled(e.deltaY, e.clientX, e.clientY);
     },
     { passive: false },
   );

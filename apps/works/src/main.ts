@@ -332,7 +332,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   rememberView(params.get("view"));
   const options = { force2d: params.get("painter") === "2d", fallback };
   // Asked again whenever the picture is opened again.
-  const camera = (c: HTMLCanvasElement): void => setCamera(c, art.ground.bounds ?? { x: 0, y: 0, w: 0, h: 0 }, false);
+  const camera = (c: HTMLCanvasElement): void => setCamera(c, art.ground.bounds ?? { x: 0, y: 0, w: 0, h: 0 });
   if (!openPicture(scope(), options, camera, cannotDraw, wipe)) return null;
   document.body.prepend(picture.canvas);
   return { art, canvas, ctx };

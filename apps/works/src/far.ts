@@ -31,7 +31,6 @@ import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { PAINTS, TILE } from "./art/belts.ts";
 import { aimBox, markCovers, pieceBox } from "./big.ts";
 import { visibleOthers } from "./figure/others.ts";
-import { out as abroadNow } from "./figure/out.ts";
 import { you } from "./figure/you.ts";
 import { heldBox, takenUp } from "./held.ts";
 import { type Layout, layout } from "./layout.ts";
@@ -42,13 +41,12 @@ import { FarYards } from "./map/yards.ts";
 import { dashes } from "./marks.ts";
 import { fromCountry, origin, toCountry } from "./origin.ts";
 import { markedTiles, pinPulse } from "./pinned.ts";
-import { alarm, blockColour, makePlan, overPlan, paintPlan, type Plan, planShown } from "./plan.ts";
+import { alarm, blockColour, makePlan, overPlan, paintPlan, type Plan } from "./plan.ts";
 import { lap } from "./spent.ts";
 import { builds, eyeX, eyeY, type Group, S, standsOn, tileNudge, type Tool } from "./state.ts";
 import { stillsShown } from "./stills/drawn.ts";
 import { troubled } from "./trouble.ts";
 import { mapCovers } from "./ui/covers.ts";
-import { countryFar as farRungs, drivenRoad, tilePx } from "./zoom.ts";
 
 /** A plan for each size a step is drawn at, made when first gone out to; and its picture on the card, with which painting of the plan it shows (-1 once the card took it back). */
 const plans = new Map<number, Plan>();
@@ -115,19 +113,6 @@ function handMarks(g: Pen, y: Yard, grp: Group, dx: number, dy: number, P: numbe
 const wantsPower = (kind: Kind): boolean => (DRAW[kind] ?? 0) > 0 || (GIVES[kind] ?? 0) > 0 || REACHES[kind] === 1;
 
 /**
- * The screen pixels a tile of the step a road is driven at, while its first picture is made ahead
- * (`under.ts`, `rungAhead`): from the trap's call until the view is out at a far step, with a road step
- * to go to (`drivenRoad`). Null while nothing is.
- */
-export function rungAheadPx(): number | null {
-  const step = drivenRoad.step;
-  const phase = abroadNow()?.abroad.phase;
-  if (countryFar.now === null || step === null || S.view.z < 1 || phase === undefined || phase === "foot") return null;
-  // The screen in its own pixels, as the far rungs lay their picture.
-  return tilePx(step, farRungs(Math.round(S.view.w * S.view.z), Math.round(S.view.h * S.view.z)));
-}
-
-/**
  * The plan, laid on the picture where the camera is. `cornerX`, `cornerY` is where the picture's
  * corner is in the view, in the yard's pixels (the camera says). Gives the corner of the land on the
  * picture, for the marks.
@@ -183,26 +168,6 @@ function onCard(g: Painter, plan: Plan, pic: HTMLCanvasElement): Sheet {
     kept.sheet.put(pic, 0, 0);
   }
   return kept.sheet;
-}
-
-/**
- * Your yard's plan at each far rung that draws it (the driving rung and 2 screen pixels a tile), made
- * ahead in what is left of a frame (`until`, the page's clock), a share at a time: painted, cut to its
- * plots in the country and put on the card. So a step to either rung shows it and makes none of it (the
- * owner's call, 12-08: no frame of a step over half again the frame's time).
- */
-export function plansAhead(g: Painter, y: Yard, L: Layout, until: number): void {
-  const country = countryFar.now;
-  if (country === null) return;
-  for (const P of farRungs(Math.round(S.view.w * S.view.z), Math.round(S.view.h * S.view.z))) {
-    if (P < 2) return;
-    if (performance.now() >= until) return;
-    let plan = plans.get(P);
-    if (!plan) plans.set(P, (plan = makePlan(P)));
-    paintPlan(plan, y, L, undefined, until);
-    if (!planShown(plan, y) || performance.now() >= until) return;
-    onCard(g, plan, country.cut(plan.c, y, L.owned, P, plan.painted));
-  }
 }
 
 /** The neighbours' yards far out (`map/yards.ts`), one plan a still and used again. */
