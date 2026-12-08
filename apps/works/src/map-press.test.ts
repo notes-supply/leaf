@@ -206,7 +206,7 @@ async function cardsAndMap(): Promise<InstanceType<typeof CountryFar>> {
   // The picture as the camera has it: a tile `s` of its pixels, its corner the screen's.
   const s = S.view.z * 16;
   const corner = toCountry(toYard(0, 0).x, toYard(0, 0).y);
-  // Drawn twice, its drawing made between (`map/press.test.ts`).
+  // Drawn twice, its drawing made between (`map/press.test.ts`), and its names over it, as the page draws them.
   for (let k = 0; k < 2; k++) {
     p.begin(null);
     far.frame(
@@ -214,6 +214,7 @@ async function cardsAndMap(): Promise<InstanceType<typeof CountryFar>> {
       { s, c: { x: Math.round((corner.x / 16) * s), y: Math.round((corner.y / 16) * s) }, w: 1280, h: 800 },
       1 + k,
     );
+    far.plates(p);
     p.end();
     // oxlint-disable-next-line no-await-in-loop -- the far map's answers between two frames
     await Bun.sleep(5);
@@ -229,6 +230,37 @@ function escape(): void {
 }
 
 describe("with the far map there", () => {
+  test("a tap or a click on a town's name opens its card, at the Town and Country rungs, on foot and up in the trap", async () => {
+    const capital = testCountry().layout.towns[0];
+    if (capital === undefined) throw new Error("no capital");
+    runAt({ x: capital.x * 16 - 1500, y: capital.y * 16 - 900 });
+    const seen: string[] = [];
+    for (const rung of ["town", "country"] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- each rung is reached by its own glide
+      const { canvas } = await atRung(rung);
+      // oxlint-disable-next-line no-await-in-loop -- the far map's answers between two frames
+      const far = await cardsAndMap();
+      // The capital's name as the last frame drew it: the picture's pixels are the screen's here.
+      const name = far.nameBox({ is: "town", town: 0 });
+      if (name === null) throw new Error(`no name drawn at the ${rung} rung`);
+      const at = toYard((name.x0 + name.x1) / 2, (name.y0 + name.y1) / 2);
+      for (const up of [false, true])
+        for (const how of ["mouse", "touch"] as const) {
+          riding.on = up;
+          press(canvas, how, at.x, at.y);
+          seen.push(`${rung} ${up ? "up" : "on foot"} ${how}: ${cardUp()?.ref ?? "none"}`);
+          escape();
+        }
+      riding.on = false;
+    }
+    expect(seen).toEqual(
+      ["town", "country"].flatMap((rung) =>
+        ["on foot", "up"].flatMap((up) => ["mouse", "touch"].map((how) => `${rung} ${up} ${how}: place:town-0`)),
+      ),
+    );
+    runAt({ x: 0, y: 0 });
+  });
+
   test("a tap or a click on a town opens its card, you not moving; Escape puts it away; a drag opens nothing", async () => {
     // The yard a little west of the capital's square, as on the review page.
     const capital = testCountry().layout.towns[0];

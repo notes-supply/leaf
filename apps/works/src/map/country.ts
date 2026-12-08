@@ -38,14 +38,14 @@ import type { Site } from "../site.ts";
 import { lap } from "../spent.ts";
 import { yardComing } from "../stills/awaited.ts";
 import { Ahead, type Painting } from "./ahead.ts";
-import { BEYOND, MapDrawing, pixelAt, type Plate, type Scale, SITES_FROM, tilesOf } from "./draw.ts";
+import { BEYOND, MapDrawing, pixelAt, type Plate, type Scale, SITES_FROM, type Square, tilesOf } from "./draw.ts";
 import { type Look, siteLook } from "./fences.ts";
 
 export { siteLook };
 import { linesOf, onSquare, squareBox } from "./lines.ts";
 import { markerReach } from "./marker-reach.ts";
 import { drawSprite } from "./pixels.ts";
-import { LABEL_ROOM, wordPixels } from "./plates.ts";
+import { homePlate, LABEL_ROOM, townRanks, wordPixels } from "./plates.ts";
 import { cutPlan, plotMask } from "./plots.ts";
 import { type LandPool, landWorkers } from "./pool.ts";
 import { FarSites, OWN, SitedLand, sitedStands, siteMapPath, StillMaps, type StillSite, townMapName } from "./sites.ts";
@@ -226,6 +226,7 @@ export class CountryFar {
           h: t.square[1],
           name: this.#towns.get(t.id) ?? "",
           capital: t.id === 0,
+          kind: t.kind,
         })),
       props: () => layout.props,
       stands: sitedStands((x, y, w, h) => standsIn(land, layout, x, y, w, h), this.#sites),
@@ -328,7 +329,7 @@ export class CountryFar {
    * A frame at a far rung: the picture's scale and its corner on the country's grid (`sc`). Makes a
    * little more of what it shows, draws its tiles where needed, and lays them on the card.
    */
-  frame(g: Painter, sc: Scale, now: number, kept: readonly Bounds[] = []): void {
+  frame(g: Painter, sc: Scale, now: number): void {
     const drawing = this.#ready();
     this.#wantCountry();
     if (drawing === null) return;
@@ -347,7 +348,7 @@ export class CountryFar {
     this.made = drawing.made(wants);
     this.covered = drawing.covered(sc);
     this.#viewMade = drawing.made(sc) ? (this.#viewMade ?? this.#version) : null;
-    this.#ahead.frame(g, sc, this.#painting(drawing), this.#version, now, kept);
+    this.#ahead.frame(g, sc, this.#painting(drawing), this.#version, now);
     this.#lastSc = sc;
     this.shown = this.#ahead.shows(sc);
   }
@@ -410,8 +411,7 @@ export class CountryFar {
       x1: tiles.x1 * sc.s - sc.c.x + reach,
       y1: tiles.y1 * sc.s - sc.c.y + reach,
     };
-    const of = place.is === "town" ? { town: place.town } : { site: place.site.n };
-    const plate = this.#ahead.plateBox(sc, this.px, of);
+    const plate = this.nameBox(place);
     if (plate === null) return box;
     return {
       x0: Math.min(box.x0, plate.x0),
@@ -419,6 +419,12 @@ export class CountryFar {
       x1: Math.max(box.x1, plate.x1),
       y1: Math.max(box.y1, plate.y1),
     };
+  }
+
+  /** Where a place's name was drawn on the last frame's picture; none where it was not. */
+  nameBox(place: MapPlace): Bounds | null {
+    const of = place.is === "town" ? { town: place.town } : { site: place.site.n };
+    return this.#lastSc === null ? null : this.#ahead.plateBox(this.#lastSc, this.px, of);
   }
 
   /** The country's region the map draws. */
@@ -574,7 +580,7 @@ export class CountryFar {
       },
       plates: (sc) => [
         ...this.#homePlate(sc, px),
-        ...drawing.plates(sc, LABEL_ROOM * px, name, whose, null, yardComing),
+        ...drawing.plates(sc, LABEL_ROOM * px, name, whose, null, yardComing, this.#townRank()),
       ],
       made: (sc) => drawing.made(sc),
       got: (sc) => drawing.got(sc),
@@ -593,25 +599,24 @@ export class CountryFar {
     if (sc.s < 2 && at !== null) drawSprite(g, "home", px, at);
   }
 
+  /** How much each town's name matters on the map (`townRanks`): by your home, or the capital with none, and the towns where you hold an outpost. */
+  #townRank(): (q: Square) => number {
+    const [{ layout }, box] = [this.#country.region, this.#site?.box];
+    const home = box === undefined ? layout.towns[0] : { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+    return townRanks(home ?? { x: 0, y: 0 }, new Set([...this.#yours.sites].map((n) => layout.siteKnown(n)?.town)));
+  }
+
   /**
    * Your home's plate, at every rung, before all others, with your site's name once it is known ("Your
-   * home: Fox Meadow"); none with no home. On the side of its mark toward the middle of the picture,
-   * where the view is, never off the screen's edge; on the other side where that is taken, or where you
-   * or your trap stand on it as it is drawn (`plates.ts`, `clearOf`).
+   * home: Fox Meadow"); none with no home. Touching its mark (`plates.ts`): your home's, with your marker
+   * that stands on it (`markerReach`), or its site where that is larger on the picture.
    */
   #homePlate(sc: Scale, px: number): Plate[] {
-    const at = this.#homeAt(sc);
-    const h = this.#site?.box.h ?? 0;
-    if (at === null) return [];
-    // Clear of your marker standing on your home's mark as well as of the mark (`markerReach`).
-    const off = Math.max(markerReach(px) + 2 * px, Math.round((h / 2) * sc.s));
-    const [over, under] = [at.y - off - 2 * px, at.y + off + 12 * px];
-    const [y, alt] = at.y > sc.h / 2 ? [over, under] : [under, over];
-    const mine = this.#homeSite();
+    const [at, box, mine] = [this.#homeAt(sc), this.#site?.box, this.#homeSite()];
+    if (at === null || box === undefined) return [];
     const named = mine === undefined ? undefined : this.#names?.now.get(mine.n);
-    const text = named === undefined ? "Your home" : `Your home: ${named}`;
-    const of = mine === undefined ? {} : { of: { site: mine.n } };
-    return [{ x: at.x, y, text, gold: true, rank: -1, alts: [{ x: at.x, y: alt }], ...of }];
+    const half = { w: Math.round((box.w / 2) * sc.s), h: Math.round((box.h / 2) * sc.s) };
+    return [homePlate(at, half, markerReach(px), named === undefined ? "Your home" : `Your home: ${named}`, mine?.n)];
   }
 
   /** Your home's site, as the plan has it; none with no home. */

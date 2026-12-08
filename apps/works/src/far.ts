@@ -153,9 +153,8 @@ export function drawPlan(
     country.ownLand(y.land, L.owned);
     const near = neighboursFar(dx, dy, z);
     country.stillLands(near);
-    // The names placed clear of the interface over the map where it is now (`ui/covers.ts`).
     lap("plan");
-    country.frame(g, { s: TILE * z, c, w: view[0], h: view[1] }, performance.now(), mapCovers());
+    country.frame(g, { s: TILE * z, c, w: view[0], h: view[1] }, performance.now());
     lap("far tiles");
     if (P < 2) return [dx, dy];
     // The neighbours' yards the page holds still, as your own is drawn, under it.
