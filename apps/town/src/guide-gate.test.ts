@@ -2,14 +2,15 @@
  * The town's guide and Guild Town's gate out to the country (`guide.ts`, `countrygate.ts`): with the
  * country shut the tour is the town's own five stops, as ever; while the town has the gate, the gate is
  * its last stop, the view brought to it and its ring where you stand to go out by it; and below it the way
- * out goes on through the near ferns, where before the view showed a flat dark band.
+ * out goes on through the near ferns, where before the view showed a flat dark band, over a floor that
+ * goes dark evenly, where before a straight dark strip ran behind the dock.
  */
 import { describe, expect, test } from "bun:test";
 
-import { piece, place } from "@sequoia-leaf/town/map/map.ts";
+import { BOUNDS, piece, place } from "@sequoia-leaf/town/map/map.ts";
 
 import { openGate } from "./countrygate.ts";
-import { NEAR, nearFerns, wayOut } from "./ground.ts";
+import { deepFloor, NEAR, NEAR_DARK, nearFerns, wayOut } from "./ground.ts";
 import { GUIDE_STEPS, guideSteps } from "./guide.ts";
 
 /** Each sentence of a text: ended by a full stop, a question mark or an exclamation mark. */
@@ -61,5 +62,21 @@ describe("the way out under the gate", () => {
   test("with the country shut there is no way out, and the near ferns are as they were", () => {
     expect(wayOut(null)).toEqual([]);
     expect(nearFerns(wayOut(null))).toEqual(nearFerns([]));
+  });
+});
+
+describe("the near edge's floor", () => {
+  test("below the town's foot the clearing's floor runs on until the near edge has made it wholly dark: no straight line under the dock", () => {
+    const foot = BOUNDS.y + BOUNDS.h;
+    const dark = NEAR.y + NEAR_DARK.to;
+    // The lowest view goes 24 below the foot (`townscene.ts`'s `CAMERA`): all of it the clearing's floor.
+    expect(dark).toBeGreaterThan(foot + 24);
+    for (let x = BOUNDS.x; x < BOUNDS.x + BOUNDS.w; x += 7) {
+      for (let y = foot; y <= dark; y++) expect(deepFloor(x, y)).toBe(false);
+      expect(deepFloor(x, dark + 1)).toBe(true);
+    }
+    // Beside the town, the forest's floor as before.
+    expect(deepFloor(BOUNDS.x - 1, foot)).toBe(true);
+    expect(deepFloor(BOUNDS.x + BOUNDS.w, foot)).toBe(true);
   });
 });
