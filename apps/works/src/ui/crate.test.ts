@@ -88,5 +88,10 @@ describe("a crate's card", () => {
       16,
     ]);
     expect(sizePrint(y, i, BELT)).toBeNull();
+    // A crate in hand aimed at a sorter set to planks (the byte of 64) is a full crate, not a small one.
+    send({ do: "build", kind: "sorter", x: x + 1, y: z, dir: 0 });
+    send({ do: "sort", x: x + 1, y: z, item: "plank" });
+    const sorter = at(y, x + 1, z);
+    expect([y.set[sorter], smallCrate(y, sorter)]).toEqual([6, y.open.crate <= 32]);
   });
 });

@@ -20,8 +20,13 @@ export interface CratePrint {
 export const sizePrint = (y: Yard, i: number, k: Kind): CratePrint["size"] =>
   k === CRATE ? { told: sizeOfByte(y.set[i] ?? 0), all: y.open.crate } : null;
 
-/** Whether a crate draws as a small one: told a size below what every crate holds, or every crate holds 32 or fewer. */
-export const smallCrate = (y: Yard, i: number): boolean => crateHolds(y, i) < y.open.crate || y.open.crate <= 32;
+/**
+ * Whether a crate on a tile draws as a small one: a crate there told a size below what every crate
+ * holds, or every crate holds 32 or fewer. A crate in hand is drawn on whatever tile it is aimed at,
+ * whose `set` is a crate's size only where a crate stands.
+ */
+export const smallCrate = (y: Yard, i: number): boolean =>
+  (y.kind[i] === CRATE && crateHolds(y, i) < y.open.crate) || y.open.crate <= 32;
 
 /**
  * The choice of how many items it holds at most: each size below what every crate holds, then All,
