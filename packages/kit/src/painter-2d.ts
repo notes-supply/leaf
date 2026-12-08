@@ -200,10 +200,12 @@ export class CanvasPainter {
   layer(): Layer {
     const { c, g } = makeCanvas(1, 1, true);
     const layer: Layer = {
-      begin: (w, h, [r, green, b, a]: Rgba = empty) => {
+      begin: (w, h, clear: Rgba | null = empty) => {
         this.#unclip();
         if (c.width !== w) c.width = w;
         if (c.height !== h) c.height = h;
+        if (clear === null) return this.#aim(g);
+        const [r, green, b, a] = clear;
         this.#aim(g, a ? `rgba(${(r * 255) / a},${(green * 255) / a},${(b * 255) / a},${a})` : null);
       },
       end: () => {

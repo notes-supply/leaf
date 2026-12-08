@@ -218,6 +218,12 @@ export class Painter {
     return layer;
   }
 
+  /** The card's texture behind a layer, as it was last drawn, for a program of the caller's own (`custom`); null on the 2D painter. */
+  texture(layer: Layer): WebGLTexture | null {
+    const held = this.#layers.get(layer);
+    return held && this.#brush instanceof GlPainter ? this.#brush.texture(held) : null;
+  }
+
   from(src: Sheet | Layer, sx: number, sy: number, w: number, h: number, x: number, y: number, a = 1): void {
     const current = "put" in src ? this.#sheets.get(src) : this.#layers.get(src);
     if (current) this.#brush.from(current, sx, sy, w, h, x, y, a);

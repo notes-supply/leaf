@@ -104,19 +104,27 @@ vec3 patchOf(int d, bool rim, float f, float g2, int x, int y, float jy) {
 }
 `;
 
+/** The picture's corner in the land's art pixels, its pixels to an art pixel, where the art pixel grid lies, its size, whether its rows run up, and the disc that clips it (art pixels from the corner; r below 0, none). */
+const FRAME_IN = `uniform vec2 corner;
+uniform float scale;
+uniform vec2 origin;
+uniform vec2 size;
+uniform bool up;
+uniform vec3 disc;`;
+
+/** The art pixel under this pixel of the frame (`art`), and nothing drawn outside the disc. */
+const ART_HERE = `  vec2 px = up ? gl_FragCoord.xy : vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
+  vec2 rel = px / scale + origin;
+  if (disc.z >= 0.0 && distance(floor(rel) + 0.5, disc.xy) > disc.z + 0.5) discard;
+  ivec2 art = ivec2(floor(corner + rel));`;
+
 export const YARD_GROUND = `#version 300 es
 precision highp float;
 precision highp int;
 uniform highp usampler2D tiles;
 uniform ivec2 land;
 uniform vec2 depot;
-/** The picture's corner in the land's art pixels, its pixels to an art pixel, where the art pixel grid lies, its size, whether its rows run up, and the disc that clips it (art pixels from the corner; r below 0, none). */
-uniform vec2 corner;
-uniform float scale;
-uniform vec2 origin;
-uniform vec2 size;
-uniform bool up;
-uniform vec3 disc;
+${FRAME_IN}
 out vec4 colour;
 ${GROUND_ART}
 ivec2 tileOf(float x, float y) { return clamp(ivec2(floor(vec2(x, y) / float(TILE))), ivec2(0), land - 1); }
@@ -194,31 +202,58 @@ vec3 floorAt(int x, int y) {
 }
 
 void main() {
-  vec2 px = up ? gl_FragCoord.xy : vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
-  vec2 rel = px / scale + origin;
-  if (disc.z >= 0.0 && distance(floor(rel) + 0.5, disc.xy) > disc.z + 0.5) discard;
-  ivec2 art = ivec2(floor(corner + rel));
+${ART_HERE}
   // Past the ground's bounds (the land and the forest's margin round it) nothing is drawn, as on the CPU.
   if (art.x < -${MARGIN.l} || art.y < -${MARGIN.t} || art.x >= land.x * TILE + ${MARGIN.r} || art.y >= land.y * TILE + ${MARGIN.b}) discard;
   colour = vec4(floorAt(art.x, art.y), 1.0);
 }`;
 
+/**
+ * The floor made before, drawn: each pixel of the frame takes the art pixel the floor's own shader
+ * would have made for it, by the same lines (`ART_HERE`), from what was kept of it (`cell`, its box in
+ * the land's art pixels). A program of its own, the floor's left out: a renderer that runs every
+ * branch of a shader (a software one) would otherwise make the floor again under it every frame.
+ */
+const KEPT = `#version 300 es
+precision highp float;
+precision highp int;
+${FRAME_IN}
+uniform highp sampler2D kept;
+uniform ivec4 cell;
+out vec4 colour;
+void main() {
+${ART_HERE}
+  ivec2 t = art - cell.xy;
+  if (t.x < 0 || t.y < 0 || t.x >= cell.z || t.y >= cell.w) discard;
+  colour = texelFetch(kept, t, 0);
+}`;
+
+/** What a draw of the floor shows: the floor made from the land as `cleared` says (`whose` naming that), or a part of it made before (`baked`), and the box it covers in the land's art pixels. */
+export type FloorFrom =
+  { readonly cleared: Cleared; readonly whose: string } | { readonly baked: WebGLTexture | null; readonly cell: Box };
+
 /** How long the card has to make the floor ready before the page keeps the floor made on the CPU for good, in milliseconds. */
 const GIVE_UP_MS = 5000;
 
-/** The floor on the card: its program made once for a card, its tiles' texture made again when whose the land is changes. */
+/** The floor on the card: its programs made once for a card, its tiles' texture made again when whose the land is changes. */
 export class YardFloor {
   /** Whether the card can say it is still compiling (`KHR_parallel_shader_compile`), known once the picture opens. */
   parallel = false;
   /** How long after it was sent the floor came ready, in milliseconds; null until it has. */
   readyIn: number | null = null;
-  /** Told when the floor comes ready, with how long it took. */
-  whenReady: ((ms: number) => void) | null = null;
+  /** The first parts of the floor made (`baked`): how many, and how long the card took, from the page sending them to a fence after them read done at a later frame; null until it has. */
+  firstMade: { parts: number; ms: number | null } | null = null;
+  /** Told when the first parts are made. */
+  whenMade: (() => void) | null = null;
+  /** Which making of the program this is: the parts made by an earlier one went with the card. */
+  makings = 0;
+  #fence: { sync: WebGLSync; at: number } | null = null;
   #sentAt = 0;
   #gaveUp = false;
   #gl: WebGL2RenderingContext | null = null;
-  #program: WebGLProgram | null = null;
-  /** Whether the program's linking has been asked after: not until it is first drawn, so that it links while the page opens. */
+  /** The floor's program, and the one that draws what was made of it (`KEPT`); null if the card could not make them. */
+  #programs: { floor: WebGLProgram; kept: WebGLProgram } | null = null;
+  /** Whether the programs' linking has been asked after: not until they are first drawn, so that they link while the page opens. */
   #linked = false;
   /** Whether the page has asked if the floor is ready before it was sent to the card. */
   #asked = false;
@@ -227,7 +262,7 @@ export class YardFloor {
   #vao: WebGLVertexArrayObject | null = null;
   #tiles: WebGLTexture | null = null;
   #whose: string | null = null;
-  readonly #at = new Map<string, WebGLUniformLocation | null>();
+  readonly #at = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
 
   /**
    * As the picture opens. Where the card cannot say it is still compiling (Firefox) the floor is sent
@@ -253,12 +288,20 @@ export class YardFloor {
       this.#asked = true;
       return false;
     }
-    const p = this.#program;
-    if (p === null || this.#gaveUp) return false;
+    const ps = this.#programs;
+    if (ps === null || this.#gaveUp) return false;
+    const f = this.#fence;
+    if (f && this.firstMade && gl.getSyncParameter(f.sync, gl.SYNC_STATUS) === gl.SIGNALED) {
+      this.firstMade.ms = performance.now() - f.at;
+      gl.deleteSync(f.sync);
+      this.#fence = null;
+      this.whenMade?.();
+    }
+    const done = this.#compiling?.COMPLETION_STATUS_KHR;
     if (
       this.#linked ||
-      this.#compiling === null ||
-      gl.getProgramParameter(p, this.#compiling.COMPLETION_STATUS_KHR) === true
+      done === undefined ||
+      [ps.floor, ps.kept].every((p) => gl.getProgramParameter(p, done) === true)
     )
       return true;
     if (performance.now() - this.#sentAt < GIVE_UP_MS) return false;
@@ -267,23 +310,43 @@ export class YardFloor {
     return false;
   }
 
-  /** Draws the floor of `land` as `cleared` says (`whose` naming it) over the picture's frame, its corner at (`x`, `y`) of the land's art pixels; false if the card could not make it. */
+  /**
+   * Draws the floor of `land` into the picture's frame, its corner at (`x`, `y`) of the land's art
+   * pixels, over the whole frame or only `part` of it (a box of art pixels): made from the land as
+   * `cleared` says (`whose` naming it), or what was made of it before (`baked`), each pixel of the frame
+   * taking the art pixel it would have been made for. False if the card could not make it.
+   */
   draw(
     gl: WebGL2RenderingContext,
     frame: CustomFrame,
     land: Land,
-    cleared: Cleared,
-    whose: string,
+    from: FloorFrom,
     x: number,
     y: number,
+    part: Box | null = null,
   ): boolean {
-    const p = this.#linkedOn(gl);
-    if (p === null) return false;
+    const ps = this.#linkedOn(gl);
+    if (ps === null) return false;
+    const p = "baked" in from ? ps.kept : ps.floor;
     gl.useProgram(p);
     gl.bindVertexArray(this.#vao);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.#tiles);
-    if (this.#whose !== whose) {
+    gl.bindTexture(gl.TEXTURE_2D, "baked" in from ? from.baked : this.#tiles);
+    const uniforms = this.#at.get(p) ?? new Map<string, WebGLUniformLocation | null>();
+    this.#at.set(p, uniforms);
+    const at = (name: string): WebGLUniformLocation | null => {
+      if (!uniforms.has(name)) uniforms.set(name, gl.getUniformLocation(p, name));
+      return uniforms.get(name) ?? null;
+    };
+    if ("baked" in from) {
+      gl.uniform1i(at("kept"), 0);
+      gl.uniform4i(at("cell"), from.cell.x, from.cell.y, from.cell.w, from.cell.h);
+    } else {
+      gl.uniform1i(at("tiles"), 0);
+      gl.uniform2i(at("land"), land.w, land.h);
+      gl.uniform2f(at("depot"), land.depot[0], land.depot[1]);
+    }
+    if ("whose" in from && this.#whose !== from.whose) {
       // The painter has the card premultiply what it is given by its alpha: tiles are numbers, not colours.
       const premultiplied = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) === true;
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -297,47 +360,56 @@ export class YardFloor {
         0,
         gl.RGBA_INTEGER,
         gl.UNSIGNED_BYTE,
-        yardTiles(land, cleared),
+        yardTiles(land, from.cleared),
       );
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiplied);
-      this.#whose = whose;
+      this.#whose = from.whose;
     }
-    const at = (name: string): WebGLUniformLocation | null => {
-      if (!this.#at.has(name)) this.#at.set(name, gl.getUniformLocation(p, name));
-      return this.#at.get(name) ?? null;
-    };
-    gl.uniform1i(at("tiles"), 0);
-    gl.uniform2i(at("land"), land.w, land.h);
-    gl.uniform2f(at("depot"), land.depot[0], land.depot[1]);
     gl.uniform2f(at("corner"), x, y);
     gl.uniform1f(at("scale"), frame.scale);
     gl.uniform2f(at("origin"), frame.originX, frame.originY);
     gl.uniform2f(at("size"), frame.w, frame.h);
     gl.uniform1i(at("up"), Number(frame.up));
     gl.uniform3f(at("disc"), ...frame.disc);
+    const across = (ax: number): number => (((ax - x - frame.originX) * frame.scale) / frame.w) * 2 - 1;
+    const down = (ay: number): number => {
+      const v = (((ay - y - frame.originY) * frame.scale) / frame.h) * 2;
+      return frame.up ? v - 1 : 1 - v;
+    };
+    const [a, b] = part ? [down(part.y), down(part.y + part.h)] : [-1, 1];
+    gl.uniform4f(
+      at("rect"),
+      part ? across(part.x) : -1,
+      Math.min(a, b),
+      part ? across(part.x + part.w) : 1,
+      Math.max(a, b),
+    );
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     return true;
   }
 
-  /** The program on `gl`, its link asked after the first time; null if the card could not make it. */
-  #linkedOn(gl: WebGL2RenderingContext): WebGLProgram | null {
+  /** The programs on `gl`, their link asked after the first time; null if the card could not make them. */
+  #linkedOn(gl: WebGL2RenderingContext): { floor: WebGLProgram; kept: WebGLProgram } | null {
     if (this.#gl !== gl) this.start(gl);
-    if (!this.#linked && this.#program !== null) {
+    const ps = this.#programs;
+    if (!this.#linked && ps !== null) {
       this.#linked = true;
-      if (gl.getProgramParameter(this.#program, gl.LINK_STATUS) === true) {
+      if ([ps.floor, ps.kept].every((p) => gl.getProgramParameter(p, gl.LINK_STATUS) === true))
         this.readyIn = performance.now() - this.#sentAt;
-        this.whenReady?.(this.readyIn);
-      } else {
-        this.#program = null;
+      else {
+        this.#programs = null;
         report("error", "Works floor: the card could not make it, so the floor stays made on the CPU");
       }
     }
-    return this.#program;
+    return this.#programs;
   }
 
-  /** The texture made again at the next draw: what is cleared changed without its line changing (a clearing drawn ahead). */
-  stale(): void {
-    this.#whose = null;
+  /** Said by the first parts made (`parts` of them, sent `ms` ago): timed by a fence after them. */
+  baked(gl: WebGL2RenderingContext, parts: number, ms: number): void {
+    if (this.firstMade) return;
+    this.firstMade = { parts, ms: null };
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (sync) this.#fence = { sync, at: performance.now() - ms };
   }
 
   /** All of it made again at the next draw: the card was lost, and what it held with it. */
@@ -353,12 +425,14 @@ export class YardFloor {
   start(gl: WebGL2RenderingContext): void {
     this.#sentAt = performance.now();
     this.#gaveUp = false;
+    this.makings++;
     this.#gl = gl;
     this.#at.clear();
     this.#whose = null;
     this.#linked = false;
     this.#compiling = gl.getExtension("KHR_parallel_shader_compile");
-    this.#program = link(gl);
+    const [floor, kept] = [link(gl, YARD_GROUND), link(gl, KEPT)];
+    this.#programs = floor && kept ? { floor, kept } : null;
     this.#vao = gl.createVertexArray();
     gl.bindVertexArray(this.#vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -375,13 +449,14 @@ export class YardFloor {
 
 const QUAD = `#version 300 es
 in vec2 corner2;
-void main() { gl_Position = vec4(corner2 * 2.0 - 1.0, 0.0, 1.0); }`;
+uniform vec4 rect;
+void main() { gl_Position = vec4(mix(rect.xy, rect.zw, corner2), 0.0, 1.0); }`;
 
-function link(gl: WebGL2RenderingContext): WebGLProgram | null {
+function link(gl: WebGL2RenderingContext, fragment: string): WebGLProgram | null {
   const p = gl.createProgram();
   for (const [type, src] of [
     [gl.VERTEX_SHADER, QUAD],
-    [gl.FRAGMENT_SHADER, YARD_GROUND],
+    [gl.FRAGMENT_SHADER, fragment],
   ] as const) {
     const s = gl.createShader(type);
     if (s === null) return null;
@@ -407,5 +482,5 @@ export function drawYardGround(gl: WebGL2RenderingContext, land: Land, cleared: 
     disc: [0, 0, -1],
   };
   gl.viewport(0, 0, frame.w, frame.h);
-  new YardFloor().draw(gl, frame, land, cleared, "review", box.x, box.y);
+  new YardFloor().draw(gl, frame, land, { cleared, whose: "review" }, box.x, box.y);
 }
