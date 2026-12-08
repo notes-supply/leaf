@@ -12,7 +12,7 @@ const artAt = (c: number, size: number, scale: number, i: number): number =>
 /** The art pixels of the world read along a sweep of the camera, at each zoom close in, outside the tiles `span` chooses. */
 function missed(span: typeof keptSpan): number {
   let misses = 0;
-  for (const scale of [16, 20, 24, 32, 40, 48, 64, 80, 128])
+  for (const scale of [8, 10, 12, 16, 20, 24, 32, 40, 48, 64, 80, 128])
     for (const size of [191, 384, 953, 1000, 1440, 1600, 3440])
       for (let c = -40; c < SIZE + 40; c += 37.3) {
         const [t0, t1] = span(c, size, scale);
@@ -26,7 +26,7 @@ function missed(span: typeof keptSpan): number {
   return misses;
 }
 
-test("the kept tiles chosen for a view hold every art pixel of the world its frame reads, at every zoom close in and fraction of the camera", () => {
+test("the kept tiles chosen for a view hold every art pixel of the world its frame reads, at every zoom kept and fraction of the camera", () => {
   expect(missed(keptSpan)).toBe(0);
   // A choice that reads the view as half as wide leaves tiles out: the sweep finds them.
   expect(missed((c, size, scale) => keptSpan(c, size / 2, scale))).toBeGreaterThan(0);
