@@ -412,6 +412,9 @@ export const keptSpan = (c: number, size: number, scale: number): [number, numbe
   Math.floor(Math.min(SIZE * 16 - 1, Math.floor((c + size / 2 / scale) * 16) + 1) / KEPT_SIDE),
 ];
 
+/** The most tiles made in a frame: some 6 ms each on a software renderer, 16 of them a frame well under its tenth of a second. */
+const TILES_A_FRAME = 16;
+
 /** Kept tiles a side of the world. */
 const PER = (SIZE * 16) / KEPT_SIDE;
 
@@ -570,21 +573,22 @@ export class CountryView {
     const k = this.#keep(gw * gh);
     if (!k) return false;
     const index = new Int16Array(gw * gh).fill(-1);
-    let made = false;
+    let made = 0;
     const was = drawingInto(gl);
     for (let ty = ty0; ty <= ty1; ty++)
       for (let tx = tx0; tx <= tx1; tx++) {
         const key = ty * PER + tx;
         let layer = k.at.get(key);
+        // The rest come over the next frames, each tile its colour until then: a step to a new zoom never stalls.
+        if (layer === undefined && made >= TILES_A_FRAME) continue;
         k.at.delete(key);
         if (layer === undefined) {
           layer = k.free.pop() ?? this.#oldest(k, tx0, tx1, ty0, ty1);
-          if (!made) {
+          if (made++ === 0) {
             gl.bindFramebuffer(gl.FRAMEBUFFER, k.into);
             gl.viewport(0, 0, KEPT_SIDE, KEPT_SIDE);
             gl.useProgram(this.#close);
             gl.uniform1i(gl.getUniformLocation(this.#close, "unlit"), 1);
-            made = true;
           }
           gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, k.tiles, 0, layer);
           const side = KEPT_SIDE / 16;
@@ -594,9 +598,13 @@ export class CountryView {
         k.at.set(key, layer);
         index[(ty - ty0) * gw + tx - tx0] = layer;
       }
-    if (made) {
+    if (made > 0) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, was);
       gl.viewport(0, 0, w, h);
+    }
+    if (index.includes(-1)) {
+      set(this.#tinted);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     gl.activeTexture(gl.TEXTURE5);
     gl.bindTexture(gl.TEXTURE_2D, k.index);
