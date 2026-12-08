@@ -11,10 +11,12 @@ import { clamp, type Ctx } from "@sequoia-leaf/kit/util.ts";
 import { walkers } from "./actors.ts";
 import { TILE } from "./art/belts.ts";
 import { plotWords } from "./borders.ts";
+import { inView } from "./camera.ts";
 import { floaters } from "./fx.ts";
 import { otherNameplates } from "./people.ts";
 import { wipes } from "./scene.ts";
-import { builds, eyeX, eyeY, S, tileNudge } from "./state.ts";
+import { signpostTip } from "./square-press.ts";
+import { builds, eyeX, eyeY, S, tileTip } from "./state.ts";
 import { yardOnly } from "./ui/rungs.ts";
 
 /** A dark plate with a line on it, centred over a point of the canvas. */
@@ -111,13 +113,18 @@ function whyNot({ ctx, px, z, cx, cy }: Words): { key: string; said: boolean } {
   return { key: `|${why}|${x},${y}`, said: S.tool !== null };
 }
 
-/** A nudge, unless the member is being told why something cannot go where they pointed (`quiet`), or the page is a map (`yardOnly`). */
+/**
+ * A lesson's tip over its tile, or the square's signpost's for a member with no home (`square-press.ts`),
+ * unless the member is being told why something cannot go where they pointed (`quiet`), or the page is a
+ * map (`yardOnly`).
+ */
 function nudgeWords({ ctx, px, z, cx, cy, wide }: Words, quiet: boolean, clear: number): string {
-  const nudged = yardOnly(tileNudge());
-  if (!nudged || quiet) return "";
-  const { text } = nudged;
-  const hx = Math.round((nudged.x * TILE + 8 - cx) * z);
-  const hy = Math.round((nudged.y * TILE - 6 - cy) * z);
+  const tip = yardOnly(tileTip() ?? signpostTip((x, y) => inView(x, y, 0)));
+  if (!tip || quiet) return "";
+  const { text } = tip;
+  const hx = Math.round((tip.x - cx) * z);
+  const hy = Math.round((tip.y - cy) * z);
+  const below = Math.round((tip.under - cy) * z);
   const bob = Math.round(Math.sin(S.t * 3)) * px;
   todo.push(() => {
     const lines = wrap(ctx, text, Math.min(130 * px, wide - 16 * px), px);
@@ -129,7 +136,7 @@ function nudgeWords({ ctx, px, z, cx, cy, wide }: Words, quiet: boolean, clear: 
       ctx,
       lines,
       clamp(hx - Math.round(size.w / 2), 2 * px, Math.max(2 * px, wide - size.w - 2 * px)),
-      top < clear + 2 * px ? Math.max(hy + 34 * z + bob, clear + 2 * px) : top,
+      top < clear + 2 * px ? Math.max(below + bob, clear + 2 * px) : top,
       px,
       hx,
     );

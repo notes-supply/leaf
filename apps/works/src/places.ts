@@ -230,6 +230,8 @@ export function wayWords(way: Way): string {
 /** A trip drives are told by (`figure/trip.ts`, `Trip`): which of its drives is under way, or was last. */
 interface Leg {
   readonly leg: number;
+  readonly share?: number | null;
+  readonly total?: number | null;
 }
 
 /**
@@ -247,20 +249,28 @@ export function drivingOn(trip: Leg, way: Way): void {
 /**
  * How much is left of the trip's drive, `left` tiles of it (`Trip.left`, at least 1), in the same words
  * as where it set off (`wayWords`): the way it set off on (Leaf's drive or the page's own two parts) cut
- * to what is left, so a drive of a minute or more says about how long, and under a minute its tiles. A
- * drive the page noted nothing of (`drivingOn`) is all road.
+ * by the share of the drive left (`Trip.share`: of the trap's own way, which is what `left` counts, not of
+ * the way as said at the press), so a drive of a minute or more says about how long; under a minute, the
+ * tiles of its own way left. A drive the page noted nothing of (`drivingOn`) is all road: the road distance
+ * it set off with (`Trip.total`), cut so.
  */
 export function leftWords(trip: Leg, left: number): string {
   const noted = setOff.get(trip);
   const way = noted?.leg === trip.leg ? noted.way : null;
-  if (way === null) return wayWords({ parts: { lanes: 0, roads: left } });
-  const all = tilesOf(way.parts);
-  const k = all > 0 ? Math.min(1, left / all) : 0;
+  const [share, total] = [trip.share ?? null, trip.total ?? null];
+  const own: Way = { parts: { lanes: 0, roads: left } };
+  // Noted nothing of: the road distance it set off with, all road.
+  const said: Way | null =
+    way !== null ? way : share === null || total === null ? null : { parts: { lanes: 0, roads: total } };
+  if (said === null) return wayWords(own);
+  const k = share ?? Math.min(1, left / Math.max(1, tilesOf(said.parts)));
   const cut = (d: Drive): Drive => ({ lanes: d.lanes * k, roads: d.roads * k });
-  return wayWords({
-    parts: cut(way.parts),
-    drive: way.drive === null || way.drive === undefined ? null : cut(way.drive),
-  });
+  const rest: Way = {
+    parts: cut(said.parts),
+    drive: said.drive === null || said.drive === undefined ? null : cut(said.drive),
+  };
+  // Under a minute, the tiles of its own way left; a minute or more, the press's words cut to what is left.
+  return minutesOf(waySeconds(rest)) === null ? wayWords(own) : wayWords(rest);
 }
 
 /**

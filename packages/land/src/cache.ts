@@ -31,8 +31,17 @@ import { workedWaters } from "./waters-bytes.ts";
 /** The repository's `.cache/plans`. */
 export const PLANS = join(import.meta.dir, "..", "..", "..", ".cache", "plans");
 
-/** The files of this package's code that have no say in what the plan is: the pace and what is solid, the way home by road, the vehicles, from where a plot is claimed, this index, and this file, which keeps parts and works none out. */
-const NO_SAY = new Set(["claim.ts", "solid.ts", "walk.ts", "byroad.ts", "vehicles.ts", "index.ts", "cache.ts"]);
+/** The files of this package's code that have no say in what the plan is: the pace and what is solid, the way home by road, the vehicles, from where a plot is claimed, a way's needles, this index, and this file, which keeps parts and works none out. */
+const NO_SAY = new Set([
+  "claim.ts",
+  "solid.ts",
+  "walk.ts",
+  "byroad.ts",
+  "vehicles.ts",
+  "needles.ts",
+  "index.ts",
+  "cache.ts",
+]);
 
 /**
  * Whether this code runs from its source: this very module as the file `cache.ts`, which it is in a

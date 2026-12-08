@@ -45,10 +45,10 @@ import type { Ground } from "./reins.ts";
 import { COUNTRY_MOST, roadStopsTo } from "./route.ts";
 import { STEP, Ticks } from "./ticks.ts";
 import { sideOf } from "./trap-face.ts";
-import { type Found, TRAP_ROOM, trapWayTo } from "./trap-way.ts";
+import { SAME_PLACE, Sending } from "./trap-sent.ts";
 import { Trap } from "./trap.ts";
 import { Walker } from "./walker.ts";
-import { wayTo, wayToAny } from "./way.ts";
+import { wayTo } from "./way.ts";
 import { type Put, ringOf } from "./you.ts";
 
 /**
@@ -57,14 +57,7 @@ import { type Put, ringOf } from "./you.ts";
  */
 export type Phase = "foot" | "coming" | "waiting" | "up" | "riding" | "down" | "going";
 
-/** What a player reads when the trap cannot reach the lanes from where it stands. */
-export const CANNOT = "The trap cannot get through to the lane from here. Walk to the lane and call it there.";
-/** What a player reads when there is no way at all to where the trap was sent: in the bar, with Home beside it. */
-export const NO_WAY = "The trap finds no way there from here. Press Home to drive back by the roads.";
-/** How many squares the trap's way from where it stands to the lanes may look at: a start deep in a site goes round its fences. */
-const TO_LANES_MOST = 4 * COUNTRY_MOST;
-/** How many the search for the nearest lane it can reach may look at, where the nearest as the crow flies cannot be reached: round a river to its bridge. */
-const ANY_LANE_MOST = 16 * COUNTRY_MOST;
+export { CANNOT, NO_ROAD, NO_WAY } from "./trap-sent.ts";
 
 /**
  * The trap comes in so many seconds, rolling the last so many pixels to stand beside you; it goes in
@@ -127,6 +120,10 @@ export class Abroad {
   readonly #solid: Solid;
   /** What is solid for the trap: the walker's, or more (a yard's fence with its gate shut, `gate.ts`). */
   readonly #trapSolid: Solid;
+  /** Where the trap is sent and the way it goes by (`trap-sent.ts`). */
+  readonly #sending: Sending;
+  /** Asks for a town's part the page does not hold yet (`CountryRegion.wantTown`): a drive's far town. */
+  wantTown: (town: number) => void = () => undefined;
   readonly #region: Region;
   readonly #road: (x: number, y: number) => boolean;
   readonly #lines: Lines;
@@ -170,6 +167,8 @@ export class Abroad {
       return road(c.x, c.y);
     };
     this.#lines = regionLines(region);
+    const onLanes = (p: Place): boolean => groundOf(this.#lines, p) !== "off";
+    this.#sending = new Sending(region, trapSolid, land, onLanes, (town) => this.wantTown(town));
     const dust = floor === null ? null : new Dust(floor);
     this.#dust = dust;
     const start = this.#freed(solid, at);
@@ -268,11 +267,11 @@ export class Abroad {
     this.#supersede();
     const t = this.#trap;
     if (this.#phase === "riding" && t !== null && !this.#leaving) {
-      const cannot = { said: false };
-      // No way at all is said, in the bar, as plainly as one it cannot take.
-      const none = (): void => t.stopped(cannot.said ? CANNOT : NO_WAY);
-      const onward = (from: Place): Search<Found | null> => this.#driving(from, to, cannot);
-      t.drive(this.#trapSolid, onward({ x: t.x, y: t.y }), COUNTRY_MOST, to, none, onward);
+      // Where it is going already: nothing changes, no new way, no braking.
+      const going = t.goingTo;
+      if (going !== null && Math.hypot(going.x - to.x, going.y - to.y) < SAME_PLACE) return true;
+      // Elsewhere: it drives on along the way it has until the new way is found, from a point ahead on it.
+      this.#sending.sendTo(t, to);
       return true;
     }
     if (this.#phase !== "foot" && this.#phase !== "going" && this.#phase !== "waiting") return false;
@@ -297,44 +296,6 @@ export class Abroad {
   footWay(from: Place, to: Place): Place[] {
     return drain(this.footStops(from, to));
   }
-
-  /**
-   * The way the trap is sent to a place by (`asking.ts`): straight or round what is near; else by the
-   * lanes and roads (`roadStopsTo`: your town's lanes, the roads between the towns, the other town's
-   * lanes), from where you stand first to the nearest of them it can reach (`TO_LANES_MOST`), its stops
-   * planned on as it goes, ending short where the far town's part has not come (the way on is looked for
-   * from there); none where it cannot reach them (`cannot` told, for it to say so).
-   */
-  *#driving(from: Place, to: Place, cannot: { said: boolean }): Search<Found | null> {
-    const [solid, land] = [this.#trapSolid, this.#land];
-    const near = yield* trapWayTo(solid, land, from, [to], COUNTRY_MOST);
-    if (near?.whole === "whole") return { plan: near, stops: [to] };
-    const road = yield* roadStopsTo(this.#region, solid, land, from, to);
-    // None by the lanes and roads: the start is further than they reach (`ROAD_REACH`, 400 tiles), past where any
-    // search for a lane could come (`ANY_LANE_MOST`), so as near as the way straight there comes.
-    if (road === null) return near === null ? null : { plan: near, stops: [to] };
-    const plan = yield* trapWayTo(solid, land, from, road.stops, TO_LANES_MOST);
-    if (plan !== null && (plan.reached > 0 || plan.cut)) return { plan, stops: road.stops, short: road.short };
-    // Not through to where the lanes come nearest (a fence, a wood): the nearest of them it can reach, and on from there.
-    const round = yield* this.#byNearestLane(from, to, road.stops[0] ?? to);
-    cannot.said = round === null;
-    return round;
-  }
-
-  /** The way by the nearest lane the trap can reach from where it stands (`wayToAny`, toward `toward`), and the lanes and roads on from there; none where it reaches none. */
-  *#byNearestLane(from: Place, to: Place, toward: Place): Search<Found | null> {
-    const [solid, land] = [this.#trapSolid, this.#land];
-    const toLanes = yield* wayToAny(solid, land, from, toward, this.#onLanes, ANY_LANE_MOST, TRAP_ROOM);
-    const at = toLanes.points.at(-1);
-    const on = at === undefined ? null : yield* roadStopsTo(this.#region, solid, land, at, to);
-    if (on === null) return null;
-    const stops = [...toLanes.points, ...on.stops];
-    const plan = yield* trapWayTo(solid, land, from, stops, TO_LANES_MOST);
-    return plan !== null && (plan.reached > 0 || plan.cut) ? { plan, stops, short: on.short } : null;
-  }
-
-  /** Whether a place is on a lane or a road (`groundUnder`'s rule). */
-  readonly #onLanes = (p: Place): boolean => groundOf(this.#lines, p) !== "off";
 
   /**
    * Calls the trap, or gets down from it: on foot it comes and you get up; driving, it draws up and
@@ -396,6 +357,7 @@ export class Abroad {
   /** An order since a trap was called to a gate supersedes that call: its spot, when found, is nothing. */
   #supersede(): void {
     this.#calling.drop();
+    this.#sending.drop();
   }
 
   /**
@@ -447,16 +409,18 @@ export class Abroad {
 
   /** The trap rolls in to a spot, heading `angle`. */
   #bring(spot: Place, angle: number): void {
-    this.#trap = new Trap(
+    // What it says, as a rider reads it (`Sending.says`).
+    const trap: Trap = new Trap(
       spot.x,
       spot.y,
       angle,
       this.#lines,
       () => {},
-      (text) => this.said(text),
+      (text) => this.#sending.says(trap, text, this.said),
     );
-    this.#trap.holdsRoad = () => this.roadHold();
-    this.#trap.land = this.#land;
+    this.#trap = trap;
+    trap.holdsRoad = () => this.roadHold();
+    trap.land = this.#land;
     this.#from = { x: spot.x - Math.cos(angle) * CALL.from, y: spot.y - Math.sin(angle) * CALL.from };
     this.#phase = "coming";
     this.#t = 0;
@@ -484,6 +448,7 @@ export class Abroad {
     this.#t += dt;
     const t = this.#trap;
     if (this.#phase === "riding" && t !== null) {
+      this.#sending.step(t);
       t.step(dt, this.#trapSolid, this.#road);
       if (this.#leaving && t.speed === 0) this.#getDown(t);
     } else this.#onFrom(t);

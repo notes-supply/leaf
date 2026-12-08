@@ -1,0 +1,26 @@
+{
+  "id": "works-catching-up-told",
+  "at": "2026-12-08T03:25Z",
+  "title": "The Works: a yard catching up says how far along it is",
+  "lines": [
+    "After the guild's server has been down a while, a yard can take minutes to catch up. The Works now says how far along it is, and opens by itself.",
+    "A member opening their yard no longer waits behind a larger yard catching up first."
+  ],
+  "more": [
+    {
+      "head": "What was wrong",
+      "points": [
+        "Opening the Works after the server was down a while could say the guild's books were closed, though nothing was.",
+        "Every member who opened the Works then waited behind whichever large yard was catching up."
+      ]
+    },
+    {
+      "head": "Now",
+      "points": [
+        "The Works says, for example, \"Catching up: 9 of 24 hours.\" or \"Catching up: 2 yards ahead of yours.\" until the yard opens.",
+        "Yards catch up a quarter of a second at a time, and members who are waiting go first, the smallest catch-up first.",
+        "What a yard has caught up is saved as it goes, so a restart in the middle does not start it again."
+      ]
+    }
+  ]
+}

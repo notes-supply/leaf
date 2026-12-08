@@ -132,8 +132,9 @@ test` over several files stops at once and says so; one file alone runs as it is
   site Leaf knows (`site.ts`) opens the country round it (`countryside.ts`): nothing else asks for
   the plan or a land, and the floor, the camera and the scene do exactly what they did before.
 - **A lesson is taken only when it is learnt** (`stepLessons`), never because something hid it. While a
-  home is asked of a new member (its card due or up, or the chooser shown: `home/offer.ts`'s
-  `homeAsked`), the lesson waits: one thing at a time.
+  home is asked of a new member (its card due or up, or the chooser shown) or told them (the card
+  saying the home just taken is yours, up until "To my yard": `home/offer.ts`'s `homeAsked`), the
+  lesson waits: one thing at a time.
 - **The yard's zoom and the country's are kept apart** (`yard.ts`'s `zoomKept`, `keepZoom`): a page
   opened by Guild Town's gate keeps the country's, any other the yard's, so a zoom kept far out on the
   square is never taken up by the Works' door, and the yard opens as the member left it. With the
@@ -320,7 +321,9 @@ plan (`openCountry`). Any other yard opens alone. Open:
   site's land the yard does not own is wild land, walked but for water and redwoods; off the site's
   plots, the country's. A press with nothing in hand on any ground you can stand on walks you there
   (`press.ts`): inside the yard, on your site's land for sale, out in the country; far, the way goes by
-  lanes and roads. A press on a piece or a redwood opens its card; land for sale is asked about at its
+  lanes and roads. A press on a piece or a redwood opens its card inside your fence; from outside it, a
+  press on anything inside it walks you there, and the card opens once you are in (the owner's call,
+  12-08: `askedAt`'s `outside`). Land for sale is asked about at its
   sign, or from the sheet's Land list with its Show me (`ui/land-list.ts`), never by pressing the ground.
   A held press or a drag moves the camera. A fence does not hold you: you cross it anywhere with the
   figure's hop (one, begun half a hop before so its top is over the fence), and a walk across it goes
@@ -627,8 +630,12 @@ decided once, from Leaf's word on the member's home (`wander.ts`, `arrival`):
   `chooseAsked`, the chooser at once with no card first); with one, on your yard. The signpost beside it
   (`home/signpost.ts`) says where the homes are: "425 of 425 sites are free. The nearest is Fox Meadow,
   755 tiles." from the chooser's own numbers and names (`Here.homes`), with "Choose your home"; with a
-  home, how far it is, with Home. Every other thing of the square (the well, the crates, the lamps, the
-  notice board) is scenery: a press there is on the ground. Guild Town's gate's card offers "Choose your
+  home, how far it is, with Home. With no home, the signpost is pointed at, in a lesson's own tip
+  (`signpostTip`, drawn by `words.ts`), until you first press it on the page: over it while it is in view,
+  "Where the free sites are: press this signpost."; out of view, over you, "The signpost to the south says
+  where the free sites are." (`home/land.ts`'s `wayOf`), so it points as you come out of Guild Town's
+  gate. Every other thing of the square (the well, the crates, the lamps, the notice board) is scenery:
+  a press there is on the ground. Guild Town's gate's card offers "Choose your
   home" too, opening the same page (`apps/town`'s `games.ts`), to a member whose yard's postcard does not
   say it stands in a home of its own (`packages/factory`'s `postcard`, `home`).
 - **Taking a home where you stand** (`home/here.ts`): with no home, standing on a free home site of
@@ -756,9 +763,10 @@ the crowd (`out.ts`, above).
   page's corner, are told apart.
 - **The trap** (`trap.ts`, pictures in `art/trap.ts`): called, it trots up beside you and you get
   up; called again it draws up, you get down beside it and it goes. Its pace is steady
-  (`reins.ts`): the way's it is on or beside (the one it is kept on, else the nearest), a road's (832
-  pixels a second) or a lane's (448, and on a town's square), and leaving every way for open ground,
-  that pace for a breath and then the open ground's (288), each change eased over about a second. It is
+  (`reins.ts`): the way's it is on or beside (the one it is kept on, else the nearest), a road's (72
+  tiles, 1,152 pixels, a second: core's `PACES`) or a lane's (28 tiles, 448 pixels, and on a town's
+  square), and leaving every way for open ground, that pace for a breath and then the open ground's
+  (288 pixels), each change eased over about a second. It is
   steered freely, never on rails; on a road and asked within 35 degrees of the road's own way (the
   plan's line, `lines.ts`, its doubled-back spikes passed over), it is turned to the line and kept on
   it, heading for a point along it no further than keeps the straight way there inside the road; it

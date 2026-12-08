@@ -29,7 +29,9 @@
  *
  * `delay`: every search's answer is held that many seconds once it is found (`asking.ts`, `answering`),
  * so it lands mid-drive: the trap braking toward the end of the way it has, or in a bend, as on a slow
- * machine. The same on any machine.
+ * machine. On the batch's own clock, as `starve` and `jumps` are (a thousandth of a millisecond a read
+ * where none is given), so how much of a search a frame takes, and the frame its answer lands on, are the
+ * same on any machine, however loaded.
  *
  * What a rider sees is held on every drive, not only where it ends (`Rider`): it never drives away from
  * its way (off it, or against it); it never stands mid-drive but for a search it waits on, which the bar
@@ -38,10 +40,11 @@
  */
 import { placeWay } from "@sequoia-leaf/country";
 import { freed, type Place } from "@sequoia-leaf/factory";
-import { type Region, WATER } from "@sequoia-leaf/land";
+import { type Region, roadsOf, WATER } from "@sequoia-leaf/land";
 
 import { Abroad, groundOf } from "../src/figure/abroad.ts";
 import { answering } from "../src/figure/asking.ts";
+import { DRIVE } from "../src/figure/feel.ts";
 import { type Lines, regionLines } from "../src/figure/lines.ts";
 import { CountrySolid } from "../src/figure/solid.ts";
 import { type OnWay, TRAP_ROOM } from "../src/figure/trap-way.ts";
@@ -90,6 +93,103 @@ export interface Rider {
   readonly bumps: number;
   /** How hard it slowed in its last frames, coming to stand at its end, in pixels a second each second. */
   readonly stop: number;
+  /**
+   * Frames it was off every lane and road once it had come onto those of its way (its way by lanes and
+   * roads, `placeWay`: within `ON_WAY` of its line, on their ground), but near its end; the longest such
+   * run, in seconds; and how long it took to come onto them, in seconds (from off them, or from a lane or
+   * road its way does not take).
+   */
+  readonly offRoad: number;
+  readonly offLongest: number;
+  readonly toRoad: number;
+  /** How often the count of its way left (`Trap.wayLeft`, the bar's) went up by more than `RISE` with no way joined on. */
+  readonly rises: number;
+}
+
+/** A bend of a drive's way, and the fastest a trap may pass it (`allowedFor`). */
+interface Bend {
+  readonly at: Place;
+  readonly allowed: number;
+}
+
+/** Within this of its end, a drive may leave the lanes and roads for its place; and how far beyond a line's breadth it is off it (a corner rounded on its arc goes a little past). */
+const NEAR_END = 8 * 16;
+const OFF_ROAD = 16;
+/** Within this of its way's line (`placeWay`), in pixels, a lane or road is its way's: three tiles, a road's breadth and the wander of its edge. */
+const ON_WAY = 48;
+/** How much the count of its way left may go up at once, in pixels, for a step's flicker: a tile. */
+const RISE = 16;
+
+/** How far a place is from a way's line (points), in pixels. */
+function fromWay(way: readonly Place[], p: Place): number {
+  let near = Number.POSITIVE_INFINITY;
+  for (let k = 1; k < way.length; k++) {
+    const [a, b] = [way[k - 1], way[k]];
+    if (a === undefined || b === undefined) continue;
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / Math.max(1e-9, dx * dx + dy * dy)));
+    near = Math.min(near, Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t)));
+  }
+  return near;
+}
+
+/** How far a place is from the ground of a lane, road or square (`roadsOf`, the land as it is laid): 0 on it, `OFF_ROAD` and more where none is within that. */
+function beyondRoads(paved: (x: number, y: number) => boolean, p: Place): number {
+  if (paved(p.x, p.y)) return 0;
+  const near = [-OFF_ROAD, 0, OFF_ROAD].some((dx) => [-OFF_ROAD, 0, OFF_ROAD].some((dy) => paved(p.x + dx, p.y + dy)));
+  return near ? OFF_ROAD : OFF_ROAD + 1;
+}
+
+/** The length a bend of a way is judged over either side of it, the step its line is sampled at, and how far off its line through a bend a trap may be, in pixels. */
+const [BEND_OVER, BEND_STEP, BEND_TOLERANCE] = [96, 24, 8];
+
+/**
+ * The fastest a trap takes an arc of radius `r` staying within `BEND_TOLERANCE` of it over the bend's
+ * length (both sides of it): its own tightest arc at a pace is `DRIVE.turn` radians a second, and never
+ * tighter than `DRIVE.circle`; the arc it cannot make is missed by the difference of the two sagittas.
+ * Any pace where even its circle stays within that.
+ */
+function allowedFor(r: number): number {
+  const slack = (BEND_TOLERANCE * 8) / (2 * BEND_OVER) ** 2;
+  return 1 / r - 1 / DRIVE.circle <= slack ? Number.POSITIVE_INFINITY : DRIVE.turn / (1 / r - slack);
+}
+
+/**
+ * The bends of a way of points (pixels), each with the fastest a trap may pass it, worked out here from
+ * the way's own line, not the trap's: its line sampled every `BEND_STEP` pixels, the turn from the
+ * `BEND_OVER` pixels before each sample to the `BEND_OVER` after taken as an arc of that length, at the
+ * pace a trap keeps within a few pixels of it (`allowedFor`); of each run of samples that bend, the slowest. A line that steps
+ * from tile to tile is not a run of sharp corners: the steps cancel over the length.
+ */
+export function bendsOf(points: readonly Place[]): Bend[] {
+  const samples: Place[] = [];
+  for (let i = 0; i + 1 < points.length; i++) {
+    const [a, b] = [points[i], points[i + 1]];
+    if (a === undefined || b === undefined) continue;
+    const n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / BEND_STEP));
+    for (let k = 0; k < n; k++) samples.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
+  }
+  const span = BEND_OVER / BEND_STEP;
+  const dir = (i: number): number => {
+    const [a, b] = [samples[i], samples[i + span]];
+    return a === undefined || b === undefined ? Number.NaN : Math.atan2(b.y - a.y, b.x - a.x);
+  };
+  const out: Bend[] = [];
+  let run: Bend | null = null;
+  for (let i = span; i + span < samples.length; i++) {
+    const t = dir(i) - dir(i - span);
+    const turn = Math.abs(Math.atan2(Math.sin(t), Math.cos(t)));
+    const allowed = turn < 0.05 ? Number.POSITIVE_INFINITY : allowedFor(BEND_OVER / turn);
+    const at = samples[i];
+    if (Number.isFinite(allowed) && at !== undefined) {
+      if (run === null || allowed < run.allowed) run = { at, allowed };
+    } else if (run !== null) {
+      out.push(run);
+      run = null;
+    }
+  }
+  if (run !== null) out.push(run);
+  return out;
 }
 
 /** Pixels a second under which it is standing or creeping, its way across the ground not judged. */
@@ -136,8 +236,9 @@ const long = (points: readonly { readonly x: number; readonly y: number }[]): nu
 /** A batch of drives over a region, every part of it there as it is read; each told to `say` as it ends. */
 export function randomDrives(region: Region, batch: Batch, say: (d: Drove) => void = () => {}): Drove[] {
   const real = Object.getOwnPropertyDescriptor(performance, "now");
-  const [starve, jumps] = [batch.starve ?? 0, batch.jumps ?? 0];
-  const own = starve > 0 || jumps > 0;
+  const [starve, jumps, delay] = [batch.starve ?? 0, batch.jumps ?? 0, batch.delay ?? 0];
+  // A clock of its own wherever the frames' shares or the answers' lateness are what is tried: the same on any machine.
+  const own = starve > 0 || jumps > 0 || delay > 0;
   if (own) Object.defineProperty(performance, "now", { value: batchClock(starve, jumps), configurable: true });
   answering.after = Math.round((batch.delay ?? 0) * 60);
   try {
@@ -156,6 +257,8 @@ class Batcher {
   readonly #solid: CountrySolid;
   /** The region's roads and lanes, laid out once for the batch: what ground a place is on (`groundOf`). */
   readonly #lines: Lines;
+  /** Where the land is laid as a lane, a road or a square (`roadsOf`). */
+  readonly #paved: (x: number, y: number) => boolean;
   readonly #capital: { x: number; y: number };
   #state: number;
 
@@ -164,6 +267,7 @@ class Batcher {
     this.#region = region;
     this.#solid = new CountrySolid(region);
     this.#lines = regionLines(region);
+    this.#paved = roadsOf(region);
     const towns = region.layout.towns;
     const capital = towns.find((t) => t.kind === "metropolis") ?? towns[0];
     if (capital === undefined) throw new Error("No towns");
@@ -281,15 +385,19 @@ class Batcher {
     ];
     // Half as long again as its way by the lanes and roads (`placeWay`) at a lane's pace, and three minutes more.
     const way = placeWay(this.#region.layout, { x: from.x / 16, y: from.y / 16 }, { x: to.x / 16, y: to.y / 16 });
-    const length = way === null ? 0 : long([...way.out, ...way.roads, ...(way.in ?? [])]);
+    const tiles = way === null ? [] : [...way.out, ...way.roads, ...(way.in ?? [])];
+    const length = long(tiles);
     const most = 60 * (180 + (1.5 * Math.max(length, far(from, to)) * 16) / 448);
     let [still, waited, driven] = [0, 0, 0];
-    const watch = new Watch();
+    const watch = new Watch(
+      to,
+      tiles.map((p) => ({ x: p.x * 16 + 8, y: p.y * 16 + 8 })),
+    );
     for (k = 0; driven < most && k < 4 * most; k++) {
       me.step(1 / 60);
       const t = me.trap;
       if (t === null) break;
-      watch.frame(t);
+      watch.frame(t, beyondRoads(this.#paved, t));
       // Standing with nothing to do for a second (not setting off, no way being driven): it is done.
       still = t.speed === 0 && !t.settingOff && t.bound === null ? still + 1 : 0;
       if (still > 60) break;
@@ -316,57 +424,147 @@ class Batcher {
 
 /** A drive watched frame by frame as its rider sees it (`Rider`), from the moment it first moves. */
 class Watch {
-  #seen = { off: 0, against: 0, stood: 0, turns: 0, waits: 0, longest: 0, fast: 0, brake: 0, bumps: 0, stop: 0 };
+  #seen = {
+    off: 0,
+    against: 0,
+    stood: 0,
+    turns: 0,
+    waits: 0,
+    longest: 0,
+    fast: 0,
+    brake: 0,
+    bumps: 0,
+    stop: 0,
+    offRoad: 0,
+    offLongest: 0,
+    toRoad: 0,
+    rises: 0,
+  };
+  /** The count of its way left at the last frame, and the length of its course's line then (a way joined on, longer). */
+  #left: { readonly at: number; readonly points: number } | null = null;
   /** Its last slowing from going to a creep: braking on its way once it goes on, else its coming to stand at its end. */
   #drop = 0;
-  #turning = false;
+  #sinceTurning = Number.POSITIVE_INFINITY;
   #knocks: number | null = null;
   #was: { x: number; y: number; speed: number } | null = null;
   #moved = false;
   #waiting = 0;
+  /** Frames since it set off, whether it has come onto a lane or road, and the run of frames it has been off them since. */
+  #frames = 0;
+  #onRoads = false;
+  #offRun = 0;
+  /** The bend it comes to next (`bends`), and how near it has come to it, at what speed. */
+  #bend = 0;
+  #nearest = { far: Number.POSITIVE_INFINITY, speed: 0 };
+  readonly #to: Place;
+  /** Its way by lanes and roads (`placeWay`), the page's pixels: its lanes and roads are those within `ON_WAY` of it. */
+  readonly #way: readonly Place[];
+  /** The bends of its course's line, worked out here (`bendsOf`), and the line they were worked out from, as it was. */
+  #bends: readonly Bend[] = [];
+  #line: { readonly of: readonly Place[] | null; readonly length: number; readonly first: Place | undefined } = {
+    of: null,
+    length: 0,
+    first: undefined,
+  };
+
+  constructor(to: Place = { x: 0, y: 0 }, way: readonly Place[] = []) {
+    [this.#to, this.#way] = [to, way];
+  }
 
   get seen(): Rider {
     return { ...this.#seen, stop: this.#drop };
   }
 
-  frame(t: {
-    x: number;
-    y: number;
-    speed: number;
-    waiting: boolean;
-    turningRound: boolean;
-    knocks: number;
-    onWay: OnWay | null;
-  }): void {
+  frame(
+    t: {
+      x: number;
+      y: number;
+      speed: number;
+      waiting: boolean;
+      turningRound: boolean;
+      turning: boolean;
+      knocks: number;
+      onWay: OnWay | null;
+      wayLeft: number | null;
+    },
+    beyond: number,
+  ): void {
     const was = this.#was ?? t;
     this.#was = { x: t.x, y: t.y, speed: t.speed };
     const s = this.#seen;
     const way = t.onWay;
-    this.#moved ||= t.speed > 0 && way !== null;
-    if (way === null || !this.#moved) return;
-    s.off = Math.max(s.off, way.off);
-    const going = Math.atan2(t.y - was.y, t.x - was.x);
-    const off = Math.abs(Math.atan2(Math.sin(going - way.runs), Math.cos(going - way.runs)));
-    if (t.turningRound && !this.#turning) s.turns++;
-    this.#turning = t.turningRound;
-    // Against its way: moving the other way along it, not pulling up to turn round where it stands.
-    if (t.speed > MOVING && off > (2 * Math.PI) / 3 && !t.turningRound) s.against++;
-    if (Number.isFinite(way.allowed)) s.fast = Math.max(s.fast, t.speed - way.allowed);
-    // From a creep, a stop in a frame is standing, not a jolt.
-    const slowed = was.speed > 3 * MOVING ? (was.speed - t.speed) * 60 : 0;
+    // Knocks from the first frame, setting off too.
     const knocked = this.#knocks !== null && t.knocks > this.#knocks;
     if (knocked) s.bumps += t.knocks - (this.#knocks ?? 0);
+    this.#knocks = t.knocks;
+    this.#moved ||= t.speed > 0 && way !== null;
+    if (!this.#moved) return;
+    this.#frames++;
+    // Its braking, and its stop at its end: every frame once it has moved, the one it arrives in too.
+    const slowed = was.speed > 3 * MOVING ? (was.speed - t.speed) * 60 : 0;
     if (!knocked && was.speed > 3 * MOVING && t.speed <= MOVING)
       [s.brake, this.#drop] = [Math.max(s.brake, this.#drop), slowed];
     else if (!knocked) s.brake = Math.max(s.brake, slowed);
     if (t.speed > MOVING) [s.brake, this.#drop] = [Math.max(s.brake, this.#drop), 0];
-    this.#knocks = t.knocks;
+    this.#road(t, beyond);
+    this.#rise(t.wayLeft, way?.line.length ?? 0, t.waiting);
+    if (way !== null) this.#lineOf(way.line);
+    this.#bendPassed(t);
+    if (way === null) return;
+    s.off = Math.max(s.off, way.off);
+    const going = Math.atan2(t.y - was.y, t.x - was.x);
+    const off = Math.abs(Math.atan2(Math.sin(going - way.runs), Math.cos(going - way.runs)));
+    // A turn round where it stands: once, however often its latch lets go and takes hold again within half a second.
+    if (t.turningRound && this.#sinceTurning > 30) s.turns++;
+    this.#sinceTurning = t.turningRound ? 0 : this.#sinceTurning + 1;
+    // Against its way: moving the other way along it, not turning where it stands.
+    if (t.speed > MOVING && off > (2 * Math.PI) / 3 && !t.turning) s.against++;
     // Standing: waiting for its way on (the bar says so), or a fault.
-    if (t.speed > 0 || t.turningRound) this.#waiting = 0;
+    if (t.speed > 0 || t.turning) this.#waiting = 0;
     else if (t.waiting) {
       if (this.#waiting++ === 0) s.waits++;
       s.longest = Math.max(s.longest, this.#waiting / 60);
     } else s.stood++;
+  }
+
+  /** The count of its way left going up, its course's line no longer (no way joined on), not waiting for one. */
+  #rise(left: number | null, points: number, waiting: boolean): void {
+    const was = this.#left;
+    if (left !== null && was !== null && points === was.points && !waiting && left > was.at + RISE) this.#seen.rises++;
+    this.#left = left === null ? null : { at: left, points };
+  }
+
+  /** On its way's lanes and roads, or off every lane and road once it had come onto those (not near its end). */
+  #road(t: Place, beyond: number): void {
+    const s = this.#seen;
+    if (!this.#onRoads && beyond <= 0 && (this.#way.length === 0 || fromWay(this.#way, t) <= ON_WAY))
+      [this.#onRoads, s.toRoad] = [true, this.#frames / 60];
+    const off = this.#onRoads && beyond > OFF_ROAD && Math.hypot(t.x - this.#to.x, t.y - this.#to.y) > NEAR_END;
+    this.#offRun = off ? this.#offRun + 1 : 0;
+    if (off) [s.offRoad, s.offLongest] = [s.offRoad + 1, Math.max(s.offLongest, this.#offRun / 60)];
+  }
+
+  /** Its course's bends, worked out again whenever its line changes (a way joined on, or planned again). */
+  #lineOf(line: readonly Place[]): void {
+    const was = this.#line;
+    if (was.of === line && was.length === line.length && was.first === line[0]) return;
+    this.#line = { of: line, length: line.length, first: line[0] };
+    [this.#bends, this.#bend, this.#nearest] = [bendsOf(line), 0, { far: Number.POSITIVE_INFINITY, speed: 0 }];
+  }
+
+  /** Each bend of its way as it passes it: its speed at its nearest against the bend's own pace; one it never comes near is passed for the next. */
+  #bendPassed(t: { x: number; y: number; speed: number }): void {
+    for (;;) {
+      const [b, next] = [this.#bends[this.#bend], this.#bends[this.#bend + 1]];
+      if (b === undefined) return;
+      const d = Math.hypot(t.x - b.at.x, t.y - b.at.y);
+      if (d < this.#nearest.far) this.#nearest = { far: d, speed: t.speed };
+      const past = this.#nearest.far < 64 && d > this.#nearest.far + 8;
+      const skipped = next !== undefined && Math.hypot(t.x - next.at.x, t.y - next.at.y) < d && this.#nearest.far >= 64;
+      if (!past && !skipped) return;
+      if (past) this.#seen.fast = Math.max(this.#seen.fast, this.#nearest.speed - b.allowed);
+      [this.#bend, this.#nearest] = [this.#bend + 1, { far: Number.POSITIVE_INFINITY, speed: 0 }];
+    }
   }
 }
 
@@ -376,7 +574,7 @@ export function droveWords(d: Drove, starved: boolean): string {
   const wait = starved ? ` (${d.waited} s waiting)` : "";
   const words = d.words === null ? "" : ` ("${d.words}")`;
   const r = d.rider;
-  const saw = `off ${Math.round(r.off)} px, against ${r.against}, stood ${r.stood}, turns ${r.turns}, waits ${r.waits} (${r.longest.toFixed(1)} s), fast ${Math.round(r.fast)}, brake ${Math.round(r.brake)}, stop ${Math.round(r.stop)}, bumps ${r.bumps}`;
+  const saw = `off road ${r.offRoad} (${r.offLongest.toFixed(1)} s), to road ${r.toRoad.toFixed(1)} s, off course ${Math.round(r.off)} px, against ${r.against}, stood ${r.stood}, turns ${r.turns}, waits ${r.waits} (${r.longest.toFixed(1)} s), fast ${Math.round(r.fast)}, brake ${Math.round(r.brake)}, stop ${Math.round(r.stop)}, bumps ${r.bumps}, rises ${r.rises}`;
   return `${String(d.n).padStart(3)} ${d.start.padEnd(5)} ${tileAt(d.from)} → ${d.end.padEnd(6)} ${tileAt(d.to)} ${String(Math.round(far(d.from, d.to))).padStart(6)} tiles: ${d.ended}${how} in ${d.seconds} s${wait}${words}; ${saw}`;
 }
 
@@ -396,5 +594,9 @@ export function ridersSaw(ended: readonly Drove[]): Rider {
     brake: most((r) => r.brake),
     bumps: sum((r) => r.bumps),
     stop: most((r) => r.stop),
+    offRoad: sum((r) => r.offRoad),
+    offLongest: most((r) => r.offLongest),
+    toRoad: most((r) => r.toRoad),
+    rises: sum((r) => r.rises),
   };
 }

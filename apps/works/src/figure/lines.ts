@@ -9,7 +9,7 @@
  * a cell is asked about, and found again once more of the plan has come (a town's part brings its
  * lanes). A test may give lines of its own (`linesOf`).
  */
-import { LANE_EDGE, LANE_HALF, type Region, ROAD_EDGE, ROAD_HALF } from "@sequoia-leaf/land";
+import { LANE_EDGE, LANE_HALF, type Region, ROAD_EDGE, ROAD_HALF, withoutNeedles } from "@sequoia-leaf/land";
 
 import { fromCountry, toCountry } from "../origin.ts";
 
@@ -91,29 +91,6 @@ export function along(n: Near, ahead: number, sign: 1 | -1): { x: number; y: num
   return { x: at.x + n.ux * sign * rest, y: at.y + n.uy * sign * rest };
 }
 
-/** A turn sharper than this (radians) at a point of a line is a spike: the line doubles back on itself there. */
-const SPIKE = (2 * Math.PI) / 3;
-
-/**
- * A line as it is driven along: the plan's points without its spikes. A road's line as the plan has it
- * doubles back on itself here and there (a stretch out and the next straight back, the road laid over
- * both as one patch of ground); a trap led along it would turn round there, so the point of each spike
- * is passed over, again until none is left.
- */
-export function unspiked<P extends { readonly x: number; readonly y: number }>(points: readonly P[]): P[] {
-  const out = [...points];
-  for (let k = 1; k + 1 < out.length;) {
-    const [a, b, c] = [out[k - 1], out[k], out[k + 1]];
-    if (a === undefined || b === undefined || c === undefined) break;
-    const turn = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(b.y - a.y, b.x - a.x);
-    if (Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) > SPIKE) {
-      out.splice(k, 1);
-      k = Math.max(1, k - 1);
-    } else k++;
-  }
-  return out;
-}
-
 /** The region's roads and lanes, kept by the cells of the country their stretches cross, in the page's pixels: laid out again when more of the plan has come, or the page's places move. */
 export function regionLines(region: Region): Lines {
   const kept: { towns: number; at: { x: number; y: number }; cells: Map<number, Line[]> } = {
@@ -149,7 +126,7 @@ function laidOut(region: Region): Map<number, Line[]> {
     const line: Line = {
       id,
       kind,
-      points: unspiked(pts).map((p) => fromCountry(p.x * PX + PX / 2, p.y * PX + PX / 2)),
+      points: withoutNeedles(pts).map((p) => fromCountry(p.x * PX + PX / 2, p.y * PX + PX / 2)),
       half,
     };
     const keys = new Set<number>();

@@ -17,6 +17,8 @@ export interface Sent {
   path: string;
   body: unknown;
   keepalive: boolean;
+  /** Its headers, each by its name in lower case. */
+  headers: Record<string, string>;
 }
 
 /** What a route answers: a status and JSON, a whole Response, or nothing at all (no network). */
@@ -117,7 +119,8 @@ export function standin(
       await Promise.resolve();
       const method = (init.method ?? "GET").toUpperCase();
       const body: unknown = typeof init.body === "string" ? JSON.parse(init.body) : null;
-      const s: Sent = { method, path, body, keepalive: init.keepalive === true };
+      const headers = Object.fromEntries(new Headers(init.headers).entries());
+      const s: Sent = { method, path, body, keepalive: init.keepalive === true, headers };
       sent.push(s);
       const route = routes[`${method} ${path.split("?")[0] ?? path}`];
       const reply =

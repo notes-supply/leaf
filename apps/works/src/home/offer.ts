@@ -34,16 +34,22 @@ export const AGAIN_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The chooser the page made, if a home is offered, and the home just taken: a review page reads them
- * (`review/home-handles.ts`); and whether the card offering a home is due or up (`card`).
+ * (`review/home-handles.ts`); whether the card offering a home is due or up (`card`); and whether the
+ * card saying the home just taken is yours is up (`told`).
  */
-export const offering: { chooser: Chooser | null; took: Took | null; card: boolean } = {
+export const offering: { chooser: Chooser | null; took: Took | null; card: boolean; told: boolean } = {
   chooser: null,
   took: null,
   card: false,
+  told: false,
 };
 
-/** Whether a home is being asked of the player: its card due or up, or the chooser shown. One thing at a time: the lessons wait meanwhile (`main.ts`). */
-export const homeAsked = (): boolean => offering.card || offering.chooser?.open === true;
+/**
+ * Whether a home is being asked of the player, or told them: the card offering one due or up, the
+ * chooser shown, or the card saying the home just taken is yours up. One thing at a time: the lessons
+ * wait meanwhile (`main.ts`), so lesson 1's tip never stands under that card.
+ */
+export const homeAsked = (): boolean => offering.card || offering.told || offering.chooser?.open === true;
 
 /** Where a home just taken is kept for the page that opens next, in this tab only. */
 const TOOK = "works.home.took";
@@ -65,7 +71,7 @@ const tookWords = (fresh: boolean): string =>
   fresh ? "Your new yard stands there now." : "Your yard stands there now, with everything in it.";
 
 /** The card over the yard that opened in the home just taken: its name, and one button. */
-function tookCard(took: Took, done: () => void, fresh = false): HTMLElement {
+function tookCard(took: Took, done: () => void, fresh: boolean): HTMLElement {
   return el(
     "div",
     "k-panel home-card",
@@ -82,16 +88,19 @@ function tookCard(took: Took, done: () => void, fresh = false): HTMLElement {
 }
 
 /**
- * A home taken where you stand (`here.ts`), the page a yard on it now: says so in the card the chooser's
- * way in says it with, its button taking you to your yard (`to`); `fresh`, a yard started there.
+ * A home just taken: says so in a card, the same whether the chooser took it or it was taken where you
+ * stand (`here.ts`), up until its button is pressed (`offering.told`); then `to`, which takes you to your
+ * yard where the page is not on it yet. `fresh`, a yard started there.
  */
 export function tellTook(took: Took, to: () => void, fresh: boolean): void {
   offering.took = took;
+  offering.told = true;
   const shown: HTMLElement = tookCard(
     took,
     () => {
       sfx.close();
       shown.remove();
+      offering.told = false;
       to();
     },
     fresh,
@@ -107,13 +116,7 @@ function sayTook(): void {
   keepText(TOOK, null, "tab");
   const took = readTook(kept);
   if (took === null || S.home.land.id !== took.leaf) return;
-  offering.took = took;
-  const shown: HTMLElement = tookCard(took, () => {
-    sfx.close();
-    shown.remove();
-  });
-  document.body.append(shown);
-  sfx.open();
+  tellTook(took, () => {}, false);
 }
 
 /** What decides whether a home is offered. */

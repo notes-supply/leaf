@@ -15,6 +15,7 @@ import { FACTORY } from "@sequoia-leaf/factory";
 import { Context, Effect, Exit, Layer, Scope } from "effect";
 
 import { type Catchups, catchupsOf, CatchupWorkers } from "../src/play/catchup.ts";
+import type { SliceAsked, Sliced } from "../src/play/tending.ts";
 
 /** How many workers in a row may fail the warming catch-up (each given up, and another started) before it is given up. */
 const TRIES = 6;
@@ -47,14 +48,17 @@ export async function warmCatchups(): Promise<{ readonly catchups: Catchups; rea
     awards: [],
     room: 0,
     records: {},
+    id: 0,
+    ms: 60_000,
   };
   for (let tries = 1; ; tries++) {
     // oxlint-disable-next-line no-await-in-loop -- a worker given up, the next one started, in turn
     const tended = await Effect.runPromiseExit(
-      catchups.tend(
-        asked,
-        () => ({ tend: true, seq: 0 }),
-        () => undefined,
+      Effect.scoped(
+        Effect.flatMap(
+          catchups.turn(0, () => ({ waiting: false, begun: false, left: 0, seq: 0 })),
+          (turn) => turn.slice(asked),
+        ),
       ),
     );
     if (Exit.isSuccess(tended)) return { catchups, close };
@@ -65,3 +69,16 @@ export async function warmCatchups(): Promise<{ readonly catchups: Catchups; rea
     }
   }
 }
+
+/**
+ * The catch-up workers `real`, each slice of theirs run through `watch`: given what was asked and the
+ * slice itself (run on the worker the turn holds), for a test to count, time, hold or fail it.
+ */
+export const slicesWatched = (
+  real: Catchups,
+  watch: (asked: SliceAsked, slice: Effect.Effect<Sliced, unknown>) => Effect.Effect<Sliced, unknown>,
+): Catchups => ({
+  ...real,
+  turn: (id, weigh) =>
+    Effect.map(real.turn(id, weigh), (turn) => ({ ...turn, slice: (asked) => watch(asked, turn.slice(asked)) })),
+});

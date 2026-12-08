@@ -157,7 +157,7 @@ function backInOn(
   const { me, frame } = onScreen(screen);
   for (let k = 0; k < 60; k++) frame();
   me.ground = "road";
-  me.pace = 832;
+  me.pace = DRIVE.road;
   for (let k = 0; k < 240; k++) frame();
   if (letGo) pan(-300, -200);
   const left = backIn.view;
@@ -202,7 +202,7 @@ describe("the view coming back in from the driving rung", () => {
     const { me, frame } = onScreen(SCREENS[0] ?? { w: 3840, h: 2160, dpr: 1 });
     for (let k = 0; k < 60; k++) frame();
     me.ground = "road";
-    me.pace = 832;
+    me.pace = DRIVE.road;
     for (let k = 0; k < 240; k++) frame();
     me.ground = "lane";
     me.pace = 0;
@@ -214,7 +214,7 @@ describe("the view coming back in from the driving rung", () => {
     expect(waiting).toBe(5);
     // Back on the road before the wait is over: once the road is held a breath, the frame asks nothing.
     me.ground = "road";
-    me.pace = 832;
+    me.pace = DRIVE.road;
     let frames = 0;
     for (; frames < 120 && backInAsked() !== null; frames++) frame();
     expect(backInAsked()).toBeNull();

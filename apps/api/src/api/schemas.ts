@@ -360,6 +360,21 @@ export const PlayShown = Schema.Struct({
 });
 
 /**
+ * A state still catching up on Leaf (`catching.ts`), for a page to ask again in a couple of seconds
+ * (`Retry-After`): how far along it is, in milliseconds of the state's own time since the catch-up
+ * began (`done` of `of`), and how many catch-ups go before its own first slice (`ahead`, none once
+ * it has begun).
+ */
+export const CatchingUp = HttpApiSchema.WithHeaders(
+  Schema.Struct({
+    code: Schema.Literal("catching_up"),
+    message: Schema.String,
+    catchingUp: Schema.Struct({ done: Schema.Number, of: Schema.Number, ahead: Schema.Int }),
+  }),
+  { "retry-after": Schema.String },
+).pipe(HttpApiSchema.status(202));
+
+/**
  * Commands for a game, done in order, from the player the page believes it is (`player`), by the
  * rules the page plays by (`rules`, the version Leaf's answers carry), on what the page plays on
  * (`on`, as Leaf's last answer read to it said). Each has an `id` the page made, unique among its

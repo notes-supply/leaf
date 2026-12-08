@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import type { Solid } from "@sequoia-leaf/factory";
+import { type Solid, unsound } from "@sequoia-leaf/factory";
 import { IN_THE_WAY } from "@sequoia-leaf/land";
 
 import { STRIDE } from "./feel.ts";
@@ -107,6 +107,26 @@ describe("walking by the new model", () => {
       expect(Number.isInteger(w.x) && Number.isInteger(w.y)).toBe(true);
       expect([w.drawX, w.drawY]).toEqual([w.x, w.y]);
     }
+  });
+
+  test("let go sliding along a wall, it stops on a whole pixel its feet stand on, never set aside, and a way asked then is walked", () => {
+    // Feet reach 3 pixels either side: against this wall they stand up to x = 100.96, not on the whole pixel 101.
+    const wall: Solid = { version: () => 0, at: (x) => (x >= 103.97 ? IN_THE_WAY : null) };
+    const put = { aside: 0 };
+    const w = new Walker(96, 100, { ...NONE, aside: () => void put.aside++ });
+    const seen = { unsound: 0 };
+    // Down and to the right into the wall, sliding down it, let go after 0.4 s.
+    hold(w, wall, [1, 1], 0, 0.4, frames(60, 0.4));
+    const after = frames(60, 0.6);
+    for (const dt of after) {
+      w.steer(0, 0, dt);
+      w.step(dt, wall);
+      if (unsound(wall, w.x, w.y) !== null) seen.unsound++;
+    }
+    expect([seen.unsound, put.aside, Number.isInteger(w.x) && Number.isInteger(w.y)]).toEqual([0, 0, true]);
+    expect(w.goTo(wall, 40, w.y)).toBe(true);
+    hold(w, wall, [0, 0], 0, 0, frames(60, 1));
+    expect(w.x).toBeLessThan(80);
   });
 
   test("a tapped way through a gap in a wall is walked at the pace from start to end, never stopping, easing only into its last half tile", () => {

@@ -5,10 +5,11 @@
 import { describe, expect, test } from "bun:test";
 
 import { scope } from "@sequoia-leaf/kit/scope.ts";
+import { aPage } from "@sequoia-leaf/kit/standin.ts";
 
 import { worksPage } from "../square-press.ts";
 import { moveMap } from "./gestures.ts";
-import { AGAIN_MS, cardDue, chooseAsked, homeAsked, offered, offering } from "./offer.ts";
+import { AGAIN_MS, cardDue, chooseAsked, homeAsked, offered, offering, tellTook } from "./offer.ts";
 
 /** A canvas at (10, 20) on the screen that hears pointers and holds them. */
 class Canvas extends EventTarget {
@@ -114,5 +115,19 @@ describe("when a home is offered", () => {
     expect(homeAsked()).toBe(true);
     offering.card = false;
     expect(homeAsked()).toBe(false);
+  });
+
+  test("while the card saying the home just taken is yours is up, the lessons wait: lesson 1's tip is not under it", () => {
+    const page = aPage();
+    const to: string[] = [];
+    tellTook({ number: 12, name: "Ash Lea", shown: null, leaf: "land-1" }, () => to.push("yard"), false);
+    expect(page.body.querySelector("home-card")?.querySelector("k-title")?.textContent).toBe("Ash Lea is your home");
+    expect(homeAsked()).toBe(true);
+    // "To my yard": the card goes, and the lessons go on.
+    page.body.querySelector("home-card")?.querySelector("button")?.dispatchEvent(new Event("click"));
+    expect(page.body.querySelector("home-card")).toBeNull();
+    expect(to).toEqual(["yard"]);
+    expect(homeAsked()).toBe(false);
+    page.done();
   });
 });

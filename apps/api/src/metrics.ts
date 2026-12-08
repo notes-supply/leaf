@@ -110,6 +110,18 @@ export const playJobSeconds = seriesOf(
   }),
 );
 
+/**
+ * Each slice of a catch-up on the workers (`catching.ts`): the wait for its turn, and its own run, by
+ * game and the kind of job it is for. A catch-up is one job in `leaf_play_job_seconds`, its slices'
+ * runs summed in `simulation` and the waits before and between them in `queue`; here each slice is one.
+ */
+export const playSliceSeconds = seriesOf(
+  Metric.histogram("leaf_play_slice_seconds", {
+    description: "Time each slice of a catch-up on the workers spent waiting its turn, and running",
+    boundaries: [0.0001, 0.00025, 0.0005, ...SECONDS],
+  }),
+);
+
 const playOverdue = seriesOf(
   Metric.gauge("leaf_play_overdue_seconds", {
     description: "How long the state due a tend longest has been due, by game; 0 when none is",

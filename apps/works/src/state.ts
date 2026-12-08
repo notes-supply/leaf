@@ -347,6 +347,24 @@ export const standsOn = (aim: Tile): Tile => (S.hand.is === "tunnel" ? S.hand.fr
 export const tileNudge = (): Nudge | null => (S.nudge?.part === undefined ? S.nudge : null);
 
 /**
+ * Words pointing at a thing of the page, in its pixels: in a bubble over it, its tail on `x` at `y`; where
+ * there is no room over it, under it, from `under`. A lesson's over its tile, and the square's signpost's
+ * for a member with no home (`square-press.ts`).
+ */
+export interface Tip {
+  readonly text: string;
+  readonly x: number;
+  readonly y: number;
+  readonly under: number;
+}
+
+/** The lesson being said over a tile of the yard, as words pointing at it. */
+export function tileTip(): Tip | null {
+  const n = tileNudge();
+  return n === null ? null : { text: n.text, x: n.x * TILE + 8, y: n.y * TILE - 6, under: n.y * TILE + 28 };
+}
+
+/**
  * The grade a kind of piece is built at when it is in hand: the one chosen for it, no higher than
  * the yard may build; the first for a kind never chosen, and 1 too for a kind with no grade.
  */

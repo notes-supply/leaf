@@ -10,8 +10,12 @@ import { describe, expect, test } from "bun:test";
 import { blocked, type Place, type Solid, unsound } from "@sequoia-leaf/factory";
 import { IN_THE_WAY } from "@sequoia-leaf/land";
 
+import { ALL_LAND, answering, type Search, sliceBegins } from "./asking.ts";
+import { Course } from "./course.ts";
 import { DRIVE } from "./feel.ts";
 import { HALVES, type Line, linesOf } from "./lines.ts";
+import { CUT } from "./trap-rail.ts";
+import { type Found, trapWayTo } from "./trap-way.ts";
 import { NEAREST, STUCK, Trap } from "./trap.ts";
 
 const OPEN: Solid = { version: () => 0, at: () => null };
@@ -39,6 +43,15 @@ function winding(long: number): Line {
   }
   return road(points);
 }
+
+/** A way to a place found as a trap's is, over open ground, from wherever it is asked from. */
+const found =
+  (to: Place) =>
+  (from: Place): Search<Found | null> =>
+    (function* (): Search<Found | null> {
+      const plan = yield* trapWayTo(OPEN, ALL_LAND, from, [to], 20_000);
+      return plan === null ? null : { plan, stops: [to] };
+    })();
 
 /** How far a place is from a line's nearest stretch. */
 const fromLine = (line: Line, p: Place): number =>
@@ -369,17 +382,20 @@ describe("the trap driven by itself", () => {
     ]);
     const t = new Trap(40, 100, 0, lines);
     t.driveAlong(OPEN, stops, 20_000);
+    // A right angle rounded on the arc within 12 pixels of the junction (`CUT`): a radius of 29, beginning 29 pixels
+    // before it, taken at 4 radians a second.
+    const radius = CUT / (1 / Math.cos(Math.PI / 4) - 1);
+    const allowed = DRIVE.turn * radius;
     const seen = { top: 0, entering: -1, east: 0 };
     drive(t, OPEN, [], frames(60, 14), (tr) => {
       seen.top = Math.max(seen.top, tr.speed);
-      // Its pace as it comes into the turn: the first frame within a bend's length (96 pixels) of the junction.
-      if (seen.entering < 0 && Math.hypot(tr.x - junction.x, tr.y - junction.y) < 96) seen.entering = tr.speed;
+      // Its pace as it comes into the turn: the first frame on the arc, within its radius of the junction.
+      if (seen.entering < 0 && Math.hypot(tr.x - junction.x, tr.y - junction.y) < radius) seen.entering = tr.speed;
       seen.east = Math.max(seen.east, tr.x - junction.x);
     });
-    // A right angle judged over two of `bendPace`'s lengths of 96 pixels: a radius of 61, taken at 4 radians a second.
-    const allowed = DRIVE.turn * (96 / (Math.PI / 2));
     expect(seen.top).toBeGreaterThan(DRIVE.road * 0.97);
-    expect(seen.entering).toBeLessThan(allowed * 1.1);
+    // The first frame within its radius may lie a frame's going short of where the arc begins: braking at its brake, a little faster.
+    expect(seen.entering).toBeLessThan(Math.sqrt(allowed * allowed + 2 * DRIVE.brake * 3));
     // It turns at the junction, never runs on past it.
     expect(seen.east).toBeLessThan(24);
     expect([Math.round(t.x), Math.round(t.y)]).toEqual([junction.x, 100 - 384 * 4]);
@@ -413,6 +429,119 @@ describe("the trap driven by itself", () => {
     expect(Math.hypot(t.x - end.x, t.y - end.y)).toBeLessThan(1);
     // Standing only once it is there (the frames before it set off, none).
     expect(seen.stood).toBe(0);
+  });
+
+  test("its count of its way left never goes up for the leg of its way beside it: where it has come along its way only goes on", () => {
+    // East 400 pixels, and back west eight pixels south of it: a lane's end and back, or two lanes side by side.
+    const course = new Course({ x: 0, y: 100 }, [
+      { x: 400, y: 100 },
+      { x: 400, y: 108 },
+      { x: 0, y: 108 },
+    ]);
+    const lefts: number[] = [];
+    // Along it, and back along the leg beside, a little to the out leg's side of its own (5 of 8 pixels off).
+    for (let x = 0; x <= 400; x += 8) lefts.push(course.left({ x, y: 100 }));
+    for (let x = 400; x >= 40; x -= 8) lefts.push(course.left({ x, y: 103 }));
+    const ups = lefts.filter((l, k) => k > 0 && l > (lefts[k - 1] ?? l) + 1);
+    expect(ups).toEqual([]);
+  });
+
+  test("its way on asked for three seconds of a road's pace ahead, an answer a second and a half late never makes it slow or stand on a long road", () => {
+    // 30,000 pixels of straight road, planned in pieces (`PLAN_MOST`), each answer held a second and a half once found
+    // (`answering`): of the three seconds, its braking distance takes half a second, the search its frames.
+    const stops = Array.from({ length: 78 }, (_, k) => ({ x: 40 + 384 * (k + 1), y: 100 }));
+    const end = stops.at(-1) ?? { x: 0, y: 0 };
+    const t = new Trap(
+      40,
+      100,
+      0,
+      linesOf([
+        road([
+          { x: 0, y: 100 },
+          { x: end.x + 400, y: 100 },
+        ]),
+      ]),
+    );
+    answering.after = 90;
+    try {
+      expect(t.driveAlong(OPEN, stops, 20_000)?.cut).toBe(true);
+      const seen = { up: false, slowest: Number.POSITIVE_INFINITY, stood: 0 };
+      drive(t, OPEN, [], frames(60, 40), (tr) => {
+        // Each frame's share of the searches begins, as the page's does (`Abroad.step`): a frame counted toward the hold.
+        sliceBegins();
+        seen.up ||= tr.speed > DRIVE.road * 0.95;
+        // Up to its pace, until it brakes for its end (its braking distance, and a little).
+        if (seen.up && end.x - tr.x > 800) seen.slowest = Math.min(seen.slowest, tr.speed);
+        if (tr.speed === 0 && Math.hypot(tr.x - end.x, tr.y - end.y) > 1) seen.stood++;
+      });
+      expect(seen.slowest).toBeGreaterThan(DRIVE.road * 0.95);
+      expect(seen.stood).toBe(0);
+      expect(Math.hypot(t.x - end.x, t.y - end.y)).toBeLessThan(1);
+    } finally {
+      // The frame's share as a test has it again: never spent.
+      [answering.after] = [0, sliceBegins(Number.POSITIVE_INFINITY)];
+    }
+  });
+
+  test("sent elsewhere at a road's pace, it drives on to where it can stand, turns round once for a place behind, and goes there", () => {
+    const lines = linesOf([
+      road([
+        { x: 0, y: 100 },
+        { x: 12_000, y: 100 },
+      ]),
+    ]);
+    const t = new Trap(4000, 100, 0, lines);
+    t.driveAlong(OPEN, [{ x: 11_000, y: 100 }], 20_000);
+    drive(
+      t,
+      OPEN,
+      [],
+      frames(60, 3),
+      () => {},
+      () => true,
+    );
+    expect(t.speed).toBeGreaterThan(DRIVE.road * 0.95);
+    const back = { x: 2000, y: 100 };
+    t.redirect(OPEN, found(back), 20_000, back, () => {});
+    // A turn round, however often its latch lets go and takes hold again within half a second.
+    const seen = { turns: 0, since: Number.POSITIVE_INFINITY };
+    drive(t, OPEN, [], frames(60, 12), (tr) => {
+      if (tr.turningRound && seen.since > 30) seen.turns++;
+      seen.since = tr.turningRound ? 0 : seen.since + 1;
+    });
+    expect(seen.turns).toBe(1);
+    expect(Math.hypot(t.x - back.x, t.y - back.y)).toBeLessThan(2);
+  });
+
+  test("sent further on its way at a road's pace, it never slows for it", () => {
+    const lines = linesOf([
+      road([
+        { x: 0, y: 100 },
+        { x: 20_000, y: 100 },
+      ]),
+    ]);
+    const t = new Trap(40, 100, 0, lines);
+    t.driveAlong(OPEN, [{ x: 9000, y: 100 }], 20_000);
+    drive(
+      t,
+      OPEN,
+      [],
+      frames(60, 3),
+      () => {},
+      () => true,
+    );
+    const on = { x: 18_000, y: 100 };
+    t.redirect(OPEN, found(on), 20_000, on, () => {});
+    let least = Number.POSITIVE_INFINITY;
+    drive(
+      t,
+      OPEN,
+      [],
+      frames(60, 4),
+      (tr) => void (least = Math.min(least, tr.speed)),
+      () => true,
+    );
+    expect(least).toBeGreaterThan(DRIVE.road * 0.95);
   });
 
   test("stopped on a way that doubles back, it plans again on from the stops still ahead, never back through one it passed", () => {

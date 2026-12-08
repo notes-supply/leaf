@@ -57,11 +57,12 @@ async function homes(l: Leaf): Promise<void> {
 
 describe("a site's still", () => {
   it("is what a visit reads of the yard at the same revision, and asking for it neither catches the yard up nor writes it", async () => {
-    // Everything asked of the play service: an open, a batch, a visit or Leaf's own tend, each of which catches a yard up.
+    // Everything asked of the play service: an open or a read, a batch, a visit or Leaf's own tend, each of which catches a yard up.
     const asked: string[] = [];
     const l = leafWith(true, ":memory:", undefined, {
       playing: (real) => ({
         open: (...a) => (asked.push("open"), real.open(...a)),
+        read: (...a) => (asked.push("read"), real.read(...a)),
         send: (...a) => (asked.push("send"), real.send(...a)),
         visit: (...a) => (asked.push("visit"), real.visit(...a)),
         tend: (...a) => (asked.push("tend"), real.tend(...a)),

@@ -13,9 +13,10 @@ import { outside } from "@sequoia-leaf/kit/net.ts";
 import { countryside } from "./countryside.ts";
 import { out } from "./figure/out.ts";
 import { type Box, squareThingAt, squareThingBox } from "./figure/square.ts";
+import { wayOf } from "./home/land.ts";
 import { otherHomeTowns } from "./home/panel.ts";
 import { homesWords, showSignpost, type Signpost, yourHomeWords } from "./home/signpost.ts";
-import { S, toPage } from "./state.ts";
+import { S, type Tip, toPage } from "./state.ts";
 import { offering } from "./ui/abroad.ts";
 import { beyondYard } from "./ui/rungs.ts";
 import { wander } from "./wander.ts";
@@ -71,6 +72,32 @@ function signpostSays(): Signpost {
   };
 }
 
+/** What points a member with no home at the signpost, over it: the words of a lesson's tip. */
+export const SIGNPOST_TIP = "Where the free sites are: press this signpost.";
+/** The same, over you while the signpost is out of view: which way it is (`wayOf`). */
+export const signpostAway = (way: string): string => `The signpost to the ${way} says where the free sites are.`;
+/** Whether the signpost has been pressed on this page: then its tip has done its work. */
+const tipped = { pressed: false };
+
+/**
+ * The tip pointing a member with no home at the signpost, drawn as a lesson's over a tile (`words.ts`): on
+ * foot, until they first press it on this page. Over the signpost while it is in view (`seen`, a point of
+ * the page); out of view, over you, saying which way it is, so it points from the moment you come out of
+ * the town's gate. Null otherwise.
+ */
+export function signpostTip(seen: (x: number, y: number) => boolean): Tip | null {
+  const c = countryside();
+  const feet = out()?.abroad;
+  if (!wander.yardless || tipped.pressed || c === null || feet === undefined || feet.phase === "riding") return null;
+  const b = squareThingBox(c.region.region, "signpost");
+  if (b === null) return null;
+  const post = { x: b.x + b.w / 2, y: b.y + b.h };
+  if (seen(post.x, post.y)) return { text: SIGNPOST_TIP, x: post.x, y: b.y - 2, under: post.y + 4 };
+  const you = feet.place;
+  const way = wayOf(post.x - you.x, post.y - you.y);
+  return { text: signpostAway(way), x: you.x, y: you.y - FIGURE.up - 2, under: you.y + 4 };
+}
+
 /** A press on the square's Works or signpost (`at`, the page's places): acts on it, and gives whether it was on one. */
 export function pressedSquare(at: Place): boolean {
   const c = countryside();
@@ -79,6 +106,9 @@ export function pressedSquare(at: Place): boolean {
   const thing = squareThingAt(region, at);
   const post = thing === "signpost" ? squareThingBox(region, thing) : null;
   if (thing === "works") intoTheWorks();
-  else if (post !== null) showSignpost(signpostSays, clearOf(post));
+  else if (post !== null) {
+    tipped.pressed = true;
+    showSignpost(signpostSays, clearOf(post));
+  }
   return thing !== null;
 }
