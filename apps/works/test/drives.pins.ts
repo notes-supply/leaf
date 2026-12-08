@@ -77,7 +77,7 @@ describe("the pony trap's random drives", () => {
     held(randomDrives(REGION, { drives: DRIVES, seed: SEED, delay: 0.5 }));
   });
 
-  // The plan's own lines double back on themselves in places (a 24-tile spike), which the trap drives over (`unspiked`,
+  // The plan's own lines double back on themselves in places (a 24-tile spike), which the trap drives over (`withoutNeedles`,
   // `route.ts`): what is held here is that the ways meet and part where they really do, with no point twice running.
   test("the way by lanes and roads between sites never takes a point twice running", () => {
     const plan = REGION.layout;

@@ -12,11 +12,10 @@ import { placeWay } from "@sequoia-leaf/country";
  * none here: the trap first finds the nearest it can reach (`abroad.ts`).
  */
 import { freed, type Place, type Solid } from "@sequoia-leaf/factory";
-import type { Region } from "@sequoia-leaf/land";
+import { type Region, withoutNeedles } from "@sequoia-leaf/land";
 
 import { fromCountry, toCountry } from "../origin.ts";
 import { ALL_LAND, drain, type LandAsk, landAt, type Search, settled, spent } from "./asking.ts";
-import { unspiked } from "./lines.ts";
 
 /**
  * The most squares one search in the country looks at: a way round anything within about ten tiles
@@ -132,9 +131,9 @@ export function* roadStopsTo(
   if (way === null) return null;
   const stops: Place[] = [];
   let last = from;
-  // Over the plan's spikes, as its road lines are followed (`unspiked`): a line that doubles back on itself is
+  // Over the plan's spikes, as its road lines are followed (`withoutNeedles`): a line that doubles back on itself is
   // not driven out to its tip and back. Joined at the foot of where you are on the way's line, and on from there.
-  const line = unspiked([...way.out, ...way.roads, ...(way.in ?? [])]).map((t) =>
+  const line = withoutNeedles([...way.out, ...way.roads, ...(way.in ?? [])]).map((t) =>
     fromCountry(t.x * PX + PX / 2, t.y * PX + PX / 2),
   );
   for (const p of fromFoot(line, from)) {
