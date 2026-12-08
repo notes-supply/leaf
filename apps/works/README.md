@@ -534,7 +534,13 @@ plan (`openCountry`). Any other yard opens alone. Open:
   marks, `figure/claims.ts`), holds the trap (its state on its button) and Home (near your gate it
   walks you there; further, it calls the trap and drives you there by the roads), and lists the four
   people nearest you, each a press to look at them. A sign at each claimed gate in view says whose yard
-  it is. Left out in the country, the page opens just outside your own gate (`works.abroad.v1`).
+  it is. Left out in the country, the page opens just outside your own gate (`works.abroad.v1`). From
+  the Site rung out, where the yard's own interface steps back (`body.far`), the bar shows inside your
+  fence too, so the trap is called from every rung (`barShows`); inside your own fence it has no Home,
+  which would take you nowhere (`homeHere`). Near in, inside the fence, the yard's own Pony trap button
+  says in the bar's words what a press does now (`trapWords`: "Trap to the gate", "Send the trap
+  away"), is off while the trap is busy, and a press that sends the trap away says "The trap goes." on
+  the yard's line, as the V key's does.
 
 ## Choosing a home
 

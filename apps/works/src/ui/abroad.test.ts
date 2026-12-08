@@ -12,15 +12,17 @@ import { addOutpost, create, NONE, type Place, type Solid, type Yard } from "@se
 import { testCountry } from "../../test/country.ts";
 import type { Claim } from "../figure/claims.ts";
 import { gateOf } from "../figure/gate.ts";
-import { HOME_WALK, lettingGo, Out } from "../figure/out.ts";
+import { HOME_WALK, lettingGo, Out, SENT_AWAY } from "../figure/out.ts";
 import { CountrySolid } from "../figure/solid.ts";
 import { townGate } from "../figure/square.ts";
 import { fromCountry } from "../origin.ts";
 import { drivingOn } from "../places.ts";
-import { S } from "../state.ts";
+import { S, toolHooks } from "../state.ts";
 import { noYard } from "../wander.ts";
 import {
+  barShows,
   callWords,
+  homeHere,
   homeName,
   homeWords,
   landHere,
@@ -223,6 +225,35 @@ describe("the country's interface", () => {
     });
     run(me, () => me.abroad.phase === "riding");
     expect(me.solids.inside(me.place)).toBe(false);
+  });
+
+  test("waiting at your gate, the trap's button sends it away, and pressed, the yard's line says it goes", () => {
+    const y = yard();
+    const me = new Out(testCountry(), OPEN, () => y, doorOf(y));
+    // Called to your gate from inside the fence, then pressed again before you are up.
+    expect(me.call()).toBe("gate");
+    run(me, () => me.abroad.phase === "waiting");
+    expect(trapWords(me).button).toBe("Send the trap away");
+    const said: string[] = [];
+    const was = toolHooks.said;
+    toolHooks.said = (words) => void said.push(words);
+    try {
+      expect(me.call()).toBe(true);
+    } finally {
+      toolHooks.said = was;
+    }
+    // Gone, the button calls it to the gate again: you are still inside your fence.
+    expect([said, trapWords(me).button]).toEqual([[SENT_AWAY], "Trap to the gate"]);
+  });
+
+  test("the bar shows out of your fence, and from the Site rung out inside it too, where it alone calls the trap; Home only where it goes anywhere", () => {
+    const y = yard();
+    const me = new Out(testCountry(), OPEN, () => y, doorOf(y));
+    // Inside your own fence: no bar near in, the bar far out, and no Home on it (you are home).
+    expect([barShows(me, false), barShows(me, true), homeHere(me)]).toEqual([false, true, false]);
+    me.put(me.solids.outside());
+    me.step(1 / 60);
+    expect([barShows(me, false), barShows(me, true), homeHere(me)]).toEqual([true, true, true]);
   });
 
   test("inside a neighbour's fence far from home, Home and the trap's button say the trap waits at their gate and then drives you", () => {
