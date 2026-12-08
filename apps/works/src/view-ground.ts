@@ -80,3 +80,9 @@ export function viewGround(ground: Ground | null): Ground | null {
   // Out at the driving rung, held there; until then, the ground takes it out on a road.
   return drivenRoad.atRung ? "road" : ground;
 }
+
+/** Whether a drive of yours is on: the trap driving itself to a place, not stopped short. You watch it: the page does not rest under it while its window is yours (`main.ts`, `Loop.watch`). */
+export function selfDriving(): boolean {
+  const trap = out()?.abroad.trap ?? null;
+  return trap !== null && trap.goingTo !== null && trap.why === null;
+}

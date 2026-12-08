@@ -5,7 +5,9 @@
  * when they play Minecraft beside it, or nobody has touched it for two minutes) a frame comes
  * `REST_FPS` times a second: the game still moves, at a share of the work, and leaves the computer
  * to what the member is doing. A press, a key, the wheel, the pointer or the window coming back
- * wakes it at once. While the page is hidden the browser draws no frames at all.
+ * wakes it at once. A game may say the member watches something of their own going on it (`watch`:
+ * the Works' drive they set off): with the window theirs they are at the page, touched or not; with
+ * another program's, the rest is as it always is. While the page is hidden the browser draws no frames at all.
  */
 
 import { pauseFrameWatch, watchFrame } from "./frame-report.ts";
@@ -79,10 +81,13 @@ export interface Attention {
   readonly touched: number;
   /** Whether the page's window is theirs. */
   readonly focused: boolean;
+  /** Whether they watch something of their own going on the page, as the game says (`Loop.watch`). */
+  readonly watching?: boolean;
 }
 
-/** Whether the member is at the page at `now`. */
-export const isAt = (now: number, a: Attention): boolean => now - a.touched < (a.focused ? IDLE_MS : HOVER_MS);
+/** Whether the member is at the page at `now`: touched lately, or watching what they set going in a window that is theirs. */
+export const isAt = (now: number, a: Attention): boolean =>
+  (a.focused && a.watching === true) || now - a.touched < (a.focused ? IDLE_MS : HOVER_MS);
 
 /** What a loop hears and reads: the page's window and clock, unless a test gives its own. */
 export interface Watched {
@@ -93,6 +98,9 @@ export interface Watched {
 
 const page = (): Watched => ({ target: window, focused: () => document.hasFocus(), now: () => performance.now() });
 
+/** Nothing of the member's own going on the page to watch: until a game says (`Loop.watch`). */
+const unwatched = (): boolean => false;
+
 /** What the member does that says they are at the page; and the window coming back, heard on the window alone. */
 const TOUCHES = ["pointerdown", "pointermove", "keydown", "wheel"] as const;
 
@@ -101,6 +109,8 @@ export interface Loop {
   wake(): void;
   /** Asks for no more frames until it is woken. A touch does not wake a loop that was stopped. */
   stop(): void;
+  /** What says the member watches something of their own going on the page, asked each frame (`isAt`). */
+  watch(watching: () => boolean): void;
 }
 
 /**
@@ -118,6 +128,7 @@ export function paced(
   let on = false;
   let resting = false;
   let next: Release | null = null;
+  let watching = unwatched;
 
   function drawNext(): void {
     next?.();
@@ -126,7 +137,7 @@ export function paced(
   }
   function ask(): void {
     const t = at.now();
-    resting = !isAt(t, { touched, focused: at.focused() });
+    resting = !isAt(t, { touched, focused: at.focused(), watching: watching() });
     if (!resting) next = sc.frame(run);
     else next = sc.after(Math.max(0, 1000 / REST_FPS - (t - last) - EARLY_MS), () => (next = sc.frame(run)));
   }
@@ -160,6 +171,9 @@ export function paced(
       on = false;
       next?.();
       next = null;
+    },
+    watch(w) {
+      watching = w;
     },
   };
 }
