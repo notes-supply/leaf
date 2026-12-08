@@ -209,6 +209,32 @@ describe("one take at a time", () => {
   });
 });
 
+describe("a take done", () => {
+  beforeEach(onPage);
+
+  test("with its card up: the card goes, and what opened it shows the site again, now yours; with its card put away, only the feed says so", async () => {
+    const l = heldLeaf();
+    const o = new OutpostOffer(l.leaf);
+    const shownAgain: number[] = [];
+    o.open(A, A.townNumber, () => void shownAgain.push(A.site));
+    l.choices.shift()?.give(chosen(1));
+    await settle();
+    pressTake();
+    l.takes.shift()?.give(taken(91));
+    await Bun.sleep(5);
+    expect([o.phase, shownAgain, lastFed()]).toEqual(["none", [91], "An outpost in Broadfield is yours."]);
+    // Put away while it was being taken: nothing is opened over what you went on to.
+    o.open(B, B.townNumber, () => void shownAgain.push(B.site));
+    l.choices.shift()?.give(chosen(1));
+    await settle();
+    pressTake();
+    o.close();
+    l.takes.shift()?.give(taken(92));
+    await Bun.sleep(5);
+    expect([o.phase, shownAgain]).toEqual(["none", [91]]);
+  });
+});
+
 describe("every ask belongs to its card", () => {
   beforeEach(onPage);
 

@@ -492,7 +492,9 @@ plan (`openCountry`). Any other yard opens alone. Open:
   one table, `MOVES`): while one waits, any other card says so and offers nothing. A card put away during
   it says so in the feed, and the answer is said where it can be seen, under its card's button or in the
   feed. Every ask of Leaf has a number of its own, and the card takes only its newest ask's answer; a newer ask, or the card put away, lets the older ask's retry go. The map's
-  builder opens the same offer from the Town rung (`offerOutpost`). The house is its own picture, a lodge (`art/house.ts`), drawn in the depot's place with no order board, and a claimed site's sign stands clear of it (`figure/sign-clear.ts`). Its house's card says first what giving it up loses (not the Coins it cost, nor
+  builder opens the same offer from the Town rung (`offerOutpost`); taken with its card up, the place's
+  card comes back on the site where it stood, saying what is true now ("Your outpost", with Drive
+  there), as a purchase is answered where it was made (`Opened.taken`, `backAsYours`). The house is its own picture, a lodge (`art/house.ts`), drawn in the depot's place with no order board, and a claimed site's sign stands clear of it (`figure/sign-clear.ts`). Its house's card says first what giving it up loses (not the Coins it cost, nor
   its plots, and Undo forgets), then "Give up this outpost", pressed twice: the rules' own refusal while
   anything but the house stands on it, else Leaf's call, its refusal in its words (`giveUpHere`).
 - **Send to… and a dock's route** (`sends/`, `kinds/route-card.ts`). A loading dock's card offers

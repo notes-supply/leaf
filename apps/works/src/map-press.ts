@@ -25,6 +25,7 @@ import { followPlace, keepClearOf, placeHooks, placeShown, showPlace, stepPlace 
 
 // As a card's drive sets off, the view takes hold of you again, wherever the card had moved it.
 placeHooks.setOff = () => holdView(false);
+placeHooks.now = (place) => countryFar.now?.placeNow(place) ?? place;
 
 /** Room kept round you by a place's card, in CSS pixels. */
 const ROOM = 8;

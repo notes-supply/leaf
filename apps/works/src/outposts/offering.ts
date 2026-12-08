@@ -3,6 +3,8 @@
  * offers' machine (`offers/machine.ts`) on a site, Leaf's word on its town (`choices`), and a take at
  * the price its card showed, which Leaf refuses once it has moved (a price shown is a price asked).
  * Its button says "Taking it..." while its take waits; another site's card says a site is being taken.
+ * Taken with its card up, what opened it shows the site again, now yours (`Opened.taken`: the map's card,
+ * "Your outpost", with Drive there).
  * Any take's answer, and an outpost given up (`anew`), leave the card up holding no choices until its
  * town is asked again: a take moves the price.
  */
@@ -17,10 +19,11 @@ export { OFFER_MOVES as MOVES, type Phase };
 /** What is known of a site when its offer opens. */
 export type SiteFacts = Pick<OutpostShown, "site" | "town" | "lines">;
 
-/** A site's offer opened: what is known of it, and its town's number. */
+/** A site's offer opened: what is known of it, its town's number, and what follows its take done with its card up (`taken`: the map's card of the site, back, now yours). */
 interface Opened {
   readonly facts: SiteFacts;
   readonly town: number;
+  readonly taken: (() => void) | null;
 }
 
 /** What a take that was not taken came to, in Leaf's words. */
@@ -38,7 +41,11 @@ const outpostKind = (leaf: Outposts): OfferKind<Opened, OutpostChoices, number, 
   underWay: (s) => `A site in ${s.facts.town} is being taken. Leaf's answer will be said here.`,
   done: (s) => `An outpost in ${s.facts.town} is yours.`,
   notDone: (s, words) => `A site in ${s.facts.town} was not taken. ${words}`,
-  after: again,
+  // Taken with its card up: once Leaf's yard is read again, what opened the offer shows the site, now yours.
+  after: async (s, here) => {
+    await again();
+    if (here) s?.taken?.();
+  },
 });
 
 /** What an outpost site's card shows, from the machine's: its site, its town's number, Leaf's choices, and the take under way. */
@@ -79,9 +86,12 @@ export class OutpostOffer {
     return s === null ? null : outpostShown(s);
   }
 
-  /** Opens a site's offer: what is known of it now (`facts`, of the town numbered `town`), and Leaf asked about its town. */
-  open(facts: SiteFacts, town: number): void {
-    this.#offer.open({ facts, town });
+  /**
+   * Opens a site's offer: what is known of it now (`facts`, of the town numbered `town`), and Leaf asked
+   * about its town; `taken`, what follows its take done with its card up (the map's card of the site).
+   */
+  open(facts: SiteFacts, town: number, taken: (() => void) | null = null): void {
+    this.#offer.open({ facts, town, taken });
   }
 
   /** Puts the card away; a take under way goes on, and its answer is said in the feed. */
