@@ -257,7 +257,7 @@ function ask(tx: number, ty: number, pageX: number, pageY: number): void {
   if (pressedCart(p) || pressedSign(p) || pressedMap(p, pageX, pageY)) return;
   // What is there is asked about (`press.ts`); ground is walked to, on a yard on its site anywhere you can stand.
   // Beyond the yard's rungs the page is a map: no piece's card (with its Remove), only the walk.
-  const asked = beyondYard() ? null : askedAt(S.world, tx, ty, p, pressingNow());
+  const asked = beyondYard() ? null : askedAt(S.world, tx, ty, p, pressingNow(), outOfGate());
   if (beyondYard() && !you()) return;
   if (you() && asked === null) {
     closeCard();
