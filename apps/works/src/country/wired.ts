@@ -21,7 +21,7 @@ import { neighbourDrawn } from "../neighbours.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
 import { button, yardIcon } from "../ui/parts.ts";
-import { inWorld, place, SIGNPOSTS_FROM, YARDS_FROM } from "../view/camera.ts";
+import { inWorld, place, signsAt, YARDS_FROM } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import {
   type Claim,
@@ -350,7 +350,7 @@ export async function openWorldUi(w: World, rebound: () => void): Promise<void> 
   joined.behind = () => on.view === "map" || on.claims.mine !== null;
   joined.over = over;
   joined.top = top;
-  joined.labels = (world) => labelsOf(world, on.claims, on.picked, TILE * S.view.z, SIGNPOSTS_FROM);
+  joined.labels = (world) => labelsOf(world, on.claims, on.picked, TILE * S.view.z, signsAt(S.view.z));
   joined.sign = (s) => ({ text: signOf(s, on.claims), held: on.claims.claims.some((c) => c.site === s.id) });
   joined.clear = () => on.ui?.clear() ?? [];
   const root = el("div", "c-root");
@@ -384,10 +384,11 @@ export async function openWorldUi(w: World, rebound: () => void): Promise<void> 
   on.mapButton = map;
   on.said = keptText(SAID_KEY) === "said";
   // For a review page: where a world point is on the page, after looking at it (only while the world is open).
-  Reflect.set(globalThis, "worksCountryAt", (x: number, y: number): { x: number; y: number } => {
+  Reflect.set(globalThis, "worksCountryAt", (x: number, y: number): { x: number; y: number; scale: number } => {
     lookAt(x, y, true);
     const cam = worldCamera();
-    return { x: (x - cam.x) * cam.scale + innerWidth / 2, y: (y - cam.y) * cam.scale + innerHeight / 2 };
+    const at = { x: (x - cam.x) * cam.scale + innerWidth / 2, y: (y - cam.y) * cam.scale + innerHeight / 2 };
+    return { ...at, scale: TILE * S.view.z };
   });
   rebound();
   await refresh();

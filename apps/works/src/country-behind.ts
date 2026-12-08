@@ -15,7 +15,8 @@ import { TILE } from "./art/belts.ts";
 import { gatePost, gateSign, signSize } from "./art/gate-sign.ts";
 import { gate } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
-import { framing, inWorld, place, SIGNPOSTS_FROM } from "./view/camera.ts";
+import { hasRoom, type Label } from "./country/card.ts";
+import { framing, inWorld, place, signsAt } from "./view/camera.ts";
 import { CountryView } from "./view/country.ts";
 
 const KEY = "works.country.v1";
@@ -34,7 +35,7 @@ export const joined: {
   /** Drawn last of the frame, over the yard and the names (the trap). */
   top: (p: Painter, corner: Pt) => void;
   /** The names to draw, best first; and what of the page they keep clear of (the status line, the card, the key). */
-  labels: (world: World) => readonly { readonly text: string; readonly x: number; readonly y: number }[];
+  labels: (world: World) => readonly Label[];
   clear: () => readonly DOMRect[];
   /** What a site's signpost says, and whether somebody holds it (its gate is drawn over the yard). */
   sign: (site: Site) => { readonly text: string; readonly held: boolean };
@@ -147,7 +148,7 @@ const pictures: { arch: Sprite | null; post: Sprite | null } = { arch: null, pos
  */
 function signposts(corner: Pt, z: number, view: { readonly w: number; readonly h: number }, lay: Lay): void {
   const world = shown.world;
-  if (!world || TILE * z < SIGNPOSTS_FROM) return;
+  if (!world || !signsAt(z)) return;
   const words = Math.max(1, Math.round((window.devicePixelRatio || 1) * 1.5));
   // The frame's pixels to a yard's: one close in, the zoom out at the plan's steps.
   const fk = framing.k;
@@ -198,6 +199,7 @@ function names(p: Painter, corner: Pt): void {
     const px = ((l.x - place.x) * TILE - corner.x) * framing.k - s.ax * k;
     const py = ((l.y - place.y) * TILE - corner.y) * framing.k - s.ay * k;
     if (px + w <= 0 || py + h <= 0 || px >= W || py >= H || !free(px, py, w, h)) continue;
+    if (l.room !== undefined && !hasRoom(w, l.room, TILE * framing.k)) continue;
     taken.push([px, py, w, h]);
     p.stretch(s.c, px, py, w, h);
   }
