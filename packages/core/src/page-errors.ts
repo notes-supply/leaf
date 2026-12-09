@@ -43,6 +43,14 @@ export interface PageError {
   readonly stack: string;
 }
 
+/** A page's word that no free home fits its member's yard (the world's first-home card): counted, never logged. */
+export interface NowhereReport {
+  readonly kind: "nowhere";
+  readonly page: Page;
+  readonly version: string;
+  readonly browser: Browser;
+}
+
 export const SLOW_BUCKETS = [50, 100, 250, 500, 1000] as const;
 export type SlowBucket = (typeof SLOW_BUCKETS)[number];
 export const FRAME_OBSERVERS = ["long-animation-frame", "longtask"] as const;

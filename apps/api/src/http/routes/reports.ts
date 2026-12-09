@@ -16,6 +16,7 @@ import {
   pageFramesDropped,
   pageSlowFrames,
   pageWatchedSeconds,
+  worldNowhere,
 } from "../../metrics.ts";
 import { cookieOf } from "../sign-in.ts";
 import { sessionCookies } from "./middleware.ts";
@@ -89,6 +90,7 @@ export const GameReportsHandlers = HttpApiBuilder.group(LeafApi, "gameReports", 
         const player = who?.status === "ok" ? who.identity.playerId : (Option.getOrNull(signedIn)?.playerId ?? null);
         if (!limit.players.take(player ?? "", now, [1])) return yield* drop(payload.kind, "player");
         if (payload.kind === "slow") return yield* logFrames(payload, player);
+        if (payload.kind === "nowhere") return yield* Metric.update(worldNowhere({ page: payload.page }), 1);
         yield* Metric.update(pageErrors({ page: payload.page, kind: payload.kind }), 1);
         yield* logError(payload, player);
       }),

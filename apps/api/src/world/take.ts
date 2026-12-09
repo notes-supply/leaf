@@ -56,6 +56,7 @@ export const homes = Effect.gen(function* () {
           is === "held" ? Effect.void : Effect.fail(new Unheld(UNHELD[is])),
         ),
       );
+      yield* claims.recount;
       switch (placed.status) {
         case "placed":
           return { is: "held", site } satisfies Taken;

@@ -633,3 +633,14 @@ export function asPage(path: string, body: unknown): unknown {
     return body;
   return { rules: GAMES[id].rules, ...body };
 }
+
+/** A sample's value in Prometheus' text (`metricsText`): the first series named `name` with each of `labels`. */
+export function sample(text: string, name: string, labels: Readonly<Record<string, string>> = {}): number | undefined {
+  for (const line of text.split("\n")) {
+    const found = /^([a-zA-Z_:][\w:]*)(?:\{(.*)\})? (\S+)$/.exec(line);
+    if (found?.[1] !== name) continue;
+    const has = new Map([...(found[2] ?? "").matchAll(/(\w+)="((?:[^"\\]|\\.)*)"/g)].map((l) => [l[1], l[2]]));
+    if (Object.entries(labels).every(([key, value]) => has.get(key) === value)) return Number(found[3]);
+  }
+  return undefined;
+}
