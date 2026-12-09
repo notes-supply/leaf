@@ -71,10 +71,36 @@ export const duskAt = (P: number): number => Math.min(1, Math.max(0, Math.log2(P
 const pool = (g: Painter, src: HTMLCanvasElement, x: number, y: number, r: number, a: number): void =>
   g.stretch(src, x - r, y - r, r * 2, r * 2, a);
 
+/** A yard's light made once (`lightMask`): its layer, its pixels (`w` by `h`), and where it is laid on the picture, `dw` by `dh`. */
+export interface LightLaid {
+  readonly layer: Layer;
+  readonly w: number;
+  readonly h: number;
+  readonly x: number;
+  readonly y: number;
+  readonly dw: number;
+  readonly dh: number;
+}
+
+/** How small a yard's light is made, against its picture: soft pools want few pixels. */
+export const MASK_SCALE = 0.25;
+
 /**
- * Dusk over the picture (`W` by `H`), on `dusk`, with the first `n` of `lights` cut out of it, then
- * their warm glow. A fire flickers with the time `t` (seconds) by where it is (`shift` is the
- * picture's corner across, so a fire keeps its flicker as the view moves).
+ * A yard held still, its light made once (`lights`, from its land's corner, its land `w` by `h`): each pool on
+ * `layer` as the dusk is cut by it, a quarter as fine. Laid each frame as one picture (`lamplight`'s `laid`), not
+ * a pool at a time.
+ */
+export function lightMask(g: Painter, layer: Layer, w: number, h: number, lights: readonly Light[]): void {
+  layer.begin(Math.ceil(w * MASK_SCALE), Math.ceil(h * MASK_SCALE), undefined, MASK_SCALE);
+  g.blend("over");
+  for (const l of lights) pool(g, l.reach ? REACHED() : HOLE(), l.x, l.y, l.r, clamp(l.power * 0.9, 0, 1));
+  layer.end();
+}
+
+/**
+ * Dusk over the picture (`W` by `H`), on `dusk`, with the first `n` of `lights` cut out of it, and the light of
+ * each yard held still (`laid`, made once), then their warm glow. A fire flickers with the time `t` (seconds)
+ * by where it is (`shift` is the picture's corner across, so a fire keeps its flicker as the view moves).
  */
 export function lamplight(
   g: Painter,
@@ -85,6 +111,7 @@ export function lamplight(
   n: number,
   t: number,
   shift: number,
+  laid: readonly LightLaid[] = [],
 ): void {
   dusk.begin(W, H, DUSK);
   g.blend("cut");
@@ -95,6 +122,7 @@ export function lamplight(
     const a = clamp(l.power * (l.reach ? 0.9 : 0.93 + 0.07 * Math.sin((l.at ?? t) * 6 + l.x + shift)), 0, 1);
     pool(g, l.reach ? REACHED() : HOLE(), l.x, l.y, l.r, a);
   }
+  for (const m of laid) g.stretchFrom(m.layer, 0, 0, m.w, m.h, m.x, m.y, m.dw, m.dh);
   g.blend("over");
   dusk.end();
   g.from(dusk, 0, 0, W, H, 0, 0);

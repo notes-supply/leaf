@@ -230,7 +230,7 @@ export class Painter {
   }
 
   stretchFrom(
-    src: Sheet,
+    src: Sheet | Layer,
     sx: number,
     sy: number,
     w: number,
@@ -240,7 +240,7 @@ export class Painter {
     dw: number,
     dh: number,
   ): void {
-    const current = this.#sheets.get(src);
+    const current = "put" in src ? this.#sheets.get(src) : this.#layers.get(src);
     if (current) this.#brush.stretchFrom(current, sx, sy, w, h, x, y, dw, dh);
   }
 }
