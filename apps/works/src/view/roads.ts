@@ -1,0 +1,290 @@
+/**
+ * The country's ways close in, drawn from the centre lines the graph publishes (`world.edges`), not from their road
+ * tiles: each piece of a way (a straight, or an arc cut into short ones) a quad about it, its fragments half the way's
+ * width either side of the line at art-pixel precision, the edge a pixel or two in by noise along it. Laid into the
+ * kept tiles after the ground, which draws a road tile as the ground it was laid over (`ROAD_UNDER`), and before the
+ * woods and stands, in two passes so that where ways meet their edges join: every way's rim, then every surface over
+ * the rims. Where ways meet a round of the widest fills the corner. A road has two ruts and a worn crown, a lane a
+ * worn middle, a spur is bare earth and narrower; over water a way is a bridge of planks across it between rails. The
+ * ride across a square is not drawn. Its pixels are marked in their alpha (`MARK`) for the fade below 16 a tile.
+ */
+import { type EdgeKind, SIZE, WIDTH, type World } from "@sequoia-leaf/world";
+
+import type { Camera } from "./camera.ts";
+import { GROUND_ART } from "./yard-ground.ts";
+
+/** Each kind of way's style as the shader numbers it (a square's way is not drawn). */
+const STYLE: Readonly<Record<EdgeKind, number>> = { spur: 0, lane: 1, road: 2, square: -1 };
+/** Half of each style's width as drawn, in tiles: a road's and a lane's as painted (`WIDTH`), a spur's narrower. */
+const HALF = [0.75, WIDTH.lane / 2, WIDTH.road / 2] as const;
+/** The longest stretch of an arc drawn as one piece, in tiles, so its quad stays close about it. */
+const ARC_PIECE = 8;
+/** What a way's pixel leaves in the alpha of a kept tile: a road's, a bridge's (the ground's own is 1). */
+export const MARK = { road: 0.5, bridge: 0.25 } as const;
+
+/**
+ * The pieces as instances, eight numbers each: where (a straight's ends; an arc's middle and radius; a round's middle
+ * and radius) and what (0 straight, 1 arc, 2 round; its style; an arc's angles). The rounds first, where two ways or
+ * more meet, then the ways narrowest first, so that a road crosses over the end of a lane.
+ */
+export function roadPieces(world: World): Float32Array {
+  const out: number[] = [];
+  const widest = new Map<number, number>();
+  const meeting = new Map<number, number>();
+  const ways = world.edges.filter((e) => STYLE[e.kind] >= 0);
+  for (const e of ways)
+    for (const n of [e.a, e.b]) {
+      meeting.set(n, (meeting.get(n) ?? 0) + 1);
+      widest.set(n, Math.max(widest.get(n) ?? 0, STYLE[e.kind]));
+    }
+  for (const [n, count] of meeting) {
+    const at = world.nodes[n];
+    const style = widest.get(n) ?? 0;
+    if (count > 1 && at !== undefined) out.push(at.x, at.y, HALF[style] ?? 1, 0, 2, style, 0, 0);
+  }
+  for (const style of [0, 1, 2])
+    for (const e of ways) {
+      if (STYLE[e.kind] !== style) continue;
+      for (const p of e.pieces) {
+        if ("line" in p) {
+          out.push(...p.line, 0, style, 0, 0);
+          continue;
+        }
+        const [cx, cy, r, a0, a1] = p.arc;
+        const n = Math.max(1, Math.ceil((r * Math.abs(a1 - a0)) / ARC_PIECE));
+        for (let k = 0; k < n; k++)
+          out.push(cx, cy, r, 0, 1, style, a0 + ((a1 - a0) * k) / n, a0 + ((a1 - a0) * (k + 1)) / n);
+      }
+    }
+  return new Float32Array(out);
+}
+
+const HALVES = `const float HALF[3] = float[3](${HALF.map((h) => h.toFixed(3)).join(", ")});`;
+
+/** Each piece's quad: about its line (a straight's ends square; an arc's chord, bulged), a round's square, in world art pixels. */
+const ROADS_V = `#version 300 es
+precision highp float;
+in vec2 corner;
+in vec4 geo;
+in vec4 what;
+uniform vec2 centre;
+uniform float scale;
+uniform vec2 size;
+out vec2 art;
+flat out vec4 g;
+flat out vec4 m;
+${HALVES}
+void main() {
+  g = geo;
+  m = what;
+  // Two art pixels more each way: a frame whose pixels reach a little past their middles (8 a tile) has all of it.
+  float more = 0.125, hw = (what.x == 2.0 ? geo.z : HALF[int(what.y)]) + more;
+  vec2 o = geo.xy, u = vec2(1.0, 0.0), lo = vec2(-hw), hi = vec2(hw);
+  if (what.x == 0.0) {
+    vec2 d = geo.zw - geo.xy;
+    float len = length(d);
+    u = d / max(len, 1e-6);
+    lo = vec2(-more, -hw);
+    hi = vec2(len + more, hw);
+  } else if (what.x == 1.0) {
+    vec2 p0 = geo.xy + geo.z * vec2(cos(what.z), sin(what.z)), p1 = geo.xy + geo.z * vec2(cos(what.w), sin(what.w));
+    float len = length(p1 - p0), h = abs(what.w - what.z) * 0.5, sag = geo.z * (1.0 - cos(h)), e = hw * sin(h) + more;
+    o = p0;
+    u = (p1 - p0) / max(len, 1e-6);
+    lo = vec2(-e, -hw - sag);
+    hi = vec2(len + e, hw + sag);
+  }
+  vec2 l = mix(lo, hi, corner);
+  vec2 w = o + u * l.x + vec2(-u.y, u.x) * l.y;
+  art = w * 16.0;
+  vec2 s = (w - centre) * scale + size * 0.5;
+  gl_Position = vec4(s.x / size.x * 2.0 - 1.0, 1.0 - s.y / size.y * 2.0, 0.0, 1.0);
+}`;
+
+/** A way's art pixel: its rim (\`pass\` 0) or its surface (1), lit as the hills light it. */
+const roadsF = (light: string): string => `#version 300 es
+precision highp float;
+precision highp int;
+in vec2 art;
+flat in vec4 g;
+flat in vec4 m;
+uniform highp usampler2D ground;
+uniform sampler2D height;
+uniform float scale;
+uniform int pass;
+out vec4 colour;
+const float N = ${SIZE}.0;
+${light}
+${GROUND_ART}
+${HALVES}
+uint byteAt(vec2 p) { return texelFetch(ground, clamp(ivec2(floor(p)), ivec2(0), ivec2(${SIZE - 1})), 0).r; }
+/** Water, or a road tile laid over it: a bridge. */
+bool overWater(vec2 p) {
+  uint b = byteAt(p), k = b & 15u, d = b >> 4;
+  return k == 4u || k == 7u || (k == 5u && (d == 1u || d == 2u));
+}
+void main() {
+  // The art pixel, reached for a little past the frame pixel's middle (as the ground's is), and its middle in tiles.
+  vec2 a = floor(art + 4.0 / scale), p = (a + 0.5) / 16.0;
+  int style = int(m.y);
+  bool round = m.x == 2.0;
+  float hw = round ? g.z : HALF[style];
+  // Across the line (d), the point of the line beside the pixel (on), and how far along it (along).
+  float d, along = 0.0;
+  vec2 on, q = p - g.xy;
+  if (m.x == 0.0) {
+    vec2 v = g.zw - g.xy;
+    float len = length(v);
+    vec2 u = v / max(len, 1e-6);
+    float t = dot(q, u);
+    if (t < 0.0 || t > len) discard;
+    d = u.x * q.y - u.y * q.x;
+    on = g.xy + u * t;
+    along = dot(p, u);
+  } else if (m.x == 1.0) {
+    float r = length(q), mid = (m.z + m.w) * 0.5, h = abs(m.w - m.z) * 0.5;
+    vec2 dm = vec2(cos(mid), sin(mid));
+    float rel = atan(dm.x * q.y - dm.y * q.x, dot(dm, q));
+    if (abs(rel) > h + 1e-5) discard;
+    d = r - g.z;
+    on = g.xy + q / max(r, 1e-6) * g.z;
+    along = (mid + rel) * g.z;
+  } else {
+    d = length(q);
+    on = g.xy + q / max(d, 1e-6) * hw;
+  }
+  // The edge a pixel or two in, by noise along the line, each side its own; the surface a pixel inside the rim.
+  vec2 e = on * 16.0;
+  float wob = floor(vnoise(e.x / 9.0, e.y / 9.0, d < 0.0 ? 401 : 402) * 2.99) / 16.0;
+  float w = hw - wob - (pass == 1 ? 1.0 / 16.0 : 0.0), ad = abs(d);
+  if (ad >= w) discard;
+  bool bridge = !round && overWater(on);
+  vec3 c;
+  ivec2 ai = ivec2(a);
+  float px = ad * 16.0, edge = (w - ad) * 16.0;
+  if (pass == 0) c = bridge ? BARK[0] : mix(EARTH[0], DEEP[1], 0.3);
+  else if (bridge) {
+    // Planks across the way, a dark gap between, rails along its sides with a post every tile.
+    float sx = along * 16.0, k = floor(sx / 4.0);
+    if (edge < 2.0) c = mod(sx, 16.0) < 2.0 ? BARK[4] : edge < 1.0 ? BARK[1] : BARK[2];
+    else if (sx - k * 4.0 < 1.0) c = BARK[0];
+    else c = hash(int(k), 0, 91) > 0.5 ? BARK[2] : BARK[3];
+    if (edge >= 2.0 && edge < 3.0) c = mix(c, BARK[0], 0.5);
+  } else {
+    c = vnoise(a.x / 15.0, a.y / 8.0, 41) > 0.62 ? EARTH[2] : EARTH[1];
+    if (style == 2 && !round) {
+      // Two ruts, darker, a little wider here and there; a worn crown between, grass in its very middle.
+      float rut = hw * 16.0 * 0.45, wide = vnoise(along * 16.0 / 7.0, d < 0.0 ? 1.0 : 2.0, 47) > 0.6 ? 2.5 : 1.5;
+      if (abs(px - rut) < wide) c = mix(EARTH[0], EARTH[1], 0.3);
+      else if (px < rut - 3.0 && vnoise(a.x / 9.0, a.y / 9.0, 48) > 0.55) c = EARTH[2];
+      if (px < 2.0 && hash(ai.x >> 1, ai.y >> 1, 49) > 0.9) c = GREEN[1];
+    } else if (style == 1 && !round && px < 4.0 && vnoise(a.x / 7.0, a.y / 7.0, 52) > 0.45) c = EARTH[2];
+    else if (style == 0) c = hash(ai.x, ai.y >> 1, 44) > 0.96 ? EARTH[2] : EARTH[1];
+    // The verge creeping in at the edge, a stone now and then.
+    if (edge < 2.0 && hash(ai.x, ai.y, 50) > 0.6) c = mix(c, GREEN[1], 0.45);
+    if (hash(ai.x >> 1, ai.y, 43) > 0.994) c = STONE[1];
+  }
+  colour = vec4(c * lightAt(p), bridge ? ${MARK.bridge} : ${MARK.road});
+}`;
+
+/** Each piece's box in the world (west, north, east, south), its half width and two art pixels about it. */
+function boxesOf(pieces: Float32Array): Float32Array {
+  const out = new Float32Array((pieces.length / 8) * 4);
+  for (let i = 0; i * 8 < pieces.length; i++) {
+    const at = (k: number): number => pieces[i * 8 + k] ?? 0;
+    const type = at(4);
+    const reach = (type === 2 ? at(2) : (HALF[at(5)] ?? 2)) + 0.25;
+    // A straight's ends; an arc's stretch by its ends and middle, bulged by its sagitta; a round's middle.
+    let xs = [at(0), at(2)];
+    let ys = [at(1), at(3)];
+    let more = reach;
+    if (type === 1) {
+      const turns = [at(6), (at(6) + at(7)) / 2, at(7)];
+      xs = turns.map((a) => at(0) + at(2) * Math.cos(a));
+      ys = turns.map((a) => at(1) + at(2) * Math.sin(a));
+      more += at(2) * (1 - Math.cos(Math.abs(at(7) - at(6)) / 2));
+    } else if (type === 2) [xs, ys] = [[at(0)], [at(1)]];
+    out.set([Math.min(...xs) - more, Math.min(...ys) - more, Math.max(...xs) + more, Math.max(...ys) + more], i * 4);
+  }
+  return out;
+}
+
+/** The country's ways on a card: their pieces and boxes, and the program that lays those a frame sees. */
+export class Roads {
+  readonly #gl: WebGL2RenderingContext;
+  readonly program: WebGLProgram;
+  readonly #quads: WebGLVertexArrayObject;
+  readonly #pieces: Float32Array;
+  readonly #boxes: Float32Array;
+  /** The pieces a frame sees, in their order, as sent to the card. */
+  readonly #seen: Float32Array;
+  readonly #buffer: WebGLBuffer;
+
+  constructor(gl: WebGL2RenderingContext, made: (vs: string, fs: string) => WebGLProgram, light: string, world: World) {
+    this.#gl = gl;
+    this.program = made(ROADS_V, roadsF(light));
+    const pieces = roadPieces(world);
+    this.#pieces = pieces;
+    this.#boxes = boxesOf(pieces);
+    this.#seen = new Float32Array(pieces.length);
+    this.#quads = gl.createVertexArray();
+    gl.bindVertexArray(this.#quads);
+    const corners = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, corners);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+    const corner = gl.getAttribLocation(this.program, "corner");
+    gl.enableVertexAttribArray(corner);
+    gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
+    this.#buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, pieces.byteLength, gl.DYNAMIC_DRAW);
+    for (const [name, off] of [
+      ["geo", 0],
+      ["what", 16],
+    ] as const) {
+      const at = gl.getAttribLocation(this.program, name);
+      gl.enableVertexAttribArray(at);
+      gl.vertexAttribPointer(at, 4, gl.FLOAT, false, 32, off);
+      gl.vertexAttribDivisor(at, 1);
+    }
+    gl.bindVertexArray(null);
+  }
+
+  /**
+   * The ways over a frame `w` by `h` pixels seen by `cam`, the ground on unit 0 and the height on unit 2: those pieces
+   * whose boxes it sees, rims, then surfaces, unblended.
+   */
+  draw(cam: Camera, w: number, h: number): void {
+    const gl = this.#gl;
+    const p = this.program;
+    const [x0, x1] = [cam.x - w / 2 / cam.scale, cam.x + w / 2 / cam.scale];
+    const [y0, y1] = [cam.y - h / 2 / cam.scale, cam.y + h / 2 / cam.scale];
+    const b = this.#boxes;
+    let count = 0;
+    for (let i = 0; i * 4 < b.length; i++) {
+      const o = i * 4;
+      if ((b[o] ?? 0) > x1 || (b[o + 2] ?? 0) < x0 || (b[o + 1] ?? 0) > y1 || (b[o + 3] ?? 0) < y0) continue;
+      this.#seen.set(this.#pieces.subarray(i * 8, i * 8 + 8), count * 8);
+      count++;
+    }
+    if (count === 0) return;
+    gl.useProgram(p);
+    gl.uniform2f(gl.getUniformLocation(p, "centre"), cam.x, cam.y);
+    gl.uniform1f(gl.getUniformLocation(p, "scale"), cam.scale);
+    gl.uniform2f(gl.getUniformLocation(p, "size"), w, h);
+    gl.uniform1i(gl.getUniformLocation(p, "ground"), 0);
+    gl.uniform1i(gl.getUniformLocation(p, "height"), 2);
+    const vao: unknown = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
+    const blending = gl.isEnabled(gl.BLEND);
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(this.#quads);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffer);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.#seen, 0, count * 8);
+    for (const pass of [0, 1]) {
+      gl.uniform1i(gl.getUniformLocation(p, "pass"), pass);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+    }
+    gl.bindVertexArray(vao instanceof WebGLVertexArrayObject ? vao : null);
+    if (blending) gl.enable(gl.BLEND);
+  }
+}
