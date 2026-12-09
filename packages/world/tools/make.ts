@@ -1901,26 +1901,29 @@ function bumpFlats(cutIn: boolean): void {
     }
   }
 }
-/** What an opening of radius 2 takes off a site (a spike, a sliver, an arm) goes back to the country; its box and way in stay. */
+/** The least width a part of a site has: an opening of this radius takes off what is narrower (about twice it). */
+const NARROW = 4;
+/** What an opening of radius `NARROW` takes off a site (a spike, a sliver, an arm) goes back to the country; its box and way in stay. */
 function narrowOff(): void {
   const DISC = [] as [number, number][];
-  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (dx * dx + dy * dy <= 5) DISC.push([dx, dy]);
+  for (let dy = -NARROW; dy <= NARROW; dy++)
+    for (let dx = -NARROW; dx <= NARROW; dx++) if (dx * dx + dy * dy <= NARROW * NARROW + 1) DISC.push([dx, dy]);
   const core = new Uint8Array(N * N);
-  for (let y = 2; y < N - 2; y++)
-    for (let x = 2; x < N - 2; x++) {
+  for (let y = NARROW; y < N - NARROW; y++)
+    for (let x = NARROW; x < N - NARROW; x++) {
       const t = y * N + x;
       const o = owner[t] ?? 0;
       if (o > 0 && DISC.every(([dx, dy]) => owner[t + dy * N + dx] === o)) core[t] = 1;
     }
-  for (let y = 2; y < N - 2; y++)
-    for (let x = 2; x < N - 2; x++) {
+  for (let y = NARROW; y < N - NARROW; y++)
+    for (let x = NARROW; x < N - NARROW; x++) {
       const t = y * N + x;
       const o = owner[t] ?? 0;
       if (o === 0 || core[t] === 1 || boxOf[t] === o) continue;
       if (!DISC.some(([dx, dy]) => core[t + dy * N + dx] === 1 && owner[t + dy * N + dx] === o)) owner[t] = 0;
     }
 }
-// No part of a site narrower than 4 tiles: what an opening of radius 2 takes off (a spike, a sliver, an arm) goes back
+// No part of a site narrower than about 8 tiles: what an opening of radius 4 takes off (a spike, a sliver, an arm) goes back
 // to the country, its box and way in kept. Then a hole in a site is the site's: under 40 tiles if it is not water, and
 // up to 400 if it is open ground; a copse, a pond or a rock stays.
 {
