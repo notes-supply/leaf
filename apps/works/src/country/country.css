@@ -32,16 +32,28 @@ body.on-map #power * {
     visibility: hidden !important;
   }
 }
+/*
+ * Beside your Coins and power, or under them where too little is left beside (`--linel`, `--linet`: `main.ts`), never
+ * behind them: centred in the width it has, wrapping where it must, nothing of it hidden.
+ */
 .c-status {
   position: absolute;
-  top: calc(var(--u) * 4);
-  left: 50%;
-  translate: -50% 0;
+  top: calc(var(--linet, 0px) + var(--u) * 4);
+  left: calc(var(--linel, 0px) + var(--u) * 4);
+  right: calc(var(--u) * 4);
+  width: fit-content;
+  margin-inline: auto;
+  box-sizing: border-box;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: calc(var(--u) * 4);
-  max-width: calc(100% - var(--u) * 8);
+  gap: calc(var(--u) * 2) calc(var(--u) * 4);
   padding: calc(var(--u) * 2) calc(var(--u) * 4);
+}
+/* The key's own button, on a narrow screen only (below), where the key opens from it. */
+.c-status > .c-keyed {
+  display: none;
 }
 .c-said {
   color: var(--k-cream);
@@ -133,13 +145,15 @@ body.on-map #power * {
   margin-top: calc(var(--u) * 2);
 }
 
-@media (max-width: 760px) {
+/* On an upright phone your Coins and power give way to it (above): the line takes the top bar's width. */
+@media (max-width: 659px) {
   .c-status {
     top: calc(var(--u) * 2);
-    flex-wrap: wrap;
-    justify-content: center;
-    width: calc(100% - var(--u) * 4);
+    left: calc(var(--u) * 2);
+    right: calc(var(--u) * 2);
   }
+}
+@media (max-width: 760px) {
   .c-dock {
     top: auto;
     right: 0;
@@ -151,7 +165,11 @@ body.on-map #power * {
   .c-buttons > .k-btn {
     flex: 1;
   }
-  /* On a phone the card's sheet and the key share the foot: the key goes while a card is open. */
+  /* On a narrow screen the key covers none of the map: it opens from its button in the status line, and goes while a card's sheet is open. */
+  .c-status > .c-keyed {
+    display: inline-flex;
+  }
+  .c-root:not(.keyed) .c-key,
   .c-root.carded .c-key {
     display: none;
   }

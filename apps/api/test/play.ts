@@ -542,9 +542,23 @@ async function playTheDay() {
 
 await playTheDay();
 const held = (await leaf.account(tester.id)).balance;
+// Tester's Leaf as `--leaf` says after the day: spent down to it, or a staff grant up to it (the widest purse).
 if (leftLeaf !== undefined && held > leftLeaf) {
   await leaf.post(
     { kind: "spend", playerId: tester.id, amount: leafOf(held - leftLeaf), sink: "shop", idempotencyKey: "tour:spent" },
+    clock.now,
+  );
+}
+if (leftLeaf !== undefined && held < leftLeaf) {
+  await leaf.post(
+    {
+      kind: "earn",
+      playerId: tester.id,
+      amount: leafOf(leftLeaf - held),
+      xp: 0,
+      source: "staff",
+      idempotencyKey: "tour:given",
+    },
     clock.now,
   );
 }
