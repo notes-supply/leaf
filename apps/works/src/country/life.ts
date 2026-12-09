@@ -85,8 +85,10 @@ function folkOf(world: World): readonly Folk[] {
     const stops = Array.from({ length: houses.length === 0 ? 0 : many }, (_, k) => {
       const home = houses[Math.floor(hash(town.id, k, 3) * houses.length)];
       const door = home ? before(home) : { x: sq.x, y: sq.y };
-      const mine = all.filter((p) => Math.hypot(p.x - door.x, p.y - door.y) <= ROAM);
-      return mine.length > 1 ? mine : all.slice(0, 2);
+      const away = (p: Stop): number => Math.hypot(p.x - door.x, p.y - door.y);
+      const mine = all.filter((p) => away(p) <= ROAM);
+      // Too few stops near home: its door and the nearest two, never the far side of the town.
+      return mine.length > 1 ? mine : [door, ...all.toSorted((a, b) => away(a) - away(b)).slice(0, 2)];
     });
     return { town, houses, stops };
   });
@@ -105,7 +107,8 @@ function folkAt(f: Folk, k: number, t: number): { x: number; y: number; step: nu
   const [a, b] = [pick(leg), pick(leg + 1)];
   const [dx, dy] = [b.x - a.x, b.y - a.y];
   const into = u - leg * LEG;
-  const walk = Math.hypot(dx, dy) / PACE;
+  // A walk always ends within its leg, the quicker the further: never cut short where the next leg begins.
+  const walk = Math.min(Math.hypot(dx, dy) / PACE, LEG * 0.8);
   if (into >= walk) return { x: b.x, y: b.y, step: null };
   const s = into / walk;
   return { x: a.x + dx * s, y: a.y + dy * s, step: Math.floor(into * 6) % 2 };

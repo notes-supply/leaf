@@ -1275,9 +1275,16 @@ function bakeStill(f: Frame, d: StillDrawn, part: Box): void {
     ty1,
     steps,
   };
-  // Its fires' smoke, kept to be drawn as it rises (`keptSmoke`), from its land's corner.
+  // Its fires' smoke, kept to be drawn as it rises (`keptSmoke`), from its land's corner: every fire tells where it
+  // smokes as its picture is made, whenever it last puffed while it ran.
   const look = keptLookOf(d);
-  smokeTap.to = (x, y, col) => void look.smokes.push({ x: x - camX + cx, y: y - camY + cy, col, next: 0 });
+  stillMem.get(d.yard)?.puffAt.fill(0);
+  smokeTap.to = (x, y, col) => {
+    const [sx, sy] = [Math.round(x - camX + cx), Math.round(y - camY + cy)];
+    // A fire on two parts' edge is told twice: kept once.
+    if (!look.smokes.some((s) => Math.abs(s.x - sx) < 3 && Math.abs(s.y - sy) < 3))
+      look.smokes.push({ x: sx, y: sy, col, next: 0 });
+  };
   try {
     asStill({ d, f: sf }, (s) => {
       flatLayer(s);
