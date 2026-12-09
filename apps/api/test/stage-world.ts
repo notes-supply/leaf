@@ -1,7 +1,7 @@
 /**
  * The world's home sites on the play server (`play.ts`): whoever asks takes a home, moves it or gives it up
  * (`POST /test/play/world`), and `--world <n>` seeds neighbours with homes over every town and a staged
- * yard each, through the claims' own rules.
+ * yard each. A home is taken as the claim route takes it (`homes`, `take.ts`): the yard placed on its site's land.
  */
 import { readFileSync } from "node:fs";
 
@@ -11,6 +11,7 @@ import { Clock, Effect } from "effect";
 
 import { PlayerNames } from "../src/game/names.ts";
 import { WorldClaims, WorldFile } from "../src/world/claims.ts";
+import { homes } from "../src/world/take.ts";
 import { stageWorks } from "./stage-works.ts";
 
 /** The staged yards neighbours are given in turn, small to large. */
@@ -31,6 +32,8 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 export const stageWorld = (player: PlayerId, ops: readonly unknown[]) =>
   Effect.gen(function* () {
     const claims = yield* WorldClaims;
+    const { take } = yield* homes;
+    const member = { playerId: player, guest: false };
     const now = yield* Clock.currentTimeMillis;
     let said: unknown = null;
     for (const op of ops) {
@@ -39,11 +42,11 @@ export const stageWorld = (player: PlayerId, ops: readonly unknown[]) =>
       if (home === null) {
         yield* claims.giveUp(player);
         said = { is: "free" };
-      } else if (typeof home === "number") said = yield* claims.claim(player, home, now);
+      } else if (typeof home === "number") said = yield* take(member, home, now);
       else if (isRecord(home) && typeof home.town === "number") {
         const held = new Set((yield* claims.all).map((c) => c.site));
         const site = ((yield* homesByTown)[home.town] ?? []).find((s) => !held.has(s));
-        said = site === undefined ? { is: "town_full" } : yield* claims.claim(player, site, now);
+        said = site === undefined ? { is: "town_full" } : yield* take(member, site, now);
       }
     }
     return said;
@@ -57,7 +60,7 @@ export const stageWorld = (player: PlayerId, ops: readonly unknown[]) =>
 export const seedNeighbours = (neighbours: readonly { readonly id: PlayerId; readonly name: string }[]) =>
   Effect.gen(function* () {
     const towns = yield* homesByTown;
-    const claims = yield* WorldClaims;
+    const { take } = yield* homes;
     const names = yield* PlayerNames;
     const now = yield* Clock.currentTimeMillis;
     for (const [n, who] of neighbours.entries()) {
@@ -65,6 +68,8 @@ export const seedNeighbours = (neighbours: readonly { readonly id: PlayerId; rea
       if (site === undefined) continue;
       yield* names.remember(who.id, who.name, now);
       yield* stageWorks(who.id, [{ yard: SIZES[n % SIZES.length] }], []);
-      yield* claims.claim(who.id, site, now);
+      const taken = yield* take({ playerId: who.id, guest: false }, site, now);
+      if (taken.is !== "held")
+        yield* Effect.logWarning(`Neighbour ${who.name} has no home on site ${site}: ${JSON.stringify(taken)}`);
     }
   });

@@ -1,6 +1,4 @@
-import type { PlayerId } from "@sequoia-leaf/core";
-import * as F from "@sequoia-leaf/factory";
-import { Clock, Effect, Option } from "effect";
+import { Clock, Effect } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
 
@@ -10,10 +8,10 @@ import { ClaimRefused, SlowDown, StateUnreadable, WorldMissing } from "../../api
 import { AppConfig } from "../../config.ts";
 import { PlayerNames } from "../../game/names.ts";
 import { GAMES } from "../../play/games.ts";
-import { Play, Unheld } from "../../play/service.ts";
+import { Play } from "../../play/service.ts";
 import { PlayStore } from "../../play/store.ts";
 import { WorldClaims } from "../../world/claims.ts";
-import { landsOf, placing, settled } from "../../world/land.ts";
+import { homes } from "../../world/take.ts";
 import { playingOf } from "./shared.ts";
 
 const shut = new WorldMissing({ code: "world_shut", message: "The world is not open yet" });
@@ -25,11 +23,6 @@ const CLAIMS = { rate: 1 / 3, burst: 20 } as const;
 /** A site as a path names it: a whole number written plainly. */
 const SITE = /^(0|[1-9]\d{0,8})$/;
 const REFUSALS = ["taken", "gone", "settled", "too_small", "no_room", "not_placed"] as const;
-/** Why a claim's placing held no site, as the claim answers it. */
-const UNHELD = {
-  taken: { code: "taken", why: "Somebody holds that site" },
-  gone: { code: "gone", why: "This account was joined to another. Sign in again." },
-} as const;
 /** A placing's refusal as the claim answers it: `not_placed` for any the answer does not name. */
 const refusal = (code: string): (typeof REFUSALS)[number] => REFUSALS.find((r) => r === code) ?? "not_placed";
 
@@ -44,16 +37,7 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
     const open = worldOpen ? Effect.void : Effect.fail(shut);
     const reads = new Allowances([YARD_READS], 1000);
     const claiming = new Allowances([CLAIMS], 1000);
-    /** Whether the player's yard stands on its site's land (`placed`) and holds a plot of that land's own (`settled`). */
-    const standing = (player: PlayerId) =>
-      Effect.gen(function* () {
-        const stored = yield* store.read(player, GAMES.works.id);
-        const text = Option.isSome(stored) ? stored.value.state : "";
-        const ids = F.landsNamed(text);
-        if (ids.length === 0) return { placed: false, settled: false };
-        const y = F.decode(text, landsOf(text, yield* store.lands(ids)));
-        return { placed: true, settled: y !== null && settled(y) };
-      });
+    const { take, standing } = yield* homes;
     return handlers
       .handle("world", () =>
         Effect.gen(function* () {
@@ -85,31 +69,18 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
               code: "slow_down",
               message: "Homes are being claimed faster than Leaf makes them",
             });
-          const sited = claims.site(payload.site);
-          if (sited === undefined || claims.ground === null)
-            return yield* new WorldMissing({ code: "no_such_site", message: "The world has no such site" });
-          if (sited.site.kind !== "home")
-            return yield* new ClaimRefused({ code: "outpost", message: "Outpost sites are not offered yet" });
-          // The site already held changes nothing, but for a yard not placed on its land yet (a merge kept an unplaced yard): placed there now.
-          if ((yield* claims.mine(identity.playerId)) === sited.site.id && (yield* standing(identity.playerId)).placed)
-            return { site: sited.site.id };
-          // The yard is set on the site's land in its lane, and the site held in the same transaction as it is written.
-          const { ground } = claims;
-          const placed = yield* play.place(
-            playingOf(identity),
-            GAMES.works,
-            (text, bodies) => placing(ground, sited.site, sited.place, text, bodies),
-            Effect.flatMap(claims.hold(identity.playerId, sited.site.id, now), (is) =>
-              is === "held" ? Effect.void : Effect.fail(new Unheld(UNHELD[is])),
-            ),
-          );
-          switch (placed.status) {
-            case "placed":
-              return { site: sited.site.id };
+          const taken = yield* take(playingOf(identity), payload.site, now);
+          switch (taken.is) {
+            case "held":
+              return { site: taken.site };
+            case "no_such_site":
+              return yield* new WorldMissing({ code: "no_such_site", message: "The world has no such site" });
+            case "outpost":
+              return yield* new ClaimRefused({ code: "outpost", message: "Outpost sites are not offered yet" });
             case "unreadable":
               return yield* new StateUnreadable({ code: "state_unreadable", message: "Your yard does not read" });
             case "refused":
-              return yield* new ClaimRefused({ code: refusal(placed.code), message: placed.why });
+              return yield* new ClaimRefused({ code: refusal(taken.code), message: taken.why });
           }
         }),
       )

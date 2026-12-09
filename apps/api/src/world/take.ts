@@ -1,0 +1,69 @@
+import type { PlayerId } from "@sequoia-leaf/core";
+import * as F from "@sequoia-leaf/factory";
+import { Effect, Option } from "effect";
+
+import { GAMES } from "../play/games.ts";
+import { Play, type Playing, Unheld } from "../play/service.ts";
+import { PlayStore } from "../play/store.ts";
+import { WorldClaims } from "./claims.ts";
+import { landsOf, placing, settled } from "./land.ts";
+
+/** What a take came to: the site held with the yard placed on its land, or why not, changing nothing. */
+export type Taken =
+  | { readonly is: "held"; readonly site: number }
+  | { readonly is: "no_such_site" | "outpost" | "unreadable" }
+  | { readonly is: "refused"; readonly code: string; readonly why: string };
+
+/** Why a placing's `hold` held no site, as the claim answers it. */
+const UNHELD = {
+  taken: { code: "taken", why: "Somebody holds that site" },
+  gone: { code: "gone", why: "This account was joined to another. Sign in again." },
+} as const;
+
+/**
+ * Taking a home site for a member, or moving theirs to it (`take`): their yard set on the site's land in its lane (made
+ * there for one who has none) and the site held in the transaction that writes it. The one way a home is taken: the
+ * claim route's and the play server's staging alike. And whether a member's yard stands on its site's land (`standing`).
+ */
+export const homes = Effect.gen(function* () {
+  const claims = yield* WorldClaims;
+  const play = yield* Play;
+  const store = yield* PlayStore;
+  /** Whether the player's yard stands on its site's land (`placed`) and holds a plot of that land's own (`settled`). */
+  const standing = (player: PlayerId) =>
+    Effect.gen(function* () {
+      const stored = yield* store.read(player, GAMES.works.id);
+      const text = Option.isSome(stored) ? stored.value.state : "";
+      const ids = F.landsNamed(text);
+      if (ids.length === 0) return { placed: false, settled: false };
+      const y = F.decode(text, landsOf(text, yield* store.lands(ids)));
+      return { placed: true, settled: y !== null && settled(y) };
+    });
+  const take = (playing: Playing, site: number, now: number) =>
+    Effect.gen(function* () {
+      const sited = claims.site(site);
+      const { ground } = claims;
+      if (sited === undefined || ground === null) return { is: "no_such_site" } satisfies Taken;
+      if (sited.site.kind !== "home") return { is: "outpost" } satisfies Taken;
+      // The site already held changes nothing, but for a yard not placed on its land yet (a merge kept an unplaced yard): placed there now.
+      if ((yield* claims.mine(playing.playerId)) === site && (yield* standing(playing.playerId)).placed)
+        return { is: "held", site } satisfies Taken;
+      const placed = yield* play.place(
+        playing,
+        GAMES.works,
+        (text, bodies) => placing(ground, sited.site, sited.place, text, bodies),
+        Effect.flatMap(claims.hold(playing.playerId, site, now), (is) =>
+          is === "held" ? Effect.void : Effect.fail(new Unheld(UNHELD[is])),
+        ),
+      );
+      switch (placed.status) {
+        case "placed":
+          return { is: "held", site } satisfies Taken;
+        case "unreadable":
+          return { is: "unreadable" } satisfies Taken;
+        case "refused":
+          return { is: "refused", code: placed.code, why: placed.why } satisfies Taken;
+      }
+    });
+  return { take, standing };
+});

@@ -20,6 +20,7 @@ import { Skins } from "./game/skins.ts";
 import { ActivityRoutes } from "./http/activity.ts";
 import { ApiRoutes, NotFound } from "./http/handlers.ts";
 import { SafetyHeaders } from "./http/headers.ts";
+import { LandRoute } from "./http/lands.ts";
 import { Observed } from "./http/observe.ts";
 import { Pages } from "./http/pages.ts";
 import { SignInRoutes } from "./http/sign-in.ts";
@@ -44,7 +45,9 @@ import { Tallies } from "./tally/store.ts";
 import { WorldClaims } from "./world/claims.ts";
 
 export const Routes = Layer.mergeAll(
-  Layer.mergeAll(ApiRoutes, Pages, NotFound, SignInRoutes, ActivityRoutes).pipe(Layer.provide(Observed.layer)),
+  Layer.mergeAll(ApiRoutes, Pages, LandRoute, NotFound, SignInRoutes, ActivityRoutes).pipe(
+    Layer.provide(Observed.layer),
+  ),
   LiveRoute,
   SafetyHeaders,
 ).pipe(Layer.provide(Identities.layer));

@@ -13,6 +13,8 @@ import { runCreditSync } from "../src/earning/run.ts";
 import { Events } from "../src/events/store.ts";
 import type { PlayerNames } from "../src/game/names.ts";
 import type { Coins } from "../src/play/coins.ts";
+import type { Play } from "../src/play/service.ts";
+import type { PlayStore } from "../src/play/store.ts";
 import type { Quests } from "../src/quests/store.ts";
 import type { WorldClaims } from "../src/world/claims.ts";
 import { LiveClient } from "./live-client.ts";
@@ -676,7 +678,11 @@ const stagingRoute = (
   stage: (
     ops: readonly unknown[],
     who: { readonly id: PlayerId; readonly name: string },
-  ) => Effect.Effect<unknown, unknown, SqlClient.SqlClient | Quests | Coins | WorldClaims | PlayerNames>,
+  ) => Effect.Effect<
+    unknown,
+    unknown,
+    SqlClient.SqlClient | Quests | Coins | WorldClaims | PlayerNames | Play | PlayStore
+  >,
 ) =>
   HttpRouter.add(
     "POST",
@@ -770,6 +776,8 @@ const others = [
   { id: pebblefoot.id, guest: true },
   ...crowd.map((m) => ({ id: m.id, guest: false })),
 ];
+// Neighbours' homes are placed before the server answers, so a page never opens on a country half seeded.
+if (neighbours.length > 0) await leaf.run(seedNeighbours(neighbours));
 const served = await leaf.serve(
   port,
   Layer.mergeAll(
@@ -790,7 +798,6 @@ const served = await leaf.serve(
     stagingRoute("world", (ops, who) => stageWorld(who.id, ops)),
   ),
 );
-if (neighbours.length > 0) await leaf.run(seedNeighbours(neighbours));
 
 let stopping = false;
 const stop = (): void => {
