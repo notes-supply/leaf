@@ -61,32 +61,99 @@ function mouthsOf(on: Laying, h: number): Mouth[] {
 
 /** Carries the stamp's stream on from each place it leaves the stamp, into the land's arrays. */
 export function streamOn(on: Laying, g: SiteGround, salt: number): void {
+  const may = mayOf(on, g);
+  for (const [k, mouth] of mouthsOf(on, g.h).entries()) {
+    const run = RUN[0] + Math.floor(hash(k, mouth.x * 4096 + mouth.y, salt) * RUN[1]);
+    runOn(on, g, mouth, { k, run, may }, salt);
+  }
+}
+
+/** The fewest tiles a new yard's stream runs each way from where it is laid, and how many more it may. */
+const THROUGH = [16, 12] as const;
+
+/**
+ * A new yard's stream (`first.ts`), through one of `tiles` (a plot's): the tile clear enough of the outline's edge and
+ * the yard plot (`MARGIN`) for the stream's width, as near the depot as `near` (squared) and no nearer where one is,
+ * else the furthest. Two tiles wide, it runs both ways from there across the line to the depot (south where the tile
+ * lies east or west of it, else east), wandering as a carried-on stream does, a pool at each end. Gives the tiles laid.
+ */
+export function streamThrough(
+  on: Laying,
+  g: SiteGround,
+  tiles: readonly number[],
+  depot: readonly [number, number],
+  near: number,
+  salt: number,
+): number {
+  const may = mayOf(on, g);
+  const far = (i: number): number => ((i % g.w) - depot[0]) ** 2 + (Math.floor(i / g.w) - depot[1]) ** 2;
+  const across = (i: number): 0 | 1 => {
+    const [dx, dy] = [(i % g.w) - depot[0], Math.floor(i / g.w) - depot[1]];
+    return Math.abs(dx) >= Math.abs(dy) ? 1 : 0;
+  };
+  const room = tiles.filter((i) => may(i, MARGIN) && may(i + (across(i) === 1 ? 1 : g.w), MARGIN));
+  const at = room.toSorted((a, b) => {
+    const [fa, fb] = [far(a) >= near, far(b) >= near];
+    return fa !== fb ? (fa ? -1 : 1) : fa ? far(a) - far(b) || a - b : far(b) - far(a) || a - b;
+  })[0];
+  if (at === undefined) return 0;
+  // Of the two ways across, the one with the more room both ways, straight: across the line to the depot where alike.
+  const [x0, y0] = [at % g.w, Math.floor(at / g.w)];
+  const room1 = (way: number): number => {
+    const [dx, dy] = WAYS[way] ?? [0, 1];
+    let n = 0;
+    while (n < THROUGH[0] + THROUGH[1] && may((y0 + dy * n) * g.w + x0 + dx * n, MARGIN)) n++;
+    return n;
+  };
+  const roomOf = (way: 0 | 1): number => Math.min(room1(way), room1(way + 2));
+  const way = roomOf(across(at)) >= roomOf(across(at) === 1 ? 0 : 1) ? across(at) : across(at) === 1 ? 0 : 1;
+  const before = on.water.reduce((n, v) => n + v, 0);
+  const [dx, dy] = WAYS[way];
+  const [x, y] = [at % g.w, Math.floor(at / g.w)];
+  [
+    { x, y, way, wide: 2 },
+    { x: x - dx, y: y - dy, way: way + 2, wide: 2 },
+  ].forEach((mouth, k) => {
+    const run = THROUGH[0] + Math.floor(hash(k, way, salt) * THROUGH[1]);
+    runOn(on, g, mouth, { k, run, may }, salt);
+  });
+  return on.water.reduce((n, v) => n + v, 0) - before;
+}
+
+/** Whether the `s`th tile of a run may be stream: clear of the outline's edge, and of the plots laid already but where it leaves them. */
+function mayOf(on: Laying, g: SiteGround): (i: number, s: number) => boolean {
   const edge = clearOf(on, g, (i) => g.inside[i] !== 1);
   const stamp = clearOf(on, g, (i) => on.plot[i] !== NONE);
-  /** Whether the `s`th tile of a run may be stream: clear of the outline's edge, and of the stamp but where it leaves it. */
-  const may = (i: number, s: number): boolean => (edge[i] ?? 0) >= MARGIN && (stamp[i] ?? 0) >= Math.min(s + 1, MARGIN);
-  for (const [k, mouth] of mouthsOf(on, g.h).entries()) {
-    const [dx, dy] = WAYS[mouth.way] ?? [0, 1];
-    const [ax, ay] = [Math.abs(dy), Math.abs(dx)];
-    const run = RUN[0] + Math.floor(hash(k, mouth.x * 4096 + mouth.y, salt) * RUN[1]);
-    let [x, y, aside, lean] = [mouth.x, mouth.y, 0, hash(k, 1, salt) < 0.5 ? -1 : 1];
-    let last: [number, number] | null = null;
-    for (let s = 0; s < run; s++) {
-      const tiles = Array.from({ length: mouth.wide }, (_, t) => (y + ay * (aside + t)) * on.w + x + ax * (aside + t));
-      if (!tiles.every((i) => may(i, s))) break;
-      for (const i of tiles) {
-        on.water[i] = 1;
-        on.ford[i] = s % FORD_EVERY === FORD_EVERY >> 1 ? 1 : 0;
-      }
-      last = [x + ax * (aside + (mouth.wide - 1) / 2), y + ay * (aside + (mouth.wide - 1) / 2)];
-      [x, y] = [x + dx, y + dy];
-      if (s % 3 === 2 && hash(s, k, salt + 7) < 0.45) {
-        if (hash(s, k, salt + 11) < 0.25) lean = -lean;
-        aside += lean;
-      }
+  return (i, s) => (edge[i] ?? 0) >= MARGIN && (stamp[i] ?? 0) >= Math.min(s + 1, MARGIN);
+}
+
+/** Runs a stream on from a mouth `run` tiles, or until `may` stops it, with a pool where it ends. */
+function runOn(
+  on: Laying,
+  g: SiteGround,
+  mouth: Mouth,
+  { k, run, may }: { k: number; run: number; may: (i: number, s: number) => boolean },
+  salt: number,
+): void {
+  const [dx, dy] = WAYS[mouth.way] ?? [0, 1];
+  const [ax, ay] = [Math.abs(dy), Math.abs(dx)];
+  let [x, y, aside, lean] = [mouth.x, mouth.y, 0, hash(k, 1, salt) < 0.5 ? -1 : 1];
+  let last: [number, number] | null = null;
+  for (let s = 0; s < run; s++) {
+    const tiles = Array.from({ length: mouth.wide }, (_, t) => (y + ay * (aside + t)) * on.w + x + ax * (aside + t));
+    if (!tiles.every((i) => may(i, s))) break;
+    for (const i of tiles) {
+      on.water[i] = 1;
+      on.ford[i] = s % FORD_EVERY === FORD_EVERY >> 1 ? 1 : 0;
     }
-    if (last !== null) pool(on, g, (i) => may(i, MARGIN), last[0] + dx * POOL, last[1] + dy * POOL);
+    last = [x + ax * (aside + (mouth.wide - 1) / 2), y + ay * (aside + (mouth.wide - 1) / 2)];
+    [x, y] = [x + dx, y + dy];
+    if (s % 3 === 2 && hash(s, k, salt + 7) < 0.45) {
+      if (hash(s, k, salt + 11) < 0.25) lean = -lean;
+      aside += lean;
+    }
   }
+  if (last !== null) pool(on, g, (i) => may(i, MARGIN), last[0] + dx * POOL, last[1] + dy * POOL);
 }
 
 /** A round pool of stream round a point, on the tiles `may` says are clear enough for it. */

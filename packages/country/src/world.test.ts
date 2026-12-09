@@ -2,11 +2,12 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { LAND, NONE, YARD_PLOT } from "@sequoia-leaf/factory";
+import { item, LAND, NONE, YARD_PLOT } from "@sequoia-leaf/factory";
 import { GROUNDS, HEIGHT_STEP, readWorld } from "@sequoia-leaf/world";
 import { readGrey } from "@sequoia-leaf/world/png";
 
-import { homeRule } from "./rule.ts";
+import { FIRST_RING, STREAM_STEP, YARD_BEDS, YARD_TILES } from "./first.ts";
+import { type DepositName, DEPOSITS, homeRule } from "./rule.ts";
 import { landParts } from "./site.ts";
 import { stampOn } from "./stamp.ts";
 import { type WorldGround, worldSiteGround } from "./world.ts";
@@ -83,7 +84,39 @@ describe("a site's land made from the world's files", () => {
     const gN = worldSiteGround(flat, N, 0);
     expect(stampOn(gN, [])).not.toBeNull();
     expect(stampOn(gN, idsTo(3))).toBeNull();
-    onItsOutline(landParts(gN, homeRule([])), gN.inside);
+    // A yard that holds its yard plot alone is placed there; a new yard asks the homestead's room, which it has not.
+    onItsOutline(landParts(gN, homeRule([YARD_PLOT])), gN.inside);
+    expect(() => landParts(gN, homeRule([]))).toThrow();
     expect(stampOn(worldSiteGround(flat, site(100, 100, 20, 200), 0), [])).toBeNull();
+  });
+
+  it("a new yard's first land, on open grass: a natural yard plot holding the guild yard's things as far out, and a first ring holding the guild's clay, sand, resin, redwoods and a stream by its step", () => {
+    const flat = drawn();
+    const g = worldSiteGround(flat, site(100, 100, 144, 108), 0);
+    const parts = landParts(g, homeRule());
+    onItsOutline(parts, g.inside);
+    const guild = new Set(LAND.plots.map((p) => p.id));
+    expect(parts.plots.filter((p) => guild.has(p.id)).map((p) => p.id)).toEqual([YARD_PLOT]);
+    const tiles = (p: (i: number) => boolean, d: DepositName): number[] =>
+      Array.from(parts.deposit.keys()).filter((i) => p(i) && parts.deposit[i] === item(d));
+    const yard = (i: number): boolean => parts.plot[i] === 0;
+    expect(Array.from(parts.plot).filter((p) => p === 0).length).toBe(YARD_TILES);
+    const far = (i: number): number => ((i % g.w) - parts.depot[0]) ** 2 + (Math.floor(i / g.w) - parts.depot[1]) ** 2;
+    for (const b of YARD_BEDS) {
+      const ours = tiles(yard, b.d);
+      expect(ours.length).toBeGreaterThanOrEqual(b.tiles);
+      expect(ours.filter((i) => far(i) >= b.near && far(i) <= b.far).length).toBeGreaterThanOrEqual(b.tiles);
+    }
+    const first = (i: number): boolean => parts.plots[parts.plot[i] ?? NONE]?.ring === 1;
+    for (const d of DEPOSITS) {
+      const least = FIRST_RING.tiles[d];
+      expect(tiles(first, d).length).toBeGreaterThanOrEqual(least ?? 0);
+    }
+    const trunks = Array.from(parts.trunk.keys()).filter((i) => parts.trunk[i] === 1 && first(i));
+    expect(trunks.length / 4).toBeGreaterThanOrEqual(FIRST_RING.redwoods);
+    const streamSteps = Array.from(parts.water.keys()).flatMap((i) =>
+      parts.water[i] === 1 && first(i) ? [parts.plots[parts.plot[i] ?? NONE]?.step ?? 9] : [],
+    );
+    expect(Math.min(...streamSteps)).toBeLessThanOrEqual(STREAM_STEP);
   });
 });
