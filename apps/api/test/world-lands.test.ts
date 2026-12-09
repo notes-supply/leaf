@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { minecraftId, type PlayerId, playerId } from "@sequoia-leaf/core";
+import { CATCHING_UP, landPath, minecraftId, type PlayerId, playerId } from "@sequoia-leaf/core";
 import { grownYard } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
@@ -32,14 +32,21 @@ afterEach(async () => {
   await Promise.all(leaves.splice(0).map((l) => l.dispose()));
 });
 
-/** A Leaf with the world open (unless `shut`), Alice's tier 2 yard kept on the guild land. */
-async function open(fakes: Fakes = {}, shut = false) {
+/** A Leaf with the world open (unless `shut`), Alice's tier 2 yard kept on the guild land; `live`, with a catch-up worker and yards kept live, as in production. */
+async function open(fakes: Fakes = {}, shut = false, live = false) {
   const clock = { now: T0 };
   const { fetcher } = fakeBackend({
     "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")),
     "bob-token": () => Response.json(sessionOf(bob, "Bob", "RECRUIT")),
   });
-  const leaf = testLeaf(clock, fetcher, { worldOpen: !shut }, fakes);
+  const leaf = live
+    ? testLeaf(
+        clock,
+        fetcher,
+        { worldOpen: !shut, playWorkers: 1 },
+        { keptLive: { everyMs: 5, watchedMs: 75_000, most: 64, msASecond: 40 }, ...fakes },
+      )
+    : testLeaf(clock, fetcher, { worldOpen: !shut }, fakes);
   const app = leaf.app();
   leaves.push(leaf, app);
   /** A tier 2 yard on the guild land, never placed, kept for `player` as written at `at`. */
@@ -60,6 +67,8 @@ async function open(fakes: Fakes = {}, shut = false) {
         Cookie: `seq_session=${SESSIONS[player]}`,
         Origin: "https://leaf.seqwawa.com",
         "Content-Type": "application/json",
+        // As the page asks: a yard still catching up after a moment is answered 202 `catching_up`.
+        [CATCHING_UP.header]: CATCHING_UP.value,
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
@@ -85,6 +94,25 @@ async function open(fakes: Fakes = {}, shut = false) {
     return F.decode(text, lands);
   };
   const homes = () => leaf.query((sql) => sql`SELECT site, player_id AS player FROM world_homes ORDER BY site`);
+  /**
+   * The member's yard opened as the page opens it: read (`200`, never `catching_up`), then each land record it names
+   * fetched by anybody (`GET /land/<id>`) and the yard read with them. Answers what the page took: the read's status,
+   * each record's status, and the land the yard it read stands on.
+   */
+  const opens = async (player: PlayerId = alice) => {
+    const [status, shown] = await send("GET", "/v1/game/play/works", player);
+    const yard = field(field(shown, "state"), "yard");
+    const ids = typeof yard === "string" ? F.landsNamed(yard) : [];
+    const fetched = await Promise.all(
+      ids.map(async (id) => {
+        const res = await app.request(landPath(id));
+        return { id, status: res.status, body: await res.text() };
+      }),
+    );
+    const lands: F.Lands = new Map(fetched.flatMap((r) => F.landFromRecord(r.body, r.id) ?? []).map((l) => [l.id ?? "", l]));
+    const read = typeof yard === "string" ? F.decode(yard, lands) : null;
+    return { status, lands: fetched.map((r) => r.status), on: read?.land.id ?? null };
+  };
   /** A batch of no commands, played on the placing `on`. */
   const batch = (on: string | null, player: PlayerId = alice) =>
     send("POST", "/v1/game/play/works", player, { player, on, commands: [] });
@@ -98,6 +126,7 @@ async function open(fakes: Fakes = {}, shut = false) {
     batch,
     yardFor,
     yardOf,
+    opens,
     claim: (site: number, player: PlayerId = alice) => send("POST", "/v1/game/world/claim", player, { site }),
   };
 }
@@ -287,6 +316,37 @@ describe("a home taken on the world", () => {
     expect([await stored(), await homes(), await lands()]).toEqual([was, [], []]);
     expect(await claim(one)).toEqual([200, { site: one }]);
     expect([(await stored())?.placed, (await lands()).length]).toEqual([1, 1]);
+  });
+});
+
+describe("a home taken or moved through the route, with yards kept live and a catch-up worker", () => {
+  /** The land record a member's stored yard names. */
+  const landOf = async (stored: (p: PlayerId) => Promise<{ state: string } | undefined>, player: PlayerId) =>
+    F.landsNamed((await stored(player))?.state ?? "")[0];
+
+  it("opens a new member's first yard on its site's land at once", async () => {
+    const { claim, opens, stored } = await open({}, false, true);
+    expect((await opens(bob)).status).toBe(409);
+    expect(await claim(one, bob)).toEqual([200, { site: one }]);
+    const land = await landOf(stored, bob);
+    expect(await opens(bob)).toEqual({ status: 200, lands: [200], on: land });
+  });
+
+  it("opens a built yard placed on a site at once, on that site's land", async () => {
+    const { claim, opens, stored } = await open({}, false, true);
+    expect((await opens()).on).toBeNull();
+    expect(await claim(one)).toEqual([200, { site: one }]);
+    expect(await opens()).toEqual({ status: 200, lands: [200], on: await landOf(stored, alice) });
+  });
+
+  it("opens a placed yard moved to another site at once, on the new site's land", async () => {
+    const { claim, opens, stored } = await open({}, false, true);
+    await claim(one);
+    const first = await opens();
+    expect(await claim(two)).toEqual([200, { site: two }]);
+    const moved = await opens();
+    expect(moved).toEqual({ status: 200, lands: [200], on: await landOf(stored, alice) });
+    expect(moved.on).not.toBe(first.on);
   });
 });
 
