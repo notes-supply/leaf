@@ -8,6 +8,8 @@ The browser and the server read these files; neither makes land.
 - `data/ground.png`: one byte a tile, ground and detail (`groundOf` says how to read it).
 - `data/sites.png`: one byte a tile, 0 on no site, else the site's place in `world.json`'s `sites` plus 1. A site is
   grown from its gate over the land, its outline following the ground; its box in `sites` is its outline's.
+- `data/near.png`: one byte a tile, 1 beside a site (no site's, with a site's tile among its 8 neighbours), else 0;
+  the page's hedgerows read it instead of nine tiles of `sites.png`.
 - `data/height.png`: one byte every 4 tiles a side, 0 low to 255 high; each site's ground is level, and water is flat
   at its level (the sea's, or a river's surface).
 - `src/world.ts`: the types and the reader: `readWorld`, `along` (a point on an edge), `reach` and `route`
