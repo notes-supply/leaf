@@ -24,6 +24,7 @@ const view = new CountryView(card, {
   world,
   ground: await grey("world/ground.png"),
   height: await grey("world/height.png"),
+  sites: await grey("world/sites.png"),
 });
 Object.assign(window, {
   look(x: number, y: number, scale: number): string {

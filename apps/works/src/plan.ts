@@ -318,6 +318,8 @@ export const carriedAt = (y: Yard, i: number): number => look(y).carried[i] ?? N
 export interface Plan {
   /** Pixels to a tile. */
   readonly px: number;
+  /** A yard on its site, the country round it: no plots' edges, and ground it has not bought left to the country (`CLEAR`). */
+  readonly sited: boolean;
   /** The picture: the land's tiles, `px` pixels each. */
   readonly c: HTMLCanvasElement;
   readonly g: Ctx;
@@ -362,11 +364,14 @@ function mark(px: number, diamond: boolean, lit: string, shade: string): HTMLCan
 
 /** What a plan has drawn on a tile it has not painted: no tile's number is all ones, so it differs from whatever there is. */
 const UNPAINTED = 0xffffffff;
+/** A sited plan's tile of ground not bought, with nothing on it, under it or in it, and dry: left clear for the country (no tile's number is this either). */
+const CLEAR = 0xfffffffe;
 
 /** A plan at so many pixels to a tile, with nothing drawn on it yet. */
-export function makePlan(px: number): Plan {
+export function makePlan(px: number, sited = false): Plan {
   const p: Plan = {
     px,
+    sited,
     ...makeCanvas(1, 1),
     drawn: new Uint32Array(0),
     turn: -1,
@@ -394,13 +399,23 @@ export function makePlan(px: number): Plan {
  * arms, which part of the depot, or a piece's middle lit (8), a line's paint or what it carries (7,
  * `lineField`), a tunnel under it (2).
  */
-function numberOf(s: Seen, y: Yard, L: Layout, i: number, depot: number): number {
+function numberOf(s: Seen, y: Yard, L: Layout, i: number, depot: number, sited: boolean): number {
   const { land } = y;
   const k = y.kind[i] ?? NONE;
   const lies = land.deposit[i] ?? NONE;
+  // On its site, ground not bought with nothing on it, under it, in it or wet is the country's.
+  if (
+    sited &&
+    (s.ground[i] ?? 0) !== 0 &&
+    k === NONE &&
+    (s.under[i] ?? 0) === 0 &&
+    liesOf(lies) === 0 &&
+    land.water[i] === 0
+  )
+    return CLEAR;
   let n =
     (s.ground[i] ?? 0) |
-    ((s.edge[i] ?? 0) << 2) |
+    ((sited ? 0 : (s.edge[i] ?? 0)) << 2) |
     ((land.water[i] ?? 0) << 4) |
     ((redwoodAt(y, i) ? 1 : 0) << 5) |
     (liesOf(lies) << 6) |
@@ -425,6 +440,10 @@ const midLit = (y: Yard, i: number, k: number): number =>
 
 /** Paints one tile of a plan from its number, at its corner. */
 function tile(g: Ctx, P: number, x: number, y: number, n: number): void {
+  if (n === CLEAR) {
+    g.clearRect(x, y, P, P);
+    return;
+  }
   const ground = n & 3;
   const edge = (n >> 2) & 3;
   const lies = (n >> 6) & 15;
@@ -577,7 +596,7 @@ export function paintPlan(p: Plan, y: Yard, L: Layout, at?: Window, until = Infi
     }
     for (let tx = win.x0; tx < win.x0 + win.w; tx++) {
       const i = ty * land.w + tx;
-      const now = numberOf(s, y, L, i, depot);
+      const now = numberOf(s, y, L, i, depot, p.sited);
       if (now === p.drawn[i]) continue;
       p.drawn[i] = now;
       tile(p.g, P, (tx - win.x0) * P, (ty - win.y0) * P, now);
@@ -604,7 +623,7 @@ export function overPlan(
   view?: readonly [number, number],
 ): void {
   hazeOnPlan(g, y, dx, dy, p.px);
-  if (borders) drawPlanBorders(g, y, dx, dy, p.px, view);
+  if (borders && !p.sited) drawPlanBorders(g, y, dx, dy, p.px, view);
   const W = y.land.w;
   // The depot: a pale line round its nine tiles.
   const [cx, cy] = y.land.depot;

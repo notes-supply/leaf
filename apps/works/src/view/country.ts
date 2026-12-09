@@ -1,7 +1,7 @@
 /**
  * The country drawn on the graphics card from the world's files: the ground a tile at a time from
  * ground.png by a shader (light from height.png, a grain of art pixels near in, the map's averaged
- * colours far out), each site's fence over it, and the names on a canvas of their own above.
+ * colours far out), a hedge round each site's outline (sites.png) in it, and the names on a canvas of their own above.
  */
 import { aheadUntil, ScreenPace } from "@sequoia-leaf/kit/pace.ts";
 import { BARK, EARTH, GREEN, PAPER, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
@@ -11,16 +11,18 @@ import { bridged, groundOf, HEIGHT_STEP, ROAD_UNDER, SIZE, type World } from "@s
 import { DEEP } from "../art/pal.ts";
 import { WOODS } from "../art/woods.ts";
 import { type Camera, toScreen } from "./camera.ts";
+import { Hedges } from "./hedge.ts";
 import { MARK, Roads } from "./roads.ts";
 import { Stands } from "./stands.ts";
-import { laidOver, Woods } from "./woods.ts";
+import { Woods } from "./woods.ts";
 import { GROUND_ART } from "./yard-ground.ts";
 
-/** The world's files as the view reads them: the graph and places, a byte a tile, a byte a height texel. */
+/** The world's files as the view reads them: the graph and places, a byte a tile, a byte a height texel, and each tile's site (0 on none, else its place in `sites` plus 1). */
 export interface CountryData {
   readonly world: World;
   readonly ground: Uint8Array;
   readonly height: Uint8Array;
+  readonly sites: Uint8Array;
 }
 
 const rgb = (hex: string): number[] => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
@@ -246,6 +248,7 @@ vec3 countryAt(int x, int y, float high) {
   return grassAt(x, y, d);
 }
 
+
 void main() {
 ${WORLD_HERE}
   // The art pixel this pixel shows, reached for a little past the pixel's middle: a frame a pixel to two art
@@ -325,104 +328,8 @@ ${WORLD_HERE}
   if ((b & 15u) != 1u) c = mix(texelFetch(tints, ivec2(int(b), 0), 0).rgb * lightAt(w), c, detail);
   colour = vec4(c, 1.0);
 }`;
-/**
- * Each site's fence along one side of it (`side`: north, south, west, east), a band as deep as the fence is
- * drawn there (`FENCE_F`): only the fence's pixels are worked out, not the whole site's.
- */
-const FENCE_V = `#version 300 es
-in vec2 corner;
-in vec4 rect;
-in float kind;
-in vec2 gate;
-uniform vec2 centre;
-uniform float scale;
-uniform vec2 size;
-uniform int side;
-out vec2 local;
-out vec2 dims;
-flat out float outpost;
-flat out vec2 opening;
-void main() {
-  // Close in, fourteen art pixels across the view and five down it; far out, the line.
-  float deep = scale < 8.0 ? max(1.0, scale * 0.25) / scale + 1.0 / scale : side < 2 ? 14.0 / 16.0 : 5.0 / 16.0;
-  vec4 band = side == 0 ? vec4(0.0, 0.0, rect.z, deep) : side == 1 ? vec4(0.0, rect.w - deep, rect.z, deep)
-    : side == 2 ? vec4(0.0, 0.0, deep, rect.w) : vec4(rect.z - deep, 0.0, deep, rect.w);
-  vec2 at = band.xy + corner * band.zw;
-  vec2 s = (rect.xy + at - centre) * scale + size * 0.5;
-  local = at * scale;
-  dims = rect.zw * scale;
-  outpost = kind;
-  opening = (gate - rect.xy) * 16.0;
-  gl_Position = vec4(s.x / size.x * 2.0 - 1.0, 1.0 - s.y / size.y * 2.0, 0.0, 1.0);
-}`;
-/**
- * A site's fence in the yard's hand close in (its post-and-rail, `fence` in `art/machines.ts`: a post a
- * tile, two rails across the view, one running away down it), its posts lit from the north-west with a dark
- * side, its rails weathered (an outpost's reddened), and its shade on the ground under the lower rail and east
- * of each post; open for two tiles at the site's gate between two gateposts. A thin line far out.
- */
-const FENCE_F = `#version 300 es
-precision highp float;
-precision highp int;
-in vec2 local;
-in vec2 dims;
-flat in float outpost;
-flat in vec2 opening;
-uniform float scale;
-out vec4 colour;
-${GROUND_ART}
-const vec4 SHADE = vec4(vec3(0.078, 0.039, 0.11) * 0.35, 0.35);
-/** A gatepost four art pixels wide, \`u\` across it and \`v\` down it from its cap. */
-vec3 gatepost(float u, float v) { return v < 1.0 ? BARK[4] : u < 1.0 ? BARK[3] : u >= 3.0 ? BARK[1] : BARK[2]; }
-/** A post three art pixels across, \`u\` from its lit side, its top row \`cap\`. */
-vec3 post(float u, bool cap) { return cap || u < 1.0 ? BARK[4] : u < 2.0 ? BARK[2] : BARK[0]; }
-void main() {
-  if (scale < 8.0) {
-    float d = min(min(local.x, dims.x - local.x), min(local.y, dims.y - local.y));
-    if (d > max(1.0, scale * 0.25)) discard;
-    colour = vec4(outpost > 0.5 ? CLAY[1] : BARK[2], 1.0);
-    return;
-  }
-  // The art pixel, reached for a little past the pixel's middle (as the ground's is).
-  vec2 a = floor(local / (scale / 16.0) + 4.0 / scale);
-  vec2 da = floor(dims / (scale / 16.0) + 0.5);
-  vec3 rail = outpost > 0.5 ? mix(BARK[3], CLAY[1], 0.5) : mix(BARK[3], STONE[1], 0.35);
-  vec3 under = outpost > 0.5 ? mix(BARK[1], CLAY[0], 0.5) : mix(BARK[1], STONE[0], 0.35);
-  // Across the view, north and south: fourteen rows inside the edge, the fence in the lower ten.
-  float row = a.y < 14.0 ? a.y : a.y >= da.y - 14.0 ? a.y - (da.y - 14.0) : -1.0;
-  if (row >= 0.0) {
-    bool gated = abs(opening.y - (a.y < 14.0 ? 0.0 : da.y)) < 0.5;
-    float off = abs(a.x + 0.5 - opening.x);
-    if (gated && off < 16.0) discard;
-    if (gated && off < 20.0) { colour = vec4(gatepost(a.x + 0.5 < opening.x ? 19.5 - off : off - 16.5, row), 1.0); return; }
-    float r = row - 4.0, m = mod(a.x, 16.0);
-    if (r >= 0.0 && m < 3.0) { colour = vec4(post(m, r < 1.0), 1.0); return; }
-    if (r == 4.0 || r == 7.0) { colour = vec4(rail, 1.0); return; }
-    if (r == 5.0 || r == 8.0) { colour = vec4(under, 1.0); return; }
-    if (r == 9.0 || (r >= 2.0 && m < 4.0)) { colour = SHADE; return; }
-  }
-  // Running away down the view, west and east: a post's top a tile, the rail between, the shade east of them.
-  float u = a.x < 5.0 ? a.x : a.x >= da.x - 5.0 ? a.x - (da.x - 4.0) : -1.0;
-  if (u < 0.0 || u > 3.0) discard;
-  bool gated = abs(opening.x - (a.x < 5.0 ? 0.0 : da.x)) < 0.5;
-  float off = abs(a.y + 0.5 - opening.y);
-  if (gated && off < 16.0) discard;
-  if (gated && off < 20.0) {
-    colour = u < 3.0 ? vec4(gatepost(u, a.y + 0.5 < opening.y ? 19.5 - off : off - 16.5), 1.0) : SHADE;
-    return;
-  }
-  float m = mod(a.y, 16.0);
-  if (u > 2.0) colour = m < 1.0 ? vec4(0.0) : SHADE;
-  else if (m < 10.0) colour = vec4(post(u, m < 1.0), 1.0);
-  else if (u < 1.0) discard;
-  else colour = vec4(u < 2.0 ? rail : under, 1.0);
-}`;
-
-/** A site's sides, as the fence's program numbers them: north, south, west, east. */
-const SIDES = [0, 1, 2, 3] as const;
-
 /** Where each program's inputs are, fixed before it links, so that nothing waits on the link to ask. */
-const INPUTS = ["corner", "rect", "kind", "gate"] as const;
+const INPUTS = ["corner", "placed", "shape"] as const;
 
 /** A program sent to the card to be made, not waited for (`CountryView.ready`). */
 export function program(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram {
@@ -584,7 +491,6 @@ export class CountryView {
   readonly #close: WebGLProgram;
   readonly #tinted: WebGLProgram;
   readonly #far: WebGLProgram;
-  readonly #fences: WebGLProgram;
   /** The country from kept tiles, and a tile made below 16 pixels a tile faded as its step fades. */
   readonly #kept: WebGLProgram;
   readonly #fade: WebGLProgram;
@@ -592,14 +498,14 @@ export class CountryView {
   readonly #roads: Roads;
   readonly #woods: Woods;
   readonly #stands: Stands;
+  /** The hedgerows round the sites, under the ways, over the ground. */
+  readonly #hedges: Hedges;
   /** The tiles kept; null until the country is first drawn close in, and for good where the card could not keep them. */
   #tiles: Kept | null = null;
   #keeps = true;
   /** Whether the last draw had every tile in view made (`TILES_A_FRAME` a frame at most): a picture taken before it has is half filled. */
   complete = true;
   readonly #quad: WebGLVertexArrayObject;
-  readonly #sites: WebGLVertexArrayObject;
-  readonly #count: number;
   /** The scale the kept tiles are made at: one scale's at a time. */
   #at = 16;
   /** Where the camera was at the last frame drawn from kept tiles: the way it goes says which tiles to make ahead. */
@@ -607,7 +513,7 @@ export class CountryView {
   readonly #rate = new TileRate();
   /** Whether both programs linked; null until asked. */
   #linked: boolean | null = null;
-  /** The ground, its tints, its height and its far colours, bound to their units at each draw: a painter sharing the card binds its own between. */
+  /** The ground, its tints, its height, its far colours and its sites (unit 8), bound to their units at each draw: a painter sharing the card binds its own between. */
   readonly #textures: WebGLTexture[] = [];
 
   constructor(gl: WebGL2RenderingContext, data: CountryData) {
@@ -615,11 +521,20 @@ export class CountryView {
     this.#close = program(gl, QUAD, CLOSE);
     this.#tinted = program(gl, QUAD, TINTED);
     this.#far = program(gl, QUAD, FAR);
-    this.#fences = program(gl, FENCE_V, FENCE_F);
     this.#kept = program(gl, QUAD, KEPT);
     this.#fade = program(gl, QUAD, FADE);
     this.#roads = new Roads(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, data.world);
     this.#woods = new Woods(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT);
+    this.#hedges = new Hedges(
+      gl,
+      (vs, fs) => program(gl, vs, fs),
+      {
+        art: GROUND_ART,
+        light: LIGHT_AT,
+        world: WORLD_HERE,
+      },
+      data,
+    );
     this.#stands = new Stands(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, data.world.stands);
     const q = SIZE / HEIGHT_STEP;
     const nearest = (): void => {
@@ -646,28 +561,17 @@ export class CountryView {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     });
-    const corners = new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]);
-    this.#quad = this.#vao(corners);
-    const sites = data.world.sites;
-    this.#count = sites.length;
-    this.#sites = this.#vao(corners);
-    const rects = new Float32Array(
-      sites.flatMap((s) => [s.x, s.y, s.w, s.h, s.kind === "outpost" ? 1 : 0, s.gate.x, s.gate.y]),
-    );
-    const buf = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, rects, gl.STATIC_DRAW);
-    for (const [name, n, off] of [
-      ["rect", 4, 0],
-      ["kind", 1, 16],
-      ["gate", 2, 20],
-    ] as const) {
-      const at = INPUTS.indexOf(name);
-      gl.enableVertexAttribArray(at);
-      gl.vertexAttribPointer(at, n, gl.FLOAT, false, 28, off);
-      gl.vertexAttribDivisor(at, 1);
-    }
+    this.#textures[8] = texture(gl, 8, () => {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, SIZE, SIZE, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, data.sites);
+      nearest();
+    });
+    this.#quad = this.#vao(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
     gl.bindVertexArray(null);
+  }
+
+  /** Each tile's site on the card (unit 8), for the map's marks (`country/marks.ts`). */
+  get sites(): WebGLTexture | undefined {
+    return this.#textures[8];
   }
 
   #vao(corners: Float32Array): WebGLVertexArrayObject {
@@ -682,7 +586,6 @@ export class CountryView {
     return vao;
   }
 
-  /** The ground and the fences, for a camera on a view `w` by `h` device pixels. */
   /**
    * Whether the country can be drawn without waiting on the card: not while it is still compiling its
    * programs (where it can say so). Once they are made, whether they could be; the page draws the yard
@@ -700,7 +603,8 @@ export class CountryView {
     return this.#linked;
   }
 
-  draw(cam: Camera, w: number, h: number, fences = true): void {
+  /** The ground, for a camera on a view `w` by `h` device pixels. */
+  draw(cam: Camera, w: number, h: number): void {
     const gl = this.#gl;
     if (this.#linked === null)
       this.#linked = this.#programs().every((p) => gl.getProgramParameter(p, gl.LINK_STATUS) === true);
@@ -716,6 +620,7 @@ export class CountryView {
       gl.useProgram(p);
       ["ground", "tints", "height", "far"].forEach((name, unit) => gl.uniform1i(gl.getUniformLocation(p, name), unit));
     }
+    gl.useProgram(this.#close);
     this.#textures.forEach((t, unit) => {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, t);
@@ -730,40 +635,13 @@ export class CountryView {
       // Made as it is drawn, the ways keep to their tiles.
       if (look === this.#close) gl.uniform1i(gl.getUniformLocation(look, "laid"), 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      if (look === this.#close) [this.#woods, this.#stands].forEach((o) => o.draw(cam, w, h));
-    }
-    if (fences) this.#fenced(SIDES, set);
-    gl.bindVertexArray(null);
-  }
-
-  /**
-   * The sites' fences alone, those `sides` of them (north, south, west, east), for a camera on a view `w` by `h`
-   * device pixels: close in, over the yards on their sites.
-   */
-  fences(cam: Camera, w: number, h: number, sides: readonly number[]): void {
-    const gl = this.#gl;
-    if (this.#linked !== true) return;
-    gl.viewport(0, 0, w, h);
-    this.#fenced(sides, (p) => {
-      gl.useProgram(p);
-      gl.uniform2f(gl.getUniformLocation(p, "centre"), cam.x, cam.y);
-      gl.uniform1f(gl.getUniformLocation(p, "scale"), cam.scale);
-      gl.uniform2f(gl.getUniformLocation(p, "size"), w, h);
-    });
-    gl.bindVertexArray(null);
-  }
-
-  /** Each site's fence, a side at a time, laid over what is there (its shade a little dark). */
-  #fenced(sides: readonly number[], set: (p: WebGLProgram) => void): void {
-    const gl = this.#gl;
-    set(this.#fences);
-    gl.bindVertexArray(this.#sites);
-    laidOver(gl, () => {
-      for (const side of sides) {
-        gl.uniform1i(gl.getUniformLocation(this.#fences, "side"), side);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.#count);
+      if (look === this.#close) {
+        this.#hedges.draw(cam, w, h);
+        gl.bindVertexArray(this.#quad);
+        [this.#woods, this.#stands].forEach((o) => o.draw(cam, w, h));
       }
-    });
+    }
+    gl.bindVertexArray(null);
   }
 
   /**
@@ -836,6 +714,9 @@ export class CountryView {
       gl.uniform1i(gl.getUniformLocation(this.#close, "laid"), 1);
       gl.bindVertexArray(this.#quad);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      // The hedgerows on the ground, where no way lies.
+      this.#hedges.draw(c, KEPT_SIDE, KEPT_SIDE);
+      gl.bindVertexArray(this.#quad);
       gl.depthMask(true);
       gl.disable(gl.DEPTH_TEST);
       [this.#woods, this.#stands].forEach((o) => o.draw(c, KEPT_SIDE, KEPT_SIDE));
@@ -910,12 +791,12 @@ export class CountryView {
       this.#close,
       this.#tinted,
       this.#far,
-      this.#fences,
       this.#kept,
       this.#fade,
       this.#roads.program,
       this.#woods.program,
       this.#stands.program,
+      this.#hedges.program,
     ];
   }
 

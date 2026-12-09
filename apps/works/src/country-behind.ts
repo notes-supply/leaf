@@ -20,9 +20,17 @@ import { framing, inWorld, place, signsAt } from "./view/camera.ts";
 import { CountryView } from "./view/country.ts";
 
 const KEY = "works.country.v1";
-const shown: { view: CountryView | null; world: World | null; asked: (() => void) | null; on: boolean } = {
+const shown: {
+  view: CountryView | null;
+  world: World | null;
+  /** sites.png, once the country has come: a byte a tile, 0 on no site, else its place in the world's `sites` plus 1. */
+  sites: Uint8Array | null;
+  asked: (() => void) | null;
+  on: boolean;
+} = {
   view: null,
   world: null,
+  sites: null,
   asked: null,
   on: false,
 };
@@ -31,6 +39,8 @@ const SITED = "works.sited.v1";
 const sitedHere = { kept: keptText(SITED) === "on" };
 /** The world as the country holds it, once it has come; null till then. */
 export const countryWorld = (): World | null => shown.world;
+/** Each tile's site (sites.png), once the country has come: which site a point is on, by its outline. */
+export const countrySiteBytes = (): Uint8Array | null => shown.sites;
 
 /** What the country's interface (`country/wired.ts`) asks of the drawing: whether the country is behind the yard, its marks over it, and what a site's plate says. */
 export const joined: {
@@ -88,6 +98,7 @@ async function openCountry(p: Painter): Promise<World> {
   const site = world.sites.filter((s) => s.kind === "home").toSorted((a, b) => near(a) - near(b))[0];
   if (site) Object.assign(place, { x: site.x, y: site.y });
   shown.world = world;
+  shown.sites = data.sites;
   const lay = (): void => {
     shown.view = null;
     p.custom((gl) => {
@@ -106,10 +117,19 @@ export function drawCountry(p: Painter, corner: Pt): void {
   go?.();
   const v = shown.view;
   const ready = v !== null && v.ready() && joined.behind();
-  // Close in, the sites' fences go over the yards on them (`drawCountryNames`); out where a yard is its plan, under it.
-  if (ready) inWorld(p, corner, (_, cam, w, h) => v.draw(cam, w, h, framing.k < 1));
+  if (ready) inWorld(p, corner, (_, cam, w, h) => v.draw(cam, w, h));
   joined.over(p, corner);
 }
+
+/** Each tile's site on the card, for the map's marks; undefined until the country is laid. */
+export const countrySites = (): WebGLTexture | undefined => shown.view?.sites;
+
+/**
+ * Whether the member's yard is drawn on its site with the country round it (`Art.sited`, its ground it has not cleared
+ * left to the country): only while the country is drawn, else that ground would show nothing under it (a 2D painter,
+ * a country not ready yet or that could not be made).
+ */
+export const yardOnCountry = (): boolean => yardSited() && countryShown();
 
 /** Whether the country is drawn behind the yard this frame (its view made, and behind as the Map or a home asks). */
 export const countryShown = (): boolean => shown.view?.ready() === true && joined.behind();
@@ -139,21 +159,12 @@ export function drawCountryTop(p: Painter, corner: Pt): void {
 export function drawCountryNames(p: Painter, corner: Pt): void {
   const v = shown.view;
   if (v === null || !v.ready() || !joined.behind()) return;
-  // Close in, the sites' fences over the yards on them: a held site's land ends at its fence, as a free one's does.
-  // The south sides stand in front of what stands on the land (`drawCountryFronts`); the rest behind it.
-  if (framing.k >= 1) inWorld(p, corner, (_, cam, w, h) => v.fences(cam, w, h, [0, 2, 3]));
   // Close in they stand among the yard's things (`standSignposts`).
   if (framing.k < 1)
     signposts(corner, framing.k, { w: p.canvas.width, h: p.canvas.height }, (s, x, y, by) =>
       p.stretch(s.c, x - s.ax * by, y - s.ay * by, s.c.width * by, s.c.height * by),
     );
   names(p, corner);
-}
-
-/** Close in, the sites' fences along their south sides, in front of what stands on the land inside them. */
-export function drawCountryFronts(p: Painter, corner: Pt): void {
-  const v = shown.view;
-  if (v !== null && v.ready() && joined.behind()) inWorld(p, corner, (_, cam, w, h) => v.fences(cam, w, h, [1]));
 }
 
 /** A picture of the country's among the yard's: its foot in the frame's pixels from its corner, the frame's pixels to one of its own, and how near it stands (the yard's pixels down; a sign over all). */
