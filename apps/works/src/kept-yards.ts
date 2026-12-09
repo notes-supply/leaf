@@ -5,6 +5,8 @@
  * still (`bake`), within a few milliseconds a frame; a frame lays the parts made, a picture each.
  * Nothing of a neighbour is worked out again each frame. A yard's parts are let go when its still is
  * (its revision moved, or it went out of sight), and past as many as are kept, those longest unseen.
+ * At the Map's 8 step the parts are made at that scale (`DRAWN_BACK`): each a picture of 128 pixels
+ * holding 256 art pixels a side, the yard drawn back as the country is, four times the land a part.
  */
 import type { Land, Yard } from "@sequoia-leaf/factory";
 import type { Layer, Painter } from "@sequoia-leaf/kit/painter.ts";
@@ -21,8 +23,18 @@ import type { StillDrawn } from "./stills/drawn.ts";
 const MAKE_MS = 4;
 /** How large a part of a neighbour's yard is, in art pixels: one made with the CPU four times slower stays near a frame's time. */
 const SIDE = 128;
-/** How many parts are kept at most, 64 KB each. */
+/** How many parts are kept at most, 64 KB each, at either scale (40 MB). */
 const KEPT = 640;
+
+/** How a yard's parts are made and laid: their pixels to an art pixel, and the frame's pixels to the page's. */
+export interface Laid {
+  readonly scale: number;
+  readonly k: number;
+}
+/** Close in: a part's pixel an art pixel, laid on the page's pixels. */
+const CLOSE: Laid = { scale: 1, k: 1 };
+/** At the 8 step: a part's pixel two art pixels, laid on the frame's, a screen pixel each. */
+export const DRAWN_BACK: Laid = { scale: 0.5, k: 0.5 };
 
 /** How large a square of a part has the pictures that stand on its floor made ahead (`ready`), in art pixels. */
 const AHEAD = 32;
@@ -35,9 +47,15 @@ interface Part {
   used: number;
 }
 
+/** Each still's parts at a scale, by its tag and that scale (`Laid`). */
 const kept = new Map<
   string,
-  { readonly yard: Yard; readonly parts: Map<string, Part>; readonly ahead: Map<string, number> }
+  {
+    readonly yard: Yard;
+    readonly scale: number;
+    readonly parts: Map<string, Part>;
+    readonly ahead: Map<string, number>;
+  }
 >();
 const spare: Layer[] = [];
 const grounds = new WeakMap<Land, Ground>();
@@ -47,8 +65,9 @@ const heard = new WeakSet<Painter>();
 
 /**
  * Lays the neighbours' yards (`stills`, nearest first) that meet `view` (the page's pixels), making
- * what of them is not made yet as the frame's time allows. `bake` draws a part's pieces, `gone` lets
- * go what the scene keeps of a yard no longer shown.
+ * what of them is not made yet as the frame's time allows, as `laid` says. `bake` draws a part's pieces,
+ * `gone` lets go what the scene keeps of a yard no longer shown. Parts made at another scale are kept
+ * as they are, to be laid again at their step, or let go as the longest unseen.
  */
 export function layNeighbours(
   g: Painter,
@@ -56,6 +75,7 @@ export function layNeighbours(
   stills: readonly StillDrawn[],
   bake: (d: StillDrawn, part: Box) => void,
   gone: (yard: Yard) => void,
+  laid: Laid = CLOSE,
 ): void {
   clock.frame++;
   clock.squares = 0;
@@ -66,12 +86,13 @@ export function layNeighbours(
       kept.clear();
     });
   }
-  const shown = new Set(stills.map((d) => d.tag));
-  for (const [tag, y] of kept)
-    if (!shown.has(tag)) {
+  const keyOf = (d: StillDrawn): string => `${d.tag}@${laid.scale}`;
+  const shown = new Set(stills.map(keyOf));
+  for (const [key, y] of kept)
+    if (y.scale === laid.scale && !shown.has(key)) {
       for (const part of y.parts.values()) letGo(part);
-      kept.delete(tag);
-      gone(y.yard);
+      kept.delete(key);
+      if (laid.scale === 1) gone(y.yard);
     }
   const o = origin();
   const until = performance.now() + MAKE_MS;
@@ -81,11 +102,16 @@ export function layNeighbours(
     const [ax, ay] = [d.at.x - o.x, d.at.y - o.y];
     // The picture's origin reads an art pixel past its right and bottom edges (`readBy`).
     const seen = { x: view.x - ax, y: view.y - ay, w: view.w + 1, h: view.h + 1 };
-    const y = kept.get(d.tag) ?? { yard: d.yard, parts: new Map<string, Part>(), ahead: new Map<string, number>() };
-    kept.set(d.tag, y);
+    const y = kept.get(keyOf(d)) ?? {
+      yard: d.yard,
+      scale: laid.scale,
+      parts: new Map<string, Part>(),
+      ahead: new Map<string, number>(),
+    };
+    kept.set(keyOf(d), y);
     const [mx, my] = [seen.x + seen.w / 2, seen.y + seen.h / 2];
     const away = (b: Box): number => Math.hypot(b.x + b.w / 2 - mx, b.y + b.h / 2 - my);
-    for (const box of partsIn(seen, { x: 0, y: 0, w: land.w * TILE, h: land.h * TILE }, SIDE).toSorted(
+    for (const box of partsIn(seen, { x: 0, y: 0, w: land.w * TILE, h: land.h * TILE }, SIDE / laid.scale).toSorted(
       (a, b) => away(a) - away(b),
     )) {
       const key = `${box.x},${box.y}`;
@@ -94,14 +120,15 @@ export function layNeighbours(
       if (part === undefined && !ahead(d, box, y.ahead, until)) continue;
       if (part === undefined && (made === 0 || performance.now() < until)) {
         const layer = spare.pop() ?? g.layer();
-        if (make(g, layer, d, box, bake)) {
+        if (make(g, layer, d, box, bake, laid.scale)) {
           y.parts.set(key, (part = { layer, used: 0 }));
           made++;
         } else spare.push(layer);
       }
       if (part === undefined) continue;
       part.used = clock.frame;
-      g.from(part.layer, 0, 0, box.w, box.h, ax + box.x - view.x, ay + box.y - view.y);
+      const [x, y0] = [(ax + box.x - view.x) * laid.k, (ay + box.y - view.y) * laid.k];
+      g.from(part.layer, 0, 0, box.w * laid.scale, box.h * laid.scale, x, y0);
     }
   }
   trim();
@@ -134,8 +161,15 @@ export function groundOf(land: Land): Ground {
   return ground;
 }
 
-/** A part of a neighbour's yard made on `layer`: its floor, what stands on it, and its pieces. False while the floor's shader is not ready. */
-function make(g: Painter, layer: Layer, d: StillDrawn, box: Box, bake: (d: StillDrawn, part: Box) => void): boolean {
+/** A part of a neighbour's yard made on `layer` at `scale`: its floor, what stands on it, and its pieces. False while the floor's shader is not ready. */
+function make(
+  g: Painter,
+  layer: Layer,
+  d: StillDrawn,
+  box: Box,
+  bake: (d: StillDrawn, part: Box) => void,
+  scale: number,
+): boolean {
   const floor = floorOn(g);
   let ready = false;
   g.custom((gl) => {
@@ -144,7 +178,7 @@ function make(g: Painter, layer: Layer, d: StillDrawn, box: Box, bake: (d: Still
   if (!ready) return false;
   const L = layout(d.yard);
   const cleared = (n: number): boolean => L.owned[n] === true;
-  layer.begin(box.w, box.h);
+  layer.begin(box.w * scale, box.h * scale, undefined, scale);
   g.custom((gl, frame) => {
     floor.draw(gl, frame, d.yard.land, { cleared, whose: d.tag }, box.x, box.y);
   });

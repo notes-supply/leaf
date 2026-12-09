@@ -190,6 +190,19 @@ describe("the painter", () => {
     expect([again.w, again.h]).toEqual([32, 16]);
   });
 
+  test("a layer drawn into at a half takes twice as much in each of its pixels, and says so to a program of the caller's own", () => {
+    const p = open();
+    const layer = p.layer();
+    const scales: number[] = [];
+    p.begin(null);
+    layer.begin(64, 32, undefined, 0.5);
+    p.custom((_, frame) => scales.push(frame.scale, frame.w, frame.h));
+    layer.end();
+    p.custom((_, frame) => scales.push(frame.scale));
+    p.end();
+    expect(scales).toEqual([0.5, 64, 32, p.scale]);
+  });
+
   test("starts the atlas again, larger, when it is full: what was gathered is drawn first, and every picture is copied again when next drawn", () => {
     const p = open();
     const first = pic(600, 600);

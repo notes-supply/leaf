@@ -55,6 +55,7 @@ import { depotOf, depotWears, notesOn } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, markCovers, pointersOn } from "./big.ts";
 import { overYard } from "./borders.ts";
 import {
+  countryShown,
   drawCountry,
   drawCountryFronts,
   drawCountryNames,
@@ -67,7 +68,7 @@ import { bits, rings } from "./fx.ts";
 import type { Box } from "./ground-source.ts";
 import { onGround } from "./haze.ts";
 import { heldBox, heldMarks } from "./held.ts";
-import { layNeighbours } from "./kept-yards.ts";
+import { DRAWN_BACK, layNeighbours } from "./kept-yards.ts";
 import { straight, turnTile } from "./kinds/carrier.ts";
 import { pageOf } from "./kinds/index.ts";
 import type { Drawn, KindPage } from "./kinds/kind.ts";
@@ -90,7 +91,7 @@ import { floorFree, freesIn, standFree, standUnder } from "./stills/bare.ts";
 import { inSight, type StillDrawn, stillHooks, stillsShown } from "./stills/drawn.ts";
 import { beltDir, cameFrom, dirAt, hooded } from "./tiles.ts";
 import { eachTrunk, treeShows } from "./trees.ts";
-import { framing, YARDS_FROM } from "./view/camera.ts";
+import { framing, YARD_ART_FROM, YARDS_FROM } from "./view/camera.ts";
 import { Wires } from "./wires.ts";
 
 /** What the frame needs to know about the moment: how far into the next tick it is, and how the yard is going. */
@@ -623,7 +624,12 @@ export function drawYard(art: Art, now: Moment): void {
       // The neighbours' yards here too, each its plan kept (`far.ts`), from the yard's own pixels in view.
       const z = S.view.z;
       const seen = { x: at.x, y: at.y, w: W / z, h: H / z };
-      const [dx, dy] = drawPlan(g, w, L, corner.x, corner.y, [W, H], neighboursIn(seen));
+      // At the 8 step, the country round them, the yards are their ground and what stands on it, drawn back from
+      // pictures kept at that scale, your own as a neighbour's (`kept-yards.ts`); further out, each its plan.
+      const [dx, dy] =
+        TILE * z >= YARD_ART_FROM && countryShown()
+          ? yardsDrawnBack({ art, floor, g, dusk: on.dusk, held: on.held, w, L, seen })
+          : drawPlan(g, w, L, corner.x, corner.y, [W, H], neighboursIn(seen));
       // One light over the country and every yard's plan: the yard's dusk close in, the map's daylight
       // far out (`duskAt`). A yard alone, with no country, has its plan painted at dusk (`plan.ts`).
       if (inDaylight()) g.rect(0, 0, W, H, DUSK_COLOUR, (DUSK[3] ?? 0) * duskAt(TILE * z));
@@ -1104,6 +1110,72 @@ function asStill(o: Still, draw: (f: Frame) => void): void {
     S.t = t;
     stillNow.of = null;
   }
+}
+
+/** Each yard the page has held, numbered, so that your own as a still of itself (`ownStill`) is named by which yard it is. */
+const yardIds = new WeakMap<Yard, number>();
+/** Your own yard as a still of itself at the 8 step: one for each revision, so its kept pictures are made again when it changes. */
+const ownStills = new WeakMap<Yard, StillDrawn>();
+const yardsHeld: { n: number } = { n: 0 };
+function ownStill(w: Yard, art: Art): StillDrawn {
+  let id = yardIds.get(w);
+  if (id === undefined) yardIds.set(w, (id = ++yardsHeld.n));
+  const tag = `own:${id}:${w.rev}`;
+  const had = ownStills.get(w);
+  if (had?.tag === tag) return had;
+  const o = origin();
+  const d: StillDrawn = {
+    yard: w,
+    at: { x: o.x, y: o.y },
+    t: S.t,
+    lead: 0,
+    runs: false,
+    art: { trunks: art.trunks, under: art.under },
+    tag,
+  };
+  ownStills.set(w, d);
+  return d;
+}
+
+/**
+ * The yards at the 8 step, the country round them (`seen`, the page's pixels in view): your own, a still of
+ * itself, and the neighbours', each laid from pictures made at that scale (`DRAWN_BACK`). Gives the corner of
+ * your land on the frame, for the marks, as `drawPlan` does.
+ */
+function yardsDrawnBack(o: {
+  art: Art;
+  floor: GroundOnCard;
+  g: Painter;
+  dusk: Layer;
+  held: Layer;
+  w: Yard;
+  L: Layout;
+  seen: Box;
+}): readonly [number, number] {
+  const { art, w, seen } = o;
+  const f: Frame = {
+    art,
+    floor: o.floor,
+    g: o.g,
+    dusk: o.dusk,
+    held: o.held,
+    w,
+    L: o.L,
+    view: seen,
+    W: seen.w,
+    H: seen.h,
+    cx: seen.x,
+    cy: seen.y,
+    now: STILL_MOMENT,
+    tx0: 0,
+    ty0: 0,
+    tx1: 0,
+    ty1: 0,
+    steps: marchAt(w.tick),
+  };
+  const stills = [ownStill(w, art), ...neighboursIn(seen)];
+  layNeighbours(o.g, seen, stills, (d, part) => bakeStill(f, d, part), letStillGo, DRAWN_BACK);
+  return [-Math.round(seen.x * DRAWN_BACK.k), -Math.round(seen.y * DRAWN_BACK.k)];
 }
 
 /**
