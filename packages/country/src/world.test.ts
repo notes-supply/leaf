@@ -140,13 +140,23 @@ describe("a site's land made from the world's files", () => {
       expect(ours.filter((i) => far(i) >= b.near && far(i) <= b.far).length).toBeGreaterThanOrEqual(b.tiles);
     }
     const first = (i: number): boolean => parts.plots[parts.plot[i] ?? NONE]?.ring === 1;
-    // The first ring costs what the guild's does, whatever a plot's size.
-    const guildPrices = LAND.plots.filter((p) => p.ring === 1).map((p) => p.price);
-    for (const p of parts.plots.filter((q) => q.ring === 1)) expect(guildPrices).toContain(p.price);
-    // Sand, clay and resin on plots opening by step 2, every tile of them as near the depot as the guild's furthest.
-    const early = (i: number): boolean => first(i) && (parts.plots[parts.plot[i] ?? NONE]?.step ?? 9) <= 2;
-    for (const b of FIRST_BEDS)
+    // The role plots cost the guild plots whose roles they take; the rest of the first ring what the guild's does a tile.
+    const ring1 = parts.plots.filter((q) => q.ring === 1);
+    for (const price of [300, 900, 1000]) expect(ring1.map((q) => q.price)).toContain(price);
+    const tilesOf = (k: number): number => Array.from(parts.plot).filter((p) => p === k).length;
+    const rest = ring1.filter((q) => ![300, 900, 1000].includes(q.price));
+    const ours = rest.reduce((a, q) => a + q.price, 0) / rest.reduce((a, q) => a + tilesOf(parts.plots.indexOf(q)), 0);
+    const guildRing = LAND.plots.filter((q) => q.ring === 1);
+    const theirs = guildRing.reduce((a, q) => a + q.price, 0) / (guildRing.length * 192);
+    expect(Math.abs(ours / theirs - 1)).toBeLessThan(0.15);
+    // Each bed on plots opening by its guild plot's step (sand and clay 2, resin 3, the opener's 1), every tile of it as
+    // near the depot as the guild's furthest.
+    const stepOf = { opener: 1, stream: 2, resin: 3 } as const;
+    for (const b of FIRST_BEDS) {
+      const early = (i: number): boolean =>
+        first(i) && (parts.plots[parts.plot[i] ?? NONE]?.step ?? 9) <= stepOf[b.role];
       expect(tiles((i) => early(i) && far(i) <= b.far, b.d).length).toBeGreaterThanOrEqual(b.tiles);
+    }
     const trunks = Array.from(parts.trunk.keys()).filter((i) => parts.trunk[i] === 1 && first(i));
     expect(trunks.length / 4).toBeGreaterThanOrEqual(FIRST_REDWOODS);
     const streamSteps = Array.from(parts.water.keys()).flatMap((i) =>

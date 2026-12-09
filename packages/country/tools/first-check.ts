@@ -1,30 +1,44 @@
-// bun packages/country/tools/first-check.ts [--part k/n]
+// bun packages/country/tools/first-check.ts [--yards <folder>] [--part k/n]
 // A new yard's first land (`first.ts`) on every home site of today's world (its sites.png outlines where it has them,
 // else each site's box, as the output says), against the guild homestead. For each goal of tiers 0 to 3 (lessons,
-// projects, commissions, and the research a goal needs): the fewest plots a yard opens, by the steps open when it is
-// asked, joined to the yard plot, and the fewest Coins they cost (the first ring never rises), that hold what the goal is
-// made from on the yard's side of the stream, as many tiles of each as the guild's cheapest way has (no tunnels: the
-// culvert that opens them is a project a player may skip), a redwood to clear smog from tier 1, and from tier 2, where
-// waterwheels come, as many banks a waterwheel may stand on as the guild's plots opening by step 2 have. A site
-// fails a goal where it needs more plots or more Coins than the guild land, or cannot meet one the guild can; goals the guild cannot
-// meet are listed. Also: the yard plot holds the guild yard's things, the first ring its redwoods, and its sand, clay
-// and resin lie on plots opening by step 2, no further from the depot than the guild's furthest of each. Sites the land
-// maker refuses are counted; 5% of home sites or more fails. Exits 1 on any failure.
+// projects, commissions, and the research a goal needs), the guild's cheapest way to meet it, by the steps open when it
+// is asked: plots joined to the yard plot holding, on the yard's side of the stream (no tunnels: the culvert that opens
+// them is a project a player may skip), what the goal is made from, a redwood to clear smog from tier 1, and from tier
+// 2, where waterwheels come, as many banks on the yard's side as the guild's plots opening by step 2 have. A site fails
+// a goal unless one way of its own opens no more plots, costs no more Coins, and reaches as many tiles of each thing as
+// near the depot. Goals the guild cannot meet are listed. Also: the yard plot holds the guild yard's things; the first
+// ring its redwoods, and each first bed on plots opening by its guild plot's step, no further out than the guild's;
+// every ring's natural Coins a tile within 15% of the guild's, on new yards' lands and on the land each real yard's
+// reached plots (`--yards`, read, never copied: counts only) would be given; sites refused counted, 5% or more fails.
+// Exits 1 on any failure.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import * as F from "@sequoia-leaf/factory";
+import { forgetting, landsBeside, yardsIn, yardText } from "@sequoia-leaf/factory/review/exact.ts";
 import { readWorld } from "@sequoia-leaf/world";
 import { readGrey } from "@sequoia-leaf/world/png";
 
-import { FIRST_BEDS, FIRST_REDWOODS, YARD_BEDS } from "../src/first.ts";
+import { FIRST_BEDS, FIRST_REDWOODS, ROLE_IDS, YARD_BEDS } from "../src/first.ts";
 import { groundIn } from "../src/rings.ts";
 import { DEPOSITS, homeRule } from "../src/rule.ts";
-import { landOr } from "../src/site.ts";
+import { holds, landOr } from "../src/site.ts";
 import { worldSiteGround } from "../src/world.ts";
 
-const [part = 0, parts = 1] = (process.argv.includes("--part") ? (process.argv.at(-1) ?? "0/1") : "0/1")
+const flag = (name: string): string | undefined => process.argv[process.argv.indexOf(name) + 1];
+/** The plots each real yard of a folder has reached (`--yards`, read, never copied: only counts said), each set once. */
+const REACHED: readonly (readonly string[])[] = [
+  ...new Set(
+    process.argv.includes("--yards")
+      ? yardsIn(flag("--yards") ?? "").flatMap(({ file }) => {
+          const y = F.decode(forgetting(yardText(file)), landsBeside(file));
+          return y === null ? [] : [F.reachedPlots(y).toSorted().join(",")];
+        })
+      : [],
+  ),
+].map((k) => k.split(","));
+const [part = 0, parts = 1] = (process.argv.includes("--part") ? (flag("--part") ?? "0/1") : "0/1")
   .split("/")
   .map(Number);
 const folder = dirname(fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/world.json")));
@@ -71,33 +85,32 @@ const GOALS = F.NODES.filter((n) => n.tier <= 3).map((n, k, all) => {
   return { id: n.id, tier: n.tier, things: [...things], open };
 });
 
-/**
- * A land as the check reads it, its yard plot and first ring: each plot's tiles, steps, the things lying in it, whether
- * a redwood stands on it, and its banks (dry tiles with no redwood, beside the stream: where a waterwheel may stand).
- */
+/** A land as the check reads it, its yard plot and first ring: each plot's tiles, whether a redwood stands on it, and the yard plot. */
 function readLand(land: F.Land) {
   const tiles = land.plots.map((): number[] => []);
   const redwood = land.plots.map(() => false);
-  const banks = land.plots.map(() => 0);
   for (let i = 0; i < land.plot.length; i++) {
     const p = land.plot[i] ?? F.NONE;
     if ((land.plots[p]?.ring ?? 9) > 1) continue;
     tiles[p]?.push(i);
-    const tree = (land.tree[i] ?? -1) >= 0;
-    if (tree) redwood[p] = true;
-    if (land.water[i] === 0 && !tree && F.besideWater(land, i)) banks[p] = (banks[p] ?? 0) + 1;
+    if ((land.tree[i] ?? -1) >= 0) redwood[p] = true;
   }
   const yard = land.plots.findIndex((p) => p.id === F.YARD_PLOT);
-  return { land, tiles, redwood, banks, yard, reach: new Map<string, Map<Thing, number>>() };
+  return { land, tiles, redwood, yard, reach: new Map<string, Reached>() };
 }
 type Read = ReturnType<typeof readLand>;
 
+/** What a belt reaches from the yard plot within some plots: each thing's tiles by their squared tiles from the depot, and the banks (dry tiles with no redwood beside the stream, where a waterwheel stands). */
+interface Reached {
+  readonly lying: ReadonlyMap<Thing, readonly number[]>;
+  readonly banks: number;
+}
+
 /**
- * How many tiles of each thing lie on the yard's side of the stream within these plots: reached from the yard plot over
- * dry tiles of them, as a belt is laid. No tunnel is counted: tiers 0 to 3 can be played without the one project that
- * opens them.
+ * What lies on the yard's side of the stream within these plots: reached from the yard plot over dry tiles of them, as
+ * a belt is laid. No tunnel is counted: tiers 0 to 3 can be played without the one project that opens them.
  */
-function reachedFrom(l: Read, held: readonly number[]): Map<Thing, number> {
+function reachedFrom(l: Read, held: readonly number[]): Reached {
   const key = held.join(",");
   const kept = l.reach.get(key);
   if (kept !== undefined) return kept;
@@ -106,43 +119,47 @@ function reachedFrom(l: Read, held: readonly number[]): Map<Thing, number> {
   for (const p of held) for (const i of l.tiles[p] ?? []) if (land.water[i] === 0) on[i] = 1;
   const todo = (l.tiles[l.yard] ?? []).filter((i) => on[i] === 1);
   for (const i of todo) on[i] = 2;
-  const found = new Map<Thing, number>();
+  const lying = new Map<Thing, number[]>();
+  let banks = 0;
   for (let k = 0; k < todo.length; k++) {
     const i = todo[k] ?? 0;
     const d = THING_OF.get(land.deposit[i] ?? F.NONE);
-    if (d !== undefined) found.set(d, (found.get(d) ?? 0) + 1);
+    const far = ((i % land.w) - land.depot[0]) ** 2 + (Math.floor(i / land.w) - land.depot[1]) ** 2;
+    if (d !== undefined) lying.set(d, [...(lying.get(d) ?? []), far]);
+    if ((land.tree[i] ?? -1) < 0 && F.besideWater(land, i)) banks++;
     for (const j of [i - 1, i + 1, i - land.w, i + land.w])
       if (on[j] === 1 && Math.abs((j % land.w) - (i % land.w)) <= 1) {
         on[j] = 2;
         todo.push(j);
       }
   }
-  l.reach.set(key, found);
-  return found;
+  const got = { lying, banks };
+  l.reach.set(key, got);
+  return got;
 }
 
-/** A way to meet a goal: the plots opened past the yard plot, their Coins (the first ring never rises), and the tiles of each thing on the yard's side. */
+/** A way to meet a goal: the plots opened past the yard plot, their Coins (the first ring never rises), and what it reaches. */
 interface Way {
   readonly plots: number;
   readonly coins: number;
-  readonly lying: ReadonlyMap<Thing, number>;
+  readonly reached: Reached;
 }
 
 /**
- * The ways to meet a goal with plots past the yard plot of steps 1 to `open`, joined to it: its things on the yard's
- * side of the stream (at least `amounts` tiles of each, else one), a redwood, and at least `banks` banks. Gives the
- * cheapest in Coins (of those alike, the fewest plots, then the most tiles), and the fewest plots; null where none.
+ * Every way to meet a goal with plots past the yard plot of steps 1 to `open`, joined to it: a redwood on them, at
+ * least `banks` banks on the yard's side, and of each thing it is made from on the yard's side, at least the tiles
+ * `need` says within its distance of the depot (else one).
  */
-function meet(
+function waysOf(
   l: Read,
   things: readonly Thing[],
   open: number,
   banks: number,
-  amounts: ReadonlyMap<Thing, number> | null,
-): { readonly cheapest: Way; readonly fewest: Way } | null {
+  need: ReadonlyMap<Thing, { readonly tiles: number; readonly far: number }> | null,
+): Way[] {
   const can = l.land.plots.flatMap((p, k) => (p.step >= 1 && p.step <= open && (p.ring ?? 9) <= 1 ? [k] : []));
-  let [cheapest, fewest]: [Way | null, Way | null] = [null, null];
-  const total = (w: Way): number => [...w.lying.values()].reduce((a, b) => a + b, 0);
+  const dug = things.filter((t) => t !== "redwood" && t !== "water");
+  const ways: Way[] = [];
   for (let mask = 0; mask < 1 << can.length; mask++) {
     const chosen = can.filter((_, b) => (mask >> b) & 1);
     const held = [l.yard, ...chosen];
@@ -158,61 +175,127 @@ function meet(
     }
     if (joined.size !== held.length) continue;
     if (things.includes("redwood") && !held.some((p) => l.redwood[p])) continue;
-    if (things.includes("water") && held.reduce((a, p) => a + (l.banks[p] ?? 0), 0) < banks) continue;
-    const lying = reachedFrom(l, held);
-    const dug = things.filter((t) => t !== "redwood" && t !== "water");
-    if (!dug.every((t) => (lying.get(t) ?? 0) >= Math.max(1, amounts?.get(t) ?? 0))) continue;
-    const way: Way = {
-      plots: chosen.length,
-      coins: chosen.reduce((a, p) => a + (l.land.plots[p]?.price ?? 0), 0),
-      lying: new Map(dug.map((t) => [t, lying.get(t) ?? 0])),
+    const reached = reachedFrom(l, held);
+    if (things.includes("water") && reached.banks < banks) continue;
+    const enough = (t: Thing): boolean => {
+      const n = need?.get(t);
+      const fars = reached.lying.get(t) ?? [];
+      return n === undefined ? fars.length > 0 : fars.filter((f) => f <= n.far).length >= n.tiles;
     };
-    if (
-      cheapest === null ||
-      way.coins < cheapest.coins ||
-      (way.coins === cheapest.coins &&
-        (way.plots < cheapest.plots || (way.plots === cheapest.plots && total(way) > total(cheapest))))
-    )
-      cheapest = way;
-    if (fewest === null || way.plots < fewest.plots) fewest = way;
+    if (!dug.every(enough)) continue;
+    ways.push({ plots: chosen.length, coins: chosen.reduce((a, p) => a + (l.land.plots[p]?.price ?? 0), 0), reached });
   }
-  return cheapest === null || fewest === null ? null : { cheapest, fewest };
+  return ways;
 }
 
+/** The guild's way a goal is judged by: its cheapest (of those alike, the fewest plots, then the most tiles), and what a new yard must reach as it does. */
+function judgedBy(ways: readonly Way[], things: readonly Thing[]) {
+  const total = (w: Way): number => [...w.reached.lying.values()].reduce((a, f) => a + f.length, 0);
+  const best = ways.toSorted((a, b) => a.coins - b.coins || a.plots - b.plots || total(b) - total(a))[0];
+  if (best === undefined) return null;
+  const need = new Map(
+    things.flatMap((t) => {
+      const fars = best.reached.lying.get(t);
+      return fars === undefined ? [] : [[t, { tiles: fars.length, far: Math.max(...fars) }] as const];
+    }),
+  );
+  return { way: best, need };
+}
+
+/** The guild's Coins a tile of each ring's plots (past its last, its last's). */
+const GUILD_RATE = (ring: number): number => {
+  const ours = F.LAND.plots.filter((p) => p.ring === Math.min(ring, Math.max(...F.LAND.plots.map((q) => q.ring))));
+  return ours.reduce((a, p) => a + p.price, 0) / ours.reduce((a, p) => a + p.tiles, 0);
+};
+
+/** The prices of a new yard's role plots: the guild plots' whose roles they take (`ROLE_IDS`), priced as those. */
+const ROLE_PRICES = new Set(ROLE_IDS.map((id) => F.LAND.plots.find((p) => p.id === id)?.price ?? -1));
+
+/**
+ * Each ring's Coins a tile on a land, of its natural plots, against the guild's: the furthest off of them, as a share.
+ * The guild plots a land stamps are the guild's own, and a new yard's role plots are priced as the guild plots whose
+ * roles they take (first ring, those prices exactly), so neither is counted.
+ */
+function ringsApart(lp: F.LandParts, grown: boolean): { readonly apart: number; readonly ring: number } {
+  const sums = new Map<number, { coins: number; tiles: number }>();
+  const tiles = new Map<number, number>();
+  for (const p of lp.plot) if (p !== F.NONE) tiles.set(p, (tiles.get(p) ?? 0) + 1);
+  const stamped = new Set(F.LAND.plots.map((p) => p.id));
+  lp.plots.forEach((p, k) => {
+    if (p.ring < 1 || stamped.has(p.id) || (grown && p.ring === 1 && ROLE_PRICES.has(p.price))) return;
+    const s = sums.get(p.ring) ?? { coins: 0, tiles: 0 };
+    [s.coins, s.tiles] = [s.coins + p.price, s.tiles + (tiles.get(k) ?? 0)];
+    sums.set(p.ring, s);
+  });
+  let worst = { apart: 0, ring: 0 };
+  for (const [ring, s] of sums) {
+    const apart = Math.abs(s.coins / s.tiles / GUILD_RATE(ring) - 1);
+    if (apart > worst.apart) worst = { apart, ring };
+  }
+  return worst;
+}
+
+/** Natural Coins a tile may be off the guild's, in any ring of any land. */
+const RATE_APART = 0.15;
+
 const guild = readLand(F.LAND);
-/** The guild's banks on its plots that open by step 2: what a new yard's waterwheels must have as many of. */
-const GUILD_BANKS = guild.banks.reduce((a, b, p) => a + ((F.LAND.plots[p]?.step ?? 9) <= 2 ? b : 0), 0);
-// The guild's ways, and what a new yard must match: as few plots, as few Coins, and the tiles of each thing the guild's
-// cheapest way has on the yard's side.
-const guildWays = GOALS.map((g) => meet(guild, g.things, g.open, GUILD_BANKS, null));
-const fails = GOALS.map(() => ({ worse: 0, dearer: 0, none: 0, most: 0, mostCoins: 0 }));
-const short = { yard: 0, redwoods: 0, banks: 0, reach: new Map<string, number>() };
+/** The guild's banks on the yard's side of the stream, on its plots that open by step 2: a new yard's waterwheels have as many. */
+const GUILD_BANKS = reachedFrom(guild, [
+  guild.yard,
+  ...F.LAND.plots.flatMap((p) => (p.ring === 1 && p.step <= 2 ? [p.plot] : [])),
+]).banks;
+// The guild's way each goal is judged by, and what a new yard must reach as it does.
+const judged = GOALS.map((g) => judgedBy(waysOf(guild, g.things, g.open, GUILD_BANKS, null), g.things));
+const fails = GOALS.map(() => ({ worse: 0, none: 0, most: 0, mostCoins: 0 }));
+const short = { yard: 0, redwoods: 0, reach: new Map<string, number>() };
 const refusals = new Map<string, number>();
+const rates = { lands: 0, notHeld: 0, refused: 0, off: 0, worst: 0, worstRing: 0 };
 let [n, sites, waterLeast, banksLeast] = [-1, 0, Infinity, Infinity];
 const homes = world.sites.flatMap((s, place) => (s.kind === "home" ? [{ s, place }] : []));
+/** Notes a land's rings' Coins a tile against the guild's. */
+const rated = (lp: F.LandParts, grown: boolean): void => {
+  const { apart, ring } = ringsApart(lp, grown);
+  rates.lands++;
+  if (apart >= RATE_APART) rates.off++;
+  if (apart > rates.worst) [rates.worst, rates.worstRing] = [apart, ring];
+};
 for (const { s, place } of homes) {
   if (++n % parts !== part) continue;
   sites++;
-  const lp = landOr(worldSiteGround(ground, s, place), homeRule());
+  const g0 = worldSiteGround(ground, s, place);
+  // The stamped path: the land each real yard's reached plots would be given here.
+  for (const reached of REACHED) {
+    const rule = homeRule(reached, false);
+    if (!holds(g0, rule)) {
+      rates.notHeld++;
+      continue;
+    }
+    const made = landOr(g0, rule);
+    if ("refused" in made) rates.refused++;
+    else rated(made, false);
+  }
+  const lp = landOr(g0, homeRule());
   if ("refused" in lp) {
     refusals.set(lp.refused, (refusals.get(lp.refused) ?? 0) + 1);
     continue;
   }
+  rated(lp, true);
   const l = readLand(F.landOf(lp));
   GOALS.forEach((g, k) => {
-    const [theirs, f] = [guildWays[k], fails[k]];
+    const [theirs, f] = [judged[k], fails[k]];
     if (f === undefined || theirs === null || theirs === undefined) return;
-    const ours = meet(l, g.things, g.open, GUILD_BANKS, theirs.cheapest.lying);
-    if (ours === null) f.none++;
-    else {
-      [f.most, f.mostCoins] = [Math.max(f.most, ours.fewest.plots), Math.max(f.mostCoins, ours.cheapest.coins)];
-      if (ours.fewest.plots > theirs.fewest.plots) f.worse++;
-      if (ours.cheapest.coins > theirs.cheapest.coins) f.dearer++;
-    }
+    // One way, no more plots and no more Coins than the guild's, reaching what it reaches as near the depot.
+    const ways = waysOf(l, g.things, g.open, GUILD_BANKS, theirs.need);
+    const fit = ways
+      .filter((w) => w.plots <= theirs.way.plots && w.coins <= theirs.way.coins)
+      .toSorted((a, b) => a.coins - b.coins || a.plots - b.plots)[0];
+    if (ways.length === 0) f.none++;
+    else if (fit === undefined) f.worse++;
+    else [f.most, f.mostCoins] = [Math.max(f.most, fit.plots), Math.max(f.mostCoins, fit.coins)];
   });
-  const banks = l.banks.reduce((a, b, p) => a + ((lp.plots[p]?.step ?? 9) <= 2 ? b : 0), 0);
+  const ring1 = lp.plots.flatMap((p, k) => (p.ring === 1 && p.step <= 2 ? [k] : []));
+  const banks = reachedFrom(l, [l.yard, ...ring1]).banks;
   banksLeast = Math.min(banksLeast, banks);
-  if (banks < GUILD_BANKS) short.banks++;
   const count = (p: (i: number) => boolean): Record<string, number> => {
     const c: Record<string, number> = {};
     lp.deposit.forEach((v, i) => {
@@ -223,13 +306,14 @@ for (const { s, place } of homes) {
   };
   const yard = count((i) => lp.plot[i] === 0);
   if (YARD_BEDS.some((b) => (yard[b.d] ?? 0) < b.tiles)) short.yard++;
-  // Sand, clay and resin: on plots opening by step 2, every tile counted as near the depot as the guild's furthest.
-  const early = (i: number): boolean => {
-    const p = lp.plots[lp.plot[i] ?? -1];
-    return p?.ring === 1 && p.step <= 2;
-  };
+  // Each first bed on plots opening by its guild plot's step, every tile counted as near the depot as the guild's furthest.
+  const stepOf = { opener: 1, stream: 2, resin: 3 } as const;
   const far = (i: number): number => ((i % lp.w) - lp.depot[0]) ** 2 + (Math.floor(i / lp.w) - lp.depot[1]) ** 2;
   for (const b of FIRST_BEDS) {
+    const early = (i: number): boolean => {
+      const p = lp.plots[lp.plot[i] ?? -1];
+      return p?.ring === 1 && p.step <= stepOf[b.role];
+    };
     const near = count((i) => early(i) && far(i) <= b.far);
     if ((near[b.d] ?? 0) < b.tiles) short.reach.set(b.d, (short.reach.get(b.d) ?? 0) + 1);
   }
@@ -245,20 +329,21 @@ GOALS.forEach((g, k) =>
       tier: g.tier,
       step: g.open,
       things: g.things.join(" "),
-      guild: guildWays[k]?.fewest.plots ?? null,
-      guildCoins: guildWays[k]?.cheapest.coins ?? null,
-      guildTiles: Object.fromEntries(guildWays[k]?.cheapest.lying ?? []),
+      guild: judged[k]?.way.plots ?? null,
+      guildCoins: judged[k]?.way.coins ?? null,
+      guildTiles: Object.fromEntries([...(judged[k]?.need ?? [])].map(([t, v]) => [t, v.tiles])),
       ...fails[k],
     }),
   ),
 );
 const refused = [...refusals.values()].reduce((a, b) => a + b, 0);
 const failed =
-  fails.reduce((a, f) => a + f.worse + f.dearer + f.none, 0) +
+  fails.reduce((a, f) => a + f.worse + f.none, 0) +
   short.yard +
   short.redwoods +
-  short.banks +
   short.reach.size +
+  (banksLeast < GUILD_BANKS ? 1 : 0) +
+  rates.off +
   (refused * 20 >= sites ? refused : 0);
 const wet = GOALS.flatMap((g, k) => (g.things.includes("water") ? [fails[k]] : []));
 console.log(
@@ -269,17 +354,18 @@ console.log(
     // Sites not offered to a new yard: under 5% of home sites, or the check fails.
     refused,
     refusals: Object.fromEntries(refusals),
-    guildCannot: GOALS.filter((_, k) => guildWays[k] === null).map((g) => g.id),
+    guildCannot: GOALS.filter((_, k) => judged[k] === null).map((g) => g.id),
     yardShort: short.yard,
     redwoodsShort: short.redwoods,
     reachShort: Object.fromEntries(short.reach),
-    // Water by banks a waterwheel may stand on, on plots opening by step 2: at least the guild's.
+    // Banks a waterwheel may stand on, on the yard's side, on plots opening by step 2: at least the guild's.
     guildBanks: GUILD_BANKS,
     banksLeast,
-    banksShort: short.banks,
     waterGoals: wet.length,
-    waterGoalsWorse: wet.reduce((a, f) => a + (f?.worse ?? 0) + (f?.dearer ?? 0) + (f?.none ?? 0), 0),
+    waterGoalsWorse: wet.reduce((a, f) => a + (f?.worse ?? 0) + (f?.none ?? 0), 0),
     ringWaterLeast: waterLeast,
+    // Each ring's Coins a tile against the guild's, on new yards' lands and the 45 real yards' stamped ones.
+    rates: { ...rates, worst: Math.round(rates.worst * 1000) / 10, reachedSets: REACHED.length },
   }),
 );
 process.exit(failed > 0 ? 1 : 0);

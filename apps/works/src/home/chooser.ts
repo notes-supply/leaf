@@ -463,7 +463,7 @@ export class Chooser {
    */
   #opened(site: number, land: string): void {
     const pv = this.#previews.of(site);
-    const shown = pv ? (this.#previews.idOf(pv) ?? null) : null;
+    const shown = pv !== undefined && !("refused" in pv) ? (this.#previews.idOf(pv) ?? null) : null;
     this.#checked = shown === null ? null : { shown, leaf: land };
     if (shown !== null && shown !== land)
       report("error", `home: the land shown for site ${site} is not Leaf's (${shown} against ${land})`);
@@ -545,8 +545,8 @@ export class Chooser {
       marks,
       suggestions: suggest(town.facts, marks, seedOf(this.#hooks.member())),
       friend: { typed: this.#friend, found: nearFriend(town.facts, marks, this.#friend) },
-      preview: pv === undefined ? (open ? "making" : null) : (pv ?? "failed"),
-      picture: pv ? this.#previews.picture(pv) : null,
+      preview: pv === undefined ? (open ? "making" : null) : pv,
+      picture: pv !== undefined && !("refused" in pv) ? this.#previews.picture(pv) : null,
       now: outside.now(),
       owned: yard === null ? 0 : ownedTiles(yard),
       stays: yard !== null && this.#c.moving ? staysWhy(yard) : null,

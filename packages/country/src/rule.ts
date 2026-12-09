@@ -82,8 +82,11 @@ export const noDeposits = (): Record<DepositName, number> => ({
   coal: 0,
 });
 
-/** The home rule's version: 2 lays coal (tier 9); 3 grows a new yard's first land from the land (`first.ts`). */
-export const HOME_VERSION = 3;
+/**
+ * The home rule's version: 2 lays coal (tier 9); 3 grows a new yard's first land from the land (`first.ts`); 4 prices
+ * natural plots by their ring's guild Coins a tile, and grows a new yard's role plots (`rings.ts`, `first.ts`).
+ */
+export const HOME_VERSION = 4;
 
 /** As much of each as the guild land's ring of the same number. */
 const EVEN: Readonly<Record<DepositName, number>> = {

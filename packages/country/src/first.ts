@@ -3,12 +3,15 @@
  * for its first ring), the grown yard plot is stamped round the depot: one oval, the same on every site and in every
  * land a yard moves to, with the guild yard's things at their distances, so a yard's pieces stand where they stood
  * (`placeOn`). The rest is natural plots (`site.ts`); of them, the first ring is given what the guild land's first ring
- * holds (`firstRingOn`). A yard whose yard plot is the oval keeps it (`grownYard`); a yard on the guild's 16 by 12 keeps
+ * holds: three role plots grown about a guild plot's size beside the yard plot (`rolePlotsOn`), priced as the guild
+ * plots whose roles they take. A yard whose yard plot is the oval keeps it (`grownYard`); a yard on the guild's 16 by 12 keeps
  * that.
  */
-import { besideWater, item, LAND, type Land, NONE, REACH, squared, YARD_PLOT } from "@sequoia-leaf/factory";
+import { vnoise } from "@sequoia-leaf/core/plane.ts";
+import { besideWater, item, LAND, type Land, NONE, REACH, RISE, squared, YARD_PLOT } from "@sequoia-leaf/factory";
 
-import type { FirstRing } from "./deposits.ts";
+import { SEED, type SiteGround } from "./ground.ts";
+import { besideOf } from "./grow.ts";
 import { type DepositName, DEPOSITS, Refusal } from "./rule.ts";
 
 /** The guild land's first ring, by id: a new yard's land lies where these and the yard plot would. */
@@ -42,11 +45,8 @@ export const YARD_BEDS: readonly { d: DepositName; tiles: number; near: number; 
   },
 ).toSorted((a, b) => b.near - a.near);
 
-/**
- * The tiles of a thing on these guild plots reached from its yard plot over dry tiles of it and them, as a belt is
- * laid: no tunnel, nothing across the stream.
- */
-function guildBesideYard(d: DepositName, plots: readonly number[]): number {
+/** The guild land's tiles a belt reaches from its yard plot over dry tiles of it and these plots: no tunnel, nothing across the stream. */
+function guildReached(plots: readonly number[]): Uint8Array {
   const ours = (i: number): boolean => {
     const p = LAND.plots[LAND.plot[i] ?? -1];
     return p !== undefined && (p.id === YARD_PLOT || plots.includes(p.plot)) && LAND.water[i] === 0;
@@ -54,18 +54,30 @@ function guildBesideYard(d: DepositName, plots: readonly number[]): number {
   const seen = new Uint8Array(LAND.w * LAND.h);
   const todo = Array.from(LAND.plot.keys()).filter((i) => LAND.plots[LAND.plot[i] ?? -1]?.id === YARD_PLOT);
   for (const i of todo) seen[i] = 1;
-  let n = 0;
   for (let k = 0; k < todo.length; k++) {
     const i = todo[k] ?? 0;
-    if (LAND.deposit[i] === item(d) && plots.includes(LAND.plot[i] ?? -1)) n++;
     for (const j of [i - 1, i + 1, i - LAND.w, i + LAND.w])
       if (seen[j] === 0 && Math.abs((j % LAND.w) - (i % LAND.w)) <= 1 && ours(j)) {
         seen[j] = 1;
         todo.push(j);
       }
   }
-  return n;
+  return seen;
 }
+
+/** The tiles of a thing on these guild plots a belt reaches from the yard plot (`guildReached`), as squared tiles from the depot. */
+function guildBesideYard(d: DepositName, plots: readonly number[]): number[] {
+  const seen = guildReached(plots);
+  return Array.from(LAND.plot.keys())
+    .filter((i) => seen[i] === 1 && plots.includes(LAND.plot[i] ?? -1) && LAND.deposit[i] === item(d))
+    .map(fromDepot);
+}
+
+/** A thing's tiles a belt reaches by the guild's yard on these plots, and the furthest of them from the depot: a new yard has as many as near. */
+const sidedOf = (d: DepositName, plots: readonly number[]): { sided: number; sidedFar: number } => {
+  const fars = guildBesideYard(d, plots);
+  return { sided: fars.length, sidedFar: Math.max(0, ...fars) };
+};
 
 /** The guild's cheapest plot holding a thing, its first place (`FIRSTS`). */
 const cheapestWith = (d: DepositName): number[] =>
@@ -86,7 +98,7 @@ const farsOf = (d: DepositName, plots: readonly number[]): number[] =>
 
 /**
  * The guild first ring's things a new yard's first ring is given by construction, and on which of its plots (`role`,
- * `firstRingOn`): all the ring's sand, clay and resin, on the stream's plot or resin's, and what the guild's step-1 plot
+ * `rolePlotsOn`): all the ring's sand, clay and resin, on the stream's plot or resin's, and what the guild's step-1 plot
  * holds (Long Meadow's deadfall) on the opener; each no further from the depot than the guild has it, and of it on the
  * yard's side of the stream at least as many as a belt reaches without crossing it on the guild's cheapest plot with
  * it (sand on Stream Bend, clay on the Clay Bank, resin in Resin Grove, deadfall on Long Meadow).
@@ -97,33 +109,22 @@ export const FIRST_BEDS: readonly {
   readonly tiles: number;
   readonly far: number;
   readonly sided: number;
+  readonly sidedFar: number;
 }[] = [
   ...(["sand", "clay", "resin"] as const).map((d) => {
     const ds = farsOf(
       d,
       LAND.plots.filter((p) => p.ring === 1).map((p) => p.plot),
     );
-    return {
-      d,
-      role: d === "resin" ? ("resin" as const) : ("stream" as const),
-      tiles: ds.length,
-      far: Math.max(...ds),
-      sided: guildBesideYard(d, cheapestWith(d)),
-    };
+    const { sided, sidedFar } = sidedOf(d, cheapestWith(d));
+    const role = d === "resin" ? ("resin" as const) : ("stream" as const);
+    return { d, role, tiles: ds.length, far: Math.max(...ds), sided, sidedFar };
   }),
   ...DEPOSITS.flatMap((d) => {
     const ds = farsOf(d, [GUILD_OPENER]);
-    return ds.length === 0
-      ? []
-      : [
-          {
-            d,
-            role: "opener" as const,
-            tiles: ds.length,
-            far: Math.max(...ds),
-            sided: guildBesideYard(d, [GUILD_OPENER]),
-          },
-        ];
+    if (ds.length === 0) return [];
+    const { sided, sidedFar } = sidedOf(d, [GUILD_OPENER]);
+    return [{ d, role: "opener" as const, tiles: ds.length, far: Math.max(...ds), sided, sidedFar }];
   }),
 ];
 
@@ -136,14 +137,6 @@ export const STREAM_STEP = Math.min(
     .filter((p) => p.ring === 1 && ringTiles(1).some((i) => LAND.plot[i] === p.plot && LAND.water[i] === 1))
     .map((p) => p.step),
 );
-/** The guild's banks (dry tiles with no redwood beside the stream, where a waterwheel stands) on its plots that open by step 2: a new yard's stream's plot has as many. */
-export const STREAM_BANKS = ringTiles(1).filter(
-  (i) =>
-    (LAND.plots[LAND.plot[i] ?? -1]?.step ?? 9) <= 2 &&
-    LAND.water[i] === 0 &&
-    (LAND.tree[i] ?? -1) < 0 &&
-    besideWater(LAND, i),
-).length;
 /** The nearest the guild stream runs to the depot, squared: a new yard's runs as near where it can, and never nearer. */
 export const STREAM_NEAR = Math.min(
   ...ringTiles(1)
@@ -188,54 +181,82 @@ export function grownYard(land: Pick<Land, "plots">): boolean {
   );
 }
 
-/** A natural plot as a new yard's first ring is chosen from: its ring, squared tiles of its middle from the depot, whether it touches the yard plot, and the plots it touches. */
-export interface Near {
-  readonly ring: number;
-  readonly far: number;
-  readonly byYard: boolean;
-  readonly touch: ReadonlySet<number>;
+/** The guild plots whose roles a new yard's first plots take: the step-1 plot, the stream's, resin's. */
+export const ROLES = {
+  opener: GUILD_OPENER,
+  stream: cheapestWith("sand")[0] ?? -1,
+  resin: cheapestWith("resin")[0] ?? -1,
+} as const;
+/**
+ * The guild's banks on its stream's plot (Stream Bend) a belt reaches from the yard plot without crossing the stream:
+ * dry tiles with no redwood beside it, where a waterwheel stands. A new yard's stream's plot has as many on the yard's
+ * side.
+ */
+export const STREAM_BANKS = ((): number => {
+  const seen = guildReached([ROLES.stream]);
+  return Array.from(LAND.plot.keys()).filter(
+    (i) => seen[i] === 1 && LAND.plot[i] === ROLES.stream && (LAND.tree[i] ?? -1) < 0 && besideWater(LAND, i),
+  ).length;
+})();
+/** The guild ids of those plots, in that order. */
+export const ROLE_IDS = [ROLES.opener, ROLES.stream, ROLES.resin].map((k) => LAND.plots[k]?.id ?? "");
+/** A role plot's tiles: a guild plot's. */
+const ROLE_TILES = RISE.tiles;
+
+/** Of some tiles, the one of least score (of two alike, the first); a refusal where there are none. */
+function pick(from: readonly number[], score: (i: number) => number): number {
+  const best = from.toSorted((a, b) => score(a) - score(b) || a - b)[0];
+  if (best === undefined) throw new Refusal("This site has no room for a new yard's first land.");
+  return best;
 }
 
 /**
- * Where a new yard's first ring's things go, and the order its plots are priced in, so each goal of tiers 0 to 3 opens
- * no more plots and costs no more Coins than on the guild land:
- * - the opener: the nearest plot beside the yard plot, priced first (the guild first ring's cheapest, step 1), with a
- *   redwood;
- * - the stream's plot: the next beside the yard plot (the opener where there is none), priced second (step 2), with the
- *   stream, its banks, a redwood, the sand and the clay, as the guild's Stream Bend holds its sand by the Clay Bank;
- * - resin's: the nearest other plot beside the yard plot or the stream's, priced third (step 2);
- * - the rest by their distance from the depot, and the guild first ring's redwoods over the ring.
- * A plot `tried` already, which had no room for the stream and its banks, is not the stream's again.
+ * A new yard's three role plots (`ROLES`), each `ROLE_TILES` tiles of the outline beside the yard plot, grown from a tile
+ * beside it the least cost first: its distance from where it starts, shaken by the site's own noise, dearer across a
+ * change of ground (wood, open). The opener starts nearest the gate, the stream's furthest from the opener, resin's
+ * furthest from both. Each is one piece and touches the yard plot; `free` is 1 on the tiles still free, and loses theirs.
  */
-export function firstRingOn(
-  plots: readonly Near[],
-  tried: ReadonlySet<number> = new Set(),
-): {
-  readonly stream: number;
-  readonly resin: number;
-  /** The first ring's plots by the order they take the guild first ring's prices and steps. */
-  readonly order: readonly number[];
-  readonly redwoods: FirstRing["redwoods"];
-} {
-  const ring = plots
-    .flatMap((p, k) => (p.ring === 1 ? [k] : []))
-    .toSorted((a, b) => (plots[a]?.far ?? 0) - (plots[b]?.far ?? 0) || a - b);
-  const beside = ring.filter((k) => plots[k]?.byYard === true);
-  const opener = beside[0];
-  const stream = [...beside.slice(1), ...beside.slice(0, 1)].find((k) => !tried.has(k));
-  if (opener === undefined || stream === undefined) throw new Refusal("This site has no room for a new yard's stream.");
-  const resin =
-    ring.find((k) => k !== stream && k !== opener && (plots[k]?.byYard === true || plots[k]?.touch.has(stream))) ??
-    opener;
-  const first = [...new Set([opener, stream, resin])];
-  return {
-    stream,
-    resin,
-    order: [...first, ...ring.filter((k) => !first.includes(k))],
-    redwoods: [
-      { plots: [stream], least: 1 },
-      { plots: [opener], least: 1 },
-      { plots: ring, least: FIRST_REDWOODS },
-    ],
+export function rolePlotsOn(
+  g: Pick<SiteGround, "w" | "h" | "ground" | "gate">,
+  yard: Uint8Array,
+  free: Uint8Array,
+  salt: number,
+): number[][] {
+  const near = new Int32Array(4);
+  const beside = (i: number): boolean => besideOf(i, g.w, g.h, near).some((j) => j >= 0 && yard[j] === 1);
+  const at = (i: number): [number, number] => [i % g.w, Math.floor(i / g.w)];
+  const far2 = (i: number, [x, y]: readonly [number, number]): number => (at(i)[0] - x) ** 2 + (at(i)[1] - y) ** 2;
+  const middle = (tiles: readonly number[]): [number, number] => [
+    tiles.reduce((a, i) => a + at(i)[0], 0) / Math.max(1, tiles.length),
+    tiles.reduce((a, i) => a + at(i)[1], 0) / Math.max(1, tiles.length),
+  ];
+  const grow = (seed: number): number[] => {
+    const wood = g.ground[seed] === SEED.trees;
+    const cost = (i: number): number =>
+      far2(i, at(seed)) * (0.8 + 0.4 * vnoise(at(i)[0] / 5, at(i)[1] / 5, salt)) +
+      ((g.ground[i] === SEED.trees) !== wood ? 40 : 0);
+    const taken = [seed];
+    free[seed] = 0;
+    const edge = new Set<number>();
+    const reach = (i: number): void => {
+      for (const j of besideOf(i, g.w, g.h, near)) if (j >= 0 && free[j] === 1) edge.add(j);
+    };
+    reach(seed);
+    while (taken.length < ROLE_TILES && edge.size > 0) {
+      const next = [...edge].reduce((b, i) => (cost(i) < cost(b) || (cost(i) === cost(b) && i < b) ? i : b));
+      edge.delete(next);
+      if (free[next] !== 1) continue;
+      free[next] = 0;
+      taken.push(next);
+      reach(next);
+    }
+    return taken;
   };
+  const seeds = (): number[] => Array.from(free.keys()).filter((i) => free[i] === 1 && beside(i));
+  const opener = grow(pick(seeds(), (i) => far2(i, g.gate)));
+  const om = middle(opener);
+  const stream = grow(pick(seeds(), (i) => -far2(i, om)));
+  const sm = middle(stream);
+  const resin = grow(pick(seeds(), (i) => -Math.min(far2(i, om), far2(i, sm))));
+  return [opener, stream, resin];
 }

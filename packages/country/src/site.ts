@@ -30,10 +30,12 @@ import { type FirstRing, type Laid, layDeposits, layHouse } from "./deposits.ts"
 import {
   DEPOT_FROM,
   FIRST_BEDS,
-  firstRingOn,
+  FIRST_REDWOODS,
   GROWN_YARD,
   grownYard,
   HOMESTEAD,
+  ROLE_IDS,
+  rolePlotsOn,
   STREAM_BANKS,
   STREAM_NEAR,
 } from "./first.ts";
@@ -142,7 +144,7 @@ const YARD_PARTS: PlotParts = (() => {
  * A new yard's land, or the land a yard on the grown yard plot moves to (`first.ts`): no guild plot. Where the guild
  * homestead would lie, the grown yard plot stamped round the depot; natural plots over the rest, ringed by the
  * homestead's box; a stream, and what the guild first ring holds, laid where every goal of tiers 0 to 3 opens no more
- * plots than on the guild land (`firstRingOn`). Refuses a site that cannot carry all of it.
+ * plots and Coins than on the guild land (`rolePlotsOn`, `FIRST_BEDS`). Refuses a site that cannot carry all of it.
  */
 function grownParts(g: SiteGround, rule: SiteRule): LandParts {
   const box = stampOn(g, HOMESTEAD);
@@ -156,63 +158,49 @@ function grownParts(g: SiteGround, rule: SiteRule): LandParts {
     on.plot[i] = 0;
     on.deposit[i] = t.deposit;
   }
+  // The role plots first, beside the yard plot; then natural plots over the rest, numbered after them.
   const free = Uint8Array.from(g.inside, (v, i) => (v === 1 && on.plot[i] === NONE ? 1 : 0));
-  const grown = grownWithin(fieldOf(g, on, free), rule, salt, 1);
+  const roles = rolePlotsOn(
+    g,
+    Uint8Array.from(on.plot, (p) => (p === 0 ? 1 : 0)),
+    free,
+    salt,
+  );
+  const rest = grownWithin(fieldOf(g, on, free), rule, salt, 1 + roles.length);
+  const of = Int32Array.from(rest.of, (p) => (p >= 0 ? p + roles.length : -1));
+  roles.forEach((tiles, k) => tiles.forEach((i) => (of[i] = k)));
+  const grown = { of, count: rest.count + roles.length };
   const ringAt = ringBoxOf(box);
-  const rings = ringsOf(grown.of, grown.count, on.plot, g, 0, ringAt);
-  const middles = middlesOf(grown.of, grown.count, g.w);
-  const touch = Array.from({ length: grown.count }, () => new Set<number>());
-  const byYard = new Set<number>();
-  const near = new Int32Array(4);
-  grown.of.forEach((p, i) => {
-    if (p < 0) return;
-    for (const j of besideOf(i, g.w, g.h, near)) {
-      const q = j < 0 ? -1 : (grown.of[j] ?? -1);
-      if (q >= 0 && q !== p) touch[p]?.add(q);
-      if (j >= 0 && on.plot[j] === 0) byYard.add(p);
-    }
-  });
-  const nears = middles.map((m, p) => ({
-    ring: rings[p] ?? 0,
-    far: (m.x - depot[0]) ** 2 + (m.y - depot[1]) ** 2,
-    byYard: byYard.has(p),
-    touch: touch[p] ?? new Set<number>(),
+  const rings = ringsOf(of, grown.count, on.plot, g, 0, ringAt).map((r, p) => (p < roles.length ? 1 : r));
+  const [opener, stream, resin] = [0, 1, 2];
+  const streamTiles = roles[stream] ?? [];
+  if (streamThrough(on, g, streamTiles, depot, STREAM_NEAR, salt) === 0)
+    throw new Refusal("This site has no room for a new yard's stream.");
+  const side = (plots: readonly number[]): Uint8Array => yardSide(g, on, of, plots);
+  if (poolsFor(on, g, streamTiles, STREAM_BANKS, salt, () => side([stream])) < STREAM_BANKS)
+    throw new Refusal("This site has no room for a new yard's waterwheels.");
+  const sides = { opener: side([opener]), stream: side([stream]), both: side([stream, resin]) };
+  // Sand and clay with the stream as on the guild land, or by it where there is no more room; resin by it; the opener
+  // what the guild's step-1 plot holds.
+  const beds = FIRST_BEDS.map(({ d, role, tiles, far, sided, sidedFar }) => ({
+    d,
+    tiles,
+    far,
+    sided,
+    sidedFar,
+    side: role === "opener" ? sides.opener : d === "sand" ? sides.stream : sides.both,
+    plots: role === "opener" ? [opener] : role === "resin" ? [resin, stream] : [stream, resin],
   }));
-  // The stream through the first plot that has room for it and its banks; another tried where one has not.
-  const tried = new Set<number>();
-  for (;;) {
-    const pick = firstRingOn(nears, tried);
-    const [water, ford] = [on.water.slice(), on.ford.slice()];
-    const banked = Array.from(grown.of.keys()).filter((i) => grown.of[i] === pick.stream);
-    if (
-      streamThrough(on, g, banked, depot, STREAM_NEAR, salt) > 0 &&
-      poolsFor(on, g, banked, STREAM_BANKS, salt) >= STREAM_BANKS
-    ) {
-      const { stream, resin, redwoods, order } = pick;
-      // Sand reached through the stream's plot alone, as the goals that need it open that one plot.
-      const [alone, both] = [yardSide(g, on, grown.of, [stream]), yardSide(g, on, grown.of, [stream, resin])];
-      // Sand and clay with the stream as on the guild land, or by it where there is no more room; resin by it; the
-      // step-1 plot what the guild's holds.
-      const opener = order[0] ?? stream;
-      const openerSide = yardSide(g, on, grown.of, [opener]);
-      const beds = FIRST_BEDS.map(({ d, role, tiles, far, sided }) => ({
-        d,
-        tiles,
-        far,
-        sided,
-        side: role === "opener" ? openerSide : d === "sand" ? alone : both,
-        plots: role === "opener" ? [opener] : role === "resin" ? [resin, stream] : [stream, resin],
-      }));
-      const first = { plots: [YARD_PARTS], depot };
-      return naturalOn(g, on, { ...grown, last: 0, rings, order }, first, rule, salt, ringAt, { redwoods, beds });
-    }
-    on.water.set(water);
-    on.ford.set(ford);
-    tried.add(pick.stream);
-  }
+  const redwoods = [
+    { plots: [stream], least: 1 },
+    { plots: [opener], least: 1 },
+    { plots: rings.flatMap((r, p) => (r === 1 ? [p] : [])), least: FIRST_REDWOODS },
+  ];
+  const first = { plots: [YARD_PARTS], depot };
+  return naturalOn(g, on, { ...grown, last: 0, rings, as: ROLE_IDS }, first, rule, salt, ringAt, { redwoods, beds });
 }
 
-/** 1 on the dry tiles of these natural plots a belt reaches from the yard plot without crossing the stream. */
+/** 1 on the dry tiles of these natural plots and the yard plot a belt reaches from the yard plot without crossing the stream. */
 function yardSide(g: SiteGround, on: Laying, of: Int32Array, plots: readonly number[]): Uint8Array {
   const side = new Uint8Array(g.w * g.h);
   const may = (i: number): boolean => on.water[i] === 0 && (on.plot[i] === 0 || plots.includes(of[i] ?? -1));
@@ -273,8 +261,8 @@ function naturalOn(
     readonly count: number;
     readonly last: number;
     readonly rings?: number[];
-    /** Plots priced first in their ring, in this order (a new yard's first ring, `firstRingOn`); the rest by distance. */
-    readonly order?: readonly number[];
+    /** The guild plots whose roles the first natural plots take, by their places (a new yard's, `first.ts`). */
+    readonly as?: readonly string[];
   },
   first: { readonly plots: readonly PlotParts[]; readonly depot: readonly [number, number] },
   rule: SiteRule,
@@ -285,17 +273,32 @@ function naturalOn(
   if (first.plots.length + grown.count > rule.plots.most)
     throw new Refusal(`This site's land would have ${first.plots.length + grown.count} plots, too many.`);
   const rings = grown.rings ?? ringsOf(grown.of, grown.count, on.plot, g, grown.last, ringAt);
-  const laid = layDeposits(g, { of: grown.of, rings }, on, rule, salt, first.depot, firstRing);
+  // Prices and steps by size, ring and place, which nothing laid changes: first places are chosen by the steps the land
+  // will have. What a plot holds chooses only its clearing.
+  const guild = new Set(first.plots.map((p) => p.id));
+  const sized = middlesOf(grown.of, grown.count, g.w).map((m, p) => ({
+    ring: rings[p] ?? 0,
+    tiles: m.n,
+    far: (m.x - first.depot[0]) ** 2 + (m.y - first.depot[1]) ** 2,
+    as: grown.as?.[p],
+  }));
+  const steps = pricesOf(
+    sized.map((z) => ({ ring: z.ring, tiles: z.tiles, far: z.far, as: z.as, holds: new Set<DepositName>() })),
+    rule.clearing,
+    guild,
+  ).map((c) => c.step);
+  const laid = layDeposits(g, { of: grown.of, rings }, on, rule, salt, first.depot, firstRing, steps);
   const facts = factsOf(g, grown.of, laid, on.water, first.depot, rule.plots.about);
-  const ranked = new Map(grown.order?.map((p, k) => [p, k - (grown.order?.length ?? 0)]));
   const priced = pricesOf(
     facts.map((f, p) => ({
       ring: rings[p] ?? 0,
       tiles: f.tiles,
-      far: ranked.get(p) ?? f.dx ** 2 + f.dy ** 2,
+      far: sized[p]?.far ?? 0,
+      as: sized[p]?.as,
       holds: holding(f.laid),
     })),
     rule.clearing,
+    guild,
   );
   const order = facts
     .map((_, p) => p)

@@ -15,7 +15,7 @@ import { el } from "@sequoia-leaf/kit/dom.ts";
 import { duration, tilesText, whole } from "@sequoia-leaf/kit/say.ts";
 
 import { type Choosing, takeable } from "./choosing.ts";
-import type { Preview } from "./land.ts";
+import type { Preview, Refused } from "./land.ts";
 import { CAPITAL, type Move } from "./routes.ts";
 import type { Mark, SiteFacts } from "./sites.ts";
 import type { nearFriend, Suggestion } from "./suggest.ts";
@@ -28,7 +28,8 @@ export interface Shown {
   readonly suggestions: readonly Suggestion[];
   readonly friend: { readonly typed: string; readonly found: ReturnType<typeof nearFriend> };
   /** The site's land: made, being made, not made (the yard cannot be placed on it), or none (no site that may be taken). */
-  readonly preview: Preview | "making" | "failed" | null;
+  /** The site's land, or why it cannot be had, in words; "making" while it is drawn. */
+  readonly preview: Preview | Refused | "making" | null;
   readonly picture: HTMLCanvasElement | null;
   /** The page's clock now, in milliseconds since 1970: when a move is allowed again is said from it. */
   readonly now: number;
@@ -200,7 +201,7 @@ export function landWords(area: number, owned: number): string {
 
 /** The site's facts, a line each. */
 function factLines(f: SiteFacts, s: Shown): HTMLElement {
-  const pv = typeof s.preview === "string" ? null : s.preview;
+  const pv = s.preview === null || s.preview === "making" || "refused" in s.preview ? null : s.preview;
   const lines: [string, string][] = [
     ["Land", landWords(f.area, s.owned)],
     ["From the square", `${tilesText(f.road)} by road`],
@@ -240,8 +241,8 @@ function landPart(s: Shown): HTMLElement {
   const text =
     s.preview === "making"
       ? "Drawing the land..."
-      : s.preview === "failed"
-        ? "This site has no room for your yard. Choose another."
+      : s.preview !== null && "refused" in s.preview
+        ? s.preview.refused
         : "";
   return el("div", "choose-land empty k-dim", { text });
 }
@@ -289,7 +290,7 @@ function openParts(f: SiteFacts, s: Shown, acts: Acts, body: HTMLElement[], foot
   // The land is shown where it is being or was made: not for a site that may not be taken now (a move not allowed).
   if (s.preview !== null) body.push(landPart(s));
   body.push(factLines(f, s));
-  const pv = typeof s.preview === "string" ? null : s.preview;
+  const pv = s.preview === null || s.preview === "making" || "refused" in s.preview ? null : s.preview;
   if (pv !== null && pv.lies.length > 0) body.push(el("p", "k-label", { text: "What lies here" }), liesLines(pv));
   const why = moveWords(s.c.move, s.now, s.stays);
   foot.push(el("p", why === null ? "k-read k-dim" : "k-coral", { text: why ?? MOVING }), takePart(f, s, acts));

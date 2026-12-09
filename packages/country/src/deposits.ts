@@ -44,7 +44,7 @@ export interface FirstRing {
   readonly redwoods: readonly { readonly plots: readonly number[]; readonly least: number }[];
   /**
    * `side`: 1 on the tiles a belt reaches from the yard plot without crossing the stream: at least `sided` tiles lie
-   * there, laid first, and the rest anywhere on the plots.
+   * there, laid first, no further from the depot than `sidedFar`; the rest anywhere on the plots within `far`.
    */
   readonly beds: readonly {
     readonly d: DepositName;
@@ -54,6 +54,7 @@ export interface FirstRing {
     readonly far: number;
     readonly side: Uint8Array;
     readonly sided: number;
+    readonly sidedFar: number;
   }[];
 }
 
@@ -439,6 +440,7 @@ export function layDeposits(
   salt: number,
   depot: readonly [number, number],
   first: FirstRing | null = null,
+  steps: readonly number[] | null = null,
 ): Laid[] {
   const laying = new Laying(g, plots.of, on, plots.rings.length);
   laying.ground(salt);
@@ -460,7 +462,9 @@ export function layDeposits(
       }
       return laid;
     };
-    const sided = first.beds.map((b, k) => lay(b, k, b.sided, (i) => b.side[i] === 1 && near(b)(i)));
+    const sided = first.beds.map((b, k) =>
+      lay(b, k, b.sided, (i) => b.side[i] === 1 && near({ ...b, far: b.sidedFar })(i)),
+    );
     first.beds.forEach((b, k) => {
       const laid = (sided[k] ?? 0) + lay(b, k + 7, b.tiles - (sided[k] ?? 0), near(b));
       if ((sided[k] ?? 0) < b.sided)
@@ -472,7 +476,10 @@ export function layDeposits(
   // First, each thing's first place, no further out and no later than on the guild land, on the plot that will cost least.
   const facts = factsOf(g, plots, laying, on.water);
   const far = (f: PlotFacts): number => (f.x - depot[0]) ** 2 + (f.y - depot[1]) ** 2;
-  const prices = pricesOf(facts.map((f) => ({ ring: f.ring, tiles: f.tiles, far: far(f), holds: new Set() })));
+  // The steps the land will have, where its maker gives them; else by ring and place alone.
+  const prices = pricesOf(facts.map((f) => ({ ring: f.ring, tiles: f.tiles, far: far(f), holds: new Set() }))).map(
+    (c, p) => ({ price: c.price, step: steps?.[p] ?? c.step }),
+  );
   let roles = seededRoles(facts);
   const stampRing = Math.min(...plots.rings) - 1;
   // The things that first lie nearest first, so star crystal, which may lie a ring further, leaves the second ring to salvage and tar.

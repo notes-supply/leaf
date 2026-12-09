@@ -137,35 +137,47 @@ export interface SiteLand {
 }
 
 /**
- * A site's land for a yard (none: a player with no yard yet); null where the site cannot carry it (Leaf refuses the
- * take too) or its record cannot be read.
+ * A site's land for a yard (none: a player with no yard yet); or why the site cannot carry it, in the words Leaf refuses
+ * the take with.
  */
 export function landFor(
   region: Region,
   p: Parcel,
   yard: Yard | null,
   now: () => number = () => performance.now(),
-): SiteLand | null {
+): SiteLand | Refused {
   const began = now();
   const parts = siteLandOr(region, p, yardRule(yard));
-  if ("refused" in parts) return null;
+  if ("refused" in parts) return parts;
   const text = landText(parts);
   const land = landFromRecord(text, "");
-  return land === null ? null : { site: p.n, text, land, ms: now() - began };
+  return land === null ? { refused: UNREAD } : { site: p.n, text, land, ms: now() - began };
 }
 
-/** `landFor`, and a fault in the making reported and shown as a land that cannot be had, so the chooser never waits on it. */
-function madeFor(region: Region, p: Parcel, yard: Yard | null): SiteLand | null {
+/** Why a site's land is not shown, in a player's words. */
+export interface Refused {
+  readonly refused: string;
+}
+const UNREAD = "This site's land does not read. Choose another.";
+/** What is said where the land could not be made for a fault of the page's: shown, and tried again next time. */
+const FAULT = "This site's land could not be drawn just now. Try it again later.";
+
+/** `landFor`, and a fault in the making reported, and said (`FAULT`), so the chooser never waits on it. */
+function madeFor(
+  region: Region,
+  p: Parcel,
+  yard: Yard | null,
+): { readonly made: SiteLand | Refused; readonly fault: boolean } {
   try {
-    return landFor(region, p, yard);
+    return { made: landFor(region, p, yard), fault: false };
   } catch (e) {
     report("error", `home: site ${p.n}'s land could not be made: ${String(e)}`);
-    return null;
+    return { made: { refused: FAULT }, fault: true };
   }
 }
 
-/** The yard set on a site's land as Leaf sets it (a new yard there for a player with none); null where it cannot be, which Leaf would refuse too. */
-export function placedOn(made: SiteLand, yard: Yard | null): Preview | null {
+/** The yard set on a site's land as Leaf sets it (a new yard there for a player with none); or why it cannot be, as Leaf would refuse it. */
+export function placedOn(made: SiteLand, yard: Yard | null): Preview | Refused {
   const { land } = made;
   // Each cart route keeps its length, as Leaf keeps it (`keptLengths` in apps/api/src/world/land.ts).
   const placed =
@@ -176,7 +188,7 @@ export function placedOn(made: SiteLand, yard: Yard | null): Preview | null {
           land,
           yard.routes.map((r) => r.length),
         );
-  if ("refused" in placed) return null;
+  if ("refused" in placed) return { refused: `${placed.refused}.` };
   return {
     ...made,
     yard: placed.yard,
@@ -192,9 +204,9 @@ export function previewOf(
   p: Parcel,
   yard: Yard | null,
   now: () => number = () => performance.now(),
-): Preview | null {
+): Preview | Refused {
   const made = landFor(region, p, yard, now);
-  return made === null ? null : placedOn(made, yard);
+  return "refused" in made ? made : placedOn(made, yard);
 }
 
 /** The colour a tile of a preview is: the stream, a ford, a redwood, a piece, what lies there, or the plot's ground. */
@@ -219,7 +231,7 @@ interface Placed {
   readonly yard: Yard | null;
   readonly rev: number;
   readonly owns: number;
-  readonly pv: Preview | null;
+  readonly pv: Preview | Refused;
 }
 
 /** Whether a yard is the one placed, unchanged since: the same yard, no command done to it, the same plots owned. */
@@ -235,7 +247,7 @@ const unchanged = (p: Placed, yard: Yard | null): boolean =>
  */
 export class Previews {
   readonly #yard: () => Yard | null;
-  readonly #lands = new Map<string, SiteLand | null>();
+  readonly #lands = new Map<string, SiteLand | Refused>();
   readonly #placed = new Map<string, Placed>();
   /** The lands being made, each by the scope that asked: one whose scope closed first (the chooser shut) is being made no longer. */
   readonly #making = new Map<string, Scope>();
@@ -253,7 +265,8 @@ export class Previews {
 
   /** Milliseconds the last land took to make; null before any. */
   get lastMs(): number | null {
-    return [...this.#lands.values()].at(-1)?.ms ?? null;
+    const last = [...this.#lands.values()].at(-1);
+    return last === undefined || "refused" in last ? null : last.ms;
   }
 
   #key(site: number): string {
@@ -262,10 +275,10 @@ export class Previews {
   }
 
   /** A site's land with the yard on it as it is now: made (null where the yard cannot be placed on it), or undefined while the land is not. */
-  of(site: number): Preview | null | undefined {
+  of(site: number): Preview | Refused | undefined {
     const key = this.#key(site);
     const made = this.#lands.get(key);
-    if (made === undefined || made === null) return made;
+    if (made === undefined || "refused" in made) return made;
     const yard = this.#yard();
     const kept = this.#placed.get(key);
     if (kept !== undefined && unchanged(kept, yard)) return kept.pv;
@@ -285,10 +298,12 @@ export class Previews {
     life.after(40, () => {
       this.#making.delete(key);
       const yard = this.#yard();
-      const land = madeFor(region, site, yard);
+      const { made: land, fault } = madeFor(region, site, yard);
       this.#lands.set(key, land);
+      // A fault is said while the chooser is up, and the land made again the next time it is.
+      if (fault) life.hold(() => this.#lands.delete(key));
       // Its record's id, worked out at once: a take is checked against it as Leaf answers, before the page opens again.
-      if (land !== null)
+      if (!("refused" in land))
         void recordId(land.text).then((id) => {
           this.#ids.set(land.land, id);
           return id;

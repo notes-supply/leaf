@@ -6,7 +6,7 @@
  * ring has more; a ring past the guild land's last takes its last ring's dearest. Those are for 192
  * tiles, a guild plot's, and a natural plot's go by its tiles: its price and each good its clearing
  * asks for are so many times as many as its tiles are 192, rounded (`roundly`), never under the guild
- * plot's own; the first ring's cost what the guild's do whatever their size. A plot takes the step its ring opens at on the guild land. No plot's clearing asks for a
+ * plot's own (`pricesOf` says what a natural plot costs). A plot takes the step its ring opens at on the guild land. No plot's clearing asks for a
  * good made of the salvage or star crystal that lies in it (the scarce things it is bought for): such a
  * plot takes the clearing of the ring's plot nearest in price whose goods are not.
  */
@@ -21,6 +21,11 @@ export interface Priced {
   readonly clearing: Wants;
 }
 
+/** A guild plot of a ring as natural plots are priced from it: its id too. */
+interface Guild extends Priced {
+  readonly id: string;
+}
+
 /** The guild land's last ring. */
 export const LAST_RING = Math.max(...LAND.plots.map((p) => p.ring));
 
@@ -28,13 +33,13 @@ export const LAST_RING = Math.max(...LAND.plots.map((p) => p.ring));
  * The guild land's plots of each ring, the cheapest first (of two alike, the first listed). The first ring's too: since
  * 12-09 a yard keeps only the homestead plots it holds, and the rest of the homestead are natural plots of the first ring.
  */
-const BY_PRICE: ReadonlyMap<number, readonly Priced[]> = new Map(
+const BY_PRICE: ReadonlyMap<number, readonly Guild[]> = new Map(
   Array.from({ length: LAST_RING }, (_, k) => {
     const ring = k + 1;
     const plots = PLOTS.filter((info, n) => info.id === LAND.plots[n]?.id && LAND.plots[n]?.ring === ring).toSorted(
       (a, b) => a.price - b.price,
     );
-    return [ring, plots.map(({ price, step, clearing }) => ({ price, step, clearing: clearing ?? {} }))];
+    return [ring, plots.map(({ id, price, step, clearing }) => ({ id, price, step, clearing: clearing ?? {} }))];
   }),
 );
 
@@ -65,12 +70,16 @@ export function asksFor(clearing: Wants, holds: ReadonlySet<DepositName>): boole
   });
 }
 
-/** A natural plot as it is priced: its ring, its tiles, how far its middle lies from the depot, and what lies in it. */
+/**
+ * A natural plot as it is priced: its ring, its tiles, how far its middle lies from the depot, what lies in it, and the
+ * guild plot whose role it takes, if any (a new yard's, `first.ts`).
+ */
 export interface ToPrice {
   readonly ring: number;
   readonly tiles: number;
   readonly far: number;
   readonly holds: ReadonlySet<DepositName>;
+  readonly as?: string | undefined;
 }
 
 /** A number as a player would call round: to two figures, the nearest (7,291 is 7,300; 1,250 is 1,300). */
@@ -87,28 +96,38 @@ const timesOf = (count: number, times: number): number => (times === 1 ? count :
 const byArea = (v: number, tiles: number): number => Math.max(v, roundly((v * tiles) / RISE.tiles));
 
 /**
- * Each natural plot's base price, step and clearing (`ToPrice`, in the plots' order): by its ring and
- * its place in it, the nearest the depot first, and by its tiles; each good its clearing asks for
- * `clearing` times a home's (`SiteRule.clearing`), rounded as a player would call it.
+ * Each natural plot's base price, step and clearing (`ToPrice`, in the plots' order). A ring's natural land costs what
+ * the guild's ring costs for as much land: a plot costs its tiles at the ring's guild Coins a tile (its prices summed,
+ * over its tiles), never under the ring's cheapest guild plot; past the guild's last ring, its last's. Its step and
+ * clearing are those of the ring's guild plots it stands for (those the land does not lay: `laid`, stamped, or taken by
+ * a role, `as`), the nearest the depot taking the cheapest's; each good of the clearing is so many times as many as its tiles are 192, and `clearing` times a
+ * home's (`SiteRule.clearing`), rounded as a player would call it. A plot that takes a guild plot's role is priced as it.
  */
-export function pricesOf(plots: readonly ToPrice[], clearing = 1): Priced[] {
+export function pricesOf(plots: readonly ToPrice[], clearing = 1, laid: ReadonlySet<string> = new Set()): Priced[] {
   const out: Priced[] = [];
-  const rings = new Set(plots.map((p) => p.ring));
-  for (const ring of rings) {
-    const table = BY_PRICE.get(Math.min(ring, LAST_RING)) ?? [];
-    const ours = plots.flatMap((p, n) => (p.ring === ring ? [n] : []));
+  const times = (asks: Wants, tiles: number): Wants =>
+    Object.fromEntries(
+      Object.entries(asks).map(([good, count]) => [good, timesOf(byArea(count ?? 0, tiles), clearing)]),
+    );
+  for (const ring of new Set(plots.map((p) => p.ring))) {
+    const all = BY_PRICE.get(Math.min(ring, LAST_RING)) ?? [];
+    const roles = new Set(plots.flatMap((p) => (p.ring === ring && p.as !== undefined ? [p.as] : [])));
+    const left = all.filter((g) => ring > LAST_RING || !(laid.has(g.id) || roles.has(g.id)));
+    const table = left.length > 0 ? left : all;
+    const rate = all.reduce((a, g) => a + g.price, 0) / (all.length * RISE.tiles);
+    const least = Math.min(...all.map((g) => g.price));
+    const ours = plots.flatMap((p, n) => (p.ring === ring && p.as === undefined ? [n] : []));
     ours.sort((a, b) => (plots[a]?.far ?? 0) - (plots[b]?.far ?? 0) || a - b);
     ours.forEach((n, place) => {
       const at = ring > LAST_RING ? table.length - 1 : Math.min(place, table.length - 1);
       const [own, plot] = [table[at], plots[n]];
       if (own === undefined || plot === undefined) throw new Error(`The guild land has no plot of ring ${ring}.`);
-      const asks = clearingFor(table, at, plot.holds);
-      // The first ring costs what the guild's does whatever its size, so a new yard's first hour is never dearer.
-      const area = (v: number): number => (ring <= 1 ? v : byArea(v, plot.tiles));
-      const scaled = Object.fromEntries(
-        Object.entries(asks).map(([good, count]) => [good, timesOf(area(count ?? 0), clearing)]),
-      );
-      out[n] = { price: area(own.price), step: own.step, clearing: scaled };
+      const price = Math.max(least, roundly(plot.tiles * rate));
+      out[n] = { price, step: own.step, clearing: times(clearingFor(table, at, plot.holds), plot.tiles) };
+    });
+    plots.forEach((plot, n) => {
+      const own = all.find((g) => plot.ring === ring && g.id === plot.as);
+      if (own !== undefined) out[n] = { price: own.price, step: own.step, clearing: times(own.clearing, RISE.tiles) };
     });
   }
   return out;
