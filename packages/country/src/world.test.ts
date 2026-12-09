@@ -60,6 +60,13 @@ function onItsOutline(parts: ReturnType<typeof landParts>, inside: Uint8Array): 
   expect(parts.plot.filter((p, i) => p !== NONE && inside[i] !== 1).length).toBe(0);
 }
 
+/** What a yard set on a new land begins again: the land, what stands on it, when it was seen, and Undo's history. */
+const BEGUN_AGAIN = new Set(["land", "cells", "seen", "history", "stamp"]);
+/** A yard as kept, but for what it begins again on a new land (`BEGUN_AGAIN`). */
+const kept = (z: Yard) => Object.entries(JSON.parse(encode(z))).filter(([k]) => !BEGUN_AGAIN.has(k));
+/** The smog on a yard's yard plot. */
+const smogOnYard = (z: Yard) => z.smog.level[z.land.plots.find((p) => p.id === YARD_PLOT)?.plot ?? -1];
+
 describe("a site's land made from the world's files", () => {
   it("on a home site of today's world: the yard keeps exactly the guild plots it holds, and the rest is natural, ringed by the guild land's boxes", () => {
     const at = world.sites.findIndex((s) => s.kind === "home");
@@ -195,9 +202,6 @@ describe("a site's land made from the world's files", () => {
     const land = landOf(landParts(worldSiteGround(flat, site(240, 300, 150, 112), 0), yardRule(y)));
     const placed = placeOn(y, land);
     if ("refused" in placed) throw new Error(placed.refused);
-    const begunAgain = new Set(["land", "cells", "seen", "history", "stamp"]);
-    const kept = (z: Yard) => Object.entries(JSON.parse(encode(z))).filter(([k]) => !begunAgain.has(k));
-    const smogOnYard = (z: Yard) => z.smog.level[z.land.plots.find((p) => p.id === YARD_PLOT)?.plot ?? -1];
     expect(kept(placed.yard)).toEqual(kept(back));
     expect([Array.from(placed.yard.spare), placed.yard.open, placed.yard.blueprints]).toEqual([
       Array.from(back.spare),
