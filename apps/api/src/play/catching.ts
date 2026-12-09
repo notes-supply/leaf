@@ -132,6 +132,7 @@ const slicesOf = (m: Means, catchups: Catchups, c: Catch) =>
         const sliced = yield* Effect.exit(turn.slice({ ...asking, ...where }));
         const ran = m.nanos() - began;
         job.simulated += ran;
+        job.byWorkers += ran;
         yield* sliceTimed(job, "simulation", ran);
         if (Exit.isFailure(sliced)) return yield* failedAway(job, sliced.cause);
         const { value } = sliced;

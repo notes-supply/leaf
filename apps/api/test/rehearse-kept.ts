@@ -1,8 +1,9 @@
-// bun apps/api/test/rehearse-kept.ts <yards folder> [--seconds 150] [--exact]
+// bun apps/api/test/rehearse-kept.ts <yards folder> [--seconds 150] [--exact] [--copies N --dearest K]
 // A folder of real yards (read, never copied; named by 8 characters; only counts and times said), each a member's
 // state on a Leaf as production runs it, on the real clock: the sweep at this Leaf's cadence, every member's page
 // open and sending a batch every 5 to 30 seconds, one in five times away for a minute or two first and opening again. Says each job kind's simulation and queue times, and the dearest
 // yard's. `--exact`: whether each yard run on in steps of a second, as a kept-live state is, ends where one run ends.
+// `--copies N --dearest K`: N members instead, each holding one of the K dearest yards in turn, to overload the keeping.
 import { playerId } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { forgetting, landsBeside, yardsIn, yardText } from "@sequoia-leaf/factory/review/exact.ts";
@@ -25,10 +26,16 @@ const yards = yardsIn(folder).flatMap(({ yard, file }) => {
   const pieces = y.kind.filter((k) => k !== F.NONE && F.FIXED[k] !== 1).length;
   return [{ yard: yard.slice(0, 8), text: F.encode(y), pieces }];
 });
-const members = yards.map((y, k) => ({
-  ...y,
-  player: playerId(`00000000-0000-4000-8000-${(k + 1).toString(16).padStart(12, "0")}`),
-}));
+const flagged = (name: string) => (flags.includes(name) ? Number(flags[flags.indexOf(name) + 1]) : 0);
+const [copiesOf, dearestOf] = [flagged("--copies"), flagged("--dearest")];
+const dearestYards = yards.toSorted((a, b) => b.pieces - a.pieces).slice(0, Math.max(1, dearestOf));
+const holding =
+  copiesOf > 0 ? Array.from({ length: copiesOf }, (_, k) => dearestYards[k % dearestYards.length] ?? yards[0]) : yards;
+const members = holding.flatMap((y, k) =>
+  y === undefined
+    ? []
+    : [{ ...y, player: playerId(`00000000-0000-4000-8000-${(k + 1).toString(16).padStart(12, "0")}`) }],
+);
 const dearest = members.toSorted((a, b) => b.pieces - a.pieces)[0]?.player;
 const hash = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex").slice(0, 16);
 
@@ -136,8 +143,16 @@ const said = (kind: string, only?: string) => {
     `${((100 * of.filter((j) => f(j) > 100).length) / of.length).toFixed(0)}%`;
   return `${kind}${only ? " (dearest)" : ""}: ${of.length} jobs, simulation mean ${mean((j) => j.simulated)} s (over 0.1 s ${over((j) => j.simulated)}), queue mean ${mean((j) => j.waited)} s (over 0.1 s ${over((j) => j.waited)}), behind mean ${mean((j) => j.behind)} s`;
 };
-console.log(`${yards.length} yards, ${seconds} s, sweep every ${sweepEvery / 1000} s, jobs after the first minute:`);
+console.log(`${members.length} yards, ${seconds} s, sweep every ${sweepEvery / 1000} s, jobs after the first minute:`);
 for (const line of [said("batch"), said("open"), said("tend"), said("keep"), said("batch", dearest)]) console.log(line);
+// The serving thread's simulation for keeping: every keep's, and each tend's but what the catch-up workers did for it.
+const here = after
+  .filter((job) => job.kind === "keep" || job.kind === "tend")
+  .reduce((n, job) => n + job.simulated - job.byWorkers, 0);
+const keptLately = new Set(jobs.filter((job) => job.kind === "keep" && job.t > ends - 10_000).map((job) => job.player));
+console.log(
+  `keeping and tends here: ${(here / ((ends - now - 60_000) / 1000)).toFixed(1)} ms of simulation a second; ${keptLately.size} of ${members.length} yards kept in the last 10 s`,
+);
 const window = (ends - now - 60_000) / 1000;
 const rate = (at: readonly number[]) => (at.filter((t) => t > now + 60_000).length / window).toFixed(2);
 console.log(`writes a second ${rate(writes)}, catch-up worker slices a second ${rate(workerJobs)}`);

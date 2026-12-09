@@ -9,10 +9,13 @@ export const TEND_EVERY = "10 seconds";
 
 /**
  * How Leaf keeps a watched state live (`Play`): every `everyMs` it runs on in memory, unwritten, each
- * state a page asked for in the last `watchedMs` or whose room has a page in it, so a command meets a
- * state at most about a second behind. At most `most` states are kept, each holding its copy (a large
- * yard is about 1.5 MB decoded); a state past that is not kept and is caught up as before. Keeping
- * takes at most `msASecond` of the serving thread a second; what is left goes first the next second.
+ * state its member's page asked for in the last `watchedMs`, or whose room has a page in it, so a
+ * command meets a state at most about a second behind.
+ * - At most `most` states are kept, each holding its decoded copy (production's largest yard is about 1.5 MB, so at most
+ *   about 72 MB); a visited state only while somebody is in its room, and never ahead of a member's own.
+ * - Keeps and tends of kept copies spend at most `msASecond` of simulation on the serving thread a second, counted as
+ *   simulation done, not time waited: over any `n` seconds at most `n * msASecond` plus one keep. Any one keep runs at most
+ *   `gapMs` of its state's time: a state further behind is not kept, and is caught up on the workers as without keeping.
  * Null keeps none (the tests' own Leaf, unless a test asks).
  */
 export interface KeptLive {
@@ -20,9 +23,10 @@ export interface KeptLive {
   readonly watchedMs: number;
   readonly most: number;
   readonly msASecond: number;
+  readonly gapMs: number;
 }
 export const KeptLive = Context.Reference<KeptLive | null>("leaf/KeptLive", {
-  defaultValue: () => ({ everyMs: 1000, watchedMs: 75_000, most: 64, msASecond: 40 }),
+  defaultValue: () => ({ everyMs: 1000, watchedMs: 75_000, most: 48, msASecond: 40, gapMs: 5000 }),
 });
 
 export const standsStill = (held: Held, player: PlayerId, guest: boolean) =>

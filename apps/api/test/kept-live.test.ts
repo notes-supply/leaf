@@ -7,7 +7,7 @@ import { Effect } from "effect";
 
 import { Watchers } from "../src/live/watchers.ts";
 import type { Catchups } from "../src/play/catchup.ts";
-import { GAMES } from "../src/play/games.ts";
+import { GAMES, type Played } from "../src/play/games.ts";
 import { type JobTimes, Play } from "../src/play/service.ts";
 import type { PlayStore } from "../src/play/store.ts";
 import { TEND_AFTER } from "../src/play/tending.ts";
@@ -18,6 +18,8 @@ import { slicesWatched } from "./warm-workers.ts";
 const T0 = Date.UTC(2026, 11, 9, 12);
 const alice = playerId("10000000-0000-0000-0000-000000000001");
 const bob = playerId("10000000-0000-0000-0000-000000000002");
+const carol = playerId("10000000-0000-0000-0000-000000000003");
+const dave = playerId("10000000-0000-0000-0000-000000000004");
 
 const leaves: { dispose: () => Promise<void> }[] = [];
 afterEach(async () => {
@@ -28,10 +30,20 @@ interface Options {
   readonly keeping?: boolean;
   readonly watchedMs?: number;
   readonly most?: number;
+  readonly msASecond?: number;
+  readonly gapMs?: number;
+  readonly everyMs?: number;
 }
 
 /** A Leaf with a catch-up worker, as production runs one: a keep must never become a catch-up, which writes. */
-function leafWith({ keeping = true, watchedMs = 75_000, most = 64 }: Options = {}) {
+function leafWith({
+  keeping = true,
+  watchedMs = 75_000,
+  most = 64,
+  msASecond = 1000,
+  gapMs = 3_600_000,
+  everyMs = 5,
+}: Options = {}) {
   const clock = { now: T0 };
   const jobs: JobTimes[] = [];
   const counted = { workerSlices: 0, writes: 0, refusing: 0 };
@@ -59,7 +71,7 @@ function leafWith({ keeping = true, watchedMs = 75_000, most = 64 }: Options = {
         slice,
       ),
     );
-  const keptLive = keeping ? { keptLive: { everyMs: 5, watchedMs, most, msASecond: 40 } } : {};
+  const keptLive = keeping ? { keptLive: { everyMs, watchedMs, most, msASecond, gapMs } } : {};
   const fakes = { dice: steadyDice(7), meter: (times: JobTimes) => void jobs.push(times), play, catchup, ...keptLive };
   const leaf = testLeaf(clock, fakeBackend().fetcher, { playWorkers: 1 }, fakes);
   leaves.push(leaf);
@@ -67,8 +79,8 @@ function leafWith({ keeping = true, watchedMs = 75_000, most = 64 }: Options = {
 }
 type Leaf = ReturnType<typeof leafWith>["leaf"];
 
-function keep(leaf: Leaf, player: PlayerId = alice) {
-  const yard = staged("mid");
+function keep(leaf: Leaf, player: PlayerId = alice, stage: "mid" | "large" = "mid") {
+  const yard = staged(stage);
   yard.seen = here(yard);
   yard.at = T0;
   return leaf.query(
@@ -89,6 +101,9 @@ const as = (player: PlayerId) => ({ playerId: player, guest: false });
 const open = (leaf: Leaf, player: PlayerId = alice) => leaf.run(Play.use((play) => play.open(as(player), GAMES.works)));
 const send = (leaf: Leaf, player: PlayerId = alice) =>
   leaf.run(Play.use((play) => play.send(as(player), GAMES.works, [])));
+const visit = (leaf: Leaf, player: PlayerId, by: PlayerId) =>
+  leaf.run(Play.use((play) => play.visit(player, GAMES.works, as(by))));
+const piecesIn = (text: string | undefined) => FACTORY.decode(text ?? "")?.kind.filter((k) => k !== 255).length;
 const sweep = (leaf: Leaf) => leaf.run(Play.use((play) => Effect.flatten(play.tend([GAMES.works]))));
 const keepsOf = (jobs: readonly JobTimes[], player: PlayerId = alice) =>
   jobs.filter((job) => job.kind === "keep" && job.player === player).length;
@@ -198,5 +213,112 @@ describe("a yard kept live", () => {
     await send(kept.leaf);
     await send(not.leaf);
     expect((await stored(kept.leaf))?.state).toBe((await stored(not.leaf))?.state);
+  });
+  it("spends at most its budget of simulation: one spent, nothing newly kept, and those left behind past the gap let go to the workers", async () => {
+    // A budget smaller than any keep that runs anything: one such keep spends it, for good.
+    const { clock, leaf, jobs, counted } = leafWith({ msASecond: 1e-6, gapMs: 20_000, everyMs: 200 });
+    for (const player of [alice, bob, carol]) {
+      // oxlint-disable-next-line no-await-in-loop -- one after another
+      await keep(leaf, player);
+      // oxlint-disable-next-line no-await-in-loop -- one after another
+      await open(leaf, player);
+    }
+    // Eight seconds for each to run (the Works runs to `LEAD`, 3 s, short of now): a keep with nothing to run spends nothing.
+    clock.now = T0 + 8000;
+    const spending = () => jobs.filter((job) => job.kind === "keep" && job.simulated > 0);
+    await until(() => spending().length > 0, "a keep that spends");
+    await keep(leaf, dave);
+    await open(leaf, dave);
+    await Bun.sleep(500);
+    expect([spending().length, keepsOf(jobs, dave)]).toEqual([1, 0]);
+    clock.now = T0 + 40_000;
+    await Bun.sleep(500);
+    const kept = jobs.filter((job) => job.kind === "keep").length;
+    await Bun.sleep(500);
+    expect(jobs.filter((job) => job.kind === "keep").length).toBe(kept);
+    clock.now = T0 + TEND_AFTER + 1;
+    const slices = counted.workerSlices;
+    await sweep(leaf);
+    expect(counted.workerSlices).toBeGreaterThan(slices);
+    expect([(await stored(leaf, alice))?.rev, (await stored(leaf, dave))?.rev]).toEqual([2, 2]);
+  });
+
+  it("whose stored row changed outside Play (a merge, another Leaf) is written from the new row by the next command", async () => {
+    const { clock, leaf, jobs } = leafWith();
+    await keep(leaf);
+    await open(leaf);
+    const large = staged("large");
+    large.seen = here(large);
+    large.at = T0;
+    await leaf.query(
+      (sql) => sql`UPDATE play_state SET rev = rev + 1, state = ${FACTORY.encode(large)} WHERE player_id = ${alice}`,
+    );
+    clock.now = T0 + 5000;
+    const keeps = keepsOf(jobs);
+    await until(() => keepsOf(jobs) >= keeps + 2, "keeps on the old copy");
+    await send(leaf);
+    const after = await stored(leaf);
+    expect([after?.rev, piecesIn(after?.state)]).toEqual([3, piecesIn(FACTORY.encode(large))]);
+  });
+
+  it("let go and pushed out of the copies is caught up by the sweep on the workers, as without keeping", async () => {
+    const { clock, leaf, counted } = leafWith({ watchedMs: 1000 });
+    await keep(leaf);
+    await open(leaf);
+    clock.now = T0 + TEND_AFTER + 1;
+    await Bun.sleep(50);
+    const slices = counted.workerSlices;
+    await sweep(leaf);
+    expect([(await stored(leaf))?.rev, counted.workerSlices > slices]).toEqual([2, true]);
+  });
+
+  it("visited is kept only while somebody is in its room, and never ahead of a member's own", async () => {
+    const { clock, leaf, jobs } = leafWith({ most: 1 });
+    await keep(leaf, alice);
+    await keep(leaf, bob);
+    await visit(leaf, alice, bob);
+    clock.now = T0 + 1000;
+    await Bun.sleep(50);
+    expect(keepsOf(jobs, alice)).toBe(0);
+    const room = GAMES.works.room(alice) ?? "";
+    await leaf.run(
+      Watchers.use((watchers) => Effect.sync(() => watchers.hear(room, { send: () => true, connection: () => null }))),
+    );
+    await visit(leaf, alice, bob);
+    await until(() => keepsOf(jobs, alice) >= 2, "kept while somebody is in its room");
+    await open(leaf, bob);
+    await until(() => keepsOf(jobs, bob) >= 2, "a member's own yard takes the visited one's place");
+    const visited = keepsOf(jobs, alice);
+    await Bun.sleep(50);
+    expect(keepsOf(jobs, alice)).toBe(visited);
+  });
+
+  it("whose rules fail during a keep drops its copy, and is not kept until a job loads it again", async () => {
+    const fault = { armed: false };
+    const faulty: Played = {
+      ...GAMES.works,
+      read: (text, postcard) => {
+        const held = GAMES.works.read(text, postcard);
+        return (
+          held && {
+            ...held,
+            run: (ctx, more, command) => {
+              if (fault.armed) throw new Error("a fault in the yard's rules");
+              return held.run(ctx, more, command);
+            },
+          }
+        );
+      },
+    };
+    const { clock, leaf, jobs, counted } = leafWith();
+    await keep(leaf);
+    await leaf.run(Play.use((play) => play.open(as(alice), faulty)));
+    clock.now = T0 + 2000;
+    fault.armed = true;
+    await until(() => keepsOf(jobs) >= 1, "the failing keep");
+    await Bun.sleep(100);
+    const keeps = keepsOf(jobs);
+    await Bun.sleep(100);
+    expect([keepsOf(jobs), counted.writes, counted.workerSlices]).toEqual([keeps, 0, 0]);
   });
 });
