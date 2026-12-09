@@ -351,13 +351,29 @@ export function besideWater(land: Land, i: number): boolean {
 export const touching = (land: Land, a: Plot, b: Plot): boolean => land.touch[a]?.includes(b) === true;
 
 /**
- * How much dearer a plot that rises is, in thousandths, with `n` plots that rise owned: 1,000 with
- * none, and each one more adds `RISE.percent` per cent of it, rounded down to a whole thousandth.
+ * How much dearer a plot that rises is, in thousandths, with `n` plots that rise owned (`risingOwned`, a
+ * part of one for land of another size than a guild plot's): 1,000 with none, each whole one more adds
+ * `RISE.percent` per cent of it, rounded down to a whole thousandth, and a part of one as much of that.
  */
 export function rise(n: number): number {
   let r = 1000;
-  for (let k = 0; k < n; k++) r += Math.floor((r * RISE.percent) / 100);
+  const whole = Math.floor(n);
+  for (let k = 0; k < whole; k++) r += Math.floor((r * RISE.percent) / 100);
+  if (n > whole) r += Math.floor((r * RISE.percent * (n - whole)) / 100);
   return r;
+}
+
+/**
+ * What a plot that rises costs, of a base price, with `n` plots that rise owned, for `span` of them (its
+ * tiles over `RISE.tiles`): its base spread over its tiles, each guild plot's worth of them at the rise the
+ * yard comes to as they are bought, so a plot of 720 tiles pays its 3.75 rises, as 3.75 guild plots
+ * bought one by one would; a guild plot, at the rise owned (`risen`). In whole thousands of Coins.
+ */
+export function risenOver(base: number, n: number, span: number): number {
+  if (span <= 1) return risen(base, n);
+  let sum = 0;
+  for (let k = 0; k < span; k++) sum += Math.min(1, span - k) * rise(n + k);
+  return Math.floor((base * sum) / span / 1_000_000) * 1000;
 }
 
 /** What a plot that rises costs, of a base price, with `n` plots that rise owned: in whole thousands of Coins. */
@@ -367,20 +383,22 @@ export const risen = (base: number, n: number): number => Math.floor((base * ris
 export const rises = (p: Plotted): boolean => p.ring >= RISE.from;
 
 /**
- * How many plots that rise a yard owns, as the rise counts them: their tiles in `RISE.tiles`, rounded
- * down. On the guild land, where every plot has that many, it is how many it owns.
+ * How many plots that rise a yard owns, as the rise counts them: their tiles over `RISE.tiles`, a part
+ * of one for land of another size. On the guild land, where every plot has that many, it is how many it
+ * owns, whole.
  */
 export function risingOwned(y: { readonly land: Land; readonly plots: readonly Plot[] }): number {
   const tiles = y.land.plots.reduce((sum, q) => sum + (rises(q) && y.plots.includes(q.plot) ? q.tiles : 0), 0);
-  return Math.floor(tiles / RISE.tiles);
+  return tiles / RISE.tiles;
 }
 
 /**
- * What a plot costs a yard that owns `plots`: its base price, or for a plot that rises, `risen` by
- * the land that rises the yard owns (`risingOwned`). Nothing for a plot the land does not have.
+ * What a plot costs a yard that owns `plots`: its base price, or for a plot that rises, risen over its
+ * own tiles from the land that rises the yard owns (`risenOver`, `risingOwned`). Nothing for a plot the
+ * land does not have.
  */
 export function plotPrice(y: { readonly land: Land; readonly plots: readonly Plot[] }, id: Plot): number {
   const p = y.land.plots[id];
   if (!p) return 0;
-  return rises(p) ? risen(p.price, risingOwned(y)) : p.price;
+  return rises(p) ? risenOver(p.price, risingOwned(y), p.tiles / RISE.tiles) : p.price;
 }
