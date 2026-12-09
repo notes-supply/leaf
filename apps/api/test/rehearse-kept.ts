@@ -12,6 +12,7 @@ import { ctxOf, GAMES, NOTHING_GIVEN } from "../src/play/games.ts";
 import { type JobTimes, Play } from "../src/play/service.ts";
 import * as tending from "../src/play/tending.ts";
 import { fakeBackend, testLeaf } from "./support.ts";
+import { slicesWatched } from "./warm-workers.ts";
 
 const [folder = "", ...flags] = process.argv.slice(2);
 const seconds = Number(flags[flags.indexOf("--seconds") + 1] ?? 150) || 150;
@@ -53,6 +54,10 @@ if (flags.includes("--exact")) {
 }
 
 const jobs: (JobTimes & { readonly t: number })[] = [];
+// Production's own keeping, and what was written and asked of the catch-up workers, each with its moment.
+const KEPT = tending.KeptLive.defaultValue();
+const writes: number[] = [];
+const workerJobs: number[] = [];
 const clock = {
   get now() {
     return Date.now();
@@ -64,7 +69,23 @@ const leaf = testLeaf(
   { playWorkers: 1 },
   {
     meter: (times) => void jobs.push({ ...times, t: Date.now() }),
-    keptLive: { everyMs: 1000, watchedMs: 75_000 },
+    ...(KEPT === null ? {} : { keptLive: KEPT }),
+    play: (real) => ({
+      ...real,
+      write: (...args) =>
+        Effect.andThen(
+          Effect.sync(() => void writes.push(Date.now())),
+          real.write(...args),
+        ),
+    }),
+    catchup: (real) =>
+      real &&
+      slicesWatched(real, (_ask, slice) =>
+        Effect.andThen(
+          Effect.sync(() => void workerJobs.push(Date.now())),
+          slice,
+        ),
+      ),
   },
 );
 for (const { text, player } of members)
@@ -117,5 +138,8 @@ const said = (kind: string, only?: string) => {
 };
 console.log(`${yards.length} yards, ${seconds} s, sweep every ${sweepEvery / 1000} s, jobs after the first minute:`);
 for (const line of [said("batch"), said("open"), said("tend"), said("keep"), said("batch", dearest)]) console.log(line);
+const window = (ends - now - 60_000) / 1000;
+const rate = (at: readonly number[]) => (at.filter((t) => t > now + 60_000).length / window).toFixed(2);
+console.log(`writes a second ${rate(writes)}, catch-up worker slices a second ${rate(workerJobs)}`);
 await leaf.dispose();
 process.exit(0);
