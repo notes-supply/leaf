@@ -9,6 +9,7 @@ import { groundOf, HEIGHT_STEP, SIZE, type World } from "@sequoia-leaf/world";
 
 import { DEEP } from "../art/pal.ts";
 import { type Camera, toScreen } from "./camera.ts";
+import { Stands } from "./stands.ts";
 import { laidOver, Woods } from "./woods.ts";
 import { GROUND_ART } from "./yard-ground.ts";
 
@@ -511,8 +512,9 @@ export class CountryView {
   /** The country from kept tiles, and a tile made below 16 pixels a tile faded as its step fades. */
   readonly #kept: WebGLProgram;
   readonly #fade: WebGLProgram;
-  /** The woods' trees, laid over the ground close in. */
+  /** The woods' trees, laid over the ground close in, and what stands in the towns over them. */
   readonly #woods: Woods;
+  readonly #stands: Stands;
   /** The tiles kept; null until the country is first drawn close in, and for good where the card could not keep them. */
   #tiles: Kept | null = null;
   #keeps = true;
@@ -539,6 +541,7 @@ export class CountryView {
     this.#kept = program(gl, QUAD, KEPT);
     this.#fade = program(gl, QUAD, FADE);
     this.#woods = new Woods(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT);
+    this.#stands = new Stands(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, data.world.stands);
     const q = SIZE / HEIGHT_STEP;
     const nearest = (): void => {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -646,7 +649,7 @@ export class CountryView {
       const look = cam.scale < 1 ? this.#far : cam.scale < 8 ? this.#tinted : this.#close;
       set(look);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      if (look === this.#close) this.#woods.draw(cam, w, h);
+      if (look === this.#close) [this.#woods, this.#stands].forEach((o) => o.draw(cam, w, h));
     }
     if (fences) this.#fenced(SIDES, set);
     gl.bindVertexArray(null);
@@ -734,7 +737,7 @@ export class CountryView {
       else gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, k.tiles, 0, layer);
       set(this.#close, c, KEPT_SIDE, KEPT_SIDE);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      this.#woods.draw(c, KEPT_SIDE, KEPT_SIDE);
+      [this.#woods, this.#stands].forEach((o) => o.draw(c, KEPT_SIDE, KEPT_SIDE));
       if (detail < 1) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, k.into);
         gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, k.tiles, 0, layer);
@@ -802,7 +805,16 @@ export class CountryView {
   }
 
   #programs(): WebGLProgram[] {
-    return [this.#close, this.#tinted, this.#far, this.#fences, this.#kept, this.#fade, this.#woods.program];
+    return [
+      this.#close,
+      this.#tinted,
+      this.#far,
+      this.#fences,
+      this.#kept,
+      this.#fade,
+      this.#woods.program,
+      this.#stands.program,
+    ];
   }
 
   /**
