@@ -73,6 +73,7 @@ out vec2 art;
 flat out vec4 box;
 flat out vec2 corner0;
 flat out vec2 foot;
+flat out vec4 bounds;
 flat out float lit;
 const float N = ${SIZE}.0;
 ${light}
@@ -115,8 +116,10 @@ void main() {
   foot = f;
   lit = lightAt(f / 16.0);
   corner0 = f - FOOT[i];
-  // The picture, and its shade about its foot below it (\`TREES_F\`).
-  art = mix(corner0, vec2(corner0.x + box.z, max(corner0.y + box.w, f.y + 3.0)), corner);
+  // The picture, and its shade about its foot below it (\`TREES_F\`): drawn an art pixel wider each way, and
+  // cut to it by the shader, so that a frame whose pixels' middles fall on its edges (8 a tile) has all of it.
+  bounds = vec4(corner0, corner0.x + box.z, max(corner0.y + box.w, f.y + 3.0));
+  art = mix(bounds.xy - 1.0, bounds.zw + 1.0, corner);
   vec2 s = (art / 16.0 - centre) * scale + size * 0.5;
   gl_Position = vec4(s.x / size.x * 2.0 - 1.0, 1.0 - s.y / size.y * 2.0, 0.0, 1.0);
 }`;
@@ -129,11 +132,15 @@ in vec2 art;
 flat in vec4 box;
 flat in vec2 corner0;
 flat in vec2 foot;
+flat in vec4 bounds;
 flat in float lit;
 uniform sampler2D atlas;
+uniform float scale;
 out vec4 colour;
 void main() {
-  vec2 a = floor(art);
+  // The art pixel, reached for a little past the frame pixel's middle (as the ground's is, \`CLOSE\`).
+  vec2 a = floor(art + 4.0 / scale);
+  if (a.x < bounds.x || a.y < bounds.y || a.x >= bounds.z || a.y >= bounds.w) discard;
   ivec2 t = ivec2(a - corner0);
   if (t.x >= 0 && t.y >= 0 && t.x < int(box.z) && t.y < int(box.w)) {
     vec4 c = texelFetch(atlas, ivec2(box.xy) + t, 0);

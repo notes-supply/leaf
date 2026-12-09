@@ -224,9 +224,12 @@ vec3 countryAt(int x, int y, float high) {
 
 void main() {
 ${WORLD_HERE}
-  ivec2 a = ivec2(floor(w * 16.0));
-  vec3 c = countryAt(a.x, a.y, texture(height, w / N).r);
-${LIGHT}
+  // The art pixel this pixel shows, reached for a little past the pixel's middle: a frame a pixel to two art
+  // pixels (8 a tile) has its middles on the art pixels' edges. Lit, as all of it, at the art pixel's middle.
+  ivec2 a = ivec2(floor(w * 16.0 + 4.0 / scale));
+  vec2 mid = (vec2(a) + 0.5) / 16.0;
+  vec3 c = countryAt(a.x, a.y, texture(height, mid / N).r);
+  colour = vec4(c * lightAt(mid), 1.0);
 }`;
 const TINTED = `${HEAD}
 void main() {
@@ -241,47 +244,48 @@ ${WORLD_HERE}
 ${LIGHT}
 }`;
 
-/** How large a kept tile of the country close in is, in art pixels a side. */
+/** How large a kept tile of the country close in is, in its pixels a side. */
 export const KEPT_SIDE = 256;
 /**
- * The country close in drawn from kept tiles (`CountryView`): each pixel takes the art pixel the
- * ground's shader would have made for it, by the same lines (`WORLD_HERE`), its colour from the tile
- * it lies in (`index`: each tile in view, the layer of `kept` it is in), lit as it was made. A program
- * of its own, the ground's left out: a renderer that runs every branch of a shader (a software one)
- * would otherwise make the country again under it every frame; and the light is not worked out again
- * each frame. Drawing back, where the art fades into each tile's colour (`fading`), a program of its own
- * again, so that close in none of the fading is worked out.
+ * The country close in drawn from kept tiles (`CountryView`), each made at the step's own scale below 16 pixels
+ * a tile, else at 16: each pixel takes the pixel of the tile it lies in (`index`: each tile in view, the layer of
+ * `kept` it is in), the camera on the tiles' pixels where they are made at its scale (`#fromKept`). Made lit, faded as the step fades (`FADE`): a frame only reads them. A program of its own, the
+ * ground's left out: a renderer that runs every branch of a shader (a software one) would otherwise make the
+ * country again under it every frame.
  */
-const keptOf = (fading: boolean): string => `#version 300 es
+const KEPT = `#version 300 es
 precision highp float;
 precision highp int;
-uniform highp usampler2D ground;
-uniform sampler2D tints;
-/** How much of the art shows over each tile's colour, but the woods': all of it from 16 pixels a tile, half at 8 (\`detailAt\`). */
-uniform float detail;
 uniform highp sampler2DArray kept;
 uniform highp isampler2D index;
 uniform ivec2 first;
-uniform sampler2D height;
+/** The tiles' pixels to a tile of the world. */
+uniform float tileScale;
 uniform vec2 centre;
 uniform float scale;
 uniform vec2 size;
 out vec4 colour;
 const float N = ${SIZE}.0;
-${LIGHT_AT}
 void main() {
 ${WORLD_HERE}
-  ivec2 a = ivec2(floor(w * 16.0));
+  ivec2 a = ivec2(floor(w * tileScale));
   int layer = texelFetch(index, a / ${KEPT_SIDE} - first, 0).r;
   if (layer < 0) discard;
-  vec3 c = texelFetch(kept, ivec3(a.x % ${KEPT_SIDE}, ${KEPT_SIDE - 1} - a.y % ${KEPT_SIDE}, layer), 0).rgb;
-${
-  fading
-    ? `  // The woods keep their trees whole: drawn back, they are what says a plot is woods.
+  colour = vec4(texelFetch(kept, ivec3(a.x % ${KEPT_SIDE}, ${KEPT_SIDE - 1} - a.y % ${KEPT_SIDE}, layer), 0).rgb, 1.0);
+}`;
+/**
+ * A kept tile made below 16 pixels a tile: its art and trees as made (`made`, the same pixels), faded into each
+ * world tile's colour as the step fades (`detailAt`). The woods keep their trees whole: drawn back, they are
+ * what says a plot is woods.
+ */
+const FADE = `${HEAD}
+uniform sampler2D made;
+uniform float detail;
+void main() {
+${WORLD_HERE}
+  vec3 c = texelFetch(made, ivec2(gl_FragCoord.xy), 0).rgb;
   uint b = texelFetch(ground, ivec2(w), 0).r;
-  if ((b & 15u) != 1u) c = mix(texelFetch(tints, ivec2(int(b), 0), 0).rgb * lightAt(w), c, detail);`
-    : ""
-}
+  if ((b & 15u) != 1u) c = mix(texelFetch(tints, ivec2(int(b), 0), 0).rgb * lightAt(w), c, detail);
   colour = vec4(c, 1.0);
 }`;
 /**
@@ -456,13 +460,25 @@ interface Kept {
   readonly free: number[];
   readonly index: WebGLTexture;
   readonly into: WebGLFramebuffer;
+  /** A tile made below 16 pixels a tile, before it is faded into its layer (`FADE`). */
+  readonly made: WebGLTexture;
+  readonly first: WebGLFramebuffer;
 }
 
-/** The kept tiles a frame `size` pixels across reads along one side, its middle at world point `c`, `scale` pixels a tile: an art pixel past each edge, inside the world. */
-export const keptSpan = (c: number, size: number, scale: number): [number, number] => [
-  Math.floor(Math.max(0, Math.floor((c - size / 2 / scale) * 16) - 1) / KEPT_SIDE),
-  Math.floor(Math.min(SIZE * 16 - 1, Math.floor((c + size / 2 / scale) * 16) + 1) / KEPT_SIDE),
+/**
+ * The kept tiles a frame `size` pixels across reads along one side, its middle at world point `c`, `scale`
+ * pixels a tile, the tiles made `at` pixels a tile: a tile's pixel past each edge, inside the world.
+ */
+export const keptSpan = (c: number, size: number, scale: number, at = 16): [number, number] => [
+  Math.floor(Math.max(0, Math.floor((c - size / 2 / scale) * at) - 1) / KEPT_SIDE),
+  Math.floor(Math.min(SIZE * at - 1, Math.floor((c + size / 2 / scale) * at) + 1) / KEPT_SIDE),
 ];
+
+/**
+ * Where a camera at `c` on a frame `size` pixels across is drawn from tiles made at its own scale `at`:
+ * on the tiles' pixels, so that each frame pixel is one tile pixel; at most half a pixel from `c`.
+ */
+export const onTiles = (c: number, size: number, at: number): number => (Math.round(c * at - size / 2) + size / 2) / at;
 
 /** The most tiles made in a frame: some 7 ms each with the woods' trees on a software renderer, 12 of them a frame under its tenth of a second. */
 const TILES_A_FRAME = 12;
@@ -470,12 +486,11 @@ const TILES_A_FRAME = 12;
 /**
  * How much of the ground's art shows over each tile's colour at `scale` screen pixels a tile: all of it
  * from 16 (an art pixel a screen pixel and more), half at 8, none at 4, where each tile is its colour:
- * the detail fades as the map draws back, never flat at one step and noise at the next.
+ * the detail fades as the map draws back, never flat at one step and noise at the next. Laid into the
+ * kept tiles as they are made (`FADE`).
  */
 export const detailAt = (scale: number): number => Math.min(1, Math.max(0, Math.log2(scale / 4) / 2));
 
-/** Kept tiles a side of the world. */
-const PER = (SIZE * 16) / KEPT_SIDE;
 /** The most tiles kept: 256 of them, 64 MB. */
 const MOST_LAYERS = 256;
 /** A box of kept tiles, its first and last a side. */
@@ -493,9 +508,9 @@ export class CountryView {
   readonly #tinted: WebGLProgram;
   readonly #far: WebGLProgram;
   readonly #fences: WebGLProgram;
-  /** The country from kept tiles: as made, and fading into each tile's colour (`detailAt`). */
+  /** The country from kept tiles, and a tile made below 16 pixels a tile faded as its step fades. */
   readonly #kept: WebGLProgram;
-  readonly #fading: WebGLProgram;
+  readonly #fade: WebGLProgram;
   /** The woods' trees, laid over the ground close in. */
   readonly #woods: Woods;
   /** The tiles kept; null until the country is first drawn close in, and for good where the card could not keep them. */
@@ -506,6 +521,8 @@ export class CountryView {
   readonly #quad: WebGLVertexArrayObject;
   readonly #sites: WebGLVertexArrayObject;
   readonly #count: number;
+  /** The scale the kept tiles are made at: one scale's at a time. */
+  #at = 16;
   /** Where the camera was at the last frame drawn from kept tiles: the way it goes says which tiles to make ahead. */
   #was: { x: number; y: number } | null = null;
   /** Whether both programs linked; null until asked. */
@@ -519,8 +536,8 @@ export class CountryView {
     this.#tinted = program(gl, QUAD, TINTED);
     this.#far = program(gl, QUAD, FAR);
     this.#fences = program(gl, FENCE_V, FENCE_F);
-    this.#kept = program(gl, QUAD, keptOf(false));
-    this.#fading = program(gl, QUAD, keptOf(true));
+    this.#kept = program(gl, QUAD, KEPT);
+    this.#fade = program(gl, QUAD, FADE);
     this.#woods = new Woods(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT);
     const q = SIZE / HEIGHT_STEP;
     const nearest = (): void => {
@@ -613,7 +630,7 @@ export class CountryView {
       gl.uniform1f(gl.getUniformLocation(p, "scale"), c.scale);
       gl.uniform2f(gl.getUniformLocation(p, "size"), cw, ch);
     };
-    for (const p of [this.#close, this.#tinted, this.#far]) {
+    for (const p of [this.#close, this.#tinted, this.#far, this.#fade]) {
       gl.useProgram(p);
       ["ground", "tints", "height", "far"].forEach((name, unit) => gl.uniform1i(gl.getUniformLocation(p, name), unit));
     }
@@ -669,7 +686,9 @@ export class CountryView {
    * The country in view drawn from tiles kept, each tile made by the ground's shader and the woods' trees,
    * lit, the first time it is in view, into the layer of the tile longest out of view when none is free;
    * and where the view needs none made, a tile just past its edge the way the camera is going (`#next`),
-   * so a drag finds the next tiles made. False where they cannot be kept, to be made as they are drawn.
+   * so a drag finds the next tiles made. Below 16 pixels a tile the tiles are made at the step's own scale,
+   * on the frame's pixels and faded as it fades: a view never wants more of them than at 16, and each is
+   * cheaper to make. False where they cannot be kept, to be made as they are drawn.
    */
   #fromKept(
     cam: Camera,
@@ -678,47 +697,72 @@ export class CountryView {
     set: (p: WebGLProgram, c?: Camera, w?: number, h?: number) => void,
   ): boolean {
     const gl = this.#gl;
-    const [tx0, tx1] = keptSpan(cam.x, w, cam.scale);
-    const [ty0, ty1] = keptSpan(cam.y, h, cam.scale);
+    const at = Math.min(16, cam.scale);
+    // Below 16 pixels a tile, drawn on the tiles' pixels (at most half a pixel from the camera, unseen at 8).
+    const on = at < 16 ? { ...cam, x: onTiles(cam.x, w, at), y: onTiles(cam.y, h, at) } : cam;
+    const per = Math.ceil((SIZE * at) / KEPT_SIDE);
+    const [tx0, tx1] = keptSpan(on.x, w, on.scale, at);
+    const [ty0, ty1] = keptSpan(on.y, h, on.scale, at);
     const [gw, gh] = [Math.max(1, tx1 - tx0 + 1), Math.max(1, ty1 - ty0 + 1)];
     // Room for the view's tiles and the ring round them, where the most layers allow; else the view's.
     const ring = (gw + 2) * (gh + 2);
     const k = this.#keep(ring <= MOST_LAYERS ? ring : gw * gh);
     if (!k) return false;
+    // One scale's tiles kept at a time: a step to another scale lets go of the last one's.
+    if (this.#at !== at) {
+      for (const layer of k.at.values()) k.free.push(layer);
+      k.at.clear();
+      this.#at = at;
+    }
     const ahead = k.layers >= ring;
     const keep = { tx0: tx0 - 1, tx1: tx1 + 1, ty0: ty0 - 1, ty1: ty1 + 1 };
     const index = new Int16Array(gw * gh).fill(-1);
+    const detail = detailAt(at);
+    // A tile made below 16 pixels a tile holds four times the world and costs some half as much again: half as many a frame.
+    const most = at < 16 ? TILES_A_FRAME / 2 : TILES_A_FRAME;
     let made = 0;
     const was = drawingInto(gl);
     const make = (tx: number, ty: number): number => {
-      const layer = k.free.pop() ?? this.#oldest(k, ahead ? keep : { tx0, tx1, ty0, ty1 });
+      const layer = k.free.pop() ?? this.#oldest(k, per, ahead ? keep : { tx0, tx1, ty0, ty1 });
       if (made++ === 0) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, k.into);
         gl.viewport(0, 0, KEPT_SIDE, KEPT_SIDE);
       }
-      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, k.tiles, 0, layer);
-      const side = KEPT_SIDE / 16;
-      const at = { x: tx * side + side / 2, y: ty * side + side / 2, scale: 16 };
-      set(this.#close, at, KEPT_SIDE, KEPT_SIDE);
+      const c = { x: ((tx + 0.5) * KEPT_SIDE) / at, y: ((ty + 0.5) * KEPT_SIDE) / at, scale: at };
+      // Drawing back, made first on its own, then faded into its layer.
+      if (detail < 1) gl.bindFramebuffer(gl.FRAMEBUFFER, k.first);
+      else gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, k.tiles, 0, layer);
+      set(this.#close, c, KEPT_SIDE, KEPT_SIDE);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      this.#woods.draw(at, KEPT_SIDE, KEPT_SIDE);
+      this.#woods.draw(c, KEPT_SIDE, KEPT_SIDE);
+      if (detail < 1) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, k.into);
+        gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, k.tiles, 0, layer);
+        this.#faded(k, c, detail, set);
+      }
       return layer;
     };
     for (let ty = ty0; ty <= ty1; ty++)
       for (let tx = tx0; tx <= tx1; tx++) {
-        const key = ty * PER + tx;
+        const key = ty * per + tx;
         let layer = k.at.get(key);
         // The rest come over the next frames, each tile its colour until then: a step to a new zoom never stalls.
-        if (layer === undefined && made >= TILES_A_FRAME) continue;
+        if (layer === undefined && made >= most) continue;
         k.at.delete(key);
         layer ??= make(tx, ty);
         k.at.set(key, layer);
         index[(ty - ty0) * gw + tx - tx0] = layer;
       }
-    // Where the view needs none made, the next it will need: before anything is drawn over the frame, so that
-    // turning to the kept tiles and back costs no more than it does for the view's own.
-    const next = made === 0 && ahead ? this.#next(k, cam, { tx0, tx1, ty0, ty1 }) : null;
-    if (next !== null) k.at.set(next.ty * PER + next.tx, make(next.tx, next.ty));
+    // Where the view needs none made, the next it will need, as many a frame as the camera comes to (one at least,
+    // the most a frame at most): before anything is drawn over the frame, so that turning to the kept tiles and back
+    // costs no more than it does for the view's own, and a fast drag finds its next column made.
+    const [dx, dy] = [Math.abs(cam.x - (this.#was?.x ?? cam.x)), Math.abs(cam.y - (this.#was?.y ?? cam.y))];
+    const due = made > 0 || !ahead ? 0 : Math.min(most, Math.max(1, Math.ceil(((dx * gh + dy * gw) * at) / KEPT_SIDE)));
+    for (let n = 0; n < due; n++) {
+      const next = this.#next(k, cam, per, { tx0, tx1, ty0, ty1 });
+      if (next === null) break;
+      k.at.set(next.ty * per + next.tx, make(next.tx, next.ty));
+    }
     if (made > 0) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, was);
       gl.viewport(0, 0, w, h);
@@ -734,50 +778,62 @@ export class CountryView {
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, k.tiles);
     gl.activeTexture(gl.TEXTURE0);
-    const detail = detailAt(cam.scale);
-    const p = detail < 1 ? this.#fading : this.#kept;
-    set(p);
+    const p = this.#kept;
+    set(p, on);
     gl.uniform1i(gl.getUniformLocation(p, "kept"), 4);
     gl.uniform1i(gl.getUniformLocation(p, "index"), 5);
-    gl.uniform1i(gl.getUniformLocation(p, "height"), 2);
-    gl.uniform1i(gl.getUniformLocation(p, "ground"), 0);
-    gl.uniform1i(gl.getUniformLocation(p, "tints"), 1);
-    gl.uniform1f(gl.getUniformLocation(p, "detail"), detail);
+    gl.uniform1f(gl.getUniformLocation(p, "tileScale"), at);
     gl.uniform2i(gl.getUniformLocation(p, "first"), tx0, ty0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     this.#was = { x: cam.x, y: cam.y };
     return true;
   }
 
+  /** The tile being made, seen by `c`, from what was made of it (`made`) faded as its step fades (`FADE`). */
+  #faded(k: Kept, c: Camera, detail: number, set: (p: WebGLProgram, c?: Camera, w?: number, h?: number) => void): void {
+    const gl = this.#gl;
+    gl.activeTexture(gl.TEXTURE7);
+    gl.bindTexture(gl.TEXTURE_2D, k.made);
+    gl.activeTexture(gl.TEXTURE0);
+    set(this.#fade, c, KEPT_SIDE, KEPT_SIDE);
+    gl.uniform1i(gl.getUniformLocation(this.#fade, "made"), 7);
+    gl.uniform1f(gl.getUniformLocation(this.#fade, "detail"), detail);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
   #programs(): WebGLProgram[] {
-    return [this.#close, this.#tinted, this.#far, this.#fences, this.#kept, this.#fading, this.#woods.program];
+    return [this.#close, this.#tinted, this.#far, this.#fences, this.#kept, this.#fade, this.#woods.program];
   }
 
   /**
-   * The next tile to make ahead of a view (`view`) the camera is moving over: of the row or column just past
-   * the view's edge the way it went since the last frame, one not made yet, nearest the middle; null when
-   * it stands still or all are made. Only those it will come to: a drag makes no more than it shows.
+   * The next tile to make ahead of a view (`view`) the camera is moving over: of the column and the row just
+   * past the view's edges the way it went since the last frame (the way it goes most first), one not made yet,
+   * nearest the middle; null when it stands still or all are made. Only those it will come to.
    */
-  #next(k: Kept, cam: Camera, view: Span): { tx: number; ty: number } | null {
+  #next(k: Kept, cam: Camera, per: number, view: Span): { tx: number; ty: number } | null {
     const [dx, dy] = [cam.x - (this.#was?.x ?? cam.x), cam.y - (this.#was?.y ?? cam.y)];
-    if (dx === 0 && dy === 0) return null;
-    const across = Math.abs(dx) >= Math.abs(dy);
-    const edge = across ? (dx > 0 ? view.tx1 + 1 : view.tx0 - 1) : dy > 0 ? view.ty1 + 1 : view.ty0 - 1;
-    const [from, to] = across ? [view.ty0, view.ty1] : [view.tx0, view.tx1];
-    const mid = (from + to) / 2;
-    let best: { tx: number; ty: number } | null = null;
-    for (let n = from; n <= to; n++) {
-      const [tx, ty] = across ? [edge, n] : [n, edge];
-      if (tx < 0 || ty < 0 || tx >= PER || ty >= PER || k.at.has(ty * PER + tx)) continue;
-      if (best === null || Math.abs(n - mid) < Math.abs((across ? best.ty : best.tx) - mid)) best = { tx, ty };
+    const edges: { across: boolean; edge: number }[] = [];
+    if (dx !== 0) edges.push({ across: true, edge: dx > 0 ? view.tx1 + 1 : view.tx0 - 1 });
+    if (dy !== 0) edges.push({ across: false, edge: dy > 0 ? view.ty1 + 1 : view.ty0 - 1 });
+    if (Math.abs(dy) > Math.abs(dx)) edges.reverse();
+    for (const { across, edge } of edges) {
+      const [from, to] = across ? [view.ty0, view.ty1] : [view.tx0, view.tx1];
+      const mid = (from + to) / 2;
+      let best: { tx: number; ty: number } | null = null;
+      for (let n = from; n <= to; n++) {
+        const [tx, ty] = across ? [edge, n] : [n, edge];
+        if (tx < 0 || ty < 0 || tx >= per || ty >= per || k.at.has(ty * per + tx)) continue;
+        if (best === null || Math.abs(n - mid) < Math.abs((across ? best.ty : best.tx) - mid)) best = { tx, ty };
+      }
+      if (best !== null) return best;
     }
-    return best;
+    return null;
   }
 
-  /** The layer of the tile longest out of view (none of those in `span`), let go of. */
-  #oldest(k: Kept, { tx0, tx1, ty0, ty1 }: Span): number {
+  /** The layer of the tile longest out of view (none of those in `span`), let go of; tiles `per` a side. */
+  #oldest(k: Kept, per: number, { tx0, tx1, ty0, ty1 }: Span): number {
     for (const [key, layer] of k.at) {
-      const [tx, ty] = [key % PER, Math.floor(key / PER)];
+      const [tx, ty] = [key % per, Math.floor(key / per)];
       if (tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1) continue;
       k.at.delete(key);
       return layer;
@@ -791,7 +847,8 @@ export class CountryView {
     const had = this.#tiles;
     if (had && had.layers >= n) return had;
     if (!this.#keeps) return null;
-    // At most 256 tiles (64 MB): a view wanting more (a large screen 8 pixels a tile) has the country made as it is drawn.
+    // At most 256 tiles (64 MB): a view on a 4K screen wants some 160 with the ring, at every step, its tiles made at
+    // the step's own scale below 16 pixels a tile; one wanting more has the country made as it is drawn.
     const layers = Math.min(
       Number(gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)) || MOST_LAYERS,
       MOST_LAYERS,
@@ -801,6 +858,8 @@ export class CountryView {
       gl.deleteTexture(had.tiles);
       gl.deleteTexture(had.index);
       gl.deleteFramebuffer(had.into);
+      gl.deleteTexture(had.made);
+      gl.deleteFramebuffer(had.first);
     }
     this.#tiles = null;
     if (layers < n) return null;
@@ -818,15 +877,26 @@ export class CountryView {
       gl.texParameteri(gl.TEXTURE_2D, k, v);
     gl.activeTexture(gl.TEXTURE0);
     const into = gl.createFramebuffer();
+    const made = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE7);
+    gl.bindTexture(gl.TEXTURE_2D, made);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, KEPT_SIDE, KEPT_SIDE);
+    gl.activeTexture(gl.TEXTURE0);
+    const first = gl.createFramebuffer();
     const was = drawingInto(gl);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, first);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, made, 0);
+    const madeComplete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     gl.bindFramebuffer(gl.FRAMEBUFFER, into);
     gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tiles, 0, 0);
-    const complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    const complete = madeComplete && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     gl.bindFramebuffer(gl.FRAMEBUFFER, was);
     if (!complete) {
       gl.deleteTexture(tiles);
       gl.deleteTexture(index);
       gl.deleteFramebuffer(into);
+      gl.deleteTexture(made);
+      gl.deleteFramebuffer(first);
       this.#keeps = false;
       report("error", "Works country: the card could not keep the country's tiles; it is made as it is drawn");
       return null;
@@ -838,6 +908,8 @@ export class CountryView {
       free: Array.from({ length: layers }, (_, i) => layers - 1 - i),
       index,
       into,
+      made,
+      first,
     };
     return this.#tiles;
   }

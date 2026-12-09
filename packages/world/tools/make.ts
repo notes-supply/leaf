@@ -17,6 +17,7 @@ import {
   type Ground,
   GROUNDS,
   HEIGHT_STEP,
+  PACE,
   type Piece,
   pieceLength,
   reach,
@@ -25,6 +26,9 @@ import {
   SITE,
   type Site,
   SIZE,
+  STAND,
+  type Stand,
+  type StandKind,
   type Town,
   type TownKind,
   WIDTH,
@@ -84,14 +88,6 @@ interface Plan {
   readonly homes: XY;
   readonly square: XY;
   readonly paved: boolean;
-  /** Streets leaving the square, counting the roads in. */
-  readonly streets: number;
-  /** How closely streets keep to the lie of the land, and how much they bend of their own accord (0 to 1). */
-  readonly follow: number;
-  readonly wander: number;
-  /** Sites in a court, least and most, and what lies between courts. */
-  readonly court: XY;
-  readonly gaps: readonly FeatureKind[];
   /** How much a site's ground may rise across it before it is levelled into a terrace (height, 0 to 1). */
   readonly level: number;
 }
@@ -99,73 +95,43 @@ const PLANS: Record<TownKind, Plan> = {
   capital: {
     radius: 980,
     homes: [48, 52],
-    square: [200, 150],
+    square: [64, 48],
     paved: true,
-    streets: 6,
-    follow: 0.25,
-    wander: 0.5,
-    court: [4, 7],
-    gaps: ["green", "pond", "green", "copse"],
     level: 0.1,
   },
   harbour: {
     radius: 820,
     homes: [18, 22],
-    square: [80, 60],
+    square: [40, 30],
     paved: true,
-    streets: 5,
-    follow: 0.9,
-    wander: 0.3,
-    court: [4, 6],
-    gaps: ["green", "pond"],
     level: 0.14,
   },
   crossing: {
     radius: 700,
     homes: [18, 22],
-    square: [80, 60],
+    square: [40, 30],
     paved: true,
-    streets: 4,
-    follow: 0.7,
-    wander: 0.4,
-    court: [3, 6],
-    gaps: ["green", "field", "pond"],
     level: 0.16,
   },
   hills: {
     radius: 740,
     homes: [18, 22],
-    square: [70, 50],
+    square: [40, 30],
     paved: true,
-    streets: 4,
-    follow: 1,
-    wander: 0.2,
-    court: [3, 5],
-    gaps: ["copse", "green"],
     level: 0.24,
   },
   "wood-edge": {
     radius: 700,
     homes: [18, 22],
-    square: [70, 56],
+    square: [40, 30],
     paved: false,
-    streets: 4,
-    follow: 0.3,
-    wander: 0.9,
-    court: [3, 6],
-    gaps: ["copse", "copse", "green"],
     level: 0.1,
   },
   open: {
     radius: 700,
     homes: [18, 22],
-    square: [110, 80],
+    square: [40, 30],
     paved: false,
-    streets: 4,
-    follow: 0.2,
-    wander: 0.6,
-    court: [4, 6],
-    gaps: ["field", "field", "green", "pond"],
     level: 0.1,
   },
 };
@@ -190,13 +156,9 @@ const OUTPOSTS = 4;
 const FARTHEST = 1650;
 /** Tiles kept between the sites of two towns, so towns never run into each other. */
 const APART = 120;
-const LANE_RADIUS = 70;
 const ROAD_RADIUS: XY = [40, 300];
 /** How far back from where it joins another road a road comes in square on. */
 const APPROACH = 160;
-const STEP = 20;
-/** How far apart two streets keep, so two rows of sites fit between, back to back. */
-const STREET_GAP = 240;
 /** How far past its plan's radius a town may build, where no nearer town claims the ground. */
 const REACH = 1.3;
 
@@ -589,7 +551,7 @@ interface Way {
 }
 const ways: Way[] = [];
 /** The room each kind of way keeps clear as the map is laid: a lane keeps a verge beside its paint (`WIDTH`). */
-const ROOM: Readonly<Record<EdgeKind, number>> = { road: 4, lane: 3, spur: 2 };
+const ROOM: Readonly<Record<EdgeKind, number>> = { road: 4, lane: 3, spur: 2, square: 0 };
 const atS = (w: Way, s: number): { x: number; y: number; heading: number } =>
   along({ a: 0, b: 0, kind: w.kind, pieces: w.pieces }, s);
 const pointOf = (w: Way, s: number): XY => {
@@ -731,16 +693,117 @@ function simplify(points: readonly XY[], eps: number): XY[] {
 
 // ---- Roads: each town to the network, nearest the capital first, the cheapest way over the ground. A road stops
 // where it first meets the network and joins it there, so roads meet and never cross.
+/** Tiles from a square's middle, where its well or great tree stands, south to its node, where ways across it meet. */
+const NODE_BELOW = { capital: 5, town: 3 };
 const towns: Town[] = spots.map((s, id) => {
   const [w, h] = s.plan.square;
+  const [cx, cy] = [Math.round(s.x), Math.round(s.y)];
   return {
     id,
     name: s.name,
     kind: s.kind,
-    square: { x: Math.round(s.x - w / 2), y: Math.round(s.y - h / 2), w, h },
-    node: node([s.x, s.y]),
+    square: { x: cx - w / 2, y: cy - h / 2, w, h },
+    node: node([cx, cy + (s.kind === "capital" ? NODE_BELOW.capital : NODE_BELOW.town)]),
   };
 });
+/**
+ * A town is its square, the houses fronting it, and a ring street behind them that the town's ways meet. From the
+ * ring's west, south and east a spoke goes in to the square's mouth there (its north is the hall's, or houses'), and a
+ * square's way on across the paving to the node, which paints nothing. Its own road and streets leave the ring at the
+ * middles of its sides, square to them; roads from elsewhere join it anywhere.
+ */
+const RING = 9;
+const RING_RADIUS = 14;
+interface Exit {
+  readonly at: XY;
+  readonly out: number;
+  readonly s: number;
+  used: boolean;
+}
+interface Mouth {
+  readonly at: XY;
+  readonly out: number;
+  readonly node: number;
+}
+const rings: number[] = [];
+const exits: Exit[][] = [];
+const mouths: Mouth[][] = [];
+/** A town's ring street, its spokes and its square's ways: laid by the town, not grown. */
+const fixed = new Set<number>();
+const beyond = (at: XY, out: number, d: number): XY => [at[0] + Math.cos(out) * d, at[1] + Math.sin(out) * d];
+/** How far along a way's straight runs a point on one of them lies. */
+function sOn(w: Way, p: XY): number {
+  let at = 0;
+  for (const q of w.pieces) {
+    const len = pieceLength(q);
+    if ("line" in q) {
+      const [x0, y0, x1, y1] = q.line;
+      const d = Math.hypot(p[0] - x0, p[1] - y0);
+      if (Math.abs(d + Math.hypot(x1 - p[0], y1 - p[1]) - len) < 1e-6) return at + d;
+    }
+    at += len;
+  }
+  throw new Error("not on the way");
+}
+towns.forEach((t, id) => {
+  const [q, n] = [t.square, nodes[t.node] ?? O];
+  const [x0, y0, x1, y1, r, cx] = [
+    q.x - RING,
+    q.y - RING,
+    q.x + q.w + RING,
+    q.y + q.h + RING,
+    RING_RADIUS,
+    q.x + q.w / 2,
+  ];
+  const arc = (ax: number, ay: number, a0: number): Piece => ({ arc: [ax, ay, r, a0, a0 + Math.PI / 2] });
+  const ring = addWay(
+    "road",
+    [
+      { line: [x0, n[1], x0, y0 + r] },
+      arc(x0 + r, y0 + r, Math.PI),
+      { line: [x0 + r, y0, x1 - r, y0] },
+      arc(x1 - r, y0 + r, 1.5 * Math.PI),
+      { line: [x1, y0 + r, x1, y1 - r] },
+      arc(x1 - r, y1 - r, 0),
+      { line: [x1 - r, y1, x0 + r, y1] },
+      arc(x0 + r, y1 - r, Math.PI / 2),
+      { line: [x0, y1 - r, x0, n[1]] },
+    ],
+    id,
+  );
+  const w = ways[ring];
+  if (w === undefined) return;
+  rings[id] = ring;
+  fixed.add(ring);
+  const sides: readonly (readonly [XY, number])[] = [
+    [[x0, n[1]], Math.PI],
+    [[cx, y1], Math.PI / 2],
+    [[x1, n[1]], 0],
+    [[cx, y0], -Math.PI / 2],
+  ];
+  exits[id] = sides.map(([at, out]) => ({ at, out, s: sOn(w, at) % w.length, used: false }));
+  mouths[id] = [
+    [q.x, n[1]],
+    [cx, q.y + q.h],
+    [q.x + q.w, n[1]],
+  ].map(([mx = 0, my = 0], k): Mouth => {
+    const e = exits[id]?.[k] ?? { at: O, out: 0, s: 0 };
+    const m = node([mx, my]);
+    fixed.add(addWay("road", [{ line: [e.at[0], e.at[1], mx, my] }], id, joinAt(ring, e.s).node, m));
+    fixed.add(addWay("square", [{ line: [n[0], n[1], mx, my] }], id, t.node, m));
+    return { at: [mx, my], out: e.out, node: m };
+  });
+});
+/** Town `t`'s free exit from its ring facing nearest `heading`. */
+const exitFor = (t: number, heading: number): Exit | undefined =>
+  (exits[t] ?? [])
+    .filter((e) => !e.used)
+    .toSorted((a, b) => Math.abs(wrap(a.out - heading)) - Math.abs(wrap(b.out - heading)))[0];
+/** The ring's node at an exit, the exit taken. */
+function leave(t: number, e: Exit): number {
+  e.used = true;
+  return joinAt(rings[t] ?? -1, e.s).node;
+}
 const crossing = spots.find((s) => s.kind === "crossing");
 const roadCost = Float32Array.from({ length: R * R }, (_, c) => {
   const [x, y] = [(c % R) * ROADCELL + 8, Math.floor(c / R) * ROADCELL + 8];
@@ -762,22 +825,19 @@ const cellOf = (x: number, y: number): number =>
   clamp(Math.floor(y / ROADCELL), 0, R - 1) * R + clamp(Math.floor(x / ROADCELL), 0, R - 1);
 const capital = spots[0];
 if (capital === undefined) throw new Error("no capital");
-/** How far a road runs along an axis out of a town's square; the axes each town's roads already take. */
+/** How far a road runs straight out of a square's mouth. */
 const SQUARE_LEAD = 250;
-const axesTaken = new Map<number, Set<number>>();
-/** A point `SQUARE_LEAD` out of town `id`'s square along its free axis nearest `toward`; null where none is near. */
-function squareLead(id: number, from: XY, toward: XY): XY | null {
-  const used = axesTaken.get(id) ?? new Set<number>();
-  axesTaken.set(id, used);
-  const h = Math.atan2(toward[1] - from[1], toward[0] - from[0]);
-  const off = (k: number): number => Math.abs(wrap((k * Math.PI) / 2 - h));
-  const k = [0, 1, 2, 3].filter((i) => !used.has(i)).toSorted((a, b) => off(a) - off(b))[0];
-  if (k === undefined || off(k) > Math.PI / 3) return null;
-  used.add(k);
-  return [from[0] + Math.cos((k * Math.PI) / 2) * SQUARE_LEAD, from[1] + Math.sin((k * Math.PI) / 2) * SQUARE_LEAD];
+/** A town's ring on the network once a road reaches it, so later roads may join it there. */
+function onNetwork(t: number, cost: number): void {
+  const w = ways[rings[t] ?? -1];
+  if (w === undefined) return;
+  for (let s = 0; s <= w.length; s += 4) {
+    const c = cellOf(...pointOf(w, s));
+    if ((network.way[c] ?? -2) === -2) [network.way[c], network.s[c], network.cost[c]] = [rings[t] ?? -1, s, cost];
+  }
 }
 const capitalCell = cellOf(capital.x, capital.y);
-[network.way[capitalCell], network.cost[capitalCell]] = [-1, 0];
+onNetwork(0, 0);
 /** A binary heap of cells, cheapest first. */
 class Heap {
   readonly items: number[] = [];
@@ -857,6 +917,7 @@ for (const t of spots
   let end = { s: 0, node: towns[0]?.node ?? 0 };
   /** Where the road turns to meet the way it joins square on, so a ride turning onto it takes no hairpin. */
   let approach: XY | null = null;
+  let last: XY = nodes[end.node] ?? O;
   if (target !== undefined) {
     // Onto the way the road met, at its point nearest the cell where they met.
     const [mx, my] = [(meet % R) * ROADCELL + 8, Math.floor(meet / R) * ROADCELL + 8];
@@ -880,25 +941,27 @@ for (const t of spots
     );
     const j = nodes[end.node] ?? O;
     approach = [j[0] - Math.sin(h) * side * APPROACH, j[1] + Math.cos(h) * side * APPROACH];
+    last = j;
   }
-  const last = nodes[end.node] ?? O;
   const cells2 = path.slice(1, -1).map((c): XY => [(c % R) * ROADCELL + 8, Math.floor(c / R) * ROADCELL + 8]);
-  // Out of its own square along an axis, so courts can front the square beside it.
-  const startLead = squareLead(t, [spot.x, spot.y], cells2[Math.min(cells2.length - 1, 20)] ?? last);
-  const endLead = approach;
-  const far = (p: XY, from: XY, d: number): boolean => Math.hypot(p[0] - from[0], p[1] - from[1]) > d;
-  const points: XY[] = [
-    [spot.x, spot.y],
-    ...(startLead === null ? [] : [startLead]),
-    ...cells2.filter(
-      (p) =>
-        (startLead === null || far(p, [spot.x, spot.y], 1.5 * SQUARE_LEAD)) &&
-        (endLead === null || far(p, last, 1.5 * APPROACH)),
-    ),
-    ...(endLead === null ? [] : [endLead]),
-    last,
-  ];
-  const id = addWay("road", fit(simplify(points, 22), ROAD_RADIUS), t, town.node, end.node);
+  // Out of its own square at the mouth facing its way, straight on for `SQUARE_LEAD`, so it meets the square square-on.
+  const toward = cells2[Math.min(cells2.length - 1, 20)] ?? last;
+  const first = exitFor(t, Math.atan2(toward[1] - spot.y, toward[0] - spot.x));
+  if (first === undefined) throw new Error(`seed ${SEED}: ${spot.name}'s ring has no way out`);
+  const from = leave(t, first);
+  const lead = beyond(first.at, first.out, SQUARE_LEAD);
+  const far = (p: XY, to: XY, d: number): boolean => Math.hypot(p[0] - to[0], p[1] - to[1]) > d;
+  const route = simplify(
+    [
+      lead,
+      ...cells2.filter(
+        (p) => far(p, first.at, 1.5 * SQUARE_LEAD) && (approach === null || far(p, last, 1.5 * APPROACH)),
+      ),
+      ...(approach === null ? [] : [approach]),
+    ],
+    22,
+  );
+  const id = addWay("road", fit([first.at, ...route, last], ROAD_RADIUS), t, from, end.node);
   const way = ways[id];
   if (way === undefined) continue;
   const meetCost = network.cost[meet] ?? 0;
@@ -907,8 +970,8 @@ for (const t of spots
     if ((network.way[c] ?? -2) === -2)
       [network.way[c], network.s[c], network.cost[c]] = [id, s, meetCost + ((way.length - s) / ROADCELL) * 0.8];
   }
-  // A town's square is on the network too, so later roads may end there.
-  [network.way[cellOf(spot.x, spot.y)], network.s[cellOf(spot.x, spot.y)]] = [id, 0];
+  // Its ring is on the network now, so later roads may join it.
+  onNetwork(t, meetCost + (way.length / ROADCELL) * 0.8);
 }
 
 // ---- Towns grown from their squares.
@@ -950,17 +1013,12 @@ const overlaps = (a: Rect, b: Rect, m: number): boolean =>
   a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
 const laid: (Omit<Site, "id" | "name"> & { readonly far: number })[] = [];
 const features: Feature[] = [];
-const taken: Rect[] = towns.map((t) => t.square);
+/** A town's square, its houses and its ring street, which sites keep outside. */
+const taken: Rect[] = towns.map(({ square: q }) => {
+  const m = RING + ROOM.road / 2 + 1;
+  return { x: q.x - m, y: q.y - m, w: q.w + 2 * m, h: q.h + 2 * m };
+});
 /** A rectangle `w` by `h` set back `back` from a way's point on side `side`, its gate the middle of the edge facing the way. */
-function facing(p: XY, heading: number, side: number, back: number, w: number, h: number): { rect: Rect; gate: XY } {
-  const [nx, ny] = [-Math.sin(heading) * side, Math.cos(heading) * side];
-  if (Math.abs(nx) > Math.abs(ny)) {
-    const [gx, gy] = [Math.round(p[0] + Math.sign(nx) * back), Math.round(p[1])];
-    return { rect: { x: nx > 0 ? gx : gx - w, y: gy - h / 2, w, h }, gate: [gx, gy] };
-  }
-  const [gx, gy] = [Math.round(p[0]), Math.round(p[1] + Math.sign(ny) * back)];
-  return { rect: { x: gx - w / 2, y: ny > 0 ? gy : gy - h, w, h }, gate: [gx, gy] };
-}
 /** Whether a point is a town's to build on: within its reach, and nearer its square than any other's, the capital's counting for more. */
 function owns(id: number, x: number, y: number): boolean {
   const mine = spots[id];
@@ -971,417 +1029,302 @@ function owns(id: number, x: number, y: number): boolean {
     spots.every((s, i) => i === id || by(mine) <= by(s))
   );
 }
-interface Growth {
-  readonly id: number;
-  readonly spot: Spot;
-  count: number;
-}
-/** The way the land asks a street at (x, y) heading `h` to go: along its contour where it slopes, wandering a little. */
-function wanted(g: Growth, x: number, y: number, h: number, length: number, seed: number): number {
-  const { plan } = g.spot;
-  const [gx, gy] = [
-    sample(height, x + 8, y) - sample(height, x - 8, y),
-    sample(height, x, y + 8) - sample(height, x, y - 8),
-  ];
-  const contour = Math.atan2(gx, -gy);
-  const along2 = Math.abs(wrap(contour - h)) < Math.PI / 2 ? contour : contour + Math.PI;
-  const steep = clamp(Math.hypot(gx, gy) * 400);
-  return h + plan.follow * steep * wrap(along2 - h) + plan.wander * (noise(length / 57, seed, 11) - 0.5) * 1.2;
-}
-/** Where a heading `h` bending at `k` reaches after `n` tiles from (x, y). */
-function ahead(x: number, y: number, h: number, k: number, n: number): XY {
-  if (Math.abs(k) < 1e-9) return [x + Math.cos(h) * n, y + Math.sin(h) * n];
-  return [x + (Math.sin(h + k * n) - Math.sin(h)) / k, y - (Math.cos(h + k * n) - Math.cos(h)) / k];
-}
-const QUARTER = Math.PI / 2;
-/** The least straight run of a street before it turns again, and how far the land must ask it to turn (radians). */
-const RUN = 360;
-const TURN_AT = 0.9;
-/**
- * A street walked out from a point in square steps: straight runs along the map's axes, where courts stand square to it,
- * joined by quarter turns where the land asks it to follow a shore, a river or a slope, and away from what is in its way.
- */
-function walk(g: Growth, start: XY, heading: number, most: number, skip: Skip, bridge = 0, straightFor = 0): Piece[] {
-  const { plan } = g.spot;
-  const fromSquare = (px: number, py: number): number => Math.hypot(px - g.spot.x, py - g.spot.y);
-  const pieces: Piece[] = [];
-  let [x, y, h, turned, wet, length, run] = [start[0], start[1], heading, 0, 0, 0, 0];
-  const clear = (px: number, py: number): boolean => {
-    if (px < 30 || py < 30 || px > N - 30 || py > N - 30 || !owns(g.id, px, py)) return false;
-    if (fromSquare(px, py) < plan.square[0] / 2 + 30) return true;
-    if (taken.some((r) => px > r.x - 12 && py > r.y - 12 && px < r.x + r.w + 12 && py < r.y + r.h + 12)) return false;
-    return !wayNear(
-      px,
-      py,
-      length < 140 || fromSquare(px, py) < 350 ? 60 : STREET_GAP,
-      (w, s) => ways[w]?.kind === "spur" || skip(w, s),
-    );
-  };
-  /** Whether a piece turning by `a` over `len` tiles, and three steps on past it, is clear (and dry but for a bridge). */
-  const fits = (a: number, len: number): boolean => {
-    const end = ahead(x, y, h, a / len, len);
-    const points = [ahead(x, y, h, a / len, len / 2), end, ...[1, 2, 3].map((m) => ahead(...end, h + a, 0, STEP * m))];
-    let used = wet;
-    return points.every((p) => {
-      used += isBad(...p) ? STEP : 0;
-      return used <= bridge && clear(...p);
-    });
-  };
-  while (length < most) {
-    const straight = (bridge > 0 && length < 240) || length < straightFor;
-    const off = wrap(Math.round(h / QUARTER) * QUARTER - h);
-    const dev = wrap(wanted(g, x, y, h, length, g.id * 7.3 + start[0] / 50) - h);
-    const turn = (a: number): [number, number] => [a, LANE_RADIUS * Math.abs(a)];
-    const options: [number, number][] = straight
-      ? [[0, STEP]]
-      : Math.abs(off) > 1e-6
-        ? [turn(off), [0, STEP], turn(off - Math.sign(off) * QUARTER)]
-        : run >= RUN && Math.abs(dev) > TURN_AT
-          ? [turn(Math.sign(dev) * QUARTER), [0, STEP], turn(-Math.sign(dev) * QUARTER)]
-          : [[0, STEP], turn(Math.sign(dev || 1) * QUARTER), turn(-Math.sign(dev || 1) * QUARTER)];
-    const chosen = options
-      .filter(([a]) => Math.abs(turned + a) <= 1.5 * QUARTER + 1e-9)
-      .find(([a, len]) => fits(a, len));
-    if (chosen === undefined) break;
-    const [a, len] = chosen;
-    if (a === 0) pieces.push({ line: [x, y, ...ahead(x, y, h, 0, len)] });
-    else {
-      const [side, r] = [Math.sign(a), len / Math.abs(a)];
-      const a0 = h - (side * Math.PI) / 2;
-      pieces.push({ arc: [x - Math.sin(h) * r * side, y + Math.cos(h) * r * side, r, a0, a0 + a] });
-    }
-    [x, y] = ahead(x, y, h, a / len, len);
-    [h, turned, length, run, wet] = [
-      h + a,
-      turned + a,
-      length + len,
-      a === 0 ? run + len : 0,
-      wet + (isBad(x, y) ? len : 0),
-    ];
-  }
-  return pieces;
-}
-/** A site (or a feature of `kind`) beside a way at `s` on `side`, if one fits there. */
-/** A feature of `kind` beside a way at `s` on `side`, if one fits there. */
-function feature(g: Growth, way: number, s: number, side: number, kind: FeatureKind): Rect | null {
-  const w = ways[way];
-  if (w === undefined) return null;
-  const { x, y, heading } = atS(w, s);
-  const [fw, fh] = FEATURE_SIZE[kind];
-  for (const back of [8, 20, 40]) {
-    const { rect } = facing([x, y], heading, side, back + ROOM[w.kind] / 2, fw, fh);
-    if (
-      !ownsRect(g.id, rect) ||
-      taken.some((t) => overlaps(rect, t, 10)) ||
-      wayInRect(rect, 3) ||
-      (kind !== "pond" && badIn(rect))
-    )
-      continue;
-    features.push({ kind, ...rect });
-    taken.push(rect);
-    return rect;
-  }
-  return null;
-}
 const ownsRect = (id: number, r: Rect): boolean =>
   [r.x, r.x + r.w].every((x) => [r.y, r.y + r.h].every((y) => owns(id, x, y)));
-const AXES: readonly XY[] = [
-  [1, 0],
-  [0, 1],
-  [-1, 0],
-  [0, -1],
-];
-/** A site whose gate, the middle of one edge, is at `gate`, lying out from it along axis `o`. */
-const outFrom = (gate: XY, o: XY): Rect =>
-  o[0] === 0
-    ? { x: gate[0] - SITE.w / 2, y: o[1] > 0 ? gate[1] : gate[1] - SITE.h, ...SITE }
-    : { x: o[0] > 0 ? gate[0] : gate[0] - SITE.w, y: gate[1] - SITE.h / 2, ...SITE };
-/** Where a court's lane leaves from: a point, the axis it runs along, how far out its first sites may start, and the join. */
-interface Anchor {
-  readonly x: number;
-  readonly y: number;
-  readonly d: XY;
-  readonly starts: readonly number[];
-  readonly laneFrom: number;
-  readonly near: Skip;
-  readonly join: () => { readonly node: number; readonly lead: XY };
-}
-/**
- * A court off a way at `s` on `side`: a short dead-end lane square to the map with `n` sites packed round it, a pair
- * facing each other at each step along it and one or two at its head. Laid only if every site and the lane fit.
- */
-function court(g: Growth, way: number, s: number, side: number, n: number, kind: Site["kind"]): Rect[] | null {
-  const w = ways[way];
-  if (w === undefined || !roomAt(w, s)) return null;
-  const { x, y, heading } = atS(w, s);
-  const normal: XY = [-Math.sin(heading) * side, Math.cos(heading) * side];
-  const out = (a: XY): number => a[0] * normal[0] + a[1] * normal[1];
-  const d = AXES.reduce((a, b) => (out(b) > out(a) ? b : a));
-  // Nearly square off its way, so a ride turning in or out turns no more than a corner arc takes.
-  if (out(d) < 0.87) return null;
-  const joinHere = (): { node: number; lead: XY } => {
-    const from = joinAt(way, s);
-    return { node: from.node, lead: pointOf(w, from.s) };
-  };
-  const nearHere: Skip = (o, os) => o === way && Math.abs(os - s) < 30;
-  const starts = [ROOM[w.kind] / 2 + 8, 30, 60];
-  return lay(g, { x, y, d, starts, laneFrom: 12, near: nearHere, join: joinHere }, n, kind);
-}
-function lay(g: Growth, a: Anchor, n: number, kind: Site["kind"]): Rect[] | null {
-  const { x, y, d } = a;
-  const e: XY = [-d[1], d[0]];
-  const [run, across] = d[0] === 0 ? [SITE.h, SITE.w] : [SITE.w, SITE.h];
-  const heads = n % 2 === 1 || n < 4 ? 1 : 2;
-  const pairs = (n - heads) / 2;
-  const at = (t: number, off: number): XY => [
-    Math.round(x + d[0] * t + e[0] * off),
-    Math.round(y + d[1] * t + e[1] * off),
-  ];
-  for (const start of a.starts) {
-    const end = start + pairs * (run + 8) - 8;
-    const plots = [
-      ...Array.from({ length: pairs * 2 }, (_, i) => {
-        const [t, k] = [start + Math.floor(i / 2) * (run + 8) + run / 2, i % 2 === 0 ? 1 : -1];
-        const gate = at(t, k * (ROOM.lane / 2 + 6));
-        return { rect: outFrom(gate, [e[0] * k, e[1] * k]), gate, t };
-      }),
-      ...Array.from({ length: heads }, (_, h) => {
-        const gate = at(end + 8, heads === 1 ? 0 : (h === 0 ? 1 : -1) * (across / 2 + 4));
-        return { rect: outFrom(gate, d), gate, t: end };
-      }),
-    ];
-    const lane = Array.from({ length: Math.ceil(end / 6) }, (_, i): XY => [x + d[0] * i * 6, y + d[1] * i * 6]).filter(
-      (_, i) => i * 6 >= a.laneFrom && i * 6 <= end,
-    );
-    const site = (r: Rect): boolean =>
-      ownsRect(g.id, r) &&
-      !taken.some((t) => overlaps(r, t, 6)) &&
-      !laid.some((l) => l.town !== g.id && overlaps(r, l, APART)) &&
-      !wayInRect(r, 3) &&
-      !badIn(r) &&
-      rise(r) <= g.spot.plan.level;
-    const clear = (p: XY): boolean =>
-      !isBad(...p) &&
-      !taken.some((r) => overlaps({ x: p[0], y: p[1], w: 0, h: 0 }, r, 4)) &&
-      !wayNear(p[0], p[1], 6, a.near);
-    if (!plots.every((p) => site(p.rect)) || !lane.every(clear)) continue;
-    const { node: from, lead } = a.join();
-    const id = addWay("lane", [{ line: [lead[0], lead[1], x + d[0] * end, y + d[1] * end] }], g.id, from);
-    const laneWay = ways[id];
-    for (const { rect, gate, t } of plots) {
-      const j = joinAt(id, Math.hypot(x + d[0] * t - lead[0], y + d[1] * t - lead[1]));
-      const to = laneWay === undefined ? lead : pointOf(laneWay, j.s);
-      const node2 = node(gate);
-      addWay("spur", [{ line: [gate[0], gate[1], to[0], to[1]] }], g.id, node2, j.node);
-      laid.push({
-        town: g.id,
-        kind,
-        ...rect,
-        gate: { x: gate[0], y: gate[1] },
-        node: node2,
-        far: Math.hypot(gate[0] - g.spot.x, gate[1] - g.spot.y),
-      });
-      taken.push(rect);
+
+// ---- Towns platted round their rings: blocks of plots square to the map, two deep (back to back, each fronting its
+// own lane) and three or four long, on dry level ground the town owns. Lanes run east and west between the blocks and
+// streets north and south at their ends; four stubs meet the ring at its side exits. The grid breaks where the ground
+// or another way does. A town's farthest four plots are its outposts; its homes go nearest first, within the minute.
+/** From a plot's edge to the middle of the lane its gate is on, and lanes apart. */
+const LANE_AT = 8;
+const ROW = 2 * SITE.h + 2 * LANE_AT;
+/** The most tiles of a grid line laid as one piece. */
+const PIECE = 72;
+/** Seconds a town's farthest gate keeps clear of the minute, and what a start, a stop or a corner costs a ride. */
+const SPARE = 5;
+const TURN_COST = 0.5;
+/** Seconds from the capital's node to every node, at each way's pace, along the ways laid so far. */
+function secondsFromCapital(): Map<number, number> {
+  const next = new Map<number, [number, number][]>();
+  for (const w of ways) {
+    const js = w.joins.toSorted((a, b) => a.s - b.s);
+    for (let k = 1; k < js.length; k++) {
+      const [a, b] = [js[k - 1], js[k]];
+      if (a === undefined || b === undefined) continue;
+      const t = (b.s - a.s) / PACE[w.kind] + TURN_COST;
+      next.set(a.node, [...(next.get(a.node) ?? []), [b.node, t]]);
+      next.set(b.node, [...(next.get(b.node) ?? []), [a.node, t]]);
     }
-    if (kind === "home") g.count += plots.length;
-    return plots.map((p) => p.rect);
   }
-  return null;
-}
-/** How far along a way, from `s`, rectangles beside it reach, and a little more. */
-function past(w: Way, s: number, rects: readonly Rect[]): number {
-  const p = atS(w, s);
-  const ahead2 = (r: Rect): number[] =>
-    [r.x, r.x + r.w].flatMap((cx) =>
-      [r.y, r.y + r.h].map((cy) => (cx - p.x) * Math.cos(p.heading) + (cy - p.y) * Math.sin(p.heading)),
-    );
-  return Math.max(0, ...rects.flatMap(ahead2)) + 12;
-}
-/** Courts along a way, both sides, with a green, pond or copse between each, while the town wants sites. */
-function courts(g: Growth, way: number, want: number, from: number, to = Infinity): void {
-  const w = ways[way];
-  if (w === undefined) return;
-  const { plan } = g.spot;
-  for (const side of [1, -1])
-    for (let s = from; s < Math.min(w.length - 20, to) && g.count < want;) {
-      if (!owns(g.id, ...pointOf(w, s))) {
-        s += 20;
-        continue;
+  const best = new Map<number, number>([[towns[0]?.node ?? 0, 0]]);
+  const open = [towns[0]?.node ?? 0];
+  while (open.length > 0) {
+    open.sort((a, b) => (best.get(b) ?? 0) - (best.get(a) ?? 0));
+    const at = open.pop() ?? 0;
+    for (const [to, t] of next.get(at) ?? []) {
+      const d = (best.get(at) ?? 0) + t;
+      if (d < (best.get(to) ?? Infinity)) {
+        best.set(to, d);
+        open.push(to);
       }
-      let got: Rect[] | null = null;
-      for (
-        let n = Math.max(3, Math.min(want - g.count, Math.round(between(...plan.court))));
-        n >= 3 && got === null;
-        n--
-      )
-        got = court(g, way, s, side, n, "home");
-      if (got === null) {
-        s += 16;
-        continue;
-      }
-      // On past the court, then past a feature if one fits.
-      s += past(w, s, got);
-      const gap = feature(g, way, s, side, pick(plan.gaps));
-      if (gap !== null) s += past(w, s, [gap]);
     }
+  }
+  return best;
 }
-/** Headings out of a square, most room first: the one farthest from every heading already taken. */
-const freest = (taken2: readonly number[]): number => {
-  const free = (a: number): number => Math.min(Math.PI, ...taken2.map((b) => Math.abs(wrap(a - b))));
-  // Along an axis where one is free, so the street runs square to the map from the square and courts front it.
-  const axis = [0, 1, 2, 3].map((i) => i * QUARTER).reduce((a, b) => (free(b) > free(a) ? b : a));
-  if (free(axis) >= Math.PI / 6) return axis;
-  const jitter = between(0, Math.PI / 12);
-  return Array.from({ length: 24 }, (_, i) => (i / 24) * 2 * Math.PI + jitter).reduce((a, b) =>
-    free(b) > free(a) ? b : a,
-  );
-};
-/** A way cut back to the last thing on it (or taken out when nothing is), so no street runs on to serve nothing. */
-function trim(i: number): void {
-  const w = ways[i];
-  if (w === undefined) return;
-  // Its own end counts where something else was joined there (a court laid at the very end reuses that node).
-  const used = (at: number): boolean => ways.some((o, k) => k !== i && o.joins.some((j) => j.node === at));
-  const last = Math.max(
-    0,
-    ...w.joins
-      .slice(1)
-      .filter((j, k) => k > 0 || used(j.node))
-      .map((j) => j.s),
-  );
-  if (last >= w.length - 1e-9) return;
-  ways[i] =
-    last === 0
-      ? { ...w, pieces: [], length: 0, joins: [] }
-      : { ...w, pieces: cut(w.pieces, 0, last), length: last, joins: w.joins.filter((_, k) => k !== 1) };
+const fromCapital2 = secondsFromCapital();
+const segKey = (a: XY, b: XY): string => `${a[0]},${a[1]},${b[0]},${b[1]}`;
+const key = (p: XY): string => `${p[0]},${p[1]}`;
+interface Seg {
+  readonly a: XY;
+  readonly b: XY;
+  readonly kind: EdgeKind;
+  readonly exit: Exit | null;
+}
+interface Slot {
+  readonly rect: Rect;
+  readonly gate: XY;
+  readonly lane: XY;
+  readonly seg: string;
+  readonly block: string;
+  t: number;
 }
 spots.forEach((spot, id) => {
-  const g: Growth = { id, spot, count: 0 };
-  const { plan } = spot;
   const town = towns[id];
-  if (town === undefined) return;
+  const ringWay = ways[rings[id] ?? -1];
+  if (town === undefined || ringWay === undefined) return;
+  const { plan } = spot;
+  const n = nodes[town.node] ?? O;
   const want = Math.round(between(...plan.homes));
-  const inner = Math.max(...plan.square) / 2 + 20;
-  // The roads in already leave the square; new streets go out where there is most room between them.
-  const leaving = ways.flatMap((w, i) => (w.joins.some((j) => j.node === town.node) ? [i] : []));
-  const headings = leaving.map((i) => {
-    const w = ways[i];
-    if (w === undefined) return 0;
-    return w.joins[0]?.node === town.node ? atS(w, 1).heading : atS(w, w.length - 1).heading + Math.PI;
-  });
-  const own: number[] = [];
-  /** A street out of the square on `heading`, driven at road pace so the farthest gate stays within a minute. */
-  const street = (heading: number, bridge: number): number => {
-    headings.push(heading);
-    const out = Math.max(...plan.square) / 2 + 10;
-    const lead: Piece = { line: [spot.x, spot.y, spot.x + Math.cos(heading) * out, spot.y + Math.sin(heading) * out] };
-    const rest = walk(g, [lead.line[2], lead.line[3]], heading, plan.radius, noSkip, bridge);
-    if (rest.length < 3) return -1;
-    own.push(addWay("road", [lead, ...rest], id, town.node));
-    return own.at(-1) ?? -1;
-  };
   if (spot.kind === "harbour") {
-    // The quay: straight out from the square into the water, a stone pier at its end.
+    // The quay: straight out from the exit facing the sea into the water, a stone pier at its end.
     const seaward = unframe(frameU(spot.x, spot.y), frameV(spot.x, spot.y) - 100);
-    const heading = Math.atan2(seaward[1] - spot.y, seaward[0] - spot.x);
-    headings.push(heading);
+    const e = exitFor(id, Math.atan2(seaward[1] - spot.y, seaward[0] - spot.x));
     let len = 40;
-    while (len < 900 && inlandAt(spot.x + Math.cos(heading) * len, spot.y + Math.sin(heading) * len) > -50) len += 4;
-    const [ex, ey] = [spot.x + Math.cos(heading) * len, spot.y + Math.sin(heading) * len];
-    addWay("lane", [{ line: [spot.x, spot.y, ex, ey] }], id, town.node);
-    const [qw, qh] = FEATURE_SIZE.quay;
-    features.push({ kind: "quay", x: Math.round(ex - qw / 2), y: Math.round(ey - qh / 2), w: qw, h: qh });
+    if (e !== undefined) while (len < 900 && inlandAt(...beyond(e.at, e.out, len)) > -50) len += 4;
+    if (e !== undefined && len < 900) {
+      const [ex, ey] = beyond(e.at, e.out, len);
+      addWay("lane", [{ line: [e.at[0], e.at[1], ex, ey] }], id, leave(id, e));
+      const [qw, qh] = FEATURE_SIZE.quay;
+      features.push({ kind: "quay", x: Math.round(ex - qw / 2), y: Math.round(ey - qh / 2), w: qw, h: qh });
+    }
   }
-  if (spot.kind === "crossing") {
-    // The crossing's first street bridges the river.
-    riverNear(spot.x, spot.y);
-    street(Math.atan2((water[near.k]?.y ?? 0) - spot.y, (water[near.k]?.x ?? 0) - spot.x), 90);
-  }
-  // A street that finds no room (into the sea, say) is not tried again; the next freest heading is.
-  const streets = Math.max(plan.streets - leaving.length, 3);
-  for (let tries = 0; tries < 10 && own.length < streets; tries++) street(freest(headings), 0);
-  // Roads passing through the town's ground carry courts too.
-  const passing = ways.flatMap((w, i) =>
-    w.kind === "road" &&
-    !leaving.includes(i) &&
-    !own.includes(i) &&
-    Array.from({ length: Math.ceil(w.length / 50) }, (_, k) => pointOf(w, k * 50)).some((p) => owns(id, ...p))
-      ? [i]
-      : [],
-  );
-  const outposts = (at: readonly { i: number; s: number }[]): boolean =>
-    at.some(
-      (p) =>
-        court(g, p.i, p.s, 1, OUTPOSTS, "outpost") !== null || court(g, p.i, p.s, -1, OUTPOSTS, "outpost") !== null,
-    );
-  // The outposts: one court of four, as far out on the town's streets as one fits.
-  /** The outposts' court: at the town's edge, on a road in before its own streets; new streets for it where none has room. */
-  const placeOutposts = (): void => {
-    const spots2 = [...leaving, ...own, ...passing].flatMap((i) => {
-      const w = ways[i];
-      return w === undefined
-        ? []
-        : Array.from({ length: Math.floor(w.length / 20) }, (_, k) => ({
-            i,
-            s: k * 20,
-            far: Math.hypot(pointOf(w, k * 20)[0] - spot.x, pointOf(w, k * 20)[1] - spot.y),
-          }));
-    });
-    const edge = spots2
-      .filter((p) => {
-        const w = ways[p.i];
-        return w !== undefined && p.s > inner && owns(id, ...pointOf(w, p.s));
-      })
-      // On the roads before the town's own streets, which its homes grow along; farthest first.
-      .toSorted((a, b) => Number(own.includes(a.i)) - Number(own.includes(b.i)) || b.far - a.far);
-    let placed = outposts(edge);
-    for (let more = 0; more < 8 && !placed; more++) {
-      const i = street(freest(headings), 0);
-      const w = ways[i];
-      if (w !== undefined)
-        placed = outposts(
-          Array.from({ length: Math.floor((w.length - inner) / 20) }, (_, k) => ({ i, s: w.length - k * 20 })),
+  const long = hash(id, SEED, 71) < 0.5 ? 3 : 4;
+  const col = long * SITE.w + 2 * LANE_AT;
+  const [ox, oy] = [town.square.x + town.square.w / 2, n[1]];
+  const reachOut = plan.radius * REACH;
+  const [I, J] = [Math.ceil(reachOut / col), Math.ceil(reachOut / ROW)];
+  const at = (i: number, j: number): XY => [ox + i * col, oy + j * ROW];
+  // The segments: each grid line cut at the grid's crossings and the ring's side exits, and into pieces of at most
+  // `PIECE` tiles, so a stream or a road across it costs only the piece it crosses. None inside the ring.
+  const segs = new Map<string, Seg>();
+  const [rx0, ry0, rx1, ry1] = [
+    town.square.x - RING,
+    town.square.y - RING,
+    town.square.x + town.square.w + RING,
+    town.square.y + town.square.h + RING,
+  ];
+  const sideExits = [0, 1, 2, 3].map((x) => exits[id]?.[x]).filter((x): x is Exit => x !== undefined);
+  const line = (flat: boolean, c: number, cuts: number[]): void => {
+    const xs = [...new Set(cuts)].toSorted((a, b) => a - b);
+    for (let q = 1; q < xs.length; q++) {
+      const [u0, u1] = [xs[q - 1] ?? 0, xs[q] ?? 0];
+      const parts = Math.ceil((u1 - u0) / PIECE);
+      for (let m = 0; m < parts; m++) {
+        const [a0, a1] = [Math.round(u0 + ((u1 - u0) * m) / parts), Math.round(u0 + ((u1 - u0) * (m + 1)) / parts)];
+        const [a, b]: [XY, XY] = flat
+          ? [
+              [a0, c],
+              [a1, c],
+            ]
+          : [
+              [c, a0],
+              [c, a1],
+            ];
+        const [mx, my] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        if (mx > rx0 && mx < rx1 && my > ry0 && my < ry1) continue;
+        const exit = sideExits.find(
+          (x) => (x.at[0] === a[0] && x.at[1] === a[1]) || (x.at[0] === b[0] && x.at[1] === b[1]),
         );
+        if (exit?.used === true) continue;
+        // A stub's exit is its first end, where it leaves the ring.
+        const [p, q2] = exit !== undefined && (exit.at[0] !== a[0] || exit.at[1] !== a[1]) ? [b, a] : [a, b];
+        segs.set(segKey(p, q2), { a: p, b: q2, kind: c === (flat ? oy : ox) ? "road" : "lane", exit: exit ?? null });
+      }
     }
-    if (!placed) console.warn(`seed ${SEED}: ${spot.name} has no room for its outposts' court`);
   };
-  const grow = (): void => {
-    // Courts nearest the square first, on every street, so the town fronts its square and thins outward.
-    for (const i of [...own, ...leaving]) courts(g, i, want, inner, inner + 450);
-    for (const i of [...own, ...leaving]) courts(g, i, want, inner);
-    for (const i of passing) courts(g, i, want, 0);
-    for (let more = 0; more < 10 && g.count < want; more++) {
-      const i = street(freest(headings), 0);
-      if (i >= 0) courts(g, i, want, inner);
+  const xs = Array.from({ length: 2 * I + 1 }, (_, i) => ox + (i - I) * col);
+  const ys = Array.from({ length: 2 * J + 1 }, (_, j) => oy + (j - J) * ROW);
+  for (const y of ys) line(true, y, y === oy ? [...xs, rx0, rx1] : xs);
+  for (const x of xs) line(false, x, x === ox ? [...ys, ry0, ry1] : ys);
+  // A segment is laid where the town owns the ground and it is dry (a crossing bridges its river) and no way is near.
+  const bridge = spot.kind === "crossing" ? 90 : 0;
+  const clear = (sg: Seg): boolean => {
+    const len = Math.hypot(sg.b[0] - sg.a[0], sg.b[1] - sg.a[1]);
+    let wet = 0;
+    // Its ends meet the ring or the grid's other segments, so only between them must it keep clear of ways.
+    for (let d = 10; d < len - 10; d += 4) {
+      const [x, y] = [sg.a[0] + ((sg.b[0] - sg.a[0]) * d) / len, sg.a[1] + ((sg.b[1] - sg.a[1]) * d) / len];
+      wet += isBad(x, y) ? 4 : 0;
+      if (wet > bridge || (sg.exit === null && !owns(id, x, y)) || wayNear(x, y, ROOM[sg.kind] / 2 + 2, noSkip))
+        return false;
     }
-    // Side streets off every street of the town's own, those included as they are laid.
-    for (let o = 0; o < own.length && g.count < want; o++) {
-      const i = own[o] ?? -1;
-      const w = ways[i];
-      if (w === undefined) continue;
-      for (let s = inner + 100; s < w.length - 100 && g.count < want; s += 80)
-        for (const side of [1, -1]) {
-          if (g.count >= want || !roomAt(w, s)) break;
-          const pieces = walk(
-            g,
-            pointOf(w, s),
-            atS(w, s).heading + (side * Math.PI) / 2,
-            plan.radius * 0.6,
-            (other, os) => other === i && Math.abs(os - s) < STREET_GAP + 60,
-            0,
-            STEP,
-          );
-          if (pieces.length < 6) continue;
-          own.push(addWay("road", pieces, id, joinAt(i, s).node));
-          courts(g, own.at(-1) ?? -1, want, 20);
+    return true;
+  };
+  const ok = new Map([...segs].filter(([, sg]) => clear(sg)));
+  // Seconds from the capital to each grid node, through the ring's exits (Dijkstra over the segments laid).
+  const start = (fromCapital2.get(town.node) ?? Infinity) + TURN_COST;
+  const time = new Map<string, number>();
+  const via = new Map<string, string>();
+  const next = new Map<string, [string, number, string][]>();
+  for (const [sk, sg] of ok) {
+    const t = Math.hypot(sg.b[0] - sg.a[0], sg.b[1] - sg.a[1]) / PACE[sg.kind] + TURN_COST;
+    next.set(key(sg.a), [...(next.get(key(sg.a)) ?? []), [key(sg.b), t, sk]]);
+    next.set(key(sg.b), [...(next.get(key(sg.b)) ?? []), [key(sg.a), t, sk]]);
+    if (sg.exit !== null) time.set(key(sg.a), start);
+  }
+  const open = [...time.keys()];
+  while (open.length > 0) {
+    open.sort((a, b) => (time.get(b) ?? 0) - (time.get(a) ?? 0));
+    const p = open.pop() ?? "";
+    for (const [q, t, sk] of next.get(p) ?? []) {
+      const d = (time.get(p) ?? 0) + t;
+      if (d < (time.get(q) ?? Infinity)) {
+        time.set(q, d);
+        via.set(q, sk);
+        open.push(q);
+      }
+    }
+  }
+  // The plots: each block's two rows, each fronting its own lane, packed from the end nearest the town so they begin
+  // where its houses end. A plot's lane is a piece of the grid laid there, or a road already running along that line.
+  const slots: Slot[] = [];
+  const laneAt = (x: number, y: number): { seg: string; t: number } | null => {
+    for (const [sk, sg] of ok)
+      if (sg.a[1] === y && sg.b[1] === y && Math.min(sg.a[0], sg.b[0]) <= x && x <= Math.max(sg.a[0], sg.b[0])) {
+        const t = Math.min(
+          ...[sg.a, sg.b].map((e2) => (time.get(key(e2)) ?? Infinity) + Math.abs(x - e2[0]) / PACE[sg.kind]),
+        );
+        return { seg: sk, t };
+      }
+    // A road along the line: its own time from the capital at the join nearest, and on along it.
+    const span = Math.ceil(2 / WAYCELL);
+    const [ci, cj] = [Math.floor(x / WAYCELL), Math.floor(y / WAYCELL)];
+    for (let j2 = cj - span; j2 <= cj + span; j2++)
+      for (let i2 = ci - span; i2 <= ci + span; i2++)
+        for (const p of wayGrid[clamp(j2, 0, WC - 1) * WC + clamp(i2, 0, WC - 1)] ?? []) {
+          const w2 = ways[p.w];
+          if (w2 === undefined || w2.kind !== "road" || Math.abs(p.y - y) > 0.5 || Math.abs(p.x - x) > 2) continue;
+          if (Math.abs(Math.sin(atS(w2, p.s).heading)) > 1e-3) continue;
+          const near2 = w2.joins.toSorted((a2, b2) => Math.abs(a2.s - p.s) - Math.abs(b2.s - p.s))[0];
+          const t = (fromCapital2.get(near2?.node ?? -1) ?? Infinity) + Math.abs((near2?.s ?? 0) - p.s) / PACE.road;
+          return { seg: `way:${p.w}:${p.s + (x - p.x) * Math.sign(Math.cos(atS(w2, p.s).heading))}`, t };
         }
-    }
+    return null;
   };
-  // The outposts' court at the town's edge while there is room, then homes from the square out.
-  placeOutposts();
-  grow();
-  if (g.count < want) console.warn(`seed ${SEED}: ${spot.name} grew ${g.count} of ${want} home sites`);
-  for (const i of own) trim(i);
+  for (let j = -J; j < J; j++)
+    for (let i = -I; i < I; i++)
+      for (const top of [true, false]) {
+        const ly = (top ? at(i, j) : at(i, j + 1))[1];
+        const [lo, hi] = [at(i, 0)[0] + LANE_AT, at(i + 1, 0)[0] - LANE_AT];
+        // From the end nearer the town's middle outward, sliding past what is in the way.
+        const toward = Math.abs(lo - ox) < Math.abs(hi - ox) ? 1 : -1;
+        let x = toward > 0 ? lo : hi - SITE.w;
+        for (let placed = 0; placed < long && x >= lo - 1e-9 && x + SITE.w <= hi + 1e-9;) {
+          const y = top ? ly + LANE_AT : ly - LANE_AT - SITE.h;
+          const rect = { x, y, w: SITE.w, h: SITE.h };
+          const gate: XY = [x + SITE.w / 2, top ? y : y + SITE.h];
+          const lane = laneAt(gate[0], ly);
+          const t = (lane?.t ?? Infinity) + LANE_AT / PACE.spur + TURN_COST;
+          const fits2 =
+            lane !== null &&
+            t <= 60 - SPARE &&
+            ownsRect(id, rect) &&
+            !taken.some((r) => overlaps(rect, r, 6)) &&
+            !slots.some((o) => overlaps(rect, o.rect, 0)) &&
+            !laid.some((l) => l.town !== id && overlaps(rect, l, APART)) &&
+            !wayInRect(rect, 3) &&
+            !badIn(rect) &&
+            rise(rect) <= plan.level;
+          if (fits2 && lane !== null) {
+            slots.push({ rect, gate, lane: [gate[0], ly], seg: lane.seg, block: `${i},${j}`, t });
+            placed++;
+            x += toward * SITE.w;
+          } else x += toward * 8;
+        }
+      }
+  // The outposts: the farthest block with four plots; then homes, nearest first.
+  const blocks = new Map<string, Slot[]>();
+  for (const sl of slots) blocks.set(sl.block, [...(blocks.get(sl.block) ?? []), sl]);
+  const far = [...blocks.values()]
+    .filter((b) => b.length >= OUTPOSTS)
+    .toSorted((a, b) => Math.min(...b.map((x) => x.t)) - Math.min(...a.map((x) => x.t)))[0];
+  const outposts = (far ?? []).toSorted((a, b) => a.t - b.t).slice(0, OUTPOSTS);
+  if (outposts.length < OUTPOSTS) console.warn(`seed ${SEED}: ${spot.name} has no room for its outposts`);
+  const homes = slots
+    .filter((sl) => !outposts.includes(sl))
+    .toSorted((a, b) => a.t - b.t)
+    .slice(0, want);
+  if (homes.length < want)
+    console.warn(`seed ${SEED}: ${spot.name} has room for ${homes.length} of ${want} home sites`);
+  // The segments those plots need, back to the ring; then each plot's spur from its gate to its lane.
+  const needed = new Set<string>();
+  for (const sl of [...homes, ...outposts]) {
+    if (sl.seg.startsWith("way:")) continue;
+    needed.add(sl.seg);
+    const sg = ok.get(sl.seg);
+    for (
+      let p =
+        sg === undefined
+          ? ""
+          : (time.get(key(sg.a)) ?? Infinity) <= (time.get(key(sg.b)) ?? Infinity)
+            ? key(sg.a)
+            : key(sg.b);
+      via.has(p);
+    ) {
+      const vk = via.get(p) ?? "";
+      if (needed.has(vk) && vk !== sl.seg) break;
+      needed.add(vk);
+      const v = ok.get(vk);
+      p = v === undefined ? "" : key(v.a) === p ? key(v.b) : key(v.a);
+    }
+  }
+  const laidWay = new Map<string, number>();
+  for (const sk of needed) {
+    const sg = ok.get(sk);
+    if (sg === undefined) continue;
+    const from = sg.exit === null ? node(sg.a) : leave(id, sg.exit);
+    laidWay.set(sk, addWay(sg.kind, [{ line: [sg.a[0], sg.a[1], sg.b[0], sg.b[1]] }], id, from, node(sg.b)));
+  }
+  for (const [list, kind] of [
+    [homes, "home"],
+    [outposts, "outpost"],
+  ] as const)
+    for (const sl of list) {
+      const onRoad = sl.seg.startsWith("way:") ? sl.seg.split(":").map(Number) : null;
+      const wi = onRoad === null ? (laidWay.get(sl.seg) ?? -1) : (onRoad[1] ?? -1);
+      const lw = ways[wi];
+      if (lw === undefined) continue;
+      const sg = ok.get(sl.seg);
+      const s2 =
+        onRoad !== null
+          ? (onRoad[2] ?? 0)
+          : sg === undefined
+            ? 0
+            : Math.hypot(sl.lane[0] - sg.a[0], sl.lane[1] - sg.a[1]);
+      const j = joinAt(wi, s2);
+      const gateNode = node(sl.gate);
+      addWay("spur", [{ line: [sl.gate[0], sl.gate[1], sl.lane[0], sl.lane[1]] }], id, gateNode, j.node);
+      laid.push({
+        town: id,
+        kind,
+        ...sl.rect,
+        gate: { x: sl.gate[0], y: sl.gate[1] },
+        node: gateNode,
+        far: Math.hypot(sl.gate[0] - spot.x, sl.gate[1] - spot.y),
+      });
+      taken.push(sl.rect);
+    }
 });
 
 // ---- The ground under what was built: features, sites levelled and cleared, squares, then the ways over all.
@@ -1474,9 +1417,129 @@ const edges: Edge[] = ways.flatMap((w) => {
   });
 });
 
+// ---- What stands in the towns: at the capital the hall on its square's north side, crates and a notice board beside it,
+// a great redwood at its middle; a well at every other town's; lamps at a square's corners and mouths; houses fronting
+// the square and along each street to its first plot. Nothing stands on a way, a gate, a plot, a feature or another
+// thing, nor where its picture would reach over a way (a trap on the road is never under a roof).
+const stands: Stand[] = [];
+const wayAt: { x: number; y: number; r: number }[][] = Array.from({ length: WC * WC }, () => []);
+for (const e of edges)
+  for (let s = 0, l = edgeLength(e); s <= l; s += 0.5) {
+    const p = along(e, s);
+    // A square's way paints nothing, but a trap rides it: it keeps the room of a lane.
+    wayAt[clamp(Math.floor(p.y / WAYCELL), 0, WC - 1) * WC + clamp(Math.floor(p.x / WAYCELL), 0, WC - 1)]?.push({
+      x: p.x,
+      y: p.y,
+      r: Math.max(WIDTH[e.kind], WIDTH.lane) / 2 + 1,
+    });
+  }
+const WET = new Set((["water", "shallows", "marsh", "rock", "face"] as const).map((g) => G(g)));
+function fits(r: Rect, up: number, inSquare: boolean): boolean {
+  const pic = { x: r.x, y: r.y - up, w: r.w, h: r.h + up };
+  if (r.x < 1 || r.y - up < 1 || r.x + r.w > N - 1 || r.y + r.h > N - 1) return false;
+  for (let j = Math.floor((pic.y - 4) / WAYCELL); j <= (pic.y + pic.h + 4) / WAYCELL; j++)
+    for (let i = Math.floor((pic.x - 4) / WAYCELL); i <= (pic.x + pic.w + 4) / WAYCELL; i++)
+      for (const p of wayAt[clamp(j, 0, WC - 1) * WC + clamp(i, 0, WC - 1)] ?? [])
+        if (p.x > pic.x - p.r && p.x < pic.x + pic.w + p.r && p.y > pic.y - p.r && p.y < pic.y + pic.h + p.r)
+          return false;
+  for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (WET.has(kindAt(x, y))) return false;
+  return (
+    !laid.some((l) => overlaps(r, l, 1)) &&
+    !features.some((f) => overlaps(r, f, 1)) &&
+    !stands.some((o) => overlaps(r, o, 1)) &&
+    (inSquare || !towns.some((t) => overlaps(r, t.square, 0)))
+  );
+}
+function stand(kind: StandKind, x: number, y: number, look = 0, inSquare = false): boolean {
+  const { w, h, reach: up } = STAND[kind];
+  const r = { x: Math.round(x), y: Math.round(y), w, h };
+  if (!fits(r, up, inSquare)) return false;
+  stands.push({ kind, ...r, look });
+  return true;
+}
+const HOUSE = STAND.house;
+const clay = (x: number, y: number): void => {
+  const at = { x, y, w: 1, h: 1 };
+  if (!laid.some((l) => overlaps(l, at, 0)) && !features.some((f) => overlaps(f, at, 0))) put(x, y, G("clay"));
+};
+const looks = (x: number, y: number): number => Math.floor(hash(x, y, 61) * 3);
+/** A house, or a shed where no house fits. */
+const home = (x: number, y: number): boolean => stand("house", x, y, looks(x, y)) || stand("shed", x + 0.5, y + 1, 0);
+towns.forEach((t, id) => {
+  const q = t.square;
+  const [cx, cy] = [q.x + q.w / 2, q.y + q.h / 2];
+  if (t.kind === "capital") {
+    stand("redwood", cx - 1, cy - 1, 0, true);
+    stand("hall", cx - 2, q.y - 1 - STAND.hall.h);
+    stand("crates", cx + 3, q.y - 2);
+    stand("board", cx - 5, q.y - 2);
+  } else stand("well", cx - 1, cy - 1, 0, true);
+  for (const [x, y] of [
+    [q.x - 2, q.y - 2],
+    [q.x + q.w + 1, q.y - 2],
+    [q.x - 2, q.y + q.h + 1],
+    [q.x + q.w + 1, q.y + q.h + 1],
+  ] as const)
+    stand("lamp", x, y);
+  const open2 = mouths[id] ?? [];
+  for (const m of open2) {
+    const across = Math.abs(Math.cos(m.out)) > 0.5;
+    const out = beyond(m.at, m.out, 2);
+    for (const k of [-1, 1])
+      for (const d of [4, 5, 6])
+        if (
+          across
+            ? stand("lamp", out[0] - 0.5, m.at[1] + k * d - 0.5)
+            : stand("lamp", m.at[0] + k * d - 0.5, out[1] - 0.5)
+        )
+          break;
+  }
+  // Houses fronting the square: north and south in rows, west and east in columns, a tile between each.
+  for (let x = q.x; x + HOUSE.w <= q.x + q.w; x += HOUSE.w + 1) {
+    home(x, q.y - 1 - HOUSE.h);
+    home(x, q.y + q.h + 1);
+  }
+  for (let y = q.y; y + HOUSE.h <= q.y + q.h; y += HOUSE.h + 1) {
+    home(q.x - 1 - HOUSE.w, y);
+    home(q.x + q.w + 1, y);
+  }
+  // Along each way out of a mouth, both sides, until its first plot.
+  for (const m of open2) {
+    const i = ways.findIndex(
+      (w) => w.kind !== "square" && (w.joins[0]?.node === m.node || w.joins.at(-1)?.node === m.node),
+    );
+    const w = ways[i];
+    if (w === undefined) continue;
+    const fromMouth = (d: number): { x: number; y: number; heading: number } => {
+      const p = atS(w, w.joins[0]?.node === m.node ? d : w.length - d);
+      return w.joins[0]?.node === m.node ? p : { ...p, heading: p.heading + Math.PI };
+    };
+    const room = WIDTH[w.kind] / 2 + 1;
+    for (const k of [-1, 1])
+      for (let d = RING + 1; d < Math.min(w.length, 120); d += 1) {
+        const p = fromMouth(d);
+        if (laid.some((l) => overlaps(l, { x: p.x, y: p.y, w: 0, h: 0 }, 12))) break;
+        const [nx, ny] = [-Math.sin(p.heading) * k, Math.cos(p.heading) * k];
+        const [x, y] =
+          Math.abs(nx) > Math.abs(ny)
+            ? [nx > 0 ? p.x + room : p.x - room - HOUSE.w, p.y - HOUSE.h / 2]
+            : [p.x - HOUSE.w / 2, ny > 0 ? p.y + room + HOUSE.reach : p.y - room - HOUSE.h];
+        if (home(x, y)) d += (Math.abs(nx) > Math.abs(ny) ? HOUSE.h : HOUSE.w) + 1;
+      }
+  }
+  // The ground of the town, under and between its houses, is the packed clay of its yards, not grass.
+  for (let y = q.y - RING; y < q.y + q.h + RING; y++)
+    for (let x = q.x - RING; x < q.x + q.w + RING; x++)
+      if (x < q.x || y < q.y || x >= q.x + q.w || y >= q.y + q.h) clay(x, y);
+});
+for (const o of stands)
+  if (o.kind === "house" || o.kind === "shed")
+    for (let y = o.y - 2; y < o.y + o.h + 2; y++) for (let x = o.x - 2; x < o.x + o.w + 2; x++) clay(x, y);
+
 // Each way is painted on the centre line the graph publishes (`edges`): in every column it crosses, the `WIDTH` tiles
 // whose middles lie nearest its line (in every row, where it runs nearer north and south), so a way is one width all
-// along, centred within half a tile. A stretch ends square, at a gate; where ways meet, a round fills the corner.
+// along, centred within half a tile. A stretch ends square, at a gate or a square's side; where ways meet, a round
+// fills the corner, but not at a square's mouth, which stays clean paving. A square's way paints nothing.
 const PAINT_STEP = 0.1;
 /** |cos| − |sin| of a heading within which (about 3° of the diagonal) a way is painted by columns and rows both. */
 const DIAGONAL_BAND = Math.SQRT2 * Math.sin((3 * Math.PI) / 180);
@@ -1485,9 +1548,10 @@ const pave = (x: number, y: number): void => {
   if (was !== G("road")) put(x, y, G("road"), was === G("water") || was === G("shallows") ? 1 : 0);
 };
 const meets = new Map<number, number>();
-for (const e of edges) for (const n of [e.a, e.b]) meets.set(n, (meets.get(n) ?? 0) + 1);
+for (const e of edges) for (const n of [e.a, e.b]) meets.set(n, (meets.get(n) ?? 0) + (e.kind === "square" ? 99 : 1));
 for (const e of edges) {
   const wide = WIDTH[e.kind];
+  if (wide === 0) continue;
   const length = edgeLength(e);
   // Each column (or row) the way crosses, painted once for each time it crosses, from the point nearest where the line
   // crosses its middle; within a few degrees of the diagonal by columns and rows both, so a bend crossing it has no seam.
@@ -1518,7 +1582,8 @@ for (const e of edges) {
   for (const r of runs) flush(r);
   for (const n of [e.a, e.b]) {
     const at = nodes[n] ?? O;
-    if ((meets.get(n) ?? 0) > 1)
+    const meet = meets.get(n) ?? 0;
+    if (meet > 1 && meet < 99)
       for (let y = Math.floor(at[1] - wide / 2); y <= at[1] + wide / 2; y++)
         for (let x = Math.floor(at[0] - wide / 2); x <= at[0] + wide / 2; x++)
           if (Math.hypot(x + 0.5 - at[0], y + 0.5 - at[1]) < wide / 2 - 0.5) pave(x, y);
@@ -1638,6 +1703,7 @@ const file: WorldFile = {
   towns: towns.map((t) => ({ ...t, node: to(t.node) })),
   sites: sites.map((s) => ({ ...s, node: to(s.node) })),
   features,
+  stands,
 };
 // One edge, town, site or feature a line, so a change to the country reads as a change to the things it changed.
 const lines = Object.entries(file).map(
