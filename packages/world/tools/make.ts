@@ -1596,84 +1596,6 @@ for (const t of towns)
   );
 for (const f of features) shutIn(f.x - 2, f.y - 2, f.x + f.w + 2, f.y + f.h + 2);
 const WETS = new Set([G("water"), G("shallows"), G("marsh"), G("face")]);
-const STEPS = [
-  [1, 0, 1],
-  [-1, 0, 1],
-  [0, 1, 1],
-  [0, -1, 1],
-  [1, 1, Math.SQRT2],
-  [1, -1, Math.SQRT2],
-  [-1, 1, Math.SQRT2],
-  [-1, -1, Math.SQRT2],
-  // A knight's steps too, so a front grown over even ground is round, not an octagon with ruler-straight sides.
-  ...[
-    [1, 2],
-    [2, 1],
-    [-1, 2],
-    [-2, 1],
-    [1, -2],
-    [2, -1],
-    [-1, -2],
-    [-2, -1],
-  ].map(([dx = 0, dy = 0]): [number, number, number] => [dx, dy, Math.hypot(dx, dy)]),
-] as const;
-/**
- * Regions grown at once over tiles from their seeds, cheapest step first, into `into` (region + 1), each until it has
- * its `size` tiles. `may` says whether a region may take a tile, `cost` what a step costs it (0: free).
- */
-function grow(
-  into: Uint8Array | Uint16Array,
-  seeds: readonly (readonly [number, number])[],
-  size: readonly number[],
-  may: (t: number, k: number) => boolean,
-  cost: (from: number, to: number, k: number, len: number) => number,
-): void {
-  const heap: number[] = [];
-  const push = (c: number, t: number, k: number): void => {
-    heap.push(c, t, k);
-    for (let i = heap.length / 3 - 1; i > 0;) {
-      const up = (i - 1) >> 1;
-      if ((heap[up * 3] ?? 0) <= c) break;
-      for (let m = 0; m < 3; m++) [heap[i * 3 + m], heap[up * 3 + m]] = [heap[up * 3 + m] ?? 0, heap[i * 3 + m] ?? 0];
-      i = up;
-    }
-  };
-  const pop = (): [number, number, number] => {
-    const top: [number, number, number] = [heap[0] ?? 0, heap[1] ?? 0, heap[2] ?? 0];
-    const k2 = heap.pop() ?? 0;
-    const t2 = heap.pop() ?? 0;
-    const c2 = heap.pop() ?? 0;
-    if (heap.length > 0) {
-      [heap[0], heap[1], heap[2]] = [c2, t2, k2];
-      const n = heap.length / 3;
-      for (let i = 0; ;) {
-        const [l, r] = [2 * i + 1, 2 * i + 2];
-        let m = i;
-        if (l < n && (heap[l * 3] ?? 0) < (heap[m * 3] ?? 0)) m = l;
-        if (r < n && (heap[r * 3] ?? 0) < (heap[m * 3] ?? 0)) m = r;
-        if (m === i) break;
-        for (let q = 0; q < 3; q++) [heap[i * 3 + q], heap[m * 3 + q]] = [heap[m * 3 + q] ?? 0, heap[i * 3 + q] ?? 0];
-        i = m;
-      }
-    }
-    return top;
-  };
-  const had = new Int32Array(size.length);
-  for (const [t, k] of seeds) push(0, t, k);
-  while (heap.length > 0) {
-    const [c, t, k] = pop();
-    if (into[t] !== 0 || (had[k] ?? 0) >= (size[k] ?? 0) || !may(t, k)) continue;
-    into[t] = k + 1;
-    had[k] = (had[k] ?? 0) + 1;
-    const [x, y] = [t % N, Math.floor(t / N)];
-    for (const [dx, dy, len] of STEPS) {
-      const [nx, ny] = [x + dx, y + dy];
-      if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
-      const n = ny * N + nx;
-      if (into[n] === 0 && may(n, k)) push(c + cost(t, n, k, len), n, k);
-    }
-  }
-}
 /** The tiles from a site's gate in to its box, from which it grows and by which it stays in one piece. */
 const seedsOf = (i: number): number[] => {
   const l = laid[i];
@@ -1695,70 +1617,204 @@ const wayDist = new Uint8Array(N * N).fill(NEAR_WAY);
     ring = next;
   }
 }
-/** Each stamp's box, by tile: no other site takes a tile of it. */
+/** Each stamp's box and its way in from the gate, by tile: its site's, whatever else the site takes. */
 const boxOf = new Uint8Array(N * N);
 const dry = (t: number): boolean => shut[t] === 0 && !WETS.has((ground[t] ?? 0) & 15);
+laid.forEach((l, i) => {
+  for (let y = l.y; y < l.y + l.h; y++) for (let x = l.x; x < l.x + l.w; x++) boxOf[y * N + x] = i + 1;
+  const v = inward[i] ?? [0, 0];
+  for (let d = 0; d <= GATE_BACK + 1; d++)
+    for (let k = -2; k <= 2; k++) {
+      const [x, y] = [Math.floor(l.gate.x + v[0] * d - v[1] * k), Math.floor(l.gate.y + v[1] * d + v[0] * k)];
+      if (boxOf[y * N + x] === 0) boxOf[y * N + x] = i + 1;
+    }
+});
+// ---- The land's enclosures: what its own lines leave whole. The lines are a wood's edge, a stream, a lane or road,
+// the brow of a slope (bands of height), and a few long wandering lines across the flat. A site is made of whole
+// enclosures round its yard; what nobody takes near a lane is fields, pasture and copses, hedged along the same lines.
+const nearTown = new Uint8Array(C * C);
+for (let c = 0; c < C * C; c++)
+  nearTown[c] = towns.some(
+    (t) => Math.hypot(t.square.x - cellX(c), t.square.y - cellY(c)) < (spots[t.id]?.plan.radius ?? 0) * REACH,
+  )
+    ? 1
+    : 0;
+/** Each tile's enclosure (an index into `enclosures`), or -1 on a way, water, or far from any town. */
+const enclosure = new Int32Array(N * N).fill(-1);
+const enclosures: { area: number; x: number; y: number; wood: boolean; lane: number; start: number }[] = [];
+/** The tiles of each enclosure, one after another (`start` and `area` say where). */
+let enclosed = new Int32Array(0);
 {
-  const inBox = (i: number, x: number, y: number): boolean => {
-    const l = laid[i];
-    const v = inward[i];
-    if (l === undefined || v === undefined) return false;
-    // Its way in from the gate.
-    const [gx, gy] = [x - l.gate.x, y - l.gate.y];
-    const ahead = gx * v[0] + gy * v[1];
-    if (ahead >= 0 && ahead <= GATE_BACK + 1 && Math.abs(gx * v[1] - gy * v[0]) <= 2) return true;
-    // Its box and a ragged margin round it, 4 to 11 tiles, so no outline runs along a box's ruler edge.
-    const out = Math.max(l.x - x, 0, x - (l.x + l.w - 1), l.y - y, y - (l.y + l.h - 1));
-    return out <= 4 + 7 * noise(x / 4, y / 4, 31 + (i % 7));
+  const label = new Int32Array(N * N).fill(-1);
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const t = y * N + x;
+      if (nearTown[(y >> 6) * C + (x >> 6)] === 0 || !dry(t)) continue;
+      // Each line meanders a little as it goes, so none runs long and straight across the flat.
+      const bend = 0.9 * noise(x / 22, y / 22, 76) + 0.5 * noise(x / 50, y / 50, 77) - 0.7;
+      const brow = Math.floor(sample(height, x, y) * 30 + 0.8 * noise(x / 90, y / 90, 72) + bend);
+      const across = Math.floor(fbm(x, y, 420, 73, 2) * 22 + bend);
+      const along3 = Math.floor(fbm(x, y, 380, 75, 2) * 22 - bend);
+      label[t] = ((brow * 32 + across) * 32 + along3) * 2 + (kindAt(x, y) === G("trees") ? 1 : 0);
+    }
+  const stack: number[] = [];
+  for (let t0 = 0; t0 < N * N; t0++) {
+    if ((label[t0] ?? -1) < 0 || (enclosure[t0] ?? 0) >= 0) continue;
+    const id = enclosures.length;
+    const e = { area: 0, x: 0, y: 0, wood: ((label[t0] ?? 0) & 1) === 1, lane: NEAR_WAY, start: 0 };
+    enclosures.push(e);
+    enclosure[t0] = id;
+    stack.push(t0);
+    while (stack.length > 0) {
+      const t = stack.pop() ?? 0;
+      [e.area, e.x, e.y, e.lane] = [
+        e.area + 1,
+        e.x + (t % N),
+        e.y + Math.floor(t / N),
+        Math.min(e.lane, wayDist[t] ?? 0),
+      ];
+      for (const n of [t - 1, t + 1, t - N, t + N])
+        if (n >= 0 && n < N * N && enclosure[n] === -1 && label[n] === label[t0]) {
+          enclosure[n] = id;
+          stack.push(n);
+        }
+    }
+    [e.x, e.y] = [e.x / e.area, e.y / e.area];
+  }
+  let at = 0;
+  for (const e of enclosures) [e.start, at] = [at, at + e.area];
+  enclosed = new Int32Array(at);
+  const fill = new Int32Array(enclosures.length);
+  for (let t = 0; t < N * N; t++) {
+    const k = enclosure[t] ?? -1;
+    if (k < 0) continue;
+    enclosed[(enclosures[k]?.start ?? 0) + (fill[k] ?? 0)] = t;
+    fill[k] = (fill[k] ?? 0) + 1;
+  }
+}
+const tilesOf = (k: number): Int32Array => {
+  const e = enclosures[k];
+  return e === undefined ? new Int32Array(0) : enclosed.subarray(e.start, e.start + e.area);
+};
+// ---- Each site's outline (`sites.png`): its box and way in, then whole enclosures, those round its box first, then
+// the nearest its gate, in turn with its neighbours, until it has its own area. An enclosure much larger than a site
+// still needs, or reaching into another town's land, is left to the country.
+{
+  const taker = new Int32Array(enclosures.length).fill(-1);
+  const had = new Float64Array(laid.length);
+  for (let t = 0; t < N * N; t++) {
+    const b = boxOf[t] ?? 0;
+    if (b > 0 && dry(t)) [owner[t], had[b - 1]] = [b, (had[b - 1] ?? 0) + 1];
+  }
+  const heap: [number, number, number][] = [];
+  const push = (c: number, k: number, i: number): void => {
+    heap.push([c, k, i]);
+    for (let j = heap.length - 1; j > 0;) {
+      const up = (j - 1) >> 1;
+      if ((heap[up]?.[0] ?? 0) <= c) break;
+      [heap[j], heap[up]] = [heap[up] ?? [0, 0, 0], heap[j] ?? [0, 0, 0]];
+      j = up;
+    }
   };
-  laid.forEach((l, i) => {
-    // Its box and a ragged ring round it, 2 to 5 tiles, kept for it: no neighbour's edge runs along its box.
-    for (let y = l.y - 5; y < l.y + l.h + 5; y++)
-      for (let x = l.x - 5; x < l.x + l.w + 5; x++) {
-        const out = Math.max(l.x - x, 0, x - (l.x + l.w - 1), l.y - y, y - (l.y + l.h - 1));
-        if (out <= 2 + 3 * noise(x / 3, y / 3, 33) && boxOf[y * N + x] === 0) boxOf[y * N + x] = i + 1;
+  const pop = (): [number, number, number] => {
+    const top = heap[0] ?? [0, 0, 0];
+    const last = heap.pop() ?? [0, 0, 0];
+    if (heap.length > 0) {
+      heap[0] = last;
+      for (let j = 0; ;) {
+        const [l, r] = [2 * j + 1, 2 * j + 2];
+        let m = j;
+        if (l < heap.length && (heap[l]?.[0] ?? 0) < (heap[m]?.[0] ?? 0)) m = l;
+        if (r < heap.length && (heap[r]?.[0] ?? 0) < (heap[m]?.[0] ?? 0)) m = r;
+        if (m === j) break;
+        [heap[j], heap[m]] = [heap[m] ?? [0, 0, 0], heap[j] ?? [0, 0, 0]];
+        j = m;
       }
-    // And its way in from the gate, so no neighbour cuts its box off.
-    const v = inward[i] ?? [0, 0];
-    for (let d = 0; d <= GATE_BACK + 1; d++)
-      for (let k = -2; k <= 2; k++) {
-        const [x, y] = [Math.floor(l.gate.x + v[0] * d - v[1] * k), Math.floor(l.gate.y + v[1] * d + v[0] * k)];
-        if (boxOf[y * N + x] === 0) boxOf[y * N + x] = i + 1;
+    }
+    return top;
+  };
+  /** Seconds-free cost of an enclosure to a site: how far its middle lies from the gate, in the site's own size. */
+  const cost = (k: number, i: number): number => {
+    const [e, l] = [enclosures[k], laid[i]];
+    return e === undefined || l === undefined
+      ? Infinity
+      : Math.hypot(e.x - l.gate.x, e.y - l.gate.y) / Math.sqrt(target[i] ?? 4000);
+  };
+  /** How far a box's land reaches from its middle at a heading: a smooth, uneven round, its own for each site. */
+  const reachAt = (i: number, a: number): number => {
+    const l = laid[i];
+    if (l === undefined) return 0;
+    const base = Math.hypot(l.w, l.h) / 2 + 6 + 0.35 * Math.sqrt((target[i] ?? 0) / Math.PI);
+    // Never inside its box's corners.
+    return Math.max(
+      Math.hypot(l.w, l.h) / 2 + 4,
+      base * (0.8 + 0.5 * noise(Math.cos(a) * 1.6 + i * 3.1, Math.sin(a) * 1.6, 141)),
+    );
+  };
+  const distToBox = (i: number, x: number, y: number): number => {
+    const l = laid[i];
+    if (l === undefined) return Infinity;
+    return Math.hypot(Math.max(l.x - x, 0, x - (l.x + l.w - 1)), Math.max(l.y - y, 0, y - (l.y + l.h - 1)));
+  };
+  // First, each enclosure about a box goes to that box's site: one about two boxes split tile by tile to the nearer;
+  // one much larger than its site needs, only so far as the site's uneven round reaches from its box's middle.
+  const about = new Map<number, Set<number>>();
+  laid.forEach((l, i) => {
+    for (let y = l.y - 1; y <= l.y + l.h; y++)
+      for (let x = l.x - 1; x <= l.x + l.w; x++) {
+        const k = enclosure[y * N + x] ?? -1;
+        if (k >= 0) about.set(k, (about.get(k) ?? new Set()).add(i));
       }
   });
-  grow(
-    owner,
-    laid.flatMap((_, i) => seedsOf(i).map((t) => [t, i] as const)),
-    target,
-    // Where two towns' land meets, a band between them that wanders, so no border runs ruler-straight.
-    (t, i) =>
-      dry(t) &&
-      (boxOf[t] === 0 || boxOf[t] === i + 1) &&
-      (inBox(i, t % N, Math.floor(t / N)) ||
-        ownsBy(
-          laid[i]?.town ?? 0,
-          t % N,
-          Math.floor(t / N),
-          APART_BY +
-            40 * noise((t % N) / 60, Math.floor(t / N) / 60, 83) +
-            30 * noise((t % N) / 6, Math.floor(t / N) / 6, 84),
-        )),
-    (t, n, i, len) => {
-      const [x, y, nx, ny] = [t % N, Math.floor(t / N), n % N, Math.floor(n / N)];
-      // Its box and way in first, then its margin, so a small site never runs out before its box is whole.
-      if (boxOf[n] === i + 1) return 0;
-      if (inBox(i, nx, ny)) return 1e-3;
-      const change = ((ground[n] ?? 0) & 15) !== ((ground[t] ?? 0) & 15) ? 10 : 0;
-      const brow = 600 * Math.abs(sample(height, nx, ny) - sample(height, x, y));
-      const pace = Math.sqrt(4000 / (target[i] ?? 4000));
-      const along2 = 0.45 + 0.55 * ((wayDist[n] ?? NEAR_WAY) / NEAR_WAY);
-      // Each site its own ground noise, so where two meet the wall between them wanders, not a straight split.
-      const rough =
-        0.35 + 1.4 * noise(nx / 13, ny / 13, 97 + (i % 13)) ** 2 + 0.9 * noise(nx / 4, ny / 4, 111 + (i % 11));
-      // The whole step by the site's own noise too: where the brow cost is shared, two sites' wall still wanders.
-      return pace * (along2 * len * rough + change + brow) * (0.6 + 0.8 * noise(nx / 6, ny / 6, 131 + (i % 17)));
-    },
-  );
+  for (const [k, near] of about) {
+    const e = enclosures[k];
+    if (e === undefined) continue;
+    const sites2 = [...near];
+    const whole = sites2.every((i) => e.area <= 1.2 * Math.max(0, (target[i] ?? 0) - (had[i] ?? 0)));
+    for (const t of tilesOf(k)) {
+      if (owner[t] !== 0 || boxOf[t] !== 0) continue;
+      const [x, y] = [t % N, Math.floor(t / N)];
+      // The nearer box, by a distance that wanders, so the wall between two sites bends.
+      const far3 = (j: number): number => distToBox(j, x, y) + 14 * noise(x / 23, y / 23, 151 + (j % 9));
+      const i = sites2.reduce((m, j) => (far3(j) < far3(m) ? j : m), sites2[0] ?? 0);
+      const l = laid[i];
+      if (l === undefined) continue;
+      const [dx, dy] = [x - (l.x + l.w / 2), y - (l.y + l.h / 2)];
+      if (!whole && Math.hypot(dx, dy) > reachAt(i, Math.atan2(dy, dx))) continue;
+      [owner[t], had[i]] = [i + 1, (had[i] ?? 0) + 1];
+    }
+    if (whole) taker[k] = sites2[0] ?? 0;
+    // On from here: what lies beside it, for each site it went to.
+    for (const i of sites2)
+      for (const t of tilesOf(k))
+        if (owner[t] === i + 1)
+          for (const n of [t - 1, t + 1, t - N, t + N]) {
+            const m = enclosure[n] ?? -1;
+            if (m >= 0 && m !== k && !about.has(m)) push(0.01 + cost(m, i), m, i);
+          }
+  }
+  while (heap.length > 0) {
+    const [c, k, i] = pop();
+    const e = enclosures[k];
+    const l = laid[i];
+    if (e === undefined || l === undefined || (taker[k] ?? 0) >= 0 || (had[i] ?? 0) >= (target[i] ?? 0)) continue;
+    // Then the nearest its gate, none past what it still needs and half.
+    if (about.has(k) || e.area > 1.5 * ((target[i] ?? 0) - (had[i] ?? 0)) + 1500) continue;
+    const tiles = tilesOf(k);
+    let theirs = true;
+    for (let j = 0; j < tiles.length && theirs; j += 7) {
+      const t = tiles[j] ?? 0;
+      theirs = ownsBy(l.town, t % N, Math.floor(t / N), APART_BY);
+    }
+    if (!theirs) continue;
+    taker[k] = i;
+    for (const t of tiles) if (owner[t] === 0 && boxOf[t] === 0) [owner[t], had[i]] = [i + 1, (had[i] ?? 0) + 1];
+    for (const t of tiles)
+      for (const n of [t - 1, t + 1, t - N, t + N]) {
+        const m = enclosure[n] ?? -1;
+        if (m >= 0 && m !== k && (taker[m] ?? 0) < 0) push(c + 0.01 + cost(m, i), m, i);
+      }
+  }
 }
 // Each site in one piece side to side: what it holds joined to its gate only by a corner goes back to the country.
 function onePiece(): void {
@@ -1778,103 +1834,20 @@ function onePiece(): void {
   for (let t = 0; t < N * N; t++) if (kept[t] === 0) owner[t] = 0;
 }
 onePiece();
-// Every outline moved in or out by up to about 3 tiles on a fine noise, so none runs ruler-straight where the
-// growth's front happened to; never off a stamp's box or its way in, never onto a way, water or another's box.
-{
-  const NEAR = 5;
-  const [inner, outer, by] = [new Uint8Array(N * N), new Uint8Array(N * N), new Uint8Array(N * N)];
-  let ring: number[] = [];
-  for (let t = N; t < N * N - N; t++) {
-    const o = owner[t] ?? 0;
-    if (o > 0 && [t - 1, t + 1, t - N, t + N].some((n) => owner[n] !== o)) [inner[t], ring[ring.length]] = [1, t];
-  }
-  for (let d = 2; d <= NEAR && ring.length > 0; d++) {
-    const next: number[] = [];
-    for (const t of ring)
-      for (const n of [t - 1, t + 1, t - N, t + N])
-        if (owner[n] === owner[t] && inner[n] === 0) [inner[n], next[next.length]] = [d, n];
-    ring = next;
-  }
-  ring = [];
-  for (let t = N; t < N * N - N; t++)
-    if (owner[t] === 0)
-      for (const n of [t - 1, t + 1, t - N, t + N])
-        if ((owner[n] ?? 0) > 0) {
-          [outer[t], by[t], ring[ring.length]] = [1, owner[n] ?? 0, t];
-          break;
-        }
-  for (let d = 2; d <= NEAR && ring.length > 0; d++) {
-    const next: number[] = [];
-    for (const t of ring)
-      for (const n of [t - 1, t + 1, t - N, t + N])
-        if (owner[n] === 0 && outer[n] === 0) [outer[n], by[n], next[next.length]] = [d, by[t] ?? 0, n];
-    ring = next;
-  }
-  const keep = new Set(laid.flatMap((_, i) => seedsOf(i)));
-  for (let t = 0; t < N * N; t++) {
+// ---- Between the sites, what nobody took near a lane: an open enclosure is a field (its rows one way or the other,
+// one of four crops), a copse where it is small, or left as pasture; where two meet, a tile of hedge stays grass.
+for (const [k, e] of enclosures.entries()) {
+  if (e.wood || e.lane > 24 || e.area < 300 || e.area > 40000) continue;
+  const tiles = tilesOf(k);
+  if (tiles.some((t) => (owner[t] ?? 0) > 0)) continue;
+  const r = random();
+  const use = r < 0.6 ? 1 + Math.floor(random() * 8) : r < 0.72 && e.area < 6000 ? 9 : 0;
+  if (use === 0) continue;
+  for (const t of tiles) {
     const [x, y] = [t % N, Math.floor(t / N)];
-    const offset = 3 * (2 * noise(x / 3, y / 3, 61) - 1) + 2.5 * (2 * noise(x / 8, y / 8, 62) - 1);
-    const o = owner[t] ?? 0;
-    // Cut no deeper than 3, inside every box's 4-tile margin.
-    const depth = inner[t] ?? 0;
-    if (o > 0 && depth > 0 && depth <= 3 && depth - 0.5 + offset <= 0 && boxOf[t] !== o && !keep.has(t)) owner[t] = 0;
-    else if (o === 0 && (outer[t] ?? 0) > 0 && offset > (outer[t] ?? 0) - 0.5 && dry(t)) {
-      const k = by[t] ?? 0;
-      if (boxOf[t] === 0 || boxOf[t] === k) owner[t] = k;
-    }
-  }
-}
-onePiece();
-// ---- Between the sites, what nobody claimed near a lane: fields, pasture and copses. Their hedges are the land's own
-// lines: a wood's edge, a stream, a lane, the brow of a slope (bands of height), and a few long wandering lines across
-// the flat; each enclosure is what those lines leave whole.
-{
-  const nearTown = new Uint8Array(C * C);
-  for (let c = 0; c < C * C; c++)
-    nearTown[c] = towns.some(
-      (t) => Math.hypot(t.square.x - cellX(c), t.square.y - cellY(c)) < (spots[t.id]?.plan.radius ?? 0) * REACH,
-    )
-      ? 1
-      : 0;
-  const label = new Int32Array(N * N).fill(-1);
-  for (let y = 0; y < N; y++)
-    for (let x = 0; x < N; x++) {
-      const t = y * N + x;
-      if (nearTown[(y >> 6) * C + (x >> 6)] === 0 || owner[t] !== 0 || shut[t] === 1 || kindAt(x, y) !== G("grass"))
-        continue;
-      const brow = Math.floor(sample(height, x, y) * 30 + 0.8 * noise(x / 90, y / 90, 72));
-      const across = Math.floor(fbm(x, y, 420, 73, 2) * 16);
-      const along3 = Math.floor(fbm(x, y, 380, 75, 2) * 16);
-      label[t] = (brow * 32 + across) * 32 + along3;
-    }
-  // A tile where the line changes is hedge: it stays grass.
-  const hedge = (t: number): boolean =>
-    [t + 1, t + N].some((n) => (label[n] ?? -1) !== (label[t] ?? -1) && (label[n] ?? -1) >= 0);
-  const seen = new Uint8Array(N * N);
-  const stack: number[] = [];
-  for (let t0 = 0; t0 < N * N; t0++) {
-    if (seen[t0] === 1 || (label[t0] ?? -1) < 0 || hedge(t0)) continue;
-    const tiles: number[] = [];
-    let lane = NEAR_WAY;
-    seen[t0] = 1;
-    stack.push(t0);
-    while (stack.length > 0) {
-      const t = stack.pop() ?? 0;
-      tiles.push(t);
-      lane = Math.min(lane, wayDist[t] ?? NEAR_WAY);
-      for (const n of [t - 1, t + 1, t - N, t + N])
-        if (n >= 0 && n < N * N && seen[n] === 0 && label[n] === label[t0] && !hedge(n)) {
-          seen[n] = 1;
-          stack.push(n);
-        }
-    }
-    if (lane > 24 || tiles.length < 300 || tiles.length > 40000) continue;
-    // A field (its rows one way or the other, one of four crops), a copse where it is small, or left as pasture.
-    const r = random();
-    const use = r < 0.6 ? 1 + Math.floor(random() * 8) : r < 0.72 && tiles.length < 6000 ? 9 : 0;
-    for (const t of tiles)
-      if (use >= 1 && use <= 8) put(t % N, Math.floor(t / N), G("field"), (use - 1) & 7);
-      else if (use === 9) put(t % N, Math.floor(t / N), G("trees"), 3);
+    if (kindAt(x, y) !== G("grass") || [t + 1, t + N].some((n) => (enclosure[n] ?? -1) !== k)) continue;
+    if (use <= 8) put(x, y, G("field"), (use - 1) & 7);
+    else put(x, y, G("trees"), 3);
   }
 }
 /** Each site's box, round its outline. */
