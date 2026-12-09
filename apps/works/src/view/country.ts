@@ -3,6 +3,7 @@
  * ground.png by a shader (light from height.png, a grain of art pixels near in, the map's averaged
  * colours far out), each site's fence over it, and the names on a canvas of their own above.
  */
+import { aheadUntil, ScreenPace } from "@sequoia-leaf/kit/pace.ts";
 import { BARK, EARTH, GREEN, PAPER, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { report } from "@sequoia-leaf/kit/report.ts";
 import { bridged, groundOf, HEIGHT_STEP, ROAD_UNDER, SIZE, type World } from "@sequoia-leaf/world";
@@ -518,13 +519,54 @@ export const keptSpan = (c: number, size: number, scale: number, at = 16): [numb
  */
 export const onTiles = (c: number, size: number, at: number): number => (Math.round(c * at - size / 2) + size / 2) / at;
 
-/** The most tiles made in a frame: some 7 ms each with the woods' trees on a software renderer, 12 of them a frame under its tenth of a second. */
+/** The most tiles made in a frame, as fast a card allows (`TileRate`). */
 const TILES_A_FRAME = 12;
 /**
  * Below 16 pixels a tile, a tile made holds four times the world, its ways and its fade: four a frame, so a step to a
  * new zoom costs a frame no more than it did before the ways were laid (`Roads`).
  */
 const TILES_A_FRAME_BELOW = 4;
+
+/** A frame whose interval is more than this many of the screen's frames came late: the card fell behind. */
+const LATE = 1.5;
+
+/**
+ * How many kept tiles a frame may make, by how the frames come: the most at first; one a frame after a frame came late;
+ * one more after each frame on time that made all it was allowed. A card that makes tiles slowly (a software renderer,
+ * some 7 ms a tile with the woods' trees) shows each missing tile as its colour a little longer and never stalls a
+ * frame; a card that keeps up never meets a late frame, and makes them as fast as ever.
+ */
+export class TileRate {
+  #share = TILES_A_FRAME;
+  #allowed = 0;
+  #made = 0;
+  #last = -1;
+  /** The screen's frame as these draws come, on the same clock as their intervals. */
+  readonly #screen = new ScreenPace();
+
+  /** The tiles a frame drawn at `now` (`performance.now`) may make, no more than `most`. */
+  allow(now: number, most: number): number {
+    const gap = now - this.#last;
+    // A page coming back from out of view, or a first frame, says nothing of the card.
+    const told = this.#last >= 0 && gap < 1000;
+    this.#last = now;
+    this.#screen.frame(now, true);
+    if (told && gap > LATE * this.#screen.frameMs) this.#share = 1;
+    else if (this.#allowed > 0 && this.#made >= this.#allowed) this.#share = Math.min(TILES_A_FRAME, this.#share + 1);
+    this.#made = 0;
+    this.#allowed = Math.min(this.#share, most);
+    return this.#allowed;
+  }
+
+  made(): void {
+    this.#made++;
+  }
+
+  /** When a frame drawn at `now` stops making tiles: its share of the screen's frame for work made ahead (`aheadUntil`). */
+  until(now: number): number {
+    return aheadUntil(now, this.#screen.frameMs);
+  }
+}
 
 /**
  * How much of the ground's art shows over each tile's colour at `scale` screen pixels a tile: all of it
@@ -570,6 +612,7 @@ export class CountryView {
   #at = 16;
   /** Where the camera was at the last frame drawn from kept tiles: the way it goes says which tiles to make ahead. */
   #was: { x: number; y: number } | null = null;
+  readonly #rate = new TileRate();
   /** Whether both programs linked; null until asked. */
   #linked: boolean | null = null;
   /** The ground, its tints, its height and its far colours, bound to their units at each draw: a painter sharing the card binds its own between. */
@@ -767,11 +810,16 @@ export class CountryView {
     const keep = { tx0: tx0 - 1, tx1: tx1 + 1, ty0: ty0 - 1, ty1: ty1 + 1 };
     const index = new Int16Array(gw * gh).fill(-1);
     const detail = detailAt(at);
-    const most = at < 16 ? TILES_A_FRAME_BELOW : TILES_A_FRAME;
+    // Tiles while the frame's share lasts, as many as the card keeps up with (`TileRate`), one at least.
+    const now = performance.now();
+    const until = this.#rate.until(now);
+    const most = this.#rate.allow(now, at < 16 ? TILES_A_FRAME_BELOW : TILES_A_FRAME);
     let made = 0;
+    const spent = (): boolean => made >= most || (made > 0 && performance.now() > until);
     const was = drawingInto(gl);
     const make = (tx: number, ty: number): number => {
       const layer = k.free.pop() ?? this.#oldest(k, per, ahead ? keep : { tx0, tx1, ty0, ty1 });
+      this.#rate.made();
       if (made++ === 0) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, k.into);
         gl.viewport(0, 0, KEPT_SIDE, KEPT_SIDE);
@@ -808,7 +856,7 @@ export class CountryView {
         const key = ty * per + tx;
         let layer = k.at.get(key);
         // The rest come over the next frames, each tile its colour until then: a step to a new zoom never stalls.
-        if (layer === undefined && made >= most) continue;
+        if (layer === undefined && spent()) continue;
         k.at.delete(key);
         layer ??= make(tx, ty);
         k.at.set(key, layer);
@@ -819,7 +867,7 @@ export class CountryView {
     // costs no more than it does for the view's own, and a fast drag finds its next column made.
     const [dx, dy] = [Math.abs(cam.x - (this.#was?.x ?? cam.x)), Math.abs(cam.y - (this.#was?.y ?? cam.y))];
     const due = made > 0 || !ahead ? 0 : Math.min(most, Math.max(1, Math.ceil(((dx * gh + dy * gw) * at) / KEPT_SIDE)));
-    for (let n = 0; n < due; n++) {
+    for (let n = 0; n < due && !spent(); n++) {
       const next = this.#next(k, cam, per, { tx0, tx1, ty0, ty1 });
       if (next === null) break;
       k.at.set(next.ty * per + next.tx, make(next.tx, next.ty));
