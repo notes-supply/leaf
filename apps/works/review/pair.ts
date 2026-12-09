@@ -1,7 +1,7 @@
 /**
  * A tier-2 pair of the Works: the same views at two commits, side by side at native size.
  *
- *     bun apps/works/review/pair.ts <left-ref> <right-ref> [out-dir] [--size WxH]
+ *     bun apps/works/review/pair.ts <left-ref> <right-ref> [out-dir] [--size WxH] [--serve <side>=<flags>]...
  *
  * Each ref is checked out in a worktree of its own (`git worktree add --detach`), installed, its pages
  * built with its own world data, and played on a play server of its own (`apps/api/test/play.ts --world
@@ -12,7 +12,8 @@
  * however it ends; the pictures stay in `out-dir` (under `TMPDIR`, or `~/.cache`, unless given):
  * `left/<view>.png`, `right/<view>.png` and `sheet-<view>.png`, each sheet captioned with the refs, the
  * view, its scale and the browser's WebGL renderer. Fetch a pull request's head first
- * (`git fetch origin +pull/633/head:refs/remotes/origin/pr/633`). It is a heavy run: start it under a
+ * (`git fetch origin +pull/633/head:refs/remotes/origin/pr/633`). `--serve right="--crowd 22 --riders 20"` gives a
+ * side's play server more flags (each ref's own server knows only its own). It is a heavy run: start it under a
  * memory cap and a slot, as the project's rules say.
  */
 /* oxlint-disable no-await-in-loop -- one ref after the other, and a server waited on until it answers */
@@ -23,9 +24,23 @@ import { join, resolve } from "node:path";
 const args = process.argv.slice(2);
 const sizeAt = args.indexOf("--size");
 const [W = 1440, H = 900] = (sizeAt >= 0 ? (args.splice(sizeAt, 2)[1] ?? "") : "1440x900").split("x").map(Number);
+/** More flags for a side's play server, as `--serve left=...` or `--serve right=...`. */
+const serve: Record<"left" | "right", string[]> = { left: [], right: [] };
+for (let at = args.indexOf("--serve"); at >= 0; at = args.indexOf("--serve")) {
+  const [side = "", ...rest] = (args.splice(at, 2)[1] ?? "").split("=");
+  if (side !== "left" && side !== "right") throw new Error("--serve left=<flags> or --serve right=<flags>");
+  serve[side].push(
+    ...rest
+      .join("=")
+      .split(" ")
+      .filter((f) => f !== ""),
+  );
+}
 const [leftRef = "", rightRef = "", outGiven] = args;
 if (leftRef === "" || rightRef === "" || !(W > 0 && H > 0))
-  throw new Error("Usage: bun apps/works/review/pair.ts <left-ref> <right-ref> [out-dir] [--size WxH]");
+  throw new Error(
+    "Usage: bun apps/works/review/pair.ts <left-ref> <right-ref> [out-dir] [--size WxH] [--serve <side>=<flags>]...",
+  );
 
 const repo = resolve(import.meta.dir, "..", "..", "..");
 const git = (...a: string[]): string => {
@@ -87,6 +102,12 @@ function views(world: WorldData, home: number): View[] {
     { name: "open", what: `as it opens: your yard on ${site.name}`, ...desk },
     { name: "map", what: "the whole map, furthest out", ...desk, look: { x: 2048, y: 2048, scale: 0 } },
     { name: "capital", what: `${capital.name}'s square`, ...desk, look: { ...middle(capital.square), scale: 4 } },
+    {
+      name: "capital-16",
+      what: `${capital.name}'s square close in`,
+      ...desk,
+      look: { ...middle(capital.square), scale: 16 },
+    },
     { name: "harbour", what: `${harbour.name}'s quay`, ...desk, look: { ...(quay ?? sq), scale: 8 } },
     {
       name: "phone-capital",
@@ -193,7 +214,7 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
     run(["bun", "packages/kit/tools/build-pages.ts", site], tree);
     const port = freePort();
     const base = `http://127.0.0.1:${port}`;
-    server = Bun.spawn(["bun", "apps/api/test/play.ts", String(port), site, "--world", "14"], {
+    server = Bun.spawn(["bun", "apps/api/test/play.ts", String(port), site, "--world", "14", ...serve[s.side]], {
       cwd: tree,
       env,
       stdout: "ignore",

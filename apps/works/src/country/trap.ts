@@ -1,6 +1,6 @@
 // The pony trap on the country, where a ride has it (`Seen`), through the world's camera: close in, the yard's own
 // trap (`art/trap.ts`) facing the way it heads in sixteen ways, its wheels turning as it rolls, its legs in step and
-// its driver on the bench; further out, where the art would be too small to read, a marker: riding, an arrow pointing
+// its driver on the bench; further out, where the art would be too small to read, a marker: riding, a drop pointing
 // the way it goes, pulsing; standing, a still mark of a trap. Drawn over the ground and under the names, with a soft shadow; nothing off the frame.
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { type Body, type Dir, FOOT_X, FOOT_Y, POSE, posed } from "@sequoia-leaf/kit/skin.ts";
@@ -59,7 +59,7 @@ const [MOMENTS, SPOKES] = [4, 2];
 const [CELL_W, CELL_H, SPOT_X, SPOT_Y] = [40, 44, 20, 34];
 /** The fewest CSS pixels to an art pixel at which the trap reads (about 28 across); fewer, the marker instead. */
 const READS = 0.75;
-/** The marker's arrow, in CSS pixels across its square (the arrow about 14 across), and the square its pulse fills. */
+/** The marker's square in CSS pixels (its drop about 16 long and 11 across), and the square its pulse fills. */
 const [MARK, PULSE] = [20, 36];
 /** Seconds between one pulse of a riding marker and the next. */
 const BEAT = 1.4;
@@ -76,30 +76,48 @@ function seat(face: Face): { x: number; up: number; dir: Dir } {
   return face.left ? { x: 8, up, dir: 1 } : { x: -8, up, dir: 2 };
 }
 
-/** Every face, moment and place of the spokes in one canvas, its driver sitting between the trap's two layers. */
+/**
+ * The trap's two layers for each face and moment, as its atlas draws them (slanted on a slope, turned over to its left
+ * side): the same for every driver, so made once, as a face is first drawn, and drawn from for every figure after.
+ */
+const CELLS: (Layers | undefined)[] = [];
+function cellOf(face: Face, k: number, row: number): Layers {
+  const at = k * MOMENTS * SPOKES + row;
+  const kept = CELLS[at];
+  if (kept !== undefined) return kept;
+  const [moment, turned] = [row % MOMENTS, row >= MOMENTS];
+  const picture: Layers =
+    face.view === "front"
+      ? trapFront(moment, turned)
+      : face.view === "back"
+        ? trapBack(moment, turned)
+        : trapSide(moment, turned);
+  const shown =
+    face.slope === 0 ? picture : { under: slanted(picture.under, face.slope), over: slanted(picture.over, face.slope) };
+  const made = face.left ? { under: mirror(shown.under), over: mirror(shown.over) } : shown;
+  CELLS[at] = made;
+  return made;
+}
+
+/** One face's cells (each moment and place of the spokes: a column of the atlas) drawn into `g` at `x` across, its driver sitting between the trap's two layers. */
+function faceInto(g: CanvasRenderingContext2D, x: number, k: number, driver: Body | null): void {
+  const face = FACES[k];
+  if (face === undefined) return;
+  const s = seat(face);
+  const sitting = driver === null ? undefined : posed(driver, s.dir, POSE.sit);
+  for (let row = 0; row < MOMENTS * SPOKES; row++) {
+    const { under, over } = cellOf(face, k, row);
+    const [ox, oy] = [x + SPOT_X, row * CELL_H + SPOT_Y];
+    g.drawImage(under.c, ox - under.ax, oy - under.ay);
+    if (sitting) g.drawImage(sitting, ox + s.x - FOOT_X, oy - s.up - FOOT_Y);
+    g.drawImage(over.c, ox - over.ax, oy - over.ay);
+  }
+}
+
+/** Every face, moment and place of the spokes in one canvas (`faceInto`, a face a column). */
 function atlas(driver: Body | null): HTMLCanvasElement {
   const { c, g } = makeCanvas(CELL_W * FACES.length, CELL_H * MOMENTS * SPOKES);
-  FACES.forEach((face, k) =>
-    Array.from({ length: MOMENTS * SPOKES }, (_, row) => {
-      const [moment, turned] = [row % MOMENTS, row >= MOMENTS];
-      const picture: Layers =
-        face.view === "front"
-          ? trapFront(moment, turned)
-          : face.view === "back"
-            ? trapBack(moment, turned)
-            : trapSide(moment, turned);
-      const slant = (l: Layers): Layers =>
-        face.slope === 0 ? l : { under: slanted(l.under, face.slope), over: slanted(l.over, face.slope) };
-      const shown = slant(picture);
-      const { under, over } = face.left ? { under: mirror(shown.under), over: mirror(shown.over) } : shown;
-      const [ox, oy] = [k * CELL_W + SPOT_X, row * CELL_H + SPOT_Y];
-      g.drawImage(under.c, ox - under.ax, oy - under.ay);
-      const s = seat(face);
-      const sitting = driver === null ? undefined : posed(driver, s.dir, POSE.sit);
-      if (sitting) g.drawImage(sitting, ox + s.x - FOOT_X, oy - s.up - FOOT_Y);
-      g.drawImage(over.c, ox - over.ax, oy - over.ay);
-    }),
-  );
+  for (let k = 0; k < FACES.length; k++) faceInto(g, k * CELL_W, k, driver);
   return c;
 }
 
@@ -122,6 +140,9 @@ uniform int mode;
 uniform float alpha;
 uniform float heading;
 uniform float beat;
+/** The mark's colour (yours gold, another member's cream), and whether it pulses (only yours). */
+uniform vec3 tint;
+uniform float pulse;
 out vec4 colour;
 const vec3 GOLD = vec3(0.96, 0.73, 0.37);
 const vec3 RIM = vec3(0.1, 0.06, 0.12);
@@ -153,18 +174,26 @@ void main() {
       float d = min(min(length(hub) - 0.46, seat - 0.04), bar(p, vec2(0.2, -0.16), vec2(0.92, 0.08), 0.08));
       if (d > 0.12) discard;
       bool rim = d > -0.06 || abs(length(hub) - 0.46) < 0.06 || length(hub) < 0.11;
-      colour = vec4(rim ? RIM : GOLD, 1.0);
+      colour = vec4(rim ? RIM : tint, 1.0);
       return;
     }
-    // Riding: an arrow pointing the way it heads, crisp-edged, a gold head with a dark rim, nodding ahead.
+    // Riding: a drop pointing the way it heads, crisp-edged with a dark rim, nodding ahead: its round back behind
+    // (centred at -0.25, 0.55 across) and its point ahead (at 0.84), cut where its sides meet the round. At a dozen
+    // pixels a drop reads the way it goes at any heading; an arrow's three near-equal corners do not.
     vec2 q = vec2(cos(heading) * p.x + sin(heading) * p.y, -sin(heading) * p.x + cos(heading) * p.y);
     q.x -= 0.14 * sin(beat * 6.2832);
-    float inside = max(abs(q.y) * 1.1 - (0.75 - q.x) * 0.62, max(-q.x - 0.55, q.x - 0.8));
-    if (inside <= 0.12) {
-      colour = vec4(inside > -0.06 ? RIM : GOLD, 1.0);
+    float back = length(q - vec2(-0.25, 0.0)) - 0.55;
+    float ahead = max((abs(q.y) - (0.84 - q.x) * 0.58445) * 0.86336, 0.02752 - q.x);
+    float inside = min(back, ahead);
+    // Its rim one screen pixel wide however large it is drawn, so it reads on fields and woods alike: the square's
+    // units to a pixel, asked before any branch a pixel takes on its own.
+    float onePixel = fwidth(p.x);
+    if (inside <= 0.0) {
+      colour = vec4(inside > -onePixel ? RIM : tint, 1.0);
       return;
     }
-    // The pulse: a gold ring with a dark edge, swelling from the arrow to the quad's edge and fading as it goes.
+    if (pulse < 0.5) discard;
+    // The pulse: a gold ring with a dark edge, swelling from the drop to the quad's edge and fading as it goes.
     float ring = abs(length(p) - mix(0.9, alpha - 0.12, beat));
     if (ring > 0.12) discard;
     float a = 1.0 - beat;
@@ -290,8 +319,10 @@ export function drawTrapOn(
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
   if (far) {
+    gl.uniform3f(c.at("tint"), 0.96, 0.73, 0.37);
+    gl.uniform1f(c.at("pulse"), 1);
     gl.uniform1f(c.at("heading"), seen.heading);
-    // Riding, the arrow, a ring swelling out from it and fading as it nods the way it goes; standing, the still mark.
+    // Riding, the drop, a ring swelling out from it and fading as it nods the way it goes; standing, the still mark.
     gl.uniform1f(c.at("beat"), seen.speed > 0.05 ? (now / BEAT) % 1 : -1);
     gl.uniform1f(c.at("alpha"), PULSE / MARK);
     const r = Math.round((PULSE / 2) * css);
@@ -340,4 +371,286 @@ export function drawTrap(p: Painter, corner: Pt, seen: Seen, now: number, driver
   // CSS pixels a tile on the screen, as the world's camera has it (`worldCamera`).
   const screen = (S.view.z / S.view.dpr) * TILE;
   inWorld(p, corner, (gl, cam, w, h) => drawTrapOn(gl, cam, w, h, seen, now, screen, driver));
+}
+
+/**
+ * Another member's mark far out, its square in CSS pixels (yours is `MARK`, pulsing): still and cream, its drop about 9
+ * across and 13 long at every far step.
+ */
+const OTHER_MARK = 16;
+/** The most other members' figures a card keeps; past it, the one drawn longest ago is made over for another. */
+const DRIVERS_KEPT = 32;
+
+/**
+ * A figure on the trap's bench as a card keeps it, made a face (a column of the atlas) at a time, outside the frame's
+ * drawing: whose look (null, the empty bench), its texture, how many of its faces are made, and the frame it was last
+ * drawn or waited for in.
+ */
+interface Figure {
+  body: Body | null;
+  readonly art: WebGLTexture;
+  faces: number;
+  used: number;
+}
+/** Whether a figure has every face made, and may be drawn. */
+const ready = (f: Figure | null | undefined): f is Figure => f !== null && f !== undefined && f.faces === FACES.length;
+
+/** What other members' traps need on a card: a program of their own, its quad and its inputs found once, and their figures. */
+interface Riding {
+  readonly program: WebGLProgram;
+  readonly quad: WebGLVertexArrayObject;
+  readonly loc: Readonly<
+    Record<
+      "art" | "size" | "mode" | "rect" | "cell" | "alpha" | "heading" | "beat" | "tint" | "pulse",
+      WebGLUniformLocation | null
+    >
+  >;
+  /** The empty bench, drawn for a rider till the plain figure is made. */
+  readonly bench: Figure;
+  /** The plain figure everybody waits in (`SKINS.plain`), drawn for a rider till their own is made. */
+  plain: Figure | null;
+  /** Each rider's own figure by whose it is: their look coming later is made again into the same texture. */
+  readonly drivers: Map<string, Figure>;
+  /** One face is drawn here at a time, then made into a figure's texture. */
+  readonly column: { readonly c: HTMLCanvasElement; readonly g: CanvasRenderingContext2D };
+  /** Frames drawn, for which figure was drawn longest ago. */
+  frame: number;
+}
+const ridingCards = new WeakMap<WebGL2RenderingContext, Riding>();
+
+/** A figure's texture, the atlas's size, none of its faces made yet. */
+function figureOn(gl: WebGL2RenderingContext, body: Body | null): Figure {
+  const art = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, art);
+  const [aw, ah] = [CELL_W * FACES.length, CELL_H * MOMENTS * SPOKES];
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, aw, ah, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  return { body, art, faces: 0, used: 0 };
+}
+
+/** The figure's next face drawn into the column, and made into its texture there. */
+function bakeFace(gl: WebGL2RenderingContext, c: Riding, f: Figure): void {
+  const { c: column, g } = c.column;
+  g.clearRect(0, 0, column.width, column.height);
+  faceInto(g, 0, f.faces, f.body);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, f.art);
+  // Colours with their alpha multiplied in, as the painter blends; the card's own setting put back after.
+  const premultiplied = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) === true;
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, f.faces * CELL_W, 0, gl.RGBA, gl.UNSIGNED_BYTE, column);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiplied);
+  f.faces++;
+}
+
+/** The rider's own figure for `body`, to be made: the one kept for them (started again if their look has come since), or the one drawn longest ago made over. */
+function figureFor(gl: WebGL2RenderingContext, c: Riding, id: string, body: Body): Figure {
+  const kept = c.drivers.get(id);
+  if (kept !== undefined && kept.body === body) return kept;
+  let f = kept;
+  if (f === undefined && c.drivers.size >= DRIVERS_KEPT) {
+    let oldest = "";
+    let at = Infinity;
+    for (const [whose, d] of c.drivers) {
+      if (d.used >= at) continue;
+      oldest = whose;
+      at = d.used;
+    }
+    f = c.drivers.get(oldest);
+    c.drivers.delete(oldest);
+  }
+  if (f === undefined) f = figureOn(gl, body);
+  f.body = body;
+  f.faces = 0;
+  f.used = c.frame;
+  c.drivers.set(id, f);
+  return f;
+}
+
+function ridingOn(gl: WebGL2RenderingContext): Riding {
+  const kept = ridingCards.get(gl);
+  if (kept !== undefined) return kept;
+  const program = gl.createProgram();
+  shader(gl, program, gl.VERTEX_SHADER, VS);
+  shader(gl, program, gl.FRAGMENT_SHADER, FS);
+  gl.linkProgram(program);
+  if (gl.getProgramParameter(program, gl.LINK_STATUS) !== true) throw new Error(gl.getProgramInfoLog(program) ?? "");
+  const quad = gl.createVertexArray();
+  gl.bindVertexArray(quad);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+  const corner = gl.getAttribLocation(program, "corner");
+  gl.enableVertexAttribArray(corner);
+  gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
+  gl.bindVertexArray(null);
+  const at = (name: string): WebGLUniformLocation | null => gl.getUniformLocation(program, name);
+  const loc = {
+    art: at("art"),
+    size: at("size"),
+    mode: at("mode"),
+    rect: at("rect"),
+    cell: at("cell"),
+    alpha: at("alpha"),
+    heading: at("heading"),
+    beat: at("beat"),
+    tint: at("tint"),
+    pulse: at("pulse"),
+  };
+  const column = makeCanvas(CELL_W, CELL_H * MOMENTS * SPOKES);
+  const made: Riding = {
+    program,
+    quad,
+    loc,
+    bench: figureOn(gl, null),
+    plain: null,
+    drivers: new Map(),
+    column,
+    frame: 0,
+  };
+  ridingCards.set(gl, made);
+  return made;
+}
+
+/**
+ * Other members on their rides, as a page keeps them each frame: where each is and whose, nearest first in `order`;
+ * `driverOf` their look (null while it is made), asked only of a rider drawn close in on the frame, and `plain` the
+ * look everybody waits in.
+ */
+export interface Riders {
+  readonly seen: readonly Seen[];
+  readonly ids: readonly string[];
+  driverOf(i: number): Body | null;
+  plain(): Body | null;
+  readonly order: Int32Array;
+  /** How many of `order` to draw. */
+  count: number;
+}
+
+/**
+ * Other members' traps, as `drawTrapOn` draws yours but making nothing in the drawing: close in each with its own
+ * figure on the bench once it is made, the plain figure till then, the bench empty before that; far out a small still
+ * cream drop the way it goes. After the drawing, figures are made ahead till `until` (ms, `performance.now`), a face at
+ * the least: the empty bench, then the plain figure, then the nearest rider drawn close in still waiting for theirs.
+ */
+export function drawRidersOn(
+  gl: WebGL2RenderingContext,
+  cam: Camera,
+  w: number,
+  h: number,
+  riders: Riders,
+  now: number,
+  screen: number,
+  until: number,
+): void {
+  if (riders.count === 0) return;
+  const c = ridingOn(gl);
+  c.frame++;
+  const { loc } = c;
+  const far = !artReads(screen);
+  const px = far ? 0 : Math.max(1, Math.round(cam.scale / TILE));
+  const css = cam.scale / screen;
+  const reach = far ? OTHER_MARK * css : CELL_W * px;
+  gl.viewport(0, 0, w, h);
+  gl.useProgram(c.program);
+  gl.bindVertexArray(c.quad);
+  gl.activeTexture(gl.TEXTURE0);
+  // A texture of its own bound even where none is read (the marker): left with the painter's, the card may refuse
+  // to draw at all, that texture being the one the frame is drawn into.
+  gl.bindTexture(gl.TEXTURE_2D, c.bench.art);
+  gl.uniform1i(loc.art, 0);
+  gl.uniform2f(loc.size, w, h);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  // The nearest rider drawn close in whose own figure is not made, and their look.
+  let want = -1;
+  let wanted: Body | null = null;
+  const aw = CELL_W * FACES.length;
+  const ah = CELL_H * MOMENTS * SPOKES;
+  for (let n = 0; n < riders.count; n++) {
+    const i = riders.order[n] ?? 0;
+    const seen = riders.seen[i];
+    if (seen === undefined) continue;
+    const sx = Math.round((seen.x - cam.x) * cam.scale + w / 2);
+    const sy = Math.round((seen.y - cam.y) * cam.scale + h / 2);
+    if (sx < -reach || sy < -reach || sx > w + reach || sy > h + reach) continue;
+    // Close in, their own figure on the bench, asked only now: made, else the plain one, else the empty bench.
+    let art: WebGLTexture | null = null;
+    if (!far) {
+      const body = riders.driverOf(i);
+      const own = c.drivers.get(riders.ids[i] ?? "");
+      if (own !== undefined && own.body === body && ready(own)) {
+        own.used = c.frame;
+        art = own.art;
+      } else {
+        if (want < 0 && body !== null) {
+          want = i;
+          wanted = body;
+        }
+        art = ready(c.plain) ? c.plain.art : ready(c.bench) ? c.bench.art : null;
+      }
+    }
+    // Far out, or close in before even the empty bench is made: the drop.
+    if (art === null) {
+      const r = Math.round((OTHER_MARK / 2) * css);
+      gl.uniform1i(loc.mode, 2);
+      gl.uniform3f(loc.tint, 1, 0.94, 0.8);
+      gl.uniform1f(loc.pulse, 0);
+      gl.uniform1f(loc.heading, seen.heading);
+      gl.uniform1f(loc.beat, seen.speed > 0.05 ? 0 : -1);
+      gl.uniform1f(loc.alpha, 1);
+      gl.uniform4f(loc.rect, sx - r, sy - r, 2 * r, 2 * r);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      continue;
+    }
+    gl.bindTexture(gl.TEXTURE_2D, art);
+    // Its face, or the two it crosses between (`blendOf`), and the moment of its legs and spokes (`stepOf`).
+    const f = (((seen.heading / (Math.PI / 8)) % FACES.length) + FACES.length) % FACES.length;
+    const fa = Math.floor(f) % FACES.length;
+    const fb = (fa + 1) % FACES.length;
+    const cross = FACES[fa]?.view !== FACES[fb]?.view;
+    const t = Math.min(1, Math.max(0, (f - Math.floor(f) - 0.3) / 0.4));
+    const near = faceOf(seen.heading);
+    const sideOn = (FACES[cross ? (t < 0.5 ? fa : fb) : near]?.view ?? "side") === "side";
+    gl.uniform1i(loc.mode, 1);
+    gl.uniform1f(loc.alpha, 1);
+    const shw = (sideOn ? 34 : 22) * px;
+    const shh = (sideOn ? 7 : 8) * px;
+    gl.uniform4f(loc.rect, sx - shw / 2, sy - shh / 2 - px, shw, shh);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    const rolled = seen.wheel * TILE;
+    const fast = (seen.speed * TILE) / ROLL > TURNS_A_SECOND;
+    const moment =
+      seen.speed > 0.05
+        ? 1 + ((fast ? Math.floor(now * TURNS_A_SECOND) : Math.floor(rolled / ROLL)) % 2)
+        : now % 3.1 < 0.45
+          ? IDLE
+          : 0;
+    const spun = (seen.speed * TILE) / SPOKE_ROLL > SPOKES_A_SECOND;
+    const turned = (spun ? Math.floor(now * SPOKES_A_SECOND) : Math.floor(rolled / SPOKE_ROLL)) % 2 === 1;
+    const row = moment + (turned ? MOMENTS : 0);
+    gl.uniform1i(loc.mode, 0);
+    gl.uniform4f(loc.rect, sx - SPOT_X * px, sy - SPOT_Y * px, CELL_W * px, CELL_H * px);
+    for (let k = 0; k < (cross && t > 0 && t < 1 ? 2 : 1); k++) {
+      const face = cross ? (t <= 0 ? fa : t >= 1 ? fb : k === 0 ? fa : fb) : near;
+      gl.uniform1f(loc.alpha, cross && t > 0 && t < 1 ? (k === 0 ? 1 - t : t) : 1);
+      gl.uniform4f(loc.cell, (face * CELL_W) / aw, (row * CELL_H) / ah, CELL_W / aw, CELL_H / ah);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+  }
+  // After the drawing, one figure made ahead, a face at a time while the frame's share lasts, a face at the least:
+  // the empty bench, then the plain figure, then the nearest rider close in still waiting; made, it is drawn next frame.
+  const plain = riders.plain();
+  if (c.plain === null && plain !== null) c.plain = figureOn(gl, plain);
+  const making = !ready(c.bench)
+    ? c.bench
+    : c.plain !== null && !ready(c.plain)
+      ? c.plain
+      : want >= 0 && wanted !== null
+        ? figureFor(gl, c, riders.ids[want] ?? "", wanted)
+        : null;
+  if (making === null) return;
+  do bakeFace(gl, c, making);
+  while (!ready(making) && performance.now() < until);
 }

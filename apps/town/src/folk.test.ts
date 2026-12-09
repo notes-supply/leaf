@@ -55,6 +55,7 @@ const MEMBERS_ONLY: Readonly<Record<string, string>> = {
   "apps/works/src/figure/drawn.ts": "a player's figure drawn on foot or sitting in a trap, a member or a guest",
   "apps/works/src/figure/skins.ts": "other players' own skins, kept while they are about",
   "apps/works/src/country/trap.ts": "the member driving their own trap on the country, sitting on its bench",
+  "apps/works/src/country/riders.ts": "other members riding the country's roads, each on their own trap's bench",
 };
 
 function usesSkin(text: string): boolean {

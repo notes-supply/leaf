@@ -15,6 +15,7 @@ import {
   PresenceBodyErrors,
   RequestBodyErrors,
   RerollBodyErrors,
+  RideBodyErrors,
   Session,
   SessionCookie,
   Unexpected,
@@ -378,6 +379,17 @@ export const PageErrorBodyErrorsLive = Layer.succeed(PageErrorBodyErrors)(
 /** A claim whose body is not `{ "site": <id> }` gets `invalid_site`. */
 export const ClaimBodyErrorsLive = Layer.succeed(ClaimBodyErrors)(
   payloadError(new Invalid({ code: "invalid_site", message: 'Send the site as { "site": <its id> }' })),
+);
+
+/** A ride whose body is not `{ "ride": { "from": {...}, "to": <node>, "ago": <seconds> } | null }` gets `invalid_ride`. */
+export const RideBodyErrorsLive = Layer.succeed(RideBodyErrors)(
+  payloadError(
+    new Invalid({
+      code: "invalid_ride",
+      message:
+        'Send a ride as { "ride": { "from": { "edge", "s", "dir", "speed", "heading" }, "to", "ago" } } or { "ride": null }',
+    }),
+  ),
 );
 
 /** A batch whose body is not `{ "commands": [...] }` gets `invalid_command`. */

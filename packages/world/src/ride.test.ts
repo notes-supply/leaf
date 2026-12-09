@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { CUT, edgesOf, go, PIVOT, type Ride, seconds, seen, stands, TURN } from "./ride.ts";
+import { CUT, edgesOf, go, PIVOT, type Ride, seconds, type Seen, seen, seenInto, stands, TURN } from "./ride.ts";
 import { along, edgeLength, PACE, type Piece, pieceLength, readWorld } from "./world.ts";
 
 const world = readWorld(readFileSync(join(import.meta.dir, "../data/world.json"), "utf8"));
@@ -140,4 +140,35 @@ describe("a ride", () => {
     }
     expect(bad.slice(0, 5)).toEqual([]);
   }, 60_000);
+});
+
+describe("a ride seen into a kept place", () => {
+  it("is where seen has it, at every moment, on rides from standing and from on the way", () => {
+    const nodes = world.towns.map((t) => t.node).concat(world.sites.slice(0, 12).map((s) => s.node));
+    const out: Seen = { x: 0, y: 0, heading: 0, speed: 0, wheel: 0, arrived: false };
+    let looked = 0;
+    for (const a of nodes)
+      for (const b of nodes.slice(0, 8)) {
+        if (a === b) continue;
+        const first = go(world, a, b, 100);
+        // And one turned mid-way, leaving from on its way at its pace.
+        const again = go(world, first, nodes[(a + b) % nodes.length] ?? a, 100 + seconds(world, first) / 2);
+        for (const ride of [first, again]) {
+          const long = seconds(world, ride);
+          for (let k = 0; k <= 40; k++) {
+            const now = ride.left + (long * k) / 40 + (k === 40 ? 5 : 0);
+            const want = seen(world, ride, now);
+            seenInto(world, ride, now, out);
+            expect(out.x).toBeCloseTo(want.x, 9);
+            expect(out.y).toBeCloseTo(want.y, 9);
+            expect(out.heading).toBeCloseTo(want.heading, 9);
+            expect(out.speed).toBeCloseTo(want.speed, 9);
+            expect(out.wheel).toBeCloseTo(want.wheel, 9);
+            expect(out.arrived).toBe(want.arrived);
+            looked++;
+          }
+        }
+      }
+    expect(looked).toBeGreaterThan(1000);
+  });
 });

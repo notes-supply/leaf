@@ -6,7 +6,8 @@ import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { member, worldOpen } from "@sequoia-leaf/kit/live.ts";
-import { ask, isRecord, outside } from "@sequoia-leaf/kit/net.ts";
+import { ask, isRecord, outside, put } from "@sequoia-leaf/kit/net.ts";
+import { aheadUntil } from "@sequoia-leaf/kit/pace.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
@@ -40,9 +41,12 @@ import {
 } from "./card.ts";
 import { countryUi, type Shown } from "./country.ts";
 import { drawOutlines, type Outline } from "./marks.ts";
+import { drawRiders, heardRides, ridersShown } from "./riders.ts";
 import { artReads, drawTrap } from "./trap.ts";
 
 const TRAP_KEY = "works.trap.v1";
+/** How often the page asks Leaf where the other members are riding, while it is in view (ms): never a frame. */
+const RIDES_EVERY = 3000;
 const NONE: Claims = { claims: [], mine: null, placed: false, settled: false };
 const clock = (): number => Date.now() / 1000;
 
@@ -60,6 +64,8 @@ const on: {
   /** The zoom step while the view follows a ride: a zoom of the member's own lets the trap go. */
   followZoom: number;
   rebound: () => void;
+  /** When this frame began (`performance.now`), for what is made ahead in it (`aheadUntil`). */
+  began: number;
 } = {
   world: null,
   claims: NONE,
@@ -71,6 +77,7 @@ const on: {
   second: -1,
   read: false,
   followZoom: 0,
+  began: 0,
   rebound: () => undefined,
 };
 
@@ -132,6 +139,16 @@ function keptTrap(w: World): Trap | null {
   return null;
 }
 const keepTrap = (): boolean => keepText(TRAP_KEY, JSON.stringify(on.trap));
+
+/**
+ * The member's ride told to Leaf, for other pages to draw (kept there in memory only), or that it is over (null): as
+ * where it leaves from, where to and how long ago it left, so no two devices' clocks need agree.
+ */
+function tellRide(ride: Ride | null): void {
+  const { edge = 0, s = 0, dir = 1, speed = 0, heading = 0 } = ride?.from ?? {};
+  const told = ride === null ? null : { from: { edge, s, dir, speed, heading }, to: ride.to, ago: clock() - ride.left };
+  void put("/v1/game/world/ride", { ride: told });
+}
 
 /**
  * The yard laid on the member's home site; with none, where the renderer put it. Close in the camera is the yard's own
@@ -273,6 +290,7 @@ export const countryDragged = (): void => {
 
 /** Each frame: the camera follows a riding trap on the map, the ride's end is kept, and the countdown said each second. */
 export function tickCountry(): void {
+  on.began = performance.now();
   const w = on.world;
   const view: View = mapShown() ? "map" : "yard";
   if (view !== on.view) stepped(view);
@@ -291,6 +309,7 @@ export function tickCountry(): void {
     on.trap = { at: ride.to };
     on.following = false;
     keepTrap();
+    tellRide(null);
   }
   if (left !== on.second) {
     on.second = left;
@@ -352,6 +371,8 @@ function over(p: Painter, corner: Pt): void {
 function top(p: Painter, corner: Pt): void {
   const w = on.world;
   if (w === null) return;
+  // Other members' traps first, yours over them.
+  drawRiders(p, corner, clock(), aheadUntil(on.began));
   const t = "at" in on.trap ? seen(w, go(w, on.trap.at, on.trap.at, 0), 0) : seen(w, on.trap.ride, clock());
   const me = member();
   drawTrap(p, corner, t, clock(), me === null ? null : SKINS.of(me.id, me.name));
@@ -419,6 +440,7 @@ export async function openWorldUi(w: World, rebound: () => void): Promise<void> 
     go: (node) => {
       on.trap = { ride: go(w, from(on.trap), node, clock()) };
       keepTrap();
+      tellRide(on.trap.ride);
       // The view eases to the trap at the nearest step where it is drawn as art (`artReads`), and follows it.
       on.following = false;
       toTrapArt(w);
@@ -437,12 +459,24 @@ export async function openWorldUi(w: World, rebound: () => void): Promise<void> 
     const at = { x: (x - cam.x) * cam.scale + innerWidth / 2, y: (y - cam.y) * cam.scale + innerHeight / 2 };
     return { ...at, scale: TILE * S.view.z };
   });
+  // For a review page: how many members' rides are kept, and how many the last frame drew.
+  Reflect.set(globalThis, "worksRiders", ridersShown);
   // With no yard yet, the stand-in is kept off the world: nothing of a yard is drawn till one is made.
   if (firstHome.on) Object.assign(place, { x: -2 * SIZE, y: -2 * SIZE });
   rebound();
   await refresh();
   const home = w.sites.find((s) => s.id === on.claims.mine);
   on.trap = keptTrap(w) ?? { at: home?.node ?? capital?.node ?? 0 };
+  // A ride kept from before goes on: told again, for pages opened since.
+  if ("ride" in on.trap) tellRide(on.trap.ride);
+  // Where the others ride, asked for every few seconds while the page is in view.
+  const riding = async (): Promise<void> => {
+    if (document.visibilityState !== "visible") return;
+    const answer = await ask("/v1/game/world/rides");
+    if (answer.status === 200) heardRides(w, answer.body, clock());
+  };
+  void riding();
+  life.every(RIDES_EVERY, () => void riding());
   if (firstHome.on) suggestFirst(w);
   draw();
 }

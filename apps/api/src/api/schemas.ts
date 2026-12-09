@@ -144,6 +144,41 @@ export const ClaimBody = Schema.Struct({ site: Schema.Int });
 /** The caller's site once a claim is done or given up (null for none). */
 export const MySite = Schema.Struct({ site: Schema.NullOr(Schema.Int) });
 
+/** Where a ride leaves from, as the world's rides have it: on a way (`edge`, `s` tiles along it, going `dir`), at `speed`, heading `heading`. */
+export const RideFrom = Schema.Struct({
+  edge: Schema.Number,
+  s: Schema.Number,
+  dir: Schema.Number,
+  speed: Schema.Number,
+  heading: Schema.Number,
+});
+
+/** A ride: where it leaves from, the node it goes to, and how long ago it left (seconds, never a time of day). */
+export const RideWire = Schema.Struct({ from: RideFrom, to: Schema.Number, ago: Schema.Number });
+
+/** The caller's ride now, or none (null): arrived or stopped. */
+export const RideBody = Schema.Struct({ ride: Schema.NullOr(RideWire) });
+
+/** Whether Leaf now keeps a ride of the caller's. */
+export const RideKept = Schema.Struct({ kept: Schema.Boolean });
+
+/**
+ * Every ride Leaf keeps but the caller's, of members present and not yet over: whose, their name, its number (up with
+ * each ride a member sends: a page knows a new ride by it alone), and the ride.
+ */
+export const RidesShown = Schema.Struct({
+  rides: Schema.Array(
+    Schema.Struct({
+      player: Schema.String,
+      name: Schema.String,
+      n: Schema.Int,
+      from: RideFrom,
+      to: Schema.Number,
+      ago: Schema.Number,
+    }),
+  ),
+});
+
 export const LeafRoleSwitch = Schema.Literals(["on", "off"]);
 
 export const GameMe = Schema.Struct({

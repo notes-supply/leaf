@@ -365,6 +365,65 @@ export function seen(w: World, ride: Ride, now: number): Seen {
   return { x: at.x, y: at.y, heading: m.heading, speed: m.left === 0 ? 0 : m.speed, wheel: m.s, arrived: m.left === 0 };
 }
 
+/** The last place in a rising list at or before `x` (the first at least), making nothing. */
+function lastAt(xs: readonly number[], x: number): number {
+  let k = xs.length - 1;
+  while (k > 0 && (xs[k] ?? 0) > x) k--;
+  return Math.max(0, k);
+}
+
+/**
+ * The trap on a ride at second `now`, as `seen`, written into `out` and making nothing new: for a page drawing many
+ * members' traps each frame. The ride's plan is made once and kept with it.
+ */
+export function seenInto(w: World, ride: Ride, now: number, out: Seen): Seen {
+  const p = planOf(w, ride);
+  const last = p.steps[p.steps.length - 1];
+  const end = (p.times[p.times.length - 1] ?? 0) + (last?.dur ?? 0);
+  const t = end - (now - ride.left) < 1e-9 ? end : Math.max(0, now - ride.left);
+  const n = lastAt(p.times, t);
+  const step = p.steps[n];
+  const dt = Math.min(t - (p.times[n] ?? 0), step?.dur ?? 0);
+  const turn = step !== undefined && "dh" in step ? step : null;
+  const move = step !== undefined && "d" in step ? step : null;
+  const s = turn?.s0 ?? (move === null ? 0 : move.s0 + Math.min(move.d, move.v0 * dt + 0.5 * move.a * dt * dt));
+  const k = move === null ? lastAt(p.at, s) : Math.max(lastAt(p.at, move.s0), lastAt(p.at, s - 1e-9));
+  const bit = p.bits[k];
+  const left = end - t;
+  // Where the bit has it, `u` along it (held to its ends, as `point`), and the way it heads there.
+  let x = NaN;
+  let y = NaN;
+  let onWay = ride.from.heading;
+  if (bit !== undefined) {
+    const u = Math.max(0, Math.min(s - (p.at[k] ?? 0), bit.len, pieceLength(bit.p)));
+    if ("line" in bit.p) {
+      const l = bit.p.line;
+      const len = Math.hypot(l[2] - l[0], l[3] - l[1]) || 1;
+      x = l[0] + ((l[2] - l[0]) * u) / len;
+      y = l[1] + ((l[3] - l[1]) * u) / len;
+      onWay = Math.atan2(l[3] - l[1], l[2] - l[0]);
+    } else {
+      const c = bit.p.arc;
+      const turned = Math.sign(c[4] - c[3]);
+      const a = c[3] + (turned * u) / c[2];
+      x = c[0] + c[2] * Math.cos(a);
+      y = c[1] + c[2] * Math.sin(a);
+      onWay = a + (turned * Math.PI) / 2;
+    }
+  }
+  if (left === 0 || bit === undefined) {
+    x = w.nodes[ride.to]?.x ?? NaN;
+    y = w.nodes[ride.to]?.y ?? NaN;
+  }
+  out.x = x;
+  out.y = y;
+  out.heading = wrap(turn === null ? onWay : turn.h0 + (turn.dh * dt) / (turn.dur || 1));
+  out.speed = left === 0 || move === null ? 0 : move.v0 + move.a * dt;
+  out.wheel = s;
+  out.arrived = left === 0;
+  return out;
+}
+
 /** Where a ride has its trap at second `now`, to leave from again: on its way, at its pace. */
 export function leaveAt(w: World, ride: Ride, now: number): From {
   const { bit, p, k, u, speed, heading } = moment(w, ride, now);
