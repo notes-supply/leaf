@@ -60,7 +60,7 @@ import { paintInDaylight } from "./plan.ts";
 import { stepClearing } from "./plots.ts";
 import { drawYard, wipe } from "./scene.ts";
 import { murmur, yardSfx } from "./sound.ts";
-import { lap, spent } from "./spent.ts";
+import { gapParts, lap, spent } from "./spent.ts";
 import { builds, S } from "./state.ts";
 import { aTurn } from "./steps.ts";
 import { NO_LESSONS, type Nudge, stepLessons } from "./teach.ts";
@@ -308,21 +308,32 @@ function paceDrawing(frame: (now: number, dt: number) => void): void {
   const sc = scope();
   // Lowered only when the card is what frames waited on (`frame-report.ts`).
   onFrameShortfall(sc, lowerResolution, () => stage.on?.p.behind ?? null);
-  // The first two seconds of frames, for the floor's report (`tellFloor`).
-  const first = { at: -1, last: 0, longest: 0, rested: false };
+  // The first two seconds of frames, for the floor's report (`tellFloor`): the longest gap between two
+  // frames' beginnings, and what it went on, the parts (`lap`) of the frame that began it.
+  const first = { at: -1, last: 0, longest: 0, parts: "", rested: false };
+  const counting = { was: spent.on, rows: [] as NonNullable<typeof spent.frames> };
+  spent.on = true;
+  spent.frames ??= counting.rows;
   const loop = paced(sc, (now, dt, resting) => {
     if (stage.on && stage.on.p.scale > 1) stage.on.p.recover();
     restPicture(resting);
+    const row = counting.rows.at(-1);
+    if (first.at >= 0 && first.at !== Infinity && now - first.last > first.longest) {
+      first.longest = now - first.last;
+      first.parts = row ? gapParts(first.longest, row.at - first.last, row.parts) : "";
+    }
+    counting.rows.length = 0;
     frame(now, dt);
     opening.firstFrame ??= performance.now();
     if (first.at === Infinity) return;
     if (first.at < 0) first.at = now;
-    else first.longest = Math.max(first.longest, now - first.last);
     first.last = now;
     first.rested ||= resting;
     if (now - first.at < 2000 || !stage.on) return;
-    tellFloor(stage.on.p, first.longest, first.rested);
+    tellFloor(stage.on.p, first.longest, first.parts, first.rested);
     first.at = Infinity;
+    if (spent.frames === counting.rows) spent.frames = null;
+    if (!counting.was) [spent.on, spent.ms] = [false, {}];
   });
   loop.wake();
 }

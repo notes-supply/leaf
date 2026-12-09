@@ -13,6 +13,7 @@ import type { Ground } from "./art/ground.ts";
 import type { Box, Cleared } from "./ground-source.ts";
 import type { Sign } from "./layout.ts";
 import { shapes } from "./shapes.ts";
+import { lap } from "./spent.ts";
 import { YardFloor } from "./view/yard-ground.ts";
 
 /** How fast a plot's undergrowth comes down, in art pixels a second from where it began (`S.clearing`), and at the least how far it goes. */
@@ -258,11 +259,14 @@ export class ShaderGround implements GroundOnCard {
     if (!this.#onCard) {
       for (const line of this.#lines.keys()) this.#forget(line);
       this.#made.layFloor(view, hands);
+      lap("cpu floor");
       this.#src.drawThings(this.#p, view, hands.cleared);
+      lap("cpu things");
       return;
     }
     this.#made.drop();
     if (made > 0) this.#p.custom((gl) => this.#floor.baked(gl, made, performance.now() - t0));
+    if (made > 0) lap("card floor");
     this.#draw(view, hands);
   }
 
@@ -392,13 +396,13 @@ export function floorOn(p: Painter): YardFloor {
  * Once a page open, two seconds after its first frame, through the page's reports: how the floor came
  * to the card, for tuning from members' own cards (Direct3D on Windows among them, which cannot be
  * measured here): how long its shader took to be ready, and how long the card took to make the first
- * view's parts. The renderer's family only, nothing that tells one member's card from another's. A
+ * view's parts, and what the longest frame went on (`gapParts`). The renderer's family only, nothing that tells one member's card from another's. A
  * floor first made after that is said on a line of its own when it is.
  */
-export function tellFloor(p: Painter, longest: number, rested: boolean): void {
+export function tellFloor(p: Painter, longest: number, parts: string, rested: boolean): void {
   const floor = floors.get(p);
   if (!floor || !p.webgl) return;
-  const frame = `longest frame in the first 2 s ${Math.round(longest)} ms${rested ? " (the page rested)" : ""}`;
+  const frame = `longest frame in the first 2 s ${Math.round(longest)} ms${parts ? ` (${parts})` : ""}${rested ? " (the page rested)" : ""}`;
   const card = `Works floor: ${family(p.renderer)}; parallel compile ${floor.parallel ? "yes" : "no"}`;
   const now = (): string => {
     if (floor.onCpu !== null) return `kept on the CPU floor: ${floor.onCpu}`;

@@ -23,3 +23,19 @@ export function lap(part?: string): void {
   } else spent.frames?.push({ at: now, parts: {} });
   spent.at = now;
 }
+
+/**
+ * What a gap of `gap` ms between two frames' beginnings went on, for a page report: the first frame's
+ * parts, its work begun `before` ms into the gap, and what came after its work. The four largest of
+ * 20 ms or more, as "floor 412, after 80".
+ */
+export function gapParts(gap: number, before: number, parts: Record<string, number>): string {
+  const all: [string, number][] = [["before", before], ...Object.entries(parts)];
+  all.push(["after", all.reduce((rest, [, ms]) => rest - ms, gap)]);
+  return all
+    .filter(([, ms]) => ms >= 20)
+    .toSorted((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([part, ms]) => `${part} ${Math.round(ms)}`)
+    .join(", ");
+}
