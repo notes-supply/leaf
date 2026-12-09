@@ -42,7 +42,10 @@ const NEAR_LAST = 3;
  */
 export interface FirstRing {
   readonly redwoods: readonly { readonly plots: readonly number[]; readonly least: number }[];
-  /** `side`: 1 on the tiles a belt reaches from the yard plot without crossing the stream, where the bed may lie. */
+  /**
+   * `side`: 1 on the tiles a belt reaches from the yard plot without crossing the stream: at least `sided` tiles lie
+   * there, laid first, and the rest anywhere on the plots.
+   */
   readonly beds: readonly {
     readonly d: DepositName;
     /** The plots it lies on, as much as the first has room for, the rest on the next. */
@@ -50,6 +53,7 @@ export interface FirstRing {
     readonly tiles: number;
     readonly far: number;
     readonly side: Uint8Array;
+    readonly sided: number;
   }[];
 }
 
@@ -443,14 +447,24 @@ export function layDeposits(
     for (const r of first.redwoods)
       if (laying.moreRedwoods(r.plots, r.least, salt) < r.least)
         throw new Refusal(`The first ring has room for fewer than ${r.least} redwoods.`);
-    first.beds.forEach((b, k) => {
-      const within = (i: number): boolean =>
-        b.side[i] === 1 && ((i % g.w) - depot[0]) ** 2 + (Math.floor(i / g.w) - depot[1]) ** 2 <= b.far;
+    // Each bed's tiles on the yard's side first, then the rest of each anywhere within its reach.
+    const near =
+      (b: FirstRing["beds"][number]) =>
+      (i: number): boolean =>
+        ((i % g.w) - depot[0]) ** 2 + (Math.floor(i / g.w) - depot[1]) ** 2 <= b.far;
+    const lay = (b: FirstRing["beds"][number], k: number, tiles: number, only: (i: number) => boolean): number => {
       let laid = 0;
       for (const p of b.plots) {
-        if (laid < b.tiles) laid += laying.layIn(p, b.d, b.tiles - laid, true, suit, salt + k, within);
-        if (laid < b.tiles) laid += laying.fill(p, b.d, b.tiles - laid, within);
+        if (laid < tiles) laid += laying.layIn(p, b.d, tiles - laid, true, suit, salt + k, only);
+        if (laid < tiles) laid += laying.fill(p, b.d, tiles - laid, only);
       }
+      return laid;
+    };
+    const sided = first.beds.map((b, k) => lay(b, k, b.sided, (i) => b.side[i] === 1 && near(b)(i)));
+    first.beds.forEach((b, k) => {
+      const laid = (sided[k] ?? 0) + lay(b, k + 7, b.tiles - (sided[k] ?? 0), near(b));
+      if ((sided[k] ?? 0) < b.sided)
+        throw new Refusal(`The first ring has room for ${sided[k] ?? 0} tiles of ${b.d} by the yard.`);
       if (laid < b.tiles) throw new Refusal(`The first ring has room for ${laid} tiles of ${b.d}, not ${b.tiles}.`);
     });
   }

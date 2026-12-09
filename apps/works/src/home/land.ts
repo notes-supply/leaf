@@ -30,6 +30,7 @@ import {
   type Yard,
 } from "@sequoia-leaf/factory";
 import { BARK, CREAM, GOLD, GREEN, INK, PAPER, WATER } from "@sequoia-leaf/kit/palette.ts";
+import { report } from "@sequoia-leaf/kit/report.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import type { Parcel, Region } from "@sequoia-leaf/land";
@@ -153,10 +154,28 @@ export function landFor(
   return land === null ? null : { site: p.n, text, land, ms: now() - began };
 }
 
+/** `landFor`, and a fault in the making reported and shown as a land that cannot be had, so the chooser never waits on it. */
+function madeFor(region: Region, p: Parcel, yard: Yard | null): SiteLand | null {
+  try {
+    return landFor(region, p, yard);
+  } catch (e) {
+    report("error", `home: site ${p.n}'s land could not be made: ${String(e)}`);
+    return null;
+  }
+}
+
 /** The yard set on a site's land as Leaf sets it (a new yard there for a player with none); null where it cannot be, which Leaf would refuse too. */
 export function placedOn(made: SiteLand, yard: Yard | null): Preview | null {
   const { land } = made;
-  const placed = yard === null ? { yard: create({ land, seed: 0 }) } : placeOn(yard, land);
+  // Each cart route keeps its length, as Leaf keeps it (`keptLengths` in apps/api/src/world/land.ts).
+  const placed =
+    yard === null
+      ? { yard: create({ land, seed: 0 }) }
+      : placeOn(
+          yard,
+          land,
+          yard.routes.map((r) => r.length),
+        );
   if ("refused" in placed) return null;
   return {
     ...made,
@@ -266,7 +285,7 @@ export class Previews {
     life.after(40, () => {
       this.#making.delete(key);
       const yard = this.#yard();
-      const land = landFor(region, site, yard);
+      const land = madeFor(region, site, yard);
       this.#lands.set(key, land);
       // Its record's id, worked out at once: a take is checked against it as Leaf answers, before the page opens again.
       if (land !== null)

@@ -26,7 +26,7 @@ import { readGrey } from "@sequoia-leaf/world/png";
 
 import { FIRST_BEDS, FIRST_REDWOODS, GROWN_YARD, grownYard, STREAM_STEP, YARD_BEDS } from "./first.ts";
 import { type DepositName, homeRule } from "./rule.ts";
-import { landOr, landParts, yardRule } from "./site.ts";
+import { holds, landOr, landParts, yardRule } from "./site.ts";
 import { stampOn } from "./stamp.ts";
 import { type WorldGround, worldSiteGround } from "./world.ts";
 
@@ -112,6 +112,9 @@ describe("a site's land made from the world's files", () => {
     // A yard that holds its yard plot alone is placed there; a new yard asks the homestead's room, which it has not.
     onItsOutline(landParts(gN, homeRule([YARD_PLOT])), gN.inside);
     expect(landOr(gN, homeRule([]))).toEqual({ refused: "This site has no room for a new yard's first land." });
+    // `holds` follows the yard's shape: the guild's 16 by 12 fits, the grown oval's homestead does not.
+    expect(holds(gN, homeRule([YARD_PLOT]))).toBe(true);
+    expect(holds(gN, homeRule([YARD_PLOT], true))).toBe(false);
     expect(stampOn(worldSiteGround(flat, site(100, 100, 20, 200), 0), [])).toBeNull();
   });
 
@@ -137,6 +140,9 @@ describe("a site's land made from the world's files", () => {
       expect(ours.filter((i) => far(i) >= b.near && far(i) <= b.far).length).toBeGreaterThanOrEqual(b.tiles);
     }
     const first = (i: number): boolean => parts.plots[parts.plot[i] ?? NONE]?.ring === 1;
+    // The first ring costs what the guild's does, whatever a plot's size.
+    const guildPrices = LAND.plots.filter((p) => p.ring === 1).map((p) => p.price);
+    for (const p of parts.plots.filter((q) => q.ring === 1)) expect(guildPrices).toContain(p.price);
     // Sand, clay and resin on plots opening by step 2, every tile of them as near the depot as the guild's furthest.
     const early = (i: number): boolean => first(i) && (parts.plots[parts.plot[i] ?? NONE]?.step ?? 9) <= 2;
     for (const b of FIRST_BEDS)

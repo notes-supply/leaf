@@ -37,7 +37,7 @@ import {
   STREAM_BANKS,
   STREAM_NEAR,
 } from "./first.ts";
-import { outlineOf, SEED, type SiteGround, siteGround, treesAround } from "./ground.ts";
+import { SEED, type SiteGround, siteGround, treesAround } from "./ground.ts";
 import { besideOf, type Grown, growPlots } from "./grow.ts";
 import { type Facts, Namer } from "./names.ts";
 import { pricesOf } from "./rings.ts";
@@ -106,9 +106,14 @@ export const siteLandOr = (region: Region, site: Parcel, rule: SiteRule): LandPa
 export const yardRule = (y: Yard | null): SiteRule =>
   y === null || asMade(y) ? homeRule() : homeRule(reachedPlots(y), grownYard(y.land));
 
-/** Whether a site holds a yard that has reached these plots (`stamp.ts`), or a new yard (none, `first.ts`): where it does not, it is not offered. */
-export const holds = (region: Region, site: Parcel, reached: readonly string[]): boolean =>
-  stampOn(outlineOf(region, site), reached.length === 0 ? HOMESTEAD : reached) !== null;
+/**
+ * Whether a site's outline holds a yard under its rule (`yardRule`): the guild plots it has reached (`stamp.ts`), or for
+ * a yard on the grown yard plot, new or moving, the homestead's room (`first.ts`). Where it does not, the site is not
+ * offered to it. Leaf's take asks it first (`apps/api/src/world/land.ts`); a site that holds the yard may still refuse
+ * its land (`landOr`).
+ */
+export const holds = (g: Pick<SiteGround, "w" | "h" | "inside" | "gate">, rule: SiteRule): boolean =>
+  rule.stamp === null || stampOn(g, rule.stamp.grown ? HOMESTEAD : rule.stamp.reached) !== null;
 
 /** The parts of a land made from a site's ground under a rule. */
 export function landParts(g: SiteGround, rule: SiteRule): LandParts {
@@ -155,11 +160,7 @@ function grownParts(g: SiteGround, rule: SiteRule): LandParts {
   const grown = grownWithin(fieldOf(g, on, free), rule, salt, 1);
   const ringAt = ringBoxOf(box);
   const rings = ringsOf(grown.of, grown.count, on.plot, g, 0, ringAt);
-  const middles = middlesOf(grown.of, grown.count, g.w).map((m) => ({
-    tiles: m.n,
-    far: (m.x - depot[0]) ** 2 + (m.y - depot[1]) ** 2,
-  }));
-  const steps = pricesOf(middles.map((m, p) => ({ ...m, ring: rings[p] ?? 0, holds: new Set() }))).map((c) => c.step);
+  const middles = middlesOf(grown.of, grown.count, g.w);
   const touch = Array.from({ length: grown.count }, () => new Set<number>());
   const byYard = new Set<number>();
   const near = new Int32Array(4);
@@ -173,8 +174,7 @@ function grownParts(g: SiteGround, rule: SiteRule): LandParts {
   });
   const nears = middles.map((m, p) => ({
     ring: rings[p] ?? 0,
-    step: steps[p] ?? 9,
-    far: m.far,
+    far: (m.x - depot[0]) ** 2 + (m.y - depot[1]) ** 2,
     byYard: byYard.has(p),
     touch: touch[p] ?? new Set<number>(),
   }));
@@ -188,19 +188,23 @@ function grownParts(g: SiteGround, rule: SiteRule): LandParts {
       streamThrough(on, g, banked, depot, STREAM_NEAR, salt) > 0 &&
       poolsFor(on, g, banked, STREAM_BANKS, salt) >= STREAM_BANKS
     ) {
-      const { stream, resin, redwoods } = pick;
+      const { stream, resin, redwoods, order } = pick;
       // Sand reached through the stream's plot alone, as the goals that need it open that one plot.
       const [alone, both] = [yardSide(g, on, grown.of, [stream]), yardSide(g, on, grown.of, [stream, resin])];
-      // Sand with the stream as on the guild land; clay there, or by it where there is no more room; resin by it.
-      const beds = FIRST_BEDS.map(({ d, tiles, far }) => ({
+      // Sand and clay with the stream as on the guild land, or by it where there is no more room; resin by it; the
+      // step-1 plot what the guild's holds.
+      const opener = order[0] ?? stream;
+      const openerSide = yardSide(g, on, grown.of, [opener]);
+      const beds = FIRST_BEDS.map(({ d, role, tiles, far, sided }) => ({
         d,
         tiles,
         far,
-        side: d === "sand" ? alone : both,
-        plots: d === "sand" ? [stream] : d === "clay" ? [stream, resin] : [resin, stream],
+        sided,
+        side: role === "opener" ? openerSide : d === "sand" ? alone : both,
+        plots: role === "opener" ? [opener] : role === "resin" ? [resin, stream] : [stream, resin],
       }));
       const first = { plots: [YARD_PARTS], depot };
-      return naturalOn(g, on, { ...grown, last: 0, rings }, first, rule, salt, ringAt, { redwoods, beds });
+      return naturalOn(g, on, { ...grown, last: 0, rings, order }, first, rule, salt, ringAt, { redwoods, beds });
     }
     on.water.set(water);
     on.ford.set(ford);
@@ -264,7 +268,14 @@ const fieldOf = (g: SiteGround, on: Laying, free: Uint8Array) => ({
 function naturalOn(
   g: SiteGround,
   on: Laying,
-  grown: { readonly of: Int32Array; readonly count: number; readonly last: number; readonly rings?: number[] },
+  grown: {
+    readonly of: Int32Array;
+    readonly count: number;
+    readonly last: number;
+    readonly rings?: number[];
+    /** Plots priced first in their ring, in this order (a new yard's first ring, `firstRingOn`); the rest by distance. */
+    readonly order?: readonly number[];
+  },
   first: { readonly plots: readonly PlotParts[]; readonly depot: readonly [number, number] },
   rule: SiteRule,
   salt: number,
@@ -272,12 +283,18 @@ function naturalOn(
   firstRing: FirstRing | null = null,
 ): LandParts {
   if (first.plots.length + grown.count > rule.plots.most)
-    throw new Error(`A land of ${first.plots.length + grown.count} plots.`);
+    throw new Refusal(`This site's land would have ${first.plots.length + grown.count} plots, too many.`);
   const rings = grown.rings ?? ringsOf(grown.of, grown.count, on.plot, g, grown.last, ringAt);
   const laid = layDeposits(g, { of: grown.of, rings }, on, rule, salt, first.depot, firstRing);
   const facts = factsOf(g, grown.of, laid, on.water, first.depot, rule.plots.about);
+  const ranked = new Map(grown.order?.map((p, k) => [p, k - (grown.order?.length ?? 0)]));
   const priced = pricesOf(
-    facts.map((f, p) => ({ ring: rings[p] ?? 0, tiles: f.tiles, far: f.dx ** 2 + f.dy ** 2, holds: holding(f.laid) })),
+    facts.map((f, p) => ({
+      ring: rings[p] ?? 0,
+      tiles: f.tiles,
+      far: ranked.get(p) ?? f.dx ** 2 + f.dy ** 2,
+      holds: holding(f.laid),
+    })),
     rule.clearing,
   );
   const order = facts

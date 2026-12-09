@@ -12,7 +12,7 @@ import { hashU } from "@sequoia-leaf/core/plane.ts";
 import { LAND, PLOT_ID, type PlotParts } from "@sequoia-leaf/factory";
 
 import type { Laid } from "./deposits.ts";
-import type { DepositName } from "./rule.ts";
+import { type DepositName, Refusal } from "./rule.ts";
 
 /** What a plot is for, as its name says. */
 type Character = DepositName | "wood" | "bank" | "open";
@@ -126,7 +126,8 @@ export class Namer {
   /** A plot's name, id and line of why. */
   name(f: Facts, salt: number): Pick<PlotParts, "id" | "name" | "why"> {
     const name = namesFor(f, salt).find((n) => !this.#taken.has(n.toLowerCase()) && !this.#taken.has(idOf(n)));
-    if (name === undefined || !PLOT_ID.test(idOf(name))) throw new Error("No name is left for a plot.");
+    if (name === undefined || !PLOT_ID.test(idOf(name)))
+      throw new Refusal("This site's land has more plots than names.");
     this.#taken.add(name.toLowerCase()).add(idOf(name));
     return { id: idOf(name), name, why: whyOf(f, salt) };
   }

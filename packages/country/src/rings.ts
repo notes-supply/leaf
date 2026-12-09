@@ -6,13 +6,13 @@
  * ring has more; a ring past the guild land's last takes its last ring's dearest. Those are for 192
  * tiles, a guild plot's, and a natural plot's go by its tiles: its price and each good its clearing
  * asks for are so many times as many as its tiles are 192, rounded (`roundly`), never under the guild
- * plot's own. A plot takes the step its ring opens at on the guild land. No plot's clearing asks for a
+ * plot's own; the first ring's cost what the guild's do whatever their size. A plot takes the step its ring opens at on the guild land. No plot's clearing asks for a
  * good made of the salvage or star crystal that lies in it (the scarce things it is bought for): such a
  * plot takes the clearing of the ring's plot nearest in price whose goods are not.
  */
 import { type Item, item, itemNamed, LAND, MIXES_N, PLOTS, RECIPE, RISE, type Wants } from "@sequoia-leaf/factory";
 
-import { type DepositName, DEPOSITS, noDeposits } from "./rule.ts";
+import { type DepositName, DEPOSITS, noDeposits, Refusal } from "./rule.ts";
 
 /** A guild plot's price, step and clearing. */
 export interface Priced {
@@ -103,10 +103,12 @@ export function pricesOf(plots: readonly ToPrice[], clearing = 1): Priced[] {
       const [own, plot] = [table[at], plots[n]];
       if (own === undefined || plot === undefined) throw new Error(`The guild land has no plot of ring ${ring}.`);
       const asks = clearingFor(table, at, plot.holds);
+      // The first ring costs what the guild's does whatever its size, so a new yard's first hour is never dearer.
+      const area = (v: number): number => (ring <= 1 ? v : byArea(v, plot.tiles));
       const scaled = Object.fromEntries(
-        Object.entries(asks).map(([good, count]) => [good, timesOf(byArea(count ?? 0, plot.tiles), clearing)]),
+        Object.entries(asks).map(([good, count]) => [good, timesOf(area(count ?? 0), clearing)]),
       );
-      out[n] = { price: byArea(own.price, plot.tiles), step: own.step, clearing: scaled };
+      out[n] = { price: area(own.price), step: own.step, clearing: scaled };
     });
   }
   return out;
@@ -127,7 +129,7 @@ export function clearingFor(table: readonly Priced[], at: number, holds: Readonl
     const [a, b] = [Math.abs(p.price - price), nearest === null ? Infinity : Math.abs(nearest.price - price)];
     if (a < b || (a === b && p.price < (nearest?.price ?? Infinity))) nearest = p;
   }
-  if (nearest === null) throw new Error("Every clearing of the ring asks for what the plot holds.");
+  if (nearest === null) throw new Refusal("This site's land has a plot no clearing can be asked for.");
   return nearest.clearing;
 }
 

@@ -2,10 +2,11 @@
 // A new yard's first land (`first.ts`) on every home site of today's world (its sites.png outlines where it has them,
 // else each site's box, as the output says), against the guild homestead. For each goal of tiers 0 to 3 (lessons,
 // projects, commissions, and the research a goal needs): the fewest plots a yard opens, by the steps open when it is
-// asked, joined to the yard plot, that hold what the goal is made from on the yard's side of the stream (no tunnels:
-// the culvert that opens them is a project a player may skip), a redwood to clear smog from tier 1, and from tier 2,
-// where waterwheels come, as many banks a waterwheel may stand on as the guild's plots opening by step 2 have. A site
-// fails a goal where it needs more plots than the guild land, or cannot hold one the guild can; goals the guild cannot
+// asked, joined to the yard plot, and the fewest Coins they cost (the first ring never rises), that hold what the goal is
+// made from on the yard's side of the stream, as many tiles of each as the guild's cheapest way has (no tunnels: the
+// culvert that opens them is a project a player may skip), a redwood to clear smog from tier 1, and from tier 2, where
+// waterwheels come, as many banks a waterwheel may stand on as the guild's plots opening by step 2 have. A site
+// fails a goal where it needs more plots or more Coins than the guild land, or cannot meet one the guild can; goals the guild cannot
 // meet are listed. Also: the yard plot holds the guild yard's things, the first ring its redwoods, and its sand, clay
 // and resin lie on plots opening by step 2, no further from the depot than the guild's furthest of each. Sites the land
 // maker refuses are counted; 5% of home sites or more fails. Exits 1 on any failure.
@@ -87,15 +88,16 @@ function readLand(land: F.Land) {
     if (land.water[i] === 0 && !tree && F.besideWater(land, i)) banks[p] = (banks[p] ?? 0) + 1;
   }
   const yard = land.plots.findIndex((p) => p.id === F.YARD_PLOT);
-  return { land, tiles, redwood, banks, yard, reach: new Map<string, Set<Thing>>() };
+  return { land, tiles, redwood, banks, yard, reach: new Map<string, Map<Thing, number>>() };
 }
 type Read = ReturnType<typeof readLand>;
 
 /**
- * The things lying on the yard's side of the stream within these plots: reached from the yard plot over dry tiles of
- * them, as a belt is laid. No tunnel is counted: tiers 0 to 3 can be played without the one project that opens them.
+ * How many tiles of each thing lie on the yard's side of the stream within these plots: reached from the yard plot over
+ * dry tiles of them, as a belt is laid. No tunnel is counted: tiers 0 to 3 can be played without the one project that
+ * opens them.
  */
-function reachedFrom(l: Read, held: readonly number[]): Set<Thing> {
+function reachedFrom(l: Read, held: readonly number[]): Map<Thing, number> {
   const key = held.join(",");
   const kept = l.reach.get(key);
   if (kept !== undefined) return kept;
@@ -104,11 +106,11 @@ function reachedFrom(l: Read, held: readonly number[]): Set<Thing> {
   for (const p of held) for (const i of l.tiles[p] ?? []) if (land.water[i] === 0) on[i] = 1;
   const todo = (l.tiles[l.yard] ?? []).filter((i) => on[i] === 1);
   for (const i of todo) on[i] = 2;
-  const found = new Set<Thing>();
+  const found = new Map<Thing, number>();
   for (let k = 0; k < todo.length; k++) {
     const i = todo[k] ?? 0;
     const d = THING_OF.get(land.deposit[i] ?? F.NONE);
-    if (d !== undefined) found.add(d);
+    if (d !== undefined) found.set(d, (found.get(d) ?? 0) + 1);
     for (const j of [i - 1, i + 1, i - land.w, i + land.w])
       if (on[j] === 1 && Math.abs((j % land.w) - (i % land.w)) <= 1) {
         on[j] = 2;
@@ -119,16 +121,30 @@ function reachedFrom(l: Read, held: readonly number[]): Set<Thing> {
   return found;
 }
 
+/** A way to meet a goal: the plots opened past the yard plot, their Coins (the first ring never rises), and the tiles of each thing on the yard's side. */
+interface Way {
+  readonly plots: number;
+  readonly coins: number;
+  readonly lying: ReadonlyMap<Thing, number>;
+}
+
 /**
- * The fewest plots past the yard plot, of steps 1 to `open`, joined to it, that together hold every thing a goal needs:
- * its things on the yard's side of the stream, a redwood, and at least `banks` banks; null where none do.
+ * The ways to meet a goal with plots past the yard plot of steps 1 to `open`, joined to it: its things on the yard's
+ * side of the stream (at least `amounts` tiles of each, else one), a redwood, and at least `banks` banks. Gives the
+ * cheapest in Coins (of those alike, the fewest plots, then the most tiles), and the fewest plots; null where none.
  */
-function fewest(l: Read, things: readonly Thing[], open: number, banks: number): number | null {
+function meet(
+  l: Read,
+  things: readonly Thing[],
+  open: number,
+  banks: number,
+  amounts: ReadonlyMap<Thing, number> | null,
+): { readonly cheapest: Way; readonly fewest: Way } | null {
   const can = l.land.plots.flatMap((p, k) => (p.step >= 1 && p.step <= open && (p.ring ?? 9) <= 1 ? [k] : []));
-  let best: number | null = null;
+  let [cheapest, fewest]: [Way | null, Way | null] = [null, null];
+  const total = (w: Way): number => [...w.lying.values()].reduce((a, b) => a + b, 0);
   for (let mask = 0; mask < 1 << can.length; mask++) {
     const chosen = can.filter((_, b) => (mask >> b) & 1);
-    if (best !== null && chosen.length >= best) continue;
     const held = [l.yard, ...chosen];
     // Joined: each chosen plot reached from the yard plot through chosen plots.
     const joined = new Set([l.yard]);
@@ -144,16 +160,32 @@ function fewest(l: Read, things: readonly Thing[], open: number, banks: number):
     if (things.includes("redwood") && !held.some((p) => l.redwood[p])) continue;
     if (things.includes("water") && held.reduce((a, p) => a + (l.banks[p] ?? 0), 0) < banks) continue;
     const lying = reachedFrom(l, held);
-    if (things.every((t) => t === "redwood" || t === "water" || lying.has(t))) best = chosen.length;
+    const dug = things.filter((t) => t !== "redwood" && t !== "water");
+    if (!dug.every((t) => (lying.get(t) ?? 0) >= Math.max(1, amounts?.get(t) ?? 0))) continue;
+    const way: Way = {
+      plots: chosen.length,
+      coins: chosen.reduce((a, p) => a + (l.land.plots[p]?.price ?? 0), 0),
+      lying: new Map(dug.map((t) => [t, lying.get(t) ?? 0])),
+    };
+    if (
+      cheapest === null ||
+      way.coins < cheapest.coins ||
+      (way.coins === cheapest.coins &&
+        (way.plots < cheapest.plots || (way.plots === cheapest.plots && total(way) > total(cheapest))))
+    )
+      cheapest = way;
+    if (fewest === null || way.plots < fewest.plots) fewest = way;
   }
-  return best;
+  return cheapest === null || fewest === null ? null : { cheapest, fewest };
 }
 
 const guild = readLand(F.LAND);
 /** The guild's banks on its plots that open by step 2: what a new yard's waterwheels must have as many of. */
 const GUILD_BANKS = guild.banks.reduce((a, b, p) => a + ((F.LAND.plots[p]?.step ?? 9) <= 2 ? b : 0), 0);
-const guildNeeds = GOALS.map((g) => fewest(guild, g.things, g.open, GUILD_BANKS));
-const fails = GOALS.map(() => ({ worse: 0, none: 0, most: 0 }));
+// The guild's ways, and what a new yard must match: as few plots, as few Coins, and the tiles of each thing the guild's
+// cheapest way has on the yard's side.
+const guildWays = GOALS.map((g) => meet(guild, g.things, g.open, GUILD_BANKS, null));
+const fails = GOALS.map(() => ({ worse: 0, dearer: 0, none: 0, most: 0, mostCoins: 0 }));
 const short = { yard: 0, redwoods: 0, banks: 0, reach: new Map<string, number>() };
 const refusals = new Map<string, number>();
 let [n, sites, waterLeast, banksLeast] = [-1, 0, Infinity, Infinity];
@@ -168,12 +200,14 @@ for (const { s, place } of homes) {
   }
   const l = readLand(F.landOf(lp));
   GOALS.forEach((g, k) => {
-    const [ours, theirs, f] = [fewest(l, g.things, g.open, GUILD_BANKS), guildNeeds[k], fails[k]];
-    if (f === undefined) return;
-    if (ours === null) f.none += theirs === null ? 0 : 1;
+    const [theirs, f] = [guildWays[k], fails[k]];
+    if (f === undefined || theirs === null || theirs === undefined) return;
+    const ours = meet(l, g.things, g.open, GUILD_BANKS, theirs.cheapest.lying);
+    if (ours === null) f.none++;
     else {
-      f.most = Math.max(f.most, ours);
-      if (theirs !== null && theirs !== undefined && ours > theirs) f.worse++;
+      [f.most, f.mostCoins] = [Math.max(f.most, ours.fewest.plots), Math.max(f.mostCoins, ours.cheapest.coins)];
+      if (ours.fewest.plots > theirs.fewest.plots) f.worse++;
+      if (ours.cheapest.coins > theirs.cheapest.coins) f.dearer++;
     }
   });
   const banks = l.banks.reduce((a, b, p) => a + ((lp.plots[p]?.step ?? 9) <= 2 ? b : 0), 0);
@@ -211,14 +245,16 @@ GOALS.forEach((g, k) =>
       tier: g.tier,
       step: g.open,
       things: g.things.join(" "),
-      guild: guildNeeds[k],
+      guild: guildWays[k]?.fewest.plots ?? null,
+      guildCoins: guildWays[k]?.cheapest.coins ?? null,
+      guildTiles: Object.fromEntries(guildWays[k]?.cheapest.lying ?? []),
       ...fails[k],
     }),
   ),
 );
 const refused = [...refusals.values()].reduce((a, b) => a + b, 0);
 const failed =
-  fails.reduce((a, f) => a + f.worse + f.none, 0) +
+  fails.reduce((a, f) => a + f.worse + f.dearer + f.none, 0) +
   short.yard +
   short.redwoods +
   short.banks +
@@ -233,7 +269,7 @@ console.log(
     // Sites not offered to a new yard: under 5% of home sites, or the check fails.
     refused,
     refusals: Object.fromEntries(refusals),
-    guildCannot: GOALS.filter((_, k) => guildNeeds[k] === null).map((g) => g.id),
+    guildCannot: GOALS.filter((_, k) => guildWays[k] === null).map((g) => g.id),
     yardShort: short.yard,
     redwoodsShort: short.redwoods,
     reachShort: Object.fromEntries(short.reach),
@@ -242,7 +278,7 @@ console.log(
     banksLeast,
     banksShort: short.banks,
     waterGoals: wet.length,
-    waterGoalsWorse: wet.reduce((a, f) => a + (f?.worse ?? 0) + (f?.none ?? 0), 0),
+    waterGoalsWorse: wet.reduce((a, f) => a + (f?.worse ?? 0) + (f?.dearer ?? 0) + (f?.none ?? 0), 0),
     ringWaterLeast: waterLeast,
   }),
 );

@@ -42,15 +42,91 @@ export const YARD_BEDS: readonly { d: DepositName; tiles: number; near: number; 
   },
 ).toSorted((a, b) => b.near - a.near);
 
-/** The guild first ring's things a new yard's first ring is given by construction: all its tiles of each, no further from the depot than its furthest. */
-export const FIRST_BEDS: readonly { readonly d: DepositName; readonly tiles: number; readonly far: number }[] = (
-  ["sand", "clay", "resin"] as const
-).map((d) => {
-  const ds = ringTiles(1)
-    .filter((i) => LAND.deposit[i] === item(d))
+/**
+ * The tiles of a thing on these guild plots reached from its yard plot over dry tiles of it and them, as a belt is
+ * laid: no tunnel, nothing across the stream.
+ */
+function guildBesideYard(d: DepositName, plots: readonly number[]): number {
+  const ours = (i: number): boolean => {
+    const p = LAND.plots[LAND.plot[i] ?? -1];
+    return p !== undefined && (p.id === YARD_PLOT || plots.includes(p.plot)) && LAND.water[i] === 0;
+  };
+  const seen = new Uint8Array(LAND.w * LAND.h);
+  const todo = Array.from(LAND.plot.keys()).filter((i) => LAND.plots[LAND.plot[i] ?? -1]?.id === YARD_PLOT);
+  for (const i of todo) seen[i] = 1;
+  let n = 0;
+  for (let k = 0; k < todo.length; k++) {
+    const i = todo[k] ?? 0;
+    if (LAND.deposit[i] === item(d) && plots.includes(LAND.plot[i] ?? -1)) n++;
+    for (const j of [i - 1, i + 1, i - LAND.w, i + LAND.w])
+      if (seen[j] === 0 && Math.abs((j % LAND.w) - (i % LAND.w)) <= 1 && ours(j)) {
+        seen[j] = 1;
+        todo.push(j);
+      }
+  }
+  return n;
+}
+
+/** The guild's cheapest plot holding a thing, its first place (`FIRSTS`). */
+const cheapestWith = (d: DepositName): number[] =>
+  LAND.plots
+    .filter((p) => LAND.deposit.some((v, i) => v === item(d) && LAND.plot[i] === p.plot))
+    .toSorted((a, b) => a.price - b.price)
+    .slice(0, 1)
+    .map((p) => p.plot);
+
+/** The guild's first-ring plot that opens at step 1, its cheapest: Long Meadow. */
+const GUILD_OPENER = LAND.plots.filter((p) => p.ring === 1).toSorted((a, b) => a.price - b.price)[0]?.plot ?? -1;
+
+/** A thing's tiles on guild plots, as squared tiles from the depot. */
+const farsOf = (d: DepositName, plots: readonly number[]): number[] =>
+  Array.from(LAND.plot.keys())
+    .filter((i) => plots.includes(LAND.plot[i] ?? -1) && LAND.deposit[i] === item(d))
     .map(fromDepot);
-  return { d, tiles: ds.length, far: Math.max(...ds) };
-});
+
+/**
+ * The guild first ring's things a new yard's first ring is given by construction, and on which of its plots (`role`,
+ * `firstRingOn`): all the ring's sand, clay and resin, on the stream's plot or resin's, and what the guild's step-1 plot
+ * holds (Long Meadow's deadfall) on the opener; each no further from the depot than the guild has it, and of it on the
+ * yard's side of the stream at least as many as a belt reaches without crossing it on the guild's cheapest plot with
+ * it (sand on Stream Bend, clay on the Clay Bank, resin in Resin Grove, deadfall on Long Meadow).
+ */
+export const FIRST_BEDS: readonly {
+  readonly d: DepositName;
+  readonly role: "stream" | "resin" | "opener";
+  readonly tiles: number;
+  readonly far: number;
+  readonly sided: number;
+}[] = [
+  ...(["sand", "clay", "resin"] as const).map((d) => {
+    const ds = farsOf(
+      d,
+      LAND.plots.filter((p) => p.ring === 1).map((p) => p.plot),
+    );
+    return {
+      d,
+      role: d === "resin" ? ("resin" as const) : ("stream" as const),
+      tiles: ds.length,
+      far: Math.max(...ds),
+      sided: guildBesideYard(d, cheapestWith(d)),
+    };
+  }),
+  ...DEPOSITS.flatMap((d) => {
+    const ds = farsOf(d, [GUILD_OPENER]);
+    return ds.length === 0
+      ? []
+      : [
+          {
+            d,
+            role: "opener" as const,
+            tiles: ds.length,
+            far: Math.max(...ds),
+            sided: guildBesideYard(d, [GUILD_OPENER]),
+          },
+        ];
+  }),
+];
+
 /** The guild first ring's redwoods. */
 export const FIRST_REDWOODS = LAND.trees.filter((t) => LAND.plots[LAND.plot[t[0] ?? -1] ?? -1]?.ring === 1).length;
 
@@ -112,22 +188,23 @@ export function grownYard(land: Pick<Land, "plots">): boolean {
   );
 }
 
-/** A natural plot as a new yard's first ring is chosen from: its ring, step, squared tiles of its middle from the depot, whether it touches the yard plot, and the plots it touches. */
+/** A natural plot as a new yard's first ring is chosen from: its ring, squared tiles of its middle from the depot, whether it touches the yard plot, and the plots it touches. */
 export interface Near {
   readonly ring: number;
-  readonly step: number;
   readonly far: number;
   readonly byYard: boolean;
   readonly touch: ReadonlySet<number>;
 }
 
 /**
- * Where a new yard's first ring's things go, so each goal of tiers 0 to 3 opens no more plots than on the guild land:
- * the stream, sand and clay on the nearest plot beside the yard plot that opens by the guild stream's step, as the
- * guild's Stream Bend holds its sand and the Clay Bank lies by it; resin on the nearest other plot opening by step 2
- * beside the yard plot or that one (the stream's plot where there is none); a redwood on the stream's plot and on the
- * nearest plot beside the yard plot opening at step 1, and the guild first ring's redwoods over the ring. Gives the
- * stream's plot, resin's, and the redwoods (`site.ts` lays the beds, on the yard's side of the stream once it runs).
+ * Where a new yard's first ring's things go, and the order its plots are priced in, so each goal of tiers 0 to 3 opens
+ * no more plots and costs no more Coins than on the guild land:
+ * - the opener: the nearest plot beside the yard plot, priced first (the guild first ring's cheapest, step 1), with a
+ *   redwood;
+ * - the stream's plot: the next beside the yard plot (the opener where there is none), priced second (step 2), with the
+ *   stream, its banks, a redwood, the sand and the clay, as the guild's Stream Bend holds its sand by the Clay Bank;
+ * - resin's: the nearest other plot beside the yard plot or the stream's, priced third (step 2);
+ * - the rest by their distance from the depot, and the guild first ring's redwoods over the ring.
  * A plot `tried` already, which had no room for the stream and its banks, is not the stream's again.
  */
 export function firstRingOn(
@@ -136,21 +213,25 @@ export function firstRingOn(
 ): {
   readonly stream: number;
   readonly resin: number;
+  /** The first ring's plots by the order they take the guild first ring's prices and steps. */
+  readonly order: readonly number[];
   readonly redwoods: FirstRing["redwoods"];
 } {
   const ring = plots
     .flatMap((p, k) => (p.ring === 1 ? [k] : []))
     .toSorted((a, b) => (plots[a]?.far ?? 0) - (plots[b]?.far ?? 0) || a - b);
-  const of = (k: number): Near => plots[k] ?? { ring: 0, step: 9, far: 0, byYard: false, touch: new Set() };
-  const may = (k: number): boolean => !tried.has(k) && of(k).step <= STREAM_STEP;
-  const stream = ring.find((k) => may(k) && of(k).byYard) ?? ring.find(may);
-  if (stream === undefined) throw new Refusal("This site has no room for a new yard's stream.");
-  const opener = ring.find((k) => of(k).step <= 1 && of(k).byYard) ?? stream;
+  const beside = ring.filter((k) => plots[k]?.byYard === true);
+  const opener = beside[0];
+  const stream = [...beside.slice(1), ...beside.slice(0, 1)].find((k) => !tried.has(k));
+  if (opener === undefined || stream === undefined) throw new Refusal("This site has no room for a new yard's stream.");
   const resin =
-    ring.find((k) => k !== stream && of(k).step <= 2 && (of(k).byYard || of(k).touch.has(stream))) ?? stream;
+    ring.find((k) => k !== stream && k !== opener && (plots[k]?.byYard === true || plots[k]?.touch.has(stream))) ??
+    opener;
+  const first = [...new Set([opener, stream, resin])];
   return {
     stream,
     resin,
+    order: [...first, ...ring.filter((k) => !first.includes(k))],
     redwoods: [
       { plots: [stream], least: 1 },
       { plots: [opener], least: 1 },
