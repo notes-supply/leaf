@@ -1784,7 +1784,8 @@ const tilesOf = (k: number): Int32Array => {
       if (l === undefined) continue;
       const [dx, dy] = [x - (l.x + l.w / 2), y - (l.y + l.h / 2)];
       if (!whole && Math.hypot(dx, dy) > reachAt(i, Math.atan2(dy, dx))) continue;
-      if (!ownsBy(l.town, x, y, APART_BY)) continue;
+      // About its box a little nearer the border than further out, so the box is never its edge there.
+      if (!ownsBy(l.town, x, y, APART_BY - 25)) continue;
       [owner[t], had[i]] = [i + 1, (had[i] ?? 0) + 1];
     }
     if (whole) taker[k] = sites2[0] ?? 0;
@@ -1883,7 +1884,7 @@ function bumpFlats(cutIn: boolean): void {
             owner[t] === 0 &&
             dry(t) &&
             boxOf[t] === 0 &&
-            ownsBy(town, cx + u, cy + v, APART_BY)
+            ownsBy(town, cx + u, cy + v, APART_BY - 25)
           )
             room.push(t);
         }
