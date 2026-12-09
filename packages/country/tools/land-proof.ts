@@ -25,7 +25,8 @@ const ground = {
   size: world.size,
   ground: readGrey(readFileSync(data("ground.png"))).bytes,
   height: readGrey(readFileSync(data("height.png"))).bytes,
-  sites: null,
+  // Each site's outline (sites.png), as Leaf's server and first-check.ts make and judge its land.
+  sites: readGrey(readFileSync(data("sites.png"))).bytes,
 };
 const homes = world.sites.flatMap((s, place) => (s.kind === "home" ? [{ s, place }] : []));
 const id = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");

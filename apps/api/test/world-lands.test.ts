@@ -7,6 +7,7 @@ import { grownYard } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { GROUNDS, readWorld } from "@sequoia-leaf/world";
+import { readGrey } from "@sequoia-leaf/world/png";
 import { Effect } from "effect";
 import { SqlClient } from "effect/sql";
 
@@ -530,5 +531,31 @@ describe("a site the land maker cannot make a yard's land on", () => {
       refused: "too_small",
       why: "That site cannot hold all your yard's plots",
     });
+  });
+});
+
+describe("a site's land", () => {
+  it("is made on the site's outline (sites.png), as the first check judges it: no plot off it", () => {
+    const ground = worldGround(world.size);
+    const outline = readGrey(
+      readFileSync(fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/sites.png"))),
+    ).bytes;
+    const off = [one, two].map((id) => {
+      const place = world.sites.findIndex((s) => s.id === id);
+      const site = world.sites[place];
+      if (site === undefined) throw new Error(`no site ${id}`);
+      const made = placing(ground, site, place, F.FACTORY.encode(F.create({ seed: 1 })), new Map());
+      if (!("record" in made)) throw new Error(`site ${id} refused: ${made.why}`);
+      const land = F.landFromRecord(made.record.body, made.record.id);
+      if (land === null) throw new Error(`site ${id}'s land does not read`);
+      expect([land.w, land.h]).toEqual([site.w, site.h]);
+      let n = 0;
+      land.plot.forEach((p, i) => {
+        const t = (site.y + Math.floor(i / land.w)) * world.size + site.x + (i % land.w);
+        if (p !== F.NONE && outline[t] !== place + 1) n++;
+      });
+      return n;
+    });
+    expect(off).toEqual([0, 0]);
   });
 });
