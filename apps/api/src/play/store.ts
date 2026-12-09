@@ -15,7 +15,7 @@ import { Context, Effect, Layer, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
 import { PlayerUuid } from "../wire.ts";
-import { type Given, POSTING } from "./games.ts";
+import { type Bodies, type Given, POSTING } from "./games.ts";
 import { loggingIn } from "./logs.ts";
 
 export const ANSWERS_KEPT = 256;
@@ -271,6 +271,9 @@ export class PlayStore extends Context.Service<
     readonly unstood: (most: number) => Effect.Effect<readonly Unstood[]>;
     readonly restand: (playerId: PlayerId, game: string, rev: number, standing: Standing | null) => Effect.Effect<void>;
     readonly given: (playerId: PlayerId, postcards: boolean, now: number) => Effect.Effect<Given>;
+    // The Works' land records (`works_lands`): the bodies of those of `ids` kept; and one kept, once, never changed.
+    readonly lands: (ids: readonly string[]) => Effect.Effect<Bodies>;
+    readonly keepLand: (id: string, body: string, now: number) => Effect.Effect<void>;
     readonly award: (playerId: PlayerId, ids: readonly string[], now: number) => Effect.Effect<void>;
     readonly post: (
       playerId: PlayerId,
@@ -356,6 +359,18 @@ export class PlayStore extends Context.Service<
       return PlayStore.of({
         read: (playerId, game) => read({ playerId, game }).pipe(Effect.orDie),
         storedAt: (playerId, game) => storedAt({ playerId, game }).pipe(Effect.orDie),
+        lands: (ids) =>
+          ids.length === 0
+            ? Effect.succeed(new Map())
+            : sql<{ id: string; body: string }>`SELECT id, body FROM works_lands WHERE ${sql.in("id", ids)}`.pipe(
+                Effect.map((rows) => new Map(rows.map((r) => [r.id, r.body]))),
+                Effect.orDie,
+              ),
+        keepLand: (id, body, now) =>
+          sql`INSERT INTO works_lands (id, body, made_at) VALUES (${id}, ${body}, ${now}) ON CONFLICT (id) DO NOTHING`.pipe(
+            Effect.asVoid,
+            Effect.orDie,
+          ),
         due: (game, now) =>
           due({ game, now }).pipe(
             Effect.map((rows) => rows.map((row) => row.playerId)),

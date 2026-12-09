@@ -8,6 +8,7 @@ import { ClaimRefused, SlowDown, StateUnreadable, WorldMissing } from "../../api
 import { AppConfig } from "../../config.ts";
 import { PlayerNames } from "../../game/names.ts";
 import { GAMES } from "../../play/games.ts";
+import { PlayStore } from "../../play/store.ts";
 import { WorldClaims } from "../../world/claims.ts";
 
 const shut = new WorldMissing({ code: "world_shut", message: "The world is not open yet" });
@@ -23,6 +24,7 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
     const { worldOpen } = yield* AppConfig;
     const claims = yield* WorldClaims;
     const names = yield* PlayerNames;
+    const store = yield* PlayStore;
     const open = worldOpen ? Effect.void : Effect.fail(shut);
     const reads = new Allowances([YARD_READS], 1000);
     return handlers
@@ -81,7 +83,10 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
           const etag = `"${GAMES.works.rules}.${yard.playerId}.${yard.rev}"`;
           const request = yield* HttpServerRequest.HttpServerRequest;
           if (request.headers["if-none-match"] === etag) return undefined;
-          const still = yard.state === null ? { view: null } : GAMES.works.still(yard.state);
+          // A yard on a land of its own is read with its land record (`works_lands`).
+          const bodies =
+            yard.state === null ? new Map<string, string>() : yield* store.lands(GAMES.works.missing(yard.state));
+          const still = yard.state === null ? { view: null } : GAMES.works.still(yard.state, bodies);
           if (still === null)
             return yield* new StateUnreadable({ code: "state_unreadable", message: "That yard does not read" });
           return HttpApiSchema.withHeaders({

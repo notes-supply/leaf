@@ -207,7 +207,9 @@ export class Play extends Context.Service<
           }
           lane.copy = undefined;
           const { rev, state: text, guest, dueAt, postcard } = found.value;
-          const held = coded(job, () => played.read(text, postcard));
+          // The records it names that are not read yet: a land record is read once, and kept (`Played.read`).
+          const bodies = yield* inSqlite(job, store.lands(played.missing(text)));
+          const held = coded(job, () => played.read(text, postcard, bodies));
           const rest =
             held === null ? yield* unread(played, player, rev, text) : dueAt !== null && rests(held, player, guest);
           if (dueAt !== null && rest) yield* inSqlite(job, store.rest(player, played.id, rev, held !== null));
