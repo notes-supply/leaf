@@ -249,8 +249,7 @@ export const KEPT_SIDE = 256;
 /**
  * The country close in drawn from kept tiles (`CountryView`), each made at the step's own scale below 16 pixels
  * a tile, else at 16: each pixel takes the pixel of the tile it lies in (`index`: each tile in view, the layer of
- * `kept` it is in), the tiles laid on the frame's pixels (`phase`, in the tiles' pixels) where they are made at
- * its scale. Made lit, faded as the step fades (`FADE`): a frame only reads them. A program of its own, the
+ * `kept` it is in), the camera on the tiles' pixels where they are made at its scale (`#fromKept`). Made lit, faded as the step fades (`FADE`): a frame only reads them. A program of its own, the
  * ground's left out: a renderer that runs every branch of a shader (a software one) would otherwise make the
  * country again under it every frame.
  */
@@ -260,9 +259,8 @@ precision highp int;
 uniform highp sampler2DArray kept;
 uniform highp isampler2D index;
 uniform ivec2 first;
-/** The tiles' pixels to a tile of the world, and where their pixels lie on the world's. */
+/** The tiles' pixels to a tile of the world. */
 uniform float tileScale;
-uniform vec2 phase;
 uniform vec2 centre;
 uniform float scale;
 uniform vec2 size;
@@ -270,7 +268,7 @@ out vec4 colour;
 const float N = ${SIZE}.0;
 void main() {
 ${WORLD_HERE}
-  ivec2 a = ivec2(floor(w * tileScale - phase));
+  ivec2 a = ivec2(floor(w * tileScale));
   int layer = texelFetch(index, a / ${KEPT_SIDE} - first, 0).r;
   if (layer < 0) discard;
   colour = vec4(texelFetch(kept, ivec3(a.x % ${KEPT_SIDE}, ${KEPT_SIDE - 1} - a.y % ${KEPT_SIDE}, layer), 0).rgb, 1.0);
@@ -456,23 +454,18 @@ interface Kept {
 
 /**
  * The kept tiles a frame `size` pixels across reads along one side, its middle at world point `c`, `scale`
- * pixels a tile, the tiles made `at` pixels a tile with their pixels `phase` along: a tile's pixel past each
- * edge, inside the world.
+ * pixels a tile, the tiles made `at` pixels a tile: a tile's pixel past each edge, inside the world.
  */
-export const keptSpan = (c: number, size: number, scale: number, at = 16, phase = 0): [number, number] => [
-  Math.floor(Math.max(0, Math.floor((c - size / 2 / scale) * at - phase) - 1) / KEPT_SIDE),
-  Math.floor(Math.min(SIZE * at - 1, Math.floor((c + size / 2 / scale) * at - phase) + 1) / KEPT_SIDE),
+export const keptSpan = (c: number, size: number, scale: number, at = 16): [number, number] => [
+  Math.floor(Math.max(0, Math.floor((c - size / 2 / scale) * at) - 1) / KEPT_SIDE),
+  Math.floor(Math.min(SIZE * at - 1, Math.floor((c + size / 2 / scale) * at) + 1) / KEPT_SIDE),
 ];
 
 /**
- * Where a frame's pixels lie on the pixels of tiles made at its own scale `at`, along one side: the part of a
- * tile's pixel the frame's first pixel starts past one (to a 64th), so that each frame pixel is one tile pixel.
+ * Where a camera at `c` on a frame `size` pixels across is drawn from tiles made at its own scale `at`:
+ * on the tiles' pixels, so that each frame pixel is one tile pixel; at most half a pixel from `c`.
  */
-export const phaseOf = (c: number, size: number, at: number): number => {
-  const v = c * at - size / 2;
-  const f = Math.round((v - Math.floor(v)) * 64) / 64;
-  return f >= 1 ? 0 : f;
-};
+export const onTiles = (c: number, size: number, at: number): number => (Math.round(c * at - size / 2) + size / 2) / at;
 
 /** The most tiles made in a frame: some 7 ms each with the woods' trees on a software renderer, 12 of them a frame under its tenth of a second. */
 const TILES_A_FRAME = 12;
@@ -485,9 +478,6 @@ const TILES_A_FRAME = 12;
  */
 export const detailAt = (scale: number): number => Math.min(1, Math.max(0, Math.log2(scale / 4) / 2));
 
-/** How a kept tile is named: by the scale it is made at and where its pixels lie (`family`), and where it is. */
-const AREA = 8192;
-const keyOf = (family: number, tx: number, ty: number): number => (family * AREA + ty) * AREA + tx;
 /** The most tiles kept: 256 of them, 64 MB. */
 const MOST_LAYERS = 256;
 /** A box of kept tiles, its first and last a side. */
@@ -518,6 +508,8 @@ export class CountryView {
   readonly #quad: WebGLVertexArrayObject;
   readonly #sites: WebGLVertexArrayObject;
   readonly #count: number;
+  /** The scale the kept tiles are made at: one scale's at a time. */
+  #at = 16;
   /** Where the camera was at the last frame drawn from kept tiles: the way it goes says which tiles to make ahead. */
   #was: { x: number; y: number } | null = null;
   /** Whether both programs linked; null until asked. */
@@ -668,18 +660,24 @@ export class CountryView {
   ): boolean {
     const gl = this.#gl;
     const at = Math.min(16, cam.scale);
-    const [px, py] = at < 16 ? [phaseOf(cam.x, w, at), phaseOf(cam.y, h, at)] : [0, 0];
-    const family = (Math.round(at * 4) * 65 + px * 64) * 65 + py * 64;
+    // Below 16 pixels a tile, drawn on the tiles' pixels (at most half a pixel from the camera, unseen at 8).
+    const on = at < 16 ? { ...cam, x: onTiles(cam.x, w, at), y: onTiles(cam.y, h, at) } : cam;
     const per = Math.ceil((SIZE * at) / KEPT_SIDE);
-    const [tx0, tx1] = keptSpan(cam.x, w, cam.scale, at, px);
-    const [ty0, ty1] = keptSpan(cam.y, h, cam.scale, at, py);
+    const [tx0, tx1] = keptSpan(on.x, w, on.scale, at);
+    const [ty0, ty1] = keptSpan(on.y, h, on.scale, at);
     const [gw, gh] = [Math.max(1, tx1 - tx0 + 1), Math.max(1, ty1 - ty0 + 1)];
     // Room for the view's tiles and the ring round them, where the most layers allow; else the view's.
     const ring = (gw + 2) * (gh + 2);
     const k = this.#keep(ring <= MOST_LAYERS ? ring : gw * gh);
     if (!k) return false;
+    // One scale's tiles kept at a time: a step to another scale lets go of the last one's.
+    if (this.#at !== at) {
+      for (const layer of k.at.values()) k.free.push(layer);
+      k.at.clear();
+      this.#at = at;
+    }
     const ahead = k.layers >= ring;
-    const keep = { family, tx0: tx0 - 1, tx1: tx1 + 1, ty0: ty0 - 1, ty1: ty1 + 1 };
+    const keep = { tx0: tx0 - 1, tx1: tx1 + 1, ty0: ty0 - 1, ty1: ty1 + 1 };
     const index = new Int16Array(gw * gh).fill(-1);
     const detail = detailAt(at);
     // A tile made below 16 pixels a tile holds four times the world and costs some half as much again: half as many a frame.
@@ -687,12 +685,12 @@ export class CountryView {
     let made = 0;
     const was = drawingInto(gl);
     const make = (tx: number, ty: number): number => {
-      const layer = k.free.pop() ?? this.#oldest(k, ahead ? keep : { family, tx0, tx1, ty0, ty1 });
+      const layer = k.free.pop() ?? this.#oldest(k, per, ahead ? keep : { tx0, tx1, ty0, ty1 });
       if (made++ === 0) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, k.into);
         gl.viewport(0, 0, KEPT_SIDE, KEPT_SIDE);
       }
-      const c = { x: ((tx + 0.5) * KEPT_SIDE + px) / at, y: ((ty + 0.5) * KEPT_SIDE + py) / at, scale: at };
+      const c = { x: ((tx + 0.5) * KEPT_SIDE) / at, y: ((ty + 0.5) * KEPT_SIDE) / at, scale: at };
       // Drawing back, made first on its own, then faded into its layer.
       if (detail < 1) gl.bindFramebuffer(gl.FRAMEBUFFER, k.first);
       else gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, k.tiles, 0, layer);
@@ -708,7 +706,7 @@ export class CountryView {
     };
     for (let ty = ty0; ty <= ty1; ty++)
       for (let tx = tx0; tx <= tx1; tx++) {
-        const key = keyOf(family, tx, ty);
+        const key = ty * per + tx;
         let layer = k.at.get(key);
         // The rest come over the next frames, each tile its colour until then: a step to a new zoom never stalls.
         if (layer === undefined && made >= most) continue;
@@ -717,10 +715,16 @@ export class CountryView {
         k.at.set(key, layer);
         index[(ty - ty0) * gw + tx - tx0] = layer;
       }
-    // Where the view needs none made, the next it will need: before anything is drawn over the frame, so that
-    // turning to the kept tiles and back costs no more than it does for the view's own.
-    const next = made === 0 && ahead ? this.#next(k, cam, family, per, { tx0, tx1, ty0, ty1 }) : null;
-    if (next !== null) k.at.set(keyOf(family, next.tx, next.ty), make(next.tx, next.ty));
+    // Where the view needs none made, the next it will need, as many a frame as the camera comes to (one at least,
+    // the most a frame at most): before anything is drawn over the frame, so that turning to the kept tiles and back
+    // costs no more than it does for the view's own, and a fast drag finds its next column made.
+    const [dx, dy] = [Math.abs(cam.x - (this.#was?.x ?? cam.x)), Math.abs(cam.y - (this.#was?.y ?? cam.y))];
+    const due = made > 0 || !ahead ? 0 : Math.min(most, Math.max(1, Math.ceil(((dx * gh + dy * gw) * at) / KEPT_SIDE)));
+    for (let n = 0; n < due; n++) {
+      const next = this.#next(k, cam, per, { tx0, tx1, ty0, ty1 });
+      if (next === null) break;
+      k.at.set(next.ty * per + next.tx, make(next.tx, next.ty));
+    }
     if (made > 0) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, was);
       gl.viewport(0, 0, w, h);
@@ -737,11 +741,10 @@ export class CountryView {
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, k.tiles);
     gl.activeTexture(gl.TEXTURE0);
     const p = this.#kept;
-    set(p);
+    set(p, on);
     gl.uniform1i(gl.getUniformLocation(p, "kept"), 4);
     gl.uniform1i(gl.getUniformLocation(p, "index"), 5);
     gl.uniform1f(gl.getUniformLocation(p, "tileScale"), at);
-    gl.uniform2f(gl.getUniformLocation(p, "phase"), px, py);
     gl.uniform2i(gl.getUniformLocation(p, "first"), tx0, ty0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     this.#was = { x: cam.x, y: cam.y };
@@ -769,7 +772,7 @@ export class CountryView {
    * past the view's edges the way it went since the last frame (the way it goes most first), one not made yet,
    * nearest the middle; null when it stands still or all are made. Only those it will come to.
    */
-  #next(k: Kept, cam: Camera, family: number, per: number, view: Span): { tx: number; ty: number } | null {
+  #next(k: Kept, cam: Camera, per: number, view: Span): { tx: number; ty: number } | null {
     const [dx, dy] = [cam.x - (this.#was?.x ?? cam.x), cam.y - (this.#was?.y ?? cam.y)];
     const edges: { across: boolean; edge: number }[] = [];
     if (dx !== 0) edges.push({ across: true, edge: dx > 0 ? view.tx1 + 1 : view.tx0 - 1 });
@@ -781,7 +784,7 @@ export class CountryView {
       let best: { tx: number; ty: number } | null = null;
       for (let n = from; n <= to; n++) {
         const [tx, ty] = across ? [edge, n] : [n, edge];
-        if (tx < 0 || ty < 0 || tx >= per || ty >= per || k.at.has(keyOf(family, tx, ty))) continue;
+        if (tx < 0 || ty < 0 || tx >= per || ty >= per || k.at.has(ty * per + tx)) continue;
         if (best === null || Math.abs(n - mid) < Math.abs((across ? best.ty : best.tx) - mid)) best = { tx, ty };
       }
       if (best !== null) return best;
@@ -789,11 +792,11 @@ export class CountryView {
     return null;
   }
 
-  /** The layer of the tile longest out of view (none of those in `span` of its `family`), let go of. */
-  #oldest(k: Kept, { family, tx0, tx1, ty0, ty1 }: Span & { readonly family: number }): number {
+  /** The layer of the tile longest out of view (none of those in `span`), let go of; tiles `per` a side. */
+  #oldest(k: Kept, per: number, { tx0, tx1, ty0, ty1 }: Span): number {
     for (const [key, layer] of k.at) {
-      const [tx, ty, of] = [key % AREA, Math.floor(key / AREA) % AREA, Math.floor(key / AREA / AREA)];
-      if (of === family && tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1) continue;
+      const [tx, ty] = [key % per, Math.floor(key / per)];
+      if (tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1) continue;
       k.at.delete(key);
       return layer;
     }
