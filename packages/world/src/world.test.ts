@@ -57,9 +57,27 @@ describe("the world file", () => {
   it("has 140 home sites or more, four or more in every town, the capital the most and 30 or more, four outpost sites in every town, and towns apart", () => {
     const homes = (town: number): number => world.sites.filter((s) => s.town === town && s.kind === "home").length;
     expect(world.sites.filter((s) => s.kind === "home").length).toBeGreaterThanOrEqual(140);
-    // No two towns' sites within 100 tiles of each other, edge to edge.
-    const close = world.sites.flatMap((a) => world.sites.filter((b) => a.town < b.town && gap(a, b) < 100));
-    expect(close.length).toBe(0);
+    // No two towns' sites within 100 tiles of each other, edge to edge: their outlines, where their boxes come that near.
+    const owners = grey(join(DATA, "sites.png"));
+    const edgeOf = (k: number): [number, number][] => {
+      const s = world.sites[k];
+      const out: [number, number][] = [];
+      if (s === undefined) return out;
+      for (let y = s.y; y < s.y + s.h; y++)
+        for (let x = s.x; x < s.x + s.w; x++)
+          if (owners[y * SIZE + x] === k + 1 && [1, -1, SIZE, -SIZE].some((d) => owners[y * SIZE + x + d] !== k + 1))
+            out.push([x, y]);
+      return out;
+    };
+    const close = world.sites.flatMap((a, i) =>
+      world.sites.flatMap((b, j) => {
+        if (a.town >= b.town || gap(a, b) >= 100) return [];
+        const [ea, eb] = [edgeOf(i), edgeOf(j)];
+        const near = ea.some(([x, y]) => eb.some(([u, v]) => (x - u) ** 2 + (y - v) ** 2 < 100 * 100));
+        return near ? [`${a.name} and ${b.name}`] : [];
+      }),
+    );
+    expect(close).toEqual([]);
     const capital = world.towns.find((t) => t.kind === "capital")?.id ?? -1;
     expect(homes(capital)).toBeGreaterThanOrEqual(30);
     for (const t of world.towns) {

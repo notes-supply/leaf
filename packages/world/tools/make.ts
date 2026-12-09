@@ -1805,14 +1805,11 @@ const tilesOf = (k: number): Int32Array => {
     // Then the nearest its gate, none past what it still needs and half.
     if (about.has(k) || e.area > 1.5 * ((target[i] ?? 0) - (had[i] ?? 0)) + 1500) continue;
     const tiles = tilesOf(k);
-    let theirs = true;
-    for (let j = 0; j < tiles.length && theirs; j += 7) {
-      const t = tiles[j] ?? 0;
-      theirs = ownsBy(l.town, t % N, Math.floor(t / N), APART_BY);
-    }
-    if (!theirs) continue;
+    // Only the part of it in its town's own land; none of it if that is under half.
+    const mine = tiles.filter((t) => ownsBy(l.town, t % N, Math.floor(t / N), APART_BY));
+    if (mine.length * 2 < tiles.length) continue;
     taker[k] = i;
-    for (const t of tiles) if (owner[t] === 0 && boxOf[t] === 0) [owner[t], had[i]] = [i + 1, (had[i] ?? 0) + 1];
+    for (const t of mine) if (owner[t] === 0 && boxOf[t] === 0) [owner[t], had[i]] = [i + 1, (had[i] ?? 0) + 1];
     for (const t of tiles)
       for (const n of [t - 1, t + 1, t - N, t + N]) {
         const m = enclosure[n] ?? -1;
