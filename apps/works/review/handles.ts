@@ -39,7 +39,7 @@ import { fingerTap } from "../src/input.ts";
 import { layout } from "../src/layout.ts";
 import type { Page } from "../src/main.ts";
 import { opening } from "../src/opened.ts";
-import { cardHolds, picture, settle, stage } from "../src/picture.ts";
+import { cardHolds, picture, pictureSize, settle, stage } from "../src/picture.ts";
 import { buyLand } from "../src/plots.ts";
 import { resolution } from "../src/resolution.ts";
 import { lap, spent } from "../src/spent.ts";
@@ -309,7 +309,8 @@ export function installHandles(p: Page): void {
       }
       S.world = yard;
       p.hold(held, lead);
-      return { ms, picture: { x: picture.canvas.width, y: picture.canvas.height }, pieces };
+      const size = pictureSize();
+      return { ms, picture: { x: size.w, y: size.h }, pieces };
     },
     sweep(moves) {
       const was = spent.on;
@@ -434,7 +435,12 @@ export function installHandles(p: Page): void {
     },
     shot() {
       p.draw(performance.now());
-      return picture.canvas.toDataURL("image/png");
+      // The picture alone: the canvas's bottom-left corner.
+      const { w, h, above } = pictureSize();
+      const out = document.createElement("canvas");
+      [out.width, out.height] = [w, h];
+      out.getContext("2d")?.drawImage(picture.canvas, 0, above, w, h, 0, 0, w, h);
+      return out.toDataURL("image/png");
     },
     record: (ms) => recordFrames(ms, drawnNow),
     floorCounts: () => ({ floor: null }),
@@ -520,9 +526,9 @@ export function installHandles(p: Page): void {
 
 /** What the page's frame was drawn with, for a recording's rows. */
 function drawnNow(): Drawn {
-  const c = picture.canvas;
+  const c = pictureSize();
   return {
-    picture: [c.width, c.height],
+    picture: [c.w, c.h],
     z: S.view.z,
     rung: null,
     waiting: null,

@@ -56,7 +56,12 @@ export class Resolution {
   fit(z: number, pixels: number): void {
     this.zoom = z;
     this.#pixels = pixels;
-    this.scale = drawScale(z, pixels, Math.max(1, Math.min(this.cap, this.#budget)), this.resting || !this.fine);
+    this.scale = this.scaleAt(z, pixels);
+  }
+
+  /** The scale a picture of so many art pixels would be drawn at, at zoom `z`, as things stand. */
+  scaleAt(z: number, pixels: number): number {
+    return drawScale(z, pixels, Math.max(1, Math.min(this.cap, this.#budget)), this.resting || !this.fine);
   }
 
   /** Whether the pixel budget has been lowered (the card behind as frames ran short), now or kept from before: a picture below the screen's own resolution. */

@@ -82,7 +82,7 @@ import { boxCorners, corners, dashes, pixelRing } from "./marks.ts";
 import { neighboursIn } from "./neighbours.ts";
 import { origin } from "./origin.ts";
 import { eachPerson } from "./people.ts";
-import { picture, resizeSurface, stage } from "./picture.ts";
+import { resizeSurface, stage } from "./picture.ts";
 import { marking, pinMark } from "./pinned.ts";
 import { inDaylight } from "./plan.ts";
 import { resolution } from "./resolution.ts";
@@ -118,10 +118,10 @@ export const wipe = (): void => {
   lost++;
 };
 
-/** The picture's size, and how many times a trouble mark is enlarged. */
-export function sizeBuffers(w: number, h: number, marks: number, scale = 1): void {
+/** The picture's size, how many times a trouble mark is enlarged, and the most its canvas is kept at (`resizeSurface`). */
+export function sizeBuffers(w: number, h: number, marks: number, scale: number, most: { w: number; h: number }): void {
   markSize = marks;
-  resizeSurface(w, h, scale);
+  resizeSurface(w, h, scale, most);
 }
 
 // ---------- things that stand up, far to near ----------
@@ -553,8 +553,8 @@ export function drawYard(art: Art, now: Moment): boolean {
   // Without a picture, or with a card lost, there is nothing to wait for.
   if (!on) return true;
   const g = on.p;
-  const W = picture.canvas.width / g.scale;
-  const H = picture.canvas.height / g.scale;
+  const W = g.width / g.scale;
+  const H = g.height / g.scale;
   const cx = (camX = Math.floor(eyeX()) + corner.x);
   const cy = (camY = Math.floor(eyeY()) + corner.y);
   g.origin(resolution.offset(eyeX()), resolution.offset(eyeY()));

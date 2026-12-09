@@ -10,16 +10,17 @@ function check(pixel: Uint8Array | Uint8ClampedArray): void {
     report("error", "Works painter failed its drawing check");
 }
 
-function readCard(card: WebGL2RenderingContext, sc: Scope, scale: number): void {
+/** The picture is the canvas's bottom-left corner, `high` of its pixels high: its top-left box is read and cleared. */
+function readCard(card: WebGL2RenderingContext, sc: Scope, scale: number, high: number): void {
   const buf = card.createBuffer();
   if (!buf) return unreadable();
   card.bindBuffer(card.PIXEL_PACK_BUFFER, buf);
   card.bufferData(card.PIXEL_PACK_BUFFER, 4, card.STREAM_READ);
-  card.readPixels(0, card.drawingBufferHeight - 1, 1, 1, card.RGBA, card.UNSIGNED_BYTE, 0);
+  card.readPixels(0, high - 1, 1, 1, card.RGBA, card.UNSIGNED_BYTE, 0);
   card.bindBuffer(card.PIXEL_PACK_BUFFER, null);
   const fence = card.fenceSync(card.SYNC_GPU_COMMANDS_COMPLETE, 0);
   card.enable(card.SCISSOR_TEST);
-  card.scissor(0, card.drawingBufferHeight - scale, scale, scale);
+  card.scissor(0, high - scale, scale, scale);
   card.clear(card.COLOR_BUFFER_BIT);
   card.disable(card.SCISSOR_TEST);
   const done = sc.hold(() => {
@@ -89,7 +90,7 @@ export function watchPicture(p: Painter, sc: Scope): (clear: string | null) => v
       if (clear !== null) p.rect(0, 0, 1, 1, clear);
     } else {
       const card = p.canvas.getContext("webgl2");
-      if (card) readCard(card, read, p.scale);
+      if (card) readCard(card, read, p.scale, p.height);
     }
   };
 }

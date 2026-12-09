@@ -81,6 +81,8 @@ export class Painter {
         return;
       }
       this.#canvas.replaceWith(surface);
+      // The 2D picture is the whole canvas: as large as the card's picture was, not the canvas it was kept in.
+      [surface.width, surface.height] = [card.width, card.height];
       this.#brush = brush;
       this.#canvas = surface;
       for (const sheet of this.#sheets.keys()) this.#sheets.set(sheet, brush.sheet(sheet.w, sheet.h));
@@ -141,6 +143,19 @@ export class Painter {
 
   get canvas(): HTMLCanvasElement {
     return this.#canvas;
+  }
+  /** Sizes the picture in the canvas's pixels: on the card in the canvas's bottom-left corner, the canvas kept at the most asked (`GlPainter.fit`); in 2D the whole canvas. */
+  fit(w: number, h: number, most: { readonly w: number; readonly h: number }): void {
+    if (this.#brush instanceof GlPainter) return this.#brush.fit(w, h, most);
+    if (this.#canvas.width !== w) this.#canvas.width = w;
+    if (this.#canvas.height !== h) this.#canvas.height = h;
+  }
+  /** The picture's size in the canvas's pixels (`fit`). */
+  get width(): number {
+    return this.#brush instanceof GlPainter ? this.#brush.width : this.#canvas.width;
+  }
+  get height(): number {
+    return this.#brush instanceof GlPainter ? this.#brush.height : this.#canvas.height;
   }
   get lost(): boolean {
     return this.#brush instanceof GlPainter && this.#brush.lost;

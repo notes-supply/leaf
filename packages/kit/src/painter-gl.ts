@@ -125,6 +125,9 @@ export class GlPainter {
   scale = 1;
   originX = 0;
   originY = 0;
+  /** The picture's size in the canvas's pixels: its bottom-left corner (`fit`). */
+  width = 0;
+  height = 0;
   #made: Made;
   #using: Program;
   #fine: Program | null | undefined;
@@ -164,6 +167,8 @@ export class GlPainter {
   private constructor(c: HTMLCanvasElement, gl: WebGL2RenderingContext, sc: Scope, atlas: Atlas<object>, made: Made) {
     this.#c = c;
     this.#gl = gl;
+    this.width = c.width;
+    this.height = c.height;
     this.#atlas = atlas;
     this.#using = this.#made = made;
     this.#tex = this.#made.atlas;
@@ -226,6 +231,20 @@ export class GlPainter {
     this.#broken.push(told);
   }
 
+  /**
+   * Sizes the picture `w` by `h`, the canvas never smaller than that or `most`, and never made smaller: a WebGL
+   * canvas given a new size waits for everything the card has queued (Chrome asks it for an error), a whole frame or
+   * more on a software renderer. The picture is drawn in the canvas's bottom-left corner, the rest left clear.
+   */
+  fit(w: number, h: number, most: { readonly w: number; readonly h: number }): void {
+    const c = this.#c;
+    const [cw, ch] = [Math.max(c.width, w, most.w), Math.max(c.height, h, most.h)];
+    if (c.width !== cw) c.width = cw;
+    if (c.height !== ch) c.height = ch;
+    this.width = w;
+    this.height = h;
+  }
+
   begin(clear: string | null): boolean {
     if (this.#lost) return false;
     const gl = this.#gl;
@@ -236,7 +255,11 @@ export class GlPainter {
     this.#aim(null);
     const [r, g, b, a] = clear === null ? [0, 0, 0, 0] : rgba(clear);
     gl.clearColor(r * a, g * a, b * a, a);
+    // Only the picture: the browser clears the rest of the canvas itself each frame.
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(0, 0, this.width, this.height);
     gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.disable(gl.SCISSOR_TEST);
     this.#blend = "over";
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.#disc = [0, 0, -1];
@@ -285,8 +308,8 @@ export class GlPainter {
       gl.useProgram(program.program);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, onto ? onto.f : null);
-    const w = onto ? onto.w : this.#c.width;
-    const h = onto ? onto.h : this.#c.height;
+    const w = onto ? onto.w : this.width;
+    const h = onto ? onto.h : this.height;
     gl.viewport(0, 0, w, h);
     if (program === this.#fine) {
       gl.uniform2f(program.origin, onto ? 0 : this.originX, onto ? 0 : this.originY);
@@ -318,8 +341,8 @@ export class GlPainter {
     const onto = this.#onto;
     const fine = this.#using === this.#fine && onto === null;
     draw(gl, {
-      w: onto ? onto.w : this.#c.width,
-      h: onto ? onto.h : this.#c.height,
+      w: onto ? onto.w : this.width,
+      h: onto ? onto.h : this.height,
       scale: onto ? onto.k : this.scale,
       originX: fine ? this.originX : 0,
       originY: fine ? this.originY : 0,

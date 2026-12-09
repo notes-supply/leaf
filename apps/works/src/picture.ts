@@ -50,10 +50,25 @@ export const cardHolds = (): Pick<Painter, "memory" | "atlas" | "sent"> | null =
 /** Waits for the card to have drawn the frame, for whoever times one. */
 export const settle = (): void => stage.on?.p.settle();
 
-export function resizeSurface(w: number, h: number, scale: number): void {
-  if (stage.on) stage.on.p.scale = scale;
-  w *= scale;
-  h *= scale;
-  if (picture.canvas.width !== w) picture.canvas.width = w;
-  if (picture.canvas.height !== h) picture.canvas.height = h;
+/** Sizes the picture `w` by `h` of the yard's pixels at `scale`, its canvas kept as large as `most` (the canvas's pixels): no zoom step resizes it (`Painter.fit`). */
+export function resizeSurface(w: number, h: number, scale: number, most: { w: number; h: number }): void {
+  if (!stage.on) {
+    [picture.canvas.width, picture.canvas.height] = [w * scale, h * scale];
+    return;
+  }
+  stage.on.p.scale = scale;
+  stage.on.p.fit(w * scale, h * scale, most);
+}
+
+/** The picture's size in the canvas's pixels, and the canvas's rows above it (the picture is its bottom-left corner). */
+export function pictureSize(): { w: number; h: number; above: number } {
+  const p = stage.on?.p;
+  const [w, h] = p ? [p.width, p.height] : [picture.canvas.width, picture.canvas.height];
+  return { w, h, above: picture.canvas.height - h };
+}
+
+/** Where the picture's top-left corner is on the page, in CSS pixels: the canvas's box, less its rows above the picture. */
+export function pictureAt(): { x: number; y: number } {
+  const box = picture.canvas.getBoundingClientRect();
+  return { x: box.x, y: box.y + (pictureSize().above * box.height) / (picture.canvas.height || 1) };
 }

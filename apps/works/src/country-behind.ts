@@ -149,7 +149,7 @@ export function drawCountryNames(p: Painter, corner: Pt): void {
   if (framing.k >= 1) inWorld(p, corner, (_, cam, w, h) => v.fences(cam, w, h, [0, 2, 3]));
   // Close in they stand among the yard's things (`standSignposts`).
   if (framing.k < 1)
-    signposts(corner, framing.k, { w: p.canvas.width, h: p.canvas.height }, (s, x, y, by) =>
+    signposts(corner, framing.k, { w: p.width, h: p.height }, (s, x, y, by) =>
       p.stretch(s.c, x - s.ax * by, y - s.ay * by, s.c.width * by, s.c.height * by),
     );
   names(p, corner);
@@ -231,13 +231,14 @@ function names(p: Painter, corner: Pt): void {
   const world = shown.world;
   if (!world) return;
   const k = framing.k < 1 ? Math.max(1, Math.round((window.devicePixelRatio || 1) * 1.5)) : 1;
-  // In the painter's own units (the canvas's pixels over its scale), as the signs are placed and drawn.
+  // In the painter's own units (the canvas's pixels over its scale), as the signs are placed and drawn: the picture
+  // is the canvas's bottom-left corner, `above` the canvas's rows over it.
   const box = p.canvas.getBoundingClientRect();
-  const [W, H] = [p.canvas.width / p.scale, p.canvas.height / p.scale];
+  const [W, H, above] = [p.canvas.width / p.scale, p.canvas.height / p.scale, (p.canvas.height - p.height) / p.scale];
   const [kx, ky] = [W / (box.width || 1), H / (box.height || 1)];
   const clear = joined
     .clear()
-    .map((r): Box => [(r.left - box.left) * kx, (r.top - box.top) * ky, r.width * kx, r.height * ky]);
+    .map((r): Box => [(r.left - box.left) * kx, (r.top - box.top) * ky - above, r.width * kx, r.height * ky]);
   const pole = signPost();
   // As the whole sign stands (`gateSign`): its board, then its post down to the foot.
   const sizeOf = (text: string): LabelSize => {

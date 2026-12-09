@@ -1,0 +1,9 @@
+{
+  "id": "works-zoom-no-hitch",
+  "at": "2026-12-09T16:40Z",
+  "title": "The Works: zooming without a hitch",
+  "lines": [
+    "Zooming in or out of the Works no longer stops the picture for a moment on computers that draw without a graphics card.",
+    "Nothing looks different: each zoom step now costs about the same as any other frame."
+  ]
+}

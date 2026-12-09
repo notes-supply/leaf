@@ -13,6 +13,7 @@ import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 import { Follow, onGrid } from "./figure/follow.ts";
 import { byNewWalk, seenOf, you, youAt } from "./figure/you.ts";
 import type { Box } from "./ground-source.ts";
+import { pictureSize } from "./picture.ts";
 import { resolution } from "./resolution.ts";
 import { corner, sizeBuffers } from "./scene.ts";
 import { eyeX, eyeY, S, toPage } from "./state.ts";
@@ -40,17 +41,19 @@ export const inset = { top: 0, bottom: 0, left: 0, right: 0 };
  */
 const SPILL = 96;
 
-/** What the camera reads of the yard's picture and the ground it lies on: their sizes, and where the page puts the picture. */
-type Picture = Pick<HTMLCanvasElement, "width" | "height"> & { readonly style: Pick<CSSStyleDeclaration, "transform"> };
+/** Where the page puts the yard's picture: its canvas's style. */
+type Picture = { readonly style: Pick<CSSStyleDeclaration, "transform"> };
 
 let ground: Box | null = null;
 /** Steps of zoom the member has asked for, over or under the size that suits the screen. */
 let steps = 0;
 let canvas: Picture | null = null;
+/** The screen in device pixels, and every zoom its ladder has: the canvas is kept as large as the largest picture of them (`fitPicture`). */
+const ladder: { cw: number; ch: number; zs: number[] } = { cw: 1, ch: 1, zs: [] };
 /** Where the camera is easing to, if it has been sent somewhere. */
 let goal: Pt | null = null;
 
-const transform = { x: NaN, y: NaN, scale: NaN, f: 1 };
+const transform = { x: NaN, y: NaN, scale: NaN, f: 1, above: 0 };
 /** Seconds a step of the country's zoom is eased over: one asked for, and one of many on the way somewhere (`takeTo`). */
 const ZOOM_EASE = 0.16;
 const TAKE_EASE = 0.07;
@@ -113,15 +116,16 @@ function placePicture(): void {
   const z = Math.min(1, S.view.z);
   // The picture lies over the part of the view that can have anything in it: its corner on a whole pixel of the screen.
   const scale = resolution.scale;
+  const size = pictureSize();
   corner.x = clamp(
     ground.x - SPILL - Math.floor(eyeX()),
     0,
-    Math.max(0, Math.floor(S.view.w * z - canvas.width / scale)) / z,
+    Math.max(0, Math.floor(S.view.w * z - size.w / scale)) / z,
   );
   corner.y = clamp(
     ground.y - SPILL - Math.floor(eyeY()),
     0,
-    Math.max(0, Math.floor(S.view.h * z - canvas.height / scale)) / z,
+    Math.max(0, Math.floor(S.view.h * z - size.h / scale)) / z,
   );
   // Enlarged by the page, each of its pixels to a whole number of the screen's, on a screen of any pixel ratio.
   const x = (corner.x + (S.view.z >= 1 ? Math.floor(eyeX()) + resolution.offset(eyeX()) - eyeX() : 0)) / k;
@@ -129,11 +133,20 @@ function placePicture(): void {
   const css = 1 / (k * z * scale);
   const e = eased.t < 1 ? eased.t * eased.t * (3 - 2 * eased.t) : 1;
   const f = eased.from * (eased.to / eased.from) ** e;
-  if (transform.x === x && transform.y === y && transform.scale === css && transform.f === f) return;
-  Object.assign(transform, { x, y, scale: css, f });
+  const { above } = size;
+  if (
+    transform.x === x &&
+    transform.y === y &&
+    transform.scale === css &&
+    transform.f === f &&
+    transform.above === above
+  )
+    return;
+  Object.assign(transform, { x, y, scale: css, f, above });
   const about =
     f === 1 ? "" : `translate(${eased.x}px, ${eased.y}px) scale(${f}) translate(${-eased.x}px, ${-eased.y}px) `;
-  canvas.style.transform = `${about}translate(${x}px, ${y}px) scale(${css})`;
+  // The picture is the canvas's bottom-left corner: the rows above it go up off its corner, clear.
+  canvas.style.transform = `${about}translate(${x}px, ${y}px) scale(${css})${above ? ` translate(0px, ${-above}px)` : ""}`;
 }
 
 /** Fits the picture to the window, keeping the middle of the view where it was. */
@@ -159,12 +172,17 @@ export function resize(): void {
     const i = clamp(at + steps, 0, rests.length - 1);
     steps = i - at;
     z = rests[i] ?? 1;
+    ladder.zs = rests;
   } else {
     // The plan's steps are there only for a yard the window does not show whole, clear of the interface.
     const yard = ownedSpan(S.world);
-    steps = zoomFor(base, steps, farSteps(yard.w, yard.h, cw, clear)) - base;
+    const far = farSteps(yard.w, yard.h, cw, clear);
+    steps = zoomFor(base, steps, far) - base;
     z = tilePx(base + steps) / 16;
+    const lowest = zoomFor(base, -Infinity, far);
+    ladder.zs = Array.from({ length: base + ZOOM.in - lowest + 1 }, (_, k) => tilePx(lowest + k) / 16);
   }
+  Object.assign(ladder, { cw, ch });
   S.view = { w: Math.ceil(cw / z), h: Math.ceil(ch / z), z, dpr };
   resolution.origin.x = resolution.origin.y = resolution.from.x = resolution.from.y = 0;
   raster.marks = Math.min(markSize(base, z), markSize(base, 1 / 4));
@@ -174,16 +192,29 @@ export function resize(): void {
   bound();
 }
 
-/** Sizes the picture to the view, and no larger than the yard's ground and the light that spills past it. */
+/** The picture at zoom `z` on the screen, in the yard's pixels: the view and `spare` more, no larger than the ground and the light that spills past it. */
+function sizeAt(g: Box, z: number, spare: number): { w: number; h: number } {
+  const small = Math.min(1, z);
+  return {
+    w: Math.ceil(Math.min(Math.ceil(ladder.cw / z) + spare, g.w + SPILL * 2) * small),
+    h: Math.ceil(Math.min(Math.ceil(ladder.ch / z) + spare, g.h + SPILL * 2) * small),
+  };
+}
+
+/** Sizes the picture to the view, its canvas as large as the largest picture of any zoom on the ladder, so that a step never resizes it. */
 function fitPicture(carry = false): void {
   if (ground === null) return;
   const z = S.view.z;
-  const small = Math.min(1, z);
-  const spare = z > 1 && (resolution.fine || carry) ? 1 : 0;
-  const w = Math.ceil(Math.min(S.view.w + spare, ground.w + SPILL * 2) * small);
-  const h = Math.ceil(Math.min(S.view.h + spare, ground.h + SPILL * 2) * small);
+  const { w, h } = sizeAt(ground, z, z > 1 && (resolution.fine || carry) ? 1 : 0);
   resolution.fit(z, w * h);
-  sizeBuffers(w, h, raster.marks, resolution.scale);
+  const most = { w: 0, h: 0 };
+  for (const at of ladder.zs) {
+    const p = sizeAt(ground, at, at > 1 ? 1 : 0);
+    const k = resolution.scaleAt(at, p.w * p.h);
+    most.w = Math.max(most.w, p.w * k);
+    most.h = Math.max(most.h, p.h * k);
+  }
+  sizeBuffers(w, h, raster.marks, resolution.scale, most);
 }
 
 /** Fits the picture again: for a review that lifted the pixel cap (`works.pixelCap`). */
