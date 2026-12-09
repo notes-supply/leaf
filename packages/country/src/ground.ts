@@ -44,6 +44,8 @@ export interface SiteGround {
   readonly wet: Uint8Array;
   /** The site's gate, in tiles of the box. */
   readonly gate: readonly [number, number];
+  /** Where the world says its yard stands (x, y, w, h in tiles of the box), its stamp whole inside, if it says. */
+  readonly yard?: readonly [number, number, number, number];
   /** A number of the site's own, from its id, which every choice made by chance is salted with. */
   readonly salt: number;
 }

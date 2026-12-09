@@ -70,7 +70,12 @@ const smogOnYard = (z: Yard) => z.smog.level[z.land.plots.find((p) => p.id === Y
 
 describe("a site's land made from the world's files", () => {
   it("on a home site of today's world: a built yard keeps the whole homestead and the guild plots it holds, and the rest is natural, from the second ring", () => {
-    const at = world.sites.findIndex((s) => s.kind === "home");
+    // The largest home site: sizes vary, and only some hold a third ring's plot.
+    const at = world.sites.reduce(
+      (best, s, i) =>
+        s.kind === "home" && s.w * s.h > (world.sites[best]?.w ?? 0) * (world.sites[best]?.h ?? 0) ? i : best,
+      world.sites.findIndex((s) => s.kind === "home"),
+    );
     const home = world.sites[at];
     if (home === undefined) throw new Error("no home site");
     const g = worldSiteGround(real, home, at);

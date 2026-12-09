@@ -1,21 +1,23 @@
 import { describe, expect, test } from "bun:test";
 
-import { readWorld, type Site } from "@sequoia-leaf/world";
+import { readWorld } from "@sequoia-leaf/world";
 
 import { signpostAt } from "./country-behind.ts";
 
 const world = readWorld(await Bun.file(new URL("../../../packages/world/data/world.json", import.meta.url)).text());
-const sideOf = (s: Site): "n" | "s" | "w" | "e" =>
-  s.gate.y === s.y ? "n" : s.gate.y === s.y + s.h ? "s" : s.gate.x === s.x ? "w" : "e";
 
 describe("a site's signpost", () => {
-  test("every site's gate is on one of its sides", () => {
-    for (const s of world.sites)
-      expect(s.gate.x === s.x || s.gate.x === s.x + s.w || s.gate.y === s.y || s.gate.y === s.y + s.h).toBe(true);
+  test("stands within two tiles of the gate the world publishes, on the side it faces", () => {
+    for (const s of world.sites) {
+      const at = signpostAt(s, 0);
+      expect(Math.hypot(at.x - s.gate.x, at.y - s.gate.y)).toBeLessThan(2);
+      if (s.faces === "n") expect(at.y).toBeLessThanOrEqual(s.gate.y);
+      if (s.faces === "s") expect(at.y).toBeGreaterThan(s.gate.y);
+    }
   });
 
   test("on a north or south side it stands by the gate, its board clear of the spur (a tile each side of the gate)", () => {
-    for (const s of world.sites.filter((x) => sideOf(x) === "n" || sideOf(x) === "s")) {
+    for (const s of world.sites.filter((x) => x.faces === "n" || x.faces === "s")) {
       const at = signpostAt(s, 4);
       expect(at.x - 4).toBeGreaterThan(s.gate.x + 1);
       expect(at.x - 4).toBeLessThan(s.gate.x + 2);
@@ -24,10 +26,11 @@ describe("a site's signpost", () => {
   });
 
   test("on a west or east side it stands inside the fence by the gate, its board over the plot, not the lane", () => {
-    for (const s of world.sites.filter((x) => sideOf(x) === "w" || sideOf(x) === "e")) {
+    for (const s of world.sites.filter((x) => x.faces === "w" || x.faces === "e")) {
       const at = signpostAt(s, 4);
-      expect(at.x - 4).toBeGreaterThanOrEqual(s.x);
-      expect(at.x + 4).toBeLessThanOrEqual(s.x + s.w);
+      // Over the plot, not the lane: on the far side of the gate from where the lane comes in.
+      if (s.faces === "w") expect(at.x - 4).toBeGreaterThan(s.gate.x);
+      else expect(at.x + 4).toBeLessThan(s.gate.x);
       expect(s.gate.y - at.y).toBeGreaterThan(1);
       expect(s.gate.y - at.y).toBeLessThan(2);
     }

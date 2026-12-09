@@ -24,7 +24,6 @@ import {
   readWorld,
   type Rect,
   roadOver,
-  SITE,
   type Site,
   SIZE,
   STAND,
@@ -158,8 +157,6 @@ const HARBOUR_INLAND = 60;
 const HARBOUR_SHORE = 26;
 /** How far from the capital a town's square may stand, in tiles: its farthest gate stays within a minute's ride. */
 const FARTHEST = 1650;
-/** Tiles kept between the sites of two towns, so towns never run into each other. */
-const APART = 120;
 const ROAD_RADIUS: XY = [40, 300];
 /** How far back from where it joins another road a road comes in square on. */
 const APPROACH = 160;
@@ -820,18 +817,6 @@ const exitFor = (t: number, heading: number): Exit | undefined =>
   (exits[t] ?? [])
     .filter((e) => !e.used)
     .toSorted((a, b) => Math.abs(wrap(a.out - heading)) - Math.abs(wrap(b.out - heading)))[0];
-/** A town's blocks: plots long, and tiles between its north-south streets (its lanes are `ROW` apart). */
-const blocks2 = (t: number): { long: number; col: number } => {
-  const long = hash(t, SEED, 71) < 0.5 ? 3 : 4;
-  return { long, col: long * SITE.w + 2 * 8 };
-};
-/** How far past a grid's first node a road along its axis runs straight before it turns. */
-const PAST_GRID = 120;
-/** From a side exit out along its axis to the town's grid's first node there: a road through it is that axis's lane. */
-const toGrid = (t: number, e: Exit): number => {
-  const q = towns[t]?.square ?? { w: 0, h: 0 };
-  return Math.abs(Math.cos(e.out)) > 0.5 ? blocks2(t).col - q.w / 2 - RING : 2 * SITE.h + 16 - q.h / 2 - RING;
-};
 /** The ring's node at an exit, the exit taken. */
 function leave(t: number, e: Exit): number {
   e.used = true;
@@ -847,7 +832,15 @@ const roadCost = Float32Array.from({ length: R * R }, (_, c) => {
         ? 3
         : 70
       : 0;
-  return 1 + 14 * slopeAt(x, y) + 1.5 * (roadCells.trees[c] ?? 0) + 8 * (roadCells.rough[c] ?? 0) + bridge;
+  // A little noise, so where the ground is even a road still wanders as it would have been walked.
+  return (
+    1 +
+    14 * slopeAt(x, y) +
+    1.5 * (roadCells.trees[c] ?? 0) +
+    8 * (roadCells.rough[c] ?? 0) +
+    bridge +
+    2.5 * noise(x / 220, y / 220, 47)
+  );
 });
 const network = {
   way: new Int32Array(R * R).fill(-2),
@@ -859,7 +852,7 @@ const cellOf = (x: number, y: number): number =>
 const capital = spots[0];
 if (capital === undefined) throw new Error("no capital");
 /** How far a road runs straight out of a square's mouth. */
-const SQUARE_LEAD = 250;
+const SQUARE_LEAD = 100;
 /** A town's ring on the network once a road reaches it, so later roads may join it there. */
 function onNetwork(t: number, cost: number): void {
   const w = ways[rings[t] ?? -1];
@@ -951,7 +944,6 @@ for (const t of spots
   /** Where the road turns to meet the way it joins square on, so a ride turning onto it takes no hairpin. */
   let approach: XY | null = null;
   let last: XY = nodes[end.node] ?? O;
-  let onAxis: XY | null = null;
   const into = rings.indexOf(onto);
   const prev = path.at(-2) ?? meet;
   const town2 = spots[into];
@@ -960,11 +952,8 @@ for (const t of spots
       ? undefined
       : exitFor(into, Math.atan2(Math.floor(prev / R) * ROADCELL + 8 - town2.y, (prev % R) * ROADCELL + 8 - town2.x));
   if (exit !== undefined && town2 !== undefined) {
-    // Into a town at its ring's free exit facing the way it comes, along that exit's axis: it is that axis's lane.
-    // Straight on past the grid's first node, so the arc it turns on lies beyond it.
-    const run = Math.max(APPROACH, toGrid(into, exit) + PAST_GRID);
-    [end, approach, last] = [{ s: 0, node: leave(into, exit) }, beyond(exit.at, exit.out, run), exit.at];
-    onAxis = beyond(exit.at, exit.out, toGrid(into, exit));
+    // Into a town at its ring's free exit facing the way it comes, along that exit's axis.
+    [end, approach, last] = [{ s: 0, node: leave(into, exit) }, beyond(exit.at, exit.out, SQUARE_LEAD), exit.at];
   } else if (target !== undefined) {
     // Onto the way the road met, at its point nearest the cell where they met.
     const [mx, my] = [(meet % R) * ROADCELL + 8, Math.floor(meet / R) * ROADCELL + 8];
@@ -995,7 +984,7 @@ for (const t of spots
   const first = exitFor(t, Math.atan2(toward[1] - spot.y, toward[0] - spot.x));
   if (first === undefined) throw new Error(`seed ${SEED}: ${spot.name}'s ring has no way out`);
   const from = leave(t, first);
-  const lead = beyond(first.at, first.out, Math.max(SQUARE_LEAD, toGrid(t, first) + PAST_GRID));
+  const lead = beyond(first.at, first.out, SQUARE_LEAD);
   const far = (p: XY, to: XY, d: number): boolean => Math.hypot(p[0] - to[0], p[1] - to[1]) > d;
   const route = simplify(
     [
@@ -1007,19 +996,9 @@ for (const t of spots
       ),
       ...(approach === null ? [] : [approach]),
     ],
-    22,
+    12,
   );
-  // Through the grid's first node out of its own ring, and into the other town's, each on a straight.
-  const id = addWay(
-    "road",
-    fit(
-      [first.at, beyond(first.at, first.out, toGrid(t, first)), ...route, ...(onAxis === null ? [] : [onAxis]), last],
-      ROAD_RADIUS,
-    ),
-    t,
-    from,
-    end.node,
-  );
+  const id = addWay("road", fit([first.at, ...route, last], ROAD_RADIUS), t, from, end.node);
   const way = ways[id];
   if (way === undefined) continue;
   const meetCost = network.cost[meet] ?? 0;
@@ -1035,19 +1014,10 @@ for (const t of spots
 // ---- Towns grown from their squares.
 const BAD = N / 8;
 const bad = new Uint8Array(BAD * BAD);
-for (let y = 0; y < N; y++)
-  for (let x = 0; x < N; x++) {
-    const g = kindAt(x, y);
-    if (
-      g === G("water") ||
-      g === G("shallows") ||
-      g === G("rock") ||
-      g === G("face") ||
-      g === G("marsh") ||
-      inlandAt(x, y) < 14
-    )
-      bad[(y >> 3) * BAD + (x >> 3)] = 1;
-  }
+const BAD_GROUND = new Set([G("water"), G("shallows"), G("rock"), G("face"), G("marsh")]);
+/** Whether nothing is built on a tile: water, rock, marsh, or the shore. */
+const tileBad = (x: number, y: number): boolean => BAD_GROUND.has(kindAt(x, y)) || inlandAt(x, y) < 14;
+for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (tileBad(x, y)) bad[(y >> 3) * BAD + (x >> 3)] = 1;
 const isBad = (x: number, y: number): boolean =>
   x < 0 || y < 0 || x >= N || y >= N || bad[(Math.floor(y) >> 3) * BAD + (Math.floor(x) >> 3)] === 1;
 const badIn = (r: Rect): boolean => {
@@ -1069,36 +1039,14 @@ const rise = (r: Rect): number => {
 };
 const overlaps = (a: Rect, b: Rect, m: number): boolean =>
   a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
-const laid: (Omit<Site, "id" | "name"> & { readonly far: number })[] = [];
+const laid: (Omit<Site, "id" | "name" | "faces" | "yard"> & { readonly far: number })[] = [];
 const features: Feature[] = [];
 /** A town's square, its houses and its ring street, which sites keep outside. */
 const taken: Rect[] = towns.map(({ square: q }) => {
   const m = RING + ROOM.road / 2 + 1;
   return { x: q.x - m, y: q.y - m, w: q.w + 2 * m, h: q.h + 2 * m };
 });
-/** A rectangle `w` by `h` set back `back` from a way's point on side `side`, its gate the middle of the edge facing the way. */
-/** Whether a point is a town's to build on: within its reach, and nearer its square than any other's, the capital's counting for more. */
-function owns(id: number, x: number, y: number): boolean {
-  const mine = spots[id];
-  if (mine === undefined) return false;
-  const by = (s: Spot): number => Math.hypot(s.x - x, s.y - y) / (s.kind === "capital" ? 1.5 : 1);
-  return (
-    Math.hypot(mine.x - x, mine.y - y) <= mine.plan.radius * REACH &&
-    spots.every((s, i) => i === id || by(mine) <= by(s))
-  );
-}
-const ownsRect = (id: number, r: Rect): boolean =>
-  [r.x, r.x + r.w].every((x) => [r.y, r.y + r.h].every((y) => owns(id, x, y)));
 
-// ---- Towns platted round their rings: blocks of plots square to the map, two deep (back to back, each fronting its
-// own lane) and three or four long, on dry level ground the town owns. Lanes run east and west between the blocks and
-// streets north and south at their ends; four stubs meet the ring at its side exits. The grid breaks where the ground
-// or another way does. A town's farthest four plots are its outposts; its homes go nearest first, within the minute.
-/** From a plot's edge to the middle of the lane its gate is on, and lanes apart. */
-const LANE_AT = 8;
-const ROW = 2 * SITE.h + 2 * LANE_AT;
-/** The most tiles of a grid line laid as one piece. */
-const PIECE = 72;
 /** Seconds a town's farthest gate keeps clear of the minute, and what a start, a stop or a corner costs a ride. */
 const SPARE = 5;
 const TURN_COST = 0.5;
@@ -1130,26 +1078,7 @@ function secondsFromCapital(): Map<number, number> {
   }
   return best;
 }
-const fromCapital2 = secondsFromCapital();
-const segKey = (a: XY, b: XY): string => `${a[0]},${a[1]},${b[0]},${b[1]}`;
-const key = (p: XY): string => `${p[0]},${p[1]}`;
-/** Whether a way not of a town's own ring runs beside (x, y), parallel to `heading`, within a plot's depth. */
-function alongside(x: number, y: number, heading: number): boolean {
-  const span = Math.ceil(SITE.h / WAYCELL);
-  const [ci, cj] = [Math.floor(x / WAYCELL), Math.floor(y / WAYCELL)];
-  for (let j = cj - span; j <= cj + span; j++)
-    for (let i = ci - span; i <= ci + span; i++)
-      for (const p of wayGrid[clamp(j, 0, WC - 1) * WC + clamp(i, 0, WC - 1)] ?? []) {
-        const w = ways[p.w];
-        if (w === undefined || w.kind === "square" || fixed.has(p.w)) continue;
-        const [ox, oy] = [p.x - x, p.y - y];
-        const d = Math.hypot(ox, oy);
-        const across = Math.abs(ox * -Math.sin(heading) + oy * Math.cos(heading));
-        if (d < SITE.h && across > 1 && across > 0.95 * d && Math.abs(Math.sin(atS(w, p.s).heading - heading)) < 0.26)
-          return true;
-      }
-  return false;
-}
+const secs = secondsFromCapital();
 /**
  * A harbour's quay, built from the shore outward: a quay street from one of its ring's free exits, along its axis, to
  * the shore (no further than `QUAY_STREET` from the square), then a pier `FEATURE_SIZE.quay` across out over the
@@ -1199,332 +1128,423 @@ function quayFor(id: number): { exit: Exit; end: XY; rect: Rect } | null {
   }
   return best === null ? null : { exit: best.exit, end: best.end, rect: best.rect };
 }
-interface Seg {
-  readonly a: XY;
-  readonly b: XY;
-  readonly kind: EdgeKind;
-  readonly exit: Exit | null;
+
+// ---- Towns grown as villages. Farmsteads are scattered over good ground round each town, thicker near its heart and
+// at road crossings, each its stamp's box with room to grow round it. A lane runs to each from the ways already laid,
+// the cheapest way over the land (round woods, along valleys), stopping where it first meets a way, so lanes fork and
+// share their first stretch. Nearest the heart first, within the minute; a town's farthest four are its outposts.
+/** The stamps a site may hold, 4 tiles clear all round (`packages/country/src/stamp.ts`): the homestead, rings 2 and 3. */
+const STAMPS: readonly XY[] = [
+  [48 + 8, 36 + 8],
+  [80 + 8, 60 + 8],
+  [112 + 8, 84 + 8],
+];
+/** Tiles from a gate to its stamp's box, and from a gate out to where its lane may first turn. */
+const GATE_BACK = 3;
+const GATE_RUN = 20;
+/** The tightest arc a lane is laid with: tighter, a bend near the diagonal cannot be painted one width. */
+const LANE_RADIUS = 22;
+/** From a join out to where a lane may first turn, so it meets the way it joins near square on. */
+const JOIN_RUN = 36;
+/** Each laid site's stamp, the area it grows to, and the way from its gate into its box. */
+const stampOf: number[] = [];
+const target: number[] = [];
+const inward: XY[] = [];
+/** Whether a lane may cross a tile on a bridge: a river's water, away from the sea. */
+const bridged = (x: number, y: number): boolean =>
+  [G("water"), G("shallows")].includes(kindAt(x, y)) && inlandAt(x, y) >= 60;
+/** How a lane's 8-tile cell costs to cross: up a slope and through a wood dearer, a little noise so none runs straight. */
+const laneCost = new Float32Array(BAD * BAD);
+{
+  const [trees, wetCell, hard] = [new Uint16Array(BAD * BAD), new Uint8Array(BAD * BAD), new Uint8Array(BAD * BAD)];
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const c = (y >> 3) * BAD + (x >> 3);
+      if (kindAt(x, y) === G("trees")) trees[c] = (trees[c] ?? 0) + 1;
+      if (bridged(x, y)) wetCell[c] = 1;
+      else if (tileBad(x, y)) hard[c] = 1;
+    }
+  laneCost.forEach((_, c) => {
+    const [x, y] = [(c % BAD) * 8 + 4, Math.floor(c / BAD) * 8 + 4];
+    laneCost[c] =
+      hard[c] === 1
+        ? Infinity
+        : 1 +
+          18 * slopeAt(x, y) +
+          3 * ((trees[c] ?? 0) / 64) +
+          1.2 * noise(x / 48, y / 48, 51) +
+          14 * (wetCell[c] ?? 0);
+  });
 }
-interface Slot {
-  readonly rect: Rect;
+/** The ways a lane may meet, by cell: the way and how far along it; and the cells no lane may cross. */
+const net = new Int32Array(BAD * BAD).fill(-1);
+const netS = new Float32Array(BAD * BAD);
+const blocked = new Uint8Array(BAD * BAD);
+const pending = new Uint8Array(BAD * BAD);
+/** Tiles a laid stamp's box covers (and a tile round it), which no lane crosses. */
+const coreAt = new Uint8Array(N * N);
+function onNet(id: number, toGate = false): void {
+  const w = ways[id];
+  if (w === undefined) return;
+  // A lane's last stretch is its farmstead's way in: nothing joins it there.
+  for (let s = 0; s <= w.length - (toGate ? 30 : 0); s += 2) {
+    const [x, y] = pointOf(w, s);
+    const c = (Math.floor(y) >> 3) * BAD + (Math.floor(x) >> 3);
+    if ((net[c] ?? 0) < 0) [net[c], netS[c]] = [id, s];
+  }
+}
+ways.forEach((w, i) => {
+  if ((w.kind === "road" || w.kind === "lane") && (!fixed.has(i) || rings.includes(i))) onNet(i);
+});
+const cellsIn = (r: Rect, m: number, f: (c: number) => void): void => {
+  for (let j = Math.max(0, (r.y - m) >> 3); j <= Math.min(BAD - 1, (r.y + r.h + m) >> 3); j++)
+    for (let i = Math.max(0, (r.x - m) >> 3); i <= Math.min(BAD - 1, (r.x + r.w + m) >> 3); i++) f(j * BAD + i);
+};
+for (const r of taken) cellsIn(r, 0, (c) => (blocked[c] = 1));
+/** Junctions on the roads outside the towns, where hamlets gather. */
+const crossings: XY[] = ways
+  .flatMap((w) => (w.kind === "road" ? w.joins.filter((j) => j.s > 1 && j.s < w.length - 1) : []))
+  .map((j) => nodes[j.node] ?? O)
+  .filter(([x, y]) => !taken.some((r) => overlaps(r, { x, y, w: 0, h: 0 }, 40)));
+/** Whether (x, y) is a town's with `m` tiles to spare before another's land begins, the capital's counting for more. */
+function ownsBy(id: number, x: number, y: number, m: number): boolean {
+  const mine = spots[id];
+  if (mine === undefined) return false;
+  const by = (s: Spot): number => Math.hypot(s.x - x, s.y - y) / (s.kind === "capital" ? 1.5 : 1);
+  return (
+    // Past the least margin, the reach's edge wanders as the border does.
+    Math.hypot(mine.x - x, mine.y - y) <= mine.plan.radius * REACH - Math.max(0, m - APART_BY) &&
+    spots.every((s, i) => i === id || by(mine) + m <= by(s))
+  );
+}
+/** The cheapest 8-tile cells from `from` to the nearest way (Dijkstra, given up past `limit`), the way's cell first. */
+function laneCells(from: XY, limit: number): number[] | null {
+  const start = (Math.floor(from[1]) >> 3) * BAD + (Math.floor(from[0]) >> 3);
+  const dist = new Float32Array(BAD * BAD).fill(Infinity);
+  const prev = new Int32Array(BAD * BAD).fill(-1);
+  const done = new Uint8Array(BAD * BAD);
+  const heap = new Heap(dist);
+  dist[start] = 0;
+  heap.push(start);
+  const nearNet = (c: number): boolean => {
+    const [i, j] = [c % BAD, Math.floor(c / BAD)];
+    for (let dj = -1; dj <= 1; dj++)
+      for (let di = -1; di <= 1; di++)
+        if ((net[clamp(j + dj, 0, BAD - 1) * BAD + clamp(i + di, 0, BAD - 1)] ?? -1) >= 0) return true;
+    return false;
+  };
+  for (let c = heap.pop(); c >= 0; c = heap.pop()) {
+    if (done[c] === 1) continue;
+    done[c] = 1;
+    if ((net[c] ?? -1) >= 0 && c !== start) {
+      const path = [c];
+      for (let p = prev[c] ?? -1; p >= 0; p = prev[p] ?? -1) path.push(p);
+      return path;
+    }
+    if ((dist[c] ?? 0) > limit) return null;
+    const [i, j] = [c % BAD, Math.floor(c / BAD)];
+    for (let dj = -1; dj <= 1; dj++)
+      for (let di = -1; di <= 1; di++) {
+        const [ni, nj] = [i + di, j + dj];
+        if ((di === 0 && dj === 0) || ni < 0 || nj < 0 || ni >= BAD || nj >= BAD) continue;
+        const n = nj * BAD + ni;
+        const way = (net[n] ?? -1) >= 0;
+        if (!way && (blocked[n] === 1 || !Number.isFinite(laneCost[n] ?? Infinity))) continue;
+        const here = c === start ? 1 : (laneCost[c] ?? 1);
+        const step =
+          ((here + (way ? 1 : (laneCost[n] ?? 1))) / 2) * Math.hypot(di, dj) +
+          (!way && nearNet(n) ? 3 : 0) +
+          6 * (pending[n] ?? 0);
+        if ((dist[c] ?? 0) + step < (dist[n] ?? 0)) {
+          [dist[n], prev[n]] = [(dist[c] ?? 0) + step, c];
+          heap.push(n);
+        }
+      }
+  }
+  return null;
+}
+/** The headings of the ways leaving a node. */
+function waysAt(n: number): number[] {
+  const out: number[] = [];
+  for (const w of ways)
+    for (const j of w.joins) {
+      if (j.node !== n) continue;
+      if (j.s > 0.01) out.push(atS(w, Math.max(0, j.s - 0.5)).heading + Math.PI);
+      if (j.s < w.length - 0.01) out.push(atS(w, Math.min(w.length, j.s + 0.5)).heading);
+    }
+  return out;
+}
+/** Seconds from the capital to `s` along way `id`, by its nearest timed join. */
+const timeOn = (id: number, s: number): number => {
+  const w = ways[id];
+  return Math.min(
+    ...(w?.joins ?? []).map((j) => (secs.get(j.node) ?? Infinity) + Math.abs(j.s - s) / PACE[w?.kind ?? "lane"]),
+  );
+};
+const centre = (c: number): XY => [(c % BAD) * 8 + 4, Math.floor(c / BAD) * 8 + 4];
+const far2 = (p: XY, q: XY, d: number): boolean => Math.hypot(p[0] - q[0], p[1] - q[1]) > d;
+interface Stead {
+  readonly box: Rect;
   readonly gate: XY;
-  readonly lane: XY;
-  readonly seg: string;
-  readonly block: string;
-  t: number;
+  readonly out: XY;
+  readonly stamp: number;
+  readonly target: number;
+  readonly r: number;
+  readonly rho: number;
 }
-spots.forEach((spot, id) => {
+/** A lane from the ways to a farmstead's gate, laid if it is clear and the gate within the minute: the seconds, or null. */
+function layLane(st: Stead, town: number): { node: number; t: number } | null {
+  const outAt: XY = [st.gate[0] + st.out[0] * GATE_RUN, st.gate[1] + st.out[1] * GATE_RUN];
+  const path = laneCells(outAt, 260);
+  const meet = path?.[0];
+  if (path === null || meet === undefined) return null;
+  const wi = net[meet] ?? -1;
+  const w = ways[wi];
+  if (w === undefined) return null;
+  const m = centre(meet);
+  const base = netS[meet] ?? 0;
+  const from = centre(path[1] ?? meet);
+  const sideAt = (t: number): number => {
+    const [p, ht] = [pointOf(w, t), atS(w, t).heading];
+    return Math.sign((from[0] - p[0]) * -Math.sin(ht) + (from[1] - p[1]) * Math.cos(ht)) || 1;
+  };
+  let s = -1;
+  let best = Infinity;
+  for (let t = Math.max(0, base - 90); t <= Math.min(w.length, base + 90); t += 0.5) {
+    const p = pointOf(w, t);
+    const d = Math.hypot(p[0] - m[0], p[1] - m[1]);
+    // A join of its own away from the others (one within two tiles would move its start off its first straight).
+    if (d < best && roomAt(w, t) && !w.joins.some((j) => Math.abs(j.s - t) < 2)) [best, s] = [d, t];
+  }
+  // Or a join already there, exactly, as a crossroads: up to 4 ways a node, each at least 50° from the others.
+  for (const j of w.joins) {
+    const p = pointOf(w, j.s);
+    const d = Math.hypot(p[0] - m[0], p[1] - m[1]);
+    if (d >= best || Math.abs(j.s - base) > 90 || !roomAt(w, j.s)) continue;
+    const ht = atS(w, j.s).heading + (sideAt(j.s) * Math.PI) / 2;
+    const ways2 = waysAt(j.node);
+    if (ways2.length < 4 && ways2.every((a) => Math.abs(wrap(a - ht)) >= (50 * Math.PI) / 180)) [best, s] = [d, j.s];
+  }
+  if (s < 0) return null;
+  const meetAt = pointOf(w, s);
+  const h = atS(w, s).heading;
+  const side = sideAt(s);
+  const lead: XY = [meetAt[0] - Math.sin(h) * side * JOIN_RUN, meetAt[1] + Math.cos(h) * side * JOIN_RUN];
+  // Nothing near the lead or the gate's run, so the arcs there have room and the lane meets its way square on.
+  const mid = path
+    .slice(1)
+    .map(centre)
+    .filter((p) => far2(p, meetAt, 1.5 * JOIN_RUN) && far2(p, lead, JOIN_RUN) && far2(p, outAt, GATE_RUN));
+  // Clear of the water, every other way, every stamp's box and square; nearer the cells' line if the first fit is not.
+  const clearOf = (pieces: Piece[]): string | null => {
+    const e = { a: 0, b: 0, kind: "lane" as const, pieces };
+    const len = pieces.reduce((n, p) => n + pieceLength(p), 0);
+    for (let d = 0; d <= len; d += 1) {
+      const p = along(e, d);
+      const [tx, ty] = [Math.floor(p.x), Math.floor(p.y)];
+      if (tileBad(tx, ty) && !bridged(tx, ty)) return "wet";
+      if (coreAt[Math.floor(p.y) * N + Math.floor(p.x)] === 1) return "over a box";
+      if (d < len - 2 && overlaps(st.box, { x: p.x, y: p.y, w: 0, h: 0 }, 2.9)) return "own box";
+      if (d > 8 && taken.some((r) => overlaps(r, { x: p.x, y: p.y, w: 0, h: 0 }, -2))) return "square";
+      if (d > JOIN_RUN / 2 && d < len - 4 && wayNear(p.x, p.y, ROOM.lane / 2 + 3, noSkip)) return "by a way";
+    }
+    return null;
+  };
+  let pieces: Piece[] = [];
+  let bad2: string | null = "no fit";
+  for (const eps of [6, 3, 1.5]) {
+    const pts = simplify([lead, ...mid, outAt], eps);
+    // A turn too sharp to take on an arc just past the lead is split in two, so the lead's square run is kept.
+    const next = pts[1] ?? outAt;
+    const [u, v] = [unit(meetAt, lead), unit(lead, next)];
+    if (u[0] * v[0] + u[1] * v[1] < 0.2 && far2(next, lead, 2 * JOIN_RUN)) {
+      const half = unit(O, [u[0] + v[0], u[1] + v[1]]);
+      pts.splice(1, 0, [lead[0] + half[0] * JOIN_RUN, lead[1] + half[1] * JOIN_RUN]);
+    }
+    pieces = fit([meetAt, ...pts, st.gate], [LANE_RADIUS, 60]);
+    // It leaves the way it joins near square on, so the way's paint and the lane's do not run together.
+    const first = pieces[0];
+    const leaves = first !== undefined && "line" in first ? lineHeading(first.line) : NaN;
+    bad2 = Math.abs(Math.cos(leaves - h)) > 0.26 || Number.isNaN(leaves) ? "aslant" : clearOf(pieces);
+    if (bad2 === null) break;
+  }
+  if (bad2 !== null) return null;
+  const len = pieces.reduce((n, p) => n + pieceLength(p), 0);
+  const t = timeOn(wi, s) + len / PACE.lane + 2 * TURN_COST;
+  if (t > 60 - SPARE - 3.5) return null;
+  const j = joinAt(wi, s);
+  if (!secs.has(j.node)) secs.set(j.node, timeOn(wi, s));
+  const gateNode = node(st.gate);
+  secs.set(gateNode, t);
+  onNet(addWay("lane", pieces, town, j.node, gateNode), true);
+  return { node: gateNode, t };
+}
+const wetIn = (r: Rect): boolean => {
+  for (let y = r.y - 3; y < r.y + r.h + 3; y++)
+    for (let x = r.x - 3; x < r.x + r.w + 3; x++)
+      if ([G("water"), G("shallows"), G("marsh"), G("face"), G("rock")].includes(kindAt(x, y))) return true;
+  return false;
+};
+/** How much nearer its own town's square than another's a site's every tile is (the capital's distance counted less). */
+const APART_BY = 150;
+/**
+ * The larger stamps' quota, laid first so no chance starves it: twice the private yards that reach each ring (of 45,
+ * 9 reach ring 2's 80 by 60 and 5 ring 3's 112 by 84, counted 2026-12-09), two spare of each, spread over the towns
+ * by their homes. A site holding 112 by 84 holds 80 by 60 too.
+ */
+const QUOTA: readonly number[] = [0, 2 * (9 - 5) + 2, 2 * 5 + 2];
+/** Home sites the country must have: the floor of 140 counts those the land maker takes (it refuses about 1 in 40), and a few over. */
+const HOMES = 150;
+const TOWN_LEAST = 4;
+/** Home sites a town by the water had no room for, taken up by the towns after it (never past the capital's). */
+let short = 0;
+let capitalHomes = 0;
+/** Every farmstead's box laid so far, in every town. */
+const placed: Rect[] = [];
+const plannedOf = spots.map((sp) => Math.round(between(...sp.plan.homes)) + OUTPOSTS);
+const plannedAll = plannedOf.reduce((n, v) => n + v, 0);
+/** Each town's share of a quota, by its homes, the capital's rounded up. */
+const shareOf = (id: number, q: number): number =>
+  (id === 0 ? Math.ceil : Math.round)((q * (plannedOf[id] ?? 0)) / plannedAll);
+interface Grower {
+  readonly id: number;
+  readonly mine: { st: Stead; node: number; t: number }[];
+  readonly more: (upTo: number) => void;
+}
+const growers: Grower[] = spots.flatMap((spot, id): Grower[] => {
   const town = towns[id];
-  const ringWay = ways[rings[id] ?? -1];
-  if (town === undefined || ringWay === undefined) return;
+  if (town === undefined) return [];
   const { plan } = spot;
-  const n = nodes[town.node] ?? O;
-  const want = Math.round(between(...plan.homes));
   if (spot.kind === "harbour") {
     const q = quayFor(id);
     if (q === null) console.warn(`seed ${SEED}: ${spot.name} has no shore for a quay`);
     else {
-      addWay("lane", [{ line: [q.exit.at[0], q.exit.at[1], q.end[0], q.end[1]] }], id, leave(id, q.exit));
+      onNet(addWay("lane", [{ line: [q.exit.at[0], q.exit.at[1], q.end[0], q.end[1]] }], id, leave(id, q.exit)));
       features.push({ kind: "quay", ...q.rect });
+      cellsIn(q.rect, 4, (c) => (blocked[c] = 1));
     }
   }
-  const { long, col } = blocks2(id);
-  const [ox, oy] = [town.square.x + town.square.w / 2, n[1]];
+  const planned = plannedOf[id] ?? 0;
+  const want = planned + (id === 0 ? 0 : Math.max(0, Math.min(short, capitalHomes - 1 - plan.homes[1])));
   const reachOut = plan.radius * REACH;
-  const [I, J] = [Math.ceil(reachOut / col), Math.ceil(reachOut / ROW)];
-  const at = (i: number, j: number): XY => [ox + i * col, oy + j * ROW];
-  // The segments: each grid line cut at the grid's crossings and the ring's side exits, and into pieces of at most
-  // `PIECE` tiles, so a stream or a road across it costs only the piece it crosses. None inside the ring.
-  const segs = new Map<string, Seg>();
-  const [rx0, ry0, rx1, ry1] = [
-    town.square.x - RING,
-    town.square.y - RING,
-    town.square.x + town.square.w + RING,
-    town.square.y + town.square.h + RING,
-  ];
-  const sideExits = [0, 1, 2, 3].map((x) => exits[id]?.[x]).filter((x): x is Exit => x !== undefined);
-  const line = (flat: boolean, c: number, cuts: number[]): void => {
-    const xs = [...new Set(cuts)].toSorted((a, b) => a - b);
-    for (let q = 1; q < xs.length; q++) {
-      const [u0, u1] = [xs[q - 1] ?? 0, xs[q] ?? 0];
-      const parts = Math.ceil((u1 - u0) / PIECE);
-      for (let m = 0; m < parts; m++) {
-        // A cut's own place is kept (a junction is where its road crosses, not on a whole tile); pieces between round.
-        const [a0, a1] = [
-          m === 0 ? u0 : Math.round(u0 + ((u1 - u0) * m) / parts),
-          m === parts - 1 ? u1 : Math.round(u0 + ((u1 - u0) * (m + 1)) / parts),
-        ];
-        const [a, b]: [XY, XY] = flat
-          ? [
-              [a0, c],
-              [a1, c],
-            ]
-          : [
-              [c, a0],
-              [c, a1],
-            ];
-        const [mx, my] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-        if (mx > rx0 && mx < rx1 && my > ry0 && my < ry1) continue;
-        const exit = sideExits.find(
-          (x) => (x.at[0] === a[0] && x.at[1] === a[1]) || (x.at[0] === b[0] && x.at[1] === b[1]),
-        );
-        if (exit?.used === true) continue;
-        // A stub's exit is its first end, where it leaves the ring.
-        const [p, q2] = exit !== undefined && (exit.at[0] !== a[0] || exit.at[1] !== a[1]) ? [b, a] : [a, b];
-        segs.set(segKey(p, q2), { a: p, b: q2, kind: c === (flat ? oy : ox) ? "road" : "lane", exit: exit ?? null });
-      }
+  // The farmsteads: each its stamp and its own target area, wider out; spaced by their areas, so near the heart and
+  // at crossings, where they are small, they gather into hamlets. The closer pass (small farmsteads, any ground,
+  // nearest the capital first) is for a town the first left short, and the country short of its homes.
+  // `tight`: the last pass for a town still short of its least, farmsteads as close as lanes between them allow.
+  const scatter = (many: number, stamp: number, close: boolean, tight = false): Stead[] => {
+    const steads: Stead[] = [];
+    for (let k = 0; k < 40000 && steads.length < many; k++) {
+      const [r, a] = [reachOut * Math.sqrt(random()), random() * 2 * Math.PI];
+      const [x, y] = [spot.x + r * Math.cos(a), spot.y + r * Math.sin(a)];
+      const nearX = Math.min(Infinity, ...crossings.map((c) => Math.hypot(c[0] - x, c[1] - y)));
+      const thick = close ? 1 : 0.1 + Math.exp(-r / (0.25 * reachOut)) + 0.9 * Math.exp(-nearX / 140);
+      if (random() > thick) continue;
+      const out = r / reachOut;
+      const [w, h] = STAMPS[stamp] ?? [0, 0];
+      const box = { x: Math.round(x - w / 2), y: Math.round(y - h / 2), w, h };
+      const spread = close
+        ? 1.6 + random()
+        : Math.max(1.6, (1.5 + 2.6 * out - (nearX < 220 ? 0.4 : 0)) * Math.exp((random() - 0.5) * 1.2));
+      const area = Math.round(w * h * (stamp > 0 ? Math.min(spread, 2.2) : spread));
+      const rho = Math.sqrt(area / Math.PI);
+      if (
+        ![box.x, box.x + w].every((bx) =>
+          [box.y, box.y + h].every((by) => ownsBy(id, bx, by, tight ? 110 : APART_BY)),
+        ) ||
+        badIn({ x: box.x - 6, y: box.y - 6, w: w + 12, h: h + 12 }) ||
+        rise(box) > plan.level ||
+        wetIn(box) ||
+        taken.some((o) => overlaps(box, o, 24)) ||
+        wayInRect(box, 10) ||
+        placed.some((o) => overlaps(box, o, tight ? 10 : 16)) ||
+        steads.some(
+          (o) =>
+            overlaps(box, o.box, tight ? 10 : 16) ||
+            !far2(
+              [x, y],
+              [o.box.x + o.box.w / 2, o.box.y + o.box.h / 2],
+              (tight ? 0.35 : close ? 0.5 : 0.8) * (rho + o.rho),
+            ),
+        )
+      )
+        continue;
+      // Its gate on the side facing the heart, somewhere along it.
+      const [dx, dy] = [spot.x - x, spot.y - y];
+      const across = Math.abs(dx) / w > Math.abs(dy) / h;
+      const slide = (random() - 0.5) * 0.6;
+      const o: XY = across ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
+      const gate: XY = across
+        ? [dx > 0 ? box.x + w + GATE_BACK : box.x - GATE_BACK, Math.round(y + slide * (h - 12))]
+        : [Math.round(x + slide * (w - 12)), dy > 0 ? box.y + h + GATE_BACK : box.y - GATE_BACK];
+      // Ordered for laying: out from the heart, or (the closer pass) out from the capital.
+      const order = close ? Math.hypot(x - (spots[0]?.x ?? 0), y - (spots[0]?.y ?? 0)) : r;
+      steads.push({ box, gate, out: o, stamp, target: area, r: order, rho });
+    }
+    return steads.toSorted((p, q) => p.r - q.r);
+  };
+  const mine: { st: Stead; node: number; t: number }[] = [];
+  const lay = (steads: readonly Stead[], upTo: number, gap = 16): void => {
+    for (const st of steads) cellsIn(st.box, 0, (c) => (pending[c] = 1));
+    for (const st of steads) {
+      cellsIn(st.box, 0, (c) => (pending[c] = 0));
+      if (mine.length >= upTo || wayInRect(st.box, 6) || placed.some((o) => overlaps(st.box, o, gap))) continue;
+      const got = layLane(st, id);
+      if (got === null) continue;
+      mine.push({ st, ...got });
+      placed.push(st.box);
+      cellsIn(st.box, 2, (c) => (blocked[c] = 1));
+      for (let y = st.box.y - 4; y <= st.box.y + st.box.h + 3; y++)
+        for (let x = st.box.x - 4; x <= st.box.x + st.box.w + 3; x++) coreAt[y * N + x] = 1;
     }
   };
-  const xs = Array.from({ length: 2 * I + 1 }, (_, i) => ox + (i - I) * col);
-  const ys = Array.from({ length: 2 * J + 1 }, (_, j) => oy + (j - J) * ROW);
-  const cutsOf = (flat: boolean, c: number): number[] =>
-    flat ? (c === oy ? [...xs, rx0, rx1] : xs) : c === ox ? [...ys, ry0, ry1] : ys;
-  // Where a road crosses a grid line square on, the line is cut there and joins it: a junction, a root of the grid.
-  // A crossing a few tiles off a node, or near another join on its road, cannot join, so none is made there.
-  const rootAt = new Map<string, { w: number; s: number }>();
-  const extra = new Map<string, number[]>();
-  const planned = new Map<number, number[]>();
-  const [gx0, gx1, gy0, gy1] = [xs[0] ?? 0, xs.at(-1) ?? 0, ys[0] ?? 0, ys.at(-1) ?? 0];
-  ways.forEach((w, wi) => {
-    if (w.kind !== "road" || fixed.has(wi)) return;
-    for (let s0 = 0; s0 < w.length; s0++) {
-      const s1 = Math.min(w.length, s0 + 1);
-      const [p, q] = [pointOf(w, s0), pointOf(w, s1)];
-      if (Math.max(p[0], q[0]) < gx0 || Math.min(p[0], q[0]) > gx1 || Math.max(p[1], q[1]) < gy0) continue;
-      if (Math.min(p[1], q[1]) > gy1) continue;
-      for (const flat of [true, false]) {
-        const k = flat ? 1 : 0;
-        for (const c of flat ? ys : xs) {
-          if ((p[k] - c) * (q[k] - c) > 0 || p[k] === q[k]) continue;
-          let [lo, hi] = [s0, s1];
-          for (let it = 0; it < 40; it++) {
-            const mid = (lo + hi) / 2;
-            if ((pointOf(w, lo)[k] - c) * (pointOf(w, mid)[k] - c) <= 0) hi = mid;
-            else lo = mid;
-          }
-          const s2 = (lo + hi) / 2;
-          const h = atS(w, s2).heading;
-          if (Math.abs(flat ? Math.sin(h) : Math.cos(h)) < 0.85 || !roomAt(w, s2)) continue;
-          if ((planned.get(wi) ?? []).some((t) => Math.abs(t - s2) < 2 * STRAIGHT)) continue;
-          const u0 = pointOf(w, s2)[1 - k] ?? 0;
-          if (u0 <= (flat ? gx0 : gy0) || u0 >= (flat ? gx1 : gy1)) continue;
-          const at3: XY = flat ? [u0, c] : [c, u0];
-          if (at3[0] > rx0 && at3[0] < rx1 && at3[1] > ry0 && at3[1] < ry1) continue;
-          const lk = `${flat}:${c}`;
-          const cuts = cutsOf(flat, c);
-          const near3 = cuts.toSorted((a, b) => Math.abs(a - u0) - Math.abs(b - u0))[0] ?? Infinity;
-          const u = Math.abs(near3 - u0) < 0.05 ? near3 : u0;
-          if (u !== near3 && Math.abs(near3 - u0) < 2 * STRAIGHT) continue;
-          if ((extra.get(lk) ?? []).some((t) => Math.abs(t - u) < 2 * STRAIGHT)) continue;
-          if (u !== near3) extra.set(lk, [...(extra.get(lk) ?? []), u]);
-          planned.set(wi, [...(planned.get(wi) ?? []), s2]);
-          rootAt.set(key(flat ? [u, c] : [c, u]), { w: wi, s: s2 });
-        }
-      }
-    }
-  });
-  for (const y of ys) line(true, y, [...cutsOf(true, y), ...(extra.get(`true:${y}`) ?? [])]);
-  for (const x of xs) line(false, x, [...cutsOf(false, x), ...(extra.get(`false:${x}`) ?? [])]);
-  // A segment is laid where the town owns the ground and it is dry (a crossing bridges its river) and no way is near.
-  const bridge = spot.kind === "crossing" ? 90 : 0;
-  const clear = (sg: Seg): boolean => {
-    const len = Math.hypot(sg.b[0] - sg.a[0], sg.b[1] - sg.a[1]);
-    let wet = 0;
-    // Its ends meet the ring or the grid's other segments, so only between them must it keep clear of ways.
-    for (let d = 10; d < len - 10; d += 4) {
-      const [x, y] = [sg.a[0] + ((sg.b[0] - sg.a[0]) * d) / len, sg.a[1] + ((sg.b[1] - sg.a[1]) * d) / len];
-      wet += isBad(x, y) ? 4 : 0;
-      if (wet > bridge || (sg.exit === null && !owns(id, x, y)) || wayNear(x, y, ROOM[sg.kind] / 2 + 2, noSkip))
-        return false;
-      // A way already running alongside, within a plot's depth, is the blocks' lane there: no second beside it.
-      if (alongside(x, y, Math.atan2(sg.b[1] - sg.a[1], sg.b[0] - sg.a[0]))) return false;
-    }
-    return true;
-  };
-  const ok = new Map([...segs].filter(([, sg]) => clear(sg)));
-  // Seconds from the capital to each grid node, through the ring's exits (Dijkstra over the segments laid).
-  const start = (fromCapital2.get(town.node) ?? Infinity) + TURN_COST;
-  // Where a road holds an exit, it runs on to the grid's first node on that axis: that node is the grid's root there.
-  const roots = new Map<string, number>();
-  for (const [rk, r] of rootAt) {
-    const w = ways[r.w];
-    const t = Math.min(
-      ...(w?.joins ?? []).map((j) => (fromCapital2.get(j.node) ?? Infinity) + Math.abs(j.s - r.s) / PACE.road),
-    );
-    roots.set(rk, t + TURN_COST);
-  }
-  for (const e2 of sideExits.filter((x) => x.used)) {
-    const p = beyond(e2.at, e2.out, toGrid(id, e2));
-    const hit = (
-      wayGrid[clamp(Math.floor(p[1] / WAYCELL), 0, WC - 1) * WC + clamp(Math.floor(p[0] / WAYCELL), 0, WC - 1)] ?? []
-    ).find((q) => Math.hypot(q.x - p[0], q.y - p[1]) < 3 && ways[q.w]?.kind === "road" && !fixed.has(q.w));
-    const w2 = hit === undefined ? undefined : ways[hit.w];
-    if (hit === undefined || w2 === undefined) continue;
-    const s2 =
-      hit.s + (p[0] - hit.x) * Math.cos(atS(w2, hit.s).heading) + (p[1] - hit.y) * Math.sin(atS(w2, hit.s).heading);
-    const on = pointOf(w2, s2);
-    if (Math.hypot(on[0] - p[0], on[1] - p[1]) > 0.05) continue;
-    rootAt.set(key(p), { w: hit.w, s: s2 });
-    roots.set(key(p), Math.min(start + toGrid(id, e2) / PACE.road, roots.get(key(p)) ?? Infinity));
-  }
-  const time = new Map<string, number>();
-  const via = new Map<string, string>();
-  const next = new Map<string, [string, number, string][]>();
-  for (const [sk, sg] of ok) {
-    // A grid line's pieces run on in a line: half a turn's cost between them, for the corners a ride takes on the way.
-    const t = Math.hypot(sg.b[0] - sg.a[0], sg.b[1] - sg.a[1]) / PACE[sg.kind] + TURN_COST / 2;
-    next.set(key(sg.a), [...(next.get(key(sg.a)) ?? []), [key(sg.b), t, sk]]);
-    next.set(key(sg.b), [...(next.get(key(sg.b)) ?? []), [key(sg.a), t, sk]]);
-    if (sg.exit !== null) time.set(key(sg.a), start);
-  }
-  for (const [rk, t] of roots) time.set(rk, Math.min(t, time.get(rk) ?? Infinity));
-  const open = [...time.keys()];
-  while (open.length > 0) {
-    open.sort((a, b) => (time.get(b) ?? 0) - (time.get(a) ?? 0));
-    const p = open.pop() ?? "";
-    for (const [q, t, sk] of next.get(p) ?? []) {
-      const d = (time.get(p) ?? 0) + t;
-      if (d < (time.get(q) ?? Infinity)) {
-        time.set(q, d);
-        via.set(q, sk);
-        open.push(q);
-      }
-    }
-  }
-  // The plots: each block's two rows, each fronting its own lane, packed from the end nearest the town so they begin
-  // where its houses end. A plot's lane is a piece of the grid laid there, or a road already running along that line.
-  const slots: Slot[] = [];
-  const laneAt = (x: number, y: number): { seg: string; t: number } | null => {
-    for (const [sk, sg] of ok)
-      if (sg.a[1] === y && sg.b[1] === y && Math.min(sg.a[0], sg.b[0]) <= x && x <= Math.max(sg.a[0], sg.b[0])) {
-        const t = Math.min(
-          ...[sg.a, sg.b].map((e2) => (time.get(key(e2)) ?? Infinity) + Math.abs(x - e2[0]) / PACE[sg.kind]),
-        );
-        return { seg: sk, t };
-      }
-    // A road along the line: its own time from the capital at the join nearest, and on along it.
-    const span = Math.ceil(2 / WAYCELL);
-    const [ci, cj] = [Math.floor(x / WAYCELL), Math.floor(y / WAYCELL)];
-    for (let j2 = cj - span; j2 <= cj + span; j2++)
-      for (let i2 = ci - span; i2 <= ci + span; i2++)
-        for (const p of wayGrid[clamp(j2, 0, WC - 1) * WC + clamp(i2, 0, WC - 1)] ?? []) {
-          const w2 = ways[p.w];
-          if (w2 === undefined || w2.kind !== "road" || Math.abs(p.y - y) > 0.5 || Math.abs(p.x - x) > 2) continue;
-          if (Math.abs(Math.sin(atS(w2, p.s).heading)) > 1e-3) continue;
-          const near2 = w2.joins.toSorted((a2, b2) => Math.abs(a2.s - p.s) - Math.abs(b2.s - p.s))[0];
-          const t = (fromCapital2.get(near2?.node ?? -1) ?? Infinity) + Math.abs((near2?.s ?? 0) - p.s) / PACE.road;
-          return { seg: `way:${p.w}:${p.s + (x - p.x) * Math.sign(Math.cos(atS(w2, p.s).heading))}`, t };
-        }
-    return null;
-  };
-  for (let j = -J; j < J; j++)
-    for (let i = -I; i < I; i++)
-      for (const top of [true, false]) {
-        const ly = (top ? at(i, j) : at(i, j + 1))[1];
-        const [lo, hi] = [at(i, 0)[0] + LANE_AT, at(i + 1, 0)[0] - LANE_AT];
-        // From the end nearer the town's middle outward, sliding past what is in the way.
-        const toward = Math.abs(lo - ox) < Math.abs(hi - ox) ? 1 : -1;
-        let x = toward > 0 ? lo : hi - SITE.w;
-        for (let placed = 0; placed < long && x >= lo - 1e-9 && x + SITE.w <= hi + 1e-9;) {
-          const y = top ? ly + LANE_AT : ly - LANE_AT - SITE.h;
-          const rect = { x, y, w: SITE.w, h: SITE.h };
-          const gate: XY = [x + SITE.w / 2, top ? y : y + SITE.h];
-          const lane = laneAt(gate[0], ly);
-          const t = (lane?.t ?? Infinity) + LANE_AT / PACE.spur + TURN_COST;
-          const fits2 =
-            lane !== null &&
-            t <= 60 - SPARE &&
-            ownsRect(id, rect) &&
-            !taken.some((r) => overlaps(rect, r, 6)) &&
-            !slots.some((o) => overlaps(rect, o.rect, 0)) &&
-            !laid.some((l) => l.town !== id && overlaps(rect, l, APART)) &&
-            !wayInRect(rect, 3) &&
-            !badIn(rect) &&
-            rise(rect) <= plan.level;
-          if (fits2 && lane !== null) {
-            slots.push({ rect, gate, lane: [gate[0], ly], seg: lane.seg, block: `${i},${j}`, t });
-            placed++;
-            x += toward * SITE.w;
-          } else x += toward * 8;
-        }
-      }
-  // The outposts: the farthest block with four plots; then homes, nearest first.
-  const blocks = new Map<string, Slot[]>();
-  for (const sl of slots) blocks.set(sl.block, [...(blocks.get(sl.block) ?? []), sl]);
-  const far = [...blocks.values()]
-    .filter((b) => b.length >= OUTPOSTS)
-    .toSorted((a, b) => Math.min(...b.map((x) => x.t)) - Math.min(...a.map((x) => x.t)))[0];
-  const outposts = (far ?? []).toSorted((a, b) => a.t - b.t).slice(0, OUTPOSTS);
-  if (outposts.length < OUTPOSTS) console.warn(`seed ${SEED}: ${spot.name} has no room for its outposts`);
-  const homes = slots
-    .filter((sl) => !outposts.includes(sl))
-    .toSorted((a, b) => a.t - b.t)
-    .slice(0, want);
-  if (homes.length < want)
-    console.warn(`seed ${SEED}: ${spot.name} has room for ${homes.length} of ${want} home sites`);
-  // The segments those plots need, back to the ring; then each plot's spur from its gate to its lane.
-  const needed = new Set<string>();
-  for (const sl of [...homes, ...outposts]) {
-    if (sl.seg.startsWith("way:")) continue;
-    needed.add(sl.seg);
-    const sg = ok.get(sl.seg);
-    for (
-      let p =
-        sg === undefined
-          ? ""
-          : (time.get(key(sg.a)) ?? Infinity) <= (time.get(key(sg.b)) ?? Infinity)
-            ? key(sg.a)
-            : key(sg.b);
-      via.has(p);
-    ) {
-      const vk = via.get(p) ?? "";
-      if (needed.has(vk) && vk !== sl.seg) break;
-      needed.add(vk);
-      const v = ok.get(vk);
-      p = v === undefined ? "" : key(v.a) === p ? key(v.b) : key(v.a);
-    }
-  }
-  const laidWay = new Map<string, number>();
-  for (const sk of needed) {
-    const sg = ok.get(sk);
-    if (sg === undefined) continue;
-    const at2 = (q: XY): number => {
-      const r = rootAt.get(key(q));
-      return r === undefined ? node(q) : joinAt(r.w, r.s).node;
-    };
-    const from = sg.exit === null ? at2(sg.a) : leave(id, sg.exit);
-    laidWay.set(sk, addWay(sg.kind, [{ line: [sg.a[0], sg.a[1], sg.b[0], sg.b[1]] }], id, from, at2(sg.b)));
-  }
-  for (const [list, kind] of [
-    [homes, "home"],
-    [outposts, "outpost"],
-  ] as const)
-    for (const sl of list) {
-      const onRoad = sl.seg.startsWith("way:") ? sl.seg.split(":").map(Number) : null;
-      const wi = onRoad === null ? (laidWay.get(sl.seg) ?? -1) : (onRoad[1] ?? -1);
-      const lw = ways[wi];
-      if (lw === undefined) continue;
-      const sg = ok.get(sl.seg);
-      const s2 =
-        onRoad !== null
-          ? (onRoad[2] ?? 0)
-          : sg === undefined
-            ? 0
-            : Math.hypot(sl.lane[0] - sg.a[0], sl.lane[1] - sg.a[1]);
-      const j = joinAt(wi, s2);
-      const gateNode = node(sl.gate);
-      addWay("spur", [{ line: [sl.gate[0], sl.gate[1], sl.lane[0], sl.lane[1]] }], id, gateNode, j.node);
-      laid.push({
-        town: id,
-        kind,
-        ...sl.rect,
-        gate: { x: sl.gate[0], y: sl.gate[1] },
-        node: gateNode,
-        far: Math.hypot(sl.gate[0] - spot.x, sl.gate[1] - spot.y),
-      });
-      taken.push(sl.rect);
-    }
+  // The quota's large sites first, the largest first; then the farmsteads.
+  const [q2, q1] = [shareOf(id, QUOTA[2] ?? 0), shareOf(id, QUOTA[1] ?? 0)];
+  lay(scatter(q2 * 8, 2, false), q2);
+  lay(scatter(q1 * 8, 1, false), mine.length + q1);
+  lay(scatter(want * 4, 0, false), want);
+  if (mine.length < 10 + OUTPOSTS) lay(scatter(want * 4, 0, true), 10 + OUTPOSTS);
+  if (mine.length < TOWN_LEAST + OUTPOSTS) lay(scatter(400, 0, true, true), TOWN_LEAST + OUTPOSTS, 10);
+  short = Math.max(0, short + planned - mine.length);
+  if (id === 0) capitalHomes = mine.length - OUTPOSTS;
+  if (mine.length < want)
+    console.warn(`seed ${SEED}: ${spot.name} has room for ${mine.length - OUTPOSTS} of ${want - OUTPOSTS} home sites`);
+  return [{ id, mine, more: (upTo) => lay(scatter(upTo * 3, 0, true), upTo) }];
 });
+// The country short of its homes: closer farmsteads, the capital first and furthest ahead, until it has them.
+const homesNow = (): number => growers.reduce((n, g) => n + g.mine.length - OUTPOSTS, 0);
+for (let round = 0; round < 4 && homesNow() < HOMES; round++)
+  for (const g of growers) {
+    if (homesNow() >= HOMES) break;
+    const cap = g.id === 0 ? Infinity : (growers[0]?.mine.length ?? 0) - 1;
+    g.more(Math.min(cap, g.mine.length + Math.ceil((HOMES - homesNow()) / 2)));
+  }
+for (const { id, mine } of growers) {
+  const spot = spots[id];
+  if (spot === undefined) continue;
+  // Its farthest four homesteads are its outposts.
+  const outposts = new Set(
+    mine
+      .filter((m) => m.st.stamp === 0)
+      .toSorted((a, b) => b.t - a.t)
+      .slice(0, OUTPOSTS),
+  );
+  if (outposts.size < OUTPOSTS) console.warn(`seed ${SEED}: ${spot.name} has no room for its outposts`);
+  if (mine.length - OUTPOSTS < TOWN_LEAST)
+    console.warn(`seed ${SEED}: ${spot.name} has ${mine.length - OUTPOSTS} homes`);
+  for (const m of mine) {
+    laid.push({
+      town: id,
+      kind: outposts.has(m) ? "outpost" : "home",
+      ...m.st.box,
+      gate: { x: m.st.gate[0], y: m.st.gate[1] },
+      node: m.node,
+      far: Math.hypot(m.st.gate[0] - spot.x, m.st.gate[1] - spot.y),
+    });
+    stampOf.push(m.st.stamp);
+    target.push(m.st.target);
+    inward.push([-m.st.out[0], -m.st.out[1]]);
+  }
+}
 
 // ---- The ground under what was built: features, sites levelled and cleared, squares, then the ways over all.
 function flatten(r: Rect): void {
@@ -1548,20 +1568,382 @@ for (const f of features) {
       else if (f.kind === "copse" && e < 0.95) put(x, y, G("trees"), 3);
     }
 }
-// Each site is grass (until its woods are laid, below), and where it stands in a wood, a ragged clearing opens round it.
-for (const s of laid) {
-  flatten(s);
-  for (let y = s.y - 34; y < s.y + s.h + 34; y++)
-    for (let x = s.x - 34; x < s.x + s.w + 34; x++) {
-      const out = Math.hypot(Math.max(s.x - x, 0, x - s.x - s.w + 1), Math.max(s.y - y, 0, y - s.y - s.h + 1));
-      if (out === 0 || (kindAt(x, y) === G("trees") && out + 16 * noise(x / 9, y / 9, 43) < 24)) put(x, y, G("grass"));
+// ---- Each site's outline, cut from the land (`sites.png`): all grown at once from inside their gates over dry ground
+// clear of every way, square and feature, eight ways round, each step dearer across a change of ground (a wood's edge,
+// a brow) and by a little noise, so edges follow the land and the neighbours; each to its own area. A site's stamp's
+// box and its way in cost nothing, so every site holds its stamp whatever its neighbours take.
+const owner = new Uint8Array(N * N);
+const shut = new Uint8Array(N * N);
+const shutIn = (x0: number, y0: number, x1: number, y1: number): void => {
+  for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(N - 1, y1); y++)
+    for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(N - 1, x1); x++) shut[y * N + x] = 1;
+};
+for (const w of ways) {
+  const r = w.kind === "spur" ? WIDTH.spur / 2 + 0.5 : WIDTH[w.kind] / 2 + 1.5;
+  for (let d = 0; d <= w.length; d += 0.5) {
+    const [x, y] = pointOf(w, d);
+    for (let ty = Math.floor(y - r); ty <= y + r; ty++)
+      for (let tx = Math.floor(x - r); tx <= x + r; tx++)
+        if (tx >= 0 && ty >= 0 && tx < N && ty < N && Math.hypot(tx + 0.5 - x, ty + 0.5 - y) < r) shut[ty * N + tx] = 1;
+  }
+}
+for (const t of towns)
+  shutIn(
+    t.square.x - RING - 3,
+    t.square.y - RING - 3,
+    t.square.x + t.square.w + RING + 3,
+    t.square.y + t.square.h + RING + 3,
+  );
+for (const f of features) shutIn(f.x - 2, f.y - 2, f.x + f.w + 2, f.y + f.h + 2);
+const WETS = new Set([G("water"), G("shallows"), G("marsh"), G("face")]);
+const STEPS = [
+  [1, 0, 1],
+  [-1, 0, 1],
+  [0, 1, 1],
+  [0, -1, 1],
+  [1, 1, Math.SQRT2],
+  [1, -1, Math.SQRT2],
+  [-1, 1, Math.SQRT2],
+  [-1, -1, Math.SQRT2],
+  // A knight's steps too, so a front grown over even ground is round, not an octagon with ruler-straight sides.
+  ...[
+    [1, 2],
+    [2, 1],
+    [-1, 2],
+    [-2, 1],
+    [1, -2],
+    [2, -1],
+    [-1, -2],
+    [-2, -1],
+  ].map(([dx = 0, dy = 0]): [number, number, number] => [dx, dy, Math.hypot(dx, dy)]),
+] as const;
+/**
+ * Regions grown at once over tiles from their seeds, cheapest step first, into `into` (region + 1), each until it has
+ * its `size` tiles. `may` says whether a region may take a tile, `cost` what a step costs it (0: free).
+ */
+function grow(
+  into: Uint8Array | Uint16Array,
+  seeds: readonly (readonly [number, number])[],
+  size: readonly number[],
+  may: (t: number, k: number) => boolean,
+  cost: (from: number, to: number, k: number, len: number) => number,
+): void {
+  const heap: number[] = [];
+  const push = (c: number, t: number, k: number): void => {
+    heap.push(c, t, k);
+    for (let i = heap.length / 3 - 1; i > 0;) {
+      const up = (i - 1) >> 1;
+      if ((heap[up * 3] ?? 0) <= c) break;
+      for (let m = 0; m < 3; m++) [heap[i * 3 + m], heap[up * 3 + m]] = [heap[up * 3 + m] ?? 0, heap[i * 3 + m] ?? 0];
+      i = up;
     }
+  };
+  const pop = (): [number, number, number] => {
+    const top: [number, number, number] = [heap[0] ?? 0, heap[1] ?? 0, heap[2] ?? 0];
+    const k2 = heap.pop() ?? 0;
+    const t2 = heap.pop() ?? 0;
+    const c2 = heap.pop() ?? 0;
+    if (heap.length > 0) {
+      [heap[0], heap[1], heap[2]] = [c2, t2, k2];
+      const n = heap.length / 3;
+      for (let i = 0; ;) {
+        const [l, r] = [2 * i + 1, 2 * i + 2];
+        let m = i;
+        if (l < n && (heap[l * 3] ?? 0) < (heap[m * 3] ?? 0)) m = l;
+        if (r < n && (heap[r * 3] ?? 0) < (heap[m * 3] ?? 0)) m = r;
+        if (m === i) break;
+        for (let q = 0; q < 3; q++) [heap[i * 3 + q], heap[m * 3 + q]] = [heap[m * 3 + q] ?? 0, heap[i * 3 + q] ?? 0];
+        i = m;
+      }
+    }
+    return top;
+  };
+  const had = new Int32Array(size.length);
+  for (const [t, k] of seeds) push(0, t, k);
+  while (heap.length > 0) {
+    const [c, t, k] = pop();
+    if (into[t] !== 0 || (had[k] ?? 0) >= (size[k] ?? 0) || !may(t, k)) continue;
+    into[t] = k + 1;
+    had[k] = (had[k] ?? 0) + 1;
+    const [x, y] = [t % N, Math.floor(t / N)];
+    for (const [dx, dy, len] of STEPS) {
+      const [nx, ny] = [x + dx, y + dy];
+      if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+      const n = ny * N + nx;
+      if (into[n] === 0 && may(n, k)) push(c + cost(t, n, k, len), n, k);
+    }
+  }
+}
+/** The tiles from a site's gate in to its box, from which it grows and by which it stays in one piece. */
+const seedsOf = (i: number): number[] => {
+  const l = laid[i];
+  const v = inward[i];
+  if (l === undefined || v === undefined) return [];
+  return [1, 2, 3, 4].map((d) => Math.round(l.gate.y + v[1] * d) * N + Math.round(l.gate.x + v[0] * d));
+};
+/** Tiles to the nearest way, up to `NEAR_WAY`: a site grows faster along its lane than away from it. */
+const NEAR_WAY = 48;
+const wayDist = new Uint8Array(N * N).fill(NEAR_WAY);
+{
+  let ring: number[] = [];
+  for (let t = 0; t < N * N; t++) if (shut[t] === 1) [wayDist[t], ring[ring.length]] = [0, t];
+  for (let d = 1; d < NEAR_WAY && ring.length > 0; d++) {
+    const next: number[] = [];
+    for (const t of ring)
+      for (const n of [t - 1, t + 1, t - N, t + N])
+        if (n >= 0 && n < N * N && (wayDist[n] ?? 0) > d) [wayDist[n], next[next.length]] = [d, n];
+    ring = next;
+  }
+}
+/** Each stamp's box, by tile: no other site takes a tile of it. */
+const boxOf = new Uint8Array(N * N);
+const dry = (t: number): boolean => shut[t] === 0 && !WETS.has((ground[t] ?? 0) & 15);
+{
+  const inBox = (i: number, x: number, y: number): boolean => {
+    const l = laid[i];
+    const v = inward[i];
+    if (l === undefined || v === undefined) return false;
+    // Its way in from the gate.
+    const [gx, gy] = [x - l.gate.x, y - l.gate.y];
+    const ahead = gx * v[0] + gy * v[1];
+    if (ahead >= 0 && ahead <= GATE_BACK + 1 && Math.abs(gx * v[1] - gy * v[0]) <= 2) return true;
+    // Its box and a ragged margin round it, 4 to 11 tiles, so no outline runs along a box's ruler edge.
+    const out = Math.max(l.x - x, 0, x - (l.x + l.w - 1), l.y - y, y - (l.y + l.h - 1));
+    return out <= 4 + 7 * noise(x / 4, y / 4, 31 + (i % 7));
+  };
+  laid.forEach((l, i) => {
+    // Its box and a ragged ring round it, 2 to 5 tiles, kept for it: no neighbour's edge runs along its box.
+    for (let y = l.y - 5; y < l.y + l.h + 5; y++)
+      for (let x = l.x - 5; x < l.x + l.w + 5; x++) {
+        const out = Math.max(l.x - x, 0, x - (l.x + l.w - 1), l.y - y, y - (l.y + l.h - 1));
+        if (out <= 2 + 3 * noise(x / 3, y / 3, 33) && boxOf[y * N + x] === 0) boxOf[y * N + x] = i + 1;
+      }
+    // And its way in from the gate, so no neighbour cuts its box off.
+    const v = inward[i] ?? [0, 0];
+    for (let d = 0; d <= GATE_BACK + 1; d++)
+      for (let k = -2; k <= 2; k++) {
+        const [x, y] = [Math.floor(l.gate.x + v[0] * d - v[1] * k), Math.floor(l.gate.y + v[1] * d + v[0] * k)];
+        if (boxOf[y * N + x] === 0) boxOf[y * N + x] = i + 1;
+      }
+  });
+  grow(
+    owner,
+    laid.flatMap((_, i) => seedsOf(i).map((t) => [t, i] as const)),
+    target,
+    // Where two towns' land meets, a band between them that wanders, so no border runs ruler-straight.
+    (t, i) =>
+      dry(t) &&
+      (boxOf[t] === 0 || boxOf[t] === i + 1) &&
+      (inBox(i, t % N, Math.floor(t / N)) ||
+        ownsBy(
+          laid[i]?.town ?? 0,
+          t % N,
+          Math.floor(t / N),
+          APART_BY +
+            40 * noise((t % N) / 60, Math.floor(t / N) / 60, 83) +
+            30 * noise((t % N) / 6, Math.floor(t / N) / 6, 84),
+        )),
+    (t, n, i, len) => {
+      const [x, y, nx, ny] = [t % N, Math.floor(t / N), n % N, Math.floor(n / N)];
+      // Its box and way in first, then its margin, so a small site never runs out before its box is whole.
+      if (boxOf[n] === i + 1) return 0;
+      if (inBox(i, nx, ny)) return 1e-3;
+      const change = ((ground[n] ?? 0) & 15) !== ((ground[t] ?? 0) & 15) ? 10 : 0;
+      const brow = 600 * Math.abs(sample(height, nx, ny) - sample(height, x, y));
+      const pace = Math.sqrt(4000 / (target[i] ?? 4000));
+      const along2 = 0.45 + 0.55 * ((wayDist[n] ?? NEAR_WAY) / NEAR_WAY);
+      // Each site its own ground noise, so where two meet the wall between them wanders, not a straight split.
+      const rough =
+        0.35 + 1.4 * noise(nx / 13, ny / 13, 97 + (i % 13)) ** 2 + 0.9 * noise(nx / 4, ny / 4, 111 + (i % 11));
+      // The whole step by the site's own noise too: where the brow cost is shared, two sites' wall still wanders.
+      return pace * (along2 * len * rough + change + brow) * (0.6 + 0.8 * noise(nx / 6, ny / 6, 131 + (i % 17)));
+    },
+  );
+}
+// Each site in one piece side to side: what it holds joined to its gate only by a corner goes back to the country.
+function onePiece(): void {
+  const kept = new Uint8Array(N * N);
+  laid.forEach((_, i) => {
+    const stack: number[] = [];
+    for (const t of seedsOf(i)) if (owner[t] === i + 1 && kept[t] === 0) [kept[t], stack[stack.length]] = [1, t];
+    while (stack.length > 0) {
+      const t = stack.pop() ?? 0;
+      for (const n of [t - 1, t + 1, t - N, t + N])
+        if (n >= 0 && n < N * N && owner[n] === i + 1 && kept[n] === 0) {
+          kept[n] = 1;
+          stack.push(n);
+        }
+    }
+  });
+  for (let t = 0; t < N * N; t++) if (kept[t] === 0) owner[t] = 0;
+}
+onePiece();
+// Every outline moved in or out by up to about 3 tiles on a fine noise, so none runs ruler-straight where the
+// growth's front happened to; never off a stamp's box or its way in, never onto a way, water or another's box.
+{
+  const NEAR = 5;
+  const [inner, outer, by] = [new Uint8Array(N * N), new Uint8Array(N * N), new Uint8Array(N * N)];
+  let ring: number[] = [];
+  for (let t = N; t < N * N - N; t++) {
+    const o = owner[t] ?? 0;
+    if (o > 0 && [t - 1, t + 1, t - N, t + N].some((n) => owner[n] !== o)) [inner[t], ring[ring.length]] = [1, t];
+  }
+  for (let d = 2; d <= NEAR && ring.length > 0; d++) {
+    const next: number[] = [];
+    for (const t of ring)
+      for (const n of [t - 1, t + 1, t - N, t + N])
+        if (owner[n] === owner[t] && inner[n] === 0) [inner[n], next[next.length]] = [d, n];
+    ring = next;
+  }
+  ring = [];
+  for (let t = N; t < N * N - N; t++)
+    if (owner[t] === 0)
+      for (const n of [t - 1, t + 1, t - N, t + N])
+        if ((owner[n] ?? 0) > 0) {
+          [outer[t], by[t], ring[ring.length]] = [1, owner[n] ?? 0, t];
+          break;
+        }
+  for (let d = 2; d <= NEAR && ring.length > 0; d++) {
+    const next: number[] = [];
+    for (const t of ring)
+      for (const n of [t - 1, t + 1, t - N, t + N])
+        if (owner[n] === 0 && outer[n] === 0) [outer[n], by[n], next[next.length]] = [d, by[t] ?? 0, n];
+    ring = next;
+  }
+  const keep = new Set(laid.flatMap((_, i) => seedsOf(i)));
+  for (let t = 0; t < N * N; t++) {
+    const [x, y] = [t % N, Math.floor(t / N)];
+    const offset = 3 * (2 * noise(x / 3, y / 3, 61) - 1) + 2.5 * (2 * noise(x / 8, y / 8, 62) - 1);
+    const o = owner[t] ?? 0;
+    // Cut no deeper than 3, inside every box's 4-tile margin.
+    const depth = inner[t] ?? 0;
+    if (o > 0 && depth > 0 && depth <= 3 && depth - 0.5 + offset <= 0 && boxOf[t] !== o && !keep.has(t)) owner[t] = 0;
+    else if (o === 0 && (outer[t] ?? 0) > 0 && offset > (outer[t] ?? 0) - 0.5 && dry(t)) {
+      const k = by[t] ?? 0;
+      if (boxOf[t] === 0 || boxOf[t] === k) owner[t] = k;
+    }
+  }
+}
+onePiece();
+// ---- Between the sites, what nobody claimed near a lane: fields, pasture and copses. Their hedges are the land's own
+// lines: a wood's edge, a stream, a lane, the brow of a slope (bands of height), and a few long wandering lines across
+// the flat; each enclosure is what those lines leave whole.
+{
+  const nearTown = new Uint8Array(C * C);
+  for (let c = 0; c < C * C; c++)
+    nearTown[c] = towns.some(
+      (t) => Math.hypot(t.square.x - cellX(c), t.square.y - cellY(c)) < (spots[t.id]?.plan.radius ?? 0) * REACH,
+    )
+      ? 1
+      : 0;
+  const label = new Int32Array(N * N).fill(-1);
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const t = y * N + x;
+      if (nearTown[(y >> 6) * C + (x >> 6)] === 0 || owner[t] !== 0 || shut[t] === 1 || kindAt(x, y) !== G("grass"))
+        continue;
+      const brow = Math.floor(sample(height, x, y) * 30 + 0.8 * noise(x / 90, y / 90, 72));
+      const across = Math.floor(fbm(x, y, 420, 73, 2) * 16);
+      const along3 = Math.floor(fbm(x, y, 380, 75, 2) * 16);
+      label[t] = (brow * 32 + across) * 32 + along3;
+    }
+  // A tile where the line changes is hedge: it stays grass.
+  const hedge = (t: number): boolean =>
+    [t + 1, t + N].some((n) => (label[n] ?? -1) !== (label[t] ?? -1) && (label[n] ?? -1) >= 0);
+  const seen = new Uint8Array(N * N);
+  const stack: number[] = [];
+  for (let t0 = 0; t0 < N * N; t0++) {
+    if (seen[t0] === 1 || (label[t0] ?? -1) < 0 || hedge(t0)) continue;
+    const tiles: number[] = [];
+    let lane = NEAR_WAY;
+    seen[t0] = 1;
+    stack.push(t0);
+    while (stack.length > 0) {
+      const t = stack.pop() ?? 0;
+      tiles.push(t);
+      lane = Math.min(lane, wayDist[t] ?? NEAR_WAY);
+      for (const n of [t - 1, t + 1, t - N, t + N])
+        if (n >= 0 && n < N * N && seen[n] === 0 && label[n] === label[t0] && !hedge(n)) {
+          seen[n] = 1;
+          stack.push(n);
+        }
+    }
+    if (lane > 24 || tiles.length < 300 || tiles.length > 40000) continue;
+    // A field (its rows one way or the other, one of four crops), a copse where it is small, or left as pasture.
+    const r = random();
+    const use = r < 0.6 ? 1 + Math.floor(random() * 8) : r < 0.72 && tiles.length < 6000 ? 9 : 0;
+    for (const t of tiles)
+      if (use >= 1 && use <= 8) put(t % N, Math.floor(t / N), G("field"), (use - 1) & 7);
+      else if (use === 9) put(t % N, Math.floor(t / N), G("trees"), 3);
+  }
+}
+/** Each site's box, round its outline. */
+function boxes(): { x0: number; y0: number; x1: number; y1: number }[] {
+  const out = laid.map(() => ({ x0: N, y0: N, x1: -1, y1: -1 }));
+  for (let t = 0; t < N * N; t++) {
+    const b = out[(owner[t] ?? 0) - 1];
+    if (b === undefined) continue;
+    const [x, y] = [t % N, Math.floor(t / N)];
+    [b.x0, b.y0, b.x1, b.y1] = [Math.min(b.x0, x), Math.min(b.y0, y), Math.max(b.x1, x), Math.max(b.y1, y)];
+  }
+  return out;
+}
+let outline = boxes();
+/** Whether a site holds a box `w` by `h` wholly inside its outline (summed counts over its box). */
+function holdsBox(i: number, w: number, h: number): boolean {
+  const b = outline[i];
+  if (b === undefined || b.x1 < 0) return false;
+  const [bw, bh] = [b.x1 - b.x0 + 1, b.y1 - b.y0 + 1];
+  if (bw < w || bh < h) return false;
+  const sum = new Int32Array((bw + 1) * (bh + 1));
+  for (let y = 0; y < bh; y++) {
+    let row = 0;
+    for (let x = 0; x < bw; x++) {
+      row += owner[(b.y0 + y) * N + b.x0 + x] === i + 1 ? 1 : 0;
+      sum[(y + 1) * (bw + 1) + x + 1] = row + (sum[y * (bw + 1) + x + 1] ?? 0);
+    }
+  }
+  const at = (x: number, y: number): number => sum[y * (bw + 1) + x] ?? 0;
+  for (let y = 0; y + h <= bh; y++)
+    for (let x = 0; x + w <= bw; x++)
+      if (at(x + w, y + h) - at(x, y + h) - at(x + w, y) + at(x, y) === w * h) return true;
+  return false;
+}
+let holding = STAMPS.map(([w, h]) => laid.filter((_, i) => holdsBox(i, w, h)).length);
+const tight = laid.filter((l, i) => l.kind === "home" && !holdsBox(i, ...(STAMPS[0] ?? [0, 0]))).length;
+if (tight > 0) console.warn(`seed ${SEED}: ${tight} home sites do not hold the homestead`);
+// Each site level across its outline: the texels whose middles lie on it.
+const texelsOf = new Map<number, number[]>();
+for (let j = 0; j < Q; j++)
+  for (let i = 0; i < Q; i++) {
+    const o = owner[(j * HEIGHT_STEP + 2) * N + i * HEIGHT_STEP + 2] ?? 0;
+    if (o > 0) {
+      const ts = texelsOf.get(o) ?? [];
+      ts.push(j * Q + i);
+      texelsOf.set(o, ts);
+    }
+  }
+for (const ts of texelsOf.values()) {
+  const mean = ts.reduce((n, t) => n + (height[t] ?? 0), 0) / ts.length;
+  for (const t of ts) height[t] = mean;
 }
 towns.forEach((t, i) => {
   flatten(t.square);
   for (let y = t.square.y; y < t.square.y + t.square.h; y++)
     for (let x = t.square.x; x < t.square.x + t.square.w; x++)
       put(x, y, spots[i]?.plan.paved === true ? G("stone") : G("green"));
+});
+// Each town's heart an irregular green round its square, where its lanes meet.
+towns.forEach((t, id) => {
+  const [cx, cy] = [t.square.x + t.square.w / 2, t.square.y + t.square.h / 2];
+  const r = t.kind === "capital" ? 70 : 48;
+  for (let y = Math.floor(cy - 2 * r); y < cy + 2 * r; y++)
+    for (let x = Math.floor(cx - 2 * r); x < cx + 2 * r; x++) {
+      const i = y * N + x;
+      const a = Math.atan2(y - cy, x - cx);
+      const edge = r * (0.6 + 0.8 * noise(Math.cos(a) * 2 + id * 7, Math.sin(a) * 2, 81));
+      if (Math.hypot(x - cx, (y - cy) * 1.2) < edge && owner[i] === 0 && dry(i)) put(x, y, G("green"));
+    }
 });
 // ---- The edges: each way cut at its joins.
 function cut(pieces: readonly Piece[], s0: number, s1: number): Piece[] {
@@ -1644,11 +2026,18 @@ function fits(r: Rect, up: number, inSquare: boolean): boolean {
           return false;
   for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (WET.has(kindAt(x, y))) return false;
   return (
-    !laid.some((l) => overlaps(r, l, 1)) &&
+    !siteNear(r, 1) &&
     !features.some((f) => overlaps(r, f, 1)) &&
     !stands.some((o) => overlaps(r, o, 1)) &&
     (inSquare || !towns.some((t) => overlaps(r, t.square, 0)))
   );
+}
+/** Whether a site's outline comes within `m` tiles of a rectangle (`sites.png`). */
+function siteNear(r: Rect, m: number): boolean {
+  for (let y = Math.max(0, r.y - m); y < Math.min(N, r.y + r.h + m); y++)
+    for (let x = Math.max(0, r.x - m); x < Math.min(N, r.x + r.w + m); x++)
+      if ((owner[y * N + x] ?? 0) > 0) return true;
+  return false;
 }
 function stand(kind: StandKind, x: number, y: number, look = 0, inSquare = false): boolean {
   const { w, h, reach: up } = STAND[kind];
@@ -1845,8 +2234,27 @@ const WORDS: Record<"water" | "wood" | "rock" | "sand" | "open", readonly [strin
   ],
 };
 const used = new Set(spots.map((t) => t.name));
+/** The side a gate is on, by the way out of the site through it. */
+const FACES: Readonly<Record<string, Site["faces"]>> = { "0,-1": "n", "0,1": "s", "-1,0": "w", "1,0": "e" };
+// What was painted after the outlines (a house's path to its street) is the town's, not a site's.
+for (let t = 0; t < N * N; t++) if ((owner[t] ?? 0) > 0 && kindAt(t % N, Math.floor(t / N)) === G("road")) owner[t] = 0;
+onePiece();
+outline = boxes();
+holding = STAMPS.map(([w, h]) => laid.filter((_, i) => holdsBox(i, w, h)).length);
 const sites: Site[] = laid.map((l, id) => {
-  const s = { town: l.town, kind: l.kind, x: l.x, y: l.y, w: l.w, h: l.h, gate: l.gate, node: l.node };
+  const box = outline[id] ?? { x0: l.x, y0: l.y, x1: l.x + l.w - 1, y1: l.y + l.h - 1 };
+  const s = {
+    town: l.town,
+    kind: l.kind,
+    x: box.x0,
+    y: box.y0,
+    w: box.x1 - box.x0 + 1,
+    h: box.y1 - box.y0 + 1,
+    gate: l.gate,
+    yard: { x: l.x, y: l.y, w: l.w, h: l.h },
+    faces: FACES[`${-(inward[id]?.[0] ?? 0)},${-(inward[id]?.[1] ?? 0)}`] ?? "n",
+    node: l.node,
+  };
   const seen = new Map<number, number>();
   for (let y = s.y - 60; y < s.y + s.h + 60; y += 4)
     for (let x = s.x - 60; x < s.x + s.w + 60; x += 4)
@@ -1871,23 +2279,7 @@ const sites: Site[] = laid.map((l, id) => {
   return Object.assign({ id, name }, s);
 });
 
-// A free plot is woodland, as a member's land is until they clear it: inside its fence, the wood of its town (the
-// hills' pine, the harbour's wet wood, the wood-edge's old wood, broadleaf elsewhere), with a verge of grass so plots
-// read apart and its gate stays clear. Laid after the names, which go by the open ground round a site.
-const WOOD: Readonly<Record<TownKind, number>> = {
-  capital: 0,
-  crossing: 0,
-  harbour: 2,
-  "wood-edge": 3,
-  hills: 1,
-  open: 0,
-};
-const VERGE = 3;
-for (const s of laid) {
-  const wood = WOOD[spots[s.town]?.kind ?? "open"];
-  for (let y = s.y + VERGE; y < s.y + s.h - VERGE; y++)
-    for (let x = s.x + VERGE; x < s.x + s.w - VERGE; x++) put(x, y, G("trees"), wood | ((wood === 2 ? 2 : 0) << 2));
-}
+// A site keeps the land it was cut from (its woods, its streams' banks, its brows): its plots grow over that ground.
 
 // ---- PNG, 8-bit grey; each row filtered against the row above, which is most of what keeps the file small.
 const CRC = Array.from({ length: 256 }, (_, n) => {
@@ -1975,6 +2367,7 @@ for (let j = 0; j < Q; j++)
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, "world.json"), text);
 writeFileSync(join(OUT, "ground.png"), png(N, ground));
+writeFileSync(join(OUT, "sites.png"), png(N, owner));
 writeFileSync(
   join(OUT, "height.png"),
   png(
@@ -1984,5 +2377,5 @@ writeFileSync(
 );
 const homes = sites.filter((s) => s.kind === "home").length;
 console.log(
-  `seed ${SEED}: ${towns.map((t) => `${t.name} (${t.kind}) ${sites.filter((s) => s.town === t.id && s.kind === "home").length}`).join(", ")}; ${homes} home sites, ${sites.length - homes} outposts, ${features.length} features, ${file.nodes.length} nodes, ${edges.length} edges; farthest gate ${slowest.toFixed(1)} s`,
+  `seed ${SEED}: ${towns.map((t) => `${t.name} (${t.kind}) ${sites.filter((s) => s.town === t.id && s.kind === "home").length}`).join(", ")}; ${homes} home sites, ${sites.length - homes} outposts, ${features.length} features, ${file.nodes.length} nodes, ${edges.length} edges; farthest gate ${slowest.toFixed(1)} s; sites holding ${STAMPS.map(([w, h], k) => `${w - 8}x${h - 8} ${holding[k]}`).join(", ")}`,
 );

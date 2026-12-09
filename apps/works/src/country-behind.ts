@@ -180,9 +180,9 @@ export function standSignposts(
 /** Where a site's signpost stands, in tiles, its board `half` tiles either side of its post: beside its gate, clear of its spur (two tiles across); on a west or east side, inside the fence, the board over the plot, not the lane. */
 export function signpostAt(s: Site, half: number): Pt {
   const { x, y } = s.gate;
-  if (y === s.y + s.h) return { x: x + 1.2 + half, y: y + 1 };
-  if (y === s.y) return { x: x + 1.2 + half, y: y - 0.2 };
-  return { x: x === s.x ? x + 0.4 + half : x - 0.4 - half, y: y - 1.3 };
+  if (s.faces === "s") return { x: x + 1.2 + half, y: y + 1 };
+  if (s.faces === "n") return { x: x + 1.2 + half, y: y - 0.2 };
+  return { x: s.faces === "w" ? x + 0.4 + half : x - 0.4 - half, y: y - 1.3 };
 }
 
 const pictures: { arch: Sprite | null; post: Sprite | null } = { arch: null, post: null };
@@ -211,7 +211,7 @@ function signposts(corner: Pt, z: number, view: { readonly w: number; readonly h
     const [gx, gy] = [((g.x - place.x) * TILE - corner.x) * fk, ((g.y - place.y) * TILE - corner.y) * fk];
     if (gx < -view.w || gy < -view.h || gx > 2 * view.w || gy > 2 * view.h) continue;
     const { text, held } = joined.sign(site);
-    if (held && (g.y === site.y || g.y === site.y + site.h))
+    if (held && (site.faces === "n" || site.faces === "s"))
       put((pictures.arch ??= gate()), g.x, g.y, fk, (g.y - place.y) * TILE);
     else if (held)
       for (const dy of [-1.05, 1.3])
