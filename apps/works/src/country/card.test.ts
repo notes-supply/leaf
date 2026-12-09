@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { readWorld, type Site } from "@sequoia-leaf/world";
+import { readWorld, type Site, STAND } from "@sequoia-leaf/world";
 import { go, seconds } from "@sequoia-leaf/world/ride";
 
 import {
@@ -20,6 +20,7 @@ import {
   ROOM_MARGIN,
   signOf,
   statusOf,
+  townLabel,
 } from "./card.ts";
 
 const world = readWorld(await Bun.file(new URL("../../../../packages/world/data/world.json", import.meta.url)).text());
@@ -198,6 +199,21 @@ describe("the Map's labels, best first", () => {
     expect(free).toBeGreaterThan(held);
     expect(all[held]?.room).toBeUndefined();
     expect(all[free]?.room).toBe(freeSite.w);
+  });
+});
+
+describe("a town's name", () => {
+  test("stands above the row fronting its square's north side, clear of every roof there: the capital's hall's", () => {
+    const hall = world.stands.find((s) => s.kind === "hall") ?? expect.unreachable("the capital's hall");
+    const name = townLabel(world, capital);
+    expect(name.x).toBeWithin(hall.x, hall.x + hall.w);
+    expect(name.y).toBe(hall.y - STAND.hall.reach);
+    for (const t of world.towns) {
+      const q = t.square;
+      const row = world.stands.filter((s) => s.x + s.w > q.x && s.x < q.x + q.w && s.y + s.h === q.y - 1);
+      expect(row.length).toBeGreaterThan(0);
+      for (const s of row) expect(townLabel(world, t).y).toBeLessThanOrEqual(s.y - STAND[s.kind].reach);
+    }
   });
 });
 
