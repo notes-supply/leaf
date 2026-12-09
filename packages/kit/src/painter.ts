@@ -210,7 +210,7 @@ export class Painter {
 
   layer(): Layer {
     const layer: Layer = {
-      begin: (w, h, clear) => this.#layers.get(layer)?.begin(w, h, clear),
+      begin: (w, h, clear, scale) => this.#layers.get(layer)?.begin(w, h, clear, scale),
       end: () => this.#layers.get(layer)?.end(),
       release: () => this.#layers.get(layer)?.release(),
     };

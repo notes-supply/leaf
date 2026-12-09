@@ -115,6 +115,8 @@ const WHITE = {};
 
 interface Target extends Tex {
   f: WebGLFramebuffer | null;
+  /** The layer's pixels to one drawn into it (`Layer.begin`). */
+  k: number;
 }
 
 export class GlPainter {
@@ -290,7 +292,9 @@ export class GlPainter {
       gl.uniform2f(program.origin, onto ? 0 : this.originX, onto ? 0 : this.originY);
       gl.uniform1i(program.enlarged, Number(!onto));
     }
-    if (onto) gl.uniform4f(program.view, 2 / w, 2 / h, -1, -1);
+    // Drawn smaller into a layer, its pixels' middles on the middles of what is drawn: a quarter of a pixel back at a half.
+    const off = onto && onto.k < 1 ? 0.5 * (1 - onto.k) : 0;
+    if (onto) gl.uniform4f(program.view, (2 * onto.k) / w, (2 * onto.k) / h, -1 - (2 * off) / w, -1 - (2 * off) / h);
     else gl.uniform4f(program.view, (2 * this.scale) / w, (-2 * this.scale) / h, -1, 1);
   }
 
@@ -316,7 +320,7 @@ export class GlPainter {
     draw(gl, {
       w: onto ? onto.w : this.#c.width,
       h: onto ? onto.h : this.#c.height,
-      scale: onto ? 1 : this.scale,
+      scale: onto ? onto.k : this.scale,
       originX: fine ? this.originX : 0,
       originY: fine ? this.originY : 0,
       up: onto !== null,
@@ -516,12 +520,13 @@ export class GlPainter {
 
   layer(): Layer {
     const gl = this.#gl;
-    const l: Target = { t: null, f: null, w: 0, h: 0 };
+    const l: Target = { t: null, f: null, w: 0, h: 0, k: 1 };
     const layer: Layer = {
-      begin: (w, h, clear = CLEAR) => {
+      begin: (w, h, clear = CLEAR, scale = 1) => {
         if (this.#lost) return;
         if (this.#tex === l) this.#flush();
         if (l.w !== w || l.h !== h || l.t === null) this.#size(l, w, h);
+        l.k = scale;
         this.#aim(l);
         if (clear === null) return;
         gl.clearColor(clear[0], clear[1], clear[2], clear[3]);

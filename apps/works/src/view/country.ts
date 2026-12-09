@@ -8,6 +8,7 @@ import { report } from "@sequoia-leaf/kit/report.ts";
 import { groundOf, HEIGHT_STEP, SIZE, type World } from "@sequoia-leaf/world";
 
 import { DEEP } from "../art/pal.ts";
+import { WOODS } from "../art/woods.ts";
 import { type Camera, toScreen } from "./camera.ts";
 import { Stands } from "./stands.ts";
 import { laidOver, Woods } from "./woods.ts";
@@ -52,7 +53,7 @@ function colourOf(byte: number): string {
   const { ground, detail } = groundOf(byte);
   if (ground === "grass")
     return [GREEN[2], mix(GREEN[2], PAPER[0], 0.25), GREEN[1], mix(GREEN[1], STONE[2], 0.3)][detail & 3] ?? GREEN[2];
-  if (ground === "trees") return [GREEN[0], DEEP[2], mix(GREEN[0], WATER[1], 0.25), DEEP[1]][detail & 3] ?? GREEN[0];
+  if (ground === "trees") return WOODS[detail & 3] ?? WOODS[0];
   if (ground === "water") return (detail & 8) !== 0 ? WATER[1] : mix(WATER[1], WATER[0], Math.min(1, (detail & 7) / 5));
   if (ground === "road") return detail === 1 ? BARK[3] : EARTH[1];
   if (ground === "field") return ["#b59a4a", "#a8a04e", "#7f9a48", "#7a5a3a"][(detail >> 1) & 3] ?? "#b59a4a";
@@ -233,9 +234,17 @@ ${WORLD_HERE}
   colour = vec4(c * lightAt(mid), 1.0);
 }`;
 const TINTED = `${HEAD}
+${GROUND_ART}
 void main() {
 ${WORLD_HERE}
-  vec3 c = texelFetch(tints, ivec2(int(texelFetch(ground, ivec2(w), 0).r), 0), 0).rgb;
+  uint b = texelFetch(ground, ivec2(w), 0).r;
+  vec3 c = texelFetch(tints, ivec2(int(b), 0), 0).rgb;
+  // The woods keep their grain drawn back: lit crowns and the shade between, some a tile and a half across, as
+  // their trees make them close in; less of it where a tile is a pixel or two, none further out.
+  if ((b & 15u) == 1u) {
+    float n = vnoise(w.x * 0.6, w.y * 0.6, 811) + (hash(int(floor(w.x * 2.0)), int(floor(w.y * 2.0)), 812) - 0.5) * 0.3;
+    c *= 1.0 + clamp(log2(scale) / 2.0, 0.0, 1.0) * (n > 0.62 ? 0.22 : n < 0.36 ? -0.26 : 0.0);
+  }
 ${LIGHT}
 }`;
 const FAR = `${HEAD}

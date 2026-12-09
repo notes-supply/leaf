@@ -9,8 +9,12 @@ export interface Sheet {
 }
 
 export interface Layer {
-  /** Draws into the layer from here to `end`, `w` by `h`, cleared to `clear` (none: clear); null keeps what it holds, where its size is the same. */
-  begin(w: number, h: number, clear?: Rgba | null): void;
+  /**
+   * Draws into the layer from here to `end`, `w` by `h`, cleared to `clear` (none: clear); null keeps what it holds,
+   * where its size is the same. Drawn at `scale` of the layer's pixels to one drawn (below 1, smaller: each pixel
+   * of the layer the pixel drawn at its middle, as a picture drawn back by nearest sampling).
+   */
+  begin(w: number, h: number, clear?: Rgba | null, scale?: number): void;
   end(): void;
   release(): void;
 }

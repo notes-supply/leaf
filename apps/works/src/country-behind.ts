@@ -110,6 +110,9 @@ export function drawCountry(p: Painter, corner: Pt): void {
   joined.over(p, corner);
 }
 
+/** Whether the country is drawn behind the yard this frame (its view made, and behind as the Map or a home asks). */
+export const countryShown = (): boolean => shown.view?.ready() === true && joined.behind();
+
 /**
  * Whether the member's yard is on its site with the country round it, so that it ends at its land's edge
  * (`Art.sited`): the country on and the member holding a home. Until Leaf's claims are read, as this device last

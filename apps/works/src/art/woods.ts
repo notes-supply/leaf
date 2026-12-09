@@ -110,6 +110,13 @@ export function giant(size: number, seed: number): Sprite {
   return spr(c, Math.round(size / 2), h);
 }
 
+/**
+ * Each wood's colour (broad, pine, wet, old), as its trees and floor make it close in, in daylight, measured at 16
+ * pixels a tile (`view/woods.ts`): drawn back, a plot of woods is that colour, not darker; and a yard's land not
+ * cleared, on its plan, the broad wood's (`plan.ts`).
+ */
+export const WOODS = ["#345936", "#233927", "#2e4b33", "#2e5031"] as const;
+
 /** The woods' pictures by list: broad trees, pines, birches, great old trees, and the undergrowth between them (`undergrowthPictures`). */
 export interface WoodPictures {
   readonly broad: readonly Sprite[];

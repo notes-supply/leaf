@@ -48,6 +48,8 @@ export const framing = { k: 1, map: false };
  * out, a held site's mark says it is held (`country/wired.ts`).
  */
 export const YARDS_FROM = 2;
+/** On the Map, the screen pixels a tile from which the yards are their ground and what stands on it, at 8 drawn back from pictures kept at that scale (`scene.ts`); further out, their plans. */
+export const YARD_ART_FROM = 8;
 /**
  * The screen pixels a tile from which a site's name is on a signpost at its gate (`signposts` in
  * `country-behind.ts`); further out, the Map's labels (`country/card.ts` `labelsOf`).

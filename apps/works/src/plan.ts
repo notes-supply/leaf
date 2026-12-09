@@ -44,6 +44,7 @@ import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { armAt, PAINTS } from "./art/belts.ts";
 import { HUE } from "./art/hues.ts";
 import { DARK, DEEP } from "./art/pal.ts";
+import { WOODS } from "./art/woods.ts";
 import { drawPlanBorders } from "./borders.ts";
 import { hazeOnPlan } from "./haze.ts";
 import { pageOf } from "./kinds/index.ts";
@@ -82,12 +83,17 @@ export const liesOf = (n: number): number => LIES_AT[n] ?? 0;
  * A plan's ground in one light, by whose it is (the yard's, a plot for sale, land not for sale): the
  * ground, water and trunks, the line where land changes hands, and what lies in the ground.
  */
-function lightOf(grounds: readonly string[], waters: readonly string[], trunks: readonly string[]) {
+function lightOf(
+  grounds: readonly string[],
+  waters: readonly string[],
+  trunks: readonly string[],
+  edge: readonly number[] = [0.45, 0.45, 0.45],
+) {
   return {
     grounds,
     waters,
     trunks,
-    edges: grounds.map((g) => mix(g, INK, 0.45)),
+    edges: grounds.map((g, of) => mix(g, INK, edge[of] ?? 0.45)),
     lies: grounds.map((g, of) => LYING.map((n) => mix(g, HUE[itemName(n)], QUIET[of] ?? 0.3))),
   };
 }
@@ -97,11 +103,17 @@ const AT_DUSK = lightOf(
   [WATER[1], WATER[0], mix(WATER[0], DEEP[0], 0.5)],
   [BARK[1], BARK[0], mix(BARK[0], DEEP[0], 0.5)],
 );
-/** In daylight, as the country's map is, the scene laying the dusk over plan and country alike (`inDaylight`): its woods as the map's. */
+/**
+ * In daylight, as the country's map is, the scene laying the dusk over plan and country alike (`inDaylight`): a
+ * yard's plan on its own ground's colours, its land not cleared the woods it is (the country's broad wood,
+ * `WOODS`), not darker than the free plot beside it; the line round the yard's own land as it is, those between
+ * plots for sale faint.
+ */
 const IN_DAYLIGHT = lightOf(
-  [GREEN[2], mix(GREEN[1], DEEP[2], 0.5), DEEP[2]],
-  [WATER[0], mix(WATER[0], DEEP[2], 0.3), mix(WATER[0], DEEP[2], 0.5)],
+  [GREEN[2], WOODS[0], mix(WOODS[0], DEEP[1], 0.4)],
+  [WATER[0], mix(WATER[0], WOODS[0], 0.3), mix(WATER[0], DEEP[2], 0.5)],
   [BARK[2], BARK[1], mix(BARK[1], DEEP[2], 0.5)],
+  [0.45, 0.1, 0.25],
 );
 const light = { now: AT_DUSK };
 /** Plans painted in daylight from here on: with the country, chosen as the page opens, before any plan is painted. */
