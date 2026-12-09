@@ -69,13 +69,20 @@ const on: {
   rebound: () => undefined,
 };
 
+/** Screen pixels a tile from which your yard's building is to hand, while your land is in view. */
+export const YARD_TOOLS_FROM = 8;
 /**
- * Screen pixels a tile below which the yard's building steps back and the country's status line, key and marks show:
- * from 6 out. At 8 and closer the yard is its own art, and its building is to hand.
+ * Whether the view is on the country: anywhere but over your own land close enough to build (the middle of the page
+ * on it, from `YARD_TOOLS_FROM` in). There the country's status line, key and marks show, a press picks a site or a
+ * town, and the yard's own interface is put away; over your land the yard's comes back.
  */
-export const COUNTRY_FROM = 8;
-/** Whether the view is out over the country, past the yard's own steps: a press there picks a site or a town. */
-export const mapShown = (): boolean => on.world !== null && TILE * S.view.z < COUNTRY_FROM;
+export function mapShown(): boolean {
+  if (on.world === null) return false;
+  if (TILE * S.view.z < YARD_TOOLS_FROM) return true;
+  const m = worldAt(innerWidth / 2, innerHeight / 2);
+  const { land } = S.world;
+  return m.x < place.x || m.y < place.y || m.x >= place.x + land.w || m.y >= place.y + land.h;
+}
 
 const readClaim = (v: unknown): Claim | null =>
   isRecord(v) && typeof v.site === "number" && typeof v.player === "string"
@@ -113,13 +120,17 @@ function keptTrap(w: World): Trap | null {
 }
 const keepTrap = (): boolean => keepText(TRAP_KEY, JSON.stringify(on.trap));
 
-/** The yard laid on the member's home site; with none, where the renderer put it. The view stays over the same world point. */
+/**
+ * The yard laid on the member's home site; with none, where the renderer put it. Close in the camera is the yard's own
+ * (its pixels), so it stays on the same part of the yard; out on the country it stays over the same world point.
+ */
 function placeYard(w: World): void {
   const home = w.sites.find((s) => s.id === on.claims.mine);
   if (home === undefined || (place.x === home.x && place.y === home.y)) return;
   const was = worldCamera();
+  const far = TILE * S.view.z < YARD_TOOLS_FROM;
   Object.assign(place, { x: home.x, y: home.y });
-  lookAt(was.x, was.y, true);
+  if (far) lookAt(was.x, was.y, true);
 }
 
 function draw(): void {

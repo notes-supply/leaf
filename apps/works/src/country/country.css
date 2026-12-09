@@ -7,7 +7,7 @@
 .c-root > * {
   pointer-events: auto;
 }
-/* Out past the yard's own steps its interface is put away, as `body.bare` puts it (`index.html`), all but the country's own. */
+/* On the country (anywhere but over your own land close in) the yard's interface is put away, as `body.bare` puts it (`index.html`), all but the country's own. */
 body.on-map > :not(canvas, .k-scrim, .c-root),
 body.on-map > :not(canvas, .k-scrim, .c-root) * {
   visibility: hidden !important;
@@ -15,6 +15,13 @@ body.on-map > :not(canvas, .k-scrim, .c-root) * {
 }
 body.on-map #words {
   opacity: 0;
+}
+/* All but your Coins and your power, kept small in the top bar to read; pressed, they do nothing out here. */
+body.on-map #purse,
+body.on-map #purse *,
+body.on-map #power,
+body.on-map #power * {
+  visibility: visible !important;
 }
 .c-status {
   position: absolute;
