@@ -8,24 +8,14 @@
  * milliseconds it took. One job at a time, in the order asked.
  */
 import { siteLandText, type WorldGround } from "@sequoia-leaf/country/world";
-import { isRecord } from "@sequoia-leaf/kit/net.ts";
 import { workerSide } from "@sequoia-leaf/kit/worker.ts";
-import { type Site, SIZE } from "@sequoia-leaf/world";
+import { SIZE } from "@sequoia-leaf/world";
 import groundUrl from "@sequoia-leaf/world/data/ground.png";
 import heightUrl from "@sequoia-leaf/world/data/height.png";
 import sitesUrl from "@sequoia-leaf/world/data/sites.png";
 
 import { grey } from "../grey.ts";
-
-const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
-/** A site as asked: its box and gate, read back. */
-function siteOf(v: unknown): Pick<Site, "id" | "x" | "y" | "w" | "h" | "gate"> | null {
-  if (!isRecord(v) || !isRecord(v.gate)) return null;
-  const { id, x, y, w, h } = v;
-  const { x: gx, y: gy } = v.gate;
-  if (!isNum(id) || !isNum(x) || !isNum(y) || !isNum(w) || !isNum(h) || !isNum(gx) || !isNum(gy)) return null;
-  return { id, x, y, w, h, gate: { x: gx, y: gy } };
-}
+import { type JobSite, siteOf } from "./site-job.ts";
 
 /** The world's ground, read once; and the jobs, one after another. */
 const held: { ground: Promise<WorldGround> | null; last: Promise<void> } = { ground: null, last: Promise.resolve() };
@@ -38,14 +28,16 @@ const groundOf = (): Promise<WorldGround> =>
   })));
 
 /** A site's land made and answered; where the world's files could not be read, answered with none. */
-async function make(id: number, site: Pick<Site, "id" | "x" | "y" | "w" | "h" | "gate">, place: number): Promise<void> {
+async function make(id: number, site: JobSite, place: number): Promise<void> {
   try {
     const world = await groundOf();
     const began = performance.now();
     const made = siteLandText(world, site, place, null);
     const ms = performance.now() - began;
     answer(["land", id, "text" in made ? made.text : null, "refused" in made ? made.refused : null, ms]);
-  } catch {
+  } catch (error) {
+    // Answered with none, so the card says so; said, so it is seen.
+    console.error(`The site-land worker could not make site ${id}'s land`, error);
     held.ground = null;
     answer(["land", id, null, null, 0]);
   }
@@ -55,6 +47,6 @@ const answer = workerSide((said) => {
   if (!Array.isArray(said) || said[0] !== "land") return;
   const [, id, raw, place] = said;
   const site = siteOf(raw);
-  if (!isNum(id) || !isNum(place) || site === null) return;
+  if (typeof id !== "number" || typeof place !== "number" || site === null) return;
   held.last = held.last.then(() => make(id, site, place));
 });

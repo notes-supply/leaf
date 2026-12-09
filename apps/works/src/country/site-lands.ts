@@ -5,6 +5,7 @@ import { type PageWorker, startWorker } from "@sequoia-leaf/kit/worker.ts";
 import type { World } from "@sequoia-leaf/world";
 
 import { placedOn, previewPicture, readSiteLand } from "../home/land.ts";
+import { jobOf } from "./site-job.ts";
 
 /** Said in a site's land's place while it is made, and where it cannot be. */
 export const MAKING = "Drawing its land…";
@@ -24,6 +25,7 @@ function drawn(id: number, text: unknown, refused: unknown, ms: unknown): HTMLCa
  */
 export function siteLands(w: World, life: Scope, made: () => void): (id: number) => HTMLCanvasElement | string {
   const lands = new Map<number, HTMLCanvasElement | string>();
+  // Not started yet (undefined), running, or unable to run (null): one that fails is not asked again.
   const worker: { at: PageWorker | null | undefined } = { at: undefined };
   const heard = (said: unknown): void => {
     if (!Array.isArray(said) || said[0] !== "land" || typeof said[1] !== "number") return;
@@ -31,6 +33,7 @@ export function siteLands(w: World, life: Scope, made: () => void): (id: number)
     made();
   };
   const failed = (): void => {
+    worker.at = null;
     for (const [id, l] of lands) if (l === MAKING) lands.set(id, FAILED);
     made();
   };
@@ -38,13 +41,10 @@ export function siteLands(w: World, life: Scope, made: () => void): (id: number)
     const had = lands.get(id);
     if (had !== undefined) return had;
     const site = w.sites.find((s) => s.id === id);
-    worker.at ??= startWorker("site-land", life, heard, failed);
+    if (worker.at === undefined) worker.at = startWorker("site-land", life, heard, failed);
     const said = site === undefined || worker.at === null ? FAILED : MAKING;
     lands.set(id, said);
-    if (site !== undefined && worker.at !== null) {
-      const { x, y, w: sw, h, gate } = site;
-      worker.at.send(["land", id, { id, x, y, w: sw, h, gate }, w.sites.indexOf(site)]);
-    }
+    if (site !== undefined && worker.at !== null) worker.at.send(["land", id, jobOf(site), w.sites.indexOf(site)]);
     return said;
   };
 }

@@ -108,12 +108,13 @@ function heightsOver(world: WorldGround, x0: number, y0: number, w: number, h: n
 /**
  * A world site's land record for a yard (none: a member with no yard yet), as Leaf makes it at the take (`placing` in
  * the api's `world/land.ts`): the land maker on the site's outline under the yard's rule, written as Leaf keeps it.
- * `place` is the site's index in the world's sites. Or why the site cannot carry it. The page's site-land worker makes
- * a first home's card with it, so the card shows the land the take gives.
+ * `place` is the site's index in the world's sites; its yard box is where the stamp prefers to stand, so it is asked
+ * for, never left out. Or why the site cannot carry it. The page's site-land worker makes a first home's card with it,
+ * so the card shows the land the take gives.
  */
 export function siteLandText(
   world: WorldGround,
-  site: Pick<Site, "id" | "x" | "y" | "w" | "h" | "gate">,
+  site: Pick<Site, "id" | "x" | "y" | "w" | "h" | "gate" | "yard">,
   place: number,
   yard: Yard | null,
 ): { readonly text: string } | { readonly refused: string } {

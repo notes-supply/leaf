@@ -6,6 +6,7 @@ import { readGrey } from "@sequoia-leaf/world/png";
 
 import { grey } from "../grey.ts";
 import { placedOn, readSiteLand } from "../home/land.ts";
+import { jobOf, siteOf } from "./site-job.ts";
 
 const file = (f: string): URL => new URL(`../../../../packages/world/data/${f}`, import.meta.url);
 const bytes = async (f: string): Promise<Uint8Array> => new Uint8Array(await Bun.file(file(f)).arrayBuffer());
@@ -36,6 +37,24 @@ describe("a site's land, made off the page's thread", () => {
     const pv = placedOn(land, null);
     if ("refused" in pv) throw new Error(pv.refused);
     expect(pv.plots).toBeGreaterThan(0);
+  });
+
+  test("a job carries the site whole to the worker, its yard box included, so the worker makes the land the take does", () => {
+    const homes = world.sites.flatMap((site, place) => (site.kind === "home" ? [{ site, place }] : [])).slice(0, 4);
+    for (const { site, place } of homes) {
+      const sent = siteOf(structuredClone(jobOf(site))) ?? expect.unreachable("a site that reads back");
+      expect(sent).toEqual({
+        id: site.id,
+        x: site.x,
+        y: site.y,
+        w: site.w,
+        h: site.h,
+        gate: site.gate,
+        yard: site.yard,
+      });
+      expect(siteLandText(read, sent, place, null)).toEqual(siteLandText(read, site, place, null));
+    }
+    expect(siteOf({ ...jobOf(home), yard: undefined })).toBeNull();
   });
 
   test("a record that does not read is said, not drawn", () => {
