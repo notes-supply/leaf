@@ -96,7 +96,7 @@ const REFUSED: Readonly<Record<Refusal, string>> = {
   taken: "Somebody took it a moment ago.",
   gone: "This account was joined to another. Sign in again.",
   outpost: "Outposts come later.",
-  settled: "Your yard has grown into its own land, so it stays where it is.",
+  settled: "You have bought a plot of this site's land, so your yard stays where it is.",
   too_small: "This site cannot hold all your yard's plots.",
   no_room: "This site has no room for your yard. Choose another.",
   not_placed: "Your yard cannot be set on this site.",
@@ -370,14 +370,14 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
         : c.first === true
           ? `${siteOf(c.world, refused.site)?.name ?? "That site"}: ${REFUSED[refused.why]}`
           : null;
-  // A yard grown into its own land stays: said once, on a free site it could otherwise have moved to.
+  // A yard that has bought a plot of its site's land stays: said once, on a free site it could otherwise have moved to.
   const stays = home !== undefined && !mine && claim === undefined && site.kind === "home" && c.claims.settled;
   const card = {
     title: site.name,
     under: townOf(c.world, site.town)?.name ?? "",
     lines: [
       who,
-      ...(stays ? [`Your yard has grown into its own land: it stays at ${home.name}.`] : []),
+      ...(stays ? [`You have bought a plot of ${home.name}'s land, so your yard stays there.`] : []),
       rideLine(c, site.node),
     ],
     said,
@@ -430,7 +430,7 @@ function townCard(c: Country, town: Town): Card {
 }
 
 /** Said on a free home's card to a member with no yard yet: what taking it does. */
-export const FIRST_HOME = "Your yard will stand here. You can move it until it has grown into its land.";
+export const FIRST_HOME = "Your yard will stand here. You can move it until you buy your first plot.";
 
 /** The free home nearest the capital's square, but those in `skip`: the one a member with no yard yet is shown first. */
 export function suggestHome(w: World, claims: Claims, skip: ReadonlySet<number> = new Set()): Site | undefined {

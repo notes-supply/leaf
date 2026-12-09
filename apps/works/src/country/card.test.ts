@@ -78,9 +78,9 @@ describe("what the card offers", () => {
     ]);
   });
 
-  test("a yard grown into its own land grown into its own land says so on a free site, in one line, and offers no move; at home, no giving up", () => {
+  test("a yard that has bought a plot of its site's land says so on a free site, in one line, and offers no move; at home, no giving up", () => {
     const free = at(SETTLED, { site: freeSite.id });
-    expect(cardOf(free)?.lines).toContain(`Your yard has grown into its own land: it stays at ${homeSite.name}.`);
+    expect(cardOf(free)?.lines).toContain(`You have bought a plot of ${homeSite.name}'s land, so your yard stays there.`);
     expect(labels(free)).not.toContain("Move my home here");
     expect(labels(at(SETTLED, { site: homeSite.id }))).not.toContain("Give up this home");
     expect(labels(at({ ...HOME, placed: true }, { site: freeSite.id }))).toContain("Move my home here");
@@ -116,7 +116,7 @@ describe("what the card offers", () => {
         : cardOf(at(NONE, { site: freeSite.id }), { asking: null, refused: { site: freeSite.id, why } })?.said;
     };
     expect(said(200, { site: freeSite.id })).toBeNull();
-    expect(said(409, { code: "settled" })).toBe("Your yard has grown into its own land, so it stays where it is.");
+    expect(said(409, { code: "settled" })).toBe("You have bought a plot of this site's land, so your yard stays where it is.");
     expect(said(409, { code: "too_small" })).toBe("This site cannot hold all your yard's plots.");
     expect(said(409, { code: "no_room" })).toBe("This site has no room for your yard. Choose another.");
     expect(said(409, { code: "not_placed" })).toBe("Your yard cannot be set on this site.");
