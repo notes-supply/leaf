@@ -273,3 +273,14 @@ export function roadOver(byte: number): number {
 
 /** Whether a road tile's detail says it is a bridge. */
 export const bridged = (detail: number): boolean => detail === 1 || detail === 2;
+
+/** The home site nearest the capital's square that `taken` does not hold: the one a member with no yard yet is shown first. */
+export function nearestFreeHome(w: World, taken: (site: number) => boolean): Site | undefined {
+  const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
+  if (capital === undefined) return undefined;
+  const [cx, cy] = [capital.square.x + capital.square.w / 2, capital.square.y + capital.square.h / 2];
+  const far = (s: Site): number => Math.hypot(s.x + s.w / 2 - cx, s.y + s.h / 2 - cy);
+  return w.sites
+    .filter((s) => s.kind === "home" && !taken(s.id))
+    .reduce<Site | undefined>((best, s) => (best === undefined || far(s) < far(best) ? s : best), undefined);
+}

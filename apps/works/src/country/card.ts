@@ -1,6 +1,6 @@
 // What the country's interface says and offers, worked out from what the page knows: no DOM, no clock of its own.
 import { clamp, whole } from "@sequoia-leaf/core";
-import { type Site, STAND, type Town, type World } from "@sequoia-leaf/world";
+import { nearestFreeHome, type Site, STAND, type Town, type World } from "@sequoia-leaf/world";
 import { go, type Ride, seconds } from "@sequoia-leaf/world/ride";
 
 export interface Claim {
@@ -433,15 +433,8 @@ function townCard(c: Country, town: Town): Card {
 export const FIRST_HOME = "Your yard will stand here. You can move it until you buy your first plot.";
 
 /** The free home nearest the capital's square, but those in `skip`: the one a member with no yard yet is shown first. */
-export function suggestHome(w: World, claims: Claims, skip: ReadonlySet<number> = new Set()): Site | undefined {
-  const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
-  if (capital === undefined) return undefined;
-  const [cx, cy] = [capital.square.x + capital.square.w / 2, capital.square.y + capital.square.h / 2];
-  const far = (s: Site): number => Math.hypot(s.x + s.w / 2 - cx, s.y + s.h / 2 - cy);
-  return w.sites
-    .filter((s) => s.kind === "home" && !skip.has(s.id) && claimOn(claims, s.id) === undefined)
-    .reduce<Site | undefined>((best, s) => (best === undefined || far(s) < far(best) ? s : best), undefined);
-}
+export const suggestHome = (w: World, claims: Claims, skip: ReadonlySet<number> = new Set()): Site | undefined =>
+  nearestFreeHome(w, (site) => skip.has(site) || claimOn(claims, site) !== undefined);
 
 /** The card for what is picked, or null for nothing (or something the world does not have). */
 export function cardOf(c: Country, asked: Asked = NOTHING_ASKED): Card | null {
