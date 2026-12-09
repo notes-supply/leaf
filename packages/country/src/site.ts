@@ -18,14 +18,23 @@ import { LAND, type LandParts, NONE, type PlotParts, reachedPlots, type Yard, YA
 import type { Parcel, Region } from "@sequoia-leaf/land";
 
 import { type FirstRing, type Laid, layDeposits, layHouse } from "./deposits.ts";
-import { DEPOT_FROM, FIRST_BEDS, firstRingOn, GROWN_YARD, grownYard, HOMESTEAD, STREAM_NEAR } from "./first.ts";
+import {
+  DEPOT_FROM,
+  FIRST_BEDS,
+  firstRingOn,
+  GROWN_YARD,
+  grownYard,
+  HOMESTEAD,
+  STREAM_BANKS,
+  STREAM_NEAR,
+} from "./first.ts";
 import { outlineOf, SEED, type SiteGround, siteGround, treesAround } from "./ground.ts";
 import { besideOf, type Grown, growPlots } from "./grow.ts";
 import { type Facts, Namer } from "./names.ts";
 import { pricesOf } from "./rings.ts";
 import { type DepositName, DEPOSITS, homeRule, Refusal, type SiteRule } from "./rule.ts";
 import { type Laying, layStamp, ringBoxOf, stampOn } from "./stamp.ts";
-import { streamOn, streamThrough } from "./stream.ts";
+import { poolsFor, streamOn, streamThrough } from "./stream.ts";
 
 /** Kinds of ground a natural plot's border runs between (`grow.ts`): open ground, wood and water. */
 const KIND = { open: 0, wood: 1, water: 2 } as const;
@@ -150,24 +159,41 @@ function grownParts(g: SiteGround, rule: SiteRule): LandParts {
       if (j >= 0 && on.plot[j] === 0) byYard.add(p);
     }
   });
-  const { stream, resin, redwoods } = firstRingOn(
-    middles.map((m, p) => ({
-      ring: rings[p] ?? 0,
-      step: steps[p] ?? 9,
-      far: m.far,
-      byYard: byYard.has(p),
-      touch: touch[p] ?? new Set(),
-    })),
-  );
-  const banked = Array.from(grown.of.keys()).filter((i) => grown.of[i] === stream);
-  if (streamThrough(on, g, banked, depot, STREAM_NEAR, salt) === 0)
-    throw new Refusal("This site has no room for a new yard's stream.");
-  const beds = FIRST_BEDS.map(({ d, tiles, far }) => {
-    const plot = d === "resin" ? resin : stream;
-    return { d, tiles, far, plot, side: yardSide(g, on, grown.of, [stream, plot]) };
-  });
-  const first = { plots: [YARD_PARTS], depot };
-  return naturalOn(g, on, { ...grown, last: 0, rings }, first, rule, salt, ringAt, { redwoods, beds });
+  const nears = middles.map((m, p) => ({
+    ring: rings[p] ?? 0,
+    step: steps[p] ?? 9,
+    far: m.far,
+    byYard: byYard.has(p),
+    touch: touch[p] ?? new Set<number>(),
+  }));
+  // The stream through the first plot that has room for it and its banks; another tried where one has not.
+  const tried = new Set<number>();
+  for (;;) {
+    const pick = firstRingOn(nears, tried);
+    const [water, ford] = [on.water.slice(), on.ford.slice()];
+    const banked = Array.from(grown.of.keys()).filter((i) => grown.of[i] === pick.stream);
+    if (
+      streamThrough(on, g, banked, depot, STREAM_NEAR, salt) > 0 &&
+      poolsFor(on, g, banked, STREAM_BANKS, salt) >= STREAM_BANKS
+    ) {
+      const { stream, resin, redwoods } = pick;
+      // Sand reached through the stream's plot alone, as the goals that need it open that one plot.
+      const [alone, both] = [yardSide(g, on, grown.of, [stream]), yardSide(g, on, grown.of, [stream, resin])];
+      // Sand with the stream as on the guild land; clay there, or by it where there is no more room; resin by it.
+      const beds = FIRST_BEDS.map(({ d, tiles, far }) => ({
+        d,
+        tiles,
+        far,
+        side: d === "sand" ? alone : both,
+        plots: d === "sand" ? [stream] : d === "clay" ? [stream, resin] : [resin, stream],
+      }));
+      const first = { plots: [YARD_PARTS], depot };
+      return naturalOn(g, on, { ...grown, last: 0, rings }, first, rule, salt, ringAt, { redwoods, beds });
+    }
+    on.water.set(water);
+    on.ford.set(ford);
+    tried.add(pick.stream);
+  }
 }
 
 /** 1 on the dry tiles of these natural plots a belt reaches from the yard plot without crossing the stream. */

@@ -10,6 +10,7 @@ import { hash } from "@sequoia-leaf/core/plane.ts";
 import { NONE } from "@sequoia-leaf/factory";
 
 import type { SiteGround } from "./ground.ts";
+import { besideOf } from "./grow.ts";
 import type { Laying } from "./stamp.ts";
 
 /** The fewest tiles the stream runs on, and how many more it may. */
@@ -118,6 +119,41 @@ export function streamThrough(
     runOn(on, g, mouth, { k, run, may }, salt);
   });
   return on.water.reduce((n, v) => n + v, 0) - before;
+}
+
+/** The most pools laid beside a new yard's stream for banks. */
+const POOLS_MOST = 10;
+/** Tiles between the middles of two pools beside the stream. */
+const POOLS_APART = 5;
+
+/**
+ * Pools beside a new yard's stream on one of `tiles` (its plot's), each joining it, till those tiles have `banks`
+ * banks (dry tiles beside the stream, where a waterwheel stands), as the guild's Millpond widens its stream. Gives how
+ * many banks they have.
+ */
+export function poolsFor(on: Laying, g: SiteGround, tiles: readonly number[], banks: number, salt: number): number {
+  const may = mayOf(on, g);
+  const near = new Int32Array(4);
+  const bank = (i: number): boolean =>
+    on.water[i] === 0 && besideOf(i, g.w, g.h, near).some((j) => j >= 0 && on.water[j] === 1);
+  const count = (): number => tiles.filter(bank).length;
+  const laid: number[] = [];
+  for (let k = 0; k < POOLS_MOST && count() < banks; k++) {
+    // A dry tile two from the stream, clear of the edge and the yard, apart from the pools laid; the first by the site's chance.
+    const steps = clearOf(on, g, (i) => on.water[i] === 1);
+    const at = tiles
+      .filter((i) => steps[i] === 2 && may(i, MARGIN))
+      .filter((i) =>
+        laid.every(
+          (j) => ((i % g.w) - (j % g.w)) ** 2 + (Math.floor(i / g.w) - Math.floor(j / g.w)) ** 2 >= POOLS_APART ** 2,
+        ),
+      )
+      .toSorted((a, b) => hash(a, k, salt) - hash(b, k, salt))[0];
+    if (at === undefined) break;
+    laid.push(at);
+    pool(on, g, (i) => may(i, MARGIN), at % g.w, Math.floor(at / g.w));
+  }
+  return count();
 }
 
 /** Whether the `s`th tile of a run may be stream: clear of the outline's edge, and of the plots laid already but where it leaves them. */

@@ -45,7 +45,8 @@ export interface FirstRing {
   /** `side`: 1 on the tiles a belt reaches from the yard plot without crossing the stream, where the bed may lie. */
   readonly beds: readonly {
     readonly d: DepositName;
-    readonly plot: number;
+    /** The plots it lies on, as much as the first has room for, the rest on the next. */
+    readonly plots: readonly number[];
     readonly tiles: number;
     readonly far: number;
     readonly side: Uint8Array;
@@ -445,8 +446,11 @@ export function layDeposits(
     first.beds.forEach((b, k) => {
       const within = (i: number): boolean =>
         b.side[i] === 1 && ((i % g.w) - depot[0]) ** 2 + (Math.floor(i / g.w) - depot[1]) ** 2 <= b.far;
-      let laid = laying.layIn(b.plot, b.d, b.tiles, true, suit, salt + k, within);
-      if (laid < b.tiles) laid += laying.fill(b.plot, b.d, b.tiles - laid, within);
+      let laid = 0;
+      for (const p of b.plots) {
+        if (laid < b.tiles) laid += laying.layIn(p, b.d, b.tiles - laid, true, suit, salt + k, within);
+        if (laid < b.tiles) laid += laying.fill(p, b.d, b.tiles - laid, within);
+      }
       if (laid < b.tiles) throw new Refusal(`The first ring has room for ${laid} tiles of ${b.d}, not ${b.tiles}.`);
     });
   }

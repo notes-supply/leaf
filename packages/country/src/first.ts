@@ -6,7 +6,7 @@
  * holds (`firstRingOn`). A yard whose yard plot is the oval keeps it (`grownYard`); a yard on the guild's 16 by 12 keeps
  * that.
  */
-import { item, LAND, type Land, NONE, REACH, squared, YARD_PLOT } from "@sequoia-leaf/factory";
+import { besideWater, item, LAND, type Land, NONE, REACH, squared, YARD_PLOT } from "@sequoia-leaf/factory";
 
 import type { FirstRing } from "./deposits.ts";
 import { type DepositName, DEPOSITS, Refusal } from "./rule.ts";
@@ -60,6 +60,14 @@ export const STREAM_STEP = Math.min(
     .filter((p) => p.ring === 1 && ringTiles(1).some((i) => LAND.plot[i] === p.plot && LAND.water[i] === 1))
     .map((p) => p.step),
 );
+/** The guild's banks (dry tiles with no redwood beside the stream, where a waterwheel stands) on its plots that open by step 2: a new yard's stream's plot has as many. */
+export const STREAM_BANKS = ringTiles(1).filter(
+  (i) =>
+    (LAND.plots[LAND.plot[i] ?? -1]?.step ?? 9) <= 2 &&
+    LAND.water[i] === 0 &&
+    (LAND.tree[i] ?? -1) < 0 &&
+    besideWater(LAND, i),
+).length;
 /** The nearest the guild stream runs to the depot, squared: a new yard's runs as near where it can, and never nearer. */
 export const STREAM_NEAR = Math.min(
   ...ringTiles(1)
@@ -120,8 +128,12 @@ export interface Near {
  * beside the yard plot or that one (the stream's plot where there is none); a redwood on the stream's plot and on the
  * nearest plot beside the yard plot opening at step 1, and the guild first ring's redwoods over the ring. Gives the
  * stream's plot, resin's, and the redwoods (`site.ts` lays the beds, on the yard's side of the stream once it runs).
+ * A plot `tried` already, which had no room for the stream and its banks, is not the stream's again.
  */
-export function firstRingOn(plots: readonly Near[]): {
+export function firstRingOn(
+  plots: readonly Near[],
+  tried: ReadonlySet<number> = new Set(),
+): {
   readonly stream: number;
   readonly resin: number;
   readonly redwoods: FirstRing["redwoods"];
@@ -130,8 +142,8 @@ export function firstRingOn(plots: readonly Near[]): {
     .flatMap((p, k) => (p.ring === 1 ? [k] : []))
     .toSorted((a, b) => (plots[a]?.far ?? 0) - (plots[b]?.far ?? 0) || a - b);
   const of = (k: number): Near => plots[k] ?? { ring: 0, step: 9, far: 0, byYard: false, touch: new Set() };
-  const stream =
-    ring.find((k) => of(k).step <= STREAM_STEP && of(k).byYard) ?? ring.find((k) => of(k).step <= STREAM_STEP);
+  const may = (k: number): boolean => !tried.has(k) && of(k).step <= STREAM_STEP;
+  const stream = ring.find((k) => may(k) && of(k).byYard) ?? ring.find(may);
   if (stream === undefined) throw new Refusal("This site has no room for a new yard's stream.");
   const opener = ring.find((k) => of(k).step <= 1 && of(k).byYard) ?? stream;
   const resin =
