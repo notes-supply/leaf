@@ -74,37 +74,45 @@ test("a view on a 4K screen keeps its tiles and the ring round them at every ste
     }
 });
 
-/** The tiles a frame may make, frame after frame `gaps` ms apart, each frame making all it may of `needed`. */
-function frames(gaps: readonly number[], needed = 99, most = 12): number[] {
+/** The tiles a frame may make, frame after frame `gaps` ms apart at zoom `scales[k]` (or the last given), each making all it may of `needed`. */
+function frames(gaps: readonly number[], needed = 99, most = 12, scales: readonly number[] = [24]): number[] {
   const rate = new TileRate();
   let now = 5000;
-  return gaps.map((gap) => {
+  return gaps.map((gap, k) => {
     now += gap;
-    const n = rate.allow(now, most);
-    for (let k = 0; k < Math.min(n, needed); k++) rate.made();
+    const n = rate.allow(now, most, scales[Math.min(k, scales.length - 1)] ?? 24);
+    for (let t = 0; t < Math.min(n, needed); t++) rate.made();
     return n;
   });
 }
 
-const steady = [17, 17, 17, 16, 17, 17];
+const steady = [17, 17, 17, 16, 17, 17, 17, 17, 17, 17];
 
-test("a card that keeps up makes the most tiles every frame", () => {
-  expect(frames(steady)).toEqual([12, 12, 12, 12, 12, 12]);
+test("a step's first frame makes 4 tiles, and each frame on time one more, up to the most", () => {
+  expect(frames(steady)).toEqual([4, 5, 6, 7, 8, 9, 10, 11, 12, 12]);
+  // A step's 15 tiles in three frames, none of them long.
+  expect(frames([17, 17, 17]).reduce((a, n) => a + n, 0)).toBe(15);
 });
 
 test("a late frame drops the tiles to one a frame, and each frame on time that made its share gives one more", () => {
-  expect(frames([...steady, 90, 17, 17, 17, 40, 17]).slice(6)).toEqual([1, 2, 3, 4, 1, 2]);
+  expect(frames([...steady, 90, 17, 17, 17, 40, 17]).slice(10)).toEqual([1, 2, 3, 4, 1, 2]);
+});
+
+test("a step starts from the share the card last kept up with when that is fewer than 4, and its own late interval says nothing", () => {
+  const scales = [...steady.map(() => 24), 24, 24, 32];
+  expect(frames([...steady, 90, 17, 200], 99, 12, scales).slice(10)).toEqual([1, 2, 2]);
+  expect(frames([...steady, 200], 99, 12, [...steady.map(() => 24), 32]).at(-1)).toBe(4);
 });
 
 test("frames that needed fewer tiles than they may make do not raise the share, and a page back from out of view says nothing", () => {
-  expect(frames([...steady, 90, 17, 17, 17], 0).slice(6)).toEqual([1, 1, 1, 1]);
-  expect(frames([...steady, 5000, 17]).slice(6)).toEqual([12, 12]);
+  expect(frames([...steady, 90, 17, 17, 17], 0).slice(10)).toEqual([1, 1, 1, 1]);
+  expect(frames([...steady, 5000, 17]).slice(10)).toEqual([12, 12]);
 });
 
 test("late is judged by the screen these frames come at: a slow screen's even frames are on time", () => {
-  expect(frames([40, 40, 40, 40, 40, 40, 40])).toEqual([12, 12, 12, 12, 12, 12, 12]);
+  expect(frames([40, 40, 40, 40, 40, 40, 40])).toEqual([4, 5, 6, 7, 8, 9, 10]);
 });
 
-test("below 16 pixels a tile no more than its own most, the share kept for close in", () => {
-  expect(frames([17, 17], 99, 4)).toEqual([4, 4]);
+test("below 16 pixels a tile no more than its own most", () => {
+  expect(frames([17, 17, 17], 99, 3)).toEqual([3, 3, 3]);
 });
