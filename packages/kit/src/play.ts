@@ -29,7 +29,8 @@ export interface Answered<Command, Note, Short> {
   readonly short: Short | undefined;
 }
 
-export type Trouble = "signedout" | "closed" | "unreadable" | "nothing";
+/** Why a game is not played: signed out, closed, unreadable, nothing to visit, or no yard yet (the Works', made where a home is taken). */
+export type Trouble = "signedout" | "closed" | "unreadable" | "nothing" | "no_yard";
 
 export interface Play<View, Command extends object, Note, Short = never> {
   readonly state: View;
@@ -91,6 +92,7 @@ const unreadable = (reply: { status: number; body: unknown }): boolean =>
 function endOf(reply: { status: number; body: unknown }): Trouble | null {
   if (reply.status === 401) return "signedout";
   if (unreadable(reply)) return "unreadable";
+  if (reply.status === 409 && isRecord(reply.body) && reply.body.code === "no_yard") return "no_yard";
   return reply.status === 404 && isRecord(reply.body) && reply.body.code === "nothing_to_visit" ? "nothing" : null;
 }
 

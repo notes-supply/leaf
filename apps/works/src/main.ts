@@ -48,7 +48,7 @@ import {
   zoomSteps,
 } from "./camera.ts";
 import { askCountry, countryOn } from "./country-behind.ts";
-import { openWorldUi, tickCountry } from "./country/wired.ts";
+import { firstHome, openWorldUi, tickCountry } from "./country/wired.ts";
 import { atTheGate, callers, handOver, onNews, yardFirsts } from "./events.ts";
 import { arrive, onTheWay } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
@@ -288,6 +288,12 @@ async function opened(params: URLSearchParams): Promise<{ id: string; name: stri
   document.body.classList.toggle("visiting", S.visiting !== null);
   // In a visit, the owner's name is asked of Leaf meanwhile.
   const [trouble, owner] = await Promise.all([openYard(me.id, card), S.visiting && askPerson(S.visiting.id)]);
+  // With the world open, a new member's yard is made only where they take their first home: the page opens on the country.
+  if (trouble === "no_yard") {
+    firstHome.on = true;
+    callLine(scope(), () => "Choosing a home");
+    return me;
+  }
   if (trouble) {
     failedToOpen(trouble);
     card(trouble);
@@ -356,7 +362,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   rememberView(params.get("view"));
   const options = { force2d: params.get("painter") === "2d", fallback };
   // Asked again whenever the picture is opened again: the yard's ground, or with the country behind it (`country-behind.ts`) the whole world round it.
-  const country = { on: countryOn(params) };
+  const country = { on: countryOn(params, firstHome.on) };
   // With the country, plans are painted in its daylight and the scene lays the dusk over both (`plan.ts`).
   if (country.on) paintInDaylight();
   // With the country, one view from your yard out to the whole of it; without, the yard's ground alone, as ever.

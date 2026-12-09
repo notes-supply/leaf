@@ -8,6 +8,7 @@ import {
   cardOf,
   type Claims,
   type Country,
+  FIRST_HOME,
   hasRoom,
   type Label,
   type LabelSize,
@@ -22,6 +23,7 @@ import {
   ROOM_MARGIN,
   signOf,
   statusOf,
+  suggestHome,
   townLabel,
 } from "./card.ts";
 
@@ -185,6 +187,47 @@ test("a site's signpost names its holder, the member's own home too, and a free 
   expect(signOf(takenSite, HOME)).toBe(`${takenSite.name}: Bob`);
   expect(signOf(homeSite, HOME)).toBe(`${homeSite.name}: Me`);
   expect(signOf(freeSite, HOME)).toBe(freeSite.name);
+});
+
+const freeHomes = (claims: Claims): Site[] =>
+  world.sites.filter((s) => s.kind === "home" && !claims.claims.some((c) => c.site === s.id));
+
+describe("a new member's first home, with no yard yet", () => {
+  const capitalMiddle = { x: capital.square.x + capital.square.w / 2, y: capital.square.y + capital.square.h / 2 };
+  const far = (s: Site): number => Math.hypot(s.x + s.w / 2 - capitalMiddle.x, s.y + s.h / 2 - capitalMiddle.y);
+
+  test("suggested: the free home nearest the capital's square, none held, none refused", () => {
+    const first = suggestHome(world, NONE) ?? expect.unreachable("a free home");
+    for (const s of freeHomes(NONE)) expect(far(first)).toBeLessThanOrEqual(far(s));
+    expect(first.id).not.toBe(takenSite.id);
+    const next = suggestHome(world, NONE, new Set([first.id])) ?? expect.unreachable("another");
+    expect(next.id).not.toBe(first.id);
+    expect(far(next)).toBeGreaterThanOrEqual(far(first));
+  });
+
+  test("its card: its name, its town, the ride, its land, and one button that makes the yard there", () => {
+    const site = suggestHome(world, NONE) ?? expect.unreachable("a free home");
+    const card = cardOf({ ...at(NONE, { site: site.id }), first: true }) ?? expect.unreachable("a card");
+    expect([card.title, card.under]).toEqual([site.name, world.towns.find((t) => t.id === site.town)?.name ?? ""]);
+    expect(card.lines[0]).toBe(FIRST_HOME);
+    expect(card.lines[1]).toMatch(/seconds? away\.$|Your trap is here\./);
+    expect(card.land).toBe(site.id);
+    expect(card.buttons.map((b) => [b.label, b.does])).toEqual([["Make my home here", { claim: site.id }]]);
+  });
+
+  test("refused, the next suggestion's card says why the last was not made", () => {
+    const [last, next] = [freeSite, homeSite];
+    const asked: Asked = { asking: null, refused: { site: last.id, why: "no_room" } };
+    const card = cardOf({ ...at(NONE, { site: next.id }), first: true }, asked);
+    expect(card?.said).toBe(`${last.name}: This site has no room for your yard. Choose another.`);
+    expect(cardOf(at(NONE, { site: next.id }), asked)?.said).toBeNull();
+  });
+
+  test("a held site's card is as ever: only a free home is offered", () => {
+    expect(cardOf({ ...at(NONE, { site: takenSite.id }), first: true })?.buttons).toEqual([
+      { label: "Go", does: { go: takenSite.node }, tone: "go" },
+    ]);
+  });
 });
 
 describe("the Map's labels, best first", () => {

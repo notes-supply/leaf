@@ -268,7 +268,7 @@ export function unreadableCard(): void {
 
 export function troubleCard(why: Trouble): void {
   if (why === "unreadable") unreadableCard();
-  else shutCard(why === "nothing" ? "closed" : why);
+  else shutCard(why === "nothing" || why === "no_yard" ? "closed" : why);
 }
 
 export type LetGo = "replaced" | "signedout";
