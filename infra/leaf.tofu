@@ -89,5 +89,14 @@ resource "coolify_environment_variable" "sierra_url" {
   value            = "http://sequoia-sierra:8082"
 }
 
+# The world's home sites, open while this is set (docs/opening-the-world.md).
+# Leaf reads it as it starts. Removing this resource removes the variable, and
+# the world is shut from Leaf's next start; homes held and yards placed stay.
+resource "coolify_environment_variable" "world_open" {
+  application_uuid = coolify_application_github_app.leaf.uuid
+  key              = "WORLD_OPEN"
+  value            = "1"
+}
+
 # BACKEND_INTERNAL_TOKEN is set by hand in Coolify and not managed here. The
 # backend owns the value, and managing the variable would put it in the state.
