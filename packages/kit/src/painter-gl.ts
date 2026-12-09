@@ -499,7 +499,7 @@ export class GlPainter {
   }
 
   stretchFrom(
-    src: Sheet,
+    src: Sheet | Layer,
     sx: number,
     sy: number,
     w: number,
@@ -509,7 +509,7 @@ export class GlPainter {
     dw: number,
     dh: number,
   ): void {
-    const tex = this.#sheets.get(src);
+    const tex = "put" in src ? this.#sheets.get(src) : this.#layers.get(src);
     if (tex) this.#box(tex, sx, sy, w, h, x, y, dw, dh, WHOLE, 1);
   }
 
