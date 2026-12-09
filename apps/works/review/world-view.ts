@@ -5,7 +5,8 @@
  */
 import { readWorld } from "@sequoia-leaf/world";
 
-import { CountryView, grey, names } from "../src/view/country.ts";
+import { grey } from "../src/grey.ts";
+import { CountryView, names } from "../src/view/country.ts";
 
 const ratio = window.devicePixelRatio;
 const make = (): HTMLCanvasElement => {

@@ -13,8 +13,7 @@
  * redwoods, the player's pieces where they will stand, the depot, and each plot's edge; and said in
  * words: which things lie where, from the yard's depot ("Ore: 5 plots, to the south-west").
  */
-import { landOr, siteLandOr, yardRule } from "@sequoia-leaf/country";
-import { type WorldGround, worldSiteGround } from "@sequoia-leaf/country/world";
+import { siteLandOr, yardRule } from "@sequoia-leaf/country";
 import {
   ALL_ITEMS,
   create,
@@ -35,7 +34,6 @@ import { report } from "@sequoia-leaf/kit/report.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import type { Parcel, Region } from "@sequoia-leaf/land";
-import type { Site } from "@sequoia-leaf/world";
 
 import { DEEP } from "../art/pal.ts";
 import { blockColour, hueOf, LYING } from "../plan.ts";
@@ -156,24 +154,10 @@ export function landFor(
   return land === null ? { refused: UNREAD } : { site: p.n, text, land, ms: now() - began };
 }
 
-/**
- * A world site's land for a yard (none: a member with no yard yet), as Leaf makes it at the take (`placing` in the
- * api's `world/land.ts`): the site's ground from the world's files, under the yard's rule; `place` is the site's index
- * in the world's sites. Or why the site cannot carry it.
- */
-export function worldLandFor(
-  world: WorldGround,
-  site: Site,
-  place: number,
-  yard: Yard | null,
-  now: () => number = () => performance.now(),
-): SiteLand | Refused {
-  const began = now();
-  const parts = landOr(worldSiteGround(world, site, place), yardRule(yard));
-  if ("refused" in parts) return parts;
-  const text = landText(parts);
+/** A world site's land record (`siteLandText`, made in the page's site-land worker) read as Leaf reads it; or why it does not read. */
+export function readSiteLand(site: number, text: string, ms: number): SiteLand | Refused {
   const land = landFromRecord(text, "");
-  return land === null ? { refused: UNREAD } : { site: site.id, text, land, ms: now() - began };
+  return land === null ? { refused: UNREAD } : { site, text, land, ms };
 }
 
 /** Why a site's land is not shown, in a player's words. */

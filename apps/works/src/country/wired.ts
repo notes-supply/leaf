@@ -17,10 +17,9 @@ import { go, type Ride, seen } from "@sequoia-leaf/world/ride";
 
 import { TILE } from "../art/belts.ts";
 import { beingTaken, holdView, restAt, takeTo, zoomSteps } from "../camera.ts";
-import { countryGround, joined } from "../country-behind.ts";
+import { joined } from "../country-behind.ts";
 import { SKINS } from "../figure/skins.ts";
 import { youAt } from "../figure/you.ts";
-import { placedOn, previewPicture, worldLandFor } from "../home/land.ts";
 import { neighbourDrawn } from "../neighbours.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
@@ -45,6 +44,7 @@ import {
 import { countryUi, type Shown } from "./country.ts";
 import { drawOutlines, type Outline } from "./marks.ts";
 import { drawRiders, heardRides, ridersShown } from "./riders.ts";
+import { siteLands } from "./site-lands.ts";
 import { artReads, drawTrap } from "./trap.ts";
 
 const TRAP_KEY = "works.trap.v1";
@@ -411,23 +411,8 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
   const root = el("div", "c-root");
   document.body.append(root);
   const life = scope();
-  // Each site's land as a first yard would stand on it, made once a moment after it is first asked for (some 250 ms).
-  const lands = new Map<number, HTMLCanvasElement | string>();
-  const land = (id: number): HTMLCanvasElement | string => {
-    const had = lands.get(id);
-    if (had !== undefined) return had;
-    lands.set(id, MAKING);
-    life.after(40, () => {
-      const site = w.sites.find((s) => s.id === id);
-      const ground = countryGround();
-      const made =
-        site === undefined || ground === null ? null : worldLandFor(ground, site, w.sites.indexOf(site), null);
-      const pv = made === null || "refused" in made ? made : placedOn(made, null);
-      lands.set(id, pv === null ? "" : "refused" in pv ? pv.refused : previewPicture(pv, pv.land.w > 300 ? 1 : 2));
-      draw();
-    });
-    return MAKING;
-  };
+  // Each site's land as a first yard would stand on it, made in a worker: the card says so till it comes.
+  const land = siteLands(w, life, draw);
   // A first home refused, the next nearest free one is suggested, but none already refused.
   const refused = new Set<number>();
   const claim = async (site: number): Promise<Refusal | null> => {
@@ -513,9 +498,6 @@ const nowhere = (): { nowhere: true } => {
   reportNowhere();
   return { nowhere: true };
 };
-
-/** Drawing its land, or why it has none: said on the card in its picture's place. */
-const MAKING = "Drawing its land…";
 
 /**
  * The first open of a member with no yard, or a built yard on no site: the free home nearest the capital that fits it
