@@ -32,16 +32,19 @@ export function gatePost(): Sprite {
   return spr(c, 3, 23);
 }
 
-/** The sign with `name` on it, its foot at the foot of its post. */
-export function gateSign(name: string): Sprite {
-  const had = made.get(name);
+/** The sign with `name` on it, its foot at the foot of its post; without `post`, its board alone (a Map label's, `names`). */
+export function gateSign(name: string, post = true): Sprite {
+  const key = post ? name : `${name}\u0000`;
+  const had = made.get(key);
   if (had) return had;
   const probe = makeCanvas(4, 4).g;
   const w = widthOf(probe, name, 1) + 14;
-  const { c, g } = makeCanvas(w, 22);
-  const post = Math.floor(w / 2) - 1;
-  R(g, post, 11, 3, 11, BARK[1]);
-  R(g, post, 11, 1, 11, BARK[3]);
+  const { c, g } = makeCanvas(w, post ? 22 : 12);
+  const at = Math.floor(w / 2) - 1;
+  if (post) {
+    R(g, at, 11, 3, 11, BARK[1]);
+    R(g, at, 11, 1, 11, BARK[3]);
+  }
   R(g, 0, 0, w, 12, BARK[1]);
   R(g, 1, 1, w - 2, 10, PAPER[1]);
   R(g, 1, 10, w - 2, 1, PAPER[0]);
@@ -52,7 +55,20 @@ export function gateSign(name: string): Sprite {
   R(g, 3, 6, 3, 3, BARK[2]);
   R(g, 4, 7, 1, 2, BARK[0]);
   write(g, name, 10, 2, { px: 1, colour: INK, shadow: false });
-  const s = spr(c, post + 1, 22);
-  made.set(name, s);
+  const s = spr(c, at + 1, post ? 22 : 12);
+  made.set(key, s);
+  return s;
+}
+
+/** A Map label's post, drawn over its board's edge as the whole sign's runs (`names`): edged in ink but at its top. */
+export function signPost(): Sprite {
+  const had = made.get("\u0001");
+  if (had) return had;
+  const { c, g } = makeCanvas(5, 11);
+  R(g, 0, 0, 5, 11, INK);
+  R(g, 1, 0, 3, 10, BARK[1]);
+  R(g, 1, 0, 1, 10, BARK[3]);
+  const s = { c, ax: 2, ay: 10 };
+  made.set("\u0001", s);
   return s;
 }

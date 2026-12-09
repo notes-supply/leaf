@@ -9,11 +9,15 @@ import {
   type Claims,
   type Country,
   hasRoom,
+  type Label,
+  type LabelSize,
   labelsOf,
   mapHint,
   mapTip,
   marksOf,
   NO_HOME,
+  type Placed,
+  placeLabels,
   plateOf,
   PLATES_FROM,
   rideTo,
@@ -176,9 +180,10 @@ describe("the Map's labels, best first", () => {
   const towns = world.towns.map((t) => t.name);
   const homeLabel = `${homeSite.name}: your home`;
 
-  test("where the gate signs are not drawn: your home first, then the towns, at every step", () => {
-    for (const scale of [0.25, PLATES_FROM, 4, 7.9])
-      expect(texts(scale).slice(0, 1 + towns.length)).toEqual([homeLabel, ...towns]);
+  test("the towns first, then your home: where no site is named, in two words", () => {
+    for (const scale of [PLATES_FROM, 4, 7.9])
+      expect(texts(scale).slice(0, towns.length + 1)).toEqual([...towns, homeLabel]);
+    expect(texts(0.25)).toEqual([...towns, "Your home"]);
   });
 
   test("where the gate signs are drawn, they are the sites' names: no site has a label, your home included", () => {
@@ -187,18 +192,100 @@ describe("the Map's labels, best first", () => {
   });
 
   test("far out: the site picked, and nothing else of the sites", () => {
-    expect(texts(0.25)).toEqual([homeLabel, ...towns]);
     expect(texts(0.25, { site: freeSite.id }).at(-1)).toBe(freeSite.name);
   });
 
-  test("from the plates' step: held sites, with whose, then free ones, each free one carrying its room", () => {
+  test("from the plates' step: held sites, with whose, then free ones, each carrying its kind's room", () => {
     const all = labelsOf(world, HOME, null, 4, false);
     const held = all.findIndex((l) => l.text === `${takenSite.name}: Bob`);
     const free = all.findIndex((l) => l.text === freeSite.name);
     expect(held).toBeGreaterThan(towns.length);
     expect(free).toBeGreaterThan(held);
-    expect(all[held]?.room).toBeUndefined();
-    expect(all[free]?.room).toBe(freeSite.w);
+    expect(all[held]?.room).toEqual({ tiles: takenSite.w, among: "held" });
+    expect(all[free]?.room).toEqual({ tiles: freeSite.w, among: "free" });
+    expect(
+      labelsOf(world, HOME, { site: freeSite.id }, 4, false).find((l) => l.text === freeSite.name)?.room,
+    ).toBeUndefined();
+  });
+});
+
+// Ten pixels a letter, boards 12 high on posts 10 long and 2 wide, on a screen 400 by 300, world points as pixels.
+const SCREEN = { w: 400, h: 300, clear: [], pxPerTile: 1 };
+const lettered = (text: string): LabelSize => ({
+  w: 10 * text.length,
+  h: 12,
+  ax: 5 * text.length,
+  post: 10,
+  postW: 2,
+  postX: -1,
+});
+const asPixels = (x: number, y: number): { x: number; y: number } => ({ x, y });
+
+const sited = (text: string, x: number, tiles: number, among: "held" | "free"): Label => ({
+  text,
+  x,
+  y: 150,
+  room: { tiles, among },
+});
+const place = (...given: Label[]): Placed[] => placeLabels(given, SCREEN, lettered, asPixels);
+
+describe("placing the Map's labels", () => {
+  const saltby: Label = { text: "Saltby", x: 200, y: 100 };
+
+  test("a label is whole on the screen: its board slides inward along its post's top, its post on its foot", () => {
+    expect(place({ text: "Saltby", x: 395, y: 150 })).toEqual([
+      { text: "Saltby", board: [340, 128, 60, 12], post: [394, 140, 2, 10] },
+    ]);
+    expect(place({ text: "Saltby", x: 3, y: 150 })[0]?.board[0]).toBe(0);
+    expect(place({ text: "Saltby", x: 200, y: 16 })[0]).toEqual({
+      text: "Saltby",
+      board: [170, 0, 60, 12],
+      post: [199, 12, 2, 4],
+    });
+    expect(place({ text: "Saltby", x: 200, y: 5 })[0]?.post).toBeNull();
+  });
+
+  test("with its foot off the screen, a label is not drawn", () => {
+    expect(place({ text: "Saltby", x: -1, y: 150 })).toEqual([]);
+    expect(place({ text: "Saltby", x: 200, y: 300 })).toEqual([]);
+  });
+
+  test("a town's name is never dropped for a site's", () => {
+    expect(place(saltby, { text: "Old Green: Bob", x: 210, y: 100 }).map((l) => l.text)).toEqual(["Saltby"]);
+  });
+
+  test("your home gives way by moving: below its site, then to its side, before it is dropped", () => {
+    const home: Label = {
+      text: "Home",
+      x: 200,
+      y: 100,
+      otherwise: [
+        { x: 200, y: 140, way: "down" },
+        { x: 150, y: 120, way: "left" },
+        { x: 250, y: 120, way: "right" },
+      ],
+    };
+    expect(place(saltby, home)[1]).toEqual({ text: "Home", board: [180, 150, 40, 12], post: [199, 140, 2, 10] });
+    const under: Label = { text: "Wheatley", x: 200, y: 172 };
+    expect(place(saltby, under, home)[2]).toEqual({ text: "Home", board: [111, 98, 40, 12], post: [149, 110, 2, 10] });
+    const sides: Label[] = [
+      { text: "Westby", x: 120, y: 120 },
+      { text: "Eastby", x: 280, y: 120 },
+    ];
+    expect(place(saltby, under, ...sides, home).map((l) => l.text)).toEqual(["Saltby", "Wheatley", "Westby", "Eastby"]);
+  });
+
+  test("a site's name needs room for the widest of its kind: a step names every site of a kind, or none", () => {
+    const free = [sited("Oak End", 60, 100, "free"), sited("Linnet Meadow", 200, 100, "free")];
+    expect(place(...free)).toEqual([]);
+    expect(place(...free.map((l) => sited(l.text, l.x, 160, "free"))).length).toBe(2);
+    const held = sited("Old Green: Bob", 340, 100, "held");
+    expect(place(held, sited("Oak End", 60, 100, "free")).map((l) => l.text)).toEqual(["Oak End"]);
+  });
+
+  test("labels keep a gap between them, and the lower-ranked of two that come too near is dropped", () => {
+    expect(place({ text: "Aa", x: 100, y: 100 }, { text: "Bb", x: 100, y: 124 }).length).toBe(1);
+    expect(place({ text: "Aa", x: 100, y: 100 }, { text: "Bb", x: 100, y: 126 }).length).toBe(2);
   });
 });
 

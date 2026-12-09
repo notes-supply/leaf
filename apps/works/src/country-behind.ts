@@ -12,10 +12,10 @@ import type { Pt } from "@sequoia-leaf/kit/util.ts";
 import type { Site, World } from "@sequoia-leaf/world";
 
 import { TILE } from "./art/belts.ts";
-import { gatePost, gateSign, signSize } from "./art/gate-sign.ts";
+import { gatePost, gateSign, signPost, signSize } from "./art/gate-sign.ts";
 import { gate } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
-import { hasRoom, type Label } from "./country/card.ts";
+import { type Box, type Label, type LabelSize, placeLabels } from "./country/card.ts";
 import { framing, inWorld, place, signsAt } from "./view/camera.ts";
 import { CountryView } from "./view/country.ts";
 
@@ -217,9 +217,9 @@ function signposts(corner: Pt, z: number, view: { readonly w: number; readonly h
 }
 
 /**
- * The names over the country, in the yard's own sign (`gateSign`), in the order `joined.labels` gives them: one
- * that would cover a name already drawn, or what `joined.clear` keeps clear, is not drawn. Close in, a pixel of
- * the sign to the yard's; out where the yard is its plan, a whole number of times enlarged, as large as the page's words.
+ * The names over the country, in the yard's own sign (`gateSign`), placed by `placeLabels` in the order
+ * `joined.labels` gives them, clear of what `joined.clear` keeps clear. Close in, a pixel of the sign to the yard's;
+ * out where the yard is its plan, a whole number of times enlarged, as large as the page's words.
  */
 function names(p: Painter, corner: Pt): void {
   const world = shown.world;
@@ -229,19 +229,31 @@ function names(p: Painter, corner: Pt): void {
   const box = p.canvas.getBoundingClientRect();
   const [W, H] = [p.canvas.width / p.scale, p.canvas.height / p.scale];
   const [kx, ky] = [W / (box.width || 1), H / (box.height || 1)];
-  const taken = joined
+  const clear = joined
     .clear()
-    .map((r) => [(r.left - box.left) * kx, (r.top - box.top) * ky, r.width * kx, r.height * ky]);
-  const free = (x: number, y: number, w: number, h: number): boolean =>
-    taken.every(([tx = 0, ty = 0, tw = 0, th = 0]) => x + w <= tx || tx + tw <= x || y + h <= ty || ty + th <= y);
-  for (const l of joined.labels(world)) {
-    const s = gateSign(l.text);
-    const [w, h] = [s.c.width * k, s.c.height * k];
-    const px = ((l.x - place.x) * TILE - corner.x) * framing.k - s.ax * k;
-    const py = ((l.y - place.y) * TILE - corner.y) * framing.k - s.ay * k;
-    if (px + w <= 0 || py + h <= 0 || px >= W || py >= H || !free(px, py, w, h)) continue;
-    if (l.room !== undefined && !hasRoom(w, l.room, TILE * framing.k)) continue;
-    taken.push([px, py, w, h]);
-    p.stretch(s.c, px, py, w, h);
+    .map((r): Box => [(r.left - box.left) * kx, (r.top - box.top) * ky, r.width * kx, r.height * ky]);
+  const pole = signPost();
+  // As the whole sign stands (`gateSign`): its board, then its post down to the foot.
+  const sizeOf = (text: string): LabelSize => {
+    const [board, whole] = [gateSign(text, false).c, gateSign(text)];
+    const post = (whole.ay - board.height) * k;
+    return {
+      w: board.width * k,
+      h: board.height * k,
+      ax: whole.ax * k,
+      post,
+      postW: pole.c.width * k,
+      postX: -pole.ax * k,
+    };
+  };
+  const toScreen = (x: number, y: number): Pt => ({
+    x: Math.round(((x - place.x) * TILE - corner.x) * framing.k),
+    y: Math.round(((y - place.y) * TILE - corner.y) * framing.k),
+  });
+  const screen = { w: W, h: H, clear, pxPerTile: TILE * framing.k };
+  for (const l of placeLabels(joined.labels(world), screen, sizeOf, toScreen)) {
+    p.stretch(gateSign(l.text, false).c, ...l.board);
+    // Over the board's edge, as the whole sign's post runs, and to its own edge past the foot.
+    if (l.post) p.stretch(pole.c, l.post[0], l.post[1] - k, l.post[2], l.post[3] + 2 * k);
   }
 }

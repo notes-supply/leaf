@@ -1,5 +1,5 @@
 // What the country's interface says and offers, worked out from what the page knows: no DOM, no clock of its own.
-import { whole } from "@sequoia-leaf/core";
+import { clamp, whole } from "@sequoia-leaf/core";
 import { type Site, STAND, type Town, type World } from "@sequoia-leaf/world";
 import { go, type Ride, seconds } from "@sequoia-leaf/world/ride";
 
@@ -152,17 +152,28 @@ export function marksOf(w: World, claims: Claims): Mark[] {
   return [...others, ...free.map((s): Mark => ({ site: s.id, is: "free" }))];
 }
 
+/** Where else a label's post may stand, and which way its board goes from there: under it, or off to its left or right. */
+export interface Spot {
+  readonly x: number;
+  readonly y: number;
+  readonly way: "down" | "left" | "right";
+}
 /** A label over the Map: its words, and the world point its sign stands on. */
 export interface Label {
   readonly text: string;
   readonly x: number;
   readonly y: number;
-  /** For a free site's name: the site's width in tiles, which must carry the name with margin (`hasRoom`). */
-  readonly room?: number;
+  /**
+   * For a held or free site's name: its box's width in tiles, which must carry the widest name among its kind with
+   * margin (`hasRoom`), so that a step names every site of a kind clear of other labels, or none.
+   */
+  readonly room?: { readonly tiles: number; readonly among: "held" | "free" };
+  /** Where it stands instead, best first, where it would cover a label placed before it (your home's). */
+  readonly otherwise?: readonly Spot[];
 }
 /** Screen pixels a tile from which sites' labels are drawn; further out, only your home's and the towns'. */
 export const PLATES_FROM = 1;
-/** Pixels of margin each side of a free site's name, inside its box on screen. */
+/** Pixels of margin each side of a site's name, inside its box on screen. */
 export const ROOM_MARGIN = 12;
 
 /** Whether a site `tiles` wide, at `pxPerTile`, carries a name `nameW` pixels wide with margin each side. */
@@ -182,29 +193,115 @@ export function townLabel(w: World, t: Town): Label {
 }
 
 /**
- * The Map's labels, best first: drawn in this order, one that would cover another already drawn is dropped
- * (`names` in `country-behind.ts`). Your home; the towns; the site picked; held sites; free ones where their box has
- * room for the name. Where the gate signs are drawn (`signs`, `signsAt`), they are the sites' names: no site's label.
+ * The Map's labels, best first: placed in this order (`placeLabels`). The towns; your home; the site picked; held
+ * sites and free ones where their boxes have room for their kind's names. Where the gate signs are drawn (`signs`,
+ * `signsAt`), they are the sites' names: no site's label.
  */
 export function labelsOf(w: World, claims: Claims, picked: Picked, scale: number, signs: boolean): Label[] {
   const home = claims.mine === null ? undefined : siteOf(w, claims.mine);
   const named = (s: Site): Label => ({ text: plateOf(s, claims), x: s.x + s.w / 2, y: s.y + s.h / 2 });
-  const towns = w.towns.map((t) => townLabel(w, t));
-  if (signs) return towns;
-  const out: Label[] = home ? [{ text: `${home.name}: your home`, x: home.x + home.w / 2, y: home.y }] : [];
-  out.push(...towns);
+  const out = w.towns.map((t) => townLabel(w, t));
+  if (signs) return out;
+  if (home) out.push(homeLabel(home, scale));
   const pick = picked !== null && "site" in picked ? siteOf(w, picked.site) : undefined;
   if (pick !== undefined && pick !== home) out.push(named(pick));
   if (scale < PLATES_FROM) return out;
   const held = { has: (site: number): boolean => claimOn(claims, site) !== undefined };
   const others = w.sites.filter((s) => s !== home && s !== pick);
-  out.push(...others.filter((s) => held.has(s.id)).map(named));
-  out.push(
-    ...others
-      .filter((s) => !held.has(s.id))
-      .map((s): Label => ({ text: plateOf(s, claims), x: s.x + s.w / 2, y: s.y + s.h / 2, room: s.w })),
-  );
+  const roomy = (s: Site): Label => {
+    const among = held.has(s.id) ? "held" : "free";
+    return { text: plateOf(s, claims), x: s.x + s.w / 2, y: s.y + s.h / 2, room: { tiles: s.w, among } };
+  };
+  out.push(...others.filter((s) => held.has(s.id)).map(roomy));
+  out.push(...others.filter((s) => !held.has(s.id)).map(roomy));
   return out;
+}
+
+/** Your home's label: over its site, else below it, left or right of it; where no site is named, two words on its gold mark. */
+function homeLabel(s: Site, scale: number): Label {
+  const [mx, my] = [s.x + s.w / 2, s.y + s.h / 2];
+  return {
+    text: scale < PLATES_FROM ? "Your home" : `${s.name}: your home`,
+    x: mx,
+    y: s.y,
+    otherwise: [
+      { x: mx, y: s.y + s.h, way: "down" },
+      { x: s.x, y: my, way: "left" },
+      { x: s.x + s.w, y: my, way: "right" },
+    ],
+  };
+}
+
+/** A box on the screen: left, top, width, height. */
+export type Box = readonly [number, number, number, number];
+/** A label as drawn: its board, and its post from the board to its foot (none where the board covers the foot). */
+export interface Placed {
+  readonly text: string;
+  readonly board: Box;
+  readonly post: Box | null;
+}
+/** A label's sizes on the screen: its board's, where its foot comes along it, and its post's length, width and left edge from the foot. */
+export interface LabelSize {
+  readonly w: number;
+  readonly h: number;
+  readonly ax: number;
+  readonly post: number;
+  readonly postW: number;
+  readonly postX: number;
+}
+/** Pixels kept clear between one label and every other, so that none stack. */
+export const LABEL_GAP = 4;
+
+/**
+ * The Map's labels placed on a screen `w` by `h`, in `labels`' order. A label stands only where its foot is on the
+ * screen, and whole: its board slides inward along its post's top, and down the post where the screen's top would
+ * cut it. One that would come within `LABEL_GAP` of a label placed before it, or of what `clear` keeps clear, tries
+ * its `otherwise` spots and is dropped where none is free. A site's name needs room for the widest of its kind here.
+ */
+export function placeLabels(
+  labels: readonly Label[],
+  screen: { readonly w: number; readonly h: number; readonly clear: readonly Box[]; readonly pxPerTile: number },
+  sizeOf: (text: string) => LabelSize,
+  toScreen: (x: number, y: number) => { readonly x: number; readonly y: number },
+): Placed[] {
+  const taken = [...screen.clear];
+  const apart = (a: Box, b: Box): boolean =>
+    a[0] + a[2] + LABEL_GAP <= b[0] ||
+    b[0] + b[2] + LABEL_GAP <= a[0] ||
+    a[1] + a[3] + LABEL_GAP <= b[1] ||
+    b[1] + b[3] + LABEL_GAP <= a[1];
+  const widest = { held: 0, free: 0 };
+  for (const l of labels) if (l.room) widest[l.room.among] = Math.max(widest[l.room.among], sizeOf(l.text).w);
+  const out: Placed[] = [];
+  for (const l of labels) {
+    const z = sizeOf(l.text);
+    if (l.room && !hasRoom(widest[l.room.among], l.room.tiles, screen.pxPerTile)) continue;
+    for (const spot of [{ x: l.x, y: l.y, way: "up" as const }, ...(l.otherwise ?? [])]) {
+      const foot = toScreen(spot.x, spot.y);
+      if (foot.x < 0 || foot.y < 0 || foot.x >= screen.w || foot.y >= screen.h) continue;
+      const { board, post } = standAt(foot, spot.way, z, screen);
+      const boxes = post ? [board, post] : [board];
+      if (!boxes.every((b) => taken.every((t) => apart(b, t)))) continue;
+      taken.push(...boxes);
+      out.push({ text: l.text, board, post });
+      break;
+    }
+  }
+  return out;
+}
+
+function standAt(
+  foot: { readonly x: number; readonly y: number },
+  way: Spot["way"] | "up",
+  z: LabelSize,
+  screen: { readonly w: number; readonly h: number },
+): { board: Box; post: Box | null } {
+  const edge = foot.x + z.postX;
+  const left = way === "left" ? edge + z.postW - z.w : way === "right" ? edge : foot.x - z.ax;
+  const top = way === "down" ? foot.y + z.post : foot.y - z.post - z.h;
+  const board: Box = [clamp(Math.round(left), 0, screen.w - z.w), clamp(top, 0, screen.h - z.h), z.w, z.h];
+  const [from, to] = way === "down" ? [foot.y, board[1]] : [board[1] + z.h, foot.y];
+  return { board, post: to > from ? [edge, from, z.postW, to - from] : null };
 }
 
 /** Each read of the claims indexed once by site, for the labels' pass over every site. */
