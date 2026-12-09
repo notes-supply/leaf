@@ -805,9 +805,12 @@ export class CountryView {
     const [tx0, tx1] = keptSpan(on.x, w, on.scale, at);
     const [ty0, ty1] = keptSpan(on.y, h, on.scale, at);
     const [gw, gh] = [Math.max(1, tx1 - tx0 + 1), Math.max(1, ty1 - ty0 + 1)];
-    // Room for the view's tiles and the ring round them, where the most layers allow; else the view's.
+    // Room for the view's tiles and the ring round them, where the most layers allow; else the view's. Room from the
+    // first for the most a view of this frame wants at any step close in (at 16 pixels a tile): a store made again at a
+    // step lets go of every tile kept and waits on the card.
     const ring = (gw + 2) * (gh + 2);
-    const k = this.#keep(ring <= MOST_LAYERS ? ring : gw * gh);
+    const room = (Math.ceil((w + 2) / KEPT_SIDE) + 3) * (Math.ceil((h + 2) / KEPT_SIDE) + 3);
+    const k = this.#keep(ring <= MOST_LAYERS ? Math.max(ring, Math.min(room, MOST_LAYERS)) : gw * gh);
     if (!k) return false;
     // One scale's tiles kept at a time: a step to another scale lets go of the last one's.
     if (this.#at !== at) {
