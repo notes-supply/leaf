@@ -4,7 +4,8 @@ import groundUrl from "@sequoia-leaf/world/data/ground.png";
 import heightUrl from "@sequoia-leaf/world/data/height.png";
 import file from "@sequoia-leaf/world/data/world.json";
 
-import { type CountryData, grey } from "./view/country.ts";
+import { grey } from "./grey.ts";
+import type { CountryData } from "./view/country.ts";
 
 export async function countryData(): Promise<CountryData> {
   const [ground, height] = await Promise.all([grey(groundUrl), grey(heightUrl)]);

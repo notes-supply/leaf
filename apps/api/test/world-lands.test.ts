@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { CATCHING_UP, landPath, minecraftId, type PlayerId, playerId } from "@sequoia-leaf/core";
 import { grownYard } from "@sequoia-leaf/country";
+import { siteLandText } from "@sequoia-leaf/country/world";
 import * as F from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { GROUNDS, readWorld } from "@sequoia-leaf/world";
@@ -532,6 +533,20 @@ describe("a site the land maker cannot make a yard's land on", () => {
       refused: "no_room",
       why: "This site has no room for your yard.",
     });
+  });
+});
+
+describe("a first home's land as the page shows it (`siteLandText`, the page's site-land worker)", () => {
+  it("is the land the take gives a new yard, to the byte, for every home site the take lays one on", () => {
+    const ground = worldGround(world.size);
+    const homes = world.sites.flatMap((site, place) => (site.kind === "home" ? [{ site, place }] : [])).slice(0, 6);
+    expect(homes.length).toBe(6);
+    for (const { site, place } of homes) {
+      const take = placing(ground, site, place, F.FACTORY.encode(F.create({ seed: 1 })), new Map());
+      const shown = siteLandText(ground, site, place, null);
+      if ("refused" in take) expect(shown).toEqual({ refused: take.why });
+      else expect(shown).toEqual({ text: take.record.body });
+    }
   });
 });
 
