@@ -241,7 +241,7 @@ function landPart(s: Shown): HTMLElement {
     s.preview === "making"
       ? "Drawing the land..."
       : s.preview === "failed"
-        ? "This site's land could not be drawn."
+        ? "This site has no room for your yard. Choose another."
         : "";
   return el("div", "choose-land empty k-dim", { text });
 }

@@ -35,7 +35,11 @@ export interface SiteRule {
    * has reached (owns, has cleared or is clearing), by their ids; the homestead for a new yard. None
    * for an outpost: its house instead, on the plot nearest the gate, which comes with the claim.
    */
-  readonly stamp: { readonly reached: readonly string[] } | null;
+  readonly stamp: {
+    readonly reached: readonly string[];
+    /** The yard's yard plot is the grown one (a new yard's, `first.ts`): its land is a new yard's, round it. */
+    readonly grown: boolean;
+  } | null;
   /** A natural plot's tiles: about `about`, never fewer than `least`; and the most plots a land has, the stamp's with them. */
   readonly plots: { readonly about: number; readonly least: number; readonly most: number };
   /** How many times what the guild land's ring of the same number holds of each thing a ring of natural plots holds, at least. */
@@ -78,8 +82,8 @@ export const noDeposits = (): Record<DepositName, number> => ({
   coal: 0,
 });
 
-/** The home rule's version: 2 lays coal (tier 9). */
-export const HOME_VERSION = 2;
+/** The home rule's version: 2 lays coal (tier 9); 3 grows a new yard's first land from the land (`first.ts`). */
+export const HOME_VERSION = 3;
 
 /** As much of each as the guild land's ring of the same number. */
 const EVEN: Readonly<Record<DepositName, number>> = {
@@ -95,10 +99,13 @@ const EVEN: Readonly<Record<DepositName, number>> = {
   coal: 1,
 };
 
-/** A home's rule, for a yard that has reached the plots of these ids (none for a new yard). */
-export const homeRule = (reached: readonly string[] = []): SiteRule => ({
+/**
+ * A home's rule, for a yard that has reached the plots of these ids (none for a new yard) and whose yard plot is the
+ * grown one or not (`grownYard`; a new yard's is).
+ */
+export const homeRule = (reached: readonly string[] = [], grown = reached.length === 0): SiteRule => ({
   version: HOME_VERSION,
-  stamp: { reached },
+  stamp: { reached, grown },
   plots: { about: 400, least: 120, most: 250 },
   deposits: EVEN,
   firsts: DEPOSITS,
@@ -178,3 +185,6 @@ export function outpostRule(kind: TownKind, share = OUTPOST_SHARE): SiteRule | n
     clearing: OUTPOST_CLEARING,
   };
 }
+
+/** Why a site's land cannot be made for a yard, in a player's words: the site is not offered to it. */
+export class Refusal extends Error {}

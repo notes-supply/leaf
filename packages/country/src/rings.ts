@@ -42,7 +42,7 @@ const BY_PRICE: ReadonlyMap<number, readonly Priced[]> = new Map(
 const SCARCE: readonly DepositName[] = ["salvage", "crystal"];
 
 /** What lies in the ground that a good is made of, all the way down: through each recipe, and what a mix breaks or distils it from. */
-function groundIn(good: Item): Set<Item> {
+export function groundIn(good: Item): Set<Item> {
   const [found, seen, todo] = [new Set<Item>(), new Set<Item>([good]), [good]];
   for (let n = todo.pop(); n !== undefined; n = todo.pop()) {
     const [recipe, mix] = [RECIPE[n], MIXES_N.find((m) => m.gives.includes(n))];
@@ -200,6 +200,3 @@ export const FIRSTS: Readonly<Record<DepositName, First>> = {
   crystal: firstOf("crystal"),
   coal: firstOf("coal"),
 };
-
-/** The step a natural plot of a ring opens at: its ring's on the guild land, the last ring's past it. */
-export const stepAt = (ring: number): number => Math.max(...ringTable(Math.max(2, ring)).map((p) => p.step));

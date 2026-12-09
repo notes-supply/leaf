@@ -1,7 +1,7 @@
 /**
  * What a site would be for the player's yard, before they take it: the site's
- * land made by the very function and rule Leaf makes it by when the site is taken (`siteLand` under
- * `homeRule` for the plots the yard holds anything of, `reachedPlots`), written as the land record
+ * land made by the very function and rule Leaf makes it by when the site is taken (`siteLandOr` under
+ * `yardRule`: the plots the yard holds anything of, and its yard plot's shape), written as the land record
  * Leaf keeps (`landText`) and read back as Leaf reads it, so what is shown is the land the yard will
  * stand on, to the byte: the record's id (`recordId`, its SHA-256) is the one Leaf answers the take
  * with. The yard is set on it as Leaf sets it (`placeOn`), so its plots and pieces stand where they
@@ -13,7 +13,7 @@
  * redwoods, the player's pieces where they will stand, the depot, and each plot's edge; and said in
  * words: which things lie where, from the yard's depot ("Ore: 5 plots, to the south-west").
  */
-import { homeRule, siteLand } from "@sequoia-leaf/country";
+import { siteLandOr, yardRule } from "@sequoia-leaf/country";
 import {
   ALL_ITEMS,
   create,
@@ -135,15 +135,20 @@ export interface SiteLand {
   readonly ms: number;
 }
 
-/** A site's land for the plots `reached` (none: a player with no yard yet); null where its record cannot be read. */
+/**
+ * A site's land for a yard (none: a player with no yard yet); null where the site cannot carry it (Leaf refuses the
+ * take too) or its record cannot be read.
+ */
 export function landFor(
   region: Region,
   p: Parcel,
-  reached: readonly string[],
+  yard: Yard | null,
   now: () => number = () => performance.now(),
 ): SiteLand | null {
   const began = now();
-  const text = landText(siteLand(region, p, homeRule(reached)));
+  const parts = siteLandOr(region, p, yardRule(yard));
+  if ("refused" in parts) return null;
+  const text = landText(parts);
   const land = landFromRecord(text, "");
   return land === null ? null : { site: p.n, text, land, ms: now() - began };
 }
@@ -169,7 +174,7 @@ export function previewOf(
   yard: Yard | null,
   now: () => number = () => performance.now(),
 ): Preview | null {
-  const made = landFor(region, p, yard === null ? [] : reachedPlots(yard), now);
+  const made = landFor(region, p, yard, now);
   return made === null ? null : placedOn(made, yard);
 }
 
@@ -261,7 +266,7 @@ export class Previews {
     life.after(40, () => {
       this.#making.delete(key);
       const yard = this.#yard();
-      const land = landFor(region, site, yard === null ? [] : reachedPlots(yard));
+      const land = landFor(region, site, yard);
       this.#lands.set(key, land);
       // Its record's id, worked out at once: a take is checked against it as Leaf answers, before the page opens again.
       if (land !== null)

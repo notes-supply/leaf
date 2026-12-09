@@ -21,7 +21,7 @@ import { firstPlaces, makeFirst, type PlotFacts, type Role, rolesOf, seededRoles
 import { SEED, type SiteGround, treesAround } from "./ground.ts";
 import { besideOf } from "./grow.ts";
 import { FIRSTS, GUILD_RINGS, LAST_RING, pricesOf } from "./rings.ts";
-import { type DepositName, DEPOSITS, noDeposits, type SiteRule } from "./rule.ts";
+import { type DepositName, DEPOSITS, noDeposits, Refusal, type SiteRule } from "./rule.ts";
 
 /** How much of a wood's floor is deadfall: where its noise, a few tiles across, is over this. */
 const DRIFT = 0.64;
@@ -34,6 +34,24 @@ const BEDS_MOST = 3;
 const ROUNDS = 6;
 /** The last ring of the zone that opens at step 5 (the guild land's second and third rings). */
 const NEAR_LAST = 3;
+
+/**
+ * What a new yard's first ring is given before anything else is laid (`first.ts`): redwoods on plots till they stand
+ * `least`, in order; then beds of `tiles` of a thing on a plot, every tile no further than `far` (squared) from the
+ * depot. So its first places are where the rule puts them, by construction.
+ */
+export interface FirstRing {
+  readonly redwoods: readonly { readonly plots: readonly number[]; readonly least: number }[];
+  /** `side`: 1 on the tiles a belt reaches from the yard plot without crossing the stream, where the bed may lie. */
+  readonly beds: readonly {
+    readonly d: DepositName;
+    /** The plots it lies on, as much as the first has room for, the rest on the next. */
+    readonly plots: readonly number[];
+    readonly tiles: number;
+    readonly far: number;
+    readonly side: Uint8Array;
+  }[];
+}
 
 /** A site's natural plots as deposits are laid in them: each tile's plot (-1 for none), and each plot's ring. */
 export interface Plotting {
@@ -200,6 +218,27 @@ class Laying {
       }
   }
 
+  /**
+   * Redwoods on these plots till they stand `least` (a new yard's first ring, `first.ts`): each two tiles by two where
+   * the wood is deepest, else where a grove's noise is highest, so a few stand together on open ground.
+   */
+  moreRedwoods(plots: readonly number[], least: number, salt: number): number {
+    const [g, on] = [this.#g, this.#on];
+    const standing = (): number => plots.reduce((n, p) => n + (this.laid[p]?.redwoods ?? 0), 0);
+    const wood = treesAround(g, 3);
+    const grove = (i: number): number => (wood[i] ?? 0) / 49 + vnoise((i % g.w) / 9, Math.floor(i / g.w) / 9, salt);
+    const four = (i: number): number[] => [i, i + 1, i + g.w, i + g.w + 1];
+    const tiles = plots.flatMap((p) => (this.tiles[p] ?? []).map((i) => ({ i, p })));
+    for (const { i, p } of tiles.toSorted((a, b) => grove(b.i) - grove(a.i) || a.i - b.i)) {
+      if (standing() >= least) break;
+      if (i % g.w === g.w - 1 || !four(i).every((j) => this.roomAt(j, p))) continue;
+      for (const j of four(i)) on.trunk[j] = 1;
+      const laid = this.laid[p];
+      if (laid) laid.redwoods++;
+    }
+    return standing();
+  }
+
   /** A plot's redwoods, one for each `PER_REDWOOD` tiles of wood on it: each two tiles by two, on wood, in the deepest wood that has room, apart from every other. */
   #redwoods(tiles: readonly number[], p: number, salt: number): void {
     const [g, on, laid] = [this.#g, this.#on, this.laid[p]];
@@ -228,23 +267,52 @@ class Laying {
     main: boolean,
     suit: (d: number, i: number) => number,
     salt: number,
+    only: (i: number) => boolean = () => true,
   ): number {
     const k = DEPOSITS.indexOf(d);
     const beds = main ? Math.min(BEDS_MOST, Math.max(1, Math.ceil(tiles / BED_MOST))) : 1;
     let laid = 0;
     for (let b = 0; b < beds && laid < tiles; b++) {
       const size = Math.ceil((tiles - laid) / (beds - b));
-      laid += this.#bed(p, d, size, (i) => suit(k, i), salt + b, false);
+      laid += this.#bed(p, d, size, (i) => suit(k, i), salt + b, false, only);
     }
     // A plot with no room for a bed clear of other things (a hill home's stone everywhere) takes it against them.
-    if (laid < tiles) laid += this.#bed(p, d, tiles - laid, (i) => suit(k, i), salt + beds, true);
+    if (laid < tiles) laid += this.#bed(p, d, tiles - laid, (i) => suit(k, i), salt + beds, true, only);
+    return laid;
+  }
+
+  /** Lays `tiles` more of a thing on a plot's free tiles that `only` allows, a tile at a time, the nearest those of it laid first: how many. */
+  fill(p: number, d: DepositName, tiles: number, only: (i: number) => boolean): number {
+    const w = this.#g.w;
+    const own = NUMBER[DEPOSITS.indexOf(d)];
+    let laid = 0;
+    while (laid < tiles) {
+      const free = (this.tiles[p] ?? []).filter((i) => only(i) && this.#freeAt(i));
+      const ours = (this.tiles[p] ?? []).filter((i) => this.#on.deposit[i] === own);
+      const near = (i: number): number =>
+        Math.min(...ours.map((j) => ((i % w) - (j % w)) ** 2 + (Math.floor(i / w) - Math.floor(j / w)) ** 2));
+      const next = free.toSorted((a, b) => near(a) - near(b) || a - b)[0];
+      if (next === undefined) break;
+      this.put(next, d);
+      laid++;
+    }
     return laid;
   }
 
   /** One bed of a thing of `size` tiles in a plot, round its best tile with room all round, apart from its other beds of it: how many tiles. */
-  #bed(p: number, d: DepositName, size: number, suit: (i: number) => number, salt: number, tight: boolean): number {
+  #bed(
+    p: number,
+    d: DepositName,
+    size: number,
+    suit: (i: number) => number,
+    salt: number,
+    tight: boolean,
+    only: (i: number) => boolean,
+  ): number {
     const w = this.#g.w;
-    const room = new Set((this.tiles[p] ?? []).filter((i) => (tight ? this.#freeAt(i) : this.roomAt(i, p, d))));
+    const room = new Set(
+      (this.tiles[p] ?? []).filter((i) => only(i) && (tight ? this.#freeAt(i) : this.roomAt(i, p, d))),
+    );
     const own = NUMBER[DEPOSITS.indexOf(d)];
     const apart = (i: number): boolean => {
       for (let dy = -4; dy <= 4; dy++)
@@ -366,17 +434,31 @@ export function layDeposits(
   rule: Pick<SiteRule, "deposits" | "firsts" | "farOff">,
   salt: number,
   depot: readonly [number, number],
+  first: FirstRing | null = null,
 ): Laid[] {
   const laying = new Laying(g, plots.of, on, plots.rings.length);
   laying.ground(salt);
   const suit = suiting(g, on.water, salt);
+  if (first !== null) {
+    for (const r of first.redwoods)
+      if (laying.moreRedwoods(r.plots, r.least, salt) < r.least)
+        throw new Refusal(`The first ring has room for fewer than ${r.least} redwoods.`);
+    first.beds.forEach((b, k) => {
+      const within = (i: number): boolean =>
+        b.side[i] === 1 && ((i % g.w) - depot[0]) ** 2 + (Math.floor(i / g.w) - depot[1]) ** 2 <= b.far;
+      let laid = 0;
+      for (const p of b.plots) {
+        if (laid < b.tiles) laid += laying.layIn(p, b.d, b.tiles - laid, true, suit, salt + k, within);
+        if (laid < b.tiles) laid += laying.fill(p, b.d, b.tiles - laid, within);
+      }
+      if (laid < b.tiles) throw new Refusal(`The first ring has room for ${laid} tiles of ${b.d}, not ${b.tiles}.`);
+    });
+  }
   const zones = zonesOf(plots, laying.tiles, rule);
   // First, each thing's first place, no further out and no later than on the guild land, on the plot that will cost least.
   const facts = factsOf(g, plots, laying, on.water);
   const far = (f: PlotFacts): number => (f.x - depot[0]) ** 2 + (f.y - depot[1]) ** 2;
-  const prices = pricesOf(facts.map((f) => ({ ring: f.ring, tiles: f.tiles, far: far(f), holds: new Set() }))).map(
-    (p) => p.price,
-  );
+  const prices = pricesOf(facts.map((f) => ({ ring: f.ring, tiles: f.tiles, far: far(f), holds: new Set() })));
   let roles = seededRoles(facts);
   const stampRing = Math.min(...plots.rings) - 1;
   // The things that first lie nearest first, so star crystal, which may lie a ring further, leaves the second ring to salvage and tar.
@@ -384,14 +466,14 @@ export function layDeposits(
   // The rule's things each have a first place (`SiteRule.firsts`): a home every thing, an outpost its town's two.
   for (const d of rule.firsts.toSorted((a, b) => FIRSTS[a].ring - FIRSTS[b].ring)) {
     const now = factsOf(g, plots, laying, on.water);
-    const first = { ...FIRSTS[d], tiles: FIRSTS[d].tiles * rule.deposits[d] };
-    for (const { p, lesser } of firstPlaces(now, roles, prices, stampRing, first, d, firsts)) {
+    const at = { ...FIRSTS[d], tiles: FIRSTS[d].tiles * rule.deposits[d] };
+    for (const { p, lesser } of firstPlaces(now, roles, prices, stampRing, at, d, firsts)) {
       const role = roles[p];
       if (role === undefined) continue;
-      makeFirst(role, d, first.tiles, lesser);
+      makeFirst(role, d, at.tiles, lesser);
       layRoles(laying, roles, suit, salt);
       // Laid whole, it is the first place; where the plot had no room for all of it, the next plot is tried.
-      if ((laying.laid[p]?.tiles[d] ?? 0) < first.tiles) continue;
+      if ((laying.laid[p]?.tiles[d] ?? 0) < at.tiles) continue;
       firsts.add(p);
       break;
     }

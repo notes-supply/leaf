@@ -15,7 +15,7 @@
  */
 import { vnoise } from "@sequoia-leaf/core/plane.ts";
 
-import { type First, stepAt } from "./rings.ts";
+import type { First } from "./rings.ts";
 import { type DepositName, noDeposits } from "./rule.ts";
 
 /** What a natural plot is, as its role is chosen. */
@@ -355,13 +355,14 @@ export interface FirstPlace {
 export function firstPlaces(
   facts: readonly PlotFacts[],
   roles: readonly Role[],
-  prices: readonly number[],
+  prices: readonly { readonly price: number; readonly step: number }[],
   stampRing: number,
   first: First,
   d: DepositName,
   firsts: ReadonlySet<number>,
 ): FirstPlace[] {
-  const near = facts.flatMap((f, p) => (f.ring <= first.ring && stepAt(f.ring) <= first.step ? [p] : []));
+  // A plot's own step: a first ring's natural plots open at the steps of the guild plots they stand for (1 to 4).
+  const near = facts.flatMap((f, p) => (f.ring <= first.ring && (prices[p]?.step ?? 0) <= first.step ? [p] : []));
   if (first.ring <= stampRing || near.some((p) => (facts[p]?.has[d] ?? 0) >= first.tiles)) return [];
   const ringOf = (p: number): number => (facts[p]?.ring === first.ring ? 0 : 1);
   const beside = near.filter(
@@ -370,10 +371,10 @@ export function firstPlaces(
   const free = (p: number): number => (roles[p]?.main === null ? 0 : roles[p]?.fromSeed === true ? 1 : 2);
   const own = near
     .filter((p) => free(p) < 2)
-    .toSorted((a, b) => free(a) - free(b) || (prices[a] ?? 0) - (prices[b] ?? 0) || a - b);
+    .toSorted((a, b) => free(a) - free(b) || (prices[a]?.price ?? 0) - (prices[b]?.price ?? 0) || a - b);
   return [
     ...beside
-      .toSorted((a, b) => (prices[a] ?? 0) - (prices[b] ?? 0) || a - b)
+      .toSorted((a, b) => (prices[a]?.price ?? 0) - (prices[b]?.price ?? 0) || a - b)
       .map((p) => ({ p, lesser: !RARE.has(d) })),
     ...own.map((p) => ({ p, lesser: false })),
   ].filter((place) => place.lesser || !firsts.has(place.p));
