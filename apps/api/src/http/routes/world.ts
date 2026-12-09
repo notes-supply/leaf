@@ -1,4 +1,4 @@
-import { Clock, Effect } from "effect";
+import { Clock, Effect, Metric } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
 
@@ -8,6 +8,7 @@ import { CurrentIdentity, LeafApi } from "../../api/api.ts";
 import { ClaimRefused, Invalid, SlowDown, StateUnreadable, WorldMissing } from "../../api/errors.ts";
 import { AppConfig } from "../../config.ts";
 import { PlayerNames } from "../../game/names.ts";
+import { worldClaims, worldGiveUps, worldRides } from "../../metrics.ts";
 import { GAMES } from "../../play/games.ts";
 import { Play } from "../../play/service.ts";
 import { PlayStore } from "../../play/store.ts";
@@ -17,6 +18,8 @@ import { homes } from "../../world/take.ts";
 import { playingOf } from "./shared.ts";
 
 const shut = new WorldMissing({ code: "world_shut", message: "The world is not open yet" });
+/** Counted under `result`: a word of the route's own, or the refusal's code (`metrics.ts`). */
+const counted = (series: typeof worldClaims, result: string) => Metric.update(series({ result }), 1);
 
 /** Yards read a player: a page opening the country cold asks for every yard in view at once (150 at most), then a few a second. */
 const YARD_READS = { rate: 4, burst: 160 } as const;
@@ -77,9 +80,11 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
                 code: "slow_down",
                 message: "Homes are being claimed faster than Leaf makes them",
               });
+            const had = yield* claims.mine(identity.playerId);
             const taken = yield* take(playingOf(identity), payload.site, now);
             switch (taken.is) {
               case "held":
+                yield* counted(worldClaims, had === null ? "held" : had === taken.site ? "again" : "moved");
                 return { site: taken.site };
               case "no_such_site":
                 return yield* new WorldMissing({ code: "no_such_site", message: "The world has no such site" });
@@ -90,7 +95,7 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
               case "refused":
                 return yield* new ClaimRefused({ code: refusal(taken.code), message: taken.why });
             }
-          }),
+          }).pipe(Effect.tapError((e) => counted(worldClaims, e.code))),
         )
         .handle("yard", ({ params }) =>
           Effect.gen(function* () {
@@ -131,8 +136,9 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
               return yield* new SlowDown({ code: "slow_down", message: "Rides are sent faster than anybody rides" });
             const why = rides.keep(identity.playerId, identity.username, payload.ride, now);
             if (why !== null) return yield* new Invalid({ code: "invalid_ride", message: why });
+            yield* counted(worldRides, payload.ride === null ? "ended" : "kept");
             return { kept: payload.ride !== null };
-          }),
+          }).pipe(Effect.tapError((e) => counted(worldRides, e.code))),
         )
         // Every other member's ride, while it goes on and they are present.
         .handle("rides", () =>
@@ -154,8 +160,9 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
                 code: "settled",
                 message: "Your yard stands on its site's land: it stays there",
               });
+            yield* counted(worldGiveUps, "given_up");
             return { site: null };
-          }),
+          }).pipe(Effect.tapError((e) => counted(worldGiveUps, e.code))),
         )
     );
   }),

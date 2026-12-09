@@ -10,7 +10,7 @@ import {
   type PageErrorKind,
 } from "@sequoia-leaf/core";
 import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts" with { type: "macro" };
-import type { FrameReport } from "@sequoia-leaf/core/page-errors.ts";
+import type { FrameReport, NowhereReport } from "@sequoia-leaf/core/page-errors.ts";
 
 import { watchFrames } from "./frame-report.ts";
 import { start, type Where } from "./live.ts";
@@ -66,7 +66,17 @@ function pageReport(page: Page): Pick<PageError, "page" | "version" | "browser">
   };
 }
 
-function post(body: PageError | FrameReport): void {
+/** What a page has told Leaf once, and tells no more. */
+const toldOnce = new Set<"nowhere">();
+
+/** Tells Leaf, once a page, that no free home fits the member's yard (`NowhereReport`): counted, never logged. */
+export function reportNowhere(): void {
+  if (watch === null || toldOnce.has("nowhere")) return;
+  toldOnce.add("nowhere");
+  post({ ...pageReport(watch.page), kind: "nowhere" });
+}
+
+function post(body: PageError | FrameReport | NowhereReport): void {
   void ask(PAGE_ERRORS_PATH, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

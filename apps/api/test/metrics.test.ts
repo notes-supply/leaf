@@ -9,7 +9,7 @@ import { Effect } from "effect";
 import type { Settings } from "../src/config.ts";
 import { scheduledSync } from "../src/jobs.ts";
 import { LiveClient } from "./live-client.ts";
-import { asPage, fakeBackend, type Fetcher, type LogLine, rejection, sessionOf, testLeaf } from "./support.ts";
+import { asPage, fakeBackend, type Fetcher, type LogLine, rejection, sample, sessionOf, testLeaf } from "./support.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
 const ORIGIN = "https://leaf.seqwawa.com";
@@ -42,16 +42,6 @@ function freePort(): number {
   const { port } = probe;
   void probe.stop(true);
   return port ?? 0;
-}
-
-function sample(text: string, name: string, labels: Readonly<Record<string, string>> = {}): number | undefined {
-  for (const line of text.split("\n")) {
-    const found = /^([a-zA-Z_:][\w:]*)(?:\{(.*)\})? (\S+)$/.exec(line);
-    if (found?.[1] !== name) continue;
-    const has = new Map([...(found[2] ?? "").matchAll(/(\w+)="((?:[^"\\]|\\.)*)"/g)].map((l) => [l[1], l[2]]));
-    if (Object.entries(labels).every(([key, value]) => has.get(key) === value)) return Number(found[3]);
-  }
-  return undefined;
 }
 
 const lines = (message: string) => logged.filter((line) => line.message === message);

@@ -1,0 +1,58 @@
+# Opening the world
+
+The world's home sites are behind one switch, `WORLD_OPEN` (`apps/api/src/config.ts`, off by default).
+
+## Opening it
+
+- Set `WORLD_OPEN=1` on the `sequoia-leaf-prod` app in Coolify, then restart the app. Leaf reads the variable once,
+  as it starts.
+- A variable set by hand is not managed by `infra/` (as `BACKEND_INTERNAL_TOKEN` is not), and no plan reports it.
+  So that production stays in the repository, add `coolify_environment_variable.world_open` to `infra/leaf.tofu` by
+  pull request.
+
+As each member's page next loads (the restart reconnects every open page, as any deploy does):
+
+- **A member with a built yard and no home** opens on the map, with a home that fits their yard suggested: Move, or
+  Later.
+- **A member with no yard** is offered the nearest free home. Their yard is made where they take it; none is made
+  before.
+- Everybody sees the whole country in one view, with neighbours' yards on their sites and other members' traps on
+  the roads.
+
+## The first hour
+
+Run `ssh blackbox "ssh sequoia 'bash -s -- 15'" < apps/api/scripts/world-watch.sh` every 15 minutes. The rehearsal
+(`apps/api/test/rehearse-open.ts`, 49 real yards on a Leaf run as production) housed 49 of 49 with no refusals. Its
+worst first claim took 0.35 s, the server stayed under half a core, and resident memory peaked at 570 MB.
+
+**Close the world again** on any of these:
+
+- a world route answering 5xx, or any claim refused `state_unreadable` (a yard Leaf could not read);
+- more than 3 claims refused `not_placed` in 15 minutes (yards not set on their land);
+- `catching_up` answers still climbing after the first 15 minutes, or the longest overdue tend over 60 s for 10
+  minutes;
+- event-loop p99 over 0.5 s, or resident memory over 1.5 GB, for 10 minutes;
+- keeping yards live costing more than one core for 10 minutes.
+
+**Not reasons to close:**
+
+- `taken`, `too_small` and `slow_down` refusals: the page moves on to the next site that fits, or asks again.
+- Moves.
+- Pages that found no free home fitting their member's yard (`nowhere`). Those members can play their yard alone
+  ("Later"), but tell Notes how many there are: the world may need more large sites.
+
+## Closing it
+
+Unset `WORLD_OPEN` (or set it to `0`) and restart. Shut:
+
+- Every `/v1/game/world` route answers `404 world_shut`, and hello no longer says `world`.
+- Pages show the yard alone: no map, no country, no claims, no rides. Pages left open keep the map until they
+  reload, and their claims and rides are refused `world_shut` (counted, so the script shows who still tries).
+- **Homes held stay held** (`world_homes`), and land records stay (`works_lands`).
+  - A member who already took or moved a home keeps their yard on that site's land. It opens and plays as before,
+    because its land is read whether the world is open or not, drawn without the country round it.
+  - They cannot move it until the world opens again, and a placed yard is never given up, open or shut. When it
+    opens again, everything is as it was.
+- **A member with no yard** who opens the Works while it is shut gets a yard made as before the world. When the world
+  opens again, that yard has no home, so they meet the Move or Later card.
+- Rides are kept in memory only, so the restart forgets them.

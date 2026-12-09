@@ -5,10 +5,11 @@ import type { PlayerId } from "@sequoia-leaf/core";
 import type { WorldGround } from "@sequoia-leaf/country/world";
 import { landsNamed } from "@sequoia-leaf/factory";
 import { readWorld, type Site } from "@sequoia-leaf/world";
-import { Context, Effect, Layer, Option, Schema } from "effect";
+import { Context, Effect, Layer, Metric, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
 import { AppConfig } from "../config.ts";
+import { worldHomes } from "../metrics.ts";
 import { PlayerUuid } from "../wire.ts";
 import { worldGround } from "./land.ts";
 
@@ -65,12 +66,20 @@ export class WorldClaims extends Context.Service<
      * holds it, `gone` for a player taken into another since (`merges`).
      */
     readonly hold: (player: PlayerId, site: number, now: number) => Effect.Effect<"held" | "taken" | "gone">;
+    /** Counts the homes held again (`leaf_world_homes`): after a take, once the transaction that held it is over. */
+    readonly recount: Effect.Effect<void>;
   }
 >()("leaf/WorldClaims") {
   static readonly layer = Layer.effect(
     WorldClaims,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
+      // Homes held, counted as Leaf starts and again after each claim and giving up, for opening day (`metrics.ts`).
+      const recount = sql<{ readonly n: number }>`SELECT count(*) AS n FROM world_homes`.pipe(
+        Effect.flatMap(([row]) => Metric.update(worldHomes, row?.n ?? 0)),
+        Effect.orDie,
+      );
+      yield* recount;
       // Read as Leaf starts only while open: a shut world never stops it starting, an open one with no file does.
       const read = (yield* AppConfig).worldOpen ? worldSites(yield* WorldFile) : null;
       const sites = read?.sites ?? new Map<number, Sited>();
@@ -115,6 +124,7 @@ export class WorldClaims extends Context.Service<
         }).pipe(sql.withTransaction, Effect.orDie);
       return WorldClaims.of({
         all,
+        recount,
         // The check and the giving up in one transaction; Leaf runs it in the yard's lane (`Play.inLane`), so no placing
         // comes between them either.
         giveUp: (player) =>
@@ -125,7 +135,7 @@ export class WorldClaims extends Context.Service<
             if (yard !== undefined && landsNamed(yard.state).length > 0) return "settled" as const;
             yield* sql`DELETE FROM world_homes WHERE player_id = ${player}`;
             return "given_up" as const;
-          }).pipe(sql.withTransaction, Effect.orDie),
+          }).pipe(sql.withTransaction, Effect.orDie, Effect.tap(recount)),
         site: (site) => sites.get(site),
         ground,
         mine: (player) =>
