@@ -487,13 +487,14 @@ export function layDeposits(
     const sided = first.beds.map((b) => {
       const belt = first.steps(b.sidePlots);
       const [laid, belts] = laying.nearest(b.plots, b.d, b.sided, (i) => belt[i] ?? -1);
+      // Too few tiles by the yard, or too far by belt: a belt sum over fewer tiles says nothing.
+      if (laid < b.sided)
+        throw new Refusal(`The first ring's ${b.d} has room for ${laid} tiles by your yard, not ${b.sided}.`);
       if (belts > b.sidedSteps) throw new Refusal(`The first ring's ${b.d} lies too far from the depot by belt.`);
       return laid;
     });
     first.beds.forEach((b, k) => {
       const laid = (sided[k] ?? 0) + lay(b, k + 7, b.tiles - (sided[k] ?? 0), near(b));
-      if ((sided[k] ?? 0) < b.sided)
-        throw new Refusal(`The first ring has room for ${sided[k] ?? 0} tiles of ${b.d} by the yard.`);
       if (laid < b.tiles) throw new Refusal(`The first ring has room for ${laid} tiles of ${b.d}, not ${b.tiles}.`);
     });
   }
