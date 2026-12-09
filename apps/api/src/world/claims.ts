@@ -12,10 +12,6 @@ import { AppConfig } from "../config.ts";
 import { PlayerUuid } from "../wire.ts";
 import { worldGround } from "./land.ts";
 
-/** What a claim came to: the site held, or why not, changing nothing. */
-export type Claimed =
-  { readonly is: "held"; readonly site: number } | { readonly is: "taken" | "gone" | "no_such_site" | "outpost" };
-
 const Claim = Schema.Struct({ site: Schema.Int, playerId: PlayerUuid, rev: Schema.Int });
 /** The yard on a held site as stored: its `rev` and text, or none (0 and null) for a holder who has no Works yard yet. */
 const Kept = Schema.Struct({ playerId: PlayerUuid, rev: Schema.Int, state: Schema.NullOr(Schema.String) });
@@ -56,8 +52,6 @@ export class WorldClaims extends Context.Service<
     readonly all: Effect.Effect<readonly (typeof Claim.Type)[]>;
     /** The yard of whoever holds `site`, as stored: a read, never a write. */
     readonly yard: (site: number) => Effect.Effect<Standing>;
-    /** Takes `site` for a player who holds none, or moves theirs to it. */
-    readonly claim: (player: PlayerId, site: number, now: number) => Effect.Effect<Claimed>;
     /** Gives up the player's site, if they hold one; never once their yard stands on its site's land (`settled`). */
     readonly giveUp: (player: PlayerId) => Effect.Effect<"given_up" | "settled">;
     /** A site of the world, while it is open. */
@@ -67,7 +61,7 @@ export class WorldClaims extends Context.Service<
     /** The site the player holds, if any. */
     readonly mine: (player: PlayerId) => Effect.Effect<number | null>;
     /**
-     * Takes `site` for a player or moves theirs to it, as `claim`, for a placing's transaction: `taken` where another
+     * Takes `site` for a player who holds none or moves theirs to it, for a placing's transaction (`homes`, `take.ts`): `taken` where another
      * holds it, `gone` for a player taken into another since (`merges`).
      */
     readonly hold: (player: PlayerId, site: number, now: number) => Effect.Effect<"held" | "taken" | "gone">;
@@ -107,27 +101,20 @@ export class WorldClaims extends Context.Service<
       const write = (player: PlayerId, site: number, now: number) =>
         Effect.gen(function* () {
           // A player taken into another (`merges`) holds nothing again: a claim begun before the merge finds it here.
-          if ((yield* sql`SELECT 1 FROM merges WHERE from_id = ${player}`).length > 0)
-            return { is: "gone" } satisfies Claimed;
+          if ((yield* sql`SELECT 1 FROM merges WHERE from_id = ${player}`).length > 0) return "gone" as const;
           const mine = yield* heldBy(player);
-          if (Option.isSome(mine) && mine.value.site === site) return { is: "held", site } satisfies Claimed;
-          if ((yield* sql`SELECT 1 FROM world_homes WHERE site = ${site}`).length > 0)
-            return { is: "taken" } satisfies Claimed;
+          if (Option.isSome(mine) && mine.value.site === site) return "held" as const;
+          if ((yield* sql`SELECT 1 FROM world_homes WHERE site = ${site}`).length > 0) return "taken" as const;
           if (Option.isNone(mine)) {
             yield* sql`INSERT INTO world_homes (site, player_id, moved_at) VALUES (${site}, ${player}, ${now})`;
-            return { is: "held", site } satisfies Claimed;
+            return "held" as const;
           }
           // One statement: the old site is free as the new one is held, never both nor neither.
           yield* sql`UPDATE world_homes SET site = ${site}, moved_at = ${now} WHERE player_id = ${player}`;
-          return { is: "held", site } satisfies Claimed;
+          return "held" as const;
         }).pipe(sql.withTransaction, Effect.orDie);
       return WorldClaims.of({
         all,
-        claim: (player, site, now) => {
-          const kind = sites.get(site)?.site.kind;
-          if (kind === undefined) return Effect.succeed({ is: "no_such_site" });
-          return kind === "home" ? write(player, site, now) : Effect.succeed({ is: "outpost" });
-        },
         // The check and the giving up in one transaction; Leaf runs it in the yard's lane (`Play.inLane`), so no placing
         // comes between them either.
         giveUp: (player) =>
@@ -143,7 +130,7 @@ export class WorldClaims extends Context.Service<
         ground,
         mine: (player) =>
           heldBy(player).pipe(Effect.map(Option.match({ onNone: () => null, onSome: (h) => h.site })), Effect.orDie),
-        hold: (player, site, now) => Effect.map(write(player, site, now), (did) => did.is),
+        hold: write,
         yard: (site) =>
           sites.has(site)
             ? keptOn(site).pipe(

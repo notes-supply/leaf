@@ -27,6 +27,10 @@ const [one = -1, two = -1] = world.sites.filter((s) => s.kind === "home").map((s
 /** A field of an answer's body. */
 const field = (v: unknown, k: string): unknown => (typeof v === "object" && v !== null ? Reflect.get(v, k) : undefined);
 
+/** The land record a member's stored yard names. */
+const landOf = async (stored: (p: PlayerId) => Promise<{ state: string } | undefined>, player: PlayerId) =>
+  F.landsNamed((await stored(player))?.state ?? "")[0] ?? null;
+
 const leaves: { dispose: () => Promise<void> }[] = [];
 afterEach(async () => {
   await Promise.all(leaves.splice(0).map((l) => l.dispose()));
@@ -109,7 +113,9 @@ async function open(fakes: Fakes = {}, shut = false, live = false) {
         return { id, status: res.status, body: await res.text() };
       }),
     );
-    const lands: F.Lands = new Map(fetched.flatMap((r) => F.landFromRecord(r.body, r.id) ?? []).map((l) => [l.id ?? "", l]));
+    const lands: F.Lands = new Map(
+      fetched.flatMap((r) => F.landFromRecord(r.body, r.id) ?? []).map((l) => [l.id ?? "", l]),
+    );
     const read = typeof yard === "string" ? F.decode(yard, lands) : null;
     return { status, lands: fetched.map((r) => r.status), on: read?.land.id ?? null };
   };
@@ -320,10 +326,6 @@ describe("a home taken on the world", () => {
 });
 
 describe("a home taken or moved through the route, with yards kept live and a catch-up worker", () => {
-  /** The land record a member's stored yard names. */
-  const landOf = async (stored: (p: PlayerId) => Promise<{ state: string } | undefined>, player: PlayerId) =>
-    F.landsNamed((await stored(player))?.state ?? "")[0];
-
   it("opens a new member's first yard on its site's land at once", async () => {
     const { claim, opens, stored } = await open({}, false, true);
     expect((await opens(bob)).status).toBe(409);
