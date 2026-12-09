@@ -1,0 +1,6 @@
+{
+  "id": "works-opens-quicker",
+  "at": "2026-12-09T19:05Z",
+  "title": "The Works opens with less of a pause",
+  "lines": ["Opening the Works pauses the town less: about a fifth of a second less in Firefox, and a tenth in Chrome."]
+}
