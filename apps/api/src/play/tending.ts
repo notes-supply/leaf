@@ -1,8 +1,24 @@
 import { type GameId, NO_POSTCARDS, type PlayerId, type Running, type Standing } from "@sequoia-leaf/core";
+import { Context } from "effect";
 
 import { ctxOf, type Given, type Held, NOTHING_GIVEN, type Opened, type Played } from "./games.ts";
 
-export const TEND_AFTER = 2 * 60_000;
+// A state that runs on is written again this long after it was last written, by the sweep (every `TEND_EVERY`): what is saved is at most about a minute behind, so a restart catches nobody up for long.
+export const TEND_AFTER = 50_000;
+export const TEND_EVERY = "10 seconds";
+
+/**
+ * How Leaf keeps a watched state live (`Play`): every `everyMs` it runs on in memory, unwritten, each
+ * state a page asked for in the last `watchedMs` or whose room has a page in it, so a command meets a
+ * state at most about a second behind. Null keeps none (the tests' own Leaf, unless a test asks).
+ */
+export interface KeptLive {
+  readonly everyMs: number;
+  readonly watchedMs: number;
+}
+export const KeptLive = Context.Reference<KeptLive | null>("leaf/KeptLive", {
+  defaultValue: () => ({ everyMs: 1000, watchedMs: 75_000 }),
+});
 
 export const standsStill = (held: Held, player: PlayerId, guest: boolean) =>
   !held.run(ctxOf({ playerId: player, guest }, Infinity, 0, 0, NOTHING_GIVEN), () => false);

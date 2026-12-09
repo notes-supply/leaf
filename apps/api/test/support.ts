@@ -38,6 +38,7 @@ import { type Catchups, catchupsOf, CatchupWorkers } from "../src/play/catchup.t
 import { GAMES } from "../src/play/games.ts";
 import { type JobTimes, Play, PlayMeter } from "../src/play/service.ts";
 import { PlayStore } from "../src/play/store.ts";
+import { KeptLive } from "../src/play/tending.ts";
 import { CallMembers } from "../src/sittings/members.ts";
 import { Sittings } from "../src/sittings/service.ts";
 import { WorldFile } from "../src/world/claims.ts";
@@ -112,6 +113,8 @@ export interface Fakes {
   readonly stepsBeforeYield?: number;
   readonly liveMeter?: (times: TickTimes) => void;
   readonly meter?: (times: JobTimes) => void;
+  /** Keeps watched states live (`KeptLive`): off in tests unless asked. */
+  readonly keptLive?: KeptLive;
   readonly logged?: LogLine[];
   readonly logLevel?: "Info" | "Warn";
   readonly testClock?: boolean;
@@ -178,6 +181,7 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
     Layer.succeed(LeafInstance)(fakes.instance ?? crypto.randomUUID()),
     fakes.worldFile === undefined ? Layer.empty : Layer.succeed(WorldFile)(fakes.worldFile),
     Layer.succeed(PlayMeter)(fakes.meter ?? null),
+    Layer.succeed(KeptLive)(fakes.keptLive ?? null),
     BunServices.layer,
     fakes.dice === undefined ? SecureRandom.layerWebCrypto : Layer.succeed(SecureRandom.SecureRandom)(fakes.dice),
     fakes.log === true || fakes.logged !== undefined

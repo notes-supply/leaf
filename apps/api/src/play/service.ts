@@ -38,7 +38,7 @@ import {
 } from "./lanes.ts";
 import { PlayPace } from "./pace.ts";
 import { PlayStore, type StoredAt } from "./store.ts";
-import { left, rests } from "./tending.ts";
+import { KeptLive, left, rests } from "./tending.ts";
 import { type Lost, sum, type Taken, writer } from "./write.ts";
 
 const ALLOWANCES_KEPT = 1000;
@@ -153,8 +153,11 @@ export class Play extends Context.Service<
       const scope = yield* Effect.scope;
       const dice = random.intBetween(0, 0xffffffff);
       const pace = yield* PlayPace;
+      const keptLive = yield* KeptLive;
       const differed = new Allowances([DIFFERENCES], ALLOWANCES_KEPT);
       const lanes = new Map<string, Lane>();
+      // The states pages ask for (`KeptLive`): when one last was.
+      const watched = new Map<string, { readonly player: PlayerId; readonly played: Played; asked: number }>();
       let arrivals = 0;
       const copies = new Copies<Copy>(HELD_TEXT_BYTES);
 
@@ -214,6 +217,7 @@ export class Play extends Context.Service<
           const copy = yield* copyOf(job, maker);
           if (!copy) return copy;
           const given = yield* store.given(job.lane.player, job.kind === "open" && job.lane.played.showsDoors, job.at);
+          job.behind = Math.max(0, job.at - copy.at);
           copy.at = Math.max(copy.at, job.at);
           yield* runOn(job, copy, given);
           return { copy, given };
@@ -326,7 +330,8 @@ export class Play extends Context.Service<
       const settle = (job: Job) =>
         Effect.suspend(() => {
           const { jobs, copy, player } = job.lane;
-          return jobs.length > 1 || !copy || (!copy.unsaved && copy.held.unposted() === null)
+          // Keeping a state live never writes it: the sweep does, about once a minute (`TEND_AFTER`).
+          return job.kind === "keep" || jobs.length > 1 || !copy || (!copy.unsaved && copy.held.unposted() === null)
             ? Effect.void
             : Effect.asVoid(batch(job, copy, { playerId: player, guest: copy.guest }, [], 0));
         });
@@ -340,7 +345,8 @@ export class Play extends Context.Service<
             if (lane.jobs.length > 0) yield* Effect.yieldNow;
           }
           lanes.delete(lane.key);
-          if (lane.copy !== undefined && !lane.copy.unsaved && lane.copy.rev !== null) copies.put(lane.key, lane.copy);
+          // Held run on and unwritten too: a state kept live stays live between its lane's jobs.
+          if (lane.copy !== undefined && lane.copy.rev !== null) copies.put(lane.key, lane.copy);
         }).pipe(Effect.onExit(() => Effect.sync(() => lane.jobs.forEach((job) => job.stop()))));
 
       const line = <A>(kind: Kind, player: PlayerId, played: Played, work: Work<A>, shared?: Shared<A>) =>
@@ -374,6 +380,7 @@ export class Play extends Context.Service<
             arrived: nanos(),
             waited: 0n,
             simulated: 0n,
+            behind: 0,
             coded: 0n,
             sqlite: 0n,
             gone: false,
@@ -393,6 +400,7 @@ export class Play extends Context.Service<
             },
           };
           lane.jobs.push(job);
+          if (kind !== "tend" && kind !== "keep" && played.tends) watched.set(key, { player, played, asked: job.at });
           if (idle === undefined) {
             lanes.set(key, lane);
             yield* Effect.forkIn(drain(lane), scope);
@@ -404,8 +412,9 @@ export class Play extends Context.Service<
         Effect.uninterruptibleMask((restore) => Effect.flatMap(line(kind, player, played, work, shared), restore));
       const sending = new Map<string, Deferred.Deferred<Batch>>();
 
+      // A state held here (kept live, or left by its last job) runs on here; only one Leaf no longer holds is caught up on the workers.
       const tending: Work<void> = (job) =>
-        Effect.flatMap(away(job), (done) =>
+        Effect.flatMap(job.lane.copy === undefined ? away(job) : Effect.succeed(false), (done) =>
           done
             ? Effect.void
             : Effect.asVoid(
@@ -415,6 +424,24 @@ export class Play extends Context.Service<
                 ),
               ),
         ).pipe(Effect.as(() => {}));
+
+      // Every `everyMs`, each watched state with nothing in its lane runs on to now, as a tend does, but unwritten; one no page asked for in
+      // `watchedMs` and with nobody in its room is let go, to the sweep. A keep that fails is the next tend's to log.
+      if (keptLive !== null)
+        yield* Effect.forkIn(
+          Effect.gen(function* () {
+            for (;;) {
+              yield* Effect.sleep(keptLive.everyMs);
+              const at = clock.currentTimeMillisUnsafe();
+              for (const [key, { player, played, asked }] of watched) {
+                const room = played.room(player);
+                if (at - asked > keptLive.watchedMs && (room === null || !watchers.heard(room))) watched.delete(key);
+                else if (!lanes.has(key)) yield* line("keep", player, played, tending);
+              }
+            }
+          }),
+          scope,
+        );
 
       const opening = (playing: Playing, played: Played, differs?: number) =>
         ask("open", playing.playerId, played, (job) =>
