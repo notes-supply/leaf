@@ -98,7 +98,8 @@ void main() {
   vec2 w = o + u * l.x + vec2(-u.y, u.x) * l.y;
   art = w * 16.0;
   vec2 s = (w - centre) * scale + size * 0.5;
-  gl_Position = vec4(s.x / size.x * 2.0 - 1.0, 1.0 - s.y / size.y * 2.0, 0.0, 1.0);
+  // Nearest of all, so the ground drawn after it into a kept tile shades nothing under a way (\`CountryView\`).
+  gl_Position = vec4(s.x / size.x * 2.0 - 1.0, 1.0 - s.y / size.y * 2.0, -1.0, 1.0);
 }`;
 
 /** A way's art pixel: its rim (\`pass\` 0) or its surface (1), lit as the hills light it. */
@@ -153,11 +154,19 @@ void main() {
     d = length(q);
     on = g.xy + q / max(d, 1e-6) * hw;
   }
-  // The edge a pixel or two in, by noise along the line, each side its own; the surface a pixel inside the rim.
-  vec2 e = on * 16.0;
-  float wob = floor(vnoise(e.x / 9.0, e.y / 9.0, d < 0.0 ? 401 : 402) * 2.99) / 16.0;
-  float w = hw - wob - (pass == 1 ? 1.0 / 16.0 : 0.0), ad = abs(d);
-  if (ad >= w) discard;
+  // The edge a pixel or two in, by noise along the line, each side its own; the surface a pixel inside the rim. More
+  // than six pixels in, a pixel is inside whatever the noise and clear of the edge's verge and rails: the rims' pass has
+  // nothing there, the surfaces' no edge to find.
+  float ad = abs(d), w = hw - (pass == 1 ? 1.0 / 16.0 : 0.0);
+  bool deep = ad < hw - 6.0 / 16.0;
+  if (pass == 0 && deep) discard;
+  if (!deep) {
+    vec2 e = on * 16.0;
+    w -= floor(vnoise(e.x / 9.0, e.y / 9.0, d < 0.0 ? 401 : 402) * 2.99) / 16.0;
+    if (ad >= w) discard;
+    // The rims alone in the first pass: every surface covers the rest of its way in the second.
+    if (pass == 0 && ad < w - 1.0 / 16.0) discard;
+  }
   bool bridge = !round && overWater(on);
   vec3 c;
   ivec2 ai = ivec2(a);
@@ -275,7 +284,8 @@ export class Roads {
     gl.uniform1i(gl.getUniformLocation(p, "ground"), 0);
     gl.uniform1i(gl.getUniformLocation(p, "height"), 2);
     const vao: unknown = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
-    const blending = gl.isEnabled(gl.BLEND);
+    // Unblended, never asking the card how it was blending (an answer waits on its whole queue): the painter sets its
+    // own again after a custom draw, and what is drawn after the ways into a tile sets its own (`laidOver`).
     gl.disable(gl.BLEND);
     gl.bindVertexArray(this.#quads);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffer);
@@ -285,6 +295,5 @@ export class Roads {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
     }
     gl.bindVertexArray(vao instanceof WebGLVertexArrayObject ? vao : null);
-    if (blending) gl.enable(gl.BLEND);
   }
 }
