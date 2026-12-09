@@ -24,10 +24,11 @@ export interface RideWire {
   readonly ago: number;
 }
 
-/** A member's ride as another page draws it: whose, their name, and the ride. */
+/** A member's ride as another page draws it: whose, their name, which of their rides (up with each sent), and the ride. */
 export interface RideShown extends RideWire {
   readonly player: PlayerId;
   readonly name: string;
+  readonly n: number;
 }
 
 /** The longest a ride may have gone and may go, in seconds: the longest gate-to-gate ride is some 101 s. */
@@ -35,11 +36,15 @@ export const LONGEST = 600;
 /** The fastest a trap leaves, tiles a second: a road's pace (72), with room. */
 const FASTEST = 100;
 
-/** A ride kept: the ride on Leaf's clock (`left` in its seconds), when it is over (ms), and whose. */
-interface Kept {
+/** A ride checked: the ride on Leaf's clock (`left` in its seconds), and when it is over (ms). */
+interface Checked {
   readonly ride: Ride;
   readonly ends: number;
+}
+/** A ride kept: checked, whose, and its number (each ride sent another, so a page knows a new ride by it alone). */
+interface Kept extends Checked {
   readonly name: string;
+  readonly n: number;
 }
 
 /** How long a ride takes, in seconds; NaN where the planner finds no way to where it goes. */
@@ -56,7 +61,7 @@ function followed(world: World, ride: Ride): number {
  * a way of the world, going one way or the other no faster than a road, to a node of the world; it may have left no
  * more than `LONGEST` ago, and its route must be one Leaf can follow, no longer. Why not, where it is refused.
  */
-export function checkRide(world: World, wire: RideWire, now: number): Kept | { readonly refused: string } {
+export function checkRide(world: World, wire: RideWire, now: number): Checked | { readonly refused: string } {
   const { from, to, ago } = wire;
   const edge = Number.isInteger(from.edge) ? world.edges[from.edge] : undefined;
   if (edge === undefined) return { refused: "It leaves from no way of the world" };
@@ -73,7 +78,7 @@ export function checkRide(world: World, wire: RideWire, now: number): Kept | { r
   };
   const long = followed(world, ride);
   if (!(long <= LONGEST)) return { refused: "It is no ride Leaf can follow" };
-  return { ride, ends: now + (long - ago) * 1000, name: "" };
+  return { ride, ends: now + (long - ago) * 1000 };
 }
 
 /**
@@ -97,6 +102,8 @@ export class Rides extends Context.Service<
     Effect.gen(function* () {
       const world = (yield* AppConfig).worldOpen ? readWorld(readFileSync(yield* WorldFile, "utf8")) : null;
       const kept = new Map<PlayerId, Kept>();
+      // Every ride sent takes the next number, so each member's go up with each ride they send.
+      const sent = { n: 0 };
       const over = (now: number): void => {
         for (const [player, k] of kept) if (k.ends <= now) kept.delete(player);
       };
@@ -110,15 +117,16 @@ export class Rides extends Context.Service<
           }
           const checked = checkRide(world, wire, now);
           if ("refused" in checked) return checked.refused;
-          kept.set(player, { ...checked, name });
+          sent.n += 1;
+          kept.set(player, { ...checked, name, n: sent.n });
           return null;
         },
         shown: (caller, present, now) => {
           over(now);
           const out: RideShown[] = [];
-          for (const [player, { ride, name }] of kept) {
+          for (const [player, { ride, name, n }] of kept) {
             if (player === caller || !present.has(player)) continue;
-            out.push({ player, name, from: ride.from, to: ride.to, ago: now / 1000 - ride.left });
+            out.push({ player, name, n, from: ride.from, to: ride.to, ago: now / 1000 - ride.left });
           }
           return out;
         },

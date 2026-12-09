@@ -76,7 +76,14 @@ describe("members' rides", () => {
     const [shown] = await leaf.seen(bob);
     expect(shown).toMatchObject({ player: alice, name: "Alice", to: harbour });
     expect(shown?.ago).toBeCloseTo(5, 6);
-    // Never to the rider: her page draws her own.
+    // The same ride keeps its number as it goes; another ride sent takes a higher one, so a page knows it by that.
+    expect((await leaf.seen(bob))[0]?.n).toBe(shown?.n);
+    expect((await leaf.ride(alice, { ride: wire(go(world, harbour, capital, (T0 + 5000) / 1000), 0) })).status).toBe(
+      200,
+    );
+    const [next] = await leaf.seen(bob);
+    expect(next?.n).toBeGreaterThan(shown?.n ?? Infinity);
+    // Never to the rider: the rider's own page draws it.
     expect(await leaf.seen(alice)).toEqual([]);
     // Arrived or stopped, it is forgotten.
     expect(await (await leaf.ride(alice, { ride: null })).json()).toEqual({ kept: false });

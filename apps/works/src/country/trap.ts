@@ -59,7 +59,7 @@ const [MOMENTS, SPOKES] = [4, 2];
 const [CELL_W, CELL_H, SPOT_X, SPOT_Y] = [40, 44, 20, 34];
 /** The fewest CSS pixels to an art pixel at which the trap reads (about 28 across); fewer, the marker instead. */
 const READS = 0.75;
-/** The marker's drop, in CSS pixels across its square (the drop about 16 long), and the square its pulse fills. */
+/** The marker's square in CSS pixels (its drop about 16 long and 11 across), and the square its pulse fills. */
 const [MARK, PULSE] = [20, 36];
 /** Seconds between one pulse of a riding marker and the next. */
 const BEAT = 1.4;
@@ -167,8 +167,11 @@ void main() {
     float back = length(q - vec2(-0.25, 0.0)) - 0.55;
     float ahead = max((abs(q.y) - (0.84 - q.x) * 0.58445) * 0.86336, 0.02752 - q.x);
     float inside = min(back, ahead);
-    if (inside <= 0.12) {
-      colour = vec4(inside > -0.06 ? RIM : tint, 1.0);
+    // Its rim one screen pixel wide however large it is drawn, so it reads on fields and woods alike: the square's
+    // units to a pixel, asked before any branch a pixel takes on its own.
+    float onePixel = fwidth(p.x);
+    if (inside <= 0.0) {
+      colour = vec4(inside > -onePixel ? RIM : tint, 1.0);
       return;
     }
     if (pulse < 0.5) discard;
@@ -352,10 +355,20 @@ export function drawTrap(p: Painter, corner: Pt, seen: Seen, now: number, driver
   inWorld(p, corner, (gl, cam, w, h) => drawTrapOn(gl, cam, w, h, seen, now, screen, driver));
 }
 
-/** Another member's mark far out, in CSS pixels across (yours is `MARK`, pulsing): small, still, cream. */
-const OTHER_MARK = 12;
-/** The most other members' drivers whose atlases a card keeps; more come and go, the longest unused let go. */
+/**
+ * Another member's mark far out, its square in CSS pixels (yours is `MARK`, pulsing): still and cream, its drop about 9
+ * across and 13 long at every far step.
+ */
+const OTHER_MARK = 16;
+/** The most other members' drivers whose atlases a card keeps; past it, the one drawn longest ago is let go. */
 const DRIVERS_KEPT = 32;
+
+/** A rider's atlas on the card: the figure it was made with, its texture, and the frame it was last drawn in. */
+interface Driver {
+  body: Body;
+  readonly art: WebGLTexture;
+  used: number;
+}
 
 /** What other members' traps need on a card: a program of their own, its quad and its inputs found once, and an atlas a driver. */
 interface Riding {
@@ -367,13 +380,17 @@ interface Riding {
       WebGLUniformLocation | null
     >
   >;
-  /** Each driver's atlas by their figure (a figure that comes later is another), most lately made last; null the empty bench's. */
-  readonly atlases: Map<Body | null, WebGLTexture>;
+  /** The empty bench's atlas, for a rider whose figure is not yet made. */
+  readonly bench: WebGLTexture;
+  /** Each rider's atlas by whose it is: their figure coming later is made again into the same texture. */
+  readonly drivers: Map<string, Driver>;
+  /** Frames drawn, for which atlas was drawn longest ago. */
+  frame: number;
 }
 const ridingCards = new WeakMap<WebGL2RenderingContext, Riding>();
 
-function atlasOn(gl: WebGL2RenderingContext, driver: Body | null): WebGLTexture {
-  const art = gl.createTexture();
+/** The atlas for `driver` made into `art`, or a new texture. */
+function atlasOn(gl: WebGL2RenderingContext, driver: Body | null, art = gl.createTexture()): WebGLTexture {
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, art);
   const premultiplied = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) === true;
@@ -414,18 +431,36 @@ function ridingOn(gl: WebGL2RenderingContext): Riding {
     tint: at("tint"),
     pulse: at("pulse"),
   };
-  const made: Riding = { program, quad, loc, atlases: new Map([[null, atlasOn(gl, null)]]) };
+  const made: Riding = { program, quad, loc, bench: atlasOn(gl, null), drivers: new Map(), frame: 0 };
   ridingCards.set(gl, made);
   return made;
 }
 
-/** Other members on their rides, as a page keeps them each frame: where each is and their driver (null while it is made); nearest first in `order`. */
+/**
+ * Other members on their rides, as a page keeps them each frame: where each is and whose, nearest first in `order`;
+ * `driverOf` their figure (null while it is made), asked only of a rider drawn close in on the frame.
+ */
 export interface Riders {
   readonly seen: readonly Seen[];
-  readonly driver: readonly (Body | null)[];
+  readonly ids: readonly string[];
+  driverOf(i: number): Body | null;
   readonly order: Int32Array;
   /** How many of `order` to draw. */
   count: number;
+}
+
+/** Lets go of the rider's atlas drawn longest ago. */
+function letLongestGo(gl: WebGL2RenderingContext, c: Riding): void {
+  let oldest = "";
+  let at = Infinity;
+  for (const [id, d] of c.drivers) {
+    if (d.used >= at) continue;
+    oldest = id;
+    at = d.used;
+  }
+  const d = c.drivers.get(oldest);
+  if (d !== undefined) gl.deleteTexture(d.art);
+  c.drivers.delete(oldest);
 }
 
 /**
@@ -444,6 +479,7 @@ export function drawRidersOn(
 ): void {
   if (riders.count === 0) return;
   const c = ridingOn(gl);
+  c.frame++;
   const { loc } = c;
   const far = !artReads(screen);
   const px = far ? 0 : Math.max(1, Math.round(cam.scale / TILE));
@@ -455,7 +491,7 @@ export function drawRidersOn(
   gl.activeTexture(gl.TEXTURE0);
   // A texture of its own bound even where none is read (the marker): left with the painter's, the card may refuse
   // to draw at all, that texture being the one the frame is drawn into.
-  gl.bindTexture(gl.TEXTURE_2D, c.atlases.get(null) ?? null);
+  gl.bindTexture(gl.TEXTURE_2D, c.bench);
   gl.uniform1i(loc.art, 0);
   gl.uniform2f(loc.size, w, h);
   gl.enable(gl.BLEND);
@@ -482,20 +518,25 @@ export function drawRidersOn(
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       continue;
     }
-    const driver = riders.driver[i] ?? null;
-    let art = c.atlases.get(driver);
-    if (art === undefined && !made && driver !== null) {
-      art = atlasOn(gl, driver);
+    // Their own figure on the bench, asked only now, close in and on the frame: their atlas as last made, made (one a
+    // frame at most) or made again into their own texture once their figure has come; the empty bench till then.
+    const body = riders.driverOf(i);
+    const id = riders.ids[i] ?? "";
+    const kept = c.drivers.get(id);
+    let art = kept?.art ?? c.bench;
+    if (body !== null && (kept === undefined || kept.body !== body) && !made) {
       made = true;
-      c.atlases.set(driver, art);
-      for (const [old, tex] of c.atlases) {
-        if (c.atlases.size <= DRIVERS_KEPT + 1) break;
-        if (old === null || old === driver) continue;
-        gl.deleteTexture(tex);
-        c.atlases.delete(old);
+      if (kept === undefined) {
+        if (c.drivers.size >= DRIVERS_KEPT) letLongestGo(gl, c);
+        art = atlasOn(gl, body);
+        c.drivers.set(id, { body, art, used: c.frame });
+      } else {
+        atlasOn(gl, body, kept.art);
+        kept.body = body;
       }
     }
-    gl.bindTexture(gl.TEXTURE_2D, art ?? c.atlases.get(null) ?? null);
+    if (kept !== undefined) kept.used = c.frame;
+    gl.bindTexture(gl.TEXTURE_2D, art);
     // Its face, or the two it crosses between (`blendOf`), and the moment of its legs and spokes (`stepOf`).
     const f = (((seen.heading / (Math.PI / 8)) % FACES.length) + FACES.length) % FACES.length;
     const fa = Math.floor(f) % FACES.length;

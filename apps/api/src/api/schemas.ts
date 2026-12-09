@@ -162,12 +162,16 @@ export const RideBody = Schema.Struct({ ride: Schema.NullOr(RideWire) });
 /** Whether Leaf now keeps a ride of the caller's. */
 export const RideKept = Schema.Struct({ kept: Schema.Boolean });
 
-/** Every ride Leaf keeps but the caller's, of members present and not yet over: whose, their name, and the ride. */
+/**
+ * Every ride Leaf keeps but the caller's, of members present and not yet over: whose, their name, its number (up with
+ * each ride a member sends: a page knows a new ride by it alone), and the ride.
+ */
 export const RidesShown = Schema.Struct({
   rides: Schema.Array(
     Schema.Struct({
       player: Schema.String,
       name: Schema.String,
+      n: Schema.Int,
       from: RideFrom,
       to: Schema.Number,
       ago: Schema.Number,
