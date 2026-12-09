@@ -6,6 +6,7 @@
  * it is fetched or drawn. On, it is fetched and made only once the yard's first frame is drawn, and drawn
  * once the card has made it: it never holds the yard back.
  */
+import type { WorldGround } from "@sequoia-leaf/country/world";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
@@ -20,17 +21,20 @@ import { framing, inWorld, place, signsAt } from "./view/camera.ts";
 import { CountryView } from "./view/country.ts";
 
 const KEY = "works.country.v1";
-const shown: { view: CountryView | null; world: World | null; asked: (() => void) | null; on: boolean } = {
-  view: null,
-  world: null,
-  asked: null,
-  on: false,
-};
+const shown: {
+  view: CountryView | null;
+  world: World | null;
+  ground: WorldGround | null;
+  asked: (() => void) | null;
+  on: boolean;
+} = { view: null, world: null, ground: null, asked: null, on: false };
 /** Kept on this device: whether the member's yard was last on its site, the country round it (`yardSited`). */
 const SITED = "works.sited.v1";
 const sitedHere = { kept: keptText(SITED) === "on" };
 /** The world as the country holds it, once it has come; null till then. */
 export const countryWorld = (): World | null => shown.world;
+/** The world's ground and heights as a site's land is made from them (`worldSiteGround`), once the country has come. */
+export const countryGround = (): WorldGround | null => shown.ground;
 
 /** What the country's interface (`country/wired.ts`) asks of the drawing: whether the country is behind the yard, its marks over it, and what a site's plate says. */
 export const joined: {
@@ -61,10 +65,11 @@ export const joined: {
 };
 
 /** Whether the switch is on: as the address asks (kept, where the device keeps anything), else as kept. */
-export function countryOn(params: URLSearchParams): boolean {
+export function countryOn(params: URLSearchParams, must = false): boolean {
   const asked = params.get("country");
   if (asked !== null) keepText(KEY, asked === "off" ? "off" : "on");
-  shown.on = asked === null ? keptText(KEY) === "on" : asked !== "off";
+  // A member with no yard yet has only the country to open on (`firstHome`).
+  shown.on = must || (asked === null ? keptText(KEY) === "on" : asked !== "off");
   return shown.on;
 }
 
@@ -87,6 +92,7 @@ async function openCountry(p: Painter): Promise<World> {
   const site = world.sites.filter((s) => s.kind === "home").toSorted((a, b) => near(a) - near(b))[0];
   if (site) Object.assign(place, { x: site.x, y: site.y });
   shown.world = world;
+  shown.ground = { size: world.size, ground: data.ground, height: data.height, sites: null };
   const lay = (): void => {
     shown.view = null;
     p.custom((gl) => {

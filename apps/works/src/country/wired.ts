@@ -5,22 +5,24 @@ import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { member, worldOpen } from "@sequoia-leaf/kit/live.ts";
-import { ask, isRecord } from "@sequoia-leaf/kit/net.ts";
+import { ask, isRecord, outside } from "@sequoia-leaf/kit/net.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
+import { scope } from "@sequoia-leaf/kit/scope.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
-import { siteAt, type World } from "@sequoia-leaf/world";
+import { siteAt, SIZE, type World } from "@sequoia-leaf/world";
 import { go, type Ride, seen } from "@sequoia-leaf/world/ride";
 
 import { TILE } from "../art/belts.ts";
 import { beingTaken, holdView, restAt, takeTo, zoomSteps } from "../camera.ts";
-import { joined } from "../country-behind.ts";
+import { countryGround, joined } from "../country-behind.ts";
 import { SKINS } from "../figure/skins.ts";
 import { youAt } from "../figure/you.ts";
+import { placedOn, previewPicture, worldLandFor } from "../home/land.ts";
 import { neighbourDrawn } from "../neighbours.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
 import { inWorld, place, signsAt, YARDS_FROM } from "../view/camera.ts";
-import { lookAt, worldAt, worldCamera } from "../world-camera.ts";
+import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import {
   type Claim,
   type Claims,
@@ -31,6 +33,7 @@ import {
   refusalOf,
   secondsLeft,
   signOf,
+  suggestHome,
   type Trap,
   type View,
 } from "./card.ts";
@@ -77,8 +80,16 @@ export const YARD_TOOLS_FROM = 8;
  * on it, from `YARD_TOOLS_FROM` in). There the country's status line, key and marks show, a press picks a site or a
  * town, and the yard's own interface is put away; over your land the yard's comes back.
  */
+/**
+ * A new member with no yard yet (Leaf's `no_yard`, `main.ts`): the page opens on the country, the card suggesting the free
+ * home nearest the capital, and their yard is made where they take one. The page's own yard meanwhile is a stand-in, kept
+ * off the world and never sent.
+ */
+export const firstHome = { on: false };
+
 export function mapShown(): boolean {
   if (on.world === null) return false;
+  if (firstHome.on) return true;
   if (TILE * S.view.z < YARD_TOOLS_FROM) return true;
   const m = worldAt(innerWidth / 2, innerHeight / 2);
   const { land } = S.world;
@@ -144,6 +155,7 @@ function draw(): void {
     picked: on.picked,
     now: clock(),
     view: on.view,
+    first: firstHome.on,
   });
 }
 
@@ -202,6 +214,7 @@ function stepped(to: View): void {
 
 /** Back to your yard, eased: the size that suits the screen over your figure, which the view takes hold of again. */
 function toYard(): void {
+  if (firstHome.on) return;
   const you = youAt(false);
   if (you === null) return;
   takeTo(
@@ -213,6 +226,7 @@ function toYard(): void {
 
 /** Space past the yard's own close steps brings you back to your yard (`toYard`); false close in, where it is the yard's. */
 export function countryHome(): boolean {
+  if (on.world !== null && firstHome.on) return true;
   if (on.world === null || S.view.z >= 1) return false;
   toYard();
   return true;
@@ -335,6 +349,45 @@ export async function openWorldUi(w: World, rebound: () => void): Promise<void> 
   joined.clear = () => on.ui?.clear() ?? [];
   const root = el("div", "c-root");
   document.body.append(root);
+  const life = scope();
+  // Each site's land as a first yard would stand on it, made once a moment after it is first asked for (some 250 ms).
+  const lands = new Map<number, HTMLCanvasElement | string>();
+  const land = (id: number): HTMLCanvasElement | string => {
+    const had = lands.get(id);
+    if (had !== undefined) return had;
+    lands.set(id, MAKING);
+    life.after(40, () => {
+      const site = w.sites.find((s) => s.id === id);
+      const ground = countryGround();
+      const made =
+        site === undefined || ground === null ? null : worldLandFor(ground, site, w.sites.indexOf(site), null);
+      const pv = made === null || "refused" in made ? made : placedOn(made, null);
+      lands.set(id, pv === null ? "" : "refused" in pv ? pv.refused : previewPicture(pv, pv.land.w > 300 ? 1 : 2));
+      draw();
+    });
+    return MAKING;
+  };
+  // A first home refused, the next nearest free one is suggested, but none already refused.
+  const refused = new Set<number>();
+  const claim = async (site: number): Promise<Refusal | null> => {
+    const why = await change({
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ site }),
+    });
+    if (!firstHome.on) return why;
+    // Taken, the yard is made there: the page opens again on it.
+    if (why === null) {
+      outside.reload();
+      return null;
+    }
+    refused.add(site);
+    const next = suggestHome(w, on.claims, refused);
+    on.picked = next === undefined ? null : { site: next.id };
+    if (next !== undefined) lookAt(next.x + next.w / 2, next.y + next.h / 2);
+    draw();
+    return why;
+  };
   on.ui = countryUi(root, {
     select: (p) => {
       on.picked = p;
@@ -348,11 +401,11 @@ export async function openWorldUi(w: World, rebound: () => void): Promise<void> 
       toTrapArt(w);
       draw();
     },
-    claim: (site) =>
-      change({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ site }) }),
+    claim,
     giveUp: () => change({ method: "DELETE" }),
     again: () => void refresh(),
     yard: toYard,
+    land,
   });
   // For a review page: where a world point is on the page, after looking at it (only while the world is open).
   Reflect.set(globalThis, "worksCountryAt", (x: number, y: number): { x: number; y: number; scale: number } => {
@@ -361,9 +414,27 @@ export async function openWorldUi(w: World, rebound: () => void): Promise<void> 
     const at = { x: (x - cam.x) * cam.scale + innerWidth / 2, y: (y - cam.y) * cam.scale + innerHeight / 2 };
     return { ...at, scale: TILE * S.view.z };
   });
+  // With no yard yet, the stand-in is kept off the world: nothing of a yard is drawn till one is made.
+  if (firstHome.on) Object.assign(place, { x: -2 * SIZE, y: -2 * SIZE });
   rebound();
   await refresh();
   const home = w.sites.find((s) => s.id === on.claims.mine);
   on.trap = keptTrap(w) ?? { at: home?.node ?? capital?.node ?? 0 };
+  if (firstHome.on) suggestFirst(w);
   draw();
+}
+
+/** Drawing its land, or why it has none: said on the card in its picture's place. */
+const MAKING = "Drawing its land…";
+
+/** The first open of a member with no yard: the free home nearest the capital picked, the view over it and the square. */
+function suggestFirst(w: World): void {
+  const site = suggestHome(w, on.claims);
+  const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
+  on.picked = site === undefined ? null : { site: site.id };
+  if (site === undefined || capital === undefined) return;
+  const q = capital.square;
+  const [x0, y0] = [Math.min(q.x, site.x), Math.min(q.y, site.y)];
+  const [x1, y1] = [Math.max(q.x + q.w, site.x + site.w), Math.max(q.y + q.h, site.y + site.h)];
+  zoomTo({ x: x0 - 40, y: y0 - 40, w: x1 - x0 + 80, h: y1 - y0 + 80 }, true);
 }

@@ -23,6 +23,15 @@ body.on-map #power,
 body.on-map #power * {
   visibility: visible !important;
 }
+/* On an upright phone the status line takes the top bar's width: there they give way to it. */
+@media (max-width: 659px) {
+  body.on-map #purse,
+  body.on-map #purse *,
+  body.on-map #power,
+  body.on-map #power * {
+    visibility: hidden !important;
+  }
+}
 .c-status {
   position: absolute;
   top: calc(var(--u) * 4);
@@ -138,4 +147,13 @@ body.on-map #power * {
   .c-root.carded .c-key {
     display: none;
   }
+}
+/* A first home's land on its card, a pixel or two a tile, never wider than the card. */
+.c-land {
+  margin: 0;
+}
+.c-land canvas {
+  display: block;
+  max-width: 100%;
+  image-rendering: pixelated;
 }
