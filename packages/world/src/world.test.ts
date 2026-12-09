@@ -129,7 +129,7 @@ describe("the world file", () => {
     });
   });
 
-  it("paints every way on its centre line, one width all along: each point on road ground, `WIDTH` tiles across", () => {
+  it("paints every way on its centre line, one width all along: each point on road ground that says what it was laid over, `WIDTH` tiles across", () => {
     const ground = grey(join(DATA, "ground.png"));
     const road = (x: number, y: number): boolean =>
       groundOf(ground[Math.floor(y) * SIZE + Math.floor(x)] ?? 0).ground === "road";
@@ -142,6 +142,8 @@ describe("the world file", () => {
       for (let s = 0.5; s < length; s++) {
         const p = along(e, s);
         if (!road(p.x, p.y)) off.push(`${e.a}-${e.b} at ${s}: off the road`);
+        else if (groundOf(ground[Math.floor(p.y) * SIZE + Math.floor(p.x)] ?? 0).detail === 0)
+          off.push(`${e.a}-${e.b} at ${s}: says nothing of the ground under it`);
         // Near its ends a way meets others, and its paint runs into theirs.
         if (s < 2 * wide + 1 || s > length - 2 * wide - 1) continue;
         // The column under the point (the row, where the way runs nearer north and south): its run of road tiles.

@@ -5,11 +5,12 @@
  */
 import { BARK, EARTH, GREEN, PAPER, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { report } from "@sequoia-leaf/kit/report.ts";
-import { groundOf, HEIGHT_STEP, SIZE, type World } from "@sequoia-leaf/world";
+import { bridged, groundOf, HEIGHT_STEP, ROAD_UNDER, SIZE, type World } from "@sequoia-leaf/world";
 
 import { DEEP } from "../art/pal.ts";
 import { WOODS } from "../art/woods.ts";
 import { type Camera, toScreen } from "./camera.ts";
+import { MARK, Roads } from "./roads.ts";
 import { Stands } from "./stands.ts";
 import { laidOver, Woods } from "./woods.ts";
 import { GROUND_ART } from "./yard-ground.ts";
@@ -55,7 +56,7 @@ function colourOf(byte: number): string {
     return [GREEN[2], mix(GREEN[2], PAPER[0], 0.25), GREEN[1], mix(GREEN[1], STONE[2], 0.3)][detail & 3] ?? GREEN[2];
   if (ground === "trees") return WOODS[detail & 3] ?? WOODS[0];
   if (ground === "water") return (detail & 8) !== 0 ? WATER[1] : mix(WATER[1], WATER[0], Math.min(1, (detail & 7) / 5));
-  if (ground === "road") return detail === 1 ? BARK[3] : EARTH[1];
+  if (ground === "road") return bridged(detail) ? BARK[3] : EARTH[1];
   if (ground === "field") return ["#b59a4a", "#a8a04e", "#7f9a48", "#7a5a3a"][(detail >> 1) & 3] ?? "#b59a4a";
   return BASE[ground] ?? GREEN[2];
 }
@@ -74,6 +75,16 @@ export const LIGHT_AT = `float lightAt(vec2 w) {
   float hx = texture(height, (w + vec2(e, 0.0)) / N).r - texture(height, (w - vec2(e, 0.0)) / N).r;
   float hy = texture(height, (w + vec2(0.0, e)) / N).r - texture(height, (w - vec2(0.0, e)) / N).r;
   return clamp(1.0 + (hx + hy) * 7.0, 0.6, 1.35);
+}`;
+/**
+ * A ground byte as the kept tiles draw it (`laid`), their ways laid over them from centre lines (`Roads`): a road tile
+ * as the ground it was laid over (`ROAD_UNDER`), but for a house's path, drawn as its tile.
+ */
+const SEEN = `const int UNDER[16] = int[16](${ROAD_UNDER.map((b) => b ?? -1).join(", ")});
+uint seen(uint b, bool laid) {
+  if (!laid || (b & 15u) != 5u) return b;
+  int u = UNDER[b >> 4];
+  return u < 0 ? b : uint(u);
 }`;
 /** The light from the hills on the colour `c` at `w`, as the frame's colour. */
 const LIGHT = `  colour = vec4(c * lightAt(w), 1.0);`;
@@ -105,7 +116,10 @@ ${LIGHT_AT}`;
  */
 const CLOSE = `${HEAD}
 ${GROUND_ART}
-uint byteAt(float x, float y) { return texelFetch(ground, clamp(ivec2(floor(vec2(x, y) / 16.0)), ivec2(0), ivec2(${SIZE - 1})), 0).r; }
+${SEEN}
+/** Whether the ways are laid over this from their centre lines (a kept tile), or drawn as their tiles. */
+uniform bool laid;
+uint byteAt(float x, float y) { return seen(texelFetch(ground, clamp(ivec2(floor(vec2(x, y) / 16.0)), ivec2(0), ivec2(${SIZE - 1})), 0).r, laid); }
 bool wet(float x, float y) { uint k = byteAt(x, y) & 15u; return k == 4u || k == 7u; }
 bool ringedWet(float x, float y, float r) { return wet(x - r, y) && wet(x + r, y) && wet(x, y - r) && wet(x, y + r); }
 bool ringedDry(float x, float y, float r) { return !wet(x - r, y) && !wet(x + r, y) && !wet(x, y - r) && !wet(x, y + r); }
@@ -169,9 +183,9 @@ vec3 countryAt(int x, int y, float high) {
   float jx = fx + (vnoise(fx / 6.0, fy / 6.0, 21) - 0.5) * 7.0;
   float jy = fy + (vnoise(fx / 6.0, fy / 6.0, 22) - 0.5) * 7.0;
   uint plain = byteAt(fx, fy);
-  // Roads and bridges keep to their tiles; everything else meets its neighbours as the yard's patches do.
+  // Roads and bridges drawn as tiles keep to them; everything else meets its neighbours as the yard's patches do.
   if ((plain & 15u) == 5u) {
-    if ((plain >> 4) == 1u) return (y & 3) == 3 ? BARK[0] : hash(x >> 4, y >> 2, 91) > 0.5 ? BARK[2] : BARK[3];
+    if ((plain >> 4) == 1u || (plain >> 4) == 2u) return (y & 3) == 3 ? BARK[0] : hash(x >> 4, y >> 2, 91) > 0.5 ? BARK[2] : BARK[3];
     if (!road(jx - 2.5, jy) || !road(jx + 2.5, jy) || !road(jx, jy - 2.5) || !road(jx, jy + 2.5)) return EARTH[0];
     if (hash(x >> 1, y, 43) > 0.994) return STONE[1];
     if (hash(x, y >> 1, 44) > 0.985) return EARTH[0];
@@ -285,16 +299,21 @@ ${WORLD_HERE}
 }`;
 /**
  * A kept tile made below 16 pixels a tile: its art and trees as made (`made`, the same pixels), faded into each
- * world tile's colour as the step fades (`detailAt`). The woods keep their trees whole: drawn back, they are
- * what says a plot is woods.
+ * world tile's colour as the step fades (`detailAt`): a way's pixel (marked in its alpha, `MARK`) into a road's or
+ * a bridge's, a road tile beside it into the ground it was laid over. The woods keep their trees whole: drawn back,
+ * they are what says a plot is woods.
  */
 const FADE = `${HEAD}
+${SEEN}
 uniform sampler2D made;
 uniform float detail;
 void main() {
 ${WORLD_HERE}
-  vec3 c = texelFetch(made, ivec2(gl_FragCoord.xy), 0).rgb;
-  uint b = texelFetch(ground, ivec2(w), 0).r;
+  vec4 m = texelFetch(made, ivec2(gl_FragCoord.xy), 0);
+  vec3 c = m.rgb;
+  uint b = seen(texelFetch(ground, ivec2(w), 0).r, true);
+  if (m.a < ${(MARK.road + MARK.bridge) / 2}) b = ${5 | (1 << 4)}u;
+  else if (m.a < ${(1 + MARK.road) / 2}) b = 5u;
   if ((b & 15u) != 1u) c = mix(texelFetch(tints, ivec2(int(b), 0), 0).rgb * lightAt(w), c, detail);
   colour = vec4(c, 1.0);
 }`;
@@ -521,7 +540,8 @@ export class CountryView {
   /** The country from kept tiles, and a tile made below 16 pixels a tile faded as its step fades. */
   readonly #kept: WebGLProgram;
   readonly #fade: WebGLProgram;
-  /** The woods' trees, laid over the ground close in, and what stands in the towns over them. */
+  /** The ways laid over the ground close in from their centre lines, the woods' trees, and what stands in the towns over them. */
+  readonly #roads: Roads;
   readonly #woods: Woods;
   readonly #stands: Stands;
   /** The tiles kept; null until the country is first drawn close in, and for good where the card could not keep them. */
@@ -549,6 +569,7 @@ export class CountryView {
     this.#fences = program(gl, FENCE_V, FENCE_F);
     this.#kept = program(gl, QUAD, KEPT);
     this.#fade = program(gl, QUAD, FADE);
+    this.#roads = new Roads(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, data.world);
     this.#woods = new Woods(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT);
     this.#stands = new Stands(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, data.world.stands);
     const q = SIZE / HEIGHT_STEP;
@@ -657,6 +678,8 @@ export class CountryView {
     if (cam.scale < 8 || !this.#fromKept(cam, w, h, set)) {
       const look = cam.scale < 1 ? this.#far : cam.scale < 8 ? this.#tinted : this.#close;
       set(look);
+      // Made as it is drawn, the ways keep to their tiles.
+      if (look === this.#close) gl.uniform1i(gl.getUniformLocation(look, "laid"), 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       if (look === this.#close) [this.#woods, this.#stands].forEach((o) => o.draw(cam, w, h));
     }
@@ -745,8 +768,9 @@ export class CountryView {
       if (detail < 1) gl.bindFramebuffer(gl.FRAMEBUFFER, k.first);
       else gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, k.tiles, 0, layer);
       set(this.#close, c, KEPT_SIDE, KEPT_SIDE);
+      gl.uniform1i(gl.getUniformLocation(this.#close, "laid"), 1);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      [this.#woods, this.#stands].forEach((o) => o.draw(c, KEPT_SIDE, KEPT_SIDE));
+      [this.#roads, this.#woods, this.#stands].forEach((o) => o.draw(c, KEPT_SIDE, KEPT_SIDE));
       if (detail < 1) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, k.into);
         gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, k.tiles, 0, layer);
@@ -821,6 +845,7 @@ export class CountryView {
       this.#fences,
       this.#kept,
       this.#fade,
+      this.#roads.program,
       this.#woods.program,
       this.#stands.program,
     ];

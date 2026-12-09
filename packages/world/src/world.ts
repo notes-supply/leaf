@@ -225,11 +225,47 @@ export const siteAt = (w: World, x: number, y: number): Site | undefined =>
 /**
  * A byte of ground.png (one a tile, row by row from the north-west): its ground in the low four bits, four
  * bits of detail above. grass: cover (meadow, heath, high) and wetness 0 to 3 two bits up; trees: wood
- * (broad, pine, wet, old) and wetness; water and shallows: depth 0 to 7, and 8 in a river; road: 1 on a
- * bridge; field: 1 when its rows run north to south, and its crop (0 to 3) one bit up; lying: what lies there,
- * by its place in the Works' list of things that lie in the ground (`art/lying.ts`); the rest: 0.
+ * (broad, pine, wet, old) and wetness; water and shallows: depth 0 to 7, and 8 in a river; road: what it was
+ * laid over (`ROAD_UNDER`); field: 1 when its rows run north to south, and its crop (0 to 3) one bit up; lying:
+ * what lies there, by its place in the Works' list of things that lie in the ground (`art/lying.ts`); the rest: 0.
  */
 export const groundOf = (byte: number): { readonly ground: Ground; readonly detail: number } => ({
   ground: GROUNDS[byte & 15] ?? "grass",
   detail: byte >> 4,
 });
+
+/**
+ * What a road tile was laid over, by its detail: the byte of that ground, so that a page drawing a way from its
+ * centre line draws that ground beside it. 0, none: a road drawn as its tile (a house's path to its door); 1 and 2,
+ * a bridge over a river and over shallows; then grass by its cover, trees by their wood, stone, sand, clay, a field
+ * and marsh.
+ */
+export const ROAD_UNDER: readonly (number | null)[] = [
+  null,
+  4 | (8 << 4),
+  7,
+  ...[0, 1, 2, 3].map((cover) => cover << 4),
+  ...[0, 1, 2, 3].map((wood) => 1 | (wood << 4)),
+  3,
+  6,
+  2,
+  11,
+  8,
+];
+
+const underAt = (b: number): number => ROAD_UNDER.indexOf(b);
+/** A road tile's detail for the ground byte it is laid over (`ROAD_UNDER`): the nearest the table has. */
+export function roadOver(byte: number): number {
+  const { ground, detail } = groundOf(byte);
+  if (ground === "water") return 1;
+  if (ground === "shallows") return 2;
+  if (ground === "grass") return underAt((detail & 3) << 4);
+  if (ground === "trees") return underAt(1 | ((detail & 3) << 4));
+  if (ground === "rock" || ground === "face" || ground === "stone") return underAt(3);
+  if (ground === "sand" || ground === "clay" || ground === "field" || ground === "marsh")
+    return underAt(GROUNDS.indexOf(ground));
+  return underAt(0);
+}
+
+/** Whether a road tile's detail says it is a bridge. */
+export const bridged = (detail: number): boolean => detail === 1 || detail === 2;

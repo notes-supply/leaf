@@ -23,6 +23,7 @@ import {
   reach,
   readWorld,
   type Rect,
+  roadOver,
   SITE,
   type Site,
   SIZE,
@@ -1674,9 +1675,9 @@ towns.forEach((t, id) => {
 const PAINT_STEP = 0.1;
 /** |cos| − |sin| of a heading within which (about 3° of the diagonal) a way is painted by columns and rows both. */
 const DIAGONAL_BAND = Math.SQRT2 * Math.sin((3 * Math.PI) / 180);
+// A road tile says what it was laid over (`ROAD_UNDER`), so the page draws that ground beside a way's own edges.
 const pave = (x: number, y: number): void => {
-  const was = kindAt(x, y);
-  if (was !== G("road")) put(x, y, G("road"), was === G("water") || was === G("shallows") ? 1 : 0);
+  if (kindAt(x, y) !== G("road")) put(x, y, G("road"), roadOver(ground[y * N + x] ?? 0));
 };
 const meets = new Map<number, number>();
 for (const e of edges) for (const n of [e.a, e.b]) meets.set(n, (meets.get(n) ?? 0) + (e.kind === "square" ? 99 : 1));
