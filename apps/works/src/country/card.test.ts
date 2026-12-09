@@ -311,9 +311,10 @@ describe("a new member's first home, with no yard yet", () => {
   const capitalMiddle = { x: capital.square.x + capital.square.w / 2, y: capital.square.y + capital.square.h / 2 };
   const far = (s: Site): number => Math.hypot(s.x + s.w / 2 - capitalMiddle.x, s.y + s.h / 2 - capitalMiddle.y);
 
-  test("suggested: the free home nearest the capital's square, none held, none refused", () => {
+  test("suggested: of the free homes with the smallest yard box that holds it, the nearest the capital's square", () => {
     const first = suggestHome(world, NONE, NEW_YARD) ?? expect.unreachable("a free home");
-    for (const s of freeHomes(NONE)) expect(far(first)).toBeLessThanOrEqual(far(s));
+    const smallest = (s: Site): boolean => s.yard.w * s.yard.h === first.yard.w * first.yard.h;
+    for (const s of freeHomes(NONE).filter(smallest)) expect(far(first)).toBeLessThanOrEqual(far(s));
     expect(first.id).not.toBe(takenSite.id);
     const next = suggestHome(world, NONE, NEW_YARD, new Set([first.id])) ?? expect.unreachable("another");
     expect(next.id).not.toBe(first.id);

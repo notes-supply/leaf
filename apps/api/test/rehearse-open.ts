@@ -11,10 +11,10 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { CATCHING_UP, landPath, type PlayerId, playerId } from "@sequoia-leaf/core";
-import { fits, yardNeeds } from "@sequoia-leaf/country";
+import { suggestedHome, yardNeeds } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
 import { forgetting, landsBeside, yardsIn, yardText } from "@sequoia-leaf/factory/review/exact.ts";
-import { nearestFreeHome, readWorld } from "@sequoia-leaf/world";
+import { readWorld } from "@sequoia-leaf/world";
 import { Effect } from "effect";
 import { HttpRouter, HttpServerResponse } from "effect/http";
 
@@ -267,7 +267,7 @@ if (flags.includes("--serve")) {
       const began = performance.now();
       // As the page: the next suggested after each refusal, till none is free; told to slow down, the same one again 3 s on.
       for (const skip = new Set<number>(); ;) {
-        const site = nearestFreeHome(world, (s) => held.has(s.id) || skip.has(s.id) || !fits(s, m.need));
+        const site = suggestedHome(world, m.need, (s) => held.has(s.id) || skip.has(s.id));
         if (site === undefined) return { site: null, refused, ms: 0, tried: performance.now() - began };
         const t0 = performance.now();
         // oxlint-disable-next-line no-await-in-loop -- the page takes one after another

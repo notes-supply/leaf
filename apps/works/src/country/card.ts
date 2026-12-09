@@ -1,7 +1,7 @@
 // What the country's interface says and offers, worked out from what the page knows: no DOM, no clock of its own.
 import { clamp, whole } from "@sequoia-leaf/core";
-import { fits } from "@sequoia-leaf/country";
-import { nearestFreeHome, type Site, STAND, type Town, type World } from "@sequoia-leaf/world";
+import { fits, suggestedHome } from "@sequoia-leaf/country";
+import { type Site, STAND, type Town, type World } from "@sequoia-leaf/world";
 import { go, type Ride, seconds } from "@sequoia-leaf/world/ride";
 
 export interface Claim {
@@ -478,14 +478,13 @@ export const FIRST_HOME = "Your yard will stand here. You can move it until you 
 export const tooSmall = (holds: Size, need: Size): string =>
   `Too small for your yard. It holds a yard up to ${whole(holds.w)} by ${whole(holds.h)}; yours is ${whole(need.w)} by ${whole(need.h)}.`;
 
-/** The free home nearest the capital's square that holds the member's yard (`fits`), but those in `skip`: the one they are shown first. */
+/** The free home that best fits the member's yard (`suggestedHome`: the smallest box that holds it, then the nearest), but those in `skip`. */
 export const suggestHome = (
   w: World,
   claims: Claims,
   need: Size,
   skip: ReadonlySet<number> = new Set(),
-): Site | undefined =>
-  nearestFreeHome(w, (s) => skip.has(s.id) || claimOn(claims, s.id) !== undefined || !fits(s, need));
+): Site | undefined => suggestedHome(w, need, (s) => skip.has(s.id) || claimOn(claims, s.id) !== undefined);
 
 /**
  * The home suggested to a built yard on no site (`homeless`): the site it already holds, where a merge left it unplaced,
