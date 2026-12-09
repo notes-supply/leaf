@@ -15,6 +15,7 @@ import { type JobRun, jobRun, jobSucceededAt } from "./metrics.ts";
 import { GAMES } from "./play/games.ts";
 import { restandAll } from "./play/restand.ts";
 import { Play } from "./play/service.ts";
+import { TEND_EVERY } from "./play/tending.ts";
 import { Sittings } from "./sittings/service.ts";
 import type { SyncMode, SyncResult } from "./sync/windowed.ts";
 
@@ -140,8 +141,13 @@ const silentVisits = step(
 const tending = step(
   "tend_sweep",
   "Tending the games' states",
+  Play.use((play) => play.tend(Object.values(GAMES))).pipe(Effect.as("done" as const)),
+);
+
+const sittingsSweep = step(
+  "sittings_sweep",
+  "Sweeping the sittings",
   Effect.gen(function* () {
-    yield* Play.use((play) => play.tend(Object.values(GAMES)));
     const swept = yield* Sittings.use((sittings) => sittings.sweep);
     if (swept > 0) yield* Effect.annotateLogs(Effect.logInfo("sittings_swept"), { sittings: swept });
     return "done" as const;
@@ -177,7 +183,11 @@ export const EveryMinute = Layer.merge(
       yield* everyMinute(yield* snapshots);
       yield* everyMinute(silentVisits);
       yield* everyMinute(leafRoles);
-      yield* everyMinute(tending, "1 minute");
+      yield* Effect.sleep("1 minute").pipe(
+        Effect.andThen(tending.pipe(Effect.repeat(Schedule.spaced(TEND_EVERY)))),
+        Effect.forkScoped,
+      );
+      yield* everyMinute(sittingsSweep, "1 minute");
       yield* Effect.sleep("1 minute").pipe(
         Effect.andThen(minding.pipe(Effect.repeat(Schedule.spaced(MIND_EVERY)))),
         Effect.forkScoped,

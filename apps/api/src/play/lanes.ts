@@ -37,6 +37,8 @@ export interface Job {
   readonly arrived: bigint;
   waited: bigint;
   simulated: bigint;
+  /** How far behind the job's moment the state it ran was, in ms of the state's time: what keeping it live keeps small. */
+  behind: number;
   coded: bigint;
   sqlite: bigint;
   gone: boolean;
@@ -64,7 +66,7 @@ export interface Progress {
   readonly ended: Deferred.Deferred<void>;
 }
 
-export type Kind = "open" | "visit" | "batch" | "tend";
+export type Kind = "open" | "visit" | "batch" | "tend" | "keep";
 export interface Ask {
   readonly job: Job;
   readonly asked: bigint;
@@ -73,9 +75,9 @@ export interface Ask {
 }
 
 export const whose = (ask: Pick<Ask, "job">): Job =>
-  ask.job.lane.jobs.find((job) => job.kind !== "tend" && !job.gone) ?? ask.job;
+  ask.job.lane.jobs.find((job) => job.kind !== "tend" && job.kind !== "keep" && !job.gone) ?? ask.job;
 
-export const weighed = (job: Job): Asked => ({ tend: job.kind === "tend", seq: job.seq });
+export const weighed = (job: Job): Asked => ({ tend: job.kind === "tend" || job.kind === "keep", seq: job.seq });
 
 export interface JobTimes {
   readonly game: string;
@@ -84,6 +86,8 @@ export interface JobTimes {
   readonly waited: number;
   readonly sqlite: number;
   readonly worked: number;
+  readonly simulated: number;
+  readonly behind: number;
 }
 
 export const PlayMeter = Context.Reference<((times: JobTimes) => void) | null>("leaf/PlayMeter", {
@@ -131,6 +135,8 @@ export const measured = (job: Job, nanos: () => bigint, meter: ((times: JobTimes
       waited: msOf(job.waited),
       sqlite: msOf(job.sqlite),
       worked: msOf(total - job.waited - job.sqlite),
+      simulated: msOf(job.simulated),
+      behind: job.behind,
     });
     return Effect.forEach(
       Object.entries(phases),

@@ -38,7 +38,7 @@ import {
 } from "./lanes.ts";
 import { PlayPace } from "./pace.ts";
 import { PlayStore, type StoredAt } from "./store.ts";
-import { left, rests } from "./tending.ts";
+import { KeptLive, left, rests } from "./tending.ts";
 import { type Lost, sum, type Taken, writer } from "./write.ts";
 
 const ALLOWANCES_KEPT = 1000;
@@ -52,6 +52,13 @@ type Work<A> = (job: Job) => Effect.Effect<() => A, Lost>;
 interface Shared<A> {
   readonly answers: Map<string, Deferred.Deferred<A>>;
   readonly key: string;
+}
+
+interface Kept {
+  readonly player: PlayerId;
+  readonly played: Played;
+  asked: number;
+  copy: Copy | undefined;
 }
 
 export interface Playing {
@@ -153,8 +160,24 @@ export class Play extends Context.Service<
       const scope = yield* Effect.scope;
       const dice = random.intBetween(0, 0xffffffff);
       const pace = yield* PlayPace;
+      const keptLive = yield* KeptLive;
       const differed = new Allowances([DIFFERENCES], ALLOWANCES_KEPT);
       const lanes = new Map<string, Lane>();
+      // The states kept live (`KeptLive`), at most `most`: when a page last asked for each, and its copy while no lane has it. One
+      // without a copy (none loaded yet, or its last job lost it) is not kept until a job loads it; one past `most` is never kept.
+      const liveCopies = new Map<string, Kept>();
+      const takeKept = (key: string): Copy | undefined => {
+        const live = liveCopies.get(key);
+        const copy = live?.copy;
+        if (live !== undefined) live.copy = undefined;
+        return copy;
+      };
+      const asked = (key: string, player: PlayerId, played: Played, at: number) => {
+        const live = liveCopies.get(key);
+        if (live !== undefined) live.asked = at;
+        else if (keptLive !== null && liveCopies.size < keptLive.most)
+          liveCopies.set(key, { player, played, asked: at, copy: undefined });
+      };
       let arrivals = 0;
       const copies = new Copies<Copy>(HELD_TEXT_BYTES);
 
@@ -214,6 +237,7 @@ export class Play extends Context.Service<
           const copy = yield* copyOf(job, maker);
           if (!copy) return copy;
           const given = yield* store.given(job.lane.player, job.kind === "open" && job.lane.played.showsDoors, job.at);
+          job.behind = Math.max(0, job.at - copy.at);
           copy.at = Math.max(copy.at, job.at);
           yield* runOn(job, copy, given);
           return { copy, given };
@@ -340,7 +364,11 @@ export class Play extends Context.Service<
             if (lane.jobs.length > 0) yield* Effect.yieldNow;
           }
           lanes.delete(lane.key);
-          if (lane.copy !== undefined && !lane.copy.unsaved && lane.copy.rev !== null) copies.put(lane.key, lane.copy);
+          const live = liveCopies.get(lane.key);
+          if (lane.copy === undefined || lane.copy.rev === null) return;
+          // A state kept live keeps its copy, run on and unwritten, out of the cache that pushes copies out.
+          if (live !== undefined) live.copy = lane.copy;
+          else copies.put(lane.key, lane.copy);
         }).pipe(Effect.onExit(() => Effect.sync(() => lane.jobs.forEach((job) => job.stop()))));
 
       const line = <A>(kind: Kind, player: PlayerId, played: Played, work: Work<A>, shared?: Shared<A>) =>
@@ -352,7 +380,7 @@ export class Play extends Context.Service<
             player,
             played,
             jobs: [],
-            copy: copies.take(key),
+            copy: takeKept(key) ?? copies.take(key),
             wanted: -Infinity,
             catching: undefined,
           };
@@ -374,17 +402,21 @@ export class Play extends Context.Service<
             arrived: nanos(),
             waited: 0n,
             simulated: 0n,
+            behind: 0,
             coded: 0n,
             sqlite: 0n,
             gone: false,
             run: Effect.suspend(() => {
               job.waited += nanos() - job.arrived;
-              const doing = job.gone
-                ? Effect.asVoid(again(settle(job)))
-                : Effect.map(
-                    again(Effect.flatMap(work(job), (then) => Effect.map(settle(job), then))),
-                    (exit) => void Deferred.doneUnsafe(done, exit),
-                  );
+              // A keep is never settled: keeping a state live never writes it (the sweep does, `TEND_AFTER`).
+              const settled =
+                kind === "keep"
+                  ? Effect.map(work(job), (then) => then())
+                  : Effect.flatMap(work(job), (then) => Effect.map(settle(job), then));
+              const doing =
+                job.gone && kind !== "keep"
+                  ? Effect.asVoid(again(settle(job)))
+                  : Effect.map(again(settled), (exit) => void Deferred.doneUnsafe(done, exit));
               return Effect.ensuring(doing, Effect.andThen(Effect.sync(unshare), measured(job, nanos, meter)));
             }),
             stop: () => {
@@ -393,6 +425,7 @@ export class Play extends Context.Service<
             },
           };
           lane.jobs.push(job);
+          if (kind !== "tend" && kind !== "keep" && played.tends) asked(key, player, played, job.at);
           if (idle === undefined) {
             lanes.set(key, lane);
             yield* Effect.forkIn(drain(lane), scope);
@@ -404,8 +437,9 @@ export class Play extends Context.Service<
         Effect.uninterruptibleMask((restore) => Effect.flatMap(line(kind, player, played, work, shared), restore));
       const sending = new Map<string, Deferred.Deferred<Batch>>();
 
+      // A state held here (kept live, or left by its last job) runs on here; only one Leaf no longer holds is caught up on the workers.
       const tending: Work<void> = (job) =>
-        Effect.flatMap(away(job), (done) =>
+        Effect.flatMap(job.lane.copy === undefined ? away(job) : Effect.succeed(false), (done) =>
           done
             ? Effect.void
             : Effect.asVoid(
@@ -415,6 +449,54 @@ export class Play extends Context.Service<
                 ),
               ),
         ).pipe(Effect.as(() => {}));
+
+      // A keep runs a copy held here on to now, unwritten. It reads no stored state, asks no worker, and is never settled (`line`).
+      const keeping: Work<void> = (job) =>
+        Effect.gen(function* () {
+          const copy = job.lane.copy;
+          if (copy === undefined) return () => {};
+          const given = yield* store.given(job.lane.player, false, job.at);
+          job.behind = Math.max(0, job.at - copy.at);
+          copy.at = Math.max(copy.at, job.at);
+          yield* runOn(job, copy, given);
+          return () => {};
+        });
+
+      // Every `everyMs`: a state no page asked for in `watchedMs`, with nobody in its room, is let go to the cache (and the sweep);
+      // then each kept state with a copy and nothing in its lane is run on to now, one after another, those not reached last time
+      // first, then the nearest asked, until `msASecond` is spent. A keep that fails is the next tend's to log.
+      if (keptLive !== null)
+        yield* Effect.forkIn(
+          Effect.gen(function* () {
+            let unreached = new Set<string>();
+            for (;;) {
+              yield* Effect.sleep(keptLive.everyMs);
+              const at = clock.currentTimeMillisUnsafe();
+              for (const [key, live] of liveCopies) {
+                const room = live.played.room(live.player);
+                if (at - live.asked <= keptLive.watchedMs || (room !== null && watchers.heard(room))) continue;
+                liveCopies.delete(key);
+                if (live.copy !== undefined) copies.put(key, live.copy);
+              }
+              const nearest = [...liveCopies]
+                .filter(([key]) => !unreached.has(key))
+                .toSorted(([, a], [, b]) => b.asked - a.asked);
+              const order = [...[...unreached].filter((key) => liveCopies.has(key)), ...nearest.map(([key]) => key)];
+              const began = nanos();
+              unreached = new Set();
+              for (const [n, key] of order.entries()) {
+                if (Number(nanos() - began) / 1e6 >= keptLive.msASecond) {
+                  unreached = new Set(order.slice(n));
+                  break;
+                }
+                const live = liveCopies.get(key);
+                if (live?.copy === undefined || lanes.has(key)) continue;
+                yield* Effect.exit(Effect.flatten(line("keep", live.player, live.played, keeping)));
+              }
+            }
+          }),
+          scope,
+        );
 
       const opening = (playing: Playing, played: Played, differs?: number) =>
         ask("open", playing.playerId, played, (job) =>

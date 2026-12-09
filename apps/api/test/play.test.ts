@@ -2339,7 +2339,7 @@ const tendingTheWorks = () => {
     expect(yardIn(first.state).tick).toBe(yardIn(kept).tick + 6000 - LEAD);
     const scored = (await boardOf()).you?.score ?? 0;
     expect(scored).toBe(Math.floor((yardIn(first.state).sold + yardIn(first.state).paid) / MILLI));
-    clock.now += MINUTE;
+    clock.now += TEND_AFTER - SECOND;
     await tending();
     expect((await storedYard()).rev).toBe(2);
     clock.now += 9 * MINUTE;
