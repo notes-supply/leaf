@@ -231,14 +231,13 @@ function names(p: Painter, corner: Pt): void {
   const world = shown.world;
   if (!world) return;
   const k = framing.k < 1 ? Math.max(1, Math.round((window.devicePixelRatio || 1) * 1.5)) : 1;
-  // In the painter's own units (the canvas's pixels over its scale), as the signs are placed and drawn: the picture
-  // is the canvas's bottom-left corner, `above` the canvas's rows over it.
+  // In the painter's own units (the picture's pixels over its scale), as the signs are placed and drawn.
   const box = p.canvas.getBoundingClientRect();
-  const [W, H, above] = [p.canvas.width / p.scale, p.canvas.height / p.scale, (p.canvas.height - p.height) / p.scale];
+  const [W, H] = [p.width / p.scale, p.height / p.scale];
   const [kx, ky] = [W / (box.width || 1), H / (box.height || 1)];
   const clear = joined
     .clear()
-    .map((r): Box => [(r.left - box.left) * kx, (r.top - box.top) * ky - above, r.width * kx, r.height * ky]);
+    .map((r): Box => [(r.left - box.left) * kx, (r.top - box.top) * ky, r.width * kx, r.height * ky]);
   const pole = signPost();
   // As the whole sign stands (`gateSign`): its board, then its post down to the foot.
   const sizeOf = (text: string): LabelSize => {

@@ -6,7 +6,7 @@ import { holdView, look, lowerResolution, restPicture, zoom } from "../src/camer
 import type { OnFoot } from "../src/figure/you.ts";
 import { drawYou } from "../src/figure/you.ts";
 import type { Page } from "../src/main.ts";
-import { pictureAt } from "../src/picture.ts";
+import { picture } from "../src/picture.ts";
 import { resolution } from "../src/resolution.ts";
 import { corner } from "../src/scene.ts";
 import { eyeX, eyeY, S } from "../src/state.ts";
@@ -14,7 +14,7 @@ import { row, start } from "./aisle.ts";
 
 function foot(who: OnFoot) {
   const z = S.view.z;
-  const area = pictureAt();
+  const area = picture.canvas.getBoundingClientRect();
   let at: { x: number; y: number } | null = null;
   drawYou(
     (_, x, y, depth) => {

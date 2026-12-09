@@ -6,7 +6,7 @@ import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { look, lowerResolution, resize, restPicture, setZoom } from "../src/camera.ts";
 import { you } from "../src/figure/you.ts";
 import type { Page } from "../src/main.ts";
-import { picture } from "../src/picture.ts";
+import { picture, pictureSize } from "../src/picture.ts";
 import { resolution } from "../src/resolution.ts";
 import { S } from "../src/state.ts";
 import { natural } from "../src/zoom.ts";
@@ -34,8 +34,14 @@ export function frozenPixels(page: Page): Uint8ClampedArray {
   const dpr = S.view.dpr;
   const { g } = makeCanvas(Math.round(innerWidth * dpr), Math.round(innerHeight * dpr));
   g.imageSmoothingEnabled = false;
+  // The picture alone: the canvas's bottom-left corner, which its box shows.
+  const size = pictureSize();
   g.drawImage(
     surface,
+    0,
+    size.above,
+    size.w,
+    size.h,
     Math.round(at.x * dpr),
     Math.round(at.y * dpr),
     Math.round(at.width * dpr),

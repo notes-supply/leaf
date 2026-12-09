@@ -66,9 +66,3 @@ export function pictureSize(): { w: number; h: number; above: number } {
   const [w, h] = p ? [p.width, p.height] : [picture.canvas.width, picture.canvas.height];
   return { w, h, above: picture.canvas.height - h };
 }
-
-/** Where the picture's top-left corner is on the page, in CSS pixels: the canvas's box, less its rows above the picture. */
-export function pictureAt(): { x: number; y: number } {
-  const box = picture.canvas.getBoundingClientRect();
-  return { x: box.x, y: box.y + (pictureSize().above * box.height) / (picture.canvas.height || 1) };
-}

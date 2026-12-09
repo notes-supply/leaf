@@ -21,7 +21,7 @@ import { must } from "@sequoia-leaf/kit/util.ts";
 import { holdView, look } from "../src/camera.ts";
 import { WALKS } from "../src/figure/feel.ts";
 import { comeIn, drawYou, walkTo } from "../src/figure/you.ts";
-import { pictureAt } from "../src/picture.ts";
+import { picture } from "../src/picture.ts";
 import { resolution } from "../src/resolution.ts";
 import { corner } from "../src/scene.ts";
 import { eyeX, eyeY, S } from "../src/state.ts";
@@ -52,7 +52,7 @@ const key = (type: string, code: string): void => {
 /** Where the page draws a place of the yard on the screen, in its pixels, as it draws your feet. */
 function onScreen(x: number, y: number): Pt {
   const z = S.view.z;
-  const area = pictureAt();
+  const area = picture.canvas.getBoundingClientRect();
   const [cx, cy] = [Math.floor(eyeX()) + corner.x, Math.floor(eyeY()) + corner.y];
   return {
     x: Math.round((x - cx - resolution.offset(eyeX())) * z + area.x * S.view.dpr),

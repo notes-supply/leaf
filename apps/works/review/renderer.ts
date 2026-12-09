@@ -4,7 +4,7 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 
 import { look } from "../src/camera.ts";
-import { picture } from "../src/picture.ts";
+import { picture, pictureSize } from "../src/picture.ts";
 import { S, toPage } from "../src/state.ts";
 import { aisle, row, start } from "./aisle.ts";
 
@@ -43,10 +43,12 @@ async function check(): Promise<string> {
       page.draw(4000);
       for (const [name, x, y, r, g, b] of art) {
         const at = toPage(x + 0.5, y + 0.5);
-        const px = Math.floor(((at.x - area.x) * surface.width) / area.width);
-        const py = Math.floor(((at.y - area.y) * surface.height) / area.height);
+        // The picture is the canvas's bottom-left corner (`pictureSize`), the canvas's box the picture alone.
+        const size = pictureSize();
+        const px = Math.floor(((at.x - area.x) * size.w) / area.width);
+        const py = Math.floor(((at.y - area.y) * size.h) / area.height);
         if (canvas) pixel.set(canvas.getImageData(px, py, 1, 1).data);
-        else card?.readPixels(px, surface.height - 1 - py, 1, 1, card.RGBA, card.UNSIGNED_BYTE, pixel);
+        else card?.readPixels(px, size.h - 1 - py, 1, 1, card.RGBA, card.UNSIGNED_BYTE, pixel);
         if (
           Math.max(
             Math.abs((pixel[0] ?? -255) - r),

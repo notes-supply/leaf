@@ -41,8 +41,8 @@ export const inset = { top: 0, bottom: 0, left: 0, right: 0 };
  */
 const SPILL = 96;
 
-/** Where the page puts the yard's picture: its canvas's style. */
-type Picture = { readonly style: Pick<CSSStyleDeclaration, "transform"> };
+/** Where the page puts the yard's picture, and its size there: its canvas's style. */
+type Picture = { readonly style: Pick<CSSStyleDeclaration, "transform" | "width" | "height"> };
 
 let ground: Box | null = null;
 /** Steps of zoom the member has asked for, over or under the size that suits the screen. */
@@ -53,7 +53,7 @@ const ladder: { cw: number; ch: number; zs: number[] } = { cw: 1, ch: 1, zs: [] 
 /** Where the camera is easing to, if it has been sent somewhere. */
 let goal: Pt | null = null;
 
-const transform = { x: NaN, y: NaN, scale: NaN, f: 1, above: 0 };
+const transform = { x: NaN, y: NaN, scale: NaN, f: 1, w: 0, h: 0 };
 /** Seconds a step of the country's zoom is eased over: one asked for, and one of many on the way somewhere (`takeTo`). */
 const ZOOM_EASE = 0.16;
 const TAKE_EASE = 0.07;
@@ -133,20 +133,17 @@ function placePicture(): void {
   const css = 1 / (k * z * scale);
   const e = eased.t < 1 ? eased.t * eased.t * (3 - 2 * eased.t) : 1;
   const f = eased.from * (eased.to / eased.from) ** e;
-  const { above } = size;
-  if (
-    transform.x === x &&
-    transform.y === y &&
-    transform.scale === css &&
-    transform.f === f &&
-    transform.above === above
-  )
-    return;
-  Object.assign(transform, { x, y, scale: css, f, above });
+  // The canvas's box is the picture alone, its bottom-left corner (`#view`'s `object-fit`): nothing else of the canvas shows.
+  if (transform.w !== size.w || transform.h !== size.h) {
+    Object.assign(transform, { w: size.w, h: size.h });
+    canvas.style.width = `${size.w}px`;
+    canvas.style.height = `${size.h}px`;
+  }
+  if (transform.x === x && transform.y === y && transform.scale === css && transform.f === f) return;
+  Object.assign(transform, { x, y, scale: css, f });
   const about =
     f === 1 ? "" : `translate(${eased.x}px, ${eased.y}px) scale(${f}) translate(${-eased.x}px, ${-eased.y}px) `;
-  // The picture is the canvas's bottom-left corner: the rows above it go up off its corner, clear.
-  canvas.style.transform = `${about}translate(${x}px, ${y}px) scale(${css})${above ? ` translate(0px, ${-above}px)` : ""}`;
+  canvas.style.transform = `${about}translate(${x}px, ${y}px) scale(${css})`;
 }
 
 /** Fits the picture to the window, keeping the middle of the view where it was. */

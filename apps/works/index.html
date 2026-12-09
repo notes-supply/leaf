@@ -34,6 +34,9 @@
         transform-origin: 0 0;
         image-rendering: pixelated;
         pointer-events: none;
+        /* The picture is the canvas's bottom-left corner, sized by the page: a zoom step never resizes the canvas. */
+        object-fit: none;
+        object-position: 0 100%;
       }
       /* What the page says in the middle of the screen: that it cannot draw, that the yard is catching up, or (opened out in the country) that the country is coming. */
       #nodraw,
