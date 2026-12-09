@@ -1,6 +1,6 @@
 // What the country's interface says and offers, worked out from what the page knows: no DOM, no clock of its own.
 import { whole } from "@sequoia-leaf/core";
-import type { Site, Town, World } from "@sequoia-leaf/world";
+import { type Site, STAND, type Town, type World } from "@sequoia-leaf/world";
 import { go, type Ride, seconds } from "@sequoia-leaf/world/ride";
 
 export interface Claim {
@@ -169,6 +169,18 @@ export const ROOM_MARGIN = 12;
 export const hasRoom = (nameW: number, tiles: number, pxPerTile: number): boolean =>
   tiles * pxPerTile >= nameW + 2 * ROOM_MARGIN;
 
+/** Tiles north of a square in which what stands fronts it: its north row of houses, and the capital's hall. */
+const FRONTING = 2;
+
+/** A town's name, standing over its square's middle, above the roofs of the row fronting its north side. */
+export function townLabel(w: World, t: Town): Label {
+  const q = t.square;
+  const roofs = w.stands
+    .filter((s) => s.x + s.w > q.x && s.x < q.x + q.w && s.y + s.h <= q.y && s.y + s.h >= q.y - FRONTING)
+    .map((s) => s.y - STAND[s.kind].reach);
+  return { text: t.name, x: q.x + q.w / 2, y: Math.min(q.y, ...roofs) };
+}
+
 /**
  * The Map's labels, best first: drawn in this order, one that would cover another already drawn is dropped
  * (`names` in `country-behind.ts`). Your home; the towns; the site picked; held sites; free ones where their box has
@@ -177,7 +189,7 @@ export const hasRoom = (nameW: number, tiles: number, pxPerTile: number): boolea
 export function labelsOf(w: World, claims: Claims, picked: Picked, scale: number, signs: boolean): Label[] {
   const home = claims.mine === null ? undefined : siteOf(w, claims.mine);
   const named = (s: Site): Label => ({ text: plateOf(s, claims), x: s.x + s.w / 2, y: s.y + s.h / 2 });
-  const towns = w.towns.map((t): Label => ({ text: t.name, x: t.square.x + t.square.w / 2, y: t.square.y }));
+  const towns = w.towns.map((t) => townLabel(w, t));
   if (signs) return towns;
   const out: Label[] = home ? [{ text: `${home.name}: your home`, x: home.x + home.w / 2, y: home.y }] : [];
   out.push(...towns);
