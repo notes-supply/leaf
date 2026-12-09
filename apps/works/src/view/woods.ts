@@ -205,15 +205,13 @@ export class Woods {
   }
 }
 
-/** Draws laid over what is there, as the painter lays its own (its colours premultiplied), and puts the card's blending back as it was. */
+/**
+ * Draws laid over what is there, as the painter lays its own (its colours premultiplied). It never asks the card
+ * how it was blending: an answer waits for everything the card has queued, every other page's too. The painter
+ * sets its own blending again after a custom draw (`painter-gl.ts`).
+ */
 export function laidOver(gl: WebGL2RenderingContext, draw: () => void): void {
-  const blending = gl.isEnabled(gl.BLEND);
-  const was = [gl.BLEND_SRC_RGB, gl.BLEND_DST_RGB, gl.BLEND_SRC_ALPHA, gl.BLEND_DST_ALPHA].map((k) =>
-    Number(gl.getParameter(k)),
-  );
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   draw();
-  gl.blendFuncSeparate(was[0] ?? gl.ONE, was[1] ?? gl.ZERO, was[2] ?? gl.ONE, was[3] ?? gl.ZERO);
-  if (!blending) gl.disable(gl.BLEND);
 }

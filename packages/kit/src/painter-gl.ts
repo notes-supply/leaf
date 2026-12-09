@@ -330,13 +330,21 @@ export class GlPainter {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.#made.buffer);
     gl.useProgram(this.#using.program);
     gl.activeTexture(gl.TEXTURE0);
+    // What it drew may have blended its own way; the card is told this painter's again, never asked how it was.
+    gl.enable(gl.BLEND);
+    this.#blendOn();
   }
 
   blend(how: Blend): void {
     if (how === this.#blend) return;
     this.#flush();
     this.#blend = how;
+    this.#blendOn();
+  }
+
+  #blendOn(): void {
     const gl = this.#gl;
+    const how = this.#blend;
     if (how === "over") gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     else if (how === "add") gl.blendFunc(gl.ONE, gl.ONE);
     else gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
