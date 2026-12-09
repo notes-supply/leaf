@@ -195,14 +195,17 @@ describe("the Map's labels, best first", () => {
     expect(texts(0.25, { site: freeSite.id }).at(-1)).toBe(freeSite.name);
   });
 
-  test("from the plates' step: held sites, with whose, then free ones, each free one carrying its room", () => {
+  test("from the plates' step: held sites, with whose, then free ones, each carrying its kind's room", () => {
     const all = labelsOf(world, HOME, null, 4, false);
     const held = all.findIndex((l) => l.text === `${takenSite.name}: Bob`);
     const free = all.findIndex((l) => l.text === freeSite.name);
     expect(held).toBeGreaterThan(towns.length);
     expect(free).toBeGreaterThan(held);
-    expect(all[held]?.room).toBeUndefined();
-    expect(all[free]?.room).toBe(freeSite.w);
+    expect(all[held]?.room).toEqual({ tiles: takenSite.w, among: "held" });
+    expect(all[free]?.room).toEqual({ tiles: freeSite.w, among: "free" });
+    expect(
+      labelsOf(world, HOME, { site: freeSite.id }, 4, false).find((l) => l.text === freeSite.name)?.room,
+    ).toBeUndefined();
   });
 });
 
@@ -218,6 +221,12 @@ const lettered = (text: string): LabelSize => ({
 });
 const asPixels = (x: number, y: number): { x: number; y: number } => ({ x, y });
 
+const sited = (text: string, x: number, tiles: number, among: "held" | "free"): Label => ({
+  text,
+  x,
+  y: 150,
+  room: { tiles, among },
+});
 const place = (...given: Label[]): Placed[] => placeLabels(given, SCREEN, lettered, asPixels);
 
 describe("placing the Map's labels", () => {
@@ -264,6 +273,14 @@ describe("placing the Map's labels", () => {
       { text: "Eastby", x: 280, y: 120 },
     ];
     expect(place(saltby, under, ...sides, home).map((l) => l.text)).toEqual(["Saltby", "Wheatley", "Westby", "Eastby"]);
+  });
+
+  test("a site's name needs room for the widest of its kind: a step names every site of a kind, or none", () => {
+    const free = [sited("Oak End", 60, 100, "free"), sited("Linnet Meadow", 200, 100, "free")];
+    expect(place(...free)).toEqual([]);
+    expect(place(...free.map((l) => sited(l.text, l.x, 160, "free"))).length).toBe(2);
+    const held = sited("Old Green: Bob", 340, 100, "held");
+    expect(place(held, sited("Oak End", 60, 100, "free")).map((l) => l.text)).toEqual(["Oak End"]);
   });
 
   test("labels keep a gap between them, and the lower-ranked of two that come too near is dropped", () => {

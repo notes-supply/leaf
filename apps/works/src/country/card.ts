@@ -163,14 +163,17 @@ export interface Label {
   readonly text: string;
   readonly x: number;
   readonly y: number;
-  /** For a free site's name: the site's width in tiles, which must carry the name with margin (`hasRoom`). */
-  readonly room?: number;
+  /**
+   * For a held or free site's name: its box's width in tiles, which must carry the widest name among its kind with
+   * margin (`hasRoom`), so that a step names every site of a kind clear of other labels, or none.
+   */
+  readonly room?: { readonly tiles: number; readonly among: "held" | "free" };
   /** Where it stands instead, best first, where it would cover a label placed before it (your home's). */
   readonly otherwise?: readonly Spot[];
 }
 /** Screen pixels a tile from which sites' labels are drawn; further out, only your home's and the towns'. */
 export const PLATES_FROM = 1;
-/** Pixels of margin each side of a free site's name, inside its box on screen. */
+/** Pixels of margin each side of a site's name, inside its box on screen. */
 export const ROOM_MARGIN = 12;
 
 /** Whether a site `tiles` wide, at `pxPerTile`, carries a name `nameW` pixels wide with margin each side. */
@@ -191,8 +194,8 @@ export function townLabel(w: World, t: Town): Label {
 
 /**
  * The Map's labels, best first: placed in this order (`placeLabels`). The towns; your home; the site picked; held
- * sites; free ones where their box has room for the name. Where the gate signs are drawn (`signs`, `signsAt`), they
- * are the sites' names: no site's label.
+ * sites and free ones where their boxes have room for their kind's names. Where the gate signs are drawn (`signs`,
+ * `signsAt`), they are the sites' names: no site's label.
  */
 export function labelsOf(w: World, claims: Claims, picked: Picked, scale: number, signs: boolean): Label[] {
   const home = claims.mine === null ? undefined : siteOf(w, claims.mine);
@@ -205,12 +208,12 @@ export function labelsOf(w: World, claims: Claims, picked: Picked, scale: number
   if (scale < PLATES_FROM) return out;
   const held = { has: (site: number): boolean => claimOn(claims, site) !== undefined };
   const others = w.sites.filter((s) => s !== home && s !== pick);
-  out.push(...others.filter((s) => held.has(s.id)).map(named));
-  out.push(
-    ...others
-      .filter((s) => !held.has(s.id))
-      .map((s): Label => ({ text: plateOf(s, claims), x: s.x + s.w / 2, y: s.y + s.h / 2, room: s.w })),
-  );
+  const roomy = (s: Site): Label => {
+    const among = held.has(s.id) ? "held" : "free";
+    return { text: plateOf(s, claims), x: s.x + s.w / 2, y: s.y + s.h / 2, room: { tiles: s.w, among } };
+  };
+  out.push(...others.filter((s) => held.has(s.id)).map(roomy));
+  out.push(...others.filter((s) => !held.has(s.id)).map(roomy));
   return out;
 }
 
@@ -253,7 +256,7 @@ export const LABEL_GAP = 4;
  * The Map's labels placed on a screen `w` by `h`, in `labels`' order. A label stands only where its foot is on the
  * screen, and whole: its board slides inward along its post's top, and down the post where the screen's top would
  * cut it. One that would come within `LABEL_GAP` of a label placed before it, or of what `clear` keeps clear, tries
- * its `otherwise` spots and is dropped where none is free; a free site's name needs room (`hasRoom`).
+ * its `otherwise` spots and is dropped where none is free. A site's name needs room for the widest of its kind here.
  */
 export function placeLabels(
   labels: readonly Label[],
@@ -267,10 +270,12 @@ export function placeLabels(
     b[0] + b[2] + LABEL_GAP <= a[0] ||
     a[1] + a[3] + LABEL_GAP <= b[1] ||
     b[1] + b[3] + LABEL_GAP <= a[1];
+  const widest = { held: 0, free: 0 };
+  for (const l of labels) if (l.room) widest[l.room.among] = Math.max(widest[l.room.among], sizeOf(l.text).w);
   const out: Placed[] = [];
   for (const l of labels) {
     const z = sizeOf(l.text);
-    if (l.room !== undefined && !hasRoom(z.w, l.room, screen.pxPerTile)) continue;
+    if (l.room && !hasRoom(widest[l.room.among], l.room.tiles, screen.pxPerTile)) continue;
     for (const spot of [{ x: l.x, y: l.y, way: "up" as const }, ...(l.otherwise ?? [])]) {
       const foot = toScreen(spot.x, spot.y);
       if (foot.x < 0 || foot.y < 0 || foot.x >= screen.w || foot.y >= screen.h) continue;
