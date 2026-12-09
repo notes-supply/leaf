@@ -5,7 +5,8 @@
  *
  * Each ref is checked out in a worktree of its own (`git worktree add --detach`), installed, its pages
  * built with its own world data, and played on a play server of its own (`apps/api/test/play.ts --world
- * 14`, Tester with a mid yard placed on a home site of the capital, as the claim route places it), one ref after the other. The kit's drive
+ * 14`, Tester with a mid yard placed on a home site of the capital as the claim route places it, and each
+ * neighbour's on theirs), one ref after the other. The kit's drive
  * (`packages/kit/tools/drive.ts`, this checkout's) looks at each view through the page's own hook
  * (`worksCountryAt`) and the wheel, and takes a picture. Worktrees, builds and servers go when it ends,
  * however it ends; the pictures stay in `out-dir` (under `TMPDIR`, or `~/.cache`, unless given):
