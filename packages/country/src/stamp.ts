@@ -52,13 +52,14 @@ function summed(inside: Uint8Array, w: number, h: number): Int32Array {
  * Where a yard that holds anything of these plots (`reachedPlots`: owns, has cleared, is clearing, or has smog on)
  * stands on a site, or null where the site does not hold it: those plots and the yard plot, each whole with its
  * clearance, never turned (12-09: no other guild plot is kept, even in a ring the yard has reached); of the places
- * that hold them, the one whose depot is nearest the gate, then the furthest north and west.
+ * that hold them, within the box the world gives its yard if any does, the one whose depot is nearest the gate, then
+ * the furthest north and west.
  */
 export function stampOn(
-  site: Pick<SiteGround, "w" | "h" | "inside" | "gate">,
+  site: Pick<SiteGround, "w" | "h" | "inside" | "gate" | "yard">,
   reached: readonly string[],
 ): Stamp | null {
-  const { w, h, inside, gate } = site;
+  const { w, h, inside, gate, yard } = site;
   const ring = ringReached(reached);
   const sum = summed(inside, w, h);
   /** Whether a box with its clearance lies wholly inside the outline. */
@@ -77,12 +78,21 @@ export function stampOn(
     Math.max(...boxes.map(([, dy, , bh]) => dy + bh)),
   ];
   const [dx, dy] = [LAND.depot[0] - LAND.origin[0], LAND.depot[1] - LAND.origin[1]];
-  let best: { stamp: Stamp; far: number } | null = null;
+  /** Whether the kept plots, with their clearance, lie inside the yard's box. */
+  const inYard = (ox: number, oy: number): boolean =>
+    yard !== undefined &&
+    ox + minX - CLEAR >= yard[0] &&
+    oy + minY - CLEAR >= yard[1] &&
+    ox + maxX + CLEAR <= yard[0] + yard[2] &&
+    oy + maxY + CLEAR <= yard[1] + yard[3];
+  let best: { stamp: Stamp; far: number; inYard: boolean } | null = null;
   for (let oy = CLEAR - minY; oy + maxY + CLEAR <= h; oy++)
     for (let ox = CLEAR - minX; ox + maxX + CLEAR <= w; ox++) {
       if (!boxes.every(([bx, by, bw, bh]) => whole(ox + bx, oy + by, bw, bh))) continue;
       const far = (ox + dx - gate[0]) ** 2 + (oy + dy - gate[1]) ** 2;
-      if (best === null || far < best.far) best = { stamp: { x: ox, y: oy, ring, plots: kept }, far };
+      const mine = inYard(ox, oy);
+      if (best === null || (mine && !best.inYard) || (mine === best.inYard && far < best.far))
+        best = { stamp: { x: ox, y: oy, ring, plots: kept }, far, inYard: mine };
     }
   return best?.stamp ?? null;
 }

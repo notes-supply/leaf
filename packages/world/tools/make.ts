@@ -17,7 +17,6 @@ import {
   type Ground,
   GROUNDS,
   HEIGHT_STEP,
-  MIN_RADIUS,
   PACE,
   type Piece,
   pieceLength,
@@ -1040,7 +1039,7 @@ const rise = (r: Rect): number => {
 };
 const overlaps = (a: Rect, b: Rect, m: number): boolean =>
   a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
-const laid: (Omit<Site, "id" | "name" | "faces"> & { readonly far: number })[] = [];
+const laid: (Omit<Site, "id" | "name" | "faces" | "yard"> & { readonly far: number })[] = [];
 const features: Feature[] = [];
 /** A town's square, its houses and its ring street, which sites keep outside. */
 const taken: Rect[] = towns.map(({ square: q }) => {
@@ -1143,6 +1142,8 @@ const STAMPS: readonly XY[] = [
 /** Tiles from a gate to its stamp's box, and from a gate out to where its lane may first turn. */
 const GATE_BACK = 3;
 const GATE_RUN = 20;
+/** The tightest arc a lane is laid with: tighter, a bend near the diagonal cannot be painted one width. */
+const LANE_RADIUS = 22;
 /** From a join out to where a lane may first turn, so it meets the way it joins near square on. */
 const JOIN_RUN = 36;
 /** Each laid site's stamp, the area it grows to, and the way from its gate into its box. */
@@ -1262,6 +1263,17 @@ function laneCells(from: XY, limit: number): number[] | null {
   }
   return null;
 }
+/** The headings of the ways leaving a node. */
+function waysAt(n: number): number[] {
+  const out: number[] = [];
+  for (const w of ways)
+    for (const j of w.joins) {
+      if (j.node !== n) continue;
+      if (j.s > 0.01) out.push(atS(w, Math.max(0, j.s - 0.5)).heading + Math.PI);
+      if (j.s < w.length - 0.01) out.push(atS(w, Math.min(w.length, j.s + 0.5)).heading);
+    }
+  return out;
+}
 /** Seconds from the capital to `s` along way `id`, by its nearest timed join. */
 const timeOn = (id: number, s: number): number => {
   const w = ways[id];
@@ -1291,18 +1303,32 @@ function layLane(st: Stead, town: number): { node: number; t: number } | null {
   if (w === undefined) return null;
   const m = centre(meet);
   const base = netS[meet] ?? 0;
+  const from = centre(path[1] ?? meet);
+  const sideAt = (t: number): number => {
+    const [p, ht] = [pointOf(w, t), atS(w, t).heading];
+    return Math.sign((from[0] - p[0]) * -Math.sin(ht) + (from[1] - p[1]) * Math.cos(ht)) || 1;
+  };
   let s = -1;
-  for (let t = Math.max(0, base - 90), best = Infinity; t <= Math.min(w.length, base + 90); t += 0.5) {
+  let best = Infinity;
+  for (let t = Math.max(0, base - 90); t <= Math.min(w.length, base + 90); t += 0.5) {
     const p = pointOf(w, t);
     const d = Math.hypot(p[0] - m[0], p[1] - m[1]);
-    // A join of its own: one within two tiles would move the lane's start onto that node, off its first straight.
+    // A join of its own away from the others (one within two tiles would move its start off its first straight).
     if (d < best && roomAt(w, t) && !w.joins.some((j) => Math.abs(j.s - t) < 2)) [best, s] = [d, t];
+  }
+  // Or a join already there, exactly, as a crossroads: up to 4 ways a node, each at least 50° from the others.
+  for (const j of w.joins) {
+    const p = pointOf(w, j.s);
+    const d = Math.hypot(p[0] - m[0], p[1] - m[1]);
+    if (d >= best || Math.abs(j.s - base) > 90 || !roomAt(w, j.s)) continue;
+    const ht = atS(w, j.s).heading + (sideAt(j.s) * Math.PI) / 2;
+    const ways2 = waysAt(j.node);
+    if (ways2.length < 4 && ways2.every((a) => Math.abs(wrap(a - ht)) >= (50 * Math.PI) / 180)) [best, s] = [d, j.s];
   }
   if (s < 0) return null;
   const meetAt = pointOf(w, s);
   const h = atS(w, s).heading;
-  const from = centre(path[1] ?? meet);
-  const side = Math.sign((from[0] - meetAt[0]) * -Math.sin(h) + (from[1] - meetAt[1]) * Math.cos(h)) || 1;
+  const side = sideAt(s);
   const lead: XY = [meetAt[0] - Math.sin(h) * side * JOIN_RUN, meetAt[1] + Math.cos(h) * side * JOIN_RUN];
   // Nothing near the lead or the gate's run, so the arcs there have room and the lane meets its way square on.
   const mid = path
@@ -1335,8 +1361,7 @@ function layLane(st: Stead, town: number): { node: number; t: number } | null {
       const half = unit(O, [u[0] + v[0], u[1] + v[1]]);
       pts.splice(1, 0, [lead[0] + half[0] * JOIN_RUN, lead[1] + half[1] * JOIN_RUN]);
     }
-    // Two tiles over the least radius, so an arc cut at a later meetAt still clears it.
-    pieces = fit([meetAt, ...pts, st.gate], [MIN_RADIUS + 2, 48]);
+    pieces = fit([meetAt, ...pts, st.gate], [LANE_RADIUS, 60]);
     // It leaves the way it joins near square on, so the way's paint and the lane's do not run together.
     const first = pieces[0];
     const leaves = first !== undefined && "line" in first ? lineHeading(first.line) : NaN;
@@ -1360,16 +1385,35 @@ const wetIn = (r: Rect): boolean => {
       if ([G("water"), G("shallows"), G("marsh"), G("face"), G("rock")].includes(kindAt(x, y))) return true;
   return false;
 };
-const homesAt = (t: number): number => laid.filter((l) => l.town === t && l.kind === "home").length;
 /** How much nearer its own town's square than another's a site's every tile is (the capital's distance counted less). */
 const APART_BY = 150;
-/** The larger towns, whose farmsteads may hold the larger stamps: the capital and the next two. */
-const BIG_TOWNS = 3;
+/**
+ * The larger stamps' quota, laid first so no chance starves it: twice the private yards that reach each ring (of 45,
+ * 9 reach ring 2's 80 by 60 and 5 ring 3's 112 by 84, counted 2026-12-09), two spare of each, spread over the towns
+ * by their homes. A site holding 112 by 84 holds 80 by 60 too.
+ */
+const QUOTA: readonly number[] = [0, 2 * (9 - 5) + 2, 2 * 5 + 2];
+/** Home sites the country must have: the floor of 140 counts those the land maker takes (it refuses about 1 in 40), and a few over. */
+const HOMES = 150;
+const TOWN_LEAST = 4;
 /** Home sites a town by the water had no room for, taken up by the towns after it (never past the capital's). */
 let short = 0;
-spots.forEach((spot, id) => {
+let capitalHomes = 0;
+/** Every farmstead's box laid so far, in every town. */
+const placed: Rect[] = [];
+const plannedOf = spots.map((sp) => Math.round(between(...sp.plan.homes)) + OUTPOSTS);
+const plannedAll = plannedOf.reduce((n, v) => n + v, 0);
+/** Each town's share of a quota, by its homes, the capital's rounded up. */
+const shareOf = (id: number, q: number): number =>
+  (id === 0 ? Math.ceil : Math.round)((q * (plannedOf[id] ?? 0)) / plannedAll);
+interface Grower {
+  readonly id: number;
+  readonly mine: { st: Stead; node: number; t: number }[];
+  readonly more: (upTo: number) => void;
+}
+const growers: Grower[] = spots.flatMap((spot, id): Grower[] => {
   const town = towns[id];
-  if (town === undefined) return;
+  if (town === undefined) return [];
   const { plan } = spot;
   if (spot.kind === "harbour") {
     const q = quayFor(id);
@@ -1380,13 +1424,14 @@ spots.forEach((spot, id) => {
       cellsIn(q.rect, 4, (c) => (blocked[c] = 1));
     }
   }
-  const planned = Math.round(between(...plan.homes)) + OUTPOSTS;
-  const want = planned + (id === 0 ? 0 : Math.max(0, Math.min(short, homesAt(0) - 1 - plan.homes[1])));
+  const planned = plannedOf[id] ?? 0;
+  const want = planned + (id === 0 ? 0 : Math.max(0, Math.min(short, capitalHomes - 1 - plan.homes[1])));
   const reachOut = plan.radius * REACH;
-  // The farmsteads: a site's own target area, wider out; spaced by their areas, so near the heart and at crossings,
-  // where they are small, they gather into hamlets.
-  // A second, closer pass (small farmsteads, any ground, nearest the capital first) for a town the first left short.
-  const scatter = (many: number, close: boolean): Stead[] => {
+  // The farmsteads: each its stamp and its own target area, wider out; spaced by their areas, so near the heart and
+  // at crossings, where they are small, they gather into hamlets. The closer pass (small farmsteads, any ground,
+  // nearest the capital first) is for a town the first left short, and the country short of its homes.
+  // `tight`: the last pass for a town still short of its least, farmsteads as close as lanes between them allow.
+  const scatter = (many: number, stamp: number, close: boolean, tight = false): Stead[] => {
     const steads: Stead[] = [];
     for (let k = 0; k < 40000 && steads.length < many; k++) {
       const [r, a] = [reachOut * Math.sqrt(random()), random() * 2 * Math.PI];
@@ -1395,39 +1440,31 @@ spots.forEach((spot, id) => {
       const thick = close ? 1 : 0.1 + Math.exp(-r / (0.25 * reachOut)) + 0.9 * Math.exp(-nearX / 140);
       if (random() > thick) continue;
       const out = r / reachOut;
-      const roll = random();
-      const stamp = close
-        ? 0
-        : id < BIG_TOWNS
-          ? roll < 0.3 + 0.4 * out
-            ? 2
-            : roll < 0.55 + 0.3 * out
-              ? 1
-              : 0
-          : roll < 0.15
-            ? 2
-            : roll < 0.35
-              ? 1
-              : 0;
       const [w, h] = STAMPS[stamp] ?? [0, 0];
       const box = { x: Math.round(x - w / 2), y: Math.round(y - h / 2), w, h };
       const spread = close
         ? 1.6 + random()
         : Math.max(1.6, (1.5 + 2.6 * out - (nearX < 220 ? 0.4 : 0)) * Math.exp((random() - 0.5) * 1.2));
-      const area = Math.round(w * h * spread);
+      const area = Math.round(w * h * (stamp > 0 ? Math.min(spread, 2.2) : spread));
       const rho = Math.sqrt(area / Math.PI);
       if (
-        ![box.x, box.x + w].every((bx) => [box.y, box.y + h].every((by) => ownsBy(id, bx, by, APART_BY))) ||
+        ![box.x, box.x + w].every((bx) =>
+          [box.y, box.y + h].every((by) => ownsBy(id, bx, by, tight ? 110 : APART_BY)),
+        ) ||
         badIn({ x: box.x - 6, y: box.y - 6, w: w + 12, h: h + 12 }) ||
         rise(box) > plan.level ||
         wetIn(box) ||
         taken.some((o) => overlaps(box, o, 24)) ||
         wayInRect(box, 10) ||
-        laid.some((l) => overlaps(box, l, 16)) ||
+        placed.some((o) => overlaps(box, o, tight ? 10 : 16)) ||
         steads.some(
           (o) =>
-            overlaps(box, o.box, 16) ||
-            !far2([x, y], [o.box.x + o.box.w / 2, o.box.y + o.box.h / 2], (close ? 0.5 : 0.8) * (rho + o.rho)),
+            overlaps(box, o.box, tight ? 10 : 16) ||
+            !far2(
+              [x, y],
+              [o.box.x + o.box.w / 2, o.box.y + o.box.h / 2],
+              (tight ? 0.35 : close ? 0.5 : 0.8) * (rho + o.rho),
+            ),
         )
       )
         continue;
@@ -1446,21 +1483,45 @@ spots.forEach((spot, id) => {
     return steads.toSorted((p, q) => p.r - q.r);
   };
   const mine: { st: Stead; node: number; t: number }[] = [];
-  const lay = (steads: readonly Stead[], upTo: number): void => {
+  const lay = (steads: readonly Stead[], upTo: number, gap = 16): void => {
     for (const st of steads) cellsIn(st.box, 0, (c) => (pending[c] = 1));
     for (const st of steads) {
       cellsIn(st.box, 0, (c) => (pending[c] = 0));
-      if (mine.length >= upTo || wayInRect(st.box, 6)) continue;
+      if (mine.length >= upTo || wayInRect(st.box, 6) || placed.some((o) => overlaps(st.box, o, gap))) continue;
       const got = layLane(st, id);
       if (got === null) continue;
       mine.push({ st, ...got });
+      placed.push(st.box);
       cellsIn(st.box, 2, (c) => (blocked[c] = 1));
       for (let y = st.box.y - 4; y <= st.box.y + st.box.h + 3; y++)
         for (let x = st.box.x - 4; x <= st.box.x + st.box.w + 3; x++) coreAt[y * N + x] = 1;
     }
   };
-  lay(scatter(want * 4, false), want);
-  if (mine.length < 10 + OUTPOSTS) lay(scatter(want * 4, true), 10 + OUTPOSTS);
+  // The quota's large sites first, the largest first; then the farmsteads.
+  const [q2, q1] = [shareOf(id, QUOTA[2] ?? 0), shareOf(id, QUOTA[1] ?? 0)];
+  lay(scatter(q2 * 8, 2, false), q2);
+  lay(scatter(q1 * 8, 1, false), mine.length + q1);
+  lay(scatter(want * 4, 0, false), want);
+  if (mine.length < 10 + OUTPOSTS) lay(scatter(want * 4, 0, true), 10 + OUTPOSTS);
+  if (mine.length < TOWN_LEAST + OUTPOSTS) lay(scatter(400, 0, true, true), TOWN_LEAST + OUTPOSTS, 10);
+  short = Math.max(0, short + planned - mine.length);
+  if (id === 0) capitalHomes = mine.length - OUTPOSTS;
+  if (mine.length < want)
+    console.warn(`seed ${SEED}: ${spot.name} has room for ${mine.length - OUTPOSTS} of ${want - OUTPOSTS} home sites`);
+  return [{ id, mine, more: (upTo) => lay(scatter(upTo * 3, 0, true), upTo) }];
+});
+// The country short of its homes: closer farmsteads, the capital first and furthest ahead, until it has them.
+const homesNow = (): number => growers.reduce((n, g) => n + g.mine.length - OUTPOSTS, 0);
+for (let round = 0; round < 4 && homesNow() < HOMES; round++)
+  for (const g of growers) {
+    if (homesNow() >= HOMES) break;
+    const cap = g.id === 0 ? Infinity : (growers[0]?.mine.length ?? 0) - 1;
+    g.more(Math.min(cap, g.mine.length + Math.ceil((HOMES - homesNow()) / 2)));
+  }
+for (const { id, mine } of growers) {
+  const spot = spots[id];
+  if (spot === undefined) continue;
+  // Its farthest four homesteads are its outposts.
   const outposts = new Set(
     mine
       .filter((m) => m.st.stamp === 0)
@@ -1468,9 +1529,8 @@ spots.forEach((spot, id) => {
       .slice(0, OUTPOSTS),
   );
   if (outposts.size < OUTPOSTS) console.warn(`seed ${SEED}: ${spot.name} has no room for its outposts`);
-  short = Math.max(0, short + planned - mine.length);
-  if (mine.length < want)
-    console.warn(`seed ${SEED}: ${spot.name} has room for ${mine.length - OUTPOSTS} of ${want - OUTPOSTS} home sites`);
+  if (mine.length - OUTPOSTS < TOWN_LEAST)
+    console.warn(`seed ${SEED}: ${spot.name} has ${mine.length - OUTPOSTS} homes`);
   for (const m of mine) {
     laid.push({
       town: id,
@@ -1484,7 +1544,7 @@ spots.forEach((spot, id) => {
     target.push(m.st.target);
     inward.push([-m.st.out[0], -m.st.out[1]]);
   }
-});
+}
 
 // ---- The ground under what was built: features, sites levelled and cleared, squares, then the ways over all.
 function flatten(r: Rect): void {
@@ -1546,7 +1606,7 @@ const STEPS = [
   [-1, 1, Math.SQRT2],
   [-1, -1, Math.SQRT2],
   // A knight's steps too, so a front grown over even ground is round, not an octagon with ruler-straight sides.
-  ...([
+  ...[
     [1, 2],
     [2, 1],
     [-1, 2],
@@ -1555,7 +1615,7 @@ const STEPS = [
     [2, -1],
     [-1, -2],
     [-2, -1],
-  ].map(([dx = 0, dy = 0]) => [dx, dy, Math.hypot(dx, dy)]) as [number, number, number][]),
+  ].map(([dx = 0, dy = 0]): [number, number, number] => [dx, dy, Math.hypot(dx, dy)]),
 ] as const;
 /**
  * Regions grown at once over tiles from their seeds, cheapest step first, into `into` (region + 1), each until it has
@@ -1679,7 +1739,9 @@ const dry = (t: number): boolean => shut[t] === 0 && !WETS.has((ground[t] ?? 0) 
           laid[i]?.town ?? 0,
           t % N,
           Math.floor(t / N),
-          APART_BY + 40 * noise((t % N) / 60, Math.floor(t / N) / 60, 83) + 30 * noise((t % N) / 6, Math.floor(t / N) / 6, 84),
+          APART_BY +
+            40 * noise((t % N) / 60, Math.floor(t / N) / 60, 83) +
+            30 * noise((t % N) / 6, Math.floor(t / N) / 6, 84),
         )),
     (t, n, i, len) => {
       const [x, y, nx, ny] = [t % N, Math.floor(t / N), n % N, Math.floor(n / N)];
@@ -1691,7 +1753,8 @@ const dry = (t: number): boolean => shut[t] === 0 && !WETS.has((ground[t] ?? 0) 
       const pace = Math.sqrt(4000 / (target[i] ?? 4000));
       const along2 = 0.45 + 0.55 * ((wayDist[n] ?? NEAR_WAY) / NEAR_WAY);
       // Each site its own ground noise, so where two meet the wall between them wanders, not a straight split.
-      const rough = 0.35 + 1.4 * noise(nx / 13, ny / 13, 97 + (i % 13)) ** 2 + 0.9 * noise(nx / 4, ny / 4, 111 + (i % 11));
+      const rough =
+        0.35 + 1.4 * noise(nx / 13, ny / 13, 97 + (i % 13)) ** 2 + 0.9 * noise(nx / 4, ny / 4, 111 + (i % 11));
       // The whole step by the site's own noise too: where the brow cost is shared, two sites' wall still wanders.
       return pace * (along2 * len * rough + change + brow) * (0.6 + 0.8 * noise(nx / 6, ny / 6, 131 + (i % 17)));
     },
@@ -1715,7 +1778,7 @@ function onePiece(): void {
   for (let t = 0; t < N * N; t++) if (kept[t] === 0) owner[t] = 0;
 }
 onePiece();
-// Every outline moved in or out by up to about 3 tiles on a 5-tile noise, so none runs ruler-straight where the
+// Every outline moved in or out by up to about 3 tiles on a fine noise, so none runs ruler-straight where the
 // growth's front happened to; never off a stamp's box or its way in, never onto a way, water or another's box.
 {
   const NEAR = 5;
@@ -1750,12 +1813,11 @@ onePiece();
   const keep = new Set(laid.flatMap((_, i) => seedsOf(i)));
   for (let t = 0; t < N * N; t++) {
     const [x, y] = [t % N, Math.floor(t / N)];
-    const offset =
-      3 * (2 * noise(x / 3, y / 3, 61) - 1) + 2.5 * (2 * noise(x / 8, y / 8, 62) - 1) + 0.8 * (2 * hash(x, y, 63) - 1);
+    const offset = 3 * (2 * noise(x / 3, y / 3, 61) - 1) + 2.5 * (2 * noise(x / 8, y / 8, 62) - 1);
     const o = owner[t] ?? 0;
     // Cut no deeper than 3, inside every box's 4-tile margin.
-    const inside = inner[t] ?? 0;
-    if (o > 0 && inside > 0 && inside <= 3 && inside - 0.5 + offset <= 0 && boxOf[t] !== o && !keep.has(t)) owner[t] = 0;
+    const depth = inner[t] ?? 0;
+    if (o > 0 && depth > 0 && depth <= 3 && depth - 0.5 + offset <= 0 && boxOf[t] !== o && !keep.has(t)) owner[t] = 0;
     else if (o === 0 && (outer[t] ?? 0) > 0 && offset > (outer[t] ?? 0) - 0.5 && dry(t)) {
       const k = by[t] ?? 0;
       if (boxOf[t] === 0 || boxOf[t] === k) owner[t] = k;
@@ -2189,6 +2251,7 @@ const sites: Site[] = laid.map((l, id) => {
     w: box.x1 - box.x0 + 1,
     h: box.y1 - box.y0 + 1,
     gate: l.gate,
+    yard: { x: l.x, y: l.y, w: l.w, h: l.h },
     faces: FACES[`${-(inward[id]?.[0] ?? 0)},${-(inward[id]?.[1] ?? 0)}`] ?? "n",
     node: l.node,
   };

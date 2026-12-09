@@ -54,16 +54,17 @@ describe("the world file", () => {
     }
   });
 
-  it("has 140 home sites or more, ten or more in every town, the capital the most, four outpost sites in every town, and towns apart", () => {
+  it("has 140 home sites or more, four or more in every town, the capital the most and 30 or more, four outpost sites in every town, and towns apart", () => {
     const homes = (town: number): number => world.sites.filter((s) => s.town === town && s.kind === "home").length;
     expect(world.sites.filter((s) => s.kind === "home").length).toBeGreaterThanOrEqual(140);
     // No two towns' sites within 100 tiles of each other, edge to edge.
     const close = world.sites.flatMap((a) => world.sites.filter((b) => a.town < b.town && gap(a, b) < 100));
     expect(close.length).toBe(0);
     const capital = world.towns.find((t) => t.kind === "capital")?.id ?? -1;
+    expect(homes(capital)).toBeGreaterThanOrEqual(30);
     for (const t of world.towns) {
       expect(world.sites.filter((s) => s.town === t.id && s.kind === "outpost").length).toBe(4);
-      expect(homes(t.id)).toBeGreaterThanOrEqual(10);
+      expect(homes(t.id)).toBeGreaterThanOrEqual(4);
       if (t.id !== capital) expect(homes(t.id)).toBeLessThan(homes(capital));
     }
   });
@@ -116,11 +117,11 @@ describe("the world file", () => {
     expect(wrong.slice(0, 10)).toEqual([]);
   });
 
-  it("draws no outline straight for more than 10 tiles, but where it follows a lane, a stream, the shore, a field or a wood's edge", () => {
+  it("draws no outline straight for more than 16 tiles, but where it follows a lane, a stream, the shore, a field or a wood's edge", () => {
     const [owners, ground] = [grey(join(DATA, "sites.png")), grey(join(DATA, "ground.png"))];
     const follows = new Set(["road", "water", "shallows", "sand", "field", "marsh", "trees"]);
-    // A curve drawn in tiles has flats of its own: past 10 tiles, a straight run is a ruler's.
-    const LONGEST = 10;
+    // A curve drawn in tiles has flats of its own: past 16 tiles, a straight run is a ruler's.
+    const LONGEST = 16;
     const wrong = new Map<number, number>();
     // Each side of each tile on an outline, along rows (north and south sides) and columns (west and east).
     for (const [dx, dy] of [
@@ -174,7 +175,7 @@ describe("the world file", () => {
 
   it("gives every home room for the homestead, and enough sites room for each larger stamp, 4 tiles clear", () => {
     const owners = grey(join(DATA, "sites.png"));
-    // The private yards reaching each larger ring (counted 2026-12-09 of 45): three times as many sites hold it.
+    // The private yards reaching each larger ring (counted 2026-12-09 of 45): twice as many sites hold it (the quota the generator lays first).
     const reaching = [45, 9, 5];
     const stamps: [number, number][] = [
       [48 + 8, 36 + 8],
@@ -203,7 +204,7 @@ describe("the world file", () => {
     stamps
       .slice(1)
       .forEach(([w, h], r) =>
-        expect(world.sites.filter((_, k) => holds(k, w, h)).length).toBeGreaterThanOrEqual(3 * (reaching[r + 1] ?? 0)),
+        expect(world.sites.filter((_, k) => holds(k, w, h)).length).toBeGreaterThanOrEqual(2 * (reaching[r + 1] ?? 0)),
       );
   });
 

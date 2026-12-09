@@ -82,6 +82,8 @@ export interface Site extends Rect {
   readonly gate: Point;
   /** The side of the site its gate is on, the way its lane comes in. */
   readonly faces: "n" | "s" | "w" | "e";
+  /** Where its yard stands, by the gate: the box its stamp fits whole with 4 tiles clear, inside its outline. */
+  readonly yard: Rect;
   /** The gate's node. */
   readonly node: number;
 }

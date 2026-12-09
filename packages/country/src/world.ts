@@ -51,7 +51,7 @@ const NEVER_INSIDE = new Set<number>([SEED.water, SEED.shallows, SEED.face, SEED
  */
 export function worldSiteGround(
   world: WorldGround,
-  site: Pick<Site, "id" | "x" | "y" | "w" | "h" | "gate">,
+  site: Pick<Site, "id" | "x" | "y" | "w" | "h" | "gate"> & Partial<Pick<Site, "yard">>,
   place: number,
   drawn?: Uint8Array,
 ): SiteGround {
@@ -78,7 +78,11 @@ export function worldSiteGround(
   const span = Math.max(1, top - low);
   const high = Uint8Array.from(height, (v) => Math.max(0, Math.min(255, Math.round(((v - low) * 255) / span))));
   const gate: [number, number] = [site.gate.x - site.x, site.gate.y - site.y];
-  return { w, h, ground, inside, high, wet, gate, salt: hashU(site.id, 0x517e) };
+  const yard =
+    site.yard === undefined
+      ? undefined
+      : ([site.yard.x - site.x, site.yard.y - site.y, site.yard.w, site.yard.h] as const);
+  return { w, h, ground, inside, high, wet, gate, salt: hashU(site.id, 0x517e), ...(yard ? { yard } : {}) };
 }
 
 /** Each tile's height over a box, between the texels round it (a texel's value at its middle), in 256ths of a step. */
