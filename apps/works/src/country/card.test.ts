@@ -11,10 +11,13 @@ import {
   type Country,
   FIRST_HOME,
   hasRoom,
+  KEEPS,
   type Label,
   type LabelSize,
   labelsOf,
   marksOf,
+  MOVE_HERE,
+  NO_HOME_YET,
   type Placed,
   placeLabels,
   plateOf,
@@ -229,6 +232,37 @@ describe("a yard too large for most home sites", () => {
       );
       expect(card.buttons.filter((b) => "claim" in b.does || "askMove" in b.does)).toEqual([]);
     }
+  });
+});
+
+/** The country for a built yard that stands on no site yet. */
+const homeless = (picked: Country["picked"], need = NEW_YARD): Country => ({
+  ...at(NONE, picked),
+  homeless: true,
+  need,
+});
+
+describe("a built yard that stands on no site yet", () => {
+  test("a free home that fits offers to move it there, whole, or later", () => {
+    const card = cardOf(homeless({ site: freeSite.id })) ?? expect.unreachable("a card");
+    expect(card.lines.slice(0, 2)).toEqual([MOVE_HERE, KEEPS]);
+    expect(card.buttons.map((b) => [b.label, b.does])).toEqual([
+      ["Move my yard here", { claim: freeSite.id }],
+      ["Later", { later: true }],
+    ]);
+  });
+
+  test("a free home too small for it says so and offers no move; a held one offers nothing of it", () => {
+    const small = world.sites.find((s) => s.kind === "home" && !fits(s, LARGE)) ?? expect.unreachable("a small site");
+    const card = cardOf(homeless({ site: small.id }, LARGE)) ?? expect.unreachable("a card");
+    expect(card.lines).toContain(tooSmall(small.yard, LARGE));
+    expect(card.buttons.filter((b) => "claim" in b.does)).toEqual([]);
+    const held = cardOf(homeless({ site: takenSite.id })) ?? expect.unreachable("a card");
+    expect(held.buttons.filter((b) => "claim" in b.does || "later" in b.does)).toEqual([]);
+  });
+
+  test("the status line says it has no home yet, and how to give it one", () => {
+    expect(statusOf(homeless(null)).text).toEndWith(NO_HOME_YET);
   });
 });
 

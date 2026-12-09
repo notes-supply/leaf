@@ -54,6 +54,8 @@ export interface Country {
   readonly now: number;
   /** A new member with no yard yet (`no_yard`): a free home's card offers it as where their yard is made, and nothing else. */
   readonly first?: boolean;
+  /** A built yard that stands on no site yet (with the world open): the site suggested offers to move it there, or later. */
+  readonly homeless?: boolean;
   /** The box the member's yard needs on a site (`yardNeeds`): a free site that does not fit it is not offered. */
   readonly need: Size;
 }
@@ -70,7 +72,8 @@ export type Does =
   | { readonly askMove: number }
   | { readonly askGiveUp: number }
   | { readonly giveUp: number }
-  | { readonly cancel: true };
+  | { readonly cancel: true }
+  | { readonly later: true };
 export interface Button {
   readonly label: string;
   readonly does: Does;
@@ -155,6 +158,7 @@ export function statusOf(c: Country): Status {
     at === null && "ride" in c.trap
       ? `Riding to ${placeAt(c.world, c.trap.ride.to)}: ${secondsText(secondsLeft(c, c.trap.ride))}.`
       : `At ${placeAt(c.world, at ?? -1)}.`;
+  if (c.homeless === true) return { text: `${where} ${NO_HOME_YET}`, goHome: null };
   const home = c.claims.mine === null ? undefined : siteOf(c.world, c.claims.mine);
   if (home === undefined) return { text: `${where} Press a free site to make it your home.`, goHome: null };
   const town = townOf(c.world, home.town)?.name ?? "";
@@ -401,6 +405,17 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
       question: null,
       buttons: goButton(c, site.node, "Go"),
     };
+  // A built yard on no site yet: moved whole to a home that fits it (its own, where a merge left one unplaced), or later.
+  if (c.homeless === true && site.kind === "home" && (claim === undefined || mine))
+    return {
+      ...card,
+      lines: [MOVE_HERE, KEEPS, rideLine(c, site.node)],
+      question: null,
+      buttons: [
+        { label: "Move my yard here", does: { claim: site.id }, tone: "yes" },
+        { label: "Later", does: { later: true }, tone: "no" },
+      ],
+    };
   if (c.first === true && site.kind === "home" && claim === undefined)
     return {
       ...card,
@@ -447,6 +462,13 @@ function townCard(c: Country, town: Town): Card {
     buttons: goButton(c, town.node, "Go to the square"),
   };
 }
+
+/** Said on the card of a home that fits a built yard on no site yet: what moving it there does, and what it keeps. */
+export const MOVE_HERE =
+  "Your yard will stand here, with everything on it. You can move it until you buy your first plot of its land.";
+export const KEEPS = "Your yard keeps its plots, machines and items.";
+/** The status line while a built yard stands on no site. */
+export const NO_HOME_YET = "Your yard has no home yet. Press a site that fits to move it there.";
 
 /** Said on a free home's card to a member with no yard yet: what taking it does. */
 export const FIRST_HOME = "Your yard will stand here. You can move it until you buy your first plot.";

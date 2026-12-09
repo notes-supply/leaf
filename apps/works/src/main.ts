@@ -18,7 +18,7 @@ import { ALL_ITEMS, ITEM_INFO, power } from "@sequoia-leaf/factory";
 import { callLine, openLeaf } from "@sequoia-leaf/kit/call.ts";
 import { el, unit } from "@sequoia-leaf/kit/dom.ts";
 import { onFrameShortfall } from "@sequoia-leaf/kit/frame-report.ts";
-import { keepLeaf, pageCard, serverCard, shutCard, troubleCard } from "@sequoia-leaf/kit/live.ts";
+import { keepLeaf, pageCard, serverCard, shutCard, troubleCard, worldOpen } from "@sequoia-leaf/kit/live.ts";
 import { paced } from "@sequoia-leaf/kit/pace.ts";
 import { askPerson } from "@sequoia-leaf/kit/person.ts";
 import type { Trouble } from "@sequoia-leaf/kit/play.ts";
@@ -48,7 +48,7 @@ import {
   zoomSteps,
 } from "./camera.ts";
 import { askCountry, countryOn } from "./country-behind.ts";
-import { firstHome, openWorldUi, tickCountry } from "./country/wired.ts";
+import { firstHome, homeless, openWorldUi, tickCountry } from "./country/wired.ts";
 import { atTheGate, callers, handOver, onNews, yardFirsts } from "./events.ts";
 import { arrive, onTheWay } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
@@ -300,6 +300,8 @@ async function opened(params: URLSearchParams): Promise<{ id: string; name: stri
     return null;
   }
   if (S.visiting && owner) S.visiting.name = owner.name;
+  // With the world open, your own yard on no land of its own stands on no site: the page opens on the country to move it.
+  homeless.on = worldOpen() && S.visiting === null && S.home.land.id === undefined;
   callLine(scope(), () => "In the Works");
   return me;
 }
@@ -362,7 +364,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   rememberView(params.get("view"));
   const options = { force2d: params.get("painter") === "2d", fallback };
   // Asked again whenever the picture is opened again: the yard's ground, or with the country behind it (`country-behind.ts`) the whole world round it.
-  const country = { on: countryOn(params, firstHome.on) };
+  const country = { on: countryOn(params, firstHome.on || homeless.on) };
   // With the country, plans are painted in its daylight and the scene lays the dusk over both (`plan.ts`).
   if (country.on) paintInDaylight();
   // With the country, one view from your yard out to the whole of it; without, the yard's ground alone, as ever.
@@ -380,7 +382,15 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
       stage.on.p,
       (world) => {
         camera(picture.canvas);
-        return openWorldUi(world, () => camera(picture.canvas));
+        // Put off ("Later"), a built yard on no site is played alone this open, as with no country.
+        return openWorldUi(
+          world,
+          () => camera(picture.canvas),
+          () => {
+            country.on = false;
+            camera(picture.canvas);
+          },
+        );
       },
       (e: unknown) => {
         report("error", `Works country did not open: ${String(e)}`);

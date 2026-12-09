@@ -26,6 +26,8 @@ export interface CountryOut {
   again(): void;
   /** Back to your yard, close in. */
   yard(): void;
+  /** The card put away for now: a built yard on no site played as it is, off the map. */
+  later(): void;
   /** A site's land as a yard made there would stand on it, once made (a moment after it is first asked for); till then, or where it has none, what to say instead. */
   land(site: number): HTMLCanvasElement | string;
 }
@@ -90,7 +92,10 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     else if ("giveUp" in d) void settle(d.giveUp, out.giveUp());
     else if ("askMove" in d) ask({ asking: { move: d.askMove }, refused: null });
     else if ("askGiveUp" in d) ask({ asking: { giveUp: d.askGiveUp }, refused: null });
-    else ask(NOTHING_ASKED);
+    else if ("later" in d) {
+      ask(NOTHING_ASKED);
+      out.later();
+    } else ask(NOTHING_ASKED);
   };
 
   const button = (b: Button): HTMLButtonElement =>
