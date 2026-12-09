@@ -384,6 +384,9 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
         camera(picture.canvas);
       },
     );
+  // Not shown until its first picture: Firefox, showing a canvas, asks the card for its frame and waits for
+  // whatever the card is doing, as the floor's link while the page opens (`YardFloor.open`).
+  picture.canvas.style.visibility = "hidden";
   document.body.prepend(picture.canvas);
   return { art, canvas, ctx };
 }
@@ -594,6 +597,7 @@ async function boot(): Promise<Page | null> {
     // The town opens its door on the yard's first picture.
     if (told || !pictured) return;
     told = true;
+    picture.canvas.style.visibility = "";
     opening.firstFrame = performance.now();
     tell({ town: "ready" });
   }

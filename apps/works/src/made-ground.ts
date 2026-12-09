@@ -296,13 +296,17 @@ export class ShaderGround implements GroundOnCard {
     this.#draw(view, hands);
   }
 
-  /** With the shader ready nothing waits: the card makes the floor's parts in view at once (`lay`). Until then, the stand-in's. */
+  /**
+   * With the shader ready nothing waits: the card makes the floor's parts in view at once (`lay`). Until
+   * then, the stand-in's, where the card can say it is still compiling; where it cannot (Firefox), the
+   * shader is waited for alone: a frame shown, or a picture given to the card, waits for the link.
+   */
   ahead(view: Box, hands: Hands, until: number): boolean {
     let ready = false;
     this.#p.custom((gl) => {
       ready = this.#floor.ready(gl);
     });
-    return ready || this.#made.ahead(view, hands, until);
+    return ready || (this.#floor.parallel && this.#made.ahead(view, hands, until));
   }
 
   /** The `n`th plot cleared, over the floor in view, inside the clearing's disc (`Painter.disc`, set by the scene). */
