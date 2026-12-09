@@ -1040,7 +1040,7 @@ const rise = (r: Rect): number => {
 };
 const overlaps = (a: Rect, b: Rect, m: number): boolean =>
   a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
-const laid: (Omit<Site, "id" | "name"> & { readonly far: number })[] = [];
+const laid: (Omit<Site, "id" | "name" | "faces"> & { readonly far: number })[] = [];
 const features: Feature[] = [];
 /** A town's square, its houses and its ring street, which sites keep outside. */
 const taken: Rect[] = towns.map(({ square: q }) => {
@@ -1211,7 +1211,8 @@ function ownsBy(id: number, x: number, y: number, m: number): boolean {
   if (mine === undefined) return false;
   const by = (s: Spot): number => Math.hypot(s.x - x, s.y - y) / (s.kind === "capital" ? 1.5 : 1);
   return (
-    Math.hypot(mine.x - x, mine.y - y) <= mine.plan.radius * REACH &&
+    // Past the least margin, the reach's edge wanders as the border does.
+    Math.hypot(mine.x - x, mine.y - y) <= mine.plan.radius * REACH - Math.max(0, m - APART_BY) &&
     spots.every((s, i) => i === id || by(mine) + m <= by(s))
   );
 }
@@ -1544,6 +1545,17 @@ const STEPS = [
   [1, -1, Math.SQRT2],
   [-1, 1, Math.SQRT2],
   [-1, -1, Math.SQRT2],
+  // A knight's steps too, so a front grown over even ground is round, not an octagon with ruler-straight sides.
+  ...([
+    [1, 2],
+    [2, 1],
+    [-1, 2],
+    [-2, 1],
+    [1, -2],
+    [2, -1],
+    [-1, -2],
+    [-2, -1],
+  ].map(([dx = 0, dy = 0]) => [dx, dy, Math.hypot(dx, dy)]) as [number, number, number][]),
 ] as const;
 /**
  * Regions grown at once over tiles from their seeds, cheapest step first, into `into` (region + 1), each until it has
@@ -1623,23 +1635,37 @@ const wayDist = new Uint8Array(N * N).fill(NEAR_WAY);
     ring = next;
   }
 }
+/** Each stamp's box, by tile: no other site takes a tile of it. */
+const boxOf = new Uint8Array(N * N);
 const dry = (t: number): boolean => shut[t] === 0 && !WETS.has((ground[t] ?? 0) & 15);
 {
   const inBox = (i: number, x: number, y: number): boolean => {
     const l = laid[i];
     const v = inward[i];
     if (l === undefined || v === undefined) return false;
-    // Its box, and the strip between the box and its gate's line, so the gate is on its outline's side.
-    const [ox, oy] = [v[0] < 0 ? 0 : -v[0] * GATE_BACK, v[1] < 0 ? 0 : -v[1] * GATE_BACK];
-    const [gw, gh] = [Math.abs(v[0]) * GATE_BACK, Math.abs(v[1]) * GATE_BACK];
-    return x >= l.x + ox && x < l.x + l.w + ox + gw && y >= l.y + oy && y < l.y + l.h + oy + gh;
+    // Its way in from the gate.
+    const [gx, gy] = [x - l.gate.x, y - l.gate.y];
+    const ahead = gx * v[0] + gy * v[1];
+    if (ahead >= 0 && ahead <= GATE_BACK + 1 && Math.abs(gx * v[1] - gy * v[0]) <= 2) return true;
+    // Its box and a ragged margin round it, 4 to 11 tiles, so no outline runs along a box's ruler edge.
+    const out = Math.max(l.x - x, 0, x - (l.x + l.w - 1), l.y - y, y - (l.y + l.h - 1));
+    return out <= 4 + 7 * noise(x / 4, y / 4, 31 + (i % 7));
   };
-  /** Whether a tile lies on its site's side of its gate's line: no site grows out past its gate. */
-  const within = (i: number, x: number, y: number): boolean => {
-    const l = laid[i];
-    const v = inward[i];
-    return l !== undefined && v !== undefined && (x + 0.5 - l.gate.x) * v[0] + (y + 0.5 - l.gate.y) * v[1] > 0;
-  };
+  laid.forEach((l, i) => {
+    // Its box and a ragged ring round it, 2 to 5 tiles, kept for it: no neighbour's edge runs along its box.
+    for (let y = l.y - 5; y < l.y + l.h + 5; y++)
+      for (let x = l.x - 5; x < l.x + l.w + 5; x++) {
+        const out = Math.max(l.x - x, 0, x - (l.x + l.w - 1), l.y - y, y - (l.y + l.h - 1));
+        if (out <= 2 + 3 * noise(x / 3, y / 3, 33) && boxOf[y * N + x] === 0) boxOf[y * N + x] = i + 1;
+      }
+    // And its way in from the gate, so no neighbour cuts its box off.
+    const v = inward[i] ?? [0, 0];
+    for (let d = 0; d <= GATE_BACK + 1; d++)
+      for (let k = -2; k <= 2; k++) {
+        const [x, y] = [Math.floor(l.gate.x + v[0] * d - v[1] * k), Math.floor(l.gate.y + v[1] * d + v[0] * k)];
+        if (boxOf[y * N + x] === 0) boxOf[y * N + x] = i + 1;
+      }
+  });
   grow(
     owner,
     laid.flatMap((_, i) => seedsOf(i).map((t) => [t, i] as const)),
@@ -1647,22 +1673,27 @@ const dry = (t: number): boolean => shut[t] === 0 && !WETS.has((ground[t] ?? 0) 
     // Where two towns' land meets, a band between them that wanders, so no border runs ruler-straight.
     (t, i) =>
       dry(t) &&
-      within(i, t % N, Math.floor(t / N)) &&
+      (boxOf[t] === 0 || boxOf[t] === i + 1) &&
       (inBox(i, t % N, Math.floor(t / N)) ||
         ownsBy(
           laid[i]?.town ?? 0,
           t % N,
           Math.floor(t / N),
-          APART_BY + 40 * noise((t % N) / 60, Math.floor(t / N) / 60, 83),
+          APART_BY + 40 * noise((t % N) / 60, Math.floor(t / N) / 60, 83) + 30 * noise((t % N) / 6, Math.floor(t / N) / 6, 84),
         )),
     (t, n, i, len) => {
       const [x, y, nx, ny] = [t % N, Math.floor(t / N), n % N, Math.floor(n / N)];
-      if (inBox(i, nx, ny)) return 0;
+      // Its box and way in first, then its margin, so a small site never runs out before its box is whole.
+      if (boxOf[n] === i + 1) return 0;
+      if (inBox(i, nx, ny)) return 1e-3;
       const change = ((ground[n] ?? 0) & 15) !== ((ground[t] ?? 0) & 15) ? 10 : 0;
       const brow = 600 * Math.abs(sample(height, nx, ny) - sample(height, x, y));
       const pace = Math.sqrt(4000 / (target[i] ?? 4000));
       const along2 = 0.45 + 0.55 * ((wayDist[n] ?? NEAR_WAY) / NEAR_WAY);
-      return pace * (along2 * len * (0.35 + 1.4 * noise(nx / 13, ny / 13, 97) ** 2) + change + brow);
+      // Each site its own ground noise, so where two meet the wall between them wanders, not a straight split.
+      const rough = 0.35 + 1.4 * noise(nx / 13, ny / 13, 97 + (i % 13)) ** 2 + 0.9 * noise(nx / 4, ny / 4, 111 + (i % 11));
+      // The whole step by the site's own noise too: where the brow cost is shared, two sites' wall still wanders.
+      return pace * (along2 * len * rough + change + brow) * (0.6 + 0.8 * noise(nx / 6, ny / 6, 131 + (i % 17)));
     },
   );
 }
@@ -1682,6 +1713,54 @@ function onePiece(): void {
     }
   });
   for (let t = 0; t < N * N; t++) if (kept[t] === 0) owner[t] = 0;
+}
+onePiece();
+// Every outline moved in or out by up to about 3 tiles on a 5-tile noise, so none runs ruler-straight where the
+// growth's front happened to; never off a stamp's box or its way in, never onto a way, water or another's box.
+{
+  const NEAR = 5;
+  const [inner, outer, by] = [new Uint8Array(N * N), new Uint8Array(N * N), new Uint8Array(N * N)];
+  let ring: number[] = [];
+  for (let t = N; t < N * N - N; t++) {
+    const o = owner[t] ?? 0;
+    if (o > 0 && [t - 1, t + 1, t - N, t + N].some((n) => owner[n] !== o)) [inner[t], ring[ring.length]] = [1, t];
+  }
+  for (let d = 2; d <= NEAR && ring.length > 0; d++) {
+    const next: number[] = [];
+    for (const t of ring)
+      for (const n of [t - 1, t + 1, t - N, t + N])
+        if (owner[n] === owner[t] && inner[n] === 0) [inner[n], next[next.length]] = [d, n];
+    ring = next;
+  }
+  ring = [];
+  for (let t = N; t < N * N - N; t++)
+    if (owner[t] === 0)
+      for (const n of [t - 1, t + 1, t - N, t + N])
+        if ((owner[n] ?? 0) > 0) {
+          [outer[t], by[t], ring[ring.length]] = [1, owner[n] ?? 0, t];
+          break;
+        }
+  for (let d = 2; d <= NEAR && ring.length > 0; d++) {
+    const next: number[] = [];
+    for (const t of ring)
+      for (const n of [t - 1, t + 1, t - N, t + N])
+        if (owner[n] === 0 && outer[n] === 0) [outer[n], by[n], next[next.length]] = [d, by[t] ?? 0, n];
+    ring = next;
+  }
+  const keep = new Set(laid.flatMap((_, i) => seedsOf(i)));
+  for (let t = 0; t < N * N; t++) {
+    const [x, y] = [t % N, Math.floor(t / N)];
+    const offset =
+      3 * (2 * noise(x / 3, y / 3, 61) - 1) + 2.5 * (2 * noise(x / 8, y / 8, 62) - 1) + 0.8 * (2 * hash(x, y, 63) - 1);
+    const o = owner[t] ?? 0;
+    // Cut no deeper than 3, inside every box's 4-tile margin.
+    const inside = inner[t] ?? 0;
+    if (o > 0 && inside > 0 && inside <= 3 && inside - 0.5 + offset <= 0 && boxOf[t] !== o && !keep.has(t)) owner[t] = 0;
+    else if (o === 0 && (outer[t] ?? 0) > 0 && offset > (outer[t] ?? 0) - 0.5 && dry(t)) {
+      const k = by[t] ?? 0;
+      if (boxOf[t] === 0 || boxOf[t] === k) owner[t] = k;
+    }
+  }
 }
 onePiece();
 // ---- Between the sites, what nobody claimed near a lane: fields, pasture and copses. Their hedges are the land's own
@@ -2093,6 +2172,8 @@ const WORDS: Record<"water" | "wood" | "rock" | "sand" | "open", readonly [strin
   ],
 };
 const used = new Set(spots.map((t) => t.name));
+/** The side a gate is on, by the way out of the site through it. */
+const FACES: Readonly<Record<string, Site["faces"]>> = { "0,-1": "n", "0,1": "s", "-1,0": "w", "1,0": "e" };
 // What was painted after the outlines (a house's path to its street) is the town's, not a site's.
 for (let t = 0; t < N * N; t++) if ((owner[t] ?? 0) > 0 && kindAt(t % N, Math.floor(t / N)) === G("road")) owner[t] = 0;
 onePiece();
@@ -2108,6 +2189,7 @@ const sites: Site[] = laid.map((l, id) => {
     w: box.x1 - box.x0 + 1,
     h: box.y1 - box.y0 + 1,
     gate: l.gate,
+    faces: FACES[`${-(inward[id]?.[0] ?? 0)},${-(inward[id]?.[1] ?? 0)}`] ?? "n",
     node: l.node,
   };
   const seen = new Map<number, number>();

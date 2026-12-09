@@ -78,8 +78,10 @@ export interface Site extends Rect {
   readonly town: number;
   /** Outpost sites are marked and not offered yet. */
   readonly kind: "home" | "outpost";
-  /** The middle of the edge the gate is on, where the site's spur starts. */
+  /** Where its lane meets its outline. */
   readonly gate: Point;
+  /** The side of the site its gate is on, the way its lane comes in. */
+  readonly faces: "n" | "s" | "w" | "e";
   /** The gate's node. */
   readonly node: number;
 }

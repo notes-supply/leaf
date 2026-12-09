@@ -116,6 +116,44 @@ describe("the world file", () => {
     expect(wrong.slice(0, 10)).toEqual([]);
   });
 
+  it("draws no outline straight for more than 10 tiles, but where it follows a lane, a stream, the shore, a field or a wood's edge", () => {
+    const [owners, ground] = [grey(join(DATA, "sites.png")), grey(join(DATA, "ground.png"))];
+    const follows = new Set(["road", "water", "shallows", "sand", "field", "marsh", "trees"]);
+    // A curve drawn in tiles has flats of its own: past 10 tiles, a straight run is a ruler's.
+    const LONGEST = 10;
+    const wrong = new Map<number, number>();
+    // Each side of each tile on an outline, along rows (north and south sides) and columns (west and east).
+    for (const [dx, dy] of [
+      [0, -1],
+      [0, 1],
+      [-1, 0],
+      [1, 0],
+    ] as const) {
+      for (let a = 0; a < SIZE; a++) {
+        let [run, kept, site] = [0, 0, 0];
+        for (let b = 0; b <= SIZE; b++) {
+          const [x, y] = dy === 0 ? [a, b] : [b, a];
+          const o = b < SIZE ? (owners[y * SIZE + x] ?? 0) : 0;
+          const outside = owners[(y + dy) * SIZE + x + dx] ?? 0;
+          const edge = o > 0 && outside !== o && x + dx >= 0 && y + dy >= 0 && x + dx < SIZE && y + dy < SIZE;
+          if (edge && o === site) run++;
+          if (!edge || o !== site) {
+            if (run > LONGEST && kept * 2 < run) wrong.set(site, Math.max(run, wrong.get(site) ?? 0));
+            [run, kept, site] = [edge ? 1 : 0, 0, edge ? o : 0];
+          }
+          // What it follows: a lane, water, the shore, a field or a wood within 5 tiles out (a lane runs past its verge).
+          if (edge)
+            for (let d = 1; d <= 5; d++)
+              if (follows.has(groundOf(ground[(y + dy * d) * SIZE + x + dx * d] ?? 0).ground)) {
+                kept++;
+                break;
+              }
+        }
+      }
+    }
+    expect([...wrong].map(([o, n]) => `${world.sites[o - 1]?.name}: ${n} tiles straight`).slice(0, 12)).toEqual([]);
+  });
+
   it("puts every site on dry ground, level across it", () => {
     const [owners, ground, height] = ["sites.png", "ground.png", "height.png"].map((f) => grey(join(DATA, f)));
     const wet = new Set(["water", "shallows", "marsh", "face"]);
