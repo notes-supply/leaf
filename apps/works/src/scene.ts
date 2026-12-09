@@ -582,6 +582,7 @@ export function drawYard(art: Art, now: Moment): boolean {
   if (!g.begin(clear)) return true;
   drawnOn.once = true;
   on.check(clear);
+  keptLooksAged(g);
   // One ground's floor kept at a time, the other's let go when the yard changes ground.
   if (drawnOn.ground !== ground) {
     if (drawnOn.ground) letFloorGo(drawnOn.ground);
@@ -1334,8 +1335,26 @@ interface KeptLook {
   /** The parts of its light a pool reaches, from its land's corner; none where it has no lamps. */
   mask: readonly LightLaid[];
   made: boolean;
+  /** The frame it was last laid in (`looked.frame`): one not laid for a while is let go, whichever scale held it. */
+  used: number;
 }
 const keptLooks = new Map<Yard, KeptLook>();
+/** Frames drawn, for `KeptLook.used`; and whether the painter's restoring lets every kept look go (its pictures lost). */
+const looked = { frame: 0, heard: new WeakSet<Painter>() };
+/** Frames a kept look waits unlaid before it is let go. */
+const LOOK_KEPT = 600;
+/** A frame: kept looks not laid for `LOOK_KEPT` frames let go (a yard's new revision leaves its old look behind at the 8 step). */
+function keptLooksAged(g: Painter): void {
+  looked.frame++;
+  if (!looked.heard.has(g)) {
+    looked.heard.add(g);
+    g.restored(() => {
+      for (const y of keptLooks.keys()) letKeptLookGo(y);
+    });
+  }
+  if (looked.frame % 60 !== 0) return;
+  for (const [y, look] of keptLooks) if (looked.frame - look.used > LOOK_KEPT) letKeptLookGo(y);
+}
 function letKeptLookGo(y: Yard): void {
   keptLooks.get(y)?.mask[0]?.layer.release();
   keptLooks.delete(y);
@@ -1344,13 +1363,14 @@ function keptLookOf(d: StillDrawn): KeptLook {
   const had = keptLooks.get(d.yard);
   if (had?.tag === d.tag) return had;
   if (had) letKeptLookGo(d.yard);
-  const look: KeptLook = { tag: d.tag, smokes: [], mask: [], made: false };
+  const look: KeptLook = { tag: d.tag, smokes: [], mask: [], made: false, used: looked.frame };
   keptLooks.set(d.yard, look);
   return look;
 }
 /** A still's light, made once: its whole land's lamps at the moment it was taken, on a picture of their own. */
 function maskOf(f: Frame, d: StillDrawn): readonly LightLaid[] {
   const look = keptLookOf(d);
+  look.used = looked.frame;
   if (look.made || d.art === null) return look.mask;
   look.made = true;
   const { land } = d.yard;

@@ -37,6 +37,8 @@ interface Stop {
 interface Folk {
   readonly town: Town;
   readonly houses: readonly Stand[];
+  /** What stands in the town with a picture a townsfolk can be behind. */
+  readonly stands: readonly Stand[];
   /** Each townsfolk's stops: those near their home's door. */
   readonly stops: readonly (readonly Stop[])[];
 }
@@ -90,11 +92,17 @@ function folkOf(world: World): readonly Folk[] {
       // Too few stops near home: its door and the nearest two, never the far side of the town.
       return mine.length > 1 ? mine : [door, ...all.toSorted((a, b) => away(a) - away(b)).slice(0, 2)];
     });
-    return { town, houses, stops };
+    return { town, houses, stands, stops };
   });
   made.set(world, out);
   return out;
 }
+
+/** How high a stand's picture rises over its foot, in tiles, at most: a townsfolk within it, behind its foot, is hidden by it. */
+const TALL = 3;
+/** Whether a townsfolk at `p` (tiles) is behind one of `stands`: within its picture and north of its foot, so hidden by it. */
+const behind = (stands: readonly Stand[], p: Stop): boolean =>
+  stands.some((s) => p.x > s.x - 0.5 && p.x < s.x + s.w + 0.5 && p.y < s.y + s.h && p.y > s.y + s.h - TALL);
 
 /** Where the `k`th townsfolk of `f` is at `t` (seconds), in tiles, the way they face, and their pose. */
 function folkAt(f: Folk, k: number, t: number): { x: number; y: number; step: number | null } | null {
@@ -138,7 +146,7 @@ export function townLife(
       const at = folkAt(f, k, still ? 0 : t);
       if (at === null) continue;
       const p = onPage(at.x, at.y);
-      if (!inView(p)) continue;
+      if (!inView(p) || behind(f.stands, at)) continue;
       const hat = Math.floor(hash(f.town.id, k, 6) * look.gnome.length);
       const s = at.step === null ? look.gnome[hat]?.[0] : look.waddle[hat]?.[0]?.[at.step];
       if (!s) continue;
