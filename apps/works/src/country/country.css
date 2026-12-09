@@ -103,14 +103,18 @@ body.on-map #power * {
   border: 3px solid var(--k-gold);
   background: linear-gradient(rgb(255 194 71 / 25%), rgb(255 194 71 / 25%)), var(--grass);
 }
+/* A drop pointing right, its round back behind, as the map draws a riding trap far out (stretched, its point as sharp as the map's); others' cream. */
 .c-mark.trap {
-  background: none;
-  width: 0;
-  height: 0;
-  margin-right: calc(var(--u) * 3);
-  border-block: calc(var(--u) * 3.5) solid transparent;
-  border-left: calc(var(--u) * 7) solid #f5ba5e;
-  filter: drop-shadow(0 0 1px #1a0f1f);
+  width: calc(var(--u) * 5.5);
+  height: calc(var(--u) * 5.5);
+  margin-inline: calc(var(--u) * 2.25);
+  background: #f5ba5e;
+  border: 1px solid #1a0f1f;
+  border-radius: 50% 0 50% 50%;
+  transform: scaleX(1.3) rotate(45deg);
+}
+.c-mark.trap.other {
+  background: #fff0cc;
 }
 .c-head {
   display: flex;

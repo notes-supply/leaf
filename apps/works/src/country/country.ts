@@ -59,6 +59,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     keyLine("held", "Held"),
     keyLine("home", "Your home"),
     keyLine("trap", "Your trap"),
+    keyLine("trap other", "Others' traps"),
   );
   root.append(line, dock, key);
   const state: { shown: Shown | null; asked: Asked; busy: boolean } = {

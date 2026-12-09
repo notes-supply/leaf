@@ -18,6 +18,7 @@ import {
   PresenceBodyErrorsLive,
   RequestBodyErrorsLive,
   RerollBodyErrorsLive,
+  RideBodyErrorsLive,
   SessionLive,
   UnexpectedLive,
 } from "./routes/middleware.ts";
@@ -67,6 +68,7 @@ export const ApiRoutes = HttpApiBuilder.layer(LeafApi, { openapiPath: "/openapi.
     RequestBodyErrorsLive,
     GrantBodyErrorsLive,
     ClaimBodyErrorsLive,
+    RideBodyErrorsLive,
     BackendLive,
     PurchaseBodyErrorsLive,
     UnexpectedLive,

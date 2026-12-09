@@ -78,6 +78,9 @@ import {
   Requests,
   RerollBody,
   Rerolled,
+  RideBody,
+  RideKept,
+  RidesShown,
   Standings,
   Tally,
   WorldShown,
@@ -158,6 +161,10 @@ export class SittingBodyErrors extends HttpApiMiddleware.Service<SittingBodyErro
 
 /** Answers a claim whose body is not `{ "site" }` with `invalid_site`. */
 export class ClaimBodyErrors extends HttpApiMiddleware.Service<ClaimBodyErrors>()("leaf/api/ClaimBodyErrors", {
+  error: Invalid,
+}) {}
+
+export class RideBodyErrors extends HttpApiMiddleware.Service<RideBodyErrors>()("leaf/api/RideBodyErrors", {
   error: Invalid,
 }) {}
 
@@ -462,6 +469,12 @@ export class GameWorldApi extends HttpApiGroup.make("gameWorld")
       success: [WorldYard, YardUnchanged],
       error: [WorldMissing, StateUnreadable, SlowDown],
     }),
+    HttpApiEndpoint.put("ride", "/world/ride", {
+      payload: RideBody,
+      success: RideKept,
+      error: [Invalid, WorldMissing, SlowDown],
+    }).middleware(RideBodyErrors),
+    HttpApiEndpoint.get("rides", "/world/rides", { success: RidesShown, error: WorldMissing }),
   )
   .middleware(Player)
   .prefix("/v1/game") {}
