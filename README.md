@@ -85,6 +85,7 @@ README of its own.
   `/v1/game/world/yard/{site}` is the yard on a held site as kept (the rules' still, its `rev` as
   the `ETag`): one row read, never caught up and never written, unlike a visit, which catches the
   yard up and writes it back.
+- A home's land is kept as a record in `works_lands`, named by its SHA-256; no record is ever deleted, even one no yard stands on any more.
 
 ## License
 

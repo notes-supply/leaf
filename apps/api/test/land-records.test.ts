@@ -8,10 +8,12 @@ import { SEED, type SiteGround } from "@sequoia-leaf/country/ground";
 import * as F from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
+import { Effect } from "effect";
 
 import { GAMES } from "../src/play/games.ts";
+import { restandAll } from "../src/play/restand.ts";
 import { Play } from "../src/play/service.ts";
-import { fakeBackend, type LogLine, sessionOf, testLeaf } from "./support.ts";
+import { fakeBackend, type Fakes, type LogLine, sessionOf, testLeaf } from "./support.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
 const bob = playerId("10000000-0000-0000-0000-000000000002");
@@ -53,15 +55,15 @@ function onItsLand(salt: number) {
   return { text: F.FACTORY.encode(placed.yard), body, id };
 }
 
-function leafWith(withRecord: boolean) {
+function leafWith(withRecord: boolean, salt = withRecord ? 1 : 2, fakes: Fakes = {}) {
   const clock = { now: T0 };
   const { fetcher } = fakeBackend({ "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")) });
   const logged: LogLine[] = [];
-  const leaf = testLeaf(clock, fetcher, { worldOpen: true }, { logged });
+  const leaf = testLeaf(clock, fetcher, { worldOpen: true }, { ...fakes, logged });
   const app = leaf.app();
   leaves.push(leaf, app);
   // A land of its own each: a record once read is kept for good, as no record ever changes.
-  const { text, body, id } = onItsLand(withRecord ? 1 : 2);
+  const { text, body, id } = onItsLand(salt);
   const kept = Promise.all([
     leaf.query(
       (sql) =>
@@ -77,6 +79,7 @@ function leafWith(withRecord: boolean) {
     logged,
     kept,
     text,
+    body,
     id,
     open: () => leaf.run(Play.use((play) => play.open(as(alice), GAMES.works))),
     send: () => leaf.run(Play.use((play) => play.send(as(alice), GAMES.works, []))),
@@ -114,5 +117,39 @@ describe("a Works yard on a land of its own", () => {
     expect((await on.open()).status).toBe("unreadable");
     expect(await on.stored()).toEqual({ rev: 1, state: on.text });
     expect(JSON.stringify(on.logged)).toContain(`names the land record ${on.id}`);
+  });
+
+  it("is read with its record however many other records are read while Leaf fetches it: a miss never writes", async () => {
+    // Armed, each fetch of records lets go of every one Leaf keeps read, as 65 reads of other lands meanwhile would.
+    const evicting = { armed: false, reads: 0 };
+    const play: Fakes["play"] = (real) => ({
+      ...real,
+      lands: (ids) =>
+        Effect.tap(real.lands(ids), () =>
+          Effect.sync(() => {
+            if (!evicting.armed) return;
+            for (let i = 0; i < 65; i++) {
+              const other = `${"e".repeat(60)}${i.toString(16).padStart(4, "0")}`;
+              if (GAMES.works.read(on.text.replaceAll(on.id, other), null, new Map([[other, on.body]])) !== null)
+                evicting.reads++;
+            }
+          }),
+        ),
+    });
+    const on = leafWith(true, 3, { play });
+    await on.kept;
+    // A standing that is wrong, for the restand to put right; the record read once and kept, then let go of meanwhile.
+    await on.leaf.query(
+      (sql) =>
+        sql`INSERT INTO standings (player_id, game, score, also, guest, updated_at) VALUES (${alice}, 'works', -1, '[]', 0, ${T0})`,
+    );
+    const score = GAMES.works.read(on.text, null, new Map([[on.id, on.body]]))?.standing()?.score;
+    evicting.armed = true;
+    expect(await on.leaf.run(restandAll)).toBe("done");
+    const [stands] = await on.leaf.query<{ score: number }>(
+      (sql) => sql`SELECT score FROM standings WHERE player_id = ${alice} AND game = 'works'`,
+    );
+    expect([evicting.reads, typeof score, stands?.score]).toEqual([65, "number", score]);
+    expect(JSON.stringify(on.logged)).not.toContain("does not read");
   });
 });

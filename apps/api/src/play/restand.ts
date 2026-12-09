@@ -10,7 +10,7 @@ export const RESTANDS_A_RUN = 2000;
 const NOT_READ: { readonly held: Held | null; readonly so: string } = { held: null, so: "it stands as it stood" };
 
 const readOf = (played: Played, state: string, bodies: Bodies) => {
-  const missing = played.missing(state).find((id) => !bodies.has(id));
+  const missing = played.needs(state).find((id) => !bodies.has(id));
   return {
     held: played.read(state, null, bodies),
     so:
@@ -26,7 +26,7 @@ export const restandAll = Effect.gen(function* () {
   const unstood = yield* store.unstood(RESTANDS_A_RUN);
   for (const { playerId, game, rev, state } of unstood) {
     const id = gameId(game);
-    const bodies = id === undefined ? new Map<string, string>() : yield* store.lands(GAMES[id].missing(state));
+    const bodies = id === undefined ? new Map<string, string>() : yield* store.lands(GAMES[id].needs(state));
     const { held, so } = id === undefined || rev === 0 ? NOT_READ : readOf(GAMES[id], state, bodies);
     if (id !== undefined && held === null && GAMES[id].newer(state)) continue;
     if (id !== undefined && rev > 0 && held === null) yield* unreadable(game, playerId, rev, so);

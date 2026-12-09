@@ -29,6 +29,9 @@ const Stored = Schema.Struct({
   born: Schema.Int,
   dueAt: Schema.NullOr(Schema.Int),
   postcard: Schema.NullOr(Schema.String),
+  // How many times the state has been set on a land from outside its game's commands (a home taken or moved; a merge
+  // counts one past both yards'), 0 for none (`play_state.placed`, migration 58): what a page names with batches (`on`).
+  placed: Schema.Int,
 });
 export type Stored = typeof Stored.Type;
 
@@ -296,7 +299,7 @@ export class PlayStore extends Context.Service<
         Request: Schema.Struct({ playerId: Schema.String, game: Schema.String }),
         Result: Stored,
         execute: (of) =>
-          sql`SELECT s.rev, s.state, s.updated_at AS updatedAt, s.guest, s.born, s.due_at AS dueAt, ${kept(of)}`,
+          sql`SELECT s.rev, s.state, s.updated_at AS updatedAt, s.guest, s.born, s.due_at AS dueAt, s.placed, ${kept(of)}`,
       });
       const storedAt = SqlSchema.findOneOption({
         Request: Schema.Struct({ playerId: Schema.String, game: Schema.String }),

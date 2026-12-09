@@ -122,6 +122,8 @@ export class WorldClaims extends Context.Service<
           if (kind === undefined) return Effect.succeed({ is: "no_such_site" });
           return kind === "home" ? write(player, site, now) : Effect.succeed({ is: "outpost" });
         },
+        // The check and the giving up in one transaction; Leaf runs it in the yard's lane (`Play.inLane`), so no placing
+        // comes between them either.
         giveUp: (player) =>
           Effect.gen(function* () {
             const [yard] = yield* sql<{
@@ -130,7 +132,7 @@ export class WorldClaims extends Context.Service<
             if (yard !== undefined && landsNamed(yard.state).length > 0) return "settled" as const;
             yield* sql`DELETE FROM world_homes WHERE player_id = ${player}`;
             return "given_up" as const;
-          }).pipe(Effect.orDie),
+          }).pipe(sql.withTransaction, Effect.orDie),
         site: (site) => sites.get(site),
         ground,
         mine: (player) =>
