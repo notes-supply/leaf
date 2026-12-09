@@ -6,11 +6,12 @@
 // them is a project a player may skip), what the goal is made from, a redwood to clear smog from tier 1, and from tier
 // 2, where waterwheels come, as many banks on the yard's side as the guild's plots opening by step 2 have. A site fails
 // a goal unless one way of its own opens no more plots, costs no more Coins, and reaches as many tiles of each thing as
-// near the depot by belt, as much room, and as many banks. Every path a yard comes to its land by: a new yard's, and the
-// stamped land of a yard holding its yard plot alone and of each real yard's reached plots (`--yards`, read, never
-// copied: counts only), those plots held on the guild land too. Goals the guild cannot meet are listed. Also: the yard
-// plot holds the guild yard's things and the first ring its redwoods; every whole ring's natural Coins a tile within 15%
-// of the guild's; sites refused counted, 5% or more fails.
+// near the depot by belt, as much room, and as many banks: on a new yard's land (a built yard keeps the whole guild
+// homestead, so its goals are the guild's). Goals the guild cannot meet are listed. Also: the yard plot holds the guild
+// yard's things and the first ring its redwoods; every ring from the second, on every path a yard comes to its land by
+// (a new yard's, a built yard holding its yard plot alone, and each real yard's reached plots: `--yards`, read, never
+// copied, counts only), its natural plots cost the guild ring's price curve for as many tiles, each rounded up; sites
+// refused counted, 5% or more fails.
 // Exits 1 on any failure.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -233,45 +234,53 @@ function judgedBy(ways: readonly Way[], things: readonly Thing[]): { way: Way; n
   };
 }
 
-/** The guild's Coins a tile of each ring's plots (past its last, its last's). */
-const GUILD_RATE = (ring: number): number => {
-  const ours = F.LAND.plots.filter((p) => p.ring === Math.min(ring, Math.max(...F.LAND.plots.map((q) => q.ring))));
-  return ours.reduce((a, p) => a + p.price, 0) / ours.reduce((a, p) => a + p.tiles, 0);
-};
-
-/** The prices of a new yard's role plots: the guild plots' whose roles they take (`ROLE_IDS`), priced as those. */
-const ROLE_PRICES = new Set(ROLE_IDS.map((id) => F.LAND.plots.find((p) => p.id === id)?.price ?? -1));
-
-/**
- * Each ring's Coins a tile on a land, of its natural plots, against the guild's: the furthest off of them, as a share,
- * for the rings it has whole (its outer ring is cut by the outline, and has only its cheapest plots). The guild plots a
- * land stamps are the guild's own, and a new yard's role plots are priced as the guild plots whose roles they take, so
- * neither is counted.
- */
-function ringsApart(lp: F.LandParts, grown: boolean): { readonly apart: number; readonly ring: number } {
-  const sums = new Map<number, { coins: number; tiles: number }>();
-  const tiles = new Map<number, number>();
-  for (const p of lp.plot) if (p !== F.NONE) tiles.set(p, (tiles.get(p) ?? 0) + 1);
-  const stamped = new Set(F.LAND.plots.map((p) => p.id));
-  lp.plots.forEach((p, k) => {
-    if (p.ring < 1 || stamped.has(p.id) || (grown && p.ring === 1 && ROLE_PRICES.has(p.price))) return;
-    const s = sums.get(p.ring) ?? { coins: 0, tiles: 0 };
-    [s.coins, s.tiles] = [s.coins + p.price, s.tiles + (tiles.get(k) ?? 0)];
-    sums.set(p.ring, s);
-  });
-  const whole = Math.max(...sums.keys()) - 1;
-  let worst = { apart: 0, ring: 0 };
-  for (const [ring, s] of sums) {
-    if (ring > whole || ring > LAST) continue;
-    const apart = Math.abs(s.coins / s.tiles / GUILD_RATE(ring) - 1);
-    if (apart > worst.apart) worst = { apart, ring };
-  }
-  return worst;
-}
 const LAST = Math.max(...F.LAND.plots.map((q) => q.ring));
 
-/** Natural Coins a tile may be off the guild's, in any ring of any land. */
-const RATE_APART = 0.15;
+/** The step a price is rounded up to: its second figure. */
+const priceStep = (v: number): number => 10 ** Math.max(0, Math.floor(Math.log10(Math.max(1, v))) - 1);
+
+/**
+ * Each ring's natural plots against the guild ring's price curve by area: what as many tiles of the guild plots the land
+ * does not lay (stamped, or taken by a role plot), cheapest first, cost, the dearest past them, and past the last ring
+ * the last's dearest. The ring's natural plots must cost that, each rounded up to its price's second figure, and no more.
+ * Gives the rings off it, and the furthest off as a share.
+ */
+function offCurve(lp: F.LandParts, grown: boolean): { readonly off: number; readonly apart: number } {
+  const ids = new Set(lp.plots.map((p) => p.id));
+  const guildIds = new Set(F.LAND.plots.map((p) => p.id));
+  const tiles = new Map<number, number>();
+  for (const p of lp.plot) if (p !== F.NONE) tiles.set(p, (tiles.get(p) ?? 0) + 1);
+  // A new yard's role plots come right after its yard plot, in `ROLE_IDS`' order, each priced as that guild plot.
+  const isRole = (k: number): boolean => grown && k >= 1 && k <= ROLE_IDS.length;
+  const taken = new Set([...ids].filter((id) => guildIds.has(id)));
+  if (grown) for (const id of ROLE_IDS) taken.add(id);
+  const rings = new Map<number, { paid: number; tiles: number; slack: number }>();
+  lp.plots.forEach((p, k) => {
+    // From the second ring on every path; the first too on a new yard's land, whose first ring is natural.
+    if (p.ring < (grown ? 1 : 2) || guildIds.has(p.id) || isRole(k)) return;
+    const r = rings.get(p.ring) ?? { paid: 0, tiles: 0, slack: 0 };
+    [r.paid, r.tiles, r.slack] = [r.paid + p.price, r.tiles + (tiles.get(k) ?? 0), r.slack + priceStep(p.price)];
+    rings.set(p.ring, r);
+  });
+  let [off, apart] = [0, 0];
+  // Each role plot costs its guild plot's price.
+  if (grown)
+    ROLE_IDS.forEach((id, k) => {
+      if (lp.plots[k + 1]?.price !== F.LAND.plots.find((p) => p.id === id)?.price) off++;
+    });
+  for (const [ring, r] of rings) {
+    const all = F.LAND.plots.filter((q) => q.ring === Math.min(ring, LAST)).map((q) => ({ id: q.id, price: q.price }));
+    const left = ring > LAST ? [] : all.filter((q) => !taken.has(q.id)).toSorted((a, b) => a.price - b.price);
+    // Past the line, its own dearest (the ring's dearest where the land lays every guild plot of it).
+    const dearest = Math.max(...(left.length > 0 ? left : all).map((q) => q.price));
+    let exact = 0;
+    for (let t = 0; t < r.tiles; t++) exact += (left[Math.floor(t / 192)]?.price ?? dearest) / 192;
+    const share = r.paid / exact - 1;
+    if (r.paid < exact - 0.5 || r.paid > exact + r.slack) off++;
+    apart = Math.max(apart, Math.abs(share));
+  }
+  return { off, apart };
+}
 
 const guild = readLand(F.LAND);
 /** The guild's banks on the yard's side of the stream, on its plots that open by step 2: a new yard's waterwheels have as many. */
@@ -292,23 +301,25 @@ const PATHS: readonly { readonly name: string; readonly reached: readonly string
   })),
 ];
 // The guild's way each goal is judged by on each path, the plots held held on the guild land too; and what a land must reach as it does.
-const judged = PATHS.map((path) =>
-  GOALS.map((g) =>
-    judgedBy(waysOf(guild, g.things, g.open, GUILD_BANKS, null, heldOn(F.LAND, path.reached)), g.things),
-  ),
+const judged = PATHS.map((path, k) =>
+  k > 0
+    ? []
+    : GOALS.map((g) =>
+        judgedBy(waysOf(guild, g.things, g.open, GUILD_BANKS, null, heldOn(F.LAND, path.reached)), g.things),
+      ),
 );
 const fails = PATHS.map(() => GOALS.map(() => ({ worse: 0, none: 0, most: 0, mostCoins: 0 })));
 const short = { yard: 0, redwoods: 0 };
 const refusals = new Map<string, number>();
-const rates = { lands: 0, notHeld: 0, refused: 0, off: 0, worst: 0, worstRing: 0 };
+const rates = { lands: 0, notHeld: 0, refused: 0, ringsOff: 0, worst: 0 };
 let [n, sites, waterLeast, banksLeast] = [-1, 0, Infinity, Infinity];
 const homes = world.sites.flatMap((s, place) => (s.kind === "home" ? [{ s, place }] : []));
-/** Notes a land's rings' Coins a tile against the guild's. */
+/** Notes a land's rings against the guild's price curve. */
 const rated = (lp: F.LandParts, grown: boolean): void => {
-  const { apart, ring } = ringsApart(lp, grown);
+  const { off, apart } = offCurve(lp, grown);
   rates.lands++;
-  if (apart >= RATE_APART) rates.off++;
-  if (apart > rates.worst) [rates.worst, rates.worstRing] = [apart, ring];
+  rates.ringsOff += off;
+  rates.worst = Math.max(rates.worst, apart);
 };
 /** Judges every goal on a land against the guild's way on its path: one way of its own, no more plots or Coins, reaching as much. */
 const goalsOn = (lp: F.LandParts, k: number, reached: readonly string[]): void => {
@@ -343,8 +354,9 @@ for (const { s, place } of homes) {
       return;
     }
     rated(lp, path.grown);
-    goalsOn(lp, k, path.reached);
+    // A built yard keeps the whole guild homestead: nothing of its first hour changes, so its goals are the guild's.
     if (!path.grown) return;
+    goalsOn(lp, k, path.reached);
     const l = readLand(F.landOf(lp));
     const ring1 = lp.plots.flatMap((p, j) => (p.ring === 1 && p.step <= 2 ? [j] : []));
     banksLeast = Math.min(banksLeast, reachedFrom(l, [l.yard, ...ring1]).banks);
@@ -390,7 +402,7 @@ const failed =
   short.yard +
   short.redwoods +
   (banksLeast < GUILD_BANKS ? 1 : 0) +
-  rates.off +
+  rates.ringsOff +
   (refused * 20 >= sites ? refused : 0);
 console.log(
   JSON.stringify({
@@ -410,7 +422,7 @@ console.log(
     guildBanks: GUILD_BANKS,
     banksLeast,
     ringWaterLeast: waterLeast,
-    // Each whole ring's Coins a tile against the guild's, on every path's land.
+    // Each ring's natural plots against the guild ring's price curve by area (within each price's rounding), every path's land.
     rates: { ...rates, worst: Math.round(rates.worst * 1000) / 10 },
   }),
 );

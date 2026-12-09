@@ -24,8 +24,8 @@ import { must } from "@sequoia-leaf/factory/test/yards.ts";
 import { GROUNDS, HEIGHT_STEP, readWorld } from "@sequoia-leaf/world";
 import { readGrey } from "@sequoia-leaf/world/png";
 
-import { FIRST_BEDS, FIRST_REDWOODS, GROWN_YARD, grownYard, STREAM_STEP, YARD_BEDS } from "./first.ts";
-import { upTwo } from "./rings.ts";
+import { FIRST_BEDS, FIRST_REDWOODS, GROWN_YARD, grownYard, ROLE_IDS, STREAM_STEP, YARD_BEDS } from "./first.ts";
+import { curveCost, lineOf } from "./rings.ts";
 import { type DepositName, homeRule } from "./rule.ts";
 import { holds, landOr, landParts, yardRule } from "./site.ts";
 import { stampOn } from "./stamp.ts";
@@ -69,7 +69,7 @@ const kept = (z: Yard) => Object.entries(JSON.parse(encode(z))).filter(([k]) => 
 const smogOnYard = (z: Yard) => z.smog.level[z.land.plots.find((p) => p.id === YARD_PLOT)?.plot ?? -1];
 
 describe("a site's land made from the world's files", () => {
-  it("on a home site of today's world: the yard keeps exactly the guild plots it holds, and the rest is natural, ringed by the guild land's boxes", () => {
+  it("on a home site of today's world: a built yard keeps the whole homestead and the guild plots it holds, and the rest is natural, from the second ring", () => {
     const at = world.sites.findIndex((s) => s.kind === "home");
     const home = world.sites[at];
     if (home === undefined) throw new Error("no home site");
@@ -83,13 +83,13 @@ describe("a site's land made from the world's files", () => {
         .filter((p) => guild.has(p.id))
         .map((p) => p.id)
         .toSorted(),
-    ).toEqual([YARD_PLOT, ...held].toSorted());
+    ).toEqual([...new Set([YARD_PLOT, ...idsTo(1), ...held])].toSorted());
     expect(parts.plots.length).toBeLessThanOrEqual(homeRule().plots.most);
-    // Natural plots in the homestead's box are of its ring, and none is nearer than the first.
-    expect(Math.min(...parts.plots.filter((p) => !guild.has(p.id)).map((p) => p.ring))).toBe(1);
+    // The homestead is the guild's: natural plots start at the second ring.
+    expect(Math.min(...parts.plots.filter((p) => !guild.has(p.id)).map((p) => p.ring))).toBe(2);
   });
 
-  it("on outlines drawn by hand: an L, a site cut by a stream, and a narrow one that holds the yard plot but not what a larger yard holds", () => {
+  it("on outlines drawn by hand: an L, a site cut by a stream, and a narrow one that holds the yard plot but no homestead", () => {
     const flat = drawn();
     const L = site(100, 100, 200, 160);
     const inL = Uint8Array.from({ length: L.w * L.h }, (_, i) => (i % L.w >= 100 && Math.floor(i / L.w) < 80 ? 0 : 1));
@@ -110,12 +110,12 @@ describe("a site's land made from the world's files", () => {
     const gN = worldSiteGround(flat, N, 0);
     expect(stampOn(gN, [])).not.toBeNull();
     expect(stampOn(gN, idsTo(3))).toBeNull();
-    // A yard that holds its yard plot alone is placed there; a new yard asks the homestead's room, which it has not.
-    onItsOutline(landParts(gN, homeRule([YARD_PLOT])), gN.inside);
-    expect(landOr(gN, homeRule([]))).toEqual({ refused: "This site has no room for a new yard's first land." });
-    // `holds` follows the yard's shape: the guild's 16 by 12 fits, the grown oval's homestead does not.
-    expect(holds(gN, homeRule([YARD_PLOT]))).toBe(true);
+    // Every yard asks the homestead's room, which it has not: a built yard keeps the whole guild homestead, a new one
+    // grows its first land there. Each is refused in words.
+    expect(holds(gN, homeRule([YARD_PLOT]))).toBe(false);
     expect(holds(gN, homeRule([YARD_PLOT], true))).toBe(false);
+    expect(landOr(gN, homeRule([YARD_PLOT]))).toEqual({ refused: "This site has no room for your yard." });
+    expect(landOr(gN, homeRule([]))).toEqual({ refused: "This site has no room for a new yard's first land." });
     expect(stampOn(worldSiteGround(flat, site(100, 100, 20, 200), 0), [])).toBeNull();
   });
 
@@ -141,14 +141,22 @@ describe("a site's land made from the world's files", () => {
       expect(ours.filter((i) => far(i) >= b.near && far(i) <= b.far).length).toBeGreaterThanOrEqual(b.tiles);
     }
     const first = (i: number): boolean => parts.plots[parts.plot[i] ?? NONE]?.ring === 1;
-    // The role plots cost the guild plots whose roles they take; each other first-ring plot what a guild first-ring plot
-    // costs a tile, for its tiles.
-    const ring1 = parts.plots.filter((q) => q.ring === 1);
-    for (const price of [300, 900, 1000]) expect(ring1.map((q) => q.price)).toContain(price);
+    // The role plots cost the guild plots whose roles they take; the other first-ring plots together the guild ring's
+    // price curve for as many tiles, each rounded up.
+    // The role plots come right after the yard plot, in `ROLE_IDS`' order.
+    expect(parts.plots.slice(1, 4).map((q) => q.price)).toEqual(
+      ROLE_IDS.map((id) => LAND.plots.find((q) => q.id === id)?.price ?? -1),
+    );
     const tilesOf = (k: number): number => Array.from(parts.plot).filter((p) => p === k).length;
-    const guildRing = LAND.plots.filter((q) => q.ring === 1).map((q) => q.price);
-    for (const q of ring1.filter((r) => ![300, 900, 1000].includes(r.price)))
-      expect(guildRing.map((price) => upTwo((price * tilesOf(parts.plots.indexOf(q))) / 192))).toContain(q.price);
+    const rest = parts.plots.filter((q, k) => q.ring === 1 && k > 3);
+    const exact = curveCost(
+      lineOf(1, new Set(ROLE_IDS)),
+      0,
+      rest.reduce((a, q) => a + tilesOf(parts.plots.indexOf(q)), 0),
+    );
+    const paid = rest.reduce((a, q) => a + q.price, 0);
+    expect(paid).toBeGreaterThanOrEqual(exact);
+    expect(paid).toBeLessThanOrEqual(exact * 1.1 + 100 * rest.length);
     // Each bed on plots opening by its guild plot's step (sand and clay 2, resin 3, the opener's 1), every tile of it as
     // near the depot as the guild's furthest.
     const stepOf = { opener: 1, stream: 2, resin: 3 } as const;

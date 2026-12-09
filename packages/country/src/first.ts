@@ -203,8 +203,9 @@ export const STREAM_BANKS = ((): number => {
     (i) => (seen[i] ?? -1) >= 0 && LAND.plot[i] === ROLES.stream && (LAND.tree[i] ?? -1) < 0 && besideWater(LAND, i),
   ).length;
 })();
-/** The guild ids of those plots, in that order. */
-export const ROLE_IDS = [ROLES.opener, ROLES.stream, ROLES.resin].map((k) => LAND.plots[k]?.id ?? "");
+/** The roles, in order, and the guild ids of their plots, in the same order. */
+export const ROLE_ORDER = ["opener", "stream", "resin"] as const;
+export const ROLE_IDS = ROLE_ORDER.map((r) => LAND.plots[ROLES[r]]?.id ?? "");
 /**
  * A role plot's tiles: a guild plot's, and room for the two redwoods it may have, so the ground a piece may stand on is
  * the guild plot's; and the least share of a guild plot's it may have. It grows on the outline only, so no seed water is
@@ -212,20 +213,15 @@ export const ROLE_IDS = [ROLES.opener, ROLES.stream, ROLES.resin].map((k) => LAN
  */
 const ROLE_TILES = RISE.tiles + 16;
 const ROLE_LEAST = 0.8;
-
-/** Of some tiles, the one of least score (of two alike, the first); a refusal where there are none. */
-function pick(from: readonly number[], score: (i: number) => number): number {
-  const best = from.toSorted((a, b) => score(a) - score(b) || a - b)[0];
-  if (best === undefined) throw new Refusal("This site has no room for a new yard's first land.");
-  return best;
-}
+/** Starts a role plot tries, at most, before a site is said to have no room for it. */
+const TRIES = 24;
 
 /**
- * A new yard's three role plots (`ROLES`), each `ROLE_TILES` tiles of the outline beside the yard plot, grown from a tile
- * beside it the least cost first: its distance from where it starts, shaken by the site's own noise, dearer across a
- * change of ground (wood, open). The opener starts nearest the gate, the stream's furthest from the opener, resin's
- * furthest from both. Each is one piece and touches the yard plot; `free` is 1 on the tiles still free, and loses theirs.
- */
+ * A new yard's three role plots (`ROLES`), in `ROLE_ORDER`, each `ROLE_TILES` tiles of the outline beside the oval yard
+ * plot (`yard`), grown from a tile beside it the least cost first: its distance from where it starts, shaken by the
+ * site's own noise, dearer across a change of ground (wood, open). The opener starts nearest the gate, each other
+ * furthest from those grown before it; where the yard plot has no room left beside it, beside a role plot grown. Each is
+ * one piece; `free` is 1 on the tiles still free, and loses theirs. */
 export function rolePlotsOn(
   g: Pick<SiteGround, "w" | "h" | "ground" | "gate">,
   yard: Uint8Array,
@@ -240,35 +236,47 @@ export function rolePlotsOn(
     tiles.reduce((a, i) => a + at(i)[0], 0) / Math.max(1, tiles.length),
     tiles.reduce((a, i) => a + at(i)[1], 0) / Math.max(1, tiles.length),
   ];
+  /** The tiles a role plot grown from `seed` would take, `free` left as it is. */
   const grow = (seed: number): number[] => {
     const wood = g.ground[seed] === SEED.trees;
     const cost = (i: number): number =>
       far2(i, at(seed)) * (0.8 + 0.4 * vnoise(at(i)[0] / 5, at(i)[1] / 5, salt)) +
       ((g.ground[i] === SEED.trees) !== wood ? 40 : 0);
-    const taken = [seed];
-    free[seed] = 0;
+    const taken = new Set([seed]);
     const edge = new Set<number>();
     const reach = (i: number): void => {
-      for (const j of besideOf(i, g.w, g.h, near)) if (j >= 0 && free[j] === 1) edge.add(j);
+      for (const j of besideOf(i, g.w, g.h, near)) if (j >= 0 && free[j] === 1 && !taken.has(j)) edge.add(j);
     };
     reach(seed);
-    while (taken.length < ROLE_TILES && edge.size > 0) {
+    while (taken.size < ROLE_TILES && edge.size > 0) {
       const next = [...edge].reduce((b, i) => (cost(i) < cost(b) || (cost(i) === cost(b) && i < b) ? i : b));
       edge.delete(next);
-      if (free[next] !== 1) continue;
-      free[next] = 0;
-      taken.push(next);
+      taken.add(next);
       reach(next);
     }
-    // A role plot no smaller than most of the guild plot it stands for: a site with no room for one is not a new yard's.
-    if (taken.length < RISE.tiles * ROLE_LEAST) throw new Refusal("This site has no room for a new yard's first land.");
-    return taken;
+    return [...taken];
   };
-  const seeds = (): number[] => Array.from(free.keys()).filter((i) => free[i] === 1 && beside(i));
-  const opener = grow(pick(seeds(), (i) => far2(i, g.gate)));
-  const om = middle(opener);
-  const stream = grow(pick(seeds(), (i) => -far2(i, om)));
-  const sm = middle(stream);
-  const resin = grow(pick(seeds(), (i) => -Math.min(far2(i, om), far2(i, sm))));
-  return [opener, stream, resin];
+  // Starts beside the plots laid, else beside a role plot grown already (resin's may lie by the stream's).
+  const grownBy = new Uint8Array(free.length);
+  const besideGrown = (i: number): boolean => besideOf(i, g.w, g.h, near).some((j) => j >= 0 && grownBy[j] === 1);
+  const middles: [number, number][] = [];
+  return ROLE_ORDER.map((role) => {
+    // The opener by the gate; each other the furthest from those grown already (from the gate where none is). Of the
+    // starts in that order, the first that grows a plot no smaller than most of the guild plot it stands for.
+    const from = middles.length > 0 ? middles : [g.gate];
+    // Beside the yard plot first; then beside a role plot grown (resin's may lie by the stream's).
+    const score = (i: number): number =>
+      (beside(i) ? 0 : 1e9) + (role === "opener" ? far2(i, g.gate) : -Math.min(...from.map((m) => far2(i, m))));
+    const starts = Array.from(free.keys())
+      .filter((i) => free[i] === 1 && (beside(i) || besideGrown(i)))
+      .toSorted((a, b) => score(a) - score(b) || a - b);
+    const tiles = starts
+      .slice(0, TRIES)
+      .map(grow)
+      .find((t) => t.length >= RISE.tiles * ROLE_LEAST);
+    if (tiles === undefined) throw new Refusal("This site has no room for your yard's first plots.");
+    for (const i of tiles) [free[i], grownBy[i]] = [0, 1];
+    middles.push(middle(tiles));
+    return tiles;
+  });
 }

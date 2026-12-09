@@ -1,12 +1,11 @@
 /**
  * Rings, prices and clearings of natural plots. A natural plot's ring is one more than the stamp's last, and one more for
- * each plot between it and the stamp. The natural plots of a ring, the nearest the depot first, stand for the guild
- * land's plots of that ring, the cheapest first, the dearest again where the ring has more; a ring past the guild land's
- * last takes its last ring's dearest. Those are for 192 tiles, a guild plot's, and a natural plot's go by its tiles: its
- * price is as many times as many as its tiles are 192, rounded up to two figures, and each good its clearing asks for
- * too, never under the guild plot's own (`pricesOf`). It takes that guild plot's step. No plot's clearing asks for a
- * good made of the salvage or star crystal that lies in it (the scarce things it is bought for): such a plot takes the
- * clearing of the ring's plot nearest in price whose goods are not.
+ * each plot between it and the stamp. A ring's natural plots, the nearest the depot first, take the guild ring's price
+ * curve by area: its guild plots in price order laid end to end as a line of tiles, each natural plot the next stretch
+ * as long as its own tiles, at their Coins a tile, rounded up to two figures (`pricesOf`); past the line, its dearest;
+ * past the guild land's last ring, its last ring's dearest. Each takes the step and clearing of the guild plot its
+ * stretch starts on. No plot's clearing asks for a good made of the salvage or star crystal that lies in it (the scarce
+ * things it is bought for): such a plot takes the clearing of the ring's plot nearest in price whose goods are not.
  */
 import { type Item, item, itemNamed, LAND, MIXES_N, PLOTS, RECIPE, RISE, type Wants } from "@sequoia-leaf/factory";
 
@@ -101,13 +100,37 @@ export function upTwo(v: number): number {
 }
 
 /**
+ * Coins for a stretch of a ring's guild plots laid end to end in price order (`line`), as a line of tiles: from tile
+ * `from`, `tiles` long, each tile at its guild plot's Coins a tile, and past the line's end at its dearest's.
+ */
+export function curveCost(line: readonly { readonly price: number }[], from: number, tiles: number): number {
+  let cost = 0;
+  for (let t = from; t < from + tiles;) {
+    const k = Math.floor(t / RISE.tiles);
+    const own = line[Math.min(k, line.length - 1)];
+    const run = k < line.length ? Math.min(from + tiles, (k + 1) * RISE.tiles) - t : from + tiles - t;
+    cost += ((own?.price ?? 0) * run) / RISE.tiles;
+    t += run;
+  }
+  return cost;
+}
+
+/** The guild plots of a ring a land's natural plots stand for, cheapest first: those it does not lay (`laid`: stamped, or taken by a role); past the guild's last ring, its last's dearest. */
+export function lineOf(ring: number, laid: ReadonlySet<string>): readonly Guild[] {
+  const all = BY_PRICE.get(Math.min(ring, LAST_RING)) ?? [];
+  if (ring > LAST_RING) return all.slice(-1);
+  const left = all.filter((g) => !laid.has(g.id));
+  return left.length > 0 ? left : all.slice(-1);
+}
+
+/**
  * Each natural plot's base price, step and clearing (`ToPrice`, in the plots' order). A ring's natural plots, the nearest
- * the depot first, stand for the ring's guild plots it does not lay (`laid`: stamped, or taken by a role, `as`), the
- * cheapest first, the dearest again where there are more; past the guild's last ring, its last's dearest. Each costs
- * what that guild plot costs a tile, for its tiles, rounded up to two figures: early plots cheap, late ones dear, and a
- * ring about the guild ring's whole price. Its step and clearing are that guild plot's, each good of the clearing as
- * many times as its tiles are 192, and `clearing` times a home's (`SiteRule.clearing`), rounded as a player would call
- * it. A plot that takes a guild plot's role is priced as it.
+ * the depot first, take the ring's guild price curve by area (`lineOf`, `curveCost`): each the next stretch of its
+ * guild plots in price order as long as its own tiles, at their Coins a tile, rounded up to two figures; so early plots
+ * are cheap and late ones dear whatever their sizes, and a ring's natural land costs what as many guild tiles do. Its
+ * step and clearing are those of the guild plot its stretch starts on, each good of the clearing as many times as its
+ * tiles are 192 and `clearing` times a home's (`SiteRule.clearing`). A plot that takes a guild plot's role (`as`) is
+ * priced as it, and that plot is out of the line.
  */
 export function pricesOf(plots: readonly ToPrice[], clearing = 1, laid: ReadonlySet<string> = new Set()): Priced[] {
   const out: Priced[] = [];
@@ -117,18 +140,21 @@ export function pricesOf(plots: readonly ToPrice[], clearing = 1, laid: Readonly
     );
   for (const ring of new Set(plots.map((p) => p.ring))) {
     const all = BY_PRICE.get(Math.min(ring, LAST_RING)) ?? [];
-    const roles = new Set(plots.flatMap((p) => (p.ring === ring && p.as !== undefined ? [p.as] : [])));
-    const left = all.filter((g) => ring > LAST_RING || !(laid.has(g.id) || roles.has(g.id)));
-    const table = left.length > 0 ? left : all;
+    const roles = plots.flatMap((p) => (p.ring === ring && p.as !== undefined ? [p.as] : []));
+    const line = lineOf(ring, new Set([...laid, ...roles]));
     const ours = plots.flatMap((p, n) => (p.ring === ring && p.as === undefined ? [n] : []));
     ours.sort((a, b) => (plots[a]?.far ?? 0) - (plots[b]?.far ?? 0) || a - b);
-    ours.forEach((n, place) => {
-      const at = ring > LAST_RING ? table.length - 1 : Math.min(place, table.length - 1);
-      const [own, plot] = [table[at], plots[n]];
-      if (own === undefined || plot === undefined) throw new Error(`The guild land has no plot of ring ${ring}.`);
-      const price = upTwo((own.price * plot.tiles) / RISE.tiles);
-      out[n] = { price, step: own.step, clearing: times(clearingFor(table, at, plot.holds), plot.tiles) };
-    });
+    let from = 0;
+    for (const n of ours) {
+      const plot = plots[n];
+      if (plot === undefined) continue;
+      const at = Math.min(Math.floor(from / RISE.tiles), line.length - 1);
+      const own = line[at];
+      if (own === undefined) throw new Error(`The guild land has no plot of ring ${ring}.`);
+      const price = upTwo(curveCost(line, from, plot.tiles));
+      out[n] = { price, step: own.step, clearing: times(clearingFor(line, at, plot.holds), plot.tiles) };
+      from += plot.tiles;
+    }
     plots.forEach((plot, n) => {
       const own = all.find((g) => plot.ring === ring && g.id === plot.as);
       if (own !== undefined) out[n] = { price: own.price, step: own.step, clearing: times(own.clearing, RISE.tiles) };
