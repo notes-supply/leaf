@@ -76,12 +76,20 @@ export function easeRider(r: Rider, dt: number): void {
 /** The moment of the rider's ride at `now` on this page's clock, as the ride's own `left` reads it. */
 export const rideMoment = (r: Rider, now: number): number => now - (r.shown - r.ride.left);
 
-const held: { riders: readonly Rider[]; world: World | null; now: number; last: number; screen: number } = {
+const held: {
+  riders: readonly Rider[];
+  world: World | null;
+  now: number;
+  last: number;
+  screen: number;
+  until: number;
+} = {
   riders: [],
   world: null,
   now: 0,
   last: 0,
   screen: 16,
+  until: 0,
 };
 const seen: Seen[] = Array.from({ length: KEPT }, () => ({
   x: 0,
@@ -101,6 +109,7 @@ const riders: Riders = {
     const r = held.riders[i];
     return r === undefined ? null : SKINS.of(r.id, r.name);
   },
+  plain: () => SKINS.plain(),
   order: new Int32Array(KEPT),
   count: 0,
 };
@@ -143,12 +152,16 @@ function nearest(cam: Camera): void {
 
 const drawn = (gl: WebGL2RenderingContext, cam: Camera, w: number, h: number): void => {
   nearest(cam);
-  drawRidersOn(gl, cam, w, h, riders, held.now, held.screen);
+  drawRidersOn(gl, cam, w, h, riders, held.now, held.screen, held.until);
 };
 
-/** Other members' traps, where their rides have them at `now` (seconds, this page's clock), into the painter's frame. */
-export function drawRiders(p: Painter, corner: Pt, now: number): void {
+/**
+ * Other members' traps, where their rides have them at `now` (seconds, this page's clock), into the painter's frame;
+ * their figures made ahead after the drawing till `until` (ms, `performance.now`: the frame's share, `aheadUntil`).
+ */
+export function drawRiders(p: Painter, corner: Pt, now: number, until: number): void {
   if (held.riders.length === 0) return;
+  held.until = until;
   held.last = held.now;
   held.now = now;
   held.screen = (S.view.z / S.view.dpr) * TILE;

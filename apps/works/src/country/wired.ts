@@ -6,6 +6,7 @@ import { el } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { member, worldOpen } from "@sequoia-leaf/kit/live.ts";
 import { ask, isRecord, outside, put } from "@sequoia-leaf/kit/net.ts";
+import { aheadUntil } from "@sequoia-leaf/kit/pace.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
@@ -62,6 +63,8 @@ const on: {
   /** The zoom step while the view follows a ride: a zoom of the member's own lets the trap go. */
   followZoom: number;
   rebound: () => void;
+  /** When this frame began (`performance.now`), for what is made ahead in it (`aheadUntil`). */
+  began: number;
 } = {
   world: null,
   claims: NONE,
@@ -73,6 +76,7 @@ const on: {
   second: -1,
   read: false,
   followZoom: 0,
+  began: 0,
   rebound: () => undefined,
 };
 
@@ -284,6 +288,7 @@ export const countryDragged = (): void => {
 
 /** Each frame: the camera follows a riding trap on the map, the ride's end is kept, and the countdown said each second. */
 export function tickCountry(): void {
+  on.began = performance.now();
   const w = on.world;
   const view: View = mapShown() ? "map" : "yard";
   if (view !== on.view) stepped(view);
@@ -344,7 +349,7 @@ function top(p: Painter, corner: Pt): void {
   const w = on.world;
   if (w === null) return;
   // Other members' traps first, yours over them.
-  drawRiders(p, corner, clock());
+  drawRiders(p, corner, clock(), aheadUntil(on.began));
   const t = "at" in on.trap ? seen(w, go(w, on.trap.at, on.trap.at, 0), 0) : seen(w, on.trap.ride, clock());
   const me = member();
   drawTrap(p, corner, t, clock(), me === null ? null : SKINS.of(me.id, me.name));
