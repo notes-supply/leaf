@@ -204,6 +204,14 @@ export const STREAM_BANKS = ((): number => {
     (i) => (seen[i] ?? -1) >= 0 && LAND.plot[i] === ROLES.stream && (LAND.tree[i] ?? -1) < 0 && besideWater(LAND, i),
   ).length;
 })();
+/**
+ * The guild's Stream Bend's room on the yard's side of its stream: its dry tiles with no redwood a belt reaches from the
+ * yard plot. A new yard's stream's plot has as much on the yard's side.
+ */
+export const STREAM_ROOM = ((): number => {
+  const seen = guildSteps([ROLES.stream]);
+  return Array.from(LAND.plot.keys()).filter((i) => (seen[i] ?? -1) >= 0 && LAND.plot[i] === ROLES.stream).length;
+})();
 /** The roles, in order, and the guild ids of their plots, in the same order. */
 export const ROLE_ORDER = ["opener", "stream", "resin"] as const;
 export const ROLE_IDS = ROLE_ORDER.map((r) => LAND.plots[ROLES[r]]?.id ?? "");
