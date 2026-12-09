@@ -246,10 +246,35 @@ const LINKED = "works.floor-link.v1";
 /** A link slower than this has the device keep the floor on the CPU, for a week: drivers and browsers change. */
 const SLOW_LINK = { ms: 400, forMs: 7 * 24 * 3600 * 1000 } as const;
 
-const keepLink = (ms: number, at: number): boolean => keepText(LINKED, JSON.stringify({ ms: Math.round(ms), at }));
+const keepLink = (ms: number | null, at: number): boolean =>
+  ms !== null && keepText(LINKED, JSON.stringify({ ms: Math.round(ms), at }));
+
+/**
+ * How long the floor's link took, as far as the page can tell: told when it was sent, each look that
+ * found it not done, and the page hidden. A hidden page draws no frames, so nobody looks: its time
+ * would be the minutes the tab lay in the background, and a fast card kept on the CPU for a week.
+ */
+export class LinkTime {
+  #sent = 0;
+  #waited = false;
+  #hidden = false;
+  sent(now: number, hidden: boolean): void {
+    [this.#sent, this.#waited, this.#hidden] = [now, false, hidden];
+  }
+  notYet(): void {
+    this.#waited = true;
+  }
+  hid(): void {
+    this.#hidden = true;
+  }
+  /** What to keep, found done at `now`: the time since it was sent, 0 if the first look found it done (it held nothing up), or nothing if the page was hidden meanwhile. */
+  done(now: number): number | null {
+    return this.#hidden ? null : this.#waited ? now - this.#sent : 0;
+  }
+}
 
 /** Why this device keeps the floor on the CPU (its last link slow, and less than a week ago), or null. */
-function slowLinkHere(now: number): string | null {
+export function slowLinkHere(now: number): string | null {
   let last: unknown = null;
   try {
     last = JSON.parse(keptText(LINKED) ?? "null");
@@ -280,8 +305,7 @@ export class YardFloor {
   #fence: { sync: WebGLSync; at: number } | null = null;
   /** Where the card cannot say it is still compiling: a fence sent after the link, done once it is. */
   #linkedBy: WebGLSync | null = null;
-  /** Whether the page has looked at that fence and found the link not done. */
-  #waited = false;
+  readonly #link = new LinkTime();
   /** Whether this device keeps the floor on the CPU (`slowLinkHere`): its shader is never sent. */
   #never = false;
   #sentAt = 0;
@@ -345,8 +369,8 @@ export class YardFloor {
     if (by && gl.getSyncParameter(by, gl.SYNC_STATUS) === gl.SIGNALED) {
       gl.deleteSync(by);
       this.#linkedBy = null;
-      keepLink(this.#waited ? performance.now() - this.#sentAt : 0, Date.now());
-    } else if (by) this.#waited = true;
+      keepLink(this.#link.done(performance.now()), Date.now());
+    } else if (by) this.#link.notYet();
     const done = this.#compiling?.COMPLETION_STATUS_KHR;
     if (
       this.#linked ||
@@ -356,7 +380,7 @@ export class YardFloor {
       return true;
     if (performance.now() - this.#sentAt < GIVE_UP_MS) return false;
     this.#gaveUp = true;
-    if (this.#linkedBy) keepLink(GIVE_UP_MS, Date.now());
+    if (this.#linkedBy && this.#link.done(performance.now()) !== null) keepLink(GIVE_UP_MS, Date.now());
     report("error", `Works floor not ready ${GIVE_UP_MS / 1000} s after it was sent: the floor stays made on the CPU`);
     return false;
   }
@@ -474,6 +498,16 @@ export class YardFloor {
     this.#gl = null;
   }
 
+  /** The page was hidden: a link found done after it is not timed (`LinkTime`). */
+  hidden(): void {
+    this.#link.hid();
+  }
+
+  /** Whether the floor will never come on this card: kept on the CPU on this device, given up on, or refused by the card. */
+  get never(): boolean {
+    return this.#never || this.#gaveUp || (this.#gl !== null && this.#programs === null);
+  }
+
   /**
    * The program sent to the card to be made, and not waited for: the card compiles it beside the
    * page's own work (on its own threads where the browser offers that), and the first draw waits
@@ -484,7 +518,7 @@ export class YardFloor {
   start(gl: WebGL2RenderingContext, fenced = false): void {
     this.#sentAt = performance.now();
     this.#gaveUp = false;
-    this.#waited = false;
+    this.#link.sent(this.#sentAt, typeof document !== "undefined" && document.hidden);
     this.makings++;
     this.#gl = gl;
     this.#at.clear();
