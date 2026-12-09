@@ -63,6 +63,8 @@ export interface FirstRing {
     readonly tiles: number;
     readonly far: number;
     readonly sidePlots: readonly number[];
+    /** The plots its tiles by the yard may lie on: its own, or for one the guild's way takes with others, those. */
+    readonly nearPlots: readonly number[];
     readonly sided: number;
     readonly sidedSteps: number;
   }[];
@@ -321,12 +323,15 @@ class Laying {
    * reach). Gives how many it laid, and their belt distances summed.
    */
   nearest(plots: readonly number[], d: DepositName, tiles: number, steps: (i: number) => number): [number, number] {
-    const free = plots
-      .flatMap((p) => (this.tiles[p] ?? []).filter((i) => steps(i) >= 0 && this.#freeAt(i)))
+    // What of the thing lies there already counts, where it is among the nearest; only the rest is laid.
+    const own = NUMBER[DEPOSITS.indexOf(d)];
+    const has = (i: number): boolean => this.#on.deposit[i] === own && this.#drift[i] === 0;
+    const near = plots
+      .flatMap((p) => (this.tiles[p] ?? []).filter((i) => steps(i) >= 0 && (has(i) || this.#freeAt(i))))
       .toSorted((a, b) => steps(a) - steps(b) || a - b)
       .slice(0, tiles);
-    for (const i of free) this.put(i, d);
-    return [free.length, free.reduce((a, i) => a + steps(i), 0)];
+    for (const i of near) if (!has(i)) this.put(i, d);
+    return [near.length, near.reduce((a, i) => a + steps(i), 0)];
   }
 
   /** One bed of a thing of `size` tiles in a plot, round its best tile with room all round, apart from its other beds of it: how many tiles. */
@@ -473,9 +478,6 @@ export function layDeposits(
   laying.ground(salt);
   const suit = suiting(g, on.water, salt);
   if (first !== null) {
-    for (const r of first.redwoods)
-      if (laying.moreRedwoods(r.plots, r.least, salt, r.last) < r.least)
-        throw new Refusal(`The first ring has room for fewer than ${r.least} redwoods.`);
     // Each bed's tiles on the yard's side first, then the rest of each anywhere within its reach.
     const near =
       (b: FirstRing["beds"][number]) =>
@@ -490,15 +492,28 @@ export function layDeposits(
       return laid;
     };
     // Each bed's tiles by the yard: the free tiles nearest the depot by belt, no further all told than the guild's.
-    const sided = first.beds.map((b) => {
+    // The tightest first (the fewest belt steps a tile), so a loose bed never takes the tiles a tight one needs.
+    const tight = (k: number): number => {
+      const b = first.beds[k];
+      return b === undefined ? 0 : b.sidedSteps / Math.max(1, b.sided);
+    };
+    const order = first.beds.map((_, k) => k).toSorted((a, c) => tight(a) - tight(c) || a - c);
+    const sided: number[] = [];
+    for (const k of order) {
+      const b = first.beds[k];
+      if (b === undefined) continue;
       const belt = first.steps(b.sidePlots);
-      const [laid, belts] = laying.nearest(b.plots, b.d, b.sided, (i) => belt[i] ?? -1);
+      const [laid, belts] = laying.nearest(b.nearPlots, b.d, b.sided, (i) => belt[i] ?? -1);
       // Too few tiles by the yard, or too far by belt: a belt sum over fewer tiles says nothing.
       if (laid < b.sided)
         throw new Refusal(`The first ring's ${b.d} has room for ${laid} tiles by your yard, not ${b.sided}.`);
       if (belts > b.sidedSteps) throw new Refusal(`The first ring's ${b.d} lies too far from the depot by belt.`);
-      return laid;
-    });
+      sided[k] = laid;
+    }
+    // Then the redwoods, clear of the beds by the yard (a redwood stands apart from what lies round it).
+    for (const r of first.redwoods)
+      if (laying.moreRedwoods(r.plots, r.least, salt, r.last) < r.least)
+        throw new Refusal(`The first ring has room for fewer than ${r.least} redwoods.`);
     first.beds.forEach((b, k) => {
       const laid = (sided[k] ?? 0) + lay(b, k + 7, b.tiles - (sided[k] ?? 0), near(b));
       if (laid < b.tiles) throw new Refusal(`The first ring has room for ${laid} tiles of ${b.d}, not ${b.tiles}.`);

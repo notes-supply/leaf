@@ -388,6 +388,8 @@ const guildRun = inOrder(
 const fails = PATHS.map(() => GOALS.map(() => ({ worse: 0, none: 0, most: 0, mostCoins: 0 })));
 const short = { yard: 0, redwoods: 0 };
 const refusals = new Map<string, number>();
+/** The home sites the land maker accepts for a new yard: the homes there are after refusals. */
+const accepted: number[] = [];
 const rates = { lands: 0, notHeld: 0, refused: 0, ringsOff: 0, worst: 0, risenOff: 0, risenWorst: 0 };
 let [n, sites, waterLeast, banksLeast] = [-1, 0, Infinity, Infinity];
 const homes = world.sites.flatMap((s, place) => (s.kind === "home" ? [{ s, place }] : []));
@@ -470,6 +472,7 @@ for (const { s, place } of homes) {
       else rates.refused++;
       return;
     }
+    if (path.grown) accepted.push(s.id);
     rated(lp, path.grown);
     // A built yard keeps the whole guild homestead: nothing of its first hour changes, so its goals are the guild's.
     if (!path.grown) return;
@@ -524,8 +527,10 @@ console.log(
     goalFails,
     outlines: ground.sites === null ? "boxes: sites.png not written yet" : "sites.png",
     paths: PATHS.length,
-    // Sites not offered to a new yard: under 5% of home sites, or the check fails.
+    // Sites not offered to a new yard: under 5% of home sites, or the check fails. The rest are the homes there are.
     refused,
+    accepted: accepted.length,
+    acceptedSites: accepted,
     refusals: Object.fromEntries(refusals),
     guildCannot: GOALS.filter((_, j) => guildRun[j] === null).map((g) => g.id),
     yardShort: short.yard,
