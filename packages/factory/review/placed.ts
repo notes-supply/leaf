@@ -64,7 +64,12 @@ const fromCorner = (land: F.Land, i: number): string =>
   `${(i % land.w) - land.origin[0]},${Math.floor(i / land.w) - land.origin[1]}`;
 
 /** A yard after its hour, as the placed check compares it: every tile as its offset from the yard plot's corner, the stamp's plots by id. */
-function sameLine(yard: string, y: F.Yard, ids: readonly string[], hour: { ran: number; coins: unknown[] }): Line {
+export function sameLine(
+  yard: string,
+  y: F.Yard,
+  ids: readonly string[],
+  hour: { ran: number; coins: unknown[] },
+): Line {
   const { land } = y;
   const rec: unknown = JSON.parse(F.encode(y));
   if (!isRec(rec)) throw new Error("a yard that is no record");

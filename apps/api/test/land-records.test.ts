@@ -21,6 +21,8 @@ const world = readWorld(
 );
 const home = world.sites.find((s) => s.kind === "home")?.id ?? -1;
 
+const as = (player: PlayerId) => ({ playerId: player, guest: false });
+
 const leaves: { dispose: () => Promise<void> }[] = [];
 afterEach(async () => {
   await Promise.all(leaves.splice(0).map((l) => l.dispose()));
@@ -70,7 +72,6 @@ function leafWith(withRecord: boolean) {
       : Promise.resolve([]),
     leaf.query((sql) => sql`INSERT INTO world_homes (site, player_id, moved_at) VALUES (${home}, ${alice}, ${T0})`),
   ]);
-  const as = (player: PlayerId) => ({ playerId: player, guest: false });
   return {
     leaf,
     logged,

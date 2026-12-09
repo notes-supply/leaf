@@ -37,8 +37,19 @@ const nth = (k: number): Site => capitalHomes[k] ?? expect.unreachable("three ho
 const [homeSite, freeSite, takenSite] = [nth(0), nth(1), nth(2)];
 const outpost = world.sites.find((s) => s.kind === "outpost") ?? expect.unreachable("an outpost");
 
-const NONE: Claims = { claims: [{ site: takenSite.id, player: "bob", name: "Bob" }], mine: null };
-const HOME: Claims = { claims: [...NONE.claims, { site: homeSite.id, player: "me", name: "Me" }], mine: homeSite.id };
+const NONE: Claims = {
+  claims: [{ site: takenSite.id, player: "bob", name: "Bob" }],
+  mine: null,
+  placed: false,
+  settled: false,
+};
+const HOME: Claims = {
+  ...NONE,
+  claims: [...NONE.claims, { site: homeSite.id, player: "me", name: "Me" }],
+  mine: homeSite.id,
+};
+/** At home on its land and grown into it: neither moved nor given up. */
+const SETTLED: Claims = { ...HOME, placed: true, settled: true };
 const at = (claims: Claims, picked: Country["picked"], trap: Country["trap"] = { at: square }): Country => ({
   world,
   claims,
@@ -67,10 +78,18 @@ describe("what the card offers", () => {
     ]);
   });
 
+  test("a yard grown into its own land grown into its own land says so on a free site, in one line, and offers no move; at home, no giving up", () => {
+    const free = at(SETTLED, { site: freeSite.id });
+    expect(cardOf(free)?.lines).toContain(`Your yard has grown into its own land: it stays at ${homeSite.name}.`);
+    expect(labels(free)).not.toContain("Move my home here");
+    expect(labels(at(SETTLED, { site: homeSite.id }))).not.toContain("Give up this home");
+    expect(labels(at({ ...HOME, placed: true }, { site: freeSite.id }))).toContain("Move my home here");
+  });
+
   test("somebody else's home, and an outpost: only Go", () => {
     expect(cardOf(at(NONE, { site: takenSite.id }))?.lines[0]).toBe("Bob's home.");
     expect(labels(at(NONE, { site: takenSite.id }))).toEqual(["Go"]);
-    const nameless = { claims: [{ site: takenSite.id, player: "bob", name: null }], mine: null };
+    const nameless = { ...NONE, claims: [{ site: takenSite.id, player: "bob", name: null }] };
     expect(cardOf(at(nameless, { site: takenSite.id }))?.lines[0]).toBe("A member's home.");
     expect(cardOf(at(NONE, { site: outpost.id }))?.lines[0]).toBe("Outposts come later.");
     expect(labels(at(HOME, { site: outpost.id }))).toEqual(["Go"]);

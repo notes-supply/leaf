@@ -10,7 +10,7 @@ export const RESTANDS_A_RUN = 2000;
 const NOT_READ: { readonly held: Held | null; readonly so: string } = { held: null, so: "it stands as it stood" };
 
 const readOf = (played: Played, state: string, bodies: Bodies) => {
-  const [missing] = played.missing(state).filter((id) => !bodies.has(id));
+  const missing = played.missing(state).find((id) => !bodies.has(id));
   return {
     held: played.read(state, null, bodies),
     so:

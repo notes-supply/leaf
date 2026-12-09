@@ -9,7 +9,7 @@ import {
   MOST_FLUSHED,
   type PlayerId,
 } from "@sequoia-leaf/core";
-import { Cause, Clock, Context, Deferred, Effect, Exit, Fiber, Layer, Option, Schema } from "effect";
+import { Cause, Clock, Context, Data, Deferred, Effect, Exit, Fiber, Layer, Option, Schema } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { SqlClient } from "effect/sql";
 
@@ -23,7 +23,7 @@ import { type Behind, catchingUp, CatchupPace, readingOf } from "./catching.ts";
 import { CatchupWorkers } from "./catchup.ts";
 import { type CoinEntry, coinKey, Coins, payable } from "./coins.ts";
 import { Copies } from "./copies.ts";
-import { type Attempt, ctxOf, type Given, type Played, toRoom, unread } from "./games.ts";
+import { type Attempt, type Bodies, ctxOf, type Given, type Played, toRoom, unread } from "./games.ts";
 import { type Keeping, keptPieces } from "./kept.ts";
 import {
   type Copy,
@@ -39,7 +39,7 @@ import {
 import { PlayPace } from "./pace.ts";
 import { PlayStore, type StoredAt } from "./store.ts";
 import { KeptLive, left, rests } from "./tending.ts";
-import { type Lost, sum, type Taken, writer } from "./write.ts";
+import { type Lost, NOTHING_DONE, sum, type Taken, writer } from "./write.ts";
 
 const ALLOWANCES_KEPT = 1000;
 const DIFFERENCES = { rate: 1 / 60, burst: 1 } as const;
@@ -61,6 +61,18 @@ interface Kept {
   copy: Copy | undefined;
 }
 
+/** A state set on another land (`place`): its text there and that land's record; or why not, said to the player. */
+export type ToPlace =
+  | { readonly text: string; readonly record: { readonly id: string; readonly body: string } }
+  | { readonly refused: string; readonly why: string };
+/** What a placing came to: the state set on its land and written at `rev`, or why not. */
+export type Placed =
+  | { readonly status: "placed"; readonly rev: number }
+  | { readonly status: "refused"; readonly code: string; readonly why: string }
+  | { readonly status: "unreadable" };
+/** The site was another's by the time the placing was written: nothing of it is. */
+class SiteTaken extends Data.TaggedError("SiteTaken") {}
+
 export interface Playing {
   readonly playerId: PlayerId;
   readonly guest: boolean;
@@ -81,6 +93,8 @@ export interface Shown {
   readonly now: number;
   readonly view: unknown;
   readonly purse: Balances;
+  /** The land the state stands on: the first record its text names (a Works yard's home land), or null for the land every state starts on. */
+  readonly on: string | null;
 }
 
 export type Opening = ({ readonly status: "open" } & Shown) | { readonly status: "unreadable" };
@@ -91,13 +105,16 @@ export type Batch =
   | ({ readonly status: "done"; readonly results: readonly Result[] } & Shown)
   | { readonly status: "unreadable" }
   | { readonly status: "invalid"; readonly why: string }
-  | { readonly status: "slow" };
+  | { readonly status: "slow" }
+  | { readonly status: "moved" };
 
 interface Sent {
   readonly id: string;
   readonly command: unknown;
 }
 
+/** The land a state stands on (`Shown.on`). */
+const onOf = (played: Played, text: string): string | null => played.needs(text)[0] ?? null;
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const ofState = (born: number, key: string): string => (born === 0 ? key : `${born}:${key}`);
 
@@ -131,7 +148,12 @@ export class Play extends Context.Service<
   {
     readonly open: (playing: Playing, played: Played, differs?: number) => Effect.Effect<Opening>;
     readonly read: (playing: Playing, played: Played, differs?: number) => Effect.Effect<Opening | Behind>;
-    readonly send: (playing: Playing, played: Played, commands: readonly unknown[]) => Effect.Effect<Batch>;
+    readonly send: (
+      playing: Playing,
+      played: Played,
+      commands: readonly unknown[],
+      on?: string | null,
+    ) => Effect.Effect<Batch>;
     readonly visit: (
       player: PlayerId,
       played: Played,
@@ -139,6 +161,17 @@ export class Play extends Context.Service<
       told?: boolean,
     ) => Effect.Effect<Visiting | Behind>;
     readonly tend: (games: readonly Played[]) => Effect.Effect<Effect.Effect<void>>;
+    /**
+     * Sets the player's state on another land, in its lane: run on to now (made, for a player who has none), set there
+     * by `to`, and written in one transaction with `hold` (false: the site is another's, and nothing is written), the
+     * land's record kept, and the state marked placed at its new `rev`.
+     */
+    readonly place: (
+      playing: Playing,
+      played: Played,
+      to: (text: string, bodies: Bodies) => ToPlace,
+      hold: Effect.Effect<boolean>,
+    ) => Effect.Effect<Placed>;
   }
 >()("leaf/Play") {
   static readonly layer = Layer.effect(
@@ -346,7 +379,7 @@ export class Play extends Context.Service<
           let answered: unknown;
           const view = () => (answered ??= game.answer(ctx(0, room)));
           told?.tell(rev, view);
-          return { now: at, rev, results, view, purse };
+          return { now: at, rev, results, view, purse, on: onOf(played, copy.text) };
         });
 
       const settle = (job: Job) =>
@@ -511,7 +544,14 @@ export class Play extends Context.Service<
             const purse = yield* coins.balances(playing.playerId);
             return (): Opening => {
               const view = got.copy.held.open(ctx(seed)).view(ctx(0));
-              return { status: "open", rev: got.copy.rev ?? 0, now: job.at, view, purse };
+              return {
+                status: "open",
+                rev: got.copy.rev ?? 0,
+                now: job.at,
+                view,
+                purse,
+                on: onOf(played, got.copy.text),
+              };
             };
           }),
         ).pipe(
@@ -529,7 +569,7 @@ export class Play extends Context.Service<
       return Play.of({
         open: opening,
         read: (playing, played, differs) => reading(keyOf(playing.playerId, played), opening(playing, played, differs)),
-        send: (playing, played, commands) =>
+        send: (playing, played, commands, on) =>
           Effect.gen(function* () {
             const sent = sentOf(played, commands);
             if (typeof sent === "string") {
@@ -555,6 +595,8 @@ export class Play extends Context.Service<
                 Effect.gen(function* () {
                   const got = yield* brought(job, playing);
                   if (!got) return (): Batch => ({ status: "unreadable" });
+                  // A batch the page played on another land than the state now stands on (its home moved since): none of it is done.
+                  if (on !== undefined && on !== onOf(played, got.copy.text)) return (): Batch => ({ status: "moved" });
                   const done = yield* batch(job, got.copy, playing, sent, yield* dice);
                   return (): Batch => ({ status: "done", ...done, view: done.view() });
                 }),
@@ -584,12 +626,59 @@ export class Play extends Context.Service<
                     now: job.at,
                     view: visit(ctx(0)),
                     purse,
+                    on: onOf(played, got.copy.text),
                   };
                 };
               }),
             );
             return yield* tells ? reading(keyOf(player, played), visiting) : visiting;
           }),
+        place: (playing, played, to, hold) =>
+          ask("batch", playing.playerId, played, (job) =>
+            Effect.gen(function* () {
+              const got = yield* brought(job, playing);
+              if (!got) return (): Placed => ({ status: "unreadable" });
+              const { copy, given } = got;
+              const { playerId: player, guest } = playing;
+              const ctx = ctxOf(playing, copy.at, 0, 0, given);
+              const standing = coded(job, () => copy.held.open(ctx).text());
+              const bodies = yield* inSqlite(job, store.lands(played.needs(standing)));
+              const placing = coded(job, () => to(standing, bodies));
+              if ("refused" in placing)
+                return (): Placed => ({ status: "refused", code: placing.refused, why: placing.why });
+              const { id, body } = placing.record;
+              const held = coded(job, () => played.read(placing.text, null, new Map([...bodies, [id, body]])));
+              if (held === null)
+                return (): Placed => ({ status: "refused", code: "not_placed", why: "It does not read there" });
+              const game = held.open(ctx);
+              const text = coded(job, () => game.text());
+              const leftAs = left(played, held, game, text, copy.text, given, player, guest, copy.at);
+              // Inside the write's transaction, after its rev is checked: the site held, the land kept, the state marked placed at the rev it is written at.
+              const also = Effect.gen(function* () {
+                if (!(yield* hold)) return yield* new SiteTaken();
+                yield* store.keepLand(id, body, copy.at);
+                yield* sql`UPDATE play_state SET placed = rev + 1 WHERE player_id = ${player} AND game = ${played.id}`.pipe(
+                  Effect.orDie,
+                );
+              });
+              const writing = { player, played, rev: copy.rev, made: copy.text, stood: copy.stood ?? null, guest };
+              const written = yield* inSqlite(
+                job,
+                write({ ...writing, at: copy.at, left: leftAs, done: NOTHING_DONE }, also),
+              ).pipe(Effect.catchTag("SiteTaken", () => Effect.succeed(null)));
+              if (written === null)
+                return (): Placed => ({ status: "refused", code: "taken", why: "Somebody holds that site" });
+              Object.assign(copy, {
+                rev: written.rev,
+                text,
+                held,
+                guest,
+                unsaved: false,
+                stood: leftAs.standing ?? copy.stood,
+              });
+              return (): Placed => ({ status: "placed", rev: written.rev });
+            }),
+          ),
         tend: (games) =>
           Effect.gen(function* () {
             const began = yield* Clock.currentTimeMillis;

@@ -116,7 +116,14 @@ export const WorldClaim = Schema.Struct({
 });
 
 /** Every claim on the world's home sites, by site, and the caller's own site (null for none). */
-export const WorldShown = Schema.Struct({ claims: Schema.Array(WorldClaim), mine: Schema.NullOr(Schema.Int) });
+// `placed`: the caller's yard stands on its site's land, so its home is not given up; `settled`: it holds a plot of
+// that land's own as well, so it does not move.
+export const WorldShown = Schema.Struct({
+  claims: Schema.Array(WorldClaim),
+  mine: Schema.NullOr(Schema.Int),
+  placed: Schema.Boolean,
+  settled: Schema.Boolean,
+});
 
 /**
  * The yard on a held site as it was kept, for any page to draw: the rules' still of the stored state
@@ -294,6 +301,8 @@ export const PlayShown = Schema.Struct({
   purse: Purse,
   // The version of the game's rules Leaf played it by: a page built with others loads again.
   rules: Schema.String,
+  // The land the state stands on (a Works land record's id), or null for the land every yard starts on: a page names it with its batches.
+  on: Schema.NullOr(Schema.String),
 });
 
 export const CatchingUp = HttpApiSchema.WithHeaders(
@@ -309,6 +318,8 @@ export const CatchingUp = HttpApiSchema.WithHeaders(
 export const PlayBody = Schema.Struct({
   player: Schema.String,
   rules: Schema.optional(Schema.String),
+  // The land the page played the batch on (`PlayShown.on`): a batch played on another than the state's is none of it done (`moved`).
+  on: Schema.optional(Schema.NullOr(Schema.String)),
   commands: Schema.Array(Schema.Unknown),
 });
 

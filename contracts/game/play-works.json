@@ -67,7 +67,8 @@
         "coins": 275,
         "leaf": 4163,
         "version": 19
-      }
+      },
+      "on": null
     }
   },
   "POST /v1/game/play/{game}, the Works": {
@@ -104,6 +105,7 @@
         "leaf": 220,
         "version": 17
       },
+      "on": null,
       "results": [
         {
           "id": "w-1",
@@ -189,6 +191,7 @@
         "leaf": 220,
         "version": 17
       },
+      "on": null,
       "results": [
         {
           "id": "w-2",

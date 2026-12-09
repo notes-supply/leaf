@@ -172,7 +172,7 @@ export function played<State, Command, View, Note, Short, Rec>(
     for (const id of records.keys()) if (records.size > RECORDS_KEPT) records.delete(id);
     return out;
   };
-  const decoded = (text: string, bodies: Bodies): State | null => {
+  const stateOf = (text: string, bodies: Bodies): State | null => {
     const recs = recordsOf(text, bodies);
     return recs === null ? null : game.decode(text, recs);
   };
@@ -247,11 +247,11 @@ export function played<State, Command, View, Note, Short, Rec>(
     needs,
     missing: (text) => needs(text).filter((id) => !records.has(id)),
     read: (text, postcard, bodies = NO_BODIES) => {
-      const state = decoded(text, bodies);
+      const state = stateOf(text, bodies);
       return state === null ? null : held(state, postcard);
     },
     still: (text, bodies = NO_BODIES) => {
-      const state = decoded(text, bodies);
+      const state = stateOf(text, bodies);
       return state === null || game.still === undefined ? null : { view: game.still(state) };
     },
     newer: NEWER[game.id],
