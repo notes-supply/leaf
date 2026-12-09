@@ -370,6 +370,10 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   if (!openPicture(scope(), options, camera, cannotDraw, wipe) || !stage.on) return null;
   // The yard's floor sent to the card at once, where it compiles beside the opening (`floorOn`).
   floorOn(stage.on.p);
+  // A hidden page looks at nothing: the floor's link is not timed across it (`LinkTime`).
+  held.on(document, "visibilitychange", () => {
+    if (document.hidden && stage.on) floorOn(stage.on.p).hidden();
+  });
   // The country failing to open leaves the yard as it is without it, and says so.
   if (country.on)
     askCountry(
