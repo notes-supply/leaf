@@ -513,16 +513,17 @@ function thingsOn(land: Land, e: Box, ranks: readonly Trunk[]): Ground["drawThin
   };
 }
 
-/** The ground of a land, to be painted a box at a time: the source of a yard alone. */
-export function makeGround(land: Land): Ground {
+/**
+ * The ground of a land, to be painted a box at a time: the source of a yard alone, the forest round it;
+ * or, `sited`, of a yard on its site with the country drawn round it, its land alone, to its edge, as a
+ * neighbour's is drawn (`kept-yards.ts`).
+ */
+export function makeGround(land: Land, sited = false): Ground {
   const at = floorOf(land);
   const ranks = trunks(land);
-  const bounds: Box = {
-    x: -MARGIN.l,
-    y: -MARGIN.t,
-    w: land.w * TILE + MARGIN.l + MARGIN.r,
-    h: land.h * TILE + MARGIN.t + MARGIN.b,
-  };
+  const bounds: Box = sited
+    ? { x: 0, y: 0, w: land.w * TILE, h: land.h * TILE }
+    : { x: -MARGIN.l, y: -MARGIN.t, w: land.w * TILE + MARGIN.l + MARGIN.r, h: land.h * TILE + MARGIN.t + MARGIN.b };
   const gr: Ground = {
     land,
     bounds,

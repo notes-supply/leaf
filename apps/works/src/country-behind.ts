@@ -20,11 +20,15 @@ import { framing, inWorld, place, signsAt } from "./view/camera.ts";
 import { CountryView } from "./view/country.ts";
 
 const KEY = "works.country.v1";
-const shown: { view: CountryView | null; world: World | null; asked: (() => void) | null } = {
+const shown: { view: CountryView | null; world: World | null; asked: (() => void) | null; on: boolean } = {
   view: null,
   world: null,
   asked: null,
+  on: false,
 };
+/** Kept on this device: whether the member's yard was last on its site, the country round it (`yardSited`). */
+const SITED = "works.sited.v1";
+const sitedHere = { kept: keptText(SITED) === "on" };
 /** The world as the country holds it, once it has come; null till then. */
 export const countryWorld = (): World | null => shown.world;
 
@@ -39,6 +43,8 @@ export const joined: {
   clear: () => readonly DOMRect[];
   /** What a site's signpost says, and whether somebody holds it (its gate is drawn over the yard). */
   sign: (site: Site) => { readonly text: string; readonly held: boolean };
+  /** Whether the member holds a home; null until Leaf's claims are read. */
+  home: () => boolean | null;
 } = {
   behind: () => true,
   over: () => undefined,
@@ -51,19 +57,24 @@ export const joined: {
   ],
   clear: () => [],
   sign: (site) => ({ text: site.name, held: false }),
+  home: () => null,
 };
 
 /** Whether the switch is on: as the address asks (kept, where the device keeps anything), else as kept. */
 export function countryOn(params: URLSearchParams): boolean {
   const asked = params.get("country");
-  if (asked === null) return keptText(KEY) === "on";
-  keepText(KEY, asked === "off" ? "off" : "on");
-  return asked !== "off";
+  if (asked !== null) keepText(KEY, asked === "off" ? "off" : "on");
+  shown.on = asked === null ? keptText(KEY) === "on" : asked !== "off";
+  return shown.on;
 }
 
 /** The country asked for: it opens at the yard's first frame (`drawCountry`), then `opened`, or `failed` with why. */
 export function askCountry(p: Painter, opened: (world: World) => unknown, failed: (e: unknown) => void): void {
-  shown.asked = (): void => void openCountry(p).then(opened, failed);
+  shown.asked = (): void =>
+    void openCountry(p).then(opened, (e: unknown) => {
+      shown.on = false;
+      failed(e);
+    });
 }
 
 /** The world fetched and laid on the painter's card (again whenever the card is restored), the yard placed on its site. */
@@ -94,8 +105,25 @@ export function drawCountry(p: Painter, corner: Pt): void {
   go?.();
   const v = shown.view;
   const ready = v !== null && v.ready() && joined.behind();
-  if (ready) inWorld(p, corner, (_, cam, w, h) => v.draw(cam, w, h));
+  // Close in, the sites' fences go over the yards on them (`drawCountryNames`); out where a yard is its plan, under it.
+  if (ready) inWorld(p, corner, (_, cam, w, h) => v.draw(cam, w, h, framing.k < 1));
   joined.over(p, corner);
+}
+
+/**
+ * Whether the member's yard is on its site with the country round it, so that it ends at its land's edge
+ * (`Art.sited`): the country on and the member holding a home. Until Leaf's claims are read, as this device last
+ * knew, so that a page opens on the one floor it keeps.
+ */
+export function yardSited(): boolean {
+  if (!shown.on) return false;
+  const home = joined.home();
+  if (home === null) return sitedHere.kept;
+  if (home !== sitedHere.kept) {
+    sitedHere.kept = home;
+    keepText(SITED, home ? "on" : "off");
+  }
+  return home;
 }
 
 /** What is drawn over everything else of the frame (`joined.top`), the picture's corner at `corner`. */
@@ -105,13 +133,23 @@ export function drawCountryTop(p: Painter, corner: Pt): void {
 
 /** The country's name plates over the yards on their sites (`drawCountry` lays the country under them); out where the yard is its plan, its signposts too. */
 export function drawCountryNames(p: Painter, corner: Pt): void {
-  if (shown.view?.ready() !== true || !joined.behind()) return;
+  const v = shown.view;
+  if (v === null || !v.ready() || !joined.behind()) return;
+  // Close in, the sites' fences over the yards on them: a held site's land ends at its fence, as a free one's does.
+  // The south sides stand in front of what stands on the land (`drawCountryFronts`); the rest behind it.
+  if (framing.k >= 1) inWorld(p, corner, (_, cam, w, h) => v.fences(cam, w, h, [0, 2, 3]));
   // Close in they stand among the yard's things (`standSignposts`).
   if (framing.k < 1)
     signposts(corner, framing.k, { w: p.canvas.width, h: p.canvas.height }, (s, x, y, by) =>
       p.stretch(s.c, x - s.ax * by, y - s.ay * by, s.c.width * by, s.c.height * by),
     );
   names(p, corner);
+}
+
+/** Close in, the sites' fences along their south sides, in front of what stands on the land inside them. */
+export function drawCountryFronts(p: Painter, corner: Pt): void {
+  const v = shown.view;
+  if (v !== null && v.ready() && joined.behind()) inWorld(p, corner, (_, cam, w, h) => v.fences(cam, w, h, [1]));
 }
 
 /** A picture of the country's among the yard's: its foot in the frame's pixels from its corner, the frame's pixels to one of its own, and how near it stands (the yard's pixels down; a sign over all). */

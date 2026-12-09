@@ -9,7 +9,7 @@ import { groundOf, HEIGHT_STEP, SIZE, type World } from "@sequoia-leaf/world";
 
 import { DEEP } from "../art/pal.ts";
 import { type Camera, toScreen } from "./camera.ts";
-import { Woods } from "./woods.ts";
+import { laidOver, Woods } from "./woods.ts";
 import { GROUND_ART } from "./yard-ground.ts";
 
 /** The world's files as the view reads them: the graph and places, a byte a tile, a byte a height texel. */
@@ -306,8 +306,8 @@ out vec2 dims;
 flat out float outpost;
 flat out vec2 opening;
 void main() {
-  // Close in, fourteen art pixels across the view and three down it; far out, the line.
-  float deep = scale < 8.0 ? max(1.0, scale * 0.25) / scale + 1.0 / scale : side < 2 ? 14.0 / 16.0 : 3.0 / 16.0;
+  // Close in, fourteen art pixels across the view and five down it; far out, the line.
+  float deep = scale < 8.0 ? max(1.0, scale * 0.25) / scale + 1.0 / scale : side < 2 ? 14.0 / 16.0 : 5.0 / 16.0;
   vec4 band = side == 0 ? vec4(0.0, 0.0, rect.z, deep) : side == 1 ? vec4(0.0, rect.w - deep, rect.z, deep)
     : side == 2 ? vec4(0.0, 0.0, deep, rect.w) : vec4(rect.z - deep, 0.0, deep, rect.w);
   vec2 at = band.xy + corner * band.zw;
@@ -320,8 +320,9 @@ void main() {
 }`;
 /**
  * A site's fence in the yard's hand close in (its post-and-rail, `fence` in `art/machines.ts`: a post a
- * tile, two rails across the view, one running away down it; an outpost's rails reddened), open for two
- * tiles at the site's gate between two gateposts; a thin line far out.
+ * tile, two rails across the view, one running away down it), its posts lit from the north-west with a dark
+ * side, its rails weathered (an outpost's reddened), and its shade on the ground under the lower rail and east
+ * of each post; open for two tiles at the site's gate between two gateposts. A thin line far out.
  */
 const FENCE_F = `#version 300 es
 precision highp float;
@@ -333,8 +334,11 @@ flat in vec2 opening;
 uniform float scale;
 out vec4 colour;
 ${GROUND_ART}
+const vec4 SHADE = vec4(vec3(0.078, 0.039, 0.11) * 0.35, 0.35);
 /** A gatepost four art pixels wide, \`u\` across it and \`v\` down it from its cap. */
 vec3 gatepost(float u, float v) { return v < 1.0 ? BARK[4] : u < 1.0 ? BARK[3] : u >= 3.0 ? BARK[1] : BARK[2]; }
+/** A post three art pixels across, \`u\` from its lit side, its top row \`cap\`. */
+vec3 post(float u, bool cap) { return cap || u < 1.0 ? BARK[4] : u < 2.0 ? BARK[2] : BARK[0]; }
 void main() {
   if (scale < 8.0) {
     float d = min(min(local.x, dims.x - local.x), min(local.y, dims.y - local.y));
@@ -342,11 +346,12 @@ void main() {
     colour = vec4(outpost > 0.5 ? CLAY[1] : BARK[2], 1.0);
     return;
   }
-  vec2 a = floor(local / (scale / 16.0));
+  // The art pixel, reached for a little past the pixel's middle (as the ground's is).
+  vec2 a = floor(local / (scale / 16.0) + 4.0 / scale);
   vec2 da = floor(dims / (scale / 16.0) + 0.5);
-  vec3 rail = outpost > 0.5 ? mix(BARK[3], CLAY[1], 0.5) : BARK[3];
-  vec3 under = outpost > 0.5 ? mix(BARK[1], CLAY[0], 0.5) : BARK[1];
-  // Across the view, north and south: fourteen rows inside the edge, the yard's fence in the lower ten.
+  vec3 rail = outpost > 0.5 ? mix(BARK[3], CLAY[1], 0.5) : mix(BARK[3], STONE[1], 0.35);
+  vec3 under = outpost > 0.5 ? mix(BARK[1], CLAY[0], 0.5) : mix(BARK[1], STONE[0], 0.35);
+  // Across the view, north and south: fourteen rows inside the edge, the fence in the lower ten.
   float row = a.y < 14.0 ? a.y : a.y >= da.y - 14.0 ? a.y - (da.y - 14.0) : -1.0;
   if (row >= 0.0) {
     bool gated = abs(opening.y - (a.y < 14.0 ? 0.0 : da.y)) < 0.5;
@@ -354,22 +359,30 @@ void main() {
     if (gated && off < 16.0) discard;
     if (gated && off < 20.0) { colour = vec4(gatepost(a.x + 0.5 < opening.x ? 19.5 - off : off - 16.5, row), 1.0); return; }
     float r = row - 4.0, m = mod(a.x, 16.0);
-    if (r >= 0.0 && m < 2.0) { colour = vec4(r < 1.0 || m < 1.0 ? BARK[4] : BARK[2], 1.0); return; }
+    if (r >= 0.0 && m < 3.0) { colour = vec4(post(m, r < 1.0), 1.0); return; }
     if (r == 4.0 || r == 7.0) { colour = vec4(rail, 1.0); return; }
     if (r == 5.0 || r == 8.0) { colour = vec4(under, 1.0); return; }
+    if (r == 9.0 || (r >= 2.0 && m < 4.0)) { colour = SHADE; return; }
   }
-  // Running away down the view, west and east: three columns inside the edge, a post's top a tile.
-  float col = a.x < 3.0 ? a.x : a.x >= da.x - 3.0 ? da.x - 1.0 - a.x : -1.0;
-  if (col < 0.0) discard;
-  bool gated = abs(opening.x - (a.x < 3.0 ? 0.0 : da.x)) < 0.5;
+  // Running away down the view, west and east: a post's top a tile, the rail between, the shade east of them.
+  float u = a.x < 5.0 ? a.x : a.x >= da.x - 5.0 ? a.x - (da.x - 4.0) : -1.0;
+  if (u < 0.0 || u > 3.0) discard;
+  bool gated = abs(opening.x - (a.x < 5.0 ? 0.0 : da.x)) < 0.5;
   float off = abs(a.y + 0.5 - opening.y);
   if (gated && off < 16.0) discard;
-  if (gated && off < 20.0) { colour = vec4(gatepost(col, a.y + 0.5 < opening.y ? 19.5 - off : off - 16.5), 1.0); return; }
+  if (gated && off < 20.0) {
+    colour = u < 3.0 ? vec4(gatepost(u, a.y + 0.5 < opening.y ? 19.5 - off : off - 16.5), 1.0) : SHADE;
+    return;
+  }
   float m = mod(a.y, 16.0);
-  if (m < 10.0) colour = vec4(m < 1.0 && col < 2.0 ? BARK[4] : col < 1.0 ? BARK[3] : col < 2.0 ? BARK[2] : BARK[0], 1.0);
-  else if (col < 1.0) discard;
-  else colour = vec4(col < 2.0 ? rail : BARK[0], 1.0);
+  if (u > 2.0) colour = m < 1.0 ? vec4(0.0) : SHADE;
+  else if (m < 10.0) colour = vec4(post(u, m < 1.0), 1.0);
+  else if (u < 1.0) discard;
+  else colour = vec4(u < 2.0 ? rail : under, 1.0);
 }`;
+
+/** A site's sides, as the fence's program numbers them: north, south, west, east. */
+const SIDES = [0, 1, 2, 3] as const;
 
 /** Where each program's inputs are, fixed before it links, so that nothing waits on the link to ask. */
 const INPUTS = ["corner", "rect", "kind", "gate"] as const;
@@ -605,7 +618,7 @@ export class CountryView {
     return this.#linked;
   }
 
-  draw(cam: Camera, w: number, h: number): void {
+  draw(cam: Camera, w: number, h: number, fences = true): void {
     const gl = this.#gl;
     if (this.#linked === null)
       this.#linked = this.#programs().every((p) => gl.getProgramParameter(p, gl.LINK_STATUS) === true);
@@ -635,13 +648,38 @@ export class CountryView {
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       if (look === this.#close) this.#woods.draw(cam, w, h);
     }
+    if (fences) this.#fenced(SIDES, set);
+    gl.bindVertexArray(null);
+  }
+
+  /**
+   * The sites' fences alone, those `sides` of them (north, south, west, east), for a camera on a view `w` by `h`
+   * device pixels: close in, over the yards on their sites.
+   */
+  fences(cam: Camera, w: number, h: number, sides: readonly number[]): void {
+    const gl = this.#gl;
+    if (this.#linked !== true) return;
+    gl.viewport(0, 0, w, h);
+    this.#fenced(sides, (p) => {
+      gl.useProgram(p);
+      gl.uniform2f(gl.getUniformLocation(p, "centre"), cam.x, cam.y);
+      gl.uniform1f(gl.getUniformLocation(p, "scale"), cam.scale);
+      gl.uniform2f(gl.getUniformLocation(p, "size"), w, h);
+    });
+    gl.bindVertexArray(null);
+  }
+
+  /** Each site's fence, a side at a time, laid over what is there (its shade a little dark). */
+  #fenced(sides: readonly number[], set: (p: WebGLProgram) => void): void {
+    const gl = this.#gl;
     set(this.#fences);
     gl.bindVertexArray(this.#sites);
-    for (let side = 0; side < 4; side++) {
-      gl.uniform1i(gl.getUniformLocation(this.#fences, "side"), side);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.#count);
-    }
-    gl.bindVertexArray(null);
+    laidOver(gl, () => {
+      for (const side of sides) {
+        gl.uniform1i(gl.getUniformLocation(this.#fences, "side"), side);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.#count);
+      }
+    });
   }
 
   /**
