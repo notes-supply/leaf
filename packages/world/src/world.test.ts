@@ -6,6 +6,7 @@ import { inflateSync } from "node:zlib";
 import { go, seconds } from "./ride.ts";
 import {
   along,
+  bridged,
   edgeLength,
   groundOf,
   GROUNDS,
@@ -277,6 +278,73 @@ describe("the world file", () => {
       }
     });
     expect(beside).toEqual([]);
+  });
+
+  it("builds each harbour's quay from the shore: of timber, touching land, near its square, and over no deep water", () => {
+    const ground = grey(join(DATA, "ground.png"));
+    const at = (x: number, y: number): { ground: string; detail: number } => groundOf(ground[y * SIZE + x] ?? 0);
+    // Deep water is the sea's (a river's water is marked 8) two depth steps out and more.
+    const deep = (x: number, y: number): boolean => {
+      const g = at(x, y);
+      return g.ground === "water" && (g.detail & 8) === 0 && g.detail >= 2;
+    };
+    const quays = world.features.filter((f) => f.kind === "quay");
+    const harbours = world.towns.filter((t) => t.kind === "harbour");
+    expect(quays.length).toBe(harbours.length);
+    const wrong: string[] = [];
+    for (const q of quays) {
+      const town = harbours.toSorted((a, b) => gap(a.square, q) - gap(b.square, q))[0];
+      if (town === undefined) continue;
+      const far = Math.max(
+        ...[
+          [q.x, q.y],
+          [q.x + q.w, q.y],
+          [q.x, q.y + q.h],
+          [q.x + q.w, q.y + q.h],
+        ].map(([x, y]) => gap(town.square, { x: x ?? 0, y: y ?? 0, w: 0, h: 0 })),
+      );
+      if (far > 40) wrong.push(`${town.name}: its quay reaches ${far.toFixed(0)} tiles from the square`);
+      let [land, timber, deeps] = [false, true, 0];
+      for (let y = q.y - 1; y <= q.y + q.h; y++)
+        for (let x = q.x - 1; x <= q.x + q.w; x++) {
+          const g = at(x, y);
+          const on = x >= q.x && y >= q.y && x < q.x + q.w && y < q.y + q.h;
+          if (on && !(g.ground === "road" && g.detail === 2)) timber = false;
+          if (!on && g.ground !== "water" && g.ground !== "shallows" && !(g.ground === "road" && bridged(g.detail)))
+            land = true;
+          if (deep(x, y)) deeps++;
+        }
+      if (!land) wrong.push(`${town.name}: its quay touches no land`);
+      if (!timber) wrong.push(`${town.name}: its quay is not all timber`);
+      if (deeps > 0) wrong.push(`${town.name}: its quay is beside ${deeps} tiles of deep water`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it("keeps the sea flat: under the sea, its bay and shallows the height is the sea's level", () => {
+    const [ground, height] = [grey(join(DATA, "ground.png")), grey(join(DATA, "height.png"))];
+    const q = SIZE / HEIGHT_STEP;
+    const levels = new Set<number>();
+    for (let j = 0; j < q; j++)
+      for (let i = 0; i < q; i++) {
+        const [x, y] = [i * HEIGHT_STEP + 2, j * HEIGHT_STEP + 2];
+        const g = groundOf(ground[y * SIZE + x] ?? 0);
+        const sea = (g.ground === "water" || g.ground === "shallows") && (g.detail & 8) === 0;
+        if (sea && !world.features.some((f) => f.kind === "pond" && overlap(f, { x, y, w: 1, h: 1 })))
+          levels.add(height[j * q + i] ?? -1);
+      }
+    expect([...levels]).toEqual([26]);
+  });
+
+  it("gives every square a market of stalls' worth inside it, and a notice board", () => {
+    const wrong: string[] = [];
+    for (const t of world.towns) {
+      const q = t.square;
+      const stalls = world.stands.filter((s) => (s.kind === "shed" || s.kind === "crates") && overlap(s, q)).length;
+      if (stalls < 2) wrong.push(`${t.name}: ${stalls} stalls on its square`);
+      if (!world.stands.some((s) => s.kind === "board" && gap(s, q) < 4)) wrong.push(`${t.name}: no board`);
+    }
+    expect(wrong).toEqual([]);
   });
 
   it("is under a few megabytes, its pictures the map's size", () => {

@@ -6,7 +6,8 @@ The browser and the server read these files; neither makes land.
 - `data/world.json`: the road graph (nodes, and edges of straight runs and arcs), the towns with their squares,
   the sites (home and outpost), each with its gate on the graph, and the features between them.
 - `data/ground.png`: one byte a tile, ground and detail (`groundOf` says how to read it).
-- `data/height.png`: one byte every 4 tiles a side, 0 low to 255 high; each site's ground is level.
+- `data/height.png`: one byte every 4 tiles a side, 0 low to 255 high; each site's ground is level, and water is flat
+  at its level (the sea's, or a river's surface).
 - `src/world.ts`: the types and the reader: `readWorld`, `along` (a point on an edge), `reach` and `route`
   (the quickest way over the graph at a trap's pace), `siteAt`, `groundOf`.
 - `src/ride.ts`: a ride in a trap over the graph: `go` gives a ride (where it left from, where it is going, when it

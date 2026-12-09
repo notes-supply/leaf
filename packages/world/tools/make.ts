@@ -150,11 +150,12 @@ const FEATURE_SIZE: Record<FeatureKind, XY> = {
   pond: [70, 54],
   copse: [120, 90],
   field: [200, 130],
-  quay: [44, 34],
+  quay: [10, 18],
 };
 const OUTPOSTS = 4;
-/** Tiles in from the coast a harbour's square stands: its ring, and a quay street's length past it, to the water. */
+/** Tiles in from the coast a harbour's cell is looked for, and from its square's middle to the nearest sea, after. */
 const HARBOUR_INLAND = 60;
+const HARBOUR_SHORE = 26;
 /** How far from the capital a town's square may stand, in tiles: its farthest gate stays within a minute's ride. */
 const FARTHEST = 1650;
 /** Tiles kept between the sites of two towns, so towns never run into each other. */
@@ -187,7 +188,10 @@ const COAST = Float32Array.from({ length: N }, (_, u) =>
 );
 const inlandAt = (x: number, y: number): number =>
   frameV(x, y) - (COAST[clamp(Math.floor(frameU(x, y)), 0, N - 1)] ?? 0);
+const atSea = (x: number, y: number): boolean => inlandAt(x, y) < 0;
 const HILLS = { u: pick([between(700, 1300), between(2800, 3400)]), v: between(3450, 3750) };
+/** The sea's level in the heights: the coast's foot, where every river ends. */
+const SEA_LEVEL = 0.1;
 const height = new Float32Array(Q * Q);
 const moist = new Float32Array(Q * Q);
 const woods = new Float32Array(Q * Q);
@@ -199,7 +203,7 @@ for (let j = 0; j < Q; j++)
     const ridge = 1 - Math.abs(2 * fbm(x, y, 280, 21) - 1);
     height[j * Q + i] =
       inland < 0
-        ? Math.max(0, 0.1 + inland / 1500)
+        ? SEA_LEVEL
         : 0.12 + 0.2 * smooth(inland / 1800) + 0.16 * (fbm(x, y, 700, 1, 5) - 0.5) + 0.62 * hill * (0.5 + 0.5 * ridge);
     moist[j * Q + i] = fbm(x, y, 300, 5);
     woods[j * Q + i] = fbm(x, y, 380, 19);
@@ -280,7 +284,7 @@ const main = river(
   pick([-1, 1]) * between(250, 550),
   between(70, 110),
   [3, 7],
-  [sample(height, ...spring), 0.1],
+  [sample(height, ...spring), SEA_LEVEL],
   true,
 );
 const confluence = main[Math.floor(main.length * between(0.3, 0.45))];
@@ -424,7 +428,8 @@ for (let y = 0; y < N; y++)
     else if (near.d < half + 2) put(x, y, G("shallows"), 1 | 8);
     else if (inland < 60 && Math.abs(frameU(x, y) - HEAD.u) < HEAD.width * 0.9 && grain > 0.35) put(x, y, G("rock"));
     else if (inland < 10 + 8 * grain) put(x, y, G("sand"));
-    else if (near.d < half + 5 && grain > 0.4) put(x, y, G("clay"));
+    // A river's bank: a broken strip of clay a tile or so past its shallows; the grass or marsh it runs through elsewhere.
+    else if (near.d < half + 3.5 && grain > 0.62) put(x, y, G("clay"));
     else if (h > 0.78 + 0.08 * lumps + 0.02 * grain) put(x, y, slopeAt(x, y) > 0.9 ? G("face") : G("rock"));
     else if (h > 0.6 && lumps + 0.1 * grain > 0.7 + 0.4 * (0.78 - h)) put(x, y, G("stone"));
     else if (h < 0.17 && wet >= 2 && damp + 0.2 * grain > 0.58) put(x, y, G("marsh"));
@@ -536,6 +541,17 @@ for (const s of spots.filter((t) => t.kind === "crossing")) {
   const [dx, dy] = [s.x - w.x, s.y - w.y];
   const d = Math.hypot(dx, dy) || 1;
   [s.x, s.y] = [Math.round(w.x + (dx / d) * (w.half + 60)), Math.round(w.y + (dy / d) * (w.half + 60))];
+}
+// A harbour's square stands back from its nearest shore by its ring and a short quay street: its quay is built from there.
+for (const s of spots.filter((t) => t.kind === "harbour")) {
+  let [sea, best] = [s as { x: number; y: number }, Infinity];
+  for (let dy = -200; dy <= 200; dy += 2)
+    for (let dx = -200; dx <= 200; dx += 2)
+      if (Math.hypot(dx, dy) < best && atSea(s.x + dx, s.y + dy))
+        [sea, best] = [{ x: s.x + dx, y: s.y + dy }, Math.hypot(dx, dy)];
+  if (best === Infinity) continue;
+  const [dx, dy] = [(s.x - sea.x) / best, (s.y - sea.y) / best];
+  [s.x, s.y] = [Math.round(sea.x + dx * HARBOUR_SHORE), Math.round(sea.y + dy * HARBOUR_SHORE)];
 }
 
 // ---- The graph as it is built: ways (chains of pieces), joined at nodes anywhere along them.
@@ -1134,6 +1150,55 @@ function alongside(x: number, y: number, heading: number): boolean {
       }
   return false;
 }
+/**
+ * A harbour's quay, built from the shore outward: a quay street from one of its ring's free exits, along its axis, to
+ * the shore (no further than `QUAY_STREET` from the square), then a pier `FEATURE_SIZE.quay` across out over the
+ * shallows from where the street meets the sea, never within two tiles of deep water, its end at sea and all of it
+ * within `QUAY_REACH` of the square. The nearest shore wins, then the longest pier. Null where no exit has the sea that
+ * near.
+ */
+const QUAY_STREET = 30;
+/** Whether deep water (the sea's, two depth steps out) lies under a rectangle or a tile beside it. */
+function deepBy(r: Rect): boolean {
+  for (let y = r.y - 1; y <= r.y + r.h; y++)
+    for (let x = r.x - 1; x <= r.x + r.w; x++) {
+      const b = ground[y * N + x] ?? 0;
+      if ((b & 15) === G("water") && b >> 4 < 8 && b >> 4 >= 2) return true;
+    }
+  return false;
+}
+const QUAY_REACH = 40;
+function quayFor(id: number): { exit: Exit; end: XY; rect: Rect } | null {
+  const [wide, long] = FEATURE_SIZE.quay;
+  let best: { exit: Exit; end: XY; rect: Rect; shore: number; len: number } | null = null;
+  for (const e of exits[id] ?? []) {
+    if (e === undefined || e.used) continue;
+    const [ux, uy] = [Math.round(Math.cos(e.out)), Math.round(Math.sin(e.out))];
+    const row = (d: number): XY[] =>
+      Array.from({ length: wide }, (_, k): XY => {
+        const c = beyond(e.at, e.out, d);
+        const off = k - (wide - 1) / 2;
+        return [c[0] - uy * off, c[1] + ux * off];
+      });
+    // Where its line meets the sea; a beach may run under its first rows, its end is at sea, whole.
+    let shore = 1;
+    while (shore <= QUAY_STREET - RING && !atSea(...beyond(e.at, e.out, shore))) shore++;
+    if (shore > QUAY_STREET - RING) continue;
+    const rectOf = (len: number): Rect => {
+      const ends = [...row(shore), ...row(shore + len - 1)];
+      const [xs, ys] = [ends.map((p) => p[0]), ends.map((p) => p[1])];
+      const [x0, y0] = [Math.floor(Math.min(...xs)), Math.floor(Math.min(...ys))];
+      return { x: x0, y: y0, w: Math.floor(Math.max(...xs)) - x0 + 1, h: Math.floor(Math.max(...ys)) - y0 + 1 };
+    };
+    // As long as it may be, then shorter till no deep water lies under it or a tile beside it.
+    let len = Math.min(long, QUAY_REACH - 1 - RING - shore);
+    while (len >= 6 && (!row(shore + len - 1).every(([x, y]) => atSea(x, y)) || deepBy(rectOf(len)))) len--;
+    if (len < 6) continue;
+    if (best !== null && (shore > best.shore || (shore === best.shore && len <= best.len))) continue;
+    best = { exit: e, end: beyond(e.at, e.out, shore + len - 1), rect: rectOf(len), shore, len };
+  }
+  return best === null ? null : { exit: best.exit, end: best.end, rect: best.rect };
+}
 interface Seg {
   readonly a: XY;
   readonly b: XY;
@@ -1156,16 +1221,11 @@ spots.forEach((spot, id) => {
   const n = nodes[town.node] ?? O;
   const want = Math.round(between(...plan.homes));
   if (spot.kind === "harbour") {
-    // The quay: straight out from the exit facing the sea into the water, a stone pier at its end.
-    const seaward = unframe(frameU(spot.x, spot.y), frameV(spot.x, spot.y) - 100);
-    const e = exitFor(id, Math.atan2(seaward[1] - spot.y, seaward[0] - spot.x));
-    let len = 40;
-    if (e !== undefined) while (len < 900 && inlandAt(...beyond(e.at, e.out, len)) > -50) len += 4;
-    if (e !== undefined && len < 900) {
-      const [ex, ey] = beyond(e.at, e.out, len);
-      addWay("lane", [{ line: [e.at[0], e.at[1], ex, ey] }], id, leave(id, e));
-      const [qw, qh] = FEATURE_SIZE.quay;
-      features.push({ kind: "quay", x: Math.round(ex - qw / 2), y: Math.round(ey - qh / 2), w: qw, h: qh });
+    const q = quayFor(id);
+    if (q === null) console.warn(`seed ${SEED}: ${spot.name} has no shore for a quay`);
+    else {
+      addWay("lane", [{ line: [q.exit.at[0], q.exit.at[1], q.end[0], q.end[1]] }], id, leave(id, q.exit));
+      features.push({ kind: "quay", ...q.rect });
     }
   }
   const { long, col } = blocks2(id);
@@ -1479,7 +1539,8 @@ for (const f of features) {
       const e =
         Math.hypot((x - f.x - f.w / 2) / (f.w / 2), (y - f.y - f.h / 2) / (f.h / 2)) +
         0.15 * (noise(x / 9, y / 9, 41) - 0.5);
-      if (f.kind === "quay") put(x, y, G("stone"));
+      // A quay is timber: there is no timber ground, so road laid as a bridge over the shallows, drawn as planks.
+      if (f.kind === "quay") put(x, y, G("road"), 2);
       else if (f.kind === "field") put(x, y, G("field"), rows | (crop << 1));
       else if (f.kind === "green" && e < 1.05) put(x, y, G("green"));
       else if (f.kind === "pond" && e < 0.75) put(x, y, G("water"), 2);
@@ -1611,14 +1672,22 @@ towns.forEach((t, id) => {
     stand("hall", cx - 2, q.y - 1 - STAND.hall.h);
     stand("crates", cx + 3, q.y - 2);
     stand("board", cx - 5, q.y - 2);
-  } else stand("well", cx - 1, cy - 1, 0, true);
-  for (const [x, y] of [
+  } else {
+    stand("well", cx - 1, cy - 1, 0, true);
+    stand("board", cx + 2, cy - 1, 0, true);
+  }
+  // A square in use: a market row along the inside of its north side from the west, two to four stalls' worth (a shed
+  // and crates stand in for stalls), clear of the capital's redwood.
+  const marketTo = t.kind === "capital" ? cx - STAND.redwood.w / 2 - 1 : q.x + q.w - 1;
+  for (let [k, x] = [0, q.x + 1]; k < 4 && x + 2 <= marketTo; x += 3)
+    if (stand(k % 3 === 0 ? "shed" : "crates", x, q.y + 1, k, true)) k++;
+  const corners = [
     [q.x - 2, q.y - 2],
     [q.x + q.w + 1, q.y - 2],
     [q.x - 2, q.y + q.h + 1],
     [q.x + q.w + 1, q.y + q.h + 1],
-  ] as const)
-    stand("lamp", x, y);
+  ] as const;
+  for (const [x, y] of corners) stand("lamp", x, y);
   const open2 = mouths[id] ?? [];
   for (const m of open2) {
     const across = Math.abs(Math.cos(m.out)) > 0.5;
@@ -1666,6 +1735,8 @@ towns.forEach((t, id) => {
         if (home(x, y)) d += (Math.abs(nx) > Math.abs(ny) ? HOUSE.h : HOUSE.w) + 1;
       }
   }
+  // Crates by the lamps at the square's corners, where the houses left room.
+  for (const [x, y] of corners) [-3, 2].some((dx) => stand("crates", x + dx, y, 1));
 });
 
 // Each way is painted on the centre line the graph publishes (`edges`): in every column it crosses, the `WIDTH` tiles
@@ -1891,6 +1962,16 @@ if (late.length > 0)
   console.warn(
     `seed ${SEED}: ${late.length} gates over a minute, in ${[...new Set(late.map((s) => towns[s.town]?.name))].join(", ")}`,
   );
+// Water is flat: under the sea, its bay and shallows the height is the sea's level, under a river its surface's, so
+// the hills' light falls on no bed. How deep the water is, the ground byte says.
+for (let j = 0; j < Q; j++)
+  for (let i = 0; i < Q; i++) {
+    const [x, y] = [i * HEIGHT_STEP + 2, j * HEIGHT_STEP + 2];
+    riverNear(x, y);
+    const w = water[near.k];
+    if (atSea(x, y)) height[j * Q + i] = SEA_LEVEL;
+    else if (w !== undefined && near.d < w.half + 1) height[j * Q + i] = w.level;
+  }
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, "world.json"), text);
 writeFileSync(join(OUT, "ground.png"), png(N, ground));
