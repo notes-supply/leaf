@@ -12,8 +12,7 @@ import { item, LAND, REACH, squared, YARD_PLOT } from "@sequoia-leaf/factory";
 import type { FirstRing, YardBed } from "./deposits.ts";
 import type { SiteGround } from "./ground.ts";
 import { besideOf } from "./grow.ts";
-import { FIRSTS, GUILD_RINGS } from "./rings.ts";
-import { DEPOSITS } from "./rule.ts";
+import { type DepositName, DEPOSITS } from "./rule.ts";
 
 /** The guild land's first ring, by id: a new yard's land lies where these and the yard plot would. */
 export const HOMESTEAD = LAND.plots.filter((p) => p.ring === 1).map((p) => p.id);
@@ -48,13 +47,17 @@ export const YARD_BEDS: readonly YardBed[] = DEPOSITS.flatMap((d): YardBed[] => 
   return ds.length === 0 ? [] : [{ d, tiles: ds.length, near: near > DEPOT_REACH ? near : 0, far: Math.max(...ds) }];
 }).toSorted((a, b) => b.near - a.near);
 
-/** What a new yard's first ring holds at least: the guild first ring's clay, sand and resin in their first places, and its redwoods. */
-export const FIRST_RING: FirstRing = {
-  tiles: Object.fromEntries(
-    DEPOSITS.filter((d) => FIRSTS[d].ring === 1).map((d) => [d, GUILD_RINGS[1]?.holds[d] ?? 0]),
-  ),
-  redwoods: LAND.trees.filter((t) => LAND.plots[LAND.plot[t[0] ?? -1] ?? -1]?.ring === 1).length,
-};
+/** The guild first ring's things a new yard's first ring is given by construction: all its tiles of each, no further from the depot than its furthest. */
+export const FIRST_BEDS: readonly { readonly d: DepositName; readonly tiles: number; readonly far: number }[] = (
+  ["sand", "clay", "resin"] as const
+).map((d) => {
+  const ds = ringTiles(1)
+    .filter((i) => LAND.deposit[i] === item(d))
+    .map(fromDepot);
+  return { d, tiles: ds.length, far: Math.max(...ds) };
+});
+/** The guild first ring's redwoods. */
+export const FIRST_REDWOODS = LAND.trees.filter((t) => LAND.plots[LAND.plot[t[0] ?? -1] ?? -1]?.ring === 1).length;
 
 /** The first step at which the guild land opens a plot with the stream on it: a new yard's stream runs through a plot that opens no later. */
 export const STREAM_STEP = Math.min(
@@ -116,4 +119,45 @@ export function yardPlotOn(g: SiteGround, depot: readonly [number, number], salt
     reach(next);
   }
   return [...taken];
+}
+
+/** A natural plot as a new yard's first ring is chosen from: its ring, step, squared tiles of its middle from the depot, whether it touches the yard plot, and the plots it touches. */
+export interface Near {
+  readonly ring: number;
+  readonly step: number;
+  readonly far: number;
+  readonly byYard: boolean;
+  readonly touch: ReadonlySet<number>;
+}
+
+/**
+ * Where a new yard's first ring's things go, so each goal of tiers 0 to 3 opens no more plots than on the guild land:
+ * the stream, sand and clay on the nearest plot beside the yard plot that opens by the guild stream's step, as the
+ * guild's Stream Bend holds its sand and the Clay Bank lies by it; resin on the nearest other plot opening by step 2
+ * beside the yard plot or that one (the stream's plot where there is none); a redwood on the stream's plot and on the
+ * nearest plot beside the yard plot opening at step 1, and the guild first ring's redwoods over the ring. Gives the
+ * stream's plot, and what the ring is given (`FirstRing`).
+ */
+export function firstRingOn(plots: readonly Near[]): { stream: number; first: FirstRing } {
+  const ring = plots
+    .flatMap((p, k) => (p.ring === 1 ? [k] : []))
+    .toSorted((a, b) => (plots[a]?.far ?? 0) - (plots[b]?.far ?? 0) || a - b);
+  const of = (k: number): Near => plots[k] ?? { ring: 0, step: 9, far: 0, byYard: false, touch: new Set() };
+  const stream =
+    ring.find((k) => of(k).step <= STREAM_STEP && of(k).byYard) ?? ring.find((k) => of(k).step <= STREAM_STEP);
+  if (stream === undefined) throw new Error("No plot of the first ring opens by the stream's step.");
+  const opener = ring.find((k) => of(k).step <= 1 && of(k).byYard) ?? stream;
+  const resin =
+    ring.find((k) => k !== stream && of(k).step <= 2 && (of(k).byYard || of(k).touch.has(stream))) ?? stream;
+  return {
+    stream,
+    first: {
+      redwoods: [
+        { plots: [stream], least: 1 },
+        { plots: [opener], least: 1 },
+        { plots: ring, least: FIRST_REDWOODS },
+      ],
+      beds: FIRST_BEDS.map(({ d, tiles, far }) => ({ d, tiles, far, plot: d === "resin" ? resin : stream })),
+    },
+  };
 }

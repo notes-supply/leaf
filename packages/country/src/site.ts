@@ -18,7 +18,7 @@ import { LAND, type LandParts, NONE, type PlotParts, YARD_PLOT } from "@sequoia-
 import type { Parcel, Region } from "@sequoia-leaf/land";
 
 import { type FirstRing, type Laid, layDeposits, layHouse, layYard } from "./deposits.ts";
-import { DEPOT_FROM, FIRST_RING, HOMESTEAD, STREAM_NEAR, STREAM_STEP, YARD_BEDS, yardPlotOn } from "./first.ts";
+import { DEPOT_FROM, firstRingOn, HOMESTEAD, STREAM_NEAR, YARD_BEDS, yardPlotOn } from "./first.ts";
 import { outlineOf, SEED, type SiteGround, siteGround, treesAround } from "./ground.ts";
 import { besideOf, type Grown, growPlots } from "./grow.ts";
 import { type Facts, Namer } from "./names.ts";
@@ -121,17 +121,31 @@ function newYardParts(g: SiteGround, rule: SiteRule): LandParts {
     far: (m.x - depot[0]) ** 2 + (m.y - depot[1]) ** 2,
   }));
   const steps = pricesOf(middles.map((m, p) => ({ ...m, ring: rings[p] ?? 0, holds: new Set() }))).map((c) => c.step);
-  // The stream's plot: the first ring's cheapest, nearest the depot, where clay and sand take their first places
-  // (`districts.ts`), as the guild stream runs by its sand.
-  const streamed = rings
-    .flatMap((r, p) => (r === 1 && (steps[p] ?? 0) <= STREAM_STEP ? [p] : []))
-    .toSorted((a, b) => (middles[a]?.far ?? 0) - (middles[b]?.far ?? 0) || a - b)[0];
-  if (streamed === undefined) throw new Error("No plot of the first ring opens by the stream's step.");
-  const tiles = Array.from(grown.of.keys()).filter((i) => grown.of[i] === streamed);
+  const touch = Array.from({ length: grown.count }, () => new Set<number>());
+  const byYard = new Set<number>();
+  const near = new Int32Array(4);
+  grown.of.forEach((p, i) => {
+    if (p < 0) return;
+    for (const j of besideOf(i, g.w, g.h, near)) {
+      const q = j < 0 ? -1 : (grown.of[j] ?? -1);
+      if (q >= 0 && q !== p) touch[p]?.add(q);
+      if (j >= 0 && on.plot[j] === 0) byYard.add(p);
+    }
+  });
+  const { stream, first: firstRing } = firstRingOn(
+    middles.map((m, p) => ({
+      ring: rings[p] ?? 0,
+      step: steps[p] ?? 9,
+      far: m.far,
+      byYard: byYard.has(p),
+      touch: touch[p] ?? new Set(),
+    })),
+  );
+  const tiles = Array.from(grown.of.keys()).filter((i) => grown.of[i] === stream);
   if (streamThrough(on, g, tiles, depot, STREAM_NEAR, salt) === 0)
     throw new Error("No room for the first ring's stream.");
   const first = { plots: [YARD_PARTS], depot };
-  return naturalOn(g, on, { ...grown, last: 0, rings }, first, rule, salt, ringAt, FIRST_RING);
+  return naturalOn(g, on, { ...grown, last: 0, rings }, first, rule, salt, ringAt, firstRing);
 }
 
 /** Each plot's tiles and middle. */

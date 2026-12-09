@@ -36,12 +36,18 @@ const ROUNDS = 6;
 const NEAR_LAST = 3;
 
 /**
- * What a new yard's first ring holds at least (`first.ts`): each thing's first place holds `tiles` of it where that is
- * more than the guild land's first bed, and its plots `redwoods` redwoods.
+ * What a new yard's first ring is given before anything else is laid (`first.ts`): redwoods on plots till they stand
+ * `least`, in order; then beds of `tiles` of a thing on a plot, every tile no further than `far` (squared) from the
+ * depot. So its first places are where the rule puts them, by construction.
  */
 export interface FirstRing {
-  readonly tiles: Partial<Record<DepositName, number>>;
-  readonly redwoods: number;
+  readonly redwoods: readonly { readonly plots: readonly number[]; readonly least: number }[];
+  readonly beds: readonly {
+    readonly d: DepositName;
+    readonly plot: number;
+    readonly tiles: number;
+    readonly far: number;
+  }[];
 }
 
 /** A site's natural plots as deposits are laid in them: each tile's plot (-1 for none), and each plot's ring. */
@@ -428,13 +434,18 @@ export function layDeposits(
 ): Laid[] {
   const laying = new Laying(g, plots.of, on, plots.rings.length);
   laying.ground(salt);
-  if (first !== null)
-    laying.moreRedwoods(
-      plots.rings.flatMap((r, p) => (r === 1 ? [p] : [])),
-      first.redwoods,
-      salt,
-    );
   const suit = suiting(g, on.water, salt);
+  if (first !== null) {
+    for (const r of first.redwoods) laying.moreRedwoods(r.plots, r.least, salt);
+    first.beds.forEach((b, k) => {
+      const within = (i: number): boolean =>
+        ((i % g.w) - depot[0]) ** 2 + (Math.floor(i / g.w) - depot[1]) ** 2 <= b.far;
+      let laid = laying.layIn(b.plot, b.d, b.tiles, true, suit, salt + k, within);
+      if (laid < b.tiles) laid += laying.fill(b.plot, b.d, b.tiles - laid, within);
+      if (laid < b.tiles)
+        throw new Error(`The first ring's plot has room for ${laid} tiles of ${b.d}, not ${b.tiles}.`);
+    });
+  }
   const zones = zonesOf(plots, laying.tiles, rule);
   // First, each thing's first place, no further out and no later than on the guild land, on the plot that will cost least.
   const facts = factsOf(g, plots, laying, on.water);
@@ -447,8 +458,7 @@ export function layDeposits(
   // The rule's things each have a first place (`SiteRule.firsts`): a home every thing, an outpost its town's two.
   for (const d of rule.firsts.toSorted((a, b) => FIRSTS[a].ring - FIRSTS[b].ring)) {
     const now = factsOf(g, plots, laying, on.water);
-    const least = first?.tiles[d] ?? 0;
-    const at = { ...FIRSTS[d], tiles: Math.max(least, FIRSTS[d].tiles * rule.deposits[d]) };
+    const at = { ...FIRSTS[d], tiles: FIRSTS[d].tiles * rule.deposits[d] };
     for (const { p, lesser } of firstPlaces(now, roles, prices, stampRing, at, d, firsts)) {
       const role = roles[p];
       if (role === undefined) continue;

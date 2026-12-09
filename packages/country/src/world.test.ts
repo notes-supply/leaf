@@ -6,8 +6,8 @@ import { item, LAND, NONE, YARD_PLOT } from "@sequoia-leaf/factory";
 import { GROUNDS, HEIGHT_STEP, readWorld } from "@sequoia-leaf/world";
 import { readGrey } from "@sequoia-leaf/world/png";
 
-import { FIRST_RING, STREAM_STEP, YARD_BEDS, YARD_TILES } from "./first.ts";
-import { type DepositName, DEPOSITS, homeRule } from "./rule.ts";
+import { FIRST_BEDS, FIRST_REDWOODS, STREAM_STEP, YARD_BEDS, YARD_TILES } from "./first.ts";
+import { type DepositName, homeRule } from "./rule.ts";
 import { landParts } from "./site.ts";
 import { stampOn } from "./stamp.ts";
 import { type WorldGround, worldSiteGround } from "./world.ts";
@@ -108,12 +108,12 @@ describe("a site's land made from the world's files", () => {
       expect(ours.filter((i) => far(i) >= b.near && far(i) <= b.far).length).toBeGreaterThanOrEqual(b.tiles);
     }
     const first = (i: number): boolean => parts.plots[parts.plot[i] ?? NONE]?.ring === 1;
-    for (const d of DEPOSITS) {
-      const least = FIRST_RING.tiles[d];
-      expect(tiles(first, d).length).toBeGreaterThanOrEqual(least ?? 0);
-    }
+    // Sand, clay and resin on plots opening by step 2, every tile of them as near the depot as the guild's furthest.
+    const early = (i: number): boolean => first(i) && (parts.plots[parts.plot[i] ?? NONE]?.step ?? 9) <= 2;
+    for (const b of FIRST_BEDS)
+      expect(tiles((i) => early(i) && far(i) <= b.far, b.d).length).toBeGreaterThanOrEqual(b.tiles);
     const trunks = Array.from(parts.trunk.keys()).filter((i) => parts.trunk[i] === 1 && first(i));
-    expect(trunks.length / 4).toBeGreaterThanOrEqual(FIRST_RING.redwoods);
+    expect(trunks.length / 4).toBeGreaterThanOrEqual(FIRST_REDWOODS);
     const streamSteps = Array.from(parts.water.keys()).flatMap((i) =>
       parts.water[i] === 1 && first(i) ? [parts.plots[parts.plot[i] ?? NONE]?.step ?? 9] : [],
     );
