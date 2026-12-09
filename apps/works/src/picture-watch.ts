@@ -55,6 +55,10 @@ function readCard(card: WebGL2RenderingContext, sc: Scope, scale: number): void 
 export function watchPicture(p: Painter, sc: Scope): (clear: string | null) => void {
   let read = sc.child();
   let due = true;
+  // The check again every 25 s only on a frame the card is keeping up with: a card that is behind (a software renderer
+  // under load) answers a read only once it has drawn every frame sent before it, seconds on SwiftShader. A 2D painter
+  // has no card to wait on, so its check comes every time.
+  let first = true;
   // A WebGL canvas may be restored or replaced entirely. Discard reads from the old context.
   const listen = (): void => {
     read.on(p.canvas, "webglcontextlost", () => {
@@ -68,11 +72,13 @@ export function watchPicture(p: Painter, sc: Scope): (clear: string | null) => v
     read = sc.child();
     listen();
     due = true;
+    first = true;
   });
   sc.every(25_000, () => (due = true));
   return (clear) => {
-    if (!due || read.closed) return;
+    if (!due || read.closed || (!first && p.webgl && p.behind !== false)) return;
     due = false;
+    first = false;
     p.rect(0, 0, 1, 1, "#ff00ff");
     p.end();
     const g = p.canvas.getContext("2d");
