@@ -529,10 +529,12 @@ const TILES_A_FRAME_BELOW = 4;
 
 /** A frame whose interval is more than this many of the screen's frames came late: the card fell behind. */
 const LATE = 1.5;
+/** The most tiles a step's first frame makes: 4, 5, 6 fill a step's 15 in three frames on a card that keeps up. */
+const STEP_START = 4;
 
 /**
- * How many kept tiles a frame may make, by how the frames come: the most at first; one a frame after a frame came late;
- * one more after each frame on time that made all it was allowed. A card that makes tiles slowly (a software renderer,
+ * How many kept tiles a frame may make, by how the frames come: a few at a step's first frame (fewer if the card wanted
+ * fewer); one a frame after a frame came late; one more after each frame on time that made all it was allowed. A card that makes tiles slowly (a software renderer,
  * some 7 ms a tile with the woods' trees) shows each missing tile as its colour a little longer and never stalls a
  * frame; a card that keeps up never meets a late frame, and makes them as fast as ever.
  */
@@ -541,17 +543,24 @@ export class TileRate {
   #allowed = 0;
   #made = 0;
   #last = -1;
+  /** The zoom the last frame was drawn at: a frame at another is a step's first. */
+  #scale = 0;
   /** The screen's frame as these draws come, on the same clock as their intervals. */
   readonly #screen = new ScreenPace();
 
-  /** The tiles a frame drawn at `now` (`performance.now`) may make, no more than `most`. */
-  allow(now: number, most: number): number {
+  /** The tiles a frame drawn at `now` (`performance.now`) at zoom `scale` may make, no more than `most`. */
+  allow(now: number, most: number, scale: number): number {
     const gap = now - this.#last;
+    const step = scale !== this.#scale;
+    this.#scale = scale;
     // A page coming back from out of view, or a first frame, says nothing of the card.
     const told = this.#last >= 0 && gap < 1000;
     this.#last = now;
     this.#screen.frame(now, true);
-    if (told && gap > LATE * this.#screen.frameMs) this.#share = 1;
+    // A step's first frame comes before its frames have said anything, after the step's own work: a few tiles, or
+    // fewer if the card wanted fewer.
+    if (step) this.#share = Math.min(this.#share, STEP_START);
+    else if (told && gap > LATE * this.#screen.frameMs) this.#share = 1;
     else if (this.#allowed > 0 && this.#made >= this.#allowed) this.#share = Math.min(TILES_A_FRAME, this.#share + 1);
     this.#made = 0;
     this.#allowed = Math.min(this.#share, most);
@@ -813,7 +822,7 @@ export class CountryView {
     // Tiles while the frame's share lasts, as many as the card keeps up with (`TileRate`), one at least.
     const now = performance.now();
     const until = this.#rate.until(now);
-    const most = this.#rate.allow(now, at < 16 ? TILES_A_FRAME_BELOW : TILES_A_FRAME);
+    const most = this.#rate.allow(now, at < 16 ? TILES_A_FRAME_BELOW : TILES_A_FRAME, cam.scale);
     let made = 0;
     const spent = (): boolean => made >= most || (made > 0 && performance.now() > until);
     const was = drawingInto(gl);
