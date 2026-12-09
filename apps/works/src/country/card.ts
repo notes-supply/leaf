@@ -21,9 +21,26 @@ export interface Claims {
 export type Trap = { readonly at: number } | { readonly ride: Ride };
 export type Picked = { readonly site: number } | { readonly town: number } | null;
 export type View = "yard" | "map";
+const REFUSALS = [
+  "taken",
+  "gone",
+  "outpost",
+  "settled",
+  "too_small",
+  "no_room",
+  "not_placed",
+  "no_such_site",
+  "world_shut",
+  "failed",
+] as const;
 /** What a claim or giving up was refused with: the server's codes, and `failed` for no answer. */
-export type Refusal =
-  "taken" | "outpost" | "settled" | "too_small" | "not_placed" | "no_such_site" | "world_shut" | "failed";
+export type Refusal = (typeof REFUSALS)[number];
+/** An answer's refusal as the card says it: its code where the card has words for it, else `failed`; null for none. */
+export function refusalOf(status: number, body: unknown): Refusal | null {
+  if (status === 200) return null;
+  const code: unknown = typeof body === "object" && body !== null ? Reflect.get(body, "code") : null;
+  return REFUSALS.find((r) => r === code) ?? "failed";
+}
 
 export interface Country {
   readonly world: World;
@@ -73,9 +90,11 @@ export interface Mark {
 
 const REFUSED: Readonly<Record<Refusal, string>> = {
   taken: "Somebody took it a moment ago.",
+  gone: "This account was joined to another. Sign in again.",
   outpost: "Outposts come later.",
   settled: "Your yard has grown into its own land, so it stays where it is.",
   too_small: "This site cannot hold all your yard's plots.",
+  no_room: "This site has no room for your yard. Choose another.",
   not_placed: "Your yard cannot be set on this site.",
   no_such_site: "This site is not on Leaf's map.",
   world_shut: "The country is shut for now.",

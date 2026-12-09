@@ -70,8 +70,8 @@ export type Placed =
   | { readonly status: "placed"; readonly rev: number }
   | { readonly status: "refused"; readonly code: string; readonly why: string }
   | { readonly status: "unreadable" };
-/** The site was another's by the time the placing was written: nothing of it is. */
-class SiteTaken extends Data.TaggedError("SiteTaken") {}
+/** Why a placing's `hold` held no site (`code`, as the claim answers it): nothing of the placing is written. */
+export class Unheld extends Data.TaggedError("Unheld")<{ readonly code: string; readonly why: string }> {}
 
 export interface Playing {
   readonly playerId: PlayerId;
@@ -97,13 +97,17 @@ export interface Shown {
   readonly on: string | null;
 }
 
-export type Opening = ({ readonly status: "open" } & Shown) | { readonly status: "unreadable" };
+/** A state opened; or none to open: unreadable, or none yet for a player whose state is made where their home is taken (`Played.homed`). */
+export type Opening =
+  ({ readonly status: "open" } & Shown) | { readonly status: "unreadable" } | { readonly status: "homeless" };
 
-export type Visiting = Opening | { readonly status: "nothing" } | { readonly status: "slow" };
+export type Visiting =
+  Exclude<Opening, { readonly status: "homeless" }> | { readonly status: "nothing" } | { readonly status: "slow" };
 
 export type Batch =
   | ({ readonly status: "done"; readonly results: readonly Result[] } & Shown)
   | { readonly status: "unreadable" }
+  | { readonly status: "homeless" }
   | { readonly status: "invalid"; readonly why: string }
   | { readonly status: "slow" }
   | { readonly status: "moved" };
@@ -168,14 +172,14 @@ export class Play extends Context.Service<
     readonly inLane: <A>(playing: Playing, played: Played, effect: Effect.Effect<A>) => Effect.Effect<A>;
     /**
      * Sets the player's state on another land, in its lane: run on to now (made, for a player who has none), set there
-     * by `to`, and written in one transaction with `hold` (false: the site is another's, and nothing is written), the
-     * land's record kept, and one more placing counted (`Copy.placed`).
+     * by `to`, and written in one transaction with `hold` (failing `Unheld`: nothing is written), the land's record
+     * kept, and one more placing counted (`Copy.placed`).
      */
     readonly place: (
       playing: Playing,
       played: Played,
       to: (text: string, bodies: Bodies) => ToPlace,
-      hold: Effect.Effect<boolean>,
+      hold: Effect.Effect<void, Unheld>,
     ) => Effect.Effect<Placed>;
   }
 >()("leaf/Play") {
@@ -187,7 +191,9 @@ export class Play extends Context.Service<
       const coins = yield* Coins;
       const ledger = yield* Ledger;
       const kept = yield* keptPieces;
-      const { gameLeafSpending } = yield* AppConfig;
+      const { gameLeafSpending, worldOpen } = yield* AppConfig;
+      // A state made only where its home is taken (`Played.homed`) is made, while the world is open, by the take alone.
+      const mayMake = (played: Played, placing: boolean): boolean => placing || !(worldOpen && played.homed);
       const random = yield* SecureRandom.SecureRandom;
       const clock = yield* Clock.Clock;
       const watchers = yield* Watchers;
@@ -223,7 +229,7 @@ export class Play extends Context.Service<
       const slice = yield* budget(nanos, scope);
       const { inSqlite, coded } = jobTimes(nanos);
 
-      const copyOf = (job: Job, maker: Playing | null) =>
+      const copyOf = (job: Job, maker: Playing | null, placing = false) =>
         Effect.gen(function* () {
           const { lane, at } = job;
           const { player, played } = lane;
@@ -236,6 +242,7 @@ export class Play extends Context.Service<
           const found = Option.isNone(storedAt) ? Option.none() : yield* inSqlite(job, store.read(player, played.id));
           if (Option.isNone(found)) {
             if (lane.copy?.rev !== null) lane.copy = undefined;
+            if (!mayMake(played, placing)) return (lane.copy = undefined);
             if (lane.copy !== undefined || maker === null) return lane.copy;
             yield* coins.open(player, at);
             const ctx = ctxOf(maker, at, yield* dice, 0, yield* store.given(player, false, at));
@@ -277,9 +284,9 @@ export class Play extends Context.Service<
         );
       const reading = readingOf(lanes, catchups, catchupPace, now);
 
-      const brought = (job: Job, maker: Playing | null) =>
+      const brought = (job: Job, maker: Playing | null, placing = false) =>
         Effect.gen(function* () {
-          const copy = yield* copyOf(job, maker);
+          const copy = yield* copyOf(job, maker, placing);
           if (!copy) return copy;
           const given = yield* store.given(job.lane.player, job.kind === "open" && job.lane.played.showsDoors, job.at);
           job.behind = Math.max(0, job.at - copy.at);
@@ -547,7 +554,7 @@ export class Play extends Context.Service<
         ask("open", playing.playerId, played, (job) =>
           Effect.gen(function* () {
             const got = yield* brought(job, playing);
-            if (!got) return (): Opening => ({ status: "unreadable" });
+            if (!got) return (): Opening => ({ status: got === undefined ? "homeless" : "unreadable" });
             const room = yield* coins.room(playing.playerId, job.at);
             const ctx = (seed: number): Ctx => ctxOf(playing, job.at, seed, room, got.given);
             const seed = yield* dice;
@@ -604,7 +611,7 @@ export class Play extends Context.Service<
               (job) =>
                 Effect.gen(function* () {
                   const got = yield* brought(job, playing);
-                  if (!got) return (): Batch => ({ status: "unreadable" });
+                  if (!got) return (): Batch => ({ status: got === undefined ? "homeless" : "unreadable" });
                   // A batch the page played on another land than the state now stands on (its home moved since): none of it is done.
                   if (on !== undefined && on !== onOf(got.copy)) return (): Batch => ({ status: "moved" });
                   const done = yield* batch(job, got.copy, playing, sent, yield* dice);
@@ -648,26 +655,29 @@ export class Play extends Context.Service<
         place: (playing, played, to, hold) =>
           ask("batch", playing.playerId, played, (job) =>
             Effect.gen(function* () {
-              const got = yield* brought(job, playing);
+              const got = yield* brought(job, playing, true);
               if (!got) return (): Placed => ({ status: "unreadable" });
               const { copy, given } = got;
+              // A state this placing made, refused, is let go of unwritten: nobody has one but where a home is taken.
+              const refused = (code: string, why: string) => {
+                if (copy.rev === null) job.lane.copy = undefined;
+                return (): Placed => ({ status: "refused", code, why });
+              };
               const { playerId: player, guest } = playing;
               const ctx = ctxOf(playing, copy.at, 0, 0, given);
               const standing = coded(job, () => copy.held.open(ctx).text());
               const bodies = yield* inSqlite(job, store.lands(played.needs(standing)));
               const placing = coded(job, () => to(standing, bodies));
-              if ("refused" in placing)
-                return (): Placed => ({ status: "refused", code: placing.refused, why: placing.why });
+              if ("refused" in placing) return refused(placing.refused, placing.why);
               const { id, body } = placing.record;
               const held = coded(job, () => played.read(placing.text, null, new Map([...bodies, [id, body]])));
-              if (held === null)
-                return (): Placed => ({ status: "refused", code: "not_placed", why: "It does not read there" });
+              if (held === null) return refused("not_placed", "It does not read there");
               const game = held.open(ctx);
               const text = coded(job, () => game.text());
               const leftAs = left(played, held, game, text, copy.text, given, player, guest, copy.at);
               // Inside the write's transaction, after its rev is checked: the site held, the land kept, one more placing counted.
               const also = Effect.gen(function* () {
-                if (!(yield* hold)) return yield* new SiteTaken();
+                yield* hold;
                 yield* store.keepLand(id, body, copy.at);
                 yield* sql`UPDATE play_state SET placed = placed + 1 WHERE player_id = ${player} AND game = ${played.id}`.pipe(
                   Effect.orDie,
@@ -677,9 +687,8 @@ export class Play extends Context.Service<
               const written = yield* inSqlite(
                 job,
                 write({ ...writing, at: copy.at, left: leftAs, done: NOTHING_DONE }, also),
-              ).pipe(Effect.catchTag("SiteTaken", () => Effect.succeed(null)));
-              if (written === null)
-                return (): Placed => ({ status: "refused", code: "taken", why: "Somebody holds that site" });
+              ).pipe(Effect.catchTag("Unheld", (unheld) => Effect.succeed(unheld)));
+              if (written instanceof Unheld) return refused(written.code, written.why);
               // A yard made by this claim is born as it was written; its placings count this one.
               Object.assign(copy, {
                 rev: written.rev,

@@ -55,6 +55,30 @@ function onItsLand(salt: number) {
   return { text: F.FACTORY.encode(placed.yard), body, id };
 }
 
+/**
+ * A store whose every fetch of land records, once `armed`, lets go of each one Leaf keeps read, as 65 reads of other
+ * lands between the fetch and the read would: other yards (`filler`'s land under other names) read meanwhile.
+ */
+function evictingStore() {
+  const filler = onItsLand(9);
+  const state = { armed: false, reads: 0 };
+  const play: Fakes["play"] = (real) => ({
+    ...real,
+    lands: (ids) =>
+      Effect.tap(real.lands(ids), () =>
+        Effect.sync(() => {
+          if (!state.armed) return;
+          for (let i = 0; i < 65; i++) {
+            const other = `${"e".repeat(60)}${i.toString(16).padStart(4, "0")}`;
+            const text = filler.text.replaceAll(filler.id, other);
+            if (GAMES.works.read(text, null, new Map([[other, filler.body]])) !== null) state.reads++;
+          }
+        }),
+      ),
+  });
+  return { state, play };
+}
+
 function leafWith(withRecord: boolean, salt = withRecord ? 1 : 2, fakes: Fakes = {}) {
   const clock = { now: T0 };
   const { fetcher } = fakeBackend({ "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")) });
@@ -120,23 +144,8 @@ describe("a Works yard on a land of its own", () => {
   });
 
   it("is read with its record however many other records are read while Leaf fetches it: a miss never writes", async () => {
-    // Armed, each fetch of records lets go of every one Leaf keeps read, as 65 reads of other lands meanwhile would.
-    const evicting = { armed: false, reads: 0 };
-    const play: Fakes["play"] = (real) => ({
-      ...real,
-      lands: (ids) =>
-        Effect.tap(real.lands(ids), () =>
-          Effect.sync(() => {
-            if (!evicting.armed) return;
-            for (let i = 0; i < 65; i++) {
-              const other = `${"e".repeat(60)}${i.toString(16).padStart(4, "0")}`;
-              if (GAMES.works.read(on.text.replaceAll(on.id, other), null, new Map([[other, on.body]])) !== null)
-                evicting.reads++;
-            }
-          }),
-        ),
-    });
-    const on = leafWith(true, 3, { play });
+    const evicting = evictingStore();
+    const on = leafWith(true, 3, { play: evicting.play });
     await on.kept;
     // A standing that is wrong, for the restand to put right; the record read once and kept, then let go of meanwhile.
     await on.leaf.query(
@@ -144,12 +153,28 @@ describe("a Works yard on a land of its own", () => {
         sql`INSERT INTO standings (player_id, game, score, also, guest, updated_at) VALUES (${alice}, 'works', -1, '[]', 0, ${T0})`,
     );
     const score = GAMES.works.read(on.text, null, new Map([[on.id, on.body]]))?.standing()?.score;
-    evicting.armed = true;
+    evicting.state.armed = true;
     expect(await on.leaf.run(restandAll)).toBe("done");
     const [stands] = await on.leaf.query<{ score: number }>(
       (sql) => sql`SELECT score FROM standings WHERE player_id = ${alice} AND game = 'works'`,
     );
-    expect([evicting.reads, typeof score, stands?.score]).toEqual([65, "number", score]);
+    expect([evicting.state.reads, typeof score, stands?.score]).toEqual([65, "number", score]);
     expect(JSON.stringify(on.logged)).not.toContain("does not read");
+  });
+
+  it("is opened, sent to and its still served with its record however many others are read meanwhile", async () => {
+    const evicting = evictingStore();
+    const opened = leafWith(true, 4, { play: evicting.play });
+    const sent = leafWith(true, 5, { play: evicting.play });
+    await Promise.all([opened.kept, sent.kept]);
+    // Each record read once and kept, as an earlier read would leave it, then let go of during each fetch.
+    for (const on of [opened, sent])
+      expect(GAMES.works.read(on.text, null, new Map([[on.id, on.body]]))).not.toBeNull();
+    evicting.state.armed = true;
+    expect((await opened.open()).status).toBe("open");
+    expect((await sent.send()).status).toBe("done");
+    expect((await sent.still()).status).toBe(200);
+    expect(evicting.state.reads).toBeGreaterThanOrEqual(3 * 65);
+    expect(JSON.stringify([...opened.logged, ...sent.logged])).not.toContain("does not read");
   });
 });

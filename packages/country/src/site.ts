@@ -14,7 +14,16 @@
  * then the natural plots ring by ring, the nearest the depot first.
  */
 import { hashU } from "@sequoia-leaf/core/plane.ts";
-import { LAND, type LandParts, NONE, type PlotParts, reachedPlots, type Yard, YARD_PLOT } from "@sequoia-leaf/factory";
+import {
+  asMade,
+  LAND,
+  type LandParts,
+  NONE,
+  type PlotParts,
+  reachedPlots,
+  type Yard,
+  YARD_PLOT,
+} from "@sequoia-leaf/factory";
 import type { Parcel, Region } from "@sequoia-leaf/land";
 
 import { type FirstRing, type Laid, layDeposits, layHouse } from "./deposits.ts";
@@ -90,9 +99,12 @@ export function landOr(g: SiteGround, rule: SiteRule): LandParts | { readonly re
 export const siteLandOr = (region: Region, site: Parcel, rule: SiteRule): LandParts | { readonly refused: string } =>
   landOr(siteGround(region, site), rule);
 
-/** The rule a yard's land is made under: the plots it has reached and its yard plot's shape; a new yard's for none. */
+/**
+ * The rule a yard's land is made under: the plots it has reached and its yard plot's shape; a new yard's for none, or
+ * for one still as it was made on the guild land (`asMade`), which `placeOn` sets on it whole.
+ */
 export const yardRule = (y: Yard | null): SiteRule =>
-  y === null ? homeRule() : homeRule(reachedPlots(y), grownYard(y.land));
+  y === null || asMade(y) ? homeRule() : homeRule(reachedPlots(y), grownYard(y.land));
 
 /** Whether a site holds a yard that has reached these plots (`stamp.ts`), or a new yard (none, `first.ts`): where it does not, it is not offered. */
 export const holds = (region: Region, site: Parcel, reached: readonly string[]): boolean =>

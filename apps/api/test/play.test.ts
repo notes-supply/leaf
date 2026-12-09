@@ -954,6 +954,24 @@ describe("a command's Coins", () => {
     ]);
   });
 
+  it("of a state made by a placing are keyed by when it was made, as stored, however long after it the first comes", async () => {
+    const record = { id: "f".repeat(64), body: "{}" };
+    const placing = await services.run(
+      Play.use((play) =>
+        play.place({ playerId: alice, guest: false }, till, (text) => ({ text, record }), Effect.void),
+      ),
+    );
+    expect(placing.status).toBe("placed");
+    clock.now += 60_000;
+    await paid("t-1", 500, 0);
+    expect(await entries(alice)).toContainEqual({
+      amount: 500,
+      reason: "The till",
+      game: "works",
+      key: `works:${alice}:${await bornOf(alice, "works")}:till:0`,
+    });
+  });
+
   it("that are free are paid past the cap, and leave what may still be earned as it was", async () => {
     clock.now = Date.UTC(2026, 10, 25, 1);
     const room = () => services.run(Coins.use((coins) => coins.room(alice, clock.now)));

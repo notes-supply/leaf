@@ -5,7 +5,7 @@ import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
 
 import { Visits } from "../../activity/visits.ts";
 import { CurrentIdentity, LeafApi } from "../../api/api.ts";
-import { Invalid, Missing, Moved, SlowDown } from "../../api/errors.ts";
+import { Invalid, Missing, Moved, NoYard, SlowDown } from "../../api/errors.ts";
 import { PlayerNames } from "../../game/names.ts";
 import type { Behind } from "../../play/catching.ts";
 import type { Played } from "../../play/games.ts";
@@ -37,6 +37,12 @@ const shownOf = (shown: Shown, played: Played) => ({
 
 /** How long a page waits before it asks again for a state catching up, in seconds. */
 const ASK_AGAIN = 2;
+
+/** A Works yard asked for before its home is taken, while the world is open (`Played.homed`): the page shows the Map. */
+const noYard = new NoYard({
+  code: "no_yard",
+  message: "You have no yard yet. Take a home on the Map and your yard is made there.",
+});
 
 /** Whether the read being answered says its page takes `catching_up` and asks again (`CATCHING_UP`): only such a read is told so. */
 const takesCatchingUp = Effect.map(
@@ -70,7 +76,11 @@ const catchingUp = ({ done, of, ahead }: Behind) =>
  * with Leaf's rules, on which the page loads again, as any page does on seeing them.
  */
 const asRead = (shown: Opening, played: Played) =>
-  shown.status === "unreadable" ? Effect.fail(unreadable) : Effect.succeed(answerOf(shown, played, []));
+  shown.status === "unreadable"
+    ? Effect.fail(unreadable)
+    : shown.status === "homeless"
+      ? Effect.fail(noYard)
+      : Effect.succeed(answerOf(shown, played, []));
 
 export const GamePlayHandlers = HttpApiBuilder.group(LeafApi, "gamePlay", (handlers) =>
   Effect.gen(function* () {
@@ -91,6 +101,9 @@ export const GamePlayHandlers = HttpApiBuilder.group(LeafApi, "gamePlay", (handl
             const shown = yield* readOrOpen(play, playingOf(identity), played, differs);
             if (shown.status === "unreadable") {
               return yield* unreadable;
+            }
+            if (shown.status === "homeless") {
+              return yield* noYard;
             }
             return shown.status === "catching" ? catchingUp(shown) : shownOf(shown, played);
           }),
@@ -123,6 +136,9 @@ export const GamePlayHandlers = HttpApiBuilder.group(LeafApi, "gamePlay", (handl
             }
             if (batch.status === "unreadable") {
               return yield* unreadable;
+            }
+            if (batch.status === "homeless") {
+              return yield* noYard;
             }
             if (batch.status === "slow") {
               return yield* new SlowDown({
