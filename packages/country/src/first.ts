@@ -84,13 +84,16 @@ const sidedOf = (d: DepositName, plots: readonly number[]): { sided: number; sid
   return { sided: steps.length, sidedSteps: steps.reduce((a, s) => a + s, 0) };
 };
 
-/** The guild's cheapest plot holding a thing, its first place (`FIRSTS`). */
-const cheapestWith = (d: DepositName): number[] =>
-  LAND.plots
-    .filter((p) => LAND.deposit.some((v, i) => v === item(d) && LAND.plot[i] === p.plot))
+/** The guild's cheapest plot holding a thing, its first place (`FIRSTS`). The land's tiles read once: read for each plot, this was most of a page's loading. */
+function cheapestWith(d: DepositName): number[] {
+  const k = item(d);
+  const holding = new Set(LAND.plot.filter((_, i) => LAND.deposit[i] === k));
+  return LAND.plots
+    .filter((p) => holding.has(p.plot))
     .toSorted((a, b) => a.price - b.price)
     .slice(0, 1)
     .map((p) => p.plot);
+}
 
 /** The guild's first-ring plot that opens at step 1, its cheapest: Long Meadow. */
 const GUILD_OPENER = LAND.plots.filter((p) => p.ring === 1).toSorted((a, b) => a.price - b.price)[0]?.plot ?? -1;

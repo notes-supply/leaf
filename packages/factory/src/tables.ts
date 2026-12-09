@@ -575,11 +575,20 @@ function tierOf(done: Uint8Array): number {
   return t;
 }
 
-/** What is open once some goals are done, in any order. */
-export function openOf(goals: readonly Goal[]): Open {
+/** What `ready` reads of what is open: the goals that count as done, and the tier open. */
+export type Readiness = Pick<Open, "done" | "tier">;
+
+/** What counts as done once `goals` are, a line grade's below a higher one included (`ladderDone`), and the tier that opens. */
+function readinessOf(goals: readonly Goal[]): Readiness {
   const done = new Uint8Array(GOALS.length);
   for (const g of goals) done[g] = 1;
   ladderDone(done, goalNamed);
+  return { done, tier: tierOf(done) };
+}
+
+/** What is open once some goals are done, in any order. */
+export function openOf(goals: readonly Goal[]): Open {
+  const { done, tier } = readinessOf(goals);
   const kinds = new Uint8Array(KIND_COUNT);
   const recipes = Uint8Array.from(ALL_ITEMS, (n) => (LOCKED.has(n) ? 0 : 1));
   let tools = 0;
@@ -601,7 +610,7 @@ export function openOf(goals: readonly Goal[]): Open {
   const [wide, tall] = [top((u) => u.blueprints?.w), top((u) => u.blueprints?.h)];
   return {
     done,
-    tier: tierOf(done),
+    tier,
     kinds,
     recipes,
     land: top((u) => u.land),
@@ -735,18 +744,22 @@ export function highest(open: Open, k: Kind): number {
  * Whether a goal may be taken up now, a node into hand or research into the line: not done, its
  * tier open, what it needs done, and for a lesson, every lesson before it done.
  */
-export function ready(open: Open, g: Goal): boolean {
+export function ready(open: Readiness, g: Goal): boolean {
   const info = GOALS[g];
   if (!info || open.done[g] === 1 || info.tier > open.tier) return false;
   if (info.kind === "lesson" && LESSONS.some((l) => l < g && open.done[l] !== 1)) return false;
   return info.needs.every((n) => open.done[n] === 1);
 }
 
-/** Every goal of the tiers below `tier`, in an order play could have done them: each the first that is ready. */
+/**
+ * Every goal of the tiers below `tier`, in an order play could have done them: each the first that is
+ * ready. Asked only what `ready` reads (`readinessOf`), not all that is open: the board's tiers made
+ * from it (`itemTier`) took 40 to 56 ms of a page's opening.
+ */
 export function goalsBelow(tier: number): Goal[] {
   const done: Goal[] = [];
   const next = (): Goal | undefined => {
-    const open = openOf(done);
+    const open = readinessOf(done);
     return ALL_GOALS.find((g) => (GOALS[g]?.tier ?? 0) < tier && ready(open, g));
   };
   for (let g = next(); g !== undefined; g = next()) done.push(g);
