@@ -15,12 +15,13 @@ import {
   pieceLength,
   readWorld,
   type Rect,
-  SITE,
   SIZE,
   STAND,
   WIDTH,
 } from "./world.ts";
 
+/** A plot's depth, the old guild land's: nearer than this, two ways run alongside each other. */
+const PLOT_DEPTH = 108;
 // Any country the tool made can be checked: WORLD_DATA=<folder> bun test.
 const DATA = process.env.WORLD_DATA ?? join(import.meta.dir, "../data");
 const world = readWorld(readFileSync(join(DATA, "world.json"), "utf8"));
@@ -68,32 +69,105 @@ describe("the world file", () => {
     }
   });
 
-  it("keeps sites apart, whole on the map, and clear of every square, feature and way", () => {
-    for (const [i, a] of world.sites.entries()) {
-      expect(a.x >= 0 && a.y >= 0 && a.x + a.w <= SIZE && a.y + a.h <= SIZE).toBe(true);
-      expect(world.sites.slice(i + 1).filter((b) => overlap(a, b))).toEqual([]);
-      expect([...world.towns.map((t) => t.square), ...world.features].filter((r) => overlap(a, r))).toEqual([]);
+  it("cuts every site from the land in one piece, inside its box, at its gate, clear of every square, feature and way", () => {
+    const [owners, ground] = [grey(join(DATA, "sites.png")), grey(join(DATA, "ground.png"))];
+    const wrong: string[] = [];
+    const boxes = world.sites.map(() => ({ x0: SIZE, y0: SIZE, x1: -1, y1: -1, n: 0, start: -1 }));
+    const shut = [...world.towns.map((t) => t.square), ...world.features];
+    for (let t = 0; t < SIZE * SIZE; t++) {
+      const o = owners[t] ?? 0;
+      const b = boxes[o - 1];
+      if (b === undefined) continue;
+      const [x, y] = [t % SIZE, Math.floor(t / SIZE)];
+      [b.x0, b.y0, b.x1, b.y1, b.n] = [
+        Math.min(b.x0, x),
+        Math.min(b.y0, y),
+        Math.max(b.x1, x),
+        Math.max(b.y1, y),
+        b.n + 1,
+      ];
+      if (b.start < 0) b.start = t;
+      if (groundOf(ground[t] ?? 0).ground === "road") wrong.push(`${world.sites[o - 1]?.name}: on a way at ${x},${y}`);
+      if (shut.some((r) => inside(r, x + 0.5, y + 0.5)))
+        wrong.push(`${world.sites[o - 1]?.name}: on a square or feature`);
     }
-    expect(samples.flat().filter((p) => world.sites.some((s) => inside(s, p.x, p.y)))).toEqual([]);
+    world.sites.forEach((s, i) => {
+      const b = boxes[i];
+      if (b === undefined || b.n === 0) return void wrong.push(`${s.name}: no tiles`);
+      if (b.x0 !== s.x || b.y0 !== s.y || b.x1 + 1 !== s.x + s.w || b.y1 + 1 !== s.y + s.h)
+        wrong.push(`${s.name}: its box`);
+      // One piece: every tile of it reached from one, side to side.
+      const seen = new Set([b.start]);
+      for (const stack = [b.start]; stack.length > 0;) {
+        const t = stack.pop() ?? 0;
+        for (const n of [t - 1, t + 1, t - SIZE, t + SIZE])
+          if (owners[n] === i + 1 && !seen.has(n)) {
+            seen.add(n);
+            stack.push(n);
+          }
+      }
+      if (seen.size !== b.n) wrong.push(`${s.name}: ${b.n - seen.size} tiles apart from the rest`);
+      // At its gate: a tile of it within three of the gate, whose spur runs to its lane.
+      let near = false;
+      for (let dy = -3; dy <= 3 && !near; dy++)
+        for (let dx = -3; dx <= 3; dx++)
+          if (owners[(Math.floor(s.gate.y) + dy) * SIZE + Math.floor(s.gate.x) + dx] === i + 1) near = true;
+      if (!near) wrong.push(`${s.name}: not at its gate`);
+    });
+    expect(wrong.slice(0, 10)).toEqual([]);
   });
 
   it("puts every site on dry ground, level across it", () => {
-    const ground = grey(join(DATA, "ground.png"));
-    const height = grey(join(DATA, "height.png"));
+    const [owners, ground, height] = ["sites.png", "ground.png", "height.png"].map((f) => grey(join(DATA, f)));
+    const wet = new Set(["water", "shallows", "marsh", "face"]);
     const q = SIZE / HEIGHT_STEP;
-    const wet = new Set(["water", "shallows", "marsh", "rock", "face"]);
-    for (const s of world.sites) {
-      const kinds = new Set<string>();
-      for (let y = s.y; y < s.y + s.h; y++)
-        for (let x = s.x; x < s.x + s.w; x++) kinds.add(groundOf(ground[y * SIZE + x] ?? 0).ground);
-      expect([...kinds].filter((k) => wet.has(k))).toEqual([]);
-      const levels = new Set<number>();
-      for (let j = Math.ceil(s.y / HEIGHT_STEP); j < Math.floor((s.y + s.h) / HEIGHT_STEP); j++)
-        for (let i = Math.ceil(s.x / HEIGHT_STEP); i < Math.floor((s.x + s.w) / HEIGHT_STEP); i++)
-          levels.add(height[j * q + i] ?? 0);
-      expect(levels.size).toBe(1);
+    const wrong = new Set<string>();
+    for (let t = 0; t < SIZE * SIZE; t++) {
+      const o = owners?.[t] ?? 0;
+      if (o > 0 && wet.has(groundOf(ground?.[t] ?? 0).ground)) wrong.add(`${world.sites[o - 1]?.name}: wet`);
     }
+    const levels = world.sites.map(() => new Set<number>());
+    for (let j = 0; j < q; j++)
+      for (let i = 0; i < q; i++)
+        levels[(owners?.[(j * HEIGHT_STEP + 2) * SIZE + i * HEIGHT_STEP + 2] ?? 0) - 1]?.add(height?.[j * q + i] ?? 0);
+    levels.forEach((l, i) => l.size > 1 && wrong.add(`${world.sites[i]?.name}: ${l.size} levels`));
+    expect([...wrong]).toEqual([]);
     expect(GROUNDS.length).toBeLessThanOrEqual(16);
+  });
+
+  it("gives every home room for the homestead, and enough sites room for each larger stamp, 4 tiles clear", () => {
+    const owners = grey(join(DATA, "sites.png"));
+    // The private yards reaching each larger ring (counted 2026-12-09 of 45): three times as many sites hold it.
+    const reaching = [45, 9, 5];
+    const stamps: [number, number][] = [
+      [48 + 8, 36 + 8],
+      [80 + 8, 60 + 8],
+      [112 + 8, 84 + 8],
+    ];
+    const holds = (k: number, w: number, h: number): boolean => {
+      const s = world.sites[k];
+      if (s === undefined || s.w < w || s.h < h) return false;
+      const sum = new Int32Array((s.w + 1) * (s.h + 1));
+      for (let y = 0; y < s.h; y++) {
+        let row = 0;
+        for (let x = 0; x < s.w; x++) {
+          row += owners[(s.y + y) * SIZE + s.x + x] === k + 1 ? 1 : 0;
+          sum[(y + 1) * (s.w + 1) + x + 1] = row + (sum[y * (s.w + 1) + x + 1] ?? 0);
+        }
+      }
+      const at = (x: number, y: number): number => sum[y * (s.w + 1) + x] ?? 0;
+      for (let y = 0; y + h <= s.h; y++)
+        for (let x = 0; x + w <= s.w; x++)
+          if (at(x + w, y + h) - at(x, y + h) - at(x + w, y) + at(x, y) === w * h) return true;
+      return false;
+    };
+    const [w0, h0] = stamps[0] ?? [0, 0];
+    expect(world.sites.filter((s, k) => s.kind === "home" && !holds(k, w0, h0)).map((s) => s.name)).toEqual([]);
+    stamps
+      .slice(1)
+      .forEach(([w, h], r) =>
+        expect(world.sites.filter((_, k) => holds(k, w, h)).length).toBeGreaterThanOrEqual(3 * (reaching[r + 1] ?? 0)),
+      );
   });
 
   it("lays every way from its node to its node without a kink, a turn tighter than the least radius, or a pass by itself", () => {
@@ -171,7 +245,8 @@ describe("the world file", () => {
     expect(off).toEqual([]);
   });
 
-  it("stands nothing on a way, a plot, a feature or another thing, and no picture over a way", () => {
+  it("stands nothing on a way, a site, a feature or another thing, and no picture over a way", () => {
+    const owners = grey(join(DATA, "sites.png"));
     const clash: string[] = [];
     const points = world.edges.flatMap((e) =>
       Array.from({ length: Math.ceil(edgeLength(e) * 2) + 1 }, (_, k) => ({
@@ -189,8 +264,11 @@ describe("the world file", () => {
         )
       )
         clash.push(`${a.kind} at ${a.x},${a.y}: a way`);
-      if (world.sites.some((s) => overlap(a, s)) || world.features.some((f) => overlap(a, f)))
-        clash.push(`${a.kind} at ${a.x},${a.y}: a plot or feature`);
+      let onSite = false;
+      for (let y = a.y; y < a.y + a.h; y++)
+        for (let x = a.x; x < a.x + a.w; x++) onSite ||= (owners[y * SIZE + x] ?? 0) > 0;
+      if (onSite || world.features.some((f) => overlap(a, f)))
+        clash.push(`${a.kind} at ${a.x},${a.y}: a site or feature`);
       if (world.stands.slice(i + 1).some((b) => overlap(a, b))) clash.push(`${a.kind} at ${a.x},${a.y}: another`);
     });
     expect(clash).toEqual([]);
@@ -231,7 +309,7 @@ describe("the world file", () => {
   });
 
   it("lays no way alongside another nearer than a plot's depth for more than a few tiles, but where they join", () => {
-    const [near, few, cell] = [SITE.h, 24, 64];
+    const [near, few, cell] = [PLOT_DEPTH, 24, 64];
     const ways = world.edges.filter((e) => e.kind !== "spur" && e.kind !== "square");
     const grid = new Map<string, { e: number; x: number; y: number; h: number }[]>();
     const sampled = ways.map((e, i) =>

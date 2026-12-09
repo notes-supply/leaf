@@ -24,7 +24,6 @@ import {
   readWorld,
   type Rect,
   roadOver,
-  SITE,
   type Site,
   SIZE,
   STAND,
@@ -153,6 +152,8 @@ const FEATURE_SIZE: Record<FeatureKind, XY> = {
   quay: [10, 18],
 };
 const OUTPOSTS = 4;
+/** The platting's slot for a site, from whose gate its outline is then grown (`sites.png`): the old guild land's box. */
+const SLOT = { w: 144, h: 108 } as const;
 /** Tiles in from the coast a harbour's cell is looked for, and from its square's middle to the nearest sea, after. */
 const HARBOUR_INLAND = 60;
 const HARBOUR_SHORE = 26;
@@ -823,14 +824,14 @@ const exitFor = (t: number, heading: number): Exit | undefined =>
 /** A town's blocks: plots long, and tiles between its north-south streets (its lanes are `ROW` apart). */
 const blocks2 = (t: number): { long: number; col: number } => {
   const long = hash(t, SEED, 71) < 0.5 ? 3 : 4;
-  return { long, col: long * SITE.w + 2 * 8 };
+  return { long, col: long * SLOT.w + 2 * 8 };
 };
 /** How far past a grid's first node a road along its axis runs straight before it turns. */
 const PAST_GRID = 120;
 /** From a side exit out along its axis to the town's grid's first node there: a road through it is that axis's lane. */
 const toGrid = (t: number, e: Exit): number => {
   const q = towns[t]?.square ?? { w: 0, h: 0 };
-  return Math.abs(Math.cos(e.out)) > 0.5 ? blocks2(t).col - q.w / 2 - RING : 2 * SITE.h + 16 - q.h / 2 - RING;
+  return Math.abs(Math.cos(e.out)) > 0.5 ? blocks2(t).col - q.w / 2 - RING : 2 * SLOT.h + 16 - q.h / 2 - RING;
 };
 /** The ring's node at an exit, the exit taken. */
 function leave(t: number, e: Exit): number {
@@ -1096,7 +1097,7 @@ const ownsRect = (id: number, r: Rect): boolean =>
 // or another way does. A town's farthest four plots are its outposts; its homes go nearest first, within the minute.
 /** From a plot's edge to the middle of the lane its gate is on, and lanes apart. */
 const LANE_AT = 8;
-const ROW = 2 * SITE.h + 2 * LANE_AT;
+const ROW = 2 * SLOT.h + 2 * LANE_AT;
 /** The most tiles of a grid line laid as one piece. */
 const PIECE = 72;
 /** Seconds a town's farthest gate keeps clear of the minute, and what a start, a stop or a corner costs a ride. */
@@ -1135,7 +1136,7 @@ const segKey = (a: XY, b: XY): string => `${a[0]},${a[1]},${b[0]},${b[1]}`;
 const key = (p: XY): string => `${p[0]},${p[1]}`;
 /** Whether a way not of a town's own ring runs beside (x, y), parallel to `heading`, within a plot's depth. */
 function alongside(x: number, y: number, heading: number): boolean {
-  const span = Math.ceil(SITE.h / WAYCELL);
+  const span = Math.ceil(SLOT.h / WAYCELL);
   const [ci, cj] = [Math.floor(x / WAYCELL), Math.floor(y / WAYCELL)];
   for (let j = cj - span; j <= cj + span; j++)
     for (let i = ci - span; i <= ci + span; i++)
@@ -1145,7 +1146,7 @@ function alongside(x: number, y: number, heading: number): boolean {
         const [ox, oy] = [p.x - x, p.y - y];
         const d = Math.hypot(ox, oy);
         const across = Math.abs(ox * -Math.sin(heading) + oy * Math.cos(heading));
-        if (d < SITE.h && across > 1 && across > 0.95 * d && Math.abs(Math.sin(atS(w, p.s).heading - heading)) < 0.26)
+        if (d < SLOT.h && across > 1 && across > 0.95 * d && Math.abs(Math.sin(atS(w, p.s).heading - heading)) < 0.26)
           return true;
       }
   return false;
@@ -1424,11 +1425,11 @@ spots.forEach((spot, id) => {
         const [lo, hi] = [at(i, 0)[0] + LANE_AT, at(i + 1, 0)[0] - LANE_AT];
         // From the end nearer the town's middle outward, sliding past what is in the way.
         const toward = Math.abs(lo - ox) < Math.abs(hi - ox) ? 1 : -1;
-        let x = toward > 0 ? lo : hi - SITE.w;
-        for (let placed = 0; placed < long && x >= lo - 1e-9 && x + SITE.w <= hi + 1e-9;) {
-          const y = top ? ly + LANE_AT : ly - LANE_AT - SITE.h;
-          const rect = { x, y, w: SITE.w, h: SITE.h };
-          const gate: XY = [x + SITE.w / 2, top ? y : y + SITE.h];
+        let x = toward > 0 ? lo : hi - SLOT.w;
+        for (let placed = 0; placed < long && x >= lo - 1e-9 && x + SLOT.w <= hi + 1e-9;) {
+          const y = top ? ly + LANE_AT : ly - LANE_AT - SLOT.h;
+          const rect = { x, y, w: SLOT.w, h: SLOT.h };
+          const gate: XY = [x + SLOT.w / 2, top ? y : y + SLOT.h];
           const lane = laneAt(gate[0], ly);
           const t = (lane?.t ?? Infinity) + LANE_AT / PACE.spur + TURN_COST;
           const fits2 =
@@ -1444,7 +1445,7 @@ spots.forEach((spot, id) => {
           if (fits2 && lane !== null) {
             slots.push({ rect, gate, lane: [gate[0], ly], seg: lane.seg, block: `${i},${j}`, t });
             placed++;
-            x += toward * SITE.w;
+            x += toward * SLOT.w;
           } else x += toward * 8;
         }
       }
@@ -1548,14 +1549,214 @@ for (const f of features) {
       else if (f.kind === "copse" && e < 0.95) put(x, y, G("trees"), 3);
     }
 }
-// Each site is grass (until its woods are laid, below), and where it stands in a wood, a ragged clearing opens round it.
-for (const s of laid) {
-  flatten(s);
-  for (let y = s.y - 34; y < s.y + s.h + 34; y++)
-    for (let x = s.x - 34; x < s.x + s.w + 34; x++) {
-      const out = Math.hypot(Math.max(s.x - x, 0, x - s.x - s.w + 1), Math.max(s.y - y, 0, y - s.y - s.h + 1));
-      if (out === 0 || (kindAt(x, y) === G("trees") && out + 16 * noise(x / 9, y / 9, 43) < 24)) put(x, y, G("grass"));
+// ---- Each site's outline, cut from the land along its lane (`sites.png`): grown from inside its gate over dry ground
+// clear of every way, square and feature, eight ways round, each step dearer across a change of ground (a wood's edge,
+// a brow) and by a little noise, so its edge follows the land; each to an area of its own, so sizes vary, the larger
+// growing the faster so they keep their room. The platting placed the gates (`laid`); the outline is the site.
+/** The stamps a site may hold, 4 tiles clear all round (`packages/country/src/stamp.ts`): the homestead, rings 2 and 3. */
+const STAMPS: readonly XY[] = [
+  [48 + 8, 36 + 8],
+  [80 + 8, 60 + 8],
+  [112 + 8, 84 + 8],
+];
+/** How much more than its stamp's box a site grows to, at least and at most: a home's or an outpost's, and the larger. */
+const MORE = { small: [2.2, 3.2] as XY, large: [1.5, 2.0] as XY };
+const owner = new Uint8Array(N * N);
+const shut = new Uint8Array(N * N);
+const shutIn = (x0: number, y0: number, x1: number, y1: number): void => {
+  for (let y = Math.max(0, Math.floor(y0)); y <= Math.min(N - 1, y1); y++)
+    for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(N - 1, x1); x++) shut[y * N + x] = 1;
+};
+for (const w of ways) {
+  const r = w.kind === "spur" ? WIDTH.spur / 2 + 0.5 : WIDTH[w.kind] / 2 + 1.5;
+  for (let d = 0; d <= w.length; d += 0.5) {
+    const [x, y] = pointOf(w, d);
+    for (let ty = Math.floor(y - r); ty <= y + r; ty++)
+      for (let tx = Math.floor(x - r); tx <= x + r; tx++)
+        if (tx >= 0 && ty >= 0 && tx < N && ty < N && Math.hypot(tx + 0.5 - x, ty + 0.5 - y) < r) shut[ty * N + tx] = 1;
+  }
+}
+for (const t of towns)
+  shutIn(
+    t.square.x - RING - 3,
+    t.square.y - RING - 3,
+    t.square.x + t.square.w + RING + 3,
+    t.square.y + t.square.h + RING + 3,
+  );
+for (const f of features) shutIn(f.x - 2, f.y - 2, f.x + f.w + 2, f.y + f.h + 2);
+const WETS = new Set([G("water"), G("shallows"), G("marsh"), G("face")]);
+const open = (i: number): boolean => shut[i] === 0 && owner[i] === 0 && !WETS.has((ground[i] ?? 0) & 15);
+// The larger stamps' sites: in the capital and the two towns with the most homes, every third home one of each.
+const bigTowns = new Set(
+  towns
+    .map((t) => ({ t: t.id, homes: laid.filter((l) => l.town === t.id && l.kind === "home").length }))
+    .toSorted((a, b) => (a.t === 0 ? -1 : b.t === 0 ? 1 : b.homes - a.homes))
+    .slice(0, 3)
+    .map((x) => x.t),
+);
+/** Each site's stamp (its place in `STAMPS`): the homestead, or a larger one for a third of the larger towns' homes each. */
+const stampOf = laid.map((l, i) => {
+  if (l.kind !== "home" || !bigTowns.has(l.town)) return 0;
+  const k = laid.slice(0, i).filter((m) => m.town === l.town && m.kind === "home").length % 3;
+  return k === 0 ? 2 : k === 1 ? 1 : 0;
+});
+const target = laid.map((_, i) => {
+  const [w, h] = STAMPS[stampOf[i] ?? 0] ?? [0, 0];
+  const [lo, hi] = stampOf[i] === 0 ? MORE.small : MORE.large;
+  return Math.round(w * h * (lo + hash(i, SEED, 91) * (hi - lo)));
+});
+const grown = new Int32Array(laid.length);
+{
+  // A heap of [cost, tile, site] by cost.
+  const heap: number[] = [];
+  const push = (c: number, t: number, s2: number): void => {
+    heap.push(c, t, s2);
+    for (let k = heap.length / 3 - 1; k > 0;) {
+      const up = (k - 1) >> 1;
+      if ((heap[up * 3] ?? 0) <= c) break;
+      for (let m = 0; m < 3; m++) [heap[k * 3 + m], heap[up * 3 + m]] = [heap[up * 3 + m] ?? 0, heap[k * 3 + m] ?? 0];
+      k = up;
     }
+  };
+  const pop = (): [number, number, number] => {
+    const top: [number, number, number] = [heap[0] ?? 0, heap[1] ?? 0, heap[2] ?? 0];
+    const i2 = heap.pop() ?? 0;
+    const t2 = heap.pop() ?? 0;
+    const c2 = heap.pop() ?? 0;
+    if (heap.length > 0) {
+      [heap[0], heap[1], heap[2]] = [c2, t2, i2];
+      const n = heap.length / 3;
+      for (let k = 0; ;) {
+        const [l, r] = [2 * k + 1, 2 * k + 2];
+        let m = k;
+        if (l < n && (heap[l * 3] ?? 0) < (heap[m * 3] ?? 0)) m = l;
+        if (r < n && (heap[r * 3] ?? 0) < (heap[m * 3] ?? 0)) m = r;
+        if (m === k) break;
+        for (let q = 0; q < 3; q++) [heap[k * 3 + q], heap[m * 3 + q]] = [heap[m * 3 + q] ?? 0, heap[k * 3 + q] ?? 0];
+        k = m;
+      }
+    }
+    return top;
+  };
+  // Each site grows from its stamp's box inside its slot, by its gate (the slot lies on the gate's side away from its
+  // lane), so that it holds its stamp whatever its neighbours take.
+  const cores = laid.map((l, i) => {
+    const [w, h] = STAMPS[stampOf[i] ?? 0] ?? [0, 0];
+    const down = l.y + l.h / 2 > l.gate.y;
+    // Somewhere along its slot and a little back from its gate, so neighbours' boxes do not line up.
+    const aside = Math.round((hash(i, SEED, 92) - 0.5) * (l.w - w - 8));
+    const back = 2 + Math.floor(hash(i, SEED, 93) * 10);
+    const [x0, y0] = [
+      Math.round(l.gate.x - w / 2) + aside,
+      down ? Math.round(l.gate.y) + back : Math.round(l.gate.y) - back - h,
+    ];
+    // From inside its gate; its way in and its box cost nothing, so it fills them first, through what is open: one piece.
+    for (let d = 2; d <= 4; d++) push(0, Math.round(l.gate.y + (down ? d : -d)) * N + Math.floor(l.gate.x), i);
+    const [gx, gy] = [Math.floor(l.gate.x), Math.round(l.gate.y)];
+    return { x0, y0, x1: x0 + w, y1: y0 + h, gx, ly: down ? gy : y0 + h, hy: down ? y0 : gy };
+  });
+  const free = (i: number, x: number, y: number): boolean => {
+    const c = cores[i];
+    if (c === undefined) return false;
+    if (x >= c.x0 && x < c.x1 && y >= c.y0 && y < c.y1) return true;
+    return Math.abs(x - c.gx) <= 2 && y >= Math.min(c.ly, c.hy) && y <= Math.max(c.ly, c.hy);
+  };
+  const STEPS = [
+    [1, 0, 1],
+    [-1, 0, 1],
+    [0, 1, 1],
+    [0, -1, 1],
+    [1, 1, Math.SQRT2],
+    [1, -1, Math.SQRT2],
+    [-1, 1, Math.SQRT2],
+    [-1, -1, Math.SQRT2],
+  ] as const;
+  while (heap.length > 0) {
+    const [c, t, i] = pop();
+    if (!open(t) || (grown[i] ?? 0) >= (target[i] ?? 0)) continue;
+    owner[t] = i + 1;
+    grown[i] = (grown[i] ?? 0) + 1;
+    const [x, y] = [t % N, Math.floor(t / N)];
+    const pace = Math.sqrt(4000 / (target[i] ?? 4000));
+    for (const [dx, dy, len] of STEPS) {
+      const [nx, ny] = [x + dx, y + dy];
+      if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+      const n = ny * N + nx;
+      if (!open(n)) continue;
+      const change = ((ground[n] ?? 0) & 15) !== ((ground[t] ?? 0) & 15) ? 10 : 0;
+      const brow = 600 * Math.abs(sample(height, nx, ny) - sample(height, x, y));
+      if (free(i, nx, ny)) push(c, n, i);
+      else push(c + pace * (len * (0.35 + 1.4 * noise(nx / 13, ny / 13, 97) ** 2) + change + brow), n, i);
+    }
+  }
+}
+// Each site in one piece side to side: what it holds joined to its gate only by a corner goes back to the country.
+{
+  const kept = new Uint8Array(N * N);
+  laid.forEach((l, i) => {
+    const down = l.y + l.h / 2 > l.gate.y;
+    const stack: number[] = [];
+    for (let d = 2; d <= 4; d++) {
+      const t = Math.round(l.gate.y + (down ? d : -d)) * N + Math.floor(l.gate.x);
+      if (owner[t] === i + 1 && kept[t] === 0) [kept[t], stack[stack.length]] = [1, t];
+    }
+    while (stack.length > 0) {
+      const t = stack.pop() ?? 0;
+      for (const n of [t - 1, t + 1, t - N, t + N])
+        if (n >= 0 && n < N * N && owner[n] === i + 1 && kept[n] === 0) {
+          kept[n] = 1;
+          stack.push(n);
+        }
+    }
+  });
+  for (let t = 0; t < N * N; t++) if (kept[t] === 0) owner[t] = 0;
+}
+/** Each site's box, round its outline. */
+const outline = laid.map(() => ({ x0: N, y0: N, x1: -1, y1: -1 }));
+for (let t = 0; t < N * N; t++) {
+  const o = owner[t] ?? 0;
+  const b = outline[o - 1];
+  if (b === undefined) continue;
+  const [x, y] = [t % N, Math.floor(t / N)];
+  [b.x0, b.y0, b.x1, b.y1] = [Math.min(b.x0, x), Math.min(b.y0, y), Math.max(b.x1, x), Math.max(b.y1, y)];
+}
+/** Whether a site holds a box `w` by `h` wholly inside its outline (summed counts over its box). */
+function holdsBox(i: number, w: number, h: number): boolean {
+  const b = outline[i];
+  if (b === undefined || b.x1 < 0) return false;
+  const [bw, bh] = [b.x1 - b.x0 + 1, b.y1 - b.y0 + 1];
+  if (bw < w || bh < h) return false;
+  const sum = new Int32Array((bw + 1) * (bh + 1));
+  for (let y = 0; y < bh; y++) {
+    let row = 0;
+    for (let x = 0; x < bw; x++) {
+      row += owner[(b.y0 + y) * N + b.x0 + x] === i + 1 ? 1 : 0;
+      sum[(y + 1) * (bw + 1) + x + 1] = row + (sum[y * (bw + 1) + x + 1] ?? 0);
+    }
+  }
+  const at = (x: number, y: number): number => sum[y * (bw + 1) + x] ?? 0;
+  for (let y = 0; y + h <= bh; y++)
+    for (let x = 0; x + w <= bw; x++)
+      if (at(x + w, y + h) - at(x, y + h) - at(x + w, y) + at(x, y) === w * h) return true;
+  return false;
+}
+const holding = STAMPS.map(([w, h]) => laid.filter((_, i) => holdsBox(i, w, h)).length);
+const tight = laid.filter((l, i) => l.kind === "home" && !holdsBox(i, ...(STAMPS[0] ?? [0, 0]))).length;
+if (tight > 0) console.warn(`seed ${SEED}: ${tight} home sites do not hold the homestead`);
+// Each site level across its outline: the texels whose middles lie on it.
+const texelsOf = new Map<number, number[]>();
+for (let j = 0; j < Q; j++)
+  for (let i = 0; i < Q; i++) {
+    const o = owner[(j * HEIGHT_STEP + 2) * N + i * HEIGHT_STEP + 2] ?? 0;
+    if (o > 0) {
+      const ts = texelsOf.get(o) ?? [];
+      ts.push(j * Q + i);
+      texelsOf.set(o, ts);
+    }
+  }
+for (const ts of texelsOf.values()) {
+  const mean = ts.reduce((n, t) => n + (height[t] ?? 0), 0) / ts.length;
+  for (const t of ts) height[t] = mean;
 }
 towns.forEach((t, i) => {
   flatten(t.square);
@@ -1644,11 +1845,18 @@ function fits(r: Rect, up: number, inSquare: boolean): boolean {
           return false;
   for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (WET.has(kindAt(x, y))) return false;
   return (
-    !laid.some((l) => overlaps(r, l, 1)) &&
+    !siteNear(r, 1) &&
     !features.some((f) => overlaps(r, f, 1)) &&
     !stands.some((o) => overlaps(r, o, 1)) &&
     (inSquare || !towns.some((t) => overlaps(r, t.square, 0)))
   );
+}
+/** Whether a site's outline comes within `m` tiles of a rectangle (`sites.png`). */
+function siteNear(r: Rect, m: number): boolean {
+  for (let y = Math.max(0, r.y - m); y < Math.min(N, r.y + r.h + m); y++)
+    for (let x = Math.max(0, r.x - m); x < Math.min(N, r.x + r.w + m); x++)
+      if ((owner[y * N + x] ?? 0) > 0) return true;
+  return false;
 }
 function stand(kind: StandKind, x: number, y: number, look = 0, inSquare = false): boolean {
   const { w, h, reach: up } = STAND[kind];
@@ -1846,7 +2054,17 @@ const WORDS: Record<"water" | "wood" | "rock" | "sand" | "open", readonly [strin
 };
 const used = new Set(spots.map((t) => t.name));
 const sites: Site[] = laid.map((l, id) => {
-  const s = { town: l.town, kind: l.kind, x: l.x, y: l.y, w: l.w, h: l.h, gate: l.gate, node: l.node };
+  const box = outline[id] ?? { x0: l.x, y0: l.y, x1: l.x + l.w - 1, y1: l.y + l.h - 1 };
+  const s = {
+    town: l.town,
+    kind: l.kind,
+    x: box.x0,
+    y: box.y0,
+    w: box.x1 - box.x0 + 1,
+    h: box.y1 - box.y0 + 1,
+    gate: l.gate,
+    node: l.node,
+  };
   const seen = new Map<number, number>();
   for (let y = s.y - 60; y < s.y + s.h + 60; y += 4)
     for (let x = s.x - 60; x < s.x + s.w + 60; x += 4)
@@ -1871,23 +2089,7 @@ const sites: Site[] = laid.map((l, id) => {
   return Object.assign({ id, name }, s);
 });
 
-// A free plot is woodland, as a member's land is until they clear it: inside its fence, the wood of its town (the
-// hills' pine, the harbour's wet wood, the wood-edge's old wood, broadleaf elsewhere), with a verge of grass so plots
-// read apart and its gate stays clear. Laid after the names, which go by the open ground round a site.
-const WOOD: Readonly<Record<TownKind, number>> = {
-  capital: 0,
-  crossing: 0,
-  harbour: 2,
-  "wood-edge": 3,
-  hills: 1,
-  open: 0,
-};
-const VERGE = 3;
-for (const s of laid) {
-  const wood = WOOD[spots[s.town]?.kind ?? "open"];
-  for (let y = s.y + VERGE; y < s.y + s.h - VERGE; y++)
-    for (let x = s.x + VERGE; x < s.x + s.w - VERGE; x++) put(x, y, G("trees"), wood | ((wood === 2 ? 2 : 0) << 2));
-}
+// A site keeps the land it was cut from (its woods, its streams' banks, its brows): its plots grow over that ground.
 
 // ---- PNG, 8-bit grey; each row filtered against the row above, which is most of what keeps the file small.
 const CRC = Array.from({ length: 256 }, (_, n) => {
@@ -1975,6 +2177,7 @@ for (let j = 0; j < Q; j++)
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, "world.json"), text);
 writeFileSync(join(OUT, "ground.png"), png(N, ground));
+writeFileSync(join(OUT, "sites.png"), png(N, owner));
 writeFileSync(
   join(OUT, "height.png"),
   png(
@@ -1984,5 +2187,5 @@ writeFileSync(
 );
 const homes = sites.filter((s) => s.kind === "home").length;
 console.log(
-  `seed ${SEED}: ${towns.map((t) => `${t.name} (${t.kind}) ${sites.filter((s) => s.town === t.id && s.kind === "home").length}`).join(", ")}; ${homes} home sites, ${sites.length - homes} outposts, ${features.length} features, ${file.nodes.length} nodes, ${edges.length} edges; farthest gate ${slowest.toFixed(1)} s`,
+  `seed ${SEED}: ${towns.map((t) => `${t.name} (${t.kind}) ${sites.filter((s) => s.town === t.id && s.kind === "home").length}`).join(", ")}; ${homes} home sites, ${sites.length - homes} outposts, ${features.length} features, ${file.nodes.length} nodes, ${edges.length} edges; farthest gate ${slowest.toFixed(1)} s; sites holding ${STAMPS.map(([w, h], k) => `${w - 8}x${h - 8} ${holding[k]}`).join(", ")}`,
 );
