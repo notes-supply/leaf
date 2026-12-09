@@ -442,6 +442,8 @@ export function family(renderer: string): string {
 }
 
 const made = new WeakMap<Ground, GroundOnCard>();
+/** Lets go of what is kept of a ground's floor on the card (its parts' layers), as when the yard is drawn on another ground. */
+export const letFloorGo = (src: Ground): void => made.get(src)?.drop();
 /** The ground on a painter, one for each ground as long as it is: on the card while the painter has one (not after it falls back to 2D), else made on the CPU. */
 export function madeFor(src: Ground, p: Painter): GroundOnCard {
   const { w, h } = src.bounds;

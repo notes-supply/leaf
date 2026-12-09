@@ -46,7 +46,7 @@ import { CORAL, CREAM, GOLD } from "@sequoia-leaf/kit/palette.ts";
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { ALONG, beltTile, gradedTop, hoodOf, marchAt, PAINTS, ride, TILE, woodOf } from "./art/belts.ts";
-import { BEYOND, glintsIn } from "./art/ground.ts";
+import { BEYOND, glintsIn, type Ground } from "./art/ground.ts";
 import { drawHops, hop, SILL } from "./art/hops.ts";
 import type { Art } from "./art/index.ts";
 import { DEPOT as DEPOT_ART, lookOf } from "./art/machines.ts";
@@ -55,12 +55,12 @@ import { depotOf, depotWears, notesOn } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, markCovers, pointersOn } from "./big.ts";
 import { overYard } from "./borders.ts";
 import {
-  countryBehind,
   drawCountry,
   drawCountryFronts,
   drawCountryNames,
   drawCountryTop,
   standSignposts,
+  yardSited,
 } from "./country-behind.ts";
 import { drawPlan, drawPlanMarks, farStillGone } from "./far.ts";
 import { bits, rings } from "./fx.ts";
@@ -75,7 +75,7 @@ import { farBend, flatBelt } from "./kinds/tunnel.ts";
 import { DUSK, DUSK_COLOUR, duskAt, lamplight, type Light, SPARK } from "./lamplight.ts";
 import { eachLamp, lampReach, pageLights } from "./lamps.ts";
 import { armsAt, asIf, isOpenAt, type Layout, layout, pylonTop, rowEnd, rowStart } from "./layout.ts";
-import { CLEARS, type GroundOnCard, type Hands, handsNow, madeFor } from "./made-ground.ts";
+import { CLEARS, type GroundOnCard, type Hands, handsNow, letFloorGo, madeFor } from "./made-ground.ts";
 import { boxCorners, corners, dashes, pixelRing } from "./marks.ts";
 import { neighboursIn } from "./neighbours.ts";
 import { origin } from "./origin.ts";
@@ -237,6 +237,8 @@ const memory = (n: number): Memory => ({
 let mem = memory(0);
 /** The yard last drawn. */
 let drawn: Yard | null = null;
+/** The ground the yard was last drawn on (`Art.ground` or `Art.sited`): the other's floor is let go. */
+const drawnOn: { ground: Ground | null } = { ground: null };
 
 /**
  * Leaf's yard, taken each time Leaf answers, is a new yard. What the screen knew of a piece (how
@@ -558,8 +560,14 @@ export function drawYard(art: Art, now: Moment): void {
   const clear = near ? BEYOND : null;
   if (!g.begin(clear)) return;
   on.check(clear);
-  // On its site, with the country drawn round it, the yard is its land alone, to its edge, as a neighbour's is.
-  const floor = madeFor(countryBehind() ? art.sited : art.ground, g);
+  // On its site, with the country drawn round it, the yard is its land alone, to its edge, as a neighbour's is; one
+  // ground's floor kept at a time, the other's let go when the yard changes ground.
+  const ground = yardSited() ? art.sited : art.ground;
+  if (drawnOn.ground !== ground) {
+    if (drawnOn.ground) letFloorGo(drawnOn.ground);
+    drawnOn.ground = ground;
+  }
+  const floor = madeFor(ground, g);
   const hands = handsNow(L, S.clearing);
   if (near) {
     if (w !== drawn) carry(w);

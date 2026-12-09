@@ -351,6 +351,7 @@ export async function openWorldUi(w: World, rebound: () => void): Promise<void> 
   joined.over = over;
   joined.top = top;
   joined.labels = (world) => labelsOf(world, on.claims, on.picked, TILE * S.view.z, signsAt(S.view.z));
+  joined.home = () => (on.read ? on.claims.mine !== null : null);
   joined.sign = (s) => ({ text: signOf(s, on.claims), held: on.claims.claims.some((c) => c.site === s.id) });
   joined.clear = () => on.ui?.clear() ?? [];
   const root = el("div", "c-root");
