@@ -45,38 +45,43 @@ export const YARD_BEDS: readonly { d: DepositName; tiles: number; near: number; 
   },
 ).toSorted((a, b) => b.near - a.near);
 
-/** The guild land's tiles a belt reaches from its yard plot over dry tiles of it and these plots: no tunnel, nothing across the stream. */
-function guildReached(plots: readonly number[]): Uint8Array {
+/**
+ * Each guild tile's belt distance from the depot over tiles a piece may stand on (no stream, no redwood) of the yard plot
+ * and these plots, -1 where a belt does not reach: no tunnel, nothing across the stream.
+ */
+function guildSteps(plots: readonly number[]): Int32Array {
   const ours = (i: number): boolean => {
     const p = LAND.plots[LAND.plot[i] ?? -1];
-    return p !== undefined && (p.id === YARD_PLOT || plots.includes(p.plot)) && LAND.water[i] === 0;
+    const yours = p !== undefined && (p.id === YARD_PLOT || plots.includes(p.plot));
+    return yours && LAND.water[i] === 0 && (LAND.tree[i] ?? -1) < 0;
   };
-  const seen = new Uint8Array(LAND.w * LAND.h);
-  const todo = Array.from(LAND.plot.keys()).filter((i) => LAND.plots[LAND.plot[i] ?? -1]?.id === YARD_PLOT);
-  for (const i of todo) seen[i] = 1;
+  const steps = new Int32Array(LAND.w * LAND.h).fill(-1);
+  const start = LAND.depot[1] * LAND.w + LAND.depot[0];
+  const todo = [start];
+  steps[start] = 0;
   for (let k = 0; k < todo.length; k++) {
     const i = todo[k] ?? 0;
     for (const j of [i - 1, i + 1, i - LAND.w, i + LAND.w])
-      if (seen[j] === 0 && Math.abs((j % LAND.w) - (i % LAND.w)) <= 1 && ours(j)) {
-        seen[j] = 1;
+      if (steps[j] === -1 && Math.abs((j % LAND.w) - (i % LAND.w)) <= 1 && ours(j)) {
+        steps[j] = (steps[i] ?? 0) + 1;
         todo.push(j);
       }
   }
-  return seen;
+  return steps;
 }
 
-/** The tiles of a thing on these guild plots a belt reaches from the yard plot (`guildReached`), as squared tiles from the depot. */
+/** A thing's tiles on these guild plots a belt reaches from the depot (`guildSteps`), by their belt distances. */
 function guildBesideYard(d: DepositName, plots: readonly number[]): number[] {
-  const seen = guildReached(plots);
-  return Array.from(LAND.plot.keys())
-    .filter((i) => seen[i] === 1 && plots.includes(LAND.plot[i] ?? -1) && LAND.deposit[i] === item(d))
-    .map(fromDepot);
+  const steps = guildSteps(plots);
+  return Array.from(LAND.plot.keys()).flatMap((i) =>
+    (steps[i] ?? -1) >= 0 && plots.includes(LAND.plot[i] ?? -1) && LAND.deposit[i] === item(d) ? [steps[i] ?? 0] : [],
+  );
 }
 
-/** A thing's tiles a belt reaches by the guild's yard on these plots, and the furthest of them from the depot: a new yard has as many as near. */
-const sidedOf = (d: DepositName, plots: readonly number[]): { sided: number; sidedFar: number } => {
-  const fars = guildBesideYard(d, plots);
-  return { sided: fars.length, sidedFar: Math.max(0, ...fars) };
+/** A thing's tiles a belt reaches from the guild's depot on these plots, and the furthest of them by belt: a new yard has as many as near. */
+const sidedOf = (d: DepositName, plots: readonly number[]): { sided: number; sidedSteps: number } => {
+  const steps = guildBesideYard(d, plots);
+  return { sided: steps.length, sidedSteps: Math.max(0, ...steps) };
 };
 
 /** The guild's cheapest plot holding a thing, its first place (`FIRSTS`). */
@@ -109,22 +114,22 @@ export const FIRST_BEDS: readonly {
   readonly tiles: number;
   readonly far: number;
   readonly sided: number;
-  readonly sidedFar: number;
+  readonly sidedSteps: number;
 }[] = [
   ...(["sand", "clay", "resin"] as const).map((d) => {
     const ds = farsOf(
       d,
       LAND.plots.filter((p) => p.ring === 1).map((p) => p.plot),
     );
-    const { sided, sidedFar } = sidedOf(d, cheapestWith(d));
+    const { sided, sidedSteps } = sidedOf(d, cheapestWith(d));
     const role = d === "resin" ? ("resin" as const) : ("stream" as const);
-    return { d, role, tiles: ds.length, far: Math.max(...ds), sided, sidedFar };
+    return { d, role, tiles: ds.length, far: Math.max(...ds), sided, sidedSteps };
   }),
   ...DEPOSITS.flatMap((d) => {
     const ds = farsOf(d, [GUILD_OPENER]);
     if (ds.length === 0) return [];
-    const { sided, sidedFar } = sidedOf(d, [GUILD_OPENER]);
-    return [{ d, role: "opener" as const, tiles: ds.length, far: Math.max(...ds), sided, sidedFar }];
+    const { sided, sidedSteps } = sidedOf(d, [GUILD_OPENER]);
+    return [{ d, role: "opener" as const, tiles: ds.length, far: Math.max(...ds), sided, sidedSteps }];
   }),
 ];
 
@@ -193,15 +198,20 @@ export const ROLES = {
  * side.
  */
 export const STREAM_BANKS = ((): number => {
-  const seen = guildReached([ROLES.stream]);
+  const seen = guildSteps([ROLES.stream]);
   return Array.from(LAND.plot.keys()).filter(
-    (i) => seen[i] === 1 && LAND.plot[i] === ROLES.stream && (LAND.tree[i] ?? -1) < 0 && besideWater(LAND, i),
+    (i) => (seen[i] ?? -1) >= 0 && LAND.plot[i] === ROLES.stream && (LAND.tree[i] ?? -1) < 0 && besideWater(LAND, i),
   ).length;
 })();
 /** The guild ids of those plots, in that order. */
 export const ROLE_IDS = [ROLES.opener, ROLES.stream, ROLES.resin].map((k) => LAND.plots[k]?.id ?? "");
-/** A role plot's tiles: a guild plot's. */
-const ROLE_TILES = RISE.tiles;
+/**
+ * A role plot's tiles: a guild plot's, and room for the two redwoods it may have, so the ground a piece may stand on is
+ * the guild plot's; and the least share of a guild plot's it may have. It grows on the outline only, so no seed water is
+ * in it.
+ */
+const ROLE_TILES = RISE.tiles + 16;
+const ROLE_LEAST = 0.8;
 
 /** Of some tiles, the one of least score (of two alike, the first); a refusal where there are none. */
 function pick(from: readonly number[], score: (i: number) => number): number {
@@ -250,6 +260,8 @@ export function rolePlotsOn(
       taken.push(next);
       reach(next);
     }
+    // A role plot no smaller than most of the guild plot it stands for: a site with no room for one is not a new yard's.
+    if (taken.length < RISE.tiles * ROLE_LEAST) throw new Refusal("This site has no room for a new yard's first land.");
     return taken;
   };
   const seeds = (): number[] => Array.from(free.keys()).filter((i) => free[i] === 1 && beside(i));

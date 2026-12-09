@@ -132,14 +132,14 @@ In order (`src/site.ts`):
    one another surrounds, or one with nowhere 7 tiles across (a strip by the stamp) joins its
    neighbour; one over 720 is grown again as two. Every plot is in one piece.
 4. **Rings, prices, steps, clearings** (`rings.ts`): a natural plot's ring is one past the stamp's last
-   plus its distance in plots from the stamp. Each ring's plots, the nearest the depot first, take the
-   prices and clearings of the guild land's ring of that number, cheapest first (past the fourth, the
-   fourth's dearest), and that ring's step (5, then 6 from the fourth). Those are for 192 tiles: a
-   natural plot's price and each good of its clearing are as many times as many as its tiles are 192,
-   to two figures (`roundly`), never under the guild plot's own. No clearing asks for goods made of the
-   salvage or star crystal that lies in the plot: such a plot takes the ring's clearing nearest in
-   price that does not. The rise counts the tiles a yard owns in 192 too (`packages/factory`,
-   `risingOwned`).
+   plus its distance in plots from the stamp. Each ring's plots, the nearest the depot first, stand for
+   the guild plots of that ring the land does not lay, cheapest first (past the fourth, the fourth's
+   dearest), and take that plot's step and clearing. Each costs what that guild plot costs a tile, for
+   its tiles, rounded up to two figures, so early plots are cheap and late ones dear. No clearing asks for
+   goods made of the salvage or star crystal that lies in the plot: such a plot takes the ring's clearing
+   nearest in price that does not. The rise counts the tiles a yard owns in 192 (`packages/factory`,
+   `risingOwned`) but is charged once a purchase, so a large plot of ring 2 or more costs less a tile
+   than as many guild plots bought one by one (as on main; the owner decides it separately).
 5. **What each plot is for** (`districts.ts`): one main thing, at most one lesser, or nothing to dig
    (sold for room, a bank or a wood). Ore and stone go to the home's high side, clay, sand and tar to
    its low, wet side and the water, resin to its woods, each thing's plots together, and salvage and

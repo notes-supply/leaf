@@ -179,25 +179,29 @@ function grownParts(g: SiteGround, rule: SiteRule): LandParts {
   const side = (plots: readonly number[]): Uint8Array => yardSide(g, on, of, plots);
   if (poolsFor(on, g, streamTiles, STREAM_BANKS, salt, () => side([stream])) < STREAM_BANKS)
     throw new Refusal("This site has no room for a new yard's waterwheels.");
-  const sides = { opener: side([opener]), stream: side([stream]), both: side([stream, resin]) };
   // Sand and clay with the stream as on the guild land, or by it where there is no more room; resin by it; the opener
-  // what the guild's step-1 plot holds.
-  const beds = FIRST_BEDS.map(({ d, role, tiles, far, sided, sidedFar }) => ({
+  // what the guild's step-1 plot holds. Each by belt from the depot over its own plot, as the guild's lies.
+  const beds = FIRST_BEDS.map(({ d, role, tiles, far, sided, sidedSteps }) => ({
     d,
     tiles,
     far,
     sided,
-    sidedFar,
-    side: role === "opener" ? sides.opener : d === "sand" ? sides.stream : sides.both,
+    sidedSteps,
+    sidePlots: role === "opener" ? [opener] : role === "resin" ? [resin] : [stream],
     plots: role === "opener" ? [opener] : role === "resin" ? [resin, stream] : [stream, resin],
   }));
+  const steps = (plots: readonly number[]): Int32Array => beltSteps(g, on, of, depot, plots);
   const redwoods = [
     { plots: [stream], least: 1 },
     { plots: [opener], least: 1 },
     { plots: rings.flatMap((r, p) => (r === 1 ? [p] : [])), least: FIRST_REDWOODS },
   ];
   const first = { plots: [YARD_PARTS], depot };
-  return naturalOn(g, on, { ...grown, last: 0, rings, as: ROLE_IDS }, first, rule, salt, ringAt, { redwoods, beds });
+  return naturalOn(g, on, { ...grown, last: 0, rings, as: ROLE_IDS }, first, rule, salt, ringAt, {
+    redwoods,
+    beds,
+    steps,
+  });
 }
 
 /** 1 on the dry tiles of these natural plots and the yard plot a belt reaches from the yard plot without crossing the stream. */
@@ -214,6 +218,32 @@ function yardSide(g: SiteGround, on: Laying, of: Int32Array, plots: readonly num
         todo.push(j);
       }
   return side;
+}
+
+/** Each tile's belt distance from the depot over tiles a piece may stand on (no stream, no redwood) of the yard plot and these natural plots; -1 where a belt does not reach. */
+function beltSteps(
+  g: SiteGround,
+  on: Laying,
+  of: Int32Array,
+  depot: readonly [number, number],
+  plots: readonly number[],
+): Int32Array {
+  const may = (i: number): boolean =>
+    on.water[i] === 0 && on.trunk[i] === 0 && (on.plot[i] === 0 || plots.includes(of[i] ?? -1));
+  const steps = new Int32Array(g.w * g.h).fill(-1);
+  const start = depot[1] * g.w + depot[0];
+  const todo = [start];
+  steps[start] = 0;
+  const near = new Int32Array(4);
+  for (let k = 0; k < todo.length; k++) {
+    const i = todo[k] ?? 0;
+    for (const j of besideOf(i, g.w, g.h, near))
+      if (j >= 0 && steps[j] === -1 && may(j)) {
+        steps[j] = (steps[i] ?? 0) + 1;
+        todo.push(j);
+      }
+  }
+  return steps;
 }
 
 /** Each plot's tiles and middle. */

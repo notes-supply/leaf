@@ -25,6 +25,7 @@ import { GROUNDS, HEIGHT_STEP, readWorld } from "@sequoia-leaf/world";
 import { readGrey } from "@sequoia-leaf/world/png";
 
 import { FIRST_BEDS, FIRST_REDWOODS, GROWN_YARD, grownYard, STREAM_STEP, YARD_BEDS } from "./first.ts";
+import { upTwo } from "./rings.ts";
 import { type DepositName, homeRule } from "./rule.ts";
 import { holds, landOr, landParts, yardRule } from "./site.ts";
 import { stampOn } from "./stamp.ts";
@@ -140,15 +141,14 @@ describe("a site's land made from the world's files", () => {
       expect(ours.filter((i) => far(i) >= b.near && far(i) <= b.far).length).toBeGreaterThanOrEqual(b.tiles);
     }
     const first = (i: number): boolean => parts.plots[parts.plot[i] ?? NONE]?.ring === 1;
-    // The role plots cost the guild plots whose roles they take; the rest of the first ring what the guild's does a tile.
+    // The role plots cost the guild plots whose roles they take; each other first-ring plot what a guild first-ring plot
+    // costs a tile, for its tiles.
     const ring1 = parts.plots.filter((q) => q.ring === 1);
     for (const price of [300, 900, 1000]) expect(ring1.map((q) => q.price)).toContain(price);
     const tilesOf = (k: number): number => Array.from(parts.plot).filter((p) => p === k).length;
-    const rest = ring1.filter((q) => ![300, 900, 1000].includes(q.price));
-    const ours = rest.reduce((a, q) => a + q.price, 0) / rest.reduce((a, q) => a + tilesOf(parts.plots.indexOf(q)), 0);
-    const guildRing = LAND.plots.filter((q) => q.ring === 1);
-    const theirs = guildRing.reduce((a, q) => a + q.price, 0) / (guildRing.length * 192);
-    expect(Math.abs(ours / theirs - 1)).toBeLessThan(0.15);
+    const guildRing = LAND.plots.filter((q) => q.ring === 1).map((q) => q.price);
+    for (const q of ring1.filter((r) => ![300, 900, 1000].includes(r.price)))
+      expect(guildRing.map((price) => upTwo((price * tilesOf(parts.plots.indexOf(q))) / 192))).toContain(q.price);
     // Each bed on plots opening by its guild plot's step (sand and clay 2, resin 3, the opener's 1), every tile of it as
     // near the depot as the guild's furthest.
     const stepOf = { opener: 1, stream: 2, resin: 3 } as const;

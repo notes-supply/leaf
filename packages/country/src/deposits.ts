@@ -43,8 +43,13 @@ const NEAR_LAST = 3;
 export interface FirstRing {
   readonly redwoods: readonly { readonly plots: readonly number[]; readonly least: number }[];
   /**
-   * `side`: 1 on the tiles a belt reaches from the yard plot without crossing the stream: at least `sided` tiles lie
-   * there, laid first, no further from the depot than `sidedFar`; the rest anywhere on the plots within `far`.
+   * Each tile's belt distance from the depot over tiles a piece may stand on (no stream, no redwood) of the yard plot and
+   * these natural plots, -1 where a belt does not reach; asked once the redwoods stand.
+   */
+  readonly steps: (plots: readonly number[]) => Int32Array;
+  /**
+   * At least `sided` tiles of each lie within `sidedSteps` of the depot by belt over the yard plot and `sidePlots`, laid
+   * first; the rest anywhere on the plots no further than `far` (squared) from the depot.
    */
   readonly beds: readonly {
     readonly d: DepositName;
@@ -52,9 +57,9 @@ export interface FirstRing {
     readonly plots: readonly number[];
     readonly tiles: number;
     readonly far: number;
-    readonly side: Uint8Array;
+    readonly sidePlots: readonly number[];
     readonly sided: number;
-    readonly sidedFar: number;
+    readonly sidedSteps: number;
   }[];
 }
 
@@ -462,9 +467,10 @@ export function layDeposits(
       }
       return laid;
     };
-    const sided = first.beds.map((b, k) =>
-      lay(b, k, b.sided, (i) => b.side[i] === 1 && near({ ...b, far: b.sidedFar })(i)),
-    );
+    const sided = first.beds.map((b, k) => {
+      const belt = first.steps(b.sidePlots);
+      return lay(b, k, b.sided, (i) => (belt[i] ?? -1) >= 0 && (belt[i] ?? 0) <= b.sidedSteps);
+    });
     first.beds.forEach((b, k) => {
       const laid = (sided[k] ?? 0) + lay(b, k + 7, b.tiles - (sided[k] ?? 0), near(b));
       if ((sided[k] ?? 0) < b.sided)
