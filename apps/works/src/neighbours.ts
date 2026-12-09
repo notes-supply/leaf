@@ -13,6 +13,7 @@ import { TILE } from "./art/belts.ts";
 import { countryWorld, joined } from "./country-behind.ts";
 import type { Box } from "./ground-source.ts";
 import { groundOf } from "./kept-yards.ts";
+import { giveLands, lands, takeLands } from "./lands.ts";
 import { layout } from "./layout.ts";
 import { S } from "./state.ts";
 import type { StillDrawn } from "./stills/drawn.ts";
@@ -28,13 +29,15 @@ interface Claim {
 
 /**
  * A neighbour's yard in hand, for one holder of one site: the revision of the claim it was asked for
- * at (Leaf may hand back a later one: the still says its own), the still once it came, whether it is
- * being asked for, and what of it is made ahead of its first piece (its layout, its land's ground).
+ * at (Leaf may hand back a later one: the still says its own), the still once it came and the land
+ * records it is read with (`takeLands`), whether it is being asked for, and what of it is made ahead of
+ * its first piece (its layout, its land's ground).
  */
 interface Held {
   readonly player: string;
   asked: number;
   still: StillDrawn | null;
+  lands: readonly string[];
   asking: boolean;
   laid: boolean;
   ground: boolean;
@@ -81,8 +84,17 @@ async function askStill(c: Claim, held: Held): Promise<void> {
     const { status, body } = await ask(`/v1/game/world/yard/${c.site}`);
     if (status !== 200 || !isRecord(body) || !isRecord(body.still) || typeof body.still.yard !== "string") return;
     if (typeof body.player === "string" && body.player !== held.player) return;
-    const yard: Yard | null = FACTORY.decode(body.still.yard, new Map());
-    if (yard === null) return;
+    // A yard on its site's land names that land's record: fetched and held while the still is, as the member's own is.
+    const text = body.still.yard;
+    const taken = await takeLands(text);
+    const yard: Yard | null = taken.whole ? FACTORY.decode(text, lands) : null;
+    // Let go meanwhile (another holder came): what it took is given back.
+    if (yard === null || on.held.get(c.site) !== held) {
+      giveLands(taken.ids);
+      return;
+    }
+    giveLands(held.lands);
+    held.lands = taken.ids;
     const rev = typeof body.rev === "number" ? body.rev : c.rev;
     held.still = { yard, at: { x: 0, y: 0 }, t: S.t, lead: 0, runs: false, art: null, tag: `${held.player}:${rev}` };
     held.laid = held.ground = false;
@@ -140,7 +152,8 @@ export function neighboursIn(view: Box): readonly StillDrawn[] {
     // Who holds a site is part of what is kept for it: a new holder's yard is asked for afresh.
     let held = on.held.get(c.site);
     if (held?.player !== c.player) {
-      held = { player: c.player, asked: -1, still: null, asking: false, laid: false, ground: false };
+      if (held !== undefined) giveLands(held.lands);
+      held = { player: c.player, asked: -1, still: null, lands: [], asking: false, laid: false, ground: false };
       on.held.set(c.site, held);
     }
     if (!held.asking && held.asked !== c.rev && asking < ASKING) {
