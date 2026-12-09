@@ -71,9 +71,11 @@ export const duskAt = (P: number): number => Math.min(1, Math.max(0, Math.log2(P
 const pool = (g: Painter, src: HTMLCanvasElement, x: number, y: number, r: number, a: number): void =>
   g.stretch(src, x - r, y - r, r * 2, r * 2, a);
 
-/** A yard's light made once (`lightMask`): its layer, its pixels (`w` by `h`), and where it is laid on the picture, `dw` by `dh`. */
+/** A part of a yard's light made once (`lightMask`): its layer, the part's pixels there (`sx`, `sy`, `w` by `h`), and where it is laid on the picture, `dw` by `dh`. */
 export interface LightLaid {
   readonly layer: Layer;
+  readonly sx: number;
+  readonly sy: number;
   readonly w: number;
   readonly h: number;
   readonly x: number;
@@ -85,16 +87,36 @@ export interface LightLaid {
 /** How small a yard's light is made, against its picture: soft pools want few pixels. */
 export const MASK_SCALE = 0.25;
 
+/** How large a part of a yard's light is laid at a time, in its pixels: only parts a pool reaches are laid. */
+const LIGHT_PART = 256;
+
 /**
- * A yard held still, its light made once (`lights`, from its land's corner, its land `w` by `h`): each pool on
- * `layer` as the dusk is cut by it, a quarter as fine. Laid each frame as one picture (`lamplight`'s `laid`), not
- * a pool at a time.
+ * A yard held still, its light made once (`lights`, from its land's corner) on `layer`, a quarter as fine: each pool
+ * as the dusk is cut by it, over the box round them all. Gives the parts of it a pool reaches, each laid each frame
+ * as one picture (`lamplight`'s `laid`), from the land's corner; never a pool at a time, never where no light falls.
  */
-export function lightMask(g: Painter, layer: Layer, w: number, h: number, lights: readonly Light[]): void {
+export function lightMask(g: Painter, layer: Layer, lights: readonly Light[]): LightLaid[] {
+  const x0 = Math.floor(Math.min(...lights.map((l) => l.x - l.r)));
+  const y0 = Math.floor(Math.min(...lights.map((l) => l.y - l.r)));
+  const x1 = Math.ceil(Math.max(...lights.map((l) => l.x + l.r)));
+  const y1 = Math.ceil(Math.max(...lights.map((l) => l.y + l.r)));
+  const [w, h] = [x1 - x0, y1 - y0];
   layer.begin(Math.ceil(w * MASK_SCALE), Math.ceil(h * MASK_SCALE), undefined, MASK_SCALE);
   g.blend("over");
-  for (const l of lights) pool(g, l.reach ? REACHED() : HOLE(), l.x, l.y, l.r, clamp(l.power * 0.9, 0, 1));
+  for (const l of lights) pool(g, l.reach ? REACHED() : HOLE(), l.x - x0, l.y - y0, l.r, clamp(l.power * 0.9, 0, 1));
   layer.end();
+  const parts: LightLaid[] = [];
+  for (let py = 0; py < h; py += LIGHT_PART)
+    for (let px = 0; px < w; px += LIGHT_PART) {
+      const [pw, ph] = [Math.min(LIGHT_PART, w - px), Math.min(LIGHT_PART, h - py)];
+      const reached = lights.some(
+        (l) => l.x - x0 + l.r > px && l.x - x0 - l.r < px + pw && l.y - y0 + l.r > py && l.y - y0 - l.r < py + ph,
+      );
+      if (!reached) continue;
+      const k = MASK_SCALE;
+      parts.push({ layer, sx: px * k, sy: py * k, w: pw * k, h: ph * k, x: x0 + px, y: y0 + py, dw: pw, dh: ph });
+    }
+  return parts;
 }
 
 /**
@@ -122,7 +144,7 @@ export function lamplight(
     const a = clamp(l.power * (l.reach ? 0.9 : 0.93 + 0.07 * Math.sin((l.at ?? t) * 6 + l.x + shift)), 0, 1);
     pool(g, l.reach ? REACHED() : HOLE(), l.x, l.y, l.r, a);
   }
-  for (const m of laid) g.stretchFrom(m.layer, 0, 0, m.w, m.h, m.x, m.y, m.dw, m.dh);
+  for (const m of laid) g.stretchFrom(m.layer, m.sx, m.sy, m.w, m.h, m.x, m.y, m.dw, m.dh);
   g.blend("over");
   dusk.end();
   g.from(dusk, 0, 0, W, H, 0, 0);

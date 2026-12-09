@@ -75,17 +75,7 @@ import { straight, turnTile } from "./kinds/carrier.ts";
 import { pageOf } from "./kinds/index.ts";
 import type { Drawn, KindPage } from "./kinds/kind.ts";
 import { farBend, flatBelt } from "./kinds/tunnel.ts";
-import {
-  DUSK,
-  DUSK_COLOUR,
-  duskAt,
-  lamplight,
-  type Light,
-  type LightLaid,
-  lightMask,
-  MASK_SCALE,
-  SPARK,
-} from "./lamplight.ts";
+import { DUSK, DUSK_COLOUR, duskAt, lamplight, type Light, type LightLaid, lightMask, SPARK } from "./lamplight.ts";
 import { eachLamp, lampReach, pageLights } from "./lamps.ts";
 import { armsAt, asIf, isOpenAt, type Layout, layout, pylonTop, rowEnd, rowStart } from "./layout.ts";
 import { CLEARS, type GroundOnCard, type Hands, handsNow, letFloorGo, madeFor } from "./made-ground.ts";
@@ -682,7 +672,7 @@ export function drawYard(art: Art, now: Moment): boolean {
         const s = duskAt(TILE * z);
         on.dusk.begin(W, H, [(DUSK[0] ?? 0) * s, (DUSK[1] ?? 0) * s, (DUSK[2] ?? 0) * s, (DUSK[3] ?? 0) * s]);
         g.blend("cut");
-        for (const m of laid) g.stretchFrom(m.layer, 0, 0, m.w, m.h, m.x, m.y, m.dw, m.dh);
+        for (const m of laid) g.stretchFrom(m.layer, m.sx, m.sy, m.w, m.h, m.x, m.y, m.dw, m.dh);
         g.blend("over");
         on.dusk.end();
         g.from(on.dusk, 0, 0, W, H, 0, 0);
@@ -1334,24 +1324,25 @@ interface Smoke {
 interface KeptLook {
   readonly tag: string;
   readonly smokes: Smoke[];
-  mask: LightLaid | null;
+  /** The parts of its light a pool reaches, from its land's corner; none where it has no lamps. */
+  mask: readonly LightLaid[];
   made: boolean;
 }
 const keptLooks = new Map<Yard, KeptLook>();
 function letKeptLookGo(y: Yard): void {
-  keptLooks.get(y)?.mask?.layer.release();
+  keptLooks.get(y)?.mask[0]?.layer.release();
   keptLooks.delete(y);
 }
 function keptLookOf(d: StillDrawn): KeptLook {
   const had = keptLooks.get(d.yard);
   if (had?.tag === d.tag) return had;
   if (had) letKeptLookGo(d.yard);
-  const look: KeptLook = { tag: d.tag, smokes: [], mask: null, made: false };
+  const look: KeptLook = { tag: d.tag, smokes: [], mask: [], made: false };
   keptLooks.set(d.yard, look);
   return look;
 }
 /** A still's light, made once: its whole land's lamps at the moment it was taken, on a picture of their own. */
-function maskOf(f: Frame, d: StillDrawn): LightLaid | null {
+function maskOf(f: Frame, d: StillDrawn): readonly LightLaid[] {
   const look = keptLookOf(d);
   if (look.made || d.art === null) return look.mask;
   look.made = true;
@@ -1381,24 +1372,26 @@ function maskOf(f: Frame, d: StillDrawn): LightLaid | null {
   // Read at once, before anything lists another light over them.
   const found = lights.slice(from, lit);
   lit = from;
-  if (found.length === 0) return null;
-  const layer = f.g.layer();
-  lightMask(f.g, layer, w, h, found);
-  const [mw, mh] = [Math.ceil(w * MASK_SCALE), Math.ceil(h * MASK_SCALE)];
-  look.mask = { layer, w: mw, h: mh, x: 0, y: 0, dw: w, dh: h };
+  if (found.length === 0) return look.mask;
+  look.mask = lightMask(f.g, f.g.layer(), found);
   return look.mask;
 }
-/** The light of each kept yard in `view` (the page's pixels), laid on the frame `k` of its pixels to the page's. */
+/** The lit parts of each kept yard's light in `view` (the page's pixels), laid on the frame `k` of its pixels to the page's. */
 function keptLaid(f: Frame, kept: readonly StillDrawn[], k: number, view: Box): LightLaid[] {
   const out: LightLaid[] = [];
   const o = origin();
   for (const d of kept) {
     const [ax, ay] = [d.at.x - o.x, d.at.y - o.y];
     const { land } = d.yard;
-    if (ax > view.x + view.w || ay > view.y + view.h || ax + land.w * TILE < view.x || ay + land.h * TILE < view.y)
-      continue;
-    const m = maskOf(f, d);
-    if (m) out.push({ ...m, x: (ax - view.x) * k, y: (ay - view.y) * k, dw: m.dw * k, dh: m.dh * k });
+    // A pool reaches a little past its land: a screen past it is looked at.
+    const m = Math.max(view.w, view.h);
+    if (ax > view.x + view.w + m || ay > view.y + view.h + m || ax + land.w * TILE < view.x - m) continue;
+    if (ay + land.h * TILE < view.y - m) continue;
+    for (const p of maskOf(f, d)) {
+      const [x, y] = [ax + p.x, ay + p.y];
+      if (x > view.x + view.w || y > view.y + view.h || x + p.dw < view.x || y + p.dh < view.y) continue;
+      out.push({ ...p, x: (x - view.x) * k, y: (y - view.y) * k, dw: p.dw * k, dh: p.dh * k });
+    }
   }
   return out;
 }
