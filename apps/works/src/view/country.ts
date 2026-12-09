@@ -10,6 +10,7 @@ import { bridged, groundOf, HEIGHT_STEP, ROAD_UNDER, SIZE, type World } from "@s
 
 import { DEEP } from "../art/pal.ts";
 import { WOODS } from "../art/woods.ts";
+import { squareStands } from "../country/squares.ts";
 import { type Camera, toScreen } from "./camera.ts";
 import { Hedges } from "./hedge.ts";
 import { MARK, Roads } from "./roads.ts";
@@ -117,7 +118,13 @@ ${LIGHT_AT}`;
  * the yard draws its like, the edges between kinds as soft as the yard's patches; drawing back, each
  * tile its colour (`TINTED`), then the map's averaged colours (`FAR`). Light falls from the hills.
  */
-const CLOSE = `${HEAD}
+/**
+ * The close look, made for a world: its towns' squares known to it (`SQUARES`, in tiles), so that their stones wear
+ * where people walk and green over at their edges.
+ */
+const closeLook = (squares: readonly { x: number; y: number; w: number; h: number }[]): string => `${HEAD}
+const int SQUARES_N = ${Math.max(1, squares.length)};
+const vec4 SQUARES[SQUARES_N] = vec4[SQUARES_N](${(squares.length > 0 ? squares : [{ x: -9, y: -9, w: 0, h: 0 }]).map((q) => `vec4(${q.x}.0, ${q.y}.0, ${q.w}.0, ${q.h}.0)`).join(", ")});
 ${GROUND_ART}
 ${SEEN}
 /** Whether the ways are laid over this from their centre lines (a kept tile), or drawn as their tiles. */
@@ -166,14 +173,33 @@ vec3 rockAt(int x, int y) {
   return hash(x, y, 74) > 0.992 ? STONE[3] : n > 0.68 ? STONE[2] : n < 0.3 ? STONE[0] : STONE[1];
 }
 
-/** Stone laid by hand on low ground (quays, squares): rounded cobbles in staggered rows, lit from the north-west; up on the hills, rock with grass between. */
+/**
+ * Stone laid by hand on low ground (quays, squares): rounded cobbles in staggered rows, lit from the north-west; up on
+ * the hills, rock with grass between. On a town's square the stones are worn smooth and pale along the two paths
+ * across its middle, where people walk, and moss grows between them towards its edges.
+ */
 vec3 stoneAt(int x, int y, float high) {
   if (high > 0.55) return vnoise(float(x) / 8.0, float(y) / 8.0, 93) > 0.6 ? grassAt(x, y, 2u) : rockAt(x, y);
+  vec2 t = vec2(float(x), float(y)) / 16.0;
+  float wob = (vnoise(t.x * 0.6, t.y * 0.6, 95) - 0.5) * 1.8;
+  float worn = 0.0, edge = 99.0;
+  for (int i = 0; i < SQUARES_N; i++) {
+    vec4 q = SQUARES[i];
+    if (t.x < q.x || t.y < q.y || t.x >= q.x + q.z || t.y >= q.y + q.w) continue;
+    vec2 m = q.xy + q.zw * 0.5;
+    worn = 1.0 - smoothstep(0.7, 2.0, min(abs(t.x - m.x + wob), abs(t.y - m.y - wob)));
+    edge = min(min(t.x - q.x, q.x + q.z - t.x), min(t.y - q.y, q.y + q.w - t.y)) + wob * 0.4;
+  }
+  float moss = 1.0 - smoothstep(0.4, 2.2, edge);
   int row = y / 6;
   int lx = x + (row & 1) * 4 - ((x + (row & 1) * 4) / 8) * 8, ly = y - row * 6;
-  if (lx == 0 || ly == 0) return STONE[0] * 0.85;
+  bool rubbed = hash(x >> 2, y >> 2, 96) < worn * 0.75;
+  if ((lx == 0 || ly == 0) && !rubbed) return hash(x, y, 97) < moss * 0.9 ? GREEN[1] * 0.8 : STONE[0] * 0.85;
   float s = hash((x + (row & 1) * 4) / 8, row, 92);
   vec3 c = s > 0.66 ? STONE[2] : s > 0.33 ? STONE[1] : mix(STONE[1], EARTH[2], 0.35);
+  c = mix(c, mix(STONE[3], EARTH[2], 0.3), worn * 0.4);
+  if (hash((x + (row & 1) * 4) / 8, row, 98) < moss * 0.35) c = mix(c, GREEN[1], 0.45);
+  if (rubbed) return c;
   if (lx == 1 || ly == 1) return mix(c, STONE[3], 0.45);
   if (lx == 7 || ly == 5) return mix(c, STONE[0], 0.5);
   return c;
@@ -518,7 +544,7 @@ export class CountryView {
 
   constructor(gl: WebGL2RenderingContext, data: CountryData) {
     this.#gl = gl;
-    this.#close = program(gl, QUAD, CLOSE);
+    this.#close = program(gl, QUAD, closeLook(data.world.towns.map((t) => t.square)));
     this.#tinted = program(gl, QUAD, TINTED);
     this.#far = program(gl, QUAD, FAR);
     this.#kept = program(gl, QUAD, KEPT);
@@ -535,7 +561,10 @@ export class CountryView {
       },
       data,
     );
-    this.#stands = new Stands(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, data.world.stands);
+    this.#stands = new Stands(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, [
+      ...data.world.stands,
+      ...squareStands(data.world),
+    ]);
     const q = SIZE / HEIGHT_STEP;
     const nearest = (): void => {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);

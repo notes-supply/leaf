@@ -8,7 +8,7 @@ import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 
 import { HOP, walkers } from "./actors.ts";
 import type { Art } from "./art/index.ts";
-import { countryShown, countryWorld } from "./country-behind.ts";
+import { countryShown, countryWorld, joined } from "./country-behind.ts";
 import { townLife } from "./country/life.ts";
 import { drawOthers, otherNameplates as visitorsPlates } from "./figure/others.ts";
 import { crowdNameplates, drawCrowd, drawSigns } from "./figure/out-draw.ts";
@@ -55,7 +55,7 @@ export function eachPerson(art: Art, cx: number, cy: number, put: Put): void {
   drawCrowd(put, view, seenFrom);
   // The towns round you lived in: their townsfolk, their chimneys (`country/life.ts`).
   const world = countryWorld();
-  if (world !== null && countryShown()) townLife(world, art.m, put, view, seenFrom, S.t);
+  if (world !== null && countryShown()) townLife(world, art.m, put, view, seenFrom, S.t, joined.heldIn);
   // The sign at each claimed site's gate in view, whose yard it is, its words as big as the page's; and a held site's fence, its yard not drawn.
   drawSigns(put, view, () => wordPixels(S.view.dpr), S.view.z);
   drawAwaited(put, view);

@@ -1,9 +1,10 @@
 /**
- * The towns lived in, close in: a few townsfolk in each town in view, wandering between its doors, its well,
- * its board, its redwood and its square, and smoke from every house's chimney. Townsfolk are the town's own
- * folk, its gnomes in their hats as the yard draws them (`art.m`), each where a function of the time puts it, so every page
- * sees the same and nothing is kept for them: a home house, a stop near it a leg, a walk there and a wait.
- * None of their stops is on a way's line: they cross the ride's road, never stand on it.
+ * The towns lived in, close in: townsfolk in each town in view and smoke from every house's chimney. Townsfolk are the
+ * town's own folk, its gnomes in their hats as the yard draws them (`art.m`), each where a function of the time puts it,
+ * so every page sees the same and nothing is kept for them. Some walk, door to door and across the square past its
+ * stalls; some stand about the square in twos and threes; some sit on its benches or round its redwood. More come out
+ * the more homes are held in the town (`joined.heldIn`), and a few even in a town with none. None stops on a way's
+ * line: they cross the ride's road, never stand on it; and none is drawn while behind what stands.
  */
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { along, edgeLength, type Stand, type Town, type World } from "@sequoia-leaf/world";
@@ -12,35 +13,43 @@ import type { Machines } from "../art/machine-set.ts";
 import type { Put } from "../figure/you.ts";
 import { smoke } from "../fx.ts";
 import { place } from "../view/camera.ts";
+import { type Spot, squaresOf } from "./squares.ts";
 
-/** How many townsfolk a town has, by its kind: the capital most. */
-const FOLK: Record<string, number> = { capital: 18, harbour: 8, crossing: 8 };
-const FOLK_ELSE = 6;
-/** A townsfolk's stops lie within this many tiles of their home's door. */
-const ROAM = 6;
+/** How many townsfolk a town has at most, by its kind, and how many with no home held there. */
+const MOST: Record<string, number> = { capital: 42, harbour: 22, crossing: 22 };
+const MOST_ELSE = 16;
+const FEW: Record<string, number> = { capital: 10, harbour: 5, crossing: 5 };
+const FEW_ELSE = 4;
+/** More townsfolk for each home held in the town. */
+const EACH_HOME = 3;
+/** A walker's stops lie within this many tiles of their home's door. */
+const ROAM = 7;
 /** Tiles a second, walking. */
 const PACE = 1.4;
-/** Seconds a leg: a walk to the next stop and a wait there. */
-const LEG = 12;
+/** Seconds a walker's leg: a walk to the next stop and a wait there; a group's, before it moves on; a sitter's. */
+const LEG = { walk: 12, group: 40, sit: 60 } as const;
 /** No stop within this many tiles of a way's line. */
 const OFF_WAY = 1.5;
 /** Seconds between a house's puffs, at least, and how much more at most. */
 const PUFF = [0.3, 0.3] as const;
 const SMOKE = "#9a82a8";
+/** How high a stand's picture rises over its foot, in tiles, at most: a townsfolk within it, behind its foot, is hidden by it. */
+const TALL = 3;
 
-/** A stop: where a townsfolk may stand, in tiles. */
-interface Stop {
-  readonly x: number;
-  readonly y: number;
-}
-/** A town's townsfolk and where they may stand. */
+type Role =
+  | { readonly is: "walk"; readonly stops: readonly Spot[] }
+  | { readonly is: "group"; readonly group: number; readonly at: number; readonly of: number }
+  | { readonly is: "sit" };
+/** A town's townsfolk: its square's seats and open places, what hides them, and each one's part, in the order they come out. */
 interface Folk {
   readonly town: Town;
   readonly houses: readonly Stand[];
-  /** What stands in the town with a picture a townsfolk can be behind. */
   readonly stands: readonly Stand[];
-  /** Each townsfolk's stops: those near their home's door. */
-  readonly stops: readonly (readonly Stop[])[];
+  readonly seats: readonly Spot[];
+  readonly open: readonly Spot[];
+  /** Each group's own open places, none shared with another group's. */
+  readonly spots: readonly (readonly Spot[])[];
+  readonly roles: readonly Role[];
 }
 
 /** A world point (`x`, `y`, in tiles) on the page, in its pixels: the home site's corner is the page's (`place`). */
@@ -58,73 +67,138 @@ const hash = (a: number, b: number, c: number): number => {
 };
 
 /** The middle of a stand's foot's south edge, where a townsfolk stands before it (a door, the well's lip), in tiles. */
-const before = (s: Stand): Stop => ({ x: s.x + s.w / 2, y: s.y + s.h + 0.6 });
+const before = (s: Stand): Spot => ({ x: s.x + s.w / 2, y: s.y + s.h + 0.6 });
 
 /** Whether a point (`x`, `y`, in tiles) lies within `m` tiles of a town's square. */
 const near = (t: Town, x: number, y: number, m: number): boolean =>
   x > t.square.x - m && x < t.square.x + t.square.w + m && y > t.square.y - m && y < t.square.y + t.square.h + m;
 
-/** The towns' townsfolk and their stops, worked out once a world. */
+/** Whether a townsfolk at `p` (tiles) is behind one of `stands`: within its picture and north of its foot, so hidden by it. */
+const behind = (stands: readonly Stand[], p: Spot): boolean =>
+  stands.some((s) => p.x > s.x - 0.5 && p.x < s.x + s.w + 0.5 && p.y < s.y + s.h && p.y > s.y + s.h - TALL);
+
+/** The towns' townsfolk, worked out once a world. */
 function folkOf(world: World): readonly Folk[] {
   const had = made.get(world);
   if (had) return had;
   // The ways' lines, a tile apart.
-  const ways: Stop[] = world.edges.flatMap((e) =>
+  const ways: Spot[] = world.edges.flatMap((e) =>
     Array.from({ length: Math.floor(edgeLength(e)) + 1 }, (_, s) => along(e, s)),
   );
-  const out = world.towns.map((town): Folk => {
-    const stands = world.stands.filter((s) => near(town, s.x, s.y, 40) && s.kind !== "lamp" && s.kind !== "crates");
+  const squares = squaresOf(world);
+  const out = world.towns.map((town, i): Folk => {
+    const sq = squares[i];
+    const extra = sq?.stands ?? [];
+    const stands = [
+      ...world.stands.filter((s) => near(town, s.x, s.y, 40) && s.kind !== "lamp" && s.kind !== "crates"),
+      ...extra,
+    ];
     const lines = ways.filter((p) => near(town, p.x, p.y, 48));
-    const offWay = (p: Stop): boolean => lines.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > OFF_WAY);
-    const sq = town.square;
-    const square = Array.from({ length: 8 }, (_, k) => ({
-      x: sq.x + 1 + hash(town.id, k, 1) * (sq.w - 2),
-      y: sq.y + 1 + hash(town.id, k, 2) * (sq.h - 2),
-    }));
-    const all = [...stands.map(before), ...square].filter(offWay);
-    const houses = stands.filter((s) => s.kind === "house");
-    const many = FOLK[town.kind] ?? FOLK_ELSE;
-    const stops = Array.from({ length: houses.length === 0 ? 0 : many }, (_, k) => {
+    const offWay = (p: Spot): boolean => lines.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > OFF_WAY);
+    const open = (sq?.open ?? []).filter(offWay);
+    const all = [...stands.filter((s) => s.kind !== "bench").map(before), ...open].filter(offWay);
+    const houses = world.stands.filter((s) => near(town, s.x, s.y, 40) && s.kind === "house");
+    const seats = sq?.seats ?? [];
+    const most = MOST[town.kind] ?? MOST_ELSE;
+    // In the order they come out: two walk, two stand in a group, one sits, and again; groups of three, or two.
+    let grouped = 0;
+    const roles = Array.from({ length: most }, (_, k): Role => {
+      const part = k % 5;
+      if (part === 4 && seats.length > 0) return { is: "sit" };
+      if (part === 2 || part === 3) {
+        const n = grouped++;
+        return { is: "group", group: Math.floor(n / 3), at: n % 3, of: 3 };
+      }
       const home = houses[Math.floor(hash(town.id, k, 3) * houses.length)];
-      const door = home ? before(home) : { x: sq.x, y: sq.y };
-      const away = (p: Stop): number => Math.hypot(p.x - door.x, p.y - door.y);
+      const door = home ? before(home) : { x: town.square.x + town.square.w / 2, y: town.square.y + town.square.h / 2 };
+      const away = (p: Spot): number => Math.hypot(p.x - door.x, p.y - door.y);
       const mine = all.filter((p) => away(p) <= ROAM);
-      // Too few stops near home: its door and the nearest two, never the far side of the town.
-      return mine.length > 1 ? mine : [door, ...all.toSorted((a, b) => away(a) - away(b)).slice(0, 2)];
+      // Every other walker goes out across the square too.
+      const stops = k % 2 === 0 ? [...mine, ...open] : mine;
+      return {
+        is: "walk",
+        stops: stops.length > 1 ? stops : [door, ...all.toSorted((a, b) => away(a) - away(b)).slice(0, 2)],
+      };
     });
-    return { town, houses, stands, stops };
+    const groups = Math.max(1, Math.ceil(grouped / 3));
+    const spots = Array.from({ length: groups }, (_, g) => {
+      const own = open.filter((_spot, n) => n % groups === g);
+      return own.length > 0 ? own : open;
+    });
+    return { town, houses, stands, seats, open, spots, roles };
   });
   made.set(world, out);
   return out;
 }
 
-/** How high a stand's picture rises over its foot, in tiles, at most: a townsfolk within it, behind its foot, is hidden by it. */
-const TALL = 3;
-/** Whether a townsfolk at `p` (tiles) is behind one of `stands`: within its picture and north of its foot, so hidden by it. */
-const behind = (stands: readonly Stand[], p: Stop): boolean =>
-  stands.some((s) => p.x > s.x - 0.5 && p.x < s.x + s.w + 0.5 && p.y < s.y + s.h && p.y > s.y + s.h - TALL);
+/** A townsfolk now: where (tiles), whether walking and on which step, whether sat, and the way they face. */
+interface Now {
+  readonly x: number;
+  readonly y: number;
+  readonly step: number | null;
+  readonly sat: boolean;
+  readonly left: boolean;
+}
 
-/** Where the `k`th townsfolk of `f` is at `t` (seconds), in tiles, the way they face, and their pose. */
-function folkAt(f: Folk, k: number, t: number): { x: number; y: number; step: number | null } | null {
-  const stops = f.stops[k];
-  const first = stops?.[0];
-  if (!stops || first === undefined) return null;
-  const u = t + hash(f.town.id, k, 4) * LEG;
-  const leg = Math.floor(u / LEG);
-  const pick = (n: number): Stop => stops[Math.floor(hash(f.town.id * 131 + k, n, 5) * stops.length)] ?? first;
-  const [a, b] = [pick(leg), pick(leg + 1)];
+/** The way between `a` and `b` over `walk` seconds of a leg `into` seconds in, then still at `b`. */
+function goes(a: Spot, b: Spot, into: number, walk: number, sat = false): Now {
   const [dx, dy] = [b.x - a.x, b.y - a.y];
-  const into = u - leg * LEG;
-  // A walk always ends within its leg, the quicker the further: never cut short where the next leg begins.
-  const walk = Math.min(Math.hypot(dx, dy) / PACE, LEG * 0.8);
-  if (into >= walk) return { x: b.x, y: b.y, step: null };
+  if (into >= walk) return { x: b.x, y: b.y, step: null, sat, left: dx < 0 };
   const s = into / walk;
-  return { x: a.x + dx * s, y: a.y + dy * s, step: Math.floor(into * 6) % 2 };
+  return { x: a.x + dx * s, y: a.y + dy * s, step: Math.floor(into * 6) % 2, sat: false, left: dx < 0 };
+}
+/** How long a walk from `a` to `b` takes, never past most of a leg of `leg` seconds. */
+const walkFor = (a: Spot, b: Spot, leg: number): number => Math.min(Math.hypot(b.x - a.x, b.y - a.y) / PACE, leg * 0.8);
+
+/** Where the `k`th townsfolk of `f` is at `t` (seconds). */
+function folkAt(f: Folk, k: number, t: number): Now | null {
+  const role = f.roles[k];
+  if (!role) return null;
+  const id = f.town.id * 131 + k;
+  if (role.is === "walk") {
+    const stops = role.stops;
+    const first = stops[0];
+    if (first === undefined) return null;
+    const u = t + hash(f.town.id, k, 4) * LEG.walk;
+    const leg = Math.floor(u / LEG.walk);
+    const pick = (n: number): Spot => stops[Math.floor(hash(id, n, 5) * stops.length)] ?? first;
+    const [a, b] = [pick(leg), pick(leg + 1)];
+    return goes(a, b, u - leg * LEG.walk, walkFor(a, b, LEG.walk));
+  }
+  if (role.is === "sit") {
+    const first = f.seats[0];
+    if (first === undefined) return null;
+    const u = t + hash(f.town.id, k, 6) * LEG.sit;
+    const leg = Math.floor(u / LEG.sit);
+    const pick = (n: number): Spot => f.seats[Math.floor(hash(id, n, 7) * f.seats.length)] ?? first;
+    const [a, b] = [pick(leg), pick(leg + 1)];
+    return goes(a, b, u - leg * LEG.sit, walkFor(a, b, LEG.sit), true);
+  }
+  // A group stands at an open place of its own, each round its middle, and moves on together.
+  const own = f.spots[role.group % f.spots.length] ?? f.open;
+  const first = own[0];
+  if (first === undefined) return null;
+  const g = f.town.id * 97 + role.group;
+  const u = t + hash(g, 0, 8) * LEG.group;
+  const leg = Math.floor(u / LEG.group);
+  const pick = (n: number): Spot => own[Math.floor(hash(g, n, 9) * own.length)] ?? first;
+  const [a, b] = [pick(leg), pick(leg + 1)];
+  const turn = (role.at / role.of) * Math.PI * 2 + hash(g, 1, 10) * Math.PI;
+  const [ox, oy] = [Math.cos(turn) * 0.55, Math.sin(turn) * 0.35];
+  const now = goes(
+    { x: a.x + ox, y: a.y + oy },
+    { x: b.x + ox, y: b.y + oy },
+    u - leg * LEG.group,
+    walkFor(a, b, LEG.group),
+  );
+  // Standing, each faces the middle of the group.
+  return now.step === null ? { ...now, left: ox > 0 } : now;
 }
 
 /**
- * The towns in a view (`view`, the page's pixels) lived in: their townsfolk (the yard's gnomes, `look`) drawn among what stands (`put`, the
- * frame's corner at the view's; `seen` puts a place on the screen's grid), their chimneys puffing, at `t` seconds.
+ * The towns in a view (`view`, the page's pixels) lived in: their townsfolk (the yard's gnomes, `look`), as many as
+ * the homes held there bring out (`held`), drawn among what stands (`put`, the frame's corner at the view's; `seen`
+ * puts a place on the screen's grid), their chimneys puffing, at `t` seconds.
  */
 export function townLife(
   world: World,
@@ -133,6 +207,7 @@ export function townLife(
   view: { readonly x: number; readonly y: number; readonly w: number; readonly h: number },
   seen: (v: number) => number,
   t: number,
+  held: (town: number) => number,
 ): void {
   const m = 64;
   const inView = (p: { x: number; y: number }): boolean =>
@@ -142,13 +217,17 @@ export function townLife(
     const sq = f.town.square;
     const [a, b] = [onPage(sq.x - 48, sq.y - 48), onPage(sq.x + sq.w + 48, sq.y + sq.h + 48)];
     if (b.x < view.x || a.x > view.x + view.w || b.y < view.y || a.y > view.y + view.h) continue;
-    for (let k = 0; k < f.stops.length; k++) {
+    const out = Math.min(f.roles.length, (FEW[f.town.kind] ?? FEW_ELSE) + EACH_HOME * held(f.town.id));
+    for (let k = 0; k < out; k++) {
       const at = folkAt(f, k, still ? 0 : t);
       if (at === null) continue;
       const p = onPage(at.x, at.y);
       if (!inView(p) || behind(f.stands, at)) continue;
       const hat = Math.floor(hash(f.town.id, k, 6) * look.gnome.length);
-      const s = at.step === null ? look.gnome[hat]?.[0] : look.waddle[hat]?.[0]?.[at.step];
+      const s =
+        at.step !== null
+          ? look.waddle[hat]?.[0]?.[at.step]
+          : (at.left ? look.gnomeLeft : look.gnome)[hat]?.[at.sat ? 4 : 0];
       if (!s) continue;
       put(s.c, seen(p.x) - view.x - s.ax, seen(p.y) - view.y - s.ay, p.y, 1);
     }

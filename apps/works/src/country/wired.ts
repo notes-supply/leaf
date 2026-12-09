@@ -420,6 +420,19 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
   joined.top = top;
   joined.labels = (world) => labelsOf(world, on.claims, on.picked, TILE * S.view.z, signsAt(S.view.z));
   joined.home = () => (on.read ? on.claims.mine !== null : null);
+  // Homes held in each town, counted again only when the claims are read again.
+  const held = { for: on.claims, by: new Map<number, number>() };
+  joined.heldIn = (town) => {
+    if (held.for !== on.claims) {
+      held.for = on.claims;
+      held.by.clear();
+      for (const c of on.claims.claims) {
+        const t = w.sites.find((s) => s.id === c.site)?.town;
+        if (t !== undefined) held.by.set(t, (held.by.get(t) ?? 0) + 1);
+      }
+    }
+    return held.by.get(town) ?? 0;
+  };
   joined.sign = (s) => ({ text: signOf(s, on.claims), held: on.claims.claims.some((c) => c.site === s.id) });
   joined.clear = () => on.ui?.clear() ?? [];
   const root = el("div", "c-root");
