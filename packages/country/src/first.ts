@@ -78,10 +78,10 @@ function guildBesideYard(d: DepositName, plots: readonly number[]): number[] {
   );
 }
 
-/** A thing's tiles a belt reaches from the guild's depot on these plots, and the furthest of them by belt: a new yard has as many as near. */
+/** A thing's tiles a belt reaches from the guild's depot on these plots, and their belt distances summed: a new yard has as many, no further all told. */
 const sidedOf = (d: DepositName, plots: readonly number[]): { sided: number; sidedSteps: number } => {
   const steps = guildBesideYard(d, plots);
-  return { sided: steps.length, sidedSteps: Math.max(0, ...steps) };
+  return { sided: steps.length, sidedSteps: steps.reduce((a, s) => a + s, 0) };
 };
 
 /** The guild's cheapest plot holding a thing, its first place (`FIRSTS`). */
@@ -103,8 +103,8 @@ const farsOf = (d: DepositName, plots: readonly number[]): number[] =>
 
 /**
  * The guild first ring's things a new yard's first ring is given by construction, and on which of its plots (`role`,
- * `rolePlotsOn`): all the ring's sand, clay and resin, on the stream's plot or resin's, and what the guild's step-1 plot
- * holds (Long Meadow's deadfall) on the opener; each no further from the depot than the guild has it, and of it on the
+ * `rolePlotsOn`): all the ring's sand on the stream's plot, its resin on resin's, its clay and what the guild's step-1
+ * plot holds (Long Meadow's deadfall) on the opener; each no further from the depot than the guild has it, and of it on the
  * yard's side of the stream at least as many as a belt reaches without crossing it on the guild's cheapest plot with
  * it (sand on Stream Bend, clay on the Clay Bank, resin in Resin Grove, deadfall on Long Meadow).
  */
@@ -122,7 +122,8 @@ export const FIRST_BEDS: readonly {
       LAND.plots.filter((p) => p.ring === 1).map((p) => p.plot),
     );
     const { sided, sidedSteps } = sidedOf(d, cheapestWith(d));
-    const role = d === "resin" ? ("resin" as const) : ("stream" as const);
+    // Clay on the step-1 plot: a goal that needs clay (and not sand) then costs no more than the guild's Clay Bank.
+    const role = d === "resin" ? ("resin" as const) : d === "clay" ? ("opener" as const) : ("stream" as const);
     return { d, role, tiles: ds.length, far: Math.max(...ds), sided, sidedSteps };
   }),
   ...DEPOSITS.flatMap((d) => {

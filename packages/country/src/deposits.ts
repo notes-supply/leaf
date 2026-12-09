@@ -48,8 +48,9 @@ export interface FirstRing {
    */
   readonly steps: (plots: readonly number[]) => Int32Array;
   /**
-   * At least `sided` tiles of each lie within `sidedSteps` of the depot by belt over the yard plot and `sidePlots`, laid
-   * first; the rest anywhere on the plots no further than `far` (squared) from the depot.
+   * At least `sided` tiles of each lie by belt over the yard plot and `sidePlots`, the nearest the depot, their belt
+   * distances summed no more than `sidedSteps`, laid first; the rest anywhere on the plots no further than `far`
+   * (squared) from the depot.
    */
   readonly beds: readonly {
     readonly d: DepositName;
@@ -309,6 +310,19 @@ class Laying {
     return laid;
   }
 
+  /**
+   * Lays `tiles` of a thing on these plots' free tiles nearest the depot by belt (`steps`, -1 where a belt does not
+   * reach). Gives how many it laid, and their belt distances summed.
+   */
+  nearest(plots: readonly number[], d: DepositName, tiles: number, steps: (i: number) => number): [number, number] {
+    const free = plots
+      .flatMap((p) => (this.tiles[p] ?? []).filter((i) => steps(i) >= 0 && this.#freeAt(i)))
+      .toSorted((a, b) => steps(a) - steps(b) || a - b)
+      .slice(0, tiles);
+    for (const i of free) this.put(i, d);
+    return [free.length, free.reduce((a, i) => a + steps(i), 0)];
+  }
+
   /** One bed of a thing of `size` tiles in a plot, round its best tile with room all round, apart from its other beds of it: how many tiles. */
   #bed(
     p: number,
@@ -406,6 +420,7 @@ function zonesOf(
   plots: Plotting,
   tiles: readonly (readonly number[])[],
   rule: Pick<SiteRule, "deposits" | "farOff">,
+  held: ReadonlyMap<number, Held>,
 ): Zone[] {
   const share = rule.deposits;
   const [near, far] = [noDeposits(), noDeposits()];
@@ -415,7 +430,7 @@ function zonesOf(
     const size = plots.rings.reduce((sum, r, p) => sum + (r === ring ? (tiles[p]?.length ?? 0) : 0), 0);
     for (const d of DEPOSITS)
       (ring > NEAR_LAST || (rule.farOff && farOff(ring, d)) ? far : near)[d] += Math.ceil(
-        share[d] * quota(ring, d, size),
+        share[d] * quota(ring, d, size, held.get(ring)),
       );
   }
   // A zone with no plots gives what it is owed to the other.
@@ -446,6 +461,7 @@ export function layDeposits(
   depot: readonly [number, number],
   first: FirstRing | null = null,
   steps: readonly number[] | null = null,
+  held: ReadonlyMap<number, Held> = new Map(),
 ): Laid[] {
   const laying = new Laying(g, plots.of, on, plots.rings.length);
   laying.ground(salt);
@@ -467,9 +483,12 @@ export function layDeposits(
       }
       return laid;
     };
-    const sided = first.beds.map((b, k) => {
+    // Each bed's tiles by the yard: the free tiles nearest the depot by belt, no further all told than the guild's.
+    const sided = first.beds.map((b) => {
       const belt = first.steps(b.sidePlots);
-      return lay(b, k, b.sided, (i) => (belt[i] ?? -1) >= 0 && (belt[i] ?? 0) <= b.sidedSteps);
+      const [laid, belts] = laying.nearest(b.plots, b.d, b.sided, (i) => belt[i] ?? -1);
+      if (belts > b.sidedSteps) throw new Refusal(`The first ring's ${b.d} lies too far from the depot by belt.`);
+      return laid;
     });
     first.beds.forEach((b, k) => {
       const laid = (sided[k] ?? 0) + lay(b, k + 7, b.tiles - (sided[k] ?? 0), near(b));
@@ -478,7 +497,7 @@ export function layDeposits(
       if (laid < b.tiles) throw new Refusal(`The first ring has room for ${laid} tiles of ${b.d}, not ${b.tiles}.`);
     });
   }
-  const zones = zonesOf(plots, laying.tiles, rule);
+  const zones = zonesOf(plots, laying.tiles, rule, held);
   // First, each thing's first place, no further out and no later than on the guild land, on the plot that will cost least.
   const facts = factsOf(g, plots, laying, on.water);
   const far = (f: PlotFacts): number => (f.x - depot[0]) ** 2 + (f.y - depot[1]) ** 2;
@@ -616,11 +635,24 @@ const everywhere = (zones: readonly Zone[]): Zone => {
   return { plots: zones.flatMap((zone) => zone.plots), owed };
 };
 
-/** What a ring of natural plots holds at least of a thing: the guild land's ring of that number's, or past its last, the last's for each of as many tiles. */
-function quota(ring: number, d: DepositName, tiles: number): number {
+/**
+ * What a ring of natural plots holds at least of a thing: what the guild land's ring of that number holds for as many tiles
+ * as the land's ring has (its natural plots' and its guild plots' laid, `held`), less what those guild plots carry; past
+ * the guild's last ring, the last's for each of as many tiles.
+ */
+function quota(ring: number, d: DepositName, tiles: number, held: Held | undefined): number {
   const last = GUILD_RINGS[LAST_RING];
-  if (ring <= LAST_RING) return GUILD_RINGS[ring]?.holds[d] ?? 0;
-  return last === undefined ? 0 : (last.holds[d] * tiles) / last.tiles;
+  const own = GUILD_RINGS[ring];
+  if (ring > LAST_RING || own === undefined) return last === undefined ? 0 : (last.holds[d] * tiles) / last.tiles;
+  // As much as the guild ring holds for as many tiles as the land's ring has, less what its guild plots laid carry.
+  const [heldTiles, carried] = [held?.tiles ?? 0, held?.holds[d] ?? 0];
+  return Math.max(0, (own.holds[d] * (tiles + heldTiles)) / own.tiles - carried);
+}
+
+/** What the guild plots a land lays (a stamp) of a ring have: their tiles, and the tiles of each thing on them. */
+export interface Held {
+  readonly tiles: number;
+  readonly holds: Readonly<Record<DepositName, number>>;
 }
 
 /** A bed of `size` tiles of `room` round a tile, grown a tile at a time, the nearest first with a little noise, so it is round but not a disc. */
