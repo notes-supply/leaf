@@ -23,6 +23,7 @@ import {
   Invalid,
   MembersOnly,
   Missing,
+  Moved,
   NotAMember,
   NotYou,
   PurchaseRefused,
@@ -285,7 +286,7 @@ export class GamePlayApi extends HttpApiGroup.make("gamePlay")
       params: GameParams,
       payload: PlayBody,
       success: Played,
-      error: [Invalid, Missing, NotYou, StateUnreadable, SlowDown],
+      error: [Invalid, Missing, NotYou, Moved, StateUnreadable, SlowDown],
     }).middleware(PlayBodyErrors),
     HttpApiEndpoint.get("standings", "/play/:game/standings", {
       params: GameParams,
@@ -452,9 +453,9 @@ export class GameWorldApi extends HttpApiGroup.make("gameWorld")
     HttpApiEndpoint.post("claim", "/world/claim", {
       payload: ClaimBody,
       success: MySite,
-      error: [Invalid, WorldMissing, ClaimRefused],
+      error: [Invalid, WorldMissing, ClaimRefused, StateUnreadable],
     }).middleware(ClaimBodyErrors),
-    HttpApiEndpoint.delete("giveUp", "/world/claim", { success: MySite, error: WorldMissing }),
+    HttpApiEndpoint.delete("giveUp", "/world/claim", { success: MySite, error: [WorldMissing, ClaimRefused] }),
     HttpApiEndpoint.get("yard", "/world/yard/:site", {
       params: { site: Schema.String },
       success: [WorldYard, YardUnchanged],

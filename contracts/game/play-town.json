@@ -130,7 +130,8 @@
         "coins": 300,
         "leaf": 4163,
         "version": 17
-      }
+      },
+      "on": null
     }
   },
   "POST /v1/game/play/{game}, the town": {
@@ -307,6 +308,7 @@
         "leaf": 4163,
         "version": 19
       },
+      "on": null,
       "results": [
         {
           "id": "t-1",
@@ -461,7 +463,8 @@
         "coins": 300,
         "leaf": 220,
         "version": 17
-      }
+      },
+      "on": null
     }
   }
 }

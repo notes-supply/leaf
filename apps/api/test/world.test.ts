@@ -84,9 +84,15 @@ describe("the world's home sites", () => {
   it("open, hello says so; a site taken is the taker's, with their name for its plate", async () => {
     const { send, claim, seen } = open();
     expect(await (await send("GET", "/v1/game/hello")).json()).toMatchObject({ world: true });
-    expect(await seen()).toEqual({ claims: [], mine: null });
+    expect(await seen()).toEqual({ claims: [], mine: null, placed: false, settled: false });
     expect(await answer(claim(alice, one))).toEqual([200, { site: one }]);
-    expect(await seen(bob)).toEqual({ claims: [{ site: one, player: alice, name: "Alice", rev: 0 }], mine: null });
+    // Taking it set Alice's yard on its land: a new yard, written once.
+    expect(await seen(bob)).toEqual({
+      claims: [{ site: one, player: alice, name: "Alice", rev: 1 }],
+      mine: null,
+      placed: false,
+      settled: false,
+    });
     expect((await seen()).mine).toBe(one);
   });
 
@@ -127,16 +133,21 @@ describe("the world's home sites", () => {
     expect(await answer(claim(alice, outpost))).toEqual([409, expect.objectContaining({ code: "outpost" })]);
     expect(await answer(claim(alice, 99_999))).toEqual([404, expect.objectContaining({ code: "no_such_site" })]);
     expect(await answer(claim(alice, "one"))).toEqual([400, expect.objectContaining({ code: "invalid_site" })]);
-    expect(await seen()).toEqual({ claims: [], mine: null });
+    expect(await seen()).toEqual({ claims: [], mine: null, placed: false, settled: false });
   });
 
-  it("given up, is free for anybody; giving up none changes nothing", async () => {
-    const { send, claim, seen } = open();
+  it("is never given up once taken (the yard stands on its land), but by a holder with no yard; giving up none changes nothing", async () => {
+    const { leaf, send, claim, seen } = open();
     await claim(alice, one);
-    expect(await answer(send("DELETE", "/v1/game/world/claim"))).toEqual([200, { site: null }]);
-    expect(await answer(send("DELETE", "/v1/game/world/claim"))).toEqual([200, { site: null }]);
-    expect(await answer(claim(bob, one))).toEqual([200, { site: one }]);
-    expect((await seen()).mine).toBeNull();
+    expect(await answer(send("DELETE", "/v1/game/world/claim"))).toEqual([
+      409,
+      expect.objectContaining({ code: "settled" }),
+    ]);
+    expect((await seen()).mine).toBe(one);
+    await holds(leaf, two, bob);
+    expect(await answer(send("DELETE", "/v1/game/world/claim", bob))).toEqual([200, { site: null }]);
+    expect(await answer(send("DELETE", "/v1/game/world/claim", bob))).toEqual([200, { site: null }]);
+    expect(await answer(claim(bob, two))).toEqual([200, { site: two }]);
   });
 
   it("are held to one holder a site and one site a player by the database itself", async () => {
@@ -153,6 +164,10 @@ describe("the world's home sites", () => {
     expect(await write(two, alice)).toBe("refused");
   });
 });
+
+/** A site held by a player as the database keeps it, no yard set on its land: as held before homes had lands. */
+const holds = (leaf: Leaf, site: number, player: PlayerId) =>
+  leaf.query((sql) => sql`INSERT INTO world_homes (site, player_id, moved_at) VALUES (${site}, ${player}, 0)`);
 
 /** Bob's Works yard, kept at `rev` as Leaf keeps one, at T0: its stored text. */
 async function keepBobs(leaf: Leaf, rev: number) {
@@ -185,9 +200,9 @@ const yardOf = (send: ReturnType<typeof open>["send"], site: unknown, also = {})
 
 describe("a held site's yard", () => {
   it("is the holder's yard as kept: the rules' still of what is stored, and its rev", async () => {
-    const { leaf, send, claim, seen } = open();
+    const { leaf, send, seen } = open();
     const text = await keepBobs(leaf, 3);
-    await claim(bob, one);
+    await holds(leaf, one, bob);
     const still: unknown = JSON.parse(JSON.stringify(FACTORY.still?.(FACTORY.decode(text) ?? staged("new"))));
     expect(await answer(yardOf(send, one))).toEqual([200, { site: one, player: bob, rev: 3, still }]);
     expect((await seen()).claims).toEqual([expect.objectContaining({ site: one, player: bob, rev: 3 })]);
@@ -214,9 +229,9 @@ describe("a held site's yard", () => {
   });
 
   it("asked again with its tag is 304 until the yard's rev moves", async () => {
-    const { leaf, send, claim } = open();
+    const { leaf, send } = open();
     await keepBobs(leaf, 3);
-    await claim(bob, one);
+    await holds(leaf, one, bob);
     const tag = (await yardOf(send, one)).headers.get("etag") ?? "";
     const same = await yardOf(send, one, { "If-None-Match": tag });
     expect([same.status, await same.text()]).toEqual([304, ""]);
@@ -227,8 +242,8 @@ describe("a held site's yard", () => {
   });
 
   it("of a holder with no Works yard yet is an empty still", async () => {
-    const { send, claim } = open();
-    await claim(bob, one);
+    const { leaf, send } = open();
+    await holds(leaf, one, bob);
     expect(await answer(yardOf(send, one))).toEqual([200, { site: one, player: bob, rev: 0, still: null }]);
   });
 

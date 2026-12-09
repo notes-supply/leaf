@@ -5,7 +5,7 @@ import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
 
 import { Visits } from "../../activity/visits.ts";
 import { CurrentIdentity, LeafApi } from "../../api/api.ts";
-import { Invalid, Missing, SlowDown } from "../../api/errors.ts";
+import { Invalid, Missing, Moved, SlowDown } from "../../api/errors.ts";
 import { PlayerNames } from "../../game/names.ts";
 import type { Behind } from "../../play/catching.ts";
 import type { Played } from "../../play/games.ts";
@@ -22,6 +22,7 @@ const answerOf = <R>(shown: Shown, played: Played, results: readonly R[]) => ({
   state: shown.view,
   purse: shown.purse,
   rules: played.rules,
+  on: shown.on,
 });
 
 /** Leaf's answer to a read of a state, the player's own or a visit: as a batch's, with no results. */
@@ -31,6 +32,7 @@ const shownOf = (shown: Shown, played: Played) => ({
   state: shown.view,
   purse: shown.purse,
   rules: played.rules,
+  on: shown.on,
 });
 
 /** How long a page waits before it asks again for a state catching up, in seconds. */
@@ -109,7 +111,13 @@ export const GamePlayHandlers = HttpApiBuilder.group(LeafApi, "gamePlay", (handl
             if (payload.rules !== undefined && payload.rules !== played.rules) {
               return yield* asRead(yield* play.open(playingOf(identity), played, undefined), played);
             }
-            const batch = yield* play.send(playingOf(identity), played, payload.commands);
+            const batch = yield* play.send(playingOf(identity), played, payload.commands, payload.on);
+            if (batch.status === "moved") {
+              return yield* new Moved({
+                code: "moved",
+                message: "Your yard moved to another site: none of this batch was done",
+              });
+            }
             if (batch.status === "invalid") {
               return yield* new Invalid({ code: "invalid_command", message: batch.why });
             }

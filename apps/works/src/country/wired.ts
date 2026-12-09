@@ -46,7 +46,7 @@ const TRAP_KEY = "works.trap.v1";
 /** Kept once the Map button's tip has said, once the lessons were done, where a home is chosen. */
 const SAID_KEY = "works.map-said.v1";
 const SAID_FOR = 8;
-const NONE: Claims = { claims: [], mine: null };
+const NONE: Claims = { claims: [], mine: null, placed: false, settled: false };
 const clock = (): number => Date.now() / 1000;
 
 const on: {
@@ -103,7 +103,12 @@ const readClaim = (v: unknown): Claim | null =>
 function readClaims(v: unknown): Claims | null {
   if (!isRecord(v) || !Array.isArray(v.claims)) return null;
   const claims = v.claims.map(readClaim).filter((c): c is Claim => c !== null);
-  return { claims, mine: typeof v.mine === "number" ? v.mine : null };
+  return {
+    claims,
+    mine: typeof v.mine === "number" ? v.mine : null,
+    placed: v.placed === true,
+    settled: v.settled === true,
+  };
 }
 
 const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
