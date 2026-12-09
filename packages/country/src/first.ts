@@ -222,15 +222,25 @@ export const STREAM_ROOM = ((): number => {
   const seen = guildSteps([ROLES.stream]);
   return Array.from(LAND.plot.keys()).filter((i) => (seen[i] ?? -1) >= 0 && LAND.plot[i] === ROLES.stream).length;
 })();
+/** The redwoods on a guild plot. */
+const redwoodsOn = (plot: number): number => LAND.trees.filter((t) => LAND.plot[t[0] ?? -1] === plot).length;
+
+/** The redwoods each role plot carries: its guild plot's (Long Meadow 1, Stream Bend 1, Resin Grove 2). */
+export const ROLE_REDWOODS = {
+  opener: redwoodsOn(ROLES.opener),
+  stream: redwoodsOn(ROLES.stream),
+  resin: redwoodsOn(ROLES.resin),
+};
+
 /** The roles, in order, and the guild ids of their plots, in the same order. */
 export const ROLE_ORDER = ["opener", "stream", "resin"] as const;
 export const ROLE_IDS = ROLE_ORDER.map((r) => LAND.plots[ROLES[r]]?.id ?? "");
 /**
- * A role plot's tiles: a guild plot's, and room for the two redwoods it may have, so the ground a piece may stand on is
- * the guild plot's; and the least share of a guild plot's it may have. It grows on the outline only, so no seed water is
+ * A role plot's tiles: a guild plot's, and room for the redwoods it carries (its guild plot's, and its woods' own), so
+ * the ground a piece may stand on is never less than the guild plot's; and the least share of a guild plot's it may have. It grows on the outline only, so no seed water is
  * in it.
  */
-const ROLE_TILES = RISE.tiles + 16;
+const ROLE_TILES = RISE.tiles + 24;
 const ROLE_LEAST = 0.8;
 /** Starts a role plot tries, at most, before a site is said to have no room for it. */
 const TRIES = 24;

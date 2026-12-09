@@ -36,6 +36,7 @@ import {
   grownYard,
   HOMESTEAD,
   ROLE_IDS,
+  ROLE_REDWOODS,
   rolePlotsOn,
   STREAM_BANKS,
   STREAM_NEAR,
@@ -280,14 +281,19 @@ function firstRingOn(
             : [opener],
   }));
   const steps = (plots: readonly number[]): Int32Array => beltSteps(g, on, of, depot, plots);
+  // Each role plot its guild plot's redwoods, so it keeps that plot's room; the rest of the guild first ring's on the
+  // ring's other plots, then the second ring's, the nearest the yard's land first (a new yard's first ring may be its
+  // role plots alone, where the yard stands by its gate).
+  const others = [1, 2].flatMap((ring) => rings.flatMap((r, p) => (r === ring && p >= roles.length ? [p] : [])));
+  const rolesHold = ROLE_REDWOODS.opener + ROLE_REDWOODS.stream + ROLE_REDWOODS.resin;
   const redwoods = [
-    { plots: [stream], least: 1 },
-    { plots: [opener], least: 1 },
-    // The first ring's redwoods on its other plots where they have room: a role plot keeps a guild plot's room.
+    { plots: [opener], least: ROLE_REDWOODS.opener },
+    { plots: [stream], least: ROLE_REDWOODS.stream },
+    { plots: [resin], least: ROLE_REDWOODS.resin },
     {
-      plots: rings.flatMap((r, p) => (r === 1 ? [p] : [])),
-      least: FIRST_REDWOODS,
-      last: new Set([opener, stream, resin]),
+      plots: others,
+      least: Math.max(0, FIRST_REDWOODS - rolesHold),
+      last: new Set(others.filter((p) => rings[p] === 2)),
     },
   ];
   const parts = naturalOn(g, on, { of, count, last: 0, rings, as: ROLE_IDS }, first, rule, salt, ringAt, {

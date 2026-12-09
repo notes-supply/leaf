@@ -490,7 +490,8 @@ for (const { s, place } of homes) {
     };
     const yard = count((i) => lp.plot[i] === 0);
     if (YARD_BEDS.some((b) => (yard[b.d] ?? 0) < b.tiles)) short.yard++;
-    if (l.land.trees.filter((t) => lp.plots[lp.plot[t[0] ?? -1] ?? -1]?.ring === 1).length < FIRST_REDWOODS)
+    // The guild first ring's redwoods, on the first ring or, where it is the role plots alone, the second.
+    if (l.land.trees.filter((t) => (lp.plots[lp.plot[t[0] ?? -1] ?? -1]?.ring ?? 9) <= 2).length < FIRST_REDWOODS)
       short.redwoods++;
     const water = lp.water.reduce((a, v, i) => a + (v === 1 && lp.plots[lp.plot[i] ?? -1]?.ring === 1 ? 1 : 0), 0);
     waterLeast = Math.min(waterLeast, water);

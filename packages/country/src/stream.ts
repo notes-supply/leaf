@@ -150,6 +150,7 @@ export function poolsFor(
     return tiles.filter((i) => by[i] === 1 && bank(i)).length;
   };
   const laid: number[] = [];
+  const mine = new Set(tiles);
   for (let k = 0; k < POOLS_MOST && count() < banks; k++) {
     // A dry tile two from the stream, clear of the edge and the yard, apart from the pools laid; the first by the site's chance.
     const steps = clearOf(on, g, (i) => on.water[i] === 1);
@@ -163,7 +164,8 @@ export function poolsFor(
       .toSorted((a, b) => hash(a, k, salt) - hash(b, k, salt))[0];
     if (at === undefined) break;
     laid.push(at);
-    pool(on, g, (i) => may(i, MARGIN), at % g.w, Math.floor(at / g.w));
+    // On the stream's plot alone: a pool on another plot takes that plot's room.
+    pool(on, g, (i) => may(i, MARGIN) && mine.has(i), at % g.w, Math.floor(at / g.w));
   }
   return count();
 }

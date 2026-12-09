@@ -475,8 +475,10 @@ export function layDeposits(
   held: ReadonlyMap<number, Held> = new Map(),
 ): Laid[] {
   const laying = new Laying(g, plots.of, on, plots.rings.length);
-  laying.ground(salt);
   const suit = suiting(g, on.water, salt);
+  // The seed's ground first; but a new yard's first ring's beds by the yard before it, as an outpost's house's are
+  // (`layHouse`), so a hill site's stone everywhere never leaves them no room.
+  if (first === null) laying.ground(salt);
   if (first !== null) {
     // Each bed's tiles on the yard's side first, then the rest of each anywhere within its reach.
     const near =
@@ -510,14 +512,21 @@ export function layDeposits(
       if (belts > b.sidedSteps) throw new Refusal(`The first ring's ${b.d} lies too far from the depot by belt.`);
       sided[k] = laid;
     }
-    // Then the redwoods, clear of the beds by the yard (a redwood stands apart from what lies round it).
-    for (const r of first.redwoods)
+    // Then the rest of each bed within its reach, the role plots' redwoods (clear of the beds: a redwood stands apart
+    // from what lies round it), the seed's clay, stone and sand round them with the redwoods its woods hold and their
+    // drifts, and the ring's other redwoods.
+    // The role plots' own redwoods before the seed's ground too (`last` marks the rest, laid after it).
+    const plant = (r: FirstRing["redwoods"][number]): void => {
       if (laying.moreRedwoods(r.plots, r.least, salt, r.last) < r.least)
         throw new Refusal(`The first ring has room for fewer than ${r.least} redwoods.`);
+    };
     first.beds.forEach((b, k) => {
       const laid = (sided[k] ?? 0) + lay(b, k + 7, b.tiles - (sided[k] ?? 0), near(b));
       if (laid < b.tiles) throw new Refusal(`The first ring has room for ${laid} tiles of ${b.d}, not ${b.tiles}.`);
     });
+    for (const r of first.redwoods) if (r.last === undefined) plant(r);
+    laying.ground(salt);
+    for (const r of first.redwoods) if (r.last !== undefined) plant(r);
   }
   const zones = zonesOf(plots, laying.tiles, rule, held);
   // First, each thing's first place, no further out and no later than on the guild land, on the plot that will cost least.
