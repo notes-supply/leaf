@@ -1,9 +1,8 @@
-// The country, as `tools/make.ts` made it once: data/world.json (the graph, towns and sites), ground.png and height.png.
+// The country, as `tools/make.ts` made it once: data/world.json (the graph, towns and sites), ground.png, height.png and
+// sites.png (a byte a tile: 0 on no site, else the site's place in `sites` plus 1; a site's box is its outline's).
 // Units are tiles; x grows east, y grows south.
 
 export const SIZE = 4096;
-/** A home site holds a guild land whole (the factory's LAND). */
-export const SITE = { w: 144, h: 108 } as const;
 /** The tightest arc a trap takes at road pace. */
 export const MIN_RADIUS = 13;
 /**
