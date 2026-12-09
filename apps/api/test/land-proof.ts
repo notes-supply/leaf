@@ -10,14 +10,12 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { type PlayerId, playerId } from "@sequoia-leaf/core";
-import { holds, yardRule } from "@sequoia-leaf/country";
-import { worldSiteGround } from "@sequoia-leaf/country/world";
+import { fits, yardNeeds } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
 import { fieldsApart, forgetting, landsBeside, yardsIn, yardText } from "@sequoia-leaf/factory/review/exact.ts";
 import { sameLine } from "@sequoia-leaf/factory/review/placed.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
-import { worldGround } from "../src/world/land.ts";
 import { fakeBackend, HOUR, sessionOf, testLeaf } from "./support.ts";
 
 const folder = process.argv[2] ?? "";
@@ -27,13 +25,13 @@ const [part, parts] = [Number(cut?.[1] ?? 0), Number(cut?.[2] ?? 1)];
 const world = readWorld(
   readFileSync(fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/world.json")), "utf8"),
 );
-const homes = world.sites.flatMap((s, place) => (s.kind === "home" ? [{ s, place }] : []));
-const ground = worldGround(world.size);
+const homes = world.sites.flatMap((s) => (s.kind === "home" ? [{ s }] : []));
 /** Home sites taken or moved to, each by one member only. */
 const used = new Set<number>();
-/** The next home site no member has used whose outline holds the yard (as the page offers it), marked used. */
+/** The next home site no member has used that holds the yard (`fits`, as the page offers it), marked used. */
 const siteFor = (y: F.Yard): number | undefined => {
-  const home = homes.find(({ s, place }) => !used.has(s.id) && holds(worldSiteGround(ground, s, place), yardRule(y)));
+  const need = yardNeeds(y);
+  const home = homes.find(({ s }) => !used.has(s.id) && fits(s, need));
   if (home !== undefined) used.add(home.s.id);
   return home?.s.id;
 };

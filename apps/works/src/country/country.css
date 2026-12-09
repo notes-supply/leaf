@@ -95,6 +95,10 @@ body.on-map #power * {
 .c-mark.free {
   border: 2px solid var(--k-leaf);
 }
+.c-mark.small {
+  border: 1px solid #6b6b66;
+  background: linear-gradient(rgb(0 0 0 / 35%), rgb(0 0 0 / 35%)), var(--grass);
+}
 .c-mark.held {
   border: 2px solid #54331f;
   background: linear-gradient(rgb(128 77 45 / 40%), rgb(128 77 45 / 40%)), var(--grass);

@@ -25,7 +25,7 @@ import { readGrey } from "@sequoia-leaf/world/png";
 import { FIRST_REDWOODS, ROLE_IDS, YARD_BEDS } from "../src/first.ts";
 import { groundIn } from "../src/rings.ts";
 import { DEPOSITS, homeRule } from "../src/rule.ts";
-import { holds, landOr } from "../src/site.ts";
+import { fits, landOr, ruleNeeds } from "../src/site.ts";
 import { worldSiteGround } from "../src/world.ts";
 
 const flag = (name: string): string | undefined => process.argv[process.argv.indexOf(name) + 1];
@@ -460,7 +460,7 @@ for (const { s, place } of homes) {
   const g0 = worldSiteGround(ground, s, place);
   PATHS.forEach((path, k) => {
     const rule = homeRule(path.reached, path.grown);
-    if (!holds(g0, rule)) {
+    if (!fits(s, ruleNeeds(rule))) {
       // A new yard not offered a site that cannot hold the homestead: a refusal, counted in the guard.
       if (path.grown) refusals.set("no room for the homestead", (refusals.get("no room for the homestead") ?? 0) + 1);
       else rates.notHeld++;

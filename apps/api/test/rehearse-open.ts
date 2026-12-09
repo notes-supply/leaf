@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { CATCHING_UP, landPath, type PlayerId, playerId } from "@sequoia-leaf/core";
+import { fits, yardNeeds } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
 import { forgetting, landsBeside, yardsIn, yardText } from "@sequoia-leaf/factory/review/exact.ts";
 import { nearestFreeHome, readWorld } from "@sequoia-leaf/world";
@@ -59,6 +60,8 @@ interface Member {
   readonly text: string | null;
   /** When it was last written: due `TEND_AFTER` later, as production's rows are. */
   readonly at: number;
+  /** The box its yard needs on a site (`yardNeeds`): the page suggests only sites that fit it. */
+  readonly need: { readonly w: number; readonly h: number };
 }
 
 /** The yards of the folder as members (last seen up to `AWAY` minutes before `now`), then `NEW` members with none. */
@@ -69,13 +72,19 @@ function membersAt(now: number): Member[] {
     if (y === null) return [];
     y.at = now - Math.floor(roll() * AWAY * MINUTE);
     y.seen = F.here(y);
-    return [{ name: yard.slice(0, 8), text: F.encode(y), at: y.at }];
+    return [{ name: yard.slice(0, 8), text: F.encode(y), at: y.at, need: yardNeeds(y) }];
   });
-  const fresh = Array.from({ length: NEW }, (_, k) => ({ name: `new${k + 1}`, text: null, at: now }));
+  const fresh = Array.from({ length: NEW }, (_, k) => ({
+    name: `new${k + 1}`,
+    text: null,
+    at: now,
+    need: yardNeeds(null),
+  }));
   return [...yards, ...fresh].map((m, k) => ({
     name: m.name,
     text: m.text,
     at: m.at,
+    need: m.need,
     player: playerId(`40000000-0000-4000-8000-${(k + 1).toString(16).padStart(12, "0")}`),
   }));
 }
@@ -258,7 +267,7 @@ if (flags.includes("--serve")) {
       const began = performance.now();
       // As the page: the next suggested after each refusal, till none is free; told to slow down, the same one again 3 s on.
       for (const skip = new Set<number>(); ;) {
-        const site = nearestFreeHome(world, (s) => held.has(s) || skip.has(s));
+        const site = nearestFreeHome(world, (s) => held.has(s.id) || skip.has(s.id) || !fits(s, m.need));
         if (site === undefined) return { site: null, refused, ms: 0, tried: performance.now() - began };
         const t0 = performance.now();
         // oxlint-disable-next-line no-await-in-loop -- the page takes one after another

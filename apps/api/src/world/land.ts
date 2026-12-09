@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { holds, landOr, yardRule } from "@sequoia-leaf/country";
+import { fits, landOr, yardNeeds, yardRule } from "@sequoia-leaf/country";
 import { type WorldGround, worldSiteGround } from "@sequoia-leaf/country/world";
 import * as F from "@sequoia-leaf/factory";
 import type { Site } from "@sequoia-leaf/world";
@@ -68,12 +68,9 @@ export function placing(world: WorldGround, site: Site, place: number, text: str
   const y = F.decode(text, landsOf(text, bodies));
   if (y === null) return { refused: "unreadable", why: "That yard does not read" };
   if (settled(y)) return { refused: "settled", why: "Your yard has bought a plot of its site's land: it stays there" };
-  // The very rule the page previews the site under: a new yard's land for a yard still as made, else its plots stamped.
-  const rule = yardRule(y);
-  const ground = worldSiteGround(world, site, place);
-  if (rule.stamp !== null && !rule.stamp.grown && !holds(ground, rule))
-    return { refused: "too_small", why: "That site cannot hold all your yard's plots" };
-  const parts = landOr(ground, rule);
+  // The page's own rule (`fits`), asked before any land is made: a site it does not offer is never built to refuse it.
+  if (!fits(site, yardNeeds(y))) return { refused: "too_small", why: "That site cannot hold all your yard's plots" };
+  const parts = landOr(worldSiteGround(world, site, place), yardRule(y));
   if ("refused" in parts) return { refused: "no_room", why: parts.refused };
   const body = F.landText(parts);
   const id = idOf(body);

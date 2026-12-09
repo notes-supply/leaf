@@ -13,7 +13,7 @@ import { placedDifferences } from "@sequoia-leaf/factory/review/placed.ts";
 import { readWorld } from "@sequoia-leaf/world";
 import { readGrey } from "@sequoia-leaf/world/png";
 
-import { holds, landParts, yardRule } from "../src/site.ts";
+import { fits, landParts, yardNeeds, yardRule } from "../src/site.ts";
 import { worldSiteGround } from "../src/world.ts";
 
 const [folder = "", ...flags] = process.argv.slice(2);
@@ -38,7 +38,8 @@ for (const { yard, file } of yardsIn(folder)) {
   const y = F.decode(forgetting(text), landsBeside(file));
   if (y === null) continue;
   const reached = F.reachedPlots(y);
-  const home = homes.find(({ s, place }) => holds(worldSiteGround(ground, s, place), yardRule(y)));
+  const need = yardNeeds(y);
+  const home = homes.find(({ s }) => fits(s, need));
   if (home === undefined) {
     unplaced++;
     console.log(JSON.stringify({ yard: yard.slice(0, 8), held: reached.length, site: null }));

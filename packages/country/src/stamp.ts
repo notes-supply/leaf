@@ -35,6 +35,16 @@ export function ringReached(reached: readonly string[]): number {
   return ring;
 }
 
+/** The box a stamp of these plots and the yard plot needs, its clearance all round, in tiles: what a site's yard box must hold (`fits`). */
+export function stampSize(reached: readonly string[]): { readonly w: number; readonly h: number } {
+  const boxes = LAND.plots.flatMap((p, k) =>
+    p.id === YARD_PLOT || reached.includes(p.id) ? [OFFSETS[k] ?? [0, 0, 0, 0]] : [],
+  );
+  const [x0, y0] = [Math.min(...boxes.map(([x]) => x)), Math.min(...boxes.map(([, y]) => y))];
+  const [x1, y1] = [Math.max(...boxes.map(([x, , w]) => x + w)), Math.max(...boxes.map(([, y, , h]) => y + h))];
+  return { w: x1 - x0 + 2 * CLEAR, h: y1 - y0 + 2 * CLEAR };
+}
+
 /** Sums of a box of bytes from its corner, one row and column more than the box: what any rectangle of it holds, at once. */
 function summed(inside: Uint8Array, w: number, h: number): Int32Array {
   const sum = new Int32Array((w + 1) * (h + 1));

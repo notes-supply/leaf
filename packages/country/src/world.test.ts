@@ -27,7 +27,7 @@ import { readGrey } from "@sequoia-leaf/world/png";
 import { FIRST_BEDS, FIRST_REDWOODS, GROWN_YARD, grownYard, ROLE_IDS, STREAM_STEP, YARD_BEDS } from "./first.ts";
 import { curveCost, lineOf } from "./rings.ts";
 import { type DepositName, homeRule } from "./rule.ts";
-import { holds, landOr, landParts, yardRule } from "./site.ts";
+import { landOr, landParts, yardRule } from "./site.ts";
 import { stampOn } from "./stamp.ts";
 import { type WorldGround, worldSiteGround } from "./world.ts";
 
@@ -117,8 +117,6 @@ describe("a site's land made from the world's files", () => {
     expect(stampOn(gN, idsTo(3))).toBeNull();
     // Every yard asks the homestead's room, which it has not: a built yard keeps the whole guild homestead, a new one
     // grows its first land there. Each is refused in words.
-    expect(holds(gN, homeRule([YARD_PLOT]))).toBe(false);
-    expect(holds(gN, homeRule([YARD_PLOT], true))).toBe(false);
     expect(landOr(gN, homeRule([YARD_PLOT]))).toEqual({ refused: "This site has no room for your yard." });
     expect(landOr(gN, homeRule([]))).toEqual({ refused: "This site has no room for a new yard's first land." });
     expect(stampOn(worldSiteGround(flat, site(100, 100, 20, 200), 0), [])).toBeNull();
