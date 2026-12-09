@@ -1836,10 +1836,8 @@ function onePiece(): void {
   });
   for (let t = 0; t < N * N; t++) if (kept[t] === 0) owner[t] = 0;
 }
-// No part of a site narrower than 4 tiles: what an opening of radius 2 takes off (a spike, a sliver, an arm) goes back
-// to the country, its box and way in kept. Then a hole in a site is the site's: under 40 tiles if it is not water, and
-// up to 400 if it is open ground; a copse, a pond or a rock stays.
-{
+/** What an opening of radius 2 takes off a site (a spike, a sliver, an arm) goes back to the country; its box and way in stay. */
+function narrowOff(): void {
   const DISC = [] as [number, number][];
   for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (dx * dx + dy * dy <= 5) DISC.push([dx, dy]);
   const core = new Uint8Array(N * N);
@@ -1856,6 +1854,12 @@ function onePiece(): void {
       if (o === 0 || core[t] === 1 || boxOf[t] === o) continue;
       if (!DISC.some(([dx, dy]) => core[t + dy * N + dx] === 1 && owner[t + dy * N + dx] === o)) owner[t] = 0;
     }
+}
+// No part of a site narrower than 4 tiles: what an opening of radius 2 takes off (a spike, a sliver, an arm) goes back
+// to the country, its box and way in kept. Then a hole in a site is the site's: under 40 tiles if it is not water, and
+// up to 400 if it is open ground; a copse, a pond or a rock stays.
+{
+  narrowOff();
   const seen = new Uint8Array(N * N);
   for (let t0 = N; t0 < N * N - N; t0++) {
     if (owner[t0] !== 0 || seen[t0] === 1 || !dry(t0)) continue;
@@ -1928,6 +1932,7 @@ function onePiece(): void {
       }
   }
 }
+narrowOff();
 onePiece();
 // ---- Between the sites, what nobody took near a lane: an open enclosure is a field (its rows one way or the other,
 // one of four crops), a copse where it is small, or left as pasture; where two meet, a tile of hedge stays grass.

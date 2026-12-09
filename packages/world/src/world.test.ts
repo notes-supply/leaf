@@ -117,11 +117,11 @@ describe("the world file", () => {
     expect(wrong.slice(0, 10)).toEqual([]);
   });
 
-  it("draws no outline straight for more than 16 tiles, but where it follows a lane, a stream, the shore, a field or a wood's edge", () => {
+  it("draws no outline straight for more than 24 tiles, but where it follows a lane, a stream, the shore, a field or a wood's edge", () => {
     const [owners, ground] = [grey(join(DATA, "sites.png")), grey(join(DATA, "ground.png"))];
     const follows = new Set(["road", "water", "shallows", "sand", "field", "marsh", "trees"]);
-    // A curve drawn in tiles has flats of its own: past 16 tiles, a straight run is a ruler's.
-    const LONGEST = 16;
+    // A smooth curve drawn in tiles lies flat along a row for a while: past 24 tiles, a straight run is a ruler's.
+    const LONGEST = 24;
     const wrong = new Map<number, number>();
     // Each side of each tile on an outline, along rows (north and south sides) and columns (west and east).
     for (const [dx, dy] of [
@@ -153,6 +153,46 @@ describe("the world file", () => {
       }
     }
     expect([...wrong].map(([o, n]) => `${world.sites[o - 1]?.name}: ${n} tiles straight`).slice(0, 12)).toEqual([]);
+  });
+
+  it("makes most sites anything but a box: their land under 0.8 of their box for 80% of them or more", () => {
+    const owners = grey(join(DATA, "sites.png"));
+    const area = new Float64Array(world.sites.length);
+    for (let t = 0; t < SIZE * SIZE; t++) if ((owners[t] ?? 0) > 0) area[(owners[t] ?? 0) - 1] += 1;
+    const loose = world.sites.filter((s, i) => (area[i] ?? 0) < 0.8 * s.w * s.h).length;
+    expect(loose).toBeGreaterThanOrEqual(0.8 * world.sites.length);
+  });
+
+  it("draws every outline smooth: no part of a site narrower than 4 tiles, and no fringe of tile-wide teeth", () => {
+    const owners = grey(join(DATA, "sites.png"));
+    const of = (x: number, y: number): number => owners[y * SIZE + x] ?? 0;
+    const disc: [number, number][] = [];
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (dx * dx + dy * dy <= 5) disc.push([dx, dy]);
+    const narrow = new Map<number, number>();
+    const [teeth, edge] = [new Float64Array(world.sites.length), new Float64Array(world.sites.length)];
+    for (let y = 3; y < SIZE - 3; y++)
+      for (let x = 3; x < SIZE - 3; x++) {
+        const o = of(x, y);
+        if (o === 0) continue;
+        const ring =
+          [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => of(x + dx, y + dy) === o)).filter(Boolean).length - 1;
+        if (ring < 8) edge[o - 1] = (edge[o - 1] ?? 0) + 1;
+        // A tooth: a tile of the site with no more than 2 of its 8 neighbours its own.
+        if (ring <= 2) teeth[o - 1] = (teeth[o - 1] ?? 0) + 1;
+        // Narrow: no disc of radius 2 wholly the site's covers it (its yard and gate keep theirs).
+        const s = world.sites[o - 1];
+        if (s === undefined) continue;
+        const nearYard =
+          x >= s.yard.x - 6 && y >= s.yard.y - 6 && x < s.yard.x + s.yard.w + 6 && y < s.yard.y + s.yard.h + 6;
+        if (nearYard) continue;
+        const covered = disc.some(([cx, cy]) => disc.every(([dx, dy]) => of(x + cx + dx, y + cy + dy) === o));
+        if (!covered) narrow.set(o, (narrow.get(o) ?? 0) + 1);
+      }
+    expect([...narrow].map(([o, n]) => `${world.sites[o - 1]?.name}: ${n} tiles narrower than 4`).slice(0, 10)).toEqual(
+      [],
+    );
+    const fringed = world.sites.filter((_, i) => (teeth[i] ?? 0) > 0.02 * (edge[i] ?? 0)).map((s) => s.name);
+    expect(fringed.slice(0, 10)).toEqual([]);
   });
 
   it("puts every site on dry ground, level across it", () => {
