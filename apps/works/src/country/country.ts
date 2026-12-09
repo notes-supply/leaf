@@ -46,7 +46,8 @@ const TONE: Readonly<Record<Button["tone"], string>> = {
   plain: "k-btn wood",
 };
 /** A question asked or a refusal said is for the thing picked when it was: picking another forgets it. */
-const keyOf = (p: Picked): string => (p === null ? "" : "site" in p ? `s${p.site}` : `t${p.town}`);
+const keyOf = (p: Picked): string =>
+  p === null ? "" : "site" in p ? `s${p.site}` : "town" in p ? `t${p.town}` : "nowhere";
 
 /** The interface in `root`; `draw` shows it as `s` says, as often as the page likes (each second while riding). */
 export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown): void; clear(): DOMRect[] } {

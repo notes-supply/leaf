@@ -28,8 +28,10 @@ import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import {
   type Claim,
   type Claims,
+  homeFor,
   labelsOf,
   marksOf,
+  movesOn,
   type Picked,
   type Refusal,
   refusalOf,
@@ -397,7 +399,8 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
   on.rebound = rebound;
   on.alone = alone;
   const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
-  joined.behind = () => mapShown() || on.claims.mine !== null;
+  // A yard played alone (`Later`) stands on no site: nothing of the country behind it, though a merge left it a site held.
+  joined.behind = () => !homeless.alone && (mapShown() || on.claims.mine !== null);
   joined.over = over;
   joined.top = top;
   joined.labels = (world) => labelsOf(world, on.claims, on.picked, TILE * S.view.z, signsAt(S.view.z));
@@ -438,9 +441,11 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
       outside.reload();
       return null;
     }
+    // Refused for a moment (`slow_down`, no answer): the same site again. Refused for good: the next one that fits.
+    if (why !== null && !movesOn(why)) return why;
     refused.add(site);
     const next = suggestHome(w, on.claims, need(), refused);
-    on.picked = next === undefined ? null : { site: next.id };
+    on.picked = next === undefined ? (homeless.on ? { nowhere: true } : null) : { site: next.id };
     if (next !== undefined) lookAt(next.x + next.w / 2, next.y + next.h / 2);
     draw();
     return why;
@@ -510,9 +515,10 @@ const MAKING = "Drawing its land…";
  * picked (a site already held, where a merge left the yard unplaced), the view over it and the square.
  */
 function suggestFirst(w: World): void {
-  const site = w.sites.find((s) => s.id === on.claims.mine) ?? suggestHome(w, on.claims, need());
+  const site = homeless.on ? homeFor(w, on.claims, need()) : suggestHome(w, on.claims, need());
   const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
-  on.picked = site === undefined ? null : { site: site.id };
+  // A built yard no free home holds is told so, on a card whose one button plays it alone for now.
+  on.picked = site !== undefined ? { site: site.id } : homeless.on ? { nowhere: true } : null;
   if (site === undefined || capital === undefined) return;
   const q = capital.square;
   const [x0, y0] = [Math.min(q.x, site.x), Math.min(q.y, site.y)];

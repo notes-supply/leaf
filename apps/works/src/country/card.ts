@@ -20,7 +20,8 @@ export interface Claims {
 }
 /** Where the trap is: standing at a node, or on a ride (`left` on the same clock as `now`). */
 export type Trap = { readonly at: number } | { readonly ride: Ride };
-export type Picked = { readonly site: number } | { readonly town: number } | null;
+/** A site, a town, nothing, or `nowhere`: a built yard on no site for which no free home fits (its card says so). */
+export type Picked = { readonly site: number } | { readonly town: number } | { readonly nowhere: true } | null;
 export type View = "yard" | "map";
 const REFUSALS = [
   "taken",
@@ -382,7 +383,7 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
       ? null
       : refused.site === site.id
         ? REFUSED[refused.why]
-        : c.first === true
+        : c.first === true || c.homeless === true
           ? `${siteOf(c.world, refused.site)?.name ?? "That site"}: ${REFUSED[refused.why]}`
           : null;
   // A yard that has bought a plot of its site's land stays: said once, on a free site it could otherwise have moved to.
@@ -486,9 +487,34 @@ export const suggestHome = (
 ): Site | undefined =>
   nearestFreeHome(w, (s) => skip.has(s.id) || claimOn(claims, s.id) !== undefined || !fits(s, need));
 
+/**
+ * The home suggested to a built yard on no site (`homeless`): the site it already holds, where a merge left it unplaced,
+ * if that holds it; else the nearest free home that does. None where no free home fits it.
+ */
+export function homeFor(w: World, claims: Claims, need: Size): Site | undefined {
+  const held = claims.mine === null ? undefined : siteOf(w, claims.mine);
+  return held !== undefined && fits(held, need) ? held : suggestHome(w, claims, need);
+}
+
+/** Whether a refused take means this site will not do, so the next one that fits is suggested; any other is asked again here. */
+export const movesOn = (why: Refusal): boolean =>
+  why === "taken" || why === "too_small" || why === "no_room" || why === "gone";
+
+/** Said to a built yard on no site when no free home holds it. */
+export const NO_FIT = "No free site holds your yard yet. More homes come as the guild grows.";
+
 /** The card for what is picked, or null for nothing (or something the world does not have). */
 export function cardOf(c: Country, asked: Asked = NOTHING_ASKED): Card | null {
   if (c.picked === null) return null;
+  if ("nowhere" in c.picked)
+    return {
+      title: "No home yet",
+      under: "",
+      lines: [NO_FIT],
+      said: null,
+      question: null,
+      buttons: [{ label: "Later", does: { later: true }, tone: "no" }],
+    };
   if ("site" in c.picked) {
     const site = siteOf(c.world, c.picked.site);
     return site === undefined ? null : siteCard(c, site, asked);

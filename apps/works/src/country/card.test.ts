@@ -11,12 +11,15 @@ import {
   type Country,
   FIRST_HOME,
   hasRoom,
+  homeFor,
   KEEPS,
   type Label,
   type LabelSize,
   labelsOf,
   marksOf,
   MOVE_HERE,
+  movesOn,
+  NO_FIT,
   NO_HOME_YET,
   type Placed,
   placeLabels,
@@ -259,6 +262,35 @@ describe("a built yard that stands on no site yet", () => {
     expect(card.buttons.filter((b) => "claim" in b.does)).toEqual([]);
     const held = cardOf(homeless({ site: takenSite.id })) ?? expect.unreachable("a card");
     expect(held.buttons.filter((b) => "claim" in b.does || "later" in b.does)).toEqual([]);
+  });
+
+  test("no free home that fits it: a card says so, its one button Later", () => {
+    expect(homeFor(world, NONE, { w: 999, h: 999 })).toBeUndefined();
+    const card = cardOf({ ...homeless(null), picked: { nowhere: true } }) ?? expect.unreachable("a card");
+    expect(card.lines).toEqual([NO_FIT]);
+    expect(card.buttons.map((b) => [b.label, b.does])).toEqual([["Later", { later: true }]]);
+  });
+
+  test("a refusal for a moment keeps the site; one that rules it out moves on, and the next card says why", () => {
+    expect((["taken", "too_small", "no_room", "gone"] as const).every(movesOn)).toBe(true);
+    expect((["slow_down", "failed", "not_placed", "settled"] as const).some(movesOn)).toBe(false);
+    const card = cardOf(homeless({ site: freeSite.id }), {
+      asking: null,
+      refused: { site: takenSite.id, why: "taken" },
+    });
+    expect(card?.said).toBe(`${takenSite.name}: Somebody took it a moment ago.`);
+  });
+
+  test("a site it already holds is suggested only if it fits; else the nearest free one that does", () => {
+    const small = world.sites.find((s) => s.kind === "home" && !fits(s, LARGE)) ?? expect.unreachable("a small site");
+    const holding = (site: Site): Claims => ({
+      ...NONE,
+      claims: [...NONE.claims, { site: site.id, player: "me", name: "Me" }],
+      mine: site.id,
+    });
+    expect(homeFor(world, holding(small), NEW_YARD)?.id).toBe(small.id);
+    const instead = homeFor(world, holding(small), LARGE) ?? expect.unreachable("a site that fits");
+    expect([instead.id === small.id, fits(instead, LARGE)]).toEqual([false, true]);
   });
 
   test("the status line says it has no home yet, and how to give it one", () => {
