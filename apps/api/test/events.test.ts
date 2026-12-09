@@ -470,7 +470,8 @@ describe("a stream when something goes wrong", () => {
         return sent.join("");
       }).pipe(
         Effect.provide(OpenStreams.layer),
-        Effect.provideService(StreamTuning, { pollMs: 5, heartbeatMs: 20, maxMs: 300 }),
+        // No heartbeat or time limit within the test's own: a stream that did not end with its events would time the test out.
+        Effect.provideService(StreamTuning, { pollMs: 5, heartbeatMs: 60_000, maxMs: 60_000 }),
       ),
     );
 
