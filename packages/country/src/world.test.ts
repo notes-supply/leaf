@@ -2,13 +2,13 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { item, LAND, NONE, YARD_PLOT } from "@sequoia-leaf/factory";
+import { create, item, LAND, landOf, NONE, placeOn, YARD_PLOT } from "@sequoia-leaf/factory";
 import { GROUNDS, HEIGHT_STEP, readWorld } from "@sequoia-leaf/world";
 import { readGrey } from "@sequoia-leaf/world/png";
 
-import { FIRST_BEDS, FIRST_REDWOODS, STREAM_STEP, YARD_BEDS, YARD_TILES } from "./first.ts";
+import { FIRST_BEDS, FIRST_REDWOODS, GROWN_YARD, grownYard, STREAM_STEP, YARD_BEDS } from "./first.ts";
 import { type DepositName, homeRule } from "./rule.ts";
-import { landParts } from "./site.ts";
+import { landOr, landParts, yardRule } from "./site.ts";
 import { stampOn } from "./stamp.ts";
 import { type WorldGround, worldSiteGround } from "./world.ts";
 
@@ -86,7 +86,7 @@ describe("a site's land made from the world's files", () => {
     expect(stampOn(gN, idsTo(3))).toBeNull();
     // A yard that holds its yard plot alone is placed there; a new yard asks the homestead's room, which it has not.
     onItsOutline(landParts(gN, homeRule([YARD_PLOT])), gN.inside);
-    expect(() => landParts(gN, homeRule([]))).toThrow();
+    expect(landOr(gN, homeRule([]))).toEqual({ refused: "This site has no room for a new yard's first land." });
     expect(stampOn(worldSiteGround(flat, site(100, 100, 20, 200), 0), [])).toBeNull();
   });
 
@@ -100,7 +100,11 @@ describe("a site's land made from the world's files", () => {
     const tiles = (p: (i: number) => boolean, d: DepositName): number[] =>
       Array.from(parts.deposit.keys()).filter((i) => p(i) && parts.deposit[i] === item(d));
     const yard = (i: number): boolean => parts.plot[i] === 0;
-    expect(Array.from(parts.plot).filter((p) => p === 0).length).toBe(YARD_TILES);
+    expect(Array.from(parts.plot).filter((p) => p === 0).length).toBe(GROWN_YARD.tiles.length);
+    // Nothing stands on the yard plot but its own things: no redwood, no stream.
+    expect(
+      Array.from(parts.plot.keys()).filter((i) => yard(i) && (parts.trunk[i] === 1 || parts.water[i] === 1)),
+    ).toEqual([]);
     const far = (i: number): number => ((i % g.w) - parts.depot[0]) ** 2 + (Math.floor(i / g.w) - parts.depot[1]) ** 2;
     for (const b of YARD_BEDS) {
       const ours = tiles(yard, b.d);
@@ -118,5 +122,20 @@ describe("a site's land made from the world's files", () => {
       parts.water[i] === 1 && first(i) ? [parts.plots[parts.plot[i] ?? NONE]?.step ?? 9] : [],
     );
     expect(Math.min(...streamSteps)).toBeLessThanOrEqual(STREAM_STEP);
+  });
+
+  it("a new yard moves to another site's land, its grown yard plot and what lies in it the same; a yard on the guild's 16 by 12 keeps that", () => {
+    const flat = drawn((x, y) => ((x * 7 + y * 3) % 23 === 0 ? "trees" : "grass"));
+    const [a, b] = [site(40, 40, 144, 108), site(240, 300, 150, 112)];
+    const ours = create({ land: landOf(landParts(worldSiteGround(flat, a, 0), homeRule())), seed: 0 });
+    expect(grownYard(ours.land)).toBe(true);
+    const there = landOf(landParts(worldSiteGround(flat, { ...b, id: 9 }, 0), yardRule(ours)));
+    const moved = placeOn(ours, there);
+    expect("refused" in moved ? moved.refused : null).toBeNull();
+    const guild = create({ land: LAND, seed: 0 });
+    expect(grownYard(guild.land)).toBe(false);
+    const stamped = landOf(landParts(worldSiteGround(flat, b, 0), yardRule(guild)));
+    expect(grownYard(stamped)).toBe(false);
+    expect("refused" in placeOn(guild, stamped)).toBe(false);
   });
 });

@@ -21,7 +21,7 @@ import { firstPlaces, makeFirst, type PlotFacts, type Role, rolesOf, seededRoles
 import { SEED, type SiteGround, treesAround } from "./ground.ts";
 import { besideOf } from "./grow.ts";
 import { FIRSTS, GUILD_RINGS, LAST_RING, pricesOf } from "./rings.ts";
-import { type DepositName, DEPOSITS, noDeposits, type SiteRule } from "./rule.ts";
+import { type DepositName, DEPOSITS, noDeposits, Refusal, type SiteRule } from "./rule.ts";
 
 /** How much of a wood's floor is deadfall: where its noise, a few tiles across, is over this. */
 const DRIFT = 0.64;
@@ -42,11 +42,13 @@ const NEAR_LAST = 3;
  */
 export interface FirstRing {
   readonly redwoods: readonly { readonly plots: readonly number[]; readonly least: number }[];
+  /** `side`: 1 on the tiles a belt reaches from the yard plot without crossing the stream, where the bed may lie. */
   readonly beds: readonly {
     readonly d: DepositName;
     readonly plot: number;
     readonly tiles: number;
     readonly far: number;
+    readonly side: Uint8Array;
   }[];
 }
 
@@ -219,7 +221,7 @@ class Laying {
    * Redwoods on these plots till they stand `least` (a new yard's first ring, `first.ts`): each two tiles by two where
    * the wood is deepest, else where a grove's noise is highest, so a few stand together on open ground.
    */
-  moreRedwoods(plots: readonly number[], least: number, salt: number): void {
+  moreRedwoods(plots: readonly number[], least: number, salt: number): number {
     const [g, on] = [this.#g, this.#on];
     const standing = (): number => plots.reduce((n, p) => n + (this.laid[p]?.redwoods ?? 0), 0);
     const wood = treesAround(g, 3);
@@ -227,12 +229,13 @@ class Laying {
     const four = (i: number): number[] => [i, i + 1, i + g.w, i + g.w + 1];
     const tiles = plots.flatMap((p) => (this.tiles[p] ?? []).map((i) => ({ i, p })));
     for (const { i, p } of tiles.toSorted((a, b) => grove(b.i) - grove(a.i) || a.i - b.i)) {
-      if (standing() >= least) return;
+      if (standing() >= least) break;
       if (i % g.w === g.w - 1 || !four(i).every((j) => this.roomAt(j, p))) continue;
       for (const j of four(i)) on.trunk[j] = 1;
       const laid = this.laid[p];
       if (laid) laid.redwoods++;
     }
+    return standing();
   }
 
   /** A plot's redwoods, one for each `PER_REDWOOD` tiles of wood on it: each two tiles by two, on wood, in the deepest wood that has room, apart from every other. */
@@ -436,14 +439,15 @@ export function layDeposits(
   laying.ground(salt);
   const suit = suiting(g, on.water, salt);
   if (first !== null) {
-    for (const r of first.redwoods) laying.moreRedwoods(r.plots, r.least, salt);
+    for (const r of first.redwoods)
+      if (laying.moreRedwoods(r.plots, r.least, salt) < r.least)
+        throw new Refusal(`The first ring has room for fewer than ${r.least} redwoods.`);
     first.beds.forEach((b, k) => {
       const within = (i: number): boolean =>
-        ((i % g.w) - depot[0]) ** 2 + (Math.floor(i / g.w) - depot[1]) ** 2 <= b.far;
+        b.side[i] === 1 && ((i % g.w) - depot[0]) ** 2 + (Math.floor(i / g.w) - depot[1]) ** 2 <= b.far;
       let laid = laying.layIn(b.plot, b.d, b.tiles, true, suit, salt + k, within);
       if (laid < b.tiles) laid += laying.fill(b.plot, b.d, b.tiles - laid, within);
-      if (laid < b.tiles)
-        throw new Error(`The first ring's plot has room for ${laid} tiles of ${b.d}, not ${b.tiles}.`);
+      if (laid < b.tiles) throw new Refusal(`The first ring has room for ${laid} tiles of ${b.d}, not ${b.tiles}.`);
     });
   }
   const zones = zonesOf(plots, laying.tiles, rule);
@@ -530,46 +534,6 @@ export function layHouse(
   }
   laying.ground(salt);
   return laid;
-}
-
-/** A bed of a new yard's yard plot (`first.ts`): `tiles` of a thing, every tile between `near` and `far` (squared) of the depot. */
-export interface YardBed {
-  readonly d: DepositName;
-  readonly tiles: number;
-  readonly near: number;
-  readonly far: number;
-}
-
-/**
- * Lays a new yard's yard plot, never on the depot or the ring round it (`HOUSE_CLEAR`, from its middle `at`): first a
- * bed of each of `beds`, each tile as far from the depot as the guild yard's tiles of the thing lie, round the tiles
- * that suit the thing best; then the seed's clay, stone and sand round them, redwoods and drifts, as any plot takes
- * them. Its tiles are `of`'s 0, -1 elsewhere. Gives the tiles of each thing on it.
- */
-export function layYard(
-  g: SiteGround,
-  of: Int32Array,
-  on: Ground,
-  beds: readonly YardBed[],
-  salt: number,
-  at: readonly [number, number],
-): Record<DepositName, number> {
-  const far = (i: number): number => ((i % g.w) - at[0]) ** 2 + (Math.floor(i / g.w) - at[1]) ** 2;
-  const plot = Int32Array.from(of, (p, i) => {
-    const [dx, dy] = [(i % g.w) - at[0], Math.floor(i / g.w) - at[1]];
-    return p === 0 && Math.max(Math.abs(dx), Math.abs(dy)) > HOUSE_CLEAR ? 0 : -1;
-  });
-  const laying = new Laying(g, plot, on, 1);
-  const suit = suiting(g, on.water, salt);
-  beds.forEach((b, k) => {
-    const within = (i: number): boolean => far(i) >= b.near && far(i) <= b.far;
-    let laid = laying.layIn(0, b.d, b.tiles, true, suit, salt + k, within);
-    // Where the beds' shapes found too little room so far out, the rest beside them.
-    if (laid < b.tiles) laid += laying.fill(0, b.d, b.tiles - laid, within);
-    if (laid < b.tiles) throw new Error(`The yard plot has room for ${laid} tiles of ${b.d}, not ${b.tiles}.`);
-  });
-  laying.ground(salt);
-  return { ...(laying.laid[0]?.tiles ?? noDeposits()) };
 }
 
 /**

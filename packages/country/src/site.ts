@@ -14,16 +14,16 @@
  * then the natural plots ring by ring, the nearest the depot first.
  */
 import { hashU } from "@sequoia-leaf/core/plane.ts";
-import { LAND, type LandParts, NONE, type PlotParts, YARD_PLOT } from "@sequoia-leaf/factory";
+import { LAND, type LandParts, NONE, type PlotParts, reachedPlots, type Yard, YARD_PLOT } from "@sequoia-leaf/factory";
 import type { Parcel, Region } from "@sequoia-leaf/land";
 
-import { type FirstRing, type Laid, layDeposits, layHouse, layYard } from "./deposits.ts";
-import { DEPOT_FROM, firstRingOn, HOMESTEAD, STREAM_NEAR, YARD_BEDS, yardPlotOn } from "./first.ts";
+import { type FirstRing, type Laid, layDeposits, layHouse } from "./deposits.ts";
+import { DEPOT_FROM, FIRST_BEDS, firstRingOn, GROWN_YARD, grownYard, HOMESTEAD, STREAM_NEAR } from "./first.ts";
 import { outlineOf, SEED, type SiteGround, siteGround, treesAround } from "./ground.ts";
 import { besideOf, type Grown, growPlots } from "./grow.ts";
 import { type Facts, Namer } from "./names.ts";
 import { pricesOf } from "./rings.ts";
-import { type DepositName, DEPOSITS, type SiteRule } from "./rule.ts";
+import { type DepositName, DEPOSITS, homeRule, Refusal, type SiteRule } from "./rule.ts";
 import { type Laying, layStamp, ringBoxOf, stampOn } from "./stamp.ts";
 import { streamOn, streamThrough } from "./stream.ts";
 
@@ -64,6 +64,27 @@ function grownWithin(field: Parameters<typeof growPlots>[0], rule: SiteRule, sal
 export const siteLand = (region: Region, site: Parcel, rule: SiteRule): LandParts =>
   landParts(siteGround(region, site), rule);
 
+/**
+ * A site's land under a rule, or why it cannot be made (`Refusal`, in a player's words): a site whose land cannot be
+ * made for a yard is not offered to it. Anything else thrown is a fault, and is thrown on.
+ */
+export function landOr(g: SiteGround, rule: SiteRule): LandParts | { readonly refused: string } {
+  try {
+    return landParts(g, rule);
+  } catch (e) {
+    if (e instanceof Refusal) return { refused: e.message };
+    throw e;
+  }
+}
+
+/** `landOr` on a site of a plan whose town part is added. */
+export const siteLandOr = (region: Region, site: Parcel, rule: SiteRule): LandParts | { readonly refused: string } =>
+  landOr(siteGround(region, site), rule);
+
+/** The rule a yard's land is made under: the plots it has reached and its yard plot's shape; a new yard's for none. */
+export const yardRule = (y: Yard | null): SiteRule =>
+  y === null ? homeRule() : homeRule(reachedPlots(y), grownYard(y.land));
+
 /** Whether a site holds a yard that has reached these plots (`stamp.ts`), or a new yard (none, `first.ts`): where it does not, it is not offered. */
 export const holds = (region: Region, site: Parcel, reached: readonly string[]): boolean =>
   stampOn(outlineOf(region, site), reached.length === 0 ? HOMESTEAD : reached) !== null;
@@ -71,9 +92,9 @@ export const holds = (region: Region, site: Parcel, reached: readonly string[]):
 /** The parts of a land made from a site's ground under a rule. */
 export function landParts(g: SiteGround, rule: SiteRule): LandParts {
   if (rule.stamp === null) return outpostParts(g, rule);
-  if (rule.stamp.reached.length === 0) return newYardParts(g, rule);
+  if (rule.stamp.grown) return grownParts(g, rule);
   const stamp = stampOn(g, rule.stamp.reached);
-  if (stamp === null) throw new Error("The site does not hold the yard: ask `holds` first.");
+  if (stamp === null) throw new Refusal("This site has no room for your yard.");
   const on = layingOf(g);
   const guild = layStamp(on, stamp);
   const salt = hashU(g.salt, rule.version, 0x5174e);
@@ -92,26 +113,23 @@ const YARD_PARTS: PlotParts = (() => {
 })();
 
 /**
- * A new yard's land (`first.ts`): no stamp. Where the guild homestead would lie, the yard plot grown round the depot
- * and the guild yard's things laid in it; natural plots over the rest, ringed by the homestead's box; a stream through
- * the first ring's plot that opens by the guild stream's step; then the natural plots' things, the first ring holding
- * at least the guild first ring's clay, sand, resin and redwoods.
+ * A new yard's land, or the land a yard on the grown yard plot moves to (`first.ts`): no guild plot. Where the guild
+ * homestead would lie, the grown yard plot stamped round the depot; natural plots over the rest, ringed by the
+ * homestead's box; a stream, and what the guild first ring holds, laid where every goal of tiers 0 to 3 opens no more
+ * plots than on the guild land (`firstRingOn`). Refuses a site that cannot carry all of it.
  */
-function newYardParts(g: SiteGround, rule: SiteRule): LandParts {
+function grownParts(g: SiteGround, rule: SiteRule): LandParts {
   const box = stampOn(g, HOMESTEAD);
-  if (box === null) throw new Error("The site does not hold a new yard: ask `holds` first.");
+  if (box === null) throw new Refusal("This site has no room for a new yard's first land.");
   const on = layingOf(g);
   const salt = hashU(g.salt, rule.version, 0x5174e);
   const depot: [number, number] = [box.x + DEPOT_FROM[0], box.y + DEPOT_FROM[1]];
-  for (const i of yardPlotOn(g, depot, salt)) on.plot[i] = 0;
-  layYard(
-    g,
-    Int32Array.from(on.plot, (p) => (p === 0 ? 0 : -1)),
-    on,
-    YARD_BEDS,
-    salt,
-    depot,
-  );
+  const [ox, oy] = [depot[0] - GROWN_YARD.depot[0], depot[1] - GROWN_YARD.depot[1]];
+  for (const t of GROWN_YARD.tiles) {
+    const i = (oy + t.dy) * g.w + ox + t.dx;
+    on.plot[i] = 0;
+    on.deposit[i] = t.deposit;
+  }
   const free = Uint8Array.from(g.inside, (v, i) => (v === 1 && on.plot[i] === NONE ? 1 : 0));
   const grown = grownWithin(fieldOf(g, on, free), rule, salt, 1);
   const ringAt = ringBoxOf(box);
@@ -132,7 +150,7 @@ function newYardParts(g: SiteGround, rule: SiteRule): LandParts {
       if (j >= 0 && on.plot[j] === 0) byYard.add(p);
     }
   });
-  const { stream, first: firstRing } = firstRingOn(
+  const { stream, resin, redwoods } = firstRingOn(
     middles.map((m, p) => ({
       ring: rings[p] ?? 0,
       step: steps[p] ?? 9,
@@ -141,11 +159,31 @@ function newYardParts(g: SiteGround, rule: SiteRule): LandParts {
       touch: touch[p] ?? new Set(),
     })),
   );
-  const tiles = Array.from(grown.of.keys()).filter((i) => grown.of[i] === stream);
-  if (streamThrough(on, g, tiles, depot, STREAM_NEAR, salt) === 0)
-    throw new Error("No room for the first ring's stream.");
+  const banked = Array.from(grown.of.keys()).filter((i) => grown.of[i] === stream);
+  if (streamThrough(on, g, banked, depot, STREAM_NEAR, salt) === 0)
+    throw new Refusal("This site has no room for a new yard's stream.");
+  const beds = FIRST_BEDS.map(({ d, tiles, far }) => {
+    const plot = d === "resin" ? resin : stream;
+    return { d, tiles, far, plot, side: yardSide(g, on, grown.of, [stream, plot]) };
+  });
   const first = { plots: [YARD_PARTS], depot };
-  return naturalOn(g, on, { ...grown, last: 0, rings }, first, rule, salt, ringAt, firstRing);
+  return naturalOn(g, on, { ...grown, last: 0, rings }, first, rule, salt, ringAt, { redwoods, beds });
+}
+
+/** 1 on the dry tiles of these natural plots a belt reaches from the yard plot without crossing the stream. */
+function yardSide(g: SiteGround, on: Laying, of: Int32Array, plots: readonly number[]): Uint8Array {
+  const side = new Uint8Array(g.w * g.h);
+  const may = (i: number): boolean => on.water[i] === 0 && (on.plot[i] === 0 || plots.includes(of[i] ?? -1));
+  const todo = Array.from(on.plot.keys()).filter((i) => on.plot[i] === 0);
+  for (const i of todo) side[i] = 1;
+  const near = new Int32Array(4);
+  for (let k = 0; k < todo.length; k++)
+    for (const j of besideOf(todo[k] ?? 0, g.w, g.h, near))
+      if (j >= 0 && side[j] === 0 && may(j)) {
+        side[j] = 1;
+        todo.push(j);
+      }
+  return side;
 }
 
 /** Each plot's tiles and middle. */

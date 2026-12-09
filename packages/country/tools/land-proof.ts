@@ -1,7 +1,7 @@
 // bun packages/country/tools/land-proof.ts <yards folder> [--part k/n]
 // The real-yard proof of a site's land made from the world: each yard of a folder (read, never copied; named by 8
 // characters; only counts said) takes the first home site of today's world that holds what it holds
-// (`reachedPlots`), its land made from the world's files under `homeRule`, written and read back as a land record;
+// (`reachedPlots`), its land made from the world's files under `yardRule`, written and read back as a land record;
 // then the placed check (`placedDifferences`): placed there and run an hour, against the same yard run the hour where
 // it stands, in everything it holds. Exits 1 on any difference, or a yard no site holds.
 import { readFileSync } from "node:fs";
@@ -13,8 +13,7 @@ import { placedDifferences } from "@sequoia-leaf/factory/review/placed.ts";
 import { readWorld } from "@sequoia-leaf/world";
 import { readGrey } from "@sequoia-leaf/world/png";
 
-import { homeRule } from "../src/rule.ts";
-import { landParts } from "../src/site.ts";
+import { landParts, yardRule } from "../src/site.ts";
 import { stampOn } from "../src/stamp.ts";
 import { worldSiteGround } from "../src/world.ts";
 
@@ -45,7 +44,7 @@ for (const { yard, file } of yardsIn(folder)) {
     console.log(JSON.stringify({ yard: yard.slice(0, 8), held: reached.length, site: null }));
     continue;
   }
-  const record = F.landText(landParts(worldSiteGround(ground, home.s, home.place), homeRule(reached)));
+  const record = F.landText(landParts(worldSiteGround(ground, home.s, home.place), yardRule(y)));
   const land = F.landFromRecord(record, id(record));
   if (land === null) throw new Error(`the land of site ${home.s.id} does not read back`);
   const differences = placedDifferences(yard.slice(0, 8), text, 0, land);
