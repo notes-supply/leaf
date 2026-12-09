@@ -6,8 +6,11 @@ export const SIZE = 4096;
 export const SITE = { w: 144, h: 108 } as const;
 /** The tightest arc a trap takes at road pace. */
 export const MIN_RADIUS = 13;
-/** Tiles of road painted across each kind of way (`tools/make.ts`), in every column it crosses (every row where it runs nearer north and south). */
-export const WIDTH = { road: 4, lane: 2, spur: 2 } as const;
+/**
+ * Tiles of road painted across each kind of way (`tools/make.ts`), in every column it crosses (every row where it runs
+ * nearer north and south). A square's way, from where a road meets the square to the town's node, paints nothing.
+ */
+export const WIDTH = { road: 4, lane: 2, spur: 2, square: 0 } as const;
 /** height.png (grey, 0 low to 255 high) has one texel for this many tiles a side. */
 export const HEIGHT_STEP = 4;
 
@@ -78,6 +81,26 @@ export interface Site extends Rect {
   /** The gate's node. */
   readonly node: number;
 }
+/** What stands in a town, and the picture each kind has (`apps/works` checks its pictures fit). */
+export const STAND_KINDS = ["hall", "house", "shed", "lamp", "crates", "well", "sign", "board", "redwood"] as const;
+export type StandKind = (typeof STAND_KINDS)[number];
+/** Each kind's foot on the ground, in tiles, and how many tiles its picture rises north of its foot. */
+export const STAND: Readonly<Record<StandKind, { readonly w: number; readonly h: number; readonly reach: number }>> = {
+  hall: { w: 4, h: 2, reach: 2 },
+  house: { w: 3, h: 2, reach: 1 },
+  shed: { w: 2, h: 1, reach: 1 },
+  lamp: { w: 1, h: 1, reach: 1 },
+  crates: { w: 2, h: 1, reach: 1 },
+  well: { w: 2, h: 1, reach: 1 },
+  sign: { w: 2, h: 1, reach: 1 },
+  board: { w: 2, h: 1, reach: 1 },
+  redwood: { w: 3, h: 1, reach: 2 },
+};
+/** A thing standing in a town: its kind and foot (`STAND`), and which of its kind's pictures. */
+export interface Stand extends Rect {
+  readonly kind: StandKind;
+  readonly look: number;
+}
 export interface World {
   readonly size: number;
   readonly nodes: readonly Point[];
@@ -85,6 +108,7 @@ export interface World {
   readonly towns: readonly Town[];
   readonly sites: readonly Site[];
   readonly features: readonly Feature[];
+  readonly stands: readonly Stand[];
 }
 
 /** The file as written (`tools/make.ts`): nodes as [x, y] pairs, the rest as the types above. */
@@ -95,6 +119,7 @@ export interface WorldFile {
   readonly towns: readonly Town[];
   readonly sites: readonly Site[];
   readonly features: readonly Feature[];
+  readonly stands: readonly Stand[];
 }
 
 /** The world from world.json's text. */
@@ -137,8 +162,8 @@ export function along(e: Edge, s: number): Point & { readonly heading: number } 
   return onPiece(last, pieceLength(last));
 }
 
-/** Tiles a second in a trap on each kind of way (today's PACES.trap: 72 on roads, 28 on lanes). */
-export const PACE: Readonly<Record<EdgeKind, number>> = { road: 72, lane: 28, spur: 28 };
+/** Tiles a second in a trap on each kind of way (today's PACES.trap: 72 on roads, 28 on lanes; across a square, 20). */
+export const PACE: Readonly<Record<EdgeKind, number>> = { road: 72, lane: 28, spur: 28, square: 20 };
 
 /** The edges at each node, by index. */
 function edgesAt(w: World): number[][] {

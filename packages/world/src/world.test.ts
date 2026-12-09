@@ -15,6 +15,7 @@ import {
   readWorld,
   type Rect,
   SIZE,
+  STAND,
   WIDTH,
 } from "./world.ts";
 
@@ -135,6 +136,8 @@ describe("the world file", () => {
     let measured = 0;
     for (const e of world.edges) {
       const [wide, length] = [WIDTH[e.kind], edgeLength(e)];
+      // A square's way paints nothing: the paving is the square's.
+      if (wide === 0) continue;
       for (let s = 0.5; s < length; s++) {
         const p = along(e, s);
         if (!road(p.x, p.y)) off.push(`${e.a}-${e.b} at ${s}: off the road`);
@@ -162,6 +165,65 @@ describe("the world file", () => {
     }
     expect(measured).toBeGreaterThan(world.edges.reduce((n, e) => n + edgeLength(e), 0) / 2);
     expect(off).toEqual([]);
+  });
+
+  it("stands nothing on a way, a plot, a feature or another thing, and no picture over a way", () => {
+    const clash: string[] = [];
+    const points = world.edges.flatMap((e) =>
+      Array.from({ length: Math.ceil(edgeLength(e) * 2) + 1 }, (_, k) => ({
+        ...along(e, Math.min(k / 2, edgeLength(e))),
+        r: Math.max(WIDTH[e.kind], WIDTH.lane) / 2,
+      })),
+    );
+    world.stands.forEach((a, i) => {
+      expect([a.w, a.h]).toEqual([STAND[a.kind].w, STAND[a.kind].h]);
+      // Its picture: its foot and as far north as the picture rises.
+      const pic = { x: a.x, y: a.y - STAND[a.kind].reach, w: a.w, h: a.h + STAND[a.kind].reach };
+      if (
+        points.some(
+          (p) => p.x > pic.x - p.r && p.x < pic.x + pic.w + p.r && p.y > pic.y - p.r && p.y < pic.y + pic.h + p.r,
+        )
+      )
+        clash.push(`${a.kind} at ${a.x},${a.y}: a way`);
+      if (world.sites.some((s) => overlap(a, s)) || world.features.some((f) => overlap(a, f)))
+        clash.push(`${a.kind} at ${a.x},${a.y}: a plot or feature`);
+      if (world.stands.slice(i + 1).some((b) => overlap(a, b))) clash.push(`${a.kind} at ${a.x},${a.y}: another`);
+    });
+    expect(clash).toEqual([]);
+    // Every town has its centre piece, and the capital its hall.
+    expect(world.stands.filter((s) => s.kind === "redwood" || s.kind === "well").length).toBe(world.towns.length);
+    expect(world.stands.filter((s) => s.kind === "hall").length).toBe(1);
+  });
+
+  it("reaches every square square-on at its sides, and paints no road on its paving", () => {
+    const ground = grey(join(DATA, "ground.png"));
+    for (const t of world.towns) {
+      const q = t.square;
+      // Each way that ends on the square's edge (not the square's own, inside it) meets that edge square to it.
+      for (const e of world.edges) {
+        if (e.kind === "square") continue;
+        for (const [n, s] of [
+          [e.a, 0.5],
+          [e.b, edgeLength(e) - 0.5],
+        ] as const) {
+          const p = world.nodes[n];
+          if (p === undefined) continue;
+          const onSide =
+            (p.x === q.x || p.x === q.x + q.w) && p.y > q.y && p.y < q.y + q.h
+              ? "x"
+              : (p.y === q.y || p.y === q.y + q.h) && p.x > q.x && p.x < q.x + q.w
+                ? "y"
+                : null;
+          if (onSide === null) continue;
+          const h = along(e, s).heading;
+          expect(Math.abs(onSide === "x" ? Math.sin(h) : Math.cos(h))).toBeLessThan(1e-6);
+        }
+      }
+      let paved = 0;
+      for (let y = q.y; y < q.y + q.h; y++)
+        for (let x = q.x; x < q.x + q.w; x++) paved += groundOf(ground[y * SIZE + x] ?? 0).ground === "road" ? 1 : 0;
+      expect(paved).toBe(0);
+    }
   });
 
   it("is under a few megabytes, its pictures the map's size", () => {
