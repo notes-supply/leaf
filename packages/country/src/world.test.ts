@@ -215,7 +215,9 @@ describe("a site's land made from the world's files", () => {
   });
 
   it("a yard clearing, having cleared or with smog on a plot past its yard plot is not as made, and keeps the 16 by 12", () => {
-    const plot = LAND.plots.find((p) => p.id !== YARD_PLOT && p.ring === 1)?.plot ?? -1;
+    const homestead = LAND.plots.find((p) => p.id !== YARD_PLOT && p.ring === 1);
+    if (homestead === undefined) throw new Error("The guild land has no first-ring plot but its yard plot.");
+    const { plot } = homestead;
     const clearing = create({ land: LAND, seed: 0 });
     clearing.clearing = { plot, start: "#1", want: counts(), filled: counts() };
     const cleared = create({ land: LAND, seed: 0 });
