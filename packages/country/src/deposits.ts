@@ -41,7 +41,11 @@ const NEAR_LAST = 3;
  * depot. So its first places are where the rule puts them, by construction.
  */
 export interface FirstRing {
-  readonly redwoods: readonly { readonly plots: readonly number[]; readonly least: number }[];
+  readonly redwoods: readonly {
+    readonly plots: readonly number[];
+    readonly least: number;
+    readonly last?: ReadonlySet<number>;
+  }[];
   /**
    * Each tile's belt distance from the depot over tiles a piece may stand on (no stream, no redwood) of the yard plot and
    * these natural plots, -1 where a belt does not reach; asked once the redwoods stand.
@@ -233,14 +237,16 @@ class Laying {
    * Redwoods on these plots till they stand `least` (a new yard's first ring, `first.ts`): each two tiles by two where
    * the wood is deepest, else where a grove's noise is highest, so a few stand together on open ground.
    */
-  moreRedwoods(plots: readonly number[], least: number, salt: number): number {
+  moreRedwoods(plots: readonly number[], least: number, salt: number, last: ReadonlySet<number> = new Set()): number {
     const [g, on] = [this.#g, this.#on];
     const standing = (): number => plots.reduce((n, p) => n + (this.laid[p]?.redwoods ?? 0), 0);
     const wood = treesAround(g, 3);
     const grove = (i: number): number => (wood[i] ?? 0) / 49 + vnoise((i % g.w) / 9, Math.floor(i / g.w) / 9, salt);
     const four = (i: number): number[] => [i, i + 1, i + g.w, i + g.w + 1];
     const tiles = plots.flatMap((p) => (this.tiles[p] ?? []).map((i) => ({ i, p })));
-    for (const { i, p } of tiles.toSorted((a, b) => grove(b.i) - grove(a.i) || a.i - b.i)) {
+    // Plots in `last` (a new yard's role plots, whose room is the guild plots') take one only where no other has room.
+    const later = (p: number): number => (last.has(p) ? 1 : 0);
+    for (const { i, p } of tiles.toSorted((a, b) => later(a.p) - later(b.p) || grove(b.i) - grove(a.i) || a.i - b.i)) {
       if (standing() >= least) break;
       if (i % g.w === g.w - 1 || !four(i).every((j) => this.roomAt(j, p))) continue;
       for (const j of four(i)) on.trunk[j] = 1;
@@ -468,7 +474,7 @@ export function layDeposits(
   const suit = suiting(g, on.water, salt);
   if (first !== null) {
     for (const r of first.redwoods)
-      if (laying.moreRedwoods(r.plots, r.least, salt) < r.least)
+      if (laying.moreRedwoods(r.plots, r.least, salt, r.last) < r.least)
         throw new Refusal(`The first ring has room for fewer than ${r.least} redwoods.`);
     // Each bed's tiles on the yard's side first, then the rest of each anywhere within its reach.
     const near =

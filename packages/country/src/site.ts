@@ -39,6 +39,7 @@ import {
   rolePlotsOn,
   STREAM_BANKS,
   STREAM_NEAR,
+  STREAM_ROOM,
 } from "./first.ts";
 import { SEED, type SiteGround, siteGround, treesAround } from "./ground.ts";
 import { besideOf, type Grown, growPlots } from "./grow.ts";
@@ -220,11 +221,23 @@ function firstRingOn(
   const count = rest.count + roles.length;
   const rings = ringsOf(of, count, on.plot, g, 0, ringAt).map((r, p) => (p < roles.length ? 1 : r));
   const [opener, stream, resin] = [0, 1, 2];
+  // The stream through its plot from the first start that leaves the plot the guild Stream Bend's room and banks on the
+  // yard's side; each other tried in turn, the land as it was.
   const banked = roles[stream] ?? [];
-  if (streamThrough(on, g, banked, depot, STREAM_NEAR, salt) === 0)
-    throw new Refusal("This site has no room for a stream by your yard.");
-  if (poolsFor(on, g, banked, STREAM_BANKS, salt, () => yardSide(g, on, of, [stream])) < STREAM_BANKS)
-    throw new Refusal("This site has no room for waterwheels by your yard.");
+  const yardRoom = (): number => {
+    const side = yardSide(g, on, of, [stream]);
+    return banked.filter((i) => side[i] === 1).length;
+  };
+  const [water, ford] = [on.water.slice(), on.ford.slice()];
+  let laid = false;
+  for (let pick = 0; pick < STREAM_TRIES && !laid; pick++) {
+    if (pick > 0) [on.water, on.ford].forEach((a, k) => a.set(k === 0 ? water : ford));
+    if (streamThrough(on, g, banked, depot, STREAM_NEAR, salt, pick) === 0) break;
+    laid =
+      poolsFor(on, g, banked, STREAM_BANKS, salt, () => yardSide(g, on, of, [stream])) >= STREAM_BANKS &&
+      yardRoom() >= STREAM_ROOM;
+  }
+  if (!laid) throw new Refusal("This site has no room for a stream and waterwheels by your yard.");
   // Sand and clay with the stream as on the guild land, or by it where there is no more room; resin by it, by belt over
   // its plot and the stream's, which the goals that need resin open too; the opener what the guild's step-1 plot holds.
   const beds = FIRST_BEDS.map(({ d, role, tiles, far, sided, sidedSteps }) => ({
@@ -247,7 +260,12 @@ function firstRingOn(
   const redwoods = [
     { plots: [stream], least: 1 },
     { plots: [opener], least: 1 },
-    { plots: rings.flatMap((r, p) => (r === 1 ? [p] : [])), least: FIRST_REDWOODS },
+    // The first ring's redwoods on its other plots where they have room: a role plot keeps a guild plot's room.
+    {
+      plots: rings.flatMap((r, p) => (r === 1 ? [p] : [])),
+      least: FIRST_REDWOODS,
+      last: new Set([opener, stream, resin]),
+    },
   ];
   const parts = naturalOn(g, on, { of, count, last: 0, rings, as: ROLE_IDS }, first, rule, salt, ringAt, {
     redwoods,
@@ -339,6 +357,9 @@ function heldOf(on: Laying, plots: readonly PlotParts[]): Map<number, Held> {
   });
   return held;
 }
+
+/** Starts a new yard's stream tries, at most, before a site is said to have no room for it. */
+const STREAM_TRIES = 24;
 
 /** Each plot's tiles and middle. */
 function middlesOf(of: Int32Array, count: number, w: number): { n: number; x: number; y: number }[] {
