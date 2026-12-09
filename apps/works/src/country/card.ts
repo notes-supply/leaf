@@ -20,7 +20,8 @@ export interface Claims {
 }
 /** Where the trap is: standing at a node, or on a ride (`left` on the same clock as `now`). */
 export type Trap = { readonly at: number } | { readonly ride: Ride };
-export type Picked = { readonly site: number } | { readonly town: number } | null;
+/** A site, a town, nothing, or `nowhere`: a built yard on no site for which no free home fits (its card says so). */
+export type Picked = { readonly site: number } | { readonly town: number } | { readonly nowhere: true } | null;
 export type View = "yard" | "map";
 const REFUSALS = [
   "taken",
@@ -54,6 +55,8 @@ export interface Country {
   readonly now: number;
   /** A new member with no yard yet (`no_yard`): a free home's card offers it as where their yard is made, and nothing else. */
   readonly first?: boolean;
+  /** A built yard that stands on no site yet (with the world open): the site suggested offers to move it there, or later. */
+  readonly homeless?: boolean;
   /** The box the member's yard needs on a site (`yardNeeds`): a free site that does not fit it is not offered. */
   readonly need: Size;
 }
@@ -70,7 +73,8 @@ export type Does =
   | { readonly askMove: number }
   | { readonly askGiveUp: number }
   | { readonly giveUp: number }
-  | { readonly cancel: true };
+  | { readonly cancel: true }
+  | { readonly later: true };
 export interface Button {
   readonly label: string;
   readonly does: Does;
@@ -155,6 +159,7 @@ export function statusOf(c: Country): Status {
     at === null && "ride" in c.trap
       ? `Riding to ${placeAt(c.world, c.trap.ride.to)}: ${secondsText(secondsLeft(c, c.trap.ride))}.`
       : `At ${placeAt(c.world, at ?? -1)}.`;
+  if (c.homeless === true) return { text: `${where} ${NO_HOME_YET}`, goHome: null };
   const home = c.claims.mine === null ? undefined : siteOf(c.world, c.claims.mine);
   if (home === undefined) return { text: `${where} Press a free site to make it your home.`, goHome: null };
   const town = townOf(c.world, home.town)?.name ?? "";
@@ -378,7 +383,7 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
       ? null
       : refused.site === site.id
         ? REFUSED[refused.why]
-        : c.first === true
+        : c.first === true || c.homeless === true
           ? `${siteOf(c.world, refused.site)?.name ?? "That site"}: ${REFUSED[refused.why]}`
           : null;
   // A yard that has bought a plot of its site's land stays: said once, on a free site it could otherwise have moved to.
@@ -400,6 +405,17 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
       lines: [who, tooSmall(site.yard, c.need), rideLine(c, site.node)],
       question: null,
       buttons: goButton(c, site.node, "Go"),
+    };
+  // A built yard on no site yet: moved whole to a home that fits it (its own, where a merge left one unplaced), or later.
+  if (c.homeless === true && site.kind === "home" && (claim === undefined || mine))
+    return {
+      ...card,
+      lines: [MOVE_HERE, KEEPS, rideLine(c, site.node)],
+      question: null,
+      buttons: [
+        { label: "Move my yard here", does: { claim: site.id }, tone: "yes" },
+        { label: "Later", does: { later: true }, tone: "no" },
+      ],
     };
   if (c.first === true && site.kind === "home" && claim === undefined)
     return {
@@ -448,6 +464,13 @@ function townCard(c: Country, town: Town): Card {
   };
 }
 
+/** Said on the card of a home that fits a built yard on no site yet: what moving it there does, and what it keeps. */
+export const MOVE_HERE =
+  "Your yard will stand here, with everything on it. You can move it until you buy your first plot of its land.";
+export const KEEPS = "Your yard keeps its plots, machines and items.";
+/** The status line while a built yard stands on no site. */
+export const NO_HOME_YET = "Your yard has no home yet. Press a site that fits to move it there.";
+
 /** Said on a free home's card to a member with no yard yet: what taking it does. */
 export const FIRST_HOME = "Your yard will stand here. You can move it until you buy your first plot.";
 
@@ -464,9 +487,34 @@ export const suggestHome = (
 ): Site | undefined =>
   nearestFreeHome(w, (s) => skip.has(s.id) || claimOn(claims, s.id) !== undefined || !fits(s, need));
 
+/**
+ * The home suggested to a built yard on no site (`homeless`): the site it already holds, where a merge left it unplaced,
+ * if that holds it; else the nearest free home that does. None where no free home fits it.
+ */
+export function homeFor(w: World, claims: Claims, need: Size): Site | undefined {
+  const held = claims.mine === null ? undefined : siteOf(w, claims.mine);
+  return held !== undefined && fits(held, need) ? held : suggestHome(w, claims, need);
+}
+
+/** Whether a refused take means this site will not do, so the next one that fits is suggested; any other is asked again here. */
+export const movesOn = (why: Refusal): boolean =>
+  why === "taken" || why === "too_small" || why === "no_room" || why === "gone";
+
+/** Said to a built yard on no site when no free home holds it. */
+export const NO_FIT = "No free site holds your yard yet. More homes come as the guild grows.";
+
 /** The card for what is picked, or null for nothing (or something the world does not have). */
 export function cardOf(c: Country, asked: Asked = NOTHING_ASKED): Card | null {
   if (c.picked === null) return null;
+  if ("nowhere" in c.picked)
+    return {
+      title: "No home yet",
+      under: "",
+      lines: [NO_FIT],
+      said: null,
+      question: null,
+      buttons: [{ label: "Later", does: { later: true }, tone: "no" }],
+    };
   if ("site" in c.picked) {
     const site = siteOf(c.world, c.picked.site);
     return site === undefined ? null : siteCard(c, site, asked);

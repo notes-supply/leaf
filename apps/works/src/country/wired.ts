@@ -28,8 +28,10 @@ import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import {
   type Claim,
   type Claims,
+  homeFor,
   labelsOf,
   marksOf,
+  movesOn,
   type Picked,
   type Refusal,
   refusalOf,
@@ -66,6 +68,8 @@ const on: {
   rebound: () => void;
   /** When this frame began (`performance.now`), for what is made ahead in it (`aheadUntil`). */
   began: number;
+  /** The country put away for this open: the yard framed alone, as with no country (`main.ts`). */
+  alone: () => void;
 } = {
   world: null,
   claims: NONE,
@@ -79,6 +83,7 @@ const on: {
   followZoom: 0,
   began: 0,
   rebound: () => undefined,
+  alone: () => undefined,
 };
 
 /** Screen pixels a tile from which your yard's building is to hand, while your land is in view. */
@@ -94,9 +99,15 @@ export const YARD_TOOLS_FROM = 8;
  * off the world and never sent.
  */
 export const firstHome = { on: false };
+/**
+ * A built yard that stands on no site, with the world open (`main.ts`: it names no land of its own). The page opens on the
+ * country too, the home that fits it nearest the capital suggested; the yard is kept off the world, so it never seems to
+ * stand on a site it does not hold. Put off (`later`), it is played there alone; each open suggests a home again.
+ */
+export const homeless = { on: false, alone: false };
 
 export function mapShown(): boolean {
-  if (on.world === null) return false;
+  if (on.world === null || homeless.alone) return false;
   if (firstHome.on) return true;
   if (TILE * S.view.z < YARD_TOOLS_FROM) return true;
   const m = worldAt(innerWidth / 2, innerHeight / 2);
@@ -155,6 +166,7 @@ function tellRide(ride: Ride | null): void {
  * (its pixels), so it stays on the same part of the yard; out on the country it stays over the same world point.
  */
 function placeYard(w: World): void {
+  if (homeless.on) return;
   const home = w.sites.find((s) => s.id === on.claims.mine);
   if (home === undefined || (place.x === home.x && place.y === home.y)) return;
   const was = worldCamera();
@@ -174,6 +186,7 @@ function draw(): void {
     now: clock(),
     view: on.view,
     first: firstHome.on,
+    homeless: homeless.on,
     need: need(),
   });
 }
@@ -246,6 +259,7 @@ function toYard(): void {
 /** Space past the yard's own close steps brings you back to your yard (`toYard`); false close in, where it is the yard's. */
 export function countryHome(): boolean {
   if (on.world !== null && firstHome.on) return true;
+  if (homeless.alone) return false;
   if (on.world === null || S.view.z >= 1) return false;
   toYard();
   return true;
@@ -379,12 +393,14 @@ function top(p: Painter, corner: Pt): void {
 }
 
 /** Joins the interface to the page once the country's world is open, if Leaf has it open; `rebound` sets the camera's bounds again. */
-export async function openWorldUi(w: World, rebound: () => void): Promise<void> {
+export async function openWorldUi(w: World, rebound: () => void, alone: () => void): Promise<void> {
   if (!worldOpen()) return;
   on.world = w;
   on.rebound = rebound;
+  on.alone = alone;
   const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
-  joined.behind = () => mapShown() || on.claims.mine !== null;
+  // A yard played alone (`Later`) stands on no site: nothing of the country behind it, though a merge left it a site held.
+  joined.behind = () => !homeless.alone && (mapShown() || on.claims.mine !== null);
   joined.over = over;
   joined.top = top;
   joined.labels = (world) => labelsOf(world, on.claims, on.picked, TILE * S.view.z, signsAt(S.view.z));
@@ -419,15 +435,17 @@ export async function openWorldUi(w: World, rebound: () => void): Promise<void> 
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ site }),
     });
-    if (!firstHome.on) return why;
-    // Taken, the yard is made there: the page opens again on it.
+    if (!firstHome.on && !homeless.on) return why;
+    // Taken, the yard is made or moved there: the page opens again on it.
     if (why === null) {
       outside.reload();
       return null;
     }
+    // Refused for a moment (`slow_down`, no answer): the same site again. Refused for good: the next one that fits.
+    if (why !== null && !movesOn(why)) return why;
     refused.add(site);
     const next = suggestHome(w, on.claims, need(), refused);
-    on.picked = next === undefined ? null : { site: next.id };
+    on.picked = next === undefined ? (homeless.on ? { nowhere: true } : null) : { site: next.id };
     if (next !== undefined) lookAt(next.x + next.w / 2, next.y + next.h / 2);
     draw();
     return why;
@@ -450,6 +468,13 @@ export async function openWorldUi(w: World, rebound: () => void): Promise<void> 
     giveUp: () => change({ method: "DELETE" }),
     again: () => void refresh(),
     yard: toYard,
+    later: () => {
+      on.picked = null;
+      homeless.alone = true;
+      on.alone();
+      draw();
+      toYard();
+    },
     land,
   });
   // For a review page: where a world point is on the page, after looking at it (only while the world is open).
@@ -461,8 +486,9 @@ export async function openWorldUi(w: World, rebound: () => void): Promise<void> 
   });
   // For a review page: how many members' rides are kept, and how many the last frame drew.
   Reflect.set(globalThis, "worksRiders", ridersShown);
-  // With no yard yet, the stand-in is kept off the world: nothing of a yard is drawn till one is made.
-  if (firstHome.on) Object.assign(place, { x: -2 * SIZE, y: -2 * SIZE });
+  // With no yard yet, the stand-in is kept off the world: nothing of a yard is drawn till one is made. A built yard on no
+  // site is kept off it too, drawn alone: never on a site it does not hold.
+  if (firstHome.on || homeless.on) Object.assign(place, { x: -2 * SIZE, y: -2 * SIZE });
   rebound();
   await refresh();
   const home = w.sites.find((s) => s.id === on.claims.mine);
@@ -477,18 +503,22 @@ export async function openWorldUi(w: World, rebound: () => void): Promise<void> 
   };
   void riding();
   life.every(RIDES_EVERY, () => void riding());
-  if (firstHome.on) suggestFirst(w);
+  if (firstHome.on || homeless.on) suggestFirst(w);
   draw();
 }
 
 /** Drawing its land, or why it has none: said on the card in its picture's place. */
 const MAKING = "Drawing its land…";
 
-/** The first open of a member with no yard: the free home nearest the capital picked, the view over it and the square. */
+/**
+ * The first open of a member with no yard, or a built yard on no site: the free home nearest the capital that fits it
+ * picked (a site already held, where a merge left the yard unplaced), the view over it and the square.
+ */
 function suggestFirst(w: World): void {
-  const site = suggestHome(w, on.claims, need());
+  const site = homeless.on ? homeFor(w, on.claims, need()) : suggestHome(w, on.claims, need());
   const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
-  on.picked = site === undefined ? null : { site: site.id };
+  // A built yard no free home holds is told so, on a card whose one button plays it alone for now.
+  on.picked = site !== undefined ? { site: site.id } : homeless.on ? { nowhere: true } : null;
   if (site === undefined || capital === undefined) return;
   const q = capital.square;
   const [x0, y0] = [Math.min(q.x, site.x), Math.min(q.y, site.y)];
