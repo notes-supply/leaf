@@ -14,6 +14,7 @@ import {
   pieceLength,
   readWorld,
   type Rect,
+  SITE,
   SIZE,
   STAND,
   WIDTH,
@@ -224,6 +225,56 @@ describe("the world file", () => {
         for (let x = q.x; x < q.x + q.w; x++) paved += groundOf(ground[y * SIZE + x] ?? 0).ground === "road" ? 1 : 0;
       expect(paved).toBe(0);
     }
+  });
+
+  it("lays no way alongside another nearer than a plot's depth for more than a few tiles, but where they join", () => {
+    const [near, few, cell] = [SITE.h, 24, 64];
+    const ways = world.edges.filter((e) => e.kind !== "spur" && e.kind !== "square");
+    const grid = new Map<string, { e: number; x: number; y: number; h: number }[]>();
+    const sampled = ways.map((e, i) =>
+      Array.from({ length: Math.floor(edgeLength(e) / 2) + 1 }, (_, k) => {
+        const p = along(e, Math.min(k * 2, edgeLength(e)));
+        const at = `${Math.floor(p.x / cell)},${Math.floor(p.y / cell)}`;
+        grid.set(at, [...(grid.get(at) ?? []), { e: i, x: p.x, y: p.y, h: p.heading }]);
+        return p;
+      }),
+    );
+    // A town's ring street: its sides face each other across its square, which is no way beside another.
+    const ringOf = (i: number): number =>
+      world.towns.findIndex(({ square: q }) =>
+        (sampled[i] ?? []).every(
+          (p) => p.x > q.x - 12 && p.y > q.y - 12 && p.x < q.x + q.w + 12 && p.y < q.y + q.h + 12,
+        ),
+      );
+    const rings = ways.map((_, i) => ringOf(i));
+    const beside: string[] = [];
+    ways.forEach((a, i) => {
+      const run = new Map<number, number>();
+      for (const p of sampled[i] ?? []) {
+        const seen = new Set<number>();
+        for (let dy = -2; dy <= 2; dy++)
+          for (let dx = -2; dx <= 2; dx++)
+            for (const q of grid.get(`${Math.floor(p.x / cell) + dx},${Math.floor(p.y / cell) + dy}`) ?? []) {
+              const b = ways[q.e];
+              if (q.e === i || seen.has(q.e) || b === undefined || [b.a, b.b].some((n) => n === a.a || n === a.b))
+                continue;
+              if ((rings[i] ?? -1) >= 0 && rings[i] === rings[q.e]) continue;
+              const [ox, oy] = [q.x - p.x, q.y - p.y];
+              const d = Math.hypot(ox, oy);
+              // Beside it, not ahead: parallel, and the way across from it square to its heading; not the same line.
+              const across = Math.abs(ox * -Math.sin(p.heading) + oy * Math.cos(p.heading));
+              if (d > near || across < 1 || Math.abs(Math.sin(q.h - p.heading)) > 0.26 || across < 0.95 * d) continue;
+              seen.add(q.e);
+            }
+        for (const e2 of run.keys()) if (!seen.has(e2)) run.delete(e2);
+        for (const e2 of seen) {
+          run.set(e2, (run.get(e2) ?? 0) + 2);
+          if ((run.get(e2) ?? 0) === few + 2)
+            beside.push(`${a.a}-${a.b} beside ${ways[e2]?.a}-${ways[e2]?.b} at ${Math.round(p.x)},${Math.round(p.y)}`);
+        }
+      }
+    });
+    expect(beside).toEqual([]);
   });
 
   it("is under a few megabytes, its pictures the map's size", () => {

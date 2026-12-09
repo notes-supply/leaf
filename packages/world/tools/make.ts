@@ -36,7 +36,7 @@ import {
 } from "../src/world.ts";
 
 // Seed 1 is the country in data/ (proposed 2026-12-08 from a sheet of twelve, for the owner to pick).
-const SEED = Number(process.argv[2] ?? 1);
+const SEED = Number(process.argv[2] ?? 3);
 const OUT = process.argv[3] ?? join(import.meta.dir, "../data");
 const N = SIZE;
 const Q = N / HEIGHT_STEP;
@@ -152,6 +152,8 @@ const FEATURE_SIZE: Record<FeatureKind, XY> = {
   quay: [44, 34],
 };
 const OUTPOSTS = 4;
+/** Tiles in from the coast a harbour's square stands: its ring, and a quay street's length past it, to the water. */
+const HARBOUR_INLAND = 60;
 /** How far from the capital a town's square may stand, in tiles: its farthest gate stays within a minute's ride. */
 const FARTHEST = 1650;
 /** Tiles kept between the sites of two towns, so towns never run into each other. */
@@ -482,8 +484,10 @@ function suits(kind: TownKind, x: number, y: number, r: number): number {
     case "harbour":
       return (
         3 * around(x, y, r, harbourLand) -
-        Math.abs(inlandAt(x, y) - 210) / 50 -
+        Math.abs(inlandAt(x, y) - HARBOUR_INLAND) / 50 -
         Math.abs(frameU(x, y) - BAY.u) / 700 -
+        // Nearer the capital, so its streets have more of the minute.
+        Math.hypot(x - (spots[0]?.x ?? x), y - (spots[0]?.y ?? y)) / 700 -
         offRiver
       );
     case "crossing":
@@ -510,7 +514,7 @@ for (const kind of ORDER) {
     const [x, y] = [cellX(c), cellY(c)];
     if (
       Math.min(x, y, N - x, N - y) < (kind === "capital" ? 900 : 380) ||
-      inlandAt(x, y) < (kind === "harbour" ? 120 : 60)
+      inlandAt(x, y) < (kind === "harbour" ? HARBOUR_INLAND - 15 : 60)
     )
       continue;
     if (capital !== undefined && Math.hypot(x - capital.x, y - capital.y) > FARTHEST) continue;
@@ -799,6 +803,18 @@ const exitFor = (t: number, heading: number): Exit | undefined =>
   (exits[t] ?? [])
     .filter((e) => !e.used)
     .toSorted((a, b) => Math.abs(wrap(a.out - heading)) - Math.abs(wrap(b.out - heading)))[0];
+/** A town's blocks: plots long, and tiles between its north-south streets (its lanes are `ROW` apart). */
+const blocks2 = (t: number): { long: number; col: number } => {
+  const long = hash(t, SEED, 71) < 0.5 ? 3 : 4;
+  return { long, col: long * SITE.w + 2 * 8 };
+};
+/** How far past a grid's first node a road along its axis runs straight before it turns. */
+const PAST_GRID = 120;
+/** From a side exit out along its axis to the town's grid's first node there: a road through it is that axis's lane. */
+const toGrid = (t: number, e: Exit): number => {
+  const q = towns[t]?.square ?? { w: 0, h: 0 };
+  return Math.abs(Math.cos(e.out)) > 0.5 ? blocks2(t).col - q.w / 2 - RING : 2 * SITE.h + 16 - q.h / 2 - RING;
+};
 /** The ring's node at an exit, the exit taken. */
 function leave(t: number, e: Exit): number {
   e.used = true;
@@ -918,7 +934,21 @@ for (const t of spots
   /** Where the road turns to meet the way it joins square on, so a ride turning onto it takes no hairpin. */
   let approach: XY | null = null;
   let last: XY = nodes[end.node] ?? O;
-  if (target !== undefined) {
+  let onAxis: XY | null = null;
+  const into = rings.indexOf(onto);
+  const prev = path.at(-2) ?? meet;
+  const town2 = spots[into];
+  const exit =
+    town2 === undefined
+      ? undefined
+      : exitFor(into, Math.atan2(Math.floor(prev / R) * ROADCELL + 8 - town2.y, (prev % R) * ROADCELL + 8 - town2.x));
+  if (exit !== undefined && town2 !== undefined) {
+    // Into a town at its ring's free exit facing the way it comes, along that exit's axis: it is that axis's lane.
+    // Straight on past the grid's first node, so the arc it turns on lies beyond it.
+    const run = Math.max(APPROACH, toGrid(into, exit) + PAST_GRID);
+    [end, approach, last] = [{ s: 0, node: leave(into, exit) }, beyond(exit.at, exit.out, run), exit.at];
+    onAxis = beyond(exit.at, exit.out, toGrid(into, exit));
+  } else if (target !== undefined) {
     // Onto the way the road met, at its point nearest the cell where they met.
     const [mx, my] = [(meet % R) * ROADCELL + 8, Math.floor(meet / R) * ROADCELL + 8];
     const base = network.s[meet] ?? 0;
@@ -935,7 +965,6 @@ for (const t of spots
     const at = [nearestOn(40, true), nearestOn(160, true), nearestOn(40, false)].find((b) => b.d < Infinity)?.s ?? base;
     end = joinAt(onto, at);
     const h = atS(target, end.s).heading;
-    const prev = path.at(-2) ?? meet;
     const side = Math.sign(
       ((prev % R) * ROADCELL + 8 - mx) * -Math.sin(h) + (Math.floor(prev / R) * ROADCELL + 8 - my) * Math.cos(h) || 1,
     );
@@ -949,19 +978,31 @@ for (const t of spots
   const first = exitFor(t, Math.atan2(toward[1] - spot.y, toward[0] - spot.x));
   if (first === undefined) throw new Error(`seed ${SEED}: ${spot.name}'s ring has no way out`);
   const from = leave(t, first);
-  const lead = beyond(first.at, first.out, SQUARE_LEAD);
+  const lead = beyond(first.at, first.out, Math.max(SQUARE_LEAD, toGrid(t, first) + PAST_GRID));
   const far = (p: XY, to: XY, d: number): boolean => Math.hypot(p[0] - to[0], p[1] - to[1]) > d;
   const route = simplify(
     [
       lead,
       ...cells2.filter(
-        (p) => far(p, first.at, 1.5 * SQUARE_LEAD) && (approach === null || far(p, last, 1.5 * APPROACH)),
+        (p) =>
+          far(p, first.at, 1.5 * Math.hypot(lead[0] - first.at[0], lead[1] - first.at[1])) &&
+          (approach === null || far(p, last, 1.5 * Math.hypot(approach[0] - last[0], approach[1] - last[1]))),
       ),
       ...(approach === null ? [] : [approach]),
     ],
     22,
   );
-  const id = addWay("road", fit([first.at, ...route, last], ROAD_RADIUS), t, from, end.node);
+  // Through the grid's first node out of its own ring, and into the other town's, each on a straight.
+  const id = addWay(
+    "road",
+    fit(
+      [first.at, beyond(first.at, first.out, toGrid(t, first)), ...route, ...(onAxis === null ? [] : [onAxis]), last],
+      ROAD_RADIUS,
+    ),
+    t,
+    from,
+    end.node,
+  );
   const way = ways[id];
   if (way === undefined) continue;
   const meetCost = network.cost[meet] ?? 0;
@@ -1075,6 +1116,23 @@ function secondsFromCapital(): Map<number, number> {
 const fromCapital2 = secondsFromCapital();
 const segKey = (a: XY, b: XY): string => `${a[0]},${a[1]},${b[0]},${b[1]}`;
 const key = (p: XY): string => `${p[0]},${p[1]}`;
+/** Whether a way not of a town's own ring runs beside (x, y), parallel to `heading`, within a plot's depth. */
+function alongside(x: number, y: number, heading: number): boolean {
+  const span = Math.ceil(SITE.h / WAYCELL);
+  const [ci, cj] = [Math.floor(x / WAYCELL), Math.floor(y / WAYCELL)];
+  for (let j = cj - span; j <= cj + span; j++)
+    for (let i = ci - span; i <= ci + span; i++)
+      for (const p of wayGrid[clamp(j, 0, WC - 1) * WC + clamp(i, 0, WC - 1)] ?? []) {
+        const w = ways[p.w];
+        if (w === undefined || w.kind === "square" || fixed.has(p.w)) continue;
+        const [ox, oy] = [p.x - x, p.y - y];
+        const d = Math.hypot(ox, oy);
+        const across = Math.abs(ox * -Math.sin(heading) + oy * Math.cos(heading));
+        if (d < SITE.h && across > 1 && across > 0.95 * d && Math.abs(Math.sin(atS(w, p.s).heading - heading)) < 0.26)
+          return true;
+      }
+  return false;
+}
 interface Seg {
   readonly a: XY;
   readonly b: XY;
@@ -1109,8 +1167,7 @@ spots.forEach((spot, id) => {
       features.push({ kind: "quay", x: Math.round(ex - qw / 2), y: Math.round(ey - qh / 2), w: qw, h: qh });
     }
   }
-  const long = hash(id, SEED, 71) < 0.5 ? 3 : 4;
-  const col = long * SITE.w + 2 * LANE_AT;
+  const { long, col } = blocks2(id);
   const [ox, oy] = [town.square.x + town.square.w / 2, n[1]];
   const reachOut = plan.radius * REACH;
   const [I, J] = [Math.ceil(reachOut / col), Math.ceil(reachOut / ROW)];
@@ -1168,21 +1225,42 @@ spots.forEach((spot, id) => {
       wet += isBad(x, y) ? 4 : 0;
       if (wet > bridge || (sg.exit === null && !owns(id, x, y)) || wayNear(x, y, ROOM[sg.kind] / 2 + 2, noSkip))
         return false;
+      // A way already running alongside, within a plot's depth, is the blocks' lane there: no second beside it.
+      if (alongside(x, y, Math.atan2(sg.b[1] - sg.a[1], sg.b[0] - sg.a[0]))) return false;
     }
     return true;
   };
   const ok = new Map([...segs].filter(([, sg]) => clear(sg)));
   // Seconds from the capital to each grid node, through the ring's exits (Dijkstra over the segments laid).
   const start = (fromCapital2.get(town.node) ?? Infinity) + TURN_COST;
+  // Where a road holds an exit, it runs on to the grid's first node on that axis: that node is the grid's root there.
+  const roots = new Map<string, number>();
+  const rootNode = new Map<string, number>();
+  for (const e2 of sideExits.filter((x) => x.used)) {
+    const p = beyond(e2.at, e2.out, toGrid(id, e2));
+    const hit = (
+      wayGrid[clamp(Math.floor(p[1] / WAYCELL), 0, WC - 1) * WC + clamp(Math.floor(p[0] / WAYCELL), 0, WC - 1)] ?? []
+    ).find((q) => Math.hypot(q.x - p[0], q.y - p[1]) < 3 && ways[q.w]?.kind === "road" && !fixed.has(q.w));
+    const w2 = hit === undefined ? undefined : ways[hit.w];
+    if (hit === undefined || w2 === undefined) continue;
+    const s2 =
+      hit.s + (p[0] - hit.x) * Math.cos(atS(w2, hit.s).heading) + (p[1] - hit.y) * Math.sin(atS(w2, hit.s).heading);
+    const on = pointOf(w2, s2);
+    if (Math.hypot(on[0] - p[0], on[1] - p[1]) > 0.05) continue;
+    rootNode.set(key(p), joinAt(hit.w, s2).node);
+    roots.set(key(p), start + toGrid(id, e2) / PACE.road);
+  }
   const time = new Map<string, number>();
   const via = new Map<string, string>();
   const next = new Map<string, [string, number, string][]>();
   for (const [sk, sg] of ok) {
-    const t = Math.hypot(sg.b[0] - sg.a[0], sg.b[1] - sg.a[1]) / PACE[sg.kind] + TURN_COST;
+    // A grid line's pieces run on in a line: half a turn's cost between them, for the corners a ride takes on the way.
+    const t = Math.hypot(sg.b[0] - sg.a[0], sg.b[1] - sg.a[1]) / PACE[sg.kind] + TURN_COST / 2;
     next.set(key(sg.a), [...(next.get(key(sg.a)) ?? []), [key(sg.b), t, sk]]);
     next.set(key(sg.b), [...(next.get(key(sg.b)) ?? []), [key(sg.a), t, sk]]);
     if (sg.exit !== null) time.set(key(sg.a), start);
   }
+  for (const [rk, t] of roots) time.set(rk, Math.min(t, time.get(rk) ?? Infinity));
   const open = [...time.keys()];
   while (open.length > 0) {
     open.sort((a, b) => (time.get(b) ?? 0) - (time.get(a) ?? 0));
@@ -1293,8 +1371,9 @@ spots.forEach((spot, id) => {
   for (const sk of needed) {
     const sg = ok.get(sk);
     if (sg === undefined) continue;
-    const from = sg.exit === null ? node(sg.a) : leave(id, sg.exit);
-    laidWay.set(sk, addWay(sg.kind, [{ line: [sg.a[0], sg.a[1], sg.b[0], sg.b[1]] }], id, from, node(sg.b)));
+    const at2 = (q: XY): number => rootNode.get(key(q)) ?? node(q);
+    const from = sg.exit === null ? at2(sg.a) : leave(id, sg.exit);
+    laidWay.set(sk, addWay(sg.kind, [{ line: [sg.a[0], sg.a[1], sg.b[0], sg.b[1]] }], id, from, at2(sg.b)));
   }
   for (const [list, kind] of [
     [homes, "home"],
