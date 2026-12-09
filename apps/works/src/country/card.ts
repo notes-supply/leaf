@@ -114,7 +114,7 @@ function placeAt(w: World, node: number): string {
   return town === undefined ? "the road" : `${town.name} square`;
 }
 
-/** The Map's status line: the Yard view has none (`wired.ts` puts the Map button in the top bar). */
+/** The country's status line, shown from where the yard's building steps back (`COUNTRY_FROM`, `wired.ts`). */
 export function statusOf(c: Country): Status {
   const at = standing(c);
   const where =
@@ -129,26 +129,6 @@ export function statusOf(c: Country): Status {
     text: `${where} Your home: ${home.name}, ${town}.`,
     goHome: at === home.node || (at === null && going) ? null : home.node,
   };
-}
-
-export const NO_HOME = "No home yet. Choose one on the Map.";
-
-/** What the Map button's tip says when pointed at: where a home is chosen only once Leaf's claims say there is none. */
-export const mapTip = (read: boolean, home: number | null): string =>
-  read && home === null ? NO_HOME : "The country: your home, your trap and the towns.";
-
-/**
- * Whether the Map button says, on its own, where a home is chosen: once on a device, only once Leaf's claims are
- * read and say there is no home, after the lessons, while no lesson is said beside the bar.
- */
-export function mapHint(h: {
-  readonly read: boolean;
-  readonly home: number | null;
-  readonly lessonsDone: boolean;
-  readonly barLesson: boolean;
-  readonly said: boolean;
-}): boolean {
-  return h.read && h.home === null && h.lessonsDone && !h.barLesson && !h.said;
 }
 
 /** What the map marks for this member: their home, or every free home site while they have none. */

@@ -17,7 +17,7 @@ import { resolution } from "./resolution.ts";
 import { corner, sizeBuffers } from "./scene.ts";
 import { eyeX, eyeY, S, toPage } from "./state.ts";
 import { framing } from "./view/camera.ts";
-import { FAR, farSteps, mapFar, markSize, natural, ownedSpan, tilePx, zoomFor } from "./zoom.ts";
+import { countryRests, farSteps, mapFar, markSize, natural, ownedSpan, tilePx, ZOOM, zoomFor } from "./zoom.ts";
 
 /** The view going with the member's figure. */
 const follow = new Follow();
@@ -50,7 +50,30 @@ let canvas: Picture | null = null;
 /** Where the camera is easing to, if it has been sent somewhere. */
 let goal: Pt | null = null;
 
-const transform = { x: NaN, y: NaN, scale: NaN };
+const transform = { x: NaN, y: NaN, scale: NaN, f: 1 };
+/** Seconds a step of the country's zoom is eased over: one asked for, and one of many on the way somewhere (`takeTo`). */
+const ZOOM_EASE = 0.16;
+const TAKE_EASE = 0.07;
+/**
+ * A step of the country's zoom eased on the page: the picture enlarged `from` to `to` times its own about the point
+ * zoomed at (CSS pixels), `t` running 0 to 1. Out, the picture is drawn at the new rest at once and eased down from the
+ * old size; in, the old one is eased up to the new size and the step taken at the end (`pending`), so that no edge of
+ * the picture is ever seen.
+ */
+const eased: {
+  from: number;
+  to: number;
+  t: number;
+  over: number;
+  x: number;
+  y: number;
+  pending: (() => void) | null;
+} = { from: 1, to: 1, t: 1, over: ZOOM_EASE, x: 0, y: 0, pending: null };
+/**
+ * With the country, the view being taken to the zoom step `step` over a point of the yard (`at`, asked each step: a
+ * trap moves), a step at a time: out about the middle until the point is in view, then about it; `there` once there.
+ */
+const taken: { now: { step: number; at: () => Pt; there: () => void } | null } = { now: null };
 const raster = { marks: 1, lower: false };
 
 /** The camera over a picture, which may travel over the yard's ground `g`; over the map (`map`), out as far as the whole world. */
@@ -104,28 +127,44 @@ function placePicture(): void {
   const x = (corner.x + (S.view.z >= 1 ? Math.floor(eyeX()) + resolution.offset(eyeX()) - eyeX() : 0)) / k;
   const y = (corner.y + (S.view.z >= 1 ? Math.floor(eyeY()) + resolution.offset(eyeY()) - eyeY() : 0)) / k;
   const css = 1 / (k * z * scale);
-  if (transform.x === x && transform.y === y && transform.scale === css) return;
-  Object.assign(transform, { x, y, scale: css });
-  canvas.style.transform = `translate(${x}px, ${y}px) scale(${css})`;
+  const e = eased.t < 1 ? eased.t * eased.t * (3 - 2 * eased.t) : 1;
+  const f = eased.from * (eased.to / eased.from) ** e;
+  if (transform.x === x && transform.y === y && transform.scale === css && transform.f === f) return;
+  Object.assign(transform, { x, y, scale: css, f });
+  const about =
+    f === 1 ? "" : `translate(${eased.x}px, ${eased.y}px) scale(${f}) translate(${-eased.x}px, ${-eased.y}px) `;
+  canvas.style.transform = `${about}translate(${x}px, ${y}px) scale(${css})`;
 }
 
 /** Fits the picture to the window, keeping the middle of the view where it was. */
-export function resize(): void {
-  if (!canvas || !ground) return;
+/** The screen in device pixels, the size that suits it, and with the country its ladder of rests and where that size is on it. */
+function screen(): { dpr: number; cw: number; ch: number; base: number; clear: number; rests: number[]; at: number } {
   const dpr = window.devicePixelRatio || 1;
   const cw = Math.max(1, Math.round(window.innerWidth * dpr));
   const ch = Math.max(1, Math.round(window.innerHeight * dpr));
+  const base = natural(cw, ch);
+  const clear = ch - (inset.top + inset.bottom) * dpr;
+  const rests = framing.map ? countryRests(mapFar(cw, clear), base + ZOOM.in) : [];
+  return { dpr, cw, ch, base, clear, rests, at: rests.indexOf(base) };
+}
+
+export function resize(): void {
+  if (!canvas || !ground) return;
+  const { dpr, cw, ch, base, clear, rests, at } = screen();
   const mx = S.cam.x + S.view.w / 2;
   const my = S.cam.y + S.view.h / 2;
-  const base = natural(cw, ch);
-  // The plan's steps are there only for a yard the window does not show whole, clear of the interface.
-  const yard = ownedSpan(S.world);
-  const clear = ch - (inset.top + inset.bottom) * dpr;
-  // Over the map, every rung out to the whole world; over the yard, the plan's steps as the yard needs them.
-  const rungs = framing.map ? mapFar(cw, clear) : FAR;
-  const far = framing.map ? rungs.length : farSteps(yard.w, yard.h, cw, clear);
-  steps = zoomFor(base, steps, far, rungs) - base;
-  const z = tilePx(base + steps, rungs) / 16;
+  let z: number;
+  if (framing.map) {
+    // With the country, one ladder of rests from the whole of it in (`countryRests`), steps counted from the size that suits the screen.
+    const i = clamp(at + steps, 0, rests.length - 1);
+    steps = i - at;
+    z = rests[i] ?? 1;
+  } else {
+    // The plan's steps are there only for a yard the window does not show whole, clear of the interface.
+    const yard = ownedSpan(S.world);
+    steps = zoomFor(base, steps, farSteps(yard.w, yard.h, cw, clear)) - base;
+    z = tilePx(base + steps) / 16;
+  }
   S.view = { w: Math.ceil(cw / z), h: Math.ceil(ch / z), z, dpr };
   resolution.origin.x = resolution.origin.y = resolution.from.x = resolution.from.y = 0;
   raster.marks = Math.min(markSize(base, z), markSize(base, 1 / 4));
@@ -179,6 +218,8 @@ function refit(lower: boolean): void {
 
 /** Moves the view by so many CSS pixels. */
 export function pan(dx: number, dy: number): void {
+  taken.now = null;
+  settle();
   const k = S.view.dpr / S.view.z;
   S.cam.x -= dx * k;
   S.cam.y -= dy * k;
@@ -193,13 +234,72 @@ export function zoom(by: number, pageX: number, pageY: number): boolean {
   // step: the view goes on with the figure from where that leaves it, and nothing moves at the next
   // frame. With a tool in hand it zooms about the pointer, as it always has, and lets go of the figure,
   // as a drag does, so that what is aimed stays under the pointer.
+  taken.now = null;
   const c = following() && S.tool === null ? youAt() : null;
   if (!c) follow.letGo();
   return zoomAbout(by, c ? toPage(c.x, c.y) : { x: pageX, y: pageY }, c !== null);
 }
 
 /** Steps `by` at once about a point of the screen (CSS pixels), which stays where it is; `withYou`, the view goes on with the figure from there. */
-function zoomAbout(by: number, about: Pt, withYou: boolean): boolean {
+function zoomAbout(by: number, about: Pt, withYou: boolean, over = ZOOM_EASE): boolean {
+  settle();
+  if (framing.map && by === 1) {
+    const { rests, at } = screen();
+    const to = rests[clamp(at + steps + 1, 0, rests.length - 1)] ?? S.view.z;
+    if (to <= S.view.z) return false;
+    Object.assign(eased, { from: 1, to: to / S.view.z, t: 0, over, x: about.x, y: about.y });
+    eased.pending = () => void stepAbout(by, about, withYou);
+    return true;
+  }
+  const before = S.view.z;
+  const moved = stepAbout(by, about, withYou);
+  if (framing.map && by === -1 && moved)
+    Object.assign(eased, { from: before / S.view.z, to: 1, t: 0, over, x: about.x, y: about.y, pending: null });
+  return moved;
+}
+
+/**
+ * With the country, takes the view to the zoom step `step` (as `zoomSteps` counts) over the point `at` of the yard,
+ * eased a step at a time; `there` once there. A drag or a zoom of the member's own lets it go.
+ */
+export function takeTo(step: number, at: () => Pt, there: () => void = () => undefined): void {
+  follow.letGo();
+  goal = null;
+  taken.now = { step, at, there };
+}
+
+/** Whether the view is being taken somewhere (`takeTo`). */
+export const beingTaken = (): boolean => taken.now !== null;
+
+/** A step of the way somewhere, once the step before has settled. */
+function takeStep(): void {
+  const t = taken.now;
+  if (t === null || eased.t < 1) return;
+  const p = toPage(t.at().x, t.at().y);
+  const seen =
+    p.x > inset.left && p.x < innerWidth - inset.right && p.y > inset.top && p.y < innerHeight - inset.bottom;
+  const mid = { x: innerWidth / 2, y: innerHeight / 2 };
+  const by = Math.sign(t.step - steps);
+  // Out about the middle while the point is out of view; in about the point once it is in view.
+  const moved = by === 0 ? false : zoomAbout(seen ? by : -1, seen ? p : mid, false, TAKE_EASE);
+  if (moved) return;
+  // There, or as far out as the view goes with the point still out of view: the rest is a look, eased.
+  taken.now = null;
+  const at = t.at();
+  look(at.x, at.y);
+  t.there();
+}
+
+/** A step of zoom being eased in is taken now: before another, a drag, or once eased (`ease`). */
+function settle(): void {
+  const p = eased.pending;
+  if (!p) return;
+  Object.assign(eased, { from: 1, to: 1, t: 1, pending: null });
+  p();
+}
+
+/** Steps `by` about a point of the screen at once, as `zoomAbout` says. */
+function stepAbout(by: number, about: Pt, withYou: boolean): boolean {
   const before = S.view.z;
   const k0 = S.view.dpr / before;
   // From the camera as it is drawn, as the pointer and `toPage` read it: after a change of scale it may differ from `S.cam`.
@@ -214,6 +314,12 @@ function zoomAbout(by: number, about: Pt, withYou: boolean): boolean {
   bound(true);
   if (withYou) follow.rebase(middleAt(), byNewWalk());
   return S.view.z !== before;
+}
+
+/** With the country, the CSS pixels a tile at the zoom step `n` (as `zoomSteps` counts), and the step nearest in. */
+export function restAt(n: number): { scale: number; closest: number } {
+  const { dpr, rests, at } = screen();
+  return { scale: ((rests[clamp(at + n, 0, rests.length - 1)] ?? 1) * 16) / dpr, closest: rests.length - 1 - at };
 }
 
 /** How far the middle of what the interface leaves clear is from the view's corner, in the yard's pixels. */
@@ -318,8 +424,14 @@ const goesWith = (): boolean => S.view.z >= 1;
 /** Whether the view goes with the member's figure now. */
 export const following = (): boolean => you() !== null && follow.following && goesWith();
 
-/** Each frame: the view eases towards wherever the camera was sent. */
+/** Each frame: a step of the country's zoom settles, and the view eases towards wherever the camera was sent. */
 export function ease(dt: number): void {
+  if (eased.t < 1) {
+    eased.t = Math.min(1, eased.t + dt / eased.over);
+    if (eased.t >= 1) settle();
+    placePicture();
+  }
+  takeStep();
   if (!goal) return;
   const k = Math.min(1, dt * 7);
   S.cam.x += (goal.x - S.cam.x) * k;

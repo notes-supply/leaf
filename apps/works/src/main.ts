@@ -48,7 +48,7 @@ import {
   zoomSteps,
 } from "./camera.ts";
 import { askCountry, countryOn } from "./country-behind.ts";
-import { homeSite, mapShown, openWorldUi, tickCountry, yardOnly } from "./country/wired.ts";
+import { openWorldUi, tickCountry } from "./country/wired.ts";
 import { atTheGate, callers, handOver, onNews, yardFirsts } from "./events.ts";
 import { arrive, onTheWay } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
@@ -349,15 +349,8 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   const country = { on: countryOn(params) };
   // With the country, plans are painted in its daylight and the scene lays the dusk over both (`plan.ts`).
   if (country.on) paintInDaylight();
-  const camera = (c: HTMLCanvasElement): void => {
-    // With a home, the Yard view reaches half a site past the member's own land each way: the lane and
-    // the near edge of the neighbours' yards. Further is the Map's. Without one, the yard's ground alone.
-    const site = country.on && yardOnly() ? homeSite() : null;
-    const { w, h } = S.world.land;
-    const [hw, hh] = site ? [(site.w * TILE) / 2, (site.h * TILE) / 2] : [0, 0];
-    const yard = site ? { x: -hw, y: -hh, w: w * TILE + 2 * hw, h: h * TILE + 2 * hh } : art.ground.bounds;
-    setCamera(c, country.on && !yardOnly() ? worldBox() : yard, mapShown());
-  };
+  // With the country, one view from your yard out to the whole of it; without, the yard's ground alone, as ever.
+  const camera = (c: HTMLCanvasElement): void => setCamera(c, country.on ? worldBox() : art.ground.bounds, country.on);
   if (!openPicture(scope(), options, camera, cannotDraw, wipe) || !stage.on) return null;
   // The yard's floor sent to the card at once, where it compiles beside the opening (`floorOn`).
   floorOn(stage.on.p);

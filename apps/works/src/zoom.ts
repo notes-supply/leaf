@@ -50,16 +50,28 @@ export function countryFar(cw: number, ch: number): number[] {
 const FURTHEST = 1 / mapShape("region", { x: 0, y: 0 }).tiles;
 
 /**
- * The map's far rungs, in screen pixels a tile: the plan's 8 and 4, then each half the one before while
- * the world (`SIZE` tiles a side) is wider than a screen of `cw` by `clear` shows, and last the rung
- * that shows all of it there.
+ * The map's far rests, in screen pixels a tile: from the plan's 8, each power of two and three quarters of it, while
+ * the world (`SIZE` tiles a side) is wider than a screen of `cw` by `clear` shows, and last the rest that shows all
+ * of it there. None between 16 and 8, where the yards are drawn from pictures kept at 8 (`scene.ts`).
  */
 export function mapFar(cw: number, clear: number): number[] {
   const whole = Math.min(cw, clear) / SIZE;
-  const out: number[] = [...FAR];
-  for (let px = 2; px > whole; px /= 2) out.push(px);
+  const out: number[] = [];
+  for (let px = 8; px > whole; px /= 2) out.push(px, px * 0.75);
   return [...out.filter((px) => px > whole), whole];
 }
+
+/**
+ * With the country, the near rests in screen pixels to a yard's pixel, as Outworks' (`RESTS`): every whole number, and
+ * under 3 a quarter or a half between, the yard's picture enlarged by the page there. A yard alone keeps whole steps.
+ */
+const NEAR_RESTS = [1, 1.25, 1.5, 2, 2.5, 3, ...Array.from({ length: 37 }, (_, i) => i + 4)];
+
+/** The country's one ladder, furthest out first, in screen pixels to a yard's pixel: its far rests (`mapFar`), then the near ones in to `closest`. */
+export const countryRests = (far: readonly number[], closest: number): number[] => [
+  ...far.map((px) => px / 16).toReversed(),
+  ...NEAR_RESTS.filter((z) => z <= closest),
+];
 
 /** A ladder's far rungs: a yard alone's plan steps, or the country's. */
 export type FarRungs = readonly number[];
