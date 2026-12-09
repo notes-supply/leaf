@@ -526,10 +526,11 @@ describe("a site the land maker cannot make a yard's land on", () => {
     const made = F.create({ seed: 1 });
     const refused = placing({ ...ground, ground: drowned }, site, place, F.FACTORY.encode(made), new Map());
     expect(refused).toEqual({ refused: "no_room", why: expect.stringContaining("no room") });
+    // Its yard box still holds a built yard's stamp (`fits`), so the land maker is asked, and refuses in its own words.
     const yard = staged("mid");
     expect(placing({ ...ground, ground: drowned }, site, place, F.FACTORY.encode(yard), new Map())).toEqual({
-      refused: "too_small",
-      why: "That site cannot hold all your yard's plots",
+      refused: "no_room",
+      why: "This site has no room for your yard.",
     });
   });
 });

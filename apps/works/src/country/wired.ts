@@ -1,3 +1,4 @@
+import { yardNeeds } from "@sequoia-leaf/country";
 // The country's interface on the Works page, only while Leaf has the world open (hello's `world`) and the country is on
 // (`?country`): one view from the yard out to the whole country, presses on it, Leaf's claims, the yard on its home
 // site, the trap's ride and the marks. Shut, `openWorldUi` does nothing and every other function here is a no-op.
@@ -156,6 +157,7 @@ function draw(): void {
     now: clock(),
     view: on.view,
     first: firstHome.on,
+    need: need(),
   });
 }
 
@@ -276,7 +278,10 @@ export function tickCountry(): void {
   if (view !== on.view) stepped(view);
   if (w === null || !("ride" in on.trap)) return;
   const ride = on.trap.ride;
-  const left = secondsLeft({ world: w, claims: on.claims, me: "", trap: on.trap, picked: null, now: clock() }, ride);
+  const left = secondsLeft(
+    { world: w, claims: on.claims, me: "", trap: on.trap, picked: null, now: clock(), need: need() },
+    ride,
+  );
   if (on.following && !beingTaken() && zoomSteps() !== on.followZoom) on.following = false;
   if (on.following) {
     const s = seen(w, ride, clock());
@@ -293,12 +298,25 @@ export function tickCountry(): void {
   }
 }
 
+/** The box the member's yard needs on a site (`yardNeeds`), worked out again only when the yard is another. */
+const needs = new WeakMap<object, ReturnType<typeof yardNeeds>>();
+function need(): ReturnType<typeof yardNeeds> {
+  const had = needs.get(S.home);
+  if (had !== undefined) return had;
+  const made = yardNeeds(S.home);
+  needs.set(S.home, made);
+  return made;
+}
+
 const GOLD = [1, 0.76, 0.28, 1] as const;
 const LEAF = [0.66, 0.94, 0.49, 1] as const;
 const CREAM = [1, 0.96, 0.89, 1] as const;
 /** Somebody else's: the bark of a fence over a wash of it, never the free sites' green nor the home's gold. */
 const BARK = [0.33, 0.2, 0.12, 1] as const;
 const BARK_WASH = [0.2, 0.12, 0.07, 0.4] as const;
+/** Free but too small for your yard (premultiplied): a grey edge over a dimming wash. */
+const SMALL = [0.42, 0.42, 0.4, 0.75] as const;
+const SMALL_WASH = [0, 0, 0, 0.35] as const;
 
 /** The marks and the picked site, over the country. */
 function over(p: Painter, corner: Pt): void {
@@ -310,11 +328,16 @@ function over(p: Painter, corner: Pt): void {
   // Until a neighbour's yard is drawn on its site (from `YARDS_FROM`, once it has come), a held site's mark says it is held.
   const yards = TILE * S.view.z >= YARDS_FROM;
   // The marks, which the key reads, out where the key shows; the site picked at every step.
-  for (const m of mapShown() ? marksOf(w, on.claims) : []) {
+  for (const m of mapShown() ? marksOf(w, on.claims, need()) : []) {
     const b = box(m.site);
     if (b === undefined) continue;
     if (m.is === "held") {
       if (!yards || !neighbourDrawn(m.site)) all.push({ ...b, rgba: BARK_WASH, px: 0 }, { ...b, rgba: BARK, px: 2 });
+      continue;
+    }
+    // Free but too small for your yard: dimmed, a grey edge, neither the free sites' green nor a holder's bark.
+    if (m.is === "small") {
+      all.push({ ...b, rgba: SMALL_WASH, px: 0 }, { ...b, rgba: SMALL, px: 1 });
       continue;
     }
     if (m.is === "home") all.push({ ...b, rgba: [0.25, 0.19, 0.07, 0.25], px: 0 });
@@ -382,7 +405,7 @@ export async function openWorldUi(w: World, rebound: () => void): Promise<void> 
       return null;
     }
     refused.add(site);
-    const next = suggestHome(w, on.claims, refused);
+    const next = suggestHome(w, on.claims, need(), refused);
     on.picked = next === undefined ? null : { site: next.id };
     if (next !== undefined) lookAt(next.x + next.w / 2, next.y + next.h / 2);
     draw();
@@ -429,7 +452,7 @@ const MAKING = "Drawing its land…";
 
 /** The first open of a member with no yard: the free home nearest the capital picked, the view over it and the square. */
 function suggestFirst(w: World): void {
-  const site = suggestHome(w, on.claims);
+  const site = suggestHome(w, on.claims, need());
   const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
   on.picked = site === undefined ? null : { site: site.id };
   if (site === undefined || capital === undefined) return;

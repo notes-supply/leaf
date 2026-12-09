@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { fits, yardNeeds } from "@sequoia-leaf/country";
 import { readWorld, type Site, STAND } from "@sequoia-leaf/world";
 import { go, seconds } from "@sequoia-leaf/world/ride";
 
@@ -24,6 +25,7 @@ import {
   signOf,
   statusOf,
   suggestHome,
+  tooSmall,
   townLabel,
 } from "./card.ts";
 
@@ -36,6 +38,10 @@ const capitalHomes = world.sites.filter((s) => s.kind === "home" && s.town === c
 const nth = (k: number): Site => capitalHomes[k] ?? expect.unreachable("three home sites in the capital");
 const [homeSite, freeSite, takenSite] = [nth(0), nth(1), nth(2)];
 const outpost = world.sites.find((s) => s.kind === "outpost") ?? expect.unreachable("an outpost");
+
+/** What a new yard needs on a site (the homestead), which every home site holds; and the largest a guild yard needs today. */
+const NEW_YARD = yardNeeds(null);
+const LARGE = { w: 120, h: 92 };
 
 const NONE: Claims = {
   claims: [{ site: takenSite.id, player: "bob", name: "Bob" }],
@@ -57,6 +63,7 @@ const at = (claims: Claims, picked: Country["picked"], trap: Country["trap"] = {
   trap,
   picked,
   now: 0,
+  need: NEW_YARD,
 });
 const labels = (c: Country, asked?: Asked): string[] => cardOf(c, asked)?.buttons.map((b) => b.label) ?? [];
 
@@ -125,7 +132,7 @@ describe("what the card offers", () => {
     expect(said(409, { code: "no_room" })).toBe("This site has no room for your yard. Choose another.");
     expect(said(409, { code: "not_placed" })).toBe("Your yard cannot be set on this site.");
     expect(said(409, { code: "gone" })).toBe("This account was joined to another. Sign in again.");
-    expect(said(429, { code: "slow_down" })).toBe("Leaf did not answer. Try again.");
+    expect(said(429, { code: "slow_down" })).toBe("Homes are being taken fast right now. Try again in a few seconds.");
     expect(said(502, null)).toBe("Leaf did not answer. Try again.");
   });
 
@@ -172,11 +179,11 @@ describe("the status line", () => {
 });
 
 test("the map marks every site somebody else holds, and the member's home, or every free home site while they have none", () => {
-  expect(marksOf(world, HOME)).toEqual([
+  expect(marksOf(world, HOME, NEW_YARD)).toEqual([
     { site: takenSite.id, is: "held" },
     { site: homeSite.id, is: "home" },
   ]);
-  const marks = marksOf(world, NONE);
+  const marks = marksOf(world, NONE, NEW_YARD);
   expect(marks.filter((m) => m.is === "free").length).toBe(world.sites.filter((s) => s.kind === "home").length - 1);
   expect(marks.filter((m) => m.site === takenSite.id)).toEqual([{ site: takenSite.id, is: "held" }]);
 });
@@ -193,6 +200,42 @@ test("a site's signpost names its holder, the member's own home too, and a free 
   expect(signOf(freeSite, HOME)).toBe(freeSite.name);
 });
 
+describe("a yard too large for most home sites", () => {
+  const fitting = world.sites.filter((s) => s.kind === "home" && fits(s, LARGE));
+  const small = world.sites.find((s) => s.kind === "home" && !fits(s, LARGE)) ?? expect.unreachable("a small site");
+
+  test("every home site holds a new yard, and some but not all hold the largest", () => {
+    expect(world.sites.filter((s) => s.kind === "home").every((s) => fits(s, NEW_YARD))).toBe(true);
+    expect(fitting.length).toBeGreaterThan(0);
+    expect(fitting.length).toBeLessThan(world.sites.filter((s) => s.kind === "home").length);
+  });
+
+  test("is suggested the nearest free home that holds it, and the map dims the free ones that do not", () => {
+    const first = suggestHome(world, NONE, LARGE) ?? expect.unreachable("a site that holds it");
+    expect(fits(first, LARGE)).toBe(true);
+    const next = suggestHome(world, NONE, LARGE, new Set([first.id]));
+    expect(next === undefined || fits(next, LARGE)).toBe(true);
+    const marks = marksOf(world, NONE, LARGE);
+    expect(marks.find((m) => m.site === small.id)?.is).toBe("small");
+    expect(marks.filter((m) => m.is === "free").every((m) => fitting.some((s) => s.id === m.site))).toBe(true);
+  });
+
+  test("a free home too small for it says both sizes and offers no take, first home or not", () => {
+    for (const first of [true, false]) {
+      const card = cardOf({ ...at(NONE, { site: small.id }), need: LARGE, first }) ?? expect.unreachable("a card");
+      expect(card.lines).toContain(tooSmall(small.yard, LARGE));
+      expect(card.lines).toContain(
+        `Too small for your yard. It holds a yard up to ${small.yard.w} by ${small.yard.h}; yours is 120 by 92.`,
+      );
+      expect(card.buttons.filter((b) => "claim" in b.does || "askMove" in b.does)).toEqual([]);
+    }
+  });
+});
+
+test("a claim told to slow down is said plainly", () => {
+  expect(refusalOf(429, { code: "slow_down" })).toBe("slow_down");
+});
+
 const freeHomes = (claims: Claims): Site[] =>
   world.sites.filter((s) => s.kind === "home" && !claims.claims.some((c) => c.site === s.id));
 
@@ -201,16 +244,16 @@ describe("a new member's first home, with no yard yet", () => {
   const far = (s: Site): number => Math.hypot(s.x + s.w / 2 - capitalMiddle.x, s.y + s.h / 2 - capitalMiddle.y);
 
   test("suggested: the free home nearest the capital's square, none held, none refused", () => {
-    const first = suggestHome(world, NONE) ?? expect.unreachable("a free home");
+    const first = suggestHome(world, NONE, NEW_YARD) ?? expect.unreachable("a free home");
     for (const s of freeHomes(NONE)) expect(far(first)).toBeLessThanOrEqual(far(s));
     expect(first.id).not.toBe(takenSite.id);
-    const next = suggestHome(world, NONE, new Set([first.id])) ?? expect.unreachable("another");
+    const next = suggestHome(world, NONE, NEW_YARD, new Set([first.id])) ?? expect.unreachable("another");
     expect(next.id).not.toBe(first.id);
     expect(far(next)).toBeGreaterThanOrEqual(far(first));
   });
 
   test("its card: its name, its town, the ride, its land, and one button that makes the yard there", () => {
-    const site = suggestHome(world, NONE) ?? expect.unreachable("a free home");
+    const site = suggestHome(world, NONE, NEW_YARD) ?? expect.unreachable("a free home");
     const card = cardOf({ ...at(NONE, { site: site.id }), first: true }) ?? expect.unreachable("a card");
     expect([card.title, card.under]).toEqual([site.name, world.towns.find((t) => t.id === site.town)?.name ?? ""]);
     expect(card.lines[0]).toBe(FIRST_HOME);

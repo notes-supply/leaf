@@ -1,5 +1,6 @@
 // What the country's interface says and offers, worked out from what the page knows: no DOM, no clock of its own.
 import { clamp, whole } from "@sequoia-leaf/core";
+import { fits } from "@sequoia-leaf/country";
 import { nearestFreeHome, type Site, STAND, type Town, type World } from "@sequoia-leaf/world";
 import { go, type Ride, seconds } from "@sequoia-leaf/world/ride";
 
@@ -31,6 +32,7 @@ const REFUSALS = [
   "not_placed",
   "no_such_site",
   "world_shut",
+  "slow_down",
   "failed",
 ] as const;
 /** What a claim or giving up was refused with: the server's codes, and `failed` for no answer. */
@@ -52,6 +54,8 @@ export interface Country {
   readonly now: number;
   /** A new member with no yard yet (`no_yard`): a free home's card offers it as where their yard is made, and nothing else. */
   readonly first?: boolean;
+  /** The box the member's yard needs on a site (`yardNeeds`): a free site that does not fit it is not offered. */
+  readonly need: Size;
 }
 /** What the card is in the middle of: a question asked once, and the last refusal, each for one site. */
 export interface Asked {
@@ -87,9 +91,15 @@ export interface Status {
   /** The home's gate, when Go home is offered. */
   readonly goHome: number | null;
 }
+/** A box in tiles. */
+export interface Size {
+  readonly w: number;
+  readonly h: number;
+}
 export interface Mark {
   readonly site: number;
-  readonly is: "home" | "held" | "free";
+  /** `small`: free, but too small for the member's yard (`fits`). */
+  readonly is: "home" | "held" | "free" | "small";
 }
 
 const REFUSED: Readonly<Record<Refusal, string>> = {
@@ -102,6 +112,7 @@ const REFUSED: Readonly<Record<Refusal, string>> = {
   not_placed: "Your yard cannot be set on this site.",
   no_such_site: "This site is not on Leaf's map.",
   world_shut: "The country is shut for now.",
+  slow_down: "Homes are being taken fast right now. Try again in a few seconds.",
   failed: "Leaf did not answer. Try again.",
 };
 
@@ -154,13 +165,13 @@ export function statusOf(c: Country): Status {
   };
 }
 
-/** What the map marks for this member: their home, or every free home site while they have none. */
-export function marksOf(w: World, claims: Claims): Mark[] {
+/** What the map marks for this member: their home, or every free home site while they have none, those too small for their yard (`need`) apart. */
+export function marksOf(w: World, claims: Claims, need: Size): Mark[] {
   const others: Mark[] = claims.claims.filter((c) => c.site !== claims.mine).map((c) => ({ site: c.site, is: "held" }));
   if (claims.mine !== null) return [...others, { site: claims.mine, is: "home" }];
   const held = new Set(claims.claims.map((c) => c.site));
   const free = w.sites.filter((s) => s.kind === "home" && !held.has(s.id));
-  return [...others, ...free.map((s): Mark => ({ site: s.id, is: "free" }))];
+  return [...others, ...free.map((s): Mark => ({ site: s.id, is: fits(s, need) ? "free" : "small" }))];
 }
 
 /** Where else a label's post may stand, and which way its board goes from there: under it, or off to its left or right. */
@@ -382,6 +393,14 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
     ],
     said,
   };
+  // A free home that does not hold the member's yard says so, with both sizes, and offers no take or move.
+  if (site.kind === "home" && claim === undefined && !mine && !fits(site, c.need))
+    return {
+      ...card,
+      lines: [who, tooSmall(site.yard, c.need), rideLine(c, site.node)],
+      question: null,
+      buttons: goButton(c, site.node, "Go"),
+    };
   if (c.first === true && site.kind === "home" && claim === undefined)
     return {
       ...card,
@@ -432,9 +451,18 @@ function townCard(c: Country, town: Town): Card {
 /** Said on a free home's card to a member with no yard yet: what taking it does. */
 export const FIRST_HOME = "Your yard will stand here. You can move it until you buy your first plot.";
 
-/** The free home nearest the capital's square, but those in `skip`: the one a member with no yard yet is shown first. */
-export const suggestHome = (w: World, claims: Claims, skip: ReadonlySet<number> = new Set()): Site | undefined =>
-  nearestFreeHome(w, (site) => skip.has(site) || claimOn(claims, site) !== undefined);
+/** What a free home too small for the member's yard says: what it holds, and what the yard needs, in tiles. */
+export const tooSmall = (holds: Size, need: Size): string =>
+  `Too small for your yard. It holds a yard up to ${whole(holds.w)} by ${whole(holds.h)}; yours is ${whole(need.w)} by ${whole(need.h)}.`;
+
+/** The free home nearest the capital's square that holds the member's yard (`fits`), but those in `skip`: the one they are shown first. */
+export const suggestHome = (
+  w: World,
+  claims: Claims,
+  need: Size,
+  skip: ReadonlySet<number> = new Set(),
+): Site | undefined =>
+  nearestFreeHome(w, (s) => skip.has(s.id) || claimOn(claims, s.id) !== undefined || !fits(s, need));
 
 /** The card for what is picked, or null for nothing (or something the world does not have). */
 export function cardOf(c: Country, asked: Asked = NOTHING_ASKED): Card | null {

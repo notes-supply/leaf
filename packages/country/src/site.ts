@@ -47,7 +47,7 @@ import { besideOf, type Grown, growPlots } from "./grow.ts";
 import { type Facts, Namer } from "./names.ts";
 import { pricesOf } from "./rings.ts";
 import { type DepositName, DEPOSITS, homeRule, noDeposits, Refusal, type SiteRule } from "./rule.ts";
-import { type Laying, layStamp, ringBoxOf, stampOn } from "./stamp.ts";
+import { type Laying, layStamp, ringBoxOf, stampOn, stampSize } from "./stamp.ts";
 import { poolsFor, streamOn, streamThrough } from "./stream.ts";
 
 /** Kinds of ground a natural plot's border runs between (`grow.ts`): open ground, wood and water. */
@@ -132,14 +132,23 @@ export const siteLandOr = (region: Region, site: Parcel, rule: SiteRule): LandPa
 export const yardRule = (y: Yard | null): SiteRule =>
   y === null || asMade(y) ? homeRule() : homeRule(reachedPlots(y), grownYard(y.land));
 
+/** The box a rule's stamp needs on a site (`stampSize`): the homestead and every guild plot it has reached; a new yard's, the homestead's. */
+export function ruleNeeds({ stamp }: SiteRule): { readonly w: number; readonly h: number } {
+  return stampSize(stamp === null || stamp.grown ? HOMESTEAD : withHomestead(stamp.reached));
+}
+
+/** The box a yard's stamp needs on a site (`ruleNeeds` of `yardRule`). */
+export const yardNeeds = (y: Yard | null): { readonly w: number; readonly h: number } => ruleNeeds(yardRule(y));
+
 /**
- * Whether a site's outline holds a yard under its rule (`yardRule`): the guild plots it has reached (`stamp.ts`), or for
- * a yard on the grown yard plot, new or moving, the homestead's room (`first.ts`). Where it does not, the site is not
- * offered to it. Leaf's take asks it first (`apps/api/src/world/land.ts`); a site that holds the yard may still refuse
- * its land (`landOr`).
+ * Whether a home site holds a yard that needs `need` (`yardNeeds`): its yard box (`Site.yard`, by the gate, wholly on its
+ * own land) is at least that both ways. Every home site holds a new yard. The take refuses `too_small` exactly where it
+ * does not, without making the site's land; the page offers and suggests only the sites it holds.
  */
-export const holds = (g: Pick<SiteGround, "w" | "h" | "inside" | "gate">, rule: SiteRule): boolean =>
-  rule.stamp === null || stampOn(g, rule.stamp.grown ? HOMESTEAD : withHomestead(rule.stamp.reached)) !== null;
+export const fits = (
+  site: { readonly yard: { readonly w: number; readonly h: number } },
+  need: { readonly w: number; readonly h: number },
+): boolean => site.yard.w >= need.w && site.yard.h >= need.h;
 
 /**
  * The guild plots a yard on the guild's 16 by 12 is stamped with: the whole homestead, the yard plot and the first

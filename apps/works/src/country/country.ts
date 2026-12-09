@@ -56,6 +56,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     "c-key k-panel",
     { "aria-label": "Key to the map", hidden: true },
     keyLine("free", "Free"),
+    keyLine("small", "Too small for your yard"),
     keyLine("held", "Held"),
     keyLine("home", "Your home"),
     keyLine("trap", "Your trap"),
