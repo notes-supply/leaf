@@ -1,36 +1,31 @@
 // The country's interface on the Works page, only while Leaf has the world open (hello's `world`) and the country is on
-// (`?country`): the Map/Yard switch, presses on the map, Leaf's claims, the yard on its home site, the trap's ride and
-// the marks. Shut, `openWorldUi` does nothing and every other function here is a no-op.
-import { GOALS } from "@sequoia-leaf/factory";
+// (`?country`): one view from the yard out to the whole country, presses on it, Leaf's claims, the yard on its home
+// site, the trap's ride and the marks. Shut, `openWorldUi` does nothing and every other function here is a no-op.
 import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { member, worldOpen } from "@sequoia-leaf/kit/live.ts";
 import { ask, isRecord } from "@sequoia-leaf/kit/net.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
-import { tip, tipBeside, tipOff } from "@sequoia-leaf/kit/tip.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
-import { type Site, siteAt, type World } from "@sequoia-leaf/world";
+import { siteAt, type World } from "@sequoia-leaf/world";
 import { go, type Ride, seen } from "@sequoia-leaf/world/ride";
 
 import { TILE } from "../art/belts.ts";
-import { resize, setZoom, zoomSteps } from "../camera.ts";
+import { beingTaken, holdView, restAt, takeTo, zoomSteps } from "../camera.ts";
 import { joined } from "../country-behind.ts";
 import { SKINS } from "../figure/skins.ts";
+import { youAt } from "../figure/you.ts";
 import { neighbourDrawn } from "../neighbours.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
-import { button, yardIcon } from "../ui/parts.ts";
 import { inWorld, place, signsAt, YARDS_FROM } from "../view/camera.ts";
-import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
+import { lookAt, worldAt, worldCamera } from "../world-camera.ts";
 import {
   type Claim,
   type Claims,
   labelsOf,
-  mapHint,
-  mapTip,
   marksOf,
-  NO_HOME,
   type Picked,
   type Refusal,
   refusalOf,
@@ -44,9 +39,6 @@ import { drawOutlines, type Outline } from "./marks.ts";
 import { artReads, drawTrap } from "./trap.ts";
 
 const TRAP_KEY = "works.trap.v1";
-/** Kept once the Map button's tip has said, once the lessons were done, where a home is chosen. */
-const SAID_KEY = "works.map-said.v1";
-const SAID_FOR = 8;
 const NONE: Claims = { claims: [], mine: null, placed: false, settled: false };
 const clock = (): number => Date.now() / 1000;
 
@@ -61,15 +53,8 @@ const on: {
   second: number;
   /** Whether Leaf's claims have been read since the page opened. */
   read: boolean;
-  /** Whether the Map button's tip has said where a home is chosen, on this device; and when it said it (null: not now). */
-  said: boolean;
-  saidAt: number | null;
-  /** The Map's zoom step while it follows a ride: a zoom of the member's own lets the trap go. */
+  /** The zoom step while the view follows a ride: a zoom of the member's own lets the trap go. */
   followZoom: number;
-  mapButton: HTMLButtonElement | null;
-  yardZoom: number;
-  /** The middle of what the member last saw of their yard, in the yard's pixels, kept while the map is up. */
-  yardLook: Pt | null;
   rebound: () => void;
 } = {
   world: null,
@@ -81,21 +66,24 @@ const on: {
   ui: null,
   second: -1,
   read: false,
-  said: false,
-  saidAt: null,
   followZoom: 0,
-  mapButton: null,
-  yardZoom: 0,
-  yardLook: null,
   rebound: () => undefined,
 };
 
-/** Whether the map is up: the camera free over the country, the card and marks live. */
-export const mapShown = (): boolean => on.world !== null && on.view === "map";
-/** Whether only the yard is shown, as today: the Yard view of an open world. */
-export const yardOnly = (): boolean => on.world !== null && on.view === "yard";
-/** The member's home site, once Leaf's claims say it; null without one. */
-export const homeSite = (): Site | null => on.world?.sites.find((s) => s.id === on.claims.mine) ?? null;
+/** Screen pixels a tile from which your yard's building is to hand, while your land is in view. */
+export const YARD_TOOLS_FROM = 8;
+/**
+ * Whether the view is on the country: anywhere but over your own land close enough to build (the middle of the page
+ * on it, from `YARD_TOOLS_FROM` in). There the country's status line, key and marks show, a press picks a site or a
+ * town, and the yard's own interface is put away; over your land the yard's comes back.
+ */
+export function mapShown(): boolean {
+  if (on.world === null) return false;
+  if (TILE * S.view.z < YARD_TOOLS_FROM) return true;
+  const m = worldAt(innerWidth / 2, innerHeight / 2);
+  const { land } = S.world;
+  return m.x < place.x || m.y < place.y || m.x >= place.x + land.w || m.y >= place.y + land.h;
+}
 
 const readClaim = (v: unknown): Claim | null =>
   isRecord(v) && typeof v.site === "number" && typeof v.player === "string"
@@ -134,21 +122,16 @@ function keptTrap(w: World): Trap | null {
 const keepTrap = (): boolean => keepText(TRAP_KEY, JSON.stringify(on.trap));
 
 /**
- * The yard laid on the member's home site; with none, where the renderer put it. The Yard view's camera is the
- * yard's own (its pixels), so it stays on the same part of the yard; on the map it stays over the same world point.
+ * The yard laid on the member's home site; with none, where the renderer put it. Close in the camera is the yard's own
+ * (its pixels), so it stays on the same part of the yard; out on the country it stays over the same world point.
  */
 function placeYard(w: World): void {
   const home = w.sites.find((s) => s.id === on.claims.mine);
   if (home === undefined || (place.x === home.x && place.y === home.y)) return;
   const was = worldCamera();
+  const far = TILE * S.view.z < YARD_TOOLS_FROM;
   Object.assign(place, { x: home.x, y: home.y });
-  if (on.view === "map") lookAt(was.x, was.y, true);
-}
-
-/** Whether every lesson of the yard is done. */
-function lessonsDone(): boolean {
-  const done = new Set<number>(S.world.done);
-  return GOALS.every((g, k) => g.kind !== "lesson" || done.has(k));
+  if (far) lookAt(was.x, was.y, true);
 }
 
 function draw(): void {
@@ -171,7 +154,6 @@ async function refresh(): Promise<void> {
   if (w === null || got === null) return;
   [on.claims, on.read] = [got, true];
   placeYard(w);
-  // A home known or moved: the Yard view's bounds reach round it (`homeSite`).
   on.rebound();
   draw();
 }
@@ -189,45 +171,51 @@ const from = (t: Trap): number | Ride => ("at" in t ? t.at : t.ride);
 const trapAt = (w: World): Pt =>
   "at" in on.trap ? (w.nodes[on.trap.at] ?? { x: 0, y: 0 }) : seen(w, on.trap.ride, clock());
 
-/** Steps in from where the Map is, one step at a time, until the trap is drawn as art (`artReads`, `trap.ts`), and eases to it. */
-function toTrapArt(t: Pt): void {
-  for (let n = zoomSteps(); !artReads(worldCamera().scale); n = zoomSteps()) {
-    setZoom(n + 1);
-    resize();
-    if (zoomSteps() === n) break;
-  }
-  lookAt(t.x, t.y);
+/** A world point as the yard's pixels, for the camera. */
+const yardPx = (p: Pt): Pt => ({ x: (p.x - place.x) * TILE, y: (p.y - place.y) * TILE });
+
+/** The view taken, eased, to the nearest step at which the trap is drawn as art (`artReads`, `trap.ts`), over it as it rides; then it follows. */
+function toTrapArt(w: World): void {
+  let n = Math.max(zoomSteps(), 0);
+  while (n > -40 && artReads(restAt(n - 1).scale)) n--;
+  while (n < restAt(0).closest && !artReads(restAt(n).scale)) n++;
+  on.followZoom = n;
+  takeTo(
+    n,
+    () => yardPx(trapAt(w)),
+    () => {
+      on.following = true;
+    },
+  );
 }
 
-/** Switches between the yard, as today, and the map over the country. */
-export function switchView(to: View = on.view === "map" ? "yard" : "map"): void {
-  const w = on.world;
-  if (w === null || to === on.view) return;
-  if (to === "map") {
-    on.yardZoom = zoomSteps();
-    on.yardLook = { x: S.cam.x + S.view.w / 2, y: S.cam.y + S.view.h / 2 };
-  }
+/** The view steps out past the yard's own steps, or back in: the yard's building put away out there, nothing of it in hand. */
+function stepped(to: View): void {
   on.view = to;
-  // On the map the yard's interface is put away (`country.css`), and nothing of the yard stays in hand.
   document.body.classList.toggle("on-map", to === "map");
   if (to === "map") {
     setTool(null);
     closeCards();
   }
-  on.rebound();
-  if (to === "map") {
-    const t = trapAt(w);
-    zoomTo({ x: t.x - 600, y: t.y - 400, w: 1200, h: 800 }, true);
-  } else {
-    setZoom(on.yardZoom);
-    resize();
-    const look = on.yardLook;
-    if (look !== null) {
-      [S.cam.x, S.cam.y] = [look.x - S.view.w / 2, look.y - S.view.h / 2];
-      resize();
-    }
-  }
   draw();
+}
+
+/** Back to your yard, eased: the size that suits the screen over your figure, which the view takes hold of again. */
+function toYard(): void {
+  const you = youAt(false);
+  if (you === null) return;
+  takeTo(
+    0,
+    () => youAt(false) ?? you,
+    () => holdView(true),
+  );
+}
+
+/** Space past the yard's own close steps brings you back to your yard (`toYard`); false close in, where it is the yard's. */
+export function countryHome(): boolean {
+  if (on.world === null || S.view.z >= 1) return false;
+  toYard();
+  return true;
 }
 
 /** A town pressed: on its square, or on its name over it. */
@@ -244,11 +232,17 @@ function townAt(w: World, at: Pt, pageX: number, pageY: number): number | null {
   return null;
 }
 
-/** A press on the map picks the site or town under it, or nothing; false while the map is not up. */
+/**
+ * A press picks the site or town under it, or nothing: out past the yard's own steps anywhere, and nearer off your
+ * own land. False where it is the yard's (`input.ts`).
+ */
 export function countryPress(pageX: number, pageY: number): boolean {
   const w = on.world;
-  if (w === null || on.view !== "map") return false;
+  if (w === null) return false;
   const at = worldAt(pageX, pageY);
+  const { land } = S.world;
+  const onLand = at.x >= place.x && at.y >= place.y && at.x < place.x + land.w && at.y < place.y + land.h;
+  if (!mapShown() && (onLand || on.claims.mine === null)) return false;
   const site = siteAt(w, at.x, at.y);
   const town = site === undefined ? townAt(w, at, pageX, pageY) : null;
   on.picked = site !== undefined ? { site: site.id } : town !== null ? { town } : null;
@@ -264,30 +258,13 @@ export const countryDragged = (): void => {
 /** Each frame: the camera follows a riding trap on the map, the ride's end is kept, and the countdown said each second. */
 export function tickCountry(): void {
   const w = on.world;
-  // Said once, for a few seconds, while no lesson is said beside the bar (a tile's is over the yard, away from it).
-  const map = on.mapButton;
-  const hint = (): boolean =>
-    mapHint({
-      read: on.read,
-      home: on.claims.mine,
-      lessonsDone: lessonsDone(),
-      barLesson: S.nudge?.part !== undefined,
-      said: on.said,
-    });
-  if (w !== null && map && on.view === "yard" && hint()) {
-    [on.said, on.saidAt] = [true, clock()];
-    keepText(SAID_KEY, "said");
-    tipBeside(map, "Map", NO_HOME);
-  }
-  if (map && on.saidAt !== null && clock() - on.saidAt > SAID_FOR) {
-    on.saidAt = null;
-    tipOff(map);
-  }
+  const view: View = mapShown() ? "map" : "yard";
+  if (view !== on.view) stepped(view);
   if (w === null || !("ride" in on.trap)) return;
   const ride = on.trap.ride;
   const left = secondsLeft({ world: w, claims: on.claims, me: "", trap: on.trap, picked: null, now: clock() }, ride);
-  if (on.following && on.view === "map" && zoomSteps() !== on.followZoom) on.following = false;
-  if (on.following && on.view === "map") {
+  if (on.following && !beingTaken() && zoomSteps() !== on.followZoom) on.following = false;
+  if (on.following) {
     const s = seen(w, ride, clock());
     lookAt(s.x, s.y);
   }
@@ -309,16 +286,17 @@ const CREAM = [1, 0.96, 0.89, 1] as const;
 const BARK = [0.33, 0.2, 0.12, 1] as const;
 const BARK_WASH = [0.2, 0.12, 0.07, 0.4] as const;
 
-/** The marks, the picked site and the trap, over the country on the map. */
+/** The marks and the picked site, over the country. */
 function over(p: Painter, corner: Pt): void {
   const w = on.world;
-  if (w === null || on.view !== "map") return;
+  if (w === null) return;
   const box = (id: number): { x: number; y: number; w: number; h: number } | undefined =>
     w.sites.find((s) => s.id === id);
   const all: Outline[] = [];
   // Until a neighbour's yard is drawn on its site (from `YARDS_FROM`, once it has come), a held site's mark says it is held.
   const yards = TILE * S.view.z >= YARDS_FROM;
-  for (const m of marksOf(w, on.claims)) {
+  // The marks, which the key reads, out where the key shows; the site picked at every step.
+  for (const m of mapShown() ? marksOf(w, on.claims) : []) {
     const b = box(m.site);
     if (b === undefined) continue;
     if (m.is === "held") {
@@ -336,7 +314,7 @@ function over(p: Painter, corner: Pt): void {
 /** The trap, over everything else of the frame (the yard's own picture, the towns' names): where its ride has it, or standing at its node facing the way a ride from there sets off; the member drives. */
 function top(p: Painter, corner: Pt): void {
   const w = on.world;
-  if (w === null || on.view !== "map") return;
+  if (w === null) return;
   const t = "at" in on.trap ? seen(w, go(w, on.trap.at, on.trap.at, 0), 0) : seen(w, on.trap.ride, clock());
   const me = member();
   drawTrap(p, corner, t, clock(), me === null ? null : SKINS.of(me.id, me.name));
@@ -348,7 +326,7 @@ export async function openWorldUi(w: World, rebound: () => void): Promise<void> 
   on.world = w;
   on.rebound = rebound;
   const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
-  joined.behind = () => on.view === "map" || on.claims.mine !== null;
+  joined.behind = () => mapShown() || on.claims.mine !== null;
   joined.over = over;
   joined.top = top;
   joined.labels = (world) => labelsOf(world, on.claims, on.picked, TILE * S.view.z, signsAt(S.view.z));
@@ -365,26 +343,17 @@ export async function openWorldUi(w: World, rebound: () => void): Promise<void> 
     go: (node) => {
       on.trap = { ride: go(w, from(on.trap), node, clock()) };
       keepTrap();
-      // The Map eases to the trap at the nearest step where it is drawn as art (`artReads`), and follows it.
-      toTrapArt(trapAt(w));
-      on.followZoom = zoomSteps();
-      on.following = true;
+      // The view eases to the trap at the nearest step where it is drawn as art (`artReads`), and follows it.
+      on.following = false;
+      toTrapArt(w);
       draw();
     },
     claim: (site) =>
       change({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ site }) }),
     giveUp: () => change({ method: "DELETE" }),
     again: () => void refresh(),
-    view: switchView,
+    yard: toYard,
   });
-  // The country's whole presence in the Yard view: a Map button in the top bar, beside Back to town.
-  const map = button("wood c-map", [yardIcon("map"), el("span", "words", { text: "Map" })], () => switchView("map"));
-  map.setAttribute("aria-label", "Map");
-  tip(map, "Map", () => mapTip(on.read, on.claims.mine));
-  const corner = document.getElementById("corner");
-  corner?.insertBefore(map, corner.querySelector(".way-out"));
-  on.mapButton = map;
-  on.said = keptText(SAID_KEY) === "said";
   // For a review page: where a world point is on the page, after looking at it (only while the world is open).
   Reflect.set(globalThis, "worksCountryAt", (x: number, y: number): { x: number; y: number; scale: number } => {
     lookAt(x, y, true);

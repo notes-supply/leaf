@@ -7,7 +7,7 @@
 .c-root > * {
   pointer-events: auto;
 }
-/* On the map the yard's interface is put away, as `body.bare` puts it (`index.html`), all but the country's own. */
+/* On the country (anywhere but over your own land close in) the yard's interface is put away, as `body.bare` puts it (`index.html`), all but the country's own. */
 body.on-map > :not(canvas, .k-scrim, .c-root),
 body.on-map > :not(canvas, .k-scrim, .c-root) * {
   visibility: hidden !important;
@@ -15,6 +15,13 @@ body.on-map > :not(canvas, .k-scrim, .c-root) * {
 }
 body.on-map #words {
   opacity: 0;
+}
+/* All but your Coins and your power, kept small in the top bar to read; pressed, they do nothing out here. */
+body.on-map #purse,
+body.on-map #purse *,
+body.on-map #power,
+body.on-map #power * {
+  visibility: visible !important;
 }
 .c-status {
   position: absolute;
@@ -129,20 +136,6 @@ body.on-map #words {
   }
   /* On a phone the card's sheet and the key share the foot: the key goes while a card is open. */
   .c-root.carded .c-key {
-    display: none;
-  }
-}
-
-/* The Map button in the top bar's corner, beside Back to town: in words where the corner is a row, its picture alone in an upright phone's column (`index.html`). */
-#corner > .c-map {
-  padding-inline: calc(var(--u) * 3) calc(var(--u) * 5);
-}
-@media (max-width: 659px) and (min-height: 501px) {
-  #corner > .c-map {
-    width: calc(var(--u) * 20);
-    padding-inline: 0;
-  }
-  #corner > .c-map > .words {
     display: none;
   }
 }

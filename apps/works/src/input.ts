@@ -27,7 +27,7 @@ import { unlock } from "@sequoia-leaf/kit/sound.ts";
 import { bareHooks, isBare, toggleBare, unbare } from "./bare.ts";
 import { holdView, pan, track, zoom } from "./camera.ts";
 import { pressedCart } from "./carts/card.ts";
-import { countryDragged, countryPress, mapShown, switchView } from "./country/wired.ts";
+import { countryDragged, countryHome, countryPress, mapShown } from "./country/wired.ts";
 import { callerAt } from "./events.ts";
 import { Finger, type Held } from "./figure/finger.ts";
 import { stepOthers } from "./figure/others.ts";
@@ -122,11 +122,9 @@ const DOES: Readonly<Record<WorksAction, (e: KeyboardEvent, nth: number) => void
   right: moveView,
   home: (e) => {
     e.preventDefault();
-    holdView(true);
+    if (!countryHome()) holdView(true);
   },
   trap: callTrap,
-  // The town and the country are out of the page: the key is kept in the settings, and does nothing.
-  map: () => switchView(),
   zoomIn: () => zoomBy(1),
   zoomOut: () => zoomBy(-1),
   borders: toggleBorders,
@@ -166,18 +164,7 @@ const DOES: Readonly<Record<WorksAction, (e: KeyboardEvent, nth: number) => void
 };
 
 /** Looking about: the walking keys (which move the view in a visit), zooming, the borders, and putting the interface away or back. */
-const LOOKING: readonly WorksAction[] = [
-  "up",
-  "left",
-  "down",
-  "right",
-  "zoomIn",
-  "zoomOut",
-  "map",
-  "borders",
-  "bare",
-  "back",
-];
+const LOOKING: readonly WorksAction[] = ["up", "left", "down", "right", "zoomIn", "zoomOut", "borders", "bare", "back"];
 /** What a visitor may do, who changes nothing: look about, and at the top yards. */
 const LOOKS: ReadonlySet<WorksAction> = new Set([...LOOKING, "board"]);
 /** What may be done with the interface put away (`bare.ts`), out of the gate or beyond the yard's rungs (`ui/rungs.ts`): look about, come back to your figure, call the trap, and bring it back. */
@@ -198,7 +185,6 @@ const READING: ReadonlySet<WorksAction> = new Set([
   "right",
   "zoomIn",
   "zoomOut",
-  "map",
   "borders",
   "back",
 ]);

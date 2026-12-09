@@ -28,7 +28,8 @@ export function viewChoice(webgl: boolean, platform: string, renderer: string, o
 
 export function drawScale(z: number, artPixels: number, budget: number, resting: boolean): number {
   if (resting || z <= 1) return 1;
-  let s = Math.min(z, Math.floor(Math.sqrt(budget / artPixels)));
+  // Between whole sizes (the country's near rests) a backing pixel is an art pixel, and the page enlarges it.
+  let s = Math.min(Math.floor(z), Math.floor(Math.sqrt(budget / artPixels)));
   while (s > 1 && z % s !== 0) s--;
   return Math.max(1, s);
 }

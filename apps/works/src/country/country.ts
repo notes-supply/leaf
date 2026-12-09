@@ -1,5 +1,5 @@
-// The country's interface over the map: one status line with Go home and the view switch, and one docked card for what is
-// picked. The map draws itself and says what was pressed (`select`); this never measures it. Its look is `country.css`.
+// The country's interface over the map: one status line with Go home and the way back to your yard, and one docked card
+// for what is picked. The map draws itself and says what was pressed (`select`); this never measures it. Its look is `country.css`.
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 
 import {
@@ -24,7 +24,8 @@ export interface CountryOut {
   giveUp(): Promise<Refusal | null>;
   /** Asks Leaf for the claims again. */
   again(): void;
-  view(v: View): void;
+  /** Back to your yard, close in. */
+  yard(): void;
 }
 export interface Shown extends Country {
   readonly view: View;
@@ -128,9 +129,9 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     line.replaceChildren(
       el("span", "k-read c-said", {}, status.text),
       ...home,
-      el("button", "k-btn sm wood", { type: "button", onclick: () => out.view("yard") }, "Yard"),
+      el("button", "k-btn sm wood", { type: "button", onclick: () => out.yard() }, "Yard"),
     );
-    const card = s.view === "map" ? cardOf(s, state.asked) : null;
+    const card = cardOf(s, state.asked);
     dock.hidden = card === null;
     key.hidden = s.view !== "map";
     line.hidden = s.view !== "map";

@@ -12,10 +12,7 @@ import {
   type Label,
   type LabelSize,
   labelsOf,
-  mapHint,
-  mapTip,
   marksOf,
-  NO_HOME,
   type Placed,
   placeLabels,
   plateOf,
@@ -188,27 +185,6 @@ test("a site's signpost names its holder, the member's own home too, and a free 
   expect(signOf(takenSite, HOME)).toBe(`${takenSite.name}: Bob`);
   expect(signOf(homeSite, HOME)).toBe(`${homeSite.name}: Me`);
   expect(signOf(freeSite, HOME)).toBe(freeSite.name);
-});
-
-describe("the Map button's hint", () => {
-  const hint = { read: true, home: null, lessonsDone: true, barLesson: false, said: false };
-  test("said once, to a member Leaf's claims say has no home, after the lessons", () => {
-    expect(mapHint(hint)).toBeTrue();
-    expect(mapHint({ ...hint, said: true })).toBeFalse();
-  });
-
-  test("never before the claims are read, nor to a member with a home", () => {
-    expect(mapHint({ ...hint, read: false })).toBeFalse();
-    expect(mapHint({ ...hint, home: homeSite.id })).toBeFalse();
-    expect(mapTip(false, null)).not.toBe(NO_HOME);
-    expect(mapTip(true, homeSite.id)).not.toBe(NO_HOME);
-    expect(mapTip(true, null)).toBe(NO_HOME);
-  });
-
-  test("not while the lessons are open, nor beside a lesson said at the bar", () => {
-    expect(mapHint({ ...hint, lessonsDone: false })).toBeFalse();
-    expect(mapHint({ ...hint, barLesson: true })).toBeFalse();
-  });
 });
 
 describe("the Map's labels, best first", () => {
