@@ -134,7 +134,9 @@ const noReach = (y) => {
 };
 const fresh = () => {
   const y = noReach(F.create({ land, tier: 4, seed: 1 }));
-  for (const n of ["sifter", "forge", "chute"]) y.open.kinds[kindOf(n)] = 1;
+  const kinds = Uint8Array.from(y.open.kinds);
+  for (const n of ["sifter", "forge", "chute"]) kinds[kindOf(n)] = 1;
+  y.open = { ...y.open, kinds };
   return y;
 };
 const tile = (y, x, z) => F.at(y, x, z);
@@ -590,8 +592,7 @@ out.groundFirst = F.makerOf(sand).kind === F.GATHERING && F.makerOf(sand).recipe
 // And everything else that asks what makes a thing asks the same: with stone and no clay in the
 // ground, a yard can make clay and pots; one clay is the sifting's work and the stone's; a pot is made of clay, of stone.
 const y = F.create({ land: bareLand(20, 9, [[3, 3, "stone"]], [15, 4]), tier: 4, seed: 1 });
-y.open.kinds[sifter ?? 0] = 1;
-y.open.recipes[sand] = 1;
+y.open = { ...y.open, kinds: Uint8Array.from(y.open.kinds, (v, i) => (i === (sifter ?? 0) ? 1 : v)), recipes: Uint8Array.from(y.open.recipes, (v, i) => (i === sand ? 1 : v)) };
 out.makeable = F.makeable(y).includes(clay) && F.makeable(y).includes(F.item("pot"));
 out.work = F.workOf(clay) === (sifting?.ticks ?? 0) + F.workOf(F.item("stone"));
 out.parts = JSON.stringify(F.partsOf(F.item("pot")).map((n) => F.itemName(n))) === JSON.stringify(["pot", "clay", "stone"]);

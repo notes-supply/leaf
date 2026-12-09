@@ -520,15 +520,22 @@ export const HOOKS_MOST = most((u) => u.hooks);
 const LOCKED = new Set(GOALS.flatMap((g) => (g.unlocks.recipes ?? []).map(item)));
 
 /** What a yard may build, buy and use, worked out from what is done: the same for every yard with the same goals done. */
+/**
+ * Bytes read and never written. What is open is a value: a new one is made for each change (`openFor`,
+ * `withDocks`, `raisedBy`), sharing these with the one it came from, and what was worked out from one
+ * (`recipesFor`) holds for it as long as it is.
+ */
+export type Bytes = Omit<Readonly<Uint8Array>, "set" | "fill" | "copyWithin" | "sort" | "reverse">;
+
 export interface Open {
   /** 1 for each goal done. */
-  readonly done: Uint8Array;
+  readonly done: Bytes;
   /** The highest tier open. */
   readonly tier: number;
   /** The highest grade of each kind that may be built: 0 for a kind not unlocked. */
-  readonly kinds: Uint8Array;
+  readonly kinds: Bytes;
   /** 1 for each thing whose recipe is known. */
-  readonly recipes: Uint8Array;
+  readonly recipes: Bytes;
   /** The highest step of the land open (`Unlocks.land`): a plot of that step or a lower one may be for sale. */
   readonly land: number;
   /** A bit for each tool. */
@@ -730,9 +737,15 @@ function blueprintLocked(open: Open, ask: Extract<Lock, { blueprint: number }>):
   return null;
 }
 
-/** The recipes a kind of machine may make, in the table's order, as `locked` says. */
-export const recipesFor = (open: Open, k: number): Recipe[] =>
-  (MADE_BY[k] ?? []).filter((r) => locked(open, { make: r.out }) === null);
+/** What `recipesFor` has worked out for each value of what is open, by kind: never changed in place (`Bytes`), so never stale. */
+const RECIPES_FOR = new WeakMap<Open, (readonly Recipe[])[]>();
+
+/** The recipes a kind of machine may make, in the table's order, as `locked` says: worked out once for each value of what is open. */
+export function recipesFor(open: Open, k: number): readonly Recipe[] {
+  const made = RECIPES_FOR.get(open) ?? [];
+  RECIPES_FOR.set(open, made);
+  return (made[k] ??= (MADE_BY[k] ?? []).filter((r) => locked(open, { make: r.out }) === null));
+}
 
 /** The highest grade of a kind that may be built, as `locked` says: 0 for a kind not unlocked. */
 export function highest(open: Open, k: Kind): number {

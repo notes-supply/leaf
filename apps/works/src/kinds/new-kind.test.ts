@@ -192,7 +192,7 @@ const k = F.kindNamed("sieve");
 if (k === null || k !== F.KIND_COUNT - 1) throw new Error("the sieve is not the last kind");
 const y = F.create({ land: bareLand(20, 9, [], [15, 4]), tier: 4, seed: 1 });
 // As if a goal had unlocked it: no goal names a throwaway kind.
-y.open.kinds[k] = 1;
+y.open = { ...y.open, kinds: Uint8Array.from(y.open.kinds, (v, i) => (i === k ? 1 : v)) };
 const built = [F.CRATE, k, F.BELT, F.BELT, F.BELT].map((kind, n) => F.build(y, kind, 9 + n, 4, 0, Infinity).ok);
 const crate = F.holderOf(y, F.at(y, 9, 4));
 for (let n = 0; n < 10; n++) F.put(y.holders, crate, F.item("plank"));
@@ -243,7 +243,7 @@ import { paceOf } from "./apps/works/src/ui/cards.ts";
 const k = F.kindNamed("sieve");
 if (k === null) throw new Error("no sieve");
 const y = F.create({ land: bareLand(20, 9, [], [15, 4]), tier: 4, seed: 1 });
-y.open.kinds[k] = 1;
+y.open = { ...y.open, kinds: Uint8Array.from(y.open.kinds, (v, i) => (i === k ? 1 : v)) };
 F.build(y, k, 10, 4, 0, Infinity);
 const lamps = lampsIn(y, { x: 0, y: 0 }, { x: 0, y: 0, w: 320, h: 144 }, 1, () => true, () => false);
 console.log(
@@ -287,7 +287,7 @@ import { plural, powerPrint } from "./apps/works/src/ui/panels.ts";
 const k = F.kindNamed("firepit");
 if (k === null) throw new Error("no firepit");
 const y = F.create({ land: bareLand(20, 9, [], [15, 4]), tier: 4, seed: 1 });
-y.open.kinds[k] = 1;
+y.open = { ...y.open, kinds: Uint8Array.from(y.open.kinds, (v, i) => (i === k ? 1 : v)) };
 for (const [kind, x] of [[k, 10], [F.BOILER, 12]]) if (!F.build(y, kind, x, 4, 0, Infinity).ok) throw new Error("not built");
 F.put(y.holders, F.holderOf(y, F.at(y, 10, 4)), F.item("deadfall"));
 F.step(y);

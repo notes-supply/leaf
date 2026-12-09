@@ -4,8 +4,10 @@
  */
 import { CARTDOCK, LOADING, type Open } from "./tables.ts";
 
-/** What is open with the docks too, for a player holding `outposts` outposts: the same, opened to them where there is one. */
+/** What is open with the docks too, for a player holding `outposts` outposts: the same, or a new value opened to them where there is one. */
 export function withDocks(open: Open, outposts: number): Open {
-  if (outposts > 0) open.kinds[LOADING] = open.kinds[CARTDOCK] = 1;
-  return open;
+  if (outposts === 0) return open;
+  const kinds = Uint8Array.from(open.kinds);
+  kinds[LOADING] = kinds[CARTDOCK] = 1;
+  return { ...open, kinds };
 }
