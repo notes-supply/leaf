@@ -74,19 +74,23 @@ export class MadeGround implements GroundOnCard {
     this.#p = p;
   }
 
-  /** The part of the ground in `view` (the page's art pixels), laid at the picture's corner. */
+  /** The part of the ground a frame of `view` (the page's art pixels) reads (`readBy`), laid at the picture's corner. */
   lay(view: Box, hands: Hands): void {
     this.layFloor(view, hands);
-    this.#src.drawThings(this.#p, view, hands.cleared);
+    this.#src.drawThings(this.#p, readBy(view), hands.cleared);
   }
 
-  /** The floor alone in `view`. */
+  /** The floor alone a frame of `view` reads. */
   layFloor(view: Box, hands: Hands): void {
-    this.#lay(view, view, hands);
+    this.#lay(readBy(view), readBy(view), hands);
   }
 
   ahead(view: Box, hands: Hands, until: number): boolean {
-    return this.#aheadFloor(view, hands, until) && this.#src.drawThings(NOWHERE, view, hands.cleared, until);
+    if (!this.#aheadFloor(readBy(view), hands, until)) return false;
+    // What stands on it a part at a time: a view's lying things and ferns, made in one call, took a frame of 170 ms.
+    for (const part of partsIn(readBy(view), this.#src.bounds))
+      if (performance.now() > until || !this.#src.drawThings(NOWHERE, part, hands.cleared, until)) return false;
+    return true;
   }
 
   /** The floor's parts in `view` not made yet, nearest the middle first. */
@@ -109,7 +113,7 @@ export class MadeGround implements GroundOnCard {
   layClearing(view: Box, land: Land, n: number, hands: Hands): void {
     const next = handsOf(land.plots.length, (k) => k === n || hands.cleared(k));
     for (const r of shapes(land)[n]?.rects ?? [])
-      this.#lay({ x: r.x * TILE, y: r.y * TILE, w: r.w * TILE, h: r.h * TILE }, view, next);
+      this.#lay({ x: r.x * TILE, y: r.y * TILE, w: r.w * TILE, h: r.h * TILE }, readBy(view), next);
   }
 
   drop(): void {
