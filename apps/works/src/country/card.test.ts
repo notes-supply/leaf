@@ -238,6 +238,13 @@ describe("a yard too large for most home sites", () => {
   });
 });
 
+/** The claims with the member holding `site`, as a merge leaves a yard on no land with a site held. */
+const holding = (site: Site): Claims => ({
+  ...NONE,
+  claims: [...NONE.claims, { site: site.id, player: "me", name: "Me" }],
+  mine: site.id,
+});
+
 /** The country for a built yard that stands on no site yet. */
 const homeless = (picked: Country["picked"], need = NEW_YARD): Country => ({
   ...at(NONE, picked),
@@ -283,11 +290,6 @@ describe("a built yard that stands on no site yet", () => {
 
   test("a site it already holds is suggested only if it fits; else the nearest free one that does", () => {
     const small = world.sites.find((s) => s.kind === "home" && !fits(s, LARGE)) ?? expect.unreachable("a small site");
-    const holding = (site: Site): Claims => ({
-      ...NONE,
-      claims: [...NONE.claims, { site: site.id, player: "me", name: "Me" }],
-      mine: site.id,
-    });
     expect(homeFor(world, holding(small), NEW_YARD)?.id).toBe(small.id);
     const instead = homeFor(world, holding(small), LARGE) ?? expect.unreachable("a site that fits");
     expect([instead.id === small.id, fits(instead, LARGE)]).toEqual([false, true]);
