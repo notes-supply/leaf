@@ -6,7 +6,7 @@ import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { member, worldOpen } from "@sequoia-leaf/kit/live.ts";
-import { type Answer, ask, isRecord } from "@sequoia-leaf/kit/net.ts";
+import { ask, isRecord } from "@sequoia-leaf/kit/net.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { tip, tipBeside, tipOff } from "@sequoia-leaf/kit/tip.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
@@ -33,6 +33,7 @@ import {
   NO_HOME,
   type Picked,
   type Refusal,
+  refusalOf,
   secondsLeft,
   signOf,
   type Trap,
@@ -176,14 +177,9 @@ async function refresh(): Promise<void> {
 }
 
 /** What Leaf said to a claim or a give-up, as the card says it: null for done. */
-function refusal(a: Answer): Refusal | null {
-  if (a.status === 200) return null;
-  const code = isRecord(a.body) ? a.body.code : null;
-  if (code === "taken" || code === "outpost" || code === "no_such_site" || code === "world_shut") return code;
-  return "failed";
-}
 async function change(init: RequestInit): Promise<Refusal | null> {
-  const why = refusal(await ask("/v1/game/world/claim", init));
+  const answer = await ask("/v1/game/world/claim", init);
+  const why = refusalOf(answer.status, answer.body);
   await refresh();
   return why;
 }

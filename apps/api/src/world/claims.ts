@@ -14,7 +14,7 @@ import { worldGround } from "./land.ts";
 
 /** What a claim came to: the site held, or why not, changing nothing. */
 export type Claimed =
-  { readonly is: "held"; readonly site: number } | { readonly is: "taken" | "no_such_site" | "outpost" };
+  { readonly is: "held"; readonly site: number } | { readonly is: "taken" | "gone" | "no_such_site" | "outpost" };
 
 const Claim = Schema.Struct({ site: Schema.Int, playerId: PlayerUuid, rev: Schema.Int });
 /** The yard on a held site as stored: its `rev` and text, or none (0 and null) for a holder who has no Works yard yet. */
@@ -66,8 +66,11 @@ export class WorldClaims extends Context.Service<
     readonly ground: WorldGround | null;
     /** The site the player holds, if any. */
     readonly mine: (player: PlayerId) => Effect.Effect<number | null>;
-    /** Takes `site` for a player or moves theirs to it, as `claim`, for a placing's transaction: false where another holds it. */
-    readonly hold: (player: PlayerId, site: number, now: number) => Effect.Effect<boolean>;
+    /**
+     * Takes `site` for a player or moves theirs to it, as `claim`, for a placing's transaction: `taken` where another
+     * holds it, `gone` for a player taken into another since (`merges`).
+     */
+    readonly hold: (player: PlayerId, site: number, now: number) => Effect.Effect<"held" | "taken" | "gone">;
   }
 >()("leaf/WorldClaims") {
   static readonly layer = Layer.effect(
@@ -103,6 +106,9 @@ export class WorldClaims extends Context.Service<
       });
       const write = (player: PlayerId, site: number, now: number) =>
         Effect.gen(function* () {
+          // A player taken into another (`merges`) holds nothing again: a claim begun before the merge finds it here.
+          if ((yield* sql`SELECT 1 FROM merges WHERE from_id = ${player}`).length > 0)
+            return { is: "gone" } satisfies Claimed;
           const mine = yield* heldBy(player);
           if (Option.isSome(mine) && mine.value.site === site) return { is: "held", site } satisfies Claimed;
           if ((yield* sql`SELECT 1 FROM world_homes WHERE site = ${site}`).length > 0)
@@ -137,7 +143,7 @@ export class WorldClaims extends Context.Service<
         ground,
         mine: (player) =>
           heldBy(player).pipe(Effect.map(Option.match({ onNone: () => null, onSome: (h) => h.site })), Effect.orDie),
-        hold: (player, site, now) => Effect.map(write(player, site, now), (did) => did.is === "held"),
+        hold: (player, site, now) => Effect.map(write(player, site, now), (did) => did.is),
         yard: (site) =>
           sites.has(site)
             ? keptOn(site).pipe(

@@ -14,20 +14,31 @@
  * plot or on other ground (what lies in it, the stream, a ford, a redwood); a piece of a plan of the
  * whole yard with no tile there. Then the yard is read onto the land as a kept yard is read onto
  * any (`vouch`), every tile by the offset, so a placed yard is the yard read back.
+ *
+ * A yard still as it was made (`asMade`) may instead be set on a new yard's land, whose yard plot is
+ * grown round its depot rather than the guild's: its depot is set on that land's, and the rest of it
+ * read back as it was, as nothing else stands on it to carry.
  */
 import { fromBase64 } from "./bytes.ts";
 import { unpackCells } from "./cells.ts";
+import type { KeptPiece } from "./cells.ts";
 import { here } from "./clock.ts";
 import { encode, vouch } from "./codec.ts";
 import { type KeptLand, keptLandOf, type Lands, piecesOn, tileOn } from "./keptland.ts";
-import { LAND, type Land } from "./land.ts";
+import { LAND, type Land, YARD_PLOT } from "./land.ts";
 import { piecesOf } from "./pieces.ts";
 import { keptBlueprint } from "./prints.ts";
-import { NONE } from "./tables.ts";
+import { DEPOT, NONE } from "./tables.ts";
 import type { Yard } from "./yard.ts";
 
 /** The guild land's plots, by id: the plots a yard may hold and still be placed or moved. */
 const GUILD_PLOTS = new Set(LAND.plots.map((p) => p.id));
+const GUILD_YARD = LAND.plots.find((p) => p.id === YARD_PLOT);
+/** Whether a land's yard plot is the guild land's in shape (a stamp of it), not a new yard's grown one. */
+const guildYardOn = (land: Land): boolean => {
+  const p = land.plots.find((q) => q.id === YARD_PLOT);
+  return p !== undefined && p.w === GUILD_YARD?.w && p.h === GUILD_YARD.h && p.tiles === GUILD_YARD.tiles;
+};
 
 /** A yard placed, or why it cannot be. */
 export type Placing = { readonly yard: Yard } | { readonly refused: string };
@@ -119,10 +130,41 @@ export function placeOnRefusal(y: Yard, land: Land): string | null {
  * choosing the site are never a time away (`awayOf`).
  */
 export function placeOn(y: Yard, land: Land, lengths: readonly number[] = []): Placing {
+  if (asMade(y) && !guildYardOn(land)) {
+    const depot = land.depot[1] * land.w + land.depot[0];
+    return readOnto(y, land, lengths, (_on, pieces) => pieces.map((p) => ({ ...p, tile: depot })));
+  }
   const why =
     placeOnRefusal(y, land) ??
     (lengths.length < y.routes.length ? "Your cart routes' new lengths are not known" : null);
   if (why !== null) return { refused: why };
+  return readOnto(y, land, lengths, (on, pieces) => piecesOn(on, land, pieces));
+}
+
+/**
+ * Whether a yard is still as it was made on the guild land: never placed, holding no plot but the yard plot, with
+ * nothing built but its depot, no plan of the whole yard, no cart route or outpost, and no redwood felled. Its first
+ * home may be a new yard's land (`placeOn`), and nothing of it is lost: nothing stands on it but the depot.
+ */
+export function asMade(y: Yard): boolean {
+  return (
+    y.land.id === undefined &&
+    reachedPlots(y).every((id) => id === YARD_PLOT) &&
+    y.kind.every((k) => k === NONE || k === DEPOT) &&
+    y.blueprints.every((b) => b?.whole !== true) &&
+    y.routes.length === 0 &&
+    y.outposts.length === 0 &&
+    y.felled.every((f) => f === 0)
+  );
+}
+
+/** A yard read onto `land` from its kept record, as a kept yard is (`vouch`), its pieces where `moved` sets them. */
+function readOnto(
+  y: Yard,
+  land: Land,
+  lengths: readonly number[],
+  moved: (on: KeptLand, pieces: readonly KeptPiece[]) => KeptPiece[],
+): Placing {
   const raw: unknown = JSON.parse(encode(y));
   const on = keptLandOf(y.land);
   if (typeof raw !== "object" || raw === null || Array.isArray(raw) || !("cells" in raw))
@@ -135,7 +177,7 @@ export function placeOn(y: Yard, land: Land, lengths: readonly number[] = []): P
   if (Array.isArray(rec.routes)) rec.routes = rec.routes.map((r: unknown, k) => movedRoute(r, on, land, lengths[k]));
   // The outposts come across untouched, each read back on its own land.
   const lands: Lands = new Map(y.outposts.map((o) => [o.land.id ?? "", o.land]));
-  const placed = vouch(rec, piecesOn(on, land, pieces), prints, land, on, lands);
+  const placed = vouch(rec, moved(on, pieces), prints, land, on, lands);
   if (placed === null) return { refused: "That yard cannot be kept" };
   placed.seen = here(placed);
   return { yard: placed };

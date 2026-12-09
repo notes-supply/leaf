@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { homeRule, landParts, stampOn } from "@sequoia-leaf/country";
+import { landOr, stampOn, yardRule } from "@sequoia-leaf/country";
 import { type WorldGround, worldSiteGround } from "@sequoia-leaf/country/world";
 import * as F from "@sequoia-leaf/factory";
 import type { Site } from "@sequoia-leaf/world";
@@ -28,8 +28,11 @@ export function worldGround(size: number): WorldGround {
   };
 }
 
-/** Why a yard is not placed on a site: settled on its own site, more than the site holds, or not placed by the rules. */
-export type Unplaced = "settled" | "too_small" | "not_placed" | "unreadable";
+/**
+ * Why a yard is not placed on a site: settled on its own site, more than the site holds, a site the land maker cannot
+ * make a land on for it (`no_room`, its reason in a player's words), or not placed by the rules.
+ */
+export type Unplaced = "settled" | "too_small" | "no_room" | "not_placed" | "unreadable";
 export type Placing =
   | { readonly text: string; readonly record: { readonly id: string; readonly body: string } }
   | { readonly refused: Unplaced; readonly why: string };
@@ -56,11 +59,14 @@ export function placing(world: WorldGround, site: Site, place: number, text: str
   const y = F.decode(text, landsOf(text, bodies));
   if (y === null) return { refused: "unreadable", why: "That yard does not read" };
   if (settled(y)) return { refused: "settled", why: "Your yard has grown into its site's own land: it stays there" };
-  const reached = F.reachedPlots(y);
+  // The very rule the page previews the site under: a new yard's land for a yard still as made, else its plots stamped.
+  const rule = yardRule(y);
   const ground = worldSiteGround(world, site, place);
-  if (stampOn(ground, reached) === null)
+  if (rule.stamp !== null && !rule.stamp.grown && stampOn(ground, rule.stamp.reached) === null)
     return { refused: "too_small", why: "That site cannot hold all your yard's plots" };
-  const body = F.landText(landParts(ground, homeRule(reached)));
+  const parts = landOr(ground, rule);
+  if ("refused" in parts) return { refused: "no_room", why: parts.refused };
+  const body = F.landText(parts);
   const id = idOf(body);
   const land = F.landFromRecord(body, id);
   if (land === null) throw new Error(`The land made for site ${site.id} does not read back`);

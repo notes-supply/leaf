@@ -26,6 +26,7 @@ import {
   Moved,
   NotAMember,
   NotYou,
+  NoYard,
   PurchaseRefused,
   Refused,
   RequestRefused,
@@ -280,13 +281,13 @@ export class GamePlayApi extends HttpApiGroup.make("gamePlay")
       params: GameParams,
       query: { differs: Schema.optional(Schema.String) },
       success: [PlayShown, CatchingUp],
-      error: [Missing, StateUnreadable],
+      error: [Missing, StateUnreadable, NoYard],
     }),
     HttpApiEndpoint.post("command", "/play/:game", {
       params: GameParams,
       payload: PlayBody,
       success: Played,
-      error: [Invalid, Missing, NotYou, Moved, StateUnreadable, SlowDown],
+      error: [Invalid, Missing, NotYou, Moved, StateUnreadable, SlowDown, NoYard],
     }).middleware(PlayBodyErrors),
     HttpApiEndpoint.get("standings", "/play/:game/standings", {
       params: GameParams,

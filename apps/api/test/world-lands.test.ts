@@ -3,12 +3,16 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { minecraftId, type PlayerId, playerId } from "@sequoia-leaf/core";
+import { grownYard } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
-import { readWorld } from "@sequoia-leaf/world";
+import { GROUNDS, readWorld } from "@sequoia-leaf/world";
 import { Effect } from "effect";
+import { SqlClient } from "effect/sql";
 
 import { mergeInto } from "../src/players/merge.ts";
+import { WorldClaims } from "../src/world/claims.ts";
+import { placing, worldGround } from "../src/world/land.ts";
 import { fakeBackend, type Fakes, sessionOf, testLeaf } from "./support.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
@@ -28,23 +32,27 @@ afterEach(async () => {
   await Promise.all(leaves.splice(0).map((l) => l.dispose()));
 });
 
-/** A Leaf with the world open, Alice's tier 2 yard kept on the guild land. */
-async function open(fakes: Fakes = {}) {
+/** A Leaf with the world open (unless `shut`), Alice's tier 2 yard kept on the guild land. */
+async function open(fakes: Fakes = {}, shut = false) {
   const clock = { now: T0 };
   const { fetcher } = fakeBackend({
     "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")),
     "bob-token": () => Response.json(sessionOf(bob, "Bob", "RECRUIT")),
   });
-  const leaf = testLeaf(clock, fetcher, { worldOpen: true }, fakes);
+  const leaf = testLeaf(clock, fetcher, { worldOpen: !shut }, fakes);
   const app = leaf.app();
   leaves.push(leaf, app);
-  const yard = staged("mid");
-  yard.at = T0;
-  yard.seen = F.here(yard);
-  await leaf.query(
-    (sql) =>
-      sql`INSERT INTO play_state (player_id, game, rev, state, updated_at) VALUES (${alice}, 'works', 1, ${F.FACTORY.encode(yard)}, ${T0})`,
-  );
+  /** A tier 2 yard on the guild land, never placed, kept for `player` as written at `at`. */
+  const yardFor = (player: PlayerId, at: number) => {
+    const yard = staged("mid");
+    yard.at = T0;
+    yard.seen = F.here(yard);
+    return leaf.query(
+      (sql) =>
+        sql`INSERT INTO play_state (player_id, game, rev, state, updated_at) VALUES (${player}, 'works', 1, ${F.FACTORY.encode(yard)}, ${at})`,
+    );
+  };
+  await yardFor(alice, T0);
   const send = async (method: string, path: string, player: PlayerId = alice, body?: unknown) => {
     const res = await app.request(path, {
       method,
@@ -64,6 +72,18 @@ async function open(fakes: Fakes = {}) {
       )
     )[0];
   const kept = (id: string) => leaf.query((sql) => sql`SELECT id FROM works_lands WHERE id = ${id}`);
+  /** A player's yard as stored, read with the land record it names; null for none. */
+  const yardOf = async (player: PlayerId) => {
+    const text = (await stored(player))?.state ?? "";
+    const ids = F.landsNamed(text);
+    const rows = await leaf.query<{ id: string; body: string }>(
+      (sql) => sql`SELECT id, body FROM works_lands WHERE id IN ${sql.in(ids.length > 0 ? ids : [""])}`,
+    );
+    const lands: F.Lands = new Map(
+      rows.flatMap((r) => F.landFromRecord(r.body, r.id) ?? []).map((l) => [l.id ?? "", l]),
+    );
+    return F.decode(text, lands);
+  };
   const homes = () => leaf.query((sql) => sql`SELECT site, player_id AS player FROM world_homes ORDER BY site`);
   /** A batch of no commands, played on the placing `on`. */
   const batch = (on: string | null, player: PlayerId = alice) =>
@@ -76,13 +96,38 @@ async function open(fakes: Fakes = {}) {
     kept,
     homes,
     batch,
+    yardFor,
+    yardOf,
     claim: (site: number, player: PlayerId = alice) => send("POST", "/v1/game/world/claim", player, { site }),
   };
 }
 
-/** `from` taken into `into` at `at`, as a Minecraft account linked to both. */
+/** `from` taken into `into` at `at`, as a Minecraft account linked to both, in the transaction that links it. */
+const mergeOf = (from: PlayerId, into: PlayerId, at: number) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    return yield* sql.withTransaction(mergeInto(from, into, minecraftId("b0b0b0b0-0000-4000-8000-000000000626"), at));
+  });
 const merged = (leaf: Awaited<ReturnType<typeof open>>["leaf"], from: PlayerId, into: PlayerId, at: number) =>
-  leaf.run(mergeInto(from, into, minecraftId("b0b0b0b0-0000-4000-8000-000000000626"), at));
+  leaf.run(mergeOf(from, into, at));
+
+/** A store whose first fetch of land records once `armed` waits (`at` told) until `open`: a placing held in its lane. */
+function gated() {
+  const gate = { armed: false, at: Promise.withResolvers<void>(), open: Promise.withResolvers<void>() };
+  const play: Fakes["play"] = (real) => ({
+    ...real,
+    lands: (ids) => {
+      if (!gate.armed) return real.lands(ids);
+      gate.armed = false;
+      gate.at.resolve();
+      return Effect.andThen(
+        Effect.promise(() => gate.open.promise),
+        real.lands(ids),
+      );
+    },
+  });
+  return { gate, play };
+}
 
 describe("a home taken on the world", () => {
   it("sets the yard on its site's land, kept as a record, the state's placings counted and read with it", async () => {
@@ -195,21 +240,10 @@ describe("a home taken on the world", () => {
 
   it("is given up in the yard's lane: asked while a claim places the yard, it is answered after, as settled", async () => {
     // The claim held at its first read of land records, in the yard's lane, until the give-up has asked for the lane.
-    const gate = { armed: false, at: Promise.withResolvers<void>(), open: Promise.withResolvers<void>() };
+    const { gate, play } = gated();
     const asked = Promise.withResolvers<void>();
     const { send, claim, homes } = await open({
-      play: (real) => ({
-        ...real,
-        lands: (ids) => {
-          if (!gate.armed) return real.lands(ids);
-          gate.armed = false;
-          gate.at.resolve();
-          return Effect.andThen(
-            Effect.promise(() => gate.open.promise),
-            real.lands(ids),
-          );
-        },
-      }),
+      play,
       playing: (real) => ({
         ...real,
         inLane: (playing, played, effect) =>
@@ -230,9 +264,87 @@ describe("a home taken on the world", () => {
     expect(await givenUp).toEqual([409, expect.objectContaining({ code: "settled" })]);
     expect(await homes()).toEqual([{ site: one, player: alice }]);
   });
+
+  it("is written whole or not at all: a fault after the site is held and the placing counted leaves neither", async () => {
+    // Armed, the yard's write fails after the site is held, the land kept and the placing counted, all in its transaction.
+    const failing = { left: 0 };
+    const { leaf, claim, stored, homes } = await open({
+      play: (real) => ({
+        ...real,
+        write: (...args) =>
+          failing.left > 0
+            ? Effect.suspend(() => {
+                failing.left--;
+                return Effect.die(new Error("the disk went away"));
+              })
+            : real.write(...args),
+      }),
+    });
+    const was = await stored();
+    failing.left = 1;
+    expect((await claim(one))[0]).toBe(500);
+    const lands = () => leaf.query((sql) => sql`SELECT id FROM works_lands`);
+    expect([await stored(), await homes(), await lands()]).toEqual([was, [], []]);
+    expect(await claim(one)).toEqual([200, { site: one }]);
+    expect([(await stored())?.placed, (await lands()).length]).toEqual([1, 1]);
+  });
 });
 
 describe("a merge of two members with yards on the world", () => {
+  it("moves the kept member's own yard past both revisions, so no copy held of it is played on a page of the other", async () => {
+    const { leaf, clock, claim, stored, homes, batch } = await open();
+    await claim(two, bob);
+    clock.now += 60_000;
+    // Alice's yard placed after Bob's, so the one kept, and held in her lane as placing 1.
+    await claim(one);
+    const was = await stored();
+    await merged(leaf, bob, alice, clock.now);
+    const kept = await stored();
+    expect([kept?.state === was?.state, (kept?.rev ?? 0) > (was?.rev ?? 0), kept?.placed]).toEqual([true, true, 2]);
+    expect(await homes()).toEqual([{ site: one, player: alice }]);
+    // Bob's page, planned on his own land as placing 1, is refused on Alice's yard; a page read since plays on 2.
+    expect(field((await batch("1"))[1], "code")).toBe("moved");
+    expect((await batch("2"))[0]).toBe(200);
+    // And the count runs on from the merge's: a move is placing 3, in Leaf's copy as in the database.
+    expect(await claim(two)).toEqual([200, { site: two }]);
+    expect((await stored())?.placed).toBe(3);
+    expect((await batch("3"))[0]).toBe(200);
+  });
+
+  it("refuses a claim of a member taken into another while it was placing: no yard and no home made for them", async () => {
+    const { gate, play } = gated();
+    const { leaf, clock, claim, stored, homes, yardFor } = await open({ play });
+    await yardFor(bob, T0 + 1000);
+    gate.armed = true;
+    const claimed = claim(two, bob);
+    await gate.at.promise;
+    clock.now += 60_000;
+    await merged(leaf, bob, alice, clock.now);
+    gate.open.resolve();
+    expect(await claimed).toEqual([409, expect.objectContaining({ code: "gone" })]);
+    expect([await stored(bob), await homes()]).toEqual([undefined, []]);
+  });
+
+  it("and a give-up beside it are each written whole: never the home of a yard the merge has just placed", async () => {
+    // Every step yields, so the give-up and the merge would interleave wherever either were not one transaction.
+    const { leaf, clock, claim, stored, homes } = await open({ stepsBeforeYield: 1 });
+    await leaf.query(
+      (sql) => sql`INSERT INTO world_homes (site, player_id, moved_at) VALUES (${one}, ${alice}, ${T0})`,
+    );
+    clock.now += 60_000;
+    await claim(two, bob);
+    const bobs = F.landsNamed((await stored(bob))?.state ?? "");
+    await leaf.run(
+      Effect.all([WorldClaims.use((claims) => claims.giveUp(alice)), mergeOf(bob, alice, clock.now)], {
+        concurrency: "unbounded",
+      }),
+    );
+    expect([F.landsNamed((await stored())?.state ?? ""), await homes()]).toEqual([
+      bobs,
+      [{ site: two, player: alice }],
+    ]);
+  });
+
   it("gives the kept member the home the kept yard stands on, frees the other, and counts a placing past both", async () => {
     const { leaf, clock, claim, stored, homes, batch } = await open();
     await claim(one);
@@ -266,5 +378,95 @@ describe("a merge of two members with yards on the world", () => {
     const placed = await stored();
     expect([F.landsNamed(placed?.state ?? "").length, placed?.placed]).toEqual([1, 3]);
     expect(await homes()).toEqual([{ site: one, player: alice }]);
+  });
+});
+
+describe("a member's first yard, with the world open", () => {
+  it("is made at their first take, on the site's new yard's land: until then Leaf answers that there is none", async () => {
+    const { send, claim, stored, batch, yardOf } = await open();
+    expect(await send("GET", "/v1/game/play/works", bob)).toEqual([409, expect.objectContaining({ code: "no_yard" })]);
+    expect(await batch(null, bob)).toEqual([409, expect.objectContaining({ code: "no_yard" })]);
+    expect(await stored(bob)).toBeUndefined();
+    expect(await claim(one, bob)).toEqual([200, { site: one }]);
+    const made = await yardOf(bob);
+    expect([made !== null && grownYard(made.land), made && F.reachedPlots(made)]).toEqual([true, ["yard"]]);
+    expect(field((await send("GET", "/v1/game/play/works", bob))[1], "on")).toBe("1");
+  });
+
+  it("is not made by a take that is refused: the next open still answers that there is none, and nothing is written", async () => {
+    const { leaf, send, claim, stored } = await open();
+    expect(await claim(one)).toEqual([200, { site: one }]);
+    expect(await claim(one, bob)).toEqual([409, expect.objectContaining({ code: "taken" })]);
+    expect(await send("GET", "/v1/game/play/works", bob)).toEqual([409, expect.objectContaining({ code: "no_yard" })]);
+    const lands = await leaf.query((sql) => sql`SELECT id FROM works_lands`);
+    expect([await stored(bob), lands.length]).toEqual([undefined, 1]);
+  });
+
+  it("on the oval moves again to another site's new yard's land, its oval yard plot with it", async () => {
+    const { claim, stored, yardOf } = await open();
+    await claim(one, bob);
+    const first = await yardOf(bob);
+    expect(await claim(two, bob)).toEqual([200, { site: two }]);
+    const moved = await yardOf(bob);
+    if (first === null || moved === null) throw new Error("Bob's yard does not read on its land");
+    expect([grownYard(moved.land), moved.land.id === first.land.id, F.reachedPlots(moved)]).toEqual([
+      true,
+      false,
+      ["yard"],
+    ]);
+    expect([moved.seed, (await stored(bob))?.placed]).toEqual([first.seed, 2]);
+  });
+
+  it("still as made on the guild land, takes the oval yard plot at its first take, its depot moved and the rest kept", async () => {
+    const { leaf, claim, yardOf } = await open();
+    const made = F.create({ seed: 31 });
+    made.at = T0;
+    made.seen = F.here(made);
+    await leaf.query(
+      (sql) =>
+        sql`INSERT INTO play_state (player_id, game, rev, state, updated_at) VALUES (${bob}, 'works', 1, ${F.FACTORY.encode(made)}, ${T0})`,
+    );
+    expect(F.asMade(made)).toBe(true);
+    expect(await claim(one, bob)).toEqual([200, { site: one }]);
+    const y = await yardOf(bob);
+    if (y === null) throw new Error("Bob's yard does not read on its land");
+    const [x, z] = y.land.depot;
+    expect([grownYard(y.land), y.kind[z * y.land.w + x], y.seed, y.done.length]).toEqual([true, F.DEPOT, 31, 0]);
+  });
+
+  it("with pieces of its own, keeps the guild's 16 by 12 yard plot on its new land", async () => {
+    const { claim, yardOf } = await open();
+    expect(await claim(one)).toEqual([200, { site: one }]);
+    const y = await yardOf(alice);
+    expect([y !== null && grownYard(y.land), y !== null && F.reachedPlots(y).length > 1]).toEqual([false, true]);
+  });
+
+  it("is made on the guild land at the first open as today while the world is shut", async () => {
+    const { send, stored } = await open({}, true);
+    expect((await send("GET", "/v1/game/play/works", bob))[0]).toBe(200);
+    expect(F.landsNamed((await stored(bob))?.state ?? "x")).toEqual([]);
+  });
+});
+
+describe("a site the land maker cannot make a yard's land on", () => {
+  // Site one drowned: none of it is ground a yard's land is laid on.
+  const ground = worldGround(world.size);
+  const place = world.sites.findIndex((s) => s.id === one);
+  const site = world.sites[place];
+  const drowned = Uint8Array.from(ground.ground);
+  const water = GROUNDS.indexOf("water");
+  for (let y = site?.y ?? 0; y < (site?.y ?? 0) + (site?.h ?? 0); y++)
+    for (let x = site?.x ?? 0; x < (site?.x ?? 0) + (site?.w ?? 0); x++) drowned[y * world.size + x] = water;
+
+  it("is refused for a new yard and a grown one alike, in the land maker's own words (`no_room`)", () => {
+    if (site === undefined) throw new Error("no site one");
+    const made = F.create({ seed: 1 });
+    const refused = placing({ ...ground, ground: drowned }, site, place, F.FACTORY.encode(made), new Map());
+    expect(refused).toEqual({ refused: "no_room", why: expect.stringContaining("no room") });
+    const yard = staged("mid");
+    expect(placing({ ...ground, ground: drowned }, site, place, F.FACTORY.encode(yard), new Map())).toEqual({
+      refused: "too_small",
+      why: "That site cannot hold all your yard's plots",
+    });
   });
 });

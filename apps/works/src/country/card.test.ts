@@ -20,6 +20,7 @@ import {
   placeLabels,
   plateOf,
   PLATES_FROM,
+  refusalOf,
   rideTo,
   ROOM_MARGIN,
   signOf,
@@ -106,6 +107,23 @@ describe("what the card offers", () => {
     const refused: Asked = { asking: null, refused: { site: freeSite.id, why: "taken" } };
     expect(cardOf(at(NONE, { site: freeSite.id }), refused)?.said).toBe("Somebody took it a moment ago.");
     expect(cardOf(at(NONE, { site: takenSite.id }), refused)?.said).toBeNull();
+  });
+
+  test("a claim refused is said in Leaf's own words for each code it answers, and `failed` for any other", () => {
+    const said = (status: number, body: unknown) => {
+      const why = refusalOf(status, body);
+      return why === null
+        ? null
+        : cardOf(at(NONE, { site: freeSite.id }), { asking: null, refused: { site: freeSite.id, why } })?.said;
+    };
+    expect(said(200, { site: freeSite.id })).toBeNull();
+    expect(said(409, { code: "settled" })).toBe("Your yard has grown into its own land, so it stays where it is.");
+    expect(said(409, { code: "too_small" })).toBe("This site cannot hold all your yard's plots.");
+    expect(said(409, { code: "no_room" })).toBe("This site has no room for your yard. Choose another.");
+    expect(said(409, { code: "not_placed" })).toBe("Your yard cannot be set on this site.");
+    expect(said(409, { code: "gone" })).toBe("This account was joined to another. Sign in again.");
+    expect(said(429, { code: "slow_down" })).toBe("Leaf did not answer. Try again.");
+    expect(said(502, null)).toBe("Leaf did not answer. Try again.");
   });
 
   test("a town: its free home sites of all, and Go to the square unless the trap is there", () => {

@@ -82,6 +82,9 @@ export interface Played {
   readonly showsDoors: boolean;
   readonly echoes: boolean;
   readonly room: (player: PlayerId) => string | null;
+  // Whether a player's state is made only where their home is taken, while the world is open (a Works yard, `Play.place`):
+  // until then they have none, and no other job makes one.
+  readonly homed: boolean;
 }
 
 const doneOf = <S, N>(done: Done<S, N>) => ({
@@ -132,6 +135,7 @@ export interface PlayedWith<State, Command> {
   readonly showsDoors?: boolean;
   readonly staff?: (raw: unknown) => Command | null;
   readonly copy?: (state: State) => State;
+  readonly homed?: boolean;
 }
 
 function keeperOf<State>(
@@ -153,7 +157,7 @@ const choreOf = <Command>(game: { readonly chore?: (command: Command) => boolean
 
 export function played<State, Command, View, Note, Short, Rec>(
   game: Game<State, Command, View, Note, Short, Rec>,
-  { room = () => null, showsDoors = false, staff = () => null, copy }: PlayedWith<State, Command> = {},
+  { room = () => null, showsDoors = false, staff = () => null, copy, homed = false }: PlayedWith<State, Command> = {},
 ): Played {
   const commandOf = readerOf((raw) => game.command(raw), staff);
   const needs = (text: string): readonly string[] => game.needs?.(text) ?? [];
@@ -259,6 +263,7 @@ export function played<State, Command, View, Note, Short, Rec>(
     showsDoors,
     echoes: game.echo !== undefined,
     room,
+    homed,
   };
 }
 
@@ -331,6 +336,7 @@ export const GAMES: Readonly<Record<GameId, Played>> = {
   works: played(FACTORY, {
     room: (player) => visitRoom("works", player),
     copy: copyYard,
+    homed: true,
   }),
   town: played(TOWN, { room: campRoom, showsDoors: true }),
   pulls: played(PULLS, { staff: readStaffCommand }),

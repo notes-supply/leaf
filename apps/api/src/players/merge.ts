@@ -61,14 +61,23 @@ export const mergeInto = Effect.fnUntraced(function* (
   // Each Works yard as it stands, read before the rows move: the home follows the yard kept (`moveHome`).
   const works = yield* sql<{
     player: string;
+    rev: number;
     placed: number;
     state: string;
-  }>`SELECT player_id AS player, placed, state FROM play_state WHERE game = 'works' AND player_id IN ${sql.in([from, into])}`;
+  }>`SELECT player_id AS player, rev, placed, state FROM play_state WHERE game = 'works' AND player_id IN ${sql.in([from, into])}`;
   const fromPlaced = works.some((w) => w.player === from && landsNamed(w.state).length > 0);
   const games = yield* moveGames(sql, from, into, now);
-  // The yard kept counts one placing past either's, so no page open on either stands on it unasked (`on`).
+  // Where both had a yard, the one kept counts a placing past either's, so that no page open on either stands on it
+  // unasked (`on`), and its revision passes both, as `moveGames` does for `from`'s, so that no copy held of it is taken.
   const most = Math.max(0, ...works.map((w) => w.placed));
-  if (most > 0) yield* sql`UPDATE play_state SET placed = ${most + 1} WHERE player_id = ${into} AND game = 'works'`;
+  if (works.length === 2 && most > 0) {
+    const past = Math.max(...works.map((w) => w.rev)) + 1;
+    yield* sql`
+      UPDATE play_state SET placed = ${most + 1}, rev = ${past}, due_at = ${now},
+        stood = CASE WHEN stood IS rev THEN ${past} ELSE stood END
+      WHERE player_id = ${into} AND game = 'works'
+    `;
+  }
   yield* addUp(sql, from, into, now);
   yield* moveLikes(sql, from, into);
   yield* moveHistory(sql, from, into);
