@@ -24,10 +24,13 @@ export interface Priced {
 /** The guild land's last ring. */
 export const LAST_RING = Math.max(...LAND.plots.map((p) => p.ring));
 
-/** The guild land's plots of each ring past the first, the cheapest first (of two alike, the first listed). */
+/**
+ * The guild land's plots of each ring, the cheapest first (of two alike, the first listed). The first ring's too: since
+ * 12-09 a yard keeps only the homestead plots it holds, and the rest of the homestead are natural plots of the first ring.
+ */
 const BY_PRICE: ReadonlyMap<number, readonly Priced[]> = new Map(
-  Array.from({ length: LAST_RING - 1 }, (_, k) => {
-    const ring = k + 2;
+  Array.from({ length: LAST_RING }, (_, k) => {
+    const ring = k + 1;
     const plots = PLOTS.filter((info, n) => info.id === LAND.plots[n]?.id && LAND.plots[n]?.ring === ring).toSorted(
       (a, b) => a.price - b.price,
     );

@@ -1,0 +1,100 @@
+/**
+ * A site's ground read from the world's files (`@sequoia-leaf/world`), in place of the old region: the `SiteGround` the
+ * land maker takes (`landParts`). The world keeps a byte a tile of ground (ground.png), heights a texel every
+ * `HEIGHT_STEP` tiles (height.png), and, once the generator writes it, each tile's site (sites.png: 0 on none, else the
+ * site's place in world.json's `sites` plus 1). Until then a site is its box.
+ */
+import { hashU } from "@sequoia-leaf/core/plane.ts";
+import { GROUNDS, HEIGHT_STEP, type Site } from "@sequoia-leaf/world";
+
+import { SEED, type SiteGround } from "./ground.ts";
+
+export interface WorldGround {
+  /** Tiles a side. */
+  readonly size: number;
+  /** ground.png: a byte a tile, its ground in the low four bits (`GROUNDS`), detail above. */
+  readonly ground: Uint8Array;
+  /** height.png: a texel every `HEIGHT_STEP` tiles a side, 0 low to 255 high. */
+  readonly height: Uint8Array;
+  /** sites.png, or null until the generator writes it (a site is then its box). */
+  readonly sites: Uint8Array | null;
+}
+
+/**
+ * The land maker's ground for each of the world's. It knew no field, green or lying: each is open ground to it, as a
+ * plot's grass is (a field is cleared ground, a green the town's, and what lies in the ground is the rule's to lay).
+ */
+const SEED_OF: Readonly<Record<(typeof GROUNDS)[number], number>> = {
+  grass: SEED.grass,
+  trees: SEED.trees,
+  clay: SEED.clay,
+  stone: SEED.stone,
+  water: SEED.water,
+  road: SEED.road,
+  sand: SEED.sand,
+  shallows: SEED.shallows,
+  marsh: SEED.marsh,
+  rock: SEED.rock,
+  face: SEED.face,
+  field: SEED.grass,
+  green: SEED.grass,
+  lying: SEED.grass,
+};
+const SEED_BY_BYTE = GROUNDS.map((g) => SEED_OF[g]);
+/** Grounds no outline holds, as the old plan's held none: water, shallows, rock face and road. */
+const NEVER_INSIDE = new Set<number>([SEED.water, SEED.shallows, SEED.face, SEED.road]);
+
+/**
+ * A site's ground: its box, the world's ground and heights over it, and its outline: `inside` where a test or tool draws
+ * one, else the world's sites.png, else the box; each less the grounds no outline holds. The site's place in world.json's
+ * `sites` names it in sites.png.
+ */
+export function worldSiteGround(
+  world: WorldGround,
+  site: Pick<Site, "id" | "x" | "y" | "w" | "h" | "gate">,
+  place: number,
+  drawn?: Uint8Array,
+): SiteGround {
+  const { w, h } = site;
+  const n = w * h;
+  const ground = new Uint8Array(n);
+  const wet = new Uint8Array(n);
+  const inside = new Uint8Array(n);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const [i, t] = [y * w + x, (site.y + y) * world.size + site.x + x];
+      const byte = world.ground[t] ?? 0;
+      const seed = SEED_BY_BYTE[byte & 15] ?? SEED.grass;
+      ground[i] = seed;
+      // Grass and trees keep their wetness two bits up their detail.
+      if (seed === SEED.grass || seed === SEED.trees) wet[i] = (byte >> 6) & 3;
+      const ours = drawn ? drawn[i] === 1 : world.sites ? world.sites[t] === place + 1 : true;
+      inside[i] = ours && !NEVER_INSIDE.has(seed) ? 1 : 0;
+    }
+  const height = heightsOver(world, site.x, site.y, w, h);
+  let [low, top] = [Infinity, -Infinity];
+  for (let i = 0; i < n; i++)
+    if (inside[i] === 1) [low, top] = [Math.min(low, height[i] ?? 0), Math.max(top, height[i] ?? 0)];
+  const span = Math.max(1, top - low);
+  const high = Uint8Array.from(height, (v) => Math.max(0, Math.min(255, Math.round(((v - low) * 255) / span))));
+  const gate: [number, number] = [site.gate.x - site.x, site.gate.y - site.y];
+  return { w, h, ground, inside, high, wet, gate, salt: hashU(site.id, 0x517e) };
+}
+
+/** Each tile's height over a box, between the texels round it (a texel's value at its middle), in 256ths of a step. */
+function heightsOver(world: WorldGround, x0: number, y0: number, w: number, h: number): Float64Array {
+  const side = world.size / HEIGHT_STEP;
+  const at = (tx: number, ty: number): number =>
+    world.height[Math.max(0, Math.min(side - 1, ty)) * side + Math.max(0, Math.min(side - 1, tx))] ?? 0;
+  const out = new Float64Array(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const [fx, fy] = [(x0 + x + 0.5) / HEIGHT_STEP - 0.5, (y0 + y + 0.5) / HEIGHT_STEP - 0.5];
+      const [ix, iy] = [Math.floor(fx), Math.floor(fy)];
+      const [ax, ay] = [fx - ix, fy - iy];
+      const top = at(ix, iy) * (1 - ax) + at(ix + 1, iy) * ax;
+      const bottom = at(ix, iy + 1) * (1 - ax) + at(ix + 1, iy + 1) * ax;
+      out[y * w + x] = top * (1 - ay) + bottom * ay;
+    }
+  return out;
+}

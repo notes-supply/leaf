@@ -1,13 +1,12 @@
 /**
- * The stamp: the guild land laid at a home's heart, out to the
- * furthest ring among the plots the yard has reached, the homestead (its first ring) at least. Every
- * plot of it that is laid lies whole inside the site's outline with `CLEAR` tiles of the outline all
- * round it; the plots the yard has reached and the homestead must, and any other that does not is
- * left out, its tiles the country's. Of the places where it may lie, the stamp lies where the most of
- * its plots stay, and of those where the yard's depot is nearest the gate. It is never turned: every
- * tile of it keeps its offset from the yard plot's corner, so a yard's pieces stand where they stood.
+ * The stamp: the guild land's plots a yard holds anything of (owns, has cleared, is clearing, or has smog on), and its
+ * yard plot, laid at a home's heart, each tile as the guild land has it. Every plot of it lies whole inside the site's
+ * outline with `CLEAR` tiles of the outline all round it. It is never turned: every tile of it keeps its offset from the
+ * yard plot's corner, so a yard's pieces stand where they stood. No other guild plot is laid, even in a ring the yard
+ * has reached (12-09): the rest of the outline is natural plots (`grow.ts`), each of the ring whose box it lies in
+ * (`ringBoxOf`), priced by its area (`rings.ts`).
  */
-import { LAND, type LandParts, NONE, type PlotParts, PLOTS } from "@sequoia-leaf/factory";
+import { LAND, type LandParts, NONE, type PlotParts, PLOTS, YARD_PLOT } from "@sequoia-leaf/factory";
 
 import type { SiteGround } from "./ground.ts";
 
@@ -50,9 +49,10 @@ function summed(inside: Uint8Array, w: number, h: number): Int32Array {
 }
 
 /**
- * Where a yard that has reached these plots stands on a site, or null where the site does not hold
- * it: the place that keeps the most of the stamp's plots, then the one whose depot is nearest the
- * gate, then the furthest north and west.
+ * Where a yard that holds anything of these plots (`reachedPlots`: owns, has cleared, is clearing, or has smog on)
+ * stands on a site, or null where the site does not hold it: those plots and the yard plot, each whole with its
+ * clearance, never turned (12-09: no other guild plot is kept, even in a ring the yard has reached); of the places
+ * that hold them, the one whose depot is nearest the gate, then the furthest north and west.
  */
 export function stampOn(
   site: Pick<SiteGround, "w" | "h" | "inside" | "gate">,
@@ -68,27 +68,51 @@ export function stampOn(
     const at = (px: number, py: number): number => sum[py * (w + 1) + px] ?? 0;
     return at(x1, y1) - at(x0, y1) - at(x1, y0) + at(x0, y0) === (x1 - x0) * (y1 - y0);
   };
-  const ours = LAND.plots.flatMap((p, k) => (p.ring <= ring ? [k] : []));
-  const must = ours.filter((k) => (LAND.plots[k]?.ring ?? 0) > 1 && reached.includes(LAND.plots[k]?.id ?? ""));
-  const fits = (ox: number, oy: number, k: number): boolean => {
-    const [dx, dy, bw, bh] = OFFSETS[k] ?? [0, 0, 0, 0];
-    return whole(ox + dx, oy + dy, bw, bh);
-  };
-  // The homestead's nine plots make one box of three plots by three, whose clearance is the box's.
-  const [hx, hy, hw, hh] = [-16, -12, 48, 36];
+  const kept = LAND.plots.flatMap((p, k) => (p.id === YARD_PLOT || reached.includes(p.id) ? [k] : []));
+  const boxes = kept.map((k) => OFFSETS[k] ?? ([0, 0, 0, 0] as const));
+  // The corners the kept plots allow at all: every one inside the box with its clearance.
+  const [minX, minY] = [Math.min(...boxes.map(([dx]) => dx)), Math.min(...boxes.map(([, dy]) => dy))];
+  const [maxX, maxY] = [
+    Math.max(...boxes.map(([dx, , bw]) => dx + bw)),
+    Math.max(...boxes.map(([, dy, , bh]) => dy + bh)),
+  ];
   const [dx, dy] = [LAND.depot[0] - LAND.origin[0], LAND.depot[1] - LAND.origin[1]];
   let best: { stamp: Stamp; far: number } | null = null;
-  for (let oy = -hy; oy + hy + hh <= h; oy++)
-    for (let ox = -hx; ox + hx + hw <= w; ox++) {
-      if (!whole(ox + hx, oy + hy, hw, hh) || !must.every((k) => fits(ox, oy, k))) continue;
-      const kept = ours.filter((k) => (LAND.plots[k]?.ring ?? 0) <= 1 || must.includes(k) || fits(ox, oy, k));
+  for (let oy = CLEAR - minY; oy + maxY + CLEAR <= h; oy++)
+    for (let ox = CLEAR - minX; ox + maxX + CLEAR <= w; ox++) {
+      if (!boxes.every(([bx, by, bw, bh]) => whole(ox + bx, oy + by, bw, bh))) continue;
       const far = (ox + dx - gate[0]) ** 2 + (oy + dy - gate[1]) ** 2;
-      const more = best === null || kept.length > best.stamp.plots.length;
-      if (more || (kept.length === best?.stamp.plots.length && far < best.far))
-        best = { stamp: { x: ox, y: oy, ring, plots: kept }, far };
+      if (best === null || far < best.far) best = { stamp: { x: ox, y: oy, ring, plots: kept }, far };
     }
   return best?.stamp ?? null;
 }
+
+/**
+ * The guild land's ring each tile of a site lies in, from the stamp's yard plot corner: the first ring whose box (the
+ * guild land's plots of that ring and nearer, the homestead's first) holds it, or 0 beyond the last. A natural plot
+ * takes its ring so (`site.ts`), as the guild plot it stands for had.
+ */
+export function ringBoxOf(stamp: Pick<Stamp, "x" | "y">): (x: number, y: number) => number {
+  return (x, y) => {
+    const [gx, gy] = [x - stamp.x, y - stamp.y];
+    const k = RING_BOXES.findIndex(([x0, y0, x1, y1]) => gx >= x0 && gy >= y0 && gx < x1 && gy < y1);
+    return k < 0 ? 0 : k + 1;
+  };
+}
+
+/** Each ring's box from the yard plot's corner: the bounds of the guild land's plots of that ring and nearer. */
+const RING_BOXES: readonly (readonly [number, number, number, number])[] = Array.from(
+  { length: Math.max(...LAND.plots.map((p) => p.ring)) },
+  (_, k) => {
+    const ours = OFFSETS.filter((_box, n) => (LAND.plots[n]?.ring ?? 0) <= k + 1);
+    return [
+      Math.min(...ours.map(([x]) => x)),
+      Math.min(...ours.map(([, y]) => y)),
+      Math.max(...ours.map(([x, , w]) => x + w)),
+      Math.max(...ours.map(([, y, , h]) => y + h)),
+    ] as const;
+  },
+);
 
 /** The arrays a land is made of, as `siteLand` fills them (`LandParts`), the box's width with them. */
 export type Laying = Pick<LandParts, "w" | "deposit" | "water" | "trunk" | "plot"> & { readonly ford: Uint8Array };
