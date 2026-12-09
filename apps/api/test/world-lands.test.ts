@@ -393,6 +393,30 @@ describe("a member's first yard, with the world open", () => {
     expect(field((await send("GET", "/v1/game/play/works", bob))[1], "on")).toBe("1");
   });
 
+  it("is not made by a take that is refused: the next open still answers that there is none, and nothing is written", async () => {
+    const { leaf, send, claim, stored } = await open();
+    expect(await claim(one)).toEqual([200, { site: one }]);
+    expect(await claim(one, bob)).toEqual([409, expect.objectContaining({ code: "taken" })]);
+    expect(await send("GET", "/v1/game/play/works", bob)).toEqual([409, expect.objectContaining({ code: "no_yard" })]);
+    const lands = await leaf.query((sql) => sql`SELECT id FROM works_lands`);
+    expect([await stored(bob), lands.length]).toEqual([undefined, 1]);
+  });
+
+  it("on the oval moves again to another site's new yard's land, its oval yard plot with it", async () => {
+    const { claim, stored, yardOf } = await open();
+    await claim(one, bob);
+    const first = await yardOf(bob);
+    expect(await claim(two, bob)).toEqual([200, { site: two }]);
+    const moved = await yardOf(bob);
+    if (first === null || moved === null) throw new Error("Bob's yard does not read on its land");
+    expect([grownYard(moved.land), moved.land.id === first.land.id, F.reachedPlots(moved)]).toEqual([
+      true,
+      false,
+      ["yard"],
+    ]);
+    expect([moved.seed, (await stored(bob))?.placed]).toEqual([first.seed, 2]);
+  });
+
   it("still as made on the guild land, takes the oval yard plot at its first take, its depot moved and the rest kept", async () => {
     const { leaf, claim, yardOf } = await open();
     const made = F.create({ seed: 31 });

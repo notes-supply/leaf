@@ -2,7 +2,25 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { create, item, LAND, landOf, NONE, placeOn, YARD_PLOT } from "@sequoia-leaf/factory";
+import {
+  asMade,
+  BELT,
+  counts,
+  create,
+  decode,
+  encode,
+  item,
+  LAND,
+  landOf,
+  NONE,
+  place,
+  placeOn,
+  saveBlueprint,
+  type Yard,
+  YARD_PLOT,
+} from "@sequoia-leaf/factory";
+import { near, tileNear } from "@sequoia-leaf/factory/test/near.ts";
+import { must } from "@sequoia-leaf/factory/test/yards.ts";
 import { GROUNDS, HEIGHT_STEP, readWorld } from "@sequoia-leaf/world";
 import { readGrey } from "@sequoia-leaf/world/png";
 
@@ -124,7 +142,7 @@ describe("a site's land made from the world's files", () => {
     expect(Math.min(...streamSteps)).toBeLessThanOrEqual(STREAM_STEP);
   });
 
-  it("a new yard moves to another site's land, its grown yard plot and what lies in it the same; a yard on the guild's 16 by 12 keeps that", () => {
+  it("a new yard moves to another site's land, its grown yard plot and what lies in it the same; a built yard on the guild's 16 by 12 keeps that", () => {
     const flat = drawn((x, y) => ((x * 7 + y * 3) % 23 === 0 ? "trees" : "grass"));
     const [a, b] = [site(40, 40, 144, 108), site(240, 300, 150, 112)];
     const ours = create({ land: landOf(landParts(worldSiteGround(flat, a, 0), homeRule())), seed: 0 });
@@ -132,10 +150,74 @@ describe("a site's land made from the world's files", () => {
     const there = landOf(landParts(worldSiteGround(flat, { ...b, id: 9 }, 0), yardRule(ours)));
     const moved = placeOn(ours, there);
     expect("refused" in moved ? moved.refused : null).toBeNull();
+    // A guild yard with a piece built of its own keeps the guild's 16 by 12 on its land.
     const guild = create({ land: LAND, seed: 0 });
-    expect(grownYard(guild.land)).toBe(false);
+    const yardPlot = LAND.plots.find((p) => p.id === YARD_PLOT)?.plot;
+    place(
+      guild,
+      guild.kind.findIndex((k, i) => k === NONE && LAND.plot[i] === yardPlot),
+      BELT,
+      0,
+    );
+    expect([grownYard(guild.land), asMade(guild)]).toEqual([false, false]);
     const stamped = landOf(landParts(worldSiteGround(flat, b, 0), yardRule(guild)));
     expect(grownYard(stamped)).toBe(false);
     expect("refused" in placeOn(guild, stamped)).toBe(false);
+  });
+
+  it("a guild yard never placed with nothing built but its depot takes a new yard's land, the oval, as one with no yard", () => {
+    const flat = drawn((x, y) => ((x * 7 + y * 3) % 23 === 0 ? "trees" : "grass"));
+    const empty = create({ land: LAND, seed: 0 });
+    expect([asMade(empty), yardRule(empty)]).toEqual([true, yardRule(null)]);
+    const land = landOf(landParts(worldSiteGround(flat, site(240, 300, 150, 112), 0), yardRule(empty)));
+    const placed = placeOn(empty, land);
+    if ("refused" in placed) throw new Error(placed.refused);
+    expect([grownYard(land), grownYard(placed.yard.land), placed.yard.land.depot]).toEqual([true, true, land.depot]);
+  });
+
+  it("a yard as made is set on a new yard's land whole: only its depot's tile, its `seen` and its Undo history begin again", () => {
+    const flat = drawn((x, y) => ((x * 7 + y * 3) % 23 === 0 ? "trees" : "grass"));
+    // Every goal of tiers 0 to 2 done (the drawing board among them, for plans).
+    const y = create({ land: LAND, seed: 7, tier: 3 });
+    // A belt built, kept as a plan and taken up again: Undo history, a plan and spare pieces, and nothing standing.
+    must(y, { do: "build", kind: "belt", ...near(3, 0), dir: 0 });
+    expect(saveBlueprint(y, 0, [tileNear(3, 0)])).toBeNull();
+    must(y, { do: "remove", ...near(3, 0) });
+    // Stock, Coins and research, and smog left on the yard plot by what stood there.
+    y.depot[item("plank")] = 40;
+    y.till = 2500;
+    y.launches.ever[0] = 1;
+    const yardPlot = LAND.plots.find((p) => p.id === YARD_PLOT)?.plot ?? -1;
+    y.smog.level[yardPlot] = 900;
+    expect([asMade(y), y.done.length > 0, y.blueprints[0] !== null]).toEqual([true, true, true]);
+    const back = decode(encode(y), new Map());
+    if (back === null) throw new Error("the yard does not read back");
+    const land = landOf(landParts(worldSiteGround(flat, site(240, 300, 150, 112), 0), yardRule(y)));
+    const placed = placeOn(y, land);
+    if ("refused" in placed) throw new Error(placed.refused);
+    const begunAgain = new Set(["land", "cells", "seen", "history", "stamp"]);
+    const kept = (z: Yard) => Object.entries(JSON.parse(encode(z))).filter(([k]) => !begunAgain.has(k));
+    const smogOnYard = (z: Yard) => z.smog.level[z.land.plots.find((p) => p.id === YARD_PLOT)?.plot ?? -1];
+    expect(kept(placed.yard)).toEqual(kept(back));
+    expect([Array.from(placed.yard.spare), placed.yard.open, placed.yard.blueprints]).toEqual([
+      Array.from(back.spare),
+      back.open,
+      back.blueprints,
+    ]);
+    expect([smogOnYard(placed.yard), back.history.length > 0, placed.yard.history.length]).toEqual([900, true, 0]);
+    expect(placed.yard.kind[land.depot[1] * land.w + land.depot[0]]).toBe(
+      back.kind[LAND.depot[1] * LAND.w + LAND.depot[0]],
+    );
+  });
+
+  it("a yard clearing, having cleared or with smog on a plot past its yard plot is not as made, and keeps the 16 by 12", () => {
+    const plot = LAND.plots.find((p) => p.id !== YARD_PLOT && p.ring === 1)?.plot ?? -1;
+    const clearing = create({ land: LAND, seed: 0 });
+    clearing.clearing = { plot, start: "#1", want: counts(), filled: counts() };
+    const cleared = create({ land: LAND, seed: 0 });
+    cleared.cleared.push(plot);
+    const smoggy = create({ land: LAND, seed: 0 });
+    smoggy.smog.level[plot] = 900;
+    for (const y of [clearing, cleared, smoggy]) expect([asMade(y), yardRule(y).stamp?.grown]).toEqual([false, false]);
   });
 });
