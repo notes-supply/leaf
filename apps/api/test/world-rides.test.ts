@@ -23,13 +23,6 @@ const world = readWorld(
 );
 const capital = world.towns.find((t) => t.kind === "capital")?.node ?? 0;
 const harbour = world.towns.find((t) => t.kind === "harbour")?.node ?? 0;
-/** The longest ride between two home gates, of a few far apart: past presence's 90 silent seconds. */
-const long = (() => {
-  const gates = world.sites.filter((s) => s.kind === "home");
-  const far = gates.toSorted((a, b) => a.gate.x + a.gate.y - (b.gate.x + b.gate.y));
-  const pairs = far.slice(0, 6).flatMap((a) => far.slice(-6).map((b) => go(world, a.node, b.node, T0 / 1000)));
-  return pairs.toSorted((a, b) => seconds(world, b) - seconds(world, a))[0];
-})();
 /** A ride as a page sends it: where it leaves from, where to, and how long ago it left. */
 const wire = (ride: Ride, ago: number) => ({ from: ride.from, to: ride.to, ago });
 
@@ -129,16 +122,22 @@ describe("members' rides", () => {
     await leaf.here(alice);
     expect(await leaf.seen(bob)).toEqual([]);
 
-    // A ride longer than presence's silent seconds: she rides on, but her page has gone quiet.
-    const ride = long ?? r;
-    expect(seconds(world, ride)).toBeGreaterThan(95);
+    // Riding on past presence's 90 silent seconds, each ride sent half a ride after the last so one always goes on,
+    // while the page never says it is there again: Alice is gone, and her ride with her.
     await leaf.here(alice);
-    await leaf.ride(alice, { ride: wire(ride, 0) });
-    await until(async () => (await leaf.seen(bob)).length === 1, "Alice's long ride shown to Bob");
-    leaf.clock.now += 89_000;
+    const step = Math.floor((seconds(world, r) * 1000) / 2);
+    for (let quiet = 0, out = true; quiet < 89_000; quiet += step, out = !out) {
+      const ride = out ? go(world, capital, harbour, 0) : go(world, harbour, capital, 0);
+      // oxlint-disable-next-line no-await-in-loop -- one ride sent after the last, as a rider sends them
+      expect((await leaf.ride(alice, { ride: wire(ride, 0) })).status).toBe(200);
+      leaf.clock.now += Math.min(step, 89_000 - quiet);
+    }
     expect((await leaf.seen(bob)).length).toBe(1);
     leaf.clock.now += 2000;
     await until(async () => (await leaf.seen(bob)).length === 0, "Alice's ride gone once Alice leaves presence");
+    // Her ride still goes on: back in presence, it is shown again.
+    await leaf.here(alice);
+    expect((await leaf.seen(bob)).length).toBe(1);
   });
 
   it("are shut with the world: every route of them none while it is", async () => {
