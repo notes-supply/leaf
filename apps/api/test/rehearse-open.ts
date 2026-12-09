@@ -166,6 +166,12 @@ if (flags.includes("--serve")) {
   const world = readWorld(
     readFileSync(fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/world.json")), "utf8"),
   );
+  // Which town a site is in, by name: a member placed outside the capital once its homes filled.
+  const capital = (world.towns.find((t) => t.kind === "capital") ?? world.towns[0])?.name ?? null;
+  const townOf = (site: number | null): string | null => {
+    const town = world.sites.find((s) => s.id === site)?.town;
+    return world.towns.find((t) => t.id === town)?.name ?? null;
+  };
   const probe = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data: () => undefined } });
   const port = probe.port;
   probe.stop(true);
@@ -249,27 +255,35 @@ if (flags.includes("--serve")) {
       const claims = field((await call(m, "GET", "/v1/game/world")).body, "claims");
       const held = new Set((Array.isArray(claims) ? claims : []).map((c) => Number(field(c, "site"))));
       const refused: string[] = [];
-      for (const skip = new Set<number>(); refused.length < 10;) {
+      const began = performance.now();
+      // As the page: the next suggested after each refusal, till none is free; told to slow down, the same one again 3 s on.
+      for (const skip = new Set<number>(); ;) {
         const site = nearestFreeHome(world, (s) => held.has(s) || skip.has(s));
-        if (site === undefined) return { site: null, refused, ms: 0 };
+        if (site === undefined) return { site: null, refused, ms: 0, tried: performance.now() - began };
         const t0 = performance.now();
         // oxlint-disable-next-line no-await-in-loop -- the page takes one after another
         const got = await call(m, "POST", "/v1/game/world/claim", { site: site.id });
         const ms = performance.now() - t0;
-        if (got.status === 200) return { site: site.id, refused, ms };
+        if (got.status === 200) return { site: site.id, refused, ms, tried: performance.now() - began };
         const code = field(got.body, "code");
         refused.push(typeof code === "string" ? code : String(got.status));
+        if (code === "slow_down") {
+          // oxlint-disable-next-line no-await-in-loop -- the member waits as told
+          await Bun.sleep(3000);
+          continue;
+        }
         skip.add(site.id);
       }
-      return { site: null, refused, ms: 0 };
     };
     const rows: {
       readonly member: string;
       readonly first: boolean;
       readonly firstOpenMs: number;
       readonly site: number | null;
+      readonly town: string | null;
       readonly refused: readonly string[];
       readonly takeMs: number;
+      readonly triedMs: number;
       readonly openMs: number;
       readonly opened: boolean;
     }[] = [];
@@ -285,8 +299,10 @@ if (flags.includes("--serve")) {
         first: before.code === "no_yard",
         firstOpenMs: Math.round(before.ms),
         site: took.site,
+        town: townOf(took.site),
         refused: took.refused,
         takeMs: Math.round(took.ms),
+        triedMs: Math.round(took.tried),
         openMs: Math.round(after.ms),
         opened: after.status === 200 && after.ok,
       };
@@ -294,7 +310,11 @@ if (flags.includes("--serve")) {
       console.log(JSON.stringify(row));
     }
     // A few move once before anyone has settled, to the next suggested home.
-    const moves: { readonly moved: number | null; readonly refused: readonly string[] }[] = [];
+    const moves: {
+      readonly moved: number | null;
+      readonly town: string | null;
+      readonly refused: readonly string[];
+    }[] = [];
     for (const m of order.filter((o) => o.text !== null).slice(0, MOVES)) {
       // oxlint-disable-next-line no-await-in-loop -- one member after another
       const took = await take(m);
@@ -303,6 +323,7 @@ if (flags.includes("--serve")) {
       const row = {
         member: m.name,
         moved: took.site,
+        town: townOf(took.site),
         refused: took.refused,
         takeMs: Math.round(took.ms),
         openMs: Math.round(after.ms),
@@ -336,7 +357,7 @@ if (flags.includes("--serve")) {
     const leafSaid: unknown = await (await fetch(`${base}/test/rehearse/stats`)).json();
     sample();
     const took = rows.filter((r) => r.site !== null);
-    const times = (k: "firstOpenMs" | "takeMs" | "openMs") => {
+    const times = (k: "firstOpenMs" | "takeMs" | "triedMs" | "openMs") => {
       const all = took.map((r) => r[k]);
       return { mean: Math.round(all.reduce((a, b) => a + b, 0) / Math.max(1, all.length)), worst: Math.max(0, ...all) };
     };
@@ -352,8 +373,19 @@ if (flags.includes("--serve")) {
         members: members.length,
         placed: took.length,
         opened: rows.filter((r) => r.opened).length,
-        refusals: [...rows, ...moves].flatMap((r) => r.refused),
+        refusals: Object.fromEntries(
+          Object.entries(
+            Object.groupBy(
+              [...rows, ...moves].flatMap((r) => r.refused),
+              (c) => c,
+            ),
+          ).map(([c, all]) => [c, all?.length ?? 0]),
+        ),
+        unplaced: rows.filter((r) => r.site === null).map((r) => r.member),
+        mostRefused: Math.max(0, ...rows.map((r) => r.refused.length)),
+        tried: times("triedMs"),
         moved: moves.filter((r) => r.moved !== null).length,
+        outsideCapital: rows.filter((r) => r.town !== null && r.town !== capital).length,
         firstOpen: times("firstOpenMs"),
         take: times("takeMs"),
         open: times("openMs"),
