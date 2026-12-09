@@ -511,6 +511,11 @@ export const onTiles = (c: number, size: number, at: number): number => (Math.ro
 
 /** The most tiles made in a frame: some 7 ms each with the woods' trees on a software renderer, 12 of them a frame under its tenth of a second. */
 const TILES_A_FRAME = 12;
+/**
+ * Below 16 pixels a tile, a tile made holds four times the world, its ways and its fade: four a frame, so a step to a
+ * new zoom costs a frame no more than it did before the ways were laid (`Roads`).
+ */
+const TILES_A_FRAME_BELOW = 4;
 
 /**
  * How much of the ground's art shows over each tile's colour at `scale` screen pixels a tile: all of it
@@ -753,8 +758,7 @@ export class CountryView {
     const keep = { tx0: tx0 - 1, tx1: tx1 + 1, ty0: ty0 - 1, ty1: ty1 + 1 };
     const index = new Int16Array(gw * gh).fill(-1);
     const detail = detailAt(at);
-    // A tile made below 16 pixels a tile holds four times the world and costs some half as much again: half as many a frame.
-    const most = at < 16 ? TILES_A_FRAME / 2 : TILES_A_FRAME;
+    const most = at < 16 ? TILES_A_FRAME_BELOW : TILES_A_FRAME;
     let made = 0;
     const was = drawingInto(gl);
     const make = (tx: number, ty: number): number => {

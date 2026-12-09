@@ -428,7 +428,8 @@ for (let y = 0; y < N; y++)
     else if (near.d < half + 2) put(x, y, G("shallows"), 1 | 8);
     else if (inland < 60 && Math.abs(frameU(x, y) - HEAD.u) < HEAD.width * 0.9 && grain > 0.35) put(x, y, G("rock"));
     else if (inland < 10 + 8 * grain) put(x, y, G("sand"));
-    else if (near.d < half + 5 && grain > 0.4) put(x, y, G("clay"));
+    // A river's bank: a broken strip of clay a tile or so past its shallows; the grass or marsh it runs through elsewhere.
+    else if (near.d < half + 3.5 && grain > 0.62) put(x, y, G("clay"));
     else if (h > 0.78 + 0.08 * lumps + 0.02 * grain) put(x, y, slopeAt(x, y) > 0.9 ? G("face") : G("rock"));
     else if (h > 0.6 && lumps + 0.1 * grain > 0.7 + 0.4 * (0.78 - h)) put(x, y, G("stone"));
     else if (h < 0.17 && wet >= 2 && damp + 0.2 * grain > 0.58) put(x, y, G("marsh"));
