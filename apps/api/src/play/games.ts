@@ -69,9 +69,12 @@ export interface Played {
   readonly reads: (command: unknown) => boolean;
   readonly chore: (command: unknown) => boolean;
   readonly needs: (text: string) => readonly string[];
-  readonly read: (text: string, postcard: string | null) => Held | null;
+  // Of the records stored text names (`needs`), those not read yet: their bodies are to be given to `read` and `still`.
+  readonly missing: (text: string) => readonly string[];
+  // Stored text as held, read with the records it names: each read once from its body and kept, a record never changing.
+  readonly read: (text: string, postcard: string | null, bodies?: Bodies) => Held | null;
   // What anybody is shown of stored text as it was kept, at its own moment and run on to none (`Game.still`); null where it does not read.
-  readonly still: (text: string) => { readonly view: unknown } | null;
+  readonly still: (text: string, bodies?: Bodies) => { readonly view: unknown } | null;
   // Whether stored text is a newer Leaf's (`NEWER`), which `read` refuses: it is left exactly as it is.
   readonly newer: (text: string) => boolean;
   readonly tends: boolean;
@@ -118,6 +121,12 @@ const NEWER: Readonly<Record<GameId, (text: string) => boolean>> = {
   pulls: (text) => newerThan(text, PULLS_VERSION),
 };
 
+/** Records' bodies by id (the Works' land records, `works_lands`), as stored. */
+export type Bodies = ReadonlyMap<string, string>;
+const NO_BODIES: Bodies = new Map();
+/** Records read and kept a game, at most: a Works land record is a site's land, a few hundred kilobytes read. */
+const RECORDS_KEPT = 64;
+
 export interface PlayedWith<State, Command> {
   readonly room?: (player: PlayerId) => string | null;
   readonly showsDoors?: boolean;
@@ -148,6 +157,25 @@ export function played<State, Command, View, Note, Short, Rec>(
 ): Played {
   const commandOf = readerOf((raw) => game.command(raw), staff);
   const needs = (text: string): readonly string[] => game.needs?.(text) ?? [];
+  // Records read, the latest used last: one past `RECORDS_KEPT` lets go of the one used least lately.
+  const records = new Map<string, Rec>();
+  const recordsOf = (text: string, bodies: Bodies): ReadonlyMap<string, Rec> | null => {
+    const out = new Map<string, Rec>();
+    for (const id of needs(text)) {
+      const body = bodies.get(id);
+      const rec = records.get(id) ?? (body === undefined ? null : (game.record?.(id, body) ?? null));
+      if (rec === null) return null;
+      records.delete(id);
+      records.set(id, rec);
+      out.set(id, rec);
+    }
+    for (const id of records.keys()) if (records.size > RECORDS_KEPT) records.delete(id);
+    return out;
+  };
+  const stateOf = (text: string, bodies: Bodies): State | null => {
+    const recs = recordsOf(text, bodies);
+    return recs === null ? null : game.decode(text, recs);
+  };
   const keeping = keeperOf(game, copy);
   const held = (decoded: State, stored: string | null): Held => {
     let state = decoded;
@@ -217,13 +245,14 @@ export function played<State, Command, View, Note, Short, Rec>(
     reads: (command) => commandOf(command) !== null,
     chore: (raw) => choreOf(game, commandOf(raw)),
     needs,
-    read: (text, postcard) => {
-      const decoded = needs(text).length > 0 ? null : game.decode(text, new Map());
-      return decoded === null ? null : held(decoded, postcard);
+    missing: (text) => needs(text).filter((id) => !records.has(id)),
+    read: (text, postcard, bodies = NO_BODIES) => {
+      const state = stateOf(text, bodies);
+      return state === null ? null : held(state, postcard);
     },
-    still: (text) => {
-      const decoded = needs(text).length > 0 ? null : game.decode(text, new Map());
-      return decoded === null || game.still === undefined ? null : { view: game.still(decoded) };
+    still: (text, bodies = NO_BODIES) => {
+      const state = stateOf(text, bodies);
+      return state === null || game.still === undefined ? null : { view: game.still(state) };
     },
     newer: NEWER[game.id],
     tends: game.tend !== undefined,
@@ -277,7 +306,7 @@ export const unreadable = (game: string, player: PlayerId, rev: number, so: stri
   });
 
 export function unread(game: Played, player: PlayerId, rev: number, text: string) {
-  const [missing] = game.needs(text);
+  const [missing] = game.missing(text);
   if (missing !== undefined) {
     const so = `it names the land record ${missing}, which Leaf does not have; it is left as it is`;
     return Effect.as(unreadable(game.id, player, rev, so), false);

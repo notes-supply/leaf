@@ -1,4 +1,6 @@
-import { Clock, Effect } from "effect";
+import type { PlayerId } from "@sequoia-leaf/core";
+import * as F from "@sequoia-leaf/factory";
+import { Clock, Effect, Option } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
 
@@ -8,7 +10,11 @@ import { ClaimRefused, SlowDown, StateUnreadable, WorldMissing } from "../../api
 import { AppConfig } from "../../config.ts";
 import { PlayerNames } from "../../game/names.ts";
 import { GAMES } from "../../play/games.ts";
+import { Play } from "../../play/service.ts";
+import { PlayStore } from "../../play/store.ts";
 import { WorldClaims } from "../../world/claims.ts";
+import { landsOf, placing, settled } from "../../world/land.ts";
+import { playingOf } from "./shared.ts";
 
 const shut = new WorldMissing({ code: "world_shut", message: "The world is not open yet" });
 
@@ -16,6 +22,9 @@ const shut = new WorldMissing({ code: "world_shut", message: "The world is not o
 const YARD_READS = { rate: 4, burst: 160 } as const;
 /** A site as a path names it: a whole number written plainly. */
 const SITE = /^(0|[1-9]\d{0,8})$/;
+const REFUSALS = ["taken", "settled", "too_small", "not_placed"] as const;
+/** A placing's refusal as the claim answers it: `not_placed` for any the answer does not name. */
+const refusal = (code: string): (typeof REFUSALS)[number] => REFUSALS.find((r) => r === code) ?? "not_placed";
 
 /** `/v1/game/world`: every claim with its holder's name, the caller's own taken, moved or given up; all `404` while shut. */
 export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (handlers) =>
@@ -23,8 +32,20 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
     const { worldOpen } = yield* AppConfig;
     const claims = yield* WorldClaims;
     const names = yield* PlayerNames;
+    const store = yield* PlayStore;
+    const play = yield* Play;
     const open = worldOpen ? Effect.void : Effect.fail(shut);
     const reads = new Allowances([YARD_READS], 1000);
+    /** Whether the player's yard stands on its site's land (`placed`) and holds a plot of that land's own (`settled`). */
+    const standing = (player: PlayerId) =>
+      Effect.gen(function* () {
+        const stored = yield* store.read(player, GAMES.works.id);
+        const text = Option.isSome(stored) ? stored.value.state : "";
+        const ids = F.landsNamed(text);
+        if (ids.length === 0) return { placed: false, settled: false };
+        const y = F.decode(text, landsOf(text, yield* store.lands(ids)));
+        return { placed: true, settled: y !== null && settled(y) };
+      });
     return handlers
       .handle("world", () =>
         Effect.gen(function* () {
@@ -40,6 +61,7 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
               rev: c.rev,
             })),
             mine: all.find((c) => c.playerId === playerId)?.site ?? null,
+            ...(yield* standing(playerId)),
           };
         }),
       )
@@ -50,16 +72,27 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
           const now = yield* Clock.currentTimeMillis;
           // The holder's plate shows the name the backend vouched for.
           yield* names.remember(identity.playerId, identity.username, now);
-          const did = yield* claims.claim(identity.playerId, payload.site, now);
-          switch (did.is) {
-            case "held":
-              return { site: did.site };
-            case "taken":
-              return yield* new ClaimRefused({ code: "taken", message: "Somebody holds that site" });
-            case "outpost":
-              return yield* new ClaimRefused({ code: "outpost", message: "Outpost sites are not offered yet" });
-            case "no_such_site":
-              return yield* new WorldMissing({ code: "no_such_site", message: "The world has no such site" });
+          const sited = claims.site(payload.site);
+          if (sited === undefined || claims.ground === null)
+            return yield* new WorldMissing({ code: "no_such_site", message: "The world has no such site" });
+          if (sited.site.kind !== "home")
+            return yield* new ClaimRefused({ code: "outpost", message: "Outpost sites are not offered yet" });
+          if ((yield* claims.mine(identity.playerId)) === sited.site.id) return { site: sited.site.id };
+          // The yard is set on the site's land in its lane, and the site held in the same transaction as it is written.
+          const { ground } = claims;
+          const placed = yield* play.place(
+            playingOf(identity),
+            GAMES.works,
+            (text, bodies) => placing(ground, sited.site, sited.place, text, bodies),
+            claims.hold(identity.playerId, sited.site.id, now),
+          );
+          switch (placed.status) {
+            case "placed":
+              return { site: sited.site.id };
+            case "unreadable":
+              return yield* new StateUnreadable({ code: "state_unreadable", message: "Your yard does not read" });
+            case "refused":
+              return yield* new ClaimRefused({ code: refusal(placed.code), message: placed.why });
           }
         }),
       )
@@ -81,7 +114,10 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
           const etag = `"${GAMES.works.rules}.${yard.playerId}.${yard.rev}"`;
           const request = yield* HttpServerRequest.HttpServerRequest;
           if (request.headers["if-none-match"] === etag) return undefined;
-          const still = yard.state === null ? { view: null } : GAMES.works.still(yard.state);
+          // A yard on a land of its own is read with its land record (`works_lands`).
+          const bodies =
+            yard.state === null ? new Map<string, string>() : yield* store.lands(GAMES.works.missing(yard.state));
+          const still = yard.state === null ? { view: null } : GAMES.works.still(yard.state, bodies);
           if (still === null)
             return yield* new StateUnreadable({ code: "state_unreadable", message: "That yard does not read" });
           return HttpApiSchema.withHeaders({
@@ -93,7 +129,11 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
       .handle("giveUp", () =>
         Effect.gen(function* () {
           yield* open;
-          yield* claims.giveUp((yield* CurrentIdentity).playerId);
+          if ((yield* claims.giveUp((yield* CurrentIdentity).playerId)) === "settled")
+            return yield* new ClaimRefused({
+              code: "settled",
+              message: "Your yard stands on its site's land: it stays there",
+            });
           return { site: null };
         }),
       );

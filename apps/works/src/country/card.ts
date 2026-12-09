@@ -12,13 +12,18 @@ export interface Claim {
 export interface Claims {
   readonly claims: readonly Claim[];
   readonly mine: number | null;
+  /** The player's yard stands on its site's land: its home is not given up. */
+  readonly placed: boolean;
+  /** It holds a plot of that land's own as well: it does not move. */
+  readonly settled: boolean;
 }
 /** Where the trap is: standing at a node, or on a ride (`left` on the same clock as `now`). */
 export type Trap = { readonly at: number } | { readonly ride: Ride };
 export type Picked = { readonly site: number } | { readonly town: number } | null;
 export type View = "yard" | "map";
 /** What a claim or giving up was refused with: the server's codes, and `failed` for no answer. */
-export type Refusal = "taken" | "outpost" | "no_such_site" | "world_shut" | "failed";
+export type Refusal =
+  "taken" | "outpost" | "settled" | "too_small" | "not_placed" | "no_such_site" | "world_shut" | "failed";
 
 export interface Country {
   readonly world: World;
@@ -69,6 +74,9 @@ export interface Mark {
 const REFUSED: Readonly<Record<Refusal, string>> = {
   taken: "Somebody took it a moment ago.",
   outpost: "Outposts come later.",
+  settled: "Your yard has grown into its own land, so it stays where it is.",
+  too_small: "This site cannot hold all your yard's plots.",
+  not_placed: "Your yard cannot be set on this site.",
   no_such_site: "This site is not on Leaf's map.",
   world_shut: "The country is shut for now.",
   failed: "Leaf did not answer. Try again.",
@@ -350,10 +358,16 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
           ? "Free."
           : `${claim.name ?? "A member"}'s home.`;
   const said = asked.refused?.site === site.id ? REFUSED[asked.refused.why] : null;
+  // A yard grown into its own land stays: said once, on a free site it could otherwise have moved to.
+  const stays = home !== undefined && !mine && claim === undefined && site.kind === "home" && c.claims.settled;
   const card = {
     title: site.name,
     under: townOf(c.world, site.town)?.name ?? "",
-    lines: [who, rideLine(c, site.node)],
+    lines: [
+      who,
+      ...(stays ? [`Your yard has grown into its own land: it stays at ${home.name}.`] : []),
+      rideLine(c, site.node),
+    ],
     said,
   };
   const no: Button = { label: "Cancel", does: { cancel: true }, tone: "no" };
@@ -371,7 +385,7 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
       buttons: [{ label: "Give it up", does: { giveUp: site.id }, tone: "yes" }, no],
     };
   const offer: Button[] =
-    site.kind === "outpost" || (claim !== undefined && !mine)
+    site.kind === "outpost" || (claim !== undefined && !mine) || stays || (mine && c.claims.placed)
       ? []
       : mine
         ? [{ label: "Give up this home", does: { askGiveUp: site.id }, tone: "plain" }]

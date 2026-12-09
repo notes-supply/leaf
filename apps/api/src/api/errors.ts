@@ -57,6 +57,8 @@ export class Missing extends Schema.Error<Missing>("Missing")(
 ) {}
 
 export class NotYou extends Schema.Error<NotYou>("NotYou")(answer("not_you"), { httpApiStatus: 409 }) {}
+// A batch played on a land the state no longer stands on (its home moved since the page read it): none of it is done.
+export class Moved extends Schema.Error<Moved>("Moved")(answer("moved"), { httpApiStatus: 409 }) {}
 
 export class StateUnreadable extends Schema.Error<StateUnreadable>("StateUnreadable")(answer("state_unreadable"), {
   httpApiStatus: 409,
@@ -71,9 +73,12 @@ export class WorldMissing extends Schema.Error<WorldMissing>("WorldMissing")(
 ) {}
 
 /** A home site not claimed, changing nothing: somebody holds it, or it is an outpost site, not offered yet. */
-export class ClaimRefused extends Schema.Error<ClaimRefused>("ClaimRefused")(answer("taken", "outpost"), {
-  httpApiStatus: 409,
-}) {}
+// `settled`: the claimant's yard holds a plot of its site's own land, so it neither moves nor gives its home up;
+// `too_small`: the site cannot hold every plot the yard holds; `not_placed`: the rules would not set the yard there.
+export class ClaimRefused extends Schema.Error<ClaimRefused>("ClaimRefused")(
+  answer("taken", "outpost", "settled", "too_small", "not_placed"),
+  { httpApiStatus: 409 },
+) {}
 
 export class BodyTooLarge extends Schema.Error<BodyTooLarge>("BodyTooLarge")(answer("body_too_large"), {
   httpApiStatus: 413,
