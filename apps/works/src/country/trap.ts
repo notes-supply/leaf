@@ -76,6 +76,29 @@ function seat(face: Face): { x: number; up: number; dir: Dir } {
   return face.left ? { x: 8, up, dir: 1 } : { x: -8, up, dir: 2 };
 }
 
+/**
+ * The trap's two layers for each face and moment, as its atlas draws them (slanted on a slope, turned over to its left
+ * side): the same for every driver, so made once, as a face is first drawn, and drawn from for every figure after.
+ */
+const CELLS: (Layers | undefined)[] = [];
+function cellOf(face: Face, k: number, row: number): Layers {
+  const at = k * MOMENTS * SPOKES + row;
+  const kept = CELLS[at];
+  if (kept !== undefined) return kept;
+  const [moment, turned] = [row % MOMENTS, row >= MOMENTS];
+  const picture: Layers =
+    face.view === "front"
+      ? trapFront(moment, turned)
+      : face.view === "back"
+        ? trapBack(moment, turned)
+        : trapSide(moment, turned);
+  const shown =
+    face.slope === 0 ? picture : { under: slanted(picture.under, face.slope), over: slanted(picture.over, face.slope) };
+  const made = face.left ? { under: mirror(shown.under), over: mirror(shown.over) } : shown;
+  CELLS[at] = made;
+  return made;
+}
+
 /** One face's cells (each moment and place of the spokes: a column of the atlas) drawn into `g` at `x` across, its driver sitting between the trap's two layers. */
 function faceInto(g: CanvasRenderingContext2D, x: number, k: number, driver: Body | null): void {
   const face = FACES[k];
@@ -83,17 +106,7 @@ function faceInto(g: CanvasRenderingContext2D, x: number, k: number, driver: Bod
   const s = seat(face);
   const sitting = driver === null ? undefined : posed(driver, s.dir, POSE.sit);
   for (let row = 0; row < MOMENTS * SPOKES; row++) {
-    const [moment, turned] = [row % MOMENTS, row >= MOMENTS];
-    const picture: Layers =
-      face.view === "front"
-        ? trapFront(moment, turned)
-        : face.view === "back"
-          ? trapBack(moment, turned)
-          : trapSide(moment, turned);
-    const slant = (l: Layers): Layers =>
-      face.slope === 0 ? l : { under: slanted(l.under, face.slope), over: slanted(l.over, face.slope) };
-    const shown = slant(picture);
-    const { under, over } = face.left ? { under: mirror(shown.under), over: mirror(shown.over) } : shown;
+    const { under, over } = cellOf(face, k, row);
     const [ox, oy] = [x + SPOT_X, row * CELL_H + SPOT_Y];
     g.drawImage(under.c, ox - under.ax, oy - under.ay);
     if (sitting) g.drawImage(sitting, ox + s.x - FOOT_X, oy - s.up - FOOT_Y);
