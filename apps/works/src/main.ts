@@ -324,7 +324,6 @@ function paceDrawing(frame: (now: number, dt: number) => void): void {
     }
     counting.rows.length = 0;
     frame(now, dt);
-    opening.firstFrame ??= performance.now();
     if (first.at === Infinity) return;
     if (first.at < 0) first.at = now;
     first.last = now;
@@ -531,7 +530,8 @@ async function boot(): Promise<Page | null> {
     refreshAll();
   }
 
-  function draw(now: number): void {
+  /** False while the page's first picture waits for its floor (`drawYard`). */
+  function draw(now: number): boolean {
     // A window carried to a screen with another pixel ratio is not always told it was resized.
     if ((window.devicePixelRatio || 1) !== S.view.dpr) fit();
     // What is aimed is drawn of the yard as it is: worked out again if the yard or the purse has changed under it.
@@ -540,9 +540,10 @@ async function boot(): Promise<Page | null> {
     keepCardBeside();
     // The frame's beginning: one start for all that is made ahead in it, the floor's and the far map's (`aheadUntil`).
     tickCountry();
-    drawYard(art, { lead: S.held ? heldLead : leadAt(now), pace: power(S.world).pace });
+    if (!drawYard(art, { lead: S.held ? heldLead : leadAt(now), pace: power(S.world).pace })) return false;
     drawWords(ctx, wordPx, inset.top * S.view.dpr);
     lap("words");
+    return true;
   }
 
   // With `?meter` in the address, a corner says how the screen is keeping up: the frames a second
@@ -583,9 +584,11 @@ async function boot(): Promise<Page | null> {
     lap();
     if (!S.held) advance(dt, now);
     lap("page");
-    if (!document.body.classList.contains("choosing")) draw(now);
-    if (told) return;
+    const pictured = document.body.classList.contains("choosing") || draw(now);
+    // The town opens its door on the yard's first picture.
+    if (told || !pictured) return;
     told = true;
+    opening.firstFrame = performance.now();
     tell({ town: "ready" });
   }
 
@@ -626,7 +629,7 @@ async function boot(): Promise<Page | null> {
 export interface Page {
   /** A moment of the screen: with `now`, the page's clock, the yard is run on to Leaf's tick too. */
   advance(dt: number, now: number | null): void;
-  draw(now: number): void;
+  draw(now: number): boolean;
   /** Everything over the yard brought up to date. */
   refresh(): void;
   /** Stops the screen running the yard on, showing it `lead` of the way into its next tick, the screen's clock at `at`. */

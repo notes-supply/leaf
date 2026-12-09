@@ -85,6 +85,26 @@ export class MadeGround implements GroundOnCard {
     this.#lay(view, view, hands);
   }
 
+  ahead(view: Box, hands: Hands, until: number): boolean {
+    return this.#aheadFloor(view, hands, until) && this.#src.drawThings(NOWHERE, view, hands.cleared, until);
+  }
+
+  /** The floor's parts in `view` not made yet, nearest the middle first. */
+  #aheadFloor(view: Box, hands: Hands, until: number): boolean {
+    const b = this.#src.bounds;
+    const parts = this.#partsFor(hands);
+    const [cx, cy] = [view.x + view.w / 2, view.y + view.h / 2];
+    const far = (p: Box): number => Math.hypot(p.x + p.w / 2 - cx, p.y + p.h / 2 - cy);
+    const due = partsIn(view, b, PART)
+      .filter((p) => !parts.has(keyOf(p)))
+      .toSorted((p, q) => far(p) - far(q));
+    for (const [k, p] of due.entries()) {
+      if (k > 0 && performance.now() > until) return false;
+      parts.set(keyOf(p), this.#make(p.x, p.y, b, hands));
+    }
+    return true;
+  }
+
   /** The `n`th plot as it is once cleared, over the ground in view (the clearing's disc clips it). */
   layClearing(view: Box, land: Land, n: number, hands: Hands): void {
     const next = handsOf(land.plots.length, (k) => k === n || hands.cleared(k));
@@ -155,6 +175,12 @@ export class MadeGround implements GroundOnCard {
 /** The ground under the yard, whichever way it is drawn: on the card by its shader, or made on the CPU (the 2D painter). */
 export interface GroundOnCard {
   lay(view: Box, hands: Hands): void;
+  /**
+   * Makes what a frame of `view` lays and has not made yet, while `until` lasts (a part at least), and
+   * says whether all of it is: the floor, and the pictures that stand on it. The first frame of the
+   * page waits for it (`drawYard`), so that no frame makes a screen of it at once.
+   */
+  ahead(view: Box, hands: Hands, until: number): boolean;
   layClearing(view: Box, land: Land, n: number, hands: Hands): void;
   drop(): void;
 }
@@ -268,6 +294,15 @@ export class ShaderGround implements GroundOnCard {
     if (made > 0) this.#p.custom((gl) => this.#floor.baked(gl, made, performance.now() - t0));
     if (made > 0) lap("card floor");
     this.#draw(view, hands);
+  }
+
+  /** With the shader ready nothing waits: the card makes the floor's parts in view at once (`lay`). Until then, the stand-in's. */
+  ahead(view: Box, hands: Hands, until: number): boolean {
+    let ready = false;
+    this.#p.custom((gl) => {
+      ready = this.#floor.ready(gl);
+    });
+    return ready || this.#made.ahead(view, hands, until);
   }
 
   /** The `n`th plot cleared, over the floor in view, inside the clearing's disc (`Painter.disc`, set by the scene). */
