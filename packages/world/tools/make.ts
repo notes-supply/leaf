@@ -1857,7 +1857,7 @@ function bumpFlats(cutIn: boolean): void {
           if (!edge || o !== site) {
             if (run > 20 && kept * 2 < run) {
               const m = Math.floor(run / 2);
-              bumps.push([dy === 0 ? x : x - m * (dy === 0 ? 0 : 1), dy === 0 ? y - m : y, site, dx * 10 + dy]);
+              bumps.push([dy === 0 ? x : x - m, dy === 0 ? y - m : y, site, dx * 10 + dy]);
             }
             [run, kept, site] = [edge ? 1 : 0, 0, edge ? o : 0];
           }

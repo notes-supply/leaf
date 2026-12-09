@@ -176,7 +176,10 @@ describe("the world file", () => {
   it("makes most sites anything but a box: their land under 0.8 of their box for 80% of them or more", () => {
     const owners = grey(join(DATA, "sites.png"));
     const area = new Float64Array(world.sites.length);
-    for (let t = 0; t < SIZE * SIZE; t++) if ((owners[t] ?? 0) > 0) area[(owners[t] ?? 0) - 1] += 1;
+    for (let t = 0; t < SIZE * SIZE; t++) {
+      const k = (owners[t] ?? 0) - 1;
+      if (k >= 0) area[k] = (area[k] ?? 0) + 1;
+    }
     const loose = world.sites.filter((s, i) => (area[i] ?? 0) < 0.8 * s.w * s.h).length;
     expect(loose).toBeGreaterThanOrEqual(0.8 * world.sites.length);
   });
