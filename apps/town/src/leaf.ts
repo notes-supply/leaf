@@ -3,6 +3,7 @@ import { pageCard, troubleCard as kitTroubleCard } from "@sequoia-leaf/kit/live.
 import { outside } from "@sequoia-leaf/kit/net.ts";
 import { askPerson } from "@sequoia-leaf/kit/person.ts";
 import { makeHold, openPlay, type Play, type Trouble, waitingLook } from "@sequoia-leaf/kit/play.ts";
+import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { catalogOf } from "@sequoia-leaf/raid/content/catalog.ts";
 import { predict, readNotes, readView, type TownCommand, type TownNote, type TownView } from "@sequoia-leaf/town";
 import { type Camp, MOST_OWNED, WHY_NOT } from "@sequoia-leaf/town/camp.ts";
@@ -214,14 +215,15 @@ function goingAway(): void {
 export function keepTold(o: Told): void {
   if (typeof window === "undefined") return;
   told = o;
-  window.setInterval(() => {
+  const life = scope();
+  life.every(LOOK_EVERY, () => {
     if (!document.hidden && !o.inGame()) void lookAgain(o.inCamp());
-  }, LOOK_EVERY);
-  window.setInterval(() => {
+  });
+  life.every(HERE_EVERY, () => {
     if (!document.hidden && !o.inGame()) here();
-  }, HERE_EVERY);
-  window.addEventListener("pagehide", goingAway);
-  document.addEventListener("visibilitychange", () => {
+  });
+  life.on(window, "pagehide", goingAway);
+  life.on(document, "visibilitychange", () => {
     if (document.visibilityState === "hidden") goingAway();
     else if (looked) void looked.play.refresh();
   });

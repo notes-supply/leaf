@@ -335,8 +335,8 @@ async function boot(): Promise<void> {
     keys.clear();
     press.letGo();
   };
-  window.addEventListener("blur", letGo);
-  document.addEventListener("pointerdown", unlock, true);
+  pageLife.on(window, "blur", letGo);
+  pageLife.on(document, "pointerdown", unlock, { capture: true });
 
   function showTip(h: Hover, pinned = false): void {
     const box = pageBox(h);
@@ -366,8 +366,9 @@ async function boot(): Promise<void> {
     },
   });
   let worldDown = false;
-  window.addEventListener("pointerdown", (e) => (worldDown = e.target === canvas), true);
-  window.addEventListener(
+  pageLife.on(window, "pointerdown", (e) => (worldDown = e.target === canvas), { capture: true });
+  pageLife.on(
+    window,
     "click",
     (e) => {
       if (worldDown && e.detail > 0 && e.target !== canvas) {
@@ -376,15 +377,15 @@ async function boot(): Promise<void> {
       }
       worldDown = false;
     },
-    true,
+    { capture: true },
   );
-  canvas.addEventListener("pointerleave", () => {
+  pageLife.on(canvas, "pointerleave", () => {
     mouse = null;
   });
-  canvas.addEventListener("pointermove", (e) => {
+  pageLife.on(canvas, "pointermove", (e) => {
     mouse = e.pointerType === "mouse" ? { x: e.clientX, y: e.clientY } : null;
   });
-  window.addEventListener("resize", resize);
+  pageLife.on(window, "resize", resize);
 
   function steering(): Steer {
     const dx = (TOWN_KEYS.isDown(keys, "right") ? 1 : 0) - (TOWN_KEYS.isDown(keys, "left") ? 1 : 0);
