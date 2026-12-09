@@ -1784,6 +1784,7 @@ const tilesOf = (k: number): Int32Array => {
       if (l === undefined) continue;
       const [dx, dy] = [x - (l.x + l.w / 2), y - (l.y + l.h / 2)];
       if (!whole && Math.hypot(dx, dy) > reachAt(i, Math.atan2(dy, dx))) continue;
+      if (!ownsBy(l.town, x, y, APART_BY)) continue;
       [owner[t], had[i]] = [i + 1, (had[i] ?? 0) + 1];
     }
     if (whole) taker[k] = sites2[0] ?? 0;
@@ -1881,58 +1882,68 @@ function narrowOff(): void {
     if (small && by.size === 1 && !by.has(-1)) for (const t of hole) owner[t] = [...by][0] ?? 0;
   }
 }
+narrowOff();
 // A flat a land line happened to draw, over 20 tiles along a row or column and following no way, water, wood or shore,
 // gets a round bump at its middle: out into open ground, or in where a neighbour is.
 {
   const follows = new Set([G("road"), G("water"), G("shallows"), G("sand"), G("marsh"), G("trees")]);
-  const bumps: [number, number, number, number][] = [];
-  for (const [dx, dy] of [
-    [0, -1],
-    [0, 1],
-    [-1, 0],
-    [1, 0],
-  ] as const)
-    for (let a = 8; a < N - 8; a++) {
-      let [run, kept, site] = [0, 0, 0];
-      for (let b = 8; b <= N - 8; b++) {
-        const [x, y] = dy === 0 ? [a, b] : [b, a];
-        const t = y * N + x;
-        const o = b < N - 8 ? (owner[t] ?? 0) : 0;
-        const edge = o > 0 && owner[t + dy * N + dx] !== o;
-        if (edge && o === site) run++;
-        if (!edge || o !== site) {
-          if (run > 20 && kept * 2 < run) {
-            const m = Math.floor(run / 2);
-            bumps.push([dy === 0 ? x : x - m * (dy === 0 ? 0 : 1), dy === 0 ? y - m : y, site, dx * 10 + dy]);
-          }
-          [run, kept, site] = [edge ? 1 : 0, 0, edge ? o : 0];
-        }
-        if (edge)
-          for (let d = 1; d <= 5; d++)
-            if (follows.has(kindAt(x + dx * d, y + dy * d))) {
-              kept++;
-              break;
+  for (let pass = 0; pass < 3; pass++) {
+    const bumps: [number, number, number, number][] = [];
+    for (const [dx, dy] of [
+      [0, -1],
+      [0, 1],
+      [-1, 0],
+      [1, 0],
+    ] as const)
+      for (let a = 8; a < N - 8; a++) {
+        let [run, kept, site] = [0, 0, 0];
+        for (let b = 8; b <= N - 8; b++) {
+          const [x, y] = dy === 0 ? [a, b] : [b, a];
+          const t = y * N + x;
+          const o = b < N - 8 ? (owner[t] ?? 0) : 0;
+          const edge = o > 0 && owner[t + dy * N + dx] !== o;
+          if (edge && o === site) run++;
+          if (!edge || o !== site) {
+            if (run > 20 && kept * 2 < run) {
+              const m = Math.floor(run / 2);
+              bumps.push([dy === 0 ? x : x - m * (dy === 0 ? 0 : 1), dy === 0 ? y - m : y, site, dx * 10 + dy]);
             }
+            [run, kept, site] = [edge ? 1 : 0, 0, edge ? o : 0];
+          }
+          if (edge)
+            for (let d = 1; d <= 5; d++)
+              if (follows.has(kindAt(x + dx * d, y + dy * d))) {
+                kept++;
+                break;
+              }
+        }
       }
+    for (const [x, y, o, dir] of bumps) {
+      const [dx, dy] = [Math.trunc(dir / 10), dir % 10];
+      const [cx, cy] = [x + dx * 2, y + dy * 2];
+      let grew = 0;
+      for (let v = -6; v <= 6; v++)
+        for (let u = -6; u <= 6; u++) {
+          const t = (cy + v) * N + cx + u;
+          const town = laid[o - 1]?.town ?? 0;
+          if (
+            u * u + v * v <= 36 &&
+            owner[t] === 0 &&
+            dry(t) &&
+            boxOf[t] === 0 &&
+            ownsBy(town, cx + u, cy + v, APART_BY)
+          )
+            [owner[t], grew] = [o, grew + 1];
+        }
+      if (grew > 0) continue;
+      for (let v = -5; v <= 5; v++)
+        for (let u = -5; u <= 5; u++) {
+          const t = (y - dy * 2 + v) * N + x - dx * 2 + u;
+          if (u * u + v * v <= 25 && owner[t] === o && boxOf[t] !== o) owner[t] = 0;
+        }
     }
-  for (const [x, y, o, dir] of bumps) {
-    const [dx, dy] = [Math.trunc(dir / 10), dir % 10];
-    const [cx, cy] = [x + dx * 2, y + dy * 2];
-    let grew = 0;
-    for (let v = -6; v <= 6; v++)
-      for (let u = -6; u <= 6; u++) {
-        const t = (cy + v) * N + cx + u;
-        if (u * u + v * v <= 36 && owner[t] === 0 && dry(t) && boxOf[t] === 0) [owner[t], grew] = [o, grew + 1];
-      }
-    if (grew > 0) continue;
-    for (let v = -5; v <= 5; v++)
-      for (let u = -5; u <= 5; u++) {
-        const t = (y - dy * 2 + v) * N + x - dx * 2 + u;
-        if (u * u + v * v <= 25 && owner[t] === o && boxOf[t] !== o) owner[t] = 0;
-      }
   }
 }
-narrowOff();
 onePiece();
 // ---- Between the sites, what nobody took near a lane: an open enclosure is a field (its rows one way or the other,
 // one of four crops), a copse where it is small, or left as pasture; where two meet, a tile of hedge stays grass.
