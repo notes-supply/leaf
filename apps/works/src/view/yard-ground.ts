@@ -4,6 +4,8 @@
  * fords, and whether the yard has cleared the plot). The same hashes and noise as the art, so it reads the same.
  */
 import type { Land } from "@sequoia-leaf/factory";
+import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
+import { isRecord } from "@sequoia-leaf/kit/net.ts";
 import type { CustomFrame } from "@sequoia-leaf/kit/painter.ts";
 import { BARK, CREAM, EARTH, GOLD, GREEN, PAPER, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { report } from "@sequoia-leaf/kit/report.ts";
@@ -235,6 +237,32 @@ export type FloorFrom =
 /** How long the card has to make the floor ready before the page keeps the floor made on the CPU for good, in milliseconds. */
 const GIVE_UP_MS = 5000;
 
+/**
+ * Where the card cannot say it is still compiling, how long the floor's link took on this device: from
+ * sending it to the frame that found it done, or 0 if the page's first look found it done (it held
+ * nothing up). Kept in the browser, for this device alone.
+ */
+const LINKED = "works.floor-link.v1";
+/** A link slower than this has the device keep the floor on the CPU, for a week: drivers and browsers change. */
+const SLOW_LINK = { ms: 400, forMs: 7 * 24 * 3600 * 1000 } as const;
+
+const keepLink = (ms: number, at: number): boolean => keepText(LINKED, JSON.stringify({ ms: Math.round(ms), at }));
+
+/** Why this device keeps the floor on the CPU (its last link slow, and less than a week ago), or null. */
+function slowLinkHere(now: number): string | null {
+  let last: unknown = null;
+  try {
+    last = JSON.parse(keptText(LINKED) ?? "null");
+  } catch {
+    return null;
+  }
+  if (!isRecord(last) || typeof last.ms !== "number" || typeof last.at !== "number") return null;
+  const ago = now - last.at;
+  if (last.ms <= SLOW_LINK.ms || ago < 0 || ago >= SLOW_LINK.forMs) return null;
+  const days = Math.floor(ago / (24 * 3600 * 1000));
+  return `last link ${Math.round(last.ms)} ms, ${days === 0 ? "today" : days === 1 ? "a day ago" : `${days} days ago`}`;
+}
+
 /** The floor on the card: its programs made once for a card, its tiles' texture made again when whose the land is changes. */
 export class YardFloor {
   /** Whether the card can say it is still compiling (`KHR_parallel_shader_compile`), known once the picture opens. */
@@ -252,6 +280,10 @@ export class YardFloor {
   #fence: { sync: WebGLSync; at: number } | null = null;
   /** Where the card cannot say it is still compiling: a fence sent after the link, done once it is. */
   #linkedBy: WebGLSync | null = null;
+  /** Whether the page has looked at that fence and found the link not done. */
+  #waited = false;
+  /** Whether this device keeps the floor on the CPU (`slowLinkHere`): its shader is never sent. */
+  #never = false;
   #sentAt = 0;
   #gaveUp = false;
   #gl: WebGL2RenderingContext | null = null;
@@ -275,11 +307,16 @@ export class YardFloor {
    * it is sent after the first frame (`ready`): there the card finishes a link on the same thread that
    * serves the page's other calls to it (60 ms on an RTX 5090), which holds back whatever frame or call
    * meets it. The extension is only looked for until then: turned on, it slows the painter's own
-   * compiling as the page opens.
+   * compiling as the page opens. A device whose link was slow last time (`slowLinkHere`) is not sent
+   * it at all: there no frame shown while it links is free, in Firefox not even a 2D canvas's.
    */
   open(gl: WebGL2RenderingContext): void {
     this.parallel = gl.getSupportedExtensions()?.includes("KHR_parallel_shader_compile") === true;
-    if (!this.parallel) this.start(gl, true);
+    if (this.parallel) return;
+    const slow = slowLinkHere(Date.now());
+    this.#never = slow !== null;
+    if (slow !== null) this.onCpu = slow;
+    else this.start(gl, true);
   }
 
   /**
@@ -289,6 +326,7 @@ export class YardFloor {
    * that the first frame never meets it.
    */
   ready(gl: WebGL2RenderingContext): boolean {
+    if (this.#never) return false;
     if (this.#gl !== gl) {
       if (this.#asked) this.start(gl);
       this.#asked = true;
@@ -307,7 +345,8 @@ export class YardFloor {
     if (by && gl.getSyncParameter(by, gl.SYNC_STATUS) === gl.SIGNALED) {
       gl.deleteSync(by);
       this.#linkedBy = null;
-    }
+      keepLink(this.#waited ? performance.now() - this.#sentAt : 0, Date.now());
+    } else if (by) this.#waited = true;
     const done = this.#compiling?.COMPLETION_STATUS_KHR;
     if (
       this.#linked ||
@@ -317,6 +356,7 @@ export class YardFloor {
       return true;
     if (performance.now() - this.#sentAt < GIVE_UP_MS) return false;
     this.#gaveUp = true;
+    if (this.#linkedBy) keepLink(GIVE_UP_MS, Date.now());
     report("error", `Works floor not ready ${GIVE_UP_MS / 1000} s after it was sent: the floor stays made on the CPU`);
     return false;
   }
@@ -444,6 +484,7 @@ export class YardFloor {
   start(gl: WebGL2RenderingContext, fenced = false): void {
     this.#sentAt = performance.now();
     this.#gaveUp = false;
+    this.#waited = false;
     this.makings++;
     this.#gl = gl;
     this.#at.clear();
