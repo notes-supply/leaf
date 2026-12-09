@@ -242,7 +242,7 @@ let drawn: Yard | null = null;
 /** The ground the yard was last drawn on (`Art.ground` or `Art.sited`): the other's floor is let go. When the page first went to draw it, and whether it has. */
 const drawnOn: { ground: Ground | null; asked: number; once: boolean } = { ground: null, asked: -1, once: false };
 /** How long the page's first picture waits for its floor at most: the town gives a game 4.5 s to say it is ready (`READY_WAIT`). */
-const FIRST_WAIT_MS = 1000;
+const FIRST_WAIT_MS = 3000;
 
 /**
  * Leaf's yard, taken each time Leaf answers, is a new yard. What the screen knew of a piece (how

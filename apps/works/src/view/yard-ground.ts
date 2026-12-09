@@ -250,6 +250,8 @@ export class YardFloor {
   /** Which making of the program this is: the parts made by an earlier one went with the card. */
   makings = 0;
   #fence: { sync: WebGLSync; at: number } | null = null;
+  /** Where the card cannot say it is still compiling: a fence sent after the link, done once it is. */
+  #linkedBy: WebGLSync | null = null;
   #sentAt = 0;
   #gaveUp = false;
   #gl: WebGL2RenderingContext | null = null;
@@ -268,21 +270,23 @@ export class YardFloor {
 
   /**
    * As the picture opens. Where the card cannot say it is still compiling (Firefox) the floor is sent
-   * at once, to compile while the page opens, and waited for at the first frame. Where it can
-   * (Chromium) it is sent after the first frame (`ready`): there the card finishes a link on the same
-   * thread that serves the page's other calls to it (60 ms on an RTX 5090), which holds back whatever
-   * frame or call meets it. The extension is only looked for until then: turned on, it slows the
-   * painter's own compiling as the page opens.
+   * at once, to link while the page opens, with a fence after it that says when it has (`ready`):
+   * asked any other way, or drawn, the card makes the page wait for the link. Where it can (Chromium)
+   * it is sent after the first frame (`ready`): there the card finishes a link on the same thread that
+   * serves the page's other calls to it (60 ms on an RTX 5090), which holds back whatever frame or call
+   * meets it. The extension is only looked for until then: turned on, it slows the painter's own
+   * compiling as the page opens.
    */
   open(gl: WebGL2RenderingContext): void {
     this.parallel = gl.getSupportedExtensions()?.includes("KHR_parallel_shader_compile") === true;
-    if (!this.parallel) this.start(gl);
+    if (!this.parallel) this.start(gl, true);
   }
 
   /**
    * Whether the floor can be drawn without waiting on the card: not while it is still compiling it
-   * (where it can say so), nor if it could not, nor once it has taken too long. Not yet sent to the
-   * card, it is sent at the next ask, not this one, so that the first frame never meets it.
+   * (where it can say so, or until the fence sent after the link is done), nor if it could not, nor
+   * once it has taken too long. Not yet sent to the card, it is sent at the next ask, not this one, so
+   * that the first frame never meets it.
    */
   ready(gl: WebGL2RenderingContext): boolean {
     if (this.#gl !== gl) {
@@ -299,11 +303,16 @@ export class YardFloor {
       this.#fence = null;
       this.tell();
     }
+    const by = this.#linkedBy;
+    if (by && gl.getSyncParameter(by, gl.SYNC_STATUS) === gl.SIGNALED) {
+      gl.deleteSync(by);
+      this.#linkedBy = null;
+    }
     const done = this.#compiling?.COMPLETION_STATUS_KHR;
     if (
       this.#linked ||
-      done === undefined ||
-      [ps.floor, ps.kept].every((p) => gl.getProgramParameter(p, done) === true)
+      (done === undefined && this.#linkedBy === null) ||
+      (done !== undefined && [ps.floor, ps.kept].every((p) => gl.getProgramParameter(p, done) === true))
     )
       return true;
     if (performance.now() - this.#sentAt < GIVE_UP_MS) return false;
@@ -428,9 +437,11 @@ export class YardFloor {
   /**
    * The program sent to the card to be made, and not waited for: the card compiles it beside the
    * page's own work (on its own threads where the browser offers that), and the first draw waits
-   * only for what is left. A slow card's compile would otherwise fall on the first frame.
+   * only for what is left. A slow card's compile would otherwise fall on the first frame. `fenced`:
+   * a fence after it says when the link is done (Firefox: until then, a frame shown or a question asked
+   * of the card waits for the link, up to 2.6 s on members' cards).
    */
-  start(gl: WebGL2RenderingContext): void {
+  start(gl: WebGL2RenderingContext, fenced = false): void {
     this.#sentAt = performance.now();
     this.#gaveUp = false;
     this.makings++;
@@ -451,6 +462,8 @@ export class YardFloor {
     gl.bindTexture(gl.TEXTURE_2D, this.#tiles);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    if (this.#linkedBy) gl.deleteSync(this.#linkedBy);
+    this.#linkedBy = fenced ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;
     gl.flush();
   }
 }
