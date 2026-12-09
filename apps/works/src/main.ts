@@ -48,7 +48,7 @@ import {
   zoomSteps,
 } from "./camera.ts";
 import { askCountry, countryOn } from "./country-behind.ts";
-import { openWorldUi, tickCountry } from "./country/wired.ts";
+import { firstHome, openWorldUi, tickCountry } from "./country/wired.ts";
 import { atTheGate, callers, handOver, onNews, yardFirsts } from "./events.ts";
 import { arrive, onTheWay } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
@@ -288,6 +288,12 @@ async function opened(params: URLSearchParams): Promise<{ id: string; name: stri
   document.body.classList.toggle("visiting", S.visiting !== null);
   // In a visit, the owner's name is asked of Leaf meanwhile.
   const [trouble, owner] = await Promise.all([openYard(me.id, card), S.visiting && askPerson(S.visiting.id)]);
+  // With the world open, a new member's yard is made only where they take their first home: the page opens on the country.
+  if (trouble === "no_yard") {
+    firstHome.on = true;
+    callLine(scope(), () => "Choosing a home");
+    return me;
+  }
   if (trouble) {
     failedToOpen(trouble);
     card(trouble);
@@ -324,7 +330,6 @@ function paceDrawing(frame: (now: number, dt: number) => void): void {
     }
     counting.rows.length = 0;
     frame(now, dt);
-    opening.firstFrame ??= performance.now();
     if (first.at === Infinity) return;
     if (first.at < 0) first.at = now;
     first.last = now;
@@ -357,7 +362,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   rememberView(params.get("view"));
   const options = { force2d: params.get("painter") === "2d", fallback };
   // Asked again whenever the picture is opened again: the yard's ground, or with the country behind it (`country-behind.ts`) the whole world round it.
-  const country = { on: countryOn(params) };
+  const country = { on: countryOn(params, firstHome.on) };
   // With the country, plans are painted in its daylight and the scene lays the dusk over both (`plan.ts`).
   if (country.on) paintInDaylight();
   // With the country, one view from your yard out to the whole of it; without, the yard's ground alone, as ever.
@@ -365,6 +370,10 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   if (!openPicture(scope(), options, camera, cannotDraw, wipe) || !stage.on) return null;
   // The yard's floor sent to the card at once, where it compiles beside the opening (`floorOn`).
   floorOn(stage.on.p);
+  // A hidden page looks at nothing: the floor's link is not timed across it (`LinkTime`).
+  held.on(document, "visibilitychange", () => {
+    if (document.hidden && stage.on) floorOn(stage.on.p).hidden();
+  });
   // The country failing to open leaves the yard as it is without it, and says so.
   if (country.on)
     askCountry(
@@ -379,6 +388,9 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
         camera(picture.canvas);
       },
     );
+  // Not shown until its first picture: Firefox, showing a canvas, asks the card for its frame and waits for
+  // whatever the card is doing, as the floor's link while the page opens (`YardFloor.open`).
+  picture.canvas.style.visibility = "hidden";
   document.body.prepend(picture.canvas);
   return { art, canvas, ctx };
 }
@@ -531,7 +543,8 @@ async function boot(): Promise<Page | null> {
     refreshAll();
   }
 
-  function draw(now: number): void {
+  /** False while the page's first picture waits for its floor (`drawYard`). */
+  function draw(now: number): boolean {
     // A window carried to a screen with another pixel ratio is not always told it was resized.
     if ((window.devicePixelRatio || 1) !== S.view.dpr) fit();
     // What is aimed is drawn of the yard as it is: worked out again if the yard or the purse has changed under it.
@@ -540,9 +553,10 @@ async function boot(): Promise<Page | null> {
     keepCardBeside();
     // The frame's beginning: one start for all that is made ahead in it, the floor's and the far map's (`aheadUntil`).
     tickCountry();
-    drawYard(art, { lead: S.held ? heldLead : leadAt(now), pace: power(S.world).pace });
+    if (!drawYard(art, { lead: S.held ? heldLead : leadAt(now), pace: power(S.world).pace })) return false;
     drawWords(ctx, wordPx, inset.top * S.view.dpr);
     lap("words");
+    return true;
   }
 
   // With `?meter` in the address, a corner says how the screen is keeping up: the frames a second
@@ -583,9 +597,12 @@ async function boot(): Promise<Page | null> {
     lap();
     if (!S.held) advance(dt, now);
     lap("page");
-    if (!document.body.classList.contains("choosing")) draw(now);
-    if (told) return;
+    const pictured = document.body.classList.contains("choosing") || draw(now);
+    // The town opens its door on the yard's first picture.
+    if (told || !pictured) return;
     told = true;
+    picture.canvas.style.visibility = "";
+    opening.firstFrame = performance.now();
     tell({ town: "ready" });
   }
 
@@ -626,7 +643,7 @@ async function boot(): Promise<Page | null> {
 export interface Page {
   /** A moment of the screen: with `now`, the page's clock, the yard is run on to Leaf's tick too. */
   advance(dt: number, now: number | null): void;
-  draw(now: number): void;
+  draw(now: number): boolean;
   /** Everything over the yard brought up to date. */
   refresh(): void;
   /** Stops the screen running the yard on, showing it `lead` of the way into its next tick, the screen's clock at `at`. */

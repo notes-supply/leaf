@@ -41,6 +41,7 @@ import {
   TROUBLE,
   type Yard,
 } from "@sequoia-leaf/factory";
+import { aheadUntil } from "@sequoia-leaf/kit/pace.ts";
 import type { Layer, Painter } from "@sequoia-leaf/kit/painter.ts";
 import { CORAL, CREAM, GOLD } from "@sequoia-leaf/kit/palette.ts";
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
@@ -238,8 +239,10 @@ const memory = (n: number): Memory => ({
 let mem = memory(0);
 /** The yard last drawn. */
 let drawn: Yard | null = null;
-/** The ground the yard was last drawn on (`Art.ground` or `Art.sited`): the other's floor is let go. */
-const drawnOn: { ground: Ground | null } = { ground: null };
+/** The ground the yard was last drawn on (`Art.ground` or `Art.sited`): the other's floor is let go. When the page first went to draw it, and whether it has. */
+const drawnOn: { ground: Ground | null; asked: number; once: boolean } = { ground: null, asked: -1, once: false };
+/** How long the page's first picture waits for its floor at most: the town gives a game 4.5 s to say it is ready (`READY_WAIT`). */
+const FIRST_WAIT_MS = 3000;
 
 /**
  * Leaf's yard, taken each time Leaf answers, is a new yard. What the screen knew of a piece (how
@@ -545,9 +548,10 @@ const depotAt = (f: Frame): { dx: number; dfoot: number } => ({
  * or is about to be built. Each layer draws only what can show in the picture, judged by how far
  * what it draws reaches.
  */
-export function drawYard(art: Art, now: Moment): void {
+export function drawYard(art: Art, now: Moment): boolean {
   const on = stage.on;
-  if (!on) return;
+  // Without a picture, or with a card lost, there is nothing to wait for.
+  if (!on) return true;
   const g = on.p;
   const W = picture.canvas.width / g.scale;
   const H = picture.canvas.height / g.scale;
@@ -557,19 +561,30 @@ export function drawYard(art: Art, now: Moment): void {
   const w = S.world;
   const L: Layout = layout(w);
   const near = S.view.z >= 1;
+  // On its site, with the country drawn round it, the yard is its land alone, to its edge, as a neighbour's is.
+  const ground = yardSited() ? art.sited : art.ground;
+  const hands = handsNow(L, S.clearing);
+  // The page's first picture waits for its floor, made a few milliseconds a frame: made all in one, a large
+  // screen's took a frame of up to a second on a CPU (the stand-in, while the card compiles the floor).
+  const view = { x: cx, y: cy, w: W, h: H };
+  const t = performance.now();
+  if (drawnOn.asked < 0) drawnOn.asked = t;
+  const waits = near && !drawnOn.once && t - drawnOn.asked < FIRST_WAIT_MS;
+  if (waits && !madeFor(ground, g).ahead(view, hands, aheadUntil(t))) {
+    lap("ahead");
+    return false;
+  }
   // Past the ground the picture is its colour; a plan is laid on nothing, and the page shows round it.
   const clear = near ? BEYOND : null;
-  if (!g.begin(clear)) return;
+  if (!g.begin(clear)) return true;
+  drawnOn.once = true;
   on.check(clear);
-  // On its site, with the country drawn round it, the yard is its land alone, to its edge, as a neighbour's is; one
-  // ground's floor kept at a time, the other's let go when the yard changes ground.
-  const ground = yardSited() ? art.sited : art.ground;
+  // One ground's floor kept at a time, the other's let go when the yard changes ground.
   if (drawnOn.ground !== ground) {
     if (drawnOn.ground) letFloorGo(drawnOn.ground);
     drawnOn.ground = ground;
   }
   const floor = madeFor(ground, g);
-  const hands = handsNow(L, S.clearing);
   if (near) {
     if (w !== drawn) carry(w);
     const { land } = w;
@@ -584,7 +599,7 @@ export function drawYard(art: Art, now: Moment): void {
       floor,
       W,
       H,
-      view: { x: cx, y: cy, w: W, h: H },
+      view,
       cx,
       cy,
       w,
@@ -648,6 +663,7 @@ export function drawYard(art: Art, now: Moment): void {
   }
   g.end();
   lap("card");
+  return true;
 }
 
 /** Draws with the country's frame out at the plan's steps, a screen pixel to a pixel (`framing.k`). */

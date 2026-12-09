@@ -6,7 +6,7 @@ import { inCall } from "./launch.ts";
 import { ask, isRecord, listen, type Listening, outside } from "./net.ts";
 import type { Trouble } from "./play.ts";
 import { asGuest, fromLeaf, leafSpending, onLeaf, said, watch } from "./purse.ts";
-import { scope } from "./scope.ts";
+import { scope, TAKEN } from "./scope.ts";
 import { fromTown, inTown, leave, tell } from "./shell.ts";
 
 export interface Member {
@@ -236,14 +236,20 @@ function show(notice: Notice, scrimLook = notice.ask === true ? "k-ask" : ""): (
   return away;
 }
 
-export function shutCard(why: Shut): void {
+// The page's loops and listeners end with its elements, so none of them reaches for one that is gone.
+function takePage(): void {
+  dispatchEvent(new Event(TAKEN));
   document.body.replaceChildren();
+}
+
+export function shutCard(why: Shut): void {
+  takePage();
   show(shutNotice(why));
   if (inTown()) tell({ town: "ready" });
 }
 
 export function pageCard(title: string, line: string, word: string, go: () => void): void {
-  document.body.replaceChildren();
+  takePage();
   show({ title, line, buttons: [{ word, go }] });
   if (inTown()) tell({ town: "ready" });
 }
@@ -262,7 +268,7 @@ export function unreadableCard(): void {
 
 export function troubleCard(why: Trouble): void {
   if (why === "unreadable") unreadableCard();
-  else shutCard(why === "nothing" ? "closed" : why);
+  else shutCard(why === "nothing" || why === "no_yard" ? "closed" : why);
 }
 
 export type LetGo = "replaced" | "signedout";

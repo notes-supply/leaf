@@ -75,7 +75,7 @@ const THROUGH = [16, 12] as const;
 /**
  * A new yard's stream (`first.ts`), through one of `tiles` (a plot's): the tile clear enough of the outline's edge and
  * the yard plot (`MARGIN`) for the stream's width, as near the depot as `near` (squared) and no nearer where one is,
- * else the furthest. Two tiles wide, it runs both ways from there across the line to the depot (south where the tile
+ * else the furthest; the `pick`th of them in that order. Two tiles wide, it runs both ways from there across the line to the depot (south where the tile
  * lies east or west of it, else east), wandering as a carried-on stream does, a pool at each end. Gives the tiles laid.
  */
 export function streamThrough(
@@ -85,6 +85,7 @@ export function streamThrough(
   depot: readonly [number, number],
   near: number,
   salt: number,
+  pick = 0,
 ): number {
   const may = mayOf(on, g);
   const far = (i: number): number => ((i % g.w) - depot[0]) ** 2 + (Math.floor(i / g.w) - depot[1]) ** 2;
@@ -96,7 +97,7 @@ export function streamThrough(
   const at = room.toSorted((a, b) => {
     const [fa, fb] = [far(a) >= near, far(b) >= near];
     return fa !== fb ? (fa ? -1 : 1) : fa ? far(a) - far(b) || a - b : far(b) - far(a) || a - b;
-  })[0];
+  })[pick];
   if (at === undefined) return 0;
   // Of the two ways across, the one with the more room both ways, straight: across the line to the depot where alike.
   const [x0, y0] = [at % g.w, Math.floor(at / g.w)];
@@ -149,6 +150,7 @@ export function poolsFor(
     return tiles.filter((i) => by[i] === 1 && bank(i)).length;
   };
   const laid: number[] = [];
+  const mine = new Set(tiles);
   for (let k = 0; k < POOLS_MOST && count() < banks; k++) {
     // A dry tile two from the stream, clear of the edge and the yard, apart from the pools laid; the first by the site's chance.
     const steps = clearOf(on, g, (i) => on.water[i] === 1);
@@ -162,7 +164,8 @@ export function poolsFor(
       .toSorted((a, b) => hash(a, k, salt) - hash(b, k, salt))[0];
     if (at === undefined) break;
     laid.push(at);
-    pool(on, g, (i) => may(i, MARGIN), at % g.w, Math.floor(at / g.w));
+    // On the stream's plot alone: a pool on another plot takes that plot's room.
+    pool(on, g, (i) => may(i, MARGIN) && mine.has(i), at % g.w, Math.floor(at / g.w));
   }
   return count();
 }

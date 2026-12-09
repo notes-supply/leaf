@@ -41,15 +41,20 @@ const NEAR_LAST = 3;
  * depot. So its first places are where the rule puts them, by construction.
  */
 export interface FirstRing {
-  readonly redwoods: readonly { readonly plots: readonly number[]; readonly least: number }[];
+  readonly redwoods: readonly {
+    readonly plots: readonly number[];
+    readonly least: number;
+    readonly last?: ReadonlySet<number>;
+  }[];
   /**
    * Each tile's belt distance from the depot over tiles a piece may stand on (no stream, no redwood) of the yard plot and
    * these natural plots, -1 where a belt does not reach; asked once the redwoods stand.
    */
   readonly steps: (plots: readonly number[]) => Int32Array;
   /**
-   * At least `sided` tiles of each lie within `sidedSteps` of the depot by belt over the yard plot and `sidePlots`, laid
-   * first; the rest anywhere on the plots no further than `far` (squared) from the depot.
+   * At least `sided` tiles of each lie by belt over the yard plot and `sidePlots`, the nearest the depot, their belt
+   * distances summed no more than `sidedSteps`, laid first; the rest anywhere on the plots no further than `far`
+   * (squared) from the depot.
    */
   readonly beds: readonly {
     readonly d: DepositName;
@@ -58,6 +63,8 @@ export interface FirstRing {
     readonly tiles: number;
     readonly far: number;
     readonly sidePlots: readonly number[];
+    /** The plots its tiles by the yard may lie on: its own, or for one the guild's way takes with others, those. */
+    readonly nearPlots: readonly number[];
     readonly sided: number;
     readonly sidedSteps: number;
   }[];
@@ -232,14 +239,16 @@ class Laying {
    * Redwoods on these plots till they stand `least` (a new yard's first ring, `first.ts`): each two tiles by two where
    * the wood is deepest, else where a grove's noise is highest, so a few stand together on open ground.
    */
-  moreRedwoods(plots: readonly number[], least: number, salt: number): number {
+  moreRedwoods(plots: readonly number[], least: number, salt: number, last: ReadonlySet<number> = new Set()): number {
     const [g, on] = [this.#g, this.#on];
     const standing = (): number => plots.reduce((n, p) => n + (this.laid[p]?.redwoods ?? 0), 0);
     const wood = treesAround(g, 3);
     const grove = (i: number): number => (wood[i] ?? 0) / 49 + vnoise((i % g.w) / 9, Math.floor(i / g.w) / 9, salt);
     const four = (i: number): number[] => [i, i + 1, i + g.w, i + g.w + 1];
     const tiles = plots.flatMap((p) => (this.tiles[p] ?? []).map((i) => ({ i, p })));
-    for (const { i, p } of tiles.toSorted((a, b) => grove(b.i) - grove(a.i) || a.i - b.i)) {
+    // Plots in `last` (a new yard's role plots, whose room is the guild plots') take one only where no other has room.
+    const later = (p: number): number => (last.has(p) ? 1 : 0);
+    for (const { i, p } of tiles.toSorted((a, b) => later(a.p) - later(b.p) || grove(b.i) - grove(a.i) || a.i - b.i)) {
       if (standing() >= least) break;
       if (i % g.w === g.w - 1 || !four(i).every((j) => this.roomAt(j, p))) continue;
       for (const j of four(i)) on.trunk[j] = 1;
@@ -307,6 +316,22 @@ class Laying {
       laid++;
     }
     return laid;
+  }
+
+  /**
+   * Lays `tiles` of a thing on these plots' free tiles nearest the depot by belt (`steps`, -1 where a belt does not
+   * reach). Gives how many it laid, and their belt distances summed.
+   */
+  nearest(plots: readonly number[], d: DepositName, tiles: number, steps: (i: number) => number): [number, number] {
+    // What of the thing lies there already counts, where it is among the nearest; only the rest is laid.
+    const own = NUMBER[DEPOSITS.indexOf(d)];
+    const has = (i: number): boolean => this.#on.deposit[i] === own && this.#drift[i] === 0;
+    const near = plots
+      .flatMap((p) => (this.tiles[p] ?? []).filter((i) => steps(i) >= 0 && (has(i) || this.#freeAt(i))))
+      .toSorted((a, b) => steps(a) - steps(b) || a - b)
+      .slice(0, tiles);
+    for (const i of near) if (!has(i)) this.put(i, d);
+    return [near.length, near.reduce((a, i) => a + steps(i), 0)];
   }
 
   /** One bed of a thing of `size` tiles in a plot, round its best tile with room all round, apart from its other beds of it: how many tiles. */
@@ -406,6 +431,7 @@ function zonesOf(
   plots: Plotting,
   tiles: readonly (readonly number[])[],
   rule: Pick<SiteRule, "deposits" | "farOff">,
+  held: ReadonlyMap<number, Held>,
 ): Zone[] {
   const share = rule.deposits;
   const [near, far] = [noDeposits(), noDeposits()];
@@ -415,7 +441,7 @@ function zonesOf(
     const size = plots.rings.reduce((sum, r, p) => sum + (r === ring ? (tiles[p]?.length ?? 0) : 0), 0);
     for (const d of DEPOSITS)
       (ring > NEAR_LAST || (rule.farOff && farOff(ring, d)) ? far : near)[d] += Math.ceil(
-        share[d] * quota(ring, d, size),
+        share[d] * quota(ring, d, size, held.get(ring)),
       );
   }
   // A zone with no plots gives what it is owed to the other.
@@ -446,14 +472,14 @@ export function layDeposits(
   depot: readonly [number, number],
   first: FirstRing | null = null,
   steps: readonly number[] | null = null,
+  held: ReadonlyMap<number, Held> = new Map(),
 ): Laid[] {
   const laying = new Laying(g, plots.of, on, plots.rings.length);
-  laying.ground(salt);
   const suit = suiting(g, on.water, salt);
+  // The seed's ground first; but a new yard's first ring's beds by the yard before it, as an outpost's house's are
+  // (`layHouse`), so a hill site's stone everywhere never leaves them no room.
+  if (first === null) laying.ground(salt);
   if (first !== null) {
-    for (const r of first.redwoods)
-      if (laying.moreRedwoods(r.plots, r.least, salt) < r.least)
-        throw new Refusal(`The first ring has room for fewer than ${r.least} redwoods.`);
     // Each bed's tiles on the yard's side first, then the rest of each anywhere within its reach.
     const near =
       (b: FirstRing["beds"][number]) =>
@@ -467,18 +493,42 @@ export function layDeposits(
       }
       return laid;
     };
-    const sided = first.beds.map((b, k) => {
+    // Each bed's tiles by the yard: the free tiles nearest the depot by belt, no further all told than the guild's.
+    // The tightest first (the fewest belt steps a tile), so a loose bed never takes the tiles a tight one needs.
+    const tight = (k: number): number => {
+      const b = first.beds[k];
+      return b === undefined ? 0 : b.sidedSteps / Math.max(1, b.sided);
+    };
+    const order = first.beds.map((_, k) => k).toSorted((a, c) => tight(a) - tight(c) || a - c);
+    const sided: number[] = [];
+    for (const k of order) {
+      const b = first.beds[k];
+      if (b === undefined) continue;
       const belt = first.steps(b.sidePlots);
-      return lay(b, k, b.sided, (i) => (belt[i] ?? -1) >= 0 && (belt[i] ?? 0) <= b.sidedSteps);
-    });
+      const [laid, belts] = laying.nearest(b.nearPlots, b.d, b.sided, (i) => belt[i] ?? -1);
+      // Too few tiles by the yard, or too far by belt: a belt sum over fewer tiles says nothing.
+      if (laid < b.sided)
+        throw new Refusal(`The first ring's ${b.d} has room for ${laid} tiles by your yard, not ${b.sided}.`);
+      if (belts > b.sidedSteps) throw new Refusal(`The first ring's ${b.d} lies too far from the depot by belt.`);
+      sided[k] = laid;
+    }
+    // Then the rest of each bed within its reach, the role plots' redwoods (clear of the beds: a redwood stands apart
+    // from what lies round it), the seed's clay, stone and sand round them with the redwoods its woods hold and their
+    // drifts, and the ring's other redwoods.
+    // The role plots' own redwoods before the seed's ground too (`last` marks the rest, laid after it).
+    const plant = (r: FirstRing["redwoods"][number]): void => {
+      if (laying.moreRedwoods(r.plots, r.least, salt, r.last) < r.least)
+        throw new Refusal(`The first ring has room for fewer than ${r.least} redwoods.`);
+    };
     first.beds.forEach((b, k) => {
       const laid = (sided[k] ?? 0) + lay(b, k + 7, b.tiles - (sided[k] ?? 0), near(b));
-      if ((sided[k] ?? 0) < b.sided)
-        throw new Refusal(`The first ring has room for ${sided[k] ?? 0} tiles of ${b.d} by the yard.`);
       if (laid < b.tiles) throw new Refusal(`The first ring has room for ${laid} tiles of ${b.d}, not ${b.tiles}.`);
     });
+    for (const r of first.redwoods) if (r.last === undefined) plant(r);
+    laying.ground(salt);
+    for (const r of first.redwoods) if (r.last !== undefined) plant(r);
   }
-  const zones = zonesOf(plots, laying.tiles, rule);
+  const zones = zonesOf(plots, laying.tiles, rule, held);
   // First, each thing's first place, no further out and no later than on the guild land, on the plot that will cost least.
   const facts = factsOf(g, plots, laying, on.water);
   const far = (f: PlotFacts): number => (f.x - depot[0]) ** 2 + (f.y - depot[1]) ** 2;
@@ -616,11 +666,24 @@ const everywhere = (zones: readonly Zone[]): Zone => {
   return { plots: zones.flatMap((zone) => zone.plots), owed };
 };
 
-/** What a ring of natural plots holds at least of a thing: the guild land's ring of that number's, or past its last, the last's for each of as many tiles. */
-function quota(ring: number, d: DepositName, tiles: number): number {
+/**
+ * What a ring of natural plots holds at least of a thing: what the guild land's ring of that number holds for as many tiles
+ * as the land's ring has (its natural plots' and its guild plots' laid, `held`), less what those guild plots carry; past
+ * the guild's last ring, the last's for each of as many tiles.
+ */
+function quota(ring: number, d: DepositName, tiles: number, held: Held | undefined): number {
   const last = GUILD_RINGS[LAST_RING];
-  if (ring <= LAST_RING) return GUILD_RINGS[ring]?.holds[d] ?? 0;
-  return last === undefined ? 0 : (last.holds[d] * tiles) / last.tiles;
+  const own = GUILD_RINGS[ring];
+  if (ring > LAST_RING || own === undefined) return last === undefined ? 0 : (last.holds[d] * tiles) / last.tiles;
+  // As much as the guild ring holds for as many tiles as the land's ring has, less what its guild plots laid carry.
+  const [heldTiles, carried] = [held?.tiles ?? 0, held?.holds[d] ?? 0];
+  return Math.max(0, (own.holds[d] * (tiles + heldTiles)) / own.tiles - carried);
+}
+
+/** What the guild plots a land lays (a stamp) of a ring have: their tiles, and the tiles of each thing on them. */
+export interface Held {
+  readonly tiles: number;
+  readonly holds: Readonly<Record<DepositName, number>>;
 }
 
 /** A bed of `size` tiles of `room` round a tile, grown a tile at a time, the nearest first with a little noise, so it is round but not a disc. */

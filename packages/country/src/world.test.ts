@@ -170,7 +170,9 @@ describe("a site's land made from the world's files", () => {
         first(i) && (parts.plots[parts.plot[i] ?? NONE]?.step ?? 9) <= stepOf[b.role];
       expect(tiles((i) => early(i) && far(i) <= b.far, b.d).length).toBeGreaterThanOrEqual(b.tiles);
     }
-    const trunks = Array.from(parts.trunk.keys()).filter((i) => parts.trunk[i] === 1 && first(i));
+    // The guild first ring's redwoods on the first two rings, each role plot its guild plot's.
+    const nearRings = (i: number): boolean => (parts.plots[parts.plot[i] ?? NONE]?.ring ?? 9) <= 2;
+    const trunks = Array.from(parts.trunk.keys()).filter((i) => parts.trunk[i] === 1 && nearRings(i));
     expect(trunks.length / 4).toBeGreaterThanOrEqual(FIRST_REDWOODS);
     const streamSteps = Array.from(parts.water.keys()).flatMap((i) =>
       parts.water[i] === 1 && first(i) ? [parts.plots[parts.plot[i] ?? NONE]?.step ?? 9] : [],

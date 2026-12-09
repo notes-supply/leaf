@@ -4,6 +4,8 @@
  * fords, and whether the yard has cleared the plot). The same hashes and noise as the art, so it reads the same.
  */
 import type { Land } from "@sequoia-leaf/factory";
+import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
+import { isRecord } from "@sequoia-leaf/kit/net.ts";
 import type { CustomFrame } from "@sequoia-leaf/kit/painter.ts";
 import { BARK, CREAM, EARTH, GOLD, GREEN, PAPER, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { report } from "@sequoia-leaf/kit/report.ts";
@@ -235,6 +237,57 @@ export type FloorFrom =
 /** How long the card has to make the floor ready before the page keeps the floor made on the CPU for good, in milliseconds. */
 const GIVE_UP_MS = 5000;
 
+/**
+ * Where the card cannot say it is still compiling, how long the floor's link took on this device: from
+ * sending it to the frame that found it done, or 0 if the page's first look found it done (it held
+ * nothing up). Kept in the browser, for this device alone.
+ */
+const LINKED = "works.floor-link.v1";
+/** A link slower than this has the device keep the floor on the CPU, for a week: drivers and browsers change. */
+const SLOW_LINK = { ms: 400, forMs: 7 * 24 * 3600 * 1000 } as const;
+
+const keepLink = (ms: number | null, at: number): boolean =>
+  ms !== null && keepText(LINKED, JSON.stringify({ ms: Math.round(ms), at }));
+
+/**
+ * How long the floor's link took, as far as the page can tell: told when it was sent, each look that
+ * found it not done, and the page hidden. A hidden page draws no frames, so nobody looks: its time
+ * would be the minutes the tab lay in the background, and a fast card kept on the CPU for a week.
+ */
+export class LinkTime {
+  #sent = 0;
+  #waited = false;
+  #hidden = false;
+  sent(now: number, hidden: boolean): void {
+    [this.#sent, this.#waited, this.#hidden] = [now, false, hidden];
+  }
+  notYet(): void {
+    this.#waited = true;
+  }
+  hid(): void {
+    this.#hidden = true;
+  }
+  /** What to keep, found done at `now`: the time since it was sent, 0 if the first look found it done (it held nothing up), or nothing if the page was hidden meanwhile. */
+  done(now: number): number | null {
+    return this.#hidden ? null : this.#waited ? now - this.#sent : 0;
+  }
+}
+
+/** Why this device keeps the floor on the CPU (its last link slow, and less than a week ago), or null. */
+export function slowLinkHere(now: number): string | null {
+  let last: unknown = null;
+  try {
+    last = JSON.parse(keptText(LINKED) ?? "null");
+  } catch {
+    return null;
+  }
+  if (!isRecord(last) || typeof last.ms !== "number" || typeof last.at !== "number") return null;
+  const ago = now - last.at;
+  if (last.ms <= SLOW_LINK.ms || ago < 0 || ago >= SLOW_LINK.forMs) return null;
+  const days = Math.floor(ago / (24 * 3600 * 1000));
+  return `last link ${Math.round(last.ms)} ms, ${days === 0 ? "today" : days === 1 ? "a day ago" : `${days} days ago`}`;
+}
+
 /** The floor on the card: its programs made once for a card, its tiles' texture made again when whose the land is changes. */
 export class YardFloor {
   /** Whether the card can say it is still compiling (`KHR_parallel_shader_compile`), known once the picture opens. */
@@ -250,6 +303,11 @@ export class YardFloor {
   /** Which making of the program this is: the parts made by an earlier one went with the card. */
   makings = 0;
   #fence: { sync: WebGLSync; at: number } | null = null;
+  /** Where the card cannot say it is still compiling: a fence sent after the link, done once it is. */
+  #linkedBy: WebGLSync | null = null;
+  readonly #link = new LinkTime();
+  /** Whether this device keeps the floor on the CPU (`slowLinkHere`): its shader is never sent. */
+  #never = false;
   #sentAt = 0;
   #gaveUp = false;
   #gl: WebGL2RenderingContext | null = null;
@@ -268,23 +326,31 @@ export class YardFloor {
 
   /**
    * As the picture opens. Where the card cannot say it is still compiling (Firefox) the floor is sent
-   * at once, to compile while the page opens, and waited for at the first frame. Where it can
-   * (Chromium) it is sent after the first frame (`ready`): there the card finishes a link on the same
-   * thread that serves the page's other calls to it (60 ms on an RTX 5090), which holds back whatever
-   * frame or call meets it. The extension is only looked for until then: turned on, it slows the
-   * painter's own compiling as the page opens.
+   * at once, to link while the page opens, with a fence after it that says when it has (`ready`):
+   * asked any other way, or drawn, the card makes the page wait for the link. Where it can (Chromium)
+   * it is sent after the first frame (`ready`): there the card finishes a link on the same thread that
+   * serves the page's other calls to it (60 ms on an RTX 5090), which holds back whatever frame or call
+   * meets it. The extension is only looked for until then: turned on, it slows the painter's own
+   * compiling as the page opens. A device whose link was slow last time (`slowLinkHere`) is not sent
+   * it at all: there no frame shown while it links is free, in Firefox not even a 2D canvas's.
    */
   open(gl: WebGL2RenderingContext): void {
     this.parallel = gl.getSupportedExtensions()?.includes("KHR_parallel_shader_compile") === true;
-    if (!this.parallel) this.start(gl);
+    if (this.parallel) return;
+    const slow = slowLinkHere(Date.now());
+    this.#never = slow !== null;
+    if (slow !== null) this.onCpu = slow;
+    else this.start(gl, true);
   }
 
   /**
    * Whether the floor can be drawn without waiting on the card: not while it is still compiling it
-   * (where it can say so), nor if it could not, nor once it has taken too long. Not yet sent to the
-   * card, it is sent at the next ask, not this one, so that the first frame never meets it.
+   * (where it can say so, or until the fence sent after the link is done), nor if it could not, nor
+   * once it has taken too long. Not yet sent to the card, it is sent at the next ask, not this one, so
+   * that the first frame never meets it.
    */
   ready(gl: WebGL2RenderingContext): boolean {
+    if (this.#never) return false;
     if (this.#gl !== gl) {
       if (this.#asked) this.start(gl);
       this.#asked = true;
@@ -299,15 +365,22 @@ export class YardFloor {
       this.#fence = null;
       this.tell();
     }
+    const by = this.#linkedBy;
+    if (by && gl.getSyncParameter(by, gl.SYNC_STATUS) === gl.SIGNALED) {
+      gl.deleteSync(by);
+      this.#linkedBy = null;
+      keepLink(this.#link.done(performance.now()), Date.now());
+    } else if (by) this.#link.notYet();
     const done = this.#compiling?.COMPLETION_STATUS_KHR;
     if (
       this.#linked ||
-      done === undefined ||
-      [ps.floor, ps.kept].every((p) => gl.getProgramParameter(p, done) === true)
+      (done === undefined && this.#linkedBy === null) ||
+      (done !== undefined && [ps.floor, ps.kept].every((p) => gl.getProgramParameter(p, done) === true))
     )
       return true;
     if (performance.now() - this.#sentAt < GIVE_UP_MS) return false;
     this.#gaveUp = true;
+    if (this.#linkedBy && this.#link.done(performance.now()) !== null) keepLink(GIVE_UP_MS, Date.now());
     report("error", `Works floor not ready ${GIVE_UP_MS / 1000} s after it was sent: the floor stays made on the CPU`);
     return false;
   }
@@ -425,14 +498,27 @@ export class YardFloor {
     this.#gl = null;
   }
 
+  /** The page was hidden: a link found done after it is not timed (`LinkTime`). */
+  hidden(): void {
+    this.#link.hid();
+  }
+
+  /** Whether the floor will never come on this card: kept on the CPU on this device, given up on, or refused by the card. */
+  get never(): boolean {
+    return this.#never || this.#gaveUp || (this.#gl !== null && this.#programs === null);
+  }
+
   /**
    * The program sent to the card to be made, and not waited for: the card compiles it beside the
    * page's own work (on its own threads where the browser offers that), and the first draw waits
-   * only for what is left. A slow card's compile would otherwise fall on the first frame.
+   * only for what is left. A slow card's compile would otherwise fall on the first frame. `fenced`:
+   * a fence after it says when the link is done (Firefox: until then, a frame shown or a question asked
+   * of the card waits for the link, up to 2.6 s on members' cards).
    */
-  start(gl: WebGL2RenderingContext): void {
+  start(gl: WebGL2RenderingContext, fenced = false): void {
     this.#sentAt = performance.now();
     this.#gaveUp = false;
+    this.#link.sent(this.#sentAt, typeof document !== "undefined" && document.hidden);
     this.makings++;
     this.#gl = gl;
     this.#at.clear();
@@ -451,6 +537,8 @@ export class YardFloor {
     gl.bindTexture(gl.TEXTURE_2D, this.#tiles);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    if (this.#linkedBy) gl.deleteSync(this.#linkedBy);
+    this.#linkedBy = fenced ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;
     gl.flush();
   }
 }

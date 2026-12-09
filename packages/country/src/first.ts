@@ -78,10 +78,10 @@ function guildBesideYard(d: DepositName, plots: readonly number[]): number[] {
   );
 }
 
-/** A thing's tiles a belt reaches from the guild's depot on these plots, and the furthest of them by belt: a new yard has as many as near. */
+/** A thing's tiles a belt reaches from the guild's depot on these plots, and their belt distances summed: a new yard has as many, no further all told. */
 const sidedOf = (d: DepositName, plots: readonly number[]): { sided: number; sidedSteps: number } => {
   const steps = guildBesideYard(d, plots);
-  return { sided: steps.length, sidedSteps: Math.max(0, ...steps) };
+  return { sided: steps.length, sidedSteps: steps.reduce((a, s) => a + s, 0) };
 };
 
 /** The guild's cheapest plot holding a thing, its first place (`FIRSTS`). */
@@ -103,8 +103,8 @@ const farsOf = (d: DepositName, plots: readonly number[]): number[] =>
 
 /**
  * The guild first ring's things a new yard's first ring is given by construction, and on which of its plots (`role`,
- * `rolePlotsOn`): all the ring's sand, clay and resin, on the stream's plot or resin's, and what the guild's step-1 plot
- * holds (Long Meadow's deadfall) on the opener; each no further from the depot than the guild has it, and of it on the
+ * `rolePlotsOn`): all the ring's sand on the stream's plot, its resin on resin's, its clay on the opener, and on each
+ * role plot what else its guild plot holds (Long Meadow's deadfall on the opener, Resin Grove's on resin's); each no further from the depot than the guild has it, and of it on the
  * yard's side of the stream at least as many as a belt reaches without crossing it on the guild's cheapest plot with
  * it (sand on Stream Bend, clay on the Clay Bank, resin in Resin Grove, deadfall on Long Meadow).
  */
@@ -122,15 +122,26 @@ export const FIRST_BEDS: readonly {
       LAND.plots.filter((p) => p.ring === 1).map((p) => p.plot),
     );
     const { sided, sidedSteps } = sidedOf(d, cheapestWith(d));
-    const role = d === "resin" ? ("resin" as const) : ("stream" as const);
+    // Clay on the step-1 plot: a goal that needs clay (and not sand) then costs no more than the guild's Clay Bank.
+    const role = d === "resin" ? ("resin" as const) : d === "clay" ? ("opener" as const) : ("stream" as const);
     return { d, role, tiles: ds.length, far: Math.max(...ds), sided, sidedSteps };
   }),
-  ...DEPOSITS.flatMap((d) => {
-    const ds = farsOf(d, [GUILD_OPENER]);
-    if (ds.length === 0) return [];
-    const { sided, sidedSteps } = sidedOf(d, [GUILD_OPENER]);
-    return [{ d, role: "opener" as const, tiles: ds.length, far: Math.max(...ds), sided, sidedSteps }];
-  }),
+  // Each role plot holds what its guild plot holds beside the ring's things above: Long Meadow's deadfall on the opener,
+  // Resin Grove's deadfall on resin's (the guild's way to the lanterns takes its 19 deadfall from the yard and the Grove).
+  ...(
+    [
+      ["opener", GUILD_OPENER],
+      ["stream", cheapestWith("sand")[0] ?? -1],
+      ["resin", cheapestWith("resin")[0] ?? -1],
+    ] as const
+  ).flatMap(([role, plot]) =>
+    DEPOSITS.filter((d) => !(d === "sand" || d === "resin" || d === "clay")).flatMap((d) => {
+      const ds = farsOf(d, [plot]);
+      if (ds.length === 0) return [];
+      const { sided, sidedSteps } = sidedOf(d, [plot]);
+      return [{ d, role, tiles: ds.length, far: Math.max(...ds), sided, sidedSteps }];
+    }),
+  ),
 ];
 
 /** The guild first ring's redwoods. */
@@ -203,15 +214,33 @@ export const STREAM_BANKS = ((): number => {
     (i) => (seen[i] ?? -1) >= 0 && LAND.plot[i] === ROLES.stream && (LAND.tree[i] ?? -1) < 0 && besideWater(LAND, i),
   ).length;
 })();
+/**
+ * The guild's Stream Bend's room on the yard's side of its stream: its dry tiles with no redwood a belt reaches from the
+ * yard plot. A new yard's stream's plot has as much on the yard's side.
+ */
+export const STREAM_ROOM = ((): number => {
+  const seen = guildSteps([ROLES.stream]);
+  return Array.from(LAND.plot.keys()).filter((i) => (seen[i] ?? -1) >= 0 && LAND.plot[i] === ROLES.stream).length;
+})();
+/** The redwoods on a guild plot. */
+const redwoodsOn = (plot: number): number => LAND.trees.filter((t) => LAND.plot[t[0] ?? -1] === plot).length;
+
+/** The redwoods each role plot carries: its guild plot's (Long Meadow 1, Stream Bend 1, Resin Grove 2). */
+export const ROLE_REDWOODS = {
+  opener: redwoodsOn(ROLES.opener),
+  stream: redwoodsOn(ROLES.stream),
+  resin: redwoodsOn(ROLES.resin),
+};
+
 /** The roles, in order, and the guild ids of their plots, in the same order. */
 export const ROLE_ORDER = ["opener", "stream", "resin"] as const;
 export const ROLE_IDS = ROLE_ORDER.map((r) => LAND.plots[ROLES[r]]?.id ?? "");
 /**
- * A role plot's tiles: a guild plot's, and room for the two redwoods it may have, so the ground a piece may stand on is
- * the guild plot's; and the least share of a guild plot's it may have. It grows on the outline only, so no seed water is
+ * A role plot's tiles: a guild plot's, and room for the redwoods it carries (its guild plot's, and its woods' own), so
+ * the ground a piece may stand on is never less than the guild plot's; and the least share of a guild plot's it may have. It grows on the outline only, so no seed water is
  * in it.
  */
-const ROLE_TILES = RISE.tiles + 16;
+const ROLE_TILES = RISE.tiles + 24;
 const ROLE_LEAST = 0.8;
 /** Starts a role plot tries, at most, before a site is said to have no room for it. */
 const TRIES = 24;

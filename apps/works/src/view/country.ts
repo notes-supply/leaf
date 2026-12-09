@@ -80,11 +80,11 @@ export const LIGHT_AT = `float lightAt(vec2 w) {
  * A ground byte as the kept tiles draw it (`laid`), their ways laid over them from centre lines (`Roads`): a road tile
  * as the ground it was laid over (`ROAD_UNDER`), but for a house's path, drawn as its tile.
  */
-const SEEN = `const int UNDER[16] = int[16](${ROAD_UNDER.map((b) => b ?? -1).join(", ")});
-uint seen(uint b, bool laid) {
+// A chain of choices, not a table: a software renderer makes a table again at every look into it, a dozen a pixel.
+const SEEN = `uint seen(uint b, bool laid) {
   if (!laid || (b & 15u) != 5u) return b;
-  int u = UNDER[b >> 4];
-  return u < 0 ? b : uint(u);
+  uint d = b >> 4;
+  return ${ROAD_UNDER.flatMap((u, d) => (u === null ? [] : [`d == ${d}u ? ${u}u : `])).join("")}b;
 }`;
 /** The light from the hills on the colour `c` at `w`, as the frame's colour. */
 const LIGHT = `  colour = vec4(c * lightAt(w), 1.0);`;
@@ -119,11 +119,18 @@ ${GROUND_ART}
 ${SEEN}
 /** Whether the ways are laid over this from their centre lines (a kept tile), or drawn as their tiles. */
 uniform bool laid;
-uint byteAt(float x, float y) { return seen(texelFetch(ground, clamp(ivec2(floor(vec2(x, y) / 16.0)), ivec2(0), ivec2(${SIZE - 1})), 0).r, laid); }
-bool wet(float x, float y) { uint k = byteAt(x, y) & 15u; return k == 4u || k == 7u; }
+uint rawAt(float x, float y) { return texelFetch(ground, clamp(ivec2(floor(vec2(x, y) / 16.0)), ivec2(0), ivec2(${SIZE - 1})), 0).r; }
+/** The ground under a pixel as drawn (\`seen\`): asked only for the pixel's own tile and its patch's, the rest read raw. */
+uint byteAt(float x, float y) { return seen(rawAt(x, y), laid); }
+/** Water, or laid over it a bridge, which the kept tiles draw as the water under it. */
+bool wet(float x, float y) {
+  uint b = rawAt(x, y), k = b & 15u;
+  return k == 4u || k == 7u || (laid && k == 5u && ((b >> 4) == 1u || (b >> 4) == 2u));
+}
 bool ringedWet(float x, float y, float r) { return wet(x - r, y) && wet(x + r, y) && wet(x, y - r) && wet(x, y + r); }
 bool ringedDry(float x, float y, float r) { return !wet(x - r, y) && !wet(x + r, y) && !wet(x, y - r) && !wet(x, y + r); }
-bool road(float x, float y) { return (byteAt(x, y) & 15u) == 5u; }
+/** A road drawn as its tile: every road where the ways keep to their tiles; laid over, a house's path alone. */
+bool road(float x, float y) { uint b = rawAt(x, y); return (b & 15u) == 5u && (!laid || (b >> 4) == 0u); }
 
 vec3 grassAt(int x, int y, uint d) {
   float n = vnoise(float(x) / 34.0, float(y) / 13.0, 3);
@@ -492,6 +499,8 @@ interface Kept {
   /** A tile made below 16 pixels a tile, before it is faded into its layer (`FADE`). */
   readonly made: WebGLTexture;
   readonly first: WebGLFramebuffer;
+  /** How near what is drawn into a tile lies: its ways nearest, so the card shades no ground under them. */
+  readonly depth: WebGLRenderbuffer;
 }
 
 /**
@@ -771,10 +780,22 @@ export class CountryView {
       // Drawing back, made first on its own, then faded into its layer.
       if (detail < 1) gl.bindFramebuffer(gl.FRAMEBUFFER, k.first);
       else gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, k.tiles, 0, layer);
+      // The ways first, nearest; then the ground only where no way lies, the card shading none under them (the ground
+      // under a way is as dear as any, and hidden); then the woods and stands over both.
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthMask(true);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.depthFunc(gl.ALWAYS);
+      this.#roads.draw(c, KEPT_SIDE, KEPT_SIDE);
+      gl.depthFunc(gl.LESS);
+      gl.depthMask(false);
       set(this.#close, c, KEPT_SIDE, KEPT_SIDE);
       gl.uniform1i(gl.getUniformLocation(this.#close, "laid"), 1);
+      gl.bindVertexArray(this.#quad);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      [this.#roads, this.#woods, this.#stands].forEach((o) => o.draw(c, KEPT_SIDE, KEPT_SIDE));
+      gl.depthMask(true);
+      gl.disable(gl.DEPTH_TEST);
+      [this.#woods, this.#stands].forEach((o) => o.draw(c, KEPT_SIDE, KEPT_SIDE));
       if (detail < 1) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, k.into);
         gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, k.tiles, 0, layer);
@@ -910,6 +931,7 @@ export class CountryView {
       gl.deleteFramebuffer(had.into);
       gl.deleteTexture(had.made);
       gl.deleteFramebuffer(had.first);
+      gl.deleteRenderbuffer(had.depth);
     }
     this.#tiles = null;
     if (layers < n) return null;
@@ -933,12 +955,18 @@ export class CountryView {
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, KEPT_SIDE, KEPT_SIDE);
     gl.activeTexture(gl.TEXTURE0);
     const first = gl.createFramebuffer();
+    const depth = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, KEPT_SIDE, KEPT_SIDE);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
     const was = drawingInto(gl);
     gl.bindFramebuffer(gl.FRAMEBUFFER, first);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, made, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
     const madeComplete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     gl.bindFramebuffer(gl.FRAMEBUFFER, into);
     gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tiles, 0, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
     const complete = madeComplete && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     gl.bindFramebuffer(gl.FRAMEBUFFER, was);
     if (!complete) {
@@ -947,6 +975,7 @@ export class CountryView {
       gl.deleteFramebuffer(into);
       gl.deleteTexture(made);
       gl.deleteFramebuffer(first);
+      gl.deleteRenderbuffer(depth);
       this.#keeps = false;
       report("error", "Works country: the card could not keep the country's tiles; it is made as it is drawn");
       return null;
@@ -960,6 +989,7 @@ export class CountryView {
       into,
       made,
       first,
+      depth,
     };
     return this.#tiles;
   }

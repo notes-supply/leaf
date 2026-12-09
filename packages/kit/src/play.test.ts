@@ -131,9 +131,10 @@ describe("opening a game on Leaf", () => {
     expect(world.sent.map((s) => `${s.method} ${s.path}`)).toEqual(["GET /v1/game/play/raid"]);
   });
 
-  test("says why it cannot: signed out, or Leaf not answering or having trouble", async () => {
+  test("says why it cannot: signed out, no yard yet, or Leaf not answering or having trouble", async () => {
     const cases = [
       [{ status: 401, body: { code: "unauthorized" } }, "signedout"],
+      [{ status: 409, body: { code: "no_yard", message: "You have no yard yet." } }, "no_yard"],
       ["offline", "closed"],
       [{ status: 503, body: { code: "identity_unavailable" } }, "closed"],
       [{ status: 404, body: { code: "no_such_game" } }, "closed"],

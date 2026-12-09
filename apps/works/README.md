@@ -260,6 +260,7 @@ the pages' guard in its head, and its workers (the land's, `land.worker.js`) bes
 
 ```sh
 bun apps/works/review/build-tour.ts <site>         # then /play/works-tour/tour.html
+bun apps/works/review/pair.ts <left> <right>        # a tier-2 pair: the same views at two refs, side by side
 ```
 
 - `review/tour.ts`: the page with handles on `window.works` (`review/handles.ts`) for the screenshot

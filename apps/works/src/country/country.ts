@@ -26,6 +26,8 @@ export interface CountryOut {
   again(): void;
   /** Back to your yard, close in. */
   yard(): void;
+  /** A site's land as a yard made there would stand on it, once made (a moment after it is first asked for); till then, or where it has none, what to say instead. */
+  land(site: number): HTMLCanvasElement | string;
 }
 export interface Shown extends Country {
   readonly view: View;
@@ -97,6 +99,12 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
       b.label,
     );
 
+  const landOf = (site: number): HTMLElement => {
+    const picture = out.land(site);
+    return typeof picture === "string"
+      ? el("p", "k-read k-d c-land", {}, picture)
+      : el("figure", "c-land", { "aria-label": "The land your yard would stand on" }, picture);
+  };
   const cardBody = (card: Card): Node[] =>
     [
       el(
@@ -113,6 +121,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
       ),
       ...card.lines.map((l) => el("p", "k-read", {}, l)),
       card.said === null ? null : el("p", "k-read k-coral", { role: "alert" }, card.said),
+      card.land === undefined ? null : landOf(card.land),
       card.question === null ? null : el("p", "k-read c-question", {}, card.question),
       el("div", "k-wrap c-buttons", {}, ...card.buttons.map(button)),
     ].filter((n): n is HTMLElement => n !== null);
@@ -129,7 +138,10 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     line.replaceChildren(
       el("span", "k-read c-said", {}, status.text),
       ...home,
-      el("button", "k-btn sm wood", { type: "button", onclick: () => out.yard() }, "Yard"),
+      // With no yard yet there is none to go back to.
+      ...(s.first === true
+        ? []
+        : [el("button", "k-btn sm wood", { type: "button", onclick: () => out.yard() }, "Yard")]),
     );
     const card = cardOf(s, state.asked);
     dock.hidden = card === null;

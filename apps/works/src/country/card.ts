@@ -50,6 +50,8 @@ export interface Country {
   readonly picked: Picked;
   /** Seconds, on the clock rides are made on. */
   readonly now: number;
+  /** A new member with no yard yet (`no_yard`): a free home's card offers it as where their yard is made, and nothing else. */
+  readonly first?: boolean;
 }
 /** What the card is in the middle of: a question asked once, and the last refusal, each for one site. */
 export interface Asked {
@@ -77,6 +79,8 @@ export interface Card {
   readonly said: string | null;
   readonly question: string | null;
   readonly buttons: readonly Button[];
+  /** The site whose land is shown on the card, as a yard made there would stand on it (a first home's). */
+  readonly land?: number;
 }
 export interface Status {
   readonly text: string;
@@ -92,7 +96,7 @@ const REFUSED: Readonly<Record<Refusal, string>> = {
   taken: "Somebody took it a moment ago.",
   gone: "This account was joined to another. Sign in again.",
   outpost: "Outposts come later.",
-  settled: "Your yard has grown into its own land, so it stays where it is.",
+  settled: "You have bought a plot of this site's land, so your yard stays where it is.",
   too_small: "This site cannot hold all your yard's plots.",
   no_room: "This site has no room for your yard. Choose another.",
   not_placed: "Your yard cannot be set on this site.",
@@ -356,19 +360,36 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
         : claim === undefined
           ? "Free."
           : `${claim.name ?? "A member"}'s home.`;
-  const said = asked.refused?.site === site.id ? REFUSED[asked.refused.why] : null;
-  // A yard grown into its own land stays: said once, on a free site it could otherwise have moved to.
+  const refused = asked.refused;
+  // A first home refused, the next is suggested: its card says why the last one was not made.
+  const said =
+    refused === null
+      ? null
+      : refused.site === site.id
+        ? REFUSED[refused.why]
+        : c.first === true
+          ? `${siteOf(c.world, refused.site)?.name ?? "That site"}: ${REFUSED[refused.why]}`
+          : null;
+  // A yard that has bought a plot of its site's land stays: said once, on a free site it could otherwise have moved to.
   const stays = home !== undefined && !mine && claim === undefined && site.kind === "home" && c.claims.settled;
   const card = {
     title: site.name,
     under: townOf(c.world, site.town)?.name ?? "",
     lines: [
       who,
-      ...(stays ? [`Your yard has grown into its own land: it stays at ${home.name}.`] : []),
+      ...(stays ? [`You have bought a plot of ${home.name}'s land, so your yard stays there.`] : []),
       rideLine(c, site.node),
     ],
     said,
   };
+  if (c.first === true && site.kind === "home" && claim === undefined)
+    return {
+      ...card,
+      lines: [FIRST_HOME, rideLine(c, site.node)],
+      land: site.id,
+      question: null,
+      buttons: [{ label: "Make my home here", does: { claim: site.id }, tone: "yes" }],
+    };
   const no: Button = { label: "Cancel", does: { cancel: true }, tone: "no" };
   const asking = asked.asking;
   if (asking !== null && "move" in asking && asking.move === site.id && home !== undefined)
@@ -406,6 +427,20 @@ function townCard(c: Country, town: Town): Card {
     question: null,
     buttons: goButton(c, town.node, "Go to the square"),
   };
+}
+
+/** Said on a free home's card to a member with no yard yet: what taking it does. */
+export const FIRST_HOME = "Your yard will stand here. You can move it until you buy your first plot.";
+
+/** The free home nearest the capital's square, but those in `skip`: the one a member with no yard yet is shown first. */
+export function suggestHome(w: World, claims: Claims, skip: ReadonlySet<number> = new Set()): Site | undefined {
+  const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
+  if (capital === undefined) return undefined;
+  const [cx, cy] = [capital.square.x + capital.square.w / 2, capital.square.y + capital.square.h / 2];
+  const far = (s: Site): number => Math.hypot(s.x + s.w / 2 - cx, s.y + s.h / 2 - cy);
+  return w.sites
+    .filter((s) => s.kind === "home" && !skip.has(s.id) && claimOn(claims, s.id) === undefined)
+    .reduce<Site | undefined>((best, s) => (best === undefined || far(s) < far(best) ? s : best), undefined);
 }
 
 /** The card for what is picked, or null for nothing (or something the world does not have). */

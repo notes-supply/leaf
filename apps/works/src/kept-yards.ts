@@ -9,11 +9,12 @@
  * holding 256 art pixels a side, the yard drawn back as the country is, four times the land a part.
  */
 import type { Land, Yard } from "@sequoia-leaf/factory";
-import type { Layer, Painter } from "@sequoia-leaf/kit/painter.ts";
+import type { Layer, Painter, Sheet } from "@sequoia-leaf/kit/painter.ts";
+import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./art/belts.ts";
 import { type Ground, makeGround } from "./art/ground.ts";
-import type { Box } from "./ground-source.ts";
+import type { Box, Cleared } from "./ground-source.ts";
 import { layout } from "./layout.ts";
 import { floorOn, partsIn } from "./made-ground.ts";
 import { origin } from "./origin.ts";
@@ -161,7 +162,12 @@ export function groundOf(land: Land): Ground {
   return ground;
 }
 
-/** A part of a neighbour's yard made on `layer` at `scale`: its floor, what stands on it, and its pieces. False while the floor's shader is not ready. */
+/**
+ * A part of a neighbour's yard made on `layer` at `scale`: its floor, what stands on it, and its
+ * pieces. Its floor by the card's shader; where that will never come (a device whose link was slow,
+ * a card that gave up or refused it, no card at all), made on the CPU from its art, as the member's
+ * own is. False while the shader is not ready.
+ */
 function make(
   g: Painter,
   layer: Layer,
@@ -175,17 +181,35 @@ function make(
   g.custom((gl) => {
     ready = floor.ready(gl);
   });
-  if (!ready) return false;
+  if (!ready && g.webgl && !floor.never) return false;
   const L = layout(d.yard);
   const cleared = (n: number): boolean => L.owned[n] === true;
+  const ground = groundOf(d.yard.land);
   layer.begin(box.w * scale, box.h * scale, undefined, scale);
-  g.custom((gl, frame) => {
-    floor.draw(gl, frame, d.yard.land, { cleared, whose: d.tag }, box.x, box.y);
-  });
-  groundOf(d.yard.land).drawThings(g, box, cleared);
+  if (ready)
+    g.custom((gl, frame) => {
+      floor.draw(gl, frame, d.yard.land, { cleared, whose: d.tag }, box.x, box.y);
+    });
+  else floorFromArt(g, ground, box, cleared);
+  ground.drawThings(g, box, cleared);
   bake(d, box);
   layer.end();
   return true;
+}
+
+/** The sheet each painter lays a part's floor made on the CPU through: put, laid, and flushed with its part (`Layer.end`) before the next. */
+const cpuSheets = new WeakMap<Painter, Sheet>();
+
+/** A part's floor made on the CPU from its ground's art (`Ground.painting`). */
+function floorFromArt(g: Painter, ground: Ground, box: Box, cleared: Cleared): void {
+  const { c, g: art } = makeCanvas(box.w, box.h);
+  const painting = ground.painting(art, box, cleared);
+  while (painting.next().done !== true);
+  const side = SIDE / DRAWN_BACK.scale;
+  const sheet = cpuSheets.get(g) ?? g.sheet(side, side, () => cpuSheets.delete(g));
+  cpuSheets.set(g, sheet);
+  sheet.put(c, 0, 0);
+  g.from(sheet, 0, 0, box.w, box.h, 0, 0);
 }
 
 function letGo(part: Part): void {

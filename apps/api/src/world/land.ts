@@ -64,7 +64,7 @@ const idOf = (body: string): string => new Bun.CryptoHasher("sha256").update(bod
 export function placing(world: WorldGround, site: Site, place: number, text: string, bodies: Bodies): Placing {
   const y = F.decode(text, landsOf(text, bodies));
   if (y === null) return { refused: "unreadable", why: "That yard does not read" };
-  if (settled(y)) return { refused: "settled", why: "Your yard has grown into its site's own land: it stays there" };
+  if (settled(y)) return { refused: "settled", why: "Your yard has bought a plot of its site's land: it stays there" };
   // The very rule the page previews the site under: a new yard's land for a yard still as made, else its plots stamped.
   const rule = yardRule(y);
   const ground = worldSiteGround(world, site, place);

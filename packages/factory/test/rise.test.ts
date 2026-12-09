@@ -1,8 +1,8 @@
 /**
  * The rise goes by area (`RISE`, `risingOwned`, `plotPrice`): the plots that rise a yard owns count by
- * their tiles in 192, rounded down. On a land of plots of unequal sizes a large plot counts for more
- * and a small one, alone, for nothing; on the guild land, where every plot has 192 tiles, it is the
- * count of plots it always was. What a plot's card says of the rise follows the land (`riseLine`).
+ * their tiles over 192, a part of one for a smaller plot, and a plot pays the rises its own tiles come
+ * to as they are bought. On the guild land, where every plot has 192 tiles, it is the count of plots and
+ * the prices they always were. What a plot's card says of the rise follows the land (`riseLine`).
  */
 import { describe, expect, test } from "bun:test";
 
@@ -52,21 +52,30 @@ const owning = (...ids: string[]): { land: F.Land; plots: F.Plot[] } => ({
 });
 
 describe("the rise, by area", () => {
-  test("counts the plots that rise a yard owns by their tiles in 192, rounded down", () => {
+  test("counts the plots that rise a yard owns by their tiles over 192", () => {
     expect(LAND.plots.map((p) => p.tiles)).toEqual([192, 192, 384, 96, 288]);
     expect(
       [[], ["even"], ["double"], ["half"], ["half", "more"], ["even", "half"], ["double", "half", "more"]].map((ids) =>
         F.risingOwned(owning(...ids)),
       ),
-    ).toEqual([0, 1, 2, 0, 2, 1, 4]);
+    ).toEqual([0, 1, 2, 0.5, 2, 1.5, 4]);
   });
 
-  test("prices a plot by it: a plot of twice the tiles raises the rest as two of 192 do", () => {
+  test("prices a plot by it: a plot of twice the tiles raises the rest as two of 192 do, and a part as a part", () => {
     expect(F.plotPrice(owning("double"), at("even"))).toBe(F.risen(100_000, 2));
-    expect(F.plotPrice(owning("half"), at("even"))).toBe(100_000);
     expect(F.plotPrice(owning("half", "more"), at("even"))).toBe(F.risen(100_000, 2));
+    expect(F.plotPrice(owning("half"), at("even"))).toBe(Math.floor((100_000 * F.rise(0.5)) / 1_000_000) * 1000);
     // The yard, which does not rise, keeps its price.
     expect(F.plotPrice(owning("double", "more"), at("yard"))).toBe(0);
+  });
+
+  test("a large plot pays the rises its own tiles come to, as guild plots of as many tiles bought one by one", () => {
+    // `double`, 384 tiles, from none owned: half at no rise and half at one, as two plots of 192 would be.
+    expect(F.plotPrice(owning(), at("double"))).toBe(
+      Math.floor((100_000 * (F.rise(0) + F.rise(1))) / 2 / 1_000_000) * 1000,
+    );
+    expect(F.risenOver(100_000, 3, 1)).toBe(F.risen(100_000, 3));
+    expect(F.risenOver(100_000, 0, 3.75)).toBeGreaterThan(F.risen(100_000, 1));
   });
 
   test("on the guild land, where every plot has 192 tiles, counts each plot that rises once", () => {
