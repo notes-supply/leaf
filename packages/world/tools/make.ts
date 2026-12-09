@@ -1653,8 +1653,8 @@ let enclosed = new Int32Array(0);
       // Each line meanders a little as it goes, so none runs long and straight across the flat.
       const bend = 0.9 * noise(x / 22, y / 22, 76) + 0.5 * noise(x / 50, y / 50, 77) - 0.7;
       const brow = Math.floor(sample(height, x, y) * 30 + 0.8 * noise(x / 90, y / 90, 72) + bend);
-      const across = Math.floor(fbm(x, y, 420, 73, 2) * 22 + bend);
-      const along3 = Math.floor(fbm(x, y, 380, 75, 2) * 22 - bend);
+      const across = Math.floor(fbm(x, y, 260, 73, 2) * 15 + bend);
+      const along3 = Math.floor(fbm(x, y, 240, 75, 2) * 15 - bend);
       label[t] = ((brow * 32 + across) * 32 + along3) * 2 + (kindAt(x, y) === G("trees") ? 1 : 0);
     }
   const stack: number[] = [];
@@ -1766,16 +1766,19 @@ const tilesOf = (k: number): Int32Array => {
         if (k >= 0) about.set(k, (about.get(k) ?? new Set()).add(i));
       }
   });
-  for (const [k, near] of about) {
+  for (const [k, boxes2] of about) {
     const e = enclosures[k];
     if (e === undefined) continue;
-    const sites2 = [...near];
+    const sites2 = [...boxes2];
     const whole = sites2.every((i) => e.area <= 1.2 * Math.max(0, (target[i] ?? 0) - (had[i] ?? 0)));
     for (const t of tilesOf(k)) {
       if (owner[t] !== 0 || boxOf[t] !== 0) continue;
       const [x, y] = [t % N, Math.floor(t / N)];
-      // The nearer box, by a distance that wanders, so the wall between two sites bends.
-      const far3 = (j: number): number => distToBox(j, x, y) + 14 * noise(x / 23, y / 23, 151 + (j % 9));
+      // The nearer box, by a distance that wanders, so the wall between two sites bends; never within 3 of a box.
+      const far3 = (j: number): number => {
+        const d = distToBox(j, x, y);
+        return d + Math.min(14, Math.max(0, d - 3)) * (noise(x / 9, y / 9, 151 + j) - 0.5);
+      };
       const i = sites2.reduce((m, j) => (far3(j) < far3(m) ? j : m), sites2[0] ?? 0);
       const l = laid[i];
       if (l === undefined) continue;
@@ -1832,6 +1835,98 @@ function onePiece(): void {
     }
   });
   for (let t = 0; t < N * N; t++) if (kept[t] === 0) owner[t] = 0;
+}
+// No part of a site narrower than 4 tiles: what an opening of radius 2 takes off (a spike, a sliver, an arm) goes back
+// to the country, its box and way in kept. Then a hole in a site is the site's: under 40 tiles if it is not water, and
+// up to 400 if it is open ground; a copse, a pond or a rock stays.
+{
+  const DISC = [] as [number, number][];
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (dx * dx + dy * dy <= 5) DISC.push([dx, dy]);
+  const core = new Uint8Array(N * N);
+  for (let y = 2; y < N - 2; y++)
+    for (let x = 2; x < N - 2; x++) {
+      const t = y * N + x;
+      const o = owner[t] ?? 0;
+      if (o > 0 && DISC.every(([dx, dy]) => owner[t + dy * N + dx] === o)) core[t] = 1;
+    }
+  for (let y = 2; y < N - 2; y++)
+    for (let x = 2; x < N - 2; x++) {
+      const t = y * N + x;
+      const o = owner[t] ?? 0;
+      if (o === 0 || core[t] === 1 || boxOf[t] === o) continue;
+      if (!DISC.some(([dx, dy]) => core[t + dy * N + dx] === 1 && owner[t + dy * N + dx] === o)) owner[t] = 0;
+    }
+  const seen = new Uint8Array(N * N);
+  for (let t0 = N; t0 < N * N - N; t0++) {
+    if (owner[t0] !== 0 || seen[t0] === 1 || !dry(t0)) continue;
+    // The open tiles joined to this one, up to 40; whose sites they touch.
+    const hole = [t0];
+    const by = new Set<number>();
+    seen[t0] = 1;
+    for (let k = 0; k < hole.length && hole.length <= 400; k++) {
+      const t = hole[k] ?? 0;
+      for (const n of [t - 1, t + 1, t - N, t + N]) {
+        const o = owner[n] ?? 0;
+        if (o > 0) by.add(o);
+        else if (seen[n] === 0 && dry(n)) [seen[n], hole[hole.length]] = [1, n];
+        else if (!dry(n)) by.add(-1);
+      }
+    }
+    const open = hole.filter((t) => kindAt(t % N, Math.floor(t / N)) === G("grass")).length;
+    const small = hole.length <= 40 || (hole.length <= 400 && open * 10 >= hole.length * 9);
+    if (small && by.size === 1 && !by.has(-1)) for (const t of hole) owner[t] = [...by][0] ?? 0;
+  }
+}
+// A flat a land line happened to draw, over 20 tiles along a row or column and following no way, water, wood or shore,
+// gets a round bump at its middle: out into open ground, or in where a neighbour is.
+{
+  const follows = new Set([G("road"), G("water"), G("shallows"), G("sand"), G("marsh"), G("trees")]);
+  const bumps: [number, number, number, number][] = [];
+  for (const [dx, dy] of [
+    [0, -1],
+    [0, 1],
+    [-1, 0],
+    [1, 0],
+  ] as const)
+    for (let a = 8; a < N - 8; a++) {
+      let [run, kept, site] = [0, 0, 0];
+      for (let b = 8; b <= N - 8; b++) {
+        const [x, y] = dy === 0 ? [a, b] : [b, a];
+        const t = y * N + x;
+        const o = b < N - 8 ? (owner[t] ?? 0) : 0;
+        const edge = o > 0 && owner[t + dy * N + dx] !== o;
+        if (edge && o === site) run++;
+        if (!edge || o !== site) {
+          if (run > 20 && kept * 2 < run) {
+            const m = Math.floor(run / 2);
+            bumps.push([dy === 0 ? x : x - m * (dy === 0 ? 0 : 1), dy === 0 ? y - m : y, site, dx * 10 + dy]);
+          }
+          [run, kept, site] = [edge ? 1 : 0, 0, edge ? o : 0];
+        }
+        if (edge)
+          for (let d = 1; d <= 5; d++)
+            if (follows.has(kindAt(x + dx * d, y + dy * d))) {
+              kept++;
+              break;
+            }
+      }
+    }
+  for (const [x, y, o, dir] of bumps) {
+    const [dx, dy] = [Math.trunc(dir / 10), dir % 10];
+    const [cx, cy] = [x + dx * 2, y + dy * 2];
+    let grew = 0;
+    for (let v = -6; v <= 6; v++)
+      for (let u = -6; u <= 6; u++) {
+        const t = (cy + v) * N + cx + u;
+        if (u * u + v * v <= 36 && owner[t] === 0 && dry(t) && boxOf[t] === 0) [owner[t], grew] = [o, grew + 1];
+      }
+    if (grew > 0) continue;
+    for (let v = -5; v <= 5; v++)
+      for (let u = -5; u <= 5; u++) {
+        const t = (y - dy * 2 + v) * N + x - dx * 2 + u;
+        if (u * u + v * v <= 25 && owner[t] === o && boxOf[t] !== o) owner[t] = 0;
+      }
+  }
 }
 onePiece();
 // ---- Between the sites, what nobody took near a lane: an open enclosure is a field (its rows one way or the other,
