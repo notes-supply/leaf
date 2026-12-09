@@ -66,10 +66,11 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     keyLine("trap other", "Others' traps"),
   );
   root.append(line, dock, key);
-  const state: { shown: Shown | null; asked: Asked; busy: boolean } = {
+  const state: { shown: Shown | null; asked: Asked; busy: boolean; keyed: boolean } = {
     shown: null,
     asked: NOTHING_ASKED,
     busy: false,
+    keyed: false,
   };
 
   const redraw = (): void => {
@@ -150,16 +151,34 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
       ...(s.first === true
         ? []
         : [el("button", "k-btn sm wood", { type: "button", onclick: () => out.yard() }, "Yard")]),
+      // On a narrow screen the key opens from here, so that it covers none of the map till asked (`country.css`).
+      el(
+        "button",
+        "k-btn sm slate c-keyed",
+        {
+          type: "button",
+          "aria-expanded": String(state.keyed),
+          onclick: () => {
+            state.keyed = !state.keyed;
+            redraw();
+          },
+        },
+        "Key",
+      ),
     );
     const card = cardOf(s, state.asked);
     dock.hidden = card === null;
     key.hidden = s.view !== "map";
     line.hidden = s.view !== "map";
     root.classList.toggle("carded", card !== null);
+    root.classList.toggle("keyed", state.keyed);
     body.replaceChildren(...(card === null ? [] : cardBody(card)));
   }
   /** What of the page the Map's labels keep clear of: the status line, the card and the key, where shown. */
   const clear = (): DOMRect[] =>
-    [line, dock, key].filter((e) => !e.hidden && e.isConnected).map((e) => e.getBoundingClientRect());
+    [line, dock, key]
+      .filter((e) => !e.hidden && e.isConnected)
+      .map((e) => e.getBoundingClientRect())
+      .filter((r) => r.width > 0);
   return { draw, clear };
 }

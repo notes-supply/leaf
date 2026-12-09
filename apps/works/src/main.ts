@@ -96,7 +96,20 @@ function refreshAll(): void {
 }
 
 /** The parts whose size `measure` reads: it reads them again whenever one of them changes size. */
-const MEASURED = ["top", "side", "books", "dock", "hand", "track", "visit", "study", "walk", "abroad"] as const;
+const MEASURED = [
+  "top",
+  "purse",
+  "power",
+  "side",
+  "books",
+  "dock",
+  "hand",
+  "track",
+  "visit",
+  "study",
+  "walk",
+  "abroad",
+] as const;
 
 /**
  * How much of the screen the interface covers, so the camera can keep the yard clear of it. Each
@@ -122,6 +135,9 @@ function measure(): void {
   void changed;
 }
 
+/** The least width, in units, the map's status line is given beside your Coins and power before it goes under them. */
+const LINE_BESIDE = 120;
+
 /** The page's properties as `measure` last wrote them: each written only when it changed. */
 const measured = new Map<string, string>();
 
@@ -136,10 +152,17 @@ function barsRead(): { top: DOMRect; dock: DOMRect; bars: Record<string, string>
   // the books stepped back, runs under them and stops there.
   const sides = [...$("corner").children, ...document.querySelectorAll("nav.rungs:not([hidden])")];
   const dock = $("dock").getBoundingClientRect();
+  // The map's status line beside your Coins and power while a line of some length fits there, else under them,
+  // never behind them (`country.css`: on an upright phone they give way to it).
+  const panels = [$("purse"), $("power")].map((e) => e.getBoundingClientRect());
+  const panelsRight = Math.max(...panels.map((r) => r.right));
+  const beside = window.innerWidth - panelsRight >= LINE_BESIDE * unit();
   return {
     top,
     dock,
     bars: {
+      "--linel": `${beside ? Math.round(panelsRight) : 0}px`,
+      "--linet": `${beside ? 0 : Math.round(Math.max(...panels.map((r) => r.bottom)))}px`,
       "--toph": `${Math.round(top.bottom)}px`,
       "--sidew": `${Math.round(window.innerWidth - column.getBoundingClientRect().left)}px`,
       "--sideb": `${Math.round(Math.max(0, ...sides.map((e) => e.getBoundingClientRect().bottom)))}px`,
