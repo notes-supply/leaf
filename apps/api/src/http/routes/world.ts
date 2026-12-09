@@ -20,6 +20,8 @@ const shut = new WorldMissing({ code: "world_shut", message: "The world is not o
 
 /** Yards read a player: a page opening the country cold asks for every yard in view at once (150 at most), then a few a second. */
 const YARD_READS = { rate: 4, burst: 160 } as const;
+// Each claim makes a site's land in the yard's lane: 20 at once, then one each 3 seconds, far past a member choosing a home.
+const CLAIMS = { rate: 1 / 3, burst: 20 } as const;
 /** A site as a path names it: a whole number written plainly. */
 const SITE = /^(0|[1-9]\d{0,8})$/;
 const REFUSALS = ["taken", "settled", "too_small", "not_placed"] as const;
@@ -36,6 +38,7 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
     const play = yield* Play;
     const open = worldOpen ? Effect.void : Effect.fail(shut);
     const reads = new Allowances([YARD_READS], 1000);
+    const claiming = new Allowances([CLAIMS], 1000);
     /** Whether the player's yard stands on its site's land (`placed`) and holds a plot of that land's own (`settled`). */
     const standing = (player: PlayerId) =>
       Effect.gen(function* () {
@@ -72,12 +75,19 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
           const now = yield* Clock.currentTimeMillis;
           // The holder's plate shows the name the backend vouched for.
           yield* names.remember(identity.playerId, identity.username, now);
+          if (!claiming.take(identity.playerId, now, [1]))
+            return yield* new SlowDown({
+              code: "slow_down",
+              message: "Homes are being claimed faster than Leaf makes them",
+            });
           const sited = claims.site(payload.site);
           if (sited === undefined || claims.ground === null)
             return yield* new WorldMissing({ code: "no_such_site", message: "The world has no such site" });
           if (sited.site.kind !== "home")
             return yield* new ClaimRefused({ code: "outpost", message: "Outpost sites are not offered yet" });
-          if ((yield* claims.mine(identity.playerId)) === sited.site.id) return { site: sited.site.id };
+          // The site already held changes nothing, but for a yard not placed on its land yet (a merge kept an unplaced yard): placed there now.
+          if ((yield* claims.mine(identity.playerId)) === sited.site.id && (yield* standing(identity.playerId)).placed)
+            return { site: sited.site.id };
           // The yard is set on the site's land in its lane, and the site held in the same transaction as it is written.
           const { ground } = claims;
           const placed = yield* play.place(
@@ -116,7 +126,7 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
           if (request.headers["if-none-match"] === etag) return undefined;
           // A yard on a land of its own is read with its land record (`works_lands`).
           const bodies =
-            yard.state === null ? new Map<string, string>() : yield* store.lands(GAMES.works.missing(yard.state));
+            yard.state === null ? new Map<string, string>() : yield* store.lands(GAMES.works.needs(yard.state));
           const still = yard.state === null ? { view: null } : GAMES.works.still(yard.state, bodies);
           if (still === null)
             return yield* new StateUnreadable({ code: "state_unreadable", message: "That yard does not read" });
@@ -129,7 +139,9 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
       .handle("giveUp", () =>
         Effect.gen(function* () {
           yield* open;
-          if ((yield* claims.giveUp((yield* CurrentIdentity).playerId)) === "settled")
+          const identity = yield* CurrentIdentity;
+          // In the yard's lane, so that no take or move comes between the check and the giving up.
+          if ((yield* play.inLane(playingOf(identity), GAMES.works, claims.giveUp(identity.playerId))) === "settled")
             return yield* new ClaimRefused({
               code: "settled",
               message: "Your yard stands on its site's land: it stays there",

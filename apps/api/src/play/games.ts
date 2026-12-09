@@ -68,9 +68,9 @@ export interface Played {
   readonly create: (ctx: Ctx) => string;
   readonly reads: (command: unknown) => boolean;
   readonly chore: (command: unknown) => boolean;
+  // The records stored text names: the bodies of all of them are given to `read` and `still`, whatever is kept read, so
+  // that whether a read succeeds never hangs on what was read before it.
   readonly needs: (text: string) => readonly string[];
-  // Of the records stored text names (`needs`), those not read yet: their bodies are to be given to `read` and `still`.
-  readonly missing: (text: string) => readonly string[];
   // Stored text as held, read with the records it names: each read once from its body and kept, a record never changing.
   readonly read: (text: string, postcard: string | null, bodies?: Bodies) => Held | null;
   // What anybody is shown of stored text as it was kept, at its own moment and run on to none (`Game.still`); null where it does not read.
@@ -245,7 +245,6 @@ export function played<State, Command, View, Note, Short, Rec>(
     reads: (command) => commandOf(command) !== null,
     chore: (raw) => choreOf(game, commandOf(raw)),
     needs,
-    missing: (text) => needs(text).filter((id) => !records.has(id)),
     read: (text, postcard, bodies = NO_BODIES) => {
       const state = stateOf(text, bodies);
       return state === null ? null : held(state, postcard);
@@ -305,8 +304,9 @@ export const unreadable = (game: string, player: PlayerId, rev: number, so: stri
     rev,
   });
 
-export function unread(game: Played, player: PlayerId, rev: number, text: string) {
-  const [missing] = game.missing(text);
+/** Logs a state that does not read, and says whether it may be let rest: never one naming a record Leaf has no body of. */
+export function unread(game: Played, player: PlayerId, rev: number, text: string, bodies: Bodies) {
+  const missing = game.needs(text).find((id) => !bodies.has(id));
   if (missing !== undefined) {
     const so = `it names the land record ${missing}, which Leaf does not have; it is left as it is`;
     return Effect.as(unreadable(game.id, player, rev, so), false);

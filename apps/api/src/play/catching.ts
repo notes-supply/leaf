@@ -82,12 +82,13 @@ const lastKept = (m: Means, c: Catch, stood: Stood, value: Kept) =>
     }
     const held = m.coded(c.job, () => lane.played.read(value.text, stood.postcard));
     if (held === null) return false;
-    const { guest, born } = c.found;
+    const { guest, born, placed } = c.found;
     lane.copy = {
       rev: stood.rev,
       text: stood.text,
       guest,
       born,
+      placed,
       at: value.at,
       held,
       unsaved: true,

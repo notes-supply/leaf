@@ -16,6 +16,8 @@ export interface Copy {
   at: number;
   readonly held: Held;
   unsaved: boolean;
+  /** Its placings (`Stored.placed`): 0 for a state never set on a land from outside its commands. */
+  placed: number;
 }
 
 export const storedCopy = (stored: Stored, held: Held, at: number): Copy => ({
@@ -27,6 +29,7 @@ export const storedCopy = (stored: Stored, held: Held, at: number): Copy => ({
   held,
   unsaved: false,
   stood: held.standing(),
+  placed: stored.placed,
 });
 
 export interface Job {

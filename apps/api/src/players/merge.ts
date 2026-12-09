@@ -1,4 +1,5 @@
 import type { MinecraftId, PlayerId } from "@sequoia-leaf/core";
+import { landsNamed } from "@sequoia-leaf/factory";
 import { Effect, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
@@ -28,8 +29,8 @@ const Count = Schema.Struct({ n: Schema.Int });
  * over, it waits (`LIVE_TABLE`), moving nothing, and why is logged. Each game's state
  * moves over; where both have one, the one played last stays and the other is kept in save history,
  * for staff to bring back. Coins, counters and time add up; likes, stays, events and the places and
- * answers at the raid's sittings move (`sittings/merge.ts`); `into` keeps its world home site, or
- * takes `from`'s; `into`'s name and skin stay. The merge is recorded in `merges`. Run it in the transaction that links the
+ * answers at the raid's sittings move (`sittings/merge.ts`); the world home site follows the Works yard
+ * kept (`moveHome`); `into`'s name and skin stay. The merge is recorded in `merges`. Run it in the transaction that links the
  * account. A database failure is a defect.
  */
 export const mergeInto = Effect.fnUntraced(function* (
@@ -57,12 +58,22 @@ export const mergeInto = Effect.fnUntraced(function* (
     return { status: "waits", why: LIVE_TABLE } satisfies Merged;
   }
 
+  // Each Works yard as it stands, read before the rows move: the home follows the yard kept (`moveHome`).
+  const works = yield* sql<{
+    player: string;
+    placed: number;
+    state: string;
+  }>`SELECT player_id AS player, placed, state FROM play_state WHERE game = 'works' AND player_id IN ${sql.in([from, into])}`;
+  const fromPlaced = works.some((w) => w.player === from && landsNamed(w.state).length > 0);
   const games = yield* moveGames(sql, from, into, now);
+  // The yard kept counts one placing past either's, so no page open on either stands on it unasked (`on`).
+  const most = Math.max(0, ...works.map((w) => w.placed));
+  if (most > 0) yield* sql`UPDATE play_state SET placed = ${most + 1} WHERE player_id = ${into} AND game = 'works'`;
   yield* addUp(sql, from, into, now);
   yield* moveLikes(sql, from, into);
   yield* moveHistory(sql, from, into);
   yield* moveSittings(sql, from, into);
-  yield* moveHome(sql, from, into);
+  yield* moveHome(sql, from, into, fromPlaced && games["works"] !== "older");
   yield* sql`
     INSERT INTO merges (from_id, into_id, account, moved, merged_at)
     VALUES (${from}, ${into}, ${account}, ${JSON.stringify({ games })}, ${now})
@@ -110,10 +121,15 @@ const moveGames = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId, now
     return games;
   });
 
-/** A home site of the world (`world_homes`): `into` keeps its own, and holding none takes `from`'s. */
-const moveHome = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId) =>
+/**
+ * A home site of the world (`world_homes`) follows the Works yard kept (`moveGames`): where that is `from`'s and stands on
+ * a land of its own (`fromsYard`), that land is `from`'s home's, so `into` holds `from`'s home and its own is freed. Else
+ * `into` keeps its own, and holding none takes `from`'s; a yard kept that was never placed is placed by its next claim.
+ */
+const moveHome = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId, fromsYard: boolean) =>
   Effect.gen(function* () {
-    yield* sql`DELETE FROM world_homes WHERE player_id = ${from} AND EXISTS (SELECT 1 FROM world_homes WHERE player_id = ${into})`;
+    const [kept, freed] = fromsYard ? [from, into] : [into, from];
+    yield* sql`DELETE FROM world_homes WHERE player_id = ${freed} AND EXISTS (SELECT 1 FROM world_homes WHERE player_id = ${kept})`;
     yield* sql`UPDATE world_homes SET player_id = ${into} WHERE player_id = ${from}`;
   });
 
