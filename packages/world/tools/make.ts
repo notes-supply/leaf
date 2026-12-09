@@ -1855,14 +1855,14 @@ function bumpFlats(cutIn: boolean): void {
           const edge = o > 0 && owner[t + dy * N + dx] !== o;
           if (edge && o === site) run++;
           if (!edge || o !== site) {
-            if (run > 20 && kept * 2 < run) {
+            if (run > 20 && kept * 4 < run * 3) {
               const m = Math.floor(run / 2);
               bumps.push([dy === 0 ? x : x - m, dy === 0 ? y - m : y, site, dx * 10 + dy]);
             }
             [run, kept, site] = [edge ? 1 : 0, 0, edge ? o : 0];
           }
           if (edge)
-            for (let d = 1; d <= 5; d++)
+            for (let d = 1; d <= 2; d++)
               if (follows.has(kindAt(x + dx * d, y + dy * d))) {
                 kept++;
                 break;
@@ -2460,7 +2460,16 @@ for (let j = 0; j < Q; j++)
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, "world.json"), text);
 writeFileSync(join(OUT, "ground.png"), png(N, ground));
+// Beside a site: 1 on a tile no site holds with a site's tile among its 8 neighbours, for the page's hedgerows to read.
+const beside = new Uint8Array(N * N);
+for (let y = 1; y < N - 1; y++)
+  for (let x = 1; x < N - 1; x++) {
+    const t = y * N + x;
+    if (owner[t] === 0 && [-N - 1, -N, -N + 1, -1, 1, N - 1, N, N + 1].some((d) => (owner[t + d] ?? 0) > 0))
+      beside[t] = 1;
+  }
 writeFileSync(join(OUT, "sites.png"), png(N, owner));
+writeFileSync(join(OUT, "near.png"), png(N, beside));
 writeFileSync(
   join(OUT, "height.png"),
   png(

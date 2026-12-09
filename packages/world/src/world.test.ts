@@ -157,12 +157,12 @@ describe("the world file", () => {
           const edge = o > 0 && outside !== o && x + dx >= 0 && y + dy >= 0 && x + dx < SIZE && y + dy < SIZE;
           if (edge && o === site) run++;
           if (!edge || o !== site) {
-            if (run > LONGEST && kept * 2 < run) wrong.set(site, Math.max(run, wrong.get(site) ?? 0));
+            if (run > LONGEST && kept * 4 < run * 3) wrong.set(site, Math.max(run, wrong.get(site) ?? 0));
             [run, kept, site] = [edge ? 1 : 0, 0, edge ? o : 0];
           }
-          // What it follows: a lane, water, the shore, a field or a wood within 5 tiles out (a lane runs past its verge).
+          // What it runs along: a lane, water, the shore, a field or a wood within 2 tiles out, for most of the run.
           if (edge)
-            for (let d = 1; d <= 5; d++)
+            for (let d = 1; d <= 2; d++)
               if (follows.has(groundOf(ground[(y + dy * d) * SIZE + x + dx * d] ?? 0).ground)) {
                 kept++;
                 break;
@@ -171,6 +171,26 @@ describe("the world file", () => {
       }
     }
     expect([...wrong].map(([o, n]) => `${world.sites[o - 1]?.name}: ${n} tiles straight`).slice(0, 12)).toEqual([]);
+  });
+
+  it("lays every site's yard wholly on its own land, and faces each gate to the side its lane leaves by", () => {
+    const owners = grey(join(DATA, "sites.png"));
+    const wrong: string[] = [];
+    const out: Record<string, [number, number]> = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] };
+    world.sites.forEach((s, i) => {
+      const { x, y, w, h } = s.yard;
+      for (let ty = y; ty < y + h; ty++)
+        for (let tx = x; tx < x + w; tx++)
+          if (owners[ty * SIZE + tx] !== i + 1) return void wrong.push(`${s.name}: its yard off its land`);
+      // Its lane, 6 tiles out from the gate, lies on the side it faces (it may come in aslant, along that side).
+      const lane = world.edges.find((e) => e.a === s.node || e.b === s.node);
+      if (lane === undefined) return void wrong.push(`${s.name}: no lane at its gate`);
+      const p = along(lane, lane.a === s.node ? 6 : edgeLength(lane) - 6);
+      const [dx, dy] = out[s.faces] ?? [0, 0];
+      if ((p.x - s.gate.x) * dx + (p.y - s.gate.y) * dy < 0)
+        wrong.push(`${s.name}: faces ${s.faces}, its lane does not`);
+    });
+    expect(wrong.slice(0, 10)).toEqual([]);
   });
 
   it("makes most sites anything but a box: their land under 0.8 of their box for 80% of them or more", () => {
@@ -223,6 +243,20 @@ describe("the world file", () => {
     );
     const fringed = world.sites.filter((_, i) => (teeth[i] ?? 0) > 0.02 * (edge[i] ?? 0)).map((s) => s.name);
     expect(fringed.slice(0, 10)).toEqual([]);
+  });
+
+  it("marks the tiles beside a site in near.png: no site's, with a site's tile among their 8 neighbours", () => {
+    const [owners, near] = [grey(join(DATA, "sites.png")), grey(join(DATA, "near.png"))];
+    let wrong = 0;
+    for (let y = 1; y < SIZE - 1; y++)
+      for (let x = 1; x < SIZE - 1; x++) {
+        const t = y * SIZE + x;
+        const beside =
+          owners[t] === 0 &&
+          [-SIZE - 1, -SIZE, -SIZE + 1, -1, 1, SIZE - 1, SIZE, SIZE + 1].some((d) => (owners[t + d] ?? 0) > 0);
+        if ((near[t] === 1) !== beside) wrong++;
+      }
+    expect(wrong).toBe(0);
   });
 
   it("puts every site on dry ground, level across it", () => {
