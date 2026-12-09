@@ -23,7 +23,7 @@ import { besideOf, type Grown, growPlots } from "./grow.ts";
 import { type Facts, Namer } from "./names.ts";
 import { pricesOf } from "./rings.ts";
 import { type DepositName, DEPOSITS, type SiteRule } from "./rule.ts";
-import { type Laying, layStamp, stampOn } from "./stamp.ts";
+import { type Laying, layStamp, ringBoxOf, stampOn } from "./stamp.ts";
 import { streamOn } from "./stream.ts";
 
 /** Kinds of ground a natural plot's border runs between (`grow.ts`): open ground, wood and water. */
@@ -78,7 +78,7 @@ export function landParts(g: SiteGround, rule: SiteRule): LandParts {
   streamOn(on, g, salt);
   const free = Uint8Array.from(g.inside, (v, i) => (v === 1 && on.plot[i] === NONE ? 1 : 0));
   const grown = grownWithin(fieldOf(g, on, free), rule, salt, guild.plots.length);
-  return naturalOn(g, on, { ...grown, last: stamp.ring }, guild, rule, salt);
+  return naturalOn(g, on, { ...grown, last: stamp.ring }, guild, rule, salt, ringBoxOf(stamp));
 }
 
 /** A site's land's arrays before anything is laid: the seed's water and fords, nothing else. */
@@ -115,10 +115,11 @@ function naturalOn(
   first: { readonly plots: readonly PlotParts[]; readonly depot: readonly [number, number] },
   rule: SiteRule,
   salt: number,
+  ringAt?: (x: number, y: number) => number,
 ): LandParts {
   if (first.plots.length + grown.count > rule.plots.most)
     throw new Error(`A land of ${first.plots.length + grown.count} plots.`);
-  const rings = ringsOf(grown.of, grown.count, on.plot, g, grown.last);
+  const rings = ringsOf(grown.of, grown.count, on.plot, g, grown.last, ringAt);
   const laid = layDeposits(g, { of: grown.of, rings }, on, rule, salt, first.depot);
   const facts = factsOf(g, grown.of, laid, on.water, first.depot, rule.plots.about);
   const priced = pricesOf(
@@ -215,8 +216,21 @@ function kindsOf(g: SiteGround, water: Uint8Array): Uint8Array {
   return Uint8Array.from(trees, (n, i) => (water[i] === 1 ? KIND.water : n >= WOODED ? KIND.wood : KIND.open));
 }
 
-/** Each natural plot's ring: one past the stamp's last for a plot that touches the stamp, and one more for each plot between it and one that does. */
-function ringsOf(of: Int32Array, count: number, stamped: Uint8Array, g: SiteGround, last: number): number[] {
+/**
+ * Each natural plot's ring. A home's (`ringAt`): the ring whose box from the stamp holds the plot's middle, as the guild
+ * plot it stands for had; one beyond the last box, one more than the furthest ring for a plot that touches a plot of
+ * one, and one more for each plot between. An outpost's: one past `last` for a plot that touches its first plots, and
+ * one more for each plot between it and one that does.
+ */
+function ringsOf(
+  of: Int32Array,
+  count: number,
+  stamped: Uint8Array,
+  g: SiteGround,
+  last: number,
+  ringAt?: (x: number, y: number) => number,
+): number[] {
+  if (ringAt !== undefined) return ringsByBox(of, count, g, ringAt);
   const steps: number[] = Array.from({ length: count }, () => -1);
   const touch = Array.from({ length: count }, () => new Set<number>());
   const near = new Int32Array(4);
@@ -242,6 +256,39 @@ function ringsOf(of: Int32Array, count: number, stamped: Uint8Array, g: SiteGrou
   }
   const most = Math.max(0, ...steps);
   return steps.map((s) => last + 1 + (s < 0 ? most + 1 : s));
+}
+
+/** A home's natural plots' rings (`ringsOf`): by the ring box holding each plot's middle, then by steps beyond the last. */
+function ringsByBox(of: Int32Array, count: number, g: SiteGround, ringAt: (x: number, y: number) => number): number[] {
+  const sums = Array.from({ length: count }, () => ({ n: 0, x: 0, y: 0 }));
+  of.forEach((p, i) => {
+    const s = sums[p];
+    if (s !== undefined) [s.n, s.x, s.y] = [s.n + 1, s.x + (i % g.w), s.y + Math.floor(i / g.w)];
+  });
+  const rings = sums.map((s) => (s.n === 0 ? 0 : ringAt(Math.floor(s.x / s.n), Math.floor(s.y / s.n))));
+  const furthest = Math.max(1, ...rings);
+  const touch = Array.from({ length: count }, () => new Set<number>());
+  const near = new Int32Array(4);
+  of.forEach((p, i) => {
+    if (p < 0) return;
+    for (const j of besideOf(i, g.w, g.h, near)) {
+      const q = j < 0 ? -1 : (of[j] ?? -1);
+      if (q >= 0 && q !== p) touch[p]?.add(q);
+    }
+  });
+  const todo = rings.flatMap((r, p) => (r > 0 ? [p] : []));
+  const steps: number[] = rings.map((r) => (r > 0 ? 0 : -1));
+  for (let k = 0; k < todo.length; k++) {
+    const p = todo[k] ?? 0;
+    for (const q of [...(touch[p] ?? [])].toSorted((a, b) => a - b))
+      if (steps[q] === -1) {
+        steps[q] = (steps[p] ?? 0) + 1;
+        todo.push(q);
+      }
+  }
+  // Beyond the boxes, a step a plot; a plot no step reaches (cut off by water) takes the next ring past them all.
+  const most = Math.max(0, ...steps);
+  return rings.map((r, p) => (r > 0 ? r : furthest + Math.max(1, steps[p] === -1 ? most + 1 : (steps[p] ?? 0))));
 }
 
 /** What each natural plot is, as it is priced and named. */

@@ -20,6 +20,9 @@
       "path": "./packages/world/tsconfig.test.json"
     },
     {
+      "path": "./packages/country/tsconfig.test.json"
+    },
+    {
       "path": "./packages/raid"
     },
     {

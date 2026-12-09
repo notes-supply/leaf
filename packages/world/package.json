@@ -5,7 +5,8 @@
   "exports": {
     ".": "./src/world.ts",
     "./ride": "./src/ride.ts",
-    "./data/*": "./data/*"
+    "./data/*": "./data/*",
+    "./png": "./tools/png.ts"
   },
   "scripts": {
     "make": "bun tools/make.ts",

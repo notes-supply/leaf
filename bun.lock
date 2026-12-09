@@ -80,6 +80,7 @@
         "@sequoia-leaf/core": "workspace:*",
         "@sequoia-leaf/factory": "workspace:*",
         "@sequoia-leaf/land": "workspace:*",
+        "@sequoia-leaf/world": "workspace:*",
       },
       "devDependencies": {
         "@types/bun": "1.4.5",
