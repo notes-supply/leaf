@@ -128,15 +128,26 @@ const POOLS_APART = 5;
 
 /**
  * Pools beside a new yard's stream on one of `tiles` (its plot's), each joining it, till those tiles have `banks`
- * banks (dry tiles beside the stream, where a waterwheel stands), as the guild's Millpond widens its stream. Gives how
- * many banks they have.
+ * banks on the yard's side (`side`: dry tiles beside the stream a belt reaches from the yard plot, where a waterwheel
+ * stands), as the guild's Millpond widens its stream. Gives how many banks they have.
  */
-export function poolsFor(on: Laying, g: SiteGround, tiles: readonly number[], banks: number, salt: number): number {
+export function poolsFor(
+  on: Laying,
+  g: SiteGround,
+  tiles: readonly number[],
+  banks: number,
+  salt: number,
+  side: () => Uint8Array,
+): number {
   const may = mayOf(on, g);
   const near = new Int32Array(4);
   const bank = (i: number): boolean =>
     on.water[i] === 0 && besideOf(i, g.w, g.h, near).some((j) => j >= 0 && on.water[j] === 1);
-  const count = (): number => tiles.filter(bank).length;
+  // Banks on the yard's side, reached without crossing the stream, as a waterwheel there is built.
+  const count = (): number => {
+    const by = side();
+    return tiles.filter((i) => by[i] === 1 && bank(i)).length;
+  };
   const laid: number[] = [];
   for (let k = 0; k < POOLS_MOST && count() < banks; k++) {
     // A dry tile two from the stream, clear of the edge and the yard, apart from the pools laid; the first by the site's chance.

@@ -238,17 +238,47 @@ export interface Grown {
   readonly count: number;
 }
 
-/** Divides a field's free tiles into plots of about `about` tiles, none under `least`, the starts set by `salt`. */
-export function growPlots(field: Field, about: number, least: number, salt: number): Grown {
+/**
+ * Divides a field's free tiles into plots of about `about` tiles, none under `least`, the starts set by `salt`. Where
+ * `near` says so of a tile, plots there are of about `near.about` instead (a home's nearer rings): the starts of each size
+ * on its own grid, kept where their size is the tile's, so the two meet where their plots do, along the ground.
+ */
+export function growPlots(
+  field: Field,
+  about: number,
+  least: number,
+  salt: number,
+  near: { readonly about: number; readonly at: (i: number) => boolean } | null = null,
+): Grown {
   const { free, w, h } = field;
   const isFree = (i: number): boolean => free[i] === 1;
-  const starts = gridded(field, squaresIn(isFree, w, h, WIDE), Math.round(Math.sqrt(about)), least, salt);
+  const wide = squaresIn(isFree, w, h, WIDE);
+  const sizeAt = (i: number): number => (near !== null && near.at(i) ? near.about : about);
+  const starts =
+    near === null
+      ? gridded(field, wide, Math.round(Math.sqrt(about)), least, salt)
+      : [
+          ...gridded(field, wide, Math.round(Math.sqrt(near.about)), least, salt).filter((i) => near.at(i)),
+          ...gridded(field, wide, Math.round(Math.sqrt(about)), least, salt + 5).filter((i) => !near.at(i)),
+        ];
+  // The two grids may share a start: once each.
+  const once = near === null ? starts : [...new Set(starts)];
   const of = new Int32Array(w * h).fill(-1);
-  grow(field, starts, isFree, of);
-  let count = joined(field, of, mended(field, of, starts.length), least);
+  grow(field, once, isFree, of);
+  let count = joined(field, of, mended(field, of, once.length), least);
   // Joining may make a plot too large again, and halving too small: so in turn, a few times at most.
-  for (let round = 0; round < HALVINGS && largestOf(of, count) > about * LARGEST; round++)
-    count = joined(field, of, mended(field, of, halved(field, of, count, about * LARGEST)), least);
+  const tooLarge = (): boolean => tilesOf(of, count).some((t) => t.length > sizeAt(t[0] ?? 0) * LARGEST);
+  for (let round = 0; round < HALVINGS && tooLarge(); round++)
+    count = joined(
+      field,
+      of,
+      mended(
+        field,
+        of,
+        halved(field, of, count, (i) => sizeAt(i) * LARGEST),
+      ),
+      least,
+    );
   return { of, count: numbered(of, count) };
 }
 
@@ -301,9 +331,6 @@ function mendOnce(field: Field, of: Int32Array, count: number): boolean {
   });
   return any;
 }
-
-/** The most tiles of any plot. */
-const largestOf = (of: Int32Array, count: number): number => Math.max(0, ...tilesOf(of, count).map((t) => t.length));
 
 /** Each plot's tiles, in order. */
 function tilesOf(of: Int32Array, count: number): number[][] {
@@ -375,11 +402,11 @@ function joined(field: Field, of: Int32Array, count: number, least: number): num
 }
 
 /** Grows each plot of more than `most` tiles again as two, from the two of its tiles furthest apart by steps, until none is. Gives how many plots there are. */
-function halved(field: Field, of: Int32Array, count: number, most: number): number {
+function halved(field: Field, of: Int32Array, count: number, most: (i: number) => number): number {
   let plots = count;
   for (let p = 0; p < plots; p++) {
     const tiles = tilesOf(of, plots)[p] ?? [];
-    if (tiles.length <= most) continue;
+    if (tiles.length <= most(tiles[0] ?? 0)) continue;
     const within = (i: number): boolean => of[i] === p;
     const a = furthest(field, tiles, tiles[0] ?? 0, within);
     const b = furthest(field, tiles, a, within);

@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { landOr, stampOn, yardRule } from "@sequoia-leaf/country";
+import { holds, landOr, yardRule } from "@sequoia-leaf/country";
 import { type WorldGround, worldSiteGround } from "@sequoia-leaf/country/world";
 import * as F from "@sequoia-leaf/factory";
 import type { Site } from "@sequoia-leaf/world";
@@ -52,6 +52,12 @@ export function landsOf(text: string, bodies: Bodies): F.Lands {
   );
 }
 
+/**
+ * Each cart route's length after a move: as it was. Routes run to outposts, which the world does not offer yet (LAND-2:
+ * "Not now: outposts"), so there is no new site to measure to; once it offers them, Leaf measures them on the world.
+ */
+export const keptLengths = (y: F.Yard): number[] => y.routes.map((r) => r.length);
+
 const idOf = (body: string): string => new Bun.CryptoHasher("sha256").update(body).digest("hex");
 
 /** A yard's text set on a site's land, with that land's record; or why not. */
@@ -62,7 +68,7 @@ export function placing(world: WorldGround, site: Site, place: number, text: str
   // The very rule the page previews the site under: a new yard's land for a yard still as made, else its plots stamped.
   const rule = yardRule(y);
   const ground = worldSiteGround(world, site, place);
-  if (rule.stamp !== null && !rule.stamp.grown && stampOn(ground, rule.stamp.reached) === null)
+  if (rule.stamp !== null && !rule.stamp.grown && !holds(ground, rule))
     return { refused: "too_small", why: "That site cannot hold all your yard's plots" };
   const parts = landOr(ground, rule);
   if ("refused" in parts) return { refused: "no_room", why: parts.refused };
@@ -70,7 +76,7 @@ export function placing(world: WorldGround, site: Site, place: number, text: str
   const id = idOf(body);
   const land = F.landFromRecord(body, id);
   if (land === null) throw new Error(`The land made for site ${site.id} does not read back`);
-  const placed = F.placeOn(y, land);
+  const placed = F.placeOn(y, land, keptLengths(y));
   if ("refused" in placed) return { refused: "not_placed", why: placed.refused };
   return { text: F.encode(placed.yard), record: { id, body } };
 }

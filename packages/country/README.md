@@ -116,14 +116,15 @@ In order (`src/site.ts`):
 1. **The box** is the site's. The seed's water in it outside the outline stays water and shallows are
    forded (a waterwheel may stand on a bank); every other tile outside the outline is on no plot and
    holds nothing. The plan's outline holds no water, shallows, rock face or road.
-2. **The stamp** (`stamp.ts`) is the guild land out to the furthest ring among the plots the yard has
-   reached (owns, has cleared or is clearing), the homestead at least. Each plot of it that is laid
-   lies whole inside the outline with 4 tiles of it clear all round; the homestead and the reached
-   plots must, and any other plot that does not is left out. Of the places where it may lie, it lies
-   where the most of its plots stay, and of those where the depot is nearest the gate, never turned.
-   It is laid tile for tile, its plots first on the land in the guild land's order. So the stamp never
-   lies on the seed's water or a road; where the guild land's stream leaves it, the stream runs on two
-   tiles wide with fords, and ends in a pool short of the outline (`stream.ts`).
+2. **The stamp** (`stamp.ts`), for a yard built on the guild's 16 by 12: the whole homestead (the yard
+   plot and the eight first-ring plots, owned or not, at their guild prices and steps) and the other
+   guild plots the yard has reached (owns, has cleared or is clearing). Each lies whole inside the
+   outline with 4 tiles clear all round; of the places where it may lie, the one whose depot is nearest
+   the gate, never turned. It is laid tile for tile, so the stamp never lies on the seed's water or a
+   road; where the guild land's stream leaves it, the stream runs on two tiles wide with fords and ends
+   in a pool short of the outline (`stream.ts`). A new yard (`asMade`) gets the oval first land instead
+   (`first.ts`): its yard plot, three role plots priced as Long Meadow, Stream Bend and Resin Grove, a
+   stream with the guild's yard-side banks, and the guild first ring's things.
 3. **Natural plots** (`grow.ts`): the rest of the outline in plots of about 400 tiles, grown from
    starts on a grid about 20 tiles apart (set off and shaken by the site's own chance), a step to any
    of the eight tiles round costing alike, so on even ground plots meet along straight lines across
@@ -132,14 +133,16 @@ In order (`src/site.ts`):
    one another surrounds, or one with nowhere 7 tiles across (a strip by the stamp) joins its
    neighbour; one over 720 is grown again as two. Every plot is in one piece.
 4. **Rings, prices, steps, clearings** (`rings.ts`): a natural plot's ring is one past the stamp's last
-   plus its distance in plots from the stamp. Each ring's plots, the nearest the depot first, take the
-   prices and clearings of the guild land's ring of that number, cheapest first (past the fourth, the
-   fourth's dearest), and that ring's step (5, then 6 from the fourth). Those are for 192 tiles: a
-   natural plot's price and each good of its clearing are as many times as many as its tiles are 192,
-   to two figures (`roundly`), never under the guild plot's own. No clearing asks for goods made of the
-   salvage or star crystal that lies in the plot: such a plot takes the ring's clearing nearest in
-   price that does not. The rise counts the tiles a yard owns in 192 too (`packages/factory`,
-   `risingOwned`).
+   plus its distance in plots from the stamp. A ring's plots, the nearest the depot first, take the guild
+   ring's price curve by area: its plots the land does not lay, cheapest first, end to end as a line of
+   tiles, each natural plot the next stretch as long as its own tiles at their Coins a tile, rounded up
+   to two figures (past the line, its dearest). So early plots are cheap and late ones dear, and a ring
+   costs what as many guild tiles do. Each takes the step and clearing of the guild plot its stretch starts
+   on; no clearing asks for goods made of the salvage or star crystal that lies in the plot. In rings 1
+   and 2, plots are about 200 tiles, so a first purchase is never a lump; further out about 400. The rise
+   counts the tiles a yard owns in 192 (`packages/factory`,
+   `risingOwned`) but is charged once a purchase, so a large plot of ring 2 or more costs less a tile
+   than as many guild plots bought one by one (as on main; the owner decides it separately).
 5. **What each plot is for** (`districts.ts`): one main thing, at most one lesser, or nothing to dig
    (sold for room, a bank or a wood). Ore and stone go to the home's high side, clay, sand and tar to
    its low, wet side and the water, resin to its woods, each thing's plots together, and salvage and

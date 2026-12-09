@@ -41,7 +41,13 @@ export interface SiteRule {
     readonly grown: boolean;
   } | null;
   /** A natural plot's tiles: about `about`, never fewer than `least`; and the most plots a land has, the stamp's with them. */
-  readonly plots: { readonly about: number; readonly least: number; readonly most: number };
+  readonly plots: {
+    readonly about: number;
+    readonly least: number;
+    readonly most: number;
+    /** Plots in the guild land's rings to `rings` from a home's yard of about `about` tiles instead: a first purchase is never a lump. */
+    readonly near?: { readonly rings: number; readonly about: number };
+  };
   /** How many times what the guild land's ring of the same number holds of each thing a ring of natural plots holds, at least. */
   readonly deposits: Readonly<Record<DepositName, number>>;
   /**
@@ -82,8 +88,11 @@ export const noDeposits = (): Record<DepositName, number> => ({
   coal: 0,
 });
 
-/** The home rule's version: 2 lays coal (tier 9); 3 grows a new yard's first land from the land (`first.ts`). */
-export const HOME_VERSION = 3;
+/**
+ * The home rule's version: 2 lays coal (tier 9); 3 grows a new yard's first land from the land (`first.ts`); 4 prices
+ * natural plots by their ring's guild Coins a tile, and grows a new yard's role plots (`rings.ts`, `first.ts`).
+ */
+export const HOME_VERSION = 4;
 
 /** As much of each as the guild land's ring of the same number. */
 const EVEN: Readonly<Record<DepositName, number>> = {
@@ -106,7 +115,7 @@ const EVEN: Readonly<Record<DepositName, number>> = {
 export const homeRule = (reached: readonly string[] = [], grown = reached.length === 0): SiteRule => ({
   version: HOME_VERSION,
   stamp: { reached, grown },
-  plots: { about: 400, least: 120, most: 250 },
+  plots: { about: 400, least: 120, most: 250, near: { rings: 2, about: 200 } },
   deposits: EVEN,
   firsts: DEPOSITS,
   farOff: true,
