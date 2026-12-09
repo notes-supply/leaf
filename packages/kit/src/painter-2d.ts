@@ -183,7 +183,7 @@ export class CanvasPainter {
   }
 
   stretchFrom(
-    src: Sheet,
+    src: Sheet | Layer,
     sx: number,
     sy: number,
     w: number,
@@ -193,7 +193,7 @@ export class CanvasPainter {
     dw: number,
     dh: number,
   ): void {
-    const c = this.#sheets.get(src);
+    const c = "put" in src ? this.#sheets.get(src) : this.#layers.get(src);
     if (c?.width && c.height) this.#box(1).drawImage(c, sx, sy, w, h, this.#pixel(x), this.#pixel(y), dw, dh);
   }
 

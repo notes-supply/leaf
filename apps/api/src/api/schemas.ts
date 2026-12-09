@@ -303,7 +303,10 @@ const SlowFrameBody = Schema.Struct({
   }),
 );
 
-export const PageReportBody = Schema.Union([PageErrorBody, SlowFrameBody]);
+/** A page's word that no free home fits its member's yard: counted, never logged (`NowhereReport`). */
+const NowhereBody = Schema.Struct({ ...PageReportFields, kind: Schema.Literal("nowhere") });
+
+export const PageReportBody = Schema.Union([PageErrorBody, SlowFrameBody, NowhereBody]);
 
 const Seen = Schema.Struct({
   id: Schema.String,

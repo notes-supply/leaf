@@ -9,6 +9,7 @@ import { member, worldOpen } from "@sequoia-leaf/kit/live.ts";
 import { ask, isRecord, outside, put } from "@sequoia-leaf/kit/net.ts";
 import { aheadUntil } from "@sequoia-leaf/kit/pace.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
+import { reportNowhere } from "@sequoia-leaf/kit/report.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 import { siteAt, SIZE, type World } from "@sequoia-leaf/world";
@@ -430,7 +431,7 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     if (why !== null && !movesOn(why)) return why;
     refused.add(site);
     const next = suggestHome(w, on.claims, need(), refused);
-    on.picked = next === undefined ? (homeless.on ? { nowhere: true } : null) : { site: next.id };
+    on.picked = next === undefined ? (homeless.on ? nowhere() : null) : { site: next.id };
     if (next !== undefined) lookAt(next.x + next.w / 2, next.y + next.h / 2);
     draw();
     return why;
@@ -492,6 +493,12 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
   draw();
 }
 
+/** No free home fits the member's yard: said on its card, and told to Leaf once a page (`reportNowhere`), for opening day. */
+const nowhere = (): { nowhere: true } => {
+  reportNowhere();
+  return { nowhere: true };
+};
+
 /**
  * The first open of a member with no yard, or a built yard on no site: the free home nearest the capital that fits it
  * picked (a site already held, where a merge left the yard unplaced), the view over it and the square.
@@ -500,7 +507,7 @@ function suggestFirst(w: World): void {
   const site = homeless.on ? homeFor(w, on.claims, need()) : suggestHome(w, on.claims, need());
   const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
   // A built yard no free home holds is told so, on a card whose one button plays it alone for now.
-  on.picked = site !== undefined ? { site: site.id } : homeless.on ? { nowhere: true } : null;
+  on.picked = site !== undefined ? { site: site.id } : homeless.on ? nowhere() : null;
   if (site === undefined || capital === undefined) return;
   const q = capital.square;
   const [x0, y0] = [Math.min(q.x, site.x), Math.min(q.y, site.y)];

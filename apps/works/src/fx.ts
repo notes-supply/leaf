@@ -238,8 +238,15 @@ export function risenFor(y: Yard, i: number, t: number, last: number): number | 
   return null;
 }
 
+/** Where smoke goes while a yard's picture is made to be kept (`scene.ts`): told where it would rise, not drawn. */
+export const smokeTap: { to: ((x: number, y: number, col: string) => void) | null } = { to: null };
+
 /** Smoke from a chimney: a few soft grey puffs that rise, drift and thin. */
 export function smoke(x: number, y: number, col: string, count = 1): void {
+  if (smokeTap.to !== null) {
+    smokeTap.to(x, y, col);
+    return;
+  }
   for (let i = 0; i < count; i++)
     bit({
       x: x + (Math.random() - 0.5) * 2,
