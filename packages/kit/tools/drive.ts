@@ -11,6 +11,9 @@ type Step =
   | ["down" | "move" | "up", number, number]
   | ["downAt" | "moveAt" | "upAt", string]
   | ["finger", "down" | "move" | "up", string]
+  | ["wheel", number, number, number]
+  | ["pinch", number, number, number, number]
+  | ["look", string, number]
   | ["click", string]
   | ["key", string, string?]
   | ["hold", string, number, string?]
@@ -31,7 +34,10 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 
 function isStep(v: unknown): v is Step {
   if (!Array.isArray(v)) return false;
-  const [kind, a, b, c] = v as unknown[];
+  const [kind, a, b, c, d] = v as unknown[];
+  if (kind === "wheel") return [a, b, c].every((n) => typeof n === "number");
+  if (kind === "pinch") return [a, b, c, d].every((n) => typeof n === "number");
+  if (kind === "look") return typeof a === "string" && typeof b === "number";
   if (kind === "size")
     return typeof a === "number" && typeof b === "number" && (c === undefined || typeof c === "number");
   if (kind === "tap" || kind === "down" || kind === "move" || kind === "up")
@@ -172,6 +178,65 @@ async function where(expression: string): Promise<{ x: number; y: number }> {
   return { x: value.x, y: value.y };
 }
 
+async function wheel(x: number, y: number, deltaY: number): Promise<void> {
+  const at = { x: Math.round(x), y: Math.round(y) };
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
+  await send("Input.dispatchMouseEvent", { type: "mouseWheel", ...at, deltaX: 0, deltaY });
+}
+
+/** Two fingers about (`cx`, `cy`), level, `from` apart, moved `to` apart in eight moves, then lifted. */
+async function pinch(cx: number, cy: number, from: number, to: number): Promise<void> {
+  const fingers = (d: number): { x: number; y: number; id: number }[] => [
+    { x: Math.round(cx - d / 2), y: Math.round(cy), id: 1 },
+    { x: Math.round(cx + d / 2), y: Math.round(cy), id: 2 },
+  ];
+  await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: fingers(from) });
+  for (let i = 1; i <= 8; i++) {
+    // oxlint-disable-next-line no-await-in-loop -- one move after another, as fingers make them
+    await Bun.sleep(16);
+    // oxlint-disable-next-line no-await-in-loop -- one move after another, as fingers make them
+    await send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: fingers(from + ((to - from) * i) / 8) });
+  }
+  await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+}
+
+/** Where a page expression looked, and its scale there. */
+async function looked(expression: string): Promise<{ x: number; y: number; scale: number }> {
+  const res = await send("Runtime.evaluate", { expression, returnByValue: true });
+  const value = isRecord(res) && isRecord(res.result) ? res.result.value : null;
+  if (!isRecord(value) || typeof value.x !== "number" || typeof value.y !== "number" || typeof value.scale !== "number")
+    throw new Error(`no {x, y, scale} for ${expression}`);
+  return { x: value.x, y: value.y, scale: value.scale };
+}
+
+/** How far a scale is from the one asked, as steps are spaced: by ratio (0 asks for the furthest out). */
+const off = (scale: number, want: number): number => (want > 0 ? Math.abs(Math.log(scale / want)) : scale);
+
+/** The wheel turned over the place a step at a time, to the step nearest `want` (`["look", …]`). */
+async function lookTo(expression: string, want: number): Promise<void> {
+  // A step eases in over a moment; the next is only taken, and the scale only read, after it.
+  const turn = async (x: number, y: number, dy: number): Promise<{ x: number; y: number; scale: number }> => {
+    await wheel(x, y, dy);
+    await Bun.sleep(400);
+    return looked(expression);
+  };
+  let at = await looked(expression);
+  for (let n = 0; n < 64 && off(at.scale, want) > 1e-3; n++) {
+    const dy = want > at.scale ? -100 : 100;
+    // oxlint-disable-next-line no-await-in-loop -- a step at a time, each read before the next
+    const next = await turn(at.x, at.y, dy);
+    if (next.scale === at.scale) break;
+    if ((next.scale - want) * (at.scale - want) < 0) {
+      // Past it: keep whichever of the two steps is nearer.
+      // oxlint-disable-next-line no-await-in-loop -- the step back is the last
+      at = off(next.scale, want) < off(at.scale, want) ? next : await turn(next.x, next.y, -dy);
+      break;
+    }
+    at = next;
+  }
+  console.log(JSON.stringify(at));
+}
+
 async function run(step: Step): Promise<void> {
   switch (step[0]) {
     case "down":
@@ -190,6 +255,12 @@ async function run(step: Step): Promise<void> {
       await send("Input.dispatchTouchEvent", { type: TOUCH[step[1]], touchPoints: step[1] === "up" ? [] : [point] });
       return;
     }
+    case "wheel":
+      return wheel(step[1], step[2], step[3]);
+    case "pinch":
+      return pinch(step[1], step[2], step[3], step[4]);
+    case "look":
+      return lookTo(step[1], step[2]);
     case "size":
       await metrics(step[1], step[2], step[3]);
       await Bun.sleep(300);
