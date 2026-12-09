@@ -11,7 +11,10 @@ export const MIN_RADIUS = 13;
  * nearer north and south). A square's way, from where a road meets the square to the town's node, paints nothing.
  */
 export const WIDTH = { road: 4, lane: 2, spur: 2, square: 0 } as const;
-/** height.png (grey, 0 low to 255 high) has one texel for this many tiles a side. */
+/**
+ * height.png (grey, 0 low to 255 high) has one texel for this many tiles a side. Water is flat: under the sea, its bay
+ * and shallows it holds the sea's level (26), under a river its surface's; how deep the water is, the ground byte says.
+ */
 export const HEIGHT_STEP = 4;
 
 export const GROUNDS = [
@@ -226,8 +229,9 @@ export const siteAt = (w: World, x: number, y: number): Site | undefined =>
  * A byte of ground.png (one a tile, row by row from the north-west): its ground in the low four bits, four
  * bits of detail above. grass: cover (meadow, heath, high) and wetness 0 to 3 two bits up; trees: wood
  * (broad, pine, wet, old) and wetness; water and shallows: depth 0 to 7, and 8 in a river; road: what it was
- * laid over (`ROAD_UNDER`); field: 1 when its rows run north to south, and its crop (0 to 3) one bit up; lying:
- * what lies there, by its place in the Works' list of things that lie in the ground (`art/lying.ts`); the rest: 0.
+ * laid over (`ROAD_UNDER`; a harbour's quay is timber, there being no timber ground, laid as a bridge over
+ * shallows); field: 1 when its rows run north to south, and its crop (0 to 3) one bit up; lying: what lies there,
+ * by its place in the Works' list of things that lie in the ground (`art/lying.ts`); the rest: 0.
  */
 export const groundOf = (byte: number): { readonly ground: Ground; readonly detail: number } => ({
   ground: GROUNDS[byte & 15] ?? "grass",
