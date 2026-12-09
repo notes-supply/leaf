@@ -1,19 +1,23 @@
 // bun apps/api/test/land-proof.ts <yards folder> [--part k/n]
 // The real-yard proof of homes on the world, through Leaf's own calls: each yard of a folder (read, never copied; named
 // by 8 characters; only counts said) is kept for a member and again for their twin, who never takes a home. The member
-// takes a home site of their own (`POST /v1/game/world/claim`), both are run an hour by Leaf (`GET /v1/game/play/works`),
-// the member moves once to another site while they can (settled, they cannot: said so), both are read again, and the two
-// are held alike by the placed check's line (`sameLine`): ticks run, till, goals, orders, each guild plot's state and
-// every piece and plan, tile for tile from the yard plot's corner. Exits 1 on any difference.
+// takes a home site of their own, the first no member has used whose outline holds it (`POST /v1/game/world/claim`),
+// both are run an hour by Leaf (`GET /v1/game/play/works`), the member moves once to the next such site while they can
+// (settled, they cannot: said so), both are read again, and the two are held alike by the placed check's line
+// (`sameLine`): ticks run, till, goals, orders, each guild plot's state and every piece and plan, tile for tile from
+// the yard plot's corner. Exits 1 on any difference.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { type PlayerId, playerId } from "@sequoia-leaf/core";
+import { holds, yardRule } from "@sequoia-leaf/country";
+import { worldSiteGround } from "@sequoia-leaf/country/world";
 import * as F from "@sequoia-leaf/factory";
 import { fieldsApart, forgetting, landsBeside, yardsIn, yardText } from "@sequoia-leaf/factory/review/exact.ts";
 import { sameLine } from "@sequoia-leaf/factory/review/placed.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
+import { worldGround } from "../src/world/land.ts";
 import { fakeBackend, HOUR, sessionOf, testLeaf } from "./support.ts";
 
 const folder = process.argv[2] ?? "";
@@ -23,7 +27,16 @@ const [part, parts] = [Number(cut?.[1] ?? 0), Number(cut?.[2] ?? 1)];
 const world = readWorld(
   readFileSync(fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/world.json")), "utf8"),
 );
-const homes = world.sites.filter((s) => s.kind === "home").map((s) => s.id);
+const homes = world.sites.flatMap((s, place) => (s.kind === "home" ? [{ s, place }] : []));
+const ground = worldGround(world.size);
+/** Home sites taken or moved to, each by one member only. */
+const used = new Set<number>();
+/** The next home site no member has used whose outline holds the yard (as the page offers it), marked used. */
+const siteFor = (y: F.Yard): number | undefined => {
+  const home = homes.find(({ s, place }) => !used.has(s.id) && holds(worldSiteGround(ground, s, place), yardRule(y)));
+  if (home !== undefined) used.add(home.s.id);
+  return home?.s.id;
+};
 const yards = yardsIn(folder).filter((_, n) => n % parts === part);
 const T0 = Date.UTC(2026, 11, 9, 12);
 const players = Array.from({ length: yards.length * 2 }, (_, k) =>
@@ -89,7 +102,7 @@ for (const [k, { yard, file }] of yards.entries()) {
     );
   clock.now = T0;
   // oxlint-disable-next-line no-await-in-loop -- one member at a time
-  const took = await call(member, "POST", "/v1/game/world/claim", { site: homes[2 * k] });
+  const took = await call(member, "POST", "/v1/game/world/claim", { site: siteFor(y) });
   if (took.status !== 200) {
     refused++;
     console.log(JSON.stringify({ yard: yard.slice(0, 8), took: took.code }));
@@ -101,8 +114,11 @@ for (const [k, { yard, file }] of yards.entries()) {
   for (const p of [member, twin])
     // oxlint-disable-next-line no-await-in-loop -- one read after another
     await call(p, "GET", "/v1/game/play/works");
+  // The move to the next site that holds the yard as it is after the hour.
   // oxlint-disable-next-line no-await-in-loop -- one member at a time
-  const move = await call(member, "POST", "/v1/game/world/claim", { site: homes[2 * k + 1] });
+  const after = (await read(await stored(member))) ?? y;
+  // oxlint-disable-next-line no-await-in-loop -- one member at a time
+  const move = await call(member, "POST", "/v1/game/world/claim", { site: siteFor(after) });
   if (move.status === 200) moved++;
   else if (move.code === "settled") settled++;
   else refused++;

@@ -18,13 +18,16 @@ import type { Bodies } from "../play/games.ts";
 
 const dataFile = (f: string) => readFileSync(fileURLToPath(import.meta.resolve(`@sequoia-leaf/world/data/${f}`)));
 
-/** The world's ground and heights, from the world package's files (sites.png is not written yet: a site is its box). */
+/**
+ * The world's ground, heights and site outlines, from the world package's files: a site's land is made on its outline
+ * (sites.png), the land `first-check.ts` judges.
+ */
 export function worldGround(size: number): WorldGround {
   return {
     size,
     ground: readGrey(dataFile("ground.png")).bytes,
     height: readGrey(dataFile("height.png")).bytes,
-    sites: null,
+    sites: readGrey(dataFile("sites.png")).bytes,
   };
 }
 
