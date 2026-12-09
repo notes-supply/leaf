@@ -116,10 +116,13 @@ describe("the status line", () => {
     expect(statusOf(riding(0)).text).toBe(
       `Riding to ${homeSite.name}: ${all} seconds. Your home: ${homeSite.name}, ${capital.name}.`,
     );
-    expect(statusOf(riding(5)).text).toStartWith(`Riding to ${homeSite.name}: ${all - 5} seconds.`);
-    expect(statusOf(riding(5)).goHome).toBeNull();
+    // Halfway, whatever the map makes the ride.
+    const half = Math.floor(all / 2);
+    expect(half).toBeGreaterThan(0);
+    expect(statusOf(riding(half)).text).toStartWith(`Riding to ${homeSite.name}: ${all - half} seconds.`);
+    expect(statusOf(riding(half)).goHome).toBeNull();
     expect(statusOf(riding(all)).text).toStartWith(`At ${homeSite.name}.`);
-    expect(rideTo(riding(5), homeSite.node)).toBe(all - 5);
+    expect(rideTo(riding(half), homeSite.node)).toBe(all - half);
   });
 });
 

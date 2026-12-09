@@ -94,7 +94,7 @@ export const STAND: Readonly<Record<StandKind, { readonly w: number; readonly h:
   well: { w: 2, h: 1, reach: 1 },
   sign: { w: 2, h: 1, reach: 1 },
   board: { w: 2, h: 1, reach: 1 },
-  redwood: { w: 3, h: 1, reach: 2 },
+  redwood: { w: 6, h: 2, reach: 10 },
 };
 /** A thing standing in a town: its kind and foot (`STAND`), and which of its kind's pictures. */
 export interface Stand extends Rect {

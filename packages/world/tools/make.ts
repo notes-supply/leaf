@@ -95,42 +95,42 @@ const PLANS: Record<TownKind, Plan> = {
   capital: {
     radius: 980,
     homes: [48, 52],
-    square: [64, 48],
+    square: [28, 20],
     paved: true,
     level: 0.1,
   },
   harbour: {
     radius: 820,
     homes: [18, 22],
-    square: [40, 30],
+    square: [20, 14],
     paved: true,
     level: 0.14,
   },
   crossing: {
     radius: 700,
     homes: [18, 22],
-    square: [40, 30],
+    square: [20, 14],
     paved: true,
     level: 0.16,
   },
   hills: {
     radius: 740,
     homes: [18, 22],
-    square: [40, 30],
+    square: [20, 14],
     paved: true,
     level: 0.24,
   },
   "wood-edge": {
     radius: 700,
     homes: [18, 22],
-    square: [40, 30],
+    square: [20, 14],
     paved: false,
     level: 0.1,
   },
   open: {
     radius: 700,
     homes: [18, 22],
-    square: [40, 30],
+    square: [20, 14],
     paved: false,
     level: 0.1,
   },
@@ -716,8 +716,8 @@ const towns: Town[] = spots.map((s, id) => {
  * square's way on across the paving to the node, which paints nothing. Its own road and streets leave the ring at the
  * middles of its sides, square to them; roads from elsewhere join it anywhere.
  */
-const RING = 9;
-const RING_RADIUS = 14;
+const RING = 11;
+const RING_RADIUS = 13;
 interface Exit {
   readonly at: XY;
   readonly out: number;
@@ -761,7 +761,7 @@ towns.forEach((t, id) => {
   ];
   const arc = (ax: number, ay: number, a0: number): Piece => ({ arc: [ax, ay, r, a0, a0 + Math.PI / 2] });
   const ring = addWay(
-    "road",
+    "lane",
     [
       { line: [x0, n[1], x0, y0 + r] },
       arc(x0 + r, y0 + r, Math.PI),
@@ -793,7 +793,7 @@ towns.forEach((t, id) => {
   ].map(([mx = 0, my = 0], k): Mouth => {
     const e = exits[id]?.[k] ?? { at: O, out: 0, s: 0 };
     const m = node([mx, my]);
-    fixed.add(addWay("road", [{ line: [e.at[0], e.at[1], mx, my] }], id, joinAt(ring, e.s).node, m));
+    fixed.add(addWay("lane", [{ line: [e.at[0], e.at[1], mx, my] }], id, joinAt(ring, e.s).node, m));
     fixed.add(addWay("square", [{ line: [n[0], n[1], mx, my] }], id, t.node, m));
     return { at: [mx, my], out: e.out, node: m };
   });
@@ -1188,7 +1188,11 @@ spots.forEach((spot, id) => {
       const [u0, u1] = [xs[q - 1] ?? 0, xs[q] ?? 0];
       const parts = Math.ceil((u1 - u0) / PIECE);
       for (let m = 0; m < parts; m++) {
-        const [a0, a1] = [Math.round(u0 + ((u1 - u0) * m) / parts), Math.round(u0 + ((u1 - u0) * (m + 1)) / parts)];
+        // A cut's own place is kept (a junction is where its road crosses, not on a whole tile); pieces between round.
+        const [a0, a1] = [
+          m === 0 ? u0 : Math.round(u0 + ((u1 - u0) * m) / parts),
+          m === parts - 1 ? u1 : Math.round(u0 + ((u1 - u0) * (m + 1)) / parts),
+        ];
         const [a, b]: [XY, XY] = flat
           ? [
               [a0, c],
@@ -1212,8 +1216,54 @@ spots.forEach((spot, id) => {
   };
   const xs = Array.from({ length: 2 * I + 1 }, (_, i) => ox + (i - I) * col);
   const ys = Array.from({ length: 2 * J + 1 }, (_, j) => oy + (j - J) * ROW);
-  for (const y of ys) line(true, y, y === oy ? [...xs, rx0, rx1] : xs);
-  for (const x of xs) line(false, x, x === ox ? [...ys, ry0, ry1] : ys);
+  const cutsOf = (flat: boolean, c: number): number[] =>
+    flat ? (c === oy ? [...xs, rx0, rx1] : xs) : c === ox ? [...ys, ry0, ry1] : ys;
+  // Where a road crosses a grid line square on, the line is cut there and joins it: a junction, a root of the grid.
+  // A crossing a few tiles off a node, or near another join on its road, cannot join, so none is made there.
+  const rootAt = new Map<string, { w: number; s: number }>();
+  const extra = new Map<string, number[]>();
+  const planned = new Map<number, number[]>();
+  const [gx0, gx1, gy0, gy1] = [xs[0] ?? 0, xs.at(-1) ?? 0, ys[0] ?? 0, ys.at(-1) ?? 0];
+  ways.forEach((w, wi) => {
+    if (w.kind !== "road" || fixed.has(wi)) return;
+    for (let s0 = 0; s0 < w.length; s0++) {
+      const s1 = Math.min(w.length, s0 + 1);
+      const [p, q] = [pointOf(w, s0), pointOf(w, s1)];
+      if (Math.max(p[0], q[0]) < gx0 || Math.min(p[0], q[0]) > gx1 || Math.max(p[1], q[1]) < gy0) continue;
+      if (Math.min(p[1], q[1]) > gy1) continue;
+      for (const flat of [true, false]) {
+        const k = flat ? 1 : 0;
+        for (const c of flat ? ys : xs) {
+          if ((p[k] - c) * (q[k] - c) > 0 || p[k] === q[k]) continue;
+          let [lo, hi] = [s0, s1];
+          for (let it = 0; it < 40; it++) {
+            const mid = (lo + hi) / 2;
+            if ((pointOf(w, lo)[k] - c) * (pointOf(w, mid)[k] - c) <= 0) hi = mid;
+            else lo = mid;
+          }
+          const s2 = (lo + hi) / 2;
+          const h = atS(w, s2).heading;
+          if (Math.abs(flat ? Math.sin(h) : Math.cos(h)) < 0.85 || !roomAt(w, s2)) continue;
+          if ((planned.get(wi) ?? []).some((t) => Math.abs(t - s2) < 2 * STRAIGHT)) continue;
+          const u0 = pointOf(w, s2)[1 - k] ?? 0;
+          if (u0 <= (flat ? gx0 : gy0) || u0 >= (flat ? gx1 : gy1)) continue;
+          const at3: XY = flat ? [u0, c] : [c, u0];
+          if (at3[0] > rx0 && at3[0] < rx1 && at3[1] > ry0 && at3[1] < ry1) continue;
+          const lk = `${flat}:${c}`;
+          const cuts = cutsOf(flat, c);
+          const near3 = cuts.toSorted((a, b) => Math.abs(a - u0) - Math.abs(b - u0))[0] ?? Infinity;
+          const u = Math.abs(near3 - u0) < 0.05 ? near3 : u0;
+          if (u !== near3 && Math.abs(near3 - u0) < 2 * STRAIGHT) continue;
+          if ((extra.get(lk) ?? []).some((t) => Math.abs(t - u) < 2 * STRAIGHT)) continue;
+          if (u !== near3) extra.set(lk, [...(extra.get(lk) ?? []), u]);
+          planned.set(wi, [...(planned.get(wi) ?? []), s2]);
+          rootAt.set(key(flat ? [u, c] : [c, u]), { w: wi, s: s2 });
+        }
+      }
+    }
+  });
+  for (const y of ys) line(true, y, [...cutsOf(true, y), ...(extra.get(`true:${y}`) ?? [])]);
+  for (const x of xs) line(false, x, [...cutsOf(false, x), ...(extra.get(`false:${x}`) ?? [])]);
   // A segment is laid where the town owns the ground and it is dry (a crossing bridges its river) and no way is near.
   const bridge = spot.kind === "crossing" ? 90 : 0;
   const clear = (sg: Seg): boolean => {
@@ -1235,7 +1285,13 @@ spots.forEach((spot, id) => {
   const start = (fromCapital2.get(town.node) ?? Infinity) + TURN_COST;
   // Where a road holds an exit, it runs on to the grid's first node on that axis: that node is the grid's root there.
   const roots = new Map<string, number>();
-  const rootNode = new Map<string, number>();
+  for (const [rk, r] of rootAt) {
+    const w = ways[r.w];
+    const t = Math.min(
+      ...(w?.joins ?? []).map((j) => (fromCapital2.get(j.node) ?? Infinity) + Math.abs(j.s - r.s) / PACE.road),
+    );
+    roots.set(rk, t + TURN_COST);
+  }
   for (const e2 of sideExits.filter((x) => x.used)) {
     const p = beyond(e2.at, e2.out, toGrid(id, e2));
     const hit = (
@@ -1247,8 +1303,8 @@ spots.forEach((spot, id) => {
       hit.s + (p[0] - hit.x) * Math.cos(atS(w2, hit.s).heading) + (p[1] - hit.y) * Math.sin(atS(w2, hit.s).heading);
     const on = pointOf(w2, s2);
     if (Math.hypot(on[0] - p[0], on[1] - p[1]) > 0.05) continue;
-    rootNode.set(key(p), joinAt(hit.w, s2).node);
-    roots.set(key(p), start + toGrid(id, e2) / PACE.road);
+    rootAt.set(key(p), { w: hit.w, s: s2 });
+    roots.set(key(p), Math.min(start + toGrid(id, e2) / PACE.road, roots.get(key(p)) ?? Infinity));
   }
   const time = new Map<string, number>();
   const via = new Map<string, string>();
@@ -1371,7 +1427,10 @@ spots.forEach((spot, id) => {
   for (const sk of needed) {
     const sg = ok.get(sk);
     if (sg === undefined) continue;
-    const at2 = (q: XY): number => rootNode.get(key(q)) ?? node(q);
+    const at2 = (q: XY): number => {
+      const r = rootAt.get(key(q));
+      return r === undefined ? node(q) : joinAt(r.w, r.s).node;
+    };
     const from = sg.exit === null ? at2(sg.a) : leave(id, sg.exit);
     laidWay.set(sk, addWay(sg.kind, [{ line: [sg.a[0], sg.a[1], sg.b[0], sg.b[1]] }], id, from, at2(sg.b)));
   }
@@ -1537,10 +1596,8 @@ function stand(kind: StandKind, x: number, y: number, look = 0, inSquare = false
   return true;
 }
 const HOUSE = STAND.house;
-const clay = (x: number, y: number): void => {
-  const at = { x, y, w: 1, h: 1 };
-  if (!laid.some((l) => overlaps(l, at, 0)) && !features.some((f) => overlaps(f, at, 0))) put(x, y, G("clay"));
-};
+/** The most tiles of path from a house's door to a street. */
+const PATH = 9;
 const looks = (x: number, y: number): number => Math.floor(hash(x, y, 61) * 3);
 /** A house, or a shed where no house fits. */
 const home = (x: number, y: number): boolean => stand("house", x, y, looks(x, y)) || stand("shed", x + 0.5, y + 1, 0);
@@ -1548,7 +1605,8 @@ towns.forEach((t, id) => {
   const q = t.square;
   const [cx, cy] = [q.x + q.w / 2, q.y + q.h / 2];
   if (t.kind === "capital") {
-    stand("redwood", cx - 1, cy - 1, 0, true);
+    // Its foot three tiles above the node, clear of the square's ways; its crown's tip at the square's north edge.
+    stand("redwood", cx - STAND.redwood.w / 2, cy, 0, true);
     stand("hall", cx - 2, q.y - 1 - STAND.hall.h);
     stand("crates", cx + 3, q.y - 2);
     stand("board", cx - 5, q.y - 2);
@@ -1578,7 +1636,8 @@ towns.forEach((t, id) => {
     home(x, q.y - 1 - HOUSE.h);
     home(x, q.y + q.h + 1);
   }
-  for (let y = q.y; y + HOUSE.h <= q.y + q.h; y += HOUSE.h + 1) {
+  // West and east, south-facing houses down the side with a tile of garden between, roof clear of the next one's wall.
+  for (let y = q.y + HOUSE.reach; y + HOUSE.h <= q.y + q.h; y += HOUSE.h + HOUSE.reach + 1) {
     home(q.x - 1 - HOUSE.w, y);
     home(q.x + q.w + 1, y);
   }
@@ -1606,14 +1665,7 @@ towns.forEach((t, id) => {
         if (home(x, y)) d += (Math.abs(nx) > Math.abs(ny) ? HOUSE.h : HOUSE.w) + 1;
       }
   }
-  // The ground of the town, under and between its houses, is the packed clay of its yards, not grass.
-  for (let y = q.y - RING; y < q.y + q.h + RING; y++)
-    for (let x = q.x - RING; x < q.x + q.w + RING; x++)
-      if (x < q.x || y < q.y || x >= q.x + q.w || y >= q.y + q.h) clay(x, y);
 });
-for (const o of stands)
-  if (o.kind === "house" || o.kind === "shed")
-    for (let y = o.y - 2; y < o.y + o.h + 2; y++) for (let x = o.x - 2; x < o.x + o.w + 2; x++) clay(x, y);
 
 // Each way is painted on the centre line the graph publishes (`edges`): in every column it crosses, the `WIDTH` tiles
 // whose middles lie nearest its line (in every row, where it runs nearer north and south), so a way is one width all
@@ -1666,6 +1718,40 @@ for (const e of edges) {
       for (let y = Math.floor(at[1] - wide / 2); y <= at[1] + wide / 2; y++)
         for (let x = Math.floor(at[0] - wide / 2); x <= at[0] + wide / 2; x++)
           if (Math.hypot(x + 0.5 - at[0], y + 0.5 - at[1]) < wide / 2 - 0.5) pave(x, y);
+  }
+}
+
+// Each house's path of lane ground from its door to the nearest street or the square: straight out of its south side,
+// or out of its side nearer one, a few tiles at most.
+for (const o of stands) {
+  if (o.kind !== "house" && o.kind !== "shed") continue;
+  const doors: [XY, XY][] = [
+    [
+      [o.x + Math.floor(o.w / 2), o.y + o.h],
+      [0, 1],
+    ],
+    [
+      [o.x - 1, o.y + o.h - 1],
+      [-1, 0],
+    ],
+    [
+      [o.x + o.w, o.y + o.h - 1],
+      [1, 0],
+    ],
+  ];
+  // A path ends at a street or a square, paved or a town's green.
+  const paved = (x: number, y: number): boolean => [G("road"), G("stone"), G("green")].includes(kindAt(x, y));
+  for (const [[x, y], [dx, dy]] of doors) {
+    let k = 0;
+    while (
+      k < PATH &&
+      !paved(x + dx * k, y + dy * k) &&
+      !stands.some((b) => overlaps(b, { x: x + dx * k, y: y + dy * k, w: 1, h: 1 }, 0))
+    )
+      k++;
+    if (k >= PATH || !paved(x + dx * k, y + dy * k)) continue;
+    for (let i = 0; i < k; i++) put(x + dx * i, y + dy * i, G("road"));
+    break;
   }
 }
 

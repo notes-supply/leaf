@@ -1,20 +1,56 @@
+import { GREEN, STONE } from "@sequoia-leaf/kit/palette.ts";
+import { ell, paint } from "@sequoia-leaf/kit/pix.ts";
 // What stands in the towns (`world.stands`: the hall, houses, sheds, lamps, crates, wells, signs, boards and the
 // capital's great redwood), laid over the country's ground after its woods: each from one texture of their pictures
 // (the old country's, `art/country/sprites.ts`), its foot's middle on its foot's south edge, lit as the hills light it,
 // its shade at its foot, north to south so that the nearer stands in front.
-import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
+import { makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
 import { SIZE, STAND, type Stand, STAND_KINDS, type StandKind } from "@sequoia-leaf/world";
 
 import { countryPictures } from "../art/country/sprites.ts";
-import type { Sprite } from "../art/pal.ts";
+import { trunk } from "../art/nature.ts";
+import { DEEP, spr, type Sprite, tone } from "../art/pal.ts";
 import type { Camera } from "./camera.ts";
 import { laidOver } from "./woods.ts";
 
-/** Each kind's pictures, by `look`; the redwood the largest of the old country's giants. */
+/** A redwood's crown `w` wide and `h` tall: a spire widening down in drooping tiers, rounded off at its foot. */
+function redwoodCrown(w: number, h: number, seed: number): HTMLCanvasElement {
+  const tier = 18;
+  return paint(w, h, (x, y) => {
+    const t = y / h;
+    const body = Math.min(1, 0.1 + t * 1.2) * (t > 0.84 ? Math.sqrt((1 - t) / 0.16) : 1);
+    // Each tier's top is tucked under the one above, its foot spread wide.
+    const down = (y % tier) / tier;
+    const off = Math.abs(x + 0.5 - w / 2);
+    const half = (w / 2) * body * (0.7 + 0.3 * down) + (vnoise(x / 3, y / 3, seed) - 0.5) * 6;
+    if (off > half) return null;
+    const lit = (-(x - w / 2) / w - (y - h / 2) / h) * 1.5;
+    const shade =
+      0.9 + lit * 1.6 + down * 1.1 - (off / Math.max(half, 1)) * 0.4 + (vnoise(x / 4, y / 3, seed + 1) - 0.5) * 1.4;
+    return tone([DEEP[2], GREEN[0], GREEN[1], GREEN[2], GREEN[3]], shade);
+  });
+}
+
+/**
+ * The capital's great redwood, the largest thing on its square: the yard's own furrowed trunk, about three tiles
+ * across, under a tiered crown six wide and nine tall, on a ring of stones; twelve tiles tall in all.
+ */
+function greatRedwood(): Sprite {
+  const [w, h, foot] = [96, 192, 182];
+  const bark = trunk(22, 124, 11, 0);
+  const { c, g } = makeCanvas(w, h);
+  // The stone ring round its foot, earth within.
+  ell(g, w / 2, foot, 46, 8, STONE[2]);
+  ell(g, w / 2, foot - 1, 44, 7, STONE[3]);
+  ell(g, w / 2, foot, 38, 5, "#3a2a1e");
+  g.drawImage(bark.c, w / 2 - bark.ax, foot - 2 - bark.ay);
+  g.drawImage(redwoodCrown(w, 144, 577), 0, 8);
+  return spr(c, w / 2, h - 2);
+}
+
+/** Each kind's pictures, by `look`. */
 export function standPictures(): Readonly<Record<StandKind, readonly Sprite[]>> {
-  const p = countryPictures();
-  const great = p.giants.toSorted((a, b) => b.c.width * b.c.height - a.c.width * a.c.height).slice(0, 1);
-  return { ...p, redwood: great };
+  return { ...countryPictures(), redwood: [greatRedwood()] };
 }
 
 /**
