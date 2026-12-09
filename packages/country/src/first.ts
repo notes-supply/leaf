@@ -103,8 +103,8 @@ const farsOf = (d: DepositName, plots: readonly number[]): number[] =>
 
 /**
  * The guild first ring's things a new yard's first ring is given by construction, and on which of its plots (`role`,
- * `rolePlotsOn`): all the ring's sand on the stream's plot, its resin on resin's, its clay and what the guild's step-1
- * plot holds (Long Meadow's deadfall) on the opener; each no further from the depot than the guild has it, and of it on the
+ * `rolePlotsOn`): all the ring's sand on the stream's plot, its resin on resin's, its clay on the opener, and on each
+ * role plot what else its guild plot holds (Long Meadow's deadfall on the opener, Resin Grove's on resin's); each no further from the depot than the guild has it, and of it on the
  * yard's side of the stream at least as many as a belt reaches without crossing it on the guild's cheapest plot with
  * it (sand on Stream Bend, clay on the Clay Bank, resin in Resin Grove, deadfall on Long Meadow).
  */
@@ -126,12 +126,22 @@ export const FIRST_BEDS: readonly {
     const role = d === "resin" ? ("resin" as const) : d === "clay" ? ("opener" as const) : ("stream" as const);
     return { d, role, tiles: ds.length, far: Math.max(...ds), sided, sidedSteps };
   }),
-  ...DEPOSITS.flatMap((d) => {
-    const ds = farsOf(d, [GUILD_OPENER]);
-    if (ds.length === 0) return [];
-    const { sided, sidedSteps } = sidedOf(d, [GUILD_OPENER]);
-    return [{ d, role: "opener" as const, tiles: ds.length, far: Math.max(...ds), sided, sidedSteps }];
-  }),
+  // Each role plot holds what its guild plot holds beside the ring's things above: Long Meadow's deadfall on the opener,
+  // Resin Grove's deadfall on resin's (the guild's way to the lanterns takes its 19 deadfall from the yard and the Grove).
+  ...(
+    [
+      ["opener", GUILD_OPENER],
+      ["stream", cheapestWith("sand")[0] ?? -1],
+      ["resin", cheapestWith("resin")[0] ?? -1],
+    ] as const
+  ).flatMap(([role, plot]) =>
+    DEPOSITS.filter((d) => !(d === "sand" || d === "resin" || d === "clay")).flatMap((d) => {
+      const ds = farsOf(d, [plot]);
+      if (ds.length === 0) return [];
+      const { sided, sidedSteps } = sidedOf(d, [plot]);
+      return [{ d, role, tiles: ds.length, far: Math.max(...ds), sided, sidedSteps }];
+    }),
+  ),
 ];
 
 /** The guild first ring's redwoods. */

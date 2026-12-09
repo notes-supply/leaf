@@ -228,6 +228,20 @@ function firstRingOn(
     const side = yardSide(g, on, of, [stream]);
     return banked.filter((i) => side[i] === 1).length;
   };
+  // Room for Stream Bend's sand by the yard: its nearest tiles by belt over the stream's plot, as near all told.
+  const sand = FIRST_BEDS.find((b) => b.d === "sand" && b.role === "stream");
+  const sandFits = (): boolean => {
+    if (sand === undefined) return true;
+    const belt = beltSteps(g, on, of, depot, [stream]);
+    const near = banked.flatMap((i) => ((belt[i] ?? -1) >= 0 ? [belt[i] ?? 0] : [])).toSorted((a, b) => a - b);
+    return near.length >= sand.sided && near.slice(0, sand.sided).reduce((a, d) => a + d, 0) <= sand.sidedSteps;
+  };
+  // The stream leaves resin's plot room for its beds that a belt reaches (it may lie by the stream's alone).
+  const resinNeeds = FIRST_BEDS.reduce((a, b) => a + (b.role === "resin" ? b.sided : 0), 0);
+  const resinReached = (): boolean => {
+    const belt = beltSteps(g, on, of, depot, [opener, stream, resin]);
+    return (roles[resin] ?? []).filter((i) => (belt[i] ?? -1) >= 0).length >= resinNeeds;
+  };
   const [water, ford] = [on.water.slice(), on.ford.slice()];
   let laid = false;
   for (let pick = 0; pick < STREAM_TRIES && !laid; pick++) {
@@ -235,7 +249,9 @@ function firstRingOn(
     if (streamThrough(on, g, banked, depot, STREAM_NEAR, salt, pick) === 0) break;
     laid =
       poolsFor(on, g, banked, STREAM_BANKS, salt, () => yardSide(g, on, of, [stream])) >= STREAM_BANKS &&
-      yardRoom() >= STREAM_ROOM;
+      yardRoom() >= STREAM_ROOM &&
+      sandFits() &&
+      resinReached();
   }
   if (!laid) throw new Refusal("This site has no room for a stream and waterwheels by your yard.");
   // Sand and clay with the stream as on the guild land, or by it where there is no more room; resin by it, by belt over
@@ -246,7 +262,14 @@ function firstRingOn(
     far,
     sided,
     sidedSteps,
-    sidePlots: role === "opener" ? [opener] : role === "resin" ? [resin, stream] : [stream],
+    // Resin's by belt over every role plot, which the goals that need it (the lanterns) open.
+    sidePlots: role === "opener" ? [opener] : role === "resin" ? [resin, stream, opener] : [stream],
+    // Resin Grove's deadfall by whichever of resin's plot and the opener lies nearer (the lanterns open both); every
+    // other bed by the yard on its own plot, another role's tiles by the yard being that role's.
+    nearPlots:
+      role === "resin" && d === "deadfall"
+        ? [resin, opener]
+        : [role === "opener" ? opener : role === "resin" ? resin : stream],
     plots:
       role === "resin"
         ? [resin, stream]
