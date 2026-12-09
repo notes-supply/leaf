@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import { type Balances, readBalances } from "@sequoia-leaf/core";
 
@@ -10,10 +10,12 @@ import {
   keepLeaf,
   NEWS_SETTLES,
   type Notice,
+  pageCard,
   passPurse,
   readMember,
   refreshLeaf,
   restart,
+  shutCard,
   shutNotice,
   start,
   where,
@@ -21,7 +23,9 @@ import {
 } from "./live.ts";
 import { isRecord, type Listening } from "./net.ts";
 import { balance, forgetLedger, fromLeaf, LEAF_NOT_HERE, LEAF_SHUT, leafFor, leafOpen, leafShut } from "./purse.ts";
+import { TAKEN } from "./scope.ts";
 import {
+  aPage,
   GUEST,
   HELLO,
   keptOpen,
@@ -498,5 +502,22 @@ describe("a guest's page", () => {
     expect(asked).toEqual([]);
     expect(world.sent.map((s) => s.path)).toEqual(["/v1/game/hello", "/v1/game/me"]);
     expect(balance().leaf).toBe(GUEST.leaf);
+  });
+});
+
+describe("a card that takes the whole page", () => {
+  test("ends the page's own loops and listeners, whose elements it has just removed", () => {
+    const shown = aPage();
+    const taken = spyOn(globalThis, "dispatchEvent").mockImplementation(() => true);
+    try {
+      for (const card of [() => shutCard("signedout"), () => pageCard("No camp to visit", "", "My camp", () => {})]) {
+        taken.mockClear();
+        card();
+        expect(taken.mock.calls.map(([e]) => e.type)).toContain(TAKEN);
+      }
+    } finally {
+      taken.mockRestore();
+      shown.done();
+    }
   });
 });
