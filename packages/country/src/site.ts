@@ -26,6 +26,7 @@ import {
   YARD_PLOT,
 } from "@sequoia-leaf/factory";
 import type { Parcel, Region } from "@sequoia-leaf/land";
+import type { Site, World } from "@sequoia-leaf/world";
 
 import { type FirstRing, type Held, type Laid, layDeposits, layHouse } from "./deposits.ts";
 import {
@@ -149,6 +150,32 @@ export const fits = (
   site: { readonly yard: { readonly w: number; readonly h: number } },
   need: { readonly w: number; readonly h: number },
 ): boolean => site.yard.w >= need.w && site.yard.h >= need.h;
+
+/**
+ * The home suggested for a yard that needs `need` (`yardNeeds`): of the home sites `taken` leaves free that fit it, those
+ * whose yard box is the smallest that fits, and of those the one nearest the capital's square. A small yard so never takes
+ * a site only a large one fits while a smaller one is free. The page's suggestion and the rehearsal's both.
+ */
+export function suggestedHome(
+  w: World,
+  need: { readonly w: number; readonly h: number },
+  taken: (site: Site) => boolean,
+): Site | undefined {
+  const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
+  if (capital === undefined) return undefined;
+  const [cx, cy] = [capital.square.x + capital.square.w / 2, capital.square.y + capital.square.h / 2];
+  const order = (s: Site): readonly [number, number] => [
+    s.yard.w * s.yard.h,
+    Math.hypot(s.x + s.w / 2 - cx, s.y + s.h / 2 - cy),
+  ];
+  let best: { site: Site; by: readonly [number, number] } | undefined;
+  for (const site of w.sites) {
+    if (site.kind !== "home" || taken(site) || !fits(site, need)) continue;
+    const by = order(site);
+    if (best === undefined || by[0] < best.by[0] || (by[0] === best.by[0] && by[1] < best.by[1])) best = { site, by };
+  }
+  return best?.site;
+}
 
 /**
  * The guild plots a yard on the guild's 16 by 12 is stamped with: the whole homestead, the yard plot and the first

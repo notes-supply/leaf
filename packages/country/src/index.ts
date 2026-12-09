@@ -20,7 +20,18 @@ export {
   shareAt,
   type SiteRule,
 } from "./rule.ts";
-export { fits, landOr, landParts, REGROWN_MOST, ruleNeeds, siteLand, siteLandOr, yardNeeds, yardRule } from "./site.ts";
+export {
+  fits,
+  landOr,
+  landParts,
+  REGROWN_MOST,
+  ruleNeeds,
+  siteLand,
+  siteLandOr,
+  suggestedHome,
+  yardNeeds,
+  yardRule,
+} from "./site.ts";
 export { grownYard } from "./first.ts";
 export { SOUND_SECONDS } from "./sound.ts";
 export {
