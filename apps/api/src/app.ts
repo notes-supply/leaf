@@ -11,7 +11,9 @@ import { Camps } from "./camps/store.ts";
 import { AppConfig } from "./config.ts";
 import { Database } from "./db.ts";
 import { Interactions } from "./discord/interactions.ts";
+import { DiscordPulls } from "./discord/pulls.ts";
 import { LeafRole } from "./discord/roles.ts";
+import { PullVideos } from "./discord/videos.ts";
 import { Credits } from "./earning/run.ts";
 import { Events } from "./events/store.ts";
 import { Mojang } from "./game/mojang.ts";
@@ -120,12 +122,16 @@ export const Stores = Layer.mergeAll(
   Layer.provideMerge(Logins.layer),
 );
 
+const PlayLive = Play.layer.pipe(Layer.provide(Catchup));
+
 export const Services = Layer.mergeAll(
-  Play.layer.pipe(Layer.provide(Catchup)),
+  PlayLive,
   Sittings.layer,
   Credits.layer,
   Live.layer.pipe(Layer.provide(LiveTuned)),
-  Interactions.layer,
+  Interactions.layer.pipe(
+    Layer.provide(DiscordPulls.layer.pipe(Layer.provide([PlayLive, PullVideos.layer, Identities.layer]))),
+  ),
   WorldGrowth.layer,
 ).pipe(
   Layer.provideMerge(CallMembers.layer),

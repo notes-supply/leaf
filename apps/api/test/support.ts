@@ -21,8 +21,12 @@ import { SqlClient } from "effect/sql";
 import { TestClock as EffectTestClock } from "effect/testing";
 
 import { routerConfig, Routes, serveLeaf, Stores } from "../src/app.ts";
+import { Identities } from "../src/auth/session.ts";
 import { AppConfig, type Settings, settings } from "../src/config.ts";
 import { databaseAt } from "../src/db.ts";
+import { Interactions } from "../src/discord/interactions.ts";
+import { DiscordPulls } from "../src/discord/pulls.ts";
+import { PullVideos } from "../src/discord/videos.ts";
 import { Credits } from "../src/earning/run.ts";
 import type { CreditSource } from "../src/earning/sync.ts";
 import { Events } from "../src/events/store.ts";
@@ -648,3 +652,12 @@ export function sample(text: string, name: string, labels: Readonly<Record<strin
   }
   return undefined;
 }
+
+/**
+ * Leaf's Discord interactions as the server wires them (`app.ts`), with the play service and stores of the test's Leaf
+ * and a renderer standing in for the real one (`videos`; by default one that makes nothing).
+ */
+export const discordLayer = (videos: PullVideos["Service"] = PullVideos.of({ make: () => Effect.succeed(null) })) =>
+  Interactions.layer.pipe(
+    Layer.provide(DiscordPulls.layer.pipe(Layer.provide([Layer.succeed(PullVideos)(videos), Identities.layer]))),
+  );

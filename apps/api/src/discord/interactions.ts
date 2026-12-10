@@ -17,6 +17,7 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { Visits } from "../activity/visits.ts";
 import { AppConfig, DISCORD_API } from "../config.ts";
 import { CallMembers } from "../sittings/members.ts";
+import { DiscordPulls, PULL, PULL_AGAIN } from "./pulls.ts";
 import { BUTTONS, LeafRole } from "./roles.ts";
 
 export const LEAF_URL = "https://leaf.seqwawa.com";
@@ -399,6 +400,7 @@ export class Interactions extends Context.Service<
     Effect.gen(function* () {
       const client = yield* HttpClient.HttpClient;
       const role = yield* LeafRole;
+      const pulls = yield* DiscordPulls;
       const visits = yield* Visits;
       const members = yield* CallMembers;
       const counting = yield* FiberSet.make();
@@ -441,7 +443,11 @@ export class Interactions extends Context.Service<
           const asked = Option.getOrUndefined(readAsked(data));
           if (asked === undefined) return Effect.void;
           const { type, data: what } = asked;
-          if (type === 2 && what?.name === COMMAND) return launchActivity(cardDeps, asked, true);
+          if (type === 2 && what?.name === COMMAND)
+            return launchActivity(cardDeps, asked, true).pipe(Effect.andThen(pulls.purse(data)));
+          if (type === 2 && what?.name === PULL) return pulls.pull(data);
+          if (type === 4 && what?.name === PULL) return pulls.choices(data);
+          if (type === 3 && what?.custom_id?.startsWith(`${PULL_AGAIN}:`) === true) return pulls.pull(data);
           if (type === 3 && (what?.custom_id === PLAY_BUTTON || what?.custom_id === JOIN_BUTTON))
             return launchActivity(cardDeps, asked, false);
           if (type === 3 && (what?.custom_id === BUTTONS.on || what?.custom_id === BUTTONS.off))

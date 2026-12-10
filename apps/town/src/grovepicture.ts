@@ -119,50 +119,40 @@ function partAt(s: Show, at: number): Part {
   return { kind: "end", v: at - s.end };
 }
 
-interface GroveOn {
+/** What the ceremony shows of the Grove: its banners' faces, the pool chosen, and the pool's name and top prizes. */
+export interface GroveOn {
   person(banner: string): { readonly id: string; readonly body: Body } | null;
   pool(): string;
   banner(): Showing | null;
+  poolName(): string;
+  treants(): readonly string[];
 }
 
-export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<typeof makeGroveUi>, grove: GroveOn) {
-  const canvas = ui.canvas;
-  const screen2d = must(canvas.getContext("2d"), "2d context");
+/**
+ * The ceremony as pictures: everything drawn onto one canvas (`whole`) of the stage's own pixels, `W` by `H` and the
+ * margins `X0`, `Y0` beyond them. The page shows it scaled on the screen (`makeGrovePicture`); the Discord videos
+ * draw it off the page (`video/`).
+ */
+export function makeGroveDrawing(sprites: Sprites, art: CampArt, grove: GroveOn) {
   const { c: whole, g } = makeCanvas(1, 1, true);
   const fx = makeCanvas(1, 1, true);
 
   let W = 640;
   let H = 360;
   let TALL = false;
-  let SCALE = 2;
   let X0 = 0;
   let Y0 = 0;
   let X1 = 640;
   let built: Backdrop | null = null;
   const scene = (): Backdrop => (built ??= buildStage(sprites, W / 2, H / 2, TALL ? 90 : 86, -X0 / 2, -Y0 / 2));
-  const under = makeCanvas(1, 1);
-
-  function resize(w: number, h: number): void {
-    under.c.width = w;
-    under.c.height = h;
-    under.g.fillStyle = INK;
-    under.g.fillRect(0, 0, w, h);
-    fit();
-  }
-
-  function fit(): void {
-    const dpr = devicePixelRatio || 1;
+  /** The stage upright or wide, with margins of `x0`, `y0` stage pixels (zero or less, even) to its left and above. */
+  function stage(tall: boolean, x0: number, y0: number): { readonly W: number; readonly H: number } {
     const was = `${W} ${X0} ${Y0}`;
-    TALL = innerHeight > innerWidth;
+    TALL = tall;
     W = TALL ? 360 : 640;
     H = TALL ? 640 : 360;
-    let px = Math.min(innerWidth / W, innerHeight / H) * dpr;
-    if (px - Math.floor(px) < Math.floor(px) / 100) px = Math.floor(px);
-    SCALE = px / dpr;
-    const left = Math.round(((innerWidth - W * SCALE) / 2) * dpr) / dpr;
-    const top = Math.ceil((innerHeight - H * SCALE) * dpr) / dpr;
-    X0 = -2 * Math.ceil(Math.max(left, innerWidth - left - W * SCALE) / SCALE / 2);
-    Y0 = -2 * Math.ceil(top / SCALE / 2);
+    X0 = x0;
+    Y0 = y0;
     X1 = W - X0;
     if (was !== `${W} ${X0} ${Y0}`) {
       built = null;
@@ -173,19 +163,7 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     whole.height = H - Y0;
     g.imageSmoothingEnabled = false;
     g.translate(-X0, -Y0);
-    const plain = Number.isInteger(px);
-    const up = plain ? 1 : Math.ceil(px);
-    canvas.width = whole.width * up;
-    canvas.height = whole.height * up;
-    screen2d.imageSmoothingEnabled = false;
-    Object.assign(canvas.style, {
-      left: `${X0 * SCALE}px`,
-      top: `${Y0 * SCALE}px`,
-      width: `${whole.width * SCALE}px`,
-      height: `${whole.height * SCALE}px`,
-      imageRendering: plain ? "pixelated" : "auto",
-    });
-    ui.fit(W, H, SCALE, TALL, left, top);
+    return { W, H };
   }
 
   const keptCache = new Map<string, HTMLCanvasElement>();
@@ -482,7 +460,7 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
         R(edge + 6, y, 2, 1, INK);
         R(edge + 8, y, X1 - edge - 8, 1, SKY[0]);
       }
-    const name = ui.poolName();
+    const name = grove.poolName();
     const at = NAME_AT();
     const px = letters(name, at.most, [4, 3, 2]);
     const x = TALL ? r(at.x - widthOf(g, name, px) / 2) : at.x - widthOf(g, name, px);
@@ -506,7 +484,7 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
       [92, -22, 100],
       [0, 0, 132],
     ] as const;
-    ui.treants().forEach((prize, i) => {
+    grove.treants().forEach((prize, i) => {
       const [dx, dy, box] = stands[i % stands.length] ?? [0, 0, 100];
       const beat = beatAt(ti, i / 3);
       const pic = picture(prize, beat);
@@ -1004,7 +982,68 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     }
   }
 
-  function paint(show: Show | null, t: number, stood: number, idle: number): void {
+  /**
+   * What came out, as one still on the wide stage: every prize standing in reveal order, five to a row, each with its
+   * name, its stars and whether it is new; the pool and the Seeds won above. Ends a Discord video, or stands alone.
+   */
+  function drawCard(s: Show): void {
+    backdrop(s.best, 2);
+    g.save();
+    g.globalAlpha = 0.45;
+    flood(INK);
+    g.restore();
+    const n = s.list.length;
+    const one = n === 1;
+    const cols = Math.min(n, 5);
+    const cellW = one ? 300 : 124;
+    const head = `${grove.poolName()}  ${seedsOf(s.list.map((p) => p.note))}`;
+    say(head, r(W / 2 - widthOf(g, head, 2) / 2), 10, 2, LEAF, INK);
+    s.list.forEach((p, k) => {
+      const cx = r(W / 2 + ((k % cols) - (cols - 1) / 2) * cellW);
+      const feet = one ? 214 : 124 + Math.floor(k / cols) * 156;
+      const size = one ? revealSize(p) : endSize(p);
+      const { spr } = standing(p, size);
+      const tones = lit(p, 2, k);
+      if (k === s.rarest && !one) {
+        g.save();
+        g.globalCompositeOperation = "lighter";
+        for (let ring = 0; ring < 5; ring++) {
+          g.globalAlpha = 0.06;
+          disc(cx, feet - spr.height / 2, Math.max(spr.width, spr.height) * 0.62 * (1 - ring * 0.17), tones.m);
+        }
+        g.restore();
+        g.save();
+        g.globalAlpha = 0.5;
+        ellipse(cx, feet - 1, 46, 7, tones.d);
+        g.restore();
+      }
+      ellipse(cx, feet - 1, Math.max(14, spr.width * 0.42), one ? 5 : 3, INK);
+      const [x, y] = footed(p, spr, size, cx, feet);
+      g.drawImage(spr, x, y);
+      const name = p.says.name;
+      const px = letters(name, cellW - 10, one ? [4, 3, 2] : [2, 1]);
+      const below = feet + (one ? 12 : 4);
+      say(name, r(cx - widthOf(g, name, px) / 2), below, px, CREAM, SKY[2]);
+      const starsN = STARS[p.finish];
+      const gap = 17;
+      const starY = below + 1 + px * 10;
+      let starH = 0;
+      for (let j = 0; j < starsN; j++) {
+        // As the reveal draws them: a top prize's stars each in a colour of the aurora.
+        const sky = lit(p, 2 + j * 0.33, k);
+        const main = p.finish === "aurora" ? sky.l : p.finish === "leaf" ? LEAF : GOLD[1];
+        const shade = p.finish === "aurora" ? sky.m : p.finish === "leaf" ? GREEN[4] : GOLD[0];
+        const star = starSprite(STAR13, main, shade, CREAM);
+        starH = star.height;
+        g.drawImage(star, r(cx - ((starsN - 1) * gap) / 2 + j * gap - star.width / 2), starY);
+      }
+      const tag = p.says.owned ? p.says.have : "New";
+      const [bg, top, fg] = p.says.owned ? [SKY[1], SKY[3], WATER[3]] : [GOLD[1], GOLD[3], INK];
+      chip(tag, r(cx - chipWidth(tag, 1) / 2), starY + starH + 2, bg, top, fg, 1);
+    });
+  }
+
+  function drawAt(show: Show | null, t: number, stood: number, idle: number): void {
     if (!show) drawBanner(idle);
     else {
       const part = partAt(show, t);
@@ -1012,17 +1051,89 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
       else if (part.kind === "reveal") drawReveal(show, part.i, part.u + stood);
       else drawEnd(show, part.v);
     }
+  }
+
+  return {
+    whole,
+    stage,
+    draw: drawAt,
+    card: drawCard,
+    picture,
+    spots,
+    dropped,
+    forget: (): void => {
+      shownCache.clear();
+      edgeCache.clear();
+    },
+  };
+}
+
+/** The ceremony on the page: drawn (`makeGroveDrawing`), fitted to the window, scaled onto its canvas, with the page's own words and buttons laid over it. */
+export function makeGrovePicture(
+  sprites: Sprites,
+  art: CampArt,
+  ui: ReturnType<typeof makeGroveUi>,
+  grove: Omit<GroveOn, "poolName" | "treants">,
+) {
+  const canvas = ui.canvas;
+  const screen2d = must(canvas.getContext("2d"), "2d context");
+  const drawing = makeGroveDrawing(sprites, art, {
+    ...grove,
+    poolName: () => ui.poolName(),
+    treants: () => ui.treants(),
+  });
+  const { whole } = drawing;
+  let SCALE = 2;
+  const under = makeCanvas(1, 1);
+
+  function resize(w: number, h: number): void {
+    under.c.width = w;
+    under.c.height = h;
+    under.g.fillStyle = INK;
+    under.g.fillRect(0, 0, w, h);
+    fit();
+  }
+
+  function fit(): void {
+    const dpr = devicePixelRatio || 1;
+    const tall = innerHeight > innerWidth;
+    const w0 = tall ? 360 : 640;
+    const h0 = tall ? 640 : 360;
+    let px = Math.min(innerWidth / w0, innerHeight / h0) * dpr;
+    if (px - Math.floor(px) < Math.floor(px) / 100) px = Math.floor(px);
+    SCALE = px / dpr;
+    const left = Math.round(((innerWidth - w0 * SCALE) / 2) * dpr) / dpr;
+    const top = Math.ceil((innerHeight - h0 * SCALE) * dpr) / dpr;
+    const X0 = -2 * Math.ceil(Math.max(left, innerWidth - left - w0 * SCALE) / SCALE / 2);
+    const Y0 = -2 * Math.ceil(top / SCALE / 2);
+    const { W, H } = drawing.stage(tall, X0, Y0);
+    const plain = Number.isInteger(px);
+    const up = plain ? 1 : Math.ceil(px);
+    canvas.width = whole.width * up;
+    canvas.height = whole.height * up;
+    screen2d.imageSmoothingEnabled = false;
+    Object.assign(canvas.style, {
+      left: `${X0 * SCALE}px`,
+      top: `${Y0 * SCALE}px`,
+      width: `${whole.width * SCALE}px`,
+      height: `${whole.height * SCALE}px`,
+      imageRendering: plain ? "pixelated" : "auto",
+    });
+    ui.fit(W, H, SCALE, tall, left, top);
+  }
+
+  function paint(show: Show | null, t: number, stood: number, idle: number): void {
+    drawing.draw(show, t, stood, idle);
     screen2d.drawImage(whole, 0, 0, canvas.width, canvas.height);
     layout(show, t, stood);
   }
-
   function layout(show: Show | null, t: number, stood: number): void {
     const s = show;
     const many = s !== null && s.list.length > 1;
     const v = s ? t - s.end : -1;
     ui.names.hidden = !many || v < 0;
     if (s && many && v >= 0) {
-      const sp = spots(s);
+      const sp = drawing.spots(s);
       const order = arrivalOrder(s);
       s.list.forEach((p, k) => {
         const tag = ui.names.children[k];
@@ -1037,7 +1148,7 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     }
     const dropping = s !== null && s.tell > 0 && t < 0.4;
     ui.banner.hidden = s !== null && !dropping;
-    ui.banner.style.transform = dropping ? `translateY(${dropped(t) * SCALE}px)` : "";
+    ui.banner.style.transform = dropping ? `translateY(${drawing.dropped(t) * SCALE}px)` : "";
     ui.skip.hidden = s === null || dropping || t >= s.end;
     ui.go.hidden = !s?.waits.includes(t);
     ui.go.style.transform = `translateY(${r((1 - outBack(clamp01(stood / 0.3), 1.3)) * 50) * SCALE}px)`;
@@ -1046,15 +1157,5 @@ export function makeGrovePicture(sprites: Sprites, art: CampArt, ui: ReturnType<
     if (b >= 0) ui.end.style.transform = `translateY(${r((1 - outBack(clamp01(b / 0.3), 1.3)) * 50) * SCALE}px)`;
   }
 
-  return {
-    under,
-    resize,
-    fit,
-    picture,
-    paint,
-    forget(): void {
-      shownCache.clear();
-      edgeCache.clear();
-    },
-  };
+  return { under, resize, fit, picture: drawing.picture, paint, forget: drawing.forget };
 }

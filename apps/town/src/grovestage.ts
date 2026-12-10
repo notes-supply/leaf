@@ -161,6 +161,8 @@ export function buildStage(s: Sprites, w: number, h: number, standX: number, sid
     y >= 0 && y < horizon && x < w + side && !covered(x, y) && far(x, y) === 0;
   const ink = rgb(INK);
   const plum = rgb(SKY[0]);
+  // From a canvas, not `new ImageData`, so the stage draws wherever its canvases come from (`canvases`).
+  const pixels = (): ImageData => makeCanvas(1, 1).g.createImageData(fw, fh);
   const doubled = (d: ImageData): HTMLCanvasElement => {
     const a = makeCanvas(fw, fh);
     a.g.putImageData(d, 0, 0);
@@ -169,7 +171,7 @@ export function buildStage(s: Sprites, w: number, h: number, standX: number, sid
     return b.c;
   };
   const picture = (light: Light): HTMLCanvasElement => {
-    const d = new ImageData(fw, fh);
+    const d = pixels();
     for (let y = -up; y < h; y++)
       for (let x = -side; x < w + side; x++) {
         const i = at4(x, y);
@@ -191,7 +193,7 @@ export function buildStage(s: Sprites, w: number, h: number, standX: number, sid
     return doubled(d);
   };
   const white = (on: (x: number, y: number) => boolean): HTMLCanvasElement => {
-    const d = new ImageData(fw, fh);
+    const d = pixels();
     for (let y = 0; y < h; y++)
       for (let x = -side; x < w + side; x++) if (on(x, y)) d.data.set([255, 255, 255, 255], at4(x, y));
     return doubled(d);

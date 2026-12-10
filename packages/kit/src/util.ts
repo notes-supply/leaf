@@ -9,8 +9,14 @@ export function must<T>(v: T | null | undefined, what = "value"): T {
   return v;
 }
 
+/**
+ * Where canvases come from: the page's document, or, for the pictures Leaf draws off the page (the Discord videos,
+ * `apps/town/src/video`), a canvas library that draws the same way.
+ */
+export const canvases = { make: (): HTMLCanvasElement => document.createElement("canvas") };
+
 export function makeCanvas(w: number, h: number, redrawn = false): { c: HTMLCanvasElement; g: Ctx } {
-  const c = document.createElement("canvas");
+  const c = canvases.make();
   c.width = Math.max(1, Math.round(w));
   c.height = Math.max(1, Math.round(h));
   const g = must(c.getContext("2d", redrawn ? undefined : { willReadFrequently: true }), "2d context");

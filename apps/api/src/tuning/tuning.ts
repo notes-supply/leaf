@@ -2,6 +2,7 @@ import { ITEMS_DEFAULT, type ItemsData, type PlayerId, TALK_DEFAULT, type TalkDa
 import { Cause, Clock, Context, Effect, Exit, Layer, Option, Schema, SchemaIssue } from "effect";
 import { SqlClient, SqlError, SqlSchema } from "effect/sql";
 
+import { DISCORD_DEFAULT, type DiscordData, DiscordSchema } from "../discord/tuned.ts";
 import { ItemsSchema, keepsHeld } from "../items/data.ts";
 import { TalkSchema } from "../talk/data.ts";
 
@@ -108,6 +109,7 @@ export class Tuning extends Context.Service<
   {
     readonly talk: () => TalkData;
     readonly items: () => ItemsData;
+    readonly discord: () => DiscordData;
     /** The writes made to a name's data: 0 for none, or no such name. */
     readonly rev: (name: string) => number;
     readonly all: () => readonly Tuned[];
@@ -121,7 +123,8 @@ export class Tuning extends Context.Service<
       const sql = yield* SqlClient.SqlClient;
       const talk = named("talk", TalkSchema, TALK_DEFAULT);
       const items = named("items", ItemsSchema, ITEMS_DEFAULT, keepsHeld(sql));
-      const names: readonly Name[] = [talk.name, items.name];
+      const discord = named("discord", DiscordSchema, DISCORD_DEFAULT);
+      const names: readonly Name[] = [talk.name, items.name, discord.name];
       const rows = SqlSchema.findAll({
         Request: Schema.Void,
         Result: Row,
@@ -167,6 +170,7 @@ export class Tuning extends Context.Service<
       return Tuning.of({
         talk: talk.now,
         items: items.now,
+        discord: discord.now,
         rev: (name) => names.find((n) => n.name === name)?.rev() ?? 0,
         all: () => names.map((n) => n.shown()),
         put: (name, body, by) => write(name, (n) => n.check(body), by),

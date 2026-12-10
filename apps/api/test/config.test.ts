@@ -47,6 +47,7 @@ describe("settings", () => {
       activity: undefined,
       leafRole: undefined,
       moderator: undefined,
+      videos: { renderer: expect.stringMatching(/apps\/town\/src\/video\/main\.ts$/), kept: "data/videos" },
     });
   });
 

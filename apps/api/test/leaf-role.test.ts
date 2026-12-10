@@ -10,7 +10,7 @@ import { BUTTONS, LeafRole, REPLIES } from "../src/discord/roles.ts";
 import { Logins } from "../src/players/logins.ts";
 import { CallMembers } from "../src/sittings/members.ts";
 import { DiscordId } from "../src/wire.ts";
-import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
+import { discordLayer, fakeBackend, sessionOf, testLeaf } from "./support.ts";
 import { until } from "./waits.ts";
 
 const T0 = Date.UTC(2026, 10, 29, 12);
@@ -138,9 +138,7 @@ const press = (custom_id: string, member: string, guild = GUILD) =>
   });
 const take = (...heard: unknown[]) =>
   leafs.run(
-    Interactions.use((interactions) => Effect.forEach(heard, interactions.take)).pipe(
-      Effect.provide(Interactions.layer),
-    ),
+    Interactions.use((interactions) => Effect.forEach(heard, interactions.take)).pipe(Effect.provide(discordLayer())),
   );
 const arrive = (...places: ("town" | "works" | "table" | "grove" | "camp")[]) =>
   Visits.use((visits) =>
@@ -369,7 +367,7 @@ describe("the Leaf role's buttons and /leaf", () => {
           yield* TestClock.adjust(1);
           yield* Fiber.join(pressing);
         }),
-      ).pipe(Effect.provide(Interactions.layer)),
+      ).pipe(Effect.provide(discordLayer())),
     );
     expect(answers()[0]?.body).toMatchObject({ data: { content: REPLIES.later } });
     hold.resolve();
@@ -400,6 +398,16 @@ describe("the Leaf role's buttons and /leaf", () => {
       { method: "POST", path: "/interactions/5/e/callback", body: { type: 12 } },
       { method: "GET", path: "/applications/@me" },
       { method: "POST", path: "/webhooks/77777/e", body: card },
+      {
+        method: "POST",
+        path: "/webhooks/77777/e",
+        body: {
+          content:
+            "Top prize in Evergreen: 0 of 80 · Free pulls waiting: 1 · Leaf: 0\nTop prize on banners: 0 of 80\nPull with `/pull`.",
+          flags: 64,
+          allowed_mentions: { parse: [] },
+        },
+      },
       { method: "POST", path: "/interactions/6/f/callback", body: { type: 12 } },
     ]);
     expect(card.allowed_mentions).toEqual({ parse: [] });
@@ -490,7 +498,7 @@ describe("the Leaf role's buttons and /leaf", () => {
           yield* after(2);
           expect(edits().at(-1)?.body).toEqual(playingCard([BEN], ICON, {}, T0 + 182_000));
         }),
-      ).pipe(Effect.provide(Interactions.layer)),
+      ).pipe(Effect.provide(discordLayer())),
     );
   });
 
@@ -515,7 +523,7 @@ describe("the Leaf role's buttons and /leaf", () => {
           expect(edits().length - before).toBe(2);
           expect(edits().at(-2)?.body).toEqual(playingCard([ANNA, BEN, CARA], ICON, {}, T0 + 2000));
         }),
-      ).pipe(Effect.provide(Interactions.layer)),
+      ).pipe(Effect.provide(discordLayer())),
     );
   });
 
@@ -532,7 +540,7 @@ describe("the Leaf role's buttons and /leaf", () => {
           yield* after(30);
           expect(edits().at(-1)?.body).toEqual(playingCard([], ICON, {}, T0 + 60_000));
         }),
-      ).pipe(Effect.provide(Interactions.layer)),
+      ).pipe(Effect.provide(discordLayer())),
     );
   });
 
@@ -589,7 +597,7 @@ describe("the Leaf role's buttons and /leaf", () => {
           expect(edits().at(-2)?.body).toEqual(playingCard([BEN, CARA], ICON, {}, T0 + 58_000));
           expect(edits().at(-1)?.body).toEqual(playingCard([BEN], ICON, {}, T0 + 60_000));
         }),
-      ).pipe(Effect.provide(Interactions.layer)),
+      ).pipe(Effect.provide(discordLayer())),
     );
   });
 
@@ -639,7 +647,7 @@ describe("the Leaf role's buttons and /leaf", () => {
           const posted = discordApi.asked.find((a) => a.method === "POST" && a.path === "/webhooks/77777/t24");
           expect(posted?.body).toEqual(playingCard([ANNA, BEN], ICON, {}, T0 + 3000));
         }),
-      ).pipe(Effect.provide(Interactions.layer)),
+      ).pipe(Effect.provide(discordLayer())),
     );
   });
 
@@ -722,7 +730,7 @@ describe("the Leaf role's buttons and /leaf", () => {
           yield* interactions.take({ ...LEAF_FROM_ANNA, id: "36", token: "t36" });
           expect(instanceCalls().length - beforeCoalesce).toBe(1);
         }),
-      ).pipe(Effect.provide(Interactions.layer)),
+      ).pipe(Effect.provide(discordLayer())),
     );
   });
 
@@ -746,7 +754,7 @@ describe("the Leaf role's buttons and /leaf", () => {
           for (let k = 0; k < 40; k++) yield* after(30, k < 27 ? 1 : 0);
           expect(edits()).toHaveLength(28);
         }),
-      ).pipe(Effect.provide(Interactions.layer)),
+      ).pipe(Effect.provide(discordLayer())),
     );
   });
 

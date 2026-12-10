@@ -5,6 +5,7 @@ import { basename } from "node:path";
 
 import { DISCORD_API } from "../src/config.ts";
 import { COMMAND, PLAY_BUTTON } from "../src/discord/interactions.ts";
+import { COMMANDS } from "../src/discord/pulls.ts";
 import { BUTTONS } from "../src/discord/roles.ts";
 
 const args = process.argv.slice(2);
@@ -27,13 +28,8 @@ if (content.length > 2000) throw new Error(`The text is ${content.length} charac
 
 const auth = { authorization: `Bot ${token}` };
 
-const command = {
-  name: COMMAND,
-  type: 1,
-  description: "Play Leaf here",
-  integration_types: [0, 1],
-  contexts: [0, 1, 2],
-};
+// The same /leaf as `discord-commands.ts` registers.
+const command = COMMANDS.find((c) => c.name === COMMAND);
 
 const message = {
   content,

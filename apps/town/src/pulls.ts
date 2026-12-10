@@ -16,16 +16,15 @@ import {
   type Tier,
   topChance,
 } from "@sequoia-leaf/pulls";
+import { EVERGREEN, pityLine, poolName, prizeName, refusedLine, setHeadliner } from "@sequoia-leaf/pulls/names.ts";
 import type { BannerPerson } from "@sequoia-leaf/pulls/wire.ts";
 import { type Banner, BANNERS, GROVE } from "@sequoia-leaf/raid/content/banners.ts";
-import { type Catalog, catalogAt, catalogOf, rarityIn } from "@sequoia-leaf/raid/content/catalog.ts";
-import { type FigureId, figureIn, isFigureId } from "@sequoia-leaf/raid/content/figures.ts";
-import { LOOK_KINDS, LOOKS } from "@sequoia-leaf/raid/content/looks.ts";
-import { eraAt, LAST_ERA } from "@sequoia-leaf/raid/content/releases.ts";
-import { thingOf } from "@sequoia-leaf/town/things.ts";
+import { type Catalog, catalogOf, rarityIn } from "@sequoia-leaf/raid/content/catalog.ts";
+import { type FigureId, figureIn } from "@sequoia-leaf/raid/content/figures.ts";
+import { eraAt } from "@sequoia-leaf/raid/content/releases.ts";
 
 export { GROVE };
-export const EVERGREEN = "Evergreen";
+export { EVERGREEN, pityLine, poolName, prizeName, refusedLine, setHeadliner };
 
 export const FIGURES_PLAY =
   "The figures you pull here play in The Little Raid. The Little Raid is on the great stump in the east.";
@@ -66,25 +65,6 @@ export const firstPool = (shown: readonly Showing[]): string => shown[0]?.id ?? 
 export const poolStill = (pool: string, shown: readonly Showing[]): string =>
   pool === GROVE || shown.some((b) => b.id === pool) ? pool : GROVE;
 
-function headlinerName(banner: string, people: readonly BannerPerson[]): string | null {
-  const row = BANNERS.find((b) => b.id === banner);
-  if (row?.look === "set" || row?.shows === "title") return figureIn(catalogAt(LAST_ERA), row.headliner).name;
-  return people.find((b) => b.id === banner)?.headliner?.name ?? null;
-}
-export const setHeadliner = (banner: string): FigureId | null =>
-  BANNERS.find((b) => b.id === banner && b.look === "set")?.headliner ?? null;
-
-export const poolName = (pool: string, banners: readonly BannerPerson[]): string =>
-  pool === GROVE ? EVERGREEN : (BANNERS.find((b) => b.id === pool)?.name ?? headlinerName(pool, banners) ?? "A banner");
-
-export function prizeName(cat: Catalog, prize: string, banners: readonly BannerPerson[]): string {
-  const [kind = "", id = ""] = prize.split(":");
-  if (kind === "figure") return isFigureId(id) ? figureIn(cat, id).name : id;
-  if (kind === "thing") return thingOf(id)?.name ?? id;
-  if (kind === "look") return LOOK_KINDS.flatMap((k) => LOOKS[k]).find((l) => l.id === id)?.name ?? id;
-  return headlinerName(id, banners) ?? "The headliner";
-}
-
 export interface Reveal {
   readonly name: string;
   readonly rarity: Rarity;
@@ -105,8 +85,6 @@ export function revealOf(cat: Catalog, note: PullsNote, banners: readonly Banner
 
 export const seedsOf = (notes: readonly PullsNote[]): string =>
   `+${seeds(notes.reduce((sum, n) => sum + (n.t === "pull" ? RATES.seeds[tierOf(n.rarity)] : 0), 0))}`;
-
-export const pityLine = (c: Pick<Counters, "top">): string => `${c.top} of ${RATES.top.certainAt}`;
 
 export const owedLine = (c: Pick<Counters, "owed">, name: string, several = false): string | null =>
   !c.owed
@@ -235,16 +213,6 @@ export function dayAndTime(at: number, zone?: string): string {
 
 export const nextFree = (free: PullsView["free"], zone?: string): string | null =>
   free.waiting >= RATES.free.most ? null : `Next free pull: ${dayAndTime(free.next, zone)}`;
-
-const REFUSED: Readonly<Record<string, string>> = {
-  not_enough_leaf: "Not enough Leaf.",
-  closed: "This banner has ended.",
-  no_free: "No free pull is waiting.",
-  not_enough_seeds: "Not enough Seeds.",
-  owned: "You have this already.",
-  prizes_changed: "The prizes changed. Look again.",
-};
-export const refusedLine = (code: string): string => REFUSED[code] ?? "That could not be done just now.";
 
 export function cannotPull(n: number, leaf: number, open: boolean, shut: string): string | null {
   if (!open) return shut;
