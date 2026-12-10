@@ -22,6 +22,7 @@ import { goSit, hop, inTown, rouse, say, sitters, stop } from "./actors.ts";
 import { kindLine, noteWhen, openingTab, type QuestBoard, questBoard, redrawn, rerollSpend, TABS } from "./board.ts";
 import { type CampArt, pictureOf } from "./campart.ts";
 import { named, registerCards, thingRef } from "./cards.ts";
+import { bagPanel, bagShown, curios } from "./curios.ts";
 import { doorCard } from "./doorcard.ts";
 import { folkArt } from "./folkart.ts";
 import { type Actor, after, G, hooks, type PanelId } from "./game.ts";
@@ -32,6 +33,7 @@ import {
   centre,
   closePanel,
   dockAt,
+  docked,
   faceOf,
   levelBar,
   nameOf,
@@ -44,11 +46,13 @@ import {
   slot,
   when,
 } from "./hud.ts";
+import { bagIcon } from "./itemart.ts";
 import { ask, mine, refusal, town } from "./leaf.ts";
 import type { Letter } from "./letter.ts";
 import { newestAt } from "./notes.ts";
 import { fullNotes, noteWords, questTitle } from "./papers.ts";
 import { emote, EMOTE_NAMES, newsNow } from "./players.ts";
+import { onShelf } from "./shelf.ts";
 import { icon, type Sprites } from "./sprites.ts";
 import { tallyPanel } from "./tallyui.ts";
 import { LOG, thingName, touchThing } from "./town.ts";
@@ -281,16 +285,29 @@ function stallButton(stall: string, s: Stock, sold: () => void): HTMLElement {
   return b;
 }
 
-function market(body: HTMLElement): () => void {
+function market(body: HTMLElement, life: Scope): () => void {
   const stalls = STALLS;
-  const list = el("div", "k-col");
+  let curiosShown: Scope | null = null;
   const line = el("span");
   const face = slot(null, 28);
+  const keeperRow = el("div", "k-row", {}, face, el("div", "k-say left k-grow", {}, line));
+  const list = el("div", "k-col");
   let rows: (() => void)[] = [];
   const pickStall = (i: number): void => {
+    curiosShown?.close();
+    curiosShown = null;
     const stall = stalls[i];
-    if (!stall) return;
+    if (!stall) {
+      // Past the stalls, Cinfy's Curios: things bought with Leaf.
+      G.stall = stalls.length;
+      curiosShown = life.child();
+      keeperRow.hidden = true;
+      list.replaceChildren();
+      rows = [curios(list, curiosShown)];
+      return;
+    }
     G.stall = i;
+    keeperRow.hidden = false;
     const keeper = G.folk.find((a) => a.who.name === stall.by);
     const keeperFace = keeper ? faceOf(keeper, 3) : null;
     face.replaceChildren(...(keeperFace ? [keeperFace] : []));
@@ -314,10 +331,10 @@ function market(body: HTMLElement): () => void {
     for (const f of rows) f();
   };
   const { row, show } = tabs(
-    stalls.map((stall) => stall.name.split(/[ ,]/)[0] ?? stall.name),
+    [...stalls.map((stall) => stall.name.split(/[ ,]/)[0] ?? stall.name), "Curios"],
     pickStall,
   );
-  body.append(row, el("div", "k-row", {}, face, el("div", "k-say left k-grow", {}, line)), list);
+  body.append(row, keeperRow, list);
   show(G.stall);
   return () => {
     for (const f of rows) f();
@@ -657,8 +674,8 @@ export function dismissArrival(): boolean {
 }
 
 export function townDock(): void {
-  setDock(
-    PLACES.map((pl) => ({
+  setDock([
+    ...PLACES.map((pl) => ({
       id: pl.id,
       name: pl.name,
       about: pl.about,
@@ -668,8 +685,27 @@ export function townDock(): void {
         else hooks.visit(pl.id);
       },
     })),
-  );
+    ...(bagShown()
+      ? [
+          {
+            id: "bag",
+            name: "Bag",
+            about: "Gadgets you hold. Everyone nearby sees you use them.",
+            art: pic(bagIcon(), 1),
+            press: (): void => {
+              if (G.panel === "bag") closePanel();
+              else openHudPanel({ id: "bag", title: "Bag", art: pic(bagIcon(), 1), build: bagPanel });
+            },
+          },
+        ]
+      : []),
+  ]);
 }
+
+// The Bag joins the town's dock with the first gadget held.
+onShelf(() => {
+  if (docked("treasury") && docked("bag") !== bagShown()) townDock();
+});
 
 export function initUI(sprites: Sprites, art: CampArt): void {
   S = sprites;

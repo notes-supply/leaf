@@ -398,7 +398,7 @@ describe("items as runtime data", () => {
     expect((await buy("alice", "plate-gold", 1)).status).toBe(200);
   });
 
-  it("refuses a write that takes out an item somebody holds or changes its kind; it may go off sale", async () => {
+  it("refuses a write that takes out an item somebody holds or changes its kind; it may go off sale, still drawn for all", async () => {
     await start();
     await earn("alice", 1000);
     await buy("alice", "plate-moss", 1);
@@ -416,6 +416,9 @@ describe("items as runtime data", () => {
       true,
       false,
     ]);
+    // Bob holds none, but still reads how it looks, to draw it on Alice.
+    const bobs = await mine("bob");
+    expect([bobs.items.some((i) => i.id === "plate-moss"), bobs.on_sale.includes("plate-moss")]).toEqual([true, false]);
     await earn("bob", 1000);
     expect(await refusal(await buy("bob", "plate-moss", 1))).toEqual({ status: 404, code: "no_such_item" });
     await putItems({ ...ITEMS_DEFAULT, items: [...offSale, GOLD] });

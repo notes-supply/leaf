@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { holds, onSale, parsePlayerId } from "@sequoia-leaf/core";
+import { onSale, parsePlayerId } from "@sequoia-leaf/core";
 import { Clock, Effect } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
@@ -53,12 +53,12 @@ export const GameItemsHandlers = HttpApiBuilder.group(LeafApi, "gameItems", (han
           const now = yield* Clock.currentTimeMillis;
           const rev = tuning.rev("items");
           const held = yield* items.holdings(playerId);
-          const holding = new Set(held.filter((h) => holds(h.count)).map((h) => h.item));
-          const shown = tuning.items().items.filter((i) => onSale(i, now) || holding.has(i.id));
+          // Every item, sold or not: a page draws what anyone in the room wears or uses. `on_sale` is what the stall shows.
+          const all = tuning.items().items;
           const body = {
             rev,
-            items: shown,
-            on_sale: shown.filter((i) => onSale(i, now)).map((i) => i.id),
+            items: all,
+            on_sale: all.filter((i) => onSale(i, now)).map((i) => i.id),
             held,
             worn: [...items.wornOf(playerId)],
           };

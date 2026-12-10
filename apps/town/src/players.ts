@@ -1,4 +1,4 @@
-import { fromMacro } from "@sequoia-leaf/core";
+import { fromMacro, type ToServer } from "@sequoia-leaf/core";
 import { builtAt } from "@sequoia-leaf/core/build/moment.ts" with { type: "macro" };
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { type Emote, EMOTES } from "@sequoia-leaf/kit/emotes.ts";
@@ -29,6 +29,7 @@ import { emoteOver, float } from "./fx.ts";
 import { type Actor, G, hooks, ROOM, type Seat, SEED, toPage } from "./game.ts";
 import { guild } from "./guild.ts";
 import { closeCard, closePanel, showCard } from "./hud.ts";
+import { playShow } from "./itemfx.ts";
 import { campChanged, campEntered, whoseCamp } from "./leaf.ts";
 import { GUEST, rankName } from "./live.ts";
 import {
@@ -44,6 +45,7 @@ import {
 } from "./motion.ts";
 import { newsMoment } from "./notes.ts";
 import type { Place } from "./screen.ts";
+import { itemEars, wornIn } from "./shelf.ts";
 import { touchThing } from "./town.ts";
 import { dozy, followLive } from "./visitors.ts";
 import { awayFor, inGame, type Where } from "./where.ts";
@@ -178,11 +180,15 @@ const learn = (m: LiveMember): void => {
   else knownRanks.set(m.player, rank);
 };
 
+// Items used and worn in the room: who used one is a member's figure, or this player's own.
+const items = itemEars((id) => (id === room?.you() ? G.player : (company.byId(id)?.own.a ?? null)), playShow);
+
 const ears: LiveEars = {
   ...company.ears,
   welcome(you, name, roster, restarted, lines) {
     company.ears.welcome?.(you, name, roster, restarted);
     chatEntered(name, lines);
+    wornIn.welcome(roster);
     skinState.roomDirty = true;
     for (const m of roster) learn(m);
     showLink();
@@ -190,11 +196,13 @@ const ears: LiveEars = {
   },
   joined(m) {
     company.ears.joined?.(m);
+    wornIn.joined(m);
     skinState.roomDirty = true;
     learn(m);
   },
   left(id) {
     company.ears.left?.(id);
+    wornIn.left(id);
     skinState.roomDirty = true;
   },
   act(id, kind, arg) {
@@ -206,9 +214,24 @@ const ears: LiveEars = {
     void campChanged(rev);
   },
   said: (line, c) => chatSaid(line, c, liveActor(line.player)),
-  held: chatHeld,
-  data: chatData,
+  held(c, why, until) {
+    chatHeld(c, why, until);
+    items.held?.(c, why, until);
+  },
+  data(name, rev) {
+    chatData(name);
+    items.data?.(name, rev);
+  },
+  used: (m) => items.used?.(m),
+  wore: (id, wears) => items.wore?.(id, wears),
 };
+
+/** Sends a frame to the live room this page is in; false when it is in none. */
+export function sendLive(m: ToServer): boolean {
+  if (!room || !inRoom()) return false;
+  room.send(m);
+  return true;
+}
 
 function alone(): boolean {
   const s = room?.state();

@@ -30,7 +30,25 @@ export function bubbleSize(g: Ctx, lines: readonly string[], px: number): Size {
   return { w: widest(g, lines, px) + 10 * px, h: (lines.length * LINE + 5) * px };
 }
 
-export function bubble(g: Ctx, lines: readonly string[], x: number, y: number, px: number, tailX: number): void {
+/** How a speech bubble is painted: its edge, its fill and its words. */
+export interface BubbleLook {
+  readonly edge: string;
+  readonly fill: string;
+  readonly ink: string;
+}
+
+export const PLAIN_BUBBLE: BubbleLook = { edge: INK, fill: CREAM, ink: INK };
+
+export function bubble(
+  g: Ctx,
+  lines: readonly string[],
+  x: number,
+  y: number,
+  px: number,
+  tailX: number,
+  look: BubbleLook = PLAIN_BUBBLE,
+): void {
+  const { edge, fill, ink } = look;
   const { w, h } = bubbleSize(g, lines, px);
   const r = (ax: number, ay: number, aw: number, ah: number, c: string): void => {
     g.fillStyle = c;
@@ -38,19 +56,19 @@ export function bubble(g: Ctx, lines: readonly string[], x: number, y: number, p
   };
   const W = w / px;
   const H = h / px;
-  r(2, 0, W - 4, H, INK);
-  r(0, 2, W, H - 4, INK);
-  r(1, 1, W - 2, H - 2, INK);
-  r(2, 1, W - 4, H - 2, CREAM);
-  r(1, 2, W - 2, H - 4, CREAM);
+  r(2, 0, W - 4, H, edge);
+  r(0, 2, W, H - 4, edge);
+  r(1, 1, W - 2, H - 2, edge);
+  r(2, 1, W - 4, H - 2, fill);
+  r(1, 2, W - 2, H - 4, fill);
   const t = Math.min(Math.max(Math.round((tailX - x) / px), 6), W - 6);
-  r(t - 3, H - 1, 6, 1, INK);
-  r(t - 2, H - 1, 4, 1, CREAM);
-  r(t - 2, H, 4, 1, INK);
-  r(t - 1, H, 2, 1, CREAM);
-  r(t - 1, H + 1, 2, 1, INK);
+  r(t - 3, H - 1, 6, 1, edge);
+  r(t - 2, H - 1, 4, 1, fill);
+  r(t - 2, H, 4, 1, edge);
+  r(t - 1, H, 2, 1, fill);
+  r(t - 1, H + 1, 2, 1, edge);
   lines.forEach((line, i) => {
-    write(g, line, x + 5 * px, y + (3 + i * LINE) * px, { px, colour: INK, shadow: false });
+    write(g, line, x + 5 * px, y + (3 + i * LINE) * px, { px, colour: ink, shadow: false });
   });
 }
 
