@@ -12,10 +12,20 @@ name: CI
 # then. Main is checked again after each merge, all of it: two pull requests that clash only once
 # both are merged fail there at once, not in whichever pull request runs next, and so would a test a
 # pull request's run left out that the change did reach.
+#
+# A patch note committed by the Patch note workflow (note.yml) starts no run of its own, as a push
+# made with a workflow's token never does; that workflow starts this one by hand on the branch,
+# naming the merge commit of the note's commit. The run checks that merge commit as a pull request's
+# run would, and reports on the note's commit, as the status `ci` as well as its checks.
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      merge:
+        description: The merge commit of a pull request's head to check, as a pull request's run checks it.
+        required: true
 
 permissions:
   contents: read
@@ -42,10 +52,17 @@ jobs:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.merge }}
           persist-credentials: false
           # The merge commit and the base branch it merges into, its first parent: what changed is
           # told by it, the lint's counts are held to its, and the baselines may not rise above its (ratchet.ts).
           fetch-depth: 2
+      # The tools hold a change to the branch it merges into: a pull request's run names it (its base
+      # ref); a run started by hand on a merge commit takes it from the merge commit's first parent.
+      - &base
+        name: The base branch, for a run started on a merge commit
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        run: git update-ref refs/remotes/origin/main HEAD^1
       - name: Decide what to check
         id: changed
         run: |
@@ -100,6 +117,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - *checkout
+      - *base
       - &mise
         uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
         with:
@@ -287,10 +305,25 @@ jobs:
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      statuses: write # a run started by hand reports to the pull request
     steps:
       - name: Every job passed or was not needed
+        id: all
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
           jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<< "$NEEDS" > /dev/null
+      # GitHub ties a run started by hand to no pull request, so its checks show on the commit but not
+      # on the pull request. The result goes on the commit as the status `ci` too, which does show.
+      - name: Report to the pull request
+        if: ${{ always() && github.event_name == 'workflow_dispatch' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ steps.all.outcome == 'success' && 'success' || 'failure' }}
+          MERGE: ${{ inputs.merge }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$STATE" -f context=ci \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            -f description="CI on the merge commit ${MERGE:0:9}: $STATE" > /dev/null

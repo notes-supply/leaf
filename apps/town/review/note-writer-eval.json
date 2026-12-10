@@ -1,0 +1,5 @@
+{
+  "why": "Merged pull requests the note writer is judged on (note-writer-eval.ts). noted: added a note; none: added none, and players needed none.",
+  "noted": [674, 646, 635, 597, 551, 528, 495, 460],
+  "none": [680, 673, 672, 666, 661, 642, 641, 632]
+}

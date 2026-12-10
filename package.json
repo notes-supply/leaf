@@ -21,6 +21,7 @@
     "start": "bun apps/api/src/main.ts"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "1.18.0",
     "oxlint": "1.93.0",
     "oxlint-tsgolint": "7.0.2007"
   },
