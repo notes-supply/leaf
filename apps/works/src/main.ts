@@ -42,6 +42,7 @@ import {
   lowerResolution,
   pan,
   resize,
+  rest,
   restPicture,
   setCamera,
   setZoom,
@@ -498,11 +499,11 @@ async function boot(): Promise<Page | null> {
   // The yard's sheet goes to a place at once, so that a card can sit beside the piece there.
   viewHooks.look = (x, y): void => look(x, y, true);
   // The map's line or card changed size: the camera rests again only where what they cover changed, not as the line's
-  // words rewrap on a ride.
+  // words rewrap on a ride (`rest`).
   viewHooks.remeasure = (): void => {
     const was = covered();
     measure();
-    if (covered() !== was) resize();
+    if (covered() !== was) rest();
   };
   followCards(pan);
 

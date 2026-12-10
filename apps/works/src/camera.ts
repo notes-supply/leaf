@@ -182,6 +182,17 @@ export function resize(): void {
   bound();
 }
 
+/**
+ * What the map's line and card cover changed: the camera is bounded again in what they leave free, and sized again
+ * only where the rest it stands on changed (the whole world, furthest out). Nearer in, the picture keeps its buffers.
+ */
+export function rest(): void {
+  if (!canvas || !ground) return;
+  const { rests, at } = screen();
+  if (!framing.map || rests[clamp(at + steps, 0, rests.length - 1)] !== S.view.z) resize();
+  else bound();
+}
+
 /** Sizes the picture to the view, and no larger than the yard's ground and the light that spills past it. */
 function fitPicture(carry = false): void {
   if (ground === null) return;
