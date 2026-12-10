@@ -168,13 +168,14 @@ class Land {
     this.world = joinRegions(regions.map((r) => r.file));
     this.step = step;
     this.edges = madeEdges(regions);
+    for (const r of regions) for (const c of cellsOf(r.file)) this.bySquare.set(c.join(","), r);
     this.box = box;
     this.near = this.settled();
   }
+  /** The made region on each square of the lattice. */
+  readonly bySquare = new Map<string, RegionData>();
   holder(x: number, y: number): RegionData | undefined {
-    return this.regions.find(
-      (r) => x >= r.file.at[0] && y >= r.file.at[1] && x < r.file.at[0] + r.file.size && y < r.file.at[1] + r.file.size,
-    );
+    return this.bySquare.get(`${Math.floor(x / REGION)},${Math.floor(y / REGION)}`);
   }
   wildAt(x: number, y: number): { ground: number; height: number } {
     const cell: XY = [Math.floor(x / REGION), Math.floor(y / REGION)];
@@ -361,13 +362,15 @@ if (import.meta.main) {
     ...(into === null ? [] : [{ caption: "road over the first", x: into.x, y: into.y }]),
     ...(port === undefined ? [] : [{ caption: "port", x: port.x, y: port.y }]),
     { caption: "corner of four", x: 0, y: 0 },
+    // A river carried on: one that leaves a region into a region made since.
     ...shown
-      .flatMap((r) => r.file.outflows)
-      .filter((f) =>
-        shown.some((r) => r.file.at[1] === f.y || r.file.at[0] === f.x || r.file.at[1] + r.file.size === f.y),
-      )
+      .flatMap((r) => r.file.outflows.map((f) => ({ f, from: r })))
+      .filter(({ f, from }) => {
+        const beyond = land.holder(f.x + Math.cos(f.heading) * 2, f.y + Math.sin(f.heading) * 2);
+        return beyond !== undefined && beyond !== from;
+      })
       .slice(0, 1)
-      .map((f) => ({ caption: "river over an edge", x: f.x, y: f.y })),
+      .map(({ f }) => ({ caption: "river over an edge", x: f.x, y: f.y })),
     { caption: "coast over an edge", x: 0, y: shore },
     { caption: "world edge", x: ((nw[0] + ne[0] + 1) * REGION) / 2, y: north * REGION },
     { caption: "world corner", x: nw[0] * REGION, y: north * REGION },

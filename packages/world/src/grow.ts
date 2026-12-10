@@ -158,7 +158,7 @@ export function madeEdges(made: readonly RegionData[]): MadeEdge[] {
         });
         const from: XY = side === "s" ? [x0, y0 + REGION] : side === "e" ? [x0 + REGION, y0] : [x0, y0];
         const to: XY = side === "n" || side === "s" ? [from[0] + REGION, from[1]] : [from[0], from[1] + REGION];
-        return [{ from, to, heights }];
+        return [{ from, to, heights, out: side === "n" || side === "w" ? -1 : 1 }];
       }),
     ),
   );

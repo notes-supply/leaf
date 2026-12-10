@@ -561,6 +561,8 @@ export interface MadeEdge {
   readonly from: XY;
   readonly to: XY;
   readonly heights: ArrayLike<number>;
+  /** The way out of the made land over it, across the edge: 1 to larger x (or y), -1 to smaller. */
+  readonly out: 1 | -1;
 }
 
 /**
@@ -606,8 +608,7 @@ export function wildLand(
     const across = e.from[1] === e.to[1];
     const length = across ? x1 - x0 : y1 - y0;
     const texels = Math.round(length / HEIGHT_STEP);
-    // The wild side: away from the made land, which lies the side of the edge its texels were read from.
-    const out = across ? (ay + REGION / 2 > y0 ? 1 : -1) : ax + REGION / 2 > x0 ? 1 : -1;
+    const { out } = e;
     const sums = new Float64Array(texels + 1);
     for (let k = 0; k < texels; k++) {
       const a = (k + 0.5) * HEIGHT_STEP;
@@ -624,9 +625,9 @@ export function wildLand(
         let [sum, pull] = [h, 1];
         for (const e of near) {
           const [along2, off] = e.across ? [x - e.x0, (y - e.y0) * e.out] : [y - e.y0, (x - e.x0) * e.out];
-          // Behind the edge is made land, not wild: nothing of this square lies there.
-          if (off < 0) continue;
           const past = Math.max(0, -along2, along2 - e.length);
+          // Behind the edge is the made land itself; past its ends, the pull is by how far from them, either side.
+          if (off < 0 && past === 0) continue;
           const d = Math.hypot(past, off);
           if (d >= band) continue;
           const k = Math.min(e.texels - 1, Math.max(0, Math.floor(along2 / HEIGHT_STEP)));
