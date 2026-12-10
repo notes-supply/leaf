@@ -34,6 +34,17 @@ export interface Free {
 }
 export const short = (free: Free): boolean => free.homes < RESERVE.homes || free.estates < RESERVE.estates;
 
+/**
+ * The estate the reserve keeps free: as wide as the widest yard's need and as deep as the deepest's, so that one holds
+ * any yard there is either way, no larger than a grown region makes room for. Never by area: a long yard and a deep one
+ * each need their own side.
+ */
+export const estateBox = (needs: Iterable<{ readonly w: number; readonly h: number }>): Free["estate"] => {
+  let [w, h] = [0, 0];
+  for (const n of needs) [w, h] = [Math.max(w, n.w), Math.max(h, n.h)];
+  return { w: Math.min(w, LARGEST.w), h: Math.min(h, LARGEST.h) };
+};
+
 const Held = Schema.Struct({ site: Schema.Int });
 const Yard = Schema.Struct({ state: Schema.String });
 
@@ -65,15 +76,14 @@ export class WorldGrowth extends Context.Service<
         Result: Yard,
         execute: () => sql`SELECT state FROM play_state WHERE game = 'works'`,
       })(undefined).pipe(Effect.orDie);
-      // The box the largest yard there is needs, no larger than a grown region makes room for.
+      // The box every yard there is fits, each yard's need read through `yardNeeds` alone.
       const largest = Effect.gen(function* () {
-        let need = yardNeeds(null);
+        const needs = [yardNeeds(null)];
         for (const { state } of yield* yards) {
           const y = F.decode(state, landsOf(state, yield* store.lands(F.landsNamed(state))));
-          const n = y === null ? null : yardNeeds(y);
-          if (n !== null && n.w * n.h > need.w * need.h) need = n;
+          if (y !== null) needs.push(yardNeeds(y));
         }
-        return { w: Math.min(need.w, LARGEST.w), h: Math.min(need.h, LARGEST.h) };
+        return estateBox(needs);
       });
       const free = Effect.gen(function* () {
         const country = regions.now();
