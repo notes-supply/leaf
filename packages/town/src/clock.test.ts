@@ -33,6 +33,13 @@ const town = (seed: number, now: number) => ({
   lost: hiding(seed, now),
 });
 
+/** Everything the rules say of a moment, with a dozer's breath and the stump's board. */
+const all = (now: number) => ({
+  ...town(SEED, now),
+  z: zAt(SEED, "fern", now),
+  board: boardAt(SEED, now).on.join(),
+});
+
 /** One of the town's own each second of a day, with the moment. */
 function* day(id: Parameters<typeof folk>[0]): Generator<[number, FolkNow]> {
   for (let now = T0; now < T0 + HOURS * 3_600_000; now += 1000) yield [now, folkAt(SEED, folk(id), now)];
@@ -45,6 +52,17 @@ describe("the town by the clock", () => {
     town(seedOf("camp"), T0 + 99_000);
     expect(town(SEED, T0 + 1234)).toEqual(first);
     expect(town(SEED, T0 + 5 * 3_600_000)).toEqual(later);
+  });
+
+  test("a page asking frame by frame through a day gets what asking each moment out of the blue gets", () => {
+    const moments = Array.from({ length: HOURS * 3600 }, (_, i) => T0 + i * 1000 + ((i * 377) % 1000));
+    const inOrder = moments.map(all);
+    // Every moment asked after one hours away: nothing kept from the moment before can answer it.
+    const outOfBlue = moments.map((now, i) => {
+      all(moments[(i * 7919) % moments.length] ?? T0);
+      return all(now);
+    });
+    expect(outOfBlue).toEqual(inOrder);
   });
 
   test("two seeds differ", () => {

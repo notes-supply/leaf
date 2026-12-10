@@ -41,6 +41,8 @@ const TOWN_B = flag("--town-b", "");
 const ANGLE = flag("--angle", "gl");
 // Where the walk suite leaves its pictures.
 const PICTURES = flag("--pictures", "");
+// How many times the `first` suite opens a fresh browser for each kind of first input.
+const REPEAT = Number(flag("--repeat", "1"));
 
 type BrowserKind = "chromium" | "firefox";
 const BROWSERS: BrowserKind[] =
@@ -1229,6 +1231,93 @@ async function runWalkSuite(browser: BrowserKind, site: string): Promise<void> {
   }
 }
 
+interface FirstInput {
+  /** The longest gap between frames, and the longest task, from the input to a second after it. */
+  readonly gapMs: number;
+  readonly taskMs: number;
+  /** The longest task Chromium's trace saw in that second (0 in Firefox). */
+  readonly traceMs: number;
+  /** Each AudioContext the page made, when (ms after it began) and for how long it held the thread; the sounds started from the input on; each context's state and clock after. */
+  readonly audio: { made: { at: number; ms: number }[]; started: number; states: string[] };
+  /** The trusted key presses and pointer presses the page saw, to tell a run whose input never arrived. */
+  readonly inputs: { keydown: number; pointerdown: number };
+  /** How far the player walked for it, in world pixels: each 9 is a footstep's sound. */
+  readonly moved: number;
+  /** From the input to the first sound the page started after it, in ms; -1 for none. */
+  readonly soundMs: number;
+}
+
+/** The first key press or tap of a visit, in a browser of its own, the town settled: what it holds up, and whether sound plays. */
+async function firstInput(
+  browser: BrowserKind,
+  origin: string,
+  input: "key" | "tap",
+): Promise<{ first: FirstInput; probe: ProbeSnapshot }> {
+  const tab = await openBrowser(browser);
+  try {
+    await tab.size(2560, 1440, 1);
+    await openTown(tab, origin);
+    await tab.eval(`window.town.tp(${POSE.x}, ${POSE.y})`);
+    await Bun.sleep(2000);
+    await tab.resetProbe();
+    const before = await tab.eval<number>("window.__perfAudio.started");
+    const from = await tab.eval<{ x: number; y: number }>("window.town.me()");
+    const press = async (): Promise<void> => {
+      if (input === "key") await keyWalk(tab, "ArrowLeft", 600);
+      // Left of the player and inside Firefox's window, which is smaller than its viewport.
+      else await tab.click(1000, 700);
+      await Bun.sleep(input === "key" ? 400 : 1000);
+    };
+    const traced = tab.browser === "chromium" ? (await tab.trace(press, 16)).trace : (await press(), null);
+    const probe = await tab.readProbe();
+    const to = await tab.eval<{ x: number; y: number }>("window.town.me()");
+    const { inputs, ...audio } = await tab.eval<FirstInput["audio"] & Pick<FirstInput, "inputs">>(
+      `({ made: window.__perfAudio.made, started: window.__perfAudio.started - ${before}, states: window.__perfAudio.contexts.map((c) => c.state + " " + c.currentTime.toFixed(2) + "s"), inputs: window.__perfAudio.inputs })`,
+    );
+    const first = {
+      gapMs: Math.round(probe.gap.worst),
+      taskMs: Math.max(0, ...probe.longTasks.map((t) => t.dur)),
+      traceMs: Math.round(traced?.worstMs ?? 0),
+      audio,
+      inputs,
+      moved: Math.round(Math.hypot(to.x - from.x, to.y - from.y)),
+      soundMs: await tab.eval<number>(
+        "window.__perfAudio.soundAt ? Math.round(window.__perfAudio.soundAt - window.__perfAudio.inputAt) : -1",
+      ),
+    };
+    return { first, probe };
+  } finally {
+    await tab.close();
+  }
+}
+
+/** The first key press and the first tap of a visit, each in a fresh browser, `--repeat` times. */
+async function runFirstSuite(browser: BrowserKind, site: string): Promise<void> {
+  const tag = `${browser}${ANGLE === "gl" || browser === "firefox" ? "" : `-${ANGLE}`}`;
+  const alone = await startPlay(site, ["--crowd", "0"]);
+  try {
+    for (let i = 0; i < REPEAT; i++) {
+      for (const input of ["key", "tap"] as const) {
+        const { first, probe } = await firstInput(browser, alone.origin, input);
+        console.log(`[${tag}] first-${input} ${JSON.stringify(first)}`);
+        results.push({
+          scenario: `first-${input}`,
+          browser,
+          throttle: 1,
+          load: machineLoad(),
+          probe,
+          trace: null,
+          metrics: null,
+          profile: [],
+          notes: { ...first },
+        });
+      }
+    }
+  } finally {
+    await alone.stop();
+  }
+}
+
 const differ = (a: readonly number[], b: readonly number[]): number => a.filter((h, i) => h !== b[i]).length;
 
 /**
@@ -1302,7 +1391,7 @@ try {
   mkdirSync(siteReview, { recursive: true });
 
   console.log(`Building pages into ${work} (machine load: ${machineLoad()})...`);
-  if (SUITE === "walk" || SUITE === "same") {
+  if (SUITE === "walk" || SUITE === "same" || SUITE === "first") {
     if (TOWN_B) cpSync(resolve(TOWN_B), join(siteStandin, "town-b"), { recursive: true });
     if (TOWN_BUILT) cpSync(resolve(TOWN_BUILT), join(siteStandin, "town"), { recursive: true });
     else buildApp(join(ROOT, "apps/town"), "index.html", join(siteStandin, "town"));
@@ -1328,6 +1417,7 @@ try {
   for (const browser of BROWSERS) {
     if (SUITE === "walk") await runWalkSuite(browser, siteStandin);
     if (SUITE === "same") await runSameSuite(browser, siteStandin);
+    if (SUITE === "first") await runFirstSuite(browser, siteStandin);
     if (SUITE === "all" || SUITE === "town") await runTownSuite(browser, siteReal, siteStandin);
     if (SUITE === "all" || SUITE === "raid") await runRaidSuite(browser, siteReal, siteReview);
     if (SUITE === "soak-town") await runTownSoak(browser, siteReal);
