@@ -171,7 +171,7 @@ export function drawPlan(
 
 /** The yard's own plan at `P` pixels a tile: one for a yard on its site with the country drawn round it, one for a yard alone. */
 function planFor(P: number): Plan {
-  const sited = yardOnCountry();
+  const sited = yardOnCountry(S.world.land);
   const key = P * 2 + Number(sited);
   let plan = plans.get(key);
   if (!plan) plans.set(key, (plan = makePlan(P, sited)));

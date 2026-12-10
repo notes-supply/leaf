@@ -128,9 +128,12 @@ test` over several files stops at once and says so; one file alone runs as it is
 - **One working space.** The page works in the running yard's art pixels (its land's corner at 0,
   0). Where that corner lies in the country is one value, kept by `origin.ts` alone; a yard alone
   lies at zero.
-- **A yard on the guild land opens alone, as it always has.** Only a yard on a land record whose
-  site Leaf knows (`site.ts`) opens the country round it (`countryside.ts`): nothing else asks for
-  the plan or a land, and the floor, the camera and the scene do exactly what they did before.
+- **One view: the world.** With the world open, wherever the painter can draw it (the graphics card's), the page is the
+  country with the running yard on its site (`country-behind.ts`, `countryFor`): no switch, and no yard alone in a
+  box. Close in the interface is the yard's wherever the view looks; further out than 8 screen pixels a tile it is the
+  map's (`mapShown`). On the 2D painter, and with the world shut, a yard is alone, bounded by its own ground, as it
+  always was. A yard's zoom is kept as its steps on a yard alone's ladder and opened on the country's at the scale it
+  drew, never further out than the yard as itself (`setYardZoom`, `yardZoomSteps`).
 - **A lesson is taken only when it is learnt** (`stepLessons`), never because something hid it. While a
   home is asked of a new member (its card due or up, or the chooser shown) or told them (the card
   saying the home just taken is yours, up until "To my yard": `home/offer.ts`'s `homeAsked`), the

@@ -14,6 +14,7 @@ type Step =
   | ["wheel", number, number, number]
   | ["pinch", number, number, number, number]
   | ["look", string, number]
+  | ["panTo", string]
   | ["click", string]
   | ["key", string, string?]
   | ["hold", string, number, string?]
@@ -39,6 +40,7 @@ function isStep(v: unknown): v is Step {
   if (kind === "wheel") return [a, b, c].every((n) => typeof n === "number");
   if (kind === "pinch") return [a, b, c, d].every((n) => typeof n === "number");
   if (kind === "look" || kind === "record") return typeof a === "string" && typeof b === "number";
+  if (kind === "panTo") return typeof a === "string";
   if (kind === "size")
     return typeof a === "number" && typeof b === "number" && (c === undefined || typeof c === "number");
   if (kind === "tap" || kind === "down" || kind === "move" || kind === "up")
@@ -81,7 +83,10 @@ const browser = Bun.spawn(
     `--remote-debugging-port=${port}`,
     `--user-data-dir=${home}/profile`,
     "--hide-scrollbars",
-    "--use-angle=gl",
+    // `DRIVE_ANGLE=swiftshader` draws on the CPU, as a slow phone's card is timed here; the machine's card otherwise.
+    ...(process.env["DRIVE_ANGLE"] === "swiftshader"
+      ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
+      : ["--use-angle=gl"]),
     "--disable-renderer-backgrounding",
     "--disable-backgrounding-occluded-windows",
     "--disable-background-timer-throttling",
@@ -269,6 +274,39 @@ async function record(name: string, ms: number): Promise<void> {
   console.log(`${dir}: ${shown.length} frames`);
 }
 
+/** `d`, no further from 0 than `m`. */
+const within = (d: number, m: number): number => Math.max(-m, Math.min(m, d));
+
+/**
+ * The mouse dragged over the page, nothing in hand, until the point a page expression says (CSS pixels, read again
+ * after each drag) is at the middle of the window (`["panTo", …]`): each drag from the middle, clear of the bars round
+ * the edges, at most a third of the window across and a sixth down (the bars over the top and foot stay clear), in eight
+ * moves, as a hand drags; none once there.
+ */
+async function panTo(expression: string): Promise<void> {
+  const size = await where("({ x: innerWidth, y: innerHeight })");
+  const mid = { x: size.x / 2, y: size.y / 2 };
+  const most = { x: size.x / 3, y: size.y / 6 };
+  for (let n = 0; n < 80; n++) {
+    // oxlint-disable-next-line no-await-in-loop -- a drag at a time, the point read again after each
+    const p = await where(expression);
+    if (Math.hypot(p.x - mid.x, p.y - mid.y) < 3) break;
+    const to = { x: mid.x + within(mid.x - p.x, most.x), y: mid.y + within(mid.y - p.y, most.y) };
+    // oxlint-disable-next-line no-await-in-loop -- one move after another, as a hand makes them
+    await mouse("down", mid.x, mid.y);
+    for (let i = 1; i <= 8; i++) {
+      // oxlint-disable-next-line no-await-in-loop -- one move after another, as a hand makes them
+      await Bun.sleep(16);
+      // oxlint-disable-next-line no-await-in-loop -- one move after another, as a hand makes them
+      await mouse("move", mid.x + ((to.x - mid.x) * i) / 8, mid.y + ((to.y - mid.y) * i) / 8);
+    }
+    // oxlint-disable-next-line no-await-in-loop -- one move after another, as a hand makes them
+    await mouse("up", to.x, to.y);
+    // oxlint-disable-next-line no-await-in-loop -- the view settles before the point is read again
+    await Bun.sleep(250);
+  }
+}
+
 async function run(step: Step): Promise<void> {
   switch (step[0]) {
     case "down":
@@ -293,6 +331,8 @@ async function run(step: Step): Promise<void> {
       return pinch(step[1], step[2], step[3], step[4]);
     case "look":
       return lookTo(step[1], step[2]);
+    case "panTo":
+      return panTo(step[1]);
     case "size":
       await metrics(step[1], step[2], step[3]);
       await Bun.sleep(300);

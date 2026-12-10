@@ -20,6 +20,7 @@ import { framing } from "./view/camera.ts";
 import {
   boundCorner,
   countryRests,
+  countryStepFor,
   farSteps,
   keptStep,
   mapFar,
@@ -27,6 +28,7 @@ import {
   natural,
   ownedSpan,
   tilePx,
+  yardStepFor,
   ZOOM,
   zoomFor,
 } from "./zoom.ts";
@@ -58,6 +60,8 @@ type Picture = Pick<HTMLCanvasElement, "width" | "height"> & { readonly style: P
 let ground: Box | null = null;
 /** Steps of zoom the member has asked for, over or under the size that suits the screen. */
 let steps = 0;
+/** A zoom kept as the yard's steps (`setYardZoom`), taken onto the country's ladder at its next sizing; null once taken. */
+const yardKept: { steps: number | null } = { steps: null };
 let canvas: Picture | null = null;
 /** Where the camera is easing to, if it has been sent somewhere. */
 let goal: Pt | null = null;
@@ -165,6 +169,10 @@ export function resize(): void {
   let z: number;
   if (framing.map) {
     // With the country, one ladder of rests from the whole of it in (`countryRests`), steps counted from the size that suits the screen.
+    // A zoom kept as the yard's is first the rest the yard alone drew, the yard itself at the furthest (`countryStepFor`).
+    if (yardKept.steps !== null)
+      steps = countryStepFor(rests, at, base, yardKept.steps, yardFar(cw, clear), YARD_AT_FURTHEST);
+    yardKept.steps = null;
     const i = clamp(at + steps, 0, rests.length - 1);
     steps = i - at;
     z = rests[i] ?? 1;
@@ -341,6 +349,9 @@ function stepAbout(by: number, about: Pt, withYou: boolean): boolean {
   return S.view.z !== before;
 }
 
+/** With the country, the step furthest out (as `zoomSteps` counts): the whole country. */
+export const furthestStep = (): number => -screen().at;
+
 /** With the country, the CSS pixels a tile at the zoom step `n` (as `zoomSteps` counts), and the step nearest in. */
 export function restAt(n: number): { scale: number; closest: number } {
   const { dpr, rests, at } = screen();
@@ -469,4 +480,29 @@ export function ease(dt: number): void {
 export const zoomSteps = (): number => steps;
 export function setZoom(n: number): void {
   steps = Math.round(n);
+  yardKept.steps = null;
+}
+
+/**
+ * The furthest out a yard opens with the country, in screen pixels to a yard's pixel: 8 screen pixels a tile, where it is
+ * drawn as itself (`YARD_ART_FROM`), never the map.
+ */
+const YARD_AT_FURTHEST = 0.5;
+/** How many plan steps a yard alone's ladder has on this screen: as many as it takes to show the plots it owns. */
+const yardFar = (cw: number, clear: number): number => {
+  const yard = ownedSpan(S.world);
+  return farSteps(yard.w, yard.h, cw, clear);
+};
+
+/** Opens at the zoom kept as the yard's steps (a yard alone's ladder): with the country, the rest the yard alone drew it at. */
+export function setYardZoom(n: number): void {
+  steps = Math.round(n);
+  yardKept.steps = framing.map ? steps : null;
+}
+
+/** The zoom to keep as the yard's steps: with the country, the yard alone's step drawn at the rest stood at, or the nearest closer. */
+export function yardZoomSteps(): number {
+  if (!framing.map) return steps;
+  const { cw, base, clear } = screen();
+  return yardStepFor(base, S.view.z, yardFar(cw, clear));
 }

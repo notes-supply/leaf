@@ -46,10 +46,10 @@ import {
   rest,
   restPicture,
   setCamera,
-  setZoom,
-  zoomSteps,
+  setYardZoom,
+  yardZoomSteps,
 } from "./camera.ts";
-import { askCountry, countryOn } from "./country-behind.ts";
+import { askCountry, countryFor } from "./country-behind.ts";
 import { firstHome, homeless, openWorldUi, tickCountry } from "./country/wired.ts";
 import { atTheGate, callers, handOver, onNews, yardFirsts } from "./events.ts";
 import { arrive, onTheWay } from "./figure/you.ts";
@@ -288,7 +288,7 @@ const keepSettings = (): void => {
   // Choosing a home, the page stands on the country's map, not the yard: the yard taken there opens at the screen's own
   // size, close in, never at the map's far zoom (the plan, where nothing moves).
   const choosing = firstHome.on || (homeless.on && !homeless.alone);
-  keepZoom(screen, false, choosing ? 0 : zoomSteps());
+  keepZoom(screen, false, choosing ? 0 : yardZoomSteps());
   keepScreen();
 };
 
@@ -415,13 +415,18 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   // The yard's picture, shown small and enlarged by the page; over it, the words, which also take every press.
   rememberView(params.get("view"));
   const options = { force2d: params.get("painter") === "2d", fallback };
-  // Asked again whenever the picture is opened again: the yard's ground, or with the country behind it (`country-behind.ts`) the whole world round it.
-  const country = { on: countryOn(params, firstHome.on || homeless.on) };
-  // With the country, plans are painted in its daylight and the scene lays the dusk over both (`plan.ts`).
-  if (country.on) paintInDaylight();
+  // Asked again whenever the picture is opened again: the yard's ground, or with the country behind it (`country-behind.ts`) the
+  // whole world round it. Known once the painter is: only one on the graphics card draws the country.
+  const country = { on: false };
   // With the country, one view from your yard out to the whole of it; without, the yard's ground alone, as ever.
   const camera = (c: HTMLCanvasElement): void => setCamera(c, country.on ? worldBox() : art.ground.bounds, country.on);
   if (!openPicture(scope(), options, camera, cannotDraw, wipe) || !stage.on) return null;
+  country.on = countryFor({ open: worldOpen(), drawable: stage.on.p.webgl, choosing: firstHome.on || homeless.on });
+  if (country.on) {
+    // With the country, plans are painted in its daylight and the scene lays the dusk over both (`plan.ts`).
+    paintInDaylight();
+    camera(picture.canvas);
+  }
   // The yard's floor sent to the card at once, where it compiles beside the opening (`floorOn`).
   floorOn(stage.on.p);
   // A hidden page looks at nothing: the floor's link is not timed across it (`LinkTime`).
@@ -521,7 +526,7 @@ async function boot(): Promise<Page | null> {
     wordPx = Math.max(1, Math.round(unit() * dpr * (dpr >= 2 ? 0.75 : 1)));
   }
 
-  setZoom(zoomKept(screen, false));
+  setYardZoom(zoomKept(screen, false));
   fit();
   // The dock's height is only known once it has been laid out with its tools in it.
   measure();

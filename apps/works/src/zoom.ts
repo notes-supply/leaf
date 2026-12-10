@@ -91,6 +91,35 @@ export const countryRests = (far: readonly number[], closest: number): number[] 
   ...NEAR_RESTS.filter((z) => z <= closest),
 ];
 
+/** Screen pixels to a yard's pixel at so many steps from `base` on a yard alone's ladder (`zoomFor`, `far` plan steps). */
+export const yardZoom = (base: number, steps: number, far: number): number => tilePx(zoomFor(base, steps, far)) / 16;
+
+/**
+ * The kept zoom is the yard's: steps on a yard alone's ladder, as the member had it before the country. The country's
+ * step (from `at`, its size that suits the screen, on `rests`) for a yard opened at `steps`: the rest the yard alone
+ * drew it at, or the nearest closer, and never further out than `furthest` (screen pixels to a yard's pixel), where
+ * the yard is still itself, not the map.
+ */
+export function countryStepFor(
+  rests: readonly number[],
+  at: number,
+  base: number,
+  steps: number,
+  far: number,
+  furthest: number,
+): number {
+  const z = Math.max(yardZoom(base, steps, far), furthest);
+  const i = rests.findIndex((r) => r >= z - 1e-9);
+  return (i < 0 ? rests.length - 1 : i) - at;
+}
+
+/** The yard's step (from `base`, `far` plan steps) to keep for the country's zoom `z`: the furthest out drawn at `z` or closer. */
+export function yardStepFor(base: number, z: number, far: number): number {
+  for (let s = -ZOOM.out; s <= ZOOM.in; s++)
+    if (yardZoom(base, s, far) >= z - 1e-9) return zoomFor(base, s, far) - base;
+  return ZOOM.in;
+}
+
 /** A ladder's far rungs: a yard alone's plan steps, or the country's. */
 export type FarRungs = readonly number[];
 

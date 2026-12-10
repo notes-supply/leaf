@@ -2,6 +2,7 @@
  * A tier-2 pair of the Works: the same views at two commits, side by side at native size.
  *
  *     bun apps/works/review/pair.ts <left-ref> <right-ref> [out-dir] [--size WxH] [--yard <stage>] [--serve <side>=<flags>]...
+ *         [--as-player] [--time [--swiftshader]] [--only <pattern>]
  *
  * Each ref is checked out in a worktree of its own (`git worktree add --detach`), installed, its pages
  * built with its own world data, and played on a play server of its own (`apps/api/test/play.ts --world
@@ -18,6 +19,12 @@
  * side's play server more flags (each ref's own server knows only its own). It is a heavy run: start it under a
  * memory cap and a slot, as the project's rules say. `--yard large` stages Tester's yard as that staged yard
  * (`packages/factory/test/yards.ts`) instead, on the first home site that fits it (`fits`), the capital's first.
+ * `--as-player` opens the page as a player's device does, afresh, and looks at the yard: as it opens, one and two
+ * zoom steps out (the zoom-out key) and eight, on a phone (412x915), a Fold's inner screen (904x1000) and a desktop
+ * (`--size`); dragged to each side of the plots it bought and of its land; and a neighbour's yard visited.
+ * `--time` (with `--as-player`) times instead: the phone's yard opened afresh three times (milliseconds from the
+ * page's start to its first picture), then 20 seconds of its frames standing at the zoom it opens at, by the page's
+ * own meter (`?meter`), into `<side>/timing.json`; `--swiftshader` draws on the CPU, as a slow phone's card is timed.
  */
 /* oxlint-disable no-await-in-loop -- one ref after the other, and a server waited on until it answers */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -49,6 +56,18 @@ for (let at = args.indexOf("--serve"); at >= 0; at = args.indexOf("--serve")) {
       .filter((f) => f !== ""),
   );
 }
+/** A bare flag: whether it was given, taken out of the arguments. */
+const given = (name: string): boolean => {
+  const at = args.indexOf(name);
+  if (at >= 0) args.splice(at, 1);
+  return at >= 0;
+};
+const asPlayer = given("--as-player");
+/** `--only <pattern>`: the views whose names match it, and no others. */
+const onlyAt = args.indexOf("--only");
+const only = onlyAt >= 0 ? new RegExp(args.splice(onlyAt, 2)[1] ?? "") : null;
+const timing = given("--time");
+const swiftshader = given("--swiftshader");
 const [leftRef = "", rightRef = "", outGiven] = args;
 if (leftRef === "" || rightRef === "" || !(W > 0 && H > 0))
   throw new Error(
@@ -105,10 +124,140 @@ interface View {
   readonly h: number;
   readonly ratio: number;
   readonly look?: { readonly x: number; readonly y: number; readonly scale: number };
+  /** As a player's page (`--as-player`): opened afresh at this size (nothing kept on the device), and the wheel turned out so many steps at the middle. */
+  readonly fresh?: boolean;
+  readonly out?: number;
+  /** A neighbour's yard visited instead (`?of=`, the first other home Leaf's claims name), opened afresh. */
+  readonly visit?: boolean;
+  /** Timed standing by the page's meter, not pictured (`--time`). */
+  readonly time?: boolean;
+  /** Dragged by the mouse till the point this page expression gives is at the middle, at the zoom it opened at: the PR's side alone (its hooks `worksScreenAt`, `worksYardBox`). */
+  readonly pan?: string;
+  /** The PR's side alone, and what is done before the picture (drive steps): the Map button pressed, Yard to come back. */
+  readonly mine?: true;
+  readonly acts?: readonly unknown[];
 }
 
 const middle = (b: Box): { x: number; y: number } => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 const PHONE = { w: 412, h: 915, ratio: 2.625 } as const;
+const FOLD = { w: 904, h: 1000, ratio: 2 } as const;
+
+/** The phone's yard opened afresh three times, the last timed standing: `--time`. */
+const timedViews = (): View[] =>
+  [0, 1, 2].map((n) => ({
+    name: `phone-time-${n}`,
+    what: "timed",
+    w: PHONE.w,
+    h: PHONE.h,
+    ratio: PHONE.ratio,
+    fresh: true,
+    time: n === 2,
+  }));
+
+/** The middle of each side of a box (a page expression naming one, `b`), as page expressions of world points. */
+const sideMiddles = (b: string): { dir: string; at: string }[] => [
+  { dir: "w", at: `${b}.x, ${b}.y + ${b}.h / 2` },
+  { dir: "n", at: `${b}.x + ${b}.w / 2, ${b}.y` },
+  { dir: "e", at: `${b}.x + ${b}.w, ${b}.y + ${b}.h / 2` },
+  { dir: "s", at: `${b}.x + ${b}.w / 2, ${b}.y + ${b}.h` },
+];
+
+/** The yard as a player opens it, and one and two steps out, at each screen: `--as-player`. */
+function yardViews(world: WorldData, home: number): View[] {
+  const site = world.sites.find((s) => s.id === home);
+  const screens = [
+    { name: "phone", ...PHONE },
+    { name: "fold", ...FOLD },
+    { name: "desk", w: W, h: H, ratio: 1 },
+  ];
+  const stepped = screens.flatMap((sc) =>
+    // Each view a step or more further out than the one before; the last where the land's edges are in view.
+    [0, 1, 2, 8].map((steps, i, all) => ({
+      name: `${sc.name}-${steps}`,
+      what: `your yard on ${site?.name ?? "its site"}, ${steps === 0 ? "as it opens" : `${steps} step${steps > 1 ? "s" : ""} out`}`,
+      w: sc.w,
+      h: sc.h,
+      ratio: sc.ratio,
+      fresh: steps === 0,
+      out: steps - (all[i - 1] ?? 0),
+    })),
+  );
+  if (site === undefined) return stepped;
+  // Dragged from the yard to the middle of each side of the plots it bought (`worksYardBox`), where its cleared ground
+  // meets the world, then of its land (the site's box), at the zoom it opens at.
+  const land = `({ x: ${site.x}, y: ${site.y}, w: ${site.w}, h: ${site.h} })`;
+  const edges = [
+    ...sideMiddles("b").map((d) => ({
+      name: `yard-${d.dir}`,
+      at: `(() => { const b = worksYardBox(); return worksScreenAt(${d.at}); })()`,
+    })),
+    ...sideMiddles("b").map((d) => ({
+      name: `land-${d.dir}`,
+      at: `(() => { const b = ${land}; return worksScreenAt(${d.at}); })()`,
+    })),
+  ];
+  const panned = [screens[0], screens[2]].flatMap((sc) =>
+    sc === undefined
+      ? []
+      : edges.map((d, i) => ({
+          name: `${sc.name}-pan-${d.name}`,
+          what: `dragged to the ${d.name} edge, at the zoom it opens at`,
+          w: sc.w,
+          h: sc.h,
+          ratio: sc.ratio,
+          fresh: i === 0,
+          pan: d.at,
+        })),
+  );
+  // A neighbour's yard visited (`?of=`), as it opens, on the desktop.
+  const visit = {
+    name: "desk-visit",
+    what: "a neighbour's yard visited, as it opens",
+    w: W,
+    h: H,
+    ratio: 1,
+    visit: true,
+  };
+  // Map, pressed by the mouse on the desktop, a finger on the phone and its key (N) on the Fold, each opened afresh;
+  // then Yard on the map's line, which brings the view back.
+  const MAP_AT =
+    "(() => { const r = document.querySelector('#corner > .map-out')?.getBoundingClientRect(); return r && r.width > 0 ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()";
+  const YARD_AT = `(() => { const b = ${button("Yard")}; const r = b?.getBoundingClientRect(); return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`;
+  const press = (how: "mouse" | "finger" | "key"): unknown[] =>
+    how === "mouse"
+      ? [["tapAt", MAP_AT]]
+      : how === "finger"
+        ? [
+            ["finger", "down", MAP_AT],
+            ["wait", 60],
+            ["finger", "up", MAP_AT],
+          ]
+        : [["key", "n", "KeyN"]];
+  const mapped = (
+    [
+      ["desk", "mouse"],
+      ["phone", "finger"],
+      ["fold", "key"],
+    ] as const
+  ).flatMap(([name, how]) => {
+    const sc = screens.find((x) => x.name === name);
+    if (sc === undefined) return [];
+    const at = { w: sc.w, h: sc.h, ratio: sc.ratio, mine: true as const };
+    return [
+      { name: `${name}-map`, what: `Map pressed (${how})`, ...at, fresh: true, acts: [...press(how), ["wait", 4000]] },
+      {
+        name: `${name}-map-yard`,
+        what: "then Yard on the map's line",
+        ...at,
+        acts: [
+          ["tapAt", YARD_AT],
+          ["wait", 4000],
+        ],
+      },
+    ];
+  });
+  return [...stepped, ...panned, visit, ...mapped];
+}
 
 /** The sites `--sites` names, as this checkout's world has them. */
 function closeInSites(): WorldData["sites"] {
@@ -231,6 +380,30 @@ const button = (text: string): string =>
 const MAP = `(() => { const b = ${button("Map")}; b?.click(); return b ? "pressed Map" : "one view"; })()`;
 const READY =
   "new Promise((ok, bad) => { const t0 = Date.now(); const t = setInterval(() => { if (typeof worksCountryAt === 'function') { clearInterval(t); ok('ready'); } else if (Date.now() - t0 > 60000) { clearInterval(t); bad(new Error('worksCountryAt never came: is the world open?')); } }, 200); })";
+/**
+ * A page opened: its picture shown (`main.ts` hides it until its first frame). The picture's canvas, not the words'
+ * (`#words`, in the page from the first).
+ */
+const SHOWN =
+  "new Promise((ok, bad) => { const t0 = Date.now(); const t = setInterval(() => { const c = [...document.querySelectorAll('canvas')].find((x) => x.id !== 'words'); if (c && c.style.visibility !== 'hidden' && c.width > 0) { clearInterval(t); ok('shown'); } else if (Date.now() - t0 > 60000) { clearInterval(t); bad(new Error('the yard never showed')); } }, 50); })";
+/**
+ * Afresh, as a player's device: the page left first (it keeps its screen as it goes, `keepAsYouGo`), what it kept
+ * cleared from a page of the same place that keeps nothing, then the page loaded again.
+ */
+const afresh = (path: string): unknown[] => [
+  ["eval", "(() => { location.href = '/play/fresh-device'; return 'left the page'; })()"],
+  ["wait", 1500],
+  ["eval", "(() => { localStorage.clear(); sessionStorage.clear(); return 'cleared at ' + location.pathname; })()"],
+  ["eval", `(() => { location.href = ${JSON.stringify(path)}; return 'back'; })()`],
+];
+/** The first neighbour's yard Leaf's claims name, visited: the page goes to it. */
+const VISIT =
+  "(async () => { const b = await (await fetch('/v1/game/world')).json(); const c = b.claims.find((x) => x.site !== b.mine); location.href = '/play/works/?of=' + encodeURIComponent(c.player); return { visiting: c.player, site: c.site }; })()";
+/** As `SHOWN`, answering when the page showed its first picture, in milliseconds from its start. */
+const OPENED = SHOWN.replace("ok('shown')", "ok({ opened: Math.round(performance.now()) })");
+/** The page's own meter (`?meter`) read each second for 20 seconds: frames a second, the longest, and the parts. */
+const METER =
+  "new Promise((ok) => { const rows = []; const t = setInterval(() => { const m = document.getElementById('meter'); if (m) rows.push(m.textContent); if (rows.length >= 20) { clearInterval(t); ok({ meter: rows }); } }, 1000); })";
 const RENDERER =
   "(() => { const webgl = document.createElement('canvas').getContext('webgl2'); if (!webgl) return 'no WebGL2'; const e = webgl.getExtension('WEBGL_debug_renderer_info'); return { renderer: e ? webgl.getParameter(e.UNMASKED_RENDERER_WEBGL) : webgl.getParameter(webgl.RENDERER) }; })()";
 
@@ -241,8 +414,9 @@ interface Taken {
 
 /** Drives one built page's play server through the views, pictures into `dir`. */
 async function drive(base: string, vs: readonly View[], dir: string, site?: string): Promise<Taken> {
+  const path = `/play/works/${timing ? "?meter" : ""}`;
   const steps: unknown[] = [
-    ["eval", READY],
+    ["eval", asPlayer ? SHOWN : READY],
     ["wait", 3000],
     ["eval", RENDERER],
   ];
@@ -250,6 +424,22 @@ async function drive(base: string, vs: readonly View[], dir: string, site?: stri
     steps.push(
       ["size", v.w, v.h, v.ratio],
       ["wait", 800],
+      ...(v.fresh
+        ? [...afresh(path), ["wait", timing ? 100 : 2000], ["eval", timing ? OPENED : SHOWN], ["wait", 8000]]
+        : []),
+      ...(v.visit
+        ? [
+            ["eval", VISIT],
+            ["wait", 2000],
+            ["eval", SHOWN],
+            ["wait", 8000],
+          ]
+        : []),
+      // A step out by the zoom's key, about the middle: a wheel there would open the card of what is under it.
+      ...Array.from({ length: v.out ?? 0 }, () => [
+        ["key", "-", "NumpadSubtract"],
+        ["wait", 2500],
+      ]).flat(),
       ...(v.look
         ? [
             ["eval", MAP],
@@ -259,14 +449,21 @@ async function drive(base: string, vs: readonly View[], dir: string, site?: stri
             ["wait", 2500],
           ]
         : []),
-      ["shot", v.name],
+      ...(v.acts ?? []),
+      ...(v.pan
+        ? [
+            ["panTo", v.pan],
+            ["wait", 2500],
+          ]
+        : []),
+      ...(v.time ? [["eval", METER]] : timing ? [] : [["shot", v.name]]),
     );
   const file = join(scratch, "steps.json");
   writeFileSync(file, JSON.stringify(steps));
   const drove = Bun.spawn(
     ["bun", join(repo, "packages/kit/tools/drive.ts"), base, dir, file, ...(site ? [site] : [])],
     {
-      env: { ...env, DRIVE_PORT: String(freePort()) },
+      env: { ...env, DRIVE_PORT: String(freePort()), ...(swiftshader ? { DRIVE_ANGLE: "swiftshader" } : {}) },
       stdout: "pipe",
       stderr: "pipe",
     },
@@ -287,8 +484,19 @@ async function drive(base: string, vs: readonly View[], dir: string, site?: stri
     if ("view" in v) view = String(v.view);
     if ("scale" in v && typeof v.scale === "number") scales.set(view, v.scale);
   }
+  if (timing) {
+    const rows = said.split("\n").flatMap((line): unknown[] => (line.startsWith("{") ? [JSON.parse(line)] : []));
+    const opened = rows.flatMap((r) => (typeof r === "object" && r !== null && "opened" in r ? [r.opened] : []));
+    const meter = rows.flatMap((r) => (typeof r === "object" && r !== null && "meter" in r ? [r.meter] : []));
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "timing.json"), JSON.stringify({ renderer, opened, meter }, null, 1));
+  }
   return { renderer, scales };
 }
+
+/** The site a staged claim placed the home on, if it did. */
+const placed = (m: unknown): number | null =>
+  typeof m === "object" && m !== null && "site" in m && typeof m.site === "number" ? m.site : null;
 
 /** Builds one ref and plays it on a server of its own, through the views; everything but the pictures goes after. */
 async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Taken }> {
@@ -332,12 +540,15 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
     await stage("works", [{ yard: yardStage }]);
     const world: WorldData = JSON.parse(readFileSync(join(tree, "packages/world/data/world.json"), "utf8"));
     const made = await stage("world", [{ home: homeFor(world) }]);
-    if (typeof made !== "object" || made === null || !("site" in made) || typeof made.site !== "number")
-      throw new Error(`no home taken: ${JSON.stringify(made)}`);
-    const vs = views(world, made.site);
-    console.log(`${s.side}: drive`);
+    const home = placed(made);
+    if (home === null) throw new Error(`no home taken: ${JSON.stringify(made)}`);
+    const all = timing ? timedViews() : asPlayer ? yardViews(world, home) : views(world, home);
+    // Only the PR's page has the hooks a drag aims by; main's may not.
+    const wanted = all.filter((v) => only === null || only.test(v.name));
+    const vs = s.side === "left" ? wanted.filter((v) => v.pan === undefined && v.mine === undefined) : wanted;
+    console.log(`${s.side}: drive, home site ${home}`);
     const taken = await drive(
-      `${base}/sign-in?return_to=${encodeURIComponent(`${base}/play/works/?country`)}`,
+      `${base}/sign-in?return_to=${encodeURIComponent(`${base}/play/works/${timing ? "?meter" : ""}`)}`,
       vs,
       join(out, s.side),
     );
@@ -364,6 +575,10 @@ try {
   for (const s of sides) taken.push(await take(s));
   const [left, right] = taken;
   if (left === undefined || right === undefined) throw new Error("unreachable");
+  if (timing) {
+    for (const s of sides) console.log(`${s.side}: ${readFileSync(join(out, s.side, "timing.json"), "utf8")}`);
+    process.exit(0);
+  }
   const CAPTION = 66;
   const panes = (name: string): string[] =>
     sides.map((s, i) => {
