@@ -14,22 +14,20 @@ export const questTitle = (q: Pick<Quest, "title" | "raids">): HTMLElement =>
 
 /** A note's words, with `#playtesting` a link: the invite, which lands in the channel whether or not the reader has joined. */
 export const noteWords = (text: string): (string | HTMLElement)[] =>
-  text
-    .split(PLAYTESTING.word)
-    .flatMap((part, i) =>
-      i === 0
-        ? [part]
-        : [
-            el("a", "", {
-              href: PLAYTESTING.invite,
-              target: "_blank",
-              rel: "noopener",
-              style: "color: inherit",
-              text: PLAYTESTING.word,
-            }),
-            part,
-          ],
-    );
+  text.split(PLAYTESTING.word).flatMap((part, i) =>
+    i === 0
+      ? [part]
+      : [
+          el("a", "", {
+            href: PLAYTESTING.invite,
+            target: "_blank",
+            rel: "noopener",
+            style: "color: inherit",
+            text: PLAYTESTING.word,
+          }),
+          part,
+        ],
+  );
 
 export function fullNotes(parts: readonly Part[]): HTMLElement[] {
   const full = el(
