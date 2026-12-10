@@ -21,6 +21,7 @@ import {
   IdentityUnavailable,
   InternalError,
   Invalid,
+  ItemRefused,
   MembersOnly,
   Missing,
   Moved,
@@ -41,6 +42,7 @@ import {
 import {
   ActivityReport,
   Banners,
+  BuyBody,
   CampLiked,
   Camps,
   CampVisitors,
@@ -53,6 +55,11 @@ import {
   GuildEvents,
   Health,
   Hello,
+  ItemBought,
+  ItemGrantBody,
+  ItemGranted,
+  ItemsShown,
+  ItemsUnchanged,
   LeafRoleAnswer,
   Me,
   MuteBody,
@@ -87,11 +94,14 @@ import {
   TalkRead,
   TalkReportBody,
   TalkReported,
+  TalkShown,
   Tally,
   Tunings,
   TuningShown,
+  WearBody,
   WorldShown,
   WorldYard,
+  Worn,
   YardUnchanged,
 } from "./schemas.ts";
 import {
@@ -189,6 +199,11 @@ export class TuningBodyErrors extends HttpApiMiddleware.Service<TuningBodyErrors
 }) {}
 
 export class MuteBodyErrors extends HttpApiMiddleware.Service<MuteBodyErrors>()("leaf/api/MuteBodyErrors", {
+  error: Invalid,
+}) {}
+
+/** Answers an items body (a purchase, a wear, a grant) that does not decode with `invalid_item`. */
+export class ItemBodyErrors extends HttpApiMiddleware.Service<ItemBodyErrors>()("leaf/api/ItemBodyErrors", {
   error: Invalid,
 }) {}
 
@@ -461,7 +476,7 @@ export class GameTuningApi extends HttpApiGroup.make("gameTuning")
     HttpApiEndpoint.delete("untune", "/tuning/:name", {
       params: { name: Schema.String },
       success: TuningShown,
-      error: [StaffOnly, Missing],
+      error: [Invalid, StaffOnly, Missing],
     }),
   )
   .middleware(Player)
@@ -475,6 +490,7 @@ export class GameTalkApi extends HttpApiGroup.make("gameTalk")
       success: TalkReported,
       error: [Invalid, Missing],
     }).middleware(TalkReportBodyErrors),
+    HttpApiEndpoint.get("talkShown", "/talk", { success: TalkShown }),
     HttpApiEndpoint.get("talkRead", "/admin/talk", {
       query: { player: Schema.optional(Schema.String) },
       success: TalkRead,
@@ -491,6 +507,29 @@ export class GameTalkApi extends HttpApiGroup.make("gameTalk")
       success: MuteShown,
       error: [Invalid, StaffOnly],
     }),
+  )
+  .middleware(Player)
+  .prefix("/v1/game") {}
+
+/** Items players buy with Leaf (`items/`): what there is and what they hold, a purchase, what they wear, and staff's grants. */
+export class GameItemsApi extends HttpApiGroup.make("gameItems")
+  .add(
+    HttpApiEndpoint.get("items", "/items", { success: [ItemsShown, ItemsUnchanged] }),
+    HttpApiEndpoint.post("buy", "/items/buy", {
+      payload: BuyBody,
+      success: ItemBought,
+      error: [Invalid, Missing, MembersOnly, ItemRefused],
+    }).middleware(ItemBodyErrors),
+    HttpApiEndpoint.put("wear", "/items/worn", {
+      payload: WearBody,
+      success: Worn,
+      error: [Invalid, ItemRefused],
+    }).middleware(ItemBodyErrors),
+    HttpApiEndpoint.post("grantItem", "/admin/items/grants", {
+      payload: ItemGrantBody,
+      success: ItemGranted,
+      error: [Invalid, StaffOnly, Missing],
+    }).middleware(ItemBodyErrors),
   )
   .middleware(Player)
   .prefix("/v1/game") {}
@@ -565,6 +604,7 @@ export class LeafApi extends HttpApi.make("sequoia-leaf")
   .add(GameAdminApi)
   .add(GameTuningApi)
   .add(GameTalkApi)
+  .add(GameItemsApi)
   .add(GameWorldApi)
   .add(InternalApi)
   .middleware(BodyLimit)

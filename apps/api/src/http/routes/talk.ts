@@ -4,8 +4,10 @@ import { HttpApiBuilder } from "effect/http-api";
 
 import { CurrentIdentity, LeafApi } from "../../api/api.ts";
 import { Invalid, Missing } from "../../api/errors.ts";
+import { AppConfig } from "../../config.ts";
 import { PlayerNames } from "../../game/names.ts";
 import { type Mute, Talk } from "../../talk/talk.ts";
+import { Tuning } from "../../tuning/tuning.ts";
 import { staffOnly } from "./admin.ts";
 import { iso } from "./shared.ts";
 
@@ -34,8 +36,17 @@ export const GameTalkHandlers = HttpApiBuilder.group(LeafApi, "gameTalk", (handl
   Effect.gen(function* () {
     const talk = yield* Talk;
     const names = yield* PlayerNames;
+    const tuning = yield* Tuning;
+    const { moderator } = yield* AppConfig;
     return (
       handlers
+        // What a page needs to show the talk box: closed whatever the data says while no moderator is set.
+        .handle("talkShown", () =>
+          Effect.sync(() => {
+            const { open, who, most } = tuning.talk();
+            return { open: open && moderator !== undefined, who, most };
+          }),
+        )
         .handle("report", ({ payload }) =>
           Effect.gen(function* () {
             const identity = yield* CurrentIdentity;

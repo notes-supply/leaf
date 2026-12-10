@@ -72,6 +72,9 @@ const AFTER: Record<ToClient["t"], "not told" | "without them" | "as it is"> = {
   sittings: "as it is",
   said: "as it is",
   held: "as it is",
+  used: "as it is",
+  wore: "as it is",
+  data: "as it is",
 };
 
 const shownTo = (snapshot: Snapshot | null) => {

@@ -47,6 +47,7 @@ export class Invalid extends Schema.Error<Invalid>("Invalid")(
     "invalid_tuning",
     "invalid_mute",
     "invalid_line",
+    "invalid_item",
   ),
   { httpApiStatus: 400 },
 ) {}
@@ -64,6 +65,7 @@ export class Missing extends Schema.Error<Missing>("Missing")(
     "no_such_board",
     "no_such_tuning",
     "no_such_line",
+    "no_such_item",
   ),
   { httpApiStatus: 404 },
 ) {}
@@ -106,6 +108,15 @@ export class Refused extends Schema.Error<Refused>("Refused")(
 
 export class PurchaseRefused extends Schema.Error<PurchaseRefused>("PurchaseRefused")(
   answer("insufficient_leaf", "key_in_use", "purchase_cancelled"),
+  { httpApiStatus: 409 },
+) {}
+
+/**
+ * An item not bought or worn, changing nothing: Leaf is not spent in the game now, an item kept for good
+ * is held already, the Leaf is short, `n` is not the next purchase, or the item is not held.
+ */
+export class ItemRefused extends Schema.Error<ItemRefused>("ItemRefused")(
+  answer("leaf_closed", "already_held", "not_enough_leaf", "not_next", "not_held"),
   { httpApiStatus: 409 },
 ) {}
 

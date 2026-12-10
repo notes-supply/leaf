@@ -6,12 +6,14 @@ import { LeafApi } from "../api/api.ts";
 import { BackendLive, InternalHandlers, PurchaseBodyErrorsLive } from "./internal.ts";
 import { GameAdminHandlers } from "./routes/admin.ts";
 import { GameCampsHandlers } from "./routes/camps.ts";
+import { GameItemsHandlers } from "./routes/items.ts";
 import { GameLeafRoleHandlers } from "./routes/leaf-role.ts";
 import { MeHandlers } from "./routes/me.ts";
 import {
   BodyLimitLive,
   ClaimBodyErrorsLive,
   GrantBodyErrorsLive,
+  ItemBodyErrorsLive,
   MuteBodyErrorsLive,
   PageErrorBodyErrorsLive,
   PlayBodyErrorsLive,
@@ -58,6 +60,7 @@ export const ApiRoutes = HttpApiBuilder.layer(LeafApi, { openapiPath: "/openapi.
     GameAdminHandlers,
     GameTuningHandlers,
     GameTalkHandlers,
+    GameItemsHandlers,
     GameWorldHandlers,
     InternalHandlers,
   ]),
@@ -79,6 +82,7 @@ export const ApiRoutes = HttpApiBuilder.layer(LeafApi, { openapiPath: "/openapi.
     TuningBodyErrorsLive,
     MuteBodyErrorsLive,
     TalkReportBodyErrorsLive,
+    ItemBodyErrorsLive,
     BackendLive,
     PurchaseBodyErrorsLive,
     UnexpectedLive,

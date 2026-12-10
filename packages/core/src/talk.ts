@@ -1,7 +1,7 @@
 // Talk in a live room: what a line may be, and the skeleton the later gates compare. Pure: Leaf's
 // live layer runs these on every line before it is queued for the moderator.
 
-/** Why a line was not shown to anyone else. One closed set: the page words each. */
+/** Why a line, or a use of an item, was not shown to anyone else. One closed set: the page words each. */
 export const HELD = [
   "closed",
   "members_only",
@@ -12,6 +12,9 @@ export const HELD = [
   "barred",
   "unkind",
   "resting",
+  // A use of an item (live version 5): they hold none of it, or used it too lately (`until` says when they may again).
+  "not_held",
+  "waiting",
 ] as const;
 export type Held = (typeof HELD)[number];
 

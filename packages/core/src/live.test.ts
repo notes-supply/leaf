@@ -153,6 +153,12 @@ describe("reading what Leaf says", () => {
       { t: "said", line, c: 3 },
       { t: "held", c: 3, why: "unkind" },
       { t: "held", c: 4, why: "muted", until: 9 },
+      { t: "held", c: 5, why: "waiting", until: 9 },
+      { t: "joined", member: { ...alice, wears: ["plate-moss", "trail-leaves"] } },
+      { t: "used", id: 1, item: "knowing-cone", text: "rain?", drew: "The roots say yes.", at: 5 },
+      { t: "used", id: 1, item: "leaf-shower", at: 5, c: 2 },
+      { t: "wore", id: 1, wears: [] },
+      { t: "data", name: "items", rev: 3 },
     ];
     for (const m of all) expect(readToClient(JSON.stringify(m))).toEqual(m);
   });
@@ -175,6 +181,11 @@ describe("reading what Leaf says", () => {
       JSON.stringify({ t: "held", c: 3, why: "rude" }),
       JSON.stringify({ t: "held", why: "unkind" }),
       JSON.stringify({ t: "welcome", v: 4, you: 1, room: "town/1", hz: 30, time: 5, roster: [], lines: [null] }),
+      JSON.stringify({ t: "joined", member: { ...alice, wears: "plate-moss" } }),
+      JSON.stringify({ t: "used", id: 1, item: "knowing-cone", drew: 3, at: 5 }),
+      JSON.stringify({ t: "used", id: 1, at: 5 }),
+      JSON.stringify({ t: "wore", id: 1, wears: [1] }),
+      JSON.stringify({ t: "data", name: "items" }),
     ])
       expect(readToClient(text)).toBeNull();
   });

@@ -25,6 +25,7 @@ import { Observed } from "./http/observe.ts";
 import { Pages } from "./http/pages.ts";
 import { SignInRoutes } from "./http/sign-in.ts";
 import { OpenStreams } from "./http/streams.ts";
+import { Items } from "./items/store.ts";
 import { Ledger } from "./ledger/store.ts";
 import { Live, LIVE_SOCKETS, LiveTuned } from "./live/live.ts";
 import { LivePlayers } from "./live/players.ts";
@@ -108,7 +109,7 @@ export const Stores = Layer.mergeAll(
   LeafRole.layer,
   WorldClaims.layer,
   Rides.layer,
-  Layer.mergeAll(Talk.layer, Moderator.layer).pipe(Layer.provideMerge(Tuning.layer)),
+  Layer.mergeAll(Talk.layer, Moderator.layer, Items.layer).pipe(Layer.provideMerge(Tuning.layer)),
 ).pipe(
   Layer.provideMerge(PlayerNames.layer),
   Layer.provideMerge(Events.layer),

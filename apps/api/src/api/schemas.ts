@@ -8,6 +8,7 @@ import {
   PAGES,
   PURSE_HEADER,
   REQUEST_KINDS,
+  SLOTS,
 } from "@sequoia-leaf/core";
 import {
   FRAME_CHAR_LIMIT,
@@ -25,6 +26,8 @@ import {
 } from "@sequoia-leaf/core/page-errors.ts";
 import { Schema } from "effect";
 import { HttpApiSchema } from "effect/http-api";
+
+import { ItemSchema } from "../items/data.ts";
 
 const Time = Schema.String;
 
@@ -616,4 +619,69 @@ export const TalkRead = Schema.Struct({
     }),
   ),
   mute: Schema.NullOr(MuteShown),
+});
+
+/** Whether the live rooms take talk now, and from whom: `open` is false while no moderator is set, whatever the data says. */
+export const TalkShown = Schema.Struct({
+  open: Schema.Boolean,
+  who: Schema.Literals(["everyone", "members"]),
+  most: Schema.Int,
+});
+
+/** A player's holding of an item: the charges left (1 for an item kept for good, 0 once used up), and the purchases made. */
+const Holding = Schema.Struct({ item: Schema.String, count: Schema.Int, bought: Schema.Int });
+
+/**
+ * The items for a player (`GET /v1/game/items`): those on sale now and those they hold, as the `items`
+ * data has them, at its revision; which are on sale now; what they hold and wear. `ETag` is a tag of
+ * the whole answer: asked again with it (`If-None-Match`), an unchanged answer is `304`.
+ */
+export const ItemsShown = HttpApiSchema.WithHeaders(
+  Schema.Struct({
+    rev: Schema.Int,
+    items: Schema.Array(ItemSchema),
+    on_sale: Schema.Array(Schema.String),
+    held: Schema.Array(Holding),
+    worn: Schema.Array(Schema.String),
+  }),
+  { etag: Schema.String },
+);
+
+export const ItemsUnchanged = HttpApiSchema.Empty(304);
+
+/** A player's `n`th purchase of an item: `n` is one more than `bought` for the next; a retry sends the same `n`. */
+export const BuyBody = Schema.Struct({
+  item: Schema.String.check(Schema.isBetweenLength(1, 40)),
+  n: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_000_000 })),
+});
+
+/** A purchase made, now or by an earlier try of the same `n`: what it took, the holding now, and the Leaf left. */
+export const ItemBought = Schema.Struct({
+  item: Schema.String,
+  n: Schema.Int,
+  paid: Schema.Int,
+  held: Holding,
+  leaf: Schema.Int,
+});
+
+/** What to wear in a slot: an item held of the slot's kind, or null to wear nothing there. */
+export const WearBody = Schema.Struct({
+  slot: Schema.Literals(SLOTS),
+  item: Schema.NullOr(Schema.String.check(Schema.isBetweenLength(1, 40))),
+});
+
+/** What a player wears now, one item a slot. */
+export const Worn = Schema.Struct({ worn: Schema.Array(Schema.String) });
+
+/** An item given by staff, as a purchase would give it, without the Leaf. */
+export const ItemGrantBody = Schema.Struct({
+  player: Schema.String,
+  item: Schema.String.check(Schema.isBetweenLength(1, 40)),
+});
+
+export const ItemGranted = Schema.Struct({
+  player: Schema.Struct({ id: Schema.String, name: Schema.String }),
+  item: Schema.String,
+  held: Holding,
+  by: Schema.Struct({ id: Schema.String, name: Schema.String }),
 });
