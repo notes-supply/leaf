@@ -2123,6 +2123,12 @@
         #corner > .way-out > .words {
           display: none;
         }
+        /* Map in the column: as wide as the books, its word small enough to sit inside. */
+        #corner > .map-out {
+          width: calc(var(--u) * 20);
+          padding-inline: 0;
+          font: var(--f-small);
+        }
         /* Ten million Leaf fits across the narrowest phone. */
         #purse {
           gap: calc(var(--u) * 3);
