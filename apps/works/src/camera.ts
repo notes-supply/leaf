@@ -17,7 +17,19 @@ import { resolution } from "./resolution.ts";
 import { corner, sizeBuffers } from "./scene.ts";
 import { eyeX, eyeY, S, toPage } from "./state.ts";
 import { framing } from "./view/camera.ts";
-import { countryRests, farSteps, mapFar, markSize, natural, ownedSpan, tilePx, ZOOM, zoomFor } from "./zoom.ts";
+import {
+  boundCorner,
+  countryRests,
+  farSteps,
+  keptStep,
+  mapFar,
+  markSize,
+  natural,
+  ownedSpan,
+  tilePx,
+  ZOOM,
+  zoomFor,
+} from "./zoom.ts";
 
 /** The view going with the member's figure. */
 const follow = new Follow();
@@ -90,12 +102,8 @@ const remainder = { x: 0, y: 0 };
 function bound(still = false): void {
   if (!ground) return;
   const k = S.view.dpr / S.view.z;
-  const x0 = ground.x - inset.left * k;
-  const x1 = ground.x + ground.w + inset.right * k - S.view.w;
-  const y0 = ground.y - inset.top * k;
-  const y1 = ground.y + ground.h + inset.bottom * k - S.view.h;
-  S.cam.x = x1 < x0 ? (x0 + x1) / 2 : clamp(S.cam.x, x0, x1);
-  S.cam.y = y1 < y0 ? (y0 + y1) / 2 : clamp(S.cam.y, y0, y1);
+  S.cam.x = boundCorner(S.cam.x, ground.x, ground.w, S.view.w, inset.left * k, inset.right * k);
+  S.cam.y = boundCorner(S.cam.y, ground.y, ground.h, S.view.h, inset.top * k, inset.bottom * k);
   remainder.x = remainder.y = 0;
   if (still && S.view.z >= 1) {
     remainder.x = S.cam.x - Math.round(S.cam.x);
@@ -144,7 +152,8 @@ function screen(): { dpr: number; cw: number; ch: number; base: number; clear: n
   const ch = Math.max(1, Math.round(window.innerHeight * dpr));
   const base = natural(cw, ch);
   const clear = ch - (inset.top + inset.bottom) * dpr;
-  const rests = framing.map ? countryRests(mapFar(cw, clear), base + ZOOM.in) : [];
+  // Furthest out, the whole world fits what the interface leaves free, across and down.
+  const rests = framing.map ? countryRests(mapFar(cw - (inset.left + inset.right) * dpr, clear), base + ZOOM.in) : [];
   return { dpr, cw, ch, base, clear, rests, at: rests.indexOf(base) };
 }
 
@@ -172,6 +181,22 @@ export function resize(): void {
   S.cam.x = mx - S.view.w / 2;
   S.cam.y = my - S.view.h / 2;
   bound();
+}
+
+/** What the map's interface asks of the page: to have what its line and card cover measured again (`main.ts`). */
+export const cameraHooks: { remeasure: () => void } = { remeasure: () => {} };
+
+/**
+ * What the map's line and card cover changed: the camera is bounded again in what they leave free, and sized again
+ * only where the rest it stands on changed (the whole world, furthest out). Nearer in, the picture keeps its buffers.
+ */
+export function rest(): void {
+  if (!canvas || !ground) return;
+  const { rests, at } = screen();
+  // The ladder's far end moves with the free area: the view keeps the rest it stood on (`keptStep`).
+  if (framing.map) steps = keptStep(rests, at, S.view.z);
+  if (!framing.map || rests[clamp(at + steps, 0, rests.length - 1)] !== S.view.z) resize();
+  else bound();
 }
 
 /** Sizes the picture to the view, and no larger than the yard's ground and the light that spills past it. */

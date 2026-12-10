@@ -35,6 +35,7 @@ import { TILE } from "./art/belts.ts";
 import { type Art, openArt } from "./art/index.ts";
 import { isBare } from "./bare.ts";
 import {
+  cameraHooks,
   ease,
   inset,
   inView,
@@ -42,6 +43,7 @@ import {
   lowerResolution,
   pan,
   resize,
+  rest,
   restPicture,
   setCamera,
   setZoom,
@@ -176,7 +178,10 @@ function barsRead(): { top: DOMRect; dock: DOMRect; bars: Record<string, string>
 }
 
 /** What hangs under the top bar and along the bottom, read, with the bars (`barsRead`): the page's properties and what the interface leaves clear (`inset`). */
-function sheetsRead(): { props: Record<string, string>; inset: { top: number; bottom: number } } {
+function sheetsRead(): {
+  props: Record<string, string>;
+  inset: { top: number; bottom: number; left: number; right: number };
+} {
   const { top, dock, bars } = barsRead();
   // Under the top bar: the order in hand, or in a visit whose yard it is.
   const track = $(S.visiting ? "visit" : "track").getBoundingClientRect();
@@ -196,6 +201,12 @@ function sheetsRead(): { props: Record<string, string>; inset: { top: number; bo
   // you in the middle of what you see.
   const narrow = shown($(S.visiting ? "visit" : "track")) && track.width > window.innerWidth * 0.6;
   const bottom = shown(handEl) ? hand.top : shown(abroad) ? abroad.getBoundingClientRect().top : window.innerHeight;
+  // On the map, its status line across the top and a card picked on it (`country/country.ts`): docked across the foot
+  // on a narrow screen, beside the map on a wide one. The world rests in what they leave free (`camera.ts`).
+  const [status, picked] = [".c-status", ".c-dock"].map((q) => {
+    const e = document.querySelector<HTMLElement>(`.c-root > ${q}`);
+    return e !== null && shown(e) ? e.getBoundingClientRect() : undefined;
+  });
   return {
     props: {
       ...bars,
@@ -208,12 +219,27 @@ function sheetsRead(): { props: Record<string, string>; inset: { top: number; bo
       "--sheet-top": `${Math.round(Math.max(top.bottom, track.bottom, study.bottom, walk.bottom))}px`,
     },
     inset: {
-      top: narrow ? Math.max(top.bottom, track.bottom, study.bottom) : top.bottom,
-      // A visit has nothing along the bottom.
-      bottom: S.visiting ? 0 : Math.max(0, window.innerHeight - bottom),
+      top: Math.max(
+        narrow ? Math.max(top.bottom, track.bottom, study.bottom) : top.bottom,
+        across(status) ? (status?.bottom ?? 0) : 0,
+      ),
+      // A visit has nothing along the bottom but the map's card, docked across it on a narrow screen.
+      bottom: Math.max(
+        0,
+        S.visiting ? 0 : window.innerHeight - bottom,
+        across(picked) ? window.innerHeight - (picked?.top ?? window.innerHeight) : 0,
+      ),
+      left: 0,
+      right: picked !== undefined && !across(picked) ? Math.max(0, window.innerWidth - picked.left) : 0,
     },
   };
 }
+
+/** What the interface covers at each edge (`inset`), in whole CSS pixels, to say whether it changed. */
+const covered = (): string => [inset.top, inset.bottom, inset.left, inset.right].map(Math.round).join();
+
+/** Whether a part of the interface (its box, where it shows) spans the screen, as a sheet docked across it does. */
+const across = (r: DOMRect | undefined): boolean => r !== undefined && r.width > window.innerWidth * 0.6;
 
 /** Whether a part of the interface shows: not hidden, laid out, and not made invisible by its style or its parents'. */
 const shown = (e: HTMLElement): boolean => shows(e, (x) => getComputedStyle(x).visibility);
@@ -471,6 +497,13 @@ async function boot(): Promise<Page | null> {
   Object.assign(inputHooks, { letter: () => letter.putAway(), reading: () => letter.reading() });
   // The yard's sheet goes to a place at once, so that a card can sit beside the piece there.
   viewHooks.look = (x, y): void => look(x, y, true);
+  // The map's line or card changed size: the camera rests again only where what they cover changed, not as the line's
+  // words rewrap on a ride (`rest`).
+  cameraHooks.remeasure = (): void => {
+    const was = covered();
+    measure();
+    if (covered() !== was) rest();
+  };
   followCards(pan);
 
   function fit(): void {
