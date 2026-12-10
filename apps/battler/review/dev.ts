@@ -1,5 +1,6 @@
 import { fontsReady } from "@sequoia-leaf/kit/text.ts";
 
+import { bakes } from "./bakes.ts";
 import { showCritters } from "./critters.ts";
 import { openFit } from "./fit.ts";
 import { openGraid } from "./graid.ts";
@@ -14,7 +15,8 @@ import { openTablesHandle } from "./tables.ts";
 
 const asked = new URLSearchParams(location.search);
 if (asked.has("steady")) recordShifts();
-if (asked.get("sheet")?.startsWith("critters")) {
+if (asked.get("sheet") === "bakes") Object.assign(window, { bakes: bakes() });
+else if (asked.get("sheet")?.startsWith("critters")) {
   await fontsReady();
   showCritters(asked.get("sheet") ?? "");
 } else if (asked.get("sheet") === "hexes") {

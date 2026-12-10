@@ -3,11 +3,13 @@
  * `?sheet=critters` every species in every form, plain and moonlit, at its own size and four times it;
  * `?sheet=critters-habitats` each habitat's cast together, in its first form;
  * `?sheet=critters-starters` the three a new player chooses between, growing up;
+ * `?sheet=critters-rig` every picture the rig makes of each: standing, a breath later, casting, fallen, hit, dark;
  * `?sheet=critters-rows` every picture typed in `critters.txt`, kept or not, at 1, 2 and 4 times.
  */
 import { HABITATS } from "@sequoia-leaf/critters/shapes.ts";
 import { SPECIES, type Told } from "@sequoia-leaf/critters/species.ts";
-import { CRITTER_PICTURES, critterArt, MOONLIT_PAL } from "@sequoia-leaf/figures/critters.ts";
+import { critterFrames } from "@sequoia-leaf/figures/critterpics.ts";
+import { CRITTER_PICTURES, MOONLIT_PAL } from "@sequoia-leaf/figures/critters.ts";
 import { FIGURE_PAL } from "@sequoia-leaf/figures/pal.ts";
 import { CREAM, GREEN, INK } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, outlined } from "@sequoia-leaf/kit/pix.ts";
@@ -20,8 +22,9 @@ const SAID = { colour: CREAM, shadow: INK } as const;
 
 const pic = (rows: readonly string[], moonlit = false): HTMLCanvasElement =>
   outlined(bitmap(rows, moonlit ? MOONLIT_PAL : FIGURE_PAL), INK);
+/** A form of a species as the rig bakes it, standing. */
 const formPic = (s: Told, form: number, moonlit = false): HTMLCanvasElement =>
-  pic(critterArt(s.id, form).rows, moonlit);
+  critterFrames(s.id, form, moonlit).idle[0];
 
 /** A picture `k` times its size, its feet on `foot` and its middle at `x`. */
 function stand(g: Ctx, c: HTMLCanvasElement, x: number, foot: number, k: number): void {
@@ -118,6 +121,26 @@ function showStarters(): void {
   show(c);
 }
 
+/** Every form a row, three times its size: standing, a breath later, casting, fallen, hit, sore, dark, and facing left. */
+function showRig(): void {
+  const forms = SPECIES.flatMap((s) => s.forms.map((form, i) => ({ s, form, n: i + 1 })));
+  const COL = 96;
+  const { c, g } = sheet(110 + 8 * COL, forms.length * 76 + 20);
+  ["stands", "breathes", "casts", "fallen", "hit", "sore", "not met", "faces left"].forEach((said, i) => {
+    write(g, said, 110 + i * COL, 4, SAID);
+  });
+  forms.forEach(({ s, form, n }, row) => {
+    const foot = 20 + (row + 1) * 76 - 6;
+    const f = critterFrames(s.id, n);
+    write(g, form.name, 6, foot - 30, SAID);
+    const pics = [...f.idle, f.cast, f.fallen, f.flash, f.hurt, f.dark, critterFrames(s.id, n, false, true).idle[0]];
+    pics.forEach((p, i) => {
+      stand(g, p, 110 + i * COL + 40, foot, 3);
+    });
+  });
+  show(c);
+}
+
 /** Every picture in the file, by name: plain at 1, 2 and 4 times, and moonlit at 4. */
 function showRows(): void {
   const CELL_W = 300;
@@ -142,6 +165,7 @@ function showRows(): void {
 
 export function showCritters(part: string): void {
   if (part === "critters-rows") showRows();
+  else if (part === "critters-rig") showRig();
   else if (part === "critters-habitats") showHabitats();
   else if (part === "critters-starters") showStarters();
   else showAll();
