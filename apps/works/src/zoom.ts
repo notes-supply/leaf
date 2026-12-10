@@ -54,6 +54,17 @@ const FURTHEST = 1 / mapShape("region", { x: 0, y: 0 }).tiles;
  * the world (`SIZE` tiles a side) is wider than a screen of `cw` by `clear` shows, and last the rest that shows all
  * of it there. None between 16 and 8, where the yards are drawn from pictures kept at 8 (`scene.ts`).
  */
+/**
+ * Where the camera's corner rests along one axis (the yard's pixels): over the ground from `g0`, `g` long, in a view
+ * `view` long, the interface covering `before` and `after` of it at its ends. Within the ground and the light past it
+ * where the ground is larger than what the interface leaves free; else the ground in the middle of what is left free,
+ * so nothing of it is under the interface and no band of dusk is on one side only.
+ */
+export function boundCorner(at: number, g0: number, g: number, view: number, before: number, after: number): number {
+  const [lo, hi] = [g0 - before, g0 + g + after - view];
+  return hi < lo ? (lo + hi) / 2 : clamp(at, lo, hi);
+}
+
 export function mapFar(cw: number, clear: number): number[] {
   const whole = Math.min(cw, clear) / SIZE;
   const out: number[] = [];

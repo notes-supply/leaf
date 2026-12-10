@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { SIZE } from "@sequoia-leaf/world";
 
-import { countryRests, mapFar } from "./zoom.ts";
+import { boundCorner, countryRests, mapFar } from "./zoom.ts";
 
 describe("the country's one ladder", () => {
   const far = mapFar(1600, 940);
@@ -20,5 +20,37 @@ describe("the country's one ladder", () => {
     expect(far.at(-1)).toBe(940 / SIZE);
     expect(rests[0]).toBe(940 / SIZE / 16);
     for (let i = 1; i < rests.length; i++) expect(rests[i] ?? 0).toBeGreaterThan(rests[i - 1] ?? 0);
+  });
+});
+
+/**
+ * The world's rest on a screen `w` by `h` (CSS pixels at 1 a device pixel), the interface covering `top`, `bottom`
+ * and `right` of it: its box on the screen, as the camera puts it (`mapFar`, `boundCorner`), and the free area's.
+ */
+const rest = (w: number, h: number, inset: { top: number; bottom: number; right: number }) => {
+  const free = { x0: 0, y0: inset.top, x1: w - inset.right, y1: h - inset.bottom };
+  const px = mapFar(free.x1 - free.x0, free.y1 - free.y0).at(-1) ?? 0;
+  // The yard's pixels to a screen pixel, the world in them, the camera's corner, at the middle to begin with.
+  const [k, world] = [16 / px, SIZE * 16];
+  const x = boundCorner(world / 2 - (w * k) / 2, 0, world, w * k, 0, inset.right * k);
+  const y = boundCorner(world / 2 - (h * k) / 2, 0, world, h * k, inset.top * k, inset.bottom * k);
+  return { world: { x0: -x / k, y0: -y / k, x1: (world - x) / k, y1: (world - y) / k }, free };
+};
+
+describe("the world at the furthest zoom", () => {
+  test("on a tall screen, between the status line and a card at the foot: as wide as the free area, in its middle", () => {
+    const { world, free } = rest(412, 915, { top: 90, bottom: 315, right: 0 });
+    expect(world.x1 - world.x0).toBeCloseTo(free.x1 - free.x0);
+    expect((world.y0 + world.y1) / 2).toBeCloseTo((free.y0 + free.y1) / 2);
+    expect(world.y0).toBeGreaterThanOrEqual(free.y0 - 1e-6);
+    expect(world.y1).toBeLessThanOrEqual(free.y1 + 1e-6);
+  });
+
+  test("on a wide screen, beside a card on the right: as tall as the free area, in its middle, none of it under the card", () => {
+    const { world, free } = rest(1440, 900, { top: 60, bottom: 0, right: 310 });
+    expect(world.y1 - world.y0).toBeCloseTo(free.y1 - free.y0);
+    expect((world.x0 + world.x1) / 2).toBeCloseTo((free.x0 + free.x1) / 2);
+    expect((world.y0 + world.y1) / 2).toBeCloseTo((free.y0 + free.y1) / 2);
+    expect(world.x1).toBeLessThanOrEqual(free.x1 + 1e-6);
   });
 });

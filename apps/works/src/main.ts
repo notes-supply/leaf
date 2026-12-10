@@ -176,7 +176,10 @@ function barsRead(): { top: DOMRect; dock: DOMRect; bars: Record<string, string>
 }
 
 /** What hangs under the top bar and along the bottom, read, with the bars (`barsRead`): the page's properties and what the interface leaves clear (`inset`). */
-function sheetsRead(): { props: Record<string, string>; inset: { top: number; bottom: number } } {
+function sheetsRead(): {
+  props: Record<string, string>;
+  inset: { top: number; bottom: number; left: number; right: number };
+} {
   const { top, dock, bars } = barsRead();
   // Under the top bar: the order in hand, or in a visit whose yard it is.
   const track = $(S.visiting ? "visit" : "track").getBoundingClientRect();
@@ -196,6 +199,12 @@ function sheetsRead(): { props: Record<string, string>; inset: { top: number; bo
   // you in the middle of what you see.
   const narrow = shown($(S.visiting ? "visit" : "track")) && track.width > window.innerWidth * 0.6;
   const bottom = shown(handEl) ? hand.top : shown(abroad) ? abroad.getBoundingClientRect().top : window.innerHeight;
+  // On the map, its status line across the top and a card picked on it (`country/country.ts`): docked across the foot
+  // on a narrow screen, beside the map on a wide one. The world rests in what they leave free (`camera.ts`).
+  const [status, picked] = [".c-status", ".c-dock"].map((q) => {
+    const e = document.querySelector<HTMLElement>(`.c-root > ${q}`);
+    return e !== null && shown(e) ? e.getBoundingClientRect() : undefined;
+  });
   return {
     props: {
       ...bars,
@@ -208,12 +217,26 @@ function sheetsRead(): { props: Record<string, string>; inset: { top: number; bo
       "--sheet-top": `${Math.round(Math.max(top.bottom, track.bottom, study.bottom, walk.bottom))}px`,
     },
     inset: {
-      top: narrow ? Math.max(top.bottom, track.bottom, study.bottom) : top.bottom,
+      top: Math.max(
+        narrow ? Math.max(top.bottom, track.bottom, study.bottom) : top.bottom,
+        across(status) ? (status?.bottom ?? 0) : 0,
+      ),
       // A visit has nothing along the bottom.
-      bottom: S.visiting ? 0 : Math.max(0, window.innerHeight - bottom),
+      bottom: S.visiting
+        ? 0
+        : Math.max(
+            0,
+            window.innerHeight - bottom,
+            across(picked) ? window.innerHeight - (picked?.top ?? window.innerHeight) : 0,
+          ),
+      left: 0,
+      right: picked !== undefined && !across(picked) ? Math.max(0, window.innerWidth - picked.left) : 0,
     },
   };
 }
+
+/** Whether a part of the interface (its box, where it shows) spans the screen, as a sheet docked across it does. */
+const across = (r: DOMRect | undefined): boolean => r !== undefined && r.width > window.innerWidth * 0.6;
 
 /** Whether a part of the interface shows: not hidden, laid out, and not made invisible by its style or its parents'. */
 const shown = (e: HTMLElement): boolean => shows(e, (x) => getComputedStyle(x).visibility);
@@ -471,6 +494,10 @@ async function boot(): Promise<Page | null> {
   Object.assign(inputHooks, { letter: () => letter.putAway(), reading: () => letter.reading() });
   // The yard's sheet goes to a place at once, so that a card can sit beside the piece there.
   viewHooks.look = (x, y): void => look(x, y, true);
+  viewHooks.remeasure = (): void => {
+    measure();
+    resize();
+  };
   followCards(pan);
 
   function fit(): void {

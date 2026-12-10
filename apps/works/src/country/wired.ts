@@ -23,6 +23,7 @@ import { youAt } from "../figure/you.ts";
 import { neighbourDrawn } from "../neighbours.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
+import { viewHooks } from "../ui/views.ts";
 import { inWorld, place, signsAt, YARDS_FROM } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import {
@@ -477,6 +478,8 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     },
     land,
   });
+  // The world rests in what the status line and a card leave free (`camera.ts`): measured again as they come, go or grow.
+  life.observe([...root.children], "size", () => viewHooks.remeasure());
   // For a review page: where a world point is on the page, after looking at it (only while the world is open).
   Reflect.set(globalThis, "worksCountryAt", (x: number, y: number): { x: number; y: number; scale: number } => {
     lookAt(x, y, true);
