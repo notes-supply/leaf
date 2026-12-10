@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { readGrey } from "../tools/png.ts";
-import { growNext, type GrownRegion, placesNext, type RegionData } from "./grow.ts";
+import { edgesBeside, growNext, type GrownRegion, placesNext, type RegionData } from "./grow.ts";
+import { chance, coastAt, frameOf, noiseOf, wildLand } from "./make.ts";
 import { cellsOf, endOf, firstRegion, joinRegions, REGION } from "./regions.ts";
 import { along, edgeLength, groundOf, HEIGHT_STEP, reach, readWorld } from "./world.ts";
 
@@ -21,6 +22,24 @@ const grown: GrownRegion[] = [];
 for (let k = 0; k < 2; k++) grown.push(growNext(3, [first, ...grown]));
 const made: RegionData[] = [first, ...grown];
 const world = joinRegions(made.map((m) => m.file));
+
+/** The greatest step between two texels side by side, but on bare rock. */
+const steepest = (r: RegionData): number => {
+  const q = r.file.size / HEIGHT_STEP;
+  let most = 0;
+  for (let j = 0; j < q - 1; j++)
+    for (let i = 0; i < q - 1; i++) {
+      const g = groundOf(r.ground[(j * HEIGHT_STEP + 2) * r.file.size + i * HEIGHT_STEP + 2] ?? 0).ground;
+      if (g === "rock" || g === "face") continue;
+      const h = r.height[j * q + i] ?? 0;
+      most = Math.max(
+        most,
+        Math.abs(h - (r.height[j * q + i + 1] ?? h)),
+        Math.abs(h - (r.height[(j + 1) * q + i] ?? h)),
+      );
+    }
+  return most;
+};
 
 describe("the world grown past the first region", () => {
   it("is the first region, as data/ holds it, then the regions grown after it, numbered on from it", () => {
@@ -169,5 +188,65 @@ describe("the world grown past the first region", () => {
   it("names no town or site as another is named", () => {
     const names = [...world.towns.map((t) => t.name), ...world.sites.map((s) => s.name)];
     expect(new Set(names).size).toBe(names.length);
+  });
+
+  it("makes no cliff in a grown region steeper than the first region's own terraces, but on bare rock", () => {
+    // A site levelled on a slope steps down at its edge (the first region's steepest is such a step); a river cut
+    // into a plateau would step two or three times as far.
+    const first2 = steepest(first);
+    for (const m of grown) expect(steepest(m)).toBeLessThanOrEqual(first2 * 1.25);
+  });
+
+  it("runs every grown region's rivers below the land beside them, the water never above its bank", () => {
+    for (const m of grown) {
+      const q = REGION / HEIGHT_STEP;
+      const wet = (i: number, j: number): boolean => {
+        const { ground, detail } = groundOf(m.ground[(j * HEIGHT_STEP + 2) * REGION + i * HEIGHT_STEP + 2] ?? 0);
+        return (ground === "water" || ground === "shallows") && (detail & 8) !== 0;
+      };
+      for (let j = 1; j < q - 1; j++)
+        for (let i = 1; i < q - 1; i++) {
+          if (!wet(i, j)) continue;
+          const h = m.height[j * q + i] ?? 0;
+          for (const [di, dj] of [
+            [1, 0],
+            [-1, 0],
+            [0, 1],
+            [0, -1],
+          ] as const)
+            if (!wet(i + di, j + dj)) expect(h).toBeLessThanOrEqual((m.height[(j + dj) * q + i + di] ?? 0) + 1);
+        }
+    }
+  });
+
+  it("lays wild land beside a region made, its heights meeting the region's on their edge", () => {
+    const beside = grown[0]?.file.cell ?? [0, 0];
+    const cell = [beside[0], beside[1] - 1] as const;
+    const { sides } = edgesBeside(cell, made);
+    expect(sides.s).toBeDefined();
+    const wild = wildLand(3, cell, HEIGHT_STEP, sides);
+    // On the edge its heights are the made region's own, as a grown region's are.
+    for (let k = 0; k < wild.n; k++) expect(wild.height[(wild.n - 1) * wild.n + k]).toBeCloseTo(sides.s?.[k] ?? -1, 5);
+    // Wild land holds every ground a region's land does before anything is built on it, and nothing built.
+    const grounds = new Set([...wild.ground].map((b) => groundOf(b).ground));
+    for (const g of ["road", "field", "green"] as const) expect(grounds.has(g)).toBe(false);
+  });
+
+  it("runs the coast past the first region straight nowhere: no 256 tiles of it within 3 tiles of a line", () => {
+    const frame = frameOf(chance(3));
+    const noises = noiseOf(3);
+    const straight: number[] = [];
+    for (const [from, to] of [
+      [-16384, -2048],
+      [6144, 20480],
+    ] as const)
+      for (let u0 = from; u0 + 256 <= to; u0 += 64) {
+        const [a, b] = [coastAt(frame, noises, u0), coastAt(frame, noises, u0 + 256)];
+        let off = 0;
+        for (let u = u0; u <= u0 + 256; u += 4)
+          off = Math.max(off, Math.abs(coastAt(frame, noises, u) - (a + ((b - a) * (u - u0)) / 256)));
+        if (off < 3) straight.push(u0);
+      }
+    expect(straight).toEqual([]);
   });
 });

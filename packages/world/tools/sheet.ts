@@ -1,26 +1,26 @@
-// A sheet of the country grown by each count of regions, side by side at one scale, and close in where the regions made
-// after the first meet it: their ground shaded by its heights, sites lighter, ways from their centre lines, each
-// region's edge dotted. bun tools/sheet.ts <folder> <out.png> <counts...> (the folder `tools/grow.ts` grew).
+// Pictures of the country as it grows, for judging it: no region's edge is drawn, so any seam shows as the land shows
+// it. Past the regions made lies wild land (`wildLand`), and all of it fades into haze the farther it lies from a home
+// or town, as a page draws it.
+//   bun tools/sheet.ts <folder> <out> 1 4 16
+// writes <out>-country.png (the country grown by each count, side by side) and <out>-close.png (close in, a tile a
+// pixel and four pixels a tile: where the first region's edge is crossed by a road, a port, a corner of four regions,
+// the coast over an edge, and the made world's own edge, side and corner).
 import { writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 
-import { type RegionData } from "../src/grow.ts";
-import { joinRegions } from "../src/regions.ts";
+import { edgesBeside, type RegionData } from "../src/grow.ts";
+import { noiseOf, wildLand } from "../src/make.ts";
+import { cellsOf, joinRegions, REGION, type XY } from "../src/regions.ts";
 import { along, edgeLength, groundOf, HEIGHT_STEP, type World } from "../src/world.ts";
 import { readGrown } from "./grow.ts";
 
-const [folder = "grown", out = "sheet.png", ...rest] = process.argv.slice(2);
-const counts = rest.map(Number).filter((n) => n > 0);
-const all = readGrown(folder);
-const most = Math.max(...counts);
-if (all.length <= most) throw new Error(`${folder} holds ${all.length - 1} grown regions, not ${most}`);
-
+const SEED = 3;
 type RGB = readonly [number, number, number];
 const hex = (h: string): RGB => {
   const [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => Number.parseInt(h.slice(i, i + 2), 16));
   return [r, g, b];
 };
-// The page's colours for each ground, near enough (`apps/works/src/view/country.ts`).
+// The page's colours for each ground, near enough (`apps/works/src/view/country.ts`); and what lies past the world.
 const COLOUR: Readonly<Record<string, RGB>> = {
   grass: hex("#3b7340"),
   trees: hex("#1e3324"),
@@ -38,31 +38,10 @@ const COLOUR: Readonly<Record<string, RGB>> = {
   lying: hex("#6a5236"),
 };
 const PAST: RGB = [20, 13, 28];
+const clamp = (v: number): number => Math.max(0, Math.min(1, v));
+const smooth = (t: number): number => clamp(t) ** 2 * (3 - 2 * clamp(t));
+const { fbm } = noiseOf(SEED);
 
-function crc(b: Uint8Array): number {
-  let c = 0xffffffff;
-  for (const v of b) {
-    c ^= v;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  }
-  return (c ^ 0xffffffff) >>> 0;
-}
-/** A PNG chunk: its length, type, data and check. */
-function chunk(type: string, data: Uint8Array): Uint8Array {
-  const o = new Uint8Array(12 + data.length);
-  const v = new DataView(o.buffer);
-  v.setUint32(0, data.length);
-  o.set(new TextEncoder().encode(type), 4);
-  o.set(data, 8);
-  v.setUint32(8 + data.length, crc(o.subarray(4, 8 + data.length)));
-  return o;
-}
-/** A region's height at a world tile, 0 to 1, by the texel under it. */
-function heightAt(r: RegionData, x: number, y: number): number {
-  const q = r.file.size / HEIGHT_STEP;
-  const [i, j] = [Math.floor((x - r.file.at[0]) / HEIGHT_STEP), Math.floor((y - r.file.at[1]) / HEIGHT_STEP)];
-  return (r.height[Math.min(q - 1, Math.max(0, j)) * q + Math.min(q - 1, Math.max(0, i))] ?? 0) / 255;
-}
 /** A picture `w` by `h`, three bytes a pixel. */
 class Picture {
   readonly w: number;
@@ -70,11 +49,15 @@ class Picture {
   readonly rgb: Uint8Array;
   constructor(w: number, h: number) {
     [this.w, this.h] = [w, h];
-    this.rgb = new Uint8Array(w * h * 3).fill(255);
+    this.rgb = new Uint8Array(w * h * 3).fill(16);
   }
   set(x: number, y: number, c: RGB): void {
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
     this.rgb.set(c, (Math.floor(y) * this.w + Math.floor(x)) * 3);
+  }
+  get(x: number, y: number): RGB {
+    const at = (Math.floor(y) * this.w + Math.floor(x)) * 3;
+    return [this.rgb[at] ?? 0, this.rgb[at + 1] ?? 0, this.rgb[at + 2] ?? 0];
   }
   png(): Uint8Array {
     const raw = new Uint8Array((this.w * 3 + 1) * this.h);
@@ -95,8 +78,26 @@ class Picture {
     return o;
   }
 }
+function crc(b: Uint8Array): number {
+  let c = 0xffffffff;
+  for (const v of b) {
+    c ^= v;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+/** A PNG chunk: its length, type, data and check. */
+function chunk(type: string, data: Uint8Array): Uint8Array {
+  const o = new Uint8Array(12 + data.length);
+  const v = new DataView(o.buffer);
+  v.setUint32(0, data.length);
+  o.set(new TextEncoder().encode(type), 4);
+  o.set(data, 8);
+  v.setUint32(8 + data.length, crc(o.subarray(4, 8 + data.length)));
+  return o;
+}
 
-// A little font for the captions: 3 by 5, a column of bits a row.
+// A little font for the captions: 3 by 5, a row of bits at a time.
 const FONT: Readonly<Record<string, string>> = {
   "0": "111101101101111",
   "1": "010110010010111",
@@ -110,22 +111,30 @@ const FONT: Readonly<Record<string, string>> = {
   "9": "111101111001111",
   " ": "000000000000000",
   "+": "000010111010000",
+  ",": "000000000010100",
   A: "010101111101101",
+  B: "110101110101110",
+  C: "111100100100111",
   D: "110101101101110",
-  H: "101101111101101",
-  P: "110101110100100",
-  V: "101101101101010",
   E: "111100110100111",
   F: "111100110100100",
   G: "111100101101111",
+  H: "101101111101101",
   I: "111010010010111",
+  K: "101101110101101",
+  L: "100100100100111",
+  M: "101111111101101",
   N: "101111111111101",
   O: "111101101101111",
+  P: "110101110100100",
   R: "110101110101101",
   S: "111100111001111",
   T: "111010010010010",
-  X: "101101010101101",
+  U: "101101101101111",
+  V: "101101101101010",
   W: "101101111111101",
+  X: "101101010101101",
+  Y: "101101010010010",
 };
 function write(p: Picture, text: string, x0: number, y0: number, size: number): void {
   text
@@ -142,10 +151,108 @@ function write(p: Picture, text: string, x0: number, y0: number, size: number): 
     });
 }
 
-/** Draws the world of `regions` over world tiles [x0, x0 + w·scale) × [y0, y0 + h·scale) into `p` at (px, py). */
+/** The land of a world of regions, and the wild land past it: what lies at any world tile. */
+class Land {
+  readonly world: World;
+  readonly regions: readonly RegionData[];
+  /** Wild squares by their place, made as they are first looked at, each a cell every `step` tiles. */
+  readonly wild = new Map<string, ReturnType<typeof wildLand>>();
+  readonly step: number;
+  /** Tiles to the nearest home or town (a cell every `HAZE_CELL` tiles over the extent asked for). */
+  readonly near: Float32Array;
+  readonly box: { x: number; y: number; w: number; h: number };
+  constructor(regions: readonly RegionData[], step: number, box: { x: number; y: number; w: number; h: number }) {
+    this.regions = regions;
+    this.world = joinRegions(regions.map((r) => r.file));
+    this.step = step;
+    this.box = box;
+    this.near = this.settled();
+  }
+  holder(x: number, y: number): RegionData | undefined {
+    return this.regions.find(
+      (r) => x >= r.file.at[0] && y >= r.file.at[1] && x < r.file.at[0] + r.file.size && y < r.file.at[1] + r.file.size,
+    );
+  }
+  wildAt(x: number, y: number): { ground: number; height: number } {
+    const cell: XY = [Math.floor(x / REGION), Math.floor(y / REGION)];
+    const key = cell.join(",");
+    let w = this.wild.get(key);
+    if (w === undefined) {
+      w = wildLand(SEED, cell, this.step, edgesBeside(cell, this.regions).sides);
+      this.wild.set(key, w);
+    }
+    const [i, j] = [Math.floor((x - cell[0] * REGION) / this.step), Math.floor((y - cell[1] * REGION) / this.step)];
+    return { ground: w.ground[j * w.n + i] ?? 0, height: w.height[j * w.n + i] ?? 0 };
+  }
+  /** The ground byte, height (0 to 1) and site (0 for none, else a number for its region's site) at a tile. */
+  at(x: number, y: number): { ground: number; height: number; site: number } {
+    const r = this.holder(x, y);
+    if (r === undefined) return { ...this.wildAt(x, y), site: 0 };
+    const [lx, ly] = [x - r.file.at[0], y - r.file.at[1]];
+    const q = r.file.size / HEIGHT_STEP;
+    const s = r.sites[ly * r.file.size + lx] ?? 0;
+    // A height between its four nearest texels, as the land maker samples it.
+    const [fx, fy] = [Math.max(0, Math.min(q - 1.001, (lx - 2) / 4)), Math.max(0, Math.min(q - 1.001, (ly - 2) / 4))];
+    const [i, j] = [Math.floor(fx), Math.floor(fy)];
+    const t = (a: number, b: number): number => (r.height[b * q + a] ?? 0) / 255;
+    const [u, v] = [fx - i, fy - j];
+    const height =
+      t(i, j) * (1 - u) * (1 - v) + t(i + 1, j) * u * (1 - v) + t(i, j + 1) * (1 - u) * v + t(i + 1, j + 1) * u * v;
+    return { ground: r.ground[ly * r.file.size + lx] ?? 0, height, site: s === 0 ? 0 : s + r.file.region * 256 };
+  }
+  /** Tiles to the nearest home or town, on a coarse grid, by two passes of a chamfer. */
+  settled(): Float32Array {
+    const { x, y, w, h } = this.box;
+    const [cw, ch] = [Math.ceil(w / HAZE_CELL), Math.ceil(h / HAZE_CELL)];
+    const d = new Float32Array(cw * ch).fill(1e9);
+    const mark = (rx: number, ry: number, rw: number, rh: number): void => {
+      for (let j = Math.floor((ry - y) / HAZE_CELL); j <= (ry + rh - y) / HAZE_CELL; j++)
+        for (let i = Math.floor((rx - x) / HAZE_CELL); i <= (rx + rw - x) / HAZE_CELL; i++)
+          if (i >= 0 && j >= 0 && i < cw && j < ch) d[j * cw + i] = 0;
+    };
+    for (const s of this.world.sites) mark(s.yard.x, s.yard.y, s.yard.w, s.yard.h);
+    for (const t of this.world.towns) mark(t.square.x, t.square.y, t.square.w, t.square.h);
+    const step = (i: number, j: number, di: number, dj: number): void => {
+      const [ni, nj] = [i + di, j + dj];
+      if (ni < 0 || nj < 0 || ni >= cw || nj >= ch) return;
+      const via = (d[nj * cw + ni] ?? 1e9) + HAZE_CELL * Math.hypot(di, dj);
+      if (via < (d[j * cw + i] ?? 1e9)) d[j * cw + i] = via;
+    };
+    for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) for (const [di, dj] of FORE) step(i, j, di, dj);
+    for (let j = ch - 1; j >= 0; j--) for (let i = cw - 1; i >= 0; i--) for (const [di, dj] of AFT) step(i, j, di, dj);
+    return d;
+  }
+  /** How hazed a tile is, 0 to 1: none near the homes, all of it a long way past the last. */
+  haze(x: number, y: number): number {
+    const [cw, ch] = [Math.ceil(this.box.w / HAZE_CELL), Math.ceil(this.box.h / HAZE_CELL)];
+    const [fi, fj] = [(x - this.box.x) / HAZE_CELL - 0.5, (y - this.box.y) / HAZE_CELL - 0.5];
+    const [i, j] = [Math.max(0, Math.min(cw - 2, Math.floor(fi))), Math.max(0, Math.min(ch - 2, Math.floor(fj)))];
+    const [u, v] = [clamp(fi - i), clamp(fj - j)];
+    const at = (a: number, b: number): number => this.near[b * cw + a] ?? 1e9;
+    const d =
+      at(i, j) * (1 - u) * (1 - v) + at(i + 1, j) * u * (1 - v) + at(i, j + 1) * (1 - u) * v + at(i + 1, j + 1) * u * v;
+    // The haze's edge wanders, so it follows no line.
+    return smooth((d - 500 - 500 * (fbm(x, y, 1100, 97, 3) - 0.5)) / 1200);
+  }
+}
+const HAZE_CELL = 32;
+const FORE = [
+  [-1, 0],
+  [0, -1],
+  [-1, -1],
+  [1, -1],
+] as const;
+const AFT = [
+  [1, 0],
+  [0, 1],
+  [1, 1],
+  [-1, 1],
+] as const;
+
+/** Draws `land` over world tiles from (x0, y0), `scale` tiles a pixel (under 1: pixels a tile), into `p` at (px, py). */
 function draw(
   p: Picture,
-  regions: readonly RegionData[],
+  land: Land,
   x0: number,
   y0: number,
   scale: number,
@@ -154,115 +261,126 @@ function draw(
   w: number,
   h: number,
 ): void {
-  const world: World = joinRegions(regions.map((r) => r.file));
-  const holder = (x: number, y: number): RegionData | undefined =>
-    regions.find(
-      (r) => x >= r.file.at[0] && y >= r.file.at[1] && x < r.file.at[0] + r.file.size && y < r.file.at[1] + r.file.size,
-    );
-  const siteAt = (x: number, y: number): number => {
-    const r = holder(x, y);
-    if (r === undefined) return 0;
-    const s = r.sites[(y - r.file.at[1]) * r.file.size + x - r.file.at[0]] ?? 0;
-    return s === 0 ? 0 : s + r.file.region * 256;
-  };
+  const dh = Math.max(8, scale * 2);
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
       const [x, y] = [Math.floor(x0 + (i + 0.5) * scale), Math.floor(y0 + (j + 0.5) * scale)];
-      const r = holder(x, y);
-      if (r === undefined) {
-        p.set(px + i, py + j, PAST);
-        continue;
-      }
-      const t = (y - r.file.at[1]) * r.file.size + x - r.file.at[0];
-      const { ground } = groundOf(r.ground[t] ?? 0);
-      const base = COLOUR[ground] ?? COLOUR.grass ?? PAST;
-      // Light from the north-west, by the fall of the land over a few texels.
+      const here = land.at(x, y);
+      const { ground } = groundOf(here.ground);
+      const base = COLOUR[ground] ?? PAST;
       const lit =
         ground === "water" || ground === "shallows"
           ? 1
-          : 1 + 6 * (heightAt(r, x - 8, y - 8) - heightAt(r, x + 8, y + 8));
-      const s = siteAt(x, y);
-      const edge = s > 0 && (siteAt(x + Math.ceil(scale), y) !== s || siteAt(x, y + Math.ceil(scale)) !== s);
-      const tint = (v: number): number => Math.max(0, Math.min(255, v * lit + (s > 0 ? 28 : 0)));
-      const c: RGB = [tint(base[0]), tint(base[1]), tint(base[2])];
-      p.set(px + i, py + j, edge ? [226, 214, 176] : c);
+          : 1 + 5 * (land.at(x - dh, y - dh).height - land.at(x + dh, y + dh).height) * (8 / dh);
+      const edge =
+        here.site > 0 &&
+        (land.at(x + Math.ceil(scale), y).site !== here.site || land.at(x, y + Math.ceil(scale)).site !== here.site);
+      const tint = (v: number): number => Math.max(0, Math.min(255, v * lit + (here.site > 0 ? 28 : 0)));
+      const c: RGB = edge ? [226, 214, 176] : [tint(base[0]), tint(base[1]), tint(base[2])];
+      p.set(px + i, py + j, c);
     }
-  // The ways, from their centre lines; and each region's edge, dotted.
-  for (const e of world.edges) {
+  // The ways, from their centre lines.
+  for (const e of land.world.edges) {
     if (e.kind === "square") continue;
     const len = edgeLength(e);
-    for (let s = 0; s <= len; s += scale / 3) {
+    for (let s = 0; s <= len; s += Math.min(1, scale) / 3) {
       const q = along(e, s);
       const [i, j] = [(q.x - x0) / scale, (q.y - y0) / scale];
       if (i < 0 || j < 0 || i >= w || j >= h) continue;
       const c: RGB = e.kind === "road" ? [222, 196, 150] : [196, 170, 128];
-      p.set(px + i, py + j, c);
-      if (e.kind === "road" && scale < 4)
-        for (const [dx, dy] of [
-          [1, 0],
-          [0, 1],
-          [-1, 0],
-          [0, -1],
-        ] as const)
-          p.set(px + i + dx, py + j + dy, c);
+      const r = Math.max(0, (e.kind === "road" ? 2 : e.kind === "lane" ? 1 : 0.75) / scale - 0.5);
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx++)
+          if (i + dx >= 0 && i + dx < w && j + dy >= 0 && j + dy < h) p.set(px + i + dx, py + j + dy, c);
     }
   }
-  for (const r of regions) {
-    const [ax, ay, n] = [r.file.at[0], r.file.at[1], r.file.size];
-    for (let k = 0; k < n; k += scale * 3) {
-      for (const [x, y] of [
-        [ax + k, ay],
-        [ax + k, ay + n],
-        [ax, ay + k],
-        [ax + n, ay + k],
-      ] as const) {
-        const [i, j] = [(x - x0) / scale, (y - y0) / scale];
-        if (i >= 0 && j >= 0 && i < w && j < h) p.set(px + i, py + j, [240, 232, 210]);
-      }
+  // The haze over all of it.
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      const hz = land.haze(x0 + (i + 0.5) * scale, y0 + (j + 0.5) * scale);
+      if (hz <= 0) continue;
+      const c = p.get(px + i, py + j);
+      const mix = (k: 0 | 1 | 2): number => c[k] + (PAST[k] - c[k]) * hz;
+      p.set(px + i, py + j, [mix(0), mix(1), mix(2)]);
     }
-  }
-  for (const t of world.towns) {
-    const [i, j] = [(t.square.x + t.square.w / 2 - x0) / scale, (t.square.y + t.square.h / 2 - y0) / scale];
-    if (i < 2 || j < 2 || i >= w - 2 || j >= h - 2) continue;
-    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) p.set(px + i + dx, py + j + dy, [250, 246, 236]);
-  }
 }
 
-// The panels share the extent of the most regions drawn, at a scale that fits each about 1,200 pixels wide.
-const shown = all.slice(0, most + 1);
-const xs = shown.flatMap((r) => [r.file.at[0], r.file.at[0] + r.file.size]);
-const ys = shown.flatMap((r) => [r.file.at[1], r.file.at[1] + r.file.size]);
-const [ex0, ex1, ey0, ey1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-const scale = Math.ceil((ex1 - ex0) / 1200);
-const [pw, ph] = [Math.ceil((ex1 - ex0) / scale), Math.ceil((ey1 - ey0) / scale)];
-const GAP = 24;
-const CAPTION = 40;
-// Close in, two tiles a pixel: where the first grown region's road comes over the first region's land to it, and where
-// a grown region's road begins at the port of one grown before it.
-const link = all[1]?.file.edges.at(-1);
-const linkEnd = link === undefined ? null : along(link, edgeLength(link));
-const port = shown
-  .flatMap((r) => r.file.ports)
-  .find((q) => shown.some((r) => r.file.edges.some((e) => e.a === q.node && r.file.from.nodes > q.node)));
-const close = [
-  ...(linkEnd === null ? [] : [{ caption: "road over the first x2", x: linkEnd.x, y: linkEnd.y }]),
-  ...(port === undefined ? [] : [{ caption: "port x2", x: port.x, y: port.y }]),
-];
-const [zw, zh, zs] = [900, 600, 2];
-const sheet = new Picture(
-  Math.max(GAP + counts.length * (pw + GAP), GAP + close.length * (zw + GAP)),
-  GAP + CAPTION + ph + GAP + (close.length === 0 ? 0 : CAPTION + zh + GAP),
-);
-sheet.rgb.fill(16);
-counts.forEach((n, k) => {
-  const x = GAP + k * (pw + GAP);
-  write(sheet, `${n} + first`, x, GAP, 5);
-  draw(sheet, all.slice(0, n + 1), ex0, ey0, scale, x, GAP + CAPTION, pw, ph);
-});
-close.forEach((c, k) => {
-  const [x, y] = [GAP + k * (zw + GAP), GAP + CAPTION + ph + GAP];
-  write(sheet, c.caption, x, y, 5);
-  draw(sheet, shown, c.x - (zw * zs) / 2, c.y - (zh * zs) / 2, zs, x, y + CAPTION, zw, zh);
-});
-writeFileSync(out, sheet.png());
-console.log(`${out}: ${sheet.w} by ${sheet.h}, ${scale} tiles a pixel`);
+if (import.meta.main) {
+  const [folder = "grown", out = "sheet", ...rest] = process.argv.slice(2);
+  const counts = rest.map(Number).filter((n) => n > 0);
+  const all = readGrown(folder);
+  const most = Math.max(...counts);
+  if (all.length <= most) throw new Error(`${folder} holds ${all.length - 1} grown regions, not ${most}`);
+  const shown = all.slice(0, most + 1);
+  // The extent of the most regions drawn and a square of wild land round it, at a scale that fits each panel in 1,200.
+  const cells = shown.flatMap((r) => cellsOf(r.file));
+  const [cx0, cx1] = [Math.min(...cells.map((c) => c[0])) - 1, Math.max(...cells.map((c) => c[0])) + 2];
+  const [cy0, cy1] = [Math.min(...cells.map((c) => c[1])) - 1, Math.max(...cells.map((c) => c[1])) + 2];
+  const box = { x: cx0 * REGION, y: cy0 * REGION, w: (cx1 - cx0) * REGION, h: (cy1 - cy0) * REGION };
+  const scale = Math.ceil(box.w / 1200);
+  const [pw, ph] = [Math.ceil(box.w / scale), Math.ceil(box.h / scale)];
+  const [GAP, CAPTION] = [24, 40];
+  // Below them, the whole coast of the most regions drawn, six tiles a pixel: from a region inland of the first's shore
+  // to the sea past it.
+  const [cs, cy] = [6, REGION + REGION / 2];
+  const [cw, chh] = [Math.ceil(box.w / cs), Math.ceil((REGION * 1.25) / cs)];
+  const country = new Picture(
+    Math.max(GAP + counts.length * (pw + GAP), GAP + cw + GAP),
+    GAP + CAPTION + ph + GAP + CAPTION + chh + GAP,
+  );
+  counts.forEach((n, k) => {
+    const x = GAP + k * (pw + GAP);
+    write(country, `${n} + first`, x, GAP, 5);
+    draw(country, new Land(all.slice(0, n + 1), 8, box), box.x, box.y, scale, x, GAP + CAPTION, pw, ph);
+  });
+  const coastAt = GAP + CAPTION + ph + GAP;
+  write(country, `the coast, ${most} + first`, GAP, coastAt, 5);
+  draw(country, new Land(shown, 4, box), box.x, cy, cs, GAP, coastAt + CAPTION, cw, chh);
+  writeFileSync(`${out}-country.png`, country.png());
+
+  // Close in, at the same places in each: a tile a pixel, and four pixels a tile.
+  const land = new Land(shown, 1, box);
+  const link = all[1]?.file.edges.find((e) => e.a < (all[1]?.file.from.nodes ?? 0));
+  const into = link === undefined ? null : along(link, edgeLength(link));
+  const port = shown
+    .flatMap((r) => r.file.ports)
+    .find((q) => shown.some((r) => r.file.edges.some((e) => e.a === q.node && r.file.from.nodes > q.node)));
+  // The coast where it crosses the first region's west edge: its first sea tile down that edge.
+  const first = all[0];
+  const size = first?.file.size ?? 0;
+  let shore = 0;
+  while (shore < size && groundOf(first?.ground[shore * size] ?? 0).ground !== "water") shore++;
+  // The made world's own edge: the middle of the north side of its northernmost square, and its north-west corner.
+  const north = Math.min(...cells.map((c) => c[1]));
+  const top = cells.filter((c) => c[1] === north).toSorted((a, b) => a[0] - b[0]);
+  const [nw, ne] = [top[0] ?? [0, 0], top.at(-1) ?? [0, 0]];
+  const places = [
+    ...(into === null ? [] : [{ caption: "road over the first", x: into.x, y: into.y }]),
+    ...(port === undefined ? [] : [{ caption: "port", x: port.x, y: port.y }]),
+    { caption: "corner of four", x: 0, y: 0 },
+    ...shown
+      .flatMap((r) => r.file.outflows)
+      .filter((f) =>
+        shown.some((r) => r.file.at[1] === f.y || r.file.at[0] === f.x || r.file.at[1] + r.file.size === f.y),
+      )
+      .slice(0, 1)
+      .map((f) => ({ caption: "river over an edge", x: f.x, y: f.y })),
+    { caption: "coast over an edge", x: 0, y: shore },
+    { caption: "world edge", x: ((nw[0] + ne[0] + 1) * REGION) / 2, y: north * REGION },
+    { caption: "world corner", x: nw[0] * REGION, y: north * REGION },
+  ];
+  const [zw, zh] = [640, 400];
+  const close = new Picture(GAP + 2 * (zw + GAP), GAP + places.length * (CAPTION + zh + GAP));
+  places.forEach((c, k) => {
+    const y = GAP + k * (CAPTION + zh + GAP);
+    [1, 0.25].forEach((s, m) => {
+      const x = GAP + m * (zw + GAP);
+      write(close, `${c.caption} ${s === 1 ? "1x" : "4x"}`, x, y, 4);
+      draw(close, land, c.x - (zw * s) / 2, c.y - (zh * s) / 2, s, x, y + CAPTION, zw, zh);
+    });
+  });
+  writeFileSync(`${out}-close.png`, close.png());
+  console.log(
+    `${out}-country.png ${country.w} by ${country.h}, ${scale} tiles a pixel; ${out}-close.png ${close.w} by ${close.h}`,
+  );
+}
