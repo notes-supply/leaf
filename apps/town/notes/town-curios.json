@@ -1,18 +1,18 @@
 {
   "id": "town-curios",
-  "at": "2099-01-01T00:00Z",
-  "title": "Cinfy's Curios: things to buy with Leaf",
+  "at": "2026-12-10T21:36Z",
+  "title": "cinfy sells curios now",
   "lines": [
-    "The Market has a new Curios tab. Buy name plates, speech bubbles, trails and gadgets with Leaf, and everyone in town sees them on you."
+    "the Market has a new Curios tab. buy name plates, speech bubbles, trails and gadgets with Leaf, and everyone in town sees them on you."
   ],
   "more": [
     {
-      "head": "How it works",
+      "head": "how it works",
       "points": [
-        "Open the Market and pick the Curios tab. Press the price twice to buy.",
-        "Plates, bubbles and trails get a Wear button. Wear one of each at once.",
-        "Gadgets go in your Bag, the new button on the dock. Use them there.",
-        "Ask the Knowing Cone a question and the whole room watches it rattle and answer. It is right about half the time, which is better than most of us."
+        "open the Market and pick the Curios tab. press the price twice to buy.",
+        "plates, bubbles and trails get a Wear button. wear one of each at once.",
+        "gadgets go in your Bag, the new button on the dock. use them there.",
+        "ask the Knowing Cone a question and the whole room watches it rattle and answer. it is right about half the time, which is better than most of us."
       ]
     }
   ]

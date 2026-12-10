@@ -1,0 +1,18 @@
+{
+  "id": "leaf-moved-house",
+  "at": "2026-12-10T21:38Z",
+  "title": "leaf moved house",
+  "lines": [
+    "leaf runs on a new server as of tonight. the move cost about two minutes of downtime, and your stuff came along.",
+    "the Privacy and Terms pages changed with it, since Notes Supply AB hosts leaf now. they're at the bottom of Settings."
+  ],
+  "more": [
+    {
+      "head": "what's different",
+      "points": [
+        "updates now reach you about a minute after they're finished, with a blip of a few seconds.",
+        "chat lines are checked by a model before anyone sees them, and kept 30 days for staff. the Privacy page has the details."
+      ]
+    }
+  ]
+}
