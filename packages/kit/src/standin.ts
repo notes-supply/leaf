@@ -480,9 +480,11 @@ export function blankCanvas(): { created: number; gpu: number } {
       get: (_, name) =>
         name === "getImageData"
           ? (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) })
-          : name === "createRadialGradient"
-            ? () => ({ addColorStop: () => undefined })
-            : () => undefined,
+          : name === "createImageData"
+            ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) })
+            : name === "createRadialGradient"
+              ? () => ({ addColorStop: () => undefined })
+              : () => undefined,
       set: () => true,
     },
   );
