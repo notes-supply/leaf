@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { SIZE } from "@sequoia-leaf/world";
 
-import { boundCorner, countryRests, mapFar } from "./zoom.ts";
+import { boundCorner, countryRests, keptStep, mapFar, natural, ZOOM } from "./zoom.ts";
 
 describe("the country's one ladder", () => {
   const far = mapFar(1600, 940);
@@ -52,5 +52,22 @@ describe("the world at the furthest zoom", () => {
     expect((world.x0 + world.x1) / 2).toBeCloseTo((free.x0 + free.x1) / 2);
     expect((world.y0 + world.y1) / 2).toBeCloseTo((free.y0 + free.y1) / 2);
     expect(world.x1).toBeLessThanOrEqual(free.x1 + 1e-6);
+  });
+});
+
+describe("a card opening or closing beside the map", () => {
+  test("a view of the whole world stays on the whole world, and a nearer view keeps its rest", () => {
+    // 800 by 1000, a 300-pixel card beside the map: the free area narrows and the ladder gains rungs further out.
+    const base = natural(800, 1000);
+    const ladder = (free: number): number[] => countryRests(mapFar(free, 940), base + ZOOM.in);
+    const [shut, open] = [ladder(800), ladder(492)];
+    const [atShut, atOpen] = [shut.indexOf(base), open.indexOf(base)];
+    expect(atOpen).toBeGreaterThan(atShut);
+    expect(open[atOpen + keptStep(open, atOpen, shut[0] ?? 0)]).toBe(open[0]);
+    expect(shut[atShut + keptStep(shut, atShut, open[0] ?? 0)]).toBe(shut[0]);
+    // A rest past the whole world once the card closes goes to the whole world.
+    expect(shut[atShut + keptStep(shut, atShut, open[1] ?? 0)]).toBe(shut[0]);
+    const near = shut[atShut - 1] ?? 0;
+    expect(open[atOpen + keptStep(open, atOpen, near)]).toBe(near);
   });
 });

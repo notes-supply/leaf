@@ -21,6 +21,7 @@ import {
   boundCorner,
   countryRests,
   farSteps,
+  keptStep,
   mapFar,
   markSize,
   natural,
@@ -192,6 +193,8 @@ export const cameraHooks: { remeasure: () => void } = { remeasure: () => {} };
 export function rest(): void {
   if (!canvas || !ground) return;
   const { rests, at } = screen();
+  // The ladder's far end moves with the free area: the view keeps the rest it stood on (`keptStep`).
+  if (framing.map) steps = keptStep(rests, at, S.view.z);
   if (!framing.map || rests[clamp(at + steps, 0, rests.length - 1)] !== S.view.z) resize();
   else bound();
 }

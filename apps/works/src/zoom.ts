@@ -65,6 +65,13 @@ export function boundCorner(at: number, g0: number, g: number, view: number, bef
   return hi < lo ? (lo + hi) / 2 : clamp(at, lo, hi);
 }
 
+/**
+ * Where on a new ladder of `rests` a view standing at `z` stands, when what the interface covers changes and the
+ * ladder's far end with it: on the same rest where the ladder still has it, else on the whole world (it stood on the
+ * whole world, or on a rest the whole world is now past). As steps from `at`, the size that suits the screen.
+ */
+export const keptStep = (rests: readonly number[], at: number, z: number): number => Math.max(0, rests.indexOf(z)) - at;
+
 export function mapFar(cw: number, clear: number): number[] {
   const whole = Math.min(cw, clear) / SIZE;
   const out: number[] = [];

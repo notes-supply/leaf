@@ -223,14 +223,12 @@ function sheetsRead(): {
         narrow ? Math.max(top.bottom, track.bottom, study.bottom) : top.bottom,
         across(status) ? (status?.bottom ?? 0) : 0,
       ),
-      // A visit has nothing along the bottom.
-      bottom: S.visiting
-        ? 0
-        : Math.max(
-            0,
-            window.innerHeight - bottom,
-            across(picked) ? window.innerHeight - (picked?.top ?? window.innerHeight) : 0,
-          ),
+      // A visit has nothing along the bottom but the map's card, docked across it on a narrow screen.
+      bottom: Math.max(
+        0,
+        S.visiting ? 0 : window.innerHeight - bottom,
+        across(picked) ? window.innerHeight - (picked?.top ?? window.innerHeight) : 0,
+      ),
       left: 0,
       right: picked !== undefined && !across(picked) ? Math.max(0, window.innerWidth - picked.left) : 0,
     },
