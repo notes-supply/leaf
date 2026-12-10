@@ -39,7 +39,7 @@ import { type Actor, after, changed, G, hooks, SEATS, show } from "./game.ts";
 import { type GameId, isGame, type Toward, worksWaiting } from "./games.ts";
 import { gpuCanvas } from "./gpu.ts";
 import { GROUND, NEAR, paintBackdrop, paintGroundSliced, paintNear, SKYLINE } from "./ground.ts";
-import { closeGuide, flushWhenPlaying, initGuide, maybeStartGuide } from "./guide.ts";
+import { guideArrives, guideAway, guideBack, guideLean, initGuide, stepGuide, tapGuide } from "./guide.ts";
 import { guild } from "./guild.ts";
 import { closeCard, closePanel, refreshFace, setFace, setHammer, showCard } from "./hud.ts";
 import { ask, mine, town as kept } from "./leaf.ts";
@@ -125,7 +125,7 @@ function finishArrival(view: ReturnType<typeof kept>, showLetter: boolean, playe
     });
   });
   changed();
-  after(showLetter ? 0.45 : 0, () => void maybeStartGuide(view, player.id));
+  after(showLetter ? 0.45 : 0, () => void guideArrives(view.arrival.first, player.id));
 }
 
 function openProfile(): void {
@@ -258,7 +258,7 @@ export async function makeTown(
     show.dest = null;
     closePanel();
     closeCard();
-    closeGuide(true);
+    guideAway();
     if (id === "table") lightTable(true);
     else {
       player.dir = 3;
@@ -268,7 +268,6 @@ export async function makeTown(
 
   function goIn(id: GameId, toward?: Toward): void {
     if (!G.home || door?.phase === "in") return;
-    closeGuide(true);
     if (id === "table") {
       if (player.seat?.at === "table") {
         through(id);
@@ -301,6 +300,7 @@ export async function makeTown(
   }
 
   function meet(who: Actor): void {
+    if (tapGuide(who)) return;
     if (who.dozing !== null) {
       showCard(who);
       return;
@@ -393,14 +393,14 @@ export async function makeTown(
 
     focus() {
       if (door?.phase === "in") return doorwayOf(door.game);
-      if (show.guide) return show.guide.at;
       const found = show.found;
       if (found?.glide === true) {
         const there = found.a.seat ?? found.a;
         return { x: there.x, y: there.y - 12 };
       }
       const at = player.seat ?? player;
-      return { x: at.x, y: at.y - 12 };
+      const lean = guideLean();
+      return { x: at.x + (lean?.x ?? 0), y: at.y - 12 + (lean?.y ?? 0) };
     },
 
     step(dt, steer) {
@@ -413,6 +413,7 @@ export async function makeTown(
       const walkers = bufs.walkers();
       stepVisitors(dt, bufs.awake());
       stepFolk(dt, walkers);
+      stepGuide(dt);
       standApart(dt);
       stepTown(dt, walkers);
       stepEvents();
@@ -472,10 +473,10 @@ export async function makeTown(
       return to === "camp" ? [...wayTo(player, TRAIL.way), { ...TRAIL.out }] : [];
     },
     nightFrom: 46,
-    putAway: () => void closeGuide(true),
+    putAway: guideAway,
     putOn(_to, from) {
       if (from === "camp") cameFromCamp();
-      flushWhenPlaying();
+      guideBack();
     },
 
     arrive() {

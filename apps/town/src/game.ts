@@ -142,7 +142,8 @@ export const show: {
   pointed: Actor | null;
   card: Actor | null;
   found: { a: Actor; until: number; glide: boolean | null } | null;
-  guide: { readonly at: Pt; readonly ring: Pt; readonly box: Rect; readonly place: PlaceId } | null;
+  /** The place the guide is walking a newcomer to: bracketed in the town, lit on the dock. */
+  guide: { readonly box: Rect; readonly place: PlaceId } | null;
 } = {
   prompt: null,
   promptT: 0,
@@ -169,7 +170,6 @@ export const hooks: {
   tell: (name: string) => void;
   say: (c: number, text: string) => boolean;
   deeds: () => Deeds;
-  closeGuide: () => void;
 } = {
   visit: () => undefined,
   feed: () => undefined,
@@ -178,7 +178,6 @@ export const hooks: {
   tell: () => undefined,
   say: () => false,
   deeds: () => ({ moments: [], day: { from: 0, party: 0, war: 0 } }),
-  closeGuide: () => undefined,
 };
 
 export function today(kind: Moment["kind"], ms = 0): ReturnType<typeof stagedBy> {

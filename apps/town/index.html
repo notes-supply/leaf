@@ -569,32 +569,49 @@
         align-items: flex-start;
       }
 
-      /* New-player town guide: sits cleanly above the dock so the highlighted place stays in view. */
+      /* The guide's replies: what the player can say back to Sootpaw, just above the dock. Its words are in its bubble. */
       #guide {
         position: fixed;
         z-index: 10;
         left: 50%;
         translate: -50% 0;
         bottom: calc(var(--dock) + var(--u) * 4);
-        width: min(calc(var(--u) * 195), calc(100vw - var(--edge) * 2));
+        width: min(calc(var(--u) * 170), calc(100vw - var(--edge) * 2));
         box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        gap: calc(var(--u) * 3);
+      }
+      #guide.asking {
+        width: min(calc(var(--u) * 200), calc(100vw - var(--edge) * 2));
+      }
+      #guide[hidden],
+      body.panel-open #guide {
+        display: none;
       }
       #guide .guide-head {
         align-items: center;
         gap: calc(var(--u) * 3);
       }
-      #guide .guide-title {
+      #guide .guide-asks,
+      #guide .guide-foot {
         display: flex;
-        align-items: baseline;
-        gap: calc(var(--u) * 3);
         flex-wrap: wrap;
-        min-width: 0;
-      }
-      #guide .guide-body {
-        margin: calc(var(--u) * 3) 0;
+        gap: calc(var(--u) * 2);
       }
       #guide .guide-foot {
-        gap: calc(var(--u) * 2);
+        justify-content: flex-end;
+      }
+      #guide .guide-ask-title {
+        flex-basis: 100%;
+      }
+      #guide .guide-said {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
       }
       .guide-replay {
         flex-wrap: wrap;

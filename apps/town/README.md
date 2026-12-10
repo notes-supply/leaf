@@ -35,6 +35,7 @@ restart `bun run dev` after editing one.
 - `actors.ts`, `pets.ts`, `folkart.ts` walking, speaking, the town's own and pets
 - `visitors.ts`, `players.ts`, `motion.ts`, `crowd.ts`, `apart.ts`, `where.ts`, `spots.ts` real members, live
 - `aboutui.ts`, `about.ts` who is about · `members.ts` a banner's member in a camp
+- `tour.ts`, `guide.ts` Sootpaw walks a newcomer round: the tour's stops, words and rules; the walk and the replies
 
 **Leaf and the guild**
 

@@ -1,0 +1,40 @@
+[
+  ["size", 1280, 760],
+  ["wait", 3000],
+  ["eval", "fetch('/sign-in?return_to=' + encodeURIComponent(location.href)).then(() => 'signed in')"],
+  [
+    "eval",
+    "fetch('/test/play/town', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({'stage': [{'fresh': true}]}) }).then(() => (setTimeout(() => location.reload(), 30), 0)).then(() => 'staged')"
+  ],
+  ["wait", 4000],
+  ["click", "#arrival .k-btn"],
+  ["wait", 600],
+  ["eval", "(window.town.skip(4), JSON.stringify(window.town.who().find((w) => w.name === 'Sootpaw')))"],
+  ["wait", 400],
+  ["shot", "g01-greeting"],
+  ["click", "[data-guide='yes']"],
+  ["eval", "(window.town.skip(0.4), window.town.walk(198, 170), window.town.skip(3), 'to the board')"],
+  ["wait", 400],
+  ["shot", "g02-board"],
+  ["eval", "(window.town.skip(5), 'second line')"],
+  ["wait", 300],
+  ["shot", "g03-board-second-line"],
+  ["click", "[data-guide='next']"],
+  ["eval", "(window.town.skip(0.4), window.town.walk(108, 259), window.town.skip(5), 'to the market')"],
+  ["wait", 400],
+  ["shot", "g04-market"],
+  ["click", "[data-guide='next']"],
+  ["eval", "(window.town.skip(0.8), window.town.walk(196, 262), 'wandering off')"],
+  ["wait", 3000],
+  ["shot", "g05-wandered-off-guide-waits"],
+  ["click", "[data-guide='enough']"],
+  ["eval", "(window.town.skip(4), 'enough')"],
+  ["wait", 300],
+  ["shot", "g06-enough"],
+  [
+    "eval",
+    "(() => { window.town.skip(4); const s = window.town.guide(); window.town.walk(s.x + 20, s.y + 4); window.town.skip(5); const g = window.town.guide(); window.town.tap(g.x, g.y - g.lift - 5); window.town.skip(1.5); return g.phase.at; })()"
+  ],
+  ["wait", 400],
+  ["shot", "g07-ask-me"]
+]

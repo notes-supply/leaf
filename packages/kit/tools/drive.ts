@@ -18,6 +18,7 @@ type Step =
   | ["key", string, string?]
   | ["hold", string, number, string?]
   | ["shot", string]
+  | ["record", string, number]
   | ["audit", string?]
   | ["media", string, string]
   | ["eval", string];
@@ -37,7 +38,7 @@ function isStep(v: unknown): v is Step {
   const [kind, a, b, c, d] = v as unknown[];
   if (kind === "wheel") return [a, b, c].every((n) => typeof n === "number");
   if (kind === "pinch") return [a, b, c, d].every((n) => typeof n === "number");
-  if (kind === "look") return typeof a === "string" && typeof b === "number";
+  if (kind === "look" || kind === "record") return typeof a === "string" && typeof b === "number";
   if (kind === "size")
     return typeof a === "number" && typeof b === "number" && (c === undefined || typeof c === "number");
   if (kind === "tap" || kind === "down" || kind === "move" || kind === "up")
@@ -121,6 +122,7 @@ ws.addEventListener("message", (e) => {
   if (!isRecord(msg)) return;
   if (typeof msg.id === "number") pending.get(msg.id)?.(msg.result);
   else if (msg.method === "Fetch.requestPaused" && isRecord(msg.params)) void answer(msg.params);
+  else if (msg.method === "Page.screencastFrame" && isRecord(msg.params)) screencast.frame?.(msg.params);
 });
 const send = (method: string, params: Record<string, unknown> = {}): Promise<unknown> =>
   new Promise((resolve) => {
@@ -237,6 +239,36 @@ async function lookTo(expression: string, want: number): Promise<void> {
   console.log(JSON.stringify(at));
 }
 
+/** Where the screencast's frames go while a `record` step runs. */
+const screencast: { frame: ((frame: Record<string, unknown>) => void) | null } = { frame: null };
+
+/**
+ * The page as it plays for `ms` (`["record", name, ms]`): its frames as JPEGs in `<out>/<name>/`, and
+ * `frames.txt`, each frame and how long it showed, for `ffmpeg -f concat -i frames.txt <name>.mp4`.
+ */
+async function record(name: string, ms: number): Promise<void> {
+  const dir = `${outDir}/${name}`;
+  mkdirSync(dir, { recursive: true });
+  const shown: { file: string; at: number }[] = [];
+  screencast.frame = (f) => {
+    void send("Page.screencastFrameAck", { sessionId: f.sessionId });
+    const at = isRecord(f.metadata) && typeof f.metadata.timestamp === "number" ? f.metadata.timestamp : 0;
+    if (typeof f.data !== "string") return;
+    const file = `${String(shown.length).padStart(5, "0")}.jpg`;
+    shown.push({ file, at });
+    void Bun.write(`${dir}/${file}`, Buffer.from(f.data, "base64"));
+  };
+  await send("Page.startScreencast", { format: "jpeg", quality: 70, maxWidth: 960, maxHeight: 960, everyNthFrame: 2 });
+  await Bun.sleep(ms);
+  await send("Page.stopScreencast");
+  screencast.frame = null;
+  const list = shown.map(
+    (s, i) => `file '${s.file}'\nduration ${Math.max(0.001, (shown[i + 1]?.at ?? s.at + 0.05) - s.at).toFixed(3)}`,
+  );
+  await Bun.write(`${dir}/frames.txt`, `${list.join("\n")}\n`);
+  console.log(`${dir}: ${shown.length} frames`);
+}
+
 async function run(step: Step): Promise<void> {
   switch (step[0]) {
     case "down":
@@ -324,6 +356,8 @@ async function run(step: Step): Promise<void> {
       console.log(JSON.stringify(value));
       return;
     }
+    case "record":
+      return record(step[1], step[2]);
     case "shot": {
       // A page that draws with WebGL hands over a finished frame itself; a screenshot taken from outside can land in the middle of one.
       const own = await send("Runtime.evaluate", {

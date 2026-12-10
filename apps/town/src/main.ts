@@ -25,7 +25,7 @@ import { doorFor, GAMES } from "./games.ts";
 import { worldPress } from "./gesture.ts";
 import { dropGpuCache, setGpuLost, yieldTask } from "./gpu.ts";
 import { makeGrove } from "./grovescene.ts";
-import { closeGuide, setHeadingAway } from "./guide.ts";
+import { guideAway, setHeadingAway } from "./guide.ts";
 import { guild } from "./guild.ts";
 import { closeCard, closePanel, covered, dirtyCovered, hush, initHud, tickHud } from "./hud.ts";
 import { TOWN_KEYS } from "./keymap.ts";
@@ -277,7 +277,7 @@ async function boot(): Promise<void> {
         return;
       case "grove":
         if (!takesWalk(screen)) return;
-        closeGuide(true);
+        guideAway();
         closePanel();
         closeCard();
         void leavingTown(async () => {
@@ -288,7 +288,7 @@ async function boot(): Promise<void> {
         });
         return;
       case "camp": {
-        closeGuide(true);
+        guideAway();
         if (g.of === undefined || g.of === member()?.id) {
           if (placeOf(screen) === "camp" && visiting() === null) closePanel();
           else walkOff({ place: "camp", of: null });
