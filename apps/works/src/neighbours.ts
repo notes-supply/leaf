@@ -105,14 +105,24 @@ async function askStill(c: Claim, held: Held): Promise<void> {
 
 /** The home sites, not the member's own, in or beside `view` (by half a view, so that a yard is there as it comes into view), where their land lies on the page; worked out again only as the view moves a step or the member's yard moves. */
 function sitesNear(world: World, view: Box): ReadonlyMap<number, Box> {
-  const key = [place.x, place.y, on.mine, Math.floor(view.x / STEP), Math.floor(view.y / STEP), view.w, view.h].join();
+  const key = [
+    place.x,
+    place.y,
+    on.mine,
+    S.visiting?.id,
+    Math.floor(view.x / STEP),
+    Math.floor(view.y / STEP),
+    view.w,
+    view.h,
+  ].join();
   if (key === on.near.key) return on.near.sites;
   const all = homes.get(world) ?? world.sites.filter((s) => s.kind === "home");
   homes.set(world, all);
   const [gx, gy] = [view.w / 2 + STEP, view.h / 2 + STEP];
   const sites = new Map<number, Box>();
   for (const s of all) {
-    if (s.id === on.mine || (s.x === place.x && s.y === place.y)) continue;
+    // The running yard's site is its own to draw; your home too, but in a visit, where it is a neighbour's like any other.
+    if ((S.visiting === null && s.id === on.mine) || (s.x === place.x && s.y === place.y)) continue;
     const box = { x: (s.x - place.x) * TILE, y: (s.y - place.y) * TILE, w: s.w * TILE, h: s.h * TILE };
     if (box.x > view.x + view.w + gx || box.y > view.y + view.h + gy || box.x + box.w < view.x - gx) continue;
     if (box.y + box.h < view.y - gy) continue;

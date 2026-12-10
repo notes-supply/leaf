@@ -419,7 +419,7 @@ async function play(): Promise<void> {
 async function court(): Promise<void> {
   await bidi.send("browsingContext.navigate", {
     context,
-    url: `${base}/sign-in?return_to=${encodeURIComponent(`${base}/play/works-tour/tour.html?country`)}`,
+    url: `${base}/sign-in?return_to=${encodeURIComponent(`${base}/play/works-tour/tour.html`)}`,
     wait: "complete",
   });
   if (

@@ -2,7 +2,18 @@ import { describe, expect, test } from "bun:test";
 
 import { SIZE } from "@sequoia-leaf/world";
 
-import { boundCorner, countryRests, keptStep, mapFar, natural, ZOOM } from "./zoom.ts";
+import {
+  boundCorner,
+  countryRests,
+  countryStepFor,
+  keptStep,
+  mapFar,
+  natural,
+  yardStepFor,
+  yardZoom,
+  ZOOM,
+  zoomFor,
+} from "./zoom.ts";
 
 describe("the country's one ladder", () => {
   const far = mapFar(1600, 940);
@@ -69,5 +80,36 @@ describe("a card opening or closing beside the map", () => {
     expect(shut[atShut + keptStep(shut, atShut, open[1] ?? 0)]).toBe(shut[0]);
     const near = shut[atShut - 1] ?? 0;
     expect(open[atOpen + keptStep(open, atOpen, near)]).toBe(near);
+  });
+});
+
+describe("a yard opened in the country, its zoom kept as the yard's", () => {
+  // A desktop 1440 by 900: the size that suits it is 5 screen pixels to a yard's pixel.
+  const base = natural(1440, 900);
+  const rests = countryRests(mapFar(1440, 800), base + ZOOM.in);
+  const at = rests.indexOf(base);
+  const z = (steps: number): number => rests[at + steps] ?? Number.NaN;
+
+  test("opens at the scale the yard alone drew it at: the same steps would land elsewhere on the country's ladder", () => {
+    for (const kept of [0, -1, -2, -3, -4, 2])
+      expect(z(countryStepFor(rests, at, base, kept, 1, 0.5))).toBe(yardZoom(base, kept, 1));
+    // A yard alone's furthest plan step (8 screen pixels a tile): the same, the yard as itself.
+    expect(z(countryStepFor(rests, at, base, -5, 1, 0.5))).toBe(0.5);
+  });
+
+  test("never further out than the yard as itself, whatever was kept: never on the map", () => {
+    // Kept at 4 screen pixels a tile, the yard alone's second plan step: opened at 8.
+    expect(z(countryStepFor(rests, at, base, -9, 2, 0.5))).toBe(0.5);
+    expect(z(countryStepFor(rests, at, base, -ZOOM.out, 2, 0.5))).toBe(0.5);
+  });
+
+  test("is kept as the yard's step it came from, so it opens the same next time", () => {
+    for (const kept of [0, -1, -4, -5, 2]) {
+      const there = z(countryStepFor(rests, at, base, kept, 1, 0.5));
+      expect(yardStepFor(base, there, 1)).toBe(zoomFor(base, kept, 1) - base);
+    }
+    // A rest between the yard alone's steps, or further out than they go, keeps the nearest closer: still the yard.
+    expect(yardZoom(base, yardStepFor(base, 1.25, 1), 1)).toBe(2);
+    expect(yardZoom(base, yardStepFor(base, rests[0] ?? 0, 1), 1)).toBe(0.5);
   });
 });

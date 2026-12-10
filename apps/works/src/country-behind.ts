@@ -1,12 +1,11 @@
 /**
- * The country behind the yard, behind a switch kept on this device: `?country` in the address turns it
- * on, `?country=off` off. The world's ground (`view/country.ts`) is drawn through the yard's own camera
- * (`world-camera.ts`), with the sites' and towns' name plates in the yard's hand, the yard on the
- * capital's home site nearest its square until the page asks Leaf for the member's own. Off, nothing of
- * it is fetched or drawn. On, it is fetched and made only once the yard's first frame is drawn, and drawn
- * once the card has made it: it never holds the yard back.
+ * The country behind the yard: one view, the world, wherever the painter can draw it (`countryFor`). The world's ground
+ * (`view/country.ts`) is drawn through the yard's own camera (`world-camera.ts`), with the sites' and towns' name plates
+ * in the yard's hand, the yard on the capital's home site nearest its square until the page asks Leaf for its own. It is
+ * fetched and made only once the yard's first frame is drawn, and drawn once the card has made it: it never holds the
+ * yard back. Where it is not drawn (the 2D painter, the world shut), the yard is alone, bounded by its own ground.
  */
-import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
+import type { Land } from "@sequoia-leaf/factory";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 import type { Site, World } from "@sequoia-leaf/world";
@@ -19,24 +18,18 @@ import { type Box, type Label, type LabelSize, placeLabels } from "./country/car
 import { framing, inWorld, place, signsAt } from "./view/camera.ts";
 import { CountryView } from "./view/country.ts";
 
-const KEY = "works.country.v1";
 const shown: {
   view: CountryView | null;
   world: World | null;
   /** sites.png, once the country has come: a byte a tile, 0 on no site, else its place in the world's `sites` plus 1. */
   sites: Uint8Array | null;
   asked: (() => void) | null;
-  on: boolean;
 } = {
   view: null,
   world: null,
   sites: null,
   asked: null,
-  on: false,
 };
-/** Kept on this device: whether the member's yard was last on its site, the country round it (`yardSited`). */
-const SITED = "works.sited.v1";
-const sitedHere = { kept: keptText(SITED) === "on" };
 /** The world as the country holds it, once it has come; null till then. */
 export const countryWorld = (): World | null => shown.world;
 /** Each tile's site (sites.png), once the country has come: which site a point is on, by its outline. */
@@ -53,8 +46,6 @@ export const joined: {
   clear: () => readonly DOMRect[];
   /** What a site's signpost says, and whether somebody holds it (its gate is drawn over the yard). */
   sign: (site: Site) => { readonly text: string; readonly held: boolean };
-  /** Whether the member holds a home; null until Leaf's claims are read. */
-  home: () => boolean | null;
   /** How many homes are held in a town (by its id), from the claims the page has read. */
   heldIn: (town: number) => number;
 } = {
@@ -69,26 +60,23 @@ export const joined: {
   ],
   clear: () => [],
   sign: (site) => ({ text: site.name, held: false }),
-  home: () => null,
   heldIn: () => 0,
 };
 
-/** Whether the switch is on: as the address asks (kept, where the device keeps anything), else as kept. */
-export function countryOn(params: URLSearchParams, must = false): boolean {
-  const asked = params.get("country");
-  if (asked !== null) keepText(KEY, asked === "off" ? "off" : "on");
-  // A member with no yard yet has only the country to open on (`firstHome`).
-  shown.on = must || (asked === null ? keptText(KEY) === "on" : asked !== "off");
-  return shown.on;
-}
+/**
+ * Whether the page is the world: with the world open, wherever the painter can draw it (`drawable`, the graphics card's).
+ * On the 2D painter a yard keeps to its own ground, bounded by it; a member choosing a home (`choosing`: a first one,
+ * or one for a built yard on no site) has the country's interface all the same, as the choice is made on it.
+ */
+export const countryFor = (o: {
+  readonly open: boolean;
+  readonly drawable: boolean;
+  readonly choosing: boolean;
+}): boolean => o.open && (o.drawable || o.choosing);
 
 /** The country asked for: it opens at the yard's first frame (`drawCountry`), then `opened`, or `failed` with why. */
 export function askCountry(p: Painter, opened: (world: World) => unknown, failed: (e: unknown) => void): void {
-  shown.asked = (): void =>
-    void openCountry(p).then(opened, (e: unknown) => {
-      shown.on = false;
-      failed(e);
-    });
+  shown.asked = (): void => void openCountry(p).then(opened, failed);
 }
 
 /** The world fetched and laid on the painter's card (again whenever the card is restored), the yard placed on its site. */
@@ -128,30 +116,14 @@ export function drawCountry(p: Painter, corner: Pt): void {
 export const countrySites = (): WebGLTexture | undefined => shown.view?.sites;
 
 /**
- * Whether the member's yard is drawn on its site with the country round it (`Art.sited`, its ground it has not cleared
- * left to the country): only while the country is drawn, else that ground would show nothing under it (a 2D painter,
- * a country not ready yet or that could not be made).
+ * Whether the yard on `land` is drawn on its site with the country round it (`Art.sited`, its ground it has not cleared
+ * left to the country): a site's land (a land record), only while the country is drawn, else that ground would show
+ * nothing under it (a country not ready yet or that could not be made). A yard on no site's land is the forest's.
  */
-export const yardOnCountry = (): boolean => yardSited() && countryShown();
+export const yardOnCountry = (land: Pick<Land, "id">): boolean => land.id !== undefined && countryShown();
 
 /** Whether the country is drawn behind the yard this frame (its view made, and behind as the Map or a home asks). */
 export const countryShown = (): boolean => shown.view?.ready() === true && joined.behind();
-
-/**
- * Whether the member's yard is on its site with the country round it, so that it ends at its land's edge
- * (`Art.sited`): the country on and the member holding a home. Until Leaf's claims are read, as this device last
- * knew, so that a page opens on the one floor it keeps.
- */
-export function yardSited(): boolean {
-  if (!shown.on) return false;
-  const home = joined.home();
-  if (home === null) return sitedHere.kept;
-  if (home !== sitedHere.kept) {
-    sitedHere.kept = home;
-    keepText(SITED, home ? "on" : "off");
-  }
-  return home;
-}
 
 /** What is drawn over everything else of the frame (`joined.top`), the picture's corner at `corner`. */
 export function drawCountryTop(p: Painter, corner: Pt): void {

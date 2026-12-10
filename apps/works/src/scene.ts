@@ -565,7 +565,7 @@ export function drawYard(art: Art, now: Moment): boolean {
   const near = S.view.z >= 1;
   // On its site, with the country drawn round it, the yard is its land alone, to its edge, as a neighbour's is; till then,
   // and for good where the country cannot be drawn, the forest's floor.
-  const ground = yardOnCountry() ? art.sited : art.ground;
+  const ground = yardOnCountry(w.land) ? art.sited : art.ground;
   const hands = handsNow(L, S.clearing);
   // The page's first picture waits for its floor, made a few milliseconds a frame: made all in one, a large
   // screen's took a frame of up to a second on a CPU (the stand-in, while the card compiles the floor).
@@ -884,7 +884,7 @@ function listYard(f: Frame, trunks: () => void): void {
   }
   trunks();
   // A neighbour's still is drawn only on its site.
-  const fences = stillNow.of === null && !yardOnCountry() ? L.fences.length : 0;
+  const fences = stillNow.of === null && !yardOnCountry(S.world.land) ? L.fences.length : 0;
   for (let n = 0; n + 2 < fences; n += 3) {
     const fx = L.fences[n] ?? 0;
     const fy = L.fences[n + 1] ?? 0;
@@ -1113,7 +1113,7 @@ const stillNow: { of: Still | null } = { of: null };
  * Whether the seams between the yard's own plots are drawn (`S.borders`, the B key): on a yard on its site only while a
  * tool is in hand, so the land it owns reads as one piece of ground and the plots show when you build.
  */
-const seamsShown = (): boolean => S.borders && (S.hand.is !== "idle" || !yardOnCountry());
+const seamsShown = (): boolean => S.borders && (S.hand.is !== "idle" || !yardOnCountry(S.world.land));
 
 const clearingOf = (p: Plot) => (stillNow.of === null ? S.clearing.get(p) : undefined);
 /** What the screen remembers of each still's pieces, by its yard; and its art, the running yard's with its land's own. */

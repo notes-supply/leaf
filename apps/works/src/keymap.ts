@@ -9,6 +9,8 @@ export const WORKS_KEYS = keymap("works", {
   trap: { shelf: "Walking", does: "Call the pony trap, or get down", keys: ["KeyV"] },
   zoomIn: { shelf: "Looking about", does: "Zoom in", keys: ["Shift+Equal", "NumpadAdd"], repeats: true },
   zoomOut: { shelf: "Looking about", does: "Zoom out", keys: ["Shift+Minus", "NumpadSubtract"], repeats: true },
+  // Only on a yard in the country: out to the whole of it, your home marked; Yard on the map's line brings you back.
+  map: { shelf: "Looking about", does: "The map", keys: ["KeyN"] },
   borders: { shelf: "Looking about", does: "Plot borders", keys: ["KeyB"] },
   bare: { shelf: "Looking about", does: "Hide the interface", keys: ["KeyH"] },
   // The nth slot picks the nth tool in the toolbar, whichever key the player has put in it.
