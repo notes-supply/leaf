@@ -436,7 +436,7 @@ function drawPeople(ctx: Ctx, px: number, taken: readonly Box[], people: readonl
       box.y -= size.h + 5 * px;
     box.y = Math.max(pad, box.y);
     placedScratch.push(box);
-    ctx.globalAlpha = clamp(a.sayFor / 0.25, 0, 1);
+    ctx.globalAlpha = clamp(a.sayFor / 0.25, 0, 1) * (a.sayDim ? 0.55 : 1);
     bubble(ctx, lines, box.x, box.y, px, hx);
   }
   ctx.globalAlpha = 1;

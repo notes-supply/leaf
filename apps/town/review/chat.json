@@ -1,0 +1,93 @@
+[
+  ["size", 1280, 760],
+  ["wait", 3000],
+  ["eval", "fetch('/sign-in?return_to=' + encodeURIComponent(location.href)).then(() => 'signed in')"],
+  [
+    "eval",
+    "fetch('/test/play/town', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({'stage': [{'fresh': true}, {'coins': 3000}]}) }).then(() => (setTimeout(() => location.reload(), 30), 0)).then(() => 'staged')"
+  ],
+  ["wait", 4000],
+  ["click", "#arrival .k-btn"],
+  ["wait", 1500],
+  ["click", "[data-guide='close']"],
+  ["wait", 300],
+  ["size", 1280, 760],
+  ["wait", 800],
+  [
+    "eval",
+    "(() => { const t = window.town.players().find((p) => p.name === 'Thistledown'); if (t) window.town.tp(t.x + 20, t.y + 6); window.town.skip(0.5); return JSON.stringify(t ?? null); })()"
+  ],
+  ["wait", 600],
+  ["click", "#talk"],
+  ["wait", 400],
+  [
+    "eval",
+    "(() => { const f = document.querySelector('#chat input'); f.value = \"hello! first time in town\"; f.dispatchEvent(new Event('input')); return 'typed'; })()"
+  ],
+  ["shot", "d1-log-and-line-open"],
+  ["key", "Enter"],
+  ["wait", 120],
+  ["shot", "d2-own-line-sent"],
+  ["wait", 2200],
+  ["shot", "d3-two-talking"],
+  [
+    "eval",
+    "(() => { const f = document.querySelector('#chat input'); f.value = \"you are so unkind\"; f.dispatchEvent(new Event('input')); return 'typed'; })()"
+  ],
+  ["key", "Enter"],
+  ["wait", 700],
+  ["shot", "d4-held-line"],
+  ["eval", "JSON.stringify([...document.querySelectorAll('#chat .log > *')].map((r) => r.textContent))"],
+  ["click", "#chat .log button.line"],
+  ["wait", 300],
+  ["click", "#chat .report"],
+  ["wait", 300],
+  ["shot", "d5-report-asks"],
+  ["click", "#chat .report"],
+  ["wait", 700],
+  ["shot", "d6-reported"],
+  ["key", "Escape"],
+  ["wait", 300],
+  ["key", "Enter"],
+  ["wait", 300],
+  ["shot", "d7-enter-opens-the-line"],
+  ["key", "Escape"],
+  ["wait", 300],
+  ["size", 390, 844, 3],
+  ["wait", 800],
+  [
+    "eval",
+    "(() => { const t = window.town.players().find((p) => p.name === 'Thistledown'); if (t) window.town.tp(t.x + 20, t.y + 6); window.town.skip(0.5); return JSON.stringify(t ?? null); })()"
+  ],
+  ["wait", 600],
+  ["click", "#talk"],
+  ["wait", 400],
+  [
+    "eval",
+    "(() => { const f = document.querySelector('#chat input'); f.value = \"is the fire always this warm?\"; f.dispatchEvent(new Event('input')); return 'typed'; })()"
+  ],
+  ["shot", "p1-log-and-line-open"],
+  ["key", "Enter"],
+  ["wait", 120],
+  ["shot", "p2-own-line-sent"],
+  ["wait", 2200],
+  ["shot", "p3-two-talking"],
+  [
+    "eval",
+    "(() => { const f = document.querySelector('#chat input'); f.value = \"that was unkind of you\"; f.dispatchEvent(new Event('input')); return 'typed'; })()"
+  ],
+  ["key", "Enter"],
+  ["wait", 700],
+  ["shot", "p4-held-line"],
+  ["eval", "JSON.stringify([...document.querySelectorAll('#chat .log > *')].map((r) => r.textContent))"],
+  ["click", "#chat .log > button.line:last-child"],
+  ["wait", 300],
+  ["click", "#chat .report"],
+  ["wait", 300],
+  ["shot", "p5-report-asks"],
+  ["click", "#chat .report"],
+  ["wait", 700],
+  ["shot", "p6-reported"],
+  ["key", "Escape"],
+  ["wait", 300]
+]

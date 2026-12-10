@@ -1,0 +1,19 @@
+{
+  "id": "town-chat",
+  "at": "2099-01-01T00:00Z",
+  "title": "talk in town",
+  "lines": [
+    "you can talk to each other now. press enter or the chat button on the dock, type a line, and it shows over your head."
+  ],
+  "more": [
+    {
+      "head": "how it works",
+      "points": [
+        "the chat button also opens the last 30 lines said in town or the camp you're in.",
+        "tap someone's line in the log and press report twice to send it to staff.",
+        "if a line isn't sent, only you see why.",
+        "a bot reads every line before it goes out. it has no sense of humour, so keep it kind."
+      ]
+    }
+  ]
+}

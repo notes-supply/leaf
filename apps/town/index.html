@@ -4,7 +4,10 @@
     <meta charset="utf-8" />
     <!-- In a Discord call, the next page must not say this one's address: Discord's SDK answers whatever address a page came from. -->
     <meta name="referrer" content="no-referrer" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual"
+    />
     <title>Guild Town</title>
     <link rel="stylesheet" href="../../packages/kit/src/kit.css" />
     <link rel="stylesheet" href="./src/tally.css" />
@@ -15,7 +18,7 @@
         --top: max(calc(var(--u) * 4), var(--k-safe-top));
         --bottom: max(calc(var(--u) * 4), env(safe-area-inset-bottom));
         /* The dock: a slot's side, and how tall the whole plank stands off the bottom. */
-        --slot: min(calc(var(--u) * 21), calc((100vw - var(--u) * 28) / 10));
+        --slot: min(calc(var(--u) * 21), calc((100vw - var(--u) * 28) / 11));
         --dock: calc(var(--u) * 33 + var(--bottom));
         --sheet-floor: var(--dock);
       }
@@ -348,7 +351,7 @@
         z-index: 4;
         left: var(--edge);
         bottom: var(--bottom);
-        width: min(calc(var(--u) * 170), calc(50vw - var(--slot) * 5 - var(--u) * 12));
+        width: min(calc(var(--u) * 170), calc(50vw - var(--slot) * 5.5 - var(--u) * 12));
         display: flex;
         flex-direction: column;
         gap: calc(var(--u) * 2);
@@ -466,6 +469,77 @@
       }
       body.decorating #dock {
         display: none;
+      }
+      /* Chat: one line to type in over the dock, or over a phone's keyboard (--kb, what it covers); the room's lines above. */
+      #chat {
+        position: fixed;
+        /* Over the new-player guide, which sits in the same place: a line being typed comes first. */
+        z-index: 11;
+        left: 50%;
+        translate: -50% 0;
+        bottom: max(calc(var(--dock) + var(--u) * 4), calc(var(--kb, 0px) + var(--u) * 2));
+        width: min(calc(var(--u) * 180), calc(100vw - var(--edge) * 2));
+        display: flex;
+        flex-direction: column;
+        gap: calc(var(--u) * 2);
+      }
+      #chat .chat-line {
+        display: flex;
+        align-items: center;
+        gap: calc(var(--u) * 2);
+        padding: var(--u);
+      }
+      #chat .chat-line .k-field {
+        flex: 1;
+        min-width: 0;
+      }
+      #chat .count {
+        font: var(--f-small);
+        color: var(--k-faint);
+      }
+      #chat .count.over {
+        color: var(--k-coral);
+      }
+      #chat .note {
+        align-self: center;
+        padding: var(--u) calc(var(--u) * 4);
+      }
+      #chat .chat-log {
+        padding: calc(var(--u) * 2);
+      }
+      #chat .log {
+        max-height: min(calc(var(--u) * 110), 34dvh);
+        display: flex;
+        flex-direction: column;
+        gap: var(--u);
+        font: var(--f-read);
+        overflow-y: auto;
+      }
+      #chat .line {
+        all: unset;
+        display: block;
+        padding: 0 var(--u);
+        overflow-wrap: anywhere;
+        user-select: text;
+        -webkit-user-select: text;
+      }
+      #chat button.line {
+        cursor: pointer;
+      }
+      #chat button.line:hover,
+      #chat .picked button.line {
+        background: var(--k-mid);
+      }
+      #chat .line b {
+        color: var(--k-gold);
+      }
+      #chat .picked {
+        display: flex;
+        align-items: center;
+        gap: calc(var(--u) * 2);
+      }
+      #chat .picked .line {
+        flex: 1;
       }
       /* A letter out of the mailbox. */
       .note {

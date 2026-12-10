@@ -80,6 +80,8 @@ export interface Actor {
   hops: number;
   say: string;
   sayFor: number;
+  // A line of your own the server has not yet said: drawn faint.
+  sayDim: boolean;
   alpha: number;
   away: boolean;
   doing: Doing;
@@ -165,6 +167,7 @@ export const hooks: {
   go: (where: Going) => void;
   groveBanner: () => string | null;
   tell: (name: string) => void;
+  say: (c: number, text: string) => boolean;
   deeds: () => Deeds;
   closeGuide: () => void;
 } = {
@@ -173,6 +176,7 @@ export const hooks: {
   go: () => undefined,
   groveBanner: () => null,
   tell: () => undefined,
+  say: () => false,
   deeds: () => ({ moments: [], day: { from: 0, party: 0, war: 0 } }),
   closeGuide: () => undefined,
 };

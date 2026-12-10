@@ -55,6 +55,7 @@ function blank(who: Who, body: Body | null, x: number, y: number, you: boolean):
     hops: 0,
     say: "",
     sayFor: 0,
+    sayDim: false,
     alpha: 1,
     away: false,
     doing: "walk",
@@ -99,6 +100,7 @@ export function onScreen(x: number, y: number, margin = 12): boolean {
 export function say(a: Actor, text: string, secs = 2.8): void {
   a.say = text;
   a.sayFor = secs;
+  a.sayDim = false;
   if (G.home && !a.away && onScreen(a.x, a.y)) sfx.talk(a.who.voice, text.split(" ").length);
 }
 
