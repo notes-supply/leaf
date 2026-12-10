@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import {
+  type AllocEntry,
   type CpuProfileEntry,
   launchChromium,
   launchFirefox,
@@ -28,8 +29,18 @@ const THROTTLE = Number(flag("--throttle", "1"));
 const SAMPLE_SEC = Number(flag("--sample", "6"));
 const SOAK_SEC = Number(flag("--soak", "300"));
 const PROFILE = hasFlag("--profile");
+// Samples where the page allocates in each measured scenario, instead of where it spends time.
+const ALLOC_PROFILE = hasFlag("--alloc-profile");
 const MIRRORS = hasFlag("--mirrors");
 const JSON_OUT = flag("--json", "");
+// A town page built before (`bun build index.html --outdir <dir>`), played instead of this checkout's.
+const TOWN_BUILT = flag("--town", "");
+// A second built town page, played at /play/town-b/ beside --town for the `same` suite.
+const TOWN_B = flag("--town-b", "");
+// Chromium's ANGLE backend: `gl` on the machine's GPU, or `swiftshader` for a device with none.
+const ANGLE = flag("--angle", "gl");
+// Where the walk suite leaves its pictures.
+const PICTURES = flag("--pictures", "");
 
 type BrowserKind = "chromium" | "firefox";
 const BROWSERS: BrowserKind[] =
@@ -44,6 +55,7 @@ interface ScenarioResult {
   readonly trace: TraceSummary | null;
   readonly metrics: MetricsDelta | null;
   readonly profile: readonly CpuProfileEntry[];
+  readonly allocs?: readonly AllocEntry[];
   readonly notes?: Record<string, unknown>;
 }
 
@@ -109,7 +121,9 @@ async function startPlay(publicDir: string, extraArgs: readonly string[] = []): 
 }
 
 async function openBrowser(kind: BrowserKind): Promise<ProbeTab> {
-  const tab = kind === "chromium" ? await launchChromium(1280, 760) : await launchFirefox(1280, 760);
+  const angle =
+    ANGLE === "swiftshader" ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [`--use-angle=${ANGLE}`];
+  const tab = kind === "chromium" ? await launchChromium(1280, 760, angle) : await launchFirefox(1280, 760);
   if (kind === "chromium" && THROTTLE > 1) await tab.setThrottle(THROTTLE);
   return tab;
 }
@@ -138,7 +152,9 @@ function printResult(r: ScenarioResult): void {
   }
   if (t) {
     parts.push(`tasks(>16/>33/>50/max)=${t.over16}/${t.over33}/${t.over50}/${t.worstMs}ms main/s=${t.mainMsPerSec}ms`);
+    parts.push(`gc=${t.gcCount}(${t.gcMs}ms)`);
   }
+  parts.push(`gaps>50=${p.gapOver50}`);
   if (p.ws.count > 0) parts.push(`ws=${p.ws.count}(${p.ws.totalMs}ms,max=${p.ws.maxMs}ms)`);
   if (p.sse.count > 0) parts.push(`sse=${p.sse.count}(${p.sse.totalMs}ms,max=${p.sse.maxMs}ms)`);
   if (p.timers.count > 0) parts.push(`timers=${p.timers.count}(${p.timers.totalMs}ms,max=${p.timers.maxMs}ms)`);
@@ -156,6 +172,14 @@ function printResult(r: ScenarioResult): void {
       .map((x) => `${x.dur}ms[${x.scripts}]`)
       .join("; ");
     console.log(`    LoAF: ${shown}`);
+  }
+  if (r.allocs && r.allocs.length > 0) {
+    console.log(
+      `    allocs: ${r.allocs
+        .slice(0, 10)
+        .map((x) => `${x.fn}=${x.kb}KB`)
+        .join(", ")}`,
+    );
   }
   if (r.profile.length > 0) {
     const top = r.profile
@@ -181,6 +205,7 @@ async function runMeasured(
   let traceRes: TraceSummary | null = null;
   let metricsRes: MetricsDelta | null = null;
   let profRes: readonly CpuProfileEntry[] = [];
+  let allocRes: readonly AllocEntry[] = [];
 
   const inner = async (): Promise<void> => {
     const out = await fn();
@@ -201,6 +226,9 @@ async function runMeasured(
   if (profile && tab.browser === "chromium") {
     const pr = await tab.cpuProfile(withTrace);
     profRes = pr.top;
+  } else if (ALLOC_PROFILE && tab.browser === "chromium") {
+    const ar = await tab.allocProfile(withTrace);
+    allocRes = ar.top;
   } else {
     await withTrace();
   }
@@ -221,6 +249,7 @@ async function runMeasured(
     trace: traceRes,
     metrics: metricsRes,
     profile: profRes,
+    allocs: allocRes,
     ...(notes ? { notes } : {}),
   };
   results.push(res);
@@ -894,6 +923,375 @@ async function runUnderDoorSoak(browser: BrowserKind, siteStandin: string): Prom
   }
 }
 
+/** The key walks' start: the clear stretch of street found first, which the camera follows along. */
+const WALK_FROM = { x: 165, y: 214 };
+
+/** Finds a row the player can walk 2.5 s to the right along, off the clock, and starts the walks there. */
+async function findStreet(tab: ProbeTab): Promise<void> {
+  const found = await tab.eval<{ y: number; walked: number }>(`(() => {
+    let best = { y: 0, walked: 0 };
+    for (let y = 140; y <= 330; y += 3) {
+      window.town.tp(${WALK_FROM.x}, y);
+      const at = window.town.me();
+      if (Math.abs(at.y - y) > 1 || Math.abs(at.x - ${WALK_FROM.x}) > 1) continue;
+      const f = window.town.follow(60, 2.5, 0);
+      const walked = (f.x.at(-1) ?? 0) - (f.x[0] ?? 0);
+      if (walked > best.walked) best = { y, walked };
+    }
+    return best;
+  })()`);
+  WALK_FROM.y = found.y;
+  console.log(`street y=${found.y} walked ${Math.round(found.walked)}px in 2.5s from x=${WALK_FROM.x}`);
+}
+const STEADY_AFTER_MS = 800;
+
+const hundredths = (v: number): number => Math.round(v * 100) / 100;
+
+// In milliseconds: the longest step the town takes in one frame (kit pace's STEP_MOST); a longer frame falls behind
+// the clock, so a straight line in time no longer fits it.
+const STEP_MOST_MS = 50;
+
+/**
+ * How far each sample strays from the straight line through its four neighbours each side, in pixels. With
+ * `capped`, samples whose neighbourhood holds a frame longer than the town's longest step are left out.
+ */
+function strays(t: readonly number[], x: readonly number[], capped = false): { worst: number; p95: number; n: number } {
+  const off: number[] = [];
+  const K = 4;
+  for (let i = K; i < t.length - K; i++) {
+    let long = false;
+    for (let j = i - K; j < i + K; j++) if ((t[j + 1] ?? 0) - (t[j] ?? 0) > STEP_MOST_MS + 0.5) long = true;
+    if (capped && long) continue;
+    let st = 0;
+    let sx = 0;
+    let stt = 0;
+    let stx = 0;
+    const n = 2 * K;
+    for (let j = i - K; j <= i + K; j++) {
+      if (j === i) continue;
+      const tj = (t[j] ?? 0) - (t[i] ?? 0);
+      const xj = x[j] ?? 0;
+      st += tj;
+      sx += xj;
+      stt += tj * tj;
+      stx += tj * xj;
+    }
+    const slope = (n * stx - st * sx) / Math.max(1e-9, n * stt - st * st);
+    const at = (sx - slope * st) / n;
+    off.push(Math.abs((x[i] ?? 0) - at));
+  }
+  const sorted = off.toSorted((a, b) => a - b);
+  return {
+    worst: hundredths(sorted.at(-1) ?? 0),
+    p95: hundredths(sorted[Math.floor(sorted.length * 0.95)] ?? 0),
+    n: sorted.length,
+  };
+}
+
+/** Frame-to-frame steps, in pixels: how many frames moved by each amount. */
+function steps(x: readonly number[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (let i = 1; i < x.length; i++) {
+    const k = String(Math.round(((x[i] ?? 0) - (x[i - 1] ?? 0)) * 10) / 10);
+    out[k] = (out[k] ?? 0) + 1;
+  }
+  return out;
+}
+
+async function openTown(tab: ProbeTab, origin: string, query = ""): Promise<void> {
+  await tab.go(signInUrl(origin, `/play/town/${query}`), "Boolean(window.town)");
+  await dismissArrival(tab);
+  await waitForTownLive(tab);
+  await Bun.sleep(800);
+  // The first-visit guide holds the camera and takes the keys.
+  await tab.eval(`document.querySelector('[data-guide="close"]')?.click()`);
+  await Bun.sleep(200);
+}
+
+async function keyWalk(tab: ProbeTab, key: string, ms: number): Promise<void> {
+  await tab.keyDown(key);
+  await Bun.sleep(ms);
+  await tab.keyUp(key);
+}
+
+interface Judder {
+  readonly view: string;
+  readonly z: number;
+  readonly dpr: number;
+  readonly frames: number;
+  readonly walked: number;
+  readonly you: { readonly x: ReturnType<typeof strays>; readonly y: ReturnType<typeof strays> };
+  readonly ground: { readonly x: ReturnType<typeof strays>; readonly y: ReturnType<typeof strays> };
+  /** Frames longer than the town's longest step, and the strays away from them. */
+  readonly longFrames: number;
+  readonly youShort: ReturnType<typeof strays>;
+  readonly groundShort: ReturnType<typeof strays>;
+  readonly youSteps: Record<string, number>;
+  readonly groundSteps: Record<string, number>;
+  /** Each steady frame: its time (ms), and where the player and a ground point were drawn (canvas px). */
+  readonly series: { readonly t: number[]; readonly you: number[]; readonly ground: number[] };
+}
+
+/** Walks right with the arrow key and reads where each frame drew the player and the ground. */
+async function judder(tab: ProbeTab, view: string): Promise<Judder> {
+  await tab.eval(`window.town.tp(${WALK_FROM.x}, ${WALK_FROM.y})`);
+  await Bun.sleep(1200);
+  await tab.eval("window.town.track(true)");
+  const t0 = await tab.eval<number>("performance.now()");
+  await keyWalk(tab, "ArrowRight", 2400);
+  const t1 = await tab.eval<number>("performance.now()");
+  await tab.eval("window.town.track(false)");
+  const got = await tab.eval<{ z: number; dpr: number; frames: number[] }>("window.town.tracked()");
+  const rows: number[][] = [];
+  for (let i = 0; i + 5 <= got.frames.length; i += 5) rows.push(got.frames.slice(i, i + 5));
+  const steady = rows.filter((r) => (r[0] ?? 0) > t0 + STEADY_AFTER_MS && (r[0] ?? 0) < t1 - 50);
+  if (steady.length === 0) throw new Error(`no frames tracked while walking (${rows.length} in all)`);
+  const col = (k: number): number[] => steady.map((r) => r[k] ?? 0);
+  const t = col(0);
+  const youX = col(3);
+  const youY = col(4);
+  const groundX = col(1).map((v) => -v);
+  const groundY = col(2).map((v) => -v);
+  return {
+    view,
+    z: got.z,
+    dpr: got.dpr,
+    frames: steady.length,
+    walked: Math.round(((youX.at(-1) ?? 0) - (youX[0] ?? 0) - ((groundX.at(-1) ?? 0) - (groundX[0] ?? 0))) / got.z),
+    you: { x: strays(t, youX), y: strays(t, youY) },
+    ground: { x: strays(t, groundX), y: strays(t, groundY) },
+    longFrames: t.filter((v, i) => i > 0 && v - (t[i - 1] ?? 0) > STEP_MOST_MS + 0.5).length,
+    youShort: strays(t, youX, true),
+    groundShort: strays(t, groundX, true),
+    youSteps: steps(youX),
+    groundSteps: steps(groundX),
+    series: {
+      t: t.map((v) => Math.round(v - (t[0] ?? 0))),
+      you: youX.map((v) => v - (youX[0] ?? 0)),
+      ground: groundX.map((v) => v - (groundX[0] ?? 0)),
+    },
+  };
+}
+
+const VIEWS = [
+  { name: "z2-dpr1", w: 1280, h: 760, dpr: 1, query: "?zoom=2" },
+  { name: "z2-dpr2", w: 1280, h: 760, dpr: 2, query: "?zoom=2" },
+  { name: "1440p-dpr1", w: 2560, h: 1440, dpr: 1, query: "" },
+  { name: "1440p-dpr2", w: 1280, h: 720, dpr: 2, query: "" },
+] as const;
+
+// The game clock well past any page's own, so names and fades start the picture settled.
+const POSE = { x: 240, y: 214, t: 100_000 } as const;
+
+async function runWalkSuite(browser: BrowserKind, site: string): Promise<void> {
+  const tag = `${browser}${ANGLE === "gl" || browser === "firefox" ? "" : `-${ANGLE}`}`;
+  const alone = await startPlay(site, ["--crowd", "0"]);
+  let tab = await openBrowser(browser);
+  const now = Math.floor(Date.now() / 60_000) * 60_000;
+  try {
+    for (const v of VIEWS) {
+      await tab.size(v.w, v.h, v.dpr);
+      await openTown(tab, alone.origin, v.query);
+      if (v === VIEWS[0]) await findStreet(tab);
+      const j = await judder(tab, v.name);
+      console.log(`[${tag}] judder ${JSON.stringify({ ...j, series: undefined })}`);
+      results.push({
+        scenario: `judder-${v.name}`,
+        browser,
+        throttle: 1,
+        load: machineLoad(),
+        probe: await tab.readProbe(),
+        trace: null,
+        metrics: null,
+        profile: [],
+        notes: { ...j },
+      });
+      if (v.dpr === 2 && v.query === "?zoom=2") continue;
+      await tab.eval(`window.town.pose(${POSE.x}, ${POSE.y}, ${POSE.t}, ${now})`);
+      await Bun.sleep(400);
+      const pic = await tab.eval<{ w: number; h: number; hashes: number[] }>("window.town.picture(64)");
+      if (PICTURES) {
+        mkdirSync(PICTURES, { recursive: true });
+        writeFileSync(join(PICTURES, `still-${tag}-${v.name}.png`), await tab.screenshot());
+        const canvas = await tab.eval<string>(`document.querySelector("#view").toDataURL("image/png")`);
+        writeFileSync(join(PICTURES, `canvas-${tag}-${v.name}.png`), Buffer.from(canvas.split(",")[1] ?? "", "base64"));
+      }
+      results.push({
+        scenario: `still-picture-${v.name}`,
+        browser,
+        throttle: 1,
+        load: machineLoad(),
+        probe: await tab.readProbe(),
+        trace: null,
+        metrics: null,
+        profile: [],
+        notes: { ...pic, now },
+      });
+      console.log(
+        `[${tag}] still-picture-${v.name} ${pic.w}x${pic.h} hash=${pic.hashes.reduce((a, b) => (a * 31 + b) >>> 0, 7)}`,
+      );
+      await tab.eval("window.town.hold(false)");
+    }
+
+    await tab.size(2560, 1440, 1);
+    await openTown(tab, alone.origin);
+    const curves: Record<string, { x: number[]; lag: number[] }> = {};
+    for (const hz of [30, 60, 144]) {
+      await tab.eval(`window.town.tp(${WALK_FROM.x}, ${WALK_FROM.y})`);
+      curves[hz] = await tab.eval<{ x: number[]; lag: number[] }>(`window.town.follow(${hz}, 1.5, 1)`);
+      const c = curves[hz];
+      const at = Math.round(1.5 * hz) - 1;
+      console.log(
+        `[${tag}] follow ${hz}Hz walked=${Math.round((c?.x[at] ?? 0) - (c?.x[0] ?? 0))}px lagWalking=${Math.round((c?.lag[at] ?? 0) * 100) / 100}px lagAfter0.25s=${Math.round((c?.lag[at + Math.round(0.25 * hz)] ?? 0) * 100) / 100}px`,
+      );
+    }
+    results.push({
+      scenario: "camera-follow",
+      browser,
+      throttle: 1,
+      load: machineLoad(),
+      probe: await tab.readProbe(),
+      trace: null,
+      metrics: null,
+      profile: [],
+      notes: { curves },
+    });
+
+    await tab.eval(`window.town.tp(${POSE.x}, ${POSE.y})`);
+    await Bun.sleep(1500);
+    const changes = await tab.eval<Record<string, unknown>>("window.town.changes(120)");
+    console.log(`[${tag}] still town changes ${JSON.stringify(changes)}`);
+    await runMeasured(
+      tab,
+      "town-still-1440p",
+      async () => {
+        await tab.eval("window.__perf?.setAlloc(true)");
+        await Bun.sleep(SAMPLE_SEC * 1000);
+        const alloc = await tab.eval<ProbeSnapshot["allocBytesPerFrame"]>("window.__perf.readAlloc()");
+        await tab.eval("window.__perf?.setAlloc(false)");
+        return { changes, alloc };
+      },
+      { minTaskMs: 16 },
+    );
+  } finally {
+    await tab.close();
+    await alone.stop();
+  }
+
+  const crowd = await startPlay(site, ["--crowd", "8"]);
+  tab = await openBrowser(browser);
+  try {
+    await openTown(tab, crowd.origin);
+    await Bun.sleep(1200);
+    await runMeasured(tab, "town-crowd-8-walk", async () => {
+      await tab.eval("window.__perf?.setAlloc(true)");
+      const pts: readonly [number, number][] = [
+        [240, 210],
+        [380, 195],
+        [170, 240],
+        [310, 260],
+      ];
+      const end = Date.now() + SAMPLE_SEC * 1000;
+      let i = 0;
+      while (Date.now() < end) {
+        const pt = pts[i++ % pts.length] ?? [240, 210];
+        await tab.eval(`window.town.walk(${pt[0]}, ${pt[1]})`);
+        await Bun.sleep(1500);
+      }
+      const alloc = await tab.eval<ProbeSnapshot["allocBytesPerFrame"]>("window.__perf.readAlloc()");
+      await tab.eval("window.__perf?.setAlloc(false)");
+      return { liveOthers: await tab.eval<number>("window.town.players().length"), alloc };
+    });
+
+    await tab.size(2560, 1440, 1);
+    await Bun.sleep(600);
+    await runMeasured(tab, "town-keys-walk-1440p", async () => {
+      await tab.eval(`window.town.tp(${WALK_FROM.x}, ${WALK_FROM.y})`);
+      await Bun.sleep(300);
+      await tab.eval("window.__perf?.setAlloc(true)");
+      const end = Date.now() + SAMPLE_SEC * 1000;
+      let right = true;
+      let walked = 0;
+      while (Date.now() < end) {
+        const from = await tab.eval<{ x: number; y: number }>("window.town.me()");
+        await keyWalk(tab, right ? "ArrowRight" : "ArrowLeft", 2000);
+        const to = await tab.eval<{ x: number; y: number }>("window.town.me()");
+        walked += Math.abs(to.x - from.x);
+        right = !right;
+      }
+      const alloc = await tab.eval<ProbeSnapshot["allocBytesPerFrame"]>("window.__perf.readAlloc()");
+      await tab.eval("window.__perf?.setAlloc(false)");
+      return { walked, liveOthers: await tab.eval<number>("window.town.players().length"), alloc };
+    });
+  } finally {
+    await tab.close();
+    await crowd.stop();
+  }
+}
+
+const differ = (a: readonly number[], b: readonly number[]): number => a.filter((h, i) => h !== b[i]).length;
+
+/**
+ * Whether two builds draw the same standing picture: each page opened from the same play server, held at the same
+ * spot and clocks, and every 32-pixel square of its canvas hashed. The first page is opened again after the second,
+ * so a difference the town's own motion makes shows as a difference between the first page and itself.
+ */
+async function runSameSuite(browser: BrowserKind, site: string): Promise<void> {
+  const tag = `${browser}${ANGLE === "gl" || browser === "firefox" ? "" : `-${ANGLE}`}`;
+  const alone = await startPlay(site, ["--crowd", "0"]);
+  const tab = await openBrowser(browser);
+  try {
+    for (const v of VIEWS) {
+      if (v.name === "z2-dpr2") continue;
+      await tab.size(v.w, v.h, v.dpr);
+      const now = await tab.eval<number>("Date.now()").catch(() => Date.now());
+      const at = Math.floor(now / 1000) * 1000;
+      const pics: { page: string; hashes: number[] }[] = [];
+      for (const page of ["town", "town-b", "town"]) {
+        await tab.go(signInUrl(alone.origin, `/play/${page}/${v.query}`), "Boolean(window.town)");
+        await dismissArrival(tab);
+        await waitForTownLive(tab);
+        await tab.eval(`document.querySelector('[data-guide="close"]')?.click()`);
+        await Bun.sleep(1500);
+        await tab.eval(`window.town.pose(${POSE.x}, ${POSE.y}, ${POSE.t}, ${at})`);
+        await Bun.sleep(400);
+        const pic = await tab.eval<{ w: number; h: number; hashes: number[] }>("window.town.picture(32)");
+        pics.push({ page, hashes: pic.hashes });
+        if (PICTURES) {
+          mkdirSync(PICTURES, { recursive: true });
+          const canvas = await tab.eval<string>(`document.querySelector("#view").toDataURL("image/png")`);
+          writeFileSync(
+            join(PICTURES, `same-${tag}-${v.name}-${pics.length}-${page}.png`),
+            Buffer.from(canvas.split(",")[1] ?? "", "base64"),
+          );
+        }
+      }
+      const [a1, b, a2] = pics.map((p) => p.hashes);
+      const notes = {
+        squares: a1?.length ?? 0,
+        firstAgainstItself: differ(a1 ?? [], a2 ?? []),
+        secondAgainstFirst: differ(b ?? [], a1 ?? []),
+        secondAgainstFirstAgain: differ(b ?? [], a2 ?? []),
+      };
+      console.log(`[${tag}] same-picture-${v.name} ${JSON.stringify(notes)}`);
+      results.push({
+        scenario: `same-picture-${v.name}`,
+        browser,
+        throttle: 1,
+        load: machineLoad(),
+        probe: await tab.readProbe(),
+        trace: null,
+        metrics: null,
+        profile: [],
+        notes,
+      });
+    }
+  } finally {
+    await tab.close();
+    await alone.stop();
+  }
+}
+
 const work = mkdtempSync(join(tmpdir(), "leaf-perf-site-"));
 try {
   const siteReal = join(work, "real");
@@ -904,23 +1302,32 @@ try {
   mkdirSync(siteReview, { recursive: true });
 
   console.log(`Building pages into ${work} (machine load: ${machineLoad()})...`);
-  buildApp(join(ROOT, "apps/town"), "index.html", join(siteReal, "town"));
-  buildApp(join(ROOT, "apps/works"), "index.html", join(siteReal, "works"));
-  buildApp(join(ROOT, "apps/battler"), "index.html", join(siteReal, "battler"));
+  if (SUITE === "walk" || SUITE === "same") {
+    if (TOWN_B) cpSync(resolve(TOWN_B), join(siteStandin, "town-b"), { recursive: true });
+    if (TOWN_BUILT) cpSync(resolve(TOWN_BUILT), join(siteStandin, "town"), { recursive: true });
+    else buildApp(join(ROOT, "apps/town"), "index.html", join(siteStandin, "town"));
+    buildApp(join(ROOT, "apps/town"), "review/standin/index.html", join(siteStandin, "works"));
+  } else {
+    buildApp(join(ROOT, "apps/town"), "index.html", join(siteReal, "town"));
+    buildApp(join(ROOT, "apps/works"), "index.html", join(siteReal, "works"));
+    buildApp(join(ROOT, "apps/battler"), "index.html", join(siteReal, "battler"));
 
-  cpSync(join(siteReal, "town"), join(siteStandin, "town"), { recursive: true });
-  buildApp(join(ROOT, "apps/town"), "review/standin/index.html", join(siteStandin, "works"));
-  cpSync(join(siteReal, "battler"), join(siteStandin, "battler"), { recursive: true });
+    cpSync(join(siteReal, "town"), join(siteStandin, "town"), { recursive: true });
+    buildApp(join(ROOT, "apps/town"), "review/standin/index.html", join(siteStandin, "works"));
+    cpSync(join(siteReal, "battler"), join(siteStandin, "battler"), { recursive: true });
 
-  cpSync(join(siteReal, "town"), join(siteReview, "town"), { recursive: true });
-  cpSync(join(siteReal, "works"), join(siteReview, "works"), { recursive: true });
-  buildApp(join(ROOT, "apps/battler"), "review/index.html", join(siteReview, "battler"));
+    cpSync(join(siteReal, "town"), join(siteReview, "town"), { recursive: true });
+    cpSync(join(siteReal, "works"), join(siteReview, "works"), { recursive: true });
+    buildApp(join(ROOT, "apps/battler"), "review/index.html", join(siteReview, "battler"));
+  }
 
   console.log(
     `Running suite=${SUITE} browser=${BROWSER_ARG} throttle=${THROTTLE}x sample=${SAMPLE_SEC}s soak=${SOAK_SEC}s`,
   );
 
   for (const browser of BROWSERS) {
+    if (SUITE === "walk") await runWalkSuite(browser, siteStandin);
+    if (SUITE === "same") await runSameSuite(browser, siteStandin);
     if (SUITE === "all" || SUITE === "town") await runTownSuite(browser, siteReal, siteStandin);
     if (SUITE === "all" || SUITE === "raid") await runRaidSuite(browser, siteReal, siteReview);
     if (SUITE === "soak-town") await runTownSoak(browser, siteReal);

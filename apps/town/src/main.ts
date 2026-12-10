@@ -17,7 +17,8 @@ import { makeCamp } from "./campscene.ts";
 import { makeCampUi } from "./campui.ts";
 import { goIn } from "./doors.ts";
 import { resetDuskCache } from "./draw-helpers.ts";
-import { drawIris, resetDrawBuffers } from "./draw.ts";
+import { canvasAt, drawIris, resetDrawBuffers, showPicture, worldAt } from "./draw.ts";
+import { follow } from "./follow.ts";
 import { clearFx } from "./fx.ts";
 import { G, type Going, hooks, show, toPage } from "./game.ts";
 import { doorFor, GAMES } from "./games.ts";
@@ -41,11 +42,7 @@ import { makeTown } from "./townscene.ts";
 
 // In milliseconds.
 const REST = 400;
-
-function toWorld(pageX: number, pageY: number): Pt {
-  const k = G.view.dpr / G.view.z;
-  return { x: pageX * k + Math.round(G.cam.x), y: pageY * k + Math.round(G.cam.y) };
-}
+const toWorld = (pageX: number, pageY: number): Pt => worldAt(pageX * G.view.dpr, pageY * G.view.dpr);
 
 function pageBox(h: Hover): { x: number; y: number; w: number; h: number } {
   const a = toPage(h.box.x, h.box.y);
@@ -111,7 +108,11 @@ async function boot(): Promise<void> {
   watchGpuReset(pageLife, canvas);
   let wordPx = 2;
 
-  function aim(snap: boolean): void {
+  // The camera's aim last frame, as worked out and as followed: a still aim is followed to its nearest world
+  // pixel, so the camera comes to rest on one.
+  const aimed = { tx: Number.NaN, ty: Number.NaN, gx: Number.NaN, gy: Number.NaN };
+
+  function aim(snap: boolean, dt = 0): void {
     const k = G.view.dpr / G.view.z;
     const vw = G.view.w;
     const vh = G.view.h;
@@ -129,9 +130,20 @@ async function boot(): Promise<void> {
     let ty = at.y - fh / 2;
     tx = vw > w + (vw - fw) ? left + (w - vw) / 2 : clamp(tx, left, left + w - fw);
     ty = fh > bottom - top ? top + (bottom - top - fh) / 2 : clamp(ty, top, bottom - fh);
-    const ease = snap ? 1 : 0.12;
-    G.cam.x += (tx - G.cam.x) * ease;
-    G.cam.y += (ty - G.cam.y) * ease;
+    const jump = snap || !Number.isFinite(aimed.gx) || !Number.isFinite(aimed.gy);
+    const gx = jump || tx === aimed.tx ? Math.round(tx) : tx;
+    const gy = jump || ty === aimed.ty ? Math.round(ty) : ty;
+    if (jump) {
+      G.cam.x = gx;
+      G.cam.y = gy;
+    } else if (dt > 0) {
+      G.cam.x = follow(G.cam.x, aimed.gx, gx, dt, G.view.z);
+      G.cam.y = follow(G.cam.y, aimed.gy, gy, dt, G.view.z);
+    } else return;
+    aimed.tx = tx;
+    aimed.ty = ty;
+    aimed.gx = gx;
+    aimed.gy = gy;
   }
 
   let needResize = false;
@@ -389,25 +401,25 @@ async function boot(): Promise<void> {
     resting(h?.tip && !h.ref ? h : null, performance.now());
   }
 
-  function tick(dt: number): void {
-    G.now = leafNow();
+  function tick(dt: number, now = leafNow()): void {
+    G.now = now;
     const on = scene();
     on.step(dt, steering());
     const p = G.player;
     move(next(screen, { kind: "tick", dt, near: !p || walkLeft(p) <= on.nightFrom }));
   }
 
+  let small: HTMLCanvasElement | null = null;
+  let watcher: ((t: number) => void) | null = null;
+
   function draw(): void {
     const on = scene();
-    const small = on.draw();
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(small, 0, 0, small.width * G.view.z, small.height * G.view.z);
+    small = on.draw();
+    showPicture(ctx, small);
     on.words(ctx, wordPx);
     if (screen.at !== "closing" && screen.at !== "inside" && screen.at !== "opening") return;
     const open = openOf(screen);
-    const at = toPage(screen.door.x, screen.door.y);
-    const x = at.x * G.view.dpr;
-    const y = at.y * G.view.dpr;
+    const { x, y } = canvasAt(screen.door.x, screen.door.y);
     const far = Math.hypot(Math.max(x, canvas.width - x), Math.max(y, canvas.height - y));
     drawIris(ctx, x, y, far * open * open, G.view.z);
   }
@@ -419,11 +431,12 @@ async function boot(): Promise<void> {
     }
     const dt = heldStill ? 0 : step;
     if (dt > 0) tick(dt);
-    aim(false);
+    aim(false, dt);
     pointing();
     tickHud(dt);
     stepAbout(dt);
     draw();
+    watcher?.(_now);
   }
   const loop = paced(scope(), frame);
 
@@ -450,6 +463,14 @@ async function boot(): Promise<void> {
     grove,
     tick,
     draw,
+    step(dt) {
+      tick(dt);
+      aim(false, dt);
+    },
+    watch(fn) {
+      watcher = fn;
+    },
+    small: () => small,
     snap: () => {
       aim(true);
     },

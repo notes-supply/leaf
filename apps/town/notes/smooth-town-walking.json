@@ -1,0 +1,16 @@
+{
+  "id": "smooth-town-walking",
+  "at": "2026-12-10T20:00Z",
+  "title": "Smoother walking in town",
+  "lines": [
+    "Walking around town is smoother. The town now slides by a single screen pixel at a time, and your figure no longer shakes as you walk."
+  ],
+  "more": [
+    {
+      "head": "Also",
+      "points": [
+        "The camera now trails you by the same distance on any screen, whether it shows 30, 60 or 144 frames a second."
+      ]
+    }
+  ]
+}
