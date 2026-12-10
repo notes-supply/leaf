@@ -4,7 +4,7 @@ import { aPage } from "@sequoia-leaf/kit/standin.ts";
 import { BANNERS, RATES } from "@sequoia-leaf/pulls";
 
 import { FAQ_TITLE } from "./grovefaq.ts";
-import { pityPlaque } from "./grovepity.ts";
+import { pityPlaque } from "./groveui.ts";
 import type { Showing } from "./pulls.ts";
 
 const first = BANNERS[0];

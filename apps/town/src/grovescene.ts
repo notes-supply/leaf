@@ -1,7 +1,7 @@
 import { bannersIn, PEOPLE } from "@sequoia-leaf/figures/people.ts";
 import { member } from "@sequoia-leaf/kit/live.ts";
 import { openPlay, type Play, type Trouble, waitingLook } from "@sequoia-leaf/kit/play.ts";
-import { bake, skinOf } from "@sequoia-leaf/kit/skin.ts";
+import { bake, type Body, lookFor, paintSkin, skinOf } from "@sequoia-leaf/kit/skin.ts";
 import { noise, note, penta, sfx, tone } from "@sequoia-leaf/kit/sound.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 import { BANNERS, type PullsCommand, type PullsNote, type PullsView, RARITIES } from "@sequoia-leaf/pulls";
@@ -11,7 +11,6 @@ import { catalogOf } from "@sequoia-leaf/raid/content/catalog.ts";
 import type { CampArt } from "./campart.ts";
 import { loadSkin } from "./faces.ts";
 import { G, hooks } from "./game.ts";
-import { makeFaces } from "./grovefaces.ts";
 import {
   arrivalOrder,
   arriveAt,
@@ -425,5 +424,33 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
         await open();
       },
     },
+  };
+}
+
+interface Face {
+  readonly id: string;
+  body: Body;
+}
+
+interface Faces {
+  meet(banner: string, who: { readonly id: string; readonly name: string }): void;
+  readonly of: (banner: string) => Face | null;
+  readonly bodyOf: (prize: string) => Body | null;
+}
+
+const HEADLINER = "headliner:";
+
+function makeFaces(load: (face: Face) => void): Faces {
+  const kept = new Map<string, Face>();
+  const of = (banner: string): Face | null => kept.get(banner) ?? null;
+  return {
+    meet(banner, who) {
+      if (kept.get(banner)?.id === who.id) return;
+      const face = { id: who.id, body: bake(paintSkin(lookFor(who.name))) };
+      kept.set(banner, face);
+      load(face);
+    },
+    of,
+    bodyOf: (prize) => (prize.startsWith(HEADLINER) ? (of(prize.slice(HEADLINER.length))?.body ?? null) : null),
   };
 }

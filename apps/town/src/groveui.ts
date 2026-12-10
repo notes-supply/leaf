@@ -18,14 +18,13 @@ import { whole } from "@sequoia-leaf/kit/say.ts";
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { tipAt } from "@sequoia-leaf/kit/tip.ts";
-import { type PullsView, RARITIES, type Rarity } from "@sequoia-leaf/pulls";
+import { type Counters, type PullsView, RARITIES, type Rarity, RATES } from "@sequoia-leaf/pulls";
 import type { BannerPerson } from "@sequoia-leaf/pulls/wire.ts";
 import { catalogOf } from "@sequoia-leaf/raid/content/catalog.ts";
 import type { Era } from "@sequoia-leaf/raid/content/releases.ts";
 
-import { askButton, closeButton, makeFaq } from "./grovefaq.ts";
+import { askButton, closeButton, FAQ_TITLE, makeFaq } from "./grovefaq.ts";
 import { bannerHead, rulesFor } from "./grovefeatured.ts";
-import { pityPlaque } from "./grovepity.ts";
 import { $, button, pic, slot } from "./hud.ts";
 import {
   bookCount,
@@ -39,8 +38,10 @@ import {
   type GroveState,
   nextFree,
   offers,
+  owedLine,
   past,
   percent,
+  pityLine,
   prizeBook,
   prizeName,
   pullSpend,
@@ -440,4 +441,19 @@ export function makeGroveUi(host: GroveHost) {
       renderEnd();
     },
   };
+}
+
+export function pityPlaque(c: Counters, b: Showing | null, open: number, ask: () => void): HTMLElement {
+  const bar = el("i");
+  bar.style.setProperty("--v", `${(c.top / RATES.top.certainAt) * 100}%`);
+  const owed = b ? owedLine(c, b.name, open > 1) : null;
+  return el(
+    "div",
+    "k-plaque grove-pity",
+    {},
+    el("span", "", {}, "Top prize: ", el("b", "", { text: pityLine(c) })),
+    el("div", "k-bar", {}, bar),
+    askButton("grove-pity-faq", FAQ_TITLE, "faq", ask),
+    owed ? el("div", "k-read", { text: owed }) : null,
+  );
 }

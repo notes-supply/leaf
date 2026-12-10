@@ -5,7 +5,7 @@ import { aPage } from "@sequoia-leaf/kit/standin.ts";
 import { BANNERS, type Counters } from "@sequoia-leaf/pulls";
 
 import { FAQ_TITLE, makeFaq } from "./grovefaq.ts";
-import { pityPlaque } from "./grovepity.ts";
+import { pityPlaque } from "./groveui.ts";
 import { pityFaq } from "./pityfaq.ts";
 import { EVERGREEN, type Showing } from "./pulls.ts";
 
