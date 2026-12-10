@@ -1,7 +1,7 @@
 /**
  * A tier-2 pair of the Works: the same views at two commits, side by side at native size.
  *
- *     bun apps/works/review/pair.ts <left-ref> <right-ref> [out-dir] [--size WxH] [--serve <side>=<flags>]...
+ *     bun apps/works/review/pair.ts <left-ref> <right-ref> [out-dir] [--size WxH] [--yard <stage>] [--serve <side>=<flags>]...
  *
  * Each ref is checked out in a worktree of its own (`git worktree add --detach`), installed, its pages
  * built with its own world data, and played on a play server of its own (`apps/api/test/play.ts --world
@@ -14,15 +14,23 @@
  * view, its scale and the browser's WebGL renderer. Fetch a pull request's head first
  * (`git fetch origin +pull/633/head:refs/remotes/origin/pr/633`). `--serve right="--crowd 22 --riders 20"` gives a
  * side's play server more flags (each ref's own server knows only its own). It is a heavy run: start it under a
- * memory cap and a slot, as the project's rules say.
+ * memory cap and a slot, as the project's rules say. `--yard large` stages Tester's yard as that staged yard
+ * (`packages/factory/test/yards.ts`) instead, on the first home site that fits it (`fits`), the capital's first.
  */
 /* oxlint-disable no-await-in-loop -- one ref after the other, and a server waited on until it answers */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { fits, yardNeeds } from "@sequoia-leaf/country";
+import { isStage, type Stage, staged, STAGES } from "@sequoia-leaf/factory/test/yards.ts";
+
 const args = process.argv.slice(2);
 const sizeAt = args.indexOf("--size");
+const yardAt = args.indexOf("--yard");
+const yardGiven = yardAt >= 0 ? (args.splice(yardAt, 2)[1] ?? "") : "mid";
+if (!isStage(yardGiven)) throw new Error(`--yard: one of ${STAGES.join(", ")}`);
+const yardStage: Stage = yardGiven;
 const [W = 1440, H = 900] = (sizeAt >= 0 ? (args.splice(sizeAt, 2)[1] ?? "") : "1440x900").split("x").map(Number);
 /** More flags for a side's play server, as `--serve left=...` or `--serve right=...`. */
 const serve: Record<"left" | "right", string[]> = { left: [], right: [] };
@@ -65,8 +73,20 @@ interface Box {
   readonly h: number;
 }
 interface WorldData {
-  readonly towns: readonly { readonly kind: string; readonly name: string; readonly square: Box }[];
-  readonly sites: readonly (Box & { readonly id: number; readonly name: string })[];
+  readonly towns: readonly {
+    readonly id: number;
+    readonly kind: string;
+    readonly name: string;
+    readonly square: Box;
+  }[];
+  readonly sites: readonly (Box & {
+    readonly id: number;
+    readonly name: string;
+    readonly kind: string;
+    readonly town: number;
+    readonly yard: { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
+    readonly gate: { readonly x: number; readonly y: number };
+  })[];
   readonly features: readonly (Box & { readonly kind: string })[];
 }
 /**
@@ -97,9 +117,19 @@ function views(world: WorldData, home: number): View[] {
     .map(middle)
     .toSorted((a, b) => Math.hypot(a.x - sq.x, a.y - sq.y) - Math.hypot(b.x - sq.x, b.y - sq.y))[0];
   const desk = { w: W, h: H, ratio: 1 };
+  const homestead = { x: site.gate.x, y: site.yard.y + 22 };
   const whole = Math.min((PHONE.w * PHONE.ratio) / site.w, (PHONE.h * PHONE.ratio) / site.h);
   return [
     { name: "open", what: `as it opens: your yard on ${site.name}`, ...desk },
+    { name: "phone-open", what: `as it opens: your yard on ${site.name}`, ...PHONE },
+    // The homestead lies by the gate at the top of the yard's box (`stampOn`): its whole, and its north-west corner close in.
+    { name: "yard", what: `your yard's land on ${site.name}`, ...desk, look: { ...homestead, scale: 16 } },
+    {
+      name: "phone-yard-edge",
+      what: `your yard's north-west edge on ${site.name}`,
+      ...PHONE,
+      look: { x: homestead.x - 22, y: homestead.y - 16, scale: 16 },
+    },
     { name: "map", what: "the whole map, furthest out", ...desk, look: { x: 2048, y: 2048, scale: 0 } },
     { name: "capital", what: `${capital.name}'s square`, ...desk, look: { ...middle(capital.square), scale: 4 } },
     {
@@ -117,6 +147,19 @@ function views(world: WorldData, home: number): View[] {
     },
     { name: "phone-home", what: `home site ${site.name} whole`, ...PHONE, look: { ...middle(site), scale: whole } },
   ];
+}
+
+/**
+ * Where Tester's yard is staged: a mid yard on the capital's first free home site; any other on the first home site,
+ * the capital's first and then each town's in the map's order, that fits it, as the page would offer it.
+ */
+function homeFor(world: WorldData): number | { readonly town: number } {
+  if (yardStage === "mid") return { town: 0 };
+  const need = yardNeeds(staged(yardStage));
+  const order = world.towns.flatMap((t) => world.sites.filter((s) => s.kind === "home" && s.town === t.id));
+  const site = order.find((s) => fits(s, need));
+  if (site === undefined) throw new Error(`no home site fits a ${yardStage} yard (${need.w} by ${need.h})`);
+  return site.id;
 }
 
 /** A port nothing on this machine listens on now. */
@@ -241,11 +284,11 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
       const body: unknown = await res.json();
       return typeof body === "object" && body !== null && "made" in body ? body.made : null;
     };
-    await stage("works", [{ yard: "mid" }]);
-    const made = await stage("world", [{ home: { town: 0 } }]);
+    await stage("works", [{ yard: yardStage }]);
+    const world: WorldData = JSON.parse(readFileSync(join(tree, "packages/world/data/world.json"), "utf8"));
+    const made = await stage("world", [{ home: homeFor(world) }]);
     if (typeof made !== "object" || made === null || !("site" in made) || typeof made.site !== "number")
       throw new Error(`no home taken: ${JSON.stringify(made)}`);
-    const world: WorldData = JSON.parse(readFileSync(join(tree, "packages/world/data/world.json"), "utf8"));
     const vs = views(world, made.site);
     console.log(`${s.side}: drive`);
     const taken = await drive(

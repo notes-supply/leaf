@@ -638,7 +638,7 @@ export function drawYard(art: Art, now: Moment): boolean {
     lap("standing");
     lampLayer(f, others, runs ? NO_STILLS : stills);
     lap("dusk");
-    overYard(g, w, cx, cy, W, H, S.t, S.borders);
+    overYard(g, w, cx, cy, W, H, S.t, seamsShown());
     for (const o of others) overYard(g, o.d.yard, o.f.cx, o.f.cy, W, H, o.d.t, false, o.d.runs);
     marksLayer(f);
     lap("marks");
@@ -842,7 +842,8 @@ function flatLayer(f: Frame): void {
  * Lists what stands on a yard's land, far to near among everything else: its pieces, its depot with
  * what it wears, the redwoods (`trunks`), its fences, gate and signs, and undergrowth over the land it
  * does not own (falling away where the running yard has just bought a plot). Depths are the page's:
- * a still's are its own land's moved by where it lies (`lz`, none for the running yard).
+ * a still's are its own land's moved by where it lies (`lz`, none for the running yard). A yard on its site has no
+ * fence: the hedgerow its floor draws where its land meets the country's is its edge (`view/hedge.ts`).
  */
 function listYard(f: Frame, trunks: () => void): void {
   const { art, now, W, H, cx, cy, w, L, tx0, ty0, tx1, ty1 } = f;
@@ -882,7 +883,9 @@ function listYard(f: Frame, trunks: () => void): void {
     for (const [pic, x, z] of depotWears(era, w, S.t)) put(pic, dl + x, dt + z, dz + 0.1);
   }
   trunks();
-  for (let n = 0; n + 2 < L.fences.length; n += 3) {
+  // A neighbour's still is drawn only on its site.
+  const fences = stillNow.of === null && !yardOnCountry() ? L.fences.length : 0;
+  for (let n = 0; n + 2 < fences; n += 3) {
     const fx = L.fences[n] ?? 0;
     const fy = L.fences[n + 1] ?? 0;
     const across = L.fences[n + 2] === 1;
@@ -1106,6 +1109,12 @@ interface Still {
 /** The still being drawn, if any: what is the running yard's alone (the pinned tile, a plot being cleared) is not looked at for it. */
 const stillNow: { of: Still | null } = { of: null };
 /** A plot being cleared before the member's eyes: the running yard's alone. */
+/**
+ * Whether the seams between the yard's own plots are drawn (`S.borders`, the B key): on a yard on its site only while a
+ * tool is in hand, so the land it owns reads as one piece of ground and the plots show when you build.
+ */
+const seamsShown = (): boolean => S.borders && (S.hand.is !== "idle" || !yardOnCountry());
+
 const clearingOf = (p: Plot) => (stillNow.of === null ? S.clearing.get(p) : undefined);
 /** What the screen remembers of each still's pieces, by its yard; and its art, the running yard's with its land's own. */
 const stillMem = new WeakMap<Yard, Memory>();
