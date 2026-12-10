@@ -17,6 +17,7 @@
     "@sequoia-leaf/kit": "workspace:*",
     "@sequoia-leaf/pulls": "workspace:*",
     "@sequoia-leaf/raid": "workspace:*",
-    "@sequoia-leaf/town": "workspace:*"
+    "@sequoia-leaf/town": "workspace:*",
+    "skia-canvas": "4.0.2"
   }
 }
