@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import {
@@ -96,6 +97,18 @@ export interface Settings {
   readonly leafRole: LeafRoleAt | undefined;
   /** The moderator Worker that judges talk (`talk/moderator.ts`), when both its variables are set; without it talk is closed. */
   readonly moderator: ModeratorAt | undefined;
+  /** How Leaf makes the videos of pulls from Discord (`discord/videos.ts`). */
+  readonly videos: VideosAt;
+}
+
+/**
+ * The renderer of pulls' videos: the script Bun runs as its own process (`LEAF_VIDEO_RENDERER`: the source in a
+ * checkout, the bundle in the image), and where it keeps the clips it makes once (`LEAF_VIDEO_KEPT`, by default
+ * `videos` beside the database).
+ */
+export interface VideosAt {
+  readonly renderer: string;
+  readonly kept: string;
 }
 
 /** The moderator Worker: the address Leaf posts a line to (its `/judge`), and the secret it takes as a Bearer token. */
@@ -235,6 +248,10 @@ export const settings: Config.Config<Settings> = Config.all({
   leafRoleId: Config.schema(Snowflake, "LEAF_ROLE_ID").pipe(Config.withDefault("1576702762731831416")),
   moderatorUrl: optional(Config.String("MODERATOR_URL")),
   moderatorToken: optional(Config.Redacted("MODERATOR_TOKEN")),
+  videoRenderer: Config.String("LEAF_VIDEO_RENDERER").pipe(
+    Config.withDefault(join(import.meta.dir, "..", "..", "town", "src", "video", "main.ts")),
+  ),
+  videoKept: optional(Config.String("LEAF_VIDEO_KEPT")),
 }).pipe(
   Config.map((read): Settings => {
     const { databasePath, endpoint, bucket, accessKeyId, secretAccessKey, activityClientId: clientId } = read;
@@ -288,6 +305,10 @@ export const settings: Config.Config<Settings> = Config.all({
         read.moderatorUrl === undefined || read.moderatorToken === undefined
           ? undefined
           : { url: read.moderatorUrl, token: read.moderatorToken },
+      videos: {
+        renderer: read.videoRenderer,
+        kept: read.videoKept ?? join(databasePath === ":memory:" ? tmpdir() : dirname(databasePath), "videos"),
+      },
     };
   }),
 );

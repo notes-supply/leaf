@@ -16,7 +16,7 @@ import {
   type Tier,
   topChance,
 } from "@sequoia-leaf/pulls";
-import { EVERGREEN, poolName, prizeName, setHeadliner } from "@sequoia-leaf/pulls/names.ts";
+import { EVERGREEN, pityLine, poolName, prizeName, refusedLine, setHeadliner } from "@sequoia-leaf/pulls/names.ts";
 import type { BannerPerson } from "@sequoia-leaf/pulls/wire.ts";
 import { type Banner, BANNERS, GROVE } from "@sequoia-leaf/raid/content/banners.ts";
 import { type Catalog, catalogOf, rarityIn } from "@sequoia-leaf/raid/content/catalog.ts";
@@ -24,7 +24,7 @@ import { type FigureId, figureIn } from "@sequoia-leaf/raid/content/figures.ts";
 import { eraAt } from "@sequoia-leaf/raid/content/releases.ts";
 
 export { GROVE };
-export { EVERGREEN, poolName, prizeName, setHeadliner };
+export { EVERGREEN, pityLine, poolName, prizeName, refusedLine, setHeadliner };
 
 export const FIGURES_PLAY =
   "The figures you pull here play in The Little Raid. The Little Raid is on the great stump in the east.";
@@ -85,8 +85,6 @@ export function revealOf(cat: Catalog, note: PullsNote, banners: readonly Banner
 
 export const seedsOf = (notes: readonly PullsNote[]): string =>
   `+${seeds(notes.reduce((sum, n) => sum + (n.t === "pull" ? RATES.seeds[tierOf(n.rarity)] : 0), 0))}`;
-
-export const pityLine = (c: Pick<Counters, "top">): string => `${c.top} of ${RATES.top.certainAt}`;
 
 export const owedLine = (c: Pick<Counters, "owed">, name: string, several = false): string | null =>
   !c.owed
@@ -215,16 +213,6 @@ export function dayAndTime(at: number, zone?: string): string {
 
 export const nextFree = (free: PullsView["free"], zone?: string): string | null =>
   free.waiting >= RATES.free.most ? null : `Next free pull: ${dayAndTime(free.next, zone)}`;
-
-const REFUSED: Readonly<Record<string, string>> = {
-  not_enough_leaf: "Not enough Leaf.",
-  closed: "This banner has ended.",
-  no_free: "No free pull is waiting.",
-  not_enough_seeds: "Not enough Seeds.",
-  owned: "You have this already.",
-  prizes_changed: "The prizes changed. Look again.",
-};
-export const refusedLine = (code: string): string => REFUSED[code] ?? "That could not be done just now.";
 
 export function cannotPull(n: number, leaf: number, open: boolean, shut: string): string | null {
   if (!open) return shut;

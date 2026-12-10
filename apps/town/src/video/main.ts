@@ -73,6 +73,7 @@ function readAsked(v: unknown): Asked | null {
 const say = (answer: unknown): void => void process.stdout.write(`${JSON.stringify(answer)}\n`);
 say({ ready: true });
 for await (const line of console) {
+  if (line.trim() === "") continue;
   let id = "";
   try {
     const asked = readAsked(JSON.parse(line));

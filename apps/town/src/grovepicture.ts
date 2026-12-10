@@ -1000,7 +1000,7 @@ export function makeGroveDrawing(sprites: Sprites, art: CampArt, grove: GroveOn)
     say(head, r(W / 2 - widthOf(g, head, 2) / 2), 10, 2, LEAF, INK);
     s.list.forEach((p, k) => {
       const cx = r(W / 2 + ((k % cols) - (cols - 1) / 2) * cellW);
-      const feet = one ? 230 : 124 + Math.floor(k / cols) * 156;
+      const feet = one ? 214 : 124 + Math.floor(k / cols) * 156;
       const size = one ? revealSize(p) : endSize(p);
       const { spr } = standing(p, size);
       const tones = lit(p, 2, k);
@@ -1022,18 +1022,24 @@ export function makeGroveDrawing(sprites: Sprites, art: CampArt, grove: GroveOn)
       g.drawImage(spr, x, y);
       const name = p.says.name;
       const px = letters(name, cellW - 10, one ? [4, 3, 2] : [2, 1]);
-      say(name, r(cx - widthOf(g, name, px) / 2), feet + 4, px, CREAM, SKY[2]);
+      const below = feet + (one ? 12 : 4);
+      say(name, r(cx - widthOf(g, name, px) / 2), below, px, CREAM, SKY[2]);
       const starsN = STARS[p.finish];
       const gap = 17;
-      const starY = feet + 5 + px * 10;
-      const main = p.finish === "aurora" ? tones.l : p.finish === "leaf" ? LEAF : GOLD[1];
-      const shade = p.finish === "aurora" ? tones.m : p.finish === "leaf" ? GREEN[4] : GOLD[0];
-      const star = starSprite(STAR13, main, shade, CREAM);
-      for (let j = 0; j < starsN; j++)
+      const starY = below + 1 + px * 10;
+      let starH = 0;
+      for (let j = 0; j < starsN; j++) {
+        // As the reveal draws them: a top prize's stars each in a colour of the aurora.
+        const sky = lit(p, 2 + j * 0.33, k);
+        const main = p.finish === "aurora" ? sky.l : p.finish === "leaf" ? LEAF : GOLD[1];
+        const shade = p.finish === "aurora" ? sky.m : p.finish === "leaf" ? GREEN[4] : GOLD[0];
+        const star = starSprite(STAR13, main, shade, CREAM);
+        starH = star.height;
         g.drawImage(star, r(cx - ((starsN - 1) * gap) / 2 + j * gap - star.width / 2), starY);
+      }
       const tag = p.says.owned ? p.says.have : "New";
       const [bg, top, fg] = p.says.owned ? [SKY[1], SKY[3], WATER[3]] : [GOLD[1], GOLD[3], INK];
-      chip(tag, r(cx - chipWidth(tag, 1) / 2), starY + star.height + 2, bg, top, fg, 1);
+      chip(tag, r(cx - chipWidth(tag, 1) / 2), starY + starH + 2, bg, top, fg, 1);
     });
   }
 

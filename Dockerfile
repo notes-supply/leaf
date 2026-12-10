@@ -42,10 +42,44 @@ COPY apps/town apps/town
 COPY apps/works apps/works
 COPY apps/battler apps/battler
 RUN bun packages/kit/tools/build-pages.ts /app/public
+# The renderer of pulls' videos for Discord (apps/town/src/video), the Grove's own drawing code bundled with Skia's
+# canvas for this platform, and the game's font, which it draws its words in.
+RUN bun build apps/town/src/video/main.ts --target bun --outdir /app/render --external sharp \
+      --external '@skia-canvas/darwin-*' --external '@skia-canvas/win32-*' \
+      --external '@skia-canvas/linux-arm64-*' --external '@skia-canvas/linux-x64-musl' \
+  && cp -r packages/kit/src/fonts /app/render/fonts
+
+# ffmpeg for the clips of pulls' videos (apps/town/src/video/render.ts), built with only what they use: raw pictures
+# and sound in, scaled, H.264 (Debian's libx264) and AAC out, in MP4. Debian's own ffmpeg added 483 MB to the image.
+FROM docker.io/oven/bun:1.4.5-slim AS ffmpeg
+
+ARG FFMPEG=7.1.6
+ARG FFMPEG_SHA256=d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends build-essential nasm pkg-config libx264-dev curl ca-certificates xz-utils \
+  && rm -rf /var/lib/apt/lists/*
+WORKDIR /build
+RUN curl -fsSLO "https://ffmpeg.org/releases/ffmpeg-${FFMPEG}.tar.xz" \
+  && echo "${FFMPEG_SHA256}  ffmpeg-${FFMPEG}.tar.xz" | sha256sum -c - \
+  && tar xf "ffmpeg-${FFMPEG}.tar.xz"
+RUN cd "ffmpeg-${FFMPEG}" \
+  && ./configure --prefix=/opt/ffmpeg --enable-gpl --enable-libx264 \
+      --disable-everything --disable-autodetect --disable-network --disable-doc --disable-debug \
+      --disable-ffplay --disable-ffprobe \
+      --enable-protocol=file,pipe --enable-demuxer=rawvideo,pcm_s16le --enable-decoder=rawvideo,pcm_s16le \
+      --enable-encoder=libx264,aac --enable-muxer=mp4 \
+      --enable-filter=scale,format,aformat,aresample,anull,null,copy \
+  && make -j"$(nproc)" \
+  && make install
 
 FROM docker.io/oven/bun:1.4.5-slim
 
 WORKDIR /app
+
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends libx264-164 \
+  && rm -rf /var/lib/apt/lists/*
+COPY --from=ffmpeg /opt/ffmpeg/bin/ffmpeg /usr/local/bin/ffmpeg
 
 # Dependencies first, so a change to the source reuses this layer.
 COPY package.json bun.lock bunfig.toml ./
@@ -76,11 +110,13 @@ COPY packages/world packages/world
 COPY packages/land packages/land
 COPY packages/country packages/country
 COPY --from=pages /app/public /app/public
+COPY --from=pages /app/render /app/render
 
 # The database lives in /data, which production mounts as a volume. Creating
 # it here, owned by the unprivileged user, makes a new volume writable.
 RUN mkdir /data && chown bun:bun /data
-ENV DATABASE_PATH=/data/leaf.db PORT=3000 NODE_ENV=production PUBLIC_DIR=/app/public
+ENV DATABASE_PATH=/data/leaf.db PORT=3000 NODE_ENV=production PUBLIC_DIR=/app/public \
+  LEAF_VIDEO_RENDERER=/app/render/main.js LEAF_VIDEO_FONTS=/app/render/fonts
 USER bun
 EXPOSE 3000
 

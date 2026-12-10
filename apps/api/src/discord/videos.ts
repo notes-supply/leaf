@@ -1,0 +1,171 @@
+/**
+ * The videos of pulls asked for from Discord, made by the renderer (`apps/town/src/video`) in a process of its own,
+ * started the first time one is asked for, at a lower priority than Leaf's. It makes one at a time, so however many
+ * players roll at once it takes about one core, and Leaf none: they wait their turn, and past `most` waiting they get
+ * no video (the answer is said in words). A renderer that fails or stalls is stopped, and the next roll starts another.
+ */
+import { readFileSync, rmSync } from "node:fs";
+
+import type { PullsNote } from "@sequoia-leaf/pulls";
+import { Clock, Context, Duration, Effect, Exit, Layer, Option, Queue, Schema, Scope, Semaphore, Stream } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+
+import { AppConfig } from "../config.ts";
+
+/** A roll, as the renderer draws it (`apps/town/src/video/render.ts`). */
+export interface Roll {
+  readonly at: number;
+  readonly pool: string;
+  readonly people: readonly { readonly banner: string; readonly id: string; readonly name: string }[];
+  readonly notes: readonly PullsNote[];
+}
+
+export type Want = "video" | "still";
+
+export interface Made {
+  readonly want: Want;
+  readonly bytes: Uint8Array;
+}
+
+/** How long the renderer has to start, and to make one video: a 10-pull drawn from nothing took 4 s on 10 Dec. */
+const STARTS_WITHIN = Duration.seconds(30);
+const MAKES_WITHIN = Duration.seconds(60);
+/** The renderer holds about 430 MB while it runs (10 Dec): it is stopped after this long with no roll to make. */
+const IDLE_FOR = Duration.minutes(10);
+
+const Answer = Schema.Union([
+  Schema.Struct({ ready: Schema.Literal(true) }),
+  Schema.Struct({ id: Schema.String, file: Schema.String }),
+  Schema.Struct({ id: Schema.String, error: Schema.String }),
+]);
+const readAnswer = Schema.decodeUnknownOption(Schema.fromJsonString(Answer));
+
+interface Running {
+  readonly ask: (line: string) => Effect.Effect<Option.Option<typeof Answer.Type>>;
+  readonly scope: Scope.Closeable;
+}
+
+export class PullVideos extends Context.Service<
+  PullVideos,
+  {
+    /** A roll's video or picture of what came out; none if `most` are already waiting, or it could not be made. */
+    readonly make: (want: Want, roll: Roll, most: number) => Effect.Effect<Made | null>;
+  }
+>()("leaf/PullVideos") {
+  static readonly layer = Layer.effect(
+    PullVideos,
+    Effect.gen(function* () {
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const { videos } = yield* AppConfig;
+      const life = yield* Effect.scope;
+      const turn = yield* Semaphore.make(1);
+      const state: { running: Running | null; waiting: number; asked: number; used: number } = {
+        running: null,
+        waiting: 0,
+        asked: 0,
+        used: 0,
+      };
+
+      const start = Effect.gen(function* () {
+        const scope = yield* Scope.fork(life);
+        const handle = yield* spawner
+          .spawn(
+            // Niced, so a turn of the game's thread always comes before a picture.
+            ChildProcess.make("nice", ["-n", "10", process.execPath, videos.renderer], {
+              env: { LEAF_VIDEO_KEPT: videos.kept },
+              extendEnv: true,
+            }),
+          )
+          .pipe(Scope.provide(scope));
+        const said = yield* Queue.unbounded<string>();
+        const asks = yield* Queue.unbounded<string>();
+        yield* handle.stdout.pipe(
+          Stream.decodeText,
+          Stream.splitLines,
+          Stream.runForEach((line) => Queue.offer(said, line)),
+          Effect.ignore,
+          Effect.forkIn(scope),
+        );
+        yield* Stream.fromQueue(asks).pipe(
+          Stream.map((line) => `${line}\n`),
+          Stream.encodeText,
+          Stream.run(handle.stdin),
+          Effect.ignore,
+          Effect.forkIn(scope),
+        );
+        const next = Queue.take(said).pipe(Effect.map(readAnswer));
+        const ask = (line: string) =>
+          Queue.offer(asks, line).pipe(
+            Effect.andThen(next),
+            Effect.timeoutOption(MAKES_WITHIN),
+            Effect.map(Option.flatten),
+          );
+        const ready = yield* next.pipe(Effect.timeoutOption(STARTS_WITHIN), Effect.map(Option.flatten));
+        if (Option.isNone(ready) || !("ready" in ready.value)) {
+          yield* Scope.close(scope, Exit.void);
+          return yield* Effect.fail(new Error("The renderer did not start"));
+        }
+        return { ask, scope } satisfies Running;
+      });
+
+      const stop = Effect.suspend(() => {
+        const running = state.running;
+        state.running = null;
+        return running === null ? Effect.void : Scope.close(running.scope, Exit.void);
+      });
+
+      yield* Effect.sleep(Duration.minutes(1)).pipe(
+        Effect.andThen(
+          turn.withPermits(1)(
+            Effect.flatMap(Clock.currentTimeMillis, (now) =>
+              state.running !== null && now - state.used >= Duration.toMillis(IDLE_FOR) ? stop : Effect.void,
+            ),
+          ),
+        ),
+        Effect.forever,
+        Effect.forkIn(life),
+      );
+
+      const made = (want: Want, roll: Roll) =>
+        Effect.gen(function* () {
+          state.used = yield* Clock.currentTimeMillis;
+          state.running ??= yield* start;
+          const id = `${Date.now().toString(36)}-${++state.asked}`;
+          const answer = yield* state.running.ask(JSON.stringify({ id, want, roll }));
+          if (Option.isNone(answer) || "ready" in answer.value || answer.value.id !== id) {
+            yield* Effect.logWarning("discord_video_stalled");
+            yield* stop;
+            return null;
+          }
+          if ("error" in answer.value) {
+            yield* Effect.logWarning("discord_video_failed").pipe(Effect.annotateLogs({ error: answer.value.error }));
+            return null;
+          }
+          const file = answer.value.file;
+          const bytes = yield* Effect.sync(() => {
+            try {
+              return new Uint8Array(readFileSync(file));
+            } finally {
+              rmSync(file, { force: true });
+            }
+          });
+          return { want, bytes } satisfies Made;
+        }).pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("discord_video_failed", cause).pipe(Effect.andThen(stop), Effect.as(null)),
+          ),
+        );
+
+      return PullVideos.of({
+        make: (want, roll, most) =>
+          Effect.suspend(() => {
+            if (state.waiting >= most) return Effect.succeed(null);
+            state.waiting += 1;
+            return turn
+              .withPermits(1)(made(want, roll))
+              .pipe(Effect.ensuring(Effect.sync(() => void (state.waiting -= 1))));
+          }),
+      });
+    }),
+  );
+}

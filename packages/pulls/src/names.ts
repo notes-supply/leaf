@@ -9,6 +9,7 @@ import { LOOK_KINDS, LOOKS } from "@sequoia-leaf/raid/content/looks.ts";
 import { LAST_ERA } from "@sequoia-leaf/raid/content/releases.ts";
 import { thingOf } from "@sequoia-leaf/town/things.ts";
 
+import { type Counters, RATES } from "./game.ts";
 import type { BannerPerson } from "./wire.ts";
 
 /** The grove's own name. */
@@ -32,3 +33,20 @@ export function prizeName(cat: Catalog, prize: string, banners: readonly BannerP
   if (kind === "look") return LOOK_KINDS.flatMap((k) => LOOKS[k]).find((l) => l.id === id)?.name ?? id;
   return headlinerName(id, banners) ?? "The headliner";
 }
+
+/** Why a pull or an exchange was not done, as the player is told it, by the play service's code. */
+const REFUSED: Readonly<Record<string, string>> = {
+  not_enough_leaf: "Not enough Leaf.",
+  closed: "This banner has ended.",
+  no_free: "No free pull is waiting.",
+  not_enough_seeds: "Not enough Seeds.",
+  owned: "You have this already.",
+  prizes_changed: "The prizes changed. Look again.",
+  leaf_closed: "Spending Leaf is closed right now.",
+  members_only: "Pulls are for guild members.",
+  slow: "Slow down a little.",
+};
+export const refusedLine = (code: string): string => REFUSED[code] ?? "That could not be done just now.";
+
+/** How far a kind of pool's counter is towards a certain top prize. */
+export const pityLine = (c: Pick<Counters, "top">): string => `${c.top} of ${RATES.top.certainAt}`;
