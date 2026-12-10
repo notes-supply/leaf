@@ -477,17 +477,31 @@ describe("trading", () => {
     expect((await stateOf(alice)).bag.honey).toBe(3);
   });
 
-  it("is for players in the guild: a guest neither makes an offer nor is offered one", async () => {
+  it("is for everyone who plays: a player outside the guild trades with a member, either way round", async () => {
     await tune();
     await seed(alice, [critter(alice, 1)], { honey: 3 });
-    await seed(carol, [critter(carol, 1)], { honey: 3 }, true);
-    expect(await answered(offerTo("carol", "alice", [some("honey", 1)], []))).toEqual([
-      409,
-      { code: "guest", message: "Guests cannot trade.", by: "maker" },
-    ]);
-    expect(await answered(offerTo("alice", "carol", [some("honey", 1)], []))).toEqual([
-      409,
-      { code: "guest", message: "They play as a guest, and guests cannot trade.", by: "taker" },
+    await seed(carol, [critter(carol, 1)], { glass: 3 }, true);
+    const guestOf = async (player: PlayerId) => {
+      const [row] = await leaf.query(
+        (sql) =>
+          sql<{
+            readonly guest: number;
+          }>`SELECT guest FROM play_state WHERE player_id = ${player} AND game = 'critters'`,
+      );
+      return row?.guest;
+    };
+    const fromCarol = await made("carol", "alice", [some("glass", 2)], []);
+    await tradedBy("alice", fromCarol.id);
+    expect([await guestOf(carol), await guestOf(alice)]).toEqual([1, 0]);
+    const fromAlice = await made("alice", "carol", [some("honey", 2)], []);
+    await tradedBy("carol", fromAlice.id);
+    expect([await guestOf(alice), await guestOf(carol)]).toEqual([0, 1]);
+    const [a, c] = [await stateOf(alice), await stateOf(carol)];
+    expect([a.bag.glass, a.bag.honey, c.bag.glass, c.bag.honey]).toEqual([
+      2,
+      1,
+      1,
+      newState({ now: T0 }).bag.honey + 2,
     ]);
   });
 

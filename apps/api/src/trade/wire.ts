@@ -57,7 +57,6 @@ export const HOLDING_CODES = [
 export const TRADE_CODES = [
   ...HOLDING_CODES,
   "closed",
-  "guest",
   "self",
   "too_many_things",
   "too_many_waiting",
