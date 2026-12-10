@@ -1,0 +1,19 @@
+{
+  "id": "roomier-camp-and-grove-glade",
+  "at": "2026-12-10T23:43Z",
+  "title": "bigger camp, and the Grove moved out of the shrubs",
+  "lines": [
+    "your camp is bigger now. inside the gate there's a court with a store shed.",
+    "south of the fire there's a meadow with a ring of stones for setting out a collection.",
+    "walk up to the shed to open Storage. the hammer still works, and the dock has a Storage button."
+  ],
+  "more": [
+    {
+      "head": "the Grove",
+      "points": [
+        "it has a glade of its own in the woods south of the square. follow the path down from the fire.",
+        "nothing you placed has moved. open pages reload once."
+      ]
+    }
+  ]
+}
