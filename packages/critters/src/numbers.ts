@@ -74,10 +74,15 @@ export const NUMBERS = {
     growth: 0.09,
     /**
      * The wild side's might (the raid's percent on health, attack and power) is `even` times the party's size
-     * over the wild count, to the power `spread`: equal levels are about even whatever the sizes.
+     * over the wild count, to the power `spread`, then `deeper` more at the top level, growing with the wild
+     * critters' level past 1 to the power `bend` (`wildMight`). Tuned on the game's species with
+     * `tools/cost.ts`: a level-40 party wins about half at level 40 and nearly all at 30, a place at its own level
+     * a little more than half.
      */
-    even: 100,
+    even: 102,
     spread: 0.84,
+    deeper: 0.07,
+    bend: 3,
   },
 
   /** The most graphemes a nickname holds. */

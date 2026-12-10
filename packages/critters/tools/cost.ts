@@ -1,16 +1,20 @@
-// What Critters costs Leaf's serving thread: one fight of a party of six against one to three, and a whole
-// 8-hour walk worked out at once (`advance`), as a player coming back to a state stored when it set off.
-// Run with the game's species, or the tests' three while the table is empty:
-//   bun tools/cost.ts [party level] [place]
-import { type Ctx, mix } from "@sequoia-leaf/core";
+// How Critters' fights come out, and what Critters costs Leaf's serving thread. Win rates on fixed dice: a party of
+// six drawn by meeting weight from every species, against foes as a place meets them (`wildOf`), at a level-40 party
+// against every place's foes at 30 and at 40, and at each place at its own level. Then one fight of a party of six
+// against one to three, and a whole 8-hour walk worked out at once (`advance`), as a player coming back to a state
+// stored when it set off. Run with the game's species, or the tests' three while the table is empty:
+//   bun tools/cost.ts [party level] [place] [dice]
+import { below, type Ctx, draw32, mix, weighted } from "@sequoia-leaf/core";
 
 import { type Fighter, fightsOf } from "../src/fight.ts";
 import { critters } from "../src/game.ts";
 import { xpAt } from "../src/grow.ts";
-import { placeOf } from "../src/places.ts";
+import { NUMBERS } from "../src/numbers.ts";
+import { type Place, placeOf, PLACES } from "../src/places.ts";
 import type { State } from "../src/shapes.ts";
 import { SPECIES } from "../src/species.ts";
 import { FERN, FIXTURES } from "../src/testkit.ts";
+import { kitOf, wildOf } from "../src/walk.ts";
 
 const species = SPECIES.length > 0 ? SPECIES : FIXTURES;
 const level = Number(process.argv[2] ?? 34);
@@ -32,6 +36,33 @@ const said = (ms: number[]): string => {
 };
 const six = (seed: number): Fighter[] =>
   Array.from({ length: 6 }, (_, i) => ({ species: species[mix(seed, i) % species.length] ?? FERN, level }));
+
+/** Runs a win rate is counted over: its two-sigma spread is under 2 points. */
+const RATE_RUNS = 2500;
+const dice = Number(process.argv[4] ?? 1);
+const kit = kitOf(species);
+const byMeeting = species.map((s) => NUMBERS.walk.met[s.rarity]);
+function wins(partyLevel: number, places: readonly Place[], wildLevel: (p: Place) => number): number {
+  let won = 0;
+  for (let run = 0; run < RATE_RUNS; run++) {
+    const r = { rng: mix(dice, run) };
+    const at = places[below(r, places.length)] ?? PLACES[0];
+    if (!at) throw new Error("no places");
+    const party = Array.from({ length: 6 }, () => ({
+      species: species[weighted(r, byMeeting)] ?? FERN,
+      level: partyLevel,
+    }));
+    const wild = wildOf(kit, at, r).map((s) => ({ species: s, level: wildLevel(at) }));
+    if (kit.fights.fight(kit.fights.setup(party, wild, draw32(r), T0)).result === "win") won++;
+  }
+  return won / RATE_RUNS;
+}
+const pct = (n: number): string => `${Math.round(n * 100)}%`.padStart(4);
+console.log(`win rates, ${RATE_RUNS} fights each, dice ${dice}:`);
+console.log(`  40 against every place at 30  ${pct(wins(40, PLACES, () => 30))}`);
+console.log(`  40 against every place at 40  ${pct(wins(40, PLACES, () => 40))}`);
+for (const p of PLACES)
+  console.log(`  ${p.name.padEnd(28)} ${pct(wins(p.level, [p], (q) => q.level))}  (level ${p.level})`);
 
 const fights = fightsOf(species);
 const there = species.filter((s) => s.lives.includes(place.habitat));

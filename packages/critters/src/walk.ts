@@ -51,7 +51,8 @@ function clayTo(s: State, t: number): State {
   return { ...s, bag: clay === s.bag.clay ? s.bag : { ...s.bag, clay }, clayAt: s.clayAt + due * every };
 }
 
-function wildOf(kit: Kit, place: Place, r: Stream): Species[] {
+/** Who a place meets in a stretch: one to three of those living there, each drawn by its rarity's meeting weight. */
+export function wildOf(kit: Kit, place: Place, r: Stream): Species[] {
   const there = kit.dwellers(place.habitat);
   if (there.length === 0) return [];
   const { least, most } = NUMBERS.walk.foes;

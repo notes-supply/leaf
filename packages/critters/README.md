@@ -33,10 +33,12 @@ fight is handed the raid's catalogue of its era with each species in the place o
 on the species' own `ability.n`. No two species move as one figure, and a species' `ability.n` names what
 its figure's does. The raid's own fights, fixtures and rules version do not change.
 
-A level maps to the engine's stars and level by `strengthOf`: strength grows 9% of its level-1 self a
-level. The wild side's might is 100 times the party's size over the wild count, to the power 0.84, which
-measured even for every party size against one to three at every level: a party of six at level 40 wins
-about half its fights at a level-40 place and nearly all at a level-30 one (`src/fight.test.ts`).
+A level maps to the engine by `strengthOf`: strength grows 9% of its level-1 self a level, as the most stars
+it reaches and the rest, which its side's might carries (might grows a body and its abilities alike; the
+engine's own level grows the body alone, and tilted fights toward the party within each star). The wild side's
+might is `even` times the party's size over the wild count to the power 0.84, and a little more toward level 40
+(`deeper`, `bend`). `tools/cost.ts` shows how fights come out with the game's species: a level-40 party wins
+about half its fights at level 40, nearly all at level 30, and a place at its own level a little more than half.
 
 ## A walk
 
