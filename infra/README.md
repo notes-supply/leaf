@@ -85,6 +85,8 @@ webhook secrets, and they would be written into the state.
   checks it against the application's own webhook secret, so it is set by
   hand, like the secret values below.
 - **The two R2 buckets**, as described above.
+- **The moderator Worker** in `moderator/`, which judges Leaf's chat lines with no Cloudflare token in Coolify.
+  It is deployed by hand; its README says how and what its secret can do.
 - **Secret values**: `BACKEND_INTERNAL_TOKEN`, which the backend owns, and
   `BACKUP_S3_ACCESS_KEY_ID` with `BACKUP_S3_SECRET_ACCESS_KEY`, the R2 token
   for the backups bucket and nothing else. They are set by hand in Coolify, so

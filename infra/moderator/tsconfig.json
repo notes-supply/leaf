@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Bun's types as packages/core installs them: this folder is not a workspace and installs nothing.
+    "typeRoots": ["../../packages/core/node_modules/@types"],
+    "types": ["bun"]
+  },
+  "include": ["src", "test", "eval"]
+}

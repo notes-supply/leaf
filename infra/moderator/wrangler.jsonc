@@ -1,0 +1,12 @@
+// Deployed by hand (README.md). Leaf reaches it at https://sequoia-leaf-moderator.<account subdomain>.workers.dev.
+{
+  "$schema": "https://unpkg.com/wrangler@4.156.0/config-schema.json",
+  "name": "sequoia-leaf-moderator",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "ai": { "binding": "AI" },
+  "durable_objects": { "bindings": [{ "name": "CEILING", "class_name": "Ceiling" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Ceiling"] }],
+}

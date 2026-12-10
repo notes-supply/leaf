@@ -237,12 +237,19 @@ jobs:
         with:
           version: "2026.10.17"
           sha256: fe6dd17e68e09682b31d2e7bb7bb755d22636ac1af5d94621e300f2ca9e9fe8a
-          install_args: opentofu
+          install_args: opentofu bun
       - name: Check infra/
         run: |
           tofu -chdir=infra fmt -check -diff
           tofu -chdir=infra init -backend=false -input=false -lockfile=readonly
           tofu -chdir=infra validate
+      # infra/moderator is not a workspace, so the repository's checks neither type-check it nor run its tests.
+      - name: The moderator Worker's types and tests
+        run: |
+          bun install --frozen-lockfile
+          cd infra/moderator
+          bun check
+          bun test
 
   # The image, built as production builds it and started. It keeps Docker's media types, without
   # which podman drops its health check, and so has no provenance, which needs OCI's. Its own health
