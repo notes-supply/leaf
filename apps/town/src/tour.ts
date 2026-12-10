@@ -43,8 +43,8 @@ export const STOPS: readonly Stop[] = [
     name: "the Market",
     ask: "shop with Coins?",
     lines: [
-      "The Market sells things for your camp, for Coins.",
-      "What you buy waits in your camp's Storage. One stall is mine. I nap on the stock.",
+      "The Market sells things for your camp, for Coins, and curios for Leaf.",
+      "Things for your camp wait in its Storage. One stall is mine. I nap on the stock.",
     ],
   },
   {
