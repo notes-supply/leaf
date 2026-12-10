@@ -67,21 +67,25 @@ Wrangler reads `wrangler.jsonc`, which binds the model (`AI`) and the counter (`
 counter's storage on the first deploy. It uses Wrangler rather than `cf deploy`, which builds from a
 `cloudflare.config.ts`. Both run as whoever is signed in; `wrangler whoami` says who.
 
+It belongs in Cloudflare account Notes Supply AB, which Wrangler must be told, since it can sign in to several
+(`wrangler whoami` lists their IDs):
+
 ```sh
 cd infra/moderator
-wrangler deploy                      # prints https://sequoia-leaf-moderator.<subdomain>.workers.dev
+export CLOUDFLARE_ACCOUNT_ID=<Notes Supply AB's account ID>
+wrangler deploy                      # prints https://sequoia-leaf-moderator.notes-a37.workers.dev
 openssl rand -base64 48 | tr -d '\n' > ~/.cache/moderator-token
 wrangler secret put MODERATOR_TOKEN < ~/.cache/moderator-token
-curl -sS https://sequoia-leaf-moderator.<subdomain>.workers.dev/judge \
+curl -sS https://sequoia-leaf-moderator.notes-a37.workers.dev/judge \
   -H "authorization: Bearer $(cat ~/.cache/moderator-token)" -H 'content-type: application/json' \
   -d '{"text":"gg everyone"}'
 ```
 
-Then set Leaf's `MODERATOR_URL` (the URL with `/judge`) and `MODERATOR_TOKEN` in Coolify by hand, like the other
-secret values, and delete `~/.cache/moderator-token`.
+Then set Leaf's `MODERATOR_URL` (the URL with `/judge`) and `MODERATOR_TOKEN` in Infisical project `leaf`, like
+the other secret values, restart Leaf, and delete `~/.cache/moderator-token`.
 
 To rotate the secret, run the last three commands again with a new value. The old secret stops working as soon
-as the Worker has the new one, so Leaf's calls get 401 until Coolify has it too and Leaf is redeployed.
+as the Worker has the new one, so Leaf's calls get 401 until Infisical has it too and Leaf is restarted.
 
 ## Checks
 

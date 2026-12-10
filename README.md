@@ -67,17 +67,24 @@ README of its own.
 
 ## Production
 
-- Merging to `main` deploys: Coolify on the Sequoia server builds the `Dockerfile` and replaces the
-  container (`sequoia-leaf-prod`). Settings are in `infra/` and `apps/api/src/config.ts`; secrets
-  are set by hand in Coolify.
+- Leaf runs on thasus, Notes' Kubernetes cluster, in the box `apps/leaf` of notes-supply/thasus-gitops
+  (its `docs/apps.md`). Each merge to `main` runs `.github/workflows/release.yml`: it builds the
+  `Dockerfile`, publishes `deploy/` pinned to that image and signed keyless, and pings the cluster,
+  which runs it about a minute after the merge. Settings that are not secret are in `deploy/leaf.yaml`;
+  secrets are in Infisical project `leaf`. Until the move from the Sequoia server, thasus keeps Leaf
+  parked at zero replicas and Coolify (`infra/`) still serves players.
+- The backend calls Leaf's internal routes through the tunnel, with the internal token, and Leaf takes
+  them only from the addresses in `LEAF_INTERNAL_FROM` (the Sequoia server), as Cloudflare names the
+  caller in `CF-Connecting-IP`.
 - Migrations apply at start, before requests. A migration is `apps/api/migrations/NNNN_name.ts`, one
   `sql` call per statement: the SQLite client runs one statement per call and cuts a script short
   silently.
 - Every six hours a snapshot of the database goes to `/data/backups` (the newest 28 are kept), and
   off the server when the `BACKUP_S3_*` variables are set. To restore: stop the app, copy the
   snapshot over `/data/leaf.db`, delete `leaf.db-wal` and `leaf.db-shm`, start the app.
-- Metrics are at `GET /metrics` on `LEAF_METRICS_BIND`; logs go to Loki; the `Leaf` dashboard is in
-  Sequoia's Grafana (`sequoia-monitor`).
+- Metrics are at `GET /metrics` on `LEAF_METRICS_BIND`. On thasus, Leaf's own Alloy sends its logs to
+  thasus-logs (30 days) and its metrics to thasus-metrics; slow frames:
+  `{cluster="thasus", service="leaf"} |= "page_slow" | json`.
 - Two hand corrections of 2026-11-19 (#18, #23) are in the ledger as reversal entries with memos.
 - The staff's tools are `apps/api/scripts/`: each says at its top how to run it and what makes it safe.
 - The world's home sites are held in `world_homes` (`apps/api/src/world/claims.ts`) and served at
