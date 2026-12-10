@@ -126,12 +126,23 @@ interface DockEntry {
 }
 
 const dockButtons = new Map<string, HTMLElement>();
+// What stays at the end of every dock, whatever place's dock it is (the chat button), or nothing.
+const dockEnd: { node: HTMLElement | null } = { node: null };
+
+export function setDockEnd(node: HTMLElement | null): void {
+  if (dockEnd.node === node) return;
+  dockEnd.node?.remove();
+  dockEnd.node = node;
+  const dock = $("dock");
+  if (node) dock.append(node);
+  dock.style.setProperty("--n", String(Math.max(1, dockButtons.size + (node ? 1 : 0))));
+}
 
 export function setDock(entries: readonly DockEntry[]): void {
   const dock = $("dock");
   dock.replaceChildren();
   dockButtons.clear();
-  dock.style.setProperty("--n", String(Math.max(1, entries.length)));
+  dock.style.setProperty("--n", String(Math.max(1, entries.length + (dockEnd.node ? 1 : 0))));
   for (const e of entries) {
     const b = el("button", "k-slot", { type: "button", "aria-label": e.name }, shown(e.art, 1));
     b.addEventListener("click", e.press);
@@ -139,6 +150,7 @@ export function setDock(entries: readonly DockEntry[]): void {
     dockButtons.set(e.id, b);
     dock.append(b);
   }
+  if (dockEnd.node) dock.append(dockEnd.node);
   litFor = null;
 }
 

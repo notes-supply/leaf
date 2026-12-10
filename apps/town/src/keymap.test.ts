@@ -49,7 +49,11 @@ describe("the town's keys", () => {
       expect([TOWN_KEYS.of(sent("KeyA", "q"))?.id, TOWN_KEYS.of(sent("KeyQ", "a"))]).toEqual(["left", undefined]);
       expect(TOWN_KEYS.held("left")).toBe(true);
       expect(TOWN_KEYS.names("left")).toEqual(["Q", "Left"]);
-      expect(["Enter", "Space", "KeyE"].map((code) => TOWN_KEYS.of(sent(code, ""))?.id)).toEqual(["use", "use", "use"]);
+      expect(["Enter", "Space", "KeyE"].map((code) => TOWN_KEYS.of(sent(code, ""))?.id)).toEqual([
+        "talk",
+        "use",
+        "use",
+      ]);
       expect(["Delete", "Backspace", "KeyR"].map((code) => TOWN_KEYS.of(sent(code, ""))?.id)).toEqual([
         "stow",
         "stow",

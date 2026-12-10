@@ -4,7 +4,9 @@ import {
   decodeSnapshot,
   encodeMove,
   type GameId,
+  type Held,
   isNudge,
+  type Line,
   type LiveMember,
   livePath,
   type Motion,
@@ -47,13 +49,17 @@ export function sendIn(m: Motion, sent: Motion | null, sentAt: number, now: numb
 export type LiveStatus = "connecting" | "open" | "closed" | "replaced" | "signedout";
 
 export interface LiveEars {
-  welcome?(you: number, room: string, roster: readonly LiveMember[], restarted: boolean): void;
+  welcome?(you: number, room: string, roster: readonly LiveMember[], restarted: boolean, lines?: readonly Line[]): void;
   joined?(m: LiveMember): void;
   left?(id: number): void;
   act?(id: number, kind: string, arg: string): void;
   did?(rev: number, did: readonly unknown[], after: unknown, ids?: readonly string[], room?: string): void;
   changed?(rev: number, room?: string): void;
   nudged?(n: Nudge): void;
+  said?(line: Line, c?: number): void;
+  held?(c: number, why: Held, until?: number): void;
+  // Runtime data changed (`talk`, `items`): read it again.
+  data?(name: string, rev: number): void;
   own?(frame: string | ArrayBuffer): void;
   status?(s: LiveStatus): void;
 }
@@ -274,15 +280,18 @@ function roomSaid(l: Link, m: Exclude<ToClient, Nudge>, ears: LiveEars): void {
       return m.v === undefined ? heardAbout(m.who) : l.about.given(m.v, m.who);
     case "aboutChanged":
       return l.about.changed(m);
+    case "said":
+      return ears.said?.(m.line, m.c);
+    case "held":
+      return ears.held?.(m.c, m.why, m.until);
+    case "data":
+      return ears.data?.(m.name, m.rev);
     case "error":
     case "welcome":
     case "pong":
-    // Talk (live version 4) and items (5): no page shows them yet.
-    case "said":
-    case "held":
+    // Items (live version 5): no page shows them yet.
     case "used":
     case "wore":
-    case "data":
       return;
   }
 }
@@ -452,7 +461,7 @@ export function joinLive(first: string, ears: LiveEars = {}, encode = encodeMove
     inRoom(room);
     askAgain();
     sent = null;
-    ears.welcome?.(m.you, m.room, m.roster, restarted);
+    ears.welcome?.(m.you, m.room, m.roster, restarted, m.lines);
     if (motion && sent === null) want(motion);
   }
 

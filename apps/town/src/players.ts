@@ -24,6 +24,7 @@ import { TOWN } from "@sequoia-leaf/town/map/map.ts";
 import { cardLine } from "./about.ts";
 import { face, feet, footfall, headOf, hop, makeActor, onScreen, putAs, say, stepActor } from "./actors.ts";
 import { unread } from "./board.ts";
+import { chatData, chatEntered, chatHeld, chatLeft, chatSaid } from "./chat.ts";
 import { emoteOver, float } from "./fx.ts";
 import { type Actor, G, hooks, ROOM, type Seat, SEED, toPage } from "./game.ts";
 import { guild } from "./guild.ts";
@@ -155,6 +156,7 @@ const company = new Company<Drawn>(drawnOf, {
   },
   status: (s) => {
     heardLive(s);
+    if (s !== "open") chatLeft();
     if (s === "replaced" || s === "signedout") letGoOf(s);
     showLink();
   },
@@ -178,8 +180,9 @@ const learn = (m: LiveMember): void => {
 
 const ears: LiveEars = {
   ...company.ears,
-  welcome(you, name, roster, restarted) {
+  welcome(you, name, roster, restarted, lines) {
     company.ears.welcome?.(you, name, roster, restarted);
+    chatEntered(name, lines);
     skinState.roomDirty = true;
     for (const m of roster) learn(m);
     showLink();
@@ -202,6 +205,9 @@ const ears: LiveEars = {
   changed(rev) {
     void campChanged(rev);
   },
+  said: (line, c) => chatSaid(line, c, liveActor(line.player)),
+  held: chatHeld,
+  data: chatData,
 };
 
 function alone(): boolean {
@@ -254,6 +260,7 @@ function letGoOf(why: LetGo): void {
 function enterRoom(name: string): void {
   if (!isLive()) return;
   said = null;
+  chatLeft();
   if (room) room.go(name);
   else room = joinLive(name, ears);
 }
@@ -267,6 +274,7 @@ export function onStage(place: Place | null): void {
   skinState.dirty = true;
   skinState.roomDirty = true;
   closeEmotes();
+  chatLeft();
   if (to.at === "room") enterRoom(to.room);
   else if (to.at === "away") room?.go(null);
   else {
@@ -376,6 +384,10 @@ export function livePlayers(): readonly Actor[] {
 
 const isLivePlayer = (a: Actor): boolean => livePlayers().includes(a);
 
+function liveActor(id: string): Actor | null {
+  return company.all().find((f) => f.who.player === id && !f.fig.gone)?.own.a ?? null;
+}
+
 function othersHere(): number | null {
   const you = room?.you() ?? null;
   return room && you !== null && !alone() ? othersIn(room.members(), you) : null;
@@ -388,7 +400,7 @@ followLive({
     syncLiveLists();
     return skinState.ids;
   },
-  actor: (id) => company.all().find((f) => f.who.player === id && !f.fig.gone)?.own.a ?? null,
+  actor: liveActor,
   body: initialBody,
   load: requestSkin,
 });
@@ -404,6 +416,11 @@ function express(a: Actor, kind: Emote): void {
 }
 
 hooks.tell = (name) => room?.act("touch", name);
+hooks.say = (c, text) => {
+  if (room?.state().at !== "in") return false;
+  room.send({ t: "say", c, text });
+  return true;
+};
 
 export const aboutLine = (who: Actor) => (): string =>
   cardLine(guild.whereabouts().get(who.id), leafNow(), member()?.id ?? "") ?? "";
