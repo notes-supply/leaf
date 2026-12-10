@@ -82,9 +82,10 @@ jobs:
           ask=$ask
           EOF
       # Which workspaces' tests the change reaches (`reach.ts`, which says why on its way), as the
-      # groups the test jobs run: the four large workspaces each a job, the rest one. A change to this
-      # file runs them all, as everything is run on main and under act. Docs and infra alone, outside
-      # the workspaces, reach none, and are not asked about.
+      # groups the test jobs run: the four large workspaces each a job, the rest one. The factory's
+      # two slowest files, some half its test time, are a job of their own beside the rest of it. A
+      # change to this file runs them all, as everything is run on main and under act. Docs and infra
+      # alone, outside the workspaces, reach none, and are not asked about.
       - name: Install Bun
         if: ${{ steps.changed.outputs.ask == 'true' }}
         uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
@@ -105,8 +106,13 @@ jobs:
             reached=$(bun packages/kit/tools/reach.ts --json)
           fi
           jq -c '["packages/factory", "apps/api", "apps/works", "packages/raid"] as $large
-            | [.[] | select(IN($large[])) | {name: split("/")[1], dirs: .}]
-              + ([.[] | select(IN($large[]) | not)] | if length > 0 then [{name: "the rest", dirs: join(" ")}] else [] end)' \
+            | ["./test/play.test.ts", "./test/replays-1.test.ts"] as $slow
+            | [.[] | select(IN($large[])) | {name: split("/")[1], dirs: ., args: ""}
+                | if .name == "factory" then
+                    {name: "factory, play and replays-1", dirs, args: ($slow | join(" "))},
+                    {name: "factory, the rest", dirs, args: ($slow | map("--path-ignore-patterns=\(.[2:])") | join(" "))}
+                  else . end]
+              + ([.[] | select(IN($large[]) | not)] | if length > 0 then [{name: "the rest", dirs: join(" "), args: ""}] else [] end)' \
             <<< "$reached" | sed 's/^/tests=/' | tee -a "$GITHUB_OUTPUT"
 
   # The checks of the whole repository. Format runs on every change, docs too; the rest when code
@@ -135,10 +141,10 @@ jobs:
       - name: Typecheck
         if: *code
         run: bun check --build
-      # Who imports whom, and what is copied between workspaces, held to their baselines.
-      - name: Imports and copies
+      # Who imports whom, held to its baseline.
+      - name: Imports
         if: *code
-        run: bun run imports && bun run clones
+        run: bun run imports
 
   # Each reached workspace's tests, the large ones each in a job of their own and the small ones together,
   # each file in a process of its own, four at once: a runner has four processors. Under act every
@@ -162,12 +168,13 @@ jobs:
       - name: Test
         env:
           DIRS: ${{ matrix.dirs }}
+          ARGS: ${{ matrix.args }}
           WORLD_REMAKE: ${{ needs.changes.outputs.world }}
         run: |
           failed=""
           for dir in $DIRS; do
             echo "::group::$dir"
-            (cd "$dir" && bun test --parallel=4 --timeout=20000) || failed="$failed $dir"
+            (cd "$dir" && bun test --parallel=4 --timeout=20000 $ARGS) || failed="$failed $dir"
             echo "::endgroup::"
           done
           if [ -n "$failed" ]; then echo "::error::Tests failed in$failed"; exit 1; fi

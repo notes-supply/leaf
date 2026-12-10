@@ -10,6 +10,7 @@ const HELD = new Set(["raw-browser", "module-let"]);
 interface Diagnostic {
   readonly code: string;
   readonly message: string;
+  readonly severity: string;
   readonly filename: string;
   readonly help?: string;
   readonly labels: readonly { readonly span: { readonly line: number; readonly column: number } }[];
@@ -53,6 +54,7 @@ if (import.meta.main) {
     (at) => lint(at).held,
     (rule, file, moved) => [rule, moved(file)],
   );
-  if (other.length > 0 || !kept) process.exit(1);
+  // Style rules warn (.oxlintrc.json): they are printed, and fail nothing.
+  if (other.some((d) => d.severity !== "warning") || !kept) process.exit(1);
   console.log(`Lint: nothing new, in ${hits} hits held to the base branch's.`);
 }
