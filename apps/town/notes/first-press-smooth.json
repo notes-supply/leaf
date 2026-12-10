@@ -1,0 +1,9 @@
+{
+  "id": "first-press-smooth",
+  "at": "2026-12-10T22:47Z",
+  "title": "the first key press stopped stalling",
+  "lines": [
+    "the first key press or tap in town used to hold the page for about 30 ms while the sound woke up. now it doesn't.",
+    "the town also makes less garbage while you walk, so frames stay smoother."
+  ]
+}
