@@ -50,6 +50,7 @@ import { Pipe } from "./pipe.ts";
 import { NOWHERE, Player } from "./player.ts";
 import { LivePlayers } from "./players.ts";
 import { Rooms } from "./room.ts";
+import { talking } from "./talk.ts";
 import { readText } from "./texts.ts";
 import { ticking } from "./tick.ts";
 import { Watchers } from "./watchers.ts";
@@ -220,6 +221,7 @@ export class Live extends Context.Service<
       const livePlayers = yield* LivePlayers;
       const players = livePlayers.held;
       const counts = new LiveCounts();
+      const talks = yield* talking;
       let stop: Stop = "running";
 
       const whereabouts = yield* Queue.unbounded<Whereabouts>();
@@ -304,13 +306,13 @@ export class Live extends Context.Service<
         const shown = was.at === "room" ? was.occupant.member : undefined;
         const same = shown?.name === who.name && shown.rank === who.rank && shown.guest === who.guest;
         if (was.at === "room" && was.room.kindName === kindName && same) {
-          was.room.greet(was.occupant, now, SERVER_HZ, p.speaks);
+          was.room.greet(was.occupant, now, SERVER_HZ, p.speaks, talks.recent(was.room.name, now, p.speaks));
           return true;
         }
         leave(p, now);
         const room = rooms.hall(kindName);
         if (!room) return false;
-        const occupant = room.join(who, p, now, SERVER_HZ, p.speaks);
+        const occupant = room.join(who, p, now, SERVER_HZ, p.speaks, talks.recent(room.name, now, p.speaks));
         p.place = { at: "room", room, occupant, hearing: watchers.hear(room.kindName, p) };
         const spot = spotOf(kindName);
         if (spot) Queue.offerUnsafe(whereabouts, { kind: "in", players: [inRoom(p)], spot, at: now });
@@ -351,6 +353,8 @@ export class Live extends Context.Service<
             return act(p, m.kind, m.arg, now);
           case "watch":
             return void p.send(say({ t: "error", code: "not_in_room" }));
+          case "say":
+            return talks.say(p, m.c, m.text, now, () => strike(p, now));
         }
       };
 

@@ -1,10 +1,14 @@
 import { type AboutChange, readAboutChange } from "./about.ts";
 import { type GameId, gameId } from "./games.ts";
 import { parsePlayerId, type PlayerId } from "./player.ts";
+import { HELD, type Held, type Line } from "./talk.ts";
 
 export const LIVE_PATH = "/v1/game/live";
-// Version 2 was told all of who is about at every change; version 3 is told what changed (`aboutChanged`).
-export const LIVE_VERSION = 3;
+// Version 2 was told all of who is about at every change; version 3 is told what changed (`aboutChanged`);
+// version 4 talks (`say`, `said`, `held`, `welcome.lines`).
+export const LIVE_VERSION = 4;
+/** The first version that talks: Leaf tells talk only to pages of it or later. */
+export const TALK_FROM = 4;
 // The oldest version Leaf still speaks, for pages loaded before it spoke the newest: a page of version 2 cannot be told to load again, and is served as it was until it does.
 export const LIVE_OLDEST = 2;
 
@@ -161,7 +165,9 @@ export type ToServer =
   | { t: "act"; kind: string; arg: string }
   | { t: "ping"; c: number }
   | { t: "about" }
-  | { t: "watch"; room: string | null };
+  | { t: "watch"; room: string | null }
+  // `c` is the page's own number for the line, which `said` or `held` gives back to the sender.
+  | { t: "say"; c: number; text: string };
 
 export interface LiveMember {
   id: number;
@@ -191,6 +197,8 @@ export type ToClient =
       hz: number;
       time: number;
       roster: LiveMember[];
+      // The room's last lines, oldest first, to a page that talks; left out when there are none.
+      lines?: Line[];
     }
   | { t: "joined"; member: LiveMember }
   | { t: "left"; id: number }
@@ -201,6 +209,10 @@ export type ToClient =
   | { t: "error"; code: "unknown_room" | "not_in_room" | "bad_act" }
   | { t: "did"; rev: number; did: unknown[]; after: unknown; ids?: string[]; room?: string }
   | { t: "changed"; rev: number; room?: string }
+  // A line said in the room, to everyone in it; `c` only on the sender's own copy.
+  | { t: "said"; line: Line; c?: number }
+  // The sender's line, shown to nobody else; `until` when they are muted until then.
+  | { t: "held"; c: number; why: Held; until?: number }
   | Nudge;
 
 export type Nudge = { t: "sitting"; id: string; rev: number } | { t: "sittings" };
@@ -279,12 +291,38 @@ function readMember(v: unknown): LiveMember | null {
 
 const ERRORS = ["unknown_room", "not_in_room", "bad_act"] as const;
 
+function readLine(v: unknown): Line | null {
+  if (!record(v) || !num(v.n) || !str(v.player) || !str(v.name) || !str(v.text) || !num(v.at)) return null;
+  return { n: v.n, player: v.player, name: v.name, text: v.text, at: v.at };
+}
+
+function readLines(v: unknown): Line[] | null {
+  if (!Array.isArray(v)) return null;
+  const lines = v.map(readLine);
+  return lines.some((l) => l === null) ? null : lines.filter((l) => l !== null);
+}
+
 function readWelcome(v: Record<string, unknown>): ToClient | null {
   if (!num(v.v) || !num(v.you) || !str(v.room) || !num(v.hz) || !num(v.time) || !Array.isArray(v.roster)) return null;
   const roster = v.roster.map(readMember);
   if (roster.some((m) => m === null)) return null;
+  const lines = v.lines === undefined ? undefined : readLines(v.lines);
+  if (lines === null) return null;
   const { v: version, you, room, hz, time } = v;
-  return { t: "welcome", v: version, you, room, hz, time, roster: roster.filter((m) => m !== null) };
+  const welcome = { t: "welcome", v: version, you, room, hz, time, roster: roster.filter((m) => m !== null) } as const;
+  return lines === undefined ? welcome : { ...welcome, lines };
+}
+
+function readSaid(v: Record<string, unknown>): ToClient | null {
+  const line = readLine(v.line);
+  if (line === null) return null;
+  return num(v.c) ? { t: "said", line, c: v.c } : { t: "said", line };
+}
+
+function readHeld(v: Record<string, unknown>): ToClient | null {
+  const why = HELD.find((h) => h === v.why);
+  if (!num(v.c) || why === undefined) return null;
+  return num(v.until) ? { t: "held", c: v.c, why, until: v.until } : { t: "held", c: v.c, why };
 }
 
 function readAbout(v: Record<string, unknown>): ToClient {
@@ -335,6 +373,10 @@ export function readToClient(text: string): ToClient | null {
     }
     case "changed":
       return num(v.rev) ? { t: "changed", rev: v.rev, ...roomOf(v) } : null;
+    case "said":
+      return readSaid(v);
+    case "held":
+      return readHeld(v);
     default:
       return readNudge(v);
   }

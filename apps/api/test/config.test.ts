@@ -44,6 +44,7 @@ describe("settings", () => {
       playWorkers: 1,
       activity: undefined,
       leafRole: undefined,
+      moderator: undefined,
     });
   });
 

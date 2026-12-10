@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 
-import { type PlayerId, playerId } from "@sequoia-leaf/core";
+import { LIVE_VERSION, type PlayerId, playerId } from "@sequoia-leaf/core";
 import { FACTORY, here } from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { Effect } from "effect";
@@ -121,7 +121,9 @@ describe("a yard kept live", () => {
     await open(leaf);
     const room = GAMES.works.room(alice) ?? "";
     const unhear = await leaf.run(
-      Watchers.use((watchers) => Effect.sync(() => watchers.hear(room, { send: () => true, connection: () => null }))),
+      Watchers.use((watchers) =>
+        Effect.sync(() => watchers.hear(room, { send: () => true, connection: () => null, speaks: LIVE_VERSION })),
+      ),
     );
     clock.now = T0 + 5000;
     const before = keepsOf(jobs);

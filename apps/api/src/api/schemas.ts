@@ -567,3 +567,53 @@ export const PurchaseCancelled = Schema.Struct({
   key: Schema.String,
   status: Schema.Literals(["refunded", "cancelled"]),
 });
+
+/** A name of runtime data as staff read it (`/v1/game/admin/tuning`): its default, and the value that replaces it, null for none. */
+export const TuningShown = Schema.Struct({
+  name: Schema.String,
+  default: Schema.Unknown,
+  value: Schema.Unknown,
+  rev: Schema.Int,
+  at: Schema.NullOr(Schema.String),
+  by: Schema.NullOr(Schema.String),
+});
+
+export const Tunings = Schema.Struct({ tuning: Schema.Array(TuningShown) });
+
+/** A report of a line said in a live room, by its number (`said.line.n`). */
+export const TalkReportBody = Schema.Struct({ n: Schema.Int });
+
+export const TalkReported = Schema.Struct({ n: Schema.Int, reported: Schema.Boolean });
+
+/** A staff mute: for `minutes`, and why, which the muted player is never shown. */
+export const MuteBody = Schema.Struct({
+  minutes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 366 * 24 * 60 })),
+  why: Schema.optional(Schema.String.check(Schema.isBetweenLength(1, 200))),
+});
+
+/** A player's mute as staff read it: `by` is null for one their strikes earned. */
+export const MuteShown = Schema.Struct({
+  player: Schema.String,
+  muted: Schema.Boolean,
+  until: Schema.NullOr(Schema.String),
+  why: Schema.NullOr(Schema.String),
+  by: Schema.NullOr(Schema.String),
+});
+
+/** The newest lines kept, a player's or everyone's, for staff, with that player's mute when one is asked for. */
+export const TalkRead = Schema.Struct({
+  lines: Schema.Array(
+    Schema.Struct({
+      n: Schema.Int,
+      at: Schema.String,
+      player: Schema.Struct({ id: Schema.String, name: Schema.String }),
+      room: Schema.String,
+      text: Schema.String,
+      outcome: Schema.String,
+      unsafe: Schema.NullOr(Schema.Number),
+      label: Schema.NullOr(Schema.String),
+      reports: Schema.Int,
+    }),
+  ),
+  mute: Schema.NullOr(MuteShown),
+});

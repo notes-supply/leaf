@@ -42,7 +42,7 @@ export const listenerOf =
     Effect.gen(function* () {
       const socket = yield* Effect.orDie(upgrade);
       const pipe = yield* Pipe.make(yield* socket.writer, speaks, (bytes) => counts.sent("motion", 1, bytes));
-      const outbox: Outbox = { send: (frame) => pipe.send(frame), connection: () => pipe };
+      const outbox: Outbox = { send: (frame) => pipe.send(frame), connection: () => pipe, speaks };
       const hearing = { stop: (): void => undefined, heard: false };
       yield* Effect.addFinalizer(() =>
         Effect.map(Clock.currentTimeMillis, (at) => {

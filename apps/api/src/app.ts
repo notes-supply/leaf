@@ -41,7 +41,10 @@ import { Purchases } from "./purchases/store.ts";
 import { Quests } from "./quests/store.ts";
 import { CallMembers } from "./sittings/members.ts";
 import { Sittings } from "./sittings/service.ts";
+import { Moderator } from "./talk/moderator.ts";
+import { Talk } from "./talk/talk.ts";
 import { Tallies } from "./tally/store.ts";
+import { Tuning } from "./tuning/tuning.ts";
 import { WorldClaims } from "./world/claims.ts";
 import { Rides } from "./world/rides.ts";
 
@@ -105,6 +108,7 @@ export const Stores = Layer.mergeAll(
   LeafRole.layer,
   WorldClaims.layer,
   Rides.layer,
+  Layer.mergeAll(Talk.layer, Moderator.layer).pipe(Layer.provideMerge(Tuning.layer)),
 ).pipe(
   Layer.provideMerge(PlayerNames.layer),
   Layer.provideMerge(Events.layer),

@@ -184,6 +184,7 @@ export {
   SITTINGS_ROOM,
   type Snapshot,
   SNAPSHOT_HEAD_BYTES,
+  TALK_FROM,
   type Thing,
   THINGS,
   type ToClient,
@@ -291,3 +292,20 @@ export {
 
 export { fromMacro } from "./macro.ts";
 export { RULES_ENTRY, rulesModules, rulesVersion, rulesVersions } from "./version.ts";
+export {
+  barredIn,
+  barredSet,
+  fold,
+  HELD,
+  type Held,
+  hasLink,
+  type Line,
+  MOST_UNITS,
+  MUTE_GROWTH,
+  muteMinutes,
+  type Rate,
+  TALK_DEFAULT,
+  type TalkData,
+  type Tidied,
+  tidy,
+} from "./talk.ts";

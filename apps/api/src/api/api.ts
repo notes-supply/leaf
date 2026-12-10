@@ -55,6 +55,8 @@ import {
   Hello,
   LeafRoleAnswer,
   Me,
+  MuteBody,
+  MuteShown,
   MySite,
   PageReportBody,
   Person,
@@ -82,7 +84,12 @@ import {
   RideKept,
   RidesShown,
   Standings,
+  TalkRead,
+  TalkReportBody,
+  TalkReported,
   Tally,
+  Tunings,
+  TuningShown,
   WorldShown,
   WorldYard,
   YardUnchanged,
@@ -175,6 +182,20 @@ export class RequestBodyErrors extends HttpApiMiddleware.Service<RequestBodyErro
 export class GrantBodyErrors extends HttpApiMiddleware.Service<GrantBodyErrors>()("leaf/api/GrantBodyErrors", {
   error: Invalid,
 }) {}
+
+/** Answers a tuning write whose body is not JSON with `invalid_tuning`; the name's Schema checks the rest. */
+export class TuningBodyErrors extends HttpApiMiddleware.Service<TuningBodyErrors>()("leaf/api/TuningBodyErrors", {
+  error: Invalid,
+}) {}
+
+export class MuteBodyErrors extends HttpApiMiddleware.Service<MuteBodyErrors>()("leaf/api/MuteBodyErrors", {
+  error: Invalid,
+}) {}
+
+export class TalkReportBodyErrors extends HttpApiMiddleware.Service<TalkReportBodyErrors>()(
+  "leaf/api/TalkReportBodyErrors",
+  { error: Invalid },
+) {}
 
 export class PageErrorBodyErrors extends HttpApiMiddleware.Service<PageErrorBodyErrors>()(
   "leaf/api/PageErrorBodyErrors",
@@ -427,6 +448,53 @@ export class GameAdminApi extends HttpApiGroup.make("gameAdmin")
   .middleware(Player)
   .prefix("/v1/game/admin") {}
 
+/** Runtime data (`tuning/tuning.ts`): read, replaced whole, or put back to the default. Staff only. */
+export class GameTuningApi extends HttpApiGroup.make("gameTuning")
+  .add(
+    HttpApiEndpoint.get("tunings", "/tuning", { success: Tunings, error: StaffOnly }),
+    HttpApiEndpoint.put("tune", "/tuning/:name", {
+      params: { name: Schema.String },
+      payload: Schema.Unknown,
+      success: TuningShown,
+      error: [Invalid, StaffOnly, Missing],
+    }).middleware(TuningBodyErrors),
+    HttpApiEndpoint.delete("untune", "/tuning/:name", {
+      params: { name: Schema.String },
+      success: TuningShown,
+      error: [StaffOnly, Missing],
+    }),
+  )
+  .middleware(Player)
+  .prefix("/v1/game/admin") {}
+
+/** Talk in the live rooms, outside the socket: a player's report of a line, and the staff's reading and mutes. */
+export class GameTalkApi extends HttpApiGroup.make("gameTalk")
+  .add(
+    HttpApiEndpoint.post("report", "/talk/reports", {
+      payload: TalkReportBody,
+      success: TalkReported,
+      error: [Invalid, Missing],
+    }).middleware(TalkReportBodyErrors),
+    HttpApiEndpoint.get("talkRead", "/admin/talk", {
+      query: { player: Schema.optional(Schema.String) },
+      success: TalkRead,
+      error: [Invalid, StaffOnly],
+    }),
+    HttpApiEndpoint.put("mute", "/admin/mutes/:player", {
+      params: { player: Schema.String },
+      payload: MuteBody,
+      success: MuteShown,
+      error: [Invalid, StaffOnly],
+    }).middleware(MuteBodyErrors),
+    HttpApiEndpoint.delete("unmute", "/admin/mutes/:player", {
+      params: { player: Schema.String },
+      success: MuteShown,
+      error: [Invalid, StaffOnly],
+    }),
+  )
+  .middleware(Player)
+  .prefix("/v1/game") {}
+
 const KeyParams = { key: Schema.String };
 
 export class InternalApi extends HttpApiGroup.make("internal")
@@ -495,6 +563,8 @@ export class LeafApi extends HttpApi.make("sequoia-leaf")
   .add(GameRequestsApi)
   .add(GameTallyApi)
   .add(GameAdminApi)
+  .add(GameTuningApi)
+  .add(GameTalkApi)
   .add(GameWorldApi)
   .add(InternalApi)
   .middleware(BodyLimit)

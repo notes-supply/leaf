@@ -28,7 +28,7 @@ function dayWords(at: number, now: number): string {
   });
 }
 
-const staffOnly = new StaffOnly({ code: "staff_only", message: "This is for the guild's staff" });
+export const staffOnly = new StaffOnly({ code: "staff_only", message: "This is for the guild's staff" });
 const invalidGrant = (message: string) => new Invalid({ code: "invalid_grant", message });
 
 /** A grant not made, as its answer. */

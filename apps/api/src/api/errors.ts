@@ -44,6 +44,9 @@ export class Invalid extends Schema.Error<Invalid>("Invalid")(
     "invalid_ride",
     "invalid_site",
     "invalid_sites",
+    "invalid_tuning",
+    "invalid_mute",
+    "invalid_line",
   ),
   { httpApiStatus: 400 },
 ) {}
@@ -53,7 +56,15 @@ export class GrantRefused extends Schema.Error<GrantRefused>("GrantRefused")(ans
 }) {}
 
 export class Missing extends Schema.Error<Missing>("Missing")(
-  answer("no_skin", "no_such_game", "nothing_to_visit", "no_such_player", "no_such_board"),
+  answer(
+    "no_skin",
+    "no_such_game",
+    "nothing_to_visit",
+    "no_such_player",
+    "no_such_board",
+    "no_such_tuning",
+    "no_such_line",
+  ),
   { httpApiStatus: 404 },
 ) {}
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { decodeSnapshot, Flag, type Motion, readToClient, type ToClient } from "@sequoia-leaf/core";
+import { decodeSnapshot, Flag, LIVE_VERSION, type Motion, readToClient, type ToClient } from "@sequoia-leaf/core";
 import { Effect } from "effect";
 
 import {
@@ -45,6 +45,7 @@ function inbox() {
         return true;
       },
       connection: () => connection,
+      speaks: LIVE_VERSION,
     },
   };
 }
@@ -69,6 +70,8 @@ const AFTER: Record<ToClient["t"], "not told" | "without them" | "as it is"> = {
   pong: "as it is",
   sitting: "as it is",
   sittings: "as it is",
+  said: "as it is",
+  held: "as it is",
 };
 
 const shownTo = (snapshot: Snapshot | null) => {
@@ -311,7 +314,13 @@ describe("a room", () => {
     const c = inbox();
     let bobs: Connection | null = b.outbox.connection();
     const alice = room.join(person("Alice"), a.outbox, 0, 30, 1);
-    room.join(person("Bob"), { send: (frame) => b.outbox.send(frame), connection: () => bobs }, 0, 30, 1);
+    room.join(
+      person("Bob"),
+      { send: (frame) => b.outbox.send(frame), connection: () => bobs, speaks: LIVE_VERSION },
+      0,
+      30,
+      1,
+    );
     const carol = room.join(person("Carol"), c.outbox, 0, 30, 1);
     room.move(alice.member.id, 1, at(10, 10), 0);
     const snapshot = room.flush(1, 0);
