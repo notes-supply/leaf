@@ -21,7 +21,7 @@ const WORDS: Readonly<Record<string, string>> = {
 export const refusal = (code: string): string => WORDS[code] ?? "That could not be done just now.";
 
 export const LOOK_EVERY = 30_000;
-export const HERE_EVERY = 5 * 60_000;
+const HERE_EVERY = 5 * 60_000;
 
 type TownPlay = Play<TownView, TownCommand, TownNote>;
 const READER = { view: readView, notes: readNotes };

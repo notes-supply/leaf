@@ -62,7 +62,7 @@ export interface Outside {
   emote: Town["handles"]["emote"];
 }
 
-export interface Lent {
+interface Lent {
   town: Town;
   camp: CampScene;
   grove: Grove;
@@ -150,7 +150,7 @@ export interface TownHandles {
   emote(kind: Emote): void;
 }
 
-export interface TownLent {
+interface TownLent {
   readonly player: Actor;
   readonly cinfy: Actor;
   readonly visit: (id: PlaceId) => void;

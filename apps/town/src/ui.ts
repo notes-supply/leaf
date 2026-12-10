@@ -459,7 +459,7 @@ function pond(body: HTMLElement): () => void {
 
 const many = (n: number, one: string, more: string): string => `${n} ${n === 1 ? one : more}`;
 
-export function campWaiting(): string {
+function campWaiting(): string {
   const camp = mine();
   const letters = waiting(camp.letters);
   const fresh = camp.fresh.length;

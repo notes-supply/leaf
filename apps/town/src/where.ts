@@ -103,7 +103,7 @@ export function atCamps(all: ReadonlyMap<string, Where>, mine: string | null): R
   return out;
 }
 
-export const isStand = (at: Place): at is Stand => at === "works" || at === "table" || at === "grove";
+const isStand = (at: Place): at is Stand => at === "works" || at === "table" || at === "grove";
 
 export const standing = (
   all: ReadonlyMap<string, Where>,

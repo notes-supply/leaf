@@ -19,7 +19,7 @@ export const ABOUT = "about";
 
 const myId = (): string => member()?.id ?? "you";
 
-export function aboutNow(): About {
+function aboutNow(): About {
   const me = guild.me();
   return whoIsAbout({
     me: { id: myId(), name: me.name, rank: me.rank === "" ? null : me.rank },

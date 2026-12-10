@@ -18,7 +18,7 @@ const state: {
   life: null,
 };
 
-export const doorOpen = (): boolean =>
+const doorOpen = (): boolean =>
   typeof document !== "undefined" && (document.body?.classList?.contains("inside") ?? false);
 
 export function whenOutsideDoor(fn: () => void): void {

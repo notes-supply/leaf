@@ -37,7 +37,7 @@ import { MY_PETS, PET_ABOUT, PET_CHOICE } from "./pets.ts";
 import { copyLink, signpost, stripWays } from "./signpost.ts";
 import { openPanel as openTownPanel } from "./ui.ts";
 
-export type CampPanel = "cabin" | "mailbox" | "signpost" | "choose";
+type CampPanel = "cabin" | "mailbox" | "signpost" | "choose";
 
 export interface CampUi {
   open(what: CampPanel): void;

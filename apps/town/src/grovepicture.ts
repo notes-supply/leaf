@@ -20,7 +20,7 @@ export const STARS: Record<Finish, number> = { leaf: 1, lantern: 2, aurora: 3 };
 export const BLACK = 0.5;
 export const TELL = 2.6;
 
-export interface Trio {
+interface Trio {
   d: string;
   m: string;
   l: string;
@@ -119,7 +119,7 @@ function partAt(s: Show, at: number): Part {
   return { kind: "end", v: at - s.end };
 }
 
-export interface GroveOn {
+interface GroveOn {
   person(banner: string): { readonly id: string; readonly body: Body } | null;
   pool(): string;
   banner(): Showing | null;

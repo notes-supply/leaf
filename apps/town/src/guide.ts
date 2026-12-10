@@ -13,7 +13,7 @@ import { closeCard, closePanel, dirtyCovered, slot } from "./hud.ts";
 import { icon } from "./sprites.ts";
 import { props } from "./town.ts";
 
-export interface GuideStep {
+interface GuideStep {
   readonly id: string;
   readonly place: PlaceId;
   readonly title: string;
@@ -78,7 +78,7 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
   },
 ];
 
-export const GUIDE_PREFIX = "town.guide.v1.";
+const GUIDE_PREFIX = "town.guide.v1.";
 
 export const guideKey = (playerId: string): string => `${GUIDE_PREFIX}${playerId}`;
 
@@ -88,9 +88,9 @@ export function markGuideSeen(playerId: string): void {
   if (playerId !== "") keepText(guideKey(playerId), "1");
 }
 
-export type ArrivalView = Pick<TownView, "arrival">;
+type ArrivalView = Pick<TownView, "arrival">;
 
-export const hasCampLink = (): boolean =>
+const hasCampLink = (): boolean =>
   typeof location !== "undefined" && new URLSearchParams(location.search).get("camp") !== null;
 
 export function shouldAutoShowGuide(view: ArrivalView, playerId: string): boolean {
@@ -115,7 +115,7 @@ const tour: TourState = {
   canOpen: () => true,
 };
 
-export const canOpenGuide = (): boolean => G.where === "town" && tour.away === 0 && !dialogOpen() && tour.canOpen();
+const canOpenGuide = (): boolean => G.where === "town" && tour.away === 0 && !dialogOpen() && tour.canOpen();
 
 export function setHeadingAway(away: boolean): void {
   tour.away = Math.max(0, tour.away + (away ? 1 : -1));

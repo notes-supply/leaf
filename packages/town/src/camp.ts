@@ -287,7 +287,7 @@ export function petsOf(camp: Pick<Camp, "first" | "placed" | "greeted">): PetId[
 }
 
 /** What anybody at a camp sees there, its owner or a visitor: the pet chosen first, what stands there, and who lives there. */
-export interface PublicCamp {
+interface PublicCamp {
   readonly first: Camp["first"];
   readonly placed: readonly Placed[];
   readonly pets: readonly PetId[];

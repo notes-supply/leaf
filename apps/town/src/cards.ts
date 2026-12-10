@@ -11,9 +11,9 @@ import { folkArt } from "./folkart.ts";
 import { mine } from "./leaf.ts";
 
 export const thingRef = (id: string): string => `thing:${id}`;
-export const stallRef = (id: string): string => `stall:${id}`;
+const stallRef = (id: string): string => `stall:${id}`;
 
-export const TO_WIN = "Not won yet.";
+const TO_WIN = "Not won yet.";
 
 function pictureFor(art: CampArt, id: string): HTMLCanvasElement | null {
   return art.small[id] ?? pictureOf(art, id, 0, 0)?.c ?? null;

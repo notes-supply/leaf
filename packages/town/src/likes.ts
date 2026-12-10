@@ -15,7 +15,7 @@ export interface Like {
 export type NoLike = "own_camp" | "no_camp";
 
 /** What a like or taking one back does: the like to keep (null: none was ever given), and whether the owner is told. */
-export interface Liking {
+interface Liking {
   readonly kept: Like | null;
   readonly tell: boolean;
 }

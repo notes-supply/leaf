@@ -1,6 +1,6 @@
 import { firstPool, GROVE, poolStill, type Showing } from "./pulls.ts";
 
-export interface PoolOnShow {
+interface PoolOnShow {
   now(): string;
   enter(shown: readonly Showing[]): void;
   choose(id: string): void;

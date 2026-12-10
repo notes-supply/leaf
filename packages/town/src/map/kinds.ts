@@ -23,7 +23,7 @@ export interface Rest {
 }
 
 /** A light a piece gives: its middle, how far it reaches and how strong it is. One the page finds has a `name`. */
-export interface KindLight {
+interface KindLight {
   x: number;
   y: number;
   r: number;
@@ -32,7 +32,7 @@ export interface KindLight {
 }
 
 /** A shadow on the ground under a piece: the middle of an ellipse, and its radii. */
-export interface Shadow {
+interface Shadow {
   x: number;
   y: number;
   rx: number;

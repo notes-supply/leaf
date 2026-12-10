@@ -7,7 +7,7 @@ export interface Asked {
   readonly a: readonly string[];
 }
 
-export interface FaqOf {
+interface FaqOf {
   readonly name: string | null;
   readonly banners: number;
   readonly owed: boolean;
@@ -21,7 +21,7 @@ export function nth(n: number): string {
   return `${n}${teen ? "th" : (ends[n % 10] ?? "th")}`;
 }
 
-export const fiftyFifty = (): string => `${pc(RATES.top.headliner)}/${pc(1 - RATES.top.headliner)}`;
+const fiftyFifty = (): string => `${pc(RATES.top.headliner)}/${pc(1 - RATES.top.headliner)}`;
 
 function odds(): Asked[] {
   const { chance, rampAfter, certainAt } = RATES.top;

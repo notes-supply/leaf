@@ -19,7 +19,7 @@ export function names(who: readonly Person[]): string {
 
 const one = (p: Person): string => (p.you ? "You" : p.name);
 
-export const LEVELS_TOLD = 5;
+const LEVELS_TOLD = 5;
 
 export function lineFor(h: Happening): Line | null {
   switch (h.kind) {

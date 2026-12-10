@@ -215,7 +215,7 @@ function lay(g: Ground): void {
 // ---------- somewhere to rest ----------
 
 /** Somewhere to rest: where the sitter is drawn and faces, the clear spot they step up from, who rests there, and whether it is the member's. */
-export interface RestSpot extends Spot {
+interface RestSpot extends Spot {
   /** The piece's id and the spot's place in its list: `fire-log-north:1`. */
   id: string;
   piece: string;
@@ -271,7 +271,7 @@ export function place(id: PlaceId): Place {
 // ---------- lights and shadows ----------
 
 /** A light in town: the piece giving it, its name if the page finds it, its middle, reach and strength. */
-export interface TownLight {
+interface TownLight {
   /** Its piece's id and its name, or its number among the piece's lights: `works:door`, `treasury:1`. */
   id: string;
   piece: string;

@@ -48,7 +48,7 @@ import {
   viewKey,
 } from "./pulls.ts";
 
-export interface GroveHost {
+interface GroveHost {
   view(): PullsView;
   banners(): readonly BannerPerson[];
   shown(): readonly Showing[];

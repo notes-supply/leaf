@@ -83,7 +83,7 @@ const CAMERA = { left: BOUNDS.x, w: BOUNDS.w, top: BOUNDS.y - 72, bottom: BOUNDS
 const STOOD = "town.stood.v1";
 
 // In seconds.
-export const FOUND_FOR = 3;
+const FOUND_FOR = 3;
 
 function locate(a: Actor): void {
   show.found = { a, until: G.t + FOUND_FOR, glide: null };

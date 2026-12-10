@@ -8,12 +8,12 @@
  */
 
 /** Which of the town's own sprites somebody is drawn as. */
-export type FolkKind = "gnome" | "cat" | "glorp" | "fox";
+type FolkKind = "gnome" | "cat" | "glorp" | "fox";
 
 /** How fast each walks, in the town's pixels a second: a gnome with its two-step waddle, a glorp slower still. */
 export const PACE: Readonly<Record<FolkKind, number>> = { gnome: 22, cat: 26, glorp: 18, fox: 26 };
 
-export type FolkId = "cinfy" | "sootpaw" | "bramblewick" | "tindra" | "pipwick" | "mossback" | "embertoe" | "fox";
+type FolkId = "cinfy" | "sootpaw" | "bramblewick" | "tindra" | "pipwick" | "mossback" | "embertoe" | "fox";
 
 /** What somebody does with their evening in town. */
 export type Job =
@@ -53,7 +53,7 @@ export interface Townsperson {
 }
 
 /** A gnome's hats, as `folkart.ts` draws them. */
-export const HAT = { red: 0, gold: 1, blue: 2, green: 3 } as const;
+const HAT = { red: 0, gold: 1, blue: 2, green: 3 } as const;
 /** A cat's coats and a glorp's colours, as the camp's pets come in them (`campart.ts`). */
 export const COAT = { ginger: 0, black: 1 } as const;
 export const GLORP = { green: 2 } as const;
@@ -199,9 +199,6 @@ export const nowNamed = (name: string): string => WAS.get(name) ?? name;
 /** One of the town's own, by its name; nothing for anybody else. */
 export const folkNamed = (name: string): Townsperson | null => FOLK.find((t) => t.name === name) ?? null;
 
-/** Whether a name is one of the town's own. */
-export const isFolk = (name: string): boolean => folkNamed(name) !== null;
-
 export function folk(id: FolkId): Townsperson {
   const t = FOLK.find((f) => f.id === id);
   if (!t) throw new Error(`nobody called ${id}`);
@@ -251,7 +248,6 @@ export type Doing = keyof typeof DOING;
 /** The townsfolk who call at a member's camp, now and then. */
 export type Caller = "pipwick" | "embertoe" | "mossback" | "fox";
 export const CALLERS: readonly Caller[] = ["pipwick", "embertoe", "mossback", "fox"];
-export const isCaller = (id: FolkId): id is Caller => CALLERS.some((c) => c === id);
 
 /** What each caller says at a camp: coming in, sitting by the fire, going. */
 export const AT_CAMP: Readonly<

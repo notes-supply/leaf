@@ -33,9 +33,9 @@ const writeTuple = (d: Uint8ClampedArray, off: number, c: readonly [number, numb
 export const GROUND = { x: LEFT - 72, y: TOP + 48, w: BOUNDS.w + 144, h: BOUNDS.h + 24 };
 
 export const NEAR = { x: LEFT - 72, y: FOOT - 34, w: BOUNDS.w + 144, h: 106 };
-export const NEAR_DARK = { from: 30, to: 70 } as const;
+const NEAR_DARK = { from: 30, to: 70 } as const;
 
-export const deepFloor = (x: number, y: number): boolean => x < LEFT || x >= RIGHT || y > NEAR.y + NEAR_DARK.to;
+const deepFloor = (x: number, y: number): boolean => x < LEFT || x >= RIGHT || y > NEAR.y + NEAR_DARK.to;
 
 function paintGroundPixel(d: Uint8ClampedArray, off: number, x: number, y: number, top: number, inGate: boolean): void {
   if (inGate) {

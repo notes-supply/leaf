@@ -27,7 +27,7 @@ export const askButton = (
 export const closeButton = (onclick: () => void): HTMLElement =>
   el("button", "k-btn wood icon sm", { type: "button", "aria-label": "Close", onclick }, glyph("close"));
 
-export interface FaqHost {
+interface FaqHost {
   banner(): Showing | null;
   shown(): readonly Showing[];
   view(): Pick<PullsView, "counters">;
