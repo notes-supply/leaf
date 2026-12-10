@@ -79,7 +79,8 @@ interface Speaker {
 /** The lines a joiner is told: the last `history.lines` within `history.minutes`. */
 const recentOf = (lines: readonly Line[], data: TalkData, now: number): readonly Line[] => {
   const since = now - data.history.minutes * 60_000;
-  return lines.filter((l) => l.at >= since).slice(-data.history.lines);
+  // `slice(-0)` is the whole list, and staff may set no history at all.
+  return data.history.lines <= 0 ? [] : lines.filter((l) => l.at >= since).slice(-data.history.lines);
 };
 
 export interface Talking {
@@ -176,8 +177,7 @@ export const talking = Effect.gen(function* () {
   const stillThere = (w: Waiting): boolean => w.p.place.at === "room" && w.p.place.occupant === w.occupant;
 
   const remember = (room: string, line: Line, data: TalkData, now: number): void => {
-    const lines = [...recentOf(history.get(room) ?? [], data, now), line];
-    history.set(room, lines.slice(-data.history.lines));
+    history.set(room, recentOf([...(history.get(room) ?? []), line], data, now));
   };
 
   const settle = (w: Waiting) =>

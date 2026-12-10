@@ -498,6 +498,14 @@ describe("what is kept", () => {
     await pass("6 minutes");
     expect((await welcomeOf("carol")).lines).toBeUndefined();
   });
+
+  it("tells a joiner no lines when staff set the history to none", async () => {
+    await start();
+    await tune({ history: { lines: 0, minutes: 5 } });
+    const a = await inTown("alice");
+    expect(await heldFor(a, "one")).toBe("said");
+    expect((await welcomeOf("bob")).lines).toBeUndefined();
+  });
 });
 
 describe("changing the talk data", () => {
