@@ -87,6 +87,12 @@ export interface Site extends Rect {
   /** The gate's node. */
   readonly node: number;
 }
+/**
+ * The yard box an estate holds (`tools/estates.ts`): the guild land's every plot with 4 tiles clear all round, the most
+ * any yard made before the world can need, for such a yard holds only guild plots (`stampSize`, `packages/country`, where
+ * a test pins the two together). A home site whose yard box holds it holds every such yard.
+ */
+export const ESTATE_YARD = { w: 152, h: 116 } as const;
 /** What stands in a town, and the picture each kind has (`apps/works` checks its pictures fit). */
 export const STAND_KINDS = [
   "hall",

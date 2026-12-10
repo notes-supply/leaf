@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { fits, yardNeeds } from "@sequoia-leaf/country";
+import { fits, suggestedHome, yardNeeds } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
@@ -67,4 +67,40 @@ describe("a home site holds a yard (`fits`)", () => {
       });
       expect(apart).toEqual([]);
     }, 120_000);
+});
+
+/** A built yard on the guild land that has reached the guild's plots in their order until it holds `n`, or all of them. */
+function reachingFirst(n: number): F.Yard {
+  const y = staged("small");
+  const ids = F.LAND.plots.map((p) => p.id);
+  for (let k = 0; k <= ids.length; k++) {
+    const want = new Set([...F.reachedPlots(staged("small")), ...ids.slice(0, k)]);
+    y.plots = y.land.plots.flatMap((p, i) => (want.has(p.id) && F.isPlot(i) ? [i] : []));
+    if (F.reachedPlots(y).length >= n) break;
+  }
+  return y;
+}
+
+describe("the largest yards (12-10: three members' needed more than any site had)", () => {
+  // As production's three that fitted no site reached 47, 54 and 65 plots; then every guild plot, the most any can reach.
+  for (const n of [47, 54, 65, F.LAND.plots.length])
+    it(`houses a yard of ${n} guild plots: suggested a home, and set on it by the take`, () => {
+      const y = reachingFirst(n);
+      expect(F.reachedPlots(y).length).toBe(n);
+      const site = suggestedHome(world, yardNeeds(y), () => false) ?? expect.unreachable(`a home for ${n} plots`);
+      const took = placing(ground, site, world.sites.indexOf(site), F.encode(y), new Map());
+      expect("refused" in took ? took.refused : "placed").toBe("placed");
+    }, 120_000);
+
+  it("sets the whole guild land on every site that holds it: none refuses it no_room", () => {
+    const y = reachingFirst(F.LAND.plots.length);
+    const [text, need] = [F.encode(y), yardNeeds(y)];
+    const holding = homes.filter(({ site }) => fits(site, need));
+    expect(holding.length).toBeGreaterThanOrEqual(12);
+    const refused = holding.flatMap(({ site, place }) => {
+      const took = placing(ground, site, place, text, new Map());
+      return "refused" in took ? [{ site: site.id, refused: took.refused }] : [];
+    });
+    expect(refused).toEqual([]);
+  }, 300_000);
 });

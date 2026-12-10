@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { CATCHING_UP, landPath, type PlayerId, playerId } from "@sequoia-leaf/core";
-import { suggestedHome, yardNeeds } from "@sequoia-leaf/country";
+import { fits, suggestedHome, yardNeeds } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
 import { forgetting, landsBeside, yardsIn, yardText } from "@sequoia-leaf/factory/review/exact.ts";
 import { readWorld } from "@sequoia-leaf/world";
@@ -181,6 +181,13 @@ if (flags.includes("--serve")) {
     const town = world.sites.find((s) => s.id === site)?.town;
     return world.towns.find((t) => t.id === town)?.name ?? null;
   };
+  // A yard no home site fits, free or taken, can never be housed: said and failed before anything runs (12-10: three
+  // yards grown since the 5 December folder needed 152 by 116, more than any site had, and the rehearsal never knew).
+  const misfits = membersAt(Date.now()).filter((m) => !world.sites.some((s) => s.kind === "home" && fits(s, m.need)));
+  if (misfits.length > 0) {
+    console.log(JSON.stringify({ fitsNoSite: misfits.map((m) => ({ member: m.name, need: m.need })) }));
+    process.exit(1);
+  }
   const probe = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data: () => undefined } });
   const port = probe.port;
   probe.stop(true);
@@ -201,6 +208,7 @@ if (flags.includes("--serve")) {
     }
   };
   const sampling = setInterval(sample, 250);
+  let unhoused = 0;
   try {
     const lines = server.stdout.getReader();
     for (let text = ""; !text.includes("ready");) {
@@ -416,10 +424,12 @@ if (flags.includes("--serve")) {
         server: leafSaid,
       }),
     );
+    // Every member housed, or the rehearsal fails.
+    unhoused = rows.filter((r) => r.site === null).length;
   } finally {
     clearInterval(sampling);
     server.kill("SIGTERM");
     await server.exited;
   }
-  process.exit(0);
+  process.exit(unhoused === 0 ? 0 : 1);
 }

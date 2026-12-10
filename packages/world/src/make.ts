@@ -6,6 +6,8 @@
 // Guild Town (seed 3 made data/, byte for byte). Each region grown after it (`grow.ts`) is made the same way on its own
 // square of `REGION` tiles, round one town, and joined to the regions made before it at its edges: their heights along
 // them, the roads they bring in, the rivers they send on.
+import { addEstates } from "./estates.ts";
+import { chain, fit, Heap, paintWays, simplify, siteName, unit, wrap } from "./lay.ts";
 import { type Flow, type From, movedPiece, REGION, type RegionFile, type Side, SIDES, type XY } from "./regions.ts";
 import { go, seconds } from "./ride.ts";
 import {
@@ -23,7 +25,6 @@ import {
   pieceLength,
   reach,
   type Rect,
-  roadOver,
   type Site,
   SIZE,
   STAND,
@@ -41,7 +42,6 @@ const O: XY = [0, 0];
 const G = (g: Ground): number => GROUNDS.indexOf(g);
 const clamp = (v: number, lo = 0, hi = 1): number => Math.max(lo, Math.min(hi, v));
 const smooth = (t: number): number => clamp(t) ** 2 * (3 - 2 * clamp(t));
-const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** A road laid by a region over the land of one made before it, to its edge (`grow.ts`): its old node, and its pieces from there in. */
 export interface Link {
@@ -228,89 +228,7 @@ const APPROACH = 160;
 const REACH = 1.3;
 
 const lineHeading = (l: readonly number[]): number => Math.atan2((l[3] ?? 0) - (l[1] ?? 0), (l[2] ?? 0) - (l[0] ?? 0));
-export const unit = (a: XY, b: XY): XY => {
-  const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-  return [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
-};
-/** Pieces through points, each corner an arc as wide as the runs either side allow up to `radii[1]`; a corner without room for `radii[0]` is dropped. */
-export function fit(start: readonly XY[], radii: XY): Piece[] {
-  const points = [...start];
-  for (;;) {
-    const corners = points.slice(1, -1).map((c, i) => {
-      const [p, n] = [points[i] ?? c, points[i + 2] ?? c];
-      const [u, v] = [unit(p, c), unit(c, n)];
-      const turn = Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]);
-      const room = 0.45 * Math.min(Math.hypot(c[0] - p[0], c[1] - p[1]), Math.hypot(n[0] - c[0], n[1] - c[1]));
-      return { c, u, v, turn, r: Math.min(radii[1], room / Math.tan(Math.abs(turn) / 2)) };
-    });
-    const worst = corners.reduce((k, c, i) => (c.r < (corners[k]?.r ?? Infinity) ? i : k), -1);
-    if (worst >= 0 && (corners[worst]?.r ?? 0) < radii[0]) {
-      points.splice(worst + 1, 1);
-      continue;
-    }
-    const pieces: Piece[] = [];
-    let from: XY = points[0] ?? O;
-    for (const { c, u, v, turn, r } of corners) {
-      if (Math.abs(turn) < 1e-3) continue;
-      const t = r * Math.tan(Math.abs(turn) / 2);
-      const t1: XY = [c[0] - u[0] * t, c[1] - u[1] * t];
-      const side = Math.sign(turn);
-      const centre: XY = [t1[0] - u[1] * r * side, t1[1] + u[0] * r * side];
-      const a0 = Math.atan2(t1[1] - centre[1], t1[0] - centre[0]);
-      pieces.push({ line: [from[0], from[1], t1[0], t1[1]] }, { arc: [centre[0], centre[1], r, a0, a0 + turn] });
-      from = [c[0] + v[0] * t, c[1] + v[1] * t];
-    }
-    const end = points.at(-1) ?? O;
-    return [...pieces, { line: [from[0], from[1], end[0], end[1]] } satisfies Piece].filter(
-      (p) => pieceLength(p) > 1e-6,
-    );
-  }
-}
-/** Fewer points along much the same line (Ramer–Douglas–Peucker). */
-export function simplify(points: readonly XY[], eps: number): XY[] {
-  const [a, b] = [points[0] ?? O, points.at(-1) ?? O];
-  const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-  let [far, at] = [0, -1];
-  points.forEach((p, i) => {
-    const d = Math.abs((b[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (b[1] - a[1])) / len;
-    if (d > far) [far, at] = [d, i];
-  });
-  if (far <= eps || at <= 0 || at >= points.length - 1) return [a, b];
-  return [...simplify(points.slice(0, at + 1), eps).slice(0, -1), ...simplify(points.slice(at), eps)];
-}
 
-/** A binary heap of cells, cheapest first. */
-export class Heap {
-  readonly items: number[] = [];
-  readonly key: Float32Array;
-  constructor(key: Float32Array) {
-    this.key = key;
-  }
-  less = (a: number, b: number): boolean => (this.key[this.items[a] ?? 0] ?? 0) < (this.key[this.items[b] ?? 0] ?? 0);
-  swap(a: number, b: number): void {
-    [this.items[a], this.items[b]] = [this.items[b] ?? 0, this.items[a] ?? 0];
-  }
-  push(c: number): void {
-    this.items.push(c);
-    for (let i = this.items.length - 1; i > 0 && this.less(i, (i - 1) >> 1); i = (i - 1) >> 1)
-      this.swap(i, (i - 1) >> 1);
-  }
-  pop(): number {
-    const top = this.items[0] ?? -1;
-    const last = this.items.pop() ?? -1;
-    if (this.items.length === 0) return top;
-    this.items[0] = last;
-    for (let i = 0; ;) {
-      const [l, r] = [2 * i + 1, 2 * i + 2];
-      let m = i;
-      if (l < this.items.length && this.less(l, m)) m = l;
-      if (r < this.items.length && this.less(r, m)) m = r;
-      if (m === i) return top;
-      this.swap(m, i);
-      i = m;
-    }
-  }
-}
 export function cut(pieces: readonly Piece[], s0: number, s1: number): Piece[] {
   const out: Piece[] = [];
   let at = 0;
@@ -330,23 +248,6 @@ export function cut(pieces: readonly Piece[], s0: number, s1: number): Piece[] {
     }
   }
   return out;
-}
-/** Pieces made to meet exactly: each starts where the reader puts the end of the one before, the first at `from`, a last straight run at `to`. */
-function chain(pieces: readonly Piece[], from: XY, to: XY): Piece[] {
-  let at = from;
-  return pieces.map((p, i) => {
-    const last = i === pieces.length - 1;
-    let q: Piece;
-    if ("line" in p) q = { line: [at[0], at[1], last ? to[0] : p.line[2], last ? to[1] : p.line[3]] };
-    else {
-      const [cx, cy, , a0, a1] = p.arc;
-      const start = Math.atan2(at[1] - cy, at[0] - cx);
-      q = { arc: [cx, cy, Math.hypot(at[0] - cx, at[1] - cy), start, start + (a1 - a0)] };
-    }
-    const end = along({ a: 0, b: 0, kind: "lane", pieces: [q] }, pieceLength(q));
-    at = [end.x, end.y];
-    return q;
-  });
 }
 /** The world's frame, from its seed's first draws: the side the sea lies along, the first region's bay and headland on
  * the coast, and how far in from the world's edge the shore runs. */
@@ -2907,63 +2808,7 @@ export function makeLand(asked: Plan): Made {
     for (const [x, y] of corners) [-3, 2].some((dx) => stand("crates", x + dx, y, 1));
   });
 
-  // Each way is painted on the centre line the graph publishes (`edges`): in every column it crosses, the `WIDTH` tiles
-  // whose middles lie nearest its line (in every row, where it runs nearer north and south), so a way is one width all
-  // along, centred within half a tile. A stretch ends square, at a gate or a square's side; where ways meet, a round
-  // fills the corner, but not at a square's mouth, which stays clean paving. A square's way paints nothing.
-  const PAINT_STEP = 0.1;
-  /** |cos| − |sin| of a heading within which (about 3° of the diagonal) a way is painted by columns and rows both. */
-  const DIAGONAL_BAND = Math.SQRT2 * Math.sin((3 * Math.PI) / 180);
-  // A road tile says what it was laid over (`ROAD_UNDER`), so the page draws that ground beside a way's own edges.
-  const pave = (x: number, y: number): void => {
-    if (kindAt(x, y) !== G("road")) put(x, y, G("road"), roadOver(ground[y * N + x] ?? 0));
-  };
-  const meets = new Map<number, number>();
-  for (const e of edges) for (const n of [e.a, e.b]) meets.set(n, (meets.get(n) ?? 0) + (e.kind === "square" ? 99 : 1));
-  for (const e of edges) {
-    const wide = WIDTH[e.kind];
-    if (wide === 0) continue;
-    const length = edgeLength(e);
-    // Each column (or row) the way crosses, painted once for each time it crosses, from the point nearest where the line
-    // crosses its middle; within a few degrees of the diagonal by columns and rows both, so a bend crossing it has no seam.
-    const runs = [true, false].map((flat) => ({ flat, c: NaN, best: Infinity, first: 0 }));
-    const flush = (r: (typeof runs)[number]): void => {
-      if (r.best <= PAINT_STEP / 2 + 1e-9)
-        for (let k = r.first; k < r.first + wide; k++)
-          if (r.flat) pave(r.c, k);
-          else pave(k, r.c);
-      [r.c, r.best] = [NaN, Infinity];
-    };
-    for (let k = 0; k <= Math.ceil(length / PAINT_STEP); k++) {
-      const p = along(e, Math.min(k * PAINT_STEP, length));
-      const [tx, ty] = [Math.cos(p.heading), Math.sin(p.heading)];
-      const lean = Math.abs(tx) - Math.abs(ty);
-      for (const r of runs) {
-        if (r.flat ? lean < -DIAGONAL_BAND : lean > DIAGONAL_BAND) {
-          flush(r);
-          continue;
-        }
-        const [c, at, t, u] = r.flat ? [Math.floor(p.x), p.x, tx, ty] : [Math.floor(p.y), p.y, ty, tx];
-        if (c !== r.c) flush(r);
-        const off = Math.abs((c + 0.5 - at) / t);
-        if (off < r.best)
-          [r.c, r.best, r.first] = [
-            c,
-            off,
-            Math.floor((r.flat ? p.y : p.x) + ((c + 0.5 - at) * u) / t - wide / 2 + 0.5),
-          ];
-      }
-    }
-    for (const r of runs) flush(r);
-    for (const n of [e.a, e.b]) {
-      const at = nodes[n] ?? O;
-      const meet = meets.get(n) ?? 0;
-      if (meet > 1 && meet < 99)
-        for (let y = Math.floor(at[1] - wide / 2); y <= at[1] + wide / 2; y++)
-          for (let x = Math.floor(at[0] - wide / 2); x <= at[0] + wide / 2; x++)
-            if (Math.hypot(x + 0.5 - at[0], y + 0.5 - at[1]) < wide / 2 - 0.5) pave(x, y);
-    }
-  }
+  paintWays(ground, N, edges, nodes);
 
   // Each house's path of lane ground from its door to the nearest street or the square: straight out of its south side,
   // or out of its side nearer one, a few tiles at most.
@@ -3000,32 +2845,7 @@ export function makeLand(asked: Plan): Made {
   }
 
   // ---- Names: a site's from what lies round it, none twice.
-  const WORDS: Record<"water" | "wood" | "rock" | "sand" | "open", readonly [string, string]> = {
-    water: [
-      "Heron Otter Mill Reed Willow Alder Kingfisher Still Swan Ferry",
-      "Bank Ford Reach Bend Pool Mere Water Brook",
-    ],
-    wood: [
-      "Oak Ash Birch Elm Hazel Alder Rowan Beech Holly Yew Dark Deep Old Green",
-      "Wood Copse Grove Holt Spinney Shaw Hurst Thicket",
-    ],
-    rock: ["Grey Stony Flint Raven Hawk Windy High Rough", "Crag Scar Tor Edge Stones Knoll Rocks"],
-    sand: ["Pale Sandy Yellow Golden Bright Wide", "Sands Dunes Links Shore"],
-    open: [
-      "Long Broad Little High Low Green Fair Old Windy Sunny Still Bright Oak Ash Birch Elm Hazel Rowan Fox Hare Lark Wren Owl Raven Badger Kestrel Linnet Thrush Robin Finch",
-      "Field Lea Meadow Green Close Croft Acre Rise Down Hill End Lane",
-    ],
-  };
   const used = new Set([...spots.map((t) => t.name), ...(grown?.names ?? [])]);
-  /** Every word of every kind, for a site whose own kind's names the world has used up. */
-  const ANY: readonly [string, string] = [
-    Object.values(WORDS)
-      .map((w) => w[0])
-      .join(" "),
-    Object.values(WORDS)
-      .map((w) => w[1])
-      .join(" "),
-  ];
   /** The side a gate is on, by the way out of the site through it. */
   const FACES: Readonly<Record<string, Site["faces"]>> = { "0,-1": "n", "0,1": "s", "-1,0": "w", "1,0": "e" };
   // What was painted after the outlines (a house's path to its street) is the town's, not a site's.
@@ -3049,30 +2869,7 @@ export function makeLand(asked: Plan): Made {
       faces: FACES[`${-(inward[id]?.[0] ?? 0)},${-(inward[id]?.[1] ?? 0)}`] ?? "n",
       node: l.node,
     };
-    const seen = new Map<number, number>();
-    for (let y = s.y - 60; y < s.y + s.h + 60; y += 4)
-      for (let x = s.x - 60; x < s.x + s.w + 60; x += 4)
-        if (x >= 0 && y >= 0 && x < N && y < N) seen.set(kindAt(x, y), (seen.get(kindAt(x, y)) ?? 0) + 1);
-    const all = [...seen.values()].reduce((a, b) => a + b, 0);
-    const share = (...g: number[]): number => g.reduce((n, k) => n + (seen.get(k) ?? 0), 0) / all;
-    const character =
-      share(G("water"), G("shallows")) > 0.04
-        ? "water"
-        : share(G("sand")) > 0.08
-          ? "sand"
-          : share(G("rock"), G("face"), G("stone")) > 0.1
-            ? "rock"
-            : share(G("trees")) > 0.25
-              ? "wood"
-              : "open";
-    let name = "";
-    for (let k = 0; name === "" || used.has(name) || name.split(" ")[0] === name.split(" ")[1]; k++) {
-      // Its own kind's words; any words, once the world has used most of those; then with its town's name.
-      const [before, after] = (k < 64 ? WORDS[character] : ANY).map((words) => words.split(" "));
-      name = `${before?.[Math.floor(hash(id + SITE0, k, 41) * before.length)]} ${after?.[Math.floor(hash(id + SITE0, k, 43) * after.length)]}`;
-      if (k >= 4096) name = `${name} by ${spots[l.town]?.name ?? ""}`;
-    }
-    used.add(name);
+    const name = siteName(s, id + SITE0, spots[l.town]?.name ?? "", { N, kindAt }, hash, used);
     return Object.assign({ id, name }, s);
   });
 
@@ -3084,29 +2881,15 @@ export function makeLand(asked: Plan): Made {
   ].toSorted((a, b) => a - b);
   const renumber = new Map(usedNodes.map((n, i) => [n, i]));
   const to = (n: number): number => renumber.get(n) ?? -1;
-  const file: WorldFile = {
+  const laidFile: WorldFile = {
     size: SIZE,
     nodes: usedNodes.map((n) => nodes[n] ?? O),
     edges: edges.map((e) => ({ ...e, a: to(e.a), b: to(e.b) })),
     towns: towns.map((t) => ({ ...t, node: to(t.node) })),
-    sites: sites.map((s) => ({ ...s, node: to(s.node) })),
+    sites: sites.map((s) => Object.assign({}, s, { node: to(s.node) })),
     features,
     stands,
   };
-  // Timed as a player is told: a ride from its first town's square to each gate.
-  const made: World = { ...file, size: N, nodes: file.nodes.map(([x, y]) => ({ x, y })) };
-  const lost = file.sites.filter((s) => reach(made, file.towns[0]?.node ?? 0).seconds[s.node] === Infinity);
-  if (lost.length > 0)
-    throw new Error(
-      `seed ${SEED}: no way to ${lost.map((s) => `${s.name} (${towns[s.town]?.name}, ${s.kind})`).join(", ")}`,
-    );
-  const times = file.sites.map((s) => seconds(made, go(made, file.towns[0]?.node ?? 0, s.node, 0)));
-  const slowest = Math.max(...times);
-  const late = file.sites.filter((_, i) => (times[i] ?? Infinity) > 60);
-  if (late.length > 0)
-    warn(
-      `seed ${SEED}: ${late.length} gates more than 60 seconds' ride out, in ${[...new Set(late.map((s) => towns[s.town]?.name))].join(", ")}`,
-    );
   // Water is flat: under the sea, its bay and shallows the height is the sea's level, under a river its surface's, so
   // the hills' light falls on no bed. How deep the water is, the ground byte says.
   // A grown region's river stands no higher than the land on its banks.
@@ -3129,13 +2912,36 @@ export function makeLand(asked: Plan): Made {
         for (const n of [t - 1, t + 1, t - Q, t + Q])
           if (wet[n] === 0) height[t] = Math.min(height[t] ?? 0, height[n] ?? 0);
       }
-  const homes = sites.filter((s) => s.kind === "home").length;
-  const report = `seed ${SEED}${grown === undefined ? "" : `, region ${grown.region} at ${grown.cell.join(",")}`}: ${towns.map((t) => `${t.name} (${t.kind}) ${sites.filter((s) => s.town === t.id && s.kind === "home").length}`).join(", ")}; ${homes} home sites, ${sites.length - homes} outposts, ${features.length} features, ${file.nodes.length} nodes, ${edges.length} edges; farthest gate ${slowest.toFixed(1)} s; sites holding ${STAMPS.map(([w, h], k) => `${w - 8}x${h - 8} ${holding[k]}`).join(", ")}`;
+  const heights = Uint8Array.from(height, (h) => Math.round(clamp(h) * 255));
+  // The first region's estates: home sites that hold any yard made before the world, added to it as laid (`estates.ts`),
+  // as they were added to the live world on 2026-12-10, nothing laid before them changed.
+  const estates =
+    grown === undefined
+      ? addEstates({ file: laidFile, ground, height: heights, sites: owner }, { seed: SEED })
+      : { file: laidFile, warnings: [] };
+  for (const said of estates.warnings) warn(`seed ${SEED}: ${said}`);
+  const { file } = estates;
+  // Timed as a player is told: a ride from its first town's square to each gate.
+  const made: World = { ...file, size: N, nodes: file.nodes.map(([x, y]) => ({ x, y })) };
+  const lost = file.sites.filter((s) => reach(made, file.towns[0]?.node ?? 0).seconds[s.node] === Infinity);
+  if (lost.length > 0)
+    throw new Error(
+      `seed ${SEED}: no way to ${lost.map((s) => `${s.name} (${towns[s.town]?.name}, ${s.kind})`).join(", ")}`,
+    );
+  const times = file.sites.map((s) => seconds(made, go(made, file.towns[0]?.node ?? 0, s.node, 0)));
+  const slowest = Math.max(...times);
+  const late = file.sites.filter((_, i) => (times[i] ?? Infinity) > 60);
+  if (late.length > 0)
+    warn(
+      `seed ${SEED}: ${late.length} gates more than 60 seconds' ride out, in ${[...new Set(late.map((s) => towns[s.town]?.name))].join(", ")}`,
+    );
+  const homes = file.sites.filter((s) => s.kind === "home").length;
+  const report = `seed ${SEED}${grown === undefined ? "" : `, region ${grown.region} at ${grown.cell.join(",")}`}: ${towns.map((t) => `${t.name} (${t.kind}) ${file.sites.filter((s) => s.town === t.id && s.kind === "home").length}`).join(", ")}; ${homes} home sites, ${file.sites.length - homes} outposts, ${features.length} features, ${file.nodes.length} nodes, ${edges.length} edges; farthest gate ${slowest.toFixed(1)} s; sites holding ${STAMPS.map(([w, h], k) => `${w - 8}x${h - 8} ${holding[k]}`).join(", ")}`;
   return {
     text: grown === undefined ? fileText(file) : fileText(regionFile(grown, file)),
     ground,
     sites: owner,
-    height: Uint8Array.from(height, (h) => Math.round(clamp(h) * 255)),
+    height: heights,
     report,
     warnings,
   };

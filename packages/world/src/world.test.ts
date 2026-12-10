@@ -204,6 +204,26 @@ describe("the world file", () => {
     expect(loose).toBeGreaterThanOrEqual(0.8 * world.sites.length);
   });
 
+  it("grows no home site as a box: its land under 0.8 of its bounds, touching under a quarter of their edge", () => {
+    // A rectangle fills its bounds and runs along all their edge. Measured 2026-12-10 on the 160 homes the world opened
+    // with: they filled 0.39 to 0.78 of their bounds (half under 0.62) and touched 1% to 16% of their edge.
+    const owners = grey(join(DATA, "sites.png"));
+    const boxy = world.sites.flatMap((s, i) => {
+      if (s.kind !== "home") return [];
+      let [area, edge] = [0, 0];
+      for (let y = s.y; y < s.y + s.h; y++)
+        for (let x = s.x; x < s.x + s.w; x++) {
+          if (owners[y * SIZE + x] !== i + 1) continue;
+          area++;
+          if (x === s.x || y === s.y || x === s.x + s.w - 1 || y === s.y + s.h - 1) edge++;
+        }
+      const fill = area / (s.w * s.h);
+      const touches = edge / (2 * (s.w + s.h) - 4);
+      return fill < 0.8 && touches < 0.25 ? [] : [`${s.name}: fills ${fill.toFixed(2)}, touches ${touches.toFixed(2)}`];
+    });
+    expect(boxy).toEqual([]);
+  });
+
   it("draws every outline smooth: no part of a site narrower than 8 tiles, and no fringe of tile-wide teeth", () => {
     const owners = grey(join(DATA, "sites.png"));
     const of = (x: number, y: number): number => owners[y * SIZE + x] ?? 0;

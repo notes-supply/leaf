@@ -65,7 +65,8 @@ describe("the world grown past the first region", () => {
     expect(again.ground).toEqual(grown[0]?.ground ?? new Uint8Array());
     expect(again.sites).toEqual(grown[0]?.sites ?? new Uint8Array());
     expect(again.height).toEqual(grown[0]?.height ?? new Uint8Array());
-  });
+    // A region made again: some 15 seconds of a core, past the suite's 20 when other workspaces' tests run beside it.
+  }, 60_000);
 
   it("grows beside the regions made, nearest Guild Town first, never over the sea", () => {
     const held = made.flatMap((m) => cellsOf(m.file).map(([i, j]) => `${i},${j}`));

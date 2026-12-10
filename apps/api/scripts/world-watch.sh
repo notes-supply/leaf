@@ -18,18 +18,28 @@ q() {
   if [ -z "$out" ]; then echo "  -"; else echo "$out" | awk '{ v = $NF; $NF = ""; printf "  %-40s %s\n", ($0 == "" ? "(all)" : $0), v }'; fi
 }
 r="[${w}m]"
+# A counter's first count is not in increase() (it has no sample before it), so the world's counters are shown both ways:
+# over the window, and in all since Leaf last started.
 
 echo "Leaf's world, the last $w minutes, at $(date -u +%H:%M) UTC"
 echo "homes held now:"
 q 'leaf_world_homes'
 echo "claims by result (held a first home, moved, again the same site, or the refusal):"
 q "sum by (result) (round(increase(leaf_world_claims_total$r)))"
+echo "  since Leaf started:"
+q "sum by (result) (leaf_world_claims_total)"
 echo "give-ups by result:"
 q "sum by (result) (round(increase(leaf_world_give_ups_total$r)))"
+echo "  since Leaf started:"
+q "sum by (result) (leaf_world_give_ups_total)"
 echo "rides sent by result:"
 q "sum by (result) (round(increase(leaf_world_rides_total$r)))"
+echo "  since Leaf started:"
+q "sum by (result) (leaf_world_rides_total)"
 echo "pages that found no free home fitting their member's yard:"
 q "sum(round(increase(leaf_world_nowhere_total$r)))"
+echo "  since Leaf started:"
+q "sum(leaf_world_nowhere_total)"
 echo "catching_up answers (202), by route:"
 q "sum by (route) (round(increase(http_requests_total{service=\"sequoia-leaf\",status=\"202\"}$r)))"
 echo "world routes answered 5xx, by route and status:"

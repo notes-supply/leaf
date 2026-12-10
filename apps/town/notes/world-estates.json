@@ -1,0 +1,19 @@
+{
+  "id": "world-estates",
+  "at": "2026-12-10T19:46Z",
+  "title": "estates for the big yards",
+  "lines": [
+    "yard too big for every site? not anymore. 14 new estates each fit the whole guild land, so every yard has a home now.",
+    "open the works and it'll suggest one that fits. turns out some of you built a lot."
+  ],
+  "more": [
+    {
+      "head": "details",
+      "points": [
+        "every town has at least one estate nearby. the rest are round Guild Town and Saltby, where the land is open.",
+        "each estate has its own lane to the roads, and its land follows the country like every other site's, round fields and copses.",
+        "no home that was already in the world has changed."
+      ]
+    }
+  ]
+}

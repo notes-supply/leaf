@@ -6,18 +6,8 @@
 // The regions made before are never changed: the road laid over a made region's land is the new region's (the last of
 // its edges), drawn from its centre line as every way is, over that land's ground as it is. It is laid only over open
 // ground (grass, clay, sand, stone, what lies in the ground), clear of every site, feature, stand, square and way.
-import {
-  cut,
-  fit,
-  Heap,
-  inlandOf,
-  type Link,
-  type Made,
-  type MadeEdge,
-  makeLand,
-  type RegionPlan,
-  simplify,
-} from "./make.ts";
+import { fit, Heap, simplify } from "./lay.ts";
+import { cut, inlandOf, type Link, type Made, type MadeEdge, makeLand, type RegionPlan } from "./make.ts";
 import {
   cellsOf,
   endOf,

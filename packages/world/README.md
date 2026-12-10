@@ -18,8 +18,14 @@ server read these files. Only the land maker (`src/make.ts`) makes land: the too
 - `src/make.ts`: the land maker. Ground first (coast, hills, river), then towns where the ground suits each kind,
   roads between them over the ground, then each town grown as a village: farmsteads scattered round its square,
   a lane to each the cheapest way over the land (bridging a river where it must), every site grown at once from its
-  gate, and fields, pasture and copses in what is left, hedged along the land's own lines. From seed 3 it makes data/,
-  byte for byte (`make.test.ts`).
+  gate, and fields, pasture and copses in what is left, hedged along the land's own lines; then, in the first region,
+  its estates. From seed 3 it makes data/, byte for byte (`make.test.ts`).
+- `src/estates.ts`: `addEstates` adds home sites whose yard box holds the whole guild land (`ESTATE_YARD`, 152 by
+  116), so no yard made before the world is too big for it: near each town, then on the most open land, each with a
+  lane from a crossroads already there and an outline grown over the land. It only adds: what was there keeps its ids
+  and bytes, and the ground changes only on the estates and their lanes (`estates.test.ts` proves it against the files
+  the world opened with). `bun tools/estates.ts [folder]` adds them to a folder of files. `src/lay.ts` holds what it
+  and the land maker share.
 
 ## The world as it grows
 
