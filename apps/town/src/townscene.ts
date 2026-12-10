@@ -32,7 +32,7 @@ import { makeApart } from "./crowd.ts";
 import { makeSceneBuffers } from "./draw-helpers.ts";
 import { drawPicture, drawWords, type Picture, sizeBuffers } from "./draw.ts";
 import { beginEvents, stepEvents } from "./events.ts";
-import { whenOutsideDoor } from "./faces.ts";
+import { loadSkin } from "./faces.ts";
 import { initFolkArt } from "./folkart.ts";
 import { updateFx } from "./fx.ts";
 import { type Actor, after, changed, G, hooks, SEATS, show } from "./game.ts";
@@ -202,16 +202,10 @@ export async function makeTown(
     return a;
   });
 
-  const skin = new Image();
-  skin.addEventListener("load", () => {
-    whenOutsideDoor(() => {
-      try {
-        player.body = bake(skin);
-        refreshFace();
-      } catch {}
-    });
+  loadSkin(me.skin, (skin) => {
+    player.body = bake(skin);
+    refreshFace();
   });
-  skin.src = me.skin;
 
   initUI(sprites, campArt);
   initGuide(() => stage.now().at === "playing");

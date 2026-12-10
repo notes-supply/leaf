@@ -29,6 +29,20 @@ export function whenOutsideDoor(fn: () => void): void {
   state.deferred.push(fn);
 }
 
+/** Loads a skin and hands it to `use` once the page is outside any game's door; one `use` cannot read is let go. */
+export function loadSkin(src: string, use: (img: HTMLImageElement) => void): void {
+  const img = new Image();
+  state.life ??= scope();
+  state.life.on(img, "load", () => {
+    whenOutsideDoor(() => {
+      try {
+        use(img);
+      } catch {}
+    });
+  });
+  img.src = src;
+}
+
 export function flushOutsideDoor(): void {
   if (state.deferred.length === 0) return;
   const jobs = state.deferred.splice(0);
@@ -73,19 +87,11 @@ export function faceFor(id: string, name: string, fetch: boolean): HTMLCanvasEle
   if (had) return had.face;
   const got = { face: cutFace(paintSkin(lookFor(name))) };
   state.faces.set(id, got);
-  if (fetch && typeof Image !== "undefined") {
-    const img = new Image();
-    state.life ??= scope();
-    state.life.on(img, "load", () => {
-      whenOutsideDoor(() => {
-        try {
-          got.face = cutFace(img);
-          state.came++;
-        } catch {}
-      });
+  if (fetch && typeof Image !== "undefined")
+    loadSkin(skinOf(id), (img) => {
+      got.face = cutFace(img);
+      state.came++;
     });
-    img.src = skinOf(id);
-  }
   return got.face;
 }
 

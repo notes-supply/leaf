@@ -9,9 +9,9 @@ import { readNotes, readView } from "@sequoia-leaf/pulls/wire.ts";
 import { catalogOf } from "@sequoia-leaf/raid/content/catalog.ts";
 
 import type { CampArt } from "./campart.ts";
-import { whenOutsideDoor } from "./faces.ts";
+import { loadSkin } from "./faces.ts";
 import { G, hooks } from "./game.ts";
-import { type Face, makeFaces } from "./grovefaces.ts";
+import { makeFaces } from "./grovefaces.ts";
 import {
   arrivalOrder,
   arriveAt,
@@ -154,19 +154,6 @@ function beats(s: Show): Beat[] {
   return out;
 }
 
-function loadBannerSkin(mine: Face, forget: () => void): void {
-  const skin = new Image();
-  skin.addEventListener("load", () => {
-    whenOutsideDoor(() => {
-      try {
-        mine.body = bake(skin);
-        forget();
-      } catch {}
-    });
-  });
-  skin.src = skinOf(mine.id);
-}
-
 type PullsPlay = Play<PullsView, PullsCommand, PullsNote>;
 
 export interface Grove extends Scene {
@@ -181,7 +168,12 @@ export interface Grove extends Scene {
 
 export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
   let play: PullsPlay | null = null;
-  const faces = makeFaces((face) => loadBannerSkin(face, () => pic.forget()));
+  const faces = makeFaces((face) =>
+    loadSkin(skinOf(face.id), (skin) => {
+      face.body = bake(skin);
+      pic.forget();
+    }),
+  );
   const on = poolOnShow();
   let sent = false;
   let asked = 0;
