@@ -88,6 +88,23 @@ README of its own.
   the `ETag`): one row read, never caught up and never written, unlike a visit, which catches the
   yard up and writes it back.
 - A home's land is kept as a record in `works_lands`, named by its SHA-256; no record is ever deleted, even one no yard stands on any more.
+- Runtime data (`apps/api/src/tuning/tuning.ts`): numbers and lists staff change with no deploy or
+  restart. `GET /v1/game/admin/tuning` lists each name's default and the value that replaces it;
+  `PUT /v1/game/admin/tuning/{name}` replaces it whole, checked by the name's Schema (a bad body is
+  `400 invalid_tuning`, naming the field); `DELETE` goes back to the default. Staff only; each write
+  is logged with who made it. The one name so far is `talk`.
+- Talk in the live rooms (rules in `packages/core/src/talk.ts`, gates and queue in
+  `apps/api/src/live/talk.ts`, the moderator and what is kept in `apps/api/src/talk/`). A line passes
+  shape, pace, links and barred words, then the moderator Worker; nobody else sees a line the Worker
+  did not pass, and one it could not judge (down, slow past 2 s, or the day's calls spent) is held as
+  `resting`. Talk is closed until staff set `open` in the `talk` data and both `MODERATOR_URL` (the
+  Worker's `/judge` address) and `MODERATOR_TOKEN` are set. `talk.day` caps the Worker's calls a UTC
+  day, for everyone and for one player; the count is in `talk_days`, so a restart does not reset it.
+  Lines are kept by player id in `talk_lines` for `keep_days` and never logged with a name. Staff
+  read them at `GET /v1/game/admin/talk?player=` and mute at `PUT|DELETE
+/v1/game/admin/mutes/{player}` (`{ "minutes", "why" }`); players report a line at
+  `POST /v1/game/talk/reports` (`{ "n" }`). Watch `leaf_talk_lines_total{outcome}`,
+  `leaf_talk_judged_total{how}` and `leaf_talk_tokens_total`.
 
 ## License
 

@@ -12,6 +12,7 @@ import {
   BodyLimitLive,
   ClaimBodyErrorsLive,
   GrantBodyErrorsLive,
+  MuteBodyErrorsLive,
   PageErrorBodyErrorsLive,
   PlayBodyErrorsLive,
   PlayerLive,
@@ -20,6 +21,8 @@ import {
   RerollBodyErrorsLive,
   RideBodyErrorsLive,
   SessionLive,
+  TalkReportBodyErrorsLive,
+  TuningBodyErrorsLive,
   UnexpectedLive,
 } from "./routes/middleware.ts";
 import { GamePeopleHandlers } from "./routes/people.ts";
@@ -30,7 +33,9 @@ import { GameReportsHandlers } from "./routes/reports.ts";
 import { GameRequestsHandlers } from "./routes/requests.ts";
 import { GameSittingsHandlers, SittingBodyErrorsLive } from "./routes/sittings.ts";
 import { GameHelloHandlers, RatesHandlers, SystemHandlers } from "./routes/system.ts";
+import { GameTalkHandlers } from "./routes/talk.ts";
 import { GameTallyHandlers } from "./routes/tally.ts";
+import { GameTuningHandlers } from "./routes/tuning.ts";
 import { GameWorldHandlers } from "./routes/world.ts";
 import { EventTail, GuildFeed, OpenStreams } from "./streams.ts";
 
@@ -51,6 +56,8 @@ export const ApiRoutes = HttpApiBuilder.layer(LeafApi, { openapiPath: "/openapi.
     GameRequestsHandlers,
     GameTallyHandlers,
     GameAdminHandlers,
+    GameTuningHandlers,
+    GameTalkHandlers,
     GameWorldHandlers,
     InternalHandlers,
   ]),
@@ -69,6 +76,9 @@ export const ApiRoutes = HttpApiBuilder.layer(LeafApi, { openapiPath: "/openapi.
     GrantBodyErrorsLive,
     ClaimBodyErrorsLive,
     RideBodyErrorsLive,
+    TuningBodyErrorsLive,
+    MuteBodyErrorsLive,
+    TalkReportBodyErrorsLive,
     BackendLive,
     PurchaseBodyErrorsLive,
     UnexpectedLive,

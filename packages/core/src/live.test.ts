@@ -126,6 +126,7 @@ describe("rooms", () => {
 
 describe("reading what Leaf says", () => {
   const alice = { id: 1, player: "p", name: "Alice", rank: "Captain", guest: false };
+  const line = { n: 7, player: "p", name: "Alice", text: "hello", at: 5 };
 
   test("takes each of its messages as it is", () => {
     const all: ToClient[] = [
@@ -147,6 +148,11 @@ describe("reading what Leaf says", () => {
       { t: "error", code: "not_in_room" },
       { t: "did", rev: 4, did: [{ do: "collect", tick: 9 }], after: { tick: 9, check: 1 } },
       { t: "changed", rev: 7 },
+      { t: "welcome", v: 4, you: 1, room: "town/1", hz: 30, time: 5, roster: [alice], lines: [line] },
+      { t: "said", line },
+      { t: "said", line, c: 3 },
+      { t: "held", c: 3, why: "unkind" },
+      { t: "held", c: 4, why: "muted", until: 9 },
     ];
     for (const m of all) expect(readToClient(JSON.stringify(m))).toEqual(m);
   });
@@ -165,6 +171,10 @@ describe("reading what Leaf says", () => {
       JSON.stringify({ t: "did", rev: 4, did: [] }),
       JSON.stringify({ t: "changed" }),
       JSON.stringify({ t: "changed", rev: "7" }),
+      JSON.stringify({ t: "said", line: { ...line, n: "7" } }),
+      JSON.stringify({ t: "held", c: 3, why: "rude" }),
+      JSON.stringify({ t: "held", why: "unkind" }),
+      JSON.stringify({ t: "welcome", v: 4, you: 1, room: "town/1", hz: 30, time: 5, roster: [], lines: [null] }),
     ])
       expect(readToClient(text)).toBeNull();
   });

@@ -9,6 +9,7 @@ import {
   GrantBodyErrors,
   type Identity,
   isGuest,
+  MuteBodyErrors,
   PageErrorBodyErrors,
   PlayBodyErrors,
   Player,
@@ -18,6 +19,8 @@ import {
   RideBodyErrors,
   Session,
   SessionCookie,
+  TalkReportBodyErrors,
+  TuningBodyErrors,
   Unexpected,
 } from "../../api/api.ts";
 import {
@@ -433,4 +436,24 @@ export const UnexpectedLive = Layer.succeed(Unexpected)((httpEffect) =>
       return yield* new InternalError({ code: "internal_error", message: "Something went wrong" });
     }),
   ),
+);
+
+/** A tuning write whose body is not JSON gets `invalid_tuning`; one that is, the name's Schema answers. */
+export const TuningBodyErrorsLive = Layer.succeed(TuningBodyErrors)(
+  payloadError(new Invalid({ code: "invalid_tuning", message: "Send the name's whole data as JSON" })),
+);
+
+/** A staff mute whose body is not `{ "minutes" }` gets `invalid_mute`. */
+export const MuteBodyErrorsLive = Layer.succeed(MuteBodyErrors)(
+  payloadError(
+    new Invalid({
+      code: "invalid_mute",
+      message: 'Send { "minutes": <whole minutes, 1 to 527040> }, with "why" if you like (200 characters at most)',
+    }),
+  ),
+);
+
+/** A report whose body is not `{ "n" }` gets `invalid_line`. */
+export const TalkReportBodyErrorsLive = Layer.succeed(TalkReportBodyErrors)(
+  payloadError(new Invalid({ code: "invalid_line", message: 'Send the line\'s number as { "n": <number> }' })),
 );

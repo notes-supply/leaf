@@ -84,6 +84,14 @@ export interface Settings {
   readonly activity: Activity | undefined;
   /** The role Leaf's bot gives Leaf players in the guild's Discord (`discord/roles.ts`), when the bot's token is set. */
   readonly leafRole: LeafRoleAt | undefined;
+  /** The moderator Worker that judges talk (`talk/moderator.ts`), when both its variables are set; without it talk is closed. */
+  readonly moderator: ModeratorAt | undefined;
+}
+
+/** The moderator Worker: the address Leaf posts a line to (its `/judge`), and the secret it takes as a Bearer token. */
+export interface ModeratorAt {
+  readonly url: string;
+  readonly token: Redacted.Redacted;
 }
 
 /** Where the Leaf role is: the guild's Discord server, and the role in it. */
@@ -210,6 +218,8 @@ export const settings: Config.Config<Settings> = Config.all({
   // Sequoia's Discord server, and the role Leaf players have in it.
   leafRoleGuild: Config.schema(Snowflake, "LEAF_ROLE_GUILD_ID").pipe(Config.withDefault("1030187086722109570")),
   leafRoleId: Config.schema(Snowflake, "LEAF_ROLE_ID").pipe(Config.withDefault("1576702762731831416")),
+  moderatorUrl: optional(Config.String("MODERATOR_URL")),
+  moderatorToken: optional(Config.Redacted("MODERATOR_TOKEN")),
 }).pipe(
   Config.map((read): Settings => {
     const { databasePath, endpoint, bucket, accessKeyId, secretAccessKey, activityClientId: clientId } = read;
@@ -257,6 +267,10 @@ export const settings: Config.Config<Settings> = Config.all({
         clientId === undefined || clientSecret === undefined || read.activityBotToken === undefined
           ? undefined
           : { guildId: read.leafRoleGuild, roleId: read.leafRoleId },
+      moderator:
+        read.moderatorUrl === undefined || read.moderatorToken === undefined
+          ? undefined
+          : { url: read.moderatorUrl, token: read.moderatorToken },
     };
   }),
 );

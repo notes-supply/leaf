@@ -3,10 +3,12 @@ import {
   encodeSnapshot,
   type Entry,
   Flag,
+  type Line,
   type LiveMember,
   type Motion,
   type RoomKind,
   roomKind,
+  TALK_FROM,
   type ToClient,
   visitOwnerOf,
 } from "@sequoia-leaf/core";
@@ -27,6 +29,8 @@ export interface Connection {
 export interface Outbox {
   send(frame: string | Uint8Array): boolean;
   connection(): Connection | null;
+  /** The live version the page speaks: it is sent nothing newer. */
+  readonly speaks: number;
 }
 
 export interface Occupant {
@@ -56,14 +60,22 @@ export interface Hall {
   readonly name: string;
   readonly kindName: string;
   readonly size: number;
-  join(who: Omit<LiveMember, "id">, outbox: Outbox, time: number, hz: number, version: number): Occupant;
-  greet(o: Occupant, time: number, hz: number, version: number): void;
+  join(
+    who: Omit<LiveMember, "id">,
+    outbox: Outbox,
+    time: number,
+    hz: number,
+    version: number,
+    lines?: readonly Line[],
+  ): Occupant;
+  greet(o: Occupant, time: number, hz: number, version: number, lines?: readonly Line[]): void;
   leave(id: number): void;
   read(frame: Uint8Array): { readonly seq: number; readonly motion: Motion } | null;
   move(id: number, seq: number, m: Motion, time: number): boolean;
   reconnected(id: number): void;
   halt(id: number): void;
   act(id: number, kind: string, arg: string): void;
+  said(id: number, line: Line, c: number): void;
   flush(tick: number, time: number): Told | null;
 }
 
@@ -203,19 +215,27 @@ export class Room implements Hall {
     return this.occupants.size >= this.kind.capacity;
   }
 
-  join(who: Omit<LiveMember, "id">, outbox: Outbox, time: number, hz: number, version: number): Occupant {
+  join(
+    who: Omit<LiveMember, "id">,
+    outbox: Outbox,
+    time: number,
+    hz: number,
+    version: number,
+    lines?: readonly Line[],
+  ): Occupant {
     const id = this.freeId();
     const occupant: Occupant = { member: { id, ...who }, outbox, shown: { state: "unseen" }, greeted: 0 };
     this.occupants.set(id, occupant);
     this.others(id, text({ t: "joined", member: occupant.member }));
-    this.greet(occupant, time, hz, version);
+    this.greet(occupant, time, hz, version, lines);
     return occupant;
   }
 
-  greet(o: Occupant, time: number, hz: number, version: number): void {
+  greet(o: Occupant, time: number, hz: number, version: number, lines: readonly Line[] = []): void {
     o.greeted++;
     const roster = [...this.occupants.values()].map((each) => each.member);
-    o.outbox.send(text({ t: "welcome", v: version, you: o.member.id, room: this.name, hz, time, roster }));
+    const told = version >= TALK_FROM && lines.length > 0 ? { lines: [...lines] } : {};
+    o.outbox.send(text({ t: "welcome", v: version, you: o.member.id, room: this.name, hz, time, roster, ...told }));
     const everyone = this.entries();
     if (everyone.length > 0) o.outbox.send(encodeSnapshot(0, time, everyone));
   }
@@ -255,6 +275,13 @@ export class Room implements Hall {
   act(id: number, kind: string, arg: string): void {
     if (!this.occupants.has(id) || this.kind.still === true || this.kind.ownerMovesOnly === true) return;
     this.others(id, text({ t: "act", id, kind, arg }));
+  }
+
+  said(id: number, line: Line, c: number): void {
+    const everyone = text({ t: "said", line });
+    const theirs = text({ t: "said", line, c });
+    for (const o of this.occupants.values())
+      if (o.outbox.speaks >= TALK_FROM) o.outbox.send(o.member.id === id ? theirs : everyone);
   }
 
   flush(tick: number, time: number): Snapshot | null {
