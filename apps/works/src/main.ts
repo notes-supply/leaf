@@ -82,6 +82,7 @@ import { rememberView } from "./view-choice.ts";
 import { worldBox } from "./view/camera.ts";
 import { drawWords } from "./words.ts";
 import { gate, keepScreen, keepZoom, leadAt, onRefused, openYard, runYard, screen, zoomKept } from "./yard.ts";
+import { openingZoom } from "./zoom.ts";
 
 /** What the page says where no Leaf answers: the yard is the guild's server's. */
 const NEEDS_LEAF = "The Works needs the guild's server.";
@@ -526,8 +527,14 @@ async function boot(): Promise<Page | null> {
     wordPx = Math.max(1, Math.round(unit() * dpr * (dpr >= 2 ? 0.75 : 1)));
   }
 
-  setYardZoom(zoomKept(screen, false));
-  fit();
+  // Never on the plan, as a zoom kept from the country's map or a visit left far out would have it (`openingZoom`).
+  const zAt = (n: number): number => {
+    setYardZoom(n);
+    fit();
+    return S.view.z;
+  };
+  const kept = zoomKept(screen, false);
+  if (openingZoom(kept, zAt) !== kept) zAt(0);
   // The dock's height is only known once it has been laid out with its tools in it.
   measure();
   if (!arrive(me, art.ground)) look(home().x, home().y, true);
