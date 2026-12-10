@@ -1,0 +1,103 @@
+name: Release
+
+# Every push to main, as soon as it lands: the image, built from the Dockerfile and pushed to GHCR, and
+# deploy/, pinned to that image by digest and pushed beside it as one OCI artifact, signed keyless as
+# this workflow. The cluster (thasus-gitops, apps/leaf) follows the artifact's `main` tag, applies it
+# only if this file on refs/heads/main signed it, and is told to look as the run ends, so a merge runs
+# in about a minute. The pull request's checks already passed on the tree being merged; CI checks
+# main again beside this. A revert on main rolls a release back.
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # check out the commit and read the branch's head
+      packages: write # push the image and the artifact
+      id-token: write # sign keyless as this workflow
+    # One release at a time, never cancelled halfway; a newer push waits and then publishes itself.
+    concurrency:
+      group: release-${{ github.ref_name }}
+      cancel-in-progress: false
+    env:
+      IMAGE: ghcr.io/notes-supply/leaf
+      ARTIFACT: oci://ghcr.io/notes-supply/manifests/leaf
+    steps:
+      # A run that waited behind a newer push, or a rerun of an old one, must not move the tag back.
+      - name: Check that this commit is still the branch's head
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          if [ "$head" = "$GITHUB_SHA" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "$GITHUB_REF_NAME is at $head now, and that commit's own run publishes it"
+          fi
+      - if: steps.current.outputs.publish
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: steps.current.outputs.publish
+        uses: docker/login-action@abd2ef45e78c5afb21d64d4ca52ee8550d9572c7 # v4.5.1
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - if: steps.current.outputs.publish
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - if: steps.current.outputs.publish
+        name: Build and push the image
+        id: image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          provenance: false
+          sbom: false
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - if: steps.current.outputs.publish
+        uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        with:
+          version: "2026.10.17"
+          sha256: fe6dd17e68e09682b31d2e7bb7bb755d22636ac1af5d94621e300f2ca9e9fe8a
+          install_args: aqua:fluxcd/flux2 aqua:sigstore/cosign
+      - if: steps.current.outputs.publish
+        name: Publish deploy/, pinned to the image, and sign it
+        env:
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          work=$(mktemp -d)
+          cp -R deploy "$work/manifests"
+          cat >> "$work/manifests/kustomization.yaml" <<EOF
+          images:
+            - name: leaf
+              newName: $IMAGE
+              digest: $DIGEST
+          EOF
+          pushed=$(flux push artifact "$ARTIFACT:$GITHUB_SHA" --path "$work/manifests" --reproducible \
+            --source "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --revision "$GITHUB_REF_NAME@sha1:$GITHUB_SHA" --output json)
+          signed="${ARTIFACT#oci://}@$(jq -er .digest <<< "$pushed")"
+          # Flux 2.8 verifies cosign's classic .sig signature; cosign 3's default bundle, which GHCR
+          # keeps under a referrers tag, it does not find.
+          cosign sign --yes --new-bundle-format=false --use-signing-config=false "$signed"
+          flux tag artifact "$ARTIFACT:$GITHUB_SHA" --tag "$GITHUB_REF_NAME"
+          echo "released $GITHUB_SHA as $signed, running $IMAGE@$DIGEST"
+      # Without it the cluster finds the release at its next poll, within ten minutes.
+      - if: steps.current.outputs.publish
+        name: Tell the cluster
+        env:
+          RECEIVER: ${{ secrets.THASUS_RECEIVER_URL }}
+        run: |
+          if [ -z "$RECEIVER" ]; then echo "No THASUS_RECEIVER_URL: the cluster finds this at its next poll"; exit 0; fi
+          curl --fail --silent --show-error --max-time 10 --retry 3 -X POST "$RECEIVER" > /dev/null ||
+            echo "::warning::The cluster did not take the hook; it finds this release at its next poll"

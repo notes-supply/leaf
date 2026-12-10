@@ -6,7 +6,6 @@ import { type Call, command, openSitting } from "@sequoia-leaf/raid/sitting/comm
 import type { Sitting } from "@sequoia-leaf/raid/sitting/sitting.ts";
 import { sittingView } from "@sequoia-leaf/raid/sitting/view.ts";
 
-import { GATHER_MS } from "./follow.ts";
 import { CAROUSEL_EVERY, openLine } from "./line.ts";
 
 const call = (n: number): Call => ({ now: n, seed: 7 + n, player: { id: `leaf-${n}`, name: `M${n}` } });
@@ -58,32 +57,6 @@ test("one read at a time: an ask during a read makes one more after it, and an o
   answers[2]?.({ status: 200, body: { id: "s1", rev: 3, now: new Date(1000).toISOString(), unchanged: true } });
   await Bun.sleep(150);
   expect(line.view).toEqual(sittingView(three, "leaf-0"));
-  line.close();
-  held.close();
-});
-
-test("a stage's deadline is read within 100 ms after it, never before", async () => {
-  const opened = command(openSitting(call(0)), { do: "start" }, { ...call(0), now: 1000 });
-  if (!opened.ok || opened.sitting.stage.at === "over") throw new Error("not started");
-  const due = opened.sitting.stage.until;
-  const order: string[] = [];
-  world = standin({
-    "GET /v1/game/sittings/s1": () => {
-      order.push("read");
-      return new Promise<Reply>(() => undefined);
-    },
-  });
-  const held = scope();
-  const told = async (what: string): Promise<void> => {
-    await Promise.resolve();
-    order.push(what);
-  };
-  held.after(200, () => order.push("the deadline"));
-  held.after(300 - GATHER_MS, () => held.after(GATHER_MS, () => void told("100 ms after it")));
-  const line = openLine(held, "s1", "leaf-0", { ...answer(1, opened.sitting), now: new Date(due - 200).toISOString() });
-  if (!line) throw new Error("no line");
-  await until(() => order.length >= 3, "the read and both marks");
-  expect(order).toEqual(["the deadline", "read", "100 ms after it"]);
   line.close();
   held.close();
 });

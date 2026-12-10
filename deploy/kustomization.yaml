@@ -1,0 +1,8 @@
+# What runs Leaf on a cluster: published by .github/workflows/release.yml, which pins the image by
+# digest below this file's resources, and applied by the cluster. The cluster owns the rest: the
+# namespace, the volume `leaf-data`, the Secret `leaf-secrets`, the Service, the host names and the
+# network rules (thasus-gitops, apps/leaf).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - leaf.yaml

@@ -30,6 +30,7 @@ describe("settings", () => {
       backupDirectory: "data/backups",
       backendUrl: "https://api.seqwawa.com",
       backendToken: undefined,
+      internalFrom: [],
       sierraUrl: undefined,
       ratesWebhook: undefined,
       offsite: undefined,
@@ -128,6 +129,13 @@ describe("settings", () => {
     expect(backendToken === undefined ? undefined : Redacted.value(backendToken)).toBe("internal-secret");
     expect(Bun.inspect(backendToken)).not.toContain("internal-secret");
     expect(JSON.stringify({ backendToken })).not.toContain("internal-secret");
+  });
+
+  it("reads the addresses the backend calls from as a list", () => {
+    expect(readSettings({ LEAF_INTERNAL_FROM: " 198.51.100.7, 2001:db8::7 ," }).internalFrom).toEqual([
+      "198.51.100.7",
+      "2001:db8::7",
+    ]);
   });
 
   it("reads Sierra's address for the awards feed", () => {

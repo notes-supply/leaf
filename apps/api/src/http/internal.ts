@@ -24,15 +24,19 @@ function same(a: string, b: string): boolean {
 export const BackendLive = Layer.effect(
   Backend,
   Effect.gen(function* () {
-    const { backendToken } = yield* AppConfig;
+    const { backendToken, internalFrom } = yield* AppConfig;
     const refused = new Unauthorized({ code: "unauthorized", message: "This is for Sequoia's own services" });
     return Backend.of({
       bearer: (httpEffect, { credential }) =>
         Effect.gen(function* () {
-          const request = yield* HttpServerRequest.HttpServerRequest;
+          const { headers } = yield* HttpServerRequest.HttpServerRequest;
+          // A call through the tunnel comes from the address Cloudflare names, which it sets itself
+          // and a caller cannot. It is read to decide and never kept or logged.
+          const from = headers["cf-connecting-ip"];
+          const proxied = from !== undefined || headers["x-forwarded-for"] !== undefined;
           if (
             backendToken === undefined ||
-            request.headers["x-forwarded-for"] !== undefined ||
+            (proxied && (from === undefined || !internalFrom.includes(from))) ||
             !same(Redacted.value(credential), Redacted.value(backendToken))
           ) {
             return yield* refused;

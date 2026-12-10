@@ -1,0 +1,97 @@
+# One Leaf: a single process that owns its SQLite database, so one replica, and the old one stops
+# before the new one opens the file.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: leaf
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: leaf
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: leaf
+        app.kubernetes.io/part-of: leaf
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: /metrics
+        prometheus.io/port: "9095"
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        # The image's `bun` user, which owns /data.
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: leaf
+          image: leaf
+          env:
+            # Settings that are not secret. Leaf reads them as it starts (apps/api/src/config.ts).
+            - name: WORLD_OPEN
+              value: "true"
+            - name: GAME_LEAF_SPENDING
+              value: "true"
+            # Sierra's award feed, which the backend passes on behind the same internal token.
+            - name: SIERRA_URL
+              value: https://api.seqwawa.com
+            # The Sequoia server, where the backend runs: its internal calls are taken only from it.
+            - name: LEAF_INTERNAL_FROM
+              value: 152.53.252.142,2a0a:4cc0:c0:b850:447:85ff:fe4a:177e
+          # The secrets and hand-set values, from the cluster's secret store. Leaf will not start
+          # without the Secret, so a failed sync cannot start a Leaf that pays nothing and backs up nothing.
+          envFrom:
+            - secretRef:
+                name: leaf-secrets
+          ports:
+            - name: http
+              containerPort: 3000
+            - name: metrics
+              containerPort: 9095
+          # /healthz reads the database. Migrations run before Leaf listens.
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 2
+            failureThreshold: 90
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          # Measured on 2026-12-10 under live play: 300 to 365 MiB, up to 1.4 cores.
+          resources:
+            requests:
+              cpu: "1"
+              memory: 512Mi
+            limits:
+              memory: 1536Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: leaf-data
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
