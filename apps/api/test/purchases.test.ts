@@ -74,6 +74,20 @@ describe("who may use the backend's routes", () => {
     expect(await balance()).toBe(5000);
   });
 
+  it("takes a call through Cloudflare with the token only from an address it was told the backend calls from", async () => {
+    const fromBackend = testLeaf(clock, noNetwork, { internalFrom: ["198.51.100.7", "2001:db8::7"] });
+    const fromBackendApp = fromBackend.app();
+    const ask = async (caller: string) =>
+      (
+        await fromBackendApp.request(`/internal/v1/players/${alice}/leaf`, {
+          headers: { Authorization: `Bearer ${TOKEN}`, "CF-Connecting-IP": caller, "X-Forwarded-For": "10.42.0.9" },
+        })
+      ).status;
+    expect([await ask("198.51.100.7"), await ask("2001:db8::7"), await ask("203.0.113.9")]).toEqual([200, 200, 401]);
+    await fromBackendApp.dispose();
+    await fromBackend.dispose();
+  });
+
   it("refuses every call when Leaf has no internal token", async () => {
     const tokenless = testLeaf(clock, noNetwork, { backendToken: undefined });
     const tokenlessApp = tokenless.app();

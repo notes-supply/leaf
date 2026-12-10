@@ -36,6 +36,11 @@ export interface Settings {
   /** sequoia-backend's `APP_INTERNAL_API_TOKEN`. Without it the credit feed is not read. */
   readonly backendToken: Redacted.Redacted | undefined;
   /**
+   * The addresses the backend calls Leaf's internal routes from, as Cloudflare names the caller
+   * (`CF-Connecting-IP`). An internal call that came through a proxy is taken only from one of these.
+   */
+  readonly internalFrom: readonly string[];
+  /**
    * Origin of Sierra's internal API, which reports achievement milestones.
    * It takes the same internal token as the backend. Without it the awards
    * feed is not read and milestones pay nothing.
@@ -188,6 +193,10 @@ export const settings: Config.Config<Settings> = Config.all({
   backupDirectory: optional(Config.String("BACKUP_DIR")),
   backendUrl: Config.String("BACKEND_URL").pipe(Config.withDefault("https://api.seqwawa.com")),
   backendToken: optional(Config.Redacted("BACKEND_INTERNAL_TOKEN")),
+  internalFrom: Config.String("LEAF_INTERNAL_FROM").pipe(
+    Config.withDefault(""),
+    Config.map((list) => list.split(",").flatMap((address) => (address.trim() === "" ? [] : [address.trim()]))),
+  ),
   sierraUrl: optional(Config.String("SIERRA_URL")),
   ratesWebhook: optional(Config.Redacted("LEAF_RATES_WEBHOOK_URL")),
   endpoint: optional(Config.String("BACKUP_S3_ENDPOINT")),
@@ -241,6 +250,7 @@ export const settings: Config.Config<Settings> = Config.all({
       backupDirectory: read.backupDirectory ?? join(dirname(databasePath), "backups"),
       backendUrl: read.backendUrl,
       backendToken: read.backendToken,
+      internalFrom: read.internalFrom,
       sierraUrl: read.sierraUrl,
       ratesWebhook: read.ratesWebhook,
       offsite,
