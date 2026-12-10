@@ -140,6 +140,32 @@ export interface AllocEntry {
 
 export const PROBE_INIT = String.raw`(() => {
   if (window.__perf) return;
+  // Each AudioContext the page makes (when, and how long making it held the thread) and each sound it starts.
+  window.__perfAudio = { made: [], started: 0, contexts: [], inputs: { keydown: 0, pointerdown: 0 }, inputAt: 0, soundAt: 0 };
+  for (const kind of ["keydown", "pointerdown"])
+    addEventListener(kind, (e) => {
+      if (!e.isTrusted) return;
+      window.__perfAudio.inputs[kind]++;
+      if (!window.__perfAudio.inputAt) window.__perfAudio.inputAt = performance.now();
+    }, { capture: true });
+  if (window.AudioContext && window.AudioScheduledSourceNode) {
+    const Real = window.AudioContext;
+    window.AudioContext = class extends Real {
+      constructor(...args) {
+        const t = performance.now();
+        super(...args);
+        window.__perfAudio.made.push({ at: Math.round(t), ms: Math.round((performance.now() - t) * 10) / 10 });
+        window.__perfAudio.contexts.push(this);
+      }
+    };
+    const start = AudioScheduledSourceNode.prototype.start;
+    AudioScheduledSourceNode.prototype.start = function (...args) {
+      window.__perfAudio.started++;
+      const a = window.__perfAudio;
+      if (a.inputAt && !a.soundAt) a.soundAt = performance.now();
+      return start.apply(this, args);
+    };
+  }
   const origHasFocus = Document.prototype.hasFocus;
   window.__perfFocus = true;
   Document.prototype.hasFocus = function () {

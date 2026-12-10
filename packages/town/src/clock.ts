@@ -28,6 +28,9 @@ export function seedOf(room: string): number {
 /** A number from 0 up to 1, always the same for the same seed, UTC day (of `at`) and numbers. */
 export const roll = (seed: number, at: number, ...ns: readonly number[]): number =>
   ns.reduce((s, n) => mix(s, n), mix(seed, utcDay(at))) / 2 ** 32;
+/** `roll` of two numbers, without the list: a turn's dice are thrown for every one of the town's own each frame. */
+const roll2 = (seed: number, at: number, a: number, b: number): number =>
+  mix(mix(mix(seed, utcDay(at)), a), b) / 2 ** 32;
 
 const mod = (n: number, by: number): number => ((n % by) + by) % by;
 /** One of a list by any whole number, going round. */
@@ -40,24 +43,51 @@ function nth<T>(list: readonly T[], n: number): T {
 const drawn = <T>(list: readonly T[], r: number): T => nth(list, Math.floor(r * list.length));
 const sum = (ns: readonly number[]): number => ns.reduce((a, b) => a + b, 0);
 
+interface Turns {
+  readonly dice: (n: number, k: number) => number;
+  readonly begins: (n: number) => number;
+  readonly at: (now: number) => number;
+}
+
 /**
  * Time cut into turns: a round of them, each so many seconds long (`secs`), gone round for ever
  * since 1970, each beginning up to `sway` seconds late by its own roll (less than the shortest of
  * them). `at` is the turn a moment is in, `begins` when a turn does, and `dice` a turn's own roll
- * for one thing or another (`k`).
+ * for one thing or another (`k`). Each seed's turns are kept, with the last turn asked for and when
+ * it and the next begin, so a page asking every frame works a turn out once.
  */
-function turns(seed: number, secs: readonly number[], sway: number) {
+function turnsOf(secs: readonly number[], sway: number): (seed: number) => Turns {
   const round = sum(secs) * 1000;
   const into = secs.map((_, i) => sum(secs.slice(0, i)) * 1000);
   const due = (n: number): number => Math.floor(n / secs.length) * round + nth(into, n);
-  const dice = (n: number, k: number): number => roll(seed, due(n), n, k);
-  const begins = (n: number): number => due(n) + dice(n, 0) * sway * 1000;
-  const at = (now: number): number => {
-    let n = Math.floor(now / round) * secs.length;
-    while (begins(n + 1) <= now) n++;
-    return begins(n) > now ? n - 1 : n;
+  const kept = new Map<number, Turns>();
+  const make = (seed: number): Turns => {
+    const dice = (n: number, k: number): number => roll2(seed, due(n), n, k);
+    const begins = (n: number): number => due(n) + dice(n, 0) * sway * 1000;
+    let last = 0;
+    let from = Infinity;
+    let until = -Infinity;
+    const at = (now: number): number => {
+      if (now >= from && now < until) return last;
+      let n = Math.floor(now / round) * secs.length;
+      while (begins(n + 1) <= now) n++;
+      if (begins(n) > now) n--;
+      last = n;
+      from = begins(n);
+      until = begins(n + 1);
+      return n;
+    };
+    return { dice, begins, at };
   };
-  return { dice, begins, at };
+  return (seed) => {
+    let r = kept.get(seed);
+    if (!r) {
+      if (kept.size >= 1024) kept.clear();
+      r = make(seed);
+      kept.set(seed, r);
+    }
+    return r;
+  };
 }
 
 // ---------- the town's own ----------
@@ -101,6 +131,21 @@ const NAP = { secs: 22, sway: 6, wakes: 0.3 } as const;
 /** One of them says a line to itself every `every` seconds, beginning up to `sway` late, for `secs`. */
 const LINE = { every: 4.5, sway: 1.7, secs: 2.8 } as const;
 
+const TURNS = {
+  errands: turnsOf(
+    ROUNDS.errands.legs.map((l) => l.walk + l.stay),
+    ROUNDS.errands.sway,
+  ),
+  between: turnsOf(
+    ROUNDS.between.legs.map((l) => l.walk + l.stay),
+    ROUNDS.between.sway,
+  ),
+  nap: turnsOf([NAP.secs], NAP.sway),
+  line: turnsOf([LINE.every], LINE.sway),
+  crab: turnsOf([5.5], 3),
+  z: turnsOf([2], 0.8),
+} as const;
+
 /** One of the town's own at a moment. */
 export interface FolkNow {
   /** Where it set out from and where it is going, for whoever gets about; null for whoever keeps to its post. */
@@ -119,12 +164,8 @@ function about(seed: number, t: Townsperson, now: number): Omit<FolkNow, "say"> 
   const own = mix(seed, FOLK.indexOf(t));
   const { job } = t;
   if (job === "errands" || job === "between") {
-    const { legs, sway } = ROUNDS[job];
-    const r = turns(
-      own,
-      legs.map((l) => l.walk + l.stay),
-      sway,
-    );
+    const { legs } = ROUNDS[job];
+    const r = TURNS[job](own);
     const n = r.at(now);
     const at = (k: number): Spot => drawn(ERRANDS[nth(legs, k).to], r.dice(k, 1));
     const leg = nth(legs, n);
@@ -137,7 +178,7 @@ function about(seed: number, t: Townsperson, now: number): Omit<FolkNow, "say"> 
     };
   }
   if (typeof job === "object" && job.naps) {
-    const r = turns(own, [NAP.secs], NAP.sway);
+    const r = TURNS.nap(own);
     const n = r.at(now);
     const awake = r.dice(n, 1) < NAP.wakes && now >= r.begins(n + 1) - (5 + 4 * r.dice(n, 2)) * 1000;
     return { from: null, to: null, at: r.begins(n), doing: awake ? "stall" : "asleep", free: awake };
@@ -148,13 +189,31 @@ function about(seed: number, t: Townsperson, now: number): Omit<FolkNow, "say"> 
 
 const isErrand = (d: Doing): d is Errand => d === "crabs" || d === "board" || d === "gate";
 
+interface Line {
+  who: Townsperson;
+  text: string;
+  until: number;
+}
+
+/** The line of the last turn asked for, by seed: who is free as a turn begins is worked out once a turn, not each frame for each of them. */
+const saying: { seed: number; n: number; line: Line | null } = { seed: Number.NaN, n: Number.NaN, line: null };
+
 /** The line being said in town at a moment, if one is: one line at a time, by whoever of them is at its post and awake as it begins. */
-function lineAt(seed: number, now: number): { who: Townsperson; text: string; until: number } | null {
-  const r = turns(mix(seed, 0x11e), [LINE.every], LINE.sway);
+function lineAt(seed: number, now: number): Line | null {
+  const r = TURNS.line(mix(seed, 0x11e));
   const n = r.at(now);
+  if (saying.seed !== seed || saying.n !== n) {
+    saying.seed = seed;
+    saying.n = n;
+    saying.line = lineOfTurn(seed, r, n);
+  }
+  return saying.line && now < saying.line.until ? saying.line : null;
+}
+
+function lineOfTurn(seed: number, r: Turns, n: number): Line | null {
   const at = r.begins(n);
   const free = FOLK.filter((t) => about(seed, t, at).free);
-  if (now >= at + LINE.secs * 1000 || free.length === 0) return null;
+  if (free.length === 0) return null;
   const who = drawn(free, r.dice(n, 1));
   const { doing } = about(seed, who, at);
   // On an errand, three lines in four are about it.
@@ -177,7 +236,7 @@ export function folkAt(seed: number, t: Townsperson, now: number): FolkNow {
  * up to 3 late.
  */
 export function crabAt(seed: number, n: number, now: number): { from: number; to: number; at: number } {
-  const r = turns(mix(seed, 0xc0 + n), [5.5], 3);
+  const r = TURNS.crab(mix(seed, 0xc0 + n));
   const k = r.at(now);
   return { from: r.dice(k - 1, 1) - 0.5, to: r.dice(k, 1) - 0.5, at: r.begins(k) };
 }
@@ -269,7 +328,7 @@ export function dozing<S extends SeatFor>(
 
 /** When a member who dozes last breathed out a "z", by their account: one every 2 seconds, up to 0.8 late. */
 export function zAt(seed: number, id: string, now: number): number {
-  const r = turns(mix(seed, seedOf(id)), [2], 0.8);
+  const r = TURNS.z(mix(seed, seedOf(id)));
   return r.begins(r.at(now));
 }
 
@@ -298,6 +357,7 @@ export const SET_OUT: readonly number[] = [9, 11, 13, 1, 3];
 
 /** A figure is moved every 2.1 seconds, up to 0.8 late; after this many moves they are taken back, last first. */
 const MOVE = { every: 2.1, sway: 0.8, game: 32 } as const;
+const BOARD_TURNS = turnsOf([MOVE.every], MOVE.sway);
 
 /** Precomputed adjacent hex indices for each hex on the stump's board. */
 const BOARD_ADJ: readonly (readonly number[])[] = BOARD.map(([x, y]) =>
@@ -328,7 +388,7 @@ export function boardAt(
   seed: number,
   now: number,
 ): { on: number[]; moved: { piece: number; from: number; at: number } | null } {
-  const r = turns(mix(seed, 0xb0a2), [MOVE.every], MOVE.sway);
+  const r = BOARD_TURNS(mix(seed, 0xb0a2));
   const n = r.at(now);
   if (boardCache.res && boardCache.seed === seed && boardCache.n === n) return boardCache.res;
   const first = Math.floor(n / (2 * MOVE.game)) * 2 * MOVE.game;
@@ -398,10 +458,15 @@ const BANNER = { pace: 0.75, dip: 0.12 } as const;
  * before any.
  */
 export function bannerAt(wars: readonly Fought[], now: number): { land: string; up: number; full: number } | null {
-  const begun = wars.filter((w) => w.at <= now).toSorted(later);
-  const war = begun.at(-1);
+  // The last of those begun as `later` sorts them, and of equals the last listed, as a stable sort leaves it.
+  const lastBegun = (before: number): Fought | undefined => {
+    let last: Fought | undefined;
+    for (const w of wars) if (w.at <= now && w.at < before && (!last || later(w, last) >= 0)) last = w;
+    return last;
+  };
+  const war = lastBegun(Infinity);
   if (!war) return null;
-  const flying = begun.findLast((w) => w.at < war.at);
+  const flying = lastBegun(war.at);
   const secs = (now - war.at) / 1000;
   const dip = flying ? (1 - BANNER.dip) / BANNER.pace : 0;
   const full = war.at + (flying ? 2 * dip : 1 / BANNER.pace) * 1000;

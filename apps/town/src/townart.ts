@@ -430,6 +430,15 @@ function tongues(i: number): readonly (readonly [number, number])[] {
       ]
     : [[0, 22]];
 }
+/** The banner's tongues by column, made once rather than each frame. */
+const TONGUES = Array.from({ length: 16 }, (_, i) => tongues(i));
+/** Where the gold studs round the banner's boss are. */
+const STUDS = [
+  [2, -2],
+  [2, 7],
+  [-2, 2],
+  [7, 2],
+] as const;
 
 function drawBanner(g: Ctx, sx: number, sy: number): void {
   const flag = flown();
@@ -442,11 +451,11 @@ function drawBanner(g: Ctx, sx: number, sy: number): void {
   const reach = 1.3 + banner.flutter * 2;
   const wave = (i: number): number => Math.round(Math.sin(G.t * speed - i * 0.55) * (i / 15) * reach);
   for (let i = 0; i < 16; i++)
-    for (const [from, to] of tongues(i)) R(g, sx + 2 + i, top + wave(i) + from - 1, 2, to - from + 2, INK);
+    for (const [from, to] of TONGUES[i] ?? []) R(g, sx + 2 + i, top + wave(i) + from - 1, 2, to - from + 2, INK);
   for (let i = 0; i < 16; i++) {
     const y = top + wave(i);
     const lit = Math.cos(G.t * speed - i * 0.55) < 0.2;
-    for (const [from, to] of tongues(i)) {
+    for (const [from, to] of TONGUES[i] ?? []) {
       R(g, sx + 2 + i, y + from, 1, to - from, lit ? a : b);
       R(g, sx + 2 + i, y + (from === 0 ? 0 : to - 1), 1, 1, GOLD[0]);
     }
@@ -455,13 +464,7 @@ function drawBanner(g: Ctx, sx: number, sy: number): void {
   R(g, sx + 6, y, 4, 6, GOLD[1]);
   R(g, sx + 5, y + 1, 6, 4, GOLD[1]);
   R(g, sx + 7, y + 2, 2, 2, CREAM);
-  for (const [dx, dy] of [
-    [2, -2],
-    [2, 7],
-    [-2, 2],
-    [7, 2],
-  ] as const)
-    R(g, sx + 5 + dx, y + dy, 2, 1, GOLD[1]);
+  for (const [dx, dy] of STUDS) R(g, sx + 5 + dx, y + dy, 2, 1, GOLD[1]);
   for (let i = 1; i < ribbons; i++) {
     const ry = top + 22 + i * 4;
     const [c] = BANNERS[(hue + i) % BANNERS.length] ?? ["#000"];

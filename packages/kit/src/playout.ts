@@ -9,18 +9,27 @@ export class Playout {
   private readonly transits: number[] = [];
   private behind: number | null = null;
   private at = 0;
+  /** How far behind the transits heard want the play, worked out when one is heard rather than each frame. */
+  private want: number | null = null;
 
   heard(time: number, now: number): void {
     this.transits.push(now - time);
     if (this.transits.length > TRANSITS) this.transits.shift();
+    this.want = null;
+  }
+
+  private wanted(): number {
+    if (this.want !== null) return this.want;
+    const sorted = this.transits.toSorted((a, b) => a - b);
+    const quickest = sorted[0] ?? 0;
+    const most = sorted[Math.ceil((sorted.length - 1) * 0.9)] ?? quickest;
+    this.want = quickest + Math.min(most - quickest, MOST_UNEVEN) + INTERP_MS;
+    return this.want;
   }
 
   time(now: number): number | null {
     if (this.transits.length === 0) return null;
-    const sorted = this.transits.toSorted((a, b) => a - b);
-    const quickest = sorted[0] ?? 0;
-    const most = sorted[Math.ceil((sorted.length - 1) * 0.9)] ?? quickest;
-    const want = quickest + Math.min(most - quickest, MOST_UNEVEN) + INTERP_MS;
+    const want = this.wanted();
     if (this.behind === null) this.behind = want;
     else {
       const step = Math.max(0, now - this.at) * SETTLE;

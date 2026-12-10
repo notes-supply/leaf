@@ -2,7 +2,7 @@ import { DAILY_CHEST, type Thing } from "@sequoia-leaf/core";
 import { BARK, CREAM, EARTH, GOLD, GREEN, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { hush, noise, sfx, tone } from "@sequoia-leaf/kit/sound.ts";
 import { clamp, dist, type Pt } from "@sequoia-leaf/kit/util.ts";
-import { bannerAt, boardAt, crabAt as crabByClock, hiding, HOME } from "@sequoia-leaf/town/clock.ts";
+import { bannerAt, boardAt, crabAt as crabByClock, type Fought, hiding, HOME } from "@sequoia-leaf/town/clock.ts";
 import { BOUNDS, FIREFLIES, hedgeY, lightOf, piece, place, pondD, STRINGS } from "@sequoia-leaf/town/map/map.ts";
 import type { PlaceId } from "@sequoia-leaf/town/map/rows.ts";
 import { stretchOf } from "@sequoia-leaf/town/stretch.ts";
@@ -62,14 +62,19 @@ export const BANNERS: readonly (readonly [string, string])[] = [
 
 export const banner = { x: piece("banner-pole").x, y: piece("banner-pole").y, flutter: 0 };
 
-const flownMemo = memo2((now: number, moments: ReturnType<typeof hooks.deeds>["moments"]) =>
-  bannerAt(
-    moments.flatMap((m) =>
+type Moments = ReturnType<typeof hooks.deeds>["moments"];
+/** The guild's wars, as the banner goes by them, made again only when the moments change. */
+const fought: { of: Moments | null; wars: Fought[] } = { of: null, wars: [] };
+function warsOf(moments: Moments): Fought[] {
+  if (fought.of !== moments) {
+    fought.of = moments;
+    fought.wars = moments.flatMap((m) =>
       m.kind === "war" ? [{ land: m.what || "new ground", happened: m.happened, at: m.at }] : [],
-    ),
-    now,
-  ),
-);
+    );
+  }
+  return fought.wars;
+}
+const flownMemo = memo2((now: number, moments: Moments) => bannerAt(warsOf(moments), now));
 
 export const flown = (now = G.now): ReturnType<typeof bannerAt> => flownMemo(now, hooks.deeds().moments);
 

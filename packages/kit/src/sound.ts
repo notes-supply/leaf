@@ -1,3 +1,4 @@
+import { scope } from "./scope.ts";
 import { type Settings, settings } from "./settings.ts";
 import { type Hiss, note, penta, type Tone } from "./voice.ts";
 
@@ -21,21 +22,32 @@ settings.listen((now) => {
   if (master && ctx) master.gain.setTargetAtTime(gainOf(now), ctx.currentTime, 0.02);
 });
 
-export function unlock(): void {
-  if (!ctx) {
-    try {
-      ctx = new AudioContext();
-    } catch {
-      return;
-    }
-    master = ctx.createGain();
-    master.gain.value = gainOf(settings.now);
-    master.connect(ctx.destination);
-    hiss = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-    const d = hiss.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+function make(): AudioContext | null {
+  if (ctx) return ctx;
+  try {
+    ctx = new AudioContext();
+  } catch {
+    return null;
   }
-  if (ctx.state === "suspended") void ctx.resume();
+  master = ctx.createGain();
+  master.gain.value = gainOf(settings.now);
+  master.connect(ctx.destination);
+  hiss = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const d = hiss.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return ctx;
+}
+
+// Making the context waits on the browser's audio service (86–147 ms in Chromium), so it is made while the page is
+// idle, before the first press, and starts suspended; the press only resumes it, which does not wait.
+if (typeof window !== "undefined") {
+  if (typeof requestIdleCallback === "function") requestIdleCallback(() => make(), { timeout: 3000 });
+  else scope().after(1000, make);
+}
+
+export function unlock(): void {
+  const c = make();
+  if (c?.state === "suspended") void c.resume();
 }
 
 export const audible = (): boolean => ctx !== null && ctx.state === "running" && gainOf(settings.now) > 0;
