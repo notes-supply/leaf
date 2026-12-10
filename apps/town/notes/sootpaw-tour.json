@@ -1,0 +1,18 @@
+{
+  "id": "sootpaw-tour",
+  "at": "2026-12-10T22:24Z",
+  "title": "sootpaw will show you round",
+  "lines": [
+    "new here? Sootpaw, the town's cat, hops off its Market stall and walks you round town, replacing the old pop-up cards.",
+    "it stops at each place, tells you what it does, and sits and looks back if you wander off. tap the cat any time to ask where something is."
+  ],
+  "more": [
+    {
+      "head": "good to know",
+      "points": [
+        "Settings > Guide starts the tour again whenever you want it.",
+        "walk off or say \"That's enough\" and it picks up at that stop next time."
+      ]
+    }
+  ]
+}
