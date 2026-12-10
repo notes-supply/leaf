@@ -1,0 +1,173 @@
+import { describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { readGrey } from "../tools/png.ts";
+import { growNext, type GrownRegion, placesNext, type RegionData } from "./grow.ts";
+import { cellsOf, endOf, firstRegion, joinRegions, REGION } from "./regions.ts";
+import { along, edgeLength, groundOf, HEIGHT_STEP, reach, readWorld } from "./world.ts";
+
+// The first region as data/ holds it, and two regions grown from it as Leaf grows them.
+const DATA = join(import.meta.dir, "../data");
+const text = readFileSync(join(DATA, "world.json"), "utf8");
+const picture = (f: string): Uint8Array => readGrey(readFileSync(join(DATA, f))).bytes;
+const first: RegionData = {
+  file: firstRegion(text),
+  ground: picture("ground.png"),
+  sites: picture("sites.png"),
+  height: picture("height.png"),
+};
+const grown: GrownRegion[] = [];
+for (let k = 0; k < 2; k++) grown.push(growNext(3, [first, ...grown]));
+const made: RegionData[] = [first, ...grown];
+const world = joinRegions(made.map((m) => m.file));
+
+describe("the world grown past the first region", () => {
+  it("is the first region, as data/ holds it, then the regions grown after it, numbered on from it", () => {
+    const old = readWorld(text);
+    expect(world.nodes.slice(0, old.nodes.length)).toEqual([...old.nodes]);
+    expect(world.edges.slice(0, old.edges.length)).toEqual([...old.edges]);
+    expect(world.sites.slice(0, old.sites.length)).toEqual([...old.sites]);
+    expect(world.towns.slice(0, old.towns.length)).toEqual([...old.towns]);
+    grown.forEach((m, k) => {
+      expect(m.file.region).toBe(k + 1);
+      expect(m.file.from).toEqual(endOf(made[k]?.file ?? first.file));
+      m.file.sites.forEach((s, i) => expect(s.id).toBe(m.file.from.sites + i));
+      m.file.towns.forEach((t, i) => expect(t.id).toBe(m.file.from.towns + i));
+      // Its own nodes are numbered on; an edge may reach back only to a node made before it (a road laid in to it).
+      for (const e of m.file.edges) expect(Math.max(e.a, e.b)).toBeGreaterThanOrEqual(m.file.from.nodes);
+      expect(m.file.nodes.length).toBeGreaterThan(0);
+    });
+  });
+
+  it("grows the same next region from the same world, byte for byte", () => {
+    const again = growNext(3, [first]);
+    expect(again.made.text).toBe(grown[0]?.made.text ?? "");
+    expect(again.ground).toEqual(grown[0]?.ground ?? new Uint8Array());
+    expect(again.sites).toEqual(grown[0]?.sites ?? new Uint8Array());
+    expect(again.height).toEqual(grown[0]?.height ?? new Uint8Array());
+  });
+
+  it("grows beside the regions made, nearest Guild Town first, never over the sea", () => {
+    const held = made.flatMap((m) => cellsOf(m.file).map(([i, j]) => `${i},${j}`));
+    expect(new Set(held).size).toBe(held.length);
+    expect(made[1]?.file.cell).toEqual(placesNext(3, joinRegions([first.file]))[0] ?? [0, 0]);
+    // The sea lies along the first region's south: the squares past its coast are never offered.
+    expect(placesNext(3, world).every(([, j]) => j < 2)).toBe(true);
+  });
+
+  it("joins each grown region to the world's roads: every site reached from Guild Town's square", () => {
+    const capital = world.towns[0]?.node ?? -1;
+    const { seconds } = reach(world, capital);
+    const lost = world.sites.filter((s) => !Number.isFinite(seconds[s.node] ?? Infinity));
+    expect(lost.map((s) => s.name)).toEqual([]);
+  });
+
+  it("lays a road in over the first region's land only on its open ground, clear of its sites, square on to the edge", () => {
+    for (const m of grown) {
+      const [ax, ay] = m.file.at;
+      const inside = (x: number, y: number): boolean => x >= ax && y >= ay && x <= ax + REGION && y <= ay + REGION;
+      // Its edges over another region's land: the stretches of a road laid in from the first region.
+      const over = m.file.edges.filter((e) => {
+        const mid = along(e, edgeLength(e) / 2);
+        return !inside(mid.x, mid.y);
+      });
+      for (const e of over) {
+        const last = e.pieces.at(-1);
+        const end = along(e, edgeLength(e));
+        // The stretch ending on this region's edge ends on a whole tile of it, heading into it square on.
+        if (inside(end.x, end.y) && last !== undefined && "line" in last) {
+          const [x, y] = [last.line[2], last.line[3]];
+          expect(Number.isInteger(x) && Number.isInteger(y)).toBe(true);
+          expect(x === ax || x === ax + REGION || y === ay || y === ay + REGION).toBe(true);
+          expect(Math.abs(Math.sin(end.heading * 2))).toBeLessThan(1e-6);
+        }
+        for (let s = 0; s < edgeLength(e) - 1; s += 1) {
+          const p = along(e, s);
+          const old = made.find(
+            (r) =>
+              r !== m &&
+              p.x >= r.file.at[0] &&
+              p.y >= r.file.at[1] &&
+              p.x < r.file.at[0] + r.file.size &&
+              p.y < r.file.at[1] + r.file.size,
+          );
+          if (old === undefined) throw new Error(`a road in off any made region at ${p.x}, ${p.y}`);
+          const t = (Math.floor(p.y) - old.file.at[1]) * old.file.size + Math.floor(p.x) - old.file.at[0];
+          expect(old.sites[t]).toBe(0);
+          expect(["grass", "clay", "sand", "stone", "lying", "field", "road"]).toContain(
+            groundOf(old.ground[t] ?? 0).ground,
+          );
+        }
+      }
+    }
+    // The first grown region has one: it has only the first beside it, which has no ports.
+    expect(grown[0]?.file.edges.some((e) => e.a < (grown[0]?.file.from.nodes ?? 0))).toBe(true);
+  });
+
+  it("begins a grown region's road at the port of a grown region beside it, which lays one to each open side", () => {
+    const second = grown[1]?.file;
+    if (second === undefined) throw new Error("no second region");
+    expect(grown[0]?.file.ports.length).toBeGreaterThan(0);
+    // Each port lies on its region's edge, at one of its nodes.
+    for (const m of grown)
+      for (const q of m.file.ports) {
+        const [ax, ay] = m.file.at;
+        expect(q.x === ax || q.x === ax + REGION || q.y === ay || q.y === ay + REGION).toBe(true);
+        expect(world.nodes[q.node]).toEqual({ x: q.x, y: q.y });
+      }
+    const used = (grown[0]?.file.ports ?? []).filter((q) => second.edges.some((e) => e.a === q.node || e.b === q.node));
+    const beside =
+      Math.abs(second.cell[0] - (grown[0]?.file.cell[0] ?? 0)) +
+      Math.abs(second.cell[1] - (grown[0]?.file.cell[1] ?? 0));
+    expect(used.length).toBe(beside === 1 ? 1 : 0);
+  });
+
+  it("meets the heights of each region beside it along their edge", () => {
+    const q = REGION / HEIGHT_STEP;
+    for (const m of grown)
+      for (const r of made) {
+        if (r === m) continue;
+        const rq = r.file.size / HEIGHT_STEP;
+        const [ax, ay] = m.file.at;
+        const [ox, oy] = [(ax - r.file.at[0]) / HEIGHT_STEP, (ay - r.file.at[1]) / HEIGHT_STEP];
+        const pairs: [number, number][] = [];
+        for (let k = 0; k < q; k++) {
+          // Theirs beside ours: the row above our first, below our last, or the column left or right.
+          if (ay === r.file.at[1] + r.file.size && ox + k >= 0 && ox + k < rq)
+            pairs.push([m.height[k] ?? 0, r.height[(rq - 1) * rq + ox + k] ?? 0]);
+          if (ay + REGION === r.file.at[1] && ox + k >= 0 && ox + k < rq)
+            pairs.push([m.height[(q - 1) * q + k] ?? 0, r.height[ox + k] ?? 0]);
+          if (ax === r.file.at[0] + r.file.size && oy + k >= 0 && oy + k < rq)
+            pairs.push([m.height[k * q] ?? 0, r.height[(oy + k) * rq + rq - 1] ?? 0]);
+          if (ax + REGION === r.file.at[0] && oy + k >= 0 && oy + k < rq)
+            pairs.push([m.height[k * q + q - 1] ?? 0, r.height[(oy + k) * rq] ?? 0]);
+        }
+        // Equal but where a site's level or a river's water set one after (a step of a few 255ths at most).
+        const off = pairs.filter(([a, b]) => Math.abs(a - b) > 1);
+        expect(off.length).toBeLessThanOrEqual(pairs.length / 50);
+      }
+  });
+
+  it("builds every grown region's sites inside it, clear of its edges, and holds the homestead on each home", () => {
+    for (const m of grown) {
+      const [ax, ay] = m.file.at;
+      expect(m.file.sites.filter((s) => s.kind === "home").length).toBeGreaterThanOrEqual(14);
+      for (const s of m.file.sites) {
+        expect(Math.min(s.x - ax, s.y - ay, ax + REGION - s.x - s.w, ay + REGION - s.y - s.h)).toBeGreaterThanOrEqual(
+          56,
+        );
+        if (s.kind === "home") expect(s.yard.w >= 56 && s.yard.h >= 44).toBe(true);
+      }
+      // Each site's place in its region's sites names its land in its sites.png.
+      const counts = new Map<number, number>();
+      for (const b of m.sites) if (b > 0) counts.set(b, (counts.get(b) ?? 0) + 1);
+      expect([...counts.keys()].toSorted((a, b) => a - b)).toEqual(m.file.sites.map((_, i) => i + 1));
+    }
+  });
+
+  it("names no town or site as another is named", () => {
+    const names = [...world.towns.map((t) => t.name), ...world.sites.map((s) => s.name)];
+    expect(new Set(names).size).toBe(names.length);
+  });
+});

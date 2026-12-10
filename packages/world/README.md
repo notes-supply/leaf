@@ -1,7 +1,8 @@
 # world
 
-The country: 4,096 tiles a side, Guild Town and six towns, made from a seed by a tool and kept as data.
-The browser and the server read these files; neither makes land.
+The country: the first region, 4,096 tiles a side, Guild Town and six towns, made from a seed and kept as data; and
+the regions grown after it as members join, each 2,048 tiles a side round a town of its own. The browser and the
+server read these files. Only the land maker (`src/make.ts`) makes land: the tools, and Leaf as it grows the world.
 
 - `data/world.json`: the road graph (nodes, and edges of straight runs and arcs), the towns with their squares,
   the sites (home and outpost), each with its gate on the graph, and the features between them.
@@ -14,10 +15,32 @@ The browser and the server read these files; neither makes land.
   (the quickest way over the graph at a trap's pace), `siteAt`, `groundOf`.
 - `src/ride.ts`: a ride in a trap over the graph: `go` gives a ride (where it left from, where it is going, when it
   left), `seen` where the trap is at any second of it, `seconds` how long it takes (what a player is told).
-- `tools/make.ts`: the generator. Ground first (coast, hills, river), then towns where the ground suits each kind,
+- `src/make.ts`: the land maker. Ground first (coast, hills, river), then towns where the ground suits each kind,
   roads between them over the ground, then each town grown as a village: farmsteads scattered round its square,
   a lane to each the cheapest way over the land (bridging a river where it must), every site grown at once from its
-  gate, and fields, pasture and copses in what is left, hedged along the land's own lines.
+  gate, and fields, pasture and copses in what is left, hedged along the land's own lines. From seed 3 it makes data/,
+  byte for byte (`make.test.ts`).
 
-To change the country: change the tool, run `bun run make -- <seed> <folder>`, look at it, check it with
-`WORLD_DATA=<folder> bun test`, and commit the data once it is chosen. `bun run make` alone remakes `data/` (seed 3).
+## The world as it grows
+
+- `src/regions.ts`: a region's file and the world of all of them. The first region is data/ (at the world's corner,
+  covering four squares of the lattice); each grown region is a square of `REGION` (2,048) tiles, its file the first's
+  shape plus where it lies (`cell`, `at`), where its lists begin in the world's (`from`), the rivers it sends over its
+  edges (`outflows`) and the roads it ends at them (`ports`). Its pictures are the first's, its size: `sites.png`
+  names its own sites, 1 for its first. `joinRegions` reads them as one world: each list the regions' one after
+  another, so nothing made is ever numbered again, and a region out of its place throws.
+- `src/grow.ts`: `growNext` makes the next region from the regions made so far, the same one every time: on the
+  square beside them nearest Guild Town (`placesNext`; never past the coast), by the land maker on that square, joined
+  to the regions beside it at their edges:
+  - its heights come to theirs over its last 96 texels, equal on the edge;
+  - their rivers that leave over the edge carry on in it, to the sea, out over another open edge, or into a mere;
+  - the coast runs on, with its own bays and headlands that stop short of its edges;
+  - its town's road meets theirs: at a grown region's port on the edge, or, from the first region (which has none),
+    by a road laid over its open land from one of its crossings to the edge, drawn from its centre line. That road is
+    the new region's, so the first region's files never change.
+- `tools/grow.ts`: `bun tools/grow.ts <regions> <folder>` grows regions into a folder, as Leaf would.
+- `tools/sheet.ts`: `bun tools/sheet.ts <folder> <out.png> 1 4 16` draws the country grown by each count side by side,
+  and close in where a road comes over the first region and where one begins at a port.
+
+To change the country: change the land maker, check it with `bun test` (the first region must stay as data/ holds
+it), grow a folder and look at it. `bun run make -- <seed> <folder>` makes a first region from another seed.
