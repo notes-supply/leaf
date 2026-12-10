@@ -17,7 +17,16 @@ import type { Growth, Trees } from "./dressing.ts";
 import { Patch } from "./patch.ts";
 
 /** The lists of what stands: trees, what grows, a fallen trunk, a town's things and its notice board. */
-export type StandList = Trees | Exclude<Growth, "heather"> | "fallen" | Exclude<Prop["is"], "gnome"> | "board";
+export type StandList =
+  | Trees
+  | Exclude<Growth, "heather">
+  | "fallen"
+  | Exclude<Prop["is"], "gnome">
+  | "board"
+  | "stall"
+  | "cart"
+  | "bench"
+  | "trough";
 
 /** A thing that stands: its list, which of it, and its foot in the country's pixels. */
 export interface Stand {

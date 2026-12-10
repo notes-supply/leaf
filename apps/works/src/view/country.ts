@@ -10,6 +10,7 @@ import { bridged, groundOf, HEIGHT_STEP, ROAD_UNDER, SIZE, type World } from "@s
 
 import { DEEP } from "../art/pal.ts";
 import { WOODS } from "../art/woods.ts";
+import { squaresOf, townStands } from "../country/squares.ts";
 import { type Camera, toScreen } from "./camera.ts";
 import { Hedges } from "./hedge.ts";
 import { MARK, Roads } from "./roads.ts";
@@ -49,7 +50,7 @@ const BASE: Record<string, string> = {
   rock: STONE[2],
   face: STONE[0],
   field: "#b59a4a",
-  green: GREEN[3],
+  green: GREEN[2],
   lying: EARTH[0],
 };
 /** Each ground byte's colour: its ground's, varied by its detail (`groundOf`). */
@@ -111,13 +112,111 @@ const float N = ${SIZE}.0;
 ${LIGHT_AT}`;
 
 /**
+ * Stone laid by hand on low ground (quays, squares): rounded cobbles in staggered rows, lit from the north-west; up on
+ * the hills, rock with grass between. A town's green: its grass.
+ */
+const PLAIN_STONE = `vec3 stoneAt(int x, int y, float high) {
+  if (high > 0.55) return vnoise(float(x) / 8.0, float(y) / 8.0, 93) > 0.6 ? grassAt(x, y, 2u) : rockAt(x, y);
+  int row = y / 6;
+  int lx = x + (row & 1) * 4 - ((x + (row & 1) * 4) / 8) * 8, ly = y - row * 6;
+  if (lx == 0 || ly == 0) return STONE[0] * 0.85;
+  float s = hash((x + (row & 1) * 4) / 8, row, 92);
+  vec3 c = s > 0.66 ? STONE[2] : s > 0.33 ? STONE[1] : mix(STONE[1], EARTH[2], 0.35);
+  if (lx == 1 || ly == 1) return mix(c, STONE[3], 0.45);
+  if (lx == 7 || ly == 5) return mix(c, STONE[0], 0.5);
+  return c;
+}
+vec3 greenAt(int x, int y) { return grassAt(x, y, 0u); }`;
+
+/**
+ * The same on a town's square: its stones worn smooth and pale along its paths (where its ways cross it), moss
+ * between them towards its edge; over its outer tiles stones missing, the grass showing, and broken, by a hash of
+ * each stone, the same on every page; its corners rounded off into the grass. A green trodden bare along its paths.
+ */
+const SQUARE_STONE = `/**
+ * How far a point (\`t\`, in tiles) is in from a square's rounded edge (below 0 past it, 99 on none), how worn, and how
+ * far from its paths.
+ */
+vec3 onSquare(vec2 t) {
+  float wob = (vnoise(t.x * 0.6, t.y * 0.6, 95) - 0.5) * 1.8;
+  float worn = 0.0, edge = 99.0, path = 99.0;
+  for (int i = 0; i < SQUARES_N; i++) {
+    vec4 q = SQUARES[i];
+    if (t.x < q.x || t.y < q.y || t.x >= q.x + q.z || t.y >= q.y + q.w) continue;
+    vec2 m = CROSS[i];
+    path = min(abs(t.x - m.x + wob), abs(t.y - m.y - wob));
+    worn = 1.0 - smoothstep(0.7, 2.0, path);
+    vec2 h = q.zw * 0.5;
+    vec2 d = abs(t - (q.xy + h)) - (h - 2.5);
+    edge = 2.5 - length(max(d, 0.0)) - min(max(d.x, d.y), 0.0) + wob * 0.35;
+  }
+  return vec3(edge, worn, path);
+}
+vec3 stoneAt(int x, int y, float high) {
+  if (high > 0.55) return vnoise(float(x) / 8.0, float(y) / 8.0, 93) > 0.6 ? grassAt(x, y, 2u) : rockAt(x, y);
+  vec3 on = onSquare(vec2(float(x), float(y)) / 16.0);
+  float edge = on.x, worn = on.y;
+  if (edge < 0.0) return grassAt(x, y, 0u);
+  int row = y / 6;
+  int stone = (x + (row & 1) * 4) / 8;
+  float fray = 1.0 - smoothstep(0.0, 2.0, edge);
+  if (hash(stone, row, 99) < fray * fray * 0.85) return grassAt(x, y, 0u);
+  float moss = 1.0 - smoothstep(0.4, 2.6, edge);
+  int lx = x + (row & 1) * 4 - stone * 8, ly = y - row * 6;
+  bool rubbed = hash(x >> 2, y >> 2, 96) < worn * 0.75;
+  if ((lx == 0 || ly == 0) && !rubbed) return hash(x, y, 97) < moss * 0.9 ? GREEN[1] * 0.8 : STONE[0] * 0.85;
+  float s = hash(stone, row, 92);
+  vec3 c = s > 0.66 ? STONE[2] : s > 0.33 ? STONE[1] : mix(STONE[1], EARTH[2], 0.35);
+  c = mix(c, mix(STONE[3], EARTH[2], 0.3), worn * 0.4);
+  if (hash(stone, row, 98) < moss * 0.35) c = mix(c, GREEN[1], 0.45);
+  if (hash(stone, row, 100) < fray * 0.5 && hash(x, y >> 1, 101) > 0.62) return mix(c, STONE[0], 0.65);
+  if (rubbed) return c;
+  if (lx == 1 || ly == 1) return mix(c, STONE[3], 0.45);
+  if (lx == 7 || ly == 5) return mix(c, STONE[0], 0.5);
+  return c;
+}
+vec3 greenAt(int x, int y) {
+  float fx = float(x), fy = float(y);
+  float off = onSquare(vec2(fx, fy) / 16.0).z + (vnoise(fx / 7.0, fy / 7.0, 102) - 0.5) * 0.4;
+  if (off < 0.7) return hash(x, y >> 1, 44) > 0.985 ? EARTH[0] : vnoise(fx / 15.0, fy / 8.0, 41) > 0.62 ? EARTH[2] : EARTH[1];
+  if (off < 1.1 && hash(x >> 1, y >> 1, 103) > (off - 0.7) / 0.4) return mix(EARTH[1], GREEN[1], 0.35);
+  return grassAt(x, y, 0u);
+}`;
+
+/**
  * The country's ground in each of its looks, each a program of its own (a renderer that runs every
  * branch of a shader, a software one, would otherwise make the close look under the far ones): close
  * in, every tile's sixteen art pixels a side drawn in the yard's own hand (`GROUND_ART`), each kind as
  * the yard draws its like, the edges between kinds as soft as the yard's patches; drawing back, each
  * tile its colour (`TINTED`), then the map's averaged colours (`FAR`). Light falls from the hills.
+ *
+ * The close look given a world's town squares (`SQUARES`, in tiles) is the look of a kept tile that meets one: their
+ * stones worn where people walk, greened at their edges and frayed into the grass there, their corners rounded, a
+ * green trodden along its paths. Without, the plain look every other tile is made by, so that a software renderer
+ * pays for the squares only on the tiles that have them.
  */
-const CLOSE = `${HEAD}
+const closeLook = (
+  squares:
+    | readonly {
+        square: { x: number; y: number; w: number; h: number };
+        across: { x: number; y: number };
+      }[]
+    | null,
+): string => {
+  const looks = squares !== null;
+  const all = (
+    squares !== null && squares.length > 0
+      ? squares
+      : [{ square: { x: -9, y: -9, w: 0, h: 0 }, across: { x: -9, y: -9 } }]
+  ).map(({ square, across }) => ({ x: square.x, y: square.y, w: square.w, h: square.h, across }));
+  return `${HEAD}
+${
+  looks
+    ? `const int SQUARES_N = ${all.length};
+const vec4 SQUARES[SQUARES_N] = vec4[SQUARES_N](${all.map((q) => `vec4(${q.x}.0, ${q.y}.0, ${q.w}.0, ${q.h}.0)`).join(", ")});
+const vec2 CROSS[SQUARES_N] = vec2[SQUARES_N](${all.map((q) => `vec2(${q.across.x.toFixed(1)}, ${q.across.y.toFixed(1)})`).join(", ")});`
+    : ""
+}
 ${GROUND_ART}
 ${SEEN}
 /** Whether the ways are laid over this from their centre lines (a kept tile), or drawn as their tiles. */
@@ -166,18 +265,7 @@ vec3 rockAt(int x, int y) {
   return hash(x, y, 74) > 0.992 ? STONE[3] : n > 0.68 ? STONE[2] : n < 0.3 ? STONE[0] : STONE[1];
 }
 
-/** Stone laid by hand on low ground (quays, squares): rounded cobbles in staggered rows, lit from the north-west; up on the hills, rock with grass between. */
-vec3 stoneAt(int x, int y, float high) {
-  if (high > 0.55) return vnoise(float(x) / 8.0, float(y) / 8.0, 93) > 0.6 ? grassAt(x, y, 2u) : rockAt(x, y);
-  int row = y / 6;
-  int lx = x + (row & 1) * 4 - ((x + (row & 1) * 4) / 8) * 8, ly = y - row * 6;
-  if (lx == 0 || ly == 0) return STONE[0] * 0.85;
-  float s = hash((x + (row & 1) * 4) / 8, row, 92);
-  vec3 c = s > 0.66 ? STONE[2] : s > 0.33 ? STONE[1] : mix(STONE[1], EARTH[2], 0.35);
-  if (lx == 1 || ly == 1) return mix(c, STONE[3], 0.45);
-  if (lx == 7 || ly == 5) return mix(c, STONE[0], 0.5);
-  return c;
-}
+${looks ? SQUARE_STONE : PLAIN_STONE}
 
 vec3 waterAt(int x, int y, float jx, float jy, uint d, bool shallow) {
   if (!ringedWet(jx, jy, 3.0)) return WATER[2];
@@ -244,7 +332,7 @@ vec3 countryAt(int x, int y, float high) {
     if (crop == 2u) return g > 0.5 ? GREEN[3] : GREEN[2];
     return g > 0.5 ? EARTH[2] : EARTH[1];
   }
-  if (k == 12u) return ((x >> 4) & 1) == 0 ? GREEN[3] : mix(GREEN[3], GREEN[2], 0.5);
+  if (k == 12u) return greenAt(x, y);
   return grassAt(x, y, d);
 }
 
@@ -258,6 +346,7 @@ ${WORLD_HERE}
   vec3 c = countryAt(a.x, a.y, texture(height, mid / N).r);
   colour = vec4(c * lightAt(mid), 1.0);
 }`;
+};
 const TINTED = `${HEAD}
 ${GROUND_ART}
 void main() {
@@ -489,6 +578,9 @@ export class CountryView {
   readonly #gl: WebGL2RenderingContext;
   /** The ground's looks, close in, drawing back and far out (`CLOSE`, `TINTED`, `FAR`). */
   readonly #close: WebGLProgram;
+  /** The close look where a town's square is (`closeLook`), and the squares it is wanted on, in tiles. */
+  readonly #square: WebGLProgram;
+  readonly #squares: readonly { x: number; y: number; w: number; h: number }[];
   readonly #tinted: WebGLProgram;
   readonly #far: WebGLProgram;
   /** The country from kept tiles, and a tile made below 16 pixels a tile faded as its step fades. */
@@ -518,7 +610,10 @@ export class CountryView {
 
   constructor(gl: WebGL2RenderingContext, data: CountryData) {
     this.#gl = gl;
-    this.#close = program(gl, QUAD, CLOSE);
+    const squares = squaresOf(data.world).map((q) => ({ square: q.town.square, across: q.cross }));
+    this.#close = program(gl, QUAD, closeLook(null));
+    this.#square = program(gl, QUAD, closeLook(squares));
+    this.#squares = squares.map((q) => q.square);
     this.#tinted = program(gl, QUAD, TINTED);
     this.#far = program(gl, QUAD, FAR);
     this.#kept = program(gl, QUAD, KEPT);
@@ -535,7 +630,7 @@ export class CountryView {
       },
       data,
     );
-    this.#stands = new Stands(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, data.world.stands);
+    this.#stands = new Stands(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, townStands(data.world));
     const q = SIZE / HEIGHT_STEP;
     const nearest = (): void => {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -598,8 +693,8 @@ export class CountryView {
     const programs = this.#programs();
     if (ext && programs.some((p) => gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR) !== true)) return false;
     this.#linked = programs.every((p) => gl.getProgramParameter(p, gl.LINK_STATUS) === true);
-    if (!this.#linked)
-      report("error", `Works country: the card could not make it: ${gl.getProgramInfoLog(this.#close) ?? ""}`);
+    const failed = programs.find((p) => gl.getProgramParameter(p, gl.LINK_STATUS) !== true);
+    if (failed) report("error", `Works country: the card could not make it: ${gl.getProgramInfoLog(failed) ?? ""}`);
     return this.#linked;
   }
 
@@ -616,7 +711,7 @@ export class CountryView {
       gl.uniform1f(gl.getUniformLocation(p, "scale"), c.scale);
       gl.uniform2f(gl.getUniformLocation(p, "size"), cw, ch);
     };
-    for (const p of [this.#close, this.#tinted, this.#far, this.#fade]) {
+    for (const p of [this.#close, this.#square, this.#tinted, this.#far, this.#fade]) {
       gl.useProgram(p);
       ["ground", "tints", "height", "far"].forEach((name, unit) => gl.uniform1i(gl.getUniformLocation(p, name), unit));
     }
@@ -630,12 +725,14 @@ export class CountryView {
     // Close in, 8 pixels a tile or more, the country is drawn from tiles kept (made as it is drawn where they cannot be); drawing back, each tile its colour; far out, the map's.
     this.complete = true;
     if (cam.scale < 8 || !this.#fromKept(cam, w, h, set)) {
-      const look = cam.scale < 1 ? this.#far : cam.scale < 8 ? this.#tinted : this.#close;
+      const [hw, hh] = [w / 2 / cam.scale, h / 2 / cam.scale];
+      const close = this.#onSquare(cam.x - hw, cam.y - hh, cam.x + hw, cam.y + hh) ? this.#square : this.#close;
+      const look = cam.scale < 1 ? this.#far : cam.scale < 8 ? this.#tinted : close;
       set(look);
       // Made as it is drawn, the ways keep to their tiles.
-      if (look === this.#close) gl.uniform1i(gl.getUniformLocation(look, "laid"), 0);
+      if (look === close) gl.uniform1i(gl.getUniformLocation(look, "laid"), 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      if (look === this.#close) {
+      if (look === close) {
         this.#hedges.draw(cam, w, h);
         gl.bindVertexArray(this.#quad);
         [this.#woods, this.#stands].forEach((o) => o.draw(cam, w, h));
@@ -710,8 +807,10 @@ export class CountryView {
       this.#roads.draw(c, KEPT_SIDE, KEPT_SIDE);
       gl.depthFunc(gl.LESS);
       gl.depthMask(false);
-      set(this.#close, c, KEPT_SIDE, KEPT_SIDE);
-      gl.uniform1i(gl.getUniformLocation(this.#close, "laid"), 1);
+      const span = KEPT_SIDE / at;
+      const look = this.#onSquare(tx * span, ty * span, (tx + 1) * span, (ty + 1) * span) ? this.#square : this.#close;
+      set(look, c, KEPT_SIDE, KEPT_SIDE);
+      gl.uniform1i(gl.getUniformLocation(look, "laid"), 1);
       gl.bindVertexArray(this.#quad);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       // The hedgerows on the ground, where no way lies.
@@ -786,9 +885,15 @@ export class CountryView {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
+  /** Whether a box of the country (in tiles) meets a town's square: drawn by the square's look, dearer than the plain. */
+  #onSquare(x0: number, y0: number, x1: number, y1: number): boolean {
+    return this.#squares.some((q) => q.x < x1 && q.y < y1 && q.x + q.w > x0 && q.y + q.h > y0);
+  }
+
   #programs(): WebGLProgram[] {
     return [
       this.#close,
+      this.#square,
       this.#tinted,
       this.#far,
       this.#kept,

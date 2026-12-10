@@ -55,6 +55,8 @@ export const joined: {
   sign: (site: Site) => { readonly text: string; readonly held: boolean };
   /** Whether the member holds a home; null until Leaf's claims are read. */
   home: () => boolean | null;
+  /** How many homes are held in a town (by its id), from the claims the page has read. */
+  heldIn: (town: number) => number;
 } = {
   behind: () => true,
   over: () => undefined,
@@ -68,6 +70,7 @@ export const joined: {
   clear: () => [],
   sign: (site) => ({ text: site.name, held: false }),
   home: () => null,
+  heldIn: () => 0,
 };
 
 /** Whether the switch is on: as the address asks (kept, where the device keeps anything), else as kept. */

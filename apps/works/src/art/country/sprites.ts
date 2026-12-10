@@ -166,6 +166,146 @@ function crates(): Sprite {
   return { c, ax: 15, ay: 29 };
 }
 
+/** The cloths a market stall's awning may have: muted, as the town's roofs are. */
+const CLOTHS = [
+  [CLAY[0], PAPER[1]],
+  [GREEN[1], PAPER[1]],
+  [PURPLE[1] ?? CLAY[0], PAPER[0]],
+] as const;
+
+/** A market stall: a plank counter between two posts under a striped awning, its goods heaped on the counter. */
+function stall(look: number): Sprite {
+  const { c, g } = makeCanvas(32, 44);
+  const [cloth, pale] = CLOTHS[look % CLOTHS.length] ?? CLOTHS[0];
+  for (const x of [3, 27]) {
+    R(g, x, 10, 2, 32, BARK[2]);
+    R(g, x, 10, 1, 32, BARK[4]);
+  }
+  // The awning: stripes across, its front edge cut in scallops.
+  for (let x = 0; x < 32; x++) {
+    const col = Math.floor(x / 4) % 2 === 0 ? cloth : pale;
+    R(g, x, 2, 1, 9 + (x % 4 === 1 || x % 4 === 2 ? 1 : 0), col);
+  }
+  R(g, 0, 2, 32, 1, BARK[1]);
+  planks(g, 2, 28, 28, 12, 151 + look);
+  R(g, 2, 28, 28, 2, BARK[4]);
+  // What is for sale, heaped along the counter.
+  const goods = [GOLD[0], GREEN[2], CLAY[1], PAPER[0], GOLD[1]];
+  for (let i = 0; i < 7; i++) {
+    const gx = 4 + i * 4 + (hash(i, look, 153) > 0.5 ? 1 : 0);
+    const col = goods[(i + look) % goods.length] ?? GOLD[0];
+    R(g, gx, 25, 3, 3, col);
+    R(g, gx, 25, 3, 1, CREAM);
+    R(g, gx, 27, 3, 1, BARK[0]);
+  }
+  R(g, 2, 40, 28, 2, DARK);
+  return spr(c, 16, 43);
+}
+
+/** A market stall turned side on: its awning sloping down to the front, its counter seen end on. */
+function stallTurned(look: number): Sprite {
+  const { c, g } = makeCanvas(20, 44);
+  const [cloth, pale] = CLOTHS[look % CLOTHS.length] ?? CLOTHS[0];
+  for (const x of [2, 16]) {
+    R(g, x, 12 - (x > 8 ? 4 : 0), 2, 30 + (x > 8 ? 4 : 0), BARK[2]);
+    R(g, x, 12 - (x > 8 ? 4 : 0), 1, 30 + (x > 8 ? 4 : 0), BARK[4]);
+  }
+  // The awning from the side: a sloped band, its stripes running down it.
+  for (let x = 0; x < 20; x++) {
+    const top = 10 - Math.floor(x * 0.45);
+    R(g, x, top, 1, 6, Math.floor(x / 3) % 2 === 0 ? cloth : pale);
+    R(g, x, top - 1, 1, 1, BARK[1]);
+  }
+  planks(g, 3, 28, 14, 12, 157 + look);
+  R(g, 3, 28, 14, 2, BARK[4]);
+  for (let i = 0; i < 3; i++) R(g, 5 + i * 4, 25, 3, 3, [GOLD[0], GREEN[2], CLAY[1]][(i + look) % 3] ?? GOLD[0]);
+  R(g, 3, 40, 14, 2, DARK);
+  return spr(c, 10, 43);
+}
+
+/** A handcart: a plank bed on two spoked wheels, its handles down, sacks or crates on it. */
+function cart(look: number): Sprite {
+  const { c, g } = makeCanvas(32, 26);
+  planks(g, 2, 10, 24, 7, 161 + look);
+  R(g, 2, 10, 24, 1, BARK[4]);
+  R(g, 26, 14, 6, 2, BARK[2]);
+  if (look % 2 === 0) {
+    for (const [x, y] of [
+      [4, 5],
+      [11, 4],
+      [18, 5],
+    ] as const) {
+      ell(g, x + 3, y + 3, 3.5, 3, PAPER[0]);
+      R(g, x + 2, y, 3, 1, PAPER[1]);
+    }
+  } else {
+    const box = crate(false, false);
+    g.drawImage(box.c, 4, 10 - box.c.height + 2);
+    g.drawImage(box.c, 14, 10 - box.c.height + 2);
+  }
+  for (const x of [8, 20]) {
+    ell(g, x, 20, 5, 5, BARK[1]);
+    ell(g, x, 20, 3, 3, BARK[3]);
+    R(g, x - 3, 20, 7, 1, BARK[1]);
+    R(g, x, 17, 1, 7, BARK[1]);
+  }
+  return spr(c, 16, 25);
+}
+
+/** A bench seen from behind, facing away: its back nearest, the seat beyond it. */
+function benchBack(): Sprite {
+  const { c, g } = makeCanvas(28, 14);
+  R(g, 1, 2, 26, 3, BARK[3]);
+  R(g, 1, 2, 26, 1, BARK[4]);
+  R(g, 2, 6, 24, 4, BARK[2]);
+  for (let x = 4; x < 26; x += 4) R(g, x, 6, 1, 4, BARK[1]);
+  for (const x of [3, 22]) {
+    R(g, x, 10, 3, 4, STONE[1]);
+    R(g, x, 10, 3, 1, STONE[2]);
+  }
+  return spr(c, 14, 13);
+}
+
+/** A bench seen side on, facing east (`east`) or west: its seat a short plank, its back upright on one side. */
+function benchSide(east: boolean): Sprite {
+  const { c, g } = makeCanvas(12, 16);
+  const back = east ? 1 : 8;
+  R(g, back, 1, 3, 9, BARK[2]);
+  R(g, back, 1, 1, 9, BARK[4]);
+  R(g, 1, 7, 10, 3, BARK[3]);
+  R(g, 1, 7, 10, 1, BARK[4]);
+  for (const x of [1, 8]) {
+    R(g, x, 10, 3, 6, STONE[1]);
+    R(g, x, 10, 3, 1, STONE[2]);
+  }
+  return spr(c, 6, 15);
+}
+
+/** A bench: a plank seat and back on two stone feet. */
+function bench(): Sprite {
+  const { c, g } = makeCanvas(28, 14);
+  R(g, 2, 2, 24, 3, BARK[2]);
+  R(g, 2, 2, 24, 1, BARK[4]);
+  R(g, 1, 7, 26, 3, BARK[3]);
+  R(g, 1, 7, 26, 1, BARK[4]);
+  for (const x of [3, 22]) {
+    R(g, x, 5, 3, 2, BARK[1]);
+    R(g, x, 10, 3, 4, STONE[1]);
+    R(g, x, 10, 3, 1, STONE[2]);
+  }
+  return spr(c, 14, 13);
+}
+
+/** A stone trough, water standing in it. */
+function trough(): Sprite {
+  const { c, g } = makeCanvas(30, 14);
+  stones(g, 1, 3, 28, 10, 171);
+  R(g, 4, 5, 22, 4, WATER[0]);
+  R(g, 4, 5, 22, 1, WATER[2]);
+  R(g, 6, 6, 6, 1, WATER[3]);
+  return spr(c, 15, 13);
+}
+
 /** Each list's pictures, in its order. */
 export type Pictures = Readonly<Record<StandList, readonly Sprite[]>>;
 
@@ -190,6 +330,10 @@ export function countryPictures(): Pictures {
     well: [well()],
     sign: [sign()],
     board: [board()],
+    stall: [...[0, 1, 2].map(stall), ...[0, 1, 2].map(stallTurned)],
+    cart: [0, 1].map(cart),
+    bench: [bench(), benchBack(), benchSide(true), benchSide(false)],
+    trough: [trough()],
   };
 }
 

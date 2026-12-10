@@ -88,7 +88,21 @@ export interface Site extends Rect {
   readonly node: number;
 }
 /** What stands in a town, and the picture each kind has (`apps/works` checks its pictures fit). */
-export const STAND_KINDS = ["hall", "house", "shed", "lamp", "crates", "well", "sign", "board", "redwood"] as const;
+export const STAND_KINDS = [
+  "hall",
+  "house",
+  "shed",
+  "lamp",
+  "crates",
+  "well",
+  "sign",
+  "board",
+  "redwood",
+  "stall",
+  "cart",
+  "bench",
+  "trough",
+] as const;
 export type StandKind = (typeof STAND_KINDS)[number];
 /** Each kind's foot on the ground, in tiles, and how many tiles its picture rises north of its foot. */
 export const STAND: Readonly<Record<StandKind, { readonly w: number; readonly h: number; readonly reach: number }>> = {
@@ -101,6 +115,10 @@ export const STAND: Readonly<Record<StandKind, { readonly w: number; readonly h:
   sign: { w: 2, h: 1, reach: 1 },
   board: { w: 2, h: 1, reach: 1 },
   redwood: { w: 6, h: 2, reach: 10 },
+  stall: { w: 2, h: 1, reach: 2 },
+  cart: { w: 2, h: 1, reach: 1 },
+  bench: { w: 2, h: 1, reach: 0 },
+  trough: { w: 2, h: 1, reach: 0 },
 };
 /** A thing standing in a town: its kind and foot (`STAND`), and which of its kind's pictures. */
 export interface Stand extends Rect {
