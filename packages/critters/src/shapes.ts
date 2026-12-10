@@ -40,9 +40,9 @@ export const FOR_SALE = ["glass", "amber", "sap", "honey"] as const;
 export type ForSale = (typeof FOR_SALE)[number];
 export type Bag = Readonly<Record<Item, number>>;
 
-/** One caught creature: the player's own thing, and later the thing that is traded. */
+/** One caught creature: the player's own thing, and the thing that is traded (`trade.ts`). */
 export interface Critter {
-  /** The player's own count, never reused: the sighting's it was caught from. */
+  /** The holder's own count, never reused: the sighting's it was caught from, or the next one when it came by a trade. */
   readonly n: number;
   readonly species: SpeciesId;
   readonly moonlit: boolean;
@@ -50,8 +50,11 @@ export interface Critter {
   readonly xp: number;
   /** A nickname, tidied as chat is; shown only to its owner until names are moderated. */
   readonly name?: string;
-  /** When, where (a place's id, or `start` for a starter) and by whom (a player's id) it was first caught. */
-  readonly met: { readonly at: number; readonly place: string; readonly by: string };
+  /**
+   * When, where (a place's id, or `start` for a starter) and by whom (a player's id) it was first caught, and its
+   * catcher's number for it then: `by` and `n` are who it is for good, whoever holds it after (`identityOf`).
+   */
+  readonly met: { readonly at: number; readonly place: string; readonly by: string; readonly n: number };
 }
 
 /** A wild critter met on a walk and beaten, waiting to be caught. */

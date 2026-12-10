@@ -21,6 +21,7 @@ import {
   Session,
   SessionCookie,
   TalkReportBodyErrors,
+  TradeBodyErrors,
   TuningBodyErrors,
   Unexpected,
 } from "../../api/api.ts";
@@ -460,6 +461,16 @@ export const TalkReportBodyErrorsLive = Layer.succeed(TalkReportBodyErrors)(
 );
 
 /** A purchase, wear or grant whose body does not decode gets `invalid_item`. */
+export const TradeBodyErrorsLive = Layer.succeed(TradeBodyErrors)(
+  payloadError(
+    new Invalid({
+      code: "invalid_offer",
+      message:
+        'Send { "id", "with": <player>, "gives": [...], "takes": [...] }, each thing { "kind": "critter", "n" } or { "kind": "item", "item": "glass" | "amber" | "sap" | "honey", "count" }',
+    }),
+  ),
+);
+
 export const ItemBodyErrorsLive = Layer.succeed(ItemBodyErrors)(
   payloadError(
     new Invalid({

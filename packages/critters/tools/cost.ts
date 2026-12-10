@@ -59,7 +59,7 @@ for (let run = -5; run < RUNS; run++) {
     species: f.species.id,
     moonlit: false,
     xp: xpAt(level),
-    met: { at: T0, place: "start", by: "cost" },
+    met: { at: T0, place: "start", by: "cost", n: i + 1 },
   }));
   const fresh: State = {
     ...game.create(ctx(T0, run)),

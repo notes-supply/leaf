@@ -16,7 +16,7 @@ bun tools/cost.ts   # what a fight and a whole 8-hour walk cost the serving thre
 1. Leaf never touches chance here. Nothing is bought with Leaf, and a critter is never bought: jars, sap
    and honey are bought with Coins (`NUMBERS.prices`) or found on walks. `src/bounds.test.ts` fails if the
    rules run the ledger or Leaf's amounts, import a name of Leaf's, or a command spends Leaf.
-2. What is caught is a player's own thing (`Critter.met.by` keeps who caught it first), for trading later.
+2. What is caught is a player's own thing, and trades (`src/trade.ts`); what is pulled never does.
 3. Everyone plays the same game: guests as members. It pays Coins through `Done`, under Leaf's caps.
 4. Nothing is lost by staying away: what waits has a cap (12 sightings, 24 clay jars), never a clock.
 5. One fight engine: a meeting is one fight of The Little Raid's engine, and the raid does not change.
@@ -79,8 +79,29 @@ nickname marked `shownTo: "owner"` (tidied as chat is; moderation of names other
 walk without its dice, each sighting with what each jar would catch it at, the bag and when the next clay
 jar comes back. Notes (`Note`) tell the page what a command did.
 
+## Trading
+
+`traded(maker, taker, offer)` (`src/trade.ts`) is all an accepted offer does: each side's critters and items
+move to the other, or nothing does and it says whose holding stopped it. A thing is a critter by its
+holder's number, or a count of glass, amber, sap or honey: nothing else can be named. A critter on a walk
+cannot be given, one given from the party at home leaves it, and nobody ends with an empty hollow (one may
+swap their only critter). A critter got takes its new holder's next number, keeps its species, colouring,
+xp and `met`, loses its nickname, and fills the dex. `met.by` and `met.n` (who caught it, and their number
+for it then) are who it is for good. Leaf runs it as the game's `between`, on both states at once.
+
+| Refusal           | When                                        |
+| ----------------- | ------------------------------------------- |
+| `empty`, `twice`  | the offer names nothing, or one thing twice |
+| `not_started`     | a side has no critter yet                   |
+| `no_such_critter` | a side does not hold a critter it names     |
+| `walking`         | a critter named is out on a walk            |
+| `last_critter`    | a side would be left with no critter        |
+| `not_enough`      | a side's bag holds fewer than it names      |
+| `hollow_full`     | a side's hollow cannot hold what it gets    |
+| `bag_full`        | a side's bag cannot hold what it gets       |
+
 ## Stored states
 
 `stored/` holds states of version 1 as Leaf keeps them; `src/stored.test.ts` reads each after any change.
 A critter of a species since gone, a place since gone or a walk of a length no longer offered is kept as
-it was.
+it was. A critter stored before trading has no `met.n`: it reads as its own number, as none had moved.

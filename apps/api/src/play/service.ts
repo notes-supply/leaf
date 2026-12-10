@@ -7,6 +7,7 @@ import {
   type Logged,
   mayBuy,
   MOST_FLUSHED,
+  type PairRefused,
   type PlayerId,
 } from "@sequoia-leaf/core";
 import { Cause, Clock, Context, Data, Deferred, Effect, Exit, Fiber, Layer, Option, Schema } from "effect";
@@ -19,11 +20,11 @@ import { Ledger } from "../ledger/store.ts";
 import { Watchers } from "../live/watchers.ts";
 import { playOutcome } from "../metrics.ts";
 import { budget } from "./budget.ts";
-import { type Behind, catchingUp, CatchupPace, readingOf } from "./catching.ts";
+import { type Behind, catchingUp, CatchupPace, dueAway, readingOf } from "./catching.ts";
 import { CatchupWorkers } from "./catchup.ts";
 import { type CoinEntry, coinKey, Coins, payable } from "./coins.ts";
 import { Copies } from "./copies.ts";
-import { type Attempt, type Bodies, ctxOf, type Given, type Played, toRoom, unread } from "./games.ts";
+import { type Attempt, type Bodies, ctxOf, type Given, type Held, type Played, toRoom, unread } from "./games.ts";
 import { type Keeping, keptPieces } from "./kept.ts";
 import {
   type Copy,
@@ -33,6 +34,7 @@ import {
   type Kind,
   type Lane,
   measured,
+  onWorkers,
   PlayMeter,
   storedCopy,
 } from "./lanes.ts";
@@ -112,6 +114,19 @@ export type Batch =
   | { readonly status: "slow" }
   | { readonly status: "moved" };
 
+/**
+ * What one change to two players' states came to (`Play.between`), `by` naming whose state stopped it: done, with what
+ * it made and what `also` gave; refused by the game; stopped by `also` (nothing written); or not tried, a state
+ * catching up on the workers, never made, or not read.
+ */
+export type Between<M, A, E> =
+  | { readonly status: "done"; readonly made: M; readonly also: A }
+  | { readonly status: "refused"; readonly refused: string; readonly by: Side }
+  | { readonly status: "stopped"; readonly why: E }
+  | { readonly status: "catching_up" | "missing" | "unreadable"; readonly by: Side };
+type Side = "a" | "b";
+const SIDES: readonly Side[] = ["a", "b"];
+
 interface Sent {
   readonly id: string;
   readonly command: unknown;
@@ -181,6 +196,19 @@ export class Play extends Context.Service<
       to: (text: string, bodies: Bodies) => ToPlace,
       hold: Effect.Effect<void, Unheld>,
     ) => Effect.Effect<Placed>;
+    /**
+     * One change to `a`'s and `b`'s states of a game (`Game.between`, such as a trade) under both their lanes, taken in
+     * one order, by player id, so two such changes never wait on each other: both states run on to now, the change made,
+     * and both written in one transaction with `also`'s writes, or nothing written. A state the workers would catch up
+     * first is not changed (`catching_up`). It is done whatever becomes of its request, as a batch is.
+     */
+    readonly between: <D, M, A, E>(
+      a: Playing,
+      b: Playing,
+      played: Played<D, M>,
+      deal: D,
+      also: (made: M, at: number) => Effect.Effect<A, E>,
+    ) => Effect.Effect<Between<M, A, E>>;
   }
 >()("leaf/Play") {
   static readonly layer = Layer.effect(
@@ -550,6 +578,109 @@ export class Play extends Context.Service<
           scope,
         );
 
+      // Whether a state is one the workers would catch up before a job could change it.
+      const awayDue = (job: Job) =>
+        catchups === null || !onWorkers(job.lane.played)
+          ? Effect.succeed(false)
+          : Effect.map(inSqlite(job, store.storedAt(job.lane.player, job.lane.played.id)), (seen) =>
+              dueAway(job, seen),
+            );
+
+      // Both states brought to now, each in its own lane (both held), changed by the game, and written as one.
+      const paired = <D, M, A, E>(
+        jobs: Readonly<Record<Side, Job>>,
+        playing: Readonly<Record<Side, Playing>>,
+        change: (a: Held, b: Held, deal: D) => { readonly made: M } | PairRefused,
+        deal: D,
+        also: (made: M, at: number) => Effect.Effect<A, E>,
+      ) =>
+        Effect.gen(function* () {
+          type Answer = Between<M, A, E>;
+          for (const side of SIDES)
+            if (yield* awayDue(jobs[side])) return (): Answer => ({ status: "catching_up", by: side });
+          const a = yield* brought(jobs.a, null);
+          if (!a) return (): Answer => ({ status: a === undefined ? "missing" : "unreadable", by: "a" });
+          const b = yield* brought(jobs.b, null);
+          if (!b) return (): Answer => ({ status: b === undefined ? "missing" : "unreadable", by: "b" });
+          const got = { a, b };
+          const at = Math.max(a.copy.at, b.copy.at);
+          for (const side of SIDES) {
+            got[side].copy.at = at;
+            yield* runOn(jobs[side], got[side].copy, got[side].given);
+          }
+          const opened = {
+            a: a.copy.held.open(ctxOf(playing.a, at, 0, 0, a.given)),
+            b: b.copy.held.open(ctxOf(playing.b, at, 0, 0, b.given)),
+          };
+          const done = coded(jobs.b, () => change(a.copy.held, b.copy.held, deal));
+          if ("refused" in done) return (): Answer => ({ status: "refused", refused: done.refused, by: done.by });
+          // The copies hold the change from here: unwritten, both are let go, so whatever runs next reads what is stored.
+          const letGo = Effect.sync(() => {
+            jobs.a.lane.copy = undefined;
+            jobs.b.lane.copy = undefined;
+          });
+          const leftOf = (side: Side) => {
+            const { copy, given } = got[side];
+            const { playerId, guest } = playing[side];
+            const text = coded(jobs[side], () => opened[side].text());
+            const { played } = jobs[side].lane;
+            return { text, left: left(played, copy.held, opened[side], text, copy.text, given, playerId, guest, at) };
+          };
+          const after = { a: leftOf("a"), b: leftOf("b") };
+          const writing = (side: Side) => {
+            const { copy } = got[side];
+            const { playerId: player, guest } = playing[side];
+            const { played } = jobs[side].lane;
+            const stood = copy.stood ?? null;
+            return write({
+              player,
+              played,
+              rev: copy.rev,
+              made: copy.text,
+              stood,
+              guest,
+              at,
+              left: after[side].left,
+              done: NOTHING_DONE,
+            });
+          };
+          const written = yield* inSqlite(
+            jobs.b,
+            sql
+              .withTransaction(
+                Effect.gen(function* () {
+                  const revs = { a: (yield* writing("a")).rev, b: (yield* writing("b")).rev };
+                  const extra = yield* Effect.mapError(also(done.made, at), (why) => ({
+                    _tag: "Stopped" as const,
+                    why,
+                  }));
+                  return { revs, extra };
+                }),
+              )
+              .pipe(
+                Effect.catchTag("SqlError", Effect.die),
+                Effect.onError(() => letGo),
+                Effect.map((wrote) => ({ wrote })),
+                Effect.catchTag("Stopped", ({ why }) => Effect.succeed({ stopped: why })),
+              ),
+          );
+          if ("stopped" in written) return (): Answer => ({ status: "stopped", why: written.stopped });
+          const { revs, extra } = written.wrote;
+          for (const side of SIDES) {
+            const { copy } = got[side];
+            const { text, left: leftAs } = after[side];
+            Object.assign(copy, {
+              rev: revs[side],
+              text,
+              guest: playing[side].guest,
+              born: copy.born ?? at,
+              unsaved: false,
+              stood: leftAs.standing ?? copy.stood,
+            });
+          }
+          return (): Answer => ({ status: "done", made: done.made, also: extra });
+        });
+
       const opening = (playing: Playing, played: Played, differs?: number) =>
         ask("open", playing.playerId, played, (job) =>
           Effect.gen(function* () {
@@ -703,6 +834,28 @@ export class Play extends Context.Service<
               return (): Placed => ({ status: "placed", rev: written.rev });
             }),
           ),
+        between: <D, M, A, E>(
+          a: Playing,
+          b: Playing,
+          played: Played<D, M>,
+          deal: D,
+          also: (made: M, at: number) => Effect.Effect<A, E>,
+        ): Effect.Effect<Between<M, A, E>> => {
+          const change = played.between;
+          if (change === null) return Effect.die(new Error(`${played.id} changes no two states at once`));
+          if (a.playerId === b.playerId) return Effect.die(new Error("A change to two states named one player twice"));
+          // The lower player id's lane first, always: two changes that share both lanes never each hold one.
+          const first: Side = a.playerId < b.playerId ? "a" : "b";
+          const playing = { a, b };
+          return ask("batch", playing[first].playerId, played, (outer) =>
+            Effect.map(
+              ask("batch", playing[first === "a" ? "b" : "a"].playerId, played, (inner) =>
+                paired(first === "a" ? { a: outer, b: inner } : { a: inner, b: outer }, playing, change, deal, also),
+              ),
+              (answer) => () => answer,
+            ),
+          );
+        },
         tend: (games) =>
           Effect.gen(function* () {
             const began = yield* Clock.currentTimeMillis;

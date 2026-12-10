@@ -1,5 +1,7 @@
 import { Schema } from "effect";
 
+import { HOLDING_CODES, Party, TRADE_CODES } from "../trade/wire.ts";
+
 const answer = <const Codes extends readonly [string, ...string[]]>(...codes: Codes) => ({
   code: Schema.Literals(codes),
   message: Schema.String,
@@ -48,6 +50,7 @@ export class Invalid extends Schema.Error<Invalid>("Invalid")(
     "invalid_mute",
     "invalid_line",
     "invalid_item",
+    "invalid_offer",
   ),
   { httpApiStatus: 400 },
 ) {}
@@ -66,6 +69,7 @@ export class Missing extends Schema.Error<Missing>("Missing")(
     "no_such_tuning",
     "no_such_line",
     "no_such_item",
+    "no_such_offer",
   ),
   { httpApiStatus: 404 },
 ) {}
@@ -141,4 +145,17 @@ export class InternalError extends Schema.Error<InternalError>("InternalError")(
 export class IdentityUnavailable extends Schema.Error<IdentityUnavailable>("IdentityUnavailable")(
   answer("identity_unavailable"),
   { httpApiStatus: 503 },
+) {}
+
+/**
+ * A trade not made (`src/trade/`): `code` is one of a closed set, `message` its plain words to the caller. `by` is whose
+ * holding or limit stopped it, the offer's maker or taker; `why` is what a void offer's side no longer held.
+ */
+export class TradeRefused extends Schema.Error<TradeRefused>("TradeRefused")(
+  {
+    ...answer(...TRADE_CODES),
+    by: Schema.optional(Party),
+    why: Schema.optional(Schema.Literals(HOLDING_CODES)),
+  },
+  { httpApiStatus: 409 },
 ) {}

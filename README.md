@@ -130,6 +130,19 @@ README of its own.
   (`items.room`), and a question through talk's gates and moderator. A question that cannot be judged
   (talk closed, members only, the Worker resting) is left out and the item answers anyway. The room is
   told `used` with what Leaf's dice drew; a charge is spent only then.
+- Critters trades (rules in `packages/critters/src/trade.ts`, offers and trades in `apps/api/src/trade/`).
+  An offer names what its maker gives and takes, each thing a critter by number or a count of glass,
+  amber, sap or honey; never Leaf, Coins, pulled figures, clay or town items. It is checked against both
+  players' critters when made and never changes; it waits `hours` (48), then runs out. Accepting it is
+  the trade: the play service changes both states as one (`Play.between`, under both lanes, the lower
+  player id's first) and keeps the trade in the same transaction, or does nothing and the offer is void,
+  saying what a side no longer held. Nothing is set aside while an offer waits. Shut until staff set
+  `open` in the `trade` data, which also holds `waiting`, `things` and `daily`; guests do not trade.
+  `GET /v1/game/trades` lists the caller's offers waiting each way, those ended lately and their trades;
+  `POST /v1/game/trades` (`{ "id", "with", "gives", "takes" }`, `id` the maker's own, so a retry names the
+  same offer) makes one; `POST /v1/game/trades/{offer}/accept|decline|withdraw` ends it. An accept
+  retried is answered with the trade it made. Every trade is kept for good in `trades` and
+  `trade_moves`, each critter by who caught it and their number for it then.
 
 ## License
 

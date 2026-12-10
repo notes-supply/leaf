@@ -169,7 +169,7 @@ describe("catching", () => {
     },
   );
 
-  test("a catch is a critter of the sighting's species, level and colouring, met by the catcher", () => {
+  test("a catch is a critter of the sighting's species, level and colouring, met by the catcher under their number", () => {
     const s = waiting("puff", { moonlit: true, level: 12 });
     const seed = Array.from({ length: 200 }, (_, i) => i + 1).find((i) => catches(s, i)) ?? 0;
     const { state } = did(s, { do: "throw", sighting: 50, jar: "clay", honey: false }, ctxAt(T0 + MINUTE, seed));
@@ -178,7 +178,7 @@ describe("catching", () => {
       species: "puff",
       level: 12,
       moonlit: true,
-      met: { at: T0 + MINUTE, by: "mossback" },
+      met: { at: T0 + MINUTE, by: "mossback", n: 50 },
     });
     expect(state.sightings).toEqual([]);
     expect(state.bag.clay).toBe(998);

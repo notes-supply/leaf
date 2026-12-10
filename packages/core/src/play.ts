@@ -88,8 +88,21 @@ export interface Refused {
   readonly refused: string;
 }
 
+/** Both players' states after one change to the two (`Game.between`), and what it made. */
+export interface Both<S, Made> {
+  readonly a: S;
+  readonly b: S;
+  readonly made: Made;
+}
+
+/** Why a change to two players' states was not made, and whose state refused it. */
+export interface PairRefused extends Refused {
+  readonly by: "a" | "b";
+}
+
 // A record is a text Leaf keeps for good under an id and never changes, such as the land a Works yard stands on.
-export interface Game<State, Command, View, Note, Short = never, Rec = never> {
+// `between` changes two players' states as one (a trade): Leaf runs both on to now first, and writes both or neither.
+export interface Game<State, Command, View, Note, Short = never, Rec = never, Deal = never, Made = never> {
   readonly id: GameId;
   create(ctx: Ctx): State;
   advance(state: State, ctx: Ctx): State;
@@ -111,6 +124,7 @@ export interface Game<State, Command, View, Note, Short = never, Rec = never> {
   standing?(state: State): Standing;
   awards?(state: State): readonly string[];
   postcard?(state: State): Postcard;
+  between?(a: State, b: State, deal: Deal): Both<State, Made> | PairRefused;
 }
 
 // Stored text of a version above this Leaf's was written by a newer Leaf in a deploy: left exactly as it is, never written, ended or rested.
