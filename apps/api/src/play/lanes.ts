@@ -40,6 +40,8 @@ export interface Job {
   readonly arrived: bigint;
   waited: bigint;
   simulated: bigint;
+  /** Of `simulated`, what the catch-up workers did (`catching.ts`): the rest is the serving thread's. */
+  byWorkers: bigint;
   /** How far behind the job's moment the state it ran was, in ms of the state's time: what keeping it live keeps small. */
   behind: number;
   coded: bigint;
@@ -90,6 +92,7 @@ export interface JobTimes {
   readonly sqlite: number;
   readonly worked: number;
   readonly simulated: number;
+  readonly byWorkers: number;
   readonly behind: number;
 }
 
@@ -139,6 +142,7 @@ export const measured = (job: Job, nanos: () => bigint, meter: ((times: JobTimes
       sqlite: msOf(job.sqlite),
       worked: msOf(total - job.waited - job.sqlite),
       simulated: msOf(job.simulated),
+      byWorkers: msOf(job.byWorkers),
       behind: job.behind,
     });
     return Effect.forEach(

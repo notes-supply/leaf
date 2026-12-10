@@ -45,7 +45,9 @@ const ALLOWANCES_KEPT = 1000;
 const DIFFERENCES = { rate: 1 / 60, burst: 1 } as const;
 export { SLICE_NS } from "./budget.ts";
 const TRIES = 3;
-export const HELD_TEXT_BYTES = 4 * 1024 * 1024;
+// Copies held between their states' jobs (`Copies`), besides those kept live. A copy is a decoded state: production's Works yards
+// were 0.85 to 1.5 MB each on 9 December (45 yards), so 32 are at most about 48 MB. The count is the bound, not their text's size.
+export const HELD_COPIES = 32;
 
 type Work<A> = (job: Job) => Effect.Effect<() => A, Lost>;
 
@@ -58,6 +60,7 @@ interface Kept {
   readonly player: PlayerId;
   readonly played: Played;
   asked: number;
+  own: boolean;
   copy: Copy | undefined;
 }
 
@@ -210,20 +213,37 @@ export class Play extends Context.Service<
       // The states kept live (`KeptLive`), at most `most`: when a page last asked for each, and its copy while no lane has it. One
       // without a copy (none loaded yet, or its last job lost it) is not kept until a job loads it; one past `most` is never kept.
       const liveCopies = new Map<string, Kept>();
+      // Simulation this thread may yet spend keeping, in ms: refilled by `msASecond` each round of the keeper, never above it, and
+      // spent by every keep and every tend run here. While it is spent, or the last round left a kept state unreached, no state is
+      // newly kept.
+      const keepBudget = { left: keptLive?.msASecond ?? 0, overloaded: false };
+      const spendKeeping = (job: Job) => void (keepBudget.left -= Number(job.simulated) / 1e6);
+      const letGo = (key: string) => {
+        const live = liveCopies.get(key);
+        liveCopies.delete(key);
+        if (live?.copy !== undefined) copies.put(key, live.copy);
+      };
       const takeKept = (key: string): Copy | undefined => {
         const live = liveCopies.get(key);
         const copy = live?.copy;
         if (live !== undefined) live.copy = undefined;
         return copy;
       };
-      const asked = (key: string, player: PlayerId, played: Played, at: number) => {
+      // A member's own state (`own`), at `at`; a visited one only while somebody is in its room, and never ahead of a member's own.
+      const asked = (key: string, player: PlayerId, played: Played, at: number, own: boolean) => {
         const live = liveCopies.get(key);
-        if (live !== undefined) live.asked = at;
-        else if (keptLive !== null && liveCopies.size < keptLive.most)
-          liveCopies.set(key, { player, played, asked: at, copy: undefined });
+        if (live !== undefined) {
+          if (own) Object.assign(live, { asked: at, own: true });
+          return;
+        }
+        if (keptLive === null || keepBudget.overloaded || keepBudget.left <= 0) return;
+        const visit = [...liveCopies].find(([, other]) => !other.own)?.[0];
+        if (liveCopies.size >= keptLive.most && own && visit !== undefined) letGo(visit);
+        if (liveCopies.size < keptLive.most)
+          liveCopies.set(key, { player, played, asked: own ? at : -Infinity, own, copy: undefined });
       };
       let arrivals = 0;
-      const copies = new Copies<Copy>(HELD_TEXT_BYTES);
+      const copies = new Copies<Copy>(HELD_COPIES);
 
       const nanos = () => clock.monotonicTimeNanosUnsafe();
       const slice = yield* budget(nanos, scope);
@@ -454,6 +474,7 @@ export class Play extends Context.Service<
             arrived: nanos(),
             waited: 0n,
             simulated: 0n,
+            byWorkers: 0n,
             behind: 0,
             coded: 0n,
             sqlite: 0n,
@@ -477,7 +498,7 @@ export class Play extends Context.Service<
             },
           };
           lane.jobs.push(job);
-          if (kind !== "tend" && kind !== "keep" && played.tends) asked(key, player, played, job.at);
+          if (kind !== "tend" && kind !== "keep" && played.tends) asked(key, player, played, job.at, kind !== "visit");
           if (idle === undefined) {
             lanes.set(key, lane);
             yield* Effect.forkIn(drain(lane), scope);
@@ -489,34 +510,51 @@ export class Play extends Context.Service<
         Effect.uninterruptibleMask((restore) => Effect.flatMap(line(kind, player, played, work, shared), restore));
       const sending = new Map<string, Deferred.Deferred<Batch>>();
 
-      // A state held here (kept live, or left by its last job) runs on here; only one Leaf no longer holds is caught up on the workers.
-      const tending: Work<void> = (job) =>
-        Effect.flatMap(job.lane.copy === undefined ? away(job) : Effect.succeed(false), (done) =>
+      // Whether a copy held here may be run on here: only a kept state's, at most `gapMs` behind, while keeping has budget left.
+      const runsHere = (key: string, copy: Copy, at: number) =>
+        keptLive !== null && liveCopies.has(key) && at - copy.at <= keptLive.gapMs && keepBudget.left > 0;
+
+      // A tend runs a kept copy on here (spending keeping's budget); any other state is caught up on the workers, as without keeping.
+      const tending: Work<void> = (job) => {
+        const { lane } = job;
+        if (lane.copy !== undefined && !runsHere(lane.key, lane.copy, job.at)) lane.copy = undefined;
+        return Effect.flatMap(lane.copy === undefined ? away(job) : Effect.succeed(false), (done) =>
           done
             ? Effect.void
             : Effect.asVoid(
                 Effect.andThen(
                   slice(job, () => false),
-                  brought(job, null),
+                  Effect.tap(brought(job, null), () => Effect.sync(() => spendKeeping(job))),
                 ),
               ),
         ).pipe(Effect.as(() => {}));
+      };
 
-      // A keep runs a copy held here on to now, unwritten. It reads no stored state, asks no worker, and is never settled (`line`).
+      // A keep runs a copy held here on to now, unwritten, spending keeping's budget. It reads no stored game state (only what the
+      // player has been given, counted as SQLite), asks no worker, and is never settled (`line`). A copy further behind than `gapMs`
+      // is not run on here: its state is let go, to the cache and the sweep's workers, until a job of its own comes.
       const keeping: Work<void> = (job) =>
         Effect.gen(function* () {
-          const copy = job.lane.copy;
+          const { lane } = job;
+          const copy = lane.copy;
           if (copy === undefined) return () => {};
-          const given = yield* store.given(job.lane.player, false, job.at);
+          if (!runsHere(lane.key, copy, job.at)) {
+            liveCopies.delete(lane.key);
+            return () => {};
+          }
+          const given = yield* inSqlite(job, store.given(lane.player, false, job.at));
           job.behind = Math.max(0, job.at - copy.at);
           copy.at = Math.max(copy.at, job.at);
           yield* runOn(job, copy, given);
+          spendKeeping(job);
           return () => {};
         });
 
-      // Every `everyMs`: a state no page asked for in `watchedMs`, with nobody in its room, is let go to the cache (and the sweep);
-      // then each kept state with a copy and nothing in its lane is run on to now, one after another, those not reached last time
-      // first, then the nearest asked, until `msASecond` is spent. A keep that fails is the next tend's to log.
+      // Every `everyMs`: a state no page asked for in `watchedMs`, with nobody in its room, or more than `gapMs` behind, is let go to
+      // the cache (and the sweep's workers);
+      // the budget is refilled; then each kept state with a copy and nothing in its lane is run on to now, one after another, those
+      // not reached last time first, then the nearest asked, while budget is left. A keep that fails drops its copy (`line`), and
+      // its state is not kept until a job loads it again; the next tend logs it.
       if (keptLive !== null)
         yield* Effect.forkIn(
           Effect.gen(function* () {
@@ -526,18 +564,19 @@ export class Play extends Context.Service<
               const at = clock.currentTimeMillisUnsafe();
               for (const [key, live] of liveCopies) {
                 const room = live.played.room(live.player);
-                if (at - live.asked <= keptLive.watchedMs || (room !== null && watchers.heard(room))) continue;
-                liveCopies.delete(key);
-                if (live.copy !== undefined) copies.put(key, live.copy);
+                const watched = at - live.asked <= keptLive.watchedMs || (room !== null && watchers.heard(room));
+                // One left unreached until it is more than `gapMs` behind is not kept: it cannot be, within the budget.
+                if (watched && (live.copy === undefined || at - live.copy.at <= keptLive.gapMs)) continue;
+                letGo(key);
               }
+              keepBudget.left = Math.min(keptLive.msASecond, keepBudget.left + keptLive.msASecond);
               const nearest = [...liveCopies]
                 .filter(([key]) => !unreached.has(key))
                 .toSorted(([, a], [, b]) => b.asked - a.asked);
               const order = [...[...unreached].filter((key) => liveCopies.has(key)), ...nearest.map(([key]) => key)];
-              const began = nanos();
               unreached = new Set();
               for (const [n, key] of order.entries()) {
-                if (Number(nanos() - began) / 1e6 >= keptLive.msASecond) {
+                if (keepBudget.left <= 0) {
                   unreached = new Set(order.slice(n));
                   break;
                 }
@@ -545,6 +584,7 @@ export class Play extends Context.Service<
                 if (live?.copy === undefined || lanes.has(key)) continue;
                 yield* Effect.exit(Effect.flatten(line("keep", live.player, live.played, keeping)));
               }
+              keepBudget.overloaded = unreached.size > 0;
             }
           }),
           scope,
