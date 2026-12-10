@@ -106,7 +106,7 @@ export const talking = Effect.gen(function* () {
   const queue = yield* Queue.bounded<Waiting>(QUEUED);
   const speakers = new Map<PlayerId, Speaker>();
   const rooms = new Map<string, Paced>();
-  const history = new Map<string, Line[]>();
+  const history = new Map<string, readonly Line[]>();
   const barred = { from: tuning.talk().barred, set: barredSet(tuning.talk().barred) };
   const swept = { at: Number.NEGATIVE_INFINITY };
 
