@@ -42,22 +42,22 @@ export function playShow(a: Actor, show: NonNullable<Show>): void {
 
 export const showsPlaying = (): number => playing.length;
 
-const LEAVES = [GREEN[2], GREEN[3], LEAF, GOLD[0]] as const;
+const LEAVES = [GREEN[4], LEAF, GOLD[1], GOLD[0]] as const;
 
 function shower(a: Actor, p: Playing, dt: number): void {
   p.shed += dt;
   if (!near(a)) return;
-  for (; p.shed >= 0.05; p.shed -= 0.05)
+  for (; p.shed >= 0.025; p.shed -= 0.025)
     bit({
-      x: a.x + (Math.random() - 0.5) * 36,
-      y: a.y - 34 - Math.random() * 10,
+      x: a.x + (Math.random() - 0.5) * 48,
+      y: a.y - 40 - Math.random() * 12,
       vx: (Math.random() - 0.5) * 8,
-      vy: 6 + Math.random() * 6,
-      pull: 14,
-      drag: 0.8,
-      ttl: 1.6 + Math.random() * 0.6,
+      vy: 10 + Math.random() * 8,
+      pull: 16,
+      drag: 0.6,
+      ttl: 1.8 + Math.random() * 0.5,
       col: LEAVES[Math.floor(Math.random() * LEAVES.length)] ?? LEAF,
-      size: Math.random() < 0.3 ? 2 : 1,
+      size: 2,
       flutter: 2 + Math.random() * 3,
     });
 }
@@ -77,8 +77,9 @@ function drawHeld(ctx: Ctx, p: Playing, z: number, cx: number, cy: number): void
   const img = m.held === "cone" ? art.cone : flying && Math.floor(p.t / 0.08) % 2 === 1 ? art.edge : art.face;
   const at = p.a.seat ?? p.a;
   const shake = m.shake > 0 ? Math.round(Math.sin(p.t * 70)) : 0;
-  const x = at.x + p.a.aside.x + 6 + shake;
-  const y = at.y + p.a.aside.y - headOf(p.a) - img.height + 4 - Math.round(m.lift * 16);
+  // Held up beside the head, clear of the name plate above it.
+  const x = at.x + p.a.aside.x + 8 + shake;
+  const y = at.y + p.a.aside.y - headOf(p.a) + 3 - Math.round(img.height / 2) - Math.round(m.lift * 16);
   const left = showFor(p.show) - p.t;
   ctx.globalAlpha = p.a.alpha * clamp(left / 0.4, 0, 1);
   ctx.drawImage(
@@ -96,7 +97,7 @@ const FIREFLY = [GOLD[2], LEAF, GOLD[1]] as const;
 
 function trail(a: Actor, look: string): void {
   const was = walkedAt.get(a);
-  if (was !== undefined && a.walked - was < 5 && a.walked >= was) return;
+  if (was !== undefined && a.walked - was < 4 && a.walked >= was) return;
   walkedAt.set(a, a.walked);
   if (was === undefined) return;
   const x = a.x + (Math.random() - 0.5) * 6;
@@ -123,6 +124,7 @@ function trail(a: Actor, look: string): void {
       drag: 1.5,
       ttl: 0.8 + Math.random() * 0.3,
       col: LEAVES[Math.floor(Math.random() * LEAVES.length)] ?? LEAF,
+      size: 2,
       flutter: 2,
     });
   else bit({ x, y, vy: -4, drag: 2, ttl: 0.6, col: CREAM });

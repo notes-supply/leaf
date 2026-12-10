@@ -659,8 +659,12 @@ function drawPeople(ctx: Ctx, px: number, taken: readonly Box[], people: readonl
       w: size.w,
       h: size.h + 3 * px,
     };
-    for (let tries = 0; tries < 4 && placedScratch.some((b) => touching(box, b, pad)); tries++)
+    // One step up at most: a bubble pushed further reads as somebody else's, so past that it stays by its speaker, over the other.
+    const own = box.y;
+    if (placedScratch.some((b) => touching(box, b, pad))) {
       box.y -= size.h + 5 * px;
+      if (placedScratch.some((b) => touching(box, b, pad))) box.y = own;
+    }
     box.y = Math.max(pad, box.y);
     placedScratch.push(box);
     ctx.globalAlpha = clamp(a.sayFor / 0.25, 0, 1) * (a.sayDim ? 0.55 : 1);

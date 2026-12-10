@@ -194,7 +194,7 @@ export function curios(body: HTMLElement, life: Scope): () => void {
   );
   const s: Stall = { life, list, line, face, said: new Map(), busy: false };
   life.hold(onShelf(() => draw(s)));
-  void loadShelf();
+  void reloadShelf();
   draw(s);
   return when(
     () => `${balance().leaf}/${leafOpen()}`,
@@ -254,6 +254,8 @@ function useButton(bag: Bag, w: Ware): HTMLElement {
 }
 
 function drawBag(bag: Bag): void {
+  // The question field is moved, not made again, so what is typed in it stays, and so does the caret.
+  const typing = document.activeElement === bag.field;
   const held = bagOf(shelfNow());
   if (held.length === 0) {
     bag.list.replaceChildren(el("div", "k-dim", { text: "Nothing in here yet. Cinfy sells gadgets in the Market." }));
@@ -281,6 +283,7 @@ function drawBag(bag: Bag): void {
       );
     }),
   );
+  if (typing && bag.open !== null) bag.field.focus({ preventScroll: true });
 }
 
 /** The Bag's panel: each gadget held, its uses left, and its button; a question field for one that asks. */
@@ -307,21 +310,16 @@ export function bagPanel(body: HTMLElement, life: Scope): () => void {
     }
   });
   body.append(el("div", "k-d", { text: "Everyone nearby sees what you use." }), list);
-  life.hold(
-    onShelf(() => {
-      if (bag.open === null) drawBag(bag);
-    }),
-  );
-  void loadShelf();
+  life.hold(onShelf(() => drawBag(bag)));
+  void reloadShelf();
   drawBag(bag);
-  // Redrawn as a wait counts down; not while a question is typed, which would take the field away.
+  // Redrawn as a wait counts down.
   return when(
     () =>
-      bag.open === null
-        ? bagOf(shelfNow())
-            .map((b) => `${b.ware.id}:${waitLeft(waitUntil(b.ware.id), leafNow())}:${asking(b.ware.id)}`)
-            .join()
-        : "typing",
+      `${bag.open}/` +
+      bagOf(shelfNow())
+        .map((b) => `${b.ware.id}:${waitLeft(waitUntil(b.ware.id), leafNow())}:${asking(b.ware.id)}`)
+        .join(),
     () => drawBag(bag),
   );
 }

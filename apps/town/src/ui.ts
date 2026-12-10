@@ -691,10 +691,10 @@ export function townDock(): void {
             id: "bag",
             name: "Bag",
             about: "Gadgets you hold. Everyone nearby sees you use them.",
-            art: bagIcon(),
+            art: pic(bagIcon(), 1),
             press: (): void => {
               if (G.panel === "bag") closePanel();
-              else openHudPanel({ id: "bag", title: "Bag", art: shown(bagIcon(), 1), build: bagPanel });
+              else openHudPanel({ id: "bag", title: "Bag", art: pic(bagIcon(), 1), build: bagPanel });
             },
           },
         ]
