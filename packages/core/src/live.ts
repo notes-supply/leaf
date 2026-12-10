@@ -5,10 +5,13 @@ import { HELD, type Held, type Line } from "./talk.ts";
 
 export const LIVE_PATH = "/v1/game/live";
 // Version 2 was told all of who is about at every change; version 3 is told what changed (`aboutChanged`);
-// version 4 talks (`say`, `said`, `held`, `welcome.lines`).
-export const LIVE_VERSION = 4;
+// version 4 talks (`say`, `said`, `held`, `welcome.lines`); version 5 has items (`use`, `used`, `wore`, `data`,
+// `LiveMember.wears`).
+export const LIVE_VERSION = 5;
 /** The first version that talks: Leaf tells talk only to pages of it or later. */
 export const TALK_FROM = 4;
+/** The first version with items: Leaf tells what is worn and used, and when data changes, only to pages of it or later. */
+export const ITEMS_FROM = 5;
 // The oldest version Leaf still speaks, for pages loaded before it spoke the newest: a page of version 2 cannot be told to load again, and is served as it was until it does.
 export const LIVE_OLDEST = 2;
 
@@ -167,7 +170,9 @@ export type ToServer =
   | { t: "about" }
   | { t: "watch"; room: string | null }
   // `c` is the page's own number for the line, which `said` or `held` gives back to the sender.
-  | { t: "say"; c: number; text: string };
+  | { t: "say"; c: number; text: string }
+  // A use of an item held, with a question when the item asks; `used` or `held` gives `c` back to the sender.
+  | { t: "use"; c: number; item: string; text?: string };
 
 export interface LiveMember {
   id: number;
@@ -175,6 +180,8 @@ export interface LiveMember {
   name: string;
   rank: string | null;
   guest: boolean;
+  // The items they wear, one a slot, to a page of `ITEMS_FROM` or later; left out when none.
+  wears?: string[];
 }
 
 export const CLOSE = {
@@ -213,6 +220,13 @@ export type ToClient =
   | { t: "said"; line: Line; c?: number }
   // The sender's line, shown to nobody else; `until` when they are muted until then.
   | { t: "held"; c: number; why: Held; until?: number }
+  // An item used in the room, to everyone in it: the question asked when it was shown, and what it drew as text;
+  // `c` only on the user's own copy.
+  | { t: "used"; id: number; item: string; text?: string; drew?: string; at: number; c?: number }
+  // What a member of the room wears now.
+  | { t: "wore"; id: number; wears: string[] }
+  // Staff changed runtime data (`items`, `talk`): pages read it again.
+  | { t: "data"; name: string; rev: number }
   | Nudge;
 
 export type Nudge = { t: "sitting"; id: string; rev: number } | { t: "sittings" };
@@ -283,10 +297,14 @@ const record = (v: unknown): v is Record<string, unknown> => typeof v === "objec
 const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const str = (v: unknown): v is string => typeof v === "string";
 
+const strs = (v: unknown): v is string[] => Array.isArray(v) && v.every(str);
+
 function readMember(v: unknown): LiveMember | null {
   if (!record(v) || !num(v.id) || !str(v.player) || !str(v.name) || typeof v.guest !== "boolean") return null;
   if (v.rank !== null && !str(v.rank)) return null;
-  return { id: v.id, player: v.player, name: v.name, rank: v.rank, guest: v.guest };
+  if (v.wears !== undefined && !strs(v.wears)) return null;
+  const member = { id: v.id, player: v.player, name: v.name, rank: v.rank, guest: v.guest };
+  return v.wears === undefined ? member : { ...member, wears: v.wears };
 }
 
 const ERRORS = ["unknown_room", "not_in_room", "bad_act"] as const;
@@ -323,6 +341,21 @@ function readHeld(v: Record<string, unknown>): ToClient | null {
   const why = HELD.find((h) => h === v.why);
   if (!num(v.c) || why === undefined) return null;
   return num(v.until) ? { t: "held", c: v.c, why, until: v.until } : { t: "held", c: v.c, why };
+}
+
+function readUsed(v: Record<string, unknown>): ToClient | null {
+  if (!num(v.id) || !str(v.item) || !num(v.at)) return null;
+  if ((v.text !== undefined && !str(v.text)) || (v.drew !== undefined && !str(v.drew))) return null;
+  if (v.c !== undefined && !num(v.c)) return null;
+  return {
+    t: "used",
+    id: v.id,
+    item: v.item,
+    ...(str(v.text) ? { text: v.text } : {}),
+    ...(str(v.drew) ? { drew: v.drew } : {}),
+    at: v.at,
+    ...(num(v.c) ? { c: v.c } : {}),
+  };
 }
 
 function readAbout(v: Record<string, unknown>): ToClient {
@@ -377,6 +410,12 @@ export function readToClient(text: string): ToClient | null {
       return readSaid(v);
     case "held":
       return readHeld(v);
+    case "used":
+      return readUsed(v);
+    case "wore":
+      return num(v.id) && strs(v.wears) ? { t: "wore", id: v.id, wears: v.wears } : null;
+    case "data":
+      return str(v.name) && num(v.rev) ? { t: "data", name: v.name, rev: v.rev } : null;
     default:
       return readNudge(v);
   }

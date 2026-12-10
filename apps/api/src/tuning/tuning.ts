@@ -1,7 +1,8 @@
-import { type PlayerId, TALK_DEFAULT, type TalkData } from "@sequoia-leaf/core";
+import { ITEMS_DEFAULT, type ItemsData, type PlayerId, TALK_DEFAULT, type TalkData } from "@sequoia-leaf/core";
 import { Cause, Clock, Context, Effect, Exit, Layer, Option, Schema, SchemaIssue } from "effect";
-import { SqlClient, SqlSchema } from "effect/sql";
+import { SqlClient, SqlError, SqlSchema } from "effect/sql";
 
+import { ItemsSchema, keepsHeld } from "../items/data.ts";
 import { TalkSchema } from "../talk/data.ts";
 
 /** A name's data as staff read it: its default, and the row that replaces it, if any. */
@@ -40,17 +41,32 @@ function firstIssue(cause: Cause.Cause<Schema.SchemaError>): { readonly field: s
 interface Name {
   readonly name: string;
   readonly shown: () => Tuned;
-  readonly check: (body: unknown) => Exit.Exit<string, NotTuned>;
+  /** The JSON a body is kept as, once it reads as the name's data and its guard lets it in. */
+  readonly check: (body: unknown) => Effect.Effect<string, NotTuned>;
+  /** Null, the default, once the guard lets it back in. */
+  readonly reset: () => Effect.Effect<null, NotTuned>;
   /** Holds a row as the name's value: false when it no longer reads as one, and the default stands. */
   readonly kept: (row: Row) => boolean;
+  /** The writes made to it: 0 for none. */
+  readonly rev: () => number;
 }
 
+/** What may not change about a name's data whatever its Schema says, given what it is now: run in the write's transaction. */
+type Guard<A> = (next: A, was: A) => Effect.Effect<void, { readonly field: string; readonly message: string }>;
+
 /** One name: its Schema, its default, and what it is now, read from memory. */
-function named<A>(name: string, schema: Schema.Codec<A>, byDefault: A): { readonly name: Name; readonly now: () => A } {
+function named<A, E>(
+  name: string,
+  schema: Schema.Codec<A, E>,
+  byDefault: A,
+  guard?: Guard<A>,
+): { readonly name: Name; readonly now: () => A } {
   const decode = Schema.decodeUnknownExit(schema);
   const decodeJson = Schema.decodeUnknownExit(Schema.fromJsonString(schema));
   const encode = Schema.encodeSync(schema);
   const state: { now: A; row: Row | null } = { now: byDefault, row: null };
+  const guarded = (next: A): Effect.Effect<void, NotTuned> =>
+    guard === undefined ? Effect.void : Effect.mapError(guard(next, state.now), (no) => ({ why: "invalid", ...no }));
   return {
     now: () => state.now,
     name: {
@@ -66,9 +82,11 @@ function named<A>(name: string, schema: Schema.Codec<A>, byDefault: A): { readon
       check: (body) => {
         const read = decode(body, { onExcessProperty: "error" });
         return Exit.isSuccess(read)
-          ? Exit.succeed(JSON.stringify(encode(read.value)))
-          : Exit.fail({ why: "invalid", ...firstIssue(read.cause) });
+          ? Effect.as(guarded(read.value), JSON.stringify(encode(read.value)))
+          : Effect.fail({ why: "invalid", ...firstIssue(read.cause) });
       },
+      reset: () => Effect.as(guarded(byDefault), null),
+      rev: () => state.row?.rev ?? 0,
       kept: (row) => {
         const read = row.value === null ? null : decodeJson(row.value);
         state.row = row;
@@ -89,6 +107,9 @@ export class Tuning extends Context.Service<
   Tuning,
   {
     readonly talk: () => TalkData;
+    readonly items: () => ItemsData;
+    /** The writes made to a name's data: 0 for none, or no such name. */
+    readonly rev: (name: string) => number;
     readonly all: () => readonly Tuned[];
     readonly put: (name: string, body: unknown, by: PlayerId) => Effect.Effect<Tuned, NotTuned>;
     readonly reset: (name: string, by: PlayerId) => Effect.Effect<Tuned, NotTuned>;
@@ -99,7 +120,8 @@ export class Tuning extends Context.Service<
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const talk = named("talk", TalkSchema, TALK_DEFAULT);
-      const names: readonly Name[] = [talk.name];
+      const items = named("items", ItemsSchema, ITEMS_DEFAULT, keepsHeld(sql));
+      const names: readonly Name[] = [talk.name, items.name];
       const rows = SqlSchema.findAll({
         Request: Schema.Void,
         Result: Row,
@@ -125,21 +147,30 @@ export class Tuning extends Context.Service<
         if (name === undefined || !name.kept(row))
           yield* Effect.logWarning("tuning_unread").pipe(Effect.annotateLogs({ name: row.name, rev: row.rev }));
       }
-      const write = (name: string, value: (n: Name) => Exit.Exit<string | null, NotTuned>, by: PlayerId) =>
+      // The check, the write and the value in memory are one step: a write that reads the database (a guard) sees
+      // nothing land between, and whatever writes next in a transaction of its own reads the new value.
+      const write = (name: string, value: (n: Name) => Effect.Effect<string | null, NotTuned>, by: PlayerId) =>
         Effect.gen(function* () {
           const n = names.find((each) => each.name === name);
           if (n === undefined) return yield* Effect.fail<NotTuned>({ why: "no_such_name" });
-          const json = yield* value(n);
-          const row = yield* Effect.orDie(written({ name, value: json, at: yield* Clock.currentTimeMillis, by }));
-          n.kept(row);
+          const at = yield* Clock.currentTimeMillis;
+          const row = yield* sql.withTransaction(
+            Effect.gen(function* () {
+              const kept = yield* Effect.orDie(written({ name, value: yield* value(n), at, by }));
+              n.kept(kept);
+              return kept;
+            }),
+          );
           yield* Effect.logInfo("tuning_written").pipe(Effect.annotateLogs({ name, rev: row.rev, by }));
           return n.shown();
-        });
+        }).pipe(Effect.catchIf(SqlError.isSqlError, Effect.die));
       return Tuning.of({
         talk: talk.now,
+        items: items.now,
+        rev: (name) => names.find((n) => n.name === name)?.rev() ?? 0,
         all: () => names.map((n) => n.shown()),
         put: (name, body, by) => write(name, (n) => n.check(body), by),
-        reset: (name, by) => write(name, () => Exit.succeed(null), by),
+        reset: (name, by) => write(name, (n) => n.reset(), by),
       });
     }),
   );

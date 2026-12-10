@@ -9,6 +9,7 @@ import {
   GrantBodyErrors,
   type Identity,
   isGuest,
+  ItemBodyErrors,
   MuteBodyErrors,
   PageErrorBodyErrors,
   PlayBodyErrors,
@@ -456,4 +457,15 @@ export const MuteBodyErrorsLive = Layer.succeed(MuteBodyErrors)(
 /** A report whose body is not `{ "n" }` gets `invalid_line`. */
 export const TalkReportBodyErrorsLive = Layer.succeed(TalkReportBodyErrors)(
   payloadError(new Invalid({ code: "invalid_line", message: 'Send the line\'s number as { "n": <number> }' })),
+);
+
+/** A purchase, wear or grant whose body does not decode gets `invalid_item`. */
+export const ItemBodyErrorsLive = Layer.succeed(ItemBodyErrors)(
+  payloadError(
+    new Invalid({
+      code: "invalid_item",
+      message:
+        'Send { "item", "n" } to buy, { "slot": "plate" | "bubble" | "trail", "item": <id or null> } to wear, { "player", "item" } to grant',
+    }),
+  ),
 );

@@ -3,6 +3,7 @@ import { HttpApiBuilder } from "effect/http-api";
 
 import { CurrentIdentity, LeafApi } from "../../api/api.ts";
 import { Invalid, Missing } from "../../api/errors.ts";
+import { Live } from "../../live/live.ts";
 import { type NotTuned, type Tuned, Tuning } from "../../tuning/tuning.ts";
 import { staffOnly } from "./admin.ts";
 import { iso } from "./shared.ts";
@@ -32,19 +33,19 @@ const staff = Effect.gen(function* () {
 export const GameTuningHandlers = HttpApiBuilder.group(LeafApi, "gameTuning", (handlers) =>
   Effect.gen(function* () {
     const tuning = yield* Tuning;
+    const live = yield* Live;
+    // Every page in a room is told the data changed, and reads it again.
+    const told = (t: Tuned) => Effect.as(live.data(t.name, t.rev), shown(t));
     return handlers
       .handle("tunings", () => Effect.as(staff, { tuning: tuning.all().map(shown) }))
       .handle("tune", ({ params, payload }) =>
         Effect.flatMap(staff, (by) =>
-          tuning.put(params.name, payload, by).pipe(Effect.map(shown), Effect.mapError(refused)),
+          tuning.put(params.name, payload, by).pipe(Effect.mapError(refused), Effect.flatMap(told)),
         ),
       )
       .handle("untune", ({ params }) =>
         Effect.flatMap(staff, (by) =>
-          tuning.reset(params.name, by).pipe(
-            Effect.map(shown),
-            Effect.mapError(() => noSuchName),
-          ),
+          tuning.reset(params.name, by).pipe(Effect.mapError(refused), Effect.flatMap(told)),
         ),
       );
   }),

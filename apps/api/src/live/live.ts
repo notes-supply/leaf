@@ -4,6 +4,7 @@ import {
   decodeMove,
   type Device,
   isAct,
+  ITEMS_FROM,
   listensIn,
   LIVE_VERSION,
   type PlayerId,
@@ -31,9 +32,11 @@ import { type Spot, type Visitor, Visits } from "../activity/visits.ts";
 import { type Identity, isGuest } from "../api/api.ts";
 import { PLACES } from "../api/schemas.ts";
 import { AppConfig, LIVE_MOST_PLAYERS } from "../config.ts";
+import { Items } from "../items/store.ts";
 import { Tallies } from "../tally/store.ts";
 import { AboutTold, CHANGES_FROM } from "./about.ts";
 import { type Census, LiveCounts, type LiveLine, reportLive } from "./counts.ts";
+import { using } from "./items.ts";
 import {
   type Grace,
   graceRunsOut,
@@ -49,7 +52,7 @@ import { listenerOf, type Takes } from "./listen.ts";
 import { Pipe } from "./pipe.ts";
 import { NOWHERE, Player } from "./player.ts";
 import { LivePlayers } from "./players.ts";
-import { Rooms } from "./room.ts";
+import { Rooms, wearing } from "./room.ts";
 import { talking } from "./talk.ts";
 import { readText } from "./texts.ts";
 import { ticking } from "./tick.ts";
@@ -207,6 +210,10 @@ export class Live extends Context.Service<
     readonly refused: (code: string) => Effect.Effect<void>;
     readonly line: Effect.Effect<LiveLine>;
     readonly farewell: Effect.Effect<void>;
+    /** Tells every page in a room that has items that staff changed the runtime data of `name`: it reads it again. */
+    readonly data: (name: string, rev: number) => Effect.Effect<void>;
+    /** Shows the room a player is in what they wear now. */
+    readonly wore: (player: PlayerId, wears: readonly string[]) => Effect.Effect<void>;
   }
 >()("leaf/Live") {
   static readonly layer = Layer.effect(
@@ -222,6 +229,8 @@ export class Live extends Context.Service<
       const players = livePlayers.held;
       const counts = new LiveCounts();
       const talks = yield* talking;
+      const uses = yield* using(talks);
+      const items = yield* Items;
       let stop: Stop = "running";
 
       const whereabouts = yield* Queue.unbounded<Whereabouts>();
@@ -301,6 +310,7 @@ export class Live extends Context.Service<
           name: identity.username,
           rank: identity.guildRank,
           guest: isGuest(identity),
+          ...wearing(items.wornOf(identity.playerId)),
         };
         const was = p.place;
         const shown = was.at === "room" ? was.occupant.member : undefined;
@@ -355,6 +365,8 @@ export class Live extends Context.Service<
             return void p.send(say({ t: "error", code: "not_in_room" }));
           case "say":
             return talks.say(p, m.c, m.text, now, () => strike(p, now));
+          case "use":
+            return uses.use(p, m.c, m.item, m.text, now, () => strike(p, now));
         }
       };
 
@@ -529,12 +541,26 @@ export class Live extends Context.Service<
         yield* closeAll([...players.values()]);
       });
 
+      const data = (name: string, rev: number) =>
+        Effect.sync(() => {
+          const frame = say({ t: "data", name, rev });
+          for (const p of players.values()) if (p.place.at === "room" && p.speaks >= ITEMS_FROM) p.send(frame);
+        });
+
+      const wore = (player: PlayerId, wears: readonly string[]) =>
+        Effect.sync(() => {
+          const place = players.get(player)?.place;
+          if (place?.at === "room") place.room.wore(place.occupant.member.id, wears);
+        });
+
       return Live.of({
         open,
         census: Effect.sync(censusNow),
         refused: (code) => counts.refused(code),
         line,
         farewell,
+        data,
+        wore,
       });
     }),
   );

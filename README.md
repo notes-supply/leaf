@@ -92,7 +92,8 @@ README of its own.
   restart. `GET /v1/game/admin/tuning` lists each name's default and the value that replaces it;
   `PUT /v1/game/admin/tuning/{name}` replaces it whole, checked by the name's Schema (a bad body is
   `400 invalid_tuning`, naming the field); `DELETE` goes back to the default. Staff only; each write
-  is logged with who made it. The one name so far is `talk`.
+  is logged with who made it. The names are `talk` and `items`. Every page in a live room (version 5)
+  is told `{ "t": "data", "name", "rev" }` when one changes, and reads it again.
 - Talk in the live rooms (rules in `packages/core/src/talk.ts`, gates and queue in
   `apps/api/src/live/talk.ts`, the moderator and what is kept in `apps/api/src/talk/`). A line passes
   shape, pace, links and barred words, then the moderator Worker; nobody else sees a line the Worker
@@ -104,7 +105,23 @@ README of its own.
   read them at `GET /v1/game/admin/talk?player=` and mute at `PUT|DELETE
 /v1/game/admin/mutes/{player}` (`{ "minutes", "why" }`); players report a line at
   `POST /v1/game/talk/reports` (`{ "n" }`). Watch `leaf_talk_lines_total{outcome}`,
-  `leaf_talk_judged_total{how}` and `leaf_talk_tokens_total`.
+  `leaf_talk_judged_total{how}` and `leaf_talk_tokens_total`. Pages read `GET /v1/game/talk`
+  (`open`, `who`, `most`) to know whether to show the talk box: `open` is false while no moderator is set.
+- Items players buy with Leaf (rules in `packages/core/src/items.ts`, the use in
+  `apps/api/src/live/items.ts`, holdings in `apps/api/src/items/`). An item is a row of the `items`
+  data of a kind; a kind (`KINDS`) is worn in a slot (`plate`, `bubble`, `trail`) or used in a room
+  (`draw`, `burst`). Staff add or reprice one with a `PUT` of the `items` data: an item somebody holds
+  cannot leave it or change its kind, only go `"sold": null`. `GET /v1/game/items` lists those on sale
+  and held, `on_sale`, `held` (`count` is the charges left, 1 for an item kept for good; `bought` the
+  purchases made) and `worn`, with an `ETag`. `POST /v1/game/items/buy` (`{ "item", "n" }`, `n` being
+  `bought + 1`) is one transaction: a ledger spend to `shop` keyed `item:<player>:<item>:<n>` and the
+  holding; the same `n` again answers that purchase and changes nothing. `PUT /v1/game/items/worn`
+  (`{ "slot", "item" | null }`) wears or takes off; staff give one at `POST
+/v1/game/admin/items/grants` (`{ "player", "item" }`). In a room a page sends
+  `{ "t": "use", "c", "item", "text"? }`: the item held, its `wait` since the last use, the room's pace
+  (`items.room`), and a question through talk's gates and moderator. A question that cannot be judged
+  (talk closed, members only, the Worker resting) is left out and the item answers anyway. The room is
+  told `used` with what Leaf's dice drew; a charge is spent only then.
 
 ## License
 

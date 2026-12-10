@@ -277,9 +277,12 @@ function roomSaid(l: Link, m: Exclude<ToClient, Nudge>, ears: LiveEars): void {
     case "error":
     case "welcome":
     case "pong":
-    // Talk (live version 4): no page shows it yet.
+    // Talk (live version 4) and items (5): no page shows them yet.
     case "said":
     case "held":
+    case "used":
+    case "wore":
+    case "data":
       return;
   }
 }

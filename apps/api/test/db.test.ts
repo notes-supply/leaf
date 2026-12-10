@@ -43,9 +43,14 @@ function onFile<A, E>(path: string, program: Effect.Effect<A, E, SqlClient.SqlCl
   return Effect.runPromise(program.pipe(Effect.provide(database)));
 }
 
-/** Undoes migrations 61 and 60: no talk kept, and no runtime data. */
+/** Undoes migration 62: no items held. */
+const beforeItems = (sql: SqlClient.SqlClient) =>
+  Effect.all([sql`DROP TABLE item_holdings`, sql`DROP TABLE item_worn`]);
+
+/** Undoes migrations 62 to 60: no items, no talk kept, and no runtime data. */
 const beforeTalk = (sql: SqlClient.SqlClient) =>
   Effect.all([
+    beforeItems(sql),
     sql`DROP TABLE talk_lines`,
     sql`DROP TABLE talk_mutes`,
     sql`DROP TABLE talk_reports`,
@@ -53,7 +58,7 @@ const beforeTalk = (sql: SqlClient.SqlClient) =>
     sql`DROP TABLE tuning`,
   ]);
 
-/** Undoes migrations 61 to 59: no world home sites held. */
+/** Undoes migrations 62 to 59: no world home sites held. */
 const beforeWorldHomes = (sql: SqlClient.SqlClient) => Effect.andThen(beforeTalk(sql), sql`DROP TABLE world_homes`);
 
 /** Undoes migrations 59 and 58: no state's placing on a land kept. */
@@ -325,6 +330,7 @@ describe("the database", () => {
       { migration_id: 59, name: "world_homes" },
       { migration_id: 60, name: "tuning" },
       { migration_id: 61, name: "talk" },
+      { migration_id: 62, name: "items" },
     ]);
     expect(await query(path, (sql) => sql`SELECT name, started_at, cursor FROM sync_state ORDER BY name`)).toEqual([
       { name: "achievements", started_at: null, cursor: null },
@@ -394,6 +400,8 @@ describe("the database", () => {
           "talk_mutes",
           "talk_reports",
           "talk_days",
+          "item_holdings",
+          "item_worn",
         ]) {
           yield* sql`DROP TABLE ${sql(table)}`;
         }
@@ -408,7 +416,7 @@ describe("the database", () => {
 
     expect(account.balance).toBe(110);
     expect(await query(path, (sql) => sql`SELECT max(migration_id) AS latest FROM effect_sql_migrations`)).toEqual([
-      { latest: 61 },
+      { latest: 62 },
     ]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM announcements`)).toEqual([{ n: 0 }]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM saves`)).toEqual([{ n: 0 }]);

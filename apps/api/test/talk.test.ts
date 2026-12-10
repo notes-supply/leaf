@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { type Held, LIVE_VERSION, playerId, TALK_DEFAULT, type TalkData, type ToClient } from "@sequoia-leaf/core";
+import { type Held, playerId, TALK_DEFAULT, TALK_FROM, type TalkData, type ToClient } from "@sequoia-leaf/core";
 import { type Duration, Redacted, Schema } from "effect";
 
 import { JUDGES, QUEUED } from "../src/live/talk.ts";
@@ -195,7 +195,7 @@ describe("talking in a room", () => {
   it("never tells talk to a page that does not speak it, nor takes a line from one", async () => {
     await start();
     await tune();
-    const old = await inTown("bob", LIVE_VERSION - 1);
+    const old = await inTown("bob", TALK_FROM - 1);
     const a = await inTown("alice");
     expect(await heldFor(a, "hello")).toBe("said");
     expect(await linesHeard(old)).toEqual([]);
@@ -538,8 +538,16 @@ describe("changing the talk data", () => {
     expect(await back.json()).toMatchObject({ name: "talk", value: null, rev: 3, by: dave });
     expect(await heldFor(a, "hello world")).toBe("closed");
     const all = await request("dave", "GET", "/v1/game/admin/tuning");
-    expect(await all.json()).toEqual({
-      tuning: [{ name: "talk", default: TALK_DEFAULT, value: null, rev: 3, at: new Date(T0).toISOString(), by: dave }],
+    const { tuning } = Schema.decodeUnknownSync(Schema.Struct({ tuning: Schema.Array(Schema.Unknown) }))(
+      await all.json(),
+    );
+    expect(tuning).toContainEqual({
+      name: "talk",
+      default: TALK_DEFAULT,
+      value: null,
+      rev: 3,
+      at: new Date(T0).toISOString(),
+      by: dave,
     });
   });
 });

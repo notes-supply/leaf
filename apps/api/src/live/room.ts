@@ -3,6 +3,7 @@ import {
   encodeSnapshot,
   type Entry,
   Flag,
+  ITEMS_FROM,
   type Line,
   type LiveMember,
   type Motion,
@@ -13,6 +14,24 @@ import {
   visitOwnerOf,
 } from "@sequoia-leaf/core";
 import type { Effect } from "effect";
+
+/** What a use of an item showed: the item, the question asked when shown, and what it drew. */
+export interface Used {
+  readonly item: string;
+  readonly text?: string;
+  readonly drew?: string;
+}
+
+/** A member as a page of `version` is shown them: what they wear only to one that has items. */
+export const memberFor = (member: LiveMember, version: number): LiveMember => {
+  if (version >= ITEMS_FROM || member.wears === undefined) return member;
+  const { wears: _, ...shown } = member;
+  return shown;
+};
+
+/** What a member wears, as `LiveMember.wears` has it: left out when nothing. */
+export const wearing = (wears: readonly string[]): { wears?: string[] } =>
+  wears.length > 0 ? { wears: [...wears] } : {};
 
 export interface Tally {
   direct: number;
@@ -34,7 +53,8 @@ export interface Outbox {
 }
 
 export interface Occupant {
-  readonly member: LiveMember;
+  /** As the room shows them: made again when what they wear changes. */
+  member: LiveMember;
   readonly outbox: Outbox;
   shown: Shown;
   greeted: number;
@@ -76,6 +96,8 @@ export interface Hall {
   halt(id: number): void;
   act(id: number, kind: string, arg: string): void;
   said(id: number, line: Line, c: number): void;
+  used(id: number, used: Used, at: number, c: number): void;
+  wore(id: number, wears: readonly string[]): void;
   flush(tick: number, time: number): Told | null;
 }
 
@@ -226,14 +248,19 @@ export class Room implements Hall {
     const id = this.freeId();
     const occupant: Occupant = { member: { id, ...who }, outbox, shown: { state: "unseen" }, greeted: 0 };
     this.occupants.set(id, occupant);
-    this.others(id, text({ t: "joined", member: occupant.member }));
+    // A page from before items is told them without what they wear.
+    const joined = text({ t: "joined", member: occupant.member });
+    const before =
+      occupant.member.wears === undefined ? joined : text({ t: "joined", member: memberFor(occupant.member, 0) });
+    for (const o of this.occupants.values())
+      if (o.member.id !== id) o.outbox.send(o.outbox.speaks >= ITEMS_FROM ? joined : before);
     this.greet(occupant, time, hz, version, lines);
     return occupant;
   }
 
   greet(o: Occupant, time: number, hz: number, version: number, lines: readonly Line[] = []): void {
     o.greeted++;
-    const roster = [...this.occupants.values()].map((each) => each.member);
+    const roster = [...this.occupants.values()].map((each) => memberFor(each.member, version));
     const told = version >= TALK_FROM && lines.length > 0 ? { lines: [...lines] } : {};
     o.outbox.send(text({ t: "welcome", v: version, you: o.member.id, room: this.name, hz, time, roster, ...told }));
     const everyone = this.entries();
@@ -282,6 +309,22 @@ export class Room implements Hall {
     const theirs = text({ t: "said", line, c });
     for (const o of this.occupants.values())
       if (o.outbox.speaks >= TALK_FROM) o.outbox.send(o.member.id === id ? theirs : everyone);
+  }
+
+  used(id: number, used: Used, at: number, c: number): void {
+    const everyone = text({ t: "used", id, ...used, at });
+    const theirs = text({ t: "used", id, ...used, at, c });
+    for (const o of this.occupants.values())
+      if (o.outbox.speaks >= ITEMS_FROM) o.outbox.send(o.member.id === id ? theirs : everyone);
+  }
+
+  wore(id: number, wears: readonly string[]): void {
+    const o = this.occupants.get(id);
+    if (!o) return;
+    const { wears: _, ...member } = o.member;
+    o.member = { ...member, ...wearing(wears) };
+    const frame = text({ t: "wore", id, wears: [...wears] });
+    for (const each of this.occupants.values()) if (each.outbox.speaks >= ITEMS_FROM) each.outbox.send(frame);
   }
 
   flush(tick: number, time: number): Snapshot | null {

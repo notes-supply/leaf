@@ -9,6 +9,12 @@ const ToServerJson = Schema.fromJsonString(
     Schema.Struct({ t: Schema.Literal("about") }),
     Schema.Struct({ t: Schema.Literal("watch"), room: Schema.NullOr(Schema.String) }),
     Schema.Struct({ t: Schema.Literal("say"), c: Schema.Finite, text: Schema.String }),
+    Schema.Struct({
+      t: Schema.Literal("use"),
+      c: Schema.Finite,
+      item: Schema.String,
+      text: Schema.optionalKey(Schema.String),
+    }),
   ]),
 );
 
