@@ -116,6 +116,8 @@ describe("what the page writes for an act", () => {
     { do: "boardBack", back: 0 },
     { do: "raiseTrack", track: 3, from: 0 },
     { do: "raiseTrack", track: 2, from: 9 },
+    { do: "send", town: 1, x: 4, y: 5 },
+    { do: "cart", route: 0, price: 2_000 },
     { do: "collect" },
     { do: "undo", entry: "" },
     { do: "undo", entry: "0h5c3g4e0o0y-2" },

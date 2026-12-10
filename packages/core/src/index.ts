@@ -72,7 +72,14 @@ export {
 export { clamp, hash, type Pt, type Rect, vnoise } from "./plane.ts";
 export { below, chance, draw32, mix, pick, shuffled, type Stream, weighted } from "./rng.ts";
 export { aMinute, coinsText, duration, exact, num, PER_MINUTE, perMinute, tilesText, timeText, whole } from "./say.ts";
-export { NO_POSTCARDS, type Postcard, type Postcards, readPostcard, readPostcards } from "./postcard.ts";
+export {
+  NO_POSTCARDS,
+  type Postcard,
+  type Postcards,
+  readPostcard,
+  readPostcards,
+  type TownCarts,
+} from "./postcard.ts";
 export {
   applyActivityToQuests,
   currentQuests,
@@ -263,6 +270,7 @@ export {
   SLOT,
   type Standing,
   visitPath,
+  type WorldGiven,
 } from "./play.ts";
 export {
   ACT_EVERY_MS,

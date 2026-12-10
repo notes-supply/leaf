@@ -7,8 +7,8 @@
  *   begin (`CARTS_WAIT` after the join), how long until the first leaves; what is on the road now, and
  *   what waits at the far end. "Buy a cart" with its price, and how often one would leave with it; at
  *   the most a route of its length has (`cartsMost`), the rules' words.
- * - A loading dock not joined: "Send to…" (`offering.ts`), and that the first cart leaves `CARTS_WAIT`
- *   after the docks are joined.
+ * - A loading dock not joined: "Send to…" (`offering.ts`: the towns), and that the first cart leaves
+ *   `CARTS_WAIT` after it is sent.
  * - A cart dock not joined: "Nothing is sent here yet", and which of your other yards have a loading
  *   dock free to send here.
  * - A cart dock, joined or not: which way it hands its load (out of its front, the way its pointer
@@ -41,6 +41,8 @@ export const fromWords = (name: string): string =>
 export interface RouteView {
   readonly route: number;
   readonly far: string;
+  /** Whether it ends at a town's square (`far` the town's name), not a cart dock in another of your yards. */
+  readonly town: boolean;
   readonly length: number;
   readonly carts: number;
   /** A cart's time there and back, its stands with it, in seconds. */
@@ -95,10 +97,13 @@ const STAND = timeText((CART_STANDS * TICK_MS) / 1000);
 
 /** The route's numbers: the road, the carts and how often one leaves, what is on the road and at the far end. */
 function joinedBlocks(r: RouteView, load: boolean): Block[] {
-  const way = load ? `Sends to ${fromWords(r.far)}` : `Comes from ${fromWords(r.far)}`;
-  const far = load
-    ? `At the cart dock there, waiting to go on: ${whole(r.arrived)}.`
-    : `At the loading dock there, waiting for a cart: ${whole(r.waiting)} of ${whole(CART_HOLDS)}.`;
+  const farName = r.town ? r.far : fromWords(r.far);
+  const way = load ? `Sends to ${farName}` : `Comes from ${farName}`;
+  const far = r.town
+    ? `${r.far} takes each load at its square as it comes.`
+    : load
+      ? `At the cart dock there, waiting to go on: ${whole(r.arrived)}.`
+      : `At the loading dock there, waiting for a cart: ${whole(r.waiting)} of ${whole(CART_HOLDS)}.`;
   return [
     { body: `${way}: ${tilesText(r.length)} of road.` },
     {
@@ -144,8 +149,8 @@ export function routeBlocks(x: number, y: number, load: boolean, hands: RouteHan
   if (!load) return cartDockBlocks(d);
   if (d.joined !== null) return joinedBlocks(d.joined, load);
   return [
-    { body: "Not sending anywhere yet. Send to… lists your other yards, and joins this dock to a cart dock there." },
-    { body: `The first cart leaves ${CARTS_WAIT_WORDS} after you join the docks.` },
+    { body: "Not sending anywhere yet. Send to… lists the towns, and the road to each from your home." },
+    { body: `The first cart leaves ${CARTS_WAIT_WORDS} after you send it.` },
   ];
 }
 

@@ -1,5 +1,6 @@
-import type { PlayerId } from "@sequoia-leaf/core";
+import type { PlayerId, WorldGiven } from "@sequoia-leaf/core";
 import { landsNamed } from "@sequoia-leaf/factory";
+import { townWays } from "@sequoia-leaf/world";
 import { Context, Effect, Layer, Metric, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
@@ -19,6 +20,23 @@ export type Standing =
   | { readonly is: "not_held" }
   | { readonly is: "held"; readonly playerId: PlayerId; readonly rev: number; readonly state: string | null };
 const Held = Schema.Struct({ site: Schema.Int });
+/** A held site's yard's routes to towns, as its postcard says them (`TownCarts`). */
+const Carted = Schema.Struct({ site: Schema.Int, postcard: Schema.String });
+const CartsOf = Schema.fromJsonString(
+  Schema.Struct({
+    carts: Schema.Array(
+      Schema.Struct({ town: Schema.Int, length: Schema.Int, carts: Schema.Int, since: Schema.Number }),
+    ),
+  }),
+);
+/** A route's carts to a town from a held site, as the map draws them. */
+export interface SiteCarts {
+  readonly site: number;
+  readonly town: number;
+  readonly length: number;
+  readonly carts: number;
+  readonly since: number;
+}
 
 /**
  * Who holds which home site of the world (`world_homes`). The database holds the two rules (a site
@@ -36,6 +54,12 @@ export class WorldClaims extends Context.Service<
     readonly giveUp: (player: PlayerId) => Effect.Effect<"given_up" | "settled">;
     /** The site the player holds, if any. */
     readonly mine: (player: PlayerId) => Effect.Effect<number | null>;
+    /** The towns as a yard on the site the player holds is told them: names, and roads from its gate (`townWays`); none for a player who holds none, or while shut. */
+    readonly towns: (player: PlayerId) => Effect.Effect<WorldGiven | null>;
+    /** The road from a site's gate to each town (`townWays`); none for no such site, or while shut. */
+    readonly waysFrom: (site: number) => readonly (number | null)[] | null;
+    /** Every held site's routes to towns, as its yard's postcard last said them: a read, never a write. */
+    readonly carts: Effect.Effect<readonly SiteCarts[]>;
     /**
      * Takes `site` for a player who holds none or moves theirs to it, for a placing's transaction (`homes`, `take.ts`): `taken` where another
      * holds it, `gone` for a player taken into another since (`merges`).
@@ -56,6 +80,38 @@ export class WorldClaims extends Context.Service<
         Effect.orDie,
       );
       yield* recount;
+      // Each site's roads to the towns of the world as grown so far, worked out the first time a yard on it is opened:
+      // one search of the graph, kept until the world grows again.
+      const waysOf = new Map<string, readonly (number | null)[]>();
+      const waysFrom = (site: number): readonly (number | null)[] | null => {
+        const country = regions.now();
+        const sited = regions.site(site);
+        if (country === null || sited === undefined) return null;
+        const key = `${country.regions.length}:${site}`;
+        const kept = waysOf.get(key);
+        if (kept !== undefined) return kept;
+        const made = townWays(country.world, sited.site.node).map((n) => (n === null ? null : Math.round(n)));
+        waysOf.set(key, made);
+        return made;
+      };
+      const carted = SqlSchema.findAll({
+        Request: Schema.Void,
+        Result: Carted,
+        execute: () => sql`
+          SELECT h.site, p.postcard FROM world_homes h
+          JOIN play_postcards p ON p.player_id = h.player_id AND p.game = 'works'
+          WHERE p.postcard LIKE '%"carts":%' ORDER BY h.site
+        `,
+      })(undefined).pipe(Effect.orDie);
+      const decodeCarts = Schema.decodeUnknownOption(CartsOf);
+      const carts = Effect.map(carted, (rows) =>
+        rows.flatMap((row) =>
+          Option.match(decodeCarts(row.postcard), {
+            onNone: () => [],
+            onSome: (card) => card.carts.map((c): SiteCarts => ({ site: row.site, ...c })),
+          }),
+        ),
+      );
       const all = SqlSchema.findAll({
         Request: Schema.Void,
         Result: Claim,
@@ -111,6 +167,22 @@ export class WorldClaims extends Context.Service<
         mine: (player) =>
           heldBy(player).pipe(Effect.map(Option.match({ onNone: () => null, onSome: (h) => h.site })), Effect.orDie),
         hold: write,
+        waysFrom,
+        carts,
+        towns: (player) =>
+          heldBy(player).pipe(
+            Effect.map(
+              Option.match({
+                onNone: () => null,
+                onSome: (h): WorldGiven | null => {
+                  const ways = waysFrom(h.site);
+                  const names = regions.now()?.world.towns.map((t) => t.name) ?? [];
+                  return ways === null ? null : { names, ways };
+                },
+              }),
+            ),
+            Effect.orDie,
+          ),
         yard: (site) =>
           regions.site(site) !== undefined
             ? keptOn(site).pipe(

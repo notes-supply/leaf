@@ -79,6 +79,7 @@ import { type Raise, raiseWire, upgradeAs } from "./raised.ts";
 import { RAISE_TRACK, type TrackCarries } from "./raisetrack.ts";
 import { REASON } from "./reasons.ts";
 import { type Leg, legPiece } from "./route.ts";
+import { buyCart, sendToTown } from "./routes.ts";
 import { SORTER_COMMANDS, type SorterCarries } from "./sorters.ts";
 import {
   type Goal,
@@ -89,6 +90,7 @@ import {
   kindName,
   kindNamed,
   type Lock,
+  MILLI,
   type Plot,
   TINTS,
 } from "./tables.ts";
@@ -147,6 +149,10 @@ interface Carries extends SorterCarries, CrateCarries, PrintCarries, TrackCarrie
   handOver: { readonly order: number; readonly auto?: true };
   /** How many tiers back the board draws new orders as: 0, the yard's own tier, up to `BOARD_BACK_MOST`. */
   boardBack: { readonly back: number };
+  /** Sends the loading dock on the tile to a town by cart (`routes.ts`, `sendToTown`): the town by its place in the world's towns. */
+  send: At & { readonly town: number };
+  /** Another cart for the route of that name (`Route.id`), at the price the player was shown: refused if it is not the price now. */
+  cart: { readonly route: number; readonly price: number };
   // Nothing: it pays the till in.
   collect: object;
   /**
@@ -185,6 +191,8 @@ export interface Spec<D extends Name> {
 }
 
 const needs = (lock: Lock) => (): Lock | null => lock;
+/** The highest town a command may name, by its place in the world's towns. */
+const TOWNS_MOST = 255;
 
 /** Does `f` to the plot of the yard's land a command names by its id: refused where the land has none. */
 function onPlot(y: Yard, id: string, no: (why: string) => Turned, f: (p: Plot) => Did): Did {
@@ -480,6 +488,21 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     read: (v) => (whole(v.back, BOARD_BACK_MOST) ? { do: "boardBack", back: v.back } : null),
     write: (a) => ({ back: a.back }),
     act: (y, a, _coins, no) => doneUnless(boardBackRefusal(y, a.back), no, () => setBoardBack(y, a.back)),
+  },
+  send: {
+    refused: "cannot_send",
+    read: (v, f) => (f.spot && whole(v.town, TOWNS_MOST) ? { do: "send", town: v.town, ...f.spot } : null),
+    write: (a) => ({ town: a.town, ...spot(a) }),
+    act: (y, a, _coins, no) => doneUnless(sendToTown(y.home ?? y, y.site, at(y, a.x, a.y), a.town), no),
+  },
+  cart: {
+    refused: "cannot_buy_cart",
+    read: (v, f) => (whole(v.route, 1e9) && f.price !== null ? { do: "cart", route: v.route, price: f.price } : null),
+    write: (a) => ({ route: a.route, price: a.price }),
+    act: (y, a, coins, no) => {
+      const did = buyCart(y.home ?? y, a.route, coins - Math.floor((y.home ?? y).till / MILLI), a.price);
+      return did.ok ? done(did.coins) : no(did.why);
+    },
   },
   collect: {
     refused: null,

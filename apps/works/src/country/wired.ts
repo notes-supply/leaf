@@ -44,6 +44,7 @@ import {
   type Trap,
   type View,
 } from "./card.ts";
+import { cartsShown, drawCarts, heardAll, ownCarts } from "./carts.ts";
 import { countryUi, type Shown } from "./country.ts";
 import { drawMarks, type SiteMark } from "./marks.ts";
 import { drawRiders, heardRides, ridersShown } from "./riders.ts";
@@ -53,6 +54,8 @@ import { artReads, drawTrap } from "./trap.ts";
 const TRAP_KEY = "works.trap.v1";
 /** How often the page asks Leaf where the other members are riding, while it is in view (ms): never a frame. */
 const RIDES_EVERY = 3000;
+/** How often the page asks Leaf for everyone's carts on the roads to the towns (ms): their timetables run on without asking. */
+const CARTS_EVERY = 30_000;
 const NONE: Claims = { claims: [], mine: null, placed: false, settled: false };
 const clock = (): number => Date.now() / 1000;
 
@@ -424,7 +427,9 @@ function over(p: Painter, corner: Pt): void {
 function top(p: Painter, corner: Pt): void {
   const w = on.world;
   if (w === null) return;
-  // Other members' traps first, yours over them.
+  // Everyone's carts on the roads to the towns, under the traps; then other members' traps, yours over them.
+  const mine = on.claims.mine;
+  drawCarts(p, corner, Date.now(), mine === null ? [] : ownCarts(S.home, mine), mine);
   drawRiders(p, corner, clock(), aheadUntil(on.began));
   const t = "at" in on.trap ? seen(w, go(w, on.trap.at, on.trap.at, 0), 0) : seen(w, on.trap.ride, clock());
   const me = member();
@@ -565,6 +570,15 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
   };
   void riding();
   life.every(RIDES_EVERY, () => void riding());
+  // Everyone's carts on the roads to the towns, asked for every half minute while the page is in view.
+  const carting = async (): Promise<void> => {
+    if (document.visibilityState !== "visible") return;
+    const answer = await ask("/v1/game/world/carts");
+    if (answer.status === 200) heardAll(w, answer.body);
+  };
+  void carting();
+  life.every(CARTS_EVERY, () => void carting());
+  Reflect.set(globalThis, "worksCarts", cartsShown);
   if (firstHome.on || homeless.on) suggestFirst(w);
   draw();
 }

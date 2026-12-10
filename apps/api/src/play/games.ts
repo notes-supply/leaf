@@ -301,7 +301,7 @@ export function toRoom(of: Played, player: PlayerId, game: Opened, ctx: Ctx, wat
   };
 }
 
-export type Given = Pick<Ctx, "awards" | "postcards">;
+export type Given = Pick<Ctx, "awards" | "postcards" | "world">;
 export const NOTHING_GIVEN: Given = { awards: [], postcards: {} };
 
 export const unreadable = (game: string, player: PlayerId, rev: number, so: string) =>

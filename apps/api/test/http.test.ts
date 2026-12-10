@@ -122,6 +122,7 @@ describe("HTTP", () => {
       "/v1/game/talk/reports",
       "/v1/game/tally/{board}/{period}",
       "/v1/game/world",
+      "/v1/game/world/carts",
       "/v1/game/world/claim",
       "/v1/game/world/regions",
       "/v1/game/world/regions/{region}/world.json",

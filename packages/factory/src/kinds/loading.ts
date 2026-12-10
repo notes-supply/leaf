@@ -1,6 +1,7 @@
 /**
- * A loading dock (`routes.ts`, `docs/COUNTRY.md` 10): takes anything in from any side for the carts of
- * its route, as many things as a cart holds, in the order they come; with no route yet, nothing.
+ * A loading dock (`routes.ts`): takes anything in from any side for the carts of its route, to a town
+ * or to a cart dock in another of the player's yards, as many things as a cart holds, in the order
+ * they come; with no route yet, nothing. Tier 2's commission opens it.
  */
 import { kind } from "./kind.ts";
 import { anything, everySide } from "./line.ts";
@@ -14,7 +15,7 @@ export const loading = kind({
     cost: 500,
     draw: 0,
     gives: 0,
-    what: "Takes items in from any side for the carts of its route. Join it to a cart dock in another of your yards.",
+    what: "Takes items in from any side for the carts of its route. Send it to a town, and carts take what it holds along the road.",
   },
   rules: {
     sides: everySide,
@@ -33,7 +34,7 @@ export const loading = kind({
       return {
         line:
           r === null
-            ? "Not joined to a cart dock yet."
+            ? "Not sending anywhere yet."
             : `Holds ${ringSize(r, WAITING)} of ${CART_HOLDS} for the next cart.`,
       };
     },

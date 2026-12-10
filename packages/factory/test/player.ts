@@ -35,6 +35,9 @@ const PRINT_NAMES_GIVEN = [
   `x${"\u0301".repeat(9)}`,
 ];
 
+/** The towns a player told to name everything is told of: one no road reaches, two that roads do. */
+const TOWNS: F.Towns = { names: ["Guild Town", "Saltby", "Windhill"], ways: [null, 900, 2_400] };
+
 /**
  * A seeded player who gives a yard commands off the wire, valid and not, with ticks between: every
  * kind of command, on pieces of every kind, now and then a tick ahead or in the past.
@@ -52,6 +55,8 @@ export class Player {
     this.r = rng(seed);
     this.took = took;
     this.every = every;
+    // Told the roads to the towns, as Leaf tells a yard on a site: so that its loading docks may send.
+    if (every) (y.home ?? y).towns = TOWNS;
     this.names = every ? { items: F.ITEMS.length, nodes: F.NODES.length, research: F.RESEARCH.length } : BEFORE_6;
   }
   int(n: number): number {
@@ -119,7 +124,12 @@ export class Player {
   /** A piece of some kind the yard may build (or of `only`), on a tile where it may stand, if one is found soon; else any. */
   where(only?: F.Kind): Rec {
     const y = this.y;
-    const kind = only ?? this.pick(F.ALL_KINDS.filter((k) => (y.open.kinds[k] ?? 0) > 0)) ?? F.BELT;
+    // The loading dock as it was open before tier 2's commission opened it, with an outpost, for a player not told to
+    // name everything: so that it changes no play it was not open in.
+    const home = y.home ?? y;
+    const docks = this.every || home.outposts.length > 0;
+    const open = F.ALL_KINDS.filter((k) => (y.open.kinds[k] ?? 0) > 0 && (k !== F.LOADING || docks));
+    const kind = only ?? this.pick(open) ?? F.BELT;
     // A waterwheel stands only beside the stream: it takes many tries to find a tile for one.
     for (let tries = 0; tries < 200; tries++) {
       const { x, y: z } = this.anywhere();
@@ -304,6 +314,23 @@ export class Player {
         return { do: "handOver", order: this.pick(filled.length > 0 ? filled : orders) ?? 0 };
       }
       case 22:
+        // For a player told to name everything, now and then a loading dock sent to a town, mostly one
+        // that stands, or another cart bought for a route at its price; nothing drawn otherwise.
+        if (this.every && this.r() < 0.2) {
+          const home = y.home ?? y;
+          if (this.r() < 0.5) {
+            const docks = Array.from(y.kind.keys()).filter((i) => y.kind[i] === F.LOADING && (y.part[i] ?? 0) === 0);
+            const i = this.r() < 0.85 ? this.pick(docks) : undefined;
+            const dock = i === undefined ? at : { x: i % y.land.w, y: Math.floor(i / y.land.w) };
+            return { do: "send", town: this.int(TOWNS.names.length + 1), ...dock };
+          }
+          const r = this.pick(home.routes);
+          return {
+            do: "cart",
+            route: r?.id ?? this.int(4),
+            price: (r && F.nextCart(r)) ?? F.cartPrice(F.CARTS_FIRST) ?? 0,
+          };
+        }
         // For a player told to name everything, now and then a track of endless research raised, mostly
         // from the level it stands at; so that recorded play is as it was, nothing drawn otherwise.
         if (this.every && this.r() < 0.3) {

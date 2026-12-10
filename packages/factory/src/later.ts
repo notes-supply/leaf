@@ -8,12 +8,12 @@
  */
 import { newerThan } from "@sequoia-leaf/core";
 
-import { CRATE_SIZE, keptUnknown } from "./codec.ts";
+import { keptUnknown, TO_TOWNS } from "./codec.ts";
 import { keptBeyond } from "./keptland.ts";
 import { LAND, type Land } from "./land.ts";
 
 export function keptLater(text: string, land: Land = LAND): boolean {
-  if (newerThan(text, CRATE_SIZE)) return true;
+  if (newerThan(text, TO_TOWNS)) return true;
   let raw: unknown;
   try {
     raw = JSON.parse(text);

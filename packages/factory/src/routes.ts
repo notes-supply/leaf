@@ -55,6 +55,7 @@ import {
 import { yardAt, yardsOf } from "./outposts.ts";
 import { REASON } from "./reasons.ts";
 import { CARTDOCK, ITEM_COUNT, LOADING, MILLI } from "./tables.ts";
+import { atTown, TOWN_ROUTES, wayTo } from "./towns.ts";
 import { roomAt } from "./wire.ts";
 import type { Yard } from "./yard.ts";
 
@@ -93,9 +94,12 @@ export const ROUTES_EACH = 4;
 /** Ticks a second. */
 const TICKS = 10;
 
-/** A route named `id` between two docks, of a length, its carts beginning at `since`, holding nothing. */
-export const routeOf = (ends: Pick<Route, "id" | "from" | "load" | "to" | "drop" | "length" | "since">): Route => ({
+/** A route named `id` between two docks (or a dock and a town), of a length, its carts beginning at `since`, holding nothing. */
+export const routeOf = (
+  ends: Pick<Route, "id" | "from" | "load" | "to" | "drop" | "length" | "since"> & { readonly town?: number | null },
+): Route => ({
   ...ends,
+  town: ends.town ?? null,
   carts: CARTS_FIRST,
   rings: new Uint8Array(RINGS * CART_HOLDS),
   heads: new Uint8Array(RINGS),
@@ -162,7 +166,10 @@ export function moveCarts(home: Yard): void {
     for (let c = 0; c < r.carts; c++) {
       const phase = phaseOf(r, c, tick);
       if (phase === 0) depart(home, r, c);
-      else if (phase === way) arrive(r, c);
+      else if (phase === way) {
+        if (r.town === null) arrive(r, c);
+        else atTown(home, r, c);
+      }
     }
   }
 }
@@ -241,6 +248,11 @@ export const cartPrice = (carts: number): number | null =>
 export const nextCart = (r: Pick<Route, "length" | "carts">): number | null =>
   r.carts >= cartsMost(r.length) ? null : cartPrice(r.carts);
 
+/** How many of the player's routes join two of their yards: a route to a town is not one. */
+const betweenYards = (home: Yard): number => home.routes.filter((r) => r.town === null).length;
+/** How many of the player's routes run to towns. */
+const toTowns = (home: Yard): number => home.routes.length - betweenYards(home);
+
 /** Whether a dock of a kind stands, as its own tile, on tile `i` of the player's yard of `site`. */
 function docked(home: Yard, site: number | null, i: number, k: number): boolean {
   const y = yardAt(home, site);
@@ -260,7 +272,7 @@ export function joinDocks(
 ): string | null {
   const { from, load, to, drop } = ends;
   if (from === to) return "A route joins two of your yards";
-  if (home.routes.length >= ROUTES_EACH * home.outposts.length)
+  if (betweenYards(home) >= ROUTES_EACH * home.outposts.length)
     return `You may have ${ROUTES_EACH} routes for each outpost you hold`;
   if (!docked(home, from, load, LOADING)) return "There is no loading dock there";
   if (!docked(home, to, drop, CARTDOCK)) return "There is no cart dock there";
@@ -272,6 +284,40 @@ export function joinDocks(
   home.routes = [
     ...home.routes,
     routeOf({ id, from, load, to, drop, length: Math.max(1, Math.round(length)), since: home.tick + CARTS_WAIT }),
+  ];
+  home.rev++;
+  return null;
+}
+
+/**
+ * Why the loading dock in the yard of `from`, on tile `load`, may not send to town `town`: a dock of
+ * an outpost (only the home's send to towns), as many routes to towns as the player may have, no
+ * loading dock standing there, one with a route already, or no road Leaf told of to the town; null if
+ * it may.
+ */
+export function townRefusal(home: Yard, from: number | null, load: number, town: number): string | null {
+  if (from !== null) return "Only your home's loading docks send to towns";
+  if (toTowns(home) >= TOWN_ROUTES) return `You may have ${TOWN_ROUTES} routes to towns`;
+  if (!docked(home, from, load, LOADING)) return "There is no loading dock there";
+  if (home.routes.some((r) => r.from === from && r.load === load)) return "That dock has a route already";
+  return wayTo(home, town) === null ? "No road joins your home to that town" : null;
+}
+
+/**
+ * Joins the loading dock in the yard of `from`, on tile `load`, to town `town`'s square by a route as
+ * long as the road Leaf told of (`wayTo`), its carts beginning `CARTS_WAIT` from now: refused, saying
+ * why (`townRefusal`).
+ */
+export function sendToTown(home: Yard, from: number | null, load: number, town: number): string | null {
+  const why = townRefusal(home, from, load, town);
+  const length = wayTo(home, town);
+  if (why !== null || length === null) return why ?? "No road joins your home to that town";
+  const id = home.routesMade;
+  home.routesMade = id + 1;
+  const since = home.tick + CARTS_WAIT;
+  home.routes = [
+    ...home.routes,
+    routeOf({ id, from, load, to: null, drop: -1, town, length: Math.max(1, Math.round(length)), since }),
   ];
   home.rev++;
   return null;
@@ -323,7 +369,7 @@ export function buyCart(
 
 /** Why a loading dock (in the yard of `from`, on tile `load`) may send nowhere now: as many routes as the player may have, no loading dock standing there, or one with a route already; null if it may. */
 export function loadRefusal(home: Yard, from: number | null, load: number): string | null {
-  if (home.routes.length >= ROUTES_EACH * home.outposts.length)
+  if (betweenYards(home) >= ROUTES_EACH * home.outposts.length)
     return `You may have ${ROUTES_EACH} routes for each outpost you hold`;
   if (!docked(home, from, load, LOADING)) return "There is no loading dock there";
   return home.routes.some((r) => r.from === from && r.load === load) ? "That dock has a route already" : null;
@@ -365,11 +411,13 @@ export function sendsFrom(
 
 /** Lets go of every route a dock of which no longer stands (taken up): what it carried is lost. After a command, never in a tick. */
 export function endedRoutes(home: Yard): void {
-  if (home.routes.every((r) => docked(home, r.from, r.load, LOADING) && docked(home, r.to, r.drop, CARTDOCK))) return;
-  home.routes = home.routes.filter(
-    (r) => docked(home, r.from, r.load, LOADING) && docked(home, r.to, r.drop, CARTDOCK),
-  );
+  if (home.routes.every((r) => standing(home, r))) return;
+  home.routes = home.routes.filter((r) => standing(home, r));
 }
+
+/** Whether both ends of a route stand: its loading dock, and its cart dock (a town always stands). */
+const standing = (home: Yard, r: Route): boolean =>
+  docked(home, r.from, r.load, LOADING) && (r.town !== null || docked(home, r.to, r.drop, CARTDOCK));
 
 /**
  * A record of the player's routes as kept, each with its name and what waits, rides and has arrived,
@@ -389,8 +437,9 @@ export function keptRoutes(y: Yard): { routes?: Record<string, unknown>[]; route
         );
         if (items.length > 0) queues[String(q)] = toBase64(Uint8Array.from(items));
       }
-      const { id, from, load, to, drop, length, since, carts } = r;
-      return { id, from, load, to, drop, length, since, carts, queues };
+      const { id, from, load, to, drop, town, length, since, carts } = r;
+      const end = town === null ? { to, drop } : { town };
+      return { id, from, load, ...end, length, since, carts, queues };
     }),
   };
 }
@@ -405,11 +454,13 @@ const field = (v: unknown, k: string): unknown => (typeof v === "object" && v !=
 
 /** A route as kept, read back holding nothing yet, named `id` where it keeps no name (version 22's, by its place): null for one that is not a route. */
 function routeRead(k: unknown, place: number): Route | null {
-  const [from, to] = [keptSite(field(k, "from")), keptSite(field(k, "to"))];
-  const [load, drop, length, since] = ["load", "drop", "length", "since"].map((f) => upTo(field(k, f), 1e12));
+  const town = upTo(field(k, "town"), 255);
+  const [from, to] = [keptSite(field(k, "from")), town === null ? keptSite(field(k, "to")) : null];
+  const [load, kept, length, since] = ["load", "drop", "length", "since"].map((f) => upTo(field(k, f), 1e12));
+  const drop = town === null ? kept : -1;
   if (from === undefined || to === undefined || load == null || drop == null || length == null || since == null)
     return null;
-  const r = routeOf({ id: upTo(field(k, "id"), 1e9) ?? place, from, load, to, drop, length, since });
+  const r = routeOf({ id: upTo(field(k, "id"), 1e9) ?? place, from, load, to, drop, town, length, since });
   r.carts = Math.min(CARTS_MOST, Math.max(CARTS_FIRST, upTo(field(k, "carts"), CARTS_MOST) ?? CARTS_FIRST));
   return r;
 }
@@ -468,6 +519,7 @@ export function mixRoutes(y: Yard, mix: (v: number) => void): void {
     mix(r.load);
     mix(r.to ?? -1);
     mix(r.drop);
+    mix(r.town ?? -1);
     mix(r.length);
     mix(r.since);
     mix(r.carts);

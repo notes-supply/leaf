@@ -32,8 +32,6 @@ import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { bake, lookFor, paintSkin, skinFigure } from "@sequoia-leaf/kit/skin.ts";
 import type { Region } from "@sequoia-leaf/land";
 
-import { Carts } from "../carts/carts.ts";
-import { ownNow, stepCarts } from "../carts/step.ts";
 import { countryside } from "../countryside.ts";
 import type { YardGround } from "../ground-source.ts";
 import type { Light } from "../lamplight.ts";
@@ -140,15 +138,12 @@ export class Out {
   readonly abroad: Abroad;
   readonly solids: SiteSolids;
   readonly crowd = new Crowd();
-  /** The carts on the roads round you (`carts/`). */
-  readonly carts: Carts;
   /** How far is left of a drive to a place you chose (`trip.ts`). */
   readonly trip = new Trip();
   /** The country's plan, for whose site a place is on (`claims.ts`). */
   readonly region: Region;
-  /** Your player id, to know your own claim among the room's; and your name, for your own routes' carts. */
+  /** Your player id, to know your own claim among the room's. */
   who = "";
-  whoName: string | null = null;
   /** What is done each time you cross the fence (`outside`, which way), and whether you were inside it at the last frame. */
   readonly #crossed: (outside: boolean) => void;
   #inside: boolean;
@@ -189,7 +184,6 @@ export class Out {
     land: LandAsk = ALL_LAND,
   ) {
     this.region = region;
-    this.carts = new Carts(region);
     this.#yard = yard;
     this.solids = siteSolids(yard, country, beside);
     const floor = ground === null ? null : floorOf(ground);
@@ -531,7 +525,6 @@ export class Out {
     const driving = this.abroad.phase === "riding" ? this.abroad.trap : null;
     this.trip.step(this.abroad.place, driving?.wayLeft ?? null);
     // Your routes from your home (the state's, never the yard you stand in) and its site's number.
-    stepCarts(this.carts, dt, this.abroad.place, ownNow({ player: this.who, name: this.whoName }));
     if (this.crowd.room) this.abroad.tell(this.crowd.room, dt);
   }
 
@@ -621,7 +614,6 @@ export function goOut(
   const at = by.yardless && gate !== null ? gate.stand : doorOf(S.world.land);
   const you = new Out(c.region.region, c.solid, () => S.world, at, ground, onCrossed, stillsBeside, c.solid);
   you.who = who.id;
-  you.whoName = who.name;
   you.yardless = by.yardless;
   // Out of the town's gate, in front of it; else, left out in the country, just outside your own gate (`LEFT_OUT`).
   if (gate !== null && !by.yardless) you.put(gate.stand);
@@ -629,9 +621,6 @@ export function goOut(
   // With no yard here you are out of every fence from the first: the yard's interface is not there.
   if (by.yardless) outHooks.crossed(true);
   onMove((dx, dy) => you.moved(dx, dy));
-  c.region.came(() => you.carts.came());
-  // A route's leg in view toward a town the page does not hold yet: that town's part asked for, its carts drawn once it comes.
-  you.carts.wantTown = (town) => c.region.wantTown(town);
   // A drive's far town not held yet: its part asked for, the way on planned as it comes.
   you.abroad.wantTown = (town) => c.region.wantTown(town);
   you.abroad.body = bake(paintSkin(lookFor(who.name)));

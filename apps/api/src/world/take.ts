@@ -55,7 +55,7 @@ export const homes = Effect.gen(function* () {
         (text, bodies) => {
           // Its land made from its own region's ground, the site set in that region's tiles.
           const { ground, site: local } = regions.ground(sited);
-          return placing(ground, local, sited.place, text, bodies);
+          return placing(ground, local, sited.place, text, bodies, claims.waysFrom(site) ?? []);
         },
         Effect.flatMap(claims.hold(playing.playerId, site, now), (is) =>
           is === "held" ? Effect.void : Effect.fail(new Unheld(UNHELD[is])),

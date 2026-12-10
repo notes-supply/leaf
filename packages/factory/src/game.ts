@@ -24,6 +24,7 @@ import { unnamed } from "./printname.ts";
 import { endedRoutes } from "./routes.ts";
 import { GOALS, isNode, locked, MILLI } from "./tables.ts";
 import { step } from "./tick.ts";
+import { townsFrom } from "./towns.ts";
 import { drain, type News, type Standing, type Yard } from "./yard.ts";
 
 /** How far behind Leaf's clock `advance` leaves a yard, in ticks; and how far ahead a command may be done. */
@@ -110,6 +111,7 @@ function runOn(y: Yard, now: number, more: () => boolean, c?: Command): boolean 
 }
 
 function advance(y: Yard, ctx: Ctx): Yard {
+  y.towns = townsFrom(y, ctx);
   runOn(y, ctx.now, () => true);
   if (y.tick >= stillAt(y)) y.at = ctx.now;
   return y;
@@ -197,9 +199,12 @@ export function readCommand(v: unknown): Command | null {
 /** The highest site number a command may name: as many as the plan's ids can be. */
 const SITE_MOST = 0xffffffff;
 
-/** The yard as a page is given it at `now`: a visitor's (`names` false) with each blueprint called by its place. */
+/**
+ * The yard as a page is given it at `now`: a visitor's (`names` false) with each blueprint called by its place. Both
+ * with what Leaf told it of the towns, so that a visitor's copy sends a dock to a town as its owner's does.
+ */
 const view = (y: Yard, now: number, names = true): View => ({
-  yard: encode(y, { seed: false, away: awayOf(y), names }),
+  yard: encode(y, { seed: false, away: awayOf(y), names, towns: true }),
   clock: clockOf(y, now),
 });
 

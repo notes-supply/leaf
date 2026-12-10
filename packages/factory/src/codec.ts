@@ -88,6 +88,7 @@ import {
   ready,
   REGRADED,
 } from "./tables.ts";
+import { townsRead } from "./towns.ts";
 import { type Away, hold, type Print, reopen, type Yard } from "./yard.ts";
 
 /**
@@ -191,6 +192,13 @@ export const NAMED_ROUTES = 23;
  * this Leaf writes and reads.
  */
 export const CRATE_SIZE = 24;
+/**
+ * 25: a player with a cart route to a town (`towns.ts`): each such route kept with its `town` in place
+ * of a cart dock's yard and tile. A Leaf of version 24 would read no such route, and let it go; it
+ * leaves this state as a newer Leaf's. Every other state is kept as before. Each version reads all the
+ * ones before it. The newest version this Leaf writes and reads.
+ */
+export const TO_TOWNS = 25;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -238,6 +246,8 @@ export interface Keep {
   readonly away?: Away | null;
   /** Whether to keep its blueprints' names: never in what a visitor is shown, where each is called by its place. */
   readonly names?: boolean;
+  /** Whether to say what Leaf told it of the towns (`towns.ts`): only in what a page is shown, never kept. */
+  readonly towns?: boolean;
 }
 
 /**
@@ -260,6 +270,7 @@ export function encode(y: Yard, keep: Keep = {}): string {
  * the whole scan (`WIDER`); else 9.
  */
 function versionFor(y: Yard, rec: Rec, pieces: readonly KeptPiece[]): number {
+  if (y.routes.some((r) => r.town !== null)) return TO_TOWNS;
   if (needsCrateSizes(y, rec)) return CRATE_SIZE;
   const several = severalVersion(y);
   if (several !== null) return several;
@@ -340,6 +351,7 @@ function record(y: Yard, keep: Keep, pieces: readonly KeptPiece[]): Rec {
     ...(y.history.length > 0 ? { history: y.history.map(keptEntry), stamp: stampsOf(y) } : {}),
     ...keptOutposts(y),
     ...keptRoutes(y),
+    ...(keep.towns === true && y.towns.ways.length > 0 ? { towns: y.towns } : {}),
   };
 }
 
@@ -465,6 +477,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  TO_TOWNS,
   CRATE_SIZE,
   NAMED_ROUTES,
   ROUTES,
@@ -699,6 +712,7 @@ function finished(y: Yard, raw: Rec, tick: number): Yard {
   y.seen = last === null || had === null ? here(y) : { tick: last, till: had, depot: untally(seen.depot, 1e12) };
   // The player's routes between their yards, once every yard stands (`routes.ts`).
   routesOnto(y, raw.routes, raw.routesMade);
+  y.towns = townsRead(raw.towns);
   // What Undo would undo, as kept: none for a yard kept before it had any, or under other rules or other lands.
   y.history = historyOf(raw.history, raw.stamp, y);
   y.news = [];

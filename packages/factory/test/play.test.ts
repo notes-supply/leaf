@@ -164,6 +164,9 @@ describe("what a visitor is told", () => {
       const y = start();
       y.at = at0;
       y.seen = F.here(y);
+      // Told the roads to the towns, as Leaf tells a yard on a site: one far enough that its carts come
+      // back from it only while the owner is away, so the batches hang their orders as before.
+      y.towns = { names: ["Guild Town", "Saltby"], ways: [null, 9_000] };
       const player = new Player(y, name.length * 104_729, new Map());
       let now = at0;
       // The visitor's copy is the yard as Leaf gives a visitor it.
@@ -235,6 +238,21 @@ describe("what a visitor is told", () => {
           batch % 20 === 14
             ? F.ALL_TRACKS.find((t) => F.raiseRefusal(y, t, y.launches.levels[t] ?? 0) === null)
             : undefined;
+        // Once, a loading dock built on the first tile it may stand on and sent to a town (drawing nothing, so play
+        // goes as before); and another cart bought for its route every twenty batches after.
+        const free = (i: number): boolean =>
+          F.refusal(y, F.LOADING, i % y.land.w, Math.floor(i / y.land.w), Infinity, 0) === null;
+        const dockAt = batch === 18 && (y.open.kinds[F.LOADING] ?? 0) > 0 ? y.kind.findIndex((_k, i) => free(i)) : -1;
+        const [dx, dz] = [dockAt % y.land.w, Math.floor(dockAt / y.land.w)];
+        const sent =
+          dockAt >= 0
+            ? [
+                { do: "build", kind: "loading", x: dx, y: dz, dir: 0 },
+                { do: "send", town: 1, x: dx, y: dz },
+              ]
+            : [];
+        const carted = batch % 20 === 8 ? y.routes.find((r) => r.town !== null) : undefined;
+        const bought = carted ? [{ do: "cart", route: carted.id, price: F.nextCart(carted) ?? 0 }] : [];
         const raised =
           track === undefined || !y.open.tracks
             ? []
@@ -259,6 +277,8 @@ describe("what a visitor is told", () => {
             ...sized,
             ...cleared,
             ...raised,
+            ...sent,
+            ...bought,
           ].map((c) => Object.assign(c, { tick: Math.max(0, clock - 40 + player.int(90)) })),
           ...mouthed.map((c) => Object.assign(c, { tick: clock })),
           // Stamped with Leaf's clock, so the play draws no more for it.

@@ -45,9 +45,11 @@ const through = (awake: boolean): number => {
 };
 
 describe("the docks", () => {
-  it("come with a player's first outpost and go with their last: none for a player who holds none, as everyone while the country is shut", () => {
+  it("both come with a player's first outpost and the cart dock goes with their last; the loading dock alone opens with tier 2's commission", () => {
+    const early = F.create({ seed: 3, tier: 2 });
+    expect(docks(early)).toEqual([0, 0]);
     const y = F.create({ seed: 3, tier: 8 });
-    expect(docks(y)).toEqual([0, 0]);
+    expect(docks(y)).toEqual([1, 0]);
     const [dx, dz] = y.land.depot;
     expect(give(y, { do: "build", kind: "cartdock", x: dx - 4, y: dz + 4, dir: 0 })).toMatchObject({
       refused: "cannot_build",
@@ -58,7 +60,7 @@ describe("the docks", () => {
     F.reopen(y);
     expect(docks(y)).toEqual([1, 1]);
     expect(F.giveUpOutpost(y, SITE)).toBeNull();
-    expect(docks(y)).toEqual([0, 0]);
+    expect(docks(y)).toEqual([1, 0]);
   });
 
   it("come and go without taking from what endless research has raised (tier 10's tracks)", () => {
@@ -69,7 +71,7 @@ describe("the docks", () => {
     F.addOutpost(y, LAND, SITE);
     expect([docks(y), F.TRACKS.map((t) => y.open[t.raises])]).toEqual([[1, 1], raised]);
     expect(F.giveUpOutpost(y, SITE)).toBeNull();
-    expect([docks(y), F.TRACKS.map((t) => y.open[t.raises])]).toEqual([[0, 0], raised]);
+    expect([docks(y), F.TRACKS.map((t) => y.open[t.raises])]).toEqual([[1, 0], raised]);
   });
 });
 

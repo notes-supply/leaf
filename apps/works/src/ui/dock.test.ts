@@ -17,7 +17,6 @@ import {
   goalsBelow,
   JOINER,
   type Kind,
-  LOADING,
   openOf,
   type Piece,
   play,
@@ -135,9 +134,9 @@ test("a tool unlocked later goes after the others: none moves but to let the fou
   const swapped = all.map((g) => (one.includes(g) ? (one[one.length - 1 - one.indexOf(g)] ?? g) : g));
   expect(swapped).not.toEqual(all);
   for (const order of [all, swapped]) {
-    // In the end, every kind the page draws but the docks of cart routes, which come with an outpost, not a goal.
+    // In the end, every kind the page draws but the cart dock, which comes with an outpost, not a goal.
     expect(docked(order).toSorted((a, b) => a - b)).toEqual(
-      DRAWN.filter((k) => k !== LOADING && k !== CARTDOCK).toSorted((a, b) => a - b),
+      DRAWN.filter((k) => k !== CARTDOCK).toSorted((a, b) => a - b),
     );
     for (let n = 0; n < order.length; n++) {
       const before = docked(order.slice(0, n));
