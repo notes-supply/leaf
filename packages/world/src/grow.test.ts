@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { readGrey } from "../tools/png.ts";
-import { edgesBeside, growNext, type GrownRegion, placesNext, type RegionData } from "./grow.ts";
+import { edgesBeside, growNext, type GrownRegion, madeEdges, placesNext, type RegionData } from "./grow.ts";
 import { chance, coastAt, frameOf, noiseOf, wildLand } from "./make.ts";
 import { cellsOf, endOf, firstRegion, joinRegions, REGION } from "./regions.ts";
 import { along, edgeLength, groundOf, HEIGHT_STEP, reach, readWorld } from "./world.ts";
@@ -223,13 +223,25 @@ describe("the world grown past the first region", () => {
     const beside = grown[0]?.file.cell ?? [0, 0];
     const cell = [beside[0], beside[1] - 1] as const;
     const { sides } = edgesBeside(cell, made);
-    expect(sides.s).toBeDefined();
-    const wild = wildLand(3, cell, HEIGHT_STEP, sides);
-    // On the edge its heights are the made region's own, as a grown region's are.
-    for (let k = 0; k < wild.n; k++) expect(wild.height[(wild.n - 1) * wild.n + k]).toBeCloseTo(sides.s?.[k] ?? -1, 5);
+    const wild = wildLand(3, cell, HEIGHT_STEP, madeEdges(made));
+    // On the edge (the wild's first texel beside it, half a texel out) its heights are the made region's own, within a
+    // tenth of a step of the heights.
+    for (let k = 0; k < wild.n; k++) expect(wild.height[(wild.n - 1) * wild.n + k]).toBeCloseTo(sides.s?.[k] ?? -1, 3);
     // Wild land holds every ground a region's land does before anything is built on it, and nothing built.
     const grounds = new Set([...wild.ground].map((b) => groundOf(b).ground));
     for (const g of ["road", "field", "green"] as const) expect(grounds.has(g)).toBe(false);
+  });
+
+  it("lays wild squares side by side to meet each other, by a made region's corner as anywhere", () => {
+    // The first region alone made: the squares west of it and north-west of it meet along y = 0, by its corner.
+    const edges = madeEdges([first]);
+    const [west, northWest] = [wildLand(3, [-1, 0], HEIGHT_STEP, edges), wildLand(3, [-1, -1], HEIGHT_STEP, edges)];
+    const n = west.n;
+    let most = 0;
+    for (let i = 0; i < n; i++)
+      most = Math.max(most, Math.abs((west.height[i] ?? 0) - (northWest.height[(n - 1) * n + i] ?? 0)));
+    // Texels side by side across the line, as on any slope: never a step.
+    expect(most * 255).toBeLessThan(3);
   });
 
   it("runs the coast past the first region straight nowhere: no 256 tiles of it within 3 tiles of a line", () => {

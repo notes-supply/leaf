@@ -6,7 +6,18 @@
 // The regions made before are never changed: the road laid over a made region's land is the new region's (the last of
 // its edges), drawn from its centre line as every way is, over that land's ground as it is. It is laid only over open
 // ground (grass, clay, sand, stone, what lies in the ground), clear of every site, feature, stand, square and way.
-import { cut, fit, Heap, inlandOf, type Link, type Made, makeLand, type RegionPlan, simplify } from "./make.ts";
+import {
+  cut,
+  fit,
+  Heap,
+  inlandOf,
+  type Link,
+  type Made,
+  type MadeEdge,
+  makeLand,
+  type RegionPlan,
+  simplify,
+} from "./make.ts";
 import {
   cellsOf,
   endOf,
@@ -118,6 +129,39 @@ export function edgesBeside(
     });
   }
   return { sides, open };
+}
+
+/**
+ * The made world's edges facing land not yet made (`wildLand`): each side of each made square with no region across
+ * it, and the made region's heights along it.
+ */
+export function madeEdges(made: readonly RegionData[]): MadeEdge[] {
+  const held = new Set(made.flatMap((m) => cellsOf(m.file).map(key)));
+  const q = REGION / HEIGHT_STEP;
+  return made.flatMap((r) =>
+    cellsOf(r.file).flatMap((c) =>
+      SIDES.flatMap((side): MadeEdge[] => {
+        if (held.has(key([c[0] + STEP[side][0], c[1] + STEP[side][1]]))) return [];
+        const [x0, y0] = [c[0] * REGION, c[1] * REGION];
+        const rq = r.file.size / HEIGHT_STEP;
+        const [ox, oy] = [(x0 - r.file.at[0]) / HEIGHT_STEP, (y0 - r.file.at[1]) / HEIGHT_STEP];
+        const heights = Float32Array.from({ length: q }, (_, k) => {
+          const [i, j] =
+            side === "n"
+              ? [ox + k, oy]
+              : side === "s"
+                ? [ox + k, oy + q - 1]
+                : side === "w"
+                  ? [ox, oy + k]
+                  : [ox + q - 1, oy + k];
+          return (r.height[j * rq + i] ?? 0) / 255;
+        });
+        const from: XY = side === "s" ? [x0, y0 + REGION] : side === "e" ? [x0 + REGION, y0] : [x0, y0];
+        const to: XY = side === "n" || side === "s" ? [from[0] + REGION, from[1]] : [from[0], from[1] + REGION];
+        return [{ from, to, heights }];
+      }),
+    ),
+  );
 }
 
 /** The region holding a square of the lattice, if one is made. */

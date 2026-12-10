@@ -8,8 +8,8 @@
 import { writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 
-import { edgesBeside, type RegionData } from "../src/grow.ts";
-import { noiseOf, wildLand } from "../src/make.ts";
+import { madeEdges, type RegionData } from "../src/grow.ts";
+import { type MadeEdge, noiseOf, wildLand } from "../src/make.ts";
 import { cellsOf, joinRegions, REGION, type XY } from "../src/regions.ts";
 import { along, edgeLength, groundOf, HEIGHT_STEP, type World } from "../src/world.ts";
 import { readGrown } from "./grow.ts";
@@ -158,6 +158,8 @@ class Land {
   /** Wild squares by their place, made as they are first looked at, each a cell every `step` tiles. */
   readonly wild = new Map<string, ReturnType<typeof wildLand>>();
   readonly step: number;
+  /** The made world's edges the wild land meets. */
+  readonly edges: readonly MadeEdge[];
   /** Tiles to the nearest home or town (a cell every `HAZE_CELL` tiles over the extent asked for). */
   readonly near: Float32Array;
   readonly box: { x: number; y: number; w: number; h: number };
@@ -165,6 +167,7 @@ class Land {
     this.regions = regions;
     this.world = joinRegions(regions.map((r) => r.file));
     this.step = step;
+    this.edges = madeEdges(regions);
     this.box = box;
     this.near = this.settled();
   }
@@ -178,7 +181,7 @@ class Land {
     const key = cell.join(",");
     let w = this.wild.get(key);
     if (w === undefined) {
-      w = wildLand(SEED, cell, this.step, edgesBeside(cell, this.regions).sides);
+      w = wildLand(SEED, cell, this.step, this.edges);
       this.wild.set(key, w);
     }
     const [i, j] = [Math.floor((x - cell[0] * REGION) / this.step), Math.floor((y - cell[1] * REGION) / this.step)];

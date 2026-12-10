@@ -554,17 +554,30 @@ export function meetEdges(
 }
 
 /**
+ * An edge of the made world facing land not yet made: from `from` to `to` (world tiles, along a row or column), and the
+ * made region's heights along it (0 to 1), its texels beside the edge, one each `HEIGHT_STEP` tiles from `from`.
+ */
+export interface MadeEdge {
+  readonly from: XY;
+  readonly to: XY;
+  readonly heights: ArrayLike<number>;
+}
+
+/**
  * Wild land: a square of the lattice as it lies before any region is made there, from the world's seed alone, a cell
  * every `step` tiles: its ground bytes (`groundOf`) and heights (0 to 1), row by row from the north-west. Its coast,
- * hills, woods and ground are those a region made there would have (`landHeight`, `lieOf`); beside a made region its
- * heights come to theirs as a grown region's do (`sides`, as `RegionPlan.sides`, a texel apart). No river, road or site:
+ * hills, woods and ground are those a region made there would have (`landHeight`, `lieOf`). Near the made world's
+ * edges (`edges`) its heights come to the made land's, exactly on each edge, as a grown region's do (`meetEdges`): by
+ * the difference along the edge, carried out by its mean over a span as wide as the place is far from it, and round
+ * an edge's end as round its middle. The pull is a function of the place alone, never of which square it is in, so
+ * wild squares side by side, by a made region's corner too, meet each other as the land runs. No river, road or site:
  * those come when a region is made there. So a page may draw the land past the regions made with no line between.
  */
 export function wildLand(
   seed: number,
   cell: XY,
   step: number,
-  sides: Readonly<Partial<Record<Side, ArrayLike<number>>>> = {},
+  edges: readonly MadeEdge[] = [],
 ): { readonly n: number; readonly ground: Uint8Array; readonly height: Float32Array } {
   const frame = frameOf(chance(seed));
   const noises = noiseOf(seed);
@@ -576,21 +589,56 @@ export function wildLand(
     const [u, v] = frameUV(frame.SIDE, x, y);
     return v - coastAt(frame, noises, u);
   };
+  const wild = (x: number, y: number): number => landHeight(frame, noises, x, y, inland(x, y), true);
   const height = new Float32Array(n * n);
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      const [x, y] = [ax + at(i), ay + at(j)];
-      height[j * n + i] = landHeight(frame, noises, x, y, inland(x, y), true);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) height[j * n + i] = wild(ax + at(i), ay + at(j));
+  // Each made edge within reach of this square: its line, and the difference between the made land and the wild along
+  // it, half a texel out from it on the wild side (where the wild's first texel beside it lies), as running sums.
+  const band = BLEND * HEIGHT_STEP;
+  const near = edges.flatMap((e) => {
+    const [x0, x1, y0, y1] = [
+      Math.min(e.from[0], e.to[0]),
+      Math.max(e.from[0], e.to[0]),
+      Math.min(e.from[1], e.to[1]),
+      Math.max(e.from[1], e.to[1]),
+    ];
+    if (x1 < ax - band || x0 > ax + REGION + band || y1 < ay - band || y0 > ay + REGION + band) return [];
+    const across = e.from[1] === e.to[1];
+    const length = across ? x1 - x0 : y1 - y0;
+    const texels = Math.round(length / HEIGHT_STEP);
+    // The wild side: away from the made land, which lies the side of the edge its texels were read from.
+    const out = across ? (ay + REGION / 2 > y0 ? 1 : -1) : ax + REGION / 2 > x0 ? 1 : -1;
+    const sums = new Float64Array(texels + 1);
+    for (let k = 0; k < texels; k++) {
+      const a = (k + 0.5) * HEIGHT_STEP;
+      const [x, y] = across ? [x0 + a, y0 + (out * HEIGHT_STEP) / 2] : [x0 + (out * HEIGHT_STEP) / 2, y0 + a];
+      sums[k + 1] = (sums[k] ?? 0) + (e.heights[k] ?? 0) - wild(x, y);
     }
-  // Theirs along each made edge, a cell of ours apart: the texel under each.
-  const theirs = Object.fromEntries(
-    SIDES.flatMap((side) => {
-      const texels = sides[side];
-      if (texels === undefined) return [];
-      return [[side, Float32Array.from({ length: n }, (_, k) => texels[Math.floor(at(k) / HEIGHT_STEP)] ?? 0)]];
-    }),
-  );
-  meetEdges(height, n, theirs, (BLEND * HEIGHT_STEP) / step);
+    return [{ across, x0, y0, length, texels, out, sums }];
+  });
+  if (near.length > 0)
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const [x, y] = [ax + at(i), ay + at(j)];
+        const h = height[j * n + i] ?? 0;
+        let [sum, pull] = [h, 1];
+        for (const e of near) {
+          const [along2, off] = e.across ? [x - e.x0, (y - e.y0) * e.out] : [y - e.y0, (x - e.x0) * e.out];
+          // Behind the edge is made land, not wild: nothing of this square lies there.
+          if (off < 0) continue;
+          const past = Math.max(0, -along2, along2 - e.length);
+          const d = Math.hypot(past, off);
+          if (d >= band) continue;
+          const k = Math.min(e.texels - 1, Math.max(0, Math.floor(along2 / HEIGHT_STEP)));
+          const r = Math.floor(d / HEIGHT_STEP);
+          const [lo, hi] = [Math.max(0, k - r), Math.min(e.texels, k + r + 1)];
+          const to = h + ((e.sums[hi] ?? 0) - (e.sums[lo] ?? 0)) / (hi - lo);
+          const w = 1 - smooth(d / band);
+          const f = w / Math.max(1e-9, 1 - w);
+          [sum, pull] = [sum + f * to, pull + f];
+        }
+        height[j * n + i] = sum / pull;
+      }
   const h = (i: number, j: number): number =>
     height[Math.min(n - 1, Math.max(0, j)) * n + Math.min(n - 1, Math.max(0, i))] ?? 0;
   const slope = (i: number, j: number): number =>
