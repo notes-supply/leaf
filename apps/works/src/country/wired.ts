@@ -16,14 +16,13 @@ import { type Site, siteAt, SIZE, type World } from "@sequoia-leaf/world";
 import { go, type Ride, seen } from "@sequoia-leaf/world/ride";
 
 import { TILE } from "../art/belts.ts";
-import { beingTaken, holdView, restAt, takeTo, zoomSteps } from "../camera.ts";
+import { beingTaken, cameraHooks, holdView, restAt, takeTo, zoomSteps } from "../camera.ts";
 import { countrySiteBytes, countrySites, joined } from "../country-behind.ts";
 import { SKINS } from "../figure/skins.ts";
 import { youAt } from "../figure/you.ts";
 import { neighbourDrawn } from "../neighbours.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
-import { viewHooks } from "../ui/views.ts";
 import { inWorld, place, signsAt, YARDS_FROM } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import {
@@ -479,7 +478,7 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     land,
   });
   // The world rests in what the status line and a card leave free (`camera.ts`): measured again as they come, go or grow.
-  life.observe([...root.children], "size", () => viewHooks.remeasure());
+  life.observe([...root.children], "size", () => cameraHooks.remeasure());
   // For a review page: where a world point is on the page, after looking at it (only while the world is open).
   Reflect.set(globalThis, "worksCountryAt", (x: number, y: number): { x: number; y: number; scale: number } => {
     lookAt(x, y, true);

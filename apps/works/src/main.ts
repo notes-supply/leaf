@@ -35,6 +35,7 @@ import { TILE } from "./art/belts.ts";
 import { type Art, openArt } from "./art/index.ts";
 import { isBare } from "./bare.ts";
 import {
+  cameraHooks,
   ease,
   inset,
   inView,
@@ -500,7 +501,7 @@ async function boot(): Promise<Page | null> {
   viewHooks.look = (x, y): void => look(x, y, true);
   // The map's line or card changed size: the camera rests again only where what they cover changed, not as the line's
   // words rewrap on a ride (`rest`).
-  viewHooks.remeasure = (): void => {
+  cameraHooks.remeasure = (): void => {
     const was = covered();
     measure();
     if (covered() !== was) rest();

@@ -81,14 +81,8 @@ export const wrongCount = (): number => (hasViews() ? troubled(S.world).count + 
 export const sheetTitle = (): string => standingIn() ?? (hasViews() ? "The yard" : "The depot");
 export const sheetIcon = (): Node => yardIcon(hasViews() ? "map" : "depot");
 
-/**
- * What the sheet asks of the rest of the screen: to bring a point of the yard, in its pixels, to the middle of the view
- * at once; and what the map's own interface asks, to have what it covers measured again (`main.ts`).
- */
-export const viewHooks: { look: (x: number, y: number) => void; remeasure: () => void } = {
-  look: () => {},
-  remeasure: () => {},
-};
+/** What the sheet asks of the rest of the screen: to bring a point of the yard, in its pixels, to the middle of the view at once. */
+export const viewHooks: { look: (x: number, y: number) => void } = { look: () => {} };
 
 /**
  * Whether the sheet leaves the yard too little room to stay open while the yard is looked at: a full

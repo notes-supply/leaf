@@ -182,6 +182,9 @@ export function resize(): void {
   bound();
 }
 
+/** What the map's interface asks of the page: to have what its line and card cover measured again (`main.ts`). */
+export const cameraHooks: { remeasure: () => void } = { remeasure: () => {} };
+
 /**
  * What the map's line and card cover changed: the camera is bounded again in what they leave free, and sized again
  * only where the rest it stands on changed (the whole world, furthest out). Nearer in, the picture keeps its buffers.
