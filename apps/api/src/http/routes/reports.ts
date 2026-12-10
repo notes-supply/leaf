@@ -70,6 +70,8 @@ export const GameReportsHandlers = HttpApiBuilder.group(LeafApi, "gameReports", 
     const cookie = HttpApiBuilder.securityDecode(SessionCookie);
     const started = yield* Clock.currentTimeMillis;
     const limits = { errors: allowances(started), frames: allowances(started) };
+    // Shown at 0 from the start: Prometheus' `increase` never counts a series' first sample, so one born at 1 reads 0.
+    yield* Metric.update(worldNowhere({ page: "works" }), 0);
     return handlers.handle("pageError", ({ payload }) =>
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;

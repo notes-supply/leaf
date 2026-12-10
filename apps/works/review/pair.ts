@@ -11,7 +11,9 @@
  * (`worksCountryAt`) and the wheel, and takes a picture. Worktrees, builds and servers go when it ends,
  * however it ends; the pictures stay in `out-dir` (under `TMPDIR`, or `~/.cache`, unless given):
  * `left/<view>.png`, `right/<view>.png` and `sheet-<view>.png`, each sheet captioned with the refs, the
- * view, its scale and the browser's WebGL renderer. Fetch a pull request's head first
+ * view, its scale and the browser's WebGL renderer. `--sites 188,193` adds each of those sites (as this checkout's world
+ * has them) whole, and its north side close enough for hedgerows, on the desktop and on a phone: the same place on both sides, so a site one side lacks
+ * shows what lay there before it. Fetch a pull request's head first
  * (`git fetch origin +pull/633/head:refs/remotes/origin/pr/633`). `--serve right="--crowd 22 --riders 20"` gives a
  * side's play server more flags (each ref's own server knows only its own). It is a heavy run: start it under a
  * memory cap and a slot, as the project's rules say. `--yard large` stages Tester's yard as that staged yard
@@ -32,6 +34,9 @@ const yardGiven = yardAt >= 0 ? (args.splice(yardAt, 2)[1] ?? "") : "mid";
 if (!isStage(yardGiven)) throw new Error(`--yard: one of ${STAGES.join(", ")}`);
 const yardStage: Stage = yardGiven;
 const [W = 1440, H = 900] = (sizeAt >= 0 ? (args.splice(sizeAt, 2)[1] ?? "") : "1440x900").split("x").map(Number);
+const sitesAt = args.indexOf("--sites");
+/** Sites looked at whole, close in, besides the views every pair has. */
+const closeIn = sitesAt < 0 ? [] : (args.splice(sitesAt, 2)[1] ?? "").split(",").map(Number);
 /** More flags for a side's play server, as `--serve left=...` or `--serve right=...`. */
 const serve: Record<"left" | "right", string[]> = { left: [], right: [] };
 for (let at = args.indexOf("--serve"); at >= 0; at = args.indexOf("--serve")) {
@@ -105,6 +110,45 @@ interface View {
 const middle = (b: Box): { x: number; y: number } => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 const PHONE = { w: 412, h: 915, ratio: 2.625 } as const;
 
+/** The sites `--sites` names, as this checkout's world has them. */
+function closeInSites(): WorldData["sites"] {
+  if (closeIn.length === 0) return [];
+  const here: WorldData = JSON.parse(readFileSync(join(repo, "packages/world/data/world.json"), "utf8"));
+  return here.sites.filter((s) => closeIn.includes(s.id));
+}
+
+/** Each `--sites` site whole, and its north side close enough for its hedgerows (8 screen pixels a tile), desktop and phone. */
+function closeInViews(desk: Omit<View, "name" | "what" | "look">): View[] {
+  const made: View[] = [];
+  for (const s of closeInSites()) {
+    const fit = (v: { w: number; h: number; ratio: number }): number =>
+      Math.min((0.85 * v.w * v.ratio) / s.w, (0.85 * v.h * v.ratio) / s.h);
+    const north = { x: s.yard.x + s.yard.w / 2, y: (s.y + s.yard.y) / 2 };
+    for (const [prefix, size] of [
+      ["", desk],
+      ["phone-", PHONE],
+    ] as const) {
+      made.push(
+        Object.assign(
+          { name: `${prefix}site-${s.id}`, what: `${s.name} whole`, look: { ...middle(s), scale: fit(size) } },
+          size,
+        ),
+      );
+      made.push(
+        Object.assign(
+          {
+            name: `${prefix}site-${s.id}-hedge`,
+            what: `${s.name}'s north side, hedgerows`,
+            look: { ...north, scale: 8 * size.ratio },
+          },
+          size,
+        ),
+      );
+    }
+  }
+  return made;
+}
+
 function views(world: WorldData, home: number): View[] {
   const capital = world.towns.find((t) => t.kind === "capital") ?? world.towns[0];
   const harbour = world.towns.find((t) => t.kind === "harbour");
@@ -146,6 +190,7 @@ function views(world: WorldData, home: number): View[] {
       look: { ...middle(capital.square), scale: 4 },
     },
     { name: "phone-home", what: `home site ${site.name} whole`, ...PHONE, look: { ...middle(site), scale: whole } },
+    ...closeInViews(desk),
   ];
 }
 

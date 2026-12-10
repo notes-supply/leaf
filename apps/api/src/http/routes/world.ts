@@ -48,6 +48,9 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
     const rides = yield* Rides;
     const visits = yield* Visits;
     const { take, standing } = yield* homes;
+    // Each claim result shown at 0 from the start, so the first of one (a `not_placed`) is counted by `increase` too.
+    for (const result of ["held", "moved", "again", ...REFUSALS, "state_unreadable"])
+      yield* Metric.update(worldClaims({ result }), 0);
     return (
       handlers
         .handle("world", () =>

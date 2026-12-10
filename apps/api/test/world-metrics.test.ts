@@ -127,4 +127,14 @@ describe("opening day's counters", () => {
     await until(async () => (await counted("leaf_world_nowhere_total", { page: "works" })) === 1, "a page's nowhere");
     expect(await counted("leaf_page_errors_total", { page: "works" })).toBe(0);
   });
+
+  it("show the nowhere count and each claim refusal at 0 before the first, so increase() counts a first one", async () => {
+    const { leaf, send } = open();
+    // Any request builds the routes; nothing has been reported or claimed yet.
+    await send("GET", "/v1/game/world");
+    const shown = await leaf.metrics();
+    expect(sample(shown, "leaf_world_nowhere_total", { page: "works" })).toBe(0);
+    for (const result of ["not_placed", "too_small", "no_room", "state_unreadable", "held"])
+      expect(sample(shown, "leaf_world_claims_total", { result })).toBe(0);
+  });
 });
