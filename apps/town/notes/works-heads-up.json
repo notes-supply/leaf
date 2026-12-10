@@ -1,0 +1,39 @@
+{
+  "id": "works-heads-up",
+  "at": "2026-12-10T19:24Z",
+  "title": "The Works: heads up, every yard is getting rebuilt",
+  "lines": [
+    "the country opened today and you lot found the rough bits within the hour. thank you, genuinely.",
+    "big changes are coming to every yard over the next few updates, and some will break things. here's the plan."
+  ],
+  "more": [
+    {
+      "head": "Rough right now",
+      "points": [
+        "the 3 biggest yards in the guild fit no home site yet. bigger sites are on the way, and nothing is lost meanwhile.",
+        "your yard still opens as a square box in a dark forest. that's going."
+      ]
+    },
+    {
+      "head": "What changes",
+      "points": [
+        "your yard becomes a place in the country: neighbours next door, the road past your gate, no wall to pan into.",
+        "every yard made before the country opened gets rebuilt on natural land. the old square plots go.",
+        "everything you built stays where it is and keeps running. the land you own never gets smaller.",
+        "prices and goals for new land may shift when that lands. that update will say exactly how.",
+        "any yard without a home gets one picked for it. you can still move until you buy your first plot there.",
+        "the country grows new regions as more people join, so it never runs out of homes."
+      ]
+    },
+    {
+      "head": "For putting up with us",
+      "points": [
+        "everyone who had a yard before the country opened gets a founder's gift with the rebuild. it's a banner at your gate, a trap skin and coins."
+      ]
+    },
+    {
+      "head": "Small print",
+      "points": ["this is a beta, so things will break. say what broke in #playtesting and it gets fixed."]
+    }
+  ]
+}
