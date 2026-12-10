@@ -534,6 +534,7 @@ export function makeCamp(
     scenery.push(
       makeProp("store", art.store, STORE_AT.x, STORE_AT.y, {
         tip: ["Storage", keep],
+        place: "store",
         tap: (p) => {
           p.bumpAt = G.t;
           lamp.boost = 1;
