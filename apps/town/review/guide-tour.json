@@ -1,0 +1,18 @@
+[
+  ["size", 1280, 760],
+  ["wait", 3000],
+  ["eval", "fetch('/sign-in?return_to=' + encodeURIComponent(location.href)).then(() => 'signed in')"],
+  [
+    "eval",
+    "fetch('/test/play/town', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({'stage': [{'fresh': true}]}) }).then(() => (setTimeout(() => location.reload(), 30), 0)).then(() => 'staged')"
+  ],
+  ["wait", 4000],
+  ["click", "#arrival .k-btn"],
+  ["move", 1270, 300],
+  [
+    "eval",
+    "(() => { let asked = 0; window.__pilot = setInterval(() => { const g = window.town.guide(); const at = g.phase.at; if (at === 'offered') { asked ||= Date.now(); if (Date.now() - asked > 3500) document.querySelector(\"[data-guide='yes']\")?.click(); } else if (at === 'walking' || at === 'waiting') { const me = window.town.me(); if (Math.hypot(me.x - g.x, me.y - g.y) > 22) window.town.walk(g.x - 14, g.y + 6); } }, 500); return 'pilot on'; })()"
+  ],
+  ["record", "whole-tour", 118000],
+  ["eval", "(clearInterval(window.__pilot), JSON.stringify(window.town.guide().kept))"]
+]

@@ -998,13 +998,27 @@ function steps(x: readonly number[]): Record<string, number> {
   return out;
 }
 
+/** Answers a newcomer's guide with Later once it has walked over, if one comes. */
+const GUIDE_LATER = `new Promise((done) => {
+  const t0 = Date.now();
+  const look = () => {
+    const b = document.querySelector('[data-guide="later"]');
+    if (b) {
+      b.click();
+      done("later");
+    } else if (Date.now() - t0 > 6000) done("no guide");
+    else setTimeout(look, 100);
+  };
+  look();
+})`;
+
 async function openTown(tab: ProbeTab, origin: string, query = ""): Promise<void> {
   await tab.go(signInUrl(origin, `/play/town/${query}`), "Boolean(window.town)");
   await dismissArrival(tab);
   await waitForTownLive(tab);
   await Bun.sleep(800);
-  // The first-visit guide holds the camera and takes the keys.
-  await tab.eval(`document.querySelector('[data-guide="close"]')?.click()`);
+  // A newcomer's guide would walk about in the pictures: say Later to it.
+  await tab.eval(GUIDE_LATER);
   await Bun.sleep(200);
 }
 
@@ -1251,7 +1265,7 @@ async function runSameSuite(browser: BrowserKind, site: string): Promise<void> {
         await tab.go(signInUrl(alone.origin, `/play/${page}/${v.query}`), "Boolean(window.town)");
         await dismissArrival(tab);
         await waitForTownLive(tab);
-        await tab.eval(`document.querySelector('[data-guide="close"]')?.click()`);
+        await tab.eval(GUIDE_LATER);
         await Bun.sleep(1500);
         await tab.eval(`window.town.pose(${POSE.x}, ${POSE.y}, ${POSE.t}, ${at})`);
         await Bun.sleep(400);

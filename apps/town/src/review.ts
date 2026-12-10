@@ -6,7 +6,7 @@ import { FOLK } from "@sequoia-leaf/town/folk.ts";
 import type { PlaceId } from "@sequoia-leaf/town/map/rows.ts";
 
 import { openAbout } from "./aboutui.ts";
-import { byClock, feet, headOf } from "./actors.ts";
+import { byClock, feet, headOf, offClock } from "./actors.ts";
 import type { CampScene } from "./campscene.ts";
 import type { Visit } from "./doors.ts";
 import { seen } from "./draw.ts";
@@ -15,6 +15,7 @@ import { clearFx } from "./fx.ts";
 import { type Actor, G, type Going, hooks, type PanelId, SEED, show, toPage } from "./game.ts";
 import type { GameId } from "./games.ts";
 import type { Grove } from "./grovescene.ts";
+import { guideNow } from "./guide.ts";
 import { closePanel } from "./hud.ts";
 import { again, town as kept } from "./leaf.ts";
 import { emote, leafNow, liveHandles, livePlayers } from "./players.ts";
@@ -47,6 +48,8 @@ export interface Outside {
   visitors: () => { name: string; x: number; y: number }[];
   drawn: Town["handles"]["drawn"];
   me: () => Pt;
+  /** What the guide is doing, where it is and what it is saying. */
+  guide: () => ReturnType<typeof guideNow>;
   lost: () => Pt;
   bench: () => number;
   inside: (id: GameId) => void;
@@ -267,6 +270,7 @@ export function lookFromOutside(o: Lent): void {
       },
     },
     me: (): Pt => (G.player ? { x: Math.round(G.player.x), y: Math.round(G.player.y) } : { x: 0, y: 0 }),
+    guide: guideNow,
   };
 }
 
@@ -337,7 +341,7 @@ export function townHandles(t: TownLent): TownHandles {
     who() {
       G.now = leafNow();
       return [t.cinfy, ...G.folk].map((a) => {
-        byClock(a);
+        if (!offClock.has(a)) byClock(a);
         return { name: a.who.name, x: Math.round(a.x), y: Math.round(a.y), doing: a.doing };
       });
     },

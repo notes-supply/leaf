@@ -3,9 +3,9 @@ import { type Menu, settingsMenu } from "@sequoia-leaf/kit/menu.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { CAMP_SOUNDS } from "./campsfx.ts";
-import { G, hooks } from "./game.ts";
-import { flushQueuedGuide, openGuide, queueGuide } from "./guide.ts";
+import { callGuide } from "./guide.ts";
 import { TOWN_KEYS } from "./keymap.ts";
+import { REPLIES } from "./tour.ts";
 
 export function startSettings(scope: Scope, letGo: () => void): Menu {
   const menu = settingsMenu(
@@ -26,20 +26,14 @@ export function startSettings(scope: Scope, letGo: () => void): Menu {
                 "k-col k-grow tight",
                 {},
                 el("b", "", { text: "Town guide" }),
-                el("span", "k-d", {
-                  text: "Take a quick tour of The Works, The Little Raid, The Grove, The Treasury and the square.",
-                }),
+                el("span", "k-d", { text: "Sootpaw walks you round the town." }),
               ),
               el("button", "k-btn sm", {
                 type: "button",
-                text: "Tour town",
+                text: REPLIES.start,
                 onclick: () => {
                   menu.close();
-                  if (G.where === "town") openGuide();
-                  else {
-                    queueGuide();
-                    hooks.go({ to: "town" });
-                  }
+                  callGuide();
                 },
               }),
             ),
@@ -48,7 +42,6 @@ export function startSettings(scope: Scope, letGo: () => void): Menu {
       ],
       opened: (open) => {
         if (open) letGo();
-        else flushQueuedGuide();
       },
     },
     scope,

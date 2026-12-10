@@ -185,7 +185,6 @@ export function openPanel(spec: PanelSpec): void {
   const inside = from !== null && p.contains(from);
   const control = from instanceof HTMLElement && from !== document.body && !inside ? from : null;
   closeCard();
-  hooks.closeGuide();
   tipOff();
   onShut?.();
   const life = scope();

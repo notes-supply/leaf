@@ -9,7 +9,10 @@
   ["wait", 4000],
   ["click", "#arrival .k-btn"],
   ["wait", 1500],
-  ["click", "[data-guide='close']"],
+  [
+    "eval",
+    "new Promise((done) => { const t0 = Date.now(); const look = () => { const b = document.querySelector('[data-guide=\\'later\\']'); if (b) { b.click(); done('later'); } else if (Date.now() - t0 > 6000) done('no guide'); else setTimeout(look, 100); }; look(); })"
+  ],
   ["wait", 300],
   ["size", 1280, 760],
   ["wait", 800],

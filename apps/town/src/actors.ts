@@ -429,11 +429,15 @@ export function rouse(a: Actor, secs = 8): void {
   if (a.doing === "asleep") roused.set(a, G.t + secs);
 }
 
+/** The town's own that the page walks itself for now (the guide on a tour): stepped, but off the town's clock. */
+export const offClock = new WeakSet<Actor>();
+
 export function stepFolk(dt: number, walkers: readonly Actor[]): void {
   for (const a of G.folk) {
     const f = a.folk;
     if (!f || a.away) continue;
     stepActor(a, dt);
+    if (offClock.has(a)) continue;
     byClock(a);
     const p = walkers.find((w) => w.moving && !w.away && dist(a.x, a.y, w.x, w.y) < 22);
     if (!p || !G.home || a.say || a.doing === "asleep" || G.t <= greetAt || G.t - a.greeted <= 50) continue;

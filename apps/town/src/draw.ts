@@ -396,24 +396,7 @@ function drawBrackets(g: Ctx, r: Rect, cx: number, cy: number, arm: number): voi
 }
 
 function drawOverlay(g: Ctx, cx: number, cy: number): void {
-  if (show.guide) {
-    const { box, ring } = show.guide;
-    const pulse = 8 + Math.sin(G.t * 5);
-    pixelRing(g, ring.x - cx, ring.y - cy, pulse, pulse * 0.45, GOLD[2]);
-    pixelRing(g, ring.x - cx, ring.y - cy, pulse - 1, (pulse - 1) * 0.45, CREAM);
-    drawBrackets(g, box, cx, cy, 4);
-    const x = Math.round(box.x + box.w / 2) - cx;
-    const py = Math.round(box.y) - cy - 5 + Math.round(Math.sin(G.t * 5) * 1.5);
-    R(g, x - 4, py - 5, 9, 2, INK);
-    R(g, x - 3, py - 3, 7, 1, INK);
-    R(g, x - 2, py - 2, 5, 1, INK);
-    R(g, x - 1, py - 1, 3, 1, INK);
-    R(g, x, py, 1, 1, INK);
-    R(g, x - 3, py - 4, 7, 1, GOLD[2]);
-    R(g, x - 2, py - 3, 5, 1, GOLD[2]);
-    R(g, x - 1, py - 2, 3, 1, CREAM);
-    R(g, x, py - 1, 1, 1, CREAM);
-  }
+  if (show.guide) drawBrackets(g, show.guide.box, cx, cy, 4);
   if (show.hover) drawBrackets(g, show.hover, cx, cy, 3);
 }
 
@@ -681,7 +664,7 @@ export function drawWords(ctx: Ctx, px: number, people: readonly Actor[]): void 
   const cy = lens.y;
   const wide = ctx.canvas.width;
 
-  const pl = show.promptT > 0.02 ? show.prompt : null;
+  const pl = show.promptT > 0.02 && !show.guide?.telling ? show.prompt : null;
   const key = show.touch ? "Tap" : (TOWN_KEYS.name("use") ?? "");
   const sign: Box | null = pl
     ? (() => {
