@@ -235,6 +235,9 @@ function sheetsRead(): {
   };
 }
 
+/** What the interface covers at each edge (`inset`), in whole CSS pixels, to say whether it changed. */
+const covered = (): string => [inset.top, inset.bottom, inset.left, inset.right].map(Math.round).join();
+
 /** Whether a part of the interface (its box, where it shows) spans the screen, as a sheet docked across it does. */
 const across = (r: DOMRect | undefined): boolean => r !== undefined && r.width > window.innerWidth * 0.6;
 
@@ -494,9 +497,12 @@ async function boot(): Promise<Page | null> {
   Object.assign(inputHooks, { letter: () => letter.putAway(), reading: () => letter.reading() });
   // The yard's sheet goes to a place at once, so that a card can sit beside the piece there.
   viewHooks.look = (x, y): void => look(x, y, true);
+  // The map's line or card changed size: the camera rests again only where what they cover changed, not as the line's
+  // words rewrap on a ride.
   viewHooks.remeasure = (): void => {
+    const was = covered();
     measure();
-    resize();
+    if (covered() !== was) resize();
   };
   followCards(pan);
 
