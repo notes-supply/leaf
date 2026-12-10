@@ -110,6 +110,13 @@ describe("the poster", () => {
     expect(await everyPage(async (page) => (page <= 2 ? statuses.slice(0, 100) : []), 100)).toHaveLength(200);
   });
 
+  test("a note's #playtesting is a link to the channel, with the invite beside it", () => {
+    const sent = messageOf({ ...NIGHT, lines: ["say it in #playtesting."] });
+    expect(JSON.stringify(sent)).toContain(
+      "say it in [#playtesting](https://discord.com/channels/564411360314654722/1574050278737707029) ([join](https://discord.gg/3qMfM68SxH)).",
+    );
+  });
+
   test("each note as a message with its lines and full notes, at its own moment", () => {
     const full: Note = { ...NIGHT, more: [{ head: "New figures", points: ["Peep.", "Munch."] }] };
     expect(messageOf(full)).toEqual({

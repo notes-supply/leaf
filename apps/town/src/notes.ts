@@ -123,6 +123,19 @@ export async function everyPage<T>(read: (page: number) => Promise<readonly T[]>
   return all;
 }
 
+/**
+ * Where play-testers talk, which a note names as `#playtesting`: the channel itself for those in the guild's Discord, and
+ * the invite that lands in it for those who are not. Each place a note is shown makes that word its link.
+ */
+export const PLAYTESTING = {
+  word: "#playtesting",
+  channel: "https://discord.com/channels/564411360314654722/1574050278737707029",
+  invite: "https://discord.gg/3qMfM68SxH",
+} as const;
+
+const inDiscord = (text: string): string =>
+  text.replaceAll(PLAYTESTING.word, `[${PLAYTESTING.word}](${PLAYTESTING.channel}) ([join](${PLAYTESTING.invite}))`);
+
 export const messageOf = (n: Note): unknown => ({
   embeds: [
     {
@@ -132,6 +145,7 @@ export const messageOf = (n: Note): unknown => ({
         ...n.lines,
         ...(n.more ?? []).map((p) => `**${p.head}**\n${p.points.map((t) => `- ${t}`).join("\n")}`),
       ]
+        .map(inDiscord)
         .join("\n\n")
         .slice(0, 4000),
       color: 16101685,
