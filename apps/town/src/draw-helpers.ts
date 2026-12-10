@@ -117,6 +117,20 @@ export function drawDuskLayer(
   }
   d.globalAlpha = 1;
   g.drawImage(dusk.c, 0, 0);
+  lampLight(g, lamps, cx, cy, w, h, out);
+  return out;
+}
+
+/** Adds the lamps' warm light to `g`, as much less as the dusk has faded out (`out`). */
+export function lampLight(
+  g: Ctx,
+  lamps: readonly Light[],
+  cx: number,
+  cy: number,
+  w: number,
+  h: number,
+  out: number,
+): void {
   g.globalCompositeOperation = "lighter";
   const warm = warmCanvas();
   for (const l of lamps) {
@@ -127,7 +141,6 @@ export function drawDuskLayer(
   }
   g.globalCompositeOperation = "source-over";
   g.globalAlpha = 1;
-  return out;
 }
 
 export interface DrawItem {

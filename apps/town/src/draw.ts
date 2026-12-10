@@ -13,6 +13,7 @@ import {
   bumped,
   drawDuskLayer,
   hopOf,
+  lampLight,
   nameWidth,
   orderPool,
   pushItem,
@@ -48,9 +49,54 @@ export interface Picture {
 /** Where the last picture put the world and the player, in canvas pixels, for the tours' judder measure. */
 export const seen = { camX: 0, camY: 0, youX: Number.NaN, youY: Number.NaN };
 
+/**
+ * The camera as the picture is drawn: the world pixel at the picture's corner (`cx`, `cy`), and the canvas pixels
+ * the picture is drawn left of and above the canvas's corner (`sx`, `sy`, less than a world pixel), so the world
+ * slides across the canvas a canvas pixel at a time rather than a world pixel. At rest the camera is on a world
+ * pixel and both are 0. `x` and `y` are the camera itself, which the walking player and the names are placed
+ * from, so the player the camera follows holds still on the canvas.
+ */
+export const lens = { cx: 0, cy: 0, sx: 0, sy: 0, z: 1, x: 0, y: 0 };
+
+function aimLens(): void {
+  const z = G.view.z;
+  const ox = Math.round(G.cam.x * z);
+  const oy = Math.round(G.cam.y * z);
+  lens.x = G.cam.x;
+  lens.y = G.cam.y;
+  lens.z = z;
+  lens.cx = Math.floor(ox / z);
+  lens.cy = Math.floor(oy / z);
+  lens.sx = ox - lens.cx * z;
+  lens.sy = oy - lens.cy * z;
+}
+
+/** Where a world point is on the canvas, in canvas pixels, as the last picture was drawn. */
+export const canvasAt = (x: number, y: number): Pt => ({
+  x: (x - lens.cx - lens.sx / lens.z) * lens.z,
+  y: (y - lens.cy - lens.sy / lens.z) * lens.z,
+});
+
+/** The world point under a canvas pixel, as the last picture was drawn. */
+export const worldAt = (x: number, y: number): Pt => ({
+  x: x / lens.z + lens.cx + lens.sx / lens.z,
+  y: y / lens.z + lens.cy + lens.sy / lens.z,
+});
+
+const BOX = { w: 32, h: 48 } as const;
+
+/**
+ * The picture, a world pixel wider and taller than the view for the camera's slide, and the dusk over it. While the
+ * player walks, four small pictures of the box round them: `behind` what the picture had there before them, `front`
+ * what stands in front of them and the dusk, `light` the lamps' light (added), `top` the glows, marks and fade.
+ */
 const buffers = {
   buf: makeCanvas(320, 190, true),
   dusk: makeCanvas(320, 190, true),
+  behind: makeCanvas(BOX.w, BOX.h, true),
+  front: makeCanvas(BOX.w, BOX.h, true),
+  light: makeCanvas(BOX.w, BOX.h, true),
+  top: makeCanvas(BOX.w, BOX.h, true),
 };
 
 export function resetDrawBuffers(): void {
@@ -58,7 +104,18 @@ export function resetDrawBuffers(): void {
   const h = buffers.buf.c.height;
   buffers.buf = makeCanvas(w, h, true);
   buffers.dusk = makeCanvas(w, h, true);
+  for (const k of ["behind", "front", "light", "top"] as const) buffers[k] = makeCanvas(BOX.w, BOX.h, true);
   resetDuskCache();
+}
+
+/** One of the small pictures of the walking player's box, cleared and at least the box's size. */
+function boxLayer(k: "behind" | "front" | "light" | "top", b: Rect): Ctx {
+  let l = buffers[k];
+  if (l.c.width < b.w || l.c.height < b.h) {
+    l = buffers[k] = makeCanvas(Math.max(l.c.width, b.w), Math.max(l.c.height, b.h), true);
+  }
+  l.g.clearRect(0, 0, b.w, b.h);
+  return l.g;
 }
 
 function ensureDrawBuffers(): typeof buffers {
@@ -68,11 +125,20 @@ function ensureDrawBuffers(): typeof buffers {
 
 export function sizeBuffers(w: number, h: number): void {
   for (const b of [buffers.buf, buffers.dusk]) {
-    b.c.width = w;
-    b.c.height = h;
+    b.c.width = w + 1;
+    b.c.height = h + 1;
     b.g.imageSmoothingEnabled = false;
   }
   resetDuskCache();
+}
+
+/** The player while they walk: drawn to the canvas pixel, between the picture behind them and what is in front. */
+const walker: { on: boolean; a: Actor | null; box: Rect } = { on: false, a: null, box: { x: 0, y: 0, w: 0, h: 0 } };
+
+function walking(): Actor | null {
+  const a = G.player;
+  if (!a?.moving || a.seat || a.folk || a.lift !== 0 || G.view.z === 1) return null;
+  return a.body?.frames[a.dir]?.[poseOf(a)] ? a : null;
 }
 
 function shadow(g: Ctx, x: number, y: number, up: boolean): void {
@@ -129,25 +195,158 @@ function drawFolk(g: Ctx, a: Actor, cx: number, cy: number): void {
   if (a.alpha < 1) g.globalAlpha = 1;
 }
 
+const poseOf = (a: Actor): number => (a.seat ? SIT : a.moving ? (WALK[Math.floor(a.walked / 5) % 4] ?? 0) : 0);
+
+/** A figure with its feet at (x, y) in `g`'s pixels, `k` of them to a world pixel. */
+function drawBody(g: Ctx, a: Actor, x: number, y: number, k: number): void {
+  const pose = poseOf(a);
+  const frame = a.body?.frames[a.dir]?.[pose];
+  if (!frame) return;
+  if (a.alpha < 1) g.globalAlpha = a.alpha;
+  g.drawImage(gpuCanvas(frame), x - FOOT_X * k, y - FOOT_Y * k, frame.width * k, frame.height * k);
+  if (a.carry && a.dir !== 3) {
+    const bx = a.dir === 1 ? -7 : a.dir === 2 ? 1 : -3;
+    const by = -12 + (pose % 2);
+    if (k === 1) crate(g, x + bx, y + by);
+    else {
+      g.save();
+      g.translate(x, y);
+      g.scale(k, k);
+      crate(g, bx, by);
+      g.restore();
+    }
+  }
+  if (a.alpha < 1) g.globalAlpha = 1;
+}
+
 function drawActor(g: Ctx, a: Actor, cx: number, cy: number): void {
   if (a.folk) {
     drawFolk(g, a, cx, cy);
     return;
   }
   const at = standingInto(a, scratchStand);
-  const pose = a.seat ? SIT : a.moving ? (WALK[Math.floor(a.walked / 5) % 4] ?? 0) : 0;
-  const frame = a.body?.frames[a.dir]?.[pose];
-  if (!frame) return;
   const x = Math.round(at.x) - cx;
   const y = Math.round(at.y - hopOf(a)) - cy;
   if (a === G.player) {
-    seen.youX = x * G.view.z;
-    seen.youY = y * G.view.z;
+    seen.youX = x * lens.z - lens.sx;
+    seen.youY = y * lens.z - lens.sy;
   }
-  if (a.alpha < 1) g.globalAlpha = a.alpha;
-  g.drawImage(gpuCanvas(frame), x - FOOT_X, y - FOOT_Y);
-  if (a.carry && a.dir !== 3) crate(g, a.dir === 1 ? x - 7 : a.dir === 2 ? x + 1 : x - 3, y - 12 + (pose % 2));
-  if (a.alpha < 1) g.globalAlpha = 1;
+  drawBody(g, a, x, y, 1);
+}
+
+/**
+ * Keeps the picture behind the walking player, round where they are drawn, before anything in front of them
+ * goes on. Their box is where the grid would put them, a world pixel wider each side for the canvas pixels they
+ * may be off it.
+ */
+function keepBehind(buf: { c: HTMLCanvasElement }, a: Actor, cx: number, cy: number): boolean {
+  const frame = a.body?.frames[a.dir]?.[poseOf(a)];
+  if (!frame) return false;
+  const at = standingInto(a, scratchStand);
+  const x = Math.round(at.x) - cx;
+  const y = Math.round(at.y - hopOf(a)) - cy;
+  const ground = Math.round(at.y) - cy;
+  const x0 = Math.max(0, Math.min(x - FOOT_X, x - 7) - 1);
+  const y0 = Math.max(0, Math.min(y - FOOT_Y, y - 12) - 1);
+  const x1 = Math.min(buf.c.width, Math.max(x - FOOT_X + frame.width, x + 7, x + 4) + 1);
+  const y1 = Math.min(buf.c.height, Math.max(y - FOOT_Y + frame.height, ground + 2) + 1);
+  if (x1 <= x0 || y1 <= y0) return false;
+  const box = walker.box;
+  box.x = x0;
+  box.y = y0;
+  box.w = x1 - x0;
+  box.h = y1 - y0;
+  boxLayer("behind", box).drawImage(buf.c, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+  return true;
+}
+
+const meets = (b: Rect, x0: number, y0: number, x1: number, y1: number): boolean =>
+  x0 < b.x + b.w && x1 > b.x && y0 < b.y + b.h && y1 > b.y;
+
+/**
+ * Draws again, into the small pictures of the walking player's box, everything the picture put over where they
+ * stand: what stands in front of them (the drawing order from `from` on), the dusk, the lamps' light, the glows
+ * and the fade. Each is drawn as the picture drew it, from a camera at the box's corner.
+ */
+function paintOver(pic: Picture, from: number, to: number, lamps: readonly Light[], out: number): void {
+  const b = walker.box;
+  const cx = lens.cx + b.x;
+  const cy = lens.cy + b.y;
+  const front = boxLayer("front", b);
+  for (let i = from; i < to; i++) {
+    const it = orderPool[i];
+    if (!it) continue;
+    const p = it.prop;
+    const a = it.actor;
+    if (p) {
+      const sp = p.sprite;
+      const x = Math.round(p.x) - lens.cx - (sp?.ax ?? 0);
+      const y = Math.round(p.y) - lens.cy - (sp?.ay ?? 0);
+      if (p.extra || (sp && meets(b, x - 2, y - 4, x + sp.c.width + 2, y + sp.c.height + 4)))
+        drawProp(front, p, cx, cy);
+    } else if (a) {
+      const at = a.seat ?? a;
+      const x = at.x + a.aside.x - lens.cx;
+      const y = at.y + a.aside.y - lens.cy;
+      if (meets(b, x - 16, y - 48, x + 16, y + 8)) drawActor(front, a, cx, cy);
+    } else it.other?.paint(front, cx, cy);
+  }
+  foundRing(front, cx, cy, true);
+  drawBits(front, cx, cy, false);
+  pic.over(front, cx, cy);
+  drawClipped(front, pic.near, pic.nearAt.x - cx, pic.nearAt.y - cy, b.w, b.h);
+  front.drawImage(buffers.dusk.c, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h);
+  lampLight(boxLayer("light", b), lamps, cx, cy, b.w, b.h, out);
+  drawTop(boxLayer("top", b), pic, cx, cy, b.w, b.h, out);
+}
+
+/** The walking player, to the canvas pixel, with what stands in front of them and the dusk and lamps over them. */
+function drawWalker(ctx: Ctx): void {
+  const a = walker.a;
+  if (!walker.on || !a) return;
+  const { z, sx, sy } = lens;
+  const b = walker.box;
+  const x = b.x * z - sx;
+  const y = b.y * z - sy;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, b.w * z, b.h * z);
+  ctx.clip();
+  ctx.drawImage(buffers.behind.c, 0, 0, b.w, b.h, x, y, b.w * z, b.h * z);
+  const at = standingInto(a, scratchStand);
+  const hop = hopOf(a);
+  const fx = Math.round((at.x - lens.x) * z);
+  const fy = Math.round((at.y - lens.y) * z);
+  const top = Math.round((at.y - hop - lens.y) * z);
+  ctx.save();
+  ctx.translate(fx, fy);
+  ctx.scale(z, z);
+  shadow(ctx, 0, 0, hop > 2);
+  ctx.restore();
+  drawBody(ctx, a, fx, top, z);
+  seen.youX = fx;
+  seen.youY = top;
+  ctx.drawImage(buffers.front.c, 0, 0, b.w, b.h, x, y, b.w * z, b.h * z);
+  ctx.globalCompositeOperation = "lighter";
+  ctx.drawImage(buffers.light.c, 0, 0, b.w, b.h, x, y, b.w * z, b.h * z);
+  ctx.globalCompositeOperation = "source-over";
+  ctx.drawImage(buffers.top.c, 0, 0, b.w, b.h, x, y, b.w * z, b.h * z);
+  ctx.restore();
+}
+
+/**
+ * Draws a scene's picture over the whole canvas. The town's and the camps' slide to the canvas pixel the camera
+ * is at, with the walking player drawn to the canvas pixel over them.
+ */
+export function showPicture(ctx: Ctx, small: HTMLCanvasElement): void {
+  const z = G.view.z;
+  ctx.imageSmoothingEnabled = false;
+  if (small !== buffers.buf.c) {
+    ctx.drawImage(small, 0, 0, small.width * z, small.height * z);
+    return;
+  }
+  ctx.drawImage(small, -lens.sx, -lens.sy, small.width * z, small.height * z);
+  drawWalker(ctx);
 }
 
 export function pixelRing(g: Ctx, x: number, y: number, rx: number, ry: number, col: string): void {
@@ -217,16 +416,46 @@ function drawOverlay(g: Ctx, cx: number, cy: number): void {
   if (show.hover) drawBrackets(g, show.hover, cx, cy, 3);
 }
 
+function drawBits(g: Ctx, cx: number, cy: number, glow: boolean): void {
+  for (const b of bits) {
+    if (b.glow !== glow) continue;
+    if (glow) {
+      const a = clamp((b.ttl - b.life) / (b.ttl * 0.5), 0, 1);
+      g.globalAlpha = a * 0.3;
+      g.drawImage(sparkCanvas(), Math.round(b.x) - cx - 3, Math.round(b.y) - cy - 3, 7, 7);
+      g.globalAlpha = a;
+    } else g.globalAlpha = clamp((b.ttl - b.life) / (b.ttl * 0.4), 0, 1);
+    R(g, Math.round(b.x) - cx, Math.round(b.y) - cy, b.size, b.size, b.col);
+  }
+  g.globalAlpha = 1;
+}
+
+/** What goes over the lit picture: the glows, the marks round what is pointed at, and the fade to dark. */
+function drawTop(g: Ctx, pic: Picture, cx: number, cy: number, w: number, h: number, out: number): void {
+  pic.glows(g, cx, cy, sparkCanvas());
+  drawBits(g, cx, cy, true);
+  drawOverlay(g, cx, cy);
+  if (out > 0) {
+    g.globalAlpha = out;
+    g.fillStyle = INK;
+    g.fillRect(0, 0, w, h);
+    g.globalAlpha = 1;
+  }
+}
+
 export function drawPicture(pic: Picture): HTMLCanvasElement {
   const { buf, dusk } = ensureDrawBuffers();
+  aimLens();
   const g = buf.g;
   const w = buf.c.width;
   const h = buf.c.height;
-  const cx = Math.round(G.cam.x);
-  const cy = Math.round(G.cam.y);
+  const { cx, cy } = lens;
   const people = pic.people();
-  seen.camX = cx * G.view.z;
-  seen.camY = cy * G.view.z;
+  const you = walking();
+  walker.on = false;
+  walker.a = you;
+  seen.camX = cx * lens.z + lens.sx;
+  seen.camY = cy * lens.z + lens.sy;
   seen.youX = Number.NaN;
 
   g.fillStyle = "#141f1c";
@@ -270,50 +499,33 @@ export function drawPicture(pic: Picture): HTMLCanvasElement {
     const fx = at.x + a.aside.x;
     const fy = at.y + a.aside.y;
     orderLen = pushItem(orderLen, a.seat ? fy + 9 : fy, null, a, null);
-    if (!a.seat && a.lift === 0) shadow(g, Math.round(fx) - cx, Math.round(fy) - cy, hopOf(a) > 2);
+    if (!a.seat && a.lift === 0 && a !== you) shadow(g, Math.round(fx) - cx, Math.round(fy) - cy, hopOf(a) > 2);
   }
   for (const o of pic.others()) orderLen = pushItem(orderLen, o.z, null, null, o);
   sortPool(orderLen);
+  let after = orderLen;
   for (let i = 0; i < orderLen; i++) {
     const it = orderPool[i];
     if (!it) continue;
+    if (you && it.actor === you && keepBehind(buf, you, cx, cy)) {
+      walker.on = true;
+      after = i + 1;
+      continue;
+    }
     if (it.prop) drawProp(g, it.prop, cx, cy);
     else if (it.actor) drawActor(g, it.actor, cx, cy);
     else it.other?.paint(g, cx, cy);
   }
 
   foundRing(g, cx, cy, true);
-
-  for (const b of bits) {
-    if (b.glow) continue;
-    g.globalAlpha = clamp((b.ttl - b.life) / (b.ttl * 0.4), 0, 1);
-    R(g, Math.round(b.x) - cx, Math.round(b.y) - cy, b.size, b.size, b.col);
-  }
-  g.globalAlpha = 1;
+  drawBits(g, cx, cy, false);
   pic.over(g, cx, cy);
   drawClipped(g, pic.near, pic.nearAt.x - cx, pic.nearAt.y - cy, w, h);
 
-  const out = drawDuskLayer(g, dusk, pic.lights(), cx, cy, w, h);
-
-  const spark = sparkCanvas();
-  pic.glows(g, cx, cy, spark);
-  for (const b of bits) {
-    if (!b.glow) continue;
-    const a = clamp((b.ttl - b.life) / (b.ttl * 0.5), 0, 1);
-    g.globalAlpha = a * 0.3;
-    g.drawImage(spark, Math.round(b.x) - cx - 3, Math.round(b.y) - cy - 3, 7, 7);
-    g.globalAlpha = a;
-    R(g, Math.round(b.x) - cx, Math.round(b.y) - cy, b.size, b.size, b.col);
-  }
-  g.globalAlpha = 1;
-
-  drawOverlay(g, cx, cy);
-  if (out > 0) {
-    g.globalAlpha = out;
-    g.fillStyle = INK;
-    g.fillRect(0, 0, w, h);
-    g.globalAlpha = 1;
-  }
+  const lamps = pic.lights();
+  const out = drawDuskLayer(g, dusk, lamps, cx, cy, w, h);
+  drawTop(g, pic, cx, cy, w, h, out);
+  if (walker.on) paintOver(pic, after, orderLen, lamps, out);
   return buf.c;
 }
 
@@ -348,9 +560,9 @@ const placedScratch: Box[] = [];
 const signScratch: Box[] = [];
 
 function drawPeople(ctx: Ctx, px: number, taken: readonly Box[], people: readonly Actor[]): void {
-  const z = G.view.z;
-  const cx = Math.round(G.cam.x);
-  const cy = Math.round(G.cam.y);
+  const z = lens.z;
+  const cx = lens.x;
+  const cy = lens.y;
   const wide = ctx.canvas.width;
   const dt = clamp(G.t - wordsAt, 0, 1);
   wordsAt = G.t;
@@ -455,9 +667,9 @@ function drawPeople(ctx: Ctx, px: number, taken: readonly Box[], people: readonl
 export function drawWords(ctx: Ctx, px: number, people: readonly Actor[]): void {
   show.sign = null;
   if (G.dark > 0.5) return;
-  const z = G.view.z;
-  const cx = Math.round(G.cam.x);
-  const cy = Math.round(G.cam.y);
+  const z = lens.z;
+  const cx = lens.x;
+  const cy = lens.y;
   const wide = ctx.canvas.width;
 
   const pl = show.promptT > 0.02 ? show.prompt : null;
