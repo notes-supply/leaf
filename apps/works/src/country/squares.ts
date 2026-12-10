@@ -40,6 +40,8 @@ export interface Square {
   readonly town: Town;
   readonly stands: readonly Stand[];
   readonly moved: readonly Stand[];
+  /** Where the paths across it run, in tiles: the column and the row its ways cross it on, else its middle. */
+  readonly cross: Spot;
   readonly seats: readonly Spot[];
   readonly open: readonly Spot[];
 }
@@ -59,12 +61,31 @@ const near = (a: Box, b: Box, m: number): boolean =>
 const inside = (s: Stand, sq: Box): boolean =>
   s.x >= sq.x - 1 && s.x < sq.x + sq.w + 1 && s.y >= sq.y - 1 && s.y < sq.y + sq.h + 1;
 
+/** Of `at` (places along one way, in tiles), the whole tile most lie on, its middle; `middle` where none crowd it. */
+const crowded = (at: readonly number[], middle: number): number => {
+  const count = new Map<number, number>();
+  for (const v of at) count.set(Math.floor(v), (count.get(Math.floor(v)) ?? 0) + 1);
+  const [best, n] = [...count].reduce((a, b) => (b[1] > a[1] ? b : a), [0, 0]);
+  return n >= 3 ? best + 0.5 : middle;
+};
+
 /** One town's square, laid from its number. */
 function laid(town: Town, world: World, ways: readonly Spot[]): Square {
   const sq = town.square;
-  const [cx, cy] = [sq.x + sq.w / 2, sq.y + sq.h / 2];
   const round: Box = { x: sq.x - 2, y: sq.y - 2, w: sq.w + 4, h: sq.h + 4 };
   const lines = ways.filter((p) => near({ x: p.x, y: p.y, w: 0, h: 0 }, round, 0));
+  // The paths across the square run where its ways cross it: the column and the row most of them lie on.
+  const on = lines.filter((p) => p.x >= sq.x && p.x < sq.x + sq.w && p.y >= sq.y && p.y < sq.y + sq.h);
+  const [cx, cy] = [
+    crowded(
+      on.map((p) => p.x),
+      sq.x + sq.w / 2,
+    ),
+    crowded(
+      on.map((p) => p.y),
+      sq.y + sq.h / 2,
+    ),
+  ];
   const redwood = world.stands.find((s) => s.kind === "redwood" && inside(s, sq));
   const moved = world.stands.filter((s) => s.kind !== "redwood" && inside(s, sq));
   const there = world.stands.filter((s) => !moved.includes(s) && near(coverOf(s), round, 0));
@@ -141,7 +162,8 @@ function laid(town: Town, world: World, ways: readonly Spot[]): Square {
   for (const s of moved.filter((m) => m.kind === "board")) put("board", s.look, anywhere, 0.8);
   // The market, in quarters of its own: one or two loose clusters of stalls, a stall or two turned, one set back.
   const first = Math.floor(r() * 4);
-  const quarters = [first, (first + 1 + Math.floor(r() * 3)) % 4];
+  // A second cluster on the same side as the first, above or below it: never facing it across the middle.
+  const quarters = [first, first ^ 2];
   const clusters = Array.from({ length: many(holds.clusters) }, (_, i) => inQuarter(quarters[i] ?? first)());
   const stalls = many(holds.stall);
   const turned = new Set([Math.floor(r() * stalls), Math.floor(r() * stalls)]);
@@ -198,7 +220,7 @@ function laid(town: Town, world: World, ways: readonly Spot[]): Square {
     const probe: Stand = { kind: "bench", x: px(p.x - 1), y: px(p.y - 1), w: 2, h: 1, look: 0 };
     if (free(probe, 0.3) && open.every((o) => Math.hypot(o.x - p.x, o.y - p.y) > 1.6)) open.push({ x: p.x, y: p.y });
   }
-  return { town, stands: taken, moved, seats, open };
+  return { town, stands: taken, moved, cross: { x: cx, y: cy }, seats, open };
 }
 
 const made = new WeakMap<World, readonly Square[]>();

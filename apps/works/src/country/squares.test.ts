@@ -26,7 +26,7 @@ test("each town's square is laid out from its own number: the same every time, a
 test("what a square holds stands on it, off the tile grid, apart, and off the paths across its middle", () => {
   for (const sq of squaresOf(world)) {
     const q = sq.town.square;
-    const [cx, cy] = [q.x + q.w / 2, q.y + q.h / 2];
+    const [cx, cy] = [sq.cross.x, sq.cross.y];
     const boxes = sq.stands.map(cover);
     for (const [i, b] of boxes.entries()) {
       expect(b.x >= q.x && b.x + b.w <= q.x + q.w && b.y >= q.y && b.y + b.h <= q.y + q.h).toBe(true);

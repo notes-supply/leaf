@@ -10,7 +10,7 @@ import { bridged, groundOf, HEIGHT_STEP, ROAD_UNDER, SIZE, type World } from "@s
 
 import { DEEP } from "../art/pal.ts";
 import { WOODS } from "../art/woods.ts";
-import { townStands } from "../country/squares.ts";
+import { squaresOf, townStands } from "../country/squares.ts";
 import { type Camera, toScreen } from "./camera.ts";
 import { Hedges } from "./hedge.ts";
 import { MARK, Roads } from "./roads.ts";
@@ -122,9 +122,19 @@ ${LIGHT_AT}`;
  * The close look, made for a world: its towns' squares known to it (`SQUARES`, in tiles), so that their stones wear
  * where people walk and green over at their edges.
  */
-const closeLook = (squares: readonly { x: number; y: number; w: number; h: number }[]): string => `${HEAD}
-const int SQUARES_N = ${Math.max(1, squares.length)};
-const vec4 SQUARES[SQUARES_N] = vec4[SQUARES_N](${(squares.length > 0 ? squares : [{ x: -9, y: -9, w: 0, h: 0 }]).map((q) => `vec4(${q.x}.0, ${q.y}.0, ${q.w}.0, ${q.h}.0)`).join(", ")});
+const closeLook = (
+  squares: readonly {
+    square: { x: number; y: number; w: number; h: number };
+    across: { x: number; y: number };
+  }[],
+): string => {
+  const all = (squares.length > 0 ? squares : [{ square: { x: -9, y: -9, w: 0, h: 0 }, across: { x: -9, y: -9 } }]).map(
+    ({ square, across }) => ({ x: square.x, y: square.y, w: square.w, h: square.h, across }),
+  );
+  return `${HEAD}
+const int SQUARES_N = ${all.length};
+const vec4 SQUARES[SQUARES_N] = vec4[SQUARES_N](${all.map((q) => `vec4(${q.x}.0, ${q.y}.0, ${q.w}.0, ${q.h}.0)`).join(", ")});
+const vec2 CROSS[SQUARES_N] = vec2[SQUARES_N](${all.map((q) => `vec2(${q.across.x.toFixed(1)}, ${q.across.y.toFixed(1)})`).join(", ")});
 ${GROUND_ART}
 ${SEEN}
 /** Whether the ways are laid over this from their centre lines (a kept tile), or drawn as their tiles. */
@@ -186,7 +196,7 @@ vec3 stoneAt(int x, int y, float high) {
   for (int i = 0; i < SQUARES_N; i++) {
     vec4 q = SQUARES[i];
     if (t.x < q.x || t.y < q.y || t.x >= q.x + q.z || t.y >= q.y + q.w) continue;
-    vec2 m = q.xy + q.zw * 0.5;
+    vec2 m = CROSS[i];
     worn = 1.0 - smoothstep(0.7, 2.0, min(abs(t.x - m.x + wob), abs(t.y - m.y - wob)));
     edge = min(min(t.x - q.x, q.x + q.z - t.x), min(t.y - q.y, q.y + q.w - t.y)) + wob * 0.4;
   }
@@ -284,6 +294,7 @@ ${WORLD_HERE}
   vec3 c = countryAt(a.x, a.y, texture(height, mid / N).r);
   colour = vec4(c * lightAt(mid), 1.0);
 }`;
+};
 const TINTED = `${HEAD}
 ${GROUND_ART}
 void main() {
@@ -544,7 +555,11 @@ export class CountryView {
 
   constructor(gl: WebGL2RenderingContext, data: CountryData) {
     this.#gl = gl;
-    this.#close = program(gl, QUAD, closeLook(data.world.towns.map((t) => t.square)));
+    this.#close = program(
+      gl,
+      QUAD,
+      closeLook(squaresOf(data.world).map((q) => ({ square: q.town.square, across: q.cross }))),
+    );
     this.#tinted = program(gl, QUAD, TINTED);
     this.#far = program(gl, QUAD, FAR);
     this.#kept = program(gl, QUAD, KEPT);
