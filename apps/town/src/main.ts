@@ -389,17 +389,20 @@ async function boot(): Promise<void> {
     resting(h?.tip && !h.ref ? h : null, performance.now());
   }
 
-  function tick(dt: number): void {
-    G.now = leafNow();
+  function tick(dt: number, now = leafNow()): void {
+    G.now = now;
     const on = scene();
     on.step(dt, steering());
     const p = G.player;
     move(next(screen, { kind: "tick", dt, near: !p || walkLeft(p) <= on.nightFrom }));
   }
 
+  let small: HTMLCanvasElement | null = null;
+  let watcher: ((t: number) => void) | null = null;
+
   function draw(): void {
     const on = scene();
-    const small = on.draw();
+    small = on.draw();
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(small, 0, 0, small.width * G.view.z, small.height * G.view.z);
     on.words(ctx, wordPx);
@@ -424,6 +427,7 @@ async function boot(): Promise<void> {
     tickHud(dt);
     stepAbout(dt);
     draw();
+    watcher?.(_now);
   }
   const loop = paced(scope(), frame);
 
@@ -450,6 +454,14 @@ async function boot(): Promise<void> {
     grove,
     tick,
     draw,
+    step(dt) {
+      tick(dt);
+      aim(false);
+    },
+    watch(fn) {
+      watcher = fn;
+    },
+    small: () => small,
     snap: () => {
       aim(true);
     },

@@ -81,6 +81,8 @@ export interface TraceSummary {
   readonly over33: number;
   readonly over50: number;
   readonly worstMs: number;
+  readonly gcCount: number;
+  readonly gcMs: number;
   readonly topTasks: readonly TraceTask[];
   readonly categories: Readonly<Record<string, number>>;
 }
@@ -118,12 +120,22 @@ export interface ProbeTab {
   click(x: number, y: number): Promise<void>;
   move(x: number, y: number): Promise<void>;
   key(k: string): Promise<void>;
+  /** Holds a key down until `keyUp`. */
+  keyDown(k: string): Promise<void>;
+  keyUp(k: string): Promise<void>;
   resetProbe(): Promise<void>;
   readProbe(): Promise<ProbeSnapshot>;
   measureMetrics<T>(fn: () => Promise<T>): Promise<{ result: T; metrics: MetricsDelta | null }>;
   trace<T>(fn: () => Promise<T>, minTaskMs?: number): Promise<{ result: T; trace: TraceSummary | null }>;
   cpuProfile<T>(fn: () => Promise<T>): Promise<{ result: T; top: readonly CpuProfileEntry[] }>;
+  /** Where the page allocated while `fn` ran: bytes sampled by the function that allocated them (Chromium only). */
+  allocProfile<T>(fn: () => Promise<T>): Promise<{ result: T; top: readonly AllocEntry[] }>;
   close(): Promise<void>;
+}
+
+export interface AllocEntry {
+  readonly fn: string;
+  readonly kb: number;
 }
 
 export const PROBE_INIT = String.raw`(() => {
@@ -423,6 +435,7 @@ class TraceCollector {
   private readonly tasks: { readonly key: string; readonly ts: number; readonly dur: number; readonly tdur: number }[] =
     [];
   private readonly catsByThread = new Map<string, Map<string, number>>();
+  private readonly gcs: { readonly key: string; readonly dur: number }[] = [];
   private readonly minTaskMs: number;
 
   constructor(minTaskMs: number) {
@@ -474,6 +487,7 @@ class TraceCollector {
         name === "WebSocketReceive" ||
         name.startsWith("V8.GC")
       ) {
+        if (name === "MinorGC" || name === "MajorGC") this.gcs.push({ key, dur: e.dur });
         let cmap = this.catsByThread.get(key);
         if (!cmap) {
           cmap = new Map();
@@ -571,6 +585,8 @@ class TraceCollector {
       over33,
       over50,
       worstMs: Math.round((worstUs / 1000) * 100) / 100,
+      gcCount: this.gcs.filter((g) => keep(g.key)).length,
+      gcMs: Math.round(this.gcs.filter((g) => keep(g.key)).reduce((n, g) => n + g.dur / 1000, 0) * 100) / 100,
       topTasks,
       categories: cats,
     };
@@ -615,12 +631,37 @@ function summarizeCpuProfile(profile: unknown): CpuProfileEntry[] {
     .map(([fn, v]) => ({ fn, selfMs: Math.round((v.us / 1000) * 100) / 100, hits: v.hits }));
 }
 
+function summarizeAllocProfile(profile: unknown): AllocEntry[] {
+  const bySite = new Map<string, number>();
+  // A built-in's bytes go to the page's function that called it.
+  const walk = (node: unknown, caller: string): void => {
+    if (!isRecord(node)) return;
+    const cf = isRecord(node.callFrame) ? node.callFrame : {};
+    const fn = typeof cf.functionName === "string" && cf.functionName !== "" ? cf.functionName : "(anon)";
+    const url = typeof cf.url === "string" && cf.url !== "" ? (cf.url.split("/").at(-1) ?? cf.url) : "";
+    const line = typeof cf.lineNumber === "number" ? cf.lineNumber + 1 : 0;
+    const here = url === "" ? `${fn} < ${caller}` : `${fn} @ ${url}:${line}`;
+    const self = typeof node.selfSize === "number" ? node.selfSize : 0;
+    if (self > 0) bySite.set(here, (bySite.get(here) ?? 0) + self);
+    if (Array.isArray(node.children))
+      for (const c of node.children) walk(c, url === "" ? caller : `${fn} @ ${url}:${line}`);
+  };
+  if (isRecord(profile)) walk(profile.head, "(root)");
+  return [...bySite.entries()]
+    .toSorted((a, b) => b[1] - a[1])
+    .slice(0, 20)
+    .map(([fn, bytes]) => ({ fn, kb: Math.round(bytes / 1024) }));
+}
+
 // Chromium SingletonSocket fails if TMPDIR exceeds ~70 chars.
 function shortTmpRoot(): string {
   const dir = `${homedir()}/.cache/lp`;
   mkdirSync(dir, { recursive: true });
   return dir;
 }
+
+// Windows' key codes for the keys the tours hold, which Chromium wants with them.
+const VK: Readonly<Record<string, number>> = { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 };
 
 // Launches headless Chromium and attaches to its own first tab (required so rAF runs).
 export async function launchChromium(
@@ -829,6 +870,12 @@ export async function launchChromium(
       await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: k, code: k });
       await send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code: k });
     },
+    async keyDown(k: string): Promise<void> {
+      await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: k, code: k, windowsVirtualKeyCode: VK[k] ?? 0 });
+    },
+    async keyUp(k: string): Promise<void> {
+      await send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code: k, windowsVirtualKeyCode: VK[k] ?? 0 });
+    },
     async resetProbe(): Promise<void> {
       await tab.eval("window.__perf?.reset()");
     },
@@ -891,6 +938,18 @@ export async function launchChromium(
       const profile = isRecord(stopped) ? stopped.profile : null;
       return { result, top: summarizeCpuProfile(profile) };
     },
+    async allocProfile<T>(fn: () => Promise<T>): Promise<{ result: T; top: readonly AllocEntry[] }> {
+      await send("HeapProfiler.enable");
+      await send("HeapProfiler.startSampling", {
+        samplingInterval: 4096,
+        includeObjectsCollectedByMajorGC: true,
+        includeObjectsCollectedByMinorGC: true,
+      });
+      const result = await fn();
+      const stopped = await send("HeapProfiler.stopSampling");
+      await send("HeapProfiler.disable");
+      return { result, top: summarizeAllocProfile(isRecord(stopped) ? stopped.profile : null) };
+    },
     async close(): Promise<void> {
       ws.close();
       bws.close();
@@ -902,6 +961,14 @@ export async function launchChromium(
   };
   return tab;
 }
+
+// WebDriver's code points for the keys the tours hold.
+const BIDI_KEYS: Readonly<Record<string, string>> = {
+  ArrowLeft: "\uE012",
+  ArrowUp: "\uE013",
+  ArrowRight: "\uE014",
+  ArrowDown: "\uE015",
+};
 
 export async function launchFirefox(width = 1280, height = 760, dpr = 1): Promise<ProbeTab> {
   const port = 9900 + Math.floor(Math.random() * 80);
@@ -1102,6 +1169,18 @@ export async function launchFirefox(width = 1280, height = 760, dpr = 1): Promis
         ],
       });
     },
+    async keyDown(k: string): Promise<void> {
+      await send("input.performActions", {
+        context,
+        actions: [{ type: "key", id: "kbd", actions: [{ type: "keyDown", value: BIDI_KEYS[k] ?? k }] }],
+      });
+    },
+    async keyUp(k: string): Promise<void> {
+      await send("input.performActions", {
+        context,
+        actions: [{ type: "key", id: "kbd", actions: [{ type: "keyUp", value: BIDI_KEYS[k] ?? k }] }],
+      });
+    },
     async resetProbe(): Promise<void> {
       await tab.eval("window.__perf?.reset()");
     },
@@ -1115,6 +1194,9 @@ export async function launchFirefox(width = 1280, height = 760, dpr = 1): Promis
       return { result: await fn(), trace: null };
     },
     async cpuProfile<T>(fn: () => Promise<T>): Promise<{ result: T; top: readonly CpuProfileEntry[] }> {
+      return { result: await fn(), top: [] };
+    },
+    async allocProfile<T>(fn: () => Promise<T>): Promise<{ result: T; top: readonly AllocEntry[] }> {
       return { result: await fn(), top: [] };
     },
     async close(): Promise<void> {

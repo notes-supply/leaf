@@ -45,6 +45,9 @@ export interface Picture {
   glows(g: Ctx, cx: number, cy: number, spark: HTMLCanvasElement): void;
 }
 
+/** Where the last picture put the world and the player, in canvas pixels, for the tours' judder measure. */
+export const seen = { camX: 0, camY: 0, youX: Number.NaN, youY: Number.NaN };
+
 const buffers = {
   buf: makeCanvas(320, 190, true),
   dusk: makeCanvas(320, 190, true),
@@ -137,6 +140,10 @@ function drawActor(g: Ctx, a: Actor, cx: number, cy: number): void {
   if (!frame) return;
   const x = Math.round(at.x) - cx;
   const y = Math.round(at.y - hopOf(a)) - cy;
+  if (a === G.player) {
+    seen.youX = x * G.view.z;
+    seen.youY = y * G.view.z;
+  }
   if (a.alpha < 1) g.globalAlpha = a.alpha;
   g.drawImage(gpuCanvas(frame), x - FOOT_X, y - FOOT_Y);
   if (a.carry && a.dir !== 3) crate(g, a.dir === 1 ? x - 7 : a.dir === 2 ? x + 1 : x - 3, y - 12 + (pose % 2));
@@ -218,6 +225,9 @@ export function drawPicture(pic: Picture): HTMLCanvasElement {
   const cx = Math.round(G.cam.x);
   const cy = Math.round(G.cam.y);
   const people = pic.people();
+  seen.camX = cx * G.view.z;
+  seen.camY = cy * G.view.z;
+  seen.youX = Number.NaN;
 
   g.fillStyle = "#141f1c";
   g.fillRect(0, 0, w, h);
