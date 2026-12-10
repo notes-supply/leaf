@@ -28,6 +28,12 @@ this is only how they look.
   the raid's table and the town's camps alike: nobody yet, then their name and made-up look, then
   their own skin. `nameOf` is what
   anyone on the stump is called, and `shownAs` changes when a figure's name or pictures do.
+- `src/critters.txt`: every critter (`packages/critters`) typed the same way, a block for each form of each
+  species (`tump 1`, `tump 2`); `src/critters.ts` reads them (`critterArt`) and has the moonlit colours
+  (`MOONLIT_PAL`), a rule over the letters' colours, so no species has a moonlit picture typed. `framesOf`
+  bakes a raid figure by its kind; a critter is not one, so until `bake` takes any art and colours they are
+  drawn still (`apps/battler/review/critters.ts`, the sheets: `?sheet=critters`, `critters-habitats`,
+  `critters-starters`).
 - `src/move.ts`: a figure going from one point to another in an arc (`Move`, `moveAt`), which every
   table moves its figures by.
 
