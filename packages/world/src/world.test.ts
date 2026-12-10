@@ -245,20 +245,6 @@ describe("the world file", () => {
     expect(fringed.slice(0, 10)).toEqual([]);
   });
 
-  it("marks the tiles beside a site in near.png: no site's, with a site's tile among their 8 neighbours", () => {
-    const [owners, near] = [grey(join(DATA, "sites.png")), grey(join(DATA, "near.png"))];
-    let wrong = 0;
-    for (let y = 1; y < SIZE - 1; y++)
-      for (let x = 1; x < SIZE - 1; x++) {
-        const t = y * SIZE + x;
-        const beside =
-          owners[t] === 0 &&
-          [-SIZE - 1, -SIZE, -SIZE + 1, -1, 1, SIZE - 1, SIZE, SIZE + 1].some((d) => (owners[t + d] ?? 0) > 0);
-        if ((near[t] === 1) !== beside) wrong++;
-      }
-    expect(wrong).toBe(0);
-  });
-
   it("puts every site on dry ground, level across it", () => {
     const [owners, ground, height] = ["sites.png", "ground.png", "height.png"].map((f) => grey(join(DATA, f)));
     const wet = new Set(["water", "shallows", "marsh", "face"]);

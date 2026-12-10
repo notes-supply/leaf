@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { readWorld } from "@sequoia-leaf/world";
 
-import { signpostAt } from "./country-behind.ts";
+import { countryOn, joined, signpostAt, yardOnCountry, yardSited } from "./country-behind.ts";
 
 const world = readWorld(await Bun.file(new URL("../../../packages/world/data/world.json", import.meta.url)).text());
 
@@ -34,5 +34,15 @@ describe("a site's signpost", () => {
       expect(s.gate.y - at.y).toBeGreaterThan(1);
       expect(s.gate.y - at.y).toBeLessThan(2);
     }
+  });
+});
+
+describe("a yard on its site", () => {
+  test("draws the forest's floor, not its land alone, while no country is drawn under it: a 2D painter, or a country not ready", () => {
+    countryOn(new URLSearchParams("country"));
+    joined.home = () => true;
+    expect(yardSited()).toBe(true);
+    // No card has laid the country: the page picks `art.ground`, so its ground not cleared never shows nothing.
+    expect(yardOnCountry()).toBe(false);
   });
 });

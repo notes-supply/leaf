@@ -15,6 +15,7 @@ import { MARGIN } from "../art/ground.ts";
 import { LYING, rawAt } from "../art/lying.ts";
 import { CLAY, COAL, DEEP, IRON, LILAC } from "../art/pal.ts";
 import type { Box, Cleared } from "../ground-source.ts";
+import { BUSH_IN, BUSH_OUT, BUSH_VERTEX, Bushes, HEDGE_PAINT, nearCleared, placeBushes, yardRow } from "./hedge.ts";
 
 const vec3 = (hex: string): string =>
   `vec3(${[1, 3, 5].map((i) => (Number.parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(5)).join(", ")})`;
@@ -126,6 +127,8 @@ precision highp int;
 uniform highp usampler2D tiles;
 uniform ivec2 land;
 uniform vec2 depot;
+/** A yard on its site, the country round it: its ground it has not cleared is the country's, its hedgerows over it (\`YARD_BUSHES_V\`). */
+uniform bool sited;
 ${FRAME_IN}
 out vec4 colour;
 ${GROUND_ART}
@@ -175,8 +178,9 @@ vec3 floorAt(int x, int y) {
     }
   float reach = d > 0 ? 12.5 + (vnoise(fx / 5.0, fy / 5.0, 23) - 0.5) * 6.0 : 0.0;
   if (d > 0 && near < reach) return patchOf(d, near > reach - 1.5, hash(x, y, 30 + d), hash(x >> 1, y >> 1, 40 + d), x, y, jy);
-  // The forest's floor where the yard has not cleared the plot.
+  // The forest's floor where the yard has not cleared the plot; on its site, the country's ground.
   if (at(t).b == 0u) {
+    if (sited) return vec3(-1.0);
     float n = vnoise(fx / 22.0, fy / 16.0, 7);
     if (hash(x, y, 8) > 0.975) return GREEN[1];
     return n > 0.62 ? GREEN[0] : n < 0.3 ? DEEP[1] : DEEP[2];
@@ -207,7 +211,42 @@ void main() {
 ${ART_HERE}
   // Past the ground's bounds (the land and the forest's margin round it) nothing is drawn, as on the CPU.
   if (art.x < -${MARGIN.l} || art.y < -${MARGIN.t} || art.x >= land.x * TILE + ${MARGIN.r} || art.y >= land.y * TILE + ${MARGIN.b}) discard;
-  colour = vec4(floorAt(art.x, art.y), 1.0);
+  vec3 c = floorAt(art.x, art.y);
+  if (c.r < 0.0) discard;
+  colour = vec4(c, 1.0);
+}`;
+
+/** A yard on its site's hedgerows, a bush an instance (`view/hedge.ts`), laid on its floor's frame. */
+const YARD_BUSHES_V = `#version 300 es
+precision highp float;
+precision highp int;
+in vec2 corner2;
+${FRAME_IN}
+uniform int stage;
+${BUSH_OUT}
+${BUSH_VERTEX}
+void main() {
+  vec2 art = bushVertex(corner2, stage);
+  vec2 px = (art - corner - origin) * scale;
+  gl_Position = vec4(px.x / size.x * 2.0 - 1.0, up ? px.y / size.y * 2.0 - 1.0 : 1.0 - px.y / size.y * 2.0, 0.0, 1.0);
+}`;
+/** A bush's pixels on the floor's frame, within the part being made (`part`, art pixels): its shade (stage 0) or itself. */
+const YARD_BUSHES_F = `#version 300 es
+precision highp float;
+precision highp int;
+${FRAME_IN}
+uniform ivec4 part;
+uniform int stage;
+${BUSH_IN}
+out vec4 colour;
+${GROUND_ART}
+${HEDGE_PAINT}
+void main() {
+${ART_HERE}
+  if (art.x < part.x || art.y < part.y || art.x >= part.x + part.z || art.y >= part.y + part.w) discard;
+  vec4 col;
+  if (!bushPaint(art, foot, mid, radius, treed > 0.5, stage, col)) discard;
+  colour = col;
 }`;
 
 /**
@@ -232,7 +271,8 @@ ${ART_HERE}
 
 /** What a draw of the floor shows: the floor made from the land as `cleared` says (`whose` naming that), or a part of it made before (`baked`), and the box it covers in the land's art pixels. */
 export type FloorFrom =
-  { readonly cleared: Cleared; readonly whose: string } | { readonly baked: WebGLTexture | null; readonly cell: Box };
+  | { readonly cleared: Cleared; readonly whose: string; readonly sited?: boolean }
+  | { readonly baked: WebGLTexture | null; readonly cell: Box };
 
 /** How long the card has to make the floor ready before the page keeps the floor made on the CPU for good, in milliseconds. */
 const GIVE_UP_MS = 5000;
@@ -312,7 +352,7 @@ export class YardFloor {
   #gaveUp = false;
   #gl: WebGL2RenderingContext | null = null;
   /** The floor's program, and the one that draws what was made of it (`KEPT`); null if the card could not make them. */
-  #programs: { floor: WebGLProgram; kept: WebGLProgram } | null = null;
+  #programs: { floor: WebGLProgram; kept: WebGLProgram; bushes: WebGLProgram } | null = null;
   /** Whether the programs' linking has been asked after: not until they are first drawn, so that they link while the page opens. */
   #linked = false;
   /** Whether the page has asked if the floor is ready before it was sent to the card. */
@@ -322,6 +362,10 @@ export class YardFloor {
   #vao: WebGLVertexArrayObject | null = null;
   #tiles: WebGLTexture | null = null;
   #whose: string | null = null;
+  /** The land's tiles' nearness to cleared ground as last sent (`nearCleared`): which cells may hold a bush. */
+  #near: { readonly land: Land; readonly near: Uint8Array } | null = null;
+  /** The bushes' cells on the card. */
+  #drawn: Bushes | null = null;
   readonly #at = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
 
   /**
@@ -375,7 +419,7 @@ export class YardFloor {
     if (
       this.#linked ||
       (done === undefined && this.#linkedBy === null) ||
-      (done !== undefined && [ps.floor, ps.kept].every((p) => gl.getProgramParameter(p, done) === true))
+      (done !== undefined && [ps.floor, ps.kept, ps.bushes].every((p) => gl.getProgramParameter(p, done) === true))
     )
       return true;
     if (performance.now() - this.#sentAt < GIVE_UP_MS) return false;
@@ -420,8 +464,11 @@ export class YardFloor {
       gl.uniform1i(at("tiles"), 0);
       gl.uniform2i(at("land"), land.w, land.h);
       gl.uniform2f(at("depot"), land.depot[0], land.depot[1]);
+      gl.uniform1i(at("sited"), Number("cleared" in from && from.sited === true));
     }
     if ("whose" in from && this.#whose !== from.whose) {
+      // How near cleared ground each tile is, where a yard on its site has its hedgerows (`view/hedge.ts`).
+      this.#near = { land, near: nearCleared(land, from.cleared) };
       // The painter has the card premultiply what it is given by its alpha: tiles are numbers, not colours.
       const premultiplied = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) === true;
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -460,16 +507,53 @@ export class YardFloor {
       Math.max(a, b),
     );
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if ("cleared" in from && from.sited === true)
+      this.#bushes(
+        gl,
+        ps.bushes,
+        frame,
+        land,
+        x,
+        y,
+        part ?? { x, y, w: frame.w / frame.scale, h: frame.h / frame.scale },
+      );
     return true;
   }
 
+  /** On a yard on its site, its hedgerows over the floor just drawn, within `part` (art pixels), its tiles on unit 0. */
+  #bushes(
+    gl: WebGL2RenderingContext,
+    p: WebGLProgram,
+    frame: CustomFrame,
+    land: Land,
+    x: number,
+    y: number,
+    part: Box,
+  ): void {
+    gl.useProgram(p);
+    const at = (name: string): WebGLUniformLocation | null => gl.getUniformLocation(p, name);
+    const near = this.#near?.land === land ? this.#near.near : null;
+    if (near === null) return;
+    const placed = placeBushes(part.x, part.y, part.x + part.w, part.y + part.h, yardRow(land, near));
+    if (placed.length === 0) return;
+    gl.uniform2f(at("corner"), x, y);
+    gl.uniform1f(at("scale"), frame.scale);
+    gl.uniform2f(at("origin"), frame.originX, frame.originY);
+    gl.uniform2f(at("size"), frame.w, frame.h);
+    gl.uniform1i(at("up"), Number(frame.up));
+    gl.uniform3f(at("disc"), ...frame.disc);
+    gl.uniform4i(at("part"), Math.floor(part.x), Math.floor(part.y), Math.ceil(part.w), Math.ceil(part.h));
+    this.#drawn ??= new Bushes(gl);
+    this.#drawn.draw(placed, (stage) => gl.uniform1i(at("stage"), stage));
+  }
+
   /** The programs on `gl`, their link asked after the first time; null if the card could not make them. */
-  #linkedOn(gl: WebGL2RenderingContext): { floor: WebGLProgram; kept: WebGLProgram } | null {
+  #linkedOn(gl: WebGL2RenderingContext): { floor: WebGLProgram; kept: WebGLProgram; bushes: WebGLProgram } | null {
     if (this.#gl !== gl) this.start(gl);
     const ps = this.#programs;
     if (!this.#linked && ps !== null) {
       this.#linked = true;
-      if ([ps.floor, ps.kept].every((p) => gl.getProgramParameter(p, gl.LINK_STATUS) === true))
+      if ([ps.floor, ps.kept, ps.bushes].every((p) => gl.getProgramParameter(p, gl.LINK_STATUS) === true))
         this.readyIn = performance.now() - this.#sentAt;
       else {
         this.#programs = null;
@@ -523,10 +607,12 @@ export class YardFloor {
     this.#gl = gl;
     this.#at.clear();
     this.#whose = null;
+    this.#near = null;
+    this.#drawn = null;
     this.#linked = false;
     this.#compiling = gl.getExtension("KHR_parallel_shader_compile");
-    const [floor, kept] = [link(gl, YARD_GROUND), link(gl, KEPT)];
-    this.#programs = floor && kept ? { floor, kept } : null;
+    const [floor, kept, bushes] = [link(gl, YARD_GROUND), link(gl, KEPT), link(gl, YARD_BUSHES_F, YARD_BUSHES_V)];
+    this.#programs = floor && kept && bushes ? { floor, kept, bushes } : null;
     this.#vao = gl.createVertexArray();
     gl.bindVertexArray(this.#vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -548,10 +634,10 @@ in vec2 corner2;
 uniform vec4 rect;
 void main() { gl_Position = vec4(mix(rect.xy, rect.zw, corner2), 0.0, 1.0); }`;
 
-function link(gl: WebGL2RenderingContext, fragment: string): WebGLProgram | null {
+function link(gl: WebGL2RenderingContext, fragment: string, vertex = QUAD): WebGLProgram | null {
   const p = gl.createProgram();
   for (const [type, src] of [
-    [gl.VERTEX_SHADER, QUAD],
+    [gl.VERTEX_SHADER, vertex],
     [gl.FRAGMENT_SHADER, fragment],
   ] as const) {
     const s = gl.createShader(type);
@@ -562,12 +648,20 @@ function link(gl: WebGL2RenderingContext, fragment: string): WebGLProgram | null
   }
   // Its corner at 0, so that nothing need wait for the link to ask where it is.
   gl.bindAttribLocation(p, 0, "corner2");
+  gl.bindAttribLocation(p, 1, "placed");
+  gl.bindAttribLocation(p, 2, "shape");
   gl.linkProgram(p);
   return p;
 }
 
 /** The floor of `box` (the land's art pixels) drawn onto the whole of `gl`'s drawing buffer, a texel to an art pixel stretched to fit: for a review page. */
-export function drawYardGround(gl: WebGL2RenderingContext, land: Land, cleared: Cleared, box: Box): void {
+export function drawYardGround(
+  gl: WebGL2RenderingContext,
+  land: Land,
+  cleared: Cleared,
+  box: Box,
+  sited = false,
+): void {
   const frame: CustomFrame = {
     w: gl.drawingBufferWidth,
     h: gl.drawingBufferHeight,
@@ -578,5 +672,5 @@ export function drawYardGround(gl: WebGL2RenderingContext, land: Land, cleared: 
     disc: [0, 0, -1],
   };
   gl.viewport(0, 0, frame.w, frame.h);
-  new YardFloor().draw(gl, frame, land, { cleared, whose: "review" }, box.x, box.y);
+  new YardFloor().draw(gl, frame, land, { cleared, whose: "review", sited }, box.x, box.y);
 }

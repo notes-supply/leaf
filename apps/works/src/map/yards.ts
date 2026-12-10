@@ -81,7 +81,7 @@ export class FarYards {
     let hand = hands.find((h) => h.yard?.land === yard.land);
     if (hand === undefined) {
       if (hands.length < PLANS_HELD) {
-        hand = { plan: makePlan(P), yard: null, cut: null, made: 0, sheet: null, put: -1, used: 0 };
+        hand = { plan: makePlan(P, true), yard: null, cut: null, made: 0, sheet: null, put: -1, used: 0 };
         hands.push(hand);
       } else hand = hands.toSorted((a, b) => a.used - b.used)[0] ?? hands[0];
       if (hand === undefined) throw new Error("No plan in hand");

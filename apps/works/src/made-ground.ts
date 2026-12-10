@@ -373,7 +373,15 @@ export class ShaderGround implements GroundOnCard {
         checked = true;
         drawn =
           this.#floor.onCpu === null &&
-          this.#floor.draw(card, frame, this.#src.land, { cleared: hands.cleared, whose: line }, b.x, b.y, part);
+          this.#floor.draw(
+            card,
+            frame,
+            this.#src.land,
+            { cleared: hands.cleared, whose: line, sited: this.#src.sited },
+            b.x,
+            b.y,
+            part,
+          );
       });
       made.parts.add(keyOf(part));
       made.bare.add(keyOf(part));

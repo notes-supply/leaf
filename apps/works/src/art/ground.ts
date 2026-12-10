@@ -14,6 +14,7 @@ import { clamp, type Ctx, hash, makeCanvas, type Pt, vnoise } from "@sequoia-lea
 
 import type { Box, Cleared, YardGround } from "../ground-source.ts";
 import { shapes } from "../shapes.ts";
+import { YardBushes } from "../view/hedge.ts";
 import { TILE } from "./belts.ts";
 import { lie, LYING, patchOf, rawAt } from "./lying.ts";
 import { nearFerns, trunkBox, trunkPixel } from "./nature.ts";
@@ -29,6 +30,8 @@ export const MARGIN = { l: 56, r: 56, t: 88, b: 56 } as const;
  */
 export interface Ground extends YardGround {
   readonly bounds: Box;
+  /** On its site, the country round it: its tiles on no plot are the country's, not drawn (`floorPixels`, `yardTiles`). */
+  readonly sited: boolean;
   /**
    * What stands on the floor in a view (flowers on the yard's own plots, what lies in the ground, the forest's
    * trunks and ferns round the clearing), each drawn as a picture made the first time it is in view: the floor
@@ -148,12 +151,14 @@ export function wildFloor(x: number, y: number): string {
  * at 0, 0, where the page's pixels and the country's are one. Every noise and grain of the floor is
  * the country's at that pixel, so a yard's floor and the country's ground round it, which are drawn
  * from the same noises (`art/country/floors.ts`), line up. `edges` darkens the grass along the land's
- * edge, as a yard alone has it; a yard on its site has the country beyond its plots, and none.
+ * edge, as a yard alone has it; a yard on its site has the country beyond its plots, and none. `sited`, a yard on its
+ * site: ground it has not cleared is the country's, `NOTHING` here, as the card's floor leaves it.
  */
 export function floorOf(
   land: Land,
   at: Pt = { x: 0, y: 0 },
   edges = true,
+  sited = false,
 ): (x: number, y: number, wild: boolean) => string {
   const mw = land.w * TILE;
   const mh = land.h * TILE;
@@ -208,7 +213,7 @@ export function floorOf(
       return patchOf(d, rim, f, g2, x, y, jy);
     }
 
-    if (wild) return wildFloor(x, y);
+    if (wild) return sited ? NOTHING : wildFloor(x, y);
 
     // The packed earth of the yard round the depot, and the path from its door down to the gate.
     const td = earth(x, y);
@@ -337,6 +342,9 @@ export function pack(col: string): number {
 }
 
 /** The floor's pixels of a box, a row at a time, before anything is drawn over them: the yard's or the forest's by plot, and beyond the ground its colour. */
+/** A pixel `floorOf` leaves to the country under it. */
+export const NOTHING = "";
+
 function* floorPixels(
   g: Ctx,
   gr: Ground,
@@ -345,6 +353,8 @@ function* floorPixels(
   owned: Cleared,
 ): Generator<void, void, undefined> {
   const { land, bounds: e } = gr;
+  // On its site, the hedgerows where the yard's own meets what it has not cleared, laid over the floor as the card lays them.
+  const bushes = gr.sited ? new YardBushes(land, owned) : null;
   const img = g.createImageData(b.w, b.h);
   const px = new Uint32Array(img.data.buffer);
   const mw = land.w * TILE;
@@ -368,9 +378,9 @@ function* floorPixels(
       const c = at(x, y, onMap && !owned(land.plot[ty * land.w + Math.floor(x / TILE)] ?? -1));
       if (c !== col) {
         col = c;
-        n = pack(c);
+        n = c === NOTHING ? 0 : pack(c);
       }
-      px[row * b.w + k] = n;
+      px[row * b.w + k] = bushes ? bushes.over(x, y, n) : n;
     }
   }
   g.putImageData(img, 0, 0);
@@ -519,7 +529,7 @@ function thingsOn(land: Land, e: Box, ranks: readonly Trunk[]): Ground["drawThin
  * neighbour's is drawn (`kept-yards.ts`).
  */
 export function makeGround(land: Land, sited = false): Ground {
-  const at = floorOf(land);
+  const at = floorOf(land, undefined, true, sited);
   const ranks = trunks(land);
   const bounds: Box = sited
     ? { x: 0, y: 0, w: land.w * TILE, h: land.h * TILE }
@@ -527,6 +537,7 @@ export function makeGround(land: Land, sited = false): Ground {
   const gr: Ground = {
     land,
     bounds,
+    sited,
     // The floor alone: what stands on it is drawn over it each frame (`drawThings`), whichever way the floor is drawn.
     *painting(g, b, owned) {
       yield* floorPixels(g, gr, at, b, owned);

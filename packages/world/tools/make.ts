@@ -2461,16 +2461,7 @@ for (let j = 0; j < Q; j++)
 mkdirSync(OUT, { recursive: true });
 writeFileSync(join(OUT, "world.json"), text);
 writeFileSync(join(OUT, "ground.png"), png(N, ground));
-// Beside a site: 1 on a tile no site holds with a site's tile among its 8 neighbours, for the page's hedgerows to read.
-const beside = new Uint8Array(N * N);
-for (let y = 1; y < N - 1; y++)
-  for (let x = 1; x < N - 1; x++) {
-    const t = y * N + x;
-    if (owner[t] === 0 && [-N - 1, -N, -N + 1, -1, 1, N - 1, N, N + 1].some((d) => (owner[t + d] ?? 0) > 0))
-      beside[t] = 1;
-  }
 writeFileSync(join(OUT, "sites.png"), png(N, owner));
-writeFileSync(join(OUT, "near.png"), png(N, beside));
 writeFileSync(
   join(OUT, "height.png"),
   png(

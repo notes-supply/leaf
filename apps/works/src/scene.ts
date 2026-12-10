@@ -59,11 +59,10 @@ import { overYard } from "./borders.ts";
 import {
   countryShown,
   drawCountry,
-  drawCountryFronts,
   drawCountryNames,
   drawCountryTop,
   standSignposts,
-  yardSited,
+  yardOnCountry,
 } from "./country-behind.ts";
 import { drawPlan, drawPlanMarks, farStillGone } from "./far.ts";
 import { bits, rings, smoke, smokeTap } from "./fx.ts";
@@ -564,8 +563,9 @@ export function drawYard(art: Art, now: Moment): boolean {
   const w = S.world;
   const L: Layout = layout(w);
   const near = S.view.z >= 1;
-  // On its site, with the country drawn round it, the yard is its land alone, to its edge, as a neighbour's is.
-  const ground = yardSited() ? art.sited : art.ground;
+  // On its site, with the country drawn round it, the yard is its land alone, to its edge, as a neighbour's is; till then,
+  // and for good where the country cannot be drawn, the forest's floor.
+  const ground = yardOnCountry() ? art.sited : art.ground;
   const hands = handsNow(L, S.clearing);
   // The page's first picture waits for its floor, made a few milliseconds a frame: made all in one, a large
   // screen's took a frame of up to a second on a CPU (the stand-in, while the card compiles the floor).
@@ -919,7 +919,6 @@ function standingLayer(f: Frame, others: readonly Still[]): void {
   eachPerson(art, cx, cy, put);
 
   drawListed(g, 0);
-  drawCountryFronts(g, f.view);
 
   // What the depot takes in hops over the sill and is gone; what a cart stop takes hops into its cart, which rolls under with it.
   for (let n = 0; n < L.intoDepot.length; n++) {

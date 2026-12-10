@@ -12,12 +12,12 @@ import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { reportNowhere } from "@sequoia-leaf/kit/report.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
-import { siteAt, SIZE, type World } from "@sequoia-leaf/world";
+import { type Site, siteAt, SIZE, type World } from "@sequoia-leaf/world";
 import { go, type Ride, seen } from "@sequoia-leaf/world/ride";
 
 import { TILE } from "../art/belts.ts";
 import { beingTaken, holdView, restAt, takeTo, zoomSteps } from "../camera.ts";
-import { joined } from "../country-behind.ts";
+import { countrySiteBytes, countrySites, joined } from "../country-behind.ts";
 import { SKINS } from "../figure/skins.ts";
 import { youAt } from "../figure/you.ts";
 import { neighbourDrawn } from "../neighbours.ts";
@@ -42,7 +42,7 @@ import {
   type View,
 } from "./card.ts";
 import { countryUi, type Shown } from "./country.ts";
-import { drawOutlines, type Outline } from "./marks.ts";
+import { drawMarks, type SiteMark } from "./marks.ts";
 import { drawRiders, heardRides, ridersShown } from "./riders.ts";
 import { siteLands } from "./site-lands.ts";
 import { artReads, drawTrap } from "./trap.ts";
@@ -291,11 +291,19 @@ export function countryPress(pageX: number, pageY: number): boolean {
   const { land } = S.world;
   const onLand = at.x >= place.x && at.y >= place.y && at.x < place.x + land.w && at.y < place.y + land.h;
   if (!mapShown() && (onLand || on.claims.mine === null)) return false;
-  const site = siteAt(w, at.x, at.y);
+  const site = siteUnder(w, at);
   const town = site === undefined ? townAt(w, at, pageX, pageY) : null;
   on.picked = site !== undefined ? { site: site.id } : town !== null ? { town } : null;
   draw();
   return true;
+}
+
+/** The site whose outline holds the world point `at` (sites.png), not its box: boxes of grown sites overlap. */
+function siteUnder(w: World, at: Pt): Site | undefined {
+  const tiles = countrySiteBytes();
+  if (!tiles) return siteAt(w, at.x, at.y);
+  const [x, y] = [Math.floor(at.x), Math.floor(at.y)];
+  return x < 0 || y < 0 || x >= SIZE || y >= SIZE ? undefined : w.sites[(tiles[y * SIZE + x] ?? 0) - 1];
 }
 
 /** The member dragged the map: the camera stops following the trap until the next Go. */
@@ -351,14 +359,20 @@ const BARK_WASH = [0.2, 0.12, 0.07, 0.4] as const;
 /** Free but too small for your yard (premultiplied): a grey edge over a dimming wash. */
 const SMALL = [0.42, 0.42, 0.4, 0.75] as const;
 const SMALL_WASH = [0, 0, 0, 0.35] as const;
+const NO_WASH = [0, 0, 0, 0] as const;
 
 /** The marks and the picked site, over the country. */
 function over(p: Painter, corner: Pt): void {
   const w = on.world;
   if (w === null) return;
-  const box = (id: number): { x: number; y: number; w: number; h: number } | undefined =>
-    w.sites.find((s) => s.id === id);
-  const all: Outline[] = [];
+  const sites = countrySites();
+  if (sites === undefined) return;
+  const box = (id: number): (Site & { place: number }) | undefined => {
+    const at = w.sites.findIndex((s) => s.id === id);
+    const s = w.sites[at];
+    return s && { ...s, place: at };
+  };
+  const all: SiteMark[] = [];
   // Until a neighbour's yard is drawn on its site (from `YARDS_FROM`, once it has come), a held site's mark says it is held.
   const yards = TILE * S.view.z >= YARDS_FROM;
   // The marks, which the key reads, out where the key shows; the site picked at every step.
@@ -366,20 +380,20 @@ function over(p: Painter, corner: Pt): void {
     const b = box(m.site);
     if (b === undefined) continue;
     if (m.is === "held") {
-      if (!yards || !neighbourDrawn(m.site)) all.push({ ...b, rgba: BARK_WASH, px: 0 }, { ...b, rgba: BARK, px: 2 });
+      if (!yards || !neighbourDrawn(m.site)) all.push({ ...b, wash: BARK_WASH, edge: BARK, px: 2 });
       continue;
     }
     // Free but too small for your yard: dimmed, a grey edge, neither the free sites' green nor a holder's bark.
     if (m.is === "small") {
-      all.push({ ...b, rgba: SMALL_WASH, px: 0 }, { ...b, rgba: SMALL, px: 1 });
+      all.push({ ...b, wash: SMALL_WASH, edge: SMALL, px: 1 });
       continue;
     }
-    if (m.is === "home") all.push({ ...b, rgba: [0.25, 0.19, 0.07, 0.25], px: 0 });
-    all.push({ ...b, rgba: m.is === "home" ? GOLD : LEAF, px: m.is === "home" ? 3 : 2 });
+    if (m.is === "home") all.push({ ...b, wash: [0.25, 0.19, 0.07, 0.25], edge: GOLD, px: 3 });
+    else all.push({ ...b, wash: NO_WASH, edge: LEAF, px: 2 });
   }
   const picked = on.picked !== null && "site" in on.picked ? box(on.picked.site) : undefined;
-  if (picked !== undefined) all.push({ ...picked, rgba: CREAM, px: 3 });
-  inWorld(p, corner, (gl, cam, fw, fh) => drawOutlines(gl, cam, fw, fh, all));
+  if (picked !== undefined) all.push({ ...picked, wash: NO_WASH, edge: CREAM, px: 3 });
+  inWorld(p, corner, (gl, cam, fw, fh) => drawMarks(gl, cam, fw, fh, sites, all));
 }
 
 /** The trap, over everything else of the frame (the yard's own picture, the towns' names): where its ride has it, or standing at its node facing the way a ride from there sets off; the member drives. */

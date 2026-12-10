@@ -155,9 +155,9 @@ function ahead(d: StillDrawn, box: Box, done: Map<string, number>, until: number
   return k >= squares.length && performance.now() < until;
 }
 
-/** A land's ground, made once: what stands on its floor drawn from it, its pictures kept. */
+/** A land's ground on its site, made once: what stands on its floor drawn from it, its pictures kept. */
 export function groundOf(land: Land): Ground {
-  const ground = grounds.get(land) ?? makeGround(land);
+  const ground = grounds.get(land) ?? makeGround(land, true);
   grounds.set(land, ground);
   return ground;
 }
@@ -188,7 +188,7 @@ function make(
   layer.begin(box.w * scale, box.h * scale, undefined, scale);
   if (ready)
     g.custom((gl, frame) => {
-      floor.draw(gl, frame, d.yard.land, { cleared, whose: d.tag }, box.x, box.y);
+      floor.draw(gl, frame, d.yard.land, { cleared, whose: d.tag, sited: true }, box.x, box.y);
     });
   else floorFromArt(g, ground, box, cleared);
   ground.drawThings(g, box, cleared);

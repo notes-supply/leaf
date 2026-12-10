@@ -30,6 +30,7 @@ import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 
 import { PAINTS, TILE } from "./art/belts.ts";
 import { aimBox, markCovers, pieceBox } from "./big.ts";
+import { yardOnCountry } from "./country-behind.ts";
 import { visibleOthers } from "./figure/others.ts";
 import { you } from "./figure/you.ts";
 import { heldBox, takenUp } from "./held.ts";
@@ -158,8 +159,7 @@ export function drawPlan(
       })),
       P,
     );
-  let plan = plans.get(P);
-  if (!plan) plans.set(P, (plan = makePlan(P)));
+  const plan = planFor(P);
   const painted = paintPlan(plan, y, L);
   const pic = country?.cut(painted, y, L.owned, P, plan.painted) ?? painted;
   g.from(onCard(g, plan, pic), 0, 0, pic.width, pic.height, dx, dy);
@@ -167,6 +167,15 @@ export function drawPlan(
   // In the country, the yard's own lamplight over its plan, as the land round it has its towns' (`map/markers.ts`).
   if (country !== null) yardLamplight(g, y, L, dx, dy, z);
   return [dx, dy];
+}
+
+/** The yard's own plan at `P` pixels a tile: one for a yard on its site with the country drawn round it, one for a yard alone. */
+function planFor(P: number): Plan {
+  const sited = yardOnCountry();
+  const key = P * 2 + Number(sited);
+  let plan = plans.get(key);
+  if (!plan) plans.set(key, (plan = makePlan(P, sited)));
+  return plan;
 }
 
 /** A plan's picture (`pic`: cut to its plots in the country) on the card: put there again only when it was painted again. */
@@ -214,8 +223,7 @@ function neighboursFar(dx: number, dy: number, z: number) {
 
 /** The yard's plan at `P` pixels a tile as the far rungs lay it (`drawPlan`: cut to its plots in the country), for the rung drawn under the near view as the view moves to it or from it (`under.ts`). */
 export function planAt(y: Yard, L: Layout, P: number): HTMLCanvasElement {
-  let plan = plans.get(P);
-  if (!plan) plans.set(P, (plan = makePlan(P)));
+  const plan = planFor(P);
   const painted = paintPlan(plan, y, L);
   return countryFar.now?.cut(painted, y, L.owned, P, plan.painted) ?? painted;
 }

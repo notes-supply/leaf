@@ -1,42 +1,73 @@
-// The map's marks in world tiles, drawn into the painter's frame (`inWorld`): outlines round sites, and a square for the trap.
+// The map's marks in world tiles, drawn into the painter's frame (`inWorld`): each marked site's outline as sites.png has it, never its box.
 import type { Camera } from "../view/camera.ts";
 import { program } from "../view/country.ts";
 
-export interface Outline {
+/** A site's mark: its box and its place in `sites` (sites.png names it so), a wash over its tiles and an edge round them. */
+export interface SiteMark {
   readonly x: number;
   readonly y: number;
   readonly w: number;
   readonly h: number;
-  /** Premultiplied by its alpha, as the painter blends. */
-  readonly rgba: readonly [number, number, number, number];
-  /** Its edge, in screen pixels; 0 fills it. */
+  readonly place: number;
+  /** Premultiplied by its alpha, as the painter blends; a wash of 0 alpha is none. */
+  readonly wash: readonly [number, number, number, number];
+  readonly edge: readonly [number, number, number, number];
+  /** The edge's width in screen pixels, just outside the outline. */
   readonly px: number;
 }
 
-// Each vertex a world point and an offset from it in the frame's pixels (an outline's edge), so a camera's move or zoom
-// changes only the uniforms, and the vertices are sent only when the outlines change.
 const VS = `#version 300 es
-in vec2 at;
-in vec2 off;
-in vec4 rgba;
+in vec2 corner;
+in vec4 box;
+in vec4 wash;
+in vec4 edge;
+in vec2 which;
 uniform vec3 cam;
 uniform vec2 size;
-out vec4 tint;
+out vec2 w;
+flat out vec4 washC;
+flat out vec4 edgeC;
+flat out vec2 site;
 void main() {
-  vec2 s = ((at - cam.xy) * cam.z + off) / (size * 0.5);
+  // The box and the edge's width round it, so the edge outside the outline is in it at every scale.
+  float t = which.y / cam.z;
+  w = box.xy - t + corner * (box.zw + 2.0 * t);
+  vec2 s = (w - cam.xy) * cam.z / (size * 0.5);
   gl_Position = vec4(s.x, -s.y, 0.0, 1.0);
-  tint = rgba;
+  washC = wash;
+  edgeC = edge;
+  site = which;
 }`;
+/** On the site's own tiles its wash; off them, its edge where one of its tiles is within the edge's width on the screen across or down. */
 const FS = `#version 300 es
-precision mediump float;
-in vec4 tint;
+precision highp float;
+precision highp int;
+uniform highp usampler2D sites;
+uniform float scale;
+in vec2 w;
+flat in vec4 washC;
+flat in vec4 edgeC;
+flat in vec2 site;
 out vec4 colour;
-void main() { colour = tint; }`;
+bool ours(vec2 p) { return texelFetch(sites, clamp(ivec2(floor(p)), ivec2(0), ivec2(textureSize(sites, 0) - 1)), 0).r == uint(site.x); }
+void main() {
+  if (ours(w)) {
+    if (washC.a == 0.0) discard;
+    colour = washC;
+    return;
+  }
+  for (float k = 1.0; k <= 3.0; k++) {
+    if (k > site.y) break;
+    float d = k / scale;
+    if (ours(w + vec2(d, 0.0)) || ours(w - vec2(d, 0.0)) || ours(w + vec2(0.0, d)) || ours(w - vec2(0.0, d))) {
+      colour = edgeC;
+      return;
+    }
+  }
+  discard;
+}`;
 
-/** Floats a vertex: its point, its offset and its colour. */
-export const PER = 8;
-
-/** A buffer of the outlines' vertices with its own inputs. Two, sent to by turns: one the card may still be reading is never written. */
+/** A vertex array with its own buffer of the marks. Two, sent to by turns: one the card may still be reading is never written. */
 interface Held {
   readonly vao: WebGLVertexArrayObject;
   readonly buf: WebGLBuffer;
@@ -44,26 +75,32 @@ interface Held {
 interface Made {
   readonly p: WebGLProgram;
   readonly held: readonly [Held, Held];
-  readonly cam: WebGLUniformLocation | null;
-  readonly size: WebGLUniformLocation | null;
-  /** The vertices last sent, which of the two buffers holds them, and how many. */
-  sent: { v: Float32Array; at: 0 | 1; n: number };
+  /** The marks last sent, and which of the two buffers holds them. */
+  sent: { v: Float32Array; at: 0 | 1 };
 }
 const made = new WeakMap<WebGL2RenderingContext, Made>();
+/** Floats an instance: box 4, wash 4, edge 4, its site's byte in sites.png and its edge's width. */
+const STRIDE = 14;
 
-function held(gl: WebGL2RenderingContext, p: WebGLProgram): Held {
+function held(gl: WebGL2RenderingContext, p: WebGLProgram, corners: WebGLBuffer): Held {
   const vao = gl.createVertexArray();
-  const buf = gl.createBuffer();
   gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, corners);
+  const corner = gl.getAttribLocation(p, "corner");
+  gl.enableVertexAttribArray(corner);
+  gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
+  const buf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
   for (const [name, n, off] of [
-    ["at", 2, 0],
-    ["off", 2, 8],
-    ["rgba", 4, 16],
+    ["box", 4, 0],
+    ["wash", 4, 4],
+    ["edge", 4, 8],
+    ["which", 2, 12],
   ] as const) {
     const at = gl.getAttribLocation(p, name);
     gl.enableVertexAttribArray(at);
-    gl.vertexAttribPointer(at, n, gl.FLOAT, false, PER * 4, off);
+    gl.vertexAttribPointer(at, n, gl.FLOAT, false, STRIDE * 4, off * 4);
+    gl.vertexAttribDivisor(at, 1);
   }
   gl.bindVertexArray(null);
   return { vao, buf };
@@ -71,115 +108,49 @@ function held(gl: WebGL2RenderingContext, p: WebGLProgram): Held {
 
 function make(gl: WebGL2RenderingContext): Made {
   const p = program(gl, VS, FS);
-  const m: Made = {
-    p,
-    held: [held(gl, p), held(gl, p)],
-    cam: gl.getUniformLocation(p, "cam"),
-    size: gl.getUniformLocation(p, "size"),
-    sent: { v: new Float32Array(0), at: 0, n: 0 },
-  };
+  const corners = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, corners);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+  const m: Made = { p, held: [held(gl, p, corners), held(gl, p, corners)], sent: { v: new Float32Array(0), at: 0 } };
   made.set(gl, m);
   return m;
 }
 
-/** Two triangles over a box, each corner a world point with an offset in pixels, and its colour. */
-function quad(
-  out: number[],
-  corners: readonly (readonly [number, number, number, number])[],
-  c: Outline["rgba"],
-): void {
-  for (const k of [0, 1, 2, 2, 1, 3]) {
-    const [x, y, dx, dy] = corners[k] ?? [0, 0, 0, 0];
-    out.push(x, y, dx, dy, ...c);
-  }
-}
-
-/** The outlines' vertices, in world tiles and the frame's pixels: the same for any camera. */
-export function vertices(all: readonly Outline[]): Float32Array {
-  const v: number[] = [];
-  for (const o of all) {
-    const [x0, y0, x1, y1, t] = [o.x, o.y, o.x + o.w, o.y + o.h, o.px];
-    if (t === 0) {
-      quad(
-        v,
-        [
-          [x0, y0, 0, 0],
-          [x1, y0, 0, 0],
-          [x0, y1, 0, 0],
-          [x1, y1, 0, 0],
-        ],
-        o.rgba,
-      );
-      continue;
-    }
-    quad(
-      v,
-      [
-        [x0, y0, -t, -t],
-        [x1, y0, t, -t],
-        [x0, y0, -t, 0],
-        [x1, y0, t, 0],
-      ],
-      o.rgba,
-    );
-    quad(
-      v,
-      [
-        [x0, y1, -t, 0],
-        [x1, y1, t, 0],
-        [x0, y1, -t, t],
-        [x1, y1, t, t],
-      ],
-      o.rgba,
-    );
-    quad(
-      v,
-      [
-        [x0, y0, -t, 0],
-        [x0, y0, 0, 0],
-        [x0, y1, -t, 0],
-        [x0, y1, 0, 0],
-      ],
-      o.rgba,
-    );
-    quad(
-      v,
-      [
-        [x1, y0, 0, 0],
-        [x1, y0, t, 0],
-        [x1, y1, 0, 0],
-        [x1, y1, t, 0],
-      ],
-      o.rgba,
-    );
-  }
-  return new Float32Array(v);
-}
-
 const same = (a: Float32Array, b: Float32Array): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
-/** Draws the outlines (a filled box where `px` is 0) through the world's camera, over a frame `w` by `h` pixels. */
-export function drawOutlines(
+/**
+ * Draws the marks through the world's camera over a frame `w` by `h` pixels, each site's tiles read from `sites`
+ * (sites.png on the card). A mark is the same for any camera, so the marks are sent only when they change (a software
+ * renderer's card waits for every frame before to send into a buffer they read).
+ */
+export function drawMarks(
   gl: WebGL2RenderingContext,
   cam: Camera,
   w: number,
   h: number,
-  all: readonly Outline[],
+  sites: WebGLTexture,
+  all: readonly SiteMark[],
 ): void {
   if (all.length === 0) return;
   const m = made.get(gl) ?? make(gl);
-  const v = vertices(all);
+  const v = new Float32Array(all.length * STRIDE);
+  all.forEach((o, i) => v.set([o.x, o.y, o.w, o.h, ...o.wash, ...o.edge, o.place + 1, Math.min(3, o.px)], i * STRIDE));
   // Sent only when they change, to the buffer the card did not read last.
   if (!same(v, m.sent.v)) {
     const at = m.sent.at === 0 ? 1 : 0;
     gl.bindBuffer(gl.ARRAY_BUFFER, m.held[at].buf);
-    gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
-    m.sent = { v, at, n: v.length / PER };
+    gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW);
+    m.sent = { v, at };
   }
   gl.useProgram(m.p);
-  gl.uniform3f(m.cam, cam.x, cam.y, cam.scale);
-  gl.uniform2f(m.size, w, h);
+  gl.uniform3f(gl.getUniformLocation(m.p, "cam"), cam.x, cam.y, cam.scale);
+  gl.uniform2f(gl.getUniformLocation(m.p, "size"), w, h);
+  gl.uniform1f(gl.getUniformLocation(m.p, "scale"), cam.scale);
+  gl.uniform1i(gl.getUniformLocation(m.p, "sites"), 8);
+  gl.activeTexture(gl.TEXTURE8);
+  gl.bindTexture(gl.TEXTURE_2D, sites);
+  gl.activeTexture(gl.TEXTURE0);
   gl.bindVertexArray(m.held[m.sent.at].vao);
-  gl.drawArrays(gl.TRIANGLES, 0, m.sent.n);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, all.length);
   gl.bindVertexArray(null);
 }
