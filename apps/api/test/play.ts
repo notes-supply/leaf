@@ -18,9 +18,11 @@ import type { Play } from "../src/play/service.ts";
 import type { PlayStore } from "../src/play/store.ts";
 import type { Quests } from "../src/quests/store.ts";
 import type { WorldClaims } from "../src/world/claims.ts";
+import type { TownOrders } from "../src/world/orders.ts";
 import type { WorldRegions } from "../src/world/regions.ts";
 import { Rides } from "../src/world/rides.ts";
 import { LiveClient } from "./live-client.ts";
+import { stageOrders } from "./stage-orders.ts";
 import { stagePulls } from "./stage-pulls.ts";
 import { heldSlot, stageRaid, stageWoods } from "./stage-raid.ts";
 import { stageTally } from "./stage-tally.ts";
@@ -725,7 +727,7 @@ const stagingRoute = (
   ) => Effect.Effect<
     unknown,
     unknown,
-    SqlClient.SqlClient | Quests | Coins | WorldClaims | WorldRegions | PlayerNames | Play | PlayStore
+    SqlClient.SqlClient | Quests | Coins | WorldClaims | WorldRegions | PlayerNames | Play | PlayStore | TownOrders
   >,
 ) =>
   HttpRouter.add(
@@ -840,6 +842,7 @@ const served = await leaf.serve(
     stagingRoute("tally", () => stageTally(tester.id, others, clock.now)),
     stagingRoute("sittings", stageTheSittings),
     stagingRoute("world", (ops, who) => stageWorld(who.id, ops)),
+    stagingRoute("orders", (_ops, who) => stageOrders(who.id)),
   ),
 );
 

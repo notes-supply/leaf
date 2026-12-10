@@ -5,6 +5,7 @@
  * the feed says when the first cart leaves.
  */
 import { at, townRefusal, wayTo } from "@sequoia-leaf/factory";
+import { layer } from "@sequoia-leaf/kit/dialog.ts";
 
 import { offerOnPage } from "../home/here.ts";
 import { CARTS_WAIT_WORDS } from "../kinds/route-card.ts";
@@ -12,13 +13,16 @@ import { S } from "../state.ts";
 import { feed } from "../ui/notes.ts";
 import { doNow } from "../yard.ts";
 import { type SendActs, sendsCard, type SendsShown, type SendTown } from "./card.ts";
+import { wantsOf } from "./docks.ts";
 
 /** The dock a card is up for, what the last press came to, and the card on the page. */
 const up: {
   dock: { readonly x: number; readonly y: number } | null;
   said: string | null;
   page: ReturnType<typeof offerOnPage<SendsShown & { readonly acts: SendActs }>> | null;
-} = { dock: null, said: null, page: null };
+  /** Lets go of the card's place in the dialog layer (Escape closes it, Tab stays in it); null while none is up. */
+  layered: (() => void) | null;
+} = { dock: null, said: null, page: null, layered: null };
 
 /** The towns as the card lists them, and why the dock may send to none, for the dock on tile (`x`, `y`) of the yard you build in. */
 export function sendsOf(x: number, y: number): SendsShown {
@@ -29,6 +33,7 @@ export function sendsOf(x: number, y: number): SendsShown {
     name,
     length: wayTo(home, town),
     refused: wayTo(home, town) === null ? "No road joins your home to that town" : null,
+    wants: wantsOf(town),
   }));
   const reach = towns.find((t) => t.length !== null);
   const why = reach === undefined ? null : townRefusal(home, S.world.site, load, reach.town);
@@ -62,6 +67,8 @@ export function close(): void {
   up.dock = null;
   up.said = null;
   draw();
+  up.layered?.();
+  up.layered = null;
 }
 
 /** Opens "Send to…" for the loading dock on tile (`x`, `y`) of the yard you build in (its card's button). */
@@ -69,4 +76,6 @@ export function sendFrom(x: number, y: number): void {
   up.dock = { x, y };
   up.said = null;
   draw();
+  const page = up.page;
+  if (page !== null) up.layered ??= layer(page.at, close);
 }

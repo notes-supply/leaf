@@ -1,5 +1,6 @@
 // The country's interface over the map: one status line with Go home and the way back to your yard, and one docked card
 // for what is picked. The map draws itself and says what was pressed (`select`); this never measures it. Its look is `country.css`.
+import { whole } from "@sequoia-leaf/core";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 
 import {
@@ -50,6 +51,26 @@ const keyOf = (p: Picked): string =>
   p === null ? "" : "site" in p ? `s${p.site}` : "town" in p ? `t${p.town}` : "nowhere";
 
 /** The interface in `root`; `draw` shows it as `s` says, as often as the page likes (each second while riding). */
+/** A town's order bar: filled as far as all who gave have given, its count beside it. */
+function barOf(bar: { readonly done: number; readonly of: number }): HTMLElement {
+  const share = bar.of === 0 ? 0 : Math.min(1, bar.done / bar.of);
+  const fill = el("span", "c-bar-fill", {});
+  fill.style.width = `${(share * 100).toFixed(1)}%`;
+  return el(
+    "div",
+    "c-bar",
+    {
+      role: "meter",
+      "aria-valuemin": "0",
+      "aria-valuemax": String(bar.of),
+      "aria-valuenow": String(bar.done),
+      "aria-label": "The order filled so far",
+    },
+    el("span", "c-bar-track", {}, fill),
+    el("span", "c-bar-n k-d", {}, `${whole(bar.done)} of ${whole(bar.of)}`),
+  );
+}
+
 export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown): void; clear(): DOMRect[] } {
   const line = el("div", "c-status k-plaque", { role: "status" });
   const body = el("div", "c-body");
@@ -128,6 +149,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
           icon("close"),
         ),
       ),
+      card.bar === undefined ? null : barOf(card.bar),
       ...card.lines.map((l) => el("p", "k-read", {}, l)),
       card.said === null ? null : el("p", "k-read k-coral", { role: "alert" }, card.said),
       card.land === undefined ? null : landOf(card.land),

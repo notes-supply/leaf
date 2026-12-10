@@ -36,7 +36,7 @@ const PRINT_NAMES_GIVEN = [
 ];
 
 /** The towns a player told to name everything is told of: one no road reaches, two that roads do. */
-const TOWNS: F.Towns = { names: ["Guild Town", "Saltby", "Windhill"], ways: [null, 900, 2_400] };
+const TOWNS: F.Towns = { names: ["Guild Town", "Saltby", "Windhill"], ways: [null, 900, 2_400], orders: [] };
 
 /**
  * A seeded player who gives a yard commands off the wire, valid and not, with ticks between: every

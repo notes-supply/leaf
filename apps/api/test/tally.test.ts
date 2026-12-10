@@ -471,6 +471,8 @@ describe("the counters' first counts", () => {
         "talk_reports",
         "talk_days",
         "world_homes",
+        "town_gifts",
+        "town_orders",
         "world_regions",
         "country_natural_lands",
         "world_claims",

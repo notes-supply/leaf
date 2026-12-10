@@ -20,6 +20,7 @@ import { Ledger } from "../ledger/store.ts";
 import { Watchers } from "../live/watchers.ts";
 import { playOutcome } from "../metrics.ts";
 import { WorldClaims } from "../world/claims.ts";
+import { TownOrders } from "../world/orders.ts";
 import { budget } from "./budget.ts";
 import { type Behind, catchingUp, CatchupPace, dueAway, readingOf } from "./catching.ts";
 import { CatchupWorkers } from "./catchup.ts";
@@ -229,7 +230,7 @@ export class Play extends Context.Service<
         Effect.gen(function* () {
           const given = yield* store.given(player, doors, at);
           const world = played.homed ? yield* claims.towns(player) : null;
-          return world === null ? given : { ...given, world };
+          return world === null ? given : { ...given, world: { ...world, orders: yield* towns.told(at) } };
         });
       const random = yield* SecureRandom.SecureRandom;
       const clock = yield* Clock.Clock;
@@ -237,7 +238,8 @@ export class Play extends Context.Service<
       const meter = yield* PlayMeter;
       const catchups = yield* CatchupWorkers;
       const catchupPace = yield* CatchupPace;
-      const write = writer({ sql, store, coins, ledger, kept });
+      const towns = yield* TownOrders;
+      const write = writer({ sql, store, coins, ledger, kept, gifts: towns.keep });
       const scope = yield* Effect.scope;
       const dice = random.intBetween(0, 0xffffffff);
       const pace = yield* PlayPace;

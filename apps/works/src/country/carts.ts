@@ -33,6 +33,10 @@ const KEPT = 512;
 export const DRAWN = 64;
 /** Tiles apart the carts waiting in a line by the gate stand, back along the road. */
 const LINE = 3;
+/** Tiles apart the carts standing at a square as their loads come off, side by side across the way they came in. */
+const ABREAST = 2.5;
+/** How many stand side by side before the next row. */
+const ROW = 5;
 /** Seconds a wheel takes to turn once at a cart's pace, as the yard's carts trot. */
 const TURNS = Math.min((CART_PACE * TILE) / ROLL, TURNS_A_SECOND);
 
@@ -130,6 +134,13 @@ export function cartOn(w: World, r: CartRoute, c: number, nowMs: number): Omit<P
   const p = pointOn(way, at.behind > 0 ? at.behind * LINE : at.along * way.total);
   const moving = at.stand === null && at.behind === 0;
   const heading = at.back ? p.heading + Math.PI : p.heading;
+  // At the square, each stands in its own place, abreast of the others and back from the middle in rows.
+  if (at.stand !== null && at.along === 1) {
+    const across = ((c % ROW) - (ROW - 1) / 2) * ABREAST;
+    const back = (1 + (Math.floor(c / ROW) % 3)) * ABREAST;
+    p.x += -Math.sin(p.heading) * across - Math.cos(p.heading) * back;
+    p.y += Math.cos(p.heading) * across - Math.sin(p.heading) * back;
+  }
   const turned = (nowMs / 1000) * TURNS;
   return {
     x: p.x,
@@ -252,9 +263,8 @@ function onCard(gl: WebGL2RenderingContext): OnCard {
   return ready;
 }
 
-/** The carts placed this frame, and the order they are drawn in: kept between frames, so a frame makes nothing new. */
-const LOOKED = DRAWN * 8;
-const placed: Placed[] = Array.from({ length: LOOKED }, () => ({
+/** The nearest carts this frame, and the order they are drawn in: kept between frames, so a frame makes nothing new. */
+const placed: Placed[] = Array.from({ length: DRAWN }, () => ({
   x: 0,
   y: 0,
   face: 0,
@@ -262,38 +272,52 @@ const placed: Placed[] = Array.from({ length: LOOKED }, () => ({
   loaded: false,
   near: 0,
 }));
-const order = new Int32Array(LOOKED);
+const order = new Int32Array(DRAWN);
 const frame: { count: number; drawn: number } = { count: 0, drawn: 0 };
 /** How far from the middle of the view the cart `k`th in the order is, squared. */
 const near = (k: number): number => placed[order[k] ?? 0]?.near ?? 0;
 
-/** Each route's carts placed at Leaf's moment `nowMs`, and the nearest the middle of the view first: no more than are drawn. */
+/**
+ * Every route's carts at Leaf's moment `nowMs`, the `DRAWN` nearest the middle of the view kept, whichever route they
+ * ride: a nearer one takes the place of the furthest kept. Then the kept in order, the nearest first.
+ */
 function place(w: World, routes: readonly CartRoute[], cam: Camera, nowMs: number): void {
   let n = 0;
+  let far = -1;
   for (const r of routes)
-    for (let c = 0; c < r.carts && n < LOOKED; c++) {
+    for (let c = 0; c < r.carts; c++) {
       const at = cartOn(w, r, c, nowMs);
-      const p = placed[n];
-      if (at === null || p === undefined) continue;
+      if (at === null) continue;
+      const d = (at.x - cam.x) ** 2 + (at.y - cam.y) ** 2;
+      let slot = n;
+      if (n === DRAWN) {
+        if (d >= (placed[far]?.near ?? 0)) continue;
+        slot = far;
+      } else n++;
+      const p = placed[slot];
+      if (p === undefined) continue;
       p.x = at.x;
       p.y = at.y;
       p.face = at.face;
       p.moment = at.moment;
       p.loaded = at.loaded;
-      p.near = (at.x - cam.x) ** 2 + (at.y - cam.y) ** 2;
-      order[n] = n;
-      n++;
+      p.near = d;
+      // The furthest kept, once all are full: the one the next nearer cart takes the place of.
+      if (n === DRAWN) {
+        far = 0;
+        for (let k = 1; k < DRAWN; k++) if ((placed[k]?.near ?? 0) > (placed[far]?.near ?? 0)) far = k;
+      }
     }
-  // The nearest first: a few passes of picking the least, no more than are drawn.
-  const count = Math.min(n, DRAWN);
-  for (let k = 0; k < count; k++) {
+  for (let k = 0; k < n; k++) order[k] = k;
+  // The nearest first: a few passes of picking the least.
+  for (let k = 0; k < n; k++) {
     let best = k;
     for (let m = k + 1; m < n; m++) if (near(m) < near(best)) best = m;
     const t = order[k] ?? 0;
     order[k] = order[best] ?? 0;
     order[best] = t;
   }
-  frame.count = count;
+  frame.count = n;
 }
 
 function drawOn(gl: WebGL2RenderingContext, cam: Camera, w: number, h: number, screen: number): void {
@@ -302,7 +326,7 @@ function drawOn(gl: WebGL2RenderingContext, cam: Camera, w: number, h: number, s
   const a = atlas();
   const far = !artReads(screen);
   const px = far ? 0 : Math.max(1, Math.round(cam.scale / TILE));
-  const dot = Math.max(4, Math.round(5 * (cam.scale / screen)));
+  const dot = Math.max(6, Math.round(8 * (cam.scale / screen)));
   gl.viewport(0, 0, w, h);
   gl.useProgram(c.program);
   gl.bindVertexArray(c.quad);

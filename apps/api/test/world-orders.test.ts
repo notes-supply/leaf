@@ -1,0 +1,185 @@
+/* oxlint-disable no-await-in-loop -- members play one after another, as a test of the order each keep tallies in */
+import { afterEach, describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+import { CATCHING_UP, playerId } from "@sequoia-leaf/core";
+import * as F from "@sequoia-leaf/factory";
+import { readWorld } from "@sequoia-leaf/world";
+
+import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
+
+const T0 = Date.UTC(2026, 11, 11, 12);
+const world = readWorld(
+  readFileSync(fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/world.json")), "utf8"),
+);
+const SALTBY = world.towns.findIndex((t) => t.name === "Saltby");
+const homes = world.sites.filter((s) => s.kind === "home");
+/** Four members, each on a home site of their own. */
+const MEMBERS = ["Ada", "Bo", "Cy", "Di"].map((name, k) => ({
+  name,
+  id: playerId(`20000000-0000-0000-0000-00000000000${k + 1}`),
+  token: `${name}-token`,
+  site: homes[k * 7]?.id ?? -1,
+}));
+const [ada, bo, , di] = MEMBERS;
+if (ada === undefined || bo === undefined || di === undefined) throw new Error("four members");
+/** Saltby's first order, set small for the test: 40 pipes, 20 pots and 8 lanterns; a quarter of each from any one member. */
+const WANT = { pipe: 40, pot: 20, lantern: 8 };
+const PAY = 1_000;
+/** What each member sends: a quarter of each good, and two lanterns more than a member's share, which the town buys. */
+const MIX = [
+  ...Array.from({ length: 10 }, () => "pipe" as const),
+  ...Array.from({ length: 5 }, () => "pot" as const),
+  ...Array.from({ length: 4 }, () => "lantern" as const),
+];
+
+const leaves: { dispose: () => Promise<void> }[] = [];
+afterEach(async () => {
+  await Promise.all(leaves.splice(0).map((l) => l.dispose()));
+});
+
+const field = (v: unknown, k: string): unknown => (typeof v === "object" && v !== null ? Reflect.get(v, k) : undefined);
+
+/** A Leaf with the world open; each member's yard past tier 2's commission with a loading dock, their home taken; Saltby's order set. */
+async function open() {
+  const clock = { now: T0 };
+  const { fetcher } = fakeBackend(
+    Object.fromEntries(MEMBERS.map((m) => [m.token, () => Response.json(sessionOf(m.id, m.name, "RECRUIT"))])),
+  );
+  const leaf = testLeaf(clock, fetcher, { worldOpen: true });
+  const app = leaf.app();
+  leaves.push(leaf, app);
+  const send = async (player: (typeof MEMBERS)[number], method: string, path: string, body?: unknown) => {
+    const res = await app.request(path, {
+      method,
+      headers: {
+        Cookie: `seq_session=${player.token}`,
+        Origin: "https://leaf.seqwawa.com",
+        "Content-Type": "application/json",
+        [CATCHING_UP.header]: CATCHING_UP.value,
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    return [res.status, await res.json()] as const;
+  };
+  await leaf.query(
+    (sql) => sql`
+      INSERT INTO town_orders (town, n, want, pay, givers, posted_at) VALUES
+      (${SALTBY}, 1, ${JSON.stringify(WANT)}, ${PAY}, 4, ${T0}), (${SALTBY}, 2, ${JSON.stringify({ plank: 400 })}, ${PAY}, 4, ${T0})
+    `,
+  );
+  for (const m of MEMBERS) {
+    const y = F.create({ seed: 5, tier: 5 });
+    const [dx, dz] = y.land.depot;
+    const did = F.play(y, { do: "build", kind: F.LOADING, x: dx + 4, y: dz, dir: 0, grade: 1, tick: y.tick });
+    if ("refused" in did) throw new Error(did.why);
+    y.at = T0;
+    y.seen = F.here(y);
+    await leaf.query(
+      (sql) =>
+        sql`INSERT INTO play_state (player_id, game, rev, state, updated_at) VALUES (${m.id}, 'works', 1, ${F.FACTORY.encode(y)}, ${T0})`,
+    );
+    const [status] = await send(m, "POST", "/v1/game/world/claim", { site: m.site });
+    if (status !== 200) throw new Error(`${m.name} took no home: ${status}`);
+  }
+  /** A member's yard as stored, read with its land record, and its rev and placing. */
+  const stored = async (m: (typeof MEMBERS)[number]) => {
+    const [row] = await leaf.query<{ state: string; rev: number; placed: number }>(
+      (sql) => sql`SELECT state, rev, placed FROM play_state WHERE player_id = ${m.id} AND game = 'works'`,
+    );
+    const ids = F.landsNamed(row?.state ?? "");
+    const rows = await leaf.query<{ id: string; body: string }>(
+      (sql) => sql`SELECT id, body FROM works_lands WHERE id IN ${sql.in(ids.length > 0 ? ids : [""])}`,
+    );
+    const lands: F.Lands = new Map(
+      rows.flatMap((r) => F.landFromRecord(r.body, r.id) ?? []).map((l) => [l.id ?? "", l]),
+    );
+    return {
+      y: F.decode(row?.state ?? "", lands),
+      rev: row?.rev ?? 0,
+      on: (row?.placed ?? 0) > 0 ? String(row?.placed) : null,
+    };
+  };
+  /** A batch of commands for a member's yard, as the page sends it. */
+  const batch = async (m: (typeof MEMBERS)[number], commands: Record<string, unknown>[]) => {
+    const { y, on } = await stored(m);
+    const [status, body] = await send(m, "POST", "/v1/game/play/works", {
+      player: m.id,
+      on,
+      commands: commands.map((c, k) => ({ id: `${m.name}-${clock.now}-${k}`, tick: y?.tick ?? 0, ...c })),
+    });
+    const results = field(body, "results");
+    return { status, results: Array.isArray(results) ? results : [] };
+  };
+  /** Sends a member's dock to Saltby, then puts the mix on its loading dock as if its belt had handed it in. */
+  const sendMix = async (m: (typeof MEMBERS)[number], mix: typeof MIX) => {
+    const before = await stored(m);
+    const i = before.y?.kind.findIndex((k, j) => k === F.LOADING && (before.y?.part[j] ?? 0) === 0) ?? -1;
+    const w = before.y?.land.w ?? 1;
+    const sent = await batch(m, [{ do: "send", town: SALTBY, x: i % w, y: Math.floor(i / w) }]);
+    expect(sent.results[0]).not.toHaveProperty("refused");
+    const { y, rev } = await stored(m);
+    const r = y?.routes[0];
+    if (!y || !r) throw new Error("no route");
+    for (const name of mix) F.push(r, F.WAITING, F.item(name));
+    await leaf.query(
+      (sql) =>
+        sql`UPDATE play_state SET state = ${F.encode(y)}, rev = ${rev + 1} WHERE player_id = ${m.id} AND game = 'works'`,
+    );
+  };
+  const coins = async (m: (typeof MEMBERS)[number]) =>
+    (
+      await leaf.query<{ n: number }>(
+        (sql) =>
+          sql`SELECT coalesce(sum(amount), 0) AS n FROM coin_entries WHERE player_id = ${m.id} AND key LIKE 'works:town%'`,
+      )
+    )[0]?.n ?? 0;
+  const towns = async (m: (typeof MEMBERS)[number]) => {
+    const [status, body] = await send(m, "GET", "/v1/game/world/towns");
+    const list = field(body, "towns");
+    return { status, saltby: Array.isArray(list) ? list[SALTBY] : undefined };
+  };
+  return { leaf, clock, batch, sendMix, coins, towns, stored };
+}
+
+describe("a town's order", () => {
+  it("fills from four members' carts, a quarter each, and pays each by their share; the next order takes its place", async () => {
+    const { leaf, clock, batch, sendMix, coins, towns, stored } = await open();
+    for (const m of MEMBERS) await sendMix(m, MIX);
+    // Each yard told Saltby's order as Leaf opened it, and kept it with the route.
+    expect((await stored(ada)).y?.towns.orders[SALTBY]?.n).toBe(1);
+    // Past the carts' wait and the road: every yard run on, its carts at the square, its postcard tallied.
+    clock.now += 15 * 60 * 1000;
+    for (const m of MEMBERS.slice(0, 3)) await batch(m, []);
+    const part = await towns(ada);
+    expect(part.saltby).toMatchObject({
+      town: SALTBY,
+      order: {
+        n: 1,
+        want: WANT,
+        given: { pipe: 30, pot: 15, lantern: 6 },
+        members: 3,
+        yours: { pipe: 10, pot: 5, lantern: 2 },
+      },
+      next: { plank: 400 },
+      filled: 0,
+      paid: null,
+    });
+    expect(await coins(ada)).toBe(0);
+    await batch(di, []);
+    const [filled] = await leaf.query<{ at: number | null }>(
+      (sql) => sql`SELECT filled_at AS at FROM town_orders WHERE town = ${SALTBY} AND n = 1`,
+    );
+    expect(filled?.at).not.toBeNull();
+    expect(await Promise.all(MEMBERS.map(coins))).toEqual(MEMBERS.map(() => PAY / 4));
+    const after = await towns(bo);
+    expect(after.saltby).toMatchObject({
+      order: { n: 2, want: { plank: 400 } },
+      filled: 1,
+      paid: { n: 1, coins: PAY / 4 },
+    });
+    // Order 3 drawn from data, shown in advance.
+    expect(field(after.saltby, "next")).not.toBeNull();
+  });
+});

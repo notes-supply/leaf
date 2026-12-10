@@ -14,7 +14,7 @@ import { give, must } from "./yards.ts";
 
 /** The towns Leaf tells: town 0 not joined by road, town 1 at 1,600 tiles, town 2 at 3,200. */
 const WAYS = [null, 1_600, 3_200];
-const TOWNS: F.Towns = { names: ["Guild Town", "Saltby", "Windhill"], ways: WAYS };
+const TOWNS: F.Towns = { names: ["Guild Town", "Saltby", "Windhill"], ways: WAYS, orders: [] };
 
 /** A home past tier 2's commission, told the roads, with a loading dock east of the depot. Says it and the dock's tile. */
 function home(): { readonly y: F.Yard; readonly dock: readonly [number, number] } {
@@ -125,7 +125,7 @@ describe("a route to a town", () => {
     ]);
     expect(back && F.check(back)).toBe(F.check(y));
     expect(F.keptLater(text)).toBe(false);
-    expect(F.keptLater(JSON.stringify({ ...JSON.parse(text), v: F.TO_TOWNS + 1 }))).toBe(true);
+    expect(F.keptLater(JSON.stringify({ ...JSON.parse(text), v: F.TOWN_GIFTS + 1 }))).toBe(true);
   });
 
   it("buys another cart by a command at the price shown, and refuses one at a price moved since", () => {
@@ -148,7 +148,7 @@ describe("Leaf telling the towns", () => {
   it("as it opens the yard: the roads it says, or, saying none, the roads told before; never kept, always shown", () => {
     const y = F.create({ seed: 3, tier: 3 });
     expect(y.towns.ways).toEqual([]);
-    F.FACTORY.advance(y, ctx(y.at, TOWNS));
+    F.FACTORY.advance(y, ctx(y.at, { names: TOWNS.names, ways: WAYS }));
     expect(y.towns).toEqual(TOWNS);
     F.FACTORY.advance(y, ctx(y.at));
     expect(y.towns).toEqual(TOWNS);
@@ -159,5 +159,147 @@ describe("Leaf telling the towns", () => {
     expect(JSON.parse(shown.yard).v).toBe(JSON.parse(F.encode(y)).v);
     const visit = F.FACTORY.visit?.(y, ctx(y.at));
     expect(visit && F.decode(visit.yard)?.towns).toEqual(TOWNS);
+  });
+});
+
+/** Runs the yard until its first cart has reached the square. */
+const arrived = (y: F.Yard, r: F.Route): void => {
+  while (y.tick <= r.since + F.oneWay(r.length)) F.step(y);
+};
+
+describe("a town's order", () => {
+  /** Saltby's order 4, told as Leaf tells it: 40 pipes, 20 pots and 10 lanterns, a quarter of each from one member; order 3 wanted glass. */
+  const ORDERED = {
+    names: TOWNS.names,
+    ways: WAYS,
+    orders: [
+      null,
+      { n: 4, want: { pipe: 40, pot: 20, lantern: 10 }, cap: { pipe: 10, pot: 5, lantern: 3 }, last: ["glass"] },
+    ],
+  };
+  /** A home told Saltby's order, sending to Saltby, its carts begun; its first route. */
+  function sending(): { readonly y: F.Yard; readonly r: F.Route } {
+    const { y, dock } = home();
+    F.FACTORY.advance(y, ctx(y.at, ORDERED));
+    must(y, { do: "send", town: 1, x: dock[0], y: dock[1] });
+    const r = y.routes[0];
+    if (!r) throw new Error("no route");
+    return { y, r };
+  }
+
+  it("counts what it wants as the player's gift, up to the most one member may give; past that, the town buys it as the depot does", () => {
+    const { y, r } = sending();
+    for (let k = 0; k < 12; k++) F.push(r, F.WAITING, F.item("pipe"));
+    for (let k = 0; k < 4; k++) F.push(r, F.WAITING, F.item("lantern"));
+    const sold = y.depot[F.item("pipe")] ?? 0;
+    arrived(y, r);
+    const gave = F.gaveTo(y, 1, 4);
+    expect([gave[F.item("pipe")], gave[F.item("lantern")]]).toEqual([10, 3]);
+    expect([(y.depot[F.item("pipe")] ?? 0) - sold, y.depot[F.item("lantern")] ?? 0]).toEqual([2, 1]);
+  });
+
+  it("buys the goods of the order before it as the depot does, so loads on the road when an order fills sell as they would have", () => {
+    const { y, r } = sending();
+    for (let k = 0; k < 5; k++) F.push(r, F.WAITING, F.item("glass"));
+    arrived(y, r);
+    expect([y.depot[F.item("glass")] ?? 0, F.gaveTo(y, 1, 4)[F.item("glass")]]).toEqual([5, 0]);
+  });
+
+  it("buys a good it is not asking for at half the depot's worth: never stuck, nothing lost, and none of it toward the bar", () => {
+    const { y, r } = sending();
+    for (const name of ["pot", "plank", "pot"] as const) F.push(r, F.WAITING, F.item(name));
+    const [till, planks] = [y.till, y.depot[F.item("plank")] ?? 0];
+    arrived(y, r);
+    const aboard = Array.from({ length: r.carts }, (_, c) => F.ringSize(r, 1 + c)).reduce((a, b) => a + b);
+    expect([aboard, F.ringSize(r, F.WAITING)]).toEqual([0, 0]);
+    expect(F.gaveTo(y, 1, 4)[F.item("pot")]).toBe(2);
+    expect([F.gaveTo(y, 1, 4)[F.item("plank")], (y.depot[F.item("plank")] ?? 0) - planks]).toEqual([0, 0]);
+    expect(F.townAsks(y, 1, F.item("plank"))).toBe(false);
+    // The plank's half, beside whatever the yard's own work paid the till meanwhile.
+    expect(y.till - till).toBeGreaterThanOrEqual(Math.floor(F.arrivalOf(F.item("plank"), y.open.tier) / 2));
+  });
+
+  it("is kept with what the player gave, read back the same as version 26, and the postcard tells Leaf the gifts", () => {
+    const { y, r } = sending();
+    for (let k = 0; k < 3; k++) F.push(r, F.WAITING, F.item("pipe"));
+    arrived(y, r);
+    const text = F.encode(y);
+    expect(JSON.parse(text).v).toBe(F.TOWN_GIFTS);
+    const back = F.decode(text);
+    expect(back && F.gaveTo(back, 1, 4)[F.item("pipe")]).toBe(3);
+    expect(back?.towns.orders[1]?.cap[F.item("pipe")]).toBe(10);
+    expect(back && F.check(back)).toBe(F.check(y));
+    expect(F.postcard(y).gifts).toEqual([{ town: 1, n: 4, gave: { pipe: 3 } }]);
+    // A yard with no route to a town keeps nothing of the towns, whatever it was told.
+    const plain = F.create({ seed: 3, tier: 3 });
+    F.FACTORY.advance(plain, ctx(plain.at, ORDERED));
+    expect(JSON.parse(F.encode(plain))).not.toHaveProperty("towns");
+  });
+});
+
+/** A guild's active yards by the tier each has reached: `n` at each tier given. */
+const guildOf = (...at: (readonly [tier: number, n: number])[]): number[] =>
+  at.flatMap(([t, n]) => Array<number>(n).fill(t));
+
+describe("drawing an order", () => {
+  it("asks three goods the guild can make, one the town likes leading, in parts of 3 : 2 : 1 of its worth, whole tens; the same every time", () => {
+    const tiers = guildOf([5, 20]);
+    const drawn = F.drawOrder({ town: 1, kind: "harbour", n: 1, tiers });
+    const goods = F.ALL_ITEMS.filter((k) => (drawn.want[k] ?? 0) > 0);
+    expect(goods.length).toBe(3);
+    expect(goods.some((k) => ["glass", "pot", "oil", "pipe"].includes(F.itemName(k)))).toBe(true);
+    expect(goods.every((k) => (drawn.want[k] ?? 0) % F.TOWN_ORDERS.step === 0)).toBe(true);
+    const worth = goods.reduce((n, k) => n + (drawn.want[k] ?? 0) * (F.ITEM_INFO[k]?.worth ?? 0), 0);
+    expect(Math.abs(worth - 20 * F.TOWN_ORDERS.worthPerYard)).toBeLessThan(0.05 * worth);
+    expect([drawn.pay, drawn.givers]).toEqual([20 * F.TOWN_ORDERS.worthPerYard * F.TOWN_ORDERS.payPerWorth, 4]);
+    expect(F.drawOrder({ town: 1, kind: "harbour", n: 1, tiers })).toEqual(drawn);
+    expect(F.drawOrder({ town: 1, kind: "harbour", n: 2, tiers })).not.toEqual(drawn);
+  });
+
+  it("is always one the guild can fill under the cap: its lead good half the active yards can make, every good as many as it takes members", () => {
+    const guilds = [
+      guildOf([1, 1]),
+      guildOf([2, 3]),
+      guildOf([1, 2], [9, 2]),
+      guildOf([0, 5], [3, 3], [8, 1]),
+      guildOf([2, 10], [10, 2]),
+      guildOf([3, 6], [5, 6], [7, 6]),
+      guildOf([1, 30], [6, 4]),
+      guildOf([4, 1], [5, 1], [6, 1], [7, 1], [8, 1], [9, 1]),
+      guildOf([2, 20], [4, 20], [6, 5]),
+      guildOf([0, 3]),
+      [],
+    ];
+    for (const tiers of guilds) {
+      const able = tiers.filter((t) => t > 0);
+      const yards = Math.max(1, able.length);
+      for (const [town, kind] of ["capital", "harbour", "crossing", "hills", "wood-edge", "open"].entries())
+        for (let n = 1; n <= 12; n++) {
+          const o = F.drawOrder({ town, kind, n, tiers });
+          const cap = F.capOf(o.want, o.givers);
+          expect(o.givers).toBe(Math.min(4, yards));
+          // Asked in tenths: the lead good is the one asked most of its worth (3 of 6 parts).
+          const goods = F.ALL_ITEMS.filter((k) => (o.want[k] ?? 0) > 0);
+          const lead = goods.toSorted(
+            (a, b) => (o.want[b] ?? 0) * (F.ITEM_INFO[b]?.worth ?? 0) - (o.want[a] ?? 0) * (F.ITEM_INFO[a]?.worth ?? 0),
+          )[0];
+          expect(goods.length).toBe(3);
+          for (const k of goods) {
+            const makers = able.length === 0 ? 1 : F.yardsMaking(able, k);
+            // Enough members make it to give all it wants, each no more than the cap.
+            expect(Math.min(makers, o.givers) * (cap[k] ?? 0)).toBeGreaterThanOrEqual(o.want[k] ?? 0);
+            if (k === lead) expect(makers).toBeGreaterThanOrEqual(Math.min(yards, Math.ceil(yards / 2)));
+          }
+        }
+    }
+  });
+
+  it("is sized by the active yards, between its least and most worth", () => {
+    expect(F.drawOrder({ town: 1, kind: "open", n: 1, tiers: guildOf([2, 1]) }).pay).toBe(
+      F.TOWN_ORDERS.leastWorth * F.TOWN_ORDERS.payPerWorth,
+    );
+    expect(F.drawOrder({ town: 0, kind: "capital", n: 1, tiers: guildOf([9, 5_000]) }).pay).toBe(
+      F.TOWN_ORDERS.mostWorth * F.TOWN_ORDERS.payPerWorth,
+    );
   });
 });

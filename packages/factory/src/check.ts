@@ -289,6 +289,16 @@ export function check(y: Yard): number {
     mixPieces(o, mix);
   }
   mixRoutes(y, mix);
+  // What the player has given the towns' orders.
+  for (let i = 0; i < y.gifts.length; i++) {
+    const g = y.gifts[i];
+    if (!g) continue;
+    mix(-8);
+    mix(g.town);
+    mix(g.n);
+    const { gave } = g;
+    for (let k = 0; k < gave.length; k++) if ((gave[k] ?? 0) > 0) mix(k * 65_536 + (gave[k] ?? 0));
+  }
   return h >>> 0;
 }
 

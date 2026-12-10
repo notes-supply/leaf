@@ -7,10 +7,14 @@
  */
 import {
   ahead,
+  ALL_ITEMS,
   ARRIVED,
   at,
+  CART_HOLDS,
   CARTDOCK,
   holderOf,
+  ITEM_INFO,
+  itemName,
   LOADING,
   nextCart,
   NONE,
@@ -22,6 +26,7 @@ import {
   routeNamed,
   takes,
   TICK_MS,
+  townAsks,
   WAITING,
   wants,
   type Yard,
@@ -40,6 +45,28 @@ const onRoad = (r: Route): number => {
   for (let c = 0; c < r.carts; c++) n += ringSize(r, 1 + c);
   return n;
 };
+
+/** What town `town`'s order wants, as many of each ("pipes, pots and lanterns"); none with no order. */
+export function wantsOf(town: number): string | null {
+  const order = S.home.towns.orders[town] ?? null;
+  if (order === null) return null;
+  const names = ALL_ITEMS.filter((k) => (order.want[k] ?? 0) > 0).map((k) => ITEM_INFO[k]?.many ?? itemName(k));
+  return names.length <= 1 ? (names[0] ?? null) : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
+}
+
+/** The goods waiting for or riding a town's route that its town is not asking for, as many of each ("stone and planks"); none where there are none. */
+function halfWords(r: Route): string | null {
+  const town = r.town;
+  if (town === null) return null;
+  const seen = new Set<number>();
+  for (let q = 0; q <= r.carts; q++)
+    for (let n = 0; n < ringSize(r, q); n++) {
+      const k = r.rings[q * CART_HOLDS + (((r.heads[q] ?? 0) + n) % CART_HOLDS)] ?? NONE;
+      if (!townAsks(S.home, town, k)) seen.add(k);
+    }
+  const names = [...seen].map((k) => ITEM_INFO[k]?.many ?? "something");
+  return names.length <= 1 ? (names[0] ?? null) : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
+}
 
 /** Whether a yard has a loading dock standing with no route. */
 const freeLoading = (y: Yard): boolean =>
@@ -80,6 +107,7 @@ export function dockView(x: number, y: number, load: boolean): DockView {
       route: r.id,
       far: r.town !== null ? (S.home.towns.names[r.town] ?? "a town") : nameWords(load ? r.to : r.from),
       town: r.town !== null,
+      ...(r.town === null ? {} : { wants: wantsOf(r.town), half: halfWords(r) }),
       length: r.length,
       carts: r.carts,
       round: roundTrip(r.length),

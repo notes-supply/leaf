@@ -1,4 +1,6 @@
+import { whole } from "@sequoia-leaf/core";
 import { yardNeeds } from "@sequoia-leaf/country";
+import { ITEM_INFO, itemNamed } from "@sequoia-leaf/factory";
 // The country's interface on the Works page, only while Leaf has the world open (hello's `world`) and the painter draws
 // the country (`countryFor`): one view from the yard out to the whole country, presses on it, Leaf's claims, the yard on
 // its home site, the trap's ride and the marks. Shut, `openWorldUi` does nothing and every other function here is a no-op.
@@ -25,10 +27,12 @@ import { WORKS_KEYS } from "../keymap.ts";
 import { neighbourDrawn } from "../neighbours.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
+import { feed } from "../ui/notes.ts";
 import { $, button } from "../ui/parts.ts";
 import { inWorld, place, signsAt, YARDS_FROM } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import {
+  type Board,
   type Claim,
   type Claims,
   homeFor,
@@ -62,6 +66,8 @@ const clock = (): number => Date.now() / 1000;
 const on: {
   world: World | null;
   claims: Claims;
+  /** The towns' boards as Leaf last told them (`/v1/game/world/towns`). */
+  boards: readonly Board[];
   trap: Trap;
   picked: Picked;
   view: View;
@@ -80,6 +86,7 @@ const on: {
 } = {
   world: null,
   claims: NONE,
+  boards: [],
   trap: { at: 0 },
   picked: null,
   view: "yard",
@@ -200,7 +207,36 @@ function draw(): void {
     first: firstHome.on,
     homeless: homeless.on,
     need: need(),
+    boards: on.boards,
+    many: manyOf,
   });
+}
+
+/** A good's name as many of it, as the rules name it ("pipes"). */
+const manyOf = (name: string): string => {
+  const k = itemNamed(name);
+  return k === null ? name : (ITEM_INFO[k]?.many ?? name);
+};
+
+/** Leaf's boards read: each town's, as far as it reads; none for anything else. */
+function boardsOf(body: unknown): Board[] {
+  const list: unknown = isRecord(body) ? body.towns : null;
+  if (!Array.isArray(list)) return [];
+  return list.filter(
+    (b): b is Board => isRecord(b) && typeof b.town === "number" && typeof b.filled === "number" && "order" in b,
+  );
+}
+
+/** Says in the feed, once a page, each town order you gave to that has filled and paid you since this browser last said it. */
+function sayPaid(w: World, boards: readonly Board[]): void {
+  for (const b of boards) {
+    if (b.paid === null) continue;
+    const key = `works.town-paid.${b.town}`;
+    if (Number(keptText(key) ?? "0") >= b.paid.n) continue;
+    keepText(key, String(b.paid.n));
+    const name = w.towns[b.town]?.name ?? "A town";
+    feed(`${name}'s order is filled. Your share: ${whole(b.paid.coins)} Coins.`, "gold");
+  }
 }
 
 /** Asks Leaf who holds which site, and lays the yard on the member's home. */
@@ -427,9 +463,10 @@ function over(p: Painter, corner: Pt): void {
 function top(p: Painter, corner: Pt): void {
   const w = on.world;
   if (w === null) return;
-  // Everyone's carts on the roads to the towns, under the traps; then other members' traps, yours over them.
-  const mine = on.claims.mine;
-  drawCarts(p, corner, Date.now(), mine === null ? [] : ownCarts(S.home, mine), mine);
+  // Everyone's carts on the roads to the towns, under the traps; then other members' traps, yours over them. The running
+  // yard's own (yours, or in a visit its owner's) from the yard as it runs, from the site it stands on.
+  const running = runningHome(w)?.id ?? null;
+  drawCarts(p, corner, Date.now(), running === null ? [] : ownCarts(S.home, running), running);
   drawRiders(p, corner, clock(), aheadUntil(on.began));
   const t = "at" in on.trap ? seen(w, go(w, on.trap.at, on.trap.at, 0), 0) : seen(w, on.trap.ride, clock());
   const me = member();
@@ -459,7 +496,11 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
         if (t !== undefined) held.by.set(t, (held.by.get(t) ?? 0) + 1);
       }
     }
-    return held.by.get(town) ?? 0;
+    // Each order a town has filled makes it livelier, as a home held there does.
+    return (
+      (held.by.get(town) ?? 0) +
+      (on.boards.find((b) => b.town === w.towns.findIndex((t) => t.id === town))?.filled ?? 0)
+    );
   };
   joined.sign = (s) => ({ text: signOf(s, on.claims), held: on.claims.claims.some((c) => c.site === s.id) });
   joined.clear = () => on.ui?.clear() ?? [];
@@ -578,7 +619,35 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
   };
   void carting();
   life.every(CARTS_EVERY, () => void carting());
+  // The towns' boards, asked for as often as the carts: what a town's card shows, and what you were paid.
+  const boarding = async (): Promise<void> => {
+    if (document.visibilityState !== "visible") return;
+    const answer = await ask("/v1/game/world/towns");
+    if (answer.status !== 200) return;
+    on.boards = boardsOf(answer.body);
+    sayPaid(w, on.boards);
+    draw();
+  };
+  void boarding();
+  life.every(CARTS_EVERY, () => void boarding());
   Reflect.set(globalThis, "worksCarts", cartsShown);
+  // For a review page: a town's card up, by the town's place; and where a tile of your yard is on the page, after looking at it.
+  Reflect.set(globalThis, "worksTownCard", (town: number): string => {
+    const t = w.towns[town];
+    on.picked = t === undefined ? null : { town: t.id };
+    draw();
+    return t?.name ?? "no such town";
+  });
+  Reflect.set(globalThis, "worksYardTileAt", (x: number, y: number): { x: number; y: number; scale: number } => {
+    const at = { x: place.x + x + 0.5, y: place.y + y + 0.5 };
+    lookAt(at.x, at.y, true);
+    const cam = worldCamera();
+    return {
+      x: (at.x - cam.x) * cam.scale + innerWidth / 2,
+      y: (at.y - cam.y) * cam.scale + innerHeight / 2,
+      scale: TILE * S.view.z,
+    };
+  });
   if (firstHome.on || homeless.on) suggestFirst(w);
   draw();
 }

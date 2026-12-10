@@ -1,0 +1,353 @@
+/**
+ * The towns' orders (REASONS.md #1): each town of the world has one order open and the next shown in advance
+ * (`town_orders`), drawn by the rules (`drawOrder`) from what the guild's active yards can make and how many there are.
+ * A yard is told every town's open order as Leaf opens it (`told`, `Ctx.world.orders`); its town routes give toward
+ * them, and its postcard says what it has given (`gifts`). Each keep tallies those gifts in its own transaction
+ * (`keep`): an order whose members' gifts make what it wants fills there and then, each member who gave is paid Coins by
+ * their share of what counted (no more of each good than the most one member may give), and the order after the next is
+ * drawn. Gifts to an order that has filled (a yard that ran on while its owner was away, not yet told) are paid at the
+ * depot's worth instead. Every Coins entry is keyed by the order and the member, so a keep tried again pays nothing twice.
+ */
+import type { PlayerId, WorldOrder } from "@sequoia-leaf/core";
+import * as F from "@sequoia-leaf/factory";
+import { Context, Effect, Layer, Option, Schema } from "effect";
+import { SqlClient, SqlSchema } from "effect/sql";
+
+import { Coins } from "../play/coins.ts";
+import { PlayerUuid } from "../wire.ts";
+import { WorldRegions } from "./regions.ts";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const OrderRow = Schema.Struct({
+  town: Schema.Int,
+  n: Schema.Int,
+  want: Schema.String,
+  pay: Schema.Int,
+  givers: Schema.Int,
+  filledAt: Schema.NullOr(Schema.Int),
+});
+type OrderRow = typeof OrderRow.Type;
+const GiftRow = Schema.Struct({
+  town: Schema.Int,
+  n: Schema.Int,
+  playerId: PlayerUuid,
+  given: Schema.String,
+  counted: Schema.Int,
+  paid: Schema.NullOr(Schema.Int),
+  late: Schema.Int,
+});
+type GiftRow = typeof GiftRow.Type;
+const Active = Schema.Struct({ also: Schema.NullOr(Schema.String) });
+/** The gifts a yard's postcard says, and the tier it has reached. */
+const Card = Schema.fromJsonString(
+  Schema.Struct({
+    gifts: Schema.optional(
+      Schema.Array(
+        Schema.Struct({ town: Schema.Int, n: Schema.Int, gave: Schema.Record(Schema.String, Schema.Number) }),
+      ),
+    ),
+    tier: Schema.optional(Schema.Int),
+  }),
+);
+
+/** Counts by name as stored, read. */
+const countsOf = (text: string): F.Counts => {
+  try {
+    return F.untally(JSON.parse(text), 1e9);
+  } catch {
+    return new Float64Array(F.ITEM_COUNT);
+  }
+};
+/** How much of a member's gift counts: each good the order wants, no more than the most one member may give. */
+const countedOf = (want: F.Counts, givers: number, gave: F.Counts): number => {
+  const cap = F.capOf(want, givers);
+  let n = 0;
+  for (const k of F.ALL_ITEMS) if ((want[k] ?? 0) > 0) n += Math.min(gave[k] ?? 0, cap[k] ?? 0);
+  return n;
+};
+
+/** A town's open order as a page shows it: what it wants, what all who gave have given toward it, how many gave, and yours. */
+export interface TownShown {
+  readonly town: number;
+  readonly order: {
+    readonly n: number;
+    readonly want: Record<string, number>;
+    readonly given: Record<string, number>;
+    readonly members: number;
+    readonly yours: Record<string, number>;
+    readonly cap: Record<string, number>;
+    readonly pay: number;
+  } | null;
+  readonly next: Record<string, number> | null;
+  readonly filled: number;
+  /** The Coins you were paid when this town's last order you gave to filled. */
+  readonly paid: { readonly n: number; readonly coins: number } | null;
+}
+
+export class TownOrders extends Context.Service<
+  TownOrders,
+  {
+    /** Each town's open order as a yard is told it, by the town's place; null for a town with none. Posts any order missing first. */
+    readonly told: (now: number) => Effect.Effect<readonly (WorldOrder | null)[]>;
+    /** Tallies the gifts a yard's postcard says (`postcard`, as written), inside the write's transaction: fills, pays and posts. */
+    readonly keep: (player: PlayerId, postcard: string, now: number) => Effect.Effect<void>;
+    /** Every town's open order, next order and filled count, as the player's page shows them. */
+    readonly shown: (player: PlayerId, now: number) => Effect.Effect<readonly TownShown[]>;
+  }
+>()("leaf/TownOrders") {
+  static readonly layer = Layer.effect(
+    TownOrders,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const coins = yield* Coins;
+      const regions = yield* WorldRegions;
+      const orders = SqlSchema.findAll({
+        Request: Schema.Void,
+        Result: OrderRow,
+        execute: () => sql`
+          SELECT town, n, want, pay, givers, filled_at AS filledAt FROM town_orders ORDER BY town, n
+        `,
+      });
+      const orderOf = SqlSchema.findOneOption({
+        Request: Schema.Struct({ town: Schema.Int, n: Schema.Int }),
+        Result: OrderRow,
+        execute: ({ town, n }) => sql`
+          SELECT town, n, want, pay, givers, filled_at AS filledAt FROM town_orders WHERE town = ${town} AND n = ${n}
+        `,
+      });
+      const giftsTo = SqlSchema.findAll({
+        Request: Schema.Struct({ town: Schema.Int, n: Schema.Int }),
+        Result: GiftRow,
+        execute: ({ town, n }) => sql`
+          SELECT town, n, player_id AS playerId, given, counted, paid, late FROM town_gifts
+          WHERE town = ${town} AND n = ${n} ORDER BY player_id
+        `,
+      });
+      const allGifts = SqlSchema.findAll({
+        Request: Schema.Void,
+        Result: GiftRow,
+        execute: () => sql`
+          SELECT g.town, g.n, g.player_id AS playerId, g.given, g.counted, g.paid, g.late FROM town_gifts g
+          JOIN town_orders o ON o.town = g.town AND o.n = g.n
+          WHERE o.filled_at IS NULL OR g.paid IS NOT NULL ORDER BY g.town, g.n, g.player_id
+        `,
+      });
+      const active = SqlSchema.findAll({
+        Request: Schema.Int,
+        Result: Active,
+        execute: (since) => sql`
+          SELECT st.also FROM world_homes h
+          JOIN play_state s ON s.player_id = h.player_id AND s.game = 'works'
+          LEFT JOIN standings st ON st.player_id = h.player_id AND st.game = 'works'
+          WHERE s.updated_at >= ${since}
+        `,
+      });
+      /** The tier each of the guild's active yards has reached (`Open.tier`, as its standing keeps it): 0 where none is kept. */
+      const guild = (now: number) =>
+        Effect.map(active(now - F.TOWN_ORDERS.activeDays * DAY_MS), (rows) =>
+          rows.map((r) => {
+            try {
+              const t: unknown = r.also === null ? null : Reflect.get(JSON.parse(r.also) ?? {}, "tier");
+              return typeof t === "number" ? t : 0;
+            } catch {
+              return 0;
+            }
+          }),
+        );
+      /** Draws and posts order `n` of town `town`. */
+      const post = (town: number, kind: string, n: number, now: number) =>
+        Effect.gen(function* () {
+          const drawn = F.drawOrder({ town, kind, n, tiers: yield* guild(now) });
+          yield* sql`
+            INSERT INTO town_orders (town, n, want, pay, givers, posted_at) VALUES
+            (${town}, ${n}, ${JSON.stringify(F.tally(drawn.want))}, ${drawn.pay}, ${drawn.givers}, ${now})
+            ON CONFLICT DO NOTHING
+          `;
+        });
+      /** Every town of the world with an open order and the next shown: those missing posted. */
+      const ensure = (now: number) =>
+        Effect.gen(function* () {
+          const towns = regions.now()?.world.towns ?? [];
+          const rows = yield* orders(undefined);
+          for (const [place, t] of towns.entries()) {
+            const mine = rows.filter((r) => r.town === place);
+            const open = mine.filter((r) => r.filledAt === null).length;
+            const top = mine.reduce((m, r) => Math.max(m, r.n), 0);
+            for (let k = open; k < 2; k++) yield* post(place, t.kind, top + 1 + (k - open), now);
+          }
+        });
+      /** Each town's open orders, the first open first, from the rows. */
+      const openOf = (rows: readonly OrderRow[], town: number): OrderRow[] =>
+        rows.filter((r) => r.town === town && r.filledAt === null);
+      const told = (now: number) =>
+        Effect.gen(function* () {
+          const towns = regions.now()?.world.towns ?? [];
+          let rows = yield* orders(undefined);
+          if (towns.some((_t, place) => openOf(rows, place).length < 2)) {
+            yield* sql.withTransaction(ensure(now));
+            rows = yield* orders(undefined);
+          }
+          return towns.map((_t, place): WorldOrder | null => {
+            const open = openOf(rows, place)[0];
+            if (open === undefined) return null;
+            const want = countsOf(open.want);
+            const last = rows.find((r) => r.town === place && r.n === open.n - 1);
+            const lastGoods = last === undefined ? [] : Object.keys(F.tally(countsOf(last.want)));
+            return { n: open.n, want: F.tally(want), cap: F.tally(F.capOf(want, open.givers)), last: lastGoods };
+          });
+        }).pipe(Effect.orDie);
+
+      /** Whether the members' gifts to an order make all it wants. */
+      const made = (want: F.Counts, givers: number, gifts: readonly GiftRow[]): boolean => {
+        const cap = F.capOf(want, givers);
+        return F.ALL_ITEMS.every((k) => {
+          const w = want[k] ?? 0;
+          if (w <= 0) return true;
+          const given = gifts.reduce((n, g) => n + Math.min(countsOf(g.given)[k] ?? 0, cap[k] ?? 0), 0);
+          return given >= w;
+        });
+      };
+      /** Fills an order: each member who gave paid by their share of what counted; the order after the next drawn. */
+      const fill = (o: OrderRow, gifts: readonly GiftRow[], now: number) =>
+        Effect.gen(function* () {
+          yield* sql`UPDATE town_orders SET filled_at = ${now} WHERE town = ${o.town} AND n = ${o.n}`;
+          const total = gifts.reduce((n, g) => n + g.counted, 0);
+          for (const g of gifts) {
+            const amount = total === 0 ? 0 : Math.floor((o.pay * g.counted) / total);
+            if (amount > 0)
+              yield* coins.post(
+                g.playerId,
+                {
+                  amount,
+                  reason: "A town's order filled",
+                  game: "works",
+                  key: `works:town:${o.town}:${o.n}:${g.playerId}`,
+                  free: true,
+                },
+                now,
+              );
+            yield* sql`
+              UPDATE town_gifts SET paid = ${amount} WHERE town = ${o.town} AND n = ${o.n} AND player_id = ${g.playerId}
+            `;
+          }
+          const kind = regions.now()?.world.towns[o.town]?.kind ?? "open";
+          const top = (yield* orders(undefined)).filter((r) => r.town === o.town).reduce((m, r) => Math.max(m, r.n), 0);
+          yield* post(o.town, kind, top + 1, now);
+        });
+      /** Gifts to an order that filled before the yard was told: each thing more than it had given at the fill, at the depot's worth. */
+      const late = (
+        player: PlayerId,
+        o: OrderRow,
+        had: GiftRow | undefined,
+        gave: F.Counts,
+        tier: number,
+        now: number,
+      ) =>
+        Effect.gen(function* () {
+          const before = had === undefined ? new Float64Array(F.ITEM_COUNT) : countsOf(had.given);
+          let worth = 0;
+          let more = 0;
+          for (const k of F.ALL_ITEMS) {
+            const extra = Math.max(0, (gave[k] ?? 0) - (before[k] ?? 0));
+            more += extra;
+            worth += extra * F.arrivalOf(k, tier);
+          }
+          if (more === 0) return;
+          const lateCount = (had?.late ?? 0) + more;
+          const amount = Math.floor(worth / F.MILLI);
+          if (amount > 0)
+            yield* coins.post(
+              player,
+              {
+                amount,
+                reason: "Goods for a filled town order",
+                game: "works",
+                key: `works:town-late:${o.town}:${o.n}:${player}:${lateCount}`,
+                free: true,
+              },
+              now,
+            );
+          yield* sql`
+            INSERT INTO town_gifts (town, n, player_id, given, counted, paid, late, at)
+            VALUES (${o.town}, ${o.n}, ${player}, ${JSON.stringify(F.tally(gave))}, 0, 0, ${lateCount}, ${now})
+            ON CONFLICT (town, n, player_id) DO UPDATE SET given = excluded.given, late = excluded.late, at = excluded.at
+          `;
+        });
+      const decodeCard = Schema.decodeUnknownOption(Card);
+      const keep = (player: PlayerId, postcard: string, now: number) =>
+        Effect.gen(function* () {
+          const card = decodeCard(postcard);
+          if (Option.isNone(card)) return;
+          const tier = card.value.tier ?? 1;
+          for (const g of card.value.gifts ?? []) {
+            const found = yield* orderOf({ town: g.town, n: g.n });
+            if (Option.isNone(found)) continue;
+            const o = found.value;
+            const want = countsOf(o.want);
+            const gave = F.untally(g.gave, 1e9);
+            const gifts = yield* giftsTo({ town: o.town, n: o.n });
+            const had = gifts.find((x) => x.playerId === player);
+            if (o.filledAt !== null) {
+              yield* late(player, o, had, gave, tier, now);
+              continue;
+            }
+            const counted = countedOf(want, o.givers, gave);
+            if (had !== undefined && had.counted >= counted && had.given === JSON.stringify(F.tally(gave))) continue;
+            yield* sql`
+              INSERT INTO town_gifts (town, n, player_id, given, counted, at)
+              VALUES (${o.town}, ${o.n}, ${player}, ${JSON.stringify(F.tally(gave))}, ${counted}, ${now})
+              ON CONFLICT (town, n, player_id) DO UPDATE SET
+                given = excluded.given, counted = max(counted, excluded.counted), at = excluded.at
+            `;
+            const after = yield* giftsTo({ town: o.town, n: o.n });
+            if (made(want, o.givers, after)) yield* fill(o, after, now);
+          }
+        }).pipe(Effect.orDie);
+
+      const shown = (player: PlayerId, now: number) =>
+        Effect.gen(function* () {
+          yield* told(now);
+          const rows = yield* orders(undefined);
+          const gifts = yield* allGifts(undefined);
+          const towns = regions.now()?.world.towns ?? [];
+          return towns.map((_t, place): TownShown => {
+            const [open, next] = openOf(rows, place);
+            const to = open === undefined ? [] : gifts.filter((g) => g.town === place && g.n === open.n);
+            const want = open === undefined ? new Float64Array(F.ITEM_COUNT) : countsOf(open.want);
+            const cap = F.capOf(want, open?.givers ?? 1);
+            const given = new Float64Array(F.ITEM_COUNT);
+            for (const g of to) {
+              const c = countsOf(g.given);
+              for (const k of F.ALL_ITEMS) given[k] = (given[k] ?? 0) + Math.min(c[k] ?? 0, cap[k] ?? 0);
+            }
+            for (const k of F.ALL_ITEMS) given[k] = Math.min(given[k] ?? 0, want[k] ?? 0);
+            const yours = to.find((g) => g.playerId === player);
+            const paid = gifts
+              .filter((g) => g.town === place && g.playerId === player && (g.paid ?? 0) > 0)
+              .reduce<GiftRow | undefined>((best, g) => (best === undefined || g.n > best.n ? g : best), undefined);
+            return {
+              town: place,
+              order:
+                open === undefined
+                  ? null
+                  : {
+                      n: open.n,
+                      want: F.tally(want),
+                      given: F.tally(given),
+                      members: to.filter((g) => g.counted > 0).length,
+                      yours: yours === undefined ? {} : F.tally(countsOf(yours.given)),
+                      cap: F.tally(cap),
+                      pay: open.pay,
+                    },
+              next: next === undefined ? null : F.tally(countsOf(next.want)),
+              filled: rows.filter((r) => r.town === place && r.filledAt !== null).length,
+              paid: paid === undefined ? null : { n: paid.n, coins: paid.paid ?? 0 },
+            };
+          });
+        }).pipe(Effect.orDie);
+
+      return TownOrders.of({ told, keep, shown });
+    }),
+  );
+}
