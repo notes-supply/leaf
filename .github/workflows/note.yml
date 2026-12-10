@@ -1,0 +1,172 @@
+name: Patch note
+
+# A pull request's patch note, written by Claude Haiku so implementers need not
+# (apps/town/review/note-writer.ts; the voice is apps/town/notes/README.md's "Writing style"). It runs
+# for a pull request from a branch of this repository, never a fork, that adds no note of its own and
+# has no `no-note` label. The model writes a note, committed to the pull request's branch so it is
+# reviewed, merged and deployed with the change, or says players need none, and the pull request is
+# labelled `no-note` so it is not asked again; removing the label asks again. One ask a pull request,
+# one more when the note fails the News checks.
+#
+# There is no API key: the job signs in to Anthropic with its GitHub OIDC token, through Workload
+# Identity Federation set up in the Claude Console (the SDK exchanges the token by itself). The ids
+# below name the organisation, the federation rule, its service account and the workspace; none is
+# secret. A sign-in or API failure is a line in the job's summary and a warning, never a red check.
+#
+# The job that reads the pull request and asks the model can write nothing. The job that lands its
+# answer runs none of the pull request's code. A push made with the workflow's own token starts no
+# workflow, so the note's commit would have no checks: that job starts CI on it by workflow_dispatch,
+# which the token may start, naming the merge commit GitHub makes of it. CI checks that as it checks
+# a pull request, and reports on the note's commit as the status `ci`, pending until it ends (ci.yml).
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]
+
+permissions: {}
+
+# A newer push, or the label, cancels a run for an older head.
+concurrency:
+  group: note-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  write:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && !github.event.pull_request.draft
+      && !contains(github.event.pull_request.labels.*.name, 'no-note')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # the sign-in to Anthropic
+    outputs:
+      file: ${{ steps.note.outputs.file }}
+      content: ${{ steps.note.outputs.content }}
+      none: ${{ steps.note.outputs.none }}
+    steps:
+      # The merge commit, and the base and the head it merges.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Whether the pull request brings its own note
+        id: own
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$(git rev-parse HEAD^2)" != "$HEAD_SHA" ]; then echo "::error::The merge commit is not of the pull request's head"; exit 1; fi
+          if [ -n "$(git diff --name-only --diff-filter=A HEAD^1 HEAD -- apps/town/notes/)" ]; then
+            echo "The pull request brings its own note." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "own=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Sign in to Anthropic
+        id: oidc
+        if: steps.own.outputs.own != 'true'
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: |
+            const fs = require("node:fs");
+            try {
+              const token = await core.getIDToken("https://api.anthropic.com");
+              core.setSecret(token);
+              const file = `${process.env.RUNNER_TEMP}/anthropic-oidc`;
+              fs.writeFileSync(file, token, { mode: 0o600 });
+              const claims = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString());
+              core.info(`OIDC subject: ${claims.sub}`);
+              core.setOutput("file", file);
+              core.setOutput("subject", claims.sub);
+            } catch (error) {
+              core.warning(`No note written: no GitHub OIDC token (${error.message})`);
+              await core.summary.addRaw(`No note written: no GitHub OIDC token (${error.message}).\n`).write();
+            }
+      - uses: jdx/mise-action@f5be966e4a917d54244728e6a5fdcd1d93a35e6c # v5.2.6
+        if: steps.oidc.outputs.file != ''
+        with:
+          version: "2026.10.17"
+          sha256: fe6dd17e68e09682b31d2e7bb7bb755d22636ac1af5d94621e300f2ca9e9fe8a
+          install_args: bun
+      - name: Install dependencies
+        if: steps.oidc.outputs.file != ''
+        run: bun install --frozen-lockfile
+      - name: Write the note
+        id: note
+        if: steps.oidc.outputs.file != ''
+        env:
+          ANTHROPIC_ORGANIZATION_ID: 07170e2e-33c5-4325-b07b-12b8fed9a76f
+          ANTHROPIC_FEDERATION_RULE_ID: fdrl_01Ha8GAELDMyd31RKLGKCtWC
+          ANTHROPIC_SERVICE_ACCOUNT_ID: svac_01LFobMX2LXhGAAvJkUrH1hf
+          ANTHROPIC_WORKSPACE_ID: wrkspc_019EE56DgkoqRq9eJ2s3UNuM
+          ANTHROPIC_IDENTITY_TOKEN_FILE: ${{ steps.oidc.outputs.file }}
+          OIDC_SUBJECT: ${{ steps.oidc.outputs.subject }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: bun apps/town/review/note-writer.ts
+
+  land:
+    needs: write
+    if: needs.write.outputs.file != '' || needs.write.outputs.none == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # the note's commit
+      actions: write # CI started on it
+      statuses: write # CI's status on it, pending until CI reports
+      pull-requests: write # the no-note label
+    steps:
+      - name: No note needed
+        if: needs.write.outputs.none == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --add-label no-note
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.write.outputs.file != ''
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      # Onto the head, never past a newer push: a push that is not a fast-forward is refused, and the
+      # run for the newer head asks again.
+      - name: Commit the note to the pull request's branch
+        id: push
+        if: needs.write.outputs.file != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILE: ${{ needs.write.outputs.file }}
+          CONTENT: ${{ needs.write.outputs.content }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          case "$FILE" in apps/town/notes/*.json) ;; *) echo "::error::Not a note: $FILE"; exit 1 ;; esac
+          base64 --decode <<< "$CONTENT" > "$FILE"
+          git add "$FILE"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet -m "docs(news): the patch note $(basename "$FILE" .json)"
+          if ! git push --quiet "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"; then
+            echo "The branch moved on; its newer head is asked about instead." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      # GitHub makes the merge commit of the new head a few seconds after the push. CI checks that one,
+      # and reports on the new head, the commit the dispatch is made on.
+      - name: Start CI on the note's commit
+        if: steps.push.outputs.head != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ steps.push.outputs.head }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          for _ in $(seq 60); do
+            merge=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq 'select(.mergeable != null) | .merge_commit_sha')
+            if [ -n "$merge" ] && [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$merge" --jq '.parents[1].sha')" = "$HEAD_SHA" ]; then
+              gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state=pending -f context=ci \
+                -f description="CI started on the merge commit ${merge:0:9}" > /dev/null
+              gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH" -f merge="$merge"
+              echo "CI started on $HEAD_SHA, checking the merge commit $merge." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::GitHub made no merge commit of $HEAD_SHA in two minutes; push again to check it"
+          exit 1
