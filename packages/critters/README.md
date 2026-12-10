@@ -23,7 +23,8 @@ bun tools/cost.ts   # what a fight and a whole 8-hour walk cost the serving thre
 
 ## Species and fights
 
-`src/species.ts` is the table of species (empty until the species land); `src/check.ts` is what it must
+`src/species.ts` is the table of species: eighteen, three of them starters, each with one line of what it
+is (`Told.is`) for a dex, and its pictures in `packages/figures/src/critters.txt`. `src/check.ts` is what it must
 hold to, and `src/species.test.ts` runs it. A species is a `FigureSpec` with an id, a rarity (the pulls'
 ladder), the habitats it lives in, one to three forms (a name reached at a level), and the raid figure it
 `moves` as. The raid's engine reads every figure from the catalogue it is handed (`openFight`): a critter

@@ -38,6 +38,7 @@
         "@sequoia-leaf/raid": "workspace:*",
       },
       "devDependencies": {
+        "@sequoia-leaf/critters": "workspace:*",
         "@types/bun": "1.4.5",
       },
     },
@@ -118,6 +119,7 @@
         "@sequoia-leaf/raid": "workspace:*",
       },
       "devDependencies": {
+        "@sequoia-leaf/critters": "workspace:*",
         "@types/bun": "1.4.5",
       },
     },

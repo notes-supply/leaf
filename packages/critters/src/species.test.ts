@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { speciesProblems } from "./check.ts";
+import { HABITATS } from "./shapes.ts";
 import { SPECIES } from "./species.ts";
 import { DIGGER, FERN, FIXTURES, PUFF } from "./testkit.ts";
 
@@ -34,5 +35,21 @@ describe("a table of species", () => {
       "digger: its forms are not in level order",
       "mole: its ability names damage; moth's names damage dust lasts",
     ]);
+  });
+});
+
+describe("the game's species", () => {
+  test("give every habitat a cast of at least three", () => {
+    const thin = HABITATS.filter((h) => SPECIES.filter((s) => s.lives.includes(h)).length < 3);
+    expect(thin).toEqual([]);
+  });
+
+  test("fill every number their ability's words name", () => {
+    const unfilled = SPECIES.flatMap((s) =>
+      [...`${s.ability?.text} ${s.ability?.short}`.matchAll(/\{(\w+)\}/g)]
+        .filter(([, key = ""]) => s.ability?.n[key]?.length !== 3)
+        .map(([, key]) => `${s.id} ${key}`),
+    );
+    expect(unfilled).toEqual([]);
   });
 });
