@@ -47,6 +47,8 @@ import { Talk } from "./talk/talk.ts";
 import { Tallies } from "./tally/store.ts";
 import { Tuning } from "./tuning/tuning.ts";
 import { WorldClaims } from "./world/claims.ts";
+import { WorldGrowth } from "./world/growth.ts";
+import { WorldRegions } from "./world/regions.ts";
 import { Rides } from "./world/rides.ts";
 
 export const Routes = Layer.mergeAll(
@@ -111,6 +113,7 @@ export const Stores = Layer.mergeAll(
   Rides.layer,
   Layer.mergeAll(Talk.layer, Moderator.layer, Items.layer).pipe(Layer.provideMerge(Tuning.layer)),
 ).pipe(
+  Layer.provideMerge(WorldRegions.layer),
   Layer.provideMerge(PlayerNames.layer),
   Layer.provideMerge(Events.layer),
   Layer.provideMerge(Ledger.layer),
@@ -123,6 +126,7 @@ export const Services = Layer.mergeAll(
   Credits.layer,
   Live.layer.pipe(Layer.provide(LiveTuned)),
   Interactions.layer,
+  WorldGrowth.layer,
 ).pipe(
   Layer.provideMerge(CallMembers.layer),
   Layer.provideMerge(Watchers.layer),

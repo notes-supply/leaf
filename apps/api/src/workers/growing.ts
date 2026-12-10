@@ -1,0 +1,36 @@
+// The world's next region, made off the thread that serves (`world/growth.ts`, `grower-served.ts`): in a worker of its
+// own, started for each region and stopped after it, so the memory a region takes to make goes back each time.
+import { Effect, Schema } from "effect";
+import { Rpc, RpcClient, RpcGroup } from "effect/rpc";
+
+import { pool } from "./platform.ts";
+
+/** A region's files as they travel: its text and its pictures, each a PNG. */
+export const RegionFiles = Schema.Struct({
+  text: Schema.String,
+  ground: Schema.Uint8Array,
+  sites: Schema.Uint8Array,
+  height: Schema.Uint8Array,
+});
+/** A region grown: its files, what the land maker said of it, the squares passed over, and how it kept to its share of a core. */
+export const Grew = Schema.Struct({
+  region: RegionFiles,
+  report: Schema.String,
+  passed: Schema.Array(Schema.String),
+  /** Milliseconds it worked, and all it took (working and resting). */
+  busy: Schema.Number,
+  took: Schema.Number,
+});
+
+export class Growing extends RpcGroup.make(
+  Rpc.make("Grow", { payload: { seed: Schema.Int, made: Schema.Array(RegionFiles) }, success: Grew }),
+) {}
+
+/** The next region of the world whose regions so far are `made` (the first first), grown in a worker started for it. */
+export const growInWorker = (seed: number, made: readonly (typeof RegionFiles.Type)[]) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const client = yield* RpcClient.make(Growing);
+      return yield* client.Grow({ seed, made });
+    }),
+  ).pipe(Effect.provide(pool(new URL("./grower.ts", import.meta.url), 1)));

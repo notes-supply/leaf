@@ -40,6 +40,7 @@ describe("settings", () => {
       gameSignInUrl: "https://api.seqwawa.com/auth/web/start?return_to=",
       gameLeafSpending: false,
       worldOpen: false,
+      worldGrow: false,
       liveMostPlayers: LIVE_MOST_PLAYERS,
       playWorkers: 1,
       activity: undefined,

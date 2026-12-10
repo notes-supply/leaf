@@ -18,6 +18,7 @@ import type { Play } from "../src/play/service.ts";
 import type { PlayStore } from "../src/play/store.ts";
 import type { Quests } from "../src/quests/store.ts";
 import type { WorldClaims } from "../src/world/claims.ts";
+import type { WorldRegions } from "../src/world/regions.ts";
 import { Rides } from "../src/world/rides.ts";
 import { LiveClient } from "./live-client.ts";
 import { stagePulls } from "./stage-pulls.ts";
@@ -724,7 +725,7 @@ const stagingRoute = (
   ) => Effect.Effect<
     unknown,
     unknown,
-    SqlClient.SqlClient | Quests | Coins | WorldClaims | PlayerNames | Play | PlayStore
+    SqlClient.SqlClient | Quests | Coins | WorldClaims | WorldRegions | PlayerNames | Play | PlayStore
   >,
 ) =>
   HttpRouter.add(
@@ -844,7 +845,7 @@ const served = await leaf.serve(
 
 /** Each rider on a ride from where the last one left them to a town or a home site, a few seconds' rest between. */
 async function ride(riders: readonly Member[]): Promise<void> {
-  const world = await leaf.run(Rides.use((r) => Effect.succeed(r.world)));
+  const world = await leaf.run(Rides.use((r) => Effect.succeed(r.world())));
   if (world === null) return;
   const places = [
     ...world.towns.map((t) => t.node),

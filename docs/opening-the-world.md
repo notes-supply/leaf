@@ -56,3 +56,25 @@ Unset `WORLD_OPEN` (or set it to `0`) and restart. Shut:
 - **A member with no yard** who opens the Works while it is shut gets a yard made as before the world. When the world
   opens again, that yard has no home, so they meet the Move or Later card.
 - Rides are kept in memory only, so the restart forgets them.
+
+## Growing it
+
+The world grows by itself behind a second switch, `WORLD_GROW` (off by default; read as Leaf starts, like
+`WORLD_OPEN`). It does nothing while the world is shut.
+
+- **On**, Leaf looks at the world's free homes as it starts, after each home taken, and every ten minutes. When fewer
+  than 40 free homes fit a new yard, or fewer than 4 fit the largest yard there is (as large as a grown region makes
+  room for, 112 by 84), it grows the next region (`packages/world`'s `growNext`) and looks again, at most four regions
+  a look.
+- A region grows in a worker of its own, started for it and stopped after, so its memory goes back each time. The
+  worker rests as it works and keeps under half a core (`leaf_world_growth_core`); a region takes some 20 to 40 s.
+- Each region is kept in `world_regions` (its file and three PNGs), so backups take it, and it is never changed or
+  removed (the table's triggers refuse). Pages fetch the region list at `/v1/game/world/regions` and each region's
+  files by tag (`/v1/game/world/regions/<n>/world.json`, `ground.png`, `sites.png`, `height.png`); region 0 is the
+  world package's own files.
+- **Off**, nothing grows, and the world is the regions grown so far: those already grown stay, their homes held.
+
+Watch `leaf_world_regions`, `leaf_world_growth_seconds` and `leaf_world_growth_failed_total`. A failed growth is
+logged and tried again at the next look; members still have the reserve meanwhile.
+
+Turn it on only once pages load regions past the first (until then a page offers homes on the first region alone).
