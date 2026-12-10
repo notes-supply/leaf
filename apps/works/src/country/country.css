@@ -1,6 +1,11 @@
 /* The status line along the top; the card docked on the right, or a sheet along the bottom on a phone. */
+/*
+ * Over the yard's own interface (its highest, the coach, is 11 and comes first in the page), so a card picked in the
+ * world is never under its bars; under letters, the home chooser and tips.
+ */
 .c-root {
   position: fixed;
+  z-index: 11;
   inset: 0;
   pointer-events: none;
 }
@@ -172,6 +177,17 @@ body.on-map #power * {
   .c-root:not(.keyed) .c-key,
   .c-root.carded .c-key {
     display: none;
+  }
+}
+/*
+ * Where a card would meet them (a narrow screen's sheet along the bottom, a short screen's card down the side), the yard's
+ * tool bar, its line, the lesson, the goal and the walk step aside while a card is open, and come back when it closes.
+ */
+@media (max-width: 760px), (max-height: 500px) {
+  body.carded :is(#dock, #hand, #coach, #track, #study, #walk, #abroad),
+  body.carded :is(#dock, #hand, #coach, #track, #study, #walk, #abroad) * {
+    visibility: hidden !important;
+    pointer-events: none !important;
   }
 }
 /* A first home's land on its card, a pixel or two a tile, never wider than the card. */
