@@ -53,6 +53,8 @@ export interface Link {
    * it. None where that node is a made region's port on the edge itself: this region's road starts there.
    */
   readonly stretches: readonly (readonly Piece[])[];
+  /** For a port: the heading the made region's road comes through it on, which this region's road carries on along. */
+  readonly heading?: number;
 }
 /** What a region grown after the first is made with: where it is, and what the regions made before it fix at its edges. */
 export interface RegionPlan {
@@ -222,8 +224,14 @@ const HARBOUR_SHORE = 26;
 /** How far from the capital a town's square may stand, in tiles: its farthest gate stays within a minute's ride. */
 const FARTHEST = 1650;
 const ROAD_RADIUS: XY = [40, 300];
-/** How far back from where it joins another road a road comes in square on. */
+/**
+ * How far back from where it joins another road a road comes in square on (in a grown region, less, to bend sooner; and
+ * as far out of or into a square's mouth).
+ */
 const APPROACH = 160;
+const GROWN_APPROACH = 60;
+/** How far a road runs on straight from where it comes in over a grown region's edge. */
+const EDGE_LEAD = 40;
 /** How far past its plan's radius a town may build, where no nearer town claims the ground. */
 const REACH = 1.3;
 
@@ -358,24 +366,62 @@ export const coastLine = (
   90 * (fbm(u, 0, 500, 3) - 0.5);
 /**
  * How far in from the world's edge the shore runs at `u` along it: the first region's line along it, and past it a
- * coast of its own, nothing at the first region's corners and wholly so half a region's width on. Long sweeps; bays and
- * headlands of every size where the land's own noise rises and falls, a headland taking a share of the way to the edge
- * (so never running straight along it); coves; rocks. One line, wherever it is drawn.
+ * coast of its own, nothing at the first region's corners and wholly so half a region's width on. Past it the shore lies
+ * further in, wandering in long sweeps, and each stretch of `COAST_STRETCH` has a bay or a headland of its own most
+ * often (`coastFeature`), 20 to 400 tiles deep, about one in three a big one; coves and rocks besides. A headland takes a
+ * share of the shore's way in, never running flat along the world's edge. One line, wherever it is drawn.
  */
 export function coastAt(
   frame: Pick<Frame, "BAY" | "HEAD" | "SHORE">,
-  { fbm }: ReturnType<typeof noiseOf>,
+  { fbm, hash }: ReturnType<typeof noiseOf>,
   u: number,
 ): number {
   const line = Math.max(30, coastLine(frame, fbm, u));
   const past = smooth(Math.max(-u, u - SIZE) / (REGION / 2));
   if (past === 0) return line;
-  const sweep = 560 * (fbm(u, 0, 3000, 61, 4) - 0.5);
-  const bay = 560 * clamp((fbm(u, 0, 1300, 63, 4) - 0.52) / 0.18) ** 1.6;
+  const sweep = 300 * (fbm(u, 0, 3000, 61, 4) - 0.5);
   const coves = 140 * (fbm(u, 0, 240, 71, 3) - 0.5) + 36 * (fbm(u, 0, 30, 73, 2) - 0.5);
-  const head = 0.75 * clamp((0.48 - fbm(u, 0, 1000, 67, 4)) / 0.18) ** 1.6;
-  const at = Math.max(30, line + past * (sweep + bay + coves));
-  return at - past * head * Math.max(0, at - 120);
+  let [bays, heads] = [0, 0];
+  const k0 = Math.floor(u / COAST_STRETCH);
+  for (let k = k0 - 2; k <= k0 + 2; k++) {
+    const f = coastFeature(hash, fbm, k, u);
+    if (f > 0) bays += f;
+    else heads -= f;
+  }
+  const at = line + past * (COAST_IN + sweep + coves + bays);
+  return Math.max(30, at - past * Math.min(heads, 0.8 * Math.max(0, at - 60)));
+}
+/** How far further in the coast past the first region lies, and the stretch of it each bay or headland is drawn for. */
+const COAST_IN = 300;
+const COAST_STRETCH = 1024;
+/**
+ * The bay (more than 0) or headland (less) of stretch `k` of the coast at `u`: 55 in 100 a bay, 30 a headland; one in
+ * three of either a big one, 250 to 400 tiles deep, the rest 20 to 200. Each is as wide as one to three times its depth,
+ * leaning one way or the other, its edge broken by the land's own noise, and nothing past its width.
+ */
+function coastFeature(
+  hash: (x: number, y: number, s: number) => number,
+  fbm: (x: number, y: number, scale: number, s: number, octaves?: number) => number,
+  k: number,
+  u: number,
+): number {
+  const kind = hash(k, 7, 501);
+  if (kind >= 0.85) return 0;
+  const big = hash(k, 7, 503) < 0.33;
+  const size = hash(k, 7, 505);
+  const depth = big ? 250 + 150 * size : 20 + 180 * size ** 2;
+  const width = depth * (1 + 2 * hash(k, 7, 507)) + 60;
+  const middle = (k + 0.5 + 0.8 * (hash(k, 7, 509) - 0.5)) * COAST_STRETCH;
+  const lean = 0.6 * (hash(k, 7, 511) - 0.5);
+  const t = (u - middle) / width;
+  const tt = t < 0 ? t / (1 - lean) : t / (1 + lean);
+  if (Math.abs(tt) >= 1) return 0;
+  // A flattish middle falling away to its ends, its edge broken by the land's own noise at a third and a tenth of its
+  // width, so no two are one shape.
+  const body = (1 - Math.abs(tt) ** 2.6) ** 2;
+  const broken =
+    0.7 + 0.45 * fbm(u, k, Math.max(40, width / 3), 513, 3) + 0.3 * (fbm(u, k, Math.max(20, width / 10), 515, 2) - 0.5);
+  return (kind < 0.55 ? 1 : -1) * depth * body * broken;
 }
 /** How far inland a world tile lies, in tiles (under 0 at sea), by the coast's line (`coastAt`). */
 export function inlandOf(seed: number): (x: number, y: number) => number {
@@ -406,6 +452,41 @@ const overlaps = (a: Rect, b: Rect, m: number): boolean =>
   a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
 const far2 = (p: XY, q: XY, d: number): boolean => Math.hypot(p[0] - q[0], p[1] - q[1]) > d;
 
+/**
+ * The port on the edge on side `side` of square `cell`, if that edge has one (3 in 4 do): where along the edge it lies,
+ * anywhere from 15 to 85 hundredths of it, on land 120 tiles or more from the sea, and the heading of the road through it
+ * into `cell` (square to the edge but for a lean of up to 35 degrees). From the seed and the edge alone, so both regions
+ * it joins agree on it whichever is made first. The first one along it on land.
+ */
+export function portOf(
+  hash: (x: number, y: number, s: number) => number,
+  inland: (x: number, y: number) => number,
+  cell: XY,
+  side: Side,
+): { readonly at: XY; readonly heading: number } | null {
+  const [i, j] = cell;
+  // The edge by its own place: the row of edges at the top of squares (0), or the column at their left (1).
+  const [ki, kj, v] =
+    side === "n" ? [i, j, 0] : side === "s" ? [i, j + 1, 0] : side === "w" ? [i, j, 1] : [i + 1, j, 1];
+  if (hash(ki, kj, 601 + v) >= 0.75) return null;
+  const line = (v === 0 ? Math.PI / 2 : 0) + (hash(ki, kj, 603 + v) - 0.5) * ((70 * Math.PI) / 180);
+  // Into `cell`: along the line where `cell` lies on its far side (below a row, right of a column), else against it.
+  const heading = side === "n" || side === "w" ? line : wrap(line + Math.PI);
+  for (let k = 0; k < 8; k++) {
+    const a = Math.round((0.15 + 0.7 * hash(ki, kj, 611 + 10 * v + k)) * REGION);
+    const at: XY = v === 0 ? [ki * REGION + a, kj * REGION] : [ki * REGION, kj * REGION + a];
+    if (
+      Math.min(
+        inland(at[0], at[1] - 60),
+        inland(at[0], at[1] + 60),
+        inland(at[0] - 60, at[1]),
+        inland(at[0] + 60, at[1]),
+      ) >= 120
+    )
+      return { at, heading };
+  }
+  return null;
+}
 /** The heading in over each side of a region. */
 const INWARD: Readonly<Record<Side, number>> = { n: Math.PI / 2, s: -Math.PI / 2, w: 0, e: Math.PI };
 /** A step over a side of a region, out of it. */
@@ -1397,6 +1478,11 @@ export function makeLand(asked: Plan): Made {
     return joinAt(rings[t] ?? -1, e.s).node;
   }
   const crossing = spots.find((s) => s.kind === "crossing");
+  /**
+   * Whether a place lies within 120 tiles of a grown region's edge: dearer for a road to cross (so one crosses it square
+   * on, at a port), and no way's there that another road may join (so none runs along it).
+   */
+  const byEdge = (x: number, y: number): boolean => grown !== undefined && Math.min(x, y, N - x, N - y) < 120;
   const roadCost = Float32Array.from({ length: R * R }, (_, c) => {
     const [x, y] = [(c % R) * ROADCELL + 8, Math.floor(c / R) * ROADCELL + 8];
     if ((roadCells.sea[c] ?? 0) > 0.3) return Infinity;
@@ -1408,12 +1494,13 @@ export function makeLand(asked: Plan): Made {
         : 0;
     // A little noise, so where the ground is even a road still wanders as it would have been walked.
     return (
-      1 +
-      14 * slopeAt(x, y) +
-      1.5 * (roadCells.trees[c] ?? 0) +
-      8 * (roadCells.rough[c] ?? 0) +
-      bridge +
-      2.5 * noise((x + AX) / 220, (y + AY) / 220, 47)
+      (1 +
+        14 * slopeAt(x, y) +
+        1.5 * (roadCells.trees[c] ?? 0) +
+        8 * (roadCells.rough[c] ?? 0) +
+        bridge +
+        (grown === undefined ? 2.5 : 6) * noise((x + AX) / 220, (y + AY) / 220, 47)) *
+      (byEdge(x, y) ? 6 : 1)
     );
   });
   const network = {
@@ -1472,12 +1559,40 @@ export function makeLand(asked: Plan): Made {
   }
   const fromCapital = (s: Spot): number => Math.hypot(s.x - capital.x, s.y - capital.y);
   /**
+   * A grown region's road bends as a walked road does: each run between the points it was laid through longer than 80
+   * tiles is broken about every 70 by a point set aside from the line, 12 to 30 tiles to the side the land's own noise
+   * says, but never onto water or the sea; so, with its straight runs into a square and onto another way (60), no
+   * stretch of it runs straight past some 140 tiles.
+   */
+  const bends = (points: readonly XY[]): XY[] =>
+    points.flatMap((b, k) => {
+      const a = points[k - 1];
+      if (a === undefined) return [b];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (len <= 80) return [b];
+      const n = Math.ceil(len / 70);
+      const [ux, uy] = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+      const between2 = Array.from({ length: n - 1 }, (_, m): XY => {
+        const [x, y] = [a[0] + (b[0] - a[0]) * ((m + 1) / n), a[1] + (b[1] - a[1]) * ((m + 1) / n)];
+        const v = 2 * noise((x + AX) / 170, (y + AY) / 170, 641) - 1;
+        const aside = Math.sign(v || 1) * (12 + 18 * Math.abs(v));
+        const moved: XY = [x - uy * aside, y + ux * aside];
+        return (roadCost[cellOf(...moved)] ?? Infinity) < 30 ? moved : [x, y];
+      });
+      return [...between2, b];
+    });
+  /**
    * A road from `goal` to the network, the cheapest way over the ground, joining it where it first meets it: into a town
    * at its ring's free exit facing the way it comes, or onto the way it met. It leaves by `out` (a town's ring exit facing
    * its way, or a road coming in over the region's edge), straight on for `SQUARE_LEAD`, so it meets a square square-on.
    * The network's cost where it now reaches, or null where no road was laid.
    */
-  function layRoad(goal: XY, t: number, out: (toward: XY) => { at: XY; out: number; node: number }): number | null {
+  function layRoad(
+    goal: XY,
+    t: number,
+    out: (toward: XY) => { at: XY; out: number; node: number },
+    leadFor = grown === undefined ? SQUARE_LEAD : GROWN_APPROACH,
+  ): number | null {
     const path = cheapest(cellOf(goal[0], goal[1]));
     const meet = path.at(-1) ?? capitalCell;
     const onto = network.way[meet] ?? -1;
@@ -1495,15 +1610,21 @@ export function makeLand(asked: Plan): Made {
         : exitFor(into, Math.atan2(Math.floor(prev / R) * ROADCELL + 8 - town2.y, (prev % R) * ROADCELL + 8 - town2.x));
     if (exit !== undefined && town2 !== undefined) {
       // Into a town at its ring's free exit facing the way it comes, along that exit's axis.
-      [end, approach, last] = [{ s: 0, node: leave(into, exit) }, beyond(exit.at, exit.out, SQUARE_LEAD), exit.at];
+      [end, approach, last] = [
+        { s: 0, node: leave(into, exit) },
+        beyond(exit.at, exit.out, grown === undefined ? SQUARE_LEAD : GROWN_APPROACH),
+        exit.at,
+      ];
     } else if (target !== undefined) {
       // Onto the way the road met, at its point nearest the cell where they met.
       const [mx, my] = [(meet % R) * ROADCELL + 8, Math.floor(meet / R) * ROADCELL + 8];
       const base = network.s[meet] ?? 0;
       /** The point of the way nearest where they met, within `reach2` of it, on a straight if `straight`. */
+      // In a grown region, never at a way's end, where it comes in over the edge: a road joining there would run along it.
+      const [lo, hi] = grown === undefined || target.length < 300 ? [0, target.length] : [120, target.length - 120];
       const nearestOn = (reach2: number, straight: boolean): { d: number; s: number } => {
         let best = { d: Infinity, s: base };
-        for (let s = Math.max(0, base - reach2); s <= Math.min(target.length, base + reach2); s += 0.5) {
+        for (let s = Math.max(lo, base - reach2); s <= Math.min(hi, base + reach2); s += 0.5) {
           const p = pointOf(target, s);
           const d = Math.hypot(p[0] - mx, p[1] - my);
           if (d < best.d && (!straight || roomAt(target, s))) best = { d, s };
@@ -1518,7 +1639,11 @@ export function makeLand(asked: Plan): Made {
         ((prev % R) * ROADCELL + 8 - mx) * -Math.sin(h) + (Math.floor(prev / R) * ROADCELL + 8 - my) * Math.cos(h) || 1,
       );
       const j = nodes[end.node] ?? O;
-      approach = [j[0] - Math.sin(h) * side * APPROACH, j[1] + Math.cos(h) * side * APPROACH];
+      const run = grown === undefined ? APPROACH : GROWN_APPROACH;
+      approach = [j[0] - Math.sin(h) * side * run, j[1] + Math.cos(h) * side * run];
+      // Never from outside the region: from the way's other side instead.
+      if (grown !== undefined && Math.min(approach[0], approach[1], N - approach[0], N - approach[1]) < 16)
+        approach = [j[0] + Math.sin(h) * side * run, j[1] - Math.cos(h) * side * run];
       last = j;
     }
     const cells2 = path.slice(1, -1).map((c): XY => [(c % R) * ROADCELL + 8, Math.floor(c / R) * ROADCELL + 8]);
@@ -1526,8 +1651,8 @@ export function makeLand(asked: Plan): Made {
     const toward = cells2[Math.min(cells2.length - 1, 20)] ?? last;
     const first = out(toward);
     const from = first.node;
-    const lead = beyond(first.at, first.out, SQUARE_LEAD);
-    const route = simplify(
+    const lead = beyond(first.at, first.out, leadFor);
+    const laid = simplify(
       [
         lead,
         ...cells2.filter(
@@ -1539,13 +1664,14 @@ export function makeLand(asked: Plan): Made {
       ],
       12,
     );
+    const route = grown === undefined ? laid : bends(laid);
     const id = addWay("road", fit([first.at, ...route, last], ROAD_RADIUS), t, from, end.node);
     const way = ways[id];
     if (way === undefined) return null;
     const meetCost = network.cost[meet] ?? 0;
     for (let s = 0; s <= way.length; s += 4) {
       const c = cellOf(...pointOf(way, s));
-      if ((network.way[c] ?? -2) === -2)
+      if ((network.way[c] ?? -2) === -2 && !byEdge(...pointOf(way, s)))
         [network.way[c], network.s[c], network.cost[c]] = [id, s, meetCost + ((way.length - s) / ROADCELL) * 0.8];
     }
     return meetCost + (way.length / ROADCELL) * 0.8;
@@ -1577,33 +1703,27 @@ export function makeLand(asked: Plan): Made {
         ? null
         : along({ a: 0, b: 0, kind: "road", pieces: last }, edgeLength({ a: 0, b: 0, kind: "road", pieces: last }));
     const at: XY = end === null ? [l.at[0] - AX, l.at[1] - AY] : [Math.round(end.x - AX), Math.round(end.y - AY)];
-    return { link: l, at, out: end?.heading ?? INWARD[sideOf(at)], node: node(at) };
+    return { link: l, at, out: end?.heading ?? l.heading ?? INWARD[sideOf(at)], node: node(at) };
   });
   for (const e of entries.toSorted(
     (a, b) =>
       Math.hypot(a.at[0] - capital.x, a.at[1] - capital.y) - Math.hypot(b.at[0] - capital.x, b.at[1] - capital.y),
   ))
-    layRoad(e.at, 0, () => ({ at: e.at, out: e.out, node: e.node }));
+    layRoad(e.at, 0, () => ({ at: e.at, out: e.out, node: e.node }), EDGE_LEAD);
   /**
-   * A grown region's ports: a road out to the middle of each side it is asked to (one no region holds yet, with land
-   * beyond), ending square on at its edge, where the region made there later begins its own road. On dry ground about
-   * the middle of the side, nearest a place its hash picks.
+   * A grown region's ports: a road out to the port on each side it is asked to (one no region holds yet, with land beyond)
+   * where that edge has one (`portOf`), through it on the line the region made beyond carries on along.
    */
   const ports = (grown?.ports ?? []).flatMap((side) => {
-    const want = Math.round(
-      N * (0.4 + 0.2 * hash(grown?.cell[0] ?? 0, grown?.cell[1] ?? 0, 411 + SIDES.indexOf(side))),
-    );
-    for (let k = 0; k <= N / 4; k += 16)
-      for (const a of [want - k, want + k]) {
-        const at: XY = side === "n" ? [a, 0] : side === "s" ? [a, N] : side === "w" ? [0, a] : [N, a];
-        const inside2: XY = [at[0] + Math.cos(INWARD[side]) * 24, at[1] + Math.sin(INWARD[side]) * 24];
-        if (inlandAt(...inside2) < 60 || !Number.isFinite(roadCost[cellOf(...inside2)] ?? Infinity)) continue;
-        const n = node(at);
-        if (layRoad(at, 0, () => ({ at, out: INWARD[side], node: n })) === null) continue;
-        return [{ node: n, at }];
-      }
-    warn(`seed ${SEED}: no port to the ${side}`);
-    return [];
+    const port = portOf(hash, (x, y) => inlandAt(x - AX, y - AY), grown?.cell ?? O, side);
+    if (port === null) return [];
+    const at: XY = [port.at[0] - AX, port.at[1] - AY];
+    const n = node(at);
+    if (layRoad(at, 0, () => ({ at, out: port.heading, node: n }), EDGE_LEAD) === null) {
+      warn(`seed ${SEED}: no road to the port to the ${side}`);
+      return [];
+    }
+    return [{ node: n, at }];
   });
 
   // ---- Towns grown from their squares.

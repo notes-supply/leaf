@@ -7,7 +7,7 @@
 // its edges), drawn from its centre line as every way is, over that land's ground as it is. It is laid only over open
 // ground (grass, clay, sand, stone, what lies in the ground), clear of every site, feature, stand, square and way.
 import { fit, Heap, simplify } from "./lay.ts";
-import { cut, inlandOf, type Link, type Made, type MadeEdge, makeLand, type RegionPlan } from "./make.ts";
+import { cut, inlandOf, type Link, type Made, type MadeEdge, makeLand, noiseOf, type RegionPlan } from "./make.ts";
 import {
   cellsOf,
   endOf,
@@ -154,6 +154,14 @@ export function madeEdges(made: readonly RegionData[]): MadeEdge[] {
   );
 }
 
+/** A made region's port as a road in: its node, and the heading its road comes through it on, out of that region. */
+function portLink(r: RegionData, port: { readonly node: number }): Omit<Link, "at"> {
+  const e = r.file.edges.find((w) => w.a === port.node || w.b === port.node);
+  if (e === undefined) return { node: port.node, stretches: [] };
+  const end = e.b === port.node ? along(e, edgeLength(e)).heading : along(e, 0).heading + Math.PI;
+  return { node: port.node, stretches: [], heading: Math.atan2(Math.sin(end), Math.cos(end)) };
+}
+
 /** The region holding a square of the lattice, if one is made. */
 const holding = (made: readonly RegionData[], c: XY): RegionData | undefined =>
   made.find((m) => cellsOf(m.file).some((k) => k[0] === c[0] && k[1] === c[1]));
@@ -178,8 +186,8 @@ function planFor(seed: number, cell: XY, made: readonly RegionData[], world: Gro
     const port = r.file.ports.find(span);
     const link =
       port === undefined
-        ? linkOver(r, world, side, cell)
-        : { node: port.node, at: [port.x, port.y] as const, stretches: [] };
+        ? linkOver(seed, r, world, side, cell)
+        : { ...portLink(r, port), at: [port.x, port.y] as const };
     if (typeof link === "string") why.push(`${side}: ${link}`);
     else links.push(link);
   }
@@ -257,7 +265,13 @@ function stretchesOf(pieces: readonly Piece[]): Piece[][] {
     at += len;
   }
   const ends = [0, ...cuts, at];
-  return ends.slice(1).map((s1, k) => cut(pieces, ends[k] ?? 0, s1));
+  const stretches = ends.slice(1).map((s1, k) => cut(pieces, ends[k] ?? 0, s1));
+  // Its very end where it was laid to, exactly (on a whole tile of the edge), not where cutting puts it to a hair.
+  const [whole, lastStretch] = [pieces.at(-1), stretches.at(-1)];
+  const tail = lastStretch?.at(-1);
+  if (whole !== undefined && "line" in whole && lastStretch !== undefined && tail !== undefined && "line" in tail)
+    lastStretch[lastStretch.length - 1] = { line: [tail.line[0], tail.line[1], whole.line[2], whole.line[3]] };
+  return stretches;
 }
 
 /**
@@ -266,7 +280,7 @@ function stretchesOf(pieces: readonly Piece[]): Piece[][] {
  * at most three ways there, leaving between two of them at 50° or more from each), the last `LEAD` tiles square on to
  * the edge, ending on a whole tile of it. Or why none was found.
  */
-export function linkOver(r: RegionData, world: Grown, side: Side, cell: XY): Link | string {
+export function linkOver(seed: number, r: RegionData, world: Grown, side: Side, cell: XY): Link | string {
   const [ax, ay] = [cell[0] * REGION, cell[1] * REGION];
   const [rx0, ry0, rs] = [r.file.at[0], r.file.at[1], r.file.size];
   // The window looked in, in world tiles: in from the edge, and along it past the square either side.
@@ -397,14 +411,34 @@ export function linkOver(r: RegionData, world: Grown, side: Side, cell: XY): Lin
         Math.min(rq - 1, Math.max(0, Math.floor((x - rx0) / HEIGHT_STEP)))
     ] ?? 0) / 255;
   // Dearer up a slope, so it runs along the land as a road would have been walked.
+  // Dearer near the edge, so it heads in from it rather than along it.
   const cost = Float32Array.from({ length: cw * ch }, (_, c) => {
     const [x, y] = [wx0 + (c % cw) * CELL + CELL / 2, wy0 + Math.floor(c / cw) * CELL + CELL / 2];
-    return (
+    const slope =
       1 +
       40 * Math.abs(heightAt(x + 8, y) - heightAt(x - 8, y)) +
-      40 * Math.abs(heightAt(x, y + 8) - heightAt(x, y - 8))
-    );
+      40 * Math.abs(heightAt(x, y + 8) - heightAt(x, y - 8));
+    return Math.abs((along2 ? y : x) - edge) < 80 ? 4 * slope : slope;
   });
+  // Its runs bend as a grown region's roads do (`makeLand`'s `bends`), by less: it keeps clear of what is built.
+  const { noise } = noiseOf(seed);
+  const bent = (points: readonly XY[]): XY[] =>
+    points.flatMap((b, k) => {
+      const a = points[k - 1];
+      const len = a === undefined ? 0 : Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (a === undefined || len <= 90) return [b];
+      const n = Math.ceil(len / 80);
+      const [ux, uy] = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+      return [
+        ...Array.from({ length: n - 1 }, (_, m): XY => {
+          const [x, y] = [a[0] + (b[0] - a[0]) * ((m + 1) / n), a[1] + (b[1] - a[1]) * ((m + 1) / n)];
+          const v = 2 * noise(x / 170, y / 170, 641) - 1;
+          const aside = Math.sign(v || 1) * (6 + 8 * Math.abs(v));
+          return [x - uy * aside, y + ux * aside];
+        }),
+        b,
+      ];
+    });
   const refused = new Set<number>();
   for (let tries = 0; tries < 12; tries++) {
     // Out from the whole edge at once to the nearest crossing not refused.
@@ -459,7 +493,7 @@ export function linkOver(r: RegionData, world: Grown, side: Side, cell: XY): Lin
     const leave: XY = [to.x + Math.cos(out) * OUT, to.y + Math.sin(out) * OUT];
     // As straight as it may be and stay clear: the cells' line kept to within 8 tiles, else nearer it.
     for (const eps of [8, 4, 2]) {
-      const pieces = fit([start, ...simplify([leave, ...mid, lead], eps), end], RADII);
+      const pieces = fit([start, ...bent(simplify([leave, ...mid, lead], eps)), end], RADII);
       const why = clear(pieces, to.node);
       if (why === null) return { node: to.node, at: start, stretches: stretchesOf(pieces) };
     }
@@ -491,4 +525,59 @@ export function linkOver(r: RegionData, world: Grown, side: Side, cell: XY): Lin
     }
     return null;
   }
+}
+
+/** Where a straight piece ends, to a tenth of a tile; and the way it heads. */
+const endKey = (x: number, y: number): string => `${Math.round(x * 10)},${Math.round(y * 10)}`;
+const lineHeading = (l: readonly number[]): number => Math.atan2((l[3] ?? 0) - (l[1] ?? 0), (l[2] ?? 0) - (l[0] ?? 0));
+
+/**
+ * How the roads of the regions grown (every edge of the world from `from` on, the roads they laid over the first
+ * region's land among them) lie: the longest run of road straight on (its straight pieces in line, over every crossing),
+ * and the longest along a region's edge (within 40 tiles of it), but within 100 tiles of where it crosses one.
+ */
+export function roadChecks(world: Grown, from: number): { readonly straight: number; readonly alongEdge: number } {
+  const roads = world.edges.slice(from).filter((e) => e.kind === "road");
+  // Straight runs: line pieces meeting end to end in one line, chained.
+  const lines = roads.flatMap((e) => e.pieces.flatMap((p) => ("line" in p ? [p.line] : [])));
+  const up = lines.map((_, i) => i);
+  const root = (i: number): number => {
+    while (up[i] !== i) i = up[i] ?? i;
+    return i;
+  };
+  const ends = new Map<string, number[]>();
+  lines.forEach((l, i) => {
+    for (const k of [endKey(l[0], l[1]), endKey(l[2], l[3])]) ends.set(k, [...(ends.get(k) ?? []), i]);
+  });
+  for (const at of ends.values())
+    for (const i of at)
+      for (const j of at) {
+        const [a, b] = [lines[i], lines[j]];
+        if (i >= j || a === undefined || b === undefined) continue;
+        if (Math.abs(Math.sin(lineHeading(a) - lineHeading(b))) < 5e-3) up[root(i)] = root(j);
+      }
+  const runs = new Map<number, number>();
+  lines.forEach((l, i) => runs.set(root(i), (runs.get(root(i)) ?? 0) + Math.hypot(l[2] - l[0], l[3] - l[1])));
+  // Along an edge: tiles of road within 40 of its region's edge, in runs, but near where a road crosses one.
+  const inside = (x: number, y: number): number => {
+    const r = world.regions.find((q) => x >= q.at[0] && y >= q.at[1] && x < q.at[0] + q.size && y < q.at[1] + q.size);
+    return r === undefined ? Infinity : Math.min(x - r.at[0], y - r.at[1], r.at[0] + r.size - x, r.at[1] + r.size - y);
+  };
+  let alongEdge = 0;
+  for (const e of roads) {
+    const len = edgeLength(e);
+    const near = Array.from({ length: Math.floor(len / 2) + 1 }, (_, k) => {
+      const p = along(e, k * 2);
+      return inside(p.x, p.y);
+    });
+    // Where it crosses an edge: its distance from one falls to under 2 tiles.
+    const crossings = near.flatMap((d, k) => (d < 2 ? [k * 2] : []));
+    let run = 0;
+    near.forEach((d, k) => {
+      const crossing = crossings.some((c) => Math.abs(c - k * 2) <= 100);
+      run = d < 40 && !crossing ? run + 2 : 0;
+      alongEdge = Math.max(alongEdge, run);
+    });
+  }
+  return { straight: Math.max(0, ...runs.values()), alongEdge };
 }
