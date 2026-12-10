@@ -36,6 +36,7 @@ jobs:
       contract: ${{ steps.changed.outputs.contract }}
       rules: ${{ steps.changed.outputs.rules }}
       times: ${{ steps.changed.outputs.times }}
+      world: ${{ steps.changed.outputs.world }}
       tests: ${{ steps.reach.outputs.tests }}
     steps:
       - &checkout
@@ -48,9 +49,11 @@ jobs:
       - name: Decide what to check
         id: changed
         run: |
-          if [ -n "$ACT" ] || [ "$GITHUB_EVENT_NAME" = push ]; then printf '%s=true\n' code infra contract rules times ask | tee -a "$GITHUB_OUTPUT"; exit; fi
           files=$(git diff --name-only HEAD^1 HEAD)
           has() { grep -q "$@" <<< "$files" && echo true || echo false; }
+          # The world's land maker remade from seed 3 (some 45 s) only where the world package changed: on main too.
+          if [ -n "$ACT" ]; then echo world=true; else echo "world=$(has -E '^packages/world/')"; fi | tee -a "$GITHUB_OUTPUT"
+          if [ -n "$ACT" ] || [ "$GITHUB_EVENT_NAME" = push ]; then printf '%s=true\n' code infra contract rules times ask | tee -a "$GITHUB_OUTPUT"; exit; fi
           code=$(has -vE '\.md$|^infra/|^\.github/workflows/infra\.yml$')
           ask=$(if [ "$code" = true ]; then echo true; else has -E '^(apps|packages)/'; fi)
           tee -a "$GITHUB_OUTPUT" <<EOF
@@ -141,6 +144,7 @@ jobs:
       - name: Test
         env:
           DIRS: ${{ matrix.dirs }}
+          WORLD_REMAKE: ${{ needs.changes.outputs.world }}
         run: |
           failed=""
           for dir in $DIRS; do

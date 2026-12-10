@@ -6,7 +6,18 @@
 // The regions made before are never changed: the road laid over a made region's land is the new region's (the last of
 // its edges), drawn from its centre line as every way is, over that land's ground as it is. It is laid only over open
 // ground (grass, clay, sand, stone, what lies in the ground), clear of every site, feature, stand, square and way.
-import { cut, fit, Heap, inlandOf, type Link, type Made, makeLand, type RegionPlan, simplify } from "./make.ts";
+import {
+  cut,
+  fit,
+  Heap,
+  inlandOf,
+  type Link,
+  type Made,
+  type MadeEdge,
+  makeLand,
+  type RegionPlan,
+  simplify,
+} from "./make.ts";
 import {
   cellsOf,
   endOf,
@@ -93,6 +104,66 @@ export function growNext(seed: number, made: readonly RegionData[], pace?: () =>
   throw new Error(`nowhere to grow: ${passed.join("; ")}`);
 }
 
+/**
+ * What the regions made beside a square fix at its edges: for each side with one made across it, that region's
+ * heights along it (its row or column of texels beside it, 0 to 1); and which sides have none.
+ */
+export function edgesBeside(
+  cell: XY,
+  made: readonly RegionData[],
+): { readonly sides: Partial<Record<Side, Float32Array>>; readonly open: Record<Side, boolean> } {
+  const [ax, ay] = [cell[0] * REGION, cell[1] * REGION];
+  const q = REGION / HEIGHT_STEP;
+  const sides: Partial<Record<Side, Float32Array>> = {};
+  const open = { n: true, s: true, w: true, e: true };
+  for (const side of SIDES) {
+    const r = holding(made, [cell[0] + STEP[side][0], cell[1] + STEP[side][1]]);
+    if (r === undefined) continue;
+    open[side] = false;
+    const rq = r.file.size / HEIGHT_STEP;
+    const [ox, oy] = [(ax - r.file.at[0]) / HEIGHT_STEP, (ay - r.file.at[1]) / HEIGHT_STEP];
+    sides[side] = Float32Array.from({ length: q }, (_, k) => {
+      const [i, j] =
+        side === "n" ? [ox + k, rq - 1] : side === "s" ? [ox + k, 0] : side === "w" ? [rq - 1, oy + k] : [0, oy + k];
+      return (r.height[j * rq + i] ?? 0) / 255;
+    });
+  }
+  return { sides, open };
+}
+
+/**
+ * The made world's edges facing land not yet made (`wildLand`): each side of each made square with no region across
+ * it, and the made region's heights along it.
+ */
+export function madeEdges(made: readonly RegionData[]): MadeEdge[] {
+  const held = new Set(made.flatMap((m) => cellsOf(m.file).map(key)));
+  const q = REGION / HEIGHT_STEP;
+  return made.flatMap((r) =>
+    cellsOf(r.file).flatMap((c) =>
+      SIDES.flatMap((side): MadeEdge[] => {
+        if (held.has(key([c[0] + STEP[side][0], c[1] + STEP[side][1]]))) return [];
+        const [x0, y0] = [c[0] * REGION, c[1] * REGION];
+        const rq = r.file.size / HEIGHT_STEP;
+        const [ox, oy] = [(x0 - r.file.at[0]) / HEIGHT_STEP, (y0 - r.file.at[1]) / HEIGHT_STEP];
+        const heights = Float32Array.from({ length: q }, (_, k) => {
+          const [i, j] =
+            side === "n"
+              ? [ox + k, oy]
+              : side === "s"
+                ? [ox + k, oy + q - 1]
+                : side === "w"
+                  ? [ox, oy + k]
+                  : [ox + q - 1, oy + k];
+          return (r.height[j * rq + i] ?? 0) / 255;
+        });
+        const from: XY = side === "s" ? [x0, y0 + REGION] : side === "e" ? [x0 + REGION, y0] : [x0, y0];
+        const to: XY = side === "n" || side === "s" ? [from[0] + REGION, from[1]] : [from[0], from[1] + REGION];
+        return [{ from, to, heights, out: side === "n" || side === "w" ? -1 : 1 }];
+      }),
+    ),
+  );
+}
+
 /** The region holding a square of the lattice, if one is made. */
 const holding = (made: readonly RegionData[], c: XY): RegionData | undefined =>
   made.find((m) => cellsOf(m.file).some((k) => k[0] === c[0] && k[1] === c[1]));
@@ -104,23 +175,12 @@ const holding = (made: readonly RegionData[], c: XY): RegionData | undefined =>
 function planFor(seed: number, cell: XY, made: readonly RegionData[], world: Grown): RegionPlan | string {
   const inland = inlandOf(seed);
   const [ax, ay] = [cell[0] * REGION, cell[1] * REGION];
-  const q = REGION / HEIGHT_STEP;
-  const sides: Partial<Record<Side, Float32Array>> = {};
-  const open = { n: true, s: true, w: true, e: true };
+  const { sides, open } = edgesBeside(cell, made);
   const links: Link[] = [];
   const why: string[] = [];
   for (const side of SIDES) {
     const r = holding(made, [cell[0] + STEP[side][0], cell[1] + STEP[side][1]]);
     if (r === undefined) continue;
-    open[side] = false;
-    // That region's texels along the edge: its row or column beside it, where it runs beside this square.
-    const rq = r.file.size / HEIGHT_STEP;
-    const [ox, oy] = [(ax - r.file.at[0]) / HEIGHT_STEP, (ay - r.file.at[1]) / HEIGHT_STEP];
-    sides[side] = Float32Array.from({ length: q }, (_, k) => {
-      const [i, j] =
-        side === "n" ? [ox + k, rq - 1] : side === "s" ? [ox + k, 0] : side === "w" ? [rq - 1, oy + k] : [0, oy + k];
-      return (r.height[j * rq + i] ?? 0) / 255;
-    });
     const span = (p: { readonly x: number; readonly y: number }): boolean =>
       side === "n" || side === "s"
         ? p.y === (side === "n" ? ay : ay + REGION) && p.x > ax && p.x < ax + REGION

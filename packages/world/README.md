@@ -32,15 +32,24 @@ server read these files. Only the land maker (`src/make.ts`) makes land: the too
 - `src/grow.ts`: `growNext` makes the next region from the regions made so far, the same one every time: on the
   square beside them nearest Guild Town (`placesNext`; never past the coast), by the land maker on that square, joined
   to the regions beside it at their edges:
-  - its heights come to theirs over its last 96 texels, equal on the edge;
-  - their rivers that leave over the edge carry on in it, to the sea, out over another open edge, or into a mere;
-  - the coast runs on, with its own bays and headlands that stop short of its edges;
+  - its heights come to theirs over its last 96 texels, equal on the edge; the difference along the edge carried in by
+    its mean over a span as wide as the texel is far in, so no detail of theirs is drawn out across its land (`meetEdges`);
+  - their rivers that leave over the edge carry on in it, to the sea, out over another open edge, or into a mere; its
+    rivers lie below the land beside them, never on a bank above it, and its valleys only cut down;
+  - the coast runs on (`coastAt`): the first region's line along it, and past it bays, headlands and coves of every size
+    where the land's own noise rises and falls, one line wherever it is drawn;
   - its town's road meets theirs: at a grown region's port on the edge, or, from the first region (which has none),
     by a road laid over its open land from one of its crossings to the edge, drawn from its centre line. That road is
     the new region's, so the first region's files never change.
+- `wildLand` (`src/make.ts`): a square of the lattice as it lies before any region is made there, from the seed alone
+  (coast, hills, woods, ground; no river, road or site), its heights meeting any made region's beside it. A page draws
+  it past the regions made, fading into haze with distance from the homes and towns, so the made world has no edge
+  of its own to show: it fades into wild land.
 - `tools/grow.ts`: `bun tools/grow.ts <regions> <folder>` grows regions into a folder, as Leaf would.
-- `tools/sheet.ts`: `bun tools/sheet.ts <folder> <out.png> 1 4 16` draws the country grown by each count side by side,
-  and close in where a road comes over the first region and where one begins at a port.
+- `tools/sheet.ts`: `bun tools/sheet.ts <folder> <out> 1 4 16` draws the country grown by each count side by side,
+  with the wild land and haze past it and the whole coast, and close in (a tile a pixel and four pixels a tile) where
+  regions meet: a road over the first region, a port, a corner of four, a river and the coast over an edge, and the
+  made world's own edge and corner. No region's edge is drawn: a seam shows only as the land shows it.
 
 To change the country: change the land maker, check it with `bun test` (the first region must stay as data/ holds
 it), grow a folder and look at it. `bun run make -- <seed> <folder>` makes a first region from another seed.

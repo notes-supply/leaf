@@ -355,6 +355,8 @@ export interface Frame {
   readonly BAY: { readonly u: number; readonly depth: number; readonly width: number };
   readonly HEAD: { readonly u: number; readonly out: number; readonly width: number };
   readonly SHORE: number;
+  /** Where the first region's hills rise highest, in `u` and `v`. */
+  readonly HILLS: { readonly u: number; readonly v: number };
 }
 export function frameOf(random: () => number): Frame {
   const between = (a: number, b: number): number => a + (b - a) * random();
@@ -363,11 +365,89 @@ export function frameOf(random: () => number): Frame {
   let headU = between(500, 3600);
   while (Math.abs(headU - BAY.u) < 800) headU = between(500, 3600);
   const HEAD = { u: headU, out: between(260, 360), width: between(90, 140) };
-  return { SIDE, BAY, HEAD, SHORE: between(420, 540) };
+  const SHORE = between(420, 540);
+  const pick2 = (a: number, b: number): number => ([a, b] as const)[Math.floor(random() * 2)] ?? a;
+  const HILLS = { u: pick2(between(700, 1300), between(2800, 3400)), v: between(3450, 3750) };
+  return { SIDE, BAY, HEAD, SHORE, HILLS };
+}
+/** A world tile's place in the frame: `u` along the sea's side of the world, `v` in from it. */
+export const frameUV = (side: number, x: number, y: number): XY => [
+  side === 0 || side === 2 ? y : x,
+  side === 0 ? SIZE - x : side === 1 ? SIZE - y : side === 2 ? x : y,
+];
+/**
+ * The height of the land at a world tile before any river cuts it or anything is built (0 to 1): the sea's level at
+ * sea; rising inland; rolling; the first region's hills; and past the first region, high ground wherever the widest of
+ * the world's swells rises, its crest broken by ridges, none by the sea.
+ */
+export function landHeight(
+  { SIDE, HILLS }: Pick<Frame, "SIDE" | "HILLS">,
+  { fbm }: ReturnType<typeof noiseOf>,
+  x: number,
+  y: number,
+  inland: number,
+  past: boolean,
+): number {
+  const [u, v] = frameUV(SIDE, x, y);
+  const hill = Math.exp(-((Math.hypot(u - HILLS.u, v - HILLS.v) / 900) ** 2));
+  const ridge = 1 - Math.abs(2 * fbm(x, y, 280, 21) - 1);
+  // Uplands fall away toward the sea, so the shore lies low as the first region's does.
+  const uplands = past
+    ? 0.35 * smooth((fbm(x, y, 1600, 91, 3) - 0.55) / 0.2) * (0.5 + 0.5 * ridge) * smooth(inland / 600)
+    : 0;
+  return inland < 0
+    ? SEA_LEVEL
+    : 0.12 +
+        0.2 * smooth(inland / 1800) +
+        0.16 * (fbm(x, y, 700, 1, 5) - 0.5) +
+        0.62 * hill * (0.5 + 0.5 * ridge) +
+        uplands;
+}
+/** The sea's level in the heights: the coast's foot, where every river ends. */
+export const SEA_LEVEL = 0.1;
+/** What the land at a tile is made of, for `lieOf` (a caller fills one in place for each tile in turn). */
+export interface Lie {
+  x: number;
+  y: number;
+  /** Tiles in from the shore, under 0 at sea. */
+  inland: number;
+  h: number;
+  /** Tiles to the nearest water of a river, and that water's half width (Infinity and 0 with none). */
+  river: number;
+  half: number;
+  grain: number;
+  lumps: number;
+  damp: number;
+  woods: number;
+  /** Whether it lies on the first region's headland, where the shore is rock. */
+  head: boolean;
+}
+const groundByte = (g: Ground, detail = 0): number => G(g) | (detail << 4);
+/** The ground byte (`groundOf`) of land before anything is built on it; `slope` its rise over a hundred tiles at a tile. */
+export function lieOf(l: Readonly<Lie>, slope: (x: number, y: number) => number): number {
+  const { inland, h, river, half, grain, lumps, damp } = l;
+  const wet = river < 40 ? 3 : river < 110 ? 2 : damp > 0.62 ? 1 : 0;
+  const wood = l.woods + 0.1 * (grain - 0.5) + (river < 260 ? 0.06 : 0) - (h > 0.62 ? 0.2 : 0);
+  const at = groundByte;
+  if (inland < 0) {
+    const depth = Math.min(7, Math.floor(-inland / 12));
+    return at(depth < 2 ? "shallows" : "water", depth);
+  }
+  if (river < half) return at("water", Math.min(7, 2 + Math.floor(half - river)) | 8);
+  if (river < half + 2) return at("shallows", 1 | 8);
+  if (inland < 60 && l.head && grain > 0.35) return at("rock");
+  if (inland < 10 + 8 * grain) return at("sand");
+  // A river's bank: a broken strip of clay a tile or so past its shallows; the grass or marsh it runs through elsewhere.
+  if (river < half + 3.5 && grain > 0.62) return at("clay");
+  if (h > 0.78 + 0.08 * lumps + 0.02 * grain) return at(slope(l.x, l.y) > 0.9 ? "face" : "rock");
+  if (h > 0.6 && lumps + 0.1 * grain > 0.7 + 0.4 * (0.78 - h)) return at("stone");
+  if (h < 0.17 && wet >= 2 && damp + 0.2 * grain > 0.58) return at("marsh");
+  if (wood > 0.6) return at("trees", (h > 0.5 ? 1 : wet >= 2 && wood < 0.68 ? 2 : wood > 0.7 ? 3 : 0) | (wet << 2));
+  return at("grass", (h > 0.7 ? 3 : h > 0.55 ? 2 : damp < 0.4 ? 1 : 0) | (wet << 2));
 }
 /** How far in from the world's edge the shore runs at `u` along it, before a grown region's own bay: tiles. */
 export const coastLine = (
-  { BAY, HEAD, SHORE }: Omit<Frame, "SIDE">,
+  { BAY, HEAD, SHORE }: Pick<Frame, "BAY" | "HEAD" | "SHORE">,
   fbm: (x: number, y: number, scale: number, s: number) => number,
   u: number,
 ): number =>
@@ -375,14 +455,35 @@ export const coastLine = (
   BAY.depth * Math.exp(-(((u - BAY.u) / BAY.width) ** 2)) -
   HEAD.out * Math.exp(-(((u - HEAD.u) / HEAD.width) ** 2)) +
   90 * (fbm(u, 0, 500, 3) - 0.5);
-/** How far inland a world tile lies, in tiles (under 0 at sea), by the coast's line alone (a grown region's bay aside). */
+/**
+ * How far in from the world's edge the shore runs at `u` along it: the first region's line along it, and past it a
+ * coast of its own, nothing at the first region's corners and wholly so half a region's width on. Long sweeps; bays and
+ * headlands of every size where the land's own noise rises and falls, a headland taking a share of the way to the edge
+ * (so never running straight along it); coves; rocks. One line, wherever it is drawn.
+ */
+export function coastAt(
+  frame: Pick<Frame, "BAY" | "HEAD" | "SHORE">,
+  { fbm }: ReturnType<typeof noiseOf>,
+  u: number,
+): number {
+  const line = Math.max(30, coastLine(frame, fbm, u));
+  const past = smooth(Math.max(-u, u - SIZE) / (REGION / 2));
+  if (past === 0) return line;
+  const sweep = 560 * (fbm(u, 0, 3000, 61, 4) - 0.5);
+  const bay = 560 * clamp((fbm(u, 0, 1300, 63, 4) - 0.52) / 0.18) ** 1.6;
+  const coves = 140 * (fbm(u, 0, 240, 71, 3) - 0.5) + 36 * (fbm(u, 0, 30, 73, 2) - 0.5);
+  const head = 0.75 * clamp((0.48 - fbm(u, 0, 1000, 67, 4)) / 0.18) ** 1.6;
+  const at = Math.max(30, line + past * (sweep + bay + coves));
+  return at - past * head * Math.max(0, at - 120);
+}
+/** How far inland a world tile lies, in tiles (under 0 at sea), by the coast's line (`coastAt`). */
 export function inlandOf(seed: number): (x: number, y: number) => number {
   const frame = frameOf(chance(seed));
-  const { fbm } = noiseOf(seed);
+  const noises = noiseOf(seed);
   const s = frame.SIDE;
   return (x, y) => {
     const [u, v] = [s === 0 || s === 2 ? y : x, s === 0 ? SIZE - x : s === 1 ? SIZE - y : s === 2 ? x : y];
-    return v - Math.max(30, coastLine(frame, fbm, u));
+    return v - coastAt(frame, noises, u);
   };
 }
 
@@ -409,6 +510,165 @@ const INWARD: Readonly<Record<Side, number>> = { n: Math.PI / 2, s: -Math.PI / 2
 /** A step over a side of a region, out of it. */
 const stepOver = (side: Side): XY => (side === "n" ? [0, -1] : side === "s" ? [0, 1] : side === "w" ? [-1, 0] : [1, 0]);
 
+/** Texels over which a grown region's heights come to those of a region made beside it. */
+export const BLEND = 96;
+/**
+ * Heights on a square grid `n` a side meet those of each made region beside it (`sides`: theirs along each edge, the
+ * row or column beside it, one a cell): over the last `band` cells before a made edge they come to theirs, exactly on
+ * the edge. The difference along the edge is carried in by its mean over a span as wide as the cell is far from the
+ * edge, so only its broad shape reaches far in and none of its detail is drawn out across the land. Near a corner with
+ * two made beside it, each pulls the more the nearer its edge, wholly on it.
+ */
+export function meetEdges(
+  height: Float32Array,
+  n: number,
+  sides: Readonly<Partial<Record<Side, ArrayLike<number>>>>,
+  band: number,
+): void {
+  const edgeAt = (side: Side, k: number): number =>
+    side === "n" ? k : side === "s" ? (n - 1) * n + k : side === "w" ? k * n : k * n + n - 1;
+  const made = SIDES.flatMap((side) => {
+    const theirs = sides[side];
+    if (theirs === undefined) return [];
+    const sums = new Float64Array(n + 1);
+    for (let k = 0; k < n; k++) sums[k + 1] = (sums[k] ?? 0) + (theirs[k] ?? 0) - (height[edgeAt(side, k)] ?? 0);
+    return [{ side, theirs, sums }];
+  });
+  if (made.length === 0) return;
+  const was = Float32Array.from(height);
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const h = was[j * n + i] ?? 0;
+      let [sum, pull] = [h, 1];
+      for (const { side, theirs, sums } of made) {
+        const [d, k] = side === "n" ? [j, i] : side === "s" ? [n - 1 - j, i] : side === "w" ? [i, j] : [n - 1 - i, j];
+        if (d >= band) continue;
+        const [lo, hi] = [Math.max(0, k - d), Math.min(n, k + d + 1)];
+        const to = d === 0 ? (theirs[k] ?? h) : h + ((sums[hi] ?? 0) - (sums[lo] ?? 0)) / (hi - lo);
+        const w = 1 - smooth(d / band);
+        const f = w / Math.max(1e-9, 1 - w);
+        [sum, pull] = [sum + f * to, pull + f];
+      }
+      height[j * n + i] = sum / pull;
+    }
+}
+
+/**
+ * An edge of the made world facing land not yet made: from `from` to `to` (world tiles, along a row or column), and the
+ * made region's heights along it (0 to 1), its texels beside the edge, one each `HEIGHT_STEP` tiles from `from`.
+ */
+export interface MadeEdge {
+  readonly from: XY;
+  readonly to: XY;
+  readonly heights: ArrayLike<number>;
+  /** The way out of the made land over it, across the edge: 1 to larger x (or y), -1 to smaller. */
+  readonly out: 1 | -1;
+}
+
+/**
+ * Wild land: a square of the lattice as it lies before any region is made there, from the world's seed alone, a cell
+ * every `step` tiles: its ground bytes (`groundOf`) and heights (0 to 1), row by row from the north-west. Its coast,
+ * hills, woods and ground are those a region made there would have (`landHeight`, `lieOf`). Near the made world's
+ * edges (`edges`) its heights come to the made land's, exactly on each edge, as a grown region's do (`meetEdges`): by
+ * the difference along the edge, carried out by its mean over a span as wide as the place is far from it, and round
+ * an edge's end as round its middle. The pull is a function of the place alone, never of which square it is in, so
+ * wild squares side by side, by a made region's corner too, meet each other as the land runs. No river, road or site:
+ * those come when a region is made there. So a page may draw the land past the regions made with no line between.
+ */
+export function wildLand(
+  seed: number,
+  cell: XY,
+  step: number,
+  edges: readonly MadeEdge[] = [],
+): { readonly n: number; readonly ground: Uint8Array; readonly height: Float32Array } {
+  const frame = frameOf(chance(seed));
+  const noises = noiseOf(seed);
+  const { noise, fbm } = noises;
+  const n = REGION / step;
+  const [ax, ay] = [cell[0] * REGION, cell[1] * REGION];
+  const at = (k: number): number => k * step + step / 2;
+  const inland = (x: number, y: number): number => {
+    const [u, v] = frameUV(frame.SIDE, x, y);
+    return v - coastAt(frame, noises, u);
+  };
+  const wild = (x: number, y: number): number => landHeight(frame, noises, x, y, inland(x, y), true);
+  const height = new Float32Array(n * n);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) height[j * n + i] = wild(ax + at(i), ay + at(j));
+  // Each made edge within reach of this square: its line, and the difference between the made land and the wild along
+  // it, half a texel out from it on the wild side (where the wild's first texel beside it lies), as running sums.
+  const band = BLEND * HEIGHT_STEP;
+  const near = edges.flatMap((e) => {
+    const [x0, x1, y0, y1] = [
+      Math.min(e.from[0], e.to[0]),
+      Math.max(e.from[0], e.to[0]),
+      Math.min(e.from[1], e.to[1]),
+      Math.max(e.from[1], e.to[1]),
+    ];
+    if (x1 < ax - band || x0 > ax + REGION + band || y1 < ay - band || y0 > ay + REGION + band) return [];
+    const across = e.from[1] === e.to[1];
+    const length = across ? x1 - x0 : y1 - y0;
+    const texels = Math.round(length / HEIGHT_STEP);
+    const { out } = e;
+    const sums = new Float64Array(texels + 1);
+    for (let k = 0; k < texels; k++) {
+      const a = (k + 0.5) * HEIGHT_STEP;
+      const [x, y] = across ? [x0 + a, y0 + (out * HEIGHT_STEP) / 2] : [x0 + (out * HEIGHT_STEP) / 2, y0 + a];
+      sums[k + 1] = (sums[k] ?? 0) + (e.heights[k] ?? 0) - wild(x, y);
+    }
+    return [{ across, x0, y0, length, texels, out, sums }];
+  });
+  if (near.length > 0)
+    for (let j = 0; j < n; j++)
+      for (let i = 0; i < n; i++) {
+        const [x, y] = [ax + at(i), ay + at(j)];
+        const h = height[j * n + i] ?? 0;
+        let [sum, pull] = [h, 1];
+        for (const e of near) {
+          const [along2, off] = e.across ? [x - e.x0, (y - e.y0) * e.out] : [y - e.y0, (x - e.x0) * e.out];
+          const past = Math.max(0, -along2, along2 - e.length);
+          // Behind the edge is the made land itself; past its ends, the pull is by how far from them, either side.
+          if (off < 0 && past === 0) continue;
+          const d = Math.hypot(past, off);
+          if (d >= band) continue;
+          const k = Math.min(e.texels - 1, Math.max(0, Math.floor(along2 / HEIGHT_STEP)));
+          const r = Math.floor(d / HEIGHT_STEP);
+          const [lo, hi] = [Math.max(0, k - r), Math.min(e.texels, k + r + 1)];
+          const to = h + ((e.sums[hi] ?? 0) - (e.sums[lo] ?? 0)) / (hi - lo);
+          const w = 1 - smooth(d / band);
+          const f = w / Math.max(1e-9, 1 - w);
+          [sum, pull] = [sum + f * to, pull + f];
+        }
+        height[j * n + i] = sum / pull;
+      }
+  const h = (i: number, j: number): number =>
+    height[Math.min(n - 1, Math.max(0, j)) * n + Math.min(n - 1, Math.max(0, i))] ?? 0;
+  const slope = (i: number, j: number): number =>
+    Math.hypot(h(i + 1, j) - h(i - 1, j), h(i, j + 1) - h(i, j - 1)) * (100 / (2 * step));
+  const ground = new Uint8Array(n * n);
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const [x, y] = [ax + at(i), ay + at(j)];
+      const [u] = frameUV(frame.SIDE, x, y);
+      ground[j * n + i] = lieOf(
+        {
+          x: i,
+          y: j,
+          inland: inland(x, y),
+          h: h(i, j),
+          river: Infinity,
+          half: 0,
+          grain: noise(x / 14, y / 14, 3),
+          lumps: noise(x / 45, y / 45, 5),
+          damp: fbm(x, y, 300, 5),
+          woods: fbm(x, y, 380, 19),
+          head: Math.abs(u - frame.HEAD.u) < frame.HEAD.width * 0.9,
+        },
+        slope,
+      );
+    }
+  return { n, ground, height };
+}
+
 /** A region of the country made from a plan (`Plan`): the first, or one grown after it. */
 export function makeLand(asked: Plan): Made {
   const SEED = asked.seed;
@@ -434,13 +694,15 @@ export function makeLand(asked: Plan): Made {
     if (item === undefined) throw new Error("nothing to pick from");
     return item;
   }
-  const { hash, noise, fbm } = noiseOf(SEED);
+  const noises = noiseOf(SEED);
+  const { hash, noise, fbm } = noises;
 
   // ---- The ground. The sea lies along one side of the first region, and on along that side of the world: `u` runs
   // along it and `v` in from it, in world tiles. A region's own tiles are numbered from its north-west corner; `AX` and
   // `AY` (none for the first) set them in the world.
   const W = SIZE;
-  const { SIDE, BAY, HEAD, SHORE } = frameOf(random);
+  const frame = frameOf(random);
+  const { SIDE, BAY, HEAD, SHORE, HILLS } = frame;
   const frameU = (x: number, y: number): number => (SIDE === 0 || SIDE === 2 ? y + AY : x + AX);
   const frameV = (x: number, y: number): number =>
     SIDE === 0 ? W - (x + AX) : SIDE === 1 ? W - (y + AY) : SIDE === 2 ? x + AX : y + AY;
@@ -450,70 +712,29 @@ export function makeLand(asked: Plan): Made {
   };
   /** Where this region's `u` begins. */
   const U0 = SIDE === 0 || SIDE === 2 ? AY : AX;
-  // Past the first region the coast wanders more, none at its corners, fully a region's width on.
-  const wander = (u: number): number => 160 * (fbm(u, 0, 1300, 7, 3) - 0.5) * smooth(Math.max(-u, u - W) / REGION);
-  /**
-   * What a grown region adds to the coast's line: its own bays and headlands, each a bump that is nothing past its
-   * width and none reaching its edges, and the coast's wander past the first region, the same wherever it is drawn; so
-   * the coast either side of an edge is one line.
-   */
-  const bayOf = ((): ((u: number) => number) => {
-    if (grown === undefined) return () => 0;
-    const [i, j] = grown.cell;
-    // A bay (most often) or a headland, and half the time a second, smaller; each leaning one way or the other.
-    const bumps = [0, 1].flatMap((b): ((u: number) => number)[] => {
-      const [k, at, size, lean] = [401, 403, 405, 407].map((s2) => hash(i, j, s2 + 10 * b));
-      if ((k ?? 0) > (b === 0 ? 0.85 : 0.5)) return [];
-      const middle = U0 + N * (0.25 + 0.5 * (at ?? 0.5));
-      const width = Math.min(middle - U0, U0 + N - middle) * (0.4 + 0.35 * (size ?? 0.5));
-      const depth = ((k ?? 0) < (b === 0 ? 0.6 : 0.25) ? 1 : -0.5) * (b === 0 ? 220 + 240 * (size ?? 0.5) : 140);
-      const skew = 0.6 * ((lean ?? 0.5) - 0.5);
-      return [
-        (u) => {
-          const t = (u - middle) / width;
-          return depth * Math.max(0, 1 - (t < 0 ? t / (1 - skew) : t / (1 + skew)) ** 2) ** 2;
-        },
-      ];
-    });
-    return (u) => bumps.reduce((n, f) => n + f(u), wander(u));
-  })();
-  const COAST = Float32Array.from({ length: N }, (_, k) => {
-    const u = k + U0;
-    return Math.max(30, coastLine({ BAY, HEAD, SHORE }, fbm, u) + bayOf(u));
-  });
+  const COAST = Float32Array.from({ length: N }, (_, k) =>
+    grown === undefined
+      ? Math.max(30, coastLine({ BAY, HEAD, SHORE }, fbm, k + U0))
+      : coastAt({ BAY, HEAD, SHORE }, noises, k + U0),
+  );
   const inlandAt = (x: number, y: number): number =>
     frameV(x, y) - (COAST[clamp(Math.floor(frameU(x, y)) - U0, 0, N - 1)] ?? 0);
   const atSea = (x: number, y: number): boolean => inlandAt(x, y) < 0;
-  const HILLS = { u: pick([between(700, 1300), between(2800, 3400)]), v: between(3450, 3750) };
   // The rest of a grown region's chance is its own: from the seed and its place.
   if (grown !== undefined) random = chance((hash(grown.cell[0], grown.cell[1], 409) * 4294967296) >>> 0);
-  /** The sea's level in the heights: the coast's foot, where every river ends. */
-  const SEA_LEVEL = 0.1;
   const height = new Float32Array(Q * Q);
   const moist = new Float32Array(Q * Q);
   const woods = new Float32Array(Q * Q);
   for (let j = 0; j < Q; j++)
     for (let i = 0; i < Q; i++) {
       const [x, y] = [i * HEIGHT_STEP + 2 + AX, j * HEIGHT_STEP + 2 + AY];
-      const inland = inlandAt(x - AX, y - AY);
-      const hill = Math.exp(
-        -((Math.hypot(frameU(x - AX, y - AY) - HILLS.u, frameV(x - AX, y - AY) - HILLS.v) / 900) ** 2),
-      );
-      const ridge = 1 - Math.abs(2 * fbm(x, y, 280, 21) - 1);
-      // Past the first region, high ground wherever the widest of the world's swells rises, its crest broken by ridges.
-      const uplands =
-        grown === undefined ? 0 : 0.35 * smooth((fbm(x, y, 1600, 91, 3) - 0.55) / 0.2) * (0.5 + 0.5 * ridge);
-      height[j * Q + i] =
-        inland < 0
-          ? SEA_LEVEL
-          : 0.12 +
-            0.2 * smooth(inland / 1800) +
-            0.16 * (fbm(x, y, 700, 1, 5) - 0.5) +
-            0.62 * hill * (0.5 + 0.5 * ridge) +
-            uplands;
+      height[j * Q + i] = landHeight(frame, noises, x, y, inlandAt(x - AX, y - AY), grown !== undefined);
       moist[j * Q + i] = fbm(x, y, 300, 5);
       woods[j * Q + i] = fbm(x, y, 380, 19);
     }
+  const blendEdges = (): void => {
+    if (grown !== undefined) meetEdges(height, Q, grown.sides, BLEND);
+  };
   /** A quarter-scale field at a tile, between its four nearest texels. */
   function sample(field: Float32Array, x: number, y: number): number {
     const [fx, fy] = [clamp((x - 2) / HEIGHT_STEP, 0, Q - 1.001), clamp((y - 2) / HEIGHT_STEP, 0, Q - 1.001)];
@@ -550,12 +771,13 @@ export function makeLand(asked: Plan): Made {
     main: boolean,
     cutAt = (s: number): number => smooth(s / 700),
     margin = 20,
+    under?: (x: number, y: number, reach: number) => number,
   ): Water[] {
     const lengths = curve.map((p, k) => Math.hypot(p[0] - (curve[k - 1] ?? p)[0], p[1] - (curve[k - 1] ?? p)[1]));
     const total = lengths.reduce((a, b) => a + b, 0);
     const [wave, phase] = [between(420, 640), between(0, 6.28)];
     const out: Water[] = [];
-    let [s, next] = [0, 0];
+    let [s, next, last] = [0, 0, Infinity];
     curve.forEach((p, k) => {
       s += lengths[k] ?? 0;
       if (s < next || k === 0) return;
@@ -569,11 +791,18 @@ export function makeLand(asked: Plan): Made {
         (Math.sin((2 * Math.PI * s) / wave + phase) + 0.35 * Math.sin((4.7 * Math.PI * s) / wave + 2 * phase));
       const [x, y] = inside([p[0] - ((p[1] - q[1]) / step) * off, p[1] + ((p[0] - q[0]) / step) * off], margin);
       const t = s / total;
+      const planned = levels[1] + (levels[0] - levels[1]) * (1 - t) ** 1.3;
+      const half = halves[0] + (halves[1] - halves[0]) * t;
+      // Where `under` says how low the land lies within reach of its banks, the water never stands above it, and never
+      // rises downstream.
+      const level =
+        under === undefined ? planned : Math.max(SEA_LEVEL, Math.min(planned, last, under(x, y, half + 8) - 0.004));
+      last = level;
       out.push({
         x,
         y,
-        level: levels[1] + (levels[0] - levels[1]) * (1 - t) ** 1.3,
-        half: halves[0] + (halves[1] - halves[0]) * t,
+        level,
+        half,
         main,
         cut: cutAt(s),
       });
@@ -595,6 +824,8 @@ export function makeLand(asked: Plan): Made {
     });
     return riverAlong(curve, swing, halves, levels, main);
   }
+  // A grown region's ground meets its neighbours' before its rivers are laid over it, so they run on land as it will lie.
+  blendEdges();
   /** Rivers a grown region sends over its edge, for the regions made beside it later. */
   const outflows: Flow[] = [];
   if (grown === undefined) {
@@ -717,6 +948,16 @@ export function makeLand(asked: Plan): Made {
         true,
         (s) => (came ? 1 : smooth(s / 700)),
         0,
+        // The lowest land at the point and round it at `away`, where its banks will be.
+        (x, y, away) => {
+          let low = sample(height, x, y);
+          for (let k = 0; k < 8; k++)
+            low = Math.min(
+              low,
+              sample(height, x + away * Math.cos((k * Math.PI) / 4), y + away * Math.sin((k * Math.PI) / 4)),
+            );
+          return low;
+        },
       );
       // A river that ends inland ends in a mere: its water widening round its end.
       if (out.heading === null && !out.sea) {
@@ -735,7 +976,7 @@ export function makeLand(asked: Plan): Made {
         outflows.push({
           x: out.at[0] + AX,
           y: out.at[1] + AY,
-          level,
+          level: laid.at(-1)?.level ?? level,
           half: halves[1],
           heading: Math.atan2(out.heading[1], out.heading[0]),
         });
@@ -784,10 +1025,12 @@ export function makeLand(asked: Plan): Made {
     const w = water[k];
     const d = waterDist((t % Q) * HEIGHT_STEP + 2, Math.floor(t / Q) * HEIGHT_STEP + 2, k);
     const h = height[t] ?? 0;
-    if (w !== undefined && d < 240)
-      height[t] =
-        h +
-        (w.level + (Math.max(h, w.level) - w.level) * smooth(d / 240) - h) * Math.max(w.cut, d < w.half + 8 ? 1 : 0);
+    if (w === undefined || d >= 240) continue;
+    // The first region's valleys are cut wholly within 8 tiles of the water; a grown region's come to it over 16 more.
+    const near2 = grown === undefined ? (d < w.half + 8 ? 1 : 0) : smooth((w.half + 24 - d) / 16);
+    const fallen = h + (w.level + (Math.max(h, w.level) - w.level) * smooth(d / 240) - h) * Math.max(w.cut, near2);
+    // A grown region's valleys only ever cut down: land lower than a river beside it is left as it lies.
+    if (grown === undefined || fallen < h) height[t] = fallen;
   }
   // Two passes of a small blur over the heights, so the valley has no seams where its nearest water changes.
   for (let pass = 0; pass < 2; pass++) {
@@ -799,29 +1042,7 @@ export function makeLand(asked: Plan): Made {
         height[j * Q + i] = sum / 9;
       }
   }
-  // A grown region's heights meet those of each region made beside it: over the last `BLEND` texels before a made edge
-  // they come to that region's own along it, so the land runs on over the edge without a step. Near a corner with two
-  // made beside it, each pulls the more the nearer its edge, wholly on it, so both edges meet theirs exactly.
-  const BLEND = 96;
-  if (grown !== undefined) {
-    const made2 = SIDES.flatMap((side) => {
-      const along2 = grown.sides[side];
-      return along2 === undefined ? [] : [{ side, along2 }];
-    });
-    for (let j = 0; j < Q; j++)
-      for (let i = 0; i < Q; i++) {
-        const h = height[j * Q + i] ?? 0;
-        let [sum, pull] = [h, 1];
-        for (const { side, along2 } of made2) {
-          const [d, k] = side === "n" ? [j, i] : side === "s" ? [Q - 1 - j, i] : side === "w" ? [i, j] : [Q - 1 - i, j];
-          if (d >= BLEND) continue;
-          const w = 1 - smooth(d / BLEND);
-          const f = w / Math.max(1e-9, 1 - w);
-          [sum, pull] = [sum + f * (along2[k] ?? h), pull + f];
-        }
-        height[j * Q + i] = sum / pull;
-      }
-  }
+  blendEdges();
   const near = { k: -1, d: Infinity };
   /** The water nearest a tile, looked for among the nearest of the nine texels round it (into `near`). */
   function riverNear(x: number, y: number): void {
@@ -867,33 +1088,38 @@ export function makeLand(asked: Plan): Made {
             : null;
     if (field !== null) field[at] = (field[at] ?? 0) + share;
   }
+  const lie: Lie = {
+    x: 0,
+    y: 0,
+    inland: 0,
+    h: 0,
+    river: 0,
+    half: 0,
+    grain: 0,
+    lumps: 0,
+    damp: 0,
+    woods: 0,
+    head: false,
+  };
   for (let y = 0; y < N; y++) {
     pace();
     for (let x = 0; x < N; x++) {
       const inland = inlandAt(x, y);
-      const h = sample(height, x, y);
       riverNear(x, y);
-      const half = water[near.k]?.half ?? 0;
       const grain = noise((x + AX) / 14, (y + AY) / 14, 3);
-      const lumps = noise((x + AX) / 45, (y + AY) / 45, 5);
-      const damp = sample(moist, x, y);
-      const wet = near.d < 40 ? 3 : near.d < 110 ? 2 : damp > 0.62 ? 1 : 0;
-      const wood = sample(woods, x, y) + 0.1 * (grain - 0.5) + (near.d < 260 ? 0.06 : 0) - (h > 0.62 ? 0.2 : 0);
-      if (inland < 0) {
-        const depth = Math.min(7, Math.floor(-inland / 12));
-        put(x, y, depth < 2 ? G("shallows") : G("water"), depth);
-      } else if (near.d < half) put(x, y, G("water"), Math.min(7, 2 + Math.floor(half - near.d)) | 8);
-      else if (near.d < half + 2) put(x, y, G("shallows"), 1 | 8);
-      else if (inland < 60 && Math.abs(frameU(x, y) - HEAD.u) < HEAD.width * 0.9 && grain > 0.35) put(x, y, G("rock"));
-      else if (inland < 10 + 8 * grain) put(x, y, G("sand"));
-      // A river's bank: a broken strip of clay a tile or so past its shallows; the grass or marsh it runs through elsewhere.
-      else if (near.d < half + 3.5 && grain > 0.62) put(x, y, G("clay"));
-      else if (h > 0.78 + 0.08 * lumps + 0.02 * grain) put(x, y, slopeAt(x, y) > 0.9 ? G("face") : G("rock"));
-      else if (h > 0.6 && lumps + 0.1 * grain > 0.7 + 0.4 * (0.78 - h)) put(x, y, G("stone"));
-      else if (h < 0.17 && wet >= 2 && damp + 0.2 * grain > 0.58) put(x, y, G("marsh"));
-      else if (wood > 0.6)
-        put(x, y, G("trees"), (h > 0.5 ? 1 : wet >= 2 && wood < 0.68 ? 2 : wood > 0.7 ? 3 : 0) | (wet << 2));
-      else put(x, y, G("grass"), (h > 0.7 ? 3 : h > 0.55 ? 2 : damp < 0.4 ? 1 : 0) | (wet << 2));
+      // One record for every tile, filled in place: a new one a tile would be four million to collect.
+      lie.x = x;
+      lie.y = y;
+      lie.inland = inland;
+      lie.h = sample(height, x, y);
+      lie.river = near.d;
+      lie.half = water[near.k]?.half ?? 0;
+      lie.grain = grain;
+      lie.lumps = noise((x + AX) / 45, (y + AY) / 45, 5);
+      lie.damp = sample(moist, x, y);
+      lie.woods = sample(woods, x, y);
+      lie.head = Math.abs(frameU(x, y) - HEAD.u) < HEAD.width * 0.9;
+      ground[y * N + x] = lieOf(lie, slopeAt);
       count(cells, (y >> 6) * C + (x >> 6), 1 / CELL ** 2, kindAt(x, y), inland < 0);
       count(roadCells, (y >> 4) * R + (x >> 4), 1 / ROADCELL ** 2, kindAt(x, y), inland < 0);
     }
@@ -990,7 +1216,14 @@ export function makeLand(asked: Plan): Made {
       ];
     }
     const wide = water.some((w) => w.half >= 4.5 && Math.min(w.x, w.y, N - w.x, N - w.y) > 500);
-    if (sea / n > 0.04) return "harbour";
+    // A harbour where one may stand: squares a town may stand on within a short street of the shore.
+    let shore = 0;
+    for (let c = 0; c < C * C; c++) {
+      const [x, y] = [cellX(c), cellY(c)];
+      const inland = inlandAt(x, y);
+      if (Math.min(x, y, N - x, N - y) >= 380 && inland >= HARBOUR_INLAND - 15 && inland < 200) shore++;
+    }
+    if (shore >= 6 || sea / n > 0.04) return "harbour";
     if (wide) return "crossing";
     if (high / n > 0.5) return "hills";
     if (trees / n > 0.3) return "wood-edge";
@@ -2876,14 +3109,26 @@ export function makeLand(asked: Plan): Made {
     );
   // Water is flat: under the sea, its bay and shallows the height is the sea's level, under a river its surface's, so
   // the hills' light falls on no bed. How deep the water is, the ground byte says.
+  // A grown region's river stands no higher than the land on its banks.
+  const wet = new Uint8Array(Q * Q);
   for (let j = 0; j < Q; j++)
     for (let i = 0; i < Q; i++) {
       const [x, y] = [i * HEIGHT_STEP + 2, j * HEIGHT_STEP + 2];
       riverNear(x, y);
       const w = water[near.k];
-      if (atSea(x, y)) height[j * Q + i] = SEA_LEVEL;
-      else if (w !== undefined && near.d < w.half + 1) height[j * Q + i] = w.level;
+      if (atSea(x, y)) [height[j * Q + i], wet[j * Q + i]] = [SEA_LEVEL, 1];
+      // A grown region's river's shallows lie at its level too, so they meet its banks with it.
+      else if (w !== undefined && near.d < w.half + (grown === undefined ? 1 : 2))
+        [height[j * Q + i], wet[j * Q + i]] = [w.level, 2];
     }
+  if (grown !== undefined)
+    for (let j = 1; j < Q - 1; j++)
+      for (let i = 1; i < Q - 1; i++) {
+        const t = j * Q + i;
+        if (wet[t] !== 2) continue;
+        for (const n of [t - 1, t + 1, t - Q, t + Q])
+          if (wet[n] === 0) height[t] = Math.min(height[t] ?? 0, height[n] ?? 0);
+      }
   const homes = sites.filter((s) => s.kind === "home").length;
   const report = `seed ${SEED}${grown === undefined ? "" : `, region ${grown.region} at ${grown.cell.join(",")}`}: ${towns.map((t) => `${t.name} (${t.kind}) ${sites.filter((s) => s.town === t.id && s.kind === "home").length}`).join(", ")}; ${homes} home sites, ${sites.length - homes} outposts, ${features.length} features, ${file.nodes.length} nodes, ${edges.length} edges; farthest gate ${slowest.toFixed(1)} s; sites holding ${STAMPS.map(([w, h], k) => `${w - 8}x${h - 8} ${holding[k]}`).join(", ")}`;
   return {
