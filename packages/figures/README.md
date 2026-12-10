@@ -30,11 +30,12 @@ this is only how they look.
   anyone on the stump is called, and `shownAs` changes when a figure's name or pictures do.
 - `src/critters.txt`: every critter (`packages/critters`) typed the same way, a block for each form of each
   species (`tump 1`, `tump 2`, and `tump 1 cast` or `alt` where it has them); `src/critters.ts` reads them
-  (`critterArt`) and has the moonlit colours (`MOONLIT_PAL`), a rule over the letters' colours, so no species has
-  a moonlit picture typed. `src/critterpics.ts` bakes them as a figure's rows are baked (`bakeArt` in
+  (`critterArt`) and has moonlight (`moonlitArt`, `MOONLIT_PAL`): a rule over the rows and the letters' colours
+  (the coat takes the night's blue, its marks turn pale and bright, its top edge catches the moon, its eyes
+  shine), so no species has a moonlit picture typed. `src/critterpics.ts` bakes them as a figure's rows are baked (`bakeArt` in
   `sprites.ts`, which takes any art and colours): `critterFrames`, `drawCritter`, `critterPortrait`, and
   `hoverOf` for one that flies. The sheets are `apps/battler/review/critters.ts` (`?sheet=critters`,
-  `critters-rig`, `critters-habitats`, `critters-starters`).
+  `critters-moonlit`, `critters-rig`, `critters-habitats`, `critters-starters`).
 - `src/move.ts`: a figure going from one point to another in an arc (`Move`, `moveAt`), which every
   table moves its figures by.
 

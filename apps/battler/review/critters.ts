@@ -3,6 +3,8 @@
  * `?sheet=critters` every species in every form, plain and moonlit, at its own size and four times it;
  * `?sheet=critters-habitats` each habitat's cast together, in its first form;
  * `?sheet=critters-starters` the three a new player chooses between, growing up;
+ * `?sheet=critters-moonlit` each form plain beside moonlit, at its own size and four times it, on the town's ground at
+ * dusk and on a dark card;
  * `?sheet=critters-rig` every picture the rig makes of each: standing, a breath later, casting, fallen, hit, dark;
  * `?sheet=critters-rows` every picture typed in `critters.txt`, kept or not, at 1, 2 and 4 times.
  */
@@ -121,6 +123,36 @@ function showStarters(): void {
   show(c);
 }
 
+/** The town's ground under its dusk (`apps/town/src/draw.ts`), and a card's dark (`--k-plum`). */
+const DUSK = "rgba(20,10,28,0.34)";
+const CARD = "#171025";
+
+/** Two forms a row, each plain then moonlit, at its own size and four times it: on the ground at dusk, then on a dark card. */
+function showMoonlit(): void {
+  const forms = SPECIES.flatMap((s) => s.forms.map((form, i) => ({ s, form, n: i + 1 })));
+  const HALF = 250;
+  const CELL = HALF * 2;
+  const ROW = 104;
+  const { c, g } = sheet(CELL * 2, Math.ceil(forms.length / 2) * ROW);
+  g.fillStyle = DUSK;
+  g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = CARD;
+  for (const x of [HALF, CELL + HALF]) g.fillRect(x, 0, HALF, c.height);
+  forms.forEach(({ s, form, n }, i) => {
+    const x0 = (i % 2) * CELL;
+    const foot = (Math.floor(i / 2) + 1) * ROW - 8;
+    write(g, form.name, x0 + 4, foot - ROW + 12, SAID);
+    for (const x of [x0, x0 + HALF]) {
+      const [plain, moon] = [formPic(s, n), formPic(s, n, true)];
+      stand(g, plain, x + 14, foot, 1);
+      stand(g, moon, x + 40, foot, 1);
+      stand(g, plain, x + 104, foot, 4);
+      stand(g, moon, x + 198, foot, 4);
+    }
+  });
+  show(c);
+}
+
 /** Every form a row, three times its size: standing, a breath later, casting, fallen, hit, sore, dark, and facing left. */
 function showRig(): void {
   const forms = SPECIES.flatMap((s) => s.forms.map((form, i) => ({ s, form, n: i + 1 })));
@@ -166,6 +198,7 @@ function showRows(): void {
 export function showCritters(part: string): void {
   if (part === "critters-rows") showRows();
   else if (part === "critters-rig") showRig();
+  else if (part === "critters-moonlit") showMoonlit();
   else if (part === "critters-habitats") showHabitats();
   else if (part === "critters-starters") showStarters();
   else showAll();

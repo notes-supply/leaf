@@ -33,9 +33,10 @@ function line(f: Frames): string {
   return `${pics.map(digest).join(" ")} ${kept.join(" ")} ${JSON.stringify(f.grips)}`;
 }
 
+const forms = (kind: UnitKind): readonly Form[] => (hasTrueForm(kind) ? ["plain", "true"] : ["plain"]);
+
 export function bakes(): string {
   const kinds: readonly UnitKind[] = [...everyFigure(), ...SUMMON_IDS, ...TROUBLE_IDS];
-  const forms = (kind: UnitKind): readonly Form[] => (hasTrueForm(kind) ? ["plain", "true"] : ["plain"]);
   return kinds
     .flatMap((kind) =>
       forms(kind).flatMap((form) =>

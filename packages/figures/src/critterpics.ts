@@ -6,7 +6,7 @@
  */
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 
-import { critterArt, MOONLIT_PAL } from "./critters.ts";
+import { critterArt, MOONLIT_PAL, moonlitArt } from "./critters.ts";
 import { FIGURE_PAL } from "./pal.ts";
 import { bakeArt, type Baked, drawFrames, type Frames, framesPortrait, type Shown } from "./sprites.ts";
 
@@ -24,7 +24,8 @@ export function critterFrames(species: string, form: number, moonlit = false, le
   const key = `${species} ${form}${moonlit ? " moonlit" : ""}`;
   let b = baked.get(key);
   if (!b) {
-    b = bakeArt(critterArt(species, form), moonlit ? MOONLIT_PAL : FIGURE_PAL);
+    const art = critterArt(species, form);
+    b = moonlit ? bakeArt(moonlitArt(art), MOONLIT_PAL) : bakeArt(art, FIGURE_PAL);
     baked.set(key, b);
   }
   return left ? b.left : b.right;
