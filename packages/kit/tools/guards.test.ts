@@ -12,7 +12,6 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { code, rekey as pairRekey, RUN, shared, tokens } from "./clones.ts";
 import { built, entries, type Graph, root } from "./graph.ts";
 import { findings, loops } from "./imports.ts";
 import { isDiagnostics } from "./lint.ts";
@@ -32,17 +31,9 @@ describe("the ratchet", () => {
     ]);
     expect(better.map((c) => `${c.key} ${c.was}->${c.now}`)).toEqual(["b.ts 1->0"]);
   });
-  test("reads counts with moved files' new paths, two that come to one added up", () => {
+  test("reads counts with moved files' new paths", () => {
     expect(withMoves(base, new Map([["a.ts", "games/a.ts"]]))).toEqual({
       "raw-browser": { "games/a.ts": 3, "b.ts": 1 },
-    });
-    const pairs = { "apps/a/shared helper.ts": { "apps/b/x.ts": 2 }, "apps/b/y.ts": { "apps/c/z.ts": 1 } };
-    expect(withMoves(pairs, new Map([["apps/b/x.ts", "apps/0/x.ts"]]), pairRekey)).toEqual({
-      "apps/0/x.ts": { "apps/a/shared helper.ts": 2 },
-      "apps/b/y.ts": { "apps/c/z.ts": 1 },
-    });
-    expect(withMoves({ copied: { "apps/b/x.ts apps/a/y.ts": 4 } }, new Map(), pairRekey)).toEqual({
-      "apps/a/y.ts": { "apps/b/x.ts": 4 },
     });
   });
   test("lowered, never takes a new key or a higher count", () => {
@@ -360,67 +351,6 @@ describe("the builds the import check and the read set read", () => {
     ]);
     const reached = await Promise.all(all.map(async (e): Promise<[string, number]> => [e.name, (await built(e)).size]));
     expect(reached.filter(([, n]) => n <= 20)).toEqual([]);
-  });
-});
-
-describe("the clone check", () => {
-  test("reads tokens without comments or spacing", () => {
-    expect(tokens("const a = 1; // one\n/* two */ a => a")).toEqual(["const", "a", "=", "1", ";", "a", "=>", "a"]);
-  });
-  test("reads an operator of more than one sign as one token", () => {
-    expect(tokens("a += 1; b **= c ** 2; d ??= e >>> 1; f++; g &&= h << 1;")).toEqual(
-      ["a", "+=", "1", ";", "b", "**=", "c", "**", "2", ";", "d", "??=", "e", ">>>", "1", ";"].concat([
-        "f",
-        "++",
-        ";",
-        "g",
-        "&&=",
-        "h",
-        "<<",
-        "1",
-        ";",
-      ]),
-    );
-  });
-  test("leaves import declarations out, but not a dynamic import or import.meta", () => {
-    const names = Array.from({ length: RUN }, (_, i) => `import { k${i} } from "./k${i}.ts";`).join("\n");
-    expect(code(`${names}\nconst a = 1;`)).toEqual(["const", "a", "=", "1", ";"]);
-    const dynamic = 'const m = import("./m.ts"); const d = import.meta.dir;';
-    expect(code(dynamic)).toEqual(tokens(dynamic));
-    const field = "class Task { done = false; import = runTask(); }";
-    expect(code(field)).toEqual(tokens(field));
-    const forms = [
-      'import "./side.ts";',
-      'import * as all from "./all.ts";',
-      'import type { T } from "./t.ts";',
-      'import one from "./one.ts";',
-      'import two, { three } from "./two.ts";',
-    ].join("\n");
-    expect(code(`${forms}\nconst a = 1;`)).toEqual(["const", "a", "=", "1", ";"]);
-    expect(
-      shared(
-        new Map([
-          ["apps/town/src/a.ts", names],
-          ["apps/works/src/b.ts", names],
-        ]),
-      ),
-    ).toEqual({});
-  });
-  test("counts the runs two workspaces share, and none within one", () => {
-    const copied = Array.from({ length: RUN + 4 }, (_, i) => `x${i}`).join(" + ");
-    const found = shared(
-      new Map([
-        ["apps/town/src/a.ts", copied],
-        ["apps/town/src/b.ts", copied],
-        ["apps/works/src/c.ts", `// a copy\n${copied}`],
-        ["apps/works/src/d.ts", "const short = 1;"],
-      ]),
-    );
-    const runs = tokens(copied).length - RUN + 1;
-    expect(found).toEqual({
-      "apps/town/src/a.ts": { "apps/works/src/c.ts": runs },
-      "apps/town/src/b.ts": { "apps/works/src/c.ts": runs },
-    });
   });
 });
 

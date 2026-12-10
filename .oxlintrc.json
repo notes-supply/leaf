@@ -9,6 +9,11 @@
   },
   "rules": {
     "typescript/consistent-return": "off",
+    "no-shadow": "warn",
+    "unicorn/consistent-function-scoping": "warn",
+    "typescript/await-thenable": "warn",
+    "typescript/no-unnecessary-type-assertion": "warn",
+    "typescript/no-unsafe-type-assertion": "warn",
     "typescript/consistent-type-imports": "error",
     "typescript/no-explicit-any": "error",
     "typescript/no-floating-promises": "error",
