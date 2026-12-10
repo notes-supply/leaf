@@ -1339,6 +1339,134 @@ const differ = (a: readonly number[], b: readonly number[]): number => a.filter(
  * spot and clocks, and every 32-pixel square of its canvas hashed. The first page is opened again after the second,
  * so a difference the town's own motion makes shows as a difference between the first page and itself.
  */
+// A collector's pulls, as `collection.json` stages them: most figures had, some in copies, three new, five shown.
+const COLLECTOR = {
+  stage: [
+    { fresh: true },
+    {
+      have: [
+        "figure:emberkit",
+        "figure:mossmote",
+        "figure:moth",
+        "figure:worm",
+        "figure:finch",
+        "figure:crab7",
+        "figure:barrowgnome",
+        "figure:peep",
+        "figure:dibs",
+        "figure:vi",
+        "figure:kettle",
+        "figure:slug",
+        "figure:glorp",
+        "figure:chickaree",
+        "figure:jay",
+        "figure:crab12",
+        "figure:lanterngnome",
+        "figure:flop",
+        "figure:leafling",
+        "figure:cindernewt",
+        "figure:drizzlefrog",
+        "figure:rock",
+        "figure:bushgnome",
+        "figure:crab23",
+        "figure:crab31",
+        "figure:larp",
+        "figure:bhlue",
+        "figure:badger",
+        "figure:fogowl",
+        "figure:pomp",
+        "figure:crab40",
+        "figure:apothecary",
+        "figure:greg",
+        "figure:whitefox",
+        "figure:seqwawa",
+        "figure:crab8",
+      ],
+      ago: 300,
+    },
+    {
+      have: [
+        "figure:moth",
+        "figure:moth",
+        "figure:moth",
+        "figure:moth",
+        "figure:moth",
+        "figure:moth",
+        "figure:worm",
+        "figure:worm",
+        "figure:finch",
+        "figure:finch",
+        "figure:finch",
+        "figure:greg",
+        "figure:greg",
+        "figure:slug",
+        "figure:badger",
+        "figure:badger",
+        "figure:badger",
+        "figure:crab40",
+        "figure:rock",
+        "figure:rock",
+        "figure:rock",
+        "figure:rock",
+      ],
+      ago: 120,
+    },
+    { have: ["figure:flurry", "figure:ace", "headliner:penguin-month"], ago: 2, pool: "penguin-month" },
+    {
+      looked: 24,
+      showcase: ["figure:greg", "headliner:penguin-month", "figure:moth", "figure:seqwawa", "figure:badger"],
+    },
+  ],
+};
+const SHELF = `document.querySelector(".cl-shelf")`;
+
+// The collection as it costs to use: still, scrolled end to end, swept with the pointer, a card opened and flipped through.
+async function runCollectionSuite(browser: BrowserKind, site: string): Promise<void> {
+  const server = await startPlay(site, ["--crowd", "0"]);
+  const tab = await openBrowser(browser);
+  const ms = SAMPLE_SEC * 1000;
+  try {
+    await tab.size(1280, 720, 1);
+    await tab.go(signInUrl(server.origin, "/play/town/"), "Boolean(window.town)");
+    await tab.eval(
+      `fetch("/test/play/pulls", { method: "POST", headers: { "Content-Type": "application/json" }, body: ${JSON.stringify(JSON.stringify(COLLECTOR))} }).then((r) => r.status)`,
+    );
+    await tab.go(signInUrl(server.origin, "/play/town/"), "Boolean(window.town)");
+    await dismissArrival(tab);
+    await waitForTownLive(tab);
+    const opened = await tab.eval<number>(
+      `new Promise((done) => { const from = performance.now(); window.town.collection(); const seen = () => (document.querySelector(".cs") ? requestAnimationFrame(() => done(Math.round(performance.now() - from))) : requestAnimationFrame(seen)); seen(); })`,
+    );
+    console.log(`    collection: first opened and drawn in ${opened} ms`);
+    await Bun.sleep(1500);
+    await runMeasured(tab, "collection: the shelf, still", () => Bun.sleep(ms));
+    await runMeasured(tab, "collection: the shelf scrolled end to end", () =>
+      tab.eval(
+        `new Promise((done) => { const el = ${SHELF}; const far = el.scrollHeight - el.clientHeight; const from = performance.now(); const step = (t) => { const k = (t - from) / ${ms}; el.scrollTop = far * (0.5 - 0.5 * Math.cos(k * Math.PI * 4)); if (k < 1) requestAnimationFrame(step); else done(); }; requestAnimationFrame(step); })`,
+      ),
+    );
+    await tab.eval(`${SHELF}.scrollTop = 0`);
+    await runMeasured(tab, "collection: the pointer swept over the cards", async () => {
+      for (let t = 0; t < ms; t += 16) {
+        await tab.move(420 + ((t / 4) % 800), 200 + 260 * (0.5 + 0.5 * Math.sin(t / 700)));
+        await Bun.sleep(16);
+      }
+    });
+    await tab.eval(`document.querySelector(".cl-group[data-rarity=Treant] .cs .cc").click()`);
+    await Bun.sleep(900);
+    await runMeasured(tab, "collection: a card opened, still", () => Bun.sleep(ms));
+    await runMeasured(tab, "collection: flipped through the cards, 5 a second", async () => {
+      for (let t = 0; t < ms; t += 200) {
+        await tab.key("ArrowRight");
+        await Bun.sleep(200);
+      }
+    });
+  } finally {
+    await tab.close();
+    await server.stop();
+  }
+}
+
 async function runSameSuite(browser: BrowserKind, site: string): Promise<void> {
   const tag = `${browser}${ANGLE === "gl" || browser === "firefox" ? "" : `-${ANGLE}`}`;
   const alone = await startPlay(site, ["--crowd", "0"]);
@@ -1405,7 +1533,7 @@ try {
   mkdirSync(siteReview, { recursive: true });
 
   console.log(`Building pages into ${work} (machine load: ${machineLoad()})...`);
-  if (SUITE === "walk" || SUITE === "same" || SUITE === "first") {
+  if (SUITE === "walk" || SUITE === "same" || SUITE === "first" || SUITE === "collection") {
     if (TOWN_B) cpSync(resolve(TOWN_B), join(siteStandin, "town-b"), { recursive: true });
     if (TOWN_BUILT) cpSync(resolve(TOWN_BUILT), join(siteStandin, "town"), { recursive: true });
     else buildApp(join(ROOT, "apps/town"), "index.html", join(siteStandin, "town"));
@@ -1432,6 +1560,7 @@ try {
     if (SUITE === "walk") await runWalkSuite(browser, siteStandin);
     if (SUITE === "same") await runSameSuite(browser, siteStandin);
     if (SUITE === "first") await runFirstSuite(browser, siteStandin);
+    if (SUITE === "collection") await runCollectionSuite(browser, siteStandin);
     if (SUITE === "all" || SUITE === "town") await runTownSuite(browser, siteReal, siteStandin);
     if (SUITE === "all" || SUITE === "raid") await runRaidSuite(browser, siteReal, siteReview);
     if (SUITE === "soak-town") await runTownSoak(browser, siteReal);

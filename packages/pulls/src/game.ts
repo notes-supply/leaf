@@ -191,10 +191,32 @@ export interface Pulled {
   readonly top: number;
 }
 
+/**
+ * When a prize was first got by Leaf's clock, and how: pulled from a pool, had for Seeds, or given by
+ * the guild's staff.
+ */
+export interface First {
+  readonly at: number;
+  readonly how: "pull" | "exchange" | "grant";
+  readonly pool?: string;
+}
+
+/** The most figures a showcase holds. */
+export const SHOWCASE_MOST = 6;
+
 /** Everything Leaf keeps of one player's pulls. */
 export interface Pulls {
   /** Copies of each prize ever won. */
   have: Record<string, number>;
+  /**
+   * When each prize was first got and how. A prize got before this was kept has it only while every
+   * copy of it is still in the history (`settle`); otherwise nothing is said of it.
+   */
+  first: Record<string, First>;
+  /** The figures the player shows off, in their order: at most `SHOWCASE_MOST`, each one they have. */
+  showcase: string[];
+  /** Leaf's clock when the player last looked at their collection: what was first got after it is new to them. 0 before the first look. */
+  looked: number;
   /**
    * `grove`'s, and one kept for every banner, so they carry from one banner to the next: shared by
    * every banner open at once, each pull from any of them moving it, and an owed headliner paid by
@@ -235,6 +257,10 @@ export type PullsCommand =
   | { do: "pull"; pool: string; n: 1 | 10; with: "leaf" | "free"; era: Era }
   /** A mid-tier prize the player does not have, for Seeds. */
   | { do: "exchange"; prize: string }
+  /** The figures the player shows off, in their order: all of them, each time. */
+  | { do: "showcase"; prizes: string[] }
+  /** The player has looked at their collection: sent by the page by itself (`chore`). */
+  | { do: "look" }
   | Grant;
 
 /**
@@ -295,6 +321,13 @@ export function readCommand(v: unknown): PullsCommand | null {
   if (v.do === "exchange") {
     return typeof v.prize === "string" && v.prize.length <= 64 ? { do: "exchange", prize: v.prize } : null;
   }
+  if (v.do === "showcase") {
+    const { prizes } = v;
+    return Array.isArray(prizes) && prizes.length <= SHOWCASE_MOST && prizes.every(isName)
+      ? { do: "showcase", prizes }
+      : null;
+  }
+  if (v.do === "look") return { do: "look" };
   return null;
 }
 
@@ -367,6 +400,8 @@ const no = (refused: string): Refused => ({ refused });
 const copy = (s: Pulls): Pulls => ({
   ...s,
   have: { ...s.have },
+  first: { ...s.first },
+  showcase: [...s.showcase],
   counters: { grove: { ...s.counters.grove }, banner: { ...s.counters.banner } },
   free: { ...s.free },
   history: [...s.history],
@@ -400,6 +435,7 @@ function pull(state: Pulls, c: Extract<PullsCommand, { do: "pull" }>, ctx: Ctx):
     const tier = RARITIES[rarity].tier;
     const have = (s.have[prize] ?? 0) + 1;
     s.have[prize] = have;
+    if (have === 1) s.first[prize] = { at: ctx.now, how: "pull", pool: c.pool };
     s.seeds += RATES.seeds[tier];
     s.pulls += 1;
     s.history.push({ prize, pool: c.pool, at: ctx.now, top });
@@ -426,6 +462,7 @@ function exchange(state: Pulls, prize: string, now: number): Answer {
   const s = copy(state);
   s.seeds -= price;
   s.have[prize] = 1;
+  s.first[prize] = { at: now, how: "exchange" };
   return { state: s, notes: [{ t: "exchange", prize, rarity, have: 1 }] };
 }
 
@@ -460,6 +497,7 @@ function grant(state: Pulls, c: Grant, now: number): Answer {
   const had = s.have[c.prize] ?? 0;
   const have = had + c.copies;
   s.have[c.prize] = have;
+  if (had === 0) s.first[c.prize] = { at: now, how: "grant" };
   const data = { prize: c.prize, copies: c.copies, have, by: c.by, name: c.name };
   return {
     state: s,
@@ -468,12 +506,28 @@ function grant(state: Pulls, c: Grant, now: number): Answer {
   };
 }
 
+/**
+ * The showcase, said whole: up to `SHOWCASE_MOST` figures the player has, none twice, in the order
+ * given. Saying the one already kept changes nothing.
+ */
+function showcase(state: Pulls, prizes: readonly string[]): Answer {
+  if (prizes.length > SHOWCASE_MOST) return no("too_many");
+  if (new Set(prizes).size !== prizes.length) return no("repeated");
+  if (prizes.some((prize) => figureOf(prize) === null)) return no("not_a_figure");
+  if (prizes.some((prize) => state.have[prize] === undefined)) return no("not_owned");
+  return { state: { ...state, showcase: [...prizes] }, notes: [] };
+}
+
 export function applyCommand(state: Pulls, c: PullsCommand, ctx: Ctx): Answer {
   switch (c.do) {
     case "pull":
       return pull(state, c, ctx);
     case "exchange":
       return exchange(state, c.prize, ctx.now);
+    case "showcase":
+      return showcase(state, c.prizes);
+    case "look":
+      return { state: { ...state, looked: ctx.now }, notes: [] };
     case "grant":
       return grant(state, c, ctx.now);
   }
@@ -495,6 +549,9 @@ export const openBanners = (now: number): PullsView["open"] =>
 
 export const pullsView = (s: Pulls, now: number): PullsView => ({
   have: s.have,
+  first: s.first,
+  showcase: s.showcase,
+  looked: s.looked,
   counters: s.counters,
   seeds: s.seeds,
   free: s.free,
@@ -504,10 +561,35 @@ export const pullsView = (s: Pulls, now: number): PullsView => ({
   era: eraAt(now),
 });
 
+const picked = <V>(from: Readonly<Record<string, V>>, keys: readonly string[]): Record<string, V> =>
+  Object.fromEntries(keys.flatMap((key) => (from[key] === undefined ? [] : [[key, from[key]]])));
+
+/**
+ * What anybody else is shown of a player's pulls: their showcase, with how many they have of each
+ * figure in it and when it was first got, and nothing else of theirs: no counter, no Seeds, no
+ * free pull, no history, and nothing they have that they do not show.
+ */
+export const shownTo = (s: Pulls, now: number): PullsView => ({
+  have: picked(s.have, s.showcase),
+  first: picked(s.first, s.showcase),
+  showcase: s.showcase,
+  looked: 0,
+  counters: { grove: { top: 0, mid: 0, owed: false }, banner: { top: 0, mid: 0, owed: false } },
+  seeds: 0,
+  free: { waiting: 0, next: 0 },
+  history: [],
+  pulls: 0,
+  open: openBanners(now),
+  era: eraAt(now),
+});
+
 // ---------- keeping it ----------
 
 const GAME = "pulls";
-export const PULLS_VERSION = 1;
+/** Version 2 keeps when each prize was first got, the showcase and the last look; version 1 kept none of them. */
+export const PULLS_VERSION = 2;
+/** The version from before the collection, still read: nothing first got is said in it, nothing shown, never looked at. */
+const BEFORE_COLLECTION = 1;
 
 export const encodePulls = (s: Pulls): string => JSON.stringify({ game: GAME, v: PULLS_VERSION, ...s });
 
@@ -521,6 +603,14 @@ function countersOf(v: unknown): Counters | null {
   return isRecord(v) && whole(v.top, 0) && whole(v.mid, 0) && typeof v.owed === "boolean"
     ? { top: v.top, mid: v.mid, owed: v.owed }
     : null;
+}
+
+function firstOf(v: unknown): First | null {
+  if (!isRecord(v) || !whole(v.at, 0)) return null;
+  const { at, how, pool } = v;
+  if (how !== "pull" && how !== "exchange" && how !== "grant") return null;
+  if (pool !== undefined && !isName(pool)) return null;
+  return { at, how, ...(pool === undefined ? {} : { pool }) };
 }
 
 function pulledOf(v: unknown): Pulled | null {
@@ -537,9 +627,11 @@ function shapeOf(text: string): Pulls | null {
   } catch {
     return null;
   }
-  if (!isRecord(raw) || raw.game !== GAME || raw.v !== PULLS_VERSION) return null;
+  if (!isRecord(raw) || raw.game !== GAME || (raw.v !== PULLS_VERSION && raw.v !== BEFORE_COLLECTION)) return null;
   const { have, counters, seeds, free, history, pulls, rng } = raw;
+  const { first, showcase: shown, looked } = raw.v === BEFORE_COLLECTION ? { first: {}, showcase: [], looked: 0 } : raw;
   if (!isRecord(have) || !isRecord(counters) || !isRecord(free) || !Array.isArray(history)) return null;
+  if (!isRecord(first) || !Array.isArray(shown) || !shown.every(isName) || !whole(looked, 0)) return null;
   if (!whole(seeds, 0) || !whole(pulls, 0) || !whole(rng, 0, 0xffffffff)) return null;
   const { waiting, next } = free;
   const grove = countersOf(counters.grove);
@@ -556,7 +648,45 @@ function shapeOf(text: string): Pulls | null {
     if (!pulled) return null;
     kept.push(pulled);
   }
-  return { have: owned, counters: { grove, banner }, seeds, free: { waiting, next }, history: kept, pulls, rng };
+  const firsts: Record<string, First> = {};
+  for (const [prize, v] of Object.entries(first)) {
+    const got = firstOf(v);
+    if (!isName(prize) || !got) return null;
+    firsts[prize] = got;
+  }
+  return {
+    have: owned,
+    first: firsts,
+    showcase: shown,
+    looked,
+    counters: { grove, banner },
+    seeds,
+    free: { waiting, next },
+    history: kept,
+    pulls,
+    rng,
+  };
+}
+
+/**
+ * When each prize the player has was first got: as kept, and for one kept nothing of, the first pull
+ * of it in the history, if every copy they have is still there. A copy had for Seeds, given, or
+ * pulled before the history's oldest pull is in none of them, so then nothing is said.
+ */
+function firstGot(
+  have: Readonly<Record<string, number>>,
+  kept: Readonly<Record<string, First>>,
+  history: readonly Pulled[],
+): Record<string, First> {
+  const out: Record<string, First> = {};
+  for (const [prize, n] of Object.entries(have)) {
+    const said = kept[prize];
+    const pulls = said ? [] : history.filter((p) => p.prize === prize);
+    const first = pulls.length === n ? pulls[0] : undefined;
+    if (said) out[prize] = said;
+    else if (first) out[prize] = { at: first.at, how: "pull", pool: first.pool };
+  }
+  return out;
 }
 
 /** Prizes that were won once and are let go: the Treasury's wares. A stored state may still name them. */
@@ -575,9 +705,12 @@ function settle(s: Pulls): Pulls {
     mid: Math.min(c.mid, RATES.mid.certainAt - 1),
     owed,
   });
+  const have = Object.fromEntries(Object.entries(s.have).filter(([prize]) => !RETIRED.has(prize)));
   return {
     ...s,
-    have: Object.fromEntries(Object.entries(s.have).filter(([prize]) => !RETIRED.has(prize))),
+    have,
+    first: firstGot(have, s.first, s.history),
+    showcase: [...new Set(s.showcase)].filter((prize) => have[prize] !== undefined).slice(0, SHOWCASE_MOST),
     counters: { grove: certain(s.counters.grove, false), banner: certain(s.counters.banner, s.counters.banner.owed) },
     free: { waiting: Math.min(s.free.waiting, RATES.free.most), next: s.free.next },
     history: s.history.filter(({ prize }) => !RETIRED.has(prize)).slice(-HISTORY),
@@ -593,6 +726,9 @@ export function decodePulls(text: string): Pulls | null {
 /** A new player's pulls: nothing won, the counters at 0, and one free pull waiting. */
 export const newPulls = (ctx: Pick<Ctx, "seed" | "now">): Pulls => ({
   have: {},
+  first: {},
+  showcase: [],
+  looked: 0,
   counters: { grove: { top: 0, mid: 0, owed: false }, banner: { top: 0, mid: 0, owed: false } },
   seeds: 0,
   free: { waiting: RATES.free.first, next: ctx.now + RATES.free.every },
@@ -608,9 +744,11 @@ export const PULLS: Game<Pulls, PullsCommand, PullsView, PullsNote> = {
   advance,
   apply: applyCommand,
   view: (s, ctx) => pullsView(s, ctx.now),
+  visit: (s, ctx) => shownTo(s, ctx.now),
   decode: decodePulls,
   encode: encodePulls,
   command: readCommand,
+  chore: (c) => c.do === "look",
   // How many different prizes; pulls ever, and top-tier prizes won counting copies.
   standing: (s) => ({
     score: Object.keys(s.have).length,

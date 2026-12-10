@@ -1,0 +1,117 @@
+[
+  ["size", 1280, 720],
+  ["wait", 2500],
+  ["eval", "fetch('/sign-in?return_to=' + encodeURIComponent(location.href)).then(() => 'signed in')"],
+  [
+    "eval",
+    "fetch('/test/play/pulls', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({\"stage\": [{\"fresh\": true}, {\"have\": [\"figure:emberkit\", \"figure:mossmote\", \"figure:moth\", \"figure:worm\", \"figure:finch\", \"figure:crab7\", \"figure:barrowgnome\", \"figure:peep\", \"figure:dibs\", \"figure:vi\", \"figure:kettle\", \"figure:slug\", \"figure:glorp\", \"figure:chickaree\", \"figure:jay\", \"figure:crab12\", \"figure:lanterngnome\", \"figure:flop\", \"figure:leafling\", \"figure:cindernewt\", \"figure:drizzlefrog\", \"figure:rock\", \"figure:bushgnome\", \"figure:crab23\", \"figure:crab31\", \"figure:larp\", \"figure:bhlue\", \"figure:badger\", \"figure:fogowl\", \"figure:pomp\", \"figure:crab40\", \"figure:apothecary\", \"figure:greg\", \"figure:whitefox\", \"figure:seqwawa\", \"figure:crab8\"], \"ago\": 300}, {\"have\": [\"figure:moth\", \"figure:moth\", \"figure:moth\", \"figure:moth\", \"figure:moth\", \"figure:moth\", \"figure:worm\", \"figure:worm\", \"figure:finch\", \"figure:finch\", \"figure:finch\", \"figure:greg\", \"figure:greg\", \"figure:slug\", \"figure:badger\", \"figure:badger\", \"figure:badger\", \"figure:crab40\", \"figure:rock\", \"figure:rock\", \"figure:rock\", \"figure:rock\"], \"ago\": 120}, {\"have\": [\"figure:flurry\", \"figure:ace\", \"headliner:penguin-month\"], \"ago\": 2, \"pool\": \"penguin-month\"}, {\"looked\": 24, \"showcase\": [\"figure:greg\", \"headliner:penguin-month\", \"figure:moth\", \"figure:seqwawa\", \"figure:badger\"]}]}) }).then((r) => r.status)"
+  ],
+  ["eval", "(setTimeout(() => location.reload(), 30), 'reload')"],
+  ["wait", 5000],
+  ["eval", "(document.querySelector('#arrival .k-btn')?.click(), 'letter')"],
+  ["wait", 1200],
+  ["eval", "(window.town.collection(), 'the collection')"],
+  ["wait", 1500],
+  ["shot", "d1-shelf"],
+  [
+    "eval",
+    "(() => { const s = document.querySelector('.cl-group[data-rarity=Treant] .cs:nth-child(2)'); const r = s.getBoundingClientRect(); for (const [fx, fy] of [[0.5, 0.5], [0.86, 0.22]]) s.firstElementChild.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: r.left + r.width * fx, clientY: r.top + r.height * fy })); return 'leans'; })()"
+  ],
+  ["wait", 500],
+  ["shot", "d2-foil-leans"],
+  [
+    "eval",
+    "(document.querySelector('.cl-group[data-rarity=Druid] .cs:nth-child(1)').scrollIntoView({ block: 'center' }), 'lantern')"
+  ],
+  ["wait", 400],
+  ["shot", "d3-lantern-rests"],
+  [
+    "eval",
+    "(() => { const s = document.querySelector('.cl-group[data-rarity=Druid] .cs:nth-child(1)'); const r = s.getBoundingClientRect(); for (const [fx, fy] of [[0.5, 0.5], [0.86, 0.22]]) s.firstElementChild.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: r.left + r.width * fx, clientY: r.top + r.height * fy })); return 'leans'; })()"
+  ],
+  ["wait", 500],
+  ["shot", "d4-lantern-leans"],
+  [
+    "eval",
+    "(document.querySelector('.cl-group[data-rarity=Sprite] .cs:nth-child(4)').scrollIntoView({ block: 'center' }), 'leaf')"
+  ],
+  ["wait", 400],
+  [
+    "eval",
+    "(() => { const s = document.querySelector('.cl-group[data-rarity=Sprite] .cs:nth-child(4)'); const r = s.getBoundingClientRect(); for (const [fx, fy] of [[0.5, 0.5], [0.86, 0.22]]) s.firstElementChild.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', clientX: r.left + r.width * fx, clientY: r.top + r.height * fy })); return 'leans'; })()"
+  ],
+  ["wait", 500],
+  ["shot", "d5-leaf-rests-and-leans"],
+  ["eval", "(document.querySelector('.cl-group[data-rarity=Treant] .cs:nth-child(1) .cc').click(), 'pressed')"],
+  ["wait", 900],
+  ["shot", "d6-opened"],
+  [
+    "eval",
+    "(() => { const c = document.querySelector('.co-card'); const r = c.getBoundingClientRect(); const at = (kind, x) => c.dispatchEvent(new PointerEvent(kind, { bubbles: true, pointerId: 7, pointerType: 'mouse', clientX: x, clientY: r.top + r.height / 2 })); at('pointerdown', r.left + 40); for (let x = 40; x <= 110; x += 10) at('pointermove', r.left + x); return 'turning'; })()"
+  ],
+  ["wait", 200],
+  ["shot", "d7-turning"],
+  [
+    "eval",
+    "(document.querySelector('.co-card').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 7, pointerType: 'mouse' })), 'let go')"
+  ],
+  ["wait", 600],
+  ["key", "ArrowRight"],
+  ["wait", 400],
+  ["key", "ArrowRight"],
+  ["wait", 600],
+  ["shot", "d8-missing-opened"],
+  ["key", "Escape"],
+  ["wait", 600],
+  ["eval", "(document.querySelector('.cl-group[data-rarity=Treant] .cs:nth-child(1) .cc').click(), 'pressed')"],
+  ["wait", 700],
+  ["eval", "(document.querySelector('.co-say .k-btn.blue').click(), 'pressed')"],
+  ["wait", 600],
+  ["shot", "d9-share-a-card"],
+  ["eval", "document.querySelector('.co-share canvas').toDataURL()"],
+  ["key", "Escape"],
+  ["wait", 300],
+  ["key", "Escape"],
+  ["wait", 600],
+  ["eval", "(document.querySelector('.cl-case-head .k-btn').click(), 'pressed')"],
+  ["wait", 600],
+  ["shot", "d10-share-the-showcase"],
+  ["eval", "document.querySelector('.co-share canvas').toDataURL()"],
+  ["key", "Escape"],
+  [
+    "eval",
+    "(() => { const all = [...document.querySelectorAll('.cl-slots .cs')]; const box = (n) => all[n].getBoundingClientRect(); const mid = (n) => ({ clientX: box(n).left + box(n).width / 2, clientY: box(n).top + box(n).height / 2 }); const at = (kind, to) => all[0].dispatchEvent(new PointerEvent(kind, { bubbles: true, pointerId: 9, pointerType: 'mouse', ...to })); const was = [...document.querySelectorAll('.cl-slots .cs')].map((s) => s.dataset.prize.split(':')[1]).join(' '); at('pointerdown', mid(0)); at('pointermove', { clientX: mid(0).clientX + 20, clientY: mid(0).clientY }); at('pointermove', mid(2)); at('pointerup', mid(2)); return new Promise((done) => setTimeout(() => done(was + ' -> ' + [...document.querySelectorAll('.cl-slots .cs')].map((s) => s.dataset.prize.split(':')[1]).join(' ')), 300)); })()"
+  ],
+  ["eval", "(document.querySelector('.cl-slot-empty').click(), 'picking')"],
+  ["wait", 400],
+  ["shot", "d12-picking"],
+  ["key", "Escape"],
+  ["wait", 300],
+  ["key", "Escape"],
+  ["wait", 700],
+  ["eval", "(window.town.about(), 'who is about')"],
+  ["wait", 700],
+  ["eval", "(document.querySelector('.about-row').click(), 'my card')"],
+  ["wait", 1800],
+  ["shot", "d13-my-card-with-showcase"],
+  [
+    "eval",
+    "(document.querySelector('#card .k-btn.icon, .k-info .k-btn.icon')?.click(), window.town.close(), window.town.grove.go(), window.town.skip(8), 'to the grove')"
+  ],
+  ["wait", 2500],
+  ["shot", "d14-grove-button"],
+  ["eval", "(window.town.grove.go(), 'stay')"],
+  ["wait", 400],
+  ["eval", "fetch('/sign-in?return_to=' + encodeURIComponent(location.href)).then(() => 'signed in')"],
+  [
+    "eval",
+    "fetch('/test/play/pulls', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({\"stage\": [{\"fresh\": true}, {\"have\": [\"figure:moth\", \"figure:slug\", \"figure:badger\"], \"ago\": 3}]}) }).then((r) => r.status)"
+  ],
+  ["eval", "(setTimeout(() => location.reload(), 30), 'reload')"],
+  ["wait", 5000],
+  ["eval", "(document.querySelector('#arrival .k-btn')?.click(), 'letter')"],
+  ["wait", 1200],
+  ["eval", "(window.town.collection(), 'the collection')"],
+  ["wait", 1500],
+  ["shot", "d11-new-player"]
+]

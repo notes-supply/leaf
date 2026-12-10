@@ -4,3 +4,6 @@ pulls 1 stored/pulls-v1-pulled.json
 pulls_granted 1 stored/pulls_granted-v1-played.json
 pulls 1 stored/pulls-v1-granted.json
 standing 1 stored/standing-v1-granted.json
+pulls 2 stored/pulls-v2-new.json
+pulls 2 stored/pulls-v2-pulled.json
+pulls 2 stored/pulls-v2-granted.json

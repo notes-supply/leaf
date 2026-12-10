@@ -1,0 +1,600 @@
+/*
+ * The collection (`collection.ts`): a view over the whole window, a rail of counts and choices beside
+ * a shelf of cards. A card's pictures are drawn by code (`collectart.ts`) and worn as classes; here
+ * is only where a card's parts lie, in the interface's pixels (--gw and the rest, set with the
+ * card's size), and how a card moves under a hand.
+ */
+#collection {
+  position: fixed;
+  z-index: 15;
+  inset: 0;
+  display: grid;
+  grid-template-columns: calc(var(--u) * 170) minmax(0, 1fr);
+  gap: calc(var(--u) * 6);
+  box-sizing: border-box;
+  padding: max(calc(var(--u) * 6), var(--top)) max(calc(var(--u) * 6), var(--edge)) 0;
+  background: var(--k-deep);
+  color: var(--k-cream);
+  animation: cl-in 0.22s ease-out;
+}
+@keyframes cl-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--u) * 6));
+  }
+}
+.cl-rail {
+  align-self: start;
+  max-height: calc(100% - var(--u) * 6);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.cl-rail > .k-body {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 5);
+  min-height: 0;
+}
+.cl-count {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--u) * 3);
+}
+/* A sheet: one line a rarity, its count at the right. Pressed, the shelf goes to it. */
+.cl-tally {
+  display: grid;
+  gap: var(--u);
+}
+.cl-tally > button {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 3);
+  padding: var(--u) 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.cl-tally > button:hover {
+  filter: brightness(1.2);
+}
+.cl-tally i {
+  flex: none;
+  width: calc(var(--u) * 5);
+  height: calc(var(--u) * 5);
+  background: var(--c);
+  box-shadow: 0 0 0 var(--u) var(--k-ink);
+}
+.cl-tally span {
+  flex: 1;
+}
+.cl-tally .done {
+  color: var(--k-gold);
+}
+/* Over the shelf, and staying there as it scrolls: how it is sorted and what of it is shown. */
+.cl-bar {
+  position: sticky;
+  z-index: 4;
+  top: 0;
+  background: var(--k-deep);
+}
+.cl-asks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--u) * 3) calc(var(--u) * 8);
+  padding: 0 0 calc(var(--u) * 4);
+}
+.cl-asks > label,
+.cl-asks > div {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 3);
+}
+.cl-asks .k-tabs {
+  padding: 0;
+  gap: var(--u);
+}
+.cl-asks .k-tabs > .k-btn {
+  flex: none;
+}
+.cl-case-head {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 3);
+}
+.cl-slots {
+  display: grid;
+  grid-template-columns: repeat(3, calc(var(--u) * var(--gw)));
+  justify-content: space-between;
+  gap: calc(var(--u) * 4) calc(var(--u) * 3);
+  touch-action: pan-y;
+}
+.cl-slot-empty {
+  width: calc(var(--u) * var(--gw));
+  height: calc(var(--u) * var(--gh));
+  box-sizing: border-box;
+  border: var(--u) dashed var(--k-edge);
+  background: none;
+  color: var(--k-faint);
+  font: var(--f-name);
+}
+.cl-slot-empty:hover {
+  border-color: var(--k-violet);
+  color: var(--k-cream);
+}
+.cl-slots .cs.drag {
+  z-index: 4;
+  transition: none;
+}
+.cl-slots .cs.drop > .cc {
+  outline: var(--u) solid var(--k-gold);
+  outline-offset: var(--u);
+}
+
+.cl-shelf {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--k-edge) transparent;
+  padding: 0 calc(var(--u) * 4) calc(var(--u) * 16) var(--u);
+  position: relative;
+}
+.cl-group {
+  padding-bottom: calc(var(--u) * 8);
+}
+.cl-group > .k-label {
+  margin: calc(var(--u) * 2) 0 calc(var(--u) * 5);
+  color: var(--k-cream);
+}
+.cl-group > .k-label > span {
+  font: var(--f-ui);
+}
+.cl-rarity {
+  flex: none;
+  padding: var(--u) calc(var(--u) * 3);
+  background: var(--c);
+  color: #1a0f1e;
+  font: var(--f-name);
+}
+.cl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, calc(var(--u) * var(--gw)));
+  justify-content: space-between;
+  gap: calc(var(--u) * 6) calc(var(--u) * 4);
+}
+.cl-none,
+.cl-picking {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 4);
+  padding: calc(var(--u) * 3) 0 calc(var(--u) * 6);
+}
+.cl-picking {
+  padding: 0 0 calc(var(--u) * 4);
+  color: var(--k-gold-lt);
+}
+
+/* ---------- a card ---------- */
+
+.cs {
+  position: relative;
+  width: calc(var(--u) * var(--gw));
+  height: calc(var(--u) * var(--gh));
+  perspective: calc(var(--u) * 260);
+}
+/* The shadow a lifted card leaves on the shelf: hard-edged, as everything here is. */
+.cs::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--u) * 3) calc(var(--u) * 2) calc(var(--u) * -3);
+  background: #000;
+  opacity: 0;
+  transition: opacity 0.16s ease-out;
+}
+.cs.on {
+  z-index: 3;
+}
+.cs.on::before {
+  opacity: 0.45;
+}
+.cs.out {
+  visibility: hidden;
+}
+.cc {
+  position: absolute;
+  inset: 0;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--k-cream);
+  transform-origin: 50% 62%;
+  transform: translate3d(0, calc(var(--u) * var(--up, 0) * -1), 0) rotateX(calc(var(--rx, 0) * 1deg))
+    rotateY(calc(var(--ry, 0) * 1deg)) scale(var(--sc, 1));
+  transition: transform 0.45s ease-out;
+  transition: transform 0.5s linear(0, 0.5 12%, 0.94 26%, 1.07 38%, 1.03 50%, 0.99 64%, 1);
+}
+/* Under the pointer it follows at once; let go, it settles with the spring above. */
+.cs.on > .cc {
+  --up: 3;
+  will-change: transform;
+  transition: transform 0.09s ease-out;
+}
+.cs > .cc:active,
+.cs.down > .cc {
+  --up: -1;
+  --sc: 0.965;
+  transition: transform 0.07s ease-out;
+}
+.cc-art,
+.cc-foil,
+.cc-glow,
+.cf,
+.cl-light {
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  image-rendering: pixelated;
+}
+/* Three pixels above the card are the art's too: where a crest stands on the rim. */
+.cc-art {
+  position: absolute;
+  inset: calc(var(--u) * -3) 0 0;
+}
+.cc-in {
+  position: absolute;
+  inset: calc(var(--u) * 2);
+  overflow: hidden;
+}
+/* The foil is two cards wide and the same again every card's width: --fo, from 0 to 1, slides it one whole turn. */
+.cc-foil {
+  position: absolute;
+  left: calc(var(--u) * -2);
+  top: calc(var(--u) * -2);
+  width: calc(var(--u) * var(--gw) * 2);
+  height: calc(var(--u) * var(--gh));
+  transform: translate3d(calc(var(--u) * var(--gw) * var(--fo, 0.35) * -1), 0, 0);
+  transition: transform 0.3s ease-out;
+}
+.cs.on .cc-foil {
+  will-change: transform;
+  transition-duration: 0.1s;
+}
+/* Where the browser can, the foil also slides as its card goes up the shelf, with no script at all. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .cl-shelf .cc-foil {
+      animation: cl-foil linear both;
+      animation-timeline: view(block);
+    }
+  }
+}
+@keyframes cl-foil {
+  from {
+    translate: calc(var(--u) * var(--gw) * 0.3) 0;
+  }
+  to {
+    translate: calc(var(--u) * var(--gw) * -0.3) 0;
+  }
+}
+.cc-glow,
+.cc-win {
+  position: absolute;
+  left: calc(var(--u) * var(--rim));
+  top: calc(var(--u) * var(--rim));
+  width: calc(var(--u) * var(--fw));
+  height: calc(var(--u) * var(--fh));
+}
+.cc-win {
+  overflow: hidden;
+}
+.cf {
+  position: absolute;
+  left: calc(var(--u) * var(--x));
+  top: calc(var(--u) * var(--y));
+  width: calc(var(--u) * var(--w));
+  height: calc(var(--u) * var(--h));
+  background-size: 200% 100%;
+}
+.cf.gap {
+  background-size: 100% 100%;
+}
+/*
+ * Everything on the shelf breathes to one slow count (`k0` to `k3` on the view, a step every 450 ms):
+ * a figure stands in its second picture for two steps of the four, half of them a step behind the
+ * rest, and a lantern's light swells and sinks in steps. Nothing is asked of any frame between.
+ */
+:is(.k1, .k2) .p0 > .cc .cf:not(.gap),
+:is(.k2, .k3) .p1 > .cc .cf:not(.gap) {
+  background-position-x: 100%;
+}
+.cc-glow {
+  opacity: 0.6;
+}
+:is(.k1, .k3) .cc-glow {
+  opacity: 0.8;
+}
+.k2 .cc-glow {
+  opacity: 1;
+}
+.cc-name {
+  position: absolute;
+  left: calc(var(--u) * var(--rim));
+  right: calc(var(--u) * var(--rim));
+  top: calc(var(--u) * var(--ny));
+  height: calc(var(--u) * var(--nh));
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+  font: var(--f-name);
+  text-shadow: 0 var(--u) 0 var(--k-ink);
+}
+.cs.small .cc-name,
+.cc-name.long {
+  font: var(--f-small);
+  text-shadow: 0 1px 0 var(--k-ink);
+}
+.big .cc-name {
+  font: var(--f-head);
+}
+.big .cc-name.long {
+  font: var(--f-name);
+}
+.cc.gap .cc-name {
+  color: var(--k-faint);
+}
+.cc-new {
+  position: absolute;
+  top: calc(var(--u) * 5);
+  right: calc(var(--u) * 5);
+  padding: 0 calc(var(--u) * 2);
+  background: var(--k-gold);
+  box-shadow: 0 0 0 var(--u) var(--k-ink);
+  color: #2b1705;
+  font: var(--f-name);
+  transition:
+    opacity 0.3s ease-out,
+    transform 0.3s ease-out;
+}
+.cs.small .cc-new {
+  top: calc(var(--u) * 4);
+  right: calc(var(--u) * 4);
+  padding: 0 var(--u);
+  font: var(--f-small);
+}
+.cs.seen .cc-new {
+  opacity: 0;
+  transform: scale(0.5);
+}
+/* In the showcase: a small heart at the foot of its ground. */
+.cc-pin {
+  position: absolute;
+  right: calc(var(--u) * (var(--rim) + 1));
+  bottom: calc(var(--u) * (var(--gh) - var(--ny) + 2));
+}
+.cs.small .cc-pin {
+  --s: 0.5;
+}
+/* Picking for the showcase: only what is had can be picked. */
+.picking .cc.gap {
+  filter: brightness(0.5);
+}
+/* What a foil card throws on its neighbours: over them, under the card itself. */
+.cl-light {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  top: 0;
+  width: calc(var(--u) * var(--gw) * 3);
+  height: calc(var(--u) * var(--gw) * 3);
+  pointer-events: none;
+  mix-blend-mode: color-dodge;
+  opacity: 0;
+  transform: translate3d(var(--lx, 0), var(--ly, 0), 0);
+  transition: opacity 0.25s ease-out;
+}
+.cl-light.on {
+  opacity: 1;
+}
+
+/* ---------- a card opened ---------- */
+
+.co {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, calc(var(--u) * 190));
+  justify-content: center;
+  align-content: center;
+  align-items: center;
+  gap: calc(var(--u) * 12);
+  box-sizing: border-box;
+  padding: calc(var(--u) * 24) calc(var(--u) * 30) calc(var(--u) * 14);
+}
+.co::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: #0b0710;
+  opacity: 0.95;
+  animation: co-dim 0.2s ease-out;
+}
+@keyframes co-dim {
+  from {
+    opacity: 0;
+  }
+}
+.co-stage {
+  display: grid;
+  justify-items: center;
+  gap: calc(var(--u) * 5);
+}
+.co-card {
+  touch-action: none;
+  cursor: grab;
+}
+.co-card > .cc {
+  transform-origin: 0 0;
+  transition: none;
+}
+/* The figure may hop out over the frame; only its foot is hidden, behind the name. */
+.co-card .cc-win {
+  overflow: visible;
+  clip-path: inset(calc(var(--u) * -80) calc(var(--u) * -80) 0);
+}
+.co-card canvas {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  translate: -50% 0;
+}
+.co-say {
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 4);
+  animation: co-say 0.3s 0.08s ease-out both;
+}
+@keyframes co-say {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--u) * 5));
+  }
+}
+.co-say > .k-row {
+  flex-wrap: wrap;
+}
+.co-trait {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--u) calc(var(--u) * 4);
+  align-items: start;
+}
+.co-trait > .k-d {
+  grid-column: 2;
+}
+.co-level {
+  color: var(--k-leaf);
+}
+.co-x,
+.co-prev,
+.co-next {
+  position: absolute;
+}
+.co-x {
+  top: max(calc(var(--u) * 6), var(--top));
+  right: max(calc(var(--u) * 6), var(--edge));
+}
+.co-prev {
+  left: max(calc(var(--u) * 6), var(--edge));
+  top: 50%;
+}
+.co-next {
+  right: max(calc(var(--u) * 6), var(--edge));
+  top: 50%;
+}
+.co-next > .k-i {
+  rotate: 180deg;
+}
+/* The picture to share, as large as the window allows at a whole number of its pixels or their half. */
+.co-share {
+  grid-column: 1 / -1;
+  display: grid;
+  justify-items: center;
+  gap: calc(var(--u) * 5);
+}
+.co-share canvas {
+  max-width: 100%;
+  height: auto;
+  box-shadow: 0 0 0 var(--u) var(--k-edge);
+}
+
+/* A showcase on somebody's card: six small cards in a row, as they arranged them. */
+.cl-shown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 2);
+  padding-top: calc(var(--u) * 3);
+}
+
+/* ---------- a phone held upright, or any narrow window: one column that scrolls as a page ---------- */
+
+@media (max-width: 899px) {
+  #collection {
+    display: block;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-inline: max(calc(var(--u) * 4), var(--edge));
+  }
+  .cl-rail {
+    max-height: none;
+    margin-bottom: calc(var(--u) * 6);
+  }
+  .cl-shelf {
+    overflow: visible;
+    padding: 0 0 calc(var(--u) * 20);
+  }
+  .cl-tally {
+    display: flex;
+    gap: calc(var(--u) * 8);
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: var(--u);
+  }
+  .cl-tally > button {
+    flex: none;
+    white-space: nowrap;
+  }
+  .cl-slots {
+    grid-template-columns: repeat(6, calc(var(--u) * var(--gw)));
+  }
+  .cl-bar {
+    position: static;
+  }
+  .cl-asks {
+    gap: calc(var(--u) * 3) calc(var(--u) * 5);
+  }
+  /* The shelf is far down the page from the showcase: what is being picked stays in sight. */
+  .picking .cl-picking {
+    position: sticky;
+    z-index: 4;
+    top: 0;
+    padding: calc(var(--u) * 3) 0;
+    background: var(--k-deep);
+  }
+  .cl-grid {
+    justify-content: space-evenly;
+    gap: calc(var(--u) * 4) calc(var(--u) * 2);
+  }
+  .co {
+    position: fixed;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
+    align-content: start;
+    align-items: start;
+    justify-items: center;
+    gap: calc(var(--u) * 6);
+    overflow-y: auto;
+    padding: calc(var(--u) * 26) max(calc(var(--u) * 5), var(--edge)) calc(var(--u) * 34);
+  }
+  .co::before {
+    position: fixed;
+  }
+  .co-say {
+    max-height: none;
+    width: 100%;
+  }
+  .co-prev,
+  .co-next {
+    position: fixed;
+    top: auto;
+    bottom: max(calc(var(--u) * 5), var(--bottom));
+  }
+  .co-x {
+    position: fixed;
+  }
+}

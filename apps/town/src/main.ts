@@ -15,6 +15,7 @@ import { walkAlong, walkLeft } from "./actors.ts";
 import { makeCampArt } from "./campart.ts";
 import { makeCamp } from "./campscene.ts";
 import { makeCampUi } from "./campui.ts";
+import { collectionOpen, onCollectionShut } from "./collection.ts";
 import { goIn } from "./doors.ts";
 import { resetDuskCache } from "./draw-helpers.ts";
 import { canvasAt, drawIris, resetDrawBuffers, showPicture, worldAt } from "./draw.ts";
@@ -307,7 +308,7 @@ async function boot(): Promise<void> {
   hooks.go = go;
 
   const keys = listenKeys(scope(), {
-    away: () => screen.at === "inside" || menu.isOpen,
+    away: () => screen.at === "inside" || menu.isOpen || collectionOpen(),
     mayAct: () => stage.mayAct(),
     scene,
     settings: () => {
@@ -425,7 +426,8 @@ async function boot(): Promise<void> {
   }
 
   function frame(_now: number, step: number): void {
-    if (screen.at === "inside") {
+    // Inside a game, or under the collection, nothing of the town is seen: it rests until it is.
+    if (screen.at === "inside" || collectionOpen()) {
       loop.stop();
       return;
     }
@@ -439,6 +441,7 @@ async function boot(): Promise<void> {
     watcher?.(_now);
   }
   const loop = paced(scope(), frame);
+  onCollectionShut(() => loop.wake());
 
   resize();
   followCampLink(go);

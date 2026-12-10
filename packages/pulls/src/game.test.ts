@@ -328,7 +328,8 @@ describe("a staff grant", () => {
     const granted = PULLS.apply(s, grant, ctx());
     if (isRefused(granted)) throw new Error(granted.refused);
     expect(granted.state.have).toEqual({ "figure:crab40": 2 });
-    expect({ ...granted.state, have: s.have }).toEqual(s);
+    expect(granted.state.first).toEqual({ "figure:crab40": { at: T0, how: "grant" } });
+    expect({ ...granted.state, have: s.have, first: s.first }).toEqual(s);
     expect(granted.leaf ?? []).toEqual([]);
     expect(granted.notes).toEqual([{ t: "grant", prize: "figure:crab40", rarity: "Druid", have: 2 }]);
     expect(granted.log).toEqual([

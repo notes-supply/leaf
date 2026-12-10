@@ -64,10 +64,18 @@ Leaf (one spend, keyed by the pulls made before it) or uses free pulls.
 
 ## The state
 
-`have` (copies of each prize), the two counters, `seeds`, `free` (waiting, and when the next falls
-due), `history` (the last 200 pulls), `pulls` (ever) and `rng`. `advance` adds the free pulls
+`have` (copies of each prize), `first` (when each was first got, and how: pulled from a pool, had for
+Seeds, or granted), `showcase` (up to 6 figures the player shows off, in their order), `looked`
+(Leaf's clock at their last look at the collection), the two counters, `seeds`, `free` (waiting, and
+when the next falls due), `history` (the last 200 pulls), `pulls` (ever) and `rng`. `advance` adds the free pulls
 fallen due, one every 24 hours, at most 7 waiting; nothing else changes with time. The page is
-shown everything but `rng`, and the banners open now.
+shown everything but `rng`, and the banners open now. Anybody else is shown only the showcase, with
+the copies and first dates of the figures in it (`shownTo`, the game's `visit`).
+
+A `showcase` command says the whole showcase each time; `look` is sent by the page when the
+collection opens. Version 2 of the stored state added `first`, `showcase` and `looked`; a version 1
+state reads with none shown and never looked at, and `first` filled from its history for each prize
+whose every copy is still in it.
 
 A stored state is read in two layers. The shape is checked first, and anything else is refused; it
 names no number of `RATES`, no banner and no prize. Then the state is brought under today's content

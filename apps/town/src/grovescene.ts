@@ -1,11 +1,9 @@
-import { bannersIn, PEOPLE } from "@sequoia-leaf/figures/people.ts";
-import { member } from "@sequoia-leaf/kit/live.ts";
-import { openPlay, type Play, type Trouble, waitingLook } from "@sequoia-leaf/kit/play.ts";
+import { PEOPLE } from "@sequoia-leaf/figures/people.ts";
+import { type Trouble, waitingLook } from "@sequoia-leaf/kit/play.ts";
 import { bake, type Body, lookFor, paintSkin, skinOf } from "@sequoia-leaf/kit/skin.ts";
 import { noise, sfx, tone } from "@sequoia-leaf/kit/sound.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 import { BANNERS, type PullsCommand, type PullsNote, type PullsView, RARITIES } from "@sequoia-leaf/pulls";
-import { readNotes, readView } from "@sequoia-leaf/pulls/wire.ts";
 import { catalogOf } from "@sequoia-leaf/raid/content/catalog.ts";
 
 import type { CampArt } from "./campart.ts";
@@ -16,7 +14,6 @@ import { poolOnShow } from "./grovepool.ts";
 import { type Beat, beats } from "./grovesound.ts";
 import { makeGroveUi } from "./groveui.ts";
 import { hush } from "./hud.ts";
-import { troubleCard } from "./leaf.ts";
 import {
   asksNow,
   bannerLine,
@@ -32,11 +29,10 @@ import {
   tierOf,
   timeline,
 } from "./pulls.ts";
+import { atPulls, type PullsPlay, pullsPlay } from "./pullsplay.ts";
 import { placeOf as onStage } from "./screen.ts";
 import type { Sprites } from "./sprites.ts";
 import type { Scene, Stage } from "./stage.ts";
-
-type PullsPlay = Play<PullsView, PullsCommand, PullsNote>;
 
 export interface Grove extends Scene {
   open(): Promise<Trouble | null>;
@@ -57,6 +53,7 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
     }),
   );
   const on = poolOnShow();
+  atPulls(() => G.where === "grove");
   let sent = false;
   let asked = 0;
 
@@ -80,24 +77,9 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
   });
 
   async function open(): Promise<Trouble | null> {
-    const me = member();
-    if (!me) return "closed";
-    const [opened] = await Promise.all([
-      play ??
-        openPlay<PullsView, PullsCommand, PullsNote>(
-          "pulls",
-          { view: readView, notes: readNotes },
-          { player: me.id, away: () => G.where !== "grove" },
-        ),
-      play?.refresh(),
-    ]);
+    const [opened] = await Promise.all([play ?? pullsPlay(), play?.refresh()]);
     if ("trouble" in opened) return opened.trouble;
-    if (!play) {
-      opened.onTrouble(troubleCard);
-      opened.onState((v) => PEOPLE.see(bannersIn(catalogOf(v))));
-    }
     play = opened;
-    PEOPLE.see(bannersIn(catalogOf(opened.state)));
     settle();
     return null;
   }

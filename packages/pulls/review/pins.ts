@@ -8,7 +8,8 @@
  *     bun review/pins.ts --write   # the same, then a new version's keys and its rows written
  *
  * A player's pulls are played from new by commands off the wire (`PULLS.command`), and one of the
- * staff's grants off theirs, until a top-tier prize is won, so that every field is written.
+ * staff's grants off theirs, until a top-tier prize is won, then shown off and looked at, so that
+ * every field is written.
  */
 import { readdirSync, readFileSync } from "node:fs";
 
@@ -26,8 +27,8 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
   pulls_top: [1],
   pulls_granted: [1],
 };
-/** What a player has is keyed by prizes. */
-export const seenNow = (): Seen => new Seen({ pulls: new Set(["have"]) });
+/** What a player has, and when each was first got, are keyed by prizes. */
+export const seenNow = (): Seen => new Seen({ pulls: new Set(["have", "first"]) });
 
 /** Wednesday 25 November 2026, 12:00 UTC: banner-1 is open. */
 const T0 = Date.UTC(2026, 10, 25, 12);
@@ -46,7 +47,18 @@ const ctx = (now: number, seed: number): Ctx => ({
  * numbers bring under their own when read.
  */
 export const pullsMaterial = (s: Pulls): unknown =>
-  JSON.parse(JSON.stringify({ have: s.have, seeds: s.seeds, pulls: s.pulls, history: s.history, rng: s.rng }));
+  JSON.parse(
+    JSON.stringify({
+      have: s.have,
+      seeds: s.seeds,
+      pulls: s.pulls,
+      history: s.history,
+      rng: s.rng,
+      first: s.first,
+      showcase: s.showcase,
+      looked: s.looked,
+    }),
+  );
 /**
  * What Leaf stores of a player's pulls, as `PULLS.encode` writes them: the pulls, kept as a row
  * called `kept` if given; and their standing, kept beside the last.
@@ -89,6 +101,15 @@ export function played(seen: Seen): Pulls {
       name: "Staff",
     }),
   );
+  done(
+    PULLS.command({
+      do: "showcase",
+      prizes: Object.keys(s.have)
+        .filter((p) => p.startsWith("figure:"))
+        .slice(0, 3),
+    }),
+  );
+  done(PULLS.command({ do: "look" }));
   watch(seen, s, "granted");
   return s;
 }

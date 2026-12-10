@@ -1,6 +1,6 @@
 import type { Placed } from "@sequoia-leaf/core";
 
-import { type Action, type Description, refresh, register, type Stat } from "./card.ts";
+import { type Action, type Block, type Description, refresh, register, type Stat } from "./card.ts";
 import { ask, isRecord, outside } from "./net.ts";
 import { duration } from "./say.ts";
 
@@ -129,6 +129,7 @@ async function askFor(id: string): Promise<void> {
 export function people(opts: {
   readonly stats: Readonly<Record<string, GameStats>>;
   readonly actions: (person: Person) => readonly Action[];
+  readonly more?: (id: string) => readonly Block[];
 }): void {
   register("person", (id) => {
     const head = heads.get(id);
@@ -138,12 +139,15 @@ export function people(opts: {
     else if (outside.now() - had.at >= KEPT_MS) void askFor(id);
     const said = asked.get(id)?.said ?? null;
     const coming = first.get(id);
+    const numbers = said ? numbersOf(said, opts.stats) : {};
+    const blocks = [...(numbers.blocks ?? []), ...(opts.more?.(id) ?? [])];
     return {
       name: head.name,
       member: true,
       icon: head.face,
       ...(head.line === "" ? {} : { tag: head.line }),
-      ...(said ? numbersOf(said, opts.stats) : {}),
+      ...numbers,
+      ...(blocks.length > 0 ? { blocks } : {}),
       actions: opts.actions({ id, name: head.name, line: head.line, games: said?.games ?? null }),
       ...(coming ? { coming } : {}),
     };

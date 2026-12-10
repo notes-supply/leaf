@@ -1,0 +1,68 @@
+[
+  ["size", 390, 844, 2],
+  ["wait", 2500],
+  ["eval", "fetch('/sign-in?return_to=' + encodeURIComponent(location.href)).then(() => 'signed in')"],
+  [
+    "eval",
+    "fetch('/test/play/pulls', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({\"stage\": [{\"fresh\": true}, {\"have\": [\"figure:emberkit\", \"figure:mossmote\", \"figure:moth\", \"figure:worm\", \"figure:finch\", \"figure:crab7\", \"figure:barrowgnome\", \"figure:peep\", \"figure:dibs\", \"figure:vi\", \"figure:kettle\", \"figure:slug\", \"figure:glorp\", \"figure:chickaree\", \"figure:jay\", \"figure:crab12\", \"figure:lanterngnome\", \"figure:flop\", \"figure:leafling\", \"figure:cindernewt\", \"figure:drizzlefrog\", \"figure:rock\", \"figure:bushgnome\", \"figure:crab23\", \"figure:crab31\", \"figure:larp\", \"figure:bhlue\", \"figure:badger\", \"figure:fogowl\", \"figure:pomp\", \"figure:crab40\", \"figure:apothecary\", \"figure:greg\", \"figure:whitefox\", \"figure:seqwawa\", \"figure:crab8\"], \"ago\": 300}, {\"have\": [\"figure:moth\", \"figure:moth\", \"figure:moth\", \"figure:moth\", \"figure:moth\", \"figure:moth\", \"figure:worm\", \"figure:worm\", \"figure:finch\", \"figure:finch\", \"figure:finch\", \"figure:greg\", \"figure:greg\", \"figure:slug\", \"figure:badger\", \"figure:badger\", \"figure:badger\", \"figure:crab40\", \"figure:rock\", \"figure:rock\", \"figure:rock\", \"figure:rock\"], \"ago\": 120}, {\"have\": [\"figure:flurry\", \"figure:ace\", \"headliner:penguin-month\"], \"ago\": 2, \"pool\": \"penguin-month\"}, {\"looked\": 24, \"showcase\": [\"figure:greg\", \"headliner:penguin-month\", \"figure:moth\", \"figure:seqwawa\", \"figure:badger\"]}]}) }).then((r) => r.status)"
+  ],
+  ["eval", "(setTimeout(() => location.reload(), 30), 'reload')"],
+  ["wait", 5000],
+  ["eval", "(document.querySelector('#arrival .k-btn')?.click(), 'letter')"],
+  ["wait", 1200],
+  ["eval", "(window.town.collection(), 'the collection')"],
+  ["wait", 1500],
+  ["shot", "p1-top"],
+  [
+    "eval",
+    "(document.querySelector('.cl-group[data-rarity=Treant] .cs:nth-child(2)').scrollIntoView({ block: 'center' }), 'foil')"
+  ],
+  ["wait", 500],
+  ["shot", "p2-foil"],
+  [
+    "eval",
+    "(document.querySelector('.cl-group[data-rarity=Dryad] .cs:nth-child(2)').scrollIntoView({ block: 'center' }), 'lantern')"
+  ],
+  ["wait", 500],
+  ["shot", "p3-lantern"],
+  [
+    "eval",
+    "(document.querySelector('.cl-group[data-rarity=Sapling] .cs:nth-child(5)').scrollIntoView({ block: 'center' }), 'leaf')"
+  ],
+  ["wait", 500],
+  ["shot", "p4-leaf"],
+  ["eval", "(document.querySelector('.cl-group[data-rarity=Druid] .cs:nth-child(1) .cc').click(), 'pressed')"],
+  ["wait", 900],
+  ["shot", "p5-opened"],
+  ["eval", "(document.querySelector('.co').scrollTop = 420, 'down')"],
+  ["wait", 400],
+  ["shot", "p6-opened-down"],
+  ["key", "Escape"],
+  ["wait", 600],
+  ["eval", "(document.querySelector('.cl-group[data-rarity=Druid] .cs:nth-child(3) .cc').click(), 'pressed')"],
+  ["wait", 900],
+  ["shot", "p7-missing-opened"],
+  ["key", "Escape"],
+  ["wait", 600],
+  ["eval", "(document.querySelector('.cl-group[data-rarity=Treant] .cs:nth-child(1) .cc').click(), 'pressed')"],
+  ["wait", 700],
+  ["eval", "(document.querySelector('.co-say .k-btn.blue').click(), 'pressed')"],
+  ["wait", 600],
+  ["shot", "p8-share-a-card"],
+  ["key", "Escape"],
+  ["wait", 300],
+  ["key", "Escape"],
+  ["wait", 600],
+  ["eval", "fetch('/sign-in?return_to=' + encodeURIComponent(location.href)).then(() => 'signed in')"],
+  [
+    "eval",
+    "fetch('/test/play/pulls', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({\"stage\": [{\"fresh\": true}, {\"have\": [\"figure:moth\", \"figure:slug\", \"figure:badger\"], \"ago\": 3}]}) }).then((r) => r.status)"
+  ],
+  ["eval", "(setTimeout(() => location.reload(), 30), 'reload')"],
+  ["wait", 5000],
+  ["eval", "(document.querySelector('#arrival .k-btn')?.click(), 'letter')"],
+  ["wait", 1200],
+  ["eval", "(window.town.collection(), 'the collection')"],
+  ["wait", 1500],
+  ["shot", "p9-new-player"]
+]

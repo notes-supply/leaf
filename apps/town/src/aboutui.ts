@@ -8,6 +8,7 @@ import { RAID_STATS } from "@sequoia-leaf/raid/stats.ts";
 import { TOWN_STATS } from "@sequoia-leaf/town/stats.ts";
 
 import { type About, type AboutRow, ALONE, held, partsOf, whoIsAbout } from "./about.ts";
+import { openCollection, showcaseBlocks } from "./collection.ts";
 import { faceFor } from "./faces.ts";
 import { type Actor, G, hooks } from "./game.ts";
 import { guild } from "./guild.ts";
@@ -101,11 +102,13 @@ const away = (then: () => void) => (): void => {
 function initPeople(locate: (a: Actor) => void): void {
   people({
     stats: { works: WORKS_STATS, raid: RAID_STATS, town: TOWN_STATS },
+    more: showcaseBlocks,
     actions: (p) => {
       const you = p.id === myId();
       const inTown = aboutNow().rows.get(p.id)?.part === "In town";
       const a = inTown ? (you ? G.player : visitorOf({ id: p.id, name: p.name, you })) : null;
       return [
+        ...(you ? [{ label: "Collection", on: away(openCollection) }] : []),
         ...(a ? [{ label: "Find in town", on: away(() => locate(a)) }] : []),
         ...(p.games?.works?.placed && !you
           ? [{ label: "Visit yard", on: away(() => hooks.go({ to: "game", game: "works", toward: { of: p.id } })) }]

@@ -25,6 +25,9 @@ export function readView(v: unknown): PullsView | null {
   }
   return {
     have: kept.have,
+    first: kept.first,
+    showcase: kept.showcase,
+    looked: kept.looked,
     counters: kept.counters,
     seeds: kept.seeds,
     free: kept.free,
