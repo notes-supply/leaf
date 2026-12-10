@@ -1,6 +1,7 @@
 [
   ["size", 390, 844],
   ["wait", 3000],
+  ["eval", "fetch('/sign-in?return_to=' + encodeURIComponent(location.href)).then(() => 'signed in')"],
   [
     "eval",
     "fetch('/test/play/town', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({'stage': [{'fresh': true}, {'coins': 3000}]}) }).then(() => (setTimeout(() => location.reload(), 30), 0)).then(() => 'staged')"

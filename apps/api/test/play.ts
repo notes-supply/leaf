@@ -1,11 +1,11 @@
-// bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--origin <url>] [--world <n> [--riders <n>]]
+// bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--talk] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--origin <url>] [--world <n> [--riders <n>]]
 // Leaf on this machine for trying the game: the real app on a database in memory, seeded with a day of play for Tester, serving the built pages under `/play`. The backend, Sierra and Mojang are stand-ins, so nothing leaves the machine.
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { CLIENT_HZ, Flag, leaf as leafOf, type PlayerId, playerId, utcDay } from "@sequoia-leaf/core";
+import { CLIENT_HZ, Flag, leaf as leafOf, type PlayerId, playerId, TALK_DEFAULT, utcDay } from "@sequoia-leaf/core";
 import { go, seconds } from "@sequoia-leaf/world/ride";
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Redacted, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { SqlClient } from "effect/sql";
 
@@ -30,6 +30,7 @@ import {
   DAY,
   fakeBackend,
   fakeMojang,
+  type Fetcher,
   HOUR,
   MINUTE,
   rewardQueue,
@@ -42,11 +43,11 @@ import {
 } from "./support.ts";
 
 const USAGE =
-  "Usage: bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--log] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--discord <name>[:member]] [--still] [--origin <url>] [--world <n> [--riders <n>]]";
+  "Usage: bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--log] [--talk] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--discord <name>[:member]] [--still] [--origin <url>] [--world <n> [--riders <n>]]";
 
 const [portText = "", publicDirText = "", ...given] = process.argv.slice(2);
 const port = Number(portText);
-const known = new Set(["--guest", "--down", "--busy", "--admin", "--spending", "--log", "--still"]);
+const known = new Set(["--guest", "--down", "--busy", "--admin", "--spending", "--log", "--still", "--talk"]);
 const crowdAt = given.indexOf("--crowd");
 const crowdSize = crowdAt < 0 ? 0 : Number(given[crowdAt + 1]);
 const diceAt = given.indexOf("--dice");
@@ -118,7 +119,9 @@ if (!existsSync(publicDir)) {
 const guest = flags.includes("--guest");
 const down = flags.includes("--down");
 const busy = flags.includes("--busy");
-const admin = flags.includes("--admin");
+// Talk open, judged by a stand-in moderator: a line with "unkind" in it is held, any other said. Staff can tune it.
+const talk = flags.includes("--talk");
+const admin = flags.includes("--admin") || talk;
 const [discordName, discordMember] = (discordAt === -1 ? "" : (given[discordAt + 1] ?? "")).split(":");
 const spending = flags.includes("--spending");
 const printLog = flags.includes("--log");
@@ -332,6 +335,22 @@ const { backend, fetcher } = fakeBackend({
     : {}),
 });
 
+const MODERATOR = "https://moderator.test/judge";
+const judging: Fetcher = async (url, init) => {
+  if (url !== MODERATOR) return fetcher(url, init);
+  const { text } = Schema.decodeUnknownSync(Schema.Struct({ text: Schema.String }))(
+    await new Request(url, init).json(),
+  );
+  const unkind = text.includes("unkind");
+  return Response.json({
+    unsafe: unkind ? 0.9 : 0.05,
+    label: unkind ? "harassment" : "fine",
+    confidence: 0.9,
+    tokens: 490,
+    policy: "play",
+  });
+};
+
 const mojang = fakeMojang();
 for (const [index, member] of [...members, pebblefoot, ...crowd, ...away, ...atMembers, ...neighbours].entries()) {
   const texture = `5e1f${index.toString(16)}a`;
@@ -341,8 +360,9 @@ for (const [index, member] of [...members, pebblefoot, ...crowd, ...away, ...atM
 
 const leaf = testLeaf(
   clock,
-  fetcher,
+  judging,
   {
+    ...(talk ? { moderator: { url: MODERATOR, token: Redacted.make("play") } } : {}),
     publicDir,
     gzipPages: true,
     publicOrigin: origin,
@@ -1009,7 +1029,10 @@ const facingOf = (dx: number, dy: number) => (Math.abs(dx) > Math.abs(dy) ? (dx 
 const sitting = new Set<number>();
 const WANDER = Object.keys(SPOTS).filter((name) => !name.startsWith("log"));
 
-async function wander(member: Member, phone: boolean) {
+// With --talk, the crowd's first member says hello once and answers every line said by someone else.
+const ANSWERS = ["hey! welcome to town", "the grove was kind to me today", "anyone up for the fire later?", "nice hat"];
+
+async function wander(member: Member, phone: boolean, talks = false) {
   const client = await LiveClient.open(local, { bearer: sessionFor(member), device: phone ? "phone" : "desktop" });
   await client.welcome();
   client.onSnapshot = () => {
@@ -1035,7 +1058,14 @@ async function wander(member: Member, phone: boolean) {
     seat = null;
   };
   say(false);
+  const answers = { c: 0 };
+  const answer = (text: string) => client.send({ t: "say", c: ++answers.c, text });
+  if (talks) answer("anyone around?");
   const tick = setInterval(() => {
+    if (talks)
+      for (const m of client.texts)
+        if (m.t === "said" && m.line.player !== member.id)
+          setTimeout(() => answer(ANSWERS[answers.c % ANSWERS.length] ?? "hi"), 1500);
     client.texts.length = 0;
     client.arrived.length = 0;
     if (client.closed) {
@@ -1094,7 +1124,16 @@ async function wander(member: Member, phone: boolean) {
     emote(0.3);
   }, 1000 / CLIENT_HZ);
 }
-await Promise.all(crowd.map((member, n) => wander(member, n % 3 === 0)));
+if (talk) {
+  // Through the served Leaf, whose tuning is the one its rooms read.
+  const opened = await fetch(`http://127.0.0.1:${port}/v1/game/admin/tuning/talk`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${STAFF}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ ...TALK_DEFAULT, open: true }),
+  });
+  console.log(`Talk is open (${opened.status}): a line with "unkind" in it is held.`);
+}
+await Promise.all(crowd.map((member, n) => wander(member, n % 3 === 0, talk && n === 0)));
 if (ridersSize > 0) await ride(crowd.slice(0, ridersSize));
 
 const state = `${guest ? " (Tester is a guest)" : down ? " (the backend is down)" : ""}${spending ? " (Leaf's spending is on)" : ""}`;
