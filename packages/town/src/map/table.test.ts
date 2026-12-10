@@ -4,7 +4,6 @@ import { join } from "node:path";
 
 import { type Rect, ROOMS, rulesModules } from "@sequoia-leaf/core";
 
-import { COUNTRY_GATE } from "./areas/country.ts";
 import { type Kind, kindOf, KINDS } from "./kinds.ts";
 import { type At, type Group, PLACE_IDS, type Row } from "./rows.ts";
 import { TOWN_MAP } from "./town.ts";
@@ -84,8 +83,8 @@ describe("the town's table, as it is typed", () => {
     expect(wrong).toEqual([]);
   });
 
-  test("every place is in one area, once: the town's own, or the country's gate", () => {
-    const ids = [...TOWN_MAP.areas, COUNTRY_GATE].flatMap((a) => a.places.map((p) => p.id));
+  test("every place is in one area, once", () => {
+    const ids = TOWN_MAP.areas.flatMap((a) => a.places.map((p) => p.id));
     expect(ids.toSorted()).toEqual([...PLACE_IDS].toSorted());
   });
 

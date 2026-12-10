@@ -3,7 +3,7 @@ import { type Balances, readBalances } from "@sequoia-leaf/core";
 import { withLaunch } from "./launch.ts";
 
 export type ToTown =
-  | { readonly town: "leave"; readonly camp?: string; readonly by?: "gate" }
+  | { readonly town: "leave"; readonly camp?: string }
   | { readonly town: "news"; readonly text: string; readonly tone?: "gold" | "leaf" | "coral" | "rose" }
   | { readonly town: "ready" }
   | { readonly town: "purse"; readonly purse: Balances }
@@ -31,11 +31,6 @@ export function leave(camp?: string): void {
   }
 }
 
-export function leaveByGate(): void {
-  if (inTown()) tell({ town: "leave", by: "gate" });
-  else window.location.assign(withLaunch("../town/?by=gate", window.location.href));
-}
-
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
 export function fromTown(fn: (msg: FromTown) => void): () => void {
@@ -59,7 +54,7 @@ const toneOf = (v: unknown): "gold" | "leaf" | "coral" | "rose" =>
 export function readToTown(d: Record<string, unknown>): ToTown | null {
   if (d.town === "leave") {
     if (typeof d.camp === "string") return { town: "leave", camp: d.camp };
-    return d.by === "gate" ? { town: "leave", by: "gate" } : { town: "leave" };
+    return { town: "leave" };
   }
   if (d.town === "ready") return { town: "ready" };
   if (d.town === "open") return typeof d.url === "string" ? { town: "open", url: d.url } : null;

@@ -20,7 +20,7 @@
   },
   "apps/town/src/ground.ts": {
     "apps/works/src/art/ground.ts": 12,
-    "apps/works/src/art/nature.ts": 334
+    "apps/works/src/art/nature.ts": 333
   },
   "apps/town/src/hud.ts": {
     "apps/works/src/ui/parts.ts": 71

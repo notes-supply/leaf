@@ -131,21 +131,6 @@ export const KINDS = {
     ],
   },
   signpost: {},
-  /**
-   * Guild Town's gate out to the country (`areas/country.ts`), standing in the ferns along the bottom:
-   * a way through them between its two posts, which stop walkers, and a lantern on each.
-   */
-  "country-gate": {
-    blocks: [
-      { x: -22, y: -4, w: 6, h: 4 },
-      { x: 16, y: -4, w: 6, h: 4 },
-    ],
-    opens: [{ x: -16, y: -16, w: 32, h: 18 }],
-    lights: [
-      { x: -12, y: -27, r: 24, power: 0.9 },
-      { x: 12, y: -27, r: 24, power: 0.9 },
-    ],
-  },
   /** The Grove's standing stone, and the young trees either side of it; a light hangs over the stone. */
   grove: {
     blocks: [

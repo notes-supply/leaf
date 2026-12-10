@@ -18,7 +18,6 @@ import { walkAlong, walkLeft } from "./actors.ts";
 import { makeCampArt } from "./campart.ts";
 import { makeCamp } from "./campscene.ts";
 import { makeCampUi } from "./campui.ts";
-import { backBy } from "./countrygate.ts";
 import { goIn } from "./doors.ts";
 import { resetDuskCache } from "./draw-helpers.ts";
 import { drawIris, resetDrawBuffers } from "./draw.ts";
@@ -196,8 +195,8 @@ async function boot(): Promise<void> {
         news(text, tone) {
           hooks.feed(text, tone);
         },
-        back(onTo, by) {
-          move(next(screen, backBy(by)));
+        back(onTo) {
+          move(next(screen, { kind: "back" }));
           if (onTo !== undefined) go({ to: "camp", of: onTo });
         },
       });

@@ -4,7 +4,6 @@ import { serverCard, shutCard } from "@sequoia-leaf/kit/live.ts";
 import { failedToOpen } from "@sequoia-leaf/kit/report.ts";
 
 import { openCallLine } from "./callline.ts";
-import { openGate } from "./countrygate.ts";
 import { NEEDS_LEAF, openTown, town, troubleCard } from "./leaf.ts";
 import { prepare } from "./live.ts";
 
@@ -31,7 +30,6 @@ async function open(): Promise<void> {
     shutCard("closed");
     return;
   }
-  openGate();
   await import("./main.ts");
   openCallLine();
 }

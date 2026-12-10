@@ -1,6 +1,6 @@
 import { BARK, CREAM, EARTH, GOLD, GREEN, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { R, rgb } from "@sequoia-leaf/kit/pix.ts";
-import { clamp, type Ctx, hash, makeCanvas, type Pt, vnoise } from "@sequoia-leaf/kit/util.ts";
+import { clamp, type Ctx, hash, makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
 import { BOUNDS, gateway, hedgeY, pathD, piece, pondD } from "@sequoia-leaf/town/map/map.ts";
 
 import { putRgb, rgbList } from "./gpu.ts";
@@ -357,24 +357,7 @@ export function drawFern(g: Ctx, bx: number, by: number, size: number, cols: rea
   }
 }
 
-export interface WayRow {
-  readonly y: number;
-  readonly x: number;
-  readonly half: number;
-}
-
-export function wayOut(gate: Pt | null): WayRow[] {
-  if (gate === null) return [];
-  const top = Math.round(gate.y) - NEAR.y;
-  const rows = Math.max(0, NEAR.h - top);
-  return Array.from({ length: rows }, (_, k) => ({
-    y: top + k,
-    x: Math.round(gate.x) - NEAR.x,
-    half: 7 + Math.round((k * 6) / rows),
-  }));
-}
-
-export interface NearFern {
+interface NearFern {
   readonly x: number;
   readonly y: number;
   readonly size: number;
@@ -382,7 +365,7 @@ export interface NearFern {
   readonly seed: number;
 }
 
-export function nearFerns(way: readonly WayRow[]): NearFern[] {
+function nearFerns(): NearFern[] {
   const ferns: NearFern[] = [];
   for (let i = 0; i < Math.ceil(NEAR.w / 22); i++) {
     const x = 6 + i * 22 + Math.round((hash(i, 2, 84) - 0.5) * 10);
@@ -394,29 +377,17 @@ export function nearFerns(way: readonly WayRow[]): NearFern[] {
     const size = 26 + hash(i, 7, 89) * 10;
     ferns.push({ x, y: 78 + Math.round(hash(i, 6, 88) * 6), size, cols: [DEEP[0], DEEP[1]], seed: 200 + i });
   }
-  return ferns.filter((f) => !way.some((r) => r.y === f.y && Math.abs(f.x - r.x) <= r.half + f.size / 2));
+  return ferns;
 }
 
-function paintWay(g: Ctx, way: readonly WayRow[]): void {
-  for (const [k, r] of way.entries())
-    for (let dx = -r.half; dx <= r.half; dx++) {
-      const x = r.x + dx;
-      const dark = hash(x, r.y, 48) < (k / way.length) ** 2 * 0.6;
-      const edge = Math.abs(dx) >= r.half - 1;
-      const earth = edge ? EARTH[0] : hash(x >> 1, r.y, 47) > 0.86 ? EARTH[2] : EARTH[1];
-      R(g, x, r.y, 1, 1, dark ? (edge ? DEEP[1] : DEEP[2]) : earth);
-    }
-}
-
-export function paintNear(gate: Pt | null = null): HTMLCanvasElement {
+/** The ferns along the town's bottom edge, in front of everything: two rows, the far one lighter. */
+export function paintNear(): HTMLCanvasElement {
   const { c, g } = makeCanvas(NEAR.w, NEAR.h);
   const floor = g.createLinearGradient(0, NEAR_DARK.from, 0, NEAR_DARK.to);
   floor.addColorStop(0, "rgba(20,31,28,0)");
   floor.addColorStop(1, "rgba(20,31,28,1)");
   g.fillStyle = floor;
   g.fillRect(0, NEAR_DARK.from, NEAR.w, NEAR.h - NEAR_DARK.from);
-  const way = wayOut(gate);
-  paintWay(g, way);
-  for (const f of nearFerns(way)) drawFern(g, f.x, f.y, f.size, f.cols, f.seed);
+  for (const f of nearFerns()) drawFern(g, f.x, f.y, f.size, f.cols, f.seed);
   return c;
 }

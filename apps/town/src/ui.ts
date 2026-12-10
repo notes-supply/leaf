@@ -568,7 +568,6 @@ const BUILD: Record<PanelId, PanelSpec["build"]> = {
   market,
   works: doorCard("works"),
   table: doorCard("table"),
-  country: doorCard("country"),
   fire: fireside,
   pond,
   camp: campCard,

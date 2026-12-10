@@ -38,7 +38,7 @@ export type Cue<T, V> =
   | { readonly kind: "tick"; readonly dt: number; readonly near: boolean }
   | { readonly kind: "walk"; readonly to: T }
   | { readonly kind: "door"; readonly game: GameId; readonly door: Pt; readonly visit: V }
-  | { readonly kind: "back"; readonly onto?: { readonly game: GameId; readonly door: Pt } };
+  | { readonly kind: "back" };
 
 export const placeOf = (s: Screen<{ readonly place: Place }, unknown>): Place => (s.at === "dusk" ? s.from : s.place);
 
@@ -73,17 +73,9 @@ export function next<T extends { readonly place: Place }, V>(s: Screen<T, V>, cu
       if (!mayAct(s)) return s;
       return { at: "closing", place: placeOf(s), game: cue.game, door: cue.door, visit: cue.visit, open: 1 };
     case "back":
-      return backOut(s, cue.onto);
+      if (s.at !== "closing" && s.at !== "inside") return s;
+      return { at: "opening", place: s.place, game: s.game, door: s.door, open: openOf(s), onward: null };
   }
-}
-
-function backOut<T extends { readonly place: Place }, V>(
-  s: Screen<T, V>,
-  onto: { readonly game: GameId; readonly door: Pt } | undefined,
-): Screen<T, V> {
-  if (s.at !== "closing" && s.at !== "inside") return s;
-  const [game, door] = onto === undefined ? [s.game, s.door] : [onto.game, onto.door];
-  return { at: "opening", place: s.place, game, door, open: openOf(s), onward: null };
 }
 
 function tick<T extends { readonly place: Place }, V>(s: Screen<T, V>, dt: number, near: boolean): Screen<T, V> {
