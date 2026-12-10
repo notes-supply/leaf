@@ -26,6 +26,7 @@ import {
 import { bits, emoted, floaters, rings } from "./fx.ts";
 import { type Actor, G, show } from "./game.ts";
 import { drawClipped, gpuCanvas } from "./gpu.ts";
+import { bubbleLookOf, drawItemFx, paintPlate, plateOf } from "./itemfx.ts";
 import { TOWN_KEYS } from "./keymap.ts";
 import { crate, type Light, type Prop, type Standing } from "./props.ts";
 
@@ -625,10 +626,14 @@ function drawPeople(ctx: Ctx, px: number, taken: readonly Box[], people: readonl
       placedScratch.push(plate);
       top = plate.y - 2 * px;
       tops.set(a, top);
-      ctx.globalAlpha = now * a.alpha * 0.62;
-      ctx.fillStyle = INK;
-      ctx.fillRect(plate.x, plate.y, plate.w, plate.h);
-      ctx.globalAlpha = now * a.alpha;
+      const worn = plateOf(a);
+      if (worn) paintPlate(ctx, worn, plate, px, now * a.alpha);
+      else {
+        ctx.globalAlpha = now * a.alpha * 0.62;
+        ctx.fillStyle = INK;
+        ctx.fillRect(plate.x, plate.y, plate.w, plate.h);
+        ctx.globalAlpha = now * a.alpha;
+      }
       if (acorn) {
         const ah = acorn.height * mark;
         ctx.drawImage(
@@ -659,7 +664,7 @@ function drawPeople(ctx: Ctx, px: number, taken: readonly Box[], people: readonl
     box.y = Math.max(pad, box.y);
     placedScratch.push(box);
     ctx.globalAlpha = clamp(a.sayFor / 0.25, 0, 1) * (a.sayDim ? 0.55 : 1);
-    bubble(ctx, lines, box.x, box.y, px, hx);
+    bubble(ctx, lines, box.x, box.y, px, hx, a.folk ? undefined : bubbleLookOf(a.id));
   }
   ctx.globalAlpha = 1;
 }
@@ -705,6 +710,7 @@ export function drawWords(ctx: Ctx, px: number, people: readonly Actor[]): void 
     ctx.drawImage(gpuCanvas(icon), hx - Math.floor(icon.width / 2) * z, y, icon.width * z, icon.height * z);
   }
   ctx.globalAlpha = 1;
+  drawItemFx(ctx, z, cx, cy, people);
 
   for (const f of floaters) {
     const lines = wrap(ctx, f.text, wide - 12 * px, px, true);

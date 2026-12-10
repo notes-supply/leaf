@@ -59,6 +59,9 @@ export interface LiveEars {
   said?(line: Line, c?: number): void;
   held?(c: number, why: Held, until?: number): void;
   // Runtime data changed (`talk`, `items`): read it again.
+  // Items (live version 5): one used in the room, and what a member wears now.
+  used?(m: Extract<ToClient, { t: "used" }>): void;
+  wore?(id: number, wears: readonly string[]): void;
   data?(name: string, rev: number): void;
   own?(frame: string | ArrayBuffer): void;
   status?(s: LiveStatus): void;
@@ -284,14 +287,18 @@ function roomSaid(l: Link, m: Exclude<ToClient, Nudge>, ears: LiveEars): void {
       return ears.said?.(m.line, m.c);
     case "held":
       return ears.held?.(m.c, m.why, m.until);
+    case "used":
+      return ears.used?.(m);
+    case "wore": {
+      const was = l.people.get(m.id);
+      if (was) l.people.set(m.id, { ...was, wears: m.wears });
+      return ears.wore?.(m.id, m.wears);
+    }
     case "data":
       return ears.data?.(m.name, m.rev);
     case "error":
     case "welcome":
     case "pong":
-    // Items (live version 5): no page shows them yet.
-    case "used":
-    case "wore":
       return;
   }
 }

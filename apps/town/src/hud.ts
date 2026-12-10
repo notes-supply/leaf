@@ -155,6 +155,7 @@ export function setDock(entries: readonly DockEntry[]): void {
 }
 
 export const dockAt = (id: string): Pt => centre(dockButtons.get(id) ?? $("dock"));
+export const docked = (id: string): boolean => dockButtons.has(id);
 
 function markDock(): void {
   for (const [id, b] of dockButtons) {
