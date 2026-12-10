@@ -1,0 +1,30 @@
+{
+  "id": "works-the-country",
+  "at": "2026-12-10T03:00Z",
+  "title": "The Works: one country for the whole guild",
+  "lines": [
+    "Every yard now stands on a home site in one country shared by the guild.",
+    "Zoom out from your yard to see the whole country, with its seven towns, roads, river and coast."
+  ],
+  "more": [
+    {
+      "head": "Your home",
+      "points": [
+        "The first time you open the Works, a home is suggested for your yard.",
+        "Press Move my yard here, or press Later and pick another site that fits.",
+        "Your yard keeps its plots, machines and items when it moves.",
+        "You can move your yard until you buy your first plot of its land."
+      ]
+    },
+    {
+      "head": "Getting about",
+      "points": [
+        "Drag to look around, and zoom in anywhere.",
+        "Press a site or a town to see whose it is.",
+        "Press Go on its card to drive your pony trap there along the roads. You will meet other members riding them.",
+        "Each town has its own square, busy with market stalls, benches and townsfolk.",
+        "Your neighbours' yards stand on their sites, with their lights and smoke."
+      ]
+    }
+  ]
+}
