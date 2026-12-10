@@ -79,8 +79,7 @@ their own names, so that one call site for every kind's step does not slow the t
 hooks and the kit).
 
 Adding a kind is its module and its line in `list.ts`, and its page module and its line in the
-page's `kinds/index.ts`: `apps/works/src/kinds/new-kind.test.ts` does exactly that to a copy of the
-repository and fails if anything else has to change. A kind past 15 is kept in a save, an Undo entry
+page's `kinds/index.ts`. A kind past 15 is kept in a save, an Undo entry
 and the check by a part of its own (`cells.ts`), so a yard of none has the bytes and the check it had.
 
 A kind may cover more than one tile (`KindDef.size`, `src/sizes.ts`): every tile it covers holds its
@@ -90,8 +89,7 @@ the kind (`KindDef.ports`, `src/kinds/ports.ts`): the tile-sides it takes things
 which may send a recipe's by-product (`RecipeInfo.also`). Every rule takes it as one piece: where it
 may stand (`src/footprint.ts`), the plumbing (which hands to it on any tile and wakes every tile round
 it), power (any of its tiles), Select, Move, Copy, blueprints, Undo, the save, the check and the
-planner. The depot is one of three by three. The throwaway kinds in `new-kind.test.ts` include one of
-two by two and one of three by three.
+planner. The depot is one of three by three.
 
 ## The yard
 

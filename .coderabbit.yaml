@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit is out of free reviews: on 24 of the last 30 merged pull requests it posted only
+# "review limit reached", which woke whoever watched the PR on every push. No automatic reviews;
+# `@coderabbitai review` on a pull request still asks for one.
+reviews:
+  auto_review:
+    enabled: false
+    auto_incremental_review: false
+  review_status: false
+  high_level_summary: false
+  review_info: false
+  in_progress_fortune: false

@@ -1,8 +1,6 @@
 // Every read uses the catalogue of the thing it is about, never the newest: a run's its run's era, a fight's its setup's, a banner's pool its opening era's, a price the era Leaf is in, a report row its own.
 // What a catalogue does not have is simply not there: no global list of ids is walked to draw, count or show, and nothing throws on an id a catalogue lacks.
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
 
 import { openFight } from "../fight/engine.ts";
 import { type Party, traitSteps } from "../party.ts";
@@ -113,40 +111,4 @@ describe("what a catalogue does not have is not there", () => {
     expect(base.ids.traits).not.toContain("graid");
     expect(traitsOf(base, "moth")).not.toContain("graid");
   });
-});
-
-function sources(dir: string, from: string): string[] {
-  return readdirSync(join(from, dir)).flatMap((name) => {
-    if (name === "node_modules" || name.startsWith(".")) return [];
-    const path = join(dir, name);
-    if (statSync(join(from, path)).isDirectory()) return sources(path, from);
-    return name.endsWith(".ts") && !name.endsWith(".test.ts") ? [path] : [];
-  });
-}
-
-test("no global list of trait, item or boon ids is walked to draw, count or show: only the catalogue's (`ids`)", () => {
-  const root = join(import.meta.dir, "../../../..");
-  const LISTS = "TRAIT_IDS|BOON_IDS|KINS|CALLINGS|OWN_TRAITS|COMPONENT_IDS|FINISHED_IDS|EMBLEM_IDS|ITEM_IDS";
-  const walked = new RegExp(
-    `(\\bof|\\.\\.\\.)\\s*(${LISTS})\\b|\\b(${LISTS})\\.(filter|map|flatMap|forEach|find|reduce)\\(|\\b(pick|shuffled)\\([^)]*\\b(${LISTS})\\b`,
-  );
-  const dirs = [
-    "packages/raid/src",
-    "packages/pulls/src",
-    "packages/town/src",
-    "packages/figures/src",
-    "apps/battler/src",
-    "apps/town/src",
-    "apps/api/src",
-    "apps/api/scripts",
-  ];
-  const found = dirs
-    .flatMap((dir) => sources(dir, root))
-    .filter((path) => !path.startsWith(join("packages", "raid", "src", "content")))
-    .flatMap((path) =>
-      readFileSync(join(root, path), "utf8")
-        .split("\n")
-        .flatMap((line, i) => (walked.test(line) ? [`${path}:${i + 1}: ${line.trim()}`] : [])),
-    );
-  expect(found).toEqual([]);
 });

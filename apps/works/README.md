@@ -146,9 +146,8 @@ test` over several files stops at once and says so; one file alone runs as it is
 - **On a phone, near in, the zoom's ladder is folded** to one button that names the rung stood at
   (`ui/rungs.ts`); a press opens it, a rung chosen or Escape folds it again (`foldLadder`, first of
   what Escape puts away), each change telling what covers the map (`coversMoved`), and the pinch zooms as ever.
-- **A kind of piece is one module here and one in the rules** (`kinds/new-kind.test.ts` adds a
-  throwaway one and fails if anything else must change). How a kind looks, lights and reads is asked
-  of its module (`pageOf`).
+- **A kind of piece is one module here and one in the rules.** How a kind looks, lights and reads
+  is asked of its module (`pageOf`).
 - **Nothing in `src/` reaches `review/` or `test/`** (`shipped.test.ts`): the page ships without them.
 
 The screen keeps only its own settings in the browser: `works.screen.v1` (the lessons taken, the

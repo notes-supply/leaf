@@ -56,7 +56,7 @@ export function button(cls: string, kids: readonly Kid[], on: (b: HTMLButtonElem
 
 /**
  * A button that is only a picture, named for whoever cannot see the picture, in the words of its tip.
- * Every such button on the page is made here (`named.test.ts`), so none is without a name.
+ * Every such button on the page is made here, so none is without a name.
  */
 export function iconButton(
   cls: string,

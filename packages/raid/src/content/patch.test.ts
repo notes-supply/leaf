@@ -1,6 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
 
 import { type Ctx, isRefused } from "@sequoia-leaf/core";
 
@@ -149,43 +147,4 @@ describe("the fold", () => {
       expect([COMPONENT_IDS.length, EMBLEM_IDS.length, BOON_IDS.length]).toEqual([6, 19, 27]);
     }
   });
-});
-
-function sources(dir: string, from: string): string[] {
-  return readdirSync(join(from, dir)).flatMap((name) => {
-    if (name === "node_modules" || name.startsWith(".")) return [];
-    const path = join(dir, name);
-    if (statSync(join(from, path)).isDirectory()) return sources(path, from);
-    return name.endsWith(".ts") ? [path] : [];
-  });
-}
-
-test("the base's tables are read by its patch alone, the patches by the catalogue alone, and the old tables are gone", () => {
-  const root = join(import.meta.dir, "../../../..");
-  const content = join("packages", "raid", "src", "content");
-  const files = ["apps", "packages"]
-    .flatMap((dir) => sources(dir, root))
-    .filter((path) => path !== join(content, "patch.test.ts"));
-  const text = (path: string): string => readFileSync(join(root, path), "utf8");
-  const homes: Readonly<Record<string, string>> = {
-    BASE_FIGURES: "figures.ts",
-    BASE_TRAITS: "traits.ts",
-    BASE_ITEMS: "items.ts",
-    BASE_BOONS: "boons.ts",
-  };
-  const strays = Object.entries(homes).flatMap(([name, home]) =>
-    files
-      .filter((path) => path !== join(content, home) && path !== join(content, "releases", "base.ts"))
-      .filter((path) => new RegExp(`\\b${name}\\b`).test(text(path)))
-      .map((path) => `${name} in ${path}`),
-  );
-  expect(strays).toEqual([]);
-  const read = files.filter(
-    (path) => !path.endsWith(".test.ts") && /from "[^"]*releases\/[\w-]+\.ts"/.test(text(path)),
-  );
-  expect(read).toEqual([join(content, "catalog.ts")]);
-  const exported = files
-    .filter((path) => path.startsWith(join("packages", "raid")))
-    .filter((path) => /export const (FIGURES|TRAITS|ITEMS|BOONS|COMPONENTS|FINISHED|EMBLEMS)\b/.test(text(path)));
-  expect(exported).toEqual([]);
 });

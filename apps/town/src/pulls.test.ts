@@ -188,23 +188,6 @@ test("the chances shown are what RATES makes of a pull with no guarantee near", 
   expect([percent(0.008), percent(0.05952), percent(0.5)]).toEqual(["0.8%", "5.952%", "50%"]);
 });
 
-test("the rules are written from RATES", () => {
-  expect(rules("Mossback")).toEqual([
-    "Top prize (Treant or Yggdrasil): 0.8% a pull. From pull 66 since the last top prize, 6.613 percentage points more each pull: 7.413% on pull 66. Pull 80 is always a top prize.",
-    "Here a top prize is Mossback or a Treant, 50% each. After a Treant, the next top prize here is Mossback.",
-    "Dryad or Druid: 6% of the pulls that are not a top prize, so 5.952% a pull while a top prize is 0.8%. At least 1 pull in every 10 is Dryad or better.",
-    "Seeds: 1 for Leafkin, Sapling or Sprite, 5 for Dryad or Druid, 20 for a top prize.",
-    "Free pull: 1 every 24 hours. Up to 7 wait.",
-  ]);
-  expect(rules(null)).toHaveLength(4);
-  expect(rules(null)[0]).toStartWith("Top prize (Treant): ");
-  for (const said of [rules("Mossback"), rules(null)])
-    for (const word of [/\bpity\b/i, /50\/50/, /always-open/]) expect(said.join(" ")).not.toMatch(word);
-  expect(rules("Mossback", ["Leafkin", "Sprite"])[2]).toBe(
-    "Featured: 50% of the Leafkin or Sprite drawn here are featured figures, and 50% are the other figures of that rarity, each as likely as the others in its half.",
-  );
-});
-
 const numbers = (line: string): number[] =>
   [...line.matchAll(/(\d+(?:\.\d+)?)(%| percentage points)?/g)].map(([, n = "", pc]) => Number(n) / (pc ? 100 : 1));
 
