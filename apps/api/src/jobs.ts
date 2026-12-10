@@ -20,6 +20,7 @@ import { Play } from "./play/service.ts";
 import { TEND_EVERY } from "./play/tending.ts";
 import { Sittings } from "./sittings/service.ts";
 import type { SyncMode, SyncResult } from "./sync/windowed.ts";
+import { Relays } from "./world/relay.ts";
 
 const DEEP_SYNC_MINUTE = 17;
 
@@ -174,6 +175,14 @@ const minding = Sittings.use((sittings) => sittings.mind).pipe(
 
 const restanding = step("restand", "Working out where states stand", restandAll);
 
+/** How often a few Works yards of before the world are laid again (`world/relay.ts`). */
+const RELAY_EVERY = "10 seconds";
+const relaying = Relays.use((r) => r.sweep).pipe(
+  Effect.catchCause((cause) =>
+    Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.logError("Laying old Works yards again failed", cause),
+  ),
+);
+
 const everyMinute = <R>(job: Effect.Effect<void, never, R>, after: Duration.Input = 0) =>
   Effect.sleep(after).pipe(Effect.andThen(job.pipe(Effect.repeat(Schedule.cron("* * * * *")))), Effect.forkScoped);
 
@@ -195,6 +204,11 @@ export const EveryMinute = Layer.merge(
         Effect.forkScoped,
       );
       yield* everyMinute(restanding, "1 minute");
+      if ((yield* AppConfig).worldOpen)
+        yield* Effect.sleep("1 minute").pipe(
+          Effect.andThen(relaying.pipe(Effect.repeat(Schedule.spaced(RELAY_EVERY)))),
+          Effect.forkScoped,
+        );
     }),
   ),
   Layer.unwrap(

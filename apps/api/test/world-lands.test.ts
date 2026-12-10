@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { CATCHING_UP, landPath, minecraftId, type PlayerId, playerId } from "@sequoia-leaf/core";
-import { grownYard } from "@sequoia-leaf/country";
 import { siteLandText } from "@sequoia-leaf/country/world";
 import * as F from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
@@ -25,6 +24,10 @@ const world = readWorld(
   readFileSync(fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/world.json")), "utf8"),
 );
 const [one = -1, two = -1] = world.sites.filter((s) => s.kind === "home").map((s) => s.id);
+
+/** Whether a land has no guild plot but its yard plot: a land of the world, not of the guild's grid. */
+const GUILD = new Set(F.LAND.plots.map((p) => p.id));
+const natural = (land: F.Land): boolean => land.plots.every((p) => p.id === F.YARD_PLOT || !GUILD.has(p.id));
 
 /** A field of an answer's body. */
 const field = (v: unknown, k: string): unknown => (typeof v === "object" && v !== null ? Reflect.get(v, k) : undefined);
@@ -188,11 +191,9 @@ describe("a home taken on the world", () => {
   it("names each placing apart, so a page read on a site the yard left and came back to is refused", async () => {
     const { batch, claim, stored } = await open();
     await claim(one);
-    const [first] = F.landsNamed((await stored())?.state ?? "");
     await claim(two);
     expect(await claim(one)).toEqual([200, { site: one }]);
-    const back = await stored();
-    expect([F.landsNamed(back?.state ?? "")[0] === first, back?.placed]).toEqual([true, 3]);
+    expect((await stored())?.placed).toBe(3);
     expect(field((await batch("1"))[1], "code")).toBe("moved");
     expect((await batch("3"))[0]).toBe(200);
   });
@@ -259,9 +260,10 @@ describe("a home taken on the world", () => {
     );
     const land = F.landFromRecord(body?.body ?? "", id ?? "");
     const y = land && F.decode(was?.state, land);
-    const natural = land?.plots.find((p) => !F.LAND.plots.some((g) => g.id === p.id));
-    if (!y || !natural) throw new Error("no yard on its land, or no natural plot");
-    y.plots.push(natural.plot);
+    // A plot of its land it buys: one with a price, not one its land was laid with.
+    const bought = land?.plots.find((p) => p.price > 0 && !F.LAND.plots.some((g) => g.id === p.id));
+    if (!y || !bought) throw new Error("no yard on its land, or no natural plot");
+    y.plots.push(bought.plot);
     await leaf.query(
       (sql) => sql`UPDATE play_state SET rev = rev + 1, state = ${F.FACTORY.encode(y)} WHERE player_id = ${alice}`,
     );
@@ -336,11 +338,11 @@ describe("a home taken or moved through the route, with yards kept live and a ca
     expect(await opens(bob)).toEqual({ status: 200, lands: [200], on: land });
   });
 
-  it("opens a built yard placed on a site at once, on that site's land", async () => {
-    const { claim, opens, stored } = await open({}, false, true);
-    expect((await opens()).on).toBeNull();
-    expect(await claim(one)).toEqual([200, { site: one }]);
-    expect(await opens()).toEqual({ status: 200, lands: [200], on: await landOf(stored, alice) });
+  it("opens a built yard of before the world housed and laid again at once, on its picked site's land", async () => {
+    const { opens, stored, homes } = await open({}, false, true);
+    const opened = await opens();
+    expect(opened).toEqual({ status: 200, lands: [200], on: await landOf(stored, alice) });
+    expect([opened.on !== null, (await homes()).length]).toEqual([true, 1]);
   });
 
   it("opens a placed yard moved to another site at once, on the new site's land", async () => {
@@ -453,7 +455,7 @@ describe("a member's first yard, with the world open", () => {
     expect(await stored(bob)).toBeUndefined();
     expect(await claim(one, bob)).toEqual([200, { site: one }]);
     const made = await yardOf(bob);
-    expect([made !== null && grownYard(made.land), made && F.reachedPlots(made)]).toEqual([true, ["yard"]]);
+    expect([made !== null && natural(made.land), made && F.reachedPlots(made)]).toEqual([true, ["yard"]]);
     expect(field((await send("GET", "/v1/game/play/works", bob))[1], "on")).toBe("1");
   });
 
@@ -466,14 +468,14 @@ describe("a member's first yard, with the world open", () => {
     expect([await stored(bob), lands.length]).toEqual([undefined, 1]);
   });
 
-  it("on the oval moves again to another site's new yard's land, its oval yard plot with it", async () => {
+  it("moves again to another site's new yard's land, nothing built but its depot", async () => {
     const { claim, stored, yardOf } = await open();
     await claim(one, bob);
     const first = await yardOf(bob);
     expect(await claim(two, bob)).toEqual([200, { site: two }]);
     const moved = await yardOf(bob);
     if (first === null || moved === null) throw new Error("Bob's yard does not read on its land");
-    expect([grownYard(moved.land), moved.land.id === first.land.id, F.reachedPlots(moved)]).toEqual([
+    expect([natural(moved.land), moved.land.id === first.land.id, F.reachedPlots(moved)]).toEqual([
       true,
       false,
       ["yard"],
@@ -481,7 +483,7 @@ describe("a member's first yard, with the world open", () => {
     expect([moved.seed, (await stored(bob))?.placed]).toEqual([first.seed, 2]);
   });
 
-  it("still as made on the guild land, takes the oval yard plot at its first take, its depot moved and the rest kept", async () => {
+  it("still as made on the guild land, takes a new yard's land at its first take, its depot on the land's and the rest kept", async () => {
     const { leaf, claim, yardOf } = await open();
     const made = F.create({ seed: 31 });
     made.at = T0;
@@ -490,19 +492,26 @@ describe("a member's first yard, with the world open", () => {
       (sql) =>
         sql`INSERT INTO play_state (player_id, game, rev, state, updated_at) VALUES (${bob}, 'works', 1, ${F.FACTORY.encode(made)}, ${T0})`,
     );
-    expect(F.asMade(made)).toBe(true);
     expect(await claim(one, bob)).toEqual([200, { site: one }]);
     const y = await yardOf(bob);
     if (y === null) throw new Error("Bob's yard does not read on its land");
     const [x, z] = y.land.depot;
-    expect([grownYard(y.land), y.kind[z * y.land.w + x], y.seed, y.done.length]).toEqual([true, F.DEPOT, 31, 0]);
+    expect([natural(y.land), y.kind[z * y.land.w + x], y.seed, y.done.length]).toEqual([true, F.DEPOT, 31, 0]);
   });
 
-  it("with pieces of its own, keeps the guild's 16 by 12 yard plot on its new land", async () => {
+  it("with pieces of its own, is laid round what it built: no guild plot but its yard plot, at least as much land owned", async () => {
     const { claim, yardOf } = await open();
+    const was = staged("mid");
+    const owned = was.plots.reduce((n, p) => n + (was.land.plots[p]?.tiles ?? 0), 0);
     expect(await claim(one)).toEqual([200, { site: one }]);
     const y = await yardOf(alice);
-    expect([y !== null && grownYard(y.land), y !== null && F.reachedPlots(y).length > 1]).toEqual([false, true]);
+    if (y === null) throw new Error("Alice's yard does not read on its land");
+    const ownsNow = y.plots.reduce((n, p) => n + (y.land.plots[p]?.tiles ?? 0), 0);
+    expect([natural(y.land), ownsNow >= owned, y.kind.filter((k) => k !== F.NONE).length]).toEqual([
+      true,
+      true,
+      was.kind.filter((k) => k !== F.NONE).length,
+    ]);
   });
 
   it("is made on the guild land at the first open as today while the world is shut", async () => {

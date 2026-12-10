@@ -17,6 +17,10 @@ export interface Claims {
   readonly placed: boolean;
   /** It holds a plot of that land's own as well: it does not move. */
   readonly settled: boolean;
+  /** Leaf picked this home for the yard as it laid it on the world (12-10): said once, on its card. */
+  readonly housed: boolean;
+  /** Pieces the yard's new land could not hold where they stood, given back as it was laid there: said once, on its card. */
+  readonly returned: readonly { readonly piece: string; readonly count: number }[];
 }
 /** A town's board as Leaf tells it (`GET /v1/game/world/towns`): its open order, its next, how many have filled, what you were paid. */
 export interface Board {
@@ -99,7 +103,8 @@ export type Does =
   | { readonly later: true }
   | { readonly hall: true }
   /** A loading dock's carts sent to the town (its place among the world's towns) while it picks one (`pick.ts`). */
-  | { readonly send: number };
+  | { readonly send: number }
+  | { readonly map: true };
 export interface Button {
   readonly label: string;
   readonly does: Does;
@@ -513,6 +518,21 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
       question: `Give up ${site.name}? Anyone may then make it their home.`,
       buttons: [{ label: "Give it up", does: { giveUp: site.id }, tone: "yes" }, no],
     };
+  // A home Leaf picked for the yard says so, with the map a press away to choose another; and the pieces its new land
+  // could not hold, given back.
+  const picked = c.claims.housed && !c.claims.settled;
+  if (mine && (picked || c.claims.returned.length > 0))
+    return {
+      ...card,
+      lines: [
+        who,
+        ...(picked ? [PICKED] : []),
+        ...(c.claims.returned.length > 0 ? [givenBack(c.claims.returned)] : []),
+        rideLine(c, site.node),
+      ],
+      question: null,
+      buttons: picked ? [{ label: "Map", does: { map: true }, tone: "go" }] : goButton(c, site.node, "Go"),
+    };
   const offer: Button[] =
     site.kind === "outpost" || (claim !== undefined && !mine) || stays || (mine && c.claims.placed)
       ? []
@@ -583,6 +603,14 @@ export const MOVE_HERE =
 export const KEEPS = "Your yard keeps its plots, machines and items.";
 /** The status line while a built yard stands on no site. */
 export const NO_HOME_YET = "Your yard has no home yet. Press a site that fits to move it there.";
+
+/** Said on the card of a home Leaf picked for a yard as it laid it on the world. */
+export const PICKED =
+  "Leaf picked this home for your yard. You can move it to any free site that fits until you buy your first plot here.";
+
+/** What the card of a yard's home says of the pieces its new land could not hold: which came back, and how. */
+export const givenBack = (pieces: readonly { readonly piece: string; readonly count: number }[]): string =>
+  `Your yard's new land could not hold ${pieces.map((p) => `${whole(p.count)} ${p.piece}`).join(", ")} where they stood, so they came back to you: pieces you had to hand are in your hand again, and the rest were paid back in Coins.`;
 
 /** Said on a free home's card to a member with no yard yet: what taking it does. */
 export const FIRST_HOME = "Your yard will stand here. You can move it until you buy your first plot.";

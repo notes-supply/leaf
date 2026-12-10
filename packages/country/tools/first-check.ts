@@ -1,4 +1,4 @@
-// bun packages/country/tools/first-check.ts [--yards <folder>] [--part k/n]
+// bun packages/country/tools/first-check.ts [--part k/n]
 // A new yard's first land (`first.ts`) on every home site of today's world (its sites.png outlines where it has them,
 // else each site's box, as the output says), against the guild homestead. For each goal of tiers 0 to 3 (lessons,
 // projects, commissions, and the research a goal needs), the guild's cheapest way to meet it, by the steps open when it
@@ -6,19 +6,16 @@
 // them is a project a player may skip), what the goal is made from, a redwood to clear smog from tier 1, and from tier
 // 2, where waterwheels come, as many banks on the yard's side as the guild's plots opening by step 2 have. A site fails
 // a goal unless one way of its own opens no more plots, costs no more Coins, and reaches as many tiles of each thing as
-// near the depot by belt, as much room, and as many banks: on a new yard's land (a built yard keeps the whole guild
-// homestead, so its goals are the guild's). Goals the guild cannot meet are listed. Also: the yard plot holds the guild
-// yard's things and the first ring its redwoods; every ring from the second, on every path a yard comes to its land by
-// (a new yard's, a built yard holding its yard plot alone, and each real yard's reached plots: `--yards`, read, never
-// copied, counts only), its natural plots cost the guild ring's price curve for as many tiles, each rounded up; sites
-// refused counted, 5% or more fails.
+// near the depot by belt, as much room, and as many banks: on a new yard's land (a built yard's land is laid round what
+// it built, `edge-proof.ts`). Goals the guild cannot meet are listed. Also: the yard plot holds the guild yard's things
+// and the first ring its redwoods; every ring from the second, its natural plots cost the guild ring's price curve for
+// as many tiles, each rounded up; sites refused counted, 5% or more fails.
 // Exits 1 on any failure.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import * as F from "@sequoia-leaf/factory";
-import { forgetting, landsBeside, yardsIn, yardText } from "@sequoia-leaf/factory/review/exact.ts";
 import { readWorld } from "@sequoia-leaf/world";
 import { readGrey } from "@sequoia-leaf/world/png";
 
@@ -29,17 +26,6 @@ import { fits, landOr, ruleNeeds } from "../src/site.ts";
 import { worldSiteGround } from "../src/world.ts";
 
 const flag = (name: string): string | undefined => process.argv[process.argv.indexOf(name) + 1];
-/** The plots each real yard of a folder has reached (`--yards`, read, never copied: only counts said), each set once. */
-const REACHED: readonly (readonly string[])[] = [
-  ...new Set(
-    process.argv.includes("--yards")
-      ? yardsIn(flag("--yards") ?? "").flatMap(({ file }) => {
-          const y = F.decode(forgetting(yardText(file)), landsBeside(file));
-          return y === null ? [] : [F.reachedPlots(y).toSorted().join(",")];
-        })
-      : [],
-  ),
-].map((k) => k.split(","));
 const [part = 0, parts = 1] = (process.argv.includes("--part") ? (flag("--part") ?? "0/1") : "0/1")
   .split("/")
   .map(Number);
@@ -301,14 +287,7 @@ const GUILD_BANKS = reachedFrom(guild, [
 const heldOn = (land: F.Land, reached: readonly string[]): number[] =>
   land.plots.flatMap((p, k) => (reached.includes(p.id) ? [k] : []));
 /** The paths a yard comes to its land by: a new yard's (none held, the grown oval), and the stamped land of each set of plots held: the yard plot alone, and each real yard's. */
-const PATHS: readonly { readonly name: string; readonly reached: readonly string[]; readonly grown: boolean }[] = [
-  { name: "new", reached: [], grown: true },
-  ...[[F.YARD_PLOT], ...REACHED.filter((r) => r.join(",") !== F.YARD_PLOT)].map((reached, k) => ({
-    name: k === 0 ? "yard plot" : `real ${k}`,
-    reached,
-    grown: false,
-  })),
-];
+const PATHS: readonly { readonly name: string; readonly grown: boolean }[] = [{ name: "new", grown: true }];
 /**
  * The goals in order, as a player meets them, each opening what it needs past what the goals before it opened, which is
  * held for the next: on a land, from the plots `held`, the way `pick` takes. Gives each goal's way (null where none is),
@@ -411,7 +390,7 @@ for (const { s, place } of homes) {
   sites++;
   const g0 = worldSiteGround(ground, s, place);
   PATHS.forEach((path, k) => {
-    const rule = homeRule(path.reached, path.grown);
+    const rule = homeRule(null);
     if (!fits(s, ruleNeeds(rule))) {
       // A new yard not offered a site that cannot hold the homestead: a refusal, counted in the guard.
       if (path.grown) refusals.set("no room for the homestead", (refusals.get("no room for the homestead") ?? 0) + 1);

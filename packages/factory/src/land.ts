@@ -85,6 +85,12 @@ export interface PlotParts {
   readonly ring: number;
   readonly step: number;
   readonly clearing?: Wants;
+  /**
+   * The tiles every rule that reads a plot's size counts it as (its price's rise, its smog), where it lies on more:
+   * a plot a yard owned before the world keeps its size there when its land is laid again round what it built
+   * (`packages/country`). Absent, its tiles.
+   */
+  readonly area?: number;
 }
 
 /**
@@ -102,6 +108,11 @@ export interface LandParts {
   readonly plot: Uint8Array;
   readonly plots: readonly PlotParts[];
   readonly depot: readonly [number, number];
+  /**
+   * Where a yard keeps its tiles from (`Land.origin`), where it is not the yard plot's corner: a land laid round what a
+   * yard built sets it so nothing of it moves (`packages/country`).
+   */
+  readonly origin?: readonly [number, number];
 }
 
 /** The most tiles a land may be across or down: no land is made larger, and no kept yard says one is. */
@@ -136,7 +147,7 @@ export function landOf(parts: LandParts): Land {
     plots,
     touch: touchOf(w, h, plot, plots.length),
     depot: parts.depot,
-    origin: [yard?.x ?? 0, yard?.y ?? 0],
+    origin: parts.origin ?? [yard?.x ?? 0, yard?.y ?? 0],
     edge,
     step: [1, w, -1, -w],
   };
@@ -182,7 +193,7 @@ function plottedOf(parts: LandParts): Plotted[] {
       ring: p.ring,
       step: p.step,
       clearing: p.clearing ? countsOf(p.clearing) : null,
-      tiles: b.tiles,
+      tiles: p.area ?? b.tiles,
       x: b.x0,
       y: b.y0,
       w: b.x1 - b.x0 + 1,

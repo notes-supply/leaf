@@ -13,10 +13,11 @@
  * redwoods, the player's pieces where they will stand, the depot, and each plot's edge; and said in
  * words: which things lie where, from the yard's depot ("Ore: 5 plots, to the south-west").
  */
-import { siteLandOr, yardRule } from "@sequoia-leaf/country";
+import { holdsOn, siteLandOr, yardRule } from "@sequoia-leaf/country";
 import {
   ALL_ITEMS,
   create,
+  type Holds,
   type Item,
   ITEM_INFO,
   LAND,
@@ -134,6 +135,8 @@ export interface SiteLand {
   readonly text: string;
   readonly land: Land;
   readonly ms: number;
+  /** What the yard it was made for owns on it (`holdsOn`); null for a new yard's. */
+  readonly holds: Holds | null;
 }
 
 /**
@@ -147,17 +150,19 @@ export function landFor(
   now: () => number = () => performance.now(),
 ): SiteLand | Refused {
   const began = now();
-  const parts = siteLandOr(region, p, yardRule(yard));
+  const rule = yardRule(yard);
+  const parts = siteLandOr(region, p, rule);
   if ("refused" in parts) return parts;
   const text = landText(parts);
   const land = landFromRecord(text, "");
-  return land === null ? { refused: UNREAD } : { site: p.n, text, land, ms: now() - began };
+  const holds = yard === null ? null : holdsOn(rule.home?.built ?? null, parts);
+  return land === null ? { refused: UNREAD } : { site: p.n, text, land, ms: now() - began, holds };
 }
 
 /** A world site's land record (`siteLandText`, made in the page's site-land worker) read as Leaf reads it; or why it does not read. */
 export function readSiteLand(site: number, text: string, ms: number): SiteLand | Refused {
   const land = landFromRecord(text, "");
-  return land === null ? { refused: UNREAD } : { site, text, land, ms };
+  return land === null ? { refused: UNREAD } : { site, text, land, ms, holds: null };
 }
 
 /** Why a site's land is not shown, in a player's words. */
@@ -192,6 +197,7 @@ export function placedOn(made: SiteLand, yard: Yard | null): Preview | Refused {
       : placeOn(
           yard,
           land,
+          made.holds,
           yard.routes.map((r) => r.length),
         );
   if ("refused" in placed) return { refused: `${placed.refused}.` };

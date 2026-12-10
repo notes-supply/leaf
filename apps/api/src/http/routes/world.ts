@@ -17,6 +17,7 @@ import { WorldClaims } from "../../world/claims.ts";
 import { WorldGrowth } from "../../world/growth.ts";
 import { TownOrders } from "../../world/orders.ts";
 import { WorldRegions } from "../../world/regions.ts";
+import { Relays } from "../../world/relay.ts";
 import { Rides } from "../../world/rides.ts";
 import { homes } from "../../world/take.ts";
 import { playingOf } from "./shared.ts";
@@ -70,12 +71,16 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
     // Each claim result shown at 0 from the start, so the first of one (a `not_placed`) is counted by `increase` too.
     for (const result of ["held", "moved", "again", ...REFUSALS, "state_unreadable"])
       yield* Metric.update(worldClaims({ result }), 0);
+    const relays = yield* Relays;
     return (
       handlers
         .handle("world", () =>
           Effect.gen(function* () {
             yield* open;
-            const { playerId } = yield* CurrentIdentity;
+            const identity = yield* CurrentIdentity;
+            const { playerId } = identity;
+            // A yard of before the world is laid again before its standing is said.
+            yield* relays.due(playingOf(identity));
             const all = yield* claims.all;
             const named = yield* names.of(all.map((c) => c.playerId));
             return {
@@ -87,6 +92,7 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
               })),
               mine: all.find((c) => c.playerId === playerId)?.site ?? null,
               ...(yield* standing(playerId)),
+              ...(yield* relays.housed(playerId)),
             };
           }),
         )

@@ -1,0 +1,171 @@
+// bun apps/api/test/relay-dry-run.ts <database path> [--explain]
+// What laying every Works yard of before the world again round what it built (`relaid`, `world/land.ts`) would do, on a
+// database opened read-only, in memory only: nothing is written, nothing kept, and only numbers are said (no player, no
+// name, no id). Each yard is laid where Leaf would lay it: on its home site (`world_homes`); else on the home Leaf would
+// pick for it (`houseFor`, each picked one taken for the next), counted by town; else, where no free home takes it, off
+// the world. It says
+// how many yards there are, how many are of before the world, how many the sweep would house and where; the yards
+// refused, by reason; the gate (`relay-check.ts`: yards with any progress lost, by what, must be 0); the layout (yards
+// kept whole, pieces given back, output after ten minutes otherwise); what gets worse that the lead weighs (the goal in
+// hand, the cheapest land next, room to grow); each box a yard needs (w x h), sorted; and how long it took. Exits 1 if
+// the gate fails.
+import { Database } from "bun:sqlite";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+import { yardNeeds } from "@sequoia-leaf/country";
+import * as F from "@sequoia-leaf/factory";
+import { readWorld } from "@sequoia-leaf/world";
+
+import { type Home, houseFor, landsOf, preWorld, relaid, worldGround } from "../src/world/land.ts";
+import { relayOf, spread } from "./relay-check.ts";
+
+const path = process.argv[2];
+// `--explain`: each yard that fails a line, what failed, in counts and kinds only.
+const explain = process.argv.includes("--explain");
+if (path === undefined) throw new Error("Usage: bun apps/api/test/relay-dry-run.ts <database path>");
+const db = new Database(path, { readonly: true });
+const world = readWorld(
+  readFileSync(fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/world.json")), "utf8"),
+);
+const ground = worldGround(world.size);
+const places = new Map(world.sites.map((site, place) => [site.id, { site, place }]));
+/** A home site as its land is made: the world's first region, which holds every home taken while it does not grow. */
+const homeAt = (site: (typeof world.sites)[number]): Home => ({ ground, site, place: world.sites.indexOf(site) });
+const homeOf = new Map(
+  db
+    .query<{ player: string; site: number }, []>("SELECT player_id AS player, site FROM world_homes")
+    .all()
+    .map((r) => [r.player, r.site]),
+);
+const rows = db
+  .query<{ player: string; state: string }, []>(
+    "SELECT player_id AS player, state FROM play_state WHERE game = 'works'",
+  )
+  .all();
+const bodyOf = db.query<{ body: string }, [string]>("SELECT body FROM works_lands WHERE id = ?");
+const bodies = (text: string): Map<string, string> =>
+  new Map(
+    F.landsNamed(text).flatMap((id) => (bodyOf.get(id)?.body === undefined ? [] : [[id, bodyOf.get(id)?.body ?? ""]])),
+  );
+
+const refused = new Map<string, number>();
+const tally = { yards: rows.length, old: 0, unreadable: 0, laid: 0, offWorld: 0, housed: 0 };
+const gate = { lost: 0 };
+const lostBy = new Map<string, number>();
+const layout = { whole: 0, returned: [] as number[], output: 0, machines: [] as number[] };
+const seen = { goalHarder: 0, dearer: 0, lessRoom: 0 };
+const [goalUp, cheapUp, ownedChange] = [[] as number[], [] as number[], [] as number[]];
+const boxes: string[] = [];
+const taken = new Set(homeOf.values());
+const housedIn = new Map<string, number>();
+const began = performance.now();
+const said = { yards: 0 };
+for (const { player, state } of rows) {
+  const have = bodies(state);
+  const before = F.decode(state, landsOf(state, have));
+  if (before === null) {
+    tally.unreadable++;
+    continue;
+  }
+  if (!preWorld(before)) continue;
+  tally.old++;
+  const need = yardNeeds(before);
+  boxes.push(`${need.w}x${need.h}`);
+  const held = homeOf.get(player);
+  const tried: string[] = [];
+  const pick =
+    held === undefined ? houseFor(world, homeAt, state, have, (s) => taken.has(s.id), tried)?.site : undefined;
+  if (pick !== undefined) {
+    taken.add(pick.id);
+    tally.housed++;
+    const town = world.towns.find((t) => t.id === pick.town)?.name ?? "a town";
+    housedIn.set(town, (housedIn.get(town) ?? 0) + 1);
+  }
+  const site = held ?? pick?.id;
+  const at = site === undefined ? undefined : places.get(site);
+  const home = at === undefined ? null : homeAt(at.site);
+  // What the yard needs, where it was tried, and what refused it: said for a yard laid off the world or refused.
+  const why = (also: string): void => {
+    if (!explain) return;
+    said.yards++;
+    console.log(`yard ${said.yards}:`);
+    console.log(`  needs a ${need.w}x${need.h} yard box; ${also}`);
+    for (const t of tried) console.log(`  tried ${t}`);
+  };
+  if (home === null) {
+    tally.offWorld++;
+    why(`no free home took it (${tried.length} tried), laid off the world`);
+  }
+  const laid = relaid(home, state, have);
+  if ("refused" in laid) {
+    refused.set(laid.refused, (refused.get(laid.refused) ?? 0) + 1);
+    why(
+      `${home === null ? "off the world" : `on ${held === undefined ? "the home picked" : "its own home"}, a ${home.site.yard.w}x${home.site.yard.h} yard box`}: ${laid.refused}, ${laid.why}`,
+    );
+    continue;
+  }
+  const land = F.landFromRecord(laid.record.body, laid.record.id);
+  const after = land === null ? null : F.decode(laid.text, new Map([[laid.record.id, land]]));
+  if (after === null) {
+    refused.set("does not read again", (refused.get("does not read again") ?? 0) + 1);
+    continue;
+  }
+  tally.laid++;
+  const r = relayOf(before, after);
+  if (explain && r.explain.length > 0) {
+    said.yards++;
+    console.log(`yard ${said.yards}:`);
+    for (const line of r.explain) console.log(`  ${line}`);
+  }
+  if (r.lost.length > 0) gate.lost++;
+  for (const f of r.lost) lostBy.set(f, (lostBy.get(f) ?? 0) + 1);
+  if (r.returned === 0) layout.whole++;
+  else layout.returned.push(r.returned);
+  if (r.output.machines > 0 || r.output.depot) {
+    layout.output++;
+    layout.machines.push(r.output.machines);
+  }
+  ownedChange.push(r.owned[1] - r.owned[0]);
+  if (r.goal[1] > r.goal[0]) {
+    seen.goalHarder++;
+    goalUp.push(r.goal[1] - r.goal[0]);
+  }
+  if (r.cheapest[0] >= 0 && (r.cheapest[1] < 0 || r.cheapest[1] > r.cheapest[0])) {
+    seen.dearer++;
+    cheapUp.push(r.cheapest[1] < 0 ? Infinity : r.cheapest[1] - r.cheapest[0]);
+  }
+  if (r.room[1] < r.room[0]) seen.lessRoom++;
+}
+const seconds = (performance.now() - began) / 1000;
+const area = (s: string): number => s.split("x").reduce((a, n) => a * Number(n), 1);
+console.log(
+  `yards: ${tally.yards}; of before the world: ${tally.old}; unreadable: ${tally.unreadable}; laid again: ${tally.laid}`,
+);
+console.log(
+  `housed by the sweep: ${tally.housed}${
+    housedIn.size === 0
+      ? ""
+      : ` (${[...housedIn]
+          .toSorted((a, b) => b[1] - a[1])
+          .map(([t, n]) => `${t} ${n}`)
+          .join(", ")})`
+  }; no free home fits, laid on grass off the world: ${tally.offWorld}`,
+);
+console.log(`refused: ${refused.size === 0 ? "none" : [...refused].map(([why, n]) => `${why} ${n}`).join(", ")}`);
+console.log(
+  `gate, progress lost: ${gate.lost} yards${lostBy.size === 0 ? "" : ` (${[...lostBy].map(([f, n]) => `${f} ${n}`).join(", ")})`} (must be 0)`,
+);
+console.log(
+  `whole layout kept: ${layout.whole} yards; pieces given back: ${layout.returned.length} yards, ${spread(layout.returned)}`,
+);
+console.log(`output after ten minutes otherwise: ${layout.output} yards (machines apart: ${spread(layout.machines)})`);
+console.log(`goal in hand harder: ${seen.goalHarder} yards, by Coins ${spread(goalUp)}`);
+console.log(`cheapest land next dearer: ${seen.dearer} yards, by Coins ${spread(cheapUp)} (must be 0)`);
+console.log(`less free owned land next to what it built: ${seen.lessRoom} yards (must be 0)`);
+console.log(`owned tiles, after less before: ${spread(ownedChange)}`);
+console.log(`boxes needed (w x h), smallest first: ${boxes.toSorted((a, b) => area(a) - area(b)).join(", ")}`);
+console.log(
+  `took ${seconds.toFixed(1)} s (${(seconds / Math.max(1, tally.old)).toFixed(2)} s a yard of before the world)`,
+);
+process.exit(gate.lost > 0 ? 1 : 0);

@@ -11,7 +11,7 @@ import { NONE } from "@sequoia-leaf/factory";
 
 import type { SiteGround } from "./ground.ts";
 import { besideOf } from "./grow.ts";
-import type { Laying } from "./stamp.ts";
+import type { Laying } from "./room.ts";
 
 /** The fewest tiles the stream runs on, and how many more it may. */
 const RUN = [10, 16] as const;

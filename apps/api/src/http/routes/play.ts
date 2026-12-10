@@ -8,10 +8,11 @@ import { CurrentIdentity, LeafApi } from "../../api/api.ts";
 import { Invalid, Missing, Moved, NoYard, SlowDown } from "../../api/errors.ts";
 import { PlayerNames } from "../../game/names.ts";
 import type { Behind } from "../../play/catching.ts";
-import type { Played } from "../../play/games.ts";
+import { GAMES, type Played } from "../../play/games.ts";
 import { type Opening, Play, type Playing, type Shown } from "../../play/service.ts";
 import { PlayStore } from "../../play/store.ts";
 import { Tallies } from "../../tally/store.ts";
+import { Relays } from "../../world/relay.ts";
 import { iso, notYou, playedGame, playingOf, unreadable } from "./shared.ts";
 
 /** Leaf's answer to a batch: the state as it now shows (`Shown`), what each command came to, and Leaf's rules. */
@@ -89,6 +90,7 @@ export const GamePlayHandlers = HttpApiBuilder.group(LeafApi, "gamePlay", (handl
     const play = yield* Play;
     const store = yield* PlayStore;
     const tallies = yield* Tallies;
+    const relays = yield* Relays;
 
     return (
       handlers
@@ -98,6 +100,8 @@ export const GamePlayHandlers = HttpApiBuilder.group(LeafApi, "gamePlay", (handl
             const identity = yield* CurrentIdentity;
             // A page whose copy turned out not to be Leaf's says at which tick as it asks for the state.
             const differs = /^\d{1,13}$/.test(query.differs ?? "") ? Number(query.differs) : undefined;
+            // A Works yard of before the world opened before the sweep reached it is laid again first.
+            if (played.id === GAMES.works.id) yield* relays.due(playingOf(identity));
             const shown = yield* readOrOpen(play, playingOf(identity), played, differs);
             if (shown.status === "unreadable") {
               return yield* unreadable;

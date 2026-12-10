@@ -195,7 +195,7 @@ describe("a route", () => {
     F.buyCart(y, r.id, 1e9, F.cartPrice(2) ?? 0);
     // A move is refused without the routes' new lengths, which Leaf works out from the plan.
     expect(F.placeOn(y, CASE_LAND.land)).toEqual({ refused: "Your cart routes' new lengths are not known" });
-    const placed = F.placeOn(y, CASE_LAND.land, [999]);
+    const placed = F.placeOn(y, CASE_LAND.land, null, [999]);
     if ("refused" in placed) throw new Error(placed.refused);
     const moved = placed.yard;
     const [after] = moved.routes;
@@ -313,7 +313,7 @@ describe("a route", () => {
     }
     const [card, other] = y.routes;
     if (!card || !other) throw new Error("two routes");
-    const placed = F.placeOn(y, there, [999, 999]);
+    const placed = F.placeOn(y, there, null, [999, 999]);
     if ("refused" in placed) throw new Error(placed.refused);
     const [card2, other2] = placed.yard.routes;
     // The other route's loading dock now stands on the tile the card's stood on: a dock names neither.

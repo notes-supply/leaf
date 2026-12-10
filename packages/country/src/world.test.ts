@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import {
-  asMade,
   BELT,
   counts,
   create,
@@ -24,11 +23,11 @@ import { must } from "@sequoia-leaf/factory/test/yards.ts";
 import { GROUNDS, HEIGHT_STEP, readWorld } from "@sequoia-leaf/world";
 import { readGrey } from "@sequoia-leaf/world/png";
 
-import { FIRST_BEDS, FIRST_REDWOODS, GROWN_YARD, grownYard, ROLE_IDS, STREAM_STEP, YARD_BEDS } from "./first.ts";
+import { builtOf } from "./built.ts";
+import { FIRST_BEDS, FIRST_REDWOODS, GROWN_YARD, ROLE_IDS, STREAM_STEP, YARD_BEDS } from "./first.ts";
 import { curveCost, lineOf } from "./rings.ts";
 import { type DepositName, homeRule } from "./rule.ts";
-import { landOr, landParts, yardRule } from "./site.ts";
-import { stampOn } from "./stamp.ts";
+import { holdsOn, landOr, landParts, yardRule } from "./site.ts";
 import { type WorldGround, worldSiteGround } from "./world.ts";
 
 const data = (f: string) => fileURLToPath(import.meta.resolve(`@sequoia-leaf/world/data/${f}`));
@@ -39,7 +38,14 @@ const real: WorldGround = {
   height: readGrey(readFileSync(data("height.png"))).bytes,
   sites: null,
 };
-const idsTo = (ring: number) => LAND.plots.filter((p) => p.ring <= ring && p.id !== YARD_PLOT).map((p) => p.id);
+/** A guild yard with a belt built `dx` tiles east of its depot, and owning every guild plot out to `ring`. */
+function builtYard(ring = 0, dx = 3): Yard {
+  const y = create({ land: LAND, seed: 0 });
+  for (const p of LAND.plots) if (p.ring <= ring && !y.plots.includes(p.plot)) y.plots.push(p.plot);
+  place(y, (LAND.depot[1] + 3) * LAND.w + LAND.depot[0] + dx, BELT, 0);
+  return y;
+}
+const GUILD = new Set(LAND.plots.map((p) => p.id));
 
 /** A world of grass drawn by hand, 512 tiles a side, rising to the east, with what `paint` lays on it. */
 function drawn(paint: (x: number, y: number) => (typeof GROUNDS)[number] = () => "grass"): WorldGround {
@@ -69,8 +75,7 @@ const kept = (z: Yard) => Object.entries(JSON.parse(encode(z))).filter(([k]) => 
 const smogOnYard = (z: Yard) => z.smog.level[z.land.plots.find((p) => p.id === YARD_PLOT)?.plot ?? -1];
 
 describe("a site's land made from the world's files", () => {
-  it("on a home site of today's world: a built yard keeps the whole homestead and the guild plots it holds, and the rest is natural, from the second ring", () => {
-    // The largest home site: sizes vary, and only some hold a third ring's plot.
+  it("on a home site of today's world: a built yard's land is laid round what it built, its own natural plots at least as large as it owned, no guild plot but its yard plot", () => {
     const at = world.sites.reduce(
       (best, s, i) =>
         s.kind === "home" && s.w * s.h > (world.sites[best]?.w ?? 0) * (world.sites[best]?.h ?? 0) ? i : best,
@@ -79,47 +84,45 @@ describe("a site's land made from the world's files", () => {
     const home = world.sites[at];
     if (home === undefined) throw new Error("no home site");
     const g = worldSiteGround(real, home, at);
-    const held = [...idsTo(1).slice(0, 2), ...idsTo(3).slice(-1)];
-    const parts = landParts(g, homeRule(held));
+    const built = builtOf(builtYard(1));
+    const parts = landParts(g, homeRule(built));
     onItsOutline(parts, g.inside);
-    const guild = new Set(LAND.plots.map((p) => p.id));
-    expect(
-      parts.plots
-        .filter((p) => guild.has(p.id))
-        .map((p) => p.id)
-        .toSorted(),
-    ).toEqual([...new Set([YARD_PLOT, ...idsTo(1), ...held])].toSorted());
+    expect(parts.plots.filter((p) => GUILD.has(p.id)).map((p) => p.id)).toEqual([YARD_PLOT]);
+    const own = Array.from(parts.plot).filter((p) => p !== NONE && p < parts.owns).length;
+    expect(own).toBeGreaterThanOrEqual(built.owned);
     expect(parts.plots.length).toBeLessThanOrEqual(homeRule().plots.most);
-    // The homestead is the guild's: natural plots start at the second ring.
-    expect(Math.min(...parts.plots.filter((p) => !guild.has(p.id)).map((p) => p.ring))).toBe(2);
+    // What it kept lies on its own plots, the ground the same, by the offset from its origin.
+    const [dx, dy] = [(parts.origin?.[0] ?? 0) - built.origin[0], (parts.origin?.[1] ?? 0) - built.origin[1]];
+    for (let i = 0; i < built.kept.length; i++) {
+      if (built.kept[i] !== 1) continue;
+      const j = (Math.floor(i / built.w) + dy) * g.w + (i % built.w) + dx;
+      expect([parts.plot[j] !== NONE && (parts.plot[j] ?? NONE) < parts.owns, parts.deposit[j]]).toEqual([
+        true,
+        built.deposit[i],
+      ]);
+    }
   });
 
-  it("on outlines drawn by hand: an L, a site cut by a stream, and a narrow one that holds the yard plot but no homestead", () => {
+  it("on outlines drawn by hand: an L, a site cut by a stream, and a narrow one that holds no yard", () => {
     const flat = drawn();
     const L = site(100, 100, 200, 160);
     const inL = Uint8Array.from({ length: L.w * L.h }, (_, i) => (i % L.w >= 100 && Math.floor(i / L.w) < 80 ? 0 : 1));
     const gL = worldSiteGround(flat, L, 0, inL);
-    onItsOutline(landParts(gL, homeRule([])), gL.inside);
+    onItsOutline(landParts(gL, homeRule()), gL.inside);
 
     const streamed = drawn((x) => (x >= 190 && x < 193 ? "water" : "grass"));
     const S = site(100, 100, 200, 160);
     const gS = worldSiteGround(streamed, S, 0);
-    const sParts = landParts(gS, homeRule(idsTo(2)));
+    const sParts = landParts(gS, homeRule(builtOf(builtYard(1))));
     onItsOutline(sParts, gS.inside);
     const sides = new Set(
       Array.from(sParts.plot).flatMap((p, i) => (p === NONE ? [] : [(i % S.w) + S.x < 190 ? "west" : "east"])),
     );
     expect([...sides].toSorted()).toEqual(["east", "west"]);
 
-    const N = site(100, 100, 30, 200);
-    const gN = worldSiteGround(flat, N, 0);
-    expect(stampOn(gN, [])).not.toBeNull();
-    expect(stampOn(gN, idsTo(3))).toBeNull();
-    // Every yard asks the homestead's room, which it has not: a built yard keeps the whole guild homestead, a new one
-    // grows its first land there. Each is refused in words.
-    expect(landOr(gN, homeRule([YARD_PLOT]))).toEqual({ refused: "This site has no room for your yard." });
-    expect(landOr(gN, homeRule([]))).toEqual({ refused: "This site has no room for a new yard's first land." });
-    expect(stampOn(worldSiteGround(flat, site(100, 100, 20, 200), 0), [])).toBeNull();
+    const gN = worldSiteGround(flat, site(100, 100, 14, 200), 0);
+    expect(landOr(gN, homeRule(builtOf(builtYard(1))))).toEqual({ refused: "This site has no room for your yard." });
+    expect(landOr(gN, homeRule())).toEqual({ refused: "This site has no room for a new yard's first land." });
   });
 
   it("a new yard's first land, on open grass: a natural yard plot holding the guild yard's things as far out, and a first ring holding the guild's clay, sand, resin, redwoods and a stream by its step", () => {
@@ -178,37 +181,37 @@ describe("a site's land made from the world's files", () => {
     expect(Math.min(...streamSteps)).toBeLessThanOrEqual(STREAM_STEP);
   });
 
-  it("a new yard moves to another site's land, its grown yard plot and what lies in it the same; a built yard on the guild's 16 by 12 keeps that", () => {
+  it("a yard moves to another site's land: a new yard's on its depot, a built yard's land laid round what it built, its belt by its depot as it was", () => {
     const flat = drawn((x, y) => ((x * 7 + y * 3) % 23 === 0 ? "trees" : "grass"));
     const [a, b] = [site(40, 40, 144, 108), site(240, 300, 150, 112)];
     const ours = create({ land: landOf(landParts(worldSiteGround(flat, a, 0), homeRule())), seed: 0 });
-    expect(grownYard(ours.land)).toBe(true);
-    const there = landOf(landParts(worldSiteGround(flat, { ...b, id: 9 }, 0), yardRule(ours)));
-    const moved = placeOn(ours, there);
-    expect("refused" in moved ? moved.refused : null).toBeNull();
-    // A guild yard with a piece built of its own keeps the guild's 16 by 12 on its land.
-    const guild = create({ land: LAND, seed: 0 });
-    const yardPlot = LAND.plots.find((p) => p.id === YARD_PLOT)?.plot;
-    place(
-      guild,
-      guild.kind.findIndex((k, i) => k === NONE && LAND.plot[i] === yardPlot),
-      BELT,
-      0,
+    const rule = yardRule(ours);
+    const there = landParts(worldSiteGround(flat, { ...b, id: 9 }, 0), rule);
+    const moved = placeOn(ours, landOf(there), holdsOn(rule.home?.built ?? null, there));
+    if ("refused" in moved) throw new Error(moved.refused);
+    expect(moved.yard.kind[there.depot[1] * there.w + there.depot[0]]).toBe(
+      ours.kind[ours.land.depot[1] * ours.land.w + ours.land.depot[0]],
     );
-    expect([grownYard(guild.land), asMade(guild)]).toEqual([false, false]);
-    const stamped = landOf(landParts(worldSiteGround(flat, b, 0), yardRule(guild)));
-    expect(grownYard(stamped)).toBe(false);
-    expect("refused" in placeOn(guild, stamped)).toBe(false);
+    const guild = builtYard(1);
+    const guildRule = yardRule(guild);
+    const laid = landParts(worldSiteGround(flat, b, 0), guildRule);
+    const placed = placeOn(guild, landOf(laid), holdsOn(guildRule.home?.built ?? null, laid));
+    if ("refused" in placed) throw new Error(placed.refused);
+    const y = placed.yard;
+    expect(y.kind[(y.land.depot[1] + 3) * y.land.w + y.land.depot[0] + 3]).toBe(BELT);
+    expect(y.plots.length).toBe(laid.owns);
   });
 
-  it("a guild yard never placed with nothing built but its depot takes a new yard's land, the oval, as one with no yard", () => {
+  it("a guild yard that built nothing but its depot takes a new yard's land, the oval, its depot on the land's", () => {
     const flat = drawn((x, y) => ((x * 7 + y * 3) % 23 === 0 ? "trees" : "grass"));
     const empty = create({ land: LAND, seed: 0 });
-    expect([asMade(empty), yardRule(empty)]).toEqual([true, yardRule(null)]);
-    const land = landOf(landParts(worldSiteGround(flat, site(240, 300, 150, 112), 0), yardRule(empty)));
-    const placed = placeOn(empty, land);
+    const rule = yardRule(empty);
+    expect(rule.home?.built?.fresh).toBe(true);
+    const parts = landParts(worldSiteGround(flat, site(240, 300, 150, 112), 0), rule);
+    const placed = placeOn(empty, landOf(parts), holdsOn(rule.home?.built ?? null, parts));
     if ("refused" in placed) throw new Error(placed.refused);
-    expect([grownYard(land), grownYard(placed.yard.land), placed.yard.land.depot]).toEqual([true, true, land.depot]);
+    expect(placed.yard.land.depot).toEqual(parts.depot);
+    expect(placed.yard.kind[parts.depot[1] * parts.w + parts.depot[0]]).not.toBe(NONE);
   });
 
   it("a yard as made is set on a new yard's land whole: only its depot's tile, its `seen` and its Undo history begin again", () => {
@@ -225,11 +228,13 @@ describe("a site's land made from the world's files", () => {
     y.launches.ever[0] = 1;
     const yardPlot = LAND.plots.find((p) => p.id === YARD_PLOT)?.plot ?? -1;
     y.smog.level[yardPlot] = 900;
-    expect([asMade(y), y.done.length > 0, y.blueprints[0] !== null]).toEqual([true, true, true]);
     const back = decode(encode(y), new Map());
     if (back === null) throw new Error("the yard does not read back");
-    const land = landOf(landParts(worldSiteGround(flat, site(240, 300, 150, 112), 0), yardRule(y)));
-    const placed = placeOn(y, land);
+    const rule = yardRule(y);
+    expect(rule.home?.built?.fresh).toBe(true);
+    const parts = landParts(worldSiteGround(flat, site(240, 300, 150, 112), 0), rule);
+    const land = landOf(parts);
+    const placed = placeOn(y, land, holdsOn(rule.home?.built ?? null, parts));
     if ("refused" in placed) throw new Error(placed.refused);
     expect(kept(placed.yard)).toEqual(kept(back));
     expect([Array.from(placed.yard.spare), placed.yard.open, placed.yard.blueprints]).toEqual([
@@ -243,7 +248,7 @@ describe("a site's land made from the world's files", () => {
     );
   });
 
-  it("a yard clearing, having cleared or with smog on a plot past its yard plot is not as made, and keeps the 16 by 12", () => {
+  it("a yard clearing, having cleared or with smog on a plot past its yard plot is built, and is laid round what it built", () => {
     const homestead = LAND.plots.find((p) => p.id !== YARD_PLOT && p.ring === 1);
     if (homestead === undefined) throw new Error("The guild land has no first-ring plot but its yard plot.");
     const { plot } = homestead;
@@ -253,6 +258,6 @@ describe("a site's land made from the world's files", () => {
     cleared.cleared.push(plot);
     const smoggy = create({ land: LAND, seed: 0 });
     smoggy.smog.level[plot] = 900;
-    for (const y of [clearing, cleared, smoggy]) expect([asMade(y), yardRule(y).stamp?.grown]).toEqual([false, false]);
+    for (const y of [clearing, cleared, smoggy]) expect(builtOf(y).fresh).toBe(false);
   });
 });

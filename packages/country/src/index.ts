@@ -22,6 +22,8 @@ export {
 } from "./rule.ts";
 export {
   fits,
+  type HomeParts,
+  holdsOn,
   landOr,
   landParts,
   REGROWN_MOST,
@@ -32,7 +34,6 @@ export {
   yardNeeds,
   yardRule,
 } from "./site.ts";
-export { grownYard } from "./first.ts";
 export { SOUND_SECONDS } from "./sound.ts";
 export {
   type CodesKept,
@@ -45,8 +46,9 @@ export {
   townSiteMap,
 } from "./sitemap.ts";
 export { siteGround, type SiteGround } from "./ground.ts";
-export { CLEAR, type Stamp, stampOn } from "./stamp.ts";
-export { GUILD_RINGS, LAST_RING } from "./rings.ts";
+export { CLEAR, HOME_BOX, roomOn } from "./room.ts";
+export { type Built, builtNeeds, builtOf, MARGIN } from "./built.ts";
+export { groundIn, GUILD_RINGS, LAST_RING } from "./rings.ts";
 export {
   along,
   meeting,

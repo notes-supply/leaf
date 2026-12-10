@@ -16,23 +16,19 @@ const ground = worldGround(world.size);
 const homes = world.sites.flatMap((site, place) => (site.kind === "home" ? [{ site, place }] : []));
 
 /**
- * The stamp sizes the 45 yards copied from production need today (the rehearsal's, `rehearse-open.ts`), each as a set of
- * guild plots a yard has reached that makes it: sizes and the guild's own plot names, nothing of any member's yard.
+ * Sets of guild plots the 45 yards copied from production had reached (the rehearsal's, `rehearse-open.ts`): the guild's
+ * own plot names, nothing of any member's yard.
  */
 const SIZES = [
-  { w: 56, h: 44, reached: "" },
-  { w: 56, h: 68, reached: "ridge workings" },
-  { w: 72, h: 68, reached: "ferns narrows ridge stand weir workings" },
-  { w: 88, h: 68, reached: "farbank ferns ironhill stand weir workings" },
+  { reached: "" },
+  { reached: "ridge workings" },
+  { reached: "ferns narrows ridge stand weir workings" },
+  { reached: "farbank ferns ironhill stand weir workings" },
   {
-    w: 104,
-    h: 80,
     reached:
       "acre blackbank darkwood farbank ferns flats highridge ironhill marl mere narrows reeds ridge rim scree spring stand weir windbreak workings",
   },
   {
-    w: 120,
-    h: 92,
     reached:
       "acre blackbank burn colliers crater darkwood deepwood dunes farbank ferns flats glasswood greatmere heath highridge ironhill marl mere narrows pan quartz reeds ridge rim scree shallows skyfall stand tarn weir workings",
   },
@@ -47,8 +43,10 @@ function reaching(reached: string): F.Yard {
 }
 
 describe("a home site holds a yard (`fits`)", () => {
-  it("by its yard box against the stamp each of today's yards needs", () => {
-    expect(SIZES.map((s) => yardNeeds(reaching(s.reached)))).toEqual(SIZES.map(({ w, h }) => ({ w, h })));
+  it("by its yard box against what a yard needs: room for what it built and all the land it owns", () => {
+    const needs = SIZES.map((s) => yardNeeds(reaching(s.reached)));
+    // More land owned, never a smaller box.
+    expect(needs.every((n, k) => k === 0 || n.w * n.h >= (needs[k - 1]?.w ?? 0) * (needs[k - 1]?.h ?? 0))).toBe(true);
     expect(yardNeeds(null)).toEqual({ w: 56, h: 44 });
     expect(homes.every(({ site }) => fits(site, yardNeeds(null)))).toBe(true);
   });
@@ -56,7 +54,7 @@ describe("a home site holds a yard (`fits`)", () => {
   // The take answers `too_small` exactly where `fits` says no, and everywhere it says yes makes the site's land and sets the
   // yard on it: a site whose box holds the stamp but whose land maker refuses it would break the contract the page relies on.
   for (const size of SIZES)
-    it(`agrees with the take on every home site for a yard that needs ${size.w} by ${size.h}`, () => {
+    it(`agrees with the take on every home site for a yard that reached ${size.reached.split(" ").length} plots past the homestead`, () => {
       const y = reaching(size.reached);
       const text = F.encode(y);
       const need = yardNeeds(y);

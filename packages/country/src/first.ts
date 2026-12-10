@@ -1,24 +1,17 @@
 /**
- * A new yard's first land (LAND-2, 12-09): no guild plot is laid. Where the guild land's homestead would lie (`stampOn`
- * for its first ring), the grown yard plot is stamped round the depot: one oval, the same on every site and in every
+ * A new yard's first land (LAND-2, 12-09): no guild plot is laid. In the homestead's box (`room.ts`, `HOME_BOX`), the
+ * grown yard plot is laid round the depot: one oval, the same on every site and in every
  * land a yard moves to, with the guild yard's things at their distances, so a yard's pieces stand where they stood
  * (`placeOn`). The rest is natural plots (`site.ts`); of them, the first ring is given what the guild land's first ring
  * holds: three role plots grown about a guild plot's size beside the yard plot (`rolePlotsOn`), priced as the guild
- * plots whose roles they take. A yard whose yard plot is the oval keeps it (`grownYard`); a yard on the guild's 16 by 12 keeps
- * that.
+ * plots whose roles they take.
  */
 import { vnoise } from "@sequoia-leaf/core/plane.ts";
-import { besideWater, item, LAND, type Land, NONE, PLOT_TILES, REACH, squared, YARD_PLOT } from "@sequoia-leaf/factory";
+import { besideWater, item, LAND, NONE, PLOT_TILES, REACH, squared, YARD_PLOT } from "@sequoia-leaf/factory";
 
 import { SEED, type SiteGround } from "./ground.ts";
 import { besideOf } from "./grow.ts";
 import { type DepositName, DEPOSITS, Refusal } from "./rule.ts";
-
-/** The guild land's first ring, by id: a new yard's land lies where these and the yard plot would. */
-export const HOMESTEAD = LAND.plots.filter((p) => p.ring === 1).map((p) => p.id);
-
-/** The depot's middle from the yard plot's corner on the guild land, as the stamp lays it. */
-export const DEPOT_FROM: readonly [number, number] = [LAND.depot[0] - LAND.origin[0], LAND.depot[1] - LAND.origin[1]];
 
 /** Squared tiles from the guild depot to a tile of the guild land. */
 const fromDepot = (i: number): number =>
@@ -191,14 +184,6 @@ export const GROWN_YARD = {
     row.split("").flatMap((c, dx) => (c === " " ? [] : [{ dx, dy, deposit: LETTER[c] ?? NONE }])),
   ),
 };
-
-/** Whether a land's yard plot is the grown one: a yard on it keeps it when it moves. */
-export function grownYard(land: Pick<Land, "plots">): boolean {
-  const yard = land.plots.find((p) => p.id === YARD_PLOT);
-  return (
-    yard !== undefined && yard.w === GROWN_YARD.w && yard.h === GROWN_YARD.h && yard.tiles === GROWN_YARD.tiles.length
-  );
-}
 
 /** The guild plots whose roles a new yard's first plots take: the step-1 plot, the stream's, resin's. */
 export const ROLES = {

@@ -15,27 +15,24 @@
  */
 import { hashU } from "@sequoia-leaf/core/plane.ts";
 import {
-  asMade,
+  type Holds,
   item,
   LAND,
   type LandParts,
   NONE,
   type PlotParts,
-  reachedPlots,
   type Yard,
   YARD_PLOT,
 } from "@sequoia-leaf/factory";
 import type { Parcel, Region } from "@sequoia-leaf/land";
 import type { Site, World } from "@sequoia-leaf/world";
 
-import { type FirstRing, type Held, type Laid, layDeposits, layHouse } from "./deposits.ts";
+import { boxOf, type Built, builtNeeds, builtOf, grownBy, type Holding, ROOM } from "./built.ts";
+import { blob, type FirstRing, type Held, type Laid, layDeposits, layHouse } from "./deposits.ts";
 import {
-  DEPOT_FROM,
   FIRST_BEDS,
   FIRST_REDWOODS,
   GROWN_YARD,
-  grownYard,
-  HOMESTEAD,
   ROLE_IDS,
   ROLE_REDWOODS,
   rolePlotsOn,
@@ -47,8 +44,8 @@ import { SEED, type SiteGround, siteGround, treesAround } from "./ground.ts";
 import { besideOf, type Grown, growPlots } from "./grow.ts";
 import { type Facts, Namer } from "./names.ts";
 import { pricesOf } from "./rings.ts";
+import { CLEAR, HOME_BOX, type Laying, ringBoxOf, roomOn } from "./room.ts";
 import { type DepositName, DEPOSITS, homeRule, noDeposits, Refusal, type SiteRule } from "./rule.ts";
-import { type Laying, layStamp, ringBoxOf, stampOn, stampSize } from "./stamp.ts";
 import { poolsFor, streamOn, streamThrough } from "./stream.ts";
 
 /** Kinds of ground a natural plot's border runs between (`grow.ts`): open ground, wood and water. */
@@ -106,14 +103,14 @@ function grownWithin(
 }
 
 /** The parts of a site's land under a rule. The site's town's part must be in the region's plan. */
-export const siteLand = (region: Region, site: Parcel, rule: SiteRule): LandParts =>
+export const siteLand = (region: Region, site: Parcel, rule: SiteRule): HomeParts =>
   landParts(siteGround(region, site), rule);
 
 /**
  * A site's land under a rule, or why it cannot be made (`Refusal`, in a player's words): a site whose land cannot be
  * made for a yard is not offered to it. Anything else thrown is a fault, and is thrown on.
  */
-export function landOr(g: SiteGround, rule: SiteRule): LandParts | { readonly refused: string } {
+export function landOr(g: SiteGround, rule: SiteRule): HomeParts | { readonly refused: string } {
   try {
     return landParts(g, rule);
   } catch (e) {
@@ -123,22 +120,24 @@ export function landOr(g: SiteGround, rule: SiteRule): LandParts | { readonly re
 }
 
 /** `landOr` on a site of a plan whose town part is added. */
-export const siteLandOr = (region: Region, site: Parcel, rule: SiteRule): LandParts | { readonly refused: string } =>
+export const siteLandOr = (region: Region, site: Parcel, rule: SiteRule): HomeParts | { readonly refused: string } =>
   landOr(siteGround(region, site), rule);
 
-/**
- * The rule a yard's land is made under: the plots it has reached and its yard plot's shape; a new yard's for none, or
- * for one still as it was made on the guild land (`asMade`), which `placeOn` sets on it whole.
- */
-export const yardRule = (y: Yard | null): SiteRule =>
-  y === null || asMade(y) ? homeRule() : homeRule(reachedPlots(y), grownYard(y.land));
+/** The rule a yard's land is made under: what it has built (`builtOf`); a new yard's for none. */
+export const yardRule = (y: Yard | null): SiteRule => homeRule(y === null ? null : builtOf(y));
 
-/** The box a rule's stamp needs on a site (`stampSize`): the homestead and every guild plot it has reached; a new yard's, the homestead's. */
-export function ruleNeeds({ stamp }: SiteRule): { readonly w: number; readonly h: number } {
-  return stampSize(stamp === null || stamp.grown ? HOMESTEAD : withHomestead(stamp.reached));
+/**
+ * The box a rule's yard needs on a site: round what it built and the ground kept round it (`builtNeeds`); a new yard's
+ * (or one that built nothing but its depot), the homestead's; each with `CLEAR` tiles all round.
+ */
+export function ruleNeeds({ home }: SiteRule): { readonly w: number; readonly h: number } {
+  const built = home?.built;
+  return built === undefined || built === null || built.fresh
+    ? { w: HOME_BOX.w + 2 * CLEAR, h: HOME_BOX.h + 2 * CLEAR }
+    : builtNeeds(built);
 }
 
-/** The box a yard's stamp needs on a site (`ruleNeeds` of `yardRule`). */
+/** The box a yard needs on a site (`ruleNeeds` of `yardRule`). */
 export const yardNeeds = (y: Yard | null): { readonly w: number; readonly h: number } => ruleNeeds(yardRule(y));
 
 /**
@@ -177,27 +176,532 @@ export function suggestedHome(
   return best?.site;
 }
 
-/**
- * The guild plots a yard on the guild's 16 by 12 is stamped with: the whole homestead, the yard plot and the first
- * ring, owned or not (the 12-05 rule, kept for existing members' yards, so nothing of their first hour changes), and
- * whatever else it holds. Its natural plots start outside the homestead.
- */
-const withHomestead = (reached: readonly string[]): string[] => [...new Set([...HOMESTEAD, ...reached])];
+/** A home's land's parts, with how many plots at the head of its list its yard owns there (`owns`). */
+export type HomeParts = LandParts & { readonly owns: number };
 
 /** The parts of a land made from a site's ground under a rule. */
-export function landParts(g: SiteGround, rule: SiteRule): LandParts {
-  if (rule.stamp === null) return outpostParts(g, rule);
-  if (rule.stamp.grown) return grownParts(g, rule);
-  const stamp = stampOn(g, withHomestead(rule.stamp.reached));
-  if (stamp === null) throw new Refusal("This site has no room for your yard.");
+export function landParts(g: SiteGround, rule: SiteRule): HomeParts {
+  if (rule.home === null) return { ...outpostParts(g, rule), owns: 1 };
+  const { built } = rule.home;
+  if (built === null || built.fresh) return { ...grownParts(g, rule, built), owns: 1 };
+  return relaidParts(g, rule, built);
+}
+
+/** The id a plot a yard owned before the world carries on under on its land laid again: kept apart from the guild's. */
+export const relaidId = (id: string): string => (id === YARD_PLOT ? id : `r-${id}`);
+
+/**
+ * What a yard keeps on its land (`placeOn`): each plot it owned, and each it could buy next, as the plot carrying it on,
+ * by id. A new yard's, or one that built nothing but its depot, keeps its yard plot.
+ */
+export function holdsOn(b: Built | null, parts: HomeParts): Holds {
+  if (b === null || b.fresh) return { ids: { [YARD_PLOT]: YARD_PLOT } };
+  const here = new Set(parts.plots.map((p) => p.id));
+  return {
+    ids: Object.fromEntries(
+      b.plots.flatMap((p) => {
+        const id = p.owned ? relaidId(p.id) : offerId(p.id);
+        return here.has(id) ? [[p.id, id]] : [];
+      }),
+    ),
+  };
+}
+
+/** How far, in tiles, a built yard's land sways in and out as it grows round what it built: lobes about a plot's side long. */
+const SWAY = 14;
+
+/** A smooth number from 0 to 1 over the site, a lattice of hashes `SWAY` tiles apart blended between. */
+function sway(x: number, y: number, salt: number): number {
+  const [fx, fy] = [x / SWAY, y / SWAY];
+  const [x0, y0] = [Math.floor(fx), Math.floor(fy)];
+  const [tx, ty] = [fx - x0, fy - y0];
+  const [sx, sy] = [tx * tx * (3 - 2 * tx), ty * ty * (3 - 2 * ty)];
+  const at = (i: number, j: number): number => hashU(x0 + i, y0 + j, salt) / 2 ** 32;
+  const top = at(0, 0) + (at(1, 0) - at(0, 0)) * sx;
+  return top + (at(0, 1) + (at(1, 1) - at(0, 1)) * sx - top) * sy;
+}
+
+/**
+ * Grows `own` over the site's outline until it holds `want` tiles: always the free tile it reaches cheapest, a step
+ * costing more where the land sways in, so it grows in lobes along the land rather than as a ring. Takes no water.
+ */
+function growOwn(g: SiteGround, on: Laying, own: Uint8Array, want: number, salt: number): void {
+  let have = own.reduce((n, v) => n + v, 0);
+  const cost = new Float64Array(g.w * g.h).fill(Infinity);
+  const heap = new MinHeap();
+  const near = new Int32Array(4);
+  const open = (j: number): boolean => j >= 0 && own[j] === 0 && g.inside[j] === 1 && on.water[j] === 0;
+  const reach = (i: number): void => {
+    for (const j of besideOf(i, g.w, g.h, near)) {
+      if (!open(j)) continue;
+      const c = (cost[i] === Infinity ? 0 : (cost[i] ?? 0)) + 1 / (0.15 + sway(j % g.w, Math.floor(j / g.w), salt));
+      if (c < (cost[j] ?? Infinity)) {
+        cost[j] = c;
+        heap.push(c, j);
+      }
+    }
+  };
+  for (let i = 0; i < own.length; i++) if (own[i] === 1) reach(i);
+  while (have < want) {
+    const j = heap.pop();
+    if (j === undefined) throw new Refusal("This site has no room for all the land your yard owns.");
+    if (own[j] === 1) continue;
+    own[j] = 1;
+    have++;
+    reach(j);
+  }
+}
+
+/** A heap of tiles by cost, the cheapest first. */
+class MinHeap {
+  readonly #keys: number[] = [];
+  readonly #vals: number[] = [];
+
+  push(key: number, val: number): void {
+    const [k, v] = [this.#keys, this.#vals];
+    let i = k.length;
+    k.push(key);
+    v.push(val);
+    while (i > 0) {
+      const up = (i - 1) >> 1;
+      if ((k[up] ?? 0) <= key) break;
+      [k[i], v[i]] = [k[up] ?? 0, v[up] ?? 0];
+      i = up;
+    }
+    [k[i], v[i]] = [key, val];
+  }
+
+  pop(): number | undefined {
+    const [k, v] = [this.#keys, this.#vals];
+    if (k.length === 0) return undefined;
+    const top = v[0];
+    const [lastK, lastV] = [k.pop() ?? 0, v.pop() ?? 0];
+    if (k.length > 0) {
+      let i = 0;
+      for (;;) {
+        const [l, r] = [2 * i + 1, 2 * i + 2];
+        let m = i;
+        let mk = lastK;
+        if (l < k.length && (k[l] ?? 0) < mk) [m, mk] = [l, k[l] ?? 0];
+        if (r < k.length && (k[r] ?? 0) < mk) [m, mk] = [r, k[r] ?? 0];
+        if (m === i) break;
+        [k[i], v[i]] = [k[m] ?? 0, v[m] ?? 0];
+        i = m;
+      }
+      [k[i], v[i]] = [lastK, lastV];
+    }
+    return top;
+  }
+}
+
+/**
+ * A built yard's land (12-10): no guild plot. What it built is laid tile for tile where its box finds room (`roomOn`),
+ * with the ground it stood on round it (`MARGIN`) and the land it owned near it (`ROOM`); its land grows from there in
+ * lobes along the site (`growOwn`) until it holds at least the tiles it owned. Each plot it owned is carried on with the
+ * size its rules counted (`ownPlotsOn`), so prices, rises and smog read what they read, and what lay on it (each thing
+ * in the ground, stream, ford, standing redwood) is laid on it again by count (`carryOn`). The plots it could buy next
+ * are carried on beside it the same way, no larger and at the same price (`offersOn`). Its stream carried on into the
+ * site (`stream.ts`); natural plots for sale over the rest of the outline, of a guild plot's size next to it, ringed on
+ * from the ring it could buy next, priced and given what lies in them as every home's are. Every tile it keeps is
+ * measured from where its origin falls, so nothing it built moves.
+ */
+function relaidParts(g: SiteGround, rule: SiteRule, b: Built): HomeParts {
+  const box = boxOf(b.kept, b.w);
+  if (box === null) throw new Error("A built yard keeps no tile.");
+  const at = roomOn(g, { w: box.w, h: box.h, depot: [b.depot[0] - box.x, b.depot[1] - box.y] });
+  if (at === null) throw new Refusal("This site has no room for your yard.");
+  const [dx, dy] = [at.x - box.x, at.y - box.y];
   const on = layingOf(g);
-  const guild = layStamp(on, stamp);
   const salt = hashU(g.salt, rule.version, 0x5174e);
+  const own = new Uint8Array(g.w * g.h);
+  const fell = new Uint8Array(g.w * g.h);
+  for (let i = 0; i < b.kept.length; i++) {
+    if (b.kept[i] !== 1) continue;
+    const j = (Math.floor(i / b.w) + dy) * g.w + (i % b.w) + dx;
+    own[j] = 1;
+    fell[j] = b.felled[i] ?? 0;
+    on.deposit[j] = b.deposit[i] ?? NONE;
+    on.water[j] = b.water[i] ?? 0;
+    on.ford[j] = b.ford[i] ?? 0;
+    on.trunk[j] = b.trunk[i] ?? 0;
+  }
+  const kept = own.slice();
+  growOwn(g, on, own, b.owned, salt);
+  const depot: [number, number] = [b.depot[0] + dx, b.depot[1] + dy];
+  const ours = ownPlotsOn(g, on, own, b, [dx, dy], salt);
+  const rest = ours.flatMap((p, q) => carryOn(g, on, own, kept, fell, q, p.holds, salt, true));
+  carryRest(g, on, own, kept, ours.length, rest, salt);
+  const offers = offersOn(g, on, own, b, [dx, dy], ours.length);
+  offers.forEach((p, k) => carryOn(g, on, own, kept, fell, ours.length + k, p.holds, salt, false));
   streamOn(on, g, salt);
-  const ringAt = ringBoxOf(stamp);
+  // Past them, natural plots of about a guild plot's size, as the guild land's plots near it were.
+  const near = grownBy(own, g.w, g.h, NEAR_PLOTS);
+  const ringAt = (x: number, y: number): number => (near[y * g.w + x] === 1 ? 1 : 0);
+  // The plots round it are of the ring it could buy next, as on the land it stood on, and one more for each plot out.
+  const last = Math.max(0, b.next - 1);
+  const first = [...ours.map((p) => p.parts), ...offers.map((p) => p.parts)];
   const free = Uint8Array.from(g.inside, (v, i) => (v === 1 && on.plot[i] === NONE ? 1 : 0));
-  const grown = grownWithin(fieldOf(g, on, free), rule, salt, guild.plots.length, ringAt);
-  return naturalOn(g, on, { ...grown, last: stamp.ring }, guild, rule, salt, ringAt);
+  const grown = grownWithin(fieldOf(g, on, free), rule, salt, first.length, ringAt);
+  const parts = naturalOn(g, on, { ...grown, last }, { plots: first, depot }, rule, salt);
+  return { ...parts, origin: [b.origin[0] + dx, b.origin[1] + dy], owns: ours.length };
+}
+
+/** What lies on the tiles of plot `q`: each thing in the ground, stream, ford, and standing redwoods (`fell`: felled). */
+function holdingOf(g: SiteGround, on: Laying, q: number, fell: Uint8Array): Holding {
+  const deposit = new Map<number, number>();
+  let [water, ford, trees] = [0, 0, 0];
+  for (let i = 0; i < on.plot.length; i++) {
+    if (on.plot[i] !== q) continue;
+    const d = on.deposit[i] ?? NONE;
+    if (d !== NONE) deposit.set(d, (deposit.get(d) ?? 0) + 1);
+    water += on.water[i] === 1 ? 1 : 0;
+    ford += on.water[i] === 1 && on.ford[i] === 1 ? 1 : 0;
+    // A redwood counted once, by its north-west trunk tile; one it felled is no standing redwood.
+    const [x, z] = [i % g.w, Math.floor(i / g.w)];
+    if (
+      fell[i] !== 1 &&
+      on.trunk[i] === 1 &&
+      (x === 0 || on.trunk[i - 1] !== 1 || on.plot[i - 1] !== q) &&
+      (z === 0 || on.trunk[i - g.w] !== 1 || on.plot[i - g.w] !== q)
+    )
+      trees++;
+  }
+  return { deposit, water, ford, trees };
+}
+
+/**
+ * Grows plot `q` by `n` tiles of the site's outline next to it that no plot has, nor water, as its owned land where it is
+ * owned (`own`); fewer where the outline has no more.
+ */
+function growPlot(g: SiteGround, on: Laying, own: Uint8Array | null, q: number, n: number): number {
+  const near = new Int32Array(4);
+  const seen = new Uint8Array(on.plot.length);
+  const todo = Array.from(on.plot.keys()).filter((i) => on.plot[i] === q);
+  for (const i of todo) seen[i] = 1;
+  let added = 0;
+  for (let k = 0; k < todo.length && added < n; k++)
+    for (const j of besideOf(todo[k] ?? 0, g.w, g.h, near)) {
+      if (j < 0 || seen[j] === 1 || added >= n) continue;
+      seen[j] = 1;
+      if (g.inside[j] !== 1 || on.plot[j] !== NONE || on.water[j] === 1) continue;
+      on.plot[j] = q;
+      if (own !== null) own[j] = 1;
+      added++;
+      todo.push(j);
+    }
+  return added;
+}
+
+/** What a carried plot still lacks: tiles of a thing in the ground, stream, or redwoods. */
+interface Want {
+  readonly kind: "deposit" | "water" | "trees";
+  readonly d: number;
+  readonly n: number;
+}
+
+/** What plot `q` lacks of `want`. */
+function lacks(g: SiteGround, on: Laying, q: number, want: Holding, fell: Uint8Array): Want[] {
+  const has = holdingOf(g, on, q, fell);
+  const out: Want[] = [];
+  for (const [d, n] of want.deposit)
+    if (n > (has.deposit.get(d) ?? 0)) out.push({ kind: "deposit", d, n: n - (has.deposit.get(d) ?? 0) });
+  const water = Math.max(want.water - has.water, want.ford - has.ford);
+  if (water > 0) out.push({ kind: "water", d: NONE, n: water });
+  if (want.trees > has.trees) out.push({ kind: "trees", d: NONE, n: want.trees - has.trees });
+  return out;
+}
+
+/**
+ * Lays what is wanted on the tiles `ok` allows (each nothing on it, never kept round what the yard built): each thing in
+ * the ground in beds, the stream as a pool, redwoods two tiles square with a tile clear of any other trunk (so no two are
+ * read as one); in natural patches, never at their old spots. Gives what it found no room for.
+ */
+function layWants(
+  g: SiteGround,
+  on: Laying,
+  kept: Uint8Array,
+  ok: (i: number) => boolean,
+  wants: readonly Want[],
+  salt: number,
+): Want[] {
+  const free = (i: number): boolean =>
+    ok(i) && kept[i] !== 1 && on.deposit[i] === NONE && on.water[i] === 0 && on.trunk[i] === 0;
+  const clear = (x: number, z: number): boolean => {
+    for (let b = z - 1; b <= z + 2; b++)
+      for (let a = x - 1; a <= x + 2; a++)
+        if (a >= 0 && b >= 0 && a < g.w && b < g.h && on.trunk[b * g.w + a] === 1) return false;
+    return true;
+  };
+  const short: Want[] = [];
+  let k = 0;
+  for (const w of wants) {
+    let left = w.n;
+    let spots = Array.from(on.plot.keys()).filter(free);
+    for (let tries = 0; left > 0; tries++) {
+      if (spots.length === 0 || tries > 40 * w.n + 200) break;
+      const centre = spots[hashU(salt, k++, 0xca7) % spots.length] ?? 0;
+      if (w.kind === "trees") {
+        const [x, z] = [centre % g.w, Math.floor(centre / g.w)];
+        const square = [centre, centre + 1, centre + g.w, centre + g.w + 1];
+        if (x + 1 >= g.w || z + 1 >= g.h || !square.every(free) || !clear(x, z)) continue;
+        for (const j of square) on.trunk[j] = 1;
+        left--;
+        spots = spots.filter(free);
+        continue;
+      }
+      const bed = blob(g.w, g.h, centre, Math.min(left, 24), new Set(spots), hashU(salt, k, 0xbed));
+      for (const j of bed) {
+        if (w.kind === "deposit") on.deposit[j] = w.d;
+        else on.water[j] = 1;
+      }
+      left -= bed.length;
+      spots = spots.filter(free);
+    }
+    if (left > 0) short.push({ ...w, n: left });
+  }
+  return short;
+}
+
+/**
+ * Lays on plot `q` what lay on the plot it carries on (`want`) and it does not hold yet, by count (`layWants`). An owned
+ * plot (`grows`) grows first where it has too little free room, and gives what it still has no room for, to be laid on
+ * the yard's other plots (`carryRest`); a plot for sale holds what it has room for. Then its fords, as many as it had.
+ */
+function carryOn(
+  g: SiteGround,
+  on: Laying,
+  own: Uint8Array,
+  kept: Uint8Array,
+  fell: Uint8Array,
+  q: number,
+  want: Holding,
+  salt: number,
+  grows: boolean,
+): Want[] {
+  const wants = lacks(g, on, q, want, fell);
+  if (wants.length === 0) return [];
+  const mine = (i: number): boolean => on.plot[i] === q;
+  const room = on.plot.reduce(
+    (a, _v, i) =>
+      a + (mine(i) && kept[i] !== 1 && on.deposit[i] === NONE && on.water[i] === 0 && on.trunk[i] === 0 ? 1 : 0),
+    0,
+  );
+  const tiles = wants.reduce((a, w) => a + (w.kind === "trees" ? 9 * w.n : w.n), 0);
+  if (grows && room < tiles * 2) growPlot(g, on, own, q, tiles * 2 - room);
+  const short = layWants(g, on, kept, mine, wants, hashU(salt, q, 0xca1));
+  let fords = want.ford - holdingOf(g, on, q, fell).ford;
+  for (let i = 0; i < on.plot.length && fords > 0; i++)
+    if (on.plot[i] === q && kept[i] !== 1 && on.water[i] === 1 && on.ford[i] === 0) {
+      on.ford[i] = 1;
+      fords--;
+    }
+  return grows ? short : [];
+}
+
+/** Lays what the yard's owned plots had no room for on any of them (numbered below `owns`), growing its land as it must. */
+function carryRest(
+  g: SiteGround,
+  on: Laying,
+  own: Uint8Array,
+  kept: Uint8Array,
+  owns: number,
+  rest: readonly Want[],
+  salt: number,
+): void {
+  let left = rest;
+  for (let round = 0; left.length > 0; round++) {
+    if (
+      round > 0 &&
+      !moreLand(g, on, own, owns, left.reduce((a, w) => a + (w.kind === "trees" ? 9 * w.n : w.n), 0) + 16, salt)
+    )
+      throw new Refusal("This site has no room for all the land your yard owns.");
+    if (round > 12) throw new Refusal("This site has no room for all the land your yard owns.");
+    left = layWants(g, on, kept, (i) => (on.plot[i] ?? NONE) < owns, left, hashU(salt, round, 0x2e57));
+  }
+}
+
+/**
+ * Grows a re-laid yard's land by `n` tiles (`growOwn`), each new tile on the nearest of its own plots (numbered below
+ * `owns`); whether any was added.
+ */
+function moreLand(g: SiteGround, on: Laying, own: Uint8Array, owns: number, n: number, salt: number): boolean {
+  const had = own.reduce((a, v) => a + v, 0);
+  try {
+    growOwn(g, on, own, had + n, salt);
+  } catch (e) {
+    if (!(e instanceof Refusal)) throw e;
+  }
+  const near = new Int32Array(4);
+  const todo = Array.from(on.plot.keys()).filter((i) => own[i] === 1 && (on.plot[i] ?? NONE) < owns);
+  for (let k = 0; k < todo.length; k++)
+    for (const j of besideOf(todo[k] ?? 0, g.w, g.h, near))
+      if (j >= 0 && own[j] === 1 && on.plot[j] === NONE) {
+        on.plot[j] = on.plot[todo[k] ?? 0] ?? NONE;
+        todo.push(j);
+      }
+  return own.reduce((a, v) => a + v, 0) > had;
+}
+
+/** Tiles round a re-laid yard's land within which the natural plots for sale are grown a guild plot's size. */
+const NEAR_PLOTS = 24;
+
+/** A plot carried on to a re-laid land: its parts, and what lay on it to lay on it again (`carryOn`). */
+interface Carried {
+  readonly parts: PlotParts;
+  readonly holds: Holding;
+}
+
+/**
+ * A re-laid yard's own plots on its land (`own`), numbered `0` up on `on.plot`: each plot it owned (its yard plot first),
+ * under its id kept apart (`relaidId`), its name, ring and step, owned so priced at nothing and asking no clearing, and
+ * the size the rules counted it (`area`). The tiles laid as they lay keep the plot they were on; a plot none of whose
+ * tiles were laid so starts on the free owned tile furthest from the others (its land grown a little where none is
+ * free); the rest of the land goes to the nearest.
+ */
+function ownPlotsOn(
+  g: SiteGround,
+  on: Laying,
+  own: Uint8Array,
+  b: Built,
+  [dx, dy]: readonly [number, number],
+  salt: number,
+): Carried[] {
+  const ours = b.plots
+    .flatMap((p, k) => (p.owned ? [k] : []))
+    .toSorted((x, z) => {
+      const [px, pz] = [b.plots[x]?.id === YARD_PLOT ? 0 : 1, b.plots[z]?.id === YARD_PLOT ? 0 : 1];
+      return px - pz || x - z;
+    });
+  const place = new Map(ours.map((p, k) => [p, k]));
+  const label = new Int32Array(g.w * g.h).fill(-1);
+  for (let j = 0; j < label.length; j++) {
+    if (own[j] !== 1) continue;
+    const [x, z] = [(j % g.w) - dx, Math.floor(j / g.w) - dy];
+    if (x < 0 || z < 0 || x >= b.w || z >= b.h || b.kept[z * b.w + x] !== 1) continue;
+    const k = place.get(b.plot[z * b.w + x] ?? NONE);
+    if (k !== undefined) label[j] = k;
+  }
+  const near = new Int32Array(4);
+  /** Each owned tile's steps from the nearest labelled one, across and down through owned tiles. */
+  const steps = (): Int32Array => {
+    const out = new Int32Array(label.length).fill(-1);
+    const todo: number[] = [];
+    for (let j = 0; j < label.length; j++)
+      if ((label[j] ?? -1) >= 0) {
+        out[j] = 0;
+        todo.push(j);
+      }
+    for (let k = 0; k < todo.length; k++)
+      for (const j of besideOf(todo[k] ?? 0, g.w, g.h, near))
+        if (j >= 0 && own[j] === 1 && out[j] === -1) {
+          out[j] = (out[todo[k] ?? 0] ?? 0) + 1;
+          todo.push(j);
+        }
+    return out;
+  };
+  // A plot with no tile laid as it lay starts where the land is furthest from every other, the land grown where none is.
+  const has = new Set(Array.from(label).filter((k) => k >= 0));
+  for (let k = 0; k < ours.length; k++) {
+    if (has.has(k)) continue;
+    const spare = (): boolean => own.some((v, j) => v === 1 && (label[j] ?? -1) < 0);
+    if (!spare()) growOwn(g, on, own, own.reduce((a, v) => a + v, 0) + 16, salt);
+    const d = steps();
+    let best = -1;
+    for (let j = 0; j < label.length; j++)
+      if (own[j] === 1 && (label[j] ?? -1) < 0 && (best < 0 || (d[j] ?? 0) > (d[best] ?? 0))) best = j;
+    if (best < 0) throw new Refusal("This site has no room for all the land your yard owns.");
+    label[best] = k;
+    has.add(k);
+  }
+  // The rest of its land to the nearest plot, across and down.
+  const todo = Array.from(label.keys()).filter((j) => (label[j] ?? -1) >= 0);
+  for (let k = 0; k < todo.length; k++)
+    for (const j of besideOf(todo[k] ?? 0, g.w, g.h, near))
+      if (j >= 0 && own[j] === 1 && label[j] === -1) {
+        label[j] = label[todo[k] ?? 0] ?? -1;
+        todo.push(j);
+      }
+  label.forEach((k, j) => k >= 0 && (on.plot[j] = k));
+  return ours.map((p): Carried => {
+    const was = b.plots[p];
+    if (was === undefined) throw new Error(`No plot ${p}.`);
+    const parts = { id: relaidId(was.id), name: was.name, why: was.why, price: 0, ring: was.ring, step: was.step };
+    return { parts: { ...parts, area: was.tiles }, holds: was.holds };
+  });
+}
+
+/** The id a plot a yard could buy next carries on under on its land laid again. */
+export const offerId = (id: string): string => `n-${id}`;
+
+/**
+ * The plots a re-laid yard could buy next (or is clearing) carried on beside its land, numbered from `from` on
+ * `on.plot`: each grown from where it lay against the yard's land to no more tiles than it had, under its id kept apart
+ * (`offerId`), its name, ring, step, price and clearing, and the size the rules counted it (`area`), so it costs what it
+ * cost. One with no room beside the land is not carried.
+ */
+function offersOn(
+  g: SiteGround,
+  on: Laying,
+  own: Uint8Array,
+  b: Built,
+  [dx, dy]: readonly [number, number],
+  from: number,
+): Carried[] {
+  const out: Carried[] = [];
+  const near = new Int32Array(4);
+  const open = (j: number): boolean => j >= 0 && g.inside[j] === 1 && on.plot[j] === NONE && on.water[j] === 0;
+  b.plots.forEach((was, p) => {
+    if (!was.offer) return;
+    const q = from + out.length;
+    // Where it lay against the yard's land, if that is free; else the free tile next to the land nearest its middle.
+    const seeds: number[] = [];
+    let [sx, sz, sn] = [0, 0, 0];
+    for (let i = 0; i < b.plot.length; i++) {
+      if (b.plot[i] !== p) continue;
+      const [x, z] = [(i % b.w) + dx, Math.floor(i / b.w) + dy];
+      [sx, sz, sn] = [sx + x, sz + z, sn + 1];
+      if (x < 0 || z < 0 || x >= g.w || z >= g.h) continue;
+      const j = z * g.w + x;
+      if (open(j) && besideOf(j, g.w, g.h, near).some((k) => k >= 0 && own[k] === 1)) seeds.push(j);
+    }
+    if (seeds.length === 0 && sn > 0) {
+      const [mx, mz] = [sx / sn, sz / sn];
+      let best = -1;
+      for (let j = 0; j < on.plot.length; j++) {
+        if (!open(j) || !besideOf(j, g.w, g.h, near).some((k) => k >= 0 && own[k] === 1)) continue;
+        const d = ((j % g.w) - mx) ** 2 + (Math.floor(j / g.w) - mz) ** 2;
+        if (best < 0 || d < ((best % g.w) - mx) ** 2 + (Math.floor(best / g.w) - mz) ** 2) best = j;
+      }
+      if (best >= 0) seeds.push(best);
+    }
+    if (seeds.length === 0) return;
+    let n = 0;
+    const todo = [...seeds];
+    for (const j of seeds) on.plot[j] = q;
+    n = seeds.length;
+    for (let k = 0; k < todo.length && n < was.tiles; k++)
+      for (const j of besideOf(todo[k] ?? 0, g.w, g.h, near))
+        if (n < was.tiles && open(j)) {
+          on.plot[j] = q;
+          todo.push(j);
+          n++;
+        }
+    // No more tiles than it had: seeds past its size let go.
+    for (const j of todo.slice(was.tiles)) on.plot[j] = NONE;
+    const parts = {
+      id: offerId(was.id),
+      name: was.name,
+      why: was.why,
+      price: was.price,
+      ring: was.ring,
+      step: was.step,
+    };
+    out.push({
+      parts: { ...parts, ...(was.clearing === null ? {} : { clearing: was.clearing }), area: was.tiles },
+      holds: was.holds,
+    });
+  });
+  return out;
 }
 
 /** The guild yard plot as a new yard's land lists it, first: its name, price, ring and step. */
@@ -209,24 +713,40 @@ const YARD_PARTS: PlotParts = (() => {
 })();
 
 /**
- * A new yard's land, or the land a yard on the grown yard plot moves to (`first.ts`): no guild plot. Where the guild
- * homestead would lie, the grown yard plot stamped round the depot; natural plots over the rest, ringed by the
+ * A new yard's land, or the land a yard that built nothing but its depot moves to (`first.ts`): no guild plot. In the
+ * homestead's box (`roomOn`), the grown yard plot laid round the depot; natural plots over the rest, ringed by the
  * homestead's box; a stream, and what the guild first ring holds, laid where every goal of tiers 0 to 3 opens no more
- * plots and Coins than on the guild land (`rolePlotsOn`, `FIRST_BEDS`). Refuses a site that cannot carry all of it.
+ * plots and Coins than on the guild land (`rolePlotsOn`, `FIRST_BEDS`). Refuses a site that cannot carry all of it. A
+ * yard moving here keeps its depot's offset from its origin (`built`), so its depot stands on this one.
  */
-function grownParts(g: SiteGround, rule: SiteRule): LandParts {
-  const box = stampOn(g, HOMESTEAD);
+function grownParts(g: SiteGround, rule: SiteRule, built: Built | null): LandParts {
+  const box = roomOn(g, HOME_BOX);
   if (box === null) throw new Refusal("This site has no room for a new yard's first land.");
   const on = layingOf(g);
   const salt = hashU(g.salt, rule.version, 0x5174e);
-  const depot: [number, number] = [box.x + DEPOT_FROM[0], box.y + DEPOT_FROM[1]];
+  const depot: [number, number] = [box.x + HOME_BOX.depot[0], box.y + HOME_BOX.depot[1]];
   const [ox, oy] = [depot[0] - GROWN_YARD.depot[0], depot[1] - GROWN_YARD.depot[1]];
   for (const t of GROWN_YARD.tiles) {
     const i = (oy + t.dy) * g.w + ox + t.dx;
     on.plot[i] = 0;
     on.deposit[i] = t.deposit;
   }
-  return firstRingOn(g, on, { plots: [YARD_PARTS], depot }, rule, salt, ringBoxOf(box));
+  // A yard that stood on the guild land keeps its room by its depot: its yard plot holds every tile within `ROOM` of it.
+  // A yard made at its first take never stood there, and takes a new yard's land as it is.
+  if (built !== null && built.ran)
+    for (let z = depot[1] - 1 - ROOM; z <= depot[1] + 1 + ROOM; z++)
+      for (let x = depot[0] - 1 - ROOM; x <= depot[0] + 1 + ROOM; x++) {
+        const i = z * g.w + x;
+        if (x >= 0 && z >= 0 && x < g.w && z < g.h && g.inside[i] === 1 && on.plot[i] === NONE && on.water[i] === 0)
+          on.plot[i] = 0;
+      }
+  const parts = firstRingOn(g, on, { plots: [YARD_PARTS], depot }, rule, salt, ringBoxOf(box));
+  // A new yard is made on the guild land, its depot as far from its origin as the guild's.
+  const [dx, dy] =
+    built === null
+      ? [LAND.depot[0] - LAND.origin[0], LAND.depot[1] - LAND.origin[1]]
+      : [built.depot[0] - built.origin[0], built.depot[1] - built.origin[1]];
+  return { ...parts, origin: [depot[0] - dx, depot[1] - dy] };
 }
 
 /**
@@ -531,7 +1051,7 @@ function naturalOn(
         far(facts[a]) - far(facts[b]) ||
         a - b,
     );
-  const namer = new Namer();
+  const namer = new Namer(first.plots);
   const natural = order.map((p): PlotParts => {
     const [f, cost] = [facts[p], priced[p]];
     if (f === undefined || cost === undefined) throw new Error(`No plot ${p}.`);

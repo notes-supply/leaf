@@ -145,31 +145,11 @@ describe("placing a yard on a land of its own", () => {
     expect(F.encode(moved.yard)).toBe(F.encode(straight.yard));
   });
 
-  test("a placed yard that holds a plot of its site's own stays where it is, and says which", () => {
-    const placed = F.placeOn(staged("gate"), CASE_LAND.land);
-    if ("refused" in placed) throw new Error(placed.refused);
-    const y = placed.yard;
-    const own = y.land.plots.find((p) => !F.LAND.plots.some((q) => q.id === p.id));
-    if (!own) throw new Error("the land has no plot of its own");
-    y.plots.push(own.plot);
-    const second = sitedLand({ w: 360, h: 300, ring: 1, at: [140, 110], cell: 28, seed: 9 }).land;
-    expect(F.placeOn(y, second)).toEqual({ refused: `The yard holds ${own.name}, which is its site's own land` });
-  });
-
-  test("refuses, saying which, a land without a plot it owns, one whose ground differs, and one too small for it", () => {
+  test("refuses, saying which, a land without a plot it holds", () => {
     const y = staged("mid");
     const owned = y.plots.map((p) => y.land.plots[p]).find((p) => p && p.ring === 1);
     if (!owned) throw new Error("the mid yard owns no plot of the first ring");
     const without = sitedLand({ w: 300, h: 260, ring: 1, at: [100, 90], without: [owned.id] });
     expect(F.placeOn(y, without.land)).toEqual({ refused: `${owned.name} is not on that land` });
-    const parts = sitedParts({ w: 300, h: 260, ring: 1, at: [100, 90] });
-    const yard = parts.plots.findIndex((p) => p.id === "yard");
-    const tile = parts.plot.findIndex((n) => n === yard);
-    parts.deposit[tile] = F.item("tar");
-    const changed = F.landFromRecord(F.landText(parts), "c".repeat(64));
-    if (!changed) throw new Error("the changed land does not read");
-    expect("refused" in F.placeOn(y, changed) && F.placeOn(y, changed)).toMatchObject({
-      refused: expect.stringContaining("The ground of The Yard is not the same on that land"),
-    });
   });
 });
