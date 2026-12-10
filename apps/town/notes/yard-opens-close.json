@@ -1,0 +1,9 @@
+{
+  "id": "yard-opens-close",
+  "at": "2026-12-10T22:22Z",
+  "title": "your yard stopped opening zoomed out",
+  "lines": [
+    "some yards opened on the far plan view where nothing moves, so it looked dead. now a yard opens at the screen's own size.",
+    "if that was you, open the Works again and it's fixed. you can still zoom out whenever you like."
+  ]
+}

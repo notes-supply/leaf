@@ -131,6 +131,13 @@ export type FarRungs = readonly number[];
 export const zoomFor = (base: number, steps: number, far = 0, rungs: FarRungs = FAR): number =>
   clamp(base + steps, Math.max(1 - Math.min(far, rungs.length), base - ZOOM.out), base + ZOOM.in);
 
+/**
+ * The zoom a yard opens at, from the zoom kept (`zAt` gives a step's screen pixels to a yard's pixel): never on its
+ * plan or further out (under one), where nothing of the yard moves and a member takes it for dead; there, the
+ * screen's own size. A member may still zoom out to the plan; it is only never where a yard opens.
+ */
+export const openingZoom = (kept: number, zAt: (steps: number) => number): number => (zAt(kept) < 1 ? 0 : kept);
+
 /** How many screen pixels to a tile a step is drawn at, on a ladder whose far rungs are `rungs`. */
 export const tilePx = (step: number, rungs: FarRungs = FAR): number =>
   step >= 1 ? step * 16 : (rungs[-step] ?? rungs.at(-1) ?? 4);

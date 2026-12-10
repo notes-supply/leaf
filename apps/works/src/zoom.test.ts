@@ -9,6 +9,8 @@ import {
   keptStep,
   mapFar,
   natural,
+  openingZoom,
+  tilePx,
   yardStepFor,
   yardZoom,
   ZOOM,
@@ -111,5 +113,22 @@ describe("a yard opened in the country, its zoom kept as the yard's", () => {
     // A rest between the yard alone's steps, or further out than they go, keeps the nearest closer: still the yard.
     expect(yardZoom(base, yardStepFor(base, 1.25, 1), 1)).toBe(2);
     expect(yardZoom(base, yardStepFor(base, rests[0] ?? 0, 1), 1)).toBe(0.5);
+  });
+});
+
+describe("the zoom a yard opens at", () => {
+  test("a zoom kept out on the plan opens at the screen's own size; a near one as kept", () => {
+    // The tester's 3440 by 1305, the map's far zoom kept as the yard's: on a yard alone's ladder and on the country's.
+    const base = natural(3440, 1305);
+    const alone = (s: number): number => tilePx(zoomFor(base, s, 2)) / 16;
+    const rests = countryRests(mapFar(3440, 1305), base + ZOOM.in);
+    const at = rests.indexOf(base);
+    // As a yard opens in the country (`setYardZoom`): the rest the yard alone drew it at, the plan's 8 at the furthest.
+    const country = (s: number): number => rests[at + countryStepFor(rests, at, base, s, 2, 0.5)] ?? Number.NaN;
+    for (const zAt of [alone, country]) {
+      expect(openingZoom(-14, zAt)).toBe(0);
+      expect(openingZoom(-3, zAt)).toBe(-3);
+      expect(openingZoom(2, zAt)).toBe(2);
+    }
   });
 });
