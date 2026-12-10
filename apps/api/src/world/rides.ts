@@ -1,15 +1,12 @@
 // Members' rides over the world's ways, as Leaf keeps them: the latest each member sent, in memory only and never
 // written, a pure value of route and start (`@sequoia-leaf/world/ride`) that each page draws on its own clock. A ride
 // goes over the wire as how long ago it left, never a time of day, so no two devices' clocks need agree.
-import { readFileSync } from "node:fs";
-
 import type { PlayerId } from "@sequoia-leaf/core";
-import { edgeLength, readWorld, type World } from "@sequoia-leaf/world";
+import { edgeLength, type World } from "@sequoia-leaf/world";
 import { type Ride, seconds } from "@sequoia-leaf/world/ride";
 import { Context, Effect, Layer } from "effect";
 
-import { AppConfig } from "../config.ts";
-import { WorldFile } from "./claims.ts";
+import { WorldRegions } from "./regions.ts";
 
 /** A ride as it is sent and read: where it leaves from (on a way, going which way how fast), the node it goes to, and seconds since it left. */
 export interface RideWire {
@@ -83,14 +80,14 @@ export function checkRide(world: World, wire: RideWire, now: number): Checked | 
 
 /**
  * The rides the members are on (`ride.ts`), each the latest its member sent: kept in memory only, never written, and
- * shown to others only while it goes on and its member is present. Read from the world's file as Leaf starts, only
- * while the world is open.
+ * shown to others only while it goes on and its member is present. Checked against the world as it is when sent
+ * (`WorldRegions`), only while the world is open.
  */
 export class Rides extends Context.Service<
   Rides,
   {
-    /** The world's graph the rides go over, while it is open; null while shut. */
-    readonly world: World | null;
+    /** The world's graph the rides go over as it is now, while it is open; null while shut. */
+    readonly world: () => World | null;
     /** Keeps a member's ride, or forgets it (null: arrived or stopped); why not, where the ride does not read. */
     readonly keep: (player: PlayerId, name: string, wire: RideWire | null, now: number) => string | null;
     /** Every ride but `caller`'s, of members `present`, not over by `now`: with how long ago each left. */
@@ -100,7 +97,9 @@ export class Rides extends Context.Service<
   static readonly layer = Layer.effect(
     Rides,
     Effect.gen(function* () {
-      const world = (yield* AppConfig).worldOpen ? readWorld(readFileSync(yield* WorldFile, "utf8")) : null;
+      // The world as it is when each ride is sent: it grows, and every way of it is numbered as it was.
+      const regions = yield* WorldRegions;
+      const world = (): World | null => regions.now()?.world ?? null;
       const kept = new Map<PlayerId, Kept>();
       // Every ride sent takes the next number, so each member's go up with each ride they send.
       const sent = { n: 0 };
@@ -111,11 +110,12 @@ export class Rides extends Context.Service<
         world,
         keep: (player, name, wire, now) => {
           over(now);
-          if (wire === null || world === null) {
+          const w = world();
+          if (wire === null || w === null) {
             kept.delete(player);
             return null;
           }
-          const checked = checkRide(world, wire, now);
+          const checked = checkRide(w, wire, now);
           if ("refused" in checked) return checked.refused;
           sent.n += 1;
           kept.set(player, { ...checked, name, n: sent.n });

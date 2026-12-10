@@ -81,9 +81,9 @@ export class StateUnreadable extends Schema.Error<StateUnreadable>("StateUnreada
 /** A Works yard asked for before it is made: while the world is open, a member's yard is made where they take their first home. */
 export class NoYard extends Schema.Error<NoYard>("NoYard")(answer("no_yard"), { httpApiStatus: 409 }) {}
 
-/** The world while it is shut (`WORLD_OPEN`), where every route of it is none; a site `world.json` does not have; or one nobody holds. */
+/** The world while it is shut (`WORLD_OPEN`), where every route of it is none; a site or region the world does not have; or a site nobody holds. */
 export class WorldMissing extends Schema.Error<WorldMissing>("WorldMissing")(
-  answer("world_shut", "no_such_site", "not_held"),
+  answer("world_shut", "no_such_site", "not_held", "no_such_region"),
   {
     httpApiStatus: 404,
   },

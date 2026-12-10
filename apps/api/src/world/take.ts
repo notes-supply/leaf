@@ -7,6 +7,7 @@ import { Play, type Playing, Unheld } from "../play/service.ts";
 import { PlayStore } from "../play/store.ts";
 import { WorldClaims } from "./claims.ts";
 import { landsOf, placing, settled } from "./land.ts";
+import { WorldRegions } from "./regions.ts";
 
 /** What a take came to: the site held with the yard placed on its land, or why not, changing nothing. */
 export type Taken =
@@ -27,6 +28,7 @@ const UNHELD = {
  */
 export const homes = Effect.gen(function* () {
   const claims = yield* WorldClaims;
+  const regions = yield* WorldRegions;
   const play = yield* Play;
   const store = yield* PlayStore;
   /** Whether the player's yard stands on its site's land (`placed`) and holds a plot of that land's own (`settled`). */
@@ -41,9 +43,8 @@ export const homes = Effect.gen(function* () {
     });
   const take = (playing: Playing, site: number, now: number) =>
     Effect.gen(function* () {
-      const sited = claims.site(site);
-      const { ground } = claims;
-      if (sited === undefined || ground === null) return { is: "no_such_site" } satisfies Taken;
+      const sited = regions.site(site);
+      if (sited === undefined) return { is: "no_such_site" } satisfies Taken;
       if (sited.site.kind !== "home") return { is: "outpost" } satisfies Taken;
       // The site already held changes nothing, but for a yard not placed on its land yet (a merge kept an unplaced yard): placed there now.
       if ((yield* claims.mine(playing.playerId)) === site && (yield* standing(playing.playerId)).placed)
@@ -51,7 +52,11 @@ export const homes = Effect.gen(function* () {
       const placed = yield* play.place(
         playing,
         GAMES.works,
-        (text, bodies) => placing(ground, sited.site, sited.place, text, bodies),
+        (text, bodies) => {
+          // Its land made from its own region's ground, the site set in that region's tiles.
+          const { ground, site: local } = regions.ground(sited);
+          return placing(ground, local, sited.place, text, bodies);
+        },
         Effect.flatMap(claims.hold(playing.playerId, site, now), (is) =>
           is === "held" ? Effect.void : Effect.fail(new Unheld(UNHELD[is])),
         ),

@@ -49,7 +49,11 @@ const loadsWith = (path: string): string[] =>
 describe("Leaf's workers", () => {
   it("each start on two small files, their own modules loaded after Bun's start-up collection", () => {
     const entries = workerEntries();
-    expect(entries.map((e) => e.slice(SRC.length + 1))).toEqual(["play/catchup-worker.ts", "workers/checkpointer.ts"]);
+    expect(entries.map((e) => e.slice(SRC.length + 1))).toEqual([
+      "play/catchup-worker.ts",
+      "workers/checkpointer.ts",
+      "workers/grower.ts",
+    ]);
     for (const entry of entries)
       expect([entry, loadsWith(entry).map((p) => basename(p))]).toEqual([entry, ["start.ts"]]);
     expect(loadsWith(join(SRC, "workers", "start.ts"))).toEqual([]);

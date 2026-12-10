@@ -1,0 +1,157 @@
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+
+import { playerId } from "@sequoia-leaf/core";
+import { readRegion } from "@sequoia-leaf/world/regions";
+import { go } from "@sequoia-leaf/world/ride";
+import { Effect, Schema } from "effect";
+
+import { WorldRegionsShown } from "../src/api/schemas.ts";
+import type { Settings } from "../src/config.ts";
+import { RESERVE, WorldGrowth } from "../src/world/growth.ts";
+import { WorldRegions } from "../src/world/regions.ts";
+import { checkRide } from "../src/world/rides.ts";
+import { fakeBackend, rejection, sessionOf, testLeaf } from "./support.ts";
+
+const alice = playerId("10000000-0000-0000-0000-000000000001");
+const ORIGIN = "https://leaf.seqwawa.com";
+const T0 = Date.UTC(2026, 11, 10, 12);
+// One database on disk for the file, so a Leaf started again reads what the last one grew.
+const dir = mkdtempSync(join(process.env.TMPDIR ?? "/tmp", "leaf-regions-"));
+const databasePath = join(dir, "leaf.db");
+
+/** A Leaf with the world open on that database, Alice signed in. */
+function leafWith(config: Partial<Settings>) {
+  const { fetcher } = fakeBackend({ "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")) });
+  const leaf = testLeaf({ now: T0 }, fetcher, { worldOpen: true, databasePath, ...config });
+  const app = leaf.app();
+  const send = (method: string, path: string, body?: unknown, also: Record<string, string> = {}) =>
+    Promise.resolve(
+      app.request(path, {
+        method,
+        headers: { Cookie: "seq_session=alice-token", Origin: ORIGIN, "Content-Type": "application/json", ...also },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+    );
+  return { leaf, app, send };
+}
+
+// The first Leaf: growth off, so the test decides when it looks; every home but 35 held, short of the reserve.
+const first = leafWith({ worldGrow: false });
+let grew = 0;
+beforeAll(async () => {
+  const sites = await first.leaf.run(WorldRegions.use((r) => Effect.succeed(r.now()?.world.sites ?? [])));
+  const homes = sites.filter((s) => s.kind === "home");
+  const held = homes.slice(0, homes.length - (RESERVE.homes - 5));
+  await first.leaf.query((sql) =>
+    Effect.forEach(
+      held,
+      (s) => sql`INSERT INTO world_homes (site, player_id, moved_at) VALUES (${s.id}, ${`p-${s.id}`}, ${T0})`,
+    ).pipe(Effect.as([])),
+  );
+  grew = await first.leaf.run(WorldGrowth.use((g) => g.look));
+}, 180_000);
+afterAll(async () => {
+  await first.app.dispose();
+  await first.leaf.dispose();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe("the world as it grows", () => {
+  it("grows regions while its free homes fall short of the reserve, until they meet it", async () => {
+    expect(grew).toBeGreaterThan(0);
+    const free = await first.leaf.run(WorldGrowth.use((g) => g.free));
+    expect(free.homes).toBeGreaterThanOrEqual(RESERVE.homes);
+    expect(free.estates).toBeGreaterThanOrEqual(RESERVE.estates);
+    // And another look grows none.
+    expect(await first.leaf.run(WorldGrowth.use((g) => g.look))).toBe(0);
+  });
+
+  it("keeps each region grown in the database, the next numbered on from those before", async () => {
+    const rows = await first.leaf.query<{ region: number; file: string }>(
+      (sql) => sql`SELECT region, file FROM world_regions ORDER BY region`,
+    );
+    expect(rows.map((r) => r.region)).toEqual(Array.from({ length: grew }, (_, k) => k + 1));
+    for (const r of rows) expect(readRegion(r.file).region).toBe(r.region);
+    // A region is never changed or removed: the database refuses, and it stays as it was.
+    const was = await first.leaf.query<{ made_at: number }>(
+      (sql) => sql`SELECT made_at FROM world_regions WHERE region = 1`,
+    );
+    await rejection(first.leaf.query((sql) => sql`UPDATE world_regions SET made_at = 0 WHERE region = 1`));
+    await rejection(first.leaf.query((sql) => sql`DELETE FROM world_regions WHERE region = 1`));
+    expect(await first.leaf.query((sql) => sql`SELECT made_at FROM world_regions WHERE region = 1`)).toEqual(was);
+  });
+
+  it("lists the regions and serves each one's file and pictures by tag, unchanged at that tag", async () => {
+    const listed = Schema.decodeUnknownSync(WorldRegionsShown)(
+      await (await first.send("GET", "/v1/game/world/regions")).json(),
+    );
+    expect(listed.regions.map((r) => r.region)).toEqual(Array.from({ length: grew + 1 }, (_, k) => k));
+    expect(listed.regions[0]?.size).toBe(4096);
+    expect(listed.regions[1]?.size).toBe(2048);
+    const one = listed.regions[1];
+    if (one === undefined) throw new Error("no region 1");
+    const file = await first.send("GET", "/v1/game/world/regions/1/world.json");
+    expect(file.status).toBe(200);
+    expect(file.headers.get("etag")).toBe(one.etag);
+    expect(file.headers.get("cache-control")).toContain("immutable");
+    expect(readRegion(await file.text()).cell).toEqual(one.cell);
+    const ground = await first.send("GET", "/v1/game/world/regions/1/ground.png");
+    expect(ground.headers.get("content-type")).toBe("image/png");
+    expect(new Uint8Array(await ground.arrayBuffer()).subarray(1, 4)).toEqual(new TextEncoder().encode("PNG"));
+    const again = await first.send("GET", "/v1/game/world/regions/1/sites.png", undefined, {
+      "If-None-Match": one.etag,
+    });
+    expect(again.status).toBe(304);
+    expect((await first.send("GET", "/v1/game/world/regions/99/world.json")).status).toBe(404);
+  });
+
+  it("takes a home on a grown region as on the first: its land made from its own region's ground", async () => {
+    const country = await first.leaf.run(WorldRegions.use((r) => Effect.succeed(r.now())));
+    const site = country?.regions[1]?.file.sites.find((s) => s.kind === "home");
+    if (site === undefined) throw new Error("no home on region 1");
+    const taken = await first.send("POST", "/v1/game/world/claim", { site: site.id });
+    expect(taken.status).toBe(200);
+    expect(await taken.json()).toEqual({ site: site.id });
+  });
+
+  it("follows a ride from Guild Town's square to a gate on a grown region", async () => {
+    const country = await first.leaf.run(WorldRegions.use((r) => Effect.succeed(r.now())));
+    const world = country?.world;
+    const gate = country?.regions[1]?.file.sites[0]?.node;
+    if (world === undefined || gate === undefined) throw new Error("no grown region");
+    const { from } = go(world, world.towns[0]?.node ?? 0, gate, 0);
+    const wire = {
+      from: { edge: from.edge, s: from.s, dir: from.dir, speed: from.speed, heading: from.heading },
+      to: gate,
+      ago: 0,
+    };
+    const checked = checkRide(world, wire, 0);
+    expect("refused" in checked ? checked.refused : null).toBeNull();
+  });
+
+  it("reads the regions it grew again as it starts", async () => {
+    const again = leafWith({ worldGrow: false });
+    try {
+      const country = await again.leaf.run(WorldRegions.use((r) => Effect.succeed(r.now())));
+      expect(country?.regions.length).toBe(grew + 1);
+    } finally {
+      await again.app.dispose();
+      await again.leaf.dispose();
+    }
+  });
+
+  it("keeps the worker that grows to under half a core", async () => {
+    const metrics = await first.leaf.metrics();
+    const core = Number(/leaf_world_growth_core(?:\{[^}]*\})? ([\d.e-]+)/.exec(metrics)?.[1] ?? NaN);
+    expect(core).toBeGreaterThan(0);
+    expect(core).toBeLessThan(0.5);
+  });
+
+  it("grows nothing by itself while WORLD_GROW is off: a home taken asks for no look", async () => {
+    // The first Leaf has it off, and a home was taken on it above: only the test's own looks grew anything.
+    const rows = await first.leaf.query<{ n: number }>((sql) => sql`SELECT count(*) AS n FROM world_regions`);
+    expect(rows[0]?.n).toBe(grew);
+  });
+});

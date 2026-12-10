@@ -141,6 +141,33 @@ export const WorldYard = HttpApiSchema.WithHeaders(
 /** The yard on a site unchanged since the tag the page holds. */
 export const YardUnchanged = HttpApiSchema.Empty(304);
 
+/** The world's regions, the first first (`@sequoia-leaf/world/regions`): where each lies, and the tag its files carry. */
+export const WorldRegionsShown = Schema.Struct({
+  regions: Schema.Array(
+    Schema.Struct({
+      region: Schema.Int,
+      cell: Schema.Tuple([Schema.Int, Schema.Int]),
+      at: Schema.Tuple([Schema.Int, Schema.Int]),
+      size: Schema.Int,
+      etag: Schema.String,
+    }),
+  ),
+});
+/** A region's files never change once made: a page keeps each a year, and asks again only by its tag. */
+const RegionHeaders = { etag: Schema.String, "cache-control": Schema.String };
+/** A region's file (world.json's shape and where it lies, `RegionFile`). */
+export const RegionText = HttpApiSchema.WithHeaders(
+  Schema.String.pipe(HttpApiSchema.asText({ contentType: "application/json" })),
+  RegionHeaders,
+);
+/** One of a region's pictures (ground, sites or heights): a grey PNG, a byte a tile or texel. */
+export const RegionPicture = HttpApiSchema.WithHeaders(
+  Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array({ contentType: "image/png" })),
+  RegionHeaders,
+);
+/** A region's file unchanged since the tag the page holds. */
+export const RegionUnchanged = HttpApiSchema.Empty(304);
+
 /** A home site to take, or to move to: its id in `world.json`. */
 export const ClaimBody = Schema.Struct({ site: Schema.Int });
 

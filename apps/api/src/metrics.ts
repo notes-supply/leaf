@@ -157,6 +157,27 @@ export const worldNowhere = seriesOf(
 );
 /** Homes held on the world, counted again at each claim and giving up (`world/claims.ts`). */
 export const worldHomes = Metric.gauge("leaf_world_homes", { description: "Homes held on the world" });
+/** The world's regions, the first among them, counted as Leaf starts and as each grows (`world/regions.ts`). */
+export const worldRegions = Metric.gauge("leaf_world_regions", {
+  description: "Regions of the world, the first among them",
+});
+/**
+ * Each region grown (`world/growth.ts`): how long its making took, and the share of a core its worker kept to while
+ * making it (busy over all), which the worker holds under a half.
+ */
+export const worldGrowth = {
+  seconds: Metric.histogram("leaf_world_growth_seconds", {
+    description: "How long each region of the world took to grow, off the thread that serves",
+    boundaries: Metric.exponentialBoundaries({ start: 2, factor: 1.5, count: 10 }),
+  }),
+  core: Metric.gauge("leaf_world_growth_core", {
+    description: "The share of a core the last region's worker kept to while growing it",
+  }),
+  failed: Metric.counter("leaf_world_growth_failed_total", {
+    description: "Regions the world could not grow (Leaf tries again later)",
+    incremental: true,
+  }),
+};
 
 export const liveRefused = seriesOf(
   Metric.counter("leaf_live_refused_total", { description: "Live openings refused, by reason", incremental: true }),

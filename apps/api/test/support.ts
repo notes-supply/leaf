@@ -42,6 +42,7 @@ import { KeptLive } from "../src/play/tending.ts";
 import { CallMembers } from "../src/sittings/members.ts";
 import { Sittings } from "../src/sittings/service.ts";
 import { WorldFile } from "../src/world/claims.ts";
+import { WorldGrowth } from "../src/world/growth.ts";
 import { asleepIn, noSleeps, tellingClock } from "./waits.ts";
 
 export const MINUTE = 60_000;
@@ -251,9 +252,12 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
     ),
   );
   const layer = Layer.merge(
-    Layer.mergeAll(playing, credits, Sittings.layer.pipe(Layer.provideMerge(CallMembers.layer))).pipe(
-      Layer.provideMerge(between.pipe(Layer.provideMerge(stores))),
-    ),
+    Layer.mergeAll(
+      playing,
+      credits,
+      Sittings.layer.pipe(Layer.provideMerge(CallMembers.layer)),
+      WorldGrowth.layer,
+    ).pipe(Layer.provideMerge(between.pipe(Layer.provideMerge(stores)))),
     live,
   ).pipe(
     Layer.provideMerge(Watchers.layer),

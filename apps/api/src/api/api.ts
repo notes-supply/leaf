@@ -82,6 +82,9 @@ import {
   RaidDepths,
   RaidHeld,
   Rates,
+  RegionPicture,
+  RegionText,
+  RegionUnchanged,
   RequestBody,
   RequestMade,
   Requests,
@@ -99,6 +102,7 @@ import {
   Tunings,
   TuningShown,
   WearBody,
+  WorldRegionsShown,
   WorldShown,
   WorldYard,
   Worn,
@@ -560,7 +564,8 @@ export class InternalApi extends HttpApiGroup.make("internal")
 
 /**
  * The world's home sites while it is open (`WORLD_OPEN`): who holds which, the caller's own taken,
- * moved or given up, and the yard on a held site as it was kept. Shut, every route is `404` `world_shut`.
+ * moved or given up, and the yard on a held site as it was kept; and its regions as it grows, each's
+ * file and pictures. Shut, every route is `404` `world_shut`.
  */
 export class GameWorldApi extends HttpApiGroup.make("gameWorld")
   .add(
@@ -582,6 +587,17 @@ export class GameWorldApi extends HttpApiGroup.make("gameWorld")
       error: [Invalid, WorldMissing, SlowDown],
     }).middleware(RideBodyErrors),
     HttpApiEndpoint.get("rides", "/world/rides", { success: RidesShown, error: WorldMissing }),
+    HttpApiEndpoint.get("regions", "/world/regions", { success: WorldRegionsShown, error: WorldMissing }),
+    HttpApiEndpoint.get("regionFile", "/world/regions/:region/world.json", {
+      params: { region: Schema.String },
+      success: [RegionText, RegionUnchanged],
+      error: WorldMissing,
+    }),
+    HttpApiEndpoint.get("regionPicture", "/world/regions/:region/:picture", {
+      params: { region: Schema.String, picture: Schema.Literals(["ground.png", "sites.png", "height.png"]) },
+      success: [RegionPicture, RegionUnchanged],
+      error: WorldMissing,
+    }),
   )
   .middleware(Player)
   .prefix("/v1/game") {}

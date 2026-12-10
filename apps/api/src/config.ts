@@ -71,6 +71,11 @@ export interface Settings {
   /** Whether the world is open (`WORLD_OPEN`, off by default): while it is not, its routes are `404` and hello says nothing of it. */
   readonly worldOpen: boolean;
   /**
+   * Whether the world grows by itself while open (`WORLD_GROW`, off by default): when its free homes run low, Leaf makes
+   * the next region off the thread that serves (`world/growth.ts`). Off, the world is the regions made so far.
+   */
+  readonly worldGrow: boolean;
+  /**
    * The most players Live holds at once, connected or in their grace; more are turned away
    * (`live_full`) until some go. Read as Leaf starts: a new number takes a restart.
    */
@@ -205,6 +210,7 @@ export const settings: Config.Config<Settings> = Config.all({
   ),
   gameLeafSpending: Config.Boolean("GAME_LEAF_SPENDING").pipe(Config.withDefault(false)),
   worldOpen: Config.Boolean("WORLD_OPEN").pipe(Config.withDefault(false)),
+  worldGrow: Config.Boolean("WORLD_GROW").pipe(Config.withDefault(false)),
   gzipPages: Config.Boolean("GZIP_PAGES").pipe(Config.withDefault(false)),
   liveMostPlayers: Config.schema(Schema.Int.check(Schema.isGreaterThan(0)), "LIVE_MOST_PLAYERS").pipe(
     Config.withDefault(LIVE_MOST_PLAYERS),
@@ -251,6 +257,7 @@ export const settings: Config.Config<Settings> = Config.all({
       gameSignInUrl: read.gameSignInUrl,
       gameLeafSpending: read.gameLeafSpending,
       worldOpen: read.worldOpen,
+      worldGrow: read.worldGrow,
       liveMostPlayers: read.liveMostPlayers,
       playWorkers: read.playWorkers,
       activity:

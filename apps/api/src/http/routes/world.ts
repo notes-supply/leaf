@@ -13,6 +13,8 @@ import { GAMES } from "../../play/games.ts";
 import { Play } from "../../play/service.ts";
 import { PlayStore } from "../../play/store.ts";
 import { WorldClaims } from "../../world/claims.ts";
+import { WorldGrowth } from "../../world/growth.ts";
+import { WorldRegions } from "../../world/regions.ts";
 import { Rides } from "../../world/rides.ts";
 import { homes } from "../../world/take.ts";
 import { playingOf } from "./shared.ts";
@@ -27,8 +29,10 @@ const YARD_READS = { rate: 4, burst: 160 } as const;
 const CLAIMS = { rate: 1 / 3, burst: 20 } as const;
 // A member sends a ride at each Go and each arrival: a few a minute; ten at once, then one a second, past any rider.
 const RIDES = { rate: 1, burst: 10 } as const;
-/** A site as a path names it: a whole number written plainly. */
+/** A site or region as a path names it: a whole number written plainly. */
 const SITE = /^(0|[1-9]\d{0,8})$/;
+/** A region's files never change once made: kept a year by the page, asked for again only by tag. */
+const KEPT = "private, max-age=31536000, immutable";
 const REFUSALS = ["taken", "gone", "settled", "too_small", "no_room", "not_placed"] as const;
 /** A placing's refusal as the claim answers it: `not_placed` for any the answer does not name. */
 const refusal = (code: string): (typeof REFUSALS)[number] => REFUSALS.find((r) => r === code) ?? "not_placed";
@@ -46,7 +50,18 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
     const claiming = new Allowances([CLAIMS], 1000);
     const riding = new Allowances([RIDES], 1000);
     const rides = yield* Rides;
+    const regions = yield* WorldRegions;
+    const growth = yield* WorldGrowth;
     const visits = yield* Visits;
+    /** A region by the number a path names, while the world is open. */
+    const regionNamed = (named: string) =>
+      Effect.gen(function* () {
+        yield* open;
+        const region = SITE.test(named) ? regions.now()?.regions[Number(named)] : undefined;
+        if (region === undefined)
+          return yield* new WorldMissing({ code: "no_such_region", message: "The world has no such region" });
+        return region;
+      });
     const { take, standing } = yield* homes;
     // Each claim result shown at 0 from the start, so the first of one (a `not_placed`) is counted by `increase` too.
     for (const result of ["held", "moved", "again", ...REFUSALS, "state_unreadable"])
@@ -88,6 +103,8 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             switch (taken.is) {
               case "held":
                 yield* counted(worldClaims, had === null ? "held" : had === taken.site ? "again" : "moved");
+                // One fewer free home: Leaf looks whether the world should grow, off this request.
+                yield* growth.nudge;
                 return { site: taken.site };
               case "no_such_site":
                 return yield* new WorldMissing({ code: "no_such_site", message: "The world has no such site" });
@@ -151,6 +168,47 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             const now = yield* Clock.currentTimeMillis;
             const { here } = yield* visits.lists(now);
             return { rides: rides.shown(playerId, new Set(here.present.map((p) => p.playerId)), now) };
+          }),
+        )
+        // The world's regions as grown so far, and each's file and pictures by tag.
+        .handle("regions", () =>
+          Effect.gen(function* () {
+            yield* open;
+            const country = regions.now();
+            return {
+              regions: (country?.regions ?? []).map(({ file, etag }) => ({
+                region: file.region,
+                cell: file.cell,
+                at: file.at,
+                size: file.size,
+                etag,
+              })),
+            };
+          }),
+        )
+        .handle("regionFile", ({ params }) =>
+          Effect.gen(function* () {
+            const region = yield* regionNamed(params.region);
+            const request = yield* HttpServerRequest.HttpServerRequest;
+            if (request.headers["if-none-match"] === region.etag) return undefined;
+            return HttpApiSchema.withHeaders({
+              body: region.text,
+              headers: { etag: region.etag, "cache-control": KEPT },
+            });
+          }),
+        )
+        .handle("regionPicture", ({ params }) =>
+          Effect.gen(function* () {
+            const region = yield* regionNamed(params.region);
+            const request = yield* HttpServerRequest.HttpServerRequest;
+            if (request.headers["if-none-match"] === region.etag) return undefined;
+            const picture =
+              params.picture === "ground.png"
+                ? region.ground
+                : params.picture === "sites.png"
+                  ? region.sites
+                  : region.height;
+            return HttpApiSchema.withHeaders({ body: picture, headers: { etag: region.etag, "cache-control": KEPT } });
           }),
         )
         .handle("giveUp", () =>
