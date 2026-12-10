@@ -47,7 +47,7 @@ import {
 import { ask, mine, refusal, town } from "./leaf.ts";
 import type { Letter } from "./letter.ts";
 import { newestAt } from "./notes.ts";
-import { fullNotes, questTitle } from "./papers.ts";
+import { fullNotes, noteWords, questTitle } from "./papers.ts";
 import { emote, EMOTE_NAMES, newsNow } from "./players.ts";
 import { icon, type Sprites } from "./sprites.ts";
 import { tallyPanel } from "./tallyui.ts";
@@ -189,7 +189,7 @@ function newsTab(list: HTMLElement): void {
         {},
         el("div", "k-label", { text: noteWhen(n.at) }),
         el("div", "k-title", { text: n.title }),
-        ...n.lines.map((text) => el("div", "k-read", { text })),
+        ...n.lines.map((text) => el("div", "k-read", {}, ...noteWords(text))),
         ...(n.more ? fullNotes(n.more) : []),
       ),
     ),
