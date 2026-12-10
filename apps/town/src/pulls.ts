@@ -16,16 +16,15 @@ import {
   type Tier,
   topChance,
 } from "@sequoia-leaf/pulls";
+import { EVERGREEN, poolName, prizeName, setHeadliner } from "@sequoia-leaf/pulls/names.ts";
 import type { BannerPerson } from "@sequoia-leaf/pulls/wire.ts";
 import { type Banner, BANNERS, GROVE } from "@sequoia-leaf/raid/content/banners.ts";
-import { type Catalog, catalogAt, catalogOf, rarityIn } from "@sequoia-leaf/raid/content/catalog.ts";
-import { type FigureId, figureIn, isFigureId } from "@sequoia-leaf/raid/content/figures.ts";
-import { LOOK_KINDS, LOOKS } from "@sequoia-leaf/raid/content/looks.ts";
-import { eraAt, LAST_ERA } from "@sequoia-leaf/raid/content/releases.ts";
-import { thingOf } from "@sequoia-leaf/town/things.ts";
+import { type Catalog, catalogOf, rarityIn } from "@sequoia-leaf/raid/content/catalog.ts";
+import { type FigureId, figureIn } from "@sequoia-leaf/raid/content/figures.ts";
+import { eraAt } from "@sequoia-leaf/raid/content/releases.ts";
 
 export { GROVE };
-export const EVERGREEN = "Evergreen";
+export { EVERGREEN, poolName, prizeName, setHeadliner };
 
 export const FIGURES_PLAY =
   "The figures you pull here play in The Little Raid. The Little Raid is on the great stump in the east.";
@@ -65,25 +64,6 @@ export const showing = (
 export const firstPool = (shown: readonly Showing[]): string => shown[0]?.id ?? GROVE;
 export const poolStill = (pool: string, shown: readonly Showing[]): string =>
   pool === GROVE || shown.some((b) => b.id === pool) ? pool : GROVE;
-
-function headlinerName(banner: string, people: readonly BannerPerson[]): string | null {
-  const row = BANNERS.find((b) => b.id === banner);
-  if (row?.look === "set" || row?.shows === "title") return figureIn(catalogAt(LAST_ERA), row.headliner).name;
-  return people.find((b) => b.id === banner)?.headliner?.name ?? null;
-}
-export const setHeadliner = (banner: string): FigureId | null =>
-  BANNERS.find((b) => b.id === banner && b.look === "set")?.headliner ?? null;
-
-export const poolName = (pool: string, banners: readonly BannerPerson[]): string =>
-  pool === GROVE ? EVERGREEN : (BANNERS.find((b) => b.id === pool)?.name ?? headlinerName(pool, banners) ?? "A banner");
-
-export function prizeName(cat: Catalog, prize: string, banners: readonly BannerPerson[]): string {
-  const [kind = "", id = ""] = prize.split(":");
-  if (kind === "figure") return isFigureId(id) ? figureIn(cat, id).name : id;
-  if (kind === "thing") return thingOf(id)?.name ?? id;
-  if (kind === "look") return LOOK_KINDS.flatMap((k) => LOOKS[k]).find((l) => l.id === id)?.name ?? id;
-  return headlinerName(id, banners) ?? "The headliner";
-}
 
 export interface Reveal {
   readonly name: string;

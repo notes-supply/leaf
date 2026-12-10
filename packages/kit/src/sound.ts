@@ -1,4 +1,7 @@
 import { type Settings, settings } from "./settings.ts";
+import { type Hiss, note, penta, type Tone } from "./voice.ts";
+
+export { type Hiss, note, penta, type Tone, type Voice } from "./voice.ts";
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -78,14 +81,6 @@ export function within(kind: string, f: () => void): void {
 const silent = (): boolean =>
   playing.hushed || gainOf(settings.now) === 0 || (playing.kind !== null && !heard(playing.kind));
 
-export interface Tone {
-  type?: OscillatorType;
-  vol?: number;
-  slide?: number;
-  at?: number;
-  attack?: number;
-}
-
 export function tone(freq: number, dur: number, o: Tone = {}): void {
   if (!ctx || !master || silent()) return;
   const t0 = ctx.currentTime + (o.at ?? 0);
@@ -104,11 +99,7 @@ export function tone(freq: number, dur: number, o: Tone = {}): void {
   osc.stop(t0 + dur + 0.02);
 }
 
-export function noise(
-  dur: number,
-  freq: number,
-  o: { vol?: number; at?: number; slide?: number; q?: number } = {},
-): void {
+export function noise(dur: number, freq: number, o: Hiss = {}): void {
   if (!ctx || !master || !hiss || silent()) return;
   const t0 = ctx.currentTime + (o.at ?? 0);
   const src = ctx.createBufferSource();
@@ -129,10 +120,6 @@ export function noise(
   src.start(t0, Math.random() * 0.5);
   src.stop(t0 + dur + 0.02);
 }
-
-export const note = (semi: number): number => 440 * 2 ** (semi / 12);
-const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
-export const penta = (i: number): number => note(PENTA[((i % PENTA.length) + PENTA.length) % PENTA.length] ?? 0);
 
 const KIT = {
   buttons: "kit.buttons",
