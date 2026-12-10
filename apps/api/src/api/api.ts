@@ -12,6 +12,7 @@ import {
 } from "effect/http-api";
 
 import type { Asker } from "../backend/requests.ts";
+import { OfferBody, OfferShown, TradeShown, TradesShown } from "../trade/wire.ts";
 import type { DiscordId } from "../wire.ts";
 import {
   BadOrigin,
@@ -36,6 +37,7 @@ import {
   SlowDown,
   StaffOnly,
   StateUnreadable,
+  TradeRefused,
   Unauthorized,
   WorldMissing,
 } from "./errors.ts";
@@ -203,6 +205,11 @@ export class TuningBodyErrors extends HttpApiMiddleware.Service<TuningBodyErrors
 }) {}
 
 export class MuteBodyErrors extends HttpApiMiddleware.Service<MuteBodyErrors>()("leaf/api/MuteBodyErrors", {
+  error: Invalid,
+}) {}
+
+/** Answers an offer's body that does not decode with `invalid_offer`. */
+export class TradeBodyErrors extends HttpApiMiddleware.Service<TradeBodyErrors>()("leaf/api/TradeBodyErrors", {
   error: Invalid,
 }) {}
 
@@ -538,6 +545,39 @@ export class GameItemsApi extends HttpApiGroup.make("gameItems")
   .middleware(Player)
   .prefix("/v1/game") {}
 
+const OfferParams = { offer: Schema.String };
+
+/**
+ * Critters trades (`trade/`): the caller's offers waiting each way, those ended lately, and their trades; an offer
+ * made; and one accepted (the trade), declined or withdrawn. Shut by tuning (`trade.open`), only reads and ends work.
+ */
+export class GameTradesApi extends HttpApiGroup.make("gameTrades")
+  .add(
+    HttpApiEndpoint.get("trades", "/trades", { success: TradesShown }),
+    HttpApiEndpoint.post("offer", "/trades", {
+      payload: OfferBody,
+      success: OfferShown,
+      error: [Invalid, TradeRefused, StateUnreadable],
+    }).middleware(TradeBodyErrors),
+    HttpApiEndpoint.post("accept", "/trades/:offer/accept", {
+      params: OfferParams,
+      success: TradeShown,
+      error: [Missing, TradeRefused, StateUnreadable],
+    }),
+    HttpApiEndpoint.post("decline", "/trades/:offer/decline", {
+      params: OfferParams,
+      success: OfferShown,
+      error: [Missing, TradeRefused],
+    }),
+    HttpApiEndpoint.post("withdraw", "/trades/:offer/withdraw", {
+      params: OfferParams,
+      success: OfferShown,
+      error: [Missing, TradeRefused],
+    }),
+  )
+  .middleware(Player)
+  .prefix("/v1/game") {}
+
 const KeyParams = { key: Schema.String };
 
 export class InternalApi extends HttpApiGroup.make("internal")
@@ -621,6 +661,7 @@ export class LeafApi extends HttpApi.make("sequoia-leaf")
   .add(GameTuningApi)
   .add(GameTalkApi)
   .add(GameItemsApi)
+  .add(GameTradesApi)
   .add(GameWorldApi)
   .add(InternalApi)
   .middleware(BodyLimit)

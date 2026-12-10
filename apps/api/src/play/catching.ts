@@ -153,6 +153,10 @@ const slicesOf = (m: Means, catchups: Catchups, c: Catch) =>
 const sliceTimed = (job: Job, phase: "queue" | "simulation", ns: bigint) =>
   Metric.update(playSliceSeconds({ game: job.lane.played.id, kind: job.kind, phase }), Math.max(0, Number(ns)) / 1e9);
 
+/** Whether a job of a game caught up on the workers finds its stored state due: due by its moment, and not the copy held here. */
+export const dueAway = (job: Job, seen: Option.Option<StoredAt>): boolean =>
+  Option.exists(seen, (at) => at.dueAt !== null && at.dueAt <= job.at && at.rev !== job.lane.copy?.rev);
+
 export const catchingUp = (m: Means) => {
   const begun = { catchups: 0 };
   return (job: Job, seen?: Option.Option<StoredAt>) =>
@@ -161,11 +165,7 @@ export const catchingUp = (m: Means) => {
       const { player, played } = lane;
       const catchups = m.catchups;
       if (catchups === null || !onWorkers(played)) return false;
-      const due = Option.exists(
-        seen ?? Option.none(),
-        (at) => at.dueAt !== null && at.dueAt <= job.at && at.rev !== lane.copy?.rev,
-      );
-      if (seen !== undefined && (job.kind === "tend" || !due)) return false;
+      if (seen !== undefined && (job.kind === "tend" || !dueAway(job, seen))) return false;
       const found = yield* m.inSqlite(job, m.store.read(player, played.id));
       if (Option.isNone(found)) return false;
       if (played.needs(found.value.state).length > 0) return false;

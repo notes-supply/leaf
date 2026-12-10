@@ -30,6 +30,7 @@ import {
   type Walk,
 } from "./shapes.ts";
 import { SPECIES } from "./species.ts";
+import { between, type Moved, type Offer } from "./trade.ts";
 import { advance, endOf, type Kit, kitOf } from "./walk.ts";
 
 export type { State } from "./shapes.ts";
@@ -249,8 +250,10 @@ function buy(s: State, item: ForSale, count: number): Answer {
   };
 }
 
-/** The rules run with a table of species: Leaf's with `SPECIES`, the tests' with their own. */
-export function critters(species: readonly Species[]): Game<State, Command, CrittersView, Note> {
+/** The rules run with a table of species: Leaf's with `SPECIES`, the tests' with their own. A trade is `between` (`trade.ts`). */
+export function critters(
+  species: readonly Species[],
+): Game<State, Command, CrittersView, Note, never, never, Offer, readonly Moved[]> {
   const kit: Kit = kitOf(species);
   const starters = species.filter((s) => s.starter === true).map((s) => s.id);
 
@@ -287,7 +290,7 @@ export function critters(species: readonly Species[]): Game<State, Command, Crit
       species: id,
       moonlit: false,
       xp: xpAt(NUMBERS.starterLevel),
-      met: { at: ctx.now, place: "start", by: ctx.player.id },
+      met: { at: ctx.now, place: "start", by: ctx.player.id, n: s.next },
     };
     const state = { ...s, hollow: [critter], party: [critter.n], seen: [id], caught: [id], next: s.next + 1 };
     return { state, notes: [{ t: "started", critter: critterView(critter) }] };
@@ -335,7 +338,7 @@ export function critters(species: readonly Species[]): Game<State, Command, Crit
         species: x.species,
         moonlit: x.moonlit,
         xp: xpAt(x.level),
-        met: { at: ctx.now, place: x.place, by: ctx.player.id },
+        met: { at: ctx.now, place: x.place, by: ctx.player.id, n: x.n },
       };
       const { [x.species]: _, ...rest } = s.slipped;
       const state: State = {
@@ -407,6 +410,7 @@ export function critters(species: readonly Species[]): Game<State, Command, Crit
     decode: decodeState,
     encode: encodeState,
     command: readCommand,
+    between,
   };
 }
 
@@ -454,12 +458,14 @@ function critterOf(v: unknown): Critter | null {
   const { met } = v;
   if (!whole(v.xp, 0) || !isRecord(met) || !time(met.at) || !isName(met.place) || !isName(met.by)) return null;
   if (v.name !== undefined && (typeof v.name !== "string" || v.name.length > 200)) return null;
+  // A critter stored before trading kept no catcher's number: none had been traded, so it is its own.
+  if (met.n !== undefined && !whole(met.n, 1)) return null;
   const c = {
     n: v.n,
     species: v.species,
     moonlit: v.moonlit,
     xp: v.xp,
-    met: { at: met.at, place: met.place, by: met.by },
+    met: { at: met.at, place: met.place, by: met.by, n: whole(met.n, 1) ? met.n : v.n },
   };
   return typeof v.name === "string" ? { ...c, name: v.name } : c;
 }

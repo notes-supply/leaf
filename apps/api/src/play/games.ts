@@ -12,6 +12,7 @@ import {
   type Logged,
   type Meeting,
   newerThan,
+  type PairRefused,
   type PlayerId,
   type Running,
   type Standing,
@@ -62,7 +63,12 @@ export interface Held {
   readonly running: (now: number) => Running | null;
 }
 
-export interface Played {
+/**
+ * A game as Leaf's play service holds it. A game that changes two players' states as one (`Game.between`) takes a
+ * `Deal` and makes a `Made`: `between` runs it on two states held here, already run on to now, and on success both
+ * hold their new states. Null for a game with no such change.
+ */
+export interface Played<Deal = never, Made = unknown> {
   readonly id: GameId;
   // The version of its rules Leaf runs (core's `rulesVersion`), made as Leaf started: every answer says it, for the page to check its own.
   readonly rules: string;
@@ -86,6 +92,7 @@ export interface Played {
   // Whether a player's state is made only where their home is taken, while the world is open (a Works yard, `Play.place`):
   // until then they have none, and no other job makes one.
   readonly homed: boolean;
+  readonly between: ((a: Held, b: Held, deal: Deal) => { readonly made: Made } | PairRefused) | null;
 }
 
 const doneOf = <S, N>(done: Done<S, N>) => ({
@@ -157,10 +164,10 @@ function keeperOf<State>(
 const choreOf = <Command>(game: { readonly chore?: (command: Command) => boolean }, command: Command | null): boolean =>
   command !== null && game.chore?.(command) === true;
 
-export function played<State, Command, View, Note, Short, Rec>(
-  game: Game<State, Command, View, Note, Short, Rec>,
+export function played<State, Command, View, Note, Short, Rec, Deal = never, Made = never>(
+  game: Game<State, Command, View, Note, Short, Rec, Deal, Made>,
   { room = () => null, showsDoors = false, staff = () => null, copy, homed = false }: PlayedWith<State, Command> = {},
-): Played {
+): Played<Deal, Made> {
   const commandOf = readerOf((raw) => game.command(raw), staff);
   const needs = (text: string): readonly string[] => game.needs?.(text) ?? [];
   // Records read, the latest used last: one past `RECORDS_KEPT` lets go of the one used least lately.
@@ -183,6 +190,8 @@ export function played<State, Command, View, Note, Short, Rec>(
     return recs === null ? null : game.decode(text, recs);
   };
   const keeping = keeperOf(game, copy);
+  // The state each held copy holds, for a change to two of them at once (`between`).
+  const states = new WeakMap<Held, { readonly now: () => State; readonly set: (next: State) => void }>();
   const held = (decoded: State, stored: string | null): Held => {
     let state = decoded;
     let undo: ((then: State) => State) | null = null;
@@ -225,7 +234,7 @@ export function played<State, Command, View, Note, Short, Rec>(
       standing: () => game.standing?.(current()) ?? null,
       awards: () => game.awards?.(current()) ?? [],
     };
-    return {
+    const holding: Held = {
       run: (ctx, more, raw) => game.tend?.(current(), ctx, more, commandOf(raw) ?? undefined) ?? false,
       open: (ctx) => {
         state = game.advance(current(), ctx);
@@ -243,6 +252,25 @@ export function played<State, Command, View, Note, Short, Rec>(
       standing: opened.standing,
       running: (now) => game.running?.(current(), now) ?? null,
     };
+    states.set(holding, {
+      now: current,
+      set: (next) => {
+        state = next;
+        undo = null;
+      },
+    });
+    return holding;
+  };
+  const between = (a: Held, b: Held, deal: Deal): { readonly made: Made } | PairRefused => {
+    const [x, y] = [states.get(a), states.get(b)];
+    if (x === undefined || y === undefined)
+      throw new Error(`A ${game.id} change to two states was handed another game's`);
+    const done = game.between?.(x.now(), y.now(), deal);
+    if (done === undefined) throw new Error(`${game.id} changes no two states at once`);
+    if ("refused" in done) return done;
+    x.set(done.a);
+    y.set(done.b);
+    return { made: done.made };
   };
   return {
     id: game.id,
@@ -266,6 +294,7 @@ export function played<State, Command, View, Note, Short, Rec>(
     echoes: game.echo !== undefined,
     room,
     homed,
+    between: game.between === undefined ? null : between,
   };
 }
 
@@ -333,6 +362,9 @@ export const ctxOf = (
 
 const RULES = fromMacro("rulesVersions", () => rulesVersions());
 
+/** Critters as Leaf plays it, with the deal its trades take (`Play.between`). */
+export const PLAYED_CRITTERS = played(CRITTERS);
+
 export const GAMES: Readonly<Record<GameId, Played>> = {
   raid: played(RAID),
   works: played(FACTORY, {
@@ -342,7 +374,7 @@ export const GAMES: Readonly<Record<GameId, Played>> = {
   }),
   town: played(TOWN, { room: campRoom, showsDoors: true }),
   pulls: played(PULLS, { staff: readStaffCommand }),
-  critters: played(CRITTERS),
+  critters: PLAYED_CRITTERS,
 };
 
 export const POSTING: readonly GameId[] = Object.values(GAMES).flatMap((p) => (p.posts ? [p.id] : []));

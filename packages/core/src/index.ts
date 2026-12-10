@@ -233,6 +233,7 @@ export {
 } from "./country.ts";
 export { type AboutChange, aboutChange, applyAbout, readWho, type Who } from "./about.ts";
 export {
+  type Both,
   type CoinChange,
   COMMAND_ID,
   CATCHING_UP,
@@ -256,6 +257,7 @@ export {
   MOST_COMMANDS,
   MOST_FLUSHED,
   newerThan,
+  type PairRefused,
   type Placed,
   playPath,
   type Refused,

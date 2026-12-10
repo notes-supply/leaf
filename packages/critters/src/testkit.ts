@@ -146,9 +146,10 @@ export const atLevel = (s: State, level: number): State => withXp(s, xpAt(level)
 
 export const advanced = (s: State, now: number): State => GAME.advance(s, ctxAt(now));
 
-/** The state with one more critter: a copy of its first, numbered `n`, of `species` if one is named. */
+/** The state with one more critter: a copy of its first, numbered `n` and caught as `n`, of `species` if one is named. */
 export function withCritter(s: State, n: number, species?: string): State {
   const [first] = s.hollow;
   if (!first) throw new Error("no critter to copy");
-  return { ...s, hollow: [...s.hollow, { ...first, n, ...(species === undefined ? {} : { species }) }] };
+  const critter = { ...first, n, met: { ...first.met, n }, ...(species === undefined ? {} : { species }) };
+  return { ...s, hollow: [...s.hollow, critter], next: Math.max(s.next, n + 1) };
 }
