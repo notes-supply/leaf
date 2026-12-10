@@ -285,7 +285,10 @@ const home = (): Pt => ({ x: S.world.land.depot[0] * TILE + 8, y: S.world.land.d
 
 /** Keeps how the member had the screen. */
 const keepSettings = (): void => {
-  keepZoom(screen, false, zoomSteps());
+  // Choosing a home, the page stands on the country's map, not the yard: the yard taken there opens at the screen's own
+  // size, close in, never at the map's far zoom (the plan, where nothing moves).
+  const choosing = firstHome.on || (homeless.on && !homeless.alone);
+  keepZoom(screen, false, choosing ? 0 : zoomSteps());
   keepScreen();
 };
 
