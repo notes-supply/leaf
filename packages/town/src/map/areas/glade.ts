@@ -88,7 +88,8 @@ export const GLADE: Area = {
       piece: "grove",
       stand: { x: 0, y: 14 },
       face: 3,
-      prompt: { x: 0, y: -58 },
+      // Over the tree's top, so the tag never lies across the lit tree behind the stone.
+      prompt: { x: 0, y: -120 },
     },
   ],
   clearings: [{ piece: "grove", x: 0, y: 15, r: 13 }],
