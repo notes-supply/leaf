@@ -92,8 +92,8 @@ cd infra/moderator && bun test && bun check
 The folder installs nothing: Wrangler bundles the three files in `src/`, and the types come from
 `packages/core`'s `@types/bun` after `bun install` at the root. The repository's lint and `bun fmt` cover it.
 
-The tests need no network: a stand-in model answer and a counter with a hand-set clock. The repository's
-`verify` and CI do not run them or type-check the folder yet, because `infra/` is not one of its workspaces.
+The tests need no network: a stand-in model answer and a counter with a hand-set clock. `infra/` is not one of
+the repository's workspaces, so `verify` does not run them or type-check the folder; CI's `infra/` job does.
 
 ## The eval
 
