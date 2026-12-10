@@ -297,9 +297,9 @@ export function critters(species: readonly Species[]): Game<State, Command, Crit
     if (isOut(s)) return no("walking");
     if (placeOf(c.place) === undefined) return no("no_such_place");
     if (s.party.length === 0) return no("no_party");
-    if (s.bag.sap < c.sap) return no("not_enough_sap");
     const back = s.walk === null ? null : welcome(s, s.walk);
     const was = back?.state ?? s;
+    if (was.bag.sap < c.sap) return no("not_enough_sap");
     const w: Walk = {
       n: was.next,
       place: c.place,

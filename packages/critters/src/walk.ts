@@ -85,7 +85,7 @@ function stretch(kit: Kit, s: State, walk: Walk, k: number, at: number): State {
       : undefined;
   const bag = found === undefined ? s.bag : { ...s.bag, [found]: Math.min(NUMBERS.bag, s.bag[found] + 1) };
   const place = placeOf(walk.place);
-  const party = s.hollow.filter((c) => s.party.includes(c.n));
+  const party = s.party.flatMap((n) => s.hollow.find((c) => c.n === n) ?? []);
   const fighters = party.flatMap((c): Fighter[] => {
     const species = kit.species.get(c.species);
     return species ? [{ species, level: levelOf(c.xp) }] : [];
