@@ -10,11 +10,11 @@ import { PETS } from "@sequoia-leaf/town/camp.ts";
 import { PLACES } from "@sequoia-leaf/town/map/map.ts";
 import { KIND_NAMES, KINDS, thingOpen, THINGS } from "@sequoia-leaf/town/things.ts";
 
-import { type CampArt, campIcon } from "./campart.ts";
-import { paintBackdrop, paintGround, paintNear, paintTrunk } from "./ground.ts";
-import { icon, type Sprite, type Sprites } from "./sprites.ts";
-import { tallyBoard } from "./tallyart.ts";
-import { requestArt } from "./treasuryart.ts";
+import { type CampArt, campIcon } from "../src/campart.ts";
+import { paintBackdrop, paintGround, paintNear, paintTrunk } from "../src/ground.ts";
+import { icon, type Sprite, type Sprites } from "../src/sprites.ts";
+import { tallyBoard } from "../src/tallyart.ts";
+import { requestArt } from "../src/treasuryart.ts";
 
 export function showSheet(s: Sprites, bodies: readonly Body[], folk: readonly Sprite[]): void {
   const part = new URLSearchParams(location.search).get("sheet") ?? "";

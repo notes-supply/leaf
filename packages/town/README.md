@@ -139,8 +139,9 @@ page and Leaf must agree on.
    the trail, a pond too small for its glints, or a walk of the town's own longer than its round gives
    it (then give that walk more seconds in `ROUNDS` in `clock.ts`).
    The page's tests say when a string of lights no longer ends on something that could hold it.
-3. Look at it: open the town with `?sheet=map`, which draws the town with every square, the blocked
-   ones in red, each piece's id, the seats, the places and the spots.
+3. Look at it: build the art sheet page (`apps/town/review/sheet-page.ts` says how) and open it with
+   `?sheet=map`, which draws the town with every square, the blocked ones in red, each piece's id, the
+   seats, the places and the spots.
 
 ## The town by the clock
 
