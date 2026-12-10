@@ -46,7 +46,7 @@ type Ended = Exclude<Status, "waiting">;
 /** Why a trade is refused, before it is said to whoever asked. */
 type Refusal =
   | { readonly code: "closed" | "self" | "too_many_things" | "catching_up" }
-  | { readonly code: "guest" | "too_many_waiting" | "daily_limit"; readonly by: Party }
+  | { readonly code: "too_many_waiting" | "daily_limit"; readonly by: Party }
   | { readonly code: "held"; readonly why: TradeWhy; readonly by: Party }
   | { readonly code: "ended"; readonly status: Ended }
   | { readonly code: "void"; readonly why: TradeWhy; readonly by: Party };
@@ -78,8 +78,6 @@ function refused(you: Party, no: Refusal, t: TradeData): TradeRefused {
       const whose = TRADE_REFUSALS[no.why][no.by === you ? "you" : "they"];
       return new TradeRefused({ code: "void", message: `That offer is void. ${whose}`, by: no.by, why: no.why });
     }
-    case "guest":
-      return told(no.by === you ? "Guests cannot trade." : "They play as a guest, and guests cannot trade.");
     case "too_many_waiting":
       return told(
         no.by === you
@@ -157,7 +155,7 @@ const heldOf = (store: PlayStore["Service"], player: PlayerId, now: number) =>
     if (decoded === null) return "unreadable" as const;
     const ctx = ctxOf({ playerId: player, guest: found.value.guest }, now, 0, 0, NOTHING_GIVEN);
     const state: State = CRITTERS.advance(decoded, ctx);
-    return { state, guest: found.value.guest, hollow: CRITTERS.view(state, ctx).hollow };
+    return { state, hollow: CRITTERS.view(state, ctx).hollow };
   });
 
 /** What a side of an offer shows: each critter as its holder's view shows it now, never with its nickname. */
@@ -385,7 +383,6 @@ export const trading = Effect.gen(function* () {
       const t = tuning.trade();
       const no = (refusal: Refusal) => Effect.fail(refused("maker", refusal, t));
       if (!t.open) return yield* no({ code: "closed" });
-      if (maker.guest) return yield* no({ code: "guest", by: "maker" });
       const taker = parsePlayerId(body.with);
       if (taker === undefined)
         return yield* new Invalid({
@@ -406,7 +403,6 @@ export const trading = Effect.gen(function* () {
         });
       const ours = yield* held(maker.playerId, "maker");
       const theirs = yield* held(taker, "taker");
-      if (theirs.guest) return yield* no({ code: "guest", by: "taker" });
       const check = traded(ours.state, theirs.state, offer);
       if ("refused" in check) return yield* no({ code: "held", why: check.refused, by: check.by });
       const gives = shownOf(ours.hollow, offer.gives);
@@ -456,11 +452,10 @@ export const trading = Effect.gen(function* () {
       const t = tuning.trade();
       const no = (refusal: Refusal) => Effect.fail(refused("taker", refusal, t));
       if (!t.open) return yield* no({ code: "closed" });
-      if (taker.guest) return yield* no({ code: "guest", by: "taker" });
       const makerState = yield* store.read(row.maker, "critters");
       if (Option.isNone(makerState)) return yield* no({ code: "held", why: "not_started", by: "maker" });
-      if (makerState.value.guest) return yield* no({ code: "guest", by: "maker" });
-      const maker = { playerId: row.maker, guest: false };
+      // The maker plays as their state was last written: a write keeps whether they play as a guest.
+      const maker = { playerId: row.maker, guest: makerState.value.guest };
       const done = yield* play.between(maker, taker, PLAYED_CRITTERS, offerOf(row), (moved, when) =>
         finish(row, moved, when, t),
       );

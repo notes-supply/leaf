@@ -137,7 +137,8 @@ README of its own.
   the trade: the play service changes both states as one (`Play.between`, under both lanes, the lower
   player id's first) and keeps the trade in the same transaction, or does nothing and the offer is void,
   saying what a side no longer held. Nothing is set aside while an offer waits. Shut until staff set
-  `open` in the `trade` data, which also holds `waiting`, `things` and `daily`; guests do not trade.
+  `open` in the `trade` data, which also holds `waiting`, `things` and `daily`. Anyone who has started
+  Critters trades, guests as members.
   `GET /v1/game/trades` lists the caller's offers waiting each way, those ended lately and their trades;
   `POST /v1/game/trades` (`{ "id", "with", "gives", "takes" }`, `id` the maker's own, so a retry names the
   same offer) makes one; `POST /v1/game/trades/{offer}/accept|decline|withdraw` ends it. An accept
