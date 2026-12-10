@@ -19,6 +19,7 @@ import {
   visitRoom,
 } from "@sequoia-leaf/core";
 import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts" with { type: "macro" };
+import { CRITTERS, CRITTERS_VERSION } from "@sequoia-leaf/critters";
 import { FACTORY } from "@sequoia-leaf/factory/game.ts";
 import { keptLater } from "@sequoia-leaf/factory/later.ts";
 import { PULLS, PULLS_VERSION, readStaffCommand } from "@sequoia-leaf/pulls";
@@ -122,6 +123,7 @@ const NEWER: Readonly<Record<GameId, (text: string) => boolean>> = {
   works: (text) => keptLater(text),
   town: (text) => newerThan(text, TOWN_VERSION),
   pulls: (text) => newerThan(text, PULLS_VERSION),
+  critters: (text) => newerThan(text, CRITTERS_VERSION),
 };
 
 /** Records' bodies by id (the Works' land records, `works_lands`), as stored. */
@@ -340,6 +342,7 @@ export const GAMES: Readonly<Record<GameId, Played>> = {
   }),
   town: played(TOWN, { room: campRoom, showsDoors: true }),
   pulls: played(PULLS, { staff: readStaffCommand }),
+  critters: played(CRITTERS),
 };
 
 export const POSTING: readonly GameId[] = Object.values(GAMES).flatMap((p) => (p.posts ? [p.id] : []));

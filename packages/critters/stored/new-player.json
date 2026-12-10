@@ -1,0 +1,20 @@
+{
+  "game": "critters",
+  "v": 1,
+  "hollow": [],
+  "party": [],
+  "walk": null,
+  "sightings": [],
+  "bag": {
+    "clay": 10,
+    "glass": 0,
+    "amber": 0,
+    "sap": 3,
+    "honey": 1
+  },
+  "clayAt": 1796905200000,
+  "seen": [],
+  "caught": [],
+  "slipped": {},
+  "next": 1
+}

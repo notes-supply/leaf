@@ -4,7 +4,7 @@ import { COMMAND_ID, GAME_IDS, gameId, isRefused, mayBuy, playPath } from "./pla
 
 describe("the games Leaf plays", () => {
   it("are the raid, the Works, the town and the pulls, known by name and nothing else", () => {
-    expect(GAME_IDS).toEqual(["raid", "works", "town", "pulls"]);
+    expect(GAME_IDS).toEqual(["raid", "works", "town", "pulls", "critters"]);
     expect(gameId("raid")).toBe("raid");
     expect(gameId("Raid")).toBeUndefined();
     expect(gameId("saves")).toBeUndefined();

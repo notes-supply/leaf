@@ -12,6 +12,7 @@
     "@effect/sql-sqlite-bun": "4.1.4",
     "@sequoia-leaf/core": "workspace:*",
     "@sequoia-leaf/country": "workspace:*",
+    "@sequoia-leaf/critters": "workspace:*",
     "@sequoia-leaf/factory": "workspace:*",
     "@sequoia-leaf/pulls": "workspace:*",
     "@sequoia-leaf/raid": "workspace:*",

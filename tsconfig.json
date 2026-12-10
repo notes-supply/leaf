@@ -47,6 +47,12 @@
       "path": "./packages/pulls/tsconfig.test.json"
     },
     {
+      "path": "./packages/critters"
+    },
+    {
+      "path": "./packages/critters/tsconfig.test.json"
+    },
+    {
       "path": "./packages/land"
     },
     {

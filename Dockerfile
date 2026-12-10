@@ -17,6 +17,7 @@ COPY packages/raid/package.json packages/raid/
 COPY packages/factory/package.json packages/factory/
 COPY packages/town/package.json packages/town/
 COPY packages/pulls/package.json packages/pulls/
+COPY packages/critters/package.json packages/critters/
 COPY packages/figures/package.json packages/figures/
 COPY packages/land/package.json packages/land/
 COPY packages/country/package.json packages/country/
@@ -32,6 +33,7 @@ COPY packages/raid packages/raid
 COPY packages/factory packages/factory
 COPY packages/town packages/town
 COPY packages/pulls packages/pulls
+COPY packages/critters packages/critters
 COPY packages/figures packages/figures
 COPY packages/land packages/land
 COPY packages/country packages/country
@@ -54,6 +56,7 @@ COPY packages/raid/package.json packages/raid/
 COPY packages/factory/package.json packages/factory/
 COPY packages/town/package.json packages/town/
 COPY packages/pulls/package.json packages/pulls/
+COPY packages/critters/package.json packages/critters/
 COPY packages/world/package.json packages/world/
 COPY packages/land/package.json packages/land/
 COPY packages/country/package.json packages/country/
@@ -65,6 +68,7 @@ COPY packages/raid packages/raid
 COPY packages/factory packages/factory
 COPY packages/town packages/town
 COPY packages/pulls packages/pulls
+COPY packages/critters packages/critters
 # The world's map: Leaf reads its sites from data/world.json as it starts, and while the world is open its ground and
 # heights (data/ground.png, data/height.png), which a home's land is made from.
 COPY packages/world packages/world

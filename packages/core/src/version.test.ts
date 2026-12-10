@@ -114,7 +114,11 @@ describe("the games' rules as they are", () => {
     ["the pulls' rules", "packages/pulls/src/game.ts", ["pulls"]],
     ["the town's camp", "packages/town/src/camp.ts", ["town"]],
     ["the Coins' limits, which only the town's daily chest uses", "packages/core/src/coins.ts", ["town"]],
-    ["Leaf's dice, which the raid, the town and the pulls draw", "packages/core/src/rng.ts", ["raid", "town", "pulls"]],
+    [
+      "Leaf's dice, which the raid, the town, the pulls and Critters draw",
+      "packages/core/src/rng.ts",
+      ["raid", "town", "pulls", "critters"],
+    ],
   ])("change with %s: only the versions of the games that run it", (_what, path, games) => {
     expect(asItIs(path)).not.toBeNull();
     expect(moved(path)).toEqual(games);

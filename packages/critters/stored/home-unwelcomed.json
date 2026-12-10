@@ -1,0 +1,975 @@
+{
+  "game": "critters",
+  "v": 1,
+  "hollow": [
+    {
+      "n": 1,
+      "species": "digger",
+      "moonlit": false,
+      "xp": 13670,
+      "met": {
+        "at": 1796904000000,
+        "place": "start",
+        "by": "mossback"
+      },
+      "name": "Old Spade"
+    },
+    {
+      "n": 3,
+      "species": "digger",
+      "moonlit": false,
+      "xp": 5318,
+      "met": {
+        "at": 1796932860000,
+        "place": "saltby-shore",
+        "by": "mossback"
+      }
+    }
+  ],
+  "party": [1],
+  "walk": {
+    "n": 2,
+    "place": "saltby-shore",
+    "from": 1796904000000,
+    "minutes": 480,
+    "sap": 0,
+    "seed": 3175862752,
+    "stretches": [
+      {
+        "at": 1796904104692,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": false,
+          "xp": 0,
+          "sap": true
+        }
+      },
+      {
+        "at": 1796904793593,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 192,
+          "sighting": 3
+        }
+      },
+      {
+        "at": 1796905221476,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 192,
+          "sighting": 4
+        }
+      },
+      {
+        "at": 1796906041590,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 192,
+          "sighting": 5
+        }
+      },
+      {
+        "at": 1796906467689,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": false,
+          "xp": 0,
+          "sap": true
+        }
+      },
+      {
+        "at": 1796907127708,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 192,
+          "sighting": 6
+        }
+      },
+      {
+        "at": 1796907864472,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": false,
+          "xp": 0,
+          "sap": true
+        }
+      },
+      {
+        "at": 1796908776812,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 96,
+          "sighting": 7
+        }
+      },
+      {
+        "at": 1796909381562,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 96,
+          "sighting": 8
+        }
+      },
+      {
+        "at": 1796909634064,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 96,
+          "sighting": 9
+        }
+      },
+      {
+        "at": 1796910202129,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 96,
+          "sighting": 10
+        }
+      },
+      {
+        "at": 1796910849651,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 288,
+          "sighting": 11
+        }
+      },
+      {
+        "at": 1796911566171,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 192,
+          "sighting": 12
+        }
+      },
+      {
+        "at": 1796912391600,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 192,
+          "sighting": 13
+        }
+      },
+      {
+        "at": 1796912495096,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 96,
+          "sighting": 14
+        }
+      },
+      {
+        "at": 1796913030189,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 288
+        }
+      },
+      {
+        "at": 1796913970234,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 96
+        }
+      },
+      {
+        "at": 1796914356431,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 192
+        }
+      },
+      {
+        "at": 1796915329652,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 192
+        }
+      },
+      {
+        "at": 1796915706146,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 288
+        }
+      },
+      {
+        "at": 1796916257853,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 288
+        }
+      },
+      {
+        "at": 1796916717646,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 96
+        }
+      },
+      {
+        "at": 1796917417556,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 192
+        }
+      },
+      {
+        "at": 1796917977890,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 192
+        }
+      },
+      {
+        "at": 1796918879579,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 192
+        }
+      },
+      {
+        "at": 1796919246625,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 192
+        }
+      },
+      {
+        "at": 1796919925433,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 288
+        }
+      },
+      {
+        "at": 1796920795190,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 192
+        }
+      },
+      {
+        "at": 1796920886827,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 288
+        }
+      },
+      {
+        "at": 1796921991946,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 96
+        }
+      },
+      {
+        "at": 1796922173951,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 192
+        }
+      },
+      {
+        "at": 1796922617178,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 192
+        }
+      },
+      {
+        "at": 1796923440023,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 96
+        }
+      },
+      {
+        "at": 1796924271025,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 96
+        }
+      },
+      {
+        "at": 1796924419565,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 96
+        }
+      },
+      {
+        "at": 1796925511202,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 192
+        }
+      },
+      {
+        "at": 1796925908008,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 192
+        }
+      },
+      {
+        "at": 1796926594587,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 96
+        }
+      },
+      {
+        "at": 1796926912768,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 288
+        }
+      },
+      {
+        "at": 1796927970741,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 96
+        }
+      },
+      {
+        "at": 1796928351248,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 288
+        }
+      },
+      {
+        "at": 1796928998714,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 192
+        }
+      },
+      {
+        "at": 1796929478234,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 96
+        }
+      },
+      {
+        "at": 1796930055620,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 288
+        }
+      },
+      {
+        "at": 1796930495823,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 288
+        }
+      },
+      {
+        "at": 1796931343143,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 192
+        }
+      },
+      {
+        "at": 1796932104459,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 288
+        }
+      },
+      {
+        "at": 1796932682619,
+        "meeting": {
+          "wild": [
+            {
+              "species": "digger",
+              "level": 16
+            },
+            {
+              "species": "digger",
+              "level": 16
+            }
+          ],
+          "won": true,
+          "xp": 192
+        }
+      }
+    ],
+    "coins": 450,
+    "home": {
+      "at": 1796932800000,
+      "why": "done"
+    }
+  },
+  "sightings": [
+    {
+      "n": 4,
+      "species": "digger",
+      "level": 16,
+      "moonlit": false,
+      "at": 1796905221476,
+      "place": "saltby-shore",
+      "throws": 1
+    },
+    {
+      "n": 5,
+      "species": "digger",
+      "level": 16,
+      "moonlit": false,
+      "at": 1796906041590,
+      "place": "saltby-shore",
+      "throws": 0
+    },
+    {
+      "n": 6,
+      "species": "digger",
+      "level": 16,
+      "moonlit": false,
+      "at": 1796907127708,
+      "place": "saltby-shore",
+      "throws": 0
+    },
+    {
+      "n": 7,
+      "species": "digger",
+      "level": 16,
+      "moonlit": false,
+      "at": 1796908776812,
+      "place": "saltby-shore",
+      "throws": 0
+    },
+    {
+      "n": 8,
+      "species": "digger",
+      "level": 16,
+      "moonlit": false,
+      "at": 1796909381562,
+      "place": "saltby-shore",
+      "throws": 0
+    },
+    {
+      "n": 9,
+      "species": "digger",
+      "level": 16,
+      "moonlit": false,
+      "at": 1796909634064,
+      "place": "saltby-shore",
+      "throws": 0
+    },
+    {
+      "n": 10,
+      "species": "digger",
+      "level": 16,
+      "moonlit": false,
+      "at": 1796910202129,
+      "place": "saltby-shore",
+      "throws": 0
+    },
+    {
+      "n": 11,
+      "species": "digger",
+      "level": 16,
+      "moonlit": false,
+      "at": 1796910849651,
+      "place": "saltby-shore",
+      "throws": 0
+    },
+    {
+      "n": 12,
+      "species": "digger",
+      "level": 16,
+      "moonlit": false,
+      "at": 1796911566171,
+      "place": "saltby-shore",
+      "throws": 0
+    },
+    {
+      "n": 13,
+      "species": "digger",
+      "level": 16,
+      "moonlit": false,
+      "at": 1796912391600,
+      "place": "saltby-shore",
+      "throws": 0
+    },
+    {
+      "n": 14,
+      "species": "digger",
+      "level": 16,
+      "moonlit": false,
+      "at": 1796912495096,
+      "place": "saltby-shore",
+      "throws": 0
+    }
+  ],
+  "bag": {
+    "clay": 22,
+    "glass": 0,
+    "amber": 0,
+    "sap": 0,
+    "honey": 1
+  },
+  "clayAt": 1796934000000,
+  "seen": ["digger"],
+  "caught": ["digger"],
+  "slipped": {
+    "digger": 1
+  },
+  "next": 15
+}
