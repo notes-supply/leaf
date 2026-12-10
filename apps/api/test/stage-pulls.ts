@@ -18,12 +18,17 @@ function step(s: Pulls, op: Record<string, unknown>, now: number): void {
   s.counters.grove.top = whole(op.groveTop, 79) ?? s.counters.grove.top;
   s.seeds = whole(op.seeds, 1e6) ?? s.seeds;
   s.free.waiting = whole(op.free, 7) ?? s.free.waiting;
+  // `ago`: how many hours before now these were pulled, and `pool` where from; `looked`, how many hours ago the collection was last looked at.
+  const at = now - (whole(op.ago, 1e5) ?? 0) * 3_600_000;
   for (const prize of Array.isArray(op.have) ? op.have : []) {
     if (typeof prize !== "string" || rarityOf(prize) === undefined) continue;
     s.have[prize] = (s.have[prize] ?? 0) + 1;
-    s.history.push({ prize, pool: "grove", at: now, top: 1 });
+    s.history.push({ prize, pool: typeof op.pool === "string" ? op.pool : "grove", at, top: 1 });
     s.pulls += 1;
   }
+  const looked = whole(op.looked, 1e5);
+  if (looked !== null) s.looked = now - looked * 3_600_000;
+  if (Array.isArray(op.showcase)) s.showcase = op.showcase.filter((p): p is string => typeof p === "string");
 }
 
 export const stagePulls = (playerId: PlayerId, ops: readonly unknown[], others: readonly Other[], now: number) =>

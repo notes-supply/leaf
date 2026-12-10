@@ -8,6 +8,7 @@ import type { PlaceId } from "@sequoia-leaf/town/map/rows.ts";
 import { openAbout } from "./aboutui.ts";
 import { byClock, feet, headOf, offClock } from "./actors.ts";
 import type { CampScene } from "./campscene.ts";
+import { openCollection } from "./collection.ts";
 import type { Visit } from "./doors.ts";
 import { seen } from "./draw.ts";
 import { cheered } from "./events.ts";
@@ -62,6 +63,7 @@ export interface Outside {
   where: () => { where: "town" | "camp" | "grove"; dark: number };
   camp: CampScene["handles"] & { go: (of?: string) => void };
   grove: Grove["handles"] & { go: () => void };
+  collection: () => void;
   players: Town["handles"]["players"];
   told: Town["handles"]["told"];
   link: Town["handles"]["link"];
@@ -269,6 +271,7 @@ export function lookFromOutside(o: Lent): void {
         o.go({ to: "grove" });
       },
     },
+    collection: openCollection,
     me: (): Pt => (G.player ? { x: Math.round(G.player.x), y: Math.round(G.player.y) } : { x: 0, y: 0 }),
     guide: guideNow,
   };

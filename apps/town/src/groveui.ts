@@ -23,6 +23,7 @@ import type { BannerPerson } from "@sequoia-leaf/pulls/wire.ts";
 import { catalogOf } from "@sequoia-leaf/raid/content/catalog.ts";
 import type { Era } from "@sequoia-leaf/raid/content/releases.ts";
 
+import { openCollection } from "./collection.ts";
 import { askButton, closeButton, FAQ_TITLE, makeFaq } from "./grovefaq.ts";
 import { bannerHead, rulesFor } from "./grovefeatured.ts";
 import { $, button, pic, slot } from "./hud.ts";
@@ -158,6 +159,12 @@ function pullsRow(
   ];
 }
 
+function collection(): HTMLElement {
+  const b = button("blue sm grove-collection", [glyph("star"), "Collection"], () => openCollection());
+  b.dataset.keep = "collection";
+  return b;
+}
+
 export function makeGroveUi(host: GroveHost) {
   const lasting = scope();
   const showing = lasting.turns();
@@ -231,6 +238,7 @@ export function makeGroveUi(host: GroveHost) {
             return launcher;
           }),
         ),
+        collection(),
         ...pullsRow(next, shut, atEnd(), pull),
       ),
     );

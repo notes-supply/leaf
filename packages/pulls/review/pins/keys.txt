@@ -23,6 +23,38 @@ pulls 1
   rng
   seeds
   v
+pulls 2
+  counters
+  counters.banner
+  counters.banner.mid
+  counters.banner.owed
+  counters.banner.top
+  counters.grove
+  counters.grove.mid
+  counters.grove.owed
+  counters.grove.top
+  first
+  first.*
+  first.*.at
+  first.*.how
+  first.*.pool
+  free
+  free.next
+  free.waiting
+  game
+  have
+  have.*
+  history
+  history[].at
+  history[].pool
+  history[].prize
+  history[].top
+  looked
+  pulls
+  rng
+  seeds
+  showcase
+  v
 pulls_granted 1
   by
   copies

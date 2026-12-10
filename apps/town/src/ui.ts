@@ -22,6 +22,7 @@ import { goSit, hop, inTown, rouse, say, sitters, stop } from "./actors.ts";
 import { kindLine, noteWhen, openingTab, type QuestBoard, questBoard, redrawn, rerollSpend, TABS } from "./board.ts";
 import { type CampArt, pictureOf } from "./campart.ts";
 import { named, registerCards, thingRef } from "./cards.ts";
+import { openCollection } from "./collection.ts";
 import { bagPanel, bagShown, curios } from "./curios.ts";
 import { doorCard } from "./doorcard.ts";
 import { folkArt } from "./folkart.ts";
@@ -571,6 +572,22 @@ function profile(body: HTMLElement): null {
       ),
       button("wood sm", ["Go home"], () => {
         hooks.go({ to: "camp" });
+      }),
+    ),
+    el(
+      "div",
+      "k-card",
+      {},
+      el(
+        "div",
+        "k-grow",
+        {},
+        "Your collection",
+        el("div", "k-d", { text: "Every figure from the Grove: the ones you have, and the ones you do not." }),
+      ),
+      button("blue sm", ["Collection"], () => {
+        closePanel();
+        openCollection();
       }),
     ),
   );
