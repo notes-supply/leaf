@@ -34,6 +34,7 @@ in its workspace), which CI runs on a machine of its own. Tests run with Bun's t
 | `packages/factory`                  | The Works' rules, on flat data.                                                               |
 | `packages/town`                     | The town's and the camp's rules and catalogue, and the town's map.                            |
 | `packages/pulls`                    | The pulls' rules: prizes, banners, odds and Seeds.                                            |
+| `packages/critters`                 | Critters' rules: critters, walks that play out over time, catching, growing.                  |
 | `packages/world`                    | The country's map as data: the road graph and the towns, made once by a tool.                 |
 | `packages/kit`                      | What the pages share: look, sound, cards, and talking to Leaf; the repo's checks in `tools/`. |
 | `packages/figures`                  | The raid's figures as pictures.                                                               |

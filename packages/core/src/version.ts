@@ -6,6 +6,7 @@ export const RULES_ENTRY: Readonly<Record<GameId, { readonly path: string; reado
   works: { path: "packages/factory/src/game.ts", name: "FACTORY" },
   town: { path: "packages/town/src/game.ts", name: "TOWN" },
   pulls: { path: "packages/pulls/src/game.ts", name: "PULLS" },
+  critters: { path: "packages/critters/src/game.ts", name: "CRITTERS" },
 };
 
 type Read = (path: string) => string | null;
@@ -179,4 +180,5 @@ export const rulesVersions = (read: Read): Readonly<Record<GameId, string>> => (
   works: rulesVersion("works", read),
   town: rulesVersion("town", read),
   pulls: rulesVersion("pulls", read),
+  critters: rulesVersion("critters", read),
 });
