@@ -106,7 +106,7 @@ const FLASH = "#fff8e0";
  */
 /** A person using their ability, for anyone who only shows them: both arms up. */
 const CASTING: Stance = { ...REST, arm: 6, offArm: 6, nod: -1 };
-function person(body: Body): { right: Frames; left: Frames } {
+function person(body: Body): Baked {
   const facing = (left: boolean): Frames => {
     const a = rigPic(body, { ...REST, left });
     return {
@@ -158,10 +158,23 @@ export function rigOf(kind: UnitKind): Body | null {
 }
 const NOBODY_YET: { body?: Body } = {};
 
-function bake(kind: UnitKind, form: Form, carried: Carried | null): { right: Frames; left: Frames } {
+function bake(kind: UnitKind, form: Form, carried: Carried | null): Baked {
   const body = rigOf(kind);
-  if (body) return person(body);
-  const art = artOf(kind, form);
+  return body ? person(body) : bakeArt(artOf(kind, form), PAL, carried);
+}
+
+/** A thing's pictures, facing right and facing left. */
+export interface Baked {
+  readonly right: Frames;
+  readonly left: Frames;
+}
+
+/**
+ * Any typed art baked into its pictures, in the colours its letters are given: a figure of the
+ * stump in the town's (`bake`), or anything else typed the same way, as a critter is (`critterpics.ts`).
+ * It carries all it carries, or as much as `carried` says.
+ */
+export function bakeArt(art: FigureArt, pal: Readonly<Record<string, string>>, carried: Carried | null = null): Baked {
   const at = art.breath ?? Math.floor(art.rows.length * 0.6);
   // What it carries is laid over its pictures: all of it, unless the fight says how many it has now.
   const { prop } = art;
@@ -177,7 +190,7 @@ function bake(kind: UnitKind, form: Form, carried: Carried | null): { right: Fra
   /** A list of rows on a canvas the size of the largest, standing on its bottom edge. */
   const plain = (rows: readonly string[]): HTMLCanvasElement => {
     const { c, g } = makeCanvas(w, h);
-    g.drawImage(bitmap(rows, PAL), 0, h - rows.length);
+    g.drawImage(bitmap(rows, pal), 0, h - rows.length);
     return c;
   };
   const a = plain(lists.a);
@@ -273,7 +286,7 @@ function fallenOf(
   return { right: fall(idle, false), left: fall(flipped(idle), true) };
 }
 
-const baked = new Map<string, { right: Frames; left: Frames }>();
+const baked = new Map<string, Baked>();
 /** Has a person on the stump be somebody from now on: called by their name, and drawn from their figure. */
 export function wear(kind: PersonId, name: string, body: Body): void {
   worn.set(kind, { name, body, said: (worn.get(kind)?.said ?? 0) + 1 });
@@ -297,7 +310,10 @@ export function framesOf(kind: UnitKind, left = false, form: Form = "plain", car
 export const beatAt = (t: number, phase = 0): 0 | 1 => (Math.floor(t * 1.7 + phase * 2) % 2 === 0 ? 0 : 1);
 /** How far over its spot a figure that flies hovers at `t` seconds, in its own pixels: 1 to 3, and 0 for one that stands. */
 export const hoverAt = (kind: UnitKind, t: number, phase = 0, form: Form = "plain"): number =>
-  framesOf(kind, false, form).flies ? 2 + Math.round(Math.sin(t * 4 + phase * 6)) : 0;
+  hoverOf(framesOf(kind, false, form), t, phase);
+/** The same for any baked pictures. */
+export const hoverOf = (f: Frames, t: number, phase = 0): number =>
+  f.flies ? 2 + Math.round(Math.sin(t * 4 + phase * 6)) : 0;
 
 /**
  * A figure bent as it moves, in whole pixels: wider and taller than its picture (less for negative
@@ -392,6 +408,12 @@ function shownPic(kind: UnitKind, f: Frames, o: Shown): HTMLCanvasElement {
     const posed = rigPic(body, o.act);
     return o.flash ? struckOf(posed).flash : o.hurt ? struckOf(posed).hurt : posed;
   }
+  return framePic(f, o);
+}
+
+/** The picture baked pictures are drawn as now. */
+function framePic(f: Frames, o: Shown): HTMLCanvasElement {
+  if (o.dark) return f.dark;
   const held = heldPic(f, o);
   if (held) return held;
   return o.flash ? f.flash : o.hurt ? f.hurt : o.pose === "cast" ? f.cast : f.idle[o.beat ?? 0];
@@ -425,18 +447,41 @@ function drawHeld(g: Ctx, kind: UnitKind, f: Frames, o: Shown, px: number, py: n
 /** Draws a figure with its feet at `x`, `y`. */
 export function drawFigure(g: Ctx, kind: UnitKind, x: number, y: number, o: Shown = {}): void {
   const f = framesOf(kind, o.left, o.form, o.carries);
+  drawPic(g, f, o.act || o.pose !== "fallen" ? shownPic(kind, f, o) : null, x, y, o, (px, py) => {
+    drawHeld(g, kind, f, o, px, py);
+  });
+}
+
+/**
+ * Draws baked pictures (`bakeArt`) with their feet at `x`, `y`, as a figure's are: standing, casting,
+ * fallen, hit, dark, lit, bent. Whoever bakes them says which way they face; `o.left`, `o.form`,
+ * `o.act` and what a figure holds are a figure's alone.
+ */
+export function drawFrames(g: Ctx, f: Frames, x: number, y: number, o: Shown = {}): void {
+  drawPic(g, f, o.pose === "fallen" ? null : framePic(f, o), x, y, o);
+}
+
+/** A picture of `f` drawn with its feet at `x`, `y` (none: lying where it fell), then whatever is drawn over it standing. */
+function drawPic(
+  g: Ctx,
+  f: Frames,
+  pic: HTMLCanvasElement | null,
+  x: number,
+  y: number,
+  o: Shown,
+  over?: (px: number, py: number) => void,
+): void {
   const px = Math.round(x);
   const py = Math.round(y);
   if (o.alpha !== undefined) g.globalAlpha = o.alpha;
-  if (o.pose === "fallen" && !o.act) {
+  if (!pic) {
     const fallen = surface(f.fallen, drawMode.cpu > 0);
     g.drawImage(fallen, px - Math.round(fallen.width / 2), py - fallen.height + 2);
   } else {
-    const pic = shownPic(kind, f, o);
     const bend = o.act ? undefined : o.bend;
     if (o.lit) place(g, gilded(pic), px, py, f.ax + 1, f.ay + 1, bend);
     else place(g, pic, px, py, f.ax, f.ay, bend);
-    drawHeld(g, kind, f, o, px, py);
+    over?.(px, py);
   }
   if (o.alpha !== undefined) g.globalAlpha = 1;
 }
@@ -458,10 +503,21 @@ export function withCpuFigures<T>(fn: () => T): T {
  */
 export function portrait(kind: UnitKind, o: Shown = {}): HTMLCanvasElement {
   const f = framesOf(kind, o.left, o.form);
+  return portraitOf(f, (g) => {
+    drawFigure(g, kind, f.ax, f.tall + 1, o);
+  });
+}
+/** The same for any baked pictures. */
+export const framesPortrait = (f: Frames, o: Shown = {}): HTMLCanvasElement =>
+  portraitOf(f, (g) => {
+    drawFrames(g, f, f.ax, f.tall + 1, o);
+  });
+
+function portraitOf(f: Frames, draw: (g: Ctx) => void): HTMLCanvasElement {
   const { c, g } = makeCanvas(f.w, f.room + 2);
   drawMode.cpu++;
   try {
-    drawFigure(g, kind, f.ax, f.tall + 1, o);
+    draw(g);
   } finally {
     drawMode.cpu--;
   }

@@ -13,9 +13,13 @@ import text from "./critters.txt";
 import { FIGURE_PAL } from "./pal.ts";
 import { readRows } from "./rows.ts";
 
-/** One form's picture: a `FigureArt` with no cast. */
+/** One form's pictures: a figure's art (`FigureArt`), so whatever bakes a figure's rows bakes these. */
 export interface CritterArt {
   readonly rows: readonly string[];
+  /** Using its ability (`<species> <form> cast`); without one it rears up. */
+  readonly cast?: readonly string[];
+  /** A second standing picture (`<species> <form> alt`); without one it breathes by folding a row. */
+  readonly alt?: readonly string[];
   /** The row that folds when it breathes in, counted from the top; six tenths down unless said. */
   readonly breath?: number;
   /** Hovers: it bobs rather than breathes. */
@@ -23,7 +27,7 @@ export interface CritterArt {
 }
 
 /** What is kept of a form beside its rows. */
-const KEPT: Readonly<Record<string, Omit<CritterArt, "rows">>> = {
+const KEPT: Readonly<Record<string, Pick<CritterArt, "breath" | "flies">>> = {
   "hush 3": { flies: true },
   "bumble 1": { flies: true },
   "nip 2": { flies: true },
@@ -33,11 +37,18 @@ const KEPT: Readonly<Record<string, Omit<CritterArt, "rows">>> = {
 /** Every picture the file has, by the line that names it. */
 export const CRITTER_PICTURES: ReadonlyMap<string, readonly string[]> = readRows(text);
 
-/** The picture of one form of a species (the first is 1): no rows if none is typed. */
-export const critterArt = (species: string, form: number): CritterArt => ({
-  rows: CRITTER_PICTURES.get(`${species} ${form}`) ?? [],
-  ...KEPT[`${species} ${form}`],
-});
+/** The pictures of one form of a species (the first is 1): no rows if none is typed. */
+export function critterArt(species: string, form: number): CritterArt {
+  const named = `${species} ${form}`;
+  const cast = CRITTER_PICTURES.get(`${named} cast`);
+  const alt = CRITTER_PICTURES.get(`${named} alt`);
+  return {
+    rows: CRITTER_PICTURES.get(named) ?? [],
+    ...(cast ? { cast } : {}),
+    ...(alt ? { alt } : {}),
+    ...KEPT[named],
+  };
+}
 
 type RGB = readonly [number, number, number];
 const channels = (hex: string): RGB => {
