@@ -142,8 +142,8 @@ export const show: {
   pointed: Actor | null;
   card: Actor | null;
   found: { a: Actor; until: number; glide: boolean | null } | null;
-  /** The place the guide is walking a newcomer to: bracketed in the town, lit on the dock. */
-  guide: { readonly box: Rect; readonly place: PlaceId } | null;
+  /** The place the guide is walking a newcomer to: bracketed in the town, lit on the dock; `telling` while it speaks there, when no prompt covers its words. */
+  guide: { readonly box: Rect; readonly place: PlaceId; readonly telling: boolean } | null;
 } = {
   prompt: null,
   promptT: 0,

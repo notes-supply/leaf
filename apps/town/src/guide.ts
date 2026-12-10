@@ -204,7 +204,7 @@ function lineOf(p: Phase): string | null {
 function highlight(p: Phase): void {
   const stop = touring(p) ? STOPS[p.stop] : undefined;
   const box = stop && props.find((q) => q.place === stop.place && q.hit !== null)?.hit;
-  show.guide = stop && box ? { box, place: stop.place } : null;
+  show.guide = stop && box ? { box, place: stop.place, telling: p.at === "telling" } : null;
 }
 
 /** What the page does as the guide starts something new. */

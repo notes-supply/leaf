@@ -664,7 +664,7 @@ export function drawWords(ctx: Ctx, px: number, people: readonly Actor[]): void 
   const cy = lens.y;
   const wide = ctx.canvas.width;
 
-  const pl = show.promptT > 0.02 ? show.prompt : null;
+  const pl = show.promptT > 0.02 && !show.guide?.telling ? show.prompt : null;
   const key = show.touch ? "Tap" : (TOWN_KEYS.name("use") ?? "");
   const sign: Box | null = pl
     ? (() => {
