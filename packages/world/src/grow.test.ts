@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { readGrey } from "../tools/png.ts";
-import { edgesBeside, growNext, type GrownRegion, madeEdges, placesNext, type RegionData } from "./grow.ts";
-import { chance, coastAt, frameOf, noiseOf, wildLand } from "./make.ts";
+import { edgesBeside, growNext, type GrownRegion, madeEdges, placesNext, type RegionData, roadChecks } from "./grow.ts";
+import { chance, coastAt, frameOf, inlandOf, noiseOf, portOf, wildLand } from "./make.ts";
 import { cellsOf, endOf, firstRegion, joinRegions, REGION } from "./regions.ts";
 import { along, edgeLength, groundOf, HEIGHT_STEP, reach, readWorld } from "./world.ts";
 
@@ -261,5 +261,48 @@ describe("the world grown past the first region", () => {
         if (off < 3) straight.push(u0);
       }
     expect(straight).toEqual([]);
+  });
+
+  it("lays the grown regions' roads bending with the land: none straight past 150 tiles, none along a region's edge", () => {
+    const checks = roadChecks(world, grown[0]?.file.from.edges ?? 0);
+    expect(checks.straight).toBeLessThanOrEqual(150);
+    expect(checks.alongEdge).toBeLessThanOrEqual(60);
+  });
+
+  it("puts a port on an edge from the seed and the edge alone: the same for both squares, anywhere along it, not on every edge", () => {
+    const { hash } = noiseOf(3);
+    const inland = inlandOf(3);
+    const places: number[] = [];
+    let none = 0;
+    for (let i = -6; i < 6; i++)
+      for (let j = -6; j < 1; j++) {
+        const [below, above] = [portOf(hash, inland, [i, j], "n"), portOf(hash, inland, [i, j - 1], "s")];
+        expect(below?.at).toEqual(above?.at);
+        if (below === null || above === null) {
+          none++;
+          continue;
+        }
+        // The road through it runs on in one line: into one square as out of the other.
+        expect(Math.abs(Math.sin(below.heading - above.heading - Math.PI))).toBeLessThan(1e-9);
+        places.push(below.at[0] - i * REGION);
+      }
+    expect(none).toBeGreaterThan(0);
+    // Spread along the edge, not at its middle.
+    expect(Math.max(...places) - Math.min(...places)).toBeGreaterThan(REGION / 2);
+  });
+
+  it("gives the coast past the first region bays and headlands up to some 400 tiles deep, a big one in every four regions", () => {
+    const frame = frameOf(chance(3));
+    const noises = noiseOf(3);
+    for (const [from, to] of [
+      [-24576, -2048],
+      [6144, 28672],
+    ] as const)
+      for (let u0 = from; u0 + 4 * REGION <= to; u0 += 4 * REGION) {
+        const shore = Array.from({ length: (4 * REGION) / 8 }, (_, k) => coastAt(frame, noises, u0 + k * 8));
+        expect(Math.max(...shore) - Math.min(...shore)).toBeGreaterThan(300);
+        // And never flat along the world's edge.
+        expect(Math.min(...shore)).toBeGreaterThan(60);
+      }
   });
 });

@@ -4,8 +4,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { growNext, type RegionData } from "../src/grow.ts";
-import { firstRegion, readRegion } from "../src/regions.ts";
+import { growNext, type RegionData, roadChecks } from "../src/grow.ts";
+import { firstRegion, joinRegions, readRegion } from "../src/regions.ts";
 import { HEIGHT_STEP } from "../src/world.ts";
 import { readGrey, writeGrey } from "./png.ts";
 
@@ -52,4 +52,10 @@ if (import.meta.main) {
     );
     made.push(next);
   }
+  // How the grown regions' roads lie: no run straight much past 150 tiles, and none along a region's edge.
+  const world = joinRegions(made.map((m) => m.file));
+  const checks = roadChecks(world, made[1]?.file.from.edges ?? world.edges.length);
+  console.log(
+    `roads: longest straight run ${checks.straight.toFixed(0)} tiles, longest along an edge ${checks.alongEdge} tiles`,
+  );
 }
