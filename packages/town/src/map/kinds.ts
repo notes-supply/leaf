@@ -131,15 +131,31 @@ export const KINDS = {
     ],
   },
   signpost: {},
-  /** The Grove's standing stone, and the young trees either side of it; a light hangs over the stone. */
+  /** The Grove's standing stone, which glows. */
   grove: {
-    blocks: [
-      { x: -8, y: -12, w: 16, h: 16 },
-      { x: -24, y: -4, w: 8, h: 8 },
-      { x: 16, y: -4, w: 8, h: 8 },
-    ],
-    lights: [{ x: 0, y: -26, r: 30, power: 0.9 }],
+    blocks: [{ x: -8, y: -5, w: 16, h: 8 }],
+    lights: [{ x: 0, y: -12, r: 38, power: 0.95 }],
   },
+  /** The young sequoia behind the stone, by the middle of its foot: a lantern in its boughs either side, and the glow under it. */
+  "grove-tree": {
+    blocks: [{ x: -8, y: -9, w: 16, h: 8 }],
+    lights: [
+      { x: -14, y: -32, r: 28, power: 0.85 },
+      { x: 13, y: -46, r: 28, power: 0.85 },
+      { x: 0, y: -12, r: 60, power: 0.8 },
+    ],
+    shadow: { x: 0, y: 1, rx: 20, ry: 5 },
+  },
+  /** A young tree of the woods: small, middling or tall. */
+  fir: {
+    looks: [
+      { shadow: { x: 0, y: 0, rx: 5, ry: 2 } },
+      { shadow: { x: 0, y: 0, rx: 7, ry: 2 } },
+      { shadow: { x: 0, y: 0, rx: 9, ry: 2 } },
+    ],
+  },
+  /** The woods' own growth, painted on the ground wherever the woods are (`ground.woods`). */
+  thicket: { flat: true },
   "quest-board": { blocks: [{ x: 0, y: -8, w: 40, h: 8 }] },
   tally: { blocks: [{ x: -22, y: -6, w: 48, h: 8 }] },
   "banner-pole": { blocks: [{ x: -4, y: -8, w: 8, h: 8 }] },

@@ -1,17 +1,29 @@
 import { DAILY_CHEST, type Thing } from "@sequoia-leaf/core";
-import { BARK, CREAM, GOLD, INK, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CREAM, GOLD, GREEN, INK, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
-import { clamp, type Ctx, lerp, type Rect, rng } from "@sequoia-leaf/kit/util.ts";
+import { clamp, type Ctx, hash, lerp, type Rect, rng } from "@sequoia-leaf/kit/util.ts";
 import { LOST_CRAB } from "@sequoia-leaf/town/catalogue.ts";
 import { BOARD, boardAt, seedOf, SET_OUT } from "@sequoia-leaf/town/clock.ts";
 import { waiting } from "@sequoia-leaf/town/mail.ts";
 import { type FlatKind, isFlat, type StandingKind } from "@sequoia-leaf/town/map/kinds.ts";
-import { CRAB_HOMES, GLINTS, KEEPERS, LIGHTS, type Piece, PIECES, pondD, SHADOWS } from "@sequoia-leaf/town/map/map.ts";
+import {
+  BOUNDS,
+  CRAB_HOMES,
+  GLINTS,
+  KEEPERS,
+  LIGHTS,
+  type Piece,
+  piece,
+  PIECES,
+  pondD,
+  SHADOWS,
+  woodsD,
+} from "@sequoia-leaf/town/map/map.ts";
 import type { PlaceId } from "@sequoia-leaf/town/map/rows.ts";
 
 import { appendLanternLights, bakeStringsCanvas, drawStringBulbs, initCrabsAndGlints } from "./draw-helpers.ts";
-import { flutter } from "./fx.ts";
+import { bit, flutter } from "./fx.ts";
 import { G, SEED, today } from "./game.ts";
 import { gpuCanvas } from "./gpu.ts";
 import { GROUND, trunkPicture } from "./ground.ts";
@@ -81,6 +93,8 @@ interface Part {
 }
 
 const PETALS = [SKY[4], CREAM, GOLD[1]] as const;
+/** When the Grove's tree next lets a mote of light go, by the game's clock. */
+const mote = { at: 0 };
 const SHADE = "rgba(20,10,28,0.3)";
 const SHADE_W = [96, 104] as const;
 
@@ -185,12 +199,40 @@ const PARTS: Readonly<Record<StandingKind, Part>> = {
       nudge(q);
     },
     extra: (g, sx, sy) => {
-      const y = sy - 26 + Math.round(Math.sin(G.t * 2.2) * 1.5);
+      const y = sy - 31 + Math.round(Math.sin(G.t * 2.2) * 1.5);
       R(g, sx - 2, y, 5, 1, GOLD[2]);
       R(g, sx, y - 2, 1, 5, GOLD[2]);
       R(g, sx, y, 1, 1, CREAM);
     },
   },
+  "grove-tree": {
+    thing: "grove",
+    sprite: (s) => s.groveTree,
+    place: "grove",
+    tip: tipOf("grove"),
+    tap: (q) => {
+      nudge(q);
+      sfx.rustle();
+      flutter(q.x, q.y - 48, 10, [GREEN[3], GREEN[2], GOLD[1]], 16, 12);
+    },
+    // A mote of light rises through its boughs every little while, while it is on the screen to be seen.
+    extra: () => {
+      if (G.t < mote.at) return;
+      mote.at = G.t + 0.5 + Math.random() * 0.9;
+      const foot = piece("grove-tree");
+      bit({
+        x: foot.x + (Math.random() - 0.5) * 44,
+        y: foot.y - 8 - Math.random() * 40,
+        vx: (Math.random() - 0.5) * 6,
+        vy: -4 - Math.random() * 5,
+        ttl: 2.5 + Math.random() * 2.5,
+        col: GOLD[2],
+        glow: true,
+        flutter: 1.4,
+      });
+    },
+  },
+  fir: { thing: "bush", sprite: (s, p) => s.firs[p.look] ?? null, tap: tapLeafy },
   "quest-board": {
     thing: "board",
     sprite: (s) => s.board,
@@ -299,7 +341,45 @@ const FLATS: Readonly<Record<FlatKind, (g: Ctx, s: Sprites, p: Piece) => void>> 
     g.fillRect(p.x - GROUND.x, p.y - GROUND.y, SHADE_W[p.look] ?? 0, 3);
   },
   pond: () => undefined,
+  thicket: paintThicket,
 };
+
+/** Whether a picture stood with its foot at a point has all of itself over the woods. */
+function overWoods(x: number, y: number, pic: Sprite): boolean {
+  const half = pic.c.width / 2 - 2;
+  for (let up = 0; up <= pic.c.height; up += 6)
+    if (woodsD(x - half, y - up) < 3 || woodsD(x + half, y - up) < 3) return false;
+  return woodsD(x, y + 2) > 3;
+}
+
+/**
+ * The woods' growth, painted on the ground once: young trees, bushes and ferns wherever the woods are, row by row
+ * down the picture so that the nearer overlap the further, and fainter the deeper in they stand, so the woods are a
+ * dark mass with their edge picked out. Each stands only where all of it is over the woods, so nothing painted
+ * here is ever in front of somebody on open ground; the trees at a glade's edge are pieces.
+ */
+function paintThicket(g: Ctx, s: Sprites): void {
+  for (let row = 0, y = BOUNDS.y; y < BOUNDS.y + BOUNDS.h + 20; row++, y += 9) {
+    for (let col = 0, x = GROUND.x + (row % 2) * 8; x < GROUND.x + GROUND.w; col++, x += 16) {
+      const px = x + Math.floor(hash(col, row, 151) * 9);
+      const py = y + Math.floor(hash(col, row, 152) * 6);
+      const deep = woodsD(px, py);
+      if (deep < 3) continue;
+      // Low growth at the woods' edge, and trees behind it, the tall ones furthest in.
+      const pick = hash(col, row, 153) + clamp(deep / 60, 0, 0.35);
+      const pic =
+        pick < 0.3
+          ? s.ferns[Math.floor(hash(col, row, 156) * s.ferns.length)]
+          : pick < 0.62
+            ? s.bushes[Math.floor(hash(col, row, 155) * s.bushes.length)]
+            : s.firs[clamp(Math.floor(hash(col, row, 154) * 2 + deep / 40), 0, s.firs.length - 1)];
+      if (!pic || !overWoods(px, py, pic)) continue;
+      g.globalAlpha = clamp(0.82 - deep / 70, 0.38, 0.82);
+      g.drawImage(pic.c, px - pic.ax - GROUND.x, py - pic.ay - GROUND.y);
+    }
+  }
+  g.globalAlpha = 1;
+}
 
 function propOf(s: Sprites, part: Part, p: Piece): Prop {
   const { tap, hit } = part;

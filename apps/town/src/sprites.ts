@@ -511,28 +511,92 @@ function seedling(g: Ctx, x: number, foot: number, tiers: number): void {
   R(g, x, foot - 6 - tiers * 4, 1, 2, GREEN[3]);
 }
 
+/** The young trees of the woods, small to tall, each on its own. */
+function firs(): Sprite[] {
+  return [3, 5, 7].map((tiers) => {
+    const { c, g } = makeCanvas(24, 12 + tiers * 4);
+    seedling(g, 12, 11 + tiers * 4, tiers);
+    return spr(c, 12, 11 + tiers * 4);
+  });
+}
+
+/** The Grove's standing stone, a small stone either side of its foot, and the mark cut in it, which is gold. */
 function grove(): Sprite {
-  const { c, g } = makeCanvas(56, 50);
-  seedling(g, 28, 38, 7);
-  seedling(g, 9, 44, 4);
-  seedling(g, 47, 45, 5);
-  seedling(g, 18, 40, 3);
-  seedling(g, 38, 41, 3);
+  const { c, g } = makeCanvas(40, 26);
   for (const [x, y, w, h, seed] of [
-    [15, 48, 7, 5, 341],
-    [21, 50, 5, 3, 342],
-    [35, 50, 5, 3, 343],
-    [41, 48, 7, 5, 344],
+    [8, 24, 7, 5, 341],
+    [32, 24, 7, 5, 344],
   ] as const) {
     const stone = rock(w, h, seed);
     g.drawImage(stone.c, x - stone.ax, y - stone.ay);
   }
-  const stone = rock(12, 19, 345);
-  g.drawImage(stone.c, 28 - stone.ax, 50 - stone.ay);
-  R(g, 27, 36, 2, 6, GOLD[1]);
-  R(g, 26, 37, 4, 3, GOLD[1]);
-  R(g, 28, 42, 1, 2, GOLD[0]);
-  return spr(c, 28, 50);
+  const stone = rock(14, 23, 345);
+  g.drawImage(stone.c, 20 - stone.ax, 26 - stone.ay);
+  R(g, 19, 9, 2, 7, GOLD[1]);
+  R(g, 18, 10, 4, 3, GOLD[1]);
+  R(g, 20, 16, 1, 2, GOLD[0]);
+  return spr(c, 20, 26);
+}
+
+/** The Grove's tree's boughs, top to bottom: each a rounded mass, by its middle and its reach. */
+const BOUGHS: readonly (readonly [number, number, number])[] = [
+  [27, 8, 5],
+  [27, 16, 7],
+  [23, 25, 7],
+  [31, 24, 7],
+  [27, 31, 7],
+  [20, 35, 8],
+  [34, 34, 8],
+  [27, 42, 8],
+  [17, 45, 8],
+  [37, 44, 8],
+  [27, 52, 9],
+  [14, 55, 9],
+  [40, 54, 9],
+  [22, 63, 8],
+  [32, 62, 8],
+  [12, 64, 8],
+  [42, 63, 8],
+];
+
+/**
+ * The Grove's tree: a young sequoia, its boughs rounded masses that widen down to a skirt, lit from the west as the
+ * town's trees are, its trunk the red of the great ones round the town, and a lantern hung in its boughs either side.
+ */
+function groveTree(): Sprite {
+  const W = 54;
+  const H = 86;
+  const { c, g } = makeCanvas(W, H);
+  R(g, 23, 60, 8, 26, BARK[2]);
+  R(g, 23, 60, 2, 26, BARK[4]);
+  R(g, 25, 60, 1, 26, BARK[3]);
+  R(g, 29, 60, 2, 26, BARK[1]);
+  R(g, 21, 83, 12, 3, BARK[2]);
+  R(g, 21, 83, 3, 3, BARK[3]);
+  R(g, 31, 84, 2, 2, BARK[1]);
+  g.drawImage(
+    paint(W, 76, (x, y) => {
+      let lit = -9;
+      for (const [cx, cy, r] of BOUGHS) {
+        const d = Math.hypot(x - cx, (y - cy) * 1.2);
+        const rr = r + (vnoise(x / 4, y / 4, 95) - 0.5) * 5;
+        // A bough further down hangs in front of the one above it, so the lowest that covers a pixel shades it.
+        if (d < rr) lit = (-(x - cx) * 0.55 - (y - cy) * 0.85) / r + (1 - d / rr) * 0.25;
+      }
+      if (lit < -8) return null;
+      return at(GREEN, 1.35 + lit * 1.9 + (vnoise(x / 5, y / 3.5, 96) - 0.5) * 1.4);
+    }),
+    0,
+    0,
+  );
+  for (const [x, y] of [
+    [11, 50],
+    [38, 36],
+  ] as const) {
+    R(g, x + 2, y - 2, 1, 2, BARK[0]);
+    lantern(g, x, y);
+  }
+  return spr(c, 27, H);
 }
 
 export function bush(w: number, h: number, seed: number): Sprite {
@@ -826,6 +890,8 @@ export interface Sprites {
   works: Sprite;
   gate: Sprite;
   grove: Sprite;
+  groveTree: Sprite;
+  firs: Sprite[];
   signpost: Sprite;
   board: Sprite;
   stalls: Sprite[];
@@ -921,6 +987,7 @@ export async function makeSpritesSliced(pause: () => Promise<void>): Promise<Spr
   await pause();
   const gt = gate();
   const gv = grove();
+  const gvt = groveTree();
   const sp = signpost();
   const bd = board();
   await pause();
@@ -941,6 +1008,8 @@ export async function makeSpritesSliced(pause: () => Promise<void>): Promise<Spr
     works: wk,
     gate: gt,
     grove: gv,
+    groveTree: gvt,
+    firs: firs(),
     signpost: sp,
     board: bd,
     stalls,

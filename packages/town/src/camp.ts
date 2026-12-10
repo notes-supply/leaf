@@ -9,9 +9,13 @@
 import type { Letter } from "./mail.ts";
 import { footprint, type Thing, thingOf, THINGS, turnsOf } from "./things.ts";
 
-/** The clearing in squares: fifty-two across and forty down, eight art pixels to the square. */
-export const CGW = 52;
-export const CGH = 40;
+/**
+ * The camp's ground in squares: sixty-four across and sixty down, eight art pixels to the square.
+ * It grew from fifty-two by forty to the east and the south, so every square of the yard it began
+ * as is where it was, and a thing set down there stands where it stood.
+ */
+export const CGW = 64;
+export const CGH = 60;
 
 interface Box {
   readonly x0: number;
@@ -20,17 +24,37 @@ interface Box {
   readonly y1: number;
 }
 
-/** The yard: the squares that can be walked on and built on. */
+/** The yard round the cabin and the fire: the whole camp, before it grew. */
 export const YARD: Box = { x0: 4, y0: 13, x1: 47, y1: 36 };
-/** The way in off the trail, on the east side. It is kept clear, so nobody is ever shut out. */
-export const TRAIL: Box = { x0: 43, y0: 25, x1: 51, y1: 28 };
-/** The square a walker stands on once they are in off the trail. */
-export const ENTRY = { x: 44, y: 27 } as const;
+/** The court inside the gate, east of the yard and level with it. */
+export const COURT: Box = { x0: 48, y0: 21, x1: 57, y1: 36 };
+/** The meadow: the lower ground south of both, at the foot of the bank and down the steps. */
+export const MEADOW: Box = { x0: 4, y0: 39, x1: 57, y1: 57 };
+/** The camp's parts: the squares that can be walked on and built on. */
+export const PLOTS: readonly Box[] = [YARD, COURT, MEADOW];
+/**
+ * The way in off the trail, from the gate on the east side through the court and into the yard
+ * where the yard's own way in was. It is kept clear, so nobody is ever shut out.
+ */
+export const TRAIL: Box = { x0: 43, y0: 25, x1: 63, y1: 28 };
+/** The path across the court, from the store at its top down to the steps. Kept clear, as the trail is. */
+export const CROSS: Box = { x0: 52, y0: 21, x1: 53, y1: 36 };
+const WAYS: readonly Box[] = [TRAIL, CROSS];
+/** The steps down the bank to the meadow, from the yard's west, from below the fire and from the court: walked on, never built on. */
+export const STEPS: readonly Box[] = [
+  { x0: 10, y0: 37, x1: 11, y1: 38 },
+  { x0: 24, y0: 37, x1: 27, y1: 38 },
+  { x0: 52, y0: 37, x1: 53, y1: 38 },
+];
+/** The square a walker stands on once they are in off the trail, just inside the gate. */
+export const ENTRY = { x: 58, y: 27 } as const;
 
 const within = (b: Box, x: number, y: number): boolean => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1;
+const inAny = (boxes: readonly Box[], x: number, y: number): boolean => boxes.some((b) => within(b, x, y));
 
 /** Whether anybody may stand on a square, before anything is set down. */
-export const walkable = (x: number, y: number): boolean => within(YARD, x, y) || within(TRAIL, x, y);
+export const walkable = (x: number, y: number): boolean =>
+  inAny(PLOTS, x, y) || within(TRAIL, x, y) || inAny(STEPS, x, y);
 
 export const PETS = ["glorp", "cat", "fox"] as const;
 export type PetId = (typeof PETS)[number];
@@ -181,7 +205,7 @@ const rooted = `${ROOTED.slice(0, -1).join(", ")}${ROOTED.length > 1 ? " or " : 
 
 export const WHY_NOT: Readonly<Record<Exclude<Verdict, "ok">, string>> = {
   off: "Not in the trees.",
-  trail: "The trail stays clear.",
+  trail: "The path stays clear.",
   taken: "Something is there already.",
   shut: `That would block the way to the ${rooted}.`,
   full: "The camp is full. Put something away first.",
@@ -202,8 +226,8 @@ export function canPlace(placed: readonly Spot[], id: string, x: number, y: numb
   const on = taken(placed, skip);
   for (let cy = b.y0; cy <= b.y1; cy++) {
     for (let cx = b.x0; cx <= b.x1; cx++) {
-      if (!within(YARD, cx, cy)) return "off";
-      if (within(TRAIL, cx, cy)) return "trail";
+      if (!inAny(PLOTS, cx, cy)) return "off";
+      if (inAny(WAYS, cx, cy)) return "trail";
       const n = cy * CGW + cx;
       if ((thing.flat ? on.floor[n] : on.stand[n]) !== -1) return "taken";
     }

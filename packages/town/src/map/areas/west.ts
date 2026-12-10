@@ -1,11 +1,10 @@
-/** The west: the Grove's standing stone on the lawn below the Treasury, and the market's three stalls. */
+/** The west: the lawn below the Treasury, and the market's three stalls. */
 
 import type { Area } from "../rows.ts";
 
 export const WEST: Area = {
   pieces: [
     { id: "trunk-west", kind: "trunk", x: -12, y: 204, look: 4 },
-    { id: "grove", kind: "grove", x: 104, y: 180 },
     // The market's stalls, by the left end of their foot, and by their number in the catalogue: the
     // middle one is the market, and the others stand either side of it.
     { id: "stall-lamps", kind: "stall", piece: "stall-seats", x: -48, y: 0, look: 0 },
@@ -13,7 +12,7 @@ export const WEST: Area = {
     { id: "stall-plants", kind: "stall", piece: "stall-seats", x: 48, y: 0, look: 2 },
     { id: "post-market", kind: "post", x: 188, y: 276 },
     {
-      id: "flowers-grove-west",
+      id: "flowers-lawn-west",
       kind: "flower",
       points: [
         [40, 196, 0],
@@ -24,7 +23,7 @@ export const WEST: Area = {
       ],
     },
     {
-      id: "flowers-grove-east",
+      id: "flowers-lawn-east",
       kind: "flower",
       points: [
         [128, 210, 2],
@@ -53,15 +52,6 @@ export const WEST: Area = {
   ],
   places: [
     {
-      id: "grove",
-      name: "The Grove",
-      about: "Pull prizes for Leaf.",
-      piece: "grove",
-      stand: { x: 0, y: 15 },
-      face: 3,
-      prompt: { x: 0, y: -50 },
-    },
-    {
       id: "market",
       name: "Market",
       about: "Things for your camp, for Coins.",
@@ -71,11 +61,9 @@ export const WEST: Area = {
       prompt: { x: 20, y: -48 },
     },
   ],
-  clearings: [{ piece: "grove", x: 0, y: 15, r: 12 }],
+  clearings: [],
   paths: [
     [222, 238, 190, 261, 8], // west to the market
     [190, 262, 50, 263, 8],
-    [104, 144, 126, 166, 5], // down from the Treasury, round the Grove's stones
-    [126, 166, 118, 190, 5],
   ],
 };

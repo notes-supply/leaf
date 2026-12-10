@@ -112,6 +112,50 @@ function cabin(roof: number): Sprite {
   return stood(c);
 }
 
+/**
+ * The store at the top of the court: an open shed against the trees, its shelves and floor full of what is kept and
+ * not set out, with a lamp on its post.
+ */
+function store(s: Sprites): Sprite {
+  const { c, g } = makeCanvas(48, 40);
+  R(g, 4, 12, 40, 26, "#2b141d");
+  for (let x = 6; x < 42; x += 6) R(g, x, 12, 1, 24, "#22111a");
+  for (const y of [22]) {
+    R(g, 5, y, 38, 2, BARK[3]);
+    R(g, 5, y, 38, 1, BARK[4]);
+  }
+  // On the shelf: a jar, a folded rug, a pot with something green in it, a box.
+  R(g, 9, 18, 3, 4, STONE[2]);
+  R(g, 9, 17, 3, 1, BARK[1]);
+  R(g, 15, 19, 7, 3, SKY[4]);
+  R(g, 15, 19, 7, 1, SKY[5]);
+  R(g, 25, 19, 4, 3, "#b0483a");
+  R(g, 25, 17, 4, 2, GREEN[3]);
+  R(g, 26, 16, 2, 1, GREEN[4]);
+  R(g, 32, 17, 6, 5, BARK[2]);
+  R(g, 32, 17, 6, 1, BARK[4]);
+  // On the floor: a barrel, two crates one on the other, a sack.
+  g.drawImage(s.barrel.c, 7, 24);
+  g.drawImage(s.crate.c, 19, 28);
+  g.drawImage(s.box.c, 20, 23);
+  R(g, 31, 30, 7, 7, "#c9aa72");
+  R(g, 32, 29, 5, 1, "#c9aa72");
+  R(g, 31, 30, 2, 7, "#e6cf9c");
+  R(g, 33, 28, 3, 1, BARK[1]);
+  for (const x of [2, 43]) {
+    R(g, x, 11, 3, 27, BARK[2]);
+    R(g, x, 11, 1, 27, BARK[3]);
+    R(g, x + 2, 11, 1, 27, BARK[1]);
+  }
+  stones(g, 1, 37, 46, 3, 37);
+  R(g, 1, 37, 46, 1, STONE[3]);
+  shingles(g, 0, 1, 48, 11, (r) => Math.round((11 - r) * 0.25), [BARK[0], BARK[2], BARK[3], BARK[4]], 9);
+  R(g, 2, 0, 44, 1, BARK[3]);
+  R(g, 0, 11, 48, 1, BARK[0]);
+  lantern(g, 38, 13);
+  return stood(c);
+}
+
 const MAILBOX = [
   ".RRRRRR.",
   "RrrrrrrR",
@@ -1239,6 +1283,20 @@ const ICON_ROWS = {
     ".....nn.....",
     "....snns....",
   ],
+  store: [
+    ".bbbbbbbbbb.",
+    "bnnnnnnnnnnb",
+    ".b........b.",
+    ".b.ss.gg..b.",
+    ".b.ss.RR..b.",
+    ".bNNNNNNNNb.",
+    ".b........b.",
+    ".b.BBBB.c.b.",
+    ".b.BnnB.cCb.",
+    ".b.BBBB.cCb.",
+    ".b.BnnB.cCb.",
+    ".ssssssssss.",
+  ],
   town: [
     "...VVVVVV...",
     "..VvvvvvvV..",
@@ -1305,6 +1363,7 @@ export interface CampArt {
   undrawn: readonly string[];
   parcel: Sprite;
   gatepost: readonly Sprite[];
+  store: Sprite;
 }
 
 const one = (sprite: Sprite): Sprite[][] => [[sprite]];
@@ -1429,7 +1488,7 @@ export function makeCampArt(s: Sprites): CampArt {
   for (const id of undrawn) makers[id] = () => one(s.crate);
   const things = lazyRecord((k) => makers[k]?.());
   const small = lazyRecord((k) => (k in FIGURES ? trophyOf(k).small : undefined));
-  const lazy: { c?: readonly Sprite[]; p?: Sprite; g?: readonly Sprite[] } = {};
+  const lazy: { c?: readonly Sprite[]; p?: Sprite; g?: readonly Sprite[]; s?: Sprite } = {};
   return {
     things,
     stand(id, body) {
@@ -1447,6 +1506,9 @@ export function makeCampArt(s: Sprites): CampArt {
     },
     get gatepost() {
       return (lazy.g ??= [s.post, mirror(s.post)]);
+    },
+    get store() {
+      return (lazy.s ??= store(s));
     },
   };
 }

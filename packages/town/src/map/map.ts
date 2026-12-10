@@ -145,6 +145,17 @@ export function pondD(x: number, y: number): number {
   return d + (vnoise(x / 11, y / 11, 9) - 0.5) * 6;
 }
 
+/**
+ * How far into the woods south of the town a point is (negative: on open ground, by how far from the
+ * trees), with a ragged edge: past the woods' top, and outside every stretch opened in them.
+ */
+export function woodsD(x: number, y: number): number {
+  const { top, open } = GROUND.woods;
+  if (y < top - 64) return y - top;
+  const north = y - top - (vnoise(x / 19, 0, 31) - 0.5) * 12;
+  return Math.min(north, troddenD(open, x, y));
+}
+
 /** The gateways in the far hedge: each one's middle across, the y the hedge drops to there, and its reach. */
 const GATEWAYS: { x: number; y: number; half: number; soft: number }[] = [];
 const gatewaysOf = (p: Piece): typeof GATEWAYS => {
@@ -188,8 +199,8 @@ export const squaresOf = (b: Rect): { x0: number; y0: number; x1: number; y1: nu
 });
 
 /**
- * The town's own ground: the water, the walls but where a piece opens a way through them, and
- * whatever the pieces stand on are blocked, and a step onto trodden earth is easier than one onto
+ * The town's own ground: the water, the woods, the walls but where a piece opens a way through them,
+ * and whatever the pieces stand on are blocked, and a step onto trodden earth is easier than one onto
  * grass; each square as at its middle.
  */
 export const TOWN: Ground = makeGround(BOUNDS.w / CELL, BOUNDS.h / CELL, pathD, BOUNDS);
@@ -199,7 +210,7 @@ function lay(g: Ground): void {
     for (let cx = 0; cx < g.gw; cx++) {
       const px = BOUNDS.x + cx * CELL + 4;
       const py = BOUNDS.y + cy * CELL + 4;
-      g.blocked[cy * g.gw + cx] = pondD(px, py) < 3 ? 1 : 0;
+      g.blocked[cy * g.gw + cx] = pondD(px, py) < 3 || woodsD(px, py) > -2 ? 1 : 0;
       g.cost[cy * g.gw + cx] = pathD(px, py) < 1 ? 1 : 1.7;
     }
   }

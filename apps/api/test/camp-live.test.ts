@@ -98,7 +98,7 @@ describe("a camp's room", () => {
     visitor.move(walking(5000, 218));
     await visitor.settled();
     await liveTick();
-    expect((await home.snapshot((s) => s.entries.some((e) => e.x === 432))).entries[0]?.y).toBe(218);
+    expect((await home.snapshot((s) => s.entries.some((e) => e.x === 528))).entries[0]?.y).toBe(218);
 
     visitor.send({ t: "act", kind: "emote", arg: "wave" });
     expect(await home.next("act")).toEqual({ t: "act", id: joined.member.id, kind: "emote", arg: "wave" });

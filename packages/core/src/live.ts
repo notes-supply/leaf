@@ -246,7 +246,7 @@ export interface RoomKind {
 export const SITTINGS_ROOM = "sittings";
 
 export const ROOMS: Readonly<Record<string, RoomKind>> = {
-  town: { width: 512, height: 352, capacity: 32, speed: 160 },
+  town: { width: 512, height: 480, capacity: 32, speed: 160 },
   [SITTINGS_ROOM]: { width: 0, height: 0, capacity: 1000, speed: 0, still: true, listens: true },
 };
 
@@ -275,7 +275,8 @@ export const yardRoomOf = (name: string): { readonly player: PlayerId; readonly 
 };
 
 export const campRoom = (player: PlayerId): string => `camp:${player}`;
-const CAMP: RoomKind = { width: 432, height: 320, capacity: 32, speed: 160 };
+// A camp as it grew: sixty-four squares by sixty of eight pixels, and the trail a walker comes in by past its east edge.
+const CAMP: RoomKind = { width: 528, height: 480, capacity: 32, speed: 160 };
 const CAMP_ROOM = /^camp:(.{36})$/;
 
 export const campOwnerOf = (name: string): PlayerId | undefined => parsePlayerId(CAMP_ROOM.exec(name)?.[1] ?? "");

@@ -83,9 +83,15 @@ square, `x` and `y`, and a turn, `t`) and checked here.
 | `toggle`       | `n`              | A lantern post or candle stump lit or dark; a paper lantern, pane or pennant the next of five colours; a gnome turned round          | `no_such_thing`, `nothing_to_toggle`                             |
 | `stay`         | `on`             | Whether the member's character stays in town after they go                                                                           |                                                                  |
 
-Where a thing may not stand is said as `off` (in the trees), `trail`, `taken`, `shut` (it would
-shut the cabin's door, the mailbox or the signpost off from the trail) or `cannot_turn` (it does
-not turn that way). A command refused changes nothing.
+Where a thing may not stand is said as `off` (in the trees, on the bank or its steps), `trail` (the
+way in from the gate, or the path across the court), `taken`, `shut` (it would shut the cabin's
+door, the mailbox or the signpost off from the gate) or `cannot_turn` (it does not turn that way).
+A command refused changes nothing.
+
+A camp's ground is three parts (`PLOTS` in `camp.ts`): the yard round the cabin and the fire, the
+court inside the gate east of it, and the meadow below both, at the foot of a bank with three
+flights of steps. The yard is the whole camp as it was before it grew, square for square, so a
+thing stored anywhere in it stands where it stood.
 
 No command answers with notes. `buy` takes the price (keyed `buy:<n>`) and `openChest` pays 3,
 `free`, keyed by the UTC day. A thing bought, a pet chosen, a sighting of the crab and a caller
@@ -96,7 +102,8 @@ Tally counts the last two.
 
 The Guild Town is one table, `TOWN_MAP` in `map/town.ts`, put together from its areas, a file each
 in `map/areas/`: the north road (the Treasury, the gate, the Works), the square round the fire, the
-west (the Grove, the market), the east (the stump, the lantern tree, the pond) and the garden. The
+west (the market), the east (the stump, the lantern tree, the pond), the garden, and the Grove's
+glade in the woods to the south. The
 town grows by whole areas: a new area is a new file and its name in `areas`.
 
 An area holds its pieces, its places, the trodden earth round its pieces (`clearings`) and its paths,
@@ -114,7 +121,9 @@ anchor, and always to a row, never to one of a group's (a crab perches on a rock
 busy spots at the games, the spots the town's own go to, the crabs' homes and where the missing one
 hides, the keepers', the trail through the gate, the glints and fireflies, and both ends of every
 string of lights. Only the town's edges are nobody's: the far trees over the shops, the walls of
-bark left and right and the ferns along the bottom (`walls`), and where the far hedge tops out.
+bark left and right and the ferns along the bottom (`walls`), where the far hedge tops out, and the
+woods south of the square (`woods`: everything from its top down but the ground opened in it, each
+opening a stretch as trodden earth is).
 `map/rows.ts` is the shape of all of it.
 
 A kind (`map/kinds.ts`) says what every piece of it has: the ground it blocks (boxes from the
