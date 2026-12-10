@@ -19,6 +19,7 @@ import { AppConfig } from "../config.ts";
 import { Ledger } from "../ledger/store.ts";
 import { Watchers } from "../live/watchers.ts";
 import { playOutcome } from "../metrics.ts";
+import { WorldClaims } from "../world/claims.ts";
 import { budget } from "./budget.ts";
 import { type Behind, catchingUp, CatchupPace, dueAway, readingOf } from "./catching.ts";
 import { CatchupWorkers } from "./catchup.ts";
@@ -222,6 +223,14 @@ export class Play extends Context.Service<
       const { gameLeafSpending, worldOpen } = yield* AppConfig;
       // A state made only where its home is taken (`Played.homed`) is made, while the world is open, by the take alone.
       const mayMake = (played: Played, placing: boolean): boolean => placing || !(worldOpen && played.homed);
+      const claims = yield* WorldClaims;
+      // What a game is given as it is played; a state made only where its home is taken is told its home's roads to the towns too.
+      const givenTo = (played: Played, player: PlayerId, doors: boolean, at: number) =>
+        Effect.gen(function* () {
+          const given = yield* store.given(player, doors, at);
+          const world = played.homed ? yield* claims.towns(player) : null;
+          return world === null ? given : { ...given, world };
+        });
       const random = yield* SecureRandom.SecureRandom;
       const clock = yield* Clock.Clock;
       const watchers = yield* Watchers;
@@ -273,7 +282,7 @@ export class Play extends Context.Service<
             if (!mayMake(played, placing)) return (lane.copy = undefined);
             if (lane.copy !== undefined || maker === null) return lane.copy;
             yield* coins.open(player, at);
-            const ctx = ctxOf(maker, at, yield* dice, 0, yield* store.given(player, false, at));
+            const ctx = ctxOf(maker, at, yield* dice, 0, yield* givenTo(played, player, false, at));
             const text = coded(job, () => played.create(ctx));
             const held = coded(job, () => played.read(text, null));
             return (
@@ -316,7 +325,12 @@ export class Play extends Context.Service<
         Effect.gen(function* () {
           const copy = yield* copyOf(job, maker, placing);
           if (!copy) return copy;
-          const given = yield* store.given(job.lane.player, job.kind === "open" && job.lane.played.showsDoors, job.at);
+          const given = yield* givenTo(
+            job.lane.played,
+            job.lane.player,
+            job.kind === "open" && job.lane.played.showsDoors,
+            job.at,
+          );
           job.behind = Math.max(0, job.at - copy.at);
           copy.at = Math.max(copy.at, job.at);
           yield* runOn(job, copy, given);
@@ -328,7 +342,7 @@ export class Play extends Context.Service<
           const { player, played } = job.lane;
           const { at } = copy;
           const born = copy.born ?? at;
-          const given = yield* store.given(player, played.showsDoors, at);
+          const given = yield* givenTo(played, player, played.showsDoors, at);
           const against = { coins: yield* coins.balance(player), room: yield* coins.room(player, at) };
           let leaf: number | null = null;
           let { coins: balance, room } = against;
@@ -535,7 +549,7 @@ export class Play extends Context.Service<
         Effect.gen(function* () {
           const copy = job.lane.copy;
           if (copy === undefined) return () => {};
-          const given = yield* store.given(job.lane.player, false, job.at);
+          const given = yield* givenTo(job.lane.played, job.lane.player, false, job.at);
           job.behind = Math.max(0, job.at - copy.at);
           copy.at = Math.max(copy.at, job.at);
           yield* runOn(job, copy, given);

@@ -302,7 +302,7 @@ export const NODES: readonly NodeInfo[] = [
     say: "The gnomes have questions. They would like somewhere to keep them.",
     want: { frame: 400, glass: 400, hamper: 300 },
     pay: 3000,
-    unlocks: { kinds: ["study"], recipes: ["timber"], land: 3 },
+    unlocks: { kinds: ["study", "loading"], recipes: ["timber"], land: 3 },
     gift: { id: "scholars-hall", line: "The scholars' hall stands in town, full of gnomes with questions." },
   },
 

@@ -13,6 +13,14 @@ export interface Ctx {
   readonly awards: readonly string[];
   readonly postcards: Postcards;
   readonly met?: Met;
+  // What Leaf tells a Works yard of the world it stands in; none for another game, or a yard on no site.
+  readonly world?: WorldGiven;
+}
+
+// Each town of the world by its place: its name, and the road from a Works home's gate to it, in tiles (null where none joins them).
+export interface WorldGiven {
+  readonly names: readonly string[];
+  readonly ways: readonly (number | null)[];
 }
 
 export interface Kept {

@@ -1,0 +1,18 @@
+{
+  "id": "carts-to-towns",
+  "at": "2026-12-11T12:00Z",
+  "title": "carts go to town now",
+  "lines": [
+    "the loading dock opens when tier 2's hall is done. build one, press Send to…, pick a town, and carts haul what it holds down the road.",
+    "everyone's carts show on the map, trotting to the squares. for now a town pays for goods the same as your depot does."
+  ],
+  "more": [
+    {
+      "head": "How it works",
+      "points": [
+        "a route starts with 2 carts, each carrying 200 things. the first cart leaves 3 minutes after you send the dock.",
+        "Buy a cart on the dock's card if the road is long and the dock keeps filling up."
+      ]
+    }
+  ]
+}

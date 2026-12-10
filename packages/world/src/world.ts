@@ -237,7 +237,11 @@ export function reach(w: World, from: number): { readonly seconds: Float64Array;
 
 /** The quickest way from node `from` to node `to`, as edge indices in order; null where there is none. */
 export function route(w: World, from: number, to: number): number[] | null {
-  const { via } = reach(w, from);
+  return wayVia(w, reach(w, from).via, from, to);
+}
+
+/** The way to node `to` back along the edges each node is reached by (`reach`'s `via`) from node `from`; null where none reaches it. */
+function wayVia(w: World, via: Int32Array, from: number, to: number): number[] | null {
   const out: number[] = [];
   for (let n = to; n !== from;) {
     const e = w.edges[via[n] ?? -1];
@@ -246,6 +250,24 @@ export function route(w: World, from: number, to: number): number[] | null {
     n = e.a === n ? e.b : e.a;
   }
   return out.toReversed();
+}
+
+/**
+ * How far a cart goes from node `from` (a site's gate) to each town's square, by the town's place: the road's length
+ * along the quickest way (`route`), in tiles; null where no way joins them. One search for every town.
+ */
+export function townWays(w: World, from: number): (number | null)[] {
+  const { via } = reach(w, from);
+  return w.towns.map((t) => {
+    const way = wayVia(w, via, from, t.node);
+    if (way === null) return null;
+    let length = 0;
+    for (const e of way) {
+      const edge = w.edges[e];
+      if (edge !== undefined) length += edgeLength(edge);
+    }
+    return length;
+  });
 }
 
 /** The site at a tile, if any. */

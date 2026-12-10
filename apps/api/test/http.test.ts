@@ -126,6 +126,7 @@ describe("HTTP", () => {
       "/v1/game/trades/{offer}/decline",
       "/v1/game/trades/{offer}/withdraw",
       "/v1/game/world",
+      "/v1/game/world/carts",
       "/v1/game/world/claim",
       "/v1/game/world/regions",
       "/v1/game/world/regions/{region}/world.json",

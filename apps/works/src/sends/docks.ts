@@ -1,10 +1,9 @@
 /**
  * A dock's route as its card says it (`route-card.ts`), read from the yard you build in: the far yard's
- * name, the road, the carts and what is where, and the next cart's price against your Coins; for a cart
+ * or town's name, the road, the carts and what is where, and the next cart's price against your Coins; for a cart
  * dock with none, your other yards with a loading dock free to send here; for a cart dock, what stops it
  * handing on (`stopOf`); and whether the dock stands at an outpost. And another cart bought at
- * the price its card showed (Leaf refuses one that has moved): one at a time, Leaf's yard read again
- * once it is bought.
+ * the price its card showed, by the rules' command (one at a price moved since is refused).
  */
 import {
   ahead,
@@ -20,6 +19,7 @@ import {
   roundTrip,
   type Route,
   routeAt,
+  routeNamed,
   takes,
   TICK_MS,
   WAITING,
@@ -31,10 +31,8 @@ import {
 import type { DockView, Stop } from "../kinds/route-card.ts";
 import { S } from "../state.ts";
 import { feed } from "../ui/notes.ts";
-import { again, coins } from "../yard.ts";
+import { coins, doNow } from "../yard.ts";
 import { nameWords } from "../yours.ts";
-import { UNASKED } from "./card.ts";
-import { type RouteCalls, routesOn } from "./leaf.ts";
 
 /** How many things ride a route's carts now. */
 const onRoad = (r: Route): number => {
@@ -80,7 +78,8 @@ export function dockView(x: number, y: number, load: boolean): DockView {
     outpost,
     joined: {
       route: r.id,
-      far: nameWords(load ? r.to : r.from),
+      far: r.town !== null ? (S.home.towns.names[r.town] ?? "a town") : nameWords(load ? r.to : r.from),
+      town: r.town !== null,
       length: r.length,
       carts: r.carts,
       round: roundTrip(r.length),
@@ -109,22 +108,13 @@ export function dockSays(x: number, y: number, load: boolean): string {
   return JSON.stringify(d.joined === null ? d : { ...d.joined, short: d.joined.short > 0 });
 }
 
-/** Leaf's route calls, and whether a cart is being bought. */
-const buying: { calls: RouteCalls; on: boolean } = { calls: routesOn(), on: false };
-
-/** Buys the route named `route` (its own name, `Route.id`) another cart at `price`, the price its card showed: bought, said and Leaf's yard read again (the dock's card stays up, its numbers new); else Leaf's words (`say`). One at a time. */
-export async function buyCartHere(route: number, price: number, say: (words: string) => void): Promise<void> {
-  if (buying.on) return;
-  buying.on = true;
-  try {
-    const answer = await buying.calls.buyCart(route, price);
-    if (answer.is === "bought") {
-      feed(`Another cart is on the road: ${answer.carts} on this route.`, "gold");
-      await again();
-      return;
-    }
-    say(answer.is === "refused" ? `${answer.message}.` : answer.is === "shut" ? "The country is shut." : UNASKED);
-  } finally {
-    buying.on = false;
+/** Buys the route named `route` (its own name, `Route.id`) another cart at `price`, the price its card showed, by the rules' command: said in the feed (the dock's card stays up, its numbers new); else the rules' words (`say`). */
+export function buyCartHere(route: number, price: number, say: (words: string) => void): void {
+  const did = doNow({ do: "cart", route, price });
+  if ("refused" in did) {
+    say(`${did.why}.`);
+    return;
   }
+  const carts = routeNamed(S.home, route)?.carts ?? 0;
+  feed(`Another cart is on the road: ${carts} on this route.`, "gold");
 }

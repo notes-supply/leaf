@@ -15,8 +15,10 @@ import {
   pieceLength,
   readWorld,
   type Rect,
+  route,
   SIZE,
   STAND,
+  townWays,
   WIDTH,
 } from "./world.ts";
 
@@ -577,5 +579,22 @@ describe("the world file", () => {
     const files = ["world.json", "ground.png", "height.png"].map((f) => join(DATA, f));
     expect(files.reduce((n, f) => n + statSync(f).size, 0)).toBeLessThan(4_000_000);
     expect([side(files[1] ?? ""), side(files[2] ?? "")]).toEqual([SIZE, SIZE / HEIGHT_STEP]);
+  });
+});
+
+describe("the roads to the towns", () => {
+  it("reach every town from home sites' gates, each as long as the quickest way's edges", () => {
+    for (const site of world.sites.filter((s, k) => s.kind === "home" && k % 12 === 0)) {
+      const ways = townWays(world, site.node);
+      expect(ways.length).toBe(world.towns.length);
+      world.towns.forEach((t, k) => {
+        const edges = route(world, site.node, t.node) ?? [];
+        const length = edges.reduce(
+          (n, e) => n + edgeLength(world.edges[e] ?? { a: 0, b: 0, kind: "road", pieces: [] }),
+          0,
+        );
+        expect(ways[k]).toBeCloseTo(length, 6);
+      });
+    }
   });
 });

@@ -26,7 +26,6 @@ import { unlock } from "@sequoia-leaf/kit/sound.ts";
 
 import { bareHooks, isBare, toggleBare, unbare } from "./bare.ts";
 import { holdView, pan, track, zoom } from "./camera.ts";
-import { pressedCart } from "./carts/card.ts";
 import { countryDragged, countryHome, countryPress, mapShown, toMap } from "./country/wired.ts";
 import { callerAt } from "./events.ts";
 import { Finger, type Held } from "./figure/finger.ts";
@@ -253,7 +252,7 @@ function ask(tx: number, ty: number, pageX: number, pageY: number): void {
   const p = toYard(pageX, pageY);
   const who = callerAt(p.x, p.y);
   if (who && !S.visiting) return inputHooks.caller(who.order);
-  if (pressedCart(p) || pressedSign(p)) return;
+  if (pressedSign(p)) return;
   // What is there is asked about (`press.ts`); ground is walked to, on a yard on its site anywhere you can stand.
   // Beyond the yard's rungs the page is a map: no piece's card (with its Remove), only the walk.
   const asked = beyondYard() ? null : askedAt(S.world, tx, ty, p, pressingNow(), outOfGate());

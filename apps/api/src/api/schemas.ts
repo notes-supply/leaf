@@ -196,6 +196,19 @@ export const RideKept = Schema.Struct({ kept: Schema.Boolean });
  * Every ride Leaf keeps but the caller's, of members present and not yet over: whose, their name, its number (up with
  * each ride a member sends: a page knows a new ride by it alone), and the ride.
  */
+/** Every member's cart routes to towns, for the map: each from a held site to a town, its road, carts and when they began (ms). */
+export const CartsShown = Schema.Struct({
+  carts: Schema.Array(
+    Schema.Struct({
+      site: Schema.Int,
+      town: Schema.Int,
+      length: Schema.Int,
+      carts: Schema.Int,
+      since: Schema.Number,
+    }),
+  ),
+});
+
 export const RidesShown = Schema.Struct({
   rides: Schema.Array(
     Schema.Struct({

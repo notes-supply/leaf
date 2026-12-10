@@ -62,6 +62,7 @@ export {
   ROUTES,
   SITED,
   SORT_BUT,
+  TO_TOWNS,
   TRANSPORT,
   VERSION,
   vouch,
@@ -118,9 +119,12 @@ export {
   ROUTES_EACH,
   type Send,
   sendsFrom,
+  sendToTown,
   shift,
+  townRefusal,
   WAITING,
 } from "./routes.ts";
+export { atTown, NO_TOWNS, TOWN_ROUTES, type Towns, townsFrom, wayTo } from "./towns.ts";
 export { type KeptBlueprint, type KeptPrint } from "./prints.ts";
 export {
   characters,

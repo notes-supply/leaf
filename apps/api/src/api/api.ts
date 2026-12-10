@@ -48,6 +48,7 @@ import {
   CampLiked,
   Camps,
   CampVisitors,
+  CartsShown,
   CatchingUp,
   ClaimBody,
   Events,
@@ -604,8 +605,8 @@ export class InternalApi extends HttpApiGroup.make("internal")
 
 /**
  * The world's home sites while it is open (`WORLD_OPEN`): who holds which, the caller's own taken,
- * moved or given up, and the yard on a held site as it was kept; and its regions as it grows, each's
- * file and pictures. Shut, every route is `404` `world_shut`.
+ * moved or given up, and the yard on a held site as it was kept; its regions as it grows, each's file
+ * and pictures; and every member's carts on the roads to the towns. Shut, every route is `404` `world_shut`.
  */
 export class GameWorldApi extends HttpApiGroup.make("gameWorld")
   .add(
@@ -627,6 +628,7 @@ export class GameWorldApi extends HttpApiGroup.make("gameWorld")
       error: [Invalid, WorldMissing, SlowDown],
     }).middleware(RideBodyErrors),
     HttpApiEndpoint.get("rides", "/world/rides", { success: RidesShown, error: WorldMissing }),
+    HttpApiEndpoint.get("carts", "/world/carts", { success: CartsShown, error: WorldMissing }),
     HttpApiEndpoint.get("regions", "/world/regions", { success: WorldRegionsShown, error: WorldMissing }),
     HttpApiEndpoint.get("regionFile", "/world/regions/:region/world.json", {
       params: { region: Schema.String },

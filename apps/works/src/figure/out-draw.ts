@@ -53,7 +53,6 @@ export function drawSigns(put: Put, view: View, px: () => number, z: number): vo
 export function drawCrowd(put: Put, view: View, seen: (v: number) => number): void {
   const o = out();
   o?.crowd.draw(put, view, seen);
-  o?.carts.draw(put, view, seen);
 }
 
 /** The trap's lantern and those of the people driving in view, in the page's places. */

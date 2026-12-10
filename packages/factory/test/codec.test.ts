@@ -160,7 +160,7 @@ describe("decode refuses whole", () => {
       "",
       "not json",
       "[]",
-      JSON.stringify({ ...rec, v: F.CRATE_SIZE + 1 }),
+      JSON.stringify({ ...rec, v: F.TO_TOWNS + 1 }),
       JSON.stringify({ ...rec, v: 5 }),
       JSON.stringify({ ...rec, cells: undefined }),
       JSON.stringify({ ...rec, cells: "!!!!" }),
@@ -352,6 +352,9 @@ const LEFT_OUT = new Set([
   "rev",
   // Shared by every yard on it, and never kept.
   "land",
+  // What Leaf tells the yard of the world's roads as it opens it, never kept: a page with no map of the world has none.
+  "towns.ways",
+  "towns.names",
   // Worked out again from the rest: what is open, power, the plumbing, idle notes.
   "open",
   "lit",

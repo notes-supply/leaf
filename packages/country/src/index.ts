@@ -49,27 +49,16 @@ export { CLEAR, type Stamp, stampOn } from "./stamp.ts";
 export { GUILD_RINGS, LAST_RING } from "./rings.ts";
 export {
   along,
-  endWay,
-  legsOf,
-  measure,
-  type Measured,
   meeting,
-  pointAlong,
-  pointOn,
   outpostShare,
   placeMeeting,
   placeWay,
   type PlaceWay,
   roadsWay,
-  routeLegs,
-  routeLength,
-  routeWay,
-  SITE_REACH,
   townOfSite,
   driveOf,
   type End,
   endOf,
-  roadsBetween,
 } from "./routes.ts";
 export { type NamesMap, SITE_NAMES_VERSION, siteNames, siteNamesSteps } from "./sitenames.ts";
 export { CAPITAL_NAME, TOWN_NAMES_VERSION, townNames } from "./townnames.ts";

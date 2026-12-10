@@ -5,6 +5,16 @@ export interface Postcard {
   readonly till: number;
   readonly sky?: readonly string[];
   readonly home?: true;
+  // A Works yard's cart routes to towns, for everyone's map of the world (Leaf reads them; the town does not).
+  readonly carts?: readonly TownCarts[];
+}
+
+// A route's carts to a town as the world's map draws them: the town by its place, the road's length in tiles, how many carts, and when they began on Leaf's clock (ms).
+export interface TownCarts {
+  readonly town: number;
+  readonly length: number;
+  readonly carts: number;
+  readonly since: number;
 }
 
 export type Postcards = Readonly<Partial<Record<GameId, Postcard>>>;

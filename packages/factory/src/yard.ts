@@ -28,6 +28,7 @@ import {
   SPAN_MOST,
   SPANS,
 } from "./tables.ts";
+import type { Towns } from "./towns.ts";
 import { raisedBy } from "./tracks.ts";
 
 /** A count of each thing, by its number. */
@@ -390,6 +391,8 @@ export interface Yard {
   routes: Route[];
   /** How many routes the player has ever joined: the next one's name (`Route.id`), so no name is given twice. */
   routesMade: number;
+  /** What Leaf told the yard of the world's towns as it last opened it (`towns.ts`): never kept, told again at every open. */
+  towns: Towns;
   /** The outpost this yard is, by its site's number; null for the home (`outposts.ts`). */
   readonly site: number | null;
   /** An outpost's home, whose clock, Coins, goals, board, blueprints and history are its own too; null for the home. */

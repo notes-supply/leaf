@@ -1,97 +1,72 @@
 /**
- * A loading dock's "Send to…": the offers' machine (`offers/machine.ts`) on a
- * dock. Leaf is asked where it may send once the page's own commands are with Leaf (`drained`), so a
- * cart dock built a moment ago is in the answer; "Send here" joins a route to that yard's cart dock
- * (Leaf's call, its length the plan's). One route is joined at a time; its answer is said under its
- * card or in the feed; any answer leaves the card holding nothing until it is asked again.
+ * A loading dock's "Send to…": its card up on the page, listing the towns Leaf told the yard of, and
+ * "Send here" sending the dock to a town by the rules' own command (`send`), done on the page's copy
+ * at once and sent to Leaf with the rest. Its refusal is said under the card; done, the card goes and
+ * the feed says when the first cart leaves.
  */
+import { at, townRefusal, wayTo } from "@sequoia-leaf/factory";
+
 import { offerOnPage } from "../home/here.ts";
 import { CARTS_WAIT_WORDS } from "../kinds/route-card.ts";
-import { Offer, type OfferKind, type Phase, type Shown } from "../offers/machine.ts";
 import { S } from "../state.ts";
-import { again, drained } from "../yard.ts";
-import { nameWords } from "../yours.ts";
-import { type Dock, sameDock, sendsCard, type SendsShown, UNASKED } from "./card.ts";
-import { type Joining, type RouteCalls, routesOn, type Sends, type SendYard } from "./leaf.ts";
+import { feed } from "../ui/notes.ts";
+import { doNow } from "../yard.ts";
+import { type SendActs, sendsCard, type SendsShown, type SendTown } from "./card.ts";
 
-/** What a join that was not made came to, in Leaf's words. */
-const notJoined = (r: Joining): string =>
-  r.is === "refused" ? `${r.message}.` : r.is === "shut" ? "The country is shut." : UNASKED;
+/** The dock a card is up for, what the last press came to, and the card on the page. */
+const up: {
+  dock: { readonly x: number; readonly y: number } | null;
+  said: string | null;
+  page: ReturnType<typeof offerOnPage<SendsShown & { readonly acts: SendActs }>> | null;
+} = { dock: null, said: null, page: null };
 
-/** A loading dock's "Send to…" as a kind of offer: where it may send asked, a route joined to a yard, and the feed's words. */
-const sendKind = (calls: RouteCalls): OfferKind<Dock, Sends, SendYard, Joining> => ({
-  same: sameDock,
-  ask: async (d) => {
-    await drained();
-    return calls.sends(d.from, d.load);
-  },
-  askAgain: (a) => (a.is === "coming" ? a.seconds : null),
-  act: (d, y) =>
-    y.drop === null
-      ? Promise.resolve({ is: "failed" })
-      : calls.join({ from: d.from, load: d.load, to: y.site, drop: y.drop }),
-  actAgain: (r) => (r.is === "coming" ? r.seconds : null),
-  failed: (r) => (r.is === "joined" ? null : notJoined(r)),
-  underWay: () => "A route is being joined. Leaf's answer will be said here.",
-  done: () => `The route is joined. The first cart leaves in ${CARTS_WAIT_WORDS}.`,
-  notDone: (_d, words) => `No route was joined. ${words}`,
-  after: again,
-});
-
-/** A loading dock's "Send to…": the card up, where it may send asked of Leaf, and the one join. One a page. */
-export class SendOffer {
-  readonly #offer: Offer<Dock, Sends, SendYard, Joining>;
-  readonly #nameOf: (site: number | null) => string;
-
-  constructor(calls: RouteCalls, nameOf: (site: number | null) => string = nameWords) {
-    this.#nameOf = nameOf;
-    const page = offerOnPage(sendsCard);
-    const acts = { send: (y: SendYard) => void this.send(y), close: () => this.close() };
-    this.#offer = new Offer(sendKind(calls), {
-      at: page.at,
-      draw: (s) => page.draw(s === null ? null : { ...this.#shown(s), acts }),
-    });
-  }
-
-  /** Where the offer stands. */
-  get phase(): Phase {
-    return this.#offer.phase;
-  }
-
-  /** What the card up shows; null with none up. */
-  get shown(): SendsShown | null {
-    const s = this.#offer.shown;
-    return s === null ? null : this.#shown(s);
-  }
-
-  /** Opens a loading dock's "Send to…", and Leaf asked where it may send. */
-  open(dock: Dock): void {
-    this.#offer.open(dock);
-  }
-
-  /** Puts the card away; a join under way goes on, and its answer is said in the feed. */
-  close(): void {
-    this.#offer.close();
-  }
-
-  /** "Send here" on a yard: joins a route to its cart dock, unless a join is under way. Gives the join's end, for tests. */
-  send(yard: SendYard): Promise<void> {
-    const offered = this.#offer.shown?.answer;
-    const listed = offered?.is === "sends" && offered.yards.includes(yard) && yard.drop !== null;
-    return this.#offer.press(listed ? yard : null);
-  }
-
-  #shown(s: Shown<Dock, Sends>): SendsShown {
-    return { dock: s.subject, sends: s.answer, said: s.said, busy: s.busy, nameOf: this.#nameOf };
-  }
+/** The towns as the card lists them, and why the dock may send to none, for the dock on tile (`x`, `y`) of the yard you build in. */
+export function sendsOf(x: number, y: number): SendsShown {
+  const home = S.home;
+  const load = at(S.world, x, y);
+  const towns = home.towns.names.map((name, town): SendTown => ({
+    town,
+    name,
+    length: wayTo(home, town),
+    refused: wayTo(home, town) === null ? "No road joins your home to that town" : null,
+  }));
+  const reach = towns.find((t) => t.length !== null);
+  const why = reach === undefined ? null : townRefusal(home, S.world.site, load, reach.town);
+  return { towns, refused: why === null ? null : `${why}.`, said: up.said };
 }
 
-/** The page's "Send to…", made the first time a dock's is opened. */
-const page: { offer: SendOffer | null; calls: RouteCalls } = { offer: null, calls: routesOn() };
+const acts: SendActs = {
+  send: (t) => {
+    const dock = up.dock;
+    if (dock === null) return;
+    const did = doNow({ do: "send", town: t.town, x: dock.x, y: dock.y });
+    if ("refused" in did) {
+      up.said = `${did.why}.`;
+      draw();
+      return;
+    }
+    feed(`The dock sends to ${t.name}. The first cart leaves in ${CARTS_WAIT_WORDS}.`, "gold");
+    close();
+  },
+  close: () => close(),
+};
+
+function draw(): void {
+  const dock = up.dock;
+  up.page ??= offerOnPage(sendsCard);
+  up.page.draw(dock === null ? null : { ...sendsOf(dock.x, dock.y), acts });
+}
+
+/** Puts the card away. */
+export function close(): void {
+  up.dock = null;
+  up.said = null;
+  draw();
+}
 
 /** Opens "Send to…" for the loading dock on tile (`x`, `y`) of the yard you build in (its card's button). */
 export function sendFrom(x: number, y: number): void {
-  page.offer ??= new SendOffer(page.calls);
-  const from = S.world.site;
-  page.offer.open({ from, load: { x, y }, name: nameWords(from) });
+  up.dock = { x, y };
+  up.said = null;
+  draw();
 }

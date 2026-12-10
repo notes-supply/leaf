@@ -1,6 +1,6 @@
 /**
- * The docks of cart routes (`routes.ts`, `docs/COUNTRY.md` 10) come with a player's first outpost and
- * go with their last: no goal opens them, so nobody has them while the country is shut.
+ * The docks of cart routes between yards (`routes.ts`) come with a player's first outpost and go with
+ * their last. A loading dock alone, which sends to towns, opens with tier 2's commission as well.
  */
 import { CARTDOCK, LOADING, type Open } from "./tables.ts";
 

@@ -56,15 +56,23 @@ export function landsOf(text: string, bodies: Bodies): F.Lands {
 }
 
 /**
- * Each cart route's length after a move: as it was. Routes run to outposts, which the world does not offer yet (LAND-2:
- * "Not now: outposts"), so there is no new site to measure to; once it offers them, Leaf measures them on the world.
+ * Each cart route's length after a move to a site with roads `ways` to the towns (`townWays`): a route to a town as long
+ * as the new site's road to it; a route between yards as it was, outposts not being offered yet.
  */
-export const keptLengths = (y: F.Yard): number[] => y.routes.map((r) => r.length);
+export const keptLengths = (y: F.Yard, ways: readonly (number | null)[] = []): number[] =>
+  y.routes.map((r) => (r.town === null ? r.length : (ways[r.town] ?? r.length)));
 
 const idOf = (body: string): string => new Bun.CryptoHasher("sha256").update(body).digest("hex");
 
-/** A yard's text set on a site's land, with that land's record; or why not. */
-export function placing(world: WorldGround, site: Site, place: number, text: string, bodies: Bodies): Placing {
+/** A yard's text set on a site's land, with that land's record, its routes to towns as long as the site's roads (`ways`); or why not. */
+export function placing(
+  world: WorldGround,
+  site: Site,
+  place: number,
+  text: string,
+  bodies: Bodies,
+  ways: readonly (number | null)[] = [],
+): Placing {
   const y = F.decode(text, landsOf(text, bodies));
   if (y === null) return { refused: "unreadable", why: "That yard does not read" };
   if (settled(y)) return { refused: "settled", why: "Your yard has bought a plot of its site's land: it stays there" };
@@ -76,7 +84,7 @@ export function placing(world: WorldGround, site: Site, place: number, text: str
   const id = idOf(body);
   const land = F.landFromRecord(body, id);
   if (land === null) throw new Error(`The land made for site ${site.id} does not read back`);
-  const placed = F.placeOn(y, land, keptLengths(y));
+  const placed = F.placeOn(y, land, keptLengths(y, ways));
   if ("refused" in placed) return { refused: "not_placed", why: placed.refused };
   return { text: F.encode(placed.yard), record: { id, body } };
 }
