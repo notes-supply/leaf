@@ -30,7 +30,7 @@ const Count = Schema.Struct({ n: Schema.Int });
  * moves over; where both have one, the one played last stays and the other is kept in save history,
  * for staff to bring back. Coins, counters and time add up; likes, stays, events and the places and
  * answers at the raid's sittings move (`sittings/merge.ts`); the world home site follows the Works yard
- * kept (`moveHome`); `into`'s name and skin stay. The merge is recorded in `merges`. Run it in the transaction that links the
+ * kept (`moveHome`); items held add up (`moveItems`); `into`'s name and skin stay. The merge is recorded in `merges`. Run it in the transaction that links the
  * account. A database failure is a defect.
  */
 export const mergeInto = Effect.fnUntraced(function* (
@@ -82,6 +82,7 @@ export const mergeInto = Effect.fnUntraced(function* (
   yield* moveLikes(sql, from, into);
   yield* moveHistory(sql, from, into);
   yield* moveSittings(sql, from, into);
+  yield* moveItems(sql, from, into);
   yield* moveHome(sql, from, into, fromPlaced && games["works"] !== "older");
   yield* sql`
     INSERT INTO merges (from_id, into_id, account, moved, merged_at)
@@ -254,4 +255,19 @@ const dropGame = (sql: SqlClient.SqlClient, player: PlayerId, game: string, keep
       yield* sql`DELETE FROM ${sql(table)} WHERE player_id = ${player} AND game = ${game}`;
     }
     yield* sql`DELETE FROM play_state WHERE player_id = ${player} AND game = ${game}`;
+  });
+
+/**
+ * Items held move, charges adding up where both hold one; the purchases counted stay `into`'s, whose ledger keys they
+ * number. What `from` wore is taken off: `into` wears it again from its bag, and nothing worn is read stale from memory.
+ */
+const moveItems = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId) =>
+  Effect.gen(function* () {
+    yield* sql`
+      INSERT INTO item_holdings (player_id, item_id, count, bought, at)
+      SELECT ${into}, item_id, count, 0, at FROM item_holdings WHERE player_id = ${from}
+      ON CONFLICT (player_id, item_id) DO UPDATE SET count = count + excluded.count, at = max(at, excluded.at)
+    `;
+    yield* sql`DELETE FROM item_holdings WHERE player_id = ${from}`;
+    yield* sql`DELETE FROM item_worn WHERE player_id = ${from}`;
   });

@@ -147,6 +147,33 @@ describe("signing in inside a call", () => {
 });
 
 describe("a Discord-only player", () => {
+  it("keeps the items they held when taken into their account, charges adding up", async () => {
+    const guestId = idOf((await me(await inCall(ALICE))).body);
+    await leafs.query(
+      (sql) => sql`
+        INSERT INTO item_holdings (player_id, item_id, count, bought, at) VALUES
+          (${guestId}, 'leaf-shower', 4, 0, ${T0}), (${guestId}, 'plate-moss', 1, 0, ${T0}),
+          (${alice}, 'leaf-shower', 7, 1, ${T0})
+      `,
+    );
+    await leafs.query(
+      (sql) => sql`INSERT INTO item_worn (player_id, slot, item_id) VALUES (${guestId}, 'plate', 'plate-moss')`,
+    );
+    linksAlice();
+    clock.now += MINUTE;
+
+    expect((await me(await inCall(ALICE))).body).toMatchObject({ player: { id: alice } });
+    expect(
+      await leafs.query(
+        (sql) => sql`SELECT player_id AS id, item_id AS item, count, bought FROM item_holdings ORDER BY item_id`,
+      ),
+    ).toEqual([
+      { id: alice, item: "leaf-shower", count: 11, bought: 1 },
+      { id: alice, item: "plate-moss", count: 1, bought: 0 },
+    ]);
+    expect(await leafs.query((sql) => sql`SELECT player_id AS id FROM item_worn`)).toEqual([]);
+  });
+
   it("is taken into the account the backend names on their next request, and goes by its name", async () => {
     const call = await inCall(ALICE);
     const before = await me(call);
