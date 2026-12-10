@@ -39,7 +39,7 @@ in its workspace), which CI runs on a machine of its own. Tests run with Bun's t
 | `packages/kit`                      | What the pages share: look, sound, cards, and talking to Leaf; the repo's checks in `tools/`. |
 | `packages/figures`                  | The raid's figures as pictures.                                                               |
 | `packages/land`, `packages/country` | The old country, read only by the Works page's unopened country; going.                       |
-| `infra/`                            | The Coolify app's settings and the DNS record, as OpenTofu.                                   |
+| `infra/`                            | The DNS record `leaf.seqwawa.com`, as OpenTofu.                                               |
 | `Dockerfile`                        | The production image, with the pages built into it.                                           |
 
 A game's rules are a package Leaf and its page both run; Leaf's play service holds each player's
@@ -72,8 +72,8 @@ README of its own.
   (its `docs/apps.md`). Each merge to `main` runs `.github/workflows/release.yml`: it builds the
   `Dockerfile`, publishes `deploy/` pinned to that image and signed keyless, and pings the cluster,
   which runs it about a minute after the merge. Settings that are not secret are in `deploy/leaf.yaml`;
-  secrets are in Infisical project `leaf`. Until the move from the Sequoia server, thasus keeps Leaf
-  parked at zero replicas and Coolify (`infra/`) still serves players.
+  secrets are in Infisical project `leaf`. `infra/` holds only `leaf.seqwawa.com`, the name players
+  reach it by.
 - The backend calls Leaf's internal routes through the tunnel, with the internal token, and Leaf takes
   them only from the addresses in `LEAF_INTERNAL_FROM` (the Sequoia server), as Cloudflare names the
   caller in `CF-Connecting-IP`.
