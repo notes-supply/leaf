@@ -9,6 +9,9 @@
   "apps/battler/src/screen/fx.ts": {
     "apps/town/src/draw.ts": 13
   },
+  "apps/town/review/sheet.ts": {
+    "apps/works/review/sheet.ts": 65
+  },
   "apps/town/src/campground.ts": {
     "apps/works/src/art/ground.ts": 12
   },
@@ -16,17 +19,14 @@
     "apps/works/src/art/machines.ts": 475
   },
   "apps/town/src/fx.ts": {
-    "apps/works/src/fx.ts": 1077
+    "apps/works/src/fx.ts": 1076
   },
   "apps/town/src/ground.ts": {
     "apps/works/src/art/ground.ts": 12,
-    "apps/works/src/art/nature.ts": 334
+    "apps/works/src/art/nature.ts": 333
   },
   "apps/town/src/hud.ts": {
     "apps/works/src/ui/parts.ts": 71
-  },
-  "apps/town/src/sheet.ts": {
-    "apps/works/review/sheet.ts": 65
   },
   "apps/town/src/sprites.ts": {
     "apps/works/src/art/machines.ts": 11,

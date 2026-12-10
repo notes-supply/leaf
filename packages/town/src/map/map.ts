@@ -3,11 +3,7 @@
  * ground (which squares are blocked, what a step costs, the water, the hedge), the rest spots, the
  * places, the lights and shadows, the strings of lights, and every spot fixed to a piece, each where
  * it is in the town. The page and the town's clock read all of it from here.
- *
- * The town grows by whole areas, each worked out the one way (`addArea`): its own as this loads, and
- * one the page adds as it opens (`grow`: the country's gate while the country is open), before anything
- * of the town is drawn. What is worked out of the areas is kept in the same lists either way, so
- * whatever reads one reads the town as it is.
+ * Each of the town's areas is worked out the one way (`addArea`) as this loads.
  */
 
 import { clamp, type Pt, type Rect, vnoise } from "@sequoia-leaf/core";
@@ -15,7 +11,6 @@ import { clamp, type Pt, type Rect, vnoise } from "@sequoia-leaf/core";
 import { CELL, type Ground, makeGround, type Trodden, troddenD } from "./grid.ts";
 import { type Dir, type KindId, kindOf, SEAT_AT, type SeatAt } from "./kinds.ts";
 import {
-  type Area,
   type At,
   type AtBox,
   type Clearing,
@@ -49,8 +44,6 @@ export interface Piece {
   yours: number | null;
 }
 
-/** The areas the town has, in turn: its own, and any it grew by (`grow`). */
-const AREAS: Area[] = [];
 /** The rows that are part of nothing, by id: what a part's point, or a group's, is from. */
 const WHOLES = new Map<string, Row>();
 
@@ -130,12 +123,6 @@ function stretched(path: Trodden | PathOn): Trodden {
   return [a.x, a.y, b.x, b.y, path.half];
 }
 
-/**
- * All the trodden earth: the areas' paths, then each clearing as a stretch with both ends at its
- * middle. A new list each time the town grows, never changed in place: what is worked out of a list
- * is kept by the list (`troddenD`).
- */
-const TRODDEN: { now: readonly Trodden[] } = { now: [] };
 /** A clearing as trodden earth: a stretch with both ends at its middle. */
 const cleared = (c: Clearing): Trodden => {
   const { x, y } = pointOf(c);
@@ -143,7 +130,7 @@ const cleared = (c: Clearing): Trodden => {
 };
 
 /** How far outside the town's trodden earth a point is (negative: on a path), with a ragged edge. */
-export const pathD = (x: number, y: number): number => troddenD(TRODDEN.now, x, y);
+export const pathD = (x: number, y: number): number => troddenD(TRODDEN, x, y);
 
 /** All the water, each ellipse where it is in the town. */
 const WATER: { x: number; y: number; rx: number; ry: number }[] = [];
@@ -203,7 +190,7 @@ export const squaresOf = (b: Rect): { x0: number; y0: number; x1: number; y1: nu
 /**
  * The town's own ground: the water, the walls but where a piece opens a way through them, and
  * whatever the pieces stand on are blocked, and a step onto trodden earth is easier than one onto
- * grass; each square as at its middle. Laid again whole when the town grows (`grow`).
+ * grass; each square as at its middle.
  */
 export const TOWN: Ground = makeGround(BOUNDS.w / CELL, BOUNDS.h / CELL, pathD, BOUNDS);
 
@@ -228,7 +215,7 @@ function lay(g: Ground): void {
 // ---------- somewhere to rest ----------
 
 /** Somewhere to rest: where the sitter is drawn and faces, the clear spot they step up from, who rests there, and whether it is the member's. */
-export interface RestSpot extends Spot {
+interface RestSpot extends Spot {
   /** The piece's id and the spot's place in its list: `fire-log-north:1`. */
   id: string;
   piece: string;
@@ -271,7 +258,7 @@ const placeOf = (pl: PlaceRow): Place => ({
   prompt: pointOf({ piece: pl.piece, ...pl.prompt }),
 });
 
-/** Every place, in the order they are listed (`PLACE_IDS`), wherever its area is. */
+/** Every place, in the order they are listed (`PLACE_IDS`). */
 const places: Place[] = [];
 export const PLACES: readonly Place[] = places;
 
@@ -284,7 +271,7 @@ export function place(id: PlaceId): Place {
 // ---------- lights and shadows ----------
 
 /** A light in town: the piece giving it, its name if the page finds it, its middle, reach and strength. */
-export interface TownLight {
+interface TownLight {
   /** Its piece's id and its name, or its number among the piece's lights: `works:door`, `treasury:1`. */
   id: string;
   piece: string;
@@ -328,49 +315,36 @@ const shadowsOf = (p: Piece): typeof shadows => {
 // ---------- the areas ----------
 
 /**
- * An area worked out into the town: its rows (wholes first, so a part finds its whole in the area),
- * their pieces and what those have (water, a gateway, lights, shadows), its paths and clearings as
- * trodden earth, and the rest spots and places laid again in their order. A row's id the town has
+ * The areas worked out into the town, in turn: their rows (wholes first, so a part finds its whole in
+ * its area), their pieces and what those have (water, a gateway, lights, shadows), their paths and
+ * clearings as trodden earth, and the rest spots and places in their order. A row's id the town has
  * already is a mistake in the table: it stops the town.
  */
-function addArea(a: Area): void {
-  AREAS.push(a);
+for (const a of TOWN_MAP.areas) {
   for (const r of a.pieces) {
     if (ROW_IDS.has(r.id) || BY_ID.has(r.id) || BY_ID.has(`${r.id}.0`))
       throw new Error(`Two pieces in town are called ${r.id}.`);
     if ("x" in r && r.piece === undefined) WHOLES.set(r.id, r);
     if ("x" in r) ROW_IDS.add(r.id);
   }
-  const added = a.pieces.flatMap(expand);
-  for (const p of added) BY_ID.set(p.id, p);
-  pieces.push(...added);
-  WATER.push(...added.flatMap(waterOf));
-  GATEWAYS.push(...added.flatMap(gatewaysOf));
-  lights.push(...added.flatMap(lightsOf));
-  shadows.push(...added.flatMap(shadowsOf));
-  // The paths first and the clearings after, as one list: as the town's own areas have always been laid.
-  const paths = AREAS.flatMap((ar) => ar.paths).map(stretched);
-  TRODDEN.now = [...paths, ...AREAS.flatMap((ar) => ar.clearings).map(cleared)];
-  rests.splice(0, rests.length, ...SEAT_AT.flatMap((at) => PIECES.filter((p) => p.at === at).flatMap(restsOn)));
-  const rows = AREAS.flatMap((ar) => ar.places);
-  places.splice(0, places.length, ...PLACE_IDS.flatMap((id) => rows.filter((pl) => pl.id === id).map(placeOf)));
+  for (const p of a.pieces.flatMap(expand)) {
+    BY_ID.set(p.id, p);
+    pieces.push(p);
+  }
 }
-
-for (const a of TOWN_MAP.areas) addArea(a);
+WATER.push(...pieces.flatMap(waterOf));
+GATEWAYS.push(...pieces.flatMap(gatewaysOf));
+lights.push(...pieces.flatMap(lightsOf));
+shadows.push(...pieces.flatMap(shadowsOf));
+/** All the trodden earth: the areas' paths, then each clearing as a stretch with both ends at its middle. */
+const TRODDEN: readonly Trodden[] = [
+  ...TOWN_MAP.areas.flatMap((ar) => ar.paths).map(stretched),
+  ...TOWN_MAP.areas.flatMap((ar) => ar.clearings).map(cleared),
+];
+rests.push(...SEAT_AT.flatMap((at) => PIECES.filter((p) => p.at === at).flatMap(restsOn)));
+const rows = TOWN_MAP.areas.flatMap((ar) => ar.places);
+places.push(...PLACE_IDS.flatMap((id) => rows.filter((pl) => pl.id === id).map(placeOf)));
 lay(TOWN);
-
-/**
- * The town grows by an area as the page opens (the country's gate, while the country is open:
- * `areas/country.ts`): worked out as the town's own are, and the ground laid again. Before anything of
- * the town is drawn, as nothing drawn is drawn again for it.
- */
-export function grow(a: Area): void {
-  addArea(a);
-  lay(TOWN);
-}
-
-/** Whether the town has grown by an area: the country's gate, say. */
-export const hasArea = (a: Area): boolean => AREAS.includes(a);
 
 // ---------- spots ----------
 

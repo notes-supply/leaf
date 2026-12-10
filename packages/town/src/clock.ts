@@ -207,7 +207,7 @@ export function hiding(seed: number, now: number): { stretch: number; since: num
 export const SITS_AFTER = 120_000;
 
 /** A seat, as far as who dozes on it goes: where it is, what it is by, and whether it is left for the member. */
-export interface SeatFor {
+interface SeatFor {
   x: number;
   y: number;
   at: SeatAt;

@@ -17,7 +17,7 @@ export function wire(s: Strand): Pt[] {
   return out;
 }
 
-export interface Tie {
+interface Tie {
   what: string;
   holds: (p: Pt) => boolean;
 }
@@ -39,7 +39,7 @@ const trunk = (t: Piece): Tie => ({
 
 const [treasury, works, gate] = [piece("treasury"), piece("works"), piece("gate")];
 
-export const TIES: readonly Tie[] = [
+const TIES: readonly Tie[] = [
   ...piecesOf("post").map((p) => edge(`the arm of the post at ${p.x},${p.y}`, p.x + 9, p.x + 9, p.y - 33)),
   ...piecesOf("stall").flatMap((s) =>
     [s.x, s.x + 39].flatMap((x) => [s.y - 44, s.y - 39].map((y) => edge(`the stall at ${s.x},${s.y}`, x, x, y))),

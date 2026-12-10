@@ -914,28 +914,6 @@ function smallSprites(): Pick<
   };
 }
 
-export function makeSprites(): Sprites {
-  const t = treasury();
-  return {
-    treasury: t.body,
-    counter: t.counter,
-    works: works(),
-    gate: gate(),
-    grove: grove(),
-    signpost: signpost(),
-    board: board(),
-    stalls: [stall(0), stall(1), stall(2)],
-    post: post(),
-    pole: pole(),
-    tree: lanternTree(),
-    bushes: [bush(18, 12, 301), bush(24, 15, 302), bush(14, 10, 303)],
-    rocks: [rock(13, 9, 311), rock(8, 6, 312), rock(17, 11, 313)],
-    ferns: [fern(8, 321), fern(10, 322), fern(7, 323)],
-    greatStump: greatStump(),
-    ...smallSprites(),
-  };
-}
-
 export async function makeSpritesSliced(pause: () => Promise<void>): Promise<Sprites> {
   const t = treasury();
   await pause();

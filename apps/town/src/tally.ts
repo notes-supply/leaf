@@ -105,7 +105,7 @@ export interface TallyPage {
   draw(shown: Shown): readonly Note[];
 }
 
-export interface TallyBoards {
+interface TallyBoards {
   show(of: TallyBoard, period: Period): void;
   again(): void;
   redraw(): void;

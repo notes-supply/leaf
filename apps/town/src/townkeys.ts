@@ -6,7 +6,7 @@ import { unlock } from "@sequoia-leaf/kit/sound.ts";
 import { TOWN_KEYS } from "./keymap.ts";
 import type { Scene } from "./stage.ts";
 
-export interface KeysOf {
+interface KeysOf {
   readonly away: () => boolean;
   readonly mayAct: () => boolean;
   readonly scene: () => Pick<Scene, "act" | "back" | "key">;

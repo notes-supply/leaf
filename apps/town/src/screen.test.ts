@@ -47,30 +47,6 @@ const EVERY: readonly S[] = [
   { at: "opening", place: "town", game: "works", door: DOOR, open: 0.3, onward: null },
 ];
 
-describe("back out of a game by another door", () => {
-  test("back in by the town's gate from the country: the view opens out at the gate, as the country, whatever door it went in by", () => {
-    const GATE = { x: 184, y: 330 };
-    const inside: S = { at: "inside", place: "town", game: "works", door: DOOR, visit: "frame" };
-    const byGate = next(inside, { kind: "back", onto: { game: "country", door: GATE } });
-    expect(byGate).toEqual({
-      at: "opening",
-      place: "town",
-      game: "country",
-      door: GATE,
-      open: openOf(inside),
-      onward: null,
-    });
-    expect(next(inside, back)).toEqual({
-      at: "opening",
-      place: "town",
-      game: "works",
-      door: DOOR,
-      open: openOf(inside),
-      onward: null,
-    });
-  });
-});
-
 describe("walking from one place to another", () => {
   test("the member walks off for a while, night falls, the next place is put on in the dark, and night lifts", () => {
     const off = next(town, walk("camp"));

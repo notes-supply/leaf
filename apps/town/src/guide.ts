@@ -8,13 +8,12 @@ import type { TownView } from "@sequoia-leaf/town";
 import { piece, place } from "@sequoia-leaf/town/map/map.ts";
 import type { PlaceId } from "@sequoia-leaf/town/map/rows.ts";
 
-import { hasGate } from "./countrygate.ts";
 import { after, G, hooks, show } from "./game.ts";
 import { closeCard, closePanel, dirtyCovered, slot } from "./hud.ts";
 import { icon } from "./sprites.ts";
 import { props } from "./town.ts";
 
-export interface GuideStep {
+interface GuideStep {
   readonly id: string;
   readonly place: PlaceId;
   readonly title: string;
@@ -22,7 +21,6 @@ export interface GuideStep {
   readonly at: Pt;
   readonly ring: Pt;
   readonly fallback: Rect;
-  readonly high?: true;
 }
 
 const WORKS = piece("works");
@@ -80,23 +78,7 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
   },
 ];
 
-function gateStep(): GuideStep {
-  const gate = piece("country-gate");
-  return {
-    id: "country",
-    place: "country",
-    title: "Guild Town's gate",
-    text: "At the bottom of town, this gate leads out to the country: the capital's square and the land round it. Your yard can have a home of its own out there, on a free site.",
-    at: { x: gate.x, y: gate.y - 40 },
-    ring: place("country").stand,
-    fallback: { x: gate.x - 24, y: gate.y - 52, w: 48, h: 54 },
-    high: true,
-  };
-}
-
-export const guideSteps = (): readonly GuideStep[] => (hasGate() ? [...GUIDE_STEPS, gateStep()] : GUIDE_STEPS);
-
-export const GUIDE_PREFIX = "town.guide.v1.";
+const GUIDE_PREFIX = "town.guide.v1.";
 
 export const guideKey = (playerId: string): string => `${GUIDE_PREFIX}${playerId}`;
 
@@ -106,9 +88,9 @@ export function markGuideSeen(playerId: string): void {
   if (playerId !== "") keepText(guideKey(playerId), "1");
 }
 
-export type ArrivalView = Pick<TownView, "arrival">;
+type ArrivalView = Pick<TownView, "arrival">;
 
-export const hasCampLink = (): boolean =>
+const hasCampLink = (): boolean =>
   typeof location !== "undefined" && new URLSearchParams(location.search).get("camp") !== null;
 
 export function shouldAutoShowGuide(view: ArrivalView, playerId: string): boolean {
@@ -133,7 +115,7 @@ const tour: TourState = {
   canOpen: () => true,
 };
 
-export const canOpenGuide = (): boolean => G.where === "town" && tour.away === 0 && !dialogOpen() && tour.canOpen();
+const canOpenGuide = (): boolean => G.where === "town" && tour.away === 0 && !dialogOpen() && tour.canOpen();
 
 export function setHeadingAway(away: boolean): void {
   tour.away = Math.max(0, tour.away + (away ? 1 : -1));
@@ -142,7 +124,7 @@ export function setHeadingAway(away: boolean): void {
 
 export const guideActive = (): boolean => tour.step >= 0;
 
-export const guideStep = (): GuideStep | null => (tour.step >= 0 ? (guideSteps()[tour.step] ?? null) : null);
+export const guideStep = (): GuideStep | null => (tour.step >= 0 ? (GUIDE_STEPS[tour.step] ?? null) : null);
 
 function highlightBox(step: GuideStep): Rect {
   const match = props.find((p) => p.place === step.place && p.hit !== null);
@@ -177,7 +159,7 @@ function renderGuide(focusRole: "next" | "back" = "next"): void {
     return;
   }
   const index = tour.step;
-  const count = guideSteps().length;
+  const count = GUIDE_STEPS.length;
   const last = index === count - 1;
   const title = el("h2", "k-title", { text: step.title });
   const counter = el("span", "k-s k-dim", { text: `${index + 1} / ${count}` });
@@ -221,7 +203,6 @@ function renderGuide(focusRole: "next" | "back" = "next"): void {
     el("div", "k-row guide-foot", {}, skipBtn, el("span", "k-grow"), backBtn, nextBtn),
   );
   root.dataset.step = step.id;
-  root.classList.toggle("high", step.high === true);
   root.hidden = false;
   replay(root, "k-rise");
   dirtyCovered();
@@ -235,7 +216,7 @@ export function stepGuide(delta: 1 | -1): void {
   if (!guideActive()) return;
   const next = tour.step + delta;
   if (next < 0) return;
-  if (next >= guideSteps().length) {
+  if (next >= GUIDE_STEPS.length) {
     closeGuide();
     return;
   }

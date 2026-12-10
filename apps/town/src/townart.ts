@@ -13,7 +13,6 @@ import type { PlaceId } from "@sequoia-leaf/town/map/rows.ts";
 import { appendLanternLights, bakeStringsCanvas, drawStringBulbs, initCrabsAndGlints } from "./draw-helpers.ts";
 import { flutter } from "./fx.ts";
 import { G, SEED, today } from "./game.ts";
-import { GATE_TIP, gateSprite } from "./gateart.ts";
 import { gpuCanvas } from "./gpu.ts";
 import { GROUND, trunkPicture } from "./ground.ts";
 import { mine } from "./leaf.ts";
@@ -167,7 +166,6 @@ const PARTS: Readonly<Record<StandingKind, Part>> = {
     },
   },
   gate: { thing: "gate", sprite: (s) => s.gate, place: "camp", tap: nudge, tip: CAMP },
-  "country-gate": { thing: "gate", sprite: gateSprite, place: "country", tap: nudge, tip: GATE_TIP },
   signpost: {
     thing: "signpost",
     sprite: (s) => s.signpost,

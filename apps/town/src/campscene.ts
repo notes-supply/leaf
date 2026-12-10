@@ -72,7 +72,7 @@ import type { Sprites } from "./sprites.ts";
 import type { Hover, Scene, Stage } from "./stage.ts";
 import { type Door, makeTouch } from "./touch.ts";
 
-export type CampPlace = "cabin" | "mailbox" | "signpost" | "trail";
+type CampPlace = "cabin" | "mailbox" | "signpost" | "trail";
 
 interface Hold {
   n: number;

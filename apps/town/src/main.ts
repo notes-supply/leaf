@@ -5,24 +5,19 @@ import { member } from "@sequoia-leaf/kit/live.ts";
 import { readMirrors } from "@sequoia-leaf/kit/mirrors.ts";
 import { paced } from "@sequoia-leaf/kit/pace.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
-import { bake, lookFor, paintSkin } from "@sequoia-leaf/kit/skin.ts";
 import { unlock } from "@sequoia-leaf/kit/sound.ts";
 import { fontsReady } from "@sequoia-leaf/kit/text.ts";
 import { tipAt, tipOff, tipTo } from "@sequoia-leaf/kit/tip.ts";
 import { clamp, must, type Pt } from "@sequoia-leaf/kit/util.ts";
-import { catalogAt } from "@sequoia-leaf/raid/content/catalog.ts";
-import { FOLK } from "@sequoia-leaf/town/folk.ts";
 
 import { stepAbout } from "./aboutui.ts";
 import { walkAlong, walkLeft } from "./actors.ts";
 import { makeCampArt } from "./campart.ts";
 import { makeCamp } from "./campscene.ts";
 import { makeCampUi } from "./campui.ts";
-import { backBy } from "./countrygate.ts";
 import { goIn } from "./doors.ts";
 import { resetDuskCache } from "./draw-helpers.ts";
 import { drawIris, resetDrawBuffers } from "./draw.ts";
-import { folkArt, initFolkArt } from "./folkart.ts";
 import { clearFx } from "./fx.ts";
 import { G, type Going, hooks, show, toPage } from "./game.ts";
 import { doorFor, GAMES } from "./games.ts";
@@ -34,14 +29,12 @@ import { guild } from "./guild.ts";
 import { closeCard, closePanel, covered, dirtyCovered, hush, initHud, tickHud } from "./hud.ts";
 import { TOWN_KEYS } from "./keymap.ts";
 import { here, keepTold, onTown, openCamp, town as kept, troubleCard, visiting, whoseCamp } from "./leaf.ts";
-import { showMapSheet } from "./mapsheet.ts";
 import { nameMembers } from "./members.ts";
 import { leafNow, onStage } from "./players.ts";
 import { lookFromOutside } from "./review.ts";
 import { darkOf, inGame, mayAct, next, openOf, type Place, placeOf, takesWalk } from "./screen.ts";
 import { startSettings } from "./settings.ts";
-import { eraFromLeaf, showCampSheet, showSheet } from "./sheet.ts";
-import { makeSpritesSliced, type Sprites } from "./sprites.ts";
+import { makeSpritesSliced } from "./sprites.ts";
 import type { Bound, Hover, Scene, Stage, Steer, Stood } from "./stage.ts";
 import { listenKeys } from "./townkeys.ts";
 import { makeTown } from "./townscene.ts";
@@ -80,25 +73,6 @@ function watchGpuReset(life: ReturnType<typeof scope>, canvas: HTMLCanvasElement
   });
 }
 
-async function showRequestedSheet(sprites: Sprites): Promise<void> {
-  const looks = [guild.me().look, ...["Quillfeather", "Fernwhistle", "Wrenly", "Bramblewick"].map(lookFor)];
-  for (const id of ["purse", "corner", "dock", "feed"]) document.getElementById(id)?.remove();
-  const part = new URLSearchParams(location.search).get("sheet");
-  if (part === "map") return showMapSheet(sprites);
-  const campArt = makeCampArt(sprites);
-  if (part === "camp") return showCampSheet(campArt, catalogAt(await eraFromLeaf()));
-  initFolkArt(campArt);
-  const folk = FOLK.flatMap((t) => {
-    const a = folkArt(t);
-    return [...a.sit, ...a.walkR, a.sleep, a.glad, a.bend, a.lean].flatMap((p) => p ?? []);
-  });
-  showSheet(
-    sprites,
-    looks.map((l) => bake(paintSkin(l))),
-    folk,
-  );
-}
-
 async function leavingTown(task: () => Promise<void>): Promise<void> {
   setHeadingAway(true);
   try {
@@ -131,7 +105,6 @@ async function boot(): Promise<void> {
   await pause();
   const sprites = await makeSpritesSliced(pause);
   await pause();
-  if (new URLSearchParams(location.search).has("sheet")) return showRequestedSheet(sprites);
 
   const canvas = must(document.querySelector<HTMLCanvasElement>("#view"), "canvas");
   const ctx = must(canvas.getContext("2d"), "2d context");
@@ -196,8 +169,8 @@ async function boot(): Promise<void> {
         news(text, tone) {
           hooks.feed(text, tone);
         },
-        back(onTo, by) {
-          move(next(screen, backBy(by)));
+        back(onTo) {
+          move(next(screen, { kind: "back" }));
           if (onTo !== undefined) go({ to: "camp", of: onTo });
         },
       });

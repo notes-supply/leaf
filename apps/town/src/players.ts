@@ -292,7 +292,7 @@ export function unreadNow(): boolean {
   return (unreadCache.val = unread(newsNow()));
 }
 
-export interface LivePlace {
+interface LivePlace {
   readonly ground: Ground;
   readonly seen: (at: Pt) => number;
 }
@@ -374,7 +374,7 @@ export function livePlayers(): readonly Actor[] {
   return skinState.actors;
 }
 
-export const isLivePlayer = (a: Actor): boolean => livePlayers().includes(a);
+const isLivePlayer = (a: Actor): boolean => livePlayers().includes(a);
 
 function othersHere(): number | null {
   const you = room?.you() ?? null;
@@ -426,7 +426,7 @@ export function emote(kind: Emote): void {
   room?.act("emote", kind);
 }
 
-export function waveAt(a: Actor): void {
+function waveAt(a: Actor): void {
   const p = G.player;
   if (p && !p.seat) face(p, a.x, a.y);
   emote("wave");
@@ -440,7 +440,7 @@ export function touched(): void {
   closeEmotes();
 }
 
-export function openEmotes(): void {
+function openEmotes(): void {
   closeEmotes();
   const buttons = EMOTES.map((kind) => {
     const b = el("button", "k-btn wood icon", { type: "button", "aria-label": EMOTE_NAMES[kind] }, icon(kind));
@@ -456,12 +456,12 @@ export function openEmotes(): void {
   buttons[0]?.focus({ preventScroll: true });
 }
 
-export function closeEmotes(): void {
+function closeEmotes(): void {
   plaque?.remove();
   plaque = null;
 }
 
-export const emotesOpen = (): boolean => plaque !== null;
+const emotesOpen = (): boolean => plaque !== null;
 
 function placeEmotes(): void {
   const p = G.player;

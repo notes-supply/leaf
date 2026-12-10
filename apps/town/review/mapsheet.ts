@@ -3,10 +3,10 @@ import { CELL } from "@sequoia-leaf/town/map/grid.ts";
 import type { SeatAt } from "@sequoia-leaf/town/map/kinds.ts";
 import { BOUNDS, BUSY, ERRANDS, PIECES, PLACES, RESTS, type Spot, TOWN } from "@sequoia-leaf/town/map/map.ts";
 
-import { GROUND, paintGround } from "./ground.ts";
-import type { Sprites } from "./sprites.ts";
-import { props } from "./town.ts";
-import { buildTown } from "./townart.ts";
+import { GROUND, paintGround } from "../src/ground.ts";
+import type { Sprites } from "../src/sprites.ts";
+import { props } from "../src/town.ts";
+import { buildTown } from "../src/townart.ts";
 
 const K = 3;
 const LEGEND = 22;

@@ -37,7 +37,7 @@ export interface Ring {
   flat: boolean;
 }
 
-export interface Emoted {
+interface Emoted {
   a: Actor;
   kind: Emote;
   life: number;
@@ -50,7 +50,7 @@ export const rings: Ring[] = [];
 export const emoted: Emoted[] = [];
 
 // In seconds.
-export const EMOTE_FOR = 1.5;
+const EMOTE_FOR = 1.5;
 
 export function emoteOver(a: Actor, kind: Emote): void {
   const i = emoted.findIndex((e) => e.a === a);

@@ -260,7 +260,7 @@ export interface Offer {
 }
 
 // What a pool gives, by rarity, in the era Leaf's view is of (`prizesOf`): never by the page's own clock.
-export const poolPrizes = (view: Pick<PullsView, "era">, pool: string): Prizes => prizesOf(catalogOf(view), pool);
+const poolPrizes = (view: Pick<PullsView, "era">, pool: string): Prizes => prizesOf(catalogOf(view), pool);
 export const viewKey = (v: PullsView): string =>
   JSON.stringify([v.era, v.counters, v.seeds, v.free, v.pulls, Object.keys(v.have).length]);
 

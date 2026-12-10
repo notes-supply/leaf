@@ -1,12 +1,11 @@
-import type { Dir } from "@sequoia-leaf/kit/skin.ts";
-import { clamp, dist, type Pt } from "@sequoia-leaf/kit/util.ts";
-import { piece, place, PLACES, pondD } from "@sequoia-leaf/town/map/map.ts";
+import { dist, type Pt } from "@sequoia-leaf/kit/util.ts";
+import { piece, PLACES, pondD } from "@sequoia-leaf/town/map/map.ts";
 import type { PlaceId } from "@sequoia-leaf/town/map/rows.ts";
 
-import { gateOut, gateway } from "./doorways.ts";
 import { type Actor, hooks } from "./game.ts";
 import { type GameId, isGame } from "./games.ts";
 import type { Door } from "./touch.ts";
+import { table } from "./town.ts";
 import { openPanel } from "./ui.ts";
 
 const fire = () => piece("fire");
@@ -22,7 +21,7 @@ export function makeTownDoors(goIn: (id: GameId) => void): readonly Door[] {
     const game = isGame(pl.id) ? pl.id : null;
     return Object.assign({}, pl, {
       reach: pl.id === "fire" ? 10 : 22,
-      box: pl.id === "camp" ? campGate() : pl.id === "country" ? gateway() : undefined,
+      box: pl.id === "camp" ? campGate() : undefined,
       at: AT[pl.id],
       use: () => openPanel(pl.id),
       enter: game
@@ -39,18 +38,9 @@ function campGate(): { x: number; y: number; w: number; h: number } {
   return { x: g.x - 14, y: g.y - 26, w: 28, h: 28 };
 }
 
-export function fadeAt(game: GameId, y: number, threshold: number): number | null {
-  if (game === "works") return clamp((y - threshold) / 5, 0, 1);
-  return game === "country" ? clamp((gateOut().y - y) / 8, 0, 1) : null;
-}
-
-export function walkThrough(game: GameId, threshold: number): { dir: Dir; to: Pt } | null {
-  if (game === "works") return { dir: 3, to: { x: place("works").stand.x, y: threshold } };
-  return game === "country" ? { dir: 0, to: gateOut() } : null;
-}
-
-export function walkBack(game: "works" | "country", threshold: number): { from: Pt; dir: Dir; to: Pt } {
-  const { stand } = place(game);
-  if (game === "works") return { from: { x: stand.x, y: threshold }, dir: 0, to: { ...stand } };
-  return { from: gateOut(), dir: 3, to: { ...stand } };
+/** Where a game's door opens from: the Works' door, or over the stump. */
+export function doorwayOf(game: GameId): Pt {
+  if (game === "table") return { x: table.x, y: table.y - 19 };
+  const p = piece("works");
+  return { x: p.x + 29, y: p.y - 16 };
 }

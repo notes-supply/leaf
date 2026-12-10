@@ -2,7 +2,7 @@ import { beatAt, hoverAt } from "@sequoia-leaf/figures/sprites.ts";
 import { BARK, CREAM, EARTH, GOLD, GREEN, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import { noise, sfx, tone } from "@sequoia-leaf/kit/sound.ts";
-import { clamp, type Ctx, lerp, pick } from "@sequoia-leaf/kit/util.ts";
+import { clamp, type Ctx, pick } from "@sequoia-leaf/kit/util.ts";
 import { TOGGLES } from "@sequoia-leaf/town";
 import type { Placed } from "@sequoia-leaf/town/camp.ts";
 import { LOST_CRAB } from "@sequoia-leaf/town/catalogue.ts";
@@ -715,9 +715,4 @@ export function extraOf(l: Live, w: TouchWorld): Extra | null {
     default:
       return null;
   }
-}
-
-export function swayOf(l: Live): number {
-  const since = G.t - l.at;
-  return since < 1.6 ? Math.sin(since * 9) * lerp(1.6, 0, since / 1.6) : 0;
 }

@@ -20,7 +20,7 @@ export interface Visit {
 
 export interface Asks {
   news(text: string, tone: Tone): void;
-  back(camp?: string, by?: "gate"): void;
+  back(camp?: string): void;
 }
 
 // In milliseconds.
@@ -105,7 +105,7 @@ export function goIn(game: Game, asks: Asks): Visit {
     stop();
     purse.stop();
     shutDoor(root);
-    asks.back(left.camp, left.by);
+    asks.back(left.camp);
   }
 
   function leave(): void {

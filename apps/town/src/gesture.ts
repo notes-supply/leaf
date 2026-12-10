@@ -36,7 +36,7 @@ type Press =
 
 const UP: Press = { at: "up" };
 
-export interface WorldPress {
+interface WorldPress {
   toward(): Pt | null;
   letGo(): void;
   newPlace(): void;

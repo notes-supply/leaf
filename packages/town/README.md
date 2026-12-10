@@ -8,7 +8,7 @@ its copy (`predict`), and imports the catalogue, the mailbox, the town's own and
 from here.
 
 ```sh
-bun run test     # each file in a module registry of its own (`--isolate`): a test may grow the town's map
+bun run test     # each file in a module registry of its own (`--isolate`)
 bun run pins     # the town's budgets that are times (`test/time.pins.ts`), which CI runs in `times`
 ```
 
@@ -117,15 +117,6 @@ string of lights. Only the town's edges are nobody's: the far trees over the sho
 bark left and right and the ferns along the bottom (`walls`), and where the far hedge tops out.
 `map/rows.ts` is the shape of all of it.
 
-The town may grow by an area as the page opens: the country's gate (`map/areas/country.ts`), in
-the ferns along the bottom where the garden path leaves the town, which the town has only while
-the country is open. It is no area of `TOWN_MAP`, so with the country shut the town is as it always
-was. The page grows the town by it (`grow`, `map.ts`) once Leaf has said the country is open and
-before anything of the town is drawn. Every area, the town's own as this loads and one grown by, is
-worked out the one way (`addArea`) into the same lists, and the ground is laid again. What the
-town's own map holds to (`test/map-checks.ts`) is held of the town with the gate as well
-(`map/country.test.ts`).
-
 A kind (`map/kinds.ts`) says what every piece of it has: the ground it blocks (boxes from the
 anchor; a square is blocked where a box overlaps it), where somebody may rest on it for each way
 they face, the lights it gives, its shadow, and where a kind has them, its water (the pond), the way
@@ -148,8 +139,9 @@ page and Leaf must agree on.
    the trail, a pond too small for its glints, or a walk of the town's own longer than its round gives
    it (then give that walk more seconds in `ROUNDS` in `clock.ts`).
    The page's tests say when a string of lights no longer ends on something that could hold it.
-3. Look at it: open the town with `?sheet=map`, which draws the town with every square, the blocked
-   ones in red, each piece's id, the seats, the places and the spots.
+3. Look at it: build the art sheet page (`apps/town/review/sheet-page.ts` says how) and open it with
+   `?sheet=map`, which draws the town with every square, the blocked ones in red, each piece's id, the
+   seats, the places and the spots.
 
 ## The town by the clock
 

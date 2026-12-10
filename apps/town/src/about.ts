@@ -3,7 +3,7 @@ import type { CampOwner, Place } from "@sequoia-leaf/kit/presence.ts";
 import { span } from "./letter.ts";
 import { awayFor, inGame, type InRoom, type Where } from "./where.ts";
 
-export type PartName = "In town" | "Elsewhere" | "Seen lately";
+type PartName = "In town" | "Elsewhere" | "Seen lately";
 
 const PARTS: readonly PartName[] = ["In town", "Elsewhere", "Seen lately"];
 
@@ -16,7 +16,7 @@ export interface AboutRow {
   gone?: true;
 }
 
-export interface AboutPart {
+interface AboutPart {
   title: PartName;
   rows: AboutRow[];
 }
@@ -49,12 +49,11 @@ export function campWords(id: string, camp: CampOwner | null, me: string): strin
   return camp.id === me ? "visiting you" : `visiting ${camp.name}`;
 }
 
-export const placeWords = (w: Where, me: string): string =>
-  w.at === "camp" ? campWords(w.id, w.camp, me) : WHERE[w.at];
+const placeWords = (w: Where, me: string): string => (w.at === "camp" ? campWords(w.id, w.camp, me) : WHERE[w.at]);
 
 export const awayWords = (ms: number): string => `away for ${span(ms / 60_000)}`;
 
-export function doingWords(w: Where, now: number, me: string): string[] {
+function doingWords(w: Where, now: number, me: string): string[] {
   if (w.state === "gone") return [];
   const gone = awayFor(w, now);
   return [...(w.at === "town" ? [] : [placeWords(w, me)]), ...(gone === null ? [] : [awayWords(gone)])];

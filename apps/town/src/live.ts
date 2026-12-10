@@ -34,7 +34,7 @@ export function rankName(rank: string | null): string {
 
 export const GUEST = "Guest";
 
-export const GUEST_BOARD = "Quests are for members of Sequoia. Join the guild to take part.";
+const GUEST_BOARD = "Quests are for members of Sequoia. Join the guild to take part.";
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -255,7 +255,7 @@ export const listedHere = ({ place, guest, ...p }: Present): Here => ({
   at: place,
 });
 
-export interface Prepared {
+interface Prepared {
   me: Member;
   quests: Quest[];
   since: Ev[];

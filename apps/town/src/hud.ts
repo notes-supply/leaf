@@ -117,7 +117,7 @@ export function hush(on: boolean): void {
   for (const [text, tone] of waiting.splice(0)) feed(text, tone);
 }
 
-export interface DockEntry {
+interface DockEntry {
   id: string;
   name: string;
   about?: string | undefined;

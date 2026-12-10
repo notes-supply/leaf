@@ -18,7 +18,7 @@ const state: {
   life: null,
 };
 
-export const doorOpen = (): boolean =>
+const doorOpen = (): boolean =>
   typeof document !== "undefined" && (document.body?.classList?.contains("inside") ?? false);
 
 export function whenOutsideDoor(fn: () => void): void {
@@ -27,6 +27,20 @@ export function whenOutsideDoor(fn: () => void): void {
     return;
   }
   state.deferred.push(fn);
+}
+
+/** Loads a skin and hands it to `use` once the page is outside any game's door; one `use` cannot read is let go. */
+export function loadSkin(src: string, use: (img: HTMLImageElement) => void): void {
+  const img = new Image();
+  state.life ??= scope();
+  state.life.on(img, "load", () => {
+    whenOutsideDoor(() => {
+      try {
+        use(img);
+      } catch {}
+    });
+  });
+  img.src = src;
 }
 
 export function flushOutsideDoor(): void {
@@ -73,19 +87,11 @@ export function faceFor(id: string, name: string, fetch: boolean): HTMLCanvasEle
   if (had) return had.face;
   const got = { face: cutFace(paintSkin(lookFor(name))) };
   state.faces.set(id, got);
-  if (fetch && typeof Image !== "undefined") {
-    const img = new Image();
-    state.life ??= scope();
-    state.life.on(img, "load", () => {
-      whenOutsideDoor(() => {
-        try {
-          got.face = cutFace(img);
-          state.came++;
-        } catch {}
-      });
+  if (fetch && typeof Image !== "undefined")
+    loadSkin(skinOf(id), (img) => {
+      got.face = cutFace(img);
+      state.came++;
     });
-    img.src = skinOf(id);
-  }
   return got.face;
 }
 

@@ -28,13 +28,11 @@ import {
 } from "./actors.ts";
 import { stood, stoodAt } from "./apart.ts";
 import type { CampArt } from "./campart.ts";
-import { cameByGate, hasGate } from "./countrygate.ts";
 import { makeApart } from "./crowd.ts";
-import { doorwayOf, inGateway } from "./doorways.ts";
 import { makeSceneBuffers } from "./draw-helpers.ts";
 import { drawPicture, drawWords, type Picture, sizeBuffers } from "./draw.ts";
 import { beginEvents, stepEvents } from "./events.ts";
-import { whenOutsideDoor } from "./faces.ts";
+import { loadSkin } from "./faces.ts";
 import { initFolkArt } from "./folkart.ts";
 import { updateFx } from "./fx.ts";
 import { type Actor, after, changed, G, hooks, SEATS, show } from "./game.ts";
@@ -68,7 +66,7 @@ import type { Scene, Stage } from "./stage.ts";
 import { makeTouch } from "./touch.ts";
 import { crabAt, lightTable, openDoor, props, stepTown, thingName, touchThing, twinkleAll } from "./town.ts";
 import { allLights, buildTownSliced, crabsStanding, drawGlows, drawStrings, drawWater } from "./townart.ts";
-import { fadeAt, makeTownDoors, walkBack, walkThrough } from "./towndoors.ts";
+import { doorwayOf, makeTownDoors } from "./towndoors.ts";
 import { initUI, openPanel, showArrival, townDock } from "./ui.ts";
 import { isVisitor, stepVisitors, worksTools } from "./visitors.ts";
 
@@ -85,7 +83,7 @@ const CAMERA = { left: BOUNDS.x, w: BOUNDS.w, top: BOUNDS.y - 72, bottom: BOUNDS
 const STOOD = "town.stood.v1";
 
 // In seconds.
-export const FOUND_FOR = 3;
+const FOUND_FOR = 3;
 
 function locate(a: Actor): void {
   show.found = { a, until: G.t + FOUND_FOR, glide: null };
@@ -179,7 +177,7 @@ export async function makeTown(
   await pause();
   const sky = paintBackdrop();
   await pause();
-  const near = paintNear(hasGate() ? piece("country-gate") : null);
+  const near = paintNear();
   gpuCanvas(ground);
   gpuCanvas(sky);
   gpuCanvas(near);
@@ -204,16 +202,10 @@ export async function makeTown(
     return a;
   });
 
-  const skin = new Image();
-  skin.addEventListener("load", () => {
-    whenOutsideDoor(() => {
-      try {
-        player.body = bake(skin);
-        refreshFace();
-      } catch {}
-    });
+  loadSkin(me.skin, (skin) => {
+    player.body = bake(skin);
+    refreshFace();
   });
-  skin.src = me.skin;
 
   initUI(sprites, campArt);
   initGuide(() => stage.now().at === "playing");
@@ -267,20 +259,11 @@ export async function makeTown(
     closePanel();
     closeCard();
     closeGuide(true);
-    const walk = walkThrough(id, THRESHOLD);
-    if (walk === null) lightTable(true);
+    if (id === "table") lightTable(true);
     else {
-      player.dir = walk.dir;
-      walkAlong(player, [walk.to]);
+      player.dir = 3;
+      walkAlong(player, [{ x: place("works").stand.x, y: THRESHOLD }]);
     }
-  }
-
-  function comeOut(id: "works" | "country", snap = false): void {
-    const walk = walkBack(id, THRESHOLD);
-    putAt(walk.from.x, walk.from.y);
-    player.dir = walk.dir;
-    walkAlong(player, [walk.to]);
-    if (snap) stage.snap();
   }
 
   function goIn(id: GameId, toward?: Toward): void {
@@ -311,7 +294,7 @@ export async function makeTown(
     const pl = place(id);
     halt();
     doorTo({ game: id, phase: "walking" });
-    walkTo(player, id === "country" && inGateway(player) ? { x: player.x, y: player.y } : pl.stand, () => {
+    walkTo(player, pl.stand, () => {
       player.dir = pl.face;
       through(id, toward);
     });
@@ -442,8 +425,7 @@ export async function makeTown(
       if (G.home) guild.step(dt);
       updateFx(dt);
 
-      const fade = door === null || door.phase === "walking" ? null : fadeAt(door.game, player.y, THRESHOLD);
-      if (fade !== null) player.alpha = fade;
+      if (door?.game === "works" && door.phase !== "walking") player.alpha = clamp((player.y - THRESHOLD) / 5, 0, 1);
       const out = door?.game === "table" ? player.seat?.at !== "table" : player.path.length === 0;
       if (door?.phase === "out" && out) doorTo(null);
       if (awake() && door === null && player.seat?.at === "table") through("table");
@@ -477,7 +459,10 @@ export async function makeTown(
         lightTable(false);
         return;
       }
-      comeOut(id);
+      const { stand } = place("works");
+      putAt(stand.x, THRESHOLD);
+      player.dir = 0;
+      walkAlong(player, [{ ...stand }]);
     },
 
     wayOut(to) {
@@ -497,8 +482,7 @@ export async function makeTown(
       const view = kept();
       const letter = compose(view.arrival, guild.news(), [notLinked(member()), worksWaiting(view.doors)]);
       const was = stoodAt(keptText(STOOD, "tab"), Date.now());
-      if (cameByGate()) comeOut("country", true);
-      else if (was && !TOWN.footBlocked(was.x, was.y)) {
+      if (was && !TOWN.footBlocked(was.x, was.y)) {
         putAt(was.x, was.y);
         player.dir = was.dir;
         stage.snap();

@@ -28,7 +28,7 @@ restart `bun run dev` after editing one.
 - `campscene.ts`, `camptouch.ts`, `campart.ts`, `campground.ts`, `campui.ts` a camp, decorating, visiting
 - `grovescene.ts`, `grovepicture.ts`, `grovestage.ts`, `groveui.ts`, `pulls.ts` the Grove and its pulls
 - `treasury.ts`, `signpost.ts`, `camps.ts`, `mailbox.ts` the Treasury, ways between camps, the mailbox
-- `doors.ts`, `games.ts` games in a frame · `mapsheet.ts` `?sheet=map`, the labelled layout
+- `doors.ts`, `games.ts` games in a frame
 
 **People**
 
@@ -46,4 +46,5 @@ restart `bun run dev` after editing one.
 - `draw.ts` a frame of any place, plates, speech · `hud.ts` purse, corner, feed, dock, panel, cards
 - `sprites.ts`, `ground.ts` the town's art · `fx.ts` sparks and words · `cards.ts` kit cards for things
 
-`review/` holds scripts that open the town in headless browsers (`perf.ts`, `reconnect.ts`, tours).
+`review/` holds scripts that open the town in headless browsers (`perf.ts`, `reconnect.ts`, tours),
+and the art sheets (`sheet-page.ts`: `?sheet`, `?sheet=map` the labelled layout, and more).
