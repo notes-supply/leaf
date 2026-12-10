@@ -12,8 +12,7 @@
  * head. A goal that is not open shows each thing it wants behind a lock, with the number wanted and
  * no bar, for nothing counts toward it yet, and what opens it as a count beside a lock (`lockChip`).
  * Everything on the page that shows a goal calls these (the tier's screen, Orders, the corner, the
- * sheet for a goal finished, research, a goal's own card), and a test (`goal.test.ts`) holds the
- * rest of the page to laying none out by hand.
+ * sheet for a goal finished, research, a goal's own card).
  *
  * Like `cards.ts`, this draws and reaches no yard: what it shows of one is handed in, as printed
  * values or as a way to ask (a bar kept up to date between drawings). What a goal unlocks is the

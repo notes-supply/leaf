@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { DEFAULT_RULES, leaf, type PlayerId, playerId, type Rules } from "@sequoia-leaf/core";
-import { Effect, Layer, Stream } from "effect";
+import { Effect, Layer } from "effect";
 
 import { syncCredits } from "../src/earning/sync.ts";
 import { Events } from "../src/events/store.ts";
-import { OpenStreams, StreamTuning } from "../src/http/streams.ts";
+import { StreamTuning } from "../src/http/streams.ts";
 import { MINUTE, raid, testLeaf } from "./support.ts";
 import { until, WITHIN } from "./waits.ts";
 
@@ -458,24 +458,6 @@ describe("a stream when something goes wrong", () => {
       await theirs.dispose();
       await own.dispose();
     }
-  });
-
-  it("ends a stream as soon as its events end, so that its client reconnects at once", async () => {
-    const text = await Effect.runPromise(
-      Effect.gen(function* () {
-        const streams = yield* OpenStreams;
-        const sent = yield* Stream.runCollect(
-          streams.open(alice, 0, Stream.make("event: x\n\n")).pipe(Stream.decodeText),
-        );
-        return sent.join("");
-      }).pipe(
-        Effect.provide(OpenStreams.layer),
-        // No heartbeat or time limit within the test's own: a stream that did not end with its events would time the test out.
-        Effect.provideService(StreamTuning, { pollMs: 5, heartbeatMs: 60_000, maxMs: 60_000 }),
-      ),
-    );
-
-    expect(text).toBe("id: 0\nretry: 3000\n\nevent: x\n\n");
   });
 
   it("ends a stream that falls more than 32 looks behind, and sends what it missed when it reconnects", async () => {

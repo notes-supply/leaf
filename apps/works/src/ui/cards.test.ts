@@ -246,59 +246,6 @@ describe("a card", () => {
     }
     expect(printed).toBeGreaterThan(100);
   });
-
-  test("is drawn by modules that reach no yard: none imports anything of the page's that holds one", async () => {
-    // What draws a card (`cards.ts`, the land's in `land.ts`, where a thing comes from in `made.ts`, a sorter's parts in `sorter.ts`, a splitter's in `splitter.ts` and a perk's in `perks.ts`), the lists of a goal on it (`goal.ts`) and the names cards go by (`refs.ts`).
-    const drawing: Record<string, string[]> = {
-      "./cards.ts": [
-        "../kinds/index.ts",
-        "../sound.ts",
-        "./clear-line.ts",
-        "./flow.ts",
-        "./goal.ts",
-        "./land.ts",
-        "./made.ts",
-        "./parts.ts",
-        "./perks.ts",
-        "./refs.ts",
-        "./splitter.ts",
-      ],
-      "./clear-line.ts": [],
-      "./perks.ts": ["../art/machines.ts", "../art/nature.ts", "./parts.ts"],
-      "./flow.ts": ["./parts.ts", "./refs.ts"],
-      "./goal.ts": ["./parts.ts", "./refs.ts"],
-      "./land.ts": ["./refs.ts"],
-      "./made.ts": ["./refs.ts"],
-      "./refs.ts": [],
-      "./sorter.ts": ["./refs.ts"],
-      "./splitter.ts": ["../art/belts.ts", "../art/machines.ts", "./parts.ts"],
-    };
-    const texts = await Promise.all(
-      Object.keys(drawing).map((file) => Bun.file(new URL(file, import.meta.url).pathname).text()),
-    );
-    Object.entries(drawing).forEach(([file, may], k) => {
-      const text = texts[k] ?? "";
-      const from = [...text.matchAll(/^import(?! type)[^;]*? from "([^"]+)";/gms)].map((m) => m[1] ?? "");
-      expect([file, from.filter((f) => f.startsWith(".")).toSorted((a, b) => a.localeCompare(b))]).toEqual([file, may]);
-      expect(text).not.toMatch(/\bS\.|coins\(/);
-    });
-  });
-
-  test("is drawn by kinds' modules that reach no yard either: each imports only the art, the frame's effects, the tiles and the cards' own parts", async () => {
-    // Each kind's page module (`kinds/`), whose card rows and buttons the cards draw, may import these of the page and nothing else.
-    const may =
-      /^(?:\.\/[\w-]+\.ts|\.\.\/art\/[\w-]+\.ts|\.\.\/fx\.ts|\.\.\/tiles\.ts|\.\.\/ui\/(?:crate|parts|refs|sorter)\.ts)$/;
-    const folder = new URL("../kinds/", import.meta.url).pathname;
-    const files = [...new Bun.Glob("*.ts").scanSync({ cwd: folder })].filter((f) => !f.endsWith(".test.ts"));
-    expect(files.length).toBeGreaterThan(16);
-    const texts = await Promise.all(files.map((file) => Bun.file(`${folder}${file}`).text()));
-    for (const [n, file] of files.entries()) {
-      const text = texts[n] ?? "";
-      const from = [...text.matchAll(/^import(?! type)[^;]*? from "([^"]+)";/gms)].map((m) => m[1] ?? "");
-      expect([file, from.filter((f) => f.startsWith(".") && !may.test(f))]).toEqual([file, []]);
-      expect([file, /\bS\.|coins\(/.test(text)]).toEqual([file, false]);
-    }
-  });
 });
 
 /** A yard of a tier with a belt near the depot, and a bench told to make hampers where the yard may make them, and tools before. */

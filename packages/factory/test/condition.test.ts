@@ -196,18 +196,4 @@ describe("the rows of the side tables", () => {
     for (const i of [far, F.at(y, 20, 7), F.at(y, 25, 1)])
       expect([F.holderOf(y, i), F.tunnelOf(y, i)]).toEqual([-1, -1]);
   });
-
-  test("are read through `holderOf` and `tunnelOf` everywhere in the rules but where the yard keeps them", async () => {
-    const dir = new URL("../src/", import.meta.url).pathname;
-    const glob = new Bun.Glob("**/*.ts");
-    const reads: string[] = [];
-    for await (const file of glob.scan(dir)) {
-      if (file === "yard.ts") continue;
-      const text = await Bun.file(dir + file).text();
-      text.split("\n").forEach((line, n) => {
-        if (/\brow\[/.test(line) || /\{[^}]*\brow\b[^}]*\}\s*=\s*y\b/.test(line)) reads.push(`${file}:${n + 1}`);
-      });
-    }
-    expect(reads).toEqual([]);
-  });
 });

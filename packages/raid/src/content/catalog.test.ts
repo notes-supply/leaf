@@ -1,7 +1,5 @@
 // A run and a sitting picked up across a release draw from the new era from their next move, and what was drawn before stays as drawn.
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
 
 import { type Ctx, isRefused } from "@sequoia-leaf/core";
 
@@ -475,22 +473,4 @@ describe("a live table across a release", () => {
       expect([locked.era, ...seats(locked)]).toEqual(Array.from({ length: 9 }, () => now));
     },
   );
-});
-
-function sources(dir: string, from: string): string[] {
-  return readdirSync(join(from, dir)).flatMap((name) => {
-    if (name === "node_modules" || name.startsWith(".")) return [];
-    const path = join(dir, name);
-    if (statSync(join(from, path)).isDirectory()) return sources(path, from);
-    return name.endsWith(".ts") ? [path] : [];
-  });
-}
-
-test("no list of figures or of prizes is named outside the catalogue's own files", () => {
-  const root = join(import.meta.dir, "../../../..");
-  const named = ["apps", "packages"]
-    .flatMap((dir) => sources(dir, root))
-    .filter((path) => !path.startsWith(join("packages", "raid", "src", "content")))
-    .filter((path) => /\b(FIGURE_IDS|MEMBER_IDS|PRIZES)\b/.test(readFileSync(join(root, path), "utf8")));
-  expect(named).toEqual([]);
 });

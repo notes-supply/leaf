@@ -53,7 +53,7 @@
   --k-font: Minecraft, var(--k-font-read);
   /*
    * Every text on the site is set in one of these five, and no rule names a face, a size or a
-   * weight of its own (`type.test.ts` holds that). Minecraft is the face of the game: a title
+   * weight of its own. Minecraft is the face of the game: a title
    * (`head`), a name, a number or a button (`name`), and everything else that is not a sentence
    * (`ui`): a line somebody says, a row of a list, a hint of a few words. `small` is for a word or
    * a number where that size cannot fit or would shout: a label over a group, the line over a
@@ -583,7 +583,7 @@ button.k-slot:hover {
 /*
  * Written on paper itself, nothing is in the gold of a dark panel: an amount, a count, a name of
  * the town's own and a thing pointed at are in ink. Every style that writes in gold is named here
- * or is dark itself wherever it stands (a card, a chip): `type.test.ts` holds it to that. The
+ * or is dark itself wherever it stands (a card, a chip). The
  * first rule lists plain classes only, so that the green of Leaf under it still wins.
  */
 :is(.k-paper, .k-say)

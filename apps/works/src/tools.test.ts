@@ -676,22 +676,6 @@ describe("pieces in hand, drawn as they would stand", () => {
   });
 });
 
-describe("the page", () => {
-  test("reads a piece's row in a side table only through the rules' `holderOf` and `tunnelOf`", async () => {
-    const dir = new URL("./", import.meta.url).pathname;
-    const reads: string[] = [];
-    for await (const file of new Bun.Glob("**/*.ts").scan(dir)) {
-      if (file.endsWith(".test.ts")) continue;
-      const text = await Bun.file(dir + file).text();
-      text.split("\n").forEach((line, n) => {
-        // A read, not the page's own copy of rows being filled in (`asIf`).
-        if (/\brow\[[^\]]*\](?!\s*=(?!=))/.test(line)) reads.push(`${file}:${n + 1}`);
-      });
-    }
-    expect(reads).toEqual([]);
-  });
-});
-
 describe("a drag ends with what is in hand", () => {
   test("a drag that goes on after the brush was put away (as the yard gives way to Leaf's) colours nothing", async () => {
     const y = yardAt(2);

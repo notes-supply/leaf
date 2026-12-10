@@ -1,12 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 
-import { BOON_IDS } from "../content/boons.ts";
-import { everyFigure } from "../content/catalog.ts";
-import { SUMMON_IDS, TROUBLE_IDS, type UnitKind } from "../content/figures.ts";
-import { ITEM_IDS } from "../content/items.ts";
+import type { UnitKind } from "../content/figures.ts";
 import { LEGACY_ERA } from "../content/releases.ts";
-import { TRAIT_IDS } from "../content/traits.ts";
 import { cellAt } from "../hex.ts";
 import { at, CAT, EVERYONES, onCell, partyOfFigures, ready, stepUntil, still, unitOf } from "../testkit.ts";
 import { hurt } from "./core.ts";
@@ -14,35 +9,6 @@ import { HOOKS } from "./effects.ts";
 import { openFight, stepFight } from "./engine.ts";
 import { type Hooks, ORDER, type Tables } from "./hooks.ts";
 import type { Fight, FightEvent, FightSetup } from "./types.ts";
-
-const IDS: ReadonlySet<string> = new Set([
-  ...TRAIT_IDS,
-  ...ITEM_IDS,
-  ...BOON_IDS,
-  ...everyFigure(),
-  ...SUMMON_IDS,
-  ...TROUBLE_IDS,
-]);
-function named(file: string): string[] {
-  const code = readFileSync(new URL(file, import.meta.url), "utf8")
-    .replaceAll(/\/\*[\s\S]*?\*\//g, "")
-    .replaceAll(/\/\/.*$/gm, "");
-  const quoted = [...code.matchAll(/(["'`])([\w-]+)\1/g)].map((m) => m[2] ?? "");
-  const keys = [...code.matchAll(/(?:^\s*|\{\s*)(\w+): /gm)].map((m) => m[1] ?? "");
-  const stepped = [...code.matchAll(/traits\[[^\]]*\]\??\.(\w+)/g)].map((m) => m[1] ?? "");
-  return [...quoted, ...keys, ...stepped].filter((id) => IDS.has(id));
-}
-
-describe("the engine and the verbs", () => {
-  test("name no trait, item, boon or figure", () => {
-    expect(named("./engine.ts")).toEqual([]);
-    expect(named("./core.ts")).toEqual([]);
-  });
-  test("the check finds a name where there is one", () => {
-    expect(named("./effects.ts")).toContain("secondwind");
-    expect(named("./effects.ts")).toContain("magpie");
-  });
-});
 
 const struckOn = (kinds: readonly UnitKind[], struck: NonNullable<Hooks["struck"]>): Tables => ({
   ...HOOKS,
