@@ -205,14 +205,24 @@ describe("talking in a room", () => {
     expect(worker.asked).toEqual(["hello"]);
   });
 
-  it("asks the moderator once for lines with one skeleton", async () => {
+  it("asks the moderator once for one line, whatever its case and spacing", async () => {
     await start();
     await tune();
     const a = await inTown("alice");
     const b = await inTown("bob");
     expect(await heldFor(a, "good game")).toBe("said");
-    expect(await heldFor(b, "GOOD   g a m e!!")).toBe("said");
+    expect(await heldFor(b, "GOOD   game")).toBe("said");
     expect(worker.asked).toEqual(["good game"]);
+  });
+
+  it("asks the moderator again for a line with the same letters spaced as other words", async () => {
+    await start();
+    await tune();
+    const a = await inTown("alice");
+    const b = await inTown("bob");
+    expect(await heldFor(a, "my therapist says hi")).toBe("said");
+    expect(await heldFor(b, "my the rapist says hi")).toBe("said");
+    expect(worker.asked).toEqual(["my therapist says hi", "my the rapist says hi"]);
   });
 });
 

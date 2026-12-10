@@ -45,7 +45,6 @@ interface Waiting {
   readonly room: Hall;
   readonly c: number;
   readonly text: string;
-  readonly key: string;
   readonly at: number;
   /** Held already, by link or barred word: only kept, for staff. */
   readonly held?: "link" | "barred";
@@ -162,7 +161,7 @@ export const talking = Effect.gen(function* () {
     rooms.set(place.room.name, room);
     if (!room.take(data.room, now)) return told(p, c, "slow_down", null);
     speaker.said.set(key, now);
-    const waiting = { p, occupant: place.occupant, room: place.room, c, text: tidied.text, key, at: now };
+    const waiting = { p, occupant: place.occupant, room: place.room, c, text: tidied.text, at: now };
     if (hasLink(tidied.text)) {
       Queue.offerUnsafe(queue, { ...waiting, held: "link" });
       return told(p, c, "link", null);
@@ -189,7 +188,7 @@ export const talking = Effect.gen(function* () {
         yield* talk.keep({ ...kept, outcome: w.held, unsafe: null, label: null });
         return;
       }
-      const verdict = yield* moderator.judge(player, w.key, w.text);
+      const verdict = yield* moderator.judge(player, w.text);
       const data = tuning.talk();
       const judged = verdict.how === "resting" ? null : verdict;
       const outcome: Outcome =

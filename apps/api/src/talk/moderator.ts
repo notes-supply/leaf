@@ -60,7 +60,8 @@ interface Remembered {
 const Spent = Schema.Struct({ calls: Schema.Int, tokens: Schema.Int });
 
 /**
- * Judges a line, cheapest first: a verdict remembered for its skeleton (`talk.cache`), then the
+ * Judges a line, cheapest first: a verdict remembered for the line itself, whatever its case
+ * (`talk.cache`; not its skeleton, which "therapist" and "the rapist" share), then the
  * day's budget (`talk.day`: calls for everyone, and for one player), then one call to the moderator
  * Worker. Anything else is `resting`: no Worker set, the budget spent, a timeout, an answer that is
  * not 200 or not the Worker's shape. The day's calls are written to `talk_days` every 10 s and as
@@ -68,7 +69,7 @@ const Spent = Schema.Struct({ calls: Schema.Int, tokens: Schema.Int });
  */
 export class Moderator extends Context.Service<
   Moderator,
-  { readonly judge: (player: PlayerId, key: string, text: string) => Effect.Effect<Verdict> }
+  { readonly judge: (player: PlayerId, text: string) => Effect.Effect<Verdict> }
 >()("leaf/Moderator") {
   static readonly layer = Layer.effect(
     Moderator,
@@ -116,8 +117,9 @@ export class Moderator extends Context.Service<
             Effect.timeout(ASK_FOR),
           );
 
-      const judge = (player: PlayerId, key: string, text: string) =>
+      const judge = (player: PlayerId, text: string) =>
         Effect.gen(function* () {
+          const key = text.toLowerCase();
           const data = tuning.talk();
           const now = yield* Clock.currentTimeMillis;
           const hit = remembered.get(key);
