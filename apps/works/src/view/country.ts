@@ -10,7 +10,7 @@ import { bridged, groundOf, HEIGHT_STEP, ROAD_UNDER, SIZE, type World } from "@s
 
 import { DEEP } from "../art/pal.ts";
 import { WOODS } from "../art/woods.ts";
-import { squareStands } from "../country/squares.ts";
+import { townStands } from "../country/squares.ts";
 import { type Camera, toScreen } from "./camera.ts";
 import { Hedges } from "./hedge.ts";
 import { MARK, Roads } from "./roads.ts";
@@ -561,10 +561,7 @@ export class CountryView {
       },
       data,
     );
-    this.#stands = new Stands(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, [
-      ...data.world.stands,
-      ...squareStands(data.world),
-    ]);
+    this.#stands = new Stands(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, townStands(data.world));
     const q = SIZE / HEIGHT_STEP;
     const nearest = (): void => {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);

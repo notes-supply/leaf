@@ -202,6 +202,27 @@ function stall(look: number): Sprite {
   return spr(c, 16, 43);
 }
 
+/** A market stall turned side on: its awning sloping down to the front, its counter seen end on. */
+function stallTurned(look: number): Sprite {
+  const { c, g } = makeCanvas(20, 44);
+  const [cloth, pale] = CLOTHS[look % CLOTHS.length] ?? CLOTHS[0];
+  for (const x of [2, 16]) {
+    R(g, x, 12 - (x > 8 ? 4 : 0), 2, 30 + (x > 8 ? 4 : 0), BARK[2]);
+    R(g, x, 12 - (x > 8 ? 4 : 0), 1, 30 + (x > 8 ? 4 : 0), BARK[4]);
+  }
+  // The awning from the side: a sloped band, its stripes running down it.
+  for (let x = 0; x < 20; x++) {
+    const top = 10 - Math.floor(x * 0.45);
+    R(g, x, top, 1, 6, Math.floor(x / 3) % 2 === 0 ? cloth : pale);
+    R(g, x, top - 1, 1, 1, BARK[1]);
+  }
+  planks(g, 3, 28, 14, 12, 157 + look);
+  R(g, 3, 28, 14, 2, BARK[4]);
+  for (let i = 0; i < 3; i++) R(g, 5 + i * 4, 25, 3, 3, [GOLD[0], GREEN[2], CLAY[1]][(i + look) % 3] ?? GOLD[0]);
+  R(g, 3, 40, 14, 2, DARK);
+  return spr(c, 10, 43);
+}
+
 /** A handcart: a plank bed on two spoked wheels, its handles down, sacks or crates on it. */
 function cart(look: number): Sprite {
   const { c, g } = makeCanvas(32, 26);
@@ -229,6 +250,35 @@ function cart(look: number): Sprite {
     R(g, x, 17, 1, 7, BARK[1]);
   }
   return spr(c, 16, 25);
+}
+
+/** A bench seen from behind, facing away: its back nearest, the seat beyond it. */
+function benchBack(): Sprite {
+  const { c, g } = makeCanvas(28, 14);
+  R(g, 1, 2, 26, 3, BARK[3]);
+  R(g, 1, 2, 26, 1, BARK[4]);
+  R(g, 2, 6, 24, 4, BARK[2]);
+  for (let x = 4; x < 26; x += 4) R(g, x, 6, 1, 4, BARK[1]);
+  for (const x of [3, 22]) {
+    R(g, x, 10, 3, 4, STONE[1]);
+    R(g, x, 10, 3, 1, STONE[2]);
+  }
+  return spr(c, 14, 13);
+}
+
+/** A bench seen side on, facing east (`east`) or west: its seat a short plank, its back upright on one side. */
+function benchSide(east: boolean): Sprite {
+  const { c, g } = makeCanvas(12, 16);
+  const back = east ? 1 : 8;
+  R(g, back, 1, 3, 9, BARK[2]);
+  R(g, back, 1, 1, 9, BARK[4]);
+  R(g, 1, 7, 10, 3, BARK[3]);
+  R(g, 1, 7, 10, 1, BARK[4]);
+  for (const x of [1, 8]) {
+    R(g, x, 10, 3, 6, STONE[1]);
+    R(g, x, 10, 3, 1, STONE[2]);
+  }
+  return spr(c, 6, 15);
 }
 
 /** A bench: a plank seat and back on two stone feet. */
@@ -280,9 +330,9 @@ export function countryPictures(): Pictures {
     well: [well()],
     sign: [sign()],
     board: [board()],
-    stall: [0, 1, 2].map(stall),
+    stall: [...[0, 1, 2].map(stall), ...[0, 1, 2].map(stallTurned)],
     cart: [0, 1].map(cart),
-    bench: [bench()],
+    bench: [bench(), benchBack(), benchSide(true), benchSide(false)],
     trough: [trough()],
   };
 }

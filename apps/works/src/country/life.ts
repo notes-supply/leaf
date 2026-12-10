@@ -13,7 +13,7 @@ import type { Machines } from "../art/machine-set.ts";
 import type { Put } from "../figure/you.ts";
 import { smoke } from "../fx.ts";
 import { place } from "../view/camera.ts";
-import { type Spot, squaresOf } from "./squares.ts";
+import { type Spot, squaresOf, townStands } from "./squares.ts";
 
 /** How many townsfolk a town has at most, by its kind, and how many with no home held there. */
 const MOST: Record<string, number> = { capital: 42, harbour: 22, crossing: 22 };
@@ -86,17 +86,17 @@ function folkOf(world: World): readonly Folk[] {
     Array.from({ length: Math.floor(edgeLength(e)) + 1 }, (_, s) => along(e, s)),
   );
   const squares = squaresOf(world);
+  const drawn = townStands(world);
   const out = world.towns.map((town, i): Folk => {
     const sq = squares[i];
-    const extra = sq?.stands ?? [];
-    const stands = [
-      ...world.stands.filter((s) => near(town, s.x, s.y, 40) && s.kind !== "lamp" && s.kind !== "crates"),
-      ...extra,
-    ];
+    // What stands in the town as drawn (its square laid out by the page): what a townsfolk can be behind.
+    const stands = drawn.filter((s) => near(town, s.x, s.y, 40) && s.kind !== "lamp");
     const lines = ways.filter((p) => near(town, p.x, p.y, 48));
     const offWay = (p: Spot): boolean => lines.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > OFF_WAY);
     const open = (sq?.open ?? []).filter(offWay);
-    const all = [...stands.filter((s) => s.kind !== "bench").map(before), ...open].filter(offWay);
+    const all = [...stands.filter((s) => s.kind !== "bench" && s.kind !== "crates").map(before), ...open].filter(
+      offWay,
+    );
     const houses = world.stands.filter((s) => near(town, s.x, s.y, 40) && s.kind === "house");
     const seats = sq?.seats ?? [];
     const most = MOST[town.kind] ?? MOST_ELSE;
