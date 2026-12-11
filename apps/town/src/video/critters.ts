@@ -27,8 +27,8 @@ export interface Panel {
 
 /**
  * What Leaf asks to be drawn: one critter on a card in its rarity's colour, with a mark ("NEW", "MOONLIT") or none;
- * a row of panels, `cols` to a line, one of them `picked` (or -1); a dex, a tile for each species; or a fight, the
- * two sides' parties.
+ * a row of panels, `cols` to a line, one of them `picked` (or -1); a dex, a tile for each species; a fight, the two
+ * sides' parties; or a trade, what each side gives.
  */
 export type Picture =
   | {
@@ -45,13 +45,21 @@ export type Picture =
       readonly title: string;
       readonly tiles: readonly { readonly critter: Drawn; readonly is: "caught" | "seen" | "unseen" }[];
     }
-  | { readonly kind: "versus"; readonly sides: readonly [Side, Side]; readonly line: string };
+  | { readonly kind: "versus"; readonly sides: readonly [Side, Side]; readonly line: string }
+  | { readonly kind: "sides"; readonly sides: readonly TradeSide[] };
 
 /** One side of a fight: whose party, how it came out for them, and the party. */
 export interface Side {
   readonly name: string;
   readonly result: "win" | "loss" | "draw";
   readonly panels: readonly Panel[];
+}
+
+/** One side of a trade: whose, the critters it gives, and its bag things in words (`also`). */
+export interface TradeSide {
+  readonly name: string;
+  readonly panels: readonly Panel[];
+  readonly also: string;
 }
 
 /** Each habitat's ground, what stands on its far line, the marks on it, and the shadow a critter casts there. */
@@ -283,11 +291,35 @@ function dex(p: Extract<Picture, { kind: "dex" }>): HTMLCanvasElement {
   return c;
 }
 
+/** A trade's sides, one under the other: whose, its critters in a row, and its bag things in words under them. */
+function sides(p: Extract<Picture, { kind: "sides" }>): HTMLCanvasElement {
+  const BAND = 16;
+  const LINE = 14;
+  const rows = p.sides.map((side) =>
+    side.panels.length === 0 ? null : row({ kind: "row", panels: side.panels, cols: 6, picked: -1 }),
+  );
+  const heights = p.sides.map((side, i) => BAND + (rows[i]?.height ?? 0) + (side.also !== "" || !rows[i] ? LINE : 0));
+  const W = Math.max(LEAST_W, ...rows.map((r) => r?.width ?? 0));
+  const { c, g } = makeCanvas(W, heights.reduce((sum, h) => sum + h, 0) + 4);
+  R(g, 0, 0, c.width, c.height, INK);
+  let y = 0;
+  p.sides.forEach((side, i) => {
+    write(g, side.name, 6, y + 4, { colour: CREAM, shadow: false });
+    const drawnRow = rows[i];
+    if (drawnRow) g.drawImage(drawnRow, Math.floor((W - drawnRow.width) / 2), y + BAND);
+    const words = side.also !== "" ? side.also : drawnRow ? "" : "nothing";
+    if (words !== "") write(g, words, 6, y + BAND + (drawnRow?.height ?? 0) + 1, { colour: GOLD[1], shadow: false });
+    y += heights[i] ?? 0;
+  });
+  return c;
+}
+
 /** A picture as Leaf asks for it, at its own size: the caller scales it up by whole pixels. */
 export function drawCritters(p: Picture): HTMLCanvasElement {
   if (p.kind === "one") return one(p);
   if (p.kind === "row") return row(p);
   if (p.kind === "versus") return versus(p);
+  if (p.kind === "sides") return sides(p);
   return dex(p);
 }
 
@@ -316,6 +348,12 @@ function sideOf(v: unknown): Side | null {
   const panels = isRecord(v) ? all(v.panels, panelOf, 12) : null;
   return isRecord(v) && isText(v.name) && result && panels ? { name: v.name, result, panels } : null;
 }
+function tradeSideOf(v: unknown): TradeSide | null {
+  if (!isRecord(v) || !isText(v.name) || !isText(v.also) || !Array.isArray(v.panels)) return null;
+  const panels = v.panels.map(panelOf);
+  const read = panels.filter((x): x is Panel => x !== null);
+  return read.length === panels.length && read.length <= 24 ? { name: v.name, panels: read, also: v.also } : null;
+}
 
 /** A picture as Leaf writes it (`apps/api/src/discord/critter-cards.ts`), or null. */
 export function readPicture(v: unknown): Picture | null {
@@ -334,10 +372,15 @@ export function readPicture(v: unknown): Picture | null {
     return { kind: "row", panels, cols: Math.round(cols), picked: Math.round(picked) };
   }
   if (v.kind === "versus") {
-    const sides = Array.isArray(v.sides) ? v.sides.map(sideOf) : [];
-    const [ours, theirs] = sides;
-    if (sides.length !== 2 || !ours || !theirs || !isText(v.line)) return null;
+    const fought = Array.isArray(v.sides) ? v.sides.map(sideOf) : [];
+    const [ours, theirs] = fought;
+    if (fought.length !== 2 || !ours || !theirs || !isText(v.line)) return null;
     return { kind: "versus", sides: [ours, theirs], line: v.line };
+  }
+  if (v.kind === "sides") {
+    const read = Array.isArray(v.sides) ? v.sides.map(tradeSideOf) : [];
+    const both = read.filter((x): x is TradeSide => x !== null);
+    return both.length === 0 || both.length !== read.length || both.length > 2 ? null : { kind: "sides", sides: both };
   }
   if (v.kind === "dex") {
     const tiles = all(

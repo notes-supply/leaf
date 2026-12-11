@@ -42,6 +42,7 @@ const Asked = Schema.Struct({
   member: Schema.optional(Schema.Struct({ user: User })),
   user: Schema.optional(User),
   channel_id: Schema.optional(Schema.String),
+  guild_id: Schema.optional(Schema.String),
   message: Schema.optional(Schema.Struct({ id: Schema.String, flags: Schema.optional(Schema.Number) })),
   data: Schema.optional(
     Schema.Struct({
@@ -49,6 +50,15 @@ const Asked = Schema.Struct({
       custom_id: Schema.optional(Schema.String),
       options: Schema.optional(Schema.Array(Said)),
       values: Schema.optional(Schema.Array(Schema.String)),
+      /** Users a command names, and in a server those of them who are its members, with what they may do in the channel. */
+      resolved: Schema.optional(
+        Schema.Struct({
+          users: Schema.optional(Schema.Record(Schema.String, User)),
+          members: Schema.optional(
+            Schema.Record(Schema.String, Schema.Struct({ permissions: Schema.optional(Schema.String) })),
+          ),
+        }),
+      ),
       components: Schema.optional(
         Schema.Array(
           Schema.Struct({

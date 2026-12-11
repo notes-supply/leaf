@@ -17,7 +17,10 @@ import { Identities } from "../src/auth/session.ts";
 import { DiscordCritters } from "../src/discord/critters.ts";
 import { Interactions } from "../src/discord/interactions.ts";
 import { DiscordPulls } from "../src/discord/pulls.ts";
+import { DiscordTrades } from "../src/discord/trades.ts";
 import { Renderer } from "../src/discord/videos.ts";
+import { TRADE_DEFAULT } from "../src/trade/data.ts";
+import { Tuning } from "../src/tuning/tuning.ts";
 import { sheetOf } from "./discord-sheet.ts";
 import { keepStaged } from "./stage-kept.ts";
 import { stagePulls } from "./stage-pulls.ts";
@@ -81,7 +84,9 @@ const leafs = testLeaf(clock, async (url, init) => (await discord(url, init)) ??
 });
 const interactions = Interactions.layer.pipe(
   Layer.provide(
-    Layer.mergeAll(DiscordPulls.layer, DiscordCritters.layer).pipe(Layer.provide([Renderer.layer, Identities.layer])),
+    Layer.mergeAll(DiscordPulls.layer, DiscordCritters.layer, DiscordTrades.layer).pipe(
+      Layer.provide([Renderer.layer, Identities.layer]),
+    ),
   ),
 );
 const pull = (id: string, count: number) => ({
@@ -106,6 +111,10 @@ const CARAS = playerId("3d2e1f00-6a5b-4c8d-9e0f-1a2b3c4d5e6f");
 const DANS = playerId("7e6d5c4b-3a29-4180-9f7e-6d5c4b3a2910");
 fake.backend.discordAccounts[CARA] = () => Response.json(linkedAccountOf(CARAS, "Cara"));
 fake.backend.discordAccounts[DAN] = () => Response.json(linkedAccountOf(DANS, "Dan"));
+// Eve holds 30 Coo, more than a select holds: Ben's offer to her reaches the oldest by its pages.
+const EVE = "200000000000000005";
+const EVES = playerId("5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d");
+fake.backend.discordAccounts[EVE] = () => Response.json(linkedAccountOf(EVES, "Eve"));
 let asked = 5000;
 const by = (who: string) => ({ user: { id: who, username: who === ANNA ? "anna" : "ben" } });
 const command = (who: string, name: string, options: Record<string, unknown> = {}) => {
@@ -121,7 +130,11 @@ const command = (who: string, name: string, options: Record<string, unknown> = {
     data: { name, options: said },
   };
 };
-const press = (who: string, customId: string, o: { values?: string[]; alone?: boolean; as?: string } = {}) => {
+const press = (
+  who: string,
+  customId: string,
+  o: { values?: string[]; alone?: boolean; as?: string; prefix?: string } = {},
+) => {
   const id = String(++asked);
   return {
     id,
@@ -131,7 +144,7 @@ const press = (who: string, customId: string, o: { values?: string[]; alone?: bo
     channel_id: "300",
     member: by(o.as ?? who),
     message: { id: "900", flags: (1 << 15) | (o.alone === true ? 64 : 0) },
-    data: { custom_id: `cr:${who}:${customId}`, ...(o.values ? { values: o.values } : {}) },
+    data: { custom_id: `${o.prefix ?? "cr"}:${who}:${customId}`, ...(o.values ? { values: o.values } : {}) },
   };
 };
 const grown = (n: number, species: string, level: number, moonlit = false) => ({
@@ -256,6 +269,46 @@ const playCritters = Effect.gen(function* () {
   yield* step("/spar who: Dan, whose party is 3", command(BEN, "spar", { who: DAN }));
   yield* step("/spar who: someone who never played", command(BEN, "spar", { who: "200000000000000099" }));
   yield* step("/party after a match: the rating", command(BEN, "party"));
+  // Trades: Ben offers Anna a gift for a little sap; she sees it from the line in the channel, accepts, and shows it.
+  const td = { prefix: "td", alone: true } as const;
+  const tradeWith = (who: string, name: string) => {
+    const ask = command(BEN, "trade", { with: who });
+    const resolved = {
+      users: { [who]: { id: who, username: name.toLowerCase(), global_name: name } },
+      members: { [who]: { permissions: String(1 << 10) } },
+    };
+    return { ...ask, guild_id: "500", data: { ...ask.data, resolved } };
+  };
+  const tradeWithAnna = () => tradeWith(ANNA, "Anna");
+  yield* step("/trade with: Anna, while trading is shut", tradeWithAnna());
+  yield* Tuning.use((tuning) => tuning.put("trade", { ...TRADE_DEFAULT, open: true }, BENS)).pipe(Effect.orDie);
+  const draft = tradeWithAnna();
+  yield* step("/trade with: Anna", draft);
+  yield* step("Kind you give: Coo", press(BEN, `gk:${draft.id}`, { ...td, values: ["coo"] }));
+  yield* step("Give that Coo", press(BEN, `gc:${draft.id}`, { ...td, values: ["3"] }));
+  yield* step("Kind you give: Quill", press(BEN, `gk:${draft.id}`, { ...td, values: ["quill"] }));
+  yield* step("Give the moonlit Quill", press(BEN, `gc:${draft.id}`, { ...td, values: ["5"] }));
+  yield* step("Jars you give: 2 glass jars", press(BEN, `gi:${draft.id}`, { ...td, values: ["glass:2"] }));
+  yield* step("You take: 1 sap", press(BEN, `ti:${draft.id}`, { ...td, values: ["sap:1"] }));
+  yield* step("Send (and the line in the channel)", press(BEN, `go:${draft.id}`, td));
+  const offer = Number(/td:\d+:w:(\d+)/.exec(JSON.stringify(shown.at(-2)?.body ?? shown.at(-1)?.body))?.[1] ?? 0);
+  yield* step("Anna presses View", press(ANNA, `v:${offer}`, { prefix: "td" }));
+  yield* step("Accept", press(ANNA, `a:${offer}`, td));
+  yield* step("Show", press(ANNA, `s:${offer}`, td));
+  yield* keepStaged(
+    EVES,
+    "critters",
+    keeper(EVES, [...Array.from({ length: 30 }, () => ["coo", 3] as const), ["dip", 12] as const]),
+    undefined,
+    clock.now,
+  );
+  const toEve = tradeWith(EVE, "Eve");
+  yield* step("/trade with: Eve, who holds 30 Coo", toEve);
+  yield* step("Kind you take: Coo", press(BEN, `tk:${toEve.id}`, { ...td, values: ["coo"] }));
+  yield* step("Older: the second page", press(BEN, `tp:${toEve.id}:1`, td));
+  yield* step("Take her oldest Coo", press(BEN, `tc:${toEve.id}`, { ...td, values: ["1"] }));
+  yield* step("Send", press(BEN, `go:${toEve.id}`, td));
+  yield* step("/trades, by Ben: an offer in a line", command(BEN, "trades"));
 });
 
 const take = (label: string, heard: unknown) =>

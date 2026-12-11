@@ -36,6 +36,7 @@ import {
   withFile,
 } from "./answering.ts";
 import { CRITTER_COMMANDS } from "./critters.ts";
+import { TRADE_COMMANDS } from "./trades.ts";
 import { Renderer, type Roll, type Want } from "./videos.ts";
 
 export const PULL = "pull";
@@ -180,6 +181,7 @@ export const COMMANDS = [
     ],
   },
   ...CRITTER_COMMANDS,
+  ...TRADE_COMMANDS,
 ] as const;
 
 // ---------- doing it ----------
