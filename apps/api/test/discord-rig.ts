@@ -236,6 +236,7 @@ const playCritters = Effect.gen(function* () {
   yield* step("Buy 5 amber jars, with no Coins", press(BEN, "by:amber:5", { alone: true }));
   yield* step("Someone else presses Throw", press(BEN, "ct:21:clay:0", { as: ANNA }));
   yield* step("/party", command(BEN, "party"));
+  yield* step("Kind for your party: Coo", press(BEN, "pk", { values: ["coo"], alone: true }));
   yield* step("/critter which: Hummock", command(BEN, "critter", { which: "1" }));
   yield* step("/critter which: the moonlit Quill", command(BEN, "critter", { which: "5" }));
   yield* step("Name", press(BEN, "nm:1"));

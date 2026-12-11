@@ -357,6 +357,37 @@ describe("who sees an answer", () => {
   });
 });
 
+describe("/party", () => {
+  it("reaches every critter of a big hollow: the kind first, then newest first, 25 to a page", async () => {
+    const coos = Array.from({ length: 30 }, (_, k) => ({
+      n: k + 2,
+      species: "coo",
+      moonlit: k === 0,
+      xp: xpAt(3),
+      met: { at: T0, place: "guild-lanes", by: MEMBER, n: k + 2 },
+    }));
+    await stage({ hollow: [TUMP, ...coos], seen: ["tump", "coo"], caught: ["tump", "coo"], next: 40 });
+    await take(command("party"));
+    expect(said()).toContain('"label":"Tump · 1"');
+    expect(said()).toContain('"label":"Coo · 30 · 1 moonlit"');
+
+    await take(press(mine("pk"), { values: ["coo"], alone: true }));
+    expect(said()).toContain("Critters for your party: page 1 of 2");
+    expect(said()).toContain('"value":"31"');
+    expect(said()).not.toContain('"value":"2"');
+
+    await take(press(mine("pp:coo:1"), { alone: true }));
+    expect(said()).toContain('{"label":"Coo · level 3 · moonlit · #2","value":"2","default":false}');
+
+    // The oldest Coo, past the first 25, joins Tump.
+    await take(press(mine("pt:coo:1"), { values: ["2"], alone: true }));
+    expect(said()).toContain("Your party is set.");
+    expect(said()).toContain("1. **Tump** · level 3");
+    expect(said()).toContain("2. **Coo** · level 3");
+    expect(said()).toContain('"value":"2","default":true');
+  });
+});
+
 describe("/critter", () => {
   it("offers the hollow's critters as they are typed", async () => {
     await stage();

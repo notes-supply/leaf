@@ -17,6 +17,7 @@ import { RARITIES } from "@sequoia-leaf/pulls";
 import { Option, Schema } from "effect";
 
 import { COMPONENTS_V2, EPHEMERAL } from "./answering.ts";
+import { type Look, NO_LOOK, pickerRows } from "./picker.ts";
 
 // ---------- what Leaf shows of a player's critters ----------
 
@@ -135,6 +136,7 @@ const SAID: Readonly<Record<string, string>> = {
   not_enough_coins: "You do not have enough Coins.",
   slow: "Slow down a little.",
   not_yours: "These buttons are someone else's. Start your own with `/walk`.",
+  party_empty: "Keep at least one critter in your party.",
   never_played: "They have never played Critters.",
 };
 /** Why something was not done, as the player is told it. */
@@ -657,11 +659,15 @@ export const boughtLine = (item: ForSale, count: number, paid: number): string =
 // ---------- the party, one critter, the dex ----------
 
 /** The party, and a select to change it: the party first, then the rest of the hollow by level, 25 at most. */
-export function partyCard(owner: string, view: View, alone: boolean, head: string | null = null): Card {
+export function partyCard(
+  owner: string,
+  view: View,
+  alone: boolean,
+  head: string | null = null,
+  look: Look = NO_LOOK,
+): Card {
   const party = partyOf(view);
   const out = view.walk !== null && view.walk.home === null;
-  const rest = view.hollow.filter((c) => !view.party.includes(c.n)).toSorted((a, b) => b.level - a.level || a.n - b.n);
-  const offered = [...party, ...rest].slice(0, 25);
   return card({
     alone,
     colour: GREEN,
@@ -674,22 +680,31 @@ export function partyCard(owner: string, view: View, alone: boolean, head: strin
           (c, k) =>
             `${k + 1}. **${called(c, alone)}** · level ${c.level}${c.toNext === null ? "" : ` · ${whole(c.toNext)} xp to level ${c.level + 1}`}`,
         ),
-        `-# ${view.hollow.length} in your hollow.${out ? " The party is out on a walk." : " Pick who walks below."}`,
+        `-# ${view.hollow.length} in your hollow.${
+          out
+            ? " The party is out on a walk."
+            : party.length >= NUMBERS.party
+              ? ` The party is full: take one out on its kind's page to put another in.`
+              : " Pick who walks below: a kind, then its critters."
+        }`,
         ratingLine(view.battles),
       ),
-      row({
-        type: 3,
-        custom_id: idOf(owner, "pt"),
-        placeholder: `Pick up to ${NUMBERS.party} to walk`,
-        min_values: 1,
-        max_values: Math.min(NUMBERS.party, offered.length),
-        disabled: out,
-        options: offered.map((c) => ({
-          label: `${called(c, alone)} · level ${c.level}`,
-          value: String(c.n),
-          default: view.party.includes(c.n),
-        })),
-      }),
+      // Every critter of the hollow is reachable: the kind first, then its critters newest first, a page at a time.
+      ...(out
+        ? []
+        : pickerRows({
+            hollow: view.hollow,
+            look,
+            picked: view.party,
+            most: NUMBERS.party,
+            what: "for your party",
+            ids: {
+              kind: idOf(owner, "pk"),
+              critters: idOf(owner, "pt", look.kind ?? "", look.page),
+              page: (to) => idOf(owner, "pp", look.kind ?? "", to),
+            },
+            label: (c) => `${called(c, alone)} · level ${c.level}${c.moonlit ? " · moonlit" : ""} · #${c.n}`,
+          })),
     ],
   });
 }
