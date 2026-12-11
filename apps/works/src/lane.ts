@@ -94,8 +94,11 @@ const COST = {
   /** Every tile, and as much more at most as the ground's noise says there. */
   base: 1,
   rough: 0.75,
-  /** Land the yard has not cleared, times. */
+  /** The desire line's ground, rougher and over longer drifts: the line bends through open ground, not across it by a ruler. */
+  roughStill: 2.2,
+  /** Land the yard has not cleared, times: to a cart, and to the desire line, which keeps to the yard but between its gate and its fence. */
   wild: 1.8,
+  wildStill: 4,
   /** A belt crossed. */
   belt: 7,
   /** Beside (or corner to corner with) what stands. */
@@ -104,18 +107,22 @@ const COST = {
   desired: 0.3,
 } as const;
 
-/** The ground's own roughness by tile, kept by the land: the noise a cart reads, worked out once. */
-const roughs = new WeakMap<Land, Float32Array>();
-function roughOf(land: Land): Float32Array {
+/** The ground's own roughness by tile, kept by the land: the noise a cart reads, and the rougher one the desire line reads, worked out once. */
+const roughs = new WeakMap<Land, { readonly cart: Float32Array; readonly still: Float32Array }>();
+function roughOf(land: Land): { readonly cart: Float32Array; readonly still: Float32Array } {
   const had = roughs.get(land);
   if (had) return had;
-  const out = new Float32Array(land.w * land.h);
-  for (let i = 0; i < out.length; i++) {
+  const cart = new Float32Array(land.w * land.h);
+  const still = new Float32Array(land.w * land.h);
+  for (let i = 0; i < cart.length; i++) {
     const tx = i % land.w;
-    out[i] = COST.base + COST.rough * vnoise(tx / 5.3, (i - tx) / land.w / 5.3, 63);
+    const ty = (i - tx) / land.w;
+    cart[i] = COST.base + COST.rough * vnoise(tx / 5.3, ty / 5.3, 63);
+    still[i] = COST.base + COST.roughStill * vnoise(tx / 7.5, ty / 7.5, 66);
   }
-  roughs.set(land, out);
-  return out;
+  const made = { cart, still };
+  roughs.set(land, made);
+  return made;
 }
 
 /**
@@ -126,7 +133,7 @@ function roughOf(land: Land): Float32Array {
 export function costsOf(y: Yard, desire: Uint8Array | null, still = false): Float32Array {
   const { land } = y;
   const { w, h } = land;
-  const rough = roughOf(land);
+  const rough = still ? roughOf(land).still : roughOf(land).cart;
   const owned = land.plots.map((p) => y.plots.includes(p.plot));
   const stands = new Uint8Array(w * h);
   const out = new Float32Array(w * h);
@@ -141,7 +148,7 @@ export function costsOf(y: Yard, desire: Uint8Array | null, still = false): Floa
       continue;
     }
     let c = rough[i] ?? COST.base;
-    if (!(owned[plot] ?? false)) c *= COST.wild;
+    if (!(owned[plot] ?? false)) c *= still ? COST.wildStill : COST.wild;
     if (desire?.[i] === 1) c *= COST.desired;
     if (k !== NONE && !still) c += COST.belt;
     out[i] = c;
@@ -165,7 +172,8 @@ const desires = new WeakMap<Yard, { readonly key: string; readonly line: Uint8Ar
 
 /**
  * The lane's desire line, by tile: the way a cart would wear from the gate to the door, and from it to each dock,
- * over the land as it lies with nothing built on it but the depot. It moves only with the gate, the depot, the docks
+ * over the land as it lies with nothing built on it but the depot; the dock nearest the trunk first, each later one
+ * from the trunk or from a branch already laid, whichever is nearer, so tracks to docks near each other fork late. It moves only with the gate, the depot, the docks
  * and the plots the yard owns, so a piece put down on the lane bends the lane round it and back onto this line,
  * near the piece, and the lane comes back to it when the piece is taken up.
  */
@@ -190,10 +198,22 @@ export function desireOf(y: Yard, gate: Gate): Uint8Array {
     const tiles = end < 0 ? [] : back(trunk.by, end);
     for (const t of tiles) line[t] = 1;
     if (docks.length > 0 && tiles.length > 0) {
+      // The nearest dock to the trunk first; each later one from the trunk or a branch already laid, so tracks fork late.
       const wanted = new Uint8Array(w * h);
       for (const d of docks) wanted[d] = 1;
-      const from = search(land, costs, owned, tiles, wanted, docks.length);
-      for (const d of docks) if ((from.dist[d] ?? Infinity) < Infinity) for (const t of back(from.by, d)) line[t] = 1;
+      const near = search(land, costs, owned, tiles, wanted, docks.length).dist;
+      const from = [...tiles];
+      for (const d of docks.toSorted((a, b) => (near[a] ?? Infinity) - (near[b] ?? Infinity) || a - b)) {
+        if ((near[d] ?? Infinity) === Infinity) continue;
+        const one = new Uint8Array(w * h);
+        one[d] = 1;
+        const run = search(land, costs, owned, from, one, 1);
+        for (const t of back(run.by, d))
+          if (line[t] !== 1) {
+            line[t] = 1;
+            from.push(t);
+          }
+      }
     }
   }
   desires.set(y, { key, line });
@@ -583,7 +603,8 @@ export function makeLane(y: Yard, gate: Gate, costs: Float32Array = costsOf(y, d
       for (const t of tiles) pts.push(...middle(land, t));
       if (reached) pts.push(door[0] * TILE_PX + TILE_PX / 2, door[1] * TILE_PX + 2);
       ways.push(shape(pts, WIDE.trunk, !reached));
-      // Each dock's branch: the cheapest way to a tile beside it from any tile of the trunk, all in one search.
+      // Each dock's branch: the cheapest way to a tile beside it, the dock nearest the trunk first, each later one from the
+      // trunk or a branch already laid, so tracks to docks near each other fork late, as the desire line's do.
       const docks = docksOf(y);
       if (docks.length > 0) {
         const wanted = new Uint8Array(w * land.h);
@@ -595,21 +616,34 @@ export function makeLane(y: Yard, gate: Gate, costs: Float32Array = costsOf(y, d
               wanted[t] = 1;
               wants++;
             }
-        const from = search(land, costs, owned, tiles, wanted, wants);
-        docks.forEach((d, n) => {
+        const first = search(land, costs, owned, tiles, wanted, wants).dist;
+        const nearest = (n: number): number => Math.min(...(beside[n] ?? []).map((t) => first[t] ?? Infinity));
+        /** The line laid so far each tile is on (the trunk, or a branch), and its place on it. */
+        const onLine = new Map<number, { readonly line: number[]; readonly k: number }>();
+        tiles.forEach((t, k) => onLine.set(t, { line: tiles, k }));
+        const from = [...tiles];
+        const order = docks
+          .map((_, n) => n)
+          .toSorted((a, b) => nearest(a) - nearest(b) || (docks[a] ?? 0) - (docks[b] ?? 0));
+        for (const n of order) {
+          const d = docks[n] ?? -1;
           const sides = beside[n] ?? [];
+          const want = new Uint8Array(w * land.h);
+          for (const t of sides) want[t] = 1;
+          const found = search(land, costs, owned, from, want, sides.length > 0 ? 1 : 0);
           let [end2, best] = [-1, Infinity];
-          for (const t of sides) if ((from.dist[t] ?? Infinity) < best) [end2, best] = [t, from.dist[t] ?? Infinity];
-          const dockXY: [number, number] = [d % w, Math.floor(d / w)];
+          for (const t of sides) if ((found.dist[t] ?? Infinity) < best) [end2, best] = [t, found.dist[t] ?? Infinity];
           const got = end2 >= 0;
-          if (!got) end2 = nearestReached(land, from.dist, dockXY);
-          if (end2 < 0) return;
-          const run = back(from.by, end2);
-          if (run.length < 2 && !got) return;
+          if (!got) end2 = nearestReached(land, found.dist, [d % w, Math.floor(d / w)]);
+          if (end2 < 0) continue;
+          const run = back(found.by, end2);
+          if (run.length < 2 && !got) continue;
           for (const t of run) path[t] = 1;
-          // Bent into the trunk: two of its tiles on, the way the branch was going.
+          // Bent into the line it leaves: two of that line's tiles on, the way the branch was going.
           const join = run[0] ?? -1;
-          const k = tiles.indexOf(join);
+          const at = onLine.get(join);
+          const line = at?.line ?? tiles;
+          const k = at?.k ?? 0;
           const next = run[1] ?? join;
           const [jx, jy] = middle(land, join);
           const [nx, ny] = middle(land, next);
@@ -618,14 +652,18 @@ export function makeLane(y: Yard, gate: Gate, costs: Float32Array = costsOf(y, d
             const [tx, ty] = middle(land, t);
             return (jx - tx) * (nx - jx) + (jy - ty) * (ny - jy);
           };
-          const on =
-            ahead(tiles[k - 1]) >= ahead(tiles[k + 1]) ? [tiles[k - 2], tiles[k - 1]] : [tiles[k + 2], tiles[k + 1]];
+          const on = ahead(line[k - 1]) >= ahead(line[k + 1]) ? [line[k - 2], line[k - 1]] : [line[k + 2], line[k + 1]];
           const pts2: number[] = [];
           for (const t of on) if (t !== undefined) pts2.push(...middle(land, t));
           for (const t of run) pts2.push(...middle(land, t));
           if (got) pts2.push(...middle(land, d));
           ways.push(shape(pts2, WIDE.branch, !got));
-        });
+          run.forEach((t, j) => {
+            if (onLine.has(t)) return;
+            onLine.set(t, { line: run, k: j });
+            from.push(t);
+          });
+        }
       }
     }
   }
