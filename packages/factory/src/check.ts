@@ -299,6 +299,15 @@ export function check(y: Yard): number {
     const { gave } = g;
     for (let k = 0; k < gave.length; k++) if ((gave[k] ?? 0) > 0) mix(k * 65_536 + (gave[k] ?? 0));
   }
+  // Which order each town is on, as Leaf told the yard: a page still on another asks for Leaf's yard at once.
+  const { orders } = y.towns;
+  for (let i = 0; i < orders.length; i++) {
+    const o = orders[i];
+    if (o === null || o === undefined) continue;
+    mix(-9);
+    mix(i);
+    mix(o.n);
+  }
   return h >>> 0;
 }
 
