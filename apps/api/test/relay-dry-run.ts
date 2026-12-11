@@ -18,7 +18,7 @@ import * as F from "@sequoia-leaf/factory";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { type Home, houseFor, landsOf, preWorld, relaid, worldGround } from "../src/world/land.ts";
-import { type Relay, relayOf, spread, WATER_SIDE } from "./relay-check.ts";
+import { forSale, type Relay, relayOf, spread, WATER_SIDE } from "./relay-check.ts";
 
 const path = process.argv[2];
 // `--explain`: each yard that fails a line, what failed, in counts and kinds only.
@@ -54,6 +54,10 @@ const refused = new Map<string, number>();
 const shapes: Relay[] = [];
 const tally = { yards: rows.length, old: 0, unreadable: 0, laid: 0, offWorld: 0, housed: 0 };
 const gate = { lost: 0 };
+/** Yards clearing a plot, with a plot cleared and not bought, whose plans of the whole yard hold a tunnel, at tick 0. */
+const exposed = { clearing: 0, cleared: 0, planTunnel: 0, tickZero: 0 };
+/** Each plot a yard could buy, after the re-lay: how many, gone, dearer, cheaper. */
+const prices = { plots: 0, gone: 0, dearer: 0, cheaper: 0 };
 const lostBy = new Map<string, number>();
 const layout = { whole: 0, returned: [] as number[], output: 0, machines: [] as number[] };
 const seen = { goalHarder: 0, dearer: 0, lessRoom: 0 };
@@ -72,6 +76,12 @@ for (const { player, state } of rows) {
   }
   if (!preWorld(before)) continue;
   tally.old++;
+  // How exposed the yards are (12-11, the lead): to the cases the adversary found.
+  if (before.clearing !== null) exposed.clearing++;
+  if (before.cleared.some((p) => !before.plots.includes(p))) exposed.cleared++;
+  if (before.blueprints.some((b) => b?.whole === true && F.piecesOf(b.pieces).some((p) => F.SPANS[p.kind] === 1)))
+    exposed.planTunnel++;
+  if (before.tick === 0) exposed.tickZero++;
   const need = yardNeeds(before);
   boxes.push(`${need.w}x${need.h}`);
   const held = homeOf.get(player);
@@ -121,6 +131,11 @@ for (const { player, state } of rows) {
     for (const line of r.explain) console.log(`  ${line}`);
   }
   if (r.lost.length > 0) gate.lost++;
+  const sold = forSale(before, after);
+  prices.plots += sold.plots;
+  prices.gone += sold.gone;
+  prices.dearer += sold.dearer;
+  prices.cheaper += sold.cheaper;
   for (const f of r.lost) lostBy.set(f, (lostBy.get(f) ?? 0) + 1);
   if (r.returned === 0) layout.whole++;
   else layout.returned.push(r.returned);
@@ -158,6 +173,16 @@ console.log(
 console.log(`refused: ${refused.size === 0 ? "none" : [...refused].map(([why, n]) => `${why} ${n}`).join(", ")}`);
 console.log(
   `gate, progress lost: ${gate.lost} yards${lostBy.size === 0 ? "" : ` (${[...lostBy].map(([f, n]) => `${f} ${n}`).join(", ")})`} (must be 0)`,
+);
+// The sweep gates each yard the same way (`gateOf` in its worker): these it would hold, nothing written.
+console.log(
+  `the sweep would hold: ${gate.lost} yards${lostBy.size === 0 ? "" : `, for ${[...lostBy].map(([f, n]) => `${f} ${n}`).join(", ")}`}`,
+);
+console.log(
+  `exposed: ${exposed.clearing} clearing a plot, ${exposed.cleared} with a plot cleared and not bought, ${exposed.planTunnel} whose plans hold a tunnel, ${exposed.tickZero} at tick 0`,
+);
+console.log(
+  `each plot it could buy, after the re-lay: ${prices.plots} plots, gone ${prices.gone}, dearer ${prices.dearer}, cheaper ${prices.cheaper} (must be 0 each)`,
 );
 console.log(
   `whole layout kept: ${layout.whole} yards; pieces given back: ${layout.returned.length} yards, ${spread(layout.returned)}`,

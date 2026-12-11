@@ -107,6 +107,26 @@ export function relayOf(before: F.Yard, after: F.Yard): Relay {
   };
 }
 
+/**
+ * Each plot `before` could buy now, by name, as `after` has it: how many there were, gone (not on its land or not for
+ * sale there), and dearer or cheaper by a Coin or more (`plotPrice`).
+ */
+export function forSale(
+  before: F.Yard,
+  after: F.Yard,
+): { readonly plots: number; readonly gone: number; readonly dearer: number; readonly cheaper: number } {
+  const out = { plots: 0, gone: 0, dearer: 0, cheaper: 0 };
+  for (const p of before.land.plots) {
+    if (F.plotState(before, p.plot).state !== "for sale") continue;
+    out.plots++;
+    const q = after.land.plots.find((o) => o.name === p.name);
+    if (q === undefined || F.plotState(after, q.plot).state !== "for sale") out.gone++;
+    else if (F.plotPrice(after, q.plot) > F.plotPrice(before, p.plot)) out.dearer++;
+    else if (F.plotPrice(after, q.plot) < F.plotPrice(before, p.plot)) out.cheaper++;
+  }
+  return out;
+}
+
 /** Numbers sorted, as a line: least, the middle, most. */
 export function spread(ns: readonly number[]): string {
   if (ns.length === 0) return "none";

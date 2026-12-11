@@ -410,8 +410,11 @@ export const risen = (base: number, worth: number): number =>
 /** Whether a plot is of the land that rises in price, and counts toward the rise (`RISE`). */
 export const rises = (p: Plotted): boolean => p.ring >= RISE.from;
 
-/** What an owned plot counts for in the rise: its base price. */
-export const plotWorth = (p: Plotted): number => p.price;
+/**
+ * What an owned plot counts for in the rise: what it was worth where its land keeps it (a plot a yard owned before the
+ * world, laid again at no price, `PlotParts.worth`), else its base price.
+ */
+export const plotWorth = (p: Plotted): number => p.worth ?? p.price;
 
 /** What the land that rises a yard owns is worth, as the rise counts it (`plotWorth`). */
 export function risingWorth(y: { readonly land: Land; readonly plots: readonly Plot[] }): number {

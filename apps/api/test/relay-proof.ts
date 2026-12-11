@@ -11,11 +11,13 @@ import { fileURLToPath } from "node:url";
 
 import { fits, yardNeeds } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
-import { staged, STAGES } from "@sequoia-leaf/factory/test/yards.ts";
+import { bought, must, staged, STAGES } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
-import { type Home, houseFor, relaid, worldGround } from "../src/world/land.ts";
-import { type Relay, relayOf, spread, WATER_SIDE } from "./relay-check.ts";
+import { type Home, houseFor, landsOf, placing, relaid, worldGround } from "../src/world/land.ts";
+import { gateOf } from "../src/world/relay-gate.ts";
+import { forSale, type Relay, relayOf, spread, WATER_SIDE } from "./relay-check.ts";
+import { fuzzWater } from "./relay-fuzz.ts";
 
 const at = process.argv.indexOf("--sites");
 const most = at >= 0 ? Number(process.argv[at + 1]) : 4;
@@ -26,6 +28,15 @@ const ground = worldGround(world.size);
 const homes = world.sites.flatMap((site, place) => (site.kind === "home" ? [{ site, place }] : []));
 /** A home site of today's world as its land is made: the world's one region. */
 const homeAt = (site: (typeof world.sites)[number]): Home => ({ ground, site, place: world.sites.indexOf(site) });
+
+/** A yard of before the world owning the stream, Coins to spare (the adversary's cases). */
+function streamYard(seed: number, tier = 10): F.Yard {
+  const y = F.create({ seed, tier });
+  y.till = 1_000_000 * F.MILLI;
+  F.step(y);
+  bought(y, "stream");
+  return y;
+}
 
 /** The staged yards past a new yard's, then the large one owning every guild plot out to rings 2, 3 and 4. */
 function yards(): [string, F.Yard][] {
@@ -53,14 +64,30 @@ function yards(): [string, F.Yard][] {
   const away = staged("large");
   away.seen = { ...away.seen, tick: Math.max(0, away.tick - 36_000) };
   out.push(["away an hour", away]);
-  const clearing = staged("mid");
-  const sale = clearing.land.plots.find((p) => F.plotState(clearing, p.plot).state === "for sale");
-  if (sale !== undefined) {
-    const filled = F.counts();
-    filled[F.item("plank")] = 3;
-    clearing.clearing = { plot: sale.plot, start: "#1", want: F.counts(), filled };
-  }
+  // The adversary's cases (12-11, Astra's walk): a plot being cleared, given something; one cleared and not bought; a
+  // saved plan with a tunnel that no longer stands; the far bank owned (its worth carried on a move); a tunnel over the
+  // pond, water kept under its way.
+  const clearing = streamYard(10001);
+  must(clearing, { do: "clearPlot", plot: "farbank" });
+  F.deliver(clearing, F.item("firework"), 1);
   out.push(["clearing under way", clearing]);
+  const cleared = streamYard(10002);
+  must(cleared, { do: "clearPlot", plot: "farbank" });
+  for (const [k, n] of cleared.clearing?.want.entries() ?? []) if (n > 0) F.deliver(cleared, k, n);
+  must(cleared, { do: "handClearing", plot: "farbank", start: cleared.clearing?.start });
+  out.push(["cleared, not bought", cleared]);
+  const tunnelPlan = streamYard(10004, 6);
+  must(tunnelPlan, { do: "stand", pieces: [{ kind: "tunnel", x: 80, y: 54, dir: 0, span: 12 }] });
+  F.saveYard(tunnelPlan, 1);
+  must(tunnelPlan, { do: "remove", x: 80, y: 54 });
+  out.push(["a plan's tunnel taken up", tunnelPlan]);
+  const farbank = streamYard(10005);
+  bought(farbank, "farbank");
+  out.push(["the far bank owned", farbank]);
+  const overPond = streamYard(10007);
+  bought(overPond, "pond");
+  must(overPond, { do: "stand", pieces: [{ kind: "tunnel", x: 86, y: 48, dir: 1, span: 22 }] });
+  out.push(["a tunnel over the pond", overPond]);
   // A yard that built nothing but its depot (production's five that lost room by it): its room kept on a new yard's land.
   const idle = staged("new");
   // One that has run a while before the world, as production's had.
@@ -70,6 +97,9 @@ function yards(): [string, F.Yard][] {
 }
 
 let bad = 0;
+/** Plots for sale before, and how many were gone, dearer or cheaper after; moves made, refused, and any that lost. */
+const prices = { plots: 0, gone: 0, dearer: 0, cheaper: 0 };
+const moves = { made: 0, refused: 0, bad: 0 };
 const boxes: string[] = [];
 /** Each yard laid, as the check measured it. */
 const shapes: Relay[] = [];
@@ -123,6 +153,40 @@ for (const [stage, y] of yards()) {
     }
     if (r.room[1] < r.room[0]) tally.lessRoom++;
     shapes.push(r);
+    // Each plot it could buy, the same Coin after the re-lay (12-11, the lead).
+    const sold = forSale(before, after);
+    prices.plots += sold.plots;
+    prices.gone += sold.gone;
+    prices.dearer += sold.dearer;
+    prices.cheaper += sold.cheaper;
+    if (sold.gone + sold.dearer + sold.cheaper > 0) {
+      bad++;
+      explained.push(
+        `${stage} on ${site}: for sale ${sold.plots}, gone ${sold.gone}, dearer ${sold.dearer}, cheaper ${sold.cheaper}`,
+      );
+    }
+    // And again after a move to another home that fits it, once a yard: worth and prices.
+    const to = home === first ? more.find(({ site: s }) => s.id !== home?.site.id) : undefined;
+    if (to !== undefined) {
+      const moved = placing(ground, to.site, to.place, laid.text, new Map([[laid.record.id, laid.record.body]]));
+      const there =
+        "refused" in moved
+          ? null
+          : F.decode(moved.text, landsOf(moved.text, new Map([[moved.record.id, moved.record.body]])));
+      if (there === null) moves.refused++;
+      else {
+        moves.made++;
+        const g = gateOf(after, there);
+        const sale = forSale(after, there);
+        if (g.worth[1] !== g.worth[0] || g.lost.length > 0 || sale.gone + sale.dearer + sale.cheaper > 0) {
+          moves.bad++;
+          bad++;
+          explained.push(
+            `${stage} moved to ${to.site.id}: lost ${g.lost.join(", ") || "none"}; worth ${g.worth[0]} > ${g.worth[1]}; for sale ${sale.plots}, gone ${sale.gone}, dearer ${sale.dearer}, cheaper ${sale.cheaper}`,
+          );
+        }
+      }
+    }
     console.log(JSON.stringify({ stage, site, ...r }));
   }
 }
@@ -154,6 +218,18 @@ console.log(
 console.log(
   `owned land's longest straight side, before and after, each yard: ${shapes.map((r) => `${r.outline[0]}>${r.outline[1]}`).join(" ")}`,
 );
+console.log(
+  `each plot it could buy, after the re-lay: ${prices.plots} plots, gone ${prices.gone}, dearer ${prices.dearer}, cheaper ${prices.cheaper} (must be 0 each)`,
+);
+console.log(
+  `moved to another home after: ${moves.made} moves (${moves.refused} refused there), ${moves.bad} lost worth, progress or a price (must be 0)`,
+);
+// Random carried water (12-11, the lead): the pond layer holds the bound however the ground lies.
+const fuzzed = fuzzWater(2000);
+console.log(
+  `water fuzz: ${fuzzed.cases} cases, longest laid shore ${fuzzed.side} (${fuzzed.over} over ${WATER_SIDE}), water lost by the shore pass in ${fuzzed.lost}, laid short in ${fuzzed.short} (by ${fuzzed.shortBy} at most), ${fuzzed.laid} tiles laid`,
+);
+bad += fuzzed.over + fuzzed.lost;
 for (const l of explained) console.log(l);
 console.log(JSON.stringify({ bad }));
 process.exit(bad > 0 ? 1 : 0);

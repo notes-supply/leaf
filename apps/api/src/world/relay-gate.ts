@@ -144,9 +144,8 @@ function longestShore(mask: Uint8Array, w: number, h: number): { readonly n: num
   return best;
 }
 
-/** What the land a yard owns that rises is worth: each plot's `worth` where it keeps one, else its base price. */
-const worthOf = (y: F.Yard): number =>
-  y.land.plots.reduce((n, p) => n + (F.rises(p) && y.plots.includes(p.plot) ? (p.worth ?? p.price) : 0), 0);
+/** What the land a yard owns that rises is worth, as the rise counts it: each plot's `worth` where it keeps one, else its base price. */
+const worthOf = (y: F.Yard): number => F.risingWorth(y);
 
 /** The longest straight side of the land a yard owns. */
 const outlineOf = (y: F.Yard): number =>
@@ -321,8 +320,8 @@ function termsOf(y: F.Yard): string {
   const sale = y.land.plots.filter((p) => F.plotState(y, p.plot).state === "for sale");
   const cheapest = sale.toSorted((a, b) => F.plotPrice(y, a.plot) - F.plotPrice(y, b.plot))[0];
   if (cheapest === undefined) return "none for sale";
-  const rising = F.risingOwned(y);
-  return `${F.plotPrice(y, cheapest.plot)} Coins: base ${cheapest.price}, ring ${cheapest.ring}, ${cheapest.tiles} tiles, rising land owned ${rising.toFixed(2)} guild plots, rises ${F.rises(cheapest) ? "yes" : "no"}`;
+  const rising = F.risingWorth(y);
+  return `${F.plotPrice(y, cheapest.plot)} Coins: base ${cheapest.price}, ring ${cheapest.ring}, ${cheapest.tiles} tiles, rising land owned worth ${rising} Coins, rises ${F.rises(cheapest) ? "yes" : "no"}`;
 }
 
 /** What laying `before` again as `after` changed of what the gate holds (see the head of this file). */
