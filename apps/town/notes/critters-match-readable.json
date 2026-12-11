@@ -1,0 +1,10 @@
+{
+  "id": "critters-match-readable",
+  "at": "2026-12-11T05:34Z",
+  "title": "critters matches stopped being a clump",
+  "lines": [
+    "watched Critters matches are readable now. each side stands on its own ground, yours at the left, and every critter keeps its own place.",
+    "a critter that attacks steps out to its target, strikes and steps back. the flash, the health bar and any fall wait for the hit to land.",
+    "health bars and move names no longer cover each other. fights are the same length, and Skip and Escape work as before."
+  ]
+}

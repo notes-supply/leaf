@@ -127,6 +127,9 @@ const narrow = (): boolean => window.innerWidth < 900;
 const ASK_AGAIN = 10_000;
 // How often the trades are read again while their sheet is open: an offer made by somebody else comes by asking.
 const TRADES_AGAIN = 30_000;
+// The longest a match holds the screen, in milliseconds of the real clock: the 15 seconds it may be watched for,
+// the walk on, the hop at its end, and room for a machine that draws slowly.
+const MATCH_MOST = 22_000;
 const starterKey = (species: string): string => `k${species}`;
 
 /** Where a match is played: one of the walks' places, the same each time the match is watched. */
@@ -383,19 +386,30 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
       try {
         // The sheet under a match is laid out first: the stage measures what it leaves free as it shows the match.
         render();
-        const { watchMatch } = await import("./fightplay.ts");
-        if (life.closed || at.fight !== w) return;
-        const played = watchMatch(rig, match);
-        Object.assign(w, { stand: played.stand, skip: played.skip });
-        if (asked.skip) played.skip();
-        await stage.show({
-          at: "fight",
-          habitat: groundOf(match),
-          key: matchKey(match),
-          seed: match.seed,
-          stand: w.stand,
+        const playing = (async () => {
+          const { watchMatch } = await import("./fightplay.ts");
+          if (life.closed || at.fight !== w) return;
+          const played = watchMatch(rig, match);
+          Object.assign(w, { stand: played.stand, skip: played.skip });
+          if (asked.skip) played.skip();
+          await stage.show({
+            at: "fight",
+            habitat: groundOf(match),
+            key: matchKey(match),
+            seed: match.seed,
+            stand: w.stand,
+          });
+          await played.run();
+        })();
+        // Whatever the stage does, a match reaches its end: past its time on the real clock it is skipped and told.
+        // Its playing is waited for no longer, and whatever becomes of it after that is let be.
+        void playing.then(undefined, () => undefined);
+        const timer = { off: (): void => {} };
+        const late = new Promise<"late">((done) => {
+          timer.off = life.after(MATCH_MOST, () => done("late"));
         });
-        await played.run();
+        if ((await Promise.race([playing, late])) === "late") w.skip?.();
+        timer.off();
         if (!life.closed && at.fight === w) crsfx.matched(match.result);
       } finally {
         w.over = true;

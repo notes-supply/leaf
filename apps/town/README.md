@@ -37,8 +37,10 @@ restart `bun run dev` after editing one.
   `scenery.ts`, `hollowart.ts`, `things.ts` the habitats, the hollow, the jars · `panels.ts`, `catching.ts`,
   `brought.ts`, `hollow.ts`, `card.ts` what stands round the stage · `battles.ts` the rating, finding a match, a
   spar and the last matches · `people.ts` picking another player · `trades.ts`,
-  `trading.ts` Leaf's trade routes read and asked, and the offers, the trades and the table an offer is made at · `replay.ts`, `fightplay.ts` a match's fight worked out again and played on the stage
-  (fetched when one is first watched) · `told.ts` its words and what it works out of Leaf's view · `wire.ts`,
+  `trading.ts` Leaf's trade routes read and asked, and the offers, the trades and the table an offer is made at ·
+  `replay.ts`, `fightplay.ts`, `formation.ts` a match's fight worked out again and played on the stage, each critter
+  at a place of its own on its side's ground (fetched when one is first watched) · `told.ts` its words and what it
+  works out of Leaf's view · `wire.ts`,
   `play.ts` reading Leaf · `sound.ts` · `critters.css`
 - `treasury.ts`, `signpost.ts`, `camps.ts`, `mailbox.ts` the Treasury, ways between camps, the mailbox
 - `doors.ts`, `games.ts` games in a frame
