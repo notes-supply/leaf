@@ -22,6 +22,7 @@ import {
   movesOn,
   NO_FIT,
   NO_HOME_YET,
+  onHall,
   type Placed,
   placeLabels,
   plateOf,
@@ -35,6 +36,7 @@ import {
   tooSmall,
   townLabel,
 } from "./card.ts";
+import { townStands } from "./squares.ts";
 
 const world = readWorld(await Bun.file(new URL("../../../../packages/world/data/world.json", import.meta.url)).text());
 // Sites picked by kind and town, never by name, so the test stands on any seed's file; names come from what was picked.
@@ -149,6 +151,26 @@ describe("what the card offers", () => {
     expect(cardOf(c)?.lines[0]).toBe(`${homes} of ${homes} home sites free.`);
     expect(labels(c)).toEqual(["Go to the square"]);
     expect(labels(at(NONE, { town: capital.id }))).toEqual([]);
+  });
+
+  test("the capital's card opens the board in its hall only while the board has plaques; no other town's", () => {
+    expect(labels({ ...at(NONE, { town: capital.id }), hall: false })).toEqual([]);
+    expect(labels({ ...at(NONE, { town: capital.id }), hall: true })).toEqual(["Town hall"]);
+    expect(labels({ ...at(NONE, { town: town.id }), hall: true })).toEqual(["Go to the square"]);
+  });
+
+  test("a press on the capital's hall or the notice board beside it is on the hall; on the houses beside them it is not", () => {
+    const stands = townStands(world);
+    const hall = stands.find((s) => s.kind === "hall") ?? expect.unreachable("the capital's hall");
+    const middle = (s: { x: number; y: number; w: number; h: number }) => ({ x: s.x + s.w / 2, y: s.y + s.h / 2 });
+    // Its foot, and its tower's top, as far north as the picture rises.
+    expect(onHall(stands, middle(hall))).toBeTrue();
+    expect(onHall(stands, { x: hall.x + hall.w / 2, y: hall.y - STAND.hall.reach + 0.5 })).toBeTrue();
+    const near = (s: { x: number; y: number }) => Math.hypot(s.x - hall.x, s.y - hall.y) < 12;
+    const board = stands.find((s) => s.kind === "board" && near(s)) ?? expect.unreachable("the hall's notice board");
+    expect(onHall(stands, middle(board))).toBeTrue();
+    for (const house of stands.filter((s) => s.kind === "house" && near(s)))
+      expect(onHall(stands, middle(house))).toBeFalse();
   });
 
   test("a town with an order: what it wants and how far along, how many gave and yours, its pay and the next, a bar; no names", () => {

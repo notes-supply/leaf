@@ -1,4 +1,4 @@
-import { whole } from "@sequoia-leaf/core";
+import { clamp, whole } from "@sequoia-leaf/core";
 import { yardNeeds } from "@sequoia-leaf/country";
 import { ITEM_INFO, itemNamed } from "@sequoia-leaf/factory";
 // The country's interface on the Works page, only while Leaf has the world open (hello's `world`) and the painter draws
@@ -20,7 +20,7 @@ import { regionOfSite } from "@sequoia-leaf/world/regions";
 import { go, type Ride, seen } from "@sequoia-leaf/world/ride";
 
 import { TILE } from "../art/belts.ts";
-import { beingTaken, cameraHooks, furthestStep, holdView, restAt, takeTo, zoomSteps } from "../camera.ts";
+import { beingTaken, cameraHooks, furthestStep, holdView, inset, restAt, takeTo, zoomSteps } from "../camera.ts";
 import { countrySiteAt, countrySiteIn, countrySites, countryWorld, joined } from "../country-behind.ts";
 import { SKINS } from "../figure/skins.ts";
 import { youAt } from "../figure/you.ts";
@@ -30,7 +30,7 @@ import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
 import { feed } from "../ui/notes.ts";
 import { $, button } from "../ui/parts.ts";
-import { inWorld, OFF_WORLD, place, signsAt, YARDS_FROM } from "../view/camera.ts";
+import { inWorld, OFF_WORLD, place, signsAt, YARD_ART_FROM, YARDS_FROM } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import {
   type Board,
@@ -40,6 +40,7 @@ import {
   labelsOf,
   marksOf,
   movesOn,
+  onHall,
   type Picked,
   type Refusal,
   refusalOf,
@@ -54,6 +55,8 @@ import { countryUi, type Shown } from "./country.ts";
 import { drawMarks, type SiteMark } from "./marks.ts";
 import { drawRiders, heardRides, ridersShown } from "./riders.ts";
 import { siteLands } from "./site-lands.ts";
+import { townStands } from "./squares.ts";
+import { openThanks, readThanks, type Thanks } from "./thanks.ts";
 import { artReads, drawTrap } from "./trap.ts";
 
 const TRAP_KEY = "works.trap.v1";
@@ -69,6 +72,8 @@ const on: {
   claims: Claims;
   /** The towns' boards as Leaf last told them (`/v1/game/world/towns`). */
   boards: readonly Board[];
+  /** The board in Guild Town's hall as Leaf last told it (`/v1/game/world/thanks`). */
+  thanks: Thanks | null;
   trap: Trap;
   picked: Picked;
   view: View;
@@ -88,6 +93,7 @@ const on: {
   world: null,
   claims: NONE,
   boards: [],
+  thanks: null,
   trap: { at: 0 },
   picked: null,
   view: "yard",
@@ -210,7 +216,39 @@ function draw(): void {
     need: need(),
     boards: on.boards,
     many: manyOf,
+    hall: hallOpens(),
   });
+}
+
+/** Whether the board in Guild Town's hall has plaques: with none, the hall opens nothing. */
+const hallOpens = (): boolean => (on.thanks?.plaques.length ?? 0) > 0;
+
+/** The board in the hall up, if it has plaques. */
+function toHall(): void {
+  if (on.thanks !== null && hallOpens()) openThanks(on.thanks, seeYard);
+}
+
+/** A new yard's homestead with its clearance (`yardNeeds`): what "See their yard" frames. */
+const HOMESTEAD = yardNeeds(null);
+
+/**
+ * A plaque's "See their yard": the site's card up, and the view taken, eased, to its homestead whole, which stands in
+ * its yard's box by the gate (`stampOn`: the depot nearest the gate).
+ */
+function seeYard(id: number): void {
+  const s = on.world?.sites.find((x) => x.id === id);
+  if (s === undefined) return;
+  on.picked = { site: s.id };
+  draw();
+  const { w, h } = HOMESTEAD;
+  const [y, room] = [s.yard, { w: innerWidth - inset.left - inset.right, h: innerHeight - inset.top - inset.bottom }];
+  const at = {
+    x: clamp(s.gate.x, y.x + Math.min(w, y.w) / 2, y.x + y.w - Math.min(w, y.w) / 2),
+    y: clamp(s.gate.y, y.y + Math.min(h, y.h) / 2, y.y + y.h - Math.min(h, y.h) / 2),
+  };
+  let n = restAt(0).closest;
+  while (n > -40 && (w * restAt(n).scale > room.w || h * restAt(n).scale > room.h)) n--;
+  takeTo(n, () => yardPx(at));
 }
 
 /** A good's name as many of it, as the rules name it ("pipes"). */
@@ -355,6 +393,11 @@ export function countryPress(pageX: number, pageY: number): boolean {
   const { land } = S.world;
   const onLand = at.x >= place.x && at.y >= place.y && at.x < place.x + land.w && at.y < place.y + land.h;
   if (!mapShown() && (onLand || on.claims.mine === null)) return false;
+  // Where the towns' things are drawn, the capital's hall and its notice board open the board in the hall.
+  if (hallOpens() && TILE * S.view.z >= YARD_ART_FROM && onHall(townStands(w), at)) {
+    toHall();
+    return true;
+  }
   const site = siteUnder(w, at);
   const town = site === undefined ? townAt(w, at, pageX, pageY) : null;
   on.picked = site !== undefined ? { site: site.id } : town !== null ? { town } : null;
@@ -570,6 +613,7 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
       toYard();
     },
     land,
+    hall: toHall,
   });
   // The world rests in what the status line and a card leave free (`camera.ts`): measured again as they come, go or grow.
   life.observe([...root.children], "size", () => cameraHooks.remeasure());
@@ -630,8 +674,20 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     sayPaid(w, on.boards);
     draw();
   };
+  // The board in Guild Town's hall, asked for with the towns' boards.
+  const thanking = async (): Promise<void> => {
+    if (document.visibilityState !== "visible") return;
+    const answer = await ask("/v1/game/world/thanks");
+    if (answer.status !== 200) return;
+    on.thanks = readThanks(answer.body);
+    draw();
+  };
   void boarding();
-  life.every(CARTS_EVERY, () => void boarding());
+  void thanking();
+  life.every(CARTS_EVERY, () => {
+    void boarding();
+    void thanking();
+  });
   Reflect.set(globalThis, "worksCarts", cartsShown);
   // For a review page: a town's card up, by the town's place; and where a tile of your yard is on the page, after looking at it.
   Reflect.set(globalThis, "worksTownCard", (town: number): string => {

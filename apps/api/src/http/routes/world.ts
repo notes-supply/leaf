@@ -12,6 +12,7 @@ import { worldClaims, worldGiveUps, worldRides } from "../../metrics.ts";
 import { GAMES } from "../../play/games.ts";
 import { Play } from "../../play/service.ts";
 import { PlayStore } from "../../play/store.ts";
+import { Tuning } from "../../tuning/tuning.ts";
 import { WorldClaims } from "../../world/claims.ts";
 import { WorldGrowth } from "../../world/growth.ts";
 import { TownOrders } from "../../world/orders.ts";
@@ -55,6 +56,7 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
     const regions = yield* WorldRegions;
     const growth = yield* WorldGrowth;
     const visits = yield* Visits;
+    const tuning = yield* Tuning;
     /** A region by the number a path names, while the world is open. */
     const regionNamed = (named: string) =>
       Effect.gen(function* () {
@@ -226,6 +228,27 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             yield* open;
             const { playerId } = yield* CurrentIdentity;
             return { towns: yield* orders.shown(playerId, yield* Clock.currentTimeMillis) };
+          }),
+        )
+        // The board in Guild Town's hall: each plaque with the site its member holds now, if any; never the member.
+        .handle("thanks", () =>
+          Effect.gen(function* () {
+            yield* open;
+            const data = tuning.thanks();
+            const held = new Map((yield* claims.all).map((c) => [c.playerId, c.site]));
+            const plaques = data.plaques.map((p) => ({
+              name: p.name,
+              text: p.text,
+              site: p.player === undefined ? null : (held.get(p.player) ?? null),
+            }));
+            // The data's revision and the sites shown: a member who moves home is another answer.
+            const etag = `"${tuning.rev("thanks")}.${plaques.map((p) => p.site ?? "-").join(".")}"`;
+            const request = yield* HttpServerRequest.HttpServerRequest;
+            if (request.headers["if-none-match"] === etag) return undefined;
+            return HttpApiSchema.withHeaders({
+              body: { title: data.title, from: data.from, plaques },
+              headers: { etag },
+            });
           }),
         )
         .handle("giveUp", () =>

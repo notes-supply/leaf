@@ -1,17 +1,17 @@
 /**
  * The pictures of what stands on the country's land (`standing.ts`), drawn by code once when asked
  * for (`countryPictures`): trees of four kinds and young ones, reeds, boulders and fallen trunks, and
- * a town's houses, well, signpost, notice board, lamp and crates. Where the Works has a picture it is
- * the Works' own: its bushes and ferns are the undergrowth, its depot the hall, its workshop a shed,
- * its crates the crates and its lantern the lamp's. The rest are Outworks' (`art/nature.ts`,
+ * a town's houses, well, signpost, notice board, lamp and crates, and the capital's town hall. Where the Works has a
+ * picture it is the Works' own: its bushes and ferns are the undergrowth, its workshop a shed, its crates the crates
+ * and its lantern the lamp's. The rest are Outworks' (`art/nature.ts`,
  * `art/town.ts` at `eff89a0`), drawn as the Works draws: its palette, its dark edge, its shingles.
  */
 
-import { BARK, CREAM, GOLD, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CREAM, EARTH, GOLD, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { ell, outlined, R, shingles } from "@sequoia-leaf/kit/pix.ts";
-import { hash, makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
+import { type Ctx, hash, makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
 
-import { arch, crate, depot, lantern, planks, PURPLE, stones, workshop } from "../machines.ts";
+import { arch, crate, lantern, planks, PURPLE, stones, workshop } from "../machines.ts";
 import { rock } from "../nature.ts";
 import { CLAY, DARK, DEEP, spr, type Sprite } from "../pal.ts";
 import { tree, woodPictures } from "../woods.ts";
@@ -93,6 +93,128 @@ function house(look: number): Sprite {
   stones(g, chimney, 0, 6, 12, 69);
   R(g, chimney - 1, 0, 8, 2, STONE[0]);
   return spr(c, w / 2, 46);
+}
+
+/** Dressed sandstone in courses of blocks, each course set half a block on from the one under it, lit along its tops. */
+function ashlar(g: Ctx, x: number, y: number, w: number, h: number, seed: number): void {
+  R(g, x, y, w, h, EARTH[1]);
+  for (let r = 0; r * 4 < h; r++) {
+    const by = y + r * 4;
+    const bh = Math.min(3, y + h - by);
+    for (let bx = x - (r % 2) * 4; bx < x + w; bx += 8) {
+      const [x0, x1] = [Math.max(x, bx), Math.min(x + w, bx + 7)];
+      if (x1 <= x0) continue;
+      const pale = hash(bx, r, seed) > 0.75;
+      R(g, x0, by, x1 - x0, bh, pale ? PAPER[1] : PAPER[0]);
+      R(g, x0, by, x1 - x0, 1, pale ? PAPER[2] : PAPER[1]);
+    }
+  }
+}
+
+/** A banner hung from a rod: the town's red with a gold band and leaf, its foot cut in two tails. */
+function banner(g: Ctx, x: number, y: number, h: number): void {
+  R(g, x - 1, y, 7, 1, BARK[0]);
+  for (const end of [x - 1, x + 5]) R(g, end, y, 1, 1, GOLD[1]);
+  R(g, x, y + 1, 5, h - 2, CLAY[0]);
+  R(g, x, y + 1, 1, h - 2, CLAY[1]);
+  R(g, x, y + 3, 5, 1, GOLD[0]);
+  R(g, x + 2, y + 6, 1, 4, GOLD[1]);
+  R(g, x + 1, y + 7, 3, 2, GOLD[1]);
+  R(g, x, y + h - 1, 2, 1, CLAY[0]);
+  R(g, x + 3, y + h - 1, 2, 1, CLAY[0]);
+}
+
+/**
+ * Guild Town's hall, the largest building on its square: sandstone walls on a stone plinth under the town's purple
+ * shingles, a porch of two columns under a pediment and the doors standing open on the light inside, tall lit windows,
+ * a banner either side, and on the ridge a clock tower with its bell in an open belfry, a pennant flying from its spire.
+ */
+function townHall(): Sprite {
+  const { c, g } = makeCanvas(64, 96);
+  // The tower first, the roof's ridge over its foot: the clock, the belfry and its bell, the spire and its pennant.
+  ashlar(g, 25, 24, 14, 14, 221);
+  ell(g, 32, 30, 5, 5, GOLD[0]);
+  ell(g, 32, 30, 4, 4, CREAM);
+  R(g, 31, 27, 1, 4, INK);
+  R(g, 32, 30, 3, 1, INK);
+  R(g, 24, 22, 16, 2, PAPER[2]);
+  R(g, 24, 23, 16, 1, EARTH[0]);
+  for (const x of [26, 36]) {
+    R(g, x, 13, 2, 9, PAPER[1]);
+    R(g, x, 13, 1, 9, PAPER[2]);
+  }
+  arch(g, 28, 13, 8, 9, DARK);
+  R(g, 31, 15, 2, 1, GOLD[0]);
+  R(g, 30, 16, 4, 3, GOLD[0]);
+  R(g, 29, 19, 6, 1, GOLD[0]);
+  R(g, 28, 20, 8, 1, GOLD[1]);
+  R(g, 30, 16, 1, 3, GOLD[2]);
+  R(g, 31, 21, 2, 1, BARK[0]);
+  for (let y = 3; y < 13; y++) {
+    const half = 1 + Math.round(((y - 3) * 7) / 9);
+    R(g, 32 - half, y, half, 1, (y - 3) % 3 === 2 ? PURPLE[0] : PURPLE[2]);
+    R(g, 32, y, half, 1, (y - 3) % 3 === 2 ? PURPLE[0] : PURPLE[1]);
+  }
+  R(g, 23, 12, 18, 1, BARK[1]);
+  R(g, 31, 0, 1, 3, BARK[0]);
+  R(g, 32, 0, 6, 1, CLAY[1]);
+  R(g, 32, 1, 4, 1, CLAY[0]);
+  R(g, 32, 2, 2, 1, CLAY[0]);
+  // The roof, its ridge, and under its eave a cornice along the walls.
+  shingles(g, 0, 36, 64, 20, (r) => Math.round((20 - r) * 0.5), PURPLE, 213);
+  R(g, 9, 34, 46, 2, BARK[1]);
+  R(g, 9, 34, 46, 1, BARK[3]);
+  ashlar(g, 3, 57, 58, 30, 211);
+  R(g, 1, 55, 62, 2, PAPER[2]);
+  R(g, 1, 57, 62, 1, EARTH[0]);
+  for (const x of [3, 59]) for (let y = 58; y < 86; y += 4) R(g, x, y, 2, 3, PAPER[2]);
+  // Tall arched windows, lit, and a banner either side.
+  for (const x of [11, 46]) {
+    arch(g, x - 1, 63, 9, 17, EARTH[0]);
+    arch(g, x, 64, 7, 15, GOLD[1]);
+    R(g, x, 64, 7, 5, GOLD[2]);
+    R(g, x + 3, 64, 1, 15, BARK[1]);
+    R(g, x, 71, 7, 1, BARK[1]);
+    R(g, x - 1, 79, 9, 1, PAPER[2]);
+  }
+  banner(g, 4, 58, 19);
+  banner(g, 55, 58, 19);
+  // The porch: a pediment on two columns, the doors standing open on the warm light inside.
+  for (let y = 45; y < 60; y++) {
+    const half = y - 44;
+    R(g, 32 - half, y, half * 2, 1, PAPER[0]);
+    R(g, 32 - half, y, 1, 1, PAPER[2]);
+    R(g, 31 + half, y, 1, 1, EARTH[2]);
+  }
+  R(g, 16, 59, 32, 2, PAPER[2]);
+  R(g, 16, 61, 32, 1, EARTH[0]);
+  R(g, 30, 50, 4, 5, GOLD[0]);
+  R(g, 31, 49, 2, 7, GOLD[1]);
+  arch(g, 25, 66, 14, 21, PAPER[2]);
+  arch(g, 26, 67, 12, 20, "#3a1a1f");
+  R(g, 27, 74, 10, 13, CLAY[0]);
+  R(g, 27, 79, 10, 8, SKY[5]);
+  R(g, 28, 83, 8, 4, GOLD[1]);
+  R(g, 29, 86, 6, 1, GOLD[2]);
+  for (const x of [26, 36]) R(g, x, 70, 2, 17, BARK[2]);
+  for (const x of [19, 41]) {
+    R(g, x - 1, 62, 6, 2, PAPER[2]);
+    R(g, x, 64, 4, 23, PAPER[1]);
+    R(g, x, 64, 1, 23, PAPER[2]);
+    R(g, x + 3, 64, 1, 23, EARTH[2]);
+    R(g, x - 1, 85, 6, 2, PAPER[1]);
+  }
+  // The plinth, and the steps up to the doors.
+  stones(g, 1, 87, 62, 9, 217);
+  for (const [y, inset] of [
+    [87, 6],
+    [90, 4],
+    [93, 2],
+  ] as const) {
+    R(g, 18 + inset, y, 28 - inset * 2, 3, STONE[2]);
+    R(g, 18 + inset, y, 28 - inset * 2, 1, STONE[3]);
+  }
+  return spr(c, 32, 96);
 }
 
 /** The well: a ring of stone with a little roof over its rope. */
@@ -322,7 +444,7 @@ export function countryPictures(): Pictures {
       [9, 7],
     ].map(([w = 10, h = 8], i) => boulder(w, h, 731 + i * 5)),
     fallen: [0, 1].map((i) => fallen(791 + i)),
-    hall: [depot()],
+    hall: [townHall()],
     house: [0, 1, 2].map(house),
     shed: [workshop(true, 0)],
     lamp: [lamp()],

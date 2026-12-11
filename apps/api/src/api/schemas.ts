@@ -168,6 +168,22 @@ export const RegionPicture = HttpApiSchema.WithHeaders(
 /** A region's file unchanged since the tag the page holds. */
 export const RegionUnchanged = HttpApiSchema.Empty(304);
 
+/**
+ * The board in Guild Town's hall (the `thanks` data): its title, who it is from, and each plaque's name, message and
+ * the site its member holds now, if any; never the member's id. `ETag` is the data's revision and the sites shown.
+ */
+export const ThanksShown = HttpApiSchema.WithHeaders(
+  Schema.Struct({
+    title: Schema.String,
+    from: Schema.String,
+    plaques: Schema.Array(Schema.Struct({ name: Schema.String, text: Schema.String, site: Schema.NullOr(Schema.Int) })),
+  }),
+  { etag: Schema.String },
+);
+
+/** The board unchanged since the tag the page holds. */
+export const ThanksUnchanged = HttpApiSchema.Empty(304);
+
 /** A home site to take, or to move to: its id in `world.json`. */
 export const ClaimBody = Schema.Struct({ site: Schema.Int });
 

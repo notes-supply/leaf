@@ -221,3 +221,88 @@ body.on-map #power * {
 .c-bar-n {
   white-space: nowrap;
 }
+
+/*
+ * The board in Guild Town's hall (`thanks.ts`): over the page, under the settings, a wall of plaques, a grid on a wide
+ * screen and one column that scrolls on a phone. Each plaque is dark wood in the brass frame, its name on a brass plate.
+ */
+.t-scrim {
+  z-index: 20;
+}
+.t-board {
+  display: flex;
+  flex-direction: column;
+  width: min(calc(var(--u) * 600), 100%);
+  max-height: calc(100dvh - var(--u) * 16);
+  min-width: 0;
+}
+/* The head keeps its height, the title wrapping on a phone; the wall gives way under it. */
+.t-board > .k-head {
+  flex: none;
+  padding-block: calc(var(--u) * 3);
+}
+.t-head {
+  flex: 1 1 0;
+  min-width: 0;
+  gap: calc(var(--u) * 2);
+}
+.t-from {
+  margin: 0;
+  color: var(--k-dim);
+}
+/*
+ * The hall's wall: upright boards behind the plaques. Its foot fades, so a plaque cut there reads as more to scroll;
+ * the room under the last plaque lets it scroll clear of the fade.
+ */
+.t-wall {
+  --fade: calc(var(--u) * 12);
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 130), 1fr));
+  gap: calc(var(--u) * 7) calc(var(--u) * 6);
+  padding: calc(var(--u) * 7) calc(var(--u) * 6) calc(var(--u) * 7 + var(--fade));
+  background:
+    repeating-linear-gradient(90deg, transparent 0 calc(var(--u) * 23), #0b071080 0 calc(var(--u) * 24)), var(--k-mid);
+  -webkit-mask-image: linear-gradient(#000 calc(100% - var(--fade)), transparent);
+  mask-image: linear-gradient(#000 calc(100% - var(--fade)), transparent);
+}
+.t-plaque {
+  border-image-source: var(--k-f-brass);
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 4);
+  margin: 0;
+  padding: calc(var(--u) * 2) calc(var(--u) * 2) calc(var(--u) * 3);
+}
+.t-plate {
+  align-self: center;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: calc(var(--u) * 2) calc(var(--u) * 5);
+  background: linear-gradient(#f6cf7a 0 var(--u), var(--k-brass) 0 calc(100% - var(--u)), #8a5a22 0);
+  box-shadow:
+    0 0 0 var(--u) var(--k-ink),
+    0 calc(var(--u) * 2) 0 var(--u) #0b071080;
+  color: var(--k-ink);
+  text-shadow: 0 var(--u) 0 #f6cf7a80;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.t-said {
+  margin: 0;
+  color: var(--k-cream);
+}
+.t-see {
+  align-self: flex-start;
+  margin-top: auto;
+}
+@media (max-width: 659px) {
+  .t-scrim {
+    padding: calc(var(--u) * 3);
+  }
+  .t-wall {
+    grid-template-columns: minmax(0, 1fr);
+    padding: calc(var(--u) * 5) calc(var(--u) * 4) calc(var(--u) * 5 + var(--fade));
+  }
+}

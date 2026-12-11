@@ -95,12 +95,14 @@ README of its own.
   `/v1/game/world/yard/{site}` is the yard on a held site as kept (the rules' still, its `rev` as
   the `ETag`): one row read, never caught up and never written, unlike a visit, which catches the
   yard up and writes it back.
+  `/v1/game/world/thanks` is the board in Guild Town's hall, from the `thanks` data: each plaque's name, message and
+  the site its member holds now (never the member's id), with an `ETag`.
 - A home's land is kept as a record in `works_lands`, named by its SHA-256; no record is ever deleted, even one no yard stands on any more.
 - Runtime data (`apps/api/src/tuning/tuning.ts`): numbers and lists staff change with no deploy or
   restart. `GET /v1/game/admin/tuning` lists each name's default and the value that replaces it;
   `PUT /v1/game/admin/tuning/{name}` replaces it whole, checked by the name's Schema (a bad body is
   `400 invalid_tuning`, naming the field); `DELETE` goes back to the default. Staff only; each write
-  is logged with who made it. The names are `talk` and `items`. Every page in a live room (version 5)
+  is logged with who made it. The names are `talk`, `items`, `discord`, `trade` and `thanks`. Every page in a live room (version 5)
   is told `{ "t": "data", "name", "rev" }` when one changes, and reads it again.
 - Talk in the live rooms (rules in `packages/core/src/talk.ts`, gates and queue in
   `apps/api/src/live/talk.ts`, the moderator and what is kept in `apps/api/src/talk/`). A line passes

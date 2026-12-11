@@ -49,8 +49,8 @@ interface Reach {
   readonly below: number;
 }
 
-/** How far past a box a thing's foot may be and its picture still reach into it: the largest picture is the hall, 52 by 64. */
-const REACH: Reach = { side: 32, above: 16, below: 72 };
+/** How far past a box a thing's foot may be and its picture still reach into it: the largest picture is the hall, 66 by 98. */
+const REACH: Reach = { side: 34, above: 16, below: 100 };
 
 /** Where a town's notice board stands: at the foot of its square's west side (Outworks' `boardOf`). */
 const boardAt = (t: { x: number; y: number; square: readonly [number, number] }): { x: number; y: number } => ({
