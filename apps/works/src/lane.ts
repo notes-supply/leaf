@@ -412,6 +412,8 @@ const middle = (land: Land, t: number): [number, number] => {
 
 /** How the noise wanders a way's middle across it, and widens it, at most (art pixels), and over how far each changes. */
 const WANDER = { most: 3.6, over: 36 } as const;
+/** And where the ground is free a tile round it, a slower, wider sway: open ground is crossed in long bends. */
+const SWAY = { most: 6.5, over: 120, points: 8 } as const;
 const WIDE = { trunk: 5.4, branch: 4.4, more: 2.4, over: 38 } as const;
 
 /**
@@ -421,7 +423,7 @@ const WIDE = { trunk: 5.4, branch: 4.4, more: 2.4, over: 38 } as const;
  * the docks), each with its half-width by the noise there; one that stops short (`fades`) narrowing to its end. Every point is worked out from the tiles near it alone,
  * so a bend somewhere changes the line only there.
  */
-function shape(pts: readonly number[], base: number, fades = false): Way {
+function shape(pts: readonly number[], base: number, room: (x: number, y: number) => boolean, fades = false): Way {
   const n = pts.length / 2;
   let xs: number[] = [];
   let ys: number[] = [];
@@ -457,6 +459,13 @@ function shape(pts: readonly number[], base: number, fades = false): Way {
   const m = xs.length;
   const out = new Float32Array(2 * m);
   const half = new Float32Array(m);
+  // How much of the sway each point has: the share of the points near it with the ground free a tile round them.
+  const free = xs.map((x, j) => (room(x, ys[j] ?? 0) ? 1 : 0));
+  const sway = free.map((_, j) => {
+    let [n, d] = [0, 0];
+    for (let k = Math.max(0, j - SWAY.points); k <= Math.min(m - 1, j + SWAY.points); k++, d++) n += free[k] ?? 0;
+    return n === d ? 1 : 0;
+  });
   const [fx, fy, lx, ly] = [xs[0] ?? 0, ys[0] ?? 0, xs[m - 1] ?? 0, ys[m - 1] ?? 0];
   for (let j = 0; j < m; j++) {
     const [x, y] = [xs[j] ?? 0, ys[j] ?? 0];
@@ -464,7 +473,8 @@ function shape(pts: readonly number[], base: number, fades = false): Way {
     const [qx, qy] = [xs[Math.min(m - 1, j + 1)] ?? x, ys[Math.min(m - 1, j + 1)] ?? y];
     const len = Math.hypot(qx - px, qy - py) || 1;
     const ends = Math.min(1, Math.hypot(x - fx, y - fy) / 14, Math.hypot(x - lx, y - ly) / 14);
-    const off = (vnoise(x / WANDER.over, y / WANDER.over, 64) - 0.5) * 2 * WANDER.most * ends;
+    const swayed = (vnoise(x / SWAY.over, y / SWAY.over, 67) - 0.5) * 2 * SWAY.most * (sway[j] ?? 0);
+    const off = ((vnoise(x / WANDER.over, y / WANDER.over, 64) - 0.5) * 2 * WANDER.most + swayed) * ends;
     out[2 * j] = x - ((qy - py) / len) * off;
     out[2 * j + 1] = y + ((qx - px) / len) * off;
     // A way that stops short of where it was going fades out over its last tile and a half.
@@ -586,6 +596,16 @@ export function makeLane(y: Yard, gate: Gate, costs: Float32Array = costsOf(y, d
   const { w } = land;
   const owned = ownedTiles(y);
   const path = new Uint8Array(w * land.h);
+  /** Whether the ground is free (a cart may go) on the tile under a point and every tile round it. */
+  const room = (x: number, y: number): boolean => {
+    const [tx, ty] = [Math.floor(x / TILE_PX), Math.floor(y / TILE_PX)];
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const [nx, ny] = [tx + dx, ty + dy];
+        if (nx < 0 || ny < 0 || nx >= w || ny >= land.h || (costs[ny * w + nx] ?? Infinity) === Infinity) return false;
+      }
+    return true;
+  };
   const start = startOf(land, costs, gate);
   const door = doorTile(land);
   const doorAt = door[1] * w + door[0];
@@ -604,7 +624,7 @@ export function makeLane(y: Yard, gate: Gate, costs: Float32Array = costsOf(y, d
       const pts: number[] = [gate.mouth[0], gate.mouth[1], gate.x, gate.y];
       for (const t of tiles) pts.push(...middle(land, t));
       if (reached) pts.push(door[0] * TILE_PX + TILE_PX / 2, door[1] * TILE_PX + 2);
-      ways.push(shape(pts, WIDE.trunk, !reached));
+      ways.push(shape(pts, WIDE.trunk, room, !reached));
       // Each dock's branch: the cheapest way to a tile beside it, the dock nearest the trunk first, each later one from the
       // trunk or a branch already laid, so tracks to docks near each other fork late, as the desire line's do.
       const docks = docksOf(y);
@@ -659,7 +679,7 @@ export function makeLane(y: Yard, gate: Gate, costs: Float32Array = costsOf(y, d
           for (const t of on) if (t !== undefined) pts2.push(...middle(land, t));
           for (const t of run) pts2.push(...middle(land, t));
           if (got) pts2.push(...middle(land, d));
-          ways.push(shape(pts2, WIDE.branch, !got));
+          ways.push(shape(pts2, WIDE.branch, room, !got));
           run.forEach((t, j) => {
             if (onLine.has(t)) return;
             onLine.set(t, { line: run, k: j });
