@@ -1,0 +1,157 @@
+[
+  ["size", 1920, 1080],
+  ["wait", 2500],
+  [
+    "eval",
+    "fetch('/test/play/works', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stage: [{\"yard\": \"hall\"}] }) }).then(() => fetch('/test/play/world', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stage: [{\"home\": {\"town\": 0}}] }) })).then(() => fetch('/test/play/town', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stage: [{\"coins\": 60000}] }) })).then(() => 'staged')"
+  ],
+  ["eval", "(localStorage.clear(), setTimeout(() => location.reload(), 30), 'reload')"],
+  ["wait", 4000],
+  [
+    "eval",
+    "new Promise((ok) => { const t = setInterval(() => { if (window.works && document.getElementById('cat') && !document.getElementById('cat').hidden) { clearInterval(t); ok('ready'); } }, 200); })"
+  ],
+  [
+    "eval",
+    "(() => { const d = works.where('depot')[0]; for (let r = 3; r < 14; r++) for (let dx = -r; dx <= r; dx++) for (const dy of [r, -r]) { if (works.build('loading', d.x + dx, d.y + dy, 0)) { const why = works.act({ do: 'send', town: 0, x: d.x + dx, y: d.y + dy }); window.__dock = { x: d.x + dx, y: d.y + dy }; localStorage.setItem('cat-tour-dock', JSON.stringify(window.__dock)); return { dock: window.__dock, sent: why ?? 'sent' }; } } return 'no room for a loading dock'; })()"
+  ],
+  ["wait", 1000],
+  ["size", 1920, 1080, 1],
+  ["eval", "(localStorage.removeItem('works.cat.v1'), setTimeout(() => location.reload(), 30), 'fresh cat')"],
+  ["wait", 4000],
+  [
+    "eval",
+    "new Promise((ok) => { const t = setInterval(() => { if (window.works && document.getElementById('cat') && !document.getElementById('cat').hidden) { clearInterval(t); ok('ready'); } }, 200); })"
+  ],
+  ["wait", 1500],
+  ["shot", "d1920-1-rest"],
+  ["click", "#cat"],
+  ["wait", 400],
+  ["shot", "d1920-2-list"],
+  [
+    "tapAt",
+    "(() => { const b = [...document.querySelectorAll('#catsay button')].find((x) => x.textContent.trim() === \"get more carts?\"); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"
+  ],
+  ["wait", 400],
+  ["shot", "d1920-3-carts"],
+  [
+    "tapAt",
+    "(() => { const b = [...document.querySelectorAll('#catsay button')].find((x) => x.textContent.trim() === \"Show me\"); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"
+  ],
+  ["wait", 700],
+  ["shot", "d1920-4-shown"],
+  [
+    "eval",
+    "(() => { const b = document.querySelector('.cat-lit'); return b ? 'lit: ' + b.textContent.trim() : 'nothing lit'; })()"
+  ],
+  ["key", "Escape"],
+  ["wait", 300],
+  ["key", "n"],
+  ["wait", 2500],
+  ["shot", "d1920-5-map"],
+  ["key", " "],
+  ["wait", 2500],
+  ["size", 510, 780, 1],
+  ["eval", "(localStorage.removeItem('works.cat.v1'), setTimeout(() => location.reload(), 30), 'fresh cat')"],
+  ["wait", 4000],
+  [
+    "eval",
+    "new Promise((ok) => { const t = setInterval(() => { if (window.works && document.getElementById('cat') && !document.getElementById('cat').hidden) { clearInterval(t); ok('ready'); } }, 200); })"
+  ],
+  ["wait", 1500],
+  ["shot", "w510-1-rest"],
+  ["click", "#cat"],
+  ["wait", 400],
+  ["shot", "w510-2-list"],
+  [
+    "tapAt",
+    "(() => { const b = [...document.querySelectorAll('#catsay button')].find((x) => x.textContent.trim() === \"get more carts?\"); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"
+  ],
+  ["wait", 400],
+  ["shot", "w510-3-carts"],
+  [
+    "tapAt",
+    "(() => { const b = [...document.querySelectorAll('#catsay button')].find((x) => x.textContent.trim() === \"Show me\"); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"
+  ],
+  ["wait", 700],
+  ["shot", "w510-4-shown"],
+  [
+    "eval",
+    "(() => { const b = document.querySelector('.cat-lit'); return b ? 'lit: ' + b.textContent.trim() : 'nothing lit'; })()"
+  ],
+  ["key", "Escape"],
+  ["wait", 300],
+  ["key", "n"],
+  ["wait", 2500],
+  ["shot", "w510-5-map"],
+  ["key", " "],
+  ["wait", 2500],
+  [
+    "eval",
+    "(() => { const d = JSON.parse(localStorage.getItem('cat-tour-dock')); works.look(d.x, d.y); return works.card(d.x, d.y); })()"
+  ],
+  ["wait", 700],
+  [
+    "eval",
+    "(() => { const b = [...document.querySelectorAll('.k-info button')].find((x) => x.textContent.trim().startsWith('Buy a cart')); const c = document.querySelector('.k-info'); if (!b || !c) return 'no card or no Buy a cart'; const r = b.getBoundingClientRect(); const s = c.getBoundingClientRect(); let p = b.parentElement; let clip = s; while (p && p !== document.body) { const st = getComputedStyle(p); if (/(auto|scroll|hidden)/.test(st.overflowY)) { const q = p.getBoundingClientRect(); clip = { top: Math.max(clip.top, q.top), bottom: Math.min(clip.bottom, q.bottom) }; } p = p.parentElement; } return { button: [Math.round(r.top), Math.round(r.bottom)], card: [Math.round(s.top), Math.round(s.bottom)], shown: [Math.round(clip.top), Math.round(clip.bottom)], window: innerHeight, onScreen: r.top >= clip.top && r.bottom <= Math.min(clip.bottom, innerHeight) }; })()"
+  ],
+  ["shot", "w510-6-dock-card"],
+  ["key", "Escape"],
+  ["size", 390, 844, 3],
+  ["eval", "(localStorage.removeItem('works.cat.v1'), setTimeout(() => location.reload(), 30), 'fresh cat')"],
+  ["wait", 4000],
+  [
+    "eval",
+    "new Promise((ok) => { const t = setInterval(() => { if (window.works && document.getElementById('cat') && !document.getElementById('cat').hidden) { clearInterval(t); ok('ready'); } }, 200); })"
+  ],
+  ["wait", 1500],
+  ["shot", "p390-1-rest"],
+  ["click", "#cat"],
+  ["wait", 400],
+  ["shot", "p390-2-list"],
+  [
+    "tapAt",
+    "(() => { const b = [...document.querySelectorAll('#catsay button')].find((x) => x.textContent.trim() === \"get more carts?\"); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"
+  ],
+  ["wait", 400],
+  ["shot", "p390-3-carts"],
+  [
+    "tapAt",
+    "(() => { const b = [...document.querySelectorAll('#catsay button')].find((x) => x.textContent.trim() === \"Show me\"); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"
+  ],
+  ["wait", 700],
+  ["shot", "p390-4-shown"],
+  [
+    "eval",
+    "(() => { const b = document.querySelector('.cat-lit'); return b ? 'lit: ' + b.textContent.trim() : 'nothing lit'; })()"
+  ],
+  ["key", "Escape"],
+  ["wait", 300],
+  ["key", "n"],
+  ["wait", 2500],
+  ["shot", "p390-5-map"],
+  ["key", " "],
+  ["wait", 2500],
+  [
+    "eval",
+    "(() => { const d = JSON.parse(localStorage.getItem('cat-tour-dock')); works.look(d.x, d.y); return 'looked'; })()"
+  ],
+  ["wait", 300],
+  [
+    "finger",
+    "down",
+    "(() => { const d = JSON.parse(localStorage.getItem('cat-tour-dock')); return works.page(d.x, d.y); })()"
+  ],
+  [
+    "finger",
+    "up",
+    "(() => { const d = JSON.parse(localStorage.getItem('cat-tour-dock')); return works.page(d.x, d.y); })()"
+  ],
+  ["wait", 700],
+  [
+    "eval",
+    "(() => { const b = [...document.querySelectorAll('.k-info button')].find((x) => x.textContent.trim().startsWith('Buy a cart')); const c = document.querySelector('.k-info'); if (!b || !c) return 'no card or no Buy a cart'; const r = b.getBoundingClientRect(); const s = c.getBoundingClientRect(); let p = b.parentElement; let clip = s; while (p && p !== document.body) { const st = getComputedStyle(p); if (/(auto|scroll|hidden)/.test(st.overflowY)) { const q = p.getBoundingClientRect(); clip = { top: Math.max(clip.top, q.top), bottom: Math.min(clip.bottom, q.bottom) }; } p = p.parentElement; } return { button: [Math.round(r.top), Math.round(r.bottom)], card: [Math.round(s.top), Math.round(s.bottom)], shown: [Math.round(clip.top), Math.round(clip.bottom)], window: innerHeight, onScreen: r.top >= clip.top && r.bottom <= Math.min(clip.bottom, innerHeight) }; })()"
+  ],
+  ["shot", "p390-6-dock-card"],
+  ["key", "Escape"]
+]

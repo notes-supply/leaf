@@ -1706,6 +1706,133 @@
         z-index: 91;
       }
 
+      /*
+       * Sootpaw, sitting on the top edge of the bar along the bottom (`guide/cat.ts` places it): the town's
+       * cat and nothing round it, a finger's reach to press. A "?" until it is first pressed; a blink now and then.
+       */
+      #cat {
+        position: fixed;
+        z-index: 7;
+        left: 0;
+        top: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        line-height: 0;
+        cursor: pointer;
+      }
+      #cat[hidden] {
+        display: none;
+      }
+      /* On the map, where the yard's interface is put away (`country/country.css`), the cat stays; with the interface hidden (H), not. */
+      body.on-map:not(.bare) :is(#cat, #catsay),
+      body.on-map:not(.bare) :is(#cat, #catsay) * {
+        visibility: visible !important;
+        pointer-events: auto !important;
+      }
+      #cat::before {
+        content: "";
+        position: absolute;
+        inset: calc(var(--u) * -4) calc(var(--u) * -4) 0;
+      }
+      /* A rim of the interface's cream, a pixel wide, so a black cat reads on the dusk and the dark map. */
+      #cat canvas {
+        filter: drop-shadow(var(--u) 0 0 var(--k-cream)) drop-shadow(calc(var(--u) * -1) 0 0 var(--k-cream))
+          drop-shadow(0 calc(var(--u) * -1) 0 var(--k-cream));
+      }
+      #cat .blink,
+      #cat.blinking .sit {
+        display: none;
+      }
+      #cat.blinking .blink {
+        display: block;
+      }
+      #cat:hover canvas {
+        translate: 0 calc(var(--u) * -1);
+      }
+      #cat:active canvas {
+        translate: 0;
+      }
+      #cat .ask {
+        display: none;
+        position: absolute;
+        left: calc(100% + var(--u));
+        top: calc(var(--u) * -9);
+        padding: 0 var(--u);
+        border: var(--u) solid var(--k-ink);
+        background: #fff3cf;
+        color: var(--k-ink);
+        font: var(--f-name);
+        line-height: 1;
+      }
+      #cat.new .ask {
+        display: block;
+      }
+      /* What it says when pressed: the questions, then its answer, over everything but a dialog; what does not fit scrolls inside. */
+      #catsay {
+        position: fixed;
+        z-index: 92;
+        left: 0;
+        top: 0;
+        width: min(calc(var(--u) * 180), calc(100vw - 16px));
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        gap: calc(var(--u) * 2);
+      }
+      #catsay[hidden] {
+        display: none;
+      }
+      #catsay::after {
+        left: var(--tail, calc(var(--u) * 5));
+      }
+      #catsay .cat-body {
+        display: flex;
+        flex-direction: column;
+        gap: calc(var(--u) * 2);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
+      #catsay p {
+        margin: 0;
+        font: var(--f-read);
+      }
+      #catsay .cat-title {
+        color: #6a2a7c;
+      }
+      #catsay .cat-asks {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: calc(var(--u) * 2);
+      }
+      /* A question too long for the bubble's width wraps inside its button. */
+      #catsay .cat-asks .k-btn {
+        max-width: 100%;
+        justify-content: flex-start;
+        padding-block: var(--u);
+        line-height: calc(var(--t-m) - var(--u) * 2);
+        white-space: normal;
+        text-align: left;
+      }
+      #catsay .cat-foot {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: calc(var(--u) * 2);
+      }
+      /* What "Show me" found: lit for a moment. */
+      .cat-lit {
+        outline: var(--u) solid var(--k-gold);
+        outline-offset: var(--u);
+        animation: cat-lit 0.4s steps(2) 6;
+      }
+      @keyframes cat-lit {
+        50% {
+          filter: brightness(1.5);
+        }
+      }
+
       /* An order filled: what it paid, what it opened, what is asked for next. */
       #banner {
         position: fixed;
@@ -2607,6 +2734,8 @@
     <aside id="panel" class="k-panel" role="dialog" aria-labelledby="panel-title" hidden></aside>
     <div id="banner" class="k-panel" hidden></div>
     <div id="coach" class="k-say" hidden></div>
+    <button id="cat" type="button" aria-expanded="false" hidden></button>
+    <div id="catsay" class="k-say" role="dialog" aria-label="Sootpaw" hidden></div>
     <div id="letter" hidden></div>
     <script type="module" src="./src/main.ts"></script>
   </body>

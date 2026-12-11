@@ -1,0 +1,91 @@
+/**
+ * What Sootpaw is asked and answers (`asks.ts`): each question a player's, listed only while the yard
+ * has what it is about, those about the card or panel open first; an answer two or three sentences,
+ * its numbers the rules' own for the player's own yard, and "Show me" where the page can show it.
+ */
+import { describe, expect, test } from "bun:test";
+
+import { at, cartEvery, cartsMost, create, nextCart, type Towns, type Yard } from "@sequoia-leaf/factory";
+import { must } from "@sequoia-leaf/factory/test/yards.ts";
+import { coinsText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
+
+import { S } from "../state.ts";
+import { asked, ASKS, SHOWN } from "./asks.ts";
+
+/** The towns Leaf tells: town 0 not joined by road, town 1 at 1,600 tiles, town 2 at 3,200. */
+const TOWNS: Towns = { names: ["Guild Town", "Saltby", "Windhill"], ways: [null, 1_600, 3_200], orders: [] };
+
+/** A home past tier 2's commission, told the roads, with a loading dock east of the depot sending to Saltby. Gives the dock's tile. */
+function routed(): number {
+  const y: Yard = create({ seed: 3, tier: 3 });
+  y.towns = TOWNS;
+  const [dx, dz] = y.land.depot;
+  must(y, { do: "build", kind: "loading", x: dx + 4, y: dz, dir: 0 });
+  must(y, { do: "send", town: 1, x: dx + 4, y: dz });
+  S.world = y;
+  return at(y, dx + 4, dz);
+}
+
+const NOTHING_OPEN = { picked: -1, panel: null } as const;
+const ids = (open: { picked: number; panel: string | null }): string[] => asked(open).map((a) => a.id);
+
+describe("the questions", () => {
+  test("are a player's, each finishing How do I ... with a question mark: 10 to 16, six shown at once", () => {
+    expect(ASKS.length).toBeGreaterThanOrEqual(10);
+    expect(ASKS.length).toBeLessThanOrEqual(16);
+    expect(new Set(ASKS.map((a) => a.id)).size).toBe(ASKS.length);
+    for (const a of ASKS) expect(a.ask).toMatch(/^[a-z][^?]*\?$/);
+    expect(SHOWN).toBe(6);
+  });
+
+  test("a new yard is asked nothing about carts, towns or outposts it does not have", () => {
+    S.world = create({ seed: 3 });
+    const listed = ids(NOTHING_OPEN);
+    for (const none of ["carts", "send", "wants", "full", "outpost", "feed"]) expect(listed).not.toContain(none);
+    for (const some of ["coins", "power", "undo", "town"]) expect(listed).toContain(some);
+  });
+
+  test("a dock's card open puts the cart questions on top; the power panel open, power's", () => {
+    const dock = routed();
+    expect(ids({ picked: dock, panel: null })[0]).toBe("carts");
+    expect(ids({ picked: -1, panel: "power" })[0]).toBe("power");
+    // Nothing open: what the yard got most recently first, the loading dock's tier before what a new yard has.
+    expect(ids(NOTHING_OPEN).indexOf("carts")).toBeLessThan(ids(NOTHING_OPEN).indexOf("coins"));
+  });
+});
+
+describe("the answers", () => {
+  test("more carts: the route's next price, how often a cart would then leave, and the most its road takes, from the rules", () => {
+    const dock = routed();
+    const r = S.world.routes[0];
+    if (!r) throw new Error("no route");
+    const price = nextCart(r);
+    if (price === null) throw new Error("no next cart");
+    const said = ASKS.find((a) => a.id === "carts")?.answer({ picked: dock, panel: null });
+    expect(said?.lines[0]).toBe("Open a dock's card on the route and press Buy a cart.");
+    expect(said?.lines[1]).toContain(coinsText(price));
+    expect(said?.lines[1]).toContain(`every ${timeText(cartEvery(r.length, r.carts + 1))}`);
+    expect(said?.lines[1]).toContain(`${whole(cartsMost(r.length))} at most`);
+    expect(said?.show).toEqual({ card: dock, button: "Buy a cart" });
+  });
+
+  test("each is two or three short sentences, the first what to do", () => {
+    const dock = routed();
+    for (const open of [NOTHING_OPEN, { picked: dock, panel: null }])
+      for (const a of asked(open)) {
+        const said = a.answer(open);
+        expect(said.lines.length).toBeGreaterThanOrEqual(2);
+        expect(said.lines.length).toBeLessThanOrEqual(3);
+        for (const line of said.lines) expect(line).toMatch(/[.!]$/);
+        expect(said.lines.join(" ").match(/[.!?](?=\s|$)/g)?.length ?? 0).toBeLessThanOrEqual(3);
+      }
+  });
+
+  test("selling for full price names what the route's town is not asking for as selling for half", () => {
+    const dock = routed();
+    const said = ASKS.find((a) => a.id === "full")?.answer({ picked: dock, panel: null });
+    expect(said?.lines[0]).toBe("Send a town only what its order wants: anything else sells for half.");
+    // Saltby has no order: everything sells at full price.
+    expect(said?.lines[1]).toBe("A town with no order buys everything at full price.");
+  });
+});

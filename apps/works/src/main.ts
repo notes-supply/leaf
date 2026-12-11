@@ -55,6 +55,7 @@ import { firstHome, homeless, openWorldUi, tickCountry } from "./country/wired.t
 import { atTheGate, callers, handOver, onNews, yardFirsts } from "./events.ts";
 import { arrive, onTheWay } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
+import { initCat, placeCat } from "./guide/cat.ts";
 import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
 import { floorOn, tellFloor } from "./made-ground.ts";
 import { opening } from "./opened.ts";
@@ -134,6 +135,7 @@ function measure(): void {
     changed = true;
   }
   Object.assign(inset, read.inset);
+  placeCat();
   // Keep an active Replace? confirmation slot in view when rotating between portrait and landscape strips.
   $("hand").querySelector(".place.asking")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   void changed;
@@ -475,6 +477,7 @@ async function openInterface(art: Art, me: string, canvas: HTMLCanvasElement, he
   await aTurn(held);
   initHud(startSettings(scope(), refreshAll).gear());
   initDock(art);
+  initCat();
   await aTurn(held);
   initInput(canvas);
 }

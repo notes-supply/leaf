@@ -1,3 +1,4 @@
+import { CAT_SIT, CAT_SLEEP, CAT_WALK, catColours } from "@sequoia-leaf/kit/cat.ts";
 import { BARK, CREAM, EARTH, GOLD, GREEN, INK, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, ell, flipped, outlined, R, shingles } from "@sequoia-leaf/kit/pix.ts";
 import { type Body, type Dir, FOOT_X, FOOT_Y, FRAME_H, FRAME_W } from "@sequoia-leaf/kit/skin.ts";
@@ -1153,19 +1154,6 @@ const GLORP_HUES: readonly (readonly [string, string, string, string])[] = [
   ["#9a55b0", SKY[2], "#d39be0", "#e67fb0"],
 ];
 
-const CAT_SIT = ["a.....a", "aa...aa", "aaaaaaa", "aBaaaBa", "aaaMaaa", ".acccA.", ".acccA.", "aaaaaaA"];
-const CAT_WALK = [
-  ["........a.a", "A.......aaa", "A.......aBa", ".AaaaaaaaaM", "..aaAaaAaa.", "..aaaaaaa..", "..a.a..a.a."],
-  ["........a.a", ".A......aaa", ".A......aBa", ".AaaaaaaaaM", "..aaAaaAaa.", "..aaaaaaa..", "...aa...aa."],
-] as const;
-const CAT_SLEEP = [".a.a.....", "aaaaaaa..", "aaAaAaaa.", "aMaaaaaaA", ".caaaaAA."];
-const CAT_HUES: readonly (readonly [string, string])[] = [
-  ["#ef9a3c", "#c76e2a"],
-  ["#3a3340", "#2b2530"],
-  [STONE[3], STONE[1]],
-  ["#f3ede0", "#cfc6d6"],
-];
-
 const FOX_SIT = [
   ".y...y...",
   "..y.y....",
@@ -1217,15 +1205,7 @@ function pet(kind: PetId, hue: number): PetArt {
     };
   }
   if (kind === "cat") {
-    const [fur, stripe] = CAT_HUES[hue % CAT_HUES.length] ?? CAT_HUES[0] ?? ["", ""];
-    const pal = {
-      ...P,
-      a: fur,
-      A: stripe,
-      B: INK,
-      M: "#e88fb4",
-      c: hue % CAT_HUES.length === 1 ? "#55495c" : "#fff3cf",
-    };
+    const pal = catColours(hue);
     const walk = CAT_WALK.map((r) => stood(bitmap(r, pal)));
     return {
       sit: [stood(bitmap(CAT_SIT, pal))],
