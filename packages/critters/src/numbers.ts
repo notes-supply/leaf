@@ -89,16 +89,10 @@ export const NUMBERS = {
     /** Critters a party needs before Leaf keeps it for others to meet, and before it can fight a match. */
     least: 3,
     /**
-     * A critter's strength is `unit` at level 1 and grows as its fight scale to the power `power` (52 at level 40); a
-     * party's is the sum. Fitted with `tools/cost.ts` so parties of 3 to 6 of one strength win about half against
-     * each other.
+     * Every critter on both sides fights a match or a spar at this level, whatever its own. A match meets a party of
+     * its own size: same size, same level, so the species and how a party is put together decide it.
      */
-    strength: { unit: 10, power: 1.1 },
-    /**
-     * A party meets parties of its own size within a band this wide of strength (`bandOf`): a size's floor and cap
-     * fall inside bands, where one of mixed sizes would be anything but even.
-     */
-    band: 30,
+    level: 30,
     /**
      * Elo: a new player's rating, the most one match moves it (`k`), and the gap that makes a win ten times as
      * likely (`scale`). A win moves it up by `k` times the chance it was a loss, so more for an upset.

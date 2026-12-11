@@ -24,8 +24,6 @@ import type { Rarity } from "@sequoia-leaf/raid/content/catalog.ts";
 
 import { formNameOf, levelOf, XP_MOST, xpAt } from "./grow.ts";
 import {
-  bandOf,
-  bandSlot,
   dayOf,
   fightersOf,
   keptOf,
@@ -33,8 +31,8 @@ import {
   ownSlot,
   ratingChange,
   setupOf,
+  sizeSlot,
   standingOf,
-  strengthOf,
   xpOf,
 } from "./match.ts";
 import { NUMBERS } from "./numbers.ts";
@@ -81,9 +79,9 @@ export type Command =
   | { readonly do: "name"; readonly n: number; readonly name: string }
   | { readonly do: "free"; readonly n: number }
   | { readonly do: "buy"; readonly item: ForSale; readonly count: number }
-  /** A rated match: the party against one of its own size kept by another player of its band, whom Leaf picks. */
+  /** A rated match: the party against one of its own size kept by another player, whom Leaf picks; fought level. */
   | { readonly do: "match" }
-  /** A friendly match against the party a named player (by their player id) last kept, in any band: no rating, no xp. */
+  /** A friendly match against the party a named player (by their player id) last kept, of any size: no rating, no xp. */
   | { readonly do: "spar"; readonly with: string };
 
 /** Why a command was not done: one closed set, in plain words. */
@@ -203,14 +201,10 @@ export interface BattlesView {
   readonly won: number;
   readonly lost: number;
   readonly drawn: number;
-  /** The band the party fights in (its strength from `from` to `to`, against parties of `size`), or null under 3 critters. */
-  readonly band: {
-    readonly n: number;
-    readonly size: number;
-    readonly strength: number;
-    readonly from: number;
-    readonly to: number;
-  } | null;
+  /** The size of party a match meets (the party's own), or null under 3 critters. */
+  readonly size: number | null;
+  /** The level every critter on both sides fights a match or a spar at, whatever its own. */
+  readonly level: number;
   /** Rated matches left today that pay xp, of the most a day. */
   readonly paid: { readonly left: number; readonly most: number };
   /** The latest matches and spars, newest last, each with what a page needs to replay it (`setupOf`). */
@@ -440,10 +434,11 @@ export function critters(species: readonly Species[]): Critters {
     if (named === ctx.player.id) return no("yourself");
     const { met } = ctx;
     const theirs = met === undefined || (named !== undefined && met.player !== named) ? null : readKept(met.data);
-    if (met === undefined || theirs === null || fightersOf(kit, theirs.party).length === 0)
+    const { level } = NUMBERS.match;
+    if (met === undefined || theirs === null || fightersOf(kit, theirs.party, level).length === 0)
       return no(c.do === "spar" ? "no_party_kept" : "nobody_to_meet");
     const seed = mix(ctx.seed >>> 0, 0x5ba7);
-    const { result } = kit.fights.fight(setupOf(kit, { ours, theirs: theirs.party, seed, at: ctx.now }));
+    const { result } = kit.fights.fight(setupOf(kit, { ours, theirs: theirs.party, level, seed, at: ctx.now }));
     const b = s.battles;
     const rated = c.do === "match";
     const today = dayOf(ctx.now);
@@ -457,6 +452,7 @@ export function critters(species: readonly Species[]): Critters {
       ours,
       theirs: theirs.party,
       result,
+      level,
       rating: rated ? { was: b.rating, now, theirs: theirs.rating } : null,
       xp,
       seed,
@@ -482,23 +478,23 @@ export function critters(species: readonly Species[]): Critters {
     return { state: { ...s, hollow, battles }, notes: [{ t: "matched", match }] };
   }
 
-  /** Where a match or a spar meets a kept party: its own size in its band, never whom it met last; or the named player's. */
+  /** Where a match or a spar meets a kept party: one of its own size, never whom it met last; or the named player's. */
   function meets(s: State, c: Command): Meeting | null {
     if (c.do !== "match" && c.do !== "spar") return null;
     const party = standingOf(kit, s);
     if (party === null || isOut(s)) return null;
-    if (c.do === "match") return { slot: bandSlot(party), avoid: s.battles.last === null ? [] : [s.battles.last] };
+    if (c.do === "match") return { slot: sizeSlot(party), avoid: s.battles.last === null ? [] : [s.battles.last] };
     const named = parsePlayerId(c.with);
     return named === undefined ? null : { slot: ownSlot(named), avoid: [] };
   }
 
-  /** A done command, and the party kept anew under its band and its owner when it has changed or grown since last kept. */
+  /** A done command, and the party kept anew under its size and its owner when it has changed or grown since last kept. */
   function keeping(done: Done<State, Note>, player: string): Done<State, Note> {
     const party = keptOf(kit, done.state);
     const was = done.state.battles.kept;
     if (party === null || (was !== null && JSON.stringify(was) === JSON.stringify(party))) return done;
     const keep: Kept[] = [
-      { slot: bandSlot(party.party), data: party },
+      { slot: sizeSlot(party.party), data: party },
       { slot: ownSlot(player), data: party },
     ];
     return { ...done, state: { ...done.state, battles: { ...done.state.battles, kept: party } }, keep };
@@ -544,18 +540,14 @@ export function critters(species: readonly Species[]): Critters {
   const battlesView = (s: State, now: number): BattlesView => {
     const b = s.battles;
     const party = standingOf(kit, s);
-    const n = party && bandOf(party);
     const most = NUMBERS.match.paidADay;
-    const { band } = NUMBERS.match;
     return {
       rating: b.rating,
       won: b.won,
       lost: b.lost,
       drawn: b.drawn,
-      band:
-        party === null || n === null
-          ? null
-          : { n, size: party.length, strength: strengthOf(party), from: n * band, to: (n + 1) * band - 1 },
+      size: party && party.length,
+      level: NUMBERS.match.level,
       paid: { left: Math.max(0, most - (b.day === dayOf(now) ? b.paid : 0)), most },
       matches: b.matches,
     };
@@ -721,8 +713,8 @@ function matchOf(v: unknown): Match | null {
   if (!isRecord(v) || !time(v.at) || !isOf(["match", "spar"] as const, v.kind)) return null;
   const w = v.with;
   if (!isRecord(w) || !isName(w.id) || typeof w.name !== "string" || w.name.length > 200) return null;
-  if (!isOf(["win", "loss", "draw"] as const, v.result) || !whole(v.xp, 0) || !whole(v.seed, 0, 0xffffffff))
-    return null;
+  if (!isOf(["win", "loss", "draw"] as const, v.result) || !whole(v.level, 1)) return null;
+  if (!whole(v.xp, 0) || !whole(v.seed, 0, 0xffffffff)) return null;
   const r = v.rating;
   const rating =
     r === null
@@ -740,6 +732,7 @@ function matchOf(v: unknown): Match | null {
     ours,
     theirs,
     result: v.result,
+    level: v.level,
     rating,
     xp: v.xp,
     seed: v.seed,

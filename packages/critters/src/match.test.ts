@@ -43,12 +43,26 @@ const fought = (s: State, ctx: Ctx, c: Command = MATCH): { state: State; match: 
   return { state, match: note.match };
 };
 
-const STRONG = keptBy(trio(40));
 const WEAK = keptBy(trio(5));
 const EVEN = keptBy(trio(20));
+/** Six critters of the trio's three species, all in the party. */
+const SIX = keptBy(
+  did(withCritter(withCritter(withCritter(trio(20), 4, "fern"), 5, "puff"), 6, "digger"), {
+    do: "party",
+    ns: [1, 2, 3, 4, 5, 6],
+  }).state,
+);
+/** The first dice on which a trio's match with `EVEN` comes out as `result`: every fight is level, so any trio's. */
+const seedFor = (result: Match["result"]): number => {
+  for (let seed = 1; seed < 200; seed++)
+    if (fought(trio(20), meeting(EVEN, ROWAN, T0, seed)).match.result === result) return seed;
+  throw new Error(`no ${result} in 200 dice`);
+};
+const WIN = seedFor("win");
+const LOSS = seedFor("loss");
 
 describe("keeping a party for others to meet", () => {
-  test("a party is kept once it has 3, under its band and its owner, and kept anew only when it changes or grows", () => {
+  test("a party is kept once it has 3, under its size and its owner, and kept anew only when it changes or grows", () => {
     const two = did(withCritter(withCritter(started(), 2, "puff"), 3, "digger"), { do: "party", ns: [1, 2] });
     expect(two.keep).toBeUndefined();
     const named = did(two.state, { do: "name", n: 1, name: "Sprout" }).state;
@@ -62,7 +76,7 @@ describe("keeping a party for others to meet", () => {
     ];
     const data = { party, rating: NUMBERS.match.rating.start };
     expect(three.keep).toEqual([
-      { slot: "band:3:1", data },
+      { slot: "size:3", data },
       { slot: "of:mossback", data },
     ]);
     expect(JSON.stringify(three.keep)).not.toContain("Sprout");
@@ -79,11 +93,12 @@ describe("keeping a party for others to meet", () => {
     expect(readKept(home.keep?.[0]?.data)?.party.every((c) => c.level >= 5)).toBe(true);
   });
 
-  test("a match is met in the party's own size and band, never with whom it met last; a spar with the player it names", () => {
+  test("a match is met in the party's own size, never with whom it met last; a spar with the player it names", () => {
     const mine = trio(20);
-    expect(GAME.meets(mine, MATCH)).toEqual({ slot: "band:3:3", avoid: [] });
+    expect(GAME.meets(mine, MATCH)).toEqual({ slot: "size:3", avoid: [] });
+    expect(GAME.meets(atLevel(mine, 40), MATCH)).toEqual({ slot: "size:3", avoid: [] });
     const four = did(withCritter(mine, 4), { do: "party", ns: [1, 2, 3, 4] }).state;
-    expect(GAME.meets(four, MATCH)?.slot).toMatch(/^band:4:/);
+    expect(GAME.meets(four, MATCH)?.slot).toBe("size:4");
     expect(GAME.meets(mine, { do: "spar", with: ROWAN.toUpperCase().replaceAll("-", "") })).toEqual({
       slot: `of:${ROWAN}`,
       avoid: [],
@@ -103,8 +118,8 @@ describe("keeping a party for others to meet", () => {
 describe("a match", () => {
   test("won: the rating rises, the party gets a won walk fight's xp, and it leaves both parties and its dice", () => {
     const mine = trio(40);
-    const answer = did(mine, MATCH, meeting(WEAK));
-    const { state, match } = fought(mine, meeting(WEAK));
+    const answer = did(mine, MATCH, meeting(EVEN, ROWAN, T0, WIN));
+    const { state, match } = fought(mine, meeting(EVEN, ROWAN, T0, WIN));
     expect(answer.coins).toBeUndefined();
     expect(answer.leaf).toBeUndefined();
     expect(match).toMatchObject({ kind: "match", with: { id: ROWAN, name: "Rowan" }, result: "win", at: T0 });
@@ -113,7 +128,8 @@ describe("a match", () => {
       ["puff", "Puff", 40],
       ["digger", "Delver", 40],
     ]);
-    expect(match.theirs).toEqual(WEAK.party);
+    expect(match.theirs).toEqual(EVEN.party);
+    expect(match.level).toBe(NUMBERS.match.level);
     expect(match.rating?.was).toBe(1000);
     expect(match.rating?.now).toBeGreaterThan(1000);
     expect(state.battles).toMatchObject({ rating: match.rating?.now, won: 1, lost: 0, last: ROWAN });
@@ -124,7 +140,7 @@ describe("a match", () => {
 
   test("lost: the rating falls, and the party gets half a win's xp; nothing else is lost", () => {
     const mine = trio(5);
-    const { state, match } = fought(mine, meeting(STRONG));
+    const { state, match } = fought(mine, meeting(EVEN, ROWAN, T0, LOSS));
     expect(match.result).toBe("loss");
     expect(match.rating?.now).toBeLessThan(1000);
     expect(state.battles).toMatchObject({ won: 0, lost: 1 });
@@ -135,13 +151,13 @@ describe("a match", () => {
   });
 
   test("the rating moves by Elo: 16 for an even match, more for an upset, less for the expected", () => {
-    const mine = trio(40);
-    const win = (theirs: number) => fought(mine, meeting({ ...WEAK, rating: theirs })).match.rating;
+    const mine = trio(20);
+    const win = (theirs: number) => fought(mine, meeting({ ...EVEN, rating: theirs }, ROWAN, T0, WIN)).match.rating;
     expect(win(1000)).toEqual({ was: 1000, now: 1016, theirs: 1000 });
     expect(win(1400)?.now).toBe(1000 + 29);
     expect(win(600)?.now).toBe(1000 + 3);
-    const weak = trio(5);
-    const loss = (theirs: number) => fought(weak, meeting({ ...STRONG, rating: theirs })).match.rating?.now;
+    const loss = (theirs: number) =>
+      fought(mine, meeting({ ...EVEN, rating: theirs }, ROWAN, T0, LOSS)).match.rating?.now;
     expect(loss(600)).toBe(1000 - 29);
     expect(loss(1400)).toBe(1000 - 3);
   });
@@ -168,19 +184,20 @@ describe("a match", () => {
     expect(fought(s, meeting(EVEN, ROWAN, tomorrow)).match.xp).toBeGreaterThan(0);
   });
 
-  test("a spar with a named player in any band moves no rating and pays no xp: it only adds to the list", () => {
+  test("a spar with a named player's party of any size moves no rating and pays no xp: it only adds to the list", () => {
     const mine = did(trio(40), { do: "buy", item: "sap", count: 1 }).state;
-    const { state, match } = fought(mine, meeting(WEAK, SEDGE), { do: "spar", with: SEDGE });
+    const { state, match } = fought(mine, meeting(SIX, SEDGE), { do: "spar", with: SEDGE });
     expect(match).toMatchObject({ kind: "spar", with: { id: SEDGE }, rating: null, xp: 0 });
+    expect([match.ours.length, match.theirs.length]).toEqual([3, 6]);
     expect(state).toEqual({ ...mine, battles: { ...mine.battles, matches: [match] } });
-    expect(did(mine, { do: "spar", with: SEDGE }, meeting(WEAK, SEDGE)).keep).toBeUndefined();
+    expect(did(mine, { do: "spar", with: SEDGE }, meeting(SIX, SEDGE)).keep).toBeUndefined();
     expect(GAME.standing(state).score).toBe(0);
   });
 
   test("the standing is the rating once a rated match is played, so the board shows it", () => {
     const mine = trio(40);
     expect(GAME.standing(mine)).toEqual({ score: 0, also: { won: 0, lost: 0, drawn: 0 } });
-    const after = fought(mine, meeting(WEAK)).state;
+    const after = fought(mine, meeting(WEAK, ROWAN, T0, WIN)).state;
     expect(GAME.standing(after)).toEqual({ score: after.battles.rating, also: { won: 1, lost: 0, drawn: 0 } });
   });
 
@@ -203,6 +220,22 @@ describe("a match", () => {
     fought(trio(40), meeting(theirs, ROWAN), { do: "spar", with: ROWAN });
     expect(GAME.encode(rowan)).toBe(text);
     expect(JSON.stringify(theirs)).toBe(kept);
+  });
+
+  test("is fought level: a party at level 5 and one at level 35 of the same species come out even", () => {
+    const low = trio(5);
+    const high = trio(35);
+    const results = Array.from({ length: 200 }, (_, seed) => {
+      const met = meeting(keptBy(high), ROWAN, T0, seed);
+      const { match } = fought(low, met);
+      expect(match.ours.map((c) => c.level)).toEqual([5, 5, 5]);
+      expect(match.theirs.map((c) => c.level)).toEqual([35, 35, 35]);
+      expect(fought(high, met).match.result).toBe(match.result);
+      return match.result === "win" ? 1 : match.result === "draw" ? 0.5 : 0;
+    });
+    const share = results.reduce<number>((sum, r) => sum + r, 0) / results.length;
+    expect(share).toBeGreaterThan(0.4);
+    expect(share).toBeLessThan(0.6);
   });
 
   test("the view keeps the latest 10, newest last", () => {

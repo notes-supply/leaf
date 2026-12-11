@@ -2,15 +2,14 @@
 // six drawn by meeting weight from every species, against foes as a place meets them (`wildOf`), at a level-40 party
 // against every place's foes at 30 and at 40, and at each place at its own level. Then one fight of a party of six
 // against one to three, and a whole 8-hour walk worked out at once (`advance`), as a player coming back to a state
-// stored when it set off. Then how matches come out between parties of every size in one band of strength, and what
-// one match costs as a command. Run with the game's species, or the tests' three while the table is empty:
+// stored when it set off. Then how matches come out, fought level, between random parties of each size, how much
+// the best and the worst random party stand out, and what one match costs as a command. Run with the game's species, or the tests' three while the table is empty:
 //   bun tools/cost.ts [party level] [place] [dice]
 import { below, type Ctx, draw32, mix, weighted } from "@sequoia-leaf/core";
 
 import { type Fighter, fightsOf } from "../src/fight.ts";
 import { critters } from "../src/game.ts";
 import { xpAt } from "../src/grow.ts";
-import { bandOf, strengthAt } from "../src/match.ts";
 import { NUMBERS } from "../src/numbers.ts";
 import { type Place, placeOf, PLACES } from "../src/places.ts";
 import type { State, Stood } from "../src/shapes.ts";
@@ -112,57 +111,40 @@ for (let run = -5; run < RUNS; run++) {
 }
 console.log(`a whole 8-hour walk worked out at once: ${said(ms)}; ${Math.min(...met)} to ${Math.max(...met)} fights`);
 
-/** A party of `size` drawn by meeting weight, its levels as even as can be and its strength as near `target` as they come. */
-function partyOf(r: { rng: number }, size: number, target: number): { fighters: Fighter[]; stood: Stood[] } {
-  const most = NUMBERS.levels.most;
-  let low = 1;
-  while (low < most && strengthAt(low + 1) * size <= target) low++;
-  let levels: number[] = [];
-  let gap = Infinity;
-  for (let up = 0; up <= size; up++) {
-    const some = Array.from({ length: size }, (_, i) => Math.min(most, low + (i < up ? 1 : 0)));
-    const off = Math.abs(some.reduce((sum, l) => sum + strengthAt(l), 0) - target);
-    if (off < gap) [gap, levels] = [off, some];
-  }
-  const fighters = levels.map((l) => ({ species: species[weighted(r, byMeeting)] ?? FERN, level: l }));
-  return { fighters, stood: stood(fighters) };
-}
-const stood = (party: readonly Fighter[]): Stood[] =>
-  party.map((f) => ({ species: f.species.id, form: f.species.name, level: f.level, moonlit: false }));
-/** Runs a cell of the size table is counted over: its two-sigma spread is about 3 points. */
-const BAND_RUNS = 1000;
-/** Side 0's share of matches between a party of `a` and one of `b`, both of strength in `band`, a draw half; null where none can be. */
-function bandWins(a: number, b: number, band: number): number | null {
+// Matches are fought level: every critter on both sides at the match level, whatever its own.
+const { level: even } = NUMBERS.match;
+type Dice = { rng: number };
+/** A party of `size` drawn from the species, each as likely as any other, every critter at the match level. */
+const drawn = (r: Dice, size: number): Fighter[] =>
+  Array.from({ length: size }, () => ({ species: species[below(r, species.length)] ?? FERN, level: even }));
+/** Side 0's share of `runs` matches of `ours` against parties of its size drawn afresh, a draw half. */
+function share(ours: (r: Dice) => Fighter[], size: number, runs: number, salt: number): number {
   let score = 0;
-  let runs = 0;
-  for (let run = 0; runs < BAND_RUNS && run < 20 * BAND_RUNS; run++) {
-    const r = { rng: mix(dice ^ 0xba4d, run) };
-    const at = () => (band + below(r, 1000) / 1000) * NUMBERS.match.band;
-    const ours = partyOf(r, a, at());
-    const theirs = partyOf(r, b, at());
-    if (bandOf(ours.stood) !== band || bandOf(theirs.stood) !== band) continue;
-    const { result } = kit.fights.fight(kit.fights.versus(ours.fighters, theirs.fighters, draw32(r), T0));
+  for (let run = 0; run < runs; run++) {
+    const r = { rng: mix(dice ^ salt, run) };
+    const { result } = kit.fights.fight(kit.fights.versus(ours(r), drawn(r, size), draw32(r), T0));
     score += result === "win" ? 1 : result === "draw" ? 0.5 : 0;
-    runs++;
   }
-  return runs === 0 ? null : score / runs;
+  return score / runs;
 }
 const SIZES = [3, 4, 5, 6];
-const { band } = NUMBERS.match;
+console.log(`matches, every critter at level ${even}, ${RATE_RUNS} fights of random parties, the first's share:`);
 console.log(
-  `every size against every size in one band (${band} of strength wide), ${BAND_RUNS} each, the first's share:`,
+  `  ${SIZES.map((n) => `${n}v${n} ${pct(share((r) => drawn(r, n), n, RATE_RUNS, 0xba4d + n))}`).join("  ")}`,
 );
-console.log(`  (a match meets its own size: the floor and the cap of a size fall inside bands)`);
-for (const n of [1, 3, 5, 7]) {
-  const cells = SIZES.flatMap((a, i) =>
-    SIZES.slice(i).flatMap((b) => {
-      const won = bandWins(a, b, n);
-      return won === null ? [] : [`${a}v${b} ${pct(won)}`];
-    }),
-  );
-  console.log(`  band ${n} (${n * band}-${(n + 1) * band - 1}) `.padEnd(22) + cells.join("  "));
-}
+/** How much the species decide: of 200 random parties, the best and the worst against random ones, measured again. */
+const ends = SIZES.map((n) => {
+  const tried = Array.from({ length: 200 }, (_, i) => {
+    const party = drawn({ rng: mix(dice ^ 0x5eed, n * 1000 + i) }, n);
+    return { party, won: share(() => party, n, 50, 0x7e57 + i) };
+  }).toSorted((a, b) => a.won - b.won);
+  const again = (party: Fighter[] | undefined) => (party ? pct(share(() => party, n, 1000, 0xa9a1)) : "?");
+  return `${n}: ${again(tried.at(-1)?.party)} / ${again(tried[0]?.party)}`;
+});
+console.log(`  best / worst of 200 random parties against random ones, measured again over 1000: ${ends.join("  ")}`);
 
+const stood = (party: readonly Fighter[]): Stood[] =>
+  party.map((f) => ({ species: f.species.id, form: f.species.name, level: f.level, moonlit: false }));
 const matchMs: number[] = [];
 for (let run = -5; run < RUNS; run++) {
   const hollow = six(run).map((f, i) => ({
@@ -179,4 +161,4 @@ for (let run = -5; run < RUNS; run++) {
   if (run >= 0) matchMs.push(performance.now() - began);
   if ("refused" in answer) throw new Error(answer.refused);
 }
-console.log(`one match as a command, 6 at level ${level} against 6 at level ${level}: ${said(matchMs)}`);
+console.log(`one match as a command, 6 against 6, fought at level ${even}: ${said(matchMs)}`);

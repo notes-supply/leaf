@@ -27,11 +27,8 @@ export interface Fighter {
  * grows a body and its abilities alike; the engine's own level grows a body alone, which tilted fights toward
  * the party as levels rose within a star, more the more a side leans on its abilities.
  */
-/** A critter's fight scale at a level: its level-1 self, grown by `NUMBERS.fight.growth` of it a level. */
-export const scaleOf = (level: number): number => 1 + (level - 1) * NUMBERS.fight.growth;
-
 export function strengthOf(level: number): { readonly stars: Stars; readonly rest: number } {
-  const scale = scaleOf(level);
+  const scale = 1 + (level - 1) * NUMBERS.fight.growth;
   const stars: Stars = scale >= STAR[2] ? 3 : scale >= STAR[1] ? 2 : 1;
   return { stars, rest: scale / starScale(stars) };
 }

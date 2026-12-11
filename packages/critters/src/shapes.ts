@@ -142,6 +142,8 @@ export interface Match {
   readonly ours: readonly Stood[];
   readonly theirs: readonly Stood[];
   readonly result: FightResult;
+  /** The level every critter on both sides fought at, whatever its own (`ours` and `theirs` say their own). */
+  readonly level: number;
   /** This player's rating before and after, and the other's as their party was kept; null for a spar. */
   readonly rating: { readonly was: number; readonly now: number; readonly theirs: number } | null;
   /** Xp each critter of the party got. */
