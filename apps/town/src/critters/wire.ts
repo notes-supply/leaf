@@ -1,19 +1,20 @@
-import type { CrittersView, CritterView, Note, SightingView, WalkView } from "@sequoia-leaf/critters";
+import type { BattlesView, CrittersView, CritterView, Note, SightingView, WalkView } from "@sequoia-leaf/critters";
 import {
   type Bag,
   FOR_SALE,
   type ForSale,
   ITEMS,
   type Jar,
+  type Match,
   type Meeting,
+  type Stood,
   type Stretch,
 } from "@sequoia-leaf/critters/shapes.ts";
 import { isRecord } from "@sequoia-leaf/kit/net.ts";
 
-/** What this page shows of Leaf's view: all of it but the matches between players, which have no screen here yet. */
-export type PageView = Omit<CrittersView, "battles">;
-/** What its own commands are answered with: a match's note is never among them. */
-export type PageNote = Exclude<Note, { readonly t: "matched" }>;
+/** Leaf's view of a player's critters, and what a command is answered with, as this page holds them. */
+export type PageView = CrittersView;
+export type PageNote = Note;
 
 const whole = (v: unknown, least = 0): v is number => typeof v === "number" && Number.isInteger(v) && v >= least;
 const text = (v: unknown): v is string => typeof v === "string" && v.length > 0;
@@ -136,6 +137,61 @@ function bag(v: unknown): Bag | null {
     : null;
 }
 
+const stood = (v: unknown): Stood | null =>
+  isRecord(v) && text(v.species) && text(v.form) && whole(v.level, 1) && typeof v.moonlit === "boolean"
+    ? { species: v.species, form: v.form, level: v.level, moonlit: v.moonlit }
+    : null;
+
+const KINDS = ["match", "spar"] as const;
+const RESULTS = ["win", "loss", "draw"] as const;
+const rated = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v);
+function ratingOf(v: unknown): Match["rating"] | undefined {
+  if (v === null) return null;
+  return isRecord(v) && rated(v.was) && rated(v.now) && rated(v.theirs)
+    ? { was: v.was, now: v.now, theirs: v.theirs }
+    : undefined;
+}
+
+function match(v: unknown): Match | null {
+  if (!isRecord(v) || !whole(v.at) || !oneOf(KINDS, v.kind) || !oneOf(RESULTS, v.result)) return null;
+  const { with: met } = v;
+  const ours = listOf(v.ours, stood);
+  const theirs = listOf(v.theirs, stood);
+  const rating = ratingOf(v.rating);
+  if (!isRecord(met) || !text(met.id) || typeof met.name !== "string" || !ours || !theirs) return null;
+  if (rating === undefined || !whole(v.level, 1) || !whole(v.xp) || !whole(v.seed)) return null;
+  return {
+    at: v.at,
+    kind: v.kind,
+    with: { id: met.id, name: met.name },
+    ours,
+    theirs,
+    result: v.result,
+    level: v.level,
+    rating,
+    xp: v.xp,
+    seed: v.seed,
+  };
+}
+
+function battles(v: unknown): BattlesView | null {
+  if (!isRecord(v) || !rated(v.rating) || !whole(v.won) || !whole(v.lost) || !whole(v.drawn)) return null;
+  const { paid, size } = v;
+  const matches = listOf(v.matches, match);
+  if ((size !== null && !whole(size, 1)) || !whole(v.level, 1) || !matches) return null;
+  if (!isRecord(paid) || !whole(paid.left) || !whole(paid.most)) return null;
+  return {
+    rating: v.rating,
+    won: v.won,
+    lost: v.lost,
+    drawn: v.drawn,
+    size,
+    level: v.level,
+    paid: { left: paid.left, most: paid.most },
+    matches,
+  };
+}
+
 /** Leaf's view of a player's critters, read into the rules' own types; null for anything these rules could not have made. */
 export function readView(v: unknown): PageView | null {
   if (!isRecord(v)) return null;
@@ -148,8 +204,9 @@ export function readView(v: unknown): PageView | null {
   const seen = names(v.seen);
   const caught = names(v.caught);
   const forms = formsOf(v.forms);
+  const fought = battles(v.battles);
   const { clay } = v;
-  if (!starters || !hollow || !party || !sightings || !held || !seen || !caught || !forms) return null;
+  if (!starters || !hollow || !party || !sightings || !held || !seen || !caught || !forms || !fought) return null;
   if ((v.walk !== null && out === null) || !isRecord(clay) || !whole(clay.most)) return null;
   if (clay.next !== null && !whole(clay.next)) return null;
   return {
@@ -163,6 +220,7 @@ export function readView(v: unknown): PageView | null {
     seen,
     caught,
     forms,
+    battles: fought,
   };
 }
 
@@ -216,16 +274,14 @@ function note(v: unknown): PageNote | null {
       return forSale(v.item) && whole(v.count, 1) && whole(v.coins)
         ? { t: "bought", item: v.item, count: v.count, coins: v.coins }
         : null;
+    case "matched": {
+      const m = match(v.match);
+      return m && { t: "matched", match: m };
+    }
     default:
       return null;
   }
 }
 
-/** The notes a command gave; a match's, which this page never asks for, is passed over. */
-export const readNotes = (v: unknown): PageNote[] | null =>
-  Array.isArray(v)
-    ? listOf(
-        v.filter((n) => !isRecord(n) || n.t !== "matched"),
-        note,
-      )
-    : null;
+/** The notes a command gave. */
+export const readNotes = (v: unknown): PageNote[] | null => listOf(v, note);

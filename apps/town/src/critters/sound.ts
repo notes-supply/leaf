@@ -113,6 +113,36 @@ export const crsfx = {
       );
     });
   },
+  /** A blow landing in a match: a tap, and a thump for a hard one. */
+  blow(hard: boolean): void {
+    critters(() => {
+      noise(0.04, hard ? 700 : 1500, { vol: hard ? 0.11 : 0.05, q: 2 });
+      if (hard) tone(140, 0.09, { vol: 0.12, type: "sine", slide: 0.6 });
+    });
+  },
+  /** A critter making its own move. */
+  move(): void {
+    critters(() => {
+      tone(note(7), 0.09, { vol: 0.07, type: "triangle", slide: 1.5 });
+      tone(note(14), 0.12, { vol: 0.06, type: "triangle", at: 0.07 });
+    });
+  },
+  /** One going down. */
+  down(): void {
+    critters(() => {
+      tone(420, 0.22, { vol: 0.09, type: "square", slide: 0.4 });
+      noise(0.08, 500, { vol: 0.06, at: 0.1 });
+    });
+  },
+  /** A match over: up for a win, down for a loss, level for a draw. */
+  matched(result: "win" | "loss" | "draw"): void {
+    critters(() => {
+      const tune = result === "win" ? [0, 4, 7, 12] : result === "loss" ? [7, 3, 0] : [0, 0];
+      tune.forEach((semi, i) =>
+        tone(note(semi + 7), i === tune.length - 1 ? 0.5 : 0.14, { vol: 0.11, type: "triangle", at: i * 0.11 }),
+      );
+    });
+  },
   setOff(): void {
     critters(() => {
       for (let i = 0; i < 3; i++) noise(0.05, 800 + i * 120, { vol: 0.05, q: 2, at: i * 0.12 });

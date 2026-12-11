@@ -2,7 +2,7 @@ import type { CrittersView, CritterView, SightingView, WalkView } from "@sequoia
 import { formOf, levelOf, XP_MOST, xpAt } from "@sequoia-leaf/critters/grow.ts";
 import { NUMBERS } from "@sequoia-leaf/critters/numbers.ts";
 import { type Place, placeOf } from "@sequoia-leaf/critters/places.ts";
-import type { HomeWhy, Item, Jar, Stretch, Wild } from "@sequoia-leaf/critters/shapes.ts";
+import type { HomeWhy, Item, Jar, Match, Stretch, Wild } from "@sequoia-leaf/critters/shapes.ts";
 import { SPECIES, type Told } from "@sequoia-leaf/critters/species.ts";
 import { REFUSALS } from "@sequoia-leaf/critters/words.ts";
 import { duration, whole } from "@sequoia-leaf/kit/say.ts";
@@ -201,4 +201,47 @@ export function levelLine(c: Pick<CritterView, "level" | "toNext">): string {
 /** The next form a species takes past a level, and the level it comes at; null for one fully grown. */
 export function nextForm(species: string, level: number): { readonly name: string; readonly from: number } | null {
   return kindOf(species)?.forms.find((f) => f.from > level) ?? null;
+}
+
+// ---------- matches ----------
+
+export const RESULT_WORDS: Readonly<Record<Match["result"], string>> = { win: "Won", loss: "Lost", draw: "Draw" };
+
+/** How a match came out, said to the one whose party fought it. */
+export function matchLine(m: Pick<Match, "result" | "with">): string {
+  const { name } = m.with;
+  if (m.result === "draw") return `A draw against ${name}.`;
+  return m.result === "win" ? `You won against ${name}.` : `You lost against ${name}.`;
+}
+
+/** How far a rated match moved the rating: "+16", "-14", "0". */
+export function ratingMoved(r: NonNullable<Match["rating"]>): string {
+  const by = r.now - r.was;
+  return by > 0 ? `+${by}` : String(by);
+}
+
+/** What a match paid each critter of the party, or why it paid nothing. */
+export function paidLine(m: Pick<Match, "kind" | "xp">): string {
+  if (m.kind === "spar") return "A spar. No rating, no xp.";
+  return m.xp > 0 ? `+${whole(m.xp)} xp each` : `No xp. ${NUMBERS.match.paidADay} matches a day pay xp.`;
+}
+
+/** The one rule of a match that a result may hide: nobody fights at its own level. */
+export const foughtLine = (level: number, over: boolean): string =>
+  `Every critter ${over ? "fought" : "fights"} at level ${level}.`;
+
+/** Somebody a spar can be asked of: where the page knows them from, and their rating if they are on the board. */
+export interface Someone {
+  readonly id: string;
+  readonly name: string;
+  readonly where: "town" | "about" | "board" | "lately";
+  readonly rating: number | null;
+}
+const NEAREST: readonly Someone["where"][] = ["town", "about", "board", "lately"];
+/** Those whose name has what was typed (everybody, for nothing typed): those in town first, then by name. */
+export function sparrable(all: readonly Someone[], typed: string): Someone[] {
+  const has = typed.trim().toLowerCase();
+  return all
+    .filter((p) => has === "" || p.name.toLowerCase().includes(has))
+    .toSorted((a, b) => NEAREST.indexOf(a.where) - NEAREST.indexOf(b.where) || a.name.localeCompare(b.name));
 }

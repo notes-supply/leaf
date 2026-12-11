@@ -1,12 +1,12 @@
 /**
  * Critters, as a screen of the town: a view over the whole window, the town resting under it. A stage in
  * the middle shows where the party is (`stage.ts`); the party stands at one side and the sightings at the
- * other; a dock opens the walk, the hollow, the dex and the bag. On a narrow window the stage is on top and
+ * other; a dock opens the walk, the hollow, the dex, the bag and the battles. On a narrow window the stage is on top and
  * the rest are tabs under it. Leaf decides everything: this sends the game's commands and shows what comes back.
  */
 import type { Command, CritterView, SightingView } from "@sequoia-leaf/critters";
-import { placeOf } from "@sequoia-leaf/critters/places.ts";
-import type { Jar } from "@sequoia-leaf/critters/shapes.ts";
+import { placeOf, PLACES } from "@sequoia-leaf/critters/places.ts";
+import type { Habitat, Jar, Match } from "@sequoia-leaf/critters/shapes.ts";
 import { SPECIES } from "@sequoia-leaf/critters/species.ts";
 import { critterFrames } from "@sequoia-leaf/figures/critterpics.ts";
 import { dialog } from "@sequoia-leaf/kit/dialog.ts";
@@ -22,6 +22,7 @@ import { hooks } from "../game.ts";
 import { button } from "../hud.ts";
 import { leafNow } from "../players.ts";
 import type { Sprites } from "../sprites.ts";
+import { type BattlesAt, battlesPanel, fightSheet, type Watching } from "./battles.ts";
 import { broughtSheet } from "./brought.ts";
 import { type Catch, catchSheet, jarHeld } from "./catching.ts";
 import { type HollowUi, makeHollow } from "./hollow.ts";
@@ -37,6 +38,7 @@ import {
   walkPanel,
 } from "./panels.ts";
 import { type CrittersPlay, crittersPlay } from "./play.ts";
+import { crsfx } from "./sound.ts";
 import { type Actor, inTurn, makeStage, type Shown } from "./stage.ts";
 import { dockPic, type DockPicture } from "./things.ts";
 import { type End, handAt, showInHand, toss } from "./throw.ts";
@@ -107,7 +109,7 @@ async function artAhead(v: PageView): Promise<void> {
   life.close();
 }
 
-type Tab = "party" | "sightings" | "walk" | "hollow" | "dex" | "bag";
+type Tab = "party" | "sightings" | "walk" | "hollow" | "dex" | "bag" | "battles";
 const TABS: readonly { id: Tab; name: string; pic: DockPicture; narrow: boolean }[] = [
   { id: "party", name: "Party", pic: "party", narrow: true },
   { id: "sightings", name: "Sightings", pic: "sightings", narrow: true },
@@ -115,11 +117,16 @@ const TABS: readonly { id: Tab; name: string; pic: DockPicture; narrow: boolean 
   { id: "hollow", name: "Hollow", pic: "hollow", narrow: false },
   { id: "dex", name: "Dex", pic: "dex", narrow: false },
   { id: "bag", name: "Bag", pic: "bag", narrow: false },
+  { id: "battles", name: "Battles", pic: "battles", narrow: false },
 ];
 const narrow = (): boolean => window.innerWidth < 900;
 // In milliseconds.
 const ASK_AGAIN = 10_000;
 const starterKey = (species: string): string => `k${species}`;
+
+/** Where a match is played: one of the walks' places, the same each time the match is watched. */
+const groundOf = (m: Match): Habitat => PLACES[m.seed % PLACES.length]?.habitat ?? "woods";
+const matchKey = (m: Match): string => `${m.at} ${m.seed}`;
 
 const sightingShown = (s: SightingView): Shown => ({
   key: `s${s.n}`,
@@ -143,6 +150,9 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     /** Commands on their way to Leaf: the scene waits for their answers, so what an answer starts is played where it began. */
     sending: 0,
     dex: { id: null as string | null },
+    /** A match on the stage: being played, or over and told. */
+    fight: null as Watching | null,
+    battles: { picking: false, find: "", board: null } as BattlesAt,
     asked: 0,
     /** When Leaf was last asked for what its clock had made due. */
     refreshed: 0,
@@ -222,6 +232,9 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
           name: kindName(id),
         })),
       });
+    } else if (at.fight) {
+      const m = at.fight.match;
+      void stage.show({ at: "fight", habitat: groundOf(m), key: matchKey(m), seed: m.seed, stand: at.fight.stand });
     } else if (at.catch) {
       const c = at.catch;
       const habitat = placeOf(c.sighting.place)?.habitat ?? "woods";
@@ -287,6 +300,7 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
   function heard(note: PageNote): void {
     if (note.t === "set_off") void leaving();
     else if (note.t === "home") void homecoming(note);
+    else if (note.t === "matched") void showMatch(note.match);
     else if (note.t === "bought") {
       sfx.buy();
       say(`Bought ${note.count} ${ITEM_WORDS[note.item].name.toLowerCase()} for ${coinsText(note.coins)}.`);
@@ -342,6 +356,53 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
       for (const g of brought.grown) at.changed.add(g.n);
     });
 
+  /**
+   * A match takes the stage, just fought or one of the last watched again: both parties come on and the fight is
+   * played from what the match keeps. Its result is told at the end, whatever was skipped and whatever went wrong.
+   */
+  const showMatch = (match: Match): Promise<void> =>
+    during(async () => {
+      const asked = { skip: false };
+      const w: Watching = {
+        match,
+        over: false,
+        skip: () => {
+          asked.skip = true;
+        },
+        stand: () => {},
+      };
+      Object.assign(at, { fight: w, tab: null, catch: null, brought: null });
+      at.battles.picking = false;
+      try {
+        // The sheet under a match is laid out first: the stage measures what it leaves free as it shows the match.
+        render();
+        const { watchMatch } = await import("./fightplay.ts");
+        if (life.closed || at.fight !== w) return;
+        const played = watchMatch(rig, match);
+        Object.assign(w, { stand: played.stand, skip: played.skip });
+        if (asked.skip) played.skip();
+        await stage.show({
+          at: "fight",
+          habitat: groundOf(match),
+          key: matchKey(match),
+          seed: match.seed,
+          stand: w.stand,
+        });
+        await played.run();
+        if (!life.closed && at.fight === w) crsfx.matched(match.result);
+      } finally {
+        w.over = true;
+        w.skip = null;
+      }
+    });
+
+  function endFight(): void {
+    at.fight = null;
+    at.tab = "battles";
+    sfx.close();
+    render();
+  }
+
   function pick(species: string): void {
     if (at.playing || view().hollow.length > 0) return;
     at.picked = species;
@@ -373,6 +434,7 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     if (!s || at.playing || at.catch?.busy) return;
     at.catch = { sighting: s, jar: jarOpened(n, at.catch), honey: false, busy: false, came: null };
     at.brought = null;
+    at.fight = null;
     sfx.open();
     render();
   }
@@ -446,14 +508,16 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
   const hollow: HollowUi = makeHollow(host, root, {
     show() {
       at.tab = "hollow";
+      if (at.fight?.over) at.fight = null;
       render();
     },
     walking: () => view().walk !== null && view().walk?.home === null,
   });
 
-  type Sheet = "start" | "catch" | "brought" | Tab | null;
+  type Sheet = "start" | "fight" | "catch" | "brought" | Tab | null;
   function sheetNow(): Sheet {
     if (view().hollow.length === 0 || at.picked !== null) return "start";
+    if (at.fight) return "fight";
     if (at.catch) return "catch";
     if (at.brought) return "brought";
     const tab = at.tab !== null && (narrow() || !TABS.find((t) => t.id === at.tab)?.narrow) ? at.tab : null;
@@ -489,6 +553,19 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     switch (kind) {
       case "start":
         return { title: null, body: starters() };
+      case "fight":
+        return {
+          title: null,
+          body: at.fight
+            ? fightSheet(at.fight, {
+                skip: () => at.fight?.skip?.(),
+                done: endFight,
+                again() {
+                  if (at.fight && !at.playing) void showMatch(at.fight.match);
+                },
+              })
+            : [],
+        };
       case "catch":
         return at.catch
           ? {
@@ -537,6 +614,15 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
         return { title: "Dex", body: dexPanel(host, at.dex) };
       case "bag":
         return { title: "Bag", body: bagPanel(host) };
+      case "battles":
+        return {
+          title: "Battles",
+          body: battlesPanel(host, at.battles, {
+            watch(m) {
+              if (!at.playing) void showMatch(m);
+            },
+          }),
+        };
     }
   }
 
@@ -545,7 +631,7 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     const kind = sheetNow();
     sheet.hidden = kind === null;
     root.dataset.sheet = kind ?? "";
-    root.classList.toggle("moment", kind === "start" || kind === "catch" || kind === "brought");
+    root.classList.toggle("moment", kind === "start" || kind === "fight" || kind === "catch" || kind === "brought");
     if (kind === null) {
       drawn.sheet = "";
       sheet.replaceChildren();
@@ -596,7 +682,7 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
   /** Over the stage while a walk is out: where, and how long is left; once it is back, the way to welcome it. */
   function renderRibbon(): void {
     const walk = view().walk;
-    const shows = walk !== null && !at.catch && !at.brought && !at.playing;
+    const shows = walk !== null && !at.catch && !at.brought && !at.playing && !at.fight;
     ribbon.hidden = !shows;
     if (!walk || !shows) return;
     const place = placeOf(walk.place);
@@ -628,6 +714,8 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     if (id === "dex") return `${v.caught.length}/${SPECIES.length}`;
     if (id === "party") return String(v.party.length);
     if (id === "sightings") return String(v.sightings.length);
+    // The rating, once a match has moved it.
+    if (id === "battles" && v.battles.won + v.battles.lost + v.battles.drawn > 0) return String(v.battles.rating);
     return "";
   }
   function renderDock(): void {
@@ -657,6 +745,7 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     if (at.catch?.busy || at.playing) return;
     at.catch = null;
     at.brought = null;
+    at.fight = null;
     at.tab = tab;
     if (tab === null) sfx.close();
     else sfx.tap();
@@ -697,7 +786,9 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
 
   function back1(): void {
     if (hollow.back()) return;
-    if (at.catch) endCatch();
+    if (at.fight?.over) endFight();
+    else if (at.fight) at.fight.skip?.();
+    else if (at.catch) endCatch();
     else if (at.brought && !at.playing) {
       at.brought = null;
       render();

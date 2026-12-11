@@ -94,6 +94,16 @@ const DOCK = {
   dex: [".BBBBBBBB.", ".BccccccB.", ".BccgcccB.", ".BcgGLccB.", ".BccgcccB.", ".BccccccB.", ".BBBBBBBB.", ".mmmmmmmm."],
   bag: ["...bbbb...", "..b....b..", ".EEEEEEEE.", "EffffffffE", "EffEyyEffE", "EfffyyfffE", "EffffffffE", ".EEEEEEEE."],
   party: ["..NN..NN..", "..NN..NN..", "NN......NN", "NN.NNNN.NN", "..NNNNNN..", "..NNNNNN..", "...NNNN..."],
+  battles: [
+    "N........N",
+    ".N..yy..N.",
+    "..N.yy.N..",
+    "...NyyN...",
+    "...NyyN...",
+    "..N....N..",
+    ".BB....BB.",
+    "BB......BB",
+  ],
   sightings: ["...gGGg...", ".gGGGGGGg.", "gGGGGGGGGg", "gGwkGGwkGg", "gGGGGGGGGg", ".dgggggggd"],
 } as const;
 export type DockPicture = keyof typeof DOCK;

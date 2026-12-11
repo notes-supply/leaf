@@ -35,8 +35,10 @@ restart `bun run dev` after editing one.
   `screen.ts` the view and what it sends Leaf · `stage.ts` the canvas, its scenes and actors · `throw.ts`, `moments.ts`
   what is played on it (a throw and its ends; being chosen, setting off, coming home, a change of form) ·
   `scenery.ts`, `hollowart.ts`, `things.ts` the habitats, the hollow, the jars · `panels.ts`, `catching.ts`,
-  `brought.ts`, `hollow.ts`, `card.ts` what stands round the stage · `told.ts` its words and what it works out of
-  Leaf's view · `wire.ts`, `play.ts` reading Leaf · `sound.ts` · `critters.css`
+  `brought.ts`, `hollow.ts`, `card.ts` what stands round the stage · `battles.ts` the rating, finding a match, a
+  spar and the last matches · `replay.ts`, `fightplay.ts` a match's fight worked out again and played on the stage
+  (fetched when one is first watched) · `told.ts` its words and what it works out of Leaf's view · `wire.ts`,
+  `play.ts` reading Leaf · `sound.ts` · `critters.css`
 - `treasury.ts`, `signpost.ts`, `camps.ts`, `mailbox.ts` the Treasury, ways between camps, the mailbox
 - `doors.ts`, `games.ts` games in a frame
 
@@ -58,5 +60,6 @@ restart `bun run dev` after editing one.
 - `sprites.ts`, `ground.ts` the town's art · `fx.ts` sparks and words · `cards.ts` kit cards for things
 
 `review/` holds scripts that open the town in headless browsers (`perf.ts`, with `--suite collection`; `reconnect.ts`; tours, with `collection*.json`
-and `critters*.json`, whose states `apps/api/test/stage-critters.ts` stages), and the art sheets (`sheet-page.ts`: `?sheet`, `?sheet=map` the labelled
+and `critters*.json`, whose states `apps/api/test/stage-critters.ts` stages; `critters-battles*.json` has other members keep a party
+by a real command before it presses Find a match), and the art sheets (`sheet-page.ts`: `?sheet`, `?sheet=map` the labelled
 layout, and more; `critters-sheet.ts` draws Critters' habitats and hollow off the page).

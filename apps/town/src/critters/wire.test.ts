@@ -1,39 +1,20 @@
 import { describe, expect, it } from "bun:test";
 
-import { CRITTERS, newState, type State } from "@sequoia-leaf/critters";
+import { CRITTERS, newState } from "@sequoia-leaf/critters";
 
+import { ctx, done, HOUR, matched } from "./fixtures.ts";
 import { readNotes, readView } from "./wire.ts";
 
-const ctx = (now: number, seed = 7) => ({
-  now,
-  player: { id: "7e570000-0000-4000-8000-000000000001", guest: false },
-  seed,
-  room: 0,
-  awards: [],
-  postcards: {},
-});
-/** What the page shows of a view: all but the matches between players. */
-const shown = (view: ReturnType<typeof CRITTERS.view>) =>
-  Object.fromEntries(Object.entries(view).filter(([field]) => field !== "battles"));
 /** Two values the same, whatever their types. */
 function same(read: unknown, made: unknown): void {
   expect(read).toEqual(made);
 }
 /** What Leaf sends: the rules' own view and notes, through JSON. */
 const sent = (v: unknown): unknown => JSON.parse(JSON.stringify(v));
-const done = (state: State, command: unknown, now: number) => {
-  const read = CRITTERS.command(command);
-  if (read === null) throw new Error("not a command");
-  const answer = CRITTERS.apply(state, read, ctx(now));
-  if ("refused" in answer) throw new Error(answer.refused);
-  return answer;
-};
-
 describe("reading what Leaf sends of Critters", () => {
   it("reads the rules' own view at every step of a game, and the notes each command gave", () => {
-    const HOUR = 3_600_000;
     let state = newState(ctx(0));
-    same(readView(sent(CRITTERS.view(state, ctx(0)))), shown(CRITTERS.view(state, ctx(0))));
+    same(readView(sent(CRITTERS.view(state, ctx(0)))), CRITTERS.view(state, ctx(0)));
     const steps: [unknown, number][] = [
       [{ do: "start", species: "tump" }, 1],
       [{ do: "name", n: 1, name: "Moss" }, 2],
@@ -47,13 +28,13 @@ describe("reading what Leaf sends of Critters", () => {
       const read: unknown = readNotes(sent(answer.notes));
       expect(read).toEqual(sent(answer.notes));
       const view = CRITTERS.view(state, ctx(now));
-      same(readView(sent(view)), shown(view));
+      same(readView(sent(view)), view);
     }
     // A walk out, with its stretches, reads too; and a throw's note, caught or slipped.
     state = done(state, { do: "walk", place: "guild-lanes", minutes: 60, sap: 0 }, HOUR + 20).state;
     const out = CRITTERS.view(state, ctx(HOUR + 20 + 45 * 60_000));
     expect(out.walk?.stretches.length).toBeGreaterThan(0);
-    same(readView(sent(out)), shown(out));
+    same(readView(sent(out)), out);
     const waiting = out.sightings[0];
     if (waiting) {
       const thrown = done(
@@ -73,13 +54,22 @@ describe("reading what Leaf sends of Critters", () => {
     expect(readView(null)).toBeNull();
     expect(readNotes([{ t: "caught", sighting: 3 }])).toBeNull();
     expect(readNotes([{ t: "something else" }])).toBeNull();
-    // A match's note is another screen's: passed over, never a fault.
-    expect(
-      readNotes([
-        { t: "matched", match: {} },
-        { t: "left", sighting: 3 },
-      ]),
-    ).toEqual([{ t: "left", sighting: 3 }]);
+    expect(readNotes([{ t: "matched", match: {} }])).toBeNull();
+    expect(readView(sent({ ...view, battles: { ...view.battles, matches: [{ kind: "match" }] } }))).toBeNull();
     expect(readNotes("no")).toBeNull();
+  });
+
+  it("reads a match as the rules made it: in its note, and among the last matches of the view", () => {
+    const { state, notes } = matched("match");
+    const read: unknown = readNotes(sent(notes));
+    expect(read).toEqual(sent(notes));
+    const view = CRITTERS.view(state, ctx(HOUR));
+    expect(view.battles.matches).toHaveLength(1);
+    expect(view.battles.matches[0]?.rating).not.toBeNull();
+    same(readView(sent(view)), view);
+    // A spar keeps no rating, and reads the same.
+    const spar = matched("spar");
+    expect(CRITTERS.view(spar.state, ctx(HOUR)).battles.matches[0]?.rating).toBeNull();
+    same(readView(sent(CRITTERS.view(spar.state, ctx(HOUR)))), CRITTERS.view(spar.state, ctx(HOUR)));
   });
 });
