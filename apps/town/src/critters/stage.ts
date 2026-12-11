@@ -1,7 +1,7 @@
 /**
  * The stage of Critters: one canvas drawn in whole pixels, `zoom` of the screen's to one of the art's. It shows
- * a place (the hollow, or a habitat going by, or one stood still for a catch) and whoever is in it: critters as
- * actors that breathe, stray, hop and walk. What happens on it over time is in `moments.ts` and `throw.ts`,
+ * a place (the hollow, or a habitat going by, or one stood still for a catch or a match) and whoever is in it:
+ * critters as actors that breathe, stray, hop and walk. What happens on it over time is in `moments.ts` and `throw.ts`,
  * which move it through `Rig`. Nothing is drawn while nothing changes, and it rests with the kit's pace.
  */
 import type { Habitat } from "@sequoia-leaf/critters/shapes.ts";
@@ -29,7 +29,7 @@ export interface Shown {
   readonly name: string;
 }
 
-export type Role = "critter" | "starter" | "sighting" | "wild";
+export type Role = "critter" | "starter" | "sighting" | "wild" | "rival";
 
 export interface Actor {
   readonly key: string;
@@ -56,13 +56,23 @@ export interface Actor {
   stirs: number;
   /** Its name is shown until then. */
   named: number;
+  /** A word over it in place of its name (the move it is making), until a moment of the stage's clock. */
+  says: { readonly text: string; readonly until: number } | null;
 }
 
 export type Ask =
   | { readonly at: "start"; readonly starters: readonly Shown[] }
   | { readonly at: "home"; readonly party: readonly Shown[] }
   | { readonly at: "walk"; readonly habitat: Habitat; readonly party: readonly Shown[] }
-  | { readonly at: "catch"; readonly habitat: Habitat; readonly sighting: Shown; readonly seed: number };
+  | { readonly at: "catch"; readonly habitat: Habitat; readonly sighting: Shown; readonly seed: number }
+  /** A match: a habitat stood still, and whoever `stand` puts on it, asked again each time the stage is laid out. */
+  | {
+      readonly at: "fight";
+      readonly habitat: Habitat;
+      readonly key: string;
+      readonly seed: number;
+      readonly stand: () => void;
+    };
 
 /** Where things lie in the view now, in the art's pixels. */
 export interface Lay {
@@ -102,8 +112,8 @@ export interface Rig {
   after(seconds: number): Promise<void>;
   /** Does something once so many seconds of the stage's clock have gone by. */
   later(seconds: number, fn: () => void): void;
-  /** Calls `fn` each frame with how far through `seconds` it is, 0 to 1; done at 1. */
-  tween(seconds: number, fn: (k: number) => void): Promise<void>;
+  /** Calls `fn` each frame with how far through `seconds` it is, 0 to 1; done at 1, or as soon as `fn` answers false. */
+  tween(seconds: number, fn: (k: number) => unknown): Promise<void>;
   /** A press, a drag and a letting go on the stage, in the art's pixels: a moment that takes one answers true. */
   grabs(fn: ((kind: "down" | "move" | "up", at: Pt) => boolean) | null): void;
   spark(s: Omit<Spark, "t0">): void;
@@ -142,6 +152,7 @@ const FRAME: Readonly<Record<Ask["at"], readonly [number, number]>> = {
   start: [126, 72],
   walk: [150, 104],
   catch: [112, 74],
+  fight: [150, 84],
 };
 
 export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprites, host: StageHost): Stage {
@@ -169,7 +180,7 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
   let sparks: Spark[] = [];
   let extra: ((g: Ctx, t: number) => void) | null = null;
   const timers: { at: number; fn: () => void }[] = [];
-  let tweens: { t0: number; dur: number; fn: (k: number) => void; done: () => void }[] = [];
+  let tweens: { t0: number; dur: number; fn: (k: number) => unknown; done: () => void }[] = [];
   let grab: ((kind: "down" | "move" | "up", at: Pt) => boolean) | null = null;
   const strips = new Map<string, Promise<Strips>>();
   // The hollow and the skies, kept by the size they were painted for: a scene shown again, or the state read again
@@ -233,6 +244,7 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
       home: null,
       stirs: at.t + 1 + hash(x, y, 3) * 3,
       named: 0,
+      says: null,
     };
   }
 
@@ -285,6 +297,9 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
       a.left = true;
       a.named = Infinity;
       troupe.replace([a]);
+    } else if (ask.at === "fight") {
+      troupe.replace([]);
+      ask.stand();
     }
   }
 
@@ -327,7 +342,7 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
     const sky = await skyFor(night, lay.vw, lay.horizon, sunX);
     if (mine !== readying.n) return;
     land = { strips: made, sky, night, shift: lay.horizon - made.horizon };
-    if (ask.at === "catch") at.scroll = Math.floor(hash(ask.seed, 5, 11) * TILE);
+    if (ask.at !== "walk") at.scroll = Math.floor(hash(ask.seed, 5, 11) * TILE);
   }
 
   // ---------- the clock ----------
@@ -370,7 +385,7 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
         timer.fn();
       }
     }
-    for (const tw of tweens) tw.fn(clamp((at.t - tw.t0) / tw.dur, 0, 1));
+    for (const tw of tweens) if (tw.fn(clamp((at.t - tw.t0) / tw.dur, 0, 1)) === false) tw.dur = 0;
     const over = tweens.filter((tw) => at.t - tw.t0 >= tw.dur);
     tweens = tweens.filter((tw) => at.t - tw.t0 < tw.dur);
     for (const tw of over) tw.done();
@@ -497,10 +512,17 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
   function drawNames(): void {
     g.setTransform(1, 0, 0, 1, 0, 0);
     for (const a of troupe.all) {
-      if (a.hidden || (a.named < at.t && hover.key !== a.key)) continue;
+      const said = a.says && a.says.until > at.t ? a.says.text : null;
+      if (a.hidden || (said === null && a.named < at.t && hover.key !== a.key)) continue;
       const f = critterFrames(a.species, a.form);
       const y = dev(a.y - a.lift - f.tall - hoverOf(f, at.t, a.phase) - 3) - at.word * 10;
-      write(g, a.name, dev(a.x), y, { px: at.word, align: "center", edge: INK, bold: true });
+      write(g, said ?? a.name, dev(a.x), y, {
+        px: at.word,
+        align: "center",
+        edge: INK,
+        bold: true,
+        ...(said === null ? {} : { colour: GOLD[2] }),
+      });
     }
   }
 
@@ -529,7 +551,7 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
 
   /** What the picture hangs on while nothing moves: drawn again only when this changes. */
   const still = (): string =>
-    `${Math.floor(at.t * 3.4)} ${Math.floor(at.t * (hollow && !land ? 12 : 0))} ${hover.key} ${troupe.all.length}`;
+    `${Math.floor(at.t * 3.4)} ${Math.floor(at.t * (hollow && !land ? 12 : 0))} ${hover.key} ${troupe.all.length} ${troupe.all.filter((a) => a.says && a.says.until > at.t).length}`;
   const moving = (): boolean =>
     at.fading !== 0 ||
     at.ask?.at === "walk" ||
@@ -574,8 +596,8 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
 
   async function show(ask: Ask): Promise<void> {
     at.wanted = ask;
-    if (at.ask && at.ask.at === ask.at && (ask.at !== "catch" || sameCatch(at.ask, ask))) {
-      if (ask.at === "walk" || ask.at === "catch") await ready(ask);
+    if (at.ask && at.ask.at === ask.at && sameStill(at.ask, ask)) {
+      if (ask.at === "walk" || ask.at === "catch" || ask.at === "fight") await ready(ask);
       if (at.wanted !== ask) return;
       cast(ask);
       at.ask = ask;
@@ -751,5 +773,9 @@ export const inTurn = <T>(list: readonly T[], each: (item: T, i: number) => Prom
   list.reduce<Promise<void>>((done, item, i) => done.then(() => each(item, i)), Promise.resolve());
 export const count = (n: number): number[] => Array.from({ length: Math.max(0, n) }, (_, i) => i);
 
-const sameCatch = (was: Ask, now: Ask): boolean =>
-  was.at === "catch" && now.at === "catch" && was.sighting.key === now.sighting.key && was.habitat === now.habitat;
+/** Whether a scene that stands still (a catch, a match) is the one already shown: another is faded to. */
+function sameStill(was: Ask, now: Ask): boolean {
+  if (was.at === "catch" && now.at === "catch")
+    return was.sighting.key === now.sighting.key && was.habitat === now.habitat;
+  return was.at !== "fight" || now.at !== "fight" || was.key === now.key;
+}

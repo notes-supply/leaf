@@ -3,7 +3,22 @@ import { describe, expect, it } from "bun:test";
 import type { CritterView, WalkView } from "@sequoia-leaf/critters";
 import { XP_MOST, xpAt } from "@sequoia-leaf/critters/grow.ts";
 
-import { asSetOff, broughtOf, formNo, jarOpened, refusedLine, stretchTold, until, xpOf } from "./told.ts";
+import {
+  asSetOff,
+  broughtOf,
+  formNo,
+  foughtLine,
+  jarOpened,
+  matchLine,
+  paidLine,
+  peopleNamed,
+  ratingMoved,
+  refusedLine,
+  type Someone,
+  stretchTold,
+  until,
+  xpOf,
+} from "./told.ts";
 
 const critter = (n: number, species: string, xp: number): CritterView => ({
   n,
@@ -111,5 +126,32 @@ describe("words", () => {
     expect(until(60_001, 0)).toBe("2 min");
     expect(until(3_600_000 + 60_000, 0)).toBe("1 h 1 min");
     expect(until(5, 10)).toBe("under 1 min");
+  });
+});
+
+describe("a match told", () => {
+  const met = { id: "b", name: "Birchwood" };
+  it("says who won, what the rating moved by, and what it paid", () => {
+    expect(matchLine({ result: "win", with: met })).toBe("You won against Birchwood.");
+    expect(matchLine({ result: "loss", with: met })).toBe("You lost against Birchwood.");
+    expect(matchLine({ result: "draw", with: met })).toBe("A draw against Birchwood.");
+    expect(ratingMoved({ was: 1000, now: 1016, theirs: 1000 })).toBe("+16");
+    expect(ratingMoved({ was: 1000, now: 986, theirs: 1000 })).toBe("-14");
+    expect(paidLine({ kind: "match", xp: 1240 })).toBe("+1,240 xp each");
+    expect(paidLine({ kind: "match", xp: 0 })).toBe("No xp. 10 matches a day pay xp.");
+    expect(paidLine({ kind: "spar", xp: 0 })).toBe("A spar. No rating, no xp.");
+    expect(foughtLine(30, true)).toBe("Every critter fought at level 30.");
+  });
+
+  it("finds whom to spar with by a name typed, those in town first", () => {
+    const all: Someone[] = [
+      { id: "1", name: "Rowan", where: "lately", rating: null },
+      { id: "2", name: "Birchwood", where: "board", rating: 1040 },
+      { id: "3", name: "Sedge", where: "town", rating: null },
+      { id: "4", name: "Ash", where: "town", rating: 990 },
+    ];
+    expect(peopleNamed(all, "").map((p) => p.name)).toEqual(["Ash", "Sedge", "Birchwood", "Rowan"]);
+    expect(peopleNamed(all, " bIrch ").map((p) => p.id)).toEqual(["2"]);
+    expect(peopleNamed(all, "nobody")).toEqual([]);
   });
 });

@@ -541,6 +541,108 @@
   content: none;
 }
 
+/* ---------- battles ---------- */
+
+/* The rating, big, with the record beside it; then finding a match, and the last ones fought. */
+.cr-rating {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 5);
+}
+.cr-finds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 3);
+}
+.cr-finds > .wide {
+  flex: 1;
+}
+.cr-matches,
+.cr-people {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--u);
+}
+.cr-match {
+  align-items: center;
+  padding-left: calc(var(--u) * 3);
+}
+.cr-result {
+  flex: none;
+  min-width: calc(var(--u) * 27);
+  font: var(--f-name);
+}
+.cr-result.win,
+.cr-end.win {
+  color: var(--k-leaf);
+}
+.cr-result.loss,
+.cr-end.loss {
+  color: var(--k-coral);
+}
+.cr-result.draw,
+.cr-end.draw {
+  color: var(--k-gold-lt);
+}
+.cr-tag.coral {
+  color: var(--k-coral);
+}
+.cr-match .cr-tag,
+.cr-person > .cr-tag {
+  font: var(--f-ui);
+}
+.cr-person {
+  text-align: left;
+}
+.cr-face {
+  --size: 20;
+  display: grid;
+  place-items: center;
+}
+.cr-person .k-label::after {
+  content: none;
+}
+/*
+ * A match: who fights whom, both parties as they really are, this player's at the left as on the stage and in
+ * its bars' colour. The sheet keeps one height from the first blow to the result, so the stage over it never shifts.
+ */
+#critters[data-sheet="fight"] .cr-sheet {
+  width: min(100%, calc(var(--u) * 380));
+  height: calc(var(--u) * 114);
+}
+.cr-versus {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(var(--u) * 6);
+  min-height: 0;
+}
+.cr-team {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 2);
+  min-width: 0;
+  padding-left: calc(var(--u) * 4);
+  box-shadow: inset calc(var(--u) * 2) 0 0 var(--k-leaf);
+}
+.cr-team.theirs {
+  box-shadow: inset calc(var(--u) * 2) 0 0 var(--k-coral);
+}
+.cr-stood {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 2) calc(var(--u) * 4);
+}
+.cr-stood > .cr-form {
+  min-width: calc(var(--u) * 25);
+}
+.cr-moved {
+  padding-left: calc(var(--u) * 2);
+}
+.cr-level30 {
+  color: var(--k-gold-lt);
+}
+
 /* ---------- the hollow ---------- */
 
 .cr-trayhead,
@@ -725,6 +827,42 @@
   }
   .cr-grown {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  /*
+   * How a match came out has a line to itself, and what to do next is under it. The parties stay side by side,
+   * drawn smaller, and what the match moved is on one line: a small phone shows the whole result with nothing to scroll.
+   */
+  #critters[data-sheet="fight"] .cr-who > .k-title {
+    flex-basis: 100%;
+  }
+  .cr-versus {
+    flex: none;
+    gap: calc(var(--u) * 3);
+  }
+  .cr-team {
+    padding-left: calc(var(--u) * 3);
+  }
+  .cr-team .cr-party-word {
+    display: none;
+  }
+  #critters[data-sheet="fight"] .k-chip {
+    padding: 0 calc(var(--u) * 2);
+    font: var(--f-ui);
+  }
+  .cr-stood {
+    gap: calc(var(--u) * 2);
+  }
+  .cr-stood > .cr-form {
+    min-width: 0;
+  }
+  .cr-stood .cr-pic {
+    --size: 16 !important;
+  }
+  .cr-stood .cr-level {
+    font: var(--f-small);
+  }
+  .cr-match {
+    flex-wrap: wrap;
   }
   .cr-jars {
     grid-template-columns: repeat(2, minmax(0, 1fr));

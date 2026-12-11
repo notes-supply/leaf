@@ -1,0 +1,269 @@
+[
+  ["size", 1280, 760],
+  ["wait", 2500],
+  [
+    "eval",
+    "fetch('/sign-in?as=birchwood&return_to=' + encodeURIComponent(location.href)).then(() => 'signed in as birchwood')"
+  ],
+  [
+    "eval",
+    "fetch('/test/play/critters', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({\"stage\": [{\"fresh\": true}, {\"hollow\": [{\"species\": \"coo\", \"level\": 22, \"party\": true}, {\"species\": \"bandit\", \"level\": 31, \"party\": true, \"moonlit\": true}, {\"species\": \"bumble\", \"level\": 5, \"party\": true}, {\"species\": \"whistle\", \"level\": 38, \"party\": true}]}]}) }).then((r) => r.text())"
+  ],
+  [
+    "eval",
+    "fetch('/v1/game/play/critters', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({\"player\": \"7e570000-0000-4000-8000-000000000002\", \"commands\": [{\"do\": \"party\", \"ns\": [4, 3, 2, 1], \"id\": crypto.randomUUID()}]}) }).then((r) => r.text())"
+  ],
+  [
+    "eval",
+    "fetch('/sign-in?as=mossling&return_to=' + encodeURIComponent(location.href)).then(() => 'signed in as mossling')"
+  ],
+  [
+    "eval",
+    "fetch('/test/play/critters', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({\"stage\": [{\"fresh\": true}, {\"hollow\": [{\"species\": \"quill\", \"level\": 12, \"party\": true}, {\"species\": \"nip\", \"level\": 26, \"party\": true}, {\"species\": \"bask\", \"level\": 9, \"party\": true}, {\"species\": \"stoop\", \"level\": 33, \"party\": true}]}]}) }).then((r) => r.text())"
+  ],
+  [
+    "eval",
+    "fetch('/v1/game/play/critters', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({\"player\": \"7e570000-0000-4000-8000-000000000003\", \"commands\": [{\"do\": \"party\", \"ns\": [4, 3, 2, 1], \"id\": crypto.randomUUID()}]}) }).then((r) => r.text())"
+  ],
+  [
+    "eval",
+    "fetch('/sign-in?as=fernhollow&return_to=' + encodeURIComponent(location.href)).then(() => 'signed in as fernhollow')"
+  ],
+  [
+    "eval",
+    "fetch('/test/play/critters', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({\"stage\": [{\"fresh\": true}, {\"hollow\": [{\"species\": \"dip\", \"level\": 17, \"party\": true}, {\"species\": \"skitter\", \"level\": 16, \"party\": true}, {\"species\": \"loaf\", \"level\": 30, \"party\": true}, {\"species\": \"lorn\", \"level\": 40, \"party\": true}]}]}) }).then((r) => r.text())"
+  ],
+  [
+    "eval",
+    "fetch('/v1/game/play/critters', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({\"player\": \"7e570000-0000-4000-8000-000000000004\", \"commands\": [{\"do\": \"party\", \"ns\": [4, 3, 2, 1], \"id\": crypto.randomUUID()}]}) }).then((r) => r.text())"
+  ],
+  [
+    "eval",
+    "fetch('/sign-in?as=birchwood&return_to=' + encodeURIComponent(location.href)).then(() => 'signed in as birchwood')"
+  ],
+  [
+    "eval",
+    "fetch('/v1/game/play/critters', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({\"player\": \"7e570000-0000-4000-8000-000000000002\", \"commands\": [{\"do\": \"match\", \"id\": crypto.randomUUID()}]}) }).then((r) => r.text())"
+  ],
+  ["eval", "fetch('/sign-in?return_to=' + encodeURIComponent(location.href)).then(() => 'signed in')"],
+  [
+    "eval",
+    "fetch('/test/play/critters', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({\"stage\": [{\"fresh\": true}, {\"hollow\": [{\"species\": \"tump\", \"level\": 14, \"party\": true}, {\"species\": \"smudge\", \"level\": 12, \"party\": true}, {\"species\": \"lorn\", \"level\": 22, \"party\": true}, {\"species\": \"stoop\", \"level\": 33, \"party\": true, \"moonlit\": true}, {\"species\": \"quill\", \"level\": 11, \"party\": false}, {\"species\": \"bob\", \"level\": 6, \"party\": false}, {\"species\": \"nip\", \"level\": 15, \"party\": false}, {\"species\": \"hush\", \"level\": 31, \"party\": false}], \"bag\": {\"clay\": 9, \"glass\": 3, \"amber\": 2, \"sap\": 5, \"honey\": 2}}]}) }).then((r) => r.text())"
+  ],
+  ["eval", "(setTimeout(() => location.reload(), 30), 'reload')"],
+  ["wait", 6000],
+  ["eval", "(document.querySelector('#arrival .k-btn')?.click(), 'letter')"],
+  ["wait", 1200],
+  [
+    "eval",
+    "(window.__long = [], new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push(Math.round(e.duration)); }).observe({ entryTypes: ['longtask'] }), 'watching long tasks')"
+  ],
+  ["eval", "(window.town.critters(), 'critters')"],
+  ["wait", 3200],
+  ["eval", "(document.querySelector(\"[data-tab=battles]\")?.scrollIntoView({ block: 'center' }), 'in view')"],
+  ["click", "[data-tab=battles]"],
+  ["wait", 800],
+  ["shot", "01-battles-first"],
+  [
+    "eval",
+    "(window.__told = null, (() => { const t0 = performance.now(); const i = setInterval(() => { if (document.querySelector('.cr-sheet [data-keep=done]')) { clearInterval(i); window.__told = ((performance.now() - t0) / 1000).toFixed(1); } }, 50); })(), 'timing the match')"
+  ],
+  ["eval", "(document.querySelector(\".cr-finds .k-btn.wide\")?.scrollIntoView({ block: 'center' }), 'in view')"],
+  ["click", ".cr-finds .k-btn.wide"],
+  ["wait", 2600],
+  [
+    "eval",
+    "(() => { if (!(document.querySelector('#critters')?.dataset.sheet === \"fight\")) throw new Error(\"not so: a match found is on the stage\"); return \"a match found is on the stage\"; })()"
+  ],
+  ["shot", "02-match-begins"],
+  ["wait", 6000],
+  ["shot", "02-match-fought"],
+  ["wait", 13500],
+  [
+    "eval",
+    "(() => { if (!(document.querySelector('.cr-sheet [data-keep=done]') !== null)) throw new Error(\"not so: the result is told within 22 s of the press\"); return \"the result is told within 22 s of the press\"; })()"
+  ],
+  [
+    "eval",
+    "'told ' + window.__told + ' s after the press. ' + document.querySelector('.cr-end')?.textContent + ' ' + [...document.querySelectorAll('.cr-tallies > *')].map((n) => n.textContent).join(' | ')"
+  ],
+  ["shot", "02-match-result"],
+  ["eval", "(document.querySelector(\".cr-sheet [data-keep=done]\")?.scrollIntoView({ block: 'center' }), 'in view')"],
+  ["click", ".cr-sheet [data-keep=done]"],
+  ["wait", 900],
+  [
+    "eval",
+    "(() => { if (!(document.querySelector('#critters')?.dataset.sheet === \"battles\")) throw new Error(\"not so: Done goes back to Battles\"); return \"Done goes back to Battles\"; })()"
+  ],
+  ["eval", "(document.querySelector(\".cr-finds .k-btn.wide\")?.scrollIntoView({ block: 'center' }), 'in view')"],
+  ["click", ".cr-finds .k-btn.wide"],
+  ["wait", 5200],
+  ["eval", "(document.querySelector(\".cr-sheet [data-keep=skip]\")?.scrollIntoView({ block: 'center' }), 'in view')"],
+  ["click", ".cr-sheet [data-keep=skip]"],
+  ["wait", 700],
+  [
+    "eval",
+    "(() => { if (!(document.querySelector('.cr-sheet [data-keep=done]') !== null)) throw new Error(\"not so: a match skipped is told at once\"); return \"a match skipped is told at once\"; })()"
+  ],
+  ["shot", "03-skipped-result"],
+  ["eval", "(document.querySelector(\".cr-sheet [data-keep=done]\")?.scrollIntoView({ block: 'center' }), 'in view')"],
+  ["click", ".cr-sheet [data-keep=done]"],
+  ["wait", 900],
+  [
+    "eval",
+    "(window.__told = null, (() => { const t0 = performance.now(); const i = setInterval(() => { if (document.querySelector('.cr-sheet [data-keep=done]')) { clearInterval(i); window.__told = ((performance.now() - t0) / 1000).toFixed(1); } }, 50); })(), 'timing the match')"
+  ],
+  ["eval", "(document.querySelector(\".cr-finds .k-btn.wide\")?.scrollIntoView({ block: 'center' }), 'in view')"],
+  ["click", ".cr-finds .k-btn.wide"],
+  ["wait", 2600],
+  [
+    "eval",
+    "(() => { if (!(document.querySelector('#critters')?.dataset.sheet === \"fight\")) throw new Error(\"not so: a match found is on the stage\"); return \"a match found is on the stage\"; })()"
+  ],
+  ["wait", 6000],
+  ["wait", 13500],
+  [
+    "eval",
+    "(() => { if (!(document.querySelector('.cr-sheet [data-keep=done]') !== null)) throw new Error(\"not so: the result is told within 22 s of the press\"); return \"the result is told within 22 s of the press\"; })()"
+  ],
+  [
+    "eval",
+    "'told ' + window.__told + ' s after the press. ' + document.querySelector('.cr-end')?.textContent + ' ' + [...document.querySelectorAll('.cr-tallies > *')].map((n) => n.textContent).join(' | ')"
+  ],
+  ["eval", "(document.querySelector(\".cr-sheet [data-keep=done]\")?.scrollIntoView({ block: 'center' }), 'in view')"],
+  ["click", ".cr-sheet [data-keep=done]"],
+  ["wait", 900],
+  ["shot", "05-battles-last-matches"],
+  ["eval", "(document.querySelector(\".cr-match .k-btn\")?.scrollIntoView({ block: 'center' }), 'in view')"],
+  ["click", ".cr-match .k-btn"],
+  ["wait", 4200],
+  [
+    "eval",
+    "(() => { if (!(document.querySelector('#critters')?.dataset.sheet === \"fight\")) throw new Error(\"not so: a past match is played again\"); return \"a past match is played again\"; })()"
+  ],
+  ["shot", "06-watched-again"],
+  ["key", "Escape"],
+  ["wait", 700],
+  [
+    "eval",
+    "(() => { if (!(document.querySelector('.cr-sheet [data-keep=done]') !== null)) throw new Error(\"not so: Escape skips to the result\"); return \"Escape skips to the result\"; })()"
+  ],
+  ["key", "Escape"],
+  ["wait", 900],
+  [
+    "eval",
+    "(() => { if (!(document.querySelector('#critters')?.dataset.sheet === \"battles\")) throw new Error(\"not so: Escape leaves the result\"); return \"Escape leaves the result\"; })()"
+  ],
+  ["eval", "(document.querySelector(\".cr-finds [data-keep=spar]\")?.scrollIntoView({ block: 'center' }), 'in view')"],
+  ["click", ".cr-finds [data-keep=spar]"],
+  ["wait", 1200],
+  ["shot", "07-spar-pick"],
+  ["eval", "(document.querySelector(\".cr-sheet .k-field\")?.scrollIntoView({ block: 'center' }), 'in view')"],
+  ["click", ".cr-sheet .k-field"],
+  ["key", "f"],
+  ["key", "e"],
+  ["key", "r"],
+  ["key", "n"],
+  ["wait", 600],
+  ["shot", "08-spar-found"],
+  ["eval", "(document.querySelector(\".cr-person\")?.scrollIntoView({ block: 'center' }), 'in view')"],
+  ["click", ".cr-person"],
+  ["wait", 2600],
+  [
+    "eval",
+    "(() => { if (!(document.querySelector('#critters')?.dataset.sheet === \"fight\")) throw new Error(\"not so: a spar is on the stage\"); return \"a spar is on the stage\"; })()"
+  ],
+  ["wait", 19500],
+  ["shot", "09-spar-result"],
+  ["eval", "(document.querySelector(\".cr-sheet [data-keep=done]\")?.scrollIntoView({ block: 'center' }), 'in view')"],
+  ["click", ".cr-sheet [data-keep=done]"],
+  ["wait", 900],
+  ["eval", "(document.querySelector(\".cr-finds [data-keep=spar]\")?.scrollIntoView({ block: 'center' }), 'in view')"],
+  ["click", ".cr-finds [data-keep=spar]"],
+  ["wait", 900],
+  ["eval", "(document.querySelector(\".cr-sheet .k-field\")?.scrollIntoView({ block: 'center' }), 'in view')"],
+  ["click", ".cr-sheet .k-field"],
+  ["key", "q"],
+  ["key", "u"],
+  ["key", "i"],
+  ["key", "l"],
+  ["wait", 600],
+  ["eval", "(document.querySelector(\".cr-person\")?.scrollIntoView({ block: 'center' }), 'in view')"],
+  ["click", ".cr-person"],
+  ["wait", 1500],
+  ["shot", "10-refused-no-party-kept"],
+  ["eval", "fetch('/sign-in?return_to=' + encodeURIComponent(location.href)).then(() => 'signed in')"],
+  [
+    "eval",
+    "fetch('/test/play/critters', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({\"stage\": [{\"fresh\": true}, {\"hollow\": [{\"species\": \"tump\", \"level\": 14, \"party\": true}, {\"species\": \"smudge\", \"level\": 12, \"party\": true}, {\"species\": \"quill\", \"level\": 11, \"party\": false}, {\"species\": \"bob\", \"level\": 6, \"party\": false}, {\"species\": \"nip\", \"level\": 15, \"party\": false}, {\"species\": \"hush\", \"level\": 31, \"party\": false}], \"bag\": {\"clay\": 9, \"glass\": 3, \"amber\": 2, \"sap\": 5, \"honey\": 2}}]}) }).then((r) => r.text())"
+  ],
+  ["eval", "(setTimeout(() => location.reload(), 30), 'reload')"],
+  ["wait", 6000],
+  ["eval", "(document.querySelector('#arrival .k-btn')?.click(), 'letter')"],
+  ["wait", 1200],
+  [
+    "eval",
+    "(window.__long = [], new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push(Math.round(e.duration)); }).observe({ entryTypes: ['longtask'] }), 'watching long tasks')"
+  ],
+  ["eval", "(window.town.critters(), 'critters')"],
+  ["wait", 3200],
+  ["eval", "(document.querySelector(\"[data-tab=battles]\")?.scrollIntoView({ block: 'center' }), 'in view')"],
+  ["click", "[data-tab=battles]"],
+  ["wait", 800],
+  ["wait", 900],
+  ["shot", "11-small-party"],
+  ["eval", "fetch('/sign-in?return_to=' + encodeURIComponent(location.href)).then(() => 'signed in')"],
+  [
+    "eval",
+    "fetch('/test/play/critters', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({\"stage\": [{\"fresh\": true}, {\"hollow\": [{\"species\": \"tump\", \"level\": 14, \"party\": true}, {\"species\": \"smudge\", \"level\": 12, \"party\": true}, {\"species\": \"lorn\", \"level\": 22, \"party\": true}, {\"species\": \"stoop\", \"level\": 33, \"party\": true, \"moonlit\": true}, {\"species\": \"quill\", \"level\": 11, \"party\": false}, {\"species\": \"bob\", \"level\": 6, \"party\": false}, {\"species\": \"nip\", \"level\": 15, \"party\": false}, {\"species\": \"hush\", \"level\": 31, \"party\": false}], \"bag\": {\"clay\": 9, \"glass\": 3, \"amber\": 2, \"sap\": 5, \"honey\": 2}}, {\"walk\": {\"place\": \"cornton-fields\", \"minutes\": 60, \"ago\": 5, \"sap\": 1, \"seed\": 11}}]}) }).then((r) => r.text())"
+  ],
+  ["eval", "(setTimeout(() => location.reload(), 30), 'reload')"],
+  ["wait", 6000],
+  ["eval", "(document.querySelector('#arrival .k-btn')?.click(), 'letter')"],
+  ["wait", 1200],
+  [
+    "eval",
+    "(window.__long = [], new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push(Math.round(e.duration)); }).observe({ entryTypes: ['longtask'] }), 'watching long tasks')"
+  ],
+  ["eval", "(window.town.critters(), 'critters')"],
+  ["wait", 3200],
+  ["eval", "(document.querySelector(\"[data-tab=battles]\")?.scrollIntoView({ block: 'center' }), 'in view')"],
+  ["click", "[data-tab=battles]"],
+  ["wait", 800],
+  ["wait", 900],
+  ["shot", "12-out-on-a-walk"],
+  ["eval", "fetch('/sign-in?return_to=' + encodeURIComponent(location.href)).then(() => 'signed in')"],
+  [
+    "eval",
+    "fetch('/test/play/critters', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({\"stage\": [{\"fresh\": true}, {\"hollow\": [{\"species\": \"tump\", \"level\": 14, \"party\": true}, {\"species\": \"smudge\", \"level\": 12, \"party\": true}, {\"species\": \"lorn\", \"level\": 22, \"party\": true}, {\"species\": \"stoop\", \"level\": 33, \"party\": true, \"moonlit\": true}, {\"species\": \"quill\", \"level\": 11, \"party\": false}, {\"species\": \"bob\", \"level\": 6, \"party\": false}, {\"species\": \"nip\", \"level\": 15, \"party\": false}, {\"species\": \"hush\", \"level\": 31, \"party\": false}], \"bag\": {\"clay\": 9, \"glass\": 3, \"amber\": 2, \"sap\": 5, \"honey\": 2}}]}) }).then((r) => r.text())"
+  ],
+  ["eval", "(setTimeout(() => location.reload(), 30), 'reload')"],
+  ["wait", 6000],
+  ["eval", "(document.querySelector('#arrival .k-btn')?.click(), 'letter')"],
+  ["wait", 1200],
+  [
+    "eval",
+    "(window.__long = [], new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push(Math.round(e.duration)); }).observe({ entryTypes: ['longtask'] }), 'watching long tasks')"
+  ],
+  ["eval", "(window.town.critters(), 'critters')"],
+  ["wait", 3200],
+  ["media", "prefers-reduced-motion", "reduce"],
+  ["eval", "(document.querySelector(\"[data-tab=battles]\")?.scrollIntoView({ block: 'center' }), 'in view')"],
+  ["click", "[data-tab=battles]"],
+  ["wait", 800],
+  [
+    "eval",
+    "(window.__told = null, (() => { const t0 = performance.now(); const i = setInterval(() => { if (document.querySelector('.cr-sheet [data-keep=done]')) { clearInterval(i); window.__told = ((performance.now() - t0) / 1000).toFixed(1); } }, 50); })(), 'timing the match')"
+  ],
+  ["eval", "(document.querySelector(\".cr-finds .k-btn.wide\")?.scrollIntoView({ block: 'center' }), 'in view')"],
+  ["click", ".cr-finds .k-btn.wide"],
+  ["wait", 2500],
+  [
+    "eval",
+    "(() => { if (!(document.querySelector('.cr-sheet [data-keep=done]') !== null && Number(window.__told) < 2.5)) throw new Error(\"not so: with less motion the result is told at once\"); return \"with less motion the result is told at once\"; })()"
+  ],
+  ["eval", "'told ' + window.__told + ' s after the press, with less motion'"],
+  ["shot", "13-less-motion-result"],
+  ["media", "prefers-reduced-motion", "no-preference"],
+  ["eval", "'long tasks since the screen opened: ' + JSON.stringify(window.__long)"]
+]
