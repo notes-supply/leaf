@@ -16,6 +16,8 @@ const T0 = Date.UTC(2026, 11, 11, 12);
 const MINUTE = 60_000;
 const ANNA = "200000000000000001";
 const STRANGER = "200000000000000009";
+const BEN = "200000000000000002";
+const BENS = playerId("9b3c51aa-0c1d-4a7e-8f6e-2f0b9a7c1d21");
 const MEMBER = playerId("6f21c5aa-b75a-43c9-950c-e5058cb7123e");
 const EPHEMERAL = 64;
 const V2 = 1 << 15;
@@ -28,6 +30,7 @@ const clock = { now: T0 };
 beforeEach(() => {
   const fake = fakeBackend();
   fake.backend.discordAccounts[ANNA] = () => Response.json(linkedAccountOf(MEMBER, "Anna"));
+  fake.backend.discordAccounts[BEN] = () => Response.json(linkedAccountOf(BENS, "Ben"));
   fake.backend.members = () => Response.json({ guild_rank: "CAPTAIN", website_admin: false });
   discord = standInDiscord();
   pictures = [];
@@ -131,11 +134,11 @@ const sighting = (n: number, species: string, place: string, level: number, thro
   place,
   throws,
 });
-/** Anna's critters as a test needs them: started with Tump, the rest as said. */
-const stage = (s: Partial<State> = {}) =>
+/** Anna's critters (or another player's) as a test needs them: started with Tump, the rest as said. */
+const stage = (s: Partial<State> = {}, player = MEMBER) =>
   leafs.run(
     keepStaged(
-      MEMBER,
+      player,
       "critters",
       CRITTERS.encode({
         ...newState({ now: T0 }),
@@ -388,5 +391,71 @@ describe("the limit", () => {
     expect(last()).toEqual(refused("Slow down a little."));
     await take(command("walk"));
     expect(said()).not.toContain("walking in");
+  });
+});
+
+describe("matches", () => {
+  const grown = (n: number, species: string, level: number) => ({
+    n,
+    species,
+    moonlit: false,
+    xp: xpAt(level),
+    met: { at: T0, place: "birchley-copse", by: MEMBER, n },
+  });
+  const three = { hollow: [grown(1, "tump", 40), grown(2, "coo", 6), grown(3, "bandit", 12)], party: [1, 2, 3] };
+  /** Ben's party of three, kept for others to meet: any command he makes keeps it. */
+  const bensKept = async () => {
+    await stage({ ...three, hollow: three.hollow.map((c) => ({ ...c, met: { ...c.met, by: BENS } })) }, BENS);
+    await take(press(`cr:${BEN}:pt`, { who: BEN, values: ["1", "2", "3"], alone: true }));
+  };
+
+  it("fights a party of the player's size, says it was level, the rating and the xp, in public, with Match again", async () => {
+    await bensKept();
+    await stage(three);
+    await take(command("match"));
+
+    expect(last()).toMatchObject({ type: 4 });
+    expect(alone()).toBe(false);
+    expect(said()).toMatch(/<@\d+> (won against|lost to|drew with) .*'s party!/);
+    expect(said()).toContain("Fought level: every critter on both sides at level 30, whatever its own.");
+    expect(said()).toMatch(/Rating 1,000 → \*\*[\d,]+\*\* \([+-]\d+\)\./);
+    expect(said()).toContain("xp to each of your party. 9 of 10 matches today still pay xp.");
+    expect(said()).toContain(mine("mt"));
+    const fought = pictures.at(-1);
+    expect(fought).toMatchObject({ kind: "versus", line: "VS · all at level 30" });
+    expect(fought?.kind === "versus" ? fought.sides.map((side) => side.panels.length) : []).toEqual([3, 3]);
+
+    await take(command("party"));
+    expect(said()).toMatch(/\*\*Rating [\d,]+\*\* · won \d · lost \d · drawn \d\. 9 of 10 matches today still pay xp/);
+  });
+
+  it("spars with a named player's party for nothing, and says plainly to the asker alone when there is none to fight", async () => {
+    await stage(three);
+    await take(command("spar", { who: STRANGER }));
+    expect(last()).toEqual(refused("They have never played Critters."));
+
+    await take(command("spar", { who: BEN }));
+    expect(last()).toEqual(refused("They have no party of 3 to meet."));
+  });
+
+  it("spars with the party a player keeps, with no rating and no xp, and Spar again", async () => {
+    await bensKept();
+    await stage(three);
+    await take(command("spar", { who: BEN }));
+    expect(said()).toContain("A friendly fight: no rating and no xp.");
+    expect(said()).toContain(mine(`sp:${BENS}`));
+    expect(said()).not.toContain("Rating");
+  });
+
+  it("refuses a match to a party under three, to the player alone", async () => {
+    await stage();
+    await take(command("match"));
+    expect(last()).toEqual(refused("A match takes a party of 3 critters or more."));
+  });
+
+  it("refuses a match when nobody else keeps a party of its size, to the player alone", async () => {
+    await stage(three);
+    await take(command("match"));
+    expect(last()).toEqual(refused("Nobody else of your party's strength has a party to meet right now."));
   });
 });

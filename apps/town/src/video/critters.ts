@@ -27,7 +27,8 @@ export interface Panel {
 
 /**
  * What Leaf asks to be drawn: one critter on a card in its rarity's colour, with a mark ("NEW", "MOONLIT") or none;
- * a row of panels, `cols` to a line, one of them `picked` (or -1); or a dex, a tile for each species.
+ * a row of panels, `cols` to a line, one of them `picked` (or -1); a dex, a tile for each species; or a fight, the
+ * two sides' parties.
  */
 export type Picture =
   | {
@@ -43,7 +44,15 @@ export type Picture =
       readonly kind: "dex";
       readonly title: string;
       readonly tiles: readonly { readonly critter: Drawn; readonly is: "caught" | "seen" | "unseen" }[];
-    };
+    }
+  | { readonly kind: "versus"; readonly sides: readonly [Side, Side]; readonly line: string };
+
+/** One side of a fight: whose party, how it came out for them, and the party. */
+export interface Side {
+  readonly name: string;
+  readonly result: "win" | "loss" | "draw";
+  readonly panels: readonly Panel[];
+}
 
 /** Each habitat's ground, what stands on its far line, the marks on it, and the shadow a critter casts there. */
 interface Ground {
@@ -152,25 +161,31 @@ function one(p: Extract<Picture, { kind: "one" }>): HTMLCanvasElement {
 const rowScale = (cols: number): number => (cols <= 3 ? 4 : cols === 4 ? 3 : 2);
 /** Rows are at least this wide, so one critter alone is not a stamp. */
 const LEAST_W = 240;
+/** Between panels, and under each for its words. */
+const GAP = 4;
+const WORDS = 22;
 
-function row(p: Extract<Picture, { kind: "row" }>): HTMLCanvasElement {
-  const GAP = 4;
-  const WORDS = 22;
-  const cols = Math.max(1, Math.min(p.cols, p.panels.length));
-  const pics = p.panels.map((panel) => whole(panel.critter));
-  // One scale for the whole row, so a small critter looks small beside a big one, and the panels sized to it.
-  const k = rowScale(cols);
-  const pw = Math.max(
-    Math.max(...pics.map((pic) => pic.width)) * k + 12,
-    Math.floor((LEAST_W - GAP * (cols + 1)) / cols),
-  );
-  const ph = Math.max(...pics.map((pic) => pic.height)) * k + WORDS + 18;
-  const lines = Math.ceil(p.panels.length / cols);
-  const { c, g } = makeCanvas(GAP + cols * (pw + GAP), GAP + lines * (ph + GAP));
-  R(g, 0, 0, c.width, c.height, INK);
-  p.panels.forEach((panel, i) => {
-    const x = GAP + (i % cols) * (pw + GAP);
-    const y = GAP + Math.floor(i / cols) * (ph + GAP);
+/** The size of a panel that holds each of `pics` at scale `k`, with its words, `cols` to a line. */
+function panelSize(pics: readonly HTMLCanvasElement[], k: number, cols: number) {
+  return {
+    pw: Math.max(Math.max(...pics.map((pic) => pic.width)) * k + 12, Math.floor((LEAST_W - GAP * (cols + 1)) / cols)),
+    ph: Math.max(...pics.map((pic) => pic.height)) * k + WORDS + 18,
+  };
+}
+
+/** Panels from `x0`, `y0`, `cols` to a line, each a critter on its ground with its words under it; one picked framed. */
+function panelsAt(
+  g: Ctx,
+  panels: readonly Panel[],
+  pics: readonly HTMLCanvasElement[],
+  at: { readonly x0: number; readonly y0: number; readonly cols: number; readonly pw: number; readonly ph: number },
+  k: number,
+  picked = -1,
+): void {
+  const { x0, y0, cols, pw, ph } = at;
+  panels.forEach((panel, i) => {
+    const x = x0 + (i % cols) * (pw + GAP);
+    const y = y0 + Math.floor(i / cols) * (ph + GAP);
     const horizon = y + Math.round((ph - WORDS) * 0.4);
     scene(g, x, y, pw, ph - WORDS, panel.critter.habitat, horizon, seedOf(panel.critter) + i);
     if (panel.critter.moonlit) twinkles(g, x, y, pw, horizon - y - 4, seedOf(panel.critter) + i);
@@ -182,32 +197,79 @@ function row(p: Extract<Picture, { kind: "row" }>): HTMLCanvasElement {
       shadow: false,
       align: "center",
     });
-    if (i === p.picked) {
-      R(g, x - 2, y - 2, pw + 4, 2, CREAM);
-      R(g, x - 2, y + ph, pw + 4, 2, CREAM);
-      R(g, x - 2, y, 2, ph, CREAM);
-      R(g, x + pw, y, 2, ph, CREAM);
-    }
+    if (i === picked) frame(g, x, y, pw, ph, CREAM);
   });
+}
+
+function frame(g: Ctx, x: number, y: number, w: number, h: number, colour: string): void {
+  R(g, x - 2, y - 2, w + 4, 2, colour);
+  R(g, x - 2, y + h, w + 4, 2, colour);
+  R(g, x - 2, y, 2, h, colour);
+  R(g, x + w, y, 2, h, colour);
+}
+
+function row(p: Extract<Picture, { kind: "row" }>): HTMLCanvasElement {
+  const cols = Math.max(1, Math.min(p.cols, p.panels.length));
+  const pics = p.panels.map((panel) => whole(panel.critter));
+  // One scale for the whole row, so a small critter looks small beside a big one, and the panels sized to it.
+  const k = rowScale(cols);
+  const { pw, ph } = panelSize(pics, k, cols);
+  const lines = Math.ceil(p.panels.length / cols);
+  const { c, g } = makeCanvas(GAP + cols * (pw + GAP), GAP + lines * (ph + GAP));
+  R(g, 0, 0, c.width, c.height, INK);
+  panelsAt(g, p.panels, pics, { x0: GAP, y0: GAP, cols, pw, ph }, k, p.picked);
+  return c;
+}
+
+const OUTCOME: Readonly<Record<Side["result"], { readonly said: string; readonly colour: string }>> = {
+  win: { said: "WON", colour: GOLD[1] },
+  loss: { said: "LOST", colour: SKY[4] },
+  draw: { said: "DRAW", colour: STONE[3] },
+};
+
+/** A fight: each side's party in a line, its player's name and how it came out above it, the two apart by `line`. */
+function versus(p: Extract<Picture, { kind: "versus" }>): HTMLCanvasElement {
+  const BAND = 16;
+  const cols = Math.max(...p.sides.map((side) => side.panels.length), 1);
+  const pics = p.sides.map((side) => side.panels.map((panel) => whole(panel.critter)));
+  const k = rowScale(cols);
+  const { pw, ph } = panelSize(pics.flat(), k, cols);
+  const W = GAP + cols * (pw + GAP);
+  const { c, g } = makeCanvas(W, 2 * (BAND + ph + GAP) + BAND);
+  R(g, 0, 0, c.width, c.height, INK);
+  p.sides.forEach((side, s) => {
+    const top = s === 0 ? 0 : BAND + ph + GAP + BAND;
+    const outcome = OUTCOME[side.result];
+    write(g, side.name, GAP + 2, top + 4, { colour: CREAM, shadow: false });
+    const w = g.measureText(outcome.said).width;
+    R(g, W - GAP - w - 8, top + 2, w + 8, 12, outcome.colour);
+    write(g, outcome.said, W - GAP - 4, top + 4, { colour: INK, shadow: false, align: "right" });
+    const shown = side.panels.length;
+    // A smaller party is centred under the larger.
+    const x0 = GAP + Math.floor(((cols - shown) * (pw + GAP)) / 2);
+    panelsAt(g, side.panels, pics[s] ?? [], { x0, y0: top + BAND, cols: shown, pw, ph }, k);
+    if (side.result === "win") frame(g, x0, top + BAND, shown * (pw + GAP) - GAP, ph, outcome.colour);
+  });
+  write(g, p.line, W / 2, BAND + ph + GAP + 4, { colour: GOLD[1], shadow: false, align: "center" });
   return c;
 }
 
 function dex(p: Extract<Picture, { kind: "dex" }>): HTMLCanvasElement {
   const COLS = 6;
-  const GAP = 3;
+  const SPACE = 3;
   const TOP = 18;
   const K = 2;
   const pics = p.tiles.map((t) => whole(t.critter));
   const tw = Math.max(...pics.map((pic) => pic.width)) * K + 8;
   const th = Math.max(...pics.map((pic) => pic.height)) * K + 12;
   const lines = Math.ceil(p.tiles.length / COLS);
-  const W = GAP + COLS * (tw + GAP);
-  const { c, g } = makeCanvas(W, TOP + GAP + lines * (th + GAP));
+  const W = SPACE + COLS * (tw + SPACE);
+  const { c, g } = makeCanvas(W, TOP + SPACE + lines * (th + SPACE));
   R(g, 0, 0, c.width, c.height, INK);
   write(g, p.title, W / 2, 4, { colour: CREAM, shadow: false, align: "center" });
   p.tiles.forEach((tile, i) => {
-    const x = GAP + (i % COLS) * (tw + GAP);
-    const y = TOP + GAP + Math.floor(i / COLS) * (th + GAP);
+    const x = SPACE + (i % COLS) * (tw + SPACE);
+    const y = TOP + SPACE + Math.floor(i / COLS) * (th + SPACE);
     if (tile.is === "unseen") {
       R(g, x, y, tw, th, SKY[0]);
       return;
@@ -225,6 +287,7 @@ function dex(p: Extract<Picture, { kind: "dex" }>): HTMLCanvasElement {
 export function drawCritters(p: Picture): HTMLCanvasElement {
   if (p.kind === "one") return one(p);
   if (p.kind === "row") return row(p);
+  if (p.kind === "versus") return versus(p);
   return dex(p);
 }
 
@@ -243,6 +306,17 @@ const all = <T>(v: unknown, read: (x: unknown) => T | null, most: number): T[] |
   return out.length === v.length ? out : null;
 };
 
+function panelOf(x: unknown): Panel | null {
+  const critter = isRecord(x) ? drawnOf(x.critter) : null;
+  return critter && isRecord(x) && isText(x.title) && isText(x.line) ? { critter, title: x.title, line: x.line } : null;
+}
+const RESULTS = ["win", "loss", "draw"] as const;
+function sideOf(v: unknown): Side | null {
+  const result = isRecord(v) ? RESULTS.find((r) => r === v.result) : undefined;
+  const panels = isRecord(v) ? all(v.panels, panelOf, 12) : null;
+  return isRecord(v) && isText(v.name) && result && panels ? { name: v.name, result, panels } : null;
+}
+
 /** A picture as Leaf writes it (`apps/api/src/discord/critter-cards.ts`), or null. */
 export function readPicture(v: unknown): Picture | null {
   if (!isRecord(v)) return null;
@@ -254,19 +328,16 @@ export function readPicture(v: unknown): Picture | null {
     return { kind: "one", critter, colour, title, line, mark };
   }
   if (v.kind === "row") {
-    const panels = all(
-      v.panels,
-      (x) => {
-        const critter = isRecord(x) ? drawnOf(x.critter) : null;
-        return critter && isRecord(x) && isText(x.title) && isText(x.line)
-          ? { critter, title: x.title, line: x.line }
-          : null;
-      },
-      12,
-    );
+    const panels = all(v.panels, panelOf, 12);
     const { cols, picked } = v;
     if (panels === null || typeof cols !== "number" || typeof picked !== "number") return null;
     return { kind: "row", panels, cols: Math.round(cols), picked: Math.round(picked) };
+  }
+  if (v.kind === "versus") {
+    const sides = Array.isArray(v.sides) ? v.sides.map(sideOf) : [];
+    const [ours, theirs] = sides;
+    if (sides.length !== 2 || !ours || !theirs || !isText(v.line)) return null;
+    return { kind: "versus", sides: [ours, theirs], line: v.line };
   }
   if (v.kind === "dex") {
     const tiles = all(

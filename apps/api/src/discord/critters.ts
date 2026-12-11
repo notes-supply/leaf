@@ -11,12 +11,13 @@ import { parsePlayerId, whole } from "@sequoia-leaf/core";
 import { NUMBERS } from "@sequoia-leaf/critters/numbers.ts";
 import { PLACES } from "@sequoia-leaf/critters/places.ts";
 import { FOR_SALE, type Jar, JARS } from "@sequoia-leaf/critters/shapes.ts";
-import { Clock, Context, Effect, Exit, Fiber, Layer, Option } from "effect";
+import { Clock, Context, Effect, Exit, Fiber, Layer, Option, Schema } from "effect";
 
 import { PlayerNames } from "../game/names.ts";
 import { GAMES } from "../play/games.ts";
 import { Play, type Playing } from "../play/service.ts";
 import { Tuning } from "../tuning/tuning.ts";
+import { DiscordId } from "../wire.ts";
 import {
   ANSWER_WITHIN,
   answering,
@@ -44,6 +45,7 @@ import {
   idleCard,
   type Kept,
   lengthWords,
+  matchCard,
   namedCard,
   nameModal,
   partyCard,
@@ -99,13 +101,33 @@ export const CRITTER_COMMANDS = [
     options: [{ type: 3, name: "which", description: "Which critter", autocomplete: true }, PRIVATE],
   },
   { ...BOTH, name: "dex", description: "Every kind of critter you have caught and seen", options: [PRIVATE] },
+  {
+    ...BOTH,
+    name: "match",
+    description: "Fight another player's party of your size, every critter at one level, for your rating",
+    options: [PRIVATE],
+  },
+  {
+    ...BOTH,
+    name: "spar",
+    description: "A friendly fight against someone's party: no rating, no xp",
+    options: [{ type: 6, name: "who", description: "Whose party to fight", required: true }, PRIVATE],
+  },
 ];
 
-type Name = "walk" | "catch" | "party" | "critter" | "dex";
-export const CRITTER_NAMES: readonly Name[] = ["walk", "catch", "party", "critter", "dex"];
+type Name = "walk" | "catch" | "party" | "critter" | "dex" | "match" | "spar";
+export const CRITTER_NAMES: readonly Name[] = ["walk", "catch", "party", "critter", "dex", "match", "spar"];
 const isName = (v: unknown): v is Name => CRITTER_NAMES.some((n) => n === v);
 /** Who sees a command's answer unless the player says: what is shown off is shown to all. */
-const ALONE: Readonly<Record<Name, boolean>> = { walk: true, catch: false, party: true, critter: false, dex: false };
+const ALONE: Readonly<Record<Name, boolean>> = {
+  walk: true,
+  catch: false,
+  party: true,
+  critter: false,
+  dex: false,
+  match: false,
+  spar: false,
+};
 /** The custom ids of Critters' cards start so. */
 export const CRITTER_PRESS = `${PREFIX}:`;
 const FILE = "critters.png";
@@ -122,6 +144,8 @@ interface Asking {
   readonly owner: string;
   readonly playing: Playing;
   readonly alone: boolean;
+  /** Their name as Discord shows it, for their side of a match's picture. */
+  readonly name: string;
 }
 
 const isJar = (v: unknown): v is Jar => JARS.some((j) => j === v);
@@ -319,6 +343,27 @@ export class DiscordCritters extends Context.Service<
             : { card: namedCard(one, said.name) };
         });
 
+      // ---------- matches ----------
+
+      const fight = (c: Asking, command: { readonly do: "match" } | { readonly do: "spar"; readonly with: string }) =>
+        seen(c, () =>
+          Effect.map(act(c, command), (done): Reply => {
+            if ("refused" in done) return done;
+            const matched = noteOf(done.notes, "matched");
+            return matched === undefined
+              ? { refused: "unreadable" }
+              : { card: matchCard(c.owner, c.name, matched.match, done.view.battles, c.alone) };
+          }),
+        );
+      /** A spar with the Discord user `/spar` names, if Leaf knows whom they play as. */
+      const spar = (c: Asking): Effect.Effect<Reply> =>
+        Effect.gen(function* () {
+          const who = Option.getOrUndefined(Schema.decodeUnknownOption(DiscordId)(optionOf(c.asked, "who")));
+          const them = who === undefined ? Option.none() : yield* talk.playerFound(who);
+          if (Option.isNone(them)) return { refused: "never_played" };
+          return yield* fight(c, { do: "spar", with: them.value });
+        });
+
       // ---------- answering ----------
 
       const draw = (reply: Reply) =>
@@ -386,7 +431,7 @@ export class DiscordCritters extends Context.Service<
           const now = yield* Clock.currentTimeMillis;
           if (!paced(tuning.discord().critters_per_minute, discord, now)) return "slow" as const;
           const playing = yield* talk.playerOf(discord, nameOf(user));
-          return { asked, owner: user.id, playing, alone } satisfies Asking;
+          return { asked, owner: user.id, playing, alone, name: nameOf(user) } satisfies Asking;
         });
 
       const command = (data: unknown) =>
@@ -404,6 +449,8 @@ export class DiscordCritters extends Context.Service<
             party: () => seen(c, (view) => ({ card: partyCard(c.owner, view, c.alone) })),
             critter: () => critter(c),
             dex: () => seen(c, (view) => ({ card: dexCard(c.owner, view, c.alone) })),
+            match: () => fight(c, { do: "match" }),
+            spar: () => spar(c),
           };
           yield* answer(asked, false, c.alone, work[name]());
         }).pipe(Effect.catchCause((cause) => Effect.logWarning("discord_critters_failed", cause)));
@@ -452,6 +499,10 @@ export class DiscordCritters extends Context.Service<
                   const one = view.hollow.find((h) => h.n === numberOf(args[0]));
                   return one === undefined ? { refused: "no_such_critter" } : { modal: nameModal(c.owner, one) };
                 });
+              case "mt":
+                return fight(c, { do: "match" });
+              case "sp":
+                return fight(c, { do: "spar", with: args[0] ?? "" });
               case "nn":
                 return named(c, numberOf(args[0]));
               default:
