@@ -3,7 +3,7 @@
   "at": "2026-12-11T01:05Z",
   "title": "endless runs can stop handing you items",
   "lines": [
-    "a few hundred rooms into an endless run, the rack is full and every room hands you one more thing to sort. now you can say no.",
+    "a few hundred rooms into an endless run, every room still stops to hand you one more thing to sort. now you can say no.",
     "press No more items at the top of your rack. rooms stop offering components and tools until you press it again."
   ],
   "more": [
@@ -13,7 +13,7 @@
         "rooms still pay acorns and XP, and boons still come up as before.",
         "a boon you pick still gives what it says, emblems included.",
         "it starts off in every run, and you can flip it as often as you like. main runs don't have it.",
-        "on a phone it's the thorn at the top of the rack. it gets a red line through it when it's on."
+        "on a phone it's the thorn at the top of the rack. it gets a red cross over it when it's on."
       ]
     }
   ]
