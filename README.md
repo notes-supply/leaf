@@ -143,7 +143,9 @@ README of its own.
   `POST /v1/game/trades` (`{ "id", "with", "gives", "takes" }`, `id` the maker's own, so a retry names the
   same offer) makes one; `POST /v1/game/trades/{offer}/accept|decline|withdraw` ends it. An accept
   retried is answered with the trade it made. Every trade is kept for good in `trades` and
-  `trade_moves`, each critter by who caught it and their number for it then.
+  `trade_moves`, each critter by who caught it and their number for it then, with its offer. An offer
+  that ended without a trade (declined, withdrawn, void or run out) is deleted 30 days after it ended,
+  as offers are read and made, at most once an hour.
 
 ## License
 
