@@ -239,7 +239,9 @@ const ASPECT = 4 / 3;
  */
 export function builtNeeds(b: Built): { readonly w: number; readonly h: number } {
   const box = boxOf(b.kept, b.w) ?? { w: 3, h: 3 };
-  const deep = Math.ceil(Math.sqrt(b.owned / ASPECT));
-  const wide = Math.ceil(b.owned / Math.max(1, deep));
+  // Room for all the land it owns and the plots it could buy, each carried whole (12-11, the lead).
+  const land = b.owned + b.plots.reduce((n, p) => n + (p.offer ? p.tiles : 0), 0);
+  const deep = Math.ceil(Math.sqrt(land / ASPECT));
+  const wide = Math.ceil(land / Math.max(1, deep));
   return { w: Math.max(box.w + 2 * CLEAR, wide), h: Math.max(box.h + 2 * CLEAR, deep) };
 }

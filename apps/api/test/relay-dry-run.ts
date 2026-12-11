@@ -18,6 +18,7 @@ import * as F from "@sequoia-leaf/factory";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { type Home, houseFor, landsOf, preWorld, relaid, worldGround } from "../src/world/land.ts";
+import { outputLost } from "../src/world/relay-gate.ts";
 import { forSale, type Relay, relayOf, spread, WATER_SIDE } from "./relay-check.ts";
 
 const path = process.argv[2];
@@ -53,7 +54,12 @@ const refused = new Map<string, number>();
 /** Each yard laid, as the check measured it. */
 const shapes: Relay[] = [];
 const tally = { yards: rows.length, old: 0, unreadable: 0, laid: 0, offWorld: 0, housed: 0 };
-const gate = { lost: 0 };
+const gate = { lost: 0, held: 0 };
+/** What the sweep would hold yards for, by kind. */
+const heldBy = new Map<string, number>();
+/** Plots it could buy laid smaller after, and with less in them, all told. */
+let smaller = 0;
+let fewer = 0;
 /** Yards clearing a plot, with a plot cleared and not bought, whose plans of the whole yard hold a tunnel, at tick 0. */
 const exposed = { clearing: 0, cleared: 0, planTunnel: 0, tickZero: 0 };
 /** Each plot a yard could buy, after the re-lay: how many, gone, dearer, cheaper. */
@@ -130,6 +136,12 @@ for (const { player, state } of rows) {
     console.log(`yard ${said.yards}:`);
     for (const line of r.explain) console.log(`  ${line}`);
   }
+  // What the sweep would hold it for: the gate, and ten minutes of output (the sweep's own, `lostOf`).
+  const holds = r.lost.length > 0 ? r.lost : outputLost(before, after);
+  if (holds.length > 0) gate.held++;
+  for (const f of holds) heldBy.set(f, (heldBy.get(f) ?? 0) + 1);
+  smaller += r.offers.smaller;
+  fewer += r.offers.fewer;
   if (r.lost.length > 0) gate.lost++;
   const sold = forSale(before, after);
   prices.plots += sold.plots;
@@ -176,8 +188,9 @@ console.log(
 );
 // The sweep gates each yard the same way (`gateOf` in its worker): these it would hold, nothing written.
 console.log(
-  `the sweep would hold: ${gate.lost} yards${lostBy.size === 0 ? "" : `, for ${[...lostBy].map(([f, n]) => `${f} ${n}`).join(", ")}`}`,
+  `the sweep would hold: ${gate.held} yards${heldBy.size === 0 ? "" : `, for ${[...heldBy].map(([f, n]) => `${f} ${n}`).join(", ")}`}`,
 );
+console.log(`plots it could buy laid smaller after: ${smaller}; with less in them after: ${fewer} (must be 0 each)`);
 console.log(
   `exposed: ${exposed.clearing} clearing a plot, ${exposed.cleared} with a plot cleared and not bought, ${exposed.planTunnel} whose plans hold a tunnel, ${exposed.tickZero} at tick 0`,
 );

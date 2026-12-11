@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import * as F from "@sequoia-leaf/factory";
-import { bought, must } from "@sequoia-leaf/factory/test/yards.ts";
+import { bought, clearedFor, must } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { landsOf, placing, relaid, worldGround } from "../src/world/land.ts";
@@ -19,6 +19,14 @@ function streamYard(seed: number, tier = 10): F.Yard {
   y.till = 1_000_000 * F.MILLI;
   F.step(y);
   bought(y, "stream");
+  return y;
+}
+
+/** The adversary's seed 68117 at a tier, Coins to spare. */
+function yardAt(tier: number): F.Yard {
+  const y = F.create({ seed: 68117, tier });
+  y.till = 20_000_000 * F.MILLI;
+  F.step(y);
   return y;
 }
 
@@ -43,6 +51,30 @@ describe("a yard of before the world laid again", () => {
     after.clearing = null;
     const lost = { ...made, text: F.encode(after) };
     expect(lostOf(text, new Map(), lost)).toContain("clearing");
+  });
+
+  it("lays each plot it could buy, is clearing or has cleared whole, at the same Coin, on its home or not at all", () => {
+    // The adversary's seed 68117 (12-11): Quarry laid as one stone tile at full price, Fern Hollow as one deadfall.
+    const quarry = yardAt(2);
+    bought(quarry, "meadow");
+    const ferns = yardAt(5);
+    for (const p of ["bank", "hollow"]) bought(ferns, p);
+    for (const p of ["blackbank", "ferns"]) clearedFor(ferns, p);
+    const site = world.sites.find((s) => s.id === 7);
+    if (site === undefined) throw new Error("no site 7");
+    for (const y of [quarry, ferns]) {
+      const text = F.encode(y);
+      const made = relaid({ ground: worldGround(world.size), site, place: world.sites.indexOf(site) }, text, new Map());
+      if ("refused" in made) {
+        // All or held: refused for want of room for them, never laid gutted.
+        expect(made.why).toContain("could buy");
+        continue;
+      }
+      const after = F.decode(made.text, landsOf(made.text, new Map([[made.record.id, made.record.body]])));
+      const before = F.decode(text);
+      if (after === null || before === null) throw new Error("does not read");
+      expect(gateOf(before, after).offers).toMatchObject({ gone: 0, price: 0, smaller: 0, fewer: 0 });
+    }
   });
 
   it("keeps a plot cleared and not bought", () => {

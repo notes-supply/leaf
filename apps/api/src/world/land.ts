@@ -113,10 +113,13 @@ export function relaid(home: Home | null, text: string, bodies: Bodies, pace: ()
   if (y === null) return { refused: "unreadable", why: "That yard does not read" };
   if (!preWorld(y)) return { refused: "unchanged", why: "That yard's land is the world's already" };
   // It stood on the guild land, even one that never ran: its room by its depot comes with it (`ran`).
-  const rule = homeRule({ ...builtOf(y), ran: true });
+  const built = builtOf(y);
+  const rule = homeRule({ ...built, ran: true });
+  // Off the world, room for all the land it owns and could buy.
+  const tiles = built.plots.reduce((n, p) => n + (p.owned || p.offer ? p.tiles : 0), 0);
   const ground =
     home === null
-      ? offWorldGround(ruleNeeds(rule), y.seed ?? 0x0ff)
+      ? offWorldGround(ruleNeeds(rule), y.seed ?? 0x0ff, tiles)
       : worldSiteGround(home.ground, home.site, home.place);
   // Laid again for its owner, not by them: their time away is what it was.
   return laidOn(y, ground, rule, "kept", [], pace);

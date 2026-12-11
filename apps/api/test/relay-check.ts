@@ -6,31 +6,12 @@
 import * as F from "@sequoia-leaf/factory";
 import { sameLine } from "@sequoia-leaf/factory/review/placed.ts";
 
-import { type Gate, gateOf } from "../src/world/relay-gate.ts";
+import { copyOf, depotGain, type Gate, gateOf, tenMinutesOf } from "../src/world/relay-gate.ts";
 
 export { NEAR, WATER_SIDE } from "../src/world/relay-gate.ts";
 
-/** Ten minutes of play. */
-const TEN_MINUTES = 10 * 60 * 1000;
-
 export interface Relay extends Gate {
   readonly output: { readonly machines: number; readonly depot: boolean };
-}
-
-type Ctx = Parameters<typeof F.FACTORY.advance>[1];
-const ctxAt = (now: number): Ctx => ({
-  now,
-  player: { id: "00000000-0000-4000-8000-0000000e7ac7", guest: false },
-  seed: 1,
-  room: 1e12,
-  awards: [],
-  postcards: {},
-});
-
-/** A yard run on from its last tick to now, then ten minutes more, as Leaf runs one. */
-function tenMinutesOf(y: F.Yard): F.Yard {
-  const woke = F.FACTORY.advance(y, ctxAt(y.at));
-  return F.FACTORY.advance(woke, ctxAt(woke.at + TEN_MINUTES));
 }
 
 /** A yard's pieces from its origin, as the placed check lists them: each a line of where it stands and what it holds. */
@@ -44,22 +25,6 @@ function apart(a: readonly string[], b: readonly string[]): number {
   const [p, q] = [new Set(a), new Set(b)];
   return [...p].filter((x) => !q.has(x)).length + [...q].filter((x) => !p.has(x)).length;
 }
-
-/** A copy of a yard, read back from its text on its own land. */
-function copyOf(y: F.Yard): F.Yard {
-  const z = F.decode(F.encode(y), new Map(y.land.id === undefined ? [] : [[y.land.id, y.land]]));
-  if (z === null) throw new Error("A yard does not read back.");
-  return z;
-}
-
-/** What reached the depot between `from` and `to` (the same yard run on): sold, paid, till and each thing's tally. */
-const depotGain = (from: F.Yard, to: F.Yard): string =>
-  JSON.stringify([
-    to.sold - from.sold,
-    to.paid - from.paid,
-    to.till - from.till,
-    Array.from(to.depot, (n, k) => n - (from.depot[k] ?? 0)),
-  ]);
 
 /** Kinds by name with counts, as a phrase: "3 belt, 1 drill". */
 const kindsSaid = (of: Iterable<number>): string => {

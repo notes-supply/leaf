@@ -49,6 +49,19 @@ export interface Gate {
   readonly worth: readonly [number, number];
   /** The longest straight side of the land it owns, before and after. */
   readonly outline: readonly [number, number];
+  /**
+   * Each plot it could buy, is clearing or has cleared and not bought (`offersOf`): how many, and how many of them are
+   * gone, at another price, smaller, or with less of something that lay in them.
+   */
+  readonly offers: Offers;
+}
+
+export interface Offers {
+  readonly plots: number;
+  readonly gone: number;
+  readonly price: number;
+  readonly smaller: number;
+  readonly fewer: number;
 }
 
 /** Whether tile `i` lies on a plot the yard owns. */
@@ -262,6 +275,67 @@ function resourcesOf(y: F.Yard): Map<number, number> {
   return tallyOf(pairs);
 }
 
+/** What lies in a plot: its tiles, and how much of each thing in the ground, stream (-1), ford (-2) and standing redwoods (-3). */
+function heldIn(y: F.Yard, p: F.Plot): { readonly tiles: number; readonly things: Map<number, number> } {
+  let tiles = 0;
+  const pairs: (readonly [number, number])[] = [];
+  for (let i = 0; i < y.land.plot.length; i++) {
+    if (y.land.plot[i] !== p) continue;
+    tiles++;
+    const d = y.land.deposit[i] ?? F.NONE;
+    if (d !== F.NONE) pairs.push([d, 1]);
+    if (y.land.water[i] === 1) pairs.push([-1, 1]);
+    if (y.land.water[i] === 1 && y.land.ford[i] === 1) pairs.push([-2, 1]);
+  }
+  y.land.trees.forEach((trunk, t) => {
+    if (y.felled[t] !== 1 && y.land.plot[trunk[0] ?? -1] === p) pairs.push([-3, 1]);
+  });
+  return { tiles, things: tallyOf(pairs) };
+}
+
+/** Whether a plot holds as much as another did: as many tiles, and as much of each thing. */
+const holds = (a: ReturnType<typeof heldIn>, b: ReturnType<typeof heldIn>): boolean =>
+  b.tiles >= a.tiles && atLeast(a.things, b.things);
+
+/** The plots a yard could buy, is clearing, or has cleared and not bought. */
+const offered = (y: F.Yard): F.Plotted[] =>
+  y.land.plots.filter(
+    (p) =>
+      !y.plots.includes(p.plot) &&
+      (F.plotState(y, p.plot).state === "for sale" || y.clearing?.plot === p.plot || y.cleared.includes(p.plot)),
+  );
+
+/**
+ * Each plot `before` could buy, was clearing or had cleared (12-11, the lead): carried whole to `after`, for sale there
+ * at the same Coin, with no fewer tiles and no less of each thing that lay in it. Found by its name; else, for a land
+ * made new (a yard that built nothing but its depot takes a new yard's first land), a plot of it at the same price that
+ * holds as much, each once.
+ */
+export function offersOf(before: F.Yard, after: F.Yard): Offers {
+  const out = { plots: 0, gone: 0, price: 0, smaller: 0, fewer: 0 };
+  const there = offered(after);
+  const used = new Set<number>();
+  for (const p of offered(before)) {
+    out.plots++;
+    const had = heldIn(before, p.plot);
+    const cost = F.plotPrice(before, p.plot);
+    const named = there.find((q) => q.name === p.name && !used.has(q.plot));
+    const q =
+      named ??
+      there.find((o) => !used.has(o.plot) && F.plotPrice(after, o.plot) === cost && holds(had, heldIn(after, o.plot)));
+    if (q === undefined || F.plotState(after, q.plot).state !== "for sale") {
+      out.gone++;
+      continue;
+    }
+    used.add(q.plot);
+    const has = heldIn(after, q.plot);
+    if (F.plotPrice(after, q.plot) !== cost) out.price++;
+    if (has.tiles < had.tiles) out.smaller++;
+    if (!atLeast(had.things, has.things)) out.fewer++;
+  }
+  return out;
+}
+
 /** A kept piece as a line, where it stands from its land's origin: its settings and what it holds. */
 const lineOf = (y: F.Yard, o: KeptPiece): string => JSON.stringify({ ...o, tile: whereOf(y, o) });
 
@@ -440,6 +514,14 @@ export function gateOf(before: F.Yard, after: F.Yard): Gate {
       `plans of the whole yard that no longer stand where they were saved: ${unusable.length}, ${unusable.reduce((x, n) => x + n, 0)} pieces refused`,
     );
   }
+  // Every plot it could buy, was clearing or had cleared: whole, at the same Coin (12-11, the lead).
+  const offers = offersOf(before, after);
+  if (offers.gone + offers.price + offers.smaller + offers.fewer > 0) {
+    lost.push("offers");
+    explain.push(
+      `plots it could buy: ${offers.plots}; gone ${offers.gone}, another price ${offers.price}, smaller ${offers.smaller}, with less in them ${offers.fewer}`,
+    );
+  }
   const cheapest: readonly [number, number] = [cheapestOf(before), cheapestOf(after)];
   // The land it could buy next, never dearer (12-10, the lead): and never gone.
   if (cheapest[0] >= 0 && (cheapest[1] < 0 || cheapest[1] > cheapest[0])) lost.push("price");
@@ -449,8 +531,11 @@ export function gateOf(before: F.Yard, after: F.Yard): Gate {
     );
   const room: readonly [number, number] = [roomOf(before), roomOf(after)];
   // Room to grow next to what it built, never less (12-10, the lead).
-  if (room[1] < room[0]) lost.push("room");
-  if (room[1] < room[0]) explain.push(`room next to what it built: ${room[0]} tiles before, ${room[1]} after`);
+  // Room next to what it built, never less (12-10, the lead); a yard that built nothing but its depot has none to lose.
+  if (room[1] < room[0] && !builtOf(before).fresh) {
+    lost.push("room");
+    explain.push(`room next to what it built: ${room[0]} tiles before, ${room[1]} after`);
+  }
   const { carried, kept } = waterOf(before, after);
   const pools = poolsOf(carried, after.land.w, after.land.h);
   const water = {
@@ -479,6 +564,7 @@ export function gateOf(before: F.Yard, after: F.Yard): Gate {
     water,
     worth: landWorth,
     outline: [outlineOf(before), outlineOf(after)],
+    offers,
     returned: back.length,
     owned: [owned(before), owned(after)],
     room,
@@ -495,9 +581,61 @@ export function lostOf(
   text: string,
   records: ReadonlyMap<string, string>,
   made: { readonly text: string; readonly record: { readonly id: string; readonly body: string } },
+  output = false,
 ): readonly string[] {
   const before = F.decode(text, landsOf(text, records));
   const bodies = new Map([...records, [made.record.id, made.record.body]]);
   const after = F.decode(made.text, landsOf(made.text, bodies));
-  return before === null || after === null ? ["unreadable"] : gateOf(before, after).lost;
+  if (before === null || after === null) return ["unreadable"];
+  const lost = gateOf(before, after).lost;
+  // With `output` (the sweep's, not a claim's or a move's, where roads change routes): ten minutes run on, no less made.
+  return lost.length > 0 || !output ? lost : outputLost(before, after);
+}
+
+/** Ten minutes of play. */
+const TEN_MINUTES = 10 * 60 * 1000;
+
+type Ctx = Parameters<typeof F.FACTORY.advance>[1];
+const ctxAt = (now: number): Ctx => ({
+  now,
+  player: { id: "00000000-0000-4000-8000-0000000e7ac7", guest: false },
+  seed: 1,
+  room: 1e12,
+  awards: [],
+  postcards: {},
+});
+
+/** A yard run on from its last tick to now, then ten minutes more, as Leaf runs one. */
+export function tenMinutesOf(y: F.Yard): F.Yard {
+  const woke = F.FACTORY.advance(y, ctxAt(y.at));
+  return F.FACTORY.advance(woke, ctxAt(woke.at + TEN_MINUTES));
+}
+
+/** A copy of a yard, read back from its text on its own land. */
+export function copyOf(y: F.Yard): F.Yard {
+  const z = F.decode(F.encode(y), new Map(y.land.id === undefined ? [] : [[y.land.id, y.land]]));
+  if (z === null) throw new Error("A yard does not read back.");
+  return z;
+}
+
+/** What reached the depot between `from` and `to` (the same yard run on): sold, paid, till and each thing's tally. */
+export const depotGain = (from: F.Yard, to: F.Yard): string =>
+  JSON.stringify([
+    to.sold - from.sold,
+    to.paid - from.paid,
+    to.till - from.till,
+    Array.from(to.depot, (n, k) => n - (from.depot[k] ?? 0)),
+  ]);
+
+/** Things that reached a yard's depot between `from` and `to` (the same yard run on). */
+const reached = (from: F.Yard, to: F.Yard): number =>
+  Array.from(to.depot, (n, k) => n - (from.depot[k] ?? 0)).reduce((x, n) => x + Math.max(0, n), 0);
+
+/**
+ * What a yard laid again would make less of in ten minutes than it would have as it stood (12-11, the lead: the sweep
+ * holds such a yard): Coins sold at the depot, and things reaching it. None for one that makes as much or more.
+ */
+export function outputLost(before: F.Yard, after: F.Yard): readonly string[] {
+  const [a, b] = [tenMinutesOf(copyOf(before)), tenMinutesOf(copyOf(after))];
+  return b.sold - after.sold < a.sold - before.sold || reached(after, b) < reached(before, a) ? ["output"] : [];
 }

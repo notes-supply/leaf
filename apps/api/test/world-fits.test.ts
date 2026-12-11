@@ -7,7 +7,7 @@ import * as F from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
-import { placing, worldGround } from "../src/world/land.ts";
+import { houseFor, placing, relaid, worldGround } from "../src/world/land.ts";
 
 const world = readWorld(
   readFileSync(fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/world.json")), "utf8"),
@@ -58,10 +58,16 @@ describe("a home site holds a yard (`fits`)", () => {
       const y = reaching(size.reached);
       const text = F.encode(y);
       const need = yardNeeds(y);
+      // Where it fits, laid; or, all or held (12-11, the lead), refused for want of room for the plots it could buy, each
+      // of which is carried whole or not at all.
+      const whole = /could buy/;
       const apart = homes.flatMap(({ site, place }) => {
         const took = placing(ground, site, place, text, new Map());
         const said = "refused" in took ? took.refused : "placed";
-        return said === (fits(site, need) ? "placed" : "too_small") ? [] : [{ site: site.id, said }];
+        const held = "refused" in took && took.refused === "no_room" && whole.test(took.why);
+        return said === (fits(site, need) ? "placed" : "too_small") || (fits(site, need) && held)
+          ? []
+          : [{ site: site.id, said }];
       });
       expect(apart).toEqual([]);
     }, 120_000);
@@ -82,12 +88,15 @@ function reachingFirst(n: number): F.Yard {
 describe("the largest yards (12-10: three members' needed more than any site had)", () => {
   // As production's three that fitted no site reached 47, 54 and 65 plots; then every guild plot, the most any can reach.
   for (const n of [47, 54, 65, F.LAND.plots.length])
-    it(`houses a yard of ${n} guild plots: suggested a home, and set on it by the take`, () => {
+    it(`houses a yard of ${n} guild plots as the sweep does: a home suggested that holds it all, or its own ground`, () => {
       const y = reachingFirst(n);
       expect(F.reachedPlots(y).length).toBe(n);
-      const site = suggestedHome(world, yardNeeds(y), () => false) ?? expect.unreachable(`a home for ${n} plots`);
-      const took = placing(ground, site, world.sites.indexOf(site), F.encode(y), new Map());
-      expect("refused" in took ? took.refused : "placed").toBe("placed");
+      expect(suggestedHome(world, yardNeeds(y), () => false)).toBeDefined();
+      const text = F.encode(y);
+      const homeAt = (site: (typeof world.sites)[number]) => ({ ground, site, place: world.sites.indexOf(site) });
+      const housed = houseFor(world, homeAt, text, new Map(), () => false);
+      const laid = housed?.laid ?? relaid(null, text, new Map());
+      expect("refused" in laid ? laid.refused : "placed").toBe("placed");
     }, 120_000);
 
   it("sets the whole guild land on every site that holds it: none refuses it no_room", () => {

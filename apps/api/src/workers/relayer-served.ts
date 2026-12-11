@@ -78,9 +78,16 @@ const handlers = Relaying.toLayer(
         };
         const { laid: made, home } = laidOf();
         // The sweep gates itself (12-11, the lead): a re-lay that would lose any progress is not written.
-        const held = kind === "take" || "refused" in made ? [] : lostOf(text, records, made);
+        // Every laying gates itself (12-11, the lead): the sweep's, and a claim's or a move's, which says why plainly.
+        const held = "refused" in made ? [] : lostOf(text, records, made, kind !== "take");
         pace();
-        const laid = held.length > 0 ? { refused: "held" as const, why: `It would lose ${held.join(", ")}` } : made;
+        const why =
+          kind === "take"
+            ? "That home cannot hold your yard as it is, so nothing has changed. Try another home."
+            : `It would lose ${held.join(", ")}`;
+        // A claim's refusal is the claim route's own (`not_placed`, the reason said); the sweep's is `held`, by kind.
+        const laid =
+          held.length > 0 ? { refused: kind === "take" ? ("not_placed" as const) : ("held" as const), why } : made;
         worked.busy += performance.now() - worked.since;
         return {
           laid: "refused" in laid ? laid : { ...laid, returned: laid.returned ?? [] },
