@@ -230,6 +230,16 @@ const resourceSaid = (k: number): string =>
 /** The smog on a yard's plots, all told, and its power made and asked for. */
 const smogOf = (y: F.Yard): number => Array.from(y.smog.level).reduce((a, n) => a + n, 0);
 
+/** What gives a yard power as it stands, by kind: how many give it now. */
+const giversOf = (y: F.Yard): string =>
+  F.powerSummary(y)
+    .gives.filter((g) => g.giving > 0)
+    .map((g) => `${g.giving} ${F.KINDS[g.kind] ?? "piece"}`)
+    .join(", ") || "none";
+/** Redwoods standing on the plots a yard owns, and the smog those plots clear at a count (their ground and redwoods). */
+const redwoodsOf = (y: F.Yard): number => y.plots.reduce((n, p) => n + F.standingOn(y, p), 0);
+const clearsOf = (y: F.Yard): number => y.plots.reduce((n, p) => n + F.clearsAt(y, p, F.standingOn(y, p)), 0);
+
 /** What makes the price of the cheapest plot for sale now: its base, ring, size, and the rise the yard's land gives it. */
 function termsOf(y: F.Yard): string {
   const sale = y.land.plots.filter((p) => F.plotState(y, p.plot).state === "for sale");
@@ -325,7 +335,7 @@ export function relayOf(before: F.Yard, after: F.Yard): Relay {
   const reached = depotGain(before, a) !== depotGain(after, b);
   if (machines > 0 || reached) {
     explain.push(
-      `output: machines apart ${kindsSaid(differ.map(kindOf))}; depot sold ${a.sold} before, ${b.sold} after; smog at the start ${smogOf(before)} before, ${smogOf(after)} after, after ten minutes ${smogOf(a)} and ${smogOf(b)}; power made ${a.supply} and ${b.supply}, asked ${a.demand} and ${b.demand}; away ${before.seen.tick} and ${after.seen.tick}`,
+      `output: machines apart ${kindsSaid(differ.map(kindOf))}; depot sold ${a.sold} before, ${b.sold} after; smog at the start ${smogOf(before)} before, ${smogOf(after)} after, after ten minutes ${smogOf(a)} and ${smogOf(b)}; power made ${a.supply} and ${b.supply}, asked ${a.demand} and ${b.demand}; giving power at the end ${giversOf(a)}, and ${giversOf(b)}; redwoods standing on owned plots ${redwoodsOf(before)} and ${redwoodsOf(after)}, smog those plots clear a count ${clearsOf(before)} and ${clearsOf(after)}; away ${before.seen.tick} and ${after.seen.tick}`,
     );
   }
   const cheapest: readonly [number, number] = [cheapestOf(before), cheapestOf(after)];

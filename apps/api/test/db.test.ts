@@ -50,7 +50,7 @@ const beforeRelaid = (sql: SqlClient.SqlClient) => sql`DROP TABLE works_relaid`;
 const beforeTownOrders = (sql: SqlClient.SqlClient) =>
   Effect.all([beforeRelaid(sql), sql`DROP TABLE town_gifts`, sql`DROP TABLE town_orders`]);
 
-/** Undoes migrations 65 and 64: no towns' orders, no trades. */
+/** Undoes migrations 66 to 64: no towns' orders, no trades. */
 const beforeTrades = (sql: SqlClient.SqlClient) =>
   Effect.all([
     beforeTownOrders(sql),
@@ -59,15 +59,15 @@ const beforeTrades = (sql: SqlClient.SqlClient) =>
     sql`DROP TABLE trade_offers`,
   ]);
 
-/** Undoes migrations 65 to 63: no orders, no trades, and no regions grown past the first. */
+/** Undoes migrations 66 to 63: no orders, no trades, and no regions grown past the first. */
 const beforeWorldRegions = (sql: SqlClient.SqlClient) =>
   Effect.andThen(beforeTrades(sql), sql`DROP TABLE world_regions`);
 
-/** Undoes migrations 65 to 62: no orders, no trades, no regions grown and no items held. */
+/** Undoes migrations 66 to 62: no orders, no trades, no regions grown and no items held. */
 const beforeItems = (sql: SqlClient.SqlClient) =>
   Effect.all([beforeWorldRegions(sql), sql`DROP TABLE item_holdings`, sql`DROP TABLE item_worn`]);
 
-/** Undoes migrations 65 to 60: no items, no talk kept, and no runtime data. */
+/** Undoes migrations 66 to 60: no items, no talk kept, and no runtime data. */
 const beforeTalk = (sql: SqlClient.SqlClient) =>
   Effect.all([
     beforeItems(sql),
