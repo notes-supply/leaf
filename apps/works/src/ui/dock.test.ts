@@ -276,7 +276,7 @@ test("Select draws header, pinned end buttons, actions row and uniform blueprint
     const places = hand.querySelector(".places");
     if (!(places instanceof HTMLElement)) throw new Error("missing .places");
     const cards = [...places.childNodes].filter((n): n is HTMLElement => n instanceof HTMLElement);
-    expect(cards).toHaveLength(6);
+    expect(cards).toHaveLength(S.world.open.blueprints);
     // Whole yard, area blueprint, and empty slots all share the uniform `.place` card class.
     for (const card of cards) expect(card.className.split(" ")).toContain("place");
     expect(cards[0]?.querySelector(".print-pic")).not.toBeNull();
