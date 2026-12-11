@@ -67,8 +67,9 @@ describe("rateCard", () => {
 
 describe("the rate card's boards", () => {
   it("are asked for with the numbers the card in words says", () => {
-    const [play, quests] = boardsOf(rates);
+    const [play, quests, milestones] = boardsOf(rates).map(([, picture]) => picture);
 
+    expect(boardsOf(rates).map(([file]) => file)).toEqual(["leaf-rates.png", "leaf-quests.png", "leaf-milestones.png"]);
     expect(play).toMatchObject({
       raids: [
         { gambits: 3, leaf: 110 },
@@ -78,16 +79,13 @@ describe("the rate card's boards", () => {
       ],
       wars: { open: 0.5, claim: 1 },
     });
-    expect(play.kind === "rates" ? play.ladders.map((ladder) => ladder.tiers.map((tier) => tier.leaf)) : []).toEqual([
-      [1000, 1500, 2500, 10_000, 15_000, 30_000, 50_000],
-      [300, 500, 800, 3000, 5000, 10_000, 15_000],
-    ]);
-    expect(quests).toMatchObject({
-      slots: [{ name: "Daily" }, { name: "Weekly" }, { name: "Timed" }],
-      levels: { xp: 1000, xpMore: 250, leaf: 100, leafMore: 25 },
-      swaps: { free: 1, leaf: 100 },
-    });
-    expect(quests.kind === "quests" ? quests.slots[0]?.choices : []).toEqual([
+    expect(
+      milestones?.kind === "milestones"
+        ? milestones.ladders.map((ladder) => `${ladder.name}: ${ladder.tiers.map((tier) => tier.leaf).join(" ")}`)
+        : [],
+    ).toEqual(["Raids: 1000 1500 2500 10000 15000 30000 50000", "Wars: 300 500 800 3000 5000 10000 15000"]);
+    expect(quests).toMatchObject({ slots: [{ name: "Daily" }, { name: "Weekly" }, { name: "Timed" }] });
+    expect(quests?.kind === "quests" ? quests.slots[0]?.choices : []).toEqual([
       {
         goals: [
           { amount: 3, what: "of one raid" },
@@ -109,20 +107,18 @@ describe("the rate card's boards", () => {
   });
 
   it("say every number in words for someone who cannot see them, as short as Discord takes", () => {
-    const [play, quests] = altsOf(rates);
+    const [play, quests, milestones] = altsOf(rates);
 
     expect(play).toContain(
       "110 Leaf for 3 gambits, 80 Leaf for 2 gambits, 60 Leaf for 1 gambit, 50 Leaf for 0 gambits",
     );
     expect(play).toContain("0.5 Leaf per war point in FFA wars and snipes, 1 per war point when we take back");
-    expect(play).toContain("War milestones: Bronze 300, Silver 500, Gold 800, Platinum 3,000, Diamond 5,000");
+    expect(milestones).toContain("War milestones: Bronze 300, Silver 500, Gold 800, Platinum 3,000, Diamond 5,000");
     expect(quests).toContain("Weekly, one of: 12 of one raid or 60 wars for 800 Leaf and 400 XP;");
-    expect(quests).toContain("level 2 takes 1,000 XP and pays 100 Leaf. Each level after takes 250 XP more");
-    expect(quests).toContain("1 free a day for each daily or weekly quest, then 100 Leaf a swap.");
-    expect(Math.max(play.length, quests.length)).toBeLessThanOrEqual(1024);
+    expect(Math.max(play.length, quests.length, milestones.length)).toBeLessThanOrEqual(1024);
   });
 
-  it("have the latest changes under them, and when the card last changed", () => {
+  it("have under them what is no table, the latest changes, and when the card last changed", () => {
     const under = underOf(
       ratesOf(DEFAULT_RULES, [
         { date: "2026-11-21", text: "Newest." },
@@ -131,7 +127,10 @@ describe("the rate card's boards", () => {
     );
 
     expect(under).toBe(
-      "**Recent changes**\n**21 Nov**: Newest.\n**19 Nov**: Older.\n" +
+      "**Levels**\nRaids and wars give as much XP as Leaf, quests the XP they list. Level 2 takes 1,000 XP and each " +
+        "level after it 250 more. Each level pays Leaf: 100 for level 2, 25 more for each one after (300 for level 10).\n" +
+        "**Quest swaps**\nSwap a daily or weekly quest you don't fancy: 1 free a day for each, then **100** Leaf a swap.\n" +
+        "**Recent changes**\n**21 Nov**: Newest.\n**19 Nov**: Older.\n" +
         "-# This message updates itself whenever the rates change. Last changed <t:1795219200:D>.",
     );
     expect(underOf(rates).length).toBeLessThanOrEqual(4000);
@@ -275,16 +274,16 @@ describe("announce", () => {
     expect(await run(inWords("Leaf rates"))).toBe("posted");
   });
 
-  it("posts the rate card as its two boards under Leaf's mark, each with its words, the changes under them", async () => {
+  it("posts the rate card as its three sheets under Leaf's mark, each with its words, the changes under them", async () => {
     expect(await run(pictured())).toBe("posted");
 
-    expect(drawn.map((picture) => picture.kind)).toEqual(["rates", "quests", "mark"]);
+    expect(drawn.map((picture) => picture.kind)).toEqual(["rates", "quests", "milestones", "mark"]);
     const [face, posted] = sent;
     expect(face).toEqual({ method: "PATCH", url: HOOK, body: { avatar: "data:image/png;base64,AQI=" } });
     expect(posted).toMatchObject({
       method: "POST",
       url: `${HOOK}?wait=true&with_components=true`,
-      files: ["files[0] leaf-rates.png", "files[1] leaf-quests.png"],
+      files: ["files[0] leaf-rates.png", "files[1] leaf-quests.png", "files[2] leaf-milestones.png"],
       body: {
         username: "Leaf",
         flags: 1 << 15,
@@ -292,11 +291,16 @@ describe("announce", () => {
         components: [
           { type: 12, items: [{ media: { url: "attachment://leaf-rates.png" }, description: altsOf(rates)[0] }] },
           { type: 12, items: [{ media: { url: "attachment://leaf-quests.png" }, description: altsOf(rates)[1] }] },
+          {
+            type: 12,
+            items: [{ media: { url: "attachment://leaf-milestones.png" }, description: altsOf(rates)[2] }],
+          },
           { type: 10, content: underOf(rates) },
         ],
         attachments: [
           { id: 0, filename: "leaf-rates.png" },
           { id: 1, filename: "leaf-quests.png" },
+          { id: 2, filename: "leaf-milestones.png" },
         ],
       },
     });
@@ -322,8 +326,8 @@ describe("announce", () => {
       {
         method: "PATCH",
         url: `${HOOK}/messages/m1?with_components=true`,
-        files: ["files[0] leaf-rates.png", "files[1] leaf-quests.png"],
-        body: { attachments: [{ id: 0 }, { id: 1 }] },
+        files: ["files[0] leaf-rates.png", "files[1] leaf-quests.png", "files[2] leaf-milestones.png"],
+        body: { attachments: [{ id: 0 }, { id: 1 }, { id: 2 }] },
       },
     ]);
     expect(JSON.stringify(sent.at(-1)?.body)).toContain("0.75 Leaf per war point");
@@ -340,7 +344,7 @@ describe("announce", () => {
 
     expect(await run(pictured())).toBe("posted");
 
-    expect(drawn).toHaveLength(3);
+    expect(drawn).toHaveLength(4);
     expect(asked().slice(2)).toEqual([
       `GET ${HOOK}/messages/m1`,
       `PATCH ${HOOK}`,

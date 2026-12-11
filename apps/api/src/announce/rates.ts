@@ -27,6 +27,8 @@ export interface Choice {
 
 export interface Ladder {
   readonly name: string;
+  /** What its milestones count, as "Raids": its name where there is little room. */
+  readonly counts: string;
   readonly tiers: readonly { readonly id: string; readonly name: string; readonly leaf: number }[];
 }
 
@@ -69,7 +71,10 @@ const TIER_NAMES: readonly (readonly [string, string])[] = [
   ["mythril", "Mythril"],
 ];
 
-const LADDER_NAMES: Readonly<Record<string, string>> = { "raid:": "Raid milestones", "war:": "War milestones" };
+const LADDER_NAMES: Readonly<Record<string, readonly [name: string, counts: string]>> = {
+  "raid:": ["Raid milestones", "Raids"],
+  "war:": ["War milestones", "Wars"],
+};
 
 const SLOTS: readonly QuestSlot[] = ["daily", "weekly", "timed", "repeatable"];
 
@@ -117,7 +122,8 @@ export function ratesOf(rules: Rules, changes: readonly RuleChange[]): Rates {
         ? null
         : { everyHours: quests.timed.everyMs / HOUR_MS, openHours: quests.timed.openMs / HOUR_MS },
     ladders: achievements.ladders.map((ladder) => ({
-      name: LADDER_NAMES[ladder.prefix] ?? `${ladder.prefix} milestones`,
+      name: LADDER_NAMES[ladder.prefix]?.[0] ?? `${ladder.prefix} milestones`,
+      counts: LADDER_NAMES[ladder.prefix]?.[1] ?? ladder.prefix,
       tiers: TIER_NAMES.flatMap(([id, name]) => {
         const leaf = ladder.leafByMilestone.get(id);
         return leaf === undefined ? [] : [{ id, name, leaf }];
