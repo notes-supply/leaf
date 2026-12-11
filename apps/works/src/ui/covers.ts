@@ -50,7 +50,7 @@ export const coverReads = (): number => kept.reads;
  * screen (a name moved aside out of one stays on it). The column down the side by its buttons, each
  * where it shows: the corner's row on a large screen, its column on a phone.
  */
-const OVER_MAP = "nav.rungs, #purse, #side button, #abroad, .outline-key";
+const OVER_MAP = "nav.rungs, #purse, #side button, #abroad, .outline-key, #cat";
 
 /** Where the parts of the interface over the map show now, in CSS pixels; none that is not shown: what a place's card keeps clear of (`ui/place-card.ts`). */
 export function coverBoxes(): Box[] {

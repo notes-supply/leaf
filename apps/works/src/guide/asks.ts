@@ -1,0 +1,538 @@
+/**
+ * What Sootpaw is asked in the Works, and what it answers (`cat.ts` shows them): each question in a
+ * player's words, finishing "How do I ...", listed only while the yard has what it is about. An answer
+ * is the cat talking: what to do in the plainest words, then the number that matters, read from the
+ * rules and your own yard, and at most a dry aside after the instructions. Where the page can show the
+ * thing, it says where (`Show`): a tile's card and the button on it, a panel, a view of the yard's
+ * sheet, or a button of the page's own. Showing never spends, builds or sends anything.
+ *
+ * Which come first: those about the card or panel open now, then those about what the yard got most
+ * recently, by the tier where it opens in the rules.
+ */
+import {
+  ALL_KINDS,
+  CART_HOLDS,
+  CARTDOCK,
+  cartEvery,
+  CARTS_FIRST,
+  cartsMost,
+  GOALS,
+  highest,
+  HOUSE,
+  isGraded,
+  ITEM_INFO,
+  type Kind,
+  KIND_INFO,
+  kindName,
+  LOADING,
+  locked,
+  nextCart,
+  OUTPOST_TIERS,
+  outpostPrice,
+  power,
+  type Route,
+  routeAt,
+  TICK_MS,
+  UNDO_MOST,
+  wayTo,
+} from "@sequoia-leaf/factory";
+import { GRADES } from "@sequoia-leaf/factory/content/machines.ts";
+import { countryOpen } from "@sequoia-leaf/kit/live.ts";
+import { coinsText, num, timeText, whole } from "@sequoia-leaf/kit/say.ts";
+
+import { out } from "../figure/out.ts";
+import { offered } from "../home/offer.ts";
+import { CARTS_WAIT_WORDS } from "../kinds/route-card.ts";
+import { outpostsOffered } from "../outposts/open.ts";
+import { wantsOf } from "../sends/docks.ts";
+import { S } from "../state.ts";
+import { usable } from "../tools.ts";
+import { troubled } from "../trouble.ts";
+import { landForSale } from "../ui/land-list.ts";
+import type { PanelId } from "../ui/panels.ts";
+import type { View } from "../ui/views.ts";
+
+/** Where "Show me" goes: a tile's card with the button on it to light (none: the card alone), a panel, a view of the yard's sheet, a button of the page, or the towns on the map. */
+export type Show =
+  | { readonly card: number; readonly button: string | null }
+  | { readonly panel: PanelId }
+  | { readonly view: View }
+  | { readonly part: string }
+  | { readonly towns: true };
+
+/** An answer: two or three short sentences, and where the page can show the thing. */
+export interface Answer {
+  readonly lines: readonly string[];
+  readonly show: Show | null;
+}
+
+/** What is open as the question list is drawn: the tile whose card is pinned (-1 for none) and the panel up. */
+export interface Open {
+  readonly picked: number;
+  readonly panel: string | null;
+  /** Whether the yard's sheet has its lists yet (Trouble, Land): a yard of one plot has none. */
+  readonly lists: boolean;
+}
+
+export interface Ask {
+  readonly id: string;
+  /** How a player asks it, after "How do I ...". */
+  readonly ask: string;
+  /** Whether the yard has what it is about: only then is it listed. */
+  readonly has: () => boolean;
+  /** Whether the card or panel open is about it: then it goes first. */
+  readonly about: (open: Open) => boolean;
+  /** The tier where what it is about opens: the higher, the more recently a yard got it. */
+  readonly opens: () => number;
+  readonly answer: (open: Open) => Answer;
+}
+
+// ---------- what the yard has ----------
+
+/** The tier of the first goal that unlocks a kind; 0 for one a new yard has. */
+function tierOfKind(k: Kind): number {
+  const name = kindName(k);
+  return GOALS.find((g) => g.unlocks.kinds?.some((n) => n === name))?.tier ?? 0;
+}
+
+/** The tier of the first goal that opens a second grade of anything. */
+const gradesTier = (): number =>
+  GOALS.find((g) => Object.values(g.unlocks.grades ?? {}).some((n) => (n ?? 0) >= 2))?.tier ?? 0;
+
+/** The kind standing on the tile whose card is open, if any. */
+const kindOpen = (open: Open): number | undefined => (open.picked < 0 ? undefined : S.world.kind[open.picked]);
+
+/** The route of the dock whose card is open, if it is a dock on one. */
+function routeOpen(open: Open): Route | null {
+  const k = kindOpen(open);
+  if (k !== LOADING && k !== CARTDOCK) return null;
+  return routeAt(S.world, open.picked, k === LOADING);
+}
+
+/** A dock of a route standing in the yard you build in: its loading dock, else its cart dock; -1 for none. */
+function dockHere(r: Route): number {
+  if (r.from === S.world.site) return r.load;
+  return r.to === S.world.site && r.town === null ? r.drop : -1;
+}
+
+/** The route an answer is about: the open card's, else the first with a dock here, else the first. */
+const routeOf = (open: Open): Route | null =>
+  routeOpen(open) ?? S.home.routes.find((r) => dockHere(r) >= 0) ?? S.home.routes[0] ?? null;
+
+/** The first loading dock standing in this yard with no route, else any loading dock here; -1 for none. */
+function loadingDock(): number {
+  const w = S.world;
+  let any = -1;
+  for (let i = 0; i < w.kind.length; i++) {
+    if (w.kind[i] !== LOADING || (w.part[i] ?? 0) !== 0) continue;
+    if (routeAt(w, i, true) === null) return i;
+    if (any < 0) any = i;
+  }
+  return any;
+}
+
+/** The own tile of the first piece of a kind standing in this yard; -1 for none. */
+function tileOf(k: Kind): number {
+  const w = S.world;
+  for (let i = 0; i < w.kind.length; i++) if (w.kind[i] === k && (w.part[i] ?? 0) === 0) return i;
+  return -1;
+}
+
+/** The town an answer about towns names: the open dock's route's, any route's to a town, else the nearest by road. */
+function townOf(open: Open): number | null {
+  const r = routeOpen(open) ?? S.home.routes.find((x) => x.town !== null) ?? null;
+  if (r !== null && r.town !== null) return r.town;
+  const near = S.home.towns.names
+    .map((_, t) => ({ t, way: wayTo(S.home, t) }))
+    .filter((x) => x.way !== null)
+    .toSorted((a, b) => (a.way ?? 0) - (b.way ?? 0))[0];
+  return near?.t ?? null;
+}
+
+const townName = (t: number): string => S.home.towns.names[t] ?? "The town";
+
+/** Whether the yard may send to towns: the loading dock open, and a home in the country that knows of a town. */
+const sends = (): boolean => usable(LOADING) && S.home.towns.names.length > 0;
+
+/** The highest grade any kind may be built at here. */
+const topGrade = (): number => Math.max(0, ...ALL_KINDS.map((k) => (isGraded(k) ? highest(S.world.open, k) : 0)));
+
+/** A list as a sentence says it: "a, b and c". */
+const listed = (all: readonly string[]): string | null =>
+  all.length <= 1 ? (all[0] ?? null) : `${all.slice(0, -1).join(", ")} and ${all.at(-1) ?? ""}`;
+
+/** What the clearing of the yard you build in still asks for, as many of each ("120 planks and 40 bricks"); none where none is under way. */
+function clearingWants(): string | null {
+  const c = S.world.clearing;
+  if (c === null) return null;
+  return listed(
+    ITEM_INFO.flatMap((info, n) => {
+      const more = (c.want[n] ?? 0) - (c.filled[n] ?? 0);
+      return more > 0 && info ? [`${whole(more)} ${info.many}`] : [];
+    }),
+  );
+}
+
+/** Whether a home is offered here: to choose (a yard on the guild land), to move (a yard in its home), or neither. */
+const homeOffer = (): "choose" | "move" | null =>
+  offered({ open: countryOpen(), visiting: S.visiting !== null, alone: S.alone, landId: S.home.land.id });
+
+/** How many of this tier's lessons and its commission are not done yet; none where no tier comes after. */
+function leftInTier(): number | null {
+  const open = S.world.open;
+  const closers = GOALS.flatMap((g, n) =>
+    g.tier === open.tier && (g.kind === "lesson" || g.kind === "commission") ? [n] : [],
+  );
+  return closers.length === 0 ? null : closers.filter((n) => open.done[n] !== 1).length;
+}
+
+/** "2 pieces are" or "1 piece is". */
+const are = (n: number, one: string, many: string): string => `${whole(n)} ${n === 1 ? `${one} is` : `${many} are`}`;
+
+// ---------- the questions ----------
+
+const carts: Ask = {
+  id: "carts",
+  ask: "get more carts?",
+  has: () => S.home.routes.length > 0,
+  about: (o) => routeOpen(o) !== null,
+  opens: () => tierOfKind(LOADING),
+  answer: (o) => {
+    const r = routeOf(o);
+    const at = r === null ? -1 : dockHere(r);
+    const show = at < 0 ? null : { card: at, button: "Buy a cart" };
+    if (r === null) return { lines: [], show };
+    const price = nextCart(r);
+    if (price === null)
+      return {
+        lines: [
+          "This route has all the carts its road takes: send from another loading dock for more.",
+          `A road of ${whole(r.length)} tiles takes ${whole(cartsMost(r.length))} carts at most.`,
+        ],
+        show,
+      };
+    return {
+      lines: [
+        "Open a dock's card on the route and press Buy a cart.",
+        `The next cart costs ${coinsText(price)}, then one leaves every ${timeText(cartEvery(r.length, r.carts + 1))}; this road takes ${whole(cartsMost(r.length))} at most.`,
+        "Carts never ask for a nap, which is suspicious.",
+      ],
+      show,
+    };
+  },
+};
+
+const send: Ask = {
+  id: "send",
+  ask: "send things to a town?",
+  has: sends,
+  about: (o) => kindOpen(o) === LOADING && routeOpen(o) === null,
+  opens: () => tierOfKind(LOADING),
+  answer: () => {
+    const at = loadingDock();
+    return {
+      lines: [
+        "Build a loading dock and belt things into it, then press Send to… on its card and pick a town.",
+        `A route is free and comes with ${whole(CARTS_FIRST)} carts of ${whole(CART_HOLDS)} things; the first leaves ${CARTS_WAIT_WORDS} after you send.`,
+      ],
+      show:
+        at >= 0 && routeAt(S.world, at, true) === null
+          ? { card: at, button: "Send to…" }
+          : { part: `#dock [data-tool="${LOADING}"]` },
+    };
+  },
+};
+
+const wants: Ask = {
+  id: "wants",
+  ask: "see what a town wants?",
+  has: () => sends() && S.home.towns.orders.some((o) => o !== null),
+  about: (o) => kindOpen(o) === LOADING || kindOpen(o) === CARTDOCK,
+  opens: () => tierOfKind(LOADING),
+  answer: (o) => {
+    const t = townOf(o);
+    const what = t === null ? null : wantsOf(t);
+    const at = loadingDock();
+    return {
+      lines: [
+        "Press Send to… on a loading dock's card: each town says what its order wants.",
+        t !== null && what !== null
+          ? `${townName(t)} wants ${what} now.`
+          : "A town with no order wants nothing just now.",
+      ],
+      show: at < 0 ? null : { card: at, button: routeAt(S.world, at, true) === null ? "Send to…" : null },
+    };
+  },
+};
+
+const full: Ask = {
+  id: "full",
+  ask: "sell for full price?",
+  has: () => S.home.routes.some((r) => r.town !== null),
+  about: (o) => (routeOpen(o)?.town ?? null) !== null,
+  opens: () => tierOfKind(LOADING),
+  answer: (o) => {
+    const t = townOf(o);
+    const what = t === null ? null : wantsOf(t);
+    const r = routeOpen(o) ?? S.home.routes.find((x) => x.town !== null && x.town === t) ?? null;
+    const at = r === null ? -1 : dockHere(r);
+    return {
+      lines: [
+        "Send a town only what its order wants: anything else sells for half.",
+        t !== null && what !== null
+          ? `${townName(t)}'s order wants ${what}.`
+          : "A town with no order buys everything at full price.",
+        "I only eat what I ask for too.",
+      ],
+      show: at < 0 ? null : { card: at, button: null },
+    };
+  },
+};
+
+const getHome: Ask = {
+  id: "home",
+  ask: "get a home?",
+  has: () => homeOffer() === "choose",
+  about: () => false,
+  opens: () => 0,
+  answer: () => ({
+    lines: [
+      "Press Choose your home, then pick a free site on the map.",
+      "Your yard goes there with everything in it, and anybody passing sees it run.",
+    ],
+    show: { part: "#corner .home-out" },
+  }),
+};
+
+const moveHome: Ask = {
+  id: "move",
+  ask: "move my home?",
+  has: () => homeOffer() === "move",
+  about: () => false,
+  opens: () => 0,
+  answer: () => ({
+    lines: [
+      "Press Move your home, then pick a free site on the map.",
+      "It moves with everything in it, once a day, until you buy one of its site's own plots.",
+    ],
+    show: { part: "#corner .home-out" },
+  }),
+};
+
+const outpost: Ask = {
+  id: "outpost",
+  ask: "get an outpost?",
+  has: outpostsOffered,
+  about: () => false,
+  opens: () => OUTPOST_TIERS[S.home.outposts.length] ?? 0,
+  answer: () => ({
+    lines: [
+      "Drive to a town that takes outposts and press the Outpost site sign at a free site's gate.",
+      `Your next one costs ${coinsText(outpostPrice(S.home.outposts.length))}, and you may hold ${whole(OUTPOST_TIERS.length)}.`,
+    ],
+    show: { towns: true },
+  }),
+};
+
+const feed: Ask = {
+  id: "feed",
+  ask: "feed my outpost's house?",
+  has: () => S.home.outposts.length > 0,
+  about: (o) => kindOpen(o) === HOUSE,
+  opens: () => OUTPOST_TIERS[0] ?? 0,
+  answer: () => {
+    const here = S.world.site !== null;
+    const wanted = here ? clearingWants() : null;
+    const at = here ? tileOf(HOUSE) : -1;
+    return {
+      lines: [
+        "Belt what the outpost's clearing asks for into its house, from any side: it takes nothing else.",
+        wanted === null ? "It takes nothing until a plot there is being cleared." : `It still asks for ${wanted}.`,
+        "Fussy, like me.",
+      ],
+      show: at < 0 ? null : { card: at, button: null },
+    };
+  },
+};
+
+const coins: Ask = {
+  id: "coins",
+  ask: "earn Coins?",
+  has: () => true,
+  about: (o) => o.panel === "orders",
+  opens: () => 0,
+  answer: () => {
+    const best = Math.max(0, ...S.world.board.map((s) => s.pay));
+    return {
+      lines: [
+        "Belt items into the depot to fill orders, then press Hand over in Orders.",
+        best > 0
+          ? `The best side order on your board pays ${coinsText(best)}.`
+          : "Lessons and commissions pay as you finish them.",
+      ],
+      show: { panel: "orders" },
+    };
+  },
+};
+
+const tierUp: Ask = {
+  id: "tier",
+  ask: "unlock more machines?",
+  has: () => leftInTier() !== null,
+  about: (o) => o.panel === "tier" || o.panel === "research",
+  opens: () => 0,
+  answer: () => ({
+    lines: [
+      "Finish this tier's lessons and its commission: the next tier opens new machines.",
+      `${are(leftInTier() ?? 0, "goal", "goals")} left before tier ${whole(S.world.open.tier + 1)}.`,
+    ],
+    // The tier's screen opens with tier 1 (`tierOpen`); before it, Orders shows the lesson in hand.
+    show: { panel: S.world.open.tier >= 1 ? "tier" : "orders" },
+  }),
+};
+
+const faster: Ask = {
+  id: "faster",
+  ask: "make a machine faster?",
+  has: () => topGrade() >= 2,
+  about: (o) => isGraded(kindOpen(o) ?? -1),
+  opens: gradesTier,
+  answer: (o) => {
+    const two = GRADES[1];
+    const k = kindOpen(o);
+    return {
+      lines: [
+        "Pick its kind in the toolbar, choose a higher grade on the line above it, and build over the one standing.",
+        two
+          ? `Grade 2 works ${num(two.pace)} times as fast and costs ${num(two.price)} times as much; you pay only the difference.`
+          : "A higher grade works faster.",
+      ],
+      show: k !== undefined && isGraded(k) ? { part: `#dock [data-tool="${k}"]` } : null,
+    };
+  },
+};
+
+const stopped: Ask = {
+  id: "stopped",
+  ask: "fix a stopped machine?",
+  has: () => true,
+  about: (o) => o.panel === "depot",
+  opens: () => 0,
+  answer: (o) => {
+    const found = troubled(S.world);
+    const n = found.count;
+    const now = n === 0 ? "Nothing is stopped now. I checked twice." : `${are(n, "piece", "pieces")} stopped now.`;
+    // A yard of one plot has no Trouble list yet: the stopped piece's own card says why.
+    if (!o.lists)
+      return {
+        lines: ["Click a piece that has stopped: its card says why.", now],
+        show: n === 0 ? null : { card: found.tiles[0] ?? -1, button: null },
+      };
+    return {
+      lines: ["Open the yard's sheet at Trouble: it lists each stopped piece and why.", now],
+      show: { view: "trouble" },
+    };
+  },
+};
+
+const more: Ask = {
+  id: "power",
+  ask: "get more power?",
+  has: () => true,
+  about: (o) => o.panel === "power",
+  opens: () => 0,
+  answer: () => {
+    const givers = ALL_KINDS.flatMap((k) => {
+      const info = KIND_INFO[k];
+      return info && info.gives > 0 && locked(S.world.open, { build: k }) === null ? [info.name.toLowerCase()] : [];
+    });
+    const p = power(S.world);
+    return {
+      lines: [
+        givers.length === 0
+          ? "Finish your lessons: the first thing that makes power opens soon."
+          : `Build a ${givers.join(" or a ")}, and pylons so its power reaches your machines.`,
+        `You make ${whole(p.supply)} power and use ${whole(p.demand)}.`,
+      ],
+      show: { panel: "power" },
+    };
+  },
+};
+
+const undo: Ask = {
+  id: "undo",
+  ask: "undo a mistake?",
+  has: () => true,
+  about: () => false,
+  opens: () => 0,
+  answer: () => ({
+    lines: [
+      "Press Undo at the end of the line over the toolbar, or Ctrl+Z.",
+      `It takes back your last ${whole(UNDO_MOST)} changes, while what they touched still stands as it was.`,
+    ],
+    show: { part: "#hand .undo" },
+  }),
+};
+
+const land: Ask = {
+  id: "land",
+  ask: "get more land?",
+  has: () => out() !== null && landForSale(S.world).length > 0,
+  about: (o) => o.panel === "depot",
+  opens: () => 0,
+  answer: () => ({
+    lines: [
+      "Open the yard's sheet at Land, press Show me on a plot, then Buy on its card.",
+      `The cheapest plot for sale costs ${coinsText(Math.min(...landForSale(S.world).map((p) => p.price)))}.`,
+    ],
+    show: { view: "land" },
+  }),
+};
+
+const town: Ask = {
+  id: "town",
+  ask: "get back to town?",
+  has: () => true,
+  about: () => false,
+  opens: () => 0,
+  answer: () => ({
+    lines: [
+      "Press Back to town at the top right.",
+      `Your yard keeps working for ${whole((S.world.open.away * TICK_MS) / 3_600_000)} hours while you are away.`,
+      "I'll mind it, mostly.",
+    ],
+    show: { part: "#corner .way-out" },
+  }),
+};
+
+/** Every question, in the order they are listed when nothing else orders them. */
+export const ASKS: readonly Ask[] = [
+  carts,
+  send,
+  wants,
+  full,
+  outpost,
+  feed,
+  land,
+  faster,
+  tierUp,
+  more,
+  stopped,
+  coins,
+  getHome,
+  moveHome,
+  undo,
+  town,
+];
+
+/** How many questions show at once; "More" shows the rest. */
+export const SHOWN = 6;
+
+/** The questions the yard has: those about what is open first, then by how recently the yard got what they are about, then in their order. */
+export function asked(open: Open): Ask[] {
+  return ASKS.map((a, n) => ({ a, n }))
+    .filter(({ a }) => a.has())
+    .map(({ a, n }) => ({ a, n, about: a.about(open) ? 1 : 0, opens: a.opens() }))
+    .toSorted((p, q) => q.about - p.about || q.opens - p.opens || p.n - q.n)
+    .map(({ a }) => a);
+}
