@@ -1,0 +1,10 @@
+{
+  "id": "hollow-party",
+  "at": "2026-12-11T20:45Z",
+  "title": "pick who leaves a full party",
+  "lines": [
+    "tap Edit party in the Hollow to add or remove critters. if all six spots are taken, you choose who swaps out.",
+    "you can search by nickname or move. open a card to see what the move does and when your critter changes form.",
+    "dragging Smudge across the screen should no longer turn it into a toothpick."
+  ]
+}

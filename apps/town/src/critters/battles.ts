@@ -166,23 +166,23 @@ function board(h: Host, at: BattlesAt, acts: BattleActs): HTMLElement[] {
         "k-grow cr-lines",
         {},
         el("span", "k-label", { text: "Rating" }),
-        el("span", "k-read", { text: `Won ${whole(b.won)}. Lost ${whole(b.lost)}. Drawn ${whole(b.drawn)}.` }),
+        el("span", "k-read", { text: `${whole(b.won)} wins · ${whole(b.lost)} losses · ${whole(b.drawn)} draws` }),
       ),
     ),
     el("div", "k-read", {
       text:
         b.paid.left > 0
-          ? `${b.paid.left} of ${b.paid.most} matches still pay xp today.`
-          : "No more matches pay xp today. They still move your rating.",
+          ? `Matches left for XP today · ${b.paid.left}/${b.paid.most}`
+          : "Daily XP limit reached. Matches still count toward rating.",
     }),
     el("div", "k-read k-dim", {
-      text: `A match meets another player's party of the same size. Every critter fights at level ${b.level}.`,
+      text: `Equal party sizes. All critters fight at level ${b.level}.`,
     }),
     why === null ? null : cannot,
     el("div", "cr-finds", {}, find, spar),
     el("div", "k-label", { text: "Last matches" }),
     matches.length === 0
-      ? el("div", "k-read k-dim cr-none", { text: "No match fought yet." })
+      ? el("div", "k-read k-dim cr-none", { text: "No matches yet." })
       : el("div", "cr-matches", {}, ...matches.map((m) => matchRow(m, acts))),
   ].filter((n) => n !== null);
 }
@@ -194,7 +194,7 @@ function picker(h: Host, at: BattlesAt): HTMLElement[] {
   });
   back.dataset.keep = "back";
   return [
-    el("div", "cr-who", {}, back, el("span", "k-read k-grow", { text: "A spar moves no rating and pays no xp." })),
+    el("div", "cr-who", {}, back, el("span", "k-read k-grow", { text: "Spar for practice. No rating or XP." })),
     ...peoplePicker(h.life, at, {
       word: "Spar",
       label: (name) => `Spar with ${name}`,

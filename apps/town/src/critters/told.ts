@@ -48,10 +48,10 @@ export const jarOpened = (
 ): Jar => (was !== null && was.sighting.n === sighting ? was.jar : "clay");
 
 export const ITEM_WORDS: Readonly<Record<Item, { readonly name: string; readonly does: string }>> = {
-  clay: { name: "Clay jar", does: "Catches at the critter's own chance. Comes back by itself." },
-  glass: { name: "Glass jar", does: `${NUMBERS.catch.jar.glass} times the chance.` },
-  amber: { name: "Amber jar", does: `${NUMBERS.catch.jar.amber} times the chance.` },
-  sap: { name: "Sap", does: "Carried on a walk. 1 sap keeps a walk going after a lost fight." },
+  clay: { name: "Clay jar", does: "Base catch chance. Refills over time." },
+  glass: { name: "Glass jar", does: `${NUMBERS.catch.jar.glass} times the base catch chance.` },
+  amber: { name: "Amber jar", does: `${NUMBERS.catch.jar.amber} times the base catch chance.` },
+  sap: { name: "Sap", does: "Spend 1 sap to keep walking after a loss." },
   honey: { name: "Honey", does: `+${NUMBERS.catch.honey}% chance on 1 throw.` },
 };
 const AN = /^[aeiou]/i;
@@ -102,7 +102,7 @@ export function stretchTold(s: Stretch): StretchTold {
       lines.push(`Won. +${whole(m.xp)} xp each.`);
       const lead = m.wild[0];
       if (m.sighting !== undefined && lead) lines.push(`A ${kindName(lead.species)} waits to be caught.`);
-      else lines.push(`${NUMBERS.sightings} sightings wait already. Nothing new waits.`);
+      else lines.push(`Sightings full (${NUMBERS.sightings}).`);
     } else lines.push(m.sap ? "Lost. 1 sap used, the walk went on." : "Lost. The party came home.");
   }
   if (s.found) lines.push(`Found ${anItem(s.found)}.`);
@@ -111,9 +111,9 @@ export function stretchTold(s: Stretch): StretchTold {
 }
 
 const HOME_WORDS: Readonly<Record<HomeWhy, string>> = {
-  done: "The walk is done.",
-  beaten: "Beaten with no sap left. The party came home.",
-  called: "Called home.",
+  done: "Walk complete.",
+  beaten: "Lost a fight with no sap left.",
+  called: "Returned early.",
 };
 export const homeLine = (why: HomeWhy): string => HOME_WORDS[why];
 
@@ -191,17 +191,6 @@ export function broughtOf(walk: WalkView, view: Pick<CrittersView, "hollow" | "p
 /** How far through its level a critter is, 0 to 1. */
 export const shareOf = (c: Pick<CritterView, "level" | "toNext">): number =>
   c.toNext === null ? 1 : 1 - c.toNext / Math.max(1, xpAt(c.level + 1) - xpAt(c.level));
-
-/** What the next level needs, and where a critter is in its levels. */
-export function levelLine(c: Pick<CritterView, "level" | "toNext">): string {
-  if (c.toNext === null) return `Level ${c.level}, the highest.`;
-  return `Level ${c.level}. ${whole(c.toNext)} xp to level ${c.level + 1}.`;
-}
-
-/** The next form a species takes past a level, and the level it comes at; null for one fully grown. */
-export function nextForm(species: string, level: number): { readonly name: string; readonly from: number } | null {
-  return kindOf(species)?.forms.find((f) => f.from > level) ?? null;
-}
 
 // ---------- matches ----------
 

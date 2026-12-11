@@ -434,12 +434,25 @@
   gap: calc(var(--u) * 5);
 }
 .co-card {
-  touch-action: none;
+  /* The slot travels from the shelf by its top left. The face tilts around its own centre. */
+  transform-origin: 0 0;
+  touch-action: pan-y;
   cursor: grab;
 }
-.co-card > .cc {
-  transform-origin: 0 0;
-  transition: none;
+.co-card.down {
+  cursor: grabbing;
+}
+.co-card::before {
+  content: none;
+}
+.cs.co-card > .cc {
+  --up: 0;
+  --sc: 1;
+  transform-origin: center;
+  transition: transform 0.16s ease-out;
+}
+.cs.co-card.on > .cc {
+  transition-duration: 0.07s;
 }
 /* The figure may hop out over the frame; only its foot is hidden, behind the name. */
 .co-card .cc-win {
@@ -447,6 +460,7 @@
   clip-path: inset(calc(var(--u) * -80) calc(var(--u) * -80) 0);
 }
 .co-card canvas {
+  pointer-events: none;
   position: absolute;
   left: 50%;
   bottom: 0;
@@ -578,6 +592,7 @@
     align-items: start;
     justify-items: center;
     gap: calc(var(--u) * 6);
+    overflow-x: hidden;
     overflow-y: auto;
     padding: calc(var(--u) * 26) max(calc(var(--u) * 5), var(--edge)) calc(var(--u) * 34);
   }

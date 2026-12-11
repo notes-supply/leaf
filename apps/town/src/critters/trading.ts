@@ -246,7 +246,7 @@ export function makeTrades(h: TradeHost, root: HTMLElement): TradesUi {
     }
     const status =
       o.status === "waiting"
-        ? el("span", "k-gold cr-waits", { text: `Waits ${until(o.until, h.now())} more` })
+        ? el("span", "k-gold cr-waits", { text: `Expires in ${until(o.until, h.now())}` })
         : el("span", "k-read k-dim", { text: offerEnded(o, made) });
     return el(
       "div",
@@ -310,14 +310,14 @@ export function makeTrades(h: TradeHost, root: HTMLElement): TradesUi {
       ...part("Ended without a trade", t.ended.map(offerRow)),
     ];
     const about = t.open
-      ? `${t.today} of ${t.limits.daily} trades finished today. An offer waits ${t.limits.hours} hours for its answer.`
+      ? `${t.today}/${t.limits.daily} trades today. Offers expire after ${t.limits.hours} hours.`
       : null;
     return [
       about === null
         ? el("div", "k-read k-gold cr-why", { role: "status", text: TRADING_SHUT })
         : el("div", "k-read", { text: about }),
       el("div", "cr-finds", {}, start),
-      ...(rows.length > 0 ? rows : [el("div", "k-read k-dim cr-none", { text: "No offers and no trades yet." })]),
+      ...(rows.length > 0 ? rows : [el("div", "k-read k-dim cr-none", { text: "No trades yet." })]),
     ];
   }
 
@@ -406,11 +406,7 @@ export function makeTrades(h: TradeHost, root: HTMLElement): TradesUi {
     const whose = side === "mine" ? "Your hollow" : `${m.them.name}'s hollow`;
     const asking = side === "theirs" && m.theirs === null;
     const refused = side === "theirs" && m.theirs !== null && "refused" in m.theirs ? m.theirs.refused : null;
-    const none = asking
-      ? "Asking Leaf for their hollow."
-      : cards.length + bag.length === 0
-        ? "Nothing more to offer."
-        : null;
+    const none = asking ? "Loading critters…" : cards.length + bag.length === 0 ? "Nothing more to offer." : null;
     return el(
       "section",
       `cr-holding ${side}`,
@@ -639,7 +635,7 @@ export function makeTrades(h: TradeHost, root: HTMLElement): TradesUi {
     });
     back.dataset.keep = "back";
     return [
-      el("div", "cr-who", {}, back, el("span", "k-read k-grow", { text: "Pick whom the offer is to." })),
+      el("div", "cr-who", {}, back, el("span", "k-read k-grow", { text: "Choose a player." })),
       ...peoplePicker(h.life, at.people, {
         word: "Offer",
         label: (name) => `Make an offer to ${name}`,

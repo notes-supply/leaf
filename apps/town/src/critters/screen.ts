@@ -33,6 +33,7 @@ import {
   bagPanel,
   dexPanel,
   type Host,
+  moveLine,
   partyHead,
   partyRows,
   sightingRows,
@@ -310,7 +311,7 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     else if (note.t === "bought") {
       sfx.buy();
       say(`Bought ${note.count} ${ITEM_WORDS[note.item].name.toLowerCase()} for ${coinsText(note.coins)}.`);
-    } else if (note.t === "freed") say("It has gone back to the woods.", "leaf");
+    } else if (note.t === "freed") say("Critter released.", "leaf");
   }
 
   async function during(moment: () => Promise<void>): Promise<void> {
@@ -548,8 +549,7 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
         "k-card cr-starter",
         { type: "button", "aria-pressed": String(at.picked === id) },
         el("b", "k-title", { text: kind.name }),
-        el("span", "k-read", { text: kind.is }),
-        el("span", "k-d", { text: kind.quip }),
+        moveLine(kind),
       );
       card.dataset.keep = id;
       life.on(card, "click", () => pick(id));
@@ -723,12 +723,9 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
       ribbon.replaceChildren(el("div", "k-plaque cr-out", {}, name, left), ...(news ? [news] : []));
       return;
     }
-    const welcome = button("", ["Welcome them home"], (b) => void send({ do: "home" }, b));
+    const welcome = button("", ["Collect rewards"], (b) => void send({ do: "home" }, b));
     welcome.dataset.keep = "welcome";
-    ribbon.replaceChildren(
-      el("div", "k-plaque cr-out", {}, el("span", "", { text: "Your party is back from" }), name),
-      welcome,
-    );
+    ribbon.replaceChildren(el("div", "k-plaque cr-out", {}, el("span", "", { text: "Back from" }), name), welcome);
   }
 
   function dockSub(id: Tab): string {
@@ -761,7 +758,7 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
           `k-btn wood cr-tab${t.narrow ? " narrow" : ""}${waits ? " waits" : ""}`,
           { type: "button", "aria-pressed": String(now === t.id), "aria-label": t.name },
           pic(dockPic(t.pic), 2),
-          el("span", "cr-tabname", { text: t.name }),
+          el("span", "cr-tabname", { text: t.id === "sightings" ? "Wild" : t.name }),
           el("span", "cr-tabsub", { text: dockSub(t.id) }),
         );
         b.dataset.keep = t.id;
@@ -823,7 +820,6 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
   // ---------- the view ----------
 
   function back1(): void {
-    if (hollow.back()) return;
     if (at.fight?.over) endFight();
     else if (at.fight) at.fight.skip?.();
     else if (at.catch) endCatch();
@@ -849,10 +845,7 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
   render();
   purseNow();
   document.body.append(root);
-  const done = dialog(root, "Critters", back1, (e) => {
-    const step = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
-    return step !== 0 && !e.shiftKey && !(e.target instanceof HTMLInputElement) && hollow.step(step);
-  });
+  const done = dialog(root, "Critters", back1);
   address(true);
   life.hold(
     watch(() => {

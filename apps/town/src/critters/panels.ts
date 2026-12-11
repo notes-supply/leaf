@@ -1,5 +1,5 @@
 /** What stands round the stage of Critters: the party, the sightings, the walk, the bag and the dex. */
-import type { Command, SightingView } from "@sequoia-leaf/critters";
+import type { Command, CritterView, SightingView } from "@sequoia-leaf/critters";
 import { NUMBERS } from "@sequoia-leaf/critters/numbers.ts";
 import { type Place, PLACES } from "@sequoia-leaf/critters/places.ts";
 import { FOR_SALE, type ForSale, ITEMS } from "@sequoia-leaf/critters/shapes.ts";
@@ -65,7 +65,7 @@ export function framed(
   return box;
 }
 
-const bar = (share: number, cls = ""): HTMLElement => {
+export const bar = (share: number, cls = ""): HTMLElement => {
   const fill = el("i");
   fill.style.setProperty("--v", `${Math.round(Math.max(0, Math.min(1, share)) * 100)}%`);
   return el("div", `k-bar ${cls}`.trim(), {}, fill);
@@ -162,8 +162,7 @@ function sightingRow(h: Host, s: SightingView, isNew: boolean): HTMLElement {
 
 export function sightingRows(h: Host): HTMLElement[] {
   const v = h.view();
-  if (v.sightings.length === 0)
-    return [el("div", "k-read k-dim cr-none", { text: "Nothing waits to be caught. A walk finds critters." })];
+  if (v.sightings.length === 0) return [el("div", "k-read k-dim cr-none", { text: "Go for a walk to find critters." })];
   return v.sightings.map((s) => sightingRow(h, s, !v.caught.includes(s.species)));
 }
 export const sightingsHead = (v: PageView): HTMLElement =>
@@ -329,7 +328,7 @@ function walking(h: Host): HTMLElement[] {
   const place = PLACES.find((p) => p.id === walk.place);
   const back = walk.home !== null;
   const call = back
-    ? button("wide", ["Welcome them home"], (b) => void h.send({ do: "home" }, b))
+    ? button("wide", ["Collect rewards"], (b) => void h.send({ do: "home" }, b))
     : button("wood sm", ["Return early"], (b) => void h.send({ do: "home" }, b));
   const left = el("b", "k-gold cr-left", {
     text: back ? homeLine(walk.home?.why ?? "done") : `${until(walk.until, h.now())} left`,
@@ -377,8 +376,8 @@ export function bagPanel(h: Host): HTMLElement[] {
   const v = h.view();
   const clay =
     v.clay.next === null
-      ? `All ${v.clay.most} are back.`
-      : `Next one back in ${until(v.clay.next, h.now())}. ${v.clay.most} at most come back.`;
+      ? "Fully stocked."
+      : `Next jar in ${until(v.clay.next, h.now())}. Refills up to ${v.clay.most}.`;
   return ITEMS.map((item) => {
     const sold = FOR_SALE.find((f) => f === item);
     return el(
@@ -407,47 +406,76 @@ export function bagPanel(h: Host): HTMLElement[] {
 
 // ---------- the dex ----------
 
-const rarity = (s: Told): HTMLElement => {
+export const rarity = (s: Told): HTMLElement => {
   const b = el("b", "cr-rarity", { text: s.rarity });
   b.style.setProperty("--c", RARITIES[s.rarity].colour);
   return b;
 };
 
-/** What is known of one species: all of it once caught, its name and where it lives once seen. */
+export function moveLine(s: Told): HTMLElement {
+  return el(
+    "div",
+    "cr-move",
+    {},
+    el(
+      "div",
+      "cr-line",
+      {},
+      el("b", "cr-name k-grow k-gold", { text: s.ability?.name ?? s.name }),
+      el("span", "k-dim", { text: s.range > 1 ? "Back row" : "Front row" }),
+    ),
+    el("div", "k-read", { text: s.quip }),
+  );
+}
+
+/** The Dex remembers forms even after a trade. A card highlights this individual's current form. */
+export function forms(v: PageView, s: Told, current?: CritterView): HTMLElement | null {
+  if (s.forms.length < 2) return null;
+  const active = current ? formNo(s.id, current.level) : null;
+  const held = new Set(v.forms[s.id]);
+  for (const c of v.hollow) if (c.species === s.id) held.add(formNo(s.id, c.level));
+  return el(
+    "div",
+    "cr-forms",
+    {},
+    ...s.forms.map((f, i) => {
+      const seen = held.has(i + 1);
+      return el(
+        "div",
+        "cr-form",
+        { "aria-current": active === i + 1 ? "step" : null },
+        framed(s.id, i + 1, { dark: !seen, moonlit: current?.moonlit ?? false }),
+        el("span", "cr-form-name", { text: seen || current ? f.name : "?" }),
+        el("span", "k-read k-dim", { text: `Lv ${f.from}` }),
+      );
+    }),
+  );
+}
+
 function known(v: PageView, s: Told): HTMLElement {
   const caught = v.caught.includes(s.id);
-  const lives = PLACES.filter((p) => s.lives.includes(p.habitat)).map((p) => `${p.name} (level ${p.level})`);
-  const most = Math.max(0, ...v.hollow.filter((c) => c.species === s.id).map((c) => formNo(s.id, c.level)));
+  const lives = PLACES.filter((p) => s.lives.includes(p.habitat)).map((p) => `${placeTitle(p)} (Lv ${p.level})`);
   return el(
     "div",
     "cr-known",
     {},
-    el("div", "k-row", {}, el("b", "k-title", { text: s.name }), caught ? rarity(s) : null),
-    caught ? el("div", "k-read", { text: s.is }) : el("div", "k-read k-dim", { text: "Seen, not caught yet." }),
-    caught ? el("div", "k-d", { text: s.quip }) : null,
-    el("div", "k-read", { text: `Lives in ${lives.join(", ")}.` }),
-    caught && s.forms.length > 1
-      ? el(
-          "div",
-          "cr-forms",
-          {},
-          ...s.forms.map((f, i) =>
-            el(
-              "span",
-              "cr-form",
-              {},
-              framed(s.id, i + 1, { dark: i + 1 > Math.max(1, most) }),
-              el("span", "k-label", { text: i + 1 > Math.max(1, most) ? `Level ${f.from}` : f.name }),
-            ),
-          ),
-        )
-      : null,
+    el(
+      "div",
+      "k-row",
+      {},
+      el("b", "k-title", { text: s.name }),
+      caught ? rarity(s) : el("span", "k-dim", { text: "Uncaught" }),
+    ),
+    el("div", "k-read k-dim", { text: lives.join(" · ") }),
+    caught ? forms(v, s) : null,
+    caught ? moveLine(s) : null,
   );
 }
 
 export function dexPanel(h: Host, picked: { id: string | null }): HTMLElement[] {
   const v = h.view();
-  const about = el("div", "cr-about");
+  const about = el("div", "cr-about k-scroll");
+  picked.id ??= v.caught[0] ?? v.seen[0] ?? null;
   const cells = SPECIES.map((s, i) => {
     const [caught, seen] = [v.caught.includes(s.id), v.seen.includes(s.id)];
     const label = caught ? s.name : seen ? `${s.name}, seen` : "Not seen yet";
@@ -459,18 +487,22 @@ export function dexPanel(h: Host, picked: { id: string | null }): HTMLElement[] 
       caught || seen ? framed(s.id, 1, { dark: !caught }) : framed(null),
       el("b", "cr-name", { text: caught || seen ? s.name : "?" }),
     );
-    if (!caught && !seen) cell.classList.add("off");
+    if (!caught && !seen) {
+      cell.classList.add("off");
+      cell.disabled = true;
+    }
     h.life.on(cell, "click", () => {
       if (!caught && !seen) return;
       picked.id = s.id;
       for (const c of cells) c.setAttribute("aria-pressed", String(c === cell));
       about.replaceChildren(known(v, s));
+      about.scrollTop = 0;
     });
     return cell;
   });
   const first = picked.id === null ? undefined : kindOf(picked.id);
-  if (first && v.seen.includes(first.id)) about.append(known(v, first));
-  else about.append(el("div", "k-read k-dim", { text: "Pick a critter you have seen." }));
+  if (first && (v.caught.includes(first.id) || v.seen.includes(first.id))) about.append(known(v, first));
+  else about.append(el("div", "k-read k-dim", { text: "Go for a walk to discover critters." }));
   return [
     el(
       "div",
@@ -481,7 +513,6 @@ export function dexPanel(h: Host, picked: { id: string | null }): HTMLElement[] 
         text: `of ${SPECIES.length} caught. ${v.seen.length} seen.`,
       }),
     ),
-    el("div", "cr-dexgrid", {}, ...cells),
-    about,
+    el("div", "cr-book", {}, el("div", "cr-dexgrid k-scroll", {}, ...cells), about),
   ];
 }

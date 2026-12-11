@@ -124,8 +124,7 @@ function makeStage(toy: Toy, geo: Geo, life: Scope) {
   const tall = Math.min(f.tall, f.room);
   // One too tall for the card stands lower, its foot behind the name.
   const feet = STAGE.h - STAGE.under - 2 + Math.max(0, tall + 2 - (geo.fh / geo.s - 3));
-  const at = { turn: 0, beat: 0 as 0 | 1, taps: 0, act: null as { name: Act; from: number } | null };
-  const settle = { from: 0, to: 0, at: -1 };
+  const at = { left: false, beat: 0 as 0 | 1, taps: 0, act: null as { name: Act; from: number } | null };
   let waiting = false;
 
   function draw(now: number): boolean {
@@ -133,12 +132,7 @@ function makeStage(toy: Toy, geo: Geo, life: Scope) {
     const k = act ? (now - act.from) / ACTS[act.name].ms : 1;
     if (act && k >= 1) at.act = null;
     const p: Posed = act && k < 1 ? ACTS[act.name].at(k) : {};
-    if (settle.at >= 0) {
-      const s = clamp((now - settle.at) / 260, 0, 1);
-      at.turn = settle.from + (settle.to - settle.from) * (1 - (1 - s) ** 3);
-      if (s >= 1) settle.at = -1;
-    }
-    const cos = Math.cos(at.turn + (p.spin ?? 0));
+    const cos = Math.cos(p.spin ?? 0);
     const lift = (p.lift ?? 0) + (f.flies ? 2 + at.beat : 0);
     g.clearRect(0, 0, STAGE.w, STAGE.h);
     if (toy.owned) {
@@ -150,7 +144,7 @@ function makeStage(toy: Toy, geo: Geo, life: Scope) {
       toy.draw(g, STAGE.w / 2, feet - lift, {
         pose: p.pose ?? "idle",
         beat: at.beat,
-        left: cos < 0,
+        left: cos < 0 ? !at.left : at.left,
         dark: !toy.owned,
         bend: {
           sx: Math.round(f.w * (Math.abs(cos) - 1)) + (p.sx ?? 0),
@@ -160,7 +154,7 @@ function makeStage(toy: Toy, geo: Geo, life: Scope) {
         },
       }),
     );
-    return at.act !== null || settle.at >= 0;
+    return at.act !== null;
   }
   function run(now: number): void {
     waiting = draw(now);
@@ -178,20 +172,16 @@ function makeStage(toy: Toy, geo: Geo, life: Scope) {
       at.beat = beat;
       wake();
     },
-    turnBy(d: number): void {
-      settle.at = -1;
-      at.turn += d;
-      wake();
-    },
-    rest(): void {
-      Object.assign(settle, { from: at.turn, to: Math.round(at.turn / Math.PI) * Math.PI, at: performance.now() });
+    face(left: boolean): void {
+      if (at.left === left) return;
+      at.left = left;
       wake();
     },
     tap(): void {
       const name: Act = toy.owned ? (TAPS[at.taps++ % TAPS.length] ?? "boop") : "knock";
-      at.act = { name, from: performance.now() };
+      if (!lessMotion()) at.act = { name, from: performance.now() };
       ACTS[name].sound();
-      if (name === "tumble") life.after(ACTS.tumble.ms * 0.72, () => sfx.boing());
+      if (name === "tumble" && !lessMotion()) life.after(ACTS.tumble.ms * 0.72, () => sfx.boing());
       navigator.vibrate?.(8);
       wake();
     },
@@ -305,8 +295,8 @@ export function openCard(
         draw: (g, x, y, o) => drawFigure(g, e.figure, x, y, o),
       }),
       said: (e) => said(host, e),
-      hint: (e) => (e.owned ? "Drag to turn it. Tap it." : "Nobody has carved yours yet."),
-      label: (e) => (e.owned ? `${e.name}. Drag to turn it, tap it to see what it does.` : "?"),
+      hint: (e) => (e.owned ? "Tap to play · Drag to turn" : "Not collected yet"),
+      label: (e) => (e.owned ? `${e.name}. Tap to play. Drag to turn.` : "?"),
     },
     into,
     first,
@@ -322,14 +312,14 @@ export function openView<E>(
   life: Scope,
   shut: () => void,
 ): Opened | null {
-  const geo = geoOf(window.innerWidth >= 900 && window.innerHeight >= 640 ? 6 : 4);
+  const scale = () => (window.innerWidth >= 900 && window.innerHeight >= 640 ? 6 : 4);
+  let geo = geoOf(scale());
   const stageBox = el("div", "co-stage");
   const say = el("div", "co-say k-scroll");
   const x = el("button", "k-btn wood icon co-x", { type: "button", "aria-label": "Close" }, glyph("close"));
   const prev = el("button", "k-btn wood icon co-prev", { type: "button", "aria-label": "Previous" }, glyph("back"));
   const next = el("button", "k-btn wood icon co-next", { type: "button", "aria-label": "Next" }, glyph("back"));
   const root = el("div", "co", {}, stageBox, say, prev, next, x);
-  stageBox.style.cssText = geoVars(geo);
   const on: { prize: string; slot: HTMLElement | null; stage: ReturnType<typeof makeStage> | null; life: Scope } = {
     prize: first,
     slot: null,
@@ -340,55 +330,84 @@ export function openView<E>(
   const source = (): HTMLElement | null => host.slotOf(on.prize);
   const words = (entry: E): HTMLElement[] => host.said(entry).filter((n) => n !== null);
 
-  function show(prize: string): boolean {
-    const entry = entryOf(prize);
-    if (!entry) return false;
+  function showStage(entry: E): void {
     on.life.close();
     on.life = life.child();
-    source()?.classList.remove("out");
-    on.prize = prize;
+    stageBox.style.cssText = geoVars(geo);
     const stage = makeStage(host.toy(entry), geo, on.life);
     const slot = host.card(entry, geo, stage.canvas);
     slot.classList.add("co-card");
     slot.setAttribute("aria-label", host.label(entry));
+    slot.setAttribute("role", "button");
+    slot.tabIndex = 0;
     on.stage = stage;
     on.slot = slot;
     turning(slot, stage, on.life);
     stageBox.replaceChildren(slot, el("div", "k-dim", { text: host.hint(entry) }));
+  }
+
+  function show(prize: string): boolean {
+    const entry = entryOf(prize);
+    if (!entry) return false;
+    source()?.classList.remove("out");
+    on.prize = prize;
+    showStage(entry);
     say.replaceChildren(...words(entry));
-    say.scrollTop = 0;
+    say.scrollTop = root.scrollTop = 0;
+    prev.hidden = next.hidden = host.entries().length < 2;
     source()?.classList.add("out");
     return true;
   }
 
   function turning(slot: HTMLElement, stage: ReturnType<typeof makeStage>, own: Scope): void {
-    const drag = { id: -1, x: 0, far: 0 };
+    const drag = { id: -1, x: 0, y: 0, moved: false };
+    const reset = (): void => {
+      drag.id = -1;
+      slot.classList.remove("down");
+      host.tilt(slot, null);
+    };
+    own.hold(reset);
     own.on(slot, "pointerdown", (e) => {
-      Object.assign(drag, { id: e.pointerId, x: e.clientX, far: 0 });
+      if (!e.isPrimary || e.button !== 0) return;
+      Object.assign(drag, { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false });
       held(slot, e.pointerId);
       slot.classList.add("down");
     });
     own.on(slot, "pointermove", (e) => {
+      if (!e.isPrimary) return;
       host.tilt(slot, e);
       if (e.pointerId !== drag.id) return;
       const dx = e.clientX - drag.x;
-      drag.x = e.clientX;
-      drag.far += Math.abs(dx);
-      if (drag.far > 6) stage.turnBy(dx * 0.014);
+      if (Math.hypot(dx, e.clientY - drag.y) > 6) drag.moved = true;
+      // Use the two actual facing sprites. A drag can stop anywhere without leaving the creature edge-on.
+      if (Math.abs(dx) > 6) {
+        stage.face(dx < 0);
+        drag.x = e.clientX;
+      }
     });
     const up = (e: PointerEvent): void => {
       if (e.pointerId !== drag.id) return;
-      drag.id = -1;
-      slot.classList.remove("down");
-      if (drag.far > 6) stage.rest();
-      else if (e.type === "pointerup") stage.tap();
+      reset();
+      if (!drag.moved && e.type === "pointerup") stage.tap();
     };
     own.on(slot, "pointerup", up);
     own.on(slot, "pointercancel", up);
+    own.on(slot, "lostpointercapture", up);
     own.on(slot, "pointerleave", () => host.tilt(slot, null));
+    own.on(slot, "keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      if (!e.repeat) stage.tap();
+    });
   }
 
   if (!show(first)) return null;
+  life.on(window, "resize", () => {
+    if (root.inert || geo.s === scale()) return;
+    geo = geoOf(scale());
+    const entry = entryOf(on.prize);
+    if (entry) showStage(entry);
+  });
   into.append(root);
   const from = source()?.getBoundingClientRect();
   const to = on.slot?.getBoundingClientRect();
@@ -416,6 +435,7 @@ export function openView<E>(
       );
   }
   function close(): void {
+    if (root.inert) return;
     const back = source();
     const a = on.slot?.getBoundingClientRect();
     const b = back?.getBoundingClientRect();
