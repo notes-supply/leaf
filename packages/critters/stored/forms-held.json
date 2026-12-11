@@ -1,0 +1,310 @@
+{
+  "game": "critters",
+  "v": 3,
+  "hollow": [
+    {
+      "n": 1,
+      "species": "fern",
+      "moonlit": false,
+      "xp": 5425,
+      "met": {
+        "at": 1796904000000,
+        "place": "start",
+        "by": "mossback",
+        "n": 1
+      }
+    }
+  ],
+  "party": [1],
+  "walk": {
+    "n": 2,
+    "place": "guild-lanes",
+    "from": 1796904000000,
+    "minutes": 240,
+    "sap": 1,
+    "seed": 2056413317,
+    "stretches": [
+      {
+        "at": 1796904285032,
+        "meeting": {
+          "wild": [
+            {
+              "species": "puff",
+              "level": 1
+            },
+            {
+              "species": "fern",
+              "level": 1
+            },
+            {
+              "species": "fern",
+              "level": 1
+            }
+          ],
+          "won": true,
+          "xp": 18,
+          "sighting": 3
+        }
+      },
+      {
+        "at": 1796905096532,
+        "meeting": {
+          "wild": [
+            {
+              "species": "fern",
+              "level": 1
+            },
+            {
+              "species": "fern",
+              "level": 1
+            }
+          ],
+          "won": true,
+          "xp": 12,
+          "sighting": 4
+        }
+      },
+      {
+        "at": 1796905407852,
+        "meeting": {
+          "wild": [
+            {
+              "species": "fern",
+              "level": 1
+            },
+            {
+              "species": "fern",
+              "level": 1
+            }
+          ],
+          "won": true,
+          "xp": 12,
+          "sighting": 5
+        }
+      },
+      {
+        "at": 1796906104476,
+        "meeting": {
+          "wild": [
+            {
+              "species": "fern",
+              "level": 1
+            },
+            {
+              "species": "puff",
+              "level": 1
+            },
+            {
+              "species": "puff",
+              "level": 1
+            }
+          ],
+          "won": true,
+          "xp": 18,
+          "sighting": 6
+        }
+      },
+      {
+        "at": 1796906469441,
+        "meeting": {
+          "wild": [
+            {
+              "species": "fern",
+              "level": 1
+            }
+          ],
+          "won": true,
+          "xp": 6,
+          "sighting": 7
+        }
+      },
+      {
+        "at": 1796907155657,
+        "meeting": {
+          "wild": [
+            {
+              "species": "fern",
+              "level": 1
+            }
+          ],
+          "won": true,
+          "xp": 6,
+          "sighting": 8
+        }
+      },
+      {
+        "at": 1796907880586,
+        "found": "honey",
+        "meeting": {
+          "wild": [
+            {
+              "species": "fern",
+              "level": 1
+            },
+            {
+              "species": "fern",
+              "level": 1
+            }
+          ],
+          "won": true,
+          "xp": 12,
+          "sighting": 9
+        }
+      },
+      {
+        "at": 1796908558650,
+        "meeting": {
+          "wild": [
+            {
+              "species": "puff",
+              "level": 1
+            },
+            {
+              "species": "fern",
+              "level": 1
+            }
+          ],
+          "won": true,
+          "xp": 12,
+          "sighting": 10
+        }
+      },
+      {
+        "at": 1796909005480,
+        "found": "sap",
+        "meeting": {
+          "wild": [
+            {
+              "species": "fern",
+              "level": 1
+            },
+            {
+              "species": "fern",
+              "level": 1
+            }
+          ],
+          "won": true,
+          "xp": 12,
+          "sighting": 11
+        }
+      }
+    ],
+    "coins": 90,
+    "home": null,
+    "setOff": [
+      {
+        "n": 1,
+        "xp": 5317
+      }
+    ]
+  },
+  "sightings": [
+    {
+      "n": 3,
+      "species": "puff",
+      "level": 1,
+      "moonlit": false,
+      "at": 1796904285032,
+      "place": "guild-lanes",
+      "throws": 0
+    },
+    {
+      "n": 4,
+      "species": "fern",
+      "level": 1,
+      "moonlit": false,
+      "at": 1796905096532,
+      "place": "guild-lanes",
+      "throws": 0
+    },
+    {
+      "n": 5,
+      "species": "fern",
+      "level": 1,
+      "moonlit": false,
+      "at": 1796905407852,
+      "place": "guild-lanes",
+      "throws": 0
+    },
+    {
+      "n": 6,
+      "species": "fern",
+      "level": 1,
+      "moonlit": false,
+      "at": 1796906104476,
+      "place": "guild-lanes",
+      "throws": 0
+    },
+    {
+      "n": 7,
+      "species": "fern",
+      "level": 1,
+      "moonlit": false,
+      "at": 1796906469441,
+      "place": "guild-lanes",
+      "throws": 0
+    },
+    {
+      "n": 8,
+      "species": "fern",
+      "level": 1,
+      "moonlit": false,
+      "at": 1796907155657,
+      "place": "guild-lanes",
+      "throws": 0
+    },
+    {
+      "n": 9,
+      "species": "fern",
+      "level": 1,
+      "moonlit": false,
+      "at": 1796907880586,
+      "place": "guild-lanes",
+      "throws": 0
+    },
+    {
+      "n": 10,
+      "species": "puff",
+      "level": 1,
+      "moonlit": false,
+      "at": 1796908558650,
+      "place": "guild-lanes",
+      "throws": 0
+    },
+    {
+      "n": 11,
+      "species": "fern",
+      "level": 1,
+      "moonlit": false,
+      "at": 1796909005480,
+      "place": "guild-lanes",
+      "throws": 0
+    }
+  ],
+  "bag": {
+    "clay": 14,
+    "glass": 0,
+    "amber": 0,
+    "sap": 3,
+    "honey": 2
+  },
+  "clayAt": 1796910000000,
+  "seen": ["fern", "puff"],
+  "caught": ["fern"],
+  "forms": {
+    "fern": [1, 2]
+  },
+  "slipped": {},
+  "next": 12,
+  "battles": {
+    "rating": 1000,
+    "won": 0,
+    "lost": 0,
+    "drawn": 0,
+    "day": 0,
+    "paid": 0,
+    "last": null,
+    "kept": null,
+    "matches": []
+  }
+}

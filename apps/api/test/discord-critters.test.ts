@@ -207,6 +207,7 @@ describe("/walk", () => {
       stretches: [],
       coins: 0,
       home,
+      setOff: [],
     };
     await stage({ bag: { clay: 10, glass: 0, amber: 0, sap: 1, honey: 0 }, walk: walked });
     await take(command("walk", { place: "guild-lanes", length: 60 }));

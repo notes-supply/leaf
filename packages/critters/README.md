@@ -77,11 +77,15 @@ mid rung (12%), Treant and Yggdrasil the top (5%).
 | `match`                         | `small_party`, `walking`, `nobody_to_meet`                              |
 | `spar {with}`                   | `small_party`, `walking`, `no_such_player`, `yourself`, `no_party_kept` |
 
-Before `start`, every command but `buy` is refused `not_started`. `REFUSALS` holds each in plain words.
-The view (`CrittersView`) is the owner's: each critter with its level, form and xp to the next level, a
-nickname marked `shownTo: "owner"` (tidied as chat is; moderation of names others see comes later), the
-walk without its dice, each sighting with what each jar would catch it at, the bag and when the next clay
-jar comes back. Notes (`Note`) tell the page what a command did.
+Before `start`, every command but `buy` is refused `not_started`. `src/words.ts` holds every refusal in plain
+words, a command's (`REFUSALS`) and a trade's (`TRADE_REFUSALS`), and imports nothing: a page words a refusal
+without loading the rules or the fight. The view (`CrittersView`) is the owner's: each critter with its level,
+form and xp to the next level, a nickname marked `shownTo: "owner"` (tidied as chat is; moderation of names
+others see comes later), the walk without its dice and with each of its party's xp as it set off (`setOff`:
+what it brought is a critter's xp now less that, right at the top level too), each sighting with what each jar
+would catch it at, the bag, when the next clay jar comes back, and every form of each species the player has
+ever held (`forms`, by number from 1: caught, grown into or got by a trade). Notes (`Note`) tell the page what
+a command did.
 
 ## Matches
 
@@ -126,6 +130,8 @@ for it then) are who it is for good. Leaf runs it as the game's `between`, on bo
 ## Stored states
 
 `stored/` holds states as Leaf keeps them; `src/stored.test.ts` reads each after any change. Version 2 added
-matches (`battles`): a state of version 1 reads with none fought and its party not yet kept.
+matches (`battles`): a state of version 1 reads with none fought and its party not yet kept. Version 3 added the
+forms ever held and a walk's party as it set off: an older state reads with the forms its hollow holds now, and
+its walk's party at setting off as its xp now less what the walk has paid (its xp now at the top level).
 A critter of a species since gone, a place since gone or a walk of a length no longer offered is kept as
 it was. A critter stored before trading has no `met.n`: it reads as its own number, as none had moved.

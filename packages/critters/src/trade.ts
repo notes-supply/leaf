@@ -11,6 +11,7 @@ import type { PairRefused } from "@sequoia-leaf/core";
 
 import { NUMBERS } from "./numbers.ts";
 import type { Critter, SpeciesId, State } from "./shapes.ts";
+import type { TradeWhy } from "./words.ts";
 
 /** What a bag trades: every item but clay. */
 export const TRADED_ITEMS = ["glass", "amber", "sap", "honey"] as const;
@@ -41,19 +42,7 @@ export type Moved =
   | { readonly kind: "critter"; readonly from: Party; readonly critter: Critter; readonly now: number }
   | { readonly kind: "item"; readonly from: Party; readonly item: TradedItem; readonly count: number };
 
-/** Why an offer cannot be made, or is void when accepted: one closed set, in plain words to whoever's it is and to the other. */
-export const TRADE_REFUSALS = {
-  empty: { you: "An offer gives or takes something.", they: "An offer gives or takes something." },
-  twice: { you: "An offer names each thing once.", they: "An offer names each thing once." },
-  not_started: { you: "Pick your first critter first.", they: "They have not picked their first critter." },
-  no_such_critter: { you: "That critter is not in your hollow.", they: "That critter is not in their hollow." },
-  walking: { you: "That critter is out on a walk.", they: "That critter of theirs is out on a walk." },
-  last_critter: { you: "You would have no critter left.", they: "They would have no critter left." },
-  not_enough: { you: "Your bag does not hold that many.", they: "Their bag does not hold that many." },
-  hollow_full: { you: "Your hollow cannot hold them.", they: "Their hollow cannot hold them." },
-  bag_full: { you: "Your bag cannot hold that many.", they: "Their bag cannot hold that many." },
-} as const;
-export type TradeWhy = keyof typeof TRADE_REFUSALS;
+export { TRADE_REFUSALS, type TradeWhy } from "./words.ts";
 
 export interface TradeRefusal {
   readonly refused: TradeWhy;

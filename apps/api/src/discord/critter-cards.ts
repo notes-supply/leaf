@@ -7,12 +7,12 @@
  * picture. A button's custom id names its card's player (`cr:<discord id>:<what>:...`): nobody else may press it.
  */
 import { whole } from "@sequoia-leaf/core";
-import { REFUSALS } from "@sequoia-leaf/critters";
 import { formOf } from "@sequoia-leaf/critters/grow.ts";
 import { NUMBERS } from "@sequoia-leaf/critters/numbers.ts";
 import { placeOf, PLACES } from "@sequoia-leaf/critters/places.ts";
 import { FOR_SALE, type ForSale, type Item, ITEMS as ITEM_IDS, type Jar, JARS } from "@sequoia-leaf/critters/shapes.ts";
 import { SPECIES, type Told } from "@sequoia-leaf/critters/species.ts";
+import { REFUSALS } from "@sequoia-leaf/critters/words.ts";
 import { RARITIES } from "@sequoia-leaf/pulls";
 import { Option, Schema } from "effect";
 

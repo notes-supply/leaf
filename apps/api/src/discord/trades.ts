@@ -11,7 +11,8 @@
  */
 import { type PlayerId } from "@sequoia-leaf/core";
 import { CRITTERS } from "@sequoia-leaf/critters";
-import { type Thing, TRADE_REFUSALS, TRADED_ITEMS, type TradedItem } from "@sequoia-leaf/critters/trade.ts";
+import { type Thing, TRADED_ITEMS, type TradedItem } from "@sequoia-leaf/critters/trade.ts";
+import { TRADE_REFUSALS } from "@sequoia-leaf/critters/words.ts";
 import { Clock, Context, Effect, Layer, Option, Schema } from "effect";
 
 import { ctxOf, GAMES, NOTHING_GIVEN } from "../play/games.ts";

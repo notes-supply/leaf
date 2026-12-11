@@ -40,6 +40,7 @@ describe("every stored state kept as a fixture", () => {
 
   test("there is one for each kind of state Leaf keeps", () => {
     expect(FIXTURES.map(([name]) => name).toSorted()).toEqual([
+      "forms-held.json",
       "home-unwelcomed.json",
       "matched.json",
       "new-player.json",

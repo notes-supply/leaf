@@ -4,6 +4,7 @@ import { NUMBERS } from "@sequoia-leaf/critters/numbers.ts";
 import { type Place, placeOf } from "@sequoia-leaf/critters/places.ts";
 import type { HomeWhy, Item, Jar, Stretch, Wild } from "@sequoia-leaf/critters/shapes.ts";
 import { SPECIES, type Told } from "@sequoia-leaf/critters/species.ts";
+import { REFUSALS } from "@sequoia-leaf/critters/words.ts";
 import { duration, whole } from "@sequoia-leaf/kit/say.ts";
 
 const KINDS: ReadonlyMap<string, Told> = new Map(SPECIES.map((s) => [s.id, s]));
@@ -27,17 +28,10 @@ const OTHER: Readonly<Record<string, string>> = {
   not_enough_coins: "Not enough Coins.",
   signedout: "You are signed out. Sign in to play.",
 };
-/**
- * Why a command was not done, in the game's own words. The words are the rules' (`REFUSALS`), and the rules bring
- * the fight engine with them, so they are fetched the first time something is refused and not before.
- */
-export async function refusedLine(code: string): Promise<string> {
-  const other = OTHER[code];
-  if (other !== undefined) return other;
-  const { REFUSALS } = await import("@sequoia-leaf/critters");
-  const words: Readonly<Record<string, string>> = REFUSALS;
-  return words[code] ?? "That could not be done just now.";
-}
+const WORDS: Readonly<Record<string, string>> = { ...REFUSALS, ...OTHER };
+/** Why a command was not done, in the game's own words (`words.ts`, which loads nothing with it). Still a promise for the screens that await it. */
+export const refusedLine = (code: string): Promise<string> =>
+  Promise.resolve(WORDS[code] ?? "That could not be done just now.");
 
 export const percent = (share: number): string => `${Math.round(share * 100)}%`;
 export const chanceOf = (s: Pick<SightingView, "odds">, jar: Jar, honey: boolean): number =>
@@ -141,9 +135,9 @@ function stageAt(species: string, xp: number): Stage {
   return { level, form: formNo(species, level), name: formName(species, level), share };
 }
 
-/** A critter of the party as it set off: a walk's xp is told, and its levels shown, when it comes home. */
-export function asSetOff(c: CritterView, walk: Pick<WalkView, "stretches"> | null): Stage {
-  return stageAt(c.species, Math.max(0, c.xp - (walk ? xpOf(walk) : 0)));
+/** A critter of the party as it set off (`WalkView.setOff`): a walk's xp is told, and its levels shown, when it comes home. */
+export function asSetOff(c: CritterView, walk: Pick<WalkView, "setOff"> | null): Stage {
+  return stageAt(c.species, walk?.setOff.find((o) => o.n === c.n)?.xp ?? c.xp);
 }
 
 export interface Grown {

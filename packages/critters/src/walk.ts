@@ -8,7 +8,7 @@
 import { below, chance, draw32, mix, type Stream, weighted } from "@sequoia-leaf/core";
 
 import { type Fighter, type Fights, fightsOf } from "./fight.ts";
-import { levelOf, XP_MOST } from "./grow.ts";
+import { levelOf, withForms, XP_MOST } from "./grow.ts";
 import { NUMBERS } from "./numbers.ts";
 import { type Place, placeOf } from "./places.ts";
 import { type Habitat, ITEMS, type Meeting, type Species, type SpeciesId, type State, type Walk } from "./shapes.ts";
@@ -154,7 +154,7 @@ export function advance(kit: Kit, state: State, now: number): State {
     for (let k = out.stretches.length; s.walk !== null && s.walk.home === null; k++) {
       const at = stretchAt(out, k);
       if (at === null || at > now) break;
-      s = stretch(kit, clayTo(s, at), s.walk, k, at);
+      s = withForms(kit.species, stretch(kit, clayTo(s, at), s.walk, k, at));
     }
     const walk = s.walk;
     if (walk !== null && walk.home === null && now >= endOf(walk)) {

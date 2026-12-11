@@ -84,7 +84,8 @@ function walk(v: unknown): WalkView | null {
   if (!whole(v.minutes, 1) || !whole(v.sap) || !whole(v.coins)) return null;
   const stretches = listOf(v.stretches, stretch);
   const home = v.home === null ? null : homeOf(v.home);
-  if (stretches === null || (v.home !== null && home === null)) return null;
+  const setOff = listOf(v.setOff, (o) => (isRecord(o) && whole(o.n, 1) && whole(o.xp) ? { n: o.n, xp: o.xp } : null));
+  if (stretches === null || setOff === null || (v.home !== null && home === null)) return null;
   return {
     n: v.n,
     place: v.place,
@@ -95,6 +96,7 @@ function walk(v: unknown): WalkView | null {
     stretches,
     coins: v.coins,
     home,
+    setOff,
   };
 }
 
@@ -145,8 +147,9 @@ export function readView(v: unknown): PageView | null {
   const held = bag(v.bag);
   const seen = names(v.seen);
   const caught = names(v.caught);
+  const forms = formsOf(v.forms);
   const { clay } = v;
-  if (!starters || !hollow || !party || !sightings || !held || !seen || !caught) return null;
+  if (!starters || !hollow || !party || !sightings || !held || !seen || !caught || !forms) return null;
   if ((v.walk !== null && out === null) || !isRecord(clay) || !whole(clay.most)) return null;
   if (clay.next !== null && !whole(clay.next)) return null;
   return {
@@ -159,7 +162,20 @@ export function readView(v: unknown): PageView | null {
     clay: { next: clay.next, most: clay.most },
     seen,
     caught,
+    forms,
   };
+}
+
+/** The forms of each species ever held, by number from 1. */
+function formsOf(v: unknown): Record<string, readonly number[]> | null {
+  if (!isRecord(v)) return null;
+  const out: Record<string, readonly number[]> = {};
+  for (const [id, ns] of Object.entries(v)) {
+    const forms = wholes(ns);
+    if (forms === null) return null;
+    out[id] = forms;
+  }
+  return out;
 }
 
 const forSale = (v: unknown): v is ForSale => oneOf(FOR_SALE, v);

@@ -79,6 +79,7 @@ function step(s: State, op: Record<string, unknown>, now: number, player: Player
           stretches: [],
           coins: 0,
           home: null,
+          setOff: party.flatMap((n) => hollow.filter((c) => c.n === n).map((c) => ({ n, xp: c.xp }))),
         };
   return { ...s, hollow, party, sightings, seen: [...seen], caught: [...caught], bag, walk, next };
 }
