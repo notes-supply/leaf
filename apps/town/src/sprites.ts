@@ -2,8 +2,8 @@ import { BARK, CREAM, GOLD, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoi
 import { bitmap, ell, outlined, paint, R, shingles } from "@sequoia-leaf/kit/pix.ts";
 import { clamp, type Ctx, hash, makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
 import { BOARD } from "@sequoia-leaf/town/clock.ts";
-import type { PlaceId } from "@sequoia-leaf/town/map/rows.ts";
 
+import type { CardPlace } from "./game.ts";
 import { drawFern } from "./ground.ts";
 import { placeIcon } from "./placeicons.ts";
 
@@ -882,7 +882,7 @@ function paperLantern(col: string, core: string): Sprite {
   return spr(c, 2, 0);
 }
 
-export const icon = (name: PlaceId): HTMLCanvasElement => placeIcon(name, PAL);
+export const icon = (name: CardPlace): HTMLCanvasElement => placeIcon(name, PAL);
 
 export interface Sprites {
   treasury: Sprite;

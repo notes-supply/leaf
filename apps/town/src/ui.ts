@@ -692,28 +692,35 @@ export function dismissArrival(): boolean {
   return true;
 }
 
+/** Critters opens over the town: from its button on the dock and from the Hollow's door, the one way in. */
+export function showCritters(): void {
+  closePanel();
+  if (S) openCritters(S);
+}
+
 export function townDock(): void {
   setDock([
-    ...PLACES.map((pl) => ({
-      id: pl.id,
-      name: pl.name,
-      about: pl.about,
-      art: icon(pl.id),
-      press: (): void => {
-        if (G.panel === pl.id) closePanel();
-        else hooks.visit(pl.id);
-      },
-    })),
-    {
-      id: "critters",
-      name: "Critters",
-      about: "Catch critters, send them on walks and look after them.",
-      art: pic(jarShut("clay"), 1),
-      press: (): void => {
-        closePanel();
-        if (S) openCritters(S);
-      },
-    },
+    ...PLACES.map(({ id, name, about }) =>
+      // The Hollow's button is Critters': it opens the view from anywhere in town, and is lit at the Hollow.
+      id === "hollow"
+        ? {
+            id,
+            name: "Critters",
+            about: "Catch critters, send them on walks and look after them.",
+            art: pic(jarShut("clay"), 1),
+            press: showCritters,
+          }
+        : {
+            id,
+            name,
+            about,
+            art: icon(id),
+            press: (): void => {
+              if (G.panel === id) closePanel();
+              else hooks.visit(id);
+            },
+          },
+    ),
     ...(bagShown()
       ? [
           {

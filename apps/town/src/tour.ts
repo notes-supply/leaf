@@ -25,8 +25,9 @@ export interface Stop {
 }
 
 /**
- * The tour, in the order it walks: what is going on, where Coins and Leaf go, the fire, the two
- * games, then home. One loop round the town, west side first, ending at the gate.
+ * The tour, in the order it walks: what is going on, where Coins and Leaf go, down through the woods
+ * to the Grove and the Hollow, the fire, the two games, then home. One loop round the town, west side
+ * first, ending at the gate.
  */
 export const STOPS: readonly Stop[] = [
   {
@@ -63,6 +64,15 @@ export const STOPS: readonly Stop[] = [
     lines: [
       `The Grove is where you pull figures: ${whole(RATES.leaf)} Leaf a pull.`,
       "You get 1 free pull a day. Your figures fight in The Little Raid.",
+    ],
+  },
+  {
+    place: "hollow",
+    name: "the Hollow",
+    ask: "keep critters?",
+    lines: [
+      "This log is the Hollow. You keep critters in it. Walk up to its door.",
+      "Send them on walks, then catch what they meet. I only watch.",
     ],
   },
   {

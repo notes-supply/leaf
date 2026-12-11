@@ -67,7 +67,7 @@ import { makeTouch } from "./touch.ts";
 import { crabAt, lightTable, openDoor, props, stepTown, thingName, touchThing, twinkleAll } from "./town.ts";
 import { allLights, buildTownSliced, crabsStanding, drawGlows, drawStrings, drawWater } from "./townart.ts";
 import { doorwayOf, makeTownDoors } from "./towndoors.ts";
-import { initUI, openPanel, showArrival, townDock } from "./ui.ts";
+import { initUI, openPanel, showArrival, showCritters, townDock } from "./ui.ts";
 import { isVisitor, stepVisitors, worksTools } from "./visitors.ts";
 
 const WORKS = piece("works");
@@ -236,16 +236,19 @@ export async function makeTown(
   }
 
   function visit(id: PlaceId): void {
-    openPanel(id);
     const pl = place(id);
-    if (G.near === id) {
+    // A place's card opens as the walk there begins; the Hollow has none, and Critters opens at its door.
+    if (id !== "hollow") openPanel(id);
+    const there = (): void => {
       if (!player.seat) player.dir = pl.face;
+      if (id === "hollow") showCritters();
+    };
+    if (G.near === id) {
+      there();
       return;
     }
     halt();
-    walkTo(player, pl.stand, () => {
-      player.dir = pl.face;
-    });
+    walkTo(player, pl.stand, there);
   }
   hooks.visit = visit;
 

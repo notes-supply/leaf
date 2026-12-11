@@ -6,7 +6,7 @@ import { type Actor, hooks } from "./game.ts";
 import { type GameId, isGame } from "./games.ts";
 import type { Door } from "./touch.ts";
 import { table } from "./town.ts";
-import { openPanel } from "./ui.ts";
+import { openPanel, showCritters } from "./ui.ts";
 
 const fire = () => piece("fire");
 
@@ -18,17 +18,21 @@ const AT: Partial<Record<PlaceId, (m: Actor) => boolean>> = {
 
 export function makeTownDoors(goIn: (id: GameId) => void): readonly Door[] {
   return PLACES.map((pl) => {
-    const game = isGame(pl.id) ? pl.id : null;
+    const { id } = pl;
+    const game = isGame(id) ? id : null;
     return Object.assign({}, pl, {
-      reach: pl.id === "fire" ? 10 : 22,
-      box: pl.id === "camp" ? campGate() : undefined,
-      at: AT[pl.id],
-      use: () => openPanel(pl.id),
+      reach: id === "fire" ? 10 : 22,
+      box: id === "camp" ? campGate() : undefined,
+      at: AT[id],
+      // The Hollow has no card: at its door Critters opens, as from the dock.
+      use: id === "hollow" ? showCritters : () => openPanel(id),
       enter: game
         ? () => goIn(game)
-        : pl.id === "camp" || pl.id === "grove"
-          ? () => hooks.go({ to: pl.id === "camp" ? "camp" : "grove" })
-          : undefined,
+        : id === "camp" || id === "grove"
+          ? () => hooks.go({ to: id === "camp" ? "camp" : "grove" })
+          : id === "hollow"
+            ? showCritters
+            : undefined,
     });
   });
 }

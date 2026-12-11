@@ -32,7 +32,7 @@ export const GLADE: Area = {
         [31, 9, 1],
       ],
     },
-    // The young trees that stand where the glade meets the woods, west round to east.
+    // The young trees that stand where the glade meets the woods, west round to the gap the Hollow's nook is come in by.
     {
       id: "firs-glade",
       kind: "fir",
@@ -41,9 +41,7 @@ export const GLADE: Area = {
         [108, 440, 2],
         [130, 462, 0],
         [226, 468, 1],
-        [286, 452, 2],
-        [296, 422, 1],
-        [286, 398, 0],
+        [286, 456, 2],
       ],
     },
     {
