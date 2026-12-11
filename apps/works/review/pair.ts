@@ -170,8 +170,9 @@ const FOLD = { w: 904, h: 1000, ratio: 2 } as const;
 /**
  * The loading dock's list at three sizes, and the same frame on a short home offer. Then the dock on its
  * route (the nearest town's "Send here" pressed), its card pinned by a mouse at 510x780 and at `--size`, by
- * a finger on a phone (390x844), and on the PR's side at 510x780 a wheel over the card's head to the end of
- * its words: a card's buttons stay in the window, and a wheel on the card moves nothing under it.
+ * a finger on a phone (390x844), and on the PR's side at 510x780 the cat's Show me for more carts, and a wheel over
+ * the card's head to the end of its words: a card's buttons stay in the window, and a wheel on the card moves
+ * nothing under it.
  */
 function offerViews(): View[] {
   const narrow = { w: 510, h: 780, ratio: 1 };
@@ -196,6 +197,8 @@ function offerViews(): View[] {
   ];
   const byMouse = [...routed, ["downAt", dock], ["upAt", dock], ...cardUp];
   const byFinger = [...routed, ["finger", "down", dock], ["wait", 60], ["finger", "up", dock], ...cardUp];
+  const catPress = (words: string): string =>
+    `(() => { const b = [...document.querySelectorAll('#catsay button')].find((b) => b.textContent.trim() === ${JSON.stringify(words)}); b?.click(); return b ? 'pressed' : 'no such button'; })()`;
   const head =
     "(() => { const r = document.querySelector('body > .k-info.pinned .k-info-head').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()";
   return [
@@ -218,6 +221,25 @@ function offerViews(): View[] {
     { name: "dock", what: "A loading dock's card, by a mouse", ...narrow, acts: byMouse },
     { name: "phone-dock", what: "A loading dock's card, by a finger", w: 390, h: 844, ratio: 3, acts: byFinger },
     { name: "desk-dock", what: "A loading dock's card, by a mouse", w: W, h: H, ratio: 1, acts: byMouse },
+    {
+      name: "dock-cat",
+      what: 'The cat asked "get more carts?", and Show me pressed',
+      ...narrow,
+      mine: true,
+      acts: [
+        ...routed,
+        ["click", "#cat"],
+        ["wait", 400],
+        ["eval", catPress("get more carts?")],
+        ["wait", 400],
+        ["eval", catPress("Show me")],
+        ...cardUp,
+        [
+          "eval",
+          "(() => { const b = document.querySelector('.k-info .cat-lit'); if (!b) return 'nothing lit'; const r = b.getBoundingClientRect(); return `lit ${b.textContent.trim()}: ${Math.round(r.top)} to ${Math.round(r.bottom)} of ${innerHeight}`; })()",
+        ],
+      ],
+    },
     {
       name: "dock-end",
       what: "Its words scrolled to the end by a wheel over its head",
