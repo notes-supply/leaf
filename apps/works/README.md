@@ -43,6 +43,7 @@ test` over several files stops at once and says so; one file alone runs as it is
 | the dusk, and the lamps cut out of it       | `lamplight.ts` (the yard's lamps by `lamps.ts`, the country's by its things)       |
 | the graphics card, the ground on it         | `@sequoia-leaf/kit/painter.ts` (boxes, the atlas, sheets, layers), `floor.ts`      |
 | a ground the floor paints, the country      | `ground-source.ts` (below), `art/ground.ts` (a yard alone's), `origin.ts`          |
+| the yard's lane: its gate, the door, docks  | `lane.ts` (the generator), `figure/gate.ts` (the gate), `review/lanes.ts` (judged) |
 | the country's ground art, what stands on it | `art/country/` (`source.ts` first)                                                 |
 | the far steps and the map                   | `plan.ts`, `far.ts`, `zoom.ts`, `camera.ts`                                        |
 | the country's land: its plan from Leaf      | `country.ts` (`openCountry`, `CountryRegion`)                                      |
