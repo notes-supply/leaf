@@ -101,9 +101,11 @@ const lineHours = (g: F.Goal): number =>
 /** A tier's line-hours, its nodes' and its research's. */
 /** Tier 9 research added since the tier itself: scrap smelting and its grades (`smelter.test.ts`), counted apart. */
 const LATER: ReadonlySet<string> = new Set(["smelting", "smelter2", "smelter3"]);
-/** The tier's own goals, but those added since. */
+/** The tier's own goals, but those added since: tier 9's above, and tier 8's plan archive. */
 const ownOf = (tier: number): F.Goal[] =>
-  F.ALL_GOALS.filter((g) => F.GOALS[g]?.tier === tier && !LATER.has(F.GOALS[g]?.id ?? ""));
+  F.ALL_GOALS.filter(
+    (g) => F.GOALS[g]?.tier === tier && !LATER.has(F.GOALS[g]?.id ?? "") && F.GOALS[g]?.id !== "planarchive",
+  );
 function tierHours(tier: number): { nodes: number; research: number } {
   const goals = ownOf(tier);
   const sum = (node: boolean): number =>
@@ -161,8 +163,12 @@ describe("tier 9's tables", () => {
     const research = ids.indexOf("airworks2");
     expect(ids.slice(research, research + 7)).toEqual(HOURS.slice(-7).map(([id]) => id));
     expect(research).toBe(ids.indexOf("cleanerground") + 1);
-    // After them only what was put on the end since: scrap smelting's, then tier 10's (`thelongroad.test.ts`).
-    expect(ids.slice(research + 7)).toEqual([...LATER, ...F.RESEARCH.filter((r) => r.tier === 10).map((r) => r.id)]);
+    // After them only what was put on the end since: scrap smelting's, tier 10's (`thelongroad.test.ts`), the plan archive.
+    expect(ids.slice(research + 7)).toEqual([
+      ...LATER,
+      ...F.RESEARCH.filter((r) => r.tier === 10).map((r) => r.id),
+      "planarchive",
+    ]);
   });
 
   test("the air works and the blast furnace are kinds 24 and 25, and after them only the scrap smelter and what outposts bring; two tiles by two and three by three", () => {

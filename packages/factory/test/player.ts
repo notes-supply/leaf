@@ -9,6 +9,8 @@ import { rng } from "./random.ts";
 import { buying, delivering, must, walked } from "./yards.ts";
 
 type Rec = Record<string, unknown>;
+/** The places for blueprints random play picks from: as many as any yard had when its replays were kept (`replayed.ts`). */
+const PLACES = 6;
 
 /**
  * How many things, nodes and pieces of research random play names in its commands (`command`): those
@@ -197,7 +199,7 @@ export class Player {
       case 5:
         return { do: "stand", pieces: this.named(F.placed(F.piecesAt(y, this.box()), this.int(4), at.x, at.y)) };
       case 6: {
-        const slot = this.int(F.BLUEPRINTS_MOST);
+        const slot = this.int(PLACES);
         if (!y.blueprints[slot]) return { do: "deleteBlueprint", slot };
         // A player told to name everything (`every`) names it half the times another throws it away: the same draws either way.
         const r = this.r();
@@ -213,10 +215,10 @@ export class Player {
         // A yard that may keep the whole yard now and then does, or pastes a code of one of its
         // blueprints (now and then broken in the copying): the same draws as ever for one that may not.
         const r = F.locked(y.open, { use: "whole" }) === null ? this.r() : 1;
-        if (r < 0.15) return { do: "saveYard", slot: this.int(F.BLUEPRINTS_MOST), ...this.printName() };
-        if (r < 0.3) return { do: "pasteBlueprint", slot: this.int(F.BLUEPRINTS_MOST), code: this.code(y) };
+        if (r < 0.15) return { do: "saveYard", slot: this.int(PLACES), ...this.printName() };
+        if (r < 0.3) return { do: "pasteBlueprint", slot: this.int(PLACES), code: this.code(y) };
         // Named as it is saved, by a player told to name everything (`every`): nothing drawn for it.
-        return { do: "saveBlueprint", slot: this.int(F.BLUEPRINTS_MOST), tiles: this.box(), ...this.printName() };
+        return { do: "saveBlueprint", slot: this.int(PLACES), tiles: this.box(), ...this.printName() };
       }
       case 8: {
         // Now and then a copy of one piece onto ground where a piece may stand, which a box at

@@ -96,7 +96,8 @@ describe("tier 10's tables", () => {
     expect(ids.indexOf("hullplates")).toBe(ids.indexOf("tower") + 1);
     // After tier 9's research and its scrap smelting's.
     expect(ids.indexOf("wirepad")).toBe(ids.indexOf("smelter3") + 1);
-    expect(ids.slice(-4)).toEqual(HOURS.slice(-4).map(([id]) => id));
+    // Only the plan archive, tier 8's, comes after its research.
+    expect(ids.slice(-5)).toEqual([...HOURS.slice(-4).map(([id]) => id), "planarchive"]);
     expect(
       F.ALL_GOALS.filter((g) => F.GOALS[g]?.tier === 10 && F.GOALS[g]?.kind !== "research").map(
         (g) => F.GOALS[g]?.kind,

@@ -75,7 +75,8 @@ function everyCell(y: F.Yard): number[] {
   return count;
 }
 
-const OTHERS: ReadonlySet<string> = new Set(["launchlines"]);
+/** Tier 8 goals sized apart: the launch's lines, and the plan archive, put on later and off the way to tier 9. */
+const OTHERS: ReadonlySet<string> = new Set(["launchlines", "planarchive"]);
 
 describe("tier 8's tables", () => {
   test("every node and piece of research is in the spec's line-hours, by the planner, within 5%", () => {

@@ -279,7 +279,12 @@ describe("what a blueprint is called", () => {
     });
     expect(F.encode(y)).toBe(text);
     // A name that is not text, or a place there is not, is no command.
-    for (const c of [{ slot: 2, name: 5 }, { slot: 2 }, { slot: 9, name: "x" }, { slot: 2, name: null }])
+    for (const c of [
+      { slot: 2, name: 5 },
+      { slot: 2 },
+      { slot: F.BLUEPRINTS_MOST, name: "x" },
+      { slot: 2, name: null },
+    ])
       expect(F.readCommand({ do: "namePrint", tick: 0, ...c })).toBeNull();
     expect(F.readCommand({ do: "saveBlueprint", tick: 0, slot: 0, tiles: [1], name: 5 })).toBeNull();
   });
@@ -356,7 +361,10 @@ describe("a yard keeping names", () => {
       ],
     });
     const back = F.decode(text, y.land);
-    expect(back?.blueprints.map((b) => b?.name ?? null)).toEqual(["dirty name", null, null, null, null, null]);
+    expect(back?.blueprints.map((b) => b?.name ?? null)).toEqual([
+      "dirty name",
+      ...Array.from({ length: F.BLUEPRINTS_MOST - 1 }, () => null),
+    ]);
     // A list that is not one is no names, and the yard reads all the same.
     expect(F.decode(JSON.stringify({ ...rec, names: "Iron" }), y.land)?.blueprints[0]?.name).toBeUndefined();
   });
@@ -439,7 +447,7 @@ describe("the page's copy and Leaf's", () => {
     // Of a place with nothing kept, or of no name, nothing.
     F.heardName(y, { kind: "named", slot: 3, name: "x" });
     expect(y.blueprints[3]).toBeNull();
-    expect(F.readNotes([{ kind: "named", slot: 9, name: "x" }])).toBeNull();
+    expect(F.readNotes([{ kind: "named", slot: F.BLUEPRINTS_MOST, name: "x" }])).toBeNull();
     expect(F.readNotes([{ kind: "named", slot: 1, name: 5 }])).toBeNull();
   });
 

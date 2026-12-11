@@ -2,8 +2,8 @@
  * The yard's places for blueprints, as the line over the dock shows them with Select in hand (and as
  * Paste code offers them, `code.ts`), and the buttons for blueprints beside them: Rename and the bin
  * for one in hand (`naming.ts`), Save yard, and Place for a plan of the whole yard in hand
- * (`plans.ts`). A kept place says what its blueprint is called on one line, cut short with an
- * ellipsis, and the whole name in its tip. Each is drawn from what the line's print says
+ * (`plans.ts`). A kept place says what its blueprint is called on up to two lines, cut short with
+ * an ellipsis past them, and the whole name in its tip. Each is drawn from what the line's print says
  * (`dock.ts`), and a press that asks again draws the line again (`toolHooks.changed`).
  */
 import { boxOf, piecesOf, priceOf } from "@sequoia-leaf/factory";
@@ -130,7 +130,7 @@ function keptButton(p: Extract<Place, { kept: true }>, key: Spend, press: () => 
 }
 
 /**
- * What a kept place says beside its picture: what it is called, on one line; then its size in tiles
+ * What a kept place says beside its picture: what it is called, on up to two lines; then its size in tiles
  * and what standing it costs now, or for a plan of the whole yard, that it is one.
  */
 function factsOf(p: Extract<Place, { kept: true }>): HTMLElement {

@@ -448,4 +448,14 @@ export const RESEARCH: readonly ResearchInfo[] = [
   ...SMELTING_RESEARCH,
   // Tier 10, the long road (`tier10.ts`), after those for the same reason.
   ...TIER_10_RESEARCH,
+  // Tier 8's plan archive, last for the same reason; priced as the launch pad's Star folios.
+  {
+    id: "planarchive",
+    tier: 8,
+    name: "A plan archive",
+    what: "Keep 12 blueprints of up to 1,200 pieces each, in a box of up to 40 tiles by 30.",
+    cost: { star: 60000 },
+    needs: ["planroom"],
+    unlocks: { blueprints: { count: 12, pieces: 1200, w: 40, h: 30 } },
+  },
 ];

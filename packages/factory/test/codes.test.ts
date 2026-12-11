@@ -9,7 +9,7 @@ import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
 import { bareLand } from "./land.ts";
-import { give, must, staged } from "./yards.ts";
+import { freshPrints, give, must, staged } from "./yards.ts";
 
 const NOT = { refused: "cannot_paste_blueprint", why: "That is not a blueprint code" };
 
@@ -57,7 +57,7 @@ const read = (code: unknown): F.Command | null => F.readCommand({ tick: 0, do: "
 /** The pieces on the area `kept` keeps a blueprint of. */
 const keptArea = (y: F.Yard): F.Piece[] => F.piecesAt(y, F.within(y, 2, 2, 10, 4));
 
-/** A yard on a bare land of 56 by 40 with every goal done, the plan room among them. */
+/** A yard on a bare land of 56 by 40 with every goal done, the plan room and the plan archive among them. */
 function big(): F.Yard {
   const y = F.create({ land: bareLand(56, 40, [], [52, 4]), tier: 6, seed: 1 });
   y.open = F.openOf([...F.ALL_GOALS]);
@@ -281,6 +281,47 @@ describe("a blueprint's code", () => {
     });
     const line = F.unlockedBy(F.goal("shelves"), F.LAND).find((u) => u.is === "blueprints");
     expect(line?.says).toBe("Keep 4 blueprints of up to 1,000 pieces each, in a box of up to 40 tiles by 25.");
+  });
+
+  test("the plan archive keeps 12 blueprints as large as the plan room's; a 13th is refused as a 7th is without it", () => {
+    const archive = F.goal("planarchive");
+    const without = F.create({ land: bareLand(56, 40, [], [52, 4]), tier: 8, seed: 1 });
+    without.open = F.openOf(F.ALL_GOALS.filter((g) => g !== archive));
+    expect([without.open.blueprints, without.open.pieces, without.open.box]).toEqual([6, 1200, { w: 40, h: 30 }]);
+    put(without, "belt", 1, 1);
+    expect(give(without, { do: "saveBlueprint", slot: 6, tiles: F.within(without, 1, 1, 1, 1) })).toEqual({
+      refused: "cannot_save_blueprint",
+      why: "There is no such blueprint",
+    });
+    const y = big();
+    expect([y.open.blueprints, y.open.pieces, y.open.box]).toEqual([12, 1200, { w: 40, h: 30 }]);
+    put(y, "belt", 1, 1);
+    for (let slot = 0; slot < 12; slot++) must(y, { do: "saveBlueprint", slot, tiles: F.within(y, 1, 1, 1, 1) });
+    expect(F.readCommand({ tick: 0, do: "saveBlueprint", slot: 12, tiles: [0] })).toBeNull();
+    const line = F.unlockedBy(archive, F.LAND).find((u) => u.is === "blueprints");
+    expect(line?.says).toBe("Keep 12 blueprints of up to 1,200 pieces each, in a box of up to 40 tiles by 30.");
+    expect(F.RESEARCH.find((r) => r.id === "planarchive")?.what).toBe(line?.says);
+  });
+
+  test("a yard is kept as the same text whether its blueprints' kept text is made again or reused: saved, edited, renamed, cleared, pasted", () => {
+    const y = big();
+    for (let z = 1; z <= 30; z++)
+      for (let x = 1; x <= 40; x++) put(y, "belt", x, z, (x + z) % 4, { grade: 1 + (x % 3) });
+    for (let z = 1; z <= 30; z += 4) must(y, { do: "paint", tint: 1 + (z % 6), x: 1, y: z });
+    for (let slot = 0; slot < 11; slot++)
+      must(y, { do: "saveBlueprint", slot, tiles: F.within(y, 1, 1, 40 - slot * 3, 30 - slot * 2) });
+    must(y, { do: "saveYard", slot: 11 });
+    const same = (): void => expect(F.encode(y)).toBe(F.encode(freshPrints(y)));
+    F.encode(y);
+    same();
+    must(y, { do: "saveBlueprint", slot: 3, tiles: F.within(y, 5, 5, 9, 9) });
+    same();
+    must(y, { do: "namePrint", slot: 2, name: "Glass line" });
+    same();
+    must(y, { do: "deleteBlueprint", slot: 5 });
+    same();
+    must(y, { do: "pasteBlueprint", slot: 5, code: codeIn(y, 0) });
+    same();
   });
 
   test("off the wire, is text no longer than the longest code there can be", () => {
