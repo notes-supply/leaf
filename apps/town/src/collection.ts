@@ -10,14 +10,14 @@ import { member } from "@sequoia-leaf/kit/live.ts";
 import { ask, isRecord, outside } from "@sequoia-leaf/kit/net.ts";
 import { whole } from "@sequoia-leaf/kit/say.ts";
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
-import { heard, penta, sfx, tone } from "@sequoia-leaf/kit/sound.ts";
+import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { type PullsView, RARITIES, type Rarity, SHOWCASE_MOST } from "@sequoia-leaf/pulls";
 import { readView } from "@sequoia-leaf/pulls/wire.ts";
 import { catalogOf } from "@sequoia-leaf/raid/content/catalog.ts";
 import { MEMBER_IDS } from "@sequoia-leaf/raid/content/members.ts";
 import { isTraitId } from "@sequoia-leaf/raid/content/traits.ts";
 
-import { TOWN_SOUND } from "./campsfx.ts";
+import { makeTilt } from "./cardfeel.ts";
 import {
   arranged,
   ASKED,
@@ -376,53 +376,7 @@ function makeView(play: PullsPlay): { render(): void } {
     );
   }
 
-  // A card under the pointer leans toward it and its foil slides: written once a frame while the pointer moves, never while it rests.
-  const hover = { slot: null as HTMLElement | null, box: null as DOMRect | null, x: 0, y: 0, waits: false, sang: 0 };
-  function lean(): void {
-    hover.waits = false;
-    const { slot, box } = hover;
-    const card = slot?.firstElementChild;
-    if (!slot || !box || !(card instanceof HTMLElement)) return;
-    const px = (hover.x - box.left) / box.width - 0.5;
-    const py = (hover.y - box.top) / box.height - 0.5;
-    const most = slot.classList.contains("co-card") ? 7 : 13;
-    card.style.setProperty("--ry", (px * most * 2).toFixed(2));
-    card.style.setProperty("--rx", (-py * most * 1.6).toFixed(2));
-    card.style.setProperty("--fo", (0.35 + px * 0.55).toFixed(3));
-    if (light.classList.contains("on")) {
-      light.style.setProperty("--lx", `${slot.offsetLeft + box.width * (px * 0.5 - 1)}px`);
-      light.style.setProperty("--ly", `${slot.offsetTop + box.height / 2 - box.width * 1.5 + box.height * py * 0.4}px`);
-    }
-  }
-  function tilt(slot: HTMLElement | null, e: PointerEvent | null): void {
-    if (lessMotion() || (e && e.pointerType !== "mouse")) return;
-    if (slot !== hover.slot) {
-      const was = hover.slot?.firstElementChild;
-      hover.slot?.classList.remove("on");
-      if (was instanceof HTMLElement) for (const v of ["--rx", "--ry", "--fo"]) was.style.removeProperty(v);
-      hover.slot = slot;
-      hover.box = slot?.getBoundingClientRect() ?? null;
-      slot?.classList.add("on");
-      const foil = slot !== null && slot.querySelector(".cc-foil") !== null && shelfEl.contains(slot);
-      light.classList.toggle("on", foil);
-      if (slot && shelfEl.contains(slot)) sing(slot);
-    }
-    if (!slot || !e) return;
-    hover.x = e.clientX;
-    hover.y = e.clientY;
-    if (!hover.waits) {
-      hover.waits = true;
-      life.frame(lean);
-    }
-  }
-  // Each card along a row is a note up the scale, softly: a sweep across the shelf is a run.
-  function sing(slot: HTMLElement): void {
-    const now = performance.now();
-    if (now - hover.sang < 70 || !heard(TOWN_SOUND.touch)) return;
-    hover.sang = now;
-    const along = slot.parentElement ? [...slot.parentElement.children].indexOf(slot) : 0;
-    tone(penta(along % 10), 0.09, { vol: 0.028, type: "triangle" });
-  }
+  const tilt = makeTilt(life, shelfEl, light);
   life.on(shelfEl, "pointermove", (e) => tilt(slotAt(e), e));
   life.on(shelfEl, "pointerleave", () => tilt(null, null));
   life.on(shelfEl, "scroll", () => tilt(null, null), { passive: true });

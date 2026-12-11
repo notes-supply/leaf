@@ -16,6 +16,7 @@ import { makeCampArt } from "./campart.ts";
 import { makeCamp } from "./campscene.ts";
 import { makeCampUi } from "./campui.ts";
 import { collectionOpen, onCollectionShut } from "./collection.ts";
+import { askedFor, crittersOpen, onCrittersShut, openCritters } from "./critters/screen.ts";
 import { goIn } from "./doors.ts";
 import { resetDuskCache } from "./draw-helpers.ts";
 import { canvasAt, drawIris, resetDrawBuffers, showPicture, worldAt } from "./draw.ts";
@@ -36,7 +37,7 @@ import { leafNow, onStage } from "./players.ts";
 import { lookFromOutside } from "./review.ts";
 import { darkOf, inGame, mayAct, next, openOf, type Place, placeOf, takesWalk } from "./screen.ts";
 import { startSettings } from "./settings.ts";
-import { makeSpritesSliced } from "./sprites.ts";
+import { makeSpritesSliced, type Sprites } from "./sprites.ts";
 import type { Bound, Hover, Scene, Stage, Steer, Stood } from "./stage.ts";
 import { listenKeys } from "./townkeys.ts";
 import { makeTown } from "./townscene.ts";
@@ -93,6 +94,17 @@ function followCampLink(go: (g: Going) => void): void {
     setHeadingAway(false);
   };
   goAsked();
+}
+
+/** The page asked for by Critters' own address opens on it, once the member is in town. */
+function followCrittersLink(sprites: Sprites): void {
+  if (!askedFor(location.href)) return;
+  const life = scope();
+  const open = (): void => {
+    if (G.home) openCritters(sprites);
+    else life.after(250, open);
+  };
+  open();
 }
 
 async function boot(): Promise<void> {
@@ -308,7 +320,7 @@ async function boot(): Promise<void> {
   hooks.go = go;
 
   const keys = listenKeys(scope(), {
-    away: () => screen.at === "inside" || menu.isOpen || collectionOpen(),
+    away: () => screen.at === "inside" || menu.isOpen || collectionOpen() || crittersOpen(),
     mayAct: () => stage.mayAct(),
     scene,
     settings: () => {
@@ -426,8 +438,8 @@ async function boot(): Promise<void> {
   }
 
   function frame(_now: number, step: number): void {
-    // Inside a game, or under the collection, nothing of the town is seen: it rests until it is.
-    if (screen.at === "inside" || collectionOpen()) {
+    // Inside a game, or under the collection or Critters, nothing of the town is seen: it rests until it is.
+    if (screen.at === "inside" || collectionOpen() || crittersOpen()) {
       loop.stop();
       return;
     }
@@ -442,9 +454,11 @@ async function boot(): Promise<void> {
   }
   const loop = paced(scope(), frame);
   onCollectionShut(() => loop.wake());
+  onCrittersShut(() => loop.wake());
 
   resize();
   followCampLink(go);
+  followCrittersLink(sprites);
   town.arrive();
   guild.stay(kept().stay);
   onTown((differs) => {
@@ -486,6 +500,7 @@ async function boot(): Promise<void> {
       scene().release({ x, y }, null);
     },
     go,
+    critters: () => openCritters(sprites),
   });
 }
 

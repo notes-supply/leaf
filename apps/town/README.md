@@ -29,6 +29,13 @@ restart `bun run dev` after editing one.
 - `grovescene.ts`, `grovepicture.ts`, `grovestage.ts`, `groveui.ts`, `pulls.ts` the Grove and its pulls
 - `collection.ts`, `collect.ts`, `collectart.ts`, `collectcard.ts`, `collectshare.ts`, `collection.css` the collection:
   the view, what the shelf shows, a card's pictures, a card opened, the picture shared · `pullsplay.ts` the page's one play of the pulls
+- `cardfeel.ts` how a card answers a hand, for any shelf of cards (the collection's, the hollow's)
+- `critters/` Critters, a view over the town as the collection is, at `?critters` and in the dock:
+  `screen.ts` the view and what it sends Leaf · `stage.ts` the canvas, its scenes and actors · `throw.ts`, `moments.ts`
+  what is played on it (a throw and its ends; being chosen, setting off, coming home, a change of form) ·
+  `scenery.ts`, `hollowart.ts`, `things.ts` the habitats, the hollow, the jars · `panels.ts`, `catching.ts`,
+  `brought.ts`, `hollow.ts`, `card.ts` what stands round the stage · `told.ts` its words and what it works out of
+  Leaf's view · `wire.ts`, `play.ts` reading Leaf · `sound.ts` · `critters.css`
 - `treasury.ts`, `signpost.ts`, `camps.ts`, `mailbox.ts` the Treasury, ways between camps, the mailbox
 - `doors.ts`, `games.ts` games in a frame
 
@@ -49,5 +56,6 @@ restart `bun run dev` after editing one.
 - `draw.ts` a frame of any place, plates, speech · `hud.ts` purse, corner, feed, dock, panel, cards
 - `sprites.ts`, `ground.ts` the town's art · `fx.ts` sparks and words · `cards.ts` kit cards for things
 
-`review/` holds scripts that open the town in headless browsers (`perf.ts`, with `--suite collection`; `reconnect.ts`; tours, with `collection*.json`),
-and the art sheets (`sheet-page.ts`: `?sheet`, `?sheet=map` the labelled layout, and more).
+`review/` holds scripts that open the town in headless browsers (`perf.ts`, with `--suite collection`; `reconnect.ts`; tours, with `collection*.json`
+and `critters*.json`, whose states `apps/api/test/stage-critters.ts` stages), and the art sheets (`sheet-page.ts`: `?sheet`, `?sheet=map` the labelled
+layout, and more; `critters-sheet.ts` draws Critters' habitats and hollow off the page).

@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@sequoia-leaf/core": "workspace:*",
+    "@sequoia-leaf/critters": "workspace:*",
     "@sequoia-leaf/factory": "workspace:*",
     "@sequoia-leaf/figures": "workspace:*",
     "@sequoia-leaf/kit": "workspace:*",

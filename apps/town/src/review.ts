@@ -64,6 +64,8 @@ export interface Outside {
   camp: CampScene["handles"] & { go: (of?: string) => void };
   grove: Grove["handles"] & { go: () => void };
   collection: () => void;
+  /** Opens Critters over the town. */
+  critters: () => void;
   players: Town["handles"]["players"];
   told: Town["handles"]["told"];
   link: Town["handles"]["link"];
@@ -102,6 +104,7 @@ interface Lent {
   readonly hold: (on: boolean) => void;
   readonly tap: (x: number, y: number) => void;
   go(where: Going): void;
+  critters(): void;
 }
 
 const TRACKED = 5;
@@ -272,6 +275,7 @@ export function lookFromOutside(o: Lent): void {
       },
     },
     collection: openCollection,
+    critters: () => o.critters(),
     me: (): Pt => (G.player ? { x: Math.round(G.player.x), y: Math.round(G.player.y) } : { x: 0, y: 0 }),
     guide: guideNow,
   };

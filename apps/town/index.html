@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="../../packages/kit/src/kit.css" />
     <link rel="stylesheet" href="./src/tally.css" />
     <link rel="stylesheet" href="./src/collection.css" />
+    <link rel="stylesheet" href="./src/critters/critters.css" />
     <style>
       /* Only where the town puts things; how they look is the kit's. */
       :root {
@@ -19,7 +20,7 @@
         --top: max(calc(var(--u) * 4), var(--k-safe-top));
         --bottom: max(calc(var(--u) * 4), env(safe-area-inset-bottom));
         /* The dock: a slot's side, and how tall the whole plank stands off the bottom. */
-        --slot: min(calc(var(--u) * 21), calc((100vw - var(--u) * 28) / 12));
+        --slot: min(calc(var(--u) * 21), calc((100vw - var(--u) * 28) / 13));
         --dock: calc(var(--u) * 33 + var(--bottom));
         --sheet-floor: var(--dock);
       }
@@ -352,7 +353,7 @@
         z-index: 4;
         left: var(--edge);
         bottom: var(--bottom);
-        width: min(calc(var(--u) * 170), calc(50vw - var(--slot) * 6 - var(--u) * 12));
+        width: min(calc(var(--u) * 170), calc(50vw - var(--slot) * 6.5 - var(--u) * 12));
         display: flex;
         flex-direction: column;
         gap: calc(var(--u) * 2);

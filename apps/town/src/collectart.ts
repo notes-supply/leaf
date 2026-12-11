@@ -1,4 +1,4 @@
-import { framesOf, rigOf, shownAs } from "@sequoia-leaf/figures/sprites.ts";
+import { type Frames, framesOf, rigOf, shownAs } from "@sequoia-leaf/figures/sprites.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { CORAL, CREAM, GOLD, GREEN, INK, LEAF, SKY, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, ell, outlined, paint, R, rgb } from "@sequoia-leaf/kit/pix.ts";
@@ -90,6 +90,11 @@ export interface Look {
   readonly rarity: Rarity;
   readonly level: number;
   readonly owned: boolean;
+  /**
+   * For a thing that grows by itself (a critter), where a figure's level is its copies: how far through its level
+   * it is, shown as a bar where a figure's levels are gems; whether it is grown all the way, and well on the way.
+   */
+  readonly grown?: { readonly share: number; readonly full: boolean; readonly rich: boolean };
 }
 const tones = (look: Look): Tones => {
   const t = tonesOf(RARITIES[look.rarity].colour);
@@ -155,16 +160,17 @@ function rings(g: Ctx, w: number, h: number, list: readonly Ring[], cut: number)
   }
 }
 
-const gilt = (look: Look): boolean => look.owned && look.level >= LEVELS.most;
-function rim(geo: Geo, look: Look, t: Tones): Ring[] {
+const gilt = (look: Look): boolean => look.owned && (look.grown ? look.grown.full : look.level >= LEVELS.most);
+const rich = (look: Look): boolean => look.owned && (look.grown ? look.grown.rich : look.level >= 3);
+function rim(geo: Geo, look: Look, t: Tones, foil: boolean): Ring[] {
   const finish = finishOf(look.rarity);
   const outer: Ring = [INK, INK];
   const band: Ring[] = geo.rim > 3 ? [[t.m, t.m]] : [];
   const hole: Ring = [null, null];
-  if (gilt(look)) return [outer, [GOLD[3], GOLD[0]], ...band, finish === "aurora" ? hole : [GOLD[1], GOLD[0]]];
+  if (gilt(look)) return [outer, [GOLD[3], GOLD[0]], ...band, finish === "aurora" && foil ? hole : [GOLD[1], GOLD[0]]];
   if (finish === "leaf") return [outer, [t.m, t.m], ...band, [t.d, t.d]];
   if (finish === "lantern") return [outer, [t.l, t.d], ...band, look.owned ? [GOLD[1], GOLD[0]] : [t.d, t.d]];
-  return look.owned ? [outer, [mix(t.l, WHITE, 0.4), t.m], hole, ...band] : [outer, [t.l, t.m], ...band, [t.d, t.d]];
+  return foil ? [outer, [mix(t.l, WHITE, 0.4), t.m], hole, ...band] : [outer, [t.l, t.m], ...band, [t.d, t.d]];
 }
 
 const CREST = ["...1...", "..121..", ".12321.", "1232321", ".11111."];
@@ -193,7 +199,15 @@ function plate(g: Ctx, geo: Geo, look: Look, t: Tones): void {
   R(g, geo.rim, y, geo.fw, bottom - y, mix(t.d, INK, look.owned ? 0.5 : 0.7));
   const { gem } = geo;
   const step = gem + (gem > 3 ? 2 : 1);
-  const left = Math.round(geo.w / 2 - (LEVELS.most * step - (step - gem)) / 2);
+  const across = LEVELS.most * step - (step - gem);
+  const left = Math.round(geo.w / 2 - across / 2);
+  if (look.grown) {
+    const lit = look.owned ? Math.round(across * Math.max(0, Math.min(1, look.grown.share))) : 0;
+    R(g, left, geo.gemY, across, gem, INK);
+    R(g, left, geo.gemY, lit, gem, t.m);
+    R(g, left, geo.gemY, lit, 1, gilt(look) ? GOLD[2] : t.l);
+    return;
+  }
   for (let n = 0; n < LEVELS.most; n++) {
     const x = left + n * step;
     const lit = look.owned && n < look.level;
@@ -237,22 +251,24 @@ function crest(g: Ctx, geo: Geo): void {
 
 // A card without its figure and its name: the frame its rarity has, richer for each copy, over the ground its finish has.
 // A foil card's is clear where the foil shows: through its rim, and under the veil of its night.
-export function cardArt(geo: Geo, look: Look): HTMLCanvasElement {
+// `ground` is a ground of its own in place of its finish's (a moonlit critter's night): no foil shows through such a card.
+export function cardArt(geo: Geo, look: Look, ground?: (g: Ctx, geo: Geo) => void): HTMLCanvasElement {
   const { c, g } = makeCanvas(geo.w, geo.h + 3);
   const t = tones(look);
-  const foil = look.owned && finishOf(look.rarity) === "aurora";
+  const foil = !ground && look.owned && finishOf(look.rarity) === "aurora";
   g.translate(0, 3);
-  if (foil) night(g, geo);
+  if (ground) ground(g, geo);
+  else if (foil) night(g, geo);
   else field(g, geo, look, t);
   plate(g, geo, look, t);
   const { c: frame, g: fg } = makeCanvas(geo.w, geo.h);
-  rings(fg, geo.w, geo.h, rim(geo, look, t), 2);
+  rings(fg, geo.w, geo.h, rim(geo, look, t, foil || (!ground && look.owned)), 2);
   // The rim alone: the middle of the frame's own canvas is clear, and what is drawn above shows through it.
   fg.clearRect(geo.rim, geo.rim, geo.fw, geo.h - geo.rim * 2);
   g.drawImage(frame, 0, 0);
   // Its clear ring is where the foil shows whole.
   if (foil) for (let n = 0; n < 4; n++) hollow(g, geo, n);
-  if (look.owned && look.level >= 3) corners(g, geo);
+  if (rich(look)) corners(g, geo);
   stars(g, geo, look, geo.rim + 2, geo.rim + 2);
   if (look.owned && (look.rarity === "Yggdrasil" || gilt(look))) {
     g.translate(0, -3);
@@ -316,18 +332,32 @@ export interface Cell {
   readonly tall: number;
   readonly key: string;
 }
-export function cellOf(figure: FigureId): Cell {
-  const f = framesOf(figure);
-  return { w: f.w, h: f.h + 3, ax: f.ax, ay: f.ay + 3, tall: Math.min(f.tall, f.room), key: shownAs(figure) };
+/** A thing's standing pictures, whatever baked them, and a word that changes when they do. */
+export interface Pictures {
+  readonly frames: Frames;
+  readonly key: string;
+  /** A person on a rig: their dark shape has no edge of its own. */
+  readonly person?: boolean;
+}
+const picturesOf = (figure: FigureId): Pictures => ({
+  frames: framesOf(figure),
+  key: shownAs(figure),
+  person: rigOf(figure) !== null,
+});
+export const cellOf = (figure: FigureId): Cell => cellFor(picturesOf(figure));
+export function cellFor(p: Pictures): Cell {
+  const f = p.frames;
+  return { w: f.w, h: f.h + 3, ax: f.ax, ay: f.ay + 3, tall: Math.min(f.tall, f.room), key: p.key };
 }
 
 // A figure's two standing pictures side by side over its shadow, one that flies a pixel higher in the second; one not had yet as its dark shape, once.
-export function stripArt(figure: FigureId, owned: boolean): HTMLCanvasElement {
-  const f = framesOf(figure);
-  const cell = cellOf(figure);
+export const stripArt = (figure: FigureId, owned: boolean): HTMLCanvasElement => stripFor(picturesOf(figure), owned);
+export function stripFor(p: Pictures, owned: boolean): HTMLCanvasElement {
+  const f = p.frames;
+  const cell = cellFor(p);
   const { c, g } = makeCanvas(cell.w * (owned ? 2 : 1), cell.h);
   if (!owned) {
-    if (rigOf(figure)) g.drawImage(outlined(f.dark, SKY[2]), -1, 2);
+    if (p.person) g.drawImage(outlined(f.dark, SKY[2]), -1, 2);
     else g.drawImage(f.dark, 0, 3);
     return c;
   }
@@ -403,6 +433,14 @@ export interface Carded extends Look {
   readonly figure: FigureId;
   readonly name: string;
 }
+/** A card of anything that stands: a figure of the pulls, or a critter. */
+export interface CardOf extends Look {
+  readonly key: string;
+  readonly name: string;
+  readonly pictures: Pictures;
+  /** A ground of its own, where its rarity's is not it (a moonlit critter's night): no foil or glow is laid with it. */
+  readonly ground?: { readonly key: string; readonly draw: (g: Ctx, geo: Geo) => void };
+}
 // A card as the page has it: its pictures as classes, its name as words. `stage` leaves its figure out, for whoever draws it moving.
 export function cardNode(
   e: Carded,
@@ -410,14 +448,30 @@ export function cardNode(
   tag: "button" | "div" = "button",
   stage: HTMLElement | null = null,
 ): { slot: HTMLElement; card: HTMLElement } {
-  const finish = e.owned ? finishOf(e.rarity) : "leaf";
-  const cell = cellOf(e.figure);
+  const { figure, prize, ...look } = e;
+  const made = cardOf({ ...look, key: prize, pictures: picturesOf(figure) }, geo, tag, stage);
+  made.slot.dataset.prize = prize;
+  return made;
+}
+export function cardOf(
+  e: CardOf,
+  geo: Geo,
+  tag: "button" | "div" = "button",
+  stage: HTMLElement | null = null,
+): { slot: HTMLElement; card: HTMLElement } {
+  const own = e.ground;
+  const finish = e.owned && !own ? finishOf(e.rarity) : "leaf";
+  const cell = cellFor(e.pictures);
   const at = standsAt(geo, cell);
   const fig = el(
     "i",
-    `cf ${worn(`f/${cell.key}/${e.owned}`, () => stripArt(e.figure, e.owned))}${e.owned ? "" : " gap"}`,
+    `cf ${worn(`f/${cell.key}/${e.owned}`, () => stripFor(e.pictures, e.owned))}${e.owned ? "" : " gap"}`,
   );
   fig.style.cssText = `--x:${at.x - geo.rim};--y:${at.y - geo.rim};--w:${at.w};--h:${at.h}`;
+  const grown = e.grown ? `/${Math.round(e.grown.share * 8)}${e.grown.full}${e.grown.rich}` : "";
+  const art = worn(`a/${geo.s}/${e.rarity}/${e.owned ? e.level : -1}${grown}${own ? `/${own.key}` : ""}`, () =>
+    cardArt(geo, e, own?.draw),
+  );
   const card = el(
     tag,
     `cc${e.owned ? "" : " gap"}`,
@@ -425,7 +479,7 @@ export function cardNode(
     finish === "aurora"
       ? el("span", "cc-in", {}, el("span", `cc-foil ${worn(`foil/${geo.s}`, () => foilArt(geo))}`))
       : null,
-    el("span", `cc-art ${worn(`a/${geo.s}/${e.rarity}/${e.owned ? e.level : -1}`, () => cardArt(geo, e))}`),
+    el("span", `cc-art ${art}`),
     finish === "lantern"
       ? el("span", `cc-glow ${worn(`glow/${geo.s}/${e.rarity}`, () => glowArt(geo, e.rarity))}`)
       : null,
@@ -433,7 +487,7 @@ export function cardNode(
     geo.nameH > 0 ? el("span", `cc-name${e.name.length > 9 ? " long" : ""}`, { text: e.name }) : null,
   );
   const slot = el("div", `cs${geo.s <= 2 ? " small" : geo.s >= 6 ? " big" : ""}`, {}, card);
-  slot.dataset.prize = e.prize;
+  slot.dataset.card = e.key;
   return { slot, card };
 }
 
