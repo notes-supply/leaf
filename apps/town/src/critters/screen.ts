@@ -714,8 +714,10 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     if (id === "dex") return `${v.caught.length}/${SPECIES.length}`;
     if (id === "party") return String(v.party.length);
     if (id === "sightings") return String(v.sightings.length);
-    // The rating, once a match has moved it.
-    if (id === "battles" && v.battles.won + v.battles.lost + v.battles.drawn > 0) return String(v.battles.rating);
+    // The rating, once a match has moved it; not while a match is being played, which it would give away.
+    const playing = at.fight !== null && !at.fight.over;
+    if (id === "battles" && !playing && v.battles.won + v.battles.lost + v.battles.drawn > 0)
+      return String(v.battles.rating);
     return "";
   }
   function renderDock(): void {
