@@ -361,6 +361,20 @@ for (const m of results) {
   );
   const p = picture(m);
   writeFileSync(join(out, `${m.name}.png`), png(p.w, p.h, p.px));
+  // Its yard and lane alone, two tiles round them: what a member sees of it close in.
+  const { land } = m.yard;
+  let [x0, y0, x1, y1] = [m.lane.box.x * 4, m.lane.box.y * 4, (m.lane.box.x + m.lane.box.w) * 4, (m.lane.box.y + m.lane.box.h) * 4];
+  for (let i = 0; i < land.plot.length; i++) {
+    const plot = land.plots[land.plot[i] ?? F.NONE];
+    if (plot === undefined || !m.yard.plots.includes(plot.plot)) continue;
+    const [tx, ty] = [(i % land.w) * 16, Math.floor(i / land.w) * 16];
+    [x0, y0, x1, y1] = [Math.min(x0, tx), Math.min(y0, ty), Math.max(x1, tx + 16), Math.max(y1, ty + 16)];
+  }
+  [x0, y0] = [Math.max(0, x0 - 32), Math.max(0, y0 - 32)];
+  [x1, y1] = [Math.min(p.w, x1 + 32), Math.min(p.h, y1 + 32)];
+  const crop = new Uint8Array((x1 - x0) * (y1 - y0) * 4);
+  for (let y = y0; y < y1; y++) crop.set(p.px.subarray((y * p.w + x0) * 4, (y * p.w + x1) * 4), (y - y0) * (x1 - x0) * 4);
+  writeFileSync(join(out, `${m.name}-yard.png`), png(x1 - x0, y1 - y0, crop));
 }
 const sorted = (f: (m: Measured) => number): number[] => results.map(f).toSorted((a, b) => a - b);
 const [ms, bends, bendMs] = [sorted((m) => m.ms), sorted((m) => m.bendOn), sorted((m) => m.bendMs)];

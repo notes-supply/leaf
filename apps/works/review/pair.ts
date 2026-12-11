@@ -40,6 +40,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { fits, yardNeeds } from "@sequoia-leaf/country";
+import { encode } from "@sequoia-leaf/factory";
 import { isStage, type Stage, staged, STAGES } from "@sequoia-leaf/factory/test/yards.ts";
 
 const args = process.argv.slice(2);
@@ -949,7 +950,8 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
       const body: unknown = await res.json();
       return typeof body === "object" && body !== null && "made" in body ? body.made : null;
     };
-    await stage("works", [{ yard: yardStage }]);
+    // Staged as its text, made by this checkout's stages: a side whose own list lacks the stage stages it all the same.
+    await stage("works", [{ text: encode(staged(yardStage)) }]);
     const world: WorldData = JSON.parse(readFileSync(join(tree, "packages/world/data/world.json"), "utf8"));
     const made = await stage("world", [{ home: homeFor(world) }]);
     const home = placed(made);
