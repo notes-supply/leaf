@@ -18,7 +18,9 @@ import { DiscordCritters } from "../src/discord/critters.ts";
 import { Interactions } from "../src/discord/interactions.ts";
 import { DiscordPulls } from "../src/discord/pulls.ts";
 import { DiscordTrades } from "../src/discord/trades.ts";
+import { DISCORD_DEFAULT } from "../src/discord/tuned.ts";
 import { Renderer } from "../src/discord/videos.ts";
+import { PlayerNames } from "../src/game/names.ts";
 import { TRADE_DEFAULT } from "../src/trade/data.ts";
 import { Tuning } from "../src/tuning/tuning.ts";
 import { sheetOf } from "./discord-sheet.ts";
@@ -80,7 +82,8 @@ const leafs = testLeaf(clock, async (url, init) => (await discord(url, init)) ??
     origin: "https://1576258873759760577.discordsays.com",
   },
   gameLeafSpending: true,
-  videos: { ...testConfig().videos, kept },
+  // LEAF_VIDEO_RENDERER runs another renderer, such as the bundle the image ships (`/app/render/main.js`).
+  videos: { ...testConfig().videos, kept, renderer: process.env.LEAF_VIDEO_RENDERER ?? testConfig().videos.renderer },
 });
 const interactions = Interactions.layer.pipe(
   Layer.provide(
@@ -111,12 +114,26 @@ const CARAS = playerId("3d2e1f00-6a5b-4c8d-9e0f-1a2b3c4d5e6f");
 const DANS = playerId("7e6d5c4b-3a29-4180-9f7e-6d5c4b3a2910");
 fake.backend.discordAccounts[CARA] = () => Response.json(linkedAccountOf(CARAS, "Cara"));
 fake.backend.discordAccounts[DAN] = () => Response.json(linkedAccountOf(DANS, "Dan"));
+// Fay keeps a party of 6 that Ben's beats, for his second match: Cara's beats his.
+const FAY = "200000000000000006";
+const FAYS = playerId("2c3d4e5f-6a7b-4c8d-9e0f-a1b2c3d4e5f6");
+fake.backend.discordAccounts[FAY] = () => Response.json(linkedAccountOf(FAYS, "Fay"));
 // Eve holds 30 Coo, more than a select holds: Ben's offer to her reaches the oldest by its pages.
 const EVE = "200000000000000005";
 const EVES = playerId("5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d");
 fake.backend.discordAccounts[EVE] = () => Response.json(linkedAccountOf(EVES, "Eve"));
 let asked = 5000;
-const by = (who: string) => ({ user: { id: who, username: who === ANNA ? "anna" : "ben" } });
+/** Each member by the name Discord shows, which a match's clip names their side by. */
+const NAMED: Readonly<Record<string, string>> = {
+  [ANNA]: "Anna",
+  [BEN]: "Ben",
+  [CARA]: "Cara",
+  [DAN]: "Dan",
+  [FAY]: "Fay",
+};
+const by = (who: string) => ({
+  user: { id: who, username: (NAMED[who] ?? "ben").toLowerCase(), global_name: NAMED[who] ?? null },
+});
 const command = (who: string, name: string, options: Record<string, unknown> = {}) => {
   const id = String(++asked);
   const said = Object.entries(options).map(([option, value]) => ({ name: option, value }));
@@ -248,10 +265,19 @@ const playCritters = Effect.gen(function* () {
     ["lorn", 30],
     ["dip", 18],
     ["scree", 26],
-    ["boom", 9],
-    ["coo", 4],
+    ["lorn", 28],
+    ["hush", 12],
   ] as const;
   yield* keepStaged(CARAS, "critters", keeper(CARAS, six), undefined, clock.now);
+  const weak = [
+    ["coo", 6],
+    ["nip", 5],
+    ["bob", 8],
+    ["bask", 7],
+    ["skitter", 9],
+    ["coo", 4],
+  ] as const;
+  yield* keepStaged(FAYS, "critters", keeper(FAYS, weak), undefined, clock.now);
   yield* keepStaged(
     DANS,
     "critters",
@@ -265,10 +291,26 @@ const playCritters = Effect.gen(function* () {
   );
   yield* answering.take(press(CARA, "pt", { values: ["1", "2", "3", "4", "5", "6"], alone: true }));
   yield* answering.take(press(DAN, "pt", { values: ["1", "2", "3"], alone: true }));
-  shown.splice(shown.length - 2, 2);
-  yield* step("/match", command(BEN, "match"));
+  yield* answering.take(press(FAY, "pt", { values: ["1", "2", "3", "4", "5", "6"], alone: true }));
+  shown.splice(shown.length - 3, 3);
+  // Leaf names the other side of a match as it names players on its boards.
+  yield* PlayerNames.use((names) =>
+    Effect.all([
+      names.remember(CARAS, "Cara", clock.now),
+      names.remember(DANS, "Dan", clock.now),
+      names.remember(FAYS, "Fay", clock.now),
+    ]),
+  );
+  // Each match is answered with its clip, the last with its picture: the channel has had its clips for the minute.
+  yield* step("/match: one of the parties of 6 (Cara's beats Ben's, Fay's loses to it)", command(BEN, "match"));
   yield* step("/spar who: Dan, whose party is 3", command(BEN, "spar", { who: DAN }));
   yield* step("/spar who: someone who never played", command(BEN, "spar", { who: "200000000000000099" }));
+  yield* step("/match again: the other party of 6", command(BEN, "match"));
+  yield* Tuning.use((tuning) => tuning.put("discord", { ...DISCORD_DEFAULT, videos_per_minute: 0 }, BENS)).pipe(
+    Effect.orDie,
+  );
+  yield* step("/match, with the channel's clips for the minute spent: its picture", command(BEN, "match"));
+  yield* Tuning.use((tuning) => tuning.put("discord", DISCORD_DEFAULT, BENS)).pipe(Effect.orDie);
   yield* step("/party after a match: the rating", command(BEN, "party"));
   // Trades: Ben offers Anna a gift for a little sap; she sees it from the line in the channel, accepts, and shows it.
   const td = { prefix: "td", alone: true } as const;

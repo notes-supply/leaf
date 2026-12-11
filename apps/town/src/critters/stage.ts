@@ -145,6 +145,38 @@ export interface Stage {
   close(): void;
 }
 
+/**
+ * What the stage is shown on: the page's window (`onPage`), or the frames of a Discord clip drawn off the page
+ * (`apps/town/src/video/fight.ts`), which keeps a clock of its own.
+ */
+export interface Screen {
+  /** The canvas's size in the page's pixels, and how many of the screen's pixels each one is. */
+  measure(): { readonly w: number; readonly h: number; readonly dpr: number };
+  /** How large words are drawn, in the screen's pixels to one of the font's. */
+  word(dpr: number): number;
+  /** The stage's clock: `frame` with the seconds gone by, each time a frame is due while it is awake. */
+  clock(frame: (dt: number) => void): { wake(): void; stop(): void };
+  /** A wait between two pieces of painting. */
+  pause(): Promise<void>;
+  /** Whether presses on the canvas are heard: on the page only. */
+  readonly presses: boolean;
+}
+
+/** The page's window: its frames, paced by the kit and none while the page is hidden, and the canvas's box on it. */
+export const onPage = (life: Scope, canvas: HTMLCanvasElement): Screen => ({
+  measure() {
+    const box = canvas.getBoundingClientRect();
+    return { w: box.width, h: box.height, dpr: window.devicePixelRatio || 1 };
+  },
+  word: (dpr) => Math.max(1, Math.round(unit() * dpr * (dpr >= 2 ? 0.75 : 1))),
+  clock: (frame) =>
+    paced(life, (_now, dt) => {
+      if (!document.hidden) frame(dt);
+    }),
+  pause: () => new Promise((done) => life.frame(() => done())),
+  presses: true,
+});
+
 const FADE = 0.16;
 // How wide an actor's bar is, in pixels of the art.
 const BAR = 12;
@@ -161,7 +193,13 @@ const FRAME: Readonly<Record<Ask["at"], readonly [number, number]>> = {
   fight: [150, 84],
 };
 
-export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprites, host: StageHost): Stage {
+export function makeStage(
+  life: Scope,
+  canvas: HTMLCanvasElement,
+  sprites: Sprites,
+  host: StageHost,
+  screen: Screen = onPage(life, canvas),
+): Stage {
   const g = must(canvas.getContext("2d"), "2d context");
   const at = {
     t: 0,
@@ -215,7 +253,7 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
     };
   }
 
-  const pause = (): Promise<void> => new Promise((done) => life.frame(() => done()));
+  const pause = (): Promise<void> => screen.pause();
   function stripsFor(habitat: Habitat): Promise<Strips> {
     // One painting serves the walk and the catch: its horizon is the walk's, its ground deep enough for both.
     const walk = measure("walk");
@@ -605,8 +643,8 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
     tweens.length > 0 ||
     troupe.all.some((a) => a.go !== null);
 
-  const loop = paced(life, (_now, dt) => {
-    if (at.closed || document.hidden) return;
+  const loop = screen.clock((dt) => {
+    if (at.closed) return;
     step(dt);
     const key = still();
     if (!moving() && key === at.drawn) return;
@@ -617,16 +655,16 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
   // ---------- the scene ----------
 
   async function resize(): Promise<void> {
-    at.dpr = window.devicePixelRatio || 1;
-    const box = canvas.getBoundingClientRect();
+    const box = screen.measure();
+    at.dpr = box.dpr;
     const free = host.free();
-    const sized = [box.width, box.height, at.dpr, free.x, free.y, free.w, free.h].map(Math.round).join();
+    const sized = [box.w, box.h, at.dpr, free.x, free.y, free.w, free.h].map(Math.round).join();
     if (sized === at.sized) return;
     at.sized = sized;
-    canvas.width = Math.max(1, Math.round(box.width * at.dpr));
-    canvas.height = Math.max(1, Math.round(box.height * at.dpr));
+    canvas.width = Math.max(1, Math.round(box.w * at.dpr));
+    canvas.height = Math.max(1, Math.round(box.h * at.dpr));
     g.imageSmoothingEnabled = false;
-    at.word = Math.max(1, Math.round(unit() * at.dpr * (at.dpr >= 2 ? 0.75 : 1)));
+    at.word = screen.word(at.dpr);
     const ask = at.ask;
     if (!ask) return;
     await ready(ask);
@@ -689,43 +727,46 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
     }
     return best;
   }
-  const held = { id: -1 };
-  life.on(canvas, "pointermove", (e) => {
-    if (e.pointerId === held.id) {
-      grab?.("move", artAt(e));
-      return;
-    }
-    const key = e.pointerType === "mouse" ? (under(e)?.key ?? "") : "";
-    canvas.style.cursor = key ? "pointer" : "default";
-    if (key !== hover.key) {
-      hover.key = key;
-      loop.wake();
-    }
-  });
-  life.on(canvas, "pointerleave", () => {
-    hover.key = "";
-  });
-  life.on(canvas, "pointerdown", (e) => {
-    if (grab?.("down", artAt(e))) {
-      held.id = e.pointerId;
-      try {
-        canvas.setPointerCapture(e.pointerId);
-      } catch {}
-      return;
-    }
-    const a = under(e);
-    if (a) host.pressed(a);
-  });
-  const up = (e: PointerEvent): void => {
-    if (e.pointerId !== held.id) return;
-    held.id = -1;
-    grab?.("up", artAt(e));
-  };
-  life.on(canvas, "pointerup", up);
-  life.on(canvas, "pointercancel", up);
-  life.on(document, "visibilitychange", () => {
-    if (!document.hidden) loop.wake();
-  });
+  // Presses, and the page coming back into view: only a stage on the page hears them.
+  if (screen.presses) {
+    const held = { id: -1 };
+    life.on(canvas, "pointermove", (e) => {
+      if (e.pointerId === held.id) {
+        grab?.("move", artAt(e));
+        return;
+      }
+      const key = e.pointerType === "mouse" ? (under(e)?.key ?? "") : "";
+      canvas.style.cursor = key ? "pointer" : "default";
+      if (key !== hover.key) {
+        hover.key = key;
+        loop.wake();
+      }
+    });
+    life.on(canvas, "pointerleave", () => {
+      hover.key = "";
+    });
+    life.on(canvas, "pointerdown", (e) => {
+      if (grab?.("down", artAt(e))) {
+        held.id = e.pointerId;
+        try {
+          canvas.setPointerCapture(e.pointerId);
+        } catch {}
+        return;
+      }
+      const a = under(e);
+      if (a) host.pressed(a);
+    });
+    const up = (e: PointerEvent): void => {
+      if (e.pointerId !== held.id) return;
+      held.id = -1;
+      grab?.("up", artAt(e));
+    };
+    life.on(canvas, "pointerup", up);
+    life.on(canvas, "pointercancel", up);
+    life.on(document, "visibilitychange", () => {
+      if (!document.hidden) loop.wake();
+    });
+  }
 
   const rig: Rig = {
     now: () => at.t,

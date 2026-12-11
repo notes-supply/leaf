@@ -32,7 +32,10 @@ export interface Replay {
   stood(unit: Unit): Stood | null;
 }
 
-export function openReplay(m: Match): Replay {
+/** What of a match its fight is played from: both parties, its dice, and how Leaf kept it ending. */
+export type Fought = Pick<Match, "at" | "seed" | "level" | "result" | "ours" | "theirs">;
+
+export function openReplay(m: Fought): Replay {
   const setup = setupOf(KIT, m);
   const cat = KIT.fights.catalog(setup.era);
   const ahead = openFight(setup, cat);

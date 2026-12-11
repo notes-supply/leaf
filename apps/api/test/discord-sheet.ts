@@ -20,6 +20,7 @@ const NAMES: Readonly<Record<string, string>> = {
   "200000000000000003": "Cara",
   "200000000000000004": "Dan",
   "200000000000000005": "Eve",
+  "200000000000000006": "Fay",
 };
 
 /** Discord's markdown, as far as the cards use it. */
@@ -45,6 +46,7 @@ function markdown(text: string, now: number): string {
           const minutes = Math.round((ms - now) / 60_000);
           return minutes >= 0 ? `in ${minutes} minutes` : `${-minutes} minutes ago`;
         })
+        .replace(/\|\|(.+?)\|\|/g, '<span class="spoiler" title="a spoiler, shown when pressed">$1</span>')
         .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
         .replace(/`(.+?)`/g, "<code>$1</code>");
       if (line.startsWith("### ")) return `<h3>${line.slice(4)}</h3>`;
@@ -71,7 +73,11 @@ function component(c: unknown, file: string | null, now: number): string {
     case 10:
       return `<div class="text">${markdown(said(c.content), now)}</div>`;
     case 12:
-      return file === null ? "" : `<img class="media" src="${file}">`;
+      if (file === null) return "";
+      // A clip shows its first picture, as Discord shows one before it is played.
+      return file.endsWith(".mp4")
+        ? `<video class="media" src="${file}" muted preload="auto"></video>`
+        : `<img class="media" src="${file}">`;
     case 9:
       return `<div class="section"><div>${kids()}</div>${component(c.accessory, file, now)}</div>`;
     case 1:
@@ -142,6 +148,7 @@ body{margin:0;background:#313338;color:#dbdee1;font:16px/1.375 "gg sans","Noto S
 .primary{background:#5865f2}.secondary{background:#4e5058}.success{background:#248046}.danger{background:#da373c}.disabled{opacity:.5}
 .select{background:#1e1f22;border:1px solid #1e1f22;border-radius:8px;padding:9px 12px;width:100%;display:flex;justify-content:space-between;box-sizing:border-box}
 .modal{background:#313338;border:1px solid #3f4147;border-radius:8px;padding:16px}.input .box{background:#1e1f22;padding:10px;border-radius:4px;min-height:20px}
-.note{color:#949ba4;font-style:italic}
+.note{color:#949ba4;font-style:italic}.spoiler{background:#1e1f22;color:transparent;border-radius:3px}
+.spoiler .at,.spoiler b{background:none;color:transparent}
 </style><body><div class="label">Desktop (600 px) · Phone (360 px)</div>${rows.join("")}</body>`;
 }

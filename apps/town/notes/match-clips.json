@@ -1,0 +1,10 @@
+{
+  "id": "match-clips",
+  "at": "2026-12-11T07:08Z",
+  "title": "matches come with a replay now",
+  "lines": [
+    "on Discord, /match and /spar now answer with a clip of the fight instead of a still picture, sound included.",
+    "who won, your rating and the xp sit under a spoiler, so you can watch first.",
+    "if a clip can't be made, you get the usual picture."
+  ]
+}

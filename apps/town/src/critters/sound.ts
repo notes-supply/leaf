@@ -1,4 +1,4 @@
-import { heard, noise, note, penta, type SoundKind, tone } from "@sequoia-leaf/kit/sound.ts";
+import { heard, noise, note, penta, type SoundKind, tone, type Voice } from "@sequoia-leaf/kit/sound.ts";
 
 export const CRITTER_SOUND = { critters: "critters.critters", jars: "critters.jars" } as const;
 
@@ -9,7 +9,51 @@ const jars = (f: () => void): void => {
   if (heard(CRITTER_SOUND.jars)) f();
 };
 
+/**
+ * A match's sounds, sounded by `voice`: the page's Web Audio, or a Discord clip's sound track
+ * (`apps/town/src/video/fight.ts`), as the Grove's are (`grovesound.ts`).
+ */
+export function fightSounds(voice: Voice, hears: (kind: string) => boolean = heard) {
+  const aloud = (f: () => void): void => {
+    if (hears(CRITTER_SOUND.critters)) f();
+  };
+  return {
+    /** A blow landing in a match: a tap, and a thump for a hard one. */
+    blow(hard: boolean): void {
+      aloud(() => {
+        voice.noise(0.04, hard ? 700 : 1500, { vol: hard ? 0.11 : 0.05, q: 2 });
+        if (hard) voice.tone(140, 0.09, { vol: 0.12, type: "sine", slide: 0.6 });
+      });
+    },
+    /** A critter making its own move. */
+    move(): void {
+      aloud(() => {
+        voice.tone(note(7), 0.09, { vol: 0.07, type: "triangle", slide: 1.5 });
+        voice.tone(note(14), 0.12, { vol: 0.06, type: "triangle", at: 0.07 });
+      });
+    },
+    /** One going down. */
+    down(): void {
+      aloud(() => {
+        voice.tone(420, 0.22, { vol: 0.09, type: "square", slide: 0.4 });
+        voice.noise(0.08, 500, { vol: 0.06, at: 0.1 });
+      });
+    },
+    /** A match over: up for a win, down for a loss, level for a draw. */
+    matched(result: "win" | "loss" | "draw"): void {
+      aloud(() => {
+        const tune = result === "win" ? [0, 4, 7, 12] : result === "loss" ? [7, 3, 0] : [0, 0];
+        tune.forEach((semi, i) =>
+          voice.tone(note(semi + 7), i === tune.length - 1 ? 0.5 : 0.14, { vol: 0.11, type: "triangle", at: i * 0.11 }),
+        );
+      });
+    },
+  };
+}
+export type FightSounds = ReturnType<typeof fightSounds>;
+
 export const crsfx = {
+  ...fightSounds({ tone, noise }),
   /** A critter touched: a small voice, higher for a small one. */
   chirp(size: number): void {
     critters(() => {
@@ -110,36 +154,6 @@ export const crsfx = {
     critters(() => {
       [0, 4, 7, 12].forEach((semi, i) =>
         tone(note(semi + 7), i === 3 ? 0.6 : 0.14, { vol: 0.11, type: "triangle", at: i * 0.1 }),
-      );
-    });
-  },
-  /** A blow landing in a match: a tap, and a thump for a hard one. */
-  blow(hard: boolean): void {
-    critters(() => {
-      noise(0.04, hard ? 700 : 1500, { vol: hard ? 0.11 : 0.05, q: 2 });
-      if (hard) tone(140, 0.09, { vol: 0.12, type: "sine", slide: 0.6 });
-    });
-  },
-  /** A critter making its own move. */
-  move(): void {
-    critters(() => {
-      tone(note(7), 0.09, { vol: 0.07, type: "triangle", slide: 1.5 });
-      tone(note(14), 0.12, { vol: 0.06, type: "triangle", at: 0.07 });
-    });
-  },
-  /** One going down. */
-  down(): void {
-    critters(() => {
-      tone(420, 0.22, { vol: 0.09, type: "square", slide: 0.4 });
-      noise(0.08, 500, { vol: 0.06, at: 0.1 });
-    });
-  },
-  /** A match over: up for a win, down for a loss, level for a draw. */
-  matched(result: "win" | "loss" | "draw"): void {
-    critters(() => {
-      const tune = result === "win" ? [0, 4, 7, 12] : result === "loss" ? [7, 3, 0] : [0, 0];
-      tune.forEach((semi, i) =>
-        tone(note(semi + 7), i === tune.length - 1 ? 0.5 : 0.14, { vol: 0.11, type: "triangle", at: i * 0.11 }),
       );
     });
   },

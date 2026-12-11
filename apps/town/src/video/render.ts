@@ -20,8 +20,9 @@ import { clearing, EVERGREEN, revealOf, type Showing, showings, tierOf, timeline
 import { makeSpritesSliced } from "../sprites.ts";
 import { pixelsOf, pngTwice } from "./canvas.ts";
 import { drawCritters, type Picture } from "./critters.ts";
+import { type FightAsk, filmFight } from "./fight.ts";
 import { type Clip as Kept, join, type Part, readClip } from "./mp4.ts";
-import { CARD_HOLD, type Clip, clipsOf, fileOf, FPS, shownOrder } from "./plan.ts";
+import { CARD_HOLD, type Clip, clipsOf, fileOf, FPS, H, shownOrder, W } from "./plan.ts";
 import { makeSynth, pcm16, RATE } from "./synth.ts";
 
 /** A roll, as Leaf asks for its video: when and where it was pulled, who stands for the pool's banner, and what came out. */
@@ -33,8 +34,6 @@ export interface Roll {
   readonly notes: readonly PullsNote[];
 }
 
-const W = 640;
-const H = 360;
 /** The sound before each clip's own: one AAC packet, so every join falls where both sides are quiet. */
 const LEAD = 1024;
 
@@ -105,6 +104,42 @@ export interface Renderer {
   readonly still: (roll: Roll) => Promise<Uint8Array>;
   /** A critters' picture (`critters.ts`), drawn the first time it is asked for and kept as a PNG by what it shows. */
   readonly picture: (picture: Picture) => Promise<Uint8Array>;
+  /** A match's clip (`fight.ts`), made each time: no two fights are alike. */
+  readonly fight: (ask: FightAsk) => Promise<Uint8Array>;
+}
+
+/** Pictures for the encoder, one each time it asks: RGBA, `W` by `H`, and null after the last. */
+type Pictures = () => Promise<Uint8Array | null> | Uint8Array | null;
+
+/** Encodes `pictures` and `sound` (either may be missing) into an MP4 at `file`, as every clip is encoded. */
+async function encode(file: string, pictures: Pictures | null, sound: Float32Array | null) {
+  const pcm = `${file}.pcm`;
+  const args = ["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-threads", "1"];
+  if (pictures) args.push("-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${W}x${H}`, "-r", String(FPS), "-i", "pipe:0");
+  if (sound) {
+    await Bun.write(pcm, pcm16(sound));
+    args.push("-f", "s16le", "-ar", String(RATE), "-ac", "1", "-i", pcm);
+  }
+  if (pictures) args.push(...PICTURES);
+  if (sound) args.push(...SOUND);
+  args.push("-write_btrt", "0", "-f", "mp4", `${file}.part`);
+  // Each picture drawn as ffmpeg asks for it, so no more than one waits in memory.
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(into) {
+      const next = pictures === null ? null : await pictures();
+      if (next === null) into.close();
+      else into.enqueue(next);
+    },
+  });
+  const ff = Bun.spawn(args, { stdin: pictures ? stream : "ignore", stderr: "pipe" });
+  try {
+    const code = await ff.exited;
+    if (code !== 0) throw new Error(`ffmpeg failed: ${(await new Response(ff.stderr).text()).slice(0, 400)}`);
+    await Bun.write(file, Bun.file(`${file}.part`));
+  } finally {
+    rmSync(pcm, { force: true });
+    rmSync(`${file}.part`, { force: true });
+  }
 }
 
 /**
@@ -178,37 +213,15 @@ export async function makeRenderer(dirs: {
   };
 
   let made = 0;
-  async function encode(file: string, frames: number, paint: ((f: number) => void) | null, sound: Float32Array | null) {
-    const pcm = `${file}.pcm`;
-    const args = ["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-threads", "1"];
-    if (paint) args.push("-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${W}x${H}`, "-r", String(FPS), "-i", "pipe:0");
-    if (sound) {
-      await Bun.write(pcm, pcm16(sound));
-      args.push("-f", "s16le", "-ar", String(RATE), "-ac", "1", "-i", pcm);
-    }
-    if (paint) args.push(...PICTURES);
-    if (sound) args.push(...SOUND);
-    args.push("-write_btrt", "0", "-f", "mp4", `${file}.part`);
-    // Each picture drawn as ffmpeg asks for it, so no more than one waits in memory.
+  /** The Grove's drawing's `frames` pictures, each painted by `paint`. */
+  const painted = (frames: number, paint: (f: number) => void): Pictures => {
     let f = 0;
-    const pictures = new ReadableStream<Uint8Array>({
-      pull(into) {
-        if (paint === null || f >= frames) return into.close();
-        paint(f++);
-        into.enqueue(pixelsOf(drawing.whole));
-      },
-    });
-    const ff = Bun.spawn(args, { stdin: paint ? pictures : "ignore", stderr: "pipe" });
-    try {
-      const code = await ff.exited;
-      if (code !== 0) throw new Error(`ffmpeg failed: ${(await new Response(ff.stderr).text()).slice(0, 400)}`);
-      await Bun.write(file, Bun.file(`${file}.part`));
-    } finally {
-      rmSync(pcm, { force: true });
-      rmSync(`${file}.part`, { force: true });
-    }
-  }
-
+    return () => {
+      if (f >= frames) return null;
+      paint(f++);
+      return pixelsOf(drawing.whole);
+    };
+  };
   const prune = (): void => {
     const files = readdirSync(kept).map((name) => {
       const at = joinPath(kept, name);
@@ -235,7 +248,7 @@ export async function makeRenderer(dirs: {
       const used = new Date();
       utimesSync(file, used, used);
     } else {
-      await encode(file, frames, paint, sound());
+      await encode(file, paint === null ? null : painted(frames, paint), sound());
       if (++made % 50 === 0) prune();
     }
     return readClip(new Uint8Array(await Bun.file(file).arrayBuffer()));
@@ -280,7 +293,11 @@ export async function makeRenderer(dirs: {
     );
     const file = joinPath(dirs.scratch, `card-${crypto.randomUUID()}.mp4`);
     try {
-      await encode(file, 1, () => drawing.card(show), null);
+      await encode(
+        file,
+        painted(1, () => drawing.card(show)),
+        null,
+      );
       const card = readClip(new Uint8Array(await Bun.file(file).arrayBuffer()));
       return card.video && { video: card.video, sound: sound.sound, hold: CARD_HOLD };
     } finally {
@@ -316,6 +333,23 @@ export async function makeRenderer(dirs: {
       await Bun.write(file, bytes);
       if (++made % 50 === 0) prune();
       return bytes;
+    },
+    async fight(ask) {
+      // Its pictures and its sound are encoded apart, the sound once the last picture is drawn, and joined as a
+      // roll's card is (`partOf`).
+      const film = await filmFight(sprites, ask, FPS);
+      const file = joinPath(dirs.scratch, `fight-${crypto.randomUUID()}`);
+      try {
+        await encode(`${file}.mp4`, () => film.next(), null);
+        await encode(`${file}-sound.mp4`, null, film.sound());
+        const { video } = readClip(new Uint8Array(await Bun.file(`${file}.mp4`).arrayBuffer()));
+        const { sound } = readClip(new Uint8Array(await Bun.file(`${file}-sound.mp4`).arrayBuffer()));
+        if (video === null) throw new Error("The fight's clip has no pictures");
+        return join([{ video, sound }]);
+      } finally {
+        rmSync(`${file}.mp4`, { force: true });
+        rmSync(`${file}-sound.mp4`, { force: true });
+      }
     },
   };
 }

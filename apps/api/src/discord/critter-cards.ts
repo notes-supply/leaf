@@ -65,6 +65,8 @@ const Stood = Schema.Struct({
   moonlit: Schema.Boolean,
 });
 const MatchSeen = Schema.Struct({
+  at: Schema.Number,
+  seed: Schema.Number,
   kind: Schema.Literals(["match", "spar"]),
   with: Schema.Struct({ id: Schema.String, name: Schema.String }),
   ours: Schema.Array(Stood),
@@ -294,6 +296,12 @@ const SIX = { cols: 6 } as const;
 
 // ---------- the cards ----------
 
+/** A match's fight as the renderer films it (`apps/town/src/video/fight.ts`): what was fought, and whose each side is. */
+export interface FightClip {
+  readonly match: Pick<MatchShown, "at" | "seed" | "level" | "result" | "ours" | "theirs">;
+  readonly names: readonly [string, string];
+}
+
 /** A card: what Discord shows in one message, its picture drawn apart. `fresh`: a new message, not the one pressed on. */
 export interface Card {
   readonly alone: boolean;
@@ -301,6 +309,8 @@ export interface Card {
   readonly colour: string;
   readonly parts: readonly unknown[];
   readonly picture: Picture | null;
+  /** A clip the card is sent with in place of its picture when one is made, and the colour and words it then has. */
+  readonly clip?: { readonly fight: FightClip; readonly colour: string; readonly parts: readonly unknown[] };
 }
 export const card = (c: Omit<Card, "fresh"> & { readonly fresh?: boolean }): Card => ({ fresh: false, ...c });
 
@@ -820,20 +830,31 @@ const sideOf = (name: string, result: MatchShown["result"], party: MatchShown["o
 /**
  * A match or a spar: both parties as they are (their own levels and forms; a critter's nickname is never kept with
  * a party), who won, and that it was fought level. A match says its rating change and xp; a spar that it moved
- * neither. `me` is the player's own name for the picture.
+ * neither. `me` is the player's own name for the picture and the clip.
+ *
+ * Sent with the fight's clip, the card does not give the end away before the clip shows it: its colour is the game's,
+ * and who won, the rating and the xp are said under a spoiler.
  */
 export function matchCard(owner: string, me: string, m: MatchShown, b: View["battles"], alone: boolean): Card {
   const fair = `Fought level: every critter on both sides at level ${m.level}, whatever its own.`;
   const theirs = `${m.with.name}'s party`;
-  const rated =
+  const won = `<@${owner}> ${RESULT[m.result].said} ${theirs}!`;
+  const rating =
     m.rating === null
-      ? ["A friendly fight: no rating and no xp."]
-      : [
-          `Rating ${whole(m.rating.was)} → **${whole(m.rating.now)}** (${m.rating.now >= m.rating.was ? "+" : ""}${m.rating.now - m.rating.was}).`,
-          m.xp > 0
-            ? `+${whole(m.xp)} xp to each of your party. ${b.paid.left} of ${b.paid.most} matches today still pay xp.`
-            : `No xp: today's ${b.paid.most} matches that pay xp are played.`,
-        ];
+      ? null
+      : `Rating ${whole(m.rating.was)} → **${whole(m.rating.now)}** (${m.rating.now >= m.rating.was ? "+" : ""}${m.rating.now - m.rating.was}).`;
+  const xp = m.rating !== null && m.xp > 0 ? `+${whole(m.xp)} xp to each of your party.` : null;
+  const after =
+    m.rating === null
+      ? "A friendly fight: no rating and no xp."
+      : m.xp > 0
+        ? `${b.paid.left} of ${b.paid.most} matches today still pay xp.`
+        : `No xp: today's ${b.paid.most} matches that pay xp are played.`;
+  const again = row(
+    m.kind === "match" ? button(owner, "Match again", ["mt"], 1) : button(owner, "Spar again", ["sp", m.with.id], 1),
+  );
+  const told = [rating, xp === null ? after : `${xp} ${after}`].filter((line) => line !== null);
+  const hidden = [won, rating, xp].filter((line) => line !== null).join(" ");
   return card({
     alone,
     colour: RESULT[m.result].colour,
@@ -842,13 +863,14 @@ export function matchCard(owner: string, me: string, m: MatchShown, b: View["bat
       sides: [sideOf(me, m.result, m.ours), sideOf(m.with.name, FLIPPED[m.result], m.theirs)],
       line: `VS · all at level ${m.level}`,
     },
-    parts: [
-      text(`### <@${owner}> ${RESULT[m.result].said} ${theirs}!`, fair, ...rated),
-      row(
-        m.kind === "match"
-          ? button(owner, "Match again", ["mt"], 1)
-          : button(owner, "Spar again", ["sp", m.with.id], 1),
-      ),
-    ],
+    parts: [text(`### ${won}`, fair, ...told), again],
+    clip: {
+      fight: {
+        match: { at: m.at, seed: m.seed, level: m.level, result: m.result, ours: m.ours, theirs: m.theirs },
+        names: [me, m.with.name],
+      },
+      colour: GREEN,
+      parts: [text(`### <@${owner}>'s party against ${theirs}`, fair, `||${hidden}||`, after), again],
+    },
   });
 }
