@@ -3,7 +3,8 @@
  * or town's name, the road, the carts and what is where, and the next cart's price against your Coins; for a cart
  * dock with none, your other yards with a loading dock free to send here; for a cart dock, what stops it
  * handing on (`stopOf`); and whether the dock stands at an outpost. And another cart bought at
- * the price its card showed, by the rules' command (one at a price moved since is refused).
+ * the price its card showed, by the rules' command (one at a price moved since is refused). And the towns a loading
+ * dock can send to, nearest first, with what each wants (`sendsOf`: what the map marks while one is picked).
  */
 import {
   ahead,
@@ -13,6 +14,7 @@ import {
   CART_HOLDS,
   CARTDOCK,
   holderOf,
+  type Item,
   ITEM_INFO,
   itemName,
   LOADING,
@@ -27,12 +29,15 @@ import {
   takes,
   TICK_MS,
   townAsks,
+  townRefusal,
   WAITING,
   wants,
+  wayTo,
   type Yard,
   yardsOf,
 } from "@sequoia-leaf/factory";
 
+import type { PickTown } from "../country/pick.ts";
 import type { DockView, Stop } from "../kinds/route-card.ts";
 import { S } from "../state.ts";
 import { feed } from "../ui/notes.ts";
@@ -52,6 +57,25 @@ export function wantsOf(town: number): string | null {
   if (order === null) return null;
   const names = ALL_ITEMS.filter((k) => (order.want[k] ?? 0) > 0).map((k) => ITEM_INFO[k]?.many ?? itemName(k));
   return names.length <= 1 ? (names[0] ?? null) : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
+}
+
+/** What town `town`'s order wants, each good once, in the rules' order; none with no order. */
+function wantedOf(town: number): Item[] {
+  const want = S.home.towns.orders[town]?.want;
+  return want === undefined ? [] : ALL_ITEMS.filter((k) => (want[k] ?? 0) > 0);
+}
+
+/** The towns a cart from your home can reach, nearest first, and why the dock on tile (`x`, `y`) of the yard you build in may send to none (`sends/offering.ts`). */
+export function sendsOf(x: number, y: number): { towns: PickTown[]; refused: string | null } {
+  const home = S.home;
+  const towns = home.towns.names.flatMap((name, town): PickTown[] => {
+    const length = wayTo(home, town);
+    return length === null ? [] : [{ town, name, length, wants: wantedOf(town), words: wantsOf(town) }];
+  });
+  towns.sort((a, b) => a.length - b.length);
+  const first = towns[0];
+  const why = first === undefined ? null : townRefusal(home, S.world.site, at(S.world, x, y), first.town);
+  return { towns, refused: why === null ? null : `${why}.` };
 }
 
 /** The goods waiting for or riding a town's route that its town is not asking for, as many of each ("stone and planks"); none where there are none. */

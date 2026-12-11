@@ -2605,26 +2605,6 @@
           min-width: 0;
         }
       }
-      .send-card {
-        width: min(calc(var(--u) * 320), 100vw - var(--edge) * 2);
-      }
-      .send-card > .k-head,
-      .send-card > .here-foot {
-        touch-action: none;
-      }
-      .send-yard {
-        display: grid;
-        grid-template-columns: 1fr auto;
-        align-items: center;
-        gap: calc(var(--u) * 2) calc(var(--u) * 4);
-      }
-      .send-yard + .send-yard {
-        border-top: var(--u) solid var(--k-edge);
-        padding-top: calc(var(--u) * 4);
-      }
-      .send-yard .k-d {
-        grid-column: 1 / -1;
-      }
       .home-card .k-body,
       .here-foot {
         display: flex;

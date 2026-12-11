@@ -1,85 +1,34 @@
 /**
- * A loading dock's "Send to…": its card up on the page, listing the towns Leaf told the yard of, and
- * "Send here" sending the dock to a town by the rules' own command (`send`), done on the page's copy
- * at once and sent to Leaf with the rest. Its refusal is said under the card; done, the card goes and
- * the feed says when the first cart leaves.
+ * A loading dock's "Send to…": the towns Leaf told the yard of that a cart from your home can reach, picked on the map
+ * (`country/pick.ts`), and the pick sending the dock there by the rules' own command (`send`), done on the page's copy
+ * at once and sent to Leaf with the rest. Its refusal is said on the town's card; done, the map goes and the feed says
+ * when the first cart leaves. Where the dock may send nowhere, why is said instead, and the map is not opened.
  */
-import { at, townRefusal, wayTo } from "@sequoia-leaf/factory";
-import { layer } from "@sequoia-leaf/kit/dialog.ts";
-
-import { offerOnPage } from "../home/here.ts";
+import type { PickAsk } from "../country/pick.ts";
 import { CARTS_WAIT_WORDS } from "../kinds/route-card.ts";
-import { S } from "../state.ts";
 import { feed } from "../ui/notes.ts";
 import { doNow } from "../yard.ts";
-import { type SendActs, sendsCard, type SendsShown, type SendTown } from "./card.ts";
-import { wantsOf } from "./docks.ts";
+import { sendsOf } from "./docks.ts";
 
-/** The dock a card is up for, what the last press came to, and the card on the page. */
-const up: {
-  dock: { readonly x: number; readonly y: number } | null;
-  said: string | null;
-  page: ReturnType<typeof offerOnPage<SendsShown & { readonly acts: SendActs }>> | null;
-  /** Lets go of the card's place in the dialog layer (Escape closes it, Tab stays in it); null while none is up. */
-  layered: (() => void) | null;
-} = { dock: null, said: null, page: null, layered: null };
+/** Opens the map's picker (`country/pick.ts`, set once the map is open, `wired.ts`): false where there is no map. */
+export const sendHooks: { pick: (ask: PickAsk) => boolean } = { pick: () => false };
 
-/** The towns as the card lists them, and why the dock may send to none, for the dock on tile (`x`, `y`) of the yard you build in. */
-export function sendsOf(x: number, y: number): SendsShown {
-  const home = S.home;
-  const load = at(S.world, x, y);
-  const towns = home.towns.names.map((name, town): SendTown => ({
-    town,
-    name,
-    length: wayTo(home, town),
-    refused: wayTo(home, town) === null ? "No road joins your home to that town" : null,
-    wants: wantsOf(town),
-  }));
-  towns.sort((a, b) => (a.length ?? Infinity) - (b.length ?? Infinity));
-  const reach = towns.find((t) => t.length !== null);
-  const why = reach === undefined ? null : townRefusal(home, S.world.site, load, reach.town);
-  return { towns, refused: why === null ? null : `${why}.`, said: up.said };
-}
-
-const acts: SendActs = {
-  send: (t) => {
-    const dock = up.dock;
-    if (dock === null) return;
-    const did = doNow({ do: "send", town: t.town, x: dock.x, y: dock.y });
-    if ("refused" in did) {
-      up.said = `${did.why}.`;
-      draw();
-      return;
-    }
-    feed(`The dock sends to ${t.name}. The first cart leaves in ${CARTS_WAIT_WORDS}.`, "gold");
-    close();
-  },
-  close: () => close(),
-};
-
-function draw(): void {
-  const dock = up.dock;
-  up.page ??= offerOnPage(sendsCard);
-  const top = up.page.at()?.querySelector(".k-scroll")?.scrollTop ?? 0;
-  up.page.draw(dock === null ? null : { ...sendsOf(dock.x, dock.y), acts });
-  const list = up.page.at()?.querySelector(".k-scroll");
-  if (list) list.scrollTop = top;
-}
-
-/** Puts the card away. */
-export function close(): void {
-  up.dock = null;
-  up.said = null;
-  draw();
-  up.layered?.();
-  up.layered = null;
-}
-
-/** Opens "Send to…" for the loading dock on tile (`x`, `y`) of the yard you build in (its card's button). */
-export function sendFrom(x: number, y: number): void {
-  up.dock = { x, y };
-  up.said = null;
-  draw();
-  const page = up.page;
-  if (page !== null) up.layered ??= layer(page.at, close);
+/**
+ * Opens "Send to…" for the loading dock on tile (`x`, `y`) of the yard you build in (its card's button): the map, to
+ * pick a town on. Null once it is open; else why it cannot be.
+ */
+export function sendFrom(x: number, y: number): string | null {
+  const { towns, refused } = sendsOf(x, y);
+  if (towns.length === 0) return "Take a home on the map first: carts go from its gate along the roads.";
+  if (refused !== null) return refused;
+  const open = sendHooks.pick({
+    towns,
+    send: (t) => {
+      const did = doNow({ do: "send", town: t.town, x, y });
+      if ("refused" in did) return `${did.why}.`;
+      feed(`The dock sends to ${t.name}. The first cart leaves in ${CARTS_WAIT_WORDS}.`, "gold");
+      return null;
+    },
+  });
+  return open ? null : "Carts are sent to a town from the map, which is not open here.";
 }

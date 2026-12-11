@@ -87,6 +87,28 @@ body.on-map #power * {
 .c-key[hidden] {
   display: none;
 }
+/* While a loading dock picks a town (`pick.ts`): the towns for the keys and screen readers, seen as their marks on the map. */
+.c-root:focus {
+  outline: none;
+}
+.c-towns {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+body.c-pointing > canvas {
+  cursor: pointer;
+}
+/* Your Coins and power give way to the towns' marks while one is picked: a route costs nothing. */
+body.on-map.c-picking #purse,
+body.on-map.c-picking #purse *,
+body.on-map.c-picking #power,
+body.on-map.c-picking #power * {
+  visibility: hidden !important;
+}
 /* The map's key, bottom left: each mark as the map draws it (`wired.ts`, `trap.ts`). */
 /* It has nothing to press, so a drag or a wheel that starts on it reaches the map. */
 .c-root > .c-key {

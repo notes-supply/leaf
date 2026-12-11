@@ -438,7 +438,7 @@ describe("the Map's labels, best first", () => {
 
 // Ten pixels a letter, boards 12 high on posts 10 long and 2 wide, on a screen 400 by 300, world points as pixels.
 const SCREEN = { w: 400, h: 300, clear: [], pxPerTile: 1 };
-const lettered = (text: string): LabelSize => ({
+const lettered = ({ text }: Label): LabelSize => ({
   w: 10 * text.length,
   h: 12,
   ax: 5 * text.length,
@@ -508,6 +508,26 @@ describe("placing the Map's labels", () => {
     expect(place(...free.map((l) => sited(l.text, l.x, 160, "free"))).length).toBe(2);
     const held = sited("Old Green: Bob", 340, 100, "held");
     expect(place(held, sited("Oak End", 60, 100, "free")).map((l) => l.text)).toEqual(["Oak End"]);
+  });
+
+  test("a town's mark a dock may send to is never dropped: with no spot free it stands at its first on the screen", () => {
+    const marks: Label[] = [
+      { text: "Saltby", x: 200, y: 100, keep: true },
+      { text: "Windhill", x: 205, y: 100, keep: true },
+    ];
+    expect(place(...marks).map((l) => [l.text, l.board])).toEqual([
+      ["Saltby", [170, 78, 60, 12]],
+      ["Windhill", [165, 78, 80, 12]],
+    ]);
+    expect(place({ text: "Saltby", x: -1, y: 100, keep: true })).toEqual([]);
+  });
+
+  test("a town's mark a dock may send to stands on a taller post before it covers another", () => {
+    const marks: Label[] = [
+      { text: "Saltby", x: 200, y: 100, keep: true },
+      { text: "Windhill", x: 260, y: 100, keep: true },
+    ];
+    expect(place(...marks)[1]).toEqual({ text: "Windhill", board: [220, 62, 80, 12], post: [259, 74, 2, 26] });
   });
 
   test("labels keep a gap between them, and the lower-ranked of two that come too near is dropped", () => {

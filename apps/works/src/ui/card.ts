@@ -115,10 +115,11 @@ const HANDS: Hands = {
   take: (g) => void takeInHand(g),
   giveUp: () => void giveUpHere(said),
   dockAt: dockView,
-  // "Send to…" stands where the dock's card was: that card is put away first.
+  // "Send to…" takes the view to the map to pick a town on, the dock's card put away; or says why not over the dock.
   send: (x, y) => {
-    close();
-    sendFrom(x, y);
+    const why = sendFrom(x, y);
+    if (why === null) close();
+    else said(why);
   },
   cart: (route, price) => buyCartHere(route, price, said),
   // The rules say why a piece of research cannot go in the line, on the line over the dock.

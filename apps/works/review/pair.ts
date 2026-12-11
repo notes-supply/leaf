@@ -26,9 +26,9 @@
  * page's start to its first picture), then 20 seconds of its frames standing at the zoom it opens at, by the page's
  * own meter (`?meter`), then some 20 seconds of them dragged back and forth across the middle (the meter, and each
  * frame's interval), into `<side>/timing.json`; `--swiftshader` draws on the CPU, as a slow phone's card is timed.
- * `--offers` uses the tour on a hall yard for the loading dock's towns and a short home-site offer, then the dock
- * sending to a town and its card (`offerViews`). Give each server `--regions <dir>:5` for twelve towns. `send-end`
- * and `dock-end` scroll the right side to the end.
+ * `--offers` uses the tour on a hall yard for the loading dock's Send to and a short home-site offer, then the dock
+ * sending to a town and its card (`offerViews`). Give each server `--regions <dir>:<n>` for a grown world's towns.
+ * `dock-end` scrolls the right side to the end.
  * `--thanks` stages eleven invented plaques on the board in Guild Town's hall through the tuning route (the play server
  * as staff, `--admin`), and looks at the hall close in on both sides; then, on the PR's side alone, the board opened by
  * a press on the hall and scrolled to its end (desktop and phone), and from the capital's card, a plaque's See their
@@ -168,28 +168,43 @@ const PHONE = { w: 412, h: 915, ratio: 2.625 } as const;
 const FOLD = { w: 904, h: 1000, ratio: 2 } as const;
 
 /**
- * The loading dock's list at three sizes, and the same frame on a short home offer. Then the dock on its
- * route (the nearest town's "Send here" pressed), its card pinned by a mouse at 510x780 and at `--size`, by
- * a finger on a phone (390x844), and on the PR's side at 510x780 the cat's Show me for more carts, and a wheel over
- * the card's head to the end of its words: a card's buttons stay in the window, and a wheel on the card moves
- * nothing under it.
+ * A loading dock's Send to on a desktop, a phone and a phone on its side, and the home offer's card on a short window;
+ * on the PR's side alone, a town pointed at (its way and card), the keys' town (Tab, then an arrow), Escape (the yard
+ * as before Send to), and a town tapped on the phone (its sheet). The towns' place on the map is this checkout's
+ * world's. Then the dock on its route (the nearest town sent to), its card pinned by a mouse at 510x780 and at
+ * `--size`, by a finger on a phone (390x844), and on the PR's side at 510x780 the cat's Show me for more carts, and a
+ * wheel over the card's head to the end of its words: a card's buttons stay in the window, and a wheel on the card
+ * moves nothing under it.
  */
 function offerViews(): View[] {
   const narrow = { w: 510, h: 780, ratio: 1 };
-  // The font for sentences may first be needed on the card. Lay it out before waiting for its fonts.
-  const ready = ["eval", "document.querySelector('.here-card').offsetHeight, document.fonts.ready.then(() => true)"];
-  const send = [["eval", "works.sendTo()"], ready];
+  const desk = { w: W, h: H, ratio: 1 };
+  const SIDE = { w: PHONE.h, h: PHONE.w, ratio: PHONE.ratio };
+  // The fonts may first be needed on a card: wait for them. The map's picker eases out to the towns first.
+  const fonts = ["eval", "document.fonts.ready.then(() => true)"];
+  const send = [["eval", "works.sendTo()"], ["wait", 4000], fonts];
+  // Back pressed on whichever is up, the picker's line or the list card (the map's line has Yard, which moves the
+  // view): Escape with neither up opens the settings.
+  const back = [
+    [
+      "eval",
+      "(window.worksPicking?.().open ? document.querySelector('.c-status .k-btn.wood') : document.querySelector('.here-card .k-btn.wood'))?.click() ?? true",
+    ],
+    ["wait", 1500],
+  ];
+  const saltby = "worksScreenAt(2011, 3235)";
   const dock = "(() => { const d = works.where('loading')[0]; return works.page(d.x, d.y); })()";
   // Each view puts away the last one's card first: a press on the dock while its card is pinned would put it away.
-  // Sent once, the dock's "Send here" is refused after; Back puts the list away.
+  // Sent once (the nearest town: the list's first "Send here", or the map's first town), Send to is refused after.
   const routed = [
+    ...back,
     ["eval", "(works.close(), 'closed')"],
     ...send,
     [
       "eval",
-      "(() => { document.querySelector('.send-card .send-here:not([disabled])')?.click(); document.querySelector('.send-card .choose-acts .k-btn')?.click(); const d = works.where('loading')[0]; works.look(d.x, d.y); return document.querySelector('.send-card') ? 'still listing' : 'on its route'; })()",
+      "(() => { document.querySelector('.send-card .send-here:not([disabled])')?.click(); document.querySelector('.send-card .choose-acts .k-btn')?.click(); document.querySelector('.c-town')?.click(); const d = works.where('loading')[0]; works.look(d.x, d.y); return document.querySelector('.send-card, .c-towns') ? 'still listing' : 'on its route'; })()",
     ],
-    ["wait", 600],
+    ["wait", 1500],
   ];
   const cardUp = [
     ["wait", 600],
@@ -202,21 +217,63 @@ function offerViews(): View[] {
   const head =
     "(() => { const r = document.querySelector('body > .k-info.pinned .k-info-head').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()";
   return [
-    { name: "send", what: "Send to a town", ...narrow, acts: send },
-    { name: "phone-send", what: "Send to a town", ...PHONE, acts: send },
-    { name: "desk-send", what: "Send to a town", w: W, h: H, ratio: 1, acts: send },
+    { name: "desk-before", what: "The yard, before Send to", ...desk, acts: [fonts] },
+    { name: "desk-send", what: "Send to a town", ...desk, acts: send },
     {
-      name: "send-end",
-      what: "The last town",
-      ...narrow,
+      name: "desk-town",
+      what: "Saltby pointed at",
+      ...desk,
       mine: true,
-      acts: [...send, ["wheel", 240, 360, 5000], ["wait", 500]],
+      acts: [
+        ["moveAt", saltby],
+        ["wait", 800],
+      ],
     },
+    {
+      name: "desk-key",
+      what: "Tab, then an arrow",
+      ...desk,
+      mine: true,
+      acts: [
+        ["key", "Tab"],
+        ["key", "ArrowDown"],
+        ["wait", 800],
+      ],
+    },
+    {
+      name: "desk-after",
+      what: "Escape: the yard as before",
+      ...desk,
+      mine: true,
+      acts: [
+        ["key", "Escape"],
+        ["wait", 1500],
+      ],
+    },
+    { name: "phone-send", what: "Send to a town", ...PHONE, acts: [...back, ...send] },
+    {
+      name: "phone-town",
+      what: "Saltby tapped",
+      ...PHONE,
+      mine: true,
+      acts: [
+        ["finger", "down", saltby],
+        ["wait", 60],
+        ["finger", "up", saltby],
+        ["wait", 1500],
+      ],
+    },
+    { name: "side-send", what: "Send to a town", ...SIDE, acts: [...back, ...send] },
     {
       name: "home",
       what: "Home site",
       ...narrow,
-      acts: [["key", "Escape"], ["eval", "works.homeOffer()"], ready],
+      acts: [
+        ...back,
+        ["eval", "works.homeOffer()"],
+        ["eval", "document.querySelector('.here-card').offsetHeight"],
+        fonts,
+      ],
     },
     { name: "dock", what: "A loading dock's card, by a mouse", ...narrow, acts: byMouse },
     { name: "phone-dock", what: "A loading dock's card, by a finger", w: 390, h: 844, ratio: 3, acts: byFinger },

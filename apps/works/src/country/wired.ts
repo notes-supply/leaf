@@ -26,6 +26,7 @@ import { SKINS } from "../figure/skins.ts";
 import { youAt } from "../figure/you.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { neighbourDrawn } from "../neighbours.ts";
+import { sendHooks } from "../sends/offering.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
 import { feed } from "../ui/notes.ts";
@@ -53,6 +54,18 @@ import {
 import { cartsShown, drawCarts, heardAll, ownCarts } from "./carts.ts";
 import { countryUi, type Shown } from "./country.ts";
 import { drawMarks, type SiteMark } from "./marks.ts";
+import {
+  closePick,
+  drawWay,
+  openPick,
+  pickHooks,
+  picking,
+  pickLabels,
+  pickPress,
+  pickSend,
+  pickShown,
+  unpick,
+} from "./pick.ts";
 import { drawRiders, heardRides, ridersShown } from "./riders.ts";
 import { siteLands } from "./site-lands.ts";
 import { townStands } from "./squares.ts";
@@ -217,6 +230,7 @@ function draw(): void {
     boards: on.boards,
     many: manyOf,
     hall: hallOpens(),
+    pick: pickShown(),
   });
 }
 
@@ -389,6 +403,8 @@ function townAt(w: World, at: Pt, pageX: number, pageY: number): number | null {
 export function countryPress(pageX: number, pageY: number): boolean {
   const w = on.world;
   if (w === null) return false;
+  // A loading dock picking a town (`pick.ts`): every press on the map is the picker's.
+  if (picking()) return pickPress(pageX, pageY);
   const at = worldAt(pageX, pageY);
   const { land } = S.world;
   const onLand = at.x >= place.x && at.y >= place.y && at.x < place.x + land.w && at.y < place.y + land.h;
@@ -529,7 +545,22 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
   joined.behind = () => !homeless.alone && (mapShown() || runningHome(w) !== undefined);
   joined.over = over;
   joined.top = top;
-  joined.labels = (world) => labelsOf(world, on.claims, on.picked, TILE * S.view.z, signsAt(S.view.z));
+  joined.labels = (world) => {
+    const all = labelsOf(world, on.claims, on.picked, TILE * S.view.z, signsAt(S.view.z));
+    if (!picking()) return all;
+    // While a dock picks a town, each town it can send to is named by its mark, first (`pick.ts`).
+    const marks = pickLabels(world);
+    const marked = new Set(marks.map((m) => m.text));
+    return [...marks, ...all.filter((l) => !marked.has(l.text))];
+  };
+  joined.under = drawWay;
+  sendHooks.pick = openPick;
+  Object.assign(pickHooks, {
+    world: () => on.world,
+    home: () => (S.visiting ? undefined : w.sites.find((s) => s.id === on.claims.mine)),
+    root: () => root,
+    redraw: draw,
+  });
   // Homes held in each town, counted again only when the claims are read again.
   const held = { for: on.claims, by: new Map<number, number>() };
   joined.heldIn = (town) => {
@@ -589,6 +620,8 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
   };
   on.ui = countryUi(root, {
     select: (p) => {
+      // While a dock picks a town, the card's close puts that town's card away.
+      if (picking()) return unpick();
       on.picked = p;
       draw();
     },
@@ -614,6 +647,8 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     },
     land,
     hall: toHall,
+    send: pickSend,
+    back: closePick,
   });
   // The world rests in what the status line and a card leave free (`camera.ts`): measured again as they come, go or grow.
   life.observe([...root.children], "size", () => cameraHooks.remeasure());
