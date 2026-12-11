@@ -643,6 +643,169 @@
   color: var(--k-gold-lt);
 }
 
+/* ---------- trades ---------- */
+
+/* An offer or a trade: who with, what each side gives, and what can be done about it. */
+.cr-offers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--u);
+}
+.cr-offer {
+  flex-direction: column;
+  align-items: stretch;
+  gap: calc(var(--u) * 2);
+  padding: calc(var(--u) * 3);
+}
+.cr-swap {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(var(--u) * 4);
+}
+.cr-pile {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 2);
+  min-width: 0;
+}
+.cr-pile .k-label::after,
+.cr-holding .k-label::after {
+  content: none;
+}
+.cr-things {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 2) calc(var(--u) * 4);
+}
+.cr-thing {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 2);
+  min-width: 0;
+}
+.cr-thing > .cr-lines {
+  gap: var(--u);
+}
+/* A moonlit critter in an offer stands in a night of its own and is called moonlit, as on its card. */
+.cr-thing.moonlit {
+  padding-right: calc(var(--u) * 3);
+  background: #1a1d40;
+  box-shadow: 0 0 0 var(--u) #4c5f96;
+}
+.cr-thing.moonlit .cr-tag {
+  font: var(--f-ui);
+}
+.cr-waits {
+  flex: none;
+  font: var(--f-ui);
+}
+/*
+ * The table an offer is made at, as wide and tall as the hollow's sheet: this player's hollow and bag at the
+ * left, the other's at the right, and between them what is given and what is taken, and the sending of it.
+ */
+#critters.tabling .cr-sheet {
+  width: min(100%, calc(var(--u) * 372));
+  height: 100%;
+}
+#critters.tabling .cr-sheet > .k-body {
+  flex: 1;
+  overflow: hidden;
+}
+.cr-shelves {
+  display: none;
+  padding: 0;
+}
+.cr-trading {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: calc(var(--u) * 3);
+}
+.cr-holding,
+.cr-middle {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 2);
+  min-width: 0;
+  min-height: 0;
+}
+.cr-holding > .cr-shelf {
+  min-height: 0;
+  padding: calc(var(--u) * 2) var(--u) calc(var(--u) * 4);
+}
+.cr-holding .cr-grid,
+.cr-table .cr-grid {
+  justify-content: flex-start;
+  gap: calc(var(--u) * 3) calc(var(--u) * 2);
+}
+.cr-bagrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 2);
+}
+button.cr-bagged {
+  width: auto;
+  gap: calc(var(--u) * 2);
+  padding: var(--u) calc(var(--u) * 3) var(--u) var(--u);
+}
+.cr-bagged > .cr-pic {
+  --size: 18;
+  display: grid;
+  place-items: center;
+}
+.cr-bagged.out {
+  opacity: 0.35;
+}
+.cr-table {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 3);
+  padding: calc(var(--u) * 3);
+  background: var(--k-ink);
+  box-shadow: inset 0 0 0 var(--u) var(--k-edge);
+}
+.cr-table.drop {
+  background: #ffc24722;
+  box-shadow: inset 0 0 0 var(--u) var(--k-gold);
+}
+.cr-half {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 2);
+  min-width: 0;
+}
+.cr-half.theirs {
+  padding-top: calc(var(--u) * 3);
+  border-top: var(--u) dashed var(--k-edge);
+}
+.cr-deal {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 2);
+}
+/* A critter out on a walk cannot be offered: it is there, and dim. */
+.cr-trading .cs.away {
+  filter: saturate(0.3) brightness(0.6);
+}
+/* Moonlit, in words across the card: nobody trades one away without reading it. */
+.cc-moon {
+  position: absolute;
+  left: calc(var(--u) * 3);
+  right: calc(var(--u) * 3);
+  bottom: calc(var(--u) * 10);
+  padding: var(--u) 0;
+  background: #1a1d40;
+  box-shadow: 0 0 0 var(--u) #4c5f96;
+  color: #d3e6ff;
+  font: var(--f-small);
+  text-align: center;
+}
+
 /* ---------- the hollow ---------- */
 
 .cr-trayhead,
@@ -863,6 +1026,90 @@
   }
   .cr-match {
     flex-wrap: wrap;
+  }
+  /*
+   * The table on a narrow window: the stage gives it room, the table stays at the top and the sending at the
+   * bottom while one hollow at a time scrolls between them.
+   */
+  #critters.tabling {
+    grid-template-rows: auto 22dvh minmax(0, 1fr) auto;
+  }
+  #critters.tabling .cr-sheet > .k-body {
+    overflow-y: auto;
+  }
+  .cr-shelves {
+    display: flex;
+  }
+  .cr-trading {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+  }
+  .cr-middle {
+    display: contents;
+  }
+  .cr-table {
+    order: 0;
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    flex: none;
+    flex-direction: row;
+    overflow: visible;
+  }
+  /* Each half keeps one row, however many things it names: more than fit are scrolled to sideways. */
+  .cr-table .cr-grid {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .cr-table .cr-grid > * {
+    flex: none;
+  }
+  .cr-half .cr-you {
+    display: none;
+  }
+  .cr-half .cr-name {
+    text-transform: capitalize;
+  }
+  /* What scrolls under the table and the sending does not show round their edges. */
+  .cr-table {
+    box-shadow:
+      inset 0 0 0 var(--u) var(--k-edge),
+      0 calc(var(--u) * -4) 0 var(--k-plum);
+  }
+  .cr-half.theirs {
+    padding-top: 0;
+    padding-left: calc(var(--u) * 3);
+    border-top: 0;
+    border-left: var(--u) dashed var(--k-edge);
+  }
+  .cr-holding {
+    order: 1;
+  }
+  .cr-holding > .cr-shelf {
+    flex: none;
+    overflow: visible;
+  }
+  .cr-trading[data-shelf="mine"] > .cr-holding.theirs,
+  .cr-trading[data-shelf="theirs"] > .cr-holding.mine {
+    display: none;
+  }
+  .cr-deal {
+    order: 2;
+  }
+  /* The sending stays at the bottom of the sheet, whatever is scrolled over it. */
+  .cr-send {
+    order: 3;
+    position: sticky;
+    z-index: 2;
+    bottom: 0;
+    flex: none;
+    box-shadow: 0 calc(var(--u) * 3) 0 calc(var(--u) * 3) var(--k-plum);
+  }
+  .cr-swap {
+    grid-template-columns: minmax(0, 1fr);
+    gap: calc(var(--u) * 2);
   }
   .cr-jars {
     grid-template-columns: repeat(2, minmax(0, 1fr));

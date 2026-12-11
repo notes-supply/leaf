@@ -1,7 +1,7 @@
 /**
  * Critters, as a screen of the town: a view over the whole window, the town resting under it. A stage in
  * the middle shows where the party is (`stage.ts`); the party stands at one side and the sightings at the
- * other; a dock opens the walk, the hollow, the dex, the bag and the battles. On a narrow window the stage is on top and
+ * other; a dock opens the walk, the hollow, the dex, the bag, the battles and the trades. On a narrow window the stage is on top and
  * the rest are tabs under it. Leaf decides everything: this sends the game's commands and shows what comes back.
  */
 import type { Command, CritterView, SightingView } from "@sequoia-leaf/critters";
@@ -11,6 +11,7 @@ import { SPECIES } from "@sequoia-leaf/critters/species.ts";
 import { critterFrames } from "@sequoia-leaf/figures/critterpics.ts";
 import { dialog } from "@sequoia-leaf/kit/dialog.ts";
 import { amount, el, icon as glyph, keepingFocus, pic } from "@sequoia-leaf/kit/dom.ts";
+import { member } from "@sequoia-leaf/kit/live.ts";
 import { waitingLook } from "@sequoia-leaf/kit/play.ts";
 import { balance, watch } from "@sequoia-leaf/kit/purse.ts";
 import { coinsText } from "@sequoia-leaf/kit/say.ts";
@@ -58,6 +59,7 @@ import {
   stretchTold,
   until,
 } from "./told.ts";
+import { makeTrades, type TradesUi } from "./trading.ts";
 import type { PageNote, PageView } from "./wire.ts";
 
 const on: { view: { close(): void } | null; opening: boolean; shut: (() => void)[] } = {
@@ -109,7 +111,7 @@ async function artAhead(v: PageView): Promise<void> {
   life.close();
 }
 
-type Tab = "party" | "sightings" | "walk" | "hollow" | "dex" | "bag" | "battles";
+type Tab = "party" | "sightings" | "walk" | "hollow" | "dex" | "bag" | "battles" | "trades";
 const TABS: readonly { id: Tab; name: string; pic: DockPicture; narrow: boolean }[] = [
   { id: "party", name: "Party", pic: "party", narrow: true },
   { id: "sightings", name: "Sightings", pic: "sightings", narrow: true },
@@ -118,10 +120,13 @@ const TABS: readonly { id: Tab; name: string; pic: DockPicture; narrow: boolean 
   { id: "dex", name: "Dex", pic: "dex", narrow: false },
   { id: "bag", name: "Bag", pic: "bag", narrow: false },
   { id: "battles", name: "Battles", pic: "battles", narrow: false },
+  { id: "trades", name: "Trades", pic: "trades", narrow: false },
 ];
 const narrow = (): boolean => window.innerWidth < 900;
 // In milliseconds.
 const ASK_AGAIN = 10_000;
+// How often the trades are read again while their sheet is open: an offer made by somebody else comes by asking.
+const TRADES_AGAIN = 30_000;
 const starterKey = (species: string): string => `k${species}`;
 
 /** Where a match is played: one of the walks' places, the same each time the match is watched. */
@@ -156,6 +161,8 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     asked: 0,
     /** When Leaf was last asked for what its clock had made due. */
     refreshed: 0,
+    /** When Leaf was last asked for the trades. */
+    traded: 0,
   };
 
   const canvas = el("canvas", "cr-stage", { "aria-hidden": "true" });
@@ -513,6 +520,10 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     },
     walking: () => view().walk !== null && view().walk?.home === null,
   });
+  const trades: TradesUi = makeTrades(
+    { ...host, me: () => member()?.id ?? "", say, refresh: () => void play.refresh() },
+    root,
+  );
 
   type Sheet = "start" | "fight" | "catch" | "brought" | Tab | null;
   function sheetNow(): Sheet {
@@ -614,6 +625,8 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
         return { title: "Dex", body: dexPanel(host, at.dex) };
       case "bag":
         return { title: "Bag", body: bagPanel(host) };
+      case "trades":
+        return { title: "Trades", body: trades.panel() };
       case "battles":
         return {
           title: "Battles",
@@ -632,6 +645,8 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     sheet.hidden = kind === null;
     root.dataset.sheet = kind ?? "";
     root.classList.toggle("moment", kind === "start" || kind === "fight" || kind === "catch" || kind === "brought");
+    // An offer is made at a table as wide and tall as the hollow's sheet.
+    root.classList.toggle("tabling", kind === "trades" && trades.atTable());
     if (kind === null) {
       drawn.sheet = "";
       sheet.replaceChildren();
@@ -682,7 +697,12 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
   /** Over the stage while a walk is out: where, and how long is left; once it is back, the way to welcome it. */
   function renderRibbon(): void {
     const walk = view().walk;
-    const shows = walk !== null && !at.catch && !at.brought && !at.playing && !at.fight;
+    // A sheet as tall as the stage (the hollow, the dex) would lie under it, and the trading table leaves the stage
+    // no room for it on any window: it waits for the sheet to shut.
+    const kind = sheetNow();
+    const table = kind === "trades" && trades.atTable();
+    const tall = table || (!narrow() && (kind === "hollow" || kind === "dex"));
+    const shows = walk !== null && !at.catch && !at.brought && !at.playing && !at.fight && !tall;
     ribbon.hidden = !shows;
     if (!walk || !shows) return;
     const place = placeOf(walk.place);
@@ -718,6 +738,8 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     const playing = at.fight !== null && !at.fight.over;
     if (id === "battles" && !playing && v.battles.won + v.battles.lost + v.battles.drawn > 0)
       return String(v.battles.rating);
+    // The offers that wait for this player's answer.
+    if (id === "trades" && trades.waiting() > 0) return String(trades.waiting());
     return "";
   }
   function renderDock(): void {
@@ -726,7 +748,10 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     const now = sheetNow();
     dock.replaceChildren(
       ...TABS.map((t) => {
-        const waits = (t.id === "walk" && v.walk?.home != null) || (t.id === "sightings" && v.sightings.length > 0);
+        const waits =
+          (t.id === "walk" && v.walk?.home != null) ||
+          (t.id === "sightings" && v.sightings.length > 0) ||
+          (t.id === "trades" && trades.waiting() > 0);
         const b = el(
           "button",
           `k-btn wood cr-tab${t.narrow ? " narrow" : ""}${waits ? " waits" : ""}`,
@@ -749,6 +774,7 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     at.brought = null;
     at.fight = null;
     at.tab = tab;
+    if (tab === "trades") readTrades();
     if (tab === null) sfx.close();
     else sfx.tap();
     render();
@@ -773,11 +799,17 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     }
     const walkTab = dock.querySelector<HTMLElement>('[data-tab="walk"] .cr-tabsub');
     if (walkTab) walkTab.textContent = dockSub("walk");
+    if (sheetNow() === "trades" && !document.hidden && performance.now() - at.traded > TRADES_AGAIN) readTrades();
     // A walk comes home, and a clay jar back, by Leaf's clock: once it should have, Leaf is asked.
     const due = (v.walk && v.walk.home === null && now >= v.walk.until) || (v.clay.next !== null && now >= v.clay.next);
     if (!due || at.playing || document.hidden || performance.now() - at.refreshed < ASK_AGAIN) return;
     at.refreshed = performance.now();
     void play.refresh();
+  }
+
+  function readTrades(): void {
+    at.traded = performance.now();
+    void trades.load();
   }
 
   function purseNow(): void {
@@ -794,7 +826,8 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     else if (at.brought && !at.playing) {
       at.brought = null;
       render();
-    } else if (at.tab !== null && !narrow()) openTab(null);
+    } else if (sheetNow() === "trades" && trades.back()) return;
+    else if (at.tab !== null && !narrow()) openTab(null);
     else close();
   }
   function close(): void {
@@ -854,5 +887,7 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
   void stage.resize();
   sfx.open();
   void play.refresh();
+  // Read once as the screen opens, for the offers that wait: the dock says how many.
+  readTrades();
   return { close };
 }
