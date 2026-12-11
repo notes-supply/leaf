@@ -292,7 +292,7 @@ export function saved(name: (typeof SAVES)[number]): F.Yard {
 }
 
 /** The names of the yards the play server stages. */
-export const STAGES = ["new", "small", "short", "mid", "hall", "study", "gate", "large", "docks"] as const;
+export const STAGES = ["new", "small", "short", "mid", "hall", "study", "gate", "large"] as const;
 export type Stage = (typeof STAGES)[number];
 export const isStage = (v: unknown): v is Stage => STAGES.some((s) => s === v);
 
@@ -425,12 +425,15 @@ function docksSouth(y: F.Yard): void {
   }
 }
 
+/** The `large` yard with three loading docks on its southernmost free tiles (`docksSouth`), its owner there at its last tick. */
+export function docked(seed = 20_261_122): F.Yard {
+  const y = built("large", seed);
+  docksSouth(y);
+  y.seen = F.here(y);
+  return y;
+}
+
 function built(name: Stage, seed: number): F.Yard {
-  if (name === "docks") {
-    const y = built("large", seed);
-    docksSouth(y);
-    return y;
-  }
   if (name === "large") {
     const start = F.create({ seed });
     finishBelow(start, 3);
