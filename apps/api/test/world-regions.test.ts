@@ -9,7 +9,7 @@ import { Effect, Schema } from "effect";
 
 import { WorldRegionsShown } from "../src/api/schemas.ts";
 import type { Settings } from "../src/config.ts";
-import { RESERVE, WorldGrowth } from "../src/world/growth.ts";
+import { estateBox, RESERVE, WorldGrowth } from "../src/world/growth.ts";
 import { WorldRegions } from "../src/world/regions.ts";
 import { checkRide } from "../src/world/rides.ts";
 import { fakeBackend, rejection, sessionOf, testLeaf } from "./support.ts";
@@ -59,6 +59,23 @@ afterAll(async () => {
 });
 
 describe("the world as it grows", () => {
+  it("keeps estates as wide as the widest yard and as deep as the deepest, never sized by area", () => {
+    // By area the deep yard (56 by 68) would win and the long one's 88 would go short.
+    expect(
+      estateBox([
+        { w: 88, h: 40 },
+        { w: 56, h: 68 },
+      ]),
+    ).toEqual({ w: 88, h: 68 });
+    // No larger than a grown region makes room for, each way.
+    expect(
+      estateBox([
+        { w: 150, h: 40 },
+        { w: 40, h: 110 },
+      ]),
+    ).toEqual({ w: 120, h: 92 });
+  });
+
   it("grows regions while its free homes fall short of the reserve, until they meet it", async () => {
     expect(grew).toBeGreaterThan(0);
     const free = await first.leaf.run(WorldGrowth.use((g) => g.free));
