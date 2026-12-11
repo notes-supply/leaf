@@ -38,8 +38,15 @@ const share = (u: Unit): number => Math.max(0, u.hp) / Math.max(1, u.maxHp);
 /** Half-way up one, where a blow lands and a shot leaves from. */
 const middle = (a: Actor): number => a.y - critterFrames(a.species, a.form).tall / 2;
 
-/** A match played on `rig`, its sounds made by `sounds`: the page's, or a Discord clip's (`apps/town/src/video/fight.ts`). */
-export function watchMatch(rig: Rig, m: Fought, sounds: FightSounds = crsfx): Watched {
+/**
+ * A match played on `rig`, its sounds made by `sounds`: the page's, or a Discord clip's (`apps/town/src/video/fight.ts`).
+ * The clip leaves out the walk-on (`walksOn` false): it opens with both parties at their places.
+ */
+export function watchMatch(
+  rig: Rig,
+  m: Fought,
+  { sounds = crsfx, walksOn = true }: { readonly sounds?: FightSounds; readonly walksOn?: boolean } = {},
+): Watched {
   const replay = openReplay(m);
   const { fight } = replay;
   const pace = paceOf(replay.ticks);
@@ -264,7 +271,7 @@ export function watchMatch(rig: Rig, m: Fought, sounds: FightSounds = crsfx): Wa
   }
 
   async function play(): Promise<void> {
-    await arrive();
+    if (walksOn) await arrive();
     if (at.skipped) return;
     await rig.after(0.35);
     await rig.tween(secs(replay.ticks), (k) => {

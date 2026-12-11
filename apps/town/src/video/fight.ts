@@ -1,16 +1,16 @@
-import type { Stood } from "@sequoia-leaf/critters/shapes.ts";
-import { INK } from "@sequoia-leaf/kit/palette.ts";
-import { R } from "@sequoia-leaf/kit/pix.ts";
-import { Scope } from "@sequoia-leaf/kit/scope.ts";
-import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
-import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
-import type { Voice } from "@sequoia-leaf/kit/voice.ts";
 /**
  * A match's clip for Discord (`apps/api/src/discord/critters.ts`): the page's own stage and fight (`critters/stage.ts`,
  * `critters/fightplay.ts`) run off the page on a clock of the clip's own, one frame each time the encoder asks for
  * one, its sounds written into the clip's sound track as the Grove's are, then the result held. Leaf says what was
  * fought and whose each side is (`FightAsk`); this decides nothing.
  */
+import type { Stood } from "@sequoia-leaf/critters/shapes.ts";
+import { CREAM, INK } from "@sequoia-leaf/kit/palette.ts";
+import { R } from "@sequoia-leaf/kit/pix.ts";
+import { Scope } from "@sequoia-leaf/kit/scope.ts";
+import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
+import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
+import type { Voice } from "@sequoia-leaf/kit/voice.ts";
 import type { FightResult } from "@sequoia-leaf/raid/fight/types.ts";
 
 import { watchMatch } from "../critters/fightplay.ts";
@@ -45,10 +45,13 @@ const EDGE = 8;
 /** How long the result is held once the fight is over, in seconds. */
 const HOLD = 1.5;
 /**
- * When the clip starts, in seconds of the stage's clock: once the stage has faded in from dark (0.16 s), so its first
- * picture, which Discord shows before the clip is played, is the place and whose each side is.
+ * When the clip starts, in seconds of the stage's clock: once the stage has faded in from dark (0.16 s). Its first
+ * picture, which Discord shows before the clip is played, is both parties at their places with their bars and whose
+ * each side is. It stands so for `STILL` and then the fight's own pause (0.35 s) before the first critter steps out,
+ * so that it is no blur when played.
  */
 const LIT = 0.2;
+const STILL = 0.15;
 /** The longest a fight runs in a clip, in seconds: the page ends a match after 22 s of its clock (`MATCH_MOST`). */
 const MOST = 22;
 /** The quiet before the sound (one AAC packet, the encoder's priming, which `join` drops) and after it. */
@@ -65,33 +68,62 @@ export interface Film {
   sound(): Float32Array;
 }
 
-/** A name at the largest size that fits `most` pixels across, cut short if even the smaller does not. */
+/** How wide a plate is around words `px` large: the words and twice their size at each side. */
+const plated = (g: Ctx, text: string, px: number, bold: boolean): number => widthOf(g, text, px, bold) + 4 * px;
+
+/** A name at the largest size whose plate fits `most` pixels across, cut short with "…" if even the smaller does not. */
 function fitted(g: Ctx, name: string, most: number): { readonly text: string; readonly px: number } {
-  for (const px of [BIG, SMALL]) if (widthOf(g, name, px, true) <= most) return { text: name, px };
+  for (const px of [BIG, SMALL]) if (plated(g, name, px, true) <= most) return { text: name, px };
   let text = name;
-  while (text.length > 1 && widthOf(g, `${text}…`, SMALL, true) > most) text = text.slice(0, -1);
+  while (text.length > 1 && plated(g, `${text}…`, SMALL, true) > most) text = text.slice(0, -1);
   return { text: `${text}…`, px: SMALL };
 }
 
-/** Each side's name over its own ground, and once the fight is over, how it came out for that side. */
+interface Plate {
+  readonly px: number;
+  readonly bold: boolean;
+  readonly colour: string;
+  readonly words: string;
+}
+
+/** Words on a plate of `colour` from `x` (its left edge, or its right one), `top` down. */
+function plate(g: Ctx, text: string, x: number, top: number, right: boolean, o: Plate): void {
+  const w = plated(g, text, o.px, o.bold);
+  R(g, right ? x - w : x, top, w, o.px * 12, o.colour);
+  write(g, text, right ? x - 2 * o.px : x + 2 * o.px, top + o.px, {
+    px: o.px,
+    align: right ? "right" : "left",
+    bold: o.bold,
+    colour: o.words,
+    edge: false,
+    shadow: false,
+  });
+}
+
+/** The dark band across the top that the names are on: no star of the sky sits beside one and reads as part of it. */
+const BAND = EDGE + BIG * 12;
+
+/**
+ * Each side's name on the band over its own ground, and once the fight is over, how it came out for that side beside
+ * it, on the band too. Each keeps to its own half, with room kept for how it came out from the start.
+ */
 function drawNames(g: Ctx, names: FightAsk["names"], result: FightResult | null): void {
   g.setTransform(1, 0, 0, 1, 0, 0);
+  R(g, 0, 0, W, BAND, INK);
+  const tag = Math.max(...Object.values(OUTCOME).map((o) => plated(g, o.said, BIG, false))) + EDGE;
   names.forEach((name, side) => {
     const right = side === 1;
     const x = right ? W - EDGE : EDGE;
-    const { text, px } = fitted(g, name, W / 2 - 2 * EDGE);
-    write(g, text, x, EDGE, { px, align: right ? "right" : "left", edge: INK, bold: true });
+    const { text, px } = fitted(g, name, W / 2 - 2 * EDGE - tag);
+    plate(g, text, x, BAND - px * 12, right, { px, bold: true, colour: INK, words: CREAM });
     if (result === null) return;
     const outcome = OUTCOME[side === 0 ? result : FLIPPED[result]];
-    const w = widthOf(g, outcome.said, BIG) + 4 * BIG;
-    const top = EDGE + px * 10 + 6;
-    R(g, right ? x - w : x, top, w, BIG * 10 + 2 * BIG, outcome.colour);
-    write(g, outcome.said, right ? x - 2 * BIG : x + 2 * BIG, top + BIG, {
+    const beside = plated(g, text, px, true) + EDGE;
+    plate(g, outcome.said, right ? x - beside : x + beside, BAND - BIG * 12, right, {
       px: BIG,
-      align: right ? "right" : "left",
-      colour: INK,
-      edge: false,
-      shadow: false,
+      bold: false,
+      colour: outcome.colour,
+      words: INK,
     });
   });
 }
@@ -136,22 +168,23 @@ export async function filmFight(sprites: Sprites, ask: FightAsk, fps: number): P
   const { result } = ask.match;
 
   await stage.resize();
-  const played = watchMatch(rig, ask.match, sounds);
+  const played = watchMatch(rig, ask.match, { sounds, walksOn: false });
   await stage.show(matchScene(ask.match, played.stand));
   rig.draws((g) => drawNames(g, ask.names, null));
-  const over = { at: Number.POSITIVE_INFINITY };
-  void (async () => {
-    await played.run();
-    over.at = rig.now();
-    rig.draws((g) => drawNames(g, ask.names, result));
-    sounds.matched(result);
-  })();
-
   await inTurn(count(1 + Math.ceil(LIT * fps)), async (_, i) => {
     clock.frame(i === 0 ? 0 : 1 / fps);
     await settled();
   });
   lit.at = rig.now();
+  // The fight begins with the clip, once the stage is lit.
+  const over = { at: Number.POSITIVE_INFINITY };
+  void (async () => {
+    await rig.after(STILL);
+    await played.run();
+    over.at = rig.now();
+    rig.draws((g) => drawNames(g, ask.names, result));
+    sounds.matched(result);
+  })();
 
   const made = { frames: 0 };
   return {
