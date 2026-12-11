@@ -846,6 +846,9 @@ async function drive(base: string, vs: readonly View[], dir: string, site?: stri
             ["eval", `(${JSON.stringify({ view: v.name })})`],
             ["look", `worksCountryAt(${v.look.x}, ${v.look.y})`, v.look.scale],
             ["wait", 2500],
+            // The wheel leaves the pointer on the place, whose card it opens: put off at the window's left edge.
+            ["move", 2, Math.round(v.h / 2)],
+            ["wait", 800],
           ]
         : []),
       ...(v.acts ?? []),

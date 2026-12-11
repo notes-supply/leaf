@@ -22,6 +22,7 @@ import { go, type Ride, seen } from "@sequoia-leaf/world/ride";
 import { TILE } from "../art/belts.ts";
 import { beingTaken, cameraHooks, furthestStep, holdView, inset, restAt, takeTo, zoomSteps } from "../camera.ts";
 import { countrySiteAt, countrySiteIn, countrySites, countryWorld, joined } from "../country-behind.ts";
+import { tellGate } from "../figure/gate.ts";
 import { SKINS } from "../figure/skins.ts";
 import { youAt } from "../figure/you.ts";
 import { WORKS_KEYS } from "../keymap.ts";
@@ -194,6 +195,10 @@ function runningHome(w: World): Site | undefined {
 function placeYard(w: World): void {
   if (homeless.on) return;
   const home = runningHome(w);
+  // Its gate is its site's: where its lane begins (`lane.ts`), its carts come and the trap waits.
+  const { land } = S.world;
+  if (home !== undefined && land.id !== undefined && land.w === home.w && land.h === home.h)
+    tellGate(land, home.gate.x - home.x, home.gate.y - home.y);
   if (home === undefined || (place.x === home.x && place.y === home.y)) return;
   const was = worldCamera();
   const far = TILE * S.view.z < YARD_TOOLS_FROM;

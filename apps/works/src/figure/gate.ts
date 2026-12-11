@@ -13,7 +13,7 @@
  *
  * The yard's gate is its site's (`gateOf`): where the world's lane meets the site's outline, where its
  * carts come and the trap waits, told for the land by whoever knows the site (`tellGate`: the running
- * yard's from Leaf, a neighbour's from the world). Its lane runs from there to the depot's door
+ * yard's by its claim, `country/wired.ts`; a neighbour's and your places' from the world). Its lane runs from there to the depot's door
  * (`lane.ts`). A yard on no site (the guild land, or a site not told yet) keeps the gate it always had:
  * where the line south from the depot's door meets the fence.
  */
@@ -38,17 +38,22 @@ export const INSIDE = "inside";
 /** How deep the fence is to the trap, outside the yard's land, in pixels: deeper than one look along a drive (two pixels), so none passes over it. */
 const DEPTH = 4;
 
-/** Each land's site's gate, as told (`tellGate`): its tile, in the land's tiles. */
-const told = new WeakMap<Land, readonly [number, number]>();
+/** Each land's site's gate, as told (`tellGate`): its tile, in the land's tiles; by its record's id (one land, however often read), else by the land. */
+const toldById = new Map<string, readonly [number, number]>();
+const toldByLand = new WeakMap<Land, readonly [number, number]>();
+const toldOf = (land: Land): readonly [number, number] | undefined =>
+  land.id === undefined ? toldByLand.get(land) : toldById.get(land.id);
 
 /** Tells the gate of the site `land` was made for: its tile in the land's tiles (the site's gate less the land's corner, in tiles of the country). */
 export function tellGate(land: Land, tx: number, ty: number): void {
-  const had = told.get(land);
-  if (had?.[0] !== tx || had[1] !== ty) told.set(land, [tx, ty]);
+  const had = toldOf(land);
+  if (had?.[0] === tx && had[1] === ty) return;
+  if (land.id === undefined) toldByLand.set(land, [tx, ty]);
+  else toldById.set(land.id, [tx, ty]);
 }
 
 /** The tile of the gate told for a land's site, or null where none was. */
-export const siteGateOf = (land: Land): readonly [number, number] | null => told.get(land) ?? null;
+export const siteGateOf = (land: Land): readonly [number, number] | null => toldOf(land) ?? null;
 
 /** Whether a tile is one of the land's (on the site's outline or in it). */
 const onSite = (land: Land, tx: number, ty: number): boolean =>
@@ -96,7 +101,7 @@ function fenceGate(land: Land, owned: readonly boolean[]): Gate {
  * tile just inside.
  */
 export function gateOf(land: Land, owned: readonly boolean[]): Gate {
-  const at = told.get(land);
+  const at = toldOf(land);
   return at ? siteGate(land, at) : fenceGate(land, owned);
 }
 
@@ -140,9 +145,9 @@ export type Beside = { readonly yard: Yard; readonly at: Place } | { readonly la
 const keptBy = new WeakMap<Yard, Kept>();
 function keptOf(y: Yard): Kept {
   const k = keptBy.get(y);
-  if (k !== undefined && k.rev === y.rev && told.get(y.land) === k.site) return k;
+  if (k !== undefined && k.rev === y.rev && toldOf(y.land) === k.site) return k;
   const owned = y.land.plots.map((p) => y.plots.includes(p.plot));
-  const made = { yard: y, rev: y.rev, owned, gate: gateOf(y.land, owned), own: yardSolid(y), site: told.get(y.land) };
+  const made = { yard: y, rev: y.rev, owned, gate: gateOf(y.land, owned), own: yardSolid(y), site: toldOf(y.land) };
   keptBy.set(y, made);
   return made;
 }
