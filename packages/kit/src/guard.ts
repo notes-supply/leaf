@@ -31,6 +31,12 @@ export interface GuardWorld {
   send(path: string, init: RequestInit): Promise<unknown>;
 }
 
+/**
+ * Whether a file is the page's own: one from where the page itself came. A script something else put in the page (a
+ * proxy's beacon, an extension's) is not, and its failing to load says nothing of a deploy.
+ */
+export const ownFile = (url: string, origin: string): boolean => url.startsWith(`${origin}/`);
+
 export function buildOf(assets: readonly string[]): string {
   return assets
     .map((url) => url.split(/[?#]/, 1)[0]?.split("/").pop() ?? "")

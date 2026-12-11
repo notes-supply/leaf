@@ -22,6 +22,8 @@ interface Case {
   readonly missing: "css" | "js";
   readonly fails: number;
   readonly kept?: boolean;
+  /** The page comes with a script from another origin that cannot be loaded, as a proxy's beacon is put in it. */
+  readonly foreign?: boolean;
   readonly expect: { readonly loads: number; readonly updating: boolean; readonly reports: number };
 }
 
@@ -64,6 +66,14 @@ const CASES: Case[] = [
       expect: { loads: 2, updating: true, reports: 1 },
     },
   ]),
+  ...["town", "works"].map((page): Case => ({
+    name: `${page}: a script from elsewhere that cannot be loaded`,
+    page,
+    missing: "css",
+    fails: 0,
+    foreign: true,
+    expect: { loads: 1, updating: false, reports: 0 },
+  })),
   {
     name: "battler: styles missing once, the 404 kept a year",
     page: "battler",
@@ -94,6 +104,12 @@ function serve(c: Case) {
         return Response.json({ code: "not_found" }, { status: 404, headers: { "cache-control": keep } });
       }
       if (!(await file.exists())) return new Response("no", { status: 404, headers: { "cache-control": "no-store" } });
+      if (c.foreign && rest === `${c.page}/`) {
+        const beacon = '<script defer src="http://127.0.0.1:9/beacon.min.js/v0"></script>';
+        return new Response((await file.text()).replace("</body>", `${beacon}</body>`), {
+          headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" },
+        });
+      }
       const hashed = /\/index-[0-9a-z]+\.(js|css)$/.test(path);
       return new Response(file, {
         headers: { "cache-control": hashed ? "public, max-age=31536000, immutable" : "no-cache" },

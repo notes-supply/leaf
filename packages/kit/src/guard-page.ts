@@ -1,14 +1,21 @@
 import { PAGES } from "@sequoia-leaf/core/page-errors.ts";
 
-import { guard } from "./guard.ts";
+import { guard, ownFile } from "./guard.ts";
 
-const OWN = 'link[rel~="stylesheet"][href], script[src]:not([data-guard])';
+const FILES = 'link[rel~="stylesheet"][href], script[src]:not([data-guard])';
 
+/** The address of one of the page's own files, or null: for anything else, and for a file from another origin. */
 function addressOf(el: Element): string | null {
-  if (el instanceof HTMLLinkElement) return el.href;
-  if (el instanceof HTMLScriptElement) return el.src;
-  return null;
+  if (!el.matches(FILES)) return null;
+  const address = el instanceof HTMLLinkElement ? el.href : el instanceof HTMLScriptElement ? el.src : "";
+  return ownFile(address, location.origin) ? address : null;
 }
+
+const own = (): { readonly el: Element; readonly address: string }[] =>
+  [...document.querySelectorAll(FILES)].flatMap((el) => {
+    const address = addressOf(el);
+    return address === null ? [] : [{ el, address }];
+  });
 
 const me = document.currentScript;
 const named = me?.dataset["page"];
@@ -28,12 +35,12 @@ guard({
       return null;
     }
   },
-  assetOf: (target) => (target instanceof Element && target.matches(OWN) ? addressOf(target) : null),
-  assets: () => [...document.querySelectorAll(OWN)].map((el) => addressOf(el) ?? ""),
+  assetOf: (target) => (target instanceof Element ? addressOf(target) : null),
+  assets: () => own().map((file) => file.address),
   unloaded: () =>
-    [...document.querySelectorAll(OWN)]
-      .filter((el): el is HTMLLinkElement => el instanceof HTMLLinkElement && el.sheet === null)
-      .map((el) => el.href),
+    own()
+      .filter((file) => file.el instanceof HTMLLinkElement && file.el.sheet === null)
+      .map((file) => file.address),
   hide: () => {
     root.style.visibility = "hidden";
   },
