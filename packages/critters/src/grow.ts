@@ -1,6 +1,6 @@
 // How a critter grows: its level from its xp on the one curve (`NUMBERS.levels`), and its form from its level.
 import { NUMBERS } from "./numbers.ts";
-import type { Form, Species } from "./shapes.ts";
+import type { Form, Species, SpeciesId } from "./shapes.ts";
 
 const { most, curve } = NUMBERS.levels;
 
@@ -22,3 +22,7 @@ export function levelOf(xp: number): number {
 /** The form a species has at a level: the last it has reached. */
 export const formOf = (species: Pick<Species, "forms">, level: number): Form | undefined =>
   species.forms.findLast((f) => f.from <= level);
+
+/** What a critter is called at a level: its form's name, or its species' id for a species these rules no longer know. */
+export const formNameOf = (species: Pick<Species, "forms"> | undefined, id: SpeciesId, level: number): string =>
+  (species && formOf(species, level)?.name) ?? id;

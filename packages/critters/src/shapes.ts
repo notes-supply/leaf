@@ -5,6 +5,7 @@
  */
 import type { Rarity } from "@sequoia-leaf/raid/content/catalog.ts";
 import type { FigureId, FigureSpec } from "@sequoia-leaf/raid/content/figures.ts";
+import type { FightResult } from "@sequoia-leaf/raid/fight/types.ts";
 
 export type SpeciesId = string;
 
@@ -113,8 +114,60 @@ export interface Walk {
   readonly home: { readonly at: number; readonly why: HomeWhy } | null;
 }
 
+/** A critter as a match keeps it: what it is and how strong it was, never its nickname. */
+export interface Stood {
+  readonly species: SpeciesId;
+  readonly form: string;
+  readonly level: number;
+  readonly moonlit: boolean;
+}
+
+/** A party as Leaf keeps it for others to meet: its critters in order as they stood, and its owner's rating then. */
+export interface KeptParty {
+  readonly party: readonly Stood[];
+  readonly rating: number;
+}
+
+/** A rated match (`match`), or a friendly one with a named player (`spar`) that moves no rating and pays no xp. */
+export type MatchKind = "match" | "spar";
+
+/**
+ * What a match leaves: both parties as they stood, how it came out for this player's party, and its dice. The
+ * fight is worked out again from those alone (`setupOf`), so a page replays it from this and nothing more.
+ */
+export interface Match {
+  readonly at: number;
+  readonly kind: MatchKind;
+  readonly with: { readonly id: string; readonly name: string };
+  readonly ours: readonly Stood[];
+  readonly theirs: readonly Stood[];
+  readonly result: FightResult;
+  /** This player's rating before and after, and the other's as their party was kept; null for a spar. */
+  readonly rating: { readonly was: number; readonly now: number; readonly theirs: number } | null;
+  /** Xp each critter of the party got. */
+  readonly xp: number;
+  readonly seed: number;
+}
+
+/** A player's matches: their rating, the day's matches that paid xp, whom they met last, what Leaf keeps of their party. */
+export interface Battles {
+  readonly rating: number;
+  readonly won: number;
+  readonly lost: number;
+  readonly drawn: number;
+  /** The UTC day (days since 1970) `paid` counts, and the rated matches that paid xp on it. */
+  readonly day: number;
+  readonly paid: number;
+  /** Whom the last rated match met: a match never meets the same player twice running. */
+  readonly last: string | null;
+  /** The party as Leaf last kept it, or null before it kept one. */
+  readonly kept: KeptParty | null;
+  /** The latest matches, newest last. */
+  readonly matches: readonly Match[];
+}
+
 export interface State {
-  readonly v: 1;
+  readonly v: 2;
   readonly hollow: readonly Critter[];
   readonly party: readonly number[];
   readonly walk: Walk | null;
@@ -129,4 +182,5 @@ export interface State {
   readonly slipped: Readonly<Record<SpeciesId, number>>;
   /** The next number a critter, a sighting, a walk or a purchase takes. */
   readonly next: number;
+  readonly battles: Battles;
 }

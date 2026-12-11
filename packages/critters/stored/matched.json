@@ -1,0 +1,256 @@
+{
+  "game": "critters",
+  "v": 2,
+  "hollow": [
+    {
+      "n": 1,
+      "species": "fern",
+      "moonlit": false,
+      "xp": 7289,
+      "met": {
+        "at": 1796904000000,
+        "place": "start",
+        "by": "mossback",
+        "n": 1
+      },
+      "name": "Sprout"
+    },
+    {
+      "n": 2,
+      "species": "puff",
+      "moonlit": false,
+      "xp": 7289,
+      "met": {
+        "at": 1796904000000,
+        "place": "start",
+        "by": "mossback",
+        "n": 2
+      }
+    },
+    {
+      "n": 3,
+      "species": "digger",
+      "moonlit": false,
+      "xp": 7289,
+      "met": {
+        "at": 1796904000000,
+        "place": "start",
+        "by": "mossback",
+        "n": 3
+      }
+    }
+  ],
+  "party": [1, 2, 3],
+  "walk": null,
+  "sightings": [],
+  "bag": {
+    "clay": 10,
+    "glass": 0,
+    "amber": 0,
+    "sap": 3,
+    "honey": 1
+  },
+  "clayAt": 1796905200000,
+  "seen": ["fern"],
+  "caught": ["fern"],
+  "slipped": {},
+  "next": 4,
+  "battles": {
+    "rating": 999,
+    "won": 1,
+    "lost": 1,
+    "drawn": 0,
+    "day": 20797,
+    "paid": 2,
+    "last": "0c0c0c0c-0000-4000-8000-000000000003",
+    "kept": {
+      "party": [
+        {
+          "species": "fern",
+          "form": "Bracken",
+          "level": 18,
+          "moonlit": false
+        },
+        {
+          "species": "puff",
+          "form": "Puff",
+          "level": 18,
+          "moonlit": false
+        },
+        {
+          "species": "digger",
+          "form": "Digger",
+          "level": 18,
+          "moonlit": false
+        }
+      ],
+      "rating": 999
+    },
+    "matches": [
+      {
+        "at": 1796904060000,
+        "kind": "match",
+        "with": {
+          "id": "0b0b0b0b-0000-4000-8000-000000000002",
+          "name": "Rowan"
+        },
+        "ours": [
+          {
+            "species": "fern",
+            "form": "Bracken",
+            "level": 18,
+            "moonlit": false
+          },
+          {
+            "species": "puff",
+            "form": "Puff",
+            "level": 18,
+            "moonlit": false
+          },
+          {
+            "species": "digger",
+            "form": "Digger",
+            "level": 18,
+            "moonlit": false
+          }
+        ],
+        "theirs": [
+          {
+            "species": "fern",
+            "form": "Bracken",
+            "level": 19,
+            "moonlit": false
+          },
+          {
+            "species": "puff",
+            "form": "Puff",
+            "level": 19,
+            "moonlit": false
+          },
+          {
+            "species": "digger",
+            "form": "Digger",
+            "level": 19,
+            "moonlit": false
+          }
+        ],
+        "result": "win",
+        "rating": {
+          "was": 1000,
+          "now": 1016,
+          "theirs": 1000
+        },
+        "xp": 72,
+        "seed": 1048881213
+      },
+      {
+        "at": 1796904120000,
+        "kind": "match",
+        "with": {
+          "id": "0c0c0c0c-0000-4000-8000-000000000003",
+          "name": "Sedge"
+        },
+        "ours": [
+          {
+            "species": "fern",
+            "form": "Bracken",
+            "level": 18,
+            "moonlit": false
+          },
+          {
+            "species": "puff",
+            "form": "Puff",
+            "level": 18,
+            "moonlit": false
+          },
+          {
+            "species": "digger",
+            "form": "Digger",
+            "level": 18,
+            "moonlit": false
+          }
+        ],
+        "theirs": [
+          {
+            "species": "fern",
+            "form": "Bracken",
+            "level": 17,
+            "moonlit": false
+          },
+          {
+            "species": "puff",
+            "form": "Puff",
+            "level": 17,
+            "moonlit": false
+          },
+          {
+            "species": "digger",
+            "form": "Digger",
+            "level": 17,
+            "moonlit": false
+          }
+        ],
+        "result": "loss",
+        "rating": {
+          "was": 1016,
+          "now": 999,
+          "theirs": 1000
+        },
+        "xp": 36,
+        "seed": 3370363982
+      },
+      {
+        "at": 1796904180000,
+        "kind": "spar",
+        "with": {
+          "id": "0b0b0b0b-0000-4000-8000-000000000002",
+          "name": "Rowan"
+        },
+        "ours": [
+          {
+            "species": "fern",
+            "form": "Bracken",
+            "level": 18,
+            "moonlit": false
+          },
+          {
+            "species": "puff",
+            "form": "Puff",
+            "level": 18,
+            "moonlit": false
+          },
+          {
+            "species": "digger",
+            "form": "Digger",
+            "level": 18,
+            "moonlit": false
+          }
+        ],
+        "theirs": [
+          {
+            "species": "fern",
+            "form": "Bracken",
+            "level": 30,
+            "moonlit": false
+          },
+          {
+            "species": "puff",
+            "form": "Puff",
+            "level": 30,
+            "moonlit": false
+          },
+          {
+            "species": "digger",
+            "form": "Delver",
+            "level": 30,
+            "moonlit": false
+          }
+        ],
+        "result": "loss",
+        "rating": null,
+        "xp": 0,
+        "seed": 3286032272
+      }
+    ]
+  }
+}

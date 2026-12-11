@@ -8,7 +8,7 @@ A rare colouring is **moonlit**. Sequoia's own game: its own creatures, names an
 
 ```sh
 bun test
-bun tools/cost.ts   # what a fight and a whole 8-hour walk cost the serving thread
+bun tools/cost.ts   # how fights and matches come out, and what a fight, a walk and a match cost
 ```
 
 ## What bounds it
@@ -63,23 +63,42 @@ mid rung (12%), Treant and Yggdrasil the top (5%).
 
 ## Commands, refusals and the view
 
-| Command                         | Refused with                                               |
-| ------------------------------- | ---------------------------------------------------------- |
-| `start {species}`               | `started`, `not_a_starter`                                 |
-| `party {ns}`                    | `walking`, `no_such_critter`                               |
-| `walk {place, minutes, sap}`    | `walking`, `no_such_place`, `no_party`, `not_enough_sap`   |
-| `home`                          | `not_walking`                                              |
-| `throw {sighting, jar, honey?}` | `no_such_sighting`, `no_jar`, `no_honey`, `hollow_full`    |
-| `leave {sighting}`              | `no_such_sighting`                                         |
-| `name {n, name}`                | `no_such_critter`, `name_too_long`                         |
-| `free {n}`                      | `no_such_critter`, `last_critter`, `walking`               |
-| `buy {item, count}` (Coins)     | `bag_full`; Leaf's play service refuses `not_enough_coins` |
+| Command                         | Refused with                                                            |
+| ------------------------------- | ----------------------------------------------------------------------- |
+| `start {species}`               | `started`, `not_a_starter`                                              |
+| `party {ns}`                    | `walking`, `no_such_critter`                                            |
+| `walk {place, minutes, sap}`    | `walking`, `no_such_place`, `no_party`, `not_enough_sap`                |
+| `home`                          | `not_walking`                                                           |
+| `throw {sighting, jar, honey?}` | `no_such_sighting`, `no_jar`, `no_honey`, `hollow_full`                 |
+| `leave {sighting}`              | `no_such_sighting`                                                      |
+| `name {n, name}`                | `no_such_critter`, `name_too_long`                                      |
+| `free {n}`                      | `no_such_critter`, `last_critter`, `walking`                            |
+| `buy {item, count}` (Coins)     | `bag_full`; Leaf's play service refuses `not_enough_coins`              |
+| `match`                         | `small_party`, `walking`, `nobody_to_meet`                              |
+| `spar {with}`                   | `small_party`, `walking`, `no_such_player`, `yourself`, `no_party_kept` |
 
 Before `start`, every command but `buy` is refused `not_started`. `REFUSALS` holds each in plain words.
 The view (`CrittersView`) is the owner's: each critter with its level, form and xp to the next level, a
 nickname marked `shownTo: "owner"` (tidied as chat is; moderation of names others see comes later), the
 walk without its dice, each sighting with what each jar would catch it at, the bag and when the next clay
 jar comes back. Notes (`Note`) tell the page what a command did.
+
+## Matches
+
+A match is the party against another player's party as they last kept it (`src/match.ts`). The other player need
+not be there and nothing of theirs changes: Leaf's raid seam does it (`Done.keep`, `Game.meets`, `Ctx.met`). Once a
+party has 3 critters, any command that leaves it changed or grown keeps it, under `band:<n>` (its strength, the sum
+of its levels, over `NUMBERS.match.band`) and under `of:<player>`; what is kept is each critter's species, form,
+level and colouring, never a nickname, and the owner's rating. `match` meets a party of its own band, never the
+player it met last; `spar {with}` meets the named player's (a player id), in any band. An older band keeps the party
+as it last stood there, which is still a party of that band.
+
+The fight is `resolveFight`: both sides at might 100, each carrying its strength past its stars (`versus`). A match
+moves an Elo rating (start 1000, k 32, 400 points a tenfold edge), which is the game's standing and its board, and
+pays the party what a won walk fight at its level pays (half for a loss or a draw) for the first 10 rated matches of
+a UTC day; past that it moves the rating only. A spar moves no rating and pays nothing. Nothing is ever lost. The
+latest 10 matches stay in the view with both parties, the result, the rating change and the dice: `setupOf` works the
+fight out again from those, so a page replays one from what it was shown.
 
 ## Trading
 
@@ -104,6 +123,7 @@ for it then) are who it is for good. Leaf runs it as the game's `between`, on bo
 
 ## Stored states
 
-`stored/` holds states of version 1 as Leaf keeps them; `src/stored.test.ts` reads each after any change.
+`stored/` holds states as Leaf keeps them; `src/stored.test.ts` reads each after any change. Version 2 added
+matches (`battles`): a state of version 1 reads with none fought and its party not yet kept.
 A critter of a species since gone, a place since gone or a walk of a length no longer offered is kept as
 it was. A critter stored before trading has no `met.n`: it reads as its own number, as none had moved.

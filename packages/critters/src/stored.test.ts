@@ -8,7 +8,7 @@ import type { State } from "./shapes.ts";
 import { ctxAt, GAME, MINUTE, T0 } from "./testkit.ts";
 
 /**
- * States as Leaf stores them, made by the rules of version 1 and frozen in `../stored`. Each must read after
+ * States as Leaf stores them, made by the rules of their version and frozen in `../stored`. Each must read after
  * any change to the species, the places or the numbers: a change that breaks one needs a migration where the
  * state is read, never a player locked out of their critters.
  */
@@ -41,6 +41,7 @@ describe("every stored state kept as a fixture", () => {
   test("there is one for each kind of state Leaf keeps", () => {
     expect(FIXTURES.map(([name]) => name).toSorted()).toEqual([
       "home-unwelcomed.json",
+      "matched.json",
       "new-player.json",
       "walking.json",
     ]);
@@ -62,8 +63,26 @@ describe("every stored state kept as a fixture", () => {
     );
   });
 
+  test("a state of version 1, kept before matches, reads with none fought and its party not yet kept", () => {
+    const state = read(FIXTURES.find(([name]) => name === "walking.json")?.[1] ?? "");
+    expect(state.battles).toEqual({ ...state.battles, rating: 1000, won: 0, lost: 0, kept: null, matches: [] });
+  });
+
+  test("a state of version 2 keeps its matches, its rating and the party it last kept", () => {
+    const text = FIXTURES.find(([name]) => name === "matched.json")?.[1] ?? "";
+    const { battles } = read(text);
+    expect(battles.matches.map((m) => [m.kind, m.result, m.rating?.now ?? null])).toEqual([
+      ["match", "win", 1016],
+      ["match", "loss", 999],
+      ["spar", "loss", null],
+    ]);
+    expect(battles.kept?.party.map((c) => c.species)).toEqual(["fern", "puff", "digger"]);
+    expect(JSON.stringify(battles)).not.toContain("Sprout");
+  });
+
   test("text of another shape or version does not read", () => {
     const text = FIXTURES[0]?.[1] ?? "";
+    expect(CRITTERS.decode(text.replace('"v": 1', '"v": 3'))).toBeNull();
     expect(CRITTERS.decode(text.replace('"v": 1', '"v": 2'))).toBeNull();
     expect(CRITTERS.decode(text.replace('"game": "critters"', '"game": "pulls"'))).toBeNull();
     expect(CRITTERS.decode("{")).toBeNull();

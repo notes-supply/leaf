@@ -65,6 +65,10 @@ export function wildOf(kit: Kit, place: Place, r: Stream): Species[] {
   return wild;
 }
 
+/** Xp each critter of a party of `party` gets for a fight won against foes whose levels sum to `foeLevels`. */
+export const wonXp = (foeLevels: number, party: number): number =>
+  Math.floor((NUMBERS.levels.perFoeLevel * foeLevels) / party);
+
 const plus = <T>(list: readonly T[], more: readonly T[]): readonly T[] => {
   const added = more.filter((v, i) => !list.includes(v) && more.indexOf(v) === i);
   return added.length === 0 ? list : [...list, ...added];
@@ -120,7 +124,10 @@ function stretch(kit: Kit, s: State, walk: Walk, k: number, at: number): State {
       ? done({ ...lost, sap: true }, {}, { sap: walk.sap - 1 })
       : done(lost, {}, { home: { at, why: "beaten" } });
   }
-  const xp = Math.floor((NUMBERS.levels.perFoeLevel * met.reduce((sum, w) => sum + w.level, 0)) / fighters.length);
+  const xp = wonXp(
+    met.reduce((sum, w) => sum + w.level, 0),
+    fighters.length,
+  );
   const hollow = s.hollow.map((c) => (s.party.includes(c.n) ? { ...c, xp: Math.min(XP_MOST, c.xp + xp) } : c));
   const coins = walk.coins + NUMBERS.walk.coinsPerWin;
   const lead = wilds[0];
