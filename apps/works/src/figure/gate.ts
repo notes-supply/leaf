@@ -84,7 +84,12 @@ function siteGate(land: Land, at: readonly [number, number]): Gate {
     if (away > best) [best, out] = [away, d];
   }
   const [mx, my] = [tx * TILE_PX + TILE_PX / 2, ty * TILE_PX + TILE_PX / 2];
-  return { x: mx + (out[0] * TILE_PX) / 2, y: my + (out[1] * TILE_PX) / 2, out, tile: [tx, ty] };
+  // The lane comes in from the gate's own tile, though it is the world's lane and none of the land's plots, and past it.
+  const mouth: [number, number] = [
+    at[0] * TILE_PX + TILE_PX / 2 + out[0] * 18,
+    at[1] * TILE_PX + TILE_PX / 2 + out[1] * 18,
+  ];
+  return { x: mx + (out[0] * TILE_PX) / 2, y: my + (out[1] * TILE_PX) / 2, out, tile: [tx, ty], mouth };
 }
 
 /** The gate of a yard on no site: where the line south from the depot's door meets the fence. */
@@ -92,7 +97,13 @@ function fenceGate(land: Land, owned: readonly boolean[]): Gate {
   const [cx, cy] = land.depot;
   let gy = cy + 2;
   while (gy < land.h && (owned[land.plot[gy * land.w + cx] ?? NONE] ?? false)) gy++;
-  return { x: cx * TILE_PX + 8, y: gy * TILE_PX, out: [0, 1], tile: [cx, gy - 1] };
+  return {
+    x: cx * TILE_PX + 8,
+    y: gy * TILE_PX,
+    out: [0, 1],
+    tile: [cx, gy - 1],
+    mouth: [cx * TILE_PX + 8, gy * TILE_PX + 10],
+  };
 }
 
 /**

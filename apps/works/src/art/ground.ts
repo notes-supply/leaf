@@ -491,7 +491,8 @@ function thingsOn(land: Land, e: Box, ranks: readonly Trunk[], lane: () => Lane 
       for (let tx = t.tx0; tx <= t.tx1; tx++) {
         const i = ty * land.w + tx;
         const d = rawAt(land, i);
-        if (!d) continue;
+        // What lies on the lane's tiles is worn away by it: the floor's patch stays at its edges.
+        if (!d || worn?.[i] === 1) continue;
         let pic = lying.get(i);
         if (pic === undefined) {
           // A tile's things reach past it: a tile's room each way.

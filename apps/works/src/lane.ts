@@ -57,13 +57,15 @@ export interface IBox {
 
 /**
  * The yard's gate as the lane reads it: the middle of its sill (the yard's pixels), the way out through it
- * (a step of one across or down), and the tile just inside it, where the lane's search begins.
+ * (a step of one across or down), the tile just inside it, where the lane's search begins, and where the lane
+ * comes from outside (`mouth`, the yard's pixels): past the sill, on the world's lane where the gate meets it.
  */
 export interface Gate {
   readonly x: number;
   readonly y: number;
   readonly out: readonly [number, number];
   readonly tile: readonly [number, number];
+  readonly mouth: readonly [number, number];
 }
 
 /** A way of the lane: its middle line (the yard's pixels, x then y), and its half-width at each point. */
@@ -599,7 +601,7 @@ export function makeLane(y: Yard, gate: Gate, costs: Float32Array = costsOf(y, d
     for (const t of tiles) path[t] = 1;
     if (tiles.length > 0) {
       // From past the sill, out through the gate, to the door (into the depot's foot when it was reached).
-      const pts: number[] = [gate.x + gate.out[0] * 10, gate.y + gate.out[1] * 10, gate.x, gate.y];
+      const pts: number[] = [gate.mouth[0], gate.mouth[1], gate.x, gate.y];
       for (const t of tiles) pts.push(...middle(land, t));
       if (reached) pts.push(door[0] * TILE_PX + TILE_PX / 2, door[1] * TILE_PX + 2);
       ways.push(shape(pts, WIDE.trunk, !reached));
@@ -691,7 +693,7 @@ const kept = new WeakMap<Yard, Kept>();
  */
 export function laneFor(y: Yard, gate: Gate): Lane {
   const had = kept.get(y);
-  const gateKey = `${gate.x},${gate.y},${gate.out.join()},${gate.tile.join()}`;
+  const gateKey = `${gate.x},${gate.y},${gate.out.join()},${gate.tile.join()},${gate.mouth.join()}`;
   const depot = y.land.depot.join();
   if (had && had.rev === y.rev && had.gate === gateKey) return had.lane;
   const costs = costsOf(y, desireOf(y, gate));
