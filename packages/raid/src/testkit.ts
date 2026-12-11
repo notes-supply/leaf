@@ -130,8 +130,13 @@ function boonsUp(run: Run): void {
   };
 }
 
+// `endless`: refused by a main run, and so by every seat.
 export const EVERY_COMMAND: {
-  readonly [D in RunCommand["do"]]: { readonly c: Extract<RunCommand, { do: D }>; readonly ready: (run: Run) => void };
+  readonly [D in RunCommand["do"]]: {
+    readonly c: Extract<RunCommand, { do: D }>;
+    readonly ready: (run: Run) => void;
+    readonly endless?: true;
+  };
 } = {
   choose: { c: { do: "choose", option: 0 }, ready: boonsUp },
   redraw: { c: { do: "redraw" }, ready: boonsUp },
@@ -142,6 +147,7 @@ export const EVERY_COMMAND: {
   bench: { c: { do: "bench", seat: 3 }, ready: planning },
   rustle: { c: { do: "rustle" }, ready: planning },
   hold: { c: { do: "hold", on: true }, ready: planning },
+  noItems: { c: { do: "noItems", on: true }, ready: planning, endless: true },
   xp: { c: { do: "xp" }, ready: planning },
   give: { c: { do: "give", item: "bark", to: { on: "board", at: 3 } }, ready: planning },
   forge: { c: { do: "forge", item: "bark", with: "thorn" }, ready: planning },
@@ -166,7 +172,7 @@ export const EVERY_COMMAND: {
   },
 };
 export const EVERY_PLANNING = Object.values(EVERY_COMMAND).flatMap((each) =>
-  isPlanning(each.c) ? [{ c: each.c, ready: each.ready }] : [],
+  isPlanning(each.c) ? [{ c: each.c, ready: each.ready, endless: each.endless === true }] : [],
 );
 
 function roomWhole(row: unknown): unknown {

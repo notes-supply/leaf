@@ -215,8 +215,8 @@ const unsent = (v: unknown): unknown =>
   isRecord(v) ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== "id")) : v;
 
 describe("every planning command of a run", () => {
-  for (const { c, ready } of EVERY_PLANNING) {
-    for (const slot of ["main", "endless"] as const) {
+  for (const { c, ready, endless } of EVERY_PLANNING) {
+    for (const slot of endless ? (["endless"] as const) : (["main", "endless"] as const)) {
       test(`${c.do} at the ${slot} run: done at once or asked by its spec, and sent aimed at it`, async () => {
         const fake = fakeLeaf();
         fake.elsewhere({ do: "start", trail: 0 });

@@ -181,6 +181,7 @@ export function runView(run: RunView): RunView {
     nextId: run.nextId,
     last: run.last,
     wing: run.wing,
+    ...(run.noItems !== undefined && { noItems: run.noItems }),
     seen: run.seen,
   };
 }

@@ -1,9 +1,11 @@
 import { link } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
+import { tip } from "@sequoia-leaf/kit/tip.ts";
 import { boonIn, catalogOf, kindsOn, rackName, type RunView } from "@sequoia-leaf/raid";
 
 import { boonIcon, itemIcon } from "../art/icons.ts";
 import { countWord, type Stack, stacksOf } from "../stacks.ts";
+import { doOrAsk } from "../state.ts";
 import { boonRef, itemRef, pic } from "./cards.ts";
 import { rackDrawn } from "./drawn.ts";
 
@@ -32,6 +34,25 @@ function rackTile(run: RunView, tile: Stack): HTMLElement {
   return slot;
 }
 
+// An endless run's one switch: on, rooms offer no components or tools. On a phone it is the crossed thorn alone.
+function itemsSwitch(on: boolean): HTMLElement {
+  const button = el(
+    "button",
+    `k-btn wood sm${on ? " down" : ""}`,
+    {
+      id: "noitems",
+      type: "button",
+      "aria-pressed": String(on),
+      "aria-label": "No more items",
+      onclick: () => doOrAsk({ do: "noItems", on: !on }),
+    },
+    el("span", "cross", {}, pic(itemIcon("thorn"))),
+    el("span", "wide-only", { text: "No more items" }),
+  );
+  tip(button, "No more items", "While it is on, rooms give no components or tools. Boons still give what they say.");
+  return button;
+}
+
 export function renderRack(run: RunView): void {
   const rack = document.getElementById("rack");
   if (!rack) return;
@@ -40,7 +61,8 @@ export function renderRack(run: RunView): void {
   DRAWN.key = key;
   const scrolled = DRAWN.scroll;
   rack.replaceChildren();
-  rack.classList.toggle("empty", kindsOn(run.rack).length === 0 && run.boons.length === 0);
+  rack.classList.toggle("empty", kindsOn(run.rack).length === 0 && run.boons.length === 0 && run.noItems === undefined);
+  if (run.noItems !== undefined) rack.append(itemsSwitch(run.noItems));
   const { parts, rest } = stacksOf(run);
   const made = el(
     "div",

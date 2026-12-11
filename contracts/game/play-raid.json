@@ -1487,6 +1487,7 @@
             "nextId": 1,
             "last": null,
             "wing": null,
+            "noItems": false,
             "seen": {
               "fielded": [],
               "threeStars": [],

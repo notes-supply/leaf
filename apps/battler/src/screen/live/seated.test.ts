@@ -169,7 +169,7 @@ function answeringLeaf(now: number, then: { sitting: Sitting; notes: RaidNote[] 
 }
 
 describe("the run's commands at the live seat", () => {
-  for (const { c, ready } of EVERY_PLANNING) {
+  for (const { c, ready } of EVERY_PLANNING.filter((each) => !each.endless)) {
     test(`${c.do}: done at once or asked by its spec, and sent to the sitting with no slot`, async () => {
       const { t: room, now } = planning();
       const t = structuredClone(room);

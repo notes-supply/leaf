@@ -24,6 +24,7 @@ import {
   rustle,
   sell,
   type Spot,
+  stopItems,
   takeTakings,
   toBench,
 } from "./run.ts";
@@ -41,6 +42,7 @@ export type RunCommand =
   | { do: "bench"; seat: number }
   | { do: "rustle" }
   | { do: "hold"; on: boolean }
+  | { do: "noItems"; on: boolean }
   | { do: "xp" }
   | { do: "give"; item: ItemId; to: Spot }
   | { do: "forge"; item: ItemId; with: ItemId }
@@ -125,6 +127,12 @@ export const COMMANDS = {
     whose: "plan",
     draws: false,
     run: (run, c) => hold(run, c.on),
+  },
+  noItems: {
+    read: (v) => (typeof v.on === "boolean" ? { do: "noItems", on: v.on } : null),
+    whose: "plan",
+    draws: false,
+    run: (run, c) => stopItems(run, c.on),
   },
   xp: { read: () => ({ do: "xp" }), whose: "plan", draws: false, run: (run) => buyXp(run) },
   give: {

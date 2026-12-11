@@ -13,8 +13,8 @@ const UINT = 0xffffffff;
 
 const GAME = "little-raid-table";
 // Every version once written is read for ever; a shape that gains, loses or re-means a field takes a new one, and the goldens pin each version's keys (`review/golden.ts`).
-export const TABLE_VERSION = 12;
-const READS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, TABLE_VERSION] as const;
+export const TABLE_VERSION = 13;
+const READS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, TABLE_VERSION] as const;
 
 export const encodeTable = (state: Table): string =>
   JSON.stringify({
