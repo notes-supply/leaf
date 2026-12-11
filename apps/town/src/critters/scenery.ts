@@ -22,12 +22,19 @@ const smooth = (t: number): number => t * t * (3 - 2 * t);
 
 /** Noise that comes round again every `cols` cells along x: `cell` must divide the strip it is used on. */
 export function pnoise(x: number, y: number, cell: number, cols: number, seed: number): number {
-  const [fx, fy] = [x / cell, y / cell];
-  const [ix, iy] = [Math.floor(fx), Math.floor(fy)];
-  const [tx, ty] = [smooth(fx - ix), smooth(fy - iy)];
-  const h = (i: number, j: number): number => hash(wrap(i, cols), j, seed);
-  const top = h(ix, iy) + (h(ix + 1, iy) - h(ix, iy)) * tx;
-  const low = h(ix, iy + 1) + (h(ix + 1, iy + 1) - h(ix, iy + 1)) * tx;
+  // Asked for every pixel of a strip, so it makes nothing: no lists to take apart, no function per call.
+  const fx = x / cell;
+  const fy = y / cell;
+  const ix = Math.floor(fx);
+  const iy = Math.floor(fy);
+  const tx = smooth(fx - ix);
+  const ty = smooth(fy - iy);
+  const i0 = wrap(ix, cols);
+  const i1 = wrap(ix + 1, cols);
+  const a = hash(i0, iy, seed);
+  const b = hash(i0, iy + 1, seed);
+  const top = a + (hash(i1, iy, seed) - a) * tx;
+  const low = b + (hash(i1, iy + 1, seed) - b) * tx;
   return top + (low - top) * ty;
 }
 
@@ -98,12 +105,14 @@ const farFields: Far = (x, y, horizon) => {
   return up < ridge(x, 120, 14, 15) + 7 ? SKY[2] : null;
 };
 
+/** The far town's two rows of houses: how many to a tile, how tall, their seed and colour. */
+const ROWS = [
+  [6, 30, 21, SKY[0]],
+  [5, 46, 22, SKY[1]],
+] as const;
 const farTown: Far = (x, y, horizon) => {
   const up = horizon - y;
-  for (const [n, tall, seed, col] of [
-    [6, 30, 21, SKY[0]],
-    [5, 46, 22, SKY[1]],
-  ] as const) {
+  for (const [n, tall, seed, col] of ROWS) {
     const spacing = TILE / n;
     const k = Math.floor(x / spacing);
     const j = wrap(k, n);
@@ -114,7 +123,8 @@ const farTown: Far = (x, y, horizon) => {
     const roof = wall + Math.max(0, Math.min(dx, wide - dx) * 0.8);
     if (up >= Math.min(roof, wall + wide * 0.4)) continue;
     // A window or two, lit.
-    const [wx, wy] = [Math.floor(dx / 6), Math.floor(up / 7)];
+    const wx = Math.floor(dx / 6);
+    const wy = Math.floor(up / 7);
     const lit = up < wall - 3 && up > 4 && dx % 6 >= 2 && dx % 6 < 4 && up % 7 >= 2 && up % 7 < 5;
     if (lit && hash(wx + j * 9, wy, seed) > 0.62) return col === SKY[0] ? GOLD[1] : GOLD[0];
     return col;
@@ -185,7 +195,8 @@ function floor(x: number, d: number, greens: readonly string[], seed: number): s
   const n = pnoise(x, d * 5, 30, 8, seed);
   let idx = n > 0.68 ? 3 : n < 0.3 ? 1 : 2;
   if (d < 5) idx -= 1;
-  const [gx, gy] = [Math.floor(x / 12), Math.floor(d / 5)];
+  const gx = Math.floor(x / 12);
+  const gy = Math.floor(d / 5);
   const dx = wrap(x, TILE) - (wrap(gx, 20) * 12 + 1 + Math.floor(hash(wrap(gx, 20), gy, 32) * 8));
   const dy = d - (gy * 5 + 1 + Math.floor(hash(wrap(gx, 20), gy, 33) * 3));
   const tuft = hash(wrap(gx, 20), gy, 31) > 0.6;
@@ -197,7 +208,8 @@ function floor(x: number, d: number, greens: readonly string[], seed: number): s
 /** A way trodden along the ground, between rows `from` and `to` under the horizon. */
 function way(x: number, d: number, from: number, to: number, tones: readonly [string, string, string]): string | null {
   const wob = Math.round(pnoise(x, 0, 20, 12, 44) * 3);
-  const [a, b] = [from + wob, to + wob + Math.round(pnoise(x, 1, 30, 8, 45) * 2)];
+  const a = from + wob;
+  const b = to + wob + Math.round(pnoise(x, 1, 30, 8, 45) * 2);
   if (d < a || d > b) return null;
   if (d === a || d === b) return hash(x >> 1, d, 46) > 0.35 ? tones[2] : null;
   if (hash(x >> 1, d, 43) > 0.985) return tones[2];

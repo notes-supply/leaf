@@ -172,6 +172,11 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
   let tweens: { t0: number; dur: number; fn: (k: number) => void; done: () => void }[] = [];
   let grab: ((kind: "down" | "move" | "up", at: Pt) => boolean) | null = null;
   const strips = new Map<string, Promise<Strips>>();
+  // The hollow and the skies, kept by the size they were painted for: a scene shown again, or the state read again
+  // while it shows, paints nothing.
+  const hollows = new Map<string, Promise<Hollow>>();
+  const skies = new Map<string, Promise<HTMLCanvasElement>>();
+  const readying = { n: 0 };
   const hover = { key: "" };
 
   // ---------- where things lie ----------
@@ -283,23 +288,44 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
     }
   }
 
+  function hollowFor(vw: number, vh: number, free: Rect): Promise<Hollow> {
+    const f = { x: Math.round(free.x), y: Math.round(free.y), w: Math.round(free.w), h: Math.round(free.h) };
+    const key = `${vw} ${vh} ${f.x} ${f.y} ${f.w} ${f.h}`;
+    let made = hollows.get(key);
+    if (!made) {
+      made = paintHollow(sprites, vw, vh, f, pause);
+      hollows.set(key, made);
+    }
+    return made;
+  }
+
+  function skyFor(night: boolean, vw: number, horizon: number, sunX: number): Promise<HTMLCanvasElement> {
+    const key = `${night} ${vw} ${horizon} ${sunX}`;
+    let made = skies.get(key);
+    if (!made) {
+      // A frame goes by first: the sky is painted a pixel at a time, and the strips before it took this frame.
+      made = pause().then(() => (night ? paintNightSky(vw, horizon, sunX) : paintSky(vw, horizon, sunX)));
+      skies.set(key, made);
+    }
+    return made;
+  }
+
+  /** Readies a scene: what it is painted from, made or kept. A later readying, begun while this one waited, wins. */
   async function ready(ask: Ask): Promise<void> {
+    const mine = ++readying.n;
     lay = measure(ask.at);
     if (ask.at === "start" || ask.at === "home") {
-      const f = lay.free;
-      hollow = paintHollow(sprites, lay.vw, lay.vh, {
-        x: Math.round(f.x),
-        y: Math.round(f.y),
-        w: Math.round(f.w),
-        h: Math.round(f.h),
-      });
+      const made = await hollowFor(lay.vw, lay.vh, lay.free);
+      if (mine !== readying.n) return;
+      hollow = made;
       land = null;
       return;
     }
     const made = await stripsFor(ask.habitat);
     const night = ask.at === "catch" && ask.sighting.moonlit;
     const sunX = Math.round(lay.free.x + lay.free.w * (night ? 0.3 : 0.72));
-    const sky = night ? paintNightSky(lay.vw, lay.horizon, sunX) : paintSky(lay.vw, lay.horizon, sunX);
+    const sky = await skyFor(night, lay.vw, lay.horizon, sunX);
+    if (mine !== readying.n) return;
     land = { strips: made, sky, night, shift: lay.horizon - made.horizon };
     if (ask.at === "catch") at.scroll = Math.floor(hash(ask.seed, 5, 11) * TILE);
   }

@@ -1,5 +1,5 @@
 /* oxlint-disable no-await-in-loop -- browser startup and readiness polling are sequential */
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
@@ -962,6 +962,9 @@ export async function launchChromium(
       const stopped = await send("Profiler.stop");
       await send("Profiler.disable");
       const profile = isRecord(stopped) ? stopped.profile : null;
+      // The whole profile, to read as a tree (DevTools opens a .cpuprofile).
+      const out = process.env.CPU_PROFILE_OUT;
+      if (out) writeFileSync(`${out}-${Date.now()}.cpuprofile`, JSON.stringify(profile));
       return { result, top: summarizeCpuProfile(profile) };
     },
     async allocProfile<T>(fn: () => Promise<T>): Promise<{ result: T; top: readonly AllocEntry[] }> {
