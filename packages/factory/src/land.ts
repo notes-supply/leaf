@@ -30,6 +30,8 @@ export interface Plotted {
   readonly clearing: Float64Array | null;
   /** How many tiles it has. */
   readonly tiles: number;
+  /** What it was worth (`PlotParts.worth`), where its parts say. */
+  readonly worth?: number;
   /** The box round its tiles, for the camera and the labels: its north-west corner and its size. */
   readonly x: number;
   readonly y: number;
@@ -91,6 +93,11 @@ export interface PlotParts {
    * (`packages/country`). Absent, its tiles.
    */
   readonly area?: number;
+  /**
+   * What it was worth, in whole Coins: the base price a plot a yard owned before the world had, kept when its land is laid
+   * again round what it built (`packages/country`), where it is owned at no price. Absent on every other plot.
+   */
+  readonly worth?: number;
 }
 
 /**
@@ -184,7 +191,7 @@ function plottedOf(parts: LandParts): Plotted[] {
   return plots.map((p, n): Plotted => {
     const b = box[n];
     if (!b || b.tiles === 0) throw new Error(`plot ${p.id} has no tiles`);
-    return {
+    const plotted: Plotted = {
       plot: plotNumber(n),
       id: p.id,
       name: p.name,
@@ -199,6 +206,8 @@ function plottedOf(parts: LandParts): Plotted[] {
       w: b.x1 - b.x0 + 1,
       h: b.y1 - b.y0 + 1,
     };
+    // What it was worth, only where its parts say.
+    return p.worth === undefined ? plotted : Object.assign(plotted, { worth: p.worth });
   });
 }
 

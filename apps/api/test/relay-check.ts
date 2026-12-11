@@ -38,6 +38,8 @@ export interface Relay {
   readonly cheapest: readonly [number, number];
   /** The water carried on (laid where it was not): its longest straight shore, how many pools, and the largest's tiles. */
   readonly water: { readonly side: number; readonly pools: number; readonly largest: number };
+  /** What the owned land that rises was worth (each plot's `worth`, else its price), before and after. */
+  readonly worth: readonly [number, number];
   /** The longest straight side of the land it owns, before and after. */
   readonly outline: readonly [number, number];
 }
@@ -122,6 +124,10 @@ function carriedOf(before: F.Yard, after: F.Yard): Uint8Array {
   }
   return out;
 }
+
+/** What the land a yard owns that rises is worth: each plot's `worth` where it keeps one, else its base price. */
+const worthOf = (y: F.Yard): number =>
+  y.land.plots.reduce((n, p) => n + (F.rises(p) && y.plots.includes(p.plot) ? (p.worth ?? p.price) : 0), 0);
 
 /** The longest straight side of the land a yard owns. */
 const outlineOf = (y: F.Yard): number =>
@@ -420,10 +426,17 @@ export function relayOf(before: F.Yard, after: F.Yard): Relay {
     lost.push("water shape");
     explain.push(`water carried on: longest straight shore ${water.side} in ${water.pools} pools`);
   }
+  const landWorth: readonly [number, number] = [worthOf(before), worthOf(after)];
+  // What its land was worth, never less nor more (12-11, the lead): the rise is to count it.
+  if (landWorth[1] !== landWorth[0]) {
+    lost.push("worth");
+    explain.push(`worth of owned land that rises: ${landWorth[0]} Coins before, ${landWorth[1]} after`);
+  }
   return {
     lost,
     explain,
     water,
+    worth: landWorth,
     outline: [outlineOf(before), outlineOf(after)],
     returned: back.length,
     output: { machines, depot: reached },

@@ -595,8 +595,8 @@ interface Carried {
 
 /**
  * A re-laid yard's own plots on its land (`own`), numbered `0` up on `on.plot`: each plot it owned (its yard plot first),
- * under its id kept apart (`relaidId`), its name, ring and step, owned so priced at nothing and asking no clearing, and
- * the size the rules counted it (`area`). The tiles laid as they lay keep the plot they were on; a plot none of whose
+ * under its id kept apart (`relaidId`), its name, ring and step, owned so priced at nothing (what it was worth kept,
+ * `worth`) and asking no clearing, and the size the rules counted it (`area`). The tiles laid as they lay keep the plot they were on; a plot none of whose
  * tiles were laid so starts on the free owned tile furthest from the others (its land grown a little where none is
  * free); the rest of the land goes to the nearest.
  */
@@ -668,7 +668,8 @@ function ownPlotsOn(
     const was = b.plots[p];
     if (was === undefined) throw new Error(`No plot ${p}.`);
     const parts = { id: relaidId(was.id), name: was.name, why: was.why, price: 0, ring: was.ring, step: was.step };
-    return { parts: { ...parts, area: was.tiles }, holds: was.holds };
+    // What it was worth is kept, as it is priced at nothing now: none for a plot it owned at no price.
+    return { parts: { ...parts, area: was.tiles, ...(was.price > 0 ? { worth: was.price } : {}) }, holds: was.holds };
   });
 }
 

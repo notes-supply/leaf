@@ -167,6 +167,11 @@ console.log(`goal in hand harder: ${seen.goalHarder} yards, by Coins ${spread(go
 console.log(`cheapest land next dearer: ${seen.dearer} yards, by Coins ${spread(cheapUp)} (must be 0)`);
 console.log(`less free owned land next to what it built: ${seen.lessRoom} yards (must be 0)`);
 // Each yard's carried water and owned land, in the order laid (12-11, the lead): its longest straight shore, its pools and the largest.
+// What the owned land that rises was worth, after less before, each yard: 0 for every one (12-11, the lead).
+const worthMoved = shapes.map((r) => r.worth[1] - r.worth[0]).toSorted((a, b) => a - b);
+console.log(
+  `worth of owned land that rises, after less before (Coins): least ${worthMoved[0] ?? 0}, middle ${worthMoved[worthMoved.length >> 1] ?? 0}, most ${worthMoved.at(-1) ?? 0}; ${worthMoved.filter((n) => n !== 0).length} yards not 0 (must be 0)`,
+);
 console.log(
   `carried water, longest straight shore / pools / largest pool's tiles, each yard: ${shapes.map((r) => `${r.water.side}/${r.water.pools}/${r.water.largest}`).join(" ")}`,
 );

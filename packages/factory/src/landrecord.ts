@@ -9,7 +9,8 @@
  * tiles are measured from another tile than the yard plot's corner,
  * `things` (the names of the things that lie in the ground, in the tables' order), `plots` (each
  * plot's id, name, why, price, ring, step, for one that asks to be cleared its clearing (its things in the tables'
- * order), and for one whose rules count another size than its tiles its `area`), then two layers of the land's tiles, each in base64:
+ * order), for one whose rules count another size than its tiles its `area`, and for one kept with what it was worth
+ * its `worth`), then two layers of the land's tiles, each in base64:
  *
  * - `ground`: each tile a byte, the place of what lies in it in `things` and 1 (0 for nothing) in its
  *   low four bits, 16 where the stream runs, 32 where it is forded, 64 where a redwood grows;
@@ -77,6 +78,7 @@ const keptPlot = (p: PlotParts): Record<string, unknown> => ({
   step: p.step,
   ...(p.clearing ? { clearing: keptWants(p.clearing) } : {}),
   ...(p.area === undefined ? {} : { area: p.area }),
+  ...(p.worth === undefined ? {} : { worth: p.worth }),
 });
 
 /** The things that lie in a land's ground, in the tables' order. */
@@ -143,7 +145,21 @@ function plotOf(v: unknown): PlotParts | null {
   if (name === null || why === null || price === null || ring === null || step === null) return null;
   const area = v.area === undefined ? undefined : whole(v.area, SIDE_MOST * SIDE_MOST);
   if (area === null || area === 0) return null;
-  return withClearing({ id: v.id, name, why, price, ring, step, ...(area === undefined ? {} : { area }) }, v.clearing);
+  const worth = v.worth === undefined ? undefined : whole(v.worth, 1e12);
+  if (worth === null) return null;
+  return withClearing(
+    {
+      id: v.id,
+      name,
+      why,
+      price,
+      ring,
+      step,
+      ...(area === undefined ? {} : { area }),
+      ...(worth === undefined ? {} : { worth }),
+    },
+    v.clearing,
+  );
 }
 
 /** A plot with the clearing a record keeps for it, if it keeps one; null for one that is no clearing. */

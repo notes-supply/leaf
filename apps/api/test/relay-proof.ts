@@ -137,6 +137,11 @@ console.log(`goal in hand harder: ${tally.goalHarder}, by Coins ${spread(goalUp)
 console.log(`cheapest land next dearer: ${tally.dearer}, by Coins ${spread(cheapUp)}`);
 console.log(`less free owned land next to what it built: ${tally.lessRoom}`);
 // Each yard's carried water and owned land, in the order laid (12-11, the lead): its longest straight shore, its pools and the largest.
+// What the owned land that rises was worth, after less before, each yard: 0 for every one (12-11, the lead).
+const worthMoved = shapes.map((r) => r.worth[1] - r.worth[0]).toSorted((a, b) => a - b);
+console.log(
+  `worth of owned land that rises, after less before (Coins): least ${worthMoved[0] ?? 0}, middle ${worthMoved[worthMoved.length >> 1] ?? 0}, most ${worthMoved.at(-1) ?? 0}; ${worthMoved.filter((n) => n !== 0).length} yards not 0 (must be 0)`,
+);
 console.log(
   `carried water, longest straight shore / pools / largest pool's tiles, each yard: ${shapes.map((r) => `${r.water.side}/${r.water.pools}/${r.water.largest}`).join(" ")}`,
 );
