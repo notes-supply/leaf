@@ -179,10 +179,15 @@ function offerViews(): View[] {
   const ready = ["eval", "document.querySelector('.here-card').offsetHeight, document.fonts.ready.then(() => true)"];
   const send = [["eval", "works.sendTo()"], ready];
   const dock = "(() => { const d = works.where('loading')[0]; return works.page(d.x, d.y); })()";
+  // Each view puts away the last one's card first: a press on the dock while its card is pinned would put it away.
+  // Sent once, the dock's "Send here" is refused after; Back puts the list away.
   const routed = [
+    ["eval", "(works.close(), 'closed')"],
     ...send,
-    ["click", ".send-card .send-here"],
-    ["eval", "(() => { const d = works.where('loading')[0]; works.look(d.x, d.y); return 'on its route'; })()"],
+    [
+      "eval",
+      "(() => { document.querySelector('.send-card .send-here:not([disabled])')?.click(); document.querySelector('.send-card .choose-acts .k-btn')?.click(); const d = works.where('loading')[0]; works.look(d.x, d.y); return document.querySelector('.send-card') ? 'still listing' : 'on its route'; })()",
+    ],
     ["wait", 600],
   ];
   const cardUp = [
