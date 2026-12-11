@@ -82,7 +82,8 @@ describe("every stored state kept as a fixture", () => {
   });
 
   test("text of another shape or version does not read", () => {
-    const text = FIXTURES[0]?.[1] ?? "";
+    const text = FIXTURES.find(([name]) => name === "new-player.json")?.[1] ?? "";
+    expect(text).toContain('"v": 1');
     expect(CRITTERS.decode(text.replace('"v": 1', '"v": 3'))).toBeNull();
     expect(CRITTERS.decode(text.replace('"v": 1', '"v": 2'))).toBeNull();
     expect(CRITTERS.decode(text.replace('"game": "critters"', '"game": "pulls"'))).toBeNull();
