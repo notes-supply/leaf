@@ -42,6 +42,7 @@ import {
   dexCard,
   homeCard,
   idleCard,
+  type Kept,
   lengthWords,
   namedCard,
   nameModal,
@@ -133,11 +134,10 @@ const numberOf = (v: string | undefined): number | undefined => {
 const noteOf = <T extends Said["t"]>(notes: readonly Said[], t: T) =>
   notes.find((n): n is Extract<Said, { readonly t: T }> => n.t === t);
 
-/** What a catch card's button (`<n>:<jar>:<honey>`) or select (`<jar>:<honey>`, the sighting picked) asks to aim at. */
-const aimed = (args: readonly string[], value?: string) => ({
-  n: numberOf(value ?? args[0]),
-  jar: isJar(args[value === undefined ? 1 : 0]) ? args[value === undefined ? 1 : 0] : undefined,
-  honey: args[value === undefined ? 2 : 1] === "1",
+/** What a catch card's button asks: sighting `<n>`, and the `<jar>` ("none" for none) and `<honey>` kept for it. */
+const aimed = (args: readonly string[]) => ({
+  n: numberOf(args[0]),
+  kept: { jar: isJar(args[1]) ? args[1] : null, honey: args[2] === "1" },
 });
 
 /** The critter `/critter` asks for: by number, by name, or the party's first. */
@@ -209,8 +209,10 @@ export class DiscordCritters extends Context.Service<
 
       const setOff = (c: Asking, view: View, place: string, minutes: number): Effect.Effect<Reply> =>
         Effect.gen(function* () {
-          // Sap carried and not used comes home with the party, so a walk carries all it may.
-          const sap = Math.min(view.bag.sap, NUMBERS.walk.sap);
+          // Sap carried and not used comes home with the party, so a walk carries all it may: what the bag holds, and
+          // what a walk that came home by itself brings back as this command welcomes it.
+          const coming = view.walk !== null && view.walk.home !== null ? view.walk.sap : 0;
+          const sap = Math.min(view.bag.sap + coming, NUMBERS.bag, NUMBERS.walk.sap);
           const done = yield* act(c, { do: "walk", place, minutes, sap });
           if ("refused" in done) return done;
           const went = noteOf(done.notes, "set_off");
@@ -251,24 +253,16 @@ export class DiscordCritters extends Context.Service<
 
       // ---------- catching ----------
 
-      const catching = (
-        c: Asking,
-        want: ReturnType<typeof aimed> = { n: undefined, jar: undefined, honey: false },
-      ): Effect.Effect<Reply> =>
-        seen(c, (view) => ({
-          card: catchCard(
-            c.owner,
-            view,
-            aimOf(view, { ...want, jar: isJar(want.jar) ? want.jar : undefined }),
-            c.alone,
-          ),
-        }));
+      /** The catch card on sighting `n` (the first if none), keeping its jar and honey only if `kept` is said. */
+      const catching = (c: Asking, n?: number, kept?: Kept): Effect.Effect<Reply> =>
+        seen(c, (view) => ({ card: catchCard(c.owner, view, aimOf(view, n, kept), c.alone) }));
       const toss = (c: Asking, want: ReturnType<typeof aimed>): Effect.Effect<Reply> =>
         seen(c, (before) =>
           Effect.gen(function* () {
             const x = before.sightings.find((s) => s.n === want.n);
-            if (x === undefined || !isJar(want.jar)) return { refused: "no_such_sighting" };
-            const done = yield* act(c, { do: "throw", sighting: x.n, jar: want.jar, honey: want.honey });
+            if (x === undefined) return { refused: "no_such_sighting" };
+            if (want.kept.jar === null) return { refused: "no_jar" };
+            const done = yield* act(c, { do: "throw", sighting: x.n, jar: want.kept.jar, honey: want.kept.honey });
             if ("refused" in done) return done;
             const caught = noteOf(done.notes, "caught");
             const slipped = noteOf(done.notes, "slipped");
@@ -279,7 +273,8 @@ export class DiscordCritters extends Context.Service<
                   isNew: !before.caught.includes(caught.critter.species),
                 }
               : { t: "slipped" as const, species: x.species, throwsLeft: slipped?.throwsLeft ?? 0 };
-            const next = aimOf(done.view, { n: x.n, jar: want.jar, honey: want.honey });
+            // A slip keeps the jar and honey on the same sighting; a card that moves on starts again on clay.
+            const next = aimOf(done.view, x.n, want.kept);
             return { card: catchCard(c.owner, done.view, next, c.alone, thrown) };
           }),
         );
@@ -438,10 +433,12 @@ export class DiscordCritters extends Context.Service<
               case "wp":
                 return seen(c, (view) => setOff(c, view, value ?? "", 60));
               case "cs":
-                return catching(c, aimed(args, value));
+                return catching(c, numberOf(value));
               case "cj":
-              case "ch":
-                return catching(c, aimed(args));
+              case "ch": {
+                const want = aimed(args);
+                return catching(c, want.n, want.kept);
+              }
               case "ct":
                 return toss(c, aimed(args));
               case "bg":

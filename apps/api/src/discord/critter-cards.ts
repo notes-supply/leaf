@@ -427,23 +427,32 @@ export function idleCard(owner: string, view: View, alone: boolean): Card {
 
 // ---------- catching ----------
 
-/** What a catch card has picked: a sighting, a jar, and honey or not. */
-export interface Aim {
-  readonly n: number;
-  readonly jar: Jar;
+/** The jar (none picked yet, or none left) and honey a catch card has picked for its sighting. */
+export interface Kept {
+  readonly jar: Jar | null;
   readonly honey: boolean;
 }
+/** What a catch card has picked: a sighting, and the jar and honey for it. */
+export interface Aim extends Kept {
+  readonly n: number;
+}
 
-/** The aim a card shows: the one asked for where the view allows it, else the first sighting and the commonest jar there is. */
-export function aimOf(
-  view: View,
-  asked: { readonly n?: number | undefined; readonly jar?: Jar | undefined; readonly honey?: boolean } = {},
-): Aim | null {
-  const sighting = view.sightings.find((x) => x.n === asked.n) ?? view.sightings[0];
+/**
+ * The aim a card shows: sighting `n` where it still waits, else the first. The jar and honey `kept` stay only while the
+ * card stays on that sighting, and only as long as the bag holds them; a card that moves to another sighting starts
+ * again on a clay jar (none if the bag has no clay) and no honey, so no dear jar is thrown by one press too many.
+ */
+export function aimOf(view: View, n?: number, kept?: Kept): Aim | null {
+  const same = view.sightings.find((x) => x.n === n);
+  const sighting = same ?? view.sightings[0];
   if (sighting === undefined) return null;
-  const jar =
-    asked.jar !== undefined && view.bag[asked.jar] > 0 ? asked.jar : (JARS.find((j) => view.bag[j] > 0) ?? "clay");
-  return { n: sighting.n, jar, honey: asked.honey === true && view.bag.honey > 0 };
+  if (same !== undefined && kept !== undefined)
+    return {
+      n: sighting.n,
+      jar: kept.jar !== null && view.bag[kept.jar] > 0 ? kept.jar : null,
+      honey: kept.honey && view.bag.honey > 0,
+    };
+  return { n: sighting.n, jar: view.bag.clay > 0 ? "clay" : null, honey: false };
 }
 
 /** What a throw came to, said above the catch card. */
@@ -478,7 +487,7 @@ export function catchCard(
         ),
       ],
     });
-  const chance = x.odds[aim.jar][aim.honey ? "honey" : "plain"];
+  const chance = aim.jar === null ? null : x.odds[aim.jar][aim.honey ? "honey" : "plain"];
   const left = NUMBERS.throws - x.throws;
   const name = formAt(x.species, x.level).name;
   const sightings = view.sightings;
@@ -490,7 +499,7 @@ export function catchCard(
     description: `${capital(placeName(s.place))} · ${NUMBERS.throws - s.throws} throws left`,
     default: s.n === x.n,
   }));
-  const keep = (jar: Jar, honey: boolean) => [x.n, jar, honey ? 1 : 0];
+  const keep = (jar: Jar | null, honey: boolean) => [x.n, jar ?? "none", honey ? 1 : 0];
   return card({
     alone,
     colour: thrown?.t === "caught" ? colourOf(thrown.critter.species) : colourOf(x.species),
@@ -506,9 +515,11 @@ export function catchCard(
       text(
         `### ${x.moonlit ? "MOONLIT " : ""}${name} · level ${x.level}`,
         `${speciesOf(x.species)?.rarity ?? ""}. Met in ${placeName(x.place)}. ${left} ${left === 1 ? "throw" : "throws"} left.`,
-        `Chance: **${percent(chance)}** with ${ITEMS[aim.jar].one}${aim.honey ? " and honey" : ""}.`,
+        aim.jar === null || chance === null
+          ? "Pick a jar to see the chance."
+          : `Chance: **${percent(chance)}** with ${ITEMS[aim.jar].one}${aim.honey ? " and honey" : ""}.`,
       ),
-      row({ type: 3, custom_id: idOf(owner, "cs", aim.jar, aim.honey ? 1 : 0), options }),
+      row({ type: 3, custom_id: idOf(owner, "cs"), options }),
       row(
         ...JARS.map((jar) =>
           button(
@@ -528,7 +539,13 @@ export function catchCard(
         ),
       ),
       row(
-        button(owner, `Throw · ${percent(chance)}`, ["ct", ...keep(aim.jar, aim.honey)], 3, view.bag[aim.jar] < 1),
+        button(
+          owner,
+          chance === null ? "Throw" : `Throw · ${percent(chance)}`,
+          ["ct", ...keep(aim.jar, aim.honey)],
+          3,
+          aim.jar === null || view.bag[aim.jar] < 1,
+        ),
         button(owner, "Bag", ["bg"]),
       ),
     ],

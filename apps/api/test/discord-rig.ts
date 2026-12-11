@@ -193,7 +193,7 @@ const playCritters = Effect.gen(function* () {
   yield* step("Honey", press(BEN, "ch:20:glass:1"));
   yield* step("Throw an amber jar at Coo", press(BEN, "ct:20:amber:0"));
   yield* step("Throw an amber jar at the moonlit Skitter", press(BEN, "ct:22:amber:0"));
-  yield* step("Pick Lorn", press(BEN, "cs:clay:0", { values: ["24"] }));
+  yield* step("Pick Lorn", press(BEN, "cs", { values: ["24"] }));
   yield* step("Throw a clay jar at Lorn", press(BEN, "ct:24:clay:0"));
   yield* step("Bag", press(BEN, "bg"));
   yield* step("Buy 5 amber jars, with no Coins", press(BEN, "by:amber:5", { alone: true }));

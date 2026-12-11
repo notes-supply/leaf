@@ -192,6 +192,25 @@ describe("/walk", () => {
     expect(said()).toContain(mine("wa:guild-lanes:60"));
   });
 
+  it("carries the sap a walk that came home by itself brings back, when the next walk sets off", async () => {
+    const home = { at: T0 - 45 * MINUTE, why: "done" as const };
+    const walked = {
+      n: 15,
+      place: "guild-lanes",
+      from: T0 - 60 * MINUTE,
+      minutes: 15,
+      sap: 2,
+      seed: 1,
+      stretches: [],
+      coins: 0,
+      home,
+    };
+    await stage({ bag: { clay: 10, glass: 0, amber: 0, sap: 1, honey: 0 }, walk: walked });
+    await take(command("walk", { place: "guild-lanes", length: 60 }));
+    expect(said()).toContain("The last walk brought home 0 Coins.");
+    expect(said()).toContain("Carrying 3 sap.");
+  });
+
   it("welcomes a walk that came home by itself when it is looked at", async () => {
     await stage();
     await take(command("walk", { place: "guild-lanes", length: 15 }));
@@ -215,6 +234,27 @@ describe("/catch", () => {
     expect(said()).toContain("Clay · 10");
     expect(said()).toContain("Amber · 2");
     expect(pictures.at(-1)).toMatchObject({ kind: "row", picked: 0 });
+  });
+
+  it("goes back to a clay jar and no honey when the card moves to another sighting, and to no jar with no clay", async () => {
+    await stage({
+      bag: { clay: 1, glass: 0, amber: 2, sap: 0, honey: 1 },
+      sightings: [
+        sighting(5, "coo", "guild-lanes", 3),
+        sighting(6, "coo", "guild-lanes", 4),
+        sighting(7, "coo", "guild-lanes", 5),
+      ],
+    });
+    await take(press(mine("ct:5:amber:1")));
+    expect(said()).toContain("caught Coo!");
+    expect(said()).toContain("Chance: **70%** with a clay jar.");
+    expect(said()).toContain(mine("ct:6:clay:0"));
+    expect(said()).not.toContain(mine("ct:6:amber"));
+
+    // The last clay jar thrown, caught or not: nothing is picked, and Throw waits for a jar.
+    await take(press(mine("ct:6:clay:0")));
+    expect(said()).toContain("Pick a jar to see the chance.");
+    expect(said()).toMatch(/"label":"Throw","custom_id":"cr:\d+:ct:\d+:none:0","disabled":true/);
   });
 
   it("catches with a jar sure to hold, and says it is new in the dex", async () => {
