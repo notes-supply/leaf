@@ -54,6 +54,7 @@ import {
   type View,
   walkingCard,
 } from "./critter-cards.ts";
+import { type Look, NO_LOOK, pageOf, repicked } from "./picker.ts";
 import { type Reply, replying } from "./replies.ts";
 
 const PRIVATE = { type: 5, name: "private", description: "Only you see the answer" } as const;
@@ -299,12 +300,22 @@ export class DiscordCritters extends Context.Service<
 
       // ---------- the party, one critter, names ----------
 
-      const party = (c: Asking, ns: readonly string[]): Effect.Effect<Reply> =>
-        Effect.gen(function* () {
-          const done = yield* act(c, { do: "party", ns: ns.map(Number) });
-          if ("refused" in done) return done;
-          return { card: partyCard(c.owner, done.view, c.alone, "Your party is set.") };
-        });
+      /**
+       * The party once a page of the picker is sent: who was in it and is still picked, in their order, then whoever was
+       * picked anew. A card from before the picker (no kind in its id) names the whole party.
+       */
+      const party = (c: Asking, page: Look | null, values: readonly string[]): Effect.Effect<Reply> =>
+        seen(c, (view) =>
+          Effect.gen(function* () {
+            const chosen = values.flatMap((v) => numberOf(v) ?? []);
+            const kept = page === null ? chosen : repicked(view.party, pageOf(view.hollow, page).shown, chosen);
+            const ns = [...view.party.filter((n) => kept.includes(n)), ...kept.filter((n) => !view.party.includes(n))];
+            if (ns.length === 0) return { refused: "party_empty" };
+            const done = yield* act(c, { do: "party", ns });
+            if ("refused" in done) return done;
+            return { card: partyCard(c.owner, done.view, c.alone, "Your party is set.", page ?? NO_LOOK) };
+          }),
+        );
       const critter = (c: Asking): Effect.Effect<Reply> =>
         seen(c, (view) =>
           Effect.gen(function* () {
@@ -418,8 +429,23 @@ export class DiscordCritters extends Context.Service<
                 return seen(c, (view, coins) => ({ card: bagCard(c.owner, view, coins) }));
               case "by":
                 return buy(c, args[0], numberOf(args[1]));
+              case "pk":
+                return seen(c, (view) => ({
+                  card: partyCard(c.owner, view, c.alone, null, { kind: value ?? null, page: 0 }),
+                }));
+              case "pp":
+                return seen(c, (view) => ({
+                  card: partyCard(c.owner, view, c.alone, null, {
+                    kind: args[0] || null,
+                    page: numberOf(args[1]) ?? 0,
+                  }),
+                }));
               case "pt":
-                return party(c, asked.data?.values ?? []);
+                return party(
+                  c,
+                  args[0] === undefined || args[0] === "" ? null : { kind: args[0], page: numberOf(args[1]) ?? 0 },
+                  asked.data?.values ?? [],
+                );
               case "nm":
                 return seen(c, (view) => {
                   const one = view.hollow.find((h) => h.n === numberOf(args[0]));
