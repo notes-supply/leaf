@@ -1,8 +1,9 @@
 /**
- * The videos of pulls asked for from Discord, made by the renderer (`apps/town/src/video`) in a process of its own,
- * started the first time one is asked for, at a lower priority than Leaf's. It makes one at a time, so however many
- * players roll at once it takes about one core, and Leaf none: they wait their turn, and past `most` waiting they get
- * no video (the answer is said in words). A renderer that fails or stalls is stopped, and the next roll starts another.
+ * The videos of pulls and the pictures of critters asked for from Discord, made by the renderer (`apps/town/src/video`)
+ * in a process of its own, started the first time one is asked for, at a lower priority than Leaf's. It makes one at a
+ * time, so however many players ask at once it takes about one core, and Leaf none: they wait their turn, and past
+ * `most` waiting they get none (the answer is said in words). A renderer that fails or stalls is stopped, and the next
+ * ask starts another. A critters' picture is kept by what it shows, so one drawn before is only read.
  */
 import { readFileSync, rmSync } from "node:fs";
 
@@ -11,6 +12,7 @@ import { Clock, Context, Duration, Effect, Exit, Layer, Option, Queue, Schema, S
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { AppConfig } from "../config.ts";
+import type { Picture } from "./critter-cards.ts";
 
 /** A roll, as the renderer draws it (`apps/town/src/video/render.ts`). */
 export interface Roll {
@@ -45,15 +47,17 @@ interface Running {
   readonly scope: Scope.Closeable;
 }
 
-export class PullVideos extends Context.Service<
-  PullVideos,
+export class Renderer extends Context.Service<
+  Renderer,
   {
     /** A roll's video or picture of what came out; none if `most` are already waiting, or it could not be made. */
     readonly make: (want: Want, roll: Roll, most: number) => Effect.Effect<Made | null>;
+    /** A critters' picture, as a PNG; none if `most` are already waiting, or it could not be made. */
+    readonly picture: (picture: Picture, most: number) => Effect.Effect<Uint8Array | null>;
   }
->()("leaf/PullVideos") {
+>()("leaf/Renderer") {
   static readonly layer = Layer.effect(
-    PullVideos,
+    Renderer,
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const { videos } = yield* AppConfig;
@@ -126,12 +130,13 @@ export class PullVideos extends Context.Service<
         Effect.forkIn(life),
       );
 
-      const made = (want: Want, roll: Roll) =>
+      /** Asks the renderer for `want`, drawing `what`, and reads the file it wrote. */
+      const made = (want: Want | "picture", what: { readonly roll: Roll } | { readonly picture: Picture }) =>
         Effect.gen(function* () {
           state.used = yield* Clock.currentTimeMillis;
           state.running ??= yield* start;
           const id = `${Date.now().toString(36)}-${++state.asked}`;
-          const answer = yield* state.running.ask(JSON.stringify({ id, want, roll }));
+          const answer = yield* state.running.ask(JSON.stringify({ id, want, ...what }));
           if (Option.isNone(answer) || "ready" in answer.value || answer.value.id !== id) {
             yield* Effect.logWarning("discord_video_stalled");
             yield* stop;
@@ -149,22 +154,32 @@ export class PullVideos extends Context.Service<
               rmSync(file, { force: true });
             }
           });
-          return { want, bytes } satisfies Made;
+          return bytes;
         }).pipe(
           Effect.catchCause((cause) =>
             Effect.logWarning("discord_video_failed", cause).pipe(Effect.andThen(stop), Effect.as(null)),
           ),
         );
 
-      return PullVideos.of({
+      /** `ask` in its turn, or null past `most` waiting. */
+      const inTurn = <A>(most: number, ask: Effect.Effect<A | null>) =>
+        Effect.suspend(() => {
+          if (state.waiting >= most) return Effect.succeed(null);
+          state.waiting += 1;
+          return turn
+            .withPermits(1)(ask)
+            .pipe(Effect.ensuring(Effect.sync(() => void (state.waiting -= 1))));
+        });
+
+      return Renderer.of({
         make: (want, roll, most) =>
-          Effect.suspend(() => {
-            if (state.waiting >= most) return Effect.succeed(null);
-            state.waiting += 1;
-            return turn
-              .withPermits(1)(made(want, roll))
-              .pipe(Effect.ensuring(Effect.sync(() => void (state.waiting -= 1))));
-          }),
+          inTurn(
+            most,
+            made(want, { roll }).pipe(
+              Effect.map((bytes) => (bytes === null ? null : ({ want, bytes } satisfies Made))),
+            ),
+          ),
+        picture: (picture, most) => inTurn(most, made("picture", { picture })),
       });
     }),
   );

@@ -1,0 +1,135 @@
+// What the Discord rig caught Leaf sending (`discord-rig.ts`), laid out as Discord's dark theme lays out a message
+// with components (Components V2), side by side at a desktop's width and a phone's: one page to look over every card
+// at once, or to screenshot (`chromium --headless --screenshot`). Pictures are shown as Discord shows them, scaled to
+// the card and smoothed. It reads what the cards say; it is no proof Discord takes them.
+
+interface Shown {
+  readonly path: string;
+  readonly body: unknown;
+  readonly file: string | null;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const said = (v: unknown): string => (typeof v === "string" ? v : "");
+const escaped = (s: string): string => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+const NAMES: Readonly<Record<string, string>> = {
+  "200000000000000001": "Anna",
+  "200000000000000002": "Ben",
+};
+
+/** Discord's markdown, as far as the cards use it. */
+function markdown(text: string, now: number): string {
+  return text
+    .split("\n")
+    .map((raw) => {
+      let line = escaped(raw)
+        .replace(/&lt;@(\d+)&gt;/g, (_, id: string) => `<span class="at">@${NAMES[id] ?? id}</span>`)
+        .replace(/&lt;t:(\d+):([RD])&gt;/g, (_, at: string, how: string) => {
+          const ms = Number(at) * 1000;
+          if (how === "D")
+            return new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+          const minutes = Math.round((ms - now) / 60_000);
+          return minutes >= 0 ? `in ${minutes} minutes` : `${-minutes} minutes ago`;
+        })
+        .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+        .replace(/`(.+?)`/g, "<code>$1</code>");
+      if (line.startsWith("### ")) return `<h3>${line.slice(4)}</h3>`;
+      if (line.startsWith("## ")) return `<h2>${line.slice(3)}</h2>`;
+      if (line.startsWith("-# ")) return `<div class="small">${line.slice(3)}</div>`;
+      if (line.startsWith("- ")) line = `• ${line.slice(2)}`;
+      return `<div>${line}</div>`;
+    })
+    .join("");
+}
+
+const STYLES: Readonly<Record<number, string>> = { 1: "primary", 2: "secondary", 3: "success", 4: "danger" };
+function component(c: unknown, file: string | null, now: number): string {
+  if (!isRecord(c)) return "";
+  const kids = () =>
+    list(c.components)
+      .map((k) => component(k, file, now))
+      .join("");
+  switch (c.type) {
+    case 17:
+      return `<div class="container" style="border-left-color:#${Number(c.accent_color ?? 0)
+        .toString(16)
+        .padStart(6, "0")}">${kids()}</div>`;
+    case 10:
+      return `<div class="text">${markdown(said(c.content), now)}</div>`;
+    case 12:
+      return file === null ? "" : `<img class="media" src="${file}">`;
+    case 9:
+      return `<div class="section"><div>${kids()}</div>${component(c.accessory, file, now)}</div>`;
+    case 1:
+      return `<div class="row">${kids()}</div>`;
+    case 2:
+      return `<span class="button ${STYLES[Number(c.style)] ?? "secondary"}${c.disabled === true ? " disabled" : ""}">${escaped(said(c.label))}</span>`;
+    case 3: {
+      const picked = list(c.options).filter((o) => isRecord(o) && o.default === true);
+      const shown =
+        picked.map((o) => (isRecord(o) ? said(o.label) : "")).join(", ") || said(c.placeholder) || "Make a selection";
+      return `<div class="select${c.disabled === true ? " disabled" : ""}">${escaped(shown)}<span>⌄</span></div>`;
+    }
+    case 4:
+      return `<div class="input"><div class="small">${escaped(said(c.label))}</div><div class="box">${escaped(said(c.value))}</div></div>`;
+    default:
+      return "";
+  }
+}
+
+/** One thing Leaf sent, as a message (or a modal, or a list of choices). */
+function message(s: Shown, now: number): string {
+  const body = isRecord(s.body) ? s.body : {};
+  const data = isRecord(body.data) ? body.data : body;
+  if (body.type === 5 || body.type === 6)
+    return `<div class="note">Put off (${body.type === 5 ? "a new message follows" : "the card is edited after"})</div>`;
+  if (body.type === 8)
+    return `<div class="note">Choices: ${list(data.choices)
+      .map((c) => (isRecord(c) ? escaped(said(c.name)) : ""))
+      .join(" · ")}</div>`;
+  const alone = (Number(data.flags ?? 0) & 64) !== 0;
+  const how =
+    body.type === 7 ? "edits the card pressed" : s.path.includes("@original") ? "edits the answer" : "a new message";
+  const head = `<div class="who"><b>Leaf</b> <span class="app">APP</span> <span class="small">${how}${alone ? " · only you can see this" : ""}</span></div>`;
+  if (body.type === 9)
+    return `<div class="message">${head}<div class="modal"><h3>${escaped(said(data.title))}</h3>${list(data.components)
+      .map((c) => component(c, null, now))
+      .join("")}</div></div>`;
+  const content = said(data.content);
+  return `<div class="message${alone ? " alone" : ""}">${head}${content === "" ? "" : `<div class="text">${markdown(content, now)}</div>`}${list(
+    data.components,
+  )
+    .map((c) => component(c, s.file, now))
+    .join("")}</div>`;
+}
+
+/** The page: each step the rig took (a `label` entry, with Leaf's clock then), and what Leaf sent for it. */
+export function sheetOf(shown: readonly Shown[]): string {
+  const steps: { label: string; now: number; said: Shown[] }[] = [];
+  for (const s of shown) {
+    const step = isRecord(s.body) ? s.body : {};
+    if (s.path === "label") steps.push({ label: said(step.label), now: Number(step.now ?? 0), said: [] });
+    else if (s.body !== null) steps.at(-1)?.said.push(s);
+  }
+  const messages = (step: (typeof steps)[number]) => step.said.map((s) => message(s, step.now)).join("");
+  const rows = steps.map(
+    (step) =>
+      `<div class="step"><div class="label">${escaped(step.label)}</div><div class="pair"><div style="width:600px">${messages(step)}</div><div style="width:360px">${messages(step)}</div></div></div>`,
+  );
+  return `<!doctype html><meta charset="utf-8"><style>
+body{margin:0;background:#313338;color:#dbdee1;font:16px/1.375 "gg sans","Noto Sans",system-ui,sans-serif;padding:20px;width:1040px}
+.pair{display:flex;gap:40px;align-items:flex-start}.pair>div{flex:none}.step{margin-bottom:28px;border-top:1px solid #3f4147;padding-top:10px}.label{color:#f5b95e;font-weight:700;margin-bottom:6px}
+.message{padding:4px 0}.who{margin-bottom:4px}.app{background:#5865f2;color:#fff;font-size:10px;padding:1px 4px;border-radius:3px}
+.alone{background:#2b2d4a33}.small{font-size:12px;color:#949ba4}.at{background:#5865f43d;color:#c9cdfb;border-radius:3px;padding:0 2px}
+.container{background:#2b2d31;border:1px solid #3f4147;border-left:4px solid;border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:8px;max-width:100%;box-sizing:border-box}
+.text h3{font-size:20px;margin:4px 0}.text h2{font-size:24px;margin:4px 0}.text code{background:#1e1f22;padding:0 3px;border-radius:3px;font-size:14px}
+.media{width:100%;border-radius:8px;display:block}.section{display:flex;gap:12px;align-items:center;justify-content:space-between}
+.row{display:flex;flex-wrap:wrap;gap:8px}.button{color:#fff;font-size:14px;font-weight:500;padding:6px 14px;border-radius:8px;white-space:nowrap}
+.primary{background:#5865f2}.secondary{background:#4e5058}.success{background:#248046}.danger{background:#da373c}.disabled{opacity:.5}
+.select{background:#1e1f22;border:1px solid #1e1f22;border-radius:8px;padding:9px 12px;width:100%;display:flex;justify-content:space-between;box-sizing:border-box}
+.modal{background:#313338;border:1px solid #3f4147;border-radius:8px;padding:16px}.input .box{background:#1e1f22;padding:10px;border-radius:4px;min-height:20px}
+.note{color:#949ba4;font-style:italic}
+</style><body><div class="label">Desktop (600 px) · Phone (360 px)</div>${rows.join("")}</body>`;
+}

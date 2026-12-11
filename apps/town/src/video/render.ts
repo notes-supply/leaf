@@ -19,6 +19,7 @@ import { beats } from "../grovesound.ts";
 import { clearing, EVERGREEN, revealOf, type Showing, showings, tierOf, timeline } from "../pulls.ts";
 import { makeSpritesSliced } from "../sprites.ts";
 import { pixelsOf, pngTwice } from "./canvas.ts";
+import { drawCritters, type Picture } from "./critters.ts";
 import { type Clip as Kept, join, type Part, readClip } from "./mp4.ts";
 import { CARD_HOLD, type Clip, clipsOf, fileOf, FPS, shownOrder } from "./plan.ts";
 import { makeSynth, pcm16, RATE } from "./synth.ts";
@@ -102,6 +103,8 @@ const soundOf = (show: Show, from: number, to: number): Float32Array => {
 export interface Renderer {
   readonly video: (roll: Roll) => Promise<Uint8Array>;
   readonly still: (roll: Roll) => Promise<Uint8Array>;
+  /** A critters' picture (`critters.ts`), drawn the first time it is asked for and kept as a PNG by what it shows. */
+  readonly picture: (picture: Picture) => Promise<Uint8Array>;
 }
 
 /**
@@ -301,6 +304,18 @@ export async function makeRenderer(dirs: {
       const { show } = begin(roll);
       drawing.card(show);
       return Promise.resolve(pngTwice(drawing.whole));
+    },
+    async picture(picture) {
+      const file = joinPath(kept, fileOf(`picture|${dirs.art}|${JSON.stringify(picture)}`, "png"));
+      if (existsSync(file)) {
+        const used = new Date();
+        utimesSync(file, used, used);
+        return new Uint8Array(await Bun.file(file).arrayBuffer());
+      }
+      const bytes = pngTwice(drawCritters(picture));
+      await Bun.write(file, bytes);
+      if (++made % 50 === 0) prune();
+      return bytes;
     },
   };
 }

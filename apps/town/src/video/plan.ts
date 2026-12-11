@@ -65,6 +65,6 @@ export function clipsOf(roll: Pooled & { readonly notes: readonly PullsNote[] },
   ];
 }
 
-/** A kept clip's file name: its key, hashed, so any key is a short safe name. */
-export const fileOf = (key: string): string =>
-  `${new Bun.CryptoHasher("sha256").update(key).digest("hex").slice(0, 32)}.mp4`;
+/** A kept clip's (or picture's) file name: its key, hashed, so any key is a short safe name. */
+export const fileOf = (key: string, kind: "mp4" | "png" = "mp4"): string =>
+  `${new Bun.CryptoHasher("sha256").update(key).digest("hex").slice(0, 32)}.${kind}`;

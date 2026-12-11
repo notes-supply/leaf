@@ -4,11 +4,13 @@ import { leaf, playerId } from "@sequoia-leaf/core";
 import type { PullsNote } from "@sequoia-leaf/pulls";
 import { Effect, Option, Redacted } from "effect";
 
+import { readAsked } from "../src/discord/answering.ts";
 import { Interactions } from "../src/discord/interactions.ts";
-import { pullAskOf, readAsked, rollLines } from "../src/discord/pulls.ts";
+import { pullAskOf, rollLines } from "../src/discord/pulls.ts";
+import { DISCORD_DEFAULT } from "../src/discord/tuned.ts";
 import type { Roll, Want } from "../src/discord/videos.ts";
 import { Tuning } from "../src/tuning/tuning.ts";
-import { discordLayer, fakeBackend, linkedAccountOf, testLeaf } from "./support.ts";
+import { discordLayer, fakeBackend, linkedAccountOf, standInDiscord, testLeaf } from "./support.ts";
 
 const T0 = Date.UTC(2026, 11, 10, 12);
 const ANNA = "200000000000000001";
@@ -20,41 +22,6 @@ const ACTIVITY = {
   botToken: Redacted.make("the-bots-token"),
   origin: "https://1576258873759760577.discordsays.com",
 };
-
-interface Sent {
-  readonly method: string;
-  readonly path: string;
-  readonly body: unknown;
-  readonly file: { readonly name: string; readonly type: string; readonly size: number } | null;
-}
-
-function standInDiscord() {
-  const sent: Sent[] = [];
-  const answer = async (url: string, init: RequestInit): Promise<Response | null> => {
-    if (!url.startsWith("https://discord.com/api/v10/")) return null;
-    const request = new Request(url, init);
-    const path = new URL(url).pathname.slice("/api/v10".length);
-    const type = request.headers.get("content-type") ?? "";
-    if (type.startsWith("multipart/form-data")) {
-      const form = await request.formData();
-      const file = form.get("files[0]");
-      const payload = form.get("payload_json");
-      sent.push({
-        method: request.method,
-        path,
-        body: typeof payload === "string" ? JSON.parse(payload) : null,
-        file: file instanceof File ? { name: file.name, type: file.type, size: file.size } : null,
-      });
-    } else {
-      const text = await request.text();
-      sent.push({ method: request.method, path, body: text === "" ? null : JSON.parse(text), file: null });
-    }
-    if (path.startsWith("/interactions/")) return new Response(null, { status: 204 });
-    if (path === "/applications/@me") return Response.json({ id: ACTIVITY.clientId, icon: null });
-    return Response.json({ id: "1" });
-  };
-  return { sent, answer };
-}
 
 let leafs: ReturnType<typeof testLeaf>;
 let discord: ReturnType<typeof standInDiscord>;
@@ -88,6 +55,7 @@ const renderer = {
       made.push({ want, roll });
       return { want, bytes: new Uint8Array(want === "video" ? 1000 : 100) };
     }),
+  picture: () => Effect.succeed(null),
 };
 const take = (...heard: unknown[]) =>
   leafs.run(
@@ -197,9 +165,9 @@ describe("/pull", () => {
 
   it("sends a picture of what came out instead of a video past the channel's videos a minute", async () => {
     await leafs.run(
-      Tuning.use((tuning) =>
-        tuning.put("discord", { rolls_per_minute: 6, videos_per_minute: 0, waiting: 30 }, MEMBER),
-      ).pipe(Effect.orDie),
+      Tuning.use((tuning) => tuning.put("discord", { ...DISCORD_DEFAULT, videos_per_minute: 0 }, MEMBER)).pipe(
+        Effect.orDie,
+      ),
     );
     await earned(12_000);
     await take(pull("1009", { count: 10 }));

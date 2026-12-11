@@ -1,22 +1,30 @@
-// bun apps/api/test/discord-rig.ts <out dir> [kept dir]
+// bun apps/api/test/discord-rig.ts <out dir> [kept dir] [--critters]
 // Plays Discord's part for `/pull`, without Discord: each interaction is handed to Leaf's own Interactions as the
 // gateway hands it (`discord/presence.ts`), the real renderer makes the videos, and what Leaf sends Discord (each
 // answer, and each edit with its file) is written to <out dir>. Three rolls by one linked member: a free pull, a
 // pull with Leaf, and a 10-pull on the 80th pull since a top prize, so its first is one.
+// With --critters it plays every card of Critters instead (`critters-rig.ts`), and writes them as Discord shows
+// them, at a desktop's width and a phone's, to <out dir>/sheet.html.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { leaf, playerId } from "@sequoia-leaf/core";
+import { CRITTERS, newState } from "@sequoia-leaf/critters";
+import { xpAt } from "@sequoia-leaf/critters/grow.ts";
 import { Effect, Layer, Redacted } from "effect";
 
 import { Identities } from "../src/auth/session.ts";
+import { DiscordCritters } from "../src/discord/critters.ts";
 import { Interactions } from "../src/discord/interactions.ts";
 import { DiscordPulls } from "../src/discord/pulls.ts";
-import { PullVideos } from "../src/discord/videos.ts";
+import { Renderer } from "../src/discord/videos.ts";
+import { sheetOf } from "./discord-sheet.ts";
+import { keepStaged } from "./stage-kept.ts";
 import { stagePulls } from "./stage-pulls.ts";
 import { fakeBackend, linkedAccountOf, testConfig, testLeaf } from "./support.ts";
 
-const [out = "", kept = join(out, "kept")] = process.argv.slice(2);
+const critters = process.argv.includes("--critters");
+const [out = "", kept = join(out, "kept")] = process.argv.slice(2).filter((a) => a !== "--critters");
 if (out === "") {
   console.error("bun apps/api/test/discord-rig.ts <out dir> [kept dir]");
   process.exit(2);
@@ -27,6 +35,8 @@ const ANNA = "200000000000000001";
 const MEMBER = playerId("6f21c5aa-b75a-43c9-950c-e5058cb7123e");
 const clock = { now: Date.now() };
 let sent = 0;
+/** What Leaf sent Discord, in order: the body, and the file beside it. */
+const shown: { readonly path: string; readonly body: unknown; readonly file: string | null }[] = [];
 
 const discord = async (url: string, init: RequestInit): Promise<Response | null> => {
   if (!url.startsWith("https://discord.com/api/v10/")) return null;
@@ -39,12 +49,18 @@ const discord = async (url: string, init: RequestInit): Promise<Response | null>
     const payload = form.get("payload_json");
     writeFileSync(join(out, `${n}-${request.method}.json`), typeof payload === "string" ? payload : "");
     if (file instanceof File) writeFileSync(join(out, `${n}-${file.name}`), new Uint8Array(await file.arrayBuffer()));
+    shown.push({
+      path,
+      body: typeof payload === "string" ? JSON.parse(payload) : null,
+      file: file instanceof File ? `${n}-${file.name}` : null,
+    });
     console.log(
       `${request.method} ${path.replace(/token-\d+/, "…")} with ${file instanceof File ? `${file.name}, ${file.size} bytes` : "no file"}`,
     );
   } else {
     const text = await request.text();
     writeFileSync(join(out, `${n}-${request.method}.json`), text);
+    shown.push({ path, body: text === "" ? null : JSON.parse(text), file: null });
     console.log(`${request.method} ${path.replace(/token-\d+/, "…")} ${text.slice(0, 120)}`);
   }
   return path.startsWith("/interactions/") ? new Response(null, { status: 204 }) : Response.json({ id: String(n) });
@@ -64,7 +80,9 @@ const leafs = testLeaf(clock, async (url, init) => (await discord(url, init)) ??
   videos: { ...testConfig().videos, kept },
 });
 const interactions = Interactions.layer.pipe(
-  Layer.provide(DiscordPulls.layer.pipe(Layer.provide([PullVideos.layer, Identities.layer]))),
+  Layer.provide(
+    Layer.mergeAll(DiscordPulls.layer, DiscordCritters.layer).pipe(Layer.provide([Renderer.layer, Identities.layer])),
+  ),
 );
 const pull = (id: string, count: number) => ({
   id,
@@ -76,20 +94,140 @@ const pull = (id: string, count: number) => ({
   data: { name: "pull", options: [{ name: "count", value: count }] },
 });
 
-await leafs.post(
-  { kind: "earn", playerId: MEMBER, amount: leaf(20_000), source: "raid", idempotencyKey: "rig" },
-  clock.now,
-);
-const take = (label: string, asked: unknown) =>
+// ---------- Critters: every card, by a new player (Anna) and one with a hollow full (Ben) ----------
+
+const BEN = "200000000000000002";
+const BENS = playerId("9b3c51aa-0c1d-4a7e-8f6e-2f0b9a7c1d21");
+fake.backend.discordAccounts[BEN] = () => Response.json(linkedAccountOf(BENS, "Ben"));
+let asked = 5000;
+const by = (who: string) => ({ user: { id: who, username: who === ANNA ? "anna" : "ben" } });
+const command = (who: string, name: string, options: Record<string, unknown> = {}) => {
+  const id = String(++asked);
+  const said = Object.entries(options).map(([option, value]) => ({ name: option, value }));
+  return {
+    id,
+    application_id: "77777",
+    token: `token-${id}`,
+    type: 2,
+    channel_id: "300",
+    member: by(who),
+    data: { name, options: said },
+  };
+};
+const press = (who: string, customId: string, o: { values?: string[]; alone?: boolean; as?: string } = {}) => {
+  const id = String(++asked);
+  return {
+    id,
+    application_id: "77777",
+    token: `token-${id}`,
+    type: 3,
+    channel_id: "300",
+    member: by(o.as ?? who),
+    message: { id: "900", flags: (1 << 15) | (o.alone === true ? 64 : 0) },
+    data: { custom_id: `cr:${who}:${customId}`, ...(o.values ? { values: o.values } : {}) },
+  };
+};
+const grown = (n: number, species: string, level: number, moonlit = false) => ({
+  n,
+  species,
+  moonlit,
+  xp: xpAt(level),
+  met: { at: clock.now - 86_400_000 * n, place: n === 1 ? "start" : "birchley-copse", by: BENS, n },
+});
+const wild = (n: number, species: string, place: string, level: number, moonlit = false) => ({
+  n,
+  species,
+  moonlit,
+  level,
+  at: clock.now,
+  place,
+  throws: 0,
+});
+const bens = CRITTERS.encode({
+  ...newState({ now: clock.now }),
+  hollow: [
+    grown(1, "tump", 15),
+    grown(2, "smudge", 8),
+    grown(3, "coo", 5),
+    grown(4, "bandit", 9),
+    grown(5, "quill", 12, true),
+    grown(6, "dip", 14),
+    grown(7, "bask", 6),
+    grown(8, "nip", 4),
+  ],
+  party: [1, 2, 3, 4, 5, 6],
+  sightings: [
+    wild(20, "coo", "guild-lanes", 3),
+    wild(21, "bob", "cornton-fields", 5),
+    wild(22, "skitter", "saltby-shore", 4, true),
+    wild(23, "nip", "stonebridge-pond", 12),
+    wild(24, "lorn", "birchley-deepwood", 30),
+  ],
+  bag: { clay: 12, glass: 2, amber: 3, sap: 4, honey: 2 },
+  seen: ["tump", "smudge", "coo", "bandit", "quill", "dip", "bask", "nip", "bob", "skitter", "lorn", "stoop"],
+  caught: ["tump", "smudge", "coo", "bandit", "quill", "dip", "bask", "nip"],
+  next: 30,
+});
+const playCritters = Effect.gen(function* () {
+  const answering = yield* Interactions;
+  const step = (label: string, heard: unknown) =>
+    Effect.gen(function* () {
+      shown.push({ path: "label", body: { label, now: clock.now }, file: null });
+      const began = performance.now();
+      yield* answering.take(heard);
+      console.log(`${label}: answered in ${Math.round(performance.now() - began)} ms\n`);
+    });
+  yield* step("/walk, by a player who has not started", command(ANNA, "walk"));
+  yield* step("Take Tump", press(ANNA, "st:tump", { alone: true }));
+  yield* step(
+    "/walk place: the lanes of Guild Town length: 1 hour",
+    command(ANNA, "walk", { place: "guild-lanes", length: 60 }),
+  );
+  clock.now += 40 * 60_000;
+  yield* step("/walk, 40 minutes on", command(ANNA, "walk"));
+  yield* step("Home", press(ANNA, "wh", { alone: true }));
+  yield* step("/walk, the party home", command(ANNA, "walk"));
+  yield* keepStaged(BENS, "critters", bens, undefined, clock.now);
+  yield* step("/catch", command(BEN, "catch"));
+  yield* step("Glass", press(BEN, "cj:20:glass:0"));
+  yield* step("Honey", press(BEN, "ch:20:glass:1"));
+  yield* step("Throw an amber jar at Coo", press(BEN, "ct:20:amber:0"));
+  yield* step("Throw an amber jar at the moonlit Skitter", press(BEN, "ct:22:amber:0"));
+  yield* step("Pick Lorn", press(BEN, "cs", { values: ["24"] }));
+  yield* step("Throw a clay jar at Lorn", press(BEN, "ct:24:clay:0"));
+  yield* step("Bag", press(BEN, "bg"));
+  yield* step("Buy 5 amber jars, with no Coins", press(BEN, "by:amber:5", { alone: true }));
+  yield* step("Someone else presses Throw", press(BEN, "ct:21:clay:0", { as: ANNA }));
+  yield* step("/party", command(BEN, "party"));
+  yield* step("/critter which: Hummock", command(BEN, "critter", { which: "1" }));
+  yield* step("/critter which: the moonlit Quill", command(BEN, "critter", { which: "5" }));
+  yield* step("Name", press(BEN, "nm:1"));
+  yield* step("/dex", command(BEN, "dex"));
+  yield* step("/catch again: its picture kept", command(BEN, "catch"));
+  yield* step("/dex again: its picture kept", command(BEN, "dex"));
+});
+
+const take = (label: string, heard: unknown) =>
   leafs.run(
     Effect.gen(function* () {
       const began = performance.now();
-      yield* (yield* Interactions).take(asked);
+      yield* (yield* Interactions).take(heard);
       console.log(`${label}: answered in ${Math.round(performance.now() - began)} ms\n`);
     }).pipe(Effect.provide(interactions)),
   );
-await take("a free pull", pull("1001", 1));
-await take("a pull with Leaf", pull("1002", 1));
-await leafs.run(stagePulls(MEMBER, [{ groveTop: 79 }], [], clock.now));
-await take("10 pulls, the first a top prize", pull("1003", 10));
+
+if (critters) {
+  await leafs.run(playCritters.pipe(Effect.provide(interactions)));
+  writeFileSync(join(out, "sheet.html"), sheetOf(shown));
+  console.log(`${join(out, "sheet.html")}: ${shown.length} answers`);
+} else {
+  await leafs.post(
+    { kind: "earn", playerId: MEMBER, amount: leaf(20_000), source: "raid", idempotencyKey: "rig" },
+    clock.now,
+  );
+  await take("a free pull", pull("1001", 1));
+  await take("a pull with Leaf", pull("1002", 1));
+  await leafs.run(stagePulls(MEMBER, [{ groveTop: 79 }], [], clock.now));
+  await take("10 pulls, the first a top prize", pull("1003", 10));
+}
 await leafs.dispose();
