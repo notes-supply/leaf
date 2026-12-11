@@ -2,14 +2,15 @@
 // six drawn by meeting weight from every species, against foes as a place meets them (`wildOf`), at a level-40 party
 // against every place's foes at 30 and at 40, and at each place at its own level. Then one fight of a party of six
 // against one to three, and a whole 8-hour walk worked out at once (`advance`), as a player coming back to a state
-// stored when it set off. Then how matches come out between parties of one band, and what one match costs as a
-// command. Run with the game's species, or the tests' three while the table is empty:
+// stored when it set off. Then how matches come out between parties of every size in one band of strength, and what
+// one match costs as a command. Run with the game's species, or the tests' three while the table is empty:
 //   bun tools/cost.ts [party level] [place] [dice]
 import { below, type Ctx, draw32, mix, weighted } from "@sequoia-leaf/core";
 
 import { type Fighter, fightsOf } from "../src/fight.ts";
 import { critters } from "../src/game.ts";
 import { xpAt } from "../src/grow.ts";
+import { bandOf, strengthAt } from "../src/match.ts";
 import { NUMBERS } from "../src/numbers.ts";
 import { type Place, placeOf, PLACES } from "../src/places.ts";
 import type { State, Stood } from "../src/shapes.ts";
@@ -111,45 +112,57 @@ for (let run = -5; run < RUNS; run++) {
 }
 console.log(`a whole 8-hour walk worked out at once: ${said(ms)}; ${Math.min(...met)} to ${Math.max(...met)} fights`);
 
-/**
- * A party of `size` drawn by meeting weight, its levels as even as can be and summing to `strength`; null where no
- * party of that size can have that strength.
- */
-function ofStrength(r: { rng: number }, size: number, strength: number): Fighter[] | null {
-  if (strength < size || strength > size * NUMBERS.levels.most) return null;
-  return Array.from({ length: size }, (_, i) => ({
-    species: species[weighted(r, byMeeting)] ?? FERN,
-    level: Math.floor(strength / size) + (i < strength % size ? 1 : 0),
-  }));
+/** A party of `size` drawn by meeting weight, its levels as even as can be and its strength as near `target` as they come. */
+function partyOf(r: { rng: number }, size: number, target: number): { fighters: Fighter[]; stood: Stood[] } {
+  const most = NUMBERS.levels.most;
+  let low = 1;
+  while (low < most && strengthAt(low + 1) * size <= target) low++;
+  let levels: number[] = [];
+  let gap = Infinity;
+  for (let up = 0; up <= size; up++) {
+    const some = Array.from({ length: size }, (_, i) => Math.min(most, low + (i < up ? 1 : 0)));
+    const off = Math.abs(some.reduce((sum, l) => sum + strengthAt(l), 0) - target);
+    if (off < gap) [gap, levels] = [off, some];
+  }
+  const fighters = levels.map((l) => ({ species: species[weighted(r, byMeeting)] ?? FERN, level: l }));
+  return { fighters, stood: stood(fighters) };
 }
-const BANDS = Math.floor((NUMBERS.party * NUMBERS.levels.most) / NUMBERS.match.band) + 1;
-/** Side 0's share of matches between two parties of one band, each of a size `sizes` gives it, scoring a draw half. */
-function bandWins(sizes: (r: { rng: number }) => readonly [number, number]): number {
+const stood = (party: readonly Fighter[]): Stood[] =>
+  party.map((f) => ({ species: f.species.id, form: f.species.name, level: f.level, moonlit: false }));
+/** Runs a cell of the size table is counted over: its two-sigma spread is about 3 points. */
+const BAND_RUNS = 1000;
+/** Side 0's share of matches between a party of `a` and one of `b`, both of strength in `band`, a draw half; null where none can be. */
+function bandWins(a: number, b: number, band: number): number | null {
   let score = 0;
   let runs = 0;
-  for (let run = 0; runs < RATE_RUNS; run++) {
+  for (let run = 0; runs < BAND_RUNS && run < 20 * BAND_RUNS; run++) {
     const r = { rng: mix(dice ^ 0xba4d, run) };
-    const band = below(r, BANDS);
-    const [a, b] = sizes(r);
-    const at = () => band * NUMBERS.match.band + below(r, NUMBERS.match.band);
-    const ours = ofStrength(r, a, at());
-    const theirs = ofStrength(r, b, at());
-    if (ours === null || theirs === null) continue;
-    const { result } = kit.fights.fight(kit.fights.versus(ours, theirs, draw32(r), T0));
+    const at = () => (band + below(r, 1000) / 1000) * NUMBERS.match.band;
+    const ours = partyOf(r, a, at());
+    const theirs = partyOf(r, b, at());
+    if (bandOf(ours.stood) !== band || bandOf(theirs.stood) !== band) continue;
+    const { result } = kit.fights.fight(kit.fights.versus(ours.fighters, theirs.fighters, draw32(r), T0));
     score += result === "win" ? 1 : result === "draw" ? 0.5 : 0;
     runs++;
   }
-  return score / runs;
+  return runs === 0 ? null : score / runs;
 }
-const size = (r: { rng: number }) => NUMBERS.match.least + below(r, NUMBERS.party - NUMBERS.match.least + 1);
-console.log(`matches within one band (${NUMBERS.match.band} levels wide), ${RATE_RUNS} each, the first party's share:`);
-console.log(`  any sizes, 3 to 6         ${pct(bandWins((r) => [size(r), size(r)]))}`);
-console.log(`  6 against 6               ${pct(bandWins(() => [6, 6]))}`);
-console.log(`  3 against 3               ${pct(bandWins(() => [3, 3]))}`);
-console.log(`  3 against 6               ${pct(bandWins(() => [3, 6]))}`);
+const SIZES = [3, 4, 5, 6];
+const { band } = NUMBERS.match;
+console.log(
+  `every size against every size in one band (${band} of strength wide), ${BAND_RUNS} each, the first's share:`,
+);
+console.log(`  (a match meets its own size: the floor and the cap of a size fall inside bands)`);
+for (const n of [1, 3, 5, 7]) {
+  const cells = SIZES.flatMap((a, i) =>
+    SIZES.slice(i).flatMap((b) => {
+      const won = bandWins(a, b, n);
+      return won === null ? [] : [`${a}v${b} ${pct(won)}`];
+    }),
+  );
+  console.log(`  band ${n} (${n * band}-${(n + 1) * band - 1}) `.padEnd(22) + cells.join("  "));
+}
 
-const stood = (party: readonly Fighter[]): Stood[] =>
-  party.map((f) => ({ species: f.species.id, form: f.species.name, level: f.level, moonlit: false }));
 const matchMs: number[] = [];
 for (let run = -5; run < RUNS; run++) {
   const hollow = six(run).map((f, i) => ({

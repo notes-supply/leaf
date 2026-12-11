@@ -87,11 +87,14 @@ jar comes back. Notes (`Note`) tell the page what a command did.
 
 A match is the party against another player's party as they last kept it (`src/match.ts`). The other player need
 not be there and nothing of theirs changes: Leaf's raid seam does it (`Done.keep`, `Game.meets`, `Ctx.met`). Once a
-party has 3 critters, any command that leaves it changed or grown keeps it, under `band:<n>` (its strength, the sum
-of its levels, over `NUMBERS.match.band`) and under `of:<player>`; what is kept is each critter's species, form,
-level and colouring, never a nickname, and the owner's rating. `match` meets a party of its own band, never the
-player it met last; `spar {with}` meets the named player's (a player id), in any band. An older band keeps the party
-as it last stood there, which is still a party of that band.
+party has 3 critters, any command that leaves it changed or grown keeps it, under `band:<size>:<n>` and under
+`of:<player>`; what is kept is each critter's species, form, level and colouring, never a nickname, and the owner's
+rating. A critter's strength is 10 at level 1 and grows as its fight scale to the power 1.1 (52 at level 40); a
+party's is the sum, and its band that over 30. `match` meets a party of its own size in its own band, never the
+player it met last; `spar {with}` meets the named player's (a player id), in any band. Parties of 3 to 6 of one
+strength win about half against each other (`tools/cost.ts`), but a size's floor and cap fall inside bands, where a
+party at one end of its range would meet others spread across the band: so sizes meet their own. An older band keeps
+the party as it last stood there, which is still a party of that band and size.
 
 The fight is `resolveFight`: both sides at might 100, each carrying its strength past its stars (`versus`). A match
 moves an Elo rating (start 1000, k 32, 400 points a tenfold edge), which is the game's standing and its board, and

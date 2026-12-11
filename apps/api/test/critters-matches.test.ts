@@ -90,7 +90,7 @@ describe("matches through Leaf's play service", () => {
     const kept = await leaf.query(
       (sql) => sql<{ readonly slot: string }>`SELECT slot FROM play_kept WHERE game = 'critters' ORDER BY slot`,
     );
-    expect(kept.map((row) => row.slot)).toEqual([`band:${Math.floor(36 / 30)}`, `of:${bob}`]);
+    expect(kept.map((row) => row.slot)).toEqual(["band:3:2", `of:${bob}`]);
     const bobs = await stored(bob);
 
     const theirs = [{ species: "tump" }, { species: "smudge" }, { species: "hush" }];

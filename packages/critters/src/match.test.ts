@@ -62,7 +62,7 @@ describe("keeping a party for others to meet", () => {
     ];
     const data = { party, rating: NUMBERS.match.rating.start };
     expect(three.keep).toEqual([
-      { slot: `band:${Math.floor((3 * level) / NUMBERS.match.band)}`, data },
+      { slot: "band:3:1", data },
       { slot: "of:mossback", data },
     ]);
     expect(JSON.stringify(three.keep)).not.toContain("Sprout");
@@ -79,9 +79,11 @@ describe("keeping a party for others to meet", () => {
     expect(readKept(home.keep?.[0]?.data)?.party.every((c) => c.level >= 5)).toBe(true);
   });
 
-  test("a match is met in the party's own band and never with whom it met last; a spar with the player it names", () => {
+  test("a match is met in the party's own size and band, never with whom it met last; a spar with the player it names", () => {
     const mine = trio(20);
-    expect(GAME.meets(mine, MATCH)).toEqual({ slot: `band:${Math.floor(60 / NUMBERS.match.band)}`, avoid: [] });
+    expect(GAME.meets(mine, MATCH)).toEqual({ slot: "band:3:3", avoid: [] });
+    const four = did(withCritter(mine, 4), { do: "party", ns: [1, 2, 3, 4] }).state;
+    expect(GAME.meets(four, MATCH)?.slot).toMatch(/^band:4:/);
     expect(GAME.meets(mine, { do: "spar", with: ROWAN.toUpperCase().replaceAll("-", "") })).toEqual({
       slot: `of:${ROWAN}`,
       avoid: [],

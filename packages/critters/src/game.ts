@@ -81,7 +81,7 @@ export type Command =
   | { readonly do: "name"; readonly n: number; readonly name: string }
   | { readonly do: "free"; readonly n: number }
   | { readonly do: "buy"; readonly item: ForSale; readonly count: number }
-  /** A rated match: the party against one kept by another player of its band, whom Leaf picks. */
+  /** A rated match: the party against one of its own size kept by another player of its band, whom Leaf picks. */
   | { readonly do: "match" }
   /** A friendly match against the party a named player (by their player id) last kept, in any band: no rating, no xp. */
   | { readonly do: "spar"; readonly with: string };
@@ -203,8 +203,14 @@ export interface BattlesView {
   readonly won: number;
   readonly lost: number;
   readonly drawn: number;
-  /** The band the party fights in (its strength, the sum of its levels, from `from` to `to`), or null under 3 critters. */
-  readonly band: { readonly n: number; readonly strength: number; readonly from: number; readonly to: number } | null;
+  /** The band the party fights in (its strength from `from` to `to`, against parties of `size`), or null under 3 critters. */
+  readonly band: {
+    readonly n: number;
+    readonly size: number;
+    readonly strength: number;
+    readonly from: number;
+    readonly to: number;
+  } | null;
   /** Rated matches left today that pay xp, of the most a day. */
   readonly paid: { readonly left: number; readonly most: number };
   /** The latest matches and spars, newest last, each with what a page needs to replay it (`setupOf`). */
@@ -476,13 +482,12 @@ export function critters(species: readonly Species[]): Critters {
     return { state: { ...s, hollow, battles }, notes: [{ t: "matched", match }] };
   }
 
-  /** Where a match or a spar meets a kept party: the party's band, never whom it met last; or the named player's own. */
+  /** Where a match or a spar meets a kept party: its own size in its band, never whom it met last; or the named player's. */
   function meets(s: State, c: Command): Meeting | null {
     if (c.do !== "match" && c.do !== "spar") return null;
     const party = standingOf(kit, s);
     if (party === null || isOut(s)) return null;
-    if (c.do === "match")
-      return { slot: bandSlot(bandOf(party)), avoid: s.battles.last === null ? [] : [s.battles.last] };
+    if (c.do === "match") return { slot: bandSlot(party), avoid: s.battles.last === null ? [] : [s.battles.last] };
     const named = parsePlayerId(c.with);
     return named === undefined ? null : { slot: ownSlot(named), avoid: [] };
   }
@@ -493,7 +498,7 @@ export function critters(species: readonly Species[]): Critters {
     const was = done.state.battles.kept;
     if (party === null || (was !== null && JSON.stringify(was) === JSON.stringify(party))) return done;
     const keep: Kept[] = [
-      { slot: bandSlot(bandOf(party.party)), data: party },
+      { slot: bandSlot(party.party), data: party },
       { slot: ownSlot(player), data: party },
     ];
     return { ...done, state: { ...done.state, battles: { ...done.state.battles, kept: party } }, keep };
@@ -550,7 +555,7 @@ export function critters(species: readonly Species[]): Critters {
       band:
         party === null || n === null
           ? null
-          : { n, strength: strengthOf(party), from: n * band, to: (n + 1) * band - 1 },
+          : { n, size: party.length, strength: strengthOf(party), from: n * band, to: (n + 1) * band - 1 },
       paid: { left: Math.max(0, most - (b.day === dayOf(now) ? b.paid : 0)), most },
       matches: b.matches,
     };
