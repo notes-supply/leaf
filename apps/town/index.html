@@ -472,76 +472,131 @@
       body.decorating #dock {
         display: none;
       }
-      /* Chat: one line to type in over the dock, or over a phone's keyboard (--kb, what it covers); the room's lines above. */
+      /* Keep the middle of town in view. As the keyboard rises, the history gives way first. */
       #chat {
+        --floor: max(calc(var(--dock) + var(--u) * 4), calc(var(--kb, 0px) + var(--u) * 2));
         position: fixed;
-        /* Over the new-player guide, which sits in the same place: a line being typed comes first. */
         z-index: 11;
-        left: 50%;
-        translate: -50% 0;
-        bottom: max(calc(var(--dock) + var(--u) * 4), calc(var(--kb, 0px) + var(--u) * 2));
-        width: min(calc(var(--u) * 180), calc(100vw - var(--edge) * 2));
+        left: var(--edge);
+        bottom: var(--floor);
+        width: min(calc(var(--u) * 288), calc(100vw - var(--edge) * 2));
+        max-height: calc(100dvh - var(--floor) - var(--top));
         display: flex;
         flex-direction: column;
         gap: calc(var(--u) * 2);
+        font: var(--f-ui);
+        text-shadow: var(--u) var(--u) var(--k-ink);
+      }
+      /* Both would show through the chat history. They return when the player closes chat. */
+      body:has(> #chat:not([hidden])) :is(#guide, #feed) {
+        display: none;
       }
       #chat .chat-line {
         display: flex;
+        flex: none;
         align-items: center;
-        gap: calc(var(--u) * 2);
-        padding: var(--u);
+        gap: calc(var(--u) * 3);
+        padding: var(--u) var(--u) calc(var(--u) * 3) calc(var(--u) * 5);
+        background: var(--k-ink);
       }
-      #chat .chat-line .k-field {
+      #chat .chat-line::before {
+        content: ">";
+        align-self: flex-start;
+        margin-top: calc(var(--u) * 4);
+        color: var(--k-gold);
+      }
+      #chat .k-field {
         flex: 1;
         min-width: 0;
+        field-sizing: content;
+        max-height: 3lh;
+        margin: calc(var(--u) * 4) 0;
+        padding: 0;
+        border: 0;
+        font: inherit;
+        caret-color: var(--k-gold-lt);
+      }
+      #chat .k-field:focus-visible {
+        box-shadow: none;
+        outline: none;
+      }
+      #chat .chat-line:has(.k-field:focus) {
+        box-shadow: inset 0 calc(-1 * var(--u)) var(--k-gold);
       }
       #chat .count {
-        font: var(--f-small);
-        color: var(--k-faint);
+        color: var(--k-dim);
       }
       #chat .count.over {
         color: var(--k-coral);
       }
-      #chat .note {
-        align-self: center;
-        padding: var(--u) calc(var(--u) * 4);
-      }
-      #chat .chat-log {
-        padding: calc(var(--u) * 2);
+      #chat .chat-note {
+        background: var(--k-deep);
+        color: var(--k-gold-lt);
+        padding: calc(var(--u) * 3) calc(var(--u) * 5);
       }
       #chat .log {
-        max-height: min(calc(var(--u) * 110), 34dvh);
-        display: flex;
-        flex-direction: column;
-        gap: var(--u);
-        font: var(--f-read);
-        overflow-y: auto;
+        --report: calc(var(--t-s) * 4.6);
+        max-height: min(calc(var(--u) * 132), 34dvh);
+        overscroll-behavior: contain;
+        padding: calc(var(--u) * 3);
+        background: color-mix(in srgb, var(--k-deep) 85%, transparent);
       }
       #chat .line {
         all: unset;
-        display: block;
-        padding: 0 var(--u);
+        box-sizing: border-box;
+        display: flex;
+        gap: calc(var(--u) * 4);
+        width: 100%;
+        padding: calc(var(--u) * 2);
         overflow-wrap: anywhere;
+        text-wrap: pretty;
         user-select: text;
         -webkit-user-select: text;
       }
+      #chat .line canvas {
+        margin-top: calc(var(--u) * 2);
+        box-shadow: var(--u) var(--u) var(--k-ink);
+      }
+      /* Leave the flag its own space so selecting a message never changes its wrapping. */
       #chat button.line {
+        width: calc(100% - var(--report));
         cursor: pointer;
       }
+      #chat button:focus-visible {
+        outline: var(--u) solid var(--k-cream);
+        outline-offset: calc(-1 * var(--u));
+        box-shadow: none;
+      }
       #chat button.line:hover,
-      #chat .picked button.line {
+      #chat .picked {
         background: var(--k-mid);
       }
       #chat .line b {
-        color: var(--k-gold);
+        color: var(--k-gold-lt);
+      }
+      #chat .line .mine {
+        color: var(--k-leaf);
+      }
+      #chat .pending {
+        opacity: 0.65;
       }
       #chat .picked {
         display: flex;
-        align-items: center;
-        gap: calc(var(--u) * 2);
       }
-      #chat .picked .line {
-        flex: 1;
+      #chat .report {
+        display: grid;
+        place-items: center;
+        width: var(--report);
+        padding: 0;
+        border: 0;
+        background: none;
+        font: var(--f-small);
+        color: var(--k-dim);
+      }
+      #chat button.report:hover,
+      #chat .report.asking {
+        background: var(--k-edge);
+        color: var(--k-gold-lt);
       }
       /* A letter out of the mailbox. */
       .note {

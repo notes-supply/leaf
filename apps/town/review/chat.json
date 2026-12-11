@@ -9,10 +9,7 @@
   ["wait", 4000],
   ["click", "#arrival .k-btn"],
   ["wait", 1500],
-  [
-    "eval",
-    "new Promise((done) => { const t0 = Date.now(); const look = () => { const b = document.querySelector('[data-guide=\\'later\\']'); if (b) { b.click(); done('later'); } else if (Date.now() - t0 > 6000) done('no guide'); else setTimeout(look, 100); }; look(); })"
-  ],
+  ["eval", "(window.town.skip(5), document.querySelector('#guide').clientHeight)"],
   ["wait", 300],
   ["size", 1280, 760],
   ["wait", 800],
@@ -21,11 +18,20 @@
     "(() => { const t = window.town.players().find((p) => p.name === 'Thistledown'); if (t) window.town.tp(t.x + 20, t.y + 6); window.town.skip(0.5); return JSON.stringify(t ?? null); })()"
   ],
   ["wait", 600],
-  ["click", "#talk"],
-  ["wait", 400],
+  ["key", "t"],
+  ["eval", "(() => { if (document.querySelector('#guide').clientHeight) throw Error('guide overlaps chat'); })()"],
   [
     "eval",
-    "(() => { const f = document.querySelector('#chat input'); f.value = \"hello! first time in town\"; f.dispatchEvent(new Event('input')); return 'typed'; })()"
+    "(() => { const f = document.querySelector('#chat .k-field'); if (!f || f !== document.activeElement || f.value || !document.querySelector('#chat .log')?.clientHeight) throw Error('T should open the log and focus a clean field'); return getComputedStyle(f).font; })()"
+  ],
+  ["key", "t"],
+  [
+    "eval",
+    "(() => { if (document.querySelector('#chat .k-field').value !== 't') throw Error('T should type normally in the field'); return getComputedStyle(document.querySelector('#chat .line')).font; })()"
+  ],
+  [
+    "eval",
+    "(() => { const f = document.querySelector('#chat .k-field'); f.value = \"hello! first time in town\"; f.dispatchEvent(new Event('input')); return 'typed'; })()"
   ],
   ["shot", "d1-log-and-line-open"],
   ["key", "Enter"],
@@ -35,7 +41,7 @@
   ["shot", "d3-two-talking"],
   [
     "eval",
-    "(() => { const f = document.querySelector('#chat input'); f.value = \"you are so unkind\"; f.dispatchEvent(new Event('input')); return 'typed'; })()"
+    "(() => { const f = document.querySelector('#chat .k-field'); f.value = \"you are so unkind\"; f.dispatchEvent(new Event('input')); return 'typed'; })()"
   ],
   ["key", "Enter"],
   ["wait", 700],
@@ -43,14 +49,19 @@
   ["eval", "JSON.stringify([...document.querySelectorAll('#chat .log > *')].map((r) => r.textContent))"],
   ["click", "#chat .log button.line"],
   ["wait", 300],
+  ["shot", "d5-report-flag"],
   ["click", "#chat .report"],
   ["wait", 300],
-  ["shot", "d5-report-asks"],
-  ["click", "#chat .report"],
+  ["click", "#chat .report.asking"],
   ["wait", 700],
+  ["eval", "document.querySelector('#chat span.report').textContent"],
   ["shot", "d6-reported"],
   ["key", "Escape"],
   ["wait", 300],
+  [
+    "eval",
+    "(() => { const g = document.querySelector('#guide'); if (!g.hidden && !g.clientHeight) throw Error('guide still hidden'); return g.clientHeight; })()"
+  ],
   ["key", "Enter"],
   ["wait", 300],
   ["shot", "d7-enter-opens-the-line"],
@@ -67,17 +78,17 @@
   ["wait", 400],
   [
     "eval",
-    "(() => { const f = document.querySelector('#chat input'); f.value = \"is the fire always this warm?\"; f.dispatchEvent(new Event('input')); return 'typed'; })()"
+    "(() => { const f = document.querySelector('#chat .k-field'); f.value = \"is the fire always this warm?\"; f.dispatchEvent(new Event('input')); return 'typed'; })()"
   ],
   ["shot", "p1-log-and-line-open"],
-  ["key", "Enter"],
+  ["click", "#chat .send"],
   ["wait", 120],
   ["shot", "p2-own-line-sent"],
   ["wait", 2200],
   ["shot", "p3-two-talking"],
   [
     "eval",
-    "(() => { const f = document.querySelector('#chat input'); f.value = \"that was unkind of you\"; f.dispatchEvent(new Event('input')); return 'typed'; })()"
+    "(() => { const f = document.querySelector('#chat .k-field'); f.value = \"that was unkind of you\"; f.dispatchEvent(new Event('input')); return 'typed'; })()"
   ],
   ["key", "Enter"],
   ["wait", 700],
@@ -85,12 +96,23 @@
   ["eval", "JSON.stringify([...document.querySelectorAll('#chat .log > *')].map((r) => r.textContent))"],
   ["click", "#chat .log > button.line:last-child"],
   ["wait", 300],
+  ["shot", "p5-report-flag"],
   ["click", "#chat .report"],
   ["wait", 300],
-  ["shot", "p5-report-asks"],
-  ["click", "#chat .report"],
+  ["click", "#chat .report.asking"],
   ["wait", 700],
+  ["eval", "document.querySelector('#chat span.report').textContent"],
   ["shot", "p6-reported"],
   ["key", "Escape"],
-  ["wait", 300]
+  ["wait", 300],
+  ["key", "t"],
+  ["key", "a"],
+  ["tap", 100, 320],
+  ["eval", "(() => { if (!document.querySelector('#chat').hidden) throw Error('tap away should close chat'); })()"],
+  ["key", "t"],
+  [
+    "eval",
+    "(() => { const f = document.querySelector('#chat .k-field'); if (f.value !== 'a') throw Error('lost draft'); f.value = 'hello '.repeat(33) + 'hi'; f.dispatchEvent(new Event('input')); return document.querySelector('#chat .count').textContent; })()"
+  ],
+  ["shot", "p7-full-line"]
 ]
