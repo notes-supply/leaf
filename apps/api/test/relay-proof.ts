@@ -15,7 +15,7 @@ import { staged, STAGES } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { type Home, houseFor, relaid, worldGround } from "../src/world/land.ts";
-import { relayOf, spread } from "./relay-check.ts";
+import { type Relay, relayOf, spread, WATER_DEEP, WATER_SIDE } from "./relay-check.ts";
 
 const at = process.argv.indexOf("--sites");
 const most = at >= 0 ? Number(process.argv[at + 1]) : 4;
@@ -71,6 +71,8 @@ function yards(): [string, F.Yard][] {
 
 let bad = 0;
 const boxes: string[] = [];
+/** Each yard laid, as the check measured it. */
+const shapes: Relay[] = [];
 const tally = { laid: 0, whole: 0, output: 0, goalHarder: 0, dearer: 0, lessRoom: 0 };
 const explained: string[] = [];
 const returned: number[] = [];
@@ -120,6 +122,7 @@ for (const [stage, y] of yards()) {
       cheapUp.push(r.cheapest[1] < 0 ? Infinity : r.cheapest[1] - r.cheapest[0]);
     }
     if (r.room[1] < r.room[0]) tally.lessRoom++;
+    shapes.push(r);
     console.log(JSON.stringify({ stage, site, ...r }));
   }
 }
@@ -133,6 +136,16 @@ console.log(`output after ten minutes otherwise: ${tally.output}`);
 console.log(`goal in hand harder: ${tally.goalHarder}, by Coins ${spread(goalUp)}`);
 console.log(`cheapest land next dearer: ${tally.dearer}, by Coins ${spread(cheapUp)}`);
 console.log(`less free owned land next to what it built: ${tally.lessRoom}`);
+// Each yard's carried water and owned land, in the order laid (12-11, the lead): its longest straight side and run two deep.
+console.log(
+  `carried water, longest straight side / run two deep, each yard: ${shapes.map((r) => `${r.water.side}/${r.water.deep}`).join(" ")}`,
+);
+console.log(
+  `carried water most: straight side ${Math.max(0, ...shapes.map((r) => r.water.side))} (fails over ${WATER_SIDE}), run two deep ${Math.max(0, ...shapes.map((r) => r.water.deep))} (fails over ${WATER_DEEP})`,
+);
+console.log(
+  `owned land's longest straight side, before and after, each yard: ${shapes.map((r) => `${r.outline[0]}>${r.outline[1]}`).join(" ")}`,
+);
 for (const l of explained) console.log(l);
 console.log(JSON.stringify({ bad }));
 process.exit(bad > 0 ? 1 : 0);

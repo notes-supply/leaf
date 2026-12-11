@@ -1,10 +1,7 @@
 /**
- * The stamp's stream carried on. On the guild land the stream runs off
- * the map's edge; on a site, where it leaves the stamp onto the site's own ground it runs on, as wide
- * as it was (two tiles), wandering a tile aside now and then, with a ford every `FORD_EVERY` tiles,
- * and ends in a pool `RUN` tiles or so out: sooner where the outline's edge or the stamp comes within
- * `MARGIN` tiles. So it rises and ends inside the site instead of stopping at the stamp's edge, and
- * the natural plots by it have a bank for waterwheels. What it lays is the stream for every rule.
+ * A new yard's stream (`streamThrough`): two tiles wide, wandering a tile aside now and then, with a ford every
+ * `FORD_EVERY` tiles, ending in a pool where the outline's edge or a plot comes within `MARGIN` tiles; and pools beside
+ * it for banks (`poolsFor`). A re-laid yard's water is laid as pools (`pools.ts`), never as a stream.
  */
 import { hash } from "@sequoia-leaf/core/plane.ts";
 import { NONE } from "@sequoia-leaf/factory";
@@ -13,8 +10,6 @@ import type { SiteGround } from "./ground.ts";
 import { besideOf } from "./grow.ts";
 import type { Laying } from "./room.ts";
 
-/** The fewest tiles the stream runs on, and how many more it may. */
-const RUN = [10, 16] as const;
 /** Tiles kept between the stream and the outline's edge or another plot of the stamp. */
 const MARGIN = 3;
 /** Tiles between fords. */
@@ -36,37 +31,6 @@ interface Mouth {
   readonly y: number;
   readonly way: number;
   readonly wide: number;
-}
-
-/** The places the stamp's stream leaves it: a tile of stream at the stamp's edge whose tile behind is stream too and whose tile ahead is no plot's. */
-function mouthsOf(on: Laying, h: number): Mouth[] {
-  const mouths: Mouth[] = [];
-  const w = on.w;
-  const stream = (x: number, y: number): boolean =>
-    x >= 0 && y >= 0 && x < w && y < h && on.water[y * w + x] === 1 && on.plot[y * w + x] !== NONE;
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++)
-      WAYS.forEach(([dx, dy], way) => {
-        const [ax, ay] = [x + dx, y + dy];
-        if (!stream(x, y) || !stream(x - dx, y - dy) || ax < 0 || ay < 0 || ax >= w || ay >= h) return;
-        if (on.plot[ay * w + ax] !== NONE) return;
-        // The first tile of its width: the one with no such tile before it across the way it runs.
-        const [bx, by] = [x - Math.abs(dy), y - Math.abs(dx)];
-        if (stream(bx, by) && on.plot[(by + dy) * w + bx + dx] === NONE) return;
-        let wide = 1;
-        while (wide < 2 && stream(x + Math.abs(dy) * wide, y + Math.abs(dx) * wide)) wide++;
-        mouths.push({ x: ax, y: ay, way, wide });
-      });
-  return mouths;
-}
-
-/** Carries the stamp's stream on from each place it leaves the stamp, into the land's arrays. */
-export function streamOn(on: Laying, g: SiteGround, salt: number): void {
-  const may = mayOf(on, g);
-  for (const [k, mouth] of mouthsOf(on, g.h).entries()) {
-    const run = RUN[0] + Math.floor(hash(k, mouth.x * 4096 + mouth.y, salt) * RUN[1]);
-    runOn(on, g, mouth, { k, run, may }, salt);
-  }
 }
 
 /** The fewest tiles a new yard's stream runs each way from where it is laid, and how many more it may. */

@@ -18,7 +18,7 @@ import * as F from "@sequoia-leaf/factory";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { type Home, houseFor, landsOf, preWorld, relaid, worldGround } from "../src/world/land.ts";
-import { relayOf, spread } from "./relay-check.ts";
+import { type Relay, relayOf, spread, WATER_DEEP, WATER_SIDE } from "./relay-check.ts";
 
 const path = process.argv[2];
 // `--explain`: each yard that fails a line, what failed, in counts and kinds only.
@@ -50,6 +50,8 @@ const bodies = (text: string): Map<string, string> =>
   );
 
 const refused = new Map<string, number>();
+/** Each yard laid, as the check measured it. */
+const shapes: Relay[] = [];
 const tally = { yards: rows.length, old: 0, unreadable: 0, laid: 0, offWorld: 0, housed: 0 };
 const gate = { lost: 0 };
 const lostBy = new Map<string, number>();
@@ -136,6 +138,7 @@ for (const { player, state } of rows) {
     cheapUp.push(r.cheapest[1] < 0 ? Infinity : r.cheapest[1] - r.cheapest[0]);
   }
   if (r.room[1] < r.room[0]) seen.lessRoom++;
+  shapes.push(r);
 }
 const seconds = (performance.now() - began) / 1000;
 const area = (s: string): number => s.split("x").reduce((a, n) => a * Number(n), 1);
@@ -163,6 +166,16 @@ console.log(`output after ten minutes otherwise: ${layout.output} yards (machine
 console.log(`goal in hand harder: ${seen.goalHarder} yards, by Coins ${spread(goalUp)}`);
 console.log(`cheapest land next dearer: ${seen.dearer} yards, by Coins ${spread(cheapUp)} (must be 0)`);
 console.log(`less free owned land next to what it built: ${seen.lessRoom} yards (must be 0)`);
+// Each yard's carried water and owned land, in the order laid (12-11, the lead): its longest straight side and run two deep.
+console.log(
+  `carried water, longest straight side / run two deep, each yard: ${shapes.map((r) => `${r.water.side}/${r.water.deep}`).join(" ")}`,
+);
+console.log(
+  `carried water most: straight side ${Math.max(0, ...shapes.map((r) => r.water.side))} (fails over ${WATER_SIDE}), run two deep ${Math.max(0, ...shapes.map((r) => r.water.deep))} (fails over ${WATER_DEEP})`,
+);
+console.log(
+  `owned land's longest straight side, before and after, each yard: ${shapes.map((r) => `${r.outline[0]}>${r.outline[1]}`).join(" ")}`,
+);
 console.log(`owned tiles, after less before: ${spread(ownedChange)}`);
 console.log(`boxes needed (w x h), smallest first: ${boxes.toSorted((a, b) => area(a) - area(b)).join(", ")}`);
 console.log(

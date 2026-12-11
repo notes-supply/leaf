@@ -41,6 +41,8 @@ export interface Built {
    * yard, a redwood it felled), `MARGIN` round them, and the land it owned within `ROOM` of them.
    */
   readonly kept: Uint8Array;
+  /** 1 on each tile something stands on, or will by its plan of the whole yard: water there or beside it is drawn from. */
+  readonly stand: Uint8Array;
   /** 1 on each tile of a redwood it felled. */
   readonly felled: Uint8Array;
   /** The ground there, tile by tile, as the land has it. */
@@ -94,6 +96,7 @@ export function builtOf(y: Yard): Built {
   }
   for (const b of y.blueprints)
     if (b?.whole === true && b.site === undefined) for (const p of piecesOf(b.pieces)) mark(p.x, p.y);
+  const stand = on.slice();
   land.trees.forEach((tiles, t) => {
     if (y.felled[t] === 1) for (const i of tiles) on[i] = 1;
   });
@@ -142,6 +145,7 @@ export function builtOf(y: Yard): Built {
     origin: land.origin,
     depot: land.depot,
     kept,
+    stand,
     felled,
     deposit: land.deposit,
     water: land.water,
