@@ -1,0 +1,20 @@
+{
+  "id": "trading-open",
+  "at": "2026-12-11T09:50Z",
+  "title": "trading is open",
+  "lines": [
+    "you can trade critters now. open the Trades tab in Critters, or use /trade and /trades on Discord.",
+    "the Terms and Privacy pages changed to cover it. they're at the bottom of Settings."
+  ],
+  "more": [
+    {
+      "head": "the rules",
+      "points": [
+        "critters you caught, glass and amber jars, sap and honey can be traded. Leaf, Coins and figures can't.",
+        "10 trades a day, 6 things a side, and an offer waits 48 hours.",
+        "a trade is final once the other player accepts. trader's remorse is not a bug.",
+        "trading for money or anything outside Leaf isn't allowed."
+      ]
+    }
+  ]
+}
