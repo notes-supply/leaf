@@ -12,7 +12,7 @@ import {
 } from "effect/http-api";
 
 import type { Asker } from "../backend/requests.ts";
-import { OfferBody, OfferShown, TradeShown, TradesShown } from "../trade/wire.ts";
+import { OfferBody, OfferShown, TradeableShown, TradeShown, TradesShown } from "../trade/wire.ts";
 import type { DiscordId } from "../wire.ts";
 import {
   BadOrigin,
@@ -558,6 +558,11 @@ const OfferParams = { offer: Schema.String };
 export class GameTradesApi extends HttpApiGroup.make("gameTrades")
   .add(
     HttpApiEndpoint.get("trades", "/trades", { success: TradesShown }),
+    HttpApiEndpoint.get("tradeable", "/trades/with/:player", {
+      params: { player: Schema.String },
+      success: TradeableShown,
+      error: [Missing, TradeRefused, StateUnreadable],
+    }),
     HttpApiEndpoint.post("offer", "/trades", {
       payload: OfferBody,
       success: OfferShown,

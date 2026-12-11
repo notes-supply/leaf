@@ -10,7 +10,7 @@ import { type Identity, identityOf, type Thing, type TRADED_ITEMS } from "@sequo
 import { Option, Schema } from "effect";
 
 import { TRADE_DEFAULT, type TradeData } from "../src/trade/data.ts";
-import { OfferShown, TradeShown, TradesShown } from "../src/trade/wire.ts";
+import { OfferShown, TradeableShown, TradeShown, TradesShown } from "../src/trade/wire.ts";
 import { DAY, fakeBackend, HOUR, MINUTE, sessionOf, testLeaf } from "./support.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
@@ -123,6 +123,8 @@ const offerTo = (
 const readOffer = Schema.decodeUnknownSync(OfferShown);
 const readTrade = Schema.decodeUnknownSync(TradeShown);
 const readTrades = Schema.decodeUnknownSync(TradesShown);
+const readTradeable = Schema.decodeUnknownSync(TradeableShown);
+const tradeableOf = (who: Who, player: string) => call(who, "GET", `/v1/game/trades/with/${player}`);
 
 async function made(who: Who, to: Who, gives: readonly Thing[], takes: readonly Thing[]) {
   const response = await offerTo(who, to, gives, takes);
@@ -458,6 +460,77 @@ describe("an offer", () => {
       { code: "ended", message: "That offer was withdrawn." },
     ]);
     expect((await mine("bob")).ended.map((o) => o.status)).toEqual(["withdrawn", "declined"]);
+  });
+});
+
+describe("what another player could trade", () => {
+  it("is each critter in their hollow, never with its nickname, and each item they hold, as an offer names them", async () => {
+    await tune();
+    await seed(alice, [critter(alice, 1)]);
+    const bramble = critter(bob, 4, "puff", { name: "Bramble", moonlit: true, xp: 900 });
+    await seed(bob, [critter(bob, 1, "digger"), bramble], { amber: 2, sap: 0, honey: 5 });
+    const response = await tradeableOf("alice", bob);
+    const body: unknown = await response.json();
+    expect([response.status, JSON.stringify(body).includes("Bramble")]).toEqual([200, false]);
+    const caught = (n: number) => ({ by: bob, n });
+    expect(readTradeable(body)).toEqual({
+      player: { id: bob, name: expect.any(String) },
+      things: [
+        {
+          kind: "critter",
+          n: 1,
+          critter: { species: "digger", form: "digger", level: levelOf(100), moonlit: false, caught: caught(1) },
+        },
+        {
+          kind: "critter",
+          n: 4,
+          critter: { species: "puff", form: "puff", level: levelOf(900), moonlit: true, caught: caught(4) },
+        },
+        { kind: "item", item: "amber", count: 2 },
+        { kind: "item", item: "honey", count: 5 },
+      ],
+      walking: [],
+    });
+    // What it lists is what an offer to them may take.
+    await made("alice", "bob", [], [one(4), some("honey", 5)]);
+  });
+
+  it("lists a critter out on a walk, named in walking, which an offer cannot take until it is home", async () => {
+    await tune();
+    await seed(alice, [critter(alice, 1)]);
+    await seed(bob, [critter(bob, 1), critter(bob, 2)]);
+    expect((await play("bob", { do: "walk", place: "guild-lanes", minutes: 60, sap: 0 })).status).toBe(200);
+    const listed = readTradeable(await (await tradeableOf("alice", bob)).json());
+    expect([listed.things.map((t) => (t.kind === "critter" ? t.n : t.item)), listed.walking]).toEqual([
+      [1, 2, "sap", "honey"],
+      [1],
+    ]);
+    expect(await answered(offerTo("alice", "bob", [], [one(1)]))).toMatchObject([
+      409,
+      { code: "walking", by: "taker" },
+    ]);
+  });
+
+  it("is refused while trading is shut, for oneself, for one who never started, and for nobody Leaf knows", async () => {
+    await seed(alice, [critter(alice, 1)]);
+    await seed(bob, [critter(bob, 1)]);
+    expect(await answered(tradeableOf("alice", bob))).toEqual([
+      409,
+      { code: "closed", message: "Trading is not open yet." },
+    ]);
+    await tune();
+    expect((await call("erin", "GET", "/v1/game/play/critters")).status).toBe(200);
+    expect(await answered(tradeableOf("alice", alice))).toEqual([
+      409,
+      { code: "self", message: "You cannot trade with yourself." },
+    ]);
+    expect(await answered(tradeableOf("alice", erin))).toEqual([
+      409,
+      { code: "not_started", message: "They have not picked their first critter.", by: "taker" },
+    ]);
+    const nobody = [404, { code: "no_such_player", message: "Leaf does not know that player" }];
+    expect(await answered(tradeableOf("alice", "10000000-0000-0000-0000-0000000000ff"))).toEqual(nobody);
+    expect(await answered(tradeableOf("alice", "not-a-player"))).toEqual(nobody);
   });
 });
 

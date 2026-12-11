@@ -56,7 +56,8 @@ export interface Traded {
 }
 
 const no = (refused: TradeWhy, by: Party): TradeRefusal => ({ refused, by });
-const isOut = (s: State): boolean => s.walk !== null && s.walk.home === null;
+/** The critters out on a walk now: the party's, while the walk is out. None of them can be given. */
+export const walking = (s: State): readonly number[] => (s.walk !== null && s.walk.home === null ? s.party : []);
 const withSpecies = (list: readonly SpeciesId[], arrived: readonly Critter[]): readonly SpeciesId[] => {
   const out = [...list];
   for (const c of arrived) if (!out.includes(c.species)) out.push(c.species);
@@ -96,7 +97,7 @@ function sideOf(s: State, things: readonly Thing[]): Side | TradeWhy {
     }
     const c = s.hollow.find((x) => x.n === t.n);
     if (c === undefined) return "no_such_critter";
-    if (isOut(s) && s.party.includes(t.n)) return "walking";
+    if (walking(s).includes(t.n)) return "walking";
     critters.push(c);
   }
   return TRADED_ITEMS.some((item) => s.bag[item] < items[item]) ? "not_enough" : { critters, items };
