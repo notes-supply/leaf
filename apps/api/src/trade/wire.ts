@@ -110,6 +110,17 @@ export const TradeShown = Schema.Struct({
   moved: Schema.Array(MovedShown),
 });
 
+/**
+ * What another player could trade now, for building an offer to them (`GET /v1/game/trades/with/{player}`): each
+ * critter in their hollow and each item they hold one or more of, as an offer names them, and the numbers of those
+ * critters out on a walk now. A critter on a walk is listed, but an offer naming it is refused `walking` until it is home.
+ */
+export const TradeableShown = Schema.Struct({
+  player: Who,
+  things: Schema.Array(ThingShown),
+  walking: Schema.Array(Schema.Int),
+});
+
 export const TradesShown = Schema.Struct({
   open: Schema.Boolean,
   limits: Schema.Struct({ waiting: Schema.Int, things: Schema.Int, daily: Schema.Int, hours: Schema.Int }),

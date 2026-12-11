@@ -142,6 +142,8 @@ README of its own.
   `open` in the `trade` data, which also holds `waiting`, `things` and `daily`. Anyone who has started
   Critters trades, guests as members.
   `GET /v1/game/trades` lists the caller's offers waiting each way, those ended lately and their trades;
+  `GET /v1/game/trades/with/{player}` what another player could trade now (each critter, those on a walk
+  named in `walking`, and each item they hold), read and never written;
   `POST /v1/game/trades` (`{ "id", "with", "gives", "takes" }`, `id` the maker's own, so a retry names the
   same offer) makes one; `POST /v1/game/trades/{offer}/accept|decline|withdraw` ends it. An accept
   retried is answered with the trade it made. Every trade is kept for good in `trades` and

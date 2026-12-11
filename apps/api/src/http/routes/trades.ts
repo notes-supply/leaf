@@ -16,6 +16,9 @@ export const GameTradesHandlers = HttpApiBuilder.group(LeafApi, "gameTrades", (h
     const trades = yield* trading;
     return handlers
       .handle("trades", () => Effect.flatMap(CurrentIdentity, (identity) => trades.mine(identity.playerId)))
+      .handle("tradeable", ({ params }) =>
+        Effect.flatMap(CurrentIdentity, (identity) => trades.tradeable(identity.playerId, params.player)),
+      )
       .handle("offer", ({ payload }) =>
         Effect.flatMap(CurrentIdentity, (identity) => trades.make(playingOf(identity), payload)),
       )

@@ -122,6 +122,7 @@ describe("HTTP", () => {
       "/v1/game/talk/reports",
       "/v1/game/tally/{board}/{period}",
       "/v1/game/trades",
+      "/v1/game/trades/with/{player}",
       "/v1/game/trades/{offer}/accept",
       "/v1/game/trades/{offer}/decline",
       "/v1/game/trades/{offer}/withdraw",

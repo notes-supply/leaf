@@ -17,12 +17,15 @@ import {
   type Thing,
   TRADE_REFUSALS,
   traded,
+  TRADED_ITEMS,
   type TradeWhy,
+  walking,
 } from "@sequoia-leaf/critters/trade.ts";
 import { Clock, Effect, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
 import { Invalid, Missing, StateUnreadable, TradeRefused } from "../api/errors.ts";
+import { knownAmong } from "../game/known.ts";
 import { PlayerNames } from "../game/names.ts";
 import { ctxOf, NOTHING_GIVEN, PLAYED_CRITTERS } from "../play/games.ts";
 import { Play, type Playing } from "../play/service.ts";
@@ -36,6 +39,7 @@ import {
   type OfferShown,
   Party as PartyWire,
   ThingShown,
+  type TradeableShown,
   type TradeShown,
   type TradesShown,
 } from "./wire.ts";
@@ -96,6 +100,7 @@ function refused(you: Party, no: Refusal, t: TradeData): TradeRefused {
 }
 
 const unreadable = new StateUnreadable({ code: "state_unreadable", message: "A player's critters do not read" });
+const noSuchPlayer = new Missing({ code: "no_such_player", message: "Leaf does not know that player" });
 const isWhy = (code: string): code is TradeWhy => Object.hasOwn(TRADE_REFUSALS, code);
 const partyOf = (side: "a" | "b"): Party => (side === "a" ? "maker" : "taker");
 const iso = (at: number) => new Date(at).toISOString();
@@ -151,20 +156,40 @@ const offerOf = (row: OfferRow): Offer => ({ gives: thingsOf(row.gives), takes: 
 const statusAt = (row: OfferRow, at: number): { readonly status: Status; readonly endedAt: number | null } =>
   row.status === "waiting" && row.until <= at ? { status: "expired", endedAt: row.until } : row;
 
-/** A player's critters as stored, run on to `now`: or why not, none stored or none that read. */
-const heldOf = (store: PlayStore["Service"], player: PlayerId, now: number) =>
+type Hollow = ReturnType<typeof CRITTERS.view>["hollow"];
+type Shown = typeof ThingShown.Type;
+
+/**
+ * A player's critters as stored, run on to `now` in memory and never written: the state, each critter as their own view
+ * shows it, their bag, and the critters out on a walk; or why not, none stored or none that read. The one reading of what
+ * a player could trade: the offer check, `GET /v1/game/trades/with/{player}` and Discord's trade cards all read it.
+ */
+export const tradeableOf = (store: PlayStore["Service"], player: PlayerId, now: number) =>
   Effect.map(store.read(player, "critters"), (found) => {
     if (Option.isNone(found)) return "missing" as const;
     const decoded = CRITTERS.decode(found.value.state);
     if (decoded === null) return "unreadable" as const;
     const ctx = ctxOf({ playerId: player, guest: found.value.guest }, now, 0, 0, NOTHING_GIVEN);
     const state: State = CRITTERS.advance(decoded, ctx);
-    return { state, hollow: CRITTERS.view(state, ctx).hollow };
+    return { state, hollow: CRITTERS.view(state, ctx).hollow, bag: state.bag, walking: walking(state) };
   });
 
-/** What a side of an offer shows: each critter as its holder's view shows it now, never with its nickname. */
-function shownOf(hollow: ReturnType<typeof CRITTERS.view>["hollow"], things: readonly Thing[]) {
-  const shown: (typeof ThingShown.Type)[] = [];
+/** A critter as an offer shows it: as its holder's view shows it now, never with its nickname. */
+const critterShown = (n: number, c: Hollow[number]): Shown => ({
+  kind: "critter",
+  n,
+  critter: {
+    species: c.species,
+    form: c.form,
+    level: c.level,
+    moonlit: c.moonlit,
+    caught: { by: c.met.by, n: c.met.n },
+  },
+});
+
+/** What a side of an offer shows, each critter as its holder's view shows it now; null if one is not in the hollow. */
+function shownOf(hollow: Hollow, things: readonly Thing[]): Shown[] | null {
+  const shown: Shown[] = [];
   for (const t of things) {
     if (t.kind === "item") {
       shown.push(t);
@@ -172,12 +197,7 @@ function shownOf(hollow: ReturnType<typeof CRITTERS.view>["hollow"], things: rea
     }
     const c = hollow.find((one) => one.n === t.n);
     if (c === undefined) return null;
-    const caught = { by: c.met.by, n: c.met.n };
-    shown.push({
-      kind: "critter",
-      n: t.n,
-      critter: { species: c.species, form: c.form, level: c.level, moonlit: c.moonlit, caught },
-    });
+    shown.push(critterShown(t.n, c));
   }
   return shown;
 }
@@ -417,7 +437,7 @@ export const trading = Effect.gen(function* () {
       if (fault !== null) return yield* no({ code: "held", why: fault, by: "maker" });
       const held = (player: PlayerId, by: Party) =>
         Effect.gen(function* () {
-          const side = yield* heldOf(store, player, at);
+          const side = yield* tradeableOf(store, player, at);
           if (side === "missing") return yield* no({ code: "held", why: "not_started", by });
           if (side === "unreadable") return yield* unreadable;
           return side;
@@ -528,7 +548,37 @@ export const trading = Effect.gen(function* () {
       );
     });
 
+  /**
+   * What another player could trade now, for an offer to them: every critter in their hollow (those on a walk too, named
+   * in `walking`) and each item they hold one or more of. Read only: their state is run on to now in memory, not written.
+   */
+  const tradeable = (asker: PlayerId, text: string) =>
+    Effect.gen(function* () {
+      const t = tuning.trade();
+      const no = (refusal: Refusal) => Effect.fail(refused("maker", refusal, t));
+      if (!t.open) return yield* no({ code: "closed" });
+      const player = parsePlayerId(text);
+      if (player === undefined) return yield* noSuchPlayer;
+      if (player === asker) return yield* no({ code: "self" });
+      const at = yield* Clock.currentTimeMillis;
+      const side = yield* tradeableOf(store, player, at);
+      if (side === "unreadable") return yield* unreadable;
+      if (side === "missing" && !(yield* knownAmong(sql, [player], at)).has(player)) return yield* noSuchPlayer;
+      if (side === "missing" || side.hollow.length === 0)
+        return yield* no({ code: "held", why: "not_started", by: "taker" });
+      const items = TRADED_ITEMS.flatMap((item): Shown[] =>
+        side.bag[item] > 0 ? [{ kind: "item", item, count: side.bag[item] }] : [],
+      );
+      const who = yield* named([player]);
+      return {
+        player: who(player),
+        things: [...side.hollow.map((c) => critterShown(c.n, c)), ...items],
+        walking: side.walking,
+      } satisfies typeof TradeableShown.Type;
+    });
+
   return {
+    tradeable,
     mine,
     make,
     accept,

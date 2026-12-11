@@ -10,15 +10,14 @@
  * in a channel only when one of its two players presses Show.
  */
 import { type PlayerId } from "@sequoia-leaf/core";
-import { CRITTERS } from "@sequoia-leaf/critters";
 import { type Thing, TRADED_ITEMS, type TradedItem } from "@sequoia-leaf/critters/trade.ts";
 import { TRADE_REFUSALS } from "@sequoia-leaf/critters/words.ts";
 import { Clock, Context, Effect, Layer, Option, Schema } from "effect";
 
-import { ctxOf, GAMES, NOTHING_GIVEN } from "../play/games.ts";
+import { GAMES } from "../play/games.ts";
 import { Play, type Playing } from "../play/service.ts";
 import { PlayStore } from "../play/store.ts";
-import { trading } from "../trade/trades.ts";
+import { tradeableOf, trading } from "../trade/trades.ts";
 import { Tuning } from "../tuning/tuning.ts";
 import { DiscordId } from "../wire.ts";
 import { type Asked, discordOf, nameOf, pace, readAsked, userOf, withFile } from "./answering.ts";
@@ -147,23 +146,19 @@ export class DiscordTrades extends Context.Service<
             bag: view.bag,
           } satisfies Holding;
         });
-      /** Another player's holdings as their state stands now, read as the trade server reads them; never a nickname. */
+      /** Another player's holdings as their state stands now, read as the trade server reads them (`tradeableOf`); never a nickname. */
       const theirs = (player: PlayerId) =>
-        Effect.flatMap(store.read(player, "critters"), (found) =>
-          Effect.flatMap(Clock.currentTimeMillis, (now) => {
-            const decoded = Option.isSome(found) ? CRITTERS.decode(found.value.state) : null;
-            if (Option.isNone(found) || decoded === null) return Effect.succeed(null);
-            const ctx = ctxOf({ playerId: player, guest: found.value.guest }, now, 0, 0, NOTHING_GIVEN);
-            const view = CRITTERS.view(CRITTERS.advance(decoded, ctx), ctx);
-            if (view.starters.length > 0) return Effect.succeed(null);
-            const hollow = view.hollow.map((c) => ({
+        Effect.flatMap(Clock.currentTimeMillis, (now) =>
+          Effect.map(tradeableOf(store, player, now), (side) => {
+            if (side === "missing" || side === "unreadable" || side.hollow.length === 0) return null;
+            const hollow = side.hollow.map((c) => ({
               n: c.n,
               species: c.species,
               form: c.form,
               level: c.level,
               moonlit: c.moonlit,
             }));
-            return Effect.succeed({ hollow, bag: view.bag } satisfies Holding);
+            return { hollow, bag: side.bag } satisfies Holding;
           }),
         );
       const builder = (d: Draft, playing: Playing, head: string | null = null) =>
