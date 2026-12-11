@@ -77,7 +77,7 @@ export function showSheet(s: Sprites, bodies: readonly Body[], folk: readonly Sp
             ...s.rocks,
             ...s.ferns,
             s.signpost,
-            ...PLACES.map((pl) => icon(pl.id)),
+            ...PLACES.flatMap(({ id }) => (id === "hollow" ? [] : [icon(id)])),
             s.shortLog,
             ...s.pieces,
             ...bodies.flatMap((b) => b.frames.flat()),

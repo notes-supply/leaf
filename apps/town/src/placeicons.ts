@@ -1,9 +1,10 @@
 import { INK } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, outlined } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
-import type { PlaceId } from "@sequoia-leaf/town/map/rows.ts";
 
-const ICON_ROWS: Readonly<Record<PlaceId, readonly string[]>> = {
+import type { CardPlace } from "./game.ts";
+
+const ICON_ROWS: Readonly<Record<CardPlace, readonly string[]>> = {
   treasury: [
     ".....yy.....",
     ".y...yy...y.",
@@ -146,9 +147,9 @@ const ICON_ROWS: Readonly<Record<PlaceId, readonly string[]>> = {
   ],
 };
 
-const icons = new Map<PlaceId, HTMLCanvasElement>();
+const icons = new Map<CardPlace, HTMLCanvasElement>();
 
-export function placeIcon(name: PlaceId, pal: Readonly<Record<string, string>>): HTMLCanvasElement {
+export function placeIcon(name: CardPlace, pal: Readonly<Record<string, string>>): HTMLCanvasElement {
   let c = icons.get(name);
   if (!c) {
     c = outlined(bitmap(ICON_ROWS[name], pal), INK);

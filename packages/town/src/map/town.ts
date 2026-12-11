@@ -11,6 +11,7 @@
 import { EAST } from "./areas/east.ts";
 import { GARDEN } from "./areas/garden.ts";
 import { GLADE } from "./areas/glade.ts";
+import { HOLLOW } from "./areas/hollow.ts";
 import { NORTH } from "./areas/north.ts";
 import { SQUARE } from "./areas/square.ts";
 import { WEST } from "./areas/west.ts";
@@ -30,17 +31,19 @@ export const TOWN_MAP: TownMap = {
       { id: "ferns-south", x: 0, y: 464, w: 512, h: 16 },
     ],
     // South of the square and the pond the woods close in. The way down from the fire runs on through
-    // them, between the lantern post and the Tally, and opens into the Grove's glade.
+    // them, between the lantern post and the Tally, and opens into the Grove's glade; east of where it
+    // comes out, through a gap in the trees, is the Hollow's nook.
     woods: {
       top: 342,
       open: [
         [252, 318, 250, 388, 22],
         [150, 424, 250, 424, 44],
+        [306, 420, 424, 420, 28],
       ],
     },
   },
 
-  areas: [NORTH, SQUARE, WEST, EAST, GARDEN, GLADE],
+  areas: [NORTH, SQUARE, WEST, EAST, GARDEN, GLADE, HOLLOW],
 
   // At the Works, along its front and by the crate pile, side on, each with room for a crate on the
   // side they face, and none on the bench, in the doorway or where the town's own stand at the door;

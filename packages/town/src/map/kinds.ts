@@ -146,6 +146,21 @@ export const KINDS = {
     ],
     shadow: { x: 0, y: 1, rx: 20, ry: 5 },
   },
+  /**
+   * The Hollow: the great fallen log critters are kept in, by the foot of its door, lying away to the east. Its
+   * ground is the log's own and all that is behind it, so nobody stands hidden by it. Two lights: the lantern hung
+   * by the door, which lights the door too, and one for its two windows, between them.
+   */
+  hollow: {
+    blocks: [{ x: -12, y: -28, w: 100, h: 28 }],
+    lights: [
+      { x: -14, y: -33, r: 36, power: 0.9, name: "lantern" },
+      { x: 47, y: -16, r: 24, power: 0.7 },
+    ],
+    shadow: { x: 44, y: 1, rx: 49, ry: 4 },
+  },
+  /** A critter idling by the Hollow, on the square it stands on. */
+  critter: { blocks: [{ x: -4, y: -5, w: 8, h: 6 }], shadow: { x: 0, y: 0, rx: 6, ry: 2 } },
   /** A young tree of the woods: small, middling or tall. */
   fir: {
     looks: [

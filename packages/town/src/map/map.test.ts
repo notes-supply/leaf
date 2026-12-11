@@ -113,28 +113,44 @@ describe("the town's map", () => {
     expect(short).toEqual([]);
   });
 
-  test("the woods south of the square stop a walker, but for the way down from the fire and the glade it opens into", () => {
-    const grove = PLACES.find((p) => p.id === "grove");
-    if (!grove) throw new Error("no Grove");
-    expect(woodsD(grove.stand.x, grove.stand.y)).toBeLessThan(-8);
-    // Down the way from the square to the stone, never a blocked step, and every step clear of the trees.
-    const way = [TRAIL.in, ...TOWN.findPath(TRAIL.in, grove.stand, false)];
-    expect(way.at(-1)).toEqual(grove.stand);
-    expect(way.filter((p) => woodsD(p.x, p.y) > -2)).toEqual([]);
-    // Either side of the way and round the glade the woods are closed, to the town's edges.
+  test("the woods south of the square stop a walker, but for the way down from the fire, the glade it opens into and the Hollow's nook beside it", () => {
+    // Down the way from the square to the Grove's stone and to the Hollow's door, never a blocked step,
+    // and every step clear of the trees.
+    for (const id of ["grove", "hollow"] as const) {
+      const at = PLACES.find((p) => p.id === id)?.stand;
+      if (!at) throw new Error(`no ${id}`);
+      expect(woodsD(at.x, at.y)).toBeLessThan(-8);
+      const way = [TRAIL.in, ...TOWN.findPath(TRAIL.in, at, false)];
+      expect(way.at(-1)).toEqual(at);
+      expect(way.filter((p) => woodsD(p.x, p.y) > -2)).toEqual([]);
+    }
+    // Either side of the way and round the glade and the nook the woods are closed, to the town's edges.
     for (const [x, y] of [
       [120, 360],
       [400, 360],
       [60, 430],
-      [330, 430],
-      [440, 450],
+      [330, 372],
+      [372, 466],
+      [466, 420],
     ] as const) {
       expect([x, y, woodsD(x, y) > 0, TOWN.footBlocked(x, y)]).toEqual([x, y, true, true]);
     }
     // Nothing of the square, the garden or the pond is taken by them: the last row walked before is walked still.
-    const taken = PLACES.filter((p) => p.id !== "grove").filter((p) => woodsD(p.stand.x, p.stand.y) > -8);
+    const taken = PLACES.filter((p) => p.id !== "grove" && p.id !== "hollow").filter(
+      (p) => woodsD(p.stand.x, p.stand.y) > -8,
+    );
     expect(taken.map((p) => p.id)).toEqual([]);
     for (let x = 40; x < 470; x += 8) expect([x, woodsD(x, 332) > -2]).toEqual([x, false]);
+  });
+
+  test("nobody can stand behind the Hollow's log: from its door to its far end, the ground behind its foot is the log's or the woods'", () => {
+    const log = PIECES.find((p) => p.id === "hollow");
+    if (!log) throw new Error("no Hollow");
+    const hidden: string[] = [];
+    // The log stands 46 pixels over its foot with what grows on it, and is 100 long from the lantern to its far end.
+    for (let y = log.y - 46; y < log.y; y += 4)
+      for (let x = log.x - 12; x < log.x + 88; x += 4) if (!TOWN.footBlocked(x, y)) hidden.push(`${x},${y}`);
+    expect(hidden).toEqual([]);
   });
 
   test("a quarter of the glint box at least is water 5 pixels in from its edge, where the page draws glints", () => {

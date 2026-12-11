@@ -1,4 +1,6 @@
 import { DAILY_CHEST, type Thing } from "@sequoia-leaf/core";
+import { critterFrames, drawCritter } from "@sequoia-leaf/figures/critterpics.ts";
+import { beatAt, hoverOf } from "@sequoia-leaf/figures/sprites.ts";
 import { BARK, CREAM, GOLD, GREEN, INK, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
@@ -22,11 +24,14 @@ import {
 } from "@sequoia-leaf/town/map/map.ts";
 import type { PlaceId } from "@sequoia-leaf/town/map/rows.ts";
 
+import { crittersKept } from "./critters/play.ts";
+import { formNo } from "./critters/told.ts";
 import { appendLanternLights, bakeStringsCanvas, drawStringBulbs, initCrabsAndGlints } from "./draw-helpers.ts";
 import { bit, flutter } from "./fx.ts";
 import { G, SEED, today } from "./game.ts";
 import { gpuCanvas } from "./gpu.ts";
 import { GROUND, trunkPicture } from "./ground.ts";
+import { townLogMarks, townLogSprite } from "./hollowlog.ts";
 import { mine } from "./leaf.ts";
 import { unreadNow } from "./players.ts";
 import { flame, type Light, type Prop, type Standing } from "./props.ts";
@@ -93,6 +98,64 @@ interface Part {
 }
 
 const PETALS = [SKY[4], CREAM, GOLD[1]] as const;
+/** The Hollow's lantern, lit up a moment when the log is knocked on. */
+const hollow: { lamp: Light | null } = { lamp: null };
+const LOG = townLogMarks();
+
+/** A critter as the town shows one: which species, and which of its forms. */
+interface Idler {
+  readonly species: string;
+  readonly form: number;
+  readonly moonlit: boolean;
+}
+/** Who idles at the Hollow for somebody the town knows no critters of: two of the three anybody may start with. */
+const WILD: readonly [Idler, Idler] = [
+  { species: "tump", form: 1, moonlit: false },
+  { species: "smudge", form: 1, moonlit: false },
+];
+const told: { of: unknown; ground: Idler; back: Idler } = { of: null, ground: WILD[0], back: WILD[1] };
+
+/**
+ * Who idles at the Hollow: before the log, the first of the member's own party once this page has opened Critters
+ * (it asks Leaf nothing more for it), and one of the wild two until then; on its back, a wild one of another species.
+ */
+function idlers(): { readonly ground: Idler; readonly back: Idler } {
+  const state = crittersKept()?.state ?? null;
+  if (state === told.of) return told;
+  told.of = state;
+  const first = state?.hollow.find((c) => c.n === state.party[0]);
+  told.ground = first
+    ? { species: first.species, form: formNo(first.species, first.level), moonlit: first.moonlit }
+    : WILD[0];
+  told.back = WILD.find((w) => w.species !== told.ground.species) ?? WILD[1];
+  return told;
+}
+
+/** A critter standing where it is, breathing by the town's clock; one that flies hovers over the spot. */
+function idle(g: Ctx, who: Idler, x: number, y: number, left: boolean, phase: number): void {
+  const up = hoverOf(critterFrames(who.species, who.form, who.moonlit, left), G.t, phase);
+  drawCritter(g, who.species, who.form, x, y - up, { beat: beatAt(G.t, phase), left, moonlit: who.moonlit });
+}
+
+/** What is on the log that moves: a critter on its back, and the smoke of its pipe, by the clock alone as on the Critters screen. */
+function drawOnLog(g: Ctx, sx: number, sy: number): void {
+  idle(g, idlers().back, sx + LOG.perch.x, sy + LOG.perch.y, false, 0.7);
+  for (let i = 0; i < 3; i++) {
+    const k = (G.t * 0.22 + i / 3) % 1;
+    const puff = 2 + Math.round(k * 2);
+    g.globalAlpha = 0.5 * (1 - k);
+    R(
+      g,
+      Math.round(sx + LOG.chimney.x - 1 + Math.sin(k * 5 + i) * 2),
+      Math.round(sy + LOG.chimney.y - 4 - k * 18),
+      puff,
+      puff,
+      CREAM,
+    );
+  }
+  g.globalAlpha = 1;
+}
+
 /** When the Grove's tree next lets a mote of light go, by the game's clock. */
 const mote = { at: 0 };
 const SHADE = "rgba(20,10,28,0.3)";
@@ -233,6 +296,33 @@ const PARTS: Readonly<Record<StandingKind, Part>> = {
     },
   },
   fir: { thing: "bush", sprite: (s, p) => s.firs[p.look] ?? null, tap: tapLeafy },
+  hollow: {
+    thing: "trunk",
+    sprite: townLogSprite,
+    place: "hollow",
+    tip: tipOf("hollow"),
+    tap: (q) => {
+      nudge(q);
+      sfx.knock();
+      if (hollow.lamp) hollow.lamp.boost = 1;
+    },
+    extra: drawOnLog,
+  },
+  critter: {
+    thing: "mushroom",
+    sprite: () => null,
+    hit: { x: -9, y: -15, w: 18, h: 16 },
+    hops: true,
+    place: "hollow",
+    tip: tipOf("hollow"),
+    tap: (q) => {
+      nudge(q);
+      sfx.boing();
+    },
+    extra: (g, sx, sy) => {
+      idle(g, idlers().ground, sx, sy, true, 0.3);
+    },
+  },
   "quest-board": {
     thing: "board",
     sprite: (s) => s.board,
@@ -423,6 +513,9 @@ function addPiece(s: Sprites, p: Piece, named: Map<string, Light>, warm = false)
 }
 
 function finishTown(s: Sprites, ground: Ctx, named: Map<string, Light>): void {
+  hollow.lamp = named.get("hollow:lantern") ?? null;
+  // The wild two are made ready as the town is built, so the first sight of the Hollow bakes nothing.
+  for (const w of WILD) critterFrames(w.species, w.form);
   doorLights.door = named.get("works:door") ?? null;
   doorLights.table = named.get("post-stump:lamp") ?? null;
   for (const sh of SHADOWS) ell(ground, sh.x - GROUND.x, sh.y - GROUND.y, sh.rx, sh.ry, SHADE);

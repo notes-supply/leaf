@@ -12,7 +12,9 @@ import type { GameId, Toward } from "./games.ts";
 import type { Deeds, Moment, Tone } from "./guild.ts";
 import type { Place } from "./screen.ts";
 
-export type PanelId = PlaceId | "profile";
+/** A place whose card opens in the town's panel: every place but the Hollow, which opens Critters over the town. */
+export type CardPlace = Exclude<PlaceId, "hollow">;
+export type PanelId = CardPlace | "profile";
 
 export interface Seat {
   x: number;

@@ -34,3 +34,6 @@ export function crittersPlay(watched: () => boolean): Promise<CrittersPlay | { t
   page.opening ??= open().finally(() => (page.opening = null));
   return page.opening;
 }
+
+/** The page's play of Critters if it has opened one: what the town shows of it asks Leaf nothing. */
+export const crittersKept = (): CrittersPlay | null => page.play;

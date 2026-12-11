@@ -102,8 +102,8 @@ Tally counts the last two.
 
 The Guild Town is one table, `TOWN_MAP` in `map/town.ts`, put together from its areas, a file each
 in `map/areas/`: the north road (the Treasury, the gate, the Works), the square round the fire, the
-west (the market), the east (the stump, the lantern tree, the pond), the garden, and the Grove's
-glade in the woods to the south. The
+west (the market), the east (the stump, the lantern tree, the pond), the garden, and in the woods
+to the south the Grove's glade and, through a gap east of it, the Hollow's nook. The
 town grows by whole areas: a new area is a new file and its name in `areas`.
 
 An area holds its pieces, its places, the trodden earth round its pieces (`clearings`) and its paths,

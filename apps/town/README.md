@@ -30,7 +30,8 @@ restart `bun run dev` after editing one.
 - `collection.ts`, `collect.ts`, `collectart.ts`, `collectcard.ts`, `collectshare.ts`, `collection.css` the collection:
   the view, what the shelf shows, a card's pictures, a card opened, the picture shared · `pullsplay.ts` the page's one play of the pulls
 - `cardfeel.ts` how a card answers a hand, for any shelf of cards (the collection's, the hollow's)
-- `critters/` Critters, a view over the town as the collection is, at `?critters` and in the dock:
+- `critters/` Critters, a view over the town as the collection is, at `?critters`, in the dock and at the
+  Hollow's door in the woods (`hollowlog.ts` is the one log both the view's home and the town draw):
   `screen.ts` the view and what it sends Leaf · `stage.ts` the canvas, its scenes and actors · `throw.ts`, `moments.ts`
   what is played on it (a throw and its ends; being chosen, setting off, coming home, a change of form) ·
   `scenery.ts`, `hollowart.ts`, `things.ts` the habitats, the hollow, the jars · `panels.ts`, `catching.ts`,

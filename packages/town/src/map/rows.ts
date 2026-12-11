@@ -25,6 +25,7 @@ export const PLACE_IDS = [
   "fire",
   "pond",
   "camp",
+  "hollow",
 ] as const;
 export type PlaceId = (typeof PLACE_IDS)[number];
 
