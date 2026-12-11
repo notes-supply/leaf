@@ -26,8 +26,8 @@ function routed(): number {
   return at(y, dx + 4, dz);
 }
 
-const NOTHING_OPEN = { picked: -1, panel: null } as const;
-const ids = (open: { picked: number; panel: string | null }): string[] => asked(open).map((a) => a.id);
+const NOTHING_OPEN = { picked: -1, panel: null, lists: true } as const;
+const ids = (open: { picked: number; panel: string | null; lists: boolean }): string[] => asked(open).map((a) => a.id);
 
 describe("the questions", () => {
   test("are a player's, each finishing How do I ... with a question mark: 10 to 16, six shown at once", () => {
@@ -47,8 +47,8 @@ describe("the questions", () => {
 
   test("a dock's card open puts the cart questions on top; the power panel open, power's", () => {
     const dock = routed();
-    expect(ids({ picked: dock, panel: null })[0]).toBe("carts");
-    expect(ids({ picked: -1, panel: "power" })[0]).toBe("power");
+    expect(ids({ picked: dock, panel: null, lists: true })[0]).toBe("carts");
+    expect(ids({ picked: -1, panel: "power", lists: true })[0]).toBe("power");
     // Nothing open: what the yard got most recently first, the loading dock's tier before what a new yard has.
     expect(ids(NOTHING_OPEN).indexOf("carts")).toBeLessThan(ids(NOTHING_OPEN).indexOf("coins"));
   });
@@ -61,7 +61,7 @@ describe("the answers", () => {
     if (!r) throw new Error("no route");
     const price = nextCart(r);
     if (price === null) throw new Error("no next cart");
-    const said = ASKS.find((a) => a.id === "carts")?.answer({ picked: dock, panel: null });
+    const said = ASKS.find((a) => a.id === "carts")?.answer({ picked: dock, panel: null, lists: true });
     expect(said?.lines[0]).toBe("Open a dock's card on the route and press Buy a cart.");
     expect(said?.lines[1]).toContain(coinsText(price));
     expect(said?.lines[1]).toContain(`every ${timeText(cartEvery(r.length, r.carts + 1))}`);
@@ -71,7 +71,7 @@ describe("the answers", () => {
 
   test("each is two or three short sentences, the first what to do", () => {
     const dock = routed();
-    for (const open of [NOTHING_OPEN, { picked: dock, panel: null }])
+    for (const open of [NOTHING_OPEN, { picked: dock, panel: null, lists: true }])
       for (const a of asked(open)) {
         const said = a.answer(open);
         expect(said.lines.length).toBeGreaterThanOrEqual(2);
@@ -83,7 +83,7 @@ describe("the answers", () => {
 
   test("selling for full price names what the route's town is not asking for as selling for half", () => {
     const dock = routed();
-    const said = ASKS.find((a) => a.id === "full")?.answer({ picked: dock, panel: null });
+    const said = ASKS.find((a) => a.id === "full")?.answer({ picked: dock, panel: null, lists: true });
     expect(said?.lines[0]).toBe("Send a town only what its order wants: anything else sells for half.");
     // Saltby has no order: everything sells at full price.
     expect(said?.lines[1]).toBe("A town with no order buys everything at full price.");

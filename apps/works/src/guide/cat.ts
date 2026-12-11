@@ -33,7 +33,7 @@ import { openCard, tileRef } from "../ui/card.ts";
 import { coversMoved, shows } from "../ui/covers.ts";
 import { closePanel, openPanel } from "../ui/panels.ts";
 import { SMALL } from "../ui/screens.ts";
-import { showView, viewHooks } from "../ui/views.ts";
+import { hasViews, showView, viewHooks } from "../ui/views.ts";
 import { wander } from "../wander.ts";
 import { type Ask, asked, type Open, type Show, SHOWN } from "./asks.ts";
 
@@ -77,7 +77,7 @@ const cat: {
 const visible = (e: HTMLElement): boolean => shows(e, (x) => getComputedStyle(x).visibility);
 
 /** What is open now, for the order of the questions. */
-const openNow = (): Open => ({ picked: S.picked, panel: S.panel });
+const openNow = (): Open => ({ picked: S.picked, panel: S.panel, lists: hasViews() });
 
 // ---------- where it sits ----------
 
@@ -359,6 +359,8 @@ function showCard(i: number, button: string | null): void {
 /** "Show me": the thing on the page, its button lit for a moment. Nothing is spent, built or sent. */
 function showMe(s: Show): void {
   shut();
+  // The yard's panels and its sheet do not show on the map: back to the yard first, as for a card.
+  if (mapShown() && ("panel" in s || "view" in s)) countryHome();
   if ("card" in s) showCard(s.card, s.button);
   else if ("panel" in s) {
     if (S.panel !== s.panel) openPanel(s.panel);

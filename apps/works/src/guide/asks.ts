@@ -70,6 +70,8 @@ export interface Answer {
 export interface Open {
   readonly picked: number;
   readonly panel: string | null;
+  /** Whether the yard's sheet has its lists yet (Trouble, Land): a yard of one plot has none. */
+  readonly lists: boolean;
 }
 
 export interface Ask {
@@ -415,13 +417,18 @@ const stopped: Ask = {
   has: () => true,
   about: (o) => o.panel === "depot",
   opens: () => 0,
-  answer: () => {
-    const n = troubled(S.world).count;
+  answer: (o) => {
+    const found = troubled(S.world);
+    const n = found.count;
+    const now = n === 0 ? "Nothing is stopped now. I checked twice." : `${are(n, "piece", "pieces")} stopped now.`;
+    // A yard of one plot has no Trouble list yet: the stopped piece's own card says why.
+    if (!o.lists)
+      return {
+        lines: ["Click a piece that has stopped: its card says why.", now],
+        show: n === 0 ? null : { card: found.tiles[0] ?? -1, button: null },
+      };
     return {
-      lines: [
-        "Open the yard's sheet at Trouble: it lists each stopped piece and why.",
-        n === 0 ? "Nothing is stopped now. I checked twice." : `${are(n, "piece", "pieces")} stopped now.`,
-      ],
+      lines: ["Open the yard's sheet at Trouble: it lists each stopped piece and why.", now],
       show: { view: "trouble" },
     };
   },
