@@ -100,6 +100,10 @@ const isWhy = (code: string): code is TradeWhy => Object.hasOwn(TRADE_REFUSALS, 
 const partyOf = (side: "a" | "b"): Party => (side === "a" ? "maker" : "taker");
 const iso = (at: number) => new Date(at).toISOString();
 const dayOf = (at: number) => utcDay(at) * DAY_MS;
+/** How long an offer is kept once it ended without a trade, as the privacy policy says: it holds both sides' critters. */
+const ENDED_KEPT = 30 * DAY_MS;
+/** How often the ended offers past `ENDED_KEPT` are forgotten, at most, as talk forgets its lines. */
+const FORGET_EVERY = 60 * 60_000;
 
 const Things = Schema.fromJsonString(Schema.Array(ThingShown));
 const encodeThings = Schema.encodeSync(Things);
@@ -185,6 +189,21 @@ export const trading = Effect.gen(function* () {
   const store = yield* PlayStore;
   const tuning = yield* Tuning;
   const names = yield* PlayerNames;
+
+  // Offers ended without a trade (declined, withdrawn, void, or run out) go `ENDED_KEPT` after they ended, as offers are
+  // read and made, at most once in `FORGET_EVERY`. One still waiting is never forgotten; one traded stays with its trade.
+  const forgot = { at: Number.NEGATIVE_INFINITY };
+  const forget = (at: number) =>
+    Effect.suspend(() => {
+      if (at - forgot.at < FORGET_EVERY) return Effect.void;
+      forgot.at = at;
+      const before = at - ENDED_KEPT;
+      return Effect.orDie(sql`
+        DELETE FROM trade_offers
+        WHERE (status IN ('declined', 'withdrawn', 'void') AND ended_at < ${before})
+          OR (status = 'waiting' AND until < ${before})
+      `);
+    });
 
   const COLUMNS = sql`id, maker, taker, gives, takes, made_at AS madeAt, until, status, why, by, ended_at AS endedAt`;
   const offerById = SqlSchema.findOneOption({
@@ -357,6 +376,7 @@ export const trading = Effect.gen(function* () {
   const mine = (player: PlayerId) =>
     Effect.gen(function* () {
       const at = yield* Clock.currentTimeMillis;
+      yield* forget(at);
       const t = tuning.trade();
       const rows = yield* Effect.orDie(listed({ player, since: at - t.hours * 3_600_000 }));
       const offers = yield* offersShown(rows, at);
@@ -378,6 +398,7 @@ export const trading = Effect.gen(function* () {
   const make = (maker: Playing, body: typeof OfferBody.Type) =>
     Effect.gen(function* () {
       const at = yield* Clock.currentTimeMillis;
+      yield* forget(at);
       const known = yield* Effect.orDie(offerByKey({ maker: maker.playerId, key: body.id }));
       if (Option.isSome(known)) return yield* offerShown(known.value, at);
       const t = tuning.trade();

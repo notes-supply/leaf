@@ -11,7 +11,7 @@ import { Option, Schema } from "effect";
 
 import { TRADE_DEFAULT, type TradeData } from "../src/trade/data.ts";
 import { OfferShown, TradeShown, TradesShown } from "../src/trade/wire.ts";
-import { fakeBackend, HOUR, MINUTE, sessionOf, testLeaf } from "./support.ts";
+import { DAY, fakeBackend, HOUR, MINUTE, sessionOf, testLeaf } from "./support.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
 const bob = playerId("10000000-0000-0000-0000-000000000002");
@@ -503,6 +503,35 @@ describe("trading", () => {
       1,
       newState({ now: T0 }).bag.honey + 2,
     ]);
+  });
+
+  it("forgets an offer 30 days after it ended without a trade, and keeps a trade and its offer for good", async () => {
+    await tune({ waiting: 20 });
+    await seed(alice, [critter(alice, 1)], { honey: 9 });
+    await seed(bob, [critter(bob, 1)]);
+    const offers = async () => {
+      const rows = await leaf.query((sql) => sql<{ readonly id: number }>`SELECT id FROM trade_offers ORDER BY id`);
+      return rows.map((r) => r.id);
+    };
+    const declined = await made("alice", "bob", [some("honey", 1)], []);
+    expect(await answered(act("bob", declined.id, "decline"))).toMatchObject([200, { status: "declined" }]);
+    const traded = await made("alice", "bob", [some("honey", 1)], []);
+    const trade = await tradedBy("bob", traded.id);
+    const ranOut = await made("alice", "bob", [some("honey", 1)], []);
+    clock.now = T0 + 2 * DAY;
+    const withdrawn = await made("alice", "bob", [some("honey", 1)], []);
+    expect(await answered(act("alice", withdrawn.id, "withdraw"))).toMatchObject([200, { status: "withdrawn" }]);
+    const waiting = await made("alice", "bob", [some("honey", 1)], []);
+
+    clock.now = T0 + 31 * DAY;
+    await mine("alice");
+    // Declined 31 days ago: gone. Withdrawn 29 days ago, and run out 29 days ago (48 hours after it was made): kept.
+    expect(await offers()).toEqual([traded.id, ranOut.id, withdrawn.id, waiting.id]);
+
+    clock.now = T0 + 365 * DAY;
+    await mine("bob");
+    expect(await offers()).toEqual([traded.id]);
+    expect((await mine("bob")).trades).toEqual([trade]);
   });
 
   it("never names the ledger, Coins, the pulls or the town's items in its code", () => {
