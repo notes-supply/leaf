@@ -28,8 +28,8 @@
  * frame's interval), into `<side>/timing.json`; `--swiftshader` draws on the CPU, as a slow phone's card is timed.
  * `--thanks` stages eleven invented plaques on the board in Guild Town's hall through the tuning route (the play server
  * as staff, `--admin`), and looks at the hall close in on both sides; then, on the PR's side alone, the board opened by
- * a press on the hall (desktop and phone), scrolled to its last plaque (phone), and from the capital's card, a
- * plaque's See their yard pressed (desktop).
+ * a press on the hall and scrolled to its end (desktop and phone), and from the capital's card, a plaque's See their
+ * yard pressed (desktop).
  */
 /* oxlint-disable no-await-in-loop -- one ref after the other, and a server waited on until it answers */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -343,6 +343,10 @@ const up = (open: boolean, after: string) => [
   `(() => { if ((document.querySelector('.t-scrim') !== null) !== ${open}) throw new Error('the board is ${open ? "down" : "up"} after ${after}'); return '${open ? "up" : "down"} after ${after}'; })()`,
 ];
 
+/** The board's wall scrolled to its end: the last plaque and the room under it. */
+const WALL_END =
+  "(() => { const w = document.querySelector('.t-wall'); w.scrollTop = w.scrollHeight; return 'scrolled to ' + w.scrollTop; })()";
+
 /** `--thanks`: the capital's hall close in, both sides; the board in it, on the PR's side alone. */
 function thanksViews(world: WorldData, desk: { w: number; h: number; ratio: number }): View[] {
   const capital = world.towns.find((t) => t.kind === "capital");
@@ -381,6 +385,16 @@ function thanksViews(world: WorldData, desk: { w: number; h: number; ratio: numb
       mine: true,
       look: { ...above, scale: 16 },
       acts: [...pressHall, up(true, "a press on the hall")],
+    },
+    {
+      name: "desk-board-last",
+      what: "the board scrolled to its end",
+      ...desk,
+      mine: true,
+      acts: [
+        ["eval", WALL_END],
+        ["wait", 800],
+      ],
     },
     {
       name: "desk-hall-card",
@@ -442,11 +456,11 @@ function thanksViews(world: WorldData, desk: { w: number; h: number; ratio: numb
     },
     {
       name: "phone-board-last",
-      what: "the board scrolled to its last plaque",
+      what: "the board scrolled to its end",
       ...PHONE,
       mine: true,
       acts: [
-        ["eval", "(document.querySelector('.t-wall > :last-child')?.scrollIntoView({ block: 'end' }), 'scrolled')"],
+        ["eval", WALL_END],
         ["wait", 800],
       ],
     },
