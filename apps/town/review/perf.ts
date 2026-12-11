@@ -41,6 +41,8 @@ const TOWN_B = flag("--town-b", "");
 const ANGLE = flag("--angle", "gl");
 // Where the walk suite leaves its pictures.
 const PICTURES = flag("--pictures", "");
+// The size the critters suite opens at: width x height, and @dpr.
+const CRITTERS_SIZE = flag("--size", "1280x760@1").split(/[x@]/).map(Number);
 // How many times the `first` suite opens a fresh browser for each kind of first input.
 const REPEAT = Number(flag("--repeat", "1"));
 
@@ -1332,6 +1334,95 @@ async function runFirstSuite(browser: BrowserKind, site: string): Promise<void> 
   }
 }
 
+/** A player's critters for the critters suite: a party of four at home, a bag, and one sighting on the shore. */
+const CRITTERS_STAGE = [
+  { fresh: true },
+  {
+    hollow: [
+      { species: "tump", level: 14, party: true },
+      { species: "smudge", level: 12, party: true },
+      { species: "coo", level: 9, party: true },
+      { species: "bumble", level: 10, party: true },
+    ],
+    bag: { clay: 9, glass: 3, amber: 6, sap: 5, honey: 2 },
+    sightings: [{ species: "skitter", level: 16, place: "saltby-shore" }],
+  },
+];
+
+/**
+ * The Critters screen, each round in a fresh browser: opening it on the hollow, setting off on a walk (the lanes
+ * of Guild Town, a habitat not yet painted) and opening a catch on the shore (another): the longest task and the
+ * longest gap between frames each step holds.
+ */
+async function runCrittersSuite(browser: BrowserKind, site: string): Promise<void> {
+  const tag = `${browser}${ANGLE === "gl" || browser === "firefox" ? "" : `-${ANGLE}`}`;
+  const play = await startPlay(site, ["--crowd", "0"]);
+  try {
+    for (let i = 0; i < REPEAT; i++) {
+      const tab = await openBrowser(browser);
+      try {
+        await tab.size(CRITTERS_SIZE[0] ?? 1280, CRITTERS_SIZE[1] ?? 760, CRITTERS_SIZE[2] ?? 1);
+        await tab.go(signInUrl(play.origin, "/play/town/"), "Boolean(window.town)");
+        const staged = await tab.eval<string>(
+          `fetch('/test/play/critters', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: ${JSON.stringify(JSON.stringify({ stage: CRITTERS_STAGE }))} }).then((r) => r.status + ' ' + r.statusText)`,
+        );
+        if (!staged.startsWith("2")) throw new Error(`staging critters: ${staged}`);
+        await tab.go(signInUrl(play.origin, "/play/town/"), "Boolean(window.town)");
+        await dismissArrival(tab);
+        await waitForTownLive(tab);
+        await tab.eval(`document.querySelector('[data-guide="close"]')?.click()`);
+        await Bun.sleep(2000);
+        const byStep: Record<string, { taskMs: number; gapMs: number; tasks: number[] }> = {};
+        const measure = async (name: string, act: string, ms: number): Promise<void> => {
+          await tab.resetProbe();
+          const run = async (): Promise<void> => {
+            await tab.eval(act);
+            await Bun.sleep(ms);
+          };
+          if (PROFILE && tab.browser === "chromium") {
+            const { top } = await tab.cpuProfile(run);
+            console.log(`[${tag}] critters ${name} profile ${JSON.stringify(top.slice(0, 25))}`);
+          } else await run();
+          const probe = await tab.readProbe();
+          byStep[name] = {
+            taskMs: Math.max(0, ...probe.longTasks.map((t) => t.dur)),
+            gapMs: Math.round(probe.gap.worst),
+            tasks: probe.longTasks.map((t) => Math.round(t.dur)),
+          };
+          if (PICTURES) {
+            mkdirSync(PICTURES, { recursive: true });
+            writeFileSync(join(PICTURES, `critters-${tag}-${i}-${name}.png`), await tab.screenshot());
+          }
+        };
+        await measure("open", "(window.town.critters(), 'open')", 4000);
+        await measure(
+          "walk",
+          `(() => { document.querySelector('[data-tab=walk]')?.click(); setTimeout(() => document.querySelector('.cr-sheet .k-btn.wide')?.click(), 400); return 'walk'; })()`,
+          5000,
+        );
+        await measure("catch", `(document.querySelector('.cr-sights .cr-row')?.click(), 'catch')`, 4000);
+        const scene = await tab.eval<string>("document.querySelector('#critters')?.dataset.sheet ?? ''");
+        console.log(`[${tag}] critters ${JSON.stringify({ steps: byStep, scene, errors: tab.errors.slice(0, 3) })}`);
+        results.push({
+          scenario: "critters",
+          browser,
+          throttle: 1,
+          load: machineLoad(),
+          probe: await tab.readProbe(),
+          trace: null,
+          metrics: null,
+          profile: [],
+          notes: { steps: byStep, scene },
+        });
+      } finally {
+        await tab.close();
+      }
+    }
+  } finally {
+    await play.stop();
+  }
+}
+
 const differ = (a: readonly number[], b: readonly number[]): number => a.filter((h, i) => h !== b[i]).length;
 
 /**
@@ -1533,7 +1624,7 @@ try {
   mkdirSync(siteReview, { recursive: true });
 
   console.log(`Building pages into ${work} (machine load: ${machineLoad()})...`);
-  if (SUITE === "walk" || SUITE === "same" || SUITE === "first" || SUITE === "collection") {
+  if (SUITE === "walk" || SUITE === "same" || SUITE === "first" || SUITE === "collection" || SUITE === "critters") {
     if (TOWN_B) cpSync(resolve(TOWN_B), join(siteStandin, "town-b"), { recursive: true });
     if (TOWN_BUILT) cpSync(resolve(TOWN_BUILT), join(siteStandin, "town"), { recursive: true });
     else buildApp(join(ROOT, "apps/town"), "index.html", join(siteStandin, "town"));
@@ -1560,6 +1651,7 @@ try {
     if (SUITE === "walk") await runWalkSuite(browser, siteStandin);
     if (SUITE === "same") await runSameSuite(browser, siteStandin);
     if (SUITE === "first") await runFirstSuite(browser, siteStandin);
+    if (SUITE === "critters") await runCrittersSuite(browser, siteStandin);
     if (SUITE === "collection") await runCollectionSuite(browser, siteStandin);
     if (SUITE === "all" || SUITE === "town") await runTownSuite(browser, siteReal, siteStandin);
     if (SUITE === "all" || SUITE === "raid") await runRaidSuite(browser, siteReal, siteReview);

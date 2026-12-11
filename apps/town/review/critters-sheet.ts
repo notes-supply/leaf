@@ -33,7 +33,7 @@ async function habitatPicture(habitat: (typeof HABITATS)[number]): Promise<void>
   await Bun.write(join(out, `${habitat}-${w}x${h}.png`), pngTwice(c));
 }
 await Promise.all(HABITATS.map(habitatPicture));
-const hollow = paintHollow(sprites, w, h);
+const hollow = await paintHollow(sprites, w, h, { x: 0, y: 0, w, h }, () => Promise.resolve());
 const { c, g } = makeCanvas(w, h);
 g.drawImage(hollow.back, 0, 0);
 g.drawImage(hollow.front, 0, 0);

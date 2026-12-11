@@ -54,7 +54,8 @@ const endOf = (log: Log, y: number): number =>
   log.end - Math.round(hash(y >> 1, 4, 203) * 5 + Math.abs(y - log.cy) * 0.1);
 
 function bark(log: Log, x: number, y: number): string {
-  const [top, foot] = [topOf(log, x), footOf(log, x)];
+  const top = topOf(log, x);
+  const foot = footOf(log, x);
   const v = (y - top) / Math.max(1, foot - top);
   // Moss lies along the back and hangs over it in places.
   const moss = 3 + pnoise(x, 3, 6, 4096, 204) * 4 + (hash(x >> 1, 5, 205) > 0.74 ? 2 + hash(x >> 1, 6, 205) * 4 : 0);
@@ -74,7 +75,8 @@ function bark(log: Log, x: number, y: number): string {
 
 /** The door: the cut end seen at a slant, rings in the wood round a dark way in with a warm floor. */
 function door(log: Log, x: number, y: number): string | null {
-  const [dx, dy] = [(x + 0.5 - log.cx) / log.rx, (y + 0.5 - log.cy) / log.ry];
+  const dx = (x + 0.5 - log.cx) / log.rx;
+  const dy = (y + 0.5 - log.cy) / log.ry;
   const e = Math.hypot(dx, dy);
   if (e > 1) return null;
   const rim = 5.2 / log.rx;
@@ -92,7 +94,8 @@ function paintLog(log: Log): HTMLCanvasElement {
   const x0 = log.cx - log.rx;
   const y0 = log.base - log.tall - 12;
   return paint(log.end - x0 + 2, log.base - y0 + 2, (px, py) => {
-    const [x, y] = [px + x0, py + y0];
+    const x = px + x0;
+    const y = py + y0;
     const face = door(log, x, y);
     if (face !== null) return face;
     if (x < log.cx || x >= endOf(log, y) || y < topOf(log, x) || y > footOf(log, x)) return null;
@@ -124,7 +127,8 @@ function ground(w: number, h: number, horizon: number, log: Log, path: (x: numbe
     if (Math.min(x, w - x) < 10 + pnoise(x, y, 26, 4096, 8) * 30) idx -= 1;
     if (d < 6) idx -= 1;
     if (x > log.cx - log.rx && x < log.end + 6 && y > log.base - 2 && y < log.base + 4) idx -= 1.4;
-    const [gx, gy] = [Math.floor(x / 12), Math.floor(y / 5)];
+    const gx = Math.floor(x / 12);
+    const gy = Math.floor(y / 5);
     const dx = x - (gx * 12 + 1 + Math.floor(hash(gx, gy, 32) * 8));
     const dy = y - (gy * 5 + 1 + Math.floor(hash(gx, gy, 33) * 3));
     if (hash(gx, gy, 31) > 0.6 && dy === 0 && (dx === 0 || dx === 2)) idx -= 1;
@@ -133,8 +137,18 @@ function ground(w: number, h: number, horizon: number, log: Log, path: (x: numbe
   });
 }
 
-/** Paints the hollow for a view `w` by `h`, the log in the middle of `free`: the part of the view nothing lies over. */
-export function paintHollow(s: Sprites, w: number, h: number, free: Rect = { x: 0, y: 0, w, h }): Hollow {
+/**
+ * Paints the hollow for a view `w` by `h`, the log in the middle of `free`: the part of the view nothing lies over.
+ * `pause` lets a frame go by between its sky, its woods, its ground and the rest, which are each painted a pixel
+ * at a time: in one go they held the opening for 120 ms on a slow machine drawing without a graphics card.
+ */
+export async function paintHollow(
+  s: Sprites,
+  w: number,
+  h: number,
+  free: Rect,
+  pause: () => Promise<void>,
+): Promise<Hollow> {
   const floor = free.y + free.h;
   const horizon = Math.round(free.y + free.h * 0.58);
   const sunX = Math.round(free.x + free.w * 0.8);
@@ -148,7 +162,9 @@ export function paintHollow(s: Sprites, w: number, h: number, free: Rect = { x: 
 
   const back = makeCanvas(w, h);
   const g = back.g;
+  await pause();
   g.drawImage(paintSky(w, horizon, sunX), 0, 0);
+  await pause();
   // The woods behind, the trunks standing aside where the sun goes down.
   g.drawImage(
     paint(w, horizon, (x, y) =>
@@ -157,7 +173,9 @@ export function paintHollow(s: Sprites, w: number, h: number, free: Rect = { x: 
     0,
     0,
   );
+  await pause();
   g.drawImage(ground(w, h, horizon, log, path), 0, horizon);
+  await pause();
 
   const things: { c: HTMLCanvasElement; x: number; y: number }[] = [];
   const stand = (sp: Sprite | undefined, x: number, y: number): void => {
@@ -236,7 +254,8 @@ export function paintHollow(s: Sprites, w: number, h: number, free: Rect = { x: 
   // The near lip of the door, drawn again over whoever stands in it.
   front.g.drawImage(
     paint(rx * 2 + 2, tall + 2, (px, py) => {
-      const [x, y] = [px + cx - rx, py + base - tall];
+      const x = px + cx - rx;
+      const y = py + base - tall;
       const e = Math.hypot((x + 0.5 - cx) / rx, (y + 0.5 - log.cy) / log.ry);
       return e > 1 - 5.2 / rx && (x < cx - rx * 0.45 || y > log.cy + log.ry * 0.74) ? door(log, x, y) : null;
     }),

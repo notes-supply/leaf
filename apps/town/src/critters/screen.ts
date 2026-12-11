@@ -8,6 +8,7 @@ import type { Command, CritterView, SightingView } from "@sequoia-leaf/critters"
 import { placeOf } from "@sequoia-leaf/critters/places.ts";
 import type { Jar } from "@sequoia-leaf/critters/shapes.ts";
 import { SPECIES } from "@sequoia-leaf/critters/species.ts";
+import { critterFrames } from "@sequoia-leaf/figures/critterpics.ts";
 import { dialog } from "@sequoia-leaf/kit/dialog.ts";
 import { amount, el, icon as glyph, keepingFocus, pic } from "@sequoia-leaf/kit/dom.ts";
 import { waitingLook } from "@sequoia-leaf/kit/play.ts";
@@ -80,10 +81,30 @@ export function openCritters(sprites: Sprites): void {
   on.opening = true;
   void (async () => {
     const play = await crittersPlay(crittersOpen);
+    if (!("trouble" in play)) await artAhead(play.state);
     on.opening = false;
     if ("trouble" in play) hooks.feed("Critters could not be opened. Try again in a moment.", "coral");
     else on.view ??= makeView(play, sprites);
   })();
+}
+
+/**
+ * Makes the art of every critter the view opens on, a few to a frame, before the view: made as the view drew its
+ * party and sightings, it held the opening's one task 15 ms more on a slow machine drawing without a graphics card.
+ */
+async function artAhead(v: PageView): Promise<void> {
+  const life = scope();
+  const shown = [...v.hollow.filter((c) => v.party.includes(c.n)), ...v.sightings];
+  const slice = { since: performance.now() };
+  const frame = (): Promise<void> => new Promise((done) => life.frame(() => done()));
+  await inTurn(shown, async (c) => {
+    if (performance.now() - slice.since > 6) {
+      await frame();
+      slice.since = performance.now();
+    }
+    critterFrames(c.species, formNo(c.species, c.level), c.moonlit);
+  });
+  life.close();
 }
 
 type Tab = "party" | "sightings" | "walk" | "hollow" | "dex" | "bag";
@@ -694,13 +715,15 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     for (const fn of on.shut) fn();
   }
 
+  // Filled before it is shown, so the page lays it out once, as it takes the focus, not again for the stage's size.
+  render();
+  purseNow();
   document.body.append(root);
   const done = dialog(root, "Critters", back1, (e) => {
     const step = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
     return step !== 0 && !e.shiftKey && !(e.target instanceof HTMLInputElement) && hollow.step(step);
   });
   address(true);
-  purseNow();
   life.hold(
     watch(() => {
       purseNow();
@@ -735,7 +758,6 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
   });
   life.on(window, "resize", () => render());
   life.every(1000, tick);
-  render();
   void stage.resize();
   sfx.open();
   void play.refresh();
