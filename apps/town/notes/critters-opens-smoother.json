@@ -1,0 +1,10 @@
+{
+  "id": "critters-opens-smoother",
+  "at": "2026-12-11T03:18Z",
+  "title": "critters opens without the hiccup",
+  "lines": [
+    "the Critters screen used to freeze the page for a moment when it opened on a machine with no graphics card. it paints its scenery a bit at a time now.",
+    "on a slowed-down test machine the opening work roughly halved. it looks the same as before.",
+    "also fixed a rare mixup where a walk's land could show up under the hollow."
+  ]
+}
