@@ -16,6 +16,7 @@ import {
   statusOf,
   type View,
 } from "./card.ts";
+import { PICK_WORDS, type PickShown } from "./pick.ts";
 
 export interface CountryOut {
   select(p: Picked): void;
@@ -33,9 +34,14 @@ export interface CountryOut {
   land(site: number): HTMLCanvasElement | string;
   /** The board in the capital's hall up. */
   hall(): void;
+  /** While a loading dock picks a town (`pick.ts`): its carts sent to the town on the card; Back. */
+  send(town: number): void;
+  back(): void;
 }
 export interface Shown extends Country {
   readonly view: View;
+  /** A loading dock picking a town: the line says so with Back, and the card is the town's shown (`pick.ts`). */
+  readonly pick: PickShown | null;
 }
 
 /** One line of the map's key: the mark as the map draws it (`country.css`), and what it is. */
@@ -47,6 +53,7 @@ const TONE: Readonly<Record<Button["tone"], string>> = {
   yes: "k-btn green",
   no: "k-btn slate",
   plain: "k-btn wood",
+  send: "k-btn gold",
 };
 /** A question asked or a refusal said is for the thing picked when it was: picking another forgets it. */
 const keyOf = (p: Picked): string =>
@@ -89,11 +96,13 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     keyLine("trap other", "Others' traps"),
   );
   root.append(line, dock, key);
-  const state: { shown: Shown | null; asked: Asked; busy: boolean; keyed: boolean } = {
+  const state: { shown: Shown | null; asked: Asked; busy: boolean; keyed: boolean; drawn: string } = {
     shown: null,
     asked: NOTHING_ASKED,
     busy: false,
     keyed: false,
+    // While picking, the card last drawn ("" for none, and when not picking).
+    drawn: "",
   };
 
   const redraw = (): void => {
@@ -118,6 +127,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     else if ("askMove" in d) ask({ asking: { move: d.askMove }, refused: null });
     else if ("askGiveUp" in d) ask({ asking: { giveUp: d.askGiveUp }, refused: null });
     else if ("hall" in d) out.hall();
+    else if ("send" in d) out.send(d.send);
     else if ("later" in d) {
       ask(NOTHING_ASKED);
       out.later();
@@ -169,38 +179,50 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
       goHome === null
         ? []
         : [el("button", "k-btn sm", { type: "button", onclick: () => out.go(goHome) }, icon("home"), "Go home")];
-    line.replaceChildren(
-      el("span", "k-read c-said", {}, status.text),
-      ...home,
-      // With no yard yet there is none to go back to.
-      ...(s.first === true
-        ? []
-        : [el("button", "k-btn sm wood", { type: "button", onclick: () => out.yard() }, "Yard")]),
-      // On a narrow screen the key opens from here, so that it covers none of the map till asked (`country.css`).
-      el(
-        "button",
-        "k-btn sm slate c-keyed",
-        {
-          type: "button",
-          "aria-expanded": String(state.keyed),
-          onclick: () => {
-            state.keyed = !state.keyed;
-            redraw();
+    const pick = s.pick;
+    // While picking, the line and the card are made again only when they change: a button the keys or the mouse are
+    // on is not taken away under them (the line is drawn each second while the trap rides).
+    if (pick !== null) {
+      if (state.drawn === "") line.replaceChildren(...pickLine());
+    } else
+      line.replaceChildren(
+        el("span", "k-read c-said", {}, status.text),
+        ...home,
+        // With no yard yet there is none to go back to.
+        ...(s.first === true
+          ? []
+          : [el("button", "k-btn sm wood", { type: "button", onclick: () => out.yard() }, "Yard")]),
+        // On a narrow screen the key opens from here, so that it covers none of the map till asked (`country.css`).
+        el(
+          "button",
+          "k-btn sm slate c-keyed",
+          {
+            type: "button",
+            "aria-expanded": String(state.keyed),
+            onclick: () => {
+              state.keyed = !state.keyed;
+              redraw();
+            },
           },
-        },
-        "Key",
-      ),
-    );
-    const card = cardOf(s, state.asked);
+          "Key",
+        ),
+      );
+    const card = pick === null ? cardOf(s, state.asked) : pick.card;
     dock.hidden = card === null;
-    key.hidden = s.view !== "map";
-    line.hidden = s.view !== "map";
+    key.hidden = s.view !== "map" || pick !== null;
+    line.hidden = s.view !== "map" && pick === null;
     root.classList.toggle("carded", card !== null);
     // While a card is open the yard's own bars give way to it on a narrow or short screen (`country.css`).
     document.body.classList.toggle("carded", card !== null);
     root.classList.toggle("keyed", state.keyed);
-    body.replaceChildren(...(card === null ? [] : cardBody(card)));
+    const drawn = pick === null ? "" : JSON.stringify(card);
+    if (pick === null || drawn !== state.drawn) body.replaceChildren(...(card === null ? [] : cardBody(card)));
+    state.drawn = drawn;
   }
+  const pickLine = (): HTMLElement[] => [
+    el("span", "k-read c-said", {}, PICK_WORDS),
+    el("button", "k-btn sm wood", { type: "button", onclick: () => out.back() }, "Back"),
+  ];
   /** What of the page the Map's labels keep clear of: the status line, the card and the key, where shown. */
   const clear = (): DOMRect[] =>
     [line, dock, key]

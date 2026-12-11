@@ -1,8 +1,7 @@
 /**
  * An offer on a card: the one machine behind every card that shows Leaf's word on something and does
  * one thing through Leaf at a time. An outpost site's offer (`outposts/offering.ts`: Leaf's word on its
- * town, a take) and a loading dock's "Send to…" (`sends/offering.ts`: where it may send, a route
- * joined) are each a kind of it (`OfferKind`): what is asked, what is done, and the words said.
+ * town, a take) is a kind of it (`OfferKind`): what is asked, what is done, and the words said.
  *
  * Its phases, and what each event does in each, are one table (`MOVES`); nothing else moves it.
  *

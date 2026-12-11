@@ -507,9 +507,42 @@ export function setYardZoom(n: number): void {
   yardKept.steps = framing.map ? steps : null;
 }
 
-/** The zoom to keep as the yard's steps: with the country, the yard alone's step drawn at the rest stood at, or the nearest closer. */
+/** The zoom to keep as the yard's steps: with the country, the yard alone's step drawn at the rest stood at, or the nearest closer. A view kept to come back to (`keepView`) is the one kept. */
 export function yardZoomSteps(): number {
-  if (!framing.map) return steps;
+  const was = viewKept.now;
+  if (!framing.map) return was?.steps ?? steps;
   const { cw, base, clear } = screen();
-  return yardStepFor(base, S.view.z, yardFar(cw, clear));
+  return yardStepFor(base, was?.z ?? S.view.z, yardFar(cw, clear));
+}
+
+/** The view as it stood before it was taken elsewhere for a while (`keepView`); null while none is kept. */
+const viewKept: {
+  now: { readonly x: number; readonly y: number; readonly steps: number; readonly z: number } | null;
+} = { now: null };
+
+/**
+ * The view as it stands, kept to come back to: what is given back puts it exactly there again (its place and zoom, and
+ * the member's figure taken hold of again if the view went with it). Meanwhile the zoom kept as the yard's is this one
+ * (`yardZoomSteps`), so a view taken elsewhere for a while never changes it.
+ */
+export function keepView(): () => void {
+  const withYou = following();
+  const was = { x: S.cam.x, y: S.cam.y, steps, z: S.view.z };
+  const res = { origin: { ...resolution.origin }, from: { ...resolution.from } };
+  viewKept.now = was;
+  return () => {
+    if (viewKept.now !== was) return;
+    viewKept.now = null;
+    taken.now = null;
+    goal = null;
+    Object.assign(eased, { from: 1, to: 1, t: 1, pending: null });
+    setZoom(was.steps);
+    resize();
+    Object.assign(resolution.origin, res.origin);
+    Object.assign(resolution.from, res.from);
+    S.cam.x = was.x;
+    S.cam.y = was.y;
+    bound();
+    if (withYou) follow.hold(middleAt());
+  };
 }

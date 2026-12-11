@@ -7,7 +7,7 @@
  *   begin (`CARTS_WAIT` after the join), how long until the first leaves; what is on the road now, and
  *   what waits at the far end. "Buy a cart" with its price, and how often one would leave with it; at
  *   the most a route of its length has (`cartsMost`), the rules' words.
- * - A loading dock not joined: "Send to…" (`offering.ts`: the towns), and that the first cart leaves
+ * - A loading dock not joined: "Send to…" (`offering.ts`: a town picked on the map), and that the first cart leaves
  *   `CARTS_WAIT` after it is sent.
  * - A cart dock not joined: "Nothing is sent here yet", and which of your other yards have a loading
  *   dock free to send here.
@@ -155,7 +155,7 @@ export function routeBlocks(x: number, y: number, load: boolean, hands: RouteHan
   if (!load) return cartDockBlocks(d);
   if (d.joined !== null) return joinedBlocks(d.joined, load);
   return [
-    { body: "Not sending anywhere yet. Send to… lists the towns, and the road to each from your home." },
+    { body: "Not sending anywhere yet. Send to… opens the map: pick a town there." },
     { body: `The first cart leaves ${CARTS_WAIT_WORDS} after you send it.` },
   ];
 }

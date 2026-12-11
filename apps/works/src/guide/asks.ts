@@ -56,13 +56,18 @@ import { landForSale } from "../ui/land-list.ts";
 import type { PanelId } from "../ui/panels.ts";
 import type { View } from "../ui/views.ts";
 
-/** Where "Show me" goes: a tile's card with the button on it to light (none: the card alone), a panel, a view of the yard's sheet, a button of the page, or the towns on the map. */
+/**
+ * Where "Show me" goes: a tile's card with the button on it to light (none: the card alone), a panel, a view of the
+ * yard's sheet, a button of the page, the towns on the map, or the map picking a town for the loading dock on a tile
+ * (`sends/offering.ts`), which sends nothing till a town is sent.
+ */
 export type Show =
   | { readonly card: number; readonly button: string | null }
   | { readonly panel: PanelId }
   | { readonly view: View }
   | { readonly part: string }
-  | { readonly towns: true };
+  | { readonly towns: true }
+  | { readonly send: number };
 
 /** An answer: two or three short sentences, and where the page can show the thing. */
 export interface Answer {
@@ -236,13 +241,10 @@ const send: Ask = {
     const at = loadingDock();
     return {
       lines: [
-        "Build a loading dock and belt things into it, then press Send to… on its card and pick a town.",
+        "Build a loading dock and belt things into it, then press Send to… on its card and pick a town on the map.",
         `A route is free and comes with ${whole(CARTS_FIRST)} carts of ${whole(CART_HOLDS)} things; the first leaves ${CARTS_WAIT_WORDS} after you send.`,
       ],
-      show:
-        at >= 0 && routeAt(S.world, at, true) === null
-          ? { card: at, button: "Send to…" }
-          : { part: `#dock [data-tool="${LOADING}"]` },
+      show: at >= 0 && routeAt(S.world, at, true) === null ? { send: at } : { part: `#dock [data-tool="${LOADING}"]` },
     };
   },
 };
@@ -259,12 +261,12 @@ const wants: Ask = {
     const at = loadingDock();
     return {
       lines: [
-        "Press Send to… on a loading dock's card: each town says what its order wants.",
+        "Press Send to… on a loading dock's card: the map marks each town with what its order wants.",
         t !== null && what !== null
           ? `${townName(t)} wants ${what} now.`
           : "A town with no order wants nothing just now.",
       ],
-      show: at < 0 ? null : { card: at, button: routeAt(S.world, at, true) === null ? "Send to…" : null },
+      show: at < 0 ? null : routeAt(S.world, at, true) === null ? { send: at } : { card: at, button: null },
     };
   },
 };

@@ -4,9 +4,9 @@ import { create } from "@sequoia-leaf/factory";
 import { must } from "@sequoia-leaf/factory/test/yards.ts";
 
 import { S } from "../state.ts";
-import { sendsOf } from "./offering.ts";
+import { sendsOf } from "./docks.ts";
 
-test("the nearest town comes first, still with its own number, and a town without a road comes last", () => {
+test("the towns a cart can reach come nearest first, each with its own number, and a town without a road is left out", () => {
   const home = create({ seed: 3, tier: 3 });
   home.towns = { names: ["Guild Town", "Saltby", "Windhill"], ways: [null, 3200, 1600], orders: [] };
   S.world = home;
@@ -18,6 +18,5 @@ test("the nearest town comes first, still with its own number, and a town withou
   expect(towns.map((t) => [t.name, t.town, t.length])).toEqual([
     ["Windhill", 2, 1600],
     ["Saltby", 1, 3200],
-    ["Guild Town", 0, null],
   ]);
 });

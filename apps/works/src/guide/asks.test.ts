@@ -95,6 +95,22 @@ describe("the answers", () => {
     expect(y.land.plots[y.land.plot[shown.card] ?? -1]?.id).toBe("workings");
   });
 
+  test("sending to a town and what a town wants are shown on the map, from a loading dock with no route", () => {
+    const dock = routed();
+    const free = at(S.world, S.world.land.depot[0] + 4, S.world.land.depot[1] + 2);
+    must(S.world, {
+      do: "build",
+      kind: "loading",
+      x: free % S.world.land.w,
+      y: Math.floor(free / S.world.land.w),
+      dir: 0,
+    });
+    for (const id of ["send", "wants"])
+      expect(ASKS.find((a) => a.id === id)?.answer({ picked: dock, panel: null, lists: true }).show).toEqual({
+        send: free,
+      });
+  });
+
   test("selling for full price names what the route's town is not asking for as selling for half", () => {
     const dock = routed();
     const said = ASKS.find((a) => a.id === "full")?.answer({ picked: dock, panel: null, lists: true });

@@ -28,6 +28,7 @@ import { FOLK } from "@sequoia-leaf/town/folk.ts";
 import { TILE } from "../art/belts.ts";
 import { countryHome, mapShown } from "../country/wired.ts";
 import { showTheTowns } from "../outposts/open.ts";
+import { sendFrom } from "../sends/offering.ts";
 import { S } from "../state.ts";
 import { openCard, tileRef } from "../ui/card.ts";
 import { coversMoved, shows } from "../ui/covers.ts";
@@ -366,5 +367,12 @@ function showMe(s: Show): void {
     if (S.panel !== s.panel) openPanel(s.panel);
   } else if ("view" in s) showView(s.view);
   else if ("towns" in s) showTheTowns();
+  else if ("send" in s) showSend(s.send);
   else light(() => document.querySelector<HTMLElement>(s.part));
+}
+
+/** The map picking a town for the loading dock on tile `i` (`sendFrom`); where it cannot open, the dock's card. */
+function showSend(i: number): void {
+  const w = S.world.land.w;
+  if (sendFrom(i % w, Math.floor(i / w)) !== null) showCard(i, null);
 }

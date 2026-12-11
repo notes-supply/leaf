@@ -172,8 +172,8 @@ declare global {
       open: (panel: PanelId) => void;
       close: () => void;
       card: (x: number, y: number) => boolean;
-      /** A loading dock beside the depot (hall yard), and a sample free site's offer on the same page. */
-      sendTo: () => number;
+      /** A loading dock beside the depot (hall yard) built if need be and its Send to pressed: the towns told, or why not; and a sample free site's offer on the same page. */
+      sendTo: () => number | string;
       homeOffer: () => void;
       look: (x: number, y: number) => void;
       zoom: (by: number) => void;
@@ -420,8 +420,10 @@ export function installHandles(p: Page): void {
         const why = act({ do: "build", kind: "loading", x, y, dir: 0 });
         if (why !== null) throw new Error(why);
       }
-      sendFrom(x, y);
-      return S.home.towns.ways.filter((n) => n !== null).length;
+      // Why the map did not open (a dock on its route already), or the towns told; a page from before the map picked
+      // towns opens its list and says nothing.
+      const why: unknown = sendFrom(x, y);
+      return typeof why === "string" ? why : S.home.towns.ways.filter((n) => n !== null).length;
     },
     homeOffer() {
       const page = cardOnPage();

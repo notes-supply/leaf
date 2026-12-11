@@ -15,7 +15,7 @@ import { TILE } from "./art/belts.ts";
 import { gatePost, gateSign, signPost, signSize } from "./art/gate-sign.ts";
 import { gate } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
-import { type Box, type Label, type LabelSize, placeLabels } from "./country/card.ts";
+import { type Box, type Label, type LabelSize, type Placed, placeLabels } from "./country/card.ts";
 import type { Country, SiteIn } from "./country/regions.ts";
 import { framing, inWorld, madeBox, place, signsAt } from "./view/camera.ts";
 import { CountryView, type SiteTiles } from "./view/country.ts";
@@ -55,6 +55,8 @@ export const joined: {
   sign: (site: Site) => { readonly text: string; readonly held: boolean };
   /** How many homes are held in a town (by its id), from the claims the page has read. */
   heldIn: (town: number) => number;
+  /** Drawn under the names, in the frame's pixels (`names`): a loading dock's way to a town (`country/pick.ts`). */
+  under: (p: Painter, toScreen: (x: number, y: number) => Pt, unit: number) => void;
 } = {
   behind: () => true,
   over: () => undefined,
@@ -68,6 +70,16 @@ export const joined: {
   clear: () => [],
   sign: (site) => ({ text: site.name, held: false }),
   heldIn: () => 0,
+  under: () => undefined,
+};
+
+/** The names as the last frame placed them, and where its pixels lie on the page: what a press on a town's mark finds. */
+export const named: { placed: readonly Placed[]; left: number; top: number; kx: number; ky: number } = {
+  placed: [],
+  left: 0,
+  top: 0,
+  kx: 1,
+  ky: 1,
 };
 
 /**
@@ -228,17 +240,18 @@ function names(p: Painter, corner: Pt): void {
     .clear()
     .map((r): Box => [(r.left - box.left) * kx, (r.top - box.top) * ky, r.width * kx, r.height * ky]);
   const pole = signPost();
-  // As the whole sign stands (`gateSign`): its board, then its post down to the foot.
-  const sizeOf = (text: string): LabelSize => {
-    const [board, whole] = [gateSign(text, false).c, gateSign(text)];
-    const post = (whole.ay - board.height) * k;
+  // As the whole sign stands (`gateSign`): its board, then its post down to the foot; a board of its own on the same post.
+  const sizeOf = (l: Label): LabelSize => {
+    const whole = gateSign(l.text);
+    const board = l.sign ?? gateSign(l.text, false).c;
+    const by = l.scale ?? k;
     return {
-      w: board.width * k,
-      h: board.height * k,
-      ax: whole.ax * k,
-      post,
-      postW: pole.c.width * k,
-      postX: -pole.ax * k,
+      w: board.width * by,
+      h: board.height * by,
+      ax: (l.sign ? Math.floor(board.width / 2) : whole.ax) * by,
+      post: (whole.ay - gateSign(l.text, false).c.height) * by,
+      postW: pole.c.width * by,
+      postX: -pole.ax * by,
     };
   };
   const toScreen = (x: number, y: number): Pt => ({
@@ -246,9 +259,12 @@ function names(p: Painter, corner: Pt): void {
     y: Math.round(((y - place.y) * TILE - corner.y) * framing.k),
   });
   const screen = { w: W, h: H, clear, pxPerTile: TILE * framing.k };
-  for (const l of placeLabels(joined.labels(world), screen, sizeOf, toScreen)) {
-    p.stretch(gateSign(l.text, false).c, ...l.board);
+  joined.under(p, toScreen, k);
+  const placed = placeLabels(joined.labels(world), screen, sizeOf, toScreen);
+  for (const l of placed) {
+    p.stretch(l.sign ?? gateSign(l.text, false).c, ...l.board);
     // Over the board's edge, as the whole sign's post runs, and to its own edge past the foot.
     if (l.post) p.stretch(pole.c, l.post[0], l.post[1] - k, l.post[2], l.post[3] + 2 * k);
   }
+  Object.assign(named, { placed, left: box.left, top: box.top, kx, ky });
 }

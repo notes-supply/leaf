@@ -97,11 +97,13 @@ export type Does =
   | { readonly giveUp: number }
   | { readonly cancel: true }
   | { readonly later: true }
-  | { readonly hall: true };
+  | { readonly hall: true }
+  /** A loading dock's carts sent to the town (its place among the world's towns) while it picks one (`pick.ts`). */
+  | { readonly send: number };
 export interface Button {
   readonly label: string;
   readonly does: Does;
-  readonly tone: "go" | "yes" | "no" | "plain";
+  readonly tone: "go" | "yes" | "no" | "plain" | "send";
 }
 export interface Card {
   readonly title: string;
@@ -222,6 +224,14 @@ export interface Label {
   readonly room?: { readonly tiles: number; readonly among: "held" | "free" };
   /** Where it stands instead, best first, where it would cover a label placed before it (your home's). */
   readonly otherwise?: readonly Spot[];
+  /** Its own board instead of a sign's with its words (`gateSign`): a town's mark while a dock picks a town (`pick.ts`). */
+  readonly sign?: HTMLCanvasElement;
+  /** Its own board's pixels to a sign's, where not the Map's (`names`): a mark drawn smaller on a cramped screen. */
+  readonly scale?: number;
+  /** A smaller board it gives way to where no spot is free for its own (`sign`). */
+  readonly small?: HTMLCanvasElement;
+  /** Placed though every spot is taken (its smaller board, where it has one): a mark the player must see. */
+  readonly keep?: boolean;
 }
 /** Screen pixels a tile from which sites' labels are drawn; further out, only your home's and the towns'. */
 export const PLATES_FROM = 1;
@@ -313,6 +323,8 @@ export interface Placed {
   readonly text: string;
   readonly board: Box;
   readonly post: Box | null;
+  /** Its own board, where it has one (`Label.sign`). */
+  readonly sign?: HTMLCanvasElement;
 }
 /** A label's sizes on the screen: its board's, where its foot comes along it, and its post's length, width and left edge from the foot. */
 export interface LabelSize {
@@ -330,12 +342,13 @@ export const LABEL_GAP = 4;
  * The Map's labels placed on a screen `w` by `h`, in `labels`' order. A label stands only where its foot is on the
  * screen, and whole: its board slides inward along its post's top, and down the post where the screen's top would
  * cut it. One that would come within `LABEL_GAP` of a label placed before it, or of what `clear` keeps clear, tries
- * its `otherwise` spots and is dropped where none is free. A site's name needs room for the widest of its kind here.
+ * its `otherwise` spots (one to `keep` on posts up to two boards taller too), then each with its `small` board, and is
+ * dropped where none is free, but one to `keep`, which stands at its first spot on the screen. A site's name needs room for the widest of its kind here.
  */
 export function placeLabels(
   labels: readonly Label[],
   screen: { readonly w: number; readonly h: number; readonly clear: readonly Box[]; readonly pxPerTile: number },
-  sizeOf: (text: string) => LabelSize,
+  sizeOf: (l: Label) => LabelSize,
   toScreen: (x: number, y: number) => { readonly x: number; readonly y: number },
 ): Placed[] {
   const taken = [...screen.clear];
@@ -345,21 +358,35 @@ export function placeLabels(
     a[1] + a[3] + LABEL_GAP <= b[1] ||
     b[1] + b[3] + LABEL_GAP <= a[1];
   const widest = { held: 0, free: 0 };
-  for (const l of labels) if (l.room) widest[l.room.among] = Math.max(widest[l.room.among], sizeOf(l.text).w);
+  for (const l of labels) if (l.room) widest[l.room.among] = Math.max(widest[l.room.among], sizeOf(l).w);
   const out: Placed[] = [];
+  // A mark to keep may stand on a taller post, a board's height and a gap at a time, before it gives way.
+  const standsOf = (l: Label): { board: Box; post: Box | null }[] => {
+    const z = sizeOf(l);
+    const spots = [{ x: l.x, y: l.y, way: "up" as const }, ...(l.otherwise ?? [])];
+    return (l.keep === true ? [0, 1, 2] : [0]).flatMap((lift) =>
+      spots.flatMap((spot) => {
+        const foot = toScreen(spot.x, spot.y);
+        const tall = { ...z, post: z.post + lift * (z.h + LABEL_GAP) };
+        return foot.x < 0 || foot.y < 0 || foot.x >= screen.w || foot.y >= screen.h
+          ? []
+          : [standAt(foot, spot.way, tall, screen)];
+      }),
+    );
+  };
+  const free = ({ board, post }: { board: Box; post: Box | null }): boolean =>
+    [board, post ?? board].every((b) => taken.every((t) => apart(b, t)));
   for (const l of labels) {
-    const z = sizeOf(l.text);
     if (l.room && !hasRoom(widest[l.room.among], l.room.tiles, screen.pxPerTile)) continue;
-    for (const spot of [{ x: l.x, y: l.y, way: "up" as const }, ...(l.otherwise ?? [])]) {
-      const foot = toScreen(spot.x, spot.y);
-      if (foot.x < 0 || foot.y < 0 || foot.x >= screen.w || foot.y >= screen.h) continue;
-      const { board, post } = standAt(foot, spot.way, z, screen);
-      const boxes = post ? [board, post] : [board];
-      if (!boxes.every((b) => taken.every((t) => apart(b, t)))) continue;
-      taken.push(...boxes);
-      out.push({ text: l.text, board, post });
-      break;
-    }
+    const looks = l.small === undefined ? [l] : [l, { ...l, sign: l.small }];
+    const tried = looks.map((look) => ({ look, stands: standsOf(look) }));
+    const found = tried.flatMap(({ look, stands }) => stands.filter(free).map((at) => ({ look, at })))[0];
+    const last = tried.at(-1);
+    const kept = l.keep === true && last?.stands[0] ? { look: last.look, at: last.stands[0] } : undefined;
+    const put = found ?? kept;
+    if (put === undefined) continue;
+    taken.push(put.at.board, ...(put.at.post ? [put.at.post] : []));
+    out.push({ text: l.text, ...put.at, ...(put.look.sign ? { sign: put.look.sign } : {}) });
   }
   return out;
 }

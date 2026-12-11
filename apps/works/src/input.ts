@@ -26,6 +26,7 @@ import { unlock } from "@sequoia-leaf/kit/sound.ts";
 
 import { bareHooks, isBare, toggleBare, unbare } from "./bare.ts";
 import { holdView, pan, track, zoom } from "./camera.ts";
+import { tickPick } from "./country/pick.ts";
 import { countryDragged, countryHome, countryPress, mapShown, toMap } from "./country/wired.ts";
 import { callerAt } from "./events.ts";
 import { Finger, type Held } from "./figure/finger.ts";
@@ -602,6 +603,8 @@ const pointed = { on: false };
 
 /** Hit-test once, after the camera has moved and before any layer of the frame is drawn. */
 export function pointInFrame(): void {
+  // A loading dock picking a town on the map: the town under the mouse shows its way (`country/pick.ts`).
+  tickPick(mouse);
   // With the interface put away, nothing is pointed at: nothing is marked on the yard, and no card glances.
   if (!mouse || isBare()) {
     if (!S.hover && !pointed.on) return;
