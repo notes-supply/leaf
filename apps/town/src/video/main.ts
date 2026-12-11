@@ -1,6 +1,7 @@
 /**
  * The renderer as its own process, which Leaf starts beside itself (`apps/api/src/discord/videos.ts`) so drawing and
- * encoding never run on the game's thread. It reads one roll a line on stdin and answers each on stdout, in order:
+ * encoding never run on the game's thread. It reads one roll or critters' picture a line on stdin and answers each on
+ * stdout, in order:
  * `{ "id", "file" }` naming the video or picture it wrote, or `{ "id", "error" }`.
  *
  * `LEAF_VIDEO_KEPT` is where clips are kept, `LEAF_VIDEO_SCRATCH` where its answers are written (Leaf reads and
@@ -13,6 +14,7 @@ import { join } from "node:path";
 import { readNotes } from "@sequoia-leaf/pulls/wire.ts";
 
 import { drawOffPage } from "./canvas.ts";
+import { type Picture, readPicture } from "./critters.ts";
 import { makeRenderer, type Roll } from "./render.ts";
 
 const env = (name: string, otherwise: string): string => process.env[name] ?? otherwise;
@@ -48,16 +50,19 @@ const renderer = await makeRenderer({
   most: Number(env("LEAF_VIDEO_MOST", String(1024 ** 3))),
 });
 
-interface Asked {
-  readonly id: string;
-  readonly want: "video" | "still";
-  readonly roll: Roll;
-}
+type Asked =
+  | { readonly id: string; readonly want: "video" | "still"; readonly roll: Roll }
+  | { readonly id: string; readonly want: "picture"; readonly picture: Picture };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 /** What Leaf asks for, read as Leaf writes it (`apps/api/src/discord/videos.ts`). */
 function readAsked(v: unknown): Asked | null {
-  if (!isRecord(v) || typeof v.id !== "string" || (v.want !== "video" && v.want !== "still")) return null;
+  if (!isRecord(v) || typeof v.id !== "string") return null;
+  if (v.want === "picture") {
+    const picture = readPicture(v.picture);
+    return picture === null ? null : { id: v.id, want: "picture", picture };
+  }
+  if (v.want !== "video" && v.want !== "still") return null;
   const roll = v.roll;
   if (!isRecord(roll) || typeof roll.at !== "number" || typeof roll.pool !== "string" || !Array.isArray(roll.people))
     return null;
@@ -77,9 +82,14 @@ for await (const line of console) {
   let id = "";
   try {
     const asked = readAsked(JSON.parse(line));
-    if (asked === null) throw new Error("Not a roll");
+    if (asked === null) throw new Error("Not a roll or a picture");
     id = asked.id;
-    const bytes = asked.want === "video" ? await renderer.video(asked.roll) : await renderer.still(asked.roll);
+    const bytes =
+      asked.want === "picture"
+        ? await renderer.picture(asked.picture)
+        : asked.want === "video"
+          ? await renderer.video(asked.roll)
+          : await renderer.still(asked.roll);
     const file = join(scratch, `${id}.${asked.want === "video" ? "mp4" : "png"}`);
     await Bun.write(file, bytes);
     say({ id, file });

@@ -13,63 +13,37 @@ import { readNotes, readView } from "@sequoia-leaf/pulls/wire.ts";
 import { GROVE } from "@sequoia-leaf/raid/content/banners.ts";
 import { catalogAt } from "@sequoia-leaf/raid/content/catalog.ts";
 import { eraAt } from "@sequoia-leaf/raid/content/releases.ts";
-import { Clock, Context, Duration, Effect, Exit, Fiber, Layer, Option, Schema } from "effect";
-import { SecureRandom } from "effect/crypto";
-import { HttpClient, HttpClientRequest } from "effect/http";
+import { Clock, Context, Effect, Exit, Fiber, Layer, Option, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 
-import { Allowances } from "../allowance.ts";
-import { Identities, type Standing } from "../auth/session.ts";
-import { DISCORD_API } from "../config.ts";
 import { PlayerNames } from "../game/names.ts";
 import { GAMES } from "../play/games.ts";
-import { Play, type Playing } from "../play/service.ts";
-import { discordPlayer } from "../players/link.ts";
-import { Logins } from "../players/logins.ts";
+import { Play } from "../play/service.ts";
 import { Tuning } from "../tuning/tuning.ts";
-import { DiscordId } from "../wire.ts";
-import { PullVideos, type Roll, type Want } from "./videos.ts";
+import type { DiscordId } from "../wire.ts";
+import {
+  ANSWER_WITHIN,
+  answering,
+  type Asked,
+  COMPONENTS_V2,
+  discordOf,
+  EPHEMERAL,
+  nameOf,
+  pace,
+  pressedAlone,
+  readAsked,
+  userOf,
+  withFile,
+} from "./answering.ts";
+import { CRITTER_COMMANDS } from "./critters.ts";
+import { Renderer, type Roll, type Want } from "./videos.ts";
 
 export const PULL = "pull";
 /** The custom id of a card's "Pull again": `leaf:pull:<count>:<pool>`. */
 export const PULL_AGAIN = "leaf:pull";
-const EPHEMERAL = 64;
-const COMPONENTS_V2 = 1 << 15;
-/** How long a roll may take before the answer is put off: Discord takes the first answer within 3 s. */
-const ANSWER_WITHIN = Duration.millis(2200);
 const STARS: Readonly<Record<string, number>> = { filler: 1, mid: 2, top: 3 };
 
 // ---------- what is asked ----------
-
-const User = Schema.Struct({
-  id: Schema.String,
-  username: Schema.optional(Schema.String),
-  global_name: Schema.optional(Schema.NullOr(Schema.String)),
-});
-const Said = Schema.Struct({
-  name: Schema.String,
-  value: Schema.optional(Schema.Union([Schema.String, Schema.Number, Schema.Boolean])),
-  focused: Schema.optional(Schema.Boolean),
-});
-const Asked = Schema.Struct({
-  id: Schema.String,
-  application_id: Schema.String,
-  token: Schema.String,
-  type: Schema.Number,
-  member: Schema.optional(Schema.Struct({ user: User })),
-  user: Schema.optional(User),
-  channel_id: Schema.optional(Schema.String),
-  message: Schema.optional(Schema.Struct({ id: Schema.String, flags: Schema.optional(Schema.Number) })),
-  data: Schema.optional(
-    Schema.Struct({
-      name: Schema.optional(Schema.String),
-      custom_id: Schema.optional(Schema.String),
-      options: Schema.optional(Schema.Array(Said)),
-    }),
-  ),
-});
-export type Asked = typeof Asked.Type;
-export const readAsked = Schema.decodeUnknownOption(Asked);
 
 /** What a `/pull` or a "Pull again" asks for: how many, from which pool, and seen by the player alone or by all. */
 export interface PullAsk {
@@ -85,7 +59,7 @@ export function pullAskOf(asked: Asked): PullAsk {
       n: again[2] === "10" ? 10 : 1,
       pool: again.slice(3).join(":") || GROVE,
       // Pressed on a card only its player saw, the roll is theirs alone too.
-      alone: ((asked.message?.flags ?? 0) & EPHEMERAL) !== 0,
+      alone: pressedAlone(asked),
     };
   const option = (name: string) => asked.data?.options?.find((o) => o.name === name)?.value;
   const pool = option("banner");
@@ -95,8 +69,6 @@ export function pullAskOf(asked: Asked): PullAsk {
     alone: option("private") === true,
   };
 }
-
-const userOf = (asked: Asked) => asked.member?.user ?? asked.user;
 
 // ---------- what is said ----------
 
@@ -207,6 +179,7 @@ export const COMMANDS = [
       { type: 5, name: "private", description: "Only you see the answer" },
     ],
   },
+  ...CRITTER_COMMANDS,
 ] as const;
 
 // ---------- doing it ----------
@@ -221,8 +194,6 @@ type Rolled =
       readonly playerId: PlayerId;
     };
 
-const webhook = (asked: Asked) => `${DISCORD_API}/webhooks/${asked.application_id}/${asked.token}`;
-const GUEST: Standing = { guildRank: null, admin: false };
 const Headliner = Schema.Struct({ banner: Schema.String, playerId: Schema.String });
 
 export class DiscordPulls extends Context.Service<
@@ -236,65 +207,13 @@ export class DiscordPulls extends Context.Service<
   static readonly layer = Layer.effect(
     DiscordPulls,
     Effect.gen(function* () {
-      const client = yield* HttpClient.HttpClient;
       const play = yield* Play;
-      const identities = yield* Identities;
-      const logins = yield* Logins;
       const names = yield* PlayerNames;
       const tuning = yield* Tuning;
-      const videos = yield* PullVideos;
+      const videos = yield* Renderer;
       const sql = yield* SqlClient.SqlClient;
-      const random = yield* SecureRandom.SecureRandom;
-      const paced = { rolls: { at: -1, by: new Allowances([], 0) }, videos: { at: -1, by: new Allowances([], 0) } };
-      const allowed = (kind: "rolls" | "videos", perMinute: number, key: string, now: number): boolean => {
-        const held = paced[kind];
-        if (held.at !== perMinute)
-          paced[kind] = { at: perMinute, by: new Allowances([{ rate: perMinute / 60, burst: perMinute }], 10_000) };
-        return perMinute > 0 && paced[kind].by.take(key, now, [1]);
-      };
-
-      const send = (request: HttpClientRequest.HttpClientRequest) =>
-        client.execute(request).pipe(
-          Effect.timeout(Duration.seconds(30)),
-          Effect.flatMap((response) =>
-            response.status < 300
-              ? Effect.void
-              : Effect.logInfo("discord_pull_refused").pipe(
-                  Effect.annotateLogs({ status: response.status, url: request.url.replace(/\/[\w-]{40,}/, "/…") }),
-                ),
-          ),
-          Effect.catch(() => Effect.logInfo("discord_pull_unsent")),
-        );
-      const callback = (asked: Asked, body: unknown) =>
-        send(
-          HttpClientRequest.post(`${DISCORD_API}/interactions/${asked.id}/${asked.token}/callback`).pipe(
-            HttpClientRequest.bodyJsonUnsafe(body),
-          ),
-        );
-      const tellAlone = (asked: Asked, content: string) =>
-        send(
-          HttpClientRequest.post(webhook(asked)).pipe(
-            HttpClientRequest.bodyJsonUnsafe({ content, flags: EPHEMERAL, allowed_mentions: { parse: [] } }),
-          ),
-        );
-
-      /** The player a Discord account plays as, made a guest if Leaf has never seen them, as signing in on the site would. */
-      const playerOf = (discord: DiscordId, name: string) =>
-        Effect.gen(function* () {
-          yield* identities.discordAccount(discord);
-          const now = yield* Clock.currentTimeMillis;
-          const player = yield* sql
-            .withTransaction(discordPlayer(discord, name, now))
-            .pipe(
-              Effect.provideService(SecureRandom.SecureRandom, random),
-              Effect.provideService(Logins, logins),
-              Effect.provideService(SqlClient.SqlClient, sql),
-              Effect.orDie,
-            );
-          const minecraft = (yield* logins.minecraftOf([player])).get(player);
-          const { guildRank, admin } = minecraft === undefined ? GUEST : yield* identities.standing(minecraft, discord);
-          return { playerId: player, guest: guildRank === null && !admin } satisfies Playing;
-        });
+      const { callback, editOriginal, deleteOriginal, tellAlone, playerOf } = yield* answering("pull");
+      const paced = { rolls: pace(), videos: pace() };
 
       /** Each banner's headliner, named as the boards name players (`GET /v1/game/banners`). */
       const people = Effect.gen(function* () {
@@ -343,7 +262,7 @@ export class DiscordPulls extends Context.Service<
           const now = yield* Clock.currentTimeMillis;
           const tuned = tuning.discord();
           const where = asked.channel_id ?? `dm:${who}`;
-          const want: Want = allowed("videos", tuned.videos_per_minute, where, now) ? "video" : "still";
+          const want: Want = paced.videos(tuned.videos_per_minute, where, now) ? "video" : "still";
           const pictured = yield* people;
           const drawn: Roll = { at: now, pool: ask.pool, people: pictured, notes: rolled.notes };
           const made = yield* videos.make(want, drawn, tuned.waiting);
@@ -361,16 +280,14 @@ export class DiscordPulls extends Context.Service<
             best,
             file,
           });
-          const form = new FormData();
-          form.append("payload_json", JSON.stringify(card));
-          if (made !== null && file !== null)
-            form.append(
-              "files[0]",
-              new Blob([made.bytes], { type: made.want === "video" ? "video/mp4" : "image/png" }),
-              file,
-            );
-          yield* send(
-            HttpClientRequest.patch(`${webhook(asked)}/messages/@original`).pipe(HttpClientRequest.bodyFormData(form)),
+          yield* editOriginal(
+            asked,
+            withFile(
+              card,
+              made === null || file === null
+                ? null
+                : { name: file, type: made.want === "video" ? "video/mp4" : "image/png", bytes: made.bytes },
+            ),
           );
           yield* Effect.logInfo("discord_pull").pipe(
             Effect.annotateLogs({
@@ -387,15 +304,13 @@ export class DiscordPulls extends Context.Service<
         Effect.gen(function* () {
           const asked = Option.getOrUndefined(readAsked(data));
           const user = asked === undefined ? undefined : userOf(asked);
-          const discord = Option.getOrUndefined(Schema.decodeUnknownOption(DiscordId)(user?.id));
+          const discord = asked === undefined ? undefined : discordOf(asked);
           if (asked === undefined || user === undefined || discord === undefined) return;
           const ask = pullAskOf(asked);
           const now = yield* Clock.currentTimeMillis;
-          if (!allowed("rolls", tuning.discord().rolls_per_minute, discord, now))
+          if (!paced.rolls(tuning.discord().rolls_per_minute, discord, now))
             return yield* callback(asked, { type: 4, data: { content: refusedLine("slow"), flags: EPHEMERAL } });
-          const rolling = yield* Effect.forkChild(
-            roll(asked, ask, discord, user.global_name ?? user.username ?? "Someone"),
-          );
+          const rolling = yield* Effect.forkChild(roll(asked, ask, discord, nameOf(user)));
           const early = yield* Fiber.await(rolling).pipe(Effect.timeoutOption(ANSWER_WITHIN));
           if (Option.isSome(early) && Exit.isSuccess(early.value) && "refused" in early.value.value)
             return yield* callback(asked, {
@@ -406,7 +321,7 @@ export class DiscordPulls extends Context.Service<
           yield* callback(asked, { type: 5, data: { flags: ask.alone ? EPHEMERAL : 0 } });
           const rolled = yield* Fiber.join(rolling);
           if ("refused" in rolled) {
-            yield* send(HttpClientRequest.delete(`${webhook(asked)}/messages/@original`));
+            yield* deleteOriginal(asked);
             return yield* tellAlone(asked, refusedLine(rolled.refused));
           }
           yield* answer(asked, ask, user.id, rolled);
@@ -430,9 +345,9 @@ export class DiscordPulls extends Context.Service<
         Effect.gen(function* () {
           const asked = Option.getOrUndefined(readAsked(data));
           const user = asked === undefined ? undefined : userOf(asked);
-          const discord = Option.getOrUndefined(Schema.decodeUnknownOption(DiscordId)(user?.id));
+          const discord = asked === undefined ? undefined : discordOf(asked);
           if (asked === undefined || user === undefined || discord === undefined) return;
-          const playing = yield* playerOf(discord, user.global_name ?? user.username ?? "Someone");
+          const playing = yield* playerOf(discord, nameOf(user));
           const opened = yield* play.open(playing, GAMES.pulls);
           const view = opened.status === "open" ? readView(opened.view) : null;
           if (opened.status !== "open" || view === null) return;

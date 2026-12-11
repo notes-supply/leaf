@@ -17,6 +17,7 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { Visits } from "../activity/visits.ts";
 import { AppConfig, DISCORD_API } from "../config.ts";
 import { CallMembers } from "../sittings/members.ts";
+import { CRITTER_NAMES, CRITTER_PRESS, DiscordCritters } from "./critters.ts";
 import { DiscordPulls, PULL, PULL_AGAIN } from "./pulls.ts";
 import { BUTTONS, LeafRole } from "./roles.ts";
 
@@ -401,6 +402,7 @@ export class Interactions extends Context.Service<
       const client = yield* HttpClient.HttpClient;
       const role = yield* LeafRole;
       const pulls = yield* DiscordPulls;
+      const critters = yield* DiscordCritters;
       const visits = yield* Visits;
       const members = yield* CallMembers;
       const counting = yield* FiberSet.make();
@@ -448,6 +450,11 @@ export class Interactions extends Context.Service<
           if (type === 2 && what?.name === PULL) return pulls.pull(data);
           if (type === 4 && what?.name === PULL) return pulls.choices(data);
           if (type === 3 && what?.custom_id?.startsWith(`${PULL_AGAIN}:`) === true) return pulls.pull(data);
+          if (type === 2 && CRITTER_NAMES.some((name) => name === what?.name)) return critters.command(data);
+          if (type === 4 && what?.name === "critter") return critters.choices(data);
+          // A card's button or select (3), or a modal one opened (5).
+          if ((type === 3 || type === 5) && what?.custom_id?.startsWith(CRITTER_PRESS) === true)
+            return critters.press(data);
           if (type === 3 && (what?.custom_id === PLAY_BUTTON || what?.custom_id === JOIN_BUTTON))
             return launchActivity(cardDeps, asked, false);
           if (type === 3 && (what?.custom_id === BUTTONS.on || what?.custom_id === BUTTONS.off))

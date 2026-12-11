@@ -24,9 +24,10 @@ import { routerConfig, Routes, serveLeaf, Stores } from "../src/app.ts";
 import { Identities } from "../src/auth/session.ts";
 import { AppConfig, type Settings, settings } from "../src/config.ts";
 import { databaseAt } from "../src/db.ts";
+import { DiscordCritters } from "../src/discord/critters.ts";
 import { Interactions } from "../src/discord/interactions.ts";
 import { DiscordPulls } from "../src/discord/pulls.ts";
-import { PullVideos } from "../src/discord/videos.ts";
+import { Renderer } from "../src/discord/videos.ts";
 import { Credits } from "../src/earning/run.ts";
 import type { CreditSource } from "../src/earning/sync.ts";
 import { Events } from "../src/events/store.ts";
@@ -657,7 +658,52 @@ export function sample(text: string, name: string, labels: Readonly<Record<strin
  * Leaf's Discord interactions as the server wires them (`app.ts`), with the play service and stores of the test's Leaf
  * and a renderer standing in for the real one (`videos`; by default one that makes nothing).
  */
-export const discordLayer = (videos: PullVideos["Service"] = PullVideos.of({ make: () => Effect.succeed(null) })) =>
+export const discordLayer = (
+  renderer: Renderer["Service"] = Renderer.of({
+    make: () => Effect.succeed(null),
+    picture: () => Effect.succeed(null),
+  }),
+) =>
   Interactions.layer.pipe(
-    Layer.provide(DiscordPulls.layer.pipe(Layer.provide([Layer.succeed(PullVideos)(videos), Identities.layer]))),
+    Layer.provide(
+      Layer.mergeAll(DiscordPulls.layer, DiscordCritters.layer).pipe(
+        Layer.provide([Layer.succeed(Renderer)(renderer), Identities.layer]),
+      ),
+    ),
   );
+
+export interface Sent {
+  readonly method: string;
+  readonly path: string;
+  readonly body: unknown;
+  readonly file: { readonly name: string; readonly type: string; readonly size: number } | null;
+}
+
+/** Discord, played by the test: what Leaf sends it is kept in `sent`, answered as Discord answers. */
+export function standInDiscord() {
+  const sent: Sent[] = [];
+  const answer = async (url: string, init: RequestInit): Promise<Response | null> => {
+    if (!url.startsWith("https://discord.com/api/v10/")) return null;
+    const request = new Request(url, init);
+    const path = new URL(url).pathname.slice("/api/v10".length);
+    const type = request.headers.get("content-type") ?? "";
+    if (type.startsWith("multipart/form-data")) {
+      const form = await request.formData();
+      const file = form.get("files[0]");
+      const payload = form.get("payload_json");
+      sent.push({
+        method: request.method,
+        path,
+        body: typeof payload === "string" ? JSON.parse(payload) : null,
+        file: file instanceof File ? { name: file.name, type: file.type, size: file.size } : null,
+      });
+    } else {
+      const text = await request.text();
+      sent.push({ method: request.method, path, body: text === "" ? null : JSON.parse(text), file: null });
+    }
+    if (path.startsWith("/interactions/")) return new Response(null, { status: 204 });
+    if (path === "/applications/@me") return Response.json({ id: "1576258873759760577", icon: null });
+    return Response.json({ id: "1" });
+  };
+  return { sent, answer };
+}

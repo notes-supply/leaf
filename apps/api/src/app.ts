@@ -10,10 +10,11 @@ import { SignIns } from "./auth/sign-ins.ts";
 import { Camps } from "./camps/store.ts";
 import { AppConfig } from "./config.ts";
 import { Database } from "./db.ts";
+import { DiscordCritters } from "./discord/critters.ts";
 import { Interactions } from "./discord/interactions.ts";
 import { DiscordPulls } from "./discord/pulls.ts";
 import { LeafRole } from "./discord/roles.ts";
-import { PullVideos } from "./discord/videos.ts";
+import { Renderer } from "./discord/videos.ts";
 import { Credits } from "./earning/run.ts";
 import { Events } from "./events/store.ts";
 import { Mojang } from "./game/mojang.ts";
@@ -132,7 +133,11 @@ export const Services = Layer.mergeAll(
   Credits.layer,
   Live.layer.pipe(Layer.provide(LiveTuned)),
   Interactions.layer.pipe(
-    Layer.provide(DiscordPulls.layer.pipe(Layer.provide([PlayLive, PullVideos.layer, Identities.layer]))),
+    Layer.provide(
+      Layer.mergeAll(DiscordPulls.layer, DiscordCritters.layer).pipe(
+        Layer.provide([PlayLive, Renderer.layer, Identities.layer]),
+      ),
+    ),
   ),
   WorldGrowth.layer,
 ).pipe(
