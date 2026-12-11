@@ -230,7 +230,7 @@ export function paidLine(m: Pick<Match, "kind" | "xp">): string {
 export const foughtLine = (level: number, over: boolean): string =>
   `Every critter ${over ? "fought" : "fights"} at level ${level}.`;
 
-/** Somebody a spar can be asked of: where the page knows them from, and their rating if they are on the board. */
+/** Another player the page knows of: where from, and their rating if they are on the Critters board. */
 export interface Someone {
   readonly id: string;
   readonly name: string;
@@ -239,7 +239,7 @@ export interface Someone {
 }
 const NEAREST: readonly Someone["where"][] = ["town", "about", "board", "lately"];
 /** Those whose name has what was typed (everybody, for nothing typed): those in town first, then by name. */
-export function sparrable(all: readonly Someone[], typed: string): Someone[] {
+export function peopleNamed(all: readonly Someone[], typed: string): Someone[] {
   const has = typed.trim().toLowerCase();
   return all
     .filter((p) => has === "" || p.name.toLowerCase().includes(has))

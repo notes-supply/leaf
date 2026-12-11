@@ -11,10 +11,10 @@ import {
   jarOpened,
   matchLine,
   paidLine,
+  peopleNamed,
   ratingMoved,
   refusedLine,
   type Someone,
-  sparrable,
   stretchTold,
   until,
   xpOf,
@@ -150,8 +150,8 @@ describe("a match told", () => {
       { id: "3", name: "Sedge", where: "town", rating: null },
       { id: "4", name: "Ash", where: "town", rating: 990 },
     ];
-    expect(sparrable(all, "").map((p) => p.name)).toEqual(["Ash", "Sedge", "Birchwood", "Rowan"]);
-    expect(sparrable(all, " bIrch ").map((p) => p.id)).toEqual(["2"]);
-    expect(sparrable(all, "nobody")).toEqual([]);
+    expect(peopleNamed(all, "").map((p) => p.name)).toEqual(["Ash", "Sedge", "Birchwood", "Rowan"]);
+    expect(peopleNamed(all, " bIrch ").map((p) => p.id)).toEqual(["2"]);
+    expect(peopleNamed(all, "nobody")).toEqual([]);
   });
 });

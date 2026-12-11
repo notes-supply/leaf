@@ -36,7 +36,7 @@ restart `bun run dev` after editing one.
   what is played on it (a throw and its ends; being chosen, setting off, coming home, a change of form) ·
   `scenery.ts`, `hollowart.ts`, `things.ts` the habitats, the hollow, the jars · `panels.ts`, `catching.ts`,
   `brought.ts`, `hollow.ts`, `card.ts` what stands round the stage · `battles.ts` the rating, finding a match, a
-  spar and the last matches · `replay.ts`, `fightplay.ts` a match's fight worked out again and played on the stage
+  spar and the last matches · `people.ts` picking another player · `replay.ts`, `fightplay.ts` a match's fight worked out again and played on the stage
   (fetched when one is first watched) · `told.ts` its words and what it works out of Leaf's view · `wire.ts`,
   `play.ts` reading Leaf · `sound.ts` · `critters.css`
 - `treasury.ts`, `signpost.ts`, `camps.ts`, `mailbox.ts` the Treasury, ways between camps, the mailbox

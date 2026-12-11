@@ -3,27 +3,13 @@
  * matches, and the sheet a match is watched and told under. Leaf fights every match; this asks for one and shows it.
  */
 import type { Match, Stood } from "@sequoia-leaf/critters/shapes.ts";
-import { el, icon as glyph, pic } from "@sequoia-leaf/kit/dom.ts";
-import { member } from "@sequoia-leaf/kit/live.ts";
-import { ask } from "@sequoia-leaf/kit/net.ts";
-import { readBoard } from "@sequoia-leaf/kit/person.ts";
+import { el, icon as glyph } from "@sequoia-leaf/kit/dom.ts";
 import { whole } from "@sequoia-leaf/kit/say.ts";
 
-import { faceFor } from "../faces.ts";
-import { guild } from "../guild.ts";
 import { button } from "../hud.ts";
 import { framed, type Host } from "./panels.ts";
-import {
-  formNo,
-  foughtLine,
-  matchLine,
-  paidLine,
-  ratingMoved,
-  refusedLine,
-  RESULT_WORDS,
-  type Someone,
-  sparrable,
-} from "./told.ts";
+import { type PeopleAt, peoplePicker } from "./people.ts";
+import { formNo, foughtLine, matchLine, paidLine, ratingMoved, refusedLine, RESULT_WORDS } from "./told.ts";
 
 /** A match on the stage: being played, or over and told. */
 export interface Watching {
@@ -36,12 +22,8 @@ export interface Watching {
 }
 
 /** Where the Battles sheet is: on its board, or picking somebody to spar with. */
-export interface BattlesAt {
+export interface BattlesAt extends PeopleAt {
   picking: boolean;
-  find: string;
-  /** Those on the Critters board, once Leaf has said. */
-  board:
-    readonly { readonly id: string; readonly name: string; readonly score: number; readonly you: boolean }[] | null;
 }
 
 export interface BattleActs {
@@ -205,82 +187,7 @@ function board(h: Host, at: BattlesAt, acts: BattleActs): HTMLElement[] {
   ].filter((n) => n !== null);
 }
 
-/** Everybody the page knows of: those about and seen lately as the town has them, and those on the Critters board. */
-function known(at: BattlesAt): Someone[] {
-  const me = member()?.id;
-  const rated = new Map((at.board ?? []).map((r) => [r.id, r.score]));
-  const about: Someone[] = [...guild.whereabouts().values()].map((w) => ({
-    id: w.id,
-    name: w.name,
-    where: w.state === "live" ? "town" : w.state === "listed" ? "about" : "lately",
-    rating: rated.get(w.id) ?? null,
-  }));
-  const there = new Set(about.map((p) => p.id));
-  const onBoard: Someone[] = (at.board ?? [])
-    .filter((r) => !there.has(r.id))
-    .map((r) => ({ id: r.id, name: r.name, where: "board", rating: r.score }));
-  return [...about, ...onBoard].filter((p) => p.id !== me);
-}
-
-const WHERE: Readonly<Record<Someone["where"], string>> = {
-  town: "In town",
-  about: "Elsewhere",
-  board: "On the board",
-  lately: "Seen lately",
-};
-
 function picker(h: Host, at: BattlesAt): HTMLElement[] {
-  const find = el("input", "k-field k-grow", {
-    type: "search",
-    placeholder: "Find a player",
-    "aria-label": "Find a player",
-    maxlength: 32,
-  });
-  find.value = at.find;
-  find.dataset.keep = "find";
-  const list = el("div", "cr-people");
-  const draw = (): void => {
-    const found = sparrable(known(at), at.find);
-    if (found.length === 0) {
-      const none = at.find.trim() === "" ? "Nobody else is about." : "Nobody by that name is about or on the board.";
-      list.replaceChildren(el("div", "k-read k-dim cr-none", { text: none }));
-      return;
-    }
-    list.replaceChildren(
-      ...found.map((p) => {
-        const row = el(
-          "button",
-          "k-card cr-row cr-person",
-          { type: "button", "aria-label": `Spar with ${p.name}` },
-          el("span", "k-slot cr-pic cr-face", {}, pic(faceFor(p.id, p.name, true), 2)),
-          el(
-            "span",
-            "k-grow cr-lines",
-            {},
-            el("b", "cr-name", { text: p.name }),
-            el("span", "k-label", {
-              text: p.rating === null ? WHERE[p.where] : `${WHERE[p.where]}. Rating ${p.rating}`,
-            }),
-          ),
-          el("span", "cr-tag", { text: "Spar" }),
-        );
-        row.dataset.keep = `spar ${p.id}`;
-        h.life.on(row, "click", () => void h.send({ do: "spar", with: p.id }, row));
-        return row;
-      }),
-    );
-  };
-  h.life.on(find, "input", () => {
-    at.find = find.value;
-    draw();
-  });
-  draw();
-  if (at.board === null)
-    void (async () => {
-      const said = await ask("/v1/game/play/critters/standings");
-      at.board = (said.status === 200 ? readBoard(said.body)?.top : null) ?? [];
-      if (list.isConnected) draw();
-    })();
   const back = button("wood sm", [glyph("back"), "Back"], () => {
     at.picking = false;
     h.render();
@@ -288,8 +195,11 @@ function picker(h: Host, at: BattlesAt): HTMLElement[] {
   back.dataset.keep = "back";
   return [
     el("div", "cr-who", {}, back, el("span", "k-read k-grow", { text: "A spar moves no rating and pays no xp." })),
-    el("div", "k-row", {}, find),
-    list,
+    ...peoplePicker(h.life, at, {
+      word: "Spar",
+      label: (name) => `Spar with ${name}`,
+      pick: (p, row) => void h.send({ do: "spar", with: p.id }, row),
+    }),
   ];
 }
 
