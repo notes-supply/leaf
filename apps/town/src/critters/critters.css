@@ -392,38 +392,97 @@
 }
 
 /* The walk: where to, how long, what to carry; then what has happened so far. */
+/* Only the list scrolls. Leave at least one route in reach on a short landscape screen. */
+.cr-sheet:has(.cr-plan) > .k-body {
+  container-type: inline-size;
+  gap: calc(var(--u) * 4);
+}
 .cr-places {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: calc(var(--u) * 36);
   gap: var(--u);
 }
 .cr-place {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto calc(var(--u) * 30);
   gap: calc(var(--u) * 3);
   padding: var(--u) calc(var(--u) * 3);
 }
+.cr-place .cr-name {
+  white-space: normal;
+}
+.cr-place .cr-level {
+  text-align: right;
+}
 .cr-dwellers {
-  flex: none;
   display: flex;
   gap: var(--u);
 }
 .cr-dwellers > .cr-pic {
   border-width: var(--u);
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
-/* How long and what to carry, side by side under the places. */
+.cr-dwellers canvas {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
 .cr-plan {
+  flex: none;
   display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
-  gap: calc(var(--u) * 5);
+  gap: calc(var(--u) * 3);
 }
-.cr-lengths {
-  padding: 0;
+.cr-lengths > .k-btn {
+  padding-inline: var(--u);
 }
 .cr-carry .k-btn {
   flex: none;
 }
 .cr-sap {
-  min-width: calc(var(--u) * 10);
+  min-width: calc(var(--u) * 32);
   text-align: center;
-  font: var(--f-head);
+  font: var(--f-name);
+  white-space: nowrap;
+}
+.cr-depart {
+  border-top: var(--u) solid var(--k-edge);
+  padding-top: calc(var(--u) * 3);
+}
+.cr-depart .k-btn.wide {
+  width: auto;
+  flex: 0 0 38%;
+}
+@container (width < 550px) {
+  .cr-place .cr-name {
+    font: var(--f-ui);
+  }
+}
+@container (width < 435px) {
+  .cr-place {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--u);
+  }
+  .cr-place .cr-level {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+  .cr-plan .k-row {
+    gap: calc(var(--u) * 2);
+  }
+  .cr-depart .k-btn.wide {
+    flex: none;
+  }
+  .cr-carry .cr-lines {
+    gap: 0;
+  }
+}
+.cr-destination {
+  font: var(--f-ui);
+}
+.cr-walkhead .cr-name,
+.cr-out .cr-name {
+  white-space: normal;
 }
 .cr-walkhead {
   display: flex;
@@ -941,8 +1000,24 @@ button.cr-bagged {
     animation: none;
   }
   .cr-over {
+    max-width: 100%;
     align-self: end;
     padding-bottom: calc(var(--u) * 3);
+  }
+  .cr-ribbon {
+    max-width: 100%;
+  }
+  .cr-out,
+  .cr-walkhead {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .cr-walkhead .cr-lines {
+    flex: none;
+  }
+  .cr-out .cr-name {
+    font: var(--f-ui);
   }
   .cr-dock {
     justify-self: stretch;
@@ -966,13 +1041,14 @@ button.cr-bagged {
   #critters.moment .cr-dock {
     display: flex;
   }
-  .cr-starters,
-  .cr-plan {
-    grid-template-columns: minmax(0, 1fr);
+  #critters:has(.cr-plan) {
+    grid-template-rows: auto 23dvh minmax(0, 1fr) auto;
   }
   .cr-starters {
+    grid-template-columns: minmax(0, 1fr);
     overflow-y: auto;
   }
+
   .cr-who {
     flex-wrap: wrap;
   }
@@ -1116,16 +1192,8 @@ button.cr-bagged {
   .cr-jars {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  /* A place's name has a line to itself, who lives there under it; what is bought has its buttons under its words. */
-  .cr-place,
   .cr-item {
     flex-wrap: wrap;
-  }
-  .cr-place > .cr-name {
-    flex-basis: 100%;
-  }
-  .cr-place > .cr-dwellers {
-    flex: 1;
   }
   .cr-item > .cr-lines {
     flex-basis: 60%;

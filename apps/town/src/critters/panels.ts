@@ -14,7 +14,7 @@ import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { RARITIES } from "@sequoia-leaf/pulls";
 
 import { button } from "../hud.ts";
-import { itemPic } from "./things.ts";
+import { dockPic, itemPic } from "./things.ts";
 import {
   asSetOff,
   calledOf,
@@ -214,8 +214,10 @@ function planner(h: Host): HTMLElement[] {
   const plan = keptPlan(v);
   const keep = (): void => void keepText(KEPT, JSON.stringify(plan));
   const most = Math.min(v.bag.sap, NUMBERS.walk.sap);
-  const places = el("div", "cr-places");
+  const places = el("div", "cr-places k-scroll");
+  const destination = el("span", "k-grow cr-destination");
   const cards = PLACES.map((p) => {
+    if (p.id === plan.place) destination.textContent = placeTitle(p);
     const card = el(
       "button",
       "k-card cr-place",
@@ -226,6 +228,7 @@ function planner(h: Host): HTMLElement[] {
     );
     h.life.on(card, "click", () => {
       plan.place = p.id;
+      destination.textContent = placeTitle(p);
       keep();
       for (const [i, c] of cards.entries()) c.setAttribute("aria-pressed", String(PLACES[i]?.id === p.id));
     });
@@ -233,58 +236,60 @@ function planner(h: Host): HTMLElement[] {
   });
   places.append(...cards);
   const lengths = choices(
-    NUMBERS.walk.minutes.map((m) => ({ id: String(m), name: walkName(m) })),
+    NUMBERS.walk.minutes.map((m) => ({ id: String(m), name: m % 60 === 0 ? `${m / 60}h` : `${m}m` })),
     {
       kind: "radio",
       name: "How long",
+      row: "cr-lengths",
       chosen: String(plan.minutes),
-      look: "sm",
       choose(id) {
         plan.minutes = Number(id);
         keep();
       },
     },
   );
-  const carried = el("b", "cr-sap", { text: String(plan.sap) });
-  const step = (by: number): void => {
+  const carried = el("output", "cr-sap", { "aria-label": "Sap to carry" });
+  const less = button("wood icon", [glyph("down")], () => step(-1));
+  const more = button("wood icon", [glyph("up")], () => step(1));
+  less.setAttribute("aria-label", "Carry less sap");
+  more.setAttribute("aria-label", "Carry more sap");
+  function step(by: number): void {
     plan.sap = Math.max(0, Math.min(most, plan.sap + by));
-    carried.textContent = String(plan.sap);
-    keep();
-  };
+    carried.textContent = `${plan.sap} / ${most}`;
+    less.disabled = plan.sap === 0;
+    more.disabled = plan.sap === most;
+    if (by !== 0) keep();
+  }
+  step(0);
   const go = button("wide", ["Set off"], (b) => {
     void h.send({ do: "walk", place: plan.place, minutes: plan.minutes, sap: plan.sap }, b);
   });
-  if (v.party.length === 0) go.classList.add("off");
+  go.disabled = v.party.length === 0;
   return [
     places,
     el(
       "div",
       "cr-plan",
       {},
+      lengths.el,
       el(
         "div",
-        "k-col",
+        "k-row cr-carry",
         {},
-        el("div", "k-label", { text: "How long" }),
-        el("div", "k-tabs cr-lengths", {}, lengths.el),
-      ),
-      el(
-        "div",
-        "k-col",
-        {},
-        el("div", "k-label", { text: "Sap to carry" }),
+        pic(itemPic("sap")),
         el(
           "div",
-          "k-row cr-carry",
+          "k-grow cr-lines",
           {},
-          button("wood sm icon", [glyph("down")], () => step(-1)),
-          carried,
-          button("wood sm icon", [glyph("up")], () => step(1)),
-          el("span", "k-dim", { text: `of ${v.bag.sap}` }),
+          el("b", "cr-name", { text: "Sap" }),
+          el("span", "k-read k-dim", { text: "1 per loss to keep walking." }),
         ),
+        less,
+        carried,
+        more,
       ),
+      el("div", "k-row cr-depart", {}, pic(dockPic("walk")), destination, go),
     ),
-    go,
   ];
 }
 
@@ -293,7 +298,7 @@ export function journal(v: PageView): HTMLElement {
   const walk = v.walk;
   const list = el("ol", "cr-journal");
   if (!walk) return list;
-  if (walk.stretches.length === 0) list.append(el("li", "k-read k-dim", { text: "Nothing has happened yet." }));
+  if (walk.stretches.length === 0) list.append(el("li", "k-read k-dim", { text: "No encounters yet." }));
   for (const s of walk.stretches) {
     const told = stretchTold(s);
     const wild = s.meeting?.wild ?? [];
@@ -325,7 +330,7 @@ function walking(h: Host): HTMLElement[] {
   const back = walk.home !== null;
   const call = back
     ? button("wide", ["Welcome them home"], (b) => void h.send({ do: "home" }, b))
-    : button("wood sm", ["Call them home"], (b) => void h.send({ do: "home" }, b));
+    : button("wood sm", ["Return early"], (b) => void h.send({ do: "home" }, b));
   const left = el("b", "k-gold cr-left", {
     text: back ? homeLine(walk.home?.why ?? "done") : `${until(walk.until, h.now())} left`,
   });
@@ -341,7 +346,7 @@ function walking(h: Host): HTMLElement[] {
         {},
         el("b", "cr-name", { text: place ? placeTitle(place) : placeName(walk.place) }),
         left,
-        el("span", "k-label", { text: `${walkName(walk.minutes)} walk. Sap carried: ${walk.sap}.` }),
+        el("span", "k-dim", { text: `${walkName(walk.minutes)} · ${walk.sap} sap` }),
       ),
       back ? null : call,
     ),
