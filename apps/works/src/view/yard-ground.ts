@@ -15,6 +15,7 @@ import { MARGIN } from "../art/ground.ts";
 import { LYING, rawAt } from "../art/lying.ts";
 import { CLAY, COAL, DEEP, IRON, LILAC } from "../art/pal.ts";
 import type { Box, Cleared } from "../ground-source.ts";
+import { FAR, type Lane } from "../lane.ts";
 import { BUSH_IN, BUSH_OUT, BUSH_VERTEX, Bushes, HEDGE_PAINT, nearCleared, placeBushes, yardRow } from "./hedge.ts";
 
 const vec3 = (hex: string): string =>
@@ -129,6 +130,11 @@ uniform ivec2 land;
 uniform vec2 depot;
 /** A yard on its site, the country round it: its ground it has not cleared is the country's, its hedgerows over it (\`YARD_BUSHES_V\`). */
 uniform bool sited;
+/** The lane's field (\`lane.ts\`): its points in \`laneBox\` (their corner and size, in points from the land's corner). */
+uniform highp usampler2D laneField;
+uniform ivec4 laneBox;
+/** A part made again: what it leaves to the country is wiped, not left as it was. */
+uniform bool wipe;
 ${FRAME_IN}
 out vec4 colour;
 ${GROUND_ART}
@@ -137,6 +143,23 @@ uvec4 at(ivec2 t) { return texelFetch(tiles, clamp(t, ivec2(0), land - 1), 0); }
 bool wet(float x, float y) { return at(tileOf(x, y)).g > 0u; }
 bool ringedWet(float x, float y, float r) { return wet(x - r, y) && wet(x + r, y) && wet(x, y - r) && wet(x, y + r); }
 bool ringedDry(float x, float y, float r) { return !wet(x - r, y) && !wet(x + r, y) && !wet(x, y - r) && !wet(x, y + r); }
+int lanePoint(int i, int j) {
+  if (i < laneBox.x || j < laneBox.y || i >= laneBox.x + laneBox.z || j >= laneBox.y + laneBox.w) return ${FAR};
+  return int(texelFetch(laneField, ivec2(i - laneBox.x, j - laneBox.y), 0).r);
+}
+/** How far a pixel of the land (none negative) is outside the lane's edge, as \`laneTd\` works it out: the same whole numbers. */
+float laneAt(int x, int y) {
+  int i = x / 4, j = y / 4, fx = x - 4 * i, fy = y - 4 * j;
+  int s = (4 - fx) * (4 - fy) * lanePoint(i, j) + fx * (4 - fy) * lanePoint(i + 1, j)
+    + (4 - fx) * fy * lanePoint(i, j + 1) + fx * fy * lanePoint(i + 1, j + 1);
+  return float(s) / 64.0 - 16.0;
+}
+vec3 packedEarth(int x, int y, float td) {
+  if (td > -2.2) return EARTH[0];
+  if (hash(x >> 1, y, 43) > 0.994) return STONE[1];
+  if (hash(x, y >> 1, 44) > 0.985) return EARTH[0];
+  return vnoise(float(x) / 15.0, float(y) / 8.0, 41) > 0.62 ? EARTH[2] : EARTH[1];
+}
 
 vec3 floorAt(int x, int y) {
   float fx = float(x), fy = float(y);
@@ -163,6 +186,9 @@ vec3 floorAt(int x, int y) {
     }
     if (!ringedDry(jx, jy, 5.0)) return EARTH[0];
   }
+  // The lane, worn through whatever lies in the ground and through the forest's floor alike.
+  float lt = laneAt(x, y) + (vnoise(fx / 5.0, fy / 5.0, 61) - 0.5) * 2.4;
+  if (lt < 0.0) return packedEarth(x, y, lt);
   // What lies in the ground: a soft-edged patch round every tile that holds it.
   ivec2 t = ivec2(floor(vec2(fx, fy) / float(TILE)));
   int d = 0;
@@ -185,19 +211,12 @@ vec3 floorAt(int x, int y) {
     if (hash(x, y, 8) > 0.975) return GREEN[1];
     return n > 0.62 ? GREEN[0] : n < 0.3 ? DEEP[1] : DEEP[2];
   }
-  // The packed earth round the depot, and the path from its door down to the gate.
+  // The packed earth round the depot, and by the lane.
   float cxp = (depot.x + 0.5) * float(TILE), cyp = (depot.y + 0.5) * float(TILE);
-  float path = 99.0;
-  if (fy > cyp) path = abs(fx - cxp + (vnoise(3.0, fy / 30.0, 6) - 0.5) * 8.0) - (6.0 + vnoise(5.0, fy / 14.0, 6) * 4.0);
   float ax = (fx - cxp) / 1.35, ay = fy - cyp;
   float yard = ax * ax + ay * ay > 81.0 * 81.0 ? 99.0 : length(vec2(ax, ay)) - (62.0 + (vnoise(fx / 24.0, fy / 24.0, 5) - 0.5) * 34.0);
-  float td = min(yard, path);
-  if (td < 0.0) {
-    if (td > -2.2) return EARTH[0];
-    if (hash(x >> 1, y, 43) > 0.994) return STONE[1];
-    if (hash(x, y >> 1, 44) > 0.985) return EARTH[0];
-    return vnoise(fx / 15.0, fy / 8.0, 41) > 0.62 ? EARTH[2] : EARTH[1];
-  }
+  float td = min(yard, lt);
+  if (td < 0.0) return packedEarth(x, y, td);
   // Grass, with lighter and darker drifts and tufts, darker along the map's edge.
   float n = vnoise(fx / 34.0, fy / 13.0, 3);
   int idx = n > 0.7 ? 3 : n < 0.27 ? 1 : 2;
@@ -212,8 +231,8 @@ ${ART_HERE}
   // Past the ground's bounds (the land and the forest's margin round it) nothing is drawn, as on the CPU.
   if (art.x < -${MARGIN.l} || art.y < -${MARGIN.t} || art.x >= land.x * TILE + ${MARGIN.r} || art.y >= land.y * TILE + ${MARGIN.b}) discard;
   vec3 c = floorAt(art.x, art.y);
-  if (c.r < 0.0) discard;
-  colour = vec4(c, 1.0);
+  if (c.r < 0.0 && !wipe) discard;
+  colour = c.r < 0.0 ? vec4(0.0) : vec4(c, 1.0);
 }`;
 
 /** A yard on its site's hedgerows, a bush an instance (`view/hedge.ts`), laid on its floor's frame. */
@@ -269,9 +288,19 @@ ${ART_HERE}
   colour = texelFetch(kept, t, 0);
 }`;
 
-/** What a draw of the floor shows: the floor made from the land as `cleared` says (`whose` naming that), or a part of it made before (`baked`), and the box it covers in the land's art pixels. */
+/**
+ * What a draw of the floor shows: the floor made from the land as `cleared` says (`whose` naming that), with
+ * its lane (`lane.ts`), wiping what it leaves to the country where a part is made again (`wipe`); or a part of
+ * it made before (`baked`), and the box it covers in the land's art pixels.
+ */
 export type FloorFrom =
-  | { readonly cleared: Cleared; readonly whose: string; readonly sited?: boolean }
+  | {
+      readonly cleared: Cleared;
+      readonly whose: string;
+      readonly sited?: boolean;
+      readonly lane?: Lane | null;
+      readonly wipe?: boolean;
+    }
   | { readonly baked: WebGLTexture | null; readonly cell: Box };
 
 /** How long the card has to make the floor ready before the page keeps the floor made on the CPU for good, in milliseconds. */
@@ -362,8 +391,11 @@ export class YardFloor {
   #vao: WebGLVertexArrayObject | null = null;
   #tiles: WebGLTexture | null = null;
   #whose: string | null = null;
-  /** The land's tiles' nearness to cleared ground as last sent (`nearCleared`): which cells may hold a bush. */
-  #near: { readonly land: Land; readonly near: Uint8Array } | null = null;
+  /** The lane's field on the card, and the lane it was sent for (undefined: none sent yet). */
+  #laneTex: WebGLTexture | null = null;
+  #lane: Lane | null | undefined = undefined;
+  /** The land's tiles' nearness to cleared ground as last sent (`nearCleared`), and the lane's tiles: which cells may hold a bush. */
+  #near: { readonly land: Land; readonly near: Uint8Array; readonly lane: Uint8Array | undefined } | null = null;
   /** The bushes' cells on the card. */
   #drawn: Bushes | null = null;
   readonly #at = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
@@ -461,14 +493,21 @@ export class YardFloor {
       gl.uniform1i(at("kept"), 0);
       gl.uniform4i(at("cell"), from.cell.x, from.cell.y, from.cell.w, from.cell.h);
     } else {
+      const lane = from.lane ?? null;
       gl.uniform1i(at("tiles"), 0);
       gl.uniform2i(at("land"), land.w, land.h);
       gl.uniform2f(at("depot"), land.depot[0], land.depot[1]);
-      gl.uniform1i(at("sited"), Number("cleared" in from && from.sited === true));
+      gl.uniform1i(at("sited"), Number(from.sited === true));
+      gl.uniform1i(at("wipe"), Number(from.wipe === true));
+      gl.uniform1i(at("laneField"), 1);
+      const b = lane?.box ?? { x: 0, y: 0, w: 0, h: 0 };
+      gl.uniform4i(at("laneBox"), b.x, b.y, b.w, b.h);
+      this.#sendLane(gl, lane);
+      if (this.#near !== null && this.#near.lane !== lane?.tiles) this.#whose = null;
     }
     if ("whose" in from && this.#whose !== from.whose) {
-      // How near cleared ground each tile is, where a yard on its site has its hedgerows (`view/hedge.ts`).
-      this.#near = { land, near: nearCleared(land, from.cleared) };
+      // How near cleared ground each tile is, where a yard on its site has its hedgerows (`view/hedge.ts`), none on its lane.
+      this.#near = { land, near: nearCleared(land, from.cleared), lane: from.lane?.tiles };
       // The painter has the card premultiply what it is given by its alpha: tiles are numbers, not colours.
       const premultiplied = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) === true;
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -506,7 +545,11 @@ export class YardFloor {
       part ? across(part.x + part.w) : 1,
       Math.max(a, b),
     );
+    // A wipe writes what it leaves to the country as nothing, over what the part held: blended, it would leave that.
+    const wipe = "wipe" in from && (from.wipe ?? false);
+    if (wipe) gl.disable(gl.BLEND);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    if (wipe) gl.enable(gl.BLEND);
     if ("cleared" in from && from.sited === true)
       this.#bushes(
         gl,
@@ -518,6 +561,38 @@ export class YardFloor {
         part ?? { x, y, w: frame.w / frame.scale, h: frame.h / frame.scale },
       );
     return true;
+  }
+
+  /** The lane's field on texture unit 1, sent again only for another lane (a texel of nothing for none); unit 0 left active. */
+  #sendLane(gl: WebGL2RenderingContext, lane: Lane | null): void {
+    gl.activeTexture(gl.TEXTURE1);
+    if (this.#laneTex === null) {
+      this.#laneTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.#laneTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      this.#lane = undefined;
+    } else gl.bindTexture(gl.TEXTURE_2D, this.#laneTex);
+    if (this.#lane !== lane) {
+      const has = lane !== null && lane.box.w > 0 && lane.box.h > 0;
+      const premultiplied = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) === true;
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.R8UI,
+        has ? lane.box.w : 1,
+        has ? lane.box.h : 1,
+        0,
+        gl.RED_INTEGER,
+        gl.UNSIGNED_BYTE,
+        has ? lane.field : Uint8Array.of(FAR),
+      );
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiplied);
+      this.#lane = lane;
+    }
+    gl.activeTexture(gl.TEXTURE0);
   }
 
   /** On a yard on its site, its hedgerows over the floor just drawn, within `part` (art pixels), its tiles on unit 0. */
@@ -534,7 +609,7 @@ export class YardFloor {
     const at = (name: string): WebGLUniformLocation | null => gl.getUniformLocation(p, name);
     const near = this.#near?.land === land ? this.#near.near : null;
     if (near === null) return;
-    const placed = placeBushes(part.x, part.y, part.x + part.w, part.y + part.h, yardRow(land, near));
+    const placed = placeBushes(part.x, part.y, part.x + part.w, part.y + part.h, yardRow(land, near, this.#near?.lane));
     if (placed.length === 0) return;
     gl.uniform2f(at("corner"), x, y);
     gl.uniform1f(at("scale"), frame.scale);
@@ -608,6 +683,8 @@ export class YardFloor {
     this.#at.clear();
     this.#whose = null;
     this.#near = null;
+    this.#laneTex = null;
+    this.#lane = undefined;
     this.#drawn = null;
     this.#linked = false;
     this.#compiling = gl.getExtension("KHR_parallel_shader_compile");
@@ -661,6 +738,7 @@ export function drawYardGround(
   cleared: Cleared,
   box: Box,
   sited = false,
+  lane: Lane | null = null,
 ): void {
   const frame: CustomFrame = {
     w: gl.drawingBufferWidth,
@@ -672,5 +750,5 @@ export function drawYardGround(
     disc: [0, 0, -1],
   };
   gl.viewport(0, 0, frame.w, frame.h);
-  new YardFloor().draw(gl, frame, land, { cleared, whose: "review", sited }, box.x, box.y);
+  new YardFloor().draw(gl, frame, land, { cleared, whose: "review", sited, lane }, box.x, box.y);
 }

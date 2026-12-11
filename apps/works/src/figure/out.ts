@@ -400,7 +400,7 @@ export class Out {
     const fromIn = this.solids.inside(from);
     if (fromIn === this.solids.inside(to)) return null;
     const porch = this.solids.outside();
-    const sill = { x: porch.x, y: porch.y - SILL };
+    const sill = this.solids.sill(SILL);
     const [a, b] = fromIn ? [sill, porch] : [porch, sill];
     const via = far(from, a) + far(a, b) + far(b, to);
     if (via > far(from, to) * BY_GATE.most + BY_GATE.spare) return null;
@@ -423,10 +423,16 @@ export class Out {
     if (this.solids.inside(soon) !== inside && !this.#inGate(soon) && !this.#inGate(this.abroad.place)) f.hop();
   }
 
-  /** Whether a place is in the gate: on its porch or the tile just inside it, where a person goes through without a hop. */
+  /** Whether a place is in the gate (on its porch or the tile just inside it) or on the lane through the fence, where a person goes through without a hop. */
   #inGate(p: Place): boolean {
+    if (this.solids.onLane(p)) return true;
     const porch = this.solids.outside();
-    return Math.abs(p.x - porch.x) <= 8 && p.y >= porch.y - 32 && p.y < porch.y;
+    const at = this.solids.sill(1);
+    // In from the porch along the way in, and across it.
+    const [ix, iy] = [porch.x - at.x, porch.y - at.y];
+    const [dx, dy] = [porch.x - p.x, porch.y - p.y];
+    const inward = dx * ix + dy * iy;
+    return Math.abs(dx * iy - dy * ix) <= 8 && inward > 0 && inward <= 32;
   }
 
   /**
@@ -486,7 +492,7 @@ export class Out {
     if (to === null) return false;
     const from = this.abroad.place;
     const gate = this.solids.gateFor(from);
-    const sill = gate && { x: gate.porch.x, y: gate.porch.y - SILL };
+    const sill = gate && { x: gate.porch.x - gate.out[0] * SILL, y: gate.porch.y - gate.out[1] * SILL };
     const you = this.solids.you;
     const byGate =
       gate !== null &&

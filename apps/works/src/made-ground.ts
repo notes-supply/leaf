@@ -11,6 +11,7 @@ import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { TILE } from "./art/belts.ts";
 import type { Ground } from "./art/ground.ts";
 import type { Box, Cleared } from "./ground-source.ts";
+import { type IBox, type Lane, laneMoved } from "./lane.ts";
 import type { Sign } from "./layout.ts";
 import { shapes } from "./shapes.ts";
 import { lap } from "./spent.ts";
@@ -68,6 +69,8 @@ export class MadeGround implements GroundOnCard {
   readonly #p: Painter;
   /** The parts made for each of the last two lines of whose the land is (now, and with what is being cleared cleared), by their corner. */
   readonly #made = new Map<string, Map<string, Part>>();
+  /** The lane the parts were made with: where it moves, the parts it touched are made again (`#laneNow`). */
+  #lane: Lane | null = null;
 
   constructor(src: Ground, p: Painter) {
     this.#src = src;
@@ -165,7 +168,23 @@ export class MadeGround implements GroundOnCard {
     return { ...box, sheet };
   }
 
+  /** The parts the lane touched since they were made let go, to be made again with it as it is now. */
+  #laneNow(): void {
+    const now = this.#src.lane;
+    if (now === this.#lane) return;
+    const moved = laneMoved(this.#lane, now);
+    this.#lane = now;
+    if (moved === null) return;
+    for (const parts of this.#made.values())
+      for (const [key, part] of parts)
+        if (meets(part, moved)) {
+          this.#p.drop(part.sheet);
+          parts.delete(key);
+        }
+  }
+
   #partsFor(hands: Hands): Map<string, Part> {
+    this.#laneNow();
     const had = this.#made.get(hands.whose);
     if (had) return had;
     // Two kept: the ground now, and the ground with a plot being cleared cleared.
@@ -191,6 +210,9 @@ export interface GroundOnCard {
 
 /** How large a part of the floor is made on the card at a time, in art pixels. */
 const CELL = 256;
+
+/** Whether two boxes meet. */
+const meets = (a: Box, b: IBox): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /** What the floor shows: which plots are cleared (one being cleared is not yet). */
 const lineOf = (hands: Hands): string => hands.whose.replaceAll("2", "0");
@@ -221,6 +243,8 @@ interface Made {
   readonly parts: Set<string>;
   /** The parts whose floor is made but not yet the pictures that stand on it. */
   readonly bare: Set<string>;
+  /** The lane its parts were made with: where it moves, the parts it touched are made again, over what they held. */
+  lane: Lane | null;
 }
 
 /**
@@ -345,8 +369,18 @@ export class ShaderGround implements GroundOnCard {
       layer: this.#spare.pop() ?? this.#p.layer(),
       parts: new Set<string>(),
       bare: new Set<string>(),
+      lane: this.#src.lane,
     };
     this.#lines.set(line, made);
+    if (made.lane !== this.#src.lane) {
+      const moved = laneMoved(made.lane, this.#src.lane);
+      made.lane = this.#src.lane;
+      if (moved !== null)
+        for (const part of partsIn(moved, b)) {
+          made.parts.delete(keyOf(part));
+          made.bare.delete(keyOf(part));
+        }
+    }
     const due = (part: Box): boolean => !made.parts.has(keyOf(part)) || made.bare.has(keyOf(part));
     const seen = partsIn(box, b);
     const queue = seen.filter(due);
@@ -377,7 +411,7 @@ export class ShaderGround implements GroundOnCard {
             card,
             frame,
             this.#src.land,
-            { cleared: hands.cleared, whose: line, sited: this.#src.sited },
+            { cleared: hands.cleared, whose: line, sited: this.#src.sited, lane: made.lane, wipe: had !== undefined },
             b.x,
             b.y,
             part,

@@ -30,7 +30,7 @@ import { type Answer, ask as askLeaf, isRecord } from "@sequoia-leaf/kit/net.ts"
 import { tilesText, whole } from "@sequoia-leaf/kit/say.ts";
 import type { Region } from "@sequoia-leaf/land";
 
-import { outsideGate } from "./figure/gate.ts";
+import { outsideGate, tellGate } from "./figure/gate.ts";
 import { type Asking, comingOf, num, shut } from "./home/routes.ts";
 import { type Site, siteOf } from "./site.ts";
 
@@ -68,6 +68,8 @@ export async function yourPlaces(home: Yard, ask: AskSite = siteOf): Promise<rea
   return yards.flatMap((yard, k): YourPlace[] => {
     const where = sites[k];
     if (where === null || where === undefined) return [];
+    // Its site's gate, where its lane begins and the trap waits (`figure/gate.ts`).
+    tellGate(yard.land, where.gate.x - where.box.x, where.gate.y - where.box.y);
     return [{ yard, site: yard.site, kind: yard.site === null ? "home" : "outpost", where }];
   });
 }

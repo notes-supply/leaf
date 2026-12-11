@@ -144,6 +144,7 @@ function ahead(d: StillDrawn, box: Box, done: Map<string, number>, until: number
   const L = layout(d.yard);
   const cleared = (n: number): boolean => L.owned[n] === true;
   const ground = groundOf(d.yard.land);
+  ground.lane = L.lane;
   while (k < squares.length && (performance.now() < until || clock.squares === 0)) {
     clock.squares++;
     const square = squares[k];
@@ -185,10 +186,12 @@ function make(
   const L = layout(d.yard);
   const cleared = (n: number): boolean => L.owned[n] === true;
   const ground = groundOf(d.yard.land);
+  // Its lane, as its own layout has it: the floor and what stands on it are made with it.
+  ground.lane = L.lane;
   layer.begin(box.w * scale, box.h * scale, undefined, scale);
   if (ready)
     g.custom((gl, frame) => {
-      floor.draw(gl, frame, d.yard.land, { cleared, whose: d.tag, sited: true }, box.x, box.y);
+      floor.draw(gl, frame, d.yard.land, { cleared, whose: d.tag, sited: true, lane: L.lane }, box.x, box.y);
     });
   else floorFromArt(g, ground, box, cleared);
   ground.drawThings(g, box, cleared);

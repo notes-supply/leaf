@@ -1,7 +1,7 @@
 /**
  * A tier-2 pair of the Works: the same views at two commits, side by side at native size.
  *
- *     bun apps/works/review/pair.ts <left-ref> <right-ref> [out-dir] [--size WxH] [--yard <stage>] [--serve <side>=<flags>]...
+ *     bun apps/works/review/pair.ts <left-ref> <right-ref> [out-dir] [--size WxH] [--yard <stage>|docks] [--serve <side>=<flags>]...
  *         [--offers] [--as-player] [--time [--swiftshader]] [--only <pattern>]
  *
  * Each ref is checked out in a worktree of its own (`git worktree add --detach`), installed, its pages
@@ -18,7 +18,9 @@
  * (`git fetch origin +pull/633/head:refs/remotes/origin/pr/633`). `--serve right="--crowd 22 --riders 20"` gives a
  * side's play server more flags (each ref's own server knows only its own). It is a heavy run: start it under a
  * memory cap and a slot, as the project's rules say. `--yard large` stages Tester's yard as that staged yard
- * (`packages/factory/test/yards.ts`) instead, on the first home site that fits it (`fits`), the capital's first.
+ * (`packages/factory/test/yards.ts`) instead, on the first home site that fits it (`fits`), the capital's first;
+ * `--yard docks`, the large one with three loading docks at its south end (`docked`). Each is staged as its text, so a
+ * side whose own stages lack it stages it all the same.
  * `--as-player` opens the page as a player's device does, afresh, and looks at the yard: as it opens, one and two
  * zoom steps out (the zoom-out key) and eight, on a phone (412x915), a Fold's inner screen (904x1000) and a desktop
  * (`--size`); dragged to each side of the plots it bought and of its land; and a neighbour's yard visited.
@@ -40,7 +42,8 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { fits, yardNeeds } from "@sequoia-leaf/country";
-import { isStage, type Stage, staged, STAGES } from "@sequoia-leaf/factory/test/yards.ts";
+import { encode, type Yard } from "@sequoia-leaf/factory";
+import { docked, isStage, type Stage, staged, STAGES } from "@sequoia-leaf/factory/test/yards.ts";
 
 const args = process.argv.slice(2);
 /** A bare flag: whether it was given, taken out of the arguments. */
@@ -53,8 +56,10 @@ const offers = given("--offers");
 const sizeAt = args.indexOf("--size");
 const yardAt = args.indexOf("--yard");
 const yardGiven = yardAt >= 0 ? (args.splice(yardAt, 2)[1] ?? "") : offers ? "hall" : "mid";
-if (!isStage(yardGiven)) throw new Error(`--yard: one of ${STAGES.join(", ")}`);
-const yardStage: Stage = yardGiven;
+if (!isStage(yardGiven) && yardGiven !== "docks") throw new Error(`--yard: one of ${STAGES.join(", ")} or docks`);
+/** The yard staged for Tester: a stage, or `docks` (`docked`: the large one with three docks at its south end). */
+const yardStage: Stage | "docks" = yardGiven;
+const yardNow = (): Yard => (yardStage === "docks" ? docked() : staged(yardStage));
 const [W = 1440, H = 900] = (sizeAt >= 0 ? (args.splice(sizeAt, 2)[1] ?? "") : "1440x900").split("x").map(Number);
 // Named places looked at on the desktop and on a phone: `--looks seam=1292,0,16;far=2048,1024,0` (x, y in world tiles, then
 // screen pixels a tile, 0 furthest out). With `--serve right="--regions <dir>:<n>"`, that side's play server holds the
@@ -787,7 +792,7 @@ function views(world: WorldData, home: number): View[] {
  */
 function homeFor(world: WorldData): number | { readonly town: number } {
   if (yardStage === "mid") return { town: 0 };
-  const need = yardNeeds(staged(yardStage));
+  const need = yardNeeds(yardNow());
   const order = world.towns.flatMap((t) => world.sites.filter((s) => s.kind === "home" && s.town === t.id));
   const site = order.find((s) => fits(s, need));
   if (site === undefined) throw new Error(`no home site fits a ${yardStage} yard (${need.w} by ${need.h})`);
@@ -902,6 +907,9 @@ async function drive(base: string, vs: readonly View[], dir: string, site?: stri
             ["eval", `(${JSON.stringify({ view: v.name })})`],
             ["look", `worksCountryAt(${v.look.x}, ${v.look.y})`, v.look.scale],
             ["wait", 2500],
+            // The wheel leaves the pointer on the place, whose card it opens: put off at the window's left edge.
+            ["move", 2, Math.round(v.h / 2)],
+            ["wait", 800],
           ]
         : []),
       ...(v.acts ?? []),
@@ -1006,7 +1014,8 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
       const body: unknown = await res.json();
       return typeof body === "object" && body !== null && "made" in body ? body.made : null;
     };
-    await stage("works", [{ yard: yardStage }]);
+    // Staged as its text, made by this checkout's stages: a side whose own list lacks the stage stages it all the same.
+    await stage("works", [{ text: encode(yardNow()) }]);
     const world: WorldData = JSON.parse(readFileSync(join(tree, "packages/world/data/world.json"), "utf8"));
     const made = await stage("world", [{ home: homeFor(world) }]);
     const home = placed(made);

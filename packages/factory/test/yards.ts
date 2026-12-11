@@ -413,6 +413,26 @@ export function staged(name: Stage, seed = 20_261_122): F.Yard {
   return y;
 }
 
+/** Three loading docks on a yard's southernmost free tiles of its own, six tiles apart at least, each facing east. */
+function docksSouth(y: F.Yard): void {
+  const { land } = y;
+  const put: number[] = [];
+  for (let i = y.kind.length - 1; i >= 0 && put.length < 3; i--) {
+    const [x, z] = [i % land.w, Math.floor(i / land.w)];
+    if (put.some((j) => Math.hypot((j % land.w) - x, Math.floor(j / land.w) - z) < 6)) continue;
+    if (y.kind[i] !== F.NONE) continue;
+    if (!("refused" in give(y, { do: "build", kind: "loading", x, y: z, dir: 0 }))) put.push(i);
+  }
+}
+
+/** The `large` yard with three loading docks on its southernmost free tiles (`docksSouth`), its owner there at its last tick. */
+export function docked(seed = 20_261_122): F.Yard {
+  const y = built("large", seed);
+  docksSouth(y);
+  y.seen = F.here(y);
+  return y;
+}
+
 function built(name: Stage, seed: number): F.Yard {
   if (name === "large") {
     const start = F.create({ seed });
