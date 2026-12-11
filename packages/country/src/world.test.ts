@@ -192,9 +192,10 @@ describe("a site's land made from the world's files", () => {
     expect(moved.yard.kind[there.depot[1] * there.w + there.depot[0]]).toBe(
       ours.kind[ours.land.depot[1] * ours.land.w + ours.land.depot[0]],
     );
+    // A built yard carries every plot it could buy whole (12-11, the lead): a site with room for them all round its land.
     const guild = builtYard(1);
     const guildRule = yardRule(guild);
-    const laid = landParts(worldSiteGround(flat, b, 0), guildRule);
+    const laid = landParts(worldSiteGround(flat, site(200, 240, 220, 170), 0), guildRule);
     const placed = placeOn(guild, landOf(laid), holdsOn(guildRule.home?.built ?? null, laid));
     if ("refused" in placed) throw new Error(placed.refused);
     const y = placed.yard;
