@@ -1133,9 +1133,15 @@
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      /* What a kept place is called: its first line beside the picture, cut short where it is long. */
+      /* What a kept place is called, beside the picture: on up to two lines, so a phone, which has no tip, shows it whole. */
       :is(#hand, #code) .facts > .name {
         color: var(--k-cream);
+        white-space: normal;
+        overflow-wrap: anywhere;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
       }
       /* The place whose blueprint is being named in place. */
       :is(#hand, #code) .place.naming {
