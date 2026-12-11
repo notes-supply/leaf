@@ -12,7 +12,7 @@ import { paced } from "@sequoia-leaf/kit/pace.ts";
 import { CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
-import { write } from "@sequoia-leaf/kit/text.ts";
+import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { clamp, type Ctx, hash, must, type Pt, type Rect } from "@sequoia-leaf/kit/util.ts";
 
 import type { Sprites } from "../sprites.ts";
@@ -58,6 +58,10 @@ export interface Actor {
   named: number;
   /** A word over it in place of its name (the move it is making), until a moment of the stage's clock. */
   says: { readonly text: string; readonly until: number } | null;
+  /** How much it has left, 0 to 1, as a bar over it in a colour; null for no bar. */
+  bar: { share: number; readonly colour: string } | null;
+  /** Where its bar and its words hang while it has a place of its own (in a fight): they stay there while it steps out. */
+  post: Pt | null;
 }
 
 export type Ask =
@@ -142,6 +146,8 @@ export interface Stage {
 }
 
 const FADE = 0.16;
+// How wide an actor's bar is, in pixels of the art.
+const BAR = 12;
 const SHADE = "#0b0710";
 // In pixels of the art, a second.
 const PACE = 20;
@@ -245,6 +251,8 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
       stirs: at.t + 1 + hash(x, y, 3) * 3,
       named: 0,
       says: null,
+      bar: null,
+      post: null,
     };
   }
 
@@ -509,14 +517,51 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
     g.globalAlpha = 1;
   }
 
-  function drawNames(): void {
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    for (const a of troupe.all) {
-      const said = a.says && a.says.until > at.t ? a.says.text : null;
-      if (a.hidden || (said === null && a.named < at.t && hover.key !== a.key)) continue;
+  /**
+   * What hangs over the actors: each one's bar, then the words (a name, or the move it is making). None covers
+   * another: one that would is hung higher, the farther actors first, so a crowd stays readable.
+   */
+  function drawOver(): void {
+    const z = lay.zoom;
+    const taken: Rect[] = [];
+    const clear = (r: Rect): boolean =>
+      taken.every((t) => r.x + r.w <= t.x || t.x + t.w <= r.x || r.y + r.h <= t.y || t.y + t.h <= r.y);
+    /** The first place at or above `r` that covers nothing hung before it, a step at a time. */
+    const hung = (r: Rect, up: number): Rect => {
+      const at2 = { ...r };
+      for (let n = 0; n < 6 && !clear(at2); n++) at2.y -= up;
+      taken.push(at2);
+      return at2;
+    };
+    const over = (a: Actor): Pt => a.post ?? { x: a.x, y: a.y - a.lift };
+    const shown = troupe.all.filter((a) => !a.hidden).toSorted((p, q) => over(p).y - over(q).y);
+    const tops = new Map<Actor, number>();
+    toArt();
+    for (const a of shown) {
+      if (!a.bar) continue;
       const f = critterFrames(a.species, a.form);
-      const y = dev(a.y - a.lift - f.tall - hoverOf(f, at.t, a.phase) - 3) - at.word * 10;
-      write(g, said ?? a.name, dev(a.x), y, {
+      const p = over(a);
+      const want = { x: Math.round(p.x - BAR / 2) - 1, y: Math.round(p.y - f.tall - 6), w: BAR + 2, h: 3 };
+      const r = hung(want, 4);
+      tops.set(a, r.y);
+      R(g, r.x, r.y, r.w, r.h, INK);
+      R(g, r.x + 1, r.y + 1, BAR, 1, "#4a3340");
+      R(g, r.x + 1, r.y + 1, Math.max(1, Math.round(BAR * clamp(a.bar.share, 0, 1))), 1, a.bar.colour);
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    // The words are in the screen's pixels: what is taken so far is brought to them.
+    for (const t of taken) Object.assign(t, { x: t.x * z, y: t.y * z, w: t.w * z, h: t.h * z });
+    for (const a of shown) {
+      const said = a.says && a.says.until > at.t ? a.says.text : null;
+      if (said === null && a.named < at.t && hover.key !== a.key) continue;
+      const f = critterFrames(a.species, a.form);
+      const p = over(a);
+      const head = tops.get(a) ?? p.y - f.tall - (a.post ? 0 : hoverOf(f, at.t, a.phase)) - 3;
+      const text = said ?? a.name;
+      const w = widthOf(g, text, at.word, true) + at.word * 2;
+      const want = { x: dev(p.x) - Math.round(w / 2), y: dev(head) - at.word * 10, w, h: at.word * 9 };
+      const r = hung(want, at.word * 10);
+      write(g, text, r.x + Math.round(w / 2), r.y, {
         px: at.word,
         align: "center",
         edge: INK,
@@ -539,7 +584,7 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
       g.setTransform(1, 0, 0, 1, 0, 0);
       tiled(land.night ? nightOf(land.strips.near) : land.strips.near, at.scroll * 1.5, lay.vh - NEAR_TALL);
     }
-    drawNames();
+    drawOver();
     if (at.dark > 0) {
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.globalAlpha = at.dark;
@@ -551,7 +596,7 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
 
   /** What the picture hangs on while nothing moves: drawn again only when this changes. */
   const still = (): string =>
-    `${Math.floor(at.t * 3.4)} ${Math.floor(at.t * (hollow && !land ? 12 : 0))} ${hover.key} ${troupe.all.length} ${troupe.all.filter((a) => a.says && a.says.until > at.t).length}`;
+    `${Math.floor(at.t * 3.4)} ${Math.floor(at.t * (hollow && !land ? 12 : 0))} ${hover.key} ${troupe.all.length} ${troupe.all.filter((a) => a.says && a.says.until > at.t).length} ${troupe.all.reduce((sum, a) => sum + (a.bar ? Math.round(a.bar.share * BAR) : 0), 0)}`;
   const moving = (): boolean =>
     at.fading !== 0 ||
     at.ask?.at === "walk" ||
