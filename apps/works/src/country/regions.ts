@@ -22,7 +22,7 @@ import {
 
 import { grey } from "../grey.ts";
 import { type Box, boxOfCells, cellKey, cellOf, cellsIn, extentOf, HAZE_CELL } from "./cells.ts";
-import { blockColours, FAR_BLOCK, litColours, WIDE_BLOCK } from "./colours.ts";
+import { blockColours, blockSites, FAR_BLOCK, litColours, WIDE_BLOCK } from "./colours.ts";
 
 /**
  * A region's pictures as the page holds them: a byte a tile (ground; sites, 0 on none, else the site's place in its
@@ -35,12 +35,18 @@ export interface Pictures {
   readonly sites: Uint8Array;
   readonly far: Uint8Array;
   readonly wide: Uint8Array;
+  /** Its sites a `WIDE_BLOCK` (`blockSites`), as sites.png names them, for the map's marks past the window. */
+  readonly blocks: Uint8Array;
 }
 
-/** What of a square the page draws it from far out, past the window: its heights and its colours drawn back, lit. */
+/**
+ * What of a square the page draws it from far out, past the window: its heights, its colours drawn back, lit, and a
+ * made region's sites a block (null for wild land, which has none).
+ */
 export interface Far {
   readonly height: Uint8Array;
   readonly wide: Uint8Array;
+  readonly blocks: Uint8Array | null;
 }
 
 /** A wild square's ground a tile and its window colours, while it lies in the window. */
@@ -76,6 +82,9 @@ interface WildHeld {
   asked: { far: boolean; tiles: boolean };
   used: number;
 }
+
+/** Asks a worker (`said` given the ask's number); null where it could not answer. */
+export type Ask = (said: (id: number) => unknown[], moved?: Transferable[]) => Promise<readonly unknown[] | null>;
 
 /** A worker started when first asked, its answers matched to their asks by number. */
 class Asking {
@@ -130,8 +139,8 @@ const bytes = (v: unknown): Uint8Array | null => (v instanceof Uint8Array ? v : 
 /** Pictures from the country-files worker's answer; null for any other. */
 export function picturesOf(said: readonly unknown[] | null): Pictures | null {
   if (said === null || said[0] !== "files") return null;
-  const [ground, height, sites, far, wide] = said.slice(2).map(bytes);
-  return ground && height && sites && far && wide ? { ground, height, sites, far, wide } : null;
+  const [ground, height, sites, far, wide, blocks] = said.slice(2).map(bytes);
+  return ground && height && sites && far && wide && blocks ? { ground, height, sites, far, wide, blocks } : null;
 }
 
 /** Tiles round a view whose squares are fetched ahead of it, so a drag finds the next region read. */
@@ -155,8 +164,9 @@ export class Country {
   readonly #tints: Uint8Array;
   #haze: { readonly cw: number; readonly ch: number; readonly bytes: Uint8Array } | null = null;
   #hazeAsked = false;
-  readonly #files: Asking;
-  readonly #wilds = new Asking("country-wild");
+  readonly #files: Ask;
+  readonly #wilds: Ask;
+  readonly #close: () => void;
   /** Counts the views asked for (`want`), for what was wanted last. */
   #wants = 0;
   /** Counts what has come since the page opened the country: the view looks again when it moves on. */
@@ -166,11 +176,11 @@ export class Country {
     files: readonly RegionFile[],
     urls: readonly (readonly [string, string, string])[],
     tints: Uint8Array,
-    asking: Asking,
+    asking: { readonly files: Ask; readonly wilds: Ask; readonly close: () => void },
   ) {
     this.world = joinRegions(files);
     this.#tints = tints;
-    this.#files = asking;
+    [this.#files, this.#wilds, this.#close] = [asking.files, asking.wilds, asking.close];
     this.#held = this.world.regions.map((region, k) => ({
       region,
       urls: urls[k] ?? ["", "", ""],
@@ -188,16 +198,22 @@ export class Country {
   /**
    * The country, opened once the first region's pictures are read (`first`, from the page's own files): off the page's
    * thread where a worker can, else by `here`, while the regions grown since (`grown`) are read from Leaf. Throws where
-   * the first region's cannot be read at all.
+   * the first region's cannot be read at all. Its workers are the page's (`country-files`, `country-wild`) unless given.
    */
   static async open(
     first: { readonly file: RegionFile; readonly urls: readonly [string, string, string] },
     grown: Promise<{ readonly files: readonly RegionFile[]; readonly urls: readonly [string, string, string][] }>,
     tints: Uint8Array,
     here: (urls: readonly [string, string, string]) => Promise<Pictures>,
+    workers?: { readonly files: Ask; readonly wilds: Ask },
   ): Promise<Country> {
-    const asking = new Asking("country-files");
-    const reading = asking.ask((id) => ["files", id, ...first.urls, tints]);
+    const [files, wilds] = [new Asking("country-files"), new Asking("country-wild")];
+    const asking = {
+      files: workers?.files ?? ((said: (id: number) => unknown[], moved?: Transferable[]) => files.ask(said, moved)),
+      wilds: workers?.wilds ?? ((said: (id: number) => unknown[], moved?: Transferable[]) => wilds.ask(said, moved)),
+      close: () => [files, wilds].forEach((a) => a.close()),
+    };
+    const reading = asking.files((id) => ["files", id, ...first.urls, tints]);
     const g = await grown;
     const country = new Country([first.file, ...g.files], [first.urls, ...g.urls], tints, asking);
     const read = picturesOf(await reading) ?? (await here(first.urls));
@@ -230,11 +246,12 @@ export class Country {
   }
 
   /** A square's colours past the window, once come: a made region's (where it lies, its size) or a wild square's. */
-  farOn(c: XY): { readonly at: XY; readonly size: number; readonly far: Far } | null {
+  farOn(c: XY): { readonly at: XY; readonly size: number; readonly far: Far; readonly sitesFrom: number } | null {
     const h = this.#heldOn(c);
-    if (h !== undefined) return h.far ? { at: h.region.at, size: h.region.size, far: h.far } : null;
+    if (h !== undefined)
+      return h.far ? { at: h.region.at, size: h.region.size, far: h.far, sitesFrom: h.region.from.sites } : null;
     const w = this.#wild.get(cellKey(c))?.far;
-    return w ? { at: [c[0] * REGION, c[1] * REGION], size: REGION, far: w } : null;
+    return w ? { at: [c[0] * REGION, c[1] * REGION], size: REGION, far: w, sitesFrom: 0 } : null;
   }
 
   /** A wild square's heights and ground a tile, while it lies in the window. */
@@ -311,8 +328,7 @@ export class Country {
   }
 
   close(): void {
-    this.#files.close();
-    this.#wilds.close();
+    this.#close();
   }
 
   #heldOn(c: XY): Held | undefined {
@@ -333,15 +349,21 @@ export class Country {
   }
 
   async #readWhole(h: Held): Promise<void> {
-    const read = picturesOf(await this.#files.ask((id) => ["files", id, ...h.urls, this.#tints]));
-    if (read === null) h.asked.all = false;
+    const read = picturesOf(await this.#files((id) => ["files", id, ...h.urls, this.#tints]));
+    // Not read (a phone dropped it): asked again, its far colours and heights too, as anything not had.
+    if (read === null) this.#notRead(h);
     else this.#whole(h, read);
     this.came++;
   }
 
+  /** What a region has not got, asked for again when next wanted. */
+  #notRead(h: Held): void {
+    h.asked = { heights: h.heights !== null, far: h.far !== null, all: h.pictures !== null };
+  }
+
   /** A region's whole pictures kept; past `KEPT_WHOLE` regions besides the first, the longest unwanted let go. */
   #whole(h: Held, read: Pictures): void {
-    [h.pictures, h.far, h.heights] = [read, { height: read.height, wide: read.wide }, read.height];
+    [h.pictures, h.far, h.heights] = [read, { height: read.height, wide: read.wide, blocks: read.blocks }, read.height];
     const whole = this.#held
       .filter((o) => o.pictures !== null && o.region.region > 0)
       .toSorted((a, b) => b.used - a.used);
@@ -349,10 +371,10 @@ export class Country {
   }
 
   async #readFar(h: Held): Promise<void> {
-    const said = await this.#files.ask((id) => ["far", id, h.urls[0], h.urls[1], this.#tints]);
-    const [height, wide] = (said ?? []).slice(2).map(bytes);
-    if (height && wide) [h.far, h.heights] = [{ height, wide }, height];
-    else h.asked.far = false;
+    const said = await this.#files((id) => ["far", id, ...h.urls, this.#tints]);
+    const [height, wide, blocks] = (said ?? []).slice(2).map(bytes);
+    if (height && wide && blocks) [h.far, h.heights] = [{ height, wide, blocks }, height];
+    else this.#notRead(h);
     this.came++;
   }
 
@@ -363,7 +385,7 @@ export class Country {
   }
 
   async #readHeights(h: Held): Promise<void> {
-    const said = await this.#files.ask((id) => ["heights", id, h.urls[1]]);
+    const said = await this.#files((id) => ["heights", id, h.urls[1]]);
     h.heights ??= said === null ? null : bytes(said[2]);
     if (h.heights === null) h.asked.heights = false;
     this.came++;
@@ -401,10 +423,10 @@ export class Country {
   }
 
   async #makeWild(w: WildHeld, [kind, ...rest]: readonly unknown[]): Promise<void> {
-    const said = await this.#wilds.ask((id) => [kind, id, ...rest]);
+    const said = await this.#wilds((id) => [kind, id, ...rest]);
     const [height, wide, ground, far] = (said ?? []).slice(2).map(bytes);
     // Not made (the worker could not): asked again when next in view.
-    if (height && wide) w.far = { height, wide };
+    if (height && wide) w.far = { height, wide, blocks: null };
     else w.asked = { far: false, tiles: false };
     if (ground && far) {
       w.tiles = { ground, far };
@@ -425,7 +447,7 @@ export class Country {
       ...this.world.towns.flatMap((t) => [t.square.x, t.square.y, t.square.w, t.square.h]),
     ]);
     const { x, y, w, h } = this.extent;
-    const said = await this.#wilds.ask((id) => ["haze", id, WORLD_SEED, [x, y, w, h], places], [places.buffer]);
+    const said = await this.#wilds((id) => ["haze", id, WORLD_SEED, [x, y, w, h], places], [places.buffer]);
     const [cw, ch, z] = (said ?? []).slice(2);
     if (typeof cw === "number" && typeof ch === "number" && z instanceof Uint8Array) this.#haze = { cw, ch, bytes: z };
     else this.#hazeAsked = false;
@@ -478,5 +500,6 @@ export async function readPictures(urls: readonly string[], tints: Uint8Array): 
   const side = Math.round(Math.sqrt(ground.length));
   const n = side / WIDE_BLOCK;
   const wide = litColours(blockColours(ground, side, tints, WIDE_BLOCK), n, height, side / HEIGHT_STEP, WIDE_BLOCK);
-  return { ground, height, sites, far: blockColours(ground, side, tints, FAR_BLOCK), wide };
+  const blocks = blockSites(sites, side, WIDE_BLOCK);
+  return { ground, height, sites, far: blockColours(ground, side, tints, FAR_BLOCK), wide, blocks };
 }
