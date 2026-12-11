@@ -270,7 +270,61 @@ function yardViews(world: WorldData, home: number): View[] {
       },
     ];
   });
-  return [...stepped, ...panned, visit, ...mapped];
+  // On the phone, at the zoom the yard opens at: the capital's card, then a neighbour's site's (the held site nearest
+  // yours), each opened by a tap where it is, then its first button pressed ("Go to the square", "Go").
+  const capital = world.towns.find((t) => t.kind === "capital") ?? world.towns[0];
+  const yards = Object.fromEntries(
+    world.sites.map((x) => [x.id, [x.yard.x + x.yard.w / 2, x.yard.y + x.yard.h / 2]] as const),
+  );
+  const firstButton = `(() => { const r = document.querySelector('.c-dock .c-buttons > button')?.getBoundingClientRect(); return r && r.width > 0 ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`;
+  const sq = capital === undefined ? middle(site) : middle(capital.square);
+  const neighbour = `(async () => { const at = ${JSON.stringify(yards)}; const b = await (await fetch('/v1/game/world')).json(); const mine = at[b.mine]; const d = (s) => Math.hypot(at[s][0] - mine[0], at[s][1] - mine[1]); const c = b.claims.filter((x) => x.site !== b.mine && at[x.site]).sort((p, q) => d(p.site) - d(q.site))[0]; window.__at = at[c.site]; worksCountryAt(window.__at[0], window.__at[1]); return { neighbour: c.site }; })()`;
+  const ph = { w: PHONE.w, h: PHONE.h, ratio: PHONE.ratio };
+  const carded = [
+    {
+      name: "phone-town-card",
+      what: `${capital?.name ?? "the capital"}'s card, tapped at yard zoom`,
+      ...ph,
+      fresh: true,
+      acts: [
+        ["eval", `(worksCountryAt(${sq.x}, ${sq.y}), 'looked')`],
+        ["wait", 2500],
+        ["tapAt", `worksScreenAt(${sq.x}, ${sq.y})`],
+        ["wait", 1500],
+      ],
+    },
+    {
+      name: "phone-town-go",
+      what: "Go to the square pressed",
+      ...ph,
+      acts: [
+        ["tapAt", firstButton],
+        ["wait", 2000],
+      ],
+    },
+    {
+      name: "phone-site-card",
+      what: "the nearest neighbour's site card, tapped at yard zoom",
+      ...ph,
+      fresh: true,
+      acts: [
+        ["eval", neighbour],
+        ["wait", 2500],
+        ["tapAt", "worksScreenAt(window.__at[0], window.__at[1])"],
+        ["wait", 1500],
+      ],
+    },
+    {
+      name: "phone-site-go",
+      what: "Go pressed",
+      ...ph,
+      acts: [
+        ["tapAt", firstButton],
+        ["wait", 2000],
+      ],
+    },
+  ];
+  return [...stepped, ...panned, visit, ...mapped, ...carded];
 }
 
 /** The sites `--sites` names, as this checkout's world has them. */

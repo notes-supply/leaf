@@ -193,6 +193,8 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     key.hidden = s.view !== "map";
     line.hidden = s.view !== "map";
     root.classList.toggle("carded", card !== null);
+    // While a card is open the yard's own bars give way to it on a narrow or short screen (`country.css`).
+    document.body.classList.toggle("carded", card !== null);
     root.classList.toggle("keyed", state.keyed);
     body.replaceChildren(...(card === null ? [] : cardBody(card)));
   }
