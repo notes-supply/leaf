@@ -5,7 +5,7 @@
  * top and the rest are tabs under it. Cards are the collection's (`collection.css`).
  */
 #critters {
-  --side: calc(var(--u) * 112);
+  --side: calc(var(--u) * 118);
   position: fixed;
   z-index: 15;
   inset: 0;
@@ -36,7 +36,7 @@
   image-rendering: pixelated;
   touch-action: none;
 }
-#critters > :not(.cr-stage, .co) {
+#critters > :not(.cr-stage, .co, .cr-ghost) {
   position: relative;
   z-index: 1;
 }
@@ -143,8 +143,17 @@
   font: var(--f-name);
   white-space: nowrap;
 }
-.cr-line > .k-leafy {
+/* A word beside a level: new to the dex, moonlit, what a walk has paid so far. */
+.cr-tag {
+  color: var(--k-gold-lt);
+  font: var(--f-small);
   white-space: nowrap;
+}
+.cr-tag.moonlit {
+  color: #d3e6ff;
+}
+.cr-tag.leafy {
+  color: var(--k-leaf);
 }
 .cr-where {
   overflow: hidden;
@@ -152,11 +161,6 @@
 }
 .cr-where::after {
   content: none;
-}
-.cr-row .k-chip {
-  min-height: calc(var(--u) * 9);
-  padding: 0 calc(var(--u) * 2);
-  font: var(--f-small);
 }
 .cr-row .k-bar {
   height: calc(var(--u) * 6);
@@ -288,6 +292,11 @@
   align-items: center;
   gap: calc(var(--u) * 3);
   pointer-events: auto;
+}
+.cr-last {
+  max-width: calc(var(--u) * 240);
+  font: var(--f-read);
+  animation: none;
 }
 .cr-out {
   display: flex;

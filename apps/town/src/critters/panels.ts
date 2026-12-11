@@ -23,6 +23,7 @@ import {
   ITEM_WORDS,
   kindName,
   kindOf,
+  minutesIn,
   placeName,
   placeTitle,
   shareOf,
@@ -98,7 +99,7 @@ export function partyRows(h: Host): HTMLElement[] {
           {},
           el("span", "cr-level", { text: `Lv ${level}` }),
           out && xpOf(out) > 0
-            ? el("span", "k-leafy k-grow", { text: `+${whole(xpOf(out))} xp` })
+            ? el("span", "cr-tag leafy k-grow", { text: `+${whole(xpOf(out))} xp` })
             : bar(was?.share ?? shareOf(c), "leaf k-grow"),
         ),
       ),
@@ -145,9 +146,9 @@ function sightingRow(h: Host, s: SightingView, isNew: boolean): HTMLElement {
         {},
         el("span", "cr-level", { text: `Lv ${s.level}` }),
         s.moonlit
-          ? el("span", "k-chip lit", { text: "Moonlit" })
+          ? el("span", "cr-tag moonlit", { text: "Moonlit" })
           : isNew
-            ? el("span", "k-chip", { text: "New" })
+            ? el("span", "cr-tag", { text: "New" })
             : null,
         el("span", "k-grow"),
         pips(throwsLeft(s)),
@@ -271,8 +272,6 @@ function planner(h: Host): HTMLElement[] {
     go,
   ];
 }
-
-const minutesIn = (at: number, from: number): string => `${Math.max(0, Math.floor((at - from) / 60_000))} min`;
 
 /** A walk as it has gone so far, each stretch told in the order it happened. */
 export function journal(v: CrittersView): HTMLElement {

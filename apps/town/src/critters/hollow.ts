@@ -147,6 +147,7 @@ export function makeHollow(h: Host, root: HTMLElement, of: { show(): void; walki
       if (e.pointerId !== drag.id) return;
       drag.id = -1;
       const { slot, ghost } = drag;
+      drag.slot = null;
       if (!slot || !ghost) return;
       ghost.remove();
       drag.ghost = null;
@@ -162,11 +163,12 @@ export function makeHollow(h: Host, root: HTMLElement, of: { show(): void; walki
         else sfx.no();
       }
     };
+    // A card is picked up on the shelf or the tray, and carried and let go anywhere over the screen.
+    life.on(root, "pointermove", move);
+    life.on(root, "pointerup", up);
+    life.on(root, "pointercancel", up);
     for (const area of [tray, grid]) {
       life.on(area, "pointerdown", down);
-      life.on(area, "pointermove", move);
-      life.on(area, "pointerup", up);
-      life.on(area, "pointercancel", up);
       // A card being carried by a finger is not a scroll.
       life.on(area, "touchmove", (e) => (drag.ghost ? e.preventDefault() : undefined), { passive: false });
       life.on(area, "click", (e) => {
@@ -396,6 +398,10 @@ export function makeHollow(h: Host, root: HTMLElement, of: { show(): void; walki
     panel() {
       const typing = document.activeElement instanceof HTMLInputElement && root.contains(document.activeElement);
       if (at.card && !typing) at.card.redraw();
+      // A name given shows on the card that is open, too.
+      const open1 = hollow().find((c) => String(c.n) === at.card?.prize());
+      const plate = root.querySelector(".co-card .cc-name");
+      if (open1 && plate) plate.textContent = calledOf(open1);
       return panel();
     },
     open,

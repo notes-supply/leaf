@@ -24,7 +24,7 @@ import type { Sprites } from "../sprites.ts";
 import { broughtSheet } from "./brought.ts";
 import { type Catch, catchSheet, jarHeld } from "./catching.ts";
 import { type HollowUi, makeHollow } from "./hollow.ts";
-import { arrive, boop, changeForm, setOff, stepUp, taken } from "./moments.ts";
+import { arrive, boop, changeForm, meet, setOff, stepUp, taken } from "./moments.ts";
 import {
   bagPanel,
   dexPanel,
@@ -48,8 +48,10 @@ import {
   ITEM_WORDS,
   kindName,
   kindOf,
+  minutesIn,
   placeTitle,
   refusedLine,
+  stretchTold,
   until,
 } from "./told.ts";
 
@@ -541,6 +543,17 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     const started = v.hollow.length > 0 && at.picked === null;
     party.hidden = sights.hidden = !started;
     if (!started) return;
+    // Drawn again only when what they show has changed: a row under a press stays the row that was pressed.
+    const key = JSON.stringify([
+      v.party.map((n) => hollowOf(n)).map((c) => [c?.n, c?.xp, c?.name?.text]),
+      v.walk && [v.walk.n, v.walk.stretches.length, v.walk.home?.at],
+      v.sightings.map((x) => [x.n, x.throws]),
+      v.caught.length,
+      at.brought === null,
+      [...at.changed],
+    ]);
+    if (key === drawn.sides) return;
+    drawn.sides = key;
     party.replaceChildren(partyHead(v), el("div", "k-body k-scroll", {}, ...partyRows(host)));
     sights.replaceChildren(sightingsHead(v), el("div", "k-body k-scroll", {}, ...sightingRows(host)));
   }
@@ -556,7 +569,13 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     if (walk.home === null) {
       const left = el("span", "k-gold", { text: `${until(walk.until, leafNow())} left` });
       left.dataset.until = String(walk.until);
-      ribbon.replaceChildren(el("div", "k-plaque cr-out", {}, name, left));
+      const last = walk.stretches.at(-1);
+      const news = last
+        ? el("div", "k-toast cr-last", {
+            text: `${minutesIn(last.at, walk.from)} in. ${stretchTold(last).lines.join(" ")}`,
+          })
+        : null;
+      ribbon.replaceChildren(el("div", "k-plaque cr-out", {}, name, left), ...(news ? [news] : []));
       return;
     }
     const welcome = button("", ["Welcome them home"], (b) => void send({ do: "home" }, b));
@@ -669,7 +688,26 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
       if (sheetNow() === "bag") renderSheet();
     }),
   );
-  life.hold(play.onState(() => render()));
+  const seen = { walk: view().walk?.n ?? 0, stretches: view().walk?.stretches.length ?? 0 };
+  life.hold(
+    play.onState((v) => {
+      const walk = v.walk;
+      const more = walk !== null && walk.n === seen.walk && walk.stretches.length > seen.stretches;
+      Object.assign(seen, { walk: walk?.n ?? 0, stretches: walk?.stretches.length ?? 0 });
+      render();
+      // A meeting that falls while the walk is watched is played on the way, once.
+      const meeting = more ? walk.stretches.at(-1)?.meeting : null;
+      if (!meeting || at.playing || stage.scene() !== "walk" || at.catch) return;
+      const wild = meeting.wild.map((w, i) => ({
+        key: `w${i}`,
+        species: w.species,
+        form: formNo(w.species, w.level),
+        moonlit: false,
+        name: kindName(w.species),
+      }));
+      void during(() => meet(rig, wild, meeting.won));
+    }),
+  );
   // Whatever changes the free part of the stage (the window, a moment's sheet coming or going) has it fit itself again.
   life.observe([free, canvas], "size", () => {
     if (!at.playing) void stage.resize();

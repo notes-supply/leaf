@@ -5,7 +5,7 @@ import { CREAM, GOLD, GREEN, LEAF } from "@sequoia-leaf/kit/palette.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { crsfx } from "./sound.ts";
-import { type Actor, count, inTurn, type Rig } from "./stage.ts";
+import { type Actor, count, inTurn, type Rig, type Shown } from "./stage.ts";
 
 const WARM = [GOLD[1], GOLD[2], CREAM] as const;
 
@@ -59,6 +59,35 @@ export async function taken(rig: Rig, key: string): Promise<void> {
   await inTurn(count(3), (n) => rig.hop(mine, { x: mine.x, y: mine.y }, 0.3, 9 - n * 2));
   rig.burst(mine.x, mine.y - 8, 14, [LEAF, GREEN[4], GOLD[2]], 44, 0.9);
   await rig.after(0.5);
+  rig.hold(false);
+}
+
+const DUST = ["#79553a", "#966c4a", CREAM] as const;
+
+/**
+ * A meeting on the way, as it is told: the walk stops, the wild step out, dust flies, and they are seen off or
+ * the party is set back on its heels. No fight is played: Leaf has fought it already.
+ */
+export async function meet(rig: Rig, wild: readonly Shown[], won: boolean): Promise<void> {
+  if (lessMotion() || wild.length === 0) return;
+  const { free, feet } = rig.lay();
+  rig.hold(true);
+  const out = wild.map((w, i) => rig.add(w, "wild", free.x + free.w + 16 + i * 14, feet + (i % 2) * 3 - 1));
+  for (const a of out) a.left = true;
+  await Promise.all(out.map((a, i) => walkTo(rig, a, { x: free.x + free.w * 0.84 + i * 13, y: a.y }, 3, 4)));
+  const between = free.x + free.w * 0.76;
+  await inTurn(count(3), async (n) => {
+    rig.burst(between + n * 3 - 3, feet - 5, 9, DUST, 34, 0.45);
+    crsfx.hop();
+    await rig.after(0.24);
+  });
+  const reel = won ? out : rig.actors().filter((a) => a.role === "critter");
+  for (const a of reel) a.flash = true;
+  await rig.after(0.12);
+  for (const a of reel) a.flash = false;
+  if (won) rig.burst(between, feet - 12, 10, WARM, 40, 0.7);
+  await Promise.all(out.map((a) => walkTo(rig, a, { x: free.x + free.w + 24, y: a.y }, 3, won ? 5 : 3)));
+  for (const a of out) rig.drop(a.key);
   rig.hold(false);
 }
 

@@ -1,6 +1,7 @@
-import type { PlayerId } from "@sequoia-leaf/core";
+import { chance, mix, type PlayerId } from "@sequoia-leaf/core";
 import { CRITTERS, type State } from "@sequoia-leaf/critters";
 import { xpAt } from "@sequoia-leaf/critters/grow.ts";
+import { NUMBERS } from "@sequoia-leaf/critters/numbers.ts";
 import { type Critter, ITEMS, type Sighting } from "@sequoia-leaf/critters/shapes.ts";
 import { Effect, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
@@ -17,7 +18,8 @@ const text = (v: unknown): string | null => (typeof v === "string" && v.length >
  * One step of staging a player's critters for a tour:
  * `hollow` critters to add (`species`, `level`, and `moonlit`, `name`, `party`, `xp` short of the level's as `short`);
  * `sightings` to add (`species`, `level`, `place`, `moonlit`, `throws`); `bag` counts; `seen` and `caught` species;
- * `walk` a walk set off `ago` minutes ago (`place`, `minutes`, `sap`, `seed`), which Leaf works out as it is read.
+ * `walk` a walk set off `ago` minutes ago (`place`, `minutes`, `sap`, `seed`), which Leaf works out as it is read;
+ * or, with `meetsIn`, set off so that its first meeting falls that many seconds from now, to watch it happen.
  */
 function step(s: State, op: Record<string, unknown>, now: number, player: PlayerId): State {
   let next = s.next;
@@ -70,7 +72,7 @@ function step(s: State, op: Record<string, unknown>, now: number, player: Player
       : {
           n: next++,
           place: text(w.place) ?? "guild-lanes",
-          from: now - (whole(w.ago, 1e5) ?? 0) * MINUTE,
+          from: fromOf(w, now),
           minutes: whole(w.minutes, 480) ?? 60,
           sap: whole(w.sap, 10) ?? 0,
           seed: whole(w.seed, 0xffffffff) ?? 1,
@@ -79,6 +81,14 @@ function step(s: State, op: Record<string, unknown>, now: number, player: Player
           home: null,
         };
   return { ...s, hollow, party, sightings, seen: [...seen], caught: [...caught], bag, walk, next };
+}
+
+/** When a staged walk set off: so long ago, or so that its first stretch (which its dice place) falls `meetsIn` seconds from now. */
+function fromOf(w: Record<string, unknown>, now: number): number {
+  const meetsIn = whole(w.meetsIn, 600);
+  if (meetsIn === null) return now - (whole(w.ago, 1e5) ?? 0) * MINUTE;
+  const first = Math.floor(chance({ rng: mix(whole(w.seed, 0xffffffff) ?? 1, 0) }) * NUMBERS.walk.stretch);
+  return now + meetsIn * 1000 - first;
 }
 
 /** Stages the asking player's critters: `fresh` starts from a new player's state, every other step adds to what is kept. */

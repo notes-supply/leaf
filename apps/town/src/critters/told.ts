@@ -71,6 +71,9 @@ export const walkName = (minutes: number): string => WALK_NAMES[minutes] ?? dura
 /** How long until a moment of Leaf's clock, said to the minute: "42 min". */
 export const until = (at: number, now: number): string => duration(Math.max(0, Math.ceil((at - now) / 60_000)) * 60);
 
+/** How far into a walk something fell, in whole minutes: "23 min". */
+export const minutesIn = (at: number, from: number): string => `${Math.max(0, Math.floor((at - from) / 60_000))} min`;
+
 const counted = (wild: readonly Wild[]): string => {
   const by = new Map<string, number>();
   for (const w of wild) by.set(w.species, (by.get(w.species) ?? 0) + 1);

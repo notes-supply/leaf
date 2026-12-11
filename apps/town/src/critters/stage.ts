@@ -110,7 +110,7 @@ export interface Rig {
   /** What a moment draws of its own, over the actors and under the near edge; null when it is over. */
   draws(fn: ((g: Ctx, t: number) => void) | null): void;
   hollow(): Hollow | null;
-  /** Holds the actors' own stirring still while a moment has them. */
+  /** Holds the actors' own stirring, and a walk's going by, still while a moment has them. */
   hold(on: boolean): void;
   wake(): void;
 }
@@ -347,7 +347,7 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
         for (const fn of at.onDark.splice(0)) fn();
       } else if (at.dark <= 0) at.fading = 0;
     }
-    if (at.ask?.at === "walk") at.scroll += dt * PACE;
+    if (at.ask?.at === "walk" && !at.held) at.scroll += dt * PACE;
     for (const a of actors) {
       const go = a.go;
       if (go) {
@@ -441,7 +441,7 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
     if (a.hidden) return;
     const f = critterFrames(a.species, a.form, a.moonlit, a.left);
     const z = lay.zoom;
-    const stepping = a.steps && !a.go;
+    const stepping = a.steps && !a.go && !at.held;
     const beat = stepping ? beatAt(at.t * 2.6, a.phase) : beatAt(at.t, a.phase);
     const hovers = hoverOf(f, at.t, a.phase);
     const up = a.lift + hovers + (stepping && !f.flies && beat === 1 ? 1 : 0);
