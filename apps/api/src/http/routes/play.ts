@@ -100,8 +100,14 @@ export const GamePlayHandlers = HttpApiBuilder.group(LeafApi, "gamePlay", (handl
             const identity = yield* CurrentIdentity;
             // A page whose copy turned out not to be Leaf's says at which tick as it asks for the state.
             const differs = /^\d{1,13}$/.test(query.differs ?? "") ? Number(query.differs) : undefined;
-            // A Works yard of before the world opened before the sweep reached it is laid again first.
-            if (played.id === GAMES.works.id) yield* relays.due(playingOf(identity));
+            // A Works yard of before the world opened before the sweep reached it is laid again first: a page that
+            // takes `catching_up` is told so meanwhile, any other read held until it is done.
+            if (played.id === GAMES.works.id) {
+              const relaying = (yield* takesCatchingUp)
+                ? yield* relays.opening(playingOf(identity))
+                : yield* Effect.as(relays.due(playingOf(identity)), null);
+              if (relaying !== null) return catchingUp(relaying);
+            }
             const shown = yield* readOrOpen(play, playingOf(identity), played, differs);
             if (shown.status === "unreadable") {
               return yield* unreadable;

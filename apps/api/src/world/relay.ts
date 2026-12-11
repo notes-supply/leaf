@@ -1,24 +1,27 @@
 /**
  * Every Works yard of before the world laid again round what it built (12-10, `relaid` in `land.ts`): on its home site's
  * land where it holds one; a yard with no home housed first, on the home suggested for it that has room (`houseFor`), taken in
- * the same transaction; and only where no free home fits it, on ground of its own off the world. A sweep does a few yards at a time off the request
- * path (`sweep`, every few seconds); a yard opened before its turn is laid again first (`due`). Each re-lay is one
+ * the same transaction; and only where no free home fits it, on ground of its own off the world. Each yard's land is made
+ * in a worker (`layInWorker`), one yard at a time: a sweep lays a few yards (`sweep`, every few seconds), and a yard
+ * opened before its turn goes first in line, its page told it is catching up meanwhile (`opening`). Each re-lay is one
  * placing in the yard's lane, and in its transaction the yard's text as it stood is kept (`works_relaid`), so it can be
  * put back by hand. Counted in `leaf_works_relaid_total` by result (`relaid`, `housed`, `off_world`, or why not), and
  * `leaf_works_old_yards` says how many are left.
  */
 import type { PlayerId } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
-import { Clock, Context, Effect, Layer, Metric, Option, Schema } from "effect";
+import { Clock, Context, Deferred, Effect, Exit, Layer, Metric, Option, Schema, Semaphore } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
 import { worksOldYards, worksRelaid } from "../metrics.ts";
-import { GAMES } from "../play/games.ts";
+import type { Behind } from "../play/catching.ts";
+import { type Bodies, GAMES } from "../play/games.ts";
 import { Play, type Playing, Unheld } from "../play/service.ts";
 import { PlayStore } from "../play/store.ts";
 import { PlayerUuid } from "../wire.ts";
+import { homesSent, laidInWorker } from "../workers/relaying.ts";
 import { WorldClaims } from "./claims.ts";
-import { type Home, houseFor, landsOf, preWorld, relaid } from "./land.ts";
+import { homesFor, landsOf, preWorld } from "./land.ts";
 import { WorldRegions } from "./regions.ts";
 
 /** Pieces of a kind given back as a yard was laid again, by the kind's name. */
@@ -46,6 +49,14 @@ function returnedOf(text: string | undefined): Given[] {
   }
 }
 
+/** What a re-lay made, as its worker said: the yard as it stood, the pieces given back, the home picked, and whether it is on a home. */
+interface Made {
+  was: string;
+  returned: readonly F.Returned[];
+  picked: number | null;
+  home: boolean;
+}
+
 /** Yards a sweep lays again, at most. */
 export const RELAYS_A_RUN = 4;
 
@@ -54,8 +65,13 @@ const Row = Schema.Struct({ playerId: PlayerUuid, guest: Schema.Int });
 export class Relays extends Context.Service<
   Relays,
   {
-    /** Lays the player's yard again now, if it is of before the world and this Leaf has not looked at it yet. */
+    /** Lays the player's yard again now, if it is of before the world and this Leaf has not looked at it yet; done when it is. */
     readonly due: (playing: Playing) => Effect.Effect<void>;
+    /**
+     * As `due`, for a page that takes `catching_up`: a yard to be laid again is put first in line and said to be catching
+     * up (the yards ahead of it), and the page asks again; null when there is nothing to wait for.
+     */
+    readonly opening: (playing: Playing) => Effect.Effect<Behind | null>;
     /** Lays a few yards of before the world again; "idle" when none is left to look at. */
     readonly sweep: Effect.Effect<"done" | "idle">;
     /** Whether Leaf picked the player's home as it laid their yard again, and the pieces it gave back. */
@@ -72,10 +88,15 @@ export class Relays extends Context.Service<
       const regions = yield* WorldRegions;
       const play = yield* Play;
       const store = yield* PlayStore;
+      const scope = yield* Effect.scope;
       /** Players this Leaf has looked at: laid again, found of the world already, or refused (said once, in the count). */
       const looked = new Set<PlayerId>();
       /** Players whose yard is of before the world and could not be laid again. */
       const stuck = new Set<PlayerId>();
+      /** Yards in line to be laid again, first first, each done when laid (or refused). */
+      const inLine = new Map<PlayerId, Deferred.Deferred<void>>();
+      /** One yard laid at a time: the worker's half a core is all a re-lay takes. */
+      const oneAtATime = yield* Semaphore.make(1);
       const works = SqlSchema.findAll({
         Request: Schema.Void,
         Result: Row,
@@ -87,69 +108,65 @@ export class Relays extends Context.Service<
           Effect.asVoid,
           Effect.orDie,
         );
-      const due = (playing: Playing) =>
+
+      /** The player's yard laid again, in its lane: its land made in a worker from the yard as it stands. */
+      const relay = (playing: Playing, text: string, bodies: Bodies) =>
         Effect.gen(function* () {
           const player = playing.playerId;
           const country = regions.now();
-          if (looked.has(player) || country === null) return;
-          looked.add(player);
-          const stored = yield* store.read(player, GAMES.works.id);
-          if (Option.isNone(stored)) return;
-          const text = stored.value.state;
-          const bodies = yield* store.lands(F.landsNamed(text));
-          const y = F.decode(text, landsOf(text, bodies));
-          if (y === null || !preWorld(y)) return;
+          if (country === null) return;
           const mine = yield* claims.mine(player);
-          // A home site as its land is made: its region's ground, the site in that region's tiles.
-          const homeOf = (id: number): Home | null => {
-            const sited = regions.site(id);
-            if (sited === undefined) return null;
-            const { ground, site } = regions.ground(sited);
-            return { ground, site, place: sited.place };
-          };
-          // A yard with no home is housed: the home suggested for what it needs that has room for it (`houseFor`), taken
-          // in the re-lay's transaction.
+          // A yard with no home is housed: the homes suggested for what it needs, the first with room for it taken in
+          // the re-lay's transaction (`homesFor`).
           const taken = new Set((yield* claims.all).map((c) => c.site));
-          const picked =
+          const sites =
             mine === null
-              ? houseFor(
-                  country.world,
-                  (s) => homeOf(s.id),
-                  text,
-                  bodies,
-                  (s) => taken.has(s.id),
-                )?.site
-              : undefined;
-          const site = mine ?? picked?.id ?? null;
-          const home = site === null ? null : homeOf(site);
+              ? homesFor(country.world, text, bodies, (s) => taken.has(s.id)).flatMap((s) => {
+                  const sited = regions.site(s.id);
+                  return sited === undefined ? [] : [sited];
+                })
+              : [regions.site(mine)].filter((s) => s !== undefined);
           const now = yield* Clock.currentTimeMillis;
-          let was = "";
-          let returned: readonly F.Returned[] = [];
+          const made: Made = { was: "", returned: [], picked: null, home: false };
           const hold = Effect.gen(function* () {
-            if (picked !== undefined) {
-              const is = yield* claims.hold(player, picked.id, now);
+            if (made.picked !== null) {
+              const is = yield* claims.hold(player, made.picked, now);
               if (is !== "held") return yield* new Unheld({ code: is, why: "That home was taken meanwhile" });
             }
-            const back = returned.map((r) => ({ piece: F.KINDS[r.kind] ?? "piece", count: r.count }));
-            yield* kept(player, was, picked !== undefined, JSON.stringify(back), now);
+            const back = made.returned.map((r) => ({ piece: F.KINDS[r.kind] ?? "piece", count: r.count }));
+            yield* kept(player, made.was, made.picked !== null, JSON.stringify(back), now);
           });
           const placed = yield* play.place(
             playing,
             GAMES.works,
-            (standing, records) => {
-              was = standing;
-              const laid = relaid(home, standing, records);
-              if (!("refused" in laid)) returned = laid.returned ?? [];
-              return laid;
-            },
+            (standing, records) =>
+              Effect.map(
+                laidInWorker({
+                  kind: mine === null ? "house" : "relay",
+                  text: standing,
+                  bodies: [...records],
+                  ...homesSent(country.regions, sites),
+                  ways: [],
+                }),
+                ({ laid, home }) => {
+                  const site = home === null ? undefined : sites[home];
+                  Object.assign(made, {
+                    was: standing,
+                    returned: "refused" in laid ? [] : laid.returned,
+                    picked: mine === null && site !== undefined ? site.site.id : null,
+                    home: site !== undefined,
+                  });
+                  return laid;
+                },
+              ),
             hold,
           );
-          if (picked !== undefined) yield* claims.recount;
+          if (made.picked !== null) yield* claims.recount;
           const result =
             placed.status === "placed"
-              ? home === null
+              ? !made.home
                 ? "off_world"
-                : picked !== undefined
+                : made.picked !== null
                   ? "housed"
                   : "relaid"
               : placed.status === "refused"
@@ -157,10 +174,57 @@ export class Relays extends Context.Service<
                 : "unreadable";
           if (placed.status === "placed") stuck.delete(player);
           else stuck.add(player);
+          // A worker that failed is tried again on a later sweep.
+          if (result === "not_laid") looked.delete(player);
           yield* Metric.update(worksRelaid({ result }), 1);
           if (placed.status !== "placed")
             yield* Effect.logWarning("works_relay_refused").pipe(Effect.annotateLogs({ result }));
         });
+
+      /**
+       * The player's yard put in line to be laid again, if it is of before the world and this Leaf has not looked at it
+       * yet: when it is done; null when it is not to be laid again.
+       */
+      const inLineFor = (playing: Playing) =>
+        Effect.gen(function* () {
+          const player = playing.playerId;
+          const waiting = inLine.get(player);
+          if (waiting !== undefined) return waiting;
+          if (looked.has(player) || regions.now() === null) return null;
+          looked.add(player);
+          const stored = yield* store.read(player, GAMES.works.id);
+          if (Option.isNone(stored)) return null;
+          const text = stored.value.state;
+          const bodies = yield* store.lands(F.landsNamed(text));
+          const y = F.decode(text, landsOf(text, bodies));
+          if (y === null || !preWorld(y)) return null;
+          const done = yield* Deferred.make<void>();
+          inLine.set(player, done);
+          yield* Effect.forkIn(
+            oneAtATime
+              .withPermits(1)(relay(playing, text, bodies))
+              .pipe(
+                Effect.ensuring(
+                  Effect.sync(() => {
+                    inLine.delete(player);
+                    Deferred.doneUnsafe(done, Exit.void);
+                  }),
+                ),
+              ),
+            scope,
+          );
+          return done;
+        });
+
+      const due = (playing: Playing) =>
+        Effect.flatMap(inLineFor(playing), (done) => (done === null ? Effect.void : Deferred.await(done)));
+
+      const opening = (playing: Playing) =>
+        Effect.map(inLineFor(playing), (done): Behind | null =>
+          done === null
+            ? null
+            : { status: "catching", done: 0, of: 0, ahead: [...inLine.keys()].indexOf(playing.playerId) },
+        );
 
       /** Whether Leaf picked the player's home as it laid their yard again, and the pieces it gave back (said once by the page). */
       const housed = (player: PlayerId) =>
@@ -181,7 +245,7 @@ export class Relays extends Context.Service<
         return next.length > 0 ? ("done" as const) : ("idle" as const);
       });
 
-      return { due, sweep, housed };
+      return { due, opening, sweep, housed };
     }),
   );
 }

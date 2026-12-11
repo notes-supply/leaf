@@ -5,8 +5,9 @@ import { Effect, Option } from "effect";
 import { GAMES } from "../play/games.ts";
 import { Play, type Playing, Unheld } from "../play/service.ts";
 import { PlayStore } from "../play/store.ts";
+import { homesSent, laidInWorker } from "../workers/relaying.ts";
 import { WorldClaims } from "./claims.ts";
-import { landsOf, placing, settled } from "./land.ts";
+import { landsOf, settled } from "./land.ts";
 import { WorldRegions } from "./regions.ts";
 
 /** What a take came to: the site held with the yard placed on its land, or why not, changing nothing. */
@@ -52,11 +53,18 @@ export const homes = Effect.gen(function* () {
       const placed = yield* play.place(
         playing,
         GAMES.works,
-        (text, bodies) => {
-          // Its land made from its own region's ground, the site set in that region's tiles.
-          const { ground, site: local } = regions.ground(sited);
-          return placing(ground, local, sited.place, text, bodies, claims.waysFrom(site) ?? []);
-        },
+        // Its land made from its own region's ground, the site set in that region's tiles, in a worker (`layInWorker`).
+        (text, bodies) =>
+          Effect.map(
+            laidInWorker({
+              kind: "take",
+              text,
+              bodies: [...bodies],
+              ...homesSent(regions.now()?.regions ?? [], [sited]),
+              ways: claims.waysFrom(site) ?? [],
+            }),
+            (made) => made.laid,
+          ),
         Effect.flatMap(claims.hold(playing.playerId, site, now), (is) =>
           is === "held" ? Effect.void : Effect.fail(new Unheld(UNHELD[is])),
         ),

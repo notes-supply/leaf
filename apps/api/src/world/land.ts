@@ -91,6 +91,7 @@ export function placing(
   text: string,
   bodies: Bodies,
   ways: readonly (number | null)[] = [],
+  pace: () => void = still,
 ): Placing {
   const y = F.decode(text, landsOf(text, bodies));
   if (y === null) return { refused: "unreadable", why: "That yard does not read" };
@@ -99,7 +100,7 @@ export function placing(
   // The page's own rule (`fits`), asked before any land is made: a site it does not offer is never built to refuse it.
   if (!fits(site, ruleNeeds(rule)))
     return { refused: "too_small", why: "That site cannot hold all your yard has built" };
-  return laidOn(y, worldSiteGround(world, site, place), rule, "now", ways);
+  return laidOn(y, worldSiteGround(world, site, place), rule, "now", ways, pace);
 }
 
 /**
@@ -107,7 +108,7 @@ export function placing(
  * else on ground of its own off the world (`offWorldGround`), which it leaves when it takes a home. Whatever it has
  * bought; nothing is asked of the site but room.
  */
-export function relaid(home: Home | null, text: string, bodies: Bodies): Placing {
+export function relaid(home: Home | null, text: string, bodies: Bodies, pace: () => void = still): Placing {
   const y = F.decode(text, landsOf(text, bodies));
   if (y === null) return { refused: "unreadable", why: "That yard does not read" };
   if (!preWorld(y)) return { refused: "unchanged", why: "That yard's land is the world's already" };
@@ -117,7 +118,7 @@ export function relaid(home: Home | null, text: string, bodies: Bodies): Placing
       ? offWorldGround(ruleNeeds(rule), y.seed ?? 0x0ff)
       : worldSiteGround(home.ground, home.site, home.place);
   // Laid again for its owner, not by them: their time away is what it was.
-  return laidOn(y, ground, rule, "kept");
+  return laidOn(y, ground, rule, "kept", [], pace);
 }
 
 /** A home site as its land is made: its region's ground, the site set in that region's tiles, and its place there. */
@@ -133,27 +134,77 @@ function laidOn(
   ground: Parameters<typeof landOr>[0],
   rule: Parameters<typeof landOr>[1],
   seen: F.Seen,
-  ways: readonly (number | null)[] = [],
+  ways: readonly (number | null)[],
+  pace: () => void,
 ): Placing {
+  pace();
   const parts = landOr(ground, rule);
+  pace();
   if ("refused" in parts) return { refused: "no_room", why: parts.refused };
   const body = F.landText(parts);
   const id = idOf(body);
   const land = F.landFromRecord(body, id);
   if (land === null) throw new Error("A land made for a yard does not read back");
+  pace();
   const placed = F.placeOn(y, land, holdsOn(rule.home?.built ?? null, parts), keptLengths(y, ways), seen);
+  pace();
   if ("refused" in placed) return { refused: "not_placed", why: placed.refused };
   return { text: F.encode(placed.yard), record: { id, body }, returned: placed.returned ?? [] };
 }
+
+/** No rest between a land's steps: for the land made where nothing else waits on the thread (tools, tests). */
+const still = (): void => undefined;
+
+/** A site of the world set in the tiles of its region, the region's top left at `at`. */
+export const siteIn = (site: Site, [ax, ay]: readonly [number, number]): Site => ({
+  ...site,
+  x: site.x - ax,
+  y: site.y - ay,
+  gate: { x: site.gate.x - ax, y: site.gate.y - ay },
+  yard: { ...site.yard, x: site.yard.x - ax, y: site.yard.y - ay },
+});
 
 /** Home sites tried, at most, for a yard with none, before it is laid off the world. */
 export const HOMES_TRIED = 8;
 
 /**
- * The home Leaf picks for a yard of before the world that has none, and the yard laid there: of the free home sites that
- * fit it, the one suggested (`suggestedHome`), or the next where that one has no room for all the land it owns, up to
- * `HOMES_TRIED`, each refusal said in `said`. Null where none takes it: it is laid off the world.
+ * The free home sites Leaf would pick for a yard of before the world that has none, in the order it tries them: of those
+ * that fit it, the one suggested (`suggestedHome`), then the next, up to `HOMES_TRIED`.
  */
+export function homesFor(world: World, text: string, bodies: Bodies, taken: (site: Site) => boolean): Site[] {
+  const y = F.decode(text, landsOf(text, bodies));
+  if (y === null) return [];
+  const need = yardNeeds(y);
+  const tried: Site[] = [];
+  for (let k = 0; k < HOMES_TRIED; k++) {
+    const site = suggestedHome(world, need, (s) => tried.includes(s) || taken(s));
+    if (site === undefined) break;
+    tried.push(site);
+  }
+  return tried;
+}
+
+/**
+ * The first of `homes` (as `homesFor` orders them) with room for all the land the yard owns, and the yard laid there,
+ * each refusal said in `said`; null where none takes it: it is laid off the world.
+ */
+export function firstTaking(
+  homes: readonly (Home | null)[],
+  text: string,
+  bodies: Bodies,
+  said: string[] = [],
+  pace: () => void = still,
+): { readonly index: number; readonly laid: Placing } | null {
+  for (const [index, home] of homes.entries()) {
+    if (home === null) continue;
+    const laid = relaid(home, text, bodies, pace);
+    if (!("refused" in laid)) return { index, laid };
+    said.push(`a ${home.site.yard.w}x${home.site.yard.h} yard box: ${laid.refused}, ${laid.why}`);
+  }
+  return null;
+}
+
+/** The home Leaf picks for a yard of before the world that has none, and the yard laid there (`homesFor`, `firstTaking`); null where none takes it. */
 export function houseFor(
   world: World,
   homeOf: (site: Site) => Home | null,
@@ -162,19 +213,8 @@ export function houseFor(
   taken: (site: Site) => boolean,
   said: string[] = [],
 ): { readonly site: Site; readonly laid: Placing } | null {
-  const y = F.decode(text, landsOf(text, bodies));
-  if (y === null) return null;
-  const need = yardNeeds(y);
-  const tried = new Set<number>();
-  for (let k = 0; k < HOMES_TRIED; k++) {
-    const site = suggestedHome(world, need, (s) => tried.has(s.id) || taken(s));
-    if (site === undefined) return null;
-    tried.add(site.id);
-    const home = homeOf(site);
-    if (home === null) continue;
-    const laid = relaid(home, text, bodies);
-    if (!("refused" in laid)) return { site, laid };
-    said.push(`a ${site.yard.w}x${site.yard.h} yard box: ${laid.refused}, ${laid.why}`);
-  }
-  return null;
+  const sites = homesFor(world, text, bodies, taken);
+  const took = firstTaking(sites.map(homeOf), text, bodies, said);
+  const site = took === null ? undefined : sites[took.index];
+  return took === null || site === undefined ? null : { site, laid: took.laid };
 }

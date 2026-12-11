@@ -15,6 +15,7 @@ import { mergeInto } from "../src/players/merge.ts";
 import { WorldClaims } from "../src/world/claims.ts";
 import { placing, worldGround } from "../src/world/land.ts";
 import { fakeBackend, type Fakes, sessionOf, testLeaf } from "./support.ts";
+import { until } from "./waits.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
 const bob = playerId("10000000-0000-0000-0000-000000000002");
@@ -338,11 +339,19 @@ describe("a home taken or moved through the route, with yards kept live and a ca
     expect(await opens(bob)).toEqual({ status: 200, lands: [200], on: land });
   });
 
-  it("opens a built yard of before the world housed and laid again at once, on its picked site's land", async () => {
-    const { opens, stored, homes } = await open({}, false, true);
+  it("opens a built yard of before the world housed and laid again on its picked site's land, catching up meanwhile", async () => {
+    const { send, opens, stored, homes } = await open({}, false, true);
+    // Its land made in a worker first, the page told it is catching up with no yard ahead of it.
+    const [status, told] = await send("GET", "/v1/game/play/works");
+    expect([status, field(told, "code"), field(told, "catchingUp")]).toEqual([
+      202,
+      "catching_up",
+      { done: 0, of: 0, ahead: 0 },
+    ]);
+    await until(async () => (await homes()).length === 1, "the yard housed and laid again");
     const opened = await opens();
     expect(opened).toEqual({ status: 200, lands: [200], on: await landOf(stored, alice) });
-    expect([opened.on !== null, (await homes()).length]).toEqual([true, 1]);
+    expect(opened.on).not.toBeNull();
   });
 
   it("opens a placed yard moved to another site at once, on the new site's land", async () => {
