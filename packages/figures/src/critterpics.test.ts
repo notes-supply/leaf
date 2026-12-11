@@ -24,13 +24,14 @@ test("the rig takes a critter: every form of every species is baked as a figure 
       const art = critterArt(s.id, i + 1);
       for (const moonlit of [false, true]) {
         const f = critterFrames(s.id, i + 1, moonlit);
-        // Its standing picture is its rows under a one-pixel edge, its feet on the bottom row.
+        // Its standing picture is its rows under a one-pixel edge, its feet on the bottom row of the tallest of its pictures.
+        const tallest = Math.max(f.tall, f.castTall);
         expect([s.id, f.tall, f.wide, f.h, f.ay]).toEqual([
           s.id,
           art.rows.length,
           art.rows[0]?.length ?? 0,
-          f.castTall + 2,
-          f.castTall + 1,
+          tallest + 2,
+          tallest + 1,
         ]);
         expect(f.idle[1]).not.toBe(f.idle[0]);
         for (const pose of ["idle", "cast", "fallen"] as const) drawCritter(g, s.id, i + 1, 32, 48, { pose, moonlit });
