@@ -56,9 +56,9 @@ const planningUntil = (t: Sitting): number => (t.stage.at === "plan" ? t.stage.u
 
 describe("every command of a run, at every kind of table", () => {
   test("is read off the wire, aimed at the main run or the endless run, done, and predicted when it draws nothing", () => {
-    for (const { c, ready } of EVERY) {
+    for (const { c, ready, endless } of EVERY) {
       const spec = specOf(c);
-      for (const slot of ["main", "endless"] as const) {
+      for (const slot of endless ? (["endless"] as const) : (["main", "endless"] as const)) {
         const t = tableFor(ready);
         const aimed: RaidCommand = slot === "main" ? c : { ...c, slot };
         const said =
@@ -81,9 +81,10 @@ describe("every command of a run, at every kind of table", () => {
   });
 
   test("a planning command is read, done and predicted at a seat; the clock's are not read there, however aimed", () => {
-    for (const { c, ready } of EVERY) {
+    for (const { c, ready, endless } of EVERY) {
       const spec = specOf(c);
       const said = [c, { ...c, slot: "endless" }, { ...c, endless: true }];
+      if (endless) continue;
       if (spec.whose === "clock") {
         for (const w of said) expect([c.do, readSeatCommand(wire(w))]).toEqual([c.do, null]);
         continue;

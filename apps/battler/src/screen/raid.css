@@ -276,6 +276,23 @@ body[data-picking="yes"] #foe {
 #rack .made .item {
   touch-action: pan-y;
 }
+/* An endless run's items switch heads the rack; on, its thorn is struck through. */
+#noitems {
+  white-space: nowrap;
+}
+body.rack-open #noitems {
+  align-self: flex-end;
+}
+#noitems .cross {
+  position: relative;
+  display: inline-flex;
+}
+#noitems.down .cross::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top right, transparent 42%, var(--k-coral) 42% 58%, transparent 58%);
+}
 /* Folded (`rackfold.ts`): one button where nothing else is, which opens the rack as a panel over the stall. */
 #rackbtn {
   position: fixed;

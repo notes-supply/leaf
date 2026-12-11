@@ -34,7 +34,7 @@ import {
   type Stage,
   stallSize,
 } from "./run.ts";
-import { oldRunWay, onTrailThere, readWay, type Way } from "./way.ts";
+import { oldRunWay, onTrailThere, readWay, slotOf, type Way } from "./way.ts";
 import { pickAgain } from "./wilds.ts";
 import type { Wing } from "./wing.ts";
 
@@ -374,6 +374,10 @@ function readParts(
     nextId,
     last: drawn(() => readLast(r.last), null, false),
     wing: readWing(r.wing, shown),
+    // An endless run kept before the switch reads with it off; a main run never has it.
+    ...(slotOf(rooms.way) === "endless" && {
+      noItems: r.noItems === undefined ? false : flag(r.noItems, "the items switch"),
+    }),
     seen: {
       fielded: unique(each(seen.fielded, isFigureId, everyFigure().length, "the almanac notes"), "the almanac notes"),
       threeStars: unique(

@@ -1,0 +1,374 @@
+{
+  "game": "little-raid-table",
+  "v": 13,
+  "rng": 2822408254,
+  "era": 3,
+  "begun": { "main": 3, "endless": 0 },
+  "held": {
+    "main": {
+      "seed": 643993934,
+      "rng": 3584373927,
+      "era": 3,
+      "way": {
+        "course": { "id": "trail", "trail": 0 },
+        "figures": {
+          "pool": "own",
+          "roster": {
+            "crab7": 2,
+            "worm": 0,
+            "slug": 1,
+            "rock": 0,
+            "badger": 4,
+            "greg": 0,
+            "emberkit": 0,
+            "moth": 0,
+            "kettle": 0,
+            "jay": 0,
+            "fogowl": 0,
+            "heron": 0,
+            "banner-1": 0
+          }
+        }
+      },
+      "versus": false,
+      "room": 5,
+      "stage": {
+        "phase": "fight",
+        "fight": {
+          "setup": {
+            "seed": 1378908792,
+            "era": 3,
+            "sides": [
+              {
+                "who": "You",
+                "title": "",
+                "figures": [
+                  { "kind": "barrowgnome", "stars": 2, "seat": 2, "items": [], "fed": 0 },
+                  { "kind": "slug", "stars": 2, "seat": 3, "items": ["crabcharm"], "fed": 0, "level": 1 },
+                  { "kind": "crab7", "stars": 2, "seat": 4, "items": ["wasptail", "wasptail"], "fed": 0, "level": 2 },
+                  { "kind": "mossmote", "stars": 2, "seat": 24, "items": [], "fed": 0 }
+                ],
+                "boons": [],
+                "might": 100
+              },
+              {
+                "who": "Another member",
+                "by": "00000000-0000-4000-8000-0000000060d2",
+                "title": "their board at this room",
+                "figures": [
+                  { "kind": "crab7", "stars": 2, "seat": 2, "items": ["conker"], "fed": 0, "level": 2 },
+                  { "kind": "slug", "stars": 2, "seat": 3, "items": [], "fed": 0, "level": 1 },
+                  {
+                    "kind": "badger",
+                    "stars": 1,
+                    "seat": 4,
+                    "items": ["blackthorn", "hedgehog"],
+                    "fed": 0,
+                    "level": 3
+                  },
+                  { "kind": "emberkit", "stars": 2, "seat": 9, "items": [], "fed": 0 },
+                  { "kind": "moth", "stars": 1, "seat": 22, "items": ["mothlantern"], "fed": 0 },
+                  { "kind": "greg", "stars": 1, "seat": 23, "items": [], "fed": 4 }
+                ],
+                "boons": ["secondwind"],
+                "might": 100
+              }
+            ]
+          },
+          "outcome": {
+            "result": "loss",
+            "ticks": 234,
+            "seconds": 11.7,
+            "standing": [0, 6],
+            "dusk": false,
+            "units": [
+              {
+                "id": 0,
+                "side": 0,
+                "kind": "barrowgnome",
+                "stars": 2,
+                "summoned": false,
+                "alive": false,
+                "hp": 0,
+                "maxHp": 576,
+                "dealt": 285,
+                "taken": 894,
+                "healed": 63,
+                "casts": 1
+              },
+              {
+                "id": 1,
+                "side": 1,
+                "kind": "crab7",
+                "stars": 2,
+                "summoned": false,
+                "alive": true,
+                "hp": 658,
+                "maxHp": 658,
+                "dealt": 753,
+                "taken": 0,
+                "healed": 0,
+                "casts": 1
+              },
+              {
+                "id": 2,
+                "side": 0,
+                "kind": "slug",
+                "stars": 2,
+                "summoned": false,
+                "alive": false,
+                "hp": 0,
+                "maxHp": 797,
+                "dealt": 246,
+                "taken": 1055,
+                "healed": 50,
+                "casts": 1
+              },
+              {
+                "id": 3,
+                "side": 1,
+                "kind": "slug",
+                "stars": 2,
+                "summoned": false,
+                "alive": true,
+                "hp": 125,
+                "maxHp": 797,
+                "dealt": 345,
+                "taken": 672,
+                "healed": 0,
+                "casts": 1
+              },
+              {
+                "id": 4,
+                "side": 0,
+                "kind": "crab7",
+                "stars": 2,
+                "summoned": false,
+                "alive": false,
+                "hp": 0,
+                "maxHp": 572,
+                "dealt": 323,
+                "taken": 642,
+                "healed": 28,
+                "casts": 1
+              },
+              {
+                "id": 5,
+                "side": 1,
+                "kind": "badger",
+                "stars": 1,
+                "summoned": false,
+                "alive": true,
+                "hp": 385,
+                "maxHp": 785,
+                "dealt": 1390,
+                "taken": 511,
+                "healed": 111,
+                "casts": 1
+              },
+              {
+                "id": 6,
+                "side": 0,
+                "kind": "mossmote",
+                "stars": 2,
+                "summoned": false,
+                "alive": false,
+                "hp": 0,
+                "maxHp": 450,
+                "dealt": 175,
+                "taken": 742,
+                "healed": 25,
+                "casts": 2
+              },
+              {
+                "id": 7,
+                "side": 1,
+                "kind": "emberkit",
+                "stars": 2,
+                "summoned": false,
+                "alive": true,
+                "hp": 428,
+                "maxHp": 486,
+                "dealt": 462,
+                "taken": 58,
+                "healed": 0,
+                "casts": 1
+              },
+              {
+                "id": 8,
+                "side": 1,
+                "kind": "moth",
+                "stars": 1,
+                "summoned": false,
+                "alive": true,
+                "hp": 210,
+                "maxHp": 210,
+                "dealt": 499,
+                "taken": 0,
+                "healed": 0,
+                "casts": 2
+              },
+              {
+                "id": 9,
+                "side": 1,
+                "kind": "greg",
+                "stars": 1,
+                "summoned": false,
+                "alive": true,
+                "hp": 871,
+                "maxHp": 915,
+                "dealt": 425,
+                "taken": 44,
+                "healed": 0,
+                "casts": 1
+              },
+              {
+                "id": 10,
+                "side": 0,
+                "kind": "uncounted",
+                "stars": 2,
+                "summoned": true,
+                "alive": false,
+                "hp": 0,
+                "maxHp": 540,
+                "dealt": 256,
+                "taken": 541,
+                "healed": 0,
+                "casts": 0
+              }
+            ]
+          }
+        }
+      },
+      "resolve": 20,
+      "acorns": 24,
+      "streak": 5,
+      "level": 4,
+      "xp": 4,
+      "board": [
+        null,
+        null,
+        { "id": 11, "kind": "barrowgnome", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+        { "id": 6, "kind": "slug", "stars": 2, "items": ["crabcharm"], "fed": 0, "fights": 0 },
+        { "id": 1, "kind": "crab7", "stars": 2, "items": ["wasptail", "wasptail"], "fed": 0, "fights": 0 },
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        { "id": 5, "kind": "mossmote", "stars": 2, "items": [], "fed": 0, "fights": 0 },
+        null,
+        null,
+        null
+      ],
+      "bench": [null, null, null, null, null, null, null, null, null],
+      "rack": {},
+      "stall": ["worm", "rock", "moth", "slug", null],
+      "held": false,
+      "rustles": 0,
+      "bought": 2,
+      "boons": ["crabcharm", "windfall"],
+      "foe": {
+        "who": "Another member",
+        "by": "00000000-0000-4000-8000-0000000060d2",
+        "title": "their board at this room",
+        "figures": [
+          { "kind": "crab7", "stars": 2, "seat": 2, "items": ["conker"], "fed": 0, "level": 2 },
+          { "kind": "slug", "stars": 2, "seat": 3, "items": [], "fed": 0, "level": 1 },
+          { "kind": "badger", "stars": 1, "seat": 4, "items": ["blackthorn", "hedgehog"], "fed": 0, "level": 3 },
+          { "kind": "emberkit", "stars": 2, "seat": 9, "items": [], "fed": 0 },
+          { "kind": "moth", "stars": 1, "seat": 22, "items": ["mothlantern"], "fed": 0 },
+          { "kind": "greg", "stars": 1, "seat": 23, "items": [], "fed": 4 }
+        ],
+        "boons": ["secondwind"],
+        "might": 100
+      },
+      "record": [
+        [0, "trouble", "win", 1, 0, null],
+        [1, "trouble", "win", 2, 0, null],
+        [2, "spar", "win", 4, 0, null],
+        [3, "spar", "win", 2, 0, null],
+        [4, "boss", "win", 5, 0, "oldbramble"]
+      ],
+      "before": {
+        "fought": 0,
+        "won": 0,
+        "lost": 0,
+        "furthest": 0,
+        "deepest": 0,
+        "cleared": [],
+        "bosses": [],
+        "bossesPast": 0,
+        "met": []
+      },
+      "nextId": 16,
+      "last": {
+        "seed": 972859031,
+        "era": 3,
+        "sides": [
+          {
+            "who": "You",
+            "title": "",
+            "figures": [
+              { "kind": "barrowgnome", "stars": 1, "seat": 2, "items": [], "fed": 0 },
+              { "kind": "slug", "stars": 2, "seat": 3, "items": ["crabcharm"], "fed": 0, "level": 1 },
+              { "kind": "crab7", "stars": 2, "seat": 4, "items": ["wasptail"], "fed": 0, "level": 2 },
+              { "kind": "mossmote", "stars": 1, "seat": 24, "items": [], "fed": 0 }
+            ],
+            "boons": [],
+            "might": 100
+          },
+          {
+            "who": "The forest",
+            "title": "Snag",
+            "figures": [
+              { "kind": "oldbramble", "stars": 1, "seat": 3, "items": [], "fed": 0 },
+              { "kind": "bramble", "stars": 1, "seat": 1, "items": [], "fed": 0 },
+              { "kind": "bramble", "stars": 1, "seat": 5, "items": [], "fed": 0 },
+              { "kind": "toadstool", "stars": 1, "seat": 17, "items": [], "fed": 0 },
+              { "kind": "wasp", "stars": 1, "seat": 12, "items": [], "fed": 0 }
+            ],
+            "boons": [],
+            "might": 100
+          }
+        ]
+      },
+      "wing": null,
+      "seen": {
+        "fielded": ["crab7", "slug", "mossmote", "barrowgnome"],
+        "threeStars": [],
+        "forged": ["wasptail"],
+        "topped": []
+      }
+    },
+    "endless": null
+  },
+  "almanac": {
+    "fielded": [],
+    "threeStars": [],
+    "forged": [],
+    "topped": [],
+    "bosses": [["bigcrab"], ["bigcrab"], []],
+    "best": [15, 15, 0],
+    "runs": 2,
+    "deepest": { "wilds": 0, "deep": 0 }
+  },
+  "trail": 0,
+  "looks": { "place": "clearing", "cloth": "bare", "lantern": "iron", "bases": "plain", "owned": [] },
+  "week": { "at": 0, "deepest": { "wilds": 0, "deep": 0 } },
+  "apart": { "deepest": { "wilds": 0, "deep": 0 }, "week": { "at": 0, "deepest": { "wilds": 0, "deep": 0 } } }
+}

@@ -14,7 +14,7 @@ export const traitsDrawn = (run: RunView, states: readonly TraitState[]): string
 export const rackDrawn = (run: RunView): string =>
   `${run.era}|${tilesOf(run)
     .map((t) => `${t.item}${t.count}`)
-    .join()}|${run.boons.join()}`;
+    .join()}|${run.boons.join()}|${run.noItems}`;
 
 export const stallDrawn = (run: RunView): string =>
   `${run.era}|${run.stall

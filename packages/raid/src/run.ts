@@ -26,7 +26,7 @@ import { counted, countOn, type Rack, type RackNote, withAll } from "./racks.ts"
 import { keepRoom, noRooms, type RoomRecord, type RoomTotals, totalsOf } from "./record.ts";
 import { componentOptions, type ComponentPick, type Pickable, roomPicks } from "./rewards.ts";
 import { closedNow, roomOf, type RoomRun, setupRules } from "./room.ts";
-import { courseOf, onTrail, onTrailThere, trailOf, type Way } from "./way.ts";
+import { courseOf, onTrail, onTrailThere, slotOf, trailOf, type Way } from "./way.ts";
 import { enterRoom, ruleOptions, rulePicks, takeRule } from "./wilds.ts";
 import type { Wing } from "./wing.ts";
 
@@ -74,6 +74,8 @@ export interface Run {
   nextId: number;
   last: FightSetup | null;
   wing: Wing | null;
+  // Endless runs only: while true, rooms give no components or tools (`stopItems`).
+  noItems?: boolean;
   seen: {
     fielded: FigureId[];
     threeStars: FigureId[];
@@ -184,6 +186,7 @@ export const REFUSALS = {
   greg_full: "Greg is full.",
   holds_nothing: "It holds nothing.",
   only_emblems: "It holds no component or finished item.",
+  not_endless: "Only an endless run can stop items.",
 } as const;
 export type Why = keyof typeof REFUSALS;
 
@@ -286,11 +289,12 @@ export interface RunOptions {
   versus?: boolean;
 }
 export function startRun(seed: number, options: RunOptions): Run {
+  const way = onTrailThere(options.way ?? onTrail(0));
   const run: Run = {
     seed: seed >>> 0,
     rng: mix(seed >>> 0, 1),
     era: options.era,
-    way: onTrailThere(options.way ?? onTrail(0)),
+    way,
     versus: options.versus ?? false,
     room: 0,
     stage: { phase: "plan", picks: [] },
@@ -313,6 +317,7 @@ export function startRun(seed: number, options: RunOptions): Run {
     nextId: 1,
     last: null,
     wing: null,
+    ...(slotOf(way) === "endless" && { noItems: false }),
     seen: { fielded: [], threeStars: [], forged: [], topped: [] },
   };
   run.stage = {
@@ -541,6 +546,14 @@ export function hold(run: RunView, on: boolean = !run.held): Done {
   run.held = on;
   return yes([{ t: "held", on }]);
 }
+// Takes hold at once: a component or tool still waiting to be picked goes, and the next room offers none.
+export function stopItems(run: RunView, on: boolean): Done {
+  if (run.stage.phase === "over") return no("raid_over");
+  if (slotOf(run.way) !== "endless") return no("not_endless");
+  run.noItems = on;
+  if (on && run.stage.phase === "plan") run.stage.picks = run.stage.picks.filter((c) => c.kind !== "component");
+  return yes([]);
+}
 export function gainXp(run: RunView, amount: number, notes: Note[]): void {
   if (run.level >= MAX_LEVEL) return;
   run.xp += amount;
@@ -643,7 +656,10 @@ export function takeTakings(run: Run, met?: Met, more?: boolean): Taken {
   notes.push({ t: "xp", gained: xp, cost: 0 });
   gainXp(run, xp, notes);
 
-  const picks: Choice[] = [...rulePicks(run, run.room), ...roomPicks(run, room, won, cat)];
+  const rules = rulePicks(run, run.room);
+  // Drawn with the switch on too, so the run's dice, and with them its foes and fights, are the same either way.
+  const items = roomPicks(run, room, won, cat);
+  const picks: Choice[] = [...rules, ...(run.noItems ? [] : items)];
   if (room.picks.boon) picks.push({ kind: "boon", options: boonOptions(run, [], cat), redraws: ECONOMY.boonRedraws });
 
   run.room = to;
