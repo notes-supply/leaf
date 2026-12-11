@@ -9,31 +9,38 @@ import type { Land } from "@sequoia-leaf/factory";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 import type { Site, World } from "@sequoia-leaf/world";
+import type { Grown } from "@sequoia-leaf/world/regions";
 
 import { TILE } from "./art/belts.ts";
 import { gatePost, gateSign, signPost, signSize } from "./art/gate-sign.ts";
 import { gate } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
 import { type Box, type Label, type LabelSize, placeLabels } from "./country/card.ts";
-import { framing, inWorld, place, signsAt } from "./view/camera.ts";
-import { CountryView } from "./view/country.ts";
+import type { Country, SiteIn } from "./country/regions.ts";
+import { framing, inWorld, madeBox, place, signsAt } from "./view/camera.ts";
+import { CountryView, type SiteTiles } from "./view/country.ts";
 
 const shown: {
   view: CountryView | null;
-  world: World | null;
-  /** sites.png, once the country has come: a byte a tile, 0 on no site, else its place in the world's `sites` plus 1. */
-  sites: Uint8Array | null;
+  world: Grown | null;
+  /** The country by region, once it has come: what the page holds of each (`country/regions.ts`). */
+  country: Country | null;
   asked: (() => void) | null;
 } = {
   view: null,
   world: null,
-  sites: null,
+  country: null,
   asked: null,
 };
 /** The world as the country holds it, once it has come; null till then. */
-export const countryWorld = (): World | null => shown.world;
-/** Each tile's site (sites.png), once the country has come: which site a point is on, by its outline. */
-export const countrySiteBytes = (): Uint8Array | null => shown.sites;
+export const countryWorld = (): Grown | null => shown.world;
+/**
+ * The site at a tile by its outline (sites.png), as its place in the world's sites plus 1, 0 on none; undefined till
+ * the country and that region's pictures have come.
+ */
+export const countrySiteAt = (x: number, y: number): number | undefined => shown.country?.siteAt(x, y);
+/** A site (its place in the world's sites) as its region's land is made from, once the country has come (`Country.siteIn`). */
+export const countrySiteIn = (at: number): SiteIn | null => shown.country?.siteIn(at) ?? null;
 
 /** What the country's interface (`country/wired.ts`) asks of the drawing: whether the country is behind the yard, its marks over it, and what a site's plate says. */
 export const joined: {
@@ -80,20 +87,21 @@ export function askCountry(p: Painter, opened: (world: World) => unknown, failed
 }
 
 /** The world fetched and laid on the painter's card (again whenever the card is restored), the yard placed on its site. */
-async function openCountry(p: Painter): Promise<World> {
-  const data = await (await import("./country-data.ts")).countryData();
-  const { world } = data;
+async function openCountry(p: Painter): Promise<Grown> {
+  const country = await (await import("./country-data.ts")).countryData();
+  const { world } = country;
   const capital = world.towns.find((t) => t.kind === "capital") ?? world.towns[0];
   const near = (s: { x: number; y: number }): number =>
     capital ? Math.hypot(s.x - capital.square.x, s.y - capital.square.y) : 0;
   const site = world.sites.filter((s) => s.kind === "home").toSorted((a, b) => near(a) - near(b))[0];
   if (site) Object.assign(place, { x: site.x, y: site.y });
+  Object.assign(madeBox, country.made);
   shown.world = world;
-  shown.sites = data.sites;
+  shown.country = country;
   const lay = (): void => {
     shown.view = null;
     p.custom((gl) => {
-      shown.view = new CountryView(gl, data);
+      shown.view = new CountryView(gl, country, place);
     });
   };
   lay();
@@ -113,7 +121,7 @@ export function drawCountry(p: Painter, corner: Pt): void {
 }
 
 /** Each tile's site on the card, for the map's marks; undefined until the country is laid. */
-export const countrySites = (): WebGLTexture | undefined => shown.view?.sites;
+export const countrySites = (): SiteTiles | undefined => shown.view?.sites;
 
 /**
  * Whether the yard on `land` is drawn on its site with the country round it (`Art.sited`, its ground it has not cleared

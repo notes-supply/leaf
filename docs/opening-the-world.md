@@ -77,4 +77,6 @@ The world grows by itself behind a second switch, `WORLD_GROW` (off by default; 
 Watch `leaf_world_regions`, `leaf_world_growth_seconds` and `leaf_world_growth_failed_total`. A failed growth is
 logged and tried again at the next look; members still have the reserve meanwhile.
 
-Turn it on only once pages load regions past the first (until then a page offers homes on the first region alone).
+Pages load the world by region: every region's file as the country opens (its places and ways, for rides, cards and
+the suggested home), and a region's pictures only once it comes into view, kept by the browser by tag. Past the regions
+made, a page draws the wild land from the world's seed and a haze that thickens away from the homes.

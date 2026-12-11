@@ -21,5 +21,6 @@ it.skipIf(!remake)(
     expect(made.sites).toEqual(picture("sites.png"));
     expect(made.height).toEqual(picture("height.png"));
   },
-  180_000,
+  // Some 110 s on CI's runner alone; beside the other workspaces' tests it has passed 180 s.
+  600_000,
 );

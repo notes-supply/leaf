@@ -81,7 +81,7 @@ const int PICS = ${a.boxes.length};
 const vec4 BOX[PICS] = vec4[PICS](${a.boxes.map((b) => `vec4(${vec([...b])})`).join(", ")});
 const vec2 FOOT[PICS] = vec2[PICS](${a.feet.map((f) => `vec2(${vec([...f])})`).join(", ")});
 ${GROUND_ART}
-uint byteAt(ivec2 t) { return texelFetch(ground, clamp(t, ivec2(0), ivec2(${SIZE - 1})), 0).r; }
+uint byteAt(ivec2 t) { return texelFetch(ground, t & ivec2(${SIZE - 1}), 0).r; }
 bool wooded(vec2 p) { return (byteAt(ivec2(floor(p / 16.0))) & 15u) == 1u; }
 int pick(int from, int count, float r) { return from + min(count - 1, int(r * float(count))); }
 /** Whether picture \`i\` with its foot at \`f\` lies within the woods: its lower corners and its top. */

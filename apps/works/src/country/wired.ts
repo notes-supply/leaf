@@ -15,12 +15,13 @@ import { reportNowhere } from "@sequoia-leaf/kit/report.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
-import { type Site, siteAt, SIZE, type World } from "@sequoia-leaf/world";
+import { type Site, siteAt, type World } from "@sequoia-leaf/world";
+import { regionOfSite } from "@sequoia-leaf/world/regions";
 import { go, type Ride, seen } from "@sequoia-leaf/world/ride";
 
 import { TILE } from "../art/belts.ts";
 import { beingTaken, cameraHooks, furthestStep, holdView, restAt, takeTo, zoomSteps } from "../camera.ts";
-import { countrySiteBytes, countrySites, joined } from "../country-behind.ts";
+import { countrySiteAt, countrySiteIn, countrySites, countryWorld, joined } from "../country-behind.ts";
 import { SKINS } from "../figure/skins.ts";
 import { youAt } from "../figure/you.ts";
 import { WORKS_KEYS } from "../keymap.ts";
@@ -29,7 +30,7 @@ import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
 import { feed } from "../ui/notes.ts";
 import { $, button } from "../ui/parts.ts";
-import { inWorld, place, signsAt, YARDS_FROM } from "../view/camera.ts";
+import { inWorld, OFF_WORLD, place, signsAt, YARDS_FROM } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import {
   type Board,
@@ -361,12 +362,10 @@ export function countryPress(pageX: number, pageY: number): boolean {
   return true;
 }
 
-/** The site whose outline holds the world point `at` (sites.png), not its box: boxes of grown sites overlap. */
+/** The site whose outline holds the world point `at` (its region's sites.png), not its box: boxes of grown sites overlap. */
 function siteUnder(w: World, at: Pt): Site | undefined {
-  const tiles = countrySiteBytes();
-  if (!tiles) return siteAt(w, at.x, at.y);
-  const [x, y] = [Math.floor(at.x), Math.floor(at.y)];
-  return x < 0 || y < 0 || x >= SIZE || y >= SIZE ? undefined : w.sites[(tiles[y * SIZE + x] ?? 0) - 1];
+  const n = countrySiteAt(Math.floor(at.x), Math.floor(at.y));
+  return n === undefined ? siteAt(w, at.x, at.y) : w.sites[n - 1];
 }
 
 /** The member dragged the map: the camera stops following the trap until the next Go. */
@@ -430,10 +429,13 @@ function over(p: Painter, corner: Pt): void {
   if (w === null) return;
   const sites = countrySites();
   if (sites === undefined) return;
-  const box = (id: number): (Site & { place: number }) | undefined => {
+  // A site by its region and its place in that region's sites, as sites.png names it.
+  const grown = countryWorld();
+  const box = (id: number): (Site & { region: number; place: number }) | undefined => {
     const at = w.sites.findIndex((s) => s.id === id);
     const s = w.sites[at];
-    return s && { ...s, place: at };
+    const r = grown === null ? undefined : regionOfSite(grown, at);
+    return s && r && { ...s, region: r.region, place: at - r.from.sites };
   };
   const all: SiteMark[] = [];
   // Until a neighbour's yard is drawn on its site (from `YARDS_FROM`, once it has come), a held site's mark says it is held.
@@ -518,7 +520,7 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     mapButton.now = map;
   }
   // Each site's land as a first yard would stand on it, made in a worker: the card says so till it comes.
-  const land = siteLands(w, life, draw);
+  const land = siteLands(w, life, draw, countrySiteIn);
   // A first home refused, the next nearest free one is suggested, but none already refused.
   const refused = new Set<number>();
   const claim = async (site: number): Promise<Refusal | null> => {
@@ -596,7 +598,7 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
   Reflect.set(globalThis, "worksRiders", ridersShown);
   // With no yard yet, the stand-in is kept off the world: nothing of a yard is drawn till one is made. A built yard on no
   // site is kept off it too, drawn alone: never on a site it does not hold.
-  if (firstHome.on || homeless.on) Object.assign(place, { x: -2 * SIZE, y: -2 * SIZE });
+  if (firstHome.on || homeless.on) Object.assign(place, { x: OFF_WORLD, y: OFF_WORLD });
   rebound();
   await refresh();
   const home = w.sites.find((s) => s.id === on.claims.mine);

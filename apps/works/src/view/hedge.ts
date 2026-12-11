@@ -227,12 +227,24 @@ ${world}
 /** Grounds no hedgerow's bush stands on: woods (they are the row's edge there), stone, water, a way, sand, shallows, rock, a face. */
 const NO_BUSH = new Set([1, 3, 4, 5, 6, 7, 9, 10]);
 
-/** Whether tile (`tx`, `ty`) is in the world. */
-const inWorld = (tx: number, ty: number): boolean => tx >= 0 && ty >= 0 && tx < SIZE && ty < SIZE;
+/** The country's tiles as its rows read them: a tile's ground byte (undefined where the page holds none) and site (0 on none). */
+export interface TileBytes {
+  readonly ground: (tx: number, ty: number) => number | undefined;
+  readonly site: (tx: number, ty: number) => number;
+}
+
+/** A square of bytes from the world's corner, `side` tiles a side, as the rows read it (none past it). */
+export const squareBytes = (ground: Uint8Array, sites: Uint8Array, side: number): TileBytes => {
+  const inside = (tx: number, ty: number): boolean => tx >= 0 && ty >= 0 && tx < side && ty < side;
+  return {
+    ground: (tx, ty) => (inside(tx, ty) ? ground[ty * side + tx] : undefined),
+    site: (tx, ty) => (inside(tx, ty) ? (sites[ty * side + tx] ?? 0) : 0),
+  };
+};
 
 /** The country's tiles for its rows: 1 on a site, a half beside one (a site's tile among its eight neighbours), a bush on open ground off the sites. */
-export function countryRow(ground: Uint8Array, sites: Uint8Array): Row {
-  const site = (tx: number, ty: number): boolean => inWorld(tx, ty) && sites[ty * SIZE + tx] !== 0;
+export function countryRow(tiles: TileBytes): Row {
+  const site = (tx: number, ty: number): boolean => tiles.site(tx, ty) !== 0;
   const beside = (tx: number, ty: number): boolean =>
     site(tx - 1, ty - 1) ||
     site(tx, ty - 1) ||
@@ -243,8 +255,11 @@ export function countryRow(ground: Uint8Array, sites: Uint8Array): Row {
     site(tx, ty + 1) ||
     site(tx + 1, ty + 1);
   return {
-    sideAt: (tx, ty) => (!inWorld(tx, ty) ? 0 : site(tx, ty) ? 1 : beside(tx, ty) ? 0.5 : 0),
-    openAt: (tx, ty) => inWorld(tx, ty) && !site(tx, ty) && !NO_BUSH.has((ground[ty * SIZE + tx] ?? 0) & 15),
+    sideAt: (tx, ty) => (tiles.ground(tx, ty) === undefined ? 0 : site(tx, ty) ? 1 : beside(tx, ty) ? 0.5 : 0),
+    openAt: (tx, ty) => {
+      const g = tiles.ground(tx, ty);
+      return g !== undefined && !site(tx, ty) && !NO_BUSH.has(g & 15);
+    },
   };
 }
 
@@ -257,18 +272,18 @@ export class Hedges {
 
   /**
    * `art` is the ground's hand (`GROUND_ART`), `light` its `lightAt`, `world` puts the world point under a fragment in
-   * `w` (`WORLD_HERE`); `ground` and `sites` are the world's files, which say where the rows run.
+   * `w` (`WORLD_POINT`); `tiles` are the country's bytes, which say where the rows run.
    */
   constructor(
     gl: WebGL2RenderingContext,
     made: (vs: string, fs: string) => WebGLProgram,
     shaders: { readonly art: string; readonly light: string; readonly world: string },
-    files: { readonly ground: Uint8Array; readonly sites: Uint8Array },
+    tiles: TileBytes,
   ) {
     this.#gl = gl;
     this.program = made(countryV(shaders.light), countryF(shaders.art, shaders.world));
     this.#bushes = new Bushes(gl);
-    this.#row = countryRow(files.ground, files.sites);
+    this.#row = countryRow(tiles);
   }
 
   /** The hedgerows over a frame `w` by `h` pixels seen by `cam`, the height on unit 2. Leaves no vertex array bound. */

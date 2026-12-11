@@ -7,24 +7,20 @@ import { aheadUntil, ScreenPace } from "@sequoia-leaf/kit/pace.ts";
 import { BARK, EARTH, GREEN, PAPER, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { report } from "@sequoia-leaf/kit/report.ts";
 import { bridged, groundOf, HEIGHT_STEP, ROAD_UNDER, SIZE, type World } from "@sequoia-leaf/world";
+import { REGION, type XY } from "@sequoia-leaf/world/regions";
 
 import { DEEP } from "../art/pal.ts";
 import { WOODS } from "../art/woods.ts";
+import { type Box, cellKey, cellOf, cellsIn, inWindow, slotOf, windowFor, windowHolds } from "../country/cells.ts";
+import { FAR_BLOCK, WIDE_BLOCK } from "../country/colours.ts";
+import type { Country } from "../country/regions.ts";
 import { squaresOf, townStands } from "../country/squares.ts";
 import { type Camera, toScreen } from "./camera.ts";
 import { Hedges } from "./hedge.ts";
 import { MARK, Roads } from "./roads.ts";
 import { Stands } from "./stands.ts";
-import { Woods } from "./woods.ts";
+import { laidOver, Woods } from "./woods.ts";
 import { GROUND_ART } from "./yard-ground.ts";
-
-/** The world's files as the view reads them: the graph and places, a byte a tile, a byte a height texel, and each tile's site (0 on none, else its place in `sites` plus 1). */
-export interface CountryData {
-  readonly world: World;
-  readonly ground: Uint8Array;
-  readonly height: Uint8Array;
-  readonly sites: Uint8Array;
-}
 
 const rgb = (hex: string): number[] => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
 const mix = (a: string, b: string, t: number): string => {
@@ -69,10 +65,38 @@ export const TINTS = Uint8Array.from({ length: 256 * 4 }, (_, i) =>
   i % 4 === 3 ? 255 : (rgb(colourOf(i >> 2))[i % 4] ?? 0),
 );
 
-/** The world point under this pixel of the frame (`w`, in tiles), and past the world's edge its colour. */
-const WORLD_HERE = `  vec2 px = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
-  vec2 w = centre + (px - size * 0.5) / scale;
-  if (w.x < 0.0 || w.y < 0.0 || w.x >= N || w.y >= N) { colour = vec4(0.08, 0.05, 0.11, 1.0); return; }`;
+/** The world point under this pixel of the frame (`w`, in tiles). */
+const WORLD_POINT = `  vec2 px = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
+  vec2 w = centre + (px - size * 0.5) / scale;`;
+/** The world point under this pixel, and where the card does not hold its square, the land drawn back there (`beyond`). */
+const WORLD_HERE = `${WORLD_POINT}
+  if (!held(w)) { colour = vec4(beyond(w), 1.0); return; }`;
+/** The night past the world, and the haze it comes out of: the same colour, so the world fades into it. */
+const PAST = [0.08, 0.05, 0.11] as const;
+/** A tile's texel in the card's window (`cells.ts` `slotOf`): the window's squares repeat over the world. */
+const TEXEL = `ivec2 texel(ivec2 t) { return t & ivec2(${SIZE - 1}); }`;
+/**
+ * Whether the card holds the world's square under `w`: one of the window's (`win`, its north-west square), its bytes
+ * sent (`filled`, a bit a slot). How hazed a point is (`haze`, over `extent`); and past what the card holds, the land
+ * drawn back (`wide`, lit, its alpha 0 where none has come) under its haze, all haze past the extent.
+ */
+const HELD = `uniform ivec2 win;
+uniform int filled;
+uniform vec4 extent;
+uniform sampler2D haze;
+uniform sampler2D wide;
+const vec3 PAST = vec3(${PAST.join(", ")});
+${TEXEL}
+bool held(vec2 w) {
+  ivec2 c = ivec2(floor(w / ${REGION}.0));
+  ivec2 d = c - win;
+  return d.x >= 0 && d.y >= 0 && d.x <= 1 && d.y <= 1 && (filled & (1 << ((c.x & 1) + 2 * (c.y & 1)))) != 0;
+}
+float hazeAt(vec2 w) { return texture(haze, (w - extent.xy) / extent.zw).r; }
+vec3 beyond(vec2 w) {
+  vec4 c = texture(wide, (w - extent.xy) / extent.zw);
+  return mix(c.a > 0.5 ? c.rgb / c.a : PAST, PAST, hazeAt(w));
+}`;
 /** How the hills light the world point `w` (in tiles), the `height` texture read, `N` tiles a side: lit from the north-west. */
 export const LIGHT_AT = `float lightAt(vec2 w) {
   float e = 4.0;
@@ -90,8 +114,8 @@ const SEEN = `uint seen(uint b, bool laid) {
   uint d = b >> 4;
   return ${ROAD_UNDER.flatMap((u, d) => (u === null ? [] : [`d == ${d}u ? ${u}u : `])).join("")}b;
 }`;
-/** The light from the hills on the colour `c` at `w`, as the frame's colour. */
-const LIGHT = `  colour = vec4(c * lightAt(w), 1.0);`;
+/** The light from the hills on the colour `c` at `w`, under its haze, as the frame's colour. */
+const LIGHT = `  colour = vec4(mix(c * lightAt(w), PAST, hazeAt(w)), 1.0);`;
 
 const QUAD = `#version 300 es
 in vec2 corner;
@@ -109,7 +133,8 @@ uniform float scale;
 uniform vec2 size;
 out vec4 colour;
 const float N = ${SIZE}.0;
-${LIGHT_AT}`;
+${LIGHT_AT}
+${HELD}`;
 
 /**
  * Stone laid by hand on low ground (quays, squares): rounded cobbles in staggered rows, lit from the north-west; up on
@@ -221,7 +246,7 @@ ${GROUND_ART}
 ${SEEN}
 /** Whether the ways are laid over this from their centre lines (a kept tile), or drawn as their tiles. */
 uniform bool laid;
-uint rawAt(float x, float y) { return texelFetch(ground, clamp(ivec2(floor(vec2(x, y) / 16.0)), ivec2(0), ivec2(${SIZE - 1})), 0).r; }
+uint rawAt(float x, float y) { return texelFetch(ground, texel(ivec2(floor(vec2(x, y) / 16.0))), 0).r; }
 /** The ground under a pixel as drawn (\`seen\`): asked only for the pixel's own tile and its patch's, the rest read raw. */
 uint byteAt(float x, float y) { return seen(rawAt(x, y), laid); }
 /** Water, or laid over it a bridge, which the kept tiles draw as the water under it. */
@@ -351,7 +376,7 @@ const TINTED = `${HEAD}
 ${GROUND_ART}
 void main() {
 ${WORLD_HERE}
-  uint b = texelFetch(ground, ivec2(w), 0).r;
+  uint b = texelFetch(ground, texel(ivec2(floor(w))), 0).r;
   vec3 c = texelFetch(tints, ivec2(int(b), 0), 0).rgb;
   // The woods keep their grain drawn back: lit crowns and the shade between, some a tile and a half across, as
   // their trees make them close in; less of it where a tile is a pixel or two, none further out.
@@ -390,12 +415,14 @@ uniform float scale;
 uniform vec2 size;
 out vec4 colour;
 const float N = ${SIZE}.0;
+${HELD}
 void main() {
 ${WORLD_HERE}
   ivec2 a = ivec2(floor(w * tileScale));
-  int layer = texelFetch(index, a / ${KEPT_SIDE} - first, 0).r;
+  int layer = texelFetch(index, (a >> ${Math.log2(KEPT_SIDE)}) - first, 0).r;
   if (layer < 0) discard;
-  colour = vec4(texelFetch(kept, ivec3(a.x % ${KEPT_SIDE}, ${KEPT_SIDE - 1} - a.y % ${KEPT_SIDE}, layer), 0).rgb, 1.0);
+  ivec2 at = a & ${KEPT_SIDE - 1};
+  colour = vec4(texelFetch(kept, ivec3(at.x, ${KEPT_SIDE - 1} - at.y, layer), 0).rgb, 1.0);
 }`;
 /**
  * A kept tile made below 16 pixels a tile: its art and trees as made (`made`, the same pixels), faded into each
@@ -411,11 +438,22 @@ void main() {
 ${WORLD_HERE}
   vec4 m = texelFetch(made, ivec2(gl_FragCoord.xy), 0);
   vec3 c = m.rgb;
-  uint b = seen(texelFetch(ground, ivec2(w), 0).r, true);
+  uint b = seen(texelFetch(ground, texel(ivec2(floor(w))), 0).r, true);
   if (m.a < ${(MARK.road + MARK.bridge) / 2}) b = ${5 | (1 << 4)}u;
   else if (m.a < ${(1 + MARK.road) / 2}) b = 5u;
   if ((b & 15u) != 1u) c = mix(texelFetch(tints, ivec2(int(b), 0), 0).rgb * lightAt(w), c, detail);
-  colour = vec4(c, 1.0);
+  colour = vec4(mix(c, PAST, hazeAt(w)), 1.0);
+}`;
+/**
+ * The haze laid over a kept tile made close in, its woods and what stands in its towns under it too (`FADE` hazes
+ * those drawn back): drawn only over a tile with haze on it, so a tile near the homes costs nothing more.
+ */
+const HAZE = `${HEAD}
+void main() {
+${WORLD_POINT}
+  float a = hazeAt(w);
+  if (a <= 0.0) discard;
+  colour = vec4(PAST * a, a);
 }`;
 /** Where each program's inputs are, fixed before it links, so that nothing waits on the link to ask. */
 const INPUTS = ["corner", "placed", "shape"] as const;
@@ -450,24 +488,6 @@ function texture(gl: WebGL2RenderingContext, unit: number, setup: () => void): W
   return t;
 }
 
-/** The map's look far out: each 4-tile block's colours averaged, with mipmaps for further still. */
-function farColours(ground: Uint8Array): Uint8Array {
-  const q = SIZE / HEIGHT_STEP;
-  const out = new Uint8Array(q * q * 4);
-  for (let j = 0; j < q; j++)
-    for (let i = 0; i < q; i++) {
-      const sum = [0, 0, 0];
-      for (let dy = 0; dy < HEIGHT_STEP; dy++)
-        for (let dx = 0; dx < HEIGHT_STEP; dx++) {
-          const b = ground[(j * HEIGHT_STEP + dy) * SIZE + i * HEIGHT_STEP + dx] ?? 0;
-          for (let k = 0; k < 3; k++) sum[k] = (sum[k] ?? 0) + (TINTS[b * 4 + k] ?? 0);
-        }
-      for (let k = 0; k < 3; k++) out[(j * q + i) * 4 + k] = (sum[k] ?? 0) / HEIGHT_STEP ** 2;
-      out[(j * q + i) * 4 + 3] = 255;
-    }
-  return out;
-}
-
 /** The country close in kept on the card: tiles in the layers of one texture, which tile each layer holds (the last drawn last), the layers free, and the view's tiles' layers as the card reads them. */
 interface Kept {
   readonly tiles: WebGLTexture;
@@ -485,11 +505,20 @@ interface Kept {
 
 /**
  * The kept tiles a frame `size` pixels across reads along one side, its middle at world point `c`, `scale`
- * pixels a tile, the tiles made `at` pixels a tile: a tile's pixel past each edge, inside the world.
+ * pixels a tile, the tiles made `at` pixels a tile: a tile's pixel past each edge, inside tiles `lo` to `hi` (the
+ * window the card holds).
  */
-export const keptSpan = (c: number, size: number, scale: number, at = 16): [number, number] => [
-  Math.floor(Math.max(0, Math.floor((c - size / 2 / scale) * at) - 1) / KEPT_SIDE),
-  Math.floor(Math.min(SIZE * at - 1, Math.floor((c + size / 2 / scale) * at) + 1) / KEPT_SIDE),
+export const keptSpan = (c: number, size: number, scale: number, at = 16, lo = 0, hi = SIZE): [number, number] => [
+  Math.floor(Math.max(lo * at, Math.floor((c - size / 2 / scale) * at) - 1) / KEPT_SIDE),
+  Math.floor(Math.min(hi * at - 1, Math.floor((c + size / 2 / scale) * at) + 1) / KEPT_SIDE),
+];
+
+/** A kept tile's key by its place (tiles of `KEPT_SIDE` pixels, either side of the world's corner), and back. */
+const KEY_OFF = 1 << 15;
+const keyOf = (tx: number, ty: number): number => (ty + KEY_OFF) * 2 * KEY_OFF + tx + KEY_OFF;
+const placeOfKey = (key: number): [number, number] => [
+  (key % (2 * KEY_OFF)) - KEY_OFF,
+  Math.floor(key / (2 * KEY_OFF)) - KEY_OFF,
 ];
 
 /**
@@ -564,6 +593,13 @@ export class TileRate {
  */
 export const detailAt = (scale: number): number => Math.min(1, Math.max(0, Math.log2(scale / 4) / 2));
 
+/** Each tile's site on the card, for the map's marks: the texture, the window's north-west square, each slot's region (-1 none). */
+export interface SiteTiles {
+  readonly texture: WebGLTexture;
+  readonly win: XY;
+  readonly regions: readonly number[];
+}
+
 /** The most tiles kept: 256 of them, 64 MB. */
 const MOST_LAYERS = 256;
 /** A box of kept tiles, its first and last a side. */
@@ -574,8 +610,22 @@ interface Span {
   readonly ty1: number;
 }
 
+/** A tile's box in the world, a kept tile `tx`, `ty` made `at` pixels a tile. */
+const keptBox = (tx: number, ty: number, at: number): Box => {
+  const span = KEPT_SIDE / at;
+  return { x: tx * span, y: ty * span, w: span, h: span };
+};
+
+/** The most squares sent to the card a frame once the country is open: a square is 8 MB of ground and sites. */
+const SENT_A_FRAME = 1;
+/** Tiles round a view the window keeps it within, so a square comes before the view reaches it. */
+const WINDOW_MARGIN = 256;
+/** Tiles across a square's edge a kept tile reads (its light, `lightAt`, and its shores): made again when it comes. */
+const EDGE_READ = 16;
+
 export class CountryView {
   readonly #gl: WebGL2RenderingContext;
+  readonly #country: Country;
   /** The ground's looks, close in, drawing back and far out (`CLOSE`, `TINTED`, `FAR`). */
   readonly #close: WebGLProgram;
   /** The close look where a town's square is (`closeLook`), and the squares it is wanted on, in tiles. */
@@ -586,6 +636,8 @@ export class CountryView {
   /** The country from kept tiles, and a tile made below 16 pixels a tile faded as its step fades. */
   readonly #kept: WebGLProgram;
   readonly #fade: WebGLProgram;
+  /** The haze over a tile made close in (`HAZE`). */
+  readonly #haze: WebGLProgram;
   /** The ways laid over the ground close in from their centre lines, the woods' trees, and what stands in the towns over them. */
   readonly #roads: Roads;
   readonly #woods: Woods;
@@ -605,12 +657,28 @@ export class CountryView {
   readonly #rate = new TileRate();
   /** Whether both programs linked; null until asked. */
   #linked: boolean | null = null;
-  /** The ground, its tints, its height, its far colours and its sites (unit 8), bound to their units at each draw: a painter sharing the card binds its own between. */
+  /**
+   * The ground, its tints, its height, its far colours and its sites (unit 8), the haze (9) and the land past the
+   * window (10), bound to their units at each draw: a painter sharing the card binds its own between.
+   */
   readonly #textures: WebGLTexture[] = [];
+  /** The window's north-west square (`cells.ts`), each slot's square as sent (its key), and the slots sent, a bit each. */
+  #window: XY;
+  readonly #slots: (string | null)[] = [null, null, null, null];
+  #filled = 0;
+  /** The land past the window: its texture over the extent once made, and the squares sent into it. */
+  #wide: { readonly made: Set<string>; sent: boolean } | null = null;
+  /** Whether the haze has been sent, and what of the country had come at the last look (`Country.came`). */
+  #hazed = false;
+  #came = -1;
+  /** A square of no sites, for the wild land's. */
+  #none: Uint8Array | null = null;
 
-  constructor(gl: WebGL2RenderingContext, data: CountryData) {
+  constructor(gl: WebGL2RenderingContext, country: Country, focus: { readonly x: number; readonly y: number }) {
     this.#gl = gl;
-    const squares = squaresOf(data.world).map((q) => ({ square: q.town.square, across: q.cross }));
+    this.#country = country;
+    const { world } = country;
+    const squares = squaresOf(world).map((q) => ({ square: q.town.square, across: q.cross }));
     this.#close = program(gl, QUAD, closeLook(null));
     this.#square = program(gl, QUAD, closeLook(squares));
     this.#squares = squares.map((q) => q.square);
@@ -618,7 +686,8 @@ export class CountryView {
     this.#far = program(gl, QUAD, FAR);
     this.#kept = program(gl, QUAD, KEPT);
     this.#fade = program(gl, QUAD, FADE);
-    this.#roads = new Roads(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, data.world);
+    this.#haze = program(gl, QUAD, HAZE);
+    this.#roads = new Roads(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, world);
     this.#woods = new Woods(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT);
     this.#hedges = new Hedges(
       gl,
@@ -626,47 +695,270 @@ export class CountryView {
       {
         art: GROUND_ART,
         light: LIGHT_AT,
-        world: WORLD_HERE,
+        world: WORLD_POINT,
       },
-      data,
+      { ground: (tx, ty) => country.groundAt(tx, ty), site: (tx, ty) => country.siteAt(tx, ty) ?? 0 },
     );
-    this.#stands = new Stands(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, townStands(data.world));
+    this.#stands = new Stands(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, townStands(world));
     const q = SIZE / HEIGHT_STEP;
     const nearest = (): void => {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     };
     this.#textures[0] = texture(gl, 0, () => {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, SIZE, SIZE, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, data.ground);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8UI, SIZE, SIZE);
       nearest();
     });
     this.#textures[1] = texture(gl, 1, () => {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, TINTS);
       nearest();
     });
+    // The window's squares repeat over the world, so its heights and colours are read across a square's edge as the
+    // land runs: a texture that repeats.
     this.#textures[2] = texture(gl, 2, () => {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, q, q, 0, gl.RED, gl.UNSIGNED_BYTE, data.height);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, q, q);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     });
     this.#textures[3] = texture(gl, 3, () => {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, q, q, 0, gl.RGBA, gl.UNSIGNED_BYTE, farColours(data.ground));
-      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texStorage2D(gl.TEXTURE_2D, Math.log2(q) + 1, gl.RGBA8, q, q);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     });
     this.#textures[8] = texture(gl, 8, () => {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, SIZE, SIZE, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, data.sites);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8UI, SIZE, SIZE);
       nearest();
     });
+    // No haze and no land past the window until they come: none of either.
+    this.#textures[9] = texture(gl, 9, () => {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(1));
+      nearest();
+    });
+    this.#textures[10] = texture(gl, 10, () => {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+      nearest();
+    });
+    // The window round where the country opens, every square of it the page holds sent at once, as the first region
+    // always was.
+    this.#window = windowFor(null, { x: focus.x, y: focus.y, w: 0, h: 0 }, 0);
+    for (const c of cellsIn(this.#windowBox())) this.#send(c);
+    this.#farMipmaps();
     this.#quad = this.#vao(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
     gl.bindVertexArray(null);
   }
 
-  /** Each tile's site on the card (unit 8), for the map's marks (`country/marks.ts`). */
-  get sites(): WebGLTexture | undefined {
-    return this.#textures[8];
+  /** Each tile's site on the card (unit 8) and how to read it, for the map's marks (`country/marks.ts`). */
+  get sites(): SiteTiles | undefined {
+    const t = this.#textures[8];
+    if (t === undefined) return undefined;
+    const regions = this.#slots.map((key, slot) => {
+      if (key === null || (this.#filled & (1 << slot)) === 0) return -1;
+      const [cx = 0, cy = 0] = key.split(",").map(Number);
+      return this.#country.regionOn([cx, cy])?.region ?? -1;
+    });
+    return { texture: t, win: this.#window, regions };
+  }
+
+  /** The window's far colours' smaller sizes, made again once squares have been sent. */
+  #farMipmaps(): void {
+    const gl = this.#gl;
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, this.#textures[3] ?? null);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  /** The window as a box of tiles. */
+  #windowBox(): Box {
+    return { x: this.#window[0] * REGION, y: this.#window[1] * REGION, w: 2 * REGION, h: 2 * REGION };
+  }
+
+  /**
+   * Sends a square of the window to the card, if the page holds its bytes: a made region's (its part of the first, which
+   * covers four), or a wild square's ground a tile. Kept tiles made on it before go. False where it has none yet.
+   */
+  #send(c: XY): boolean {
+    const gl = this.#gl;
+    const country = this.#country;
+    const made = country.picturesOn(c);
+    const wild = made === null ? country.wildOn(c) : undefined;
+    const part =
+      made !== null
+        ? {
+            side: made.region.size,
+            at: [c[0] * REGION - made.region.at[0], c[1] * REGION - made.region.at[1]] as const,
+            ground: made.pictures.ground,
+            sites: made.pictures.sites,
+            height: made.pictures.height,
+            far: made.pictures.far,
+          }
+        : wild
+          ? {
+              side: REGION,
+              at: [0, 0] as const,
+              ground: wild.ground,
+              sites: (this.#none ??= new Uint8Array(REGION * REGION)),
+              height: wild.height,
+              far: wild.far,
+            }
+          : null;
+    if (part === null) return false;
+    const [sx, sy] = [(c[0] & 1) * REGION, (c[1] & 1) * REGION];
+    const sub = (unit: number, format: number, type: number, bytes: Uint8Array, step: number): void => {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, this.#textures[unit] ?? null);
+      gl.pixelStorei(gl.UNPACK_ROW_LENGTH, part.side / step);
+      gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, part.at[0] / step);
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, part.at[1] / step);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, sx / step, sy / step, REGION / step, REGION / step, format, type, bytes);
+    };
+    numbers(gl, () => {
+      sub(0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, part.ground, 1);
+      sub(8, gl.RED_INTEGER, gl.UNSIGNED_BYTE, part.sites, 1);
+      sub(2, gl.RED, gl.UNSIGNED_BYTE, part.height, HEIGHT_STEP);
+      sub(3, gl.RGBA, gl.UNSIGNED_BYTE, part.far, FAR_BLOCK);
+      gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+      gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
+      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+    });
+    const slot = slotOf(c);
+    this.#slots[slot] = cellKey(c);
+    this.#filled |= 1 << slot;
+    // And those beside it, whose light and shores read across its edge.
+    const e = EDGE_READ;
+    this.#drop({ x: c[0] * REGION - e, y: c[1] * REGION - e, w: REGION + 2 * e, h: REGION + 2 * e });
+    return true;
+  }
+
+  /**
+   * What the view at `cam` needs: the window kept round it (moved a square at a time, the squares left behind let go),
+   * the country asked for what is in view, and what has come sent to the card, a square a frame at most.
+   */
+  #follow(cam: Camera, w: number, h: number): void {
+    const view: Box = {
+      x: cam.x - w / 2 / cam.scale,
+      y: cam.y - h / 2 / cam.scale,
+      w: w / cam.scale,
+      h: h / cam.scale,
+    };
+    const win = windowFor(this.#window, view, WINDOW_MARGIN);
+    if (win[0] !== this.#window[0] || win[1] !== this.#window[1]) {
+      this.#window = win;
+      for (const [slot, key] of this.#slots.entries()) {
+        const [cx = 0, cy = 0] = (key ?? "").split(",").map(Number);
+        if (key !== null && !inWindow(win, [cx, cy]))
+          [this.#slots[slot], this.#filled] = [null, this.#filled & ~(1 << slot)];
+      }
+    }
+    const country = this.#country;
+    // Whole pictures for the window's squares while the view is within it; further out, each square drawn back alone.
+    const close = windowHolds(this.#window, view);
+    country.want(view, (c) => close && inWindow(this.#window, c));
+    // The window's squares in or near the view not yet sent: four at most to look at.
+    const near = {
+      x: view.x - WINDOW_MARGIN,
+      y: view.y - WINDOW_MARGIN,
+      w: view.w + 2 * WINDOW_MARGIN,
+      h: view.h + 2 * WINDOW_MARGIN,
+    };
+    let sent = 0;
+    for (const c of cellsIn(near, this.#windowBox()))
+      if (sent < SENT_A_FRAME && this.#slots[slotOf(c)] !== cellKey(c) && this.#send(c)) sent++;
+    if (sent > 0) this.#farMipmaps();
+    if (country.came === this.#came) return;
+    this.#came = country.came;
+    this.#sendHaze();
+    if (this.#wide !== null) this.#sendWide();
+  }
+
+  /** The haze, once it has come: kept tiles made before it under haze are made again. */
+  #sendHaze(): void {
+    const z = this.#country.haze;
+    if (this.#hazed || z === null) return;
+    const gl = this.#gl;
+    this.#hazed = true;
+    gl.activeTexture(gl.TEXTURE9);
+    gl.bindTexture(gl.TEXTURE_2D, this.#textures[9] ?? null);
+    numbers(gl, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, z.cw, z.ch, 0, gl.RED, gl.UNSIGNED_BYTE, z.bytes));
+    for (const [k, v] of [
+      [gl.TEXTURE_MIN_FILTER, gl.LINEAR],
+      [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+      [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
+      [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
+    ] as const)
+      gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.activeTexture(gl.TEXTURE0);
+    const k = this.#tiles;
+    if (k === null) return;
+    for (const key of k.at.keys()) {
+      const [tx, ty] = placeOfKey(key);
+      if (this.#country.hazeIn(keptBox(tx, ty, this.#at)) > 0) this.#let(k, key);
+    }
+  }
+
+  /** The land past the window drawn back: its texture made over the extent the first time a view reaches past it. */
+  #wideOn(): void {
+    if (this.#wide !== null) return;
+    const gl = this.#gl;
+    const { extent } = this.#country;
+    this.#wide = { made: new Set(), sent: false };
+    gl.activeTexture(gl.TEXTURE10);
+    gl.bindTexture(gl.TEXTURE_2D, this.#textures[10] ?? null);
+    gl.deleteTexture(this.#textures[10] ?? null);
+    this.#textures[10] = texture(gl, 10, () => {
+      const [qw, qh] = [extent.w / WIDE_BLOCK, extent.h / WIDE_BLOCK];
+      gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(qw, qh))) + 1, gl.RGBA8, qw, qh);
+      numbers(gl, () =>
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, qw, qh, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(qw * qh * 4)),
+      );
+      for (const [k, v] of [
+        [gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR],
+        [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+        [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
+        [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
+      ] as const)
+        gl.texParameteri(gl.TEXTURE_2D, k, v);
+    });
+    gl.activeTexture(gl.TEXTURE0);
+    this.#came = -1;
+  }
+
+  /** Each made region's and wild square's colours past the window, as they come. */
+  #sendWide(): void {
+    const wide = this.#wide;
+    if (wide === null) return;
+    const gl = this.#gl;
+    const { extent } = this.#country;
+    let sent = false;
+    for (const c of cellsIn(extent)) {
+      const key = cellKey(c);
+      if (wide.made.has(key)) continue;
+      const got = this.#country.farOn(c);
+      if (got === null) continue;
+      const part = { side: got.size, at: got.at, colours: got.far.wide };
+      // A region over more than one square is sent whole once.
+      for (const k of cellsIn({ x: part.at[0], y: part.at[1], w: part.side, h: part.side })) wide.made.add(cellKey(k));
+      gl.activeTexture(gl.TEXTURE10);
+      gl.bindTexture(gl.TEXTURE_2D, this.#textures[10] ?? null);
+      const n = part.side / WIDE_BLOCK;
+      numbers(gl, () =>
+        gl.texSubImage2D(
+          gl.TEXTURE_2D,
+          0,
+          (part.at[0] - extent.x) / WIDE_BLOCK,
+          (part.at[1] - extent.y) / WIDE_BLOCK,
+          n,
+          n,
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          part.colours,
+        ),
+      );
+      sent = true;
+    }
+    if (sent) {
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.activeTexture(gl.TEXTURE0);
+    }
   }
 
   #vao(corners: Float32Array): WebGLVertexArrayObject {
@@ -704,6 +996,7 @@ export class CountryView {
     if (this.#linked === null)
       this.#linked = this.#programs().every((p) => gl.getProgramParameter(p, gl.LINK_STATUS) === true);
     if (!this.#linked) return;
+    this.#follow(cam, w, h);
     gl.viewport(0, 0, w, h);
     const set = (p: WebGLProgram, c: Camera = cam, cw = w, ch = h): void => {
       gl.useProgram(p);
@@ -711,9 +1004,15 @@ export class CountryView {
       gl.uniform1f(gl.getUniformLocation(p, "scale"), c.scale);
       gl.uniform2f(gl.getUniformLocation(p, "size"), cw, ch);
     };
-    for (const p of [this.#close, this.#square, this.#tinted, this.#far, this.#fade]) {
+    const { extent } = this.#country;
+    for (const p of [this.#close, this.#square, this.#tinted, this.#far, this.#fade, this.#kept, this.#haze]) {
       gl.useProgram(p);
       ["ground", "tints", "height", "far"].forEach((name, unit) => gl.uniform1i(gl.getUniformLocation(p, name), unit));
+      gl.uniform1i(gl.getUniformLocation(p, "haze"), 9);
+      gl.uniform1i(gl.getUniformLocation(p, "wide"), 10);
+      gl.uniform2i(gl.getUniformLocation(p, "win"), this.#window[0], this.#window[1]);
+      gl.uniform1i(gl.getUniformLocation(p, "filled"), this.#filled);
+      gl.uniform4f(gl.getUniformLocation(p, "extent"), extent.x, extent.y, extent.w, extent.h);
     }
     gl.useProgram(this.#close);
     this.#textures.forEach((t, unit) => {
@@ -722,6 +1021,14 @@ export class CountryView {
     });
     gl.activeTexture(gl.TEXTURE0);
     gl.bindVertexArray(this.#quad);
+    // Past the squares the card holds, the land drawn back over the extent: made the first time a view reaches there.
+    // Far out with any of the view past them, the whole view drawn from it, so no square's edge shows between the two.
+    const holds = this.#holds(cam, w, h);
+    if (!holds) this.#wideOn();
+    if (!holds && cam.scale < 1) {
+      gl.useProgram(this.#far);
+      gl.uniform1i(gl.getUniformLocation(this.#far, "filled"), 0);
+    }
     // Close in, 8 pixels a tile or more, the country is drawn from tiles kept (made as it is drawn where they cannot be); drawing back, each tile its colour; far out, the map's.
     this.complete = true;
     if (cam.scale < 8 || !this.#fromKept(cam, w, h, set)) {
@@ -736,9 +1043,27 @@ export class CountryView {
         this.#hedges.draw(cam, w, h);
         gl.bindVertexArray(this.#quad);
         [this.#woods, this.#stands].forEach((o) => o.draw(cam, w, h));
+        if (this.#country.hazeIn({ x: cam.x - hw, y: cam.y - hh, w: 2 * hw, h: 2 * hh }) > 0) {
+          gl.bindVertexArray(this.#quad);
+          this.#hazeOver(set, cam, w, h);
+        }
       }
     }
     gl.bindVertexArray(null);
+  }
+
+  /** Whether every square of a view is one the card holds. */
+  #holds(cam: Camera, w: number, h: number): boolean {
+    const view = { x: cam.x - w / 2 / cam.scale, y: cam.y - h / 2 / cam.scale, w: w / cam.scale, h: h / cam.scale };
+    return cellsIn(view).every((c) => inWindow(this.#window, c) && (this.#filled & (1 << slotOf(c))) !== 0);
+  }
+
+  /** The haze laid over what is drawn, seen by `c` on a frame `w` by `h` (`HAZE`). */
+  #hazeOver(set: (p: WebGLProgram, c?: Camera, w?: number, h?: number) => void, c: Camera, w: number, h: number): void {
+    const gl = this.#gl;
+    set(this.#haze, c, w, h);
+    laidOver(gl, () => gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4));
+    gl.disable(gl.BLEND);
   }
 
   /**
@@ -747,7 +1072,8 @@ export class CountryView {
    * and where the view needs none made, a tile just past its edge the way the camera is going (`#next`),
    * so a drag finds the next tiles made. Below 16 pixels a tile the tiles are made at the step's own scale,
    * on the frame's pixels and faded as it fades: a view never wants more of them than at 16, and each is
-   * cheaper to make. False where they cannot be kept, to be made as they are drawn.
+   * cheaper to make. Only tiles on squares the card holds are made. False where they cannot be kept, to be
+   * made as they are drawn.
    */
   #fromKept(
     cam: Camera,
@@ -759,9 +1085,9 @@ export class CountryView {
     const at = Math.min(16, cam.scale);
     // Below 16 pixels a tile, drawn on the tiles' pixels (at most half a pixel from the camera, unseen at 8).
     const on = at < 16 ? { ...cam, x: onTiles(cam.x, w, at), y: onTiles(cam.y, h, at) } : cam;
-    const per = Math.ceil((SIZE * at) / KEPT_SIDE);
-    const [tx0, tx1] = keptSpan(on.x, w, on.scale, at);
-    const [ty0, ty1] = keptSpan(on.y, h, on.scale, at);
+    const box = this.#windowBox();
+    const [tx0, tx1] = keptSpan(on.x, w, on.scale, at, box.x, box.x + box.w);
+    const [ty0, ty1] = keptSpan(on.y, h, on.scale, at, box.y, box.y + box.h);
     const [gw, gh] = [Math.max(1, tx1 - tx0 + 1), Math.max(1, ty1 - ty0 + 1)];
     // Room for the view's tiles and the ring round them, where the most layers allow; else the view's. Room from the
     // first for the most a view of this frame wants at any step close in (at 16 pixels a tile): a store made again at a
@@ -788,7 +1114,7 @@ export class CountryView {
     const spent = (): boolean => made >= most || (made > 0 && performance.now() > until);
     const was = drawingInto(gl);
     const make = (tx: number, ty: number): number => {
-      const layer = k.free.pop() ?? this.#oldest(k, per, ahead ? keep : { tx0, tx1, ty0, ty1 });
+      const layer = k.free.pop() ?? this.#oldest(k, ahead ? keep : { tx0, tx1, ty0, ty1 });
       this.#rate.made();
       if (made++ === 0) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, k.into);
@@ -807,8 +1133,8 @@ export class CountryView {
       this.#roads.draw(c, KEPT_SIDE, KEPT_SIDE);
       gl.depthFunc(gl.LESS);
       gl.depthMask(false);
-      const span = KEPT_SIDE / at;
-      const look = this.#onSquare(tx * span, ty * span, (tx + 1) * span, (ty + 1) * span) ? this.#square : this.#close;
+      const tile = keptBox(tx, ty, at);
+      const look = this.#onSquare(tile.x, tile.y, tile.x + tile.w, tile.y + tile.h) ? this.#square : this.#close;
       set(look, c, KEPT_SIDE, KEPT_SIDE);
       gl.uniform1i(gl.getUniformLocation(look, "laid"), 1);
       gl.bindVertexArray(this.#quad);
@@ -819,16 +1145,18 @@ export class CountryView {
       gl.depthMask(true);
       gl.disable(gl.DEPTH_TEST);
       [this.#woods, this.#stands].forEach((o) => o.draw(c, KEPT_SIDE, KEPT_SIDE));
+      gl.bindVertexArray(this.#quad);
       if (detail < 1) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, k.into);
         gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, k.tiles, 0, layer);
         this.#faded(k, c, detail, set);
-      }
+      } else if (this.#country.hazeIn(tile) > 0) this.#hazeOver(set, c, KEPT_SIDE, KEPT_SIDE);
       return layer;
     };
     for (let ty = ty0; ty <= ty1; ty++)
       for (let tx = tx0; tx <= tx1; tx++) {
-        const key = ty * per + tx;
+        if (!this.#heldAt(tx, ty, at)) continue;
+        const key = keyOf(tx, ty);
         let layer = k.at.get(key);
         // The rest come over the next frames, each tile its colour until then: a step to a new zoom never stalls.
         if (layer === undefined && spent()) continue;
@@ -843,9 +1171,9 @@ export class CountryView {
     const [dx, dy] = [Math.abs(cam.x - (this.#was?.x ?? cam.x)), Math.abs(cam.y - (this.#was?.y ?? cam.y))];
     const due = made > 0 || !ahead ? 0 : Math.min(most, Math.max(1, Math.ceil(((dx * gh + dy * gw) * at) / KEPT_SIDE)));
     for (let n = 0; n < due && !spent(); n++) {
-      const next = this.#next(k, cam, per, { tx0, tx1, ty0, ty1 });
+      const next = this.#next(k, cam, at, { tx0, tx1, ty0, ty1 });
       if (next === null) break;
-      k.at.set(next.ty * per + next.tx, make(next.tx, next.ty));
+      k.at.set(keyOf(next.tx, next.ty), make(next.tx, next.ty));
     }
     if (made > 0) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, was);
@@ -873,6 +1201,30 @@ export class CountryView {
     return true;
   }
 
+  /** Whether a kept tile (`tx`, `ty`, made `at` pixels a tile) lies on a square the card holds. */
+  #heldAt(tx: number, ty: number, at: number): boolean {
+    const b = keptBox(tx, ty, at);
+    const c = cellOf(b.x, b.y);
+    return inWindow(this.#window, c) && (this.#filled & (1 << slotOf(c))) !== 0;
+  }
+
+  /** Lets go of the kept tiles on a box of the world (a square sent again), to be made again from what it holds now. */
+  #drop(box: Box): void {
+    const k = this.#tiles;
+    if (k === null) return;
+    for (const key of k.at.keys()) {
+      const t = keptBox(...placeOfKey(key), this.#at);
+      if (t.x < box.x + box.w && t.y < box.y + box.h && t.x + t.w > box.x && t.y + t.h > box.y) this.#let(k, key);
+    }
+  }
+
+  #let(k: Kept, key: number): void {
+    const layer = k.at.get(key);
+    if (layer === undefined) return;
+    k.at.delete(key);
+    k.free.push(layer);
+  }
+
   /** The tile being made, seen by `c`, from what was made of it (`made`) faded as its step fades (`FADE`). */
   #faded(k: Kept, c: Camera, detail: number, set: (p: WebGLProgram, c?: Camera, w?: number, h?: number) => void): void {
     const gl = this.#gl;
@@ -898,6 +1250,7 @@ export class CountryView {
       this.#far,
       this.#kept,
       this.#fade,
+      this.#haze,
       this.#roads.program,
       this.#woods.program,
       this.#stands.program,
@@ -908,9 +1261,9 @@ export class CountryView {
   /**
    * The next tile to make ahead of a view (`view`) the camera is moving over: of the column and the row just
    * past the view's edges the way it went since the last frame (the way it goes most first), one not made yet,
-   * nearest the middle; null when it stands still or all are made. Only those it will come to.
+   * nearest the middle; null when it stands still or all are made. Only those it will come to, on squares held.
    */
-  #next(k: Kept, cam: Camera, per: number, view: Span): { tx: number; ty: number } | null {
+  #next(k: Kept, cam: Camera, at: number, view: Span): { tx: number; ty: number } | null {
     const [dx, dy] = [cam.x - (this.#was?.x ?? cam.x), cam.y - (this.#was?.y ?? cam.y)];
     const edges: { across: boolean; edge: number }[] = [];
     if (dx !== 0) edges.push({ across: true, edge: dx > 0 ? view.tx1 + 1 : view.tx0 - 1 });
@@ -922,7 +1275,7 @@ export class CountryView {
       let best: { tx: number; ty: number } | null = null;
       for (let n = from; n <= to; n++) {
         const [tx, ty] = across ? [edge, n] : [n, edge];
-        if (tx < 0 || ty < 0 || tx >= per || ty >= per || k.at.has(ty * per + tx)) continue;
+        if (!this.#heldAt(tx, ty, at) || k.at.has(keyOf(tx, ty))) continue;
         if (best === null || Math.abs(n - mid) < Math.abs((across ? best.ty : best.tx) - mid)) best = { tx, ty };
       }
       if (best !== null) return best;
@@ -930,10 +1283,10 @@ export class CountryView {
     return null;
   }
 
-  /** The layer of the tile longest out of view (none of those in `span`), let go of; tiles `per` a side. */
-  #oldest(k: Kept, per: number, { tx0, tx1, ty0, ty1 }: Span): number {
+  /** The layer of the tile longest out of view (none of those in `span`), let go of. */
+  #oldest(k: Kept, { tx0, tx1, ty0, ty1 }: Span): number {
     for (const [key, layer] of k.at) {
-      const [tx, ty] = [key % per, Math.floor(key / per)];
+      const [tx, ty] = placeOfKey(key);
       if (tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1) continue;
       k.at.delete(key);
       return layer;

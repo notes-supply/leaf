@@ -1,7 +1,7 @@
-// bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--talk] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--origin <url>] [--world <n> [--riders <n>]]
+// bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--talk] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--origin <url>] [--world <n> [--riders <n>] [--regions <dir>:<n>]]
 // Leaf on this machine for trying the game: the real app on a database in memory, seeded with a day of play for Tester, serving the built pages under `/play`. The backend, Sierra and Mojang are stand-ins, so nothing leaves the machine.
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 
 import { CLIENT_HZ, Flag, leaf as leafOf, type PlayerId, playerId, TALK_DEFAULT, utcDay } from "@sequoia-leaf/core";
 import { go, seconds } from "@sequoia-leaf/world/ride";
@@ -19,7 +19,7 @@ import type { PlayStore } from "../src/play/store.ts";
 import type { Quests } from "../src/quests/store.ts";
 import type { WorldClaims } from "../src/world/claims.ts";
 import type { TownOrders } from "../src/world/orders.ts";
-import type { WorldRegions } from "../src/world/regions.ts";
+import { WorldRegions } from "../src/world/regions.ts";
 import { Rides } from "../src/world/rides.ts";
 import { LiveClient } from "./live-client.ts";
 import { stageOrders } from "./stage-orders.ts";
@@ -46,7 +46,7 @@ import {
 } from "./support.ts";
 
 const USAGE =
-  "Usage: bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--log] [--talk] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--discord <name>[:member]] [--still] [--origin <url>] [--world <n> [--riders <n>]]";
+  "Usage: bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--log] [--talk] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--discord <name>[:member]] [--still] [--origin <url>] [--world <n> [--riders <n>] [--regions <dir>:<n>]]";
 
 const [portText = "", publicDirText = "", ...given] = process.argv.slice(2);
 const port = Number(portText);
@@ -76,8 +76,14 @@ const worldSize = worldAt < 0 ? 0 : Number(given[worldAt + 1]);
 // So many of the crowd riding the world's ways, one ride after another (`Rides`): the country seen with others about.
 const ridersAt = given.indexOf("--riders");
 const ridersSize = ridersAt < 0 ? 0 : Number(given[ridersAt + 1]);
+// The first `n` regions grown past the first, from a folder the world's grow tool wrote (`packages/world/tools/grow.ts`).
+const regionsAt = given.indexOf("--regions");
+const [regionsDir = "", regionsText = "0"] = regionsAt < 0 ? [] : (given[regionsAt + 1] ?? "").split(":");
+const regionsCount = Number(regionsText);
 const valued = new Set(
-  [crowdAt, diceAt, leafAt, busyAt, discordAt, originAt, worldAt, ridersAt].flatMap((i) => (i >= 0 ? [i, i + 1] : [])),
+  [crowdAt, diceAt, leafAt, busyAt, discordAt, originAt, worldAt, ridersAt, regionsAt].flatMap((i) =>
+    i >= 0 ? [i, i + 1] : [],
+  ),
 );
 const flags = given.filter((_, i) => !valued.has(i));
 if (
@@ -100,6 +106,9 @@ if (
   ridersSize < 0 ||
   ridersSize > crowdSize ||
   (ridersSize > 0 && worldSize === 0) ||
+  !Number.isInteger(regionsCount) ||
+  regionsCount < 0 ||
+  (regionsCount > 0 && (worldAt < 0 || !existsSync(join(regionsDir, String(regionsCount), "world.json")))) ||
   atGames.some(
     ({ place, n, afk }) =>
       !["works", "table", "grove"].includes(place) ||
@@ -372,6 +381,7 @@ const leaf = testLeaf(
     gameSignInUrl: `${origin}/sign-in?return_to=`,
     gameLeafSpending: spending,
     worldOpen: process.env["WORLD_OPEN"] === "1" || worldAt >= 0,
+    worldGrow: process.env["WORLD_GROW"] === "1",
   },
   {
     mojang: mojang.service,
@@ -380,6 +390,17 @@ const leaf = testLeaf(
   },
 );
 const app = leaf.app();
+for (let k = 1; k <= regionsCount; k++) {
+  const read = (f: string): Uint8Array => new Uint8Array(readFileSync(join(regionsDir, String(k), f)));
+  const files = {
+    text: readFileSync(join(regionsDir, String(k), "world.json"), "utf8"),
+    ground: read("ground.png"),
+    sites: read("sites.png"),
+    height: read("height.png"),
+  };
+  // oxlint-disable-next-line no-await-in-loop -- one region after another, each numbered on from those before
+  await leaf.run(WorldRegions.use((r) => r.add(files, clock.now)));
+}
 backend.api = rewardQueue("tester", tester.id, (path, init) => app.request(path, init)).api;
 
 interface RaidCredit {

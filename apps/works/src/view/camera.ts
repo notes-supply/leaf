@@ -33,8 +33,19 @@ export function zoomAt(c: Camera, w: number, h: number, sx: number, sy: number, 
 /** Where the running yard's land lies in the world: its corner, in world tiles. */
 export const place = { x: 0, y: 0 };
 
+/** The box round the regions made, in world tiles (the first region's till the country comes): the camera keeps to it. */
+export const madeBox = { x: 0, y: 0, w: SIZE, h: SIZE };
+
 /** The whole world in the yard's pixels, for a camera that goes anywhere in it. */
-export const worldBox = (): Box => ({ x: -place.x * TILE, y: -place.y * TILE, w: SIZE * TILE, h: SIZE * TILE });
+export const worldBox = (): Box => ({
+  x: (madeBox.x - place.x) * TILE,
+  y: (madeBox.y - place.y) * TILE,
+  w: madeBox.w * TILE,
+  h: madeBox.h * TILE,
+});
+
+/** Where a yard kept off the world stands (a member choosing a first home): 128 squares past the corner, far past any region grown. */
+export const OFF_WORLD = -(1 << 18);
 
 /**
  * How the page's frame stands this frame: `k`, its pixels to a yard's pixel past the painter's own scale

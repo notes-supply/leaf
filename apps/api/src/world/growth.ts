@@ -6,6 +6,7 @@
  */
 import { fits, yardNeeds } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
+import { WORLD_SEED } from "@sequoia-leaf/world/regions";
 import { Clock, Context, Duration, Effect, Layer, Metric, Queue, Schema, Semaphore } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
@@ -18,8 +19,6 @@ import { WorldRegions } from "./regions.ts";
 
 /** The free homes the world keeps: homes a new yard fits, and estates the largest yards there are fit. */
 export const RESERVE = { homes: 40, estates: 4 } as const;
-/** The seed the first region was made from (`packages/world/data`, `make.test.ts`): every region grows from it too. */
-export const WORLD_SEED = 3;
 /** The largest yard box a grown region makes room for: its largest stamp, 112 by 84, with 4 tiles clear all round. */
 const LARGEST = { w: 120, h: 92 } as const;
 /** How often Leaf looks besides; and the most regions one look grows before it looks again. */

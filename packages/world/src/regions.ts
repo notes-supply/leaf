@@ -4,6 +4,8 @@
 // world's lists are the regions' one after another and nothing a region holds is ever numbered again.
 import { type Edge, type Piece, SIZE, type World, type WorldFile } from "./world.ts";
 
+/** The seed the first region was made from (`data/`, `make.test.ts`): every region grows from it, and the wild land past them. */
+export const WORLD_SEED = 3;
 /** Tiles a side of each region grown after the first, which is twice as wide (`SIZE`): a square of the lattice. */
 export const REGION = 2048;
 export type XY = readonly [number, number];

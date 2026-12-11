@@ -51,8 +51,8 @@ const FURTHEST = 1 / mapShape("region", { x: 0, y: 0 }).tiles;
 
 /**
  * The map's far rests, in screen pixels a tile: from the plan's 8, each power of two and three quarters of it, while
- * the world (`SIZE` tiles a side) is wider than a screen of `cw` by `clear` shows, and last the rest that shows all
- * of it there. None between 16 and 8, where the yards are drawn from pictures kept at 8 (`scene.ts`).
+ * the world (`side` tiles a side: the made box's longer, `SIZE` for the first region alone) is wider than a screen of
+ * `cw` by `clear` shows, and last the rest that shows all of it there. None between 16 and 8, where the yards are drawn from pictures kept at 8 (`scene.ts`).
  */
 /**
  * Where the camera's corner rests along one axis (the yard's pixels): over the ground from `g0`, `g` long, in a view
@@ -72,8 +72,8 @@ export function boundCorner(at: number, g0: number, g: number, view: number, bef
  */
 export const keptStep = (rests: readonly number[], at: number, z: number): number => Math.max(0, rests.indexOf(z)) - at;
 
-export function mapFar(cw: number, clear: number): number[] {
-  const whole = Math.min(cw, clear) / SIZE;
+export function mapFar(cw: number, clear: number, side = SIZE): number[] {
+  const whole = Math.min(cw, clear) / side;
   const out: number[] = [];
   for (let px = 8; px > whole; px /= 2) out.push(px, px * 0.75);
   return [...out.filter((px) => px > whole), whole];
