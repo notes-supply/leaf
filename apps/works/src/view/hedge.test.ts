@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { SIZE } from "@sequoia-leaf/world";
 
-import { countryRow, placeBushes, PLACED } from "./hedge.ts";
+import { countryRow, placeBushes, PLACED, squareBytes } from "./hedge.ts";
 
 /** Two sites with two tiles of open grass between them, open grass round both. */
 const sites = new Uint8Array(SIZE * SIZE);
@@ -11,7 +11,13 @@ const lay = (n: number, x0: number, x1: number): void => {
 };
 lay(1, 100, 120);
 lay(2, 122, 142);
-const placed = placeBushes(90 * 16, 95 * 16, 150 * 16, 145 * 16, countryRow(new Uint8Array(SIZE * SIZE), sites));
+const placed = placeBushes(
+  90 * 16,
+  95 * 16,
+  150 * 16,
+  145 * 16,
+  countryRow(squareBytes(new Uint8Array(SIZE * SIZE), sites, SIZE)),
+);
 const tile = (v: number): number => Math.floor(v / 16);
 /** Each bush's foot and its crown's middle, as tiles. */
 const bushes = Array.from({ length: placed.length / PLACED }, (_, i) => {

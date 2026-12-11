@@ -3,10 +3,10 @@
  * camera there (`scale` in screen pixels a tile). Built with `world-view.html` beside it; the world's
  * files are fetched from `world/` next to the page.
  */
-import { readWorld } from "@sequoia-leaf/world";
+import { firstRegion } from "@sequoia-leaf/world/regions";
 
-import { grey } from "../src/grey.ts";
-import { CountryView, names } from "../src/view/country.ts";
+import { Country, readPictures } from "../src/country/regions.ts";
+import { CountryView, names, TINTS } from "../src/view/country.ts";
 
 const ratio = window.devicePixelRatio;
 const make = (): HTMLCanvasElement => {
@@ -19,13 +19,16 @@ const [ground, words] = [make(), make()];
 const card = ground.getContext("webgl2", { antialias: false });
 const g = words.getContext("2d");
 if (card === null || g === null) throw new Error("no WebGL2");
-const world = readWorld(await (await fetch("world/world.json")).text());
-const view = new CountryView(card, {
-  world,
-  ground: await grey("world/ground.png"),
-  height: await grey("world/height.png"),
-  sites: await grey("world/sites.png"),
-});
+const urls = (["ground", "height", "sites"] as const).map((f) => new URL(`world/${f}.png`, document.baseURI).href);
+const [g0 = "", h0 = "", s0 = ""] = urls;
+const country = await Country.open(
+  { file: firstRegion(await (await fetch("world/world.json")).text()), urls: [g0, h0, s0] },
+  Promise.resolve({ files: [], urls: [] }),
+  TINTS,
+  (u) => readPictures(u, TINTS),
+);
+const { world } = country;
+const view = new CountryView(card, country, { x: world.size / 2, y: world.size / 2 });
 Object.assign(window, {
   look(x: number, y: number, scale: number): string {
     // The window's size as it is now, so the picture fills it however it was opened.

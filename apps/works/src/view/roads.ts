@@ -118,7 +118,7 @@ const float N = ${SIZE}.0;
 ${light}
 ${GROUND_ART}
 ${HALVES}
-uint byteAt(vec2 p) { return texelFetch(ground, clamp(ivec2(floor(p)), ivec2(0), ivec2(${SIZE - 1})), 0).r; }
+uint byteAt(vec2 p) { return texelFetch(ground, ivec2(floor(p)) & ivec2(${SIZE - 1}), 0).r; }
 /** Water, or a road tile laid over it: a bridge. */
 bool overWater(vec2 p) {
   uint b = byteAt(p), k = b & 15u, d = b >> 4;

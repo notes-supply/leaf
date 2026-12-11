@@ -24,7 +24,8 @@
  * (`--size`); dragged to each side of the plots it bought and of its land; and a neighbour's yard visited.
  * `--time` (with `--as-player`) times instead: the phone's yard opened afresh three times (milliseconds from the
  * page's start to its first picture), then 20 seconds of its frames standing at the zoom it opens at, by the page's
- * own meter (`?meter`), into `<side>/timing.json`; `--swiftshader` draws on the CPU, as a slow phone's card is timed.
+ * own meter (`?meter`), then some 20 seconds of them dragged back and forth across the middle (the meter, and each
+ * frame's interval), into `<side>/timing.json`; `--swiftshader` draws on the CPU, as a slow phone's card is timed.
  */
 /* oxlint-disable no-await-in-loop -- one ref after the other, and a server waited on until it answers */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -41,6 +42,19 @@ const yardGiven = yardAt >= 0 ? (args.splice(yardAt, 2)[1] ?? "") : "mid";
 if (!isStage(yardGiven)) throw new Error(`--yard: one of ${STAGES.join(", ")}`);
 const yardStage: Stage = yardGiven;
 const [W = 1440, H = 900] = (sizeAt >= 0 ? (args.splice(sizeAt, 2)[1] ?? "") : "1440x900").split("x").map(Number);
+// Named places looked at on the desktop and on a phone: `--looks seam=1292,0,16;far=2048,1024,0` (x, y in world tiles, then
+// screen pixels a tile, 0 furthest out). With `--serve right="--regions <dir>:<n>"`, that side's play server holds the
+// regions grown past the first (`apps/api/test/play.ts`).
+const looksAt = args.indexOf("--looks");
+const looks = (looksAt < 0 ? "" : (args.splice(looksAt, 2)[1] ?? ""))
+  .split(";")
+  .filter((l) => l !== "")
+  .map((l) => {
+    const [name = "", at = ""] = l.split("=");
+    const [x = Number.NaN, y = Number.NaN, scale = Number.NaN] = at.split(",").map(Number);
+    if (name === "" || ![x, y, scale].every(Number.isFinite)) throw new Error(`--looks: name=x,y,scale, not ${l}`);
+    return { name, x, y, scale };
+  });
 const sitesAt = args.indexOf("--sites");
 /** Sites looked at whole, close in, besides the views every pair has. */
 const closeIn = sitesAt < 0 ? [] : (args.splice(sitesAt, 2)[1] ?? "").split(",").map(Number);
@@ -340,6 +354,10 @@ function views(world: WorldData, home: number): View[] {
     },
     { name: "phone-home", what: `home site ${site.name} whole`, ...PHONE, look: { ...middle(site), scale: whole } },
     ...closeInViews(desk),
+    ...looks.flatMap(({ name, ...look }) => [
+      { name, what: `${name}: (${look.x}, ${look.y})`, ...desk, look },
+      { name: `phone-${name}`, what: `${name}: (${look.x}, ${look.y})`, ...PHONE, look },
+    ]),
   ];
 }
 
@@ -404,6 +422,24 @@ const OPENED = SHOWN.replace("ok('shown')", "ok({ opened: Math.round(performance
 /** The page's own meter (`?meter`) read each second for 20 seconds: frames a second, the longest, and the parts. */
 const METER =
   "new Promise((ok) => { const rows = []; const t = setInterval(() => { const m = document.getElementById('meter'); if (m) rows.push(m.textContent); if (rows.length >= 20) { clearInterval(t); ok({ meter: rows }); } }, 1000); })";
+/** The page's frames timed while it is dragged (`--time`): the meter each second, each frame's interval, and how far the view moved. */
+const PAN_START =
+  "(() => { const p = { rows: [], gaps: [], t0: performance.now(), on: true, lo: Infinity, hi: -Infinity }; window.__pan = p; let last = p.t0; const tick = (t) => { p.gaps.push(t - last); last = t; const x = worksScreenAt(0, 0).x; p.lo = Math.min(p.lo, x); p.hi = Math.max(p.hi, x); if (p.on) requestAnimationFrame(tick); }; requestAnimationFrame(tick); p.timer = setInterval(() => { const m = document.getElementById('meter'); if (m) p.rows.push(m.textContent); }, 1000); return 'panning'; })()";
+const PAN_STOP =
+  "(() => { const p = window.__pan; clearInterval(p.timer); p.on = false; const g = p.gaps.slice(1).sort((a, b) => a - b); const q = (f) => Math.round(g[Math.min(g.length - 1, Math.floor(f * g.length))] * 10) / 10; return { pan: { meter: p.rows, ms: Math.round(performance.now() - p.t0), frames: g.length, p50: q(0.5), p95: q(0.95), p99: q(0.99), worst: q(1), moved: Math.round(p.hi - p.lo) } }; })()";
+/** A drag back and forth across the middle of a `w` by `h` window, 8 pixels a step, for some 20 seconds. */
+function dragged(w: number, h: number): unknown[] {
+  const [y, lo, hi] = [Math.round(h * 0.57), 60, w - 60];
+  const steps: unknown[] = [["down", w / 2, y]];
+  let [x, d] = [w / 2, -8];
+  for (let n = 0; n < 950; n++) {
+    x += d;
+    if (x <= lo || x >= hi) d = -d;
+    steps.push(["move", x, y], ["wait", 14]);
+  }
+  steps.push(["up", x, y]);
+  return steps;
+}
 const RENDERER =
   "(() => { const webgl = document.createElement('canvas').getContext('webgl2'); if (!webgl) return 'no WebGL2'; const e = webgl.getExtension('WEBGL_debug_renderer_info'); return { renderer: e ? webgl.getParameter(e.UNMASKED_RENDERER_WEBGL) : webgl.getParameter(webgl.RENDERER) }; })()";
 
@@ -456,7 +492,11 @@ async function drive(base: string, vs: readonly View[], dir: string, site?: stri
             ["wait", 2500],
           ]
         : []),
-      ...(v.time ? [["eval", METER]] : timing ? [] : [["shot", v.name]]),
+      ...(v.time
+        ? [["eval", METER], ["eval", PAN_START], ...dragged(v.w, v.h), ["eval", PAN_STOP]]
+        : timing
+          ? []
+          : [["shot", v.name]]),
     );
   const file = join(scratch, "steps.json");
   writeFileSync(file, JSON.stringify(steps));
@@ -488,8 +528,9 @@ async function drive(base: string, vs: readonly View[], dir: string, site?: stri
     const rows = said.split("\n").flatMap((line): unknown[] => (line.startsWith("{") ? [JSON.parse(line)] : []));
     const opened = rows.flatMap((r) => (typeof r === "object" && r !== null && "opened" in r ? [r.opened] : []));
     const meter = rows.flatMap((r) => (typeof r === "object" && r !== null && "meter" in r ? [r.meter] : []));
+    const pan = rows.flatMap((r) => (typeof r === "object" && r !== null && "pan" in r ? [r.pan] : []));
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "timing.json"), JSON.stringify({ renderer, opened, meter }, null, 1));
+    writeFileSync(join(dir, "timing.json"), JSON.stringify({ renderer, opened, meter, pan }, null, 1));
   }
   return { renderer, scales };
 }

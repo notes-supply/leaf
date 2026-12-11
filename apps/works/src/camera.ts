@@ -16,7 +16,7 @@ import type { Box } from "./ground-source.ts";
 import { resolution } from "./resolution.ts";
 import { corner, sizeBuffers } from "./scene.ts";
 import { eyeX, eyeY, S, toPage } from "./state.ts";
-import { framing } from "./view/camera.ts";
+import { framing, madeBox } from "./view/camera.ts";
 import {
   boundCorner,
   countryRests,
@@ -156,8 +156,11 @@ function screen(): { dpr: number; cw: number; ch: number; base: number; clear: n
   const ch = Math.max(1, Math.round(window.innerHeight * dpr));
   const base = natural(cw, ch);
   const clear = ch - (inset.top + inset.bottom) * dpr;
+  const side = Math.max(madeBox.w, madeBox.h);
   // Furthest out, the whole world fits what the interface leaves free, across and down.
-  const rests = framing.map ? countryRests(mapFar(cw - (inset.left + inset.right) * dpr, clear), base + ZOOM.in) : [];
+  const rests = framing.map
+    ? countryRests(mapFar(cw - (inset.left + inset.right) * dpr, clear, side), base + ZOOM.in)
+    : [];
   return { dpr, cw, ch, base, clear, rests, at: rests.indexOf(base) };
 }
 
@@ -207,14 +210,18 @@ export function rest(): void {
   else bound();
 }
 
-/** Sizes the picture to the view, and no larger than the yard's ground and the light that spills past it. */
+/**
+ * Sizes the picture to the view, and no larger than the yard's ground and the light that spills past it. Over the map,
+ * the view's whole: the country is drawn past the regions made, wild land fading into haze.
+ */
 function fitPicture(carry = false): void {
   if (ground === null) return;
   const z = S.view.z;
   const small = Math.min(1, z);
   const spare = z > 1 && (resolution.fine || carry) ? 1 : 0;
-  const w = Math.ceil(Math.min(S.view.w + spare, ground.w + SPILL * 2) * small);
-  const h = Math.ceil(Math.min(S.view.h + spare, ground.h + SPILL * 2) * small);
+  const spill = framing.map ? Infinity : SPILL * 2;
+  const w = Math.ceil(Math.min(S.view.w + spare, ground.w + spill) * small);
+  const h = Math.ceil(Math.min(S.view.h + spare, ground.h + spill) * small);
   resolution.fit(z, w * h);
   sizeBuffers(w, h, raster.marks, resolution.scale);
 }

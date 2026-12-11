@@ -5,7 +5,8 @@ import { type PageWorker, startWorker } from "@sequoia-leaf/kit/worker.ts";
 import type { World } from "@sequoia-leaf/world";
 
 import { placedOn, previewPicture, readSiteLand } from "../home/land.ts";
-import { jobOf } from "./site-job.ts";
+import type { SiteIn } from "./regions.ts";
+import { jobOf, movedJob } from "./site-job.ts";
 
 /** Said in a site's land's place while it is made, and where it cannot be. */
 export const MAKING = "Drawing its land…";
@@ -22,8 +23,14 @@ function drawn(id: number, text: unknown, refused: unknown, ms: unknown): HTMLCa
 /**
  * Each site's land as a first yard would stand on it: its picture once made, till then (or where it has none) what is
  * said in its place. Asked once a site, the worker started on the first ask; `made` once one comes, to draw the card.
+ * A grown region's site is made from that region's pictures, set in its own tiles (`siteIn`).
  */
-export function siteLands(w: World, life: Scope, made: () => void): (id: number) => HTMLCanvasElement | string {
+export function siteLands(
+  w: World,
+  life: Scope,
+  made: () => void,
+  siteIn: (at: number) => SiteIn | null,
+): (id: number) => HTMLCanvasElement | string {
   const lands = new Map<number, HTMLCanvasElement | string>();
   // Not started yet (undefined), running, or unable to run (null): one that fails is not asked again.
   const worker: { at: PageWorker | null | undefined } = { at: undefined };
@@ -44,7 +51,11 @@ export function siteLands(w: World, life: Scope, made: () => void): (id: number)
     if (worker.at === undefined) worker.at = startWorker("site-land", life, heard, failed);
     const said = site === undefined || worker.at === null ? FAILED : MAKING;
     lands.set(id, said);
-    if (site !== undefined && worker.at !== null) worker.at.send(["land", id, jobOf(site), w.sites.indexOf(site)]);
+    if (site !== undefined && worker.at !== null) {
+      const at = w.sites.indexOf(site);
+      const { place = at, dx = 0, dy = 0, urls = null } = siteIn(at) ?? {};
+      worker.at.send(["land", id, movedJob(jobOf(site), dx, dy), place, urls]);
+    }
     return said;
   };
 }

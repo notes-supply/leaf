@@ -30,3 +30,12 @@ export function siteOf(v: unknown): JobSite | null {
   if (!isNum(gx) || !isNum(gy) || yard === null) return null;
   return { id: v.id, ...box, gate: { x: gx, y: gy }, yard };
 }
+
+/** A job's site moved by (`dx`, `dy`): a grown region's site set in that region's own tiles, as its pictures are. */
+export const movedJob = (j: JobSite, dx: number, dy: number): JobSite => ({
+  ...j,
+  x: j.x + dx,
+  y: j.y + dy,
+  gate: { x: j.gate.x + dx, y: j.gate.y + dy },
+  yard: { ...j.yard, x: j.yard.x + dx, y: j.yard.y + dy },
+});

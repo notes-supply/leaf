@@ -121,11 +121,17 @@ export function edgesBeside(
   return { sides, open };
 }
 
+/** A made region as its edges read it: where it lies, and its heights a texel every `HEIGHT_STEP` tiles. */
+export interface MadeSquare {
+  readonly file: Pick<RegionFile, "cell" | "size" | "at">;
+  readonly height: ArrayLike<number>;
+}
+
 /**
  * The made world's edges facing land not yet made (`wildLand`): each side of each made square with no region across
  * it, and the made region's heights along it.
  */
-export function madeEdges(made: readonly RegionData[]): MadeEdge[] {
+export function madeEdges(made: readonly MadeSquare[]): MadeEdge[] {
   const held = new Set(made.flatMap((m) => cellsOf(m.file).map(key)));
   const q = REGION / HEIGHT_STEP;
   return made.flatMap((r) =>
