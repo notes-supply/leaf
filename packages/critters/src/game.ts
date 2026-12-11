@@ -8,24 +8,51 @@
  * Dice are Leaf's: a throw rolls on the command's own (`Ctx.seed`), and a walk takes its dice from the
  * command that sends it, which the page is never shown.
  */
-import { chance, type Ctx, type Done, type Game, mix, type Refused, tidy } from "@sequoia-leaf/core";
+import {
+  chance,
+  type Ctx,
+  type Done,
+  type Game,
+  type Kept,
+  type Meeting,
+  mix,
+  parsePlayerId,
+  type Refused,
+  tidy,
+} from "@sequoia-leaf/core";
 import type { Rarity } from "@sequoia-leaf/raid/content/catalog.ts";
 
-import { formOf, levelOf, XP_MOST, xpAt } from "./grow.ts";
+import { formNameOf, levelOf, XP_MOST, xpAt } from "./grow.ts";
+import {
+  dayOf,
+  fightersOf,
+  keptOf,
+  NO_BATTLES,
+  ownSlot,
+  ratingChange,
+  setupOf,
+  sizeSlot,
+  standingOf,
+  xpOf,
+} from "./match.ts";
 import { NUMBERS } from "./numbers.ts";
 import { placeOf } from "./places.ts";
 import {
   type Bag,
+  type Battles,
   type Critter,
   FOR_SALE,
   type ForSale,
   ITEMS,
   type Jar,
   JARS,
+  type KeptParty,
+  type Match,
   type Sighting,
   type Species,
   type SpeciesId,
   type State,
+  type Stood,
   type Stretch,
   type Walk,
 } from "./shapes.ts";
@@ -33,7 +60,7 @@ import { SPECIES } from "./species.ts";
 import { between, type Moved, type Offer } from "./trade.ts";
 import { advance, endOf, type Kit, kitOf } from "./walk.ts";
 
-export type { State } from "./shapes.ts";
+export type { Match, State, Stood } from "./shapes.ts";
 
 // ---------- commands ----------
 
@@ -51,7 +78,11 @@ export type Command =
   /** A nickname; an empty one takes it away. */
   | { readonly do: "name"; readonly n: number; readonly name: string }
   | { readonly do: "free"; readonly n: number }
-  | { readonly do: "buy"; readonly item: ForSale; readonly count: number };
+  | { readonly do: "buy"; readonly item: ForSale; readonly count: number }
+  /** A rated match: the party against one of its own size kept by another player, whom Leaf picks; fought level. */
+  | { readonly do: "match" }
+  /** A friendly match against the party a named player (by their player id) last kept, of any size: no rating, no xp. */
+  | { readonly do: "spar"; readonly with: string };
 
 /** Why a command was not done: one closed set, in plain words. */
 export const REFUSALS = {
@@ -71,6 +102,11 @@ export const REFUSALS = {
   name_too_long: "That name is too long.",
   last_critter: "Somebody has to stay in the hollow.",
   bag_full: "Your bag cannot hold that many.",
+  small_party: "A match takes a party of 3 critters or more.",
+  nobody_to_meet: "Nobody else of your party's strength has a party to meet right now.",
+  no_such_player: "There is no such player.",
+  no_party_kept: "They have no party of 3 to meet.",
+  yourself: "You cannot fight your own party.",
 } as const;
 export type Why = keyof typeof REFUSALS;
 
@@ -115,6 +151,10 @@ export function readCommand(v: unknown): Command | null {
       return isOf(FOR_SALE, v.item) && whole(v.count, 1, NUMBERS.buy)
         ? { do: "buy", item: v.item, count: v.count }
         : null;
+    case "match":
+      return { do: "match" };
+    case "spar":
+      return isName(v.with) ? { do: "spar", with: v.with } : null;
     default:
       return null;
   }
@@ -154,6 +194,23 @@ export interface WalkView {
   readonly home: Walk["home"];
 }
 
+/** A player's matches as they are shown them. */
+export interface BattlesView {
+  /** Their Elo rating: it moves only with rated matches. */
+  readonly rating: number;
+  readonly won: number;
+  readonly lost: number;
+  readonly drawn: number;
+  /** The size of party a match meets (the party's own), or null under 3 critters. */
+  readonly size: number | null;
+  /** The level every critter on both sides fights a match or a spar at, whatever its own. */
+  readonly level: number;
+  /** Rated matches left today that pay xp, of the most a day. */
+  readonly paid: { readonly left: number; readonly most: number };
+  /** The latest matches and spars, newest last, each with what a page needs to replay it (`setupOf`). */
+  readonly matches: readonly Match[];
+}
+
 export interface CrittersView {
   /** The species `start` takes, until the player has started. */
   readonly starters: readonly SpeciesId[];
@@ -166,6 +223,7 @@ export interface CrittersView {
   readonly clay: { readonly next: number | null; readonly most: number };
   readonly seen: readonly SpeciesId[];
   readonly caught: readonly SpeciesId[];
+  readonly battles: BattlesView;
 }
 
 /** What a done command tells the page. */
@@ -179,7 +237,8 @@ export type Note =
   | { readonly t: "left"; readonly sighting: number }
   | { readonly t: "named"; readonly n: number; readonly name: string | null }
   | { readonly t: "freed"; readonly n: number }
-  | { readonly t: "bought"; readonly item: ForSale; readonly count: number; readonly coins: number };
+  | { readonly t: "bought"; readonly item: ForSale; readonly count: number; readonly coins: number }
+  | { readonly t: "matched"; readonly match: Match };
 
 /** The chance one throw catches, 0 to 1: the rarity's base times the jar, honey's points, and points for each throw slipped before. */
 export function catchChance(rarity: Rarity, jar: Jar, honey: boolean, slipped: number): number {
@@ -250,10 +309,12 @@ function buy(s: State, item: ForSale, count: number): Answer {
   };
 }
 
+/** Critters as Leaf runs it: a game that trades (`between`), meets kept parties (`meets`) and has a board (`standing`). */
+export type Critters = Game<State, Command, CrittersView, Note, never, never, Offer, readonly Moved[]> &
+  Required<Pick<Game<State, Command, CrittersView, Note>, "meets" | "standing">>;
+
 /** The rules run with a table of species: Leaf's with `SPECIES`, the tests' with their own. A trade is `between` (`trade.ts`). */
-export function critters(
-  species: readonly Species[],
-): Game<State, Command, CrittersView, Note, never, never, Offer, readonly Moved[]> {
+export function critters(species: readonly Species[]): Critters {
   const kit: Kit = kitOf(species);
   const starters = species.filter((s) => s.starter === true).map((s) => s.id);
 
@@ -263,7 +324,7 @@ export function critters(
     return {
       n: c.n,
       species: c.species,
-      form: (kind && formOf(kind, level)?.name) ?? c.species,
+      form: formNameOf(kind, c.species, level),
       level,
       xp: c.xp,
       toNext: c.xp >= XP_MOST ? null : xpAt(level + 1) - c.xp,
@@ -360,7 +421,91 @@ export function critters(
     };
   }
 
+  /**
+   * A match or a spar: one fight against the party Leaf met for it (`ctx.met`), which is only read. A match moves
+   * the rating by Elo and pays xp for the day's first few; a spar changes nothing but the list of matches.
+   */
+  function fight(s: State, c: Extract<Command, { do: "match" | "spar" }>, ctx: Ctx): Answer {
+    const ours = standingOf(kit, s);
+    if (ours === null) return no("small_party");
+    if (isOut(s)) return no("walking");
+    const named = c.do === "spar" ? parsePlayerId(c.with) : undefined;
+    if (c.do === "spar" && named === undefined) return no("no_such_player");
+    if (named === ctx.player.id) return no("yourself");
+    const { met } = ctx;
+    const theirs = met === undefined || (named !== undefined && met.player !== named) ? null : readKept(met.data);
+    const { level } = NUMBERS.match;
+    if (met === undefined || theirs === null || fightersOf(kit, theirs.party, level).length === 0)
+      return no(c.do === "spar" ? "no_party_kept" : "nobody_to_meet");
+    const seed = mix(ctx.seed >>> 0, 0x5ba7);
+    const { result } = kit.fights.fight(setupOf(kit, { ours, theirs: theirs.party, level, seed, at: ctx.now }));
+    const b = s.battles;
+    const rated = c.do === "match";
+    const today = dayOf(ctx.now);
+    const paid = b.day === today ? b.paid : 0;
+    const xp = rated && paid < NUMBERS.match.paidADay ? xpOf(ours, result) : 0;
+    const now = b.rating + (rated ? ratingChange(b.rating, theirs.rating, result) : 0);
+    const match: Match = {
+      at: ctx.now,
+      kind: c.do,
+      with: { id: met.player, name: met.name },
+      ours,
+      theirs: theirs.party,
+      result,
+      level,
+      rating: rated ? { was: b.rating, now, theirs: theirs.rating } : null,
+      xp,
+      seed,
+    };
+    const matches = [...b.matches, match].slice(-NUMBERS.match.shown);
+    const battles: Battles = rated
+      ? {
+          ...b,
+          rating: now,
+          won: b.won + (result === "win" ? 1 : 0),
+          lost: b.lost + (result === "loss" ? 1 : 0),
+          drawn: b.drawn + (result === "draw" ? 1 : 0),
+          day: today,
+          paid: paid + (paid < NUMBERS.match.paidADay ? 1 : 0),
+          last: met.player,
+          matches,
+        }
+      : { ...b, matches };
+    const hollow =
+      xp === 0
+        ? s.hollow
+        : s.hollow.map((h) => (s.party.includes(h.n) ? { ...h, xp: Math.min(XP_MOST, h.xp + xp) } : h));
+    return { state: { ...s, hollow, battles }, notes: [{ t: "matched", match }] };
+  }
+
+  /** Where a match or a spar meets a kept party: one of its own size, never whom it met last; or the named player's. */
+  function meets(s: State, c: Command): Meeting | null {
+    if (c.do !== "match" && c.do !== "spar") return null;
+    const party = standingOf(kit, s);
+    if (party === null || isOut(s)) return null;
+    if (c.do === "match") return { slot: sizeSlot(party), avoid: s.battles.last === null ? [] : [s.battles.last] };
+    const named = parsePlayerId(c.with);
+    return named === undefined ? null : { slot: ownSlot(named), avoid: [] };
+  }
+
+  /** A done command, and the party kept anew under its size and its owner when it has changed or grown since last kept. */
+  function keeping(done: Done<State, Note>, player: string): Done<State, Note> {
+    const party = keptOf(kit, done.state);
+    const was = done.state.battles.kept;
+    if (party === null || (was !== null && JSON.stringify(was) === JSON.stringify(party))) return done;
+    const keep: Kept[] = [
+      { slot: sizeSlot(party.party), data: party },
+      { slot: ownSlot(player), data: party },
+    ];
+    return { ...done, state: { ...done.state, battles: { ...done.state.battles, kept: party } }, keep };
+  }
+
   function apply(state: State, c: Command, ctx: Ctx): Answer {
+    const answer = command(state, c, ctx);
+    return "refused" in answer ? answer : keeping(answer, ctx.player.id);
+  }
+
+  function command(state: State, c: Command, ctx: Ctx): Answer {
     const s = advance(kit, state, ctx.now);
     if (c.do === "start") return start(s, c.species, ctx);
     if (c.do === "buy") return buy(s, c.item, c.count);
@@ -386,10 +531,29 @@ export function critters(
         return name(s, c.n, c.name);
       case "free":
         return free(s, c.n);
+      case "match":
+      case "spar":
+        return fight(s, c, ctx);
     }
   }
 
-  const view = (s: State): CrittersView => ({
+  const battlesView = (s: State, now: number): BattlesView => {
+    const b = s.battles;
+    const party = standingOf(kit, s);
+    const most = NUMBERS.match.paidADay;
+    return {
+      rating: b.rating,
+      won: b.won,
+      lost: b.lost,
+      drawn: b.drawn,
+      size: party && party.length,
+      level: NUMBERS.match.level,
+      paid: { left: Math.max(0, most - (b.day === dayOf(now) ? b.paid : 0)), most },
+      matches: b.matches,
+    };
+  };
+
+  const view = (s: State, now: number): CrittersView => ({
     starters: s.hollow.length === 0 ? starters : [],
     hollow: s.hollow.map(critterView),
     party: s.party,
@@ -399,6 +563,7 @@ export function critters(
     clay: { next: s.bag.clay >= NUMBERS.clay.most ? null : s.clayAt, most: NUMBERS.clay.most },
     seen: s.seen,
     caught: s.caught,
+    battles: battlesView(s, now),
   });
 
   return {
@@ -406,18 +571,24 @@ export function critters(
     create: newState,
     advance: (s, ctx) => advance(kit, s, ctx.now),
     apply,
-    view: (s, ctx) => view(advance(kit, s, ctx.now)),
+    view: (s, ctx) => view(advance(kit, s, ctx.now), ctx.now),
     decode: decodeState,
     encode: encodeState,
     command: readCommand,
     between,
+    meets,
+    // The Elo rating, once a rated match is played; the board shows nobody before.
+    standing: ({ battles: b }) => ({
+      score: b.won + b.lost + b.drawn > 0 ? b.rating : 0,
+      also: { won: b.won, lost: b.lost, drawn: b.drawn },
+    }),
   };
 }
 
 // ---------- keeping it ----------
 
 const GAME = "critters";
-export const CRITTERS_VERSION = 1;
+export const CRITTERS_VERSION = 2;
 
 /** A new player: nothing caught yet, a bag to start with, and the first clay jar due back in a while. */
 export const newState = (ctx: Pick<Ctx, "now">): State => ({
@@ -432,6 +603,7 @@ export const newState = (ctx: Pick<Ctx, "now">): State => ({
   caught: [],
   slipped: {},
   next: 1,
+  battles: NO_BATTLES,
 });
 
 export const encodeState = (s: State): string => JSON.stringify({ game: GAME, ...s });
@@ -522,6 +694,70 @@ function walkOf(v: unknown): Walk | null {
   };
 }
 
+const int = (v: unknown): v is number => Number.isSafeInteger(v);
+
+function stoodOf(v: unknown): Stood | null {
+  if (!isRecord(v) || !isName(v.species) || !isName(v.form) || !whole(v.level, 1) || typeof v.moonlit !== "boolean")
+    return null;
+  return { species: v.species, form: v.form, level: v.level, moonlit: v.moonlit };
+}
+
+/** A kept party, as this player's state remembers it or as Leaf hands another's to a match; null for anything else. */
+export function readKept(v: unknown): KeptParty | null {
+  if (!isRecord(v) || !int(v.rating)) return null;
+  const party = list(v.party, stoodOf);
+  return party === null || party.length === 0 ? null : { party, rating: v.rating };
+}
+
+function matchOf(v: unknown): Match | null {
+  if (!isRecord(v) || !time(v.at) || !isOf(["match", "spar"] as const, v.kind)) return null;
+  const w = v.with;
+  if (!isRecord(w) || !isName(w.id) || typeof w.name !== "string" || w.name.length > 200) return null;
+  if (!isOf(["win", "loss", "draw"] as const, v.result) || !whole(v.level, 1)) return null;
+  if (!whole(v.xp, 0) || !whole(v.seed, 0, 0xffffffff)) return null;
+  const r = v.rating;
+  const rating =
+    r === null
+      ? null
+      : isRecord(r) && int(r.was) && int(r.now) && int(r.theirs)
+        ? { was: r.was, now: r.now, theirs: r.theirs }
+        : undefined;
+  const ours = list(v.ours, stoodOf);
+  const theirs = list(v.theirs, stoodOf);
+  if (rating === undefined || ours === null || theirs === null) return null;
+  return {
+    at: v.at,
+    kind: v.kind,
+    with: { id: w.id, name: w.name },
+    ours,
+    theirs,
+    result: v.result,
+    level: v.level,
+    rating,
+    xp: v.xp,
+    seed: v.seed,
+  };
+}
+
+function battlesOf(v: unknown): Battles | null {
+  if (!isRecord(v) || !int(v.rating) || !whole(v.won, 0) || !whole(v.lost, 0) || !whole(v.drawn, 0)) return null;
+  if (!whole(v.day, 0) || !whole(v.paid, 0) || (v.last !== null && !isName(v.last))) return null;
+  const kept = v.kept === null ? null : readKept(v.kept);
+  const matches = list(v.matches, matchOf);
+  if ((v.kept !== null && kept === null) || matches === null) return null;
+  return {
+    rating: v.rating,
+    won: v.won,
+    lost: v.lost,
+    drawn: v.drawn,
+    day: v.day,
+    paid: v.paid,
+    last: typeof v.last === "string" ? v.last : null,
+    kept,
+    matches,
+  };
+}
+
 function bagOf(v: unknown): Bag | null {
   if (!isRecord(v)) return null;
   const { clay, glass, amber, sap, honey } = v;
@@ -530,7 +766,10 @@ function bagOf(v: unknown): Bag | null {
     : null;
 }
 
-/** A player's critters from the text Leaf stored; null for anything not of this version's shape. */
+/**
+ * A player's critters from the text Leaf stored; null for anything not of a version's shape. A state of version 1
+ * was stored before matches: it reads with none fought and its party not yet kept, which its next command keeps.
+ */
 export function decodeState(text: string): State | null {
   let raw: unknown;
   try {
@@ -538,7 +777,8 @@ export function decodeState(text: string): State | null {
   } catch {
     return null;
   }
-  if (!isRecord(raw) || raw.game !== GAME || raw.v !== CRITTERS_VERSION) return null;
+  if (!isRecord(raw) || raw.game !== GAME || (raw.v !== 1 && raw.v !== CRITTERS_VERSION)) return null;
+  const battles = raw.v === 1 ? NO_BATTLES : battlesOf(raw.battles);
   const hollow = list(raw.hollow, critterOf);
   const party = list(raw.party, (n) => (whole(n, 1) ? n : null));
   const sightings = list(raw.sightings, sightingOf);
@@ -547,7 +787,17 @@ export function decodeState(text: string): State | null {
   const walk = raw.walk === null ? null : walkOf(raw.walk);
   const bag = bagOf(raw.bag);
   const { slipped } = raw;
-  if (!hollow || !party || !sightings || !seen || !caught || walk === undefined || !bag || !isRecord(slipped))
+  if (
+    !hollow ||
+    !party ||
+    !sightings ||
+    !seen ||
+    !caught ||
+    walk === undefined ||
+    !bag ||
+    !isRecord(slipped) ||
+    !battles
+  )
     return null;
   if (raw.walk !== null && walk === null) return null;
   if (!time(raw.clayAt) || !whole(raw.next, 1)) return null;
@@ -568,6 +818,7 @@ export function decodeState(text: string): State | null {
     caught,
     slipped: slips,
     next: raw.next,
+    battles,
   };
 }
 

@@ -85,6 +85,27 @@ export const NUMBERS = {
     bend: 3,
   },
 
+  match: {
+    /** Critters a party needs before Leaf keeps it for others to meet, and before it can fight a match. */
+    least: 3,
+    /**
+     * Every critter on both sides fights a match or a spar at this level, whatever its own. A match meets a party of
+     * its own size: same size, same level, so the species and how a party is put together decide it.
+     */
+    level: 30,
+    /**
+     * Elo: a new player's rating, the most one match moves it (`k`), and the gap that makes a win ten times as
+     * likely (`scale`). A win moves it up by `k` times the chance it was a loss, so more for an upset.
+     */
+    rating: { start: 1000, k: 32, scale: 400 },
+    /** Rated matches a UTC day that pay xp; past it a match moves the rating only. A cap: nothing is lost by missing a day. */
+    paidADay: 10,
+    /** What a lost or drawn match pays of a won one's xp. */
+    lostShare: 0.5,
+    /** Matches the view keeps, newest last. */
+    shown: 10,
+  },
+
   /** The most graphemes a nickname holds. */
   name: 20,
 } as const;

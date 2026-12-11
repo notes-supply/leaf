@@ -89,6 +89,8 @@ export interface Fights {
   readonly catalog: (era: Era) => Catalog;
   /** A meeting as the engine plays it: the party (side 0) against the wild critters (side 1), at Leaf's clock `at`. */
   readonly setup: (party: readonly Fighter[], wild: readonly Fighter[], seed: number, at: number) => FightSetup;
+  /** One player's party (side 0) against another's (side 1): both at might 100, each carrying its strength past its stars. */
+  readonly versus: (ours: readonly Fighter[], theirs: readonly Fighter[], seed: number, at: number) => FightSetup;
   readonly fight: (setup: FightSetup) => FightSummary;
 }
 
@@ -111,6 +113,11 @@ export function fightsOf(species: readonly Species[]): Fights {
       seed: seed >>> 0,
       era: eraAt(at),
       sides: [sideOf("party", party, 100), sideOf("wild", wild, wildMight(party.length, wild))],
+    }),
+    versus: (ours, theirs, seed, at) => ({
+      seed: seed >>> 0,
+      era: eraAt(at),
+      sides: [sideOf("party", ours, 100), sideOf("them", theirs, 100)],
     }),
     fight: (setup) => runFight(openFight(setup, catalog(setup.era))),
   };
