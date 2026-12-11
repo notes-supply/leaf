@@ -1,0 +1,19 @@
+{
+  "id": "critters-battles",
+  "at": "2026-12-11T04:22Z",
+  "title": "critters can fight each other now",
+  "lines": [
+    "there's a Battles tab in Critters. press Find a match and your party fights another player's, then you watch it play out.",
+    "your rating, record and last 10 matches are in there too, each with Watch. Skip or Escape jumps to the result."
+  ],
+  "more": [
+    {
+      "head": "good to know",
+      "points": [
+        "Spar with a player picks someone by name. it moves no rating and pays no xp.",
+        "every critter fights at level 30, and only so many matches a day pay xp.",
+        "you need a party of 3 and no walk running to start one."
+      ]
+    }
+  ]
+}
