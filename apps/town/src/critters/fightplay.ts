@@ -6,7 +6,6 @@
  * strikes and back, and the blow shows as it lands. It can be skipped at any moment, and whoever is left
  * then stands as the fight ended.
  */
-import type { Match } from "@sequoia-leaf/critters/shapes.ts";
 import { critterFrames } from "@sequoia-leaf/figures/critterpics.ts";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { CORAL, CREAM, GOLD, GREEN, LEAF, WATER } from "@sequoia-leaf/kit/palette.ts";
@@ -16,8 +15,8 @@ import { stepFight } from "@sequoia-leaf/raid/fight/engine.ts";
 import type { FightEvent, Unit } from "@sequoia-leaf/raid/fight/types.ts";
 
 import { placesOf, type Placing, spareSpot, spotOf } from "./formation.ts";
-import { openReplay, paceOf } from "./replay.ts";
-import { crsfx } from "./sound.ts";
+import { type Fought, openReplay, paceOf } from "./replay.ts";
+import { crsfx, type FightSounds } from "./sound.ts";
 import { type Actor, count, inTurn, type Rig } from "./stage.ts";
 import { formNo, kindName } from "./told.ts";
 
@@ -39,7 +38,8 @@ const share = (u: Unit): number => Math.max(0, u.hp) / Math.max(1, u.maxHp);
 /** Half-way up one, where a blow lands and a shot leaves from. */
 const middle = (a: Actor): number => a.y - critterFrames(a.species, a.form).tall / 2;
 
-export function watchMatch(rig: Rig, m: Match): Watched {
+/** A match played on `rig`, its sounds made by `sounds`: the page's, or a Discord clip's (`apps/town/src/video/fight.ts`). */
+export function watchMatch(rig: Rig, m: Fought, sounds: FightSounds = crsfx): Watched {
   const replay = openReplay(m);
   const { fight } = replay;
   const pace = paceOf(replay.ticks);
@@ -116,7 +116,7 @@ export function watchMatch(rig: Rig, m: Match): Watched {
     // Blows land many to a second: one is heard in so many, the hard ones always.
     if (!hard && rig.now() - at.heard < 0.11) return;
     at.heard = rig.now();
-    crsfx.blow(hard);
+    sounds.blow(hard);
   }
 
   /** One steps out to whom it strikes, strikes, and steps back to its place. Answers how long until the blow lands. */
@@ -157,7 +157,7 @@ export function watchMatch(rig: Rig, m: Match): Watched {
     a.bar = null;
     a.bend = null;
     rig.burst(a.x, a.y - 3, 8, DUST, 30, 0.45);
-    crsfx.down();
+    sounds.down();
     void (async () => {
       await rig.tween(0.5, (k) => {
         a.alpha = 1 - k;
@@ -218,7 +218,7 @@ export function watchMatch(rig: Rig, m: Match): Watched {
         if (a.pose === "cast") a.pose = "idle";
       });
       rig.burst(a.x, middle(a), 8, [WATER[3], CREAM, GOLD[2]], 30, 0.5);
-      crsfx.move();
+      sounds.move();
     } else if (ev.t === "heal") {
       if (a.bar) a.bar.share = share(u);
       rig.burst(a.x, middle(a), 4, [LEAF, GREEN[4]], 18, 0.5);

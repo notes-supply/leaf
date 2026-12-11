@@ -13,6 +13,9 @@ import { RARITIES, type Rarity } from "@sequoia-leaf/pulls";
 import type { Era } from "@sequoia-leaf/raid/content/releases.ts";
 
 export const FPS = 30;
+/** The size every clip's pictures are drawn at: the encoder doubles it, every pixel a square of four. */
+export const W = 640;
+export const H = 360;
 /** How long the card is held at the end, in seconds. */
 export const CARD_HOLD = 3.5;
 

@@ -5,7 +5,7 @@ import { CRITTERS, newState, type State } from "@sequoia-leaf/critters";
 import { xpAt } from "@sequoia-leaf/critters/grow.ts";
 import { Effect, Redacted } from "effect";
 
-import type { Picture } from "../src/discord/critter-cards.ts";
+import type { FightClip, Picture } from "../src/discord/critter-cards.ts";
 import { Interactions } from "../src/discord/interactions.ts";
 import { DISCORD_DEFAULT } from "../src/discord/tuned.ts";
 import { Tuning } from "../src/tuning/tuning.ts";
@@ -25,6 +25,9 @@ const V2 = 1 << 15;
 let leafs: ReturnType<typeof testLeaf>;
 let discord: ReturnType<typeof standInDiscord>;
 let pictures: Picture[];
+/** The fights the renderer was asked to film, and whether it makes their clips. */
+let fights: FightClip[];
+const filming = { on: false };
 const clock = { now: T0 };
 
 beforeEach(() => {
@@ -34,6 +37,8 @@ beforeEach(() => {
   fake.backend.members = () => Response.json({ guild_rank: "CAPTAIN", website_admin: false });
   discord = standInDiscord();
   pictures = [];
+  fights = [];
+  filming.on = false;
   clock.now = T0;
   leafs = testLeaf(
     clock,
@@ -60,6 +65,11 @@ const renderer = {
     Effect.sync(() => {
       pictures.push(p);
       return new Uint8Array(64);
+    }),
+  fight: (f: FightClip) =>
+    Effect.sync(() => {
+      fights.push(f);
+      return filming.on ? new Uint8Array(4096) : null;
     }),
 };
 const take = (...heard: unknown[]) =>
@@ -459,6 +469,47 @@ describe("matches", () => {
 
     await take(command("party"));
     expect(said()).toMatch(/\*\*Rating [\d,]+\*\* · won \d · lost \d · drawn \d\. 9 of 10 matches today still pay xp/);
+  });
+
+  it("answers a match with its clip, who won and the rating under a spoiler and the card in the game's colour", async () => {
+    filming.on = true;
+    await bensKept();
+    await stage(three);
+    await take(command("match"));
+
+    const sent = discord.sent.at(-1);
+    expect(sent?.file).toMatchObject({ name: "critters.mp4", type: "video/mp4", size: 4096 });
+    expect(said()).toContain("attachment://critters.mp4");
+    expect(said()).toMatch(/### <@\d+>'s party against \w+'s party\\n/);
+    expect(said()).toMatch(
+      /\|\|<@\d+> (won against|lost to|drew with) \w+'s party! Rating 1,000 → \*\*[\d,]+\*\* \([+-]\d+\)\./,
+    );
+    expect(said()).toContain("xp to each of your party.||\\n9 of 10 matches today still pay xp.");
+    expect(said()).toContain(mine("mt"));
+    expect(said()).toContain('"accent_color":6465112');
+    expect(pictures.filter((p) => p.kind === "versus")).toEqual([]);
+    const [fight] = fights;
+    expect(fight?.names).toEqual(["anna", "Someone"]);
+    expect(fight?.match.ours.map((c) => c.species)).toEqual(["tump", "coo", "bandit"]);
+    expect(fight?.match.level).toBe(30);
+    expect(Number.isInteger(fight?.match.seed)).toBe(true);
+  });
+
+  it("answers with the match's picture when a channel has had its clips for the minute", async () => {
+    filming.on = true;
+    await leafs.run(
+      Tuning.use((tuning) => tuning.put("discord", { ...DISCORD_DEFAULT, videos_per_minute: 0 }, MEMBER)).pipe(
+        Effect.orDie,
+      ),
+    );
+    await bensKept();
+    await stage(three);
+    await take(command("match"));
+
+    expect(fights).toEqual([]);
+    expect(discord.sent.at(-1)?.file).toMatchObject({ name: "critters.png" });
+    expect(said()).toMatch(/### <@\d+> (won against|lost to|drew with) \w+'s party!/);
+    expect(pictures.at(-1)).toMatchObject({ kind: "versus" });
   });
 
   it("spars with a named player's party for nothing, and says plainly to the asker alone when there is none to fight", async () => {

@@ -229,7 +229,8 @@ function row(p: Extract<Picture, { kind: "row" }>): HTMLCanvasElement {
   return c;
 }
 
-const OUTCOME: Readonly<Record<Side["result"], { readonly said: string; readonly colour: string }>> = {
+/** How a match came out for a side, as its picture and its clip (`fight.ts`) tag it. */
+export const OUTCOME: Readonly<Record<Side["result"], { readonly said: string; readonly colour: string }>> = {
   win: { said: "WON", colour: GOLD[1] },
   loss: { said: "LOST", colour: SKY[4] },
   draw: { said: "DRAW", colour: STONE[3] },

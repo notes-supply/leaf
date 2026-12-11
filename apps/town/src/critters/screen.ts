@@ -5,8 +5,8 @@
  * the rest are tabs under it. Leaf decides everything: this sends the game's commands and shows what comes back.
  */
 import type { Command, CritterView, SightingView } from "@sequoia-leaf/critters";
-import { placeOf, PLACES } from "@sequoia-leaf/critters/places.ts";
-import type { Habitat, Jar, Match } from "@sequoia-leaf/critters/shapes.ts";
+import { placeOf } from "@sequoia-leaf/critters/places.ts";
+import type { Jar, Match } from "@sequoia-leaf/critters/shapes.ts";
 import { SPECIES } from "@sequoia-leaf/critters/species.ts";
 import { critterFrames } from "@sequoia-leaf/figures/critterpics.ts";
 import { dialog } from "@sequoia-leaf/kit/dialog.ts";
@@ -26,6 +26,7 @@ import type { Sprites } from "../sprites.ts";
 import { type BattlesAt, battlesPanel, fightSheet, type Watching } from "./battles.ts";
 import { broughtSheet } from "./brought.ts";
 import { type Catch, catchSheet, jarHeld } from "./catching.ts";
+import { matchScene } from "./formation.ts";
 import { type HollowUi, makeHollow } from "./hollow.ts";
 import { arrive, boop, changeForm, meet, setOff, stepUp, taken } from "./moments.ts";
 import {
@@ -131,10 +132,6 @@ const TRADES_AGAIN = 30_000;
 // the walk on, the hop at its end, and room for a machine that draws slowly.
 const MATCH_MOST = 22_000;
 const starterKey = (species: string): string => `k${species}`;
-
-/** Where a match is played: one of the walks' places, the same each time the match is watched. */
-const groundOf = (m: Match): Habitat => PLACES[m.seed % PLACES.length]?.habitat ?? "woods";
-const matchKey = (m: Match): string => `${m.at} ${m.seed}`;
 
 const sightingShown = (s: SightingView): Shown => ({
   key: `s${s.n}`,
@@ -243,8 +240,7 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
         })),
       });
     } else if (at.fight) {
-      const m = at.fight.match;
-      void stage.show({ at: "fight", habitat: groundOf(m), key: matchKey(m), seed: m.seed, stand: at.fight.stand });
+      void stage.show(matchScene(at.fight.match, at.fight.stand));
     } else if (at.catch) {
       const c = at.catch;
       const habitat = placeOf(c.sighting.place)?.habitat ?? "woods";
@@ -392,13 +388,7 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
           const played = watchMatch(rig, match);
           Object.assign(w, { stand: played.stand, skip: played.skip });
           if (asked.skip) played.skip();
-          await stage.show({
-            at: "fight",
-            habitat: groundOf(match),
-            key: matchKey(match),
-            seed: match.seed,
-            stand: w.stand,
-          });
+          await stage.show(matchScene(match, w.stand));
           await played.run();
         })();
         // Whatever the stage does, a match reaches its end: past its time on the real clock it is skipped and told.

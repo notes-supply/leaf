@@ -56,6 +56,7 @@ const renderer = {
       return { want, bytes: new Uint8Array(want === "video" ? 1000 : 100) };
     }),
   picture: () => Effect.succeed(null),
+  fight: () => Effect.succeed(null),
 };
 const take = (...heard: unknown[]) =>
   leafs.run(

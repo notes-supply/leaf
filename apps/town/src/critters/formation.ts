@@ -7,8 +7,12 @@
  * where feet can stand in each of them. The board the fight was fought on is not shown: it packs a melee into
  * one clump.
  */
+import { PLACES } from "@sequoia-leaf/critters/places.ts";
+import type { Match } from "@sequoia-leaf/critters/shapes.ts";
 import type { Pt, Rect } from "@sequoia-leaf/kit/util.ts";
 import type { Unit } from "@sequoia-leaf/raid/fight/types.ts";
+
+import type { Ask } from "./stage.ts";
 
 /** Where the fight seats a critter, as the stage shows it: its side, its file from the middle out, and which of that file it is. */
 export interface Placing {
@@ -64,4 +68,16 @@ export function spotOf(p: Placing, free: Rect, feet: number): Pt {
 export const spareSpot = (side: 0 | 1, n: number, free: Rect, feet: number): Pt => ({
   x: Math.round(free.x + free.w / 2 + (side === 0 ? -1 : 1) * 0.47 * free.w),
   y: Math.round(feet - 1 + ((n % FILE) - 1) * BETWEEN),
+});
+
+/**
+ * A match's scene: played on one of the walks' places, the same each time it is watched, here or in its Discord clip,
+ * with whoever `stand` puts on it.
+ */
+export const matchScene = (m: Pick<Match, "at" | "seed">, stand: () => void): Extract<Ask, { at: "fight" }> => ({
+  at: "fight",
+  habitat: PLACES[m.seed % PLACES.length]?.habitat ?? "woods",
+  key: `${m.at} ${m.seed}`,
+  seed: m.seed,
+  stand,
 });
