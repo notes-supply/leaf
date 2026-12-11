@@ -1,0 +1,9 @@
+{
+  "id": "updating-forever",
+  "at": "2026-12-11T15:15Z",
+  "title": "Leaf was not updating",
+  "lines": [
+    "some of you opened Leaf and only got \"Leaf is updating. Reload in a moment.\" for most of a day. it was not updating. that's fixed, reload once.",
+    "something on the way to you was adding a script to the page that could not load, and the page took that for a broken update."
+  ]
+}

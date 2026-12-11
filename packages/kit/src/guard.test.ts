@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { PAGE_ERRORS_PATH } from "@sequoia-leaf/core";
 
-import { buildOf, firstTry, guard, type GuardWorld, TRIED, UPDATING } from "./guard.ts";
+import { buildOf, firstTry, guard, type GuardWorld, ownFile, TRIED, UPDATING } from "./guard.ts";
 import { pageScopes, TAKEN } from "./scope.ts";
 import { aPage } from "./standin.ts";
 import { must } from "./util.ts";
@@ -56,6 +56,16 @@ function failAt(events: EventTarget, asset: Asset): void {
 }
 
 const settle = () => Bun.sleep(20);
+
+describe("a page's own files", () => {
+  test("are those from where the page came, never a proxy's beacon or an extension's script", () => {
+    const origin = "https://leaf.test";
+    expect(ownFile(JS, origin)).toBe(true);
+    expect(ownFile("https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07", origin)).toBe(false);
+    expect(ownFile("https://leaf.test.elsewhere.example/index-bbbb2222.js", origin)).toBe(false);
+    expect(ownFile("chrome-extension://abcdefgh/inject.js", origin)).toBe(false);
+  });
+});
 
 describe("a page whose own styles or script do not load", () => {
   test("hides at once, asks again past the cache for what failed, and loads itself again once", async () => {
