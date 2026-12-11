@@ -5,6 +5,7 @@ import { give, staged } from "@sequoia-leaf/factory/test/yards.ts";
 
 import { gateOf, tellGate } from "./figure/gate.ts";
 import { doorTile, type Gate, type Lane, laneFor, laneMoved, laneTd, makeLane } from "./lane.ts";
+import { layout } from "./layout.ts";
 
 const ownedOf = (y: F.Yard): boolean[] => y.land.plots.map((p) => y.plots.includes(p.plot));
 const gateIn = (y: F.Yard): Gate => gateOf(y.land, ownedOf(y));
@@ -187,4 +188,49 @@ describe("the yard's lane", () => {
     expect(b.field).toEqual(a.field);
     expect(b.box).toEqual(a.box);
   });
+});
+
+/** The ways out a site's gate may face, as steps across and down. */
+const SIDES = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] } as const;
+
+/**
+ * A yard whose site's gate faces `side`, on the last tile it owns that way from the depot (the gate's plot its own),
+ * the tile past it off the site, as a site's outline leaves the world's lane: its own copy of the land, its gate told.
+ */
+function gatedTo(side: keyof typeof SIDES): { y: F.Yard; tile: readonly [number, number] } {
+  const y = staged("mid");
+  Object.assign(y, { land: { ...y.land } });
+  const owned = ownedOf(y);
+  const [dx, dy] = SIDES[side];
+  const mine = (tx: number, ty: number): boolean =>
+    tx >= 0 && ty >= 0 && tx < y.land.w && ty < y.land.h && (owned[y.land.plot[ty * y.land.w + tx] ?? F.NONE] ?? false);
+  let [gx, gy] = y.land.depot;
+  while (mine(gx + dx, gy + dy)) [gx, gy] = [gx + dx, gy + dy];
+  const plot = Uint8Array.from(y.land.plot);
+  plot[(gy + dy) * y.land.w + gx + dx] = F.NONE;
+  Object.assign(y.land, { plot });
+  tellGate(y.land, gx, gy);
+  return { y, tile: [gx, gy] };
+}
+
+describe("the yard's gate", () => {
+  test.each(Object.keys(SIDES) as (keyof typeof SIDES)[])(
+    "facing %s, on a plot the yard owns, has no fence across it",
+    (side) => {
+      const { y, tile } = gatedTo(side);
+      const L = layout(y);
+      expect(L.gate.out).toEqual(SIDES[side]);
+      expect(L.gate.tile).toEqual(tile);
+      // The edge of the gate's tile its sill is on: its corner, and whether it runs across.
+      const [tx, ty] = tile;
+      const [dx, dy] = SIDES[side];
+      const edge = [(tx + Math.max(0, dx)) * 16, (ty + Math.max(0, dy)) * 16, dx === 0 ? 1 : 0];
+      const fences: number[][] = [];
+      for (let n = 0; n + 2 < L.fences.length; n += 3)
+        fences.push([L.fences[n] ?? 0, L.fences[n + 1] ?? 0, L.fences[n + 2] ?? 0]);
+      // The yard's fence does run along that side of its land, but not across the gate.
+      expect(fences.some(([, , across]) => across === edge[2])).toBe(true);
+      expect(fences).not.toContainEqual(edge);
+    },
+  );
 });

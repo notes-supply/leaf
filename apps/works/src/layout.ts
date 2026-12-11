@@ -180,8 +180,8 @@ function wires(y: Yard): Int32Array {
   return strung.wires;
 }
 
-/** The fence round what the yard owns, open at the gate where it stands on it and where the lane goes through it. */
-function fences(y: Yard, owned: readonly boolean[], gateX: number, gateY: number, lane: Uint8Array): Int32Array {
+/** The fence round what the yard owns, open at the gate where it stands on it, whichever way it faces, and where the lane goes through it. */
+function fences(y: Yard, owned: readonly boolean[], gate: Gate, lane: Uint8Array): Int32Array {
   const { land } = y;
   const out: number[] = [];
   const mine = (tx: number, ty: number): boolean =>
@@ -193,13 +193,14 @@ function fences(y: Yard, owned: readonly boolean[], gateX: number, gateY: number
       // The edge above this tile, and the edge to its left.
       const i = ty * land.w + tx;
       if (tx < land.w && mine(tx, ty) !== mine(tx, ty - 1) && !(wet(tx, ty) && wet(tx, ty - 1))) {
-        const atGate = ty * TILE === gateY && Math.abs(tx * TILE + 8 - gateX) < 9;
+        const atGate = gate.out[1] !== 0 && ty * TILE === gate.y && Math.abs(tx * TILE + 8 - gate.x) < 9;
         const through = ty > 0 && ty < land.h && lane[i] === 1 && lane[i - land.w] === 1;
         if (!atGate && !through) out.push(tx * TILE, ty * TILE, 1);
       }
       if (ty < land.h && mine(tx, ty) !== mine(tx - 1, ty) && !(wet(tx, ty) && wet(tx - 1, ty))) {
+        const atGate = gate.out[0] !== 0 && tx * TILE === gate.x && Math.abs(ty * TILE + 8 - gate.y) < 9;
         const through = tx > 0 && tx < land.w && lane[i] === 1 && lane[i - 1] === 1;
-        if (!through) out.push(tx * TILE, ty * TILE, 0);
+        if (!atGate && !through) out.push(tx * TILE, ty * TILE, 0);
       }
     }
   return Int32Array.from(out);
@@ -414,7 +415,7 @@ export function layout(y: Yard): Layout {
     waterTiles: water.tiles,
     waterRows: water.rows,
     wires: wires(y),
-    fences: fences(y, owned, gate.x, gate.y, lane.path),
+    fences: fences(y, owned, gate, lane.path),
     gate,
     site,
     lane,
