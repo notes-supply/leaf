@@ -3,13 +3,15 @@ import { forControl, heldAgain, onControl, pressesButtons, typing } from "@sequo
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { unlock } from "@sequoia-leaf/kit/sound.ts";
 
-import { chatOpen, closeChat, openChat, talkOpen } from "./chat.ts";
 import { TOWN_KEYS } from "./keymap.ts";
 import type { Scene } from "./stage.ts";
 
 interface KeysOf {
   readonly away: () => boolean;
   readonly mayAct: () => boolean;
+  readonly talkOpen: () => boolean;
+  readonly openChat: (mode: "line" | "log") => void;
+  readonly closeChat: () => boolean;
   readonly scene: () => Pick<Scene, "act" | "back" | "key">;
   readonly settings: () => void;
 }
@@ -38,18 +40,18 @@ export function listenKeys(scope: Scope, of: KeysOf): Set<string> {
     if (of.away() || typing(e) || e.defaultPrevented) return;
     const pressed = TOWN_KEYS.of(e)?.id;
     const repeated = heldAgain(e);
-    if (pressed === "talk" && talkOpen() && of.mayAct() && !forControl(e)) {
+    if ((pressed === "chat" || pressed === "talk") && of.talkOpen() && of.mayAct() && !forControl(e)) {
       e.preventDefault();
       down.clear();
-      if (!repeated) openChat("line");
+      if (!repeated) of.openChat(pressed === "chat" ? "log" : "line");
       return;
     }
+    if (pressed === "chat") return;
     const act = pressed === "talk" ? "use" : pressed;
     if (act === "use") return use(e, repeated, of.scene());
     if (act === undefined || !of.mayAct() || forControl(e)) return;
     if (act === "back") {
-      if (!repeated && chatOpen()) closeChat();
-      else if (!repeated && !of.scene().back()) of.settings();
+      if (!repeated && !of.closeChat() && !of.scene().back()) of.settings();
       return;
     }
     if (!repeated && of.scene().key(act)) {

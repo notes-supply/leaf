@@ -28,11 +28,23 @@ function keyDown(code: string, key: string): Event {
   return e;
 }
 
-function town(): { walking: Set<string>; done: string[] } {
+function town(talk = false): { walking: Set<string>; done: string[] } {
   const done: string[] = [];
+  let chatting = false;
   const walking = listenKeys(scope(), {
     away: () => false,
     mayAct: () => true,
+    talkOpen: () => talk,
+    openChat: (mode) => {
+      chatting = true;
+      done.push(mode);
+    },
+    closeChat: () => {
+      if (!chatting) return false;
+      chatting = false;
+      done.push("closed");
+      return true;
+    },
     scene: () => ({
       act: () => void done.push("act"),
       back: () => done.push("back") > 0,
@@ -42,6 +54,24 @@ function town(): { walking: Set<string>; done: string[] } {
   });
   return { walking, done };
 }
+
+test("T stops walking and opens the log once, then Escape closes only chat", () => {
+  const { walking, done } = town(true);
+  keyDown("KeyW", "w");
+  expect(keyDown("KeyT", "t").defaultPrevented).toBe(true);
+  keyDown("KeyT", "t");
+  expect([...walking]).toEqual([]);
+  keyDown("Escape", "Escape");
+  expect(done).toEqual(["up", "log", "closed"]);
+});
+
+test("when chat is unavailable T does not interact with the world or stop a walk", () => {
+  const { walking, done } = town();
+  keyDown("KeyW", "w");
+  expect(keyDown("KeyT", "t").defaultPrevented).toBe(false);
+  expect([...walking]).toEqual(["KeyW"]);
+  expect(done).toEqual(["up"]);
+});
 
 test("an arrow a row of tabs took is not a step: it is not held to walk, and the place hears nothing", () => {
   window.addEventListener("keydown", (e) => {

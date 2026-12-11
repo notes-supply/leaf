@@ -1,18 +1,22 @@
 // Talk in the town and the camps: the dock's chat button, one line to type in, the room's log, and
 // a line over the speaker's head. The server says what is said; a line it holds is shown only here.
-import { type Held, type Line, tidy } from "@sequoia-leaf/core";
-import { asking, asksAgain, el, pressedTwice, shown } from "@sequoia-leaf/kit/dom.ts";
+import { type Held, type Line, MOST_UNITS, tidy } from "@sequoia-leaf/core";
+import { asking, asksAgain, el, keepingFocus, pic, pressedTwice, shown } from "@sequoia-leaf/kit/dom.ts";
 import { member } from "@sequoia-leaf/kit/live.ts";
 import { ask, isRecord } from "@sequoia-leaf/kit/net.ts";
 import { INK } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, outlined } from "@sequoia-leaf/kit/pix.ts";
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
+import { tip } from "@sequoia-leaf/kit/tip.ts";
 
 import { say } from "./actors.ts";
 import { bubbleSecs, ChatLog, heldWords, type Logged } from "./chatlog.ts";
+import { faceFor } from "./faces.ts";
 import { type Actor, G, hooks } from "./game.ts";
 import { closeCard, setDockEnd } from "./hud.ts";
+import { TOWN_KEYS } from "./keymap.ts";
 import { PAL } from "./sprites.ts";
+import { drawnAs } from "./visitors.ts";
 
 /** What the server says of talk (`GET /v1/game/talk`). */
 interface Talk {
@@ -48,6 +52,8 @@ const BUBBLE = [
   "...c........",
 ];
 
+const FLAG = ["w.......", "wrrr....", "wrrRrrr.", "wrrRrr..", "w..Rrrr.", "c.......", "c.......", "c......."];
+
 const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
 const countOf = (text: string): number => [...graphemes.segment(text)].length;
 const clockOf = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -82,8 +88,6 @@ export const talkOpen = (): boolean => {
   return t !== null && t.open && chat.room !== null && !(t.who === "members" && member()?.guest === true);
 };
 
-export const chatOpen = (): boolean => chat.open !== "shut";
-
 async function readAgain(): Promise<void> {
   const a = await ask("/v1/game/talk");
   chat.talk = a.status === 200 ? readTalk(a.body) : null;
@@ -94,6 +98,7 @@ function buttonOf(): HTMLElement {
   if (chat.button) return chat.button;
   const art = shown(outlined(bitmap(BUBBLE, PAL), INK), 1);
   const b = el("button", "k-slot", { type: "button", id: "talk", "aria-label": "Chat" }, art);
+  tip(b, () => TOWN_KEYS.titled("Chat", "chat"));
   scope().on(b, "click", () => (chat.open === "log" ? closeChat() : openChat("log")));
   chat.button = b;
   return b;
@@ -104,6 +109,7 @@ function showButton(): void {
   const on = talkOpen();
   setDockEnd(on ? buttonOf() : null);
   chat.button?.classList.toggle("lit", chat.open === "log");
+  chat.button?.setAttribute("aria-expanded", String(chat.open === "log"));
   if (!on && chat.open !== "shut") closeChat();
 }
 
@@ -154,7 +160,6 @@ export function chatHeld(c: number, why: Held, until: number | undefined): void 
   }
   if (why === "closed") void readAgain();
   tell(heldWords(why, until, (ms) => clockOf.format(ms)));
-  draw();
 }
 
 function tell(text: string): void {
@@ -173,16 +178,21 @@ export function openChat(open: "line" | "log"): void {
   if (chat.open === "shut") {
     closeCard();
     chat.life = scope();
+    chat.life.on(document, "pointerdown", (e) => {
+      if (e.target instanceof Node && !chat.box?.root.contains(e.target) && !chat.button?.contains(e.target))
+        closeChat();
+    });
   }
   chat.open = open;
   chat.picked = null;
-  draw();
+  draw(true);
   chat.box?.field.focus({ preventScroll: true });
   showButton();
 }
 
-export function closeChat(): void {
-  if (chat.open === "shut") return;
+/** Whether chat took the press of Back. */
+export function closeChat(): boolean {
+  if (chat.open === "shut") return false;
   chat.open = "shut";
   chat.picked = null;
   chat.life?.close();
@@ -190,6 +200,7 @@ export function closeChat(): void {
   chat.box?.field.blur();
   draw();
   showButton();
+  return true;
 }
 
 function send(): void {
@@ -199,8 +210,9 @@ function send(): void {
   if (!field || !t || !me) return;
   const tidied = tidy(field.value, t.most);
   if (!tidied.ok) {
-    if (tidied.why === "empty") return closeChat();
-    return tell(heldWords("too_long", undefined, () => ""));
+    if (tidied.why === "empty") closeChat();
+    else tell(heldWords("too_long", undefined, () => ""));
+    return;
   }
   const line = chat.log.say(tidied.text, { player: me.id, name: me.name }, Date.now());
   if (line.c === null || !hooks.say(line.c, tidied.text)) {
@@ -214,7 +226,7 @@ function send(): void {
     p.sayDim = true;
   }
   if (chat.open === "line") closeChat();
-  else draw();
+  else draw(true);
 }
 
 async function report(n: number): Promise<void> {
@@ -223,19 +235,19 @@ async function report(n: number): Promise<void> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ n }),
   });
-  if (a.status === 200) chat.reported.add(n);
-  else tell("That report didn't go through. Try again.");
+  if (a.status !== 200) return tell("That report didn't go through. Try again.");
+  chat.reported.add(n);
   draw();
 }
 
 interface Box {
   readonly root: HTMLElement;
-  readonly log: HTMLElement;
   readonly list: HTMLElement;
   readonly note: HTMLElement;
   readonly line: HTMLElement;
-  readonly field: HTMLInputElement;
+  readonly field: HTMLTextAreaElement;
   readonly count: HTMLElement;
+  readonly submit: HTMLButtonElement;
 }
 
 // The line sits over a phone's keyboard: how much of the page the keyboard covers.
@@ -249,36 +261,43 @@ function overKeyboard(root: HTMLElement): void {
 function boxOf(): Box {
   if (chat.box) return chat.box;
   const life = scope();
-  const field = el("input", "k-field", {
-    type: "text",
+  const field = el("textarea", "k-field", {
+    rows: 1,
     autocomplete: "off",
     enterKeyHint: "send",
-    maxLength: 400,
+    maxLength: MOST_UNITS,
     placeholder: "Say something",
     "aria-label": "Say something",
   });
   const count = el("span", "count");
+  const submit = el("button", "k-btn send", { type: "button", text: "Send" });
   const list = el("div", "log k-scroll", { role: "log", "aria-label": "Chat" });
   const box: Box = {
     root: el("div", "", { id: "chat", hidden: true }),
-    log: el("div", "k-plaque chat-log", {}, list),
     list,
-    note: el("div", "k-plaque note", { role: "status" }),
-    line: el("div", "k-plaque chat-line", {}, field, count),
+    note: el("div", "chat-note", { role: "status" }),
+    line: el("div", "chat-line", {}, field, count, submit),
     field,
     count,
+    submit,
   };
-  box.root.append(box.log, box.note, box.line);
+  box.root.append(list, box.note, box.line);
   document.body.append(box.root);
   life.on(field, "keydown", (e) => {
     if (e.isComposing) return;
-    if (e.key === "Enter") send();
-    else if (e.key === "Escape") closeChat();
+    if (e.key === "Enter") {
+      if (!e.repeat) send();
+    } else if (e.key === "Escape") closeChat();
     else return;
     e.preventDefault();
     e.stopPropagation();
   });
-  life.on(field, "input", () => draw());
+  life.on(field, "input", () => draft(box));
+  life.on(submit, "mousedown", (e) => e.preventDefault());
+  life.on(submit, "click", () => {
+    field.focus({ preventScroll: true });
+    send();
+  });
   life.on(list, "click", (e) => picked(e.target));
   const v = typeof visualViewport === "undefined" ? null : visualViewport;
   if (v) {
@@ -289,39 +308,55 @@ function boxOf(): Box {
   return box;
 }
 
+// Typing only changes the composer. Leave the live log, its selection and its scroll position alone.
+function draft(box: Box): void {
+  const text = box.field.value;
+  const left = (chat.talk?.most ?? 0) - countOf(text);
+  box.count.hidden = left > COUNT_FROM;
+  box.count.textContent = String(left);
+  box.count.classList.toggle("over", left < 0);
+  box.submit.disabled = text.trim() === "";
+}
+
 function picked(on: EventTarget | null): void {
-  if (!(on instanceof Element) || on.closest(".report")) return;
+  if (!(on instanceof Element)) return;
+  if (on.closest("button.report")) {
+    const n = chat.picked;
+    if (n !== null && chat.life && pressedTwice(chat.life, reportSpend(n), draw)) void report(n);
+    return;
+  }
   const n = Number(on.closest<HTMLElement>("[data-n]")?.dataset.n);
   if (!Number.isInteger(n)) return;
   chat.picked = chat.picked === n ? null : n;
   draw();
 }
 
+const reportSpend = (n: number) => ({ on: `report:${n}`, price: 0 });
+
 function reportOf(n: number): HTMLElement {
-  const spend = { on: `report:${n}`, price: 0 };
-  if (chat.reported.has(n)) return el("span", "report k-dim", { text: "Reported" });
-  const press = el(
+  const spend = reportSpend(n);
+  if (chat.reported.has(n)) return el("span", "report", { role: "status", text: "Reported" });
+  const confirm = asking(spend);
+  const label = confirm ? "Confirm report" : "Report message";
+  return el(
     "button",
-    `report k-btn sm${asking(spend) ? " asking" : ""}`,
-    { type: "button" },
-    asksAgain(spend, ["Report"], "Report?"),
+    confirm ? "report asking" : "report",
+    { type: "button", "data-keep": spend.on, "aria-label": label, title: label },
+    asksAgain(spend, [shown(bitmap(FLAG, PAL))], "Report?"),
   );
-  const life = chat.life;
-  if (life)
-    life.on(press, "click", () => {
-      if (pressedTwice(life, spend, draw)) void report(n);
-    });
-  return press;
 }
 
 function rowOf(l: Logged, you: string | undefined): HTMLElement {
-  const words = [el("b", "", { text: l.name }), " ", el("span", "", { text: l.text })];
-  if (l.player === you || l.n === null) return el("div", `line${l.n === null ? " k-dim" : ""}`, {}, ...words);
-  const row = el("button", "line", { type: "button", "data-n": l.n }, ...words);
+  const mine = l.player === you;
+  const actor = mine ? G.player : drawnAs(l.player);
+  const face = pic(actor?.body?.face ?? faceFor(l.player, l.name, !mine));
+  const words = el("span", "", {}, el("b", mine ? "mine" : "", { text: `${l.name}:` }), " ", l.text);
+  if (mine || l.n === null) return el("div", l.n === null ? "line pending" : "line", {}, face, words);
+  const row = el("button", "line", { type: "button", "data-n": l.n, "data-keep": l.n }, face, words);
   return chat.picked === l.n ? el("div", "picked", {}, row, reportOf(l.n)) : row;
 }
 
-function draw(): void {
+function draw(latest = false): void {
   const open = chat.open !== "shut";
   if (!open && !chat.note && !chat.box) return;
   const box = boxOf();
@@ -330,20 +365,19 @@ function draw(): void {
   box.note.hidden = !chat.note;
   box.note.textContent = chat.note?.text ?? "";
   box.line.hidden = !open;
-  const left = (chat.talk?.most ?? 0) - countOf(box.field.value);
-  box.count.hidden = left > COUNT_FROM;
-  box.count.textContent = String(left);
-  box.count.classList.toggle("over", left < 0);
-  box.log.hidden = chat.open !== "log";
-  if (box.log.hidden) return;
-  const you = member()?.id;
+  if (open) draft(box);
   const list = box.list;
-  const atEnd = list.scrollTop + list.clientHeight >= list.scrollHeight - 4;
+  list.hidden = chat.open !== "log";
+  if (list.hidden) return;
+  const you = member()?.id;
+  const atEnd = latest || list.scrollTop + list.clientHeight >= list.scrollHeight - 4;
   const lines = chat.log.lines();
-  list.replaceChildren(
-    ...(lines.length > 0
-      ? lines.map((l) => rowOf(l, you))
-      : [el("div", "k-dim", { text: "Nobody has said anything yet." })]),
+  keepingFocus(list, () =>
+    list.replaceChildren(
+      ...(lines.length > 0
+        ? lines.map((l) => rowOf(l, you))
+        : [el("div", "k-dim", { text: "Nobody has said anything yet." })]),
+    ),
   );
   if (atEnd) list.scrollTop = list.scrollHeight;
 }

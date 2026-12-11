@@ -15,6 +15,7 @@ import { walkAlong, walkLeft } from "./actors.ts";
 import { makeCampArt } from "./campart.ts";
 import { makeCamp } from "./campscene.ts";
 import { makeCampUi } from "./campui.ts";
+import { closeChat, openChat, talkOpen } from "./chat.ts";
 import { collectionOpen, onCollectionShut } from "./collection.ts";
 import { askedFor, crittersOpen, onCrittersShut, openCritters } from "./critters/screen.ts";
 import { goIn } from "./doors.ts";
@@ -322,6 +323,9 @@ async function boot(): Promise<void> {
   const keys = listenKeys(scope(), {
     away: () => screen.at === "inside" || menu.isOpen || collectionOpen() || crittersOpen(),
     mayAct: () => stage.mayAct(),
+    talkOpen,
+    openChat,
+    closeChat,
     scene,
     settings: () => {
       menu.open();
