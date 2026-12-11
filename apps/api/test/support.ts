@@ -27,6 +27,7 @@ import { databaseAt } from "../src/db.ts";
 import { DiscordCritters } from "../src/discord/critters.ts";
 import { Interactions } from "../src/discord/interactions.ts";
 import { DiscordPulls } from "../src/discord/pulls.ts";
+import { DiscordTrades } from "../src/discord/trades.ts";
 import { Renderer } from "../src/discord/videos.ts";
 import { Credits } from "../src/earning/run.ts";
 import type { CreditSource } from "../src/earning/sync.ts";
@@ -666,7 +667,7 @@ export const discordLayer = (
 ) =>
   Interactions.layer.pipe(
     Layer.provide(
-      Layer.mergeAll(DiscordPulls.layer, DiscordCritters.layer).pipe(
+      Layer.mergeAll(DiscordPulls.layer, DiscordCritters.layer, DiscordTrades.layer).pipe(
         Layer.provide([Layer.succeed(Renderer)(renderer), Identities.layer]),
       ),
     ),

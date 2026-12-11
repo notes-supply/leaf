@@ -20,6 +20,7 @@ import { CallMembers } from "../sittings/members.ts";
 import { CRITTER_NAMES, CRITTER_PRESS, DiscordCritters } from "./critters.ts";
 import { DiscordPulls, PULL, PULL_AGAIN } from "./pulls.ts";
 import { BUTTONS, LeafRole } from "./roles.ts";
+import { DiscordTrades, TRADE_NAMES, TRADE_PRESS } from "./trades.ts";
 
 export const LEAF_URL = "https://leaf.seqwawa.com";
 export const COMMAND = "leaf";
@@ -403,6 +404,7 @@ export class Interactions extends Context.Service<
       const role = yield* LeafRole;
       const pulls = yield* DiscordPulls;
       const critters = yield* DiscordCritters;
+      const trades = yield* DiscordTrades;
       const visits = yield* Visits;
       const members = yield* CallMembers;
       const counting = yield* FiberSet.make();
@@ -452,6 +454,8 @@ export class Interactions extends Context.Service<
           if (type === 3 && what?.custom_id?.startsWith(`${PULL_AGAIN}:`) === true) return pulls.pull(data);
           if (type === 2 && CRITTER_NAMES.some((name) => name === what?.name)) return critters.command(data);
           if (type === 4 && what?.name === "critter") return critters.choices(data);
+          if (type === 2 && TRADE_NAMES.some((name) => name === what?.name)) return trades.command(data);
+          if (type === 3 && what?.custom_id?.startsWith(TRADE_PRESS) === true) return trades.press(data);
           // A card's button or select (3), or a modal one opened (5).
           if ((type === 3 || type === 5) && what?.custom_id?.startsWith(CRITTER_PRESS) === true)
             return critters.press(data);

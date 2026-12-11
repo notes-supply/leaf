@@ -11,7 +11,7 @@ import { parsePlayerId, whole } from "@sequoia-leaf/core";
 import { NUMBERS } from "@sequoia-leaf/critters/numbers.ts";
 import { PLACES } from "@sequoia-leaf/critters/places.ts";
 import { FOR_SALE, type Jar, JARS } from "@sequoia-leaf/critters/shapes.ts";
-import { Clock, Context, Effect, Exit, Fiber, Layer, Option, Schema } from "effect";
+import { Clock, Context, Effect, Layer, Option, Schema } from "effect";
 
 import { PlayerNames } from "../game/names.ts";
 import { GAMES } from "../play/games.ts";
@@ -19,11 +19,8 @@ import { Play, type Playing } from "../play/service.ts";
 import { Tuning } from "../tuning/tuning.ts";
 import { DiscordId } from "../wire.ts";
 import {
-  ANSWER_WITHIN,
-  answering,
   type Asked,
   discordOf,
-  EPHEMERAL,
   nameOf,
   optionOf,
   pace,
@@ -31,13 +28,11 @@ import {
   readAsked,
   typedIn,
   userOf,
-  withFile,
 } from "./answering.ts";
 import {
   aimOf,
   bagCard,
   boughtLine,
-  type Card,
   catchCard,
   critterCard,
   dexCard,
@@ -49,7 +44,6 @@ import {
   namedCard,
   nameModal,
   partyCard,
-  payloadOf,
   PREFIX,
   readNotes,
   readView,
@@ -60,7 +54,7 @@ import {
   type View,
   walkingCard,
 } from "./critter-cards.ts";
-import { Renderer } from "./videos.ts";
+import { type Reply, replying } from "./replies.ts";
 
 const PRIVATE = { type: 5, name: "private", description: "Only you see the answer" } as const;
 const BOTH = { type: 1, integration_types: [0, 1], contexts: [0, 1, 2] } as const;
@@ -130,10 +124,6 @@ const ALONE: Readonly<Record<Name, boolean>> = {
 };
 /** The custom ids of Critters' cards start so. */
 export const CRITTER_PRESS = `${PREFIX}:`;
-const FILE = "critters.png";
-
-type Reply = { readonly refused: string } | { readonly card: Card } | { readonly modal: unknown };
-type Drawn = Exclude<Reply, { readonly card: Card }> | { readonly card: Card; readonly bytes: Uint8Array | null };
 /** What one of the game's commands came to. */
 type Acted =
   { readonly refused: string } | { readonly notes: readonly Said[]; readonly view: View; readonly coins: number };
@@ -174,11 +164,6 @@ const which = (view: View, asked: string | number | boolean | undefined) => {
   return view.hollow.find((h) => h.n === view.party[0]) ?? view.hollow[0];
 };
 
-const refusal = (code: string) => ({
-  type: 4,
-  data: { content: refusedLine(code), flags: EPHEMERAL, allowed_mentions: { parse: [] } },
-});
-
 export class DiscordCritters extends Context.Service<
   DiscordCritters,
   {
@@ -196,8 +181,7 @@ export class DiscordCritters extends Context.Service<
       const play = yield* Play;
       const names = yield* PlayerNames;
       const tuning = yield* Tuning;
-      const renderer = yield* Renderer;
-      const talk = yield* answering("critters");
+      const { talk, answer, refuse } = yield* replying("critters", refusedLine);
       const paced = pace();
 
       const look = (playing: Playing) =>
@@ -364,64 +348,6 @@ export class DiscordCritters extends Context.Service<
           return yield* fight(c, { do: "spar", with: them.value });
         });
 
-      // ---------- answering ----------
-
-      const draw = (reply: Reply) =>
-        "card" in reply && reply.card.picture !== null
-          ? Effect.map(renderer.picture(reply.card.picture, tuning.discord().waiting), (bytes): Drawn => ({
-              card: reply.card,
-              bytes,
-            }))
-          : Effect.succeed<Drawn>("card" in reply ? { card: reply.card, bytes: null } : reply);
-      const send = (asked: Asked, card: Card, bytes: Uint8Array | null, how: "new" | "update" | "edit" | "after") => {
-        const file = bytes === null ? null : { name: FILE, type: "image/png", bytes };
-        const payload = payloadOf(card, file === null ? null : FILE, how === "new" || how === "after");
-        if (how === "edit") return talk.editOriginal(asked, withFile(payload, file));
-        if (how === "after") return talk.followUp(asked, withFile(payload, file));
-        return talk.callbackWith(asked, withFile({ type: how === "new" ? 4 : 7, data: payload }, file));
-      };
-
-      /**
-       * Answers within Discord's 3 s when it can: a refusal privately, a card in one go with its picture. Past that the
-       * answer is put off (seen by whom it was going to be) and sent when it is ready.
-       */
-      const answer = (asked: Asked, pressed: boolean, alone: boolean, work: Effect.Effect<Reply>) =>
-        Effect.gen(function* () {
-          const decided = { alone, fresh: !pressed };
-          const working = yield* Effect.forkChild(
-            work.pipe(
-              Effect.tap((reply) =>
-                Effect.sync(() => {
-                  if ("card" in reply)
-                    Object.assign(decided, { alone: reply.card.alone, fresh: !pressed || reply.card.fresh });
-                }),
-              ),
-              Effect.flatMap(draw),
-              Effect.catchCause((cause) =>
-                Effect.logWarning("discord_critters_failed", cause).pipe(Effect.as<Drawn>({ refused: "unreadable" })),
-              ),
-            ),
-          );
-          const early = yield* Fiber.await(working).pipe(Effect.timeoutOption(ANSWER_WITHIN));
-          if (Option.isSome(early) && Exit.isSuccess(early.value)) {
-            const done = early.value.value;
-            if ("refused" in done) return yield* talk.callback(asked, refusal(done.refused));
-            if ("modal" in done) return yield* talk.callback(asked, done.modal);
-            return yield* send(asked, done.card, done.bytes, !pressed || done.card.fresh ? "new" : "update");
-          }
-          // A new message, seen by whom the answer is for as far as it is known; or the pressed one, to be edited.
-          const putOffNew = decided.fresh;
-          yield* talk.callback(
-            asked,
-            putOffNew ? { type: 5, data: { flags: decided.alone ? EPHEMERAL : 0 } } : { type: 6 },
-          );
-          const done = yield* Fiber.join(working);
-          if ("card" in done)
-            return yield* send(asked, done.card, done.bytes, putOffNew || !done.card.fresh ? "edit" : "after");
-          if (putOffNew) yield* talk.deleteOriginal(asked);
-          yield* talk.tellAlone(asked, "refused" in done ? refusedLine(done.refused) : refusedLine("unreadable"));
-        });
-
       /** Who asked, and whether they may ask now: a player under their asks a minute. */
       const asking = (asked: Asked, alone: boolean) =>
         Effect.gen(function* () {
@@ -442,7 +368,7 @@ export class DiscordCritters extends Context.Service<
           const said = optionOf(asked, "private");
           const c = yield* asking(asked, typeof said === "boolean" ? said : ALONE[name]);
           if (c === null) return;
-          if (c === "slow") return yield* talk.callback(asked, refusal("slow"));
+          if (c === "slow") return yield* refuse(asked, "slow");
           const work: Record<Name, () => Effect.Effect<Reply>> = {
             walk: () => walk(c),
             catch: () => catching(c),
@@ -460,10 +386,10 @@ export class DiscordCritters extends Context.Service<
           const asked = Option.getOrUndefined(readAsked(data));
           const [prefix, owner, what = "", ...args] = asked?.data?.custom_id?.split(":") ?? [];
           if (asked === undefined || prefix !== PREFIX) return;
-          if (userOf(asked)?.id !== owner) return yield* talk.callback(asked, refusal("not_yours"));
+          if (userOf(asked)?.id !== owner) return yield* refuse(asked, "not_yours");
           const c = yield* asking(asked, pressedAlone(asked));
           if (c === null) return;
-          if (c === "slow") return yield* talk.callback(asked, refusal("slow"));
+          if (c === "slow") return yield* refuse(asked, "slow");
           const value = asked.data?.values?.[0];
           const work = (): Effect.Effect<Reply> => {
             switch (what) {

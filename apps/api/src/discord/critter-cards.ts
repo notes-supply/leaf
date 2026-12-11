@@ -148,9 +148,9 @@ const colourOf = (species: string): string => {
   return kind ? RARITIES[kind.rarity].colour : RARITIES.Leafkin.colour;
 };
 const accentOf = (colour: string): number => Number.parseInt(colour.slice(1), 16);
-const GREEN = "#62a658";
+export const GREEN = "#62a658";
 
-const ITEMS: Readonly<Record<Item, { readonly one: string; readonly many: string; readonly title: string }>> = {
+export const ITEMS: Readonly<Record<Item, { readonly one: string; readonly many: string; readonly title: string }>> = {
   clay: { one: "a clay jar", many: "clay jars", title: "Clay jars" },
   glass: { one: "a glass jar", many: "glass jars", title: "Glass jars" },
   amber: { one: "an amber jar", many: "amber jars", title: "Amber jars" },
@@ -190,7 +190,7 @@ export function stretchLine(s: WalkShown["stretches"][number]): string | null {
 // ---------- the pictures ----------
 
 /** One critter as the renderer draws it (`apps/town/src/video/critters.ts`). */
-interface Drawn {
+export interface Drawn {
   readonly species: string;
   readonly form: number;
   readonly moonlit: boolean;
@@ -222,6 +222,15 @@ export type Picture =
       readonly sides: readonly [Side, Side];
       /** Said between the two: how the fight was fought. */
       readonly line: string;
+    }
+  | {
+      readonly kind: "sides";
+      /** Each side of a trade: whose, the critters it gives, and the bag things in words. */
+      readonly sides: readonly {
+        readonly name: string;
+        readonly panels: readonly { readonly critter: Drawn; readonly title: string; readonly line: string }[];
+        readonly also: string;
+      }[];
     };
 /** One side of a fight as drawn: whose party, how it came out for them, and the party. */
 interface Side {
@@ -231,13 +240,13 @@ interface Side {
 }
 
 /** A species at a level: its form's number (the first is 1) and name. */
-function formAt(species: string, level: number): { readonly form: number; readonly name: string } {
+export function formAt(species: string, level: number): { readonly form: number; readonly name: string } {
   const kind = speciesOf(species);
   const form = kind && formOf(kind, level);
   return { form: kind && form ? kind.forms.indexOf(form) + 1 : 1, name: form?.name ?? nameOfSpecies(species) };
 }
 const homeOf = (species: string): string => speciesOf(species)?.lives[0] ?? "woods";
-const drawn = (species: string, level: number, moonlit: boolean, habitat?: string): Drawn => ({
+export const drawn = (species: string, level: number, moonlit: boolean, habitat?: string): Drawn => ({
   species,
   form: formAt(species, level).form,
   moonlit,
@@ -291,7 +300,7 @@ export interface Card {
   readonly parts: readonly unknown[];
   readonly picture: Picture | null;
 }
-const card = (c: Omit<Card, "fresh"> & { readonly fresh?: boolean }): Card => ({ fresh: false, ...c });
+export const card = (c: Omit<Card, "fresh"> & { readonly fresh?: boolean }): Card => ({ fresh: false, ...c });
 
 /** A card as Discord takes it: new (`fresh`, and then seen by its player alone if it is theirs alone) or an edit. */
 export function payloadOf(c: Card, file: string | null, fresh: boolean) {
@@ -315,11 +324,11 @@ export function payloadOf(c: Card, file: string | null, fresh: boolean) {
 export const PREFIX = "cr";
 /** A button's or a select's custom id: whose card it is, what it does, and what it needs. */
 const idOf = (owner: string, ...what: readonly (string | number)[]): string => [PREFIX, owner, ...what].join(":");
-const text = (...lines: readonly (string | null)[]) => ({
+export const text = (...lines: readonly (string | null)[]) => ({
   type: 10,
   content: lines.filter((l) => l !== null).join("\n"),
 });
-const row = (...components: readonly unknown[]) => ({ type: 1, components });
+export const row = (...components: readonly unknown[]) => ({ type: 1, components });
 const button = (owner: string, label: string, what: readonly (string | number)[], style = 2, disabled = false) => ({
   type: 2,
   style,

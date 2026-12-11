@@ -14,6 +14,7 @@ import { DiscordCritters } from "./discord/critters.ts";
 import { Interactions } from "./discord/interactions.ts";
 import { DiscordPulls } from "./discord/pulls.ts";
 import { LeafRole } from "./discord/roles.ts";
+import { DiscordTrades } from "./discord/trades.ts";
 import { Renderer } from "./discord/videos.ts";
 import { Credits } from "./earning/run.ts";
 import { Events } from "./events/store.ts";
@@ -134,7 +135,7 @@ export const Services = Layer.mergeAll(
   Live.layer.pipe(Layer.provide(LiveTuned)),
   Interactions.layer.pipe(
     Layer.provide(
-      Layer.mergeAll(DiscordPulls.layer, DiscordCritters.layer).pipe(
+      Layer.mergeAll(DiscordPulls.layer, DiscordCritters.layer, DiscordTrades.layer).pipe(
         Layer.provide([PlayLive, Renderer.layer, Identities.layer]),
       ),
     ),

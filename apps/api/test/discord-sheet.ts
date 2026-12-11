@@ -17,6 +17,9 @@ const escaped = (s: string): string => s.replaceAll("&", "&amp;").replaceAll("<"
 const NAMES: Readonly<Record<string, string>> = {
   "200000000000000001": "Anna",
   "200000000000000002": "Ben",
+  "200000000000000003": "Cara",
+  "200000000000000004": "Dan",
+  "200000000000000005": "Eve",
 };
 
 /** Discord's markdown, as far as the cards use it. */
@@ -26,8 +29,17 @@ function markdown(text: string, now: number): string {
     .map((raw) => {
       let line = escaped(raw)
         .replace(/&lt;@(\d+)&gt;/g, (_, id: string) => `<span class="at">@${NAMES[id] ?? id}</span>`)
-        .replace(/&lt;t:(\d+):([RD])&gt;/g, (_, at: string, how: string) => {
+        .replace(/&lt;t:(\d+):([RDf])&gt;/g, (_, at: string, how: string) => {
           const ms = Number(at) * 1000;
+          if (how === "f")
+            return new Date(ms).toLocaleString("en-GB", {
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+              timeZone: "UTC",
+            });
           if (how === "D")
             return new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
           const minutes = Math.round((ms - now) / 60_000);
