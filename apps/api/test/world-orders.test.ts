@@ -7,6 +7,7 @@ import { CATCHING_UP, playerId } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { readWorld } from "@sequoia-leaf/world";
 
+import { TownOrders } from "../src/world/orders.ts";
 import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
 
 const T0 = Date.UTC(2026, 11, 11, 12);
@@ -181,5 +182,40 @@ describe("a town's order", () => {
     });
     // Order 3 drawn from data, shown in advance.
     expect(field(after.saltby, "next")).not.toBeNull();
+  });
+});
+
+describe("gifts to an order that filled before the yard was told", () => {
+  it("are paid at the depot's worth, the same however they are sliced into keeps", async () => {
+    const leaf = testLeaf({ now: T0 }, fakeBackend({}).fetcher, { worldOpen: true });
+    leaves.push(leaf);
+    await leaf.query(
+      (sql) => sql`
+        INSERT INTO town_orders (town, n, want, pay, givers, posted_at, filled_at)
+        VALUES (${SALTBY}, 1, ${JSON.stringify({ plank: 400 })}, 100, 4, ${T0}, ${T0})
+      `,
+    );
+    const [sliced, whole] = [
+      playerId("40000000-0000-0000-0000-000000000001"),
+      playerId("40000000-0000-0000-0000-000000000002"),
+    ];
+    const card = (planks: number): string =>
+      JSON.stringify({ waiting: "", till: 0, tier: 1, gifts: [{ town: SALTBY, n: 1, gave: { plank: planks } }] });
+    const keep = (player: typeof sliced, planks: number) =>
+      leaf.run(TownOrders.use((o) => o.keep(player, card(planks), T0)));
+    // A plank is worth 3 thousandths of a Coin at the depot here: 100 at a time pays nothing of itself.
+    for (const planks of [100, 200, 300, 400]) await keep(sliced, planks);
+    await keep(whole, 400);
+    const paid = (player: typeof sliced) =>
+      leaf.query<{ n: number }>(
+        (sql) =>
+          sql`SELECT coalesce(sum(amount), 0) AS n FROM coin_entries WHERE player_id = ${player} AND key LIKE 'works:town-late:%'`,
+      );
+    const expected = Math.floor((400 * F.arrivalOf(F.item("plank"), 1)) / F.MILLI);
+    expect(expected).toBeGreaterThan(0);
+    expect([await paid(sliced), await paid(whole)]).toEqual([[{ n: expected }], [{ n: expected }]]);
+    // A keep that says nothing new pays nothing again.
+    await keep(sliced, 400);
+    expect(await paid(sliced)).toEqual([{ n: expected }]);
   });
 });

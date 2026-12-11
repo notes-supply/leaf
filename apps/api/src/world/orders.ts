@@ -235,7 +235,11 @@ export class TownOrders extends Context.Service<
           const top = (yield* orders(undefined)).filter((r) => r.town === o.town).reduce((m, r) => Math.max(m, r.n), 0);
           yield* post(o.town, kind, top + 1, now);
         });
-      /** Gifts to an order that filled before the yard was told: each thing more than it had given at the fill, at the depot's worth. */
+      /**
+       * Gifts to an order that filled before the yard was told: each thing more than it had given at the last keep, at
+       * the depot's worth. Their worth is added up in thousandths of a Coin (`late`), and each keep pays the whole Coins
+       * of that total less those paid before, so how the gifts are sliced into keeps never changes the pay.
+       */
       const late = (
         player: PlayerId,
         o: OrderRow,
@@ -254,8 +258,9 @@ export class TownOrders extends Context.Service<
             worth += extra * F.arrivalOf(k, tier);
           }
           if (more === 0) return;
-          const lateCount = (had?.late ?? 0) + more;
-          const amount = Math.floor(worth / F.MILLI);
+          const was = had?.late ?? 0;
+          const total = was + Math.round(worth);
+          const amount = Math.floor(total / F.MILLI) - Math.floor(was / F.MILLI);
           if (amount > 0)
             yield* coins.post(
               player,
@@ -263,14 +268,14 @@ export class TownOrders extends Context.Service<
                 amount,
                 reason: "Goods for a filled town order",
                 game: "works",
-                key: `works:town-late:${o.town}:${o.n}:${player}:${lateCount}`,
+                key: `works:town-late:${o.town}:${o.n}:${player}:${total}`,
                 free: true,
               },
               now,
             );
           yield* sql`
             INSERT INTO town_gifts (town, n, player_id, given, counted, paid, late, at)
-            VALUES (${o.town}, ${o.n}, ${player}, ${JSON.stringify(F.tally(gave))}, 0, 0, ${lateCount}, ${now})
+            VALUES (${o.town}, ${o.n}, ${player}, ${JSON.stringify(F.tally(gave))}, 0, 0, ${total}, ${now})
             ON CONFLICT (town, n, player_id) DO UPDATE SET given = excluded.given, late = excluded.late, at = excluded.at
           `;
         });

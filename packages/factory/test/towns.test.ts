@@ -219,6 +219,16 @@ describe("a town's order", () => {
     expect(y.till - till).toBeGreaterThanOrEqual(Math.floor(F.arrivalOf(F.item("plank"), y.open.tier) / 2));
   });
 
+  it("changes the check when Leaf tells the yard of a town's next order, so a page on the old one asks for the new state", () => {
+    const { y } = sending();
+    const before = F.check(y);
+    F.FACTORY.advance(y, ctx(y.at, ORDERED));
+    expect(F.check(y)).toBe(before);
+    const next = { n: 5, want: { plank: 50 }, cap: { plank: 13 }, last: ["pipe", "pot", "lantern"] };
+    F.FACTORY.advance(y, ctx(y.at, { ...ORDERED, orders: [null, next] }));
+    expect(F.check(y)).not.toBe(before);
+  });
+
   it("is kept with what the player gave, read back the same as version 26, and the postcard tells Leaf the gifts", () => {
     const { y, r } = sending();
     for (let k = 0; k < 3; k++) F.push(r, F.WAITING, F.item("pipe"));
