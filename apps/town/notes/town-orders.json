@@ -1,0 +1,20 @@
+{
+  "id": "town-orders",
+  "at": "2026-12-11T18:00Z",
+  "title": "the towns are taking orders",
+  "lines": [
+    "every town has an order on its board now, a mix of goods with no deadline. press a town on the map to see it.",
+    "send the mix by cart from your loading docks. when the bar fills, everyone who gave gets Coins by their share."
+  ],
+  "more": [
+    {
+      "head": "Good to know",
+      "points": [
+        "one member can give at most a quarter of each good, so it takes a few of us.",
+        "the next order is on the board already, so you can plan the line.",
+        "goods a town isn't asking for still sell, at half price, and don't fill the bar.",
+        "towns get busier with every order filled."
+      ]
+    }
+  ]
+}

@@ -6,6 +6,7 @@ import { go, seconds } from "@sequoia-leaf/world/ride";
 
 import {
   type Asked,
+  type Board,
   cardOf,
   type Claims,
   type Country,
@@ -149,7 +150,39 @@ describe("what the card offers", () => {
     expect(labels(c)).toEqual(["Go to the square"]);
     expect(labels(at(NONE, { town: capital.id }))).toEqual([]);
   });
+
+  test("a town with an order: what it wants and how far along, how many gave and yours, its pay and the next, a bar; no names", () => {
+    const place = world.towns.indexOf(town);
+    const board: Board = {
+      town: place,
+      order: {
+        n: 3,
+        want: { pipe: 40, pot: 20 },
+        given: { pipe: 30, pot: 5 },
+        members: 3,
+        yours: { pipe: 10 },
+        cap: { pipe: 10, pot: 5 },
+        pay: 1_000,
+      },
+      next: { plank: 400 },
+      filled: 2,
+      paid: null,
+    };
+    const card = cardOf({ ...at(NONE, { town: town.id }), boards: [board], many });
+    expect(card?.bar).toEqual({ done: 35, of: 60 });
+    expect(card?.lines.slice(0, 6)).toEqual([
+      "Order 3 wants 40 pipes and 20 pots. No deadline.",
+      "So far: 30 of 40 pipes, 5 of 20 pots. 3 members have given.",
+      "You have given 10 pipes. Each member gives at most 10 pipes and 5 pots.",
+      "Pays 1,000 Coins when it fills, shared by what each member gave.",
+      "Next: 400 planks.",
+      "Orders filled here: 2.",
+    ]);
+  });
 });
+
+/** A good's name as many of it, for the tests. */
+const many = (name: string): string => `${name}s`;
 
 describe("the status line", () => {
   test("with no home it says how to get one, and offers no Go home", () => {

@@ -196,6 +196,34 @@ export const RideKept = Schema.Struct({ kept: Schema.Boolean });
  * Every ride Leaf keeps but the caller's, of members present and not yet over: whose, their name, its number (up with
  * each ride a member sends: a page knows a new ride by it alone), and the ride.
  */
+const Goods = Schema.Record(Schema.String, Schema.Number);
+/**
+ * Each town's open order, as its board card shows it: what it wants, what all members have given toward it (each good no
+ * more than it wants), how many gave, what you gave and the most you may, the Coins it pays; its next order; how many of
+ * its orders have filled; and what you were paid when its last order you gave to filled. No names.
+ */
+export const TownsShown = Schema.Struct({
+  towns: Schema.Array(
+    Schema.Struct({
+      town: Schema.Int,
+      order: Schema.NullOr(
+        Schema.Struct({
+          n: Schema.Int,
+          want: Goods,
+          given: Goods,
+          members: Schema.Int,
+          yours: Goods,
+          cap: Goods,
+          pay: Schema.Int,
+        }),
+      ),
+      next: Schema.NullOr(Goods),
+      filled: Schema.Int,
+      paid: Schema.NullOr(Schema.Struct({ n: Schema.Int, coins: Schema.Int })),
+    }),
+  ),
+});
+
 /** Every member's cart routes to towns, for the map: each from a held site to a town, its road, carts and when they began (ms). */
 export const CartsShown = Schema.Struct({
   carts: Schema.Array(

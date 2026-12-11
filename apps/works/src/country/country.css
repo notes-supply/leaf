@@ -183,3 +183,25 @@ body.on-map #power * {
   max-width: 100%;
   image-rendering: pixelated;
 }
+
+/* A town's order bar: a dark track, gold as far as the members have given, the count beside it. */
+.c-bar {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 2);
+}
+.c-bar-track {
+  flex: 1;
+  height: calc(var(--u) * 3);
+  background: var(--k-plum);
+  box-shadow: 0 0 0 var(--u) var(--k-bark);
+}
+.c-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--k-gold);
+  box-shadow: inset 0 calc(var(--u) * -1) 0 var(--k-gold-dk);
+}
+.c-bar-n {
+  white-space: nowrap;
+}

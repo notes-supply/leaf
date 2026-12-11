@@ -43,6 +43,10 @@ export interface RouteView {
   readonly far: string;
   /** Whether it ends at a town's square (`far` the town's name), not a cart dock in another of your yards. */
   readonly town: boolean;
+  /** For a town's route, what its order wants (as many: "pipes, pots and lanterns"); none with no order. */
+  readonly wants?: string | null;
+  /** For a town's route, the goods on it its town is not asking for, which sell for half (as many: "stone"). */
+  readonly half?: string | null;
   readonly length: number;
   readonly carts: number;
   /** A cart's time there and back, its stands with it, in seconds. */
@@ -100,7 +104,9 @@ function joinedBlocks(r: RouteView, load: boolean): Block[] {
   const farName = r.town ? r.far : fromWords(r.far);
   const way = load ? `Sends to ${farName}` : `Comes from ${farName}`;
   const far = r.town
-    ? `${r.far} takes each load at its square as it comes.`
+    ? `${r.far} takes each load at its square as it comes.${r.wants ? ` Its order wants ${r.wants}.` : ""}${
+        r.half ? ` ${r.far} is not asking for ${r.half}, so it sells for half.` : ""
+      }`
     : load
       ? `At the cart dock there, waiting to go on: ${whole(r.arrived)}.`
       : `At the loading dock there, waiting for a cart: ${whole(r.waiting)} of ${whole(CART_HOLDS)}.`;

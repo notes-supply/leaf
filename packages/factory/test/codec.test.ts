@@ -160,7 +160,7 @@ describe("decode refuses whole", () => {
       "",
       "not json",
       "[]",
-      JSON.stringify({ ...rec, v: F.TO_TOWNS + 1 }),
+      JSON.stringify({ ...rec, v: F.TOWN_GIFTS + 1 }),
       JSON.stringify({ ...rec, v: 5 }),
       JSON.stringify({ ...rec, cells: undefined }),
       JSON.stringify({ ...rec, cells: "!!!!" }),
@@ -355,6 +355,7 @@ const LEFT_OUT = new Set([
   // What Leaf tells the yard of the world's roads as it opens it, never kept: a page with no map of the world has none.
   "towns.ways",
   "towns.names",
+  "towns.orders",
   // Worked out again from the rest: what is open, power, the plumbing, idle notes.
   "open",
   "lit",
@@ -525,6 +526,8 @@ describe("the check", () => {
       y.blueprints.some((b) => b),
       y.history.length > 0,
     ]).toEqual([true, true, true, true, true]);
+    // A gift to a town's order.
+    y.gifts = [{ town: 1, n: 2, gave: F.untally({ pipe: 3 }, 9) }];
     // And a plot being cleared, given something, and a plot cleared, as a yard past tier 4's commission has them (`and`).
     expect(unmixed(y, and())).toEqual([]);
     expect(

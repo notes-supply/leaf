@@ -14,6 +14,7 @@ import { Play } from "../../play/service.ts";
 import { PlayStore } from "../../play/store.ts";
 import { WorldClaims } from "../../world/claims.ts";
 import { WorldGrowth } from "../../world/growth.ts";
+import { TownOrders } from "../../world/orders.ts";
 import { WorldRegions } from "../../world/regions.ts";
 import { Rides } from "../../world/rides.ts";
 import { homes } from "../../world/take.ts";
@@ -42,6 +43,7 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
   Effect.gen(function* () {
     const { worldOpen } = yield* AppConfig;
     const claims = yield* WorldClaims;
+    const orders = yield* TownOrders;
     const names = yield* PlayerNames;
     const store = yield* PlayStore;
     const play = yield* Play;
@@ -216,6 +218,14 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
           Effect.gen(function* () {
             yield* open;
             return { carts: yield* claims.carts };
+          }),
+        )
+        // Each town's order, as its board card shows it to the caller.
+        .handle("towns", () =>
+          Effect.gen(function* () {
+            yield* open;
+            const { playerId } = yield* CurrentIdentity;
+            return { towns: yield* orders.shown(playerId, yield* Clock.currentTimeMillis) };
           }),
         )
         .handle("giveUp", () =>

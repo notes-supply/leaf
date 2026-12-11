@@ -62,6 +62,8 @@ export function handOf(y: Yard): string {
     y.boardBack,
     [...y.launches.levels],
     y.routes.map(routeOf),
+    // The towns' orders as Leaf told them, which change what a town's route does.
+    y.towns.orders.map((o) => o?.n ?? 0),
   ]);
 }
 

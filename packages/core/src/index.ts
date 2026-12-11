@@ -79,6 +79,7 @@ export {
   readPostcard,
   readPostcards,
   type TownCarts,
+  type TownGifts,
 } from "./postcard.ts";
 export {
   applyActivityToQuests,
@@ -273,6 +274,7 @@ export {
   type Standing,
   visitPath,
   type WorldGiven,
+  type WorldOrder,
 } from "./play.ts";
 export {
   ACT_EVERY_MS,

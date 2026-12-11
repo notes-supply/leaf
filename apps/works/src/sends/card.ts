@@ -17,6 +17,8 @@ export interface SendTown {
   readonly name: string;
   readonly length: number | null;
   readonly refused: string | null;
+  /** What its order wants, as many of each; none with no order. */
+  readonly wants: string | null;
 }
 
 /** What a "Send to…" card is drawn from: the towns, why the dock may send nowhere if so, and what pressing one came to. */
@@ -44,7 +46,8 @@ function townRow(t: SendTown, may: boolean, acts: SendActs): HTMLElement {
     onClick: () => acts.send(t),
     text: "Send here",
   });
-  return el("div", "send-yard", {}, name, el("p", "", { text: road }), send);
+  const wants = t.wants === null ? [] : [el("p", "k-dim", { text: `Its order wants ${t.wants}.` })];
+  return el("div", "send-yard", {}, name, el("p", "", { text: road }), ...wants, send);
 }
 
 /** The card's words: what a cart carries, then each town; under them why not, and Back. */

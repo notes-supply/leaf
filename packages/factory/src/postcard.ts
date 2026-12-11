@@ -9,6 +9,7 @@
 import type { Postcard, TownCarts } from "@sequoia-leaf/core";
 
 import { NODES } from "./content/nodes.ts";
+import { tally } from "./counted.ts";
 import { isFilled } from "./orders.ts";
 import { routeSince } from "./routes.ts";
 import { GOALS, isNode, item, MILLI } from "./tables.ts";
@@ -33,12 +34,14 @@ export function postcard(y: Yard): Postcard {
           : "The yard is quiet. Somebody should start it up.";
   const sky = skyWon(y);
   const carts = townCarts(y);
+  const gifts = y.gifts.map((g) => ({ town: g.town, n: g.n, gave: tally(g.gave) }));
   return {
     waiting,
     till: Math.max(0, Math.floor(y.till / MILLI)),
     ...(sky.length > 0 ? { sky } : {}),
     ...(y.land.id !== undefined ? { home: true } : {}),
     ...(carts.length > 0 ? { carts } : {}),
+    ...(gifts.length > 0 ? { gifts, tier: y.open.tier } : {}),
   };
 }
 

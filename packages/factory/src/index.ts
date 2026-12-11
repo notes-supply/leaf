@@ -63,6 +63,7 @@ export {
   SITED,
   SORT_BUT,
   TO_TOWNS,
+  TOWN_GIFTS,
   TRANSPORT,
   VERSION,
   vouch,
@@ -124,7 +125,25 @@ export {
   townRefusal,
   WAITING,
 } from "./routes.ts";
-export { atTown, NO_TOWNS, TOWN_ROUTES, type Towns, townsFrom, wayTo } from "./towns.ts";
+export {
+  atTown,
+  capOf,
+  type Drawn,
+  drawOrder,
+  yardsMaking,
+  gaveTo,
+  giversOf,
+  type Gift,
+  NO_TOWNS,
+  TOWN_ROUTES,
+  type TownOrder,
+  type Towns,
+  townsFrom,
+  townAsks,
+  wayTo,
+} from "./towns.ts";
+export { TOWN_ORDERS } from "./content/towns.ts";
+export { tally, untally } from "./counted.ts";
 export { type KeptBlueprint, type KeptPrint } from "./prints.ts";
 export {
   characters,

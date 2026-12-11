@@ -166,7 +166,7 @@ describe("what a visitor is told", () => {
       y.seen = F.here(y);
       // Told the roads to the towns, as Leaf tells a yard on a site: one far enough that its carts come
       // back from it only while the owner is away, so the batches hang their orders as before.
-      y.towns = { names: ["Guild Town", "Saltby"], ways: [null, 9_000] };
+      y.towns = { names: ["Guild Town", "Saltby"], ways: [null, 9_000], orders: [] };
       const player = new Player(y, name.length * 104_729, new Map());
       let now = at0;
       // The visitor's copy is the yard as Leaf gives a visitor it.

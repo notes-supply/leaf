@@ -18,6 +18,22 @@ export interface Claims {
   /** It holds a plot of that land's own as well: it does not move. */
   readonly settled: boolean;
 }
+/** A town's board as Leaf tells it (`GET /v1/game/world/towns`): its open order, its next, how many have filled, what you were paid. */
+export interface Board {
+  readonly town: number;
+  readonly order: {
+    readonly n: number;
+    readonly want: Readonly<Record<string, number>>;
+    readonly given: Readonly<Record<string, number>>;
+    readonly members: number;
+    readonly yours: Readonly<Record<string, number>>;
+    readonly cap: Readonly<Record<string, number>>;
+    readonly pay: number;
+  } | null;
+  readonly next: Readonly<Record<string, number>> | null;
+  readonly filled: number;
+  readonly paid: { readonly n: number; readonly coins: number } | null;
+}
 /** Where the trap is: standing at a node, or on a ride (`left` on the same clock as `now`). */
 export type Trap = { readonly at: number } | { readonly ride: Ride };
 /** A site, a town, nothing, or `nowhere`: a built yard on no site for which no free home fits (its card says so). */
@@ -59,6 +75,10 @@ export interface Country {
   readonly homeless?: boolean;
   /** The box the member's yard needs on a site (`yardNeeds`): a free site that does not fit it is not offered. */
   readonly need: Size;
+  /** The towns' boards, by the town's place, once Leaf has told them. */
+  readonly boards?: readonly Board[];
+  /** A good's name as many of it ("pipes"); its own name where none is given. */
+  readonly many?: (name: string) => string;
 }
 /** What the card is in the middle of: a question asked once, and the last refusal, each for one site. */
 export interface Asked {
@@ -89,6 +109,8 @@ export interface Card {
   readonly buttons: readonly Button[];
   /** The site whose land is shown on the card, as a yard made there would stand on it (a first home's). */
   readonly land?: number;
+  /** A town's order bar: how much of it all who gave have given, of all it wants. */
+  readonly bar?: { readonly done: number; readonly of: number };
 }
 export interface Status {
   readonly text: string;
@@ -450,17 +472,51 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
   return { ...card, question: null, buttons: [...goButton(c, site.node, "Go"), ...offer] };
 }
 
+/** Goods as a sentence lists them: "40 pipes, 20 pots and 8 lanterns"; `many` names each good as many. */
+export function goodsWords(goods: Readonly<Record<string, number>>, many: (name: string) => string): string {
+  const parts = Object.entries(goods)
+    .filter(([, n]) => n > 0)
+    .map(([name, n]) => `${whole(n)} ${many(name)}`);
+  return parts.length <= 1 ? (parts[0] ?? "nothing") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}`;
+}
+const sum = (goods: Readonly<Record<string, number>>): number => Object.values(goods).reduce((a, b) => a + b, 0);
+
+/** A town's order as its card says it: what it wants and how far along, how many gave, yours, its pay, and the next. No names. */
+export function orderLines(b: Board, many: (name: string) => string): string[] {
+  const o = b.order;
+  if (o === null) return ["No order on the board yet."];
+  const each = Object.entries(o.want).map(([name, n]) => `${whole(o.given[name] ?? 0)} of ${whole(n)} ${many(name)}`);
+  const gave = sum(o.yours);
+  return [
+    `Order ${whole(o.n)} wants ${goodsWords(o.want, many)}. No deadline.`,
+    `So far: ${each.join(", ")}. ${o.members === 0 ? "Nobody has given yet" : o.members === 1 ? "1 member has given" : `${whole(o.members)} members have given`}.`,
+    gave > 0
+      ? `You have given ${goodsWords(o.yours, many)}. Each member gives at most ${goodsWords(o.cap, many)}.`
+      : `Send it by cart from a loading dock. Each member gives at most ${goodsWords(o.cap, many)}.`,
+    `Pays ${whole(o.pay)} Coins when it fills, shared by what each member gave.`,
+    ...(b.next === null ? [] : [`Next: ${goodsWords(b.next, many)}.`]),
+    ...(b.filled > 0 ? [`Orders filled here: ${whole(b.filled)}.`] : []),
+  ];
+}
+
 function townCard(c: Country, town: Town): Card {
   const homes = c.world.sites.filter((s) => s.town === town.id && s.kind === "home");
   const held = new Set(c.claims.claims.map((k) => k.site));
   const free = homes.filter((s) => !held.has(s.id)).length;
+  const board = c.boards?.find((b) => b.town === c.world.towns.indexOf(town));
+  const order = board?.order ?? null;
   return {
     title: town.name,
     under: town.kind === "capital" ? "The capital" : "A town",
-    lines: [`${whole(free)} of ${whole(homes.length)} home sites free.`, rideLine(c, town.node)],
+    lines: [
+      ...(board === undefined ? [] : orderLines(board, c.many ?? ((name) => name))),
+      `${whole(free)} of ${whole(homes.length)} home sites free.`,
+      rideLine(c, town.node),
+    ],
     said: null,
     question: null,
     buttons: goButton(c, town.node, "Go to the square"),
+    ...(order === null ? {} : { bar: { done: sum(order.given), of: sum(order.want) } }),
   };
 }
 
