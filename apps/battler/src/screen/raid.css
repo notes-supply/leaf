@@ -1467,7 +1467,7 @@ b.dmg.true {
   display: flex;
   flex-direction: column;
 }
-/* A page's title bar keeps its height however much its body holds: a long body scrolls, it never squeezes the roof. */
+/* Keep the title visible as the body scrolls. */
 .page > .k-head {
   flex-shrink: 0;
 }
@@ -1708,10 +1708,7 @@ body[data-rule] #says {
   gap: calc(var(--u) * 2);
 }
 /*
- * The front page's title bar: its title (cut rather than wrapped, so the bar is one height, and so
- * Back to town and the gear stay in the panel on a phone), the news of a room of the Deep Woods taken
- * from the member since they last looked, said once, which takes room from the title when it comes
- * and moves nothing else, and Back to town before the gear.
+ * A Deep Woods notice can take space from the title. Leave and Settings stay in reach.
  */
 .page.front .k-head .k-title {
   min-width: 0;
@@ -2058,6 +2055,18 @@ body[data-rule] #says {
 }
 
 /* ---------- a phone held upright: its own arrangement ---------- */
+
+@media (max-width: 480px) {
+  .page.front .k-head .k-title {
+    font: var(--f-name);
+  }
+  .page.front .k-head:not(:has(.taken)) .k-title {
+    white-space: normal;
+  }
+  #leave-top .k-i {
+    display: none;
+  }
+}
 
 @media (max-aspect-ratio: 4/5), (max-width: 620px) {
   :root {

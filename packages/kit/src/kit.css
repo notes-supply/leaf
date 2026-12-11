@@ -375,7 +375,7 @@ button.k-plaque:hover {
 button.k-plaque:active {
   translate: 0 var(--u);
 }
-/* The title along the top of a panel, on shingles; under them the eave, a beam pegged at each end, whose shadow falls on what scrolls beneath. */
+/* Use the panel itself behind its title. The inset rule lines up with the body. */
 .k-head {
   position: relative;
   z-index: 1;
@@ -384,13 +384,15 @@ button.k-plaque:active {
   gap: calc(var(--u) * 4);
   min-height: calc(var(--u) * 26);
   box-sizing: border-box;
-  padding: calc(var(--u) * 2) calc(var(--u) * 3) calc(var(--u) * 2) calc(var(--u) * 5);
-  background: var(--k-f-shingles) 0 0 / calc(var(--u) * 24) calc(var(--u) * 12);
-  image-rendering: pixelated;
-  border: 0 solid transparent;
-  border-bottom-width: calc(var(--u) * 5);
-  border-image: var(--k-f-eave) 0 6 5 / 0 calc(var(--u) * 6) calc(var(--u) * 5);
-  box-shadow: 0 calc(var(--u) * 2) 0 #0b071066;
+  padding: calc(var(--u) * 3) calc(var(--u) * 4) calc(var(--u) * 4);
+}
+.k-head::after {
+  content: "";
+  position: absolute;
+  inset: auto calc(var(--u) * 4) 0;
+  height: var(--u);
+  background: var(--k-edge);
+  pointer-events: none;
 }
 .k-head .k-title {
   flex: 1 1 0;
