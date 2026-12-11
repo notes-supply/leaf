@@ -99,6 +99,13 @@ const pull = (id: string, count: number) => ({
 const BEN = "200000000000000002";
 const BENS = playerId("9b3c51aa-0c1d-4a7e-8f6e-2f0b9a7c1d21");
 fake.backend.discordAccounts[BEN] = () => Response.json(linkedAccountOf(BENS, "Ben"));
+// Cara keeps a party of 6 for Ben's match to meet, Dan one of 3 for his spar.
+const CARA = "200000000000000003";
+const DAN = "200000000000000004";
+const CARAS = playerId("3d2e1f00-6a5b-4c8d-9e0f-1a2b3c4d5e6f");
+const DANS = playerId("7e6d5c4b-3a29-4180-9f7e-6d5c4b3a2910");
+fake.backend.discordAccounts[CARA] = () => Response.json(linkedAccountOf(CARAS, "Cara"));
+fake.backend.discordAccounts[DAN] = () => Response.json(linkedAccountOf(DANS, "Dan"));
 let asked = 5000;
 const by = (who: string) => ({ user: { id: who, username: who === ANNA ? "anna" : "ben" } });
 const command = (who: string, name: string, options: Record<string, unknown> = {}) => {
@@ -168,6 +175,23 @@ const bens = CRITTERS.encode({
   caught: ["tump", "smudge", "coo", "bandit", "quill", "dip", "bask", "nip"],
   next: 30,
 });
+/** Another player's critters, a party of `party.length`, kept once they press anything. */
+const keeper = (player: string, party: readonly (readonly [string, number])[]) =>
+  CRITTERS.encode({
+    ...newState({ now: clock.now }),
+    hollow: party.map(([species, level], k) => ({
+      n: k + 1,
+      species,
+      moonlit: false,
+      xp: xpAt(level),
+      met: { at: clock.now, place: "birchley-copse", by: player, n: k + 1 },
+    })),
+    party: party.map((_, k) => k + 1),
+    seen: party.map(([species]) => species),
+    caught: party.map(([species]) => species),
+    next: 20,
+  });
+
 const playCritters = Effect.gen(function* () {
   const answering = yield* Interactions;
   const step = (label: string, heard: unknown) =>
@@ -205,6 +229,33 @@ const playCritters = Effect.gen(function* () {
   yield* step("/dex", command(BEN, "dex"));
   yield* step("/catch again: its picture kept", command(BEN, "catch"));
   yield* step("/dex again: its picture kept", command(BEN, "dex"));
+  const six = [
+    ["smudge", 22],
+    ["lorn", 30],
+    ["dip", 18],
+    ["scree", 26],
+    ["boom", 9],
+    ["coo", 4],
+  ] as const;
+  yield* keepStaged(CARAS, "critters", keeper(CARAS, six), undefined, clock.now);
+  yield* keepStaged(
+    DANS,
+    "critters",
+    keeper(DANS, [
+      ["hush", 35],
+      ["stoop", 30],
+      ["quill", 20],
+    ]),
+    undefined,
+    clock.now,
+  );
+  yield* answering.take(press(CARA, "pt", { values: ["1", "2", "3", "4", "5", "6"], alone: true }));
+  yield* answering.take(press(DAN, "pt", { values: ["1", "2", "3"], alone: true }));
+  shown.splice(shown.length - 2, 2);
+  yield* step("/match", command(BEN, "match"));
+  yield* step("/spar who: Dan, whose party is 3", command(BEN, "spar", { who: DAN }));
+  yield* step("/spar who: someone who never played", command(BEN, "spar", { who: "200000000000000099" }));
+  yield* step("/party after a match: the rating", command(BEN, "party"));
 });
 
 const take = (label: string, heard: unknown) =>

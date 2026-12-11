@@ -162,7 +162,18 @@ export const answering = (what: string) =>
         return { playerId: player, guest: guildRank === null && !admin } satisfies Playing;
       });
 
-    return { callback, callbackWith, editOriginal, deleteOriginal, followUp, tellAlone, playerOf };
+    /** The player another Discord user plays as, if Leaf knows one: never made for them, as `playerOf` would. */
+    const playerFound = (discord: DiscordId) =>
+      Effect.gen(function* () {
+        const known = yield* logins.discordPlayer(discord);
+        if (Option.isSome(known)) return known;
+        const linked = yield* identities.discordAccount(discord);
+        return linked === null
+          ? Option.none()
+          : Option.fromNullishOr((yield* logins.players([linked.minecraft])).get(linked.minecraft));
+      });
+
+    return { callback, callbackWith, editOriginal, deleteOriginal, followUp, tellAlone, playerOf, playerFound };
   });
 
 /** The Discord account an interaction came from, or undefined for one that names none Leaf can read. */

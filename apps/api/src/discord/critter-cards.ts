@@ -57,6 +57,31 @@ const SightingSeen = Schema.Struct({
   throws: Schema.Number,
   odds: Schema.Struct({ clay: Odds, glass: Odds, amber: Odds }),
 });
+const Stood = Schema.Struct({
+  species: Schema.String,
+  form: Schema.String,
+  level: Schema.Number,
+  moonlit: Schema.Boolean,
+});
+const MatchSeen = Schema.Struct({
+  kind: Schema.Literals(["match", "spar"]),
+  with: Schema.Struct({ id: Schema.String, name: Schema.String }),
+  ours: Schema.Array(Stood),
+  theirs: Schema.Array(Stood),
+  result: Schema.Literals(["win", "loss", "draw"]),
+  level: Schema.Number,
+  rating: Schema.NullOr(Schema.Struct({ was: Schema.Number, now: Schema.Number, theirs: Schema.Number })),
+  xp: Schema.Number,
+});
+const BattlesSeen = Schema.Struct({
+  rating: Schema.Number,
+  won: Schema.Number,
+  lost: Schema.Number,
+  drawn: Schema.Number,
+  size: Schema.NullOr(Schema.Number),
+  level: Schema.Number,
+  paid: Schema.Struct({ left: Schema.Number, most: Schema.Number }),
+});
 const Seen = Schema.Struct({
   starters: Schema.Array(Schema.String),
   hollow: Schema.Array(CritterSeen),
@@ -73,8 +98,10 @@ const Seen = Schema.Struct({
   clay: Schema.Struct({ next: Schema.NullOr(Schema.Number), most: Schema.Number }),
   seen: Schema.Array(Schema.String),
   caught: Schema.Array(Schema.String),
+  battles: BattlesSeen,
 });
 export type View = typeof Seen.Type;
+export type MatchShown = typeof MatchSeen.Type;
 export type Shown = typeof CritterSeen.Type;
 export type WalkShown = typeof WalkSeen.Type;
 export type SightingShown = typeof SightingSeen.Type;
@@ -94,6 +121,7 @@ const Note = Schema.Union([
     coins: Schema.Number,
   }),
   Schema.Struct({ t: Schema.Literal("party") }),
+  Schema.Struct({ t: Schema.Literal("matched"), match: MatchSeen }),
 ]);
 export type Said = typeof Note.Type;
 const readNote = Schema.decodeUnknownOption(Note);
@@ -107,6 +135,7 @@ const SAID: Readonly<Record<string, string>> = {
   not_enough_coins: "You do not have enough Coins.",
   slow: "Slow down a little.",
   not_yours: "These buttons are someone else's. Start your own with `/walk`.",
+  never_played: "They have never played Critters.",
 };
 /** Why something was not done, as the player is told it. */
 export const refusedLine = (code: string): string => SAID[code] ?? "That could not be done just now.";
@@ -187,7 +216,19 @@ export type Picture =
       readonly kind: "dex";
       readonly title: string;
       readonly tiles: readonly { readonly critter: Drawn; readonly is: "caught" | "seen" | "unseen" }[];
+    }
+  | {
+      readonly kind: "versus";
+      readonly sides: readonly [Side, Side];
+      /** Said between the two: how the fight was fought. */
+      readonly line: string;
     };
+/** One side of a fight as drawn: whose party, how it came out for them, and the party. */
+interface Side {
+  readonly name: string;
+  readonly result: "win" | "loss" | "draw";
+  readonly panels: readonly { readonly critter: Drawn; readonly title: string; readonly line: string }[];
+}
 
 /** A species at a level: its form's number (the first is 1) and name. */
 function formAt(species: string, level: number): { readonly form: number; readonly name: string } {
@@ -625,6 +666,7 @@ export function partyCard(owner: string, view: View, alone: boolean, head: strin
             `${k + 1}. **${called(c, alone)}** · level ${c.level}${c.toNext === null ? "" : ` · ${whole(c.toNext)} xp to level ${c.level + 1}`}`,
         ),
         `-# ${view.hollow.length} in your hollow.${out ? " The party is out on a walk." : " Pick who walks below."}`,
+        ratingLine(view.battles),
       ),
       row({
         type: 3,
@@ -719,5 +761,70 @@ export function dexCard(owner: string, view: View, alone: boolean): Card {
       })),
     },
     parts: [text(`### <@${owner}>'s dex`, `Caught ${caught} of ${SPECIES.length}. Seen ${seen}.`)],
+  });
+}
+
+// ---------- matches ----------
+
+/** Where a player stands in matches, said on `/party`. */
+function ratingLine(b: View["battles"]): string {
+  const record = `**Rating ${whole(b.rating)}** · won ${b.won} · lost ${b.lost} · drawn ${b.drawn}`;
+  if (b.size === null) return `${record}. A match takes a party of 3 or more.`;
+  return `${record}. ${b.paid.left} of ${b.paid.most} matches today still pay xp: \`/match\`.`;
+}
+
+const RESULT: Readonly<Record<MatchShown["result"], { readonly said: string; readonly colour: string }>> = {
+  win: { said: "won against", colour: "#f5b95e" },
+  loss: { said: "lost to", colour: "#b84d84" },
+  draw: { said: "drew with", colour: "#a6a6a6" },
+};
+const FLIPPED: Readonly<Record<MatchShown["result"], MatchShown["result"]>> = {
+  win: "loss",
+  loss: "win",
+  draw: "draw",
+};
+const sideOf = (name: string, result: MatchShown["result"], party: MatchShown["ours"]): Side => ({
+  name,
+  result,
+  panels: party.map((c) => ({
+    critter: drawn(c.species, c.level, c.moonlit),
+    title: c.form,
+    line: `level ${c.level}`,
+  })),
+});
+
+/**
+ * A match or a spar: both parties as they are (their own levels and forms; a critter's nickname is never kept with
+ * a party), who won, and that it was fought level. A match says its rating change and xp; a spar that it moved
+ * neither. `me` is the player's own name for the picture.
+ */
+export function matchCard(owner: string, me: string, m: MatchShown, b: View["battles"], alone: boolean): Card {
+  const fair = `Fought level: every critter on both sides at level ${m.level}, whatever its own.`;
+  const theirs = `${m.with.name}'s party`;
+  const rated =
+    m.rating === null
+      ? ["A friendly fight: no rating and no xp."]
+      : [
+          `Rating ${whole(m.rating.was)} → **${whole(m.rating.now)}** (${m.rating.now >= m.rating.was ? "+" : ""}${m.rating.now - m.rating.was}).`,
+          m.xp > 0
+            ? `+${whole(m.xp)} xp to each of your party. ${b.paid.left} of ${b.paid.most} matches today still pay xp.`
+            : `No xp: today's ${b.paid.most} matches that pay xp are played.`,
+        ];
+  return card({
+    alone,
+    colour: RESULT[m.result].colour,
+    picture: {
+      kind: "versus",
+      sides: [sideOf(me, m.result, m.ours), sideOf(m.with.name, FLIPPED[m.result], m.theirs)],
+      line: `VS · all at level ${m.level}`,
+    },
+    parts: [
+      text(`### <@${owner}> ${RESULT[m.result].said} ${theirs}!`, fair, ...rated),
+      row(
+        m.kind === "match"
+          ? button(owner, "Match again", ["mt"], 1)
+          : button(owner, "Spar again", ["sp", m.with.id], 1),
+      ),
+    ],
   });
 }
