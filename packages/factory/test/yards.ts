@@ -82,6 +82,11 @@ export function bought(y: F.Yard, plot: string): void {
   clearedFor(y, plot);
   must(y, buying(y, plot));
 }
+/** The yard with every blueprint's pieces copied: none of their kept text made before (`keptPrint`) is used for them. */
+export const freshPrints = (y: F.Yard): F.Yard => ({
+  ...y,
+  blueprints: y.blueprints.map((b) => b && { ...b, pieces: b.pieces.slice() }),
+});
 /** Gives a yard a command that must be done. */
 export function must(y: F.Yard, c: Rec): void {
   const did = give(y, c);

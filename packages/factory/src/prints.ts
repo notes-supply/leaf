@@ -102,19 +102,29 @@ export function unpackPrint(bytes: Uint8Array | null, wide = false): KeptPrint |
 /** Whether a blueprint's pieces stand anywhere past the 256th column or row: a plan of the whole yard on a land so large. */
 const widePast = (pieces: Uint16Array): boolean => piecesOf(pieces).some((p) => p.x > 255 || p.y > 255);
 
+// A blueprint is replaced whole when it changes and its pieces are never written in place, so its
+// kept text is made once, keyed by its pieces, and every later save reuses it.
+const KEPT = new WeakMap<Uint16Array, string>();
+const PLANS = new WeakMap<Uint16Array, { readonly whole: string; readonly wide?: true }>();
+
 /**
  * A blueprint as a yard keeps it: its pieces in base64; a plan of the whole yard as `{ whole }`, and
  * where a piece of it stands past the 256th column or row, `{ whole, wide: true }` with every x and y
  * in two bytes; a plan of an outpost with its `site`. A plan any Leaf before could keep is kept as it kept it.
  */
 export function keptPrint(b: Print): string | { readonly whole: string; readonly wide?: true; readonly site?: number } {
-  if (!b.whole) return toBase64(packPrint(b.pieces));
-  const wide = widePast(b.pieces);
-  return {
-    whole: toBase64(packPrint(b.pieces, wide)),
-    ...(wide ? { wide: true as const } : {}),
-    ...(b.site === undefined ? {} : { site: b.site }),
-  };
+  if (!b.whole) {
+    const text = KEPT.get(b.pieces) ?? toBase64(packPrint(b.pieces));
+    KEPT.set(b.pieces, text);
+    return text;
+  }
+  let plan = PLANS.get(b.pieces);
+  if (plan === undefined) {
+    const wide = widePast(b.pieces);
+    plan = { whole: toBase64(packPrint(b.pieces, wide)), ...(wide ? { wide: true as const } : {}) };
+    PLANS.set(b.pieces, plan);
+  }
+  return b.site === undefined ? plan : { ...plan, site: b.site };
 }
 /** A blueprint as kept read back (`keptPrint`): a plan of the whole yard is `{ whole }` or `{ whole, wide }`, any other its text alone. */
 export function keptBlueprint(v: unknown): KeptBlueprint {

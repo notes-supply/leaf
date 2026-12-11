@@ -9,6 +9,7 @@ import { fromBase64 } from "../src/bytes.ts";
 import { PARTS, unpackCells } from "../src/cells.ts";
 import * as F from "../src/index.ts";
 import { RINGED } from "../test/ring.ts";
+import { freshPrints } from "../test/yards.ts";
 import { bytesOf, CASE_LANDS, cases, PART_CASES, partYard, pinValue, seenNow, VERSIONS } from "./cases.ts";
 import { keptLands, longRuns, PINS, scriptLine, TIERS, written, yardLine, YARDS } from "./golden.ts";
 import { SCRIPTS } from "./scripts.ts";
@@ -126,6 +127,8 @@ describe("every yard row kept", () => {
       const again = F.FACTORY.decode(F.FACTORY.encode(y), lands);
       if (!again) throw new Error("does not read once stored again");
       expect(readsOtherwise(material(y), material(again))).toEqual([]);
+      // Its blueprints' kept text, made by the first write, is reused as it would be made again.
+      expect(F.FACTORY.encode(y)).toBe(F.FACTORY.encode(freshPrints(y)));
       for (let k = 0; k < 10; k++) F.step(y);
       expect(F.FACTORY.decode(F.FACTORY.encode(y), lands)).not.toBeNull();
     },

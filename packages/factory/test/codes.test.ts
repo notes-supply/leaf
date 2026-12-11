@@ -9,7 +9,7 @@ import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
 import { bareLand } from "./land.ts";
-import { give, must, staged } from "./yards.ts";
+import { freshPrints, give, must, staged } from "./yards.ts";
 
 const NOT = { refused: "cannot_paste_blueprint", why: "That is not a blueprint code" };
 
@@ -301,6 +301,27 @@ describe("a blueprint's code", () => {
     const line = F.unlockedBy(archive, F.LAND).find((u) => u.is === "blueprints");
     expect(line?.says).toBe("Keep 12 blueprints of up to 1,200 pieces each, in a box of up to 40 tiles by 30.");
     expect(F.RESEARCH.find((r) => r.id === "planarchive")?.what).toBe(line?.says);
+  });
+
+  test("a yard is kept as the same text whether its blueprints' kept text is made again or reused: saved, edited, renamed, cleared, pasted", () => {
+    const y = big();
+    for (let z = 1; z <= 30; z++)
+      for (let x = 1; x <= 40; x++) put(y, "belt", x, z, (x + z) % 4, { grade: 1 + (x % 3) });
+    for (let z = 1; z <= 30; z += 4) must(y, { do: "paint", tint: 1 + (z % 6), x: 1, y: z });
+    for (let slot = 0; slot < 11; slot++)
+      must(y, { do: "saveBlueprint", slot, tiles: F.within(y, 1, 1, 40 - slot * 3, 30 - slot * 2) });
+    must(y, { do: "saveYard", slot: 11 });
+    const same = (): void => expect(F.encode(y)).toBe(F.encode(freshPrints(y)));
+    F.encode(y);
+    same();
+    must(y, { do: "saveBlueprint", slot: 3, tiles: F.within(y, 5, 5, 9, 9) });
+    same();
+    must(y, { do: "namePrint", slot: 2, name: "Glass line" });
+    same();
+    must(y, { do: "deleteBlueprint", slot: 5 });
+    same();
+    must(y, { do: "pasteBlueprint", slot: 5, code: codeIn(y, 0) });
+    same();
   });
 
   test("off the wire, is text no longer than the longest code there can be", () => {
