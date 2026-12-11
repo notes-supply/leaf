@@ -142,6 +142,15 @@ const plan: (Step | [Step, string])[] = [
   ...tapFinger("#dock"),
   [SAY, "pinned Loading dock sheet-top focus=dock pressed=1 clear=yes"],
   [["eval", "tips.reach()"], "buttons=on cut=yes more=yes"],
+  // A finger drawn up over its words scrolls them.
+  ["finger", "down", "tips.at('.k-info.pinned .k-info-mid')"],
+  ...[40, 80, 120, 160].flatMap((dy): Step[] => [
+    ["wait", 16],
+    ["finger", "move", `(({ x, y }) => ({ x, y: y - ${dy} }))(tips.at('.k-info.pinned .k-info-mid'))`],
+  ]),
+  ["finger", "up", "tips.at('.k-info.pinned .k-info-mid')"],
+  ["wait", 300],
+  [["eval", "document.querySelector('.k-info.pinned .k-info-mid').scrollTop > 0 ? 'dragged' : 'still'"], "dragged"],
   [["eval", "tips.keeps('refresh')"], "shortened=true scrolled=true kept=true"],
   ["key", "Escape"],
   [["eval", "tips.bar('400px')"], "bar 400px"],
