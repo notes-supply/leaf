@@ -1,10 +1,17 @@
-import { drawFigure, framesOf, type Pose, withCpuFigures } from "@sequoia-leaf/figures/sprites.ts";
+import {
+  drawFigure,
+  type Frames,
+  framesOf,
+  type Pose,
+  type Shown,
+  withCpuFigures,
+} from "@sequoia-leaf/figures/sprites.ts";
 import { el, icon as glyph, lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { INK } from "@sequoia-leaf/kit/palette.ts";
 import { ell } from "@sequoia-leaf/kit/pix.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
-import { clamp, makeCanvas } from "@sequoia-leaf/kit/util.ts";
+import { clamp, type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { type PullsView, RARITIES } from "@sequoia-leaf/pulls";
 import type { BannerPerson } from "@sequoia-leaf/pulls/wire.ts";
 import { catalogOf } from "@sequoia-leaf/raid/content/catalog.ts";
@@ -33,6 +40,28 @@ export interface CardHost {
   setShowcase(prizes: string[]): void;
   share(entry: Entry): void;
   tilt(slot: HTMLElement, e: PointerEvent | null): void;
+}
+
+/** What stands on a card opened and is played with: its pictures, whether it is had, and how it is drawn. */
+export interface Toy {
+  readonly frames: Frames;
+  readonly owned: boolean;
+  draw(g: Ctx, x: number, y: number, o: Shown): void;
+}
+
+/** What a card opened shows, whatever its cards are of: the entries in order, and each one's card, toy and words. */
+export interface Opens<E> {
+  // The cards as they are shown, for Previous and Next; and all of them, for one the filter leaves out.
+  entries(): readonly E[];
+  all(): readonly E[];
+  keyOf(e: E): string;
+  slotOf(key: string): HTMLElement | null;
+  tilt(slot: HTMLElement, e: PointerEvent | null): void;
+  card(e: E, geo: Geo, stage: HTMLElement): HTMLElement;
+  toy(e: E): Toy;
+  said(e: E): (HTMLElement | null)[];
+  hint(e: E): string;
+  label(e: E): string;
 }
 
 interface Posed {
@@ -85,13 +114,13 @@ const TAPS: readonly Act[] = ["boop", "show", "boop", "twirl", "boop", "tumble"]
 // In the figure's own pixels: room round it to hop, lean and lie down in.
 const STAGE = { w: 56, h: 52, under: 6 } as const;
 
-function makeStage(entry: Entry, geo: Geo, life: Scope) {
+function makeStage(toy: Toy, geo: Geo, life: Scope) {
   const { c, g } = makeCanvas(STAGE.w, STAGE.h, true);
   c.className = "k-px";
   c.style.width = `calc(var(--u) * ${STAGE.w * geo.s})`;
   c.style.height = `calc(var(--u) * ${STAGE.h * geo.s})`;
   c.style.bottom = `calc(var(--u) * ${-STAGE.under * geo.s})`;
-  const f = framesOf(entry.figure);
+  const f = toy.frames;
   const tall = Math.min(f.tall, f.room);
   // One too tall for the card stands lower, its foot behind the name.
   const feet = STAGE.h - STAGE.under - 2 + Math.max(0, tall + 2 - (geo.fh / geo.s - 3));
@@ -112,17 +141,17 @@ function makeStage(entry: Entry, geo: Geo, life: Scope) {
     const cos = Math.cos(at.turn + (p.spin ?? 0));
     const lift = (p.lift ?? 0) + (f.flies ? 2 + at.beat : 0);
     g.clearRect(0, 0, STAGE.w, STAGE.h);
-    if (entry.owned) {
+    if (toy.owned) {
       g.globalAlpha = 0.5;
       ell(g, STAGE.w / 2, feet, f.wide * 0.42 * (1 - lift * 0.04), 1.5, INK);
       g.globalAlpha = 1;
     }
     withCpuFigures(() =>
-      drawFigure(g, entry.figure, STAGE.w / 2, feet - lift, {
+      toy.draw(g, STAGE.w / 2, feet - lift, {
         pose: p.pose ?? "idle",
         beat: at.beat,
         left: cos < 0,
-        dark: !entry.owned,
+        dark: !toy.owned,
         bend: {
           sx: Math.round(f.w * (Math.abs(cos) - 1)) + (p.sx ?? 0),
           sy: p.sy ?? 0,
@@ -159,7 +188,7 @@ function makeStage(entry: Entry, geo: Geo, life: Scope) {
       wake();
     },
     tap(): void {
-      const name: Act = entry.owned ? (TAPS[at.taps++ % TAPS.length] ?? "boop") : "knock";
+      const name: Act = toy.owned ? (TAPS[at.taps++ % TAPS.length] ?? "boop") : "knock";
       at.act = { name, from: performance.now() };
       ACTS[name].sound();
       if (name === "tumble") life.after(ACTS.tumble.ms * 0.72, () => sfx.boing());
@@ -262,6 +291,37 @@ export function openCard(
   life: Scope,
   shut: () => void,
 ): Opened | null {
+  return openView<Entry>(
+    {
+      entries: () => host.entries(),
+      all: () => host.all(),
+      keyOf: (e) => e.prize,
+      slotOf: (prize) => host.slotOf(prize),
+      tilt: (slot, e) => host.tilt(slot, e),
+      card: (e, geo, stage) => cardNode(e, geo, "div", stage).slot,
+      toy: (e) => ({
+        frames: framesOf(e.figure),
+        owned: e.owned,
+        draw: (g, x, y, o) => drawFigure(g, e.figure, x, y, o),
+      }),
+      said: (e) => said(host, e),
+      hint: (e) => (e.owned ? "Drag to turn it. Tap it." : "Nobody has carved yours yet."),
+      label: (e) => (e.owned ? `${e.name}. Drag to turn it, tap it to see what it does.` : "?"),
+    },
+    into,
+    first,
+    life,
+    shut,
+  );
+}
+
+export function openView<E>(
+  host: Opens<E>,
+  into: HTMLElement,
+  first: string,
+  life: Scope,
+  shut: () => void,
+): Opened | null {
   const geo = geoOf(window.innerWidth >= 900 && window.innerHeight >= 640 ? 6 : 4);
   const stageBox = el("div", "co-stage");
   const say = el("div", "co-say k-scroll");
@@ -276,8 +336,9 @@ export function openCard(
     stage: null,
     life: life.child(),
   };
-  const entryOf = (prize: string): Entry | undefined => host.all().find((e) => e.prize === prize);
+  const entryOf = (prize: string): E | undefined => host.all().find((e) => host.keyOf(e) === prize);
   const source = (): HTMLElement | null => host.slotOf(on.prize);
+  const words = (entry: E): HTMLElement[] => host.said(entry).filter((n) => n !== null);
 
   function show(prize: string): boolean {
     const entry = entryOf(prize);
@@ -286,16 +347,15 @@ export function openCard(
     on.life = life.child();
     source()?.classList.remove("out");
     on.prize = prize;
-    const stage = makeStage(entry, geo, on.life);
-    const { slot } = cardNode(entry, geo, "div", stage.canvas);
+    const stage = makeStage(host.toy(entry), geo, on.life);
+    const slot = host.card(entry, geo, stage.canvas);
     slot.classList.add("co-card");
-    slot.setAttribute("aria-label", entry.owned ? `${entry.name}. Drag to turn it, tap it to see what it does.` : "?");
+    slot.setAttribute("aria-label", host.label(entry));
     on.stage = stage;
     on.slot = slot;
     turning(slot, stage, on.life);
-    const hint = entry.owned ? "Drag to turn it. Tap it." : "Nobody has carved yours yet.";
-    stageBox.replaceChildren(slot, el("div", "k-dim", { text: hint }));
-    say.replaceChildren(...said(host, entry));
+    stageBox.replaceChildren(slot, el("div", "k-dim", { text: host.hint(entry) }));
+    say.replaceChildren(...words(entry));
     say.scrollTop = 0;
     source()?.classList.add("out");
     return true;
@@ -339,9 +399,9 @@ export function openCard(
 
   function step(by: number): void {
     const list = host.entries();
-    const i = list.findIndex((e) => e.prize === on.prize);
+    const i = list.findIndex((e) => host.keyOf(e) === on.prize);
     const to2 = list[(i + by + list.length) % list.length];
-    if (!to2 || to2.prize === on.prize || !show(to2.prize)) return;
+    if (!to2 || host.keyOf(to2) === on.prize || !show(host.keyOf(to2))) return;
     sfx.paper();
     const dx = by * 28;
     if (on.slot)
@@ -385,7 +445,7 @@ export function openCard(
     step,
     redraw() {
       const entry = entryOf(on.prize);
-      if (entry) say.replaceChildren(...said(host, entry));
+      if (entry) say.replaceChildren(...words(entry));
     },
     beat: (beat) => on.stage?.beat(beat),
   };

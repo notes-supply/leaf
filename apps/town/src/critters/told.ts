@@ -1,0 +1,198 @@
+import type { CrittersView, CritterView, SightingView, WalkView } from "@sequoia-leaf/critters";
+import { formOf, levelOf, XP_MOST, xpAt } from "@sequoia-leaf/critters/grow.ts";
+import { NUMBERS } from "@sequoia-leaf/critters/numbers.ts";
+import { type Place, placeOf } from "@sequoia-leaf/critters/places.ts";
+import type { HomeWhy, Item, Jar, Stretch, Wild } from "@sequoia-leaf/critters/shapes.ts";
+import { SPECIES, type Told } from "@sequoia-leaf/critters/species.ts";
+import { duration, whole } from "@sequoia-leaf/kit/say.ts";
+
+const KINDS: ReadonlyMap<string, Told> = new Map(SPECIES.map((s) => [s.id, s]));
+export const kindOf = (id: string): Told | undefined => KINDS.get(id);
+export const kindName = (id: string): string => kindOf(id)?.name ?? id;
+
+/** Which of its species' forms a critter of a level is: the first is 1. */
+export function formNo(species: string, level: number): number {
+  const kind = kindOf(species);
+  const form = kind && formOf(kind, level);
+  return kind && form ? kind.forms.indexOf(form) + 1 : 1;
+}
+export const formName = (species: string, level: number): string => {
+  const kind = kindOf(species);
+  return (kind && formOf(kind, level)?.name) ?? kindName(species);
+};
+
+export const calledOf = (c: Pick<CritterView, "name" | "form">): string => c.name?.text ?? c.form;
+
+const OTHER: Readonly<Record<string, string>> = {
+  not_enough_coins: "Not enough Coins.",
+  signedout: "You are signed out. Sign in to play.",
+};
+/**
+ * Why a command was not done, in the game's own words. The words are the rules' (`REFUSALS`), and the rules bring
+ * the fight engine with them, so they are fetched the first time something is refused and not before.
+ */
+export async function refusedLine(code: string): Promise<string> {
+  const other = OTHER[code];
+  if (other !== undefined) return other;
+  const { REFUSALS } = await import("@sequoia-leaf/critters");
+  const words: Readonly<Record<string, string>> = REFUSALS;
+  return words[code] ?? "That could not be done just now.";
+}
+
+export const percent = (share: number): string => `${Math.round(share * 100)}%`;
+export const chanceOf = (s: Pick<SightingView, "odds">, jar: Jar, honey: boolean): number =>
+  s.odds[jar][honey ? "honey" : "plain"];
+export const throwsLeft = (s: Pick<SightingView, "throws">): number => Math.max(0, NUMBERS.throws - s.throws);
+
+export const ITEM_WORDS: Readonly<Record<Item, { readonly name: string; readonly does: string }>> = {
+  clay: { name: "Clay jar", does: "Catches at the critter's own chance. Comes back by itself." },
+  glass: { name: "Glass jar", does: `${NUMBERS.catch.jar.glass} times the chance.` },
+  amber: { name: "Amber jar", does: `${NUMBERS.catch.jar.amber} times the chance.` },
+  sap: { name: "Sap", does: "Carried on a walk. 1 sap keeps a walk going after a lost fight." },
+  honey: { name: "Honey", does: `+${NUMBERS.catch.honey}% chance on 1 throw.` },
+};
+const AN = /^[aeiou]/i;
+export const anItem = (item: Item): string => {
+  const name = ITEM_WORDS[item].name.toLowerCase();
+  return `${AN.test(name) ? "an" : "a"} ${name}`;
+};
+
+export const placeName = (id: string): string => placeOf(id)?.name ?? "a place since gone";
+/** A place's name as a title: "The copse by Birchley". */
+export const placeTitle = (p: Pick<Place, "name">): string => p.name.charAt(0).toUpperCase() + p.name.slice(1);
+export const WALK_NAMES: Readonly<Record<number, string>> = {
+  15: "15 min",
+  60: "1 hour",
+  240: "4 hours",
+  480: "8 hours",
+};
+export const walkName = (minutes: number): string => WALK_NAMES[minutes] ?? duration(minutes * 60);
+
+/** How long until a moment of Leaf's clock, said to the minute: "42 min". */
+export const until = (at: number, now: number): string => duration(Math.max(0, Math.ceil((at - now) / 60_000)) * 60);
+
+const counted = (wild: readonly Wild[]): string => {
+  const by = new Map<string, number>();
+  for (const w of wild) by.set(w.species, (by.get(w.species) ?? 0) + 1);
+  const parts = [...by].map(([id, n]) => `${n} ${kindName(id)}`);
+  const last = parts.pop() ?? "";
+  return parts.length === 0 ? last : `${parts.join(", ")} and ${last}`;
+};
+
+export interface StretchTold {
+  readonly at: number;
+  /** Null for a stretch with nobody met. */
+  readonly won: boolean | null;
+  readonly lines: readonly string[];
+}
+
+/** One stretch of a walk as short sentences, in the order it happened. */
+export function stretchTold(s: Stretch): StretchTold {
+  const lines: string[] = [];
+  const m = s.meeting;
+  if (m) {
+    lines.push(`Met ${counted(m.wild)}, level ${m.wild[0]?.level ?? 1}.`);
+    if (m.won) {
+      lines.push(`Won. +${whole(m.xp)} xp each.`);
+      const lead = m.wild[0];
+      if (m.sighting !== undefined && lead) lines.push(`A ${kindName(lead.species)} waits to be caught.`);
+      else lines.push(`${NUMBERS.sightings} sightings wait already. Nothing new waits.`);
+    } else lines.push(m.sap ? "Lost. 1 sap used, the walk went on." : "Lost. The party came home.");
+  }
+  if (s.found) lines.push(`Found ${anItem(s.found)}.`);
+  if (lines.length === 0) lines.push("A quiet stretch.");
+  return { at: s.at, won: m ? m.won : null, lines };
+}
+
+const HOME_WORDS: Readonly<Record<HomeWhy, string>> = {
+  done: "The walk is done.",
+  beaten: "Beaten with no sap left. The party came home.",
+  called: "Called home.",
+};
+export const homeLine = (why: HomeWhy): string => HOME_WORDS[why];
+
+/** Xp a walk has paid each critter of its party so far. */
+export const xpOf = (walk: Pick<WalkView, "stretches">): number =>
+  walk.stretches.reduce((sum, s) => sum + (s.meeting?.won ? s.meeting.xp : 0), 0);
+
+export interface Stage {
+  readonly level: number;
+  readonly form: number;
+  readonly name: string;
+  /** How far through its level, 0 to 1. */
+  readonly share: number;
+}
+function stageAt(species: string, xp: number): Stage {
+  const level = levelOf(xp);
+  const [from, to] = [xpAt(level), xpAt(level + 1)];
+  const share = xp >= XP_MOST || to <= from ? 1 : (xp - from) / (to - from);
+  return { level, form: formNo(species, level), name: formName(species, level), share };
+}
+
+/** A critter of the party as it set off: a walk's xp is told, and its levels shown, when it comes home. */
+export function asSetOff(c: CritterView, walk: Pick<WalkView, "stretches"> | null): Stage {
+  return stageAt(c.species, Math.max(0, c.xp - (walk ? xpOf(walk) : 0)));
+}
+
+export interface Grown {
+  readonly n: number;
+  readonly species: string;
+  readonly moonlit: boolean;
+  readonly called: string;
+  readonly from: Stage;
+  readonly to: Stage;
+}
+
+export interface Brought {
+  readonly place: string;
+  readonly why: HomeWhy;
+  readonly fights: number;
+  readonly won: number;
+  readonly coins: number;
+  /** Xp each critter of the party got. */
+  readonly xp: number;
+  readonly found: readonly { readonly item: Item; readonly count: number }[];
+  readonly sightings: number;
+  readonly grown: readonly Grown[];
+}
+
+/** What a walk brought home: counted from its stretches, and each of the party as it left and as it is now. */
+export function broughtOf(walk: WalkView, view: Pick<CrittersView, "hollow" | "party">): Brought {
+  const met = walk.stretches.flatMap((s) => (s.meeting ? [s.meeting] : []));
+  const found = new Map<Item, number>();
+  for (const s of walk.stretches) if (s.found) found.set(s.found, (found.get(s.found) ?? 0) + 1);
+  const party = view.party.flatMap((n) => view.hollow.find((c) => c.n === n) ?? []);
+  return {
+    place: walk.place,
+    why: walk.home?.why ?? "called",
+    fights: met.length,
+    won: met.filter((m) => m.won).length,
+    coins: walk.coins,
+    xp: xpOf(walk),
+    found: [...found].map(([item, count]) => ({ item, count })),
+    sightings: met.filter((m) => m.sighting !== undefined).length,
+    grown: party.map((c) => ({
+      n: c.n,
+      species: c.species,
+      moonlit: c.moonlit,
+      called: calledOf(c),
+      from: asSetOff(c, walk),
+      to: stageAt(c.species, c.xp),
+    })),
+  };
+}
+
+/** How far through its level a critter is, 0 to 1. */
+export const shareOf = (c: Pick<CritterView, "level" | "toNext">): number =>
+  c.toNext === null ? 1 : 1 - c.toNext / Math.max(1, xpAt(c.level + 1) - xpAt(c.level));
+
+/** What the next level needs, and where a critter is in its levels. */
+export function levelLine(c: Pick<CritterView, "level" | "toNext">): string {
+  if (c.toNext === null) return `Level ${c.level}, the highest.`;
+  return `Level ${c.level}. ${whole(c.toNext)} xp to level ${c.level + 1}.`;
+}
+
+/** The next form a species takes past a level, and the level it comes at; null for one fully grown. */
+export function nextForm(species: string, level: number): { readonly name: string; readonly from: number } | null {
+  return kindOf(species)?.forms.find((f) => f.from > level) ?? null;
+}

@@ -22,6 +22,7 @@ import type { TownOrders } from "../src/world/orders.ts";
 import { WorldRegions } from "../src/world/regions.ts";
 import { Rides } from "../src/world/rides.ts";
 import { LiveClient } from "./live-client.ts";
+import { stageCritters } from "./stage-critters.ts";
 import { stageOrders } from "./stage-orders.ts";
 import { stagePulls } from "./stage-pulls.ts";
 import { heldSlot, stageRaid, stageWoods } from "./stage-raid.ts";
@@ -860,6 +861,7 @@ const served = await leaf.serve(
       ),
     ),
     stagingRoute("pulls", (ops) => stageThePulls(ops)),
+    stagingRoute("critters", (ops, who) => stageCritters(who.id, ops, clock.now)),
     stagingRoute("tally", () => stageTally(tester.id, others, clock.now)),
     stagingRoute("sittings", stageTheSittings),
     stagingRoute("world", (ops, who) => stageWorld(who.id, ops)),

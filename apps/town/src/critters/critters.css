@@ -1,0 +1,718 @@
+/*
+ * Critters (`critters/screen.ts`): a view over the whole window. On a wide window the stage is the whole of
+ * it, the party at its left, the sightings at its right and the dock under it; `.cr-free` is the part of the
+ * stage nothing lies over, which the stage lays its scene out in. On a narrow one the stage is a box at the
+ * top and the rest are tabs under it. Cards are the collection's (`collection.css`).
+ */
+#critters {
+  --side: calc(var(--u) * 112);
+  position: fixed;
+  z-index: 15;
+  inset: 0;
+  display: grid;
+  grid-template:
+    "top top top" auto
+    "party free sights" minmax(0, 1fr)
+    "party dock sights" auto / var(--side) minmax(0, 1fr) var(--side);
+  gap: calc(var(--u) * 4) calc(var(--u) * 5);
+  box-sizing: border-box;
+  padding: max(calc(var(--u) * 5), var(--top)) max(calc(var(--u) * 5), var(--edge))
+    max(calc(var(--u) * 4), var(--bottom));
+  background: var(--k-deep);
+  color: var(--k-cream);
+  animation: cr-in 0.24s ease-out;
+}
+@keyframes cr-in {
+  from {
+    opacity: 0;
+  }
+}
+.cr-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: pixelated;
+  touch-action: none;
+}
+#critters > :not(.cr-stage, .co) {
+  position: relative;
+  z-index: 1;
+}
+.cr-top {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 5);
+  min-height: calc(var(--u) * 20);
+}
+.cr-purse {
+  display: flex;
+  padding: var(--u) calc(var(--u) * 4);
+}
+.cr-free {
+  grid-area: free;
+  pointer-events: none;
+}
+@media (min-width: 900px) {
+  #critters.starting {
+    grid-template-columns: 0 minmax(0, 1fr) 0;
+  }
+}
+
+/* ---------- the sides ---------- */
+
+.cr-side {
+  align-self: start;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.cr-party {
+  grid-area: party;
+}
+.cr-sights {
+  grid-area: sights;
+}
+.cr-side > .k-body,
+.cr-sheet > .k-body {
+  min-height: 0;
+  gap: calc(var(--u) * 2);
+}
+.cr-side .k-head {
+  min-height: calc(var(--u) * 20);
+}
+.cr-side .k-head .k-title {
+  font: var(--f-name);
+}
+.cr-count {
+  flex: none;
+  color: var(--k-gold-lt);
+  font: var(--f-name);
+}
+.cr-row {
+  gap: calc(var(--u) * 3);
+  padding: var(--u) calc(var(--u) * 3) var(--u) var(--u);
+}
+/* The party's places not taken: as many small hollows as there are. */
+.cr-empties {
+  display: flex;
+  gap: calc(var(--u) * 2);
+  padding: var(--u) calc(var(--u) * 2);
+}
+.cr-empties > i {
+  width: calc(var(--u) * 12);
+  height: calc(var(--u) * 12);
+  box-sizing: border-box;
+  border: var(--u) dashed var(--k-edge);
+}
+.cr-pic {
+  flex: none;
+  width: calc(var(--u) * var(--size, 28));
+  height: calc(var(--u) * var(--size, 28));
+  overflow: hidden;
+}
+.cr-pic.moonlit {
+  background: #1a1d40;
+  box-shadow: inset 0 0 0 var(--u) #4c5f96;
+}
+.cr-lines {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 2);
+  min-width: 0;
+}
+.cr-line {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 3);
+  min-width: 0;
+}
+.cr-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--f-name);
+}
+.cr-level {
+  flex: none;
+  color: var(--k-leaf);
+  font: var(--f-name);
+  white-space: nowrap;
+}
+.cr-line > .k-leafy {
+  white-space: nowrap;
+}
+.cr-where {
+  overflow: hidden;
+  white-space: nowrap;
+}
+.cr-where::after {
+  content: none;
+}
+.cr-row .k-chip {
+  min-height: calc(var(--u) * 9);
+  padding: 0 calc(var(--u) * 2);
+  font: var(--f-small);
+}
+.cr-row .k-bar {
+  height: calc(var(--u) * 6);
+}
+.cr-none {
+  padding: calc(var(--u) * 3) var(--u);
+}
+/* Throws left on a sighting: three, each one spent goes dark. */
+.cr-pips {
+  flex: none;
+  display: flex;
+  gap: var(--u);
+}
+.cr-pips > i {
+  width: calc(var(--u) * 4);
+  height: calc(var(--u) * 4);
+  background: var(--k-edge);
+  box-shadow: 0 0 0 var(--u) var(--k-ink);
+}
+.cr-pips > i.on {
+  background: var(--k-gold);
+}
+
+/* ---------- the dock ---------- */
+
+.cr-dock {
+  grid-area: dock;
+  justify-self: center;
+  display: flex;
+  gap: calc(var(--u) * 3);
+}
+.cr-tab {
+  position: relative;
+  flex-direction: column;
+  gap: calc(var(--u) * 2);
+  min-width: calc(var(--u) * 46);
+  min-height: calc(var(--u) * 34);
+  padding: calc(var(--u) * 3) calc(var(--u) * 4) calc(var(--u) * 2);
+}
+.cr-tab.narrow {
+  display: none;
+}
+.cr-tab > canvas {
+  transition: translate 0.12s steps(2);
+}
+.cr-tab:hover > canvas,
+.cr-tab[aria-pressed="true"] > canvas {
+  translate: 0 calc(var(--u) * -1);
+}
+.cr-tab[aria-pressed="true"] {
+  filter: brightness(1.25);
+}
+/* A count or a time on a tab: a small tag at its corner. */
+.cr-tabsub {
+  position: absolute;
+  top: calc(var(--u) * -3);
+  right: calc(var(--u) * -2);
+  padding: var(--u) calc(var(--u) * 2);
+  background: var(--k-ink);
+  box-shadow: 0 0 0 var(--u) var(--k-edge);
+  color: var(--k-gold-lt);
+  font: var(--f-small);
+  white-space: nowrap;
+}
+.cr-tabsub:empty {
+  display: none;
+}
+.cr-tab.waits .cr-tabsub {
+  background: var(--k-green);
+  color: var(--k-ink);
+}
+
+/* ---------- the sheet: whatever the dock opened, or the moment the stage is in ---------- */
+
+.cr-sheet {
+  grid-area: free;
+  align-self: end;
+  justify-self: center;
+  width: min(100%, calc(var(--u) * 300));
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  animation: k-rise 0.26s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+#critters[data-sheet="hollow"] .cr-sheet,
+#critters[data-sheet="dex"] .cr-sheet {
+  width: min(100%, calc(var(--u) * 372));
+  height: 100%;
+}
+/*
+ * A moment's own sheet (choosing the first critter, a catch, a walk come home) stands where the dock does, which
+ * is put away for it: the stage above keeps the whole of its free part. It has no head: its parts lie straight in it.
+ */
+#critters.moment .cr-sheet {
+  grid-area: dock;
+  gap: calc(var(--u) * 3);
+  padding: calc(var(--u) * 4);
+  width: min(100%, calc(var(--u) * 320));
+}
+#critters.moment .cr-dock {
+  display: none;
+}
+#critters[data-sheet="start"] .cr-sheet,
+#critters[data-sheet="brought"] .cr-sheet {
+  width: min(100%, calc(var(--u) * 380));
+}
+/* A catch's sheet keeps one height from the first jar to the last word, so the stage over it never shifts. */
+#critters[data-sheet="catch"] .cr-sheet {
+  height: calc(var(--u) * 104);
+}
+.cr-x {
+  flex: none;
+}
+/* Over the top of the stage: where a walk is and how long it has left, and a line told of what was just done. */
+.cr-over {
+  grid-area: free;
+  align-self: start;
+  justify-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--u) * 3);
+  pointer-events: none;
+}
+.cr-ribbon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--u) * 3);
+  pointer-events: auto;
+}
+.cr-out {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--u) * 4);
+  padding: calc(var(--u) * 2) calc(var(--u) * 5);
+}
+/* A critter caught: its card, and beside it what it is and what to do next. */
+.cr-caught {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 6);
+  min-height: 0;
+}
+.cr-caught > .cs {
+  flex: none;
+}
+.cr-caught > .cr-lines {
+  align-self: stretch;
+  justify-content: center;
+  gap: calc(var(--u) * 3);
+}
+.cr-acts {
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 3);
+}
+.cr-who {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 4);
+  min-width: 0;
+}
+
+/* The three a new player chooses between: each alive on the stage, and here by name and line. */
+.cr-starters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(var(--u) * 3);
+}
+.cr-starter {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(var(--u) * 2);
+}
+
+/* Catching: a jar of each kind with what it would catch at, honey beside them, then the throw. */
+.cr-jars {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: calc(var(--u) * 2);
+}
+.cr-jar {
+  gap: calc(var(--u) * 3);
+  padding: calc(var(--u) * 2) calc(var(--u) * 3);
+}
+.cr-jar.off {
+  filter: saturate(0.2) brightness(0.6);
+}
+.cr-chance {
+  font: var(--f-head);
+  color: var(--k-gold-lt);
+  text-shadow: 0 var(--u) 0 var(--k-ink);
+}
+.cr-jar .k-label::after {
+  content: none;
+}
+.cr-throw {
+  min-width: calc(var(--u) * 80);
+  min-height: calc(var(--u) * 26);
+  gap: calc(var(--u) * 5);
+}
+.cr-throw > b {
+  font: var(--f-head);
+}
+.cr-end.new {
+  color: var(--k-gold-lt);
+}
+.cr-end.moonlit {
+  color: #d3e6ff;
+}
+
+/* What a walk brought. */
+.cr-tallies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--u) * 2);
+}
+.cr-grown {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: calc(var(--u) * 2);
+}
+
+/* The walk: where to, how long, what to carry; then what has happened so far. */
+.cr-places {
+  display: grid;
+  gap: var(--u);
+}
+.cr-place {
+  gap: calc(var(--u) * 3);
+  padding: var(--u) calc(var(--u) * 3);
+}
+.cr-dwellers {
+  flex: none;
+  display: flex;
+  gap: var(--u);
+}
+.cr-dwellers > .cr-pic {
+  border-width: var(--u);
+}
+.cr-lengths {
+  padding: 0;
+}
+.cr-carry .k-btn {
+  flex: none;
+}
+.cr-sap {
+  min-width: calc(var(--u) * 10);
+  text-align: center;
+  font: var(--f-head);
+}
+.cr-walkhead {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 4);
+}
+.cr-journal {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 2);
+}
+.cr-journal > li {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 3);
+  padding: calc(var(--u) * 2) calc(var(--u) * 3);
+  background: var(--k-mid);
+  box-shadow: inset calc(var(--u) * 2) 0 0 var(--k-edge);
+}
+.cr-journal > li.won {
+  box-shadow: inset calc(var(--u) * 2) 0 0 var(--k-green);
+}
+.cr-journal > li.lost {
+  box-shadow: inset calc(var(--u) * 2) 0 0 var(--k-coral);
+}
+.cr-when {
+  flex: none;
+  min-width: calc(var(--u) * 22);
+}
+.cr-when::after {
+  content: none;
+}
+.cr-met {
+  flex: none;
+  display: flex;
+  gap: var(--u);
+}
+
+/* The bag. */
+.cr-item {
+  align-items: center;
+}
+.cr-item > .cr-pic {
+  --size: 34;
+}
+.cr-buys {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 2);
+}
+.cr-clay {
+  color: var(--k-gold-lt);
+}
+
+/* The dex: every species in its place, drawn once caught, a dark shape once seen, nothing before. */
+.cr-tally {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--u) * 3);
+}
+.cr-dexgrid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: calc(var(--u) * 2);
+}
+.cr-dex {
+  flex-direction: column;
+  gap: var(--u);
+  padding: calc(var(--u) * 2) var(--u);
+  text-align: center;
+}
+.cr-dex .k-label::after {
+  content: none;
+}
+.cr-dex .cr-name {
+  max-width: 100%;
+  font: var(--f-ui);
+}
+.cr-dex.off {
+  filter: brightness(0.7);
+  cursor: default;
+}
+.cr-dex:not(.caught) .cr-name {
+  color: var(--k-faint);
+}
+.cr-about {
+  min-height: calc(var(--u) * 40);
+}
+.cr-known {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 2);
+}
+.cr-rarity {
+  flex: none;
+  padding: var(--u) calc(var(--u) * 3);
+  background: var(--c);
+  color: #1a0f1e;
+  font: var(--f-name);
+}
+.cr-forms {
+  display: flex;
+  gap: calc(var(--u) * 5);
+}
+.cr-form {
+  display: grid;
+  justify-items: center;
+  gap: var(--u);
+}
+.cr-form .k-label::after {
+  content: none;
+}
+
+/* ---------- the hollow ---------- */
+
+.cr-trayhead,
+.cr-sortbar {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 4);
+}
+.cr-sortbar .k-tabs {
+  padding: 0;
+  gap: var(--u);
+}
+.cr-sortbar .k-tabs > .k-btn {
+  flex: none;
+}
+.cr-tray {
+  display: grid;
+  grid-template-columns: repeat(6, calc(var(--u) * var(--gw)));
+  justify-content: space-between;
+  gap: calc(var(--u) * 2);
+  padding: calc(var(--u) * 3);
+  background: var(--k-ink);
+  box-shadow: inset 0 0 0 var(--u) var(--k-edge);
+}
+.cr-seat {
+  width: calc(var(--u) * var(--gw));
+  height: calc(var(--u) * var(--gh));
+  box-sizing: border-box;
+  border: var(--u) dashed var(--k-edge);
+}
+.cr-seat:has(.cs) {
+  border-color: transparent;
+}
+.cr-seat > .cs {
+  margin: calc(var(--u) * -1);
+}
+.cr-seat.drop {
+  border: var(--u) solid var(--k-gold);
+  background: #ffc24722;
+}
+.cr-tray.locked {
+  filter: saturate(0.5) brightness(0.8);
+}
+.cr-shelf {
+  flex: 1;
+  min-height: calc(var(--u) * 60);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--k-edge) transparent;
+  padding: calc(var(--u) * 3) calc(var(--u) * 2) calc(var(--u) * 8) var(--u);
+}
+.cr-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, calc(var(--u) * var(--gw)));
+  justify-content: space-between;
+  gap: calc(var(--u) * 5) calc(var(--u) * 3);
+  touch-action: pan-y;
+}
+#critters[data-sheet="hollow"] .cr-sheet > .k-body {
+  flex: 1;
+  overflow: hidden;
+}
+/* A card carried: it follows the hand over everything, and the place it left stays empty until it is let go. */
+.cr-ghost {
+  position: fixed;
+  z-index: 30;
+  pointer-events: none;
+}
+.cr-ghost > .cc {
+  --up: 5;
+  --sc: 1.06;
+  --rx: 6;
+  transition: none;
+}
+/* A critter's level, on its card: where a figure's copies are gems, a critter's level is a number. */
+.cc-lv {
+  position: absolute;
+  top: calc(var(--u) * 4);
+  right: calc(var(--u) * 4);
+  padding: 0 var(--u);
+  background: var(--k-ink);
+  color: var(--k-leaf);
+  font: var(--f-small);
+}
+.big .cc-lv {
+  top: calc(var(--u) * 7);
+  right: calc(var(--u) * 7);
+  padding: var(--u) calc(var(--u) * 2);
+  font: var(--f-name);
+}
+.co-acts {
+  flex-wrap: wrap;
+}
+
+/* ---------- a narrow window: the stage on top, the rest as tabs under it ---------- */
+
+@media (max-width: 899px) {
+  #critters {
+    grid-template:
+      "top" auto
+      "free" min(46dvh, 100vw)
+      "sheet" minmax(0, 1fr)
+      "dock" auto / minmax(0, 1fr);
+    gap: 0;
+    padding: 0;
+  }
+  .cr-stage {
+    position: relative;
+    grid-area: free;
+    inset: auto;
+  }
+  .cr-top {
+    position: absolute !important;
+    z-index: 2 !important;
+    top: max(calc(var(--u) * 3), var(--top));
+    left: max(calc(var(--u) * 3), var(--edge));
+    right: max(calc(var(--u) * 3), var(--edge));
+  }
+  .cr-top > h1 {
+    display: none;
+  }
+  .cr-side {
+    display: none;
+  }
+  .cr-sheet {
+    grid-area: sheet;
+    align-self: stretch;
+    justify-self: stretch;
+    width: auto !important;
+    height: auto !important;
+    max-height: none;
+    animation: none;
+  }
+  .cr-over {
+    align-self: end;
+    padding-bottom: calc(var(--u) * 3);
+  }
+  .cr-dock {
+    justify-self: stretch;
+    gap: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .cr-tab,
+  .cr-tab.narrow {
+    display: inline-flex;
+    flex: 1;
+    min-width: 0;
+    padding: calc(var(--u) * 2) 0;
+  }
+  .cr-tabname {
+    font: var(--f-small);
+  }
+  #critters.moment .cr-sheet {
+    grid-area: sheet;
+    height: auto;
+  }
+  #critters.moment .cr-dock {
+    display: flex;
+  }
+  .cr-starters {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+  .cr-who {
+    flex-wrap: wrap;
+  }
+  #critters.moment .cr-sheet {
+    overflow-y: auto;
+  }
+  .cr-grown {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .cr-jars {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cr-dexgrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .cr-tray {
+    padding: calc(var(--u) * 2) var(--u);
+  }
+  .cr-grid {
+    justify-content: space-evenly;
+    gap: calc(var(--u) * 4) calc(var(--u) * 2);
+  }
+  .cr-throw {
+    min-width: calc(var(--u) * 60);
+  }
+}

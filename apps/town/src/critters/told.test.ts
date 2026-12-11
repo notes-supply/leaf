@@ -1,0 +1,100 @@
+import { describe, expect, it } from "bun:test";
+
+import type { CritterView, WalkView } from "@sequoia-leaf/critters";
+import { xpAt } from "@sequoia-leaf/critters/grow.ts";
+
+import { asSetOff, broughtOf, formNo, refusedLine, stretchTold, until, xpOf } from "./told.ts";
+
+const critter = (n: number, species: string, xp: number): CritterView => ({
+  n,
+  species,
+  form: species,
+  level: 1,
+  xp,
+  toNext: 1,
+  moonlit: false,
+  met: { at: 0, place: "start", by: "me", n },
+});
+const walk = (stretches: WalkView["stretches"]): WalkView => ({
+  n: 9,
+  place: "cornton-fields",
+  from: 0,
+  until: 3_600_000,
+  minutes: 60,
+  sap: 1,
+  stretches,
+  coins: 20,
+  home: { at: 3_600_000, why: "done" },
+});
+const won = (xp: number, sighting?: number) => ({
+  at: 600_000,
+  meeting: { wild: [{ species: "coo", level: 4 }], won: true, xp, ...(sighting === undefined ? {} : { sighting }) },
+});
+
+describe("what a walk is told as", () => {
+  it("tells a stretch in the order it happened: who was met, how it went, what waits, what was found", () => {
+    const told = stretchTold({
+      at: 1,
+      found: "amber",
+      meeting: {
+        wild: [
+          { species: "coo", level: 4 },
+          { species: "coo", level: 4 },
+          { species: "bandit", level: 4 },
+        ],
+        won: true,
+        xp: 24,
+        sighting: 7,
+      },
+    });
+    expect(told.lines).toEqual([
+      "Met 2 Coo and 1 Bandit, level 4.",
+      "Won. +24 xp each.",
+      "A Coo waits to be caught.",
+      "Found an amber jar.",
+    ]);
+  });
+
+  it("says a lost fight by what it cost: a sap, or the walk", () => {
+    const lost = { wild: [{ species: "lorn", level: 30 }], won: false, xp: 0 };
+    expect(stretchTold({ at: 1, meeting: { ...lost, sap: true } }).lines[1]).toBe(
+      "Lost. 1 sap used, the walk went on.",
+    );
+    expect(stretchTold({ at: 1, meeting: lost }).lines[1]).toBe("Lost. The party came home.");
+  });
+
+  it("shows a critter as it set off until its walk is welcomed: its level and form without the walk's xp", () => {
+    const tump = critter(1, "tump", xpAt(14) + 5);
+    const out = walk([won(20), won(20)]);
+    expect(xpOf(out)).toBe(40);
+    expect([asSetOff(tump, out).level, asSetOff(tump, out).form, asSetOff(tump, out).name]).toEqual([13, 1, "Tump"]);
+    expect(formNo("tump", 14)).toBe(2);
+  });
+
+  it("counts what a walk brought, and each of the party from how it left to how it is", () => {
+    const tump = critter(1, "tump", xpAt(14) + 5);
+    const brought = broughtOf(walk([won(20, 4), { at: 2, found: "sap", meeting: null }, won(20)]), {
+      hollow: [tump, critter(2, "coo", 10)],
+      party: [1],
+    });
+    expect([brought.fights, brought.won, brought.xp, brought.coins, brought.sightings]).toEqual([2, 2, 40, 20, 1]);
+    expect(brought.found).toEqual([{ item: "sap", count: 1 }]);
+    expect(brought.grown.map((g) => [g.n, g.from.name, g.to.name, g.to.level - g.from.level])).toEqual([
+      [1, "Tump", "Hummock", 1],
+    ]);
+  });
+});
+
+describe("words", () => {
+  it("says a refusal in the rules' own words, and Leaf's own for Coins", async () => {
+    expect(await refusedLine("last_critter")).toBe("Somebody has to stay in the hollow.");
+    expect(await refusedLine("not_enough_coins")).toBe("Not enough Coins.");
+    expect(await refusedLine("nothing the rules know")).toBe("That could not be done just now.");
+  });
+
+  it("says how long is left to the minute, rounded up", () => {
+    expect(until(60_001, 0)).toBe("2 min");
+    expect(until(3_600_000 + 60_000, 0)).toBe("1 h 1 min");
+    expect(until(5, 10)).toBe("under 1 min");
+  });
+});

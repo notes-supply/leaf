@@ -23,6 +23,8 @@ import { kindLine, noteWhen, openingTab, type QuestBoard, questBoard, redrawn, r
 import { type CampArt, pictureOf } from "./campart.ts";
 import { named, registerCards, thingRef } from "./cards.ts";
 import { openCollection } from "./collection.ts";
+import { openCritters } from "./critters/screen.ts";
+import { jarShut } from "./critters/things.ts";
 import { bagPanel, bagShown, curios } from "./curios.ts";
 import { doorCard } from "./doorcard.ts";
 import { folkArt } from "./folkart.ts";
@@ -702,6 +704,16 @@ export function townDock(): void {
         else hooks.visit(pl.id);
       },
     })),
+    {
+      id: "critters",
+      name: "Critters",
+      about: "Catch critters, send them on walks and look after them.",
+      art: pic(jarShut("clay"), 1),
+      press: (): void => {
+        closePanel();
+        if (S) openCritters(S);
+      },
+    },
     ...(bagShown()
       ? [
           {
