@@ -11,6 +11,7 @@ import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./art/belts.ts";
 import { drawnFrom, pieceBox } from "./big.ts";
+import { gateDrawn } from "./country-behind.ts";
 import { lightsRound } from "./countryside.ts";
 import { outLights } from "./figure/out-draw.ts";
 import type { GroundSource } from "./ground-source.ts";
@@ -119,7 +120,7 @@ export function eachLamp(
   };
   emitIn({ x: depotX, y: depotFoot - 24, r: (REACH.depot / 100) * TILE * 1.2, power: bright, reach: true });
   emitIn({ x: depotX, y: depotFoot - 6, r: 34, power: 0.9, reach: false });
-  emitIn({ x: L.gate.x - 6, y: L.gate.y - 14, r: 26, power: 0.75, reach: false });
+  if (gateDrawn(L)) emitIn({ x: L.gate.x - 6, y: L.gate.y - 14, r: 26, power: 0.75, reach: false });
   const reach = ((REACH.pylon * w.open.reach) / 10_000) * TILE * 1.2;
   const m = Math.ceil(Math.max(reach, LAMP_MOST) / TILE) + 1;
   const at: LampsAt = { pace, bright, reach, tall: w.open.reach > 100, working, kiln };

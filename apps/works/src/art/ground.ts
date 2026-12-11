@@ -1,7 +1,7 @@
 /**
  * The yard's floor, worked out a pixel at a time: as the yard keeps it (grass, packed earth round the
- * depot, the path to the gate) on the plots it owns and has cleared, and as the forest left it
- * elsewhere. What lies in the ground is the same in both, and so is the stream. It is the ground
+ * depot, its lane from the gate to the door and the docks, `lane.ts`) on the plots it owns and has
+ * cleared, and as the forest left it elsewhere, the lane worn through it too. What lies in the ground is the same in both, and so is the stream. It is the ground
  * source of a yard alone (`ground-source.ts`): any box of it can be painted on its own, the same to
  * the pixel as the whole would be, so the screen paints it a chunk at a time (`floor.ts`).
  */
@@ -13,6 +13,7 @@ import { bitmap, type Pen, rgb } from "@sequoia-leaf/kit/pix.ts";
 import { clamp, type Ctx, hash, makeCanvas, type Pt, vnoise } from "@sequoia-leaf/kit/util.ts";
 
 import type { Box, Cleared, YardGround } from "../ground-source.ts";
+import { type Lane, laneTd } from "../lane.ts";
 import { shapes } from "../shapes.ts";
 import { YardBushes } from "../view/hedge.ts";
 import { TILE } from "./belts.ts";
@@ -32,6 +33,11 @@ export interface Ground extends YardGround {
   readonly bounds: Box;
   /** On its site, the country round it: its tiles on no plot are the country's, not drawn (`floorPixels`, `yardTiles`). */
   readonly sited: boolean;
+  /**
+   * The yard's lane, as its owner last set it (the scene each frame from the layout, a neighbour's before its
+   * parts are made): what the floor paints and what stands on it is read with it; null for none.
+   */
+  lane: Lane | null;
   /**
    * What stands on the floor in a view (flowers on the yard's own plots, what lies in the ground, the forest's
    * trunks and ferns round the clearing), each drawn as a picture made the first time it is in view: the floor
@@ -95,29 +101,24 @@ function packedEarth(x: number, y: number, td: number): string {
   return vnoise(x / 15, y / 8, 41) > 0.62 ? EARTH[2] : EARTH[1];
 }
 
-/** How far a pixel is outside the yard's packed earth round the depot and the path from its door down to the gate (below 0 inside). */
+/** How far a pixel is outside the yard's packed earth round the depot (below 0 inside). */
 function earthOf(land: Land, at: Pt): (x: number, y: number) => number {
   const cxp = at.x + (land.depot[0] + 0.5) * TILE;
   const cyp = at.y + (land.depot[1] + 0.5) * TILE;
-  // The path wanders and widens by the row alone.
-  const row = { y: Number.NaN, wander: 0, wide: 0 };
-  const path = (x: number, y: number): number => {
-    if (y <= cyp) return 99;
-    if (row.y !== y) {
-      row.y = y;
-      row.wander = (vnoise(3, y / 30, 6) - 0.5) * 8;
-      row.wide = 6 + vnoise(5, y / 14, 6) * 4;
-    }
-    return Math.abs(x - cxp + row.wander) - row.wide;
-  };
-  const yard = (x: number, y: number): number => {
+  return (x, y) => {
     const ax = (x - cxp) / 1.35;
     const ay = y - cyp;
     if (ax * ax + ay * ay > EARTH_REACH * EARTH_REACH) return 99;
     return Math.hypot(ax, ay) - (62 + (vnoise(x / 24, y / 24, 5) - 0.5) * 34);
   };
-  return (x, y) => Math.min(yard(x, y), path(x, y));
 }
+
+/**
+ * How far a pixel is outside the lane's edge (below 0 on it), its land's pixel (`lx`, `ly`, whole and on the
+ * land) read from the lane's field, its edge wandered a pixel or so by the noise at the pixel (`x`, `y`).
+ */
+export const laneEdge = (lane: Lane, lx: number, ly: number, x: number, y: number): number =>
+  laneTd(lane, lx, ly) + (vnoise(x / 5, y / 5, 61) - 0.5) * 2.4;
 
 /** Tufts in grass: one to a patch of it at most, never quite in line; -1 or 1 on a tuft's pixels (a step of the green darker or lighter), else 0. The country's grass has them too. */
 export function tuft(x: number, y: number): number {
@@ -152,13 +153,15 @@ export function wildFloor(x: number, y: number): string {
  * the country's at that pixel, so a yard's floor and the country's ground round it, which are drawn
  * from the same noises (`art/country/floors.ts`), line up. `edges` darkens the grass along the land's
  * edge, as a yard alone has it; a yard on its site has the country beyond its plots, and none. `sited`, a yard on its
- * site: ground it has not cleared is the country's, `NOTHING` here, as the card's floor leaves it.
+ * site: ground it has not cleared is the country's, `NOTHING` here, as the card's floor leaves it, but where its lane
+ * runs. `lane`, the lane as it is now (asked each time a floor is made; none for a land drawn without its yard).
  */
 export function floorOf(
   land: Land,
   at: Pt = { x: 0, y: 0 },
   edges = true,
   sited = false,
+  lane: () => Lane | null = () => null,
 ): (x: number, y: number, wild: boolean) => string {
   const mw = land.w * TILE;
   const mh = land.h * TILE;
@@ -188,6 +191,11 @@ export function floorOf(
     const bank = stream(x, y, jx, jy, i);
     if (bank) return bank;
 
+    // The lane, worn through whatever lies in the ground and through the forest's floor alike.
+    const l = lane();
+    const lt = l === null ? 99 : laneEdge(l, lx, ly, x, y);
+    if (lt < 0) return packedEarth(x, y, lt);
+
     // What lies in the ground makes a soft-edged patch round every tile that holds it.
     let d = 0;
     let near = 99;
@@ -215,8 +223,8 @@ export function floorOf(
 
     if (wild) return sited ? NOTHING : wildFloor(x, y);
 
-    // The packed earth of the yard round the depot, and the path from its door down to the gate.
-    const td = earth(x, y);
+    // The packed earth of the yard round the depot, and by the lane.
+    const td = Math.min(earth(x, y), lt);
     if (td < 0) return packedEarth(x, y, td);
 
     // Grass, as in the town: one green with lighter and darker drifts across it, and tufts.
@@ -354,7 +362,7 @@ function* floorPixels(
 ): Generator<void, void, undefined> {
   const { land, bounds: e } = gr;
   // On its site, the hedgerows where the yard's own meets what it has not cleared, laid over the floor as the card lays them.
-  const bushes = gr.sited ? new YardBushes(land, owned) : null;
+  const bushes = gr.sited ? new YardBushes(land, owned, gr.lane?.tiles) : null;
   const img = g.createImageData(b.w, b.h);
   const px = new Uint32Array(img.data.buffer);
   const mw = land.w * TILE;
@@ -442,8 +450,8 @@ function done<T>(steps: Generator<void, T, undefined>): T {
 /** How wide a section of the ferns along the clearing's near edge is, in art pixels. */
 const FERNS = 128;
 
-/** What stands on a land's floor, drawn a picture at a time over a view (`Ground.drawThings`), clipped to the ground's bounds. */
-function thingsOn(land: Land, e: Box, ranks: readonly Trunk[]): Ground["drawThings"] {
+/** What stands on a land's floor, drawn a picture at a time over a view (`Ground.drawThings`), clipped to the ground's bounds: no flower on its lane. */
+function thingsOn(land: Land, e: Box, ranks: readonly Trunk[], lane: () => Lane | null): Ground["drawThings"] {
   const lying = new Map<number, HTMLCanvasElement>();
   const standing = new Map<Trunk, HTMLCanvasElement>();
   const ferns: Box = { x: e.x, y: land.h * TILE - 12, w: e.w, h: 70 };
@@ -462,10 +470,12 @@ function thingsOn(land: Land, e: Box, ranks: readonly Trunk[]): Ground["drawThin
     };
     const t = tilesUnder(land, view);
     if (FLOWER_PICS.length === 0) FLOWER_PICS.push(...FLOWERS.map((rows) => bitmap(rows, PAL)));
+    const worn = lane()?.tiles;
     for (let ty = t.ty0; ty <= t.ty1; ty++)
       for (let tx = t.tx0; tx <= t.tx1; tx++) {
         const i = ty * land.w + tx;
         if (
+          worn?.[i] === 1 ||
           !owned(land.plot[i] ?? -1) ||
           rawAt(land, i) ||
           land.water[i] ||
@@ -529,7 +539,7 @@ function thingsOn(land: Land, e: Box, ranks: readonly Trunk[]): Ground["drawThin
  * neighbour's is drawn (`kept-yards.ts`).
  */
 export function makeGround(land: Land, sited = false): Ground {
-  const at = floorOf(land, undefined, true, sited);
+  const at = floorOf(land, undefined, true, sited, () => gr.lane);
   const ranks = trunks(land);
   const bounds: Box = sited
     ? { x: 0, y: 0, w: land.w * TILE, h: land.h * TILE }
@@ -538,11 +548,12 @@ export function makeGround(land: Land, sited = false): Ground {
     land,
     bounds,
     sited,
+    lane: null,
     // The floor alone: what stands on it is drawn over it each frame (`drawThings`), whichever way the floor is drawn.
     *painting(g, b, owned) {
       yield* floorPixels(g, gr, at, b, owned);
     },
-    drawThings: thingsOn(land, bounds, ranks),
+    drawThings: thingsOn(land, bounds, ranks, () => gr.lane),
     colour(x, y) {
       const e = bounds;
       return x < e.x || y < e.y || x >= e.x + e.w || y >= e.y + e.h ? null : at(x, y, false);

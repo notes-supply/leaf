@@ -376,11 +376,11 @@ export class YardBushes {
   readonly #w: number;
   readonly #h: number;
 
-  constructor(land: Land, cleared: Cleared) {
+  constructor(land: Land, cleared: Cleared, lane?: Uint8Array) {
     const near = nearCleared(land, cleared);
     [this.#w, this.#h] = [land.w, land.h];
     this.#near = within(near, land.w, land.h, 4);
-    this.#row = yardRow(land, near);
+    this.#row = yardRow(land, near, lane);
   }
 
   #bush(ccx: number, ccy: number): Bush | null {
@@ -412,12 +412,16 @@ export class YardBushes {
   }
 }
 
-/** A yard's tiles for its rows (`nearCleared`'s `near`): a bush on dry ground it has not cleared. */
-export function yardRow(land: Land, near: Uint8Array): Row {
+/** A yard's tiles for its rows (`nearCleared`'s `near`): a bush on dry ground it has not cleared, and none on its lane (`lane`, by tile), which goes through the hedge. */
+export function yardRow(land: Land, near: Uint8Array, lane?: Uint8Array): Row {
   const on = (tx: number, ty: number): boolean => tx >= 0 && ty >= 0 && tx < land.w && ty < land.h;
   return {
     sideAt: (tx, ty) => (on(tx, ty) ? (near[ty * land.w + tx] ?? 0) * 0.5 : 0),
-    openAt: (tx, ty) => on(tx, ty) && near[ty * land.w + tx] !== 2 && land.water[ty * land.w + tx] === 0,
+    openAt: (tx, ty) =>
+      on(tx, ty) &&
+      near[ty * land.w + tx] !== 2 &&
+      land.water[ty * land.w + tx] === 0 &&
+      lane?.[ty * land.w + tx] !== 1,
   };
 }
 

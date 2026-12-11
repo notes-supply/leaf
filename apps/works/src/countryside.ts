@@ -24,6 +24,7 @@ import { type Stand, type Standing, standingIn } from "./art/country/standing.ts
 import type { Sprite } from "./art/pal.ts";
 import { type Laid, type SitedGround, sitedGround } from "./art/sited.ts";
 import { askAhead, type CountryRegion, openCountry, PARTS_MS, type PartsNet } from "./country.ts";
+import { tellGate } from "./figure/gate.ts";
 import { CountrySolid } from "./figure/solid.ts";
 import { type FloorHelp, floorHelp, LATE_MS, RESTS_MS } from "./floor-help.ts";
 import type { Box, GroundSource } from "./ground-source.ts";
@@ -158,6 +159,9 @@ export const countryside = (): Countryside | null => opened.now;
 const cornerOf = (site: Site | null): { x: number; y: number } =>
   site === null ? { x: 0, y: 0 } : { x: site.box.x * TILE, y: site.box.y * TILE };
 
+/** Tells the yard on `land` its site's gate (`tellGate`): Leaf's, in tiles of the country, less the land's corner. */
+const gateIs = (land: Land, site: Site): void => tellGate(land, site.gate.x - site.box.x, site.gate.y - site.box.y);
+
 /** Asks for the land a view of the page shows and takes in a little of what came; says whether all of it is in the plan and taken in. */
 function stepNear(region: CountryRegion, view: Box): boolean {
   const at = toCountry(view.x, view.y);
@@ -186,6 +190,7 @@ export interface Sited {
 export async function siteYard(land: Land, net: PartsNet): Promise<Sited | null> {
   const site = await siteOf(land);
   if (site === null) return null;
+  gateIs(land, site);
   runAt(cornerOf(site));
   // The near view at a home or an outpost needs its town's part: asked now, beside the waters.
   if (site.kind !== "estate") askAhead(net, townPart(site.town));
@@ -323,6 +328,7 @@ export class Rounds {
 async function openedOn(land: Land, net: PartsNet, yardless: boolean, sited: Sited | null) {
   const site = sited?.site ?? (yardless ? null : await siteOf(land));
   if (site === null && !yardless) return null;
+  if (site !== null && !yardless) gateIs(land, site);
   const region = await openCountry(net);
   if (region === null) return null;
   if (sited === null) runAt(cornerOf(site));
@@ -382,6 +388,7 @@ export async function openCountryside(
       kept.ground.lay(lands);
     },
     settle(l, s) {
+      gateIs(l, s);
       runAt(cornerOf(s));
       Object.assign(kept, { land: l, ground: sitedGround(region.region, l) });
       rounds.forget();

@@ -1,0 +1,190 @@
+import { describe, expect, test } from "bun:test";
+
+import * as F from "@sequoia-leaf/factory";
+import { give, staged } from "@sequoia-leaf/factory/test/yards.ts";
+
+import { gateOf, tellGate } from "./figure/gate.ts";
+import { doorTile, type Gate, type Lane, laneFor, laneMoved, laneTd, makeLane } from "./lane.ts";
+
+const ownedOf = (y: F.Yard): boolean[] => y.land.plots.map((p) => y.plots.includes(p.plot));
+const gateIn = (y: F.Yard): Gate => gateOf(y.land, ownedOf(y));
+
+/** Pixels of the lane, well inside its edge, on the middle of tiles where something stands that is not a dock (its edge may graze a corner as it goes by). */
+function underPieces(y: F.Yard, lane: Lane): number {
+  let n = 0;
+  for (let i = 0; i < y.kind.length; i++) {
+    const k = y.kind[i] ?? F.NONE;
+    if (k === F.NONE || F.CARRIES[k] === 1 || k === F.LOADING || k === F.CARTDOCK) continue;
+    const [tx, ty] = [i % y.land.w, Math.floor(i / y.land.w)];
+    for (let py = 4; py < 12; py++)
+      for (let px = 4; px < 12; px++) if (laneTd(lane, tx * 16 + px, ty * 16 + py) < -2.5) n++;
+  }
+  return n;
+}
+
+/** A tile the yard owns with nothing on it, its `away` tiles all round off the lane's tiles: none if there is none. */
+function freeOff(y: F.Yard, lane: Lane, away: number): number {
+  const { land } = y;
+  const owned = ownedOf(y);
+  for (let i = 0; i < y.kind.length; i++) {
+    const [tx, ty] = [i % land.w, Math.floor(i / land.w)];
+    if (y.kind[i] !== F.NONE || !(owned[land.plot[i] ?? F.NONE] ?? false) || land.water[i] === 1) continue;
+    if (F.redwoodAt(y, i)) continue;
+    let near = false;
+    for (let dy = -away; dy <= away && !near; dy++)
+      for (let dx = -away; dx <= away; dx++) if (lane.path[(ty + dy) * land.w + tx + dx] === 1) near = true;
+    if (!near) return i;
+  }
+  return -1;
+}
+
+const at = (y: F.Yard, i: number): { x: number; y: number } => ({ x: i % y.land.w, y: Math.floor(i / y.land.w) });
+
+describe("the yard's lane", () => {
+  test("runs from the gate to the depot's door, between what stands and never under it", () => {
+    const y = staged("hall");
+    const lane = makeLane(y, gateIn(y));
+    expect(lane.reached).toBe(true);
+    const trunk = lane.ways[0];
+    expect(trunk).toBeDefined();
+    const [dx, dy] = doorTile(y.land);
+    const [ex, ey] = [trunk?.at.at(-2) ?? 0, trunk?.at.at(-1) ?? 0];
+    expect(Math.abs(ex - (dx * 16 + 8))).toBeLessThan(3);
+    expect(Math.abs(ey - dy * 16)).toBeLessThan(4);
+    expect(underPieces(y, lane)).toBe(0);
+  });
+
+  test("a piece put down away from it leaves the very same lane", () => {
+    const y = staged("hall");
+    const gate = gateIn(y);
+    const before = laneFor(y, gate);
+    const i = freeOff(y, before, 3);
+    expect(i).toBeGreaterThanOrEqual(0);
+    const done = give(y, { do: "build", kind: "crate", ...at(y, i), dir: 0 });
+    expect("refused" in done).toBe(false);
+    expect(laneFor(y, gate)).toBe(before);
+  });
+
+  test("a piece put down on it bends it round the piece, near the piece alone, and never under it", () => {
+    const y = staged("hall");
+    const gate = gateIn(y);
+    const before = laneFor(y, gate);
+    const trunk = before.ways[0]?.at ?? new Float32Array(0);
+    const k = Math.floor(trunk.length / 4);
+    const i = Math.floor((trunk[2 * k + 1] ?? 0) / 16) * y.land.w + Math.floor((trunk[2 * k] ?? 0) / 16);
+    expect(before.path[i]).toBe(1);
+    const done = give(y, { do: "build", kind: "crate", ...at(y, i), dir: 0 });
+    expect("refused" in done).toBe(false);
+    const after = laneFor(y, gate);
+    expect(after).not.toBe(before);
+    expect(after.reached).toBe(true);
+    expect(underPieces(y, after)).toBe(0);
+    const moved = laneMoved(before, after);
+    expect(moved).not.toBeNull();
+    // Within a dozen tiles of the piece each way: the rest of the lane is as it was.
+    const [px, py] = [(i % y.land.w) * 16 + 8, Math.floor(i / y.land.w) * 16 + 8];
+    expect(moved && moved.x).toBeGreaterThan(px - 12 * 16);
+    expect(moved && moved.x + moved.w).toBeLessThan(px + 12 * 16);
+    expect(moved && moved.y).toBeGreaterThan(py - 12 * 16);
+    expect(moved && moved.y + moved.h).toBeLessThan(py + 12 * 16);
+  });
+
+  test("a dock put down grows a branch to it, and taken up, the branch goes and the rest is as it was", () => {
+    const y = staged("hall");
+    const gate = gateIn(y);
+    const before = laneFor(y, gate);
+    const i = freeOff(y, before, 6);
+    // The rules open docks with an outpost: set straight on its tile, as the lane reads it.
+    y.kind[i] = F.LOADING;
+    y.dir[i] = 0;
+    y.rev++;
+    const docked = laneFor(y, gate);
+    expect(docked.ways.length).toBe(before.ways.length + 1);
+    expect(docked.ways[0]?.at).toEqual(before.ways[0]?.at ?? new Float32Array(0));
+    // The branch ends at the dock.
+    const branch = docked.ways.at(-1)?.at ?? new Float32Array(0);
+    const [ex, ey] = [branch.at(-2) ?? 0, branch.at(-1) ?? 0];
+    expect(Math.hypot(ex - ((i % y.land.w) * 16 + 8), ey - (Math.floor(i / y.land.w) * 16 + 8))).toBeLessThan(2);
+    y.kind[i] = F.NONE;
+    y.rev++;
+    const gone = laneFor(y, gate);
+    expect(gone.ways.length).toBe(before.ways.length);
+    expect(laneMoved(before, gone)).toBeNull();
+  });
+
+  test("with no free way to the door, it stops at the free tile it reached nearest the door", () => {
+    const y = staged("hall");
+    const [dx, dy] = doorTile(y.land);
+    // A ring of mills round the doorstep, closed against the depot.
+    for (let x = dx - 2; x <= dx + 2; x++)
+      for (let z = dy - 1; z <= dy + 2; z++) {
+        if (Math.abs(x - dx) < 2 && z - dy < 2) continue;
+        const i = z * y.land.w + x;
+        if (y.kind[i] === F.NONE) y.kind[i] = F.MILL;
+      }
+    y.kind[dy * y.land.w + dx] = F.MILL;
+    y.kind[dy * y.land.w + dx - 1] = F.MILL;
+    y.kind[dy * y.land.w + dx + 1] = F.MILL;
+    y.kind[(dy + 1) * y.land.w + dx] = F.MILL;
+    y.kind[(dy + 1) * y.land.w + dx - 1] = F.MILL;
+    y.kind[(dy + 1) * y.land.w + dx + 1] = F.MILL;
+    const lane = makeLane(y, gateIn(y));
+    expect(lane.reached).toBe(false);
+    expect(underPieces(y, lane)).toBe(0);
+    const trunk = lane.ways[0]?.at ?? new Float32Array(0);
+    const [ex, ey] = [trunk.at(-2) ?? 0, trunk.at(-1) ?? 0];
+    // Just outside the ring.
+    expect(Math.hypot(ex - (dx * 16 + 8), ey - (dy * 16 + 8))).toBeLessThan(4 * 16);
+  });
+
+  test("goes over a line of belts square, in one tile, never along under it", () => {
+    const y = staged("hall");
+    const lane = makeLane(y, gateIn(y));
+    let along = 0;
+    for (let i = 0; i < y.kind.length; i++) {
+      const k = y.kind[i] ?? F.NONE;
+      if (k === F.NONE || F.CARRIES[k] !== 1 || lane.path[i] !== 1) continue;
+      const tx = i % y.land.w;
+      // A belt crossed has no belt on the lane's tiles before and after it along the lane.
+      const next = [i - 1, i + 1, i - y.land.w, i + y.land.w].filter(
+        (j) => lane.path[j] === 1 && F.CARRIES[y.kind[j] ?? F.NONE] === 1 && Math.abs((j % y.land.w) - tx) <= 1,
+      );
+      if (next.length > 0) along++;
+    }
+    expect(along).toBe(0);
+  });
+
+  test("starts at its site's gate, whichever side of the land that is, and leaves through it", () => {
+    const y = staged("mid");
+    // The land as a site's would be told it: a copy, so the guild land's own gate stays as it is.
+    Object.assign(y, { land: { ...y.land } });
+    const owned = ownedOf(y);
+    // East of the depot, on the first tile the yard does not own.
+    const [cx, cy] = y.land.depot;
+    let gx = cx;
+    while (gx < y.land.w - 1 && (owned[y.land.plot[cy * y.land.w + gx] ?? F.NONE] ?? false)) gx++;
+    // The tile east of it off the land, as off a site's outline.
+    const plot = Uint8Array.from(y.land.plot);
+    plot[cy * y.land.w + gx + 1] = F.NONE;
+    Object.assign(y.land, { plot });
+    tellGate(y.land, gx, cy);
+    const gate = gateOf(y.land, owned);
+    expect(gate.out).toEqual([1, 0]);
+    expect(gate.tile).toEqual([gx, cy]);
+    expect(gate.x).toBe((gx + 1) * 16);
+    const lane = makeLane(y, gate);
+    expect(lane.reached).toBe(true);
+    const trunk = lane.ways[0]?.at ?? new Float32Array(0);
+    // Out past the sill first, then in.
+    expect(trunk[0]).toBeGreaterThan(gate.x);
+    expect(Math.abs((trunk[1] ?? 0) - gate.y)).toBeLessThan(1);
+  });
+
+  test("is the same lane from the same yard, worked out again", () => {
+    const y = staged("hall");
+    const a = makeLane(y, gateIn(y));
+    const b = makeLane(y, gateIn(y));
+    expect(b.field).toEqual(a.field);
+    expect(b.box).toEqual(a.box);
+  });
+});

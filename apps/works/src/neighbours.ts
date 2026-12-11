@@ -11,6 +11,7 @@ import type { Site, World } from "@sequoia-leaf/world";
 
 import { TILE } from "./art/belts.ts";
 import { countryWorld, joined } from "./country-behind.ts";
+import { siteGateOf, tellGate } from "./figure/gate.ts";
 import type { Box } from "./ground-source.ts";
 import { groundOf } from "./kept-yards.ts";
 import { giveLands, lands, takeLands } from "./lands.ts";
@@ -169,6 +170,11 @@ export function neighboursIn(view: Box): readonly StillDrawn[] {
     if (!held.asking && held.asked !== c.rev && asking < ASKING) {
       asking++;
       void askStill(c, held);
+    }
+    // Its site's gate told before its layout is worked out: its lane runs from it.
+    if (held.still !== null && siteGateOf(held.still.yard.land) === null) {
+      const s = (homes.get(world) ?? []).find((h) => h.id === c.site);
+      if (s) tellGate(held.still.yard.land, s.gate.x - s.x, s.gate.y - s.y);
     }
     const still = ready(held, box, until);
     if (still) out.push(still);

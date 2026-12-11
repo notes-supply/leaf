@@ -38,8 +38,9 @@ import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { type Arms, TILE } from "./art/belts.ts";
 import { drawnFrom } from "./big.ts";
-import { gateOf } from "./figure/gate.ts";
+import { gateOf, siteGateOf } from "./figure/gate.ts";
 import { pageOf } from "./kinds/index.ts";
+import { type Gate, type Lane, laneFor } from "./lane.ts";
 import { sharedEdges, type Stretch } from "./shapes.ts";
 import { draws, type Group } from "./state.ts";
 
@@ -77,8 +78,12 @@ export interface Layout {
   wires: Int32Array;
   /** The fence, three numbers to a length of it: the corner of the edge it stands on, and 1 for one that runs across. */
   fences: Int32Array;
-  /** The middle of the gate's sill. */
-  gate: Pt;
+  /** The yard's gate (its site's, else where the line south from the depot meets the fence): the middle of its sill, the way out. */
+  gate: Gate;
+  /** The site's gate it was worked out with (`siteGateOf`), if one was told. */
+  site: readonly [number, number] | null;
+  /** The lane from the gate to the depot's door and to each dock (`lane.ts`). */
+  lane: Lane;
   signs: Sign[];
   /** Which plots the yard owns, by the plot's place in the land's list. */
   owned: boolean[];
@@ -175,7 +180,8 @@ function wires(y: Yard): Int32Array {
   return strung.wires;
 }
 
-function fences(y: Yard, owned: readonly boolean[], gateX: number, gateY: number): Int32Array {
+/** The fence round what the yard owns, open at the gate where it stands on it and where the lane goes through it. */
+function fences(y: Yard, owned: readonly boolean[], gateX: number, gateY: number, lane: Uint8Array): Int32Array {
   const { land } = y;
   const out: number[] = [];
   const mine = (tx: number, ty: number): boolean =>
@@ -185,12 +191,16 @@ function fences(y: Yard, owned: readonly boolean[], gateX: number, gateY: number
   for (let ty = 0; ty <= land.h; ty++)
     for (let tx = 0; tx <= land.w; tx++) {
       // The edge above this tile, and the edge to its left.
+      const i = ty * land.w + tx;
       if (tx < land.w && mine(tx, ty) !== mine(tx, ty - 1) && !(wet(tx, ty) && wet(tx, ty - 1))) {
         const atGate = ty * TILE === gateY && Math.abs(tx * TILE + 8 - gateX) < 9;
-        if (!atGate) out.push(tx * TILE, ty * TILE, 1);
+        const through = ty > 0 && ty < land.h && lane[i] === 1 && lane[i - land.w] === 1;
+        if (!atGate && !through) out.push(tx * TILE, ty * TILE, 1);
       }
-      if (ty < land.h && mine(tx, ty) !== mine(tx - 1, ty) && !(wet(tx, ty) && wet(tx - 1, ty)))
-        out.push(tx * TILE, ty * TILE, 0);
+      if (ty < land.h && mine(tx, ty) !== mine(tx - 1, ty) && !(wet(tx, ty) && wet(tx - 1, ty))) {
+        const through = tx > 0 && tx < land.w && lane[i] === 1 && lane[i - 1] === 1;
+        if (!through) out.push(tx * TILE, ty * TILE, 0);
+      }
     }
   return Int32Array.from(out);
 }
@@ -389,11 +399,13 @@ function indexTiles(y: Yard) {
  */
 export function layout(y: Yard): Layout {
   const had = kept.get(y);
-  if (had?.rev === y.rev) return had;
+  const site = siteGateOf(y.land);
+  if (had?.rev === y.rev && had.site === site) return had;
   const { land } = y;
   const owned = land.plots.map((p) => y.plots.includes(p.plot));
-  // The gate stands where the path from the depot's door meets the yard's southern fence.
+  // The site's gate, or where the line south from the depot's door meets the yard's fence; and the lane from it.
   const gate = gateOf(land, owned);
+  const lane = laneFor(y, gate);
   const water = waterIndex(land);
   const made: Layout = {
     yard: y,
@@ -402,8 +414,10 @@ export function layout(y: Yard): Layout {
     waterTiles: water.tiles,
     waterRows: water.rows,
     wires: wires(y),
-    fences: fences(y, owned, gate.x, gate.y),
+    fences: fences(y, owned, gate.x, gate.y, lane.path),
     gate,
+    site,
+    lane,
     signs: signs(y, owned),
     owned,
   };

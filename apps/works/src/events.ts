@@ -14,6 +14,7 @@ import { TILE } from "./art/belts.ts";
 import { MARGIN } from "./art/ground.ts";
 import { PIPWICK_HAT } from "./art/hats.ts";
 import { handOverAct, handOverDue } from "./auto.ts";
+import { siteGateOf } from "./figure/gate.ts";
 import { burst, sparkle } from "./fx.ts";
 import { layout } from "./layout.ts";
 import { tellOutpostsOnce } from "./outposts/open.ts";
@@ -35,24 +36,44 @@ const THANKS = [
   "Much obliged!",
 ];
 
+/** How far apart the points a walker is sent along the lane are, in its points (3 pixels each). */
+const LANE_STRIDE = 6;
+
 /**
- * The depot's doorstep and the two sides of the gate, in the page's pixels: your home's, wherever you
- * stand (an outpost's house sells nothing, and takes only what its clearing asks for), its land's corner
- * where it lies on the page (`homeAt`).
+ * The depot's doorstep, the two sides of the gate, the way out through it (`out`) and across it, and the
+ * lane between door and gate (`lane`, door first), in the page's pixels: your home's, wherever you stand (an
+ * outpost's house sells nothing, and takes only what its clearing asks for), its land's corner where it lies
+ * on the page (`homeAt`).
  */
-function spots(): { door: Pt; inside: Pt; outside: Pt; away: Pt } {
+function spots(): { door: Pt; inside: Pt; outside: Pt; away: Pt; out: readonly [number, number]; lane: Pt[] } {
   const w = S.home;
   const L = layout(w);
   const o = homeAt();
   const door = { x: o.x + w.land.depot[0] * TILE + 8, y: o.y + (w.land.depot[1] + 2) * TILE + 3 };
+  const { out } = L.gate;
+  const at = (k: number): Pt => ({ x: o.x + L.gate.x + out[0] * k, y: o.y + L.gate.y + out[1] * k });
+  // The trunk runs from the gate to the door: walked from the door, its first points (past the sill) left out.
+  const trunk = L.lane.ways[0]?.at;
+  const lane: Pt[] = [];
+  if (trunk)
+    for (let k = trunk.length / 2 - 1; k >= 4; k -= LANE_STRIDE)
+      lane.push({ x: o.x + (trunk[2 * k] ?? 0), y: o.y + (trunk[2 * k + 1] ?? 0) });
   return {
     door,
-    inside: { x: o.x + L.gate.x, y: o.y + L.gate.y - 5 },
-    outside: { x: o.x + L.gate.x, y: o.y + L.gate.y + 9 },
-    // Not past the edge of the picture, when the gate stands at the map's southern edge.
-    away: { x: o.x + L.gate.x, y: o.y + L.gate.y + MARGIN.b - 8 },
+    inside: at(-5),
+    outside: at(9),
+    // Not past the edge of the picture, when the gate stands at a yard alone's southern edge.
+    away: at(out[1] > 0 && siteGateOf(w.land) === null ? MARGIN.b - 8 : 40),
+    out,
+    lane,
   };
 }
+
+/** Where a walker at `p` goes away by: out along the way out of the gate, as far as `away` is out. */
+const awayFrom = (p: Pt, s: ReturnType<typeof spots>): Pt => {
+  const far = (s.away.x - p.x) * s.out[0] + (s.away.y - p.y) * s.out[1];
+  return { x: p.x + s.out[0] * far, y: p.y + s.out[1] * far };
+};
 
 /**
  * Who comes for an order: always a gnome. Pipwick for his own, in his blue hat; for anybody (or
@@ -63,10 +84,14 @@ function comer(order: Standing): { name: string; hat: number; sent: boolean } {
   return { name: "A gnome", hat: Math.floor(hash(order.id, 7, 3) * 4), sent: true };
 }
 
-/** Where the nth to arrive stands to wait, outside the gate. */
+/** Where the nth to arrive stands to wait, outside the gate: in a row across the way out, the first in the middle. */
 const waitAt = (n: number): Pt => {
   const s = spots();
-  return { x: s.outside.x + (n % 2 ? -1 : 1) * Math.ceil(n / 2) * 13, y: s.outside.y + (n > 0 ? 3 : 0) };
+  const [across, back] = [(n % 2 ? -1 : 1) * Math.ceil(n / 2) * 13, n > 0 ? 3 : 0];
+  return {
+    x: s.outside.x + Math.abs(s.out[1]) * across + s.out[0] * back,
+    y: s.outside.y + Math.abs(s.out[0]) * across + s.out[1] * back,
+  };
 };
 
 /** Somebody comes to the gate for every filled order on the board, and waits there for as long as it takes. */
@@ -78,7 +103,13 @@ export function callers(): void {
     const waiting = walkers.filter((p) => p.order >= 0 && !p.gone).length;
     const who = comer(order);
     const s = spots();
-    const p = walker(who.name, who.hat, { x: s.away.x + (waiting % 2 ? -8 : 8), y: s.away.y }, order.id);
+    const side = waiting % 2 ? -8 : 8;
+    const p = walker(
+      who.name,
+      who.hat,
+      { x: s.away.x + Math.abs(s.out[1]) * side, y: s.away.y + Math.abs(s.out[0]) * side },
+      order.id,
+    );
     send(p, [waitAt(waiting)], () => {
       p.dir = 3;
       speak(p, who.sent ? `For ${order.from.replace(/^The /, "the ")}.` : "Is it ready?", 3.2);
@@ -92,7 +123,7 @@ export function callers(): void {
 function leaveBy(p: Walker): void {
   const s = spots();
   p.order = -1;
-  send(p, [{ x: p.x, y: s.away.y }], () => {
+  send(p, [awayFrom(p, s)], () => {
     p.gone = true;
   });
 }
@@ -124,7 +155,7 @@ export function handOver(id: number, auto = false): boolean {
   }
   p.order = -1;
   const hands = { x: p.x, y: p.y - 16 };
-  toss({ x: s.door.x, y: s.door.y - 12 }, hands, () => {
+  const glad = (): void => {
     p.carrying = true;
     p.hop = 0.28;
     speak(p, THANKS[Math.floor(hash(order.id, 9, 3) * THANKS.length)] ?? "Thank you!", 2.2);
@@ -132,13 +163,31 @@ export function handOver(id: number, auto = false): boolean {
     coinsFrom(toPage(p.x, p.y - 16), pay);
     window.setTimeout(() => {
       p.speed = 30;
-      send(p, [{ x: p.x, y: s.away.y }], () => {
+      send(p, [awayFrom(p, s)], () => {
         p.gone = true;
       });
     }, 900);
+  };
+  // A gate within a toss of the door, the crate is tossed from it; further, the yard's hand carries it out along the lane and tosses it from inside the gate.
+  if (Math.hypot(s.inside.x - s.door.x, s.inside.y - s.door.y) <= TOSS_MOST) {
+    toss({ x: s.door.x, y: s.door.y - 12 }, hands, glad);
+    return true;
+  }
+  const hand = walker(HAND.name, HAND.hat, { x: s.door.x, y: s.door.y - 4 });
+  hand.carrying = true;
+  hand.speed = 48;
+  send(hand, [s.door, ...s.lane, s.inside], () => {
+    hand.carrying = false;
+    toss({ x: hand.x, y: hand.y - 12 }, hands, glad);
+    send(hand, [...s.lane.toReversed(), s.door], () => {
+      hand.gone = true;
+    });
   });
   return true;
 }
+
+/** The furthest from the door a crate is tossed to whoever waits at the gate, in art pixels. */
+const TOSS_MOST = 6 * TILE;
 
 /**
  * A moment at the gate, a few times a second: somebody comes for each filled order, and with the
@@ -166,13 +215,13 @@ export function onNews(news: readonly News[]): void {
       const gift = NODES[g]?.gift;
       yardSfx.order();
       banner(g, w.hand === -1 ? null : w.hand);
-      // The yard's hand carries the last crate out of the door, down the path and through the gate.
+      // The yard's hand carries the last crate out of the door, along the lane and through the gate.
       const s = spots();
       const p = walker(HAND.name, HAND.hat, { x: s.door.x, y: s.door.y - 4 });
       p.carrying = true;
       p.speed = 42;
       speak(p, "Off it goes!", 1.8);
-      send(p, [s.door, s.inside, s.away], () => {
+      send(p, [s.door, ...s.lane, s.inside, s.away], () => {
         p.gone = true;
       });
       sparkle(s.door.x, s.door.y - 14, 14, 10);

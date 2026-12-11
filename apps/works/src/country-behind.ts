@@ -5,7 +5,7 @@
  * fetched and made only once the yard's first frame is drawn, and drawn once the card has made it: it never holds the
  * yard back. Where it is not drawn (the 2D painter, the world shut), the yard is alone, bounded by its own ground.
  */
-import type { Land } from "@sequoia-leaf/factory";
+import type { Land, Yard } from "@sequoia-leaf/factory";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 import type { Site, World } from "@sequoia-leaf/world";
@@ -129,6 +129,16 @@ export const countrySites = (): SiteTiles | undefined => shown.view?.sites;
  * nothing under it (a country not ready yet or that could not be made). A yard on no site's land is the forest's.
  */
 export const yardOnCountry = (land: Pick<Land, "id">): boolean => land.id !== undefined && countryShown();
+
+/**
+ * Whether a yard's own gate is drawn (`art.m.gate`, and its lamp): where the yard is alone, in a fence that runs across.
+ * On the country the site's own gate stands where the yard's is (`signposts`); a site's gate on its west or east side has
+ * none of the yard's own.
+ */
+export const gateDrawn = (L: {
+  readonly yard: Pick<Yard, "land">;
+  readonly gate: { readonly out: readonly [number, number] };
+}): boolean => !yardOnCountry(L.yard.land) && L.gate.out[0] === 0;
 
 /** Whether the country is drawn behind the yard this frame (its view made, and behind as the Map or a home asks). */
 export const countryShown = (): boolean => shown.view?.ready() === true && joined.behind();

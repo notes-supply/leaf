@@ -61,6 +61,7 @@ import {
   drawCountry,
   drawCountryNames,
   drawCountryTop,
+  gateDrawn,
   standSignposts,
   yardOnCountry,
 } from "./country-behind.ts";
@@ -566,6 +567,9 @@ export function drawYard(art: Art, now: Moment): boolean {
   // On its site, with the country drawn round it, the yard is its land alone, to its edge, as a neighbour's is; till then,
   // and for good where the country cannot be drawn, the forest's floor.
   const ground = yardOnCountry(w.land) ? art.sited : art.ground;
+  // Its lane as the layout has it: the floor is made again only where it moved (`made-ground.ts`).
+  art.ground.lane = L.lane;
+  art.sited.lane = L.lane;
   const hands = handsNow(L, S.clearing);
   // The page's first picture waits for its floor, made a few milliseconds a frame: made all in one, a large
   // screen's took a frame of up to a second on a CPU (the stand-in, while the card compiles the floor).
@@ -902,14 +906,15 @@ function listYard(f: Frame, trunks: () => void): void {
     if (x < -20 || x > W + 4 || y < -20 || y > H + 12) continue;
     stand(across ? art.m.fenceAcross : art.m.fenceDown, x, y, fy + (across ? 0.5 : TILE - 0.5) + lz);
   }
-  stand(art.m.gate, L.gate.x - cx, L.gate.y - cy + 1, L.gate.y + 1 + lz);
+  // The gate in its fence, where the yard is alone (on the country, the site's own gate stands at it, `country-behind.ts`).
+  if (gateDrawn(L)) stand(art.m.gate, L.gate.x - cx, L.gate.y - cy + 1, L.gate.y + 1 + lz);
   // A sign is drawn at the foot of its tile, in front of any undergrowth on the same tile: your own yard's alone, as a
   // neighbour's land is not for you to buy.
   if (stillNow.of === null)
     for (const sign of L.signs) stand(art.sign(sign.price), sign.x - cx, sign.y - cy, sign.y + 2 + lz);
 
   // Undergrowth over land that is not the yard's, falling away where a plot has just been bought (the running yard's alone).
-  standUnder(art, land, (n) => L.owned[n] !== true, clearingOf, { cx, cy, W, H, lz, t: S.t }, stand);
+  standUnder(art, land, (n) => L.owned[n] !== true, clearingOf, { cx, cy, W, H, lz, t: S.t }, stand, L.lane.tiles);
 }
 
 function standingLayer(f: Frame, others: readonly Still[]): void {
