@@ -38,6 +38,8 @@ spec:
             # Settings that are not secret. Leaf reads them as it starts (apps/api/src/config.ts).
             - name: WORLD_OPEN
               value: "true"
+            - name: WORLD_GROW
+              value: "true"
             - name: GAME_LEAF_SPENDING
               value: "true"
             # Sierra's award feed, which the backend passes on behind the same internal token.
