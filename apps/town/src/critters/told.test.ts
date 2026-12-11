@@ -3,7 +3,7 @@ import { describe, expect, it } from "bun:test";
 import type { CritterView, WalkView } from "@sequoia-leaf/critters";
 import { xpAt } from "@sequoia-leaf/critters/grow.ts";
 
-import { asSetOff, broughtOf, formNo, refusedLine, stretchTold, until, xpOf } from "./told.ts";
+import { asSetOff, broughtOf, formNo, jarOpened, refusedLine, stretchTold, until, xpOf } from "./told.ts";
 
 const critter = (n: number, species: string, xp: number): CritterView => ({
   n,
@@ -82,6 +82,15 @@ describe("what a walk is told as", () => {
     expect(brought.grown.map((g) => [g.n, g.from.name, g.to.name, g.to.level - g.from.level])).toEqual([
       [1, "Tump", "Hummock", 1],
     ]);
+  });
+});
+
+describe("the jar in hand", () => {
+  it("is clay when the sighting changes, and the one chosen while it is the same sighting", () => {
+    const amber = { sighting: { n: 7 }, jar: "amber" } as const;
+    expect(jarOpened(8, amber)).toBe("clay");
+    expect(jarOpened(7, amber)).toBe("amber");
+    expect(jarOpened(8, null)).toBe("clay");
   });
 });
 

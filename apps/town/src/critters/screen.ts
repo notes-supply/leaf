@@ -46,6 +46,7 @@ import {
   calledOf,
   formNo,
   ITEM_WORDS,
+  jarOpened,
   kindName,
   kindOf,
   minutesIn,
@@ -346,8 +347,7 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
   function catching(n: number): void {
     const s = view().sightings.find((x) => x.n === n);
     if (!s || at.playing || at.catch?.busy) return;
-    const was = at.catch;
-    at.catch = { sighting: s, jar: was?.jar ?? "clay", honey: false, busy: false, came: null };
+    at.catch = { sighting: s, jar: jarOpened(n, at.catch), honey: false, busy: false, came: null };
     at.brought = null;
     sfx.open();
     render();

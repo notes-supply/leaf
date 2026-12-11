@@ -44,6 +44,15 @@ export const chanceOf = (s: Pick<SightingView, "odds">, jar: Jar, honey: boolean
   s.odds[jar][honey ? "honey" : "plain"];
 export const throwsLeft = (s: Pick<SightingView, "throws">): number => Math.max(0, NUMBERS.throws - s.throws);
 
+/**
+ * The jar in hand as a sighting is opened: clay, whatever the last sighting was thrown at with, so a dear jar
+ * picked for one critter is never spent on the next by one press. The same sighting opened again keeps its jar.
+ */
+export const jarOpened = (
+  sighting: number,
+  was: { readonly sighting: { readonly n: number }; readonly jar: Jar } | null,
+): Jar => (was !== null && was.sighting.n === sighting ? was.jar : "clay");
+
 export const ITEM_WORDS: Readonly<Record<Item, { readonly name: string; readonly does: string }>> = {
   clay: { name: "Clay jar", does: "Catches at the critter's own chance. Comes back by itself." },
   glass: { name: "Glass jar", does: `${NUMBERS.catch.jar.glass} times the chance.` },
