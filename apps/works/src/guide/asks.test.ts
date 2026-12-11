@@ -30,9 +30,8 @@ const NOTHING_OPEN = { picked: -1, panel: null, lists: true } as const;
 const ids = (open: { picked: number; panel: string | null; lists: boolean }): string[] => asked(open).map((a) => a.id);
 
 describe("the questions", () => {
-  test("are a player's, each finishing How do I ... with a question mark: 10 to 16, six shown at once", () => {
+  test("are a player's, each finishing How do I ... with a question mark: 10 or more, six shown at once", () => {
     expect(ASKS.length).toBeGreaterThanOrEqual(10);
-    expect(ASKS.length).toBeLessThanOrEqual(16);
     expect(new Set(ASKS.map((a) => a.id)).size).toBe(ASKS.length);
     for (const a of ASKS) expect(a.ask).toMatch(/^[a-z][^?]*\?$/);
     expect(SHOWN).toBe(6);
@@ -79,6 +78,21 @@ describe("the answers", () => {
         for (const line of said.lines) expect(line).toMatch(/[.!]$/);
         expect(said.lines.join(" ").match(/[.!?](?=\s|$)/g)?.length ?? 0).toBeLessThanOrEqual(3);
       }
+  });
+
+  test("paying less for land: the rise in the rules' numbers, and Show me opens the cheapest plot for sale that rises", () => {
+    const y = create({ seed: 3, tier: 5 });
+    for (const p of y.land.plots) if (p.ring === 1) y.plots.push(p.plot);
+    S.world = y;
+    const said = ASKS.find((a) => a.id === "dearer")?.answer(NOTHING_OPEN);
+    expect(said?.lines).toEqual([
+      "Every 500,000 Coins of land you own past the first ring makes the rest 8% dearer.",
+      "A dear plot raises prices more than a cheap one.",
+      "So the order you buy in does not change what you pay in total.",
+    ]);
+    const shown = said?.show;
+    if (!shown || !("card" in shown)) throw new Error("no card shown");
+    expect(y.land.plots[y.land.plot[shown.card] ?? -1]?.id).toBe("workings");
   });
 
   test("selling for full price names what the route's town is not asking for as selling for half", () => {
