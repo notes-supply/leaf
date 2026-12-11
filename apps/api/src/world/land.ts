@@ -112,9 +112,11 @@ export function relaid(home: Home | null, text: string, bodies: Bodies, pace: ()
   const y = F.decode(text, landsOf(text, bodies));
   if (y === null) return { refused: "unreadable", why: "That yard does not read" };
   if (!preWorld(y)) return { refused: "unchanged", why: "That yard's land is the world's already" };
-  // It stood on the guild land, even one that never ran: its room by its depot comes with it (`ran`).
+  // It stood on the guild land, even one that never ran: its room by its depot comes with it (`ran`); and one that built
+  // nothing but its depot is laid round it too, every plot it could buy carried whole (12-11, the lead), not given a new
+  // yard's land (`fresh`), which only a new member's first home takes.
   const built = builtOf(y);
-  const rule = homeRule({ ...built, ran: true });
+  const rule = homeRule({ ...built, ran: true, fresh: false });
   // Off the world, room for all the land it owns and could buy.
   const tiles = built.plots.reduce((n, p) => n + (p.owned || p.offer ? p.tiles : 0), 0);
   const ground =
