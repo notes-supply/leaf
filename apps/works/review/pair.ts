@@ -26,6 +26,10 @@
  * page's start to its first picture), then 20 seconds of its frames standing at the zoom it opens at, by the page's
  * own meter (`?meter`), then some 20 seconds of them dragged back and forth across the middle (the meter, and each
  * frame's interval), into `<side>/timing.json`; `--swiftshader` draws on the CPU, as a slow phone's card is timed.
+ * `--thanks` stages eleven invented plaques on the board in Guild Town's hall through the tuning route (the play server
+ * as staff, `--admin`), and looks at the hall close in on both sides; then, on the PR's side alone, the board opened by
+ * a press on the hall (desktop and phone), scrolled to its last plaque (phone), and from the capital's card, a
+ * plaque's See their yard pressed (desktop).
  */
 /* oxlint-disable no-await-in-loop -- one ref after the other, and a server waited on until it answers */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -81,6 +85,7 @@ const asPlayer = given("--as-player");
 const onlyAt = args.indexOf("--only");
 const only = onlyAt >= 0 ? new RegExp(args.splice(onlyAt, 2)[1] ?? "") : null;
 const timing = given("--time");
+const thanks = given("--thanks");
 const swiftshader = given("--swiftshader");
 const [leftRef = "", rightRef = "", outGiven] = args;
 if (leftRef === "" || rightRef === "" || !(W > 0 && H > 0))
@@ -126,6 +131,7 @@ interface WorldData {
     readonly gate: { readonly x: number; readonly y: number };
   })[];
   readonly features: readonly (Box & { readonly kind: string })[];
+  readonly stands: readonly (Box & { readonly kind: string })[];
 }
 /**
  * A named view: the window, and the world point looked at at the step nearest `scale` (screen pixels a tile; 0
@@ -327,6 +333,206 @@ function yardViews(world: WorldData, home: number): View[] {
   return [...stepped, ...panned, visit, ...mapped, ...carded];
 }
 
+/** The visible button whose first line is `text`, as a point to press; null while there is none. */
+const buttonAt = (text: string): string =>
+  `(() => { const r = (${button(text)})?.getBoundingClientRect(); return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`;
+
+/** Whether the board in the hall is up after a step, as it should be: a drive step that fails the run where it is not. */
+const up = (open: boolean, after: string) => [
+  "eval",
+  `(() => { if ((document.querySelector('.t-scrim') !== null) !== ${open}) throw new Error('the board is ${open ? "down" : "up"} after ${after}'); return '${open ? "up" : "down"} after ${after}'; })()`,
+];
+
+/** `--thanks`: the capital's hall close in, both sides; the board in it, on the PR's side alone. */
+function thanksViews(world: WorldData, desk: { w: number; h: number; ratio: number }): View[] {
+  const capital = world.towns.find((t) => t.kind === "capital");
+  const hall = world.stands.find((s) => s.kind === "hall");
+  if (capital === undefined || hall === undefined) throw new Error("no capital, or no hall");
+  const door = { x: hall.x + hall.w / 2, y: hall.y + hall.h - 0.5 };
+  const above = { x: door.x, y: hall.y };
+  // On a phone the yard's lesson tip stands over the middle of the screen: the hall is looked at from north of it, so it
+  // stands below the tip.
+  const low = { x: door.x, y: hall.y - 8 };
+  const pressHall = [
+    ["tapAt", `worksScreenAt(${door.x}, ${door.y})`],
+    ["wait", 1500],
+  ];
+  const sq = middle(capital.square);
+  // Each view takes the board and the card down first, as a player would, so none rests on what the last left up.
+  const shut = [
+    [
+      "eval",
+      "(document.querySelector('.t-board .k-btn.coral')?.click(), document.querySelector('.c-dock .c-head button')?.click(), 'shut')",
+    ],
+    ["wait", 500],
+  ];
+  return [
+    { name: "hall", what: `${capital.name}'s hall close in`, ...desk, look: { ...above, scale: 16 } },
+    {
+      name: "phone-hall",
+      what: `${capital.name}'s hall close in`,
+      ...PHONE,
+      look: { ...low, scale: 16 * PHONE.ratio },
+    },
+    {
+      name: "desk-board",
+      what: "the hall pressed: its board",
+      ...desk,
+      mine: true,
+      look: { ...above, scale: 16 },
+      acts: [...pressHall, up(true, "a press on the hall")],
+    },
+    {
+      name: "desk-hall-card",
+      what: `Escape, then ${capital.name}'s card: its Town hall button`,
+      ...desk,
+      mine: true,
+      acts: [
+        ["key", "Escape", "Escape"],
+        ["wait", 500],
+        up(false, "Escape"),
+        ["look", `worksCountryAt(${sq.x}, ${sq.y})`, 4],
+        ["wait", 2500],
+        ["tapAt", `worksScreenAt(${sq.x}, ${sq.y})`],
+        ["wait", 1500],
+      ],
+    },
+    {
+      name: "desk-town-hall",
+      what: "Town hall pressed, a press outside the board, Town hall again",
+      ...desk,
+      mine: true,
+      acts: [
+        ["tapAt", buttonAt("Town hall")],
+        ["wait", 1000],
+        up(true, "Town hall"),
+        ["tap", 40, desk.h / 2],
+        ["wait", 500],
+        up(false, "a press outside it"),
+        ["tapAt", buttonAt("Town hall")],
+        ["wait", 1500],
+      ],
+    },
+    {
+      name: "desk-see-yard",
+      what: "a plaque's See their yard pressed",
+      ...desk,
+      mine: true,
+      acts: [
+        ["tapAt", buttonAt("See their yard")],
+        ["wait", 6000],
+      ],
+    },
+    {
+      name: "phone-board",
+      what: "the hall pressed: its board",
+      ...PHONE,
+      mine: true,
+      acts: [
+        ...shut,
+        ["eval", `(worksCountryAt(${low.x}, ${low.y}), 'looked')`],
+        ["look", `worksCountryAt(${low.x}, ${low.y})`, 16 * PHONE.ratio],
+        ["wait", 2500],
+        ["finger", "down", `worksScreenAt(${door.x}, ${door.y})`],
+        ["wait", 60],
+        ["finger", "up", `worksScreenAt(${door.x}, ${door.y})`],
+        ["wait", 1500],
+        up(true, "a finger on the hall"),
+      ],
+    },
+    {
+      name: "phone-board-last",
+      what: "the board scrolled to its last plaque",
+      ...PHONE,
+      mine: true,
+      acts: [
+        ["eval", "(document.querySelector('.t-wall > :last-child')?.scrollIntoView({ block: 'end' }), 'scrolled')"],
+        ["wait", 800],
+      ],
+    },
+  ];
+}
+
+/** Eleven invented people and their invented messages, of 40 to 70 words. */
+const PLAQUES = [
+  [
+    "Tester One",
+    "You found the belt that ran backwards on the very first night and drew me a picture of it at two in the morning. That drawing is still pinned above my desk. Thank you for every bug you chased down, for every careful report, and for staying cheerful while the yard kept eating your planks for a whole week.",
+  ],
+  [
+    "Tester Two",
+    "Every time I broke the saving, you were the one who noticed first and told me exactly what you had done before it went wrong. Your reports were clearer than my own notes. The yard you built by the river is still the one I show people when they ask me what this game is about.",
+  ],
+  [
+    "Tester Three",
+    "You played on a phone the whole time, on a train, with one thumb, and never once complained about it. Half of the buttons are the size they are today because of you. Thank you for your patience while the map went black every single time your train went through a tunnel.",
+  ],
+  [
+    "Tester Four",
+    "You asked why the furnace could not take two kinds of ore at once, and I had no good answer, so now it can. Thank you for the questions that started long arguments, for the evenings spent testing the smelter until it finally behaved, and for laughing when it melted your best crates.",
+  ],
+  [
+    "Tester Five",
+    "You were here before there was a country to walk in, back when the yard was a grey box with one belt and a sad little depot. You kept coming back every week anyway. This board, this hall and the whole town around it exist because players like you did not give up on it.",
+  ],
+  [
+    "Tester Six",
+    "Your yard was the biggest anyone ever made, and it broke every single limit I had set. Thank you for finding them all, politely, one after another, with a screenshot each time. The page is faster today for everyone because you built something it simply could not draw, and then told me so kindly.",
+  ],
+  [
+    "Tester Seven",
+    "You wrote the guide that new players still read, with pictures and arrows and a joke on every page. You never asked for anything in return. Thank you for teaching the town how to play while I was still working it out myself, and for keeping the guide up to date after every change I made.",
+  ],
+  [
+    "Tester Eight",
+    "You tested every update within an hour of it going out, even the ones I shipped late at night by mistake. Thank you for the screenshots, the short videos, the long lists of what changed, and the kind words when something finally worked the way it should have worked from the start.",
+  ],
+  [
+    "Tester Nine",
+    "You noticed the lamps flickered at dusk when nobody else did, and you were right. Thank you for the sharp eyes, for the careful notes with times and places, and for checking the fix three times on three different screens before you said it was fine. The town is a little brighter because of you.",
+  ],
+  [
+    "Tester Ten",
+    "You kept the chat friendly when things went wrong, which was often, and late. People stayed because you made them feel welcome on their first day. Thank you for answering questions at every hour, for pointing everyone to the right place, and for never once making anyone feel silly for asking.",
+  ],
+  [
+    "Tester Eleven",
+    "You built a yard shaped like the guild's great tree and then asked whether the trees could grow back after felling. They can now. Thank you for the ideas, the sketches in the margins, and the many small suggestions that together made this place feel less like a game and more like a home.",
+  ],
+] as const;
+
+/** The board in the hall staged as staff (`--admin`): two plaques name neighbours with homes, one a member with none. */
+async function stageThanks(base: string): Promise<void> {
+  const seen: unknown = await (
+    await fetch(`${base}/v1/game/world`, { headers: { cookie: "seq_session=tester" } })
+  ).json();
+  const claims =
+    typeof seen === "object" && seen !== null && "claims" in seen && Array.isArray(seen.claims) ? seen.claims : [];
+  const mine = typeof seen === "object" && seen !== null && "mine" in seen ? seen.mine : null;
+  const others: string[] = claims.flatMap((c: unknown) =>
+    typeof c === "object" && c !== null && "player" in c && "site" in c && c.site !== mine ? [String(c.player)] : [],
+  );
+  const players: Record<number, string | undefined> = {
+    1: others[0],
+    4: "a0000000-0000-4000-8000-000000000011",
+    6: others[1],
+  };
+  const plaques = PLAQUES.map(([name, text], i) => {
+    const player = players[i];
+    return player === undefined ? { name, text } : { name, text, player };
+  });
+  const res = await fetch(`${base}/v1/game/admin/tuning/thanks`, {
+    method: "PUT",
+    headers: { authorization: "Bearer staff", "content-type": "application/json", origin: base },
+    body: JSON.stringify({
+      title: "Thank you, testers",
+      from: "A word from the builder to everyone who played the beta",
+      plaques,
+    }),
+  });
+  console.log(`thanks staged: ${res.status}`);
+}
+
 /** The sites `--sites` names, as this checkout's world has them. */
 function closeInSites(): WorldData["sites"] {
   if (closeIn.length === 0) return [];
@@ -408,6 +614,7 @@ function views(world: WorldData, home: number): View[] {
     },
     { name: "phone-home", what: `home site ${site.name} whole`, ...PHONE, look: { ...middle(site), scale: whole } },
     ...closeInViews(desk),
+    ...(thanks ? thanksViews(world, desk) : []),
     ...looks.flatMap(({ name, ...look }) => [
       { name, what: `${name}: (${look.x}, ${look.y})`, ...desk, look },
       { name: `phone-${name}`, what: `${name}: (${look.x}, ${look.y})`, ...PHONE, look },
@@ -605,12 +812,16 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
     run(["bun", "packages/kit/tools/build-pages.ts", site], tree);
     const port = freePort();
     const base = `http://127.0.0.1:${port}`;
-    server = Bun.spawn(["bun", "apps/api/test/play.ts", String(port), site, "--world", "14", ...serve[s.side]], {
-      cwd: tree,
-      env,
-      stdout: "ignore",
-      stderr: "pipe",
-    });
+    const admin = thanks ? ["--admin"] : [];
+    server = Bun.spawn(
+      ["bun", "apps/api/test/play.ts", String(port), site, "--world", "14", ...admin, ...serve[s.side]],
+      {
+        cwd: tree,
+        env,
+        stdout: "ignore",
+        stderr: "pipe",
+      },
+    );
     const up = Date.now();
     while (
       !(await fetch(`${base}/play/works/`).then(
@@ -637,6 +848,7 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
     const made = await stage("world", [{ home: homeFor(world) }]);
     const home = placed(made);
     if (home === null) throw new Error(`no home taken: ${JSON.stringify(made)}`);
+    if (thanks) await stageThanks(base);
     const all = timing ? timedViews() : asPlayer ? yardViews(world, home) : views(world, home);
     // Only the PR's page has the hooks a drag aims by; main's may not.
     const wanted = all.filter((v) => only === null || only.test(v.name));

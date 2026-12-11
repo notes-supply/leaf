@@ -102,6 +102,8 @@ import {
   TalkReported,
   TalkShown,
   Tally,
+  ThanksShown,
+  ThanksUnchanged,
   TownsShown,
   Tunings,
   TuningShown,
@@ -631,6 +633,7 @@ export class GameWorldApi extends HttpApiGroup.make("gameWorld")
     HttpApiEndpoint.get("rides", "/world/rides", { success: RidesShown, error: WorldMissing }),
     HttpApiEndpoint.get("carts", "/world/carts", { success: CartsShown, error: WorldMissing }),
     HttpApiEndpoint.get("towns", "/world/towns", { success: TownsShown, error: WorldMissing }),
+    HttpApiEndpoint.get("thanks", "/world/thanks", { success: [ThanksShown, ThanksUnchanged], error: WorldMissing }),
     HttpApiEndpoint.get("regions", "/world/regions", { success: WorldRegionsShown, error: WorldMissing }),
     HttpApiEndpoint.get("regionFile", "/world/regions/:region/world.json", {
       params: { region: Schema.String },

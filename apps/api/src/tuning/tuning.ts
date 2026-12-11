@@ -6,6 +6,7 @@ import { DISCORD_DEFAULT, type DiscordData, DiscordSchema } from "../discord/tun
 import { ItemsSchema, keepsHeld } from "../items/data.ts";
 import { TalkSchema } from "../talk/data.ts";
 import { TRADE_DEFAULT, type TradeData, TradeSchema } from "../trade/data.ts";
+import { THANKS_DEFAULT, type ThanksData, ThanksSchema } from "../world/thanks.ts";
 
 /** A name's data as staff read it: its default, and the row that replaces it, if any. */
 export interface Tuned {
@@ -112,6 +113,7 @@ export class Tuning extends Context.Service<
     readonly items: () => ItemsData;
     readonly discord: () => DiscordData;
     readonly trade: () => TradeData;
+    readonly thanks: () => ThanksData;
     /** The writes made to a name's data: 0 for none, or no such name. */
     readonly rev: (name: string) => number;
     readonly all: () => readonly Tuned[];
@@ -127,7 +129,8 @@ export class Tuning extends Context.Service<
       const items = named("items", ItemsSchema, ITEMS_DEFAULT, keepsHeld(sql));
       const discord = named("discord", DiscordSchema, DISCORD_DEFAULT);
       const trade = named("trade", TradeSchema, TRADE_DEFAULT);
-      const names: readonly Name[] = [talk.name, items.name, discord.name, trade.name];
+      const thanks = named("thanks", ThanksSchema, THANKS_DEFAULT);
+      const names: readonly Name[] = [talk.name, items.name, discord.name, trade.name, thanks.name];
       const rows = SqlSchema.findAll({
         Request: Schema.Void,
         Result: Row,
@@ -175,6 +178,7 @@ export class Tuning extends Context.Service<
         items: items.now,
         discord: discord.now,
         trade: trade.now,
+        thanks: thanks.now,
         rev: (name) => names.find((n) => n.name === name)?.rev() ?? 0,
         all: () => names.map((n) => n.shown()),
         put: (name, body, by) => write(name, (n) => n.check(body), by),

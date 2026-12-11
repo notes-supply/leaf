@@ -31,6 +31,8 @@ export interface CountryOut {
   later(): void;
   /** A site's land as a yard made there would stand on it, once made (a moment after it is first asked for); till then, or where it has none, what to say instead. */
   land(site: number): HTMLCanvasElement | string;
+  /** The board in the capital's hall up. */
+  hall(): void;
 }
 export interface Shown extends Country {
   readonly view: View;
@@ -115,6 +117,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     else if ("giveUp" in d) void settle(d.giveUp, out.giveUp());
     else if ("askMove" in d) ask({ asking: { move: d.askMove }, refused: null });
     else if ("askGiveUp" in d) ask({ asking: { giveUp: d.askGiveUp }, refused: null });
+    else if ("hall" in d) out.hall();
     else if ("later" in d) {
       ask(NOTHING_ASKED);
       out.later();

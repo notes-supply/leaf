@@ -1,7 +1,7 @@
 // What the country's interface says and offers, worked out from what the page knows: no DOM, no clock of its own.
 import { clamp, whole } from "@sequoia-leaf/core";
 import { fits, suggestedHome } from "@sequoia-leaf/country";
-import { type Site, STAND, type Town, type World } from "@sequoia-leaf/world";
+import { type Site, STAND, type Stand, type Town, type World } from "@sequoia-leaf/world";
 import { go, type Ride, seconds } from "@sequoia-leaf/world/ride";
 
 export interface Claim {
@@ -79,6 +79,8 @@ export interface Country {
   readonly boards?: readonly Board[];
   /** A good's name as many of it ("pipes"); its own name where none is given. */
   readonly many?: (name: string) => string;
+  /** Whether the board in the capital's hall has plaques: the capital's card opens it. */
+  readonly hall?: boolean;
 }
 /** What the card is in the middle of: a question asked once, and the last refusal, each for one site. */
 export interface Asked {
@@ -94,7 +96,8 @@ export type Does =
   | { readonly askGiveUp: number }
   | { readonly giveUp: number }
   | { readonly cancel: true }
-  | { readonly later: true };
+  | { readonly later: true }
+  | { readonly hall: true };
 export interface Button {
   readonly label: string;
   readonly does: Does;
@@ -231,6 +234,28 @@ export const hasRoom = (nameW: number, tiles: number, pxPerTile: number): boolea
 
 /** Tiles north of a square in which what stands fronts it: its north row of houses, and the capital's hall. */
 const FRONTING = 2;
+
+/** A stand's picture as tiles: its foot and what rises north of it (`STAND`). */
+const coverOf = (s: Stand): Size & { readonly x: number; readonly y: number } => ({
+  x: s.x,
+  y: s.y - STAND[s.kind].reach,
+  w: s.w,
+  h: s.h + STAND[s.kind].reach,
+});
+
+/** Whether a world point is on the capital's hall or on the notice board beside it, as drawn (`townStands`). */
+export function onHall(stands: readonly Stand[], at: { readonly x: number; readonly y: number }): boolean {
+  const hall = stands.find((s) => s.kind === "hall");
+  if (hall === undefined) return false;
+  const beside = (s: Stand): boolean =>
+    s.kind === "board" &&
+    Math.abs(s.x + s.w / 2 - hall.x - hall.w / 2) <= 6 &&
+    Math.abs(s.y + s.h - hall.y - hall.h) <= 2;
+  return [hall, ...stands.filter(beside)].some((s) => {
+    const b = coverOf(s);
+    return at.x >= b.x && at.y >= b.y && at.x < b.x + b.w && at.y < b.y + b.h;
+  });
+}
 
 /** A town's name, standing over its square's middle, above the roofs of the row fronting its north side. */
 export function townLabel(w: World, t: Town): Label {
@@ -515,7 +540,12 @@ function townCard(c: Country, town: Town): Card {
     ],
     said: null,
     question: null,
-    buttons: goButton(c, town.node, "Go to the square"),
+    buttons: [
+      ...goButton(c, town.node, "Go to the square"),
+      ...(town.kind === "capital" && c.hall === true
+        ? [{ label: "Town hall", does: { hall: true }, tone: "plain" } as const]
+        : []),
+    ],
     ...(order === null ? {} : { bar: { done: sum(order.given), of: sum(order.want) } }),
   };
 }

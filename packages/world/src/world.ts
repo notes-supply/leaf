@@ -112,7 +112,7 @@ export const STAND_KINDS = [
 export type StandKind = (typeof STAND_KINDS)[number];
 /** Each kind's foot on the ground, in tiles, and how many tiles its picture rises north of its foot. */
 export const STAND: Readonly<Record<StandKind, { readonly w: number; readonly h: number; readonly reach: number }>> = {
-  hall: { w: 4, h: 2, reach: 2 },
+  hall: { w: 4, h: 2, reach: 4 },
   house: { w: 3, h: 2, reach: 1 },
   shed: { w: 2, h: 1, reach: 1 },
   lamp: { w: 1, h: 1, reach: 1 },
