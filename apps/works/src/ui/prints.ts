@@ -423,7 +423,7 @@ function plotPrint(id: Plot): PlotPrint | null {
     name: plot.name,
     why: plot.why,
     price: cost,
-    rise: rises(plot) && state !== "owned" && plot.step <= w.open.land ? riseLine(w.land) : null,
+    rise: rises(plot) && state !== "owned" && plot.step <= w.open.land ? riseLine(w, id) : null,
     state,
     not: why,
     bank: w.land.water.some((v, i) => v === 1 && w.land.plot[i] === index),

@@ -222,10 +222,11 @@ and the map as large as the plots reach, put into a land's parts by `landFrom`. 
 yard and the eight round it, bought with Coins alone. The second ring (16 plots) and the third (24)
 are put up for sale by tier 4's commission, and the fourth (32) by tier 6's: 81 plots, nine by nine, 144
 tiles by 108. A plot past the first ring is cleared with goods first (`clearing.ts`, sized in
-line-hours of a grade III machine by its ring: 0.5, 1.5 and 4.5), and then bought. Each 192 tiles of
-ring 2 or further owned (rounded down: a guild plot's tiles, so each such guild plot owned) makes every
-one still to buy 8% dearer (`RISE`, `risingOwned`, `plotPrice`); a plot's card says so as its land has it
-(`riseLine`). Most of the salvage is in the fourth ring: 125 of the
+line-hours of a grade III machine by its ring: 0.5, 1.5 and 4.5), and then bought. Every 500,000
+Coins of base price of ring 2 or further owned (`plotWorth`, `risingWorth`) makes the land of those rings
+still to buy 8% dearer, a part of 500,000 a part of that, and each Coin of a plot's base is paid at the
+rise reached as it is bought (`RISE`, `risen`, `plotPrice`): what a yard has paid depends only on what
+it owns, in any order. A plot's card says how much dearer buying it makes the rest (`riseLine`). Most of the salvage is in the fourth ring: 125 of the
 land's 243 tiles, on five plots spread round it. Coal, tier 9's deposit, lies on 120 tiles of the
 fourth ring's open ground, six plots round it (`k`), which were clear ground and were kept for it from
 #431 until tier 9 gave coal its thing, as star crystal's lay in the third ring from tier 5 to tier 7

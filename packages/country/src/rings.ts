@@ -7,7 +7,17 @@
  * stretch starts on. No plot's clearing asks for a good made of the salvage or star crystal that lies in it (the scarce
  * things it is bought for): such a plot takes the clearing of the ring's plot nearest in price whose goods are not.
  */
-import { type Item, item, itemNamed, LAND, MIXES_N, PLOTS, RECIPE, RISE, type Wants } from "@sequoia-leaf/factory";
+import {
+  type Item,
+  item,
+  itemNamed,
+  LAND,
+  MIXES_N,
+  PLOT_TILES,
+  PLOTS,
+  RECIPE,
+  type Wants,
+} from "@sequoia-leaf/factory";
 
 import { type DepositName, DEPOSITS, noDeposits, Refusal } from "./rule.ts";
 
@@ -90,7 +100,7 @@ export function roundly(v: number): number {
 const timesOf = (count: number, times: number): number => (times === 1 ? count : roundly(count * times));
 
 /** A guild plot's number for 192 tiles, for a plot of `tiles`: as many times as its tiles are 192, round, never under the guild plot's own. */
-const byArea = (v: number, tiles: number): number => Math.max(v, roundly((v * tiles) / RISE.tiles));
+const byArea = (v: number, tiles: number): number => Math.max(v, roundly((v * tiles) / PLOT_TILES));
 
 /** A number rounded up to two figures, as a price is: 625 is 630, 3,851 is 3,900. */
 export function upTwo(v: number): number {
@@ -106,10 +116,10 @@ export function upTwo(v: number): number {
 export function curveCost(line: readonly { readonly price: number }[], from: number, tiles: number): number {
   let cost = 0;
   for (let t = from; t < from + tiles;) {
-    const k = Math.floor(t / RISE.tiles);
+    const k = Math.floor(t / PLOT_TILES);
     const own = line[Math.min(k, line.length - 1)];
-    const run = k < line.length ? Math.min(from + tiles, (k + 1) * RISE.tiles) - t : from + tiles - t;
-    cost += ((own?.price ?? 0) * run) / RISE.tiles;
+    const run = k < line.length ? Math.min(from + tiles, (k + 1) * PLOT_TILES) - t : from + tiles - t;
+    cost += ((own?.price ?? 0) * run) / PLOT_TILES;
     t += run;
   }
   return cost;
@@ -148,7 +158,7 @@ export function pricesOf(plots: readonly ToPrice[], clearing = 1, laid: Readonly
     for (const n of ours) {
       const plot = plots[n];
       if (plot === undefined) continue;
-      const at = Math.min(Math.floor(from / RISE.tiles), line.length - 1);
+      const at = Math.min(Math.floor(from / PLOT_TILES), line.length - 1);
       const own = line[at];
       if (own === undefined) throw new Error(`The guild land has no plot of ring ${ring}.`);
       const price = upTwo(curveCost(line, from, plot.tiles));
@@ -157,7 +167,7 @@ export function pricesOf(plots: readonly ToPrice[], clearing = 1, laid: Readonly
     }
     plots.forEach((plot, n) => {
       const own = all.find((g) => plot.ring === ring && g.id === plot.as);
-      if (own !== undefined) out[n] = { price: own.price, step: own.step, clearing: times(own.clearing, RISE.tiles) };
+      if (own !== undefined) out[n] = { price: own.price, step: own.step, clearing: times(own.clearing, PLOT_TILES) };
     });
   }
   return out;

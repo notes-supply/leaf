@@ -8,7 +8,7 @@
  * that.
  */
 import { vnoise } from "@sequoia-leaf/core/plane.ts";
-import { besideWater, item, LAND, type Land, NONE, REACH, RISE, squared, YARD_PLOT } from "@sequoia-leaf/factory";
+import { besideWater, item, LAND, type Land, NONE, PLOT_TILES, REACH, squared, YARD_PLOT } from "@sequoia-leaf/factory";
 
 import { SEED, type SiteGround } from "./ground.ts";
 import { besideOf } from "./grow.ts";
@@ -243,7 +243,7 @@ export const ROLE_IDS = ROLE_ORDER.map((r) => LAND.plots[ROLES[r]]?.id ?? "");
  * the ground a piece may stand on is never less than the guild plot's; and the least share of a guild plot's it may have. It grows on the outline only, so no seed water is
  * in it.
  */
-const ROLE_TILES = RISE.tiles + 24;
+const ROLE_TILES = PLOT_TILES + 24;
 const ROLE_LEAST = 0.8;
 /** Starts a role plot tries, at most, before a site is said to have no room for it. */
 const TRIES = 24;
@@ -305,7 +305,7 @@ export function rolePlotsOn(
     const tiles = starts
       .slice(0, TRIES)
       .map(grow)
-      .find((t) => t.length >= RISE.tiles * ROLE_LEAST);
+      .find((t) => t.length >= PLOT_TILES * ROLE_LEAST);
     if (tiles === undefined) throw new Refusal("This site has no room for your yard's first plots.");
     for (const i of tiles) [free[i], grownBy[i]] = [0, 1];
     middles.push(middle(tiles));

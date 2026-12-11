@@ -72,7 +72,7 @@ export interface PlotPrint {
   readonly why: string;
   /** What it costs the yard now. */
   readonly price: number;
-  /** What it says of how it rises in price (`riseLine`), where it is for sale and rises; else null. */
+  /** What buying it does to the price of the rest (`riseLine`), where it is for sale and rises; else null. */
   readonly rise: string | null;
   readonly state: "owned" | "for sale" | "not yet";
   readonly not: string | null;

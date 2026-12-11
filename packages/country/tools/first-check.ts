@@ -245,49 +245,6 @@ function judgedBy(ways: readonly Way[], things: readonly Thing[]): { way: Way; n
 
 const LAST = Math.max(...F.LAND.plots.map((q) => q.ring));
 
-/** How far, as a share, buying a ring's natural plots with the rise may come from buying the guild's for as many tiles. */
-const RISE_APART = 0.1;
-
-/**
- * Each ring from the second, its natural plots bought nearest first with the rise (`plotPrice`'s, by area), against the
- * guild ring's plots it stands for, cheapest first (the dearest past them), bought one by one for as many tiles, the
- * rise from the same land owned. Gives the rings further apart than `RISE_APART`, and the furthest as a share.
- */
-function riseApart(lp: F.LandParts, taken: ReadonlySet<string>): { readonly off: number; readonly apart: number } {
-  const guildIds = new Set(F.LAND.plots.map((p) => p.id));
-  const tiles = new Map<number, number>();
-  for (const p of lp.plot) if (p !== F.NONE) tiles.set(p, (tiles.get(p) ?? 0) + 1);
-  const laid = lp.plots.reduce(
-    (a, p, k) => a + (guildIds.has(p.id) && p.ring >= F.RISE.from ? (tiles.get(k) ?? 0) : 0),
-    0,
-  );
-  let [n, ng, off, apart] = [laid / F.RISE.tiles, laid / F.RISE.tiles, 0, 0];
-  for (const ring of [...new Set(lp.plots.map((p) => p.ring))]
-    .filter((r) => r >= F.RISE.from)
-    .toSorted((a, b) => a - b)) {
-    let [nat, theirs, left] = [0, 0, 0];
-    lp.plots.forEach((p, k) => {
-      if (p.ring !== ring || guildIds.has(p.id)) return;
-      const span = (tiles.get(k) ?? 0) / F.RISE.tiles;
-      nat += F.risenOver(p.price, n, span);
-      n += span;
-      left += tiles.get(k) ?? 0;
-    });
-    const all = F.LAND.plots.filter((q) => q.ring === Math.min(ring, LAST));
-    const line = (ring > LAST ? [] : all.filter((q) => !taken.has(q.id))).toSorted((a, b) => a.price - b.price);
-    const dearest = Math.max(...(line.length > 0 ? line : all).map((q) => q.price));
-    for (let k = 0; left > 0; k++) {
-      const piece = Math.min(F.RISE.tiles, left);
-      theirs += F.risen(((line[k]?.price ?? dearest) * piece) / F.RISE.tiles, ng);
-      [ng, left] = [ng + piece / F.RISE.tiles, left - piece];
-    }
-    const share = theirs > 0 ? Math.abs(nat / theirs - 1) : 0;
-    if (share > RISE_APART) off++;
-    apart = Math.max(apart, share);
-  }
-  return { off, apart };
-}
-
 /** The step a price is rounded up to: its second figure. */
 const priceStep = (v: number): number => 10 ** Math.max(0, Math.floor(Math.log10(Math.max(1, v))) - 1);
 
@@ -390,7 +347,7 @@ const short = { yard: 0, redwoods: 0 };
 const refusals = new Map<string, number>();
 /** The home sites the land maker accepts for a new yard: the homes there are after refusals. */
 const accepted: number[] = [];
-const rates = { lands: 0, notHeld: 0, refused: 0, ringsOff: 0, worst: 0, risenOff: 0, risenWorst: 0 };
+const rates = { lands: 0, notHeld: 0, refused: 0, ringsOff: 0, worst: 0 };
 let [n, sites, waterLeast, banksLeast] = [-1, 0, Infinity, Infinity];
 const homes = world.sites.flatMap((s, place) => (s.kind === "home" ? [{ s, place }] : []));
 /** Notes a land's rings against the guild's price curve. */
@@ -399,11 +356,6 @@ const rated = (lp: F.LandParts, grown: boolean): void => {
   rates.lands++;
   rates.ringsOff += off;
   rates.worst = Math.max(rates.worst, apart);
-  const guildIds = new Set(F.LAND.plots.map((p) => p.id));
-  const taken = new Set([...lp.plots.map((p) => p.id).filter((id) => guildIds.has(id)), ...(grown ? ROLE_IDS : [])]);
-  const risen = riseApart(lp, taken);
-  rates.risenOff += risen.off;
-  rates.risenWorst = Math.max(rates.risenWorst, risen.apart);
 };
 /** Whether these plots (the yard plot's and those opened, by step `open` and before) meet a goal as `need` says, joined to the yard plot. */
 function meets(l: Read, opened: readonly number[], g: (typeof GOALS)[number], need: Need): boolean {
@@ -519,7 +471,6 @@ const failed =
   short.redwoods +
   (banksLeast < GUILD_BANKS ? 1 : 0) +
   rates.ringsOff +
-  rates.risenOff +
   (refused * 20 >= sites ? refused : 0);
 console.log(
   JSON.stringify({
@@ -543,7 +494,6 @@ console.log(
     rates: {
       ...rates,
       worst: Math.round(rates.worst * 1000) / 10,
-      risenWorst: Math.round(rates.risenWorst * 1000) / 10,
     },
   }),
 );
