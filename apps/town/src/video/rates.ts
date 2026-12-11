@@ -59,16 +59,22 @@ const W = 275;
 const FRAME = 5;
 const HEAD = 16;
 const EAVE = 2;
-/** Where a sheet's words start and end, how far under the eave, and how far over the frame's foot. */
+/**
+ * Where a sheet's words start and end, how far under the eave, and how far over the frame's foot. The foot is left
+ * bare for Discord's "ALT" badge, which it lays over a described picture's bottom left corner: 38 by 26 of the
+ * picture's pixels on a desktop, 19 by 13 of a sheet's.
+ */
 const LEFT = FRAME + 8;
 const RIGHT = W - LEFT;
-const TOP = FRAME + HEAD + EAVE + 6;
-const FOOT = FRAME + 6;
+const TOP = FRAME + HEAD + EAVE + 5;
+const FOOT = FRAME + 13;
 /** A line of words (the font's letters are 7 tall, and stand 1 under where they are written), a row of a sheet, a row of medals, and the room between a sheet's parts. */
 const LINE = 8;
 const ROW = 10;
 const TIER = 13;
-const PART = 5;
+const PART = 4;
+/** Between a table's name and its rows. */
+const NAMED = 2;
 /** From where one column of numbers ends to where the next does. */
 const COLUMN = 50;
 /** A large number is three times the size of the words, its digits 21 tall, or the largest size at which all fit. */
@@ -213,7 +219,7 @@ const goalsText = (choice: Choice): string =>
 
 function questsSheet(p: Extract<RatesPicture, { kind: "quests" }>): HTMLCanvasElement {
   const rows = p.slots.reduce((total, slot) => total + slot.choices.length, 0);
-  const tall = TOP + p.slots.length * (LINE + 3) + rows * ROW + Math.max(0, p.slots.length - 1) * PART + FOOT;
+  const tall = TOP + p.slots.length * (LINE + NAMED) + rows * ROW + Math.max(0, p.slots.length - 1) * PART + FOOT;
   const { c, g } = sheet("Quests", tall, 11);
   let y = TOP;
   p.slots.forEach((slot, i) => {
@@ -222,7 +228,7 @@ function questsSheet(p: Extract<RatesPicture, { kind: "quests" }>): HTMLCanvasEl
       ending(g, "Leaf", endOf(0, 2), y, { colour: DIM });
       ending(g, "XP", endOf(1, 2), y, { colour: DIM });
     }
-    y += LINE + 3;
+    y += LINE + NAMED;
     bands(g, y, slot.choices.length, ROW);
     for (const choice of slot.choices) {
       say(g, goalsText(choice), LEFT, y, { colour: DIM });
@@ -237,13 +243,13 @@ function questsSheet(p: Extract<RatesPicture, { kind: "quests" }>): HTMLCanvasEl
 
 function milestonesSheet(p: Extract<RatesPicture, { kind: "milestones" }>): HTMLCanvasElement {
   const tiers = p.ladders[0]?.tiers ?? [];
-  const tall = TOP + LINE + 3 + tiers.length * TIER + FOOT;
+  const tall = TOP + LINE + NAMED + tiers.length * TIER + FOOT;
   const { c, g } = sheet("Milestones", tall, 5);
   const many = p.ladders.length;
   let y = TOP;
   say(g, "Leaf at each tier", LEFT, y, { colour: HEADED });
   p.ladders.forEach((ladder, i) => ending(g, ladder.name, endOf(i, many), y, { colour: DIM }));
-  y += LINE + 3;
+  y += LINE + NAMED;
   bands(g, y, tiers.length, TIER);
   for (const tier of tiers) {
     g.drawImage(medal(tier.id), LEFT, y + 1);

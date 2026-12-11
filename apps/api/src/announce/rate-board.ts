@@ -43,7 +43,7 @@ export type RatesPicture =
  * Which drawing of the card this is. Raise it when the sheets or the mark are drawn another way: Discord's card is
  * drawn and sent again only when this or what it says changes.
  */
-const LOOK = 1;
+const LOOK = 2;
 
 const COMPONENTS_V2 = 1 << 15;
 const MEDIA = 12;
