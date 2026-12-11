@@ -61,7 +61,9 @@ describe("a page's own files", () => {
   test("are those from where the page came, never a proxy's beacon or an extension's script", () => {
     const origin = "https://leaf.test";
     expect(ownFile(JS, origin)).toBe(true);
-    expect(ownFile("https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07", origin)).toBe(false);
+    expect(ownFile("https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07", origin)).toBe(
+      false,
+    );
     expect(ownFile("https://leaf.test.elsewhere.example/index-bbbb2222.js", origin)).toBe(false);
     expect(ownFile("chrome-extension://abcdefgh/inject.js", origin)).toBe(false);
   });

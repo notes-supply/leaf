@@ -66,16 +66,14 @@ const CASES: Case[] = [
       expect: { loads: 2, updating: true, reports: 1 },
     },
   ]),
-  ...["town", "works"].map(
-    (page): Case => ({
-      name: `${page}: a script from elsewhere that cannot be loaded`,
-      page,
-      missing: "css",
-      fails: 0,
-      foreign: true,
-      expect: { loads: 1, updating: false, reports: 0 },
-    }),
-  ),
+  ...["town", "works"].map((page): Case => ({
+    name: `${page}: a script from elsewhere that cannot be loaded`,
+    page,
+    missing: "css",
+    fails: 0,
+    foreign: true,
+    expect: { loads: 1, updating: false, reports: 0 },
+  })),
   {
     name: "battler: styles missing once, the 404 kept a year",
     page: "battler",
