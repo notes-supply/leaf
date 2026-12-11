@@ -149,6 +149,9 @@ console.log(
   `carried water most: straight shore ${Math.max(0, ...shapes.map((r) => r.water.side))} (fails over ${WATER_SIDE}), largest pool ${Math.max(0, ...shapes.map((r) => r.water.largest))} tiles`,
 );
 console.log(
+  `water kept beside what it built: longest straight shore ${Math.max(0, ...shapes.map((r) => r.water.kept))} (the player's, never failed)`,
+);
+console.log(
   `owned land's longest straight side, before and after, each yard: ${shapes.map((r) => `${r.outline[0]}>${r.outline[1]}`).join(" ")}`,
 );
 for (const l of explained) console.log(l);

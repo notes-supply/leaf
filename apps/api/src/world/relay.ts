@@ -5,7 +5,9 @@
  * in a worker (`layInWorker`), one yard at a time: a sweep lays a few yards (`sweep`, every few seconds), and a yard
  * opened before its turn goes first in line, its page told it is catching up meanwhile (`opening`). Each re-lay is one
  * placing in the yard's lane, and in its transaction the yard's text as it stood is kept (`works_relaid`), so it can be
- * put back by hand. Counted in `leaf_works_relaid_total` by result (`relaid`, `housed`, `off_world`, or why not), and
+ * put back by hand. The worker gates each re-lay (`gateOf`): one that would lose any progress is held, nothing written.
+ * Counted in `leaf_works_relaid_total` by result (`relaid`, `housed`, `off_world`, `held`, or why not), what a held one
+ * would have lost in `leaf_works_relay_held_total` by kind, and
  * `leaf_works_old_yards` says how many are left.
  */
 import type { PlayerId } from "@sequoia-leaf/core";
@@ -13,7 +15,7 @@ import * as F from "@sequoia-leaf/factory";
 import { Clock, Context, Deferred, Effect, Exit, Layer, Metric, Option, Schema, Semaphore } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
-import { worksOldYards, worksRelaid } from "../metrics.ts";
+import { worksOldYards, worksRelaid, worksRelayHeld } from "../metrics.ts";
 import type { Behind } from "../play/catching.ts";
 import { type Bodies, GAMES } from "../play/games.ts";
 import { Play, type Playing, Unheld } from "../play/service.ts";
@@ -49,12 +51,16 @@ function returnedOf(text: string | undefined): Given[] {
   }
 }
 
-/** What a re-lay made, as its worker said: the yard as it stood, the pieces given back, the home picked, and whether it is on a home. */
+/**
+ * What a re-lay made, as its worker said: the yard as it stood, the pieces given back, the home picked, whether it is on
+ * a home, and what it would have lost, by kind, where the worker held it (`gateOf`).
+ */
 interface Made {
   was: string;
   returned: readonly F.Returned[];
   picked: number | null;
   home: boolean;
+  held: readonly string[];
 }
 
 /** Yards a sweep lays again, at most. */
@@ -127,7 +133,7 @@ export class Relays extends Context.Service<
                 })
               : [regions.site(mine)].filter((s) => s !== undefined);
           const now = yield* Clock.currentTimeMillis;
-          const made: Made = { was: "", returned: [], picked: null, home: false };
+          const made: Made = { was: "", returned: [], picked: null, home: false, held: [] };
           const hold = Effect.gen(function* () {
             if (made.picked !== null) {
               const is = yield* claims.hold(player, made.picked, now);
@@ -148,9 +154,10 @@ export class Relays extends Context.Service<
                   ...homesSent(country.regions, sites),
                   ways: [],
                 }),
-                ({ laid, home }) => {
+                ({ laid, home, held }) => {
                   const site = home === null ? undefined : sites[home];
                   Object.assign(made, {
+                    held,
                     was: standing,
                     returned: "refused" in laid ? [] : laid.returned,
                     picked: mine === null && site !== undefined ? site.site.id : null,
@@ -177,8 +184,12 @@ export class Relays extends Context.Service<
           // A worker that failed is tried again on a later sweep.
           if (result === "not_laid") looked.delete(player);
           yield* Metric.update(worksRelaid({ result }), 1);
+          // Held: nothing written, the yard as it was; what it would have lost counted by kind, and looked at once.
+          for (const reason of made.held) yield* Metric.update(worksRelayHeld({ reason }), 1);
           if (placed.status !== "placed")
-            yield* Effect.logWarning("works_relay_refused").pipe(Effect.annotateLogs({ result }));
+            yield* Effect.logWarning("works_relay_refused").pipe(
+              Effect.annotateLogs({ result, held: made.held.join(",") }),
+            );
         });
 
       /**

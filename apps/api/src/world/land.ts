@@ -112,7 +112,8 @@ export function relaid(home: Home | null, text: string, bodies: Bodies, pace: ()
   const y = F.decode(text, landsOf(text, bodies));
   if (y === null) return { refused: "unreadable", why: "That yard does not read" };
   if (!preWorld(y)) return { refused: "unchanged", why: "That yard's land is the world's already" };
-  const rule = homeRule(builtOf(y));
+  // It stood on the guild land, even one that never ran: its room by its depot comes with it (`ran`).
+  const rule = homeRule({ ...builtOf(y), ran: true });
   const ground =
     home === null
       ? offWorldGround(ruleNeeds(rule), y.seed ?? 0x0ff)

@@ -43,7 +43,7 @@ import {
 import { SEED, type SiteGround, siteGround, treesAround } from "./ground.ts";
 import { besideOf, type Grown, growPlots } from "./grow.ts";
 import { type Facts, Namer } from "./names.ts";
-import { bumped, poolsOn, roundedOut, SLIGHT, wave } from "./pools.ts";
+import { bumped, poolsOn, roundedOut, shoresOn, SLIGHT, wave } from "./pools.ts";
 import { pricesOf } from "./rings.ts";
 import { CLEAR, HOME_BOX, type Laying, ringBoxOf, roomOn } from "./room.ts";
 import { type DepositName, DEPOSITS, homeRule, noDeposits, Refusal, type SiteRule } from "./rule.ts";
@@ -354,8 +354,21 @@ function relaidParts(g: SiteGround, rule: SiteRule, b: Built): HomeParts {
   const fordsHad = ours.reduce((n, p) => n + p.holds.ford, 0);
   const fordsHas = on.plot.reduce((n, _p, i) => n + (owned(i) && on.water[i] === 1 && on.ford[i] === 1 ? 1 : 0), 0);
   fordsOn(lay, owned, fordsHad - fordsHas);
-  const offers = offersOn(g, on, own, b, [dx, dy], ours.length);
+  const offers = offersOn(g, on, b, [dx, dy], ours.length);
   offers.forEach((p, k) => carryOn(lay, own, fell, ours.length + k, p.holds, salt, false));
+  // Last, no straight shore left on the water carried on: a bay or a spit where one is.
+  shoresOn(
+    g,
+    on,
+    carried,
+    (i, q) =>
+      g.inside[i] === 1 &&
+      on.plot[i] === q &&
+      kept[i] !== 1 &&
+      on.water[i] === 0 &&
+      on.deposit[i] === NONE &&
+      on.trunk[i] === 0,
+  );
   // Past them, natural plots of about a guild plot's size, as the guild land's plots near it were.
   const near = grownBy(own, g.w, g.h, NEAR_PLOTS);
   const ringAt = (x: number, y: number): number => (near[y * g.w + x] === 1 ? 1 : 0);
@@ -655,21 +668,29 @@ function ownPlotsOn(
     label[best] = k;
     has.add(k);
   }
-  // The rest of its land to the nearest plot, across and down.
+  // The rest of its land to the nearest plot, across and down, and corner to corner: none of it left on no plot.
   const todo = Array.from(label.keys()).filter((j) => (label[j] ?? -1) >= 0);
-  for (let k = 0; k < todo.length; k++)
-    for (const j of besideOf(todo[k] ?? 0, g.w, g.h, near))
-      if (j >= 0 && own[j] === 1 && label[j] === -1) {
-        label[j] = label[todo[k] ?? 0] ?? -1;
+  for (let k = 0; k < todo.length; k++) {
+    const i = todo[k] ?? 0;
+    const [x, z] = [i % g.w, Math.floor(i / g.w)];
+    for (let ez = -1; ez <= 1; ez++)
+      for (let ex = -1; ex <= 1; ex++) {
+        const [a, c] = [x + ex, z + ez];
+        const j = c * g.w + a;
+        if (a < 0 || c < 0 || a >= g.w || c >= g.h || own[j] !== 1 || label[j] !== -1) continue;
+        label[j] = label[i] ?? -1;
         todo.push(j);
       }
+  }
   label.forEach((k, j) => k >= 0 && (on.plot[j] = k));
   return ours.map((p): Carried => {
     const was = b.plots[p];
     if (was === undefined) throw new Error(`No plot ${p}.`);
     const parts = { id: relaidId(was.id), name: was.name, why: was.why, price: 0, ring: was.ring, step: was.step };
     // What it was worth is kept, as it is priced at nothing now: none for a plot it owned at no price.
-    return { parts: { ...parts, area: was.tiles, ...(was.price > 0 ? { worth: was.price } : {}) }, holds: was.holds };
+    // What it was worth carried on from land to land: its base price the first time, as kept after.
+    const worth = was.worth ?? was.price;
+    return { parts: { ...parts, area: was.tiles, ...(worth > 0 ? { worth } : {}) }, holds: was.holds };
   });
 }
 
@@ -682,21 +703,22 @@ export const offerId = (id: string): string => `n-${id}`;
  * (`offerId`), its name, ring, step, price and clearing, and the size the rules counted it (`area`), so it costs what it
  * cost. One with no room beside the land is not carried.
  */
-function offersOn(
-  g: SiteGround,
-  on: Laying,
-  own: Uint8Array,
-  b: Built,
-  [dx, dy]: readonly [number, number],
-  from: number,
-): Carried[] {
+function offersOn(g: SiteGround, on: Laying, b: Built, [dx, dy]: readonly [number, number], from: number): Carried[] {
   const out: Carried[] = [];
   const near = new Int32Array(4);
   const open = (j: number): boolean => j >= 0 && g.inside[j] === 1 && on.plot[j] === NONE && on.water[j] === 0;
-  b.plots.forEach((was, p) => {
-    if (!was.offer) return;
+  // Next to a plot the yard owns (numbered below `from`), so it is for sale there as it was.
+  const mine = (j: number): boolean => besideOf(j, g.w, g.h, near).some((k) => k >= 0 && (on.plot[k] ?? NONE) < from);
+  // The plots it holds first (cleared, being cleared), so each has room next to its land and stays for sale.
+  const order = b.plots
+    .map((_was, p) => p)
+    .toSorted((x, z) => Number(b.plots[z]?.held) - Number(b.plots[x]?.held) || x - z);
+  for (const p of order) {
+    const was = b.plots[p];
+    if (was === undefined || !was.offer) continue;
     const q = from + out.length;
-    // Where it lay against the yard's land, if that is free; else the free tile next to the land nearest its middle.
+    // Where it lay against the yard's land, if that is free; else the free tile next to the land nearest its middle; and
+    // for one the yard holds (cleared, being cleared), else the free tile anywhere nearest its middle: it is never lost.
     const seeds: number[] = [];
     let [sx, sz, sn] = [0, 0, 0];
     for (let i = 0; i < b.plot.length; i++) {
@@ -705,19 +727,24 @@ function offersOn(
       [sx, sz, sn] = [sx + x, sz + z, sn + 1];
       if (x < 0 || z < 0 || x >= g.w || z >= g.h) continue;
       const j = z * g.w + x;
-      if (open(j) && besideOf(j, g.w, g.h, near).some((k) => k >= 0 && own[k] === 1)) seeds.push(j);
+      if (open(j) && mine(j)) seeds.push(j);
     }
-    if (seeds.length === 0 && sn > 0) {
+    const nearest = (by: (j: number) => boolean): number => {
       const [mx, mz] = [sx / sn, sz / sn];
       let best = -1;
       for (let j = 0; j < on.plot.length; j++) {
-        if (!open(j) || !besideOf(j, g.w, g.h, near).some((k) => k >= 0 && own[k] === 1)) continue;
+        if (!open(j) || !by(j)) continue;
         const d = ((j % g.w) - mx) ** 2 + (Math.floor(j / g.w) - mz) ** 2;
         if (best < 0 || d < ((best % g.w) - mx) ** 2 + (Math.floor(best / g.w) - mz) ** 2) best = j;
       }
-      if (best >= 0) seeds.push(best);
+      return best;
+    };
+    if (seeds.length === 0 && sn > 0) {
+      const best = nearest(mine);
+      const any = best < 0 && was.held ? nearest(() => true) : best;
+      if (any >= 0) seeds.push(any);
     }
-    if (seeds.length === 0) return;
+    if (seeds.length === 0) continue;
     let n = 0;
     const todo = [...seeds];
     for (const j of seeds) on.plot[j] = q;
@@ -743,7 +770,7 @@ function offersOn(
       parts: { ...parts, ...(was.clearing === null ? {} : { clearing: was.clearing }), area: was.tiles },
       holds: was.holds,
     });
-  });
+  }
   return out;
 }
 

@@ -162,6 +162,13 @@ export const worksRelaid = seriesOf(
     incremental: true,
   }),
 );
+/** What a re-lay the sweep held would have lost, by kind: one for each kind, each time a yard is held (`world/relay.ts`). */
+export const worksRelayHeld = seriesOf(
+  Metric.counter("leaf_works_relay_held_total", {
+    description: "Works yards the sweep did not lay again because it would have lost progress, by what",
+    incremental: true,
+  }),
+);
 /** Works yards of before the world left: not looked at yet this run of Leaf, or refused (`world/relay.ts`). */
 export const worksOldYards = Metric.gauge("leaf_works_old_yards", {
   description: "Works yards of before the world not yet laid again",

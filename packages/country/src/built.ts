@@ -4,11 +4,15 @@
  * plot but its yard plot is a new yard, which takes a new yard's first land (`first.ts`) instead.
  */
 import {
+  cellsOf,
+  DX,
+  DY,
   isItem,
   itemName,
   NONE,
   piecesOf,
   reachedPlots,
+  SPANS,
   tunnelOf,
   type Wants,
   type Yard,
@@ -65,9 +69,13 @@ export interface Built {
     readonly price: number;
     readonly clearing: Wants | null;
     readonly tiles: number;
+    /** What it was worth (`PlotParts.worth`), where its land keeps it. */
+    readonly worth: number | undefined;
     readonly holds: Holding;
     readonly owned: boolean;
     readonly offer: boolean;
+    /** Whether the yard holds anything of it but owns it not: has cleared it, is clearing it, or has smog on it. */
+    readonly held: boolean;
   }[];
   /** How many tiles it owns. */
   readonly owned: number;
@@ -94,8 +102,14 @@ export function builtOf(y: Yard): Built {
     const step = land.step[(y.dir[i] ?? 0) & 3] ?? 0;
     for (let n = 1, j = i + step; n <= (y.span[i] ?? 0) && j >= 0 && j < w * h; n++, j += step) on[j] = 1;
   }
+  // A saved plan of the whole yard, every tile it would stand on: each piece's tiles, a tunnel's way under too.
   for (const b of y.blueprints)
-    if (b?.whole === true && b.site === undefined) for (const p of piecesOf(b.pieces)) mark(p.x, p.y);
+    if (b?.whole === true && b.site === undefined)
+      for (const p of piecesOf(b.pieces)) {
+        for (const [x, z] of cellsOf(p)) mark(x, z);
+        if (SPANS[p.kind] === 1)
+          for (let n = 1; n <= p.span; n++) mark(p.x + (DX[p.dir & 3] ?? 0) * n, p.y + (DY[p.dir & 3] ?? 0) * n);
+      }
   const stand = on.slice();
   land.trees.forEach((tiles, t) => {
     if (y.felled[t] === 1) for (const i of tiles) on[i] = 1;
@@ -161,9 +175,13 @@ export function builtOf(y: Yard): Built {
       price: p.price,
       clearing: p.clearing === null ? null : wantsOf(p.clearing),
       tiles: p.tiles,
+      worth: p.worth,
       holds: holds[p.plot] ?? { deposit: new Map(), water: 0, ford: 0, trees: 0 },
       owned: y.plots.includes(p.plot),
-      offer: !y.plots.includes(p.plot) && land.touch[p.plot]?.some((q) => y.plots.includes(q)) === true,
+      // Next to what it owns, or held besides: cleared, being cleared, or with smog on it.
+      offer:
+        !y.plots.includes(p.plot) && (land.touch[p.plot]?.some((q) => y.plots.includes(q)) === true || held.has(p.id)),
+      held: !y.plots.includes(p.plot) && held.has(p.id),
     })),
     owned,
     next,

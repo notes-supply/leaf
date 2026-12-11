@@ -39,12 +39,14 @@ export const Laid = Schema.Struct({
       returned: Schema.Array(Schema.Struct({ kind: Schema.Int, count: Schema.Int })),
     }),
     Schema.Struct({
-      refused: Schema.Literals(["settled", "too_small", "no_room", "not_placed", "unreadable", "unchanged"]),
+      refused: Schema.Literals(["settled", "too_small", "no_room", "not_placed", "unreadable", "unchanged", "held"]),
       why: Schema.String,
     }),
   ]),
   /** Which of `homes` it was laid on; null for none (off the world, or refused). */
   home: Schema.NullOr(Schema.Int),
+  /** What a re-lay would have lost, by kind, so it was held and not written (`gateOf`): none for one laid. */
+  held: Schema.Array(Schema.String),
   /** Each home that had no room, why. */
   said: Schema.Array(Schema.String),
   /** Milliseconds it worked, and all it took (working and resting). */
@@ -96,6 +98,7 @@ export const laidInWorker = (laying: typeof Laying.Type) =>
       Effect.as(Effect.logError("A yard's land was not made in its worker", cause), {
         laid: { refused: "not_laid", why: "Leaf could not make that land just now. Try again." },
         home: null,
+        held: [],
         said: [],
         busy: 0,
         took: 0,

@@ -8,6 +8,7 @@ import { Effect, Layer } from "effect";
 import { RpcServer } from "effect/rpc";
 
 import { firstTaking, type Home, placing, relaid, siteIn } from "../world/land.ts";
+import { lostOf } from "../world/relay-gate.ts";
 import { overWorker } from "./platform.ts";
 import { type RegionSent, Relaying } from "./relaying.ts";
 
@@ -75,11 +76,16 @@ const handlers = Relaying.toLayer(
             ? { laid: relaid(null, text, records, pace), home: null }
             : { laid: took.laid, home: took.index };
         };
-        const { laid, home } = laidOf();
+        const { laid: made, home } = laidOf();
+        // The sweep gates itself (12-11, the lead): a re-lay that would lose any progress is not written.
+        const held = kind === "take" || "refused" in made ? [] : lostOf(text, records, made);
+        pace();
+        const laid = held.length > 0 ? { refused: "held" as const, why: `It would lose ${held.join(", ")}` } : made;
         worked.busy += performance.now() - worked.since;
         return {
           laid: "refused" in laid ? laid : { ...laid, returned: laid.returned ?? [] },
           home,
+          held,
           said,
           busy: worked.busy,
           took: performance.now() - started,
