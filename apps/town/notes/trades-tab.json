@@ -1,0 +1,9 @@
+{
+  "id": "trades-tab",
+  "at": "2026-12-11T05:02Z",
+  "title": "trades have a tab now",
+  "lines": [
+    "there's a Trades tab in Critters. make an offer at a table, answer offers made to you, withdraw yours, and read what each finished trade moved.",
+    "moonlit critters say \"Moonlit\" in words, so nobody trades one away by squinting. trading is still shut, so for now the tab just says \"Trading is not open yet.\""
+  ]
+}

@@ -4,7 +4,7 @@ import { NUMBERS } from "@sequoia-leaf/critters/numbers.ts";
 import { type Place, placeOf } from "@sequoia-leaf/critters/places.ts";
 import type { HomeWhy, Item, Jar, Match, Stretch, Wild } from "@sequoia-leaf/critters/shapes.ts";
 import { SPECIES, type Told } from "@sequoia-leaf/critters/species.ts";
-import { REFUSALS } from "@sequoia-leaf/critters/words.ts";
+import { REFUSALS, TRADE_REFUSALS } from "@sequoia-leaf/critters/words.ts";
 import { duration, whole } from "@sequoia-leaf/kit/say.ts";
 
 const KINDS: ReadonlyMap<string, Told> = new Map(SPECIES.map((s) => [s.id, s]));
@@ -244,4 +244,48 @@ export function peopleNamed(all: readonly Someone[], typed: string): Someone[] {
   return all
     .filter((p) => has === "" || p.name.toLowerCase().includes(has))
     .toSorted((a, b) => NEAREST.indexOf(a.where) - NEAREST.indexOf(b.where) || a.name.localeCompare(b.name));
+}
+
+// ---------- trades ----------
+
+export const TRADING_SHUT = "Trading is not open yet.";
+/** Said where an offer is sent: Leaf keeps an offer exactly as it was made. */
+export const OFFER_FIXED = "An offer cannot be changed once it is sent. You can withdraw it while it waits.";
+
+/** How long ago a moment of Leaf's clock was, to the minute: "12 min ago". */
+export function since(at: number, now: number): string {
+  const minutes = Math.max(0, Math.floor((now - at) / 60_000));
+  return minutes === 0 ? "Just now" : `${duration(minutes * 60)} ago`;
+}
+
+/** How an offer that waits no longer ended, said to the player who made it (`made`) or the one it was to. */
+export function offerEnded(
+  o: { readonly status: string; readonly void: { readonly code: string; readonly by: "maker" | "taker" } | null },
+  made: boolean,
+): string {
+  if (o.status === "declined") return made ? "They declined it." : "You declined it.";
+  if (o.status === "withdrawn") return made ? "You withdrew it." : "They withdrew it.";
+  if (o.status === "expired") return "It ran out with no answer.";
+  if (o.status === "traded") return "Traded.";
+  if (o.status !== "void" || o.void === null) return "It waits.";
+  const words: Readonly<Record<string, { readonly you: string; readonly they: string }>> = TRADE_REFUSALS;
+  const mine = o.void.by === (made ? "maker" : "taker");
+  return `Void. ${words[o.void.code]?.[mine ? "you" : "they"] ?? "Something it named was gone."}`;
+}
+
+/** One thing of an offer in words: "Windhover (level 33, moonlit)", "2 glass jars". */
+export function thingTold(
+  t:
+    | { readonly kind: "critter"; readonly name: string; readonly level: number; readonly moonlit: boolean }
+    | { readonly kind: "item"; readonly item: Item; readonly count: number },
+): string {
+  if (t.kind === "critter") return `${t.name} (level ${t.level}${t.moonlit ? ", moonlit" : ""})`;
+  const name = ITEM_WORDS[t.item].name.toLowerCase();
+  return `${t.count} ${name}${t.count > 1 && name.endsWith("jar") ? "s" : ""}`;
+}
+/** A side of an offer in words: its things in a row, or "nothing". */
+export function offerTold(things: readonly string[]): string {
+  const last = things.at(-1);
+  if (last === undefined) return "nothing";
+  return things.length === 1 ? last : `${things.slice(0, -1).join(", ")} and ${last}`;
 }

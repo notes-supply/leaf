@@ -1,0 +1,482 @@
+[
+  ["size", 1280, 760],
+  ["wait", 2500],
+  [
+    "eval",
+    "fetch(\"/v1/game/admin/tuning/trade\", { method: \"PUT\", headers: {\"Content-Type\": \"application/json\", \"Authorization\": \"Bearer staff\"}, body: JSON.stringify({\"open\": false, \"waiting\": 10, \"things\": 6, \"daily\": 10, \"hours\": 48}) }).then(async (r) => r.status)"
+  ],
+  [
+    "eval",
+    "fetch('/sign-in?as=birchwood&return_to=' + encodeURIComponent(location.href)).then(() => 'signed in as birchwood')"
+  ],
+  [
+    "eval",
+    "fetch(\"/test/play/critters\", { method: \"POST\", headers: {\"Content-Type\": \"application/json\"}, body: JSON.stringify({\"stage\": [{\"fresh\": true}, {\"hollow\": [{\"species\": \"coo\", \"level\": 22}, {\"species\": \"bandit\", \"level\": 31, \"moonlit\": true}, {\"species\": \"bumble\", \"level\": 5}, {\"species\": \"whistle\", \"level\": 38}, {\"species\": \"scree\", \"level\": 27}], \"bag\": {\"glass\": 4, \"amber\": 1, \"sap\": 2, \"honey\": 3}}]}) }).then(async (r) => r.text())"
+  ],
+  [
+    "eval",
+    "fetch('/sign-in?as=mossling&return_to=' + encodeURIComponent(location.href)).then(() => 'signed in as mossling')"
+  ],
+  [
+    "eval",
+    "fetch(\"/test/play/critters\", { method: \"POST\", headers: {\"Content-Type\": \"application/json\"}, body: JSON.stringify({\"stage\": [{\"fresh\": true}, {\"hollow\": [{\"species\": \"quill\", \"level\": 12}, {\"species\": \"nip\", \"level\": 26}, {\"species\": \"bask\", \"level\": 9}, {\"species\": \"stoop\", \"level\": 33}], \"bag\": {\"glass\": 4, \"amber\": 1, \"sap\": 2, \"honey\": 3}}]}) }).then(async (r) => r.text())"
+  ],
+  ["eval", "fetch('/sign-in?return_to=' + encodeURIComponent(location.href)).then(() => 'signed in')"],
+  [
+    "eval",
+    "fetch(\"/test/play/critters\", { method: \"POST\", headers: {\"Content-Type\": \"application/json\"}, body: JSON.stringify({\"stage\": [{\"fresh\": true}, {\"hollow\": [{\"species\": \"tump\", \"level\": 14, \"party\": true}, {\"species\": \"smudge\", \"level\": 12, \"party\": true}, {\"species\": \"lorn\", \"level\": 22, \"party\": true}, {\"species\": \"stoop\", \"level\": 33, \"moonlit\": true, \"party\": false}, {\"species\": \"quill\", \"level\": 11, \"party\": false}, {\"species\": \"bob\", \"level\": 6, \"party\": false}, {\"species\": \"nip\", \"level\": 15, \"party\": false}, {\"species\": \"hush\", \"level\": 31, \"party\": false}], \"bag\": {\"clay\": 9, \"glass\": 3, \"amber\": 2, \"sap\": 5, \"honey\": 2}}]}) }).then(async (r) => r.text())"
+  ],
+  ["eval", "(setTimeout(() => location.reload(), 30), 'reload')"],
+  ["wait", 6000],
+  ["eval", "(document.querySelector('#arrival .k-btn')?.click(), 'letter')"],
+  ["wait", 1200],
+  [
+    "eval",
+    "(window.__long = [], new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push(Math.round(e.duration)); }).observe({ entryTypes: ['longtask'] }), 'watching long tasks')"
+  ],
+  ["eval", "(window.town.critters(), 'critters')"],
+  ["wait", 3200],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\"[data-tab=trades]\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", "[data-tab=trades]"],
+  ["wait", 900],
+  ["shot", "01-trades-shut"],
+  [
+    "eval",
+    "(() => { if (!([...document.querySelectorAll('#critters .k-toast, #critters [role=status]')].some((n) => n.textContent.includes(\"Trading is not open yet.\")))) throw new Error(\"not so: shut, the Trades sheet says so\"); return \"shut, the Trades sheet says so\"; })()"
+  ],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\".cr-finds [data-keep=offer]\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", ".cr-finds [data-keep=offer]"],
+  ["wait", 500],
+  [
+    "eval",
+    "(() => { if (!(document.querySelector('.cr-people') === null)) throw new Error(\"not so: shut, New offer starts nothing\"); return \"shut, New offer starts nothing\"; })()"
+  ],
+  [
+    "eval",
+    "fetch(\"/v1/game/admin/tuning/trade\", { method: \"PUT\", headers: {\"Content-Type\": \"application/json\", \"Authorization\": \"Bearer staff\"}, body: JSON.stringify({\"open\": true, \"waiting\": 10, \"things\": 6, \"daily\": 10, \"hours\": 48}) }).then(async (r) => r.status)"
+  ],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\"[data-tab=bag]\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", "[data-tab=bag]"],
+  ["wait", 900],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\"[data-tab=trades]\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", "[data-tab=trades]"],
+  ["wait", 900],
+  ["shot", "02-trades-open"],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\".cr-finds [data-keep=offer]\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", ".cr-finds [data-keep=offer]"],
+  ["wait", 900],
+  ["shot", "03-pick-whom"],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\".cr-sheet .k-field\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", ".cr-sheet .k-field"],
+  ["key", "b"],
+  ["key", "i"],
+  ["key", "r"],
+  ["key", "c"],
+  ["key", "h"],
+  ["wait", 600],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\".cr-person\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", ".cr-person"],
+  ["wait", 1500],
+  ["shot", "04-table"],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\".cr-holding.mine [data-thing='shelf mine c1']\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  [
+    "downAt",
+    "(() => { const r = document.querySelector(\".cr-holding.mine [data-thing='shelf mine c1']\").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"
+  ],
+  ["wait", 60],
+  [
+    "moveAt",
+    "(() => { const p = (() => { const r = document.querySelector(\".cr-holding.mine [data-thing='shelf mine c1']\").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })(), q = (() => { const r = document.querySelector(\".cr-table\").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })(); return { x: p.x + (q.x - p.x) * 0.2, y: p.y + (q.y - p.y) * 0.2 }; })()"
+  ],
+  ["wait", 60],
+  [
+    "moveAt",
+    "(() => { const p = (() => { const r = document.querySelector(\".cr-holding.mine [data-thing='shelf mine c1']\").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })(), q = (() => { const r = document.querySelector(\".cr-table\").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })(); return { x: p.x + (q.x - p.x) * 0.5, y: p.y + (q.y - p.y) * 0.5 }; })()"
+  ],
+  ["wait", 60],
+  ["shot", "05-carrying"],
+  [
+    "moveAt",
+    "(() => { const r = document.querySelector(\".cr-table\").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"
+  ],
+  ["wait", 80],
+  [
+    "upAt",
+    "(() => { const r = document.querySelector(\".cr-table\").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"
+  ],
+  ["wait", 500],
+  [
+    "eval",
+    "(() => { if (!(document.querySelector(\"[data-thing='table mine c1']\") !== null)) throw new Error(\"not so: a card carried to the table is on it\"); return \"a card carried to the table is on it\"; })()"
+  ],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\".cr-holding.mine [data-thing='shelf mine c4']\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", ".cr-holding.mine [data-thing='shelf mine c4']"],
+  ["wait", 400],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\"[data-thing='shelf mine iglass']\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", "[data-thing='shelf mine iglass']"],
+  ["wait", 300],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\"[data-thing='shelf mine iglass']\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", "[data-thing='shelf mine iglass']"],
+  ["wait", 300],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\".cr-holding.theirs [data-thing='shelf theirs c2']\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", ".cr-holding.theirs [data-thing='shelf theirs c2']"],
+  ["wait", 400],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\"[data-thing='shelf theirs ihoney']\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", "[data-thing='shelf theirs ihoney']"],
+  ["wait", 400],
+  ["shot", "06-offer-built"],
+  [
+    "eval",
+    "(() => { if (!([...document.querySelectorAll('#critters .k-toast, #critters [role=status]')].some((n) => n.textContent.includes(\"moonlit\")))) throw new Error(\"not so: a moonlit critter in an offer is said in words where it is sent\"); return \"a moonlit critter in an offer is said in words where it is sent\"; })()"
+  ],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\"[data-thing='table mine c1']\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  [
+    "downAt",
+    "(() => { const r = document.querySelector(\"[data-thing='table mine c1']\").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"
+  ],
+  ["wait", 60],
+  [
+    "moveAt",
+    "(() => { const p = (() => { const r = document.querySelector(\"[data-thing='table mine c1']\").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })(), q = (() => { const r = document.querySelector(\".cr-holding.mine .cr-shelf\").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })(); return { x: p.x + (q.x - p.x) * 0.2, y: p.y + (q.y - p.y) * 0.2 }; })()"
+  ],
+  ["wait", 60],
+  [
+    "moveAt",
+    "(() => { const p = (() => { const r = document.querySelector(\"[data-thing='table mine c1']\").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })(), q = (() => { const r = document.querySelector(\".cr-holding.mine .cr-shelf\").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })(); return { x: p.x + (q.x - p.x) * 0.5, y: p.y + (q.y - p.y) * 0.5 }; })()"
+  ],
+  ["wait", 60],
+  [
+    "moveAt",
+    "(() => { const r = document.querySelector(\".cr-holding.mine .cr-shelf\").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"
+  ],
+  ["wait", 80],
+  [
+    "upAt",
+    "(() => { const r = document.querySelector(\".cr-holding.mine .cr-shelf\").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"
+  ],
+  ["wait", 500],
+  [
+    "eval",
+    "(() => { if (!(document.querySelector(\"[data-thing='table mine c1']\") === null)) throw new Error(\"not so: a card carried off the table is off it\"); return \"a card carried off the table is off it\"; })()"
+  ],
+  ["shot", "07-one-taken-back"],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\"[data-keep=send]\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", "[data-keep=send]"],
+  ["wait", 1600],
+  [
+    "eval",
+    "(() => { if (!([...document.querySelectorAll('#critters .k-toast, #critters [role=status]')].some((n) => n.textContent.includes(\"Offer sent to Birchwood\")))) throw new Error(\"not so: the offer is sent\"); return \"the offer is sent\"; })()"
+  ],
+  ["shot", "08-offer-waits"],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\".cr-finds [data-keep=offer]\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", ".cr-finds [data-keep=offer]"],
+  ["wait", 900],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\".cr-sheet .k-field\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", ".cr-sheet .k-field"],
+  ["key", "m"],
+  ["key", "o"],
+  ["key", "s"],
+  ["key", "s"],
+  ["wait", 600],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\".cr-person\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", ".cr-person"],
+  ["wait", 1500],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\"[data-thing='shelf mine isap']\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", "[data-thing='shelf mine isap']"],
+  ["wait", 300],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\"[data-keep=send]\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", "[data-keep=send]"],
+  ["wait", 1600],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\"[data-keep^='withdraw']\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", "[data-keep^='withdraw']"],
+  ["wait", 1500],
+  [
+    "eval",
+    "(() => { if (!([...document.querySelectorAll('#critters .k-toast, #critters [role=status]')].some((n) => n.textContent.includes(\"Offer withdrawn.\")))) throw new Error(\"not so: an offer of one's own is withdrawn\"); return \"an offer of one's own is withdrawn\"; })()"
+  ],
+  ["shot", "09-withdrawn"],
+  [
+    "eval",
+    "fetch('/sign-in?as=mossling&return_to=' + encodeURIComponent(location.href)).then(() => 'signed in as mossling')"
+  ],
+  [
+    "eval",
+    "fetch(\"/v1/game/trades\", { method: \"POST\", headers: {\"Content-Type\": \"application/json\"}, body: JSON.stringify({\"id\": 'tour:' + crypto.randomUUID(), \"with\": \"7e570000-0000-4000-8000-000000000001\", \"gives\": [{\"kind\": \"critter\", \"n\": 2}], \"takes\": [{\"kind\": \"critter\", \"n\": 8}]}) }).then(async (r) => r.status)"
+  ],
+  [
+    "eval",
+    "fetch('/sign-in?as=birchwood&return_to=' + encodeURIComponent(location.href)).then(() => 'signed in as birchwood')"
+  ],
+  [
+    "eval",
+    "fetch(\"/v1/game/trades\", { method: \"POST\", headers: {\"Content-Type\": \"application/json\"}, body: JSON.stringify({\"id\": 'tour:' + crypto.randomUUID(), \"with\": \"7e570000-0000-4000-8000-000000000001\", \"gives\": [{\"kind\": \"critter\", \"n\": 2}, {\"kind\": \"item\", \"item\": \"honey\", \"count\": 2}], \"takes\": [{\"kind\": \"critter\", \"n\": 5}, {\"kind\": \"item\", \"item\": \"amber\", \"count\": 1}]}) }).then(async (r) => r.status)"
+  ],
+  ["eval", "fetch('/sign-in?return_to=' + encodeURIComponent(location.href)).then(() => 'signed in')"],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\"[data-tab=bag]\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", "[data-tab=bag]"],
+  ["wait", 900],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\"[data-tab=trades]\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", "[data-tab=trades]"],
+  ["wait", 900],
+  [
+    "eval",
+    "(() => { if (!(document.querySelectorAll(\"[data-keep^='accept']\").length === 2)) throw new Error(\"not so: two offers wait for an answer\"); return \"two offers wait for an answer\"; })()"
+  ],
+  ["shot", "10-offers-to-you"],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\"[data-keep^='decline']\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", "[data-keep^='decline']"],
+  ["wait", 1500],
+  [
+    "eval",
+    "(() => { if (!([...document.querySelectorAll('#critters .k-toast, #critters [role=status]')].some((n) => n.textContent.includes(\"Offer declined.\")))) throw new Error(\"not so: an offer is declined\"); return \"an offer is declined\"; })()"
+  ],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\"[data-keep^='accept']\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", "[data-keep^='accept']"],
+  ["wait", 500],
+  ["shot", "11-accept-asks-again"],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\"[data-keep^='accept']\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", "[data-keep^='accept']"],
+  ["wait", 2000],
+  [
+    "eval",
+    "(() => { if (!([...document.querySelectorAll('#critters .k-toast, #critters [role=status]')].some((n) => n.textContent.includes(\"Traded with\")))) throw new Error(\"not so: an offer accepted is a trade\"); return \"an offer accepted is a trade\"; })()"
+  ],
+  ["shot", "12-traded"],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\"[data-tab=hollow]\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", "[data-tab=hollow]"],
+  ["wait", 900],
+  ["shot", "13-hollow-after"],
+  [
+    "eval",
+    "fetch('/sign-in?as=birchwood&return_to=' + encodeURIComponent(location.href)).then(() => 'signed in as birchwood')"
+  ],
+  [
+    "eval",
+    "fetch('/v1/game/trades').then((r) => r.json()).then((t) => fetch('/v1/game/trades/' + t.waiting_in[0].id + '/accept', { method: 'POST' })).then((r) => r.status)"
+  ],
+  ["eval", "fetch('/sign-in?return_to=' + encodeURIComponent(location.href)).then(() => 'signed in')"],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\"[data-tab=trades]\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", "[data-tab=trades]"],
+  ["wait", 900],
+  ["wait", 600],
+  ["shot", "14-finished-trades"],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\".cr-finds [data-keep=offer]\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", ".cr-finds [data-keep=offer]"],
+  ["wait", 900],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\".cr-sheet .k-field\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", ".cr-sheet .k-field"],
+  ["key", "q"],
+  ["key", "u"],
+  ["key", "i"],
+  ["key", "l"],
+  ["wait", 600],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\".cr-person\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", ".cr-person"],
+  ["wait", 1500],
+  ["wait", 600],
+  [
+    "eval",
+    "(() => { if (!([...document.querySelectorAll('#critters .k-toast, #critters [role=status]')].some((n) => n.textContent.includes(\"They have not picked their first critter.\")))) throw new Error(\"not so: whom has not started is said at the table\"); return \"whom has not started is said at the table\"; })()"
+  ],
+  ["shot", "15-not-started"],
+  ["eval", "fetch('/sign-in?return_to=' + encodeURIComponent(location.href)).then(() => 'signed in')"],
+  [
+    "eval",
+    "fetch(\"/test/play/critters\", { method: \"POST\", headers: {\"Content-Type\": \"application/json\"}, body: JSON.stringify({\"stage\": [{\"fresh\": true}, {\"hollow\": [{\"species\": \"tump\", \"level\": 14, \"party\": true}, {\"species\": \"smudge\", \"level\": 12, \"party\": true}, {\"species\": \"lorn\", \"level\": 22, \"party\": true}, {\"species\": \"stoop\", \"level\": 33, \"moonlit\": true, \"party\": false}, {\"species\": \"quill\", \"level\": 11, \"party\": false}, {\"species\": \"bob\", \"level\": 6, \"party\": false}, {\"species\": \"nip\", \"level\": 15, \"party\": false}, {\"species\": \"hush\", \"level\": 31, \"party\": false}], \"bag\": {\"clay\": 9, \"glass\": 3, \"amber\": 2, \"sap\": 5, \"honey\": 2}}, {\"walk\": {\"place\": \"cornton-fields\", \"minutes\": 60, \"ago\": 5, \"sap\": 1, \"seed\": 11}}]}) }).then(async (r) => r.text())"
+  ],
+  ["eval", "(setTimeout(() => location.reload(), 30), 'reload')"],
+  ["wait", 6000],
+  ["eval", "(document.querySelector('#arrival .k-btn')?.click(), 'letter')"],
+  ["wait", 1200],
+  [
+    "eval",
+    "(window.__long = [], new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push(Math.round(e.duration)); }).observe({ entryTypes: ['longtask'] }), 'watching long tasks')"
+  ],
+  ["eval", "(window.town.critters(), 'critters')"],
+  ["wait", 3200],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\"[data-tab=trades]\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", "[data-tab=trades]"],
+  ["wait", 900],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\".cr-finds [data-keep=offer]\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", ".cr-finds [data-keep=offer]"],
+  ["wait", 900],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\".cr-sheet .k-field\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", ".cr-sheet .k-field"],
+  ["key", "b"],
+  ["key", "i"],
+  ["key", "r"],
+  ["key", "c"],
+  ["key", "h"],
+  ["wait", 600],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\".cr-person\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", ".cr-person"],
+  ["wait", 1500],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\".cr-holding.mine [data-thing='shelf mine c1']\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", ".cr-holding.mine [data-thing='shelf mine c1']"],
+  ["wait", 600],
+  [
+    "eval",
+    "(() => { if (!([...document.querySelectorAll('#critters .k-toast, #critters [role=status]')].some((n) => n.textContent.includes(\"That critter is out on a walk.\")))) throw new Error(\"not so: a critter out on a walk cannot be offered\"); return \"a critter out on a walk cannot be offered\"; })()"
+  ],
+  ["shot", "16-out-on-a-walk"],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\".cr-holding.mine [data-thing='shelf mine c4']\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", ".cr-holding.mine [data-thing='shelf mine c4']"],
+  ["wait", 250],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\".cr-holding.mine [data-thing='shelf mine c5']\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", ".cr-holding.mine [data-thing='shelf mine c5']"],
+  ["wait", 250],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\".cr-holding.mine [data-thing='shelf mine c6']\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", ".cr-holding.mine [data-thing='shelf mine c6']"],
+  ["wait", 250],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\".cr-holding.mine [data-thing='shelf mine c7']\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", ".cr-holding.mine [data-thing='shelf mine c7']"],
+  ["wait", 250],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\".cr-holding.mine [data-thing='shelf mine c8']\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", ".cr-holding.mine [data-thing='shelf mine c8']"],
+  ["wait", 250],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\"[data-thing='shelf mine iglass']\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", "[data-thing='shelf mine iglass']"],
+  ["wait", 300],
+  [
+    "eval",
+    "(() => { const e = document.querySelector(\"[data-thing='shelf mine isap']\"); if (!e) return 'nothing there'; e.scrollIntoView({ block: 'center' }); const sc = e.closest('.k-scroll'); const tb = sc?.querySelector('.cr-table'); const sd = sc?.querySelector('.cr-send'); if (!sc || !tb || !sd || getComputedStyle(tb).position !== 'sticky' || tb.contains(e) || e === sd) return 'in view'; const r = e.getBoundingClientRect(); sc.scrollTop += r.top + r.height / 2 - (tb.getBoundingClientRect().bottom + sd.getBoundingClientRect().top) / 2; return 'in view between'; })()"
+  ],
+  ["click", "[data-thing='shelf mine isap']"],
+  ["wait", 500],
+  [
+    "eval",
+    "(() => { if (!([...document.querySelectorAll('#critters .k-toast, #critters [role=status]')].some((n) => n.textContent.includes(\"A side of an offer names at most 6 things.\")))) throw new Error(\"not so: a side of an offer holds 6 things\"); return \"a side of an offer holds 6 things\"; })()"
+  ],
+  ["shot", "17-six-things"],
+  ["eval", "'long tasks since the screen opened: ' + JSON.stringify(window.__long)"],
+  [
+    "eval",
+    "fetch(\"/v1/game/admin/tuning/trade\", { method: \"PUT\", headers: {\"Content-Type\": \"application/json\", \"Authorization\": \"Bearer staff\"}, body: JSON.stringify({\"open\": false, \"waiting\": 10, \"things\": 6, \"daily\": 10, \"hours\": 48}) }).then(async (r) => r.status)"
+  ]
+]

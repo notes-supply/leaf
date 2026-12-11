@@ -104,6 +104,7 @@ const DOCK = {
     ".BB....BB.",
     "BB......BB",
   ],
+  trades: ["..gGGGGg..", ".gG....yy.", "gG....yyyy", "..........", "yyyy....Gg", ".yy....Gg.", "..gGGGGg.."],
   sightings: ["...gGGg...", ".gGGGGGGg.", "gGGGGGGGGg", "gGwkGGwkGg", "gGGGGGGGGg", ".dgggggggd"],
 } as const;
 export type DockPicture = keyof typeof DOCK;

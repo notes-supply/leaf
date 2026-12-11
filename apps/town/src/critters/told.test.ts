@@ -10,12 +10,16 @@ import {
   foughtLine,
   jarOpened,
   matchLine,
+  offerEnded,
+  offerTold,
   paidLine,
   peopleNamed,
   ratingMoved,
   refusedLine,
+  since,
   type Someone,
   stretchTold,
+  thingTold,
   until,
   xpOf,
 } from "./told.ts";
@@ -153,5 +157,35 @@ describe("a match told", () => {
     expect(peopleNamed(all, "").map((p) => p.name)).toEqual(["Ash", "Sedge", "Birchwood", "Rowan"]);
     expect(peopleNamed(all, " bIrch ").map((p) => p.id)).toEqual(["2"]);
     expect(peopleNamed(all, "nobody")).toEqual([]);
+  });
+});
+
+describe("a trade told", () => {
+  it("says an offer's things in a row, a moonlit critter as one, and nothing as nothing", () => {
+    const told = [
+      thingTold({ kind: "critter", name: "Windhover", level: 33, moonlit: true }),
+      thingTold({ kind: "critter", name: "Biscuit", level: 9, moonlit: false }),
+      thingTold({ kind: "item", item: "glass", count: 2 }),
+    ];
+    expect(told).toEqual(["Windhover (level 33, moonlit)", "Biscuit (level 9)", "2 glass jars"]);
+    expect(offerTold(told)).toBe("Windhover (level 33, moonlit), Biscuit (level 9) and 2 glass jars");
+    expect(thingTold({ kind: "item", item: "amber", count: 1 })).toBe("1 amber jar");
+    expect(thingTold({ kind: "item", item: "sap", count: 3 })).toBe("3 sap");
+    expect(offerTold([])).toBe("nothing");
+  });
+
+  it("says how an offer ended to each of its two players, a void one with whose thing was gone", () => {
+    expect(offerEnded({ status: "declined", void: null }, true)).toBe("They declined it.");
+    expect(offerEnded({ status: "declined", void: null }, false)).toBe("You declined it.");
+    expect(offerEnded({ status: "withdrawn", void: null }, false)).toBe("They withdrew it.");
+    expect(offerEnded({ status: "expired", void: null }, true)).toBe("It ran out with no answer.");
+    const gone = { status: "void", void: { code: "walking", by: "maker" } } as const;
+    expect(offerEnded(gone, true)).toBe("Void. That critter is out on a walk.");
+    expect(offerEnded(gone, false)).toBe("Void. That critter of theirs is out on a walk.");
+  });
+
+  it("says how long ago, to the minute", () => {
+    expect(since(1_000_000, 1_000_000 + 59_000)).toBe("Just now");
+    expect(since(1_000_000, 1_000_000 + 12 * 60_000)).toBe("12 min ago");
   });
 });

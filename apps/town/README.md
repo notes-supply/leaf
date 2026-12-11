@@ -36,7 +36,8 @@ restart `bun run dev` after editing one.
   what is played on it (a throw and its ends; being chosen, setting off, coming home, a change of form) ·
   `scenery.ts`, `hollowart.ts`, `things.ts` the habitats, the hollow, the jars · `panels.ts`, `catching.ts`,
   `brought.ts`, `hollow.ts`, `card.ts` what stands round the stage · `battles.ts` the rating, finding a match, a
-  spar and the last matches · `people.ts` picking another player · `replay.ts`, `fightplay.ts` a match's fight worked out again and played on the stage
+  spar and the last matches · `people.ts` picking another player · `trades.ts`,
+  `trading.ts` Leaf's trade routes read and asked, and the offers, the trades and the table an offer is made at · `replay.ts`, `fightplay.ts` a match's fight worked out again and played on the stage
   (fetched when one is first watched) · `told.ts` its words and what it works out of Leaf's view · `wire.ts`,
   `play.ts` reading Leaf · `sound.ts` · `critters.css`
 - `treasury.ts`, `signpost.ts`, `camps.ts`, `mailbox.ts` the Treasury, ways between camps, the mailbox
@@ -61,5 +62,5 @@ restart `bun run dev` after editing one.
 
 `review/` holds scripts that open the town in headless browsers (`perf.ts`, with `--suite collection`; `reconnect.ts`; tours, with `collection*.json`
 and `critters*.json`, whose states `apps/api/test/stage-critters.ts` stages; `critters-battles*.json` has other members keep a party
-by a real command before it presses Find a match), and the art sheets (`sheet-page.ts`: `?sheet`, `?sheet=map` the labelled
+by a real command before it presses Find a match; `critters-trades*.json` needs the local Leaf started with `--admin`, and opens trading as staff do), and the art sheets (`sheet-page.ts`: `?sheet`, `?sheet=map` the labelled
 layout, and more; `critters-sheet.ts` draws Critters' habitats and hollow off the page).
