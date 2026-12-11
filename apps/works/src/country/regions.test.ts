@@ -5,9 +5,7 @@ import { endOf, firstRegion, type RegionFile } from "@sequoia-leaf/world/regions
 
 import { type Ask, Country, type Pictures } from "./regions.ts";
 
-const FIRST = firstRegion(
-  readFileSync(new URL("../../../../packages/world/data/world.json", import.meta.url), "utf8"),
-);
+const FIRST = firstRegion(readFileSync(new URL("../../../../packages/world/data/world.json", import.meta.url), "utf8"));
 /** A grown region north of the first, with nothing on it: what a read of its pictures is about here. */
 const NORTH: RegionFile = {
   region: 1,
