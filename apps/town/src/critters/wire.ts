@@ -10,6 +10,11 @@ import {
 } from "@sequoia-leaf/critters/shapes.ts";
 import { isRecord } from "@sequoia-leaf/kit/net.ts";
 
+/** What this page shows of Leaf's view: all of it but the matches between players, which have no screen here yet. */
+export type PageView = Omit<CrittersView, "battles">;
+/** What its own commands are answered with: a match's note is never among them. */
+export type PageNote = Exclude<Note, { readonly t: "matched" }>;
+
 const whole = (v: unknown, least = 0): v is number => typeof v === "number" && Number.isInteger(v) && v >= least;
 const text = (v: unknown): v is string => typeof v === "string" && v.length > 0;
 const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => list.some((x) => x === v);
@@ -130,7 +135,7 @@ function bag(v: unknown): Bag | null {
 }
 
 /** Leaf's view of a player's critters, read into the rules' own types; null for anything these rules could not have made. */
-export function readView(v: unknown): CrittersView | null {
+export function readView(v: unknown): PageView | null {
   if (!isRecord(v)) return null;
   const starters = names(v.starters);
   const hollow = listOf(v.hollow, critter);
@@ -159,7 +164,7 @@ export function readView(v: unknown): CrittersView | null {
 
 const forSale = (v: unknown): v is ForSale => oneOf(FOR_SALE, v);
 
-function note(v: unknown): Note | null {
+function note(v: unknown): PageNote | null {
   if (!isRecord(v)) return null;
   switch (v.t) {
     case "started": {
@@ -200,4 +205,11 @@ function note(v: unknown): Note | null {
   }
 }
 
-export const readNotes = (v: unknown): Note[] | null => listOf(v, note);
+/** The notes a command gave; a match's, which this page never asks for, is passed over. */
+export const readNotes = (v: unknown): PageNote[] | null =>
+  Array.isArray(v)
+    ? listOf(
+        v.filter((n) => !isRecord(n) || n.t !== "matched"),
+        note,
+      )
+    : null;

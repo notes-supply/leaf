@@ -1,11 +1,11 @@
-import type { Command, CrittersView, Note } from "@sequoia-leaf/critters";
+import type { Command } from "@sequoia-leaf/critters";
 import { member } from "@sequoia-leaf/kit/live.ts";
 import { openPlay, type Play, type Trouble } from "@sequoia-leaf/kit/play.ts";
 
 import { troubleCard } from "../leaf.ts";
-import { readNotes, readView } from "./wire.ts";
+import { type PageNote, type PageView, readNotes, readView } from "./wire.ts";
 
-export type CrittersPlay = Play<CrittersView, Command, Note>;
+export type CrittersPlay = Play<PageView, Command, PageNote>;
 
 // The page has one play of Critters, kept between visits to its screen; it asks Leaf nothing while the screen is shut.
 const page: {
@@ -17,7 +17,7 @@ const page: {
 async function open(): Promise<CrittersPlay | { trouble: Trouble }> {
   const me = member();
   if (!me) return { trouble: "closed" };
-  const opened = await openPlay<CrittersView, Command, Note>(
+  const opened = await openPlay<PageView, Command, PageNote>(
     "critters",
     { view: readView, notes: readNotes },
     { player: me.id, away: () => !page.watched() },

@@ -12,6 +12,13 @@ const ctx = (now: number, seed = 7) => ({
   awards: [],
   postcards: {},
 });
+/** What the page shows of a view: all but the matches between players. */
+const shown = (view: ReturnType<typeof CRITTERS.view>) =>
+  Object.fromEntries(Object.entries(view).filter(([field]) => field !== "battles"));
+/** Two values the same, whatever their types. */
+function same(read: unknown, made: unknown): void {
+  expect(read).toEqual(made);
+}
 /** What Leaf sends: the rules' own view and notes, through JSON. */
 const sent = (v: unknown): unknown => JSON.parse(JSON.stringify(v));
 const done = (state: State, command: unknown, now: number) => {
@@ -26,7 +33,7 @@ describe("reading what Leaf sends of Critters", () => {
   it("reads the rules' own view at every step of a game, and the notes each command gave", () => {
     const HOUR = 3_600_000;
     let state = newState(ctx(0));
-    expect(readView(sent(CRITTERS.view(state, ctx(0))))).toEqual(CRITTERS.view(state, ctx(0)));
+    same(readView(sent(CRITTERS.view(state, ctx(0)))), shown(CRITTERS.view(state, ctx(0))));
     const steps: [unknown, number][] = [
       [{ do: "start", species: "tump" }, 1],
       [{ do: "name", n: 1, name: "Moss" }, 2],
@@ -37,15 +44,16 @@ describe("reading what Leaf sends of Critters", () => {
     for (const [command, now] of steps) {
       const answer = done(state, command, now);
       state = answer.state;
-      expect(readNotes(sent(answer.notes))).toEqual([...answer.notes]);
+      const read: unknown = readNotes(sent(answer.notes));
+      expect(read).toEqual(sent(answer.notes));
       const view = CRITTERS.view(state, ctx(now));
-      expect(readView(sent(view))).toEqual(view);
+      same(readView(sent(view)), shown(view));
     }
     // A walk out, with its stretches, reads too; and a throw's note, caught or slipped.
     state = done(state, { do: "walk", place: "guild-lanes", minutes: 60, sap: 0 }, HOUR + 20).state;
     const out = CRITTERS.view(state, ctx(HOUR + 20 + 45 * 60_000));
     expect(out.walk?.stretches.length).toBeGreaterThan(0);
-    expect(readView(sent(out))).toEqual(out);
+    same(readView(sent(out)), shown(out));
     const waiting = out.sightings[0];
     if (waiting) {
       const thrown = done(
@@ -53,7 +61,8 @@ describe("reading what Leaf sends of Critters", () => {
         { do: "throw", sighting: waiting.n, jar: "clay" },
         HOUR * 2,
       );
-      expect(readNotes(sent(thrown.notes))).toEqual([...thrown.notes]);
+      const read: unknown = readNotes(sent(thrown.notes));
+      expect(read).toEqual(sent(thrown.notes));
     }
   });
 
@@ -64,6 +73,13 @@ describe("reading what Leaf sends of Critters", () => {
     expect(readView(null)).toBeNull();
     expect(readNotes([{ t: "caught", sighting: 3 }])).toBeNull();
     expect(readNotes([{ t: "something else" }])).toBeNull();
+    // A match's note is another screen's: passed over, never a fault.
+    expect(
+      readNotes([
+        { t: "matched", match: {} },
+        { t: "left", sighting: 3 },
+      ]),
+    ).toEqual([{ t: "left", sighting: 3 }]);
     expect(readNotes("no")).toBeNull();
   });
 });

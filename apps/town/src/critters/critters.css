@@ -408,6 +408,12 @@
 .cr-dwellers > .cr-pic {
   border-width: var(--u);
 }
+/* How long and what to carry, side by side under the places. */
+.cr-plan {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  gap: calc(var(--u) * 5);
+}
 .cr-lengths {
   padding: 0;
 }
@@ -695,8 +701,11 @@
   #critters.moment .cr-dock {
     display: flex;
   }
-  .cr-starters {
+  .cr-starters,
+  .cr-plan {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .cr-starters {
     overflow-y: auto;
   }
   .cr-who {
@@ -710,6 +719,27 @@
   }
   .cr-jars {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* A place's name has a line to itself, who lives there under it; what is bought has its buttons under its words. */
+  .cr-place,
+  .cr-item {
+    flex-wrap: wrap;
+  }
+  .cr-place > .cr-name {
+    flex-basis: 100%;
+  }
+  .cr-place > .cr-dwellers {
+    flex: 1;
+  }
+  .cr-item > .cr-lines {
+    flex-basis: 60%;
+  }
+  .cr-buys {
+    flex: 1 1 100%;
+    flex-direction: row;
+  }
+  .cr-buys > .k-btn {
+    flex: 1;
   }
   .cr-dexgrid {
     grid-template-columns: repeat(3, minmax(0, 1fr));

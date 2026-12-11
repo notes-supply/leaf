@@ -4,7 +4,7 @@
  * other; a dock opens the walk, the hollow, the dex and the bag. On a narrow window the stage is on top and
  * the rest are tabs under it. Leaf decides everything: this sends the game's commands and shows what comes back.
  */
-import type { Command, CrittersView, CritterView, Note, SightingView } from "@sequoia-leaf/critters";
+import type { Command, CritterView, SightingView } from "@sequoia-leaf/critters";
 import { placeOf } from "@sequoia-leaf/critters/places.ts";
 import type { Jar } from "@sequoia-leaf/critters/shapes.ts";
 import { SPECIES } from "@sequoia-leaf/critters/species.ts";
@@ -15,7 +15,7 @@ import { balance, watch } from "@sequoia-leaf/kit/purse.ts";
 import { coinsText } from "@sequoia-leaf/kit/say.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
-import type { Rect } from "@sequoia-leaf/kit/util.ts";
+import type { Pt, Rect } from "@sequoia-leaf/kit/util.ts";
 
 import { hooks } from "../game.ts";
 import { button } from "../hud.ts";
@@ -38,7 +38,7 @@ import {
 import { type CrittersPlay, crittersPlay } from "./play.ts";
 import { type Actor, inTurn, makeStage, type Shown } from "./stage.ts";
 import { dockPic, type DockPicture } from "./things.ts";
-import { type End, showInHand, toss } from "./throw.ts";
+import { type End, handAt, showInHand, toss } from "./throw.ts";
 import {
   asSetOff,
   type Brought,
@@ -54,6 +54,7 @@ import {
   stretchTold,
   until,
 } from "./told.ts";
+import type { PageNote, PageView } from "./wire.ts";
 
 const on: { view: { close(): void } | null; opening: boolean; shut: (() => void)[] } = {
   view: null,
@@ -94,6 +95,8 @@ const TABS: readonly { id: Tab; name: string; pic: DockPicture; narrow: boolean 
   { id: "bag", name: "Bag", pic: "bag", narrow: false },
 ];
 const narrow = (): boolean => window.innerWidth < 900;
+// In milliseconds.
+const ASK_AGAIN = 10_000;
 const starterKey = (species: string): string => `k${species}`;
 
 const sightingShown = (s: SightingView): Shown => ({
@@ -117,6 +120,8 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     playing: false,
     dex: { id: null as string | null },
     asked: 0,
+    /** When Leaf was last asked for what its clock had made due. */
+    refreshed: 0,
   };
 
   const canvas = el("canvas", "cr-stage", { "aria-hidden": "true" });
@@ -141,7 +146,7 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
   const dock = el("nav", "k-shelf cr-dock", { "aria-label": "Critters" });
   const root = el("div", "", { id: "critters" }, canvas, top, free, party, sights, sheet, over, dock);
 
-  const view = (): CrittersView => play.state;
+  const view = (): PageView => play.state;
   const hollowOf = (n: number): CritterView | undefined => view().hollow.find((c) => c.n === n);
 
   function say(text: string, tone: "gold" | "coral" | "leaf" = "gold"): void {
@@ -208,25 +213,27 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     } else void stage.show({ at: "home", party: here });
   }
 
-  /** The jar waits in the hand, and may be flung from it: pressed, drawn back and let go upward. */
+  /** The jar waits in the hand, and may be picked up and flung: it goes where it is carried, and flies from where it is let go. */
   function inHand(c: Catch, jar: Jar): void {
     const honey = c.honey && view().bag.honey > 0;
-    showInHand(rig, jar, honey);
-    const drag = { from: null as { x: number; y: number } | null, far: 0 };
+    const drag = { from: null as Pt | null, at: null as Pt | null, far: 0 };
+    showInHand(rig, jar, honey, () => drag.at);
     rig.grabs((kind, p) => {
-      const hand = { x: rig.lay().free.x + rig.lay().free.w * 0.24, y: rig.lay().feet + 7 };
       if (kind === "down") {
+        const hand = handAt(rig);
         if (c.busy || Math.abs(p.x - hand.x) > 12 || p.y < hand.y - 22 || p.y > hand.y + 8) return false;
-        drag.from = p;
-        drag.far = 0;
+        Object.assign(drag, { from: p, at: p, far: 0 });
+        sfx.pop();
         return true;
       }
       if (!drag.from) return false;
       drag.far = Math.max(drag.far, Math.hypot(p.x - drag.from.x, p.y - drag.from.y));
+      drag.at = p;
+      rig.wake();
       if (kind === "up") {
         const flung = drag.far > 8 && p.y < drag.from.y - 4;
-        drag.from = null;
-        if (flung) void throwNow();
+        Object.assign(drag, { from: null, at: null });
+        if (flung) void throwNow(p);
       }
       return true;
     });
@@ -238,8 +245,8 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     command: Command,
     onButton: HTMLElement | null = null,
     coins = 0,
-    predict?: (v: CrittersView) => CrittersView,
-  ): Promise<readonly Note[] | null> {
+    predict?: (v: PageView) => PageView,
+  ): Promise<readonly PageNote[] | null> {
     const answer = await waitingLook(onButton, play.send(command, predict, coins));
     if ("refused" in answer) {
       sfx.no();
@@ -252,7 +259,7 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     return answer.notes;
   }
 
-  function heard(note: Note): void {
+  function heard(note: PageNote): void {
     if (note.t === "set_off") void leaving();
     else if (note.t === "home") void homecoming(note);
     else if (note.t === "bought") {
@@ -288,7 +295,7 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     });
 
   /** A walk welcomed home: the party comes in as it left, what it brought is told, and each change of form is played. */
-  const homecoming = (note: Extract<Note, { t: "home" }>): Promise<void> =>
+  const homecoming = (note: Extract<PageNote, { t: "home" }>): Promise<void> =>
     during(async () => {
       const brought = broughtOf(note.walk, view());
       Object.assign(at, { brought, changed: new Set<number>(), tab: null, catch: null });
@@ -346,7 +353,8 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     render();
   }
 
-  async function throwNow(): Promise<void> {
+  /** Throws the jar in hand, from where a hand let it go if it was flung. */
+  async function throwNow(from: Pt | null = null): Promise<void> {
     const c = at.catch;
     const v = view();
     const jar = c && jarHeld(c, v.bag);
@@ -358,7 +366,7 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     c.came = null;
     at.playing = true;
     render();
-    const thrown = toss(rig, target, jar, honey);
+    const thrown = toss(rig, target, jar, honey, from);
     const answer = await play.send({ do: "throw", sighting: c.sighting.n, jar, honey });
     const note = "notes" in answer ? answer.notes.find((x) => x.t === "caught" || x.t === "slipped") : undefined;
     const end: End =
@@ -519,7 +527,9 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
       sheet.replaceChildren();
       return;
     }
-    const scrolled = drawn.sheet === kind ? (sheet.querySelector(".k-scroll")?.scrollTop ?? 0) : 0;
+    // What scrolls in the sheet stays where it was scrolled to while the sheet shows the same thing.
+    const scrollers = (): Element[] => [...sheet.querySelectorAll(".k-scroll, .cr-shelf")];
+    const scrolled = drawn.sheet === kind ? scrollers().map((n) => n.scrollTop) : [];
     drawn.sheet = kind;
     keepingFocus(sheet, () => {
       const { title, body } = sheetBody(kind);
@@ -534,8 +544,9 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
         );
       }
     });
-    const scroller = sheet.querySelector(".k-scroll");
-    if (scroller) scroller.scrollTop = kind === "walk" && view().walk ? scroller.scrollHeight : scrolled;
+    scrollers().forEach((n, i) => {
+      n.scrollTop = kind === "walk" && view().walk && i === 0 ? n.scrollHeight : (scrolled[i] ?? 0);
+    });
   }
 
   function renderSides(): void {
@@ -649,7 +660,9 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     if (walkTab) walkTab.textContent = dockSub("walk");
     // A walk comes home, and a clay jar back, by Leaf's clock: once it should have, Leaf is asked.
     const due = (v.walk && v.walk.home === null && now >= v.walk.until) || (v.clay.next !== null && now >= v.clay.next);
-    if (due && !at.playing && !document.hidden) void play.refresh();
+    if (!due || at.playing || document.hidden || performance.now() - at.refreshed < ASK_AGAIN) return;
+    at.refreshed = performance.now();
+    void play.refresh();
   }
 
   function purseNow(): void {
@@ -679,7 +692,10 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
   }
 
   document.body.append(root);
-  const done = dialog(root, "Critters", back1);
+  const done = dialog(root, "Critters", back1, (e) => {
+    const step = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+    return step !== 0 && !e.shiftKey && !(e.target instanceof HTMLInputElement) && hollow.step(step);
+  });
   address(true);
   purseNow();
   life.hold(

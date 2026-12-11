@@ -97,11 +97,12 @@ function drawLight(g: Ctx, j: JarNow, t: number, top: number): void {
   }
 }
 
-/** The jar standing in the hand, a little way up and down by the clock, until it is thrown. */
-export function showInHand(rig: Rig, jar: Jar, honey: boolean): void {
+/** The jar standing in the hand, a little way up and down by the clock, until it is thrown; or wherever a hand carries it (`carried`). */
+export function showInHand(rig: Rig, jar: Jar, honey: boolean, carried: () => Pt | null = () => null): void {
   rig.draws((g, t) => {
-    const at = handAt(rig);
-    const up = Math.floor(t * 2.2) % 2;
+    const held = carried();
+    const at = held ?? handAt(rig);
+    const up = held ? 0 : Math.floor(t * 2.2) % 2;
     drawJar(g, jar, { x: at.x, y: at.y - up, turn: 0, lean: 0, open: false, shown: true, rays: 0, beam: 0 });
     if (honey)
       for (let i = 0; i < 2; i++) R(g, at.x - 3 + i * 5, at.y - 13 - ((Math.floor(t * 5) + i * 2) % 4), 1, 2, GOLD[1]);

@@ -1,5 +1,5 @@
 /** What stands round the stage of Critters: the party, the sightings, the walk, the bag and the dex. */
-import type { Command, CrittersView, Note, SightingView } from "@sequoia-leaf/critters";
+import type { Command, SightingView } from "@sequoia-leaf/critters";
 import { NUMBERS } from "@sequoia-leaf/critters/numbers.ts";
 import { type Place, PLACES } from "@sequoia-leaf/critters/places.ts";
 import { FOR_SALE, type ForSale, ITEMS } from "@sequoia-leaf/critters/shapes.ts";
@@ -33,10 +33,11 @@ import {
   walkName,
   xpOf,
 } from "./told.ts";
+import type { PageNote, PageView } from "./wire.ts";
 
 export interface Host {
   readonly life: Scope;
-  view(): CrittersView;
+  view(): PageView;
   /** Leaf's clock. */
   now(): number;
   /** Does a command; the notes it gave, or null when it was refused, which the screen has then said. */
@@ -44,8 +45,8 @@ export interface Host {
     command: Command,
     on?: HTMLElement | null,
     coins?: number,
-    predict?: (v: CrittersView) => CrittersView,
-  ): Promise<readonly Note[] | null>;
+    predict?: (v: PageView) => PageView,
+  ): Promise<readonly PageNote[] | null>;
   catching(n: number): void;
   critter(n: number): void;
   render(): void;
@@ -116,7 +117,7 @@ export function partyRows(h: Host): HTMLElement[] {
   );
   return free > 0 ? [...rows, empty] : rows;
 }
-export const partyHead = (v: CrittersView): HTMLElement => head("Party", `${v.party.length} of ${NUMBERS.party}`);
+export const partyHead = (v: PageView): HTMLElement => head("Party", `${v.party.length} of ${NUMBERS.party}`);
 
 // ---------- the sightings ----------
 
@@ -165,7 +166,7 @@ export function sightingRows(h: Host): HTMLElement[] {
     return [el("div", "k-read k-dim cr-none", { text: "Nothing waits to be caught. A walk finds critters." })];
   return v.sightings.map((s) => sightingRow(h, s, !v.caught.includes(s.species)));
 }
-export const sightingsHead = (v: CrittersView): HTMLElement =>
+export const sightingsHead = (v: PageView): HTMLElement =>
   head("Sightings", `${v.sightings.length} of ${NUMBERS.sightings}`);
 
 // ---------- the walk ----------
@@ -176,7 +177,7 @@ interface Plan {
   minutes: number;
   sap: number;
 }
-function keptPlan(v: CrittersView): Plan {
+function keptPlan(v: PageView): Plan {
   const plan: Plan = { place: PLACES[0]?.id ?? "", minutes: 60, sap: 0 };
   try {
     const was: unknown = JSON.parse(keptText(KEPT) ?? "null");
@@ -192,7 +193,7 @@ function keptPlan(v: CrittersView): Plan {
 }
 
 /** Who lives at a place: those caught drawn, those seen as dark shapes, the rest not yet. */
-function dwellers(v: CrittersView, place: Place): HTMLElement {
+function dwellers(v: PageView, place: Place): HTMLElement {
   const there = SPECIES.filter((s) => s.lives.includes(place.habitat));
   return el(
     "span",
@@ -200,10 +201,10 @@ function dwellers(v: CrittersView, place: Place): HTMLElement {
     {},
     ...there.map((s) =>
       v.caught.includes(s.id)
-        ? framed(s.id, 1, { size: 20 })
+        ? framed(s.id, 1, { size: 16 })
         : v.seen.includes(s.id)
-          ? framed(s.id, 1, { dark: true, size: 20 })
-          : framed(null, 1, { size: 20 }),
+          ? framed(s.id, 1, { dark: true, size: 16 })
+          : framed(null, 1, { size: 16 }),
     ),
   );
 }
@@ -255,26 +256,40 @@ function planner(h: Host): HTMLElement[] {
   });
   if (v.party.length === 0) go.classList.add("off");
   return [
-    el("div", "k-label", { text: "Where" }),
     places,
-    el("div", "k-label", { text: "How long" }),
-    el("div", "k-tabs cr-lengths", {}, lengths.el),
-    el("div", "k-label", { text: "Sap to carry" }),
     el(
       "div",
-      "k-row cr-carry",
+      "cr-plan",
       {},
-      button("wood sm icon", [glyph("down")], () => step(-1)),
-      carried,
-      button("wood sm icon", [glyph("up")], () => step(1)),
-      el("span", "k-read k-dim k-grow", { text: `You hold ${v.bag.sap}. ${ITEM_WORDS.sap.does}` }),
+      el(
+        "div",
+        "k-col",
+        {},
+        el("div", "k-label", { text: "How long" }),
+        el("div", "k-tabs cr-lengths", {}, lengths.el),
+      ),
+      el(
+        "div",
+        "k-col",
+        {},
+        el("div", "k-label", { text: "Sap to carry" }),
+        el(
+          "div",
+          "k-row cr-carry",
+          {},
+          button("wood sm icon", [glyph("down")], () => step(-1)),
+          carried,
+          button("wood sm icon", [glyph("up")], () => step(1)),
+          el("span", "k-dim", { text: `of ${v.bag.sap}` }),
+        ),
+      ),
     ),
     go,
   ];
 }
 
 /** A walk as it has gone so far, each stretch told in the order it happened. */
-export function journal(v: CrittersView): HTMLElement {
+export function journal(v: PageView): HTMLElement {
   const walk = v.walk;
   const list = el("ol", "cr-journal");
   if (!walk) return list;
@@ -394,7 +409,7 @@ const rarity = (s: Told): HTMLElement => {
 };
 
 /** What is known of one species: all of it once caught, its name and where it lives once seen. */
-function known(v: CrittersView, s: Told): HTMLElement {
+function known(v: PageView, s: Told): HTMLElement {
   const caught = v.caught.includes(s.id);
   const lives = PLACES.filter((p) => s.lives.includes(p.habitat)).map((p) => `${p.name} (level ${p.level})`);
   const most = Math.max(0, ...v.hollow.filter((c) => c.species === s.id).map((c) => formNo(s.id, c.level)));

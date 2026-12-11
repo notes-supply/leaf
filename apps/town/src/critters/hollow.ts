@@ -28,6 +28,8 @@ export interface HollowUi {
   open(n: number): void;
   /** Steps back out of whatever of the hollow is open; false if nothing was. */
   back(): boolean;
+  /** Goes to the critter before or after the one whose view is open; false if none is. */
+  step(by: number): boolean;
 }
 
 type Sort = "level" | "newest" | "kind";
@@ -42,7 +44,14 @@ const slotAt = (e: Event): HTMLElement | null =>
 
 export function makeHollow(h: Host, root: HTMLElement, of: { show(): void; walking(): boolean }): HollowUi {
   const life: Scope = h.life;
-  const at = { sort: "level" as Sort, card: null as Opened | null, k: 0, dropped: 0, names: new Map<string, string>() };
+  const at = {
+    sort: "level" as Sort,
+    card: null as Opened | null,
+    k: 0,
+    dropped: 0,
+    shown: "",
+    names: new Map<string, string>(),
+  };
   const tray = el("div", "cr-tray");
   const grid = el("div", "cr-grid k0");
   const shelf = el("div", "cr-shelf", {}, grid);
@@ -219,8 +228,21 @@ export function makeHollow(h: Host, root: HTMLElement, of: { show(): void; walki
 
   function panel(): HTMLElement[] {
     const v = h.view();
-    renderTray();
-    renderGrid();
+    // The shelf is laid out again only when what it shows has changed: a card under a hand stays that card.
+    const key = JSON.stringify([
+      v.hollow.map((c) => [c.n, c.xp, c.name?.text]),
+      v.party,
+      at.sort,
+      of.walking(),
+      at.card?.prize(),
+      narrow(),
+      window.innerHeight < 900,
+    ]);
+    if (key !== at.shown) {
+      at.shown = key;
+      renderTray();
+      renderGrid();
+    }
     const sort = choices(SORTS, {
       kind: "radio",
       name: "Sort",
@@ -409,6 +431,10 @@ export function makeHollow(h: Host, root: HTMLElement, of: { show(): void; walki
       if (!at.card) return false;
       at.card.close();
       return true;
+    },
+    step(by) {
+      at.card?.step(by);
+      return at.card !== null;
     },
   };
 }
