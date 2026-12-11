@@ -11,6 +11,7 @@ import { Clock, Effect } from "effect";
 
 import { PlayerNames } from "../src/game/names.ts";
 import { WorldClaims, WorldFile } from "../src/world/claims.ts";
+import { WorldRegions } from "../src/world/regions.ts";
 import { homes } from "../src/world/take.ts";
 import { stageWorks } from "./stage-works.ts";
 
@@ -18,8 +19,9 @@ import { stageWorks } from "./stage-works.ts";
 const SIZES = ["small", "short", "mid", "hall", "study", "gate", "large"] as const;
 
 /** Each town's home sites, by id, towns in the map's order (the capital first). */
-const homesByTown = Effect.map(WorldFile, (file) => {
-  const world = readWorld(readFileSync(file, "utf8"));
+/** Each town's home sites, in every region grown so far (the first region's alone while the world is shut). */
+const homesByTown = Effect.gen(function* () {
+  const world = (yield* WorldRegions).now()?.world ?? readWorld(readFileSync(yield* WorldFile, "utf8"));
   return world.towns.map((t) => world.sites.filter((s) => s.town === t.id && s.kind === "home").map((s) => s.id));
 });
 

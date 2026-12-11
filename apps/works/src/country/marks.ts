@@ -4,6 +4,7 @@ import { REGION } from "@sequoia-leaf/world/regions";
 
 import type { Camera } from "../view/camera.ts";
 import { program, type SiteTiles } from "../view/country.ts";
+import { WIDE_BLOCK } from "./colours.ts";
 
 /** A site's mark: its box and its place in `sites` (sites.png names it so), a wash over its tiles and an edge round them. */
 export interface SiteMark {
@@ -11,9 +12,10 @@ export interface SiteMark {
   readonly y: number;
   readonly w: number;
   readonly h: number;
-  /** Its region, and its place in that region's sites (sites.png names it so, plus 1). */
+  /** Its region, its place in that region's sites (sites.png names it so, plus 1), and its place in the world's. */
   readonly region: number;
   readonly place: number;
+  readonly at: number;
   /** Premultiplied by its alpha, as the painter blends; a wash of 0 alpha is none. */
   readonly wash: readonly [number, number, number, number];
   readonly edge: readonly [number, number, number, number];
@@ -26,13 +28,13 @@ in vec2 corner;
 in vec4 box;
 in vec4 wash;
 in vec4 edge;
-in vec3 which;
+in vec4 which;
 uniform vec3 cam;
 uniform vec2 size;
 out vec2 w;
 flat out vec4 washC;
 flat out vec4 edgeC;
-flat out vec3 site;
+flat out vec4 site;
 void main() {
   // The box and the edge's width round it, so the edge outside the outline is in it at every scale.
   float t = which.y / cam.z;
@@ -52,16 +54,25 @@ uniform float scale;
 /** The window the card holds sites.png in (\`view/country.ts\`): its north-west square, and each slot's region (-1 none). */
 uniform ivec2 win;
 uniform ivec4 regions;
+/** Past the window, each block's site (its place in the world's sites plus 1) over the extent, once made. */
+uniform highp usampler2D wideSites;
+uniform bool wideOn;
+uniform vec4 extent;
 in vec2 w;
 flat in vec4 washC;
 flat in vec4 edgeC;
-flat in vec3 site;
+flat in vec4 site;
 out vec4 colour;
 bool ours(vec2 p) {
   ivec2 c = ivec2(floor(p / ${REGION}.0));
   ivec2 d = c - win;
-  if (d.x < 0 || d.y < 0 || d.x > 1 || d.y > 1 || regions[(c.x & 1) + 2 * (c.y & 1)] != int(site.z)) return false;
-  return texelFetch(sites, ivec2(floor(p)) & ivec2(${SIZE - 1}), 0).r == uint(site.x);
+  int held = d.x < 0 || d.y < 0 || d.x > 1 || d.y > 1 ? -1 : regions[(c.x & 1) + 2 * (c.y & 1)];
+  if (held >= 0) return held == int(site.z) && texelFetch(sites, ivec2(floor(p)) & ivec2(${SIZE - 1}), 0).r == uint(site.x);
+  // Past the window, the block's site: a site is a few pixels across out there.
+  ivec2 b = ivec2(floor((p - extent.xy) / ${WIDE_BLOCK}.0));
+  ivec2 n = ivec2(extent.zw) / ${WIDE_BLOCK};
+  if (!wideOn || b.x < 0 || b.y < 0 || b.x >= n.x || b.y >= n.y) return false;
+  return texelFetch(wideSites, b, 0).r == uint(site.w);
 }
 void main() {
   if (ours(w)) {
@@ -93,7 +104,7 @@ interface Made {
 }
 const made = new WeakMap<WebGL2RenderingContext, Made>();
 /** Floats an instance: box 4, wash 4, edge 4, its site's byte in sites.png and its edge's width. */
-const STRIDE = 15;
+const STRIDE = 16;
 
 function held(gl: WebGL2RenderingContext, p: WebGLProgram, corners: WebGLBuffer): Held {
   const vao = gl.createVertexArray();
@@ -108,7 +119,7 @@ function held(gl: WebGL2RenderingContext, p: WebGLProgram, corners: WebGLBuffer)
     ["box", 4, 0],
     ["wash", 4, 4],
     ["edge", 4, 8],
-    ["which", 3, 12],
+    ["which", 4, 12],
   ] as const) {
     const at = gl.getAttribLocation(p, name);
     gl.enableVertexAttribArray(at);
@@ -148,7 +159,7 @@ export function drawMarks(
   const m = made.get(gl) ?? make(gl);
   const v = new Float32Array(all.length * STRIDE);
   all.forEach((o, i) =>
-    v.set([o.x, o.y, o.w, o.h, ...o.wash, ...o.edge, o.place + 1, Math.min(3, o.px), o.region], i * STRIDE),
+    v.set([o.x, o.y, o.w, o.h, ...o.wash, ...o.edge, o.place + 1, Math.min(3, o.px), o.region, o.at + 1], i * STRIDE),
   );
   // Sent only when they change, to the buffer the card did not read last.
   if (!same(v, m.sent.v)) {
@@ -165,6 +176,12 @@ export function drawMarks(
   gl.uniform2i(gl.getUniformLocation(m.p, "win"), sites.win[0], sites.win[1]);
   const [r0 = -1, r1 = -1, r2 = -1, r3 = -1] = sites.regions;
   gl.uniform4i(gl.getUniformLocation(m.p, "regions"), r0, r1, r2, r3);
+  gl.uniform1i(gl.getUniformLocation(m.p, "wideSites"), 11);
+  gl.uniform1i(gl.getUniformLocation(m.p, "wideOn"), sites.wide === null ? 0 : 1);
+  const { x, y, w: ew, h: eh } = sites.extent;
+  gl.uniform4f(gl.getUniformLocation(m.p, "extent"), x, y, ew, eh);
+  gl.activeTexture(gl.TEXTURE11);
+  gl.bindTexture(gl.TEXTURE_2D, sites.wide);
   gl.activeTexture(gl.TEXTURE8);
   gl.bindTexture(gl.TEXTURE_2D, sites.texture);
   gl.activeTexture(gl.TEXTURE0);

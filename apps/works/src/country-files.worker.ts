@@ -4,14 +4,15 @@
  * frame for a decode, and works out its colours drawn back (`colours.ts`). It hands back their bytes, not copies.
  *
  * Asked: `["files", id, ground, height, sites, tints]`, the pictures' addresses and the page's tints. Answers:
- * `["files", id, ground, height, sites, far, wide]`; or `["files", id]` where one could not be read.
- * Asked: `["far", id, ground, height, tints]`. Answers: `["far", id, height, wide]`: what a region is drawn from far out.
+ * `["files", id, ground, height, sites, far, wide, blocks]`; or `["files", id]` where one could not be read.
+ * Asked: `["far", id, ground, height, sites, tints]`. Answers: `["far", id, height, wide, blocks]`: what a region is drawn
+ * from far out, its sites a block (`blockSites`) for the map's marks there.
  * Asked: `["heights", id, height]`. Answers: `["heights", id, height]`, or `["heights", id]`.
  */
 import { workerSide } from "@sequoia-leaf/kit/worker.ts";
 import { HEIGHT_STEP } from "@sequoia-leaf/world";
 
-import { blockColours, FAR_BLOCK, litColours, WIDE_BLOCK } from "./country/colours.ts";
+import { blockColours, blockSites, FAR_BLOCK, litColours, WIDE_BLOCK } from "./country/colours.ts";
 import { grey } from "./grey.ts";
 
 /** A region's pictures read, and its colours drawn back worked out, as an answer and the bytes it hands over. */
@@ -24,7 +25,7 @@ async function files(id: number, urls: readonly string[], tints: Uint8Array): Pr
     const far = blockColours(ground, side, tints, FAR_BLOCK);
     const n = side / WIDE_BLOCK;
     const wide = litColours(blockColours(ground, side, tints, WIDE_BLOCK), n, height, side / HEIGHT_STEP, WIDE_BLOCK);
-    const read = [ground, height, sites, far, wide];
+    const read = [ground, height, sites, far, wide, blockSites(sites, side, WIDE_BLOCK)];
     return [["files", id, ...read], read.map((b) => b.buffer)];
   } catch (error) {
     // Answered with none, so the page knows; said, so it is seen.
@@ -33,16 +34,19 @@ async function files(id: number, urls: readonly string[], tints: Uint8Array): Pr
   }
 }
 
-/** A region's heights and its colours past the window, lit: all of it the page keeps while it is far out. */
+/** A region's heights, its colours past the window, lit, and its sites a block: all the page keeps while it is far out. */
 async function farOf(id: number, urls: readonly string[], tints: Uint8Array): Promise<[unknown[], Transferable[]]> {
   try {
-    const [ground = new Uint8Array(), height = new Uint8Array()] = await Promise.all(urls.map((u) => grey(u)));
+    const [ground = new Uint8Array(), height = new Uint8Array(), sites = new Uint8Array()] = await Promise.all(
+      urls.map((u) => grey(u)),
+    );
     const side = Math.round(Math.sqrt(ground.length));
     const n = side / WIDE_BLOCK;
     const wide = litColours(blockColours(ground, side, tints, WIDE_BLOCK), n, height, side / HEIGHT_STEP, WIDE_BLOCK);
+    const blocks = blockSites(sites, side, WIDE_BLOCK);
     return [
-      ["far", id, height, wide],
-      [height.buffer, wide.buffer],
+      ["far", id, height, wide, blocks],
+      [height.buffer, wide.buffer, blocks.buffer],
     ];
   } catch (error) {
     console.error("The country-files worker could not read a region's colours", error);
@@ -71,7 +75,7 @@ const answer = workerSide((said) => {
       ? heights(id, urls[0] ?? "")
       : kind === "files" && urls.length === 3 && tints !== undefined
         ? files(id, urls, tints)
-        : kind === "far" && urls.length === 2 && tints !== undefined
+        : kind === "far" && urls.length === 3 && tints !== undefined
           ? farOf(id, urls, tints)
           : null;
   void asked?.then(([message, moved]) => answer(message, moved));

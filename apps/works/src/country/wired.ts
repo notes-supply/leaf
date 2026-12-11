@@ -431,11 +431,11 @@ function over(p: Painter, corner: Pt): void {
   if (sites === undefined) return;
   // A site by its region and its place in that region's sites, as sites.png names it.
   const grown = countryWorld();
-  const box = (id: number): (Site & { region: number; place: number }) | undefined => {
+  const box = (id: number): (Site & { region: number; place: number; at: number }) | undefined => {
     const at = w.sites.findIndex((s) => s.id === id);
     const s = w.sites[at];
     const r = grown === null ? undefined : regionOfSite(grown, at);
-    return s && r && { ...s, region: r.region, place: at - r.from.sites };
+    return s && r && { ...s, region: r.region, place: at - r.from.sites, at };
   };
   const all: SiteMark[] = [];
   // Until a neighbour's yard is drawn on its site (from `YARDS_FROM`, once it has come), a held site's mark says it is held.

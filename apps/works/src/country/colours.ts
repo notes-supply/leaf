@@ -69,6 +69,32 @@ export function tinted(ground: Uint8Array, n: number, tints: Uint8Array): Uint8A
   return out;
 }
 
+/**
+ * Each `block` by `block` tiles' site (`side / block` a side): the site byte most of its tiles hold, 0 where most are on
+ * none. What the map's marks read past the window, where a site is a few pixels across.
+ */
+export function blockSites(sites: Uint8Array, side: number, block: number): Uint8Array {
+  const q = side / block;
+  const out = new Uint8Array(q * q);
+  const count = new Uint16Array(256);
+  for (let j = 0; j < q; j++)
+    for (let i = 0; i < q; i++) {
+      count.fill(0);
+      let [best, most] = [0, 0];
+      for (let dy = 0; dy < block; dy++) {
+        const row = (j * block + dy) * side + i * block;
+        for (let dx = 0; dx < block; dx++) {
+          const s = sites[row + dx] ?? 0;
+          const n = (count[s] ?? 0) + 1;
+          count[s] = n;
+          if (n > most) [best, most] = [s, n];
+        }
+      }
+      out[j * q + i] = best;
+    }
+  return out;
+}
+
 /** Tiles a block of the window's far look (as the first region's always was), and of the land past the window. */
 export const FAR_BLOCK = 4;
 export const WIDE_BLOCK = 8;

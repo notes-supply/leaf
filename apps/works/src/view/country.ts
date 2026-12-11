@@ -593,11 +593,17 @@ export class TileRate {
  */
 export const detailAt = (scale: number): number => Math.min(1, Math.max(0, Math.log2(scale / 4) / 2));
 
-/** Each tile's site on the card, for the map's marks: the texture, the window's north-west square, each slot's region (-1 none). */
+/**
+ * Each tile's site on the card, for the map's marks: the texture, the window's north-west square, each slot's region (-1
+ * none); and past the window each block's site (`wide`, a `WIDE_BLOCK` over `extent`, its place in the world's sites plus
+ * 1), once a view has reached past it.
+ */
 export interface SiteTiles {
   readonly texture: WebGLTexture;
   readonly win: XY;
   readonly regions: readonly number[];
+  readonly wide: WebGLTexture | null;
+  readonly extent: Box;
 }
 
 /** The most tiles kept: 256 of them, 64 MB. */
@@ -755,7 +761,8 @@ export class CountryView {
       const [cx = 0, cy = 0] = key.split(",").map(Number);
       return this.#country.regionOn([cx, cy])?.region ?? -1;
     });
-    return { texture: t, win: this.#window, regions };
+    const wide = this.#wide === null ? null : (this.#textures[11] ?? null);
+    return { texture: t, win: this.#window, regions, wide, extent: this.#country.extent };
   }
 
   /** The window's far colours' smaller sizes, made again once squares have been sent. */
@@ -918,6 +925,16 @@ export class CountryView {
       ] as const)
         gl.texParameteri(gl.TEXTURE_2D, k, v);
     });
+    // Each block's site past the window, for the map's marks there: none till a region's come.
+    this.#textures[11] = texture(gl, 11, () => {
+      const [qw, qh] = [extent.w / WIDE_BLOCK, extent.h / WIDE_BLOCK];
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R16UI, qw, qh);
+      numbers(gl, () =>
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, qw, qh, gl.RED_INTEGER, gl.UNSIGNED_SHORT, new Uint16Array(qw * qh)),
+      );
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    });
     gl.activeTexture(gl.TEXTURE0);
     this.#came = -1;
   }
@@ -937,25 +954,24 @@ export class CountryView {
       const part = { side: got.size, at: got.at, colours: got.far.wide };
       // A region over more than one square is sent whole once.
       for (const k of cellsIn({ x: part.at[0], y: part.at[1], w: part.side, h: part.side })) wide.made.add(cellKey(k));
+      const n = part.side / WIDE_BLOCK;
+      const [bx, by] = [(part.at[0] - extent.x) / WIDE_BLOCK, (part.at[1] - extent.y) / WIDE_BLOCK];
       gl.activeTexture(gl.TEXTURE10);
       gl.bindTexture(gl.TEXTURE_2D, this.#textures[10] ?? null);
-      const n = part.side / WIDE_BLOCK;
-      numbers(gl, () =>
-        gl.texSubImage2D(
-          gl.TEXTURE_2D,
-          0,
-          (part.at[0] - extent.x) / WIDE_BLOCK,
-          (part.at[1] - extent.y) / WIDE_BLOCK,
-          n,
-          n,
-          gl.RGBA,
-          gl.UNSIGNED_BYTE,
-          part.colours,
-        ),
-      );
+      numbers(gl, () => gl.texSubImage2D(gl.TEXTURE_2D, 0, bx, by, n, n, gl.RGBA, gl.UNSIGNED_BYTE, part.colours));
+      // Its sites a block, by their place in the world's sites.
+      const blocks = got.far.blocks;
+      if (blocks !== null) {
+        const placed = Uint16Array.from(blocks, (b) => (b === 0 ? 0 : b + got.sitesFrom));
+        gl.activeTexture(gl.TEXTURE11);
+        gl.bindTexture(gl.TEXTURE_2D, this.#textures[11] ?? null);
+        numbers(gl, () => gl.texSubImage2D(gl.TEXTURE_2D, 0, bx, by, n, n, gl.RED_INTEGER, gl.UNSIGNED_SHORT, placed));
+      }
       sent = true;
     }
     if (sent) {
+      gl.activeTexture(gl.TEXTURE10);
+      gl.bindTexture(gl.TEXTURE_2D, this.#textures[10] ?? null);
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.activeTexture(gl.TEXTURE0);
     }
