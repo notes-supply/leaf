@@ -2734,8 +2734,9 @@
     <aside id="panel" class="k-panel" role="dialog" aria-labelledby="panel-title" hidden></aside>
     <div id="banner" class="k-panel" hidden></div>
     <div id="coach" class="k-say" hidden></div>
-    <button id="cat" type="button" aria-expanded="false" hidden></button>
-    <div id="catsay" class="k-say" role="dialog" aria-label="Sootpaw" hidden></div>
+    <!-- `data-cards`: a press on the cat or in its bubble leaves the card that is up as it is, so its questions come first. -->
+    <button id="cat" type="button" aria-expanded="false" data-cards hidden></button>
+    <div id="catsay" class="k-say" role="dialog" aria-label="Sootpaw" data-cards hidden></div>
     <div id="letter" hidden></div>
     <script type="module" src="./src/main.ts"></script>
   </body>

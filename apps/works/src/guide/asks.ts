@@ -386,7 +386,8 @@ const tierUp: Ask = {
       "Finish this tier's lessons and its commission: the next tier opens new machines.",
       `${are(leftInTier() ?? 0, "goal", "goals")} left before tier ${whole(S.world.open.tier + 1)}.`,
     ],
-    show: { panel: "tier" },
+    // The tier's screen opens with tier 1 (`tierOpen`); before it, Orders shows the lesson in hand.
+    show: { panel: S.world.open.tier >= 1 ? "tier" : "orders" },
   }),
 };
 
