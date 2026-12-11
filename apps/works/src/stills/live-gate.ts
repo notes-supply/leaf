@@ -3,7 +3,8 @@
  * Never on a device that draws art pixels only (a software renderer, `resolution.fine`) or whose picture has been
  * lowered for frames that ran short; there they stay the pictures kept of them. Elsewhere only while the page's own
  * frames keep the screen's pace and the card keeps up: they stop as soon as one frame in ten runs short, and come
- * back only after a whole run of frames on time and a wait that doubles each time they had to stop.
+ * back only after a whole run of frames on time and a wait that doubles each time they had to stop. The yard you are
+ * in is not held back by it: it runs whatever the frame's time (`runInView`).
  */
 import { screenFrameMs } from "@sequoia-leaf/kit/pace.ts";
 

@@ -73,6 +73,7 @@ const steps: Step[] = parsed;
 mkdirSync(outDir, { recursive: true });
 
 const port = Number(process.env["DRIVE_PORT"] ?? "") || 9400 + Math.floor(Math.random() * 400);
+const paced = process.env["DRIVE_PACED"] === "1";
 // Chromium's profile, about 15 MB, and an empty config folder, so the machine's own Chromium flags and extensions stay out of it.
 const home = `${process.env["TMPDIR"] ?? `${homedir()}/.cache`}/grove-drive-${port}-${process.pid}`;
 mkdirSync(`${home}/config`, { recursive: true });
@@ -90,8 +91,11 @@ const browser = Bun.spawn(
     "--disable-renderer-backgrounding",
     "--disable-backgrounding-occluded-windows",
     "--disable-background-timer-throttling",
-    "--disable-gpu-vsync",
-    "--disable-frame-rate-limit",
+    // `DRIVE_PACED=1` keeps frames at the screen's 60 a second, as a player's are, with no extension's tab before the
+    // page's (one opens in every new profile here, and the page is then not the first tab); uncapped otherwise.
+    ...(paced
+      ? ["--disable-extensions", "--disable-background-networking"]
+      : ["--disable-gpu-vsync", "--disable-frame-rate-limit"]),
     "about:blank",
   ],
   { stdout: "ignore", stderr: "pipe", env: { ...process.env, XDG_CONFIG_HOME: `${home}/config` } },
@@ -103,8 +107,12 @@ process.on("exit", () => {
 
 async function target(tries = 80): Promise<string> {
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" });
-    const info: unknown = await res.json();
+    // Paced, the browser's own first tab: headless Chromium gives a tab opened after it a frame a second.
+    const res = paced
+      ? await fetch(`http://127.0.0.1:${port}/json/list`)
+      : await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" });
+    const got: unknown = await res.json();
+    const info = Array.isArray(got) ? got.find((t) => isRecord(t) && t.type === "page") : got;
     if (isRecord(info) && typeof info.webSocketDebuggerUrl === "string") return info.webSocketDebuggerUrl;
     throw new Error("no socket address");
   } catch (e) {

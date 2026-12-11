@@ -145,7 +145,9 @@ export const awayBySite = new Map<number, number>();
 
 /**
  * The words for a neighbour away past their yard's away limit (`away`, ticks), on the bar under their
- * name: "Away more than 24 h". The page cannot know when they were last there (a yard standing still
- * keeps no moment of it), only that it was longer ago than their yard runs on by itself.
+ * name: what you see, and why, "Standing still: away more than 24 h". The page cannot know when they were
+ * last there (a yard standing still keeps no moment of it), only that it was longer ago than their yard
+ * runs on by itself.
  */
-export const awayWords = (away: number): string => `Away more than ${duration((away * TICK_MS) / 1000)}`;
+export const awayWords = (away: number): string =>
+  `Standing still: away more than ${duration((away * TICK_MS) / 1000)}`;
