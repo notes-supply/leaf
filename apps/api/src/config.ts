@@ -49,8 +49,9 @@ export interface Settings {
   readonly sierraUrl: string | undefined;
   /**
    * A Discord webhook in the channel where Leaf keeps its rate card, which it
-   * posts once and then edits as the rates change. A secret: anyone with it can
-   * post there. Without it no rate card is kept.
+   * posts once and then edits as the rates change. Leaf sets the webhook's
+   * avatar to its own mark. A secret: anyone with it can post there. Without it
+   * no rate card is kept.
    */
   readonly ratesWebhook: Redacted.Redacted | undefined;
   /** The bucket snapshots are copied to. Without it they stay on this machine only. */

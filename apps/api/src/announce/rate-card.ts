@@ -1,13 +1,10 @@
-import {
-  exact,
-  leafForLevel,
-  type QuestObjective,
-  type QuestSlot,
-  type QuestTemplate,
-  type RuleChange,
-  type Rules,
-  whole,
-} from "@sequoia-leaf/core";
+/**
+ * The rate card in words: what the website reads at `GET /v1/rates`, and what Discord is sent when no picture of it
+ * can be made (`rate-board.ts`).
+ */
+import { exact, type QuestSlot, whole } from "@sequoia-leaf/core";
+
+import { type Choice, day, type Rates } from "./rates.ts";
 
 export interface Embed {
   readonly title: string;
@@ -23,115 +20,70 @@ export interface EmbedField {
   readonly value: string;
 }
 
-const CHANGES_SHOWN = 5;
-
 const COLOR = 0x4f9d5d;
 
-const SHARE_BY_GAMBITS = [110, 80, 60, 50] as const;
+/** A quest's goals in words, as "3 of one raid or 9 wars". */
+export const goalsOf = (choice: Choice): string =>
+  choice.goals.map((goal) => `${whole(goal.amount)} ${goal.what}`).join(" or ");
 
-const TIER_NAMES: readonly (readonly [string, string])[] = [
-  ["bronze", "Bronze"],
-  ["silver", "Silver"],
-  ["gold", "Gold"],
-  ["platinum", "Platinum"],
-  ["diamond", "Diamond"],
-  ["obsidian", "Obsidian"],
-  ["mythril", "Mythril"],
-];
-
-const LADDER_NAMES: Readonly<Record<string, string>> = { "raid:": "Raid milestones", "war:": "War milestones" };
-
-const HOUR_MS = 60 * 60 * 1000;
-
-function objective(goal: QuestObjective): string {
-  switch (goal.type) {
-    case "raids":
-      return goal.raid === undefined ? `${goal.count} raids` : `${goal.count} of one raid`;
-    case "wars":
-      return `${goal.count} wars`;
-    case "season_rating":
-      return `${whole(goal.amount)} season rating`;
-  }
+function questField(rates: Rates, slot: QuestSlot, name: string, intro: string): EmbedField[] {
+  const held = rates.quests.find((quests) => quests.slot === slot);
+  if (held === undefined) return [];
+  const lines = held.choices.map(
+    (choice) => `• ${goalsOf(choice)}: **${whole(choice.leaf)}** Leaf, ${whole(choice.xp)} XP`,
+  );
+  return [{ name, value: [intro, ...lines].join("\n") }];
 }
 
-function questLines(templates: readonly QuestTemplate[], slot: QuestSlot): string[] {
-  const lines = templates
-    .filter((template) => template.slot === slot)
-    .map(
-      (template) =>
-        `• ${template.objectives.map(objective).join(" or ")}: **${whole(template.reward.leaf)}** Leaf, ${whole(template.reward.xp)} XP`,
-    );
-  return [...new Set(lines)];
-}
-
-function questField(name: string, intro: string, lines: readonly string[]): EmbedField[] {
-  return lines.length === 0 ? [] : [{ name, value: [intro, ...lines].join("\n") }];
-}
-
-function day(date: string): string {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  });
-}
-
-export function rateCard(rules: Rules, changes: readonly RuleChange[]): Embed {
-  const { earning, quests, levels, achievements } = rules;
-  const raidLeaf = SHARE_BY_GAMBITS.map((share) => whole(Math.floor(share * earning.leafPerRaidSeasonRating)));
-  const xpNote = achievements.grantsXp ? "" : " No XP.";
+export function rateCard(rates: Rates): Embed {
+  const { raids, wars, levels, swaps, changes } = rates;
+  const xpNote = rates.milestonesGiveXp ? "" : " No XP.";
 
   const fields: EmbedField[] = [
     {
       name: "Raids",
       value:
-        `**${raidLeaf.join(" / ")}** Leaf for 3 / 2 / 1 / 0 gambits: ${exact(earning.leafPerRaidSeasonRating)} Leaf per point of your share of the raid's season rating. ` +
+        `**${raids.byGambits.map((by) => whole(by.leaf)).join(" / ")}** Leaf for ${raids.byGambits.map((by) => by.gambits).join(" / ")} gambits: ${exact(raids.perRating)} Leaf per point of your share of the raid's season rating. ` +
         "When the mod didn't see your gambits, the party's rating is split evenly.",
     },
     {
       name: "Wars",
       value:
-        `**${exact(earning.leafPerWarPoint)}** Leaf per war point in FFA wars and snipes, ` +
-        `**${exact(earning.leafPerClaimWarPoint)}** per war point when we take back our own claim.`,
+        `**${exact(wars.open)}** Leaf per war point in FFA wars and snipes, ` +
+        `**${exact(wars.claim)}** per war point when we take back our own claim.`,
     },
     ...questField(
+      rates,
+      "daily",
       "Daily quests",
-      `One a day, up to ${quests.dailyChargeCap} banked, so missing days costs nothing. One of:`,
-      questLines(quests.templates, "daily"),
+      `One a day, up to ${rates.dailyBanked} banked, so missing days costs nothing. One of:`,
     ),
-    ...questField("Weekly quest", "Monday to Monday (UTC). One of:", questLines(quests.templates, "weekly")),
-    ...(quests.timed === undefined
+    ...questField(rates, "weekly", "Weekly quest", "Monday to Monday (UTC). One of:"),
+    ...(rates.timed === null
       ? []
       : questField(
+          rates,
+          "timed",
           "Timed quest",
-          `A new one every ${quests.timed.everyMs / HOUR_MS} hours (UTC), open for ${quests.timed.openMs / HOUR_MS}, the same for the whole guild. One of:`,
-          questLines(quests.templates, "timed"),
+          `A new one every ${rates.timed.everyHours} hours (UTC), open for ${rates.timed.openHours}, the same for the whole guild. One of:`,
         )),
-    ...questField(
-      "Repeatable quest",
-      "Finish one and the next begins. One of:",
-      questLines(quests.templates, "repeatable"),
-    ),
-    ...achievements.ladders.map((ladder) => ({
-      name: LADDER_NAMES[ladder.prefix] ?? `${ladder.prefix} milestones`,
-      value:
-        TIER_NAMES.flatMap(([id, name]) => {
-          const leaf = ladder.leafByMilestone.get(id);
-          return leaf === undefined ? [] : [`${name} **${whole(leaf)}**`];
-        }).join(" · ") + `.${xpNote}`,
+    ...questField(rates, "repeatable", "Repeatable quest", "Finish one and the next begins. One of:"),
+    ...rates.ladders.map((ladder) => ({
+      name: ladder.name,
+      value: ladder.tiers.map((tier) => `${tier.name} **${whole(tier.leaf)}**`).join(" · ") + `.${xpNote}`,
     })),
     {
       name: "Levels",
       value:
-        `Raids and wars give as much XP as Leaf, quests the XP they list. Level 2 takes ${whole(levels.firstLevelXp)} XP and each level after it ${whole(levels.xpGrowthPerLevel)} more. ` +
-        `Each level pays Leaf: ${whole(leafForLevel(2, levels))} for level 2, ${whole(levels.leafGrowthPerLevel)} more for each one after (${whole(leafForLevel(10, levels))} for level 10).`,
+        `Raids and wars give as much XP as Leaf, quests the XP they list. Level 2 takes ${whole(levels.xp)} XP and each level after it ${whole(levels.xpMore)} more. ` +
+        `Each level pays Leaf: ${whole(levels.leaf)} for level 2, ${whole(levels.leafMore)} more for each one after (${whole(levels.tenth)} for level 10).`,
     },
-    ...(quests.reroll === undefined
+    ...(swaps === null
       ? []
       : [
           {
             name: "Quest swaps",
-            value: `Swap a ${quests.reroll.slots.join(" or ")} quest you don't fancy: ${quests.reroll.freePerDay} free a day for each, then **${whole(quests.reroll.leaf)}** Leaf a swap.`,
+            value: `Swap a ${swaps.slots.join(" or ")} quest you don't fancy: ${swaps.freePerDay} free a day for each, then **${whole(swaps.leaf)}** Leaf a swap.`,
           },
         ]),
     ...(changes.length === 0
@@ -139,10 +91,7 @@ export function rateCard(rules: Rules, changes: readonly RuleChange[]): Embed {
       : [
           {
             name: "Recent changes",
-            value: changes
-              .slice(0, CHANGES_SHOWN)
-              .map((change) => `**${day(change.date)}**: ${change.text}`)
-              .join("\n"),
+            value: changes.map((change) => `**${day(change.date)}**: ${change.text}`).join("\n"),
           },
         ]),
   ];

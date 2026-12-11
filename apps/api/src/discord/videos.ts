@@ -1,7 +1,7 @@
 /**
- * The videos of pulls, and the pictures and match clips of critters, asked for from Discord, made by the renderer
+ * The videos of pulls, the pictures and match clips of critters, and the rate card's pictures, made by the renderer
  * (`apps/town/src/video`) in a process of its own, started the first time one is asked for, at a lower priority than
- * Leaf's. It makes one at a time, so however many players ask at once it takes about one core, and Leaf none: they
+ * Leaf's. It makes one at a time, so however many are asked for at once it takes about one core, and Leaf none: they
  * wait their turn, and past `most` waiting they get none (the answer is said in words). A renderer that fails or
  * stalls is stopped, and the next ask starts another. A critters' picture is kept by what it shows, so one drawn
  * before is only read; a match's clip is made each time, and its file deleted once it is read.
@@ -12,6 +12,7 @@ import type { PullsNote } from "@sequoia-leaf/pulls";
 import { Clock, Context, Duration, Effect, Exit, Layer, Option, Queue, Schema, Scope, Semaphore, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
+import type { RatesPicture } from "../announce/rate-board.ts";
 import { AppConfig } from "../config.ts";
 import type { FightClip, Picture } from "./critter-cards.ts";
 
@@ -55,6 +56,8 @@ export class Renderer extends Context.Service<
     readonly make: (want: Want, roll: Roll, most: number) => Effect.Effect<Made | null>;
     /** A critters' picture, as a PNG; none if `most` are already waiting, or it could not be made. */
     readonly picture: (picture: Picture, most: number) => Effect.Effect<Uint8Array | null>;
+    /** One of the rate card's pictures (`announce/rate-board.ts`), as a PNG; none as for a critters' picture. */
+    readonly rateCard: (picture: RatesPicture, most: number) => Effect.Effect<Uint8Array | null>;
     /** A match's clip, as an MP4; none if `most` are already waiting, or it could not be made. */
     readonly fight: (fight: FightClip, most: number) => Effect.Effect<Uint8Array | null>;
   }
@@ -136,7 +139,7 @@ export class Renderer extends Context.Service<
       /** Asks the renderer for `want`, drawing `what`, and reads the file it wrote. */
       const made = (
         want: Want | "picture" | "fight",
-        what: { readonly roll: Roll } | { readonly picture: Picture } | { readonly fight: FightClip },
+        what: { readonly roll: Roll } | { readonly picture: Picture | RatesPicture } | { readonly fight: FightClip },
       ) =>
         Effect.gen(function* () {
           state.used = yield* Clock.currentTimeMillis;
@@ -186,6 +189,7 @@ export class Renderer extends Context.Service<
             ),
           ),
         picture: (picture, most) => inTurn(most, made("picture", { picture })),
+        rateCard: (picture, most) => inTurn(most, made("picture", { picture })),
         fight: (fight, most) => inTurn(most, made("fight", { fight })),
       });
     }),

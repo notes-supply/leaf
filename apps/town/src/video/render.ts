@@ -23,6 +23,7 @@ import { drawCritters, type Picture } from "./critters.ts";
 import { type FightAsk, filmFight } from "./fight.ts";
 import { type Clip as Kept, join, type Part, readClip } from "./mp4.ts";
 import { CARD_HOLD, type Clip, clipsOf, fileOf, FPS, H, shownOrder, W } from "./plan.ts";
+import { drawRates, isRates, type RatesPicture } from "./rates.ts";
 import { makeSynth, pcm16, RATE } from "./synth.ts";
 
 /** A roll, as Leaf asks for its video: when and where it was pulled, who stands for the pool's banner, and what came out. */
@@ -102,8 +103,11 @@ const soundOf = (show: Show, from: number, to: number): Float32Array => {
 export interface Renderer {
   readonly video: (roll: Roll) => Promise<Uint8Array>;
   readonly still: (roll: Roll) => Promise<Uint8Array>;
-  /** A critters' picture (`critters.ts`), drawn the first time it is asked for and kept as a PNG by what it shows. */
-  readonly picture: (picture: Picture) => Promise<Uint8Array>;
+  /**
+   * A picture of critters (`critters.ts`) or of the rate card (`rates.ts`), drawn the first time it is asked for and
+   * kept as a PNG by what it shows.
+   */
+  readonly picture: (picture: Picture | RatesPicture) => Promise<Uint8Array>;
   /** A match's clip (`fight.ts`), made each time: no two fights are alike. */
   readonly fight: (ask: FightAsk) => Promise<Uint8Array>;
 }
@@ -329,7 +333,7 @@ export async function makeRenderer(dirs: {
         utimesSync(file, used, used);
         return new Uint8Array(await Bun.file(file).arrayBuffer());
       }
-      const bytes = pngTwice(drawCritters(picture));
+      const bytes = pngTwice(isRates(picture) ? drawRates(picture) : drawCritters(picture));
       await Bun.write(file, bytes);
       if (++made % 50 === 0) prune();
       return bytes;

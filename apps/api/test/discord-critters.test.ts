@@ -66,6 +66,7 @@ const renderer = {
       pictures.push(p);
       return new Uint8Array(64);
     }),
+  rateCard: () => Effect.succeed(null),
   fight: (f: FightClip) =>
     Effect.sync(() => {
       fights.push(f);

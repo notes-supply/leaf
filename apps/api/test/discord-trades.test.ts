@@ -56,6 +56,7 @@ const renderer = {
       pictures.push(p);
       return new Uint8Array(64);
     }),
+  rateCard: () => Effect.succeed(null),
   fight: () => Effect.succeed(null),
 };
 const take = (...heard: unknown[]) =>

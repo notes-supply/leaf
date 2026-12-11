@@ -4,11 +4,13 @@ import { Cause, Clock, type Duration, Effect, Layer, Match, Option, Ref, Schedul
 import { runAchievementSync } from "./achievements/run.ts";
 import { Visits } from "./activity/visits.ts";
 import { announce } from "./announce/publish.ts";
-import { rateCard } from "./announce/rate-card.ts";
+import { rateBoard } from "./announce/rate-board.ts";
+import { ratesOf } from "./announce/rates.ts";
 import { copiedLast, type CopyFailed, copyNewest, Offsite, RETRY } from "./backup/offsite.ts";
 import { snapshotIfDue, snapshotsIn } from "./backup/snapshot.ts";
 import { AppConfig } from "./config.ts";
 import { LeafRole } from "./discord/roles.ts";
+import { Renderer } from "./discord/videos.ts";
 import { runCreditSync } from "./earning/run.ts";
 import { payMissedLevels } from "./levels/check.ts";
 import { type JobRun, jobRun, jobSucceededAt } from "./metrics.ts";
@@ -202,12 +204,18 @@ export const EveryMinute = Layer.merge(
   ),
 );
 
-const rateCardUpdate = Effect.gen(function* () {
+/** How many pictures may wait for the renderer before the rate card's: it is not one a player waits for. */
+const RATE_CARD_WAITS_BEHIND = 20;
+
+export const rateCardUpdate = Effect.gen(function* () {
   const { ratesWebhook } = yield* AppConfig;
   if (ratesWebhook === undefined) {
     return "idle";
   }
-  const card = rateCard(DEFAULT_RULES, RULE_CHANGES);
+  const renderer = yield* Renderer;
+  const card = rateBoard(ratesOf(DEFAULT_RULES, RULE_CHANGES), (picture) =>
+    renderer.rateCard(picture, RATE_CARD_WAITS_BEHIND),
+  );
   const result = yield* announce("rates", ratesWebhook, card, yield* Clock.currentTimeMillis);
   yield* Effect.logInfo("rate_card").pipe(Effect.annotateLogs({ result }));
   return "done";
@@ -227,7 +235,12 @@ export const Startup = Layer.effectDiscard(
         return "done" as const;
       }),
     );
-    yield* step("rate_card", "Updating the rate card in Discord (it is tried again at the next start)", rateCardUpdate);
+    // On its own: its pictures are drawn in the renderer's turn, and the start waits for neither them nor Discord.
+    yield* step(
+      "rate_card",
+      "Updating the rate card in Discord (it is tried again at the next start)",
+      rateCardUpdate,
+    ).pipe(Effect.forkScoped);
     yield* Effect.logInfo("started").pipe(
       Effect.annotateLogs({
         port: config.port,

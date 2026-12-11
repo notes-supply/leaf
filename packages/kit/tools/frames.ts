@@ -2,7 +2,7 @@
 import { deflateSync } from "node:zlib";
 
 import { EMOTE_ART } from "../src/emotes.ts";
-import { ACORN } from "../src/mark.ts";
+import { ACORN, LEAF_MARK } from "../src/mark.ts";
 import { BARK, CORAL, CREAM, GOLD, GREEN, LEAF, PAPER, SKY, STONE } from "../src/palette.ts";
 
 type Grid = (string | null)[][];
@@ -521,20 +521,7 @@ const ICON_PAL: Readonly<Record<string, string>> = {
 };
 
 const ICONS: Readonly<Record<string, readonly string[]>> = {
-  leaf: [
-    "........GG..",
-    "......GGllG.",
-    "....GGlllwG.",
-    "...GllllwlG.",
-    "..GlllllwlG.",
-    "..GllllwllG.",
-    ".GllllwlllG.",
-    ".GlllwlllG..",
-    ".GllwlllG...",
-    ".GlwlGGG....",
-    ".Gw.........",
-    "Gd..........",
-  ],
+  leaf: LEAF_MARK,
   coin: [
     "....oooo....",
     "..ooyyyyoo..",

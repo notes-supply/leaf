@@ -663,6 +663,7 @@ export const discordLayer = (
   renderer: Renderer["Service"] = Renderer.of({
     make: () => Effect.succeed(null),
     picture: () => Effect.succeed(null),
+    rateCard: () => Effect.succeed(null),
     fight: () => Effect.succeed(null),
   }),
 ) =>
