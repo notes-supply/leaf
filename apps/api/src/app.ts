@@ -141,6 +141,8 @@ export const Services = Layer.mergeAll(
     ),
   ),
   WorldGrowth.layer,
+  // The same renderer draws the rate card's pictures as Leaf starts (`jobs.ts`).
+  Renderer.layer,
 ).pipe(
   Layer.provideMerge(CallMembers.layer),
   Layer.provideMerge(Watchers.layer),

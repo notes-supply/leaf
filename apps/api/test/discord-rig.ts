@@ -1,18 +1,24 @@
-// bun apps/api/test/discord-rig.ts <out dir> [kept dir] [--critters]
+// bun apps/api/test/discord-rig.ts <out dir> [kept dir] [--critters | --rates]
 // Plays Discord's part for `/pull`, without Discord: each interaction is handed to Leaf's own Interactions as the
 // gateway hands it (`discord/presence.ts`), the real renderer makes the videos, and what Leaf sends Discord (each
 // answer, and each edit with its file) is written to <out dir>. Three rolls by one linked member: a free pull, a
 // pull with Leaf, and a 10-pull on the 80th pull since a top prize, so its first is one.
 // With --critters it plays every card of Critters instead (`critters-rig.ts`), and writes them as Discord shows
 // them, at a desktop's width and a phone's, to <out dir>/sheet.html.
+// With --rates it starts Leaf's rate card four times against a webhook of this stand-in: with no renderer (the card
+// in words, which is also what Leaf posted before it had pictures), with the real one, with nothing changed, and with
+// a rate changed. The sheet shows each message under the face the webhook had when it was posted.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { leaf, playerId } from "@sequoia-leaf/core";
+import { DEFAULT_RULES, leaf, playerId, RULE_CHANGES } from "@sequoia-leaf/core";
 import { CRITTERS, newState } from "@sequoia-leaf/critters";
 import { xpAt } from "@sequoia-leaf/critters/grow.ts";
 import { Effect, Layer, Redacted } from "effect";
 
+import { announce } from "../src/announce/publish.ts";
+import { altsOf, rateBoard } from "../src/announce/rate-board.ts";
+import { ratesOf } from "../src/announce/rates.ts";
 import { Identities } from "../src/auth/session.ts";
 import { DiscordCritters } from "../src/discord/critters.ts";
 import { Interactions } from "../src/discord/interactions.ts";
@@ -21,15 +27,17 @@ import { DiscordTrades } from "../src/discord/trades.ts";
 import { DISCORD_DEFAULT } from "../src/discord/tuned.ts";
 import { Renderer } from "../src/discord/videos.ts";
 import { PlayerNames } from "../src/game/names.ts";
+import { rateCardUpdate } from "../src/jobs.ts";
 import { TRADE_DEFAULT } from "../src/trade/data.ts";
 import { Tuning } from "../src/tuning/tuning.ts";
-import { sheetOf } from "./discord-sheet.ts";
+import { sheetOf, type Shown } from "./discord-sheet.ts";
 import { keepStaged } from "./stage-kept.ts";
 import { stagePulls } from "./stage-pulls.ts";
 import { fakeBackend, linkedAccountOf, testConfig, testLeaf } from "./support.ts";
 
 const critters = process.argv.includes("--critters");
-const [out = "", kept = join(out, "kept")] = process.argv.slice(2).filter((a) => a !== "--critters");
+const rates = process.argv.includes("--rates");
+const [out = "", kept = join(out, "kept")] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 if (out === "") {
   console.error("bun apps/api/test/discord-rig.ts <out dir> [kept dir]");
   process.exit(2);
@@ -40,24 +48,38 @@ const ANNA = "200000000000000001";
 const MEMBER = playerId("6f21c5aa-b75a-43c9-950c-e5058cb7123e");
 const clock = { now: Date.now() };
 let sent = 0;
-/** What Leaf sent Discord, in order: the body, and the file beside it. */
-const shown: { readonly path: string; readonly body: unknown; readonly file: string | null }[] = [];
+/** What Leaf sent Discord, in order: the body, and the file beside it (or each file, by its name). */
+const shown: Shown[] = [];
+/** The rate card's webhook: the messages it has up, and the face it would post one under now. */
+const WEBHOOK = "https://discord.com/api/webhooks/900/rig-token";
+const hook = { up: new Set<string>(), avatar: null as string | null };
 
 const discord = async (url: string, init: RequestInit): Promise<Response | null> => {
   if (!url.startsWith("https://discord.com/api/v10/")) return null;
   const request = new Request(url, init);
   const path = new URL(url).pathname.slice("/api/v10".length);
   const n = ++sent;
+  // A webhook's own message: one that is gone answers 404, and a new one is posted under the webhook's face then.
+  const message = /^\/webhooks\/900\/rig-token\/messages\/(\d+)$/.exec(path)?.[1];
+  if (message !== undefined && !hook.up.has(message)) {
+    console.log(`${request.method} ${path}: 404, no such message`);
+    return Response.json({ message: "Unknown Message" }, { status: 404 });
+  }
+  const by = { method: request.method, avatar: hook.avatar };
   if ((request.headers.get("content-type") ?? "").startsWith("multipart/form-data")) {
     const form = await request.formData();
     const file = form.get("files[0]");
     const payload = form.get("payload_json");
     writeFileSync(join(out, `${n}-${request.method}.json`), typeof payload === "string" ? payload : "");
-    if (file instanceof File) writeFileSync(join(out, `${n}-${file.name}`), new Uint8Array(await file.arrayBuffer()));
+    const sentFiles = [...form.values()].filter((value) => value instanceof File);
+    const files = Object.fromEntries(sentFiles.map((each) => [each.name, `${n}-${each.name}`]));
+    await Promise.all(sentFiles.map((each) => Bun.write(join(out, `${n}-${each.name}`), each)));
     shown.push({
+      ...by,
       path,
       body: typeof payload === "string" ? JSON.parse(payload) : null,
       file: file instanceof File ? `${n}-${file.name}` : null,
+      files,
     });
     console.log(
       `${request.method} ${path.replace(/token-\d+/, "…")} with ${file instanceof File ? `${file.name}, ${file.size} bytes` : "no file"}`,
@@ -65,10 +87,28 @@ const discord = async (url: string, init: RequestInit): Promise<Response | null>
   } else {
     const text = await request.text();
     writeFileSync(join(out, `${n}-${request.method}.json`), text);
-    shown.push({ path, body: text === "" ? null : JSON.parse(text), file: null });
+    const body: unknown = text === "" ? null : JSON.parse(text);
+    const avatar =
+      path === "/webhooks/900/rig-token" && typeof body === "object" && body !== null && "avatar" in body
+        ? /^data:image\/png;base64,(.+)$/.exec(String(body.avatar))?.[1]
+        : undefined;
+    if (avatar !== undefined) {
+      hook.avatar = `${n}-avatar.png`;
+      writeFileSync(join(out, hook.avatar), Buffer.from(avatar, "base64"));
+    }
+    shown.push({
+      ...by,
+      path,
+      body: avatar === undefined ? body : null,
+      file: avatar === undefined ? null : hook.avatar,
+    });
     console.log(`${request.method} ${path.replace(/token-\d+/, "…")} ${text.slice(0, 120)}`);
   }
-  return path.startsWith("/interactions/") ? new Response(null, { status: 204 }) : Response.json({ id: String(n) });
+  if (message !== undefined && request.method === "DELETE") hook.up.delete(message);
+  if (path === "/webhooks/900/rig-token" && request.method === "POST") hook.up.add(String(n));
+  return path.startsWith("/interactions/") || request.method === "DELETE"
+    ? new Response(null, { status: 204 })
+    : Response.json({ id: String(n) });
 };
 
 const fake = fakeBackend();
@@ -82,6 +122,7 @@ const leafs = testLeaf(clock, async (url, init) => (await discord(url, init)) ??
     origin: "https://1576258873759760577.discordsays.com",
   },
   gameLeafSpending: true,
+  ratesWebhook: Redacted.make(WEBHOOK),
   // LEAF_VIDEO_RENDERER runs another renderer, such as the bundle the image ships (`/app/render/main.js`).
   videos: { ...testConfig().videos, kept, renderer: process.env.LEAF_VIDEO_RENDERER ?? testConfig().videos.renderer },
 });
@@ -363,10 +404,50 @@ const take = (label: string, heard: unknown) =>
     }).pipe(Effect.provide(interactions)),
   );
 
+// ---------- The rate card: Leaf's start, four times ----------
+
+const noRenderer = Layer.succeed(Renderer)(
+  Renderer.of({
+    make: () => Effect.succeed(null),
+    picture: () => Effect.succeed(null),
+    rateCard: () => Effect.succeed(null),
+    fight: () => Effect.succeed(null),
+  }),
+);
+const playRates = Effect.gen(function* () {
+  const step = (label: string) =>
+    Effect.sync(() => void shown.push({ path: "label", body: { label, now: clock.now }, file: null }));
+  yield* step("The card in words: what Leaf posted before, and what it sends when no picture can be made");
+  yield* rateCardUpdate.pipe(Effect.provide(noRenderer));
+  yield* step("The first start with the boards: Leaf's mark set, the boards posted, the card in words deleted");
+  yield* rateCardUpdate;
+  yield* step("The next start: nothing is drawn, the message is only looked for");
+  yield* rateCardUpdate;
+  yield* step("A rate changes (wars to 0.75, and a change is said): the same message is edited, with new boards");
+  const renderer = yield* Renderer;
+  const changed = ratesOf({ ...DEFAULT_RULES, earning: { ...DEFAULT_RULES.earning, leafPerWarPoint: 0.75 } }, [
+    { date: "2026-12-11", text: "Wars pay 0.75 Leaf per war point in FFA wars and snipes, up from 0.5." },
+    ...RULE_CHANGES,
+  ]);
+  yield* announce(
+    "rates",
+    Redacted.make(WEBHOOK),
+    rateBoard(changed, (picture) => renderer.rateCard(picture, 20)),
+    clock.now,
+  );
+  yield* step("What the boards say to someone who cannot see them (their alt text)");
+  for (const alt of altsOf(ratesOf(DEFAULT_RULES, RULE_CHANGES)))
+    shown.push({ path: "said", body: { content: alt }, file: null });
+});
+
 if (critters) {
   await leafs.run(playCritters.pipe(Effect.provide(interactions)));
   writeFileSync(join(out, "sheet.html"), sheetOf(shown));
   console.log(`${join(out, "sheet.html")}: ${shown.length} answers`);
+} else if (rates) {
+  await leafs.run(playRates.pipe(Effect.provide(Renderer.layer)));
+  writeFileSync(join(out, "sheet.html"), sheetOf(shown));
+  console.log(`${join(out, "sheet.html")}: ${shown.length} requests`);
 } else {
   await leafs.post(
     { kind: "earn", playerId: MEMBER, amount: leaf(20_000), source: "raid", idempotencyKey: "rig" },

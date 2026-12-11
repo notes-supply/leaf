@@ -4,6 +4,7 @@ import { DEFAULT_RULES, RULE_CHANGES } from "@sequoia-leaf/core";
 import { Schema } from "effect";
 
 import { rateCard } from "../src/announce/rate-card.ts";
+import { ratesOf } from "../src/announce/rates.ts";
 import { testLeaf } from "./support.ts";
 
 const OpenApiDocument = Schema.decodeUnknownSync(
@@ -28,7 +29,7 @@ describe("HTTP", () => {
 
   it("tells anyone, signed in or not, what Leaf pays, in the rate card's own words", async () => {
     const response = await app.request("/v1/rates");
-    const card = rateCard(DEFAULT_RULES, RULE_CHANGES);
+    const card = rateCard(ratesOf(DEFAULT_RULES, RULE_CHANGES));
 
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("public, max-age=300");

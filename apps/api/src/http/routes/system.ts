@@ -4,6 +4,7 @@ import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
 import { SqlClient } from "effect/sql";
 
 import { rateCard } from "../../announce/rate-card.ts";
+import { ratesOf } from "../../announce/rates.ts";
 import { LeafApi } from "../../api/api.ts";
 import type * as Body from "../../api/schemas.ts";
 import { AppConfig } from "../../config.ts";
@@ -22,9 +23,9 @@ export const SystemHandlers = HttpApiBuilder.group(LeafApi, "system", (handlers)
   }),
 );
 
-/** The rate card as the website reads it: the same words as Discord's, kept for five minutes. */
+/** The rate card as the website reads it: in words, from the same rates as Discord's pictures, kept for five minutes. */
 export const RatesHandlers = HttpApiBuilder.group(LeafApi, "rates", (handlers) => {
-  const card = rateCard(DEFAULT_RULES, RULE_CHANGES);
+  const card = rateCard(ratesOf(DEFAULT_RULES, RULE_CHANGES));
   const rates = HttpApiSchema.withHeaders({
     body: {
       title: card.title,

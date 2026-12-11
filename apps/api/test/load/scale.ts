@@ -5,6 +5,7 @@ import { Array as Arr, Effect, Fiber, Layer, References } from "effect";
 import { SqlClient } from "effect/sql";
 
 import { type Visitor, Visits } from "../../src/activity/visits.ts";
+import { Renderer } from "../../src/discord/videos.ts";
 import type { Events } from "../../src/events/store.ts";
 import { Startup } from "../../src/jobs.ts";
 import { DAY, fakeBackend, MINUTE, sessionOf, testLeaf } from "../support.ts";
@@ -250,7 +251,7 @@ async function startup(accounts: number) {
     const start = async () => {
       const cpu = process.cpuUsage();
       const began = performance.now();
-      await leaf.run(Effect.scoped(Layer.build(Startup)).pipe(Effect.provide(untraced)));
+      await leaf.run(Effect.scoped(Layer.build(Startup)).pipe(Effect.provide([untraced, Renderer.layer])));
       const used = process.cpuUsage(cpu);
       return { ms: ms(performance.now() - began), cpu_ms: ms((used.user + used.system) / 1000) };
     };

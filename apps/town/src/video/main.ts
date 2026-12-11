@@ -1,6 +1,6 @@
 /**
  * The renderer as its own process, which Leaf starts beside itself (`apps/api/src/discord/videos.ts`) so drawing and
- * encoding never run on the game's thread. It reads one roll, critters' picture or match's clip a line on stdin and
+ * encoding never run on the game's thread. It reads one roll, picture or match's clip a line on stdin and
  * answers each on stdout, in order:
  * `{ "id", "file" }` naming the video or picture it wrote, or `{ "id", "error" }`.
  *
@@ -16,6 +16,7 @@ import { readNotes } from "@sequoia-leaf/pulls/wire.ts";
 import { drawOffPage } from "./canvas.ts";
 import { type Picture, readPicture } from "./critters.ts";
 import { type FightAsk, readFight } from "./fight.ts";
+import { type RatesPicture, readRates } from "./rates.ts";
 import { makeRenderer, type Roll } from "./render.ts";
 
 const env = (name: string, otherwise: string): string => process.env[name] ?? otherwise;
@@ -53,7 +54,7 @@ const renderer = await makeRenderer({
 
 type Asked =
   | { readonly id: string; readonly want: "video" | "still"; readonly roll: Roll }
-  | { readonly id: string; readonly want: "picture"; readonly picture: Picture }
+  | { readonly id: string; readonly want: "picture"; readonly picture: Picture | RatesPicture }
   | { readonly id: string; readonly want: "fight"; readonly fight: FightAsk };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
@@ -61,7 +62,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 function readAsked(v: unknown): Asked | null {
   if (!isRecord(v) || typeof v.id !== "string") return null;
   if (v.want === "picture") {
-    const picture = readPicture(v.picture);
+    const picture = readPicture(v.picture) ?? readRates(v.picture);
     return picture === null ? null : { id: v.id, want: "picture", picture };
   }
   if (v.want === "fight") {
