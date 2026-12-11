@@ -711,6 +711,15 @@
   .cr-who {
     flex-wrap: wrap;
   }
+  /* What a walk brought: its place and Done on one line, what is being told on the next. */
+  #critters[data-sheet="brought"] .cr-who > .k-grow {
+    order: 3;
+    flex-basis: 100%;
+  }
+  /* A card and its words start at the top of the sheet: taller than it, they scroll, and nothing is cut off above. */
+  .cr-caught {
+    align-items: flex-start;
+  }
   #critters.moment .cr-sheet {
     overflow-y: auto;
   }
@@ -751,7 +760,28 @@
     justify-content: space-evenly;
     gap: calc(var(--u) * 4) calc(var(--u) * 2);
   }
+  /* The throw stands right under the jars, the whole width: never below what a small screen shows. */
+  #critters[data-sheet="catch"] .cr-said {
+    order: 3;
+  }
   .cr-throw {
-    min-width: calc(var(--u) * 60);
+    order: -1;
+    flex: 1 1 100%;
+  }
+}
+
+/* A short narrow window (a small phone): the stage gives the sheet more of it, and the first three are told in fewer words. */
+@media (max-width: 899px) and (max-height: 700px) {
+  #critters {
+    grid-template-rows: auto 38dvh minmax(0, 1fr) auto;
+  }
+  #critters[data-sheet="start"] .k-title.big {
+    font: var(--f-name);
+  }
+  .cr-starter {
+    padding-block: var(--u);
+  }
+  .cr-starter:not([aria-pressed="true"]) > .k-d {
+    display: none;
   }
 }
