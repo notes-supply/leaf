@@ -5,6 +5,7 @@
  * `gallery.ts`); the page itself ships without them.
  */
 import {
+  at as tileAt,
   check,
   decode,
   type Dir,
@@ -12,6 +13,7 @@ import {
   GOALS,
   kindName,
   kindNamed,
+  LOADING,
   MILLI,
   NONE,
   PIECE_PARTS,
@@ -35,6 +37,8 @@ import { forget } from "../src/events.ts";
 import { reachPlots } from "../src/figure/reach.ts";
 import { backToDoor, you } from "../src/figure/you.ts";
 import { floorHelp } from "../src/floor-help.ts";
+import { STARTING } from "../src/home/choosing.ts";
+import { cardOnPage } from "../src/home/here.ts";
 import { fingerTap } from "../src/input.ts";
 import { layout } from "../src/layout.ts";
 import type { Page } from "../src/main.ts";
@@ -42,6 +46,7 @@ import { opening } from "../src/opened.ts";
 import { cardHolds, picture, settle, stage } from "../src/picture.ts";
 import { buyLand } from "../src/plots.ts";
 import { resolution } from "../src/resolution.ts";
+import { sendFrom } from "../src/sends/offering.ts";
 import { lap, spent } from "../src/spent.ts";
 import { builds, eyeX, eyeY, gradeInHand, S, type Tool, toPage } from "../src/state.ts";
 import {
@@ -163,6 +168,9 @@ declare global {
       open: (panel: PanelId) => void;
       close: () => void;
       card: (x: number, y: number) => boolean;
+      /** A loading dock beside the depot (hall yard), and a sample free site's offer on the same page. */
+      sendTo: () => number;
+      homeOffer: () => void;
       look: (x: number, y: number) => void;
       zoom: (by: number) => void;
       plot: (id: string) => boolean;
@@ -399,6 +407,52 @@ export function installHandles(p: Page): void {
       closeCard();
     },
     card: openCard,
+    sendTo() {
+      const [dx, y] = S.world.land.depot;
+      const x = dx + 4;
+      if (S.world.kind[tileAt(S.world, x, y)] !== LOADING) {
+        const why = act({ do: "build", kind: "loading", x, y, dir: 0 });
+        if (why !== null) throw new Error(why);
+      }
+      sendFrom(x, y);
+      return S.home.towns.ways.filter((n) => n !== null).length;
+    },
+    homeOffer() {
+      const page = cardOnPage();
+      const site = {
+        site: 1,
+        name: "Heron Bank",
+        number: 1,
+        x: 0,
+        y: 0,
+        w: 80,
+        h: 60,
+        area: 4800,
+        road: 172,
+        wood: 0,
+        water: 0,
+        larger: false,
+        next: [],
+      };
+      const close = () => page.draw(null);
+      page.draw({
+        site,
+        shown: {
+          c: { ...STARTING, picked: 1, choices: [{ site: 1, free: true, holds: true, kind: "home", yours: false }] },
+          facts: new Map([[1, site]]),
+          marks: new Map([[1, { is: "free" }]]),
+          suggestions: [],
+          friend: { typed: "", found: null },
+          preview: null,
+          picture: null,
+          now: 0,
+          owned: 0,
+          stays: null,
+          others: [],
+        },
+        acts: { pick: close, take: close },
+      });
+    },
     look(x, y) {
       look(x * TILE + 8, y * TILE + 8, true);
     },

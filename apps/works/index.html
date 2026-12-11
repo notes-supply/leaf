@@ -2452,7 +2452,54 @@
         transform: translate(-50%, -50%);
         width: min(calc(var(--u) * 190), calc(100vw - var(--edge) * 2));
       }
-      .home-card .k-body {
+      .here-card {
+        top: 50dvh;
+        max-height: calc(100dvh - var(--edge) * 2);
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        grid-template-columns: minmax(0, 1fr);
+        overflow-wrap: anywhere;
+      }
+      .here-card .k-title {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .here-card > .k-scroll {
+        padding-bottom: 0;
+        overscroll-behavior: contain;
+      }
+      .here-foot {
+        padding: calc(var(--u) * 4);
+      }
+      /* In a short window, leave room for the site's facts by putting Back beside the gold button. */
+      @media (max-height: 320px) {
+        .here-foot .choose-acts > .k-btn.gold {
+          flex-basis: 0;
+          min-width: 0;
+        }
+      }
+      .send-card {
+        width: min(calc(var(--u) * 320), 100vw - var(--edge) * 2);
+      }
+      .send-card > .k-head,
+      .send-card > .here-foot {
+        touch-action: none;
+      }
+      .send-yard {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        gap: calc(var(--u) * 2) calc(var(--u) * 4);
+      }
+      .send-yard + .send-yard {
+        border-top: var(--u) solid var(--k-edge);
+        padding-top: calc(var(--u) * 4);
+      }
+      .send-yard .k-d {
+        grid-column: 1 / -1;
+      }
+      .home-card .k-body,
+      .here-foot {
         display: flex;
         flex-direction: column;
         gap: calc(var(--u) * 4);

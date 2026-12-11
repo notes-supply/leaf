@@ -35,6 +35,7 @@ export function sendsOf(x: number, y: number): SendsShown {
     refused: wayTo(home, town) === null ? "No road joins your home to that town" : null,
     wants: wantsOf(town),
   }));
+  towns.sort((a, b) => (a.length ?? Infinity) - (b.length ?? Infinity));
   const reach = towns.find((t) => t.length !== null);
   const why = reach === undefined ? null : townRefusal(home, S.world.site, load, reach.town);
   return { towns, refused: why === null ? null : `${why}.`, said: up.said };
@@ -59,7 +60,10 @@ const acts: SendActs = {
 function draw(): void {
   const dock = up.dock;
   up.page ??= offerOnPage(sendsCard);
+  const top = up.page.at()?.querySelector(".k-scroll")?.scrollTop ?? 0;
   up.page.draw(dock === null ? null : { ...sendsOf(dock.x, dock.y), acts });
+  const list = up.page.at()?.querySelector(".k-scroll");
+  if (list) list.scrollTop = top;
 }
 
 /** Puts the card away. */
