@@ -506,7 +506,7 @@ function risingForSale(): { readonly name: string; readonly price: number } | nu
 
 const dearer: Ask = {
   id: "dearer",
-  ask: "pay less for land?",
+  ask: "know why land gets dearer?",
   has: () => out() !== null && risingForSale() !== null,
   about: (o) => {
     const p = o.picked < 0 ? undefined : S.world.land.plots[S.world.land.plot[o.picked] ?? -1];
