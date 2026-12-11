@@ -18,6 +18,7 @@ import { clamp, type Ctx, hash, must, type Pt, type Rect } from "@sequoia-leaf/k
 import type { Sprites } from "../sprites.ts";
 import { type Hollow, paintHollow, type Spot } from "./hollowart.ts";
 import { NEAR_TALL, nightOf, paintHabitat, paintNightSky, paintSky, type Strips, TILE, WAY } from "./scenery.ts";
+import { type Hop, Troupe } from "./troupe.ts";
 
 /** A critter as the stage shows it. */
 export interface Shown {
@@ -48,7 +49,7 @@ export interface Actor {
   alpha: number;
   hidden: boolean;
   bend: Bend | null;
-  go: { from: Pt; to: Pt; t0: number; dur: number; arc: number; done: () => void } | null;
+  go: Hop | null;
   /** Steps on the spot, as one walking does while the land goes by. */
   steps: boolean;
   home: Spot | null;
@@ -163,7 +164,8 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
   let lay: Lay = { vw: 1, vh: 1, zoom: 1, free: { x: 0, y: 0, w: 1, h: 1 }, feet: 0, horizon: 0 };
   let hollow: Hollow | null = null;
   let land: { strips: Strips; sky: HTMLCanvasElement; night: boolean; shift: number } | null = null;
-  let actors: Actor[] = [];
+  // Whoever is on the stage is kept by the troupe, which settles every hop of an actor that leaves it (`troupe.ts`).
+  const troupe = new Troupe<Actor>();
   let sparks: Spark[] = [];
   let extra: ((g: Ctx, t: number) => void) | null = null;
   const timers: { at: number; fn: () => void }[] = [];
@@ -231,7 +233,7 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
 
   /** Whoever a scene has, standing where it has them; those already there stay where they are. */
   function cast(ask: Ask): void {
-    const was = new Map(actors.map((a) => [a.key, a]));
+    const was = new Map(troupe.all.map((a) => [a.key, a]));
     const kept = (shown: Shown, role: Role, x: number, y: number, home: Spot | null): Actor => {
       const had = was.get(shown.key);
       const a = had && had.role === role && ask.at === at.ask?.at ? had : newActor(shown, role, x, y);
@@ -242,36 +244,42 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
     if (ask.at === "start" && hollow) {
       const gap = Math.min(46, free.w * 0.3);
       const fore = hollow.fore;
-      actors = ask.starters.map((s, i) => {
-        const a = kept(s, "starter", fore.x + (i - (ask.starters.length - 1) / 2) * gap, fore.y, null);
-        a.left = i > (ask.starters.length - 1) / 2;
-        a.named = Infinity;
-        return a;
-      });
+      troupe.replace(
+        ask.starters.map((s, i) => {
+          const a = kept(s, "starter", fore.x + (i - (ask.starters.length - 1) / 2) * gap, fore.y, null);
+          a.left = i > (ask.starters.length - 1) / 2;
+          a.named = Infinity;
+          return a;
+        }),
+      );
     } else if (ask.at === "home" && hollow) {
       const spots = hollow.spots;
-      actors = ask.party.map((s, i) => {
-        const spot = spots[i % spots.length] ?? null;
-        const a = kept(s, "critter", spot?.x ?? free.x, spot?.y ?? feet, spot);
-        if (spot && a.home !== spot) a.left = hash(i, 4, 7) > 0.5;
-        return a;
-      });
+      troupe.replace(
+        ask.party.map((s, i) => {
+          const spot = spots[i % spots.length] ?? null;
+          const a = kept(s, "critter", spot?.x ?? free.x, spot?.y ?? feet, spot);
+          if (spot && a.home !== spot) a.left = hash(i, 4, 7) > 0.5;
+          return a;
+        }),
+      );
     } else if (ask.at === "walk") {
       let x = free.x + free.w * 0.66;
-      actors = ask.party.map((s, i) => {
-        const wide = critterFrames(s.species, s.form).wide;
-        x -= i === 0 ? 0 : wide / 2 + 7;
-        const a = kept(s, "critter", x, feet + (i % 2) * 3 - 1, null);
-        x -= wide / 2;
-        a.steps = true;
-        a.left = false;
-        return a;
-      });
+      troupe.replace(
+        ask.party.map((s, i) => {
+          const wide = critterFrames(s.species, s.form).wide;
+          x -= i === 0 ? 0 : wide / 2 + 7;
+          const a = kept(s, "critter", x, feet + (i % 2) * 3 - 1, null);
+          x -= wide / 2;
+          a.steps = true;
+          a.left = false;
+          return a;
+        }),
+      );
     } else if (ask.at === "catch") {
       const a = kept(ask.sighting, "sighting", free.x + free.w * 0.64, feet, null);
       a.left = true;
       a.named = Infinity;
-      actors = [a];
+      troupe.replace([a]);
     }
   }
 
@@ -298,18 +306,18 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
 
   // ---------- the clock ----------
 
+  // A wait on the stage's clock; on a stage that is shut, over at once: nothing awaits a clock that has stopped.
   function after(seconds: number): Promise<void> {
     return new Promise((done) => {
-      timers.push({ at: at.t + seconds, fn: done });
+      if (at.closed) done();
+      else timers.push({ at: at.t + seconds, fn: done });
     });
   }
 
   function hop(a: Actor, to: Pt, dur: number, arc: number): Promise<void> {
-    return new Promise((done) => {
-      if (Math.abs(to.x - a.x) > 0.5) a.left = to.x < a.x;
-      a.go = { from: { x: a.x, y: a.y }, to, t0: at.t, dur, arc, done };
-      loop.wake();
-    });
+    const landed = troupe.hop(a, to, at.t, dur, arc);
+    loop.wake();
+    return landed;
   }
 
   /** A critter at home strays about its spot: a hop to one side, a turn, a little jump. */
@@ -348,21 +356,8 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
       } else if (at.dark <= 0) at.fading = 0;
     }
     if (at.ask?.at === "walk" && !at.held) at.scroll += dt * PACE;
-    for (const a of actors) {
-      const go = a.go;
-      if (go) {
-        const k = clamp((at.t - go.t0) / go.dur, 0, 1);
-        const e = go.arc > 0 ? k : k * k * (3 - 2 * k);
-        a.x = go.from.x + (go.to.x - go.from.x) * e;
-        a.y = go.from.y + (go.to.y - go.from.y) * e;
-        a.lift = Math.sin(k * Math.PI) * go.arc;
-        if (k >= 1) {
-          a.go = null;
-          a.lift = 0;
-          go.done();
-        }
-      } else if (a.home && at.t >= a.stirs) stir(a);
-    }
+    troupe.step(at.t);
+    for (const a of troupe.all) if (!a.go && a.home && at.t >= a.stirs) stir(a);
     for (const s of sparks) {
       s.x += s.vx * dt;
       s.y += s.vy * dt;
@@ -475,7 +470,7 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
 
   function drawNames(): void {
     g.setTransform(1, 0, 0, 1, 0, 0);
-    for (const a of actors) {
+    for (const a of troupe.all) {
       if (a.hidden || (a.named < at.t && hover.key !== a.key)) continue;
       const f = critterFrames(a.species, a.form);
       const y = dev(a.y - a.lift - f.tall - hoverOf(f, at.t, a.phase) - 3) - at.word * 10;
@@ -485,7 +480,7 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
 
   function draw(): void {
     drawBack();
-    for (const a of actors.toSorted((p, q) => p.y - q.y)) drawActor(a);
+    for (const a of troupe.all.toSorted((p, q) => p.y - q.y)) drawActor(a);
     g.setTransform(1, 0, 0, 1, 0, 0);
     const z = lay.zoom;
     if (hollow && !land) g.drawImage(hollow.front, 0, 0, lay.vw, lay.vh, 0, 0, lay.vw * z, lay.vh * z);
@@ -508,14 +503,14 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
 
   /** What the picture hangs on while nothing moves: drawn again only when this changes. */
   const still = (): string =>
-    `${Math.floor(at.t * 3.4)} ${Math.floor(at.t * (hollow && !land ? 12 : 0))} ${hover.key} ${actors.length}`;
+    `${Math.floor(at.t * 3.4)} ${Math.floor(at.t * (hollow && !land ? 12 : 0))} ${hover.key} ${troupe.all.length}`;
   const moving = (): boolean =>
     at.fading !== 0 ||
     at.ask?.at === "walk" ||
     extra !== null ||
     sparks.length > 0 ||
     tweens.length > 0 ||
-    actors.some((a) => a.go !== null);
+    troupe.all.some((a) => a.go !== null);
 
   const loop = paced(life, (_now, dt) => {
     if (at.closed || document.hidden) return;
@@ -593,7 +588,7 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
   function under(e: PointerEvent): Actor | null {
     const { x, y } = artAt(e);
     let best: Actor | null = null;
-    for (const a of actors) {
+    for (const a of troupe.all) {
       const f = critterFrames(a.species, a.form);
       const top = a.y - a.lift - f.tall - hoverOf(f, at.t, a.phase) - 3;
       if (a.hidden || Math.abs(x - a.x) > f.wide / 2 + 3 || y < top || y > a.y + 3) continue;
@@ -643,25 +638,30 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
     now: () => at.t,
     lay: () => lay,
     gone: () => at.closed,
-    actors: () => actors,
-    actor: (key) => actors.find((a) => a.key === key),
+    actors: () => troupe.all,
+    actor: (key) => troupe.all.find((a) => a.key === key),
     add(shown, role, x, y) {
       const a = newActor(shown, role, x, y);
-      actors.push(a);
+      troupe.add(a);
       loop.wake();
       return a;
     },
     drop(key) {
-      actors = actors.filter((a) => a.key !== key);
+      troupe.drop(key);
     },
     hop,
     after,
     later(seconds, fn) {
+      if (at.closed) return;
       timers.push({ at: at.t + seconds, fn });
       loop.wake();
     },
     tween(seconds, fn) {
       return new Promise((done) => {
+        if (at.closed) {
+          done();
+          return;
+        }
         tweens.push({ t0: at.t, dur: Math.max(0.001, seconds), fn, done });
         loop.wake();
       });
@@ -709,9 +709,11 @@ export function makeStage(life: Scope, canvas: HTMLCanvasElement, sprites: Sprit
     show,
     resize,
     scene: () => at.ask?.at ?? null,
+    // Shut, the stage ends everything asked of it: every hop, wait and tween settles here, and any asked after settle at once.
     close() {
       at.closed = true;
       loop.stop();
+      troupe.replace([]);
       for (const timer of timers.splice(0)) timer.fn();
       for (const tw of tweens.splice(0)) tw.done();
     },

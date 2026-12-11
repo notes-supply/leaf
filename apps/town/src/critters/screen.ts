@@ -119,6 +119,8 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     changed: new Set<number>(),
     /** A moment has the stage: the view does not set its scene until it is over. */
     playing: false,
+    /** Commands on their way to Leaf: the scene waits for their answers, so what an answer starts is played where it began. */
+    sending: 0,
     dex: { id: null as string | null },
     asked: 0,
     /** When Leaf was last asked for what its clock had made due. */
@@ -184,7 +186,7 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     };
   }
   function setScene(): void {
-    if (at.playing) return;
+    if (at.playing || at.sending > 0) return;
     const v = view();
     const asked = ++at.asked;
     const here = v.party.flatMap((n) => hollowOf(n) ?? []).map(partyShown);
@@ -248,7 +250,8 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
     coins = 0,
     predict?: (v: PageView) => PageView,
   ): Promise<readonly PageNote[] | null> {
-    const answer = await waitingLook(onButton, play.send(command, predict, coins));
+    at.sending++;
+    const answer = await waitingLook(onButton, play.send(command, predict, coins)).finally(() => at.sending--);
     if ("refused" in answer) {
       sfx.no();
       say(await refusedLine(answer.refused), "coral");
@@ -710,18 +713,20 @@ function makeView(play: CrittersPlay, sprites: Sprites): { close(): void } {
       const walk = v.walk;
       const more = walk !== null && walk.n === seen.walk && walk.stretches.length > seen.stretches;
       Object.assign(seen, { walk: walk?.n ?? 0, stretches: walk?.stretches.length ?? 0 });
-      render();
-      // A meeting that falls while the walk is watched is played on the way, once.
+      // A meeting that falls while the walk is watched is played on the way, once. It takes the stage before the
+      // view is drawn again, so the scene is not set anew under it.
       const meeting = more ? walk.stretches.at(-1)?.meeting : null;
-      if (!meeting || at.playing || stage.scene() !== "walk" || at.catch) return;
-      const wild = meeting.wild.map((w, i) => ({
-        key: `w${i}`,
-        species: w.species,
-        form: formNo(w.species, w.level),
-        moonlit: false,
-        name: kindName(w.species),
-      }));
-      void during(() => meet(rig, wild, meeting.won));
+      if (meeting && !at.playing && at.sending === 0 && stage.scene() === "walk" && !at.catch) {
+        const wild = meeting.wild.map((w, i) => ({
+          key: `w${i}`,
+          species: w.species,
+          form: formNo(w.species, w.level),
+          moonlit: false,
+          name: kindName(w.species),
+        }));
+        void during(() => meet(rig, wild, meeting.won));
+      }
+      render();
     }),
   );
   // Whatever changes the free part of the stage (the window, a moment's sheet coming or going) has it fit itself again.
