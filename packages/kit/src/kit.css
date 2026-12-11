@@ -668,17 +668,63 @@ button.k-slot:hover {
 
 /* What a thing is: one frame for every card in every game, 220 units wide where there is room. */
 .k-tip.k-info {
+  --k-info-gap: calc(var(--u) * 4);
   display: flex;
   flex-direction: column;
-  gap: calc(var(--u) * 4);
+  gap: var(--k-info-gap);
   width: min(calc(var(--u) * 220), calc(100vw - 8px));
   max-width: none;
   box-sizing: border-box;
   padding: calc(var(--u) * 4) calc(var(--u) * 5);
   font: var(--f-ui);
-  /* None is taller than the window: a long one shows its head and what fits, and scrolls once pinned. */
+  /* None is taller than the window: a long one shows its head, its buttons and what fits between them. */
   max-height: calc(100vh - 8px);
   overflow: hidden;
+}
+/*
+ * Between the head and the buttons (`face.ts`'s `drawCard`): what gives way when the card is cut
+ * short, and scrolls once pinned. It reaches past its words as far as a focus ring does (never over
+ * the head), so no ring is cut, and takes no more room for it.
+ */
+.k-info-mid {
+  --k-info-reach: min(calc(var(--u) * 3), var(--k-info-gap));
+  display: flex;
+  flex-direction: column;
+  gap: var(--k-info-gap);
+  min-height: 0;
+  margin: calc(var(--k-info-reach) * -1) calc(var(--u) * -3);
+  padding: var(--k-info-reach) calc(var(--u) * 3);
+  overscroll-behavior: contain;
+}
+.k-tip.k-info:not(.pinned) > .k-info-mid {
+  overflow: hidden;
+}
+/*
+ * More below what shows (`card.ts` says so): its foot fades into the card, as a settings page's does;
+ * and once scrolled, its top. Neither takes room.
+ */
+.k-info-mid::before,
+.k-info-mid::after {
+  content: "";
+  position: sticky;
+  flex: none;
+  height: calc(var(--u) * 12);
+  pointer-events: none;
+  opacity: 0;
+}
+.k-info-mid::before {
+  top: calc(var(--k-info-reach) * -1);
+  margin-bottom: calc(var(--u) * -12 - var(--k-info-gap));
+  background: linear-gradient(var(--k-plum), transparent);
+}
+.k-info-mid::after {
+  bottom: calc(var(--k-info-reach) * -1);
+  margin-top: calc(var(--u) * -12 - var(--k-info-gap));
+  background: linear-gradient(transparent, var(--k-plum));
+}
+.k-info-mid.scrolled::before,
+.k-info-mid.more::after {
+  opacity: 1;
 }
 .k-tip.k-info.pinned {
   z-index: 89;
@@ -690,9 +736,9 @@ button.k-slot:hover {
  * words up to a card's width, its name in the name's face.
  */
 .k-tip.k-info.glance {
+  --k-info-gap: calc(var(--u) * 2);
   width: max-content;
   max-width: min(calc(var(--u) * 220), calc(100vw - 8px));
-  gap: calc(var(--u) * 2);
   padding: calc(var(--u) * 3) calc(var(--u) * 4);
 }
 .k-info.glance .k-info-head .k-name {

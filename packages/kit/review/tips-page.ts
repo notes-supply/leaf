@@ -1,4 +1,4 @@
-import { deck, link, pick, point, refresh, register, settle, thing } from "../src/card.ts";
+import { cut, deck, link, pick, point, refresh, register, settle, thing } from "../src/card.ts";
 import { el } from "../src/dom.ts";
 import { tip } from "../src/tip.ts";
 
@@ -39,19 +39,26 @@ const lines = (n: number): { text: string }[] =>
 register("note", (id) =>
   id === "longer"
     ? { name: "Longer Note", sections: [{ s: "says", label: "Lines", lines: lines(30) }] }
-    : id === "tall"
+    : id === "dock"
       ? {
-          name: "Long Note",
-          glance: "A card too long to fit whole beside it",
-          sections: [
-            {
-              s: "says",
-              label: "Lines",
-              lines: lines(14),
-            },
-          ],
+          name: "Loading dock",
+          tag: "Holds 0 of 200 for the next cart.",
+          sections: [{ s: "says", lines: lines(40) }],
+          actions: [{ label: "Buy a cart", on: () => undefined }],
         }
-      : null,
+      : id === "tall"
+        ? {
+            name: "Long Note",
+            glance: "A card too long to fit whole beside it",
+            sections: [
+              {
+                s: "says",
+                label: "Lines",
+                lines: lines(14),
+              },
+            ],
+          }
+        : null,
 );
 register("stat", (id) => (id === "attack" ? { name: "Attack 15", glance: "Damage a hit does before armour" } : null));
 register("trait", (id) => (id === "kin" ? { name: "Kin", glance: "Kin strike first" } : null));
@@ -76,6 +83,8 @@ const tall = thing("note:tall");
 tall.id = "tall";
 const mid = thing("note:longer");
 mid.id = "mid";
+const dock = thing("note:dock");
+dock.id = "dock";
 const retipped = el("span", "k-chip", { id: "retipped" }, "Retip me");
 tip(retipped, "Old", "Before");
 tip(retipped, "New", "After");
@@ -86,7 +95,7 @@ const inner = thing("stat:attack");
 inner.id = "inner";
 const outer = el("span", "k-chip", { id: "outer" }, "Kin, with ", inner);
 link(outer, "trait:kin");
-document.body.append(plain, act, gem, low, ...corners, floor, tall, mid, retipped, helped, help, outer);
+document.body.append(plain, act, gem, low, ...corners, floor, tall, mid, dock, retipped, helped, help, outer);
 
 function clearOf(card: DOMRect, of: DOMRect): boolean {
   const inside = card.left >= 0 && card.top >= 0 && card.right <= innerWidth && card.bottom <= innerHeight;
@@ -113,15 +122,38 @@ function at(selector: string): { x: number; y: number } | null {
   return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
 }
 
+const pinnedMiddle = (): HTMLElement | null => document.querySelector<HTMLElement>(".k-info.pinned .k-info-mid");
+
 function keeps(how: "refresh" | "settle"): string {
-  const before = document.querySelector<HTMLElement>(".k-info.pinned");
+  const before = pinnedMiddle();
   if (!before) return "no card";
   before.scrollTop = before.scrollHeight;
   const was = before.scrollTop;
   if (how === "refresh") refresh();
   else settle();
   const after = document.querySelector<HTMLElement>(".k-info.pinned");
-  return `shortened=${(after?.style.maxHeight ?? "") !== ""} scrolled=${was > 0} kept=${after?.scrollTop === was}`;
+  return `shortened=${(after?.style.maxHeight ?? "") !== ""} scrolled=${was > 0} kept=${pinnedMiddle()?.scrollTop === was}`;
+}
+
+/** Whether the pinned card's buttons are in the window, and its middle cut short and saying so. */
+function reach(): string {
+  const card = document.querySelector<HTMLElement>(".k-info.pinned");
+  const b = card?.querySelector(".k-info-acts .k-btn")?.getBoundingClientRect();
+  if (!card || !b) return "no buttons";
+  const on = b.top >= 0 && b.bottom <= innerHeight;
+  const more = pinnedMiddle()?.classList.contains("more") ?? false;
+  return `buttons=${on ? "on" : "off"} cut=${cut(card) ? "yes" : "no"} more=${more ? "yes" : "no"}`;
+}
+
+/** A wheel over the pinned card's head: its middle scrolls, and nothing under the card hears it. */
+function wheelHead(): string {
+  const head = document.querySelector(".k-info.pinned .k-info-head");
+  const m = pinnedMiddle();
+  if (!head || !m) return "no card";
+  const was = m.scrollTop;
+  const e = new WheelEvent("wheel", { deltaY: 120, bubbles: true, cancelable: true });
+  head.dispatchEvent(e);
+  return `scrolled=${m.scrollTop > was ? "yes" : "no"} held=${e.defaultPrevented ? "yes" : "no"}`;
 }
 
 const attr = (selector: string, name: string): string => document.querySelector(selector)?.getAttribute(name) ?? "none";
@@ -149,4 +181,4 @@ function bar(px: string | null): string {
   return `bar ${px ?? "as the page sets it"}`;
 }
 
-Object.assign(window, { tips: { say, at, keeps, attr, point: pointAt, pick: pickAt, pointed, bar } });
+Object.assign(window, { tips: { say, at, keeps, reach, wheelHead, attr, point: pointAt, pick: pickAt, pointed, bar } });

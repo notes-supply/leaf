@@ -230,6 +230,36 @@ describe("a card drawn again", () => {
   });
 });
 
+describe("a card longer than the window", () => {
+  test("scrolls only what is between its head and its buttons, and keeps its place there as it is drawn again", () => {
+    const page = shown.page;
+    if (!page) throw new Error("no page");
+    const said = { n: 0 };
+    register("dock", () => ({
+      name: "Loading dock",
+      tag: `Holds ${said.n} of 200`,
+      sections: [{ s: "says", lines: Array.from({ length: 40 }, (_, i) => ({ text: `Line ${i + 1}` })) }],
+      actions: [{ label: "Buy a cart", on: () => undefined }],
+    }));
+    pick("dock:1", 600, 300, 32, 32);
+    const [card] = cards(page.body);
+    const middle = card?.querySelector(".k-info-mid");
+    if (!card || !middle) throw new Error("no card");
+    const inMiddle = (cls: string): boolean => card.querySelectorAll(cls).some((p) => middle.contains(p));
+    expect([inMiddle(".k-info-head"), inMiddle(".k-info-acts"), words(middle)]).toEqual([
+      false,
+      false,
+      expect.stringContaining("Line 40"),
+    ]);
+    middle.scrollTop = 120;
+    said.n = 1;
+    refresh();
+    expect(words(card)).toContain("Holds 1");
+    expect(card.querySelector(".k-info-mid")).not.toBe(middle);
+    expect(card.querySelector(".k-info-mid")?.scrollTop).toBe(120);
+  });
+});
+
 describe("a button on a card that is off", () => {
   test("says why when it is pressed, under the buttons, once however often; nothing else happens, and a live one acts", () => {
     const page = shown.page;
