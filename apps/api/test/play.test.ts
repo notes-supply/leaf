@@ -1982,7 +1982,7 @@ describe("an Undo in the Works", () => {
       const read = readCommand({ tick: w.tick, do: "buyPlot", plot, price: plotPrice(w, plotOn(w.land, plot)) });
       if (!read || "refused" in playWorks(w, read)) throw new Error(`${plot} was not bought`);
     }
-    w.cleared.push(plotOn(w.land, "workings"), plotOn(w.land, "stand"));
+    w.cleared.push(plotOn(w.land, "workings"), plotOn(w.land, "skyfall"));
     w.history = [];
     w.at = clock.now;
     await yardShown();
@@ -1995,7 +1995,7 @@ describe("an Undo in the Works", () => {
     await services.run(Coins.use((coins) => coins.post(alice, grant, clock.now)));
     const { results } = await works([
       { do: "buyPlot", plot: "workings", price: 35_000 },
-      { do: "buyPlot", plot: "stand", price: 38_000 },
+      { do: "buyPlot", plot: "skyfall", price: 223_000 },
     ]);
     expect(results).toEqual([
       { id: `u-${ids - 1}`, notes: [] },
@@ -2005,10 +2005,10 @@ describe("an Undo in the Works", () => {
       { amount: -35_000, reason: "A plot for the Works", game: "works", key: expect.any(String) },
     ]);
     expect(await coinsOf(alice)).toBe(265_300);
-    expect((await works([{ do: "buyPlot", plot: "stand", price: 41_000 }])).results).toEqual([
+    expect((await works([{ do: "buyPlot", plot: "skyfall", price: 225_000 }])).results).toEqual([
       { id: `u-${ids}`, notes: [] },
     ]);
-    expect([await coinsOf(alice), (await yardShown()).plots.length]).toEqual([224_300, 11]);
+    expect([await coinsOf(alice), (await yardShown()).plots.length]).toEqual([40_300, 11]);
   });
 
   it("is refused whole when another game has spent the Coins it would take back since: the yard and the ledger as they were", async () => {

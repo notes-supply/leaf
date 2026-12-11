@@ -1,7 +1,7 @@
 /**
  * The land tier 4's commission puts up for sale (SPEC-2, section 4): the 40 plots of the second and
- * third rings round today's nine, as the spec's table and its rows of letters have them; the price
- * rule (every plot of them owned makes every one still to buy 8% dearer); and tier 5's first two
+ * third rings round today's nine, as the spec's table and its rows of letters have them; their prices
+ * as the rise has them (`rise.test.ts`); and tier 5's first two
  * projects, which pay toward the first of them.
  */
 import { describe, expect, test } from "bun:test";
@@ -225,29 +225,7 @@ describe("every plot is of use whatever order the land is bought in", () => {
 });
 
 describe("the price of land", () => {
-  test("every plot of the two new rings owned makes every one still to buy 8% dearer, in whole thousands", () => {
-    const TABLE_41: readonly (readonly [number, number])[] = [
-      [0, 100_000],
-      [1, 108_000],
-      [2, 116_000],
-      [3, 125_000],
-      [4, 135_000],
-      [5, 146_000],
-      [6, 158_000],
-      [8, 184_000],
-      [10, 215_000],
-      [12, 250_000],
-      [16, 341_000],
-      [20, 463_000],
-      [24, 630_000],
-      [30, 1_000_000],
-      [39, 1_999_000],
-    ];
-    for (const [n, coins] of TABLE_41) expect([n, F.risen(100_000, n)]).toEqual([n, coins]);
-    expect([F.rise(0), F.rise(1), F.rise(2)]).toEqual([1000, 1080, 1166]);
-  });
-
-  test("bought cheapest first, each the cheapest that touches the yard's land, and all 40 for 139,407,000", () => {
+  test("bought cheapest first, each the cheapest that touches the yard's land, and all 40 for 39,804,000", () => {
     const y = nine();
     const paid: [string, number][] = [];
     for (;;) {
@@ -261,24 +239,24 @@ describe("the price of land", () => {
     }
     expect(paid.slice(0, 12)).toEqual([
       ["The Old Workings", 35_000],
-      ["The Old Stand", 41_000],
-      ["Fern Hollow", 46_000],
-      ["The Reed Beds", 52_000],
-      ["The Marl Pit", 57_000],
-      ["The Narrows", 66_000],
-      ["The Weir", 76_000],
-      ["The Far Bank", 88_000],
-      ["Iron Hill", 95_000],
-      ["Copper Ridge", 109_000],
-      ["The Black Bank", 124_000],
-      ["The Mere", 134_000],
+      ["The Old Stand", 38_000],
+      ["Fern Hollow", 40_000],
+      ["The Reed Beds", 42_000],
+      ["The Marl Pit", 43_000],
+      ["The Narrows", 46_000],
+      ["The Weir", 50_000],
+      ["The Far Bank", 54_000],
+      ["Iron Hill", 55_000],
+      ["Copper Ridge", 58_000],
+      ["The Black Bank", 62_000],
+      ["The Mere", 62_000],
     ]);
     expect(paid.length).toBe(40);
-    expect(paid.at(-1)?.[1]).toBe(23_994_000);
-    expect(paid.reduce((sum, [, coins]) => sum + coins, 0)).toBe(139_407_000);
+    expect(paid.at(-1)).toEqual(["The Crater", 7_799_000]);
+    expect(paid.reduce((sum, [, coins]) => sum + coins, 0)).toBe(39_804_000);
   });
 
-  test("the cheapest way to The Crater after The Old Workings, each plot bought touching the land before it, costs 2,392,000; Skyfall Edge as the second, third and fourth plot", () => {
+  test("the cheapest way to The Crater after The Old Workings, each plot bought touching the land before it, costs 2,106,000; Skyfall Edge as the second, third and fourth plot", () => {
     // Every order of buying is walkable (below), so the cheapest way is the cheapest order of plots
     // that touch: searched, four at most after The Old Workings.
     const crater = plotted("crater");
@@ -287,43 +265,46 @@ describe("the price of land", () => {
       if (coins >= best.coins) return;
       if (owned.includes(crater)) best = { coins, way: [...way] };
       else if (left > 0) {
-        const risen = owned.filter(F.rises).length;
+        const worth = owned.filter(F.rises).reduce((sum, q) => sum + F.plotWorth(q), 0);
         for (const p of F.LAND.plots)
           if (!owned.includes(p) && owned.some((q) => F.touching(F.LAND, p.plot, q.plot)))
-            search([...owned, p], [...way, p.name], coins + F.risen(p.price, risen), left - 1);
+            search([...owned, p], [...way, p.name], coins + F.risen(p.price, worth), left - 1);
       }
     };
     search([...F.LAND.plots.filter((p) => p.ring <= 1), plotted("workings")], ["The Old Workings"], 35_000, 4);
     expect(best).toEqual({
-      coins: 2_392_000,
+      coins: 2_106_000,
       way: ["The Old Workings", "The Narrows", "The Scree", "The Tarn", "The Crater"],
     });
     const y = nine();
     const corner = (["workings", "narrows", "scree", "tarn", "crater"] as const).map((id) => buy(y, id));
-    expect(corner).toEqual([35_000, 48_000, 75_000, 604_000, 1_630_000]);
+    expect(corner).toEqual([35_000, 45_000, 66_000, 509_000, 1_451_000]);
     const sky = nine();
     const prices: number[] = [];
     for (const id of ["workings", "flats", "weir"] as const) {
       buy(sky, id);
       prices.push(priceIn(sky, "skyfall"));
     }
-    expect(prices).toEqual([237_000, 256_000, 276_000]);
+    expect(prices).toEqual([225_000, 227_000, 229_000]);
   });
 
   test("a plot is bought only at the price the player was shown: risen since, it is refused, says what it costs now, and nothing is taken", () => {
     const y = nine();
-    for (const id of ["workings", "stand"]) clearedFor(y, id);
-    const till = y.till;
+    for (const id of ["workings", "flats"]) clearedFor(y, id);
     expect(give(y, { do: "buyPlot", plot: "workings", price: 35_000 })).not.toHaveProperty("refused");
-    // A second page still showed The Old Stand at 38,000.
-    expect(give(y, { do: "buyPlot", plot: "stand", price: 38_000 })).toEqual({
+    clearedFor(y, "skyfall");
+    expect(priceIn(y, "skyfall")).toBe(225_000);
+    expect(give(y, { do: "buyPlot", plot: "flats", price: 70_000 })).not.toHaveProperty("refused");
+    const till = y.till;
+    // A second page still showed Skyfall Edge at 225,000.
+    expect(give(y, { do: "buyPlot", plot: "skyfall", price: 225_000 })).toEqual({
       refused: "plot_not_for_sale",
-      why: "The price has changed: it is now 41,000 Coins",
+      why: "The price has changed: it is now 227,000 Coins",
     });
-    expect([y.plots.includes(F.plotOn(F.LAND, "stand")), y.till]).toEqual([false, till]);
+    expect([y.plots.includes(F.plotOn(F.LAND, "skyfall")), y.till]).toEqual([false, till]);
     // A buy that says no price is no command at all.
-    expect(F.readCommand({ tick: y.tick, do: "buyPlot", plot: "stand" })).toBeNull();
-    expect(give(y, { do: "buyPlot", plot: "stand", price: 41_000 })).not.toHaveProperty("refused");
+    expect(F.readCommand({ tick: y.tick, do: "buyPlot", plot: "skyfall" })).toBeNull();
+    expect(give(y, { do: "buyPlot", plot: "skyfall", price: 227_000 })).not.toHaveProperty("refused");
   });
 
   test("today's nine plots keep their prices and count for nothing; buying is never undone", () => {
@@ -332,7 +313,7 @@ describe("the price of land", () => {
     must(y, buying(y, "meadow"));
     expect(priceIn(y, "workings")).toBe(35_000);
     bought(y, "workings");
-    expect([priceIn(y, "pond"), priceIn(y, "acre")]).toEqual([5000, 86_000]);
+    expect([priceIn(y, "pond"), priceIn(y, "acre")]).toEqual([5000, 80_000]);
     expect(give(y, { do: "undo", entry: y.history.at(-1)?.id ?? "" })).toHaveProperty("refused");
     expect(y.plots).toContain(F.plotOn(F.LAND, "workings"));
   });
@@ -368,7 +349,7 @@ describe("tier 4's commission", () => {
     const before = F.check(y);
     expect(buy(y, "workings")).toBe(35_000);
     expect(F.check(y)).not.toBe(before);
-    expect(priceIn(y, "ridge")).toBe(59_000);
+    expect(priceIn(y, "ridge")).toBe(55_000);
   });
 });
 

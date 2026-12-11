@@ -29,7 +29,11 @@ import {
   nextCart,
   OUTPOST_TIERS,
   outpostPrice,
+  plotPrice,
+  plotState,
   power,
+  RISE,
+  rises,
   type Route,
   routeAt,
   TICK_MS,
@@ -489,6 +493,43 @@ const land: Ask = {
   }),
 };
 
+/** The cheapest plot for sale that rises in price (`RISE`); null for none. */
+function risingForSale(): { readonly name: string; readonly price: number } | null {
+  const w = S.world;
+  const sale = w.land.plots.filter((p) => rises(p) && plotState(w, p.plot).state === "for sale");
+  const cheapest = sale.reduce<(typeof sale)[number] | null>(
+    (a, p) => (a === null || plotPrice(w, p.plot) < plotPrice(w, a.plot) ? p : a),
+    null,
+  );
+  return cheapest && { name: cheapest.name, price: plotPrice(w, cheapest.plot) };
+}
+
+const dearer: Ask = {
+  id: "dearer",
+  ask: "know why land gets dearer?",
+  has: () => out() !== null && risingForSale() !== null,
+  about: (o) => {
+    const p = o.picked < 0 ? undefined : S.world.land.plots[S.world.land.plot[o.picked] ?? -1];
+    return p !== undefined && rises(p) && !S.world.plots.includes(p.plot);
+  },
+  opens: () => {
+    const step = Math.min(...S.world.land.plots.filter(rises).map((p) => p.step));
+    return GOALS.find((g) => (g.unlocks.land ?? 0) >= step)?.tier ?? 0;
+  },
+  answer: () => {
+    const plot = risingForSale();
+    const tile = plot && landForSale(S.world).find((p) => p.name === plot.name)?.tile;
+    return {
+      lines: [
+        `Every ${coinsText(RISE.worth)} of land you own past the first ring makes the rest ${RISE.percent}% dearer.`,
+        "A dear plot raises prices more than a cheap one.",
+        "So the order you buy in does not change what you pay in total.",
+      ],
+      show: tile === undefined || tile === null ? { view: "land" } : { card: tile, button: null },
+    };
+  },
+};
+
 const town: Ask = {
   id: "town",
   ask: "get back to town?",
@@ -514,6 +555,7 @@ export const ASKS: readonly Ask[] = [
   outpost,
   feed,
   land,
+  dearer,
   faster,
   tierUp,
   more,

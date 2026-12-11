@@ -13,7 +13,7 @@ import { FELLING, RISE } from "./content/plots.ts";
 import { LAUNCH_KINDS, ROCKETS } from "./content/rockets.ts";
 import { TIERS } from "./content/tiers.ts";
 import { TRACKS } from "./content/tracks.ts";
-import { type Land, type Plotted, rises } from "./land.ts";
+import { type Land, type Plotted, raisesBy, risen, rises } from "./land.ts";
 import { type Rocket, ROCKETS_N } from "./launch.ts";
 import { carried, makes } from "./planner.ts";
 import { groundRate } from "./smogwords.ts";
@@ -69,7 +69,7 @@ export type Unlock = Said &
     | {
         /**
          * Plots that rise in price (`RISE`), put up for sale together: `first` is the cheapest, and
-         * `price` its base where that is what a yard pays for it (`atBase`), or null where the plots a
+         * `price` what it costs a yard that owns none of them (`atBase`), or null where the plots a
          * yard owns by then have raised it, and only each plot's sign says what it costs.
          */
         readonly is: "land";
@@ -103,17 +103,14 @@ export type Unlock = Said &
     | { readonly is: "tracks" }
   );
 
-/** What a plot that rises in price says of it, on its card and where it is put up for sale. */
-export const RISE_LINE = `Each plot you buy raises the price of the rest by ${RISE.percent}%.`;
+/** How land that rises in price rises, where it is put up for sale. */
+export const RISE_LINE = `Every ${num(RISE.worth)} Coins of land you buy, at its starting price, makes the rest ${RISE.percent}% dearer.`;
 
-/**
- * What a plot that rises says of it on a land: `RISE_LINE` where every plot that rises has the guild
- * land's tiles, so each counts once; else the rise by the tiles bought.
- */
-export const riseLine = (on: Land): string =>
-  on.plots.every((p) => !rises(p) || p.tiles === RISE.tiles)
-    ? RISE_LINE
-    : `Each ${num(RISE.tiles)} tiles of land you buy raise the price of the rest by ${RISE.percent}%.`;
+/** What buying a plot that rises does to the land the yard has yet to buy (`raisesBy`), on its card. */
+export function riseLine(y: { readonly land: Land; readonly plots: readonly Plot[] }, id: Plot): string {
+  const by = raisesBy(y, id);
+  return `Buying it makes the rest of your land ${by < 1 ? "less than 1" : num(Math.round(by))}% dearer.`;
+}
 
 /** What each unlock that is one thing or none lets the yard do, as they are listed: a splitter's flags and ways in, felling, wide mouths, the order clerk's hand-over. */
 const FLAGS = [
@@ -408,7 +405,7 @@ function plotsFor(land: Land, step: number | undefined): Unlock[] {
 }
 
 /**
- * Whether plots that rise, put up for sale together, are sold at their base prices: when every plot
+ * Whether plots that rise, put up for sale together, are sold as to a yard that owns none of them: when every plot
  * that rises as near the yard as the furthest of them is among them, so none could be owned before
  * they were put up. Land is put up ring by ring outward, so that is the second and third rings, put
  * up together; the fourth, put up after them, is raised by the plots of theirs a yard owns by then.
@@ -423,14 +420,15 @@ function together(land: Land, plots: readonly Plotted[]): Unlock {
   const first = plots.reduce((a, b) => (b.price < a.price ? b : a));
   const n = num(plots.length);
   const base = atBase(land, plots);
+  const price = risen(first.price, 0);
   return {
     is: "land",
     plots: plots.map((p) => p.plot),
     first: first.plot,
-    price: base ? first.price : null,
+    price: base ? price : null,
     name: `${n} plots`,
     says: base
-      ? `${n} plots are for sale, from ${coinsText(first.price)}. ${RISE_LINE}`
+      ? `${n} plots are for sale, from ${coinsText(price)}. ${RISE_LINE}`
       : `${n} plots are for sale. Each one's sign shows what it costs you. ${RISE_LINE}`,
   };
 }

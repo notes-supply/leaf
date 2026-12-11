@@ -185,7 +185,7 @@ describe("what is unlocked", () => {
         first: F.plotOn(F.LAND, "workings"),
         price: 35_000,
         name: "40 plots",
-        says: "40 plots are for sale, from 35,000 Coins. Each plot you buy raises the price of the rest by 8%.",
+        says: "40 plots are for sale, from 35,000 Coins. Every 500,000 Coins of land you buy, at its starting price, makes the rest 8% dearer.",
       },
     ]);
     // Tier 6's commission puts the fourth ring up the same way. By then a yard owns plots of the second
@@ -201,7 +201,7 @@ describe("what is unlocked", () => {
         first: F.plotOn(F.LAND, "barrows"),
         price: null,
         name: "32 plots",
-        says: "32 plots are for sale. Each one's sign shows what it costs you. Each plot you buy raises the price of the rest by 8%.",
+        says: "32 plots are for sale. Each one's sign shows what it costs you. Every 500,000 Coins of land you buy, at its starting price, makes the rest 8% dearer.",
       },
     ]);
     // Plots that do not rise are listed one by one, in the land's order.

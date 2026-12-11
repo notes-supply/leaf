@@ -1,8 +1,8 @@
 /**
  * The land tier 6's commission puts up for sale: the fourth ring, 32 plots round the third, with
  * salvage on five of them for copper. The land they make, nine plots by nine; when they are for sale
- * and to whom; what they cost by the price rule the second and third rings have (every plot of ring 2
- * or further owned makes every one still to buy 8% dearer); and a yard kept before they were.
+ * and to whom; what they cost by the rise the second and third rings have (`rise.test.ts`); and a
+ * yard kept before they were.
  */
 import { describe, expect, test } from "bun:test";
 
@@ -269,7 +269,7 @@ describe("tier 6's commission", () => {
       "Rust Hollow must be cleared first",
     );
     expect(refused({ do: "clearPlot", plot: "diggings" })).toBe("The Deep Diggings does not touch the yard's land yet");
-    expect(buy(y, "rusthollow")).toBe(F.risen(1_400_000, 2));
+    expect(buy(y, "rusthollow")).toBe(F.risen(1_400_000, 35_000 + 220_000));
     expect(
       forSale(
         y,
@@ -280,7 +280,7 @@ describe("tier 6's commission", () => {
 });
 
 describe("the price of the fourth ring", () => {
-  test("owning 20 plots of the second and third rings, bought cheapest first: 1,391,000 to 6,957,000 Coins a plot", () => {
+  test("owning 20 plots of the second and third rings, bought cheapest first: 418,000 to 2,300,000 Coins a plot", () => {
     const y = nine(7);
     y.till = 1e15;
     cheapestFirst(
@@ -293,7 +293,7 @@ describe("the price of the fourth ring", () => {
       .map((p) => p.id)
       .map((id) => priceIn(y, id))
       .toSorted((a, b) => a - b);
-    expect([prices[0], prices[15], prices[16], prices.at(-1)]).toEqual([1_391_000, 2_411_000, 2_411_000, 6_957_000]);
+    expect([prices[0], prices[15], prices[16], prices.at(-1)]).toEqual([418_000, 738_000, 738_000, 2_300_000]);
     expect(
       forSale(
         y,
@@ -305,10 +305,10 @@ describe("the price of the fourth ring", () => {
       y,
       F.LAND.plots.filter((p) => p.step === 6).map((p) => p.id),
     );
-    expect([paid.length, paid[0], paid.at(-1), sum(paid)]).toEqual([32, 1_576_000, 75_514_000, 447_224_000]);
+    expect([paid.length, paid[0], paid.at(-1), sum(paid)]).toEqual([32, 476_000, 38_957_000, 180_213_000]);
   });
 
-  test("owning all 40: 6,478,000 to 32,391,000; then all 32 bought cheapest first come to 2,384,912,000, the last 351,940,000", () => {
+  test("owning all 40: 2,184,000 to 12,007,000; then all 32 bought cheapest first come to 943,751,000, the last 204,086,000", () => {
     const y = nine(7);
     y.till = 1e15;
     expect(
@@ -318,22 +318,22 @@ describe("the price of the fourth ring", () => {
           F.LAND.plots.filter((p) => p.step === 5).map((p) => p.id),
         ),
       ),
-    ).toBe(139_407_000);
+    ).toBe(39_804_000);
     const prices = F.LAND.plots
       .filter((p) => p.step === 6)
       .map((p) => p.id)
       .map((id) => priceIn(y, id))
       .toSorted((a, b) => a - b);
-    expect([prices[0], prices[15], prices[16], prices.at(-1)]).toEqual([6_478_000, 11_228_000, 11_228_000, 32_391_000]);
+    expect([prices[0], prices[15], prices[16], prices.at(-1)]).toEqual([2_184_000, 3_852_000, 3_852_000, 12_007_000]);
     const paid = cheapestFirst(
       y,
       F.LAND.plots.filter((p) => p.step === 6).map((p) => p.id),
     );
     expect([paid.length, paid[0], paid[15], paid[16], paid.at(-1), sum(paid)]).toEqual([
-      32, 6_478_000, 35_614_000, 41_422_000, 351_940_000, 2_384_912_000,
+      32, 2_184_000, 9_757_000, 11_418_000, 204_086_000, 943_751_000,
     ]);
     expect(y.plots.at(-1)).toBe(F.plotOn(F.LAND, "diggings"));
-    expect([F.rise(40), F.rise(71)]).toEqual([21_594, 234_627]);
+    expect(F.risingWorth(y)).toBe(32_692_000);
   });
 });
 

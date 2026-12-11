@@ -140,8 +140,8 @@ In order (`src/site.ts`):
    costs what as many guild tiles do. Each takes the step and clearing of the guild plot its stretch starts
    on; no clearing asks for goods made of the salvage or star crystal that lies in the plot. In rings 1
    and 2, plots are about 200 tiles, so a first purchase is never a lump; further out about 400. The rise
-   (`packages/factory`, `risingOwned`, `risenOver`) goes by area: a plot that rises pays the rises its own
-   tiles come to, as guild plots of as many tiles bought one by one, and raises the rest by its tiles over 192. On the guild land every plot has 192 tiles, so its prices are as they were.
+   (`packages/factory`, `risingWorth`, `risen`) goes by the base price owned, not by plots or tiles, so a
+   ring priced by area rises as the guild ring does.
 5. **What each plot is for** (`districts.ts`): one main thing, at most one lesser, or nothing to dig
    (sold for room, a bank or a wood). Ore and stone go to the home's high side, clay, sand and tar to
    its low, wet side and the water, resin to its woods, each thing's plots together, and salvage and
