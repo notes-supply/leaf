@@ -70,7 +70,8 @@ export function offerCard(title: string, body: readonly HTMLElement[], foot: rea
     "k-panel home-card here-card",
     { role: "dialog", "aria-labelledby": "here-card-title" },
     el("header", "k-head", {}, el("h2", "k-title", { id: "here-card-title", text: title })),
-    el("div", "k-body", {}, ...body, ...foot),
+    el("div", "k-body k-scroll", {}, ...body),
+    el("footer", "here-foot", {}, ...foot),
   );
 }
 

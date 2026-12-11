@@ -26,6 +26,7 @@
  *   with frames resting, or drawn lowered, that its scene did not ask for is refused too. Every frame
  *   row says the picture's pixels to an art pixel (`scale`) beside the screen's (`z`).
  * - **The scenes.**
+ *   - `yard`: the staged yard as it opens, for a card or other action in `BEFORE`.
  *   - `stand`: you stand among the capital's home sites.
  *   - `drive-home`: you stand there, call the trap, get up and press Home: Guild Town's gate with no yard
  *     here. The recording is armed and the trap called in one evaluation, once the page is judged,
@@ -77,7 +78,19 @@ import { type Asked, framesNotAsPlayers, notAsPlayers, type PlayerFacts, stateOf
 import type { Recording } from "./record.ts";
 
 const [base = "", scene = "drive-home", size = "2560x1440", secondsText = "2", outDir = ""] = process.argv.slice(2);
-const SCENES = ["stand", "drive-home", "walk", "road", "drive-far", "cross", "out", "far", "steps", "court"] as const;
+const SCENES = [
+  "yard",
+  "stand",
+  "drive-home",
+  "walk",
+  "road",
+  "drive-far",
+  "cross",
+  "out",
+  "far",
+  "steps",
+  "court",
+] as const;
 type Scene = (typeof SCENES)[number];
 const isScene = (s: string): s is Scene => SCENES.some((n) => n === s);
 if (base === "" || !isScene(scene))
@@ -372,6 +385,16 @@ async function until(expr: string, most: number): Promise<boolean> {
 /** The scene up to its moment: you among the capital's home sites, and for a drive, up in the trap with Home pressed. */
 async function play(): Promise<void> {
   if (scene === "court") return court();
+  if (scene === "yard") {
+    await bidi.send("browsingContext.navigate", {
+      context,
+      url: `${base}/sign-in?return_to=${encodeURIComponent(`${base}/play/works-tour/tour.html`)}`,
+      wait: "complete",
+    });
+    if (!(await until("window.works", 60))) throw new Error("The yard never opened");
+    await Bun.sleep(3000);
+    return;
+  }
   await bidi.send("browsingContext.navigate", {
     context,
     url: `${base}/sign-in?${process.env.AS ? `as=${process.env.AS}&` : ""}return_to=${encodeURIComponent(`${base}/play/works-tour/tour.html?at=square${process.env.TOUR_QUERY ?? ""}`)}`,
@@ -540,6 +563,7 @@ const HOME = `window.worksOut.call();
     const press = () => (window.worksOut.where().phase === "riding" ? ((setOff.pressed = performance.now()), home()?.click(), (setOff.clicked = performance.now()), requestAnimationFrame(moving)) : requestAnimationFrame(press));
     requestAnimationFrame(press);`;
 const ACT: Readonly<Record<Scene, string>> = {
+  yard: "",
   stand: "",
   walk: "",
   road: "window.worksOut.call();",
@@ -558,6 +582,7 @@ const ACT: Readonly<Record<Scene, string>> = {
 
 /** What each scene asks of the page beyond a player's (`as-players.ts`): a resting page, or a lowered picture. */
 const ASKS: Readonly<Record<Scene, Omit<Asked, "screen">>> = {
+  yard: {},
   stand: {},
   "drive-home": {},
   walk: {},

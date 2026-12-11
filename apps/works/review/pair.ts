@@ -2,7 +2,7 @@
  * A tier-2 pair of the Works: the same views at two commits, side by side at native size.
  *
  *     bun apps/works/review/pair.ts <left-ref> <right-ref> [out-dir] [--size WxH] [--yard <stage>] [--serve <side>=<flags>]...
- *         [--as-player] [--time [--swiftshader]] [--only <pattern>]
+ *         [--offers] [--as-player] [--time [--swiftshader]] [--only <pattern>]
  *
  * Each ref is checked out in a worktree of its own (`git worktree add --detach`), installed, its pages
  * built with its own world data, and played on a play server of its own (`apps/api/test/play.ts --world
@@ -26,13 +26,15 @@
  * page's start to its first picture), then 20 seconds of its frames standing at the zoom it opens at, by the page's
  * own meter (`?meter`), then some 20 seconds of them dragged back and forth across the middle (the meter, and each
  * frame's interval), into `<side>/timing.json`; `--swiftshader` draws on the CPU, as a slow phone's card is timed.
+ * `--offers` uses the tour on a hall yard for the loading dock's towns and a short home-site offer. Give
+ * each server `--regions <dir>:5` for twelve towns. The last view scrolls the right side to the end.
  * `--thanks` stages eleven invented plaques on the board in Guild Town's hall through the tuning route (the play server
  * as staff, `--admin`), and looks at the hall close in on both sides; then, on the PR's side alone, the board opened by
  * a press on the hall and scrolled to its end (desktop and phone), and from the capital's card, a plaque's See their
  * yard pressed (desktop).
  */
 /* oxlint-disable no-await-in-loop -- one ref after the other, and a server waited on until it answers */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -40,9 +42,16 @@ import { fits, yardNeeds } from "@sequoia-leaf/country";
 import { isStage, type Stage, staged, STAGES } from "@sequoia-leaf/factory/test/yards.ts";
 
 const args = process.argv.slice(2);
+/** A bare flag: whether it was given, taken out of the arguments. */
+const given = (name: string): boolean => {
+  const at = args.indexOf(name);
+  if (at >= 0) args.splice(at, 1);
+  return at >= 0;
+};
+const offers = given("--offers");
 const sizeAt = args.indexOf("--size");
 const yardAt = args.indexOf("--yard");
-const yardGiven = yardAt >= 0 ? (args.splice(yardAt, 2)[1] ?? "") : "mid";
+const yardGiven = yardAt >= 0 ? (args.splice(yardAt, 2)[1] ?? "") : offers ? "hall" : "mid";
 if (!isStage(yardGiven)) throw new Error(`--yard: one of ${STAGES.join(", ")}`);
 const yardStage: Stage = yardGiven;
 const [W = 1440, H = 900] = (sizeAt >= 0 ? (args.splice(sizeAt, 2)[1] ?? "") : "1440x900").split("x").map(Number);
@@ -74,17 +83,12 @@ for (let at = args.indexOf("--serve"); at >= 0; at = args.indexOf("--serve")) {
       .filter((f) => f !== ""),
   );
 }
-/** A bare flag: whether it was given, taken out of the arguments. */
-const given = (name: string): boolean => {
-  const at = args.indexOf(name);
-  if (at >= 0) args.splice(at, 1);
-  return at >= 0;
-};
 const asPlayer = given("--as-player");
 /** `--only <pattern>`: the views whose names match it, and no others. */
 const onlyAt = args.indexOf("--only");
 const only = onlyAt >= 0 ? new RegExp(args.splice(onlyAt, 2)[1] ?? "") : null;
 const timing = given("--time");
+const playPath = offers ? "/play/works-tour/tour.html" : `/play/works/${timing ? "?meter" : ""}`;
 const thanks = given("--thanks");
 const swiftshader = given("--swiftshader");
 const [leftRef = "", rightRef = "", outGiven] = args;
@@ -161,6 +165,32 @@ interface View {
 const middle = (b: Box): { x: number; y: number } => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 const PHONE = { w: 412, h: 915, ratio: 2.625 } as const;
 const FOLD = { w: 904, h: 1000, ratio: 2 } as const;
+
+/** The loading dock's list at three sizes, and the same frame on a short home offer. */
+function offerViews(): View[] {
+  const narrow = { w: 510, h: 780, ratio: 1 };
+  // The font for sentences may first be needed on the card. Lay it out before waiting for its fonts.
+  const ready = ["eval", "document.querySelector('.here-card').offsetHeight, document.fonts.ready.then(() => true)"];
+  const send = [["eval", "works.sendTo()"], ready];
+  return [
+    { name: "send", what: "Send to a town", ...narrow, acts: send },
+    { name: "phone-send", what: "Send to a town", ...PHONE, acts: send },
+    { name: "desk-send", what: "Send to a town", w: W, h: H, ratio: 1, acts: send },
+    {
+      name: "send-end",
+      what: "The last town",
+      ...narrow,
+      mine: true,
+      acts: [...send, ["wheel", 240, 360, 5000], ["wait", 500]],
+    },
+    {
+      name: "home",
+      what: "Home site",
+      ...narrow,
+      acts: [["key", "Escape"], ["eval", "works.homeOffer()"], ready],
+    },
+  ];
+}
 
 /** The phone's yard opened afresh three times, the last timed standing: `--time`. */
 const timedViews = (): View[] =>
@@ -725,7 +755,6 @@ interface Taken {
 
 /** Drives one built page's play server through the views, pictures into `dir`. */
 async function drive(base: string, vs: readonly View[], dir: string, site?: string): Promise<Taken> {
-  const path = `/play/works/${timing ? "?meter" : ""}`;
   const steps: unknown[] = [
     ["eval", asPlayer ? SHOWN : READY],
     ["wait", 3000],
@@ -736,7 +765,7 @@ async function drive(base: string, vs: readonly View[], dir: string, site?: stri
       ["size", v.w, v.h, v.ratio],
       ["wait", 800],
       ...(v.fresh
-        ? [...afresh(path), ["wait", timing ? 100 : 2000], ["eval", timing ? OPENED : SHOWN], ["wait", 8000]]
+        ? [...afresh(playPath), ["wait", timing ? 100 : 2000], ["eval", timing ? OPENED : SHOWN], ["wait", 8000]]
         : []),
       ...(v.visit
         ? [
@@ -823,7 +852,12 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
   try {
     console.log(`${s.side}: ${s.ref} ${s.sha.slice(0, 8)}: install and build`);
     run(["bun", "install", "--frozen-lockfile"], tree);
-    run(["bun", "packages/kit/tools/build-pages.ts", site], tree);
+    if (offers) {
+      // Both refs get the same tour handles, each calling that ref's own cards.
+      const handles = "apps/works/review/handles.ts";
+      copyFileSync(join(repo, handles), join(tree, handles));
+      run(["bun", "apps/works/review/build-tour.ts", site], tree);
+    } else run(["bun", "packages/kit/tools/build-pages.ts", site], tree);
     const port = freePort();
     const base = `http://127.0.0.1:${port}`;
     const admin = thanks ? ["--admin"] : [];
@@ -838,7 +872,7 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
     );
     const up = Date.now();
     while (
-      !(await fetch(`${base}/play/works/`).then(
+      !(await fetch(base + playPath).then(
         (r) => r.ok,
         () => false,
       ))
@@ -863,13 +897,13 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
     const home = placed(made);
     if (home === null) throw new Error(`no home taken: ${JSON.stringify(made)}`);
     if (thanks) await stageThanks(base);
-    const all = timing ? timedViews() : asPlayer ? yardViews(world, home) : views(world, home);
+    const all = offers ? offerViews() : timing ? timedViews() : asPlayer ? yardViews(world, home) : views(world, home);
     // Only the PR's page has the hooks a drag aims by; main's may not.
     const wanted = all.filter((v) => only === null || only.test(v.name));
     const vs = s.side === "left" ? wanted.filter((v) => v.pan === undefined && v.mine === undefined) : wanted;
     console.log(`${s.side}: drive, home site ${home}`);
     const taken = await drive(
-      `${base}/sign-in?return_to=${encodeURIComponent(`${base}/play/works/${timing ? "?meter" : ""}`)}`,
+      `${base}/sign-in?return_to=${encodeURIComponent(base + playPath)}`,
       vs,
       join(out, s.side),
     );
@@ -924,7 +958,7 @@ try {
   });
   writeFileSync(
     join(out, "sheet.html"),
-    `<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#111;color:#eee;font:13px/20px monospace}section{display:flex;gap:8px;align-items:flex-start}section[hidden]{display:none}figure{margin:0}figcaption{height:${CAPTION - 6}px;padding:3px 6px;overflow:hidden;white-space:nowrap}img{display:block;image-rendering:pixelated}</style>${page.join("")}<script>function show(n){for(const s of document.querySelectorAll("section"))s.hidden=s.id!==n;return n}</script>`,
+    `<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#111;color:#eee;font:13px/20px monospace}section{display:flex;gap:8px;align-items:flex-start}section[hidden]{display:none}figure{margin:0}figcaption{contain:inline-size;height:${CAPTION - 6}px;padding:3px 6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}img{display:block;image-rendering:pixelated}</style>${page.join("")}<script>function show(n){for(const s of document.querySelectorAll("section"))s.hidden=s.id!==n;return n}</script>`,
   );
   const file = join(scratch, "sheet-steps.json");
   writeFileSync(file, JSON.stringify(sheetSteps));

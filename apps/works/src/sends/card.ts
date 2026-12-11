@@ -1,13 +1,14 @@
 /**
  * A loading dock's "Send to…" card (`offering.ts` keeps what it shows): the home offer's card
  * (`offerCard`, `home/here.ts`) with what a cart carries and that a route comes with its first carts,
- * then each town as Leaf told the yard of it (`Towns`): its name, the road's length from your home and
- * a cart's time there and back, and "Send here"; or why not ("No road joins your home to that town").
+ * then each town, nearest first: its name and "Send here", a cart's time there and back,
+ * the road's length from your home and what the town wants; or why not ("No road joins your home to that town").
  * Why the dock may send nowhere is said under them.
  */
 import { CART_HOLDS, CARTS_FIRST, roundTrip } from "@sequoia-leaf/factory";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { tilesText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
+import { scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { offerCard } from "../home/here.ts";
 
@@ -38,16 +39,16 @@ export interface SendActs {
 function townRow(t: SendTown, may: boolean, acts: SendActs): HTMLElement {
   const name = el("p", "k-name", { text: t.name });
   if (t.length === null || t.refused !== null)
-    return el("div", "send-yard", {}, name, el("p", "k-dim", { text: `${t.refused ?? "No road goes there"}.` }));
-  const road = `${tilesText(t.length)} of road. A cart's way there and back: ${timeText(roundTrip(t.length))}.`;
+    return el("div", "send-yard", {}, name, el("p", "k-d", { text: `${t.refused ?? "No road goes there"}.` }));
+  const road = `${timeText(roundTrip(t.length))} there and back, ${tilesText(t.length)}.`;
   const send = el("button", "k-btn gold sm send-here", {
     type: "button",
     disabled: !may,
     onClick: () => acts.send(t),
     text: "Send here",
   });
-  const wants = t.wants === null ? [] : [el("p", "k-dim", { text: `Its order wants ${t.wants}.` })];
-  return el("div", "send-yard", {}, name, el("p", "", { text: road }), ...wants, send);
+  const wants = t.wants === null ? "" : ` Wants ${t.wants}.`;
+  return el("div", "send-yard", {}, name, send, el("p", "k-d", { text: road + wants }));
 }
 
 /** The card's words: what a cart carries, then each town; under them why not, and Back. */
@@ -77,5 +78,38 @@ export function sendsBody(s: SendsShown, acts: SendActs): { body: HTMLElement[];
 /** A loading dock's "Send to…" card, on the page as the home offer's is. */
 export function sendsCard(s: SendsShown & { readonly acts: SendActs }): HTMLElement {
   const { body, foot } = sendsBody(s, s.acts);
-  return offerCard("Send to a town", body, foot);
+  const card = offerCard("Send to a town", body, foot);
+  card.classList.add("send-card");
+  const list = card.querySelector<HTMLElement>(".k-scroll");
+  if (list) scrollTowns(card, list);
+  return card;
+}
+
+/** The list scrolls natively by wheel, finger and keys. A mouse can drag it too, and the frame passes scrolls on. */
+function scrollTowns(card: HTMLElement, list: HTMLElement): void {
+  const life = scope();
+  list.tabIndex = 0;
+  life.on(card, "wheel", (e) => {
+    if (e.target instanceof Node && list.contains(e.target)) return;
+    e.preventDefault();
+    list.scrollBy(0, e.deltaY);
+  });
+  let drag: { id: number; y: number; top: number } | null = null;
+  life.on(card, "pointerdown", (e) => {
+    if (e.button !== 0 || !e.isPrimary || list.scrollHeight <= list.clientHeight) return;
+    if (e.pointerType !== "mouse" && e.target instanceof Node && list.contains(e.target)) return;
+    drag = { id: e.pointerId, y: e.clientY, top: list.scrollTop };
+  });
+  life.on(card, "pointermove", (e) => {
+    if (!drag || drag.id !== e.pointerId || e.buttons !== 1) return;
+    const dy = drag.y - e.clientY;
+    if (Math.abs(dy) < 5 && !card.hasPointerCapture(e.pointerId)) return;
+    card.setPointerCapture(e.pointerId);
+    list.scrollTop = drag.top + dy;
+  });
+  const end = () => {
+    drag = null;
+  };
+  life.on(card, "pointerup", end);
+  life.on(card, "pointercancel", end);
 }
