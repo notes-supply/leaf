@@ -340,7 +340,7 @@ describe("a live room", () => {
     const b = await connect(page("bob"));
     await b.welcome();
 
-    expect((await b.snapshot()).entries.map((e) => [e.id, e.x, e.y, e.jump])).toEqual([[you, 0, 352, 1]]);
+    expect((await b.snapshot()).entries.map((e) => [e.id, e.x, e.y, e.jump])).toEqual([[you, 0, 480, 1]]);
   });
 
   it("passes on only the actions there are", async () => {

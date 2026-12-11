@@ -82,7 +82,7 @@ describe("a snapshot", () => {
 
 describe("rooms", () => {
   test("only the kinds there are, and none of an object's own names", () => {
-    expect(roomKind("town")).toEqual({ width: 512, height: 352, capacity: 32, speed: 160 });
+    expect(roomKind("town")).toEqual({ width: 512, height: 480, capacity: 32, speed: 160 });
     expect([roomKind("hall"), roomKind("toString"), roomKind("__proto__")]).toEqual([undefined, undefined, undefined]);
   });
 
@@ -111,7 +111,7 @@ describe("rooms", () => {
   test("a camp's room is one for each player's camp, moving at the town's pace, and only of a player there is", () => {
     const owner = playerId("a0000000-0000-0000-0000-00000000000b");
     expect(campRoom(owner)).toBe(`camp:${owner}`);
-    expect(roomKind(campRoom(owner))).toEqual({ width: 432, height: 320, capacity: 32, speed: 160 });
+    expect(roomKind(campRoom(owner))).toEqual({ width: 528, height: 480, capacity: 32, speed: 160 });
     for (const name of [
       "camp:a000000000000000000000000000000b",
       `camp:${owner.toUpperCase()}`,

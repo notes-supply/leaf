@@ -138,6 +138,11 @@ export interface TownMap {
     hedge: number;
     /** The town's edges, which are nobody's piece: boxes, blocking the squares they overlap as a kind's do. */
     walls: readonly (Rect & { id: string })[];
+    /**
+     * The woods south of the town: everything from `top` down is trees and cannot be walked on, but for the ground
+     * opened in them (a way through, a glade), each a stretch as trodden earth is: two ends and half its width.
+     */
+    woods: { top: number; open: readonly Trodden[] };
   };
   areas: readonly Area[];
   /**

@@ -8,14 +8,22 @@ import {
   CGH,
   CGW,
   COSY,
+  COURT,
+  CROSS,
+  ENTRY,
   freeSpot,
   KIND,
+  MEADOW,
   newCamp,
   petsOf,
+  STEPS,
   taken,
+  TRAIL,
   trayList,
   turned,
+  walkable,
   WHY_NOT,
+  YARD,
 } from "./camp.ts";
 import { isThing, thingOf, THINGS, turnsOf } from "./things.ts";
 
@@ -87,6 +95,69 @@ describe("setting things down", () => {
       { id: "log-seat", n: 2 },
       { id: "stump", n: 1 },
     ]);
+  });
+});
+
+describe("the camp as it grew", () => {
+  // The camp before it grew: fifty-two squares by forty, one yard, and the trail in at its east side.
+  const WAS = { w: 52, h: 40, yard: { x0: 4, y0: 13, x1: 47, y1: 36 }, trail: { x0: 43, y0: 25, x1: 51, y1: 28 } };
+  const inBox = (b: typeof WAS.yard, x: number, y: number): boolean => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1;
+
+  test("the yard a camp began as is where it was: a thing may stand on each square it could, and on none it could not", () => {
+    expect(YARD).toEqual(WAS.yard);
+    for (let y = 0; y < WAS.h; y++)
+      for (let x = 0; x < WAS.w; x++) {
+        if (!inBox(WAS.yard, x, y)) continue;
+        expect([x, y, canPlace([], "stump", x, y, 0)]).toEqual([x, y, inBox(WAS.trail, x, y) ? "trail" : "ok"]);
+      }
+  });
+
+  test("a yard fenced along every edge it had is still walked into from the gate, by the way in it always had", () => {
+    const camp = fresh();
+    const fence = (x: number, y: number): void => {
+      if (canPlace(camp.placed, "stump", x, y, 0) === "ok") add(camp, "stump", x, y);
+    };
+    for (let x = YARD.x0; x <= YARD.x1; x++) fence(x, YARD.y1);
+    for (let y = YARD.y0; y <= YARD.y1; y++) fence(YARD.x1, y);
+    expect(camp.placed.length).toBeGreaterThan(60);
+    expect(allReached(camp.placed)).toBe(true);
+    // The old way in: the squares between it and the gate can be walked and never built on.
+    for (let x = WAS.trail.x0; x <= ENTRY.x; x++) {
+      expect(walkable(x, ENTRY.y)).toBe(true);
+      expect(canPlace([], "stump", x, ENTRY.y, 0)).not.toBe("ok");
+    }
+  });
+
+  test("the court and the meadow can be built on, but for the trail, the path across the court and the steps", () => {
+    expect(canPlace([], "stump", COURT.x0, COURT.y0, 0)).toBe("ok");
+    expect(canPlace([], "stump", MEADOW.x1, MEADOW.y1, 0)).toBe("ok");
+    expect(canPlace([], "stump", TRAIL.x1 - 6, TRAIL.y0, 0)).toBe("trail");
+    expect(canPlace([], "stump", CROSS.x0, CROSS.y0, 0)).toBe("trail");
+    for (const s of STEPS) {
+      expect(walkable(s.x0, s.y0)).toBe(true);
+      expect(walkable(s.x0, s.y0 - 1) && walkable(s.x0, s.y1 + 1)).toBe(true);
+      expect(canPlace([], "stump", s.x0, s.y0, 0)).toBe("off");
+    }
+    // The bank between the steps is nobody's ground.
+    expect(walkable(30, MEADOW.y0 - 1)).toBe(false);
+  });
+
+  test("the meadow is walked to from the gate whatever stands in the yard: down the court's own steps", () => {
+    const camp = fresh();
+    for (let x = YARD.x0; x <= YARD.x1; x++)
+      if (canPlace(camp.placed, "stump", x, YARD.y1, 0) === "ok") add(camp, "stump", x, YARD.y1);
+    const sign = at(camp, "signpost");
+    if (!sign) throw new Error("no signpost");
+    sign.x = 30;
+    sign.y = MEADOW.y0 + 4;
+    expect(allReached(camp.placed)).toBe(true);
+  });
+
+  test("every thing in the catalogue can stand in the court and on the meadow", () => {
+    for (const t of THINGS.filter((x) => x.w <= COURT.x1 - CROSS.x1)) {
+      expect(freeSpot([], t.id, { x: COURT.x1 - 1, y: COURT.y1 - 3 })).not.toBeNull();
+      expect(freeSpot([], t.id, { x: 30, y: MEADOW.y0 + 8 })?.y).toBeGreaterThanOrEqual(MEADOW.y0);
+    }
   });
 });
 

@@ -71,8 +71,39 @@ function liveIn(s: Town, many: number = LIVED.length): void {
   s.camp.greeted = Math.max(s.camp.greeted, 2);
 }
 
+/** Things for the court inside the gate and for the meadow, each near a square: seats for callers, and what a meadow is for. */
+const GROWN: readonly (readonly [id: string, x: number, y: number])[] = [
+  ["bench", 55, 23],
+  ["bench", 55, 32],
+  ["lantern-post", 49, 30],
+  ["flower-pot", 50, 23],
+  ["picnic", 12, 45],
+  ["hammock", 41, 46],
+  ["flower-bed", 9, 51],
+  ["sapling", 46, 42],
+  ["bunting", 34, 41],
+  ["lantern-post", 18, 48],
+  ["lantern-post", 35, 51],
+  ["log-seat", 24, 54],
+];
+
+/** The camp's newer ground lived in too: seats in the court, the meadow furnished, and a collection stood round its ring of stones. */
+function growInto(s: Town): void {
+  const put = (id: string, near: { x: number; y: number }): void => {
+    const spot = freeSpot(s.camp.placed, id, near);
+    if (spot) s.camp.placed.push({ n: s.made++, id, x: spot.x, y: spot.y, t: 0, s: 0 });
+  };
+  for (const [id, x, y] of GROWN) put(id, { x, y });
+  const figures = THINGS.filter((t) => t.kind === "characters").slice(0, 10);
+  figures.forEach((t, i) => {
+    const a = (i / figures.length) * Math.PI * 2 + 0.3;
+    put(t.id, { x: Math.round(26 + Math.cos(a) * 6), y: Math.round(48 + Math.sin(a) * 4) });
+  });
+}
+
 function step(s: Town, op: Record<string, unknown>, now: number): void {
   if (op.lived === true) liveIn(s);
+  if (op.grown === true) growInto(s);
   const kinds = whole(op.tray, THINGS.length) ?? 0;
   for (const [i, thing] of THINGS.filter((t) => !t.rooted)
     .slice(0, kinds)

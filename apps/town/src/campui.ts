@@ -352,6 +352,17 @@ export function makeCampUi(art: CampArt): CampUi & { bind(scene: CampScene): voi
               place("cabin", "Cabin", "What you have won, and who lives here.", "cabin"),
               place("mailbox", "Mailbox", "Letters and presents from townsfolk.", "mailbox"),
               place("signpost", "Signpost", "The way to town, and to every camp.", "signpost"),
+              {
+                id: "store",
+                name: "Storage",
+                about: "What you have that is not set out.",
+                art: campIcon("store"),
+                press: (): void => {
+                  closePanel();
+                  if (s.decorating()) s.decorate(false);
+                  else s.go("store");
+                },
+              },
               trail("Town", "town"),
             ]
           : [place("signpost", "Signpost", "Home, town, and every camp.", "signpost"), trail("Home", "home")],

@@ -10,10 +10,12 @@ import {
   canPlace,
   CGH,
   CGW,
+  COURT,
   freeSpot,
   type PetId,
   type Placed,
   standsBy,
+  STEPS,
   taken,
   TRAIL,
   turned,
@@ -29,11 +31,15 @@ import { footprint, thingOf, turnsOf } from "@sequoia-leaf/town/things.ts";
 import { face, hop, hopTo, makeFolk, say, stepActor, stop, walkAlong, walkTo, walkToSeat, wayTo } from "./actors.ts";
 import { type CampArt, pictureOf } from "./campart.ts";
 import {
+  BANK,
   CAMP_GROUND,
   campHedge,
   CH,
   CW,
   paintCampGround,
+  repaintCampGround,
+  RING,
+  STORE_AT,
   TRAIL_END,
   TRAIL_IN,
   TRAIL_Y,
@@ -48,6 +54,7 @@ import { drawPicture, drawProp, drawWords, type Picture, sizeBuffers } from "./d
 import { bit, burst, float, flutter, puff, sparkle, updateFx } from "./fx.ts";
 import { type Actor, after, changed, cue, forgetLater, G, hooks, show, stepCues, stepLater, today } from "./game.ts";
 import type { Seat } from "./game.ts";
+import { refreshGpu } from "./gpu.ts";
 import { paintTrunk } from "./ground.ts";
 import { guild, type Happening } from "./guild.ts";
 import { closeCard, closePanel, covered, setStrip, showCard } from "./hud.ts";
@@ -72,7 +79,7 @@ import type { Sprites } from "./sprites.ts";
 import type { Hover, Scene, Stage } from "./stage.ts";
 import { type Door, makeTouch } from "./touch.ts";
 
-type CampPlace = "cabin" | "mailbox" | "signpost" | "trail";
+type CampPlace = "cabin" | "mailbox" | "signpost" | "store" | "trail";
 
 interface Hold {
   n: number;
@@ -358,9 +365,16 @@ export function makeCamp(
     const fire = fireAt();
     const key = `${fire?.x},${fire?.y},${door?.x},${door?.y},${seed}`;
     if (key !== pathsKey) {
+      const was = paths;
+      const whole = pathsKey === "";
       pathsKey = key;
       paths = wornPaths(fire ? { x: fire.x, y: fire.y + 2 } : null, door);
-      pic.ground = paintCampGround(seed, paths);
+      // A camp come into is painted whole; the fire or the cabin moved, only the ground their worn earth reaches.
+      if (whole) pic.ground = paintCampGround(seed, paths);
+      else {
+        repaintCampGround(pic.ground, seed, was, paths);
+        refreshGpu(pic.ground);
+      }
     }
     block();
 
@@ -410,6 +424,17 @@ export function makeCamp(
         use: () => ui.open(id),
       });
     }
+    const step = { x: STORE_AT.x, y: STORE_AT.y + 7 };
+    if (home && !ground.footBlocked(step.x, step.y))
+      spots.push({
+        id: "store",
+        name: "Storage",
+        stand: step,
+        face: 3,
+        prompt: { x: STORE_AT.x, y: STORE_AT.y - art.store.c.height - 22 },
+        reach: 15,
+        use: () => decorate(true),
+      });
     spots.push({
       id: "trail",
       name: home ? "Town" : "Home",
@@ -440,12 +465,16 @@ export function makeCamp(
         }),
       );
     };
+    // Behind the yard, as they always stood; the last of them is the great tree the store leans on.
     trunk(6, 108, 42, 11);
     trunk(150 + Math.floor(random() * 30), 98, 24, 12);
     trunk(286 + Math.floor(random() * 30), 97, 26, 13);
-    trunk(CW - 4, 110, 42, 14);
+    trunk(STORE_AT.x - 12, 110, 42, 14);
+    trunk(CW - 2, 122, 40, 19);
+    // Down the west side and the east, clear of the ground that can be built on.
     trunk(-12, 214, 38, 15);
-    trunk(-6, CH + 8, 44, 16);
+    trunk(-28, BANK.foot + 68, 40, 16);
+    trunk(-22, CH + 10, 44, 20);
     trunk(CW + 18, TRAIL.y0 * CELL - 8, 34, 17);
     trunk(CW + 44, CH + 4, 44, 18);
 
@@ -486,13 +515,36 @@ export function makeCamp(
           );
       }
     };
+    const east = COURT.x1 * CELL + 18;
     for (let x = 40; x < CW - 30; x += 22 + Math.floor(random() * 16)) green(x, 84 + Math.floor(random() * 16));
     for (let y = 124; y < CH - 30; y += 26 + Math.floor(random() * 14)) {
       green(14 + Math.floor(random() * 12), y);
-      if (y < TRAIL.y0 * CELL - 14 || y > (TRAIL.y1 + 1) * CELL + 22) green(CW - 22 + Math.floor(random() * 12), y);
+      if (y < TRAIL.y0 * CELL - 14 || y > (TRAIL.y1 + 1) * CELL + 22) green(east + Math.floor(random() * 12), y);
     }
     for (let x = 30; x < CW - 26; x += 24 + Math.floor(random() * 18)) green(x, CH - 12 + Math.floor(random() * 8));
+    // Where the yard's corner meets the trees over the court, either side of the store.
+    for (const dx of [-34, 34, 52]) green(STORE_AT.x + dx, STORE_AT.y - 6 - Math.floor(random() * 22));
+    // Along the foot of the bank, clear of its steps.
+    for (let x = BANK.x0 + 20; x < BANK.x1 - 12; x += 30 + Math.floor(random() * 14))
+      if (!STEPS.some((st) => x > st.x0 * CELL - 14 && x < (st.x1 + 1) * CELL + 14)) green(x, BANK.foot - 1);
 
+    const keep = visiting() ? "What they have that is not set out." : "What you have that is not set out.";
+    const lamp: Light = { x: STORE_AT.x + 16, y: STORE_AT.y - 22, r: 30, power: 0.85, boost: 0, phase: 4 };
+    gateLights.push(lamp);
+    scenery.push(
+      makeProp("store", art.store, STORE_AT.x, STORE_AT.y, {
+        tip: ["Storage", keep],
+        place: "store",
+        tap: (p) => {
+          p.bumpAt = G.t;
+          lamp.boost = 1;
+          sfx.knock();
+        },
+      }),
+    );
+
+    // The last of the sun, coming up the trail between the gate's posts.
+    gateLights.push({ x: CW - 4, y: TRAIL_Y - 4, r: 38, power: 0.8, boost: 0, phase: 1 });
     art.gatepost.forEach((stake, i) => {
       const x = CW - 24;
       const y = i === 0 ? TRAIL.y0 * CELL - 2 : (TRAIL.y1 + 1) * CELL + 7;
@@ -510,6 +562,25 @@ export function makeCamp(
         }),
       );
     });
+    // The ring of stones on the meadow holds a little light of its own, for whatever is stood there.
+    gateLights.push({ x: RING.x, y: RING.y - 6, r: 46, power: 0.55, boost: 0, phase: 3 });
+    // A lantern at the head of the steps below the fire: the way down to the meadow.
+    const [post] = art.gatepost;
+    const head = { x: RING.x + 22, y: BANK.top + 5 };
+    const low: Light = { x: head.x + 8, y: head.y - 26, r: 34, power: 0.9, boost: 0, phase: 5 };
+    gateLights.push(low);
+    if (post)
+      scenery.push(
+        makeProp("post", post, head.x, head.y, {
+          tip: ["The steps", "Down to the meadow."],
+          tap: (p) => {
+            p.bumpAt = G.t;
+            low.boost = 1;
+            sfx.pluck(3);
+            burst(low.x, low.y, 5, [GOLD[2], CREAM], 26);
+          },
+        }),
+      );
   }
 
   const pan = { x: 0, y: 0 };
@@ -1109,7 +1180,7 @@ export function makeCamp(
 
   const pic: Picture = {
     sky: backdrop.sky,
-    skyAt: { x: -210, y: 86 - 252 },
+    skyAt: { x: -124, y: 86 - 252 },
     ground: makeCanvas(1, 1).c,
     groundAt: { x: CAMP_GROUND.x, y: CAMP_GROUND.y },
     near: backdrop.near,

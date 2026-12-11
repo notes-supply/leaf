@@ -1,7 +1,7 @@
 import { BARK, CREAM, EARTH, GOLD, GREEN, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { R, rgb } from "@sequoia-leaf/kit/pix.ts";
 import { clamp, type Ctx, hash, makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
-import { BOUNDS, gateway, hedgeY, pathD, piece, pondD } from "@sequoia-leaf/town/map/map.ts";
+import { BOUNDS, gateway, hedgeY, pathD, piece, pondD, woodsD } from "@sequoia-leaf/town/map/map.ts";
 
 import { putRgb, rgbList } from "./gpu.ts";
 
@@ -43,7 +43,8 @@ function paintGroundPixel(d: Uint8ClampedArray, off: number, x: number, y: numbe
     if (y < top + 3) return writeTuple(d, off, GOLD1_RGB);
     if (y < top + 7) return putRgb(d, off, EARTH_RGB, 2);
   } else if (y < top + 5) return putRgb(d, off, DEEP_RGB, clampIdx((y - top) / 3 + hash(x >> 1, y, 71) * 0.8, 2));
-  if (deepFloor(x, y)) return putRgb(d, off, DEEP_RGB, clampIdx(vnoise(x / 12, y / 9, 72) * 2.4, 2));
+  const wd = woodsD(x, y);
+  if (deepFloor(x, y) || wd > 0) return putRgb(d, off, DEEP_RGB, clampIdx(vnoise(x / 12, y / 9, 72) * 2.4, 2));
 
   const pd = pondD(x, y);
   if (pd < 0) {
@@ -69,13 +70,14 @@ function paintGroundPixel(d: Uint8ClampedArray, off: number, x: number, y: numbe
     return putRgb(d, off, EARTH_RGB, vnoise(x / 15, y / 8, 41) > 0.62 ? 2 : 1);
   }
 
-  paintGrassPixel(d, off, x, y, td);
+  paintGrassPixel(d, off, x, y, td, wd);
 }
 
-function paintGrassPixel(d: Uint8ClampedArray, off: number, x: number, y: number, td: number): void {
+/** Grass: in blotches, a tuft here and there, and darker towards the town's edges, the woods (`wd` from them) and trodden earth. */
+function paintGrassPixel(d: Uint8ClampedArray, off: number, x: number, y: number, td: number, wd: number): void {
   const n = vnoise(x / 34, y / 13, 3);
   let idx = n > 0.7 ? 3 : n < 0.27 ? 1 : 2;
-  const edge = Math.min(x - LEFT - 30, RIGHT - 30 - x, (y - TOP - 80) * 1.4, (FOOT - 14 - y) * 1.2);
+  const edge = Math.min(x - LEFT - 30, RIGHT - 30 - x, (y - TOP - 80) * 1.4, (FOOT - 14 - y) * 1.2, -wd * 1.2 - 4);
   if (edge < 6 + vnoise(x / 26, y / 20, 8) * 44) idx -= 1;
   if (td < 1.6) idx -= 1;
   idx = clamp(idx, 0, 3);

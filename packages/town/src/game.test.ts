@@ -520,6 +520,10 @@ describe("keeping a town", () => {
     });
     expect(read && TOWN.advance(read, ctx(T0, ["pull:headliner:banner-1"]))).toBe(read);
     expect(read && encodeTown(read)).not.toContain("statue-banner");
+    // In the camp as it has grown since, the member still stands where the statue stood.
+    expect(read?.camp.placed.map((p, i, all) => canPlace(all, p.id, p.x, p.y, p.t, i))).toEqual(
+      read?.camp.placed.map(() => "ok"),
+    );
   });
 
   test("a camp kept with parcels by the trail is read with them in the tray, new, and what stood still stands", () => {

@@ -10,13 +10,14 @@
 
 import { EAST } from "./areas/east.ts";
 import { GARDEN } from "./areas/garden.ts";
+import { GLADE } from "./areas/glade.ts";
 import { NORTH } from "./areas/north.ts";
 import { SQUARE } from "./areas/square.ts";
 import { WEST } from "./areas/west.ts";
 import type { TownMap } from "./rows.ts";
 
 export const TOWN_MAP: TownMap = {
-  bounds: { x: 0, y: 0, w: 512, h: 352 },
+  bounds: { x: 0, y: 0, w: 512, h: 480 },
 
   ground: {
     hedge: 58,
@@ -24,13 +25,22 @@ export const TOWN_MAP: TownMap = {
       // The far trees over the shops (the gate opens the way through them), the walls of bark left
       // and right, and the ferns along the bottom.
       { id: "far-trees", x: 0, y: 0, w: 512, h: 96 },
-      { id: "bark-west", x: 0, y: 0, w: 32, h: 352 },
-      { id: "bark-east", x: 480, y: 0, w: 32, h: 352 },
-      { id: "ferns-south", x: 0, y: 336, w: 512, h: 16 },
+      { id: "bark-west", x: 0, y: 0, w: 32, h: 480 },
+      { id: "bark-east", x: 480, y: 0, w: 32, h: 480 },
+      { id: "ferns-south", x: 0, y: 464, w: 512, h: 16 },
     ],
+    // South of the square and the pond the woods close in. The way down from the fire runs on through
+    // them, between the lantern post and the Tally, and opens into the Grove's glade.
+    woods: {
+      top: 342,
+      open: [
+        [252, 318, 250, 388, 22],
+        [150, 424, 250, 424, 44],
+      ],
+    },
   },
 
-  areas: [NORTH, SQUARE, WEST, EAST, GARDEN],
+  areas: [NORTH, SQUARE, WEST, EAST, GARDEN, GLADE],
 
   // At the Works, along its front and by the crate pile, side on, each with room for a crate on the
   // side they face, and none on the bench, in the doorway or where the town's own stand at the door;
