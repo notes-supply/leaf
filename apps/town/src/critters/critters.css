@@ -1062,6 +1062,8 @@ button.cr-bagged {
     display: flex;
     overflow-x: auto;
     scrollbar-width: none;
+    /* A finger scrolls a row sideways, where a shelf's cards scroll only up and down. */
+    touch-action: pan-x pan-y;
   }
   .cr-table .cr-grid > * {
     flex: none;

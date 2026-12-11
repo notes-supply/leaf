@@ -70,7 +70,12 @@ export interface TradesUi {
 
 /** An offer being made at the table. */
 interface Making {
-  readonly id: string;
+  /**
+   * This page's own name for the offer as it now stands. Leaf takes a send tried again under one id as the same
+   * offer, whatever it then names: so the id is made anew whenever the offer changes, and one changed after a
+   * send that got no answer goes out as another offer, never as the first one's terms under new words.
+   */
+  id: string;
   readonly them: Who;
   /** What they could trade: null while Leaf is asked, the words it refused with if it did. */
   theirs: Holding | { readonly refused: string } | null;
@@ -82,6 +87,7 @@ interface Making {
 }
 
 type Side = "mine" | "theirs";
+const offerId = (): string => `page:${crypto.randomUUID()}`;
 const thingKey = (t: Thing): string => (t.kind === "critter" ? `c${t.n}` : `i${t.item}`);
 const named = (list: readonly Thing[], key: string): Thing | undefined => list.find((t) => thingKey(t) === key);
 
@@ -374,6 +380,7 @@ export function makeTrades(h: TradeHost, root: HTMLElement): TradesUi {
       if (put(m, whose, key)) sfx.pop();
       else sfx.no();
     } else return;
+    m.id = offerId();
     h.render();
   }
 
@@ -470,6 +477,8 @@ export function makeTrades(h: TradeHost, root: HTMLElement): TradesUi {
     if ("refused" in said) {
       sfx.no();
       h.say(said.refused, "coral");
+      // Leaf may have kept the offer and its answer been lost: the trades are read again, so it shows if it did.
+      void load();
       return;
     }
     sfx.buy();
@@ -636,7 +645,7 @@ export function makeTrades(h: TradeHost, root: HTMLElement): TradesUi {
         label: (name) => `Make an offer to ${name}`,
         pick(p) {
           const m: Making = {
-            id: `page:${crypto.randomUUID()}`,
+            id: offerId(),
             them: { id: p.id, name: p.name },
             theirs: null,
             gives: [],
