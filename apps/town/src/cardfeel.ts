@@ -1,6 +1,7 @@
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { heard, penta, tone } from "@sequoia-leaf/kit/sound.ts";
+import { clamp } from "@sequoia-leaf/kit/util.ts";
 
 import { TOWN_SOUND } from "./campsfx.ts";
 
@@ -17,12 +18,17 @@ export function makeTilt(
   const hover = { slot: null as HTMLElement | null, box: null as DOMRect | null, x: 0, y: 0, waits: false, sang: 0 };
   function lean(): void {
     hover.waits = false;
-    const { slot, box } = hover;
-    const card = slot?.firstElementChild;
-    if (!slot || !box || !(card instanceof HTMLElement)) return;
-    const px = (hover.x - box.left) / box.width - 0.5;
-    const py = (hover.y - box.top) / box.height - 0.5;
-    const most = slot.classList.contains("co-card") ? 7 : 13;
+    const { slot } = hover;
+    if (!slot) return;
+    // The open card moves from its shelf into place, sometimes under a pointer it has already captured.
+    const opened = slot.classList.contains("co-card");
+    const box = opened ? slot.getBoundingClientRect() : hover.box;
+    const card = slot.firstElementChild;
+    if (!box || !(card instanceof HTMLElement)) return;
+    if (!box.width || !box.height) return;
+    const px = clamp((hover.x - box.left) / box.width, 0, 1) - 0.5;
+    const py = clamp((hover.y - box.top) / box.height, 0, 1) - 0.5;
+    const most = opened ? 4 : 13;
     card.style.setProperty("--ry", (px * most * 2).toFixed(2));
     card.style.setProperty("--rx", (-py * most * 1.6).toFixed(2));
     card.style.setProperty("--fo", (0.35 + px * 0.55).toFixed(3));
@@ -40,7 +46,8 @@ export function makeTilt(
     tone(penta(along % 10), 0.09, { vol: 0.028, type: "triangle" });
   }
   return function tilt(slot, e) {
-    if (lessMotion() || (e && e.pointerType !== "mouse")) return;
+    if (e && (lessMotion() || e.pointerType !== "mouse")) return;
+    if (!e) slot = null;
     if (slot !== hover.slot) {
       const was = hover.slot?.firstElementChild;
       hover.slot?.classList.remove("on");

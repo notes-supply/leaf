@@ -29,7 +29,7 @@ export const SPECIES: readonly Told[] = [
     id: "tump",
     name: "Tump",
     is: "A boar piglet with moss on its back.",
-    quip: "Sat down once. Moss took it as a yes.",
+    quip: "Slows nearby enemies with mud.",
     rarity: "Dryad",
     lives: ["hills"],
     forms: [
@@ -62,7 +62,7 @@ export const SPECIES: readonly Told[] = [
     id: "smudge",
     name: "Smudge",
     is: "A marten kit with soot on its nose and an ember on its chest.",
-    quip: "Slept by the fire once. Still has the mark.",
+    quip: "Hits the target and the enemy behind it.",
     rarity: "Dryad",
     lives: ["woods"],
     forms: [
@@ -95,7 +95,7 @@ export const SPECIES: readonly Told[] = [
     id: "hush",
     name: "Hush",
     is: "A small bat that wears its wings like a cloak.",
-    quip: "Heard you coming. Said nothing.",
+    quip: "Hits the three nearest enemies.",
     rarity: "Dryad",
     lives: ["marsh"],
     forms: [
@@ -128,8 +128,8 @@ export const SPECIES: readonly Told[] = [
   {
     id: "coo",
     name: "Coo",
-    is: "A town pigeon. Its head bobs when it walks.",
-    quip: "Walks everywhere. Can fly. Does not see why.",
+    is: "A town pigeon with a bobbing head.",
+    quip: "Fires three crumbs. Leftover shots move to the next enemy.",
     rarity: "Leafkin",
     lives: ["town", "fields"],
     forms: [{ name: "Coo", from: 1 }],
@@ -157,7 +157,7 @@ export const SPECIES: readonly Told[] = [
     id: "bandit",
     name: "Bandit",
     is: "A raccoon with a mask and a ringed tail.",
-    quip: "Washes everything it takes. Calls that honest.",
+    quip: "Hides, then hits harder if the target is attacking an ally.",
     rarity: "Sapling",
     lives: ["town", "woods"],
     forms: [
@@ -187,8 +187,8 @@ export const SPECIES: readonly Told[] = [
   {
     id: "bumble",
     name: "Bumble",
-    is: "A round bee that carries more honey than it should.",
-    quip: "Too round to fly. Nobody has told it.",
+    is: "A round bee with golden stripes.",
+    quip: "Heals the most injured ally.",
     rarity: "Sapling",
     lives: ["fields", "town"],
     forms: [{ name: "Bumble", from: 1 }],
@@ -216,7 +216,7 @@ export const SPECIES: readonly Told[] = [
     id: "bob",
     name: "Bob",
     is: "A quail with a plume that bobs when it runs.",
-    quip: "One quail. More are coming.",
+    quip: "Rushes the weakest nearby enemy and attacks faster.",
     rarity: "Leafkin",
     lives: ["fields"],
     forms: [
@@ -246,8 +246,8 @@ export const SPECIES: readonly Told[] = [
   {
     id: "quill",
     name: "Quill",
-    is: "A porcupine. Slow, and in no danger.",
-    quip: "Hug it once.",
+    is: "A porcupine with a row of white-tipped quills.",
+    quip: "Takes less damage and hurts attackers at close range.",
     rarity: "Sprite",
     lives: ["woods"],
     forms: [
@@ -278,7 +278,7 @@ export const SPECIES: readonly Told[] = [
     id: "nip",
     name: "Nip",
     is: "A pond nymph that grows into a dragonfly.",
-    quip: "Lives under the pond. Has plans for the sky.",
+    quip: "Marks a line, then strikes every enemy still on it.",
     rarity: "Leafkin",
     lives: ["pond", "marsh"],
     forms: [
@@ -309,7 +309,7 @@ export const SPECIES: readonly Told[] = [
     id: "bask",
     name: "Bask",
     is: "A pond turtle that sits on a log all day.",
-    quip: "Has not changed in a very long time. Sees no reason to.",
+    quip: "Shields itself and hits nearby enemies.",
     rarity: "Sapling",
     lives: ["pond"],
     forms: [{ name: "Bask", from: 1 }],
@@ -337,7 +337,7 @@ export const SPECIES: readonly Told[] = [
     id: "dip",
     name: "Dip",
     is: "An otter pup that stands up to look, with a pebble in its paws.",
-    quip: "Keeps one pebble. It is the good one.",
+    quip: "Skips a pebble between nearby enemies.",
     rarity: "Sprite",
     lives: ["pond", "shore"],
     forms: [
@@ -367,8 +367,8 @@ export const SPECIES: readonly Told[] = [
   {
     id: "skitter",
     name: "Skitter",
-    is: "A shore bird on thin legs. It never stops running.",
-    quip: "Runs at the sea. Runs from the sea. All day.",
+    is: "A long-legged shorebird.",
+    quip: "Blasts enemies in front with sand.",
     rarity: "Leafkin",
     lives: ["shore", "fields"],
     forms: [{ name: "Skitter", from: 1 }],
@@ -395,8 +395,8 @@ export const SPECIES: readonly Told[] = [
   {
     id: "loaf",
     name: "Loaf",
-    is: "A seal pup that lies on the sand like bread.",
-    quip: "A seal. Or a loaf. Hard to say from here.",
+    is: "A seal pup that rests on the sand.",
+    quip: "Shields the most injured ally.",
     rarity: "Sprite",
     lives: ["shore"],
     forms: [
@@ -427,7 +427,7 @@ export const SPECIES: readonly Told[] = [
     id: "boom",
     name: "Boom",
     is: "A marsh bird that stands like a reed, beak up.",
-    quip: "Thinks it is a reed. Reeds do not boom.",
+    quip: "Heals nearby allies and speeds up their attacks.",
     rarity: "Sapling",
     lives: ["marsh"],
     forms: [{ name: "Boom", from: 1 }],
@@ -455,7 +455,7 @@ export const SPECIES: readonly Told[] = [
     id: "whistle",
     name: "Whistle",
     is: "A rock rabbit, round as a stone. It whistles when anything moves.",
-    quip: "Picked a flower. Is saving it for winter.",
+    quip: "Raises nearby allies' attack for the rest of the fight.",
     rarity: "Leafkin",
     lives: ["hills"],
     forms: [
@@ -485,8 +485,8 @@ export const SPECIES: readonly Told[] = [
   {
     id: "scree",
     name: "Scree",
-    is: "A bighorn lamb. Its horns come later.",
-    quip: "Lives on a cliff. Has never looked down.",
+    is: "A bighorn lamb.",
+    quip: "Knocks the target back and stuns it.",
     rarity: "Druid",
     lives: ["hills"],
     forms: [
@@ -517,7 +517,7 @@ export const SPECIES: readonly Told[] = [
     id: "stoop",
     name: "Stoop",
     is: "A small falcon that hangs in one place on the wind.",
-    quip: "Hangs in the air, quite still. Something below should worry.",
+    quip: "Dives onto a wounded enemy in the back and stuns it.",
     rarity: "Treant",
     lives: ["hills"],
     forms: [
@@ -547,8 +547,8 @@ export const SPECIES: readonly Told[] = [
   {
     id: "lorn",
     name: "Lorn",
-    is: "A pale hart with no antlers. Few have seen it twice.",
-    quip: "Had antlers once. Ask the fox.",
+    is: "A pale hart without antlers.",
+    quip: "Leaps into a group and stuns nearby enemies.",
     rarity: "Yggdrasil",
     lives: ["woods"],
     forms: [{ name: "Lorn", from: 1 }],

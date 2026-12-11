@@ -46,15 +46,13 @@
   ["wait", 900],
   ["shot", "d6-opened"],
   [
-    "eval",
-    "(() => { const c = document.querySelector('.co-card'); const r = c.getBoundingClientRect(); const at = (kind, x) => c.dispatchEvent(new PointerEvent(kind, { bubbles: true, pointerId: 7, pointerType: 'mouse', clientX: x, clientY: r.top + r.height / 2 })); at('pointerdown', r.left + 40); for (let x = 40; x <= 110; x += 10) at('pointermove', r.left + x); return 'turning'; })()"
+    "downAt",
+    "(() => { const r = document.querySelector('.co-card').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"
   ],
+  ["move", 180, 400],
   ["wait", 200],
   ["shot", "d7-turning"],
-  [
-    "eval",
-    "(document.querySelector('.co-card').dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 7, pointerType: 'mouse' })), 'let go')"
-  ],
+  ["up", 180, 400],
   ["wait", 600],
   ["key", "ArrowRight"],
   ["wait", 400],

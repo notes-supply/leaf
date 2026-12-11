@@ -49,6 +49,16 @@
   ["eval", "(document.querySelectorAll(\".cr-grid .cs .cc\")[0]?.click(), \".cr-grid .cs .cc\")"],
   ["wait", 1100],
   ["shot", "07-critter"],
+  [
+    "downAt",
+    "(() => { const r = document.querySelector('.co-card').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"
+  ],
+  ["move", 1210, 680],
+  ["wait", 200],
+  ["shot", "07b-dragged-past-edge"],
+  ["up", 1210, 680],
+  ["wait", 400],
+  ["shot", "07c-released"],
   ["key", "Escape"],
   ["wait", 600],
   ["eval", "(document.querySelectorAll(\"[data-tab=dex]\")[0]?.click(), \"[data-tab=dex]\")"],

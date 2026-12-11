@@ -109,7 +109,7 @@ function controls(h: Host, c: Catch, s: SightingView, acts: CatchActs): HTMLElem
     c.came?.is === "slipped"
       ? `It slipped out. ${c.came.left === 1 ? "1 throw" : `${c.came.left} throws`} left.`
       : jar === null
-        ? "You have no jars. Clay jars come back by themselves."
+        ? "Out of jars. Check your bag for the next refill."
         : `${percent(chanceOf(s, jar, honey))} to catch with ${honey ? "honey and " : ""}${anItem(jar)}. Met at ${placeName(s.place)}.`;
   return [
     el("div", "cr-jars", {}, ...jars, lure),
@@ -145,7 +145,7 @@ function over(h: Host, came: Exclude<Came, { is: "slipped" }>, acts: CatchActs):
   const c = came.critter;
   const kind = kindOf(c.species);
   const title =
-    came.feel === "moonlit" ? `A moonlit ${c.form}.` : came.feel === "new" ? `New: ${c.form}.` : `Caught ${c.form}.`;
+    came.feel === "moonlit" ? `Moonlit ${c.form}` : came.feel === "new" ? `New catch · ${c.form}` : `Caught ${c.form}`;
   const more2 =
     came.feel === "moonlit"
       ? `1 sighting in ${Math.round(1 / NUMBERS.catch.moonlit)} is moonlit.`
@@ -158,12 +158,12 @@ function over(h: Host, came: Exclude<Came, { is: "slipped" }>, acts: CatchActs):
     el("div", `k-title big cr-end ${came.feel}`, { text: title }),
     more2 ? el("div", "k-gold", { text: more2 }) : null,
     kind && came.feel !== "catch" ? el("div", "k-read", { text: kind.is }) : null,
-    el("div", "k-read k-dim", { text: `Level ${c.level}, from ${placeName(c.met.place)}. It is in your hollow.` }),
+    el("div", "k-read k-dim", { text: `Lv ${c.level} · ${placeName(c.met.place)}` }),
     el(
       "div",
       "k-row cr-acts",
       {},
-      button("blue sm", ["See it"], () => acts.see(c.n)),
+      button("blue sm", ["View card"], () => acts.see(c.n)),
       more ? button("wood sm", ["Back"], () => acts.back()) : null,
       el("span", "k-grow"),
       onward,
