@@ -18,7 +18,7 @@ import * as F from "@sequoia-leaf/factory";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { type Home, houseFor, landsOf, preWorld, relaid, worldGround } from "../src/world/land.ts";
-import { type Relay, relayOf, spread, WATER_DEEP, WATER_SIDE } from "./relay-check.ts";
+import { type Relay, relayOf, spread, WATER_SIDE } from "./relay-check.ts";
 
 const path = process.argv[2];
 // `--explain`: each yard that fails a line, what failed, in counts and kinds only.
@@ -166,12 +166,12 @@ console.log(`output after ten minutes otherwise: ${layout.output} yards (machine
 console.log(`goal in hand harder: ${seen.goalHarder} yards, by Coins ${spread(goalUp)}`);
 console.log(`cheapest land next dearer: ${seen.dearer} yards, by Coins ${spread(cheapUp)} (must be 0)`);
 console.log(`less free owned land next to what it built: ${seen.lessRoom} yards (must be 0)`);
-// Each yard's carried water and owned land, in the order laid (12-11, the lead): its longest straight side and run two deep.
+// Each yard's carried water and owned land, in the order laid (12-11, the lead): its longest straight shore, its pools and the largest.
 console.log(
-  `carried water, longest straight side / run two deep, each yard: ${shapes.map((r) => `${r.water.side}/${r.water.deep}`).join(" ")}`,
+  `carried water, longest straight shore / pools / largest pool's tiles, each yard: ${shapes.map((r) => `${r.water.side}/${r.water.pools}/${r.water.largest}`).join(" ")}`,
 );
 console.log(
-  `carried water most: straight side ${Math.max(0, ...shapes.map((r) => r.water.side))} (fails over ${WATER_SIDE}), run two deep ${Math.max(0, ...shapes.map((r) => r.water.deep))} (fails over ${WATER_DEEP})`,
+  `carried water most: straight shore ${Math.max(0, ...shapes.map((r) => r.water.side))} (fails over ${WATER_SIDE}), largest pool ${Math.max(0, ...shapes.map((r) => r.water.largest))} tiles`,
 );
 console.log(
   `owned land's longest straight side, before and after, each yard: ${shapes.map((r) => `${r.outline[0]}>${r.outline[1]}`).join(" ")}`,

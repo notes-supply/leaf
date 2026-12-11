@@ -14,7 +14,7 @@
  * Also, for the lead: `room` (free owned tiles within `NEAR` of what it built), `goal` (Coins to reach the ground things
  * the goal in hand is made from) and `cheapest` (the cheapest plot for sale now), before and after.
  */
-import { deepRun, DEPOSITS, groundIn, straightSide } from "@sequoia-leaf/country";
+import { DEPOSITS, groundIn, straightSide } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
 import { fromBase64 } from "@sequoia-leaf/factory/bytes.ts";
 import { type KeptPiece, unpackCells } from "@sequoia-leaf/factory/cells.ts";
@@ -36,8 +36,8 @@ export interface Relay {
   readonly room: readonly [number, number];
   readonly goal: readonly [number, number];
   readonly cheapest: readonly [number, number];
-  /** The water carried on (laid where it was not): its longest straight side, and its longest run two tiles deep. */
-  readonly water: { readonly side: number; readonly deep: number };
+  /** The water carried on (laid where it was not): its longest straight shore, how many pools, and the largest's tiles. */
+  readonly water: { readonly side: number; readonly pools: number; readonly largest: number };
   /** The longest straight side of the land it owns, before and after. */
   readonly outline: readonly [number, number];
 }
@@ -76,9 +76,31 @@ function ownedTile(y: F.Yard, i: number): boolean {
   return p !== undefined && y.plots.includes(p.plot);
 }
 
-/** The longest straight side and run two deep that a re-laid yard's carried water may have (12-11, the lead). */
+/** The longest straight shore a re-laid yard's carried water may have (12-11, the lead). */
 export const WATER_SIDE = 8;
-export const WATER_DEEP = 6;
+
+/** The pools of a mask (tiles joined across or down), by their tiles. */
+function poolsOf(mask: Uint8Array, w: number, h: number): number[] {
+  const seen = new Uint8Array(mask.length);
+  const out: number[] = [];
+  const beside = (i: number): number[] => {
+    const [x, z] = [i % w, Math.floor(i / w)];
+    return [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, z > 0 ? i - w : -1, z < h - 1 ? i + w : -1];
+  };
+  for (let i = 0; i < mask.length; i++) {
+    if (mask[i] !== 1 || seen[i] === 1) continue;
+    seen[i] = 1;
+    const todo = [i];
+    for (let k = 0; k < todo.length; k++)
+      for (const j of beside(todo[k] ?? 0))
+        if (j >= 0 && mask[j] === 1 && seen[j] === 0) {
+          seen[j] = 1;
+          todo.push(j);
+        }
+    out.push(todo.length);
+  }
+  return out;
+}
 
 /** The water a re-laid yard carried on: on its own plots and those it could buy next, but for water kept where something stands on or beside it. */
 function carriedOf(before: F.Yard, after: F.Yard): Uint8Array {
@@ -387,14 +409,16 @@ export function relayOf(before: F.Yard, after: F.Yard): Relay {
   if (room[1] < room[0]) lost.push("room");
   if (room[1] < room[0]) explain.push(`room next to what it built: ${room[0]} tiles before, ${room[1]} after`);
   const carried = carriedOf(before, after);
+  const pools = poolsOf(carried, after.land.w, after.land.h);
   const water = {
     side: straightSide(carried, after.land.w, after.land.h),
-    deep: deepRun(carried, after.land.w, after.land.h),
+    pools: pools.length,
+    largest: Math.max(0, ...pools),
   };
   // Carried water natural: no canal, comb, T or box (12-11, the lead).
-  if (water.side > WATER_SIDE || water.deep > WATER_DEEP) {
+  if (water.side > WATER_SIDE) {
     lost.push("water shape");
-    explain.push(`water carried on: longest straight side ${water.side}, longest run two deep ${water.deep}`);
+    explain.push(`water carried on: longest straight shore ${water.side} in ${water.pools} pools`);
   }
   return {
     lost,

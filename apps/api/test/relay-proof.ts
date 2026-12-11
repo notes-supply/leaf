@@ -15,7 +15,7 @@ import { staged, STAGES } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { type Home, houseFor, relaid, worldGround } from "../src/world/land.ts";
-import { type Relay, relayOf, spread, WATER_DEEP, WATER_SIDE } from "./relay-check.ts";
+import { type Relay, relayOf, spread, WATER_SIDE } from "./relay-check.ts";
 
 const at = process.argv.indexOf("--sites");
 const most = at >= 0 ? Number(process.argv[at + 1]) : 4;
@@ -136,12 +136,12 @@ console.log(`output after ten minutes otherwise: ${tally.output}`);
 console.log(`goal in hand harder: ${tally.goalHarder}, by Coins ${spread(goalUp)}`);
 console.log(`cheapest land next dearer: ${tally.dearer}, by Coins ${spread(cheapUp)}`);
 console.log(`less free owned land next to what it built: ${tally.lessRoom}`);
-// Each yard's carried water and owned land, in the order laid (12-11, the lead): its longest straight side and run two deep.
+// Each yard's carried water and owned land, in the order laid (12-11, the lead): its longest straight shore, its pools and the largest.
 console.log(
-  `carried water, longest straight side / run two deep, each yard: ${shapes.map((r) => `${r.water.side}/${r.water.deep}`).join(" ")}`,
+  `carried water, longest straight shore / pools / largest pool's tiles, each yard: ${shapes.map((r) => `${r.water.side}/${r.water.pools}/${r.water.largest}`).join(" ")}`,
 );
 console.log(
-  `carried water most: straight side ${Math.max(0, ...shapes.map((r) => r.water.side))} (fails over ${WATER_SIDE}), run two deep ${Math.max(0, ...shapes.map((r) => r.water.deep))} (fails over ${WATER_DEEP})`,
+  `carried water most: straight shore ${Math.max(0, ...shapes.map((r) => r.water.side))} (fails over ${WATER_SIDE}), largest pool ${Math.max(0, ...shapes.map((r) => r.water.largest))} tiles`,
 );
 console.log(
   `owned land's longest straight side, before and after, each yard: ${shapes.map((r) => `${r.outline[0]}>${r.outline[1]}`).join(" ")}`,

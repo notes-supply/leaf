@@ -47,7 +47,7 @@ export {
 } from "./sitemap.ts";
 export { siteGround, type SiteGround } from "./ground.ts";
 export { CLEAR, HOME_BOX, roomOn } from "./room.ts";
-export { deepRun, SIDE, straightSide } from "./pools.ts";
+export { SIDE, straightSide } from "./pools.ts";
 export { type Built, builtNeeds, builtOf, MARGIN } from "./built.ts";
 export { groundIn, GUILD_RINGS, LAST_RING } from "./rings.ts";
 export {

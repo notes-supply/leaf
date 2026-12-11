@@ -1,7 +1,8 @@
 /**
- * The look of a re-laid yard's land (12-11): water carried on by count laid as natural pools, and the land kept round
- * what it built given an uneven, rounded edge. Natural means measured: no straight side of water over `SIDE` tiles, no
- * water two tiles deep over `SIDE` tiles long (a canal, a comb's tooth, a box), and a pool fills under `FILL` of its box.
+ * The look of a re-laid yard's land (12-11): water carried on by count laid as natural ponds, and the land kept round
+ * what it built given an uneven, rounded edge. Natural means measured on the shore: no straight shore over `SIDE`
+ * tiles, and a pool fills under `FILL` of its box. About half the water goes into one to three large ponds with bays
+ * and spits, the rest into medium and small ones (`sizesFor`).
  */
 import { hash, hashU } from "@sequoia-leaf/core/plane.ts";
 
@@ -10,13 +11,14 @@ import type { SiteGround } from "./ground.ts";
 import { besideOf } from "./grow.ts";
 import type { Laying } from "./room.ts";
 
-/** The longest straight side, and the longest run two tiles deep, a pool may have. */
+/** The longest straight shore a pool may have. */
 export const SIDE = 6;
 /** The most of its box a pool may fill. */
 const FILL = 0.8;
-/** The most tiles one pool takes. */
-const POOL_MOST = 28;
-/** Seeds tried for a pool before it is laid smaller. */
+/** The fewest and most tiles of a large pond; carried water under `ONE_OR_TWO` tiles is one pool or two. */
+const LARGE = [60, 160] as const;
+const ONE_OR_TWO = 60;
+/** Seeds tried for a pool before it is laid as two smaller. */
 const SEEDS_TRIED = 24;
 
 /**
@@ -46,46 +48,94 @@ export function straightSide(mask: Uint8Array, w: number, h: number): number {
   return most;
 }
 
-/** The longest run of a mask two tiles deep, across or down: the long side of the largest rectangle of it two tiles or more each way. */
-export function deepRun(mask: Uint8Array, w: number, h: number): number {
-  let most = 0;
-  for (let z = 0; z + 1 < h; z++) {
-    let run = 0;
-    for (let x = 0; x < w; x++) {
-      run = mask[z * w + x] === 1 && mask[(z + 1) * w + x] === 1 ? run + 1 : 0;
-      most = Math.max(most, run);
-    }
+/** The sizes of the pools `n` tiles of carried water are laid as: large first, then medium and small. */
+export function sizesFor(n: number, salt: number): number[] {
+  if (n < ONE_OR_TWO) {
+    const first = Math.ceil(n * (0.55 + 0.2 * hash(n, 1, salt)));
+    return n >= 24 && hash(n, 2, salt) < 0.5 ? [first, n - first] : [n];
   }
-  for (let x = 0; x + 1 < w; x++) {
-    let run = 0;
-    for (let z = 0; z < h; z++) {
-      run = mask[z * w + x] === 1 && mask[z * w + x + 1] === 1 ? run + 1 : 0;
-      most = Math.max(most, run);
-    }
+  const large = Math.min(n, Math.max(LARGE[0], Math.round(n / 2)));
+  const ponds = Math.min(3, Math.ceil(large / LARGE[1]));
+  const sizes = Array.from({ length: ponds }, (_, k) =>
+    k < ponds - 1 ? Math.floor(large / ponds) : large - Math.floor(large / ponds) * (ponds - 1),
+  );
+  let rest = n - large;
+  for (let k = 0; rest > 0; k++) {
+    // Medium ones while there is much left, then small.
+    const size = rest > 40 ? 18 + (hashU(salt, k, 0x3ed) % 22) : Math.min(rest, 6 + (hashU(salt, k, 0x5a1) % 9));
+    sizes.push(Math.min(size, rest));
+    rest -= Math.min(size, rest);
   }
-  return most;
+  return sizes;
 }
 
-/** Whether a pool's tiles, laid with the water carried on so far (`carried`), keep the water natural round it. */
-function natural(carried: Uint8Array, bed: readonly number[], w: number, h: number): boolean {
+/**
+ * A pond of `size` tiles of `room` round a seed: grown a tile at a time, the nearest first, nearness swelling and
+ * shrinking round it (`wave`), so its shore has bays and spits.
+ */
+function pond(g: SiteGround, seed: number, size: number, room: ReadonlySet<number>, salt: number): number[] {
+  if (size < 12) return blob(g.w, g.h, seed, size, room, salt);
+  const [cx, cz] = [seed % g.w, Math.floor(seed / g.w)];
+  const every = 3 + Math.sqrt(size) / 3;
+  const far = (i: number): number => {
+    const [x, z] = [i % g.w, Math.floor(i / g.w)];
+    return ((x - cx) ** 2 + (z - cz) ** 2) * (0.45 + 1.1 * wave(x, z, salt, every)) * (0.9 + 0.2 * hash(i, 3, salt));
+  };
+  const reach = size * 1.6;
+  const bed = new Set([seed]);
+  const edge = new Map<number, number>();
+  const near = new Int32Array(4);
+  const add = (i: number): void => {
+    for (const j of besideOf(i, g.w, g.h, near))
+      if (
+        j >= 0 &&
+        room.has(j) &&
+        !bed.has(j) &&
+        !edge.has(j) &&
+        ((j % g.w) - cx) ** 2 + (Math.floor(j / g.w) - cz) ** 2 <= reach
+      )
+        edge.set(j, far(j));
+  };
+  add(seed);
+  while (bed.size < size && edge.size > 0) {
+    let best = -1;
+    let at = Infinity;
+    for (const [j, f] of edge)
+      if (f < at) {
+        [best, at] = [j, f];
+      }
+    edge.delete(best);
+    bed.add(best);
+    add(best);
+  }
+  return [...bed];
+}
+
+/**
+ * Whether a pool's tiles, laid with the water carried on so far (`carried`), keep the shore natural round it: a tile of
+ * land between it and any other pool carried on (`apart`), so each keeps its own size and shore.
+ */
+function natural(carried: Uint8Array, bed: readonly number[], w: number, h: number, apart: boolean): boolean {
+  const near = new Int32Array(4);
+  if (apart && bed.some((i) => besideOf(i, w, h, near).some((j) => j >= 0 && carried[j] === 1))) return false;
   const xs = bed.map((i) => i % w);
   const zs = bed.map((i) => Math.floor(i / w));
   const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
   if (bed.length >= 6 && bed.length / ((x1 - x0 + 1) * (z1 - z0 + 1)) >= FILL) return false;
-  // The water round it, a window wide enough to hold any run it could join.
+  // The water round it, a window wide enough to hold any shore it could join.
   const [ax, az] = [Math.max(0, x0 - SIDE - 2), Math.max(0, z0 - SIDE - 2)];
   const [bw, bh] = [Math.min(w, x1 + SIDE + 3) - ax, Math.min(h, z1 + SIDE + 3) - az];
   const window = new Uint8Array(bw * bh);
   for (let z = 0; z < bh; z++) for (let x = 0; x < bw; x++) window[z * bw + x] = carried[(z + az) * w + x + ax] ?? 0;
   for (const i of bed) window[(Math.floor(i / w) - az) * bw + (i % w) - ax] = 1;
-  return straightSide(window, bw, bh) <= SIDE && deepRun(window, bw, bh) <= SIDE;
+  return straightSide(window, bw, bh) <= SIDE;
 }
 
 /**
- * Lays `n` tiles of water carried on as pools on the tiles `free` allows: each grown round a seed with a little noise
- * (`blob`), seeded first beside water already there (the site's own, or water kept where a piece draws from it), so it
- * widens that water's banks, else in the lowest ground; each pool natural (`natural`), else tried from another seed, and
- * laid smaller where none is. Marks each tile in `carried`. Gives how many it found no room for.
+ * Lays `n` tiles of water carried on as ponds on the tiles `free` allows, in the sizes `sizesFor` gives: each grown
+ * round a seed (`pond`), seeded first beside water already there (the site's own, or water kept where a piece draws from
+ * it), so it widens that water's banks, else in the lowest ground; each natural (`natural`), else tried from another
+ * seed, and laid as two of half the size where none is. Marks each tile in `carried`. Gives how many it found no room for.
  */
 export function poolsOn(
   g: SiteGround,
@@ -97,8 +147,17 @@ export function poolsOn(
 ): number {
   const near = new Int32Array(4);
   let left = n;
-  let size = Math.min(left, POOL_MOST);
-  for (let k = 0; left > 0 && size > 0; k++) {
+  // Apart first; what has no room so is laid against the pools laid, rather than not at all.
+  let apart = true;
+  const sizes = sizesFor(n, salt);
+  for (let k = 0; left > 0; k++) {
+    if (sizes.length === 0) {
+      if (!apart) break;
+      apart = false;
+      sizes.push(...sizesFor(left, salt));
+    }
+    const size = Math.min(left, sizes.shift() ?? 0);
+    if (size <= 0) continue;
     const spots = Array.from(on.plot.keys()).filter(free);
     if (spots.length === 0) break;
     const room = new Set(spots);
@@ -109,11 +168,13 @@ export function poolsOn(
       .map((i) => ({ i, by: joins(i) * 1024 + (g.high[i] ?? 0) + hash(i, k, salt) * 24 }))
       .toSorted((a, b) => a.by - b.by)
       .slice(0, SEEDS_TRIED);
-    const bed = seeds
-      .map(({ i }, t) => blob(g.w, g.h, i, Math.min(size, left), room, hashU(salt, k, t)))
-      .find((b) => natural(carried, b, g.w, g.h));
-    if (bed === undefined) {
-      size = Math.floor(size / 2);
+    // Grown to most of its size where it has the room, else smaller; natural either way.
+    const beds = seeds
+      .map(({ i }, t) => pond(g, i, size, room, hashU(salt, k, t)))
+      .filter((b) => natural(carried, b, g.w, g.h, apart));
+    const bed = beds.find((b) => b.length >= size * 0.75) ?? beds.toSorted((a, b) => b.length - a.length)[0];
+    if (bed === undefined || bed.length === 0) {
+      if (size > 1) sizes.unshift(Math.ceil(size / 2), Math.floor(size / 2));
       continue;
     }
     for (const j of bed) {
@@ -121,7 +182,7 @@ export function poolsOn(
       carried[j] = 1;
     }
     left -= bed.length;
-    size = Math.min(left, POOL_MOST);
+    if (bed.length < size) sizes.unshift(size - bed.length);
   }
   return left;
 }

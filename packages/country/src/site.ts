@@ -348,7 +348,12 @@ function relaidParts(g: SiteGround, rule: SiteRule, b: Built): HomeParts {
   const ours = ownPlotsOn(g, on, own, b, [dx, dy], salt);
   const lay: Lay = { g, on, kept, carried };
   const rest = ours.flatMap((p, q) => carryOn(lay, own, fell, q, p.holds, salt, true));
-  carryRest(lay, own, ours.length, rest, salt);
+  carryRest(lay, own, ours.length, summed(rest), salt);
+  // The fords its owned plots had, all told, on the water carried on to them.
+  const owned = (i: number): boolean => (on.plot[i] ?? NONE) < ours.length;
+  const fordsHad = ours.reduce((n, p) => n + p.holds.ford, 0);
+  const fordsHas = on.plot.reduce((n, _p, i) => n + (owned(i) && on.water[i] === 1 && on.ford[i] === 1 ? 1 : 0), 0);
+  fordsOn(lay, owned, fordsHad - fordsHas);
   const offers = offersOn(g, on, own, b, [dx, dy], ours.length);
   offers.forEach((p, k) => carryOn(lay, own, fell, ours.length + k, p.holds, salt, false));
   // Past them, natural plots of about a guild plot's size, as the guild land's plots near it were.
@@ -514,14 +519,32 @@ function carryOn(
   );
   const tiles = wants.reduce((a, w) => a + (w.kind === "trees" ? 9 * w.n : w.n), 0);
   if (grows && room < tiles * 2) growPlot(g, on, own, q, tiles * 2 - room);
-  const short = layWants(lay, mine, wants, hashU(salt, q, 0xca1));
-  let fords = want.ford - holdingOf(g, on, q, fell).ford;
+  // An owned plot's water is laid with the rest of the yard's (`carryRest`), so the yard has a few ponds, not one a plot.
+  const here = grows ? wants.filter((w) => w.kind !== "water") : wants;
+  const short = layWants(lay, mine, here, hashU(salt, q, 0xca1));
+  if (grows) return [...short, ...wants.filter((w) => w.kind === "water")];
+  fordsOn(lay, mine, want.ford - holdingOf(g, on, q, fell).ford);
+  return [];
+}
+
+/** Makes `n` tiles of water on the tiles `mine` allows fords, none kept as it lay. */
+function fordsOn({ on, kept }: Lay, mine: (i: number) => boolean, n: number): void {
+  let fords = n;
   for (let i = 0; i < on.plot.length && fords > 0; i++)
-    if (on.plot[i] === q && kept[i] !== 1 && on.water[i] === 1 && on.ford[i] === 0) {
+    if (mine(i) && kept[i] !== 1 && on.water[i] === 1 && on.ford[i] === 0) {
       on.ford[i] = 1;
       fords--;
     }
-  return grows ? short : [];
+}
+
+/** Wants of one kind and thing summed into one. */
+function summed(wants: readonly Want[]): Want[] {
+  const by = new Map<string, Want>();
+  for (const w of wants) {
+    const key = `${w.kind} ${w.d}`;
+    by.set(key, { ...w, n: (by.get(key)?.n ?? 0) + w.n });
+  }
+  return [...by.values()];
 }
 
 /** Lays what the yard's owned plots had no room for on any of them (numbered below `owns`), growing its land as it must. */
