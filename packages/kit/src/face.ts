@@ -532,6 +532,10 @@ function partOf(part: Exclude<Part, "head">, d: Description, f: Face, h: Hands):
   }
 }
 
+/**
+ * A card: its head at the top, its buttons at the foot, and between them the rest, the one part that
+ * scrolls (`MIDDLE`). However short the window, the head and the buttons stay on the card.
+ */
 export function drawCard(d: Description, f: Face, h: Hands): HTMLElement {
   const small = f.glance || !deep(d, f.pinned);
   const card = el(
@@ -539,10 +543,13 @@ export function drawCard(d: Description, f: Face, h: Hands): HTMLElement {
     `k-tip k-float k-info${f.pinned ? " pinned" : ""}${f.sheet ? " sheet" : ""}${small ? " glance" : ""}`,
     { role: f.pinned ? "dialog" : "tooltip", "aria-label": d.name || null, tabindex: f.pinned ? -1 : null },
   );
-  for (const part of partsOf(d, f.pinned, f.glance)) {
-    if (part === "head") {
-      if (d.name || d.tag !== undefined || f.pinned || f.back) add(card, headOf(d, f, small, h));
-    } else add(card, partOf(part, d, f, h));
-  }
+  const parts = partsOf(d, f.pinned, f.glance);
+  const middle = parts.filter((p) => p !== "head" && p !== "actions").map((p) => partOf(p, d, f, h));
+  if (d.name || d.tag !== undefined || f.pinned || f.back) add(card, headOf(d, f, small, h));
+  if (middle.length > 0) add(card, el("div", "k-info-mid k-scroll", {}, ...middle));
+  if (parts.includes("actions")) add(card, partOf("actions", d, f, h));
   return card;
 }
+
+/** The part of a card between its head and its buttons. */
+export const MIDDLE = ".k-info-mid";

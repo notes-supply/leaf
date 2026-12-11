@@ -26,8 +26,9 @@
  * page's start to its first picture), then 20 seconds of its frames standing at the zoom it opens at, by the page's
  * own meter (`?meter`), then some 20 seconds of them dragged back and forth across the middle (the meter, and each
  * frame's interval), into `<side>/timing.json`; `--swiftshader` draws on the CPU, as a slow phone's card is timed.
- * `--offers` uses the tour on a hall yard for the loading dock's towns and a short home-site offer. Give
- * each server `--regions <dir>:5` for twelve towns. The last view scrolls the right side to the end.
+ * `--offers` uses the tour on a hall yard for the loading dock's towns and a short home-site offer, then the dock
+ * sending to a town and its card (`offerViews`). Give each server `--regions <dir>:5` for twelve towns. `send-end`
+ * and `dock-end` scroll the right side to the end.
  * `--thanks` stages eleven invented plaques on the board in Guild Town's hall through the tuning route (the play server
  * as staff, `--admin`), and looks at the hall close in on both sides; then, on the PR's side alone, the board opened by
  * a press on the hall and scrolled to its end (desktop and phone), and from the capital's card, a plaque's See their
@@ -166,12 +167,40 @@ const middle = (b: Box): { x: number; y: number } => ({ x: b.x + b.w / 2, y: b.y
 const PHONE = { w: 412, h: 915, ratio: 2.625 } as const;
 const FOLD = { w: 904, h: 1000, ratio: 2 } as const;
 
-/** The loading dock's list at three sizes, and the same frame on a short home offer. */
+/**
+ * The loading dock's list at three sizes, and the same frame on a short home offer. Then the dock on its
+ * route (the nearest town's "Send here" pressed), its card pinned by a mouse at 510x780 and at `--size`, by
+ * a finger on a phone (390x844), and on the PR's side at 510x780 the cat's Show me for more carts, and a wheel over
+ * the card's head to the end of its words: a card's buttons stay in the window, and a wheel on the card moves
+ * nothing under it.
+ */
 function offerViews(): View[] {
   const narrow = { w: 510, h: 780, ratio: 1 };
   // The font for sentences may first be needed on the card. Lay it out before waiting for its fonts.
   const ready = ["eval", "document.querySelector('.here-card').offsetHeight, document.fonts.ready.then(() => true)"];
   const send = [["eval", "works.sendTo()"], ready];
+  const dock = "(() => { const d = works.where('loading')[0]; return works.page(d.x, d.y); })()";
+  // Each view puts away the last one's card first: a press on the dock while its card is pinned would put it away.
+  // Sent once, the dock's "Send here" is refused after; Back puts the list away.
+  const routed = [
+    ["eval", "(works.close(), 'closed')"],
+    ...send,
+    [
+      "eval",
+      "(() => { document.querySelector('.send-card .send-here:not([disabled])')?.click(); document.querySelector('.send-card .choose-acts .k-btn')?.click(); const d = works.where('loading')[0]; works.look(d.x, d.y); return document.querySelector('.send-card') ? 'still listing' : 'on its route'; })()",
+    ],
+    ["wait", 600],
+  ];
+  const cardUp = [
+    ["wait", 600],
+    ["eval", "document.querySelector('body > .k-info.pinned').offsetHeight, document.fonts.ready.then(() => true)"],
+  ];
+  const byMouse = [...routed, ["downAt", dock], ["upAt", dock], ...cardUp];
+  const byFinger = [...routed, ["finger", "down", dock], ["wait", 60], ["finger", "up", dock], ...cardUp];
+  const catPress = (words: string): string =>
+    `(() => { const b = [...document.querySelectorAll('#catsay button')].find((b) => b.textContent.trim() === ${JSON.stringify(words)}); b?.click(); return b ? 'pressed' : 'no such button'; })()`;
+  const head =
+    "(() => { const r = document.querySelector('body > .k-info.pinned .k-info-head').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()";
   return [
     { name: "send", what: "Send to a town", ...narrow, acts: send },
     { name: "phone-send", what: "Send to a town", ...PHONE, acts: send },
@@ -188,6 +217,35 @@ function offerViews(): View[] {
       what: "Home site",
       ...narrow,
       acts: [["key", "Escape"], ["eval", "works.homeOffer()"], ready],
+    },
+    { name: "dock", what: "A loading dock's card, by a mouse", ...narrow, acts: byMouse },
+    { name: "phone-dock", what: "A loading dock's card, by a finger", w: 390, h: 844, ratio: 3, acts: byFinger },
+    { name: "desk-dock", what: "A loading dock's card, by a mouse", w: W, h: H, ratio: 1, acts: byMouse },
+    {
+      name: "dock-cat",
+      what: 'The cat asked "get more carts?", and Show me pressed',
+      ...narrow,
+      mine: true,
+      acts: [
+        ...routed,
+        ["click", "#cat"],
+        ["wait", 400],
+        ["eval", catPress("get more carts?")],
+        ["wait", 400],
+        ["eval", catPress("Show me")],
+        ...cardUp,
+        [
+          "eval",
+          "(() => { const b = document.querySelector('.k-info .cat-lit'); if (!b) return 'nothing lit'; const r = b.getBoundingClientRect(); return `lit ${b.textContent.trim()}: ${Math.round(r.top)} to ${Math.round(r.bottom)} of ${innerHeight}`; })()",
+        ],
+      ],
+    },
+    {
+      name: "dock-end",
+      what: "Its words scrolled to the end by a wheel over its head",
+      ...narrow,
+      mine: true,
+      acts: [...byMouse, ["wheelAt", head, 5000], ["wait", 500]],
     },
   ];
 }

@@ -11,6 +11,7 @@ import { at, carries, isItem, LOADING, NONE, pieceOf, piecesAt, redwoodAt, tiles
 import {
   canvasCard,
   close,
+  cut,
   moveCard,
   pick,
   pinnedBeside,
@@ -264,7 +265,7 @@ export function refreshCard(): void {
 /**
  * Keeps the yard in step with the cards: the tile whose card is pinned is marked on the yard, with a
  * tap. A finger's card is a sheet the kit keeps off its tile (along the bottom, or the top); where
- * that leaves it too short to show whole, the yard moves the tile up under the top bar, and the card
+ * that leaves it too short to show whole (`cut`), the yard moves the tile up under the top bar, and the card
  * is placed again beside it, whole along the bottom.
  */
 export function followCards(pan: (dx: number, dy: number) => void): void {
@@ -278,7 +279,7 @@ export function followCards(pan: (dx: number, dy: number) => void): void {
     sfx.tap();
     own.frame(() => {
       const sheet = document.querySelector(".k-info.sheet");
-      if (!sheet || S.picked < 0 || sheet.scrollHeight <= sheet.clientHeight) return;
+      if (!sheet || S.picked < 0 || !cut(sheet)) return;
       const w = S.world.land.w;
       const box = (): ReturnType<typeof tileBox> => tileBox(S.picked % w, Math.floor(S.picked / w));
       const top = Number.parseFloat(getComputedStyle(document.body).getPropertyValue("--sheet-top")) || 0;

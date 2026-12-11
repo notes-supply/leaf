@@ -9,6 +9,7 @@ import {
   type Entry,
   type Face,
   type Hands,
+  MIDDLE,
   type Ref,
   SAID,
   saidOf,
@@ -309,10 +310,55 @@ function describedBy(by: object | null): void {
   if (page.described) described(page.described, true);
 }
 
+const middleOf = (card: Element): HTMLElement | null => card.querySelector<HTMLElement>(MIDDLE);
+
+/** How far a card and its middle are scrolled, kept while it is measured, placed or drawn again. */
+type Scrolls = { readonly card: number; readonly middle: number };
+
+const scrollsOf = (card: HTMLElement): Scrolls => ({ card: card.scrollTop, middle: middleOf(card)?.scrollTop ?? 0 });
+
+function scrollBack(card: HTMLElement, s: Scrolls): void {
+  card.scrollTop = s.card;
+  const middle = middleOf(card);
+  if (middle) middle.scrollTop = s.middle;
+  cue(card);
+}
+
+/** The middle says there is more below what shows (`more`, its foot fading), as a settings page does, and above (`scrolled`). */
+function cue(card: HTMLElement): void {
+  const m = middleOf(card);
+  if (!m) return;
+  m.classList.toggle("more", m.scrollTop + m.clientHeight < m.scrollHeight - 2);
+  m.classList.toggle("scrolled", m.scrollTop > 2);
+}
+
+/** Whether a card shows less than all it holds: its middle cut short, or the card itself where even its head and buttons do not fit. */
+export const cut = (card: Element): boolean =>
+  [card, middleOf(card)].some((n) => n !== null && n.scrollHeight - n.clientHeight > 1);
+
+const LINE = 20;
+
+/** A wheel over a card's head or buttons scrolls its middle: nothing under the card zooms or moves. */
+function wheel(card: HTMLElement, e: WheelEvent): void {
+  const m = middleOf(card);
+  if (!m || (e.target instanceof Node && m.contains(e.target)) || m.scrollHeight <= m.clientHeight) return;
+  e.preventDefault();
+  m.scrollBy(0, e.deltaY * (e.deltaMode === 0 ? 1 : e.deltaMode === 1 ? LINE : m.clientHeight));
+}
+
+const heard = scope().turns();
+
+function hear(card: HTMLElement | null): void {
+  const own = heard(card);
+  if (!card) return;
+  own.on(card, "scroll", () => cue(card), { capture: true });
+  own.on(card, "wheel", (e) => wheel(card, e), { passive: false });
+}
+
 function placeCard(card: HTMLElement, o: Open, how: "keep" | "follow" | "new"): boolean {
-  const scrolled = card.scrollTop;
+  const scrolled = scrollsOf(card);
   const placed = placeNow(card, o, how);
-  card.scrollTop = scrolled;
+  scrollBack(card, scrolled);
   return placed;
 }
 
@@ -383,21 +429,27 @@ const howPlaced = (prev: Open | null, o: Open): "keep" | "follow" | "new" =>
 const sameShown = (prev: Open | null, o: Open): boolean =>
   sameCard(prev, o) && prev.stack.length === o.stack.length && sameThing(prev.stack.at(-1), o.stack.at(-1));
 
-type Swapped = { node: HTMLElement; scrolled: number | null };
+type Swapped = { node: HTMLElement; scrolled: Scrolls | null };
 
 function swapIn(was: HTMLElement | null, card: HTMLElement, again: boolean): Swapped {
-  if (was && again) return { node: was, scrolled: drawInto(was, card) };
+  if (was && again) {
+    const scrolled = scrollsOf(was);
+    drawInto(was, card);
+    return { node: was, scrolled };
+  }
   const focused = was?.contains(document.activeElement) ?? false;
   if (was) {
     was.before(card);
     was.remove();
   } else document.body.append(card);
+  hear(card);
   if (focused && card.hasAttribute("tabindex")) card.focus({ preventScroll: true });
   return { node: card, scrolled: null };
 }
 
 function putAway(was: HTMLElement | null): void {
   watching(null);
+  hear(null);
   was?.remove();
   page.corner = null;
   page.side = null;
@@ -427,7 +479,7 @@ const view: View = {
     observeOpen(card, o.from);
     if (!placeCard(card, o, howPlaced(prev, o))) return deck.close();
     if (fitHead(card)) placeCard(card, o, "keep");
-    if (scrolled !== null) card.scrollTop = scrolled;
+    if (scrolled !== null) scrollBack(card, scrolled);
     if (!o.pinned) {
       card.id = TIP_ID;
       describedBy(o.from);

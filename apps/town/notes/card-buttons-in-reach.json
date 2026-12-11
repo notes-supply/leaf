@@ -1,0 +1,9 @@
+{
+  "id": "card-buttons-in-reach",
+  "at": "2026-12-11T21:43Z",
+  "title": "Card buttons stay on screen",
+  "lines": [
+    "on a small window a card's buttons could sit just under the screen. \"Buy a cart\" was there the whole time, 26 pixels out of sight.",
+    "a card's buttons now stay at its bottom and the text scrolls. thanks to whoever asked how to buy a cart."
+  ]
+}

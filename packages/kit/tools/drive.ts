@@ -12,6 +12,7 @@ type Step =
   | ["downAt" | "moveAt" | "upAt", string]
   | ["finger", "down" | "move" | "up", string]
   | ["wheel", number, number, number]
+  | ["wheelAt", string, number]
   | ["pinch", number, number, number, number]
   | ["look", string, number]
   | ["panTo", string]
@@ -38,6 +39,7 @@ function isStep(v: unknown): v is Step {
   if (!Array.isArray(v)) return false;
   const [kind, a, b, c, d] = v as unknown[];
   if (kind === "wheel") return [a, b, c].every((n) => typeof n === "number");
+  if (kind === "wheelAt") return typeof a === "string" && typeof b === "number";
   if (kind === "pinch") return [a, b, c, d].every((n) => typeof n === "number");
   if (kind === "look" || kind === "record") return typeof a === "string" && typeof b === "number";
   if (kind === "panTo") return typeof a === "string";
@@ -335,6 +337,10 @@ async function run(step: Step): Promise<void> {
     }
     case "wheel":
       return wheel(step[1], step[2], step[3]);
+    case "wheelAt": {
+      const at = await where(step[1]);
+      return wheel(at.x, at.y, step[2]);
+    }
     case "pinch":
       return pinch(step[1], step[2], step[3], step[4]);
     case "look":
