@@ -1,0 +1,9 @@
+{
+  "id": "rate-card-alt-badge",
+  "at": "2026-12-11T14:49Z",
+  "title": "the rate card stopped hiding its last row",
+  "lines": [
+    "Discord puts an ALT badge over the bottom left corner of pictures, and it was sitting on the last row of the rate card sheets.",
+    "the sheets now leave that corner bare, so the quest 300 and Mythril's medal are readable again. Leaf redraws the card on its own."
+  ]
+}
