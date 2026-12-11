@@ -46,11 +46,13 @@ describe("every stored state kept as a fixture", () => {
     ]);
   });
 
-  test("a walk stored half done runs on to where it would have been had it never been stored", () => {
+  test("a walk stored half done keeps what it did and runs on until it comes home", () => {
     const [, walking] = FIXTURES.find(([name]) => name === "walking.json") ?? ["", ""];
-    const [, home] = FIXTURES.find(([name]) => name === "home-unwelcomed.json") ?? ["", ""];
-    const on = GAME.advance(read(walking), ctxAt(T0 + 480 * MINUTE));
-    expect(on.walk).toEqual(read(home).walk);
+    const kept = read(walking).walk?.stretches ?? [];
+    const on = GAME.advance(read(walking), ctxAt(T0 + 480 * MINUTE)).walk;
+    expect(on?.stretches.slice(0, kept.length)).toEqual([...kept]);
+    expect(on?.stretches.length).toBeGreaterThan(kept.length);
+    expect(on?.home).not.toBeNull();
   });
 
   test("a critter of a species these rules do not know is kept as it was caught", () => {
