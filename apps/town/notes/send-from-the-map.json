@@ -1,0 +1,9 @@
+{
+  "id": "send-from-the-map",
+  "at": "2026-12-11T22:45Z",
+  "title": "pick a town for your dock on the map",
+  "lines": [
+    "Send to… on a loading dock now opens the map. Every town your carts can reach shows its name, the round trip time and the goods its order wants.",
+    "Point at a town, tap it or Tab to it to see the road from your gate and its card. Send here sends. Back or Escape returns your view as it was."
+  ]
+}
