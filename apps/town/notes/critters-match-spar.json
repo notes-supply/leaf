@@ -1,0 +1,9 @@
+{
+  "id": "critters-match-spar",
+  "at": "2026-12-11T01:36Z",
+  "title": "critters can fight now, from Discord",
+  "lines": [
+    "new in Discord: /match fights another player's party of your size for rating, with every critter set to one level. /spar who: fights a named player's party for fun, no rating, no xp.",
+    "/party now shows your rating, your record, and how many of today's matches still pay xp. Both fights get a card with a Match again or Spar again button."
+  ]
+}
