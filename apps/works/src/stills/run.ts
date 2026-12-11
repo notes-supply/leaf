@@ -5,12 +5,14 @@
  * machines work and puff, its lamps flicker, its smog eases, as your own yard's do. It is not the
  * truth and is never sent anywhere: Leaf's still is.
  *
- * - It starts from the still's state and clock and never catches up: one that stood (out of range, or
- *   a frame's time spent) goes on from where it stands. Where its owner has been away long enough
- *   that Leaf stands their yard still (`stillAt`, the rules' away limit), it stands still there too.
+ * - It starts from the still's state and clock: one that stood (out of range, or a frame's time spent)
+ *   goes on from where it stands. Where its owner has been away long enough that Leaf stands their yard
+ *   still (`stillAt`, the rules' away limit), it stands still there too.
  * - At most `RUN_MOST` run at once, those nearest the view, within `RUN_MS` of each frame; the rest
- *   stand as they are. The yard you walked into is always one of them, wherever it lies and however
- *   many meet the view: its batches are done only as it runs.
+ *   stand as they are, and while the frame has no time for them (`live-gate.ts`) none of them runs.
+ * - The yard you are in (the view's middle on its land, `yardIn`) is never one of the rest: it runs
+ *   first, whatever the frame's time, within the same `RUN_MS`. Short of time it falls behind; it keeps
+ *   what it is behind (up to `CATCH_MOST`) and makes it up as frames have time again.
  * - Leaf's next still for a yard that runs (`keepsRunning`): one the same in its owner's hand (the
  *   rules' `sameYardHand`: nothing done to it since but ticks) leaves the running copy alone; one its
  *   owner has had a hand in (a piece built or set, a return to a yard that stood still) replaces it
@@ -19,7 +21,7 @@
  *   one way out). When you walk into a neighbour's yard, the watch's live state takes it over as
  *   another source of its ticks for the same yard (`RunSource`): one thing replacing another.
  */
-import { drain, sameYardHand, stepTo, stillAt, TICK_MS, type Yard } from "@sequoia-leaf/factory";
+import { drain, NONE, sameYardHand, stepTo, stillAt, TICK_MS, type Yard } from "@sequoia-leaf/factory";
 
 import type { Box } from "../ground-source.ts";
 import { fromCountry } from "../origin.ts";
@@ -31,6 +33,8 @@ export const RUN_MOST = 4;
 export const running = { most: RUN_MOST };
 /** The most milliseconds a frame spends on their ticks; past it the rest wait, and fall behind rather than race. */
 export const RUN_MS = 1;
+/** How far behind the yard you are in may fall (ticks: a minute) and still catch up; further, it goes on from where it stands. */
+export const CATCH_MOST = 600;
 /** A yard that stood the frame before, or last ran longer ago than this (milliseconds: a page put away), goes on from where it stands. */
 const RESUME_MS = 2000;
 /** The frames run so far: a yard not run the frame before stood. */
@@ -84,8 +88,8 @@ export function farFrom(d: StillDrawn, view: Box): number {
  * A frame at `now` (the page's clock, milliseconds) with the view `view` (the page's pixels): the
  * stills shown that lie in it or within a screen of it, the nearest `RUN_MOST`, run on, each by its
  * source (`sourceOf`: the rules' ticks, or Leaf's word for the yard you walked into); the rest stand.
- * The yard you walked into (`walkedIn`) runs first, wherever it lies. The frame's `RUN_MS` are read
- * on `clock`: the page's `performance.now`, a test's own that it steps.
+ * The yard you walked into (`walkedIn`) runs first, wherever it lies, and alone where `others` is
+ * false. The frame's `RUN_MS` are read on `clock`: the page's `performance.now`, a test's own that it steps.
  */
 export function runNeighbours(
   shown: readonly StillDrawn[],
@@ -94,22 +98,61 @@ export function runNeighbours(
   clock: () => number,
   sourceOf: (d: StillDrawn) => RunSource = () => byTheRules,
   walkedIn: (d: StillDrawn) => boolean = () => false,
+  others = true,
 ): void {
   const reach = Math.max(view.w, view.h);
   const near = shown
     .map((d) => ({ d, far: farFrom(d, view), first: walkedIn(d) }))
-    .filter((n) => n.first || n.far <= reach)
+    .filter((n) => n.first || (others && n.far <= reach))
     .toSorted((a, b) => Number(b.first) - Number(a.first) || a.far - b.far)
     .slice(0, running.most)
     .map((n) => n.d);
   for (const d of shown) if (!near.includes(d)) Object.assign(d, { runs: false, lead: 0 });
   frames.n++;
   const until = clock() + RUN_MS;
-  for (const d of near) runOne(d, now, until, clock, sourceOf(d));
+  for (const d of near) runOne(d, now, until, clock, sourceOf(d), walkedIn(d));
 }
 
-/** Runs one still on to `now`, one tick a tick, no further than the frame's time (`until`, on `clock`) lets it. */
-function runOne(d: StillDrawn, now: number, until: number, clock: () => number, source: RunSource): void {
+/** The neighbour's yard whose land holds the middle of `view` (the page's pixels): the one you are in; null for none. */
+export function yardIn(shown: readonly StillDrawn[], view: Box): StillDrawn | null {
+  for (const d of shown) {
+    const at = fromCountry(d.at.x, d.at.y);
+    const { land } = d.yard;
+    const [tx, ty] = [Math.floor((view.x + view.w / 2 - at.x) / 16), Math.floor((view.y + view.h / 2 - at.y) / 16)];
+    if (tx >= 0 && ty >= 0 && tx < land.w && ty < land.h && (land.plot[ty * land.w + tx] ?? NONE) !== NONE) return d;
+  }
+  return null;
+}
+
+/**
+ * A frame's neighbours' yards (`shown`), with the view `view` (the page's pixels): the one you are in (`yardIn`) runs
+ * whatever the frame's time, first; the others only while the frame has the time for them (`live`, `live-gate.ts`).
+ * Gives back those drawn live: every one shown while `live`, else the one you are in, if any.
+ */
+export function runInView(
+  shown: readonly StillDrawn[],
+  view: Box,
+  live: boolean,
+  now: number,
+  clock: () => number,
+): readonly StillDrawn[] {
+  const here = yardIn(shown, view);
+  runNeighbours(shown, view, now, clock, undefined, (d) => d === here, live);
+  return live ? shown : here === null ? [] : [here];
+}
+
+/**
+ * Runs one still on to `now`, one tick a tick, no further than the frame's time (`until`, on `clock`) lets it.
+ * `catches`: the yard you are in, which makes up what it fell behind.
+ */
+function runOne(
+  d: StillDrawn,
+  now: number,
+  until: number,
+  clock: () => number,
+  source: RunSource,
+  catches: boolean,
+): void {
   const y = d.yard;
   const had = runs.get(y);
   const goesOn = had !== undefined && had.frame === frames.n - 1 && now - had.last <= RESUME_MS;
@@ -124,9 +167,12 @@ function runOne(d: StillDrawn, now: number, until: number, clock: () => number, 
   // What its ticks made known is the owner's news, never the page's: let go of.
   if (y.news.length > 0) drain(y);
   // Behind (a frame's time spent) or standing still (its owner long away): it goes on from where it
-  // stands. A source with a clock of its own (Leaf's word, `watched.ts`) keeps its own, and says how far
-  // into its next tick the yard is (`own`); the rules, taking over from it, go on from where it stands.
-  if (own !== undefined || y.tick < want) Object.assign(r, { tick: y.tick, at: now });
+  // stands; but the yard you are in keeps what it is behind, up to `CATCH_MOST`, and makes it up as
+  // frames have time. A source with a clock of its own (Leaf's word, `watched.ts`) keeps its own, and says
+  // how far into its next tick the yard is (`own`); the rules, taking over from it, go on from where it stands.
+  const behind = want - y.tick;
+  if (own !== undefined || (behind > 0 && (!catches || behind > CATCH_MOST)))
+    Object.assign(r, { tick: y.tick, at: now });
   // Stopped at its owner's away limit, it is drawn standing: its clock stops with its ticks, so nothing
   // of a yard that makes nothing flickers or puffs. Its owner back, Leaf's next still runs again.
   d.runs = y.tick < stillAt(y);

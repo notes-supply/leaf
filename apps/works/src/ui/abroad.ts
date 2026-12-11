@@ -97,7 +97,7 @@ const neighbours = (name: string | null, place: YardNow | "outpost"): string => 
  * Where you are, in words: the town's country, and whose site you are on or beside, or Guild Town's
  * gate (null for none). Inside a neighbour's yard whose watch gave up (`stills/watched.ts`), "Not
  * live" in the town's place: what you see of it runs by the rules alone. On or beside a neighbour's
- * yard that stands at its away limit (`stills/catching.ts`), "Away more than 24 h" there: their owner
+ * yard that stands at its away limit (`stills/catching.ts`), "Standing still: away more than 24 h" there: their owner
  * has been away longer than it runs on by itself, and it is not broken.
  */
 export function whereWords(o: Out): { town: string; site: string | null } {

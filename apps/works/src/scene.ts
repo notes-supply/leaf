@@ -91,7 +91,7 @@ import { builds, draws, eyeX, eyeY, type Group, handGrade, type Mark, S, standsO
 import { floorFree, freesIn, standFree, standUnder } from "./stills/bare.ts";
 import { inSight, showStills, type StillDrawn, stillHooks, stillsShown } from "./stills/drawn.ts";
 import { liveNeighbours } from "./stills/live-gate.ts";
-import { runNeighbours } from "./stills/run.ts";
+import { runInView } from "./stills/run.ts";
 import { beltDir, cameFrom, dirAt, hooded } from "./tiles.ts";
 import { eachTrunk, treeShows } from "./trees.ts";
 import { framing, YARD_ART_FROM, YARDS_FROM } from "./view/camera.ts";
@@ -615,9 +615,10 @@ export function drawYard(art: Art, now: Moment): boolean {
       ty1: Math.min(land.h - 1, Math.ceil((cy + H) / TILE) + 2),
       steps: marchAt(w.tick + now.lead),
     };
-    // The neighbours' yards in view: alive while the frame has the time (`stills/live-gate.ts`), the nearest run on by
-    // the rules and every one drawn by the layers yours is, their kept pictures their floors alone; else the pictures
-    // kept of them, their light laid as one picture and their fires smoking (`keptLook`).
+    // The neighbours' yards in view: the one you are in alive always, the others while the frame has the time
+    // (`stills/live-gate.ts`); those alive run on by the rules and are drawn by the layers yours is, their kept
+    // pictures their floors alone; the rest the pictures kept of them, their light laid as one picture and their fires
+    // smoking (`keptLook`).
     const stills = neighboursIn(f.view);
     const runs = liveNeighbours(
       resolution.fine && !resolution.lowered,
@@ -625,18 +626,17 @@ export function drawYard(art: Art, now: Moment): boolean {
       resolution.resting,
       performance.now(),
     );
-    const live = runs ? stills : NO_STILLS;
+    const live = runInView(stills, f.view, runs, performance.now(), () => performance.now());
     showStills(live);
-    if (runs) runNeighbours(live, f.view, performance.now(), () => performance.now());
     const others = stillFrames(f);
-    floorLayer(f, hands, others, stills, runs);
+    floorLayer(f, hands, others, stills, live);
     lap("floor");
     flatLayer(f);
     for (const o of others) asStill(o, flatLayer);
     lap("belts");
     standingLayer(f, others);
     lap("standing");
-    lampLayer(f, others, runs ? NO_STILLS : stills);
+    lampLayer(f, others, live.length === 0 ? stills : stills.filter((d) => !live.includes(d)));
     lap("dusk");
     overYard(g, w, cx, cy, W, H, S.t, seamsShown());
     for (const o of others) overYard(g, o.d.yard, o.f.cx, o.f.cy, W, H, o.d.t, false, o.d.runs);
@@ -717,16 +717,24 @@ function floorLayer(
   hands: Hands,
   others: readonly Still[],
   stills: readonly StillDrawn[],
-  runs: boolean,
+  live: readonly StillDrawn[],
 ): void {
   const { g, W, H, cx, cy, tx0, ty0, tx1, ty1, view } = f;
   const { land } = f.w;
   drawCountry(g, view);
   f.floor.lay(view, hands);
-  // The neighbours' yards on their sites, made once into kept pictures (`kept-yards.ts`): while they run, their floors
-  // alone, what stands and moves on them drawn over them live, as yours is (`stillFrames`); else all of them.
-  if (runs) layNeighbours(g, view, stills.map(asLive), () => {}, letStillGo);
-  else layNeighbours(g, view, stills, (d, part) => bakeStill(f, d, part), letStillGo);
+  // The neighbours' yards on their sites, made once into kept pictures (`kept-yards.ts`): those alive, their floors
+  // alone, what stands and moves on them drawn over them live, as yours is (`stillFrames`); the rest all of them.
+  const laid = live.length === 0 ? stills : stills.map((d) => (live.includes(d) ? asLive(d) : d));
+  layNeighbours(
+    g,
+    view,
+    laid,
+    (d, part) => {
+      if (!alive.has(d)) bakeStill(f, d, part);
+    },
+    letStillGo,
+  );
   drawCountryNames(g, view);
   // Bought a moment ago: the cleared ground opens out from the signpost, over the forest's floor.
   for (const n of hands.clearing) {
@@ -1318,14 +1326,16 @@ function stillTrunks(f: Frame): void {
 
 // ---------- neighbours' yards kept as pictures: their light and smoke ----------
 
-const NO_STILLS: readonly StillDrawn[] = [];
 /** A still as it runs: its kept pictures its floor alone, kept apart from those made of it whole. */
 const asLiveOf = new WeakMap<StillDrawn, StillDrawn>();
+/** The stills as they run (`asLive`): nothing but their floor is made of them. */
+const alive = new WeakSet<StillDrawn>();
 function asLive(d: StillDrawn): StillDrawn {
   const had = asLiveOf.get(d);
   if (had) return had;
   const live = { ...d, tag: `${d.tag}:live` };
   asLiveOf.set(d, live);
+  alive.add(live);
   return live;
 }
 

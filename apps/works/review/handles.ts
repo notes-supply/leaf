@@ -42,10 +42,12 @@ import { cardOnPage } from "../src/home/here.ts";
 import { fingerTap } from "../src/input.ts";
 import { layout } from "../src/layout.ts";
 import type { Page } from "../src/main.ts";
+import { neighboursIn } from "../src/neighbours.ts";
 import { opening } from "../src/opened.ts";
 import { cardHolds, picture, settle, stage } from "../src/picture.ts";
 import { buyLand } from "../src/plots.ts";
 import { resolution } from "../src/resolution.ts";
+import { corner } from "../src/scene.ts";
 import { sendFrom } from "../src/sends/offering.ts";
 import { lap, spent } from "../src/spent.ts";
 import { builds, eyeX, eyeY, gradeInHand, S, type Tool, toPage } from "../src/state.ts";
@@ -67,6 +69,8 @@ import { refreshDock } from "../src/ui/dock.ts";
 import { closeBanner } from "../src/ui/notes.ts";
 import { closePanel, openPanel, type PanelId } from "../src/ui/panels.ts";
 import { $ } from "../src/ui/parts.ts";
+import { place as siteAt } from "../src/view/camera.ts";
+import { worldCamera } from "../src/world-camera.ts";
 import { again, differences, doNow, screen, visitFollowing, yardReads } from "../src/yard.ts";
 import type { PlayerFacts } from "./as-players.ts";
 import { type Drawn, recordFrames, type Recording, stepClock } from "./record.ts";
@@ -219,6 +223,8 @@ declare global {
       player: () => Promise<PlayerFacts>;
       /** What the graphics card holds for the picture: bytes by what they are for, the atlas's size and pictures, and what the last frame sent. */
       holds: () => Record<string, unknown> | null;
+      /** The neighbours' yards the scene ran or drew live in its last frame: each one's tag, tick, whether it runs, and whether you stand in it. */
+      neighbours: () => { tag: string; tick: number; runs: boolean; inside: boolean; depot: [number, number] }[];
     };
   }
 }
@@ -512,6 +518,17 @@ export function installHandles(p: Page): void {
       return resolution.scale;
     },
     player,
+    neighbours() {
+      // The neighbours' yards round the view, as the scene has them (shown or not), and whether the view's middle is on one's land.
+      const mid = worldCamera();
+      const view = { x: Math.floor(eyeX()) + corner.x, y: Math.floor(eyeY()) + corner.y, w: S.view.w, h: S.view.h };
+      return neighboursIn(view).map((d) => {
+        const [x0, y0] = [siteAt.x + d.at.x / TILE, siteAt.y + d.at.y / TILE];
+        const { w, h, depot } = d.yard.land;
+        const inside = mid.x >= x0 && mid.y >= y0 && mid.x < x0 + w && mid.y < y0 + h;
+        return { tag: d.tag, tick: d.yard.tick, runs: d.runs, inside, depot: [x0 + depot[0], y0 + depot[1]] };
+      });
+    },
     holds() {
       const card = cardHolds();
       return card && { memory: card.memory, atlas: card.atlas, sent: { ...card.sent } };
