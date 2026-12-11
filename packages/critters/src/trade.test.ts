@@ -184,12 +184,13 @@ describe("a trade", () => {
 });
 
 describe("what trades", () => {
-  test("its rules import nothing but core's types and the game's own shapes and numbers", () => {
+  test("its rules import nothing but core's types and the game's own shapes, numbers and words", () => {
     const text = readFileSync(join(import.meta.dir, "trade.ts"), "utf8");
-    const from = [...text.matchAll(/from\s+"([^"]+)"/g)].map(([, path]) => path);
-    expect(from.toSorted((x = "", y = "") => x.localeCompare(y))).toEqual([
+    const from = new Set([...text.matchAll(/from\s+"([^"]+)"/g)].map(([, path]) => path));
+    expect([...from].toSorted((x = "", y = "") => x.localeCompare(y))).toEqual([
       "./numbers.ts",
       "./shapes.ts",
+      "./words.ts",
       "@sequoia-leaf/core",
     ]);
     expect(text).toMatch(/import type \{ PairRefused \} from "@sequoia-leaf\/core"/);

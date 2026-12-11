@@ -6,7 +6,8 @@
  */
 import type { PlayerId } from "@sequoia-leaf/core";
 import { levelOf } from "@sequoia-leaf/critters/grow.ts";
-import { type Thing, TRADE_REFUSALS, TRADED_ITEMS, type TradedItem } from "@sequoia-leaf/critters/trade.ts";
+import { type Thing, TRADED_ITEMS, type TradedItem } from "@sequoia-leaf/critters/trade.ts";
+import { TRADE_REFUSALS } from "@sequoia-leaf/critters/words.ts";
 
 import type { OfferShown, ThingShown, TradeShown, TradesShown } from "../trade/wire.ts";
 import { type Card, card, drawn, formAt, GREEN, ITEMS, type Picture, row, text } from "./critter-cards.ts";

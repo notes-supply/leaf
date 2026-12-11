@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import type { CritterView, WalkView } from "@sequoia-leaf/critters";
-import { xpAt } from "@sequoia-leaf/critters/grow.ts";
+import { XP_MOST, xpAt } from "@sequoia-leaf/critters/grow.ts";
 
 import { asSetOff, broughtOf, formNo, jarOpened, refusedLine, stretchTold, until, xpOf } from "./told.ts";
 
@@ -15,7 +15,7 @@ const critter = (n: number, species: string, xp: number): CritterView => ({
   moonlit: false,
   met: { at: 0, place: "start", by: "me", n },
 });
-const walk = (stretches: WalkView["stretches"]): WalkView => ({
+const walk = (stretches: WalkView["stretches"], setOff: WalkView["setOff"] = []): WalkView => ({
   n: 9,
   place: "cornton-fields",
   from: 0,
@@ -25,6 +25,7 @@ const walk = (stretches: WalkView["stretches"]): WalkView => ({
   stretches,
   coins: 20,
   home: { at: 3_600_000, why: "done" },
+  setOff,
 });
 const won = (xp: number, sighting?: number) => ({
   at: 600_000,
@@ -63,20 +64,25 @@ describe("what a walk is told as", () => {
     expect(stretchTold({ at: 1, meeting: lost }).lines[1]).toBe("Lost. The party came home.");
   });
 
-  it("shows a critter as it set off until its walk is welcomed: its level and form without the walk's xp", () => {
+  it("shows a critter as it set off until its walk is welcomed: its level and form at its xp then", () => {
     const tump = critter(1, "tump", xpAt(14) + 5);
-    const out = walk([won(20), won(20)]);
+    const out = walk([won(20), won(20)], [{ n: 1, xp: xpAt(14) - 35 }]);
     expect(xpOf(out)).toBe(40);
     expect([asSetOff(tump, out).level, asSetOff(tump, out).form, asSetOff(tump, out).name]).toEqual([13, 1, "Tump"]);
     expect(formNo("tump", 14)).toBe(2);
+    const top = critter(2, "tump", XP_MOST);
+    expect(asSetOff(top, walk([won(20)], [{ n: 2, xp: XP_MOST }])).level).toBe(40);
   });
 
   it("counts what a walk brought, and each of the party from how it left to how it is", () => {
     const tump = critter(1, "tump", xpAt(14) + 5);
-    const brought = broughtOf(walk([won(20, 4), { at: 2, found: "sap", meeting: null }, won(20)]), {
-      hollow: [tump, critter(2, "coo", 10)],
-      party: [1],
-    });
+    const brought = broughtOf(
+      walk([won(20, 4), { at: 2, found: "sap", meeting: null }, won(20)], [{ n: 1, xp: xpAt(14) - 35 }]),
+      {
+        hollow: [tump, critter(2, "coo", 10)],
+        party: [1],
+      },
+    );
     expect([brought.fights, brought.won, brought.xp, brought.coins, brought.sightings]).toEqual([2, 2, 40, 20, 1]);
     expect(brought.found).toEqual([{ item: "sap", count: 1 }]);
     expect(brought.grown.map((g) => [g.n, g.from.name, g.to.name, g.to.level - g.from.level])).toEqual([

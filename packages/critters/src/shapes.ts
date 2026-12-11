@@ -112,6 +112,13 @@ export interface Walk {
   readonly stretches: readonly Stretch[];
   readonly coins: number;
   readonly home: { readonly at: number; readonly why: HomeWhy } | null;
+  /** Each of the party as it set off: its number and its xp then, so what the walk brought is told exactly. */
+  readonly setOff: readonly SetOff[];
+}
+
+export interface SetOff {
+  readonly n: number;
+  readonly xp: number;
 }
 
 /** A critter as a match keeps it: what it is and how strong it was, never its nickname. */
@@ -169,7 +176,7 @@ export interface Battles {
 }
 
 export interface State {
-  readonly v: 2;
+  readonly v: 3;
   readonly hollow: readonly Critter[];
   readonly party: readonly number[];
   readonly walk: Walk | null;
@@ -180,6 +187,8 @@ export interface State {
   /** Species met, and caught, in the order first met or caught. */
   readonly seen: readonly SpeciesId[];
   readonly caught: readonly SpeciesId[];
+  /** The forms of each species this player has ever held (caught, grown into or got by a trade), by number from 1, in order. */
+  readonly forms: Readonly<Record<SpeciesId, readonly number[]>>;
   /** Throws each species has slipped from this player since one of it was last caught. */
   readonly slipped: Readonly<Record<SpeciesId, number>>;
   /** The next number a critter, a sighting, a walk or a purchase takes. */
