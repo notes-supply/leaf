@@ -2,7 +2,7 @@
  * A tier-2 pair of the Works: the same views at two commits, side by side at native size.
  *
  *     bun apps/works/review/pair.ts <left-ref> <right-ref> [out-dir] [--size WxH] [--yard <stage>|docks] [--serve <side>=<flags>]...
- *         [--offers] [--as-player] [--time [--swiftshader]] [--only <pattern>]
+ *         [--offers] [--as-player] [--time [--swiftshader]] [--only <pattern>] [--borders]
  *
  * Each ref is checked out in a worktree of its own (`git worktree add --detach`), installed, its pages
  * built with its own world data, and played on a play server of its own (`apps/api/test/play.ts --world
@@ -118,6 +118,8 @@ const timing = given("--time");
 const playPath = offers ? "/play/works-tour/tour.html" : `/play/works/${timing ? "?meter" : ""}`;
 const thanks = given("--thanks");
 const swiftshader = given("--swiftshader");
+/** `--borders`: plot borders turned on (B) as the page opens and each time it opens afresh, so every view shows them. */
+const borders = given("--borders");
 const [leftRef = "", rightRef = "", outGiven] = args;
 if (leftRef === "" || rightRef === "" || !(W > 0 && H > 0))
   throw new Error(
@@ -915,6 +917,12 @@ async function drive(base: string, vs: readonly View[], dir: string, site?: stri
     ["eval", asPlayer ? SHOWN : READY],
     ["wait", 3000],
     ["eval", RENDERER],
+    ...(borders
+      ? [
+          ["key", "b", "KeyB"],
+          ["wait", 1500],
+        ]
+      : []),
   ];
   for (const v of vs)
     steps.push(
@@ -929,6 +937,12 @@ async function drive(base: string, vs: readonly View[], dir: string, site?: stri
             ["wait", 2000],
             ["eval", SHOWN],
             ["wait", 8000],
+          ]
+        : []),
+      ...(borders && (v.fresh === true || v.visit === true)
+        ? [
+            ["key", "b", "KeyB"],
+            ["wait", 1500],
           ]
         : []),
       // A step out by the zoom's key, about the middle: a wheel there would open the card of what is under it.
