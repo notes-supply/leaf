@@ -1175,10 +1175,11 @@ button.cr-bagged {
     position: absolute;
     inset: 0 calc(var(--u) * -3);
   }
-  @media (max-width: 449px) {
-    /* The eight pictures fit at two screen pixels per art pixel. */
-    .cr-tab > canvas {
-      --u: 1px;
+  /* On the narrowest screens run the rails to the edges. Keep the eight pictures at
+   * their native scale and give the buttons the smallest gap. */
+  @media (max-width: 399px) {
+    .cr-dock {
+      border-inline-width: 0;
     }
   }
   .cr-tabname {

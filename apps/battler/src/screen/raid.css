@@ -541,6 +541,13 @@ body.rack-open #rack .made .item {
   font: var(--f-name);
 }
 
+/* Resolve the inset to pixels so the card and its geometry check use the same length. */
+@property --in {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 /*
  * A card: its cost's frame (the kit's `k-tier-N`), the art with the figure's traits on it, how many
  * the party has, the cost on a tab standing on the foot, and the name along the foot. Nothing touches
@@ -1993,6 +2000,10 @@ body[data-rule] #says {
    * one CSS pixel per art pixel, with the same gap between them as the controls.
    */
   @container stall (width < 35.3em) {
+    /* Keep a whole name beside the price when the shelf needs room between offers. */
+    .offer {
+      --in: var(--k-label-gap);
+    }
     .offer .traits {
       --u: var(--half);
       display: grid;

@@ -47,7 +47,8 @@
  * on a phone (`seePlot`); `--home <site>` takes Tester's home on that site instead of the first that fits; `--yard tier6`
  * is a new yard with every goal below tier 6 done, so land past the first ring is for sale.
  * `--spacing` takes the same game views and the raid, each with a second copy outlining the
- * visible content boxes in cyan. Each side's type.log also records the height and scroll of each section.
+ * visible content boxes in cyan. Each side's type.log records section height and scroll, plus the
+ * visible items, clipped labels and rendered picture sizes for each strip. Compare these in strips.tsv.
  * `--orders` stages the towns' orders as the play server's `orders` stage does (three neighbours have given to Saltby's,
  * Tester's carts on the road there), waits for Tester's first carts to give, and opens Saltby's card on the desktop and
  * on a phone: what the order wants, has, and pays.
@@ -1016,14 +1017,44 @@ const gutters = act(`(() => {
   // Count whole tools, including both rows on wide screens. A partially exposed slot is a
   // scroll cue, not another tool. The tools use display:contents when the dock itself wraps.
   const strips = [];
-  for (const selector of ['#tools', '#stall', '#dock:not(:has(#tools))', '.cr-dock', '.cr-sortbar .k-tabs', '.k-settings > .k-tabs', '#panel .k-tabs', '.menu .k-tabs', '#hand .grades', '#hand .tints', '#hand .places', '.cr-table .cr-grid']) {
+  const visible = e => e.getClientRects().length && e.checkVisibility({visibilityProperty:true,opacityProperty:true});
+  // Check text itself. A badge, a frame or an extended tap target can project past the
+  // content box without cutting a word. Include names on cards outside the strips too.
+  const cuts = [];
+  const range = document.createRange();
+  for (const e of document.body.querySelectorAll('*')) {
+    if (!e.clientWidth || !visible(e)) continue;
+    const style = getComputedStyle(e);
+    const ellipsis = style.textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth;
+    if (ellipsis) cuts.push([e, e.textContent.trim(), true]);
+    else if (['hidden', 'clip'].includes(style.overflowX) && e.scrollWidth > e.clientWidth) {
+      const r = e.getBoundingClientRect();
+      for (const node of e.childNodes) {
+        if (node.nodeType !== Node.TEXT_NODE || !node.textContent.trim()) continue;
+        range.selectNodeContents(node);
+        const t = range.getBoundingClientRect();
+        if (t.left < r.left - .5 || t.right > r.right + .5) cuts.push([e,node.textContent.trim(),false]);
+      }
+    }
+  }
+  const pictures = [...document.querySelectorAll('canvas.k-px, img, svg, .k-i, .offer canvas, button canvas')].filter(visible);
+  for (const selector of ['body', '#tools', '#books', '#corner', '#bar', '#stall', '#plan', '#dock:not(:has(#tools))',
+    '.cr-dock', '.cr-sortbar .k-tabs', '.k-settings > .k-tabs', '#panel .k-tabs', '.menu .k-tabs',
+    '#hand .grades', '#hand .tints', '#hand .places', '.cr-table .cr-grid']) {
     for (const row of document.querySelectorAll(selector)) {
       const area = getComputedStyle(row).display === 'contents' ? row.parentElement : row;
-      if (!area.clientWidth || !area.checkVisibility({visibilityProperty:true,opacityProperty:true})) continue;
+      if (!area.clientWidth || !visible(area)) continue;
       const frame = area.getBoundingClientRect();
-      const items = [...row.children].filter(e => e.clientWidth).map(e => e.getBoundingClientRect());
+      const items = [...row.children].filter(e => e.clientWidth && visible(e)).map(e => e.getBoundingClientRect());
       const whole = items.filter(r => r.left >= Math.max(0, frame.left) - .1 && r.right <= Math.min(innerWidth, frame.right) + .1);
-      if (items.length) strips.push([selector, whole.length, items.length, items[0].width, items[0].height]);
+      const labels = cuts.filter(([e]) => row.contains(e));
+      const art = pictures.filter(e => row.contains(e)).map(e => {
+        const r = e.getBoundingClientRect();
+        const intrinsic = e instanceof HTMLCanvasElement ? [e.width,e.height] : e instanceof HTMLImageElement ? [e.naturalWidth,e.naturalHeight] : [];
+        return [r.width, r.height, ...intrinsic].join('x');
+      });
+      if (items.length) strips.push({selector, whole:whole.length, total:items.length, width:items[0].width, height:items[0].height,
+        ellipses:labels.filter(c => c[2]).length, cut:labels.map(c => c[1]), art});
     }
   }
   document.documentElement.append(box);
@@ -1429,7 +1460,59 @@ function dragged(w: number, h: number): unknown[] {
 const RENDERER =
   "(() => { const webgl = document.createElement('canvas').getContext('webgl2'); if (!webgl) return 'no WebGL2'; const e = webgl.getExtension('WEBGL_debug_renderer_info'); return { renderer: e ? webgl.getParameter(e.UNMASKED_RENDERER_WEBGL) : webgl.getParameter(webgl.RENDERER) }; })()";
 
+interface Strip {
+  selector: string;
+  whole: number;
+  total: number;
+  width: number;
+  height: number;
+  ellipses: number;
+  cut: string[];
+  art: string[];
+}
+
+/** Keep the names as well as the counts. One restored name cannot pay for losing another. */
+function compareStrips(before: Map<string, Strip>, after: Map<string, Strip>): void {
+  const rows = [
+    "View\tStrip\tWhole before\tWhole after\tTotal before\tTotal after\tWidth before\tWidth after\tHeight before\tHeight after\tEllipses before\tEllipses after\tCut before\tCut after\tNew cuts\tPictures before\tPictures after\tChanged pictures",
+  ];
+  for (const [key, a] of before) {
+    const b = after.get(key);
+    const old = [...a.cut];
+    const added = b?.cut.filter((name) => {
+      const i = old.indexOf(name);
+      if (i < 0) return true;
+      old.splice(i, 1);
+      return false;
+    });
+    const changed = Array.from({ length: Math.max(a.art.length, b?.art.length ?? 0) }, (_, i) => i).filter(
+      (i) => a.art[i] !== b?.art[i],
+    );
+    const counts =
+      a.selector === "body"
+        ? Array<string>(8).fill("")
+        : [a.whole, b?.whole, a.total, b?.total, a.width, b?.width, a.height, b?.height];
+    const row = [
+      key,
+      ...counts,
+      a.ellipses,
+      b?.ellipses,
+      a.cut.join(", "),
+      b?.cut.join(", "),
+      added?.join(", "),
+      a.art.length,
+      b?.art.length,
+      changed.length,
+    ].join("\t");
+    rows.push(row);
+    if (!b || added?.length || changed.length || (a.selector !== "body" && b.whole < a.whole))
+      console.warn("Inspect strip:", row);
+  }
+  writeFileSync(join(out, "strips.tsv"), rows.join("\n") + "\n");
+}
+
 interface Taken {
+  readonly strips: Map<string, Strip>;
   readonly renderer: string;
   readonly scales: Map<string, number>;
 }
@@ -1521,12 +1604,17 @@ async function drive(base: string, vs: readonly View[], dir: string, tour: reado
   if (typeGiven) writeFileSync(join(dir, "type.log"), said);
   let renderer = "?";
   let view = "";
+  const strips = new Map<string, Strip>();
   const scales = new Map<string, number>();
   for (const line of said.split("\n")) {
     const v: unknown = line.startsWith("{") ? JSON.parse(line) : null;
     if (typeof v !== "object" || v === null) continue;
     if ("renderer" in v) renderer = String(v.renderer);
     if ("view" in v) view = String(v.view);
+    if ("scene" in v && "width" in v) view = String(v.scene) + " " + String(v.width);
+    if ("strips" in v && Array.isArray(v.strips)) {
+      for (const strip of v.strips) strips.set(view + "\t" + strip.selector, strip);
+    }
     if ("scale" in v && typeof v.scale === "number") scales.set(view, v.scale);
   }
   if (timing) {
@@ -1537,7 +1625,7 @@ async function drive(base: string, vs: readonly View[], dir: string, tour: reado
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "timing.json"), JSON.stringify({ renderer, opened, meter, pan }, null, 1));
   }
-  return { renderer, scales };
+  return { renderer, scales, strips };
 }
 
 /** The site a staged claim placed the home on, if it did. */
@@ -1715,6 +1803,7 @@ try {
     for (const s of sides) console.log(`${s.side}: ${readFileSync(join(out, s.side, "timing.json"), "utf8")}`);
     process.exit(0);
   }
+  if (spacing) compareStrips(left.taken.strips, right.taken.strips);
   const CAPTION = 66;
   const panes = (name: string): string[] =>
     sides.map((s, i) => {
