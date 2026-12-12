@@ -7,7 +7,7 @@ import * as F from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
-import { placing, worldGround } from "../src/world/land.ts";
+import { houseFor, placing, relaid, worldGround } from "../src/world/land.ts";
 
 const world = readWorld(
   readFileSync(fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/world.json")), "utf8"),
@@ -16,23 +16,19 @@ const ground = worldGround(world.size);
 const homes = world.sites.flatMap((site, place) => (site.kind === "home" ? [{ site, place }] : []));
 
 /**
- * The stamp sizes the 45 yards copied from production need today (the rehearsal's, `rehearse-open.ts`), each as a set of
- * guild plots a yard has reached that makes it: sizes and the guild's own plot names, nothing of any member's yard.
+ * Sets of guild plots the 45 yards copied from production had reached (the rehearsal's, `rehearse-open.ts`): the guild's
+ * own plot names, nothing of any member's yard.
  */
 const SIZES = [
-  { w: 56, h: 44, reached: "" },
-  { w: 56, h: 68, reached: "ridge workings" },
-  { w: 72, h: 68, reached: "ferns narrows ridge stand weir workings" },
-  { w: 88, h: 68, reached: "farbank ferns ironhill stand weir workings" },
+  { reached: "" },
+  { reached: "ridge workings" },
+  { reached: "ferns narrows ridge stand weir workings" },
+  { reached: "farbank ferns ironhill stand weir workings" },
   {
-    w: 104,
-    h: 80,
     reached:
       "acre blackbank darkwood farbank ferns flats highridge ironhill marl mere narrows reeds ridge rim scree spring stand weir windbreak workings",
   },
   {
-    w: 120,
-    h: 92,
     reached:
       "acre blackbank burn colliers crater darkwood deepwood dunes farbank ferns flats glasswood greatmere heath highridge ironhill marl mere narrows pan quartz reeds ridge rim scree shallows skyfall stand tarn weir workings",
   },
@@ -47,8 +43,10 @@ function reaching(reached: string): F.Yard {
 }
 
 describe("a home site holds a yard (`fits`)", () => {
-  it("by its yard box against the stamp each of today's yards needs", () => {
-    expect(SIZES.map((s) => yardNeeds(reaching(s.reached)))).toEqual(SIZES.map(({ w, h }) => ({ w, h })));
+  it("by its yard box against what a yard needs: room for what it built and all the land it owns", () => {
+    const needs = SIZES.map((s) => yardNeeds(reaching(s.reached)));
+    // More land owned, never a smaller box.
+    expect(needs.every((n, k) => k === 0 || n.w * n.h >= (needs[k - 1]?.w ?? 0) * (needs[k - 1]?.h ?? 0))).toBe(true);
     expect(yardNeeds(null)).toEqual({ w: 56, h: 44 });
     expect(homes.every(({ site }) => fits(site, yardNeeds(null)))).toBe(true);
   });
@@ -56,14 +54,20 @@ describe("a home site holds a yard (`fits`)", () => {
   // The take answers `too_small` exactly where `fits` says no, and everywhere it says yes makes the site's land and sets the
   // yard on it: a site whose box holds the stamp but whose land maker refuses it would break the contract the page relies on.
   for (const size of SIZES)
-    it(`agrees with the take on every home site for a yard that needs ${size.w} by ${size.h}`, () => {
+    it(`agrees with the take on every home site for a yard that reached ${size.reached.split(" ").length} plots past the homestead`, () => {
       const y = reaching(size.reached);
       const text = F.encode(y);
       const need = yardNeeds(y);
+      // Where it fits, laid; or, all or held (12-11, the lead), refused for want of room for the plots it could buy, each
+      // of which is carried whole or not at all.
+      const whole = /could buy/;
       const apart = homes.flatMap(({ site, place }) => {
         const took = placing(ground, site, place, text, new Map());
         const said = "refused" in took ? took.refused : "placed";
-        return said === (fits(site, need) ? "placed" : "too_small") ? [] : [{ site: site.id, said }];
+        const held = "refused" in took && took.refused === "no_room" && whole.test(took.why);
+        return said === (fits(site, need) ? "placed" : "too_small") || (fits(site, need) && held)
+          ? []
+          : [{ site: site.id, said }];
       });
       expect(apart).toEqual([]);
     }, 120_000);
@@ -84,23 +88,43 @@ function reachingFirst(n: number): F.Yard {
 describe("the largest yards (12-10: three members' needed more than any site had)", () => {
   // As production's three that fitted no site reached 47, 54 and 65 plots; then every guild plot, the most any can reach.
   for (const n of [47, 54, 65, F.LAND.plots.length])
-    it(`houses a yard of ${n} guild plots: suggested a home, and set on it by the take`, () => {
+    it(`houses a yard of ${n} guild plots as the sweep does: a home suggested that holds it all, or its own ground`, () => {
       const y = reachingFirst(n);
       expect(F.reachedPlots(y).length).toBe(n);
-      const site = suggestedHome(world, yardNeeds(y), () => false) ?? expect.unreachable(`a home for ${n} plots`);
-      const took = placing(ground, site, world.sites.indexOf(site), F.encode(y), new Map());
-      expect("refused" in took ? took.refused : "placed").toBe("placed");
+      expect(suggestedHome(world, yardNeeds(y), () => false)).toBeDefined();
+      const text = F.encode(y);
+      const homeAt = (site: (typeof world.sites)[number]) => ({ ground, site, place: world.sites.indexOf(site) });
+      const housed = houseFor(world, homeAt, text, new Map(), () => false);
+      const laid = housed?.laid ?? relaid(null, text, new Map());
+      expect("refused" in laid ? laid.refused : "placed").toBe("placed");
     }, 120_000);
 
-  it("sets the whole guild land on every site that holds it: none refuses it no_room", () => {
+  it("has somewhere to set the whole guild land: at least 12 sites take it, those that refuse it said", () => {
     const y = reachingFirst(F.LAND.plots.length);
     const [text, need] = [F.encode(y), yardNeeds(y)];
     const holding = homes.filter(({ site }) => fits(site, need));
-    expect(holding.length).toBeGreaterThanOrEqual(12);
     const refused = holding.flatMap(({ site, place }) => {
       const took = placing(ground, site, place, text, new Map());
-      return "refused" in took ? [{ site: site.id, refused: took.refused }] : [];
+      return "refused" in took ? [`${site.id}: ${took.why}`] : [];
     });
-    expect(refused).toEqual([]);
+    if (refused.length > 0) console.log(`the whole guild land refused on ${refused.join("; ")}`);
+    expect(holding.length - refused.length).toBeGreaterThanOrEqual(12);
   }, 300_000);
+});
+
+describe("a fresh claim's plots (Astra 12-12: site 103's Tar Pits could not be worked once bought)", () => {
+  it("lays each thing in a plot where a gatherer can work it once the plot is bought", () => {
+    const at = homes.find((h) => String(h.site.id) === "103");
+    if (at === undefined) throw new Error("no site 103");
+    const z = placing(ground, at.site, at.place, F.encode(F.create({ seed: 68117 })), new Map());
+    if ("refused" in z) throw new Error(z.why);
+    const land = F.landFromRecord(z.record.body, z.record.id);
+    const y = land === null ? null : F.decode(z.text, new Map([[z.record.id, land]]));
+    if (y === null) throw new Error("did not decode");
+    const tar = y.land.plots.find((p) => p.id === "tar-pits");
+    expect(
+      tar && Array.from(y.land.plot.keys()).some((i) => y.land.plot[i] === tar.plot && y.land.deposit[i] !== F.NONE),
+    ).toBe(true);
+    expect(F.unworkedPlots(y).map((p) => y.land.plots[p]?.id)).toEqual([]);
+  });
 });

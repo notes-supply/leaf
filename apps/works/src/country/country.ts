@@ -30,6 +30,8 @@ export interface CountryOut {
   yard(): void;
   /** The card put away for now: a built yard on no site played as it is, off the map. */
   later(): void;
+  /** The map out over the member's home and the capital, to choose another home. */
+  map(): void;
   /** A site's land as a yard made there would stand on it, once made (a moment after it is first asked for); till then, or where it has none, what to say instead. */
   land(site: number): HTMLCanvasElement | string;
   /** The board in the capital's hall up. */
@@ -131,6 +133,9 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     else if ("later" in d) {
       ask(NOTHING_ASKED);
       out.later();
+    } else if ("map" in d) {
+      ask(NOTHING_ASKED);
+      out.map();
     } else ask(NOTHING_ASKED);
   };
 

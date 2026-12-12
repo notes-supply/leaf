@@ -8,10 +8,10 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { fits, landOr, yardNeeds, yardRule } from "@sequoia-leaf/country";
-import { type WorldGround, worldSiteGround } from "@sequoia-leaf/country/world";
+import { builtOf, fits, holdsOn, homeRule, landOr, ruleNeeds, suggestedHome, yardNeeds } from "@sequoia-leaf/country";
+import { offWorldGround, type WorldGround, worldSiteGround } from "@sequoia-leaf/country/world";
 import * as F from "@sequoia-leaf/factory";
-import type { Site } from "@sequoia-leaf/world";
+import type { Site, World } from "@sequoia-leaf/world";
 import { readGrey } from "@sequoia-leaf/world/png";
 
 import type { Bodies } from "../play/games.ts";
@@ -35,14 +35,33 @@ export function worldGround(size: number): WorldGround {
  * Why a yard is not placed on a site: settled on its own site, more than the site holds, a site the land maker cannot
  * make a land on for it (`no_room`, its reason in a player's words), or not placed by the rules.
  */
-export type Unplaced = "settled" | "too_small" | "no_room" | "not_placed" | "unreadable";
+export type Unplaced = "settled" | "too_small" | "no_room" | "not_placed" | "unreadable" | "unchanged";
 export type Placing =
-  | { readonly text: string; readonly record: { readonly id: string; readonly body: string } }
+  | {
+      readonly text: string;
+      readonly record: { readonly id: string; readonly body: string };
+      /** Pieces the land could not stand where they stood, given back in full (`placeOn`). */
+      readonly returned?: readonly F.Returned[];
+    }
   | { readonly refused: Unplaced; readonly why: string };
 
 const GUILD = new Set(F.LAND.plots.map((p) => p.id));
-/** Whether a yard holds anything of its site's own land, a plot the guild land has not: settled there for good. */
-export const settled = (y: F.Yard): boolean => F.reachedPlots(y).some((id) => !GUILD.has(id));
+/**
+ * Whether a yard has bought a plot of its site's own land, one the guild land has not and that had a price (a plot its
+ * land was laid with is its own at no price): settled there for good.
+ */
+export const settled = (y: F.Yard): boolean =>
+  y.plots.some((p) => {
+    const plot = y.land.plots[p];
+    return plot !== undefined && !GUILD.has(plot.id) && plot.price > 0;
+  });
+
+/**
+ * Whether a yard stands on land of before the world (12-10): the guild land, or a land with guild plots laid on it. Such
+ * a yard is laid again round what it built (`relaid`).
+ */
+export const preWorld = (y: F.Yard): boolean =>
+  y.land.id === undefined || y.land.plots.some((p) => GUILD.has(p.id) && p.id !== F.YARD_PLOT);
 
 /** The land records a yard's text names, read from their bodies; those without a body are left out (the yard then does not read). */
 export function landsOf(text: string, bodies: Bodies): F.Lands {
@@ -72,19 +91,139 @@ export function placing(
   text: string,
   bodies: Bodies,
   ways: readonly (number | null)[] = [],
+  pace: () => void = still,
 ): Placing {
   const y = F.decode(text, landsOf(text, bodies));
   if (y === null) return { refused: "unreadable", why: "That yard does not read" };
   if (settled(y)) return { refused: "settled", why: "Your yard has bought a plot of its site's land: it stays there" };
+  // A yard that has run is laid round what it has, every tile it owns kept (12-12, the lead); only one made a moment ago,
+  // at a new member's first take, takes a new yard's land.
+  const built = builtOf(y);
+  const rule = homeRule(built.ran ? { ...built, fresh: false } : built);
   // The page's own rule (`fits`), asked before any land is made: a site it does not offer is never built to refuse it.
-  if (!fits(site, yardNeeds(y))) return { refused: "too_small", why: "That site cannot hold all your yard's plots" };
-  const parts = landOr(worldSiteGround(world, site, place), yardRule(y));
+  if (!fits(site, ruleNeeds(rule)))
+    return { refused: "too_small", why: "That site cannot hold all your yard has built" };
+  return laidOn(y, worldSiteGround(world, site, place), rule, "now", ways, pace);
+}
+
+/**
+ * A yard of before the world laid again round what it built (12-10): on its home site's land where it holds one (`home`),
+ * else on ground of its own off the world (`offWorldGround`), which it leaves when it takes a home. Whatever it has
+ * bought; nothing is asked of the site but room.
+ */
+export function relaid(home: Home | null, text: string, bodies: Bodies, pace: () => void = still): Placing {
+  const y = F.decode(text, landsOf(text, bodies));
+  if (y === null) return { refused: "unreadable", why: "That yard does not read" };
+  if (!preWorld(y)) return { refused: "unchanged", why: "That yard's land is the world's already" };
+  // It stood on the guild land, even one that never ran: its room by its depot comes with it (`ran`); and one that built
+  // nothing but its depot is laid round it too, every plot it could buy carried whole (12-11, the lead), not given a new
+  // yard's land (`fresh`), which only a new member's first home takes.
+  const built = builtOf(y);
+  const rule = homeRule({ ...built, ran: true, fresh: false });
+  // Off the world, room for all the land it owns and could buy.
+  const tiles = built.plots.reduce((n, p) => n + (p.owned || p.offer ? p.tiles : 0), 0);
+  const ground =
+    home === null
+      ? offWorldGround(ruleNeeds(rule), y.seed ?? 0x0ff, tiles)
+      : worldSiteGround(home.ground, home.site, home.place);
+  // Laid again for its owner, not by them: their time away is what it was.
+  return laidOn(y, ground, rule, "kept", [], pace);
+}
+
+/** A home site as its land is made: its region's ground, the site set in that region's tiles, and its place there. */
+export interface Home {
+  readonly ground: WorldGround;
+  readonly site: Site;
+  readonly place: number;
+}
+
+/** A yard set on the land a rule makes on a site's ground, with that land's record; or why not. */
+function laidOn(
+  y: F.Yard,
+  ground: Parameters<typeof landOr>[0],
+  rule: Parameters<typeof landOr>[1],
+  seen: F.Seen,
+  ways: readonly (number | null)[],
+  pace: () => void,
+): Placing {
+  pace();
+  const parts = landOr(ground, rule);
+  pace();
   if ("refused" in parts) return { refused: "no_room", why: parts.refused };
   const body = F.landText(parts);
   const id = idOf(body);
   const land = F.landFromRecord(body, id);
-  if (land === null) throw new Error(`The land made for site ${site.id} does not read back`);
-  const placed = F.placeOn(y, land, keptLengths(y, ways));
+  if (land === null) throw new Error("A land made for a yard does not read back");
+  pace();
+  const placed = F.placeOn(y, land, holdsOn(rule.home?.built ?? null, parts), keptLengths(y, ways), seen);
+  pace();
   if ("refused" in placed) return { refused: "not_placed", why: placed.refused };
-  return { text: F.encode(placed.yard), record: { id, body } };
+  return { text: F.encode(placed.yard), record: { id, body }, returned: placed.returned ?? [] };
+}
+
+/** No rest between a land's steps: for the land made where nothing else waits on the thread (tools, tests). */
+const still = (): void => undefined;
+
+/** A site of the world set in the tiles of its region, the region's top left at `at`. */
+export const siteIn = (site: Site, [ax, ay]: readonly [number, number]): Site => ({
+  ...site,
+  x: site.x - ax,
+  y: site.y - ay,
+  gate: { x: site.gate.x - ax, y: site.gate.y - ay },
+  yard: { ...site.yard, x: site.yard.x - ax, y: site.yard.y - ay },
+});
+
+/** Home sites tried, at most, for a yard with none, before it is laid off the world. */
+export const HOMES_TRIED = 8;
+
+/**
+ * The free home sites Leaf would pick for a yard of before the world that has none, in the order it tries them: of those
+ * that fit it, the one suggested (`suggestedHome`), then the next, up to `HOMES_TRIED`.
+ */
+export function homesFor(world: World, text: string, bodies: Bodies, taken: (site: Site) => boolean): Site[] {
+  const y = F.decode(text, landsOf(text, bodies));
+  if (y === null) return [];
+  const need = yardNeeds(y);
+  const tried: Site[] = [];
+  for (let k = 0; k < HOMES_TRIED; k++) {
+    const site = suggestedHome(world, need, (s) => tried.includes(s) || taken(s));
+    if (site === undefined) break;
+    tried.push(site);
+  }
+  return tried;
+}
+
+/**
+ * The first of `homes` (as `homesFor` orders them) with room for all the land the yard owns, and the yard laid there,
+ * each refusal said in `said`; null where none takes it: it is laid off the world.
+ */
+export function firstTaking(
+  homes: readonly (Home | null)[],
+  text: string,
+  bodies: Bodies,
+  said: string[] = [],
+  pace: () => void = still,
+): { readonly index: number; readonly laid: Placing } | null {
+  for (const [index, home] of homes.entries()) {
+    if (home === null) continue;
+    const laid = relaid(home, text, bodies, pace);
+    if (!("refused" in laid)) return { index, laid };
+    said.push(`a ${home.site.yard.w}x${home.site.yard.h} yard box: ${laid.refused}, ${laid.why}`);
+  }
+  return null;
+}
+
+/** The home Leaf picks for a yard of before the world that has none, and the yard laid there (`homesFor`, `firstTaking`); null where none takes it. */
+export function houseFor(
+  world: World,
+  homeOf: (site: Site) => Home | null,
+  text: string,
+  bodies: Bodies,
+  taken: (site: Site) => boolean,
+  said: string[] = [],
+): { readonly site: Site; readonly laid: Placing } | null {
+  const sites = homesFor(world, text, bodies, taken);
+  const took = firstTaking(sites.map(homeOf), text, bodies, said);
+  const site = took === null ? undefined : sites[took.index];
+  return took === null || site === undefined ? null : { site, laid: took.laid };
 }

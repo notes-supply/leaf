@@ -42,7 +42,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { fits, yardNeeds } from "@sequoia-leaf/country";
-import { encode, type Yard } from "@sequoia-leaf/factory";
+import * as F from "@sequoia-leaf/factory";
 import { docked, isStage, type Stage, staged, STAGES } from "@sequoia-leaf/factory/test/yards.ts";
 
 const args = process.argv.slice(2);
@@ -56,10 +56,31 @@ const offers = given("--offers");
 const sizeAt = args.indexOf("--size");
 const yardAt = args.indexOf("--yard");
 const yardGiven = yardAt >= 0 ? (args.splice(yardAt, 2)[1] ?? "") : offers ? "hall" : "mid";
-if (!isStage(yardGiven) && yardGiven !== "docks") throw new Error(`--yard: one of ${STAGES.join(", ")} or docks`);
-/** The yard staged for Tester: a stage, or `docks` (`docked`: the large one with three docks at its south end). */
-const yardStage: Stage | "docks" = yardGiven;
-const yardNow = (): Yard => (yardStage === "docks" ? docked() : staged(yardStage));
+/**
+ * Yards staged by their text besides the stages: `docks` (`docked`: the large one with three docks at its south end);
+ * and of before the world, one that built nothing but its depot, on two plots, and one owning every guild plot.
+ */
+const MORE = ["docks", "bare", "guild"] as const;
+const isMore = (v: string): v is (typeof MORE)[number] => MORE.some((m) => m === v);
+if (!isStage(yardGiven) && !isMore(yardGiven)) throw new Error(`--yard: one of ${[...STAGES, ...MORE].join(", ")}`);
+const yardStage: Stage | (typeof MORE)[number] = yardGiven;
+
+/** The yard staged for Tester: a stage by its name, or one of `MORE`. */
+function yardNow(): F.Yard {
+  if (isStage(yardStage)) return staged(yardStage);
+  if (yardStage === "docks") return docked();
+  if (yardStage === "guild") {
+    const y = staged("large");
+    for (const p of y.land.plots) if (!y.plots.includes(p.plot)) y.plots.push(p.plot);
+    return y;
+  }
+  // Its depot, and a plot of the first ring owned besides; run a while, as production's were.
+  const y = staged("new");
+  const next = y.land.plots.find((p) => p.ring === 1 && p.clearing === null && !y.plots.includes(p.plot));
+  if (next !== undefined) y.plots.push(next.plot);
+  for (let k = 0; k < 600; k++) F.step(y);
+  return y;
+}
 const [W = 1440, H = 900] = (sizeAt >= 0 ? (args.splice(sizeAt, 2)[1] ?? "") : "1440x900").split("x").map(Number);
 // Named places looked at on the desktop and on a phone: `--looks seam=1292,0,16;far=2048,1024,0` (x, y in world tiles, then
 // screen pixels a tile, 0 furthest out). With `--serve right="--regions <dir>:<n>"`, that side's play server holds the
@@ -761,6 +782,21 @@ function views(world: WorldData, home: number): View[] {
       ...PHONE,
       look: { x: homestead.x - 22, y: homestead.y - 16, scale: 16 },
     },
+    // The yard's box whole, at 16 and 6 pixels a tile, on the desktop and on a phone.
+    ...[16, 6].flatMap((scale) => [
+      {
+        name: `yard-box-${scale}`,
+        what: `your yard on ${site.name}, ${scale} px a tile`,
+        ...desk,
+        look: { ...middle(site.yard), scale },
+      },
+      {
+        name: `phone-yard-box-${scale}`,
+        what: `your yard on ${site.name}, ${scale} px a tile`,
+        ...PHONE,
+        look: { ...middle(site.yard), scale },
+      },
+    ]),
     { name: "map", what: "the whole map, furthest out", ...desk, look: { x: 2048, y: 2048, scale: 0 } },
     { name: "capital", what: `${capital.name}'s square`, ...desk, look: { ...middle(capital.square), scale: 4 } },
     {
@@ -1015,7 +1051,7 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
       return typeof body === "object" && body !== null && "made" in body ? body.made : null;
     };
     // Staged as its text, made by this checkout's stages: a side whose own list lacks the stage stages it all the same.
-    await stage("works", [{ text: encode(yardNow()) }]);
+    await stage("works", [{ text: F.encode(yardNow()) }]);
     const world: WorldData = JSON.parse(readFileSync(join(tree, "packages/world/data/world.json"), "utf8"));
     const made = await stage("world", [{ home: homeFor(world) }]);
     const home = placed(made);

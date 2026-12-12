@@ -687,7 +687,14 @@ export interface Held {
 }
 
 /** A bed of `size` tiles of `room` round a tile, grown a tile at a time, the nearest first with a little noise, so it is round but not a disc. */
-function blob(w: number, h: number, centre: number, size: number, room: ReadonlySet<number>, salt: number): number[] {
+export function blob(
+  w: number,
+  h: number,
+  centre: number,
+  size: number,
+  room: ReadonlySet<number>,
+  salt: number,
+): number[] {
   const [cx, cy] = [centre % w, Math.floor(centre / w)];
   const bed = [centre];
   const near = new Int32Array(4);

@@ -958,7 +958,7 @@ describe("a command's Coins", () => {
     const record = { id: "f".repeat(64), body: "{}" };
     const placing = await services.run(
       Play.use((play) =>
-        play.place({ playerId: alice, guest: false }, till, (text) => ({ text, record }), Effect.void),
+        play.place({ playerId: alice, guest: false }, till, (text) => Effect.succeed({ text, record }), Effect.void),
       ),
     );
     expect(placing.status).toBe("placed");

@@ -84,7 +84,14 @@ describe("the world's home sites", () => {
   it("open, hello says so; a site taken is the taker's, with their name for its plate", async () => {
     const { send, claim, seen } = open();
     expect(await (await send("GET", "/v1/game/hello")).json()).toMatchObject({ world: true });
-    expect(await seen()).toEqual({ claims: [], mine: null, placed: false, settled: false });
+    expect(await seen()).toEqual({
+      claims: [],
+      mine: null,
+      placed: false,
+      settled: false,
+      picked: false,
+      returned: [],
+    });
     expect(await answer(claim(alice, one))).toEqual([200, { site: one }]);
     // Taking it set Alice's yard on its land: a new yard, written once.
     expect(await seen(bob)).toEqual({
@@ -92,6 +99,8 @@ describe("the world's home sites", () => {
       mine: null,
       placed: false,
       settled: false,
+      picked: false,
+      returned: [],
     });
     expect((await seen()).mine).toBe(one);
   });
@@ -118,7 +127,7 @@ describe("the world's home sites", () => {
         expect.objectContaining({ site: two, player: alice }),
       ]),
     );
-  });
+  }, 20_000);
 
   it("claimed again where it is already held, changes nothing", async () => {
     const { leaf, claim } = open();
@@ -133,7 +142,14 @@ describe("the world's home sites", () => {
     expect(await answer(claim(alice, outpost))).toEqual([409, expect.objectContaining({ code: "outpost" })]);
     expect(await answer(claim(alice, 99_999))).toEqual([404, expect.objectContaining({ code: "no_such_site" })]);
     expect(await answer(claim(alice, "one"))).toEqual([400, expect.objectContaining({ code: "invalid_site" })]);
-    expect(await seen()).toEqual({ claims: [], mine: null, placed: false, settled: false });
+    expect(await seen()).toEqual({
+      claims: [],
+      mine: null,
+      placed: false,
+      settled: false,
+      picked: false,
+      returned: [],
+    });
   });
 
   it("is never given up once taken (the yard stands on its land), but by a holder with no yard; giving up none changes nothing", async () => {

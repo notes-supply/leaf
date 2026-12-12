@@ -5,10 +5,12 @@
  * never changes it; a page fetches it once by that name (`docs/COUNTRY.md`, sections 6 and 8). The
  * name is Leaf's to work out and the rules take it as given (`landFromRecord`).
  *
- * The text is JSON with its keys in this order: `v` (1), `w` and `h`, `depot` (its middle tile),
+ * The text is JSON with its keys in this order: `v` (1), `w` and `h`, `depot` (its middle tile), `origin` where a yard's
+ * tiles are measured from another tile than the yard plot's corner,
  * `things` (the names of the things that lie in the ground, in the tables' order), `plots` (each
- * plot's id, name, why, price, ring, step and, for one that asks to be cleared, its clearing, its
- * things in the tables' order), then two layers of the land's tiles, each in base64:
+ * plot's id, name, why, price, ring, step, for one that asks to be cleared its clearing (its things in the tables'
+ * order), for one whose rules count another size than its tiles its `area`, and for one kept with what it was worth
+ * its `worth`), then two layers of the land's tiles, each in base64:
  *
  * - `ground`: each tile a byte, the place of what lies in it in `things` and 1 (0 for nothing) in its
  *   low four bits, 16 where the stream runs, 32 where it is forded, 64 where a redwood grows;
@@ -75,6 +77,8 @@ const keptPlot = (p: PlotParts): Record<string, unknown> => ({
   ring: p.ring,
   step: p.step,
   ...(p.clearing ? { clearing: keptWants(p.clearing) } : {}),
+  ...(p.area === undefined ? {} : { area: p.area }),
+  ...(p.worth === undefined ? {} : { worth: p.worth }),
 });
 
 /** The things that lie in a land's ground, in the tables' order. */
@@ -106,6 +110,7 @@ export function landText(parts: LandParts): string {
     w,
     h,
     depot: [parts.depot[0], parts.depot[1]],
+    ...(parts.origin === undefined ? {} : { origin: [parts.origin[0], parts.origin[1]] }),
     things: things.map(itemName),
     plots: parts.plots.map(keptPlot),
     ground: runsOf(ground),
@@ -138,7 +143,23 @@ function plotOf(v: unknown): PlotParts | null {
   const [name, why] = [text(v.name), text(v.why)];
   const [price, ring, step] = [whole(v.price, 1e12), whole(v.ring, 1e3), whole(v.step, 1e3)];
   if (name === null || why === null || price === null || ring === null || step === null) return null;
-  return withClearing({ id: v.id, name, why, price, ring, step }, v.clearing);
+  const area = v.area === undefined ? undefined : whole(v.area, SIDE_MOST * SIDE_MOST);
+  if (area === null || area === 0) return null;
+  const worth = v.worth === undefined ? undefined : whole(v.worth, 1e12);
+  if (worth === null) return null;
+  return withClearing(
+    {
+      id: v.id,
+      name,
+      why,
+      price,
+      ring,
+      step,
+      ...(area === undefined ? {} : { area }),
+      ...(worth === undefined ? {} : { worth }),
+    },
+    v.clearing,
+  );
 }
 
 /** A plot with the clearing a record keeps for it, if it keeps one; null for one that is no clearing. */
@@ -148,16 +169,25 @@ function withClearing(p: PlotParts, v: unknown): PlotParts | null {
   return clearing ? { ...p, clearing } : null;
 }
 
+/** A whole number no further from 0 than a land's side, as an origin's, or null. */
+const atMost = (v: unknown): number | null =>
+  typeof v === "number" && Number.isInteger(v) && Math.abs(v) <= SIDE_MOST ? v : null;
+
 /** A record's size and depot's middle read back, or null. */
-function sizeOf(raw: Rec): Pick<LandParts, "w" | "h" | "depot"> | null {
+function sizeOf(raw: Rec): Pick<LandParts, "w" | "h" | "depot" | "origin"> | null {
   const [w, h] = [whole(raw.w, SIDE_MOST) || null, whole(raw.h, SIDE_MOST) || null];
   if (w === null || h === null || !Array.isArray(raw.depot)) return null;
   const [dx, dy] = [whole(raw.depot[0], w - 1), whole(raw.depot[1], h - 1)];
-  return dx === null || dy === null ? null : { w, h, depot: [dx, dy] };
+  if (dx === null || dy === null) return null;
+  if (raw.origin === undefined) return { w, h, depot: [dx, dy] };
+  // An origin off the land is kept as it is: a yard's tiles are measured from it, wherever it lies.
+  const [ox, oy] = Array.isArray(raw.origin) ? [raw.origin[0], raw.origin[1]] : [null, null];
+  const [x, y] = [atMost(ox), atMost(oy)];
+  return x === null || y === null ? null : { w, h, depot: [dx, dy], origin: [x, y] };
 }
 
 /** A record's size, depot, things and plots read back, or null. */
-function headOf(raw: unknown): (Pick<LandParts, "w" | "h" | "depot" | "plots"> & { things: Item[] }) | null {
+function headOf(raw: unknown): (Pick<LandParts, "w" | "h" | "depot" | "origin" | "plots"> & { things: Item[] }) | null {
   if (!isRec(raw) || raw.v !== RECORD || !Array.isArray(raw.things) || !Array.isArray(raw.plots)) return null;
   const size = sizeOf(raw);
   const things = raw.things.flatMap((name) => itemNamed(name) ?? []);
@@ -194,10 +224,10 @@ function groundOf(
 function partsOf(raw: unknown): LandParts | null {
   const head = headOf(raw);
   if (!head || !isRec(raw)) return null;
-  const { w, h, depot, things, plots } = head;
+  const { w, h, depot, origin, things, plots } = head;
   const [ground, plot] = [layerOf(raw.ground, w * h), layerOf(raw.plot, w * h)];
   const layers = ground ? groundOf(ground, things) : null;
-  return layers && plot ? { w, h, ...layers, plot, plots, depot } : null;
+  return layers && plot ? { w, h, ...layers, plot, plots, depot, ...(origin === undefined ? {} : { origin }) } : null;
 }
 
 /**

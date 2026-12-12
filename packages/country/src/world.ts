@@ -121,3 +121,28 @@ export function siteLandText(
   const parts = landOr(worldSiteGround(world, site, place), yardRule(yard));
   return "refused" in parts ? parts : { text: landText(parts) };
 }
+
+/**
+ * The ground a yard with no home site is laid on, off the world (12-10): open grass round the box it needs, twice that
+ * each way, its gate on the south edge. Its land is its own until it takes a home, and moves there as any yard moves.
+ */
+export function offWorldGround(need: { readonly w: number; readonly h: number }, salt: number, tiles = 0): SiteGround {
+  // Twice the box each way, and room three times over for the land it holds (`tiles`): what it owns and could buy.
+  const scale = Math.max(2, Math.sqrt((3 * tiles) / Math.max(1, need.w * need.h)));
+  const [w, h] = [Math.max(96, Math.ceil(need.w * scale)), Math.max(80, Math.ceil(need.h * scale))];
+  const n = w * h;
+  const inside = new Uint8Array(n);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) inside[y * w + x] = 1;
+  return {
+    w,
+    h,
+    ground: new Uint8Array(n).fill(SEED.grass),
+    inside,
+    high: new Uint8Array(n).fill(128),
+    wet: new Uint8Array(n).fill(1),
+    gate: [Math.floor(w / 2), h - 1],
+    // Its yard in the middle, with room all round for every plot it could buy (12-11): no road comes to it.
+    yard: [Math.floor((w - need.w) / 2), Math.floor((h - need.h) / 2), need.w, need.h],
+    salt,
+  };
+}

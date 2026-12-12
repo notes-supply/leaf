@@ -189,13 +189,13 @@ export class Play extends Context.Service<
     readonly inLane: <A>(playing: Playing, played: Played, effect: Effect.Effect<A>) => Effect.Effect<A>;
     /**
      * Sets the player's state on another land, in its lane: run on to now (made, for a player who has none), set there
-     * by `to`, and written in one transaction with `hold` (failing `Unheld`: nothing is written), the land's record
+     * by `to` (the lane waiting on it: a land made in a worker), and written in one transaction with `hold` (failing `Unheld`: nothing is written), the land's record
      * kept, and one more placing counted (`Copy.placed`).
      */
     readonly place: (
       playing: Playing,
       played: Played,
-      to: (text: string, bodies: Bodies) => ToPlace,
+      to: (text: string, bodies: Bodies) => Effect.Effect<ToPlace>,
       hold: Effect.Effect<void, Unheld>,
     ) => Effect.Effect<Placed>;
     /**
@@ -814,7 +814,7 @@ export class Play extends Context.Service<
               const ctx = ctxOf(playing, copy.at, 0, 0, given);
               const standing = coded(job, () => copy.held.open(ctx).text());
               const bodies = yield* inSqlite(job, store.lands(played.needs(standing)));
-              const placing = coded(job, () => to(standing, bodies));
+              const placing = yield* to(standing, bodies);
               if ("refused" in placing) return refused(placing.refused, placing.why);
               const { id, body } = placing.record;
               const held = coded(job, () => played.read(placing.text, null, new Map([...bodies, [id, body]])));

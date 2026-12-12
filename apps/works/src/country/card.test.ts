@@ -57,6 +57,8 @@ const NONE: Claims = {
   mine: null,
   placed: false,
   settled: false,
+  housed: false,
+  returned: [],
 };
 const HOME: Claims = {
   ...NONE,
@@ -64,7 +66,7 @@ const HOME: Claims = {
   mine: homeSite.id,
 };
 /** At home on its land and grown into it: neither moved nor given up. */
-const SETTLED: Claims = { ...HOME, placed: true, settled: true };
+const SETTLED: Claims = { ...HOME, placed: true, settled: true, housed: false };
 const at = (claims: Claims, picked: Country["picked"], trap: Country["trap"] = { at: square }): Country => ({
   world,
   claims,

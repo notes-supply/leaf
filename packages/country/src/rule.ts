@@ -1,12 +1,14 @@
 /**
  * What a site's land is made under (`siteLand`): its rule. A home's is
- * `homeRule`: the guild land at its heart out to the furthest ring the yard has reached, natural
+ * `homeRule`: the yard's own land round what it built, or a new yard's first land, natural
  * plots of about 400 tiles round it, and in each ring of those at least what the guild land's ring of
  * that number holds of each thing that lies in the ground. Outposts and estates (section 10) are
  * other rules through the same function: what differs between them is a value here, not code there.
  */
 import type { ItemName } from "@sequoia-leaf/factory";
 import type { TownKind } from "@sequoia-leaf/land";
+
+import type { Built } from "./built.ts";
 
 /** The ten things that lie in the ground, as the factory names them: what a gatherer digs or gathers (coal since tier 9). */
 export const DEPOSITS = [
@@ -31,16 +33,12 @@ export interface SiteRule {
    */
   readonly version: number;
   /**
-   * The guild land laid at the site's heart: its plots out to the furthest ring among those the yard
-   * has reached (owns, has cleared or is clearing), by their ids; the homestead for a new yard. None
-   * for an outpost: its house instead, on the plot nearest the gate, which comes with the claim.
+   * A home's: what its yard has built (`built.ts`), whose land is laid round it, or null for a new yard, whose first land
+   * is grown round its depot (`first.ts`). None for an outpost: its house instead, on the plot nearest the gate, which
+   * comes with the claim.
    */
-  readonly stamp: {
-    readonly reached: readonly string[];
-    /** The yard's yard plot is the grown one (a new yard's, `first.ts`): its land is a new yard's, round it. */
-    readonly grown: boolean;
-  } | null;
-  /** A natural plot's tiles: about `about`, never fewer than `least`; and the most plots a land has, the stamp's with them. */
+  readonly home: { readonly built: Built | null } | null;
+  /** A natural plot's tiles: about `about`, never fewer than `least`; and the most plots a land has, the yard's with them. */
   readonly plots: {
     readonly about: number;
     readonly least: number;
@@ -67,7 +65,7 @@ export interface SiteRule {
   /**
    * What lies by an outpost's house on the plot it stands on, which comes with the claim: a bed `side`
    * tiles by `side` of each of its town's two things, every tile within the house's power, so the first
-   * gatherer goes down at once (`deposits.ts`, `layHouse`). None for a home, whose stamp is its first plots.
+   * gatherer goes down at once (`deposits.ts`, `layHouse`). None for a home, whose own plots are its first.
    */
   readonly house: { readonly side: number } | null;
   /** How many times a home's clearing of the same size a natural plot's asks for: a home's 1, an outpost's less (`OUTPOST_CLEARING`). */
@@ -90,7 +88,8 @@ export const noDeposits = (): Record<DepositName, number> => ({
 
 /**
  * The home rule's version: 2 lays coal (tier 9); 3 grows a new yard's first land from the land (`first.ts`); 4 prices
- * natural plots by their ring's guild Coins a tile, and grows a new yard's role plots (`rings.ts`, `first.ts`).
+ * natural plots by their ring's guild Coins a tile, and grows a new yard's role plots (`rings.ts`, `first.ts`). A built
+ * yard's land (12-10) is laid round what it built under the same version: no land of the kind was made before.
  */
 export const HOME_VERSION = 4;
 
@@ -108,13 +107,10 @@ const EVEN: Readonly<Record<DepositName, number>> = {
   coal: 1,
 };
 
-/**
- * A home's rule, for a yard that has reached the plots of these ids (none for a new yard) and whose yard plot is the
- * grown one or not (`grownYard`; a new yard's is).
- */
-export const homeRule = (reached: readonly string[] = [], grown = reached.length === 0): SiteRule => ({
+/** A home's rule, for a yard that has built what `built` says, or a new yard (null). */
+export const homeRule = (built: Built | null = null): SiteRule => ({
   version: HOME_VERSION,
-  stamp: { reached, grown },
+  home: { built },
   plots: { about: 400, least: 120, most: 250, near: { rings: 2, about: 200 } },
   deposits: EVEN,
   firsts: DEPOSITS,
@@ -173,7 +169,7 @@ export const OUTPOST_THINGS: Readonly<Record<TownKind, readonly [DepositName, De
 
 /**
  * An outpost's rule in a town of a kind, its two things `share` times a home's share (the town's band,
- * `outpostShare`), or none for the capital: no stamp, natural plots as a home's,
+ * `outpostShare`), or none for the capital: no yard of its own, natural plots as a home's,
  * priced and cleared from the guild land's second ring at `OUTPOST_CLEARING` of a home's clearing
  * (`site.ts`), its town's two things `OUTPOST_SHARE` times a home's share with a bed of each by the
  * house (`OUTPOST_HOUSE_BED`), and nothing else laid but what the seed's ground holds.
@@ -185,7 +181,7 @@ export function outpostRule(kind: TownKind, share = OUTPOST_SHARE): SiteRule | n
   for (const d of things) deposits[d] = share;
   return {
     version: OUTPOST_VERSION,
-    stamp: null,
+    home: null,
     plots: { about: 400, least: 120, most: 250 },
     deposits,
     firsts: things,

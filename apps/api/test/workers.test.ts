@@ -53,6 +53,7 @@ describe("Leaf's workers", () => {
       "play/catchup-worker.ts",
       "workers/checkpointer.ts",
       "workers/grower.ts",
+      "workers/relayer.ts",
     ]);
     for (const entry of entries)
       expect([entry, loadsWith(entry).map((p) => basename(p))]).toEqual([entry, ["start.ts"]]);

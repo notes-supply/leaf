@@ -43,11 +43,14 @@ function onFile<A, E>(path: string, program: Effect.Effect<A, E, SqlClient.SqlCl
   return Effect.runPromise(program.pipe(Effect.provide(database)));
 }
 
-/** Undoes migration 65: no towns' orders. */
-const beforeTownOrders = (sql: SqlClient.SqlClient) =>
-  Effect.andThen(sql`DROP TABLE town_gifts`, sql`DROP TABLE town_orders`);
+/** Undoes migration 66: no yard of before the world kept as it was laid again. */
+const beforeRelaid = (sql: SqlClient.SqlClient) => sql`DROP TABLE works_relaid`;
 
-/** Undoes migrations 65 and 64: no towns' orders, no trades. */
+/** Undoes migrations 66 and 65: no towns' orders. */
+const beforeTownOrders = (sql: SqlClient.SqlClient) =>
+  Effect.all([beforeRelaid(sql), sql`DROP TABLE town_gifts`, sql`DROP TABLE town_orders`]);
+
+/** Undoes migrations 66 to 64: no towns' orders, no trades. */
 const beforeTrades = (sql: SqlClient.SqlClient) =>
   Effect.all([
     beforeTownOrders(sql),
@@ -56,15 +59,15 @@ const beforeTrades = (sql: SqlClient.SqlClient) =>
     sql`DROP TABLE trade_offers`,
   ]);
 
-/** Undoes migrations 65 to 63: no orders, no trades, and no regions grown past the first. */
+/** Undoes migrations 66 to 63: no orders, no trades, and no regions grown past the first. */
 const beforeWorldRegions = (sql: SqlClient.SqlClient) =>
   Effect.andThen(beforeTrades(sql), sql`DROP TABLE world_regions`);
 
-/** Undoes migrations 65 to 62: no orders, no trades, no regions grown and no items held. */
+/** Undoes migrations 66 to 62: no orders, no trades, no regions grown and no items held. */
 const beforeItems = (sql: SqlClient.SqlClient) =>
   Effect.all([beforeWorldRegions(sql), sql`DROP TABLE item_holdings`, sql`DROP TABLE item_worn`]);
 
-/** Undoes migrations 65 to 60: no items, no talk kept, and no runtime data. */
+/** Undoes migrations 66 to 60: no items, no talk kept, and no runtime data. */
 const beforeTalk = (sql: SqlClient.SqlClient) =>
   Effect.all([
     beforeItems(sql),
@@ -351,6 +354,7 @@ describe("the database", () => {
       { migration_id: 63, name: "world_regions" },
       { migration_id: 64, name: "trades" },
       { migration_id: 65, name: "town_orders" },
+      { migration_id: 66, name: "works_relaid" },
     ]);
     expect(await query(path, (sql) => sql`SELECT name, started_at, cursor FROM sync_state ORDER BY name`)).toEqual([
       { name: "achievements", started_at: null, cursor: null },
@@ -428,6 +432,7 @@ describe("the database", () => {
           "trade_moves",
           "trades",
           "trade_offers",
+          "works_relaid",
         ]) {
           yield* sql`DROP TABLE ${sql(table)}`;
         }
@@ -442,7 +447,7 @@ describe("the database", () => {
 
     expect(account.balance).toBe(110);
     expect(await query(path, (sql) => sql`SELECT max(migration_id) AS latest FROM effect_sql_migrations`)).toEqual([
-      { latest: 65 },
+      { latest: 66 },
     ]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM announcements`)).toEqual([{ n: 0 }]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM saves`)).toEqual([{ n: 0 }]);

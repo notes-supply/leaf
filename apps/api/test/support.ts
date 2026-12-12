@@ -49,6 +49,7 @@ import { CallMembers } from "../src/sittings/members.ts";
 import { Sittings } from "../src/sittings/service.ts";
 import { WorldFile } from "../src/world/claims.ts";
 import { WorldGrowth } from "../src/world/growth.ts";
+import { Relays } from "../src/world/relay.ts";
 import { asleepIn, noSleeps, tellingClock } from "./waits.ts";
 
 export const MINUTE = 60_000;
@@ -259,7 +260,7 @@ export function testLeaf(clock: TestClock, fetcher: Fetcher, config: Partial<Set
   );
   const layer = Layer.merge(
     Layer.mergeAll(
-      playing,
+      Relays.layer.pipe(Layer.provideMerge(playing)),
       credits,
       Sittings.layer.pipe(Layer.provideMerge(CallMembers.layer)),
       WorldGrowth.layer,

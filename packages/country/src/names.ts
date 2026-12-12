@@ -123,6 +123,11 @@ const GUILD_NAMES: readonly string[] = LAND.plots.flatMap((p) => [p.id, p.name.t
 export class Namer {
   readonly #taken = new Set(GUILD_NAMES);
 
+  /** A namer that gives none of these plots' names or ids again. */
+  constructor(taken: readonly { readonly id: string; readonly name: string }[] = []) {
+    for (const p of taken) this.#taken.add(p.id).add(p.name.toLowerCase());
+  }
+
   /** A plot's name, id and line of why. */
   name(f: Facts, salt: number): Pick<PlotParts, "id" | "name" | "why"> {
     const name = namesFor(f, salt).find((n) => !this.#taken.has(n.toLowerCase()) && !this.#taken.has(idOf(n)));

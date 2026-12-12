@@ -54,6 +54,7 @@ import { WorldClaims } from "./world/claims.ts";
 import { WorldGrowth } from "./world/growth.ts";
 import { TownOrders } from "./world/orders.ts";
 import { WorldRegions } from "./world/regions.ts";
+import { Relays } from "./world/relay.ts";
 import { Rides } from "./world/rides.ts";
 
 export const Routes = Layer.mergeAll(
@@ -129,7 +130,7 @@ export const Stores = Layer.mergeAll(
 const PlayLive = Play.layer.pipe(Layer.provide(Catchup));
 
 export const Services = Layer.mergeAll(
-  PlayLive,
+  Relays.layer.pipe(Layer.provideMerge(PlayLive)),
   Sittings.layer,
   Credits.layer,
   Live.layer.pipe(Layer.provide(LiveTuned)),

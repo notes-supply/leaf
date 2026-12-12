@@ -78,7 +78,7 @@ const TRAP_KEY = "works.trap.v1";
 const RIDES_EVERY = 3000;
 /** How often the page asks Leaf for everyone's carts on the roads to the towns (ms): their timetables run on without asking. */
 const CARTS_EVERY = 30_000;
-const NONE: Claims = { claims: [], mine: null, placed: false, settled: false };
+const NONE: Claims = { claims: [], mine: null, placed: false, settled: false, housed: false, returned: [] };
 const clock = (): number => Date.now() / 1000;
 
 const on: {
@@ -160,6 +160,14 @@ function readClaims(v: unknown): Claims | null {
     mine: typeof v.mine === "number" ? v.mine : null,
     placed: v.placed === true,
     settled: v.settled === true,
+    housed: v.picked === true,
+    returned: Array.isArray(v.returned)
+      ? v.returned.flatMap((r: unknown) =>
+          isRecord(r) && typeof r.piece === "string" && typeof r.count === "number"
+            ? [{ piece: r.piece, count: r.count }]
+            : [],
+        )
+      : [],
   };
 }
 
@@ -643,6 +651,11 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     giveUp: () => change({ method: "DELETE" }),
     again: () => void refresh(),
     yard: toYard,
+    map: () => {
+      const home = w.sites.find((s) => s.id === on.claims.mine);
+      if (home !== undefined) overHome(w, home);
+      draw();
+    },
     later: () => {
       on.picked = null;
       homeless.alone = true;
@@ -747,8 +760,21 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     };
   });
   if (firstHome.on || homeless.on) suggestFirst(w);
+  else if (
+    (on.claims.housed || on.claims.returned.length > 0) &&
+    on.claims.mine !== null &&
+    keptText(HOUSED_KEY) !== String(on.claims.mine)
+  ) {
+    // A home Leaf picked for the yard, or pieces given back as it was laid there: its card shown once on this device, the
+    // yard opening as it always does.
+    keepText(HOUSED_KEY, String(on.claims.mine));
+    on.picked = { site: on.claims.mine };
+  }
   draw();
 }
+
+/** Where this device keeps the home whose picked card it has shown (`PICKED`). */
+const HOUSED_KEY = "works.home-picked-shown.v1";
 
 /** No free home fits the member's yard: said on its card, and told to Leaf once a page (`reportNowhere`), for opening day. */
 const nowhere = (): { nowhere: true } => {
@@ -762,10 +788,15 @@ const nowhere = (): { nowhere: true } => {
  */
 function suggestFirst(w: World): void {
   const site = homeless.on ? homeFor(w, on.claims, need()) : suggestHome(w, on.claims, need());
-  const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
   // A built yard no free home holds is told so, on a card whose one button plays it alone for now.
   on.picked = site !== undefined ? { site: site.id } : homeless.on ? nowhere() : null;
-  if (site === undefined || capital === undefined) return;
+  if (site !== undefined) overHome(w, site);
+}
+
+/** The view out over a site and the capital's square, both in it. */
+function overHome(w: World, site: Site): void {
+  const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
+  if (capital === undefined) return;
   const q = capital.square;
   const [x0, y0] = [Math.min(q.x, site.x), Math.min(q.y, site.y)];
   const [x1, y1] = [Math.max(q.x + q.w, site.x + site.w), Math.max(q.y + q.h, site.y + site.h)];

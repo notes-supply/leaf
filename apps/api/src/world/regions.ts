@@ -15,6 +15,7 @@ import { SqlClient, SqlSchema } from "effect/sql";
 
 import { AppConfig } from "../config.ts";
 import { worldRegions } from "../metrics.ts";
+import { siteIn } from "./land.ts";
 
 /** Where the first region's world.json is: the world package's, unless a test gives another. */
 export const WorldFile = Context.Reference<string>("leaf/WorldFile", {
@@ -137,15 +138,7 @@ export class WorldRegions extends Context.Service<
         ground: ({ site, region: n }) => {
           const region = country?.regions[n];
           if (region === undefined) throw new Error(`no region ${n}`);
-          const [ax, ay] = region.file.at;
-          const local: Site = {
-            ...site,
-            x: site.x - ax,
-            y: site.y - ay,
-            gate: { x: site.gate.x - ax, y: site.gate.y - ay },
-            yard: { ...site.yard, x: site.yard.x - ax, y: site.yard.y - ay },
-          };
-          return { ground: groundOf(region, n), site: local };
+          return { ground: groundOf(region, n), site: siteIn(site, region.file.at) };
         },
         add: (files, now) =>
           Effect.gen(function* () {

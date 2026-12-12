@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { type PlayerId, playerId } from "@sequoia-leaf/core";
-import { homeRule, landParts } from "@sequoia-leaf/country";
+import { builtOf, holdsOn, homeRule, landParts } from "@sequoia-leaf/country";
 import { SEED, type SiteGround } from "@sequoia-leaf/country/ground";
 import * as F from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
@@ -44,11 +44,13 @@ function onItsLand(salt: number) {
     salt,
   };
   const yard = staged("mid");
-  const body = F.landText(landParts(ground, homeRule(F.reachedPlots(yard))));
+  const rule = homeRule(builtOf(yard));
+  const parts = landParts(ground, rule);
+  const body = F.landText(parts);
   const id = new Bun.CryptoHasher("sha256").update(body).digest("hex");
   const land = F.landFromRecord(body, id);
   if (land === null) throw new Error("the land does not read back");
-  const placed = F.placeOn(yard, land);
+  const placed = F.placeOn(yard, land, holdsOn(rule.home?.built ?? null, parts));
   if (!("yard" in placed)) throw new Error(placed.refused);
   placed.yard.at = T0;
   placed.yard.seen = F.here(placed.yard);

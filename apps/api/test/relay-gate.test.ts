@@ -1,0 +1,121 @@
+import { describe, expect, it } from "bun:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+import * as F from "@sequoia-leaf/factory";
+import { bought, clearedFor, must } from "@sequoia-leaf/factory/test/yards.ts";
+import { readWorld } from "@sequoia-leaf/world";
+
+import { landsOf, placing, relaid, worldGround } from "../src/world/land.ts";
+import { gateOf, lostOf } from "../src/world/relay-gate.ts";
+
+const world = readWorld(
+  readFileSync(fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/world.json")), "utf8"),
+);
+
+/** A yard of before the world that owns the stream (Astra's 12-11 cases: tier 10, Coins to spare). */
+function streamYard(seed: number, tier = 10): F.Yard {
+  const y = F.create({ seed, tier });
+  y.till = 1_000_000 * F.MILLI;
+  F.step(y);
+  bought(y, "stream");
+  return y;
+}
+
+/** The adversary's seed 68117 at a tier, Coins to spare. */
+function yardAt(tier: number): F.Yard {
+  const y = F.create({ seed: 68117, tier });
+  y.till = 20_000_000 * F.MILLI;
+  F.step(y);
+  return y;
+}
+
+/** A yard laid again off the world, and read back. */
+function laidAgain(y: F.Yard) {
+  const text = F.encode(y);
+  const made = relaid(null, text, new Map());
+  if ("refused" in made) throw new Error(made.why);
+  const after = F.decode(made.text, landsOf(made.text, new Map([[made.record.id, made.record.body]])));
+  if (after === null) throw new Error("does not read back");
+  return { text, made, after };
+}
+
+describe("a yard of before the world laid again", () => {
+  it("keeps a plot being cleared, with what it was given, and the sweep holds one that would not", () => {
+    const y = streamYard(10001);
+    must(y, { do: "clearPlot", plot: "farbank" });
+    F.deliver(y, F.item("firework"), 1);
+    const { text, made, after } = laidAgain(y);
+    expect([after.clearing?.filled[F.item("firework")], lostOf(text, new Map(), made)]).toEqual([1, []]);
+    // The same yard with its clearing let go would lose it: not written.
+    after.clearing = null;
+    const lost = { ...made, text: F.encode(after) };
+    expect(lostOf(text, new Map(), lost)).toContain("clearing");
+  });
+
+  it("lays each plot it could buy, is clearing or has cleared whole, at the same Coin, on its home or not at all", () => {
+    // The adversary's seed 68117 (12-11): Quarry laid as one stone tile at full price, Fern Hollow as one deadfall.
+    const quarry = yardAt(2);
+    bought(quarry, "meadow");
+    const ferns = yardAt(5);
+    for (const p of ["bank", "hollow"]) bought(ferns, p);
+    for (const p of ["blackbank", "ferns"]) clearedFor(ferns, p);
+    const site = world.sites.find((s) => s.id === 7);
+    if (site === undefined) throw new Error("no site 7");
+    for (const y of [quarry, ferns]) {
+      const text = F.encode(y);
+      const made = relaid({ ground: worldGround(world.size), site, place: world.sites.indexOf(site) }, text, new Map());
+      if ("refused" in made) {
+        // All or held: refused for want of room for them, never laid gutted.
+        expect(made.why).toContain("could buy");
+        continue;
+      }
+      const after = F.decode(made.text, landsOf(made.text, new Map([[made.record.id, made.record.body]])));
+      const before = F.decode(text);
+      if (after === null || before === null) throw new Error("does not read");
+      expect(gateOf(before, after).offers).toMatchObject({ gone: 0, price: 0, smaller: 0, fewer: 0 });
+    }
+  });
+
+  it("keeps a plot cleared and not bought", () => {
+    const y = streamYard(10002);
+    must(y, { do: "clearPlot", plot: "farbank" });
+    for (const [k, n] of y.clearing?.want.entries() ?? []) if (n > 0) F.deliver(y, k, n);
+    must(y, { do: "handClearing", plot: "farbank", start: y.clearing?.start });
+    const { text, made, after } = laidAgain(y);
+    expect([after.cleared.length, lostOf(text, new Map(), made)]).toEqual([1, []]);
+  });
+
+  it("keeps the ground under a saved plan's tunnel, so the plan stands where it was saved", () => {
+    const y = streamYard(10004, 6);
+    must(y, { do: "stand", pieces: [{ kind: "tunnel", x: 80, y: 54, dir: 0, span: 12 }] });
+    expect(F.saveYard(y, 1)).toBeNull();
+    must(y, { do: "remove", x: 80, y: 54 });
+    const { text, made } = laidAgain(y);
+    expect(lostOf(text, new Map(), made)).toEqual([]);
+  });
+
+  it("keeps what its rising land was worth, and again after a move to a home", () => {
+    const y = streamYard(10005);
+    bought(y, "farbank");
+    const { made, after } = laidAgain(y);
+    const before = F.decode(F.encode(y));
+    if (before === null) throw new Error("does not read");
+    const worth = gateOf(before, after).worth;
+    expect(worth[0]).toBeGreaterThan(0);
+    expect(worth[1]).toBe(worth[0]);
+    const site = world.sites.find((s) => s.kind === "home" && s.yard.w >= 56);
+    if (site === undefined) throw new Error("no home");
+    const moved = placing(
+      worldGround(world.size),
+      site,
+      world.sites.indexOf(site),
+      made.text,
+      new Map([[made.record.id, made.record.body]]),
+    );
+    if ("refused" in moved) throw new Error(moved.why);
+    const there = F.decode(moved.text, landsOf(moved.text, new Map([[moved.record.id, moved.record.body]])));
+    if (there === null) throw new Error("does not read there");
+    expect(gateOf(after, there).worth).toEqual([worth[0], worth[0]]);
+  });
+});

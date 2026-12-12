@@ -120,12 +120,15 @@ export const WorldClaim = Schema.Struct({
 
 /** Every claim on the world's home sites, by site, and the caller's own site (null for none). */
 // `placed`: the caller's yard stands on its site's land, so its home is not given up; `settled`: it holds a plot of
-// that land's own as well, so it does not move.
+// that land's own as well, so it does not move; `picked`: Leaf picked that home for the yard as it laid it again;
+// `returned`: the pieces the yard's new land could not hold where they stood, given back then.
 export const WorldShown = Schema.Struct({
   claims: Schema.Array(WorldClaim),
   mine: Schema.NullOr(Schema.Int),
   placed: Schema.Boolean,
   settled: Schema.Boolean,
+  picked: Schema.Boolean,
+  returned: Schema.Array(Schema.Struct({ piece: Schema.String, count: Schema.Int })),
 });
 
 /**
