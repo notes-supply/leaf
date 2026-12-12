@@ -56,6 +56,7 @@ export interface Kit {
   readonly isFolio: typeof Tables.isFolio;
   readonly isMaker: typeof Tables.isMaker;
   readonly drawnAt: typeof Tables.drawnAt;
+  readonly PACE_MOST: typeof Tables.PACE_MOST;
   readonly drawOf: typeof Clocks.drawOf;
   readonly clockAt: typeof Clocks.clockAt;
   readonly holdsMost: typeof Tables.holdsMost;

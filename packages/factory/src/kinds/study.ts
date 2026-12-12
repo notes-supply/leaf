@@ -108,7 +108,7 @@ function onto(k: Kit, y: Yard, i: number, r: number, o: KeptPiece, studied: Goal
   const wants = m !== undefined && studied !== undefined && k.isFolio(m) && (k.GOALS[studied]?.want[m] ?? 0) > 0;
   const making = wants && m !== undefined && k.held(y.holders, r, m) > 0 ? m : k.NONE;
   if (making !== k.NONE) y.holders.making[r] = making;
-  if (studied !== undefined) workOnto(k, y, r, o, making === k.NONE ? Math.max(...k.PACE) : WORK);
+  if (studied !== undefined) workOnto(k, y, r, o, making === k.NONE ? k.PACE_MOST : WORK);
 }
 
 export const study = kind({

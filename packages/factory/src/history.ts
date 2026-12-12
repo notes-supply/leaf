@@ -61,6 +61,7 @@ import type { CoinChange } from "@sequoia-leaf/core";
 
 import { at, type Dir, insTo, isDir, otherMouth, tunnelExit } from "./build.ts";
 import { fromBase64, NEWER, type Newer, Reader, spanByte, spanOfByte, toBase64, Writer } from "./bytes.ts";
+import { setClock } from "./clocks.ts";
 import type { Act, ActOf } from "./commands.ts";
 import { SIDE_MOST } from "./land.ts";
 import { lineOf } from "./lines.ts";
@@ -180,6 +181,9 @@ function settingAt(y: Yard, i: number): Setting | null {
   return { tile: i, kind: k, dir: d, span: y.span[i] ?? 0, free: y.free[i] === 1, kept: keptAt(y, i) };
 }
 
+/** Sets a piece's clock back as a setting had it, whichever of its two numbers changed (`setClock`). */
+const clockTo = (y: Yard, i: number, _v: number, s: Setting): void => setClock(y, i, s.kept.clock ?? null);
+
 /**
  * The settings a command may change on a piece where it stands, each as the yard holds it on a tile
  * (`at`), as a kept piece has it (`of`), and set back as the command that changes it sets it (`to`):
@@ -188,7 +192,7 @@ function settingAt(y: Yard, i: number): Setting | null {
 const SETTINGS: readonly {
   readonly at: (y: Yard, i: number) => number;
   readonly of: (s: Setting) => number;
-  readonly to: (y: Yard, i: number, v: number) => void;
+  readonly to: (y: Yard, i: number, v: number, s: Setting) => void;
 }[] = [
   // A piece of more than one tile is laid over the tiles it covers that way by `putBack`, once all are set.
   { at: (y, i) => y.dir[i] ?? 0, of: (s) => s.dir, to: (y, i, v) => (y.dir[i] = v) },
@@ -205,25 +209,9 @@ const SETTINGS: readonly {
       if (SHUTS[y.kind[i] ?? NONE] === 1) y.holders.open[holderOf(y, i)] = v;
     },
   },
-  // A clock, as its numerator and denominator, both 0 for none (`clocks.ts`); set back, it carries nothing.
-  {
-    at: (y, i) => y.holders.num[holderOf(y, i)] ?? 0,
-    of: (s) => s.kept.clock?.n ?? 0,
-    to: (y, i, v) => {
-      const r = holderOf(y, i);
-      if (r >= 0) y.holders.num[r] = v;
-    },
-  },
-  {
-    at: (y, i) => y.holders.den[holderOf(y, i)] ?? 0,
-    of: (s) => s.kept.clock?.d ?? 0,
-    to: (y, i, v) => {
-      const r = holderOf(y, i);
-      if (r < 0) return;
-      y.holders.den[r] = v;
-      y.holders.carry[r] = 0;
-    },
-  },
+  // A clock, as its numerator and denominator, both 0 for none (`clocks.ts`): set back whole, as the clock command sets it, what it carries kept.
+  { at: (y, i) => y.holders.num[holderOf(y, i)] ?? 0, of: (s) => s.kept.clock?.n ?? 0, to: clockTo },
+  { at: (y, i) => y.holders.den[holderOf(y, i)] ?? 0, of: (s) => s.kept.clock?.d ?? 0, to: clockTo },
 ];
 /** The bits of what a command did to a piece (`masks`) this Leaf keeps: `UP`, and one for each setting. */
 export const MASK_BITS = (2 << SETTINGS.length) - 1;
@@ -723,7 +711,7 @@ function takeAway(y: Yard, t: number): void {
  */
 function standBack(y: Yard, s: Setting): void {
   place(y, s.tile, s.kind, s.dir, s.kept.grade ?? 1);
-  for (const part of SETTINGS) part.to(y, s.tile, part.of(s));
+  for (const part of SETTINGS) part.to(y, s.tile, part.of(s), s);
   y.span[s.tile] = s.span;
   if (s.span > 0) tunnelRow(y, s.tile);
   if (s.free) {
@@ -746,7 +734,7 @@ function putBack(y: Yard, u: Undoing): void {
   u.was.forEach((s, k) => {
     const mask = u.masks[k] ?? 0;
     if (!kept.has(s.tile)) return standBack(y, s);
-    SETTINGS.forEach((part, n) => (mask >> 1) & (1 << n) && part.to(y, s.tile, part.of(s)));
+    SETTINGS.forEach((part, n) => (mask >> 1) & (1 << n) && part.to(y, s.tile, part.of(s), s));
     cover(y, s.tile, s.kind, y.dir[s.tile] ?? 0);
   });
 }

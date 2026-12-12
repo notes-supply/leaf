@@ -83,12 +83,28 @@ export function sameClock(a: Clock | null, b: Clock | null): boolean {
 export const clockAt = (h: Holders, r: number): Clock | null =>
   r < 0 || (h.den[r] ?? 0) === 0 ? null : { n: h.num[r] ?? 0, d: h.den[r] ?? 1 };
 
-/** Sets a holder's row's clock, null or 100% for none; what it carried goes, as anything that sets a clock begins afresh. */
-export function setClock(h: Holders, r: number, c: Clock | null): void {
-  const none = c === null || isFull(c);
-  h.num[r] = none ? 0 : c.n;
-  h.den[r] = none ? 0 : c.d;
-  h.carry[r] = 0;
+/**
+ * Sets the clock of the piece on its own tile `i`, null or 100% for none, and keeps what it carries:
+ * no command makes or loses it but by rounding, which goes against the player. One that works carries
+ * work earned past whole units (`Holders.carry`), turned into the new clock's units, rounded down.
+ * One that burns has fuel left (whole ticks, less what it has burned of one), turned into the new
+ * clock's units rounded down, and kept as whole ticks again (`tick.ts`'s `fire`). The products pass
+ * 2^53 at the largest denominators, so they are worked out exactly in big integers: a command, not a tick.
+ */
+export function setClock(y: Yard, i: number, c: Clock | null): void {
+  const h = y.holders;
+  const r = holderOf(y, i);
+  const next = c === null || isFull(c) ? null : c;
+  if (r < 0 || sameClock(clockAt(h, r), next)) return;
+  const [was, to] = [BigInt(h.den[r] || 1), BigInt(next?.d ?? 1)];
+  if (BURNS[y.kind[i] ?? NONE]) {
+    const left = ((BigInt(h.fuel[r] ?? 0) * was - BigInt(h.carry[r] ?? 0)) * to) / was;
+    const ticks = (left + to - 1n) / to;
+    h.fuel[r] = Number(ticks);
+    h.carry[r] = Number(ticks * to - left);
+  } else h.carry[r] = Number((BigInt(h.carry[r] ?? 0) * to) / was);
+  h.num[r] = next?.n ?? 0;
+  h.den[r] = next?.d ?? 0;
 }
 
 /** The overclock slots a clock uses: one for each 50 points past 100% begun. */
@@ -147,16 +163,21 @@ export function drawOf(y: Yard, i: number): number {
 /** What a burner that gives `gives` a tick gives at a clock: as much times the clock, rounded down to the thousandth. */
 export const givesAt = (gives: number, c: Clock): number => Math.floor((gives * c.n) / c.d);
 
-/** Why a yard may not set the pieces on some tiles to a clock, or nothing if it may: the pieces it would set, by their own tiles. */
+/**
+ * Why a yard may not set the pieces on some tiles to a clock, or nothing if it may: refused whole
+ * when it would use more overclock slots than the yard has. A yard using more than it has (a clock
+ * kept from before what gave its slots changed) keeps that, and may lower it, never raise it.
+ */
 export function clocksRefusal(y: Yard, tiles: readonly number[], c: Clock): string | null {
   const own = clockedOn(y, tiles);
   if (own.length === 0) return "There is nothing here with a clock";
   const h = y.holders;
   if (own.every((i) => sameClock(clockAt(h, holderOf(y, i)), c))) return "That is its clock already";
-  const freed = own.reduce((n, i) => n + slotsFor(clockAt(h, holderOf(y, i))), 0);
-  const free = y.open.slots - (slotsUsed(y) - freed);
+  const used = slotsUsed(y);
+  const rest = used - own.reduce((n, i) => n + slotsFor(clockAt(h, holderOf(y, i))), 0);
   const need = slotsFor(c) * own.length;
-  if (need <= free) return null;
+  if (rest + need <= Math.max(y.open.slots, used)) return null;
+  const free = Math.max(0, y.open.slots - rest);
   return `That uses ${need} overclock slot${need === 1 ? "" : "s"}. The yard has ${free} free`;
 }
 
@@ -172,27 +193,35 @@ function clockedOn(y: Yard, tiles: readonly number[]): number[] {
 
 /** Sets the pieces with a clock on some tiles to it, all of them, once `clocksRefusal` has let it. */
 export function setClocks(y: Yard, tiles: readonly number[], c: Clock): void {
-  for (const i of clockedOn(y, tiles)) setClock(y.holders, holderOf(y, i), c);
+  for (const i of clockedOn(y, tiles)) setClock(y, i, c);
   changed(y);
 }
 
 /**
- * Gives pieces just stood the clocks they were stood with (a plan, a copy, Another), in order, each
- * as far as the yard allows: below 100% where it has that unlocked, above it where it has that and
- * the slots free. Any other runs at 100%.
+ * Gives pieces just stood, or stood over, the clocks they were stood with (a plan, a copy, Another;
+ * null for 100%), in order, by the clock command's own rule, but never refused: a piece at its clock
+ * already is left as it is, what it carries too; one going to 100%, or to no more overclock slots than
+ * it uses, gets it; one going below 100% gets it where the yard has that unlocked; one going to more
+ * slots, where the yard has that unlocked and the slots free. Any other runs at 100%. So a placement
+ * never raises what the yard uses past its slots.
  */
-export function standClocks(y: Yard, asked: readonly (readonly [number, Clock])[]): void {
+export function placeClocks(y: Yard, asked: readonly (readonly [number, Clock | null])[]): void {
+  const h = y.holders;
   let free = y.open.slots - slotsUsed(y);
+  let moved = false;
   for (const [tile, c] of asked) {
-    const i = pieceOf(y, tile);
-    const r = i < 0 ? -1 : holderOf(y, i);
-    const need = slotsFor(c);
-    if (r < 0 || !hasClock(y.kind[i] ?? NONE) || need > free) continue;
-    if (c.n < c.d ? !y.open.underclock : !y.open.overclock) continue;
-    free -= need;
-    setClock(y.holders, r, c);
+    const i = tile >= 0 && tile < y.kind.length ? pieceOf(y, tile) : -1;
+    const r = i < 0 || !hasClock(y.kind[i] ?? NONE) ? -1 : holderOf(y, i);
+    const now = r < 0 ? null : clockAt(h, r);
+    if (r < 0 || sameClock(now, c)) continue;
+    const more = slotsFor(c) - slotsFor(now);
+    const opened = c === null || isFull(c) || (c.n < c.d ? y.open.underclock : y.open.overclock);
+    const to = opened && (more <= 0 || more <= free) ? c : null;
+    free -= slotsFor(to) - slotsFor(now);
+    setClock(y, i, to);
+    moved = true;
   }
-  changed(y);
+  if (moved) changed(y);
 }
 
 /**

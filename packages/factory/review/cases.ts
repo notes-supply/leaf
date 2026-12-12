@@ -566,7 +566,7 @@ export const PART_CASES: readonly Part[] = [
     kind: "mill",
     version: F.CLOCKED,
     set: (y, _, r) => {
-      F.setClock(y.holders, r, { n: 3, d: 8 });
+      F.setClock(y, y.holders.tile[r] ?? 0, { n: 3, d: 8 });
       y.holders.carry[r] = 5;
     },
   },

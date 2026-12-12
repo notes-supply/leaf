@@ -1,4 +1,5 @@
 import { BURNS, type Fuel } from "./burns.ts";
+import { clockAt } from "./clocks.ts";
 /**
  * How a piece in the yard stands, and whether it is in trouble: decided in one place (`condition`,
  * a number, making nothing, so that a screen can ask it of every piece in view each frame), and put
@@ -107,19 +108,23 @@ export const machineRate = (y: Yard, i: number, recipe: Recipe | null = countedF
  * its kind says (`Hooks.flow`). What burns for power in reach needs what it burns (`KindDef.burns`):
  * a kind's need a minute for as many of it as stand, added once.
  *
+ * A piece with a clock counts at it (`machineRate`), and what burns needs its fuel at its clock.
  * It runs down the plumbing's lists, so it costs in step with the pieces that work, and makes nothing.
  */
 export function flow(y: Yard, made: Counts, needed: Counts): void {
+  // Every piece that works and burns, with a clock or none (`Wire.work`, `Wire.burners`).
   const wire = y.wire ?? rewire(y);
   const { work, burners } = wire;
   for (let c = 0; c < work.length; c++) flowAt(y, work[c] ?? 0, made, needed);
-  // Each kind's fuel once, as many as burn it now times what one burns, in the tables' order.
+  // Each kind's fuel once, as many as burn it now, each at its clock, times what one burns, in the tables' order.
   for (const k of BURNING)
     for (const f of BURNS[k]?.fuels ?? []) {
       let n = 0;
       for (let c = 0; c < burners.length; c++) {
         const i = burners[c] ?? 0;
-        if (y.kind[i] === k && fuelNow(KIT, y, i) === f) n++;
+        if (y.kind[i] !== k || fuelNow(KIT, y, i) !== f) continue;
+        const clock = clockAt(y.holders, holderOf(y, i));
+        n += clock ? clock.n / clock.d : 1;
       }
       needed[f.fuel] = (needed[f.fuel] ?? 0) + n * (KIT.MINUTE / f.ticks);
     }

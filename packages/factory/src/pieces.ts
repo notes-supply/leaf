@@ -23,7 +23,7 @@ import {
   stops,
   turn,
 } from "./build.ts";
-import { type Clock, clockAt, clockIn, hasClock, isFull, setClock, standClocks } from "./clocks.ts";
+import { type Clock, clockAt, clockIn, hasClock, isFull, placeClocks } from "./clocks.ts";
 import { RULES } from "./kinds/list.ts";
 import { join } from "./lines.ts";
 import { cornerOf, FACING, isBig, OWN, pieceOf, sizeOf } from "./sizes.ts";
@@ -356,11 +356,6 @@ function applyKept(y: Yard, i: number, p: Piece, kept: Kept, joins: boolean): bo
   const r = holderOf(y, i);
   if (kept.recipe !== undefined) y.set[i] = kept.recipe;
   if (kept.open === false && r >= 0) y.holders.open[r] = 0;
-  // It runs at 100% until the clock it was stood with is given it, as far as the yard allows (`standClocks`).
-  if (r >= 0 && y.holders.den[r] !== 0) {
-    setClock(y.holders, r, null);
-    changed(y);
-  }
   return joins && LINED[p.kind] === 1;
 }
 
@@ -393,7 +388,8 @@ export function stand(
   if (bend) turn(y, bend.x, bend.y, bend.dir);
   let cost = 0;
   const laid: number[] = [];
-  const clocks: [number, Clock][] = [];
+  // Each piece's clock as it was asked for, none for 100%, given once all stand (`placeClocks`).
+  const clocks: [number, Clock | null][] = [];
   for (const p of pieces) {
     const did = setDown(y, p.kind, p.x, p.y, p.dir, Infinity, joins ? laidAs(p) : { ...laidAs(p), paste: true });
     if (!did.ok) continue;
@@ -401,10 +397,10 @@ export function stand(
     const kept = keptOf(p, p.kind);
     for (const i of did.laid) if (applyKept(y, i, p, kept, joins)) laid.push(i);
     if (!joins) clearCarrier(y, at(y, p.x, p.y));
-    if (kept.clock) clocks.push([at(y, p.x, p.y), kept.clock]);
+    if (hasClock(p.kind)) clocks.push([at(y, p.x, p.y), kept.clock ?? null]);
   }
   join(y, laid);
-  if (clocks.length > 0) standClocks(y, clocks);
+  placeClocks(y, clocks);
   return { ok: true, cost };
 }
 

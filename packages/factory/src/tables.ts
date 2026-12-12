@@ -194,6 +194,12 @@ const halves = (f: (g: (typeof GRADES)[number]) => number): number[] => GRADES.m
  */
 export const PACE: readonly number[] = [0, ...halves((g) => g.pace)];
 /**
+ * The most half-ticks of work any piece does in one go: the fastest grade's at a clock of 250%
+ * (`clocks.ts`), rounded up. What a piece has done past a finished thing is below it, times the
+ * machines it stands in for: as a kept piece's work is read back (`workOnto`).
+ */
+export const PACE_MOST = Math.ceil((Math.max(...PACE) * 5) / 2);
+/**
  * How far a thing on a belt, tunnel, splitter, joiner or sorter of each grade moves on a tick:
  * twenty-fourths of a tile (`ACROSS`), from 6 (150/min) at grade 1 up to 96 (2,400/min) at grade 9.
  * At 0, a kind with no grade.

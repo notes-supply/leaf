@@ -57,14 +57,26 @@ const GIVERS: readonly Kind[] = ALL_KINDS.filter((k) => RULES[k]?.steady !== nul
 export function powerSummary(y: Yard): PowerSummary {
   const p = power(y);
   const t = tally(y);
-  // What burned at the last tick is what the supply has beyond what is always there.
-  const burnt = burntBy(t, y.supply - (y.wire ?? rewire(y)).steady);
+  const wire = y.wire ?? rewire(y);
+  // A burner with a clock, by whether it gave at the last tick and what (`Paced.gave`); the rest of
+  // what the supply has beyond what is always there, what burned of those with none.
+  const { fired, gives: firedGives, gave } = wire.paced;
+  const [clocked, given] = [new Float64Array(ALL_KINDS.length), new Float64Array(ALL_KINDS.length)];
+  let byClocks = 0;
+  for (let b = 0; b < fired.length; b++) {
+    if (gave[b] !== 1) continue;
+    const k = y.kind[fired[b] ?? 0] ?? NONE;
+    clocked[k] = of(clocked, k) + 1;
+    given[k] = of(given, k) + (firedGives[b] ?? 0);
+    byClocks += firedGives[b] ?? 0;
+  }
+  const burnt = burntBy(t, y.supply - wire.steady - byClocks);
   return {
     ...p,
     depot: y.open.depot,
     gives: GIVERS.filter((k) => of(t.lit, k) + of(t.dark, k) > 0).map((k) => {
       const burns = BURNS[k] !== null;
-      const giving = burns ? of(burnt, k) : of(t.giving, k);
+      const giving = burns ? of(burnt, k) + of(clocked, k) : of(t.giving, k);
       return {
         kind: k,
         burns,
@@ -72,7 +84,7 @@ export function powerSummary(y: Yard): PowerSummary {
         // A steady one out of reach is idle with those not turning; a burning one out of reach is apart.
         idle: (burns ? of(t.lit, k) : of(t.lit, k) + of(t.dark, k)) - giving,
         dark: burns ? of(t.dark, k) : 0,
-        gives: giving * (GIVES[k] ?? 0),
+        gives: burns ? of(burnt, k) * (GIVES[k] ?? 0) + of(given, k) / POWER : giving * (GIVES[k] ?? 0),
       };
     }),
     draws: DRAWS.filter((k) => of(t.lit, k) + of(t.dark, k) > 0).map((k) => ({
@@ -86,30 +98,30 @@ export function powerSummary(y: Yard): PowerSummary {
 }
 
 /**
- * How many of each kind that burns burned at the last tick, of those in reach, from `beyond`, the
- * power in halves that burning gave. Where one kind burns, that tells how many. Where several do,
- * each still burning burned, and the rest of `beyond` was given by pieces that burned their last,
- * counted from the kind that gives most.
+ * How many of each kind that burns with no clock burned at the last tick, of those in reach
+ * (`Tally.plain`), from `beyond`, the power in thousandths that their burning gave. Where one kind
+ * burns, that tells how many. Where several do, each still burning burned, and the rest of `beyond`
+ * was given by pieces that burned their last, counted from the kind that gives most.
  */
-function burntBy(t: Tally, beyond: number): Int32Array {
-  const out = new Int32Array(ALL_KINDS.length);
-  const kinds = ALL_KINDS.filter((k) => BURNS[k] && of(t.lit, k) > 0).toSorted(
+function burntBy(t: Tally, beyond: number): Float64Array {
+  const out = new Float64Array(ALL_KINDS.length);
+  const kinds = ALL_KINDS.filter((k) => BURNS[k] && of(t.plain, k) > 0).toSorted(
     (a, b) => (BURNS[b]?.gives ?? 0) - (BURNS[a]?.gives ?? 0),
   );
   const [only] = kinds;
   if (kinds.length === 1 && only !== undefined) {
     const gives = BURNS[only]?.gives ?? 0;
-    out[only] = gives > 0 ? Math.min(of(t.lit, only), Math.max(0, Math.round(beyond / gives))) : 0;
+    out[only] = gives > 0 ? Math.min(of(t.plain, only), Math.max(0, Math.round(beyond / gives))) : 0;
     return out;
   }
   let left = beyond;
   for (const k of kinds) {
-    out[k] = Math.min(of(t.lit, k), of(t.fuelled, k));
+    out[k] = Math.min(of(t.plain, k), of(t.fuelled, k));
     left -= of(out, k) * (BURNS[k]?.gives ?? 0);
   }
   for (const k of kinds) {
     const gives = BURNS[k]?.gives ?? 0;
-    const more = gives > 0 ? Math.min(of(t.lit, k) - of(out, k), Math.max(0, Math.floor(left / gives))) : 0;
+    const more = gives > 0 ? Math.min(of(t.plain, k) - of(out, k), Math.max(0, Math.floor(left / gives))) : 0;
     out[k] = of(out, k) + more;
     left -= more * gives;
   }
@@ -117,34 +129,38 @@ function burntBy(t: Tally, beyond: number): Int32Array {
 }
 
 /** A kind's count in a tally. */
-const of = (a: Int32Array, k: number): number => a[k] ?? 0;
+const of = (a: Float64Array, k: number): number => a[k] ?? 0;
 
 /**
  * One walk over what stands, of each kind (by its number): how many in reach of power and not, what
- * those in reach draw and the least and most one draws, in halves; of what gives power steadily, how
- * many give it now; of what burns for it, how many in reach still have fuel.
+ * those in reach draw and the least and most one draws, in thousandths; of what gives power steadily,
+ * how many give it now; of what burns for it with no clock, how many in reach, and of those how many
+ * still have fuel. Each a 64-bit float, which holds every whole number to 2^53: a yard a million times
+ * today's largest, clocked at 250%, draws under 2^53 thousandths.
  */
 interface Tally {
-  readonly lit: Int32Array;
-  readonly dark: Int32Array;
-  readonly drawn: Int32Array;
-  readonly least: Int32Array;
-  readonly most: Int32Array;
-  readonly giving: Int32Array;
-  readonly fuelled: Int32Array;
+  readonly lit: Float64Array;
+  readonly dark: Float64Array;
+  readonly drawn: Float64Array;
+  readonly least: Float64Array;
+  readonly most: Float64Array;
+  readonly giving: Float64Array;
+  readonly plain: Float64Array;
+  readonly fuelled: Float64Array;
 }
 
 function tally(y: Yard): Tally {
   const lit = litOf(y);
   const n = ALL_KINDS.length;
   const t: Tally = {
-    lit: new Int32Array(n),
-    dark: new Int32Array(n),
-    drawn: new Int32Array(n),
-    least: new Int32Array(n),
-    most: new Int32Array(n),
-    giving: new Int32Array(n),
-    fuelled: new Int32Array(n),
+    lit: new Float64Array(n),
+    dark: new Float64Array(n),
+    drawn: new Float64Array(n),
+    least: new Float64Array(n),
+    most: new Float64Array(n),
+    giving: new Float64Array(n),
+    plain: new Float64Array(n),
+    fuelled: new Float64Array(n),
   };
   for (let i = 0; i < y.kind.length; i++) {
     const k = y.kind[i] ?? NONE;
@@ -162,12 +178,15 @@ function tally(y: Yard): Tally {
   return t;
 }
 
-/** Counts in a piece in reach that gives power: one that gives it steadily and gives it now; one that burns for it and has fuel. */
+/** Counts in a piece in reach that gives power: one that gives it steadily and gives it now; one that burns for it with no clock, and has fuel. */
 function givers(t: Tally, y: Yard, i: number, k: number, reached: boolean): void {
   if (!reached) return;
   const steady = RULES[k]?.steady ?? null;
   if (steady !== null && steady(KIT, y, i) > 0) t.giving[k] = of(t.giving, k) + 1;
-  if (BURNS[k] && (y.holders.fuel[KIT.holderOf(y, i)] ?? 0) > 0) t.fuelled[k] = of(t.fuelled, k) + 1;
+  const r = KIT.holderOf(y, i);
+  if (!BURNS[k] || (y.holders.den[r] ?? 0) !== 0) return;
+  t.plain[k] = of(t.plain, k) + 1;
+  if ((y.holders.fuel[r] ?? 0) > 0) t.fuelled[k] = of(t.fuelled, k) + 1;
 }
 
 /** Takes in what one piece of a kind draws: the least and the most one of the kind draws. */

@@ -25,7 +25,7 @@ import {
 } from "./build.ts";
 import { clearRefusal, handClearing, stopClearing, takeClearing } from "./clearing.ts";
 import { CLEAR_LINE } from "./clearline.ts";
-import { asClock, type Clock, clockIn, clocksRefusal, setClocks, standClocks } from "./clocks.ts";
+import { asClock, type Clock, clockIn, clocksRefusal, placeClocks, setClocks } from "./clocks.ts";
 import { STAND_MOST } from "./content/machines.ts";
 import { CRATE_COMMANDS, type CrateCarries } from "./crates.ts";
 import { type Did, done, doneUnless, payIn, priced, refunded, spent, type Turned } from "./did.ts";
@@ -100,7 +100,7 @@ import type { Yard } from "./yard.ts";
 
 /** What each command carries, by its name; the sorter's are in `sorters.ts`, the crate's in `crates.ts`, those that keep blueprints in `printcommands.ts`, and raising a track of endless research in `raisetrack.ts`. */
 interface Carries extends SorterCarries, CrateCarries, PrintCarries, TrackCarries {
-  /** `clock`: what the piece runs at, as far as the yard allows it (`standClocks`): Another's, of the piece it was picked from. */
+  /** `clock`: what the piece runs at, as far as the yard allows it (`placeClocks`): Another's, of the piece it was picked from. */
   build: At & {
     readonly kind: Kind;
     readonly dir: Dir;
@@ -240,7 +240,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
         grade: a.grade,
         ...(a.right === undefined ? {} : { right: a.right }),
       });
-      if (did.ok && a.clock) standClocks(y, [[at(y, a.x, a.y), a.clock]]);
+      if (did.ok && a.clock) placeClocks(y, [[at(y, a.x, a.y), a.clock]]);
       return did.ok ? done(priced(y, did.cost, REASON.build)) : no(did.why);
     },
   },

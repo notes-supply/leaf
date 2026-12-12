@@ -96,7 +96,7 @@ function run(y: Yard, wire: Wire, waiting: Uint8Array): void {
   const works = power(y, wire, waiting);
   if (works) {
     working(y, wire);
-    if (wire.clocked.length > 0) clocked(y, wire);
+    if (wire.paced.clocked.length > 0) clocked(y, wire);
   }
   handOn(y, wire, waiting);
   if (beats(y)) beat(y, wire);
@@ -110,7 +110,7 @@ function run(y: Yard, wire: Wire, waiting: Uint8Array): void {
 function power(y: Yard, wire: Wire, waiting: Uint8Array): boolean {
   let supply = wire.steady;
   const h = y.holders;
-  const burners = wire.burners;
+  const burners = wire.paced.burners;
   for (let b = 0; b < burners.length; b++) {
     const i = burners[b] ?? 0;
     const burns = BURNS[y.kind[i] ?? NONE];
@@ -122,7 +122,7 @@ function power(y: Yard, wire: Wire, waiting: Uint8Array): boolean {
       supply += burns.gives;
     }
   }
-  if (wire.fired.length > 0) supply += fire(y, wire, waiting);
+  if (wire.paced.fired.length > 0) supply += fire(y, wire, waiting);
   y.supply = supply;
   const demand = wire.demand;
   const store = y.charge + supply;
@@ -150,33 +150,49 @@ function takeFuel(y: Yard, i: number, r: number, burns: Burns, waiting: Uint8Arr
 }
 
 /**
- * What the burners with a clock give, each as `power` has one burn: while it burns it gives its power
- * times its clock (`Wire.firedGives`) and burns as many ticks of its fuel as its clock earns, carried
- * exactly (`Holders.carry`), taking another piece as one burns out. What it owes past the fuel it has
- * is carried, and burned from the next it takes.
+ * What the burners with a clock give (`Paced.fired`): one burns a share of a tick's fuel a tick, its
+ * clock's, in units of `1/den` of a tick: what it has left is its whole ticks (`Holders.fuel`) less
+ * what it has burned of the last (`Holders.carry`). It takes another piece of fuel when that does not
+ * cover a tick's share, and burns a tick's share, giving its power times its clock (`Paced.gives`),
+ * only when it has it: so the fuel burned is never less than the power given. Each says whether it
+ * gave (`Paced.gave`), for the power book.
  */
 function fire(y: Yard, wire: Wire, waiting: Uint8Array): number {
   const h = y.holders;
-  const { fired, firedGives } = wire;
+  const { fired, gives, gave } = wire.paced;
   let supply = 0;
   for (let b = 0; b < fired.length; b++) {
     const i = fired[b] ?? 0;
     const burns = BURNS[y.kind[i] ?? NONE];
-    if (!burns) continue;
     const r = holderOf(y, i);
-    if ((h.fuel[r] ?? 0) <= 0) takeFuel(y, i, r, burns, waiting);
-    if ((h.fuel[r] ?? 0) <= 0) continue;
-    supply += firedGives[b] ?? 0;
-    const d = h.den[r] ?? 1;
-    let owed = (h.carry[r] ?? 0) + (h.num[r] ?? 0);
-    while (owed >= d && (h.fuel[r] ?? 0) > 0) {
-      h.fuel[r] = (h.fuel[r] ?? 1) - 1;
-      owed -= d;
-      if ((h.fuel[r] ?? 0) === 0 && owed >= d) takeFuel(y, i, r, burns, waiting);
-    }
-    h.carry[r] = owed;
+    const [n, d] = [h.num[r] ?? 0, h.den[r] ?? 1];
+    let left = (h.fuel[r] ?? 0) * d - (h.carry[r] ?? 0);
+    if (left < n && burns && addFuel(y, i, r, burns, waiting)) left = (h.fuel[r] ?? 0) * d - (h.carry[r] ?? 0);
+    gave[b] = left >= n ? 1 : 0;
+    if (left < n) continue;
+    supply += gives[b] ?? 0;
+    left -= n;
+    const ticks = Math.ceil(left / d);
+    h.fuel[r] = ticks;
+    h.carry[r] = ticks * d - left;
   }
   return supply;
+}
+
+/** A clocked burner takes a piece of the first of its fuels it holds onto what it has left, as `takeFuel` does: says whether it took one. */
+function addFuel(y: Yard, i: number, r: number, burns: Burns, waiting: Uint8Array): boolean {
+  const h = y.holders;
+  const { fuels } = burns;
+  for (let f = 0; f < fuels.length; f++) {
+    const fuel = fuels[f];
+    if (!fuel || (h.stock[r * ITEM_COUNT + fuel.fuel] ?? 0) === 0) continue;
+    take(h, r, fuel.fuel);
+    h.fuel[r] = (h.fuel[r] ?? 0) + fuel.ticks;
+    if (fuels.length > 1) h.making[r] = fuel.fuel;
+    roomAt(y, i, waiting);
+    return true;
+  }
+  return false;
 }
 
 /** Whether a piece holds as many finished things as it may, so does no work: one, or one for each machine it stands in for (`Holders.more`). */
@@ -196,15 +212,16 @@ function earn(h: Holders, r: number, per: number): number {
 const STEPS = 3;
 
 /**
- * The pieces with a clock do their work, after the rest, in the plumbing's order (`Wire.clocked`):
+ * The pieces with a clock do their work, after the rest, in the plumbing's order (`Paced.clocked`):
  * each earns its unclocked tick's work times its clock (`earn`), but one holding as many finished
- * things as it may, which does nothing, as in `working`. A machine works in units of its recipe's work
+ * things as it may, which does nothing, as in `working`, and one with nothing to work on, which earns
+ * nothing (its step says so, given what it earned). A machine works in units of its recipe's work
  * (`clockedMaker`); any other does what it earned in one call of its kind's step, which finishes at
  * most one thing and keeps what is past it in its work for the next: none earns more than one thing's
  * work a tick, even at 250% at its highest grade (`clocks.test.ts`), so what it keeps stays under one.
  */
 function clocked(y: Yard, wire: Wire): void {
-  const workers = wire.clocked;
+  const workers = wire.paced.clocked;
   const h = y.holders;
   for (let c = 0; c < workers.length; c++) {
     const i = workers[c] ?? 0;
@@ -215,8 +232,11 @@ function clocked(y: Yard, wire: Wire): void {
     const work = WORK[k];
     if (work === make) clockedMaker(y, wire, i, r, k, speed);
     else {
-      const whole = earn(h, r, speed);
-      if (whole > 0) work?.(KIT, y, i, r, whole, wire);
+      // Earned only if it works: one with nothing to work on (a mix with none of its thing) earns nothing.
+      const d = h.den[r] ?? 1;
+      const all = speed * (h.num[r] ?? 0) + (h.carry[r] ?? 0);
+      const whole = Math.floor(all / d);
+      if (work?.(KIT, y, i, r, whole, wire)) h.carry[r] = all - whole * d;
     }
   }
 }
@@ -273,7 +293,7 @@ function stepFastMaker(y: Yard, wire: Wire, i: number, r: number, k: number, spe
  * each: `Holders.more`).
  */
 function working(y: Yard, wire: Wire): void {
-  const workers = wire.work;
+  const workers = wire.paced.plain;
   const h = y.holders;
   const out = h.out;
   const more = h.more;

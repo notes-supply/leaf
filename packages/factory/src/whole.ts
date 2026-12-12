@@ -15,7 +15,7 @@
 import { whole as said } from "@sequoia-leaf/core";
 
 import { at, clearCarrier, costOf, remove, type Spent, worthAt } from "./build.ts";
-import { type Clock, clockAt, sameClock, setClock, standClocks } from "./clocks.ts";
+import { type Clock, clockAt, placeClocks, sameClock } from "./clocks.ts";
 import { type Piece, pieceRefusal, piecesAt, piecesOf, printOf, refusals, stand, tilesOf } from "./pieces.ts";
 import { pieceOf } from "./sizes.ts";
 import { locked, NONE, SPAN_MOST } from "./tables.ts";
@@ -104,16 +104,9 @@ export function placeYard(y: Yard, print: Print, coins: number): Spent {
   // Everything that can refuse has been asked: what is taken up leaves its tiles bare for what is stood.
   for (const p of plan.up) remove(y, p.x, p.y);
   for (let i = 0; i < y.kind.length; i++) clearCarrier(y, i);
-  // The pieces that stay are given the plan's clocks after those stood, as far as the yard allows (`standClocks`).
-  for (const [i] of plan.stays) {
-    const r = holderOf(y, pieceOf(y, i));
-    if (r >= 0) setClock(y.holders, r, null);
-  }
   stand(y, plan.stood, Infinity);
-  standClocks(
-    y,
-    plan.stays.flatMap(([i, c]) => (c ? [[i, c] as const] : [])),
-  );
+  // The pieces that stay are given the plan's clocks after those stood (`placeClocks`).
+  placeClocks(y, plan.stays);
   return { ok: true, cost: plan.price };
 }
 

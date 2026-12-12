@@ -131,6 +131,22 @@ export interface Seen {
 /** Compact tile index list: `Uint16Array` on lands up to 65,535 tiles, `Int32Array` beyond. */
 export type TileList = Uint16Array | Int32Array;
 
+/**
+ * The plumbing's pieces that work and burn as the tick runs them (`tick.ts`): apart by whether they
+ * have a clock (`clocks.ts`), so that a piece at 100% runs as it always has. With none clocked the
+ * plain lists are `Wire.work` and `Wire.burners` themselves. For each clocked burner, the power it
+ * gives a tick it burns, and whether it gave it on the last tick (1), as the tick leaves it, or as
+ * it stands (`alight`) when the plumbing is worked out: what the power book counts it by.
+ */
+export interface Paced {
+  readonly plain: TileList;
+  readonly clocked: TileList;
+  readonly burners: TileList;
+  readonly fired: TileList;
+  readonly gives: Int32Array;
+  readonly gave: Uint8Array;
+}
+
 /** The yard's plumbing, worked out from what stands where (`wire.ts`, `transport.ts`). */
 export interface Wire {
   /**
@@ -138,16 +154,14 @@ export interface Wire {
    * appears once at its head tile, and each tunnel once at its far mouth (`transport.ts`).
    */
   readonly order: TileList;
+  /**
+   * Every piece that works, and every piece that burns for power, in reach, in the plumbing's order,
+   * with a clock or none: what everything but the tick reads of them (`flow`).
+   */
   readonly work: TileList;
   readonly burners: TileList;
-  /**
-   * The pieces that work, and those that burn, with a clock (`clocks.ts`): apart from the rest, so
-   * that a piece at 100% runs as it always has; and the power each of those that burn gives a tick
-   * it burns.
-   */
-  readonly clocked: TileList;
-  readonly fired: TileList;
-  readonly firedGives: Int32Array;
+  /** The same, as the tick runs them (`Paced`): read by the tick, and by the power book for what burned. */
+  readonly paced: Paced;
   /** For each tile, the sides it takes things in from, a bit each (`sidesTaken`). */
   readonly taken: Uint8Array;
   /** For each kind of machine, the recipes it may make (`recipesFor`): all a machine reads of what is unlocked. */

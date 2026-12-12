@@ -66,6 +66,7 @@ import {
   MIX_OF,
   NONE,
   PACE,
+  PACE_MOST,
   placeAfter,
   places,
   POWER,
@@ -120,9 +121,11 @@ import {
   holderOf,
   type Holders,
   insTo,
+  type Paced,
   place,
   put,
   take,
+  type TileList,
   tunnelOf,
   tunnelRow,
   type Wire,
@@ -440,9 +443,12 @@ export function rewire(y: Yard): Wire {
   const n = kind.length;
   const work: number[] = [];
   const burners: number[] = [];
+  // As the tick runs them (`Paced`): those with no clock, and those with one.
+  const plain: number[] = [];
+  const cold: number[] = [];
   const clocked: number[] = [];
   const fired: number[] = [];
-  const firedGives: number[] = [];
+  const gives: number[] = [];
   // Power in thousandths: a piece draws its kind's power once for each power its grade draws (`drawnAt`), on its clock's curve (`drawOf`).
   let steady = y.open.depot * POWER;
   let demand = 0;
@@ -453,15 +459,22 @@ export function rewire(y: Yard): Wire {
     if (!r || !isOwn(y, i) || carries(k)) continue;
     if ((y.part[i] === 0 ? lit[i] : litBig(y, lit, i)) !== 1) continue;
     const c = clockAt(y.holders, holderOf(y, i));
+    const burns = BURNS[k];
     if (r.work !== null) {
-      (c ? clocked : work).push(i);
+      work.push(i);
+      (c ? clocked : plain).push(i);
       demand += drawOf(y, i);
     } else if (r.steady !== null) steady += r.steady(KIT, y, i);
-    else if (BURNS[k] && c) {
-      fired.push(i);
-      firedGives.push(givesAt(BURNS[k].gives, c));
-    } else if (BURNS[k]) burners.push(i);
+    else if (burns) {
+      burners.push(i);
+      if (!c) cold.push(i);
+      else {
+        fired.push(i);
+        gives.push(givesAt(burns.gives, c));
+      }
+    }
   }
+  const every = { work: tileList(work, n), burners: tileList(burners, n) };
   const taken = new Uint8Array(n);
   for (let i = 0; i < n; i++) if (kind[i] !== NONE) taken[i] = sidesTaken(y, i);
   const transport = compileTransport(y, taken, DELIVERY);
@@ -469,11 +482,9 @@ export function rewire(y: Yard): Wire {
   const wire: Wire = {
     ...transport,
     taken,
-    work: tileList(work, n),
-    burners: tileList(burners, n),
-    clocked: tileList(clocked, n),
-    fired: tileList(fired, n),
-    firedGives: Int32Array.from(firedGives),
+    work: every.work,
+    burners: every.burners,
+    paced: pacedOf(y, every, { plain, cold, clocked, fired, gives }),
     recipes,
     allowsRecipe: allowedRecipes(recipes, ITEM_COUNT),
     steady,
@@ -484,16 +495,41 @@ export function rewire(y: Yard): Wire {
   };
   y.wire = wire;
   y.demand = demand;
-  y.supply = steady + burningNow(y, burners) + burningNow(y, fired, firedGives);
+  const { paced } = wire;
+  y.supply = steady + burningNow(y, paced.burners);
+  for (let b = 0; b < paced.fired.length; b++) if (paced.gave[b] === 1) y.supply += paced.gives[b] ?? 0;
   return wire;
 }
 
-/** The power what burns gives as it stands, in thousandths: each burning now (`alight`), as its kind says (`KindDef.burns`), or as its clock has it (`gives`). */
-function burningNow(y: Yard, burners: readonly number[], gives?: readonly number[]): number {
+/**
+ * The tick's lists (`Paced`): with no piece clocked, the plain ones are every one (`every`); else
+ * those with none, and those with one apart, each clocked burner with what it gives and whether it
+ * burns as it stands (`alight`).
+ */
+function pacedOf(
+  y: Yard,
+  every: { readonly work: TileList; readonly burners: TileList },
+  lists: Readonly<Record<"plain" | "cold" | "clocked" | "fired" | "gives", readonly number[]>>,
+): Paced {
+  const n = y.kind.length;
+  const { plain, cold, clocked, fired, gives } = lists;
+  return {
+    plain: clocked.length === 0 ? every.work : tileList(plain, n),
+    clocked: tileList(clocked, n),
+    burners: fired.length === 0 ? every.burners : tileList(cold, n),
+    fired: tileList(fired, n),
+    gives: Int32Array.from(gives),
+    gave: Uint8Array.from(fired, (i) => (alight(KIT, y, i) ? 1 : 0)),
+  };
+}
+
+/** The power what burns gives as it stands, in thousandths: each burning now (`alight`), as its kind says (`KindDef.burns`). */
+function burningNow(y: Yard, burners: TileList): number {
   let burning = 0;
-  burners.forEach((i, b) => {
-    if (alight(KIT, y, i)) burning += gives?.[b] ?? BURNS[y.kind[i] ?? NONE]?.gives ?? 0;
-  });
+  for (let b = 0; b < burners.length; b++) {
+    const i = burners[b] ?? 0;
+    if (alight(KIT, y, i)) burning += BURNS[y.kind[i] ?? NONE]?.gives ?? 0;
+  }
   return burning;
 }
 
@@ -561,6 +597,7 @@ export const KIT: Kit = {
   FOLIOS,
   DEADFALL,
   PACE,
+  PACE_MOST,
   ACROSS,
   POWER,
   TOP,

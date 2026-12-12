@@ -35,7 +35,7 @@
  * than tunnels go is a piece that cannot stand.
  */
 import { NEWER, type Newer, Reader, spanByte, spanOfByte, Writer } from "./bytes.ts";
-import { type Clock, clockAt, clockIn, hasClock, isFull, setClock } from "./clocks.ts";
+import { type Clock, clockAt, clockIn, hasClock, isFull } from "./clocks.ts";
 import { RULES } from "./kinds/list.ts";
 import { waysOn } from "./pieces.ts";
 import { OWN } from "./sizes.ts";
@@ -88,8 +88,6 @@ const QUARTER = 0x40000;
 export const PASSED = QUARTER;
 /** A piece's clock, kept only by a yard of version 27 (`CLOCKED`). */
 const CLOCK = 0x80000;
-/** What a clocked piece carries is under this many of its clock's denominators (`tick.ts`: a burner may owe fuel). */
-const CARRY_MOST = 4;
 /** The most kinds of thing, and of one thing, a piece's bytes may say it holds: past these the bytes are no yard's. */
 const KINDS_MOST = 255;
 const MANY_MOST = 1_000_000;
@@ -461,10 +459,16 @@ export function keptOnto(y: Yard, i: number, o: KeptPiece, studied: Goal | undef
   clockOnto(y, i, r, o);
 }
 
-/** Puts back a piece's clock as it was kept, and what it carried, for a kind with one: a clock the yard may no longer set is kept all the same. */
+/**
+ * Puts back a piece's clock as it was kept, and what it carried, below its denominator, for a kind
+ * with one: a clock the yard may no longer set is kept all the same (`clocksRefusal` lets it lower,
+ * never raise, what that uses past the yard's slots).
+ */
 function clockOnto(y: Yard, i: number, r: number, o: KeptPiece): void {
   const c = r >= 0 && hasClock(y.kind[i] ?? NONE) ? clockIn(o.clock) : null;
   if (c === null || isFull(c)) return;
-  setClock(y.holders, r, c);
-  y.holders.carry[r] = whole(o.carry, CARRY_MOST * c.d - 1) ?? 0;
+  const h = y.holders;
+  h.num[r] = c.n;
+  h.den[r] = c.d;
+  h.carry[r] = whole(o.carry, c.d - 1) ?? 0;
 }

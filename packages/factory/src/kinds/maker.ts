@@ -373,8 +373,10 @@ function onto(k: Kit, y: Yard, i: number, r: number, o: KeptPiece): void {
     // What a machine is making is what it last began (`lastRecipe`), though no save keeps that apart.
     h.last[r] = making;
   }
-  const fastest = Math.max(...k.PACE) * (k.TIMES_MOST[y.kind[i] ?? k.NONE] ?? 1);
-  workOnto(k, y, r, o, making === k.NONE ? fastest : (k.RECIPE[making]?.work ?? 0));
+  // Past a finished thing, a clocked machine may hold up to one go's work (`PACE_MOST`), and may have
+  // begun the next recipe on it (an assembler that went on to one of another pace, `tick.ts`).
+  const fastest = k.PACE_MOST * (k.TIMES_MOST[y.kind[i] ?? k.NONE] ?? 1);
+  workOnto(k, y, r, o, Math.max(fastest, making === k.NONE ? 0 : (k.RECIPE[making]?.work ?? 0)));
 }
 
 /**
