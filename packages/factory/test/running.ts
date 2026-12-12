@@ -106,7 +106,7 @@ async function build(pieces: number) {
   }
   F.stepTo(y, MINUTE);
   if ("refused" in F.play(y, { do: "collect", tick: y.tick })) throw new Error("Collect refused");
-  return { built: y, id, landRecordBytes: bytes.length, maxCommandBytes };
+  return { built: y, id, body, landRecordBytes: bytes.length, maxCommandBytes };
 }
 
 /** How many finished goods are in each crate, in tile order. */
@@ -128,7 +128,7 @@ function count(text: string): number {
 }
 
 export async function running(pieces: number) {
-  const { built, id, landRecordBytes, maxCommandBytes } = await build(pieces);
+  const { built, id, body, landRecordBytes, maxCommandBytes } = await build(pieces);
   const text = F.FACTORY.encode(built);
   if (count(text) !== pieces) throw new Error("Wrong saved piece count");
   const { land } = built;
@@ -163,7 +163,7 @@ export async function running(pieces: number) {
       0,
     ),
   };
-  return { yard, facts, copy };
+  return { yard, facts, copy, body };
 }
 
 /** One sample per 120 ticks or per encode of the opening collect. Interleave identical copies,
