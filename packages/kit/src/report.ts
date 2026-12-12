@@ -20,7 +20,6 @@ import type { LiveStatus } from "./realtime.ts";
 
 // The version of each game's rules this page was built with, made as it was built.
 const RULES = fromMacro("rulesVersions", () => rulesVersions());
-declare const LEAF_PAGE_BUILD: string;
 
 export const MOST = 5;
 export const LIVE_DOWN_MS = 60_000;
@@ -60,10 +59,12 @@ export function report(kind: PageErrorKind, message: string, stack = ""): void {
 }
 
 export function pageReport(page: Page): PageReport {
+  const build =
+    typeof document === "undefined" ? null : document.querySelector("script[data-guard]")?.getAttribute("data-build");
   return {
     page,
     version: RULES[GAME_OF[page]].slice(0, 64),
-    ...(typeof LEAF_PAGE_BUILD === "undefined" ? {} : { build: LEAF_PAGE_BUILD }),
+    ...(build ? { build } : {}),
     browser: browserOf(typeof navigator === "undefined" ? "" : navigator.userAgent),
   };
 }
