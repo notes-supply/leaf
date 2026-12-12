@@ -47,13 +47,14 @@ const HOURS: readonly (readonly [string, number])[] = [
   ["bridge", 35],
   ["townpower", 40],
   ["tower", 70],
-  ["airworks2", 22.2],
-  ["airworks3", 77.8],
-  ["furnace2", 33.3],
-  ["furnace3", 116.7],
-  ["mains", 69.4],
-  ["morehooks", 66.7],
-  ["steelcrates", 66.7],
+  // The research at half what it was tuned to, since 12-12 (the late game's research costs half).
+  ["airworks2", 11.1],
+  ["airworks3", 38.9],
+  ["furnace2", 16.7],
+  ["furnace3", 58.3],
+  ["mains", 34.7],
+  ["morehooks", 33.3],
+  ["steelcrates", 33.3],
 ];
 /** The lessons, in their order, and the one new thing each wants. */
 const LESSONS = [
@@ -131,15 +132,15 @@ describe("tier 9's tables", () => {
     expect([F.TIERS[9]?.name, F.tierName(9)]).toEqual(["The furnace", "Tier 9: The furnace"]);
   });
 
-  test("its nodes take 150 to 180 line-hours and its research 450 to 500, about 1.4 times tier 8's of each", () => {
+  test("its nodes take 150 to 180 line-hours and its research 225 to 250 (half since 12-12), about 1.4 times tier 8's of each", () => {
     const [eight, nine] = [tierHours(8), tierHours(9)];
     console.log(
       `line-hours, nodes and research: tier 8 ${eight.nodes.toFixed(1)} and ${eight.research.toFixed(1)}; tier 9 ${nine.nodes.toFixed(1)} and ${nine.research.toFixed(1)}`,
     );
     expect(nine.nodes).toBeGreaterThan(150);
     expect(nine.nodes).toBeLessThan(180);
-    expect(nine.research).toBeGreaterThan(450);
-    expect(nine.research).toBeLessThan(500);
+    expect(nine.research).toBeGreaterThan(225);
+    expect(nine.research).toBeLessThan(250);
     expect(nine.nodes / eight.nodes).toBeGreaterThan(1.35);
     expect(nine.research / eight.research).toBeGreaterThan(1.35);
   });

@@ -102,7 +102,7 @@ test("the charger's card says it charges 60, 90 and 120 cells a minute at its gr
 test("its pips show the bars of the cell it holds ready, fill as it charges, and are all out just after a beat", () => {
   expect([THREE, TWO, ONE, CHARGED.plain].map((n) => pipsOf(150, ready(n)))).toEqual([3, 2, 1, 0]);
   expect([0, 5, 10, 19].map((work) => pipsOf(150, { out: 255, working: true, work }))).toEqual([0, 1, 2, 3]);
-  expect([200, 204, 205].map((tick) => pipsOf(tick, ready(THREE)))).toEqual([0, 0, 3]);
+  expect([600, 604, 605].map((tick) => pipsOf(tick, ready(THREE)))).toEqual([0, 0, 3]);
 });
 
 test("a charged cell's card and a rocket's name the charger and the launch pad before either is known", async () => {
@@ -110,9 +110,9 @@ test("a charged cell's card and a rocket's name the charger and the launch pad b
   expect(madeOf(TWO)).toEqual([
     ["Charged from", [`${itemRef(CHARGED.plain)} `, `${itemRef(ONE)} `, `${itemRef(TWO)} `]],
     ["In", [`${machineRef(CHARGER)} 60 /min`]],
-    ["Every 20 seconds it becomes", [`${itemRef(ONE)} `]],
+    ["Every 60 seconds it becomes", [`${itemRef(ONE)} `]],
   ]);
-  expect(madeOf(ONE).at(-1)).toEqual(["Every 20 seconds it becomes", [`${itemRef(CHARGED.plain)} `]]);
+  expect(madeOf(ONE).at(-1)).toEqual(["Every 60 seconds it becomes", [`${itemRef(CHARGED.plain)} `]]);
   expect(madeOf(item("rocket"))).toEqual([
     ["Launched with", [`${itemRef(HULL)} ×900`, `${itemRef(FUEL)} ×3,600`, `${itemRef(THREE)} ×1,000`]],
     ["From", [`${machineRef(PAD)} `]],

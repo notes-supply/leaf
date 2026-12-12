@@ -21,7 +21,7 @@ export interface ChargeInfo {
   readonly plain: ItemName;
   /** The charged cells, by their bars: 1, 2 and 3. */
   readonly bars: readonly ItemName[];
-  /** Ticks between beats: 200, 20 seconds. */
+  /** Ticks between beats: 600, a minute (200 until 12-12). */
   readonly beat: number;
   /** The research a yard knows before its charged cells lose bars: the charger's. */
   readonly known: string;
@@ -35,6 +35,6 @@ export const CHARGE: ChargeInfo = {
   holds: 4,
   plain: "cell",
   bars: ["charged1", "charged2", "charged3"],
-  beat: 200,
+  beat: 600,
   known: "charging",
 };

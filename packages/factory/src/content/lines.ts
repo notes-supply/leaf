@@ -91,7 +91,7 @@ export const LINE_RESEARCH: readonly ResearchInfo[] = [
     tier: 8,
     name: "Charged lines",
     what: `Unlocks grade 9 belts, tunnels, splitters, joiners and sorters: ${perMinute(2400, "items")}.`,
-    cost: { star: 50000 },
+    cost: { star: 25000 },
     needs: ["charging", "lines4"],
     unlocks: { grades: lineGrades(9) },
   },

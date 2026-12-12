@@ -377,11 +377,14 @@ describe("keeping goals", () => {
     );
     const back = F.decode(JSON.stringify({ ...record(y), got: { [node]: more } }));
     if (!back) throw new Error("the yard does not read back");
-    expect([back.open.done[g], id(back), back.till, back.got[g]]).toEqual([
+    // The 7 of each past what it wants are paid back at the depot's price (`applyGot`), not dropped.
+    const paidBack = F.ALL_ITEMS.reduce((sum, n) => sum + ((want[n] ?? 0) > 0 ? 7 * F.arrivalOf(n, 0) : 0), 0);
+    expect([back.open.done[g], id(back), back.till, back.got[g], paidBack > 0]).toEqual([
       1,
       idOf(at(lessons, 1)),
-      pay * F.MILLI,
+      pay * F.MILLI + paidBack,
       null,
+      true,
     ]);
     const did = give(back, { do: "collect" });
     expect("refused" in did ? [] : did.log).toEqual([{ kind: "works_story", data: { node, title, pay } }]);

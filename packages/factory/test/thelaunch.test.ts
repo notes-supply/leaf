@@ -42,15 +42,16 @@ const HOURS: readonly (readonly [string, number])[] = [
   ["towncells", 28],
   ["threelights", 27],
   ["skyroad", 43],
-  ["cells", 11],
-  ["charging", 17],
-  ["hulls", 11],
-  ["rocketfuel", 11],
-  ["launchpad", 56],
-  ["charger2", 22],
-  ["charger3", 56],
+  // Tier 8's research at half SPEC-2's since 12-12 (the late game's research costs half).
+  ["cells", 5.5],
+  ["charging", 8.5],
+  ["hulls", 5.5],
+  ["rocketfuel", 5.5],
+  ["launchpad", 28],
+  ["charger2", 11],
+  ["charger3", 28],
   // Not SPEC-2's: the order clerk (automatic hand-over), at twice the dearest of tier 8's research before it.
-  ["clerk", 111],
+  ["clerk", 55.5],
 ];
 
 /** A goal's grade III line-hours: each thing it wants, as the planner counts it (`lineHours`: a rocket as its parts). */
@@ -167,23 +168,24 @@ function cellsEverywhere(tier: number): { y: F.Yard; charger: number; pad: numbe
 }
 
 describe("the beat", () => {
-  test("a charged cell with 3 bars on a belt, under a tunnel, in a crate, in a charger's way out and in a pad has 2 after the next tick that divides by 200, then 1, then is a cell", () => {
+  test("a charged cell with 3 bars on a belt, under a tunnel, in a crate, in a charger's way out and in a pad has 2 after the next tick that divides by 600, then 1, then is a cell", () => {
+    expect(F.CHARGED.beat).toBe(600);
     const { y, charger, pad, box } = cellsEverywhere(9);
-    until(y, 199);
+    until(y, 599);
     expect(everyCell(y)).toEqual([0, 0, 0, 16]);
     expect(y.tunnels.under.includes(THREE)).toBe(true);
     F.step(y);
-    expect([y.tick, everyCell(y)]).toEqual([200, [0, 0, 16, 0]]);
+    expect([y.tick, everyCell(y)]).toEqual([600, [0, 0, 16, 0]]);
     expect([y.holders.out[F.holderOf(y, charger)], holding(y, pad, bars), holding(y, box, bars)]).toEqual([
       TWO,
       [0, 7, 0],
       [0, 5, 0],
     ]);
-    until(y, 399);
+    until(y, 1199);
     expect(everyCell(y)).toEqual([0, 0, 16, 0]);
-    until(y, 400);
+    until(y, 1200);
     expect(everyCell(y)).toEqual([0, 16, 0, 0]);
-    until(y, 600);
+    until(y, 1800);
     expect(everyCell(y)).toEqual([16, 0, 0, 0]);
     // Each holder's count of different things it holds is kept right: one thing, a cell.
     expect([y.holders.kinds[F.holderOf(y, box)], y.holders.count[F.holderOf(y, box)]]).toEqual([1, 5]);
@@ -192,7 +194,7 @@ describe("the beat", () => {
     fill(y, both, ONE, 3);
     const r = F.holderOf(y, both);
     expect([y.holders.kinds[r], y.holders.count[r]]).toEqual([2, 5]);
-    until(y, 800);
+    until(y, 2400);
     expect([y.holders.kinds[r], y.holders.count[r], holding(y, both, [CELL, ONE])]).toEqual([1, 5, [5, 0]]);
     expect(y.holders.out[F.holderOf(y, charger)]).toBe(CELL);
   });
@@ -206,8 +208,8 @@ describe("the beat", () => {
   });
 
   test("the seconds to the next beat come from the tick alone", () => {
-    expect([0, 1, 193, 199, 200, 401].map(F.toBeat)).toEqual([200, 199, 7, 1, 200, 199]);
-    expect([F.secondsTo(200), F.secondsTo(61), F.secondsTo(7)]).toEqual(["20 seconds", "7 seconds", "1 second"]);
+    expect([0, 1, 593, 599, 600, 1201].map(F.toBeat)).toEqual([600, 599, 7, 1, 600, 599]);
+    expect([F.secondsTo(600), F.secondsTo(61), F.secondsTo(7)]).toEqual(["60 seconds", "7 seconds", "1 second"]);
   });
 });
 
@@ -383,16 +385,27 @@ describe("the launch pad", () => {
     expect([holding(y, pad, [HULL, FUEL]), chargedIn(y, pad)]).toEqual([[0, 0], 0]);
   }, 30_000);
 
-  test("with 600 a minute it never launches, and its charged cells never pass 550", () => {
+  test("with 600 a minute it launches within 2 minutes of being ready", () => {
     const { y, pad, starts } = doors(2);
+    while (y.launches.ever[0] === 0 && y.tick < 6000) {
+      for (const i of starts) drop(y, i);
+      F.step(y);
+    }
+    console.log(`600 a minute, 5 seconds old: launched at tick ${y.tick}`);
+    expect([y.launches.ever[0], y.depot[ROCKET], y.tick <= 1200]).toEqual([1, 1, true]);
+    expect([holding(y, pad, [HULL, FUEL]), chargedIn(y, pad)]).toEqual([[0, 0], 0]);
+  }, 30_000);
+
+  test("with 300 a minute it never launches, and its charged cells never pass 900", () => {
+    const { y, pad, starts } = doors(1);
     let most = 0;
-    for (let t = 0; t < 6000; t++) {
+    for (let t = 0; t < 12000; t++) {
       for (const i of starts) drop(y, i);
       F.step(y);
       most = Math.max(most, chargedIn(y, pad));
     }
-    console.log(`600 a minute, 5 seconds old: ${most} charged cells at most over 10 minutes`);
-    expect([y.launches.ever[0], y.depot[ROCKET] ?? 0, most <= 550, most >= 500]).toEqual([0, 0, true, true]);
+    console.log(`300 a minute, 5 seconds old: ${most} charged cells at most over 20 minutes`);
+    expect([y.launches.ever[0], y.depot[ROCKET] ?? 0, most <= 900, most >= 850]).toEqual([0, 0, true, true]);
     // What lost its last bar in it left by its front, into the cart stop.
     expect([(y.depot[CELL] ?? 0) > 1000, F.padAt(y, pad)?.clogged]).toEqual([true, false]);
   }, 30_000);
@@ -479,7 +492,7 @@ describe("the launch pad", () => {
     expect([F.status(y, pad)?.state, line()]).toEqual(["working", "Ready. Holds 0 of 100 charged cells."]);
     fill(y, pad, THREE, 28);
     fill(y, pad, ONE, 12);
-    until(y, 130);
+    until(y, 530);
     expect(line()).toBe("Ready. Holds 40 of 100 charged cells. 12 lose their last bar in 7 seconds.");
     fill(y, pad, CELL, 1000);
     expect(F.status(y, pad)).toMatchObject({
@@ -492,7 +505,7 @@ describe("the launch pad", () => {
     expect(F.status(dark, far)?.line).toBe("No power here. Place a pylon near it.");
   });
 
-  test("a test rocket, 100 charged cells at once: 2 chargers at grade I against its back do it, and 1 does not", () => {
+  test("a test rocket, 100 charged cells at once: 1 charger at grade I against its back does it, and 2 do it sooner", () => {
     const fired = [1, 2].map((chargers) => {
       const y = bareYard(32, 30, [27, 25]);
       const pad = padAt(y, [14, 14]);
@@ -508,11 +521,12 @@ describe("the launch pad", () => {
         F.step(y);
         most = Math.max(most, chargedIn(y, pad));
       }
-      return [chargers, (y.depot[TESTROCKET] ?? 0) > 0, most <= 100];
+      return [chargers, (y.depot[TESTROCKET] ?? 0) > 0, most <= 100, y.tick];
     });
-    expect(fired).toEqual([
-      [1, false, true],
+    expect(fired.map((f) => f.slice(0, 3))).toEqual([
+      [1, true, true],
       [2, true, true],
     ]);
+    expect((fired[1]?.[3] ?? 0) < (fired[0]?.[3] ?? 0)).toBe(true);
   }, 30_000);
 });

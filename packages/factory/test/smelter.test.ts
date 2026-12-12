@@ -17,10 +17,11 @@ import { BIN, smelterYard as stagedYard, SMELTS } from "./smelteryard.ts";
 
 const SMELTER = F.kind("smelter");
 const [SALVAGE, COPPER, INGOT, SLAG] = [F.item("salvage"), F.item("copper"), F.item("ingot"), F.item("slag")];
+/** At half what it was tuned to, since 12-12 (the late game's research costs half). */
 const RESEARCH = [
-  ["smelting", 27.8],
-  ["smelter2", 33.3],
-  ["smelter3", 116.7],
+  ["smelting", 13.9],
+  ["smelter2", 16.7],
+  ["smelter3", 58.3],
 ] as const;
 
 /** How the piece on a tile stands. */
@@ -124,7 +125,7 @@ describe("the scrap smelter's tables", () => {
     ]);
   });
 
-  test("its research comes after tier 9's: the smelter for 50,000 Steel folios once the Steel folio's lesson is done, and its grades on the scale of the furnace's", () => {
+  test("its research comes after tier 9's: the smelter for 25,000 Steel folios once the Steel folio's lesson is done, and its grades on the scale of the furnace's", () => {
     const ids = F.GOALS.map((g) => g.id);
     // Only tier 10's research (`thelongroad.test.ts`) and the plan archive come after it.
     const tens = F.RESEARCH.filter((r) => r.tier === 10).length + 1;
@@ -137,7 +138,7 @@ describe("the scrap smelter's tables", () => {
     const smelting = F.GOALS[F.goal("smelting")];
     expect([smelting?.needs.map((n) => F.GOALS[n]?.id), smelting?.want[F.item("steelfolio")]]).toEqual([
       ["steelfolios"],
-      50_000,
+      25_000,
     ]);
     // Cheaper than the second-tier furnaces the foundry needs, as dear as its own grades' scale.
     expect(lineHours(F.goal("smelting"))).toBeLessThan(lineHours(F.goal("furnace2")));
