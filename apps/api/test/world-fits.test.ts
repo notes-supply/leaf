@@ -2,7 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { fits, suggestedHome, yardNeeds } from "@sequoia-leaf/country";
+import { fits, suggestedHome, yardNeeds, yardRule } from "@sequoia-leaf/country";
+import { siteLandText } from "@sequoia-leaf/country/world";
 import * as F from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
@@ -128,3 +129,37 @@ describe("a fresh claim's plots (Astra 12-12: site 103's Tar Pits could not be w
     expect(F.unworkedPlots(y).map((p) => y.land.plots[p]?.id)).toEqual([]);
   });
 });
+
+describe("one rule for a yard's land (leaf#697's bot: a card refused site 4 while the move there laid)", () => {
+  // Ten home sites from the smallest yard box to the largest.
+  const bySize = homes.toSorted((a, b) => a.site.yard.w * a.site.yard.h - b.site.yard.w * b.site.yard.h);
+  const ten = Array.from({ length: 10 }, (_, k) => bySize[Math.floor((k * (bySize.length - 1)) / 9)]).filter(
+    (h) => h !== undefined,
+  );
+  /** What the page shows for a site and what the move there does, each as one word and the land record's id. */
+  const sides = (y: F.Yard) =>
+    ten.map(({ site, place }) => {
+      const shown = siteLandText(ground, site, place, y);
+      const took = placing(ground, site, place, F.encode(y), new Map());
+      return {
+        site: site.id,
+        page: fits(site, yardNeeds(y)) ? ("text" in shown ? idOf(shown.text) : "refused") : "too_small",
+        move: "refused" in took ? (took.refused === "too_small" ? "too_small" : "refused") : took.record.id,
+      };
+    });
+
+  it("a yard that built nothing but its depot and has run: the page's land and fit are the move's, site by site", () => {
+    const y = F.create({ seed: 4 });
+    y.tick = 1200;
+    const apart = sides(y).filter((s) => s.page !== s.move);
+    expect(apart).toEqual([]);
+  }, 120_000);
+
+  it("a yard that never ran still takes a new yard's first land, on the page and in the move", () => {
+    const y = F.create({ seed: 4 });
+    expect(yardRule(y).home?.built?.fresh).toBe(true);
+    expect(sides(y).filter((s) => s.page !== s.move)).toEqual([]);
+  }, 120_000);
+});
+
+const idOf = (body: string): string => new Bun.CryptoHasher("sha256").update(body).digest("hex");
