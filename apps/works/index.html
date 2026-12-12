@@ -1696,6 +1696,10 @@
         box-sizing: border-box;
         pointer-events: none;
       }
+      /* A card or Fika is already explaining the yard. Keep the tool hint out of its way. */
+      body:has(#catsay:not([hidden]), .k-info.sheet) #coach:not(.on-card) {
+        visibility: hidden;
+      }
       #coach::after {
         left: var(--tail, calc(var(--u) * 5));
       }
@@ -2077,7 +2081,7 @@
       }
       /*
        * A phone, either way up (the kit's small screen): the yard has the screen. The tools are one row
-       * that scrolls sideways, cut through a tool at its edge so that it plainly goes on; the yard's
+       * that scrolls sideways, using the full width for whole tools before the next one peeks in; the yard's
        * books are a column down the right side, under the top bar, which what hangs under the top bar
        * leaves room for; and the line over the tools takes no room while it has nothing to say, but for
        * its buttons.
@@ -2086,12 +2090,6 @@
         #dock {
           --slot: calc(var(--u) * 21);
           max-width: calc(100vw - var(--edge) * 2);
-          /* Whole tools and half of one more, inside the frame and padding. */
-          --ends: calc(var(--u) * 6 + var(--k-label-gap) * 2);
-          max-width: calc(
-            round(down, 100vw - var(--edge) * 2 - var(--ends) - var(--slot) / 2, var(--slot) + var(--k-label-gap)) +
-              var(--slot) / 2 + var(--ends)
-          );
         }
         #tools {
           display: flex;
@@ -2281,10 +2279,6 @@
         }
         #dock {
           max-width: var(--most);
-          max-width: calc(
-            round(down, var(--most) - var(--u) * 8 - var(--slot) / 2, var(--slot) + var(--u)) + var(--slot) / 2 +
-              var(--u) * 8
-          );
         }
         #hand {
           display: grid;

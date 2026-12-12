@@ -1013,8 +1013,21 @@ const gutters = act(`(() => {
       if (distance + 0.1 < minimum) close.add([a.parentElement.id || a.parentElement.className, a.className, b.className, distance].join(' '));
     }
   }
+  // Count whole tools, including both rows on wide screens. A partially exposed slot is a
+  // scroll cue, not another tool. The tools use display:contents when the dock itself wraps.
+  const strips = [];
+  for (const selector of ['#tools', '#dock:not(:has(#tools))', '.cr-dock', '.cr-sortbar .k-tabs', '.k-settings > .k-tabs', '#panel .k-tabs', '.menu .k-tabs', '#hand .grades', '#hand .tints', '#hand .places', '.cr-table .cr-grid']) {
+    for (const row of document.querySelectorAll(selector)) {
+      const area = getComputedStyle(row).display === 'contents' ? row.parentElement : row;
+      if (!area.clientWidth || !area.checkVisibility({visibilityProperty:true,opacityProperty:true})) continue;
+      const frame = area.getBoundingClientRect();
+      const items = [...row.children].filter(e => e.clientWidth).map(e => e.getBoundingClientRect());
+      const whole = items.filter(r => r.left >= Math.max(0, frame.left) - .1 && r.right <= Math.min(innerWidth, frame.right) + .1);
+      if (items.length) strips.push([selector, whole.length, items.length, items[0].width, items[0].height]);
+    }
+  }
   document.documentElement.append(box);
-  return {outlines:box.childElementCount, close:[...close]};
+  return {outlines:box.childElementCount, close:[...close], strips};
 })()`);
 
 /** The same live cards across sizes, including actions in reach and words in narrow columns. */

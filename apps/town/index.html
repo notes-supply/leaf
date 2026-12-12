@@ -504,7 +504,7 @@
         flex: none;
         align-items: center;
         gap: var(--k-row-gap);
-        padding: var(--k-label-gap) var(--k-label-gap) var(--k-label-gap) var(--k-group-gap);
+        padding: var(--k-label-gap) var(--k-label-gap) var(--k-label-gap) var(--k-inline-gap);
         background: var(--k-ink);
       }
       #chat .chat-line::before {
@@ -1189,12 +1189,15 @@
           background: linear-gradient(180deg, #1a0f1e11 35%, #1a0f1eb8 100%);
         }
         #panel {
-          left: var(--edge);
-          right: var(--edge);
+          left: max(var(--k-label-gap), env(safe-area-inset-left));
+          right: max(var(--k-label-gap), env(safe-area-inset-right));
           width: auto;
           top: auto;
           bottom: calc(var(--dock) + var(--u) * 2);
           max-height: min(52dvh, calc(100dvh - var(--dock) - var(--top) - var(--u) * 30));
+        }
+        #panel > .k-body {
+          gap: var(--k-label-gap);
         }
         #panel.slide {
           animation-name: slide-up;

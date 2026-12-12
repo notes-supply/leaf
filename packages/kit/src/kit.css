@@ -352,6 +352,13 @@ button.k-label:hover {
 .k-panel:has(> .k-head) > * {
   padding-inline: var(--k-gutter);
 }
+/* The last scroll window owns the bottom inset too, so its focus rings fit without scrolling. */
+.k-panel:has(> .k-head):has(> .k-body:last-child) {
+  padding-bottom: 0;
+}
+.k-panel:has(> .k-head) > .k-body:last-child {
+  padding-bottom: var(--k-gutter);
+}
 /* A gift or award marks one moment. Keep the title over the centre of the pictures, independent
  * of the close button, and the action on that same axis. Short captions share a baseline. */
 .k-panel.moment {
@@ -852,6 +859,7 @@ button.k-slot:hover {
  * (`--sheet-floor`, its height). It has no rim at its sides: a beam along its top, pegged at each end.
  */
 .k-tip.k-info.sheet {
+  --k-info-gap: var(--k-row-gap);
   border-width: calc(var(--u) * 5) 0 0;
   border-image: var(--k-f-eave) 5 6 0 / calc(var(--u) * 5) calc(var(--u) * 6) 0;
   background: var(--k-plum);
@@ -1246,6 +1254,9 @@ button.k-info-stat:hover .k-label,
   flex-direction: row;
   flex-wrap: wrap;
   gap: var(--k-row-gap);
+}
+.k-info.sheet .k-info-acts {
+  gap: var(--k-label-gap);
 }
 .k-info-acts > .k-btn {
   flex: 1 1 auto;
@@ -2170,10 +2181,14 @@ button.k-cap.waiting {
 /* On a phone the panel takes the width, and a row of the Keys tab puts its keys over its words. */
 @media (max-width: 760px), (max-height: 500px) {
   .k-settings-scrim {
-    padding: var(--k-row-gap);
+    padding: var(--k-row-gap) 0;
   }
   .k-settings-page {
+    gap: var(--k-label-gap);
     padding-block: var(--k-label-gap);
+  }
+  .k-settings-shelf {
+    margin-top: var(--k-label-gap);
   }
   .k-settings-key {
     /* Room for four keys in a row: W, A, S and D. */

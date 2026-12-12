@@ -279,7 +279,10 @@ function coach(n: Nudge | null): void {
   // Under what is at the top of the page, over what is at the bottom; over a card's ways, whose buttons are under them.
   const below = part !== "ways" && r.top < window.innerHeight / 2;
   const x = Math.round(Math.min(Math.max(8, r.left + r.width / 2 - b.width / 2), window.innerWidth - b.width - 8));
-  const y = Math.round(below ? r.bottom + 10 : r.top - b.height - 10);
+  // A hint pointing to a tool also clears the instruction line above the shelf.
+  const hand = $("hand");
+  const above = part === "tool" && shown(hand) ? Math.min(r.top, hand.getBoundingClientRect().top) : r.top;
+  const y = Math.round(below ? r.bottom + 10 : above - b.height - 10);
   box.classList.toggle("below", below);
   box.classList.toggle("on-card", part === "ways");
   box.style.transform = `translate(${x}px, ${y}px)`;

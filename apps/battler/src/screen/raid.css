@@ -674,7 +674,7 @@ button.offer:active {
   gap: var(--k-label-gap);
   box-sizing: border-box;
   height: calc(var(--u) * 9);
-  padding: var(--k-label-gap) var(--in) var(--in);
+  padding: 0 var(--in) var(--in);
   background: var(--foot);
 }
 .offer .name {
@@ -1999,7 +1999,9 @@ body[data-rule] #says {
       flex-direction: row;
       gap: var(--k-label-gap);
     }
+    /* Leave the full first line for three signs. The count sits beneath their ink. */
     .offer .have {
+      top: calc(var(--in) + var(--half) * 11 + var(--k-label-gap));
       padding: 0;
       background: none;
     }
@@ -2310,6 +2312,7 @@ body[data-rule] #says {
   /* The front page one part under another, all of it scrolling: the categories a row of tabs, their modes a row under them. */
   /* Held at the top of the window: a shorter page never moves what is above its card. */
   #modal[data-page="front"] {
+    padding-inline: var(--k-label-gap);
     align-items: start;
   }
   /* A board of one height whatever it lists: its rows scroll, the Wilds' tabs stay under them. */
@@ -2335,6 +2338,10 @@ body[data-rule] #says {
   .page.front {
     height: calc(100dvh - var(--u) * 8);
   }
+  .page.front > .menu,
+  .page.front .menu-cols {
+    gap: var(--k-label-gap);
+  }
   .menu-cols {
     display: flex;
     flex-direction: column;
@@ -2349,11 +2356,12 @@ body[data-rule] #says {
   }
   /* Tabs fit across a phone: the categories by their names alone, every tab as narrow as its name. */
   .menu .k-tabs > .k-btn {
+    flex-basis: auto;
     min-width: 0;
     padding-inline: var(--k-label-gap);
   }
   .cats > .k-btn {
-    flex: 1;
+    flex: 1 1 auto;
     justify-content: center;
     min-height: calc(var(--u) * 20);
   }

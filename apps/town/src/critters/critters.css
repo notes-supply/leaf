@@ -1158,7 +1158,7 @@ button.cr-bagged {
   }
   .cr-dock {
     justify-self: stretch;
-    gap: 0;
+    gap: var(--k-label-gap);
     padding-bottom: env(safe-area-inset-bottom);
   }
   .cr-tab,
@@ -1360,6 +1360,10 @@ button.cr-bagged {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto;
     padding-top: max(var(--k-gutter), var(--top));
+  }
+  /* Keep the close button and arrows on the same plane when the profile scrolls. */
+  #critters .co-x {
+    position: absolute;
   }
   #critters .co-prev,
   #critters .co-next {
