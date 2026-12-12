@@ -413,6 +413,14 @@ function offerViews(): View[] {
   ];
   const saltby = "worksScreenAt(2011, 3235)";
   const dock = "(() => { const d = works.where('loading')[0]; return works.page(d.x, d.y); })()";
+  const troubled = "(() => { const d = works.trouble()[0]; return works.page(d.x, d.y); })()";
+  const toTrouble = [
+    [
+      "eval",
+      "(() => { works.close(); const d = works.trouble()[0]; if (!d) return 'none in trouble'; works.look(d.x, d.y); return 'looked'; })()",
+    ],
+    ["wait", 1500],
+  ];
   // Each view puts away the last one's card first: a press on the dock while its card is pinned would put it away.
   // Sent once (the nearest town: the list's first "Send here", or the map's first town), Send to is refused after.
   const routed = [
@@ -501,6 +509,18 @@ function offerViews(): View[] {
         ["eval", "document.querySelector('.here-card').offsetHeight"],
         fonts,
       ],
+    },
+    {
+      name: "p412-trouble",
+      what: "The first piece in trouble, by a finger",
+      ...PHONE,
+      acts: [...back, ...toTrouble, ["finger", "down", troubled], ["wait", 60], ["finger", "up", troubled], ...cardUp],
+    },
+    {
+      name: "desk-trouble",
+      what: "The first piece in trouble, by a mouse",
+      ...desk,
+      acts: [...back, ...toTrouble, ["downAt", troubled], ["upAt", troubled], ...cardUp],
     },
     { name: "dock", what: "A loading dock's card, by a mouse", ...narrow, acts: byMouse },
     { name: "phone-dock", what: "A loading dock's card, by a finger", w: 390, h: 844, ratio: 3, acts: byFinger },

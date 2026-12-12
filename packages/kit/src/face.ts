@@ -92,6 +92,8 @@ export interface Description {
   readonly brief?: string;
   readonly aside?: Node | string | null;
   readonly chips?: readonly Chip[];
+  /** What is wrong with it and what to do: first, straight under its status, above its numbers and rows. */
+  readonly trouble?: readonly Block[];
   readonly stats?: readonly (Stat | string)[];
   readonly sections?: readonly Section[];
   readonly blocks?: readonly Block[];
@@ -100,9 +102,10 @@ export interface Description {
   readonly coming?: Promise<unknown>;
 }
 
-export type Part = "head" | "glance" | "chips" | "stats" | "sections" | "blocks" | "rows" | "actions";
+export type Part = "head" | "glance" | "trouble" | "chips" | "stats" | "sections" | "blocks" | "rows" | "actions";
 
 const PARTS: readonly (readonly [Part, (d: Description, pinned: boolean) => boolean])[] = [
+  ["trouble", (d) => (d.trouble?.length ?? 0) > 0],
   ["chips", (d) => (d.chips?.length ?? 0) > 0],
   ["stats", (d) => (d.stats?.length ?? 0) > 0],
   ["sections", (d) => (d.sections?.length ?? 0) > 0],
@@ -513,6 +516,8 @@ function partOf(part: Exclude<Part, "head">, d: Description, f: Face, h: Hands):
   switch (part) {
     case "glance":
       return el("p", "k-read k-info-glance", { text: d.glance ?? "" });
+    case "trouble":
+      return el("div", "k-info-part k-info-blocks", {}, ...(d.trouble ?? []).map(blockOf));
     case "chips":
       return el("div", "k-info-part k-info-chips", {}, ...(d.chips ?? []).map((c) => chipOf(c, h)));
     case "stats":

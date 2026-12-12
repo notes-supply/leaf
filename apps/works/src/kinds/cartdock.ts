@@ -14,7 +14,7 @@ import { must } from "@sequoia-leaf/kit/util.ts";
 import { dockSprites, fillOf } from "../art/docks.ts";
 import { bell, burst, heldAt } from "./docking.ts";
 import type { KindPage } from "./kind.ts";
-import { routeActions, routeBlocks, routeStats } from "./route-card.ts";
+import { routeActions, routeBlocks, routeStats, routeTrouble } from "./route-card.ts";
 
 export const cartdock: KindPage = {
   dock: 27,
@@ -35,6 +35,7 @@ export const cartdock: KindPage = {
   standing: {
     blocks: (p, hands) => (hands === undefined ? [] : routeBlocks(p.x, p.y, false, hands)),
     stats: (p, hands) => (hands === undefined ? [] : routeStats(p.x, p.y, false, hands)),
+    trouble: (p, hands) => (hands === undefined ? [] : routeTrouble(p.x, p.y, false, hands)),
     more: (_art, p, hands) => routeActions(p.x, p.y, false, hands),
   },
 };

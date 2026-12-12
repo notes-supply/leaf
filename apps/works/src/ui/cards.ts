@@ -537,11 +537,11 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
     ...base,
     stats: [...ownPace(base.stats, p.flow, paceNow(own, p)), ...(own?.stats?.(p, hands) ?? [])],
     tag: el("span", p.trouble ? "k-coral" : "", { text: saidOf(p) }),
-    // What is wrong and what to do about it comes first; the numbers are under it.
+    // What is wrong and what to do about it comes first, straight under the status; the numbers and rows are under it.
+    trouble: [...(own?.trouble?.(p, hands) ?? []), ...(advice ? [{ body: advice }] : [])],
     blocks: [
       ...spareBlocks(m),
       ...(own?.blocks?.(p, hands) ?? []),
-      ...(advice ? [{ body: advice }] : []),
       ...(p.flow ? [{ body: flowNode(art, p.flow) }] : []),
       ...lines(p.numbers),
       ...wayBlocks(art, m.grade, p, hands),

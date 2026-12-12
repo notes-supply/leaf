@@ -131,6 +131,12 @@ function joinedBlocks(r: RouteView): Block[] {
   ];
 }
 
+/** Why a cart dock is stopped, for the top of its card; nothing while it hands on, or for a loading dock. */
+export function routeTrouble(x: number, y: number, load: boolean, hands: RouteHands): Block[] {
+  const stops = load ? null : (hands.dockAt(x, y, load).joined?.stops ?? null);
+  return stops === null ? [] : [{ body: stopWords(stops) }];
+}
+
 /** A dock's route in rows: none while it is not joined. */
 export function routeStats(x: number, y: number, load: boolean, hands: RouteHands): Stat[] {
   const d = hands.dockAt(x, y, load);
@@ -154,11 +160,9 @@ export function stopWords(s: Stop): string {
   return `Stopped: the ${name} ahead does not take ${ITEM_INFO[s.thing]?.many ?? "it"}.`;
 }
 
-/** What a cart dock's card says of how it hands on: what stops it first, then its route, its way, and at an outpost how the house is fed. */
+/** What a cart dock's card says of how it hands on: its route, its way, and at an outpost how the house is fed (what stops it is `routeTrouble`). */
 function cartDockBlocks(d: DockView): Block[] {
-  const stops = d.joined?.stops ?? null;
   return [
-    ...(stops === null ? [] : [{ body: stopWords(stops) }]),
     ...(d.joined === null ? notJoined(d.loading) : joinedBlocks(d.joined)),
     { body: HANDS_AHEAD },
     ...(d.outpost ? [{ body: FEEDING_THE_HOUSE }] : []),
