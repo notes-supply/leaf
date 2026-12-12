@@ -278,8 +278,8 @@ function planStrip(tone: Tone, len: number, vertical: boolean, dash: number): HT
 }
 
 /**
- * Draws 1-pixel dashed owned plot borders over a far plan or the yard's map (`owned`, when offered), and round the plots
- * for sale listed (`sale`) in their own tone, culling plots outside `view`.
+ * Draws 1-pixel dashed owned plot borders over a far plan or the yard's map (`owned`), and round the plots for sale
+ * listed (`sale`) in their own tone, culling plots outside `view`.
  */
 export function drawPlanBorders(
   g: Pen,
@@ -305,7 +305,7 @@ export function drawPlanBorders(
     }
   };
   for (const n of sale) outline(n, SALE);
-  if (!owned || !bordersAvailable(y)) return;
+  if (!owned) return;
   for (let n = 0; n < land.plots.length; n++) {
     const plot = land.plots[n];
     if (plot && y.plots.includes(plot.plot)) outline(n, OWNED);
