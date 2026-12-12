@@ -3,7 +3,7 @@
  * the browser. Run from this checkout, without an outer lock. Two fresh launches of each timed view
  * check repeatability under load. A spread over 5% gets one retry with both slots held.
  * bun apps/works/review/cost.ts <ref> vulkan|swiftshader|firefox [--world 1|10|stress] [--seconds 2]
- *     [--scene all|near|yard|rest|walk|large|bench|zoom|visit|door|door-walk|door-zoom] [--size 1920x953] [--px 3] [--dpr 1|2]
+ *     [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom] [--size 1920x953] [--px 3] [--dpr 1|2]
  *     [--out dir] [--shots] [--gc] [--profile] [--uncapped] [--settle 2.5] [--exclusive]
  * --scene bench --pieces 4836|14508|24180|48360 stages a running yard (1, 3, 5 or 10 times the
  * largest saved on 12 December). Add --rules for the page and server hour, tick and encode costs.
@@ -29,7 +29,7 @@
  * of one view (e.g. --scene door or --scene zoom --px 3). Only the profiling build splits the
  * page’s plan and card laps at the painter calls. The profiler affects frame times.
  * A pre-country ref plays its own yard with the country closed. Each ref uses its own rules,
- * tour, workers and play server. Use --scene to lengthen a sample without a long browser run.
+ * tour, workers and play server. For long yard samples run stand, walk, pan and rest separately.
  */
 /* oxlint-disable no-await-in-loop -- wait for this server before starting its browser */
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -38,9 +38,10 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { firefoxViews, type GcView } from "../../../packages/kit/tools/gc.ts";
+import { countryRests, mapFar, natural } from "../src/zoom.ts";
 import type { PlayerFacts } from "./as-players.ts";
 import type { Sample } from "./cost-page.ts";
-import { stages } from "./cost-stages.ts";
+import { omissionsFor, stages } from "./cost-stages.ts";
 
 const {
   values,
@@ -70,7 +71,7 @@ const {
     profile: { type: "boolean" },
   },
 });
-const [width, height] = values.size.split("x").map(Number);
+const [width = 0, height = 0] = values.size.split("x").map(Number);
 const ms = Number(values.seconds) * 1000;
 const scale = values.world === "stress" ? "stress" : Number(values.world);
 const scene = values.scene;
@@ -84,8 +85,8 @@ if (
   (values.drawn && (!values.px || values.profile || values.gc)) ||
   (values.knockout &&
     (scene !== "door-zoom" || Number(values.px) !== 4 || values.gc || values.profile || values.shots)) ||
-  !width ||
-  !height ||
+  !(Number.isInteger(width) && width > 0) ||
+  !(Number.isInteger(height) && height > 0) ||
   !ref ||
   !machine ||
   !["vulkan", "swiftshader", "firefox"].includes(machine) ||
@@ -95,6 +96,8 @@ if (
     "all",
     "near",
     "yard",
+    "stand",
+    "pan",
     "rest",
     "walk",
     "large",
@@ -111,14 +114,53 @@ if (
   !(ms >= 500 && ms <= 120000)
 )
   throw new Error(
-    "Usage: bun apps/works/review/cost.ts <ref> vulkan|swiftshader|firefox [--world 1|10|stress] [--scene yard|rest|walk|large|zoom|visit|door|door-walk|door-zoom]",
+    "Usage: bun apps/works/review/cost.ts <ref> vulkan|swiftshader|firefox [--world 1|10|stress] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom]",
   );
 if (values.profile) {
   if (machine === "firefox" || scene === "all" || scene === "near" || values.gc || (zoom && !values.px))
     throw new Error("Use --profile on a single Chromium view, without --gc");
   process.env["PAGES_KEEP_NAMES"] = "1";
 }
+const group = scene === "all" || scene === "near";
+const yard = group || scene === "yard" || scene === "large" || scene === "bench";
+
+/** Lower bound for one launch. A/A can split between launches, never in the middle of one.
+ * No allowance for building, opening or the card falling behind. The HUD and extra regions can
+ * only add zoom steps to the first region's ladder on a clear screen. */
+function checkHold(): void {
+  let views = pieces ? 3 : group ? 7 : yard || scene === "door-walk" ? 4 : 1;
+  let waits = settle * (group ? 4 : scene === "visit" ? 2 : 1);
+  if (pieces) waits += 1500;
+  else if (yard || scene === "rest") waits += 2400;
+  // The waits after a Works navigation may overlap its settling time. Count only those in town.
+  if (group) waits += 2 * 1200 + 600;
+  else if (scene.startsWith("door")) waits += 600;
+  if (values.knockout) {
+    views = omissionsFor(!!values.detail).length;
+    waits += views * 600;
+  } else if ((zoom || scene === "all") && !values.px) {
+    const w = width * Number(values.dpr);
+    const h = height * Number(values.dpr);
+    const base = natural(w, h);
+    const world = Bun.spawnSync(["git", "cat-file", "-e", ref + ":packages/world/src/regions.ts"], {
+      cwd: import.meta.dir,
+      stderr: "ignore",
+    });
+    const rungs = world.exitCode === 0 ? countryRests(mapFar(w, h), base).slice(0, -1) : [];
+    const count = rungs.length || Math.max(1, base - 1);
+    views = (group ? views : 0) + count;
+    waits += count * 350 + rungs.filter((z) => z >= 2 / 16 && z <= 8 / 16).length * 1600;
+  }
+  if (values.profile) views += pieces ? 2 : scene === "door-walk" ? 3 : 1;
+  if (views * ms + waits < 176_000) return;
+  throw new Error(
+    `${views} recordings and waits need at least ${Math.floor((views * ms + waits) / 1000)} s in one 176 s hold. ` +
+      "Shorten --seconds or --settle. Run --scene stand, walk, pan, rest, visit, large and door separately. " +
+      "For zoom or door-zoom use --px for one step.",
+  );
+}
 if (!process.env["COST_SCOPED"]) {
+  checkHold();
   const cmd = Bun.spawn(["bash", join(import.meta.dir, "cost-run.sh"), ...process.argv.slice(2)], {
     stdin: "inherit",
     stdout: "inherit",
@@ -177,8 +219,7 @@ function steps(visit: string, country: boolean): unknown[][] {
     ev(`({factory:bench.facts(), holds:works.holds(), page:${values.rules ? "bench.cost()" : "null"}})`);
     return list;
   }
-  const yard = scene === "all" || scene === "near" || scene === "yard" || scene === "large" || scene === "bench";
-  if (yard) {
+  if (yard || scene === "stand") {
     const name = scene === "large" || scene === "bench" ? scene : "small";
     call(`measure("${name}",${ms})`);
     shot(name);
@@ -192,7 +233,8 @@ function steps(visit: string, country: boolean): unknown[][] {
     list.push(["keyUp", "d", "KeyD"]);
     ev('(function(){if(works.state().you?.x===window.feet) throw Error("Did not walk"); return true})()');
   }
-  if (yard) call(`measure("pan",${ms})`);
+  if (yard || scene === "pan") call(`measure("pan",${ms})`);
+  if (scene === "pan") shot("pan");
   if (yard || scene === "rest") {
     call("rest(true)");
     list.push(["wait", 2400]);
@@ -219,7 +261,7 @@ function steps(visit: string, country: boolean): unknown[][] {
     zooms("window.cost.");
     if (scene === "all") call("resetZoom()");
   }
-  if (scene === "all" || scene === "near" || scene === "visit") {
+  if (group || scene === "visit") {
     ev(`(location.href=${JSON.stringify(path + "?of=" + encodeURIComponent(visit))},true)`);
     list.push(["wait", 1200]);
     call(`ready(${settle})`);
@@ -266,7 +308,7 @@ function steps(visit: string, country: boolean): unknown[][] {
       }
     }
   }
-  if (scene === "all" || scene === "near") {
+  if (group) {
     // Close the live yard before replacing it on the play server.
     ev("(location.href='/play/town/', true)");
     list.push(["wait", 1200]);

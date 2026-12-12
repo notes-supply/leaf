@@ -24,6 +24,10 @@ export function stages(tree: string, detail: boolean): string[] {
   skip("scene", "marks", "drawPlanMarks(g, w, dx, dy);");
   skip("scene", "labels", "inFrame(() => drawCountryNames(g, at));");
   skip("scene", "traffic", "inFrame(() => drawCountryTop(g, at));");
+  return omissionsFor(detail);
+}
+
+export function omissionsFor(detail: boolean): string[] {
   return detail
     ? [
         "land",

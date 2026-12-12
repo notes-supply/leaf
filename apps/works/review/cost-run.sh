@@ -30,11 +30,6 @@ for arg in "$@"; do
   if [[ $arg = --exclusive ]]; then modes=(both); fi
   if [[ $arg = --profile || $arg = --gc || $arg = --knockout ]]; then profile=1; fi
 done
-# Avoid two high-priority recordings on the same cores. Queue before taking any heavy slot.
-if [[ ${modes[0]} = one ]]; then
-  exec 7>"$locks/works-cost-$cores.lock"
-  flock -w 3300 7
-fi
 export COST_SCOPED=1
 # Take both samples in one slot when the first is short. Release between long launches.
 # 43 means another batch of region growth, 44 means a separate slot for the second sample.
@@ -96,20 +91,31 @@ batch() {
     if [[ $code != 43 ]]; then return "$code"; fi
   done
 }
-if (( profile )); then
-  batch one "$@"
-  exit 0
-fi
-for mode in "${modes[@]}"; do
-  export COST_FIRST="$control/$mode.json"
-  export COST_PASS=1
-  rc=0
-  batch "$mode" "$@" || rc=$?
-  if (( rc == 44 )); then
-    export COST_PASS=2
+# Parse the rest of the script before waiting. A long queue can outlast a checkout of a new version.
+launch() {
+  # Avoid two high-priority recordings on the same cores. Queue before taking any heavy slot.
+  if [[ ${modes[0]} = one ]]; then
+    exec 7>"$locks/works-cost-$cores.lock"
+    flock -w 3300 7
+  fi
+  if (( profile )); then
+    batch one "$@"
+    exit 0
+  fi
+  for mode in "${modes[@]}"; do
+    export COST_FIRST="$control/$mode.json"
+    export COST_PASS=1
     rc=0
     batch "$mode" "$@" || rc=$?
-  fi
-  if [[ $rc != 42 || $mode = both ]]; then exit "$rc"; fi
-  echo 'A/A outside tolerance. Repeating with both slots.'
-done
+    if (( rc == 44 )); then
+      export COST_PASS=2
+      rc=0
+      batch "$mode" "$@" || rc=$?
+    fi
+    if [[ $rc != 42 || $mode = both ]]; then exit "$rc"; fi
+    # Both slots already exclude any other recording. Free the pin while waiting for them.
+    exec 7>&-
+    echo 'A/A outside tolerance. Repeating with both slots.'
+  done
+}
+launch "$@"
