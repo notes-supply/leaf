@@ -1,4 +1,4 @@
-import { deliver, everyPage, type Note, NOTES, type Post, postsOf, toPost } from "../src/notes.ts";
+import { deliver, everyPage, type Note, NOTES, patiently, type Post, postsOf, toPost } from "../src/notes.ts";
 import { addedBy, unrecorded } from "./added.ts";
 
 const WORKFLOW = ".github/workflows/news.yml";
@@ -35,8 +35,12 @@ const DIGEST = process.env["DIGEST"] === "true";
 const PAGE = 100;
 const contextOf = (id: string): string => `news/${CHANNEL}/${id}`;
 
+// GitHub refuses a burst of reads (its secondary rate limit): each is asked in turn and waits out a refusal.
+const github = (url: string, init: RequestInit = {}): Promise<Response> =>
+  patiently(() => fetch(url, { ...init, headers: HEADERS }), Bun.sleep, Date.now);
+
 async function statusesOf(sha: string, page: number): Promise<readonly unknown[]> {
-  const res = await fetch(`${API}/commits/${sha}/statuses?per_page=${PAGE}&page=${page}`, { headers: HEADERS });
+  const res = await github(`${API}/commits/${sha}/statuses?per_page=${PAGE}&page=${page}`);
   const list: unknown = res.ok ? await res.json() : null;
   if (!Array.isArray(list)) throw new Error(`news.ts: the statuses of ${sha} did not read (${res.status})`);
   return list;
@@ -60,23 +64,34 @@ const due = toPost(NOTES, {
   merged: (id) => added.get(id)?.at ?? Number.NEGATIVE_INFINITY,
   taken: () => false,
 });
-const dueIds = due.map((n) => n.id);
-const lost = unrecorded(dueIds, added);
+// Off the digest run only a "post": "now" note can go out; with none due, no mark is read.
+const sendable = DIGEST ? due : due.filter((n) => n.post === "now");
+if (sendable.length === 0) {
+  console.log(`${CHANNEL}: ${due.length} due, none posts before the digest; nothing read or posted.`);
+  process.exit(0);
+}
+const lost = unrecorded(
+  sendable.map((n) => n.id),
+  added,
+);
 if (lost.length > 0) {
   for (const id of lost) console.log(`::error::No commit is known to have added the note ${id}: nothing is posted.`);
   process.exit(1);
 }
-const shas = [...new Set(due.flatMap((n) => added.get(n.id)?.sha ?? []))];
+const shas = [...new Set(sendable.flatMap((n) => added.get(n.id)?.sha ?? []))];
 const taken = new Set<string>();
-for (const set of await Promise.all(shas.map(marked))) for (const context of set) taken.add(context);
-const untaken = due.filter((n) => !taken.has(contextOf(n.id)));
+for (const sha of shas) {
+  // oxlint-disable-next-line no-await-in-loop -- one read at a time, as GitHub asks of automated clients
+  for (const context of await marked(sha)) taken.add(context);
+}
+const untaken = sendable.filter((n) => !taken.has(contextOf(n.id)));
 const posts = postsOf(untaken, DIGEST);
-const waiting = untaken.length - posts.reduce((sum, p) => sum + p.notes.length, 0);
+const waiting = due.length - sendable.length;
 
 if (DRY) {
   const would = posts.map((p) => p.notes.map((n) => n.id).join(" + ")).join(", ") || "none";
   console.log(
-    `${CHANNEL}: ${due.length} due, ${due.length - untaken.length} marked taken, ${waiting} waiting for the digest; would post ${posts.length} (${would}).`,
+    `${CHANNEL}: ${due.length} due, ${sendable.length - untaken.length} marked taken, ${waiting} waiting for the digest; would post ${posts.length} (${would}).`,
   );
   for (const p of posts) console.log(JSON.stringify(p.message, null, 2));
   process.exit(0);
@@ -100,9 +115,8 @@ async function send(p: Post): Promise<number> {
 }
 async function keep(n: Note): Promise<boolean> {
   const sha = added.get(n.id)?.sha;
-  const res = await fetch(`${API}/statuses/${sha}`, {
+  const res = await github(`${API}/statuses/${sha}`, {
     method: "POST",
-    headers: HEADERS,
     body: JSON.stringify({ state: "success", context: contextOf(n.id), description: "Posted to Discord" }),
   }).catch(() => null);
   return res?.ok === true;

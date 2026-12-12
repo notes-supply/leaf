@@ -152,6 +152,41 @@ export async function everyPage<T>(read: (page: number) => Promise<readonly T[]>
   return all;
 }
 
+/** The longest GitHub may ask a run to wait before it gives up: a run lasts 5 minutes at most. */
+export const WAIT_MOST = 90_000;
+const BUSY = new Set([403, 429]);
+
+/**
+ * How long GitHub asks to wait before a request it refused for its rate limit is tried again: its `retry-after`, else the
+ * reset of a spent `x-ratelimit-remaining`, else 5, 10 then 20 seconds. Null when the answer is not a refusal.
+ */
+export function waitFor(res: Response, attempt: number, now: number): number | null {
+  if (!BUSY.has(res.status)) return null;
+  const after = Number(res.headers.get("retry-after") ?? Number.NaN);
+  if (Number.isFinite(after)) return Math.max(after * 1000, 1000);
+  const reset = Number(res.headers.get("x-ratelimit-reset") ?? Number.NaN);
+  if (res.headers.get("x-ratelimit-remaining") === "0" && Number.isFinite(reset))
+    return Math.max(reset * 1000 - now, 1000);
+  return 5000 * 2 ** attempt;
+}
+
+/** Asks GitHub until it answers, waiting out its rate limit; after `tries` refusals, or a wait past `WAIT_MOST`, the last answer. */
+export async function patiently(
+  ask: () => Promise<Response>,
+  sleep: (ms: number) => Promise<void>,
+  now: () => number,
+  tries = 4,
+): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    // oxlint-disable-next-line no-await-in-loop -- each try waits for the last
+    const res = await ask();
+    const wait = waitFor(res, attempt, now());
+    if (wait === null || attempt + 1 >= tries || wait > WAIT_MOST) return res;
+    // oxlint-disable-next-line no-await-in-loop -- waiting is the point
+    await sleep(wait);
+  }
+}
+
 /**
  * Where play-testers talk, which a note names as `#playtesting`: the channel itself for those in the guild's Discord, and
  * the invite that lands in it for those who are not. Each place a note is shown makes that word its link.
