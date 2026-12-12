@@ -11,7 +11,6 @@ import type * as Launch from "../launch.ts";
 import type * as Orders from "../orders.ts";
 import type * as Planner from "../planner.ts";
 import type * as Power from "../power.ts";
-import type * as Smog from "../smog.ts";
 import type * as Tables from "../tables.ts";
 import type * as Tiles from "../tiles.ts";
 import type * as Wire from "../wire.ts";
@@ -48,7 +47,6 @@ export interface Kit {
   readonly placeAfter: typeof Tables.placeAfter;
   readonly GATHERING: typeof Tables.GATHERING;
   readonly GATHER_WORK: typeof Planner.GATHER_WORK;
-  readonly SMOG_OF: typeof Tables.SMOG_OF;
   readonly TINTED: typeof Tables.TINTED;
   readonly GRADED: typeof Tables.GRADED;
   readonly isItem: typeof Tables.isItem;
@@ -95,10 +93,6 @@ export interface Kit {
   readonly tunnelRow: typeof Yards.tunnelRow;
   readonly insTo: typeof Yards.insTo;
   readonly unpackWays: typeof Tiles.unpackWays;
-  /** Adds smog to the plots under the piece on its own tile `i`, as it finishes a thing: split between them by its tiles on each (`smog.ts`). */
-  readonly smogged: typeof Smog.smogged;
-  /** The share of ticks the piece on a tile works at, as the smog on its plot lets it (a piece's own tile's plot, even across plots). */
-  readonly smogPace: typeof Smog.smogPace;
   /** How many of a thing the piece on a tile may hold, as its kind says (`Hooks.most`). */
   readonly mostHeld: (y: Yard, i: number, n: number) => number;
 

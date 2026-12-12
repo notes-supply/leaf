@@ -3,7 +3,7 @@
  * mix; copper, ingots and slag planned, worked out and locked as before, the smelter a second way to
  * come by each; its pace beside the breaker's and the still's; its research; and by the real rules, a
  * gatherer on salvage feeding one, its order of 20, its stopping with nowhere to send the next thing,
- * short of power, its smog and the yard's books; kept and read back; and Leaf's copy and the page's
+ * short of power, and the yard's books; kept and read back; and Leaf's copy and the page's
  * agreeing across a day.
  */
 import { describe, expect, test } from "bun:test";
@@ -54,13 +54,12 @@ function smelterYard(grade = 1): { y: F.Yard; i: number } {
 }
 
 describe("the scrap smelter's tables", () => {
-  test("is kind 26, after it only what outposts bring, two tiles by two like the breaker, with the breaker's ports: 300,000 Coins, 100 power, 2 smog a thing", () => {
+  test("is kind 26, after it only what outposts bring, two tiles by two like the breaker, with the breaker's ports: 300,000 Coins, 100 power", () => {
     expect([F.KINDS[26], F.KINDS.slice(27)]).toEqual(["smelter", ["house", "loading", "cartdock"]]);
-    expect([F.sizeOf(SMELTER, 0), F.COST[SMELTER], F.DRAW[SMELTER], F.SMOG_OF[SMELTER], F.isGraded(SMELTER)]).toEqual([
+    expect([F.sizeOf(SMELTER, 0), F.COST[SMELTER], F.DRAW[SMELTER], F.isGraded(SMELTER)]).toEqual([
       [2, 2],
       300_000,
       100,
-      2,
       true,
     ]);
     const y = bareYard(30, 20, [26, 16], 10);
@@ -225,18 +224,15 @@ describe("the scrap smelter, by the real rules", () => {
     expect(said(y, F.at(y, 2, 2)).line).toBe("Smelting salvage, at 50% of its pace: the yard is short of power.");
   });
 
-  test("makes 2 smog on its plot for each thing it gives, and the yard counts what it makes and needs: 50 copper, 30 ingots, 20 slag of 100 salvage", () => {
+  test("the yard counts what it makes and needs: 50 copper, 30 ingots, 20 slag of 100 salvage", () => {
     const { y, i } = smelterYard();
-    while (y.tick % 100 !== 1) F.step(y);
     fill(y, i, SALVAGE, 8);
     F.rewire(y);
     until(y, y.tick + 49);
-    expect(y.smog.made[0]).toBe(16);
     fill(y, i, SALVAGE, 8);
     const [made, needed] = [F.counts(), F.counts()];
     F.flow(y, made, needed);
     expect([made[COPPER], made[INGOT], made[SLAG], needed[SALVAGE]]).toEqual([50, 30, 20, 100]);
-    expect([F.smogRate(y, i), F.madeOn(y, 0)]).toEqual([200, 200]);
   });
 
   test("kept and read back mid-mix, it keeps its place in its order and its work, at the version a yard without it would have", () => {

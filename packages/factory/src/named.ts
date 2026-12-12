@@ -31,6 +31,7 @@ import { KNOWN_AT_10 } from "./known10.ts";
 import { type Land, plotNamed } from "./land.ts";
 import { anyLaunches, launchNames } from "./launches.ts";
 import type { KeptBlueprint } from "./prints.ts";
+import { isRetired } from "./retired.ts";
 import {
   ALL_ITEMS,
   ALL_KINDS,
@@ -66,8 +67,6 @@ export interface KeptNames {
   readonly grade: number;
   /** Whether a piece or an Undo entry in it has a bit no reader here knows (`NEWER`). */
   readonly newer: boolean;
-  /** Whether it keeps smog on any plot (`smog.ts`), or a piece's work past a whole half-tick that smog left (`Holders.quarter`), which no Leaf of version 10 knew. */
-  readonly smog: boolean;
   /** What it keeps of its launches (`launches.ts`): whether any, which no Leaf of version 10 knew, and whether this Leaf knows every part and name of them. */
   readonly launches: { readonly any: boolean; readonly known: boolean };
 }
@@ -99,8 +98,6 @@ function recordNames(raw: Rec, goals: Set<string>, things: Set<string>, plots: S
   ];
   for (const c of counted) for (const name of countNames(c)) things.add(name);
   for (const id of [...list(raw.plots), ...list(raw.cleared), clearing.plot]) if (typeof id === "string") plots.add(id);
-  // Smog is kept by the plot's name.
-  for (const id of Object.keys(isRec(raw.smog) ? raw.smog : {})) plots.add(id);
 }
 
 /** The things a kept piece holds, carries, makes or is told to make, by number. */
@@ -141,9 +138,7 @@ export function keptNames(
     if (p === NEWER) newer = true;
     else piece(p, [p.recipe]);
   items.delete(NONE);
-  const slowed = pieces !== NEWER && pieces.some((p) => p.quarter !== undefined);
-  const smog = slowed || (isRec(raw.smog) && Object.keys(raw.smog).length > 0);
-  return { goals, things, items, kinds, plots, span, grade, newer, smog, launches: launchNames(raw.launches) };
+  return { goals, things, items, kinds, plots, span, grade, newer, launches: launchNames(raw.launches) };
 }
 
 const every = <T>(set: ReadonlySet<T>, ok: (v: T) => boolean): boolean => [...set].every(ok);
@@ -158,7 +153,7 @@ const GUILD_PLOTS: ReadonlySet<string> = new Set(PLOTS.map((p) => p.id));
 export const knownHere = (n: KeptNames, land: Land): boolean =>
   !n.newer &&
   n.launches.known &&
-  every(n.goals, (id) => goalNamed(id) !== null) &&
+  every(n.goals, (id) => goalNamed(id) !== null || isRetired(id)) &&
   every(n.things, (name) => itemNamed(name) !== null) &&
   every(n.items, isItem) &&
   every(n.kinds, isKind) &&
@@ -184,7 +179,6 @@ export const knownAt10 = (n: KeptNames): boolean =>
   every(n.plots, (id) => AT_10.plots.has(id)) &&
   n.span <= KNOWN_AT_10.span &&
   n.grade <= KNOWN_AT_10.grade &&
-  !n.smog &&
   !n.launches.any;
 
 /** How many kinds the last Leaf of version 10 had: a kind numbered past them is a later one's. */
@@ -373,8 +367,6 @@ function kindPast(y: Yard): boolean {
  * says what the whole scan says (`knownAt10`).
  */
 export function pastTen(y: Yard): boolean {
-  if (y.smog.level.some((v) => v > 0) || y.smog.made.some((v) => v > 0)) return true;
-  if (y.holders.quarter.subarray(0, y.holders.size).some((v) => v > 0)) return true;
   if (anyLaunches(y.launches) || gradePast(y, KNOWN_AT_10.grade)) return true;
   const goals = [...y.done, ...y.line, ...y.queue, y.hand];
   if (goals.some((g) => LATER_GOAL[g] === 1) || y.got.some((got, g) => got && LATER_GOAL[g] === 1)) return true;

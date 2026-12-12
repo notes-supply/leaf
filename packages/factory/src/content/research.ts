@@ -7,7 +7,6 @@ import type { Wants } from "./items.ts";
 import { LINE_RESEARCH } from "./lines.ts";
 import type { Unlocks } from "./nodes.ts";
 import { SMELTING_RESEARCH } from "./smelting.ts";
-import { SMOG_RESEARCH } from "./smog.ts";
 import { TIER_7_RESEARCH } from "./tier7.ts";
 import { TIER_8_LATE_RESEARCH, TIER_8_RESEARCH } from "./tier8.ts";
 import { TIER_9_RESEARCH } from "./tier9.ts";
@@ -28,7 +27,8 @@ export interface ResearchInfo {
   readonly unlocks: Unlocks;
 }
 
-export const RESEARCH: readonly ResearchInfo[] = [
+/** The research before the two `retired.ts` names, gone on 2026-12-12. */
+const BEFORE_RETIRED: readonly ResearchInfo[] = [
   {
     id: "oilpress",
     tier: 3,
@@ -276,7 +276,7 @@ export const RESEARCH: readonly ResearchInfo[] = [
     id: "breaker",
     tier: 5,
     name: "The breaker",
-    what: "Unlocks the breaker: 2 by 2 tiles. It breaks salvage into copper, ingots, glass, slag and gears: 8, 5, 3, 3 and 1 of every 20, mixed on one belt. The depot does not take slag. Makes smog on its plot.",
+    what: "Unlocks the breaker: 2 by 2 tiles. It breaks salvage into copper, ingots, glass, slag and gears: 8, 5, 3, 3 and 1 of every 20, mixed on one belt. The depot does not take slag.",
     cost: { timber: 6000, brass: 6000 },
     unlocks: { kinds: ["breaker"] },
   },
@@ -355,7 +355,7 @@ export const RESEARCH: readonly ResearchInfo[] = [
     id: "still",
     tier: 6,
     name: "The still",
-    what: "Unlocks the still: 3 by 3 tiles. From every 6 tar it makes 3 pitch, 2 creosote and 1 spirit, each out of its own part of its front. The depot takes none of them. Makes smog on its plot.",
+    what: "Unlocks the still: 3 by 3 tiles. From every 6 tar it makes 3 pitch, 2 creosote and 1 spirit, each out of its own part of its front. The depot takes none of them.",
     cost: { spark: 10000 },
     unlocks: { kinds: ["still"] },
   },
@@ -372,7 +372,7 @@ export const RESEARCH: readonly ResearchInfo[] = [
     id: "cracker",
     tier: 6,
     name: "The cracker",
-    what: "Unlocks the cracker: 2 by 2 tiles. It makes 1 creosote from 2 pitch, or 1 spirit from 2 creosote. Makes smog on its plot.",
+    what: "Unlocks the cracker: 2 by 2 tiles. It makes 1 creosote from 2 pitch, or 1 spirit from 2 creosote.",
     cost: { spark: 8000 },
     needs: ["still"],
     unlocks: { kinds: ["cracker"] },
@@ -440,8 +440,12 @@ export const RESEARCH: readonly ResearchInfo[] = [
   ...LINE_RESEARCH,
   // Tier 8's late research (`tier8.ts`), after the rest so that no goal's number moves.
   ...TIER_8_LATE_RESEARCH,
-  // Ground that clears more smog on every plot (`smog.ts`), after that for the same reason.
-  ...SMOG_RESEARCH,
+];
+/** Where the two `retired.ts` names stood: the check mixes in the research after them by the number it had then (`check.ts`). */
+export const RETIRED_AT = BEFORE_RETIRED.length;
+
+export const RESEARCH: readonly ResearchInfo[] = [
+  ...BEFORE_RETIRED,
   // Tier 9, the furnace (`tier9.ts`), after every piece of research there was, for the same reason.
   ...TIER_9_RESEARCH,
   // Tier 9's scrap smelting (`smelting.ts`), after that for the same reason.

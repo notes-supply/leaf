@@ -16,7 +16,7 @@
  * yard by the first 8 characters of its owner's id. The land records the yards name (a yard on a land
  * of its own, and a player's outposts) are in a folder `lands` beside them, each named by its id. Its line holds what the yard came to and never its
  * text: the check number read and after the hour, its tick, till and earnings, the Coins the command
- * moved, the goals done, the orders on the board, the smog on each plot, each plot of its land by name
+ * moved, the goals done, the orders on the board, each plot of its land by name
  * with where it stands (owned, for sale, not yet) and its price, which an hour of ticks never asks,
  * the same of each outpost by its site for a player with outposts, and a SHA-256 of the text it is
  * written back as. A yard the rules do not read has a line saying so.
@@ -142,16 +142,14 @@ export function anHour(yard: F.Yard): Hour | { readonly refused: string } {
   };
 }
 
-/** Each outpost of a player as a line has it: its site, the smog on its plots and its plots, as the home's. */
-function outpostsOf(y: F.Yard, rec: unknown): Rec {
+/** Each outpost of a player as a line has it: its site and its plots, as the home's. */
+function outpostsOf(y: F.Yard): Rec {
   // Rules before outposts have none: the line is as it was.
   const outposts: readonly F.Yard[] = y.outposts ?? [];
   if (outposts.length === 0) return {};
-  const kept = isRec(rec) && Array.isArray(rec.outposts) ? rec.outposts : [];
   return {
-    outposts: outposts.map((o, k) => ({
+    outposts: outposts.map((o) => ({
       site: o.site,
-      smog: isRec(kept[k]) ? (kept[k].smog ?? null) : null,
       land: o.land.plots.map((p) => [p.name, F.plotState(o, p.plot).state, F.plotPrice(o, p.plot)]),
     })),
   };
@@ -184,9 +182,8 @@ function unchangedLine(yard: string, text: string, lands: F.Lands = new Map()): 
     coins: hour.coins,
     done: at("done"),
     board: at("board"),
-    smog: at("smog"),
     land: y.land.plots.map((p) => [p.name, F.plotState(y, p.plot).state, F.plotPrice(y, p.plot)]),
-    ...outpostsOf(y, rec),
+    ...outpostsOf(y),
     text: sha256(kept),
   };
 }

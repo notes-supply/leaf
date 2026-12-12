@@ -46,15 +46,12 @@ function yards(): [string, F.Yard][] {
     for (const p of y.land.plots) if (p.ring <= ring && !y.plots.includes(p.plot)) y.plots.push(p.plot);
     out.push([`ring ${ring}`, y]);
   }
-  // Production's yards showed what staged ones did not (12-10): a plan of the whole yard, smog on its plots, redwoods it
-  // felled, a while away, and a clearing under way.
+  // Production's yards showed what staged ones did not (12-10): a plan of the whole yard, redwoods it felled, a while
+  // away, and a clearing under way.
   const plans = staged("large");
   const tiles = Array.from(plans.kind.keys()).filter((i) => plans.kind[i] !== F.NONE && plans.kind[i] !== F.DEPOT);
   plans.blueprints[1] = { pieces: F.packPieces(F.piecesAt(plans, tiles)), whole: true };
   out.push(["plan of the whole yard", plans]);
-  const smoggy = staged("large");
-  for (const p of smoggy.plots) smoggy.smog.level[p] = Math.min(F.mostOn(smoggy.land, p), 900);
-  out.push(["smog on its plots", smoggy]);
   const felled = staged("large");
   felled.land.trees.forEach((trunk, t) => {
     const p = felled.land.plot[trunk[0] ?? -1] ?? F.NONE;

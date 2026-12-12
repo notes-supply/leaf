@@ -12,7 +12,6 @@ cells 11
   mix: 01 90 02 81 80 80 09 01 02
   more: 01 90 02 80 84 80 05 0d 01 02
   out: 01 90 02 82 04 06
-  quarter: 01 90 02 82 80 80 10 03
   recipe: 01 90 02 83 40 0c
   span: 02 90 02 87 80 01 0b ff 00 ff 00 ff 00 03 87 80 01 05
   tint: 01 90 02 80 80 10 03
@@ -185,7 +184,6 @@ yard 11
   cells[].more
   cells[].out
   cells[].prog
-  cells[].quarter
   cells[].recipe
   cells[].span
   cells[].tile
@@ -230,8 +228,6 @@ yard 11
   seen.tick
   seen.till
   serial
-  smog
-  smog.*
   sold
   stamp
   swapAt
@@ -328,8 +324,6 @@ yard 12
   seen.tick
   seen.till
   serial
-  smog
-  smog.*
   sold
   stamp
   swapAt
@@ -426,8 +420,6 @@ yard 13
   seen.tick
   seen.till
   serial
-  smog
-  smog.*
   sold
   stamp
   swapAt
@@ -533,8 +525,6 @@ yard 14
   seen.tick
   seen.till
   serial
-  smog
-  smog.*
   sold
   stamp
   swapAt
@@ -640,8 +630,6 @@ yard 15
   seen.tick
   seen.till
   serial
-  smog
-  smog.*
   sold
   stamp
   swapAt
@@ -747,8 +735,6 @@ yard 16
   seen.tick
   seen.till
   serial
-  smog
-  smog.*
   sold
   stamp
   swapAt
@@ -855,8 +841,6 @@ yard 17
   seen.tick
   seen.till
   serial
-  smog
-  smog.*
   sold
   stamp
   swapAt
@@ -963,8 +947,6 @@ yard 18
   seen.tick
   seen.till
   serial
-  smog
-  smog.*
   sold
   stamp
   swapAt
@@ -1072,8 +1054,6 @@ yard 19
   seen.tick
   seen.till
   serial
-  smog
-  smog.*
   sold
   stamp
   swapAt
@@ -1178,8 +1158,6 @@ yard 20
   seen.tick
   seen.till
   serial
-  smog
-  smog.*
   sold
   stamp
   swapAt
@@ -1290,8 +1268,6 @@ yard 21
   seen.tick
   seen.till
   serial
-  smog
-  smog.*
   sold
   stamp
   swapAt

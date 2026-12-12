@@ -3,7 +3,7 @@
 // else each site's box, as the output says), against the guild homestead. For each goal of tiers 0 to 3 (lessons,
 // projects, commissions, and the research a goal needs), the guild's cheapest way to meet it, by the steps open when it
 // is asked: plots joined to the yard plot holding, on the yard's side of the stream (no tunnels: the culvert that opens
-// them is a project a player may skip), what the goal is made from, a redwood to clear smog from tier 1, and from tier
+// them is a project a player may skip), what the goal is made from, a redwood from tier 1, and from tier
 // 2, where waterwheels come, as many banks on the yard's side as the guild's plots opening by step 2 have. A site fails
 // a goal unless one way of its own opens no more plots, costs no more Coins, and reaches as many tiles of each thing as
 // near the depot by belt, as much room, and as many banks: on a new yard's land (a built yard's land is laid round what

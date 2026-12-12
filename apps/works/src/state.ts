@@ -209,7 +209,7 @@ export const S: {
   site: number | null;
   /**
    * The yard you build in: the home, or the outpost of yours you stand in (`site`). Everything on the
-   * screen that is a yard's (what stands, its power, smog, plots and land, the dock, the tools and
+   * screen that is a yard's (what stands, its power, plots and land, the dock, the tools and
    * the cards) is this one's; what is the player's (Coins, goals, research, the board, Undo) an
    * outpost reads from its home (the rules' `outposts.ts`), so it reads the same in any of them. Set,
    * it is a yard put in place of the page's: the home, stood in.
@@ -278,7 +278,7 @@ export const S: {
   nudge: Nudge | null;
   /** The place of the blueprint in hand whose code was just copied, for a moment while it is held (`ui/code.ts`), or -1. */
   copied: number;
-  /** Whether owned plot borders and per-plot smog plates are shown over the yard (`borders.ts`). */
+  /** Whether owned plot borders and per-plot plates are shown over the yard (`borders.ts`). */
   borders: boolean;
 } = {
   home: emptyYard(LAND),

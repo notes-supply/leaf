@@ -78,7 +78,7 @@ export function keepLast(from: Yard, into: Yard): void {
 }
 
 /**
- * The recipe a machine is counted for, by its card, the yard's Items and its plot's smog alike: what it
+ * The recipe a machine is counted for, by its card and the yard's Items alike: what it
  * is working toward (`aim`), or between batches, holding nothing and told nothing, what it last began
  * (`lastRecipe`). None for a piece that makes nothing by recipe, or a machine that has begun nothing.
  */

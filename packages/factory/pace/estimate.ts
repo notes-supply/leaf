@@ -9,7 +9,6 @@
  * (`thewire.test.ts`) is what holds the tables.
  */
 import * as F from "../src/index.ts";
-import { type SmogFigure, smogFigure } from "./smog.ts";
 
 /** What SPEC-2 means each tier from 5 to take, and the part of that spent building: the rules' (`TIER_TARGETS`). */
 export const TARGETS_FROM = F.TIER_TARGETS;
@@ -54,8 +53,6 @@ export interface Estimate {
   readonly research: number;
   readonly building: number;
   readonly minutes: number;
-  /** The smog on the plot its dirty work stands on, with no second plot (`smog.ts`), for a tier with one named. */
-  readonly smog: SmogFigure | null;
 }
 
 /**
@@ -92,16 +89,11 @@ export function estimate(tier: number): Estimate {
   const building = ((sum((r) => r.pieces, true) + folioPieces) * PIECE_SECONDS) / 60;
   const onNodes = sum((r) => r.minutes, true) + building;
   const onResearch = sum((r) => r.minutes, false);
-  const smog = smogFigure(tier, nodes, per, kinds, FOLIOS_FROM, onResearch);
-  return { tier, rows, nodes: onNodes, research: onResearch, building, minutes: Math.max(onNodes, onResearch), smog };
+  return { tier, rows, nodes: onNodes, research: onResearch, building, minutes: Math.max(onNodes, onResearch) };
 }
 
 /** A number of the table, whole. */
 const n = (v: number): string => String(Math.round(v));
-
-/** The smog figure in a sentence, against SPEC-2's target where it has one. */
-const smogText = (s: SmogFigure): string =>
-  `Smog on ${s.plot}, with every dirty machine of the tier's lines on it and no second plot: the most ${n(s.most)} of ${F.SMOG.most}; its machines lose ${(s.lost * 100).toFixed(1)}% of their ticks; ${s.target ? `the target ${s.target[0]}% to ${s.target[1]}%` : "no target for this tier"}.`;
 
 /** The estimate as a table, against SPEC-2's targets. */
 export function estimateText(e: Estimate): string {
@@ -115,6 +107,5 @@ export function estimateText(e: Estimate): string {
     "",
     `Nodes and their building: ${n(e.nodes)} minutes (building ${n(e.building)}). Research on the commission's path: ${n(e.research)} minutes.`,
     `The tier, opening to commission: ${n(e.minutes)} minutes${t ? `; the target ${t.minutes[0]} to ${t.minutes[1]}, building ${t.building[0]} to ${t.building[1]}` : ""}.`,
-    ...(e.smog ? [smogText(e.smog)] : []),
   ].join("\n");
 }

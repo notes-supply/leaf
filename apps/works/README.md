@@ -38,7 +38,7 @@ test` over several files stops at once and says so; one file alone runs as it is
 | a kind of piece: picture, card, lamps, map  | `kinds/<kind>.ts` (one module a kind, listed in `kinds/index.ts`), `kinds/kind.ts` |
 | a piece of more than one tile on the page   | `big.ts` (its box, drawn once from its own tile; its ways out; its marks)          |
 | drawing a frame                             | `scene.ts` (`drawYard`, a layer at a time), `lamps.ts`, `layout.ts`, `art/*.ts`    |
-| a plot drawn by its tiles: smog, borders    | `shapes.ts` (each plot's shape, once a land), `haze.ts`, `borders.ts`, `layout.ts` |
+| a plot drawn by its tiles: borders          | `shapes.ts` (each plot's shape, once a land), `borders.ts`, `layout.ts`            |
 | plots that are not rectangles, to look at   | `test/lands.ts` (the lands), `review/plots.ts`, `shapes.test.ts`                   |
 | the dusk, and the lamps cut out of it       | `lamplight.ts` (the yard's lamps by `lamps.ts`, the country's by its things)       |
 | the graphics card, the ground on it         | `@sequoia-leaf/kit/painter.ts` (boxes, the atlas, sheets, layers), `floor.ts`      |
@@ -287,8 +287,8 @@ bun apps/works/review/pair.ts <left> <right>        # a tier-2 pair: the same vi
   outlines on every frame of a walk, drag and zoom. `motion(hz)` returns counts and failed frames.
 - `review/gallery.ts`: a yard with every graded piece at each grade, working and not.
 - `review/plots.ts`: a yard on a land whose plots are not rectangles (`test/lands.ts`: `?land=ell`, or
-  twenty or so plots grown over a noisy ground), with `own`, `smog`, `clearing` and `hold` to stage
-  borders, smog, signs and a clearing on them.
+  twenty or so plots grown over a noisy ground), with `own`, `clearing` and `hold` to stage
+  borders, signs and a clearing on them.
 - `review/sheet-page.ts`: the art laid out with names (`?sheet=machines`, `items`, `grades`).
 - The movement lab: how moving looks, as numbers. A scene (`review/lab.ts`) is what a player does at
   moments of its own clock (keys, a tap, the trap called or sent along stops); it is played on a rig

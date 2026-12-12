@@ -9,6 +9,8 @@
  * (`named.ts`): such a yard is not read, rather than read with it let go.
  */
 import { LAUNCH_KINDS, TRACK_IDS } from "./content/rockets.ts";
+import { RETIRED_TRACK } from "./retired.ts";
+import { levelsCost } from "./tracks.ts";
 
 /** The fifteen numbers: launches ever and spent, by kind of launch, and a level of each track. */
 export interface Launches {
@@ -52,17 +54,28 @@ export function keptLaunches(l: Launches): { launches?: Record<string, Record<st
   return { launches: kept };
 }
 
-/** Puts back kept launches onto a yard's (as new): each a whole number up to the most, by a name this Leaf knows. */
+/** A kept number: a whole number up to the most, or null. */
+const keptNumber = (c: unknown): number | null =>
+  typeof c === "number" && Number.isInteger(c) && c >= 0 && c <= MOST ? c : null;
+
+/**
+ * Puts back kept launches onto a yard's (as new): each a whole number up to the most, by a name this
+ * Leaf knows. A level of the track gone with smog (`retired.ts`) is let go, and the launches it spent
+ * are unspent again.
+ */
 export function launchesOnto(l: Launches, kept: unknown): void {
   if (!isRec(kept)) return;
   for (const [part, names] of PARTS) {
     const v = kept[part];
     if (!isRec(v)) continue;
     names.forEach((name, n) => {
-      const c = v[name];
-      if (typeof c === "number" && Number.isInteger(c) && c >= 0 && c <= MOST) l[part][n] = c;
+      const c = keptNumber(v[name]);
+      if (c !== null) l[part][n] = c;
     });
   }
+  const level = isRec(kept.levels) ? keptNumber(kept.levels[RETIRED_TRACK.id]) : null;
+  const fed = LAUNCH_KINDS.indexOf(RETIRED_TRACK.fed);
+  if (level !== null) l.spent[fed] = Math.max(0, (l.spent[fed] ?? 0) - levelsCost(level));
 }
 
 /**
@@ -74,7 +87,8 @@ export function launchNames(kept: unknown): { readonly any: boolean; readonly kn
   if (!isRec(kept)) return { any: true, known: false };
   const known = Object.entries(kept).every(([part, v]) => {
     const names: readonly string[] | undefined = PARTS.find(([p]) => p === part)?.[1];
-    return names !== undefined && isRec(v) && Object.keys(v).every((name) => names.includes(name));
+    const gone = (name: string): boolean => part === "levels" && name === RETIRED_TRACK.id;
+    return names !== undefined && isRec(v) && Object.keys(v).every((name) => names.includes(name) || gone(name));
   });
   return { any: true, known };
 }

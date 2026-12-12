@@ -3,7 +3,7 @@
  * same brick foot and iron hopper with a short chute at the left tile of its front, its way out; but
  * where the breaker has two toothed drums, a round clay crucible sits in the hopper, its metal glowing
  * while it smelts and a dark crust over it at rest, and a short iron stack stands at the back corner
- * away from the chute, for the smog it makes. Grade II wears copper rivets on the hopper's front, grade
+ * away from the chute, for its smoke. Grade II wears copper rivets on the hopper's front, grade
  * III a copper band as well.
  */
 import { kind, outsAs } from "@sequoia-leaf/factory";

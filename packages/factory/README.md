@@ -43,7 +43,7 @@ page (`apps/works`) holds a copy and draws it; the town reads its standing's wor
 | tier 9's scrap smelter: salvage into metal only, a second mix of salvage     | `src/content/smelting.ts`, `src/kinds/smelter.ts`, `src/content/mixes.ts`                |
 | tier 10, the long road: steel hulls, researched rockets, endless research    | `src/content/tier10.ts`, `src/content/tracks.ts`, `src/tracks.ts`                        |
 | the yard's launches and levels: kept, read back and checked                  | `src/launches.ts`                                                                        |
-| smog: made, split across plots, counted, slowing; how a card says it         | `src/smog.ts`, `src/smogsplit.ts`, `src/smogwords.ts`; numbers `content/smog.ts`         |
+| what a yard kept before smog went reads as                                   | `src/retired.ts`                                                                         |
 
 ```sh
 bun test       # every rule, the tables, the budgets and the record of the tick (about 50 seconds)
@@ -154,7 +154,7 @@ launches, the news and Undo's history. An outpost is a yard like any other to ev
 fields of it are read and written on its home, through accessors every outpost shares
 (`outposts.ts`), so an outpost cannot hold Coins or a goal of its own, and research known at home
 is known in every outpost. Everything else is the yard's own: its land, what stands on it, its
-power (each yard is its own grid, lit from its land's depot place), its plots, clearing and smog.
+power (each yard is its own grid, lit from its land's depot place), its plots and clearing.
 What is open changing (`reopen`) makes every yard of the player work its power and plumbing out
 again. The board asks for what the player can make from the plots they own in all their yards
 (`makeable`). `addOutpost(home, land, site)` adds one with its house: a piece of three by three on
@@ -388,7 +388,7 @@ not unlocked is refused with the grade and kind.
 goals, the nodes first. Each wants a tally (things delivered, or folios studied), may need other goals
 done first, and unlocks an `Unlocks`: kinds, grades, recipes, a step of the land, tools, blueprints and
 their size, cart stops, a crate's size, a pylon's reach, the depot's power, a tunnel's span, what each
-plot's ground clears of smog, the hours the yard runs unwatched, the board and its hooks, whether
+the hours the yard runs unwatched, the board and its hooks, whether
 the page may hand orders over by itself, the rockets a launch pad may be set to, and whether launches
 may be spent on endless research. Where two give a number the larger holds. A recipe
 nothing unlocks is known from the start; a new yard has `START`.
@@ -721,61 +721,13 @@ will do; it does not raise standing pieces to a higher grade; it builds for the 
 (not the commission's lines while the research it waits on is studied); it uses no crate, sorter,
 Paint or blueprint, and a cart stop only for a block with no way home.
 
-## Smog
+## Smog, gone
 
-From tier 5 a breaker, still, cracker, powerhouse, blast furnace or scrap smelter (tier 9, 2 for each thing) makes smog as it finishes a thing or takes a
-piece of fuel (`src/smog.ts`). Each plot keeps its own: a level from 0 to 3,000 and what was made on
-it since it was last counted, both kept and checked. Every 100 ticks each plot is counted, up by what
-was made and down by what its ground and its standing redwoods clear; at 1,000, 2,000 and 3,000 the
-machines on it work at three fourths, half and a fourth of their pace (`content/smog.ts`). None
-passes from one plot to the next.
-
-Those are the numbers of a plot of 192 tiles (`SMOG.area`), which every plot of the guild land is. A
-plot's smog goes by its area: what its ground clears, the most it holds and the levels of its steps
-are those numbers for its share of 192 tiles, rounded down, the most and the steps never under 1
-(`groundClears`, `levelOn`, `mostOn`, `stepOf`), so a plot twice the size with twice the machines
-fills and empties as fast. Everything that reads a level against a step or the most asks for the
-plot's own: the count, the pace, the cards, and on the page the haze and the plot borders (with their
-warning mark of 400 scaled the same way). Redwoods clear 20 each on a plot of any size. A level is
-held in 32 bits, since a plot of more than 4,194 tiles holds more than 65,535. The one sentence that
-names no plot, a smoky kind's stat tip (`smogHint`), speaks of a plot of 192 tiles.
-
-A plot's ground clears 50 at a count, 300 a minute, on a plot of 192 tiles; each redwood standing on it 20 more. Two pieces
-of research raise the ground's on every plot at once: Clean ground (tier 6, in Spark and Brass
-folios) to 75, and Cleaner ground (tier 7, in Star folios) to 100 (`SMOG_RESEARCH` in
-`content/smog.ts`, a number unlocked as the depot's power is: `Unlocks.ground`). The count reads it
-from what is open (`Open.ground`, through `clearsAt`), which is worked out from the goals done and
-never kept: a yard keeps nothing new and checks as before, and the count after the research is known
-clears the more, so a plot smoggier than its ground now allows falls at the new rate from then.
-Every card that says what the ground clears says the yard's own number, and the advice on a smoggy
-plot names the next of the two once it may be studied (`nextCleaning`). Neither changes anything
-until a yard studies it: the pacing model's figures with neither known are main's (`pace/smog.ts`).
-
-A machine on one plot gives that plot all its smog. A machine across more than one splits it
-between them by how many of its tiles are on each (`src/smogsplit.ts`): a breaker across a border
-gives each side half, a still with 6 of its 9 tiles on one plot gives that plot two thirds. Every
-unit goes to one plot, so a finish adds what it makes in all, and no machine keeps anything for it:
-the units are dealt by time. Each 100 ticks is cut into one part for each of the machine's tiles,
-the parts of each plot in one stretch, and a unit goes to the plot whose part it is made in, the
-units of one finish spread through the window as if made evenly. From window to window the parts
-turn round, every turn once in each set of windows, in an order mixed from the set's number and the
-machine's own tile, as far from the yard plot's corner (`tileFromCorner`), so that it deals the same on
-a land of any size. A machine that works steadily so gives each plot its share within a unit in
-every window (two for a still on a four-plot corner), whatever its beat and whatever works beside
-it, exactly over each set of windows where its beat divides 100, and its share over time where it
-does not. It is not dealt by what its plots have made so far, which other machines add to: a row of
-machines finishing together would keep one across a border giving one side everything.
-
-Smog is kept by the plot's id on its land.
-
-A machine is slowed by the plot its own tile is on (its middle, or the middle's top left), even one
-whose smog is split: it works at one pace, that of the plot its card names.
-
-The cards split what a machine makes a minute the same way (`src/smogwords.ts`), so a plot's card
-says it makes what its level is counted up by: each machine across its border counts for its share
-and is tagged shared, and the machine's card says which plots its smog goes to and how much. The
-split reads only the yard's tick and what stands where, so Leaf's copy and the page's deal it alike
-(`test/smogsplit.test.ts`, which also tries every beat).
+Smog went on 2026-12-12. A yard kept before then may hold smog on its plots, a slowed piece's work
+past a whole half-tick (a part of its bytes), Clean ground or Cleaner ground done or given folios,
+or levels of the Roots track. It reads: the smog and the extra work are let go, the research pays
+its folios into the till at the depot's price, and Roots gives back the launches it spent
+(`src/retired.ts`). The check mixes in the research after those two by the number it had before.
 
 ## Things that do not keep
 
@@ -803,7 +755,7 @@ and is gathered as stone is. The air works (two tiles by two, 100,000 Coins, 100
 from power alone: a machine of one recipe of no parts, which takes nothing in, so it stands anywhere
 power reaches and works short of power as any machine does. Oxygen is worth nothing, but the depot
 takes it, so its lesson can be finished; the board never asks for it (`noAsk`). The
-blast furnace (three by three, 250,000 Coins, 120 power, 2 smog for each thing) makes steel of 2
+blast furnace (three by three, 250,000 Coins, 120 power) makes steel of 2
 ingots, 2 coal and 1 oxygen, with a slag beside each out of its right way, and annealed copper of 2
 copper and 1 coal; a bench makes girders of steel and frames and cable of annealed copper and
 varnish, and a workshop turbines and the Steel folio. Eight lessons, each a project wanting a little of
@@ -845,7 +797,7 @@ Leaf without tier 10 does not know, so that Leaf leaves it as a newer Leaf's.
 
 Scrap smelting (`content/smelting.ts`), research after tier 9's for 50,000 Steel folios once the
 Steel folio's lesson is done, unlocks the scrap smelter: the breaker's cousin, two tiles by two with
-the breaker's ports, 300,000 Coins, 100 power and 2 smog for each thing. It breaks salvage at the
+the breaker's ports, 300,000 Coins and 100 power. It breaks salvage at the
 breaker's pace into metal only: of every 20, 10 copper, 6 ingots and 4 slag, and no glass or gears.
 Its second and third grades are research on the blast furnace's scale. It adds no thing and no goal
 but its research, and changes nothing that was: a yard keeping a smelter is kept at the version it
@@ -897,7 +849,7 @@ never a reason to refuse the yard, and nothing a player has is lost (`vouch`):
 - a yard on a land of its own as version 20 (`SITED`, below);
 - a player with outposts as version 21 (`OUTPOSTS`): the home's record as any yard's, and beside it
   each outpost's place by its site (`outposts`: its land record's id, power put by, plots, felled
-  redwoods, clearing, smog and pieces), each put back on its own land, its pieces built again through
+  redwoods, clearing and pieces), each put back on its own land, its pieces built again through
   the rules as a home's are (`keptplace.ts`); Undo's entries of an outpost kept after its site and a
   colon, the history stamped with every yard's land (`stampsOf`), and a plan of an outpost's whole
   yard with its `site`. A Leaf of version 20 leaves it as a newer Leaf's. A state with no outpost is
@@ -935,8 +887,8 @@ corner. A yard keeps its pieces and redwoods as tiles, which were always varints
 `placeOn(yard, land)` sets a yard that stands on the guild land on a land whose stamp is the guild
 land out to some ring. Every tile keeps its offset from the yard
 plot's corner and every plot its id, so everything comes across: pieces and what they hold, belts and
-what rides them, tunnels, power, felled redwoods, plans, plots owned, cleared and being cleared, and
-smog by plot; what Undo would undo is let go, as it is on any other land. It refuses whole, saying
+what rides them, tunnels, power, felled redwoods, plans, plots owned, cleared and being cleared; what
+Undo would undo is let go, as it is on any other land. It refuses whole, saying
 which, a land without a plot the yard holds anything of, a tile of a plot it owns that is missing
 there or on another plot or other ground, and a piece of a plan with no tile there
 (`placeOnRefusal`). `review/placed.ts` holds every yard of a folder to it: run an hour on the guild
@@ -980,7 +932,7 @@ tiers), grades, tiers and tools, research, the new pieces and blueprints, orders
 folio cost payable by its tier, ids unique), the planner (and that a yard does what it says), what a
 yard as it stands can make and needs (`flow`), the codec and the check, random play (a refusal changes nothing, a yard reads back as itself, every
 command and piece takes effect, what the page would write reads back as the command) and time away,
-how a piece stands (`condition`), smog and its split across plots, the wire from the page's side, the staged yards, the budgets, the
+how a piece stands (`condition`), the wire from the page's side, the staged yards, the budgets, the
 record of the tick (`test/replays.ts`: every staged yard, every save, the delivering, generated and
 junctions yards, random play and the largest yard tended in slices, each run on for hours with the
 kept yard digested every tick of its first minute and every minute after, and held to

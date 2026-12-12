@@ -33,7 +33,7 @@ function words(k: Kit, y: Yard, i: number, state: string): Words {
   const out = asItem(k, y.holders.out[k.holderOf(y, i)] ?? k.NONE);
   if (out !== null) return outWords(k, y, i, state, out);
   const rec = recipe(k, y, i);
-  return { line: rec ? `Making ${many(k, rec.out)} from power alone${slow(k, y, i)}.` : "It may make nothing yet." };
+  return { line: rec ? `Making ${many(k, rec.out)} from power alone${slow(k, y)}.` : "It may make nothing yet." };
 }
 
 /** What it adds a minute to what the yard makes: its oxygen, as power lets it, and it needs nothing. */

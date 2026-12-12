@@ -2,7 +2,7 @@
  * Tier 6, the still (SPEC-2 sections 1 to 3, and section 8's PR 3 row): its tables in the spec's
  * line-hours; pitch, creosote and spirit planned from the still; the still's mix out of its own three
  * ways out, and stopped by the first that cannot leave; the cracker; the powerhouse, burning the
- * heaviest first with each fuel's smog; the three things the town does not buy; the rates a card says;
+ * heaviest first; the three things the town does not buy; the rates a card says;
  * how a yard with them is kept; and Leaf's copy and the page's agreeing across a day away.
  */
 import { describe, expect, test } from "bun:test";
@@ -10,7 +10,6 @@ import { describe, expect, test } from "bun:test";
 import type { Ctx } from "@sequoia-leaf/core";
 
 import * as F from "../src/index.ts";
-import { CLEAN_GROUND, forget } from "./goals.ts";
 import { bareLand } from "./land.ts";
 import { give, must } from "./yards.ts";
 
@@ -51,8 +50,6 @@ const HOURS: readonly (readonly [string, number])[] = [
   ["still2", 11],
   ["still3", 39],
   ["deeperculvert", 11],
-  // Ground that clears more smog, in the same measure: the dearest research of the tier but the third stills.
-  ["cleanground", 15.6],
 ];
 
 /** A bare yard with all of tier 6 known (stills and crackers to grade III), the depot's middle at (33, 6), pylons along row 10. */
@@ -82,8 +79,6 @@ function nameOf(n: number | undefined): string {
   const t = F.ALL_ITEMS.find((k) => k === n);
   return t === undefined ? "none" : F.itemName(t);
 }
-/** The smog made on the bare land's one plot since it was last counted. */
-const made = (y: F.Yard): number => y.smog.made[0] ?? 0;
 
 const OTHERS: ReadonlySet<string> = new Set(["tarlines"]);
 
@@ -284,8 +279,6 @@ describe("the still", () => {
       ["pitch", 3],
       ["creosote", 4],
     ]);
-    // Each it made added 1 to its plot's smog.
-    expect(made(y)).toBe(6);
   });
 
   test("with its middle way out blocked it holds its creosote, makes nothing more, and says which way: in trouble", () => {
@@ -348,7 +341,7 @@ describe("the still", () => {
 });
 
 describe("the cracker", () => {
-  test("told nothing, makes creosote from pitch and spirit from creosote, by what it is fed; each adds 1 to its plot's smog", () => {
+  test("told nothing, makes creosote from pitch and spirit from creosote, by what it is fed", () => {
     const y = yard();
     const i = piece(y, "cracker", 4, 4);
     const out = bin(y, 6, 4);
@@ -360,18 +353,12 @@ describe("the cracker", () => {
     ]);
     fill(y, i, PITCH, 2);
     for (let k = 0; k < 40; k++) F.step(y);
-    expect([F.held(y.holders, out, CREOSOTE), made(y)]).toEqual([1, 1]);
+    expect(F.held(y.holders, out, CREOSOTE)).toBe(1);
     fill(y, i, CREOSOTE, 2);
     for (let k = 0; k < 40; k++) F.step(y);
-    expect([F.held(y.holders, out, SPIRIT), made(y)]).toEqual([1, 2]);
-    // Between batches it holds nothing and aims at nothing: its card and its plot's smog both count it for
-    // what it last began, 60 spirit a minute, 1 smog each.
-    expect([F.aim(y, i), F.countedFor(y, i)?.out, F.machineRate(y, i).effective, F.madeOn(y, 0)]).toEqual([
-      null,
-      SPIRIT,
-      60,
-      60,
-    ]);
+    expect(F.held(y.holders, out, SPIRIT)).toBe(1);
+    // Between batches it holds nothing and aims at nothing: its card counts it for what it last began, 60 spirit a minute.
+    expect([F.aim(y, i), F.countedFor(y, i)?.out, F.machineRate(y, i).effective]).toEqual([null, SPIRIT, 60]);
     // A cracker I makes 60 a minute of what it is told; III, 120.
     expect([F.machineRate(y, i, F.RECIPE[SPIRIT]).nominal, F.makes(CRACKER, 3, F.RECIPE[SPIRIT] ?? null)]).toEqual([
       60, 120,
@@ -380,7 +367,7 @@ describe("the cracker", () => {
 });
 
 describe("the powerhouse", () => {
-  test("burns pitch before creosote before spirit, for 10, 15 and 20 ticks, giving 300 power; each piece taken adds 4, 2 and 1 smog", () => {
+  test("burns pitch before creosote before spirit, for 10, 15 and 20 ticks, giving 300 power", () => {
     const y = yard();
     const i = piece(y, "powerhouse", 4, 4);
     expect([F.isBig(POWERHOUSE), [PITCH, CREOSOTE, SPIRIT, TAR].map((n) => F.wants(y, i, n))]).toEqual([
@@ -393,16 +380,16 @@ describe("the powerhouse", () => {
     const r = F.holderOf(y, i);
     F.rewire(y);
     const steady = y.wire?.steady ?? 0;
-    const seen: [string, number, number][] = [];
+    const seen: [string, number][] = [];
     for (let k = 0; k < 50; k++) {
       const was = y.holders.fuel[r] ?? 0;
       F.step(y);
-      if ((y.holders.fuel[r] ?? 0) > was) seen.push([nameOf(y.holders.making[r]), k, made(y)]);
+      if ((y.holders.fuel[r] ?? 0) > was) seen.push([nameOf(y.holders.making[r]), k]);
     }
     expect(seen).toEqual([
-      ["pitch", 0, 4],
-      ["creosote", 10, 6],
-      ["spirit", 25, 7],
+      ["pitch", 0],
+      ["creosote", 10],
+      ["spirit", 25],
     ]);
     expect(y.supply - steady).toBe(0);
     expect(F.status(y, i)?.line).toBe("Out of fuel. It makes power only while it has pitch, creosote or spirit.");
@@ -441,26 +428,21 @@ describe("the powerhouse", () => {
     expect([F.burningAt(y, p), F.status(y, p)?.state, F.status(y, p)?.trouble]).toEqual([false, "cold", true]);
   });
 
-  test("the yard counts what it needs a minute, and the smog card what it makes: 60 pitch and 240 smog on pitch, 30 spirit and 30 smog on spirit", () => {
+  test("the yard counts what it needs a minute: 60 pitch on pitch, 30 spirit on spirit", () => {
     const y = yard();
     const i = piece(y, "powerhouse", 4, 4);
     fill(y, i, PITCH, 2);
     F.step(y);
-    const need = (): [number, number, number] => {
+    const need = (): [number, number] => {
       const needed = F.counts();
       F.flow(y, F.counts(), needed);
-      return [needed[PITCH] ?? 0, needed[SPIRIT] ?? 0, F.madeOn(y, 0)];
+      return [needed[PITCH] ?? 0, needed[SPIRIT] ?? 0];
     };
-    expect(need()).toEqual([60, 0, 240]);
+    expect(need()).toEqual([60, 0]);
     for (let k = 0; k < 30; k++) F.step(y);
     fill(y, i, SPIRIT, 2);
     F.step(y);
-    expect(need()).toEqual([0, 30, 30]);
-    // A still III beside it adds its 240 things a minute, 1 smog each; one power does not reach adds nothing.
-    piece(y, "still", 10, 4, 3);
-    const far = piece(y, "powerhouse", 20, 0);
-    fill(y, far, PITCH, 2);
-    expect([F.litAt(y, far), F.smogRate(y, far), F.madeOn(y, 0)]).toEqual([false, 0, 270]);
+    expect(need()).toEqual([0, 30]);
   });
 });
 
@@ -518,8 +500,7 @@ const MINUTE_MS = 60_000;
  * a cracker, its creosote and spirit into a powerhouse; the bottom one's into shut crates.
  */
 function working(): F.Yard {
-  // Its ground as a yard's that has not studied Clean ground, so that two stills III smog it.
-  const y = forget(yard(), CLEAN_GROUND);
+  const y = yard();
   for (const [x, z] of [
     [2, 4],
     [9, 3],
@@ -542,9 +523,6 @@ function working(): F.Yard {
 describe("Leaf's copy and the page's", () => {
   test("the same yard of stills, a cracker and a powerhouse, tended by Leaf across 24 hours away and run on by the page, gives one check all the way", () => {
     const start = working();
-    // Its one plot is large, and its ground clears more than the machines make (smog by area): it starts
-    // at its plot's step 2 (`levelOn`).
-    F.setLevel(start, 0, F.levelOn(start.land, 0, 2000));
     const text = F.encode(start);
     const leaf = F.decode(text, start.land);
     const page = F.decode(text, start.land);
@@ -556,7 +534,6 @@ describe("Leaf's copy and the page's", () => {
       ...Array.from({ length: 12 }, (_, m) => (m + 1) * MINUTE_MS),
       ...Array.from({ length: 24 }, (_, h) => (h + 1) * 60 * MINUTE_MS),
     ];
-    let most = 0;
     for (const after of marks) {
       for (let further = true; further;) {
         let left = 7777;
@@ -564,10 +541,7 @@ describe("Leaf's copy and the page's", () => {
       }
       F.stepTo(page, leaf.tick);
       expect([after, F.check(page)]).toEqual([after, F.check(leaf)]);
-      most = Math.max(most, leaf.smog.level[0] ?? 0);
     }
     expect(Math.abs(leaf.tick - leaf.seen.tick - 24 * 60 * F.MINUTE)).toBeLessThan(F.MINUTE);
-    // It distilled, cracked and burned, and made smog doing it, until its tar ran out.
-    expect(most).toBeGreaterThan(0);
   });
 });

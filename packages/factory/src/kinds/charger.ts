@@ -72,7 +72,7 @@ function words(k: Kit, y: Yard, i: number, state: string): Words {
   if (out !== null && state === "waiting") return { line: "Waiting: no room ahead for its charged cells." };
   if (out !== null) return outWords(k, y, i, state, out);
   return state === "working"
-    ? { line: `Charging cells${slow(k, y, i)}.` }
+    ? { line: `Charging cells${slow(k, y)}.` }
     : { line: "Waiting for cells.", missing: [k.CHARGED.plain] };
 }
 

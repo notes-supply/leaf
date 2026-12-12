@@ -89,7 +89,6 @@ test("a plot to clear: its card says what it wants and its price, and offers Cle
   });
   expect(bodies(p)).toEqual([
     "Clear it: 600 lanterns and 900 pipes, delivered to the depot. Then it can be bought.",
-    "Clears 420 smog /min: the ground 300, 1 redwood 120.",
     "It costs 35,000 Coins.",
     "Buying it makes the rest of your land less than 1% dearer.",
   ]);

@@ -239,44 +239,6 @@ export type { Ports } from "./kinds/kind.ts";
 export type { Hooks, KindDef, Words } from "./kinds/kind.ts";
 export * from "./newyard.ts";
 export * from "./yard.ts";
-export {
-  clearsAt,
-  countSmog,
-  groundClears,
-  levelOn,
-  mostOn,
-  setLevel,
-  shareAt,
-  smogPace,
-  standingOn,
-  stepOf,
-} from "./smog.ts";
-export {
-  clearsLine,
-  dirtyAt,
-  groundRate,
-  machineSmogRate,
-  madeInto,
-  madeOn,
-  nextCleaning,
-  type PlateRow,
-  plateSmog,
-  redwoodClears,
-  shareOn,
-  type SmogSource,
-  SPLIT_LINE,
-  smogAdvice,
-  smogBalance,
-  smogClearsRate,
-  smogHint,
-  smogLine,
-  smogRate,
-  smogSources,
-  smogSplit,
-  smogStepsLine,
-  smogTrouble,
-} from "./smogwords.ts";
-export { SMOG } from "./content/smog.ts";
 export { MIXES } from "./content/mixes.ts";
 export { CHARGE } from "./content/charge.ts";
 export {

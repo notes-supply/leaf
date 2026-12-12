@@ -5,8 +5,8 @@
  * against what is drawn. Work: things on belts move along their tile, and every piece that works does
  * its work (a gatherer gathers, a machine makes, a Study studies). Handing on: every tile hands on
  * what it has finished with, each after the tile it hands to (`wire.ts`), so a full belt moves as one.
- * Then smog is counted every `SMOG.every` ticks, and on the beat, every 600 ticks in a yard that knows
- * the charger, every charged cell loses a bar (`beat.ts`). A player with outposts has each of their
+ * Then, on the beat, every 600 ticks in a yard that knows the charger, every charged cell loses a bar
+ * (`beat.ts`). A player with outposts has each of their
  * yards do all of that in turn, on one clock (`step`).
  * Each step of a piece is its kind's (`kinds/`): this runs down the plumbing's lists and asks each
  * piece's kind for its step, and names no kind.
@@ -17,8 +17,7 @@
  * ticks: each tick the power there is goes into a store (`charge`), and when the store holds all
  * that is drawn it is spent and every gatherer and machine works that tick. So with 3 power of every
  * 4 drawn they work 3 ticks in 4, exactly, and nothing is lost over time. A yard with power enough
- * works every tick and keeps nothing in the store. A piece on a plot its smog slows works at a share of
- * its pace on each tick it works (`smog.ts`), so the two shares multiply, and never cancel out.
+ * works every tick and keeps nothing in the store.
  *
  * A machine makes, and takes parts in for, only the recipes the plumbing says it may (`Wire.recipes`,
  * asked of `locked` when the plumbing is worked out).
@@ -42,13 +41,11 @@
  */
 import { beat, beats } from "./beat.ts";
 import { BURNS, type Burns } from "./burns.ts";
-import { SMOG } from "./content/smog.ts";
 import { handOut } from "./kinds/holder.ts";
 import { carryOn } from "./kinds/line.ts";
 import { RULES } from "./kinds/list.ts";
 import { work as make } from "./kinds/maker.ts";
 import { moveCarts } from "./routes.ts";
-import { countSmog, FULL, smogged } from "./smog.ts";
 import { ITEM_COUNT, NONE, PACE, RECIPE, SPANS, SPLITTER, TIMES_MOST, timesOf } from "./tables.ts";
 import {
   catchUp,
@@ -97,7 +94,6 @@ function run(y: Yard, wire: Wire, waiting: Uint8Array): void {
   const works = power(y, wire, waiting);
   if (works) working(y, wire);
   handOn(y, wire, waiting);
-  if (y.tick % SMOG.every === 0) countSmog(y);
   if (beats(y)) beat(y, wire);
 }
 
@@ -131,8 +127,7 @@ function power(y: Yard, wire: Wire, waiting: Uint8Array): boolean {
 
 /**
  * A burner with nothing burning takes a piece of the first of its fuels it holds, if it holds any: it
- * burns for that fuel's ticks, adds its smog to the plot, and one with more than one fuel notes which
- * it burns (`Holders.making`), for its words.
+ * burns for that fuel's ticks, and one with more than one fuel notes which it burns (`Holders.making`), for its words.
  */
 function takeFuel(y: Yard, i: number, r: number, burns: Burns, waiting: Uint8Array): void {
   const h = y.holders;
@@ -143,13 +138,12 @@ function takeFuel(y: Yard, i: number, r: number, burns: Burns, waiting: Uint8Arr
     take(h, r, fuel.fuel);
     h.fuel[r] = fuel.ticks;
     if (fuels.length > 1) h.making[r] = fuel.fuel;
-    if (fuel.smog > 0) smogged(y, i, fuel.smog);
     roomAt(y, i, waiting);
     return;
   }
 }
 
-/** Fast-path maker step on a clear plot: advances mid-craft progress inline and skips idle machines. */
+/** Fast-path maker step: advances mid-craft progress inline and skips idle machines. */
 function stepFastMaker(y: Yard, wire: Wire, i: number, r: number, k: number, speed: number): void {
   const h = y.holders;
   const m = h.making[r] ?? NONE;
@@ -167,8 +161,12 @@ function stepFastMaker(y: Yard, wire: Wire, i: number, r: number, k: number, spe
   make(KIT, y, i, r, speed, wire);
 }
 
-/** Runs all workers on a yard with no smog slowdown. */
-function workClear(y: Yard, wire: Wire): void {
+/**
+ * Every piece that works does its work, at its own grade's pace, in the plumbing's order: but one
+ * holding as many finished things as it may (one, or for a machine that stands in for several, one for
+ * each: `Holders.more`).
+ */
+function working(y: Yard, wire: Wire): void {
   const workers = wire.work;
   const h = y.holders;
   const out = h.out;
@@ -185,57 +183,6 @@ function workClear(y: Yard, wire: Wire): void {
     if (work === make) stepFastMaker(y, wire, i, r, k, speed);
     else work?.(KIT, y, i, r, speed, wire);
   }
-}
-
-/**
- * Every piece that works does its work, at its own grade's pace, in the plumbing's order: but one
- * holding as many finished things as it may (one, or for a machine that stands in for several, one for
- * each: `Holders.more`). While no plot is slowed (`Yard.smog.slowed`) that is all; while one is, each
- * piece reads the pace of the plot its own tile is on (one across plots too, though its smog is split
- * between them: `smog.ts`), and one slowed works at its share of its pace (`workSlowed`).
- */
-function working(y: Yard, wire: Wire): void {
-  if (y.smog.slowed === 0) {
-    workClear(y, wire);
-    return;
-  }
-  const workers = wire.work;
-  const { pace } = y.smog;
-  const plot = y.land.plot;
-  for (let c = 0; c < workers.length; c++) {
-    const i = workers[c] ?? 0;
-    const quarters = pace[plot[i] ?? 0] ?? FULL;
-    if (quarters < FULL) workSlowed(y, wire, i, quarters);
-    else workOne(y, wire, i);
-  }
-}
-
-/** The piece on the tile `i` does its work at its grade's pace, unless it holds as many finished things as it may. */
-function workOne(y: Yard, wire: Wire, i: number): void {
-  const h = y.holders;
-  const r = holderOf(y, i);
-  const k = y.kind[i] ?? NONE;
-  if (h.out[r] !== NONE && (h.more[r] ?? 0) + 1 >= (TIMES_MOST[k] ?? 1)) return;
-  const work = WORK[k];
-  const speed = PACE[y.grade[i] ?? 0] ?? 0;
-  if (work === make) make(KIT, y, i, r, speed, wire);
-  else if (work) work(KIT, y, i, r, speed, wire);
-}
-
-/**
- * The piece on the tile `i`, on a plot its smog slows, does its work at `quarters` fourths of its
- * grade's pace, unless it holds as many finished things as it may: the quarters of a half-tick past
- * the whole ones are carried on its row (`Holders.quarter`) to its next tick's work, only on a tick it
- * works (one with nothing to work on carries nothing over), so it does exactly that share of its work.
- */
-function workSlowed(y: Yard, wire: Wire, i: number, quarters: number): void {
-  const h = y.holders;
-  const r = holderOf(y, i);
-  const k = y.kind[i] ?? NONE;
-  if (h.out[r] !== NONE && (h.more[r] ?? 0) + 1 >= (TIMES_MOST[k] ?? 1)) return;
-  const work = WORK[k];
-  const q = (PACE[y.grade[i] ?? 0] ?? 0) * quarters + (h.quarter[r] ?? 0);
-  if (work?.(KIT, y, i, r, q >> 2, wire)) h.quarter[r] = q & 3;
 }
 
 /** Dispatches a single non-segment tile in `handOn` without extra trampoline indirection. */

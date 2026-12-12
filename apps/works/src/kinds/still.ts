@@ -1,8 +1,7 @@
 /**
  * The still on the page (tier 6): a copper pot on a brick hearth over three tiles by three, its column
  * behind and a tap on each tile of its front (`art/still.ts`). While it distils the fire is lit, the
- * taps drip and each thing it gives lets go a small grey puff from the column's top, the sign of the
- * smog it makes. Stopped because a thing cannot leave, that thing's tap is plugged and the fire dims.
+ * taps drip and each thing it gives lets go a small grey puff from the column's top. Stopped because a thing cannot leave, that thing's tap is plugged and the fire dims.
  * Its card shows its mix of 6, the next picked out, and what each way out sends a minute.
  */
 import { isItem, kind, MIX_OF, mixPerMinute, outsAs } from "@sequoia-leaf/factory";
@@ -29,7 +28,7 @@ export const still: KindPage = {
     const fire = at.working ? 2 + (lessMotion() ? 0 : Math.floor(at.t * 6) % 2) : plug >= 0 ? 1 : 0;
     const drop = at.working && !lessMotion() ? Math.floor(at.t * 5) % 4 : 0;
     at.put(stillOf(at.grade, at.d, plug, fire, drop), at.x - PAD, at.top - PAD - TALL, at.z, at.a);
-    // Each thing it gives lets go a puff of the smog it makes, from the top of its column.
+    // Each thing it gives lets go a puff of smoke from the top of its column.
     if (at.real && !at.still && at.working && !lessMotion() && at.t > (at.mem.puffAt[at.i] ?? 0)) {
       at.mem.puffAt[at.i] = at.t + 60 / Math.max(1, mixPerMinute(STILL, at.grade)) / Math.max(0.1, at.pace);
       const [u, v] = columnTop(at.d);

@@ -62,12 +62,12 @@ import {
   WIDER,
 } from "./named.ts";
 import { emptyYard } from "./newyard.ts";
-import { fillBoard, goalsOnto } from "./orders.ts";
+import { arrivalOf, fillBoard, goalsOnto } from "./orders.ts";
 import { keptOf, packPieces, type Piece, placed, unpackWays } from "./pieces.ts";
 import { keptNames as keptPrintNames, namesOnto } from "./printname.ts";
 import { type KeptBlueprint, keptBlueprint, keptPrint } from "./prints.ts";
+import { retiredFolios, toldKept } from "./retired.ts";
 import { keptRoutes, routesOnto } from "./routes.ts";
-import { keptSmog } from "./smog.ts";
 import { stampsOf } from "./stamps.ts";
 import {
   ALL_GOALS,
@@ -333,7 +333,6 @@ function record(y: Yard, keep: Keep, pieces: readonly KeptPiece[]): Rec {
     plots: y.plots.map((p) => plotName(y.land, p)),
     ...(y.felled.includes(1) ? { felled: felledTiles(y) } : {}),
     ...keptClearing(y),
-    ...keptSmog(y),
     ...keptLaunches(y.launches),
     done: y.done.map(goalId),
     hand: y.hand === -1 ? null : goalId(y.hand),
@@ -689,7 +688,9 @@ export function vouch(
   launchesOnto(y.launches, raw.launches);
   // The docks of cart routes are open to a player with outposts before the home's pieces stand.
   reopen(y, keptCount(raw.outposts));
-  y.told = Math.min(told, y.done.length);
+  // Research gone with smog is let go, and the folios paid for it go into the till at the depot's price (`retired.ts`).
+  for (const [name, n] of retiredFolios(raw)) y.till += n * arrivalOf(itemNamed(name) ?? NONE, y.open.tier);
+  y.told = Math.min(toldKept(raw.done, told), y.done.length);
   for (const o of raw.board) {
     const order = standing(o, tick, y.board.at(-1)?.id ?? -1, serial);
     if (order) y.board.push(order);

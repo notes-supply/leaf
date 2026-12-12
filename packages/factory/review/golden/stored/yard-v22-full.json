@@ -17,7 +17,6 @@
       "filled": [["kit", 1]]
     },
     "begun": 2,
-    "smog": [],
     "felled": [[6, 21]],
     "spare": [["belt", 7]],
     "goals": {
@@ -320,7 +319,6 @@
           "making": null,
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": []
@@ -371,7 +369,6 @@
           "making": null,
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": []
@@ -392,7 +389,6 @@
           "making": null,
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 0,
           "fuel": 0,
           "stock": [
@@ -439,7 +435,6 @@
           "making": null,
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": []
@@ -460,7 +455,6 @@
           "making": "plank",
           "work": 3,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": [["deadfall", 1]]
@@ -481,7 +475,6 @@
           "making": "tool",
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": [
@@ -515,7 +508,6 @@
           "making": null,
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 9,
           "stock": []
@@ -532,7 +524,6 @@
         "cleared": [],
         "clearing": null,
         "begun": 0,
-        "smog": [],
         "felled": [],
         "pieces": [
           {
@@ -549,7 +540,6 @@
               "making": null,
               "work": 0,
               "mix": 0,
-              "quarter": 0,
               "open": 1,
               "fuel": 0,
               "stock": []
@@ -586,7 +576,6 @@
         "cleared": [],
         "clearing": null,
         "begun": 0,
-        "smog": [],
         "felled": [],
         "pieces": [
           {
@@ -603,7 +592,6 @@
               "making": null,
               "work": 0,
               "mix": 0,
-              "quarter": 0,
               "open": 1,
               "fuel": 0,
               "stock": []

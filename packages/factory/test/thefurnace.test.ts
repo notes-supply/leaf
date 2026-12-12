@@ -160,12 +160,12 @@ describe("tier 9's tables", () => {
     ]);
   });
 
-  test("its goals come after every goal there was: its nodes after the line grades', its research after the ground's, and only scrap smelting's after it", () => {
+  test("its goals come after every goal there was: its nodes after the line grades', its research after the order clerk's, and only scrap smelting's after it", () => {
     const ids = F.GOALS.map((g) => g.id);
     expect(ids.indexOf("coal")).toBe(ids.indexOf("rollers") + 1);
     const research = ids.indexOf("airworks2");
     expect(ids.slice(research, research + 7)).toEqual(HOURS.slice(-7).map(([id]) => id));
-    expect(research).toBe(ids.indexOf("cleanerground") + 1);
+    expect(research).toBe(ids.indexOf("clerk") + 1);
     // After them only what was put on the end since: scrap smelting's, tier 10's (`thelongroad.test.ts`), the plan archive.
     expect(ids.slice(research + 7)).toEqual([
       ...LATER,
@@ -183,11 +183,9 @@ describe("tier 9's tables", () => {
       [2, 2],
       [3, 3],
     ]);
-    expect(
-      [AIRWORKS, FURNACE].map((k) => [F.COST[k], F.DRAW[k], F.SMOG_OF[k], F.isGraded(k), F.highest(F.openOf([]), k)]),
-    ).toEqual([
-      [100_000, 100, 0, true, 0],
-      [250_000, 120, 2, true, 0],
+    expect([AIRWORKS, FURNACE].map((k) => [F.COST[k], F.DRAW[k], F.isGraded(k), F.highest(F.openOf([]), k)])).toEqual([
+      [100_000, 100, true, 0],
+      [250_000, 120, true, 0],
     ]);
   });
 
@@ -473,17 +471,12 @@ describe("the blast furnace", () => {
     ]);
   });
 
-  test("makes steel from 2 ingots, 2 coal and 1 oxygen in 40 ticks at grade I, its slag beside it by its own way out, 2 smog for each", () => {
+  test("makes steel from 2 ingots, 2 coal and 1 oxygen in 40 ticks at grade I, its slag beside it by its own way out", () => {
     const { y, i } = furnaceYard();
-    // Just after a count, so that the smog it makes is all there to be seen before the next.
-    while (y.tick % 100 !== 1) F.step(y);
     feedSteel(y, i, 2);
     F.rewire(y);
     until(y, y.tick + 81);
     expect([inCrate(y, METAL_OUT, STEEL), inCrate(y, SLAG_OUT, SLAG), inCrate(y, METAL_OUT, SLAG)]).toEqual([2, 2, 0]);
-    expect(y.smog.made[0]).toBe(4);
-    // Made a minute, as the cards say it: 15 steel, 2 smog each.
-    expect([F.smogRate(y, i), F.madeOn(y, 0)]).toEqual([30, 30]);
     const r = F.holderOf(y, i);
     expect(F.ALL_ITEMS.filter((n) => F.held(y.holders, r, n) > 0)).toEqual([]);
   });
@@ -491,11 +484,10 @@ describe("the blast furnace", () => {
   test("makes annealed copper from 2 copper and 1 coal, with nothing beside it", () => {
     const { y, i } = furnaceYard();
     must(y, { do: "recipe", x: AT[0], y: AT[1], item: "annealed" });
-    while (y.tick % 100 !== 1) F.step(y);
     fill(y, i, COPPER, 4);
     fill(y, i, COAL, 2);
     until(y, y.tick + 81);
-    expect([inCrate(y, METAL_OUT, ANNEALED), inCrate(y, SLAG_OUT, SLAG), y.smog.made[0]]).toEqual([2, 0, 4]);
+    expect([inCrate(y, METAL_OUT, ANNEALED), inCrate(y, SLAG_OUT, SLAG)]).toEqual([2, 0]);
   });
 
   test("stops while its slag cannot leave: it holds it, begins nothing though it has the parts, and says so, in trouble; once it can leave, it goes on", () => {
@@ -532,7 +524,6 @@ describe("the blast furnace", () => {
     expect([countOf(f.needed, F.item("ingot")), countOf(f.needed, COAL), countOf(f.needed, OXYGEN)]).toEqual([
       30, 30, 15,
     ]);
-    expect(F.smogRate(y, i)).toBe(30);
   });
 });
 

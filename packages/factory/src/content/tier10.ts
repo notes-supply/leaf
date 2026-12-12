@@ -112,7 +112,7 @@ export const TIER_10_RESEARCH: readonly ResearchInfo[] = [
     id: "heavypad",
     tier: 10,
     name: "The heavy rocket",
-    what: "A launch pad can be set to the heavy rocket. Its launches feed Roots.",
+    what: "A launch pad can be set to the heavy rocket.",
     cost: { steelfolio: 170_000, star: 60_000 },
     needs: ["hardhulls"],
     unlocks: { rockets: ["heavy"] },

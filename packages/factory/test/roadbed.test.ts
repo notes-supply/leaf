@@ -33,7 +33,7 @@ describe("the commission of tier 6, by the real rules", () => {
       ticks++;
     }
     expect(y.done.includes(ROADBED)).toBe(true);
-    // About three and a half hours of the yard's time, its one plot at the most smog for most of it.
+    // Under four hours of the yard's time.
     expect(ticks).toBeLessThan(140_000);
     expect(y.news.some((n) => n.kind === "done" && n.goal === "roadbed")).toBe(true);
   });

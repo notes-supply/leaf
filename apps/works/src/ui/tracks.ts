@@ -12,7 +12,6 @@ import {
   ALL_TRACKS,
   goal,
   GOALS,
-  groundRate,
   type LaunchKind,
   type Open,
   openOf,
@@ -24,7 +23,7 @@ import {
   type Yard,
 } from "@sequoia-leaf/factory";
 import { el } from "@sequoia-leaf/kit/dom.ts";
-import { num, perMinute } from "@sequoia-leaf/kit/say.ts";
+import { num } from "@sequoia-leaf/kit/say.ts";
 
 import { yardSfx } from "../sound.ts";
 import { S } from "../state.ts";
@@ -79,8 +78,6 @@ function says(raises: Raised, n: number): string {
       return `The yard runs ${+(n / 36_000).toFixed(1)} hours after you leave.`;
     case "crate":
       return `A crate holds ${num(n)} items.`;
-    case "ground":
-      return `Each plot clears ${perMinute(groundRate({ ground: n }), "smog")} by itself.`;
   }
 }
 

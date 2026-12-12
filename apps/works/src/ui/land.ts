@@ -3,21 +3,13 @@
  * the yard's own land can be felled), and a plot, with what lies in its ground and whether it is for
  * sale. A part of the yard's cards (`cards.ts`).
  */
-import { type Item, type Kind, KIND_INFO, machineSmogRate, type Plot } from "@sequoia-leaf/factory";
-import {
-  type Action,
-  type Block,
-  close,
-  type Description,
-  type Row,
-  type Section,
-  type Stat,
-} from "@sequoia-leaf/kit/card.ts";
+import type { Item, Plot } from "@sequoia-leaf/factory";
+import { type Action, type Block, close, type Description, type Row } from "@sequoia-leaf/kit/card.ts";
 import { amount, el, icon } from "@sequoia-leaf/kit/dom.ts";
-import { coinsText, num, perMinute, tilesText, whole } from "@sequoia-leaf/kit/say.ts";
+import { coinsText, num, tilesText, whole } from "@sequoia-leaf/kit/say.ts";
 
 import type { RouteHands } from "../kinds/route-card.ts";
-import { itemRef, machineRef, plotRef } from "./refs.ts";
+import { itemRef } from "./refs.ts";
 
 /** A tile with nothing on it that has a card: the stream, or a redwood. */
 export type GroundPrint =
@@ -34,36 +26,7 @@ export type GroundPrint =
       readonly fell: { readonly x: number; readonly y: number; readonly price: number; readonly short: number } | null;
       /** On its own plot, why it may not be felled yet: felling not studied. */
       readonly locked: string | null;
-      /** From tier 5: the smog it clears from its plot while it stands. */
-      readonly clears: string | null;
     };
-
-/** What a standing piece prints of smog on its plot, for its card (`prints.ts`). */
-export interface StandingSmog {
-  /** The plot its own tile is on: the one whose smog slows it. */
-  readonly plot: Plot;
-  readonly plotName: string;
-  /** What this piece itself makes of smog a minute now, or null for clean pieces. */
-  readonly makes: string | null;
-  /** For a dirty piece across more than one plot, each plot its smog goes to and its share a minute, its own tile's plot first; else none. */
-  readonly split: readonly { readonly plot: Plot; readonly rate: string }[];
-  /** On a plot slowed by smog: its balance and how to clear it. */
-  readonly balance: string | null;
-  readonly advice: string | null;
-}
-
-/** What an owned plot prints of smog beyond its summary line: thresholds, counterplay, and dirty kinds standing on it. */
-export interface PlotSmogDetail {
-  readonly steps: string;
-  readonly advice: string;
-  /** Each dirty kind on it: how many stand on it, how many of those stand across into another plot, and the smog they make on it a minute. */
-  readonly sources: readonly {
-    readonly kind: Kind;
-    readonly count: number;
-    readonly across: number;
-    readonly rate: string;
-  }[];
-}
 
 export interface PlotPrint {
   readonly card: "plot";
@@ -87,10 +50,6 @@ export interface PlotPrint {
   readonly visiting: boolean;
   /** Its clearing, for a plot past the first ring that is for sale and not the yard's: null for any other. */
   readonly clearing: ClearingPrint | null;
-  /** From tier 5: the smog on a plot the yard owns, or what a plot not yet its would clear (`smog.ts`); null before. */
-  readonly smog: string | null;
-  /** From tier 5 on owned plots: thresholds, counterplay, and the dirty kinds standing here. */
-  readonly smogDetail: PlotSmogDetail | null;
 }
 
 /** A plot's clearing as its card prints it (`clearing.ts`). */
@@ -133,7 +92,6 @@ export function groundCard(p: GroundPrint, hands: Pick<LandHands, "fell" | "refu
     name: "Redwood",
     tag: "Nothing can be built on it. Belts go round it, or under it by tunnel.",
     blocks: [
-      ...(p.clears === null ? [] : [{ body: p.clears }]),
       ...(p.locked === null ? [] : [{ body: `${p.locked}.` }]),
       ...(fell && fell.short > 0 ? [{ body: `You need ${coinsText(fell.short)} more.` }] : []),
     ],
@@ -143,7 +101,6 @@ export function groundCard(p: GroundPrint, hands: Pick<LandHands, "fell" | "refu
             label: "Fell",
             look: fell.short === 0 ? "sm wide" : "sm wide off",
             after: amount("coin", fell.price),
-            ...(p.clears === null ? {} : { hint: "Fell", about: "Felling removes its smog clearing from this plot." }),
             ...(fell.short === 0
               ? {
                   ask: { again: "Press again to fell", price: fell.price },
@@ -216,87 +173,6 @@ function buyButton(p: PlotPrint, hands: Pick<LandHands, "buy" | "refuse">): Acti
   };
 }
 
-/** The smog block on a plot's card: its reading, plus thresholds and counterplay on owned plots. */
-function plotSmogBlock(p: PlotPrint): Block[] {
-  if (p.smog === null) return [];
-  if (!p.smogDetail) return [{ body: p.smog }];
-  return [
-    {
-      title: "Smog",
-      body: el(
-        "div",
-        "said",
-        {},
-        el("div", "", { text: p.smog }),
-        el("div", "", { text: p.smogDetail.steps }),
-        el("div", "", { text: p.smogDetail.advice }),
-      ),
-    },
-  ];
-}
-
-/** The dirty kinds making smog on an owned plot, as a row of its card. */
-const smogSourceRows = (p: PlotPrint): Row[] =>
-  p.smogDetail && p.smogDetail.sources.length > 0
-    ? [
-        {
-          label: "Making smog here",
-          things: p.smogDetail.sources.map((s) => {
-            const name = KIND_INFO[s.kind]?.name;
-            const shared = s.across === 0 ? {} : { tag: s.across === s.count ? "shared" : `${s.across} shared` };
-            return {
-              ref: machineRef(s.kind),
-              ...(name ? { name } : {}),
-              count: `×${s.count}`,
-              note: s.rate,
-              ...shared,
-            };
-          }),
-        },
-      ]
-    : [];
-
-/** Appends a machine's pace and (for unlocked smoky kinds) its flat-out smog stat, explained by `hint` (its print's `smogHint`), to a kind card's stats. */
-export function machineRates(
-  stats: Stat[],
-  k: Kind,
-  grade: number,
-  pace: Stat | null,
-  open: boolean,
-  hint: string,
-): void {
-  if (pace) stats.push(pace);
-  const rate = open ? machineSmogRate(k, grade) : 0;
-  if (rate > 0) stats.push({ label: "Smog", value: perMinute(rate), hint });
-}
-
-/**
- * Adds a standing smoky piece's live figure, linking straight to its plot card: "Smog now", what it makes a minute
- * as it works now, after its kind's "Smog" row, what it makes at its grade running flat out (`machineRates`).
- */
-export const standingSmogStats = (stats: readonly (Stat | string)[], smog: StandingSmog | null): (Stat | string)[] =>
-  !smog || smog.makes === null
-    ? [...stats]
-    : [...stats, { label: "Smog now", value: smog.makes, ref: plotRef(smog.plot) }];
-
-/** On a dirty machine across more than one plot: each plot its smog goes to, with its share a minute. */
-export const standingSmogRows = (smog: StandingSmog | null): Row[] =>
-  smog && smog.split.length > 1
-    ? [{ label: "Smog goes to", things: smog.split.map((s) => ({ ref: plotRef(s.plot), note: s.rate })) }]
-    : [];
-
-/** On a machine slowed by smog: its plot's live smog balance (linked to the plot card) and how to clear it. */
-export function standingSmogSections(smog: StandingSmog | null): Section[] {
-  if (!smog || smog.balance === null || smog.advice === null) return [];
-  return [
-    {
-      s: "says",
-      label: "Smog",
-      lines: [{ text: `${smog.plotName}: ${smog.balance}`, refs: [plotRef(smog.plot)] }, { text: smog.advice }],
-    },
-  ];
-}
-
 /** Said under a bare plot's price (`isBare`). */
 export const BARE_LINE = "Half price for bare land";
 
@@ -310,7 +186,6 @@ function plotBlocks(p: PlotPrint, buys: boolean): Block[] {
     ...(p.bank ? [{ body: "The stream runs through it. A waterwheel must be beside the stream." }] : []),
     ...(p.state === "not yet" ? [{ body: `${p.not ?? "Not for sale yet"}.` }] : []),
     ...clearingBlocks(p.clearing),
-    ...plotSmogBlock(p),
     ...(p.state !== "owned" && !buys ? [{ body: `It costs ${coinsText(p.price)}.` }] : []),
     ...(p.state !== "owned" && p.bare ? [{ body: BARE_LINE }] : []),
     ...(p.rise === null ? [] : [{ body: p.rise }]),
@@ -338,7 +213,7 @@ export function plotCard(p: PlotPrint, hands: Pick<LandHands, "buy" | "clear" | 
     tag: p.why,
     ...plotAside(p),
     blocks: plotBlocks(p, buys),
-    rows: [...deliveredRow(c), ...smogSourceRows(p), ground],
+    rows: [...deliveredRow(c), ground],
     actions: buys ? [buyButton(p, hands)] : clears,
   };
 }

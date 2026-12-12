@@ -239,17 +239,16 @@ describe("tier 10's tables", () => {
       expect(r.what.split(". ").every((s) => says.includes(s.replace(/\.$/, "")))).toBe(true);
     }
     expect(F.unlockedBy(F.goal("heavypad"), F.LAND)[0]?.says).toBe(
-      "A launch pad can be set to the heavy rocket. It takes 2,000 steel hulls, 8,000 rocket fuel and 2,500 charged cells at once. Its launches feed Roots.",
+      "A launch pad can be set to the heavy rocket. It takes 2,000 steel hulls, 8,000 rocket fuel and 2,500 charged cells at once.",
     );
   });
 
-  test("the tracks: five, each fed by one kind of launch, each level a step of the yard's own number, Nights and Crates with a top", () => {
+  test("the tracks: four, each fed by one kind of launch, each level a step of the yard's own number, Nights and Crates with a top", () => {
     expect(F.TRACKS.map((t) => [t.id, t.name, t.fed, t.raises, t.step, t.top])).toEqual([
       ["sidings", "Sidings", "road", "stops", { each: 1 }, null],
       ["flywheel", "Flywheel", "wire", "depot", { percent: 5 }, null],
       ["nights", "Nights", "dish", "away", { percent: 5 }, 10],
       ["crates", "Crates", "any", "crate", { percent: 5 }, 200],
-      ["roots", "Roots", "heavy", "ground", { percent: 5 }, null],
     ]);
     expect(F.TRACKS.map((t) => t.id)).toEqual([...F.TRACK_IDS]);
     // Level n costs n launches: n(n + 1) / 2 to reach it.
@@ -327,7 +326,7 @@ describe("a launch pad and the rockets of tier 10", () => {
       ["dish", [1, 0, 0, 1, 0], "1"],
       ["heavy", [1, 0, 0, 0, 1], "1"],
     ]);
-    expect([...y.launches.spent, ...y.launches.levels]).toEqual(Array(10).fill(0));
+    expect([...y.launches.spent, ...y.launches.levels]).toEqual(Array(9).fill(0));
   });
 
   test("a real bench makes steel hulls of hull sections and girders, 40 ticks each at grade I", () => {
@@ -447,48 +446,35 @@ describe("endless research", () => {
     expect(F.unspentFor(y, track("nights"))).toBe(5);
   });
 
-  test("Roots: each plot's ground clears 5% more smog a level, and a plot's level falls by it", () => {
-    const y = ready([0, 0, 0, 0, 3]);
-    const p = y.plots[0] ?? 0;
-    const tiles = y.land.plots[p]?.tiles ?? 0;
-    // 130 from "The foundry" (12-12).
-    expect(F.groundClears(y, p)).toBe(Math.floor((130 * tiles) / F.SMOG.area));
-    raised(y, ["roots", "roots"]);
-    expect([y.open.ground, F.groundClears(y, p)]).toEqual([143, Math.floor((143 * tiles) / F.SMOG.area)]);
-    // A plot at 1,000 smog falls by what it clears at the next count.
-    y.smog.level[p] = 1000;
-    until(y, Math.ceil((y.tick + 1) / F.SMOG.every) * F.SMOG.every + 1);
-    expect(y.smog.level[p]).toBe(1000 - F.groundClears(y, p));
-  });
-
   test("off the wire: a track by its name and the level the page showed, written back the same; anything else is no command", () => {
-    expect(read({ do: "raiseTrack", track: "roots", from: 4 })).toEqual({
+    expect(read({ do: "raiseTrack", track: "crates", from: 4 })).toEqual({
       do: "raiseTrack",
-      track: 4,
+      track: 3,
       from: 4,
       tick: 7,
     });
-    expect(F.writeAct({ do: "raiseTrack", track: 4, from: 4 })).toEqual({ do: "raiseTrack", track: "roots", from: 4 });
+    expect(F.writeAct({ do: "raiseTrack", track: 3, from: 4 })).toEqual({ do: "raiseTrack", track: "crates", from: 4 });
     for (const bad of [
       { track: "moss", from: 0 },
-      { track: "roots", from: -1 },
-      { track: "roots", from: 1.5 },
-      { track: "roots" },
-      { track: 4, from: 0 },
+      { track: "roots", from: 0 },
+      { track: "crates", from: -1 },
+      { track: "crates", from: 1.5 },
+      { track: "crates" },
+      { track: 3, from: 0 },
     ])
       expect(read({ do: "raiseTrack", ...bad })).toBeNull();
   });
 
   test("what is open is the goals' with each level on top: the same however the yard came to it, and as read back", () => {
-    const y = raised(ready(), ["crates", "flywheel", "sidings", "nights", "roots", "crates"]);
+    const y = raised(ready(), ["crates", "flywheel", "sidings", "nights", "crates"]);
     const own = F.openOf(y.done);
-    expect(F.raisedBy(own, new Uint32Array(5))).toBe(own);
+    expect(F.raisedBy(own, new Uint32Array(4))).toBe(own);
     expect(F.raisedBy(own, y.launches.levels)).toEqual(y.open);
     const back = F.decode(F.encode(y), y.land);
     expect([back?.open, back && F.check(back), back && [...back.launches.levels]]).toEqual([
       y.open,
       F.check(y),
-      [1, 1, 1, 2, 1],
+      [1, 1, 1, 2],
     ]);
     // Every track's reading: its level, the number now and next, what the next level costs and how many are unspent.
     expect(
@@ -498,7 +484,6 @@ describe("endless research", () => {
       [1, 1050, 1100, 2, 29],
       [1, 2_268_000, 2_376_000, 2, 29],
       [2, 4505, 4710, 3, 77],
-      [1, 136, 143, 2, 29],
     ]);
   });
 });
@@ -574,15 +559,7 @@ const MINUTE_MS = 60_000;
 
 describe("Leaf's copy and the page's", () => {
   test("a tier 10 yard with every track raised, its owner gone 59 hours, tended by Leaf and run on by the page, gives one check at every mark, and stands still at Nights' longer time away", () => {
-    const start = raised(launched(longRoadYard()), [
-      "crates",
-      "crates",
-      "flywheel",
-      "sidings",
-      "nights",
-      "nights",
-      "roots",
-    ]);
+    const start = raised(launched(longRoadYard()), ["crates", "crates", "flywheel", "sidings", "nights", "nights"]);
     charge(start);
     const text = F.encode(start);
     const leaf = F.decode(text, start.land);

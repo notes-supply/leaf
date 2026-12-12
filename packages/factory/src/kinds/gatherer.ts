@@ -36,7 +36,7 @@ function work(k: Kit, y: Yard, i: number, r: number, speed: number): boolean {
 
 /**
  * ": 1 every 75 seconds", for a thing that takes its own time to gather, at the pace its headline says
- * (`rateOf`), as its grade, the yard's power and smog let it; nothing for the rest.
+ * (`rateOf`), as its grade and the yard's power let it; nothing for the rest.
  */
 function slowly(k: Kit, y: Yard, i: number, n: Item): string {
   if (k.ITEM_INFO[n]?.gather === undefined) return "";
@@ -55,8 +55,8 @@ function words(k: Kit, y: Yard, i: number, state: string): Words {
   const out = asItem(k, y.holders.out[k.holderOf(y, i)] ?? k.NONE);
   if (out !== null) return outWords(k, y, i, state, out);
   const what = asItem(k, y.land.deposit[i] ?? k.NONE);
-  if (what === null) return { line: `Gathering nothing${slow(k, y, i)}.` };
-  return { line: `Gathering ${many(k, what)}${slowly(k, y, i, what)}${slow(k, y, i)}.` };
+  if (what === null) return { line: `Gathering nothing${slow(k, y)}.` };
+  return { line: `Gathering ${many(k, what)}${slowly(k, y, i, what)}${slow(k, y)}.` };
 }
 
 /** What it adds a minute: its deposit's thing, made. */

@@ -9,10 +9,8 @@ import {
   ALL_ITEMS,
   arrivalOf,
   besideOf,
-  BURNS,
   clearingState,
   clearingWant,
-  clearsLine,
   costOf,
   farDir,
   fellPrice,
@@ -61,23 +59,12 @@ import {
   RECIPE,
   recipesFor,
   redwoodAt,
-  redwoodClears,
   RIGHT,
   riseLine,
   rises,
   RULES,
-  SMOG_OF,
-  smogAdvice,
-  smogBalance,
-  smogHint,
-  smogLine,
-  smogRate,
-  smogSources,
-  smogSplit,
-  smogStepsLine,
   SPANS,
   status,
-  stepOf,
   stops,
   STUDIES,
   takes,
@@ -87,12 +74,10 @@ import {
   type Unlock,
   unlocked,
   worthAt,
-  type Yard,
 } from "@sequoia-leaf/factory";
 import { perMinute, whole } from "@sequoia-leaf/kit/say.ts";
 
 import { clearsAt } from "../belt-line.ts";
-import { isSpark } from "../era.ts";
 import { countedAt } from "../grown.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { pageOf } from "../kinds/index.ts";
@@ -114,7 +99,7 @@ import type {
 import { sizePrint } from "./crate.ts";
 import { openTools } from "./dock.ts";
 import { givenIn } from "./goal.ts";
-import type { ClearingPrint, GroundPrint, PlotPrint, PlotSmogDetail, StandingSmog } from "./land.ts";
+import type { ClearingPrint, GroundPrint, PlotPrint } from "./land.ts";
 import { launchPrint } from "./launch.ts";
 import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
 import { orderRef, rocketUnlock } from "./refs.ts";
@@ -199,7 +184,6 @@ function machinePrint(k: Kind, grade = 1, span = 0): MachinePrint {
     numbers: [],
     stops: MOST[k] === "stops" ? [stops(w), w.open.stops] : null,
     rockets: padRockets(w.open),
-    smogHint: smogHint(w.open),
   };
 }
 
@@ -315,42 +299,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     mix: mixAt(k, r),
     counted: countedAt(w, i),
     launch: launchPrint(w, i),
-    smog: standingSmogAt(i, k),
     visiting: S.visiting !== null,
-  };
-}
-
-const isDirtyKind = (k: Kind): boolean => (SMOG_OF[k] ?? 0) > 0 || (BURNS[k]?.fuels.some((f) => f.smog > 0) ?? false);
-
-/** For a dirty piece across more than one plot, each plot its smog goes to and its share a minute (`smogSplit`); none for one on one plot. */
-function splitAt(w: Yard, i: number): StandingSmog["split"] {
-  const split = smogSplit(w, i);
-  const rate = smogRate(w, i);
-  return split.length < 2
-    ? []
-    : split.flatMap((s) => {
-        const plot = w.land.plots[s.plot]?.plot;
-        return plot === undefined ? [] : [{ plot, rate: perMinute(rate * s.share) }];
-      });
-}
-
-/** What a standing piece prints of smog: its own smog rate (for dirty kinds), where it goes across plots, and when slowed, its plot's balance and advice. */
-function standingSmogAt(i: number, k: Kind): StandingSmog | null {
-  const w = S.world;
-  if (!isSpark(w)) return null;
-  const p = w.land.plot[i] ?? NONE;
-  const plot = w.land.plots[p];
-  if (!plot) return null;
-  const dirty = isDirtyKind(k);
-  const slowed = stepOf(w.land, p, w.smog.level[p] ?? 0) >= 1;
-  if (!dirty && !slowed) return null;
-  return {
-    plot: plot.plot,
-    plotName: plot.name,
-    makes: dirty ? perMinute(smogRate(w, i)) : null,
-    split: dirty ? splitAt(w, i) : [],
-    balance: slowed ? smogBalance(w, p) : null,
-    advice: slowed ? smogAdvice(w.open) : null,
   };
 }
 
@@ -376,36 +325,13 @@ function tilePrint(i: number): StandingPrint | GroundPrint | null {
     const lock = own ? locked(w.open, { fell: true }) : null;
     const cost = fellPrice(w);
     const fell = own && lock === null ? { x, y, price: cost, short: Math.max(0, cost - coins()) } : null;
-    return { card: "ground", ground: "redwood", fell, locked: lock, clears: isSpark(S.world) ? redwoodClears() : null };
+    return { card: "ground", ground: "redwood", fell, locked: lock };
   }
   return null;
 }
 
 /** For a piece that breaks a mix, on its holder's row `r`: the place in its mix of the next thing it gives. */
 const mixAt = (k: Kind, r: number): number | null => (MIX_OF[k] && r >= 0 ? (S.world.holders.mix[r] ?? 0) : null);
-
-/** A plot's smog, from tier 5, when the first piece that makes it can be built: on one the yard owns, else what it would clear. */
-function smogAt(n: number, owned: boolean): string | null {
-  const w = S.world;
-  if (!isSpark(w)) return null;
-  return owned ? smogLine(w, n) : clearsLine(w, n);
-}
-
-/** Thresholds, counterplay, and dirty kinds standing on an owned plot in tier 5+. */
-function smogDetailAt(n: number, owned: boolean): PlotSmogDetail | null {
-  const w = S.world;
-  if (!owned || !isSpark(w)) return null;
-  return {
-    steps: smogStepsLine(w, n),
-    advice: smogAdvice(w.open),
-    sources: smogSources(w, n).map((s) => ({
-      kind: s.kind,
-      count: s.count,
-      across: s.across,
-      rate: perMinute(s.rate),
-    })),
-  };
-}
 
 function plotPrint(id: Plot): PlotPrint | null {
   const w = S.world;
@@ -433,8 +359,6 @@ function plotPrint(id: Plot): PlotPrint | null {
     short: Math.max(0, cost - coins()),
     visiting: S.visiting !== null,
     clearing: state === "owned" || plot.step > w.open.land ? null : clearingPrint(id),
-    smog: smogAt(index, state === "owned"),
-    smogDetail: smogDetailAt(index, state === "owned"),
   };
 }
 

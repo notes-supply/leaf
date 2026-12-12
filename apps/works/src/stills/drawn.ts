@@ -24,7 +24,7 @@ export interface StillDrawn {
   t: number;
   /** How far into its next tick it is drawn, from 0 to 1: none while it stands. */
   lead: number;
-  /** Whether it runs (`run.ts`): its pieces move, its machines puff, its smog eases, as your own yard's. */
+  /** Whether it runs (`run.ts`): its pieces move and its machines puff, as your own yard's. */
   runs: boolean;
   /** Its land's own art, once made; null till then. */
   readonly art: LandArt | null;

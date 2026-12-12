@@ -17,10 +17,6 @@
       "filled": [["kit", 1]]
     },
     "begun": 2,
-    "smog": [
-      ["hollow", 40, 7],
-      ["grove", 12, 7]
-    ],
     "felled": [[6, 21]],
     "spare": [
       ["belt", 9],
@@ -282,7 +278,6 @@
           "making": null,
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": []
@@ -323,7 +318,6 @@
           "making": null,
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": []
@@ -344,7 +338,6 @@
           "making": null,
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 0,
           "fuel": 0,
           "stock": [["plank", 1]]
