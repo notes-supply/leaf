@@ -25,6 +25,7 @@ const root = document.documentElement;
 guard({
   page: PAGES.find((p) => p === named) ?? null,
   version: me?.dataset["version"] ?? "",
+  build: me?.dataset["build"] ?? "",
   path: location.pathname,
   agent: navigator.userAgent,
   events: window,

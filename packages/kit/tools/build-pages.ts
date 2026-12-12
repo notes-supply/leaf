@@ -2,12 +2,19 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { GAME_OF, type Page, PAGES } from "@sequoia-leaf/core";
+import { builtAt } from "@sequoia-leaf/core/build/moment.ts";
 import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts";
+import { PAGE_BUILD_SHA } from "@sequoia-leaf/core/page-errors.ts";
 
 const root = resolve(import.meta.dir, "..", "..", "..");
+const build = process.env["LEAF_PAGE_BUILD"] || undefined;
+if (build && !PAGE_BUILD_SHA.test(build)) throw new Error("LEAF_PAGE_BUILD must be a full Git commit SHA");
 
 export function guardTag(page: Page, version: string): string {
-  return `<script src="../guard.js" data-guard data-page="${page}" data-version="${version.replace(/[^\w.-]/g, "")}"></script>`;
+  // The shared guard.js may be newer than the page whose assets failed.
+  const moment = page === "town" ? ` data-built-at="${builtAt()}"` : "";
+  const stamp = build ? ` data-build="${build}"` : "";
+  return `<script src="../guard.js" data-guard data-page="${page}" data-version="${version.replace(/[^\w.-]/g, "")}"${stamp}${moment}></script>`;
 }
 
 export function withGuard(html: string, tag: string): string {

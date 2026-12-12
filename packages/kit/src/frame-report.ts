@@ -12,6 +12,7 @@ import {
   type FrameObserver,
   type FrameReport,
   type LongFrame,
+  type PageReport,
 } from "@sequoia-leaf/core/page-errors.ts";
 
 import { type Scope, scope } from "./scope.ts";
@@ -268,7 +269,7 @@ function device(): Pick<
   };
 }
 
-type FrameSample = Omit<FrameReport, "page" | "version" | "browser" | "kind">;
+type FrameSample = Omit<FrameReport, keyof PageReport | "kind">;
 
 type FrameWatch = { readonly frame: (at: number, fullRate: boolean) => void; readonly pause: () => void };
 const watched: { current: FrameWatch | null; shortfall?: () => void; behind?: () => boolean | null } = {

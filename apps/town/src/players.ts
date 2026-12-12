@@ -1,5 +1,4 @@
-import { fromMacro, type ToServer } from "@sequoia-leaf/core";
-import { builtAt } from "@sequoia-leaf/core/build/moment.ts" with { type: "macro" };
+import type { ToServer } from "@sequoia-leaf/core";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { type Emote, EMOTES } from "@sequoia-leaf/kit/emotes.ts";
 import { type LetGo, letGoCard, member, where } from "@sequoia-leaf/kit/live.ts";
@@ -313,7 +312,11 @@ export function inRoom(): boolean {
 }
 
 export const leafNow = (): number => room?.serverNow() ?? leafClock(Date.now());
-const BUILT = fromMacro("builtAt", () => builtAt());
+// A page without a build stamp waits for Leaf's clock before showing dated news.
+const BUILT =
+  typeof document === "undefined"
+    ? 0
+    : Number(document.querySelector("script[data-guard]")?.getAttribute("data-built-at") ?? 0);
 export const newsNow = (): number => newsMoment(leafNow(), leafKnown(), BUILT);
 const unreadCache = { at: -1, val: false };
 export function unreadNow(): boolean {

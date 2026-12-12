@@ -22,6 +22,7 @@ import {
   FRAME_SCRIPT_NAME,
   FRAME_VIEWPORT_LIMIT,
   FRAME_WATCH_LIMIT_SECONDS,
+  PAGE_BUILD_SHA,
   SLOW_BUCKETS,
 } from "@sequoia-leaf/core/page-errors.ts";
 import { Schema } from "effect";
@@ -336,6 +337,7 @@ export const PresenceBody = Schema.Struct({
 const PageReportFields = {
   page: Schema.Literals(PAGES),
   version: Schema.String.check(Schema.isMaxLength(64)),
+  build: Schema.optionalKey(Schema.String.check(Schema.isPattern(PAGE_BUILD_SHA))),
   browser: Schema.Literals(BROWSERS),
 };
 

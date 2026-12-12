@@ -10,7 +10,7 @@ import {
   type PageErrorKind,
 } from "@sequoia-leaf/core";
 import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts" with { type: "macro" };
-import type { FrameReport, NowhereReport } from "@sequoia-leaf/core/page-errors.ts";
+import type { FrameReport, NowhereReport, PageReport } from "@sequoia-leaf/core/page-errors.ts";
 
 import { watchFrames } from "./frame-report.ts";
 import { start, type Where } from "./live.ts";
@@ -58,11 +58,13 @@ export function report(kind: PageErrorKind, message: string, stack = ""): void {
   });
 }
 
-/** The page as Leaf is told of it: which, its build (its game's rules) and the browser's family. */
-export function pageReport(page: Page): Pick<PageError, "page" | "version" | "browser"> {
+export function pageReport(page: Page): PageReport {
+  const build =
+    typeof document === "undefined" ? null : document.querySelector("script[data-guard]")?.getAttribute("data-build");
   return {
     page,
     version: RULES[GAME_OF[page]].slice(0, 64),
+    ...(build ? { build } : {}),
     browser: browserOf(typeof navigator === "undefined" ? "" : navigator.userAgent),
   };
 }

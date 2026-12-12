@@ -16,6 +16,7 @@ const KEPT = 8;
 export interface GuardWorld {
   readonly page: Page | null;
   readonly version: string;
+  readonly build?: string;
   readonly path: string;
   readonly agent: string;
   readonly settleMs?: number;
@@ -98,6 +99,7 @@ function report(world: GuardWorld, urls: readonly string[]): void {
     page: world.page,
     kind: "assets",
     version: world.version.slice(0, 64),
+    ...(world.build ? { build: world.build } : {}),
     browser: browserOf(world.agent),
     message: `Could not load ${buildOf(urls)}`.slice(0, PAGE_ERROR_MESSAGE),
     stack: "",

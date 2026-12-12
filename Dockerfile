@@ -41,6 +41,7 @@ COPY packages/world packages/world
 COPY apps/town apps/town
 COPY apps/works apps/works
 COPY apps/battler apps/battler
+ARG LEAF_PAGE_BUILD
 RUN bun packages/kit/tools/build-pages.ts /app/public
 # The renderer of pulls' videos for Discord (apps/town/src/video), the Grove's own drawing code bundled with Skia's
 # canvas for this platform, and the game's font, which it draws its words in.
