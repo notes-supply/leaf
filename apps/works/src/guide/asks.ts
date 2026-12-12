@@ -46,7 +46,7 @@ import { countryOpen } from "@sequoia-leaf/kit/live.ts";
 import { coinsText, num, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 import { folk } from "@sequoia-leaf/town/folk.ts";
 
-import { bordersAvailable, forSale } from "../borders.ts";
+import { forSale } from "../borders.ts";
 import { out } from "../figure/out.ts";
 import { offered } from "../home/offer.ts";
 import { CARTS_WAIT_WORDS } from "../kinds/route-card.ts";
@@ -511,9 +511,7 @@ const ground: Ask = {
     return {
       lines: [
         "Point at a plot's price sign, or tap it. A dashed line goes round the ground you would get.",
-        ...(bordersAvailable(S.world)
-          ? ["Plot borders (B) outline every plot for sale at once, dimmer than your own."]
-          : []),
+        "Plot borders (B) outline every plot for sale at once, dimmer than your own.",
       ],
       show: first === undefined ? null : { card: first.tile, button: null },
     };

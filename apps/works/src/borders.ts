@@ -216,9 +216,6 @@ function drawOutline(g: BorderSurface, shape: Shape, spr: ToneSprites, a: number
   for (const c of shape.corners) drawCorner(g, spr, c, ox + c.x * TILE, oy + c.y * TILE, a);
 }
 
-/** Whether the yard has more than one plot, so plot borders are offered and drawn. */
-export const bordersAvailable = (y: Yard): boolean => y.plots.length > 1;
-
 /** The plots for sale of each state of a yard, by their place in the land's list: kept till the yard changes. */
 const saleKept = new WeakMap<Yard, { readonly rev: number; readonly sale: readonly number[] }>();
 
@@ -232,8 +229,8 @@ export function forSale(y: Yard): readonly number[] {
 }
 
 /**
- * The plots for sale outlined: with borders on (`own`, on and offered), every one; else the one numbered `lit` (the plot
- * whose sign is pointed at or whose card is up, -1 for none), if it is for sale.
+ * The plots for sale outlined: with borders on (`own`), every one; else the one numbered `lit` (the plot whose sign is
+ * pointed at or whose card is up, -1 for none), if it is for sale.
  */
 export function saleOutlined(y: Yard, own: boolean, lit: number): readonly number[] {
   if (own) return forSale(y);
@@ -241,8 +238,8 @@ export function saleOutlined(y: Yard, own: boolean, lit: number): readonly numbe
 }
 
 /**
- * Owned plot borders and the plots for sale over the yard when toggled on (`S.borders`) and offered; with them off, the
- * plot for sale numbered `lit` alone (`saleOutlined`).
+ * Owned plot borders and the plots for sale over the yard when toggled on (`S.borders`); with them off, the plot for
+ * sale numbered `lit` alone (`saleOutlined`).
  */
 export function overYard(
   g: BorderSurface,
@@ -254,9 +251,8 @@ export function overYard(
   borders: boolean,
   lit = -1,
 ): void {
-  const own = borders && bordersAvailable(y);
-  const sale = saleOutlined(y, own, lit);
-  if (own || sale.length > 0) drawPlotBorders(g, y, cx, cy, W, H, sale, own);
+  const sale = saleOutlined(y, borders, lit);
+  if (borders || sale.length > 0) drawPlotBorders(g, y, cx, cy, W, H, sale, borders);
 }
 
 /** Cached 1-pixel dashed horizontal/vertical strip sprites for far plans and maps (4 quads per visible plot). */
@@ -314,7 +310,7 @@ export function drawPlanBorders(
 
 /**
  * Plot borders over a yard's plan laid with its land's corner at (`dx`, `dy`), `px` pixels a tile: its own plots and the
- * plots for sale with borders on (`borders`) and offered; with them off, the plot for sale numbered `lit` alone.
+ * plots for sale with borders on (`borders`); with them off, the plot for sale numbered `lit` alone.
  */
 export function planOutlines(
   g: Pen,
@@ -326,9 +322,8 @@ export function planOutlines(
   borders: boolean,
   lit: number,
 ): void {
-  const own = borders && bordersAvailable(y);
-  const sale = saleOutlined(y, own, lit);
-  if (own || sale.length > 0) drawPlanBorders(g, y, dx, dy, px, view, sale, own);
+  const sale = saleOutlined(y, borders, lit);
+  if (borders || sale.length > 0) drawPlanBorders(g, y, dx, dy, px, view, sale, borders);
 }
 
 interface PlacedLabel {
@@ -420,7 +415,7 @@ export function plotWords(
   borders: boolean,
   todo: (() => void)[],
 ): string {
-  if (!borders || !bordersAvailable(y)) return "";
+  if (!borders) return "";
   const { width, height } = ctx.canvas;
   todo.push(() => drawPlotLabels(ctx, y, cx, cy, z, px, width, height));
   return plotLabelsKey(y, cx, cy, z, px, width, height);

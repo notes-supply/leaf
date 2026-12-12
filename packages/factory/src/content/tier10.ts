@@ -7,7 +7,7 @@
  * bench bolts a girder to a hull section to make a steel hull; the four rockets a pad may not be set
  * to before take steel hulls (`rockets.ts`), and a piece of research lets a pad be set to each. Every
  * launch is counted by its kinds, and once the scholars keep a log of them, launches are spent on
- * endless research: five tracks, each fed by one kind of launch (`tracks.ts`).
+ * endless research: four tracks, each fed by one kind of launch (`tracks.ts`).
  *
  * The nodes are projects in a chain, as every lesson-like node from tier 1 on is (a node of the kind
  * `lesson` comes into hand by itself and cannot be taken): girders and hull sections, which unlock the
