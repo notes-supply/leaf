@@ -1,13 +1,14 @@
 import { catchingSaid } from "@sequoia-leaf/core";
-import { Context, Deferred, Effect, Exit, Metric, Option } from "effect";
+import { Context, Deferred, Effect, Exit, Metric, Option, Schema } from "effect";
 
 import { playSliceSeconds } from "../metrics.ts";
 import { catchupDropped, type Catchups } from "./catchup.ts";
 import type { Coins } from "./coins.ts";
+import { unread } from "./games.ts";
 import { failedAway, type Job, type jobTimes, type Lane, onWorkers, type Progress } from "./lanes.ts";
 import type { Weighed } from "./slices.ts";
 import type { PlayStore, Stored, StoredAt } from "./store.ts";
-import type { SliceAsked, Sliced } from "./tending.ts";
+import { readSlice, type SliceAsked, type Sliced } from "./tending.ts";
 import { NOTHING_DONE, type writer } from "./write.ts";
 
 export interface CatchupPace {
@@ -80,7 +81,7 @@ const lastKept = (m: Means, c: Catch, stood: Stood, value: Kept) =>
       yield* written(m, c, stood, value);
       return true;
     }
-    const held = m.coded(c.job, () => lane.played.read(value.text, stood.postcard));
+    const held = m.coded(c.job, () => readSlice(lane.played, value.text, stood.postcard, c.asking.land));
     if (held === null) return false;
     const { guest, born, placed } = c.found;
     lane.copy = {
@@ -157,6 +158,12 @@ const sliceTimed = (job: Job, phase: "queue" | "simulation", ns: bigint) =>
 export const dueAway = (job: Job, seen: Option.Option<StoredAt>): boolean =>
   Option.exists(seen, (at) => at.dueAt !== null && at.dueAt <= job.at && at.rev !== job.lane.copy?.rev);
 
+// A home without routes needs no town orders and keeps no refreshed towns. Ended routes leave an empty list.
+const empty = Schema.optionalKey(Schema.Array(Schema.Unknown).check(Schema.isMaxLength(0)));
+const homeAlone = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ land: Schema.String, outposts: empty, routes: empty })),
+);
+
 export const catchingUp = (m: Means) => {
   const begun = { catchups: 0 };
   return (job: Job, seen?: Option.Option<StoredAt>) =>
@@ -168,7 +175,23 @@ export const catchingUp = (m: Means) => {
       if (seen !== undefined && (job.kind === "tend" || !dueAway(job, seen))) return false;
       const found = yield* m.inSqlite(job, m.store.read(player, played.id));
       if (Option.isNone(found)) return false;
-      if (played.needs(found.value.state).length > 0) return false;
+      const { state, dueAt, rev } = found.value;
+      const ids = played.needs(state);
+      let land: SliceAsked["land"];
+      if (ids.length > 0) {
+        if (played.id !== "works" || job.kind !== "tend" || dueAt === null || dueAt > job.at) return false;
+        const [id] = ids;
+        if (ids.length !== 1 || id === undefined || !Option.exists(homeAlone(state), (home) => home.land === id))
+          return false;
+        // A different worker may take each turn. Fetch once, even if a decoder still holds this land.
+        const bodies = yield* m.inSqlite(job, m.store.lands(ids));
+        const body = bodies.get(id);
+        if (body === undefined) {
+          yield* unread(played, player, rev, state, bodies);
+          return true;
+        }
+        land = { id, body };
+      }
       const { awards } = yield* m.store.given(player, false, job.at);
       const room = yield* m.coins.room(player, job.at);
       const id = ++begun.catchups;
@@ -183,7 +206,17 @@ export const catchingUp = (m: Means) => {
       };
       lane.catching = progress;
       const { guest } = found.value;
-      const asking = { id, game: played.id, player, guest, at: job.at, awards, room, ms: m.pace.sliceMs };
+      const asking = {
+        id,
+        game: played.id,
+        player,
+        guest,
+        at: job.at,
+        awards,
+        room,
+        ms: m.pace.sliceMs,
+        ...(land && { land }),
+      };
       const c: Catch = { job, progress, asking, theirs: seen !== undefined, found: found.value };
       return yield* slicesOf(m, catchups, c).pipe(
         Effect.ensuring(

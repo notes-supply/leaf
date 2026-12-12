@@ -1,21 +1,24 @@
 // One size and watched count per slot, e.g. timeout -k 2 173 bun apps/api/test/load/watched.ts 10 5
 // Try 10 4, 10 5, 3 14 and 1 43. Only testLeaf's SQLite in memory. All owners share one sited land.
+// Append "cold" for paired background sweeps, e.g. bun apps/api/test/load/watched.ts 10 4 cold
 import { loadavg } from "node:os";
 
-import { clockOf, FACTORY, here, LEAD, TICK_MS } from "@sequoia-leaf/factory";
+import { clockOf, FACTORY, here, LEAD, stepTo, TICK_MS } from "@sequoia-leaf/factory";
 import { running } from "@sequoia-leaf/factory/test/running.ts";
 import { Array as Arr, Effect, Metric } from "effect";
 
 import { playJobSeconds } from "../../src/metrics.ts";
+import type { Catchups } from "../../src/play/catchup.ts";
 import { GAMES } from "../../src/play/games.ts";
 import { type JobTimes, Play, type Playing } from "../../src/play/service.ts";
 import { KeptLive, TEND_AFTER } from "../../src/play/tending.ts";
 import { noNetwork, testLeaf } from "../support.ts";
-import { slicesWatched } from "../warm-workers.ts";
+import { slicesWatched, warmCatchups } from "../warm-workers.ts";
 import { ownerId, spread } from "./shared.ts";
 
 const scale = Number(process.argv[2]);
 const count = Number(process.argv[3]);
+const cold = process.argv[4] === "cold";
 const keptLive = KeptLive.defaultValue();
 if (
   !keptLive ||
@@ -23,9 +26,9 @@ if (
   !Number.isInteger(count) ||
   count < 1 ||
   count > keptLive.most ||
-  process.argv.length !== 4
+  process.argv.length !== (cold ? 5 : 4)
 )
-  throw new Error("Usage: bun apps/api/test/load/watched.ts <1|3|10> <watched yards, 1..64>");
+  throw new Error("Usage: bun apps/api/test/load/watched.ts <1|3|10> <yards, 1..64> [cold]");
 
 const every = keptLive.everyMs;
 const owners = Arr.makeBy(count, (i) => ({ playerId: ownerId(i), guest: false }));
@@ -40,6 +43,112 @@ yard.at = saved - LEAD * TICK_MS;
 yard.seen = here(yard);
 const state = FACTORY.encode(yard);
 if (!id || works.needs(state)[0] !== id) throw new Error("Expected a sited yard");
+
+async function seed(leaf: ReturnType<typeof testLeaf>) {
+  await leaf.query((sql) => sql`INSERT INTO works_lands (id, body, made_at) VALUES (${id}, ${body}, ${saved})`);
+  const states = Arr.map(owners, ({ playerId }) => ({
+    playerId,
+    game: works.id,
+    rev: 1,
+    state,
+    updatedAt: saved,
+    dueAt: saved + TEND_AFTER,
+    placed: 1,
+  }));
+  await leaf.query((sql) => sql`INSERT INTO play_state ${sql.insert(states)}`);
+}
+
+// Probe the serving thread independently of job duration. Count every 1 ms deadline a stall
+// covers, even when the timer couldn't run, including the last interval before the sweep ends.
+async function background(workers: Catchups | null, expected: string) {
+  let slices = 0;
+  let finished = 0;
+  // UTF-8 bytes of the changing payloads in both directions, excluding RPC framing and metadata.
+  let land = 0;
+  let sent = 0;
+  let received = 0;
+  const leaf = testLeaf(
+    { now },
+    noNetwork,
+    { playWorkers: 0 },
+    {
+      catchup: () =>
+        workers &&
+        slicesWatched(workers, (ask, slice) => {
+          if (!ask.land) throw new Error("Missing land");
+          slices++;
+          land += Buffer.byteLength(ask.land.id) + Buffer.byteLength(ask.land.body);
+          sent += Buffer.byteLength(ask.text) + Buffer.byteLength(ask.postcard ?? "");
+          return Effect.tap(slice, (reply) =>
+            Effect.sync(() => {
+              if (reply.status !== "kept") throw new Error("Slice not kept");
+              if (!reply.further) finished++;
+              received += Buffer.byteLength(reply.text) + Buffer.byteLength(reply.postcard ?? "");
+            }),
+          );
+        }),
+    },
+  );
+  try {
+    await seed(leaf);
+    const play = await leaf.run(Play);
+    const waits: number[] = [];
+    const start = performance.now();
+    let next = start + 1;
+    const probe = () => {
+      const t = performance.now();
+      while (next <= t) waits.push(t - next++);
+    };
+    const timer = setInterval(probe, 1);
+    try {
+      await leaf.run(Effect.flatten(play.tend([works])));
+    } finally {
+      clearInterval(timer);
+      probe();
+    }
+    const wall = performance.now() - start;
+    const [row] = await leaf.query<{ n: number; writes: number }>(
+      (sql) => sql`
+      SELECT count(*) AS n, sum(rev - 1) AS writes FROM play_state
+      WHERE state = ${expected} AND due_at = ${now + TEND_AFTER}`,
+    );
+    if (row?.n !== count || row.writes !== (workers ? slices : count) || (workers && finished !== count))
+      throw new Error("Sweep did not keep every yard as expected");
+    return {
+      workers: workers ? 1 : 0,
+      wall_ms: Math.round(wall),
+      serving_ms: spread(waits),
+      slices,
+      bytes: { land, sent, received, total: land + sent + received },
+    };
+  } finally {
+    await leaf.dispose();
+  }
+}
+
+if (cold) {
+  stepTo(yard, clockOf(yard, now) - LEAD);
+  const expected = FACTORY.encode(yard);
+  const pool = await warmCatchups();
+  const load = [loadavg()[0]];
+  const watch = setInterval(() => load.push(loadavg()[0]), 1000);
+  try {
+    // Fresh Play and SQLite per sweep. Warm each path once, then alternate which goes first.
+    const runs = [];
+    for (let pair = 0; pair <= 4; pair++) {
+      for (const workers of pair % 2 ? [pool.catchups, null] : [null, pool.catchups]) {
+        // oxlint-disable-next-line no-await-in-loop -- never measure overlapping sweeps
+        const result = await background(workers, expected);
+        if (pair > 0) runs.push(result);
+      }
+    }
+    console.log(JSON.stringify({ scale, count, pieces: facts.pieces, age, load: [...load, loadavg()[0]], runs }));
+  } finally {
+    clearInterval(watch);
+    await pool.close();
+  }
+  process.exit(0);
+}
 
 // Hold game time fixed while the owners open, then let it run for real through the keep sweeps.
 // The serving thread's monotonic clock, sleep, slice and keep budgets are real throughout.
@@ -140,17 +249,7 @@ async function measure(kind: JobTimes["kind"], run: () => Promise<unknown>) {
 const load = [loadavg()[0] ?? 0];
 const watch = setInterval(() => load.push(loadavg()[0] ?? 0), 1000);
 try {
-  await leaf.query((sql) => sql`INSERT INTO works_lands (id, body, made_at) VALUES (${id}, ${body}, ${saved})`);
-  const states = Arr.map(owners, ({ playerId }) => ({
-    playerId,
-    game: works.id,
-    rev: 1,
-    state,
-    updatedAt: saved,
-    dueAt: saved + TEND_AFTER,
-    placed: 1,
-  }));
-  await leaf.query((sql) => sql`INSERT INTO play_state ${sql.insert(states)}`);
+  await seed(leaf);
   const play = await leaf.run(Play);
   const each = (visit: (p: Playing) => Effect.Effect<void>) =>
     leaf.run(Effect.forEach(owners, visit, { discard: true }));
