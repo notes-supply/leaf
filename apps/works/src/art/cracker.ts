@@ -27,7 +27,7 @@ function outOf(d: number): readonly [number, number, number] {
   return o ? [o.dx, o.dy, o.way] : [1, 0, d];
 }
 
-/** Where the top of its stack is in its box, facing `d`, for the puff of smog it lets go. */
+/** Where the top of its stack is in its box, facing `d`, for the puff of smoke it lets go. */
 export function stackTop(d: number): readonly [number, number] {
   const [tx] = outOf(d);
   return [tx === 0 ? 26 : 6, -10];

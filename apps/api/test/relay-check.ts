@@ -89,18 +89,18 @@ const kindsSaid = (of: Iterable<number>): string => {
   return [...t].map(([k, n]) => `${n} ${F.KINDS[k] ?? "piece"}`).join(", ") || "none";
 };
 
-/** The smog on a yard's plots, all told, and its power made and asked for. */
-const smogOf = (y: F.Yard): number => Array.from(y.smog.level).reduce((a, n) => a + n, 0);
-
 /** What gives a yard power as it stands, by kind: how many give it now. */
 const giversOf = (y: F.Yard): string =>
   F.powerSummary(y)
     .gives.filter((g) => g.giving > 0)
     .map((g) => `${g.giving} ${F.KINDS[g.kind] ?? "piece"}`)
     .join(", ") || "none";
-/** Redwoods standing on the plots a yard owns, and the smog those plots clear at a count (their ground and redwoods). */
-const redwoodsOf = (y: F.Yard): number => y.plots.reduce((n, p) => n + F.standingOn(y, p), 0);
-const clearsOf = (y: F.Yard): number => y.plots.reduce((n, p) => n + F.clearsAt(y, p, F.standingOn(y, p)), 0);
+/** Redwoods standing on the plots a yard owns. */
+const redwoodsOf = (y: F.Yard): number =>
+  y.land.trees.filter((t, k) => {
+    const p = y.land.plot[t[0] ?? -1] ?? F.NONE;
+    return y.felled[k] !== 1 && F.isPlot(p) && y.plots.includes(p);
+  }).length;
 
 /** The kind of piece a placed check's line is of. */
 const kindOf = (line: string): number => {
@@ -120,7 +120,7 @@ export function relayOf(before: F.Yard, after: F.Yard, gates: Gates = {}): Relay
   const machines = Math.ceil(apart(pieceLines(a), pieceLines(b)) / 2);
   // What reached the depot in the ten minutes, from where each started.
   const reached = depotGain(before, a) !== depotGain(after, b);
-  const said = `output: machines apart ${kindsSaid(differ.map(kindOf))}; depot sold ${a.sold} before, ${b.sold} after; smog at the start ${smogOf(before)} before, ${smogOf(after)} after, after ten minutes ${smogOf(a)} and ${smogOf(b)}; power made ${a.supply} and ${b.supply}, asked ${a.demand} and ${b.demand}; giving power at the end ${giversOf(a)}, and ${giversOf(b)}; redwoods standing on owned plots ${redwoodsOf(before)} and ${redwoodsOf(after)}, smog those plots clear a count ${clearsOf(before)} and ${clearsOf(after)}; away ${before.seen.tick} and ${after.seen.tick}`;
+  const said = `output: machines apart ${kindsSaid(differ.map(kindOf))}; depot sold ${a.sold} before, ${b.sold} after; power made ${a.supply} and ${b.supply}, asked ${a.demand} and ${b.demand}; giving power at the end ${giversOf(a)}, and ${giversOf(b)}; redwoods standing on owned plots ${redwoodsOf(before)} and ${redwoodsOf(after)}; away ${before.seen.tick} and ${after.seen.tick}`;
   return {
     ...gate,
     explain: [...gate.explain, ...(machines > 0 || reached ? [said] : [])],

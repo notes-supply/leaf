@@ -488,7 +488,7 @@ class MinHeap {
  * A built yard's land (12-10): no guild plot. What it built is laid tile for tile where its box finds room (`roomOn`),
  * with the ground it stood on round it (`MARGIN`) and the land it owned near it (`ROOM`); its land grows from there in
  * lobes along the site (`growOwn`) until it holds at least the tiles it owned. Each plot it owned is carried on with the
- * size its rules counted (`ownPlotsOn`), so prices, rises and smog read what they read, and what lay on it (each thing
+ * size its rules counted (`ownPlotsOn`), so prices and rises read what they read, and what lay on it (each thing
  * in the ground, stream, ford, standing redwood) is laid on it again by count (`carryOn`). Round it, a crown of fields
  * (`crownOn`): the plots it could buy next, each a field meeting its land, at the same price, holding all it held, and
  * natural fields between; past them, natural plots for sale over the rest of the outline, of a guild plot's size,

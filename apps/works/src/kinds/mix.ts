@@ -13,7 +13,7 @@ import { itemRef } from "../ui/refs.ts";
 /**
  * A mix's pace, by what it does to what goes in (`label`: "Breaks", "Distils"): its kind's, at a grade
  * flat out; and a standing one's, what it does now (`StandingPrint.rate`, the rules' `rateOf`, with
- * power, smog and what its ways out carry), the rate its rows are of.
+ * power and what its ways out carry), the rate its rows are of.
  */
 export const mixPace = (
   label: string,

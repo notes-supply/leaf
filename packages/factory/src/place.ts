@@ -3,7 +3,7 @@
  * built (`packages/country`), from the guild land or from the land it stands on. Every tile the yard keeps (its pieces
  * and what they hold, belts and what rides them, tunnels, power, the redwoods it felled, its plans) keeps its offset from
  * the land's origin, which the new land sets so nothing moves; the land under them carries the same ground. The plots
- * it owns there and the smog on each are the new land's (`Holds`), by id. Nothing else of it changes, but what Undo would
+ * it owns there are the new land's (`Holds`), by id. Nothing else of it changes, but what Undo would
  * undo, which never outlives the land it was made on (`stampOf`).
  */
 import { fromBase64 } from "./bytes.ts";
@@ -15,7 +15,7 @@ import { type KeptLand, keptLandOf, type Lands, piecesOn, tileOn } from "./keptl
 import type { Land } from "./land.ts";
 import { keptBlueprint } from "./prints.ts";
 import { gradeOf, isItem, isKind, MILLI, price, SPANS } from "./tables.ts";
-import type { Yard } from "./yard.ts";
+import { earn, type Yard } from "./yard.ts";
 
 /** Pieces of a kind a placing gave back to their player, the land not holding them where they stood (12-10). */
 export interface Returned {
@@ -26,16 +26,13 @@ export interface Returned {
 /** A yard placed, with the pieces given back, or why it cannot be. */
 export type Placing = { readonly yard: Yard; readonly returned?: readonly Returned[] } | { readonly refused: string };
 
-/** The plots a yard holds anything of: owns, has cleared, is clearing, or has smog on. */
+/** The plots a yard holds anything of: owns, has cleared or is clearing. */
 function heldPlots(y: Yard): number[] {
-  const smoggy = y.land.plots.flatMap((p) =>
-    (y.smog.level[p.plot] ?? 0) > 0 || (y.smog.made[p.plot] ?? 0) > 0 ? [p.plot] : [],
-  );
-  return [...new Set([...y.plots, ...y.cleared, ...(y.clearing ? [y.clearing.plot] : []), ...smoggy])];
+  return [...new Set([...y.plots, ...y.cleared, ...(y.clearing ? [y.clearing.plot] : [])])];
 }
 
 /**
- * The ids of the plots a yard holds anything of (owns, has cleared, is clearing, or has smog on):
+ * The ids of the plots a yard holds anything of (owns, has cleared or is clearing):
  * what it has reached, which a land of its own must have for it to be placed there (`placeOn`), and
  * which a site's land is made to hold (`packages/country`'s `homeRule`).
  */
@@ -52,7 +49,7 @@ function movedRoute(r: unknown, on: KeptLand, land: Land, length: number | undef
 
 /**
  * What a yard keeps on a land laid round it: each plot it holds anything of on the land it leaves, by id, as the plot of
- * the new land that carries it on, by id (`ids`): owned, cleared, being cleared and its smog go with it. One the new land
+ * the new land that carries it on, by id (`ids`): owned, cleared and being cleared go with it. One the new land
  * has none for is let go of, and what its clearing had been given goes to the depot.
  */
 export interface Holds {
@@ -66,7 +63,7 @@ export type Seen = "now" | "kept";
 
 /**
  * A yard set on a land laid round what it built, holding there what `holds` says; or, with no `holds`, on a land that has
- * the plots it holds by their ids, keeping them as it kept them (owned, cleared, being cleared, smog). A move takes
+ * the plots it holds by their ids, keeping them as it kept them (owned, cleared, being cleared). A move takes
  * nothing from a player: their outposts come across untouched, and each cart route's end at home moves with its dock,
  * its length the one given in `lengths`, by the routes' order, which Leaf works out from the plan for the new site (the
  * rules never read the plan); its carts, what they carry and their timetable stay. A piece the land cannot stand where it
@@ -109,7 +106,7 @@ function givenBack(y: Yard, kept: readonly KeptPiece[]): Returned[] {
     back.set(o.kind, (back.get(o.kind) ?? 0) + 1);
     if (o.free === true) {
       y.spare[o.kind] = (y.spare[o.kind] ?? 0) + 1;
-      y.till += (price(o.kind, Math.max(1, o.grade ?? 1), o.span ?? 0) - price(o.kind, gradeOf(o.kind))) * MILLI;
+      earn(y, (price(o.kind, Math.max(1, o.grade ?? 1), o.span ?? 0) - price(o.kind, gradeOf(o.kind))) * MILLI);
     }
     for (const thing of [o.item, o.out, o.also, o.more])
       if (thing !== undefined && isItem(thing)) y.depot[thing] = (y.depot[thing] ?? 0) + 1;
@@ -146,8 +143,6 @@ function readOnto(
     const plot = isRec(clearing) ? to(clearing.plot) : undefined;
     if (isRec(clearing) && plot !== undefined) rec.clearing = { ...clearing, plot };
     else delete rec.clearing;
-    const smog = typeof rec.smog === "object" && rec.smog !== null ? Object.entries(rec.smog) : [];
-    rec.smog = Object.fromEntries(smog.flatMap(([id, v]) => (to(id) === undefined ? [] : [[to(id), v]])));
   }
   // The outposts come across untouched, each read back on its own land.
   const lands: Lands = new Map(y.outposts.map((o) => [o.land.id ?? "", o.land]));

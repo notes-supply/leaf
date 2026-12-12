@@ -5,7 +5,7 @@
  * tables, moves nothing of a yard that never uses it.
  *
  * `material` is what a stored row must read as for ever: every piece with what it holds and is set
- * to, the Coins, the depot and what the owner last saw of it, plots, clearings, smog, redwoods felled,
+ * to, the Coins, the depot and what the owner last saw of it, plots, clearings, redwoods felled,
  * goals, research, orders, blueprints and the away letter. A row keeps the material it was written
  * from, and is held to each part of it it keeps: a part added here later holds no row written before.
  * `yardState` is that and the clock, the power as the page reads it, Undo's entries and what the yard
@@ -44,7 +44,6 @@ function holding(y: F.Yard, i: number): unknown {
     making: itemOf(making),
     work: h.work[r],
     mix: h.mix[r],
-    quarter: h.quarter[r],
     open: h.open[r],
     fuel: h.fuel[r],
     stock,
@@ -135,9 +134,6 @@ export function material(y: F.Yard): Material {
       filled: tallied(c.filled),
     },
     begun: y.begun,
-    smog: y.land.plots.flatMap((p, n) =>
-      (y.smog.level[n] ?? 0) > 0 || (y.smog.made[n] ?? 0) > 0 ? [[p.id, y.smog.level[n], y.smog.made[n]]] : [],
-    ),
     felled: y.land.trees.flatMap((tiles, t) => (y.felled[t] === 1 ? [placeOf(y, tiles[0] ?? 0)] : [])),
     spare: F.ALL_KINDS.flatMap((k) => ((y.spare[k] ?? 0) > 0 ? [[F.kindName(k), y.spare[k]]] : [])),
     goals: {
@@ -160,7 +156,7 @@ export function material(y: F.Yard): Material {
   };
 }
 
-/** An outpost's place, as `material` has the home's: its plots, clearing, smog, the redwoods it felled, and its pieces. */
+/** An outpost's place, as `material` has the home's: its plots, clearing, the redwoods it felled, and its pieces. */
 function outpostMaterial(o: F.Yard): Material {
   const c = o.clearing;
   return {
@@ -176,9 +172,6 @@ function outpostMaterial(o: F.Yard): Material {
       filled: tallied(c.filled),
     },
     begun: o.begun,
-    smog: o.land.plots.flatMap((p, n) =>
-      (o.smog.level[n] ?? 0) > 0 || (o.smog.made[n] ?? 0) > 0 ? [[p.id, o.smog.level[n], o.smog.made[n]]] : [],
-    ),
     felled: o.land.trees.flatMap((tiles, t) => (o.felled[t] === 1 ? [placeOf(o, tiles[0] ?? 0)] : [])),
     pieces: ownTiles(o).map((i) => piece(o, i)),
   };

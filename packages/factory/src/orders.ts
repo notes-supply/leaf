@@ -57,7 +57,7 @@ import {
   STUDIES,
   workOf,
 } from "./tables.ts";
-import { type Counts, counts, hold, reopen, type Standing, type Yard } from "./yard.ts";
+import { type Counts, counts, earn, hold, reopen, type Standing, type Yard } from "./yard.ts";
 
 /** The share of an order's work a thing four machines deep or more takes, and a thing no machine makes. */
 const ORDER_WORK = { deepest: 0.4, ground: 0.3 } as const;
@@ -104,7 +104,7 @@ export function deliver(y: Yard, thing: number, n: number): void {
   if (n <= 0) return;
   y.depot[thing] = (y.depot[thing] ?? 0) + n;
   const coins = arrivalOf(thing, y.open.tier) * n;
-  y.till += coins;
+  earn(y, coins);
   y.sold += coins;
   let left = n;
   for (let tries = 0; left > 0 && tries < 64; tries++) {
@@ -181,7 +181,7 @@ function finish(y: Yard, g: Goal): void {
   if (!info) return;
   y.done.push(g);
   y.got[g] = null;
-  y.till += info.pay * MILLI;
+  earn(y, info.pay * MILLI);
   y.paid += info.pay * MILLI;
   y.news.push({ kind: "done", goal: info.id, title: info.title, pay: info.pay });
   reopen(y);
@@ -572,7 +572,7 @@ export function claim(y: Yard, id: number): number | null {
   const slot = slotOf(y, id);
   const order = y.board[slot];
   if (!order || !counting(order, y.tick) || !isFilled(order.want, order.filled)) return null;
-  y.till += order.pay * MILLI;
+  earn(y, order.pay * MILLI);
   y.paid += order.pay * MILLI;
   y.handed++;
   y.news.push({ kind: "standing", id: order.id, title: order.title, pay: order.pay });
@@ -618,7 +618,7 @@ function applyGot(y: Yard, got: Record<string, unknown>, untally: (v: unknown, m
     // finishes it, and the rest is paid back into the till at what the depot pays for it.
     for (const n of ALL_ITEMS) {
       const past = (given[n] ?? 0) - giveGoal(y, g, n, given[n] ?? 0);
-      if (past > 0) y.till += past * arrivalOf(n, y.open.tier);
+      if (past > 0) earn(y, past * arrivalOf(n, y.open.tier));
     }
   }
 }

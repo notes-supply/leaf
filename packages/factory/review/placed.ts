@@ -2,7 +2,7 @@
  * The placed check, the second kind of `exact.ts`: each yard is run an
  * hour on the guild land, and placed on a land of its own (`placeOn`) and run the same hour; the two
  * are equal in the ticks run, till, sold, paid, the Coins the chore moved, the goals, the board's
- * orders, each plot of the stamp's state, price and smog, and every piece and what it holds, every
+ * orders, each plot of the stamp's state and price, and every piece and what it holds, every
  * redwood felled and every piece of a plan of the whole yard, tile for tile through the offset from
  * the yard plot's corner.
  *
@@ -12,7 +12,7 @@
  *     bun review/exact.ts placed --ours                the repository's own yards (`against.ts`)
  *
  * Until site lands exist the land is made here (`sited.ts`): the guild land out to the furthest ring
- * the yard has reached (a plot owned, cleared, being cleared or smoggy there), laid at (90, 80) in a
+ * the yard has reached (a plot owned, cleared or being cleared there), laid at (90, 80) in a
  * land of 330 by 290 tiles with irregular plots round it. Exits 1 on any difference, or a yard that
  * is refused.
  */
@@ -33,16 +33,10 @@ const SIZE = { w: 330, h: 290, at: [90, 80] as const, cell: 26 };
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** The plots a yard holds anything of: owns, has cleared, is clearing, or has smog on. */
+/** The plots a yard holds anything of: owns, has cleared or is clearing. */
 const held = (y: F.Yard): F.Plot[] =>
   y.land.plots.flatMap((p) =>
-    y.plots.includes(p.plot) ||
-    y.cleared.includes(p.plot) ||
-    y.clearing?.plot === p.plot ||
-    (y.smog.level[p.plot] ?? 0) > 0 ||
-    (y.smog.made[p.plot] ?? 0) > 0
-      ? [p.plot]
-      : [],
+    y.plots.includes(p.plot) || y.cleared.includes(p.plot) || y.clearing?.plot === p.plot ? [p.plot] : [],
   );
 
 /** The furthest ring of the guild land a yard has reached: 1 at least, the homestead. */
@@ -88,9 +82,7 @@ export function sameLine(
   const felled = land.trees.flatMap((tiles, t) => (y.felled[t] === 1 ? [fromCorner(land, tiles[0] ?? 0)] : []));
   const plots = ids.map((id) => {
     const p = F.plotNamed(land, id);
-    return p === null
-      ? [id, null]
-      : [id, F.plotState(y, p).state, F.plotPrice(y, p), y.smog.level[p] ?? 0, y.smog.made[p] ?? 0];
+    return p === null ? [id, null] : [id, F.plotState(y, p).state, F.plotPrice(y, p)];
   });
   return {
     yard,

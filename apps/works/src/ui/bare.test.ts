@@ -31,8 +31,6 @@ const print = (over: Partial<PlotPrint> = {}): PlotPrint => ({
   short: 0,
   visiting: false,
   clearing: null,
-  smog: null,
-  smogDetail: null,
   ...over,
 });
 const bodies = (p: PlotPrint): string[] =>

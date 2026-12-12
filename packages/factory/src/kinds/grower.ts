@@ -122,7 +122,7 @@ function words(k: Kit, y: Yard, i: number, state: string): Words {
   const out = asItem(k, y.holders.out[k.holderOf(y, i)] ?? k.NONE);
   if (!g) return { line: "" };
   if (out !== null) return heldWords(k, y, i, state, out, "It grows nothing more until they do.");
-  if (state === "working") return { line: `Growing ${many(k, g.gives)}${slow(k, y, i)}.` };
+  if (state === "working") return { line: `Growing ${many(k, g.gives)}${slow(k, y)}.` };
   const { lacks } = growth(k, y, i);
   if (!lacks.includes(g.gives)) return { line: `Waiting for ${list(k, lacks)}.`, missing: lacks };
   const [every, gives] = [g.extraEvery, g.extraEvery + 1];
@@ -134,7 +134,7 @@ function words(k: Kit, y: Yard, i: number, state: string): Words {
 
 /**
  * What it adds a minute to what the yard makes and needs: its runs as every screen says them
- * (`rateOf`: at its grade's pace, the share power and smog let it, and no more than its way out
+ * (`rateOf`: at its grade's pace, the share power lets it, and no more than its way out
  * carries), what it grows at its share of a run, and 1 of each thing a run takes.
  */
 function flow(k: Kit, y: Yard, i: number, made: Counts, needed: Counts): void {

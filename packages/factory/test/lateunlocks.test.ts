@@ -14,10 +14,8 @@ const STEPS: readonly (readonly [string, F.Numbered | "blueprints", number])[] =
   ["testfiring", "reach", 180],
   ["launch", "crate", 3072],
   ["moonlumps", "blueprints", 16],
-  ["threelights", "ground", 115],
   ["skyroad", "away", 54],
   ["steelfolios", "stops", 8],
-  ["foundry", "ground", 130],
   ["bridge", "stops", 9],
   ["townpower", "depot", 1000],
   ["tower", "away", 60],
@@ -30,12 +28,13 @@ function stepOf(g: F.Goal, of: F.Numbered | "blueprints"): number | undefined {
 }
 
 describe("tier 8 and 9's works unlock a step further", () => {
-  test("every node of tiers 8 and 9 unlocks something, each of these the step named", () => {
+  test("every node of tiers 8 and 9 unlocks something but the two whose step was the ground's, each of these the step named", () => {
     const empty = F.ALL_GOALS.filter((g) => {
       const info = F.GOALS[g];
       return info && F.isNode(g) && (info.tier === 8 || info.tier === 9) && F.unlockedBy(g, F.LAND).length === 0;
     });
-    expect(empty.map((g) => F.GOALS[g]?.id)).toEqual([]);
+    // Their step made each plot's ground clear more smog, which went on 2026-12-12.
+    expect(empty.map((g) => F.GOALS[g]?.id)).toEqual(["threelights", "foundry"]);
     expect(STEPS.map(([id, of]) => [id, stepOf(F.goal(id), of)])).toEqual(STEPS.map(([id, , to]) => [id, to]));
   });
 
@@ -64,7 +63,7 @@ describe("tier 8 and 9's works unlock a step further", () => {
       done("skyroad"),
     ]).toEqual([21, true, false]);
     const o = y.open;
-    expect([o.stops, o.reach, o.crate, o.blueprints, o.ground, o.away / 36_000]).toEqual([7, 180, 3072, 16, 115, 48]);
+    expect([o.stops, o.reach, o.crate, o.blueprints, o.away / 36_000]).toEqual([7, 180, 3072, 16, 48]);
     // Read back again, it is the same yard.
     const again = F.decode(F.encode(y), y.land);
     expect(again && F.check(again)).toBe(F.check(y));

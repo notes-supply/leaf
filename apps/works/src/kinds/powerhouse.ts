@@ -2,7 +2,7 @@
  * The powerhouse on the page (tier 6): a brick block with a tall stack and one arched window, two tiles
  * by two (`art/powerhouse.ts`). Burning, its window is warm and grey smoke drifts from its stack,
  * thicker on pitch than on creosote, and thinnest on spirit; cold, its window is dark and it makes no
- * smoke. Its card says what it burns a minute of each fuel, heaviest first, and the smog each makes.
+ * smoke. Its card says what it burns a minute of each fuel, heaviest first.
  */
 import { burningAt, BURNS, fuelAt, kind, MINUTE } from "@sequoia-leaf/factory";
 import type { Row } from "@sequoia-leaf/kit/card.ts";
@@ -28,16 +28,10 @@ const SMOKE: readonly (readonly [number, number, string])[] = [
 /** Its brick, on the map and in a blueprint's picture. */
 const BRICK = ["#9a4a3c", CLAY[0]] as const;
 
-/** Its fuels a minute, heaviest first: what it burns of each, and the smog each makes. */
+/** Its fuels a minute, heaviest first: what it burns of each. */
 function fuelRows(): Row[] {
-  const each = (f: (typeof FUELS)[number], per: number): { ref: ReturnType<typeof itemRef>; note: string } => ({
-    ref: itemRef(f.fuel),
-    note: perMinute(per * (MINUTE / f.ticks)),
-  });
-  return [
-    { label: "Burns, heaviest first", things: FUELS.map((f) => each(f, 1)) },
-    { label: "Smog made", things: FUELS.map((f) => each(f, f.smog)) },
-  ];
+  const things = FUELS.map((f) => ({ ref: itemRef(f.fuel), note: perMinute(MINUTE / f.ticks) }));
+  return [{ label: "Burns, heaviest first", things }];
 }
 
 export const powerhouse: KindPage = {

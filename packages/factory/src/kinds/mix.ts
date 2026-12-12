@@ -3,7 +3,7 @@
  * shared by the breaker and, from tier 6, the still: it takes in only its mix's thing, up to so many;
  * each run of work uses one and gives the next thing of its mix, round and round, its place in the mix
  * kept on its row (`Holders.mix`); it holds that one finished thing and makes nothing more until it
- * has left by its way out; and each thing it finishes adds its kind's smog to its plot (`smog.ts`).
+ * has left by its way out.
  */
 import type { KeptPiece } from "../cells.ts";
 import type { Mix } from "../tables.ts";
@@ -30,7 +30,7 @@ function room(k: Kit, y: Yard, i: number, n: number): boolean {
 /**
  * Its step in the tick's work (the tick passes over it while it holds something finished): with its
  * mix's thing to hand, work at its grade's pace; a run done uses one, gives the next of its mix, moves
- * its place on, and adds its smog to its plot. Says whether it had its mix's thing to work on.
+ * its place on. Says whether it had its mix's thing to work on.
  */
 export function work(k: Kit, y: Yard, i: number, r: number, speed: number, wire: Wire): boolean {
   const m = mixOf(k, y, i);
@@ -43,7 +43,6 @@ export function work(k: Kit, y: Yard, i: number, r: number, speed: number, wire:
   const place = h.mix[r] ?? 0;
   h.out[r] = m.gives[place] ?? k.NONE;
   h.mix[r] = (place + 1) % m.gives.length;
-  k.smogged(y, i, k.SMOG_OF[y.kind[i] ?? k.NONE] ?? 0);
   k.roomBeside(y, i, wire.waiting);
   return true;
 }
@@ -73,14 +72,14 @@ function words(k: Kit, y: Yard, i: number, state: string): Words {
   if (out !== null) return outWords(k, y, i, state, out);
   if (!m) return { line: "" };
   return state === "working"
-    ? { line: `${m.doing} ${many(k, m.from)}${slow(k, y, i)}.` }
+    ? { line: `${m.doing} ${many(k, m.from)}${slow(k, y)}.` }
     : { line: `Waiting for ${many(k, m.from)}.`, missing: [m.from] };
 }
 
 /**
  * What it adds a minute to what the yard makes and needs: each thing of its mix at its share, and one
  * of its mix's thing a run, its runs as every screen says them (`rateOf`): at its grade's pace, the
- * share power and smog let it, and no more than its way out carries.
+ * share power lets it, and no more than its way out carries.
  */
 function flow(k: Kit, y: Yard, i: number, made: Counts, needed: Counts): void {
   const m = mixOf(k, y, i);

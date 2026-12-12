@@ -90,8 +90,6 @@ function onItsOutline(parts: ReturnType<typeof landParts>, inside: Uint8Array): 
 const BEGUN_AGAIN = new Set(["land", "cells", "seen", "history", "stamp"]);
 /** A yard as kept, but for what it begins again on a new land (`BEGUN_AGAIN`). */
 const kept = (z: Yard) => Object.entries(JSON.parse(encode(z))).filter(([k]) => !BEGUN_AGAIN.has(k));
-/** The smog on a yard's yard plot. */
-const smogOnYard = (z: Yard) => z.smog.level[z.land.plots.find((p) => p.id === YARD_PLOT)?.plot ?? -1];
 
 describe("a site's land made from the world's files", () => {
   it("on a home site of today's world: a built yard's land is laid round what it built, its own natural plots at least as large as it owned, no guild plot but its yard plot", () => {
@@ -242,12 +240,10 @@ describe("a site's land made from the world's files", () => {
     must(y, { do: "build", kind: "belt", ...near(3, 0), dir: 0 });
     expect(saveBlueprint(y, 0, [tileNear(3, 0)])).toBeNull();
     must(y, { do: "remove", ...near(3, 0) });
-    // Stock, Coins and research, and smog left on the yard plot by what stood there.
+    // Stock, Coins and research.
     y.depot[item("plank")] = 40;
     y.till = 2500;
     y.launches.ever[0] = 1;
-    const yardPlot = LAND.plots.find((p) => p.id === YARD_PLOT)?.plot ?? -1;
-    y.smog.level[yardPlot] = 900;
     const back = decode(encode(y), new Map());
     if (back === null) throw new Error("the yard does not read back");
     const rule = yardRule(y);
@@ -262,13 +258,13 @@ describe("a site's land made from the world's files", () => {
       back.open,
       back.blueprints,
     ]);
-    expect([smogOnYard(placed.yard), back.history.length > 0, placed.yard.history.length]).toEqual([900, true, 0]);
+    expect([back.history.length > 0, placed.yard.history.length]).toEqual([true, 0]);
     expect(placed.yard.kind[land.depot[1] * land.w + land.depot[0]]).toBe(
       back.kind[LAND.depot[1] * LAND.w + LAND.depot[0]],
     );
   });
 
-  it("a yard clearing, having cleared or with smog on a plot past its yard plot is built, and is laid round what it built", () => {
+  it("a yard clearing or having cleared a plot past its yard plot is built, and is laid round what it built", () => {
     const homestead = LAND.plots.find((p) => p.id !== YARD_PLOT && p.ring === 1);
     if (homestead === undefined) throw new Error("The guild land has no first-ring plot but its yard plot.");
     const { plot } = homestead;
@@ -276,8 +272,6 @@ describe("a site's land made from the world's files", () => {
     clearing.clearing = { plot, start: "#1", want: counts(), filled: counts() };
     const cleared = create({ land: LAND, seed: 0 });
     cleared.cleared.push(plot);
-    const smoggy = create({ land: LAND, seed: 0 });
-    smoggy.smog.level[plot] = 900;
-    for (const y of [clearing, cleared, smoggy]) expect(builtOf(y).fresh).toBe(false);
+    for (const y of [clearing, cleared]) expect(builtOf(y).fresh).toBe(false);
   });
 });

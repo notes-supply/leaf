@@ -84,18 +84,7 @@ import {
   unlocks,
   wantsGiven,
 } from "./goal.ts";
-import {
-  groundCard,
-  type GroundPrint,
-  type LandHands,
-  machineRates,
-  plotCard,
-  type PlotPrint,
-  type StandingSmog,
-  standingSmogRows,
-  standingSmogSections,
-  standingSmogStats,
-} from "./land.ts";
+import { groundCard, type GroundPrint, type LandHands, plotCard, type PlotPrint } from "./land.ts";
 import type { LaunchPrint } from "./launch.ts";
 import { madeRows } from "./made.ts";
 import type { Flow } from "./numbers.ts";
@@ -159,8 +148,6 @@ export interface MachinePrint {
   readonly stops: readonly [number, number] | null;
   /** The rockets a launch pad may be set to, of what is open (`padRockets`). */
   readonly rockets: readonly Rocket[];
-  /** What a smoky kind's Smog stat explains, with what the yard's ground clears now (`smogHint`). */
-  readonly smogHint: string;
 }
 
 export interface StandingPrint extends SorterPrint, CratePrint {
@@ -226,8 +213,6 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly counted: { readonly took: number; readonly gave: number; readonly seconds: number } | null;
   /** For a charger or a launch pad: the ticks to the next beat, and a pad's reading and what the page counted of it (`launch.ts`). */
   readonly launch: LaunchPrint | null;
-  /** From tier 5: smog made by this piece and, if slowed, its plot's balance and advice. */
-  readonly smog: StandingSmog | null;
   readonly visiting: boolean;
 }
 
@@ -421,7 +406,8 @@ function machineCard(art: Art, p: MachinePrint): Description {
   if (draw > 0) stats.push({ label: "Draws", value: num(draw) });
   if ((GIVES[k] ?? 0) > 0) stats.push({ label: "Gives", value: String(p.gives) });
   if (p.stops) stats.push({ label: "Built", value: `${p.stops[0]} of ${p.stops[1]}` });
-  machineRates(stats, k, grade, paceOf(k, grade), p.open, p.smogHint);
+  const pace = paceOf(k, grade);
+  if (pace) stats.push(pace);
   if (p.key) stats.push({ label: "Key", value: p.key });
   const rows: Row[] = pageOf(k)?.rows?.(p) ?? [];
   return {
@@ -500,7 +486,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   if (p.studying !== null) rows.push({ label: "Studying", things: [{ ref: nodeRef(p.studying) }] });
   const page = pageOf(k);
   const own = page?.standing;
-  rows.push(...(own?.rows?.(p) ?? []), ...standingSmogRows(p.smog));
+  rows.push(...(own?.rows?.(p) ?? []));
   // Its kind's rows, but where it has its own of the same name: a breaker's mix with the next picked out.
   rows.push(...(base.rows ?? []).filter((r) => !rows.some((o) => o.label === r.label)));
 
@@ -549,8 +535,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   const advice = adviceOf(p);
   return {
     ...base,
-    stats: [...standingSmogStats(ownPace(base.stats, p.flow, paceNow(own, p)), p.smog), ...(own?.stats?.(p) ?? [])],
-    sections: standingSmogSections(p.smog),
+    stats: [...ownPace(base.stats, p.flow, paceNow(own, p)), ...(own?.stats?.(p) ?? [])],
     tag: el("span", p.trouble ? "k-coral" : "", { text: saidOf(p) }),
     // What is wrong and what to do about it comes first; the numbers are under it.
     blocks: [

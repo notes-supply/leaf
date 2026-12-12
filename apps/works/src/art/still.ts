@@ -36,7 +36,7 @@ const FOOT: readonly (readonly [number, number])[] = [
   [38, 34],
 ];
 
-/** Where the top of its column is in its box, facing `d`, for the puff of smog it lets go. */
+/** Where the top of its column is in its box, facing `d`, for the puff of smoke it lets go. */
 export function columnTop(d: number): readonly [number, number] {
   const [u, v] = FOOT[d & 3] ?? [7, 27];
   return [u, v - COL - 2];

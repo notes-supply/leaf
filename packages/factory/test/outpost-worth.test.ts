@@ -81,10 +81,10 @@ describe("an outpost's offer", () => {
 
   it("for a thing the home already digs more of than the tier wants, says so first and plainly, then what the land holds", () => {
     const y = F.create({ seed: 1, tier: 7 });
-    // The yard plot's 8 stone tiles at 80 a minute each, against tier 7's 89.
-    expect([owned(y, STONE), Math.round(F.wantedPerMinute(7, STONE) ?? 0)]).toEqual([8, 89]);
+    // The yard plot's 8 stone tiles at 80 a minute each, against tier 7's 85.
+    expect([owned(y, STONE), Math.round(F.wantedPerMinute(7, STONE) ?? 0)]).toEqual([8, 85]);
     expect(F.outpostWords(y, LAND, ["stone"])).toEqual([
-      "Stone: your home digs 640 a minute; tier 7 wants 89. Your home already digs more stone than tier 7 wants. This land: 4 tiles by the house (320 a minute) and 28 more to clear.",
+      "Stone: your home digs 640 a minute; tier 7 wants 85. Your home already digs more stone than tier 7 wants. This land: 4 tiles by the house (320 a minute) and 28 more to clear.",
     ]);
   });
 

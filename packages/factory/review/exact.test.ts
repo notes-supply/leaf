@@ -55,7 +55,7 @@ describe("the unchanged check", () => {
     F.addOutpost(y, land, 5);
     const kept = F.encode(y);
     const read = UNCHANGED.line("far", kept, new Map([[land.id ?? "", land]]));
-    expect(read["outposts"]).toEqual([{ site: 5, smog: null, land: expect.any(Array) }]);
+    expect(read["outposts"]).toEqual([{ site: 5, land: expect.any(Array) }]);
     expect(UNCHANGED.line("far", kept)).toEqual({ yard: "far", read: null });
     // A player with none has no such field: the line is as the rules before outposts write it.
     expect("outposts" in line).toBe(false);

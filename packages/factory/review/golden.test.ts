@@ -6,7 +6,7 @@ import { changes, type Golden } from "@sequoia-leaf/core/review/golden.ts";
 import { keysOf, readsOtherwise, uncovered } from "@sequoia-leaf/core/review/pins.ts";
 
 import { fromBase64 } from "../src/bytes.ts";
-import { PARTS, unpackCells } from "../src/cells.ts";
+import { PARTS, PASSED, unpackCells } from "../src/cells.ts";
 import * as F from "../src/index.ts";
 import { RINGED } from "../test/ring.ts";
 import { freshPrints } from "../test/yards.ts";
@@ -90,9 +90,9 @@ describe("a piece's bytes", () => {
     const { bits } = bytesOf(F.FACTORY.encode(partYard(part).y));
     expect(part.bit === 0 ? bits & 1 : bits & part.bit).toBe(part.bit === 0 ? 1 : part.bit);
   });
-  test("every part this Leaf reads is one the writer cases write", () => {
+  test("every part this Leaf reads is one the writer cases write, but those it passes over", () => {
     const bits = PART_CASES.reduce((all, p) => all | bytesOf(F.FACTORY.encode(partYard(p).y)).bits, 0);
-    expect(PARTS & ~bits).toBe(0);
+    expect(PARTS & ~bits).toBe(PASSED);
   });
   test("a by-product held, which no piece puts back yet, is written and read off its bytes as it was set", () => {
     const row = PINS.rows("yard").find((r) => r.path.endsWith("yard-v11-part-also.json"));

@@ -46,7 +46,6 @@ import { HUE } from "./art/hues.ts";
 import { DARK, DEEP } from "./art/pal.ts";
 import { WOODS } from "./art/woods.ts";
 import { planOutlines } from "./borders.ts";
-import { hazeOnPlan } from "./haze.ts";
 import { pageOf } from "./kinds/index.ts";
 import { armsAt, type Layout } from "./layout.ts";
 import type { Window } from "./map/plots.ts";
@@ -609,7 +608,7 @@ export function paintPlan(p: Plan, y: Yard, L: Layout, at?: Window, until = Infi
 }
 
 /**
- * What lies over a plan's picture laid with its corner at (`dx`, `dy`): the smog, the plot borders (`borders`,
+ * What lies over a plan's picture laid with its corner at (`dx`, `dy`): the plot borders (`borders`,
  * and with them off the plot for sale numbered `lit`: `planOutlines`), a pale line round the depot, and the marks
  * large enough to find, a square on each cart stop and a diamond on each Study. The plan must have been painted.
  */
@@ -623,7 +622,6 @@ export function overPlan(
   view?: readonly [number, number],
   lit = -1,
 ): void {
-  hazeOnPlan(g, y, dx, dy, p.px);
   planOutlines(g, y, dx, dy, p.px, view, borders, lit);
   const W = y.land.w;
   // The depot: a pale line round its nine tiles.

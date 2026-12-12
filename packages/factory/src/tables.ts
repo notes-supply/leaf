@@ -149,8 +149,6 @@ export const WAYS = Uint8Array.from(KIND_DEFS, (d: KindDef) => d.ways ?? 0);
 export const FIXED = flagOf((d) => d.fixed);
 /** The kinds where what reaches them has reached the depot (`KindDef.sinks`). */
 export const SINKS = flagOf((d) => d.sinks);
-/** Smog each kind adds to its plot for each thing it finishes (`KindInfo.smog`), by its number. */
-export const SMOG_OF = KIND_DEFS.map((d: KindDef) => d.info.smog ?? 0);
 export const FAST = flagOf((d) => d.fast);
 export const SPANS = flagOf((d) => d.spans);
 export const REACHES = flagOf((d) => d.reaches);
@@ -559,8 +557,6 @@ export interface Open {
   readonly reach: number;
   readonly depot: number;
   readonly span: number;
-  /** What each plot's ground clears of smog at a count. */
-  readonly ground: number;
   /** The ticks the yard runs after its owner's last command. */
   readonly away: number;
   readonly hooks: number;
@@ -639,7 +635,6 @@ export function openOf(goals: readonly Goal[]): Open {
     reach: top((u) => u.reach),
     depot: top((u) => u.depot),
     span: top((u) => u.span),
-    ground: top((u) => u.ground),
     away: top((u) => u.away) * 36_000,
     hooks: top((u) => u.hooks),
     board: unlocks.some((u) => u.board === true),

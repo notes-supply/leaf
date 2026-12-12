@@ -358,7 +358,8 @@ describe("a yard kept before the fourth ring, past tier 6's commission", () => {
     expect(places(now)).toEqual(places(old));
     expect(now.felled.filter((f) => f === 1).length).toBe(1);
     expect(now.blueprints[0]?.whole).toBe(true);
-    // Its check is the one it was kept with, read on either land; what Undo would undo stays on the land it was made on.
+    // Its check is the one it reads with since Clean ground went with smog (2026-12-12), on either land; what Undo would
+    // undo stays on the land it was made on.
     expect([F.check({ ...now, history: [] }), F.check({ ...old, history: [] })]).toEqual([
       BEFORE.read.check,
       BEFORE.read.check,

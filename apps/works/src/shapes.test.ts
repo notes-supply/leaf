@@ -1,31 +1,19 @@
 /**
  * Plots drawn by their tiles (`shapes.ts`), on lands whose plots are not rectangles (`test/lands.ts`):
- * the outline of an L and of a plot round a hole, one border where two plots meet, haze on an L and
- * round a hole, the point furthest in, a sign on a shared edge, the clearing's mask, the undergrowth
+ * the outline of an L and of a plot round a hole, one border where two plots meet, the point furthest in, a sign on a shared edge, the clearing's mask, the undergrowth
  * and a price on the map; and the guild land, whose plots are each one rectangle, as before.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
-import {
-  buyPlot,
-  create,
-  LAND,
-  type Land,
-  type Plot,
-  plotOn,
-  plotPrice,
-  setLevel,
-  type Yard,
-} from "@sequoia-leaf/factory";
+import { buyPlot, create, LAND, type Land, type Plot, plotOn, plotPrice, type Yard } from "@sequoia-leaf/factory";
+import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 
 import { ELL, GROWN } from "../test/lands.ts";
 import { TILE } from "./art/belts.ts";
 import { makeArt } from "./art/index.ts";
-import { IRON } from "./art/pal.ts";
 import { drawPlanBorders, drawPlotBorders } from "./borders.ts";
-import { haze, hazeOnPlan, type HazeSurface, overHaze, resetHaze } from "./haze.ts";
 import { layout } from "./layout.ts";
 import { innerPoints, meets, shapes } from "./shapes.ts";
 import { salesOf } from "./ui/mapprice.ts";
@@ -77,9 +65,9 @@ type Boxed = { x: number; y: number; w: number; h: number };
  * pictures; but an inner corner's bracket (8 by 8, most of it clear) apart, in `brackets`, and the
  * colour of each rectangle in `cols`.
  */
-function recorder(): { g: HazeSurface; boxes: Boxed[]; brackets: Boxed[]; cols: string[] } {
+function recorder(): { g: Pick<Painter, "rect" | "part" | "pic">; boxes: Boxed[]; brackets: Boxed[]; cols: string[] } {
   const [boxes, brackets, cols]: [Boxed[], Boxed[], string[]] = [[], [], []];
-  const g: HazeSurface = {
+  const g: Pick<Painter, "rect" | "part" | "pic"> = {
     rect: (x, y, w, h, col) => void (boxes.push({ x, y, w, h }), cols.push(col)),
     part: (_p, _sx, _sy, w, h, x, y) => void boxes.push({ x, y, w, h }),
     pic: (p, x, y) => void (p.width === 8 ? brackets : boxes).push({ x, y, w: p.width, h: p.height }),
@@ -206,33 +194,6 @@ describe("what is drawn along a plot's edge and over it", () => {
       true,
     ]);
     expect([[...yardMap].filter((k) => ringMap.has(k)), bothMap.size]).toEqual([[], yardMap.size + ringMap.size]);
-  });
-
-  test("the smog's wash, veil, rim and wisps lie on an L's tiles and round a hole, each pixel washed once", () => {
-    for (const n of [THE_L, RING]) {
-      resetHaze();
-      const y = yardOn(ELL, [YARD, n]);
-      setLevel(y, n, 2500);
-      const ground = recorder();
-      haze(ground.g, y, 0, 0, 400, 300, 5);
-      const over = recorder();
-      overHaze(over.g, y, 0, 0, 400, 300, 5, false);
-      const wash = pixels(ground.boxes);
-      expect([wash.twice, wash.all.size, onPlot(ELL, n, wash.all)]).toEqual([
-        0,
-        (ELL.plots[n]?.tiles ?? 0) * 256,
-        true,
-      ]);
-      expect([over.boxes.length > 8, onPlot(ELL, n, pixels(over.boxes).all)]).toEqual([true, true]);
-      // On the map, the wash on its tiles; its bars stand in the corner of its first tile.
-      const plan = recorder();
-      hazeOnPlan({ rect: plan.g.rect, pic: () => undefined }, y, 0, 0, 4);
-      const washed = plan.boxes.filter((_, k) => plan.cols[k] === IRON[2]);
-      expect([pixels(washed).all.size, onPlot(ELL, n, pixels(washed).all, 4)]).toEqual([
-        (ELL.plots[n]?.tiles ?? 0) * 16,
-        true,
-      ]);
-    }
   });
 
   test("a sign stands one tile in from the middle of the edge its plot shares with the yard's land, on its own tiles", () => {

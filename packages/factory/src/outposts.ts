@@ -8,8 +8,8 @@
  * reads one, but those fields of it are its home's: read and written on the home, through accessors
  * every outpost shares (`OUTPOST`), never kept on the outpost. So an outpost cannot hold Coins or a
  * goal of its own, and a rule that spends Coins or finishes a goal in an outpost does it to the
- * player's. Everything else (its land, what stands on it, its power, plots, clearing and smog) is
- * the outpost's own, as plain fields: each yard is its own grid, and its smog its own.
+ * player's. Everything else (its land, what stands on it, its power, plots and clearing) is
+ * the outpost's own, as plain fields: each yard is its own grid.
  *
  * The yards tick together on the home's clock, the home first and then each outpost in the order it
  * was taken, every tick (`tick.ts`), so a state is the same whoever runs it. A command names its yard

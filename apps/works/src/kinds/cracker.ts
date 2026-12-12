@@ -1,7 +1,7 @@
 /**
  * The cracker on the page (tier 6): an iron drum over a brick firebox, two tiles by two
  * (`art/cracker.ts`), its fire lit while it makes, and a small grey puff from its stack for each thing
- * it makes, the sign of the smog it adds. Its card is a machine's: it can be told one of its two
+ * it makes. Its card is a machine's: it can be told one of its two
  * recipes, and says what it makes a minute.
  */
 import { isItem, kind, makes, RECIPE } from "@sequoia-leaf/factory";
@@ -23,7 +23,7 @@ export const cracker: KindPage = {
   draw(_art, _y, at) {
     const lit = at.working ? (lessMotion() ? 1 : 1 + (Math.floor(at.t * 6) % 2)) : 0;
     at.put(crackerOf(at.grade, at.d, lit), at.x - PAD, at.top - PAD - TALL, at.z, at.a);
-    // Each thing it makes lets go a puff of the smog it adds.
+    // Each thing it makes lets go a puff of smoke.
     if (at.real && !at.still && at.working && isItem(at.making) && !lessMotion() && at.t > (at.mem.puffAt[at.i] ?? 0)) {
       const rate = makes(CRACKER, at.grade, RECIPE[at.making] ?? null);
       at.mem.puffAt[at.i] = at.t + 60 / Math.max(1, rate) / Math.max(0.1, at.pace);

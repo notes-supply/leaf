@@ -20,8 +20,6 @@ import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
 import { bareButton } from "../bare.ts";
-import { bordersAvailable } from "../borders.ts";
-import { isSpark } from "../era.ts";
 import { livePositionOf } from "../figure/others.ts";
 import { callTrap, out } from "../figure/out.ts";
 import { WORKS_KEYS, type WorksAction } from "../keymap.ts";
@@ -247,7 +245,6 @@ export const booksPrint = () => ({
   out: out() !== null,
   trapBusy: trapNow()?.busy === true,
   bordersOn: S.borders,
-  bordersShown: bordersAvailable(S.world),
   // Looked for at most once a second, and not at all in a yard of one plot or in a visit.
   wrong: S.visiting ? 0 : wrongCount(),
   panel: S.panel,
@@ -262,7 +259,6 @@ const trapNow = (): ReturnType<typeof trapWords> | null => {
 
 /** Toggles owned plot borders and corner plates, keeping the choice on this device. */
 export function toggleBorders(): void {
-  if (!bordersAvailable(S.world)) return;
   S.borders = !S.borders;
   keepScreen();
   sfx.tap();
@@ -325,10 +321,7 @@ function bookButtons(): () => void {
   tip(
     bordersBtn,
     () => WORKS_KEYS.titled("Plot borders", "borders"),
-    () =>
-      isSpark(S.world)
-        ? "Shows plot edges and each plot's smog balance."
-        : "Shows the edges of your plots, and of the plots you can buy.",
+    () => "Shows the edges of your plots, and of the plots you can buy.",
   );
   // A yard on its site, near in: the pony trap (for a phone, which has no V), in the country's bar's own words for what a press does now (`trapWords`); from the Site rung out, the bar has it.
   const trapBtn = iconButton("wood", yardIcon("trap"), "Pony trap", callTrap);
@@ -346,7 +339,6 @@ function bookButtons(): () => void {
     researchBtn.hidden = !p.research;
     depotBtn.hidden = p.yard;
     yardBtn.hidden = !p.yard;
-    bordersBtn.hidden = !p.bordersShown;
     trapBtn.hidden = !p.out;
     trapBtn.disabled = p.trapBusy;
     bordersBtn.classList.toggle("down", p.bordersOn);

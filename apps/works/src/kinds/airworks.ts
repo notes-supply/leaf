@@ -1,7 +1,7 @@
 /**
  * The air works on the page (tier 9): a squat fan house of steel plate, two tiles by two
  * (`art/airworks.ts`), its fan turning while it makes oxygen and still with no power or while its oxygen
- * cannot leave, when its pipe is capped. It makes no smog, so it lets go no puff. Its card says what it
+ * cannot leave, when its pipe is capped. It lets go no puff. Its card says what it
  * makes a minute, and plainly that it needs no ground and no input, only power; it has nothing to be
  * told, as it makes one thing.
  */

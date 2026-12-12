@@ -34,7 +34,6 @@ import {
 } from "./planner.ts";
 import { litAt, litOf } from "./power.ts";
 import { lit as litBig, outsOf, OWN, pieceOf, roomRound, sendsThing, takesAt } from "./sizes.ts";
-import { smogged, smogPace } from "./smog.ts";
 import {
   ACROSS,
   ALL_ITEMS,
@@ -72,7 +71,6 @@ import {
   RECIPE,
   recipesFor,
   SINKS,
-  SMOG_OF,
   SPAN_MOST,
   SPANS,
   SPLITTER,
@@ -566,7 +564,6 @@ export const KIT: Kit = {
   placeAfter,
   GATHERING,
   GATHER_WORK,
-  SMOG_OF,
   TINTED,
   GRADED,
   isItem,
@@ -610,8 +607,6 @@ export const KIT: Kit = {
   tunnelRow,
   insTo,
   unpackWays,
-  smogged,
-  smogPace,
   mostHeld,
   // The tiles about a piece.
   DX,

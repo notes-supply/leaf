@@ -23,7 +23,7 @@
  *   next command. Accepted: it takes Leaf keeping a yard inside one tenth of a second, between two
  *   commands, and a count of commands beside `seen` would be a new kept version for it.
  *
- * What ticks change (the clock, what pieces hold and carry, smog, the till and the depot, goals got
+ * What ticks change (the clock, what pieces hold and carry, the till and the depot, goals got
  * and done, the board's orders, launches made) is left out: `test/hand.test.ts` runs a busy yard on
  * and finds its hand the same, and gives every command the rules have and finds it changed.
  */

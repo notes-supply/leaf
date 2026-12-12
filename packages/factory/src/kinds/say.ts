@@ -69,15 +69,10 @@ export function holding(k: Kit, y: Yard, r: number): string {
   return parts.length ? `${parts.join(", ")} and ${last}` : last || "nothing";
 }
 
-/**
- * ", at 75% of its pace: the yard is short of power" for the piece on its own tile `i`, then ", at 50%
- * of its pace: smog on this plot" (`smog.ts`); nothing while it has power enough and clean air.
- */
-export function slow(k: Kit, y: Yard, i: number): string {
+/** ", at 75% of its pace: the yard is short of power"; nothing while the yard has power enough. */
+export function slow(k: Kit, y: Yard): string {
   const share = k.pace(y);
-  const smog = k.smogPace(y, i);
-  const power = share < 1 ? `, at ${Math.floor(share * 100)}% of its pace: the yard is short of power` : "";
-  return smog < 1 ? `${power}, at ${Math.floor(smog * 100)}% of its pace: smog on this plot` : power;
+  return share < 1 ? `, at ${Math.floor(share * 100)}% of its pace: the yard is short of power` : "";
 }
 
 /**
@@ -229,7 +224,7 @@ export function nowhere(
  * What a gatherer, a machine, a Study or a piece that breaks a mix does a minute (the planner's
  * `makes`), as every screen says it: what it turns out (or a Study takes in) at full power, for
  * `recipe` (a machine's; `flatOut`); the share of its pace it works at, none where power does not
- * reach and else the yard's pace and its plot's smog's; what it does now at that share; and the power
+ * reach and else the yard's pace; what it does now at that share; and the power
  * it draws now, its grade's where power reaches it and none where it does not. Anything else does
  * nothing a minute.
  *
@@ -293,7 +288,7 @@ export function rateOf(k: Kit, y: Yard, i: number, recipe: Recipe | null): Machi
   const kind = i < 0 ? k.NONE : (y.kind[i] ?? k.NONE);
   const grade = y.grade[i] ?? 0;
   const lit = kind !== k.NONE && k.litAt(y, i);
-  const share = lit ? k.pace(y) * k.smogPace(y, i) : 0;
+  const share = lit ? k.pace(y) : 0;
   const nominal = flatOut(k, y, i, kind, grade, recipe);
   const ahead = nominal > 0 ? carriedAhead(k, y, i) : Infinity;
   const effective = Math.min(nominal * share, ahead);

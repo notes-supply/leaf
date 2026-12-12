@@ -3,7 +3,6 @@
  * sides and breaks it into copper, ingots, glass, slag and gears, 8, 5, 3, 3 and 1 of every 20, in the
  * order of its mix (`content/mixes.ts`), one at a time out of the left tile of its front. It holds one
  * finished thing and breaks nothing more until that has left, so whatever stops one stops all five.
- * Each it breaks adds 1 to the smog on its plot.
  */
 import { kind } from "./kind.ts";
 import { MIXER } from "./mix.ts";
@@ -16,8 +15,7 @@ export const breaker = kind({
     cost: 2000,
     draw: 20,
     gives: 0,
-    smog: 1,
-    what: "Breaks salvage into copper, ingots, glass, slag and gears: 8, 5, 3, 3 and 1 of every 20. They leave one at a time, mixed. It stops while the next one cannot leave. Makes smog on its plot.",
+    what: "Breaks salvage into copper, ingots, glass, slag and gears: 8, 5, 3, 3 and 1 of every 20. They leave one at a time, mixed. It stops while the next one cannot leave.",
   },
   graded: true,
   holds: true,

@@ -62,7 +62,7 @@ function onDowns(y: F.Yard): string[] {
 }
 
 describe("a yard kept before tier 9's groundwork, past its first launch", () => {
-  test("reads, at tier 9, with every plot, piece and launch it was kept with, and the check it was kept with", () => {
+  test("reads, at tier 9, with every plot, piece and launch it was kept with, and the check it reads with since Clean ground and Cleaner ground went with smog", () => {
     const y = read();
     expect(F.keptLater(BEFORE.text)).toBe(false);
     expect([BEFORE.read.version, y.open.tier, F.GOALS[y.hand]?.id]).toEqual([12, 9, "skyroad"]);

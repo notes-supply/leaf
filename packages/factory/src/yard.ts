@@ -10,6 +10,7 @@
 import { withDocks } from "./docks.ts";
 import type { Land } from "./land.ts";
 import type { Launches } from "./launches.ts";
+import type { Retired } from "./retired.ts";
 import type { Route } from "./routes.ts";
 import { FACING, layOver, pieceOf } from "./sizes.ts";
 import {
@@ -61,8 +62,6 @@ export interface Holders {
   work: Uint16Array;
   /** For a piece that breaks one thing into several, its place in its mix: what it gives next (`kinds/mix.ts`). */
   mix: Uint8Array;
-  /** For a piece smog slows, the quarters of a half-tick of work done past its whole half-ticks, 0 to 3, toward its next tick's (`tick.ts`). */
-  quarter: Uint8Array;
   /** 1 while a machine has looked at what it holds and found nothing it can start on. */
   idle: Uint8Array;
   /** 1 while a crate lets things out. */
@@ -119,22 +118,6 @@ export interface Seen {
   readonly tick: number;
   readonly till: number;
   readonly depot: Counts;
-}
-
-/**
- * Smog on each plot, by its place in the land's `plots` (`smog.ts`): its level, 0 to the most the plot
- * holds (`mostOn`: past 65,535 on a plot of more than 4,194 tiles, so 32 bits), and what was made on it
- * since it was last counted, both kept and checked. Worked out from the level, and
- * neither kept nor checked: each plot's pace in fourths (4, or 3, 2 and 1 at smog's steps) and how many
- * plots are slowed, changed only where a level is set (`setLevel`), so the tick reads a plot's pace
- * only while some plot is slowed; and a place to count the redwoods standing on each plot (`standingInto`).
- */
-export interface Smog {
-  readonly level: Uint32Array;
-  readonly made: Uint16Array;
-  readonly pace: Uint8Array;
-  slowed: number;
-  readonly standing: Uint8Array;
 }
 
 /** Compact tile index list: `Uint16Array` on lands up to 65,535 tiles, `Int32Array` beyond. */
@@ -335,11 +318,6 @@ export interface Yard {
    */
   begun: number;
   /**
-   * Smog on each plot, by its place in the land's `plots` (`smog.ts`): its level, 0 to the most the
-   * plot holds, and what was made on it since it was last counted.
-   */
-  readonly smog: Smog;
-  /**
    * 1 for each of the land's redwoods the yard has felled (`fell`), by its place in the land's
    * `trees`. Every rule asks whether one stands on a tile through `redwoodAt`, never the land alone.
    */
@@ -359,6 +337,8 @@ export interface Yard {
   queue: Goal[];
   line: Goal[];
   got: (Counts | null)[];
+  /** The research gone with smog the yard was kept naming, not yet paid for (`retired.ts`): kept as it was, paid by the next command that pays the till in. */
+  retired: Retired;
   board: Standing[];
   serial: number;
   /** How many standing orders have been handed over. */
@@ -413,7 +393,6 @@ export const holders = (cap: number): Holders => ({
   last: new Uint8Array(cap),
   work: new Uint16Array(cap),
   mix: new Uint8Array(cap),
-  quarter: new Uint8Array(cap),
   idle: new Uint8Array(cap),
   open: new Uint8Array(cap),
   fuel: new Uint8Array(cap),
@@ -479,6 +458,17 @@ export function changed(y: Yard): void {
   y.wire = null;
 }
 
+/** The most a till holds, in thousandths of a Coin: past it, no Leaf reads the yard back (`decode`). */
+export const TILL_MOST = 1e12;
+
+/**
+ * Puts Coins into the till, in thousandths: the one place the till grows. It holds up to `TILL_MOST`, so a yard is
+ * never kept with a till its reader refuses; what would pass it (a billion Coins not yet paid in) is not kept.
+ */
+export function earn(y: Yard, n: number): void {
+  y.till = Math.min(TILL_MOST, y.till + n);
+}
+
 /** Takes the whole Coins out of the till, and says how many. */
 export function collect(y: Yard): number {
   const coins = Math.floor(y.till / MILLI);
@@ -531,7 +521,6 @@ const ROW_PARTS = [
   "last",
   "work",
   "mix",
-  "quarter",
   "idle",
   "open",
   "fuel",
@@ -557,7 +546,6 @@ export function holderRow(y: Yard, tile: number): number {
   h.last[r] = NONE;
   h.work[r] = 0;
   h.mix[r] = 0;
-  h.quarter[r] = 0;
   h.idle[r] = 0;
   h.open[r] = 1;
   h.fuel[r] = 0;

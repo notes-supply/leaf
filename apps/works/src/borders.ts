@@ -1,6 +1,6 @@
 /**
  * Owned plot borders and per-plot corner plates (`S.borders`), so a player can see exact plot
- * seams and manage smog production and clearing across plots.
+ * seams.
  *
  * - Near view (`drawPlotBorders`): pre-baked dashed strips and L-bracket corners with a dark ink
  *   backing behind each dash only, uploaded once to the painter's atlas and drawn at integer
@@ -8,40 +8,26 @@
  * - Far view and map (`drawPlanBorders`): crisp 1-pixel dashed perimeters inset inside each owned plot.
  * - Both follow the plot's outline, whatever its shape (`shapes.ts`): a strip along each run of it,
  *   just inside the plot, and a bracket at each corner, outer or inner (an L's). Where two owned plots
- *   meet, the seam is one line: each plot draws the half on its own side in its own smog's colour, so
- *   clean and smoky plots keep their colours, and no pixel is drawn by both.
+ *   meet, the seam is one line: each plot draws the half on its own side, and no pixel is drawn by both.
  * - Plots for sale: with borders on, every plot the yard can buy now is outlined the same way in the tone of its price
  *   sign's plate, dimmer than an owned plot's (`SALE`); with them off, the one whose sign is pointed at or whose card is up
  *   (`saleOutlined`). The plots for sale are worked out once for each state of the yard (`forSale`), not each frame.
  * - Labels (`plotLabelsKey`, `drawPlotLabels`): compact pixel-art plates tucked in each visible
- *   owned plot's top-left corner (of its first tile's rectangle) on `#words`, showing the plot's name and (from tier 5) its live
- *   smog pace and balance, cached once a second so steady frames do zero tile scans.
+ *   owned plot's top-left corner (of its first tile's rectangle) on `#words`, showing the plot's name.
  */
-import {
-  type Land,
-  levelOn,
-  madeInto,
-  madeOn,
-  type PlateRow,
-  plateSmog,
-  plotState,
-  smogClearsRate,
-  stepOf,
-  type Yard,
-} from "@sequoia-leaf/factory";
-import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
-import { CORAL, CREAM, GOLD, INK, PAPER } from "@sequoia-leaf/kit/palette.ts";
+import { plotState, type Yard } from "@sequoia-leaf/factory";
+import type { Painter } from "@sequoia-leaf/kit/painter.ts";
+import { CREAM, INK, PAPER } from "@sequoia-leaf/kit/palette.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./art/belts.ts";
-import { isSpark } from "./era.ts";
-import { type HazeSurface, overHaze } from "./haze.ts";
 import { boxSeen, type Corner, NO_SHAPE, type Shape, shapes, stripOf } from "./shapes.ts";
 
-/** Smog level at which a plot's border warms to amber before step 1 slows its machines, on a plot of 192 tiles (`levelOn`). */
-const WARN_FROM = 400;
+/** What the borders are drawn with over the yard. */
+export type BorderSurface = Pick<Painter, "part" | "pic">;
+
 /** Length of one pre-baked dashed edge strip in art pixels (one 16-tile plot is 256 px). */
 const STRIP = 256;
 /** Size of a corner L-bracket sprite in art pixels. */
@@ -49,26 +35,15 @@ const CORNER = 6;
 /** Size of an inner corner's bracket: its corner two pixels square, round the point, and arms as long as an outer bracket's. */
 const INNER = CORNER + 2;
 
-export type BorderTone = "clean" | "warn" | "heavy";
-/** A border's tone: an owned plot's by its smog, or a plot for sale's (`SALE`). */
-type Tone = BorderTone | "sale";
-/** The tone of a plot for sale's border. */
-const SALE = "sale";
+/** A border's tone: an owned plot's, or a plot for sale's (`SALE`). */
+type Tone = "owned" | "sale";
+/** The tones of an owned plot's border and of a plot for sale's. */
+const [OWNED, SALE] = ["owned", "sale"] as const;
 
-/** Border tone by plot `n`'s smog level: parchment when clean, amber from its warning mark or step 1, coral at step 2+. */
-export function borderTone(land: Land, n: number, level: number): BorderTone {
-  const step = stepOf(land, n, level);
-  if (step >= 2) return "heavy";
-  if (step === 1 || level >= levelOn(land, n, WARN_FROM)) return "warn";
-  return "clean";
-}
-
-const TONE_STYLE: Readonly<Record<Tone, { readonly colour: string; readonly alpha: number; readonly text: string }>> = {
-  clean: { colour: PAPER[1], alpha: 0.78, text: "#c9bda8" },
-  warn: { colour: GOLD[1], alpha: 0.9, text: GOLD[2] },
-  heavy: { colour: CORAL, alpha: 0.95, text: "#f4a08c" },
+const TONE_STYLE: Readonly<Record<Tone, { readonly colour: string; readonly alpha: number }>> = {
+  owned: { colour: PAPER[1], alpha: 0.78 },
   // The price sign's plate, its shaded edge (`signMaker`), dimmer than an owned plot's: ground that is not yours yet.
-  sale: { colour: PAPER[0], alpha: 0.65, text: PAPER[0] },
+  sale: { colour: PAPER[0], alpha: 0.65 },
 };
 
 interface ToneSprites {
@@ -170,7 +145,7 @@ function spritesOf(tone: Tone): ToneSprites {
 }
 
 /** Draws a dashed horizontal strip from `x0` spanning `len` pixels in `STRIP`-sized chunks. */
-function drawHRun(g: HazeSurface, strip: HTMLCanvasElement, x0: number, y: number, len: number, alpha: number): void {
+function drawHRun(g: BorderSurface, strip: HTMLCanvasElement, x0: number, y: number, len: number, alpha: number): void {
   for (let off = 0; off < len; off += STRIP) {
     const w = Math.min(STRIP, len - off);
     g.part(strip, 0, 0, w, 2, x0 + off, y, alpha);
@@ -178,7 +153,7 @@ function drawHRun(g: HazeSurface, strip: HTMLCanvasElement, x0: number, y: numbe
 }
 
 /** Draws a dashed vertical strip from `y0` spanning `len` pixels in `STRIP`-sized chunks. */
-function drawVRun(g: HazeSurface, strip: HTMLCanvasElement, x: number, y0: number, len: number, alpha: number): void {
+function drawVRun(g: BorderSurface, strip: HTMLCanvasElement, x: number, y0: number, len: number, alpha: number): void {
   for (let off = 0; off < len; off += STRIP) {
     const h = Math.min(STRIP, len - off);
     g.part(strip, 0, 0, 2, h, x, y0 + off, alpha);
@@ -189,7 +164,7 @@ function drawVRun(g: HazeSurface, strip: HTMLCanvasElement, x: number, y0: numbe
  * A corner's bracket, its corner at the point between tiles (`x`, `y`) in the picture: an outer corner's
  * reaches into the plot's tile there; an inner corner's has its corner on the plot's side of the point.
  */
-function drawCorner(g: HazeSurface, spr: ToneSprites, c: Corner, x: number, y: number, a: number): void {
+function drawCorner(g: BorderSurface, spr: ToneSprites, c: Corner, x: number, y: number, a: number): void {
   if (c.inner) {
     const pic = spr.inner[(c.dy > 0 ? 2 : 0) + (c.dx > 0 ? 1 : 0)];
     if (pic) g.pic(pic, c.dx > 0 ? x - 2 : x + 2 - INNER, c.dy > 0 ? y - 2 : y + 2 - INNER, a);
@@ -204,7 +179,7 @@ function drawCorner(g: HazeSurface, spr: ToneSprites, c: Corner, x: number, y: n
  * by their place in the land's list) in their own tone (near view, after lamps and before marks).
  */
 export function drawPlotBorders(
-  g: HazeSurface,
+  g: BorderSurface,
   y: Yard,
   cx: number,
   cy: number,
@@ -227,13 +202,12 @@ export function drawPlotBorders(
   for (let n = 0; n < land.plots.length; n++) {
     const plot = land.plots[n];
     if (!plot || !y.plots.includes(plot.plot) || !seen(n)) continue;
-    const tone = borderTone(land, n, y.smog.level[n] ?? 0);
-    drawOutline(g, shaped[n] ?? NO_SHAPE, spritesOf(tone), TONE_STYLE[tone].alpha, ox, oy);
+    drawOutline(g, shaped[n] ?? NO_SHAPE, spritesOf(OWNED), TONE_STYLE[OWNED].alpha, ox, oy);
   }
 }
 
 /** One plot's border in its tone's sprites: a dashed strip along each run, stopping short of each corner by its bracket and two pixels more, and the brackets. */
-function drawOutline(g: HazeSurface, shape: Shape, spr: ToneSprites, a: number, ox: number, oy: number): void {
+function drawOutline(g: BorderSurface, shape: Shape, spr: ToneSprites, a: number, ox: number, oy: number): void {
   for (const r of shape.runs) {
     const b = stripOf(r, TILE, ox, oy, 2, -CORNER - 2, -CORNER - 2);
     if (r.across && b.w > 0) drawHRun(g, r.inside > 0 ? spr.hTop : spr.hBot, b.x, b.y, b.w, a);
@@ -241,9 +215,6 @@ function drawOutline(g: HazeSurface, shape: Shape, spr: ToneSprites, a: number, 
   }
   for (const c of shape.corners) drawCorner(g, spr, c, ox + c.x * TILE, oy + c.y * TILE, a);
 }
-
-/** Whether the yard has multiple plots or smog unlocked, so plot borders are offered and drawn. */
-export const bordersAvailable = (y: Yard): boolean => y.plots.length > 1 || isSpark(y);
 
 /** The plots for sale of each state of a yard, by their place in the land's list: kept till the yard changes. */
 const saleKept = new WeakMap<Yard, { readonly rev: number; readonly sale: readonly number[] }>();
@@ -258,8 +229,8 @@ export function forSale(y: Yard): readonly number[] {
 }
 
 /**
- * The plots for sale outlined: with borders on (`own`, on and offered), every one; else the one numbered `lit` (the plot
- * whose sign is pointed at or whose card is up, -1 for none), if it is for sale.
+ * The plots for sale outlined: with borders on (`own`), every one; else the one numbered `lit` (the plot whose sign is
+ * pointed at or whose card is up, -1 for none), if it is for sale.
  */
 export function saleOutlined(y: Yard, own: boolean, lit: number): readonly number[] {
   if (own) return forSale(y);
@@ -267,25 +238,21 @@ export function saleOutlined(y: Yard, own: boolean, lit: number): readonly numbe
 }
 
 /**
- * Atmospheric smog over the yard, plus owned plot borders and the plots for sale when toggled on (`S.borders`) and
- * offered; with them off, the plot for sale numbered `lit` alone (`saleOutlined`).
+ * Owned plot borders and the plots for sale over the yard when toggled on (`S.borders`); with them off, the plot for
+ * sale numbered `lit` alone (`saleOutlined`).
  */
 export function overYard(
-  g: HazeSurface,
+  g: BorderSurface,
   y: Yard,
   cx: number,
   cy: number,
   W: number,
   H: number,
-  t: number,
   borders: boolean,
-  eases = true,
   lit = -1,
 ): void {
-  overHaze(g, y, cx, cy, W, H, t, lessMotion(), eases);
-  const own = borders && bordersAvailable(y);
-  const sale = saleOutlined(y, own, lit);
-  if (own || sale.length > 0) drawPlotBorders(g, y, cx, cy, W, H, sale, own);
+  const sale = saleOutlined(y, borders, lit);
+  if (borders || sale.length > 0) drawPlotBorders(g, y, cx, cy, W, H, sale, borders);
 }
 
 /** Cached 1-pixel dashed horizontal/vertical strip sprites for far plans and maps (4 quads per visible plot). */
@@ -307,8 +274,8 @@ function planStrip(tone: Tone, len: number, vertical: boolean, dash: number): HT
 }
 
 /**
- * Draws 1-pixel dashed owned plot borders over a far plan or the yard's map (`owned`, when offered), and round the plots
- * for sale listed (`sale`) in their own tone, culling plots outside `view`.
+ * Draws 1-pixel dashed owned plot borders over a far plan or the yard's map (`owned`), and round the plots for sale
+ * listed (`sale`) in their own tone, culling plots outside `view`.
  */
 export function drawPlanBorders(
   g: Pen,
@@ -334,16 +301,16 @@ export function drawPlanBorders(
     }
   };
   for (const n of sale) outline(n, SALE);
-  if (!owned || !bordersAvailable(y)) return;
+  if (!owned) return;
   for (let n = 0; n < land.plots.length; n++) {
     const plot = land.plots[n];
-    if (plot && y.plots.includes(plot.plot)) outline(n, borderTone(land, n, y.smog.level[n] ?? 0));
+    if (plot && y.plots.includes(plot.plot)) outline(n, OWNED);
   }
 }
 
 /**
  * Plot borders over a yard's plan laid with its land's corner at (`dx`, `dy`), `px` pixels a tile: its own plots and the
- * plots for sale with borders on (`borders`) and offered; with them off, the plot for sale numbered `lit` alone.
+ * plots for sale with borders on (`borders`); with them off, the plot for sale numbered `lit` alone.
  */
 export function planOutlines(
   g: Pen,
@@ -355,59 +322,12 @@ export function planOutlines(
   borders: boolean,
   lit: number,
 ): void {
-  const own = borders && bordersAvailable(y);
-  const sale = saleOutlined(y, own, lit);
-  if (own || sale.length > 0) drawPlanBorders(g, y, dx, dy, px, view, sale, own);
-}
-
-/** One owned plot's corner plate contents: plot name, its smog as rows (`plateSmog`) or none, and border tone. */
-export interface PlotLabel {
-  readonly name: string;
-  readonly detail: readonly PlateRow[] | null;
-  readonly tone: BorderTone;
-}
-
-/** What an owned plot's corner plate says when plot borders are shown. */
-export function plotLabel(y: Yard, n: number, made = madeOn(y, n), clears = smogClearsRate(y, n)): PlotLabel | null {
-  const plot = y.land.plots[n];
-  if (!plot || !y.plots.includes(plot.plot)) return null;
-  const level = y.smog.level[n] ?? 0;
-  const tone = borderTone(y.land, n, level);
-  if (!isSpark(y) && level === 0 && made === 0) return { name: plot.name, detail: null, tone };
-  return { name: plot.name, detail: plateSmog(y, n, made, clears), tone };
-}
-
-/** Per-plot smog production and clearing cache, refreshed at most once a second or when the yard changes. */
-const rateCache: {
-  yard: Yard | null;
-  rev: number;
-  sec: number;
-  made: Float32Array;
-  clears: Float32Array;
-} = { yard: null, rev: -1, sec: -1, made: new Float32Array(0), clears: new Float32Array(0) };
-
-function cachedRates(y: Yard): { readonly made: Float32Array; readonly clears: Float32Array } {
-  const sec = Math.floor(y.tick / 10);
-  if (rateCache.yard === y && rateCache.rev === y.rev && rateCache.sec === sec) return rateCache;
-  const plots = y.land.plots.length;
-  if (rateCache.made.length !== plots) {
-    rateCache.made = new Float32Array(plots);
-    rateCache.clears = new Float32Array(plots);
-  }
-  // Each piece across plots counts on each for its share, as the plot's card says (`madeInto`).
-  madeInto(y, rateCache.made);
-  for (let n = 0; n < plots; n++) {
-    const plot = y.land.plots[n];
-    rateCache.clears[n] = plot && y.plots.includes(plot.plot) ? smogClearsRate(y, n) : 0;
-  }
-  rateCache.yard = y;
-  rateCache.rev = y.rev;
-  rateCache.sec = sec;
-  return rateCache;
+  const sale = saleOutlined(y, borders, lit);
+  if (borders || sale.length > 0) drawPlanBorders(g, y, dx, dy, px, view, sale, borders);
 }
 
 interface PlacedLabel {
-  readonly label: PlotLabel;
+  readonly name: string;
   readonly left: number;
   readonly top: number;
   readonly maxW: number;
@@ -422,7 +342,7 @@ interface ViewBox {
   readonly high: number;
 }
 
-function placeLabel(y: Yard, n: number, v: ViewBox, made: number, clears: number): PlacedLabel | null {
+function placeLabel(y: Yard, n: number, v: ViewBox): PlacedLabel | null {
   const plot = y.land.plots[n];
   if (!plot || !y.plots.includes(plot.plot)) return null;
   // In the corner of the plot's first rectangle, which holds its first tile reading across and down.
@@ -434,19 +354,12 @@ function placeLabel(y: Yard, n: number, v: ViewBox, made: number, clears: number
   const y0 = Math.round((first.y * TILE - v.cy) * v.z);
   if (x0 + pw < 0 || y0 + ph < 0 || x0 > v.wide || y0 > v.high) return null;
   const pad = Math.round(5 * v.z);
-  const label = plotLabel(y, n, made, clears);
-  return label ? { label, left: x0 + pad, top: y0 + pad, maxW: pw - pad * 2 } : null;
+  return { name: plot.name, left: x0 + pad, top: y0 + pad, maxW: pw - pad * 2 };
 }
 
 /** Visible owned plot labels ready to draw on `#words`, skipping plots too small on screen to hold text cleanly. */
 function visibleLabels(y: Yard, v: ViewBox): PlacedLabel[] {
-  const out: PlacedLabel[] = [];
-  const rates = cachedRates(y);
-  for (let n = 0; n < y.land.plots.length; n++) {
-    const placed = placeLabel(y, n, v, rates.made[n] ?? 0, rates.clears[n] ?? 0);
-    if (placed) out.push(placed);
-  }
-  return out;
+  return y.land.plots.flatMap((_, n) => placeLabel(y, n, v) ?? []);
 }
 
 /** Cache key for `#words` (`drawWords`) covering every visible owned plot plate. */
@@ -460,12 +373,7 @@ export function plotLabelsKey(
   high: number,
 ): string {
   const placed = visibleLabels(y, { cx, cy, z, px, wide, high });
-  return placed
-    .map(
-      (p) =>
-        `|B:${p.label.name}:${p.label.detail?.flat().join(" ") ?? ""}:${p.label.tone}@${p.left},${p.top},${p.maxW}`,
-    )
-    .join("");
+  return placed.map((p) => `|B:${p.name}@${p.left},${p.top},${p.maxW}`).join("");
 }
 
 /** Draws every visible owned plot's corner plate on `#words`, matching Works' dark pixel plates. */
@@ -480,14 +388,9 @@ export function drawPlotLabels(
   high: number,
 ): void {
   for (const p of visibleLabels(y, { cx, cy, z, px, wide, high })) {
-    const { name, detail, tone } = p.label;
-    const nameW = widthOf(ctx, name, px);
-    // Its rows, each label and value on a line, or the value under its label where the plot's corner is narrow.
-    const lines = (detail && laidOut(ctx, detail, px, p.maxW - 8 * px)) ?? [];
-    const w = Math.max(nameW, ...lines.map((l) => l.width)) + 8 * px;
+    const w = widthOf(ctx, p.name, px) + 8 * px;
     if (w > p.maxW) continue;
-    const h = ((1 + lines.length) * 11 + 5) * px;
-    const style = TONE_STYLE[tone];
+    const h = 16 * px;
     ctx.globalAlpha = 0.88;
     ctx.fillStyle = INK;
     ctx.fillRect(p.left - px, p.top, w + 2 * px, h);
@@ -495,39 +398,10 @@ export function drawPlotLabels(
     ctx.fillStyle = "#1f1226";
     ctx.fillRect(p.left, p.top, w, h);
     ctx.globalAlpha = 1;
-    ctx.fillStyle = style.colour;
+    ctx.fillStyle = TONE_STYLE[OWNED].colour;
     ctx.fillRect(p.left, p.top, w, px);
-    write(ctx, name, p.left + 4 * px, p.top + 3 * px, { px, colour: CREAM, shadow: false });
-    lines.forEach((l, k) => {
-      const top = p.top + (14 + 11 * k) * px;
-      if (l.label !== "") write(ctx, l.label, p.left + 4 * px, top, { px, colour: style.text, shadow: false });
-      if (l.value !== "") write(ctx, l.value, p.left + 4 * px + l.at, top, { px, colour: CREAM, shadow: false });
-    });
+    write(ctx, p.name, p.left + 4 * px, p.top + 3 * px, { px, colour: CREAM, shadow: false });
   }
-}
-
-/** A line of a plate: a row's label, its value and where the value starts after the label, and the line's width. */
-interface PlateLine {
-  readonly label: string;
-  readonly value: string;
-  readonly at: number;
-  readonly width: number;
-}
-
-/**
- * A plate's rows laid out no wider than `most` as `ctx` writes them: a row's label and value on one line, or its
- * value on the line under its label where both do not fit; null where a label or a value alone is wider.
- */
-function laidOut(ctx: Ctx, rows: readonly PlateRow[], px: number, most: number): PlateLine[] | null {
-  const gap = 4 * px;
-  const out: PlateLine[] = [];
-  for (const [label, value] of rows) {
-    const [lw, vw] = [widthOf(ctx, label, px), widthOf(ctx, value, px)];
-    if (lw > most || vw > most) return null;
-    if (lw + gap + vw <= most) out.push({ label, value, at: lw + gap, width: lw + gap + vw });
-    else out.push({ label, value: "", at: 0, width: lw }, { label: "", value, at: 0, width: vw });
-  }
-  return out;
 }
 
 /** Adds visible owned plot plates to `drawWords`'s queue when borders are on, returning their cache key. */
@@ -541,7 +415,7 @@ export function plotWords(
   borders: boolean,
   todo: (() => void)[],
 ): string {
-  if (!borders || !bordersAvailable(y)) return "";
+  if (!borders) return "";
   const { width, height } = ctx.canvas;
   todo.push(() => drawPlotLabels(ctx, y, cx, cy, z, px, width, height));
   return plotLabelsKey(y, cx, cy, z, px, width, height);

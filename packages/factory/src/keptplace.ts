@@ -1,6 +1,6 @@
 /**
  * A yard's place as kept, and read back: what stands on it (`cells`), the plots it owns, the redwoods
- * it felled, its clearing and its smog, on the land it names (`codec.ts` keeps the rest, the
+ * it felled and its clearing, on the land it names (`codec.ts` keeps the rest, the
  * player's). A home's place is kept in the yard's own record; each outpost's in a record of its own,
  * by its site, among the home's (`outposts`, version 21: `OUTPOSTS` in `codec.ts`), and put back on
  * its own land, every piece built again through the rules as a home's are, before the player's
@@ -16,9 +16,8 @@ import { type Land, plotName, plotNamed } from "./land.ts";
 import { keptNames, knownHere, regraded } from "./named.ts";
 import { emptyPlace, emptyYard } from "./newyard.ts";
 import { outpostOf, standHouse } from "./outposts.ts";
-import { keptSmog, smogOnto } from "./smog.ts";
 import { ALL_ITEMS, type Goal, highest, HOLDS, isKind, MILLI, NONE, price, REGRADED, SPANS } from "./tables.ts";
-import { counts, reserve, type Yard } from "./yard.ts";
+import { counts, earn, reserve, type Yard } from "./yard.ts";
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -131,13 +130,12 @@ function standOne(y: Yard, i: number, o: KeptPiece, ungraded: boolean, preTransp
   return grade < kept && o.free !== true ? (price(k, kept, span) - price(k, grade, span)) * MILLI : 0;
 }
 
-/** Puts back what a yard did to its land, once its plots are back: the redwoods it felled, its clearing, and its smog. */
+/** Puts back what a yard did to its land, once its plots are back: the redwoods it felled and its clearing. A yard's smog, kept until 2026-12-12, is let go. */
 export function landOnto(y: Yard, raw: Rec, on: KeptLand): void {
   felledOnto(y, raw.felled, on);
   clearedOnto(y, raw.cleared);
   y.begun = whole(raw.begun, 1e9) ?? 0;
   y.clearing = isRec(raw.clearing) ? clearingOf(y, raw.clearing) : null;
-  smogOnto(y, raw.smog);
 }
 
 /** Puts back the plots cleared, each the land has with a clearing, once; anything else kept is let go. */
@@ -198,7 +196,6 @@ export function keptOutposts(y: Yard): { outposts?: Rec[] } {
       plots: o.plots.map((p) => plotName(o.land, p)),
       ...(o.felled.includes(1) ? { felled: felledTiles(o) } : {}),
       ...keptClearing(o),
-      ...keptSmog(o),
       cells: toBase64(packKept(keptPieces(o))),
     })),
   };
@@ -226,7 +223,7 @@ export function outpostsOnto(home: Yard, kept: unknown, lands: Lands, studied: G
       if (p !== null && !outpost.plots.includes(p)) outpost.plots.push(p);
     }
     landOnto(outpost, o, on);
-    home.till += stand(outpost, piecesOn(on, land, pieces), studied, false, false);
+    earn(home, stand(outpost, piecesOn(on, land, pieces), studied, false, false));
   }
   return true;
 }

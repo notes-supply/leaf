@@ -7,7 +7,7 @@
  * - `yard-v9-full`, `yard-v11-full`: a yard of each version the writer writes now, with every
  *   optional field set: the away letter, Undo's entries, a queue, a node given things, orders, plain
  *   blueprints and a plan of the whole yard; in version 11, redwoods felled, a plot cleared, another
- *   being cleared, part filled, and smog; in version 12, launches and levels too, and the first
+ *   being cleared and part filled; in version 12, launches and levels too, and the first
  *   launch done (its postcard names the light in the town's sky); in version 13, belts at grade 4,
  *   standing, in a blueprint and in what Undo would put back; in version 18, a sorter sending
  *   everything but its item, standing, in a blueprint and a plan, and in Undo; in version 19,
@@ -75,7 +75,6 @@ const MAPS = new Set([
   "board[].filled",
   "clearing.want",
   "clearing.filled",
-  "smog",
   "launches.ever",
   "launches.spent",
   "launches.levels",
@@ -239,7 +238,7 @@ function fullV9(): F.Yard {
 }
 /**
  * A yard kept as version 11: tier 5 open, the Meadow bought and its redwood felled, The Old
- * Workings cleared and bought, another plot being cleared, part filled, and smog on two plots.
+ * Workings cleared and bought, and another plot being cleared, part filled.
  */
 function fullV11(): F.Yard {
   const y = F.create({ seed: 5, tier: 5 });
@@ -254,13 +253,6 @@ function fullV11(): F.Yard {
     const n = F.ALL_ITEMS.find((k) => (want?.[k] ?? 0) > 1);
     if (n !== undefined) y.clearing?.filled.set([...F.counts()].map((_, k) => (k === n ? 1 : 0)));
   }
-  for (const [p, level] of [
-    [0, 40],
-    [1, 12],
-  ] as const) {
-    F.setLevel(y, p, level);
-    y.smog.made[p] = 7;
-  }
   everyField(y);
   return y;
 }
@@ -274,7 +266,7 @@ function fullV12(): F.Yard {
   y.launches.ever[0] = 2;
   y.launches.ever[3] = 1;
   y.launches.spent[0] = 1;
-  y.launches.levels[4] = 1;
+  y.launches.levels[3] = 1;
   opened(y, ["launch"]);
   return y;
 }
@@ -565,7 +557,6 @@ export const PART_CASES: readonly Part[] = [
   },
   { bit: 131072, name: "mix", kind: "breaker", set: (y, _, r) => (y.holders.mix[r] = 2) },
   { bit: 131072, name: "mix-still", kind: "still", set: (y, _, r) => (y.holders.mix[r] = 2) },
-  { bit: 262144, name: "quarter", kind: "mill", set: (y, _, r) => (y.holders.quarter[r] = 3) },
 ];
 
 /**

@@ -68,7 +68,6 @@ import {
 import { drawPlan, drawPlanMarks, farStillGone } from "./far.ts";
 import { bits, rings, smoke, smokeTap } from "./fx.ts";
 import type { Box } from "./ground-source.ts";
-import { onGround } from "./haze.ts";
 import { heldBox, heldMarks } from "./held.ts";
 import { DRAWN_BACK, layNeighbours } from "./kept-yards.ts";
 import { straight, turnTile } from "./kinds/carrier.ts";
@@ -95,7 +94,7 @@ import { inSight, showStills, type StillDrawn, stillHooks, stillsShown } from ".
 import { liveNeighbours } from "./stills/live-gate.ts";
 import { runInView } from "./stills/run.ts";
 import { beltDir, cameFrom, dirAt, hooded } from "./tiles.ts";
-import { eachTrunk, treeShows } from "./trees.ts";
+import { drawShades, eachTrunk, treeShows } from "./trees.ts";
 import { framing, YARD_ART_FROM, YARDS_FROM } from "./view/camera.ts";
 import { Wires } from "./wires.ts";
 
@@ -643,8 +642,7 @@ export function drawYard(art: Art, now: Moment): boolean {
     lap("standing");
     lampLayer(f, others, live.length === 0 ? stills : stills.filter((d) => !live.includes(d)));
     lap("dusk");
-    overYard(g, w, cx, cy, W, H, S.t, S.borders, true, plotAsked(w));
-    for (const o of others) overYard(g, o.d.yard, o.f.cx, o.f.cy, W, H, o.d.t, false, o.d.runs);
+    overYard(g, w, cx, cy, W, H, S.borders, plotAsked(w));
     marksLayer(f);
     lap("marks");
     // Last, over the yard's own picture: the trap (`country/wired.ts`).
@@ -753,9 +751,9 @@ function floorLayer(
   }
   g.disc();
 
-  // The trees' shade, and the smog: on the ground, under every belt, piece and redwood; a still's too.
-  onGround(g, f.art, f.w, cx, cy, W, H, S.t);
-  for (const o of others) onGround(g, o.f.art, o.f.w, o.f.cx, o.f.cy, W, H, o.d.t, o.d.runs);
+  // The trees' shade: on the ground, under every belt, piece and redwood; a still's too.
+  drawShades(g, f.art, (tree) => treeShows(tree, f.w), cx, cy, W, H);
+  for (const o of others) drawShades(g, o.f.art, (tree) => treeShows(tree, o.f.w), o.f.cx, o.f.cy, W, H);
   glintsIn(g, land, f.L.waterTiles, f.L.waterRows, tx0, ty0, tx1, ty1, cx, cy, S.t);
   for (const { f: o, d } of others)
     glintsIn(g, o.w.land, o.L.waterTiles, o.L.waterRows, o.tx0, o.ty0, o.tx1, o.ty1, o.cx, o.cy, d.t);

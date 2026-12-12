@@ -1,19 +1,19 @@
-yard new | tier 0, 0 pieces, 0 goals done, 0 delivered, 0 Coins earned, 0 in the till | start 939f8274ebec end 2a90361a9296
-yard small | tier 0, 23 pieces, 2 goals done, 1269 delivered, 243 Coins earned, 243 in the till | start 2147cf9440a3 end 24a0c1ca9aa1
-yard short | tier 0, 43 pieces, 3 goals done, 1384 delivered, 505 Coins earned, 265 in the till | start 8fa8fbd2bc0d end 16a435d85c1b
-yard mid | tier 2, 44 pieces, 10 goals done, 2277 delivered, 2514 Coins earned, 6 in the till | start 4c581a6dbd12 end a9728c31f627
-yard hall | tier 3, 44 pieces, 18 goals done, 4451 delivered, 5529 Coins earned, 3021 in the till | start 47445855e126 end c5be60d3dd13
-yard study | tier 3, 64 pieces, 19 goals done, 6223 delivered, 5537 Coins earned, 13 in the till | start 0b29a46b2c8a end 0f6bb4863577
-yard gate | tier 4, 67 pieces, 29 goals done, 68616 delivered, 10826 Coins earned, 15 in the till | start 5bcc1e9e4bd4 end 26eaaa978df4
-yard large | tier 3, 494 pieces, 18 goals done, 3116 delivered, 5523 Coins earned, 0 in the till | start 68d9f55e695b end a3f5fc416b02
-yard tier 1 | tier 1, 12 pieces, 4 goals done, 876 delivered, 1 Coins earned, 1 in the till | start d025f564e9d4 end d2a1d06f40b3
-yard junctions | tier 5, 51 pieces, 56 goals done, 2384 delivered, 11 Coins earned, 11 in the till | start 8699df7c0d55 end 2da0e75a0670
-yard townlight | tier 5, 791 pieces, 64 goals done, 3603 delivered, 3865 Coins earned, 3865 in the till | start 7ca9cd69fb31 end 9ff575a68a29
-yard townlight without slag | tier 5, 577 pieces, 64 goals done, 35 delivered, 333 Coins earned, 333 in the till | start c25430c575ac end 3cdb62585baf
-yard roadbed | tier 6, 336 pieces, 87 goals done, 1591 delivered, 587 Coins earned, 587 in the till | start 45fdaed26370 end 6558c5e482d2
-yard roadbed without cracking | tier 6, 305 pieces, 87 goals done, 1194 delivered, 505 Coins earned, 505 in the till | start 71e5d2845f5a end 90dddf4bb447
-yard foundry | tier 9, 97 pieces, 146 goals done, 22127 delivered, 1795174 Coins earned, 2323 in the till | start 2f1153827f68 end 750ee11e8842
-yard foundry without slag | tier 9, 96 pieces, 146 goals done, 21980 delivered, 1792851 Coins earned, 0 in the till | start 81cded85e59a end 47856eee7a0c
-yard smelting | tier 9, 45 pieces, 144 goals done, 10100 delivered, 1651360 Coins earned, 0 in the till | start 1042317c1a22 end f13cec0c148a
-yard smelting into the depot | tier 9, 49 pieces, 144 goals done, 10103 delivered, 1651360 Coins earned, 0 in the till | start 9f48ee0c717a end 001b276c0106
-yard long road | tier 10, 63 pieces, 163 goals done, 3009 delivered, 3166040 Coins earned, 0 in the till | start 944cb164d446 end c5905d3552c4
+yard new | tier 0, 0 pieces, 0 goals done, 0 delivered, 0 Coins earned, 0 in the till | start 8ad45fa8c7e9 end f59bff6b7feb
+yard small | tier 0, 23 pieces, 2 goals done, 1269 delivered, 243 Coins earned, 243 in the till | start 57a53edaebcd end b84202a168e9
+yard short | tier 0, 43 pieces, 3 goals done, 1384 delivered, 505 Coins earned, 265 in the till | start a261dfc3bfeb end 410b9353368e
+yard mid | tier 2, 44 pieces, 10 goals done, 2277 delivered, 2514 Coins earned, 6 in the till | start eb91689cbd91 end b892142aee26
+yard hall | tier 3, 44 pieces, 18 goals done, 4451 delivered, 5529 Coins earned, 3021 in the till | start 59d5e69d5ad2 end e24548a991e5
+yard study | tier 3, 64 pieces, 19 goals done, 6223 delivered, 5537 Coins earned, 13 in the till | start 5a9ced0f42b9 end f07a7a539249
+yard gate | tier 4, 67 pieces, 29 goals done, 68616 delivered, 10826 Coins earned, 15 in the till | start d8c49291cf1e end 578d673cfd9a
+yard large | tier 3, 494 pieces, 18 goals done, 3116 delivered, 5523 Coins earned, 0 in the till | start 30a2e850ceae end f4bb3bc26afc
+yard tier 1 | tier 1, 12 pieces, 4 goals done, 876 delivered, 1 Coins earned, 1 in the till | start d687eb1d090d end bf34e4bfc6c9
+yard junctions | tier 5, 51 pieces, 56 goals done, 2384 delivered, 11 Coins earned, 11 in the till | start 4fe154c58bc2 end e0aafbf086c5
+yard townlight | tier 5, 791 pieces, 64 goals done, 3603 delivered, 3865 Coins earned, 3865 in the till | start 9f09f36d079d end 778bc5ffd5dc
+yard townlight without slag | tier 5, 577 pieces, 64 goals done, 35 delivered, 333 Coins earned, 333 in the till | start d2c345bd4d58 end 65e7f314d42f
+yard roadbed | tier 6, 336 pieces, 87 goals done, 1591 delivered, 587 Coins earned, 587 in the till | start 3264fc97a4c9 end 46b189f9b4aa
+yard roadbed without cracking | tier 6, 305 pieces, 87 goals done, 1194 delivered, 505 Coins earned, 505 in the till | start 9c3d6491a856 end 9f6c9a181b25
+yard foundry | tier 9, 97 pieces, 144 goals done, 22127 delivered, 1795174 Coins earned, 2323 in the till | start 89c929f58fcc end 4d3e38a3fd46
+yard foundry without slag | tier 9, 96 pieces, 144 goals done, 21980 delivered, 1792851 Coins earned, 0 in the till | start 9395bcf5ce30 end 122729de7c66
+yard smelting | tier 9, 45 pieces, 142 goals done, 10100 delivered, 1651360 Coins earned, 0 in the till | start 7ff5ae577d28 end 08a35c43af40
+yard smelting into the depot | tier 9, 49 pieces, 142 goals done, 10103 delivered, 1651360 Coins earned, 0 in the till | start 7ea9ba14f348 end d479c46c75cf
+yard long road | tier 10, 63 pieces, 161 goals done, 3009 delivered, 3166040 Coins earned, 0 in the till | start dbfa9817c959 end 9dd75bc2c78e

@@ -27,7 +27,7 @@ const STACK = { cx: 24, foot: 26, throat: -24, footHalf: 9, throatHalf: 6 } as c
 /** Dark firebrick, darkest first: the stack is darker than the hearth's brick, for the heat it holds. */
 const FIREBRICK = ["#3d1d1a", "#5c2a24", "#7a3a2e"] as const;
 
-/** Where the top of its throat is in its box, for the puff of smog it lets go. */
+/** Where the top of its throat is in its box, for the puff of smoke it lets go. */
 export const throatTop: readonly [number, number] = [STACK.cx, STACK.throat - 3];
 
 /** The stack's half-width at a row of the box, narrowing from its foot to its throat. */

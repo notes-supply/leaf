@@ -3,7 +3,7 @@
  * the yard holds (`packages/country`: the stamp of the guild plots it holds, natural plots round them), kept as a land
  * record (`works_lands`, named by the SHA-256 of its text), and the yard placed on it (`placeOn`), nothing it holds
  * moved but by the stamp's offset. A yard that holds anything of its site's own land (a natural plot: owns, has cleared,
- * is clearing or has smog on one) is settled there: it is never moved again, nor its home given up.
+ * or is clearing one) is settled there: it is never moved again, nor its home given up.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

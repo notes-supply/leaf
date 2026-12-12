@@ -40,7 +40,7 @@ const kindOf = (m: string): string => m.split(": ").slice(0, 2).join(": ");
  * 32 tiles long, not 20 (24 bytes more a row: 11.1 KB at its 473 rows). 500 KB since tier 8: 61
  * things, not 52 (18 bytes more a row: 24.5 KB at 1,395 rows), and the yard's 15 launch numbers (60 bytes).
  * 520 KB since a yard may stand on a land past 255 tiles a side: a blueprint's pieces are 16-bit
- * numbers, 10 bytes more a piece (10.7 KB at this yard's 1,072), and a plot's smog level 32 bits.
+ * numbers, 10 bytes more a piece (10.7 KB at this yard's 1,072).
  * 560 KB since tier 9: 69 things, not 61 (16 bytes more a row: 22.3 KB at 1,395 rows), measured at
  * 530.3 KB, against 507.9 KB before it. It holds the yard to what tier 9's things cost, with room for
  * about ten more things (2.8 KB each), so tier 10's handful fits without raising it again. Tier 10's

@@ -1,8 +1,7 @@
 /**
  * The scrap smelter on the page (tier 9): the breaker's cousin (`art/smelter.ts`), its crucible
  * glowing while it smelts and dark at rest. Stopped, the thing it holds sits in the chute's mouth, so
- * what is stuck can be seen. Each thing it smelts lets go a grey puff from its stack, the sign of the
- * smog it makes, twice the breaker's. Its card says how much salvage it smelts a minute and shows its
+ * what is stuck can be seen. Each thing it smelts lets go a grey puff from its stack. Its card says how much salvage it smelts a minute and shows its
  * mix of 20, the next picked out, and what it gives of each a minute.
  */
 import { isItem, kind, MIX_OF, mixPerMinute } from "@sequoia-leaf/factory";
@@ -21,7 +20,7 @@ const SMELTS = mixPace("Smelts");
 /** On the map and in a blueprint's picture: the breaker's clay, a hotter shade of it, with its crucible's glow at its middle. */
 const HOT = [CLAY[2], CLAY[0]] as const;
 
-/** Each thing it smelts lets go a puff of the smog it makes, from its stack, as fast as it gives them. */
+/** Each thing it smelts lets go a puff of smoke from its stack, as fast as it gives them. */
 function puffs(at: Drawn): void {
   if (!at.real || at.still || !at.working || lessMotion() || at.t <= (at.mem.puffAt[at.i] ?? 0)) return;
   at.mem.puffAt[at.i] = at.t + 60 / Math.max(1, mixPerMinute(SMELTER, at.grade)) / Math.max(0.1, at.pace);

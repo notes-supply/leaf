@@ -9,7 +9,6 @@
     "cleared": [],
     "clearing": null,
     "begun": 0,
-    "smog": [],
     "felled": [],
     "spare": [
       ["belt", 12],
@@ -206,7 +205,6 @@
           "making": null,
           "work": 0,
           "mix": 2,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": []

@@ -161,7 +161,7 @@ describe("coal on the page", () => {
     expect((["tar", "stone", "ore"] as const).map((n) => liesOf(item(n)) === coal)).toEqual([false, false, false]);
   });
 
-  test("each plot's card says the coal it holds, and the rest of what it said: its price, its clearing and its smog", () => {
+  test("each plot's card says the coal it holds, and the rest of what it said: its price and its clearing", () => {
     const [now, was] = [cards(LAND), cards(WAS)];
     expect(now.every((c) => c !== null && typeof c === "object" && "card" in c && c.card === "plot")).toBe(true);
     for (const [k, p] of COAL.entries()) {

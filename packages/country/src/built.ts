@@ -76,7 +76,7 @@ export interface Built {
     readonly holds: Holding;
     readonly owned: boolean;
     readonly offer: boolean;
-    /** Whether the yard holds anything of it but owns it not: has cleared it, is clearing it, or has smog on it. */
+    /** Whether the yard holds anything of it but owns it not: has cleared it or is clearing it. */
     readonly held: boolean;
   }[];
   /** How many tiles it owns. */
@@ -185,7 +185,7 @@ export function builtOf(y: Yard): Built {
       worth: p.worth,
       holds: holds[p.plot] ?? { deposit: new Map(), water: 0, ford: 0, trees: 0 },
       owned: y.plots.includes(p.plot),
-      // Next to what it owns, or held besides: cleared, being cleared, or with smog on it.
+      // Next to what it owns, or held besides: cleared or being cleared.
       offer:
         !y.plots.includes(p.plot) && (land.touch[p.plot]?.some((q) => y.plots.includes(q)) === true || held.has(p.id)),
       held: !y.plots.includes(p.plot) && held.has(p.id),

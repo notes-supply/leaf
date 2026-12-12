@@ -1,6 +1,6 @@
 /**
  * Tier 6 on the page: the still's card (what it distils a minute, its mix of 6 and what each way out
- * sends), the powerhouse's (what it burns and the smog each fuel makes), and the cards of what is
+ * sends), the powerhouse's (what it burns), and the cards of what is
  * distilled, which say what it is distilled from and by which way out it leaves.
  */
 import { expect, test } from "bun:test";
@@ -20,8 +20,6 @@ import {
   plotPrice,
   plotState,
   PYLON,
-  setLevel,
-  smogPace,
   type Yard,
 } from "@sequoia-leaf/factory";
 import type { Row } from "@sequoia-leaf/kit/card.ts";
@@ -97,7 +95,7 @@ test("the still's card says what it distils a minute at each grade, its mix of 6
   ]);
 });
 
-test("a standing still's and breaker's headline is the rate its rows are of: on a plot at half pace, a still III distils 120 a minute, not 240", async () => {
+test("a standing still's and breaker's headline is the rate its rows are of: a still III distils 240 a minute", async () => {
   const y = workings();
   pylons(y);
   const corner = y.land.plots.find((p) => p.plot === WORKINGS);
@@ -106,42 +104,38 @@ test("a standing still's and breaker's headline is the rate its rows are of: on 
   expect([build(y, STILL, x, z, 0, Infinity).ok, build(y, BREAKER, bx, bz, 0, Infinity).ok]).toEqual([true, true]);
   y.grade[at(y, x, z)] = 3;
   y.grade[at(y, bx, bz)] = 3;
-  // The Old Workings' smog at step 2: its machines work 1 tick in 2.
-  setLevel(y, WORKINGS, 2500);
   await opened(y, 1_000);
-  expect(smogPace(S.world, at(S.world, x, z))).toBe(0.5);
   const standing = printOf(tileRef(at(S.world, x, z)));
   if (standing?.card !== "standing") throw new Error("no standing card");
   const rows = still.standing?.rows?.(standing) ?? [];
   const headline = ownPace([still.pace?.(STILL, 3) ?? "none"], null, still.standing?.pace?.(standing) ?? null);
   expect([standing.rate, headline, rows.slice(1).map(noted)]).toEqual([
-    120,
-    [{ label: "Distils", value: "120 /min" }],
+    240,
+    [{ label: "Distils", value: "240 /min" }],
     [
-      [`${itemRef(item("pitch"))} 60 /min`],
-      [`${itemRef(item("creosote"))} 40 /min`],
-      [`${itemRef(item("spirit"))} 20 /min`],
+      [`${itemRef(item("pitch"))} 120 /min`],
+      [`${itemRef(item("creosote"))} 80 /min`],
+      [`${itemRef(item("spirit"))} 40 /min`],
     ],
   ]);
   expect(rows[0]?.things.findIndex((t) => t.lit)).toBe(0);
-  // The breaker the same: 200 a minute flat out at grade III, 100 at half pace, headline and rows alike.
+  // The breaker the same: 200 a minute flat out at grade III, headline and rows alike.
   const broken = printOf(tileRef(at(S.world, bx, bz)));
   if (broken?.card !== "standing") throw new Error("no standing card");
   const [, each] = breaker.standing?.rows?.(broken) ?? [];
   expect([
     ownPace([breaker.pace?.(BREAKER, 3) ?? "none"], null, breaker.standing?.pace?.(broken) ?? null),
     noted(each)[0],
-  ]).toEqual([[{ label: "Breaks", value: "100 /min" }], `${itemRef(item("copper"))} 40 /min`]);
+  ]).toEqual([[{ label: "Breaks", value: "200 /min" }], `${itemRef(item("copper"))} 80 /min`]);
 });
 
-test("the powerhouse's card says what it burns a minute of each fuel, heaviest first, and the smog each makes", async () => {
+test("the powerhouse's card says what it burns a minute of each fuel, heaviest first", async () => {
   await opened(workings(), 1_000);
   const print = printOf(machineRef(POWERHOUSE));
   const rows = print?.card === "machine" ? (powerhouse.rows?.(print) ?? []) : [];
   const fuels = things(["pitch", "creosote", "spirit"]);
   expect(rows.map((r) => [r.label, noted(r)])).toEqual([
     ["Burns, heaviest first", fuels.map((t, n) => `${t} ${["60", "40", "30"][n]} /min`)],
-    ["Smog made", fuels.map((t, n) => `${t} ${["240", "80", "30"][n]} /min`)],
   ]);
 });
 

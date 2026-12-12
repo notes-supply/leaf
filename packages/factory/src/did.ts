@@ -6,6 +6,8 @@ import type { CoinChange, Logged, Refused } from "@sequoia-leaf/core";
 
 import type { Refund, Spent } from "./build.ts";
 import { REASON } from "./reasons.ts";
+import { NO_RETIRED } from "./retired.ts";
+import { MILLI } from "./tables.ts";
 import { collect, type Yard } from "./yard.ts";
 
 /** A command the rules turned down: the code Leaf answers, and the sentence the page says. */
@@ -19,10 +21,27 @@ export function change(y: Yard, amount: number, reason: string, free: boolean): 
   const key = `bank:${y.bank++}`;
   return free ? { amount, reason, key, free: true } : { amount, reason, key };
 }
+/** The till paid in; and the research gone with smog the yard still names, paid for (`retired.ts`). */
 export function payIn(y: Yard): CoinChange[] {
   const coins = collect(y);
-  return coins > 0 ? [change(y, coins, REASON.till, true)] : [];
+  const back = paidBack(y);
+  return [
+    ...(coins > 0 ? [change(y, coins, REASON.till, true)] : []),
+    ...(back > 0 ? [change(y, back, REASON.back, true)] : []),
+  ];
 }
+
+/**
+ * The Coins the research gone with smog comes back as: what it is owed (`Retired.owed`), rounded up to a whole Coin;
+ * straight into the ledger, never the till. Once said, the yard names it no more.
+ */
+function paidBack(y: Yard): number {
+  const { owed } = y.retired;
+  if (owed === 0) return 0;
+  y.retired = NO_RETIRED;
+  return Math.ceil(owed / MILLI);
+}
+
 /** A price paid: the till paid in first, then the price taken (or, below nothing, given back, free, for `back`). */
 export function priced(y: Yard, price: number, reason: string, back: string = REASON.lower): CoinChange[] {
   const paid = payIn(y);

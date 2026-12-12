@@ -5,7 +5,7 @@ import type { Yard } from "../yard.ts";
  * (`content/mixes.ts`, the breaker's step: `mix.ts`). Each leaves by its own way out, the three tiles
  * of its front: pitch the left, creosote the middle, spirit the right (`Ports.out.only`). It holds one
  * finished thing and makes nothing more until that has left, so the first of the three with nowhere to
- * go stops all three. Each it makes adds 1 to the smog on its plot.
+ * go stops all three.
  */
 import { kind, type Words } from "./kind.ts";
 import type { Kit } from "./kit.ts";
@@ -38,8 +38,7 @@ export const still = kind({
     cost: 8000,
     draw: 60,
     gives: 0,
-    smog: 1,
-    what: "From every 6 tar: 3 pitch from the left of its front, 2 creosote from the middle, 1 spirit from the right. It makes one at a time, and stops while that one cannot leave. Makes smog on its plot.",
+    what: "From every 6 tar: 3 pitch from the left of its front, 2 creosote from the middle, 1 spirit from the right. It makes one at a time, and stops while that one cannot leave.",
   },
   graded: true,
   holds: true,

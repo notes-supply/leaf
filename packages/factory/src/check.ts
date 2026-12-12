@@ -23,12 +23,14 @@
  * change with it.
  */
 import { spanByte } from "./bytes.ts";
+import { RETIRED_AT } from "./content/research.ts";
 import { fromCorner, tileFromCorner } from "./keptland.ts";
 import type { Land } from "./land.ts";
 import { mixLaunches } from "./launches.ts";
 import { counting } from "./orders.ts";
 import { yardAt } from "./outposts.ts";
 import { waysOn } from "./pieces.ts";
+import { RETIRED_RESEARCH } from "./retired.ts";
 import { mixRoutes } from "./routes.ts";
 import { BLUEPRINTS_BEFORE, ITEM_COUNT, NODE_COUNT, NONE, SPAN_MOST } from "./tables.ts";
 import { type Counts, holderOf, type Holders, PIECE_PARTS, tunnelOf, type Tunnels, type Yard } from "./yard.ts";
@@ -134,17 +136,6 @@ function mixText(mix: (v: number) => void, text: string): void {
   for (let k = 0; k < text.length; k++) mix(text.charCodeAt(k));
 }
 
-/** Mixes in the smog on each plot that has any, by the plot's place in the land's list: a yard with none mixes in nothing. */
-function mixSmog(y: Yard, mix: (v: number) => void): void {
-  const { level, made } = y.smog;
-  for (let p = 0; p < level.length; p++) {
-    if ((level[p] ?? 0) === 0 && (made[p] ?? 0) === 0) continue;
-    mix(0x40000 | p);
-    mix(level[p] ?? 0);
-    mix(made[p] ?? 0);
-  }
-}
-
 /**
  * Mixes in the plots owned, in the order they were bought; those cleared, in the order they were
  * handed over, how many were begun, and the one being cleared with its name, what it asks for and
@@ -214,9 +205,13 @@ function mixWords(mix: (v: number) => void, s: string): void {
 const NODES_THEN = 31;
 /** Where a node added since is mixed in: above every number a piece of research may have. */
 const LATER_NODES = 0x10000;
+/** How many pieces of research went on 2026-12-12 (`retired.ts`), from `RETIRED_AT`: the research after them is mixed in by the number it had before. */
+const RETIRED = Object.keys(RETIRED_RESEARCH).length;
+/** A piece of research, by its place among the research, as the check mixes it in. */
+const researchWord = (r: number): number => NODES_THEN + (r < RETIRED_AT ? r : r + RETIRED);
 /** A goal as the check mixes it in: by the number it had among the nodes there were then, and -1 for none. */
 const goalWord = (g: number): number =>
-  g < NODES_THEN ? g : g < NODE_COUNT ? LATER_NODES + g - NODES_THEN : g - (NODE_COUNT - NODES_THEN);
+  g < NODES_THEN ? g : g < NODE_COUNT ? LATER_NODES + g - NODES_THEN : researchWord(g - NODE_COUNT);
 
 /** Mixes in the goals done, in hand, queued and in line, and what was got for each, then what was handed and paid. */
 function mixGoals(y: Yard, mix: (v: number) => void): void {
@@ -233,6 +228,19 @@ function mixGoals(y: Yard, mix: (v: number) => void): void {
     mixTally(mix, got);
   });
   mix(y.handed);
+  // The research gone with smog it still names (`retired.ts`), where it names any: what the next pay-in pays for.
+  for (const id of y.retired.done) mixText(mix, id);
+  // By key, so the check makes nothing for it (`test/budgets.test.ts`).
+  const { got } = y.retired;
+  for (const id in got) {
+    const given = got[id];
+    if (!given) continue;
+    mixText(mix, id);
+    for (const name in given) {
+      mixText(mix, name);
+      mixNum(mix, given[name] ?? 0);
+    }
+  }
 }
 
 /** Mixes in the orders on the board that count, each with its pay, words, what it wants and what it has; then how far back the board is set, if it is. */
@@ -270,14 +278,13 @@ export function check(y: Yard): number {
   mixNum(mix, y.seen.till);
   mixTally(mix, y.seen.depot);
   mixLand(y, mix);
-  mixSmog(y, mix);
   mixLaunches(y.launches, mix);
   mixSpare(y.spare, mix);
   mixKept(y, mix);
   mixTally(mix, y.depot);
   mixBoard(y, mix);
   mixPieces(y, mix);
-  // Each outpost after its home, in the order taken, by its site: its own power put by, land, smog and pieces (`outposts.ts`).
+  // Each outpost after its home, in the order taken, by its site: its own power put by, land and pieces (`outposts.ts`).
   for (let k = 0; k < y.outposts.length; k++) {
     const o = y.outposts[k];
     if (!o) continue;
@@ -285,7 +292,6 @@ export function check(y: Yard): number {
     mixNum(mix, o.site ?? 0);
     mix(o.charge);
     mixLand(o, mix);
-    mixSmog(o, mix);
     mixPieces(o, mix);
   }
   mixRoutes(y, mix);
@@ -334,14 +340,12 @@ function mixPieces(y: Yard, mix: (v: number) => void): void {
 /**
  * What a holder's row has that only some pieces do, each mixed in only where there is one, so a yard
  * of pieces that have none checks as before: a by-product held; more finished things waiting behind
- * the first (`Holders.more`, only an assembler); a place in a mix past its first (a breaker); and work
- * past a whole half-tick (a piece smog slows).
+ * the first (`Holders.more`, only an assembler); and a place in a mix past its first (a breaker).
  */
 function mixExtras(hs: Yard["holders"], r: number, mix: (n: number) => void): void {
   if (hs.also[r] !== NONE) mix(0x10000 | (hs.also[r] ?? 0));
   if ((hs.more[r] ?? 0) > 0) mix(0x20000 | (hs.more[r] ?? 0));
   if ((hs.mix[r] ?? 0) !== 0) mix(0x50000 | (hs.mix[r] ?? 0));
-  if ((hs.quarter[r] ?? 0) !== 0) mix(0x70000 | (hs.quarter[r] ?? 0));
 }
 
 /** A holder's row: what it is doing and holding, its work, and how many of each thing. */

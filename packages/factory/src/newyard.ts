@@ -5,7 +5,7 @@
  */
 import { type Land, ownedFirst } from "./land.ts";
 import { noLaunches } from "./launches.ts";
-import { noSmog } from "./smog.ts";
+import { NO_RETIRED } from "./retired.ts";
 import { BLUEPRINTS_MOST, DEPOT, GOALS, goalsBelow, nextHand, NONE, openOf, STARTING } from "./tables.ts";
 import { counts, hold, holders, place, tunnels, type Yard } from "./yard.ts";
 
@@ -14,7 +14,7 @@ import { counts, hold, holders, place, tunnels, type Yard } from "./yard.ts";
  * goals and research and what they open, the board, the depot's stock, the pieces to hand, the
  * blueprints, the launches, the news and Undo's history. The home keeps them; an outpost's are the
  * home's (`outposts.ts`). Everything else is a place's own: its land, what stands on it, its power,
- * plots, clearing and smog.
+ * plots and clearing.
  */
 export const SHARED = [
   "seed",
@@ -33,6 +33,7 @@ export const SHARED = [
   "queue",
   "line",
   "got",
+  "retired",
   "board",
   "serial",
   "handed",
@@ -88,7 +89,6 @@ export function emptyPlace(land: Land): YardPlace {
     clearing: null,
     cleared: [],
     begun: 0,
-    smog: noSmog(land.plots.length),
     felled: new Uint8Array(land.trees.length),
     site: null,
     home: null,
@@ -117,6 +117,7 @@ export function emptyYard(land: Land, tier = 0): Yard {
     queue: [],
     line: [],
     got: GOALS.map(() => null),
+    retired: NO_RETIRED,
     board: [],
     serial: 0,
     handed: 0,

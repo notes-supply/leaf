@@ -97,8 +97,8 @@ type Rec = Record<string, unknown>;
 const record = (y: F.Yard): Rec => JSON.parse(F.encode(y));
 /** A yard's place as kept: the home's from its record, an outpost's its own record among the home's. */
 const homePlace = (y: F.Yard): Rec => {
-  const { cells, smog, plots, charge } = record(y);
-  return { cells, smog, plots, charge };
+  const { cells, plots, charge } = record(y);
+  return { cells, plots, charge };
 };
 const outpostPlace = (y: F.Yard, site: number): Rec | undefined => {
   const outposts = record(y)["outposts"];

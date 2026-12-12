@@ -62,12 +62,12 @@ import {
   WIDER,
 } from "./named.ts";
 import { emptyYard } from "./newyard.ts";
-import { fillBoard, goalsOnto } from "./orders.ts";
+import { arrivalOf, fillBoard, goalsOnto } from "./orders.ts";
 import { keptOf, packPieces, type Piece, placed, unpackWays } from "./pieces.ts";
 import { keptNames as keptPrintNames, namesOnto } from "./printname.ts";
 import { type KeptBlueprint, keptBlueprint, keptPrint } from "./prints.ts";
+import { retiredOf, toldKept } from "./retired.ts";
 import { keptRoutes, routesOnto } from "./routes.ts";
-import { keptSmog } from "./smog.ts";
 import { stampsOf } from "./stamps.ts";
 import {
   ALL_GOALS,
@@ -89,7 +89,7 @@ import {
   REGRADED,
 } from "./tables.ts";
 import { giftsKept, giftsRead, townsKept, townsRead } from "./towns.ts";
-import { type Away, hold, type Print, reopen, type Yard } from "./yard.ts";
+import { type Away, earn, hold, type Print, reopen, TILL_MOST, type Yard } from "./yard.ts";
 
 /**
  * 11: a yard naming anything the last Leaf of version 10 did not know, anywhere in it (`knownAt10`:
@@ -333,13 +333,15 @@ function record(y: Yard, keep: Keep, pieces: readonly KeptPiece[]): Rec {
     plots: y.plots.map((p) => plotName(y.land, p)),
     ...(y.felled.includes(1) ? { felled: felledTiles(y) } : {}),
     ...keptClearing(y),
-    ...keptSmog(y),
     ...keptLaunches(y.launches),
-    done: y.done.map(goalId),
+    done: [...y.done.map(goalId), ...y.retired.done],
     hand: y.hand === -1 ? null : goalId(y.hand),
     ...(y.queue.length > 0 ? { queue: y.queue.map(goalId) } : {}),
     line: y.line.map(goalId),
-    got: Object.fromEntries(y.got.flatMap((got, g) => (got && isGoal(g) ? [[goalId(g), tally(got)]] : []))),
+    got: {
+      ...Object.fromEntries(y.got.flatMap((got, g) => (got && isGoal(g) ? [[goalId(g), tally(got)]] : []))),
+      ...y.retired.got,
+    },
     board: y.board.map(keptOrder),
     serial: y.serial,
     handed: y.handed,
@@ -422,13 +424,13 @@ function fromFirst(raw: Rec, land: Land): Yard | null {
   y.bank = bank;
   // What its till held, not yet paid in, is still its own.
   const till = typeof raw.till === "number" && Number.isFinite(raw.till) && raw.till >= 0 ? raw.till : 0;
-  y.till = Math.floor(till * MILLI);
+  earn(y, Math.floor(till * MILLI));
   for (const name of raw.plots) {
     const p = plotNamed(y.land, name);
     if (p === null || y.plots.includes(p)) continue;
     if (plotState(y, p).state === "for sale") y.plots.push(p);
     // A plot the tier does not sell yet is paid back, in the till, at what it would cost again.
-    else y.till += plotPrice(y, p) * MILLI;
+    else earn(y, plotPrice(y, p) * MILLI);
   }
   const cells: unknown[] = Array.isArray(raw.cells) ? raw.cells : [];
   // Its tiles were the guild's first land's.
@@ -451,7 +453,7 @@ function fromFirst(raw: Rec, land: Land): Yard | null {
   y.told = y.done.length;
   if (y.hand !== -1 && y.done.includes(y.hand)) hold(y, nextHand(y.open));
   // Its pieces where they stood, as far as the tier lets them stand; each that cannot is paid back.
-  y.till += stand(y, pieces, undefined, true, true);
+  earn(y, stand(y, pieces, undefined, true, true));
   // What the till holds was not earned while away.
   y.seen = here(y);
   fillBoard(y);
@@ -647,7 +649,7 @@ export function vouch(
   const charge = whole(raw.charge, 1e9);
   const tick = whole(raw.tick, 1e12);
   const at = whole(raw.at, 8.64e15);
-  const till = whole(raw.till, 1e12);
+  const till = whole(raw.till, TILL_MOST);
   const bank = whole(raw.bank, 1e12);
   const told = whole(raw.told, 1e9);
   const serial = whole(raw.serial, 1e9);
@@ -689,7 +691,9 @@ export function vouch(
   launchesOnto(y.launches, raw.launches);
   // The docks of cart routes are open to a player with outposts before the home's pieces stand.
   reopen(y, keptCount(raw.outposts));
-  y.told = Math.min(told, y.done.length);
+  // Research gone with smog is kept as it was named, to be paid for by the next command that pays the till in (`retired.ts`).
+  y.retired = retiredOf(raw, (name) => arrivalOf(itemNamed(name) ?? NONE, y.open.tier));
+  y.told = Math.min(toldKept(raw.done, told), y.done.length);
   for (const o of raw.board) {
     const order = standing(o, tick, y.board.at(-1)?.id ?? -1, serial);
     if (order) y.board.push(order);
@@ -709,7 +713,7 @@ export function vouch(
 
   // The redwoods it felled and its clearing, before its pieces stand where they stood.
   landOnto(y, raw, on);
-  y.till += stand(y, pieces, studied, ungraded, preTransport);
+  earn(y, stand(y, pieces, studied, ungraded, preTransport));
   // Its outposts, each on its own land, before its board is filled and its history read (`OUTPOSTS`).
   return outpostsOnto(y, raw.outposts, lands, studied) ? finished(y, raw, tick) : null;
 }

@@ -2,8 +2,8 @@
  * The breaker on the page (tier 5): a brick-footed iron hopper of two tiles by two, seen from above
  * with two toothed drums in it that turn toward each other while it breaks, and a short chute at the
  * left tile of its front, its way out. Stopped, the drums stand still and the thing it holds sits in
- * the chute's mouth, so what is stuck can be seen. Each thing it breaks lets go a small grey puff, the
- * one sign of the smog it makes: at grade III a steady thread. Its card says how much salvage it
+ * the chute's mouth, so what is stuck can be seen. Each thing it breaks lets go a small grey puff of
+ * smoke: at grade III a steady thread. Its card says how much salvage it
  * breaks a minute and shows its mix of 20, the next picked out.
  */
 import { BREAKER, isItem, MIX_OF, mixPerMinute, outsAs } from "@sequoia-leaf/factory";
@@ -122,7 +122,7 @@ export const breaker: KindPage = {
       const pic = art.item(at.out);
       at.put(pic, Math.round(mx - pic.width / 2), Math.round(my - pic.height / 2), at.z + 0.01, at.a);
     }
-    // Each thing it breaks lets go a puff of the smog it makes.
+    // Each thing it breaks lets go a puff of smoke.
     if (at.real && at.working && !lessMotion() && at.t > (at.mem.puffAt[at.i] ?? 0)) {
       at.mem.puffAt[at.i] = at.t + 60 / Math.max(1, mixPerMinute(BREAKER, at.grade)) / Math.max(0.1, at.pace);
       puff(at.cx + at.seenX, at.top - TALL + 4 + at.seenY, 1, IRON[3], 6);

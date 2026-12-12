@@ -31,8 +31,6 @@ export interface KindInfo {
   readonly draw: number;
   readonly gives: number;
   readonly what: string;
-  /** Smog it adds to the plot it stands on for each thing it finishes (`smog.ts`): none if not said. */
-  readonly smog?: number;
 }
 
 /** The words for how a piece stands (`status`): its sentence, and what the sentence names. */
@@ -191,12 +189,12 @@ export interface KindDef<N extends string = string> {
    * Whether it burns for power, where power reaches it: a piece of one of its `fuels` (each a thing,
    * by name) at a time, for that fuel's `ticks`, giving its power (`info.gives`) while it burns, and
    * holding up to `holds` pieces of each. When nothing burns it takes the first of its fuels it holds,
-   * so the list is the order it burns them in; a piece taken adds the fuel's `smog` to its plot. The
+   * so the list is the order it burns them in. The
    * tick burns it (`tick.ts`'s `power`) from this alone, with no step of the kind's: with a step a
    * piece for every burner every tick cost the tick more than all the burning.
    */
   readonly burns?: {
-    readonly fuels: readonly { readonly fuel: ItemName; readonly ticks: number; readonly smog?: number }[];
+    readonly fuels: readonly { readonly fuel: ItemName; readonly ticks: number }[];
     readonly holds: number;
   };
   /** Half-ticks of work in each thing it finishes, for one whose work is not a recipe's (a gatherer, a Study). */

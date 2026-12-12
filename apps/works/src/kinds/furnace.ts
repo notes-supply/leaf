@@ -1,8 +1,7 @@
 /**
  * The blast furnace on the page (tier 9): a tall banded stack of firebrick on a brick hearth, three
  * tiles by three (`art/furnace.ts`). While it works its fire and throat are lit, its runner glows, and
- * its stack lets go a grey puff for each thing it makes, the sign of the smog it adds, which is the
- * most of any machine's. Stopped with a thing that cannot leave, that way is plugged and the fire dims.
+ * its stack lets go a grey puff for each thing it makes. Stopped with a thing that cannot leave, that way is plugged and the fire dims.
  * Its card is a machine's: it can be told one of its two recipes and says what it makes a minute; and
  * it says what comes out of its right side beside a thing, steel's slag.
  */
@@ -38,7 +37,7 @@ function plugOf(at: Drawn): number {
   return isItem(at.also) && !isItem(at.out) ? 1 : 0;
 }
 
-/** Each thing it makes lets go a puff of the smog it adds, from its throat, as fast as it makes them. */
+/** Each thing it makes lets go a puff of smoke from its throat, as fast as it makes them. */
 function puffs(at: Drawn): void {
   if (!at.real || at.still || !at.working || !isItem(at.making) || lessMotion() || at.t <= (at.mem.puffAt[at.i] ?? 0))
     return;

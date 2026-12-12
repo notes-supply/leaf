@@ -50,7 +50,6 @@
     "cleared": [],
     "clearing": null,
     "begun": 0,
-    "smog": [],
     "felled": [],
     "spare": [],
     "goals": {
@@ -154,7 +153,6 @@
           "making": "ingot",
           "work": 2,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": [["ore", 1]]
@@ -175,7 +173,6 @@
           "making": null,
           "work": 2,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": []
@@ -206,7 +203,6 @@
           "making": "tool",
           "work": 4,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": [
@@ -300,7 +296,6 @@
           "making": null,
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": []
@@ -321,7 +316,6 @@
           "making": null,
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": [["deadfall", 4]]
@@ -402,7 +396,6 @@
           "making": "ingot",
           "work": 6,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": [["ore", 1]]
@@ -423,7 +416,6 @@
           "making": null,
           "work": 6,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": []
@@ -444,7 +436,6 @@
           "making": null,
           "work": 6,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": []
@@ -465,7 +456,6 @@
           "making": "plank",
           "work": 6,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": [["deadfall", 1]]
@@ -556,7 +546,6 @@
           "making": null,
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": []
@@ -627,7 +616,6 @@
           "making": null,
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": [["deadfall", 4]]
@@ -678,7 +666,6 @@
           "making": null,
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": [["timber", 20]]
@@ -719,7 +706,6 @@
           "making": null,
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": [
@@ -763,7 +749,6 @@
           "making": null,
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": [
@@ -787,7 +772,6 @@
           "making": null,
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": []
@@ -808,7 +792,6 @@
           "making": null,
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": [["clay", 4]]
@@ -859,7 +842,6 @@
           "making": null,
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 2,
           "stock": [["deadfall", 8]]
@@ -880,7 +862,6 @@
           "making": null,
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": [["stone", 4]]
@@ -901,7 +882,6 @@
           "making": null,
           "work": 6,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": []
@@ -922,7 +902,6 @@
           "making": "brick",
           "work": 6,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": [["stone", 1]]
@@ -983,7 +962,6 @@
           "making": null,
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 2,
           "stock": [["deadfall", 8]]
@@ -1004,7 +982,6 @@
           "making": null,
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": []
@@ -1025,7 +1002,6 @@
           "making": null,
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": []
@@ -1046,7 +1022,6 @@
           "making": null,
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": []
@@ -1067,7 +1042,6 @@
           "making": null,
           "work": 0,
           "mix": 0,
-          "quarter": 0,
           "open": 1,
           "fuel": 0,
           "stock": [["brick", 127]]

@@ -88,7 +88,7 @@ export interface PlotParts {
   readonly step: number;
   readonly clearing?: Wants;
   /**
-   * The tiles every rule that reads a plot's size counts it as (its price's rise, its smog), where it lies on more:
+   * The tiles every rule that reads a plot's size counts it as (its price's rise), where it lies on more:
    * a plot a yard owned before the world keeps its size there when its land is laid again round what it built
    * (`packages/country`). Absent, its tiles.
    */
