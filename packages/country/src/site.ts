@@ -697,6 +697,9 @@ function ownPlotsOn(
   });
 }
 
+/** The ways a re-lay tries to lay the plots a yard could buy whole before it holds the yard (`offersOn`). */
+const LAYINGS = 8;
+
 /** The id a plot a yard could buy next carries on under on its land laid again. */
 export const offerId = (id: string): string => `n-${id}`;
 
@@ -709,13 +712,11 @@ export const offerId = (id: string): string => `n-${id}`;
 function offersOn(g: SiteGround, on: Laying, b: Built, [dx, dy]: readonly [number, number], from: number): Carried[] {
   const near = new Int32Array(4);
   const open = (j: number): boolean => j >= 0 && g.inside[j] === 1 && on.plot[j] === NONE && on.water[j] === 0;
-  // Next to a plot the yard owns (numbered below `from`), so it is for sale there as it was.
-  const mine = (j: number): boolean => besideOf(j, g.w, g.h, near).some((k) => k >= 0 && (on.plot[k] ?? NONE) < from);
-  // The plots it holds first (cleared, being cleared), then the rest in their order.
-  const order = b.plots
-    .map((_was, p) => p)
-    .filter((p) => b.plots[p]?.offer === true)
-    .toSorted((x, z) => Number(b.plots[z]?.held) - Number(b.plots[x]?.held) || x - z);
+  // Next to a plot the yard owns (numbered below `from`), so it is for sale there as it was; with a buffer of its own, as
+  // it is asked inside loops over `near`.
+  const nearMine = new Int32Array(4);
+  const mine = (j: number): boolean =>
+    besideOf(j, g.w, g.h, nearMine).some((k) => k >= 0 && (on.plot[k] ?? NONE) < from);
   // How many free tiles a seed reaches, up to `most`, through tiles free now.
   const reaches = (seed: number, most: number): number => {
     const seen = new Set([seed]);
@@ -728,12 +729,10 @@ function offersOn(g: SiteGround, on: Laying, b: Built, [dx, dy]: readonly [numbe
         }
     return todo.length;
   };
-  // First a tile for each, next to the yard's land, so none is left without one by those grown before it: of the tiles
-  // with room round them for all of it, where it lay against the land, nearest its middle; else the free tile next to
-  // the land nearest its middle; else, the land ringed, the free tile anywhere nearest its middle.
-  const seeded: { readonly p: number; readonly seed: number; readonly tiles: number }[] = [];
-  for (const p of order) {
-    const was = b.plots[p];
+  // Each plot it could buy, is clearing or has cleared: where it lay (as this land has those tiles), its middle, and the
+  // tiles it is laid whole to: as many as it had, or its counted size if more.
+  const wanted = b.plots.flatMap((was, p) => {
+    if (!was.offer) return [];
     let [sx, sz, sn] = [0, 0, 0];
     const lay: number[] = [];
     for (let i = 0; i < b.plot.length; i++) {
@@ -742,82 +741,194 @@ function offersOn(g: SiteGround, on: Laying, b: Built, [dx, dy]: readonly [numbe
       [sx, sz, sn] = [sx + x, sz + z, sn + 1];
       if (x >= 0 && z >= 0 && x < g.w && z < g.h) lay.push(z * g.w + x);
     }
-    if (sn === 0 || was === undefined) continue;
-    const [mx, mz] = [sx / sn, sz / sn];
-    const far = (j: number): number => ((j % g.w) - mx) ** 2 + (Math.floor(j / g.w) - mz) ** 2;
-    const tiles = Math.max(was.tiles, sn);
-    const nearest = (among: Iterable<number>, by: (j: number) => boolean): number => {
-      const ok = [...among].filter((j) => open(j) && by(j)).toSorted((x, z) => far(x) - far(z));
-      return ok.find((j) => reaches(j, tiles) >= tiles) ?? ok[0] ?? -1;
-    };
-    const seed = [nearest(lay, mine), nearest(on.plot.keys(), mine), nearest(on.plot.keys(), () => true)].find(
-      (j) => j >= 0,
+    return sn === 0 ? [] : [{ p, held: was.held, lay, mx: sx / sn, mz: sz / sn, tiles: Math.max(was.tiles, sn) }];
+  });
+  // Laid in turn, a bounded number of ways (`LAYINGS`), the same ways for the same yard and ground: the plots it holds
+  // first, then in their order, the largest first, the smallest first, or shuffled by the site's chance; each grown a
+  // tile at a time or by its size. The first way that lays every one whole is kept; where none does, the yard is held.
+  const salt = hashU(g.salt, 0x1a7);
+  const ways: ((x: (typeof wanted)[number], z: (typeof wanted)[number]) => number)[] = [
+    (x, z) => x.p - z.p,
+    (x, z) => z.tiles - x.tiles || x.p - z.p,
+    (x, z) => x.tiles - z.tiles || x.p - z.p,
+  ];
+  for (let k = 0; ways.length < LAYINGS; k++)
+    ways.push((x, z) => hashU(salt, k, x.p) - hashU(salt, k, z.p) || x.p - z.p);
+  for (const [n, way] of ways.entries()) {
+    const laid = layOffers(
+      wanted.toSorted((x, z) => Number(z.held) - Number(x.held) || way(x, z)),
+      n % 2 === 1,
     );
-    if (seed === undefined) throw new Refusal("This site has no room for the land your yard could buy next.");
-    on.plot[seed] = from + seeded.length;
-    seeded.push({ p, seed, tiles });
+    if (laid !== null) return laid;
+    // Taken up again for the next way.
+    for (let i = 0; i < on.plot.length; i++) if ((on.plot[i] ?? NONE) >= from && on.plot[i] !== NONE) on.plot[i] = NONE;
   }
-  // Then all grown together, a tile each in turn, so none is ringed in by one grown before it, each to as many tiles as
-  // it had: all of it, or the yard is held.
-  const grown = seeded.map(({ seed }) => [seed]);
-  for (let more = true; more;) {
-    more = false;
-    seeded.forEach(({ tiles }, k) => {
-      const todo = grown[k] ?? [];
-      if (todo.length >= tiles) return;
-      // Away from the yard's land first, so its edge is left for the others' tiles next to it.
+  throw new Refusal("This site has no room for the land your yard could buy next.");
+
+  /**
+   * One tile more for plot `k`, short of its tiles and ringed in by the others: along the shortest chain of plots for
+   * sale from it to one with free ground beside it, each gives the one before it a tile next to it, one it can spare (it
+   * stays joined and next to the yard's land), and the last grows a tile onto the free ground. Says whether one moved.
+   */
+  function pushed(grown: number[][], k: number): boolean {
+    const plotAt = (j: number): number => (on.plot[j] ?? NONE) - from;
+    const ours = (q: number) => (j: number) => j >= 0 && plotAt(j) === q;
+    // Whether plot `q` stays joined across and down, and next to the yard's land, without tile `t`.
+    const spares = (q: number, t: number): boolean => {
+      const rest = (grown[q] ?? []).filter((j) => j !== t);
+      if (rest.length === 0 || !rest.some(mine)) return false;
+      const left = new Set(rest);
+      const seen = new Set([rest[0] ?? -1]);
+      const todo = [rest[0] ?? -1];
+      for (let i = 0; i < todo.length; i++)
+        for (const j of besideOf(todo[i] ?? 0, g.w, g.h, near))
+          if (left.has(j) && !seen.has(j)) {
+            seen.add(j);
+            todo.push(j);
+          }
+      return seen.size === rest.length;
+    };
+    const free = (q: number): number => {
       let edge = -1;
-      for (const i of todo)
+      for (const i of grown[q] ?? [])
         for (const j of besideOf(i, g.w, g.h, near))
           if (open(j)) {
-            if (!mine(j)) {
-              on.plot[j] = from + k;
-              todo.push(j);
-              more = true;
-              return;
-            }
+            if (!mine(j)) return j;
             if (edge < 0) edge = j;
           }
-      if (edge >= 0) {
-        on.plot[edge] = from + k;
-        todo.push(edge);
-        more = true;
+      return edge;
+    };
+    // The plots next to each plot, by the shortest chain from `k`.
+    const back = new Map<number, number>([[k, -1]]);
+    const todo = [k];
+    for (let i = 0; i < todo.length; i++) {
+      const u = todo[i] ?? 0;
+      if (u !== k) {
+        const onto = free(u);
+        if (onto >= 0) {
+          // The chain back to `k`: each plot gives the one before it a tile beside it.
+          const chain: number[] = [u];
+          for (let v = back.get(u) ?? -1; v >= 0; v = back.get(v) ?? -1) chain.push(v);
+          const moves: [number, number, number][] = [];
+          for (let c = 0; c + 1 < chain.length; c++) {
+            const [giver, taker] = [chain[c] ?? 0, chain[c + 1] ?? 0];
+            const t = (grown[giver] ?? []).find(
+              (j) => besideOf(j, g.w, g.h, near).some(ours(taker)) && spares(giver, j),
+            );
+            if (t === undefined) break;
+            moves.push([giver, taker, t]);
+          }
+          if (moves.length === chain.length - 1) {
+            for (const [giver, taker, t] of moves) {
+              grown[giver] = (grown[giver] ?? []).filter((j) => j !== t);
+              grown[taker]?.push(t);
+              on.plot[t] = from + taker;
+            }
+            on.plot[onto] = from + u;
+            grown[u]?.push(onto);
+            return true;
+          }
+        }
       }
+      for (const t of grown[u] ?? [])
+        for (const j of besideOf(t, g.w, g.h, near)) {
+          const q = j >= 0 ? plotAt(j) : -1;
+          if (q >= 0 && q < grown.length && !back.has(q)) {
+            back.set(q, u);
+            todo.push(q);
+          }
+        }
+    }
+    return false;
+  }
+
+  /** The plots in `order` laid whole (`bySize`: each grows by its size a turn, else a tile), or null where one is not. */
+  function layOffers(order: readonly (typeof wanted)[number][], bySize: boolean): Carried[] | null {
+    // First a tile for each, next to the yard's land, so none is left without one by those grown before it: of the tiles
+    // with room round them for all of it, where it lay against the land, nearest its middle; else the free tile next to
+    // the land nearest its middle; else, the land ringed, the free tile anywhere nearest its middle.
+    const seeded: { readonly p: number; readonly seed: number; readonly tiles: number }[] = [];
+    for (const { p, lay, mx, mz, tiles } of order) {
+      const far = (j: number): number => ((j % g.w) - mx) ** 2 + (Math.floor(j / g.w) - mz) ** 2;
+      const nearest = (among: Iterable<number>, by: (j: number) => boolean): number => {
+        const ok = [...among].filter((j) => open(j) && by(j)).toSorted((x, z) => far(x) - far(z));
+        return ok.find((j) => reaches(j, tiles) >= tiles) ?? ok[0] ?? -1;
+      };
+      const seed = [nearest(lay, mine), nearest(on.plot.keys(), mine), nearest(on.plot.keys(), () => true)].find(
+        (j) => j >= 0,
+      );
+      if (seed === undefined) return null;
+      on.plot[seed] = from + seeded.length;
+      seeded.push({ p, seed, tiles });
+    }
+    // Then all grown together, so none is ringed in by one grown before it, each to as many tiles as it had.
+    const least = Math.min(...seeded.map(({ tiles }) => tiles));
+    const grown = seeded.map(({ seed }) => [seed]);
+    for (let more = true; more;) {
+      more = false;
+      seeded.forEach(({ tiles }, k) => {
+        const todo = grown[k] ?? [];
+        for (let turn = bySize ? Math.max(1, Math.round(tiles / least)) : 1; turn > 0 && todo.length < tiles; turn--) {
+          // Away from the yard's land first, so its edge is left for the others' tiles next to it.
+          let [outward, edge] = [-1, -1];
+          for (const i of todo) {
+            for (const j of besideOf(i, g.w, g.h, near))
+              if (open(j)) {
+                if (!mine(j)) {
+                  outward = j;
+                  break;
+                }
+                if (edge < 0) edge = j;
+              }
+            if (outward >= 0) break;
+          }
+          const take = outward >= 0 ? outward : edge;
+          if (take < 0) break;
+          on.plot[take] = from + k;
+          todo.push(take);
+          more = true;
+        }
+      });
+    }
+    // One left short takes the tiles it lacks through its neighbours, each giving one and taking one, to free ground.
+    for (const [k, { tiles }] of seeded.entries())
+      while ((grown[k]?.length ?? 0) < tiles && pushed(grown, k)) {
+        // `pushed` moved one tile its way.
+      }
+    // One still short is laid again after them: from a tile next to the land with room for all of it.
+    for (const [k, { tiles }] of seeded.entries()) {
+      const had = grown[k] ?? [];
+      if (had.length >= tiles) continue;
+      for (const j of had) on.plot[j] = NONE;
+      const seed = Array.from(on.plot.keys()).find((j) => open(j) && mine(j) && reaches(j, tiles) >= tiles);
+      if (seed === undefined) return null;
+      on.plot[seed] = from + k;
+      const todo = [seed];
+      for (let t = 0; t < todo.length && todo.length < tiles; t++)
+        for (const j of besideOf(todo[t] ?? 0, g.w, g.h, near))
+          if (todo.length < tiles && open(j)) {
+            on.plot[j] = from + k;
+            todo.push(j);
+          }
+      grown[k] = todo;
+    }
+    return seeded.map(({ p }): Carried => {
+      const was = b.plots[p];
+      if (was === undefined) throw new Error(`No plot ${p}.`);
+      const parts = {
+        id: offerId(was.id),
+        name: was.name,
+        why: was.why,
+        price: was.price,
+        ring: was.ring,
+        step: was.step,
+      };
+      return {
+        parts: { ...parts, ...(was.clearing === null ? {} : { clearing: was.clearing }), area: was.tiles },
+        holds: was.holds,
+      };
     });
   }
-  // One ringed in by the others is laid again after them: from a tile next to the land with room for all of it.
-  seeded.forEach(({ tiles }, k) => {
-    const had = grown[k] ?? [];
-    if (had.length >= tiles) return;
-    for (const j of had) on.plot[j] = NONE;
-    const seed = Array.from(on.plot.keys()).find((j) => open(j) && mine(j) && reaches(j, tiles) >= tiles);
-    if (seed === undefined) throw new Refusal("This site has no room for the land your yard could buy next.");
-    on.plot[seed] = from + k;
-    const todo = [seed];
-    for (let t = 0; t < todo.length && todo.length < tiles; t++)
-      for (const j of besideOf(todo[t] ?? 0, g.w, g.h, near))
-        if (todo.length < tiles && open(j)) {
-          on.plot[j] = from + k;
-          todo.push(j);
-        }
-    grown[k] = todo;
-  });
-  return seeded.map(({ p }): Carried => {
-    const was = b.plots[p];
-    if (was === undefined) throw new Error(`No plot ${p}.`);
-    const parts = {
-      id: offerId(was.id),
-      name: was.name,
-      why: was.why,
-      price: was.price,
-      ring: was.ring,
-      step: was.step,
-    };
-    return {
-      parts: { ...parts, ...(was.clearing === null ? {} : { clearing: was.clearing }), area: was.tiles },
-      holds: was.holds,
-    };
-  });
 }
 
 /** The guild yard plot as a new yard's land lists it, first: its name, price, ring and step. */
