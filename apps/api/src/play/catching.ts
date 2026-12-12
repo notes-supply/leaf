@@ -160,9 +160,16 @@ export const dueAway = (job: Job, seen: Option.Option<StoredAt>): boolean =>
 
 // A home without routes needs no town orders and keeps no refreshed towns. Ended routes leave an empty list.
 const empty = Schema.optionalKey(Schema.Array(Schema.Unknown).check(Schema.isMaxLength(0)));
-const homeAlone = Schema.decodeUnknownOption(
+const singleHome = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ land: Schema.String, outposts: empty, routes: empty })),
 );
+
+export function homeAlone(state: string, ids: readonly string[]): string | undefined {
+  const [id] = ids;
+  return ids.length === 1 && id !== undefined && Option.exists(singleHome(state), (home) => home.land === id)
+    ? id
+    : undefined;
+}
 
 export const catchingUp = (m: Means) => {
   const begun = { catchups: 0 };
@@ -180,9 +187,8 @@ export const catchingUp = (m: Means) => {
       let land: SliceAsked["land"];
       if (ids.length > 0) {
         if (played.id !== "works" || job.kind !== "tend" || dueAt === null || dueAt > job.at) return false;
-        const [id] = ids;
-        if (ids.length !== 1 || id === undefined || !Option.exists(homeAlone(state), (home) => home.land === id))
-          return false;
+        const id = homeAlone(state, ids);
+        if (id === undefined) return false;
         // A different worker may take each turn. Fetch once, even if a decoder still holds this land.
         const bodies = yield* m.inSqlite(job, m.store.lands(ids));
         const body = bodies.get(id);
