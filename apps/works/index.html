@@ -974,6 +974,10 @@
       /* As wide as the tools under it, and as tall as a row of grades: what it says wraps inside it, so
          the line never changes size with its words, and its buttons stay where they are. When blueprints
          are shown, the line splits cleanly into header, actions and a uniform blueprint tray. */
+      body {
+        --hand-width: max(var(--dockw, 0px), var(--u) * 300);
+        --hand-row: calc(var(--u) * 20);
+      }
       #hand {
         position: fixed;
         z-index: 6;
@@ -981,7 +985,7 @@
         right: var(--edge);
         margin-inline: auto;
         width: fit-content;
-        min-width: max(var(--dockw, 0px), calc(var(--u) * 300));
+        min-width: var(--hand-width);
         max-width: calc(100vw - var(--edge) * 2);
         bottom: calc(var(--bottom) + var(--dockh, 0px) + var(--u) * 2);
         display: flex;
@@ -997,7 +1001,7 @@
         order: 0;
         flex: 1 1 9em;
         min-width: min(9em, 100%);
-        min-height: calc(var(--u) * 20);
+        min-height: var(--hand-row);
         display: flex;
         align-items: center;
         contain: inline-size;
@@ -1236,6 +1240,7 @@
       #hand.quiet {
         visibility: hidden;
       }
+
       /* What it says (a refusal, most often) is read over a panel, even a screen of its own, while it is said. */
       #hand:has(> .say.bad) {
         z-index: 13;
@@ -1247,8 +1252,12 @@
         z-index: 8;
         right: var(--edge);
         top: calc(var(--toph, calc(var(--top) + var(--u) * 24)) + var(--u) * 3);
-        width: min(calc(var(--u) * 200), 46vw);
-        max-height: calc(100dvh - var(--toph, calc(var(--top) + var(--u) * 24)) - var(--bottom) - var(--u) * 7);
+        --panel-width: min(calc(var(--u) * 200), 46vw);
+        width: var(--panel-width);
+        max-height: calc(
+          100dvh - var(--toph, calc(var(--top) + var(--u) * 24)) - var(--bottom) - var(--u) * 7 -
+            var(--tools-height, 0px)
+        );
         display: flex;
         flex-direction: column;
       }
@@ -1258,7 +1267,16 @@
       }
       /* A screen of its own has a little more room for a goal's rows. */
       #panel.full {
-        width: min(calc(var(--u) * 224), 48vw);
+        --panel-width: min(calc(var(--u) * 224), 48vw);
+      }
+      /* Where the panel reaches the tools, leave their row and the line above it free even with
+         nothing in hand. The line has 8 units of frame, 4 of padding and 2 between it and the tools. */
+      @media (min-width: 660px) and (height > 500px) {
+        #panel {
+          --beside: calc((100vw - var(--hand-width)) / 2 - var(--edge));
+          --overlap: max(0, sign(var(--panel-width) - var(--beside)));
+          --tools-height: calc(var(--overlap) * (var(--dockh, 0px) + var(--hand-row) + var(--u) * 14));
+        }
       }
       /* A title of two parts breaks between them, never inside one. */
       #panel .k-title span {
@@ -2285,7 +2303,7 @@
           align-items: center;
           gap: var(--k-label-gap) var(--k-row-gap);
           width: fit-content;
-          min-width: min(max(var(--dockw, 0px), calc(var(--u) * 300)), var(--most));
+          min-width: min(var(--hand-width), var(--most));
           max-width: var(--most);
           max-height: calc(100dvh - var(--toph, 52px) - var(--dockh, 72px) - var(--bottom) - var(--u) * 8);
           overflow-y: auto;
