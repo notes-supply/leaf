@@ -6,13 +6,13 @@ import { catalogOf } from "@sequoia-leaf/raid/content/catalog.ts";
 import { abilityShort, figureIn, traitsOf } from "@sequoia-leaf/raid/content/figures.ts";
 import { traitIn } from "@sequoia-leaf/raid/content/traits.ts";
 
-import { dayAndTime, rules, type Showing } from "./pulls.ts";
+import { dayAndTime, type Odds, rules, type Showing } from "./pulls.ts";
 
 const featuredRarities = (view: Pick<PullsView, "era">, pool: string): Rarity[] => [
   ...new Set(featuredOf(catalogOf(view), pool).map((f) => f.rarity)),
 ];
 
-export const rulesFor = (view: Pick<PullsView, "era">, b: Showing | null): string[] =>
+export const rulesFor = (view: Pick<PullsView, "era">, b: Showing | null): Odds[] =>
   rules(b?.name ?? null, b ? featuredRarities(view, b.id) : []);
 
 export function bannerHead(view: Pick<PullsView, "era">, open: boolean, b: Showing | null): HTMLElement[] {
