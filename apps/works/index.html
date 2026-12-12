@@ -1239,6 +1239,11 @@
         visibility: hidden;
       }
 
+      /* What it says (a refusal, most often) is read over a panel, even a screen of its own, while it is said. */
+      #hand:has(> .say.bad) {
+        z-index: 13;
+      }
+
       /* A panel: beside the yard on a wide screen, under it on a tall one. */
       #panel {
         position: fixed;
