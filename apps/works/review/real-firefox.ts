@@ -434,7 +434,7 @@ async function cost(): Promise<void> {
     throw new Error(`Expected a focused ${size}@${dpr} tab`);
   if (bidi.errors.length) throw new Error(bidi.errors.join("\n"));
   for (const [kind, arg] of steps) {
-    if (kind === "eval") console.log(JSON.stringify(await ev<unknown>(arg)));
+    if (kind === "eval") console.log(JSON.stringify(await ev<unknown>(arg, seconds * 1000 + COMMAND_MS)));
     else if (kind === "wait") await Bun.sleep(arg);
     else if (kind === "shot") {
       const shot = await bidi.send("browsingContext.captureScreenshot", { context });

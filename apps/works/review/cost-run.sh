@@ -2,6 +2,17 @@
 # Run by cost.ts. Each launch has its own profile, play server and worktree.
 set -euo pipefail
 
+# Check after the slot opens. A missing or unreadable count must also stop the run.
+enough_memory() {
+  awk '$1 == "MemAvailable:" && $2 ~ /^[0-9]+$/ && $3 == "kB" { free = $2 } END { exit !(free >= 6291456) }'
+}
+if [[ ${1:-} = --check ]]; then
+  enough_memory <<< 'MemAvailable: 6291456 kB'
+  if enough_memory <<< 'MemAvailable: 6291455 kB' || enough_memory </dev/null; then exit 1; fi
+  exit 0
+fi
+export -f enough_memory
+
 root="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 export XDG_RUNTIME_DIR="$root"
 export TMPDIR="${COST_TMPDIR:-$HOME/.cache/sr-tmp/perf}"
@@ -50,7 +61,7 @@ under_slot() {
       flock -w 3300 8 || exit 1
       flock -w 120 9 || exit 1
       echo both > "$job/locked"
-      awk '/^MemAvailable:/{exit ($2 < 6291456)}' /proc/meminfo || exit 3
+      enough_memory </proc/meminfo || { echo "Need 6 GiB available" >&2; exit 3; }
       "${scope[@]}"
     ) 8>"$locks/slot-1.lock" 9>"$locks/slot-2.lock"; do
       local rc=$?
@@ -63,7 +74,7 @@ under_slot() {
     flock -w 3300 "$locks/slot-$k.lock" bash -c '
       mkdir "$1/locked" 2>/dev/null || exit 98
       shift
-      if (( $(awk "/^MemAvailable:/{ print \$2 }" /proc/meminfo) < 6291456 )); then echo "Less than 6 GiB free" >&2; exit 3; fi
+      enough_memory </proc/meminfo || { echo "Need 6 GiB available" >&2; exit 3; }
       exec "$@"
     ' _ "$job" "${scope[@]}" &
     waiting+=("$!")

@@ -128,7 +128,7 @@ if (!process.env["COST_SCOPED"]) {
 }
 const root = resolve(import.meta.dir, "../../..");
 function run(cwd: string, ...args: string[]): string {
-  const p = Bun.spawnSync(args, { cwd, stderr: "pipe", stdout: "pipe" });
+  const p = Bun.spawnSync(args, { cwd, env: process.env, stderr: "pipe", stdout: "pipe" });
   if (p.exitCode) throw new Error(args.join(" ") + "\n" + (p.stdout.toString() + p.stderr.toString()).slice(-2500));
   return p.stdout.toString().trim();
 }
@@ -382,7 +382,7 @@ async function drive(visit: string, country: boolean): Promise<void> {
   await Bun.write(script, init.outputs[0]);
   const cmd =
     machine === "firefox"
-      ? ["bun", "apps/works/review/real-firefox.ts", url, "cost", values.size, "1", out]
+      ? ["bun", "apps/works/review/real-firefox.ts", url, "cost", values.size, String(Math.max(ms, settle) / 1000), out]
       : ["bun", "packages/kit/tools/drive.ts", url, out, file];
   const load = [loadavg()[0] ?? 0];
   const watch = setInterval(() => load.push(loadavg()[0] ?? 0), 1000);
