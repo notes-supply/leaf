@@ -15,6 +15,7 @@ import { type Box, cellKey, cellOf, cellsIn, inWindow, slotOf, windowFor, window
 import { FAR_BLOCK, WIDE_BLOCK } from "../country/colours.ts";
 import type { Country } from "../country/regions.ts";
 import { squaresOf, townStands } from "../country/squares.ts";
+import { spent } from "../spent.ts";
 import { type Camera, toScreen } from "./camera.ts";
 import { Hedges } from "./hedge.ts";
 import {
@@ -747,6 +748,15 @@ export class CountryView {
   #none: Uint8Array | null = null;
 
   constructor(gl: WebGL2RenderingContext, country: Country, focus: { readonly x: number; readonly y: number }) {
+    // The country arrives between animation frames. Time only the synchronous setup
+    // of its view so the opening report can separate it from the rest of the gap.
+    const parts = spent.frames?.at(-1)?.parts;
+    let at = performance.now();
+    const took = (part: string): void => {
+      const now = performance.now();
+      if (parts) parts[part] = (parts[part] ?? 0) + now - at;
+      at = now;
+    };
     this.#gl = gl;
     this.#country = country;
     const { world } = country;
@@ -760,7 +770,9 @@ export class CountryView {
     this.#keptTiles = program(gl, TILE_QUAD, TILE);
     this.#fade = program(gl, QUAD, FADE);
     this.#haze = program(gl, QUAD, HAZE);
+    took("map programs");
     this.#roads = new Roads(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, world);
+    took("map roads");
     this.#woods = new Woods(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT);
     this.#hedges = new Hedges(
       gl,
@@ -772,8 +784,10 @@ export class CountryView {
       },
       { ground: (tx, ty) => country.groundAt(tx, ty), site: (tx, ty) => country.siteAt(tx, ty) ?? 0 },
     );
+    took("map trees");
     this.#stands = new Stands(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, townStands(world));
     const q = SIZE / HEIGHT_STEP;
+    took("map stands");
     const nearest = (): void => {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
@@ -824,6 +838,7 @@ export class CountryView {
     gl.vertexAttribIPointer(tile, 3, gl.INT, 0, 0);
     gl.vertexAttribDivisor(tile, 1);
     gl.bindVertexArray(null);
+    took("map textures");
   }
 
   /** Each tile's site on the card (unit 8) and how to read it, for the map's marks (`country/marks.ts`). */
