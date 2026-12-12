@@ -17,7 +17,10 @@
  * --patch <file> applies a local git diff to the measured ref. Both controls must use the same diff.
  * --tiles with --scene zoom or door-zoom and one --px below 8 waits at least eight seconds on the
  * rung, then records after 12 consecutive draws from kept tiles. Prints time to the first such draw
- * and counts live draws before and during the sample. Older refs with no tile cache draw live.
+ * and counts live draws before and during the sample. Reports gaps over 50 ms, the worst gap and
+ * the end of the last slow interval from zoom request until sampling. Older refs draw live.
+ * Add --from-px 6 to pause eight seconds on the preceding rung (here, 6 before 4). This isolates
+ * one step from work still queued by the climb out of the yard. The default steps every 350 ms.
  * --exclusive goes straight to the both-slots retry after an interrupted or noisy run.
  * --settle sets seconds between the first frame and recording (the page itself uses the first two).
  * Chromium runs paced at 60 Hz unless --uncapped is given. Firefox takes REFRESH and RENDER as in
@@ -58,6 +61,7 @@ const {
     seconds: { type: "string", default: "2" },
     scene: { type: "string", default: "all" },
     px: { type: "string" },
+    "from-px": { type: "string" },
     pieces: { type: "string" },
     rules: { type: "boolean" },
     knockout: { type: "boolean" },
@@ -80,9 +84,11 @@ const ms = Number(values.seconds) * 1000;
 const scale = values.world === "stress" ? "stress" : Number(values.world);
 const scene = values.scene;
 const pieces = Number(values.pieces ?? 0);
+const from = Number(values["from-px"] ?? 0);
 const zoom = scene === "zoom" || scene === "door-zoom";
 const settle = Number(values.settle) * 1000;
 if (
+  (values["from-px"] !== undefined && (!values.tiles || !Number.isFinite(from) || !(from > Number(values.px)))) ||
   (values.tiles &&
     (!zoom || !(Number(values.px) < 8) || values.knockout || values.drawn || values.gc || values.profile)) ||
   (values.pieces !== undefined && (scene !== "bench" || ![4836, 14508, 24180, 48360].includes(pieces))) ||
@@ -141,7 +147,7 @@ function checkHold(): void {
   // The waits after a Works navigation may overlap its settling time. Count only those in town.
   if (group) waits += 2 * 1200 + 600;
   else if (scene.startsWith("door")) waits += 600;
-  if (values.tiles) waits += 8000;
+  if (values.tiles) waits += from ? 16000 : 8000;
   if (values.knockout) {
     views = omissionsFor(!!values.detail).length;
     waits += views * 600;
@@ -256,7 +262,7 @@ function steps(visit: string, country: boolean): unknown[][] {
     const only = values.px ? Number(values.px) : null;
     for (let i = 0; i < (only === null ? 40 : 1); i++) {
       ev(
-        `${frame}out(${JSON.stringify(only)},${Boolean(values.drawn || values.knockout)},${Boolean(values.tiles)}).then(next => window.toMeasure = next)`,
+        `${frame}out(${JSON.stringify(only)},${Boolean(values.drawn || values.knockout)},${Boolean(values.tiles)},${from}).then(next => window.toMeasure = next)`,
       );
       if (omissions.length) {
         for (const stage of omissions) {

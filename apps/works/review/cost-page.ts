@@ -59,6 +59,16 @@ let begin: (() => void) | null = null;
 let beforeFrame = requestAnimationFrame(before);
 function before(): void {
   beforeFrame = requestAnimationFrame(before);
+  if (tiles.start && !tiles.waitMs) {
+    const now = performance.now();
+    const gap = now - (previous || tiles.start);
+    previous = now;
+    tiles.worstWarm = Math.max(tiles.worstWarm, gap);
+    if (gap > 50) {
+      tiles.slowWarm++;
+      tiles.lastSlow = now - tiles.start;
+    }
+  }
   begin?.();
 }
 
@@ -125,7 +135,21 @@ function add(s: Sample, row: FrameRow): void {
 
 const px = () => yard().view().z * 16;
 
-const tiles = { start: 0, firstMs: -1, kept: false, warm: 0, warmLive: 0, streak: 0, waitMs: 0, draws: 0, live: 0 };
+let previous = 0;
+const tiles = {
+  worstWarm: 0,
+  slowWarm: 0,
+  lastSlow: 0,
+  start: 0,
+  firstMs: -1,
+  kept: false,
+  warm: 0,
+  warmLive: 0,
+  streak: 0,
+  waitMs: 0,
+  draws: 0,
+  live: 0,
+};
 function tileDraw(baked: boolean | null): void {
   if (!tiles.start) return;
   if (tiles.waitMs) {
@@ -221,7 +245,7 @@ async function ready(settle: number): Promise<{ facts: PlayerFacts; opened: numb
 
 let done = false;
 let steps = 0;
-async function out(only: number | null, diagnose = false, checkTiles = false): Promise<boolean> {
+async function out(only: number | null, diagnose = false, checkTiles = false, from = 0): Promise<boolean> {
   if (diagnose) {
     // Uncapped SwiftShader can queue seconds of frames in one burst. A knockout measures
     // throughput with a one-pixel readback per frame. Never sync production timing runs.
@@ -237,6 +261,7 @@ async function out(only: number | null, diagnose = false, checkTiles = false): P
   if (done) return false;
   for (let i = 0; i < 50; i++) {
     const was = px();
+    if (from && was === from) await sleep(8000);
     yard().zoom(-1);
     if (checkTiles && only === px()) tiles.start = performance.now();
     if (!diagnose) await sleep(350);
@@ -244,6 +269,7 @@ async function out(only: number | null, diagnose = false, checkTiles = false): P
     steps++;
     if (only !== null && px() !== only) continue;
     if (checkTiles) {
+      if (from && was !== from) throw Error("The preceding zoom was " + was + ", expected " + from);
       if (!tiles.start) throw Error("Zoom did not step immediately");
       while (performance.now() - tiles.start < 8000 || tiles.warm === 0 || (tiles.kept && tiles.streak < 12)) {
         if (performance.now() - tiles.start > 20000) throw Error("Map never settled " + JSON.stringify(tiles));
