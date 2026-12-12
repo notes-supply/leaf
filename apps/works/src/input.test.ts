@@ -141,7 +141,7 @@ describe("the mouse over the yard", () => {
       const z = Math.floor(i / y.land.w);
       const ref = refAt(x, z);
       expect(ref).toBeString();
-      expect(tileBox(x, z, ref ?? "")).toEqual({ ...corner, w: size, h: size });
+      expect(tileBox(x, z, ref ?? "")).toMatchObject({ ...corner, w: size, h: size });
     }
   });
 

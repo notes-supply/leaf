@@ -1,5 +1,5 @@
 /**
- * What of the interface stands over the map at the far rungs (`far.ts`): the rung bar, the purse, the
+ * What of the interface stands over the yard and the map: the tools, the order in hand, the purse, the
  * corner's buttons and the books' column, the country's bar, and the key to the outlines, each where it
  * shows on the screen, in the picture's pixels (the screen's own). The map's names keep clear of them
  * (`map/plates.ts`, `clearOf`): a name is never under the interface. Read from the page once, and again
@@ -21,11 +21,18 @@ export const shows = <E extends Panel>(e: E | null, visibility: (e: E) => string
   e !== null && e.hidden === false && e.getClientRects().length > 0 && visibility(e) !== "hidden";
 
 /** What covers the map as last read (CSS pixels, and the screen's own at a pixel ratio), none once the interface has changed; how many times the page was read for it; and whether it changed since `coversChanged` was last asked. */
-const kept: { css: Box[] | null; screen: { dpr: number; at: Bounds[] } | null; reads: number; moved: boolean } = {
+const kept: {
+  css: Box[] | null;
+  screen: { dpr: number; at: Bounds[] } | null;
+  reads: number;
+  moved: boolean;
+  version: number;
+} = {
   css: null,
   screen: null,
   reads: 0,
   moved: false,
+  version: 0,
 };
 
 /** The interface has changed (laid out again, the rung, a fade, the key): what covers the map is read again when next asked. */
@@ -33,7 +40,11 @@ export function coversMoved(): void {
   kept.css = null;
   kept.screen = null;
   kept.moved = true;
+  kept.version++;
 }
+
+/** A pinned card checks this before reading the layout again, even if its own tile has stayed put. */
+export const coverVersion = (): number => kept.version;
 
 /** Whether what covers the map changed since this was last asked: what keeps clear of it is placed again, once the page is laid out (`ui/rungs.ts`, `measureRung`). */
 export function coversChanged(): boolean {
@@ -46,17 +57,17 @@ export function coversChanged(): boolean {
 export const coverReads = (): number => kept.reads;
 
 /**
- * The parts of the interface over the map, by their selectors: each compact, never the width of the
- * screen (a name moved aside out of one stays on it). The column down the side by its buttons, each
- * where it shows: the corner's row on a large screen, its column on a phone.
+ * Keep the panels separate: a card fits in the space between the purse and the corner buttons.
+ * The yard's tools, power and order step back on the far rungs.
  */
-const OVER_MAP = "nav.rungs, #purse, #side button, #abroad, .outline-key, #cat";
+const OVER_CANVAS =
+  "nav.rungs, #purse, #power, #track, #visit, #study, #side button, #dock, #hand, #abroad, .outline-key, #cat";
 
 /** Where the parts of the interface over the map show now, in CSS pixels; none that is not shown: what a place's card keeps clear of (`ui/place-card.ts`). */
 export function coverBoxes(): Box[] {
   if (kept.css !== null) return kept.css;
   kept.reads++;
-  kept.css = [...document.querySelectorAll(OVER_MAP)].flatMap((e): Box[] => {
+  kept.css = [...document.querySelectorAll(OVER_CANVAS)].flatMap((e): Box[] => {
     if (!(e instanceof HTMLElement) || !shows(e, (s) => getComputedStyle(s).visibility)) return [];
     const r = e.getBoundingClientRect();
     return r.width === 0 || r.height === 0 ? [] : [{ x: r.left, y: r.top, w: r.width, h: r.height }];

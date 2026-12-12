@@ -81,6 +81,7 @@ import { CATCHING_UP, catchingUp, coins } from "../yard.ts";
 import { type Belted, belted, beltsButton } from "./belt-upgrade.ts";
 import { cardLearnt, machineRef } from "./card.ts";
 import { copyButton, pasteButton } from "./code.ts";
+import { coversMoved } from "./covers.ts";
 import { awayButton, builtLine, fingerLine, putsAway } from "./finger.ts";
 import { heldName, keepTyping, lineHead } from "./naming.ts";
 import { $, button, fitted, iconButton, shows, when, type YardIcon, yardIcon } from "./parts.ts";
@@ -562,7 +563,9 @@ export function drawHand(p: HandPrint): void {
   hand.classList.toggle("building", p.building);
   // With nothing to say and no button, the line is not drawn, but it keeps its place: what measures it
   // (the card's floor, the yard's inset) measures the same, so nothing moves when it comes back.
-  hand.classList.toggle("quiet", p.line.text === "" && body === null && ends === null);
+  const quiet = p.line.text === "" && body === null && ends === null;
+  if (hand.classList.contains("quiet") !== quiet) coversMoved();
+  hand.classList.toggle("quiet", quiet);
 }
 
 let dockKey: (() => void) | null = null;

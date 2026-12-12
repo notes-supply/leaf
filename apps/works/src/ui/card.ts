@@ -45,6 +45,7 @@ import { fellAt } from "../trees.ts";
 import { mouthAt } from "../tunnel.ts";
 import { doNow } from "../yard.ts";
 import { cardOf, type Face, type Hands, rowFace } from "./cards.ts";
+import { coverBoxes, coverVersion } from "./covers.ts";
 import { setFaces } from "./goal.ts";
 import { togglePanel } from "./panels.ts";
 import { printOf } from "./prints.ts";
@@ -182,14 +183,17 @@ function onPage(b: Box): Spot {
   return { ...toPage(b.x * TILE, b.y * TILE), w: b.w * scale, h: b.h * scale };
 }
 
-/** The two ends of a piece leave the ground between them free for its card. */
+const hud = { clear: coverBoxes, preferBeside: true };
+
+/** A yard card keeps clear of the HUD and, first, its own tile and any separate partner. */
 export function tileBox(x: number, y: number, ref?: string): Spot {
-  if (!ref?.startsWith("tile:")) return onPage({ x, y, w: 1, h: 1 });
   const w = S.world;
-  const i = at(w, x, y);
-  const box = onPage(pieceBox(w, i));
-  const other = partnerOf(w, i);
-  return other < 0 ? box : { ...box, keep: { partner: onPage(pieceBox(w, other)) } };
+  const i = ref?.startsWith("tile:") ? at(w, x, y) : -1;
+  const box = onPage(i < 0 ? { x, y, w: 1, h: 1 } : pieceBox(w, i));
+  if (!ref) return box;
+  const other = i < 0 ? -1 : partnerOf(w, i);
+  const keep = other < 0 ? hud : { ...hud, partner: onPage(pieceBox(w, other)) };
+  return { ...box, keep };
 }
 
 /**
@@ -222,7 +226,7 @@ export function pointTile(mouse: At, t: At, empty: boolean): void {
 }
 
 /** The tile a card was last asked for on, what it was asked about, and where the tile stood on the page when the card was last placed beside it. */
-const asked = { ref: "", x: 0, y: 0, at: { x: 0, y: 0, w: 0, h: 0 } };
+const asked = { ref: "", x: 0, y: 0, at: { x: 0, y: 0, w: 0, h: 0 }, hud: -1 };
 
 /** Kept on this device once a card has been asked for from the yard: the line over the dock stops saying how (`dock.ts`). */
 const LEARNT = "works.card.v1";
@@ -244,7 +248,7 @@ export function openCard(x: number, y: number, held = false): boolean {
   }
   if (!cardLearnt()) keepText(LEARNT, "1");
   const b = tileBox(x, y, ref);
-  Object.assign(asked, { ref, x, y, at: b });
+  Object.assign(asked, { ref, x, y, at: b, hud: coverVersion() });
   // A plot spans many tiles. Its sheet can use the space over the one tapped, unlike a piece's.
   const foot = ref.startsWith("plot:") && lastVia() === "touch" && sheetScreen();
   return pick(ref, b.x, b.y, b.w, b.h, foot ? { foot: true } : b.keep);
@@ -253,13 +257,14 @@ export function openCard(x: number, y: number, held = false): boolean {
 /**
  * The card pinned beside a tile stays beside it as the view moves (a drag, a pinch, a zoom, the view
  * carried along with the member), a card followed to from it as well: each frame it is placed again
- * if the tile has moved on the page. A sheet follows only a piece with two ends.
+ * if the tile or HUD has moved on the page. A sheet follows only a piece with two ends.
  */
 export function keepCardBeside(): void {
   if (!pinnedBeside(asked.ref)) return;
   const b = tileBox(asked.x, asked.y, asked.ref);
   const a = asked.at;
-  if (b.x === a.x && b.y === a.y && b.w === a.w && b.h === a.h) return;
+  if (b.x === a.x && b.y === a.y && b.w === a.w && b.h === a.h && asked.hud === coverVersion()) return;
+  asked.hud = coverVersion();
   asked.at = b;
   moveCard(canvasCard, b);
 }

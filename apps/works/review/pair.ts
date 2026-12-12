@@ -60,7 +60,7 @@
  * `--seconds <n>` times each view for n seconds standing and n dragged (20 unless given). `--profile` (with `--time`)
  * samples each timed view's main thread for 5 seconds first, standing, into `<side>/<view>.cpuprofile` and `.txt` (the
  * 30 functions that spent most themselves), both sides' pages built with this checkout's builder keeping their names.
- * `--tunnel` points at each mouth of a tunnel and opens its card by mouse and by touch.
+ * `--tunnel` points at each mouth of a tunnel and opens its card by mouse and by touch, then checks a mill under the HUD.
  * `--hand` checks the line over the tools and Cancel beside a running tier 7 project for five seconds at each desktop size.
  */
 /* oxlint-disable no-await-in-loop -- one ref after the other, and a server waited on until it answers */
@@ -1245,8 +1245,11 @@ function tunnelViews(check: boolean): View[] {
     for (const [end, index, aim] of [
       ["entrance", 1, 650],
       ["exit", 0, phone ? 285 : 235],
+      ["mill", 0, 235],
     ] as const) {
-      const tile = `works.where("tunnel")[${index}]`;
+      const mill = end === "mill";
+      if (mill && phone) continue;
+      const tile = `works.where("${mill ? "mill" : "tunnel"}")[${index}]`;
       const point = `(({x,y}) => works.page(x,y))(${tile})`;
       const aimAt = act(`(() => {
         works.close();
@@ -1254,10 +1257,11 @@ function tunnelViews(check: boolean): View[] {
         const {x,y} = ${tile};
         works.look(x,y);
         const p = works.page(x,y);
-        works.look(x,y + (p.y - ${aim}) / (works.page(x,y+1).y - p.y));
+        const scale = works.page(x,y+1).y - p.y;
+        works.look(x + (${mill} ? (p.x - 210) / scale : 0), y + (p.y - ${aim}) / scale);
         return true;
       })()`);
-      for (const how of ["hover", "open"]) {
+      for (const how of mill ? ["open"] : ["hover", "open"]) {
         const name = `${w}-${end}-${how}`;
         const press = phone
           ? [
@@ -1281,15 +1285,23 @@ function tunnelViews(check: boolean): View[] {
             const style = getComputedStyle(document.body);
             const top = parseFloat(style.getPropertyValue("--sheet-top")) || 0;
             const bottom = innerHeight - (parseFloat(style.getPropertyValue("--sheet-floor")) || 0);
-            const mouths = works.where("tunnel").map(({x,y}) => {
+            const pieces = ${mill ? `[${tile}]` : 'works.where("tunnel")'};
+            const tiles = pieces.map(({x,y}) => {
               const p = works.page(x,y);
               const d = (works.page(x+1,y).x - p.x) / 2;
               const hit = r.left < p.x+d && r.right > p.x-d && r.top < p.y+d && r.bottom > p.y-d;
               return { x:p.x, y:p.y, hit, hidden:p.y-d < top || p.y+d > bottom };
             });
-            if (!card.innerText.includes("Tunnel") || card.classList.contains("sheet") !== ${phone && how === "open"}
-                || (${check} && mouths.some(m => m.hit || m.hidden))) throw new Error('Check ${name}: ' + JSON.stringify({r,mouths}));
-            return {name:'${name}', mouths, card:[r.left,r.top,r.width,r.height]};
+            const hud = [...document.querySelectorAll("#purse,#power,#track,#study,#side button,#dock,#hand")]
+              .filter(e => {
+                const b = e.getBoundingClientRect();
+                return b.width && b.height && getComputedStyle(e).visibility !== "hidden" &&
+                  b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
+              }).map(e => e.id || e.parentElement.id);
+            if (!card.innerText.includes("${mill ? "Mill" : "Tunnel"}") || card.classList.contains("sheet") !== ${phone && how === "open"}
+                || (${check} && (tiles.some(t => t.hit || t.hidden) || (${!phone} && hud.length))))
+              throw new Error('Check ${name}: ' + JSON.stringify({r,tiles,hud}));
+            return {name:'${name}', tiles, hud, card:[r.left,r.top,r.width,r.height]};
           })()`),
         ];
         shots.push({ name, what: `${end}, ${how}`, w, h, ratio: 1, acts });
@@ -1906,8 +1918,7 @@ async function drive(base: string, vs: readonly View[], dir: string, tour: reado
   for (const line of said.split("\n")) {
     const v: unknown = line.startsWith("{") ? JSON.parse(line) : null;
     if (typeof v !== "object" || v === null) continue;
-    if ((tunnel && "mouths" in v) || (hand && "cancel" in v) || (plotShown === "sale" && "plot" in v))
-      console.log(line);
+    if ((tunnel && "hud" in v) || (hand && "cancel" in v) || (plotShown === "sale" && "plot" in v)) console.log(line);
     if ("renderer" in v) renderer = String(v.renderer);
     if ("view" in v) view = String(v.view);
     if ("scene" in v && "width" in v) view = String(v.scene) + " " + String(v.width);

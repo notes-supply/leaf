@@ -9,6 +9,8 @@ export interface Box {
 export interface Keep {
   /** A separate part of the thing. If both cannot stay visible, leave this part clear first. */
   readonly partner?: Box;
+  /** Try the ordinary card position first, moving only when it would cover something. */
+  readonly preferBeside?: boolean;
   readonly clear?: () => readonly Box[];
   readonly foot?: boolean;
   readonly placed?: (at: Box, sheet: boolean) => void;
@@ -105,21 +107,35 @@ export const footed = (at: object): boolean =>
 export const overlaps = (a: Box, b: Box): boolean =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-function slide(p: Placed, s: Side, size: { w: number; h: number }, room: Room, off: readonly Box[]): Placed | null {
-  const across = s === "above" || s === "below";
-  const [lo, hi] = [EDGE, across ? room.w - EDGE - size.w : room.h - EDGE - size.h];
-  const at = across ? p.x : p.y;
-  const free = (v: number): boolean => {
-    const box = across
-      ? { x: v, y: p.y, w: size.w, h: Math.min(size.h, p.most) }
-      : { x: p.x, y: v, w: size.w, h: size.h };
-    return !off.some((c) => overlaps(c, box));
+/** Stay on this side of the piece, moving as little as possible. The nearest free position
+ * on each axis is either the starting coordinate or flush with an obstacle's edge. */
+function slide(p: Placed, size: { w: number; h: number }, room: Room, off: readonly Box[]): Placed | null {
+  const free = (x: number, y: number): boolean => {
+    const box = { x, y, w: size.w, h: size.h };
+    return !off.some((b) => overlaps(b, box));
   };
-  for (let d = 0; d <= hi - lo; d += GAP) {
-    const v = [at - d, at + d].find((u) => u >= lo && u <= hi && free(u));
-    if (v !== undefined) return across ? { ...p, x: Math.round(v) } : { ...p, y: Math.round(v) };
+  if (free(p.x, p.y)) return p;
+  const xs = [p.x];
+  const ys = [p.y];
+  for (const b of off) {
+    xs.push(Math.floor(b.x - size.w), Math.ceil(b.x + b.w));
+    ys.push(Math.floor(b.y - size.h), Math.ceil(b.y + b.h));
   }
-  return null;
+  let best: Placed | null = null;
+  let distance = Infinity;
+  for (const x of xs) {
+    if (x < EDGE || x + size.w > room.w - EDGE || (p.side === "left" && x > p.x) || (p.side === "right" && x < p.x))
+      continue;
+    for (const y of ys) {
+      if (y < EDGE || y + size.h > room.h - EDGE || (p.side === "above" && y > p.y) || (p.side === "below" && y < p.y))
+        continue;
+      const d = (x - p.x) ** 2 + (y - p.y) ** 2;
+      if (d >= distance || !free(x, y)) continue;
+      best = { ...p, x, y };
+      distance = d;
+    }
+  }
+  return best;
 }
 
 function fitsBeside(
@@ -135,13 +151,13 @@ function fitsBeside(
     .filter((s) => space[s].w >= size.w && space[s].h >= size.h)
     .toSorted((a, b) => area(b) - area(a));
   for (const s of sides) {
-    const p = slide(put(s, size, t, room, false), s, size, room, off);
+    const p = slide(put(s, size, t, room, false), size, room, off);
     if (p !== null) return p;
   }
   return null;
 }
 
-/** Keep the gap round both ends, but allow a card between them. */
+/** Leave a gap for the frame and the brackets. */
 const around = (b: Box): Box => ({ x: b.x - GAP, y: b.y - GAP, w: b.w + 2 * GAP, h: b.h + 2 * GAP });
 
 export function roomiest(
@@ -151,12 +167,18 @@ export function roomiest(
   off: readonly Box[],
 ): Placed {
   const other = thing.keep?.partner;
-  if (!other) return fitsBeside(size, thing, room, off) ?? beside(size, thing, room);
-  return (
-    fitsBeside(size, thing, room, [...off, around(other)]) ??
-    fitsBeside(size, other, room, [...off, around(thing)]) ??
-    beside(size, other, room)
-  );
+  const ends = other ? [around(other)] : [];
+  if (thing.keep?.preferBeside) {
+    const p = beside(size, thing, room);
+    if (p.most >= size.h && clear(p, size, thing, room, off)) return p;
+  }
+  // Give up the gutter, then the HUD, before the nearer end. The other end takes priority throughout.
+  const padded = off.length ? fitsBeside(size, thing, room, [...ends, ...off.map(around)]) : null;
+  const found = padded ?? fitsBeside(size, thing, room, [...ends, ...off]);
+  if (found) return found;
+  if (!other) return beside(size, thing, room);
+  const both = off.length ? fitsBeside(size, thing, room, ends) : null;
+  return both ?? fitsBeside(size, other, room, off) ?? beside(size, other, room);
 }
 
 export function clear(
@@ -164,6 +186,7 @@ export function clear(
   size: { w: number; h: number },
   thing: Box,
   room: Room,
+  off = thing.keep?.clear?.() ?? [],
 ): boolean {
   const t = within(thing, room);
   const inside =
@@ -173,7 +196,9 @@ export function clear(
     corner.y + size.h <= room.h - EDGE + 0.5;
   const apart = corner.x >= t.x1 || corner.x + size.w <= t.x0 || corner.y >= t.y1 || corner.y + size.h <= t.y0;
   const other = thing.keep?.partner;
-  return inside && apart && (!other || !overlaps({ ...corner, ...size }, around(other)));
+  if (!inside || !apart) return false;
+  const card = { ...corner, ...size };
+  return (!other || !overlaps(card, around(other))) && !off.some((b) => overlaps(b, card));
 }
 
 /** A long sheet can scroll its middle to expose both ends. Leave it the third of the screen

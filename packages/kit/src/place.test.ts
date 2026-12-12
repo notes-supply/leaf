@@ -84,15 +84,24 @@ describe("a piece with two ends", () => {
     const exit = { x: 680, y: 450, w: 80, h: 80 };
     const entrance = { ...exit, y: 610, keep: { partner: exit } };
     expect(overlaps({ ...beside(size, entrance, room), ...size }, exit)).toBe(true);
-    const card = { ...roomiest(size, entrance, room, []), ...size };
-    expect([overlaps(card, entrance), overlaps(card, exit)]).toEqual([false, false]);
+    const hud = [
+      { x: 8, y: 8, w: 230, h: 62 },
+      { x: 246, y: 8, w: 215, h: 62 },
+      { x: 8, y: 86, w: 262, h: 76 },
+      { x: 790, y: 8, w: 642, h: 42 },
+      { x: 86, y: 810, w: 1268, h: 82 },
+    ];
+    const card = { ...roomiest(size, entrance, room, hud), ...size };
+    expect([entrance, exit, ...hud].some((b) => overlaps(card, b))).toBe(false);
   });
 
   test("uses the space between the ends, then favours the far one if neither side fits both", () => {
     const size = { w: 392, h: 330 };
     const far = { x: 100, y: 80, w: 32, h: 32 };
     const near = { ...far, y: 510, keep: { partner: far } };
-    const between = { ...roomiest(size, near, { w: 400, h: 600 }, []), ...size };
+    // The toolbar reaches into the only gap. Sacrifice the toolbar before either end.
+    const bar = { x: 0, y: 430, w: 400, h: 56 };
+    const between = { ...roomiest(size, near, { w: 400, h: 600 }, [bar]), ...size };
     expect([overlaps(between, near), overlaps(between, far)]).toEqual([false, false]);
     const close = { ...near, y: 270 };
     const card = { ...roomiest(size, close, { w: 400, h: 480 }, []), ...size };
