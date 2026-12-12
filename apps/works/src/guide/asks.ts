@@ -511,8 +511,7 @@ const ground: Ask = {
   about: () => forSale(S.world).includes(plotAsked(S.world)),
   opens: () => 0,
   answer: () => {
-    const sale = landForSale(S.world);
-    const first = sale[0];
+    const first = landForSale(S.world)[0];
     return {
       lines: [
         "Point at a plot's price sign, or tap it. A dashed line goes round the ground you would get.",
