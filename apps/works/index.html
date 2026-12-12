@@ -1707,7 +1707,7 @@
       }
 
       /*
-       * Sootpaw, sitting on the top edge of the bar along the bottom (`guide/cat.ts` places it): the town's
+       * Fika, sitting on the top edge of the bar along the bottom (`guide/cat.ts` places it): the Works'
        * cat and nothing round it, a finger's reach to press. A "?" until it is first pressed; a blink now and then.
        */
       #cat {
@@ -1735,10 +1735,10 @@
         position: absolute;
         inset: calc(var(--u) * -4) calc(var(--u) * -4) 0;
       }
-      /* A rim of the interface's cream, a pixel wide, so a black cat reads on the dusk and the dark map. */
+      /* A pixel of ink keeps the ginger coat distinct from the wood and the yard. */
       #cat canvas {
-        filter: drop-shadow(var(--u) 0 0 var(--k-cream)) drop-shadow(calc(var(--u) * -1) 0 0 var(--k-cream))
-          drop-shadow(0 calc(var(--u) * -1) 0 var(--k-cream));
+        filter: drop-shadow(var(--u) 0 0 var(--k-ink)) drop-shadow(calc(var(--u) * -1) 0 0 var(--k-ink))
+          drop-shadow(0 calc(var(--u) * -1) 0 var(--k-ink));
       }
       #cat .blink,
       #cat.blinking .sit {
@@ -2716,7 +2716,7 @@
     <div id="coach" class="k-say" hidden></div>
     <!-- `data-cards`: a press on the cat or in its bubble leaves the card that is up as it is, so its questions come first. -->
     <button id="cat" type="button" aria-expanded="false" data-cards hidden></button>
-    <div id="catsay" class="k-say" role="dialog" aria-label="Sootpaw" data-cards hidden></div>
+    <div id="catsay" class="k-say" role="dialog" aria-label="Fika" data-cards hidden></div>
     <div id="letter" hidden></div>
     <script type="module" src="./src/main.ts"></script>
   </body>

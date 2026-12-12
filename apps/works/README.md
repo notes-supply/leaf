@@ -59,7 +59,7 @@ test` over several files stops at once and says so; one file alone runs as it is
 | the yard's sheet: map, trouble, makes/needs | `ui/views.ts`, `ui/table.ts`, `trouble.ts`, `walk.ts`, `flows.ts`, `arrivals.ts`   |
 | numbers a minute on a card                  | `ui/numbers.ts`                                                                    |
 | lessons and nudges                          | `teach.ts` (`nudge`, and `stepLessons` for when one is taken)                      |
-| Sootpaw: the questions, answers, Show me    | `guide/asks.ts` (each question and its answer), `guide/cat.ts` (where it sits)     |
+| Fika: the questions, answers, Show me       | `guide/asks.ts` (each question and its answer), `guide/cat.ts` (where it sits)     |
 | moments, walkers, sparks, sounds            | `events.ts`, `actors.ts`, `fx.ts`, `sound.ts`                                      |
 | orders handed over by the page itself       | `auto.ts` (`due`: one at a time, none before the order clerk), `ui/autohand.ts`    |
 | you in your yard: walking, the view, reach  | `figure/you.ts`, `figure/character.ts`, `figure/follow.ts`, `figure/reach.ts`      |
@@ -163,7 +163,7 @@ arrows move, once the player has chosen: `arrows.ts`), `works.view.v1` (the yard
 `works.home.v1` (when the card offering a home was last put off: `home/offer.ts`),
 `works.folds.v1` (what is folded: lists, goal cards, the card in the corner), `works.card.v1` (a
 card has been pinned from the yard, so the line over the dock stops saying how), `works.abroad.v1`
-(you were last out of your gate, so the page opens just outside it) and `works.cat.v1` (Sootpaw has
+(you were last out of your gate, so the page opens just outside it) and `works.cat.v2` (Fika has
 been asked once, so it wears no "?").
 
 ## The ground source

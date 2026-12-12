@@ -1,5 +1,5 @@
 /**
- * What Sootpaw is asked and answers (`asks.ts`): each question a player's, listed only while the yard
+ * What Fika is asked and answers (`asks.ts`): each question a player's, listed only while the yard
  * has what it is about, those about the card or panel open first; an answer two or three sentences,
  * its numbers the rules' own for the player's own yard, and "Show me" where the page can show it.
  */

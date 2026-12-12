@@ -1,6 +1,6 @@
 /**
  * The town's cats, as one drawing for every page: the camp's pets and Sootpaw in the town
- * (`apps/town/src/campart.ts`), and Sootpaw sitting on the Works' toolbar (`apps/works/src/guide/`).
+ * (`apps/town/src/campart.ts`), and Fika sitting on the Works' toolbar (`apps/works/src/guide/`).
  * Rows of letters, one a pixel (`bitmap`): `a` fur, `A` its stripe, `B` an eye, `M` the nose, `c` the
  * belly; a coat is a cat's colours (`catColours`), numbered as the town's folk name them (`COAT`).
  */

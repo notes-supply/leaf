@@ -2,7 +2,7 @@
  * A tier-2 pair of the Works: the same views at two commits, side by side at native size.
  *
  *     bun apps/works/review/pair.ts <left-ref> <right-ref> [out-dir] [--size WxH] [--yard <stage>|docks] [--serve <side>=<flags>]...
- *         [--offers] [--as-player] [--time [--swiftshader]] [--only <pattern>] [--borders]
+ *         [--offers] [--cat] [--as-player] [--time [--swiftshader]] [--only <pattern>] [--borders]
  *
  * Each ref is checked out in a worktree of its own (`git worktree add --detach`), installed, its pages
  * built with its own world data, and played on a play server of its own (`apps/api/test/play.ts --world
@@ -28,6 +28,8 @@
  * page's start to its first picture), then 20 seconds of its frames standing at the zoom it opens at, by the page's
  * own meter (`?meter`), then some 20 seconds of them dragged back and forth across the middle (the meter, and each
  * frame's interval), into `<side>/timing.json`; `--swiftshader` draws on the CPU, as a slow phone's card is timed.
+ * `--cat` plays each ref's `cat.json` (it stages its own yard and resets that cat's greeting) and pairs the cat at
+ * rest, the questions and the answer about carts. The tour's remaining pictures stay in each side's folder.
  * `--offers` uses the tour on a hall yard for the loading dock's Send to and a short home-site offer, then the dock
  * sending to a town and its card (`offerViews`). Give each server `--regions <dir>:<n>` for a grown world's towns.
  * `dock-end` scrolls the right side to the end.
@@ -118,7 +120,8 @@ const asPlayer = given("--as-player");
 const onlyAt = args.indexOf("--only");
 const only = onlyAt >= 0 ? new RegExp(args.splice(onlyAt, 2)[1] ?? "") : null;
 const timing = given("--time");
-const playPath = offers ? "/play/works-tour/tour.html" : `/play/works/${timing ? "?meter" : ""}`;
+const cat = given("--cat");
+const playPath = offers || cat ? "/play/works-tour/tour.html" : `/play/works/${timing ? "?meter" : ""}`;
 const thanks = given("--thanks");
 const ordersGiven = given("--orders");
 const swiftshader = given("--swiftshader");
@@ -936,11 +939,12 @@ interface Taken {
 }
 
 /** Drives one built page's play server through the views, pictures into `dir`. */
-async function drive(base: string, vs: readonly View[], dir: string, site?: string): Promise<Taken> {
+async function drive(base: string, vs: readonly View[], dir: string, tour: readonly unknown[] = []): Promise<Taken> {
   const steps: unknown[] = [
-    ["eval", asPlayer ? SHOWN : READY],
+    ["eval", asPlayer || cat ? SHOWN : READY],
     ["wait", 3000],
     ["eval", RENDERER],
+    ...tour,
     ...(borders
       ? [
           ["key", "b", "KeyB"],
@@ -1001,14 +1005,11 @@ async function drive(base: string, vs: readonly View[], dir: string, site?: stri
     );
   const file = join(scratch, "steps.json");
   writeFileSync(file, JSON.stringify(steps));
-  const drove = Bun.spawn(
-    ["bun", join(repo, "packages/kit/tools/drive.ts"), base, dir, file, ...(site ? [site] : [])],
-    {
-      env: { ...env, DRIVE_PORT: String(freePort()), ...(swiftshader ? { DRIVE_ANGLE: "swiftshader" } : {}) },
-      stdout: "pipe",
-      stderr: "pipe",
-    },
-  );
+  const drove = Bun.spawn(["bun", join(repo, "packages/kit/tools/drive.ts"), base, dir, file], {
+    env: { ...env, DRIVE_PORT: String(freePort()), ...(swiftshader ? { DRIVE_ANGLE: "swiftshader" } : {}) },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
   const [said, err, code] = await Promise.all([
     new Response(drove.stdout).text(),
     new Response(drove.stderr).text(),
@@ -1049,7 +1050,7 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
   try {
     console.log(`${s.side}: ${s.ref} ${s.sha.slice(0, 8)}: install and build`);
     run(["bun", "install", "--frozen-lockfile"], tree);
-    if (offers) {
+    if (offers || cat) {
       // Both refs get the same tour handles, each calling that ref's own cards.
       const handles = "apps/works/review/handles.ts";
       copyFileSync(join(repo, handles), join(tree, handles));
@@ -1077,6 +1078,21 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
       if (server.exitCode !== null || Date.now() - up > 90_000)
         throw new Error(`the play server did not come up: ${(await new Response(server.stderr).text()).slice(-2000)}`);
       await Bun.sleep(300);
+    }
+    if (cat) {
+      const tour: unknown[][] = JSON.parse(readFileSync(join(tree, "apps/works/review/cat.json"), "utf8"));
+      const vs: View[] = [];
+      let w = 0,
+        h = 0,
+        ratio = 1;
+      for (const [step, a, b, c] of tour) {
+        if (step === "size") [w, h, ratio] = [Number(a), Number(b), Number(c ?? 1)];
+        if (step === "shot" && typeof a === "string" && /-(rest|list|carts)$/.test(a))
+          vs.push({ name: a, what: "Ask the cat", w, h, ratio });
+      }
+      const url = `${base}/sign-in?return_to=${encodeURIComponent(base + playPath)}`;
+      const taken = await drive(url, [], join(out, s.side), tour);
+      return { vs, taken };
     }
     const stage = async (game: string, ops: unknown[]): Promise<unknown> => {
       const res = await fetch(`${base}/test/play/${game}`, {

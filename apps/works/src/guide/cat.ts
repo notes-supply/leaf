@@ -1,6 +1,6 @@
 import { shown as cardShown, watch } from "@sequoia-leaf/kit/card.ts";
 /**
- * Sootpaw in the Works, the one to ask how to do a thing (`asks.ts`): the town's cat, the town's own
+ * Fika, the Works' cat and the one to ask how to do a thing (`asks.ts`): the town's own
  * drawing (`@sequoia-leaf/kit/cat.ts`) in its own coat (`@sequoia-leaf/town/folk.ts`), at a whole number
  * of the interface's pixels, with no frame round it. It sits on the top edge of the lowest bar on the
  * screen, at its left end (`spot`): a card's sheet along the bottom, else the line over the toolbar where
@@ -23,7 +23,6 @@ import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { bitmap } from "@sequoia-leaf/kit/pix.ts";
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
-import { FOLK } from "@sequoia-leaf/town/folk.ts";
 
 import { TILE } from "../art/belts.ts";
 import { countryHome, mapShown } from "../country/wired.ts";
@@ -36,16 +35,12 @@ import { closePanel, openPanel } from "../ui/panels.ts";
 import { SMALL } from "../ui/screens.ts";
 import { hasViews, showView, viewHooks } from "../ui/views.ts";
 import { wander } from "../wander.ts";
-import { type Ask, asked, type Open, type Show, SHOWN } from "./asks.ts";
-
-/** Who sits here: the town's cat, as the town's folk have it. */
-const SOOTPAW = FOLK.find((f) => f.id === "sootpaw");
-const NAME = SOOTPAW?.name ?? "Sootpaw";
+import { type Ask, asked, FIKA, type Open, type Show, SHOWN } from "./asks.ts";
 
 /** Kept on this device once the cat has been tapped: it wears its "?" until then. */
-export const KEPT = "works.cat.v1";
+export const KEPT = "works.cat.v2";
 /** What it says the first time it is tapped: who it is, and what it does here. */
-export const HELLO = `I'm ${NAME}, the town's cat. Ask me how to do a thing here.`;
+export const HELLO = `${FIKA.name}, the Works' cat. Ask how to do a thing here. Meow.`;
 export const TITLE = "How do I ...";
 
 /** How long a button "Show me" found stays lit, in milliseconds. */
@@ -186,13 +181,13 @@ export function initCat(): void {
   if (b === null || cat.life !== null) return;
   const life = scope();
   cat.life = life;
-  const colours = catColours(SOOTPAW?.hue ?? 1);
+  const colours = catColours(FIKA.hue);
   const sit = shown(bitmap(CAT_SIT, colours), 2);
   const blink = shown(bitmap(CAT_BLINK, colours), 2);
   sit.classList.add("sit");
   blink.classList.add("blink");
   b.replaceChildren(sit, blink, el("span", "ask", { text: "?", "aria-hidden": "true" }));
-  b.setAttribute("aria-label", `${NAME}: ask how to do a thing`);
+  b.setAttribute("aria-label", `${FIKA.name}: ask how to do a thing`);
   b.setAttribute("aria-haspopup", "dialog");
   b.classList.toggle("new", keptText(KEPT) === null);
   life.on(b, "click", () => (cat.open === null ? open() : shut()));
@@ -249,7 +244,7 @@ function showable(s: Show | null): s is Show {
 /** Draws what the bubble shows. */
 function draw(p: Page): void {
   const box = $("catsay");
-  const head = el("b", "", { text: NAME });
+  const head = el("b", "", { text: FIKA.name });
   const foot = el("div", "cat-foot");
   const body = el("div", "cat-body");
   if (p.at === "asks") {
