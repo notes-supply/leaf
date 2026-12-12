@@ -21,6 +21,13 @@ Before a line ships, ask what the player would do differently for having read it
 - A sentence stays when it tells the player what to do next and no button does it for them: "Send it by cart from a loading dock."
 - Numbers are digits with their unit: "up to 501 Coins".
 
+## Flavour
+
+- A joke, a creature's line or a piece of lore may stay where it is the point: a side order's blurb, a thing's description, what a character says when nothing is being asked.
+- It never stands where an instruction or a value belongs. A commission's ask is a row ("Bring" 12 planks); the giver's line is beside it, not wrapped round it.
+- An instruction carries no quip. "The News tab says what changed in town. I read it for the gossip." is "The News tab says what changed in town."
+- The test above is for lines that tell or ask. For flavour the test is whether the line is worth reading twice.
+
 ## How a line is written
 
 - One idea a sentence, 25 words at most.
