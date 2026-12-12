@@ -1,9 +1,8 @@
 /**
- * The Works' founders (`works_founders`, migration 67): members whose yard of before the world was laid again on it. Each
+ * The founder gift ledger (`works_founders`, migration 67). Each founder
  * is paid a gift once, the first time their page asks for the world after: Coins as many as the cheapest plot their yard
  * can buy next costs then (`founderCoins`), keyed by the player so it is never paid twice; Coins only, never Leaf. Their
- * page says so once (`gift`), until they press its button (`told`). The mark on their gate and trap is read with the
- * claims (`claims.ts`).
+ * page says so once (`gift`), until they press its button (`told`). The mark on their gate and trap comes from `awards` (migration 68).
  */
 import type { PlayerId } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";

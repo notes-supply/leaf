@@ -465,6 +465,7 @@ describe("the counters' first counts", () => {
         "trade_offers",
         "item_holdings",
         "item_worn",
+        "title_choices",
         "works_founders",
         "works_relaid",
         "tuning",

@@ -25,6 +25,7 @@ import { confirmSignedIn, device, type LetGo, member } from "./live.ts";
 import { type Backoff, backoff, type LiveSocket, outside } from "./net.ts";
 import { Playout, Track } from "./playout.ts";
 import { askAgain, heardAbout, inRoom, letGo } from "./presence.ts";
+import { titlesChanged } from "./settings.ts";
 
 export { Flag, type LiveMember, type Motion } from "@sequoia-leaf/core";
 export { ClockSync };
@@ -295,6 +296,7 @@ function roomSaid(l: Link, m: Exclude<ToClient, Nudge>, ears: LiveEars): void {
       return ears.wore?.(m.id, m.wears);
     }
     case "data":
+      if (m.name === "titles") titlesChanged();
       return ears.data?.(m.name, m.rev);
     case "error":
     case "welcome":

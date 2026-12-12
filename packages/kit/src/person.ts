@@ -1,8 +1,10 @@
-import type { Placed } from "@sequoia-leaf/core";
+import type { Placed, PlayerName } from "@sequoia-leaf/core";
 
 import { type Action, type Block, type Description, refresh, register, type Stat } from "./card.ts";
+import { playerName, readPlayerName } from "./name.ts";
 import { ask, isRecord, outside } from "./net.ts";
 import { duration } from "./say.ts";
+import { onTitlesChanged } from "./settings.ts";
 
 export interface GameStats {
   readonly name: string;
@@ -61,7 +63,7 @@ export function readBoard(v: unknown): Board | null {
   return { top: top.filter((r) => r !== null), you };
 }
 
-export interface Said {
+export interface Said extends PlayerName {
   readonly name: string;
   readonly games: Games;
   readonly played: number;
@@ -79,7 +81,7 @@ export function readPerson(v: unknown): Said | null {
     return null;
   const games = Object.entries(v.games).map(([game, g]): [string, InGame | null] => [game, inGameOf(g)]);
   return games.every((g): g is [string, InGame] => g[1] !== null)
-    ? { name: v.name, games: Object.fromEntries(games), played: v.played, afk: v.afk }
+    ? { ...readPlayerName(v), name: v.name, games: Object.fromEntries(games), played: v.played, afk: v.afk }
     : null;
 }
 
@@ -114,6 +116,11 @@ const heads = new Map<string, Head>();
 const asked = new Map<string, { at: number; said: Said | null }>();
 const first = new Map<string, Promise<void>>();
 
+onTitlesChanged(() => {
+  asked.clear();
+  refresh();
+});
+
 export function known(p: Head & { readonly id: string }): void {
   heads.set(p.id, p);
 }
@@ -144,6 +151,7 @@ export function people(opts: {
     return {
       name: head.name,
       member: true,
+      ...(said?.title && { named: playerName({ name: head.name, title: said.title }) }),
       icon: head.face,
       ...(head.line === "" ? {} : { tag: head.line }),
       ...numbers,

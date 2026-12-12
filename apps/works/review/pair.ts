@@ -2,7 +2,7 @@
  * A tier-2 pair of the Works: the same views at two commits, side by side at native size.
  *
  *     bun apps/works/review/pair.ts <left-ref> <right-ref> [out-dir] [--size WxH] [--yard <stage>|docks] [--serve <side>=<flags>]...
- *         [--offers] [--as-player] [--time [--swiftshader]] [--only <pattern>] [--borders]
+ *         [--titles] [--offers] [--as-player] [--time [--swiftshader]] [--only <pattern>] [--borders]
  *
  * Each ref is checked out in a worktree of its own (`git worktree add --detach`), installed, its pages
  * built with its own world data, and played on a play server of its own (`apps/api/test/play.ts --world
@@ -35,6 +35,8 @@
  * as staff, `--admin`), and looks at the hall close in on both sides; then, on the PR's side alone, the board opened by
  * a press on the hall and scrolled to its end (desktop and phone), and from the capital's card, a plaque's See their
  * yard pressed (desktop).
+ * `--titles` opens the founder's gift and Account settings, then a neighbour's home with and without a title,
+ * pressing the title where there is one, on a desktop and a phone.
  * `--orders` stages the towns' orders as the play server's `orders` stage does (three neighbours have given to Saltby's,
  * Tester's carts on the road there), waits for Tester's first carts to give, and opens Saltby's card on the desktop and
  * on a phone: what the order wants, has, and pays.
@@ -121,6 +123,7 @@ const timing = given("--time");
 const playPath = offers ? "/play/works-tour/tour.html" : `/play/works/${timing ? "?meter" : ""}`;
 const thanks = given("--thanks");
 const ordersGiven = given("--orders");
+const titles = given("--titles");
 const swiftshader = given("--swiftshader");
 /** `--borders`: plot borders turned on (B) as the page opens and each time it opens afresh, so every view shows them. */
 const borders = given("--borders");
@@ -519,6 +522,90 @@ const up = (open: boolean, after: string) => [
   "eval",
   `(() => { if ((document.querySelector('.t-scrim') !== null) !== ${open}) throw new Error('the board is ${open ? "down" : "up"} after ${after}'); return '${open ? "up" : "down"} after ${after}'; })()`,
 ];
+
+/** The page opens on Tester's gift. Two neighbours hold homes, only Birchwood a founder. */
+function titleViews(world: WorldData, founder: number, plain: number, after: boolean): View[] {
+  const desk = { w: W, h: H, ratio: 1 };
+  const phone = { w: 390, h: 844, ratio: 1 };
+  const close = [
+    "eval",
+    "(document.querySelector('.k-info-x')?.click(), document.querySelector('.c-head button')?.click(), true)",
+  ];
+  const settings = [
+    ["tapAt", buttonAt("Thanks")],
+    ["wait", 800],
+    ["click", "button[aria-label=Settings]"],
+    ["wait", 600],
+    ["tapAt", buttonAt("Account")],
+    ["wait", 800],
+  ];
+  const shots: View[] = [
+    { name: "gift", what: "A founder's gift", ...desk },
+    { name: "phone-gift", what: "A founder's gift", ...phone },
+    { name: "phone-settings", what: "Account settings", ...phone, acts: settings },
+    { name: "settings", what: "Account settings", ...desk },
+  ];
+  const leave = [
+    ...(after
+      ? [
+          ["tapAt", buttonAt("None")],
+          ["wait", 500],
+          [
+            "eval",
+            "fetch('/v1/game/me/titles').then(r=>r.json()).then(b=>{if(b.worn!==null) throw Error('still worn');return b})",
+          ],
+          ["tapAt", buttonAt("Founder")],
+          ["wait", 500],
+          [
+            "eval",
+            "fetch('/v1/game/me/titles').then(r=>r.json()).then(b=>{if(b.worn!=='founder') throw Error('not worn');return b})",
+          ],
+        ]
+      : []),
+    ["click", ".k-settings button[aria-label=Close]"],
+    ["wait", 700],
+  ];
+  const site = (id: number) => {
+    const s = world.sites.find((v) => v.id === id);
+    if (!s) throw new Error(`no site ${id}`);
+    const { x, y } = middle(s.yard);
+    return [
+      close,
+      ["wait", 500],
+      ["look", `worksCountryAt(${x},${y})`, 4],
+      ["wait", 1800],
+      ["tapAt", `worksScreenAt(${x},${y})`],
+      ["wait", 800],
+      ["move", 2, 200],
+      ["eval", "document.querySelector('.c-dock').innerText"],
+    ];
+  };
+  for (const [prefix, size] of [
+    ["", desk],
+    ["phone-", phone],
+  ] as const) {
+    const press =
+      "(() => {const r=document.querySelector('.c-dock .k-worn').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()";
+    const open = prefix
+      ? [
+          ["finger", "down", press],
+          ["wait", 60],
+          ["finger", "up", press],
+        ]
+      : [["tapAt", press]];
+    shots.push(
+      { name: prefix + "home", what: "A founder's home", ...size, acts: [...(prefix ? [] : leave), ...site(founder)] },
+      {
+        name: prefix + "accolade",
+        what: "Title pressed where present",
+        ...size,
+        acts: after ? [...open, ["wait", 700], ["eval", "document.querySelector('.k-info.pinned').innerText"]] : [],
+      },
+      { name: prefix + "plain", what: "A home without a title", ...size, acts: site(plain) },
+    );
+  }
+  return shots;
+}
 
 /** The board's wall scrolled to its end: the last plaque and the room under it. */
 const WALL_END =
@@ -1078,10 +1165,10 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
         throw new Error(`the play server did not come up: ${(await new Response(server.stderr).text()).slice(-2000)}`);
       await Bun.sleep(300);
     }
-    const stage = async (game: string, ops: unknown[]): Promise<unknown> => {
+    const stage = async (game: string, ops: unknown[], session = "tester"): Promise<unknown> => {
       const res = await fetch(`${base}/test/play/${game}`, {
         method: "POST",
-        headers: { "content-type": "application/json", origin: base },
+        headers: { "content-type": "application/json", origin: base, cookie: `seq_session=${session}` },
         body: JSON.stringify({ stage: ops }),
       });
       if (!res.ok) throw new Error(`staging ${game}: ${res.status}`);
@@ -1098,15 +1185,34 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
     if (ordersGiven) {
       console.log(`orders staged: ${JSON.stringify(await stage("orders", []))}`);
     }
-    const all = ordersGiven
-      ? orderViews(world, { w: W, h: H, ratio: 1 })
-      : offers
-        ? offerViews()
-        : timing
-          ? timedViews()
-          : asPlayer
-            ? yardViews(world, home)
-            : views(world, home);
+    const titleHomes = async () => {
+      await stage("world", [{ founder: true }]);
+      const neighbour = async (name: string, founder: boolean) => {
+        const session = `as-${name}`;
+        await fetch(base + "/v1/game/me", { headers: { cookie: `seq_session=${session}` } });
+        await stage("works", [{ yard: "small" }], session);
+        const taken = placed(await stage("world", [{ home: { town: 0 } }, { founder }], session));
+        if (taken === null) throw new Error(`no home for ${name}`);
+        return taken;
+      };
+      return titleViews(
+        world,
+        await neighbour("birchwood", true),
+        await neighbour("mossling", false),
+        s.side === "right",
+      );
+    };
+    const all = titles
+      ? await titleHomes()
+      : ordersGiven
+        ? orderViews(world, { w: W, h: H, ratio: 1 })
+        : offers
+          ? offerViews()
+          : timing
+            ? timedViews()
+            : asPlayer
+              ? yardViews(world, home)
+              : views(world, home);
     // Only the PR's page has the hooks a drag aims by; main's may not.
     const wanted = all.filter((v) => only === null || only.test(v.name));
     const vs = s.side === "left" ? wanted.filter((v) => v.pan === undefined && v.mine === undefined) : wanted;

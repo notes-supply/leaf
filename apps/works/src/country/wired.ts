@@ -8,11 +8,13 @@ import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { member, worldOpen } from "@sequoia-leaf/kit/live.ts";
+import { readPlayerName } from "@sequoia-leaf/kit/name.ts";
 import { ask, isRecord, outside, put } from "@sequoia-leaf/kit/net.ts";
 import { aheadUntil } from "@sequoia-leaf/kit/pace.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { reportNowhere } from "@sequoia-leaf/kit/report.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
+import { onTitlesChanged } from "@sequoia-leaf/kit/settings.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 import { type Site, siteAt, type World } from "@sequoia-leaf/world";
@@ -164,7 +166,7 @@ export function mapShown(): boolean {
 
 const readClaim = (v: unknown): Claim | null =>
   isRecord(v) && typeof v.site === "number" && typeof v.player === "string"
-    ? { site: v.site, player: v.player, name: typeof v.name === "string" ? v.name : null, founder: v.founder === true }
+    ? { site: v.site, player: v.player, ...readPlayerName(v), founder: v.founder === true }
     : null;
 function readClaims(v: unknown): Claims | null {
   if (!isRecord(v) || !Array.isArray(v.claims)) return null;
@@ -617,6 +619,7 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
   const root = el("div", "c-root");
   document.body.append(root);
   const life = scope();
+  life.hold(onTitlesChanged(() => void refresh()));
   // The way out to the whole country, beside Back to town: not while a home is chosen, which is on the map already.
   if (!firstHome.on && !homeless.on) {
     const map = button("wood map-out", [el("span", "", { text: "Map" })], toMap);

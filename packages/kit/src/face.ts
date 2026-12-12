@@ -85,6 +85,7 @@ export type Section =
 export interface Description {
   readonly name: string;
   readonly member?: true;
+  readonly named?: Node;
   readonly icon?: Node | null;
   readonly tag?: string | Node;
   readonly glance?: string;
@@ -489,7 +490,7 @@ function headOf(d: Description, f: Face, small: boolean, h: Hands): HTMLElement 
         "div",
         "k-info-who",
         {},
-        d.name ? el("b", d.member ? "k-name member" : "k-name", { text: d.name }) : null,
+        d.name ? el("b", d.member ? "k-name member" : "k-name", {}, d.named ?? d.name) : null,
         d.tag === undefined ? null : words(d.tag, `${tagLook(d.tag)} k-info-tag`),
       ),
       d.aside ? el("span", "k-info-aside", {}, d.aside) : null,
