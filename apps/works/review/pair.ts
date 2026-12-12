@@ -1039,7 +1039,7 @@ const gutters = act(`(() => {
   }
   const pictures = [...document.querySelectorAll('canvas.k-px, img, svg, .k-i, .offer canvas, button canvas')].filter(visible);
   for (const selector of ['body', '#tools', '#books', '#corner', '#bar', '#stall', '#plan', '#dock:not(:has(#tools))',
-    '.cr-dock', '.cr-sortbar .k-tabs', '.k-settings > .k-tabs', '#panel .k-tabs', '.menu .k-tabs',
+    '.cr-dock', '.cr-tray', '.cr-party', '.cr-sortbar .k-tabs', '.k-settings > .k-tabs', '#panel .k-tabs', '.menu .k-tabs',
     '#hand .grades', '#hand .tints', '#hand .places', '.cr-table .cr-grid']) {
     for (const row of document.querySelectorAll(selector)) {
       const area = getComputedStyle(row).display === 'contents' ? row.parentElement : row;

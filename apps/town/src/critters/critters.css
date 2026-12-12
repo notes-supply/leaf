@@ -5,7 +5,8 @@
  * top and the rest are tabs under it. Cards are the collection's (`collection.css`).
  */
 #critters {
-  --side: calc(var(--u) * 118);
+  /* The name column keeps its width inside the panel and row insets. */
+  --side: calc(var(--u) * 123);
   position: fixed;
   z-index: 15;
   inset: 0;
@@ -1002,6 +1003,11 @@ button.cr-bagged {
   }
   .cr-seat {
     padding: 0;
+  }
+  /* Share the extra inset on both sides of the tray across its six double
+   * frames. Overlap the two rims slightly so the portraits keep their size. */
+  .cr-seat .cr-pic {
+    max-width: calc(100% + (var(--k-gutter) - var(--k-inline-gap)) * 2 / 6);
   }
   .cr-sortbar .k-tabs {
     width: 100%;
