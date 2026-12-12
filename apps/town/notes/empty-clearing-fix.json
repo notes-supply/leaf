@@ -1,0 +1,9 @@
+{
+  "id": "empty-clearing-fix",
+  "at": "2026-12-12T00:58Z",
+  "title": "plots that wanted nothing cleared, our bad",
+  "lines": [
+    "some first-ring plots on a new yard, like Little Brick Field, asked you to clear them by delivering nothing. pressing Clear it then broke things after a reload.",
+    "those plots now just show Buy at their normal price."
+  ]
+}

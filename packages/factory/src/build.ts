@@ -12,7 +12,7 @@ import type { Setters } from "./kinds/kind.ts";
 import { RULES } from "./kinds/list.ts";
 import { keepsFor } from "./kinds/maker.ts";
 import { digs, exitOf } from "./kinds/tunnel.ts";
-import { plotPrice } from "./land.ts";
+import { type Land, plotPrice } from "./land.ts";
 import { join } from "./lines.ts";
 import { isBig, pieceOf } from "./sizes.ts";
 import {
@@ -500,6 +500,15 @@ export function setMouth(y: Yard, x: number, z: number, dir: Dir, open: boolean)
 // ---------- land ----------
 
 /**
+ * What a plot asks to have delivered before it is bought (`Plotted.clearing`): null for one Coins alone buy. A clearing
+ * that asks for nothing is none: a home site's land keeps one (`{}`) on each natural plot of the first ring (`rings.ts`).
+ */
+export function plotClearing(land: Land, id: Plot): Float64Array | null {
+  const want = land.plots[id]?.clearing ?? null;
+  return want?.some((n) => n > 0) === true ? want : null;
+}
+
+/**
  * Where a plot stands: the yard's already, for sale now, or not yet (and why). A plot is for sale once
  * the goals done open its step of the land (`Open.land`) and it shares an edge with a plot the yard owns.
  */
@@ -522,7 +531,7 @@ export function plotRefusal(y: Yard, id: Plot, shown: number, coins: number): st
   const { state, why } = plotState(y, id);
   if (state === "owned") return "You already own that plot";
   if (state === "not yet") return why;
-  if (y.land.plots[id]?.clearing && !y.cleared.includes(id))
+  if (plotClearing(y.land, id) && !y.cleared.includes(id))
     return `${y.land.plots[id]?.name ?? ""} must be cleared first`;
   const now = plotPrice(y, id);
   if (shown !== now) return `The price has changed: it is now ${coinsText(now)}`;
