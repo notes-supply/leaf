@@ -19,6 +19,7 @@ import { Tuning } from "../../tuning/tuning.ts";
 import { WorldClaims } from "../../world/claims.ts";
 import { founderGift, founderTold } from "../../world/founders.ts";
 import { WorldGrowth } from "../../world/growth.ts";
+import { landRefund, landRefundTold } from "../../world/land-refund.ts";
 import { TownOrders } from "../../world/orders.ts";
 import { WorldRegions } from "../../world/regions.ts";
 import { Relays } from "../../world/relay.ts";
@@ -101,6 +102,8 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
               ...(yield* relays.housed(playerId)),
               // A founder's gift is paid the first time they ask after their yard was laid again, and said till told.
               ...(yield* founderGift(playerId)),
+              // Land that got cheaper is paid back the first time they ask, and said till told.
+              ...(yield* landRefund(playerId)),
             };
             // With the purse as it stands after: a gift paid here is on the page's Coins at once.
             return HttpApiSchema.withHeaders({ body, headers: { [PURSE_HEADER]: yield* coins.balances(playerId) } });
@@ -186,6 +189,14 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             yield* open;
             const { playerId } = yield* CurrentIdentity;
             return yield* founderTold(playerId);
+          }),
+        )
+        // The page said the land refund: it is not said again.
+        .handle("refund", () =>
+          Effect.gen(function* () {
+            yield* open;
+            const { playerId } = yield* CurrentIdentity;
+            return yield* landRefundTold(playerId);
           }),
         )
         // Every other member's ride, while it goes on and they are present.

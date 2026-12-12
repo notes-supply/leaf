@@ -13,6 +13,7 @@ import {
   type Button,
   type Card,
   cardOf,
+  coinsGiven,
   type Country,
   type Does,
   NOTHING_ASKED,
@@ -37,7 +38,7 @@ export interface CountryOut {
   later(): void;
   /** The map out over the member's home and the capital, to choose another home. */
   map(): void;
-  /** A founder's gift said: Leaf is told, and its card goes. */
+  /** A card said once (a founder's gift, a land refund) said: Leaf is told, and its card goes. */
   told(): void;
   /** A founder's gift's pictures, as its card shows them: their banner and their trap. */
   gift(): { readonly banner: HTMLCanvasElement; readonly trap: HTMLCanvasElement };
@@ -68,7 +69,17 @@ const TONE: Readonly<Record<Button["tone"], string>> = {
 };
 /** A question asked or a refusal said is for the thing picked when it was: picking another forgets it. */
 const keyOf = (p: Picked): string =>
-  p === null ? "" : "site" in p ? `s${p.site}` : "town" in p ? `t${p.town}` : "gift" in p ? "gift" : "nowhere";
+  p === null
+    ? ""
+    : "site" in p
+      ? `s${p.site}`
+      : "town" in p
+        ? `t${p.town}`
+        : "gift" in p
+          ? "gift"
+          : "refund" in p
+            ? "refund"
+            : "nowhere";
 
 /** A town's order bar: filled as far as all who gave have given, its count beside it. */
 function barOf(bar: { readonly done: number; readonly of: number }): HTMLElement {
@@ -299,6 +310,21 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
       ),
       ...(card.town ? townRows(card.town, goodPicture, travel) : []),
       card.gift === undefined ? null : giftRow(card.gift),
+      // Coins a card gives (a land refund): the coin picture over its value, as the gift's Coins are drawn.
+      card.given === undefined
+        ? null
+        : el(
+            "div",
+            "k-figures",
+            {},
+            el(
+              "figure",
+              "",
+              {},
+              icon("coin", 2),
+              el("figcaption", "k-read", {}, el("span", "k-title", {}, coinsGiven(card.given))),
+            ),
+          ),
       card.said === null ? null : el("p", "k-read k-coral", { role: "alert" }, card.said),
       card.land === undefined ? null : landOf(card.land),
       card.question === null ? null : el("p", "k-read c-question", {}, card.question),
@@ -344,7 +370,8 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
       );
     const card = pick === null ? cardOf(s, state.asked) : pick.card;
     dock.hidden = card === null;
-    dock.classList.toggle("moment", card?.gift !== undefined);
+    // A card said once (a founder's gift, a land refund) is a moment: centred, on the kit's moment panel.
+    dock.classList.toggle("moment", card?.gift !== undefined || card?.given !== undefined);
     key.hidden = s.view !== "map" || pick !== null;
     line.hidden = s.view !== "map" && pick === null;
     root.classList.toggle("carded", card !== null);

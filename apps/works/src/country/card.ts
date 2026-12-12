@@ -25,6 +25,8 @@ export interface Claims {
   readonly returned: readonly { readonly piece: string; readonly count: number }[];
   /** A founder's gift their page has yet to say: the Coins it paid; none (or null) for none. */
   readonly gift?: { readonly coins: number } | null;
+  /** A land refund their page has yet to say: the Coins it paid; none (or null) for none. */
+  readonly refund?: { readonly coins: number } | null;
 }
 /** A town's board as Leaf tells it (`GET /v1/game/world/towns`): its open order, its next, how many have filled, what you were paid. */
 export interface Board {
@@ -45,11 +47,21 @@ export interface Board {
 /** Where the trap is: standing at a node, or on a ride (`left` on the same clock as `now`). */
 export type Trap = { readonly at: number } | { readonly ride: Ride };
 /**
- * A site, a town, nothing, `nowhere` (a built yard on no site for which no free home fits: its card says so), or a
- * founder's `gift`, said once.
+ * A site, a town, nothing, `nowhere` (a built yard on no site for which no free home fits: its card says so), or a card
+ * said once: a founder's `gift`, or a land `refund`.
  */
 export type Picked =
-  { readonly site: number } | { readonly town: number } | { readonly nowhere: true } | { readonly gift: number } | null;
+  | { readonly site: number }
+  | { readonly town: number }
+  | { readonly nowhere: true }
+  | { readonly gift: number }
+  | { readonly refund: number }
+  | null;
+/** A card said once, till it is left: Leaf is told by its kind (`POST /v1/game/world/<kind>`). */
+export type Said = "gift" | "refund";
+/** Which card said once is picked, if one is. */
+export const saidOf = (p: Picked): Said | null =>
+  p === null ? null : "gift" in p ? "gift" : "refund" in p ? "refund" : null;
 export type View = "yard" | "map";
 const REFUSALS = [
   "taken",
@@ -143,6 +155,8 @@ export interface Card {
   };
   /** The captions under the three pictures of a founder's gift. */
   readonly gift?: { readonly banner: string; readonly trap: string; readonly coins: string };
+  /** Coins the card gives, shown under the coin picture as `coinsGiven` says them: a land refund. */
+  readonly given?: number;
 }
 export interface Status {
   readonly text: string;
@@ -662,20 +676,34 @@ export function giftCard(coins: number): Card {
   };
 }
 /**
- * The card as `next` is picked over `now`, `after` the card a founder's gift held back. Leaving the gift however it is
- * left (its button, its close, a press on the map) tells Leaf once (`told`); closed, the card that waited shows
- * (`shown`); something else picked instead, the one that waited is kept for a later open.
+ * The card as `next` is picked over `now`, `after` the card a card said once held back. Leaving a card said once however
+ * it is left (its button, its close, a press on the map) tells Leaf once, by its kind (`told`); closed, the card that
+ * waited shows (`shown`); something else picked instead, the one that waited is kept for a later open.
  */
 export function nextCard(
   now: Picked,
   next: Picked,
   after: Picked,
-): { readonly picked: Picked; readonly told: boolean; readonly shown: boolean } {
-  const leaving = now !== null && "gift" in now && (next === null || !("gift" in next));
-  if (!leaving) return { picked: next, told: false, shown: false };
-  return next === null
-    ? { picked: after, told: true, shown: after !== null }
-    : { picked: next, told: true, shown: false };
+): { readonly picked: Picked; readonly told: Said | null; readonly shown: boolean } {
+  const told = saidOf(now);
+  if (told === null || (next !== null && saidOf(next) !== null)) return { picked: next, told: null, shown: false };
+  return next === null ? { picked: after, told, shown: after !== null } : { picked: next, told, shown: false };
+}
+
+/** The Coins a card gives, as its value says them beside the coin picture: "+5,401,000 Coins". */
+export const coinsGiven = (coins: number): string => `+${whole(coins)} Coins`;
+
+/** The card a member whose land got cheaper is shown once, the first time they open the Works after it was paid back. */
+export function refundCard(coins: number): Card {
+  return {
+    title: "Land got cheaper",
+    under: "",
+    lines: [],
+    said: null,
+    question: null,
+    buttons: [{ label: "Thanks", does: { told: true }, tone: "yes" }],
+    given: coins,
+  };
 }
 
 /** Said on the card of a home Leaf picked for a yard as it laid it on the world. */
@@ -721,6 +749,7 @@ export const NO_FIT = "No free site holds your yard yet. More homes come as the 
 export function cardOf(c: Country, asked: Asked = NOTHING_ASKED): Card | null {
   if (c.picked === null) return null;
   if ("gift" in c.picked) return giftCard(c.picked.gift);
+  if ("refund" in c.picked) return refundCard(c.picked.refund);
   if ("nowhere" in c.picked)
     return {
       title: "No home yet",

@@ -10,6 +10,7 @@ import {
   type Board,
   cardOf,
   type Claims,
+  coinsGiven,
   type Country,
   FIRST_HOME,
   hasRoom,
@@ -692,10 +693,10 @@ describe("a founder", () => {
 
   test("leaves the gift card however it is left, told once: closed, the card behind it shows; a press elsewhere keeps it", () => {
     const [gift, home, other] = [{ gift: 1000 }, { site: homeSite.id }, { site: takenSite.id }] as const;
-    expect(nextCard(gift, null, home)).toEqual({ picked: home, told: true, shown: true });
-    expect(nextCard(gift, other, home)).toEqual({ picked: other, told: true, shown: false });
-    expect(nextCard(gift, null, null)).toEqual({ picked: null, told: true, shown: false });
-    expect(nextCard(home, other, null)).toEqual({ picked: other, told: false, shown: false });
+    expect(nextCard(gift, null, home)).toEqual({ picked: home, told: "gift", shown: true });
+    expect(nextCard(gift, other, home)).toEqual({ picked: other, told: "gift", shown: false });
+    expect(nextCard(gift, null, null)).toEqual({ picked: null, told: "gift", shown: false });
+    expect(nextCard(home, other, null)).toEqual({ picked: other, told: null, shown: false });
   });
 
   test("is told their gift once: its pictures, the Coins it paid, a line under each, and one button", () => {
@@ -704,5 +705,28 @@ describe("a founder", () => {
     expect(card?.lines).toEqual(["Thank you for testing Leaf."]);
     expect(card?.gift).toEqual({ banner: "Banner", trap: "Trap", coins: "12,400" });
     expect(card?.buttons).toEqual([{ label: "Thanks", does: { told: true }, tone: "yes" }]);
+  });
+});
+
+describe("land that got cheaper", () => {
+  test("is told once: its title, the Coins paid back as a value, and one button", () => {
+    const card = cardOf(at(HOME, { refund: 5_401_000 }));
+    expect(card?.title).toBe("Land got cheaper");
+    expect(card?.lines).toEqual([]);
+    expect(card?.given).toBe(5_401_000);
+    expect(coinsGiven(5_401_000)).toBe("+5,401,000 Coins");
+    expect(card?.buttons).toEqual([{ label: "Thanks", does: { told: true }, tone: "yes" }]);
+    expect(card?.gift).toBeUndefined();
+  });
+
+  test("comes after a founder's gift, each told by its own kind, and the card they held back last", () => {
+    const [gift, refund, home] = [{ gift: 1000 }, { refund: 5000 }, { site: homeSite.id }] as const;
+    expect(nextCard(gift, null, refund)).toEqual({ picked: refund, told: "gift", shown: true });
+    expect(nextCard(refund, null, home)).toEqual({ picked: home, told: "refund", shown: true });
+    expect(nextCard(refund, { site: takenSite.id }, home)).toEqual({
+      picked: { site: takenSite.id },
+      told: "refund",
+      shown: false,
+    });
   });
 });
