@@ -697,9 +697,6 @@ function ownPlotsOn(
   });
 }
 
-/** How far apart two bearings are, in radians, the short way round. */
-const apart = (x: number, z: number): number => Math.abs(Math.atan2(Math.sin(x - z), Math.cos(x - z)));
-
 /** The id a plot a yard could buy next carries on under on its land laid again. */
 export const offerId = (id: string): string => `n-${id}`;
 
@@ -763,46 +760,29 @@ function offersOn(g: SiteGround, on: Laying, b: Built, [dx, dy]: readonly [numbe
   // Then all grown together, a tile each in turn, so none is ringed in by one grown before it, each to as many tiles as
   // it had: all of it, or the yard is held.
   const grown = seeded.map(({ seed }) => [seed]);
-  // Each in its own wedge round the yard's land: the tiles whose bearing from the land's middle is nearer its seed's
-  // than any other's. It grows in its wedge first, away from the land's edge, then where it must.
-  let [cx, cz, cn] = [0, 0, 0];
-  on.plot.forEach((q, j) => {
-    if ((q ?? NONE) < from) [cx, cz, cn] = [cx + (j % g.w), cz + Math.floor(j / g.w), cn + 1];
-  });
-  const bearing = (j: number): number =>
-    Math.atan2(Math.floor(j / g.w) - cz / Math.max(1, cn), (j % g.w) - cx / Math.max(1, cn));
-  const bearings = seeded.map(({ seed }) => bearing(seed));
-  const wedgeOf = (j: number): number => {
-    const at = bearing(j);
-    let best = 0;
-    bearings.forEach((t, k) => {
-      if (apart(at, t) < apart(at, bearings[best] ?? 0)) best = k;
-    });
-    return best;
-  };
   for (let more = true; more;) {
     more = false;
     seeded.forEach(({ tiles }, k) => {
       const todo = grown[k] ?? [];
       if (todo.length >= tiles) return;
-      let [inWedge, outward, edge] = [-1, -1, -1];
-      for (const i of todo) {
-        for (const j of besideOf(i, g.w, g.h, near)) {
-          if (!open(j)) continue;
-          if (wedgeOf(j) === k && !mine(j)) {
-            inWedge = j;
-            break;
+      // Away from the yard's land first, so its edge is left for the others' tiles next to it.
+      let edge = -1;
+      for (const i of todo)
+        for (const j of besideOf(i, g.w, g.h, near))
+          if (open(j)) {
+            if (!mine(j)) {
+              on.plot[j] = from + k;
+              todo.push(j);
+              more = true;
+              return;
+            }
+            if (edge < 0) edge = j;
           }
-          if (outward < 0 && !mine(j)) outward = j;
-          if (edge < 0) edge = j;
-        }
-        if (inWedge >= 0) break;
+      if (edge >= 0) {
+        on.plot[edge] = from + k;
+        todo.push(edge);
+        more = true;
       }
-      const take = [inWedge, outward, edge].find((j) => j >= 0);
-      if (take === undefined) return;
-      on.plot[take] = from + k;
-      todo.push(take);
-      more = true;
     });
   }
   // One ringed in by the others is laid again after them: from a tile next to the land with room for all of it.
