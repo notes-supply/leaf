@@ -10,6 +10,7 @@
 import { withDocks } from "./docks.ts";
 import type { Land } from "./land.ts";
 import type { Launches } from "./launches.ts";
+import type { Retired } from "./retired.ts";
 import type { Route } from "./routes.ts";
 import { FACING, layOver, pieceOf } from "./sizes.ts";
 import {
@@ -336,6 +337,8 @@ export interface Yard {
   queue: Goal[];
   line: Goal[];
   got: (Counts | null)[];
+  /** The research gone with smog the yard was kept naming, not yet paid for (`retired.ts`): kept as it was, paid by the next command that pays the till in. */
+  retired: Retired;
   board: Standing[];
   serial: number;
   /** How many standing orders have been handed over. */
@@ -453,6 +456,17 @@ export function hold(y: Yard, g: Goal | -1): void {
 export function changed(y: Yard): void {
   y.wire?.waiting.fill(0);
   y.wire = null;
+}
+
+/** The most a till holds, in thousandths of a Coin: past it, no Leaf reads the yard back (`decode`). */
+export const TILL_MOST = 1e12;
+
+/**
+ * Puts Coins into the till, in thousandths: the one place the till grows. It holds up to `TILL_MOST`, so a yard is
+ * never kept with a till its reader refuses; what would pass it (a billion Coins not yet paid in) is not kept.
+ */
+export function earn(y: Yard, n: number): void {
+  y.till = Math.min(TILL_MOST, y.till + n);
 }
 
 /** Takes the whole Coins out of the till, and says how many. */

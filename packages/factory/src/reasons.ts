@@ -5,6 +5,7 @@ export const REASON = {
   lay: "Belts laid in the Works",
   remove: "Taken away in the Works",
   lower: "Lowered in the Works",
+  back: "Paid back in the Works",
   upgrade: "Upgraded in the Works",
   buyPlot: "A plot for the Works",
   fell: "Felled in the Works",

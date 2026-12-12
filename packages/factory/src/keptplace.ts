@@ -17,7 +17,7 @@ import { keptNames, knownHere, regraded } from "./named.ts";
 import { emptyPlace, emptyYard } from "./newyard.ts";
 import { outpostOf, standHouse } from "./outposts.ts";
 import { ALL_ITEMS, type Goal, highest, HOLDS, isKind, MILLI, NONE, price, REGRADED, SPANS } from "./tables.ts";
-import { counts, reserve, type Yard } from "./yard.ts";
+import { counts, earn, reserve, type Yard } from "./yard.ts";
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -223,7 +223,7 @@ export function outpostsOnto(home: Yard, kept: unknown, lands: Lands, studied: G
       if (p !== null && !outpost.plots.includes(p)) outpost.plots.push(p);
     }
     landOnto(outpost, o, on);
-    home.till += stand(outpost, piecesOn(on, land, pieces), studied, false, false);
+    earn(home, stand(outpost, piecesOn(on, land, pieces), studied, false, false));
   }
   return true;
 }

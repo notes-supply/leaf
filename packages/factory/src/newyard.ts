@@ -5,6 +5,7 @@
  */
 import { type Land, ownedFirst } from "./land.ts";
 import { noLaunches } from "./launches.ts";
+import { NO_RETIRED } from "./retired.ts";
 import { BLUEPRINTS_MOST, DEPOT, GOALS, goalsBelow, nextHand, NONE, openOf, STARTING } from "./tables.ts";
 import { counts, hold, holders, place, tunnels, type Yard } from "./yard.ts";
 
@@ -32,6 +33,7 @@ export const SHARED = [
   "queue",
   "line",
   "got",
+  "retired",
   "board",
   "serial",
   "handed",
@@ -115,6 +117,7 @@ export function emptyYard(land: Land, tier = 0): Yard {
     queue: [],
     line: [],
     got: GOALS.map(() => null),
+    retired: NO_RETIRED,
     board: [],
     serial: 0,
     handed: 0,

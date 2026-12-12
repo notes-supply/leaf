@@ -228,6 +228,15 @@ function mixGoals(y: Yard, mix: (v: number) => void): void {
     mixTally(mix, got);
   });
   mix(y.handed);
+  // The research gone with smog it still names (`retired.ts`), where it names any: what the next pay-in pays for.
+  for (const id of y.retired.done) mixText(mix, id);
+  for (const [id, given] of Object.entries(y.retired.got)) {
+    mixText(mix, id);
+    for (const [name, n] of Object.entries(given)) {
+      mixText(mix, name);
+      mixNum(mix, n);
+    }
+  }
 }
 
 /** Mixes in the orders on the board that count, each with its pay, words, what it wants and what it has; then how far back the board is set, if it is. */

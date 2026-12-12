@@ -15,7 +15,7 @@ import { type KeptLand, keptLandOf, type Lands, piecesOn, tileOn } from "./keptl
 import type { Land } from "./land.ts";
 import { keptBlueprint } from "./prints.ts";
 import { gradeOf, isItem, isKind, MILLI, price, SPANS } from "./tables.ts";
-import type { Yard } from "./yard.ts";
+import { earn, type Yard } from "./yard.ts";
 
 /** Pieces of a kind a placing gave back to their player, the land not holding them where they stood (12-10). */
 export interface Returned {
@@ -106,7 +106,7 @@ function givenBack(y: Yard, kept: readonly KeptPiece[]): Returned[] {
     back.set(o.kind, (back.get(o.kind) ?? 0) + 1);
     if (o.free === true) {
       y.spare[o.kind] = (y.spare[o.kind] ?? 0) + 1;
-      y.till += (price(o.kind, Math.max(1, o.grade ?? 1), o.span ?? 0) - price(o.kind, gradeOf(o.kind))) * MILLI;
+      earn(y, (price(o.kind, Math.max(1, o.grade ?? 1), o.span ?? 0) - price(o.kind, gradeOf(o.kind))) * MILLI);
     }
     for (const thing of [o.item, o.out, o.also, o.more])
       if (thing !== undefined && isItem(thing)) y.depot[thing] = (y.depot[thing] ?? 0) + 1;

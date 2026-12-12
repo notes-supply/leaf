@@ -23,7 +23,7 @@ import { tally, untally } from "./counted.ts";
 import { first, ORDER, ringSize, type Route, shift } from "./kinds/rings.ts";
 import { arrivalOf, deliver, itemTier } from "./orders.ts";
 import { ALL_ITEMS, type Item, ITEM_INFO, itemName, itemNamed } from "./tables.ts";
-import { type Counts, counts, type Yard } from "./yard.ts";
+import { type Counts, counts, earn, type Yard } from "./yard.ts";
 
 /** A town's order as a yard is told it: its number, how many of each thing it wants, the most this member may give of each, and the goods of the order before it. */
 export interface TownOrder {
@@ -145,7 +145,7 @@ export function townAsks(home: Yard, town: number, k: number): boolean {
 /** The town buys thing `k` it is not asking for: at half what the depot pays, into the till, and toward nothing. */
 function sellHalf(home: Yard, k: number): void {
   const coins = Math.floor(arrivalOf(k, home.open.tier) / 2);
-  home.till += coins;
+  earn(home, coins);
   home.sold += coins;
 }
 

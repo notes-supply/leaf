@@ -2,9 +2,10 @@
 // What reading every Works yard with smog gone (2026-12-12, `packages/factory/src/retired.ts`) does, on a database opened
 // read-only: nothing is written, and only numbers are said (no player, no name, no id). Each yard is read by these rules,
 // written again and read once more. It is held to its stored text: the same depot, Coins, goals, research and launches,
-// but what Clean ground and Cleaner ground pay into the till, those two let go, and the launches Roots spent given back.
-// And it is held, to the byte, to the same text with what smog kept taken out by hand and those paid back: so the smog,
-// a slowed piece's work and the research and track gone change nothing else. Pieces and what they hold are counted
+// but the launches Roots spent given back; Clean ground and Cleaner ground stay named until the next command that pays
+// the till in, which pays their folios into the ledger (`payIn`): that is done here on a copy, and held to the folios'
+// worth, the till never past what a reader reads back. And it is held, to the byte, to the same text with what smog kept
+// taken out by hand: so the smog, a slowed piece's work and the research and track gone change nothing else. Pieces and what they hold are counted
 // against the stored text too: a text kept by an older version can read otherwise by being read at all, and does so
 // alike without smog. It counts the yards that kept smog and the plots it slowed when the text was written (step 1 or
 // more: 1,000 on a plot of 192 tiles, by area). Exits 1 if a yard is unreadable or anything moved.
@@ -12,7 +13,9 @@ import { Database } from "bun:sqlite";
 
 import * as F from "@sequoia-leaf/factory";
 import { unpackCells } from "@sequoia-leaf/factory/cells.ts";
-import { isRetired, RETIRED_TRACK, retiredFolios, toldKept } from "@sequoia-leaf/factory/retired.ts";
+import { payIn } from "@sequoia-leaf/factory/did.ts";
+import { REASON } from "@sequoia-leaf/factory/reasons.ts";
+import { isRetired, NO_RETIRED, RETIRED_TRACK, retiredFolios, toldKept } from "@sequoia-leaf/factory/retired.ts";
 
 import { landsOf } from "../src/world/land.ts";
 
@@ -118,34 +121,39 @@ for (const { state } of rows) {
   const plots = smog.reduce((s, p) => s + p.plots, 0);
   if (plots > 0) n.slowed++;
   n.plotsSlowed += plots;
-  // What the research gone pays, at the depot's price at the yard's tier.
-  const refund = retiredFolios(raw).reduce(
-    (s, [name, c]) => s + c * F.arrivalOf(F.itemNamed(name) ?? F.NONE, y.open.tier),
-    0,
+  // What the research gone is owed: its folios at the depot's price at the yard's tier, rounded up; and what the next
+  // pay-in pays for it, on a copy, into the ledger, its till kept as a reader reads it back.
+  const owed = Math.ceil(
+    retiredFolios(y.retired).reduce(
+      (s, [name, c]) => s + c * F.arrivalOf(F.itemNamed(name) ?? F.NONE, y.open.tier),
+      0,
+    ) / F.MILLI,
   );
-  if (refund > 0) [paid.research, paid.coins] = [paid.research + 1, paid.coins + refund];
+  if (owed > 0) [paid.research, paid.coins] = [paid.research + 1, paid.coins + owed];
+  const copy = F.decode(text, lands);
+  const back = copy ? payIn(copy).filter((c) => c.reason === REASON.back) : [];
+  const after2 = copy && F.decode(F.encode(copy), lands);
+  if (back.reduce((s, c) => s + c.amount, 0) !== owed || !after2 || after2.till > F.TILL_MOST) move("the pay-in");
   const levels = isRec(raw.launches) && isRec(raw.launches.levels) ? raw.launches.levels : {};
   const roots = typeof levels[RETIRED_TRACK.id] === "number" ? F.levelsCost(Number(levels[RETIRED_TRACK.id])) : 0;
   if (roots > 0) [paid.roots, paid.launches] = [paid.roots + 1, paid.launches + roots];
   // Held to the same text without what smog kept, paid back: to the byte.
   const plain = F.decode(JSON.stringify(plainOf(raw, roots)), lands);
-  if (plain !== null) plain.till += refund;
-  if (plain === null || F.encode(plain) !== text || F.check(plain) !== F.check(y)) move("the yard read without smog");
+  y.retired = NO_RETIRED;
+  if (plain === null || F.encode(plain) !== F.encode(y) || F.check(plain) !== F.check(y))
+    move("the yard read without smog");
   // Held to the stored text: everything but what the change lets go or pays back.
   if (!same(pieces(raw), pieces(after))) n.older++;
   if (!same(tallied(raw.depot), tallied(after.depot))) move("depot");
   for (const k of ["bank", "sold", "paid", "handed"]) if (raw[k] !== after[k]) move(k);
   const kept = (v: unknown): unknown[] => list(v).filter((id) => !isRetired(id));
-  if (!same(kept(raw.done), after.done)) move("goals done");
+  if (!same(kept(raw.done), kept(after.done))) move("goals done");
   if (!same(kept(raw.line), list(after.line))) move("research line");
-  const got = tallied(raw.got).filter(([id]) => !isRetired(id));
-  if (
-    !same(
-      got.map(([id, v]) => [id, tallied(v)]),
-      tallied(after.got).map(([id, v]) => [id, tallied(v)]),
-    )
-  )
-    move("given");
+  const given = (r: Rec): unknown[] =>
+    tallied(r.got)
+      .filter(([id]) => !isRetired(id))
+      .map(([id, v]) => [id, tallied(v)]);
+  if (!same(given(raw), given(after))) move("given");
   const launched = (r: Rec, part: string): [string, unknown][] => tallied(isRec(r.launches) ? r.launches[part] : {});
   const spent = launched(raw, "spent")
     .map(([k, v]): [string, unknown] => [k, k === F.LAUNCH_KINDS[heavy] ? Number(v) - roots : v])
@@ -162,7 +170,7 @@ console.log(
   `kept smog on any plot: ${n.smoggy} yards; slowed when written: ${n.plotsSlowed} plots, in ${n.slowed} yards`,
 );
 console.log(
-  `paid back: Clean ground and Cleaner ground, ${paid.research} yards, ${fmt(paid.coins / F.MILLI)} Coins into the till; Roots, ${paid.roots} yards, ${fmt(paid.launches)} heavy rocket launches`,
+  `paid back: Clean ground and Cleaner ground, ${paid.research} yards, ${fmt(paid.coins)} Coins at the next pay-in; Roots, ${paid.roots} yards, ${fmt(paid.launches)} heavy rocket launches`,
 );
 console.log(
   `moved otherwise: ${moved.size === 0 ? "nothing" : [...moved].map(([what, c]) => `${what} in ${c} yards`).join(", ")}`,

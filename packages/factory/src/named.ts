@@ -31,7 +31,7 @@ import { KNOWN_AT_10 } from "./known10.ts";
 import { type Land, plotNamed } from "./land.ts";
 import { anyLaunches, launchNames } from "./launches.ts";
 import type { KeptBlueprint } from "./prints.ts";
-import { isRetired } from "./retired.ts";
+import { anyRetired, isRetired } from "./retired.ts";
 import {
   ALL_ITEMS,
   ALL_KINDS,
@@ -367,6 +367,7 @@ function kindPast(y: Yard): boolean {
  * says what the whole scan says (`knownAt10`).
  */
 export function pastTen(y: Yard): boolean {
+  if (anyRetired(y.retired)) return true;
   if (anyLaunches(y.launches) || gradePast(y, KNOWN_AT_10.grade)) return true;
   const goals = [...y.done, ...y.line, ...y.queue, y.hand];
   if (goals.some((g) => LATER_GOAL[g] === 1) || y.got.some((got, g) => got && LATER_GOAL[g] === 1)) return true;
