@@ -1,8 +1,8 @@
 /**
- * Endless research (tier 10): four tracks, each fed by one kind of launch (`LAUNCH_KINDS`), each raising
+ * Endless research (tier 10): tracks, each fed by one kind of launch (`LAUNCH_KINDS`), each raising
  * one number the yard already has (`Open`). Raising a track a level spends launches of its kind, as
  * many as the level it rises to: level 1 costs 1, level 2 two more, level n n more, n(n + 1) / 2 in
- * all. Each level adds a small step, never compounded: for three tracks 5% of the number the yard's
+ * all. Each level adds a small step, never compounded: for each track but Sidings, 5% of the number the yard's
  * own goals give it (what its research has made it: a crate's 4,096 after Steel crates), rounded down
  * to a whole number; for Sidings one more cart stop, since 5% of a handful of stops is none.
  *

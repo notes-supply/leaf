@@ -1,5 +1,5 @@
 /**
- * Endless research on the research screen (tier 10): a card for each of the four tracks, once the yard
+ * Endless research on the research screen (tier 10): a card for each track, once the yard
  * is at tier 10. Each says its level, what the number it raises is now, what the next level makes it,
  * how many launches of which kind that level spends and how many of those are unspent, with a button
  * that raises it; a track at its top says it is full. Before the scholars' log unlocks it, one card
@@ -20,6 +20,7 @@ import {
   TIERS,
   trackOf,
   type TrackReading,
+  TRACKS,
   type Yard,
 } from "@sequoia-leaf/factory";
 import { el } from "@sequoia-leaf/kit/dom.ts";
@@ -141,7 +142,7 @@ export function tracksSection(p: TracksPrint): HTMLElement[] {
         "k-card goal locked",
         { "data-track": "" },
         el("div", "k-read", {
-          text: "Spend rocket launches to raise four tracks, a little each level, for good.",
+          text: `Spend rocket launches to raise ${num(TRACKS.length)} tracks, a little each level, for good.`,
         }),
         el("div", "k-read k-dim", {
           text: `Unlock it with ${GOALS[LOG]?.title ?? ""}, a tier ${LAST} project.`,
