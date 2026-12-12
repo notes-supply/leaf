@@ -239,7 +239,7 @@ describe("tier 10's tables", () => {
       expect(r.what.split(". ").every((s) => says.includes(s.replace(/\.$/, "")))).toBe(true);
     }
     expect(F.unlockedBy(F.goal("heavypad"), F.LAND)[0]?.says).toBe(
-      "A launch pad can be set to the heavy rocket. It takes 2,000 steel hulls, 8,000 rocket fuel and 2,500 charged cells at once.",
+      "A launch pad can be set to the heavy rocket. It takes 2,000 steel hulls, 8,000 rocket fuel and 2,500 charged cells at once. Its launches feed Crates.",
     );
   });
 

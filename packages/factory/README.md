@@ -778,11 +778,11 @@ pad set to one before it, by command (`recipe`), stood again, in a blueprint or 
 which unlock the steel hull; steel hulls; one more launch, which unlocks endless research; a heavy
 rocket; and the long road, eight of them.
 
-**Endless research** (`content/tracks.ts`, `tracks.ts`): four tracks, each fed by one kind of launch
-(`LAUNCH_KINDS`: `any` counts every rocket's launch but the test rocket's), each raising a number the
-yard has: Sidings the cart stops (road), Flywheel the depot's power (wire), Nights the time the yard
-runs unwatched (dish) and Crates a crate's room (any). Heavy launches are counted, and no track spends
-them.
+**Endless research** (`content/tracks.ts`, `tracks.ts`): tracks (`TRACKS`), each fed by one kind of
+launch (`LAUNCH_KINDS`: `any` counts every rocket's launch but the test rocket's), each raising a number
+the yard has: Sidings the cart stops (road), Flywheel the depot's power (wire), Nights the time the yard
+runs unwatched (dish) and Crates a crate's room (any). A heavy rocket's launch counts as `any`, so it
+feeds Crates; its own count, `heavy`, feeds no track.
 `raiseTrack` names a track and the level the page showed it at (`raisetrack.ts`): it needs the
 scholars' log (`Unlocks.tracks`, refused `locked`), and is refused `cannot_raise` at another level, at
 the track's top, or short of launches of its kind not yet spent. Level n spends n of them, so n(n + 1)

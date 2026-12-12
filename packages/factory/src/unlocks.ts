@@ -353,14 +353,16 @@ const gradesOf = (u: Unlocks): Unlock[] =>
 
 /**
  * A rocket in a sentence: what a pad set to it takes at once, and the track of endless research its
- * launches feed, beside Crates, which every launch feeds.
+ * launches feed: its own kind's, beside Crates, which every launch feeds; Crates alone for a rocket with
+ * no track of its own kind (the heavy rocket).
  */
 export function rocketSays(r: Rocket): string {
   // Its parts as its table names them: the hulls first.
   const parts = Object.entries(ROCKETS[r.n]?.parts ?? {}).map(
     ([name, need]) => `${num(need ?? 0)} ${ITEM_INFO[itemNamed(name) ?? NONE]?.many ?? ""}`,
   );
-  const own = TRACKS.find((t) => t.fed !== "any" && r.kinds.includes(LAUNCH_KINDS.indexOf(t.fed)));
+  const fed = (t: (typeof TRACKS)[number]): boolean => r.kinds.includes(LAUNCH_KINDS.indexOf(t.fed));
+  const own = TRACKS.find((t) => t.fed !== "any" && fed(t)) ?? TRACKS.find((t) => t.fed === "any" && fed(t));
   const feeds = own ? ` Its launches feed ${own.name}.` : "";
   return `A launch pad can be set to the ${r.name.toLowerCase()}. It takes ${listed([...parts, `${num(r.cells)} charged cells`])} at once.${feeds}`;
 }
