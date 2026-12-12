@@ -24,7 +24,15 @@ import { go, type Ride, seen } from "@sequoia-leaf/world/ride";
 
 import { TILE } from "../art/belts.ts";
 import { beingTaken, cameraHooks, furthestStep, holdView, inset, restAt, takeTo, zoomSteps } from "../camera.ts";
-import { countrySiteAt, countrySiteIn, countrySites, countryWorld, joined } from "../country-behind.ts";
+import {
+  countryBaked,
+  countryMarksMoved,
+  countrySiteAt,
+  countrySiteIn,
+  countrySites,
+  countryWorld,
+  joined,
+} from "../country-behind.ts";
 import { tellGate } from "../figure/gate.ts";
 import { SKINS } from "../figure/skins.ts";
 import { youAt } from "../figure/you.ts";
@@ -65,7 +73,7 @@ import { cartsShown, drawCarts, heardAll, ownCarts } from "./carts.ts";
 import { countryUi, type Shown } from "./country.ts";
 import { giftPictures } from "./gift.ts";
 import { HOME_COLOURS, homeColourOf } from "./home-colours.ts";
-import { drawMarks, type Hatching, type SiteMark } from "./marks.ts";
+import { drawMarks, type Hatching, marksMoved, type SiteMark } from "./marks.ts";
 import {
   closePick,
   drawWay,
@@ -550,19 +558,31 @@ function over(p: Painter, corner: Pt): void {
   if (w === null) return;
   const sites = countrySites();
   if (sites === undefined) return;
-  const all = marksNow(w);
-  inWorld(p, corner, (gl, cam, fw, fh) => drawMarks(gl, cam, fw, fh, sites, all, hatching(S.view.dpr)));
+  // Where the country came from its kept tiles, the marks are painted into them: only the picked site's is drawn.
+  const marks = marksNow(w);
+  const live = countryBaked() ? marks.picked : marks.all;
+  inWorld(p, corner, (gl, cam, fw, fh) => drawMarks(gl, cam, fw, fh, sites, live, hatching(S.view.dpr)));
 }
+
+/** The marks over the map: all of them, those painted into the country's kept tiles (all but the picked site's), and the picked site's. */
+interface Marks {
+  readonly all: readonly SiteMark[];
+  readonly baked: readonly SiteMark[];
+  readonly picked: readonly SiteMark[];
+}
+
+/** The marks painted into the country's kept tiles as last told (`marksMoved`). */
+const bakedTold: { marks: readonly SiteMark[] } = { marks: [] };
 
 /** Each world's sites' places in its list, by id. */
 const placesOf = new WeakMap<World, ReadonlyMap<number, number>>();
 /** The marks, worked out again only when what they say changes. */
-const keptMarks = keptList<readonly SiteMark[]>();
+const keptMarks = keptList<Marks>();
 /** The map's labels (`joined.labels`), made again only when what they say changes. */
 const keptLabels = keptList<readonly Label[]>();
 
 /** The marks over the map now: the same list, and no work a home, until what they say changes. */
-function marksNow(w: World): readonly SiteMark[] {
+function marksNow(w: World): Marks {
   // From `YARDS_FROM` a neighbour's yard is drawn on its site, once it has come.
   const yards = TILE * S.view.z >= YARDS_FROM;
   const grown = countryWorld();
@@ -571,7 +591,7 @@ function marksNow(w: World): readonly SiteMark[] {
 }
 
 /** The marks over the map, worked out (`marksNow`). */
-function marksFor(w: World, grown: ReturnType<typeof countryWorld>, yards: boolean): readonly SiteMark[] {
+function marksFor(w: World, grown: ReturnType<typeof countryWorld>, yards: boolean): Marks {
   let places = placesOf.get(w);
   if (places === undefined) placesOf.set(w, (places = new Map(w.sites.map((s, k) => [s.id, k]))));
   // A site by its region and its place in that region's sites, as sites.png names it.
@@ -603,8 +623,8 @@ function marksFor(w: World, grown: ReturnType<typeof countryWorld>, yards: boole
     else all.push({ ...b, wash: NO_WASH, edge: LEAF, px: 2 });
   }
   const picked = on.picked !== null && "site" in on.picked ? box(on.picked.site) : undefined;
-  if (picked !== undefined) all.push({ ...picked, wash: NO_WASH, edge: CREAM, px: 3 });
-  return all;
+  const pickedMarks: SiteMark[] = picked === undefined ? [] : [{ ...picked, wash: NO_WASH, edge: CREAM, px: 3 }];
+  return { all: [...all, ...pickedMarks], baked: all, picked: pickedMarks };
 }
 
 /** The trap, over everything else of the frame (the yard's own picture, the towns' names): where its ride has it, or standing at its node facing the way a ride from there sets off; the member drives. */
@@ -649,6 +669,25 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     });
   };
   joined.under = drawWay;
+  // The marks painted into the country's kept tiles below 8 pixels a tile, the same as drawn over it, at the page's
+  // pixels (the hatching's are the device's); before each frame, the tiles of any whose mark changed are made again.
+  joined.bake = {
+    key: () => String(S.view.dpr),
+    draw: (gl, cam, fw, fh) => {
+      const sites = countrySites();
+      const world = on.world;
+      if (sites === undefined || world === null) return;
+      drawMarks(gl, cam, fw, fh, sites, marksNow(world).baked, hatching(S.view.dpr), "bake");
+    },
+  };
+  joined.before = () => {
+    const world = on.world;
+    if (world === null) return;
+    const { baked } = marksNow(world);
+    if (baked === bakedTold.marks) return;
+    countryMarksMoved(marksMoved(bakedTold.marks, baked));
+    bakedTold.marks = baked;
+  };
   sendHooks.pick = openPick;
   Object.assign(pickHooks, {
     world: () => on.world,
