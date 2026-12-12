@@ -3,7 +3,7 @@
   "at": "2026-12-12T22:00Z",
   "title": "zooming out in the works got less chunky",
   "lines": [
-    "zooming out in The Works now draws the visible map in one go on the first frame, instead of redrawing the whole country every frame.",
-    "on a slow software renderer the first frame went from about 2.5 seconds to about 10 milliseconds. fast cards barely notice."
+    "zooming out in The Works used to redraw the whole country every frame until the new view was ready. now the view is ready on the first frame.",
+    "on a slow machine that was about 2 seconds of stutter after each zoom step. fast cards barely notice."
   ]
 }
