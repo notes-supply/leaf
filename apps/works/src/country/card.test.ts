@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { fits, yardNeeds } from "@sequoia-leaf/country";
+import { aPage } from "@sequoia-leaf/kit/standin.ts";
 import { readWorld, type Site, STAND } from "@sequoia-leaf/world";
 import { go, seconds } from "@sequoia-leaf/world/ride";
 
@@ -40,6 +41,7 @@ import {
   tooSmall,
   townLabel,
 } from "./card.ts";
+import type { Shown } from "./country.ts";
 import { townStands } from "./squares.ts";
 
 const world = readWorld(await Bun.file(new URL("../../../../packages/world/data/world.json", import.meta.url)).text());
@@ -201,23 +203,23 @@ describe("what the card offers", () => {
       expect(onHall(stands, middle(house))).toBeFalse();
   });
 
+  const board: Board = {
+    town: world.towns.indexOf(town),
+    order: {
+      n: 3,
+      want: { pipe: 40, pot: 20 },
+      given: { pipe: 30, pot: 5 },
+      members: 3,
+      yours: { pipe: 10 },
+      cap: { pipe: 10, pot: 5 },
+      pay: 1_000,
+    },
+    next: { plank: 400 },
+    filled: 2,
+    paid: null,
+  };
+
   test("a town with an order: what it wants and how far along, how many gave and yours, its pay and the next, a bar; no names", () => {
-    const place = world.towns.indexOf(town);
-    const board: Board = {
-      town: place,
-      order: {
-        n: 3,
-        want: { pipe: 40, pot: 20 },
-        given: { pipe: 30, pot: 5 },
-        members: 3,
-        yours: { pipe: 10 },
-        cap: { pipe: 10, pot: 5 },
-        pay: 1_000,
-      },
-      next: { plank: 400 },
-      filled: 2,
-      paid: null,
-    };
     const card = cardOf({ ...at(NONE, { town: town.id }), boards: [board], many });
     expect(card?.town?.order).toEqual({
       n: 3,
@@ -232,6 +234,57 @@ describe("what the card offers", () => {
       share: { now: 166, most: 250 },
       next: [{ item: "plank", name: "planks", count: 400 }],
     });
+  });
+
+  test("a ride tick changes the seconds and keeps the focused Next good in place until the order changes", async () => {
+    const page = aPage();
+    try {
+      const { countryUi } = await import("./country.ts");
+      const idle = (): never => expect.unreachable("no action pressed");
+      const ui = countryUi(document.body, {
+        select: idle,
+        go: idle,
+        claim: idle,
+        giveUp: idle,
+        again: idle,
+        yard: idle,
+        later: idle,
+        map: idle,
+        told: idle,
+        gift: idle,
+        land: idle,
+        hall: idle,
+        send: idle,
+        back: idle,
+      });
+      const ride = go(world, square, town.node, 0);
+      const shown: Shown = {
+        ...at(NONE, { town: town.id }, { ride }),
+        boards: [board],
+        many,
+        view: "map",
+        pick: null,
+      };
+      ui.draw(shown);
+      const next = () => document.body.querySelector(".c-next")?.querySelector<HTMLElement>(".k-link");
+      const good = next() ?? expect.unreachable("a link to the next good");
+      good.focus();
+      const left = Math.ceil(seconds(world, ride));
+      const time = page.body.querySelectorAll("b").find((b) => b.childNodes[0]?.textContent === `${left} s`);
+      if (!time) throw new Error("no travel time");
+      ui.draw({ ...shown, now: 1 });
+      expect(time.childNodes[0]?.textContent).toBe(`${left - 1} s`);
+      expect(next()).toBe(good);
+      expect(good.isConnected).toBeTrue();
+      expect(document.activeElement).toBe(good);
+      ui.draw({ ...shown, now: left, trap: { at: town.node } });
+      expect(time.childNodes[0]?.textContent).toBe("Here");
+      expect(next()).toBe(good);
+      ui.draw({ ...shown, now: left, boards: [{ ...board, next: null }] });
+      expect(next()).toBeUndefined();
+    } finally {
+      page.done();
+    }
   });
 });
 
@@ -649,7 +702,7 @@ describe("a founder", () => {
     const card = cardOf(at(founders, { gift: 12_400 }));
     expect(card?.title).toBe("A founder's gift");
     expect(card?.lines).toEqual(["Thank you for testing Leaf."]);
-    expect(card?.gift).toEqual({ coins: 12_400, says: ["Gate banner", "Your trap", "Coins"] });
+    expect(card?.gift).toEqual({ banner: "Banner", trap: "Trap", coins: "12,400" });
     expect(card?.buttons).toEqual([{ label: "Thanks", does: { told: true }, tone: "yes" }]);
   });
 });

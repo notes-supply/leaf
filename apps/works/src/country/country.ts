@@ -90,13 +90,16 @@ function barOf(bar: { readonly done: number; readonly of: number }): HTMLElement
   );
 }
 
-const stat = (label: string, value: string): HTMLElement =>
+const stat = (label: string | Text, value: string | Text): HTMLElement =>
   el("div", "k-info-stat", {}, el("span", "k-label", {}, label), el("b", "", {}, value));
 
 /** Keep the same two counts in the same columns across all the goods, including ones you haven't sent yet. */
-function townRows(town: NonNullable<Card["town"]>, picture: (item: string) => Node | null): HTMLElement[] {
-  const { homes, away, riding, order } = town;
-  const travel = away === 0 ? stat("Your trap", "Here") : stat(riding ? "On the way" : "Away", `${whole(away)} s`);
+function townRows(
+  town: NonNullable<Card["town"]>,
+  picture: (item: string) => Node | null,
+  travel: HTMLElement,
+): HTMLElement[] {
+  const { homes, order } = town;
   const last = el("div", "c-pair", {}, stat("Homes free", `${whole(homes.free)} of ${whole(homes.of)}`), travel);
   if (!order) return [last];
   const { n, members, filled, goods, pay, share, next } = order;
@@ -173,6 +176,9 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
   const line = el("div", "c-status k-plaque", { role: "status" });
   const body = el("div", "c-body k-scroll");
   const buttons = el("div", "k-wrap c-buttons");
+  const travelLabel = document.createTextNode("");
+  const travelTime = document.createTextNode("");
+  const travel = stat(travelLabel, travelTime);
   let items: ReturnType<typeof makeItems> | undefined;
   const goodPicture = (name: string): Node | null => {
     const item = itemNamed(name);
@@ -196,7 +202,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     asked: NOTHING_ASKED,
     busy: false,
     keyed: false,
-    // Keep an unchanged pick or title on the page under the player's finger or keyboard focus.
+    // Keep unchanged picks, titles and town goods on the page under the player's finger or keyboard focus.
     drawn: "",
   };
 
@@ -253,15 +259,15 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
   let pictured: ReturnType<CountryOut["gift"]> | null = null;
   const giftRow = (gift: NonNullable<Card["gift"]>): HTMLElement => {
     pictured ??= out.gift();
-    const figure = (art: HTMLElement, ...label: (string | HTMLElement)[]): HTMLElement =>
-      el("figure", "", {}, art, el("figcaption", "k-read", {}, ...label));
+    const figure = (art: HTMLElement, label: string | HTMLElement): HTMLElement =>
+      el("figure", "", {}, art, el("figcaption", "k-read", {}, label));
     return el(
       "div",
       "k-figures",
       {},
-      figure(pictured.banner, gift.says[0]),
-      figure(pictured.trap, gift.says[1]),
-      figure(icon("coin", 2), el("span", "k-title", {}, whole(gift.coins)), " ", gift.says[2]),
+      figure(pictured.banner, gift.banner),
+      figure(pictured.trap, gift.trap),
+      figure(icon("coin", 2), el("span", "k-title", {}, gift.coins)),
     );
   };
   const cardBody = (card: Card): Node[] =>
@@ -291,7 +297,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
           ? el("p", "k-read", {}, l)
           : el("p", "k-read", {}, "Home of ", el("span", "k-pix", {}, playerName(l))),
       ),
-      ...(card.town ? townRows(card.town, goodPicture) : []),
+      ...(card.town ? townRows(card.town, goodPicture, travel) : []),
       card.gift === undefined ? null : giftRow(card.gift),
       card.said === null ? null : el("p", "k-read k-coral", { role: "alert" }, card.said),
       card.land === undefined ? null : landOf(card.land),
@@ -345,9 +351,17 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     // While a card is open the yard's own bars give way to it on a narrow or short screen (`country.css`).
     document.body.classList.toggle("carded", card !== null);
     root.classList.toggle("keyed", state.keyed);
-    const keep = pick !== null || card?.lines.some((l) => typeof l !== "string");
-    const drawn = keep ? JSON.stringify(card) : "";
-    if (!keep || drawn !== state.drawn) {
+    let drawn = "";
+    if (card?.town) {
+      // A ride changes just the travel stat. Replacing the Next links would close a good's open card.
+      const { away, riding, ...town } = card.town;
+      const label = away === 0 ? "Your trap" : riding ? "On the way" : "Away";
+      const time = away === 0 ? "Here" : `${whole(away)} s`;
+      if (travelLabel.textContent !== label) travelLabel.textContent = label;
+      if (travelTime.textContent !== time) travelTime.textContent = time;
+      drawn = JSON.stringify([state.busy, { ...card, town }]);
+    } else if (pick !== null || card?.lines.some((l) => typeof l !== "string")) drawn = JSON.stringify(card);
+    if (drawn === "" || drawn !== state.drawn) {
       body.replaceChildren(...(card === null ? [] : cardBody(card)));
       buttons.replaceChildren(...(card?.buttons ?? []).map(button));
     }

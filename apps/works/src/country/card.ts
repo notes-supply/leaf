@@ -141,8 +141,8 @@ export interface Card {
     readonly riding: boolean;
     readonly order: ReturnType<typeof orderOf>;
   };
-  /** A founder's gift, shown: the Coins, and the line under each of its pictures (the banner, the trap, the Coins). */
-  readonly gift?: { readonly coins: number; readonly says: readonly [string, string, string] };
+  /** The captions under the three pictures of a founder's gift. */
+  readonly gift?: { readonly banner: string; readonly trap: string; readonly coins: string };
 }
 export interface Status {
   readonly text: string;
@@ -658,7 +658,7 @@ export function giftCard(coins: number): Card {
     said: null,
     question: null,
     buttons: [{ label: "Thanks", does: { told: true }, tone: "yes" }],
-    gift: { coins, says: ["Gate banner", "Your trap", "Coins"] },
+    gift: { banner: "Banner", trap: "Trap", coins: whole(coins) },
   };
 }
 /**
