@@ -35,6 +35,9 @@ export const SHAPES: readonly [string, string][] = [
   ["offer worked", "yards with a plot for sale holding a thing that cannot be worked once bought"],
   ["moat", "yards with over 8 tiles on no plot between the land and the plots round it"],
   ["pockets", "yards with dry ground on no plot closed in by their plots"],
+  ["cheaper", "yards with a plot for sale at a lower step than before"],
+  ["larger", "yards with a plot for sale grown past the tripwire"],
+  ["outside", "yards with plot tiles past the site's outline"],
 ];
 
 export { NEAR, WATER_SIDE } from "../src/world/relay-gate.ts";

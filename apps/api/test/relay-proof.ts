@@ -15,7 +15,7 @@ import { bought, must, staged, STAGES } from "@sequoia-leaf/factory/test/yards.t
 import { readWorld } from "@sequoia-leaf/world";
 
 import { type Home, houseFor, landsOf, placing, relaid, worldGround } from "../src/world/land.ts";
-import { gateIn, gateOf } from "../src/world/relay-gate.ts";
+import { gateOf, gatesAt } from "../src/world/relay-gate.ts";
 import { forSale, lookTally, type Relay, relayOf, SHAPES, spread, WATER_SIDE } from "./relay-check.ts";
 import { fuzzWater } from "./relay-fuzz.ts";
 
@@ -145,7 +145,7 @@ for (const [stage, y] of yards()) {
     }
     tally.laid++;
     countUnworked(after);
-    const r = relayOf(before, after, home === null ? {} : { after: gateIn(home.site) });
+    const r = relayOf(before, after, home === null ? {} : gatesAt(home));
     looks.push(r.look);
     for (const [kind] of SHAPES) if (r.lost.includes(kind)) shapeFails.set(kind, (shapeFails.get(kind) ?? 0) + 1);
     // The gate: no progress lost, no land and no owned resource less.
@@ -188,7 +188,7 @@ for (const [stage, y] of yards()) {
       else {
         moves.made++;
         countUnworked(there);
-        const g = gateOf(after, there);
+        const g = gateOf(after, there, gatesAt(homeAt(to.site)));
         const sale = forSale(after, there);
         if (g.worth[1] !== g.worth[0] || g.lost.length > 0 || sale.gone + sale.dearer + sale.cheaper > 0) {
           moves.bad++;

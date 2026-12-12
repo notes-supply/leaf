@@ -656,11 +656,11 @@ function relaidParts(g: SiteGround, rule: SiteRule, b: Built): HomeParts {
     if (!mine(q) && besideOf(i, g.w, g.h, near4).some((j) => j >= 0 && mine(parts.plot[j] ?? NONE))) touching.add(q);
   });
   const round = (p: number): boolean => p !== NONE && (mine(p) || p < first.length || touching.has(p));
-  // A hollow its plots close in, a notch of the site's outline too (the land knows no outline): to the plot it meets
-  // most, another's first.
+  // A hollow its plots close in, inside the site's outline: to the plot it meets most, another's first. Ground past the
+  // outline is not the site's: no plot takes it (12-12, Astra round 7), and a hollow touching it is open.
   const seenHollow = new Uint8Array(g.w * g.h);
   for (let i = 0; i < g.w * g.h; i++) {
-    if (seenHollow[i] === 1 || plot[i] !== NONE || parts.water[i] === 1) continue;
+    if (seenHollow[i] === 1 || plot[i] !== NONE || parts.water[i] === 1 || g.inside[i] !== 1) continue;
     seenHollow[i] = 1;
     const piece = [i];
     let closed = true;
@@ -668,7 +668,7 @@ function relaidParts(g: SiteGround, rule: SiteRule, b: Built): HomeParts {
     for (let k = 0; k < piece.length; k++)
       for (const j of besideOf(piece[k] ?? 0, g.w, g.h, near4)) {
         const q = j >= 0 ? (plot[j] ?? NONE) : NONE;
-        if (j < 0) closed = false;
+        if (j < 0 || g.inside[j] !== 1) closed = false;
         else if (q === NONE && parts.water[j] !== 1) {
           if (seenHollow[j] === 0) {
             seenHollow[j] = 1;
@@ -683,7 +683,7 @@ function relaidParts(g: SiteGround, rule: SiteRule, b: Built): HomeParts {
   }
   if (
     moatOf(parts.plot, g.w, g.h, NONE, mine) > LOOK.moat ||
-    pocketsOf(parts.plot, parts.water, g.w, g.h, NONE, round) > 0
+    pocketsOf(parts.plot, parts.water, g.w, g.h, NONE, round, g.inside) > 0
   )
     throw new Refusal("This site has no room for the land your yard could buy next.");
   return { ...parts, origin: [b.origin[0] + dx, b.origin[1] + dy], owns: ours.length };

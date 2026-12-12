@@ -8,7 +8,7 @@ import { Effect, Layer } from "effect";
 import { RpcServer } from "effect/rpc";
 
 import { firstTaking, type Home, placing, relaid, siteIn } from "../world/land.ts";
-import { gateIn, lostOf, takeRefusal } from "../world/relay-gate.ts";
+import { gatesAt, lostOf, takeRefusal } from "../world/relay-gate.ts";
 import { overWorker } from "./platform.ts";
 import { type RegionSent, Relaying } from "./relaying.ts";
 
@@ -83,8 +83,8 @@ const handlers = Relaying.toLayer(
         // Every laying gates itself (12-11, the lead): the sweep's, and a claim's or a move's, which says why plainly.
         // The lane from the home's gate, where it is laid on one.
         const at = home === null ? undefined : homes[home];
-        const site = at === undefined ? undefined : homeOf(at)?.site;
-        const gates = site === undefined ? {} : { after: gateIn(site) };
+        const there = at === undefined ? null : homeOf(at);
+        const gates = there === null ? {} : gatesAt(there);
         const held = "refused" in made ? [] : lostOf(text, records, made, kind !== "take", gates);
         pace();
         const why = kind === "take" ? takeRefusal(text, records, held) : `It would lose ${held.join(", ")}`;

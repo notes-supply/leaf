@@ -9,7 +9,7 @@ import { homesSent, laidInWorker } from "../workers/relaying.ts";
 import { WorldClaims } from "./claims.ts";
 import { landsOf, placing, settled } from "./land.ts";
 import { WorldRegions } from "./regions.ts";
-import { gateIn, lostOf, takeRefusal } from "./relay-gate.ts";
+import { gatesAt, lostOf, takeRefusal } from "./relay-gate.ts";
 
 /** What a take came to: the site held with the yard placed on its land, or why not, changing nothing. */
 export type Taken =
@@ -64,7 +64,7 @@ export const homes = Effect.gen(function* () {
               const { ground, site: local } = regions.ground(sited);
               const made = placing(ground, local, sited.place, text, bodies, claims.waysFrom(site) ?? []);
               if ("refused" in made) return made;
-              const held = lostOf(text, bodies, made, false, { after: gateIn(local) });
+              const held = lostOf(text, bodies, made, false, gatesAt({ ground, site: local, place: sited.place }));
               return held.length > 0 ? { refused: "not_placed" as const, why: takeRefusal(text, bodies, held) } : made;
             });
           return Effect.map(

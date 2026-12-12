@@ -18,7 +18,7 @@ import * as F from "@sequoia-leaf/factory";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { type Home, houseFor, landsOf, preWorld, relaid, worldGround } from "../src/world/land.ts";
-import { gateIn, sweepHolds } from "../src/world/relay-gate.ts";
+import { gatesAt, sweepHolds } from "../src/world/relay-gate.ts";
 import { forSale, lookTally, type Relay, relayOf, SHAPES, spread, WATER_SIDE } from "./relay-check.ts";
 
 const path = process.argv[2];
@@ -134,7 +134,7 @@ for (const { player, state } of rows) {
     continue;
   }
   tally.laid++;
-  const r = relayOf(before, after, home === null ? {} : { after: gateIn(home.site) });
+  const r = relayOf(before, after, home === null ? {} : gatesAt(home));
   looks.push(r.look);
   for (const [kind] of SHAPES) if (r.lost.includes(kind)) shapeFails.set(kind, (shapeFails.get(kind) ?? 0) + 1);
   if (explain && r.explain.length > 0) {
