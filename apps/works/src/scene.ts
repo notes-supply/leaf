@@ -110,6 +110,7 @@ export interface Moment {
 
 /** Where the picture's corner is in the view, in the yard's pixels: the camera says (`camera.ts`). */
 export const corner: Pt = { x: 0, y: 0 };
+const PLAIN_PLAN = typeof location === "undefined" || new URLSearchParams(location.search).get("plan") !== "classic";
 /** How many times a trouble mark is enlarged: more than once only when the view is zoomed far out. */
 let markSize = 1;
 /** Counts each time what is kept may have been emptied, so that it is all made again. */
@@ -583,7 +584,7 @@ export function drawYard(art: Art, now: Moment): boolean {
   }
   // Past the ground the picture is its colour; a plan is laid on nothing, and the page shows round it.
   const clear = near ? BEYOND : null;
-  if (!g.begin(clear)) return true;
+  if (!g.begin(clear, PLAIN_PLAN && !near && S.view.z * TILE < YARD_ART_FROM)) return true;
   drawnOn.once = true;
   on.check(clear);
   keptLooksAged(g);

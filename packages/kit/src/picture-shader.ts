@@ -27,6 +27,24 @@ void main() {
   colour = texelFetch(uPic, ivec2(vCut), 0) * vTint * cover;
 }`;
 
+/** A whole sheet, and a wash across the view. Neither needs the disc's distance at every pixel. */
+export const sheetFragment = `#version 300 es
+precision highp float;
+uniform sampler2D uPic;
+in vec2 vCut;
+out vec4 colour;
+void main() {
+  colour = texelFetch(uPic, ivec2(vCut), 0);
+}`;
+
+export const washFragment = `#version 300 es
+precision highp float;
+in vec4 vTint;
+out vec4 colour;
+void main() {
+  colour = vTint;
+}`;
+
 export const pictureVertex = `#version 300 es
 precision highp float;
 precision highp int;

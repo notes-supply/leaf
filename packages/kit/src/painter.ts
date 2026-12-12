@@ -160,8 +160,9 @@ export class Painter {
   get behind(): boolean | null {
     return this.#brush instanceof GlPainter ? this.#brush.behind : null;
   }
-  begin(clear: string | null): boolean {
-    return this.#brush.begin(clear);
+  /** On frames dominated by whole sheets and a full-screen wash, draw those with simpler programs. */
+  begin(clear: string | null, plain = false): boolean {
+    return this.#brush.begin(clear, plain);
   }
   end(): void {
     this.#brush.end();
