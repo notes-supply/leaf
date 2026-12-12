@@ -1,7 +1,7 @@
 name: News
 
 # The patch notes in the town's News tab (apps/town/notes/<id>.json) reach Discord as one digest a
-# day, at 17:00 UTC: each note's title and first line, newest first, for every note out since the
+# day, at 17:00 UTC: each note's title and first sentence, newest first, for every note out since the
 # channel's last digest; with nothing new there is no post. A note marked `"post": "now"` is posted
 # alone and in full once it is out, and is left out of the digest. Each goes to Discord by each webhook kept as the secrets NEWS_WEBHOOK, NEWS_WEBHOOK_2 and NEWS_WEBHOOK_3 (Sequoia's
 # #leafing-in-the-wind), each in its own job, so one that fails or hangs never keeps the notes from

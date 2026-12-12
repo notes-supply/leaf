@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { sentences } from "./notes-words.ts";
 import {
   CONTENT_MOST,
   deliver,
@@ -166,8 +167,11 @@ describe("the day's digest", () => {
     expect(postsOf([], true)).toEqual([]);
   });
 
-  test("the digest gives each note's title and first line under one head, with the News tab at the foot", () => {
-    const [only] = digestOf([A, { ...B, lines: ["say it in #playtesting.", "a second line."] }]);
+  test("the digest gives each note's title and first sentence under one head, with the News tab at the foot", () => {
+    const [only] = digestOf([
+      { ...A, lines: ["card-buttons happened. on small windows too!", "a second line."] },
+      { ...B, lines: ["say it in #playtesting. or don't.", "a second line."] },
+    ]);
     expect(only && contentOf(only)).toBe(
       [
         "**what changed in town**",
@@ -179,19 +183,23 @@ describe("the day's digest", () => {
     expect(only?.message).toMatchObject({ allowed_mentions: { parse: [] } });
   });
 
-  test("a digest past Discord's 2,000 characters goes on in a second post, between notes, every note whole and once", () => {
+  test("a digest past Discord's 2,000 characters goes on in a second post, between notes, every line whole and once", () => {
     const long = Array.from({ length: 30 }, (_, i) => ({
       ...note(
         `note-${String(i).padStart(2, "0")}`,
         `2026-12-08T${String(i % 24).padStart(2, "0")}:${String(i).padStart(2, "0")}Z`,
       ),
-      lines: [`${"word ".repeat(19)}end ${i}.`],
+      lines: [`${"word ".repeat(19)}end ${i}. ${"left out ".repeat(10)}.`],
     }));
     const posts = digestOf(long);
     expect(posts.length).toBe(2);
     for (const p of posts) expect(contentOf(p).length).toBeLessThanOrEqual(CONTENT_MOST);
     expect(posts.flatMap((p) => ids(p.notes)).toSorted()).toEqual(ids(long).toSorted());
-    for (const p of posts) for (const n of p.notes) expect(contentOf(p)).toContain(`${n.lines[0]}`);
+    for (const p of posts)
+      expect(contentOf(p).split("\n")).toEqual(
+        expect.arrayContaining(p.notes.map((n) => `- **${n.id}**: ${sentences(n.lines[0] ?? "")[0]}`)),
+      );
+    for (const p of posts) expect(contentOf(p)).not.toContain("left out");
     expect(contentOf(posts[0] ?? { notes: [], message: null })).toStartWith("**what changed in town**");
     expect(contentOf(posts[0] ?? { notes: [], message: null })).not.toContain("News tab");
     expect(contentOf(posts[1] ?? { notes: [], message: null })).toEndWith("(<https://leaf.seqwawa.com/play/town/>).");

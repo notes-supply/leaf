@@ -1,6 +1,7 @@
 import { fromMacro } from "@sequoia-leaf/core";
 
 import { type Listed, notesListed } from "../build/notes.ts" with { type: "macro" };
+import { sentences } from "./notes-words.ts";
 
 export interface Note {
   id: string;
@@ -189,10 +190,11 @@ export const CONTENT_MOST = 2000;
 const DIGEST_HEAD = "**what changed in town**";
 const DIGEST_FOOT = `the rest of each is in the [News tab](<${TOWN}>).`;
 
-const digestLine = (n: Note): string => inDiscord(`- **${n.title}**: ${n.lines[0] ?? ""}`.trimEnd());
+const digestLine = (n: Note): string =>
+  inDiscord(`- **${n.title}**: ${sentences(n.lines[0] ?? "")[0] ?? ""}`.trimEnd());
 
 /**
- * The day's digest: each note's title and first line, newest first, under one head and over a link to the News tab. One
+ * The day's digest: each note's title and first sentence, newest first, under one head and over a link to the News tab. One
  * that would pass Discord's 2,000 characters goes on in a second post, between notes, never through one.
  */
 export function digestOf(notes: readonly Note[]): Post[] {
