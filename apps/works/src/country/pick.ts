@@ -98,15 +98,22 @@ const up: {
 /** Whether a dock is picking a town. */
 export const picking = (): boolean => up.ask !== null;
 
-/** The road and the time there and back, as the card and a screen reader say them. */
-const roadWords = (t: PickTown): string =>
-  `${timeText(roundTrip(t.length))} there and back, ${tilesText(t.length)} of road.`;
-const CARTS_WORDS = `A cart carries ${whole(CART_HOLDS)} things. A route costs nothing and comes with ${CARTS_FIRST} carts.`;
-const cardLines = (t: PickTown): string[] => [
-  roadWords(t),
-  ...(t.words === null ? [] : [`Wants ${t.words}.`]),
-  CARTS_WORDS,
+type Fact = readonly [label: string, value: string];
+/** What every route is: what a cart carries, its price and the carts it comes with. */
+const CART_FACTS: readonly Fact[] = [
+  ["A cart carries", whole(CART_HOLDS)],
+  ["A route costs", "nothing"],
+  ["Carts to start", whole(CARTS_FIRST)],
 ];
+/** A town's route, a row each: the time there and back, the road, what its order wants, and the carts. */
+const cardFacts = (t: PickTown): readonly Fact[] => [
+  ["There and back", timeText(roundTrip(t.length))],
+  ["Road", tilesText(t.length)],
+  ...(t.words === null ? [] : [["Wants", t.words] as const]),
+  ...CART_FACTS,
+];
+/** The rows as a screen reader says them. */
+const factWords = (facts: readonly Fact[]): string => facts.map(([label, value]) => `${label}: ${value}.`).join(" ");
 
 /** Whether the card is docked beside the map (a wide screen, `country.css`) rather than a sheet along the foot. */
 const docked = (): boolean => innerWidth > 760;
@@ -169,7 +176,7 @@ function townList(towns: readonly PickTown[]): HTMLElement {
     ...towns.map((t, i) =>
       el("button", "c-town", {
         type: "button",
-        "aria-label": `${t.name}. ${cardLines(t).join(" ")} Enter sends here.`,
+        "aria-label": `${t.name}. ${factWords(cardFacts(t))} Enter sends here.`,
         onfocus: () => {
           up.keyed = true;
           pick(i);
@@ -410,7 +417,8 @@ export function pickShown(): PickShown | null {
         ? {
             title: "Send to a town",
             under: "",
-            lines: ["Point at a town to see its road and what it wants.", CARTS_WORDS],
+            lines: ["Point at a town to see its road and what it wants."],
+            facts: CART_FACTS,
             said: null,
             question: null,
             buttons: [],
@@ -421,7 +429,8 @@ export function pickShown(): PickShown | null {
     card: {
       title: t.name,
       under: "",
-      lines: cardLines(t),
+      lines: [],
+      facts: cardFacts(t),
       said: up.said,
       question: null,
       buttons: [{ label: "Send here", does: { send: t.town }, tone: "send" }],

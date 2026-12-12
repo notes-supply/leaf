@@ -482,6 +482,14 @@ function offerViews(): View[] {
         ["wait", 1500],
       ],
     },
+    {
+      name: "p360-town",
+      what: "Saltby tapped, a small phone",
+      w: 360,
+      h: 800,
+      ratio: 3,
+      acts: [...back, ...send, ["finger", "down", saltby], ["wait", 60], ["finger", "up", saltby], ["wait", 1500]],
+    },
     { name: "side-send", what: "Send to a town", ...SIDE, acts: [...back, ...send] },
     {
       name: "home",
@@ -497,6 +505,8 @@ function offerViews(): View[] {
     { name: "dock", what: "A loading dock's card, by a mouse", ...narrow, acts: byMouse },
     { name: "phone-dock", what: "A loading dock's card, by a finger", w: 390, h: 844, ratio: 3, acts: byFinger },
     { name: "desk-dock", what: "A loading dock's card, by a mouse", w: W, h: H, ratio: 1, acts: byMouse },
+    { name: "p360-dock", what: "A loading dock's card, a small phone", w: 360, h: 800, ratio: 3, acts: byFinger },
+    { name: "p412-dock", what: "A loading dock's card, a phone", ...PHONE, acts: byFinger },
     {
       name: "dock-cat",
       what: 'The cat asked "get more carts?", and Show me pressed',
