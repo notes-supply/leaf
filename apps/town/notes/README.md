@@ -2,6 +2,8 @@
 
 Each file here (`<id>.json`) is one entry in the in-game News tab. In Discord it is a line in the day's digest, or, with `"post": "now"`, a post of its own as soon as it is out (`.github/workflows/news.yml`). Never delete an old note.
 
+Notes follow the game's own rules for words too (`docs/game-text.md`).
+
 ## Writing style
 
 A note is a guildmate posting in the Discord, not a company. CI's note writer reads this section as its whole brief on voice (`apps/town/review/note-writer.ts`), so a change here changes every note it writes.
@@ -22,6 +24,8 @@ It must not read as machine-written. Type it the way a person types a quick mess
 - No stock phrases: "say goodbye to", "level up", "game-changer", "seamless", "dive in", "we're excited", "buckle up".
 - No question to open a note, and no tidy moral or punchline to close every one.
 - No exclamation marks in a row, and no emoji as decoration.
+- No reassurance: "that's for good", "everyone sees it".
+- No bracketed aside that explains a joke.
 
 The writer refuses a note with a long dash or one of those phrases (`SLOP` in `apps/town/review/note-writer.ts`).
 

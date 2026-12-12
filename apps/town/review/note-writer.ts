@@ -43,6 +43,8 @@ export const SLOP: readonly (readonly [name: string, found: RegExp])[] = [
   ['"we\'re excited"', /\bwe(?:'re| are) (?:so |very )?excited\b/i],
   ['"buckle up"', /\bbuckle up\b/i],
   ["exclamation marks in a row", /!{2,}/],
+  ['"that\'s for good"', /\bthat['’]s for good\b/i],
+  ['"everyone sees it"', /\beveryone sees it\b/i],
 ];
 
 export const slopIn = (texts: readonly string[]): string[] =>
