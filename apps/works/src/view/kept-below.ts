@@ -28,13 +28,14 @@ export interface Below {
   readonly span: Span;
 }
 
-/** Parts of a pixel a camera's place on the tiles is kept to. */
-const PARTS = 1024;
+/** Parts of a pixel a camera's place on the tiles is kept to: 2^20, far finer than any place the page sets. */
+const PARTS = 2 ** 20;
 
 /**
- * A place among the tiles' pixels kept to a 1024th of a pixel: a camera on whole pixels reaches the frame through a
- * division and a product, and lands either side of the pixel by a hair. Kept, frames on the same pixels agree to the
- * bit (the same tiles, the hatching on the same pixels), and no frame lets the tiles go over a hair.
+ * A place among the tiles' pixels kept to a 2^20th of a pixel: a camera on whole pixels reaches the frame through a
+ * division and a product, and lands either side of the pixel by a hair (some 1e-12). Kept, frames on the same pixels
+ * agree to the bit (the same tiles, the hatching on the same pixels), and no frame lets the tiles go over a hair; a
+ * camera a real part of a pixel off whole pixels (a 3000th is seen) stays off them, as main's floats have it.
  */
 export const steady = (b: number): number => Math.round(b * PARTS) / PARTS;
 

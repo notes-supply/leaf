@@ -7,7 +7,7 @@ import { below, type Book, letGo, plan, type Span, TILE_SIDE, tileBox, tileCamer
 const RUNGS = [0.203125, 0.5, 1, 2, 3, 4, 6];
 
 describe("the country below 8 pixels a tile, from kept tiles", () => {
-  test("each pixel of a frame reads the pixel of a kept tile made at its own world point (within half a 1024th of a pixel), at every rung, size and fraction of the camera", () => {
+  test("each pixel of a frame reads the pixel of a kept tile made at its own world point (within half a 2^20th of a pixel), at every rung, size and fraction of the camera", () => {
     for (const scale of RUNGS)
       for (const [w, h] of [
         [1440, 900],
@@ -34,8 +34,8 @@ describe("the country below 8 pixels a tile, from kept tiles", () => {
             const made = tileCamera(tx, ty, v);
             const x = made.x + (ax - tx * TILE_SIDE + 0.5 - TILE_SIDE / 2) / scale;
             const y = made.y + (ay - ty * TILE_SIDE + 0.5 - TILE_SIDE / 2) / scale;
-            expect(Math.abs(x - lx) * scale).toBeLessThanOrEqual(1 / 2048 + 1e-9);
-            expect(Math.abs(y - ly) * scale).toBeLessThanOrEqual(1 / 2048 + 1e-9);
+            expect(Math.abs(x - lx) * scale).toBeLessThanOrEqual(2 ** -21 + 1e-9);
+            expect(Math.abs(y - ly) * scale).toBeLessThanOrEqual(2 ** -21 + 1e-9);
           }
         }
   });
@@ -51,6 +51,8 @@ describe("the country below 8 pixels a tile, from kept tiles", () => {
           // On whole pixels as the page reaches them, a hair either side.
           { x: ((1290 + w / 2) / scale / 7) * 7, y: ((1250 + h / 2) / scale / 7) * 7, scale },
           { x: ((1295 + w / 2) / scale / 7) * 7, y: ((1255 + h / 2) / scale / 7) * 7, scale },
+          // A real 3000th of a pixel off them: no tie, floored as main floors it.
+          { x: (1290 + 1 / 3000 + w / 2) / scale, y: (1250 + h / 2) / scale, scale },
           { x: 2080.37, y: 1640.21, scale },
           { x: 1234.5, y: 2345.25, scale },
         ]) {
