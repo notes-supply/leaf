@@ -13,10 +13,12 @@ import {
   noteAt,
   NOTES,
   notesAt,
+  patiently,
   type Post,
   type Posting,
   postsOf,
   toPost,
+  WAIT_MOST,
 } from "./notes.ts";
 
 const DAY = 86_400_000;
@@ -224,6 +226,45 @@ describe("the day's digest", () => {
     await runAt(Date.UTC(2026, 11, 10, 17), true);
     expect(sent).toEqual([["works-rebuilt"], ["map-word", "card-buttons"], ["late-one", "map-word", "card-buttons"]]);
     expect(taken.toSorted()).toEqual(["card-buttons", "late-one", "map-word", "works-rebuilt"]);
+  });
+});
+
+describe("asking GitHub", () => {
+  const answer = (status: number, headers: Record<string, string> = {}): Response =>
+    new Response(status === 200 ? "[]" : "{}", { status, headers });
+  const asking = (answers: Response[]): { ask: () => Promise<Response>; asked: () => number } => {
+    let asked = 0;
+    return {
+      ask: async () => {
+        asked += 1;
+        return answers.shift() ?? answer(200);
+      },
+      asked: () => asked,
+    };
+  };
+
+  test("a refusal for the rate limit waits as long as GitHub says, then asks again", async () => {
+    const waited: number[] = [];
+    const sleep = async (ms: number): Promise<void> => void waited.push(ms);
+    const NOW = 1_000_000_000_000;
+    const busy = asking([
+      answer(403, { "retry-after": "3" }),
+      answer(429, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(NOW / 1000 + 20) }),
+      answer(403),
+      answer(200),
+    ]);
+    const res = await patiently(busy.ask, sleep, () => NOW);
+    expect([res.status, busy.asked(), waited]).toEqual([200, 4, [3000, 20_000, 20_000]]);
+  });
+
+  test("after a few refusals, or one that asks too long a wait, the refusal is the answer and the run fails as before", async () => {
+    const sleep = async (): Promise<void> => {};
+    const always = asking(Array.from({ length: 9 }, () => answer(403)));
+    expect([(await patiently(always.ask, sleep, () => 0)).status, always.asked()]).toEqual([403, 4]);
+    const long = asking([answer(403, { "retry-after": String(WAIT_MOST / 1000 + 1) }), answer(200)]);
+    expect([(await patiently(long.ask, sleep, () => 0)).status, long.asked()]).toEqual([403, 1]);
+    const missing = asking([answer(404), answer(200)]);
+    expect([(await patiently(missing.ask, sleep, () => 0)).status, missing.asked()]).toEqual([404, 1]);
   });
 });
 
