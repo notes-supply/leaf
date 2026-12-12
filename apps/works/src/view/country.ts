@@ -729,6 +729,8 @@ export class CountryView {
   readonly #rate = new TileRate();
   /** Whether both programs linked; null until asked. */
   #linked: boolean | null = null;
+  /** Whether the kept tiles' program linked (`#tilesLinked`): drawn live without it. */
+  #tilesOn = false;
   /**
    * The ground, its tints, its height, its far colours and its sites (unit 8), the haze (9) and the land past the
    * window (10), bound to their units at each draw: a painter sharing the card binds its own between.
@@ -1080,18 +1082,25 @@ export class CountryView {
     if (this.#linked !== null) return this.#linked;
     const ext = gl.getExtension("KHR_parallel_shader_compile");
     const programs = this.#programs();
-    if (ext && programs.some((p) => gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR) !== true)) return false;
+    if (
+      ext &&
+      [...programs, this.#keptTiles].some((p) => gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR) !== true)
+    )
+      return false;
     this.#linked = programs.every((p) => gl.getProgramParameter(p, gl.LINK_STATUS) === true);
     const failed = programs.find((p) => gl.getProgramParameter(p, gl.LINK_STATUS) !== true);
     if (failed) report("error", `Works country: the card could not make it: ${gl.getProgramInfoLog(failed) ?? ""}`);
+    this.#tilesLinked();
     return this.#linked;
   }
 
   /** The ground, for a camera on a view `w` by `h` device pixels. */
   draw(cam: Camera, w: number, h: number): void {
     const gl = this.#gl;
-    if (this.#linked === null)
+    if (this.#linked === null) {
       this.#linked = this.#programs().every((p) => gl.getProgramParameter(p, gl.LINK_STATUS) === true);
+      this.#tilesLinked();
+    }
     if (!this.#linked) return;
     this.#follow(cam, w, h);
     gl.viewport(0, 0, w, h);
@@ -1289,7 +1298,7 @@ export class CountryView {
     this.#wasAt(cam);
     // Up to 16 pixels a tile, the frame on the tiles' pixels: a quad a tile where the card holds all in view (past it,
     // the land drawn back for each pixel, `KEPT`).
-    if (at === cam.scale && holds) {
+    if (at === cam.scale && holds && this.#tilesOn) {
       this.#drawTiles(
         k.tiles,
         Math.round(cam.x * at - w / 2),
@@ -1332,7 +1341,7 @@ export class CountryView {
     set: (p: WebGLProgram, c?: Camera, w?: number, h?: number) => void,
     holds: boolean,
   ): boolean {
-    if (LIVE_BELOW) return false;
+    if (LIVE_BELOW || !this.#tilesOn) return false;
     const gl = this.#gl;
     const v = below(cam, w, h, this.#below);
     const { tx0, tx1, ty0, ty1 } = v.span;
@@ -1534,6 +1543,17 @@ export class CountryView {
     return this.#squares.some((q) => q.x < x1 && q.y < y1 && q.x + q.w > x0 && q.y + q.h > y0);
   }
 
+  /**
+   * Whether the kept tiles' own program (`TILE`) linked: where it did not, the country is drawn as it was before the
+   * tiles were kept (live below 8 pixels a tile, the indexed pass from 8 up), and the page is told once.
+   */
+  #tilesLinked(): void {
+    const gl = this.#gl;
+    this.#tilesOn = gl.getProgramParameter(this.#keptTiles, gl.LINK_STATUS) === true;
+    if (!this.#tilesOn)
+      report("error", `Works country: kept tiles off, drawn live: ${gl.getProgramInfoLog(this.#keptTiles) ?? ""}`);
+  }
+
   #programs(): WebGLProgram[] {
     return [
       this.#close,
@@ -1541,7 +1561,6 @@ export class CountryView {
       this.#tinted,
       this.#far,
       this.#kept,
-      this.#keptTiles,
       this.#fade,
       this.#haze,
       this.#roads.program,
