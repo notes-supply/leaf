@@ -617,6 +617,31 @@ function relaidParts(g: SiteGround, rule: SiteRule, b: Built): HomeParts {
     if (!mine(q) && besideOf(i, g.w, g.h, near4).some((j) => j >= 0 && mine(parts.plot[j] ?? NONE))) touching.add(q);
   });
   const round = (p: number): boolean => p !== NONE && (mine(p) || p < first.length || touching.has(p));
+  // A hollow its plots close in, a notch of the site's outline too (the land knows no outline): to the plot it meets
+  // most, another's first.
+  const seenHollow = new Uint8Array(g.w * g.h);
+  for (let i = 0; i < g.w * g.h; i++) {
+    if (seenHollow[i] === 1 || plot[i] !== NONE || parts.water[i] === 1) continue;
+    seenHollow[i] = 1;
+    const piece = [i];
+    let closed = true;
+    const [theirs, ours0] = [new Map<number, number>(), new Map<number, number>()];
+    for (let k = 0; k < piece.length; k++)
+      for (const j of besideOf(piece[k] ?? 0, g.w, g.h, near4)) {
+        const q = j >= 0 ? (plot[j] ?? NONE) : NONE;
+        if (j < 0) closed = false;
+        else if (q === NONE && parts.water[j] !== 1) {
+          if (seenHollow[j] === 0) {
+            seenHollow[j] = 1;
+            piece.push(j);
+          }
+        } else if (!round(q)) closed = false;
+        else if (q !== NONE) (mine(q) ? ours0 : theirs).set(q, ((mine(q) ? ours0 : theirs).get(q) ?? 0) + 1);
+      }
+    const most = (m: Map<number, number>) => [...m].toSorted((a, z) => z[1] - a[1] || a[0] - z[0])[0]?.[0];
+    const to = most(theirs) ?? most(ours0);
+    if (closed && to !== undefined) for (const t of piece) plot[t] = to;
+  }
   if (
     moatOf(parts.plot, g.w, g.h, NONE, mine) > LOOK.moat ||
     pocketsOf(parts.plot, parts.water, g.w, g.h, NONE, round) > 0
@@ -671,8 +696,9 @@ function layAll(
   fordsOn(lay, owned, fordsHad - fordsHas);
   const crown = crownOn(g, on, own, b, shift, ours.length, rule, salt);
   // A plot it could buy carried whole, everything that lay in it, or this chance fails (12-11, the lead).
+  const landReached = ownReached(g, on, ours.length, lay.depot, b.span);
   const whole = crown.offers.every(
-    (p, k) => carryOn(lay, own, fell, ours.length + k, p.holds, salt, false).length === 0,
+    (p, k) => carryOn(lay, own, fell, ours.length + k, p.holds, salt, false, landReached).length === 0,
   );
   // Where a plot it could buy meets its own land, either side: kept dry, so each stays beside it on ground it can build.
   const sale = ours.length + crown.offers.length;
@@ -1044,6 +1070,7 @@ function carryOn(
   want: Holding,
   salt: number,
   grows: boolean,
+  known?: Uint8Array,
 ): Want[] {
   const { g, on, kept } = lay;
   let ofQ: number[] = [];
@@ -1085,6 +1112,8 @@ function carryOn(
     on.trunk[i] ?? 0,
     lay.carried[i] ?? 0,
   ]);
+  // What its land reaches (`known`, where the land is laid): only this plot's tiles change below.
+  const reached = known ?? ownReached(g, on, lay.owns, lay.depot, lay.span);
   for (let t = 0; t < FIELD_LAYS; t++) {
     if (t > 0)
       tiles.forEach((i, k) => {
@@ -1093,7 +1122,6 @@ function carryOn(
       });
     const walks = (i: number): boolean =>
       i >= 0 && g.inside[i] === 1 && on.water[i] === 0 && on.trunk[i] === 0 && on.plot[i] === q;
-    const reached = ownReached(g, on, lay.owns, lay.depot, lay.span);
     const fromLand = (): number[] =>
       tiles.filter((i) => besideOf(i, g.w, g.h, lay.near).some((j) => j >= 0 && reached[j] === 1));
     const short = layWants(lay, mine, here, hashU(salt, q, 0xca1 + t), closes(g, walks, fromLand));
@@ -1273,6 +1301,17 @@ function ownPlotsOn(
  * water, no redwood), and under anything by tunnel as far as its tunnels ran (`span`).
  */
 function workedBefore(b: Built, p: number): boolean {
+  const known = workedOf.get(b) ?? workedOf.set(b, new Map()).get(b);
+  const had = known?.get(p);
+  if (had !== undefined) return had;
+  const out = workedFrom(b, p);
+  known?.set(p, out);
+  return out;
+}
+/** `workedBefore`'s answers, each worked out once a yard: its old land is the same every chance. */
+const workedOf = new WeakMap<Built, Map<number, boolean>>();
+
+function workedFrom(b: Built, p: number): boolean {
   const n = b.w * b.h;
   const mine = (i: number): boolean => {
     const q = b.plot[i] ?? NONE;
@@ -1355,6 +1394,41 @@ const smoothOf =
     const low = knot(a, c + 1) * (1 - u) + knot(a + 1, c + 1) * u;
     return top * (1 - v) + low * v;
   };
+
+/**
+ * Plots it could buy in the order they are laid round the land's edge from `start`: those worked from the land before
+ * (`reach`) where the edge is by the land its depot reaches, the others elsewhere, each kind in its own order (`crownOn`).
+ */
+function reorderedBy<O extends { readonly reach: boolean }>(
+  order: readonly O[],
+  start: number,
+  shallow: (t: number) => boolean,
+  cutOff: (t: number) => boolean,
+  lengthAt: (t: number, o: O, k: number) => number,
+  edge: number,
+): O[] {
+  const [worked, others] = [order.filter((o) => o.reach), order.filter((o) => !o.reach)];
+  const out: O[] = [];
+  for (let t = start; out.length < order.length && t - start < 2 * edge;) {
+    if (shallow(t)) {
+      t++;
+      continue;
+    }
+    const o = (!cutOff(t) && worked.length > 0) || others.length === 0 ? worked.shift() : others.shift();
+    if (o === undefined) {
+      t++;
+      continue;
+    }
+    if (o.reach && cutOff(t)) {
+      worked.unshift(o);
+      t++;
+      continue;
+    }
+    t += Math.max(1, lengthAt(t, o, out.length));
+    out.push(o);
+  }
+  return [...out, ...worked, ...others];
+}
 
 /** The crown of fields round a re-laid yard's land (`crownOn`): the plots it could buy, and the natural fields between. */
 interface Crown {
@@ -1542,7 +1616,7 @@ function crownOn(
     return most < SHALLOW;
   };
   // Fronts round it: the plots it could buy in the order they lay round it, the gaps between them natural fields.
-  const order = wanted.toSorted((a, c) => bearing(a.mx, a.mz) - bearing(c.mx, c.mz) || a.p - c.p);
+  let order = wanted.toSorted((a, c) => bearing(a.mx, a.mz) - bearing(c.mx, c.mz) || a.p - c.p);
   const about = rule.plots.near?.about ?? rule.plots.about;
   const sideOf = (tiles: number, k: number): number =>
     Math.max(FRONT, Math.round(FRONT_SHARE * Math.sqrt(tiles) * (0.6 + (hashU(salt, k, 0xf0e7) % 750) / 1000)));
@@ -1617,7 +1691,18 @@ function crownOn(
   const start = pos;
   for (let deeper = 0; ; deeper++) {
     sizing.apart = deeper >= 3;
-    if (deeper === 5) throw new Refusal("This site has no room for the land your yard could buy next.");
+    if (deeper === 6) throw new Refusal("This site has no room for the land your yard could buy next.");
+    // Last, where the land its depot reaches is short: those worked from it before on it as it comes round, the others on
+    // the rest, each kind in the order they lay, so no edge is passed over for want of one.
+    if (deeper === 5)
+      order = reorderedBy(
+        order,
+        start,
+        (t) => shallow(t),
+        (t) => cutOff(t),
+        (t, o, k) => lengthAt(t, o, k, 4),
+        round.length,
+      );
     // How much edge they take, laid end to end.
     let t = start;
     const lens: number[] = [];
@@ -2336,15 +2421,18 @@ function workableBeds(
   const count = steps.length;
   // Each tile's plot as one number: a natural plot as itself, a first plot not owned after them; owned land -1.
   const owned = (q: number): boolean => firsts[q]?.id === YARD_PLOT || (firsts[q]?.id.startsWith("r-") ?? false);
+  // A plot it could buy is laid as it was (`carryOn`), its things where they lay: not moved here.
+  const offered = (q: number): boolean => firsts[q]?.id.startsWith("n-") ?? false;
   const plotAt = (i: number): number => {
     const q = on.plot[i] ?? NONE;
-    if (q < firsts.length) return owned(q) ? -1 : count + q;
+    if (q < firsts.length) return owned(q) ? -1 : offered(q) ? -3 : count + q;
     const p = of[i] ?? -1;
     return p < 0 ? -2 : p;
   };
   const stepOf = (p: number): number => (p < count ? (steps[p] ?? Infinity) : (firsts[p - count]?.step ?? Infinity));
   const stepAt = (i: number): number => {
     const p = plotAt(i);
+    if (p === -3) return firsts[on.plot[i] ?? 0]?.step ?? Infinity;
     return p === -1 ? -1 : p < 0 ? Infinity : stepOf(p);
   };
   const walks = (i: number): boolean => g.inside[i] === 1 && on.water[i] === 0 && on.trunk[i] === 0;
