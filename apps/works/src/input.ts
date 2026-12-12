@@ -37,7 +37,7 @@ import { aimOf } from "./hand.ts";
 import { WORKS_KEYS, type WorksAction } from "./keymap.ts";
 import { pinched, wheeled } from "./pinch.ts";
 import { isWhole } from "./plans.ts";
-import { askedAt, onYard, pressedSign, pressingNow } from "./press.ts";
+import { askedAt, onYard, pointSign, pressedSign, pressingNow, saleSigns } from "./press.ts";
 import { S, tileAt, toYard } from "./state.ts";
 import {
   aimAt,
@@ -473,6 +473,8 @@ export function initInput(canvas: InputSurface): void {
   // A press on the yard is read here: the cards do not put themselves away for it.
   surface(canvas, true);
   life.on(canvas, "pointerdown", (e) => pressed(e, canvas, life));
+  // For a review page: where the plots for sale's signs are, in world tiles (`review/pair.ts` `--sign`).
+  Reflect.set(globalThis, "worksSaleSigns", saleSigns);
 
   life.on(canvas, "pointermove", (e) => {
     const d = downs.get(e.pointerId);
@@ -612,9 +614,12 @@ export function pointInFrame(): void {
     if (S.hover && !running() && !S.finger && S.hand.is !== "idle") unaim();
     S.hover = null;
     point(null, 0, 0);
+    pointSign(null);
     return;
   }
   pointed.on = true;
+  // A plot for sale's sign pointed at outlines the plot (`borders.ts`); beyond the yard's rungs no sign stands.
+  pointSign(beyondYard() ? null : toYard(mouse.x, mouse.y));
   const t = tileAt(mouse.x, mouse.y);
   hoverOn(t);
   pointTile(mouse, t, S.tool === null);

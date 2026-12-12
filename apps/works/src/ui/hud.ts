@@ -325,7 +325,10 @@ function bookButtons(): () => void {
   tip(
     bordersBtn,
     () => WORKS_KEYS.titled("Plot borders", "borders"),
-    () => (isSpark(S.world) ? "Shows plot edges and each plot's smog balance." : "Shows the edges between your plots."),
+    () =>
+      isSpark(S.world)
+        ? "Shows plot edges and each plot's smog balance."
+        : "Shows the edges of your plots, and of the plots you can buy.",
   );
   // A yard on its site, near in: the pony trap (for a phone, which has no V), in the country's bar's own words for what a press does now (`trapWords`); from the Site rung out, the bar has it.
   const trapBtn = iconButton("wood", yardIcon("trap"), "Pony trap", callTrap);

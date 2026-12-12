@@ -2,7 +2,7 @@
  * A tier-2 pair of the Works: the same views at two commits, side by side at native size.
  *
  *     bun apps/works/review/pair.ts <left-ref> <right-ref> [out-dir] [--size WxH] [--yard <stage>|docks] [--serve <side>=<flags>]...
- *         [--titles] [--offers] [--cat] [--type | --spacing] [--as-player] [--time [--swiftshader]] [--only <pattern>] [--borders] [--plot <id>] [--home <site>]
+ *         [--titles] [--offers] [--cat] [--type | --spacing] [--as-player] [--time [--swiftshader]] [--only <pattern>] [--borders] [--plot <id>] [--home <site>] [--sign]
  *
  * Each ref is checked out in a worktree of its own (`git worktree add --detach`), installed, its pages
  * built with its own world data, and played on a play server of its own (`apps/api/test/play.ts --world
@@ -364,6 +364,8 @@ const secondsAt = args.indexOf("--seconds");
 const seconds = secondsAt < 0 ? 20 : Number(args.splice(secondsAt, 2)[1]);
 if (!(Number.isInteger(seconds) && seconds > 0)) throw new Error("--seconds: a whole number");
 const profiling = given("--profile");
+/** `--sign` (with `--as-player`): a plot for sale's sign pressed, by a mouse on the desktop and a finger on the phone. */
+const sign = given("--sign");
 const [leftRef = "", rightRef = "", outGiven] = args;
 if (leftRef === "" || rightRef === "" || !(W > 0 && H > 0))
   throw new Error(
@@ -669,6 +671,42 @@ function yardViews(world: WorldData, home: number): View[] {
           pan: d.at,
         })),
   );
+  // A plot for sale's sign pressed (`--sign`), as the yard opens: the PR's side alone (its hook `worksSaleSigns`).
+  const SIGN_AT = "(() => { const s = worksSaleSigns()[0]; return s ? worksScreenAt(s.x, s.y) : null; })()";
+  const signed = sign
+    ? [
+        {
+          name: "desk-sign",
+          what: "a plot for sale's sign clicked",
+          w: W,
+          h: H,
+          ratio: 1,
+          fresh: true,
+          mine: true as const,
+          acts: [
+            ["panTo", SIGN_AT],
+            ["wait", 2500],
+            ["tapAt", SIGN_AT],
+            ["wait", 1500],
+          ],
+        },
+        {
+          name: "phone-sign",
+          what: "a plot for sale's sign tapped",
+          ...PHONE,
+          fresh: true,
+          mine: true as const,
+          acts: [
+            ["panTo", SIGN_AT],
+            ["wait", 2500],
+            ["finger", "down", SIGN_AT],
+            ["wait", 60],
+            ["finger", "up", SIGN_AT],
+            ["wait", 1500],
+          ],
+        },
+      ]
+    : [];
   // A neighbour's yard visited (`?of=`), as it opens, on the desktop.
   const visit = {
     name: "desk-visit",
@@ -770,7 +808,7 @@ function yardViews(world: WorldData, home: number): View[] {
       ],
     },
   ];
-  return [...stepped, ...panned, visit, ...mapped, ...carded];
+  return [...stepped, ...panned, visit, ...mapped, ...carded, ...signed];
 }
 
 /** The visible button whose first line is `text`, as a point to press; null while there is none. */
@@ -1611,11 +1649,11 @@ const VISIT =
 const OPENED = SHOWN.replace("ok('shown')", "ok({ opened: Math.round(performance.now()) })");
 /** The page's own meter (`?meter`) read each second for `--seconds`: frames a second, the longest, and the parts. */
 const METER = `new Promise((ok) => { const rows = []; const t = setInterval(() => { const m = document.getElementById('meter'); if (m) rows.push(m.textContent); if (rows.length >= ${seconds}) { clearInterval(t); ok({ meter: rows }); } }, 1000); })`;
-/** The page's frames timed while it is dragged (`--time`): the meter each second, each frame's interval, and how far the view moved. */
+/** The page's frames timed while it is dragged (`--time`): the meter each second, each frame's interval, how far the view moved, and each frame over 50 ms with when it came (ms into the drag, and since the page's start). */
 const PAN_START =
-  "(() => { const p = { rows: [], gaps: [], t0: performance.now(), on: true, lo: Infinity, hi: -Infinity }; window.__pan = p; let last = p.t0; const tick = (t) => { p.gaps.push(t - last); last = t; const x = worksScreenAt(0, 0).x; p.lo = Math.min(p.lo, x); p.hi = Math.max(p.hi, x); if (p.on) requestAnimationFrame(tick); }; requestAnimationFrame(tick); p.timer = setInterval(() => { const m = document.getElementById('meter'); if (m) p.rows.push(m.textContent); }, 1000); return 'panning'; })()";
+  "(() => { const p = { rows: [], gaps: [], at: [], t0: performance.now(), on: true, lo: Infinity, hi: -Infinity }; window.__pan = p; let last = p.t0; const tick = (t) => { p.gaps.push(t - last); p.at.push(t - p.t0); last = t; const x = worksScreenAt(0, 0).x; p.lo = Math.min(p.lo, x); p.hi = Math.max(p.hi, x); if (p.on) requestAnimationFrame(tick); }; requestAnimationFrame(tick); p.timer = setInterval(() => { const m = document.getElementById('meter'); if (m) p.rows.push(m.textContent); }, 1000); return 'panning'; })()";
 const PAN_STOP =
-  "(() => { const p = window.__pan; clearInterval(p.timer); p.on = false; const g = p.gaps.slice(1).sort((a, b) => a - b); const q = (f) => Math.round(g[Math.min(g.length - 1, Math.floor(f * g.length))] * 10) / 10; return { pan: { meter: p.rows, ms: Math.round(performance.now() - p.t0), frames: g.length, p50: q(0.5), p95: q(0.95), p99: q(0.99), worst: q(1), moved: Math.round(p.hi - p.lo) } }; })()";
+  "(() => { const p = window.__pan; clearInterval(p.timer); p.on = false; const g = p.gaps.slice(1).sort((a, b) => a - b); const q = (f) => Math.round(g[Math.min(g.length - 1, Math.floor(f * g.length))] * 10) / 10; return { pan: { meter: p.rows, ms: Math.round(performance.now() - p.t0), frames: g.length, p50: q(0.5), p95: q(0.95), p99: q(0.99), worst: q(1), moved: Math.round(p.hi - p.lo), slow: p.gaps.flatMap((d, i) => (i > 0 && d > 50 ? [{ at: Math.round(p.at[i]), ms: Math.round(d * 10) / 10, page: Math.round(p.t0 + p.at[i]) }] : [])) } }; })()";
 /** A drag back and forth across the middle of a `w` by `h` window, 8 pixels a step, for some `--seconds`. */
 function dragged(w: number, h: number): unknown[] {
   const [y, lo, hi] = [Math.round(h * 0.57), 60, w - 60];

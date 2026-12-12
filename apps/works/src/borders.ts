@@ -10,6 +10,9 @@
  *   just inside the plot, and a bracket at each corner, outer or inner (an L's). Where two owned plots
  *   meet, the seam is one line: each plot draws the half on its own side in its own smog's colour, so
  *   clean and smoky plots keep their colours, and no pixel is drawn by both.
+ * - Plots for sale: with borders on, every plot the yard can buy now is outlined the same way in the tone of its price
+ *   sign's plate, dimmer than an owned plot's (`SALE`); with them off, the one whose sign is pointed at or whose card is up
+ *   (`saleOutlined`). The plots for sale are worked out once for each state of the yard (`forSale`), not each frame.
  * - Labels (`plotLabelsKey`, `drawPlotLabels`): compact pixel-art plates tucked in each visible
  *   owned plot's top-left corner (of its first tile's rectangle) on `#words`, showing the plot's name and (from tier 5) its live
  *   smog pace and balance, cached once a second so steady frames do zero tile scans.
@@ -21,6 +24,7 @@ import {
   madeOn,
   type PlateRow,
   plateSmog,
+  plotState,
   smogClearsRate,
   stepOf,
   type Yard,
@@ -46,6 +50,10 @@ const CORNER = 6;
 const INNER = CORNER + 2;
 
 export type BorderTone = "clean" | "warn" | "heavy";
+/** A border's tone: an owned plot's by its smog, or a plot for sale's (`SALE`). */
+type Tone = BorderTone | "sale";
+/** The tone of a plot for sale's border. */
+const SALE = "sale";
 
 /** Border tone by plot `n`'s smog level: parchment when clean, amber from its warning mark or step 1, coral at step 2+. */
 export function borderTone(land: Land, n: number, level: number): BorderTone {
@@ -55,12 +63,12 @@ export function borderTone(land: Land, n: number, level: number): BorderTone {
   return "clean";
 }
 
-const TONE_STYLE: Readonly<
-  Record<BorderTone, { readonly colour: string; readonly alpha: number; readonly text: string }>
-> = {
+const TONE_STYLE: Readonly<Record<Tone, { readonly colour: string; readonly alpha: number; readonly text: string }>> = {
   clean: { colour: PAPER[1], alpha: 0.78, text: "#c9bda8" },
   warn: { colour: GOLD[1], alpha: 0.9, text: GOLD[2] },
   heavy: { colour: CORAL, alpha: 0.95, text: "#f4a08c" },
+  // The price sign's plate, its shaded edge (`signMaker`), dimmer than an owned plot's: ground that is not yours yet.
+  sale: { colour: PAPER[0], alpha: 0.65, text: PAPER[0] },
 };
 
 interface ToneSprites {
@@ -156,8 +164,8 @@ function makeToneSprites(colour: string): ToneSprites {
 }
 
 /** Lazy cache of border sprites per tone (created once, uploaded once to the painter's atlas). */
-const borderCache: Partial<Record<BorderTone, ToneSprites>> = {};
-function spritesOf(tone: BorderTone): ToneSprites {
+const borderCache: Partial<Record<Tone, ToneSprites>> = {};
+function spritesOf(tone: Tone): ToneSprites {
   return (borderCache[tone] ??= makeToneSprites(TONE_STYLE[tone].colour));
 }
 
@@ -191,15 +199,34 @@ function drawCorner(g: HazeSurface, spr: ToneSprites, c: Corner, x: number, y: n
   g.pic(pic, c.dx > 0 ? x : x - CORNER, c.dy > 0 ? y : y - CORNER, a);
 }
 
-/** Draws crisp surveyor borders around every owned plot in view (near view, after lamps and before marks). */
-export function drawPlotBorders(g: HazeSurface, y: Yard, cx: number, cy: number, W: number, H: number): void {
+/**
+ * Draws crisp surveyor borders around every owned plot in view (`owned`), and round the plots for sale listed (`sale`,
+ * by their place in the land's list) in their own tone (near view, after lamps and before marks).
+ */
+export function drawPlotBorders(
+  g: HazeSurface,
+  y: Yard,
+  cx: number,
+  cy: number,
+  W: number,
+  H: number,
+  sale: readonly number[] = [],
+  owned = true,
+): void {
   const { land } = y;
   const shaped = shapes(land);
   // Where the land's corner is in the picture, on a whole pixel.
   const [ox, oy] = [Math.round(-cx), Math.round(-cy)];
+  const seen = (n: number): boolean => {
+    const plot = land.plots[n];
+    return plot !== undefined && boxSeen(plot, TILE, ox, oy, W, H);
+  };
+  for (const n of sale)
+    if (seen(n)) drawOutline(g, shaped[n] ?? NO_SHAPE, spritesOf(SALE), TONE_STYLE[SALE].alpha, ox, oy);
+  if (!owned) return;
   for (let n = 0; n < land.plots.length; n++) {
     const plot = land.plots[n];
-    if (!plot || !y.plots.includes(plot.plot) || !boxSeen(plot, TILE, ox, oy, W, H)) continue;
+    if (!plot || !y.plots.includes(plot.plot) || !seen(n)) continue;
     const tone = borderTone(land, n, y.smog.level[n] ?? 0);
     drawOutline(g, shaped[n] ?? NO_SHAPE, spritesOf(tone), TONE_STYLE[tone].alpha, ox, oy);
   }
@@ -218,7 +245,31 @@ function drawOutline(g: HazeSurface, shape: Shape, spr: ToneSprites, a: number, 
 /** Whether the yard has multiple plots or smog unlocked, so plot borders are offered and drawn. */
 export const bordersAvailable = (y: Yard): boolean => y.plots.length > 1 || isSpark(y);
 
-/** Atmospheric smog over the yard, plus owned plot borders when toggled on (`S.borders`) and offered. */
+/** The plots for sale of each state of a yard, by their place in the land's list: kept till the yard changes. */
+const saleKept = new WeakMap<Yard, { readonly rev: number; readonly sale: readonly number[] }>();
+
+/** The plots a yard can buy now, by their place in the land's list: worked out once for each state of the yard. */
+export function forSale(y: Yard): readonly number[] {
+  const had = saleKept.get(y);
+  if (had?.rev === y.rev) return had.sale;
+  const sale = y.land.plots.flatMap((p, n) => (plotState(y, p.plot).state === "for sale" ? [n] : []));
+  saleKept.set(y, { rev: y.rev, sale });
+  return sale;
+}
+
+/**
+ * The plots for sale outlined: with borders on (`own`, on and offered), every one; else the one numbered `lit` (the plot
+ * whose sign is pointed at or whose card is up, -1 for none), if it is for sale.
+ */
+export function saleOutlined(y: Yard, own: boolean, lit: number): readonly number[] {
+  if (own) return forSale(y);
+  return lit >= 0 && forSale(y).includes(lit) ? [lit] : [];
+}
+
+/**
+ * Atmospheric smog over the yard, plus owned plot borders and the plots for sale when toggled on (`S.borders`) and
+ * offered; with them off, the plot for sale numbered `lit` alone (`saleOutlined`).
+ */
 export function overYard(
   g: HazeSurface,
   y: Yard,
@@ -229,15 +280,18 @@ export function overYard(
   t: number,
   borders: boolean,
   eases = true,
+  lit = -1,
 ): void {
   overHaze(g, y, cx, cy, W, H, t, lessMotion(), eases);
-  if (borders && bordersAvailable(y)) drawPlotBorders(g, y, cx, cy, W, H);
+  const own = borders && bordersAvailable(y);
+  const sale = saleOutlined(y, own, lit);
+  if (own || sale.length > 0) drawPlotBorders(g, y, cx, cy, W, H, sale, own);
 }
 
 /** Cached 1-pixel dashed horizontal/vertical strip sprites for far plans and maps (4 quads per visible plot). */
 const planStrips = new Map<string, HTMLCanvasElement>();
 
-function planStrip(tone: BorderTone, len: number, vertical: boolean, dash: number): HTMLCanvasElement {
+function planStrip(tone: Tone, len: number, vertical: boolean, dash: number): HTMLCanvasElement {
   const key = `${tone}:${vertical ? "v" : "h"}:${len}:${dash}`;
   const hit = planStrips.get(key);
   if (hit) return hit;
@@ -252,7 +306,10 @@ function planStrip(tone: BorderTone, len: number, vertical: boolean, dash: numbe
   return c;
 }
 
-/** Draws 1-pixel dashed owned plot borders over a far plan or the yard's map, culling plots outside `view`. */
+/**
+ * Draws 1-pixel dashed owned plot borders over a far plan or the yard's map (`owned`, when offered), and round the plots
+ * for sale listed (`sale`) in their own tone, culling plots outside `view`.
+ */
 export function drawPlanBorders(
   g: Pen,
   y: Yard,
@@ -260,22 +317,47 @@ export function drawPlanBorders(
   dy: number,
   px: number,
   view?: readonly [number, number],
+  sale: readonly number[] = [],
+  owned = true,
 ): void {
-  if (!bordersAvailable(y)) return;
   const { land } = y;
   const shaped = shapes(land);
   const dash = Math.max(2, Math.round(px / 2));
-  for (let n = 0; n < land.plots.length; n++) {
+  const outline = (n: number, tone: Tone): void => {
     const plot = land.plots[n];
-    if (!plot || !y.plots.includes(plot.plot) || (view && !boxSeen(plot, px, dx, dy, view[0], view[1]))) continue;
-    const tone = borderTone(land, n, y.smog.level[n] ?? 0);
+    if (!plot || (view && !boxSeen(plot, px, dx, dy, view[0], view[1]))) return;
     const a = TONE_STYLE[tone].alpha;
     // Each run from corner to corner, and a pixel further round an inner one, as both runs meet at an outer one.
     for (const r of (shaped[n] ?? NO_SHAPE).runs) {
       const b = stripOf(r, px, dx, dy, 1, r.in0 ? 1 : 0, r.in1 ? 1 : 0);
       g.pic(planStrip(tone, r.across ? b.w : b.h, !r.across, dash), b.x, b.y, a);
     }
+  };
+  for (const n of sale) outline(n, SALE);
+  if (!owned || !bordersAvailable(y)) return;
+  for (let n = 0; n < land.plots.length; n++) {
+    const plot = land.plots[n];
+    if (plot && y.plots.includes(plot.plot)) outline(n, borderTone(land, n, y.smog.level[n] ?? 0));
   }
+}
+
+/**
+ * Plot borders over a yard's plan laid with its land's corner at (`dx`, `dy`), `px` pixels a tile: its own plots and the
+ * plots for sale with borders on (`borders`) and offered; with them off, the plot for sale numbered `lit` alone.
+ */
+export function planOutlines(
+  g: Pen,
+  y: Yard,
+  dx: number,
+  dy: number,
+  px: number,
+  view: readonly [number, number] | undefined,
+  borders: boolean,
+  lit: number,
+): void {
+  const own = borders && bordersAvailable(y);
+  const sale = saleOutlined(y, own, lit);
+  if (own || sale.length > 0) drawPlanBorders(g, y, dx, dy, px, view, sale, own);
 }
 
 /** One owned plot's corner plate contents: plot name, its smog as rows (`plateSmog`) or none, and border tone. */

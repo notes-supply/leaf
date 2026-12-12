@@ -55,7 +55,7 @@ import { DEPOT as DEPOT_ART, lookOf } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
 import { depotOf, depotWears, notesOn } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, markCovers, pointersOn } from "./big.ts";
-import { drawPlanBorders, overYard } from "./borders.ts";
+import { overYard, planOutlines } from "./borders.ts";
 import {
   countryShown,
   drawCountry,
@@ -86,6 +86,7 @@ import { eachPerson } from "./people.ts";
 import { picture, resizeSurface, stage } from "./picture.ts";
 import { marking, pinMark } from "./pinned.ts";
 import { inDaylight } from "./plan.ts";
+import { plotAsked } from "./press.ts";
 import { resolution } from "./resolution.ts";
 import { lap } from "./spent.ts";
 import { builds, draws, eyeX, eyeY, type Group, handGrade, type Mark, S, standsOn, tileNudge } from "./state.ts";
@@ -642,7 +643,7 @@ export function drawYard(art: Art, now: Moment): boolean {
     lap("standing");
     lampLayer(f, others, live.length === 0 ? stills : stills.filter((d) => !live.includes(d)));
     lap("dusk");
-    overYard(g, w, cx, cy, W, H, S.t, S.borders);
+    overYard(g, w, cx, cy, W, H, S.t, S.borders, true, plotAsked(w));
     for (const o of others) overYard(g, o.d.yard, o.f.cx, o.f.cy, W, H, o.d.t, false, o.d.runs);
     marksLayer(f);
     lap("marks");
@@ -690,7 +691,7 @@ export function drawYard(art: Art, now: Moment): boolean {
           g.rect(Math.round((b.x - seen.x) * z), Math.round((b.y - seen.y) * z), 1, 1, b.col, a);
         }
       // Drawn back from kept pictures, the yard has no plan to lay its plot borders over (`overPlan`): laid here.
-      if (back && S.borders) drawPlanBorders(g, w, dx, dy, Math.round(TILE * z), [W, H]);
+      if (back) planOutlines(g, w, dx, dy, Math.round(TILE * z), [W, H], S.borders, plotAsked(w));
       lap("plan");
       drawPlanMarks(g, w, dx, dy);
       lap("marks");
