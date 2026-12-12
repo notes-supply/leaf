@@ -7,6 +7,7 @@
  * (`dock.ts`), and a press that asks again draws the line again (`toolHooks.changed`).
  */
 import { boxOf, piecesOf, priceOf } from "@sequoia-leaf/factory";
+import { link } from "@sequoia-leaf/kit/card.ts";
 import { amount, asking, asksAgain, el, pressedTwice, type Spend } from "@sequoia-leaf/kit/dom.ts";
 import { whole } from "@sequoia-leaf/kit/say.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
@@ -125,7 +126,7 @@ function keptButton(p: Extract<Place, { kept: true }>, key: Spend, press: () => 
       : [el("span", "print-pic", {}, thumb(piecesOf(kept.pieces), p.whole ? S.world.land : null)), factsOf(p)];
   const b = button(p.asking ? "place asking" : `wood place print${p.naming ? " naming" : ""}`, face, press);
   // The whole name, which the place may cut short.
-  tip(b, p.name);
+  link(b, `blueprint:${p.name}`, { acts: true, tip: true });
   return b;
 }
 

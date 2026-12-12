@@ -153,6 +153,8 @@ export function initCard(art: Art): void {
   sheetsWhere(SMALL);
   drawn.art = art;
   setFaces(rowFaceOf);
+  // A name the player typed may need to wrap in the middle of a word.
+  register("blueprint", (name) => ({ name, member: true }));
   for (const kind of ["item", "machine", "tile", "plot", "node", "order", "tool", "perk", "tier", "gift"]) {
     register(kind, (id) => {
       const p = printOf(`${kind}:${id}`);
