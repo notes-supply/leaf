@@ -146,6 +146,8 @@ export interface KindPage {
   readonly top?: (art: Art, y: Yard | null, i: number, d: Dir, right: boolean) => HTMLCanvasElement | undefined;
   /** What an empty one shows over its tile, over everything that lies flat: a splitter's vane, pointing where its next thing goes. */
   readonly vane?: (art: Art, y: Yard, i: number, a: Arms) => HTMLCanvasElement | undefined;
+  /** A separate tile to mark and leave visible with this one, or -1. */
+  readonly partner?: (y: Yard, i: number) => number;
   /** What it shows in hand where it would come up, for one that stands on two tiles (a tunnel's far hood). */
   readonly far?: (art: Art, grade: number, d: Dir) => Sprite | undefined;
   /** What lies flat over its tile in the yard, given its belt's arms (a splitter's arrowheads on its ways that lead somewhere); its `top` unless it says. */

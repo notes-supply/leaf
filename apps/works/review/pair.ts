@@ -60,6 +60,7 @@
  * `--seconds <n>` times each view for n seconds standing and n dragged (20 unless given). `--profile` (with `--time`)
  * samples each timed view's main thread for 5 seconds first, standing, into `<side>/<view>.cpuprofile` and `.txt` (the
  * 30 functions that spent most themselves), both sides' pages built with this checkout's builder keeping their names.
+ * `--tunnel` points at each mouth of a tunnel and opens its card by mouse and by touch, then checks a mill under the HUD.
  * `--hand` checks the line over the tools and Cancel beside a running tier 7 project for five seconds at each desktop size.
  */
 /* oxlint-disable no-await-in-loop -- one ref after the other, and a server waited on until it answers */
@@ -89,6 +90,7 @@ const homeAt = args.indexOf("--home");
 /** `--home <site>`: Tester's home taken there. */
 const homeGiven = homeAt >= 0 ? Number(args.splice(homeAt, 2)[1]) : null;
 const hand = given("--hand");
+const tunnel = given("--tunnel");
 const sizeAt = args.indexOf("--size");
 const yardAt = args.indexOf("--yard");
 const yardGiven = yardAt >= 0 ? (args.splice(yardAt, 2)[1] ?? "") : offers || typeGiven ? "hall" : "mid";
@@ -104,6 +106,15 @@ const yardStage: Stage | (typeof MORE)[number] = yardGiven;
 /** The yard staged for Tester: a stage by its name, or one of `MORE`. */
 function yardNow(): F.Yard {
   if (hand) return counting();
+  if (tunnel) {
+    // A grade VIII tunnel running north under the line to the hall.
+    const y = staged("hall");
+    y.done = F.create({ tier: 9, seed: 3 }).done;
+    F.reopen(y);
+    const [x, z] = y.land.depot;
+    must(y, { do: "build", kind: "tunnel", x: x + 2, y: z - 4, dir: 3, grade: 8, span: 1 });
+    return y;
+  }
   if (plotShown === "sale") return Object.assign(staged("hall"), { till: 0 });
   if (isStage(yardStage)) return staged(yardStage);
   if (yardStage === "docks") return docked();
@@ -273,7 +284,7 @@ const only = onlyAt >= 0 ? new RegExp(args.splice(onlyAt, 2)[1] ?? "") : null;
 const timing = given("--time");
 const cat = given("--cat");
 /** The tour's page, with its handles (`handles.ts`), for the views that act through them. */
-const touring = offers || cat || typeGiven || plotShown !== null || hand;
+const touring = offers || cat || typeGiven || plotShown !== null || hand || tunnel;
 const playPath = touring ? "/play/works-tour/tour.html" : `/play/works/${timing ? "?meter" : ""}`;
 const thanks = given("--thanks");
 const ordersGiven = given("--orders");
@@ -1226,6 +1237,80 @@ const openTile = (tile: string) => (phone: boolean) => {
   ];
 };
 
+/** Aim so the other end falls under the old card, above the entrance or below the exit. */
+function tunnelViews(check: boolean): View[] {
+  const shots: View[] = [];
+  for (const { w, h } of [{ w: W, h: H }, PHONE]) {
+    const phone = w === PHONE.w;
+    for (const [end, index, aim] of [
+      ["entrance", 1, 650],
+      ["exit", 0, phone ? 285 : 235],
+      ["mill", 0, 235],
+    ] as const) {
+      const mill = end === "mill";
+      if (mill && phone) continue;
+      const tile = `works.where("${mill ? "mill" : "tunnel"}")[${index}]`;
+      const point = `(({x,y}) => works.page(x,y))(${tile})`;
+      const aimAt = act(`(() => {
+        works.close();
+        works.pick(null);
+        const {x,y} = ${tile};
+        works.look(x,y);
+        const p = works.page(x,y);
+        const scale = works.page(x,y+1).y - p.y;
+        works.look(x + (${mill} ? (p.x - 210) / scale : 0), y + (p.y - ${aim}) / scale);
+        return true;
+      })()`);
+      for (const how of mill ? ["open"] : ["hover", "open"]) {
+        const name = `${w}-${end}-${how}`;
+        const press = phone
+          ? [
+              ["finger", "down", point],
+              ["wait", 60],
+              ["finger", "up", point],
+            ]
+          : [
+              ["tapAt", point],
+              ["move", 1, 1],
+            ];
+        const acts = [
+          ["move", 1, 1],
+          aimAt,
+          ["wait", 350],
+          ...(how === "hover" ? [["moveAt", point]] : press),
+          ["wait", 650],
+          act(`(() => {
+            const card = document.querySelector(".k-info");
+            const r = card.getBoundingClientRect();
+            const style = getComputedStyle(document.body);
+            const top = parseFloat(style.getPropertyValue("--sheet-top")) || 0;
+            const bottom = innerHeight - (parseFloat(style.getPropertyValue("--sheet-floor")) || 0);
+            const pieces = ${mill ? `[${tile}]` : 'works.where("tunnel")'};
+            const tiles = pieces.map(({x,y}) => {
+              const p = works.page(x,y);
+              const d = (works.page(x+1,y).x - p.x) / 2;
+              const hit = r.left < p.x+d && r.right > p.x-d && r.top < p.y+d && r.bottom > p.y-d;
+              return { x:p.x, y:p.y, hit, hidden:p.y-d < top || p.y+d > bottom };
+            });
+            const hud = [...document.querySelectorAll("#purse,#power,#track,#study,#side button,#dock,#hand")]
+              .filter(e => {
+                const b = e.getBoundingClientRect();
+                return b.width && b.height && getComputedStyle(e).visibility !== "hidden" &&
+                  b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
+              }).map(e => e.id || e.parentElement.id);
+            if (!card.innerText.includes("${mill ? "Mill" : "Tunnel"}") || card.classList.contains("sheet") !== ${phone && how === "open"}
+                || (${check} && (tiles.some(t => t.hit || t.hidden) || (${!phone} && hud.length))))
+              throw new Error('Check ${name}: ' + JSON.stringify({r,tiles,hud}));
+            return {name:'${name}', tiles, hud, card:[r.left,r.top,r.width,r.height]};
+          })()`),
+        ];
+        shots.push({ name, what: `${end}, ${how}`, w, h, ratio: 1, acts });
+      }
+    }
+  }
+  return shots;
+}
+
 function saleViews(check: boolean): View[] {
   const shots: View[] = [];
   for (const short of [false, true]) {
@@ -1593,7 +1678,7 @@ function views(world: WorldData, home: number): View[] {
  */
 function homeFor(world: WorldData): number | { readonly town: number } {
   if (homeGiven !== null) return homeGiven;
-  if (!hand && yardStage === "mid") return { town: 0 };
+  if (!hand && !tunnel && yardStage === "mid") return { town: 0 };
   const need = yardNeeds(yardNow());
   const order = world.towns.flatMap((t) => world.sites.filter((s) => s.kind === "home" && s.town === t.id));
   const site = order.find((s) => fits(s, need));
@@ -1833,7 +1918,7 @@ async function drive(base: string, vs: readonly View[], dir: string, tour: reado
   for (const line of said.split("\n")) {
     const v: unknown = line.startsWith("{") ? JSON.parse(line) : null;
     if (typeof v !== "object" || v === null) continue;
-    if ((hand && "cancel" in v) || (plotShown === "sale" && "plot" in v)) console.log(line);
+    if ((tunnel && "hud" in v) || (hand && "cancel" in v) || (plotShown === "sale" && "plot" in v)) console.log(line);
     if ("renderer" in v) renderer = String(v.renderer);
     if ("view" in v) view = String(v.view);
     if ("scene" in v && "width" in v) view = String(v.scene) + " " + String(v.width);
@@ -1992,7 +2077,9 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
                   ? yardViews(world, home)
                   : hand
                     ? handViews(s.side === "right")
-                    : views(world, home);
+                    : tunnel
+                      ? tunnelViews(s.side === "right")
+                      : views(world, home);
     // Only the PR's page has the hooks a drag aims by; main's may not.
     const wanted = all.filter((v) => only === null || only.test(v.name));
     const vs = s.side === "left" ? wanted.filter((v) => v.pan === undefined && v.mine === undefined) : wanted;

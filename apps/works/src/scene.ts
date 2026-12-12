@@ -83,7 +83,7 @@ import { neighboursIn } from "./neighbours.ts";
 import { origin } from "./origin.ts";
 import { eachPerson } from "./people.ts";
 import { picture, resizeSurface, stage } from "./picture.ts";
-import { marking, pinMark } from "./pinned.ts";
+import { hoverTiles, marking, pinMark } from "./pinned.ts";
 import { inDaylight } from "./plan.ts";
 import { plotAsked } from "./press.ts";
 import { resolution } from "./resolution.ts";
@@ -1024,11 +1024,9 @@ function marksLayer(f: Frame): void {
       }
   }
   pinMark(g, w, cx, cy, dx - 24, dfoot - 48);
-  if (S.hover && tool === null) {
-    const i = S.hover.y * land.w + S.hover.x;
-    const k = S.hover.x >= 0 && S.hover.y >= 0 && S.hover.x < land.w && S.hover.y < land.h ? w.kind[i] : NONE;
-    if (FIXED[k ?? NONE] === 1) corners(g, dx - 24, dfoot - 48, 48, 48, GOLD[2], true);
-    else if (k !== NONE) corners(g, S.hover.x * TILE - cx, S.hover.y * TILE - cy, TILE, TILE, GOLD[2], true);
+  for (const i of hoverTiles(w)) {
+    if (FIXED[w.kind[i] ?? NONE] === 1) corners(g, dx - 24, dfoot - 48, 48, 48, GOLD[2], true);
+    else corners(g, (i % land.w) * TILE - cx, Math.floor(i / land.w) * TILE - cy, TILE, TILE, GOLD[2], true);
   }
   if (marking.mark) marked(g, w, marking.mark, cx, cy);
   else if (S.corner) corners(g, S.corner.x * TILE - cx, S.corner.y * TILE - cy, TILE, TILE, GOLD[2], true);

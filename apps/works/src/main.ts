@@ -71,7 +71,7 @@ import { NO_LESSONS, type Nudge, stepLessons } from "./teach.ts";
 import { cancel, keepAim } from "./tools.ts";
 import { initBoard } from "./ui/board.ts";
 import { followCards, initCard, keepCardBeside, refreshCard } from "./ui/card.ts";
-import { shows } from "./ui/covers.ts";
+import { coversMoved, shows } from "./ui/covers.ts";
 import { initDock, refreshDock } from "./ui/dock.ts";
 import { initHud, myYard, refreshHud, sheetFloor } from "./ui/hud.ts";
 import { letters } from "./ui/letter.ts";
@@ -127,18 +127,16 @@ function measure(): void {
   // Every box read first, then what changed written: a read after a write would lay the page out again.
   const read = sheetsRead();
   const root = document.documentElement.style;
-  let changed = false;
   for (const [name, value] of Object.entries(read.props)) {
     if (measured.get(name) === value) continue;
     measured.set(name, value);
     root.setProperty(name, value);
-    changed = true;
   }
   Object.assign(inset, read.inset);
   placeCat();
   // Keep an active Replace? confirmation slot in view when rotating between portrait and landscape strips.
   $("hand").querySelector(".place.asking")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  void changed;
+  coversMoved();
 }
 
 /** The least width, in units, the map's status line is given beside your Coins and power before it goes under them. */

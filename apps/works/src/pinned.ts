@@ -6,13 +6,14 @@
  * the piece, the view is brought to it with no card, and it is marked all the same.
  */
 
-import { FIXED, NONE, otherMouth, pieceOf, piecesTiles, type Yard } from "@sequoia-leaf/factory";
+import { at, FIXED, NONE, pieceOf, piecesTiles, type Yard } from "@sequoia-leaf/factory";
 import { GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 
 import { TILE } from "./art/belts.ts";
 import { lineLit } from "./belt-line.ts";
 import { type Box, pieceBox } from "./big.ts";
+import { partnerOf } from "./kinds/index.ts";
 import { type Mark, S } from "./state.ts";
 
 /**
@@ -35,8 +36,18 @@ function markedTile(): number {
 /** The tiles of the piece marked (`markedTile`): every tile it covers, and a tunnel's other mouth. */
 export function markedTiles(): number[] {
   const i = markedTile();
-  const far = i < 0 ? -1 : otherMouth(S.world, i);
+  const far = i < 0 ? -1 : partnerOf(S.world, i);
   return i < 0 ? [] : far >= 0 ? [i, far] : piecesTiles(S.world, i);
+}
+
+/** With an empty hand the pointer marks the tile under it and the other end of the same piece. */
+export function hoverTiles(w: Yard): number[] {
+  const t = S.hover;
+  if (!t || S.tool !== null) return [];
+  const i = at(w, t.x, t.y);
+  if (i < 0 || w.kind[i] === NONE) return [];
+  const far = partnerOf(w, i);
+  return far < 0 ? [i] : [i, far];
 }
 
 /** Seconds each of the two times the brackets close in. */

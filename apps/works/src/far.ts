@@ -41,11 +41,11 @@ import { drawMarked } from "./map/pressed.ts";
 import { type FarYard, FarYards } from "./map/yards.ts";
 import { dashes } from "./marks.ts";
 import { fromCountry, origin, toCountry } from "./origin.ts";
-import { markedTiles, pinPulse } from "./pinned.ts";
+import { hoverTiles, markedTiles, pinPulse } from "./pinned.ts";
 import { alarm, blockColour, makePlan, overPlan, paintPlan, type Plan } from "./plan.ts";
 import { plotAsked } from "./press.ts";
 import { lap } from "./spent.ts";
-import { builds, eyeX, eyeY, type Group, S, standsOn, tileNudge, type Tool } from "./state.ts";
+import { builds, eyeX, eyeY, type Group, S, standsOn, tileNudge } from "./state.ts";
 import { type StillDrawn, stillsShown } from "./stills/drawn.ts";
 import { troubled } from "./trouble.ts";
 import { mapCovers } from "./ui/covers.ts";
@@ -279,7 +279,7 @@ function around(o: Over, i: number, col: string, breathe: boolean, out = 0): voi
  * two lines of ink, standing out for a moment after the view is brought to it; and with nothing in
  * hand, the piece under the mouse.
  */
-function pointed(o: Over, tool: Tool): void {
+function pointed(o: Over): void {
   const out = pinPulse();
   // A piece of more than one tile is marked once, round all of it.
   const marked = new Set(markedTiles().map((i) => pieceOf(o.y, i)));
@@ -288,11 +288,7 @@ function pointed(o: Over, tool: Tool): void {
     around(o, i, INK, false, out - 1);
     around(o, i, GOLD[2], false, out);
   }
-  const { land } = o.y;
-  const t = S.hover;
-  if (!t || tool !== null || t.x < 0 || t.y < 0 || t.x >= land.w || t.y >= land.h) return;
-  const i = t.y * land.w + t.x;
-  if (o.y.kind[i] !== NONE) around(o, i, GOLD[2], true);
+  for (const i of hoverTiles(o.y)) around(o, i, GOLD[2], true);
 }
 
 /**
@@ -352,7 +348,7 @@ function yardMarks(g: Pen, y: Yard, dx: number, dy: number, P: number): void {
       if (here !== (x > 0 && lit[i - 1] === 1)) g.rect(X(i), Y(i), 1, P, GOLD[1]);
     }
   }
-  pointed({ g, y, P, X, Y }, tool);
+  pointed({ g, y, P, X, Y });
   if (S.mark) {
     // The pieces marked, lit gold on their tiles; the area itself a line of dashes that march.
     const m = S.mark;
