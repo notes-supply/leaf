@@ -71,19 +71,22 @@ function nearby(land: Land, on: Uint8Array): Uint8Array {
  */
 const EARTH_REACH = 81;
 
-/**
- * The stream and its banks at a pixel of a land, in it or out of it (`jx`, `jy` where its edge has
- * wandered to, `i` the tile there), or null for neither.
- */
-function streamOf(land: Land, at: Pt): (x: number, y: number, jx: number, jy: number, i: number) => string | null {
+const wanderedY = (x: number, y: number): number => y + (vnoise(x / 6, y / 6, 22) - 0.5) * 7;
+
+/** The stream and its banks at a pixel of tile `here`, or null for neither. */
+function streamOf(land: Land, at: Pt): (x: number, y: number, here: number) => string | null {
   const tile = (x: number, y: number): number =>
     clamp(Math.floor((y - at.y) / TILE), 0, land.h - 1) * land.w + clamp(Math.floor((x - at.x) / TILE), 0, land.w - 1);
-  // By tile: whether water is on it or any tile round it. Every point the banks look at is within a tile of the pixel.
   const wetNear = nearby(land, land.water);
   const wet = (x: number, y: number): boolean => land.water[tile(x, y)] === 1;
   const dry = (x: number, y: number): boolean => land.water[tile(x, y)] !== 1;
-  return (x, y, jx, jy, i) => {
-    if (wetNear[i] !== 1) return null;
+  return (x, y, here) => {
+    // The stream wanders at most 3.5 pixels and the bank reaches another 5.
+    // The tile and its neighbours cover both, before working out any noise.
+    if (wetNear[here] !== 1) return null;
+    const jx = x + (vnoise(x / 6, y / 6, 21) - 0.5) * 7;
+    const jy = wanderedY(x, y);
+    const i = tile(jx, jy);
     if (land.water[i] === 1) return waterAt(land.ford[tile(x, y)] === 1, x, y, jx, jy, wet);
     if (!ringed(jx, jy, 3, dry)) {
       const peb = hash(x >> 1, y >> 1, 53);
@@ -117,8 +120,11 @@ function earthOf(land: Land, at: Pt): (x: number, y: number) => number {
  * How far a pixel is outside the lane's edge (below 0 on it), its land's pixel (`lx`, `ly`, whole and on the
  * land) read from the lane's field, its edge wandered a pixel or so by the noise at the pixel (`x`, `y`).
  */
-export const laneEdge = (lane: Lane, lx: number, ly: number, x: number, y: number): number =>
-  laneTd(lane, lx, ly) + (vnoise(x / 5, y / 5, 61) - 0.5) * 2.4;
+function laneEdge(lane: Lane, lx: number, ly: number, x: number, y: number): number {
+  const d = laneTd(lane, lx, ly);
+  // Only the lane and its 1.6-pixel rim show. Noise moves the edge by at most 1.2.
+  return d >= 3 ? d : d + (vnoise(x / 5, y / 5, 61) - 0.5) * 2.4;
+}
 
 /** Tufts in grass: one to a patch of it at most, never quite in line; -1 or 1 on a tuft's pixels (a step of the green darker or lighter), else 0. The country's grass has them too. */
 export function tuft(x: number, y: number): number {
@@ -170,8 +176,6 @@ export function floorOf(
     const raw = rawAt(land, i);
     dep[i] = raw ? LYING.indexOf(raw) + 1 : 0;
   }
-  const tile = (x: number, y: number): number =>
-    clamp(Math.floor((y - at.y) / TILE), 0, land.h - 1) * land.w + clamp(Math.floor((x - at.x) / TILE), 0, land.w - 1);
   // By tile: whether something lies in the ground on it or any tile round it, as far as its patch reaches.
   const depNear = nearby(land, dep);
   const stream = streamOf(land, at);
@@ -183,12 +187,10 @@ export function floorOf(
     const [lx, ly] = [x - at.x, y - at.y];
     // Beyond the map: the forest floor, darker the further out.
     if (lx < 0 || ly < 0 || lx >= mw || ly >= mh) return tone(DEEP, vnoise(x / 12, y / 9, 72) * 2.4);
-    // Nothing in the ground keeps to the grid: every edge wanders a few pixels.
-    const jx = x + (vnoise(x / 6, y / 6, 21) - 0.5) * 7;
-    const jy = y + (vnoise(x / 6, y / 6, 22) - 0.5) * 7;
-    const i = tile(jx, jy);
-
-    const bank = stream(x, y, jx, jy, i);
+    const tx = Math.floor(lx / TILE);
+    const ty = Math.floor(ly / TILE);
+    const here = ty * land.w + tx;
+    const bank = stream(x, y, here);
     if (bank) return bank;
 
     // The lane, worn through whatever lies in the ground and through the forest's floor alike.
@@ -199,9 +201,7 @@ export function floorOf(
     // What lies in the ground makes a soft-edged patch round every tile that holds it.
     let d = 0;
     let near = 99;
-    const tx = Math.floor(lx / TILE);
-    const ty = Math.floor(ly / TILE);
-    if (depNear[ty * land.w + tx] === 1)
+    if (depNear[here] === 1)
       for (let oy = -1; oy <= 1; oy++)
         for (let ox = -1; ox <= 1; ox++) {
           if (tx + ox < 0 || ty + oy < 0 || tx + ox >= land.w || ty + oy >= land.h) continue;
@@ -218,7 +218,7 @@ export function floorOf(
       const rim = near > reach - 1.5;
       const f = hash(x, y, 30 + d);
       const g2 = hash(x >> 1, y >> 1, 40 + d);
-      return patchOf(d, rim, f, g2, x, y, jy);
+      return patchOf(d, rim, f, g2, x, y, wanderedY(x, y));
     }
 
     if (wild) return sited ? NOTHING : wildFloor(x, y);
