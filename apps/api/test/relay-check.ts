@@ -6,7 +6,16 @@
 import * as F from "@sequoia-leaf/factory";
 import { sameLine } from "@sequoia-leaf/factory/review/placed.ts";
 
-import { copyOf, depotGain, type Gate, gateOf, type Gates, lookOf, tenMinutesOf } from "../src/world/relay-gate.ts";
+import {
+  copyOf,
+  depotGain,
+  type Gate,
+  gateOf,
+  type Gates,
+  lookOf,
+  SWEEP_LOOK,
+  tenMinutesOf,
+} from "../src/world/relay-gate.ts";
 
 // The shape of its land and what a player can do with it (12-12, the lead), each must be 0, as the gate counts it.
 export const SHAPES: readonly [string, string][] = [
@@ -54,6 +63,10 @@ export function lookTally(looks: readonly ReturnType<typeof lookOf>[]): string[]
     out.push(`${said}: ${n}${n > 0 ? `, the most ${Math.round(worst * 100)}% past the bound` : ""}`);
   }
   out.push(`yards laid with any look fault: ${looks.filter((l) => l.fails.size > 0).length} of ${looks.length}`);
+  out.push(
+    `yards with a look count over ${Math.round(SWEEP_LOOK * 100)}% past its bound (the sweep holds them): ${looks.filter((l) => [...l.worst.values()].some((v) => v > SWEEP_LOOK)).length}`,
+  );
+  out.push(`yards laid with a plot for sale a ribbon: ${looks.filter((l) => l.ribbons > 0).length} (must be 0)`);
   return out;
 }
 

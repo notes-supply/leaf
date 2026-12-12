@@ -44,6 +44,15 @@ export interface FieldLook {
 /** Steps from a plot's body within which its tiles are of it, not a tail. */
 const TAIL = 3;
 
+/**
+ * A ribbon (12-12, the lead): a plot with a front under `front` tiles, or more than `narrow` of its tiles in parts under
+ * three wide. Land a player pays for and cannot build on: never laid, where the rest of the look is a ranking.
+ */
+export const RIBBON = { front: 3, narrow: 0.25 } as const;
+
+/** Whether a plot's look is a ribbon's (`RIBBON`). */
+export const ribbon = (f: FieldLook): boolean => f.front < RIBBON.front || f.narrow > f.tiles * RIBBON.narrow;
+
 /** What makes a plot's look fail its bounds, by name. */
 export function fieldFails(f: FieldLook): string[] {
   const out: string[] = [];

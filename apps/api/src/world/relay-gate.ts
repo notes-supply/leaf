@@ -23,6 +23,7 @@ import {
   LOOK,
   moatOf,
   pocketsOf,
+  ribbon,
   straightSide,
 } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
@@ -401,10 +402,12 @@ export function lookOf(after: F.Yard): {
   readonly worst: ReadonlyMap<string, number>;
   readonly moat: number;
   readonly pockets: number;
+  /** Plots for sale that are ribbons (`ribbon`): never laid (12-12, the lead). */
+  readonly ribbons: number;
 } {
   const fails = new Map<string, number>();
   if (!after.land.plots.some((p) => p.id.startsWith("r-") || p.id.startsWith("n-")))
-    return { fails, worst: new Map(), moat: 0, pockets: 0 };
+    return { fails, worst: new Map(), moat: 0, pockets: 0, ribbons: 0 };
   const { w, h } = after.land;
   const tilesOf = new Map<number, number[]>();
   after.land.plot.forEach((p, i) => {
@@ -418,16 +421,19 @@ export function lookOf(after: F.Yard): {
     F.isPlot(p) && (owns(p) || sale.some((o) => o.plot === p) || (after.land.touch[p] ?? []).some((q) => owns(q)));
   const yards = (i: number): boolean => theirs(after.land.plot[i] ?? F.NONE);
   const worst = new Map<string, number>();
-  for (const p of sale)
-    for (const [name, past] of fieldExcess(
-      fieldLook(after.land.plot, w, h, p.plot, tilesOf.get(p.plot) ?? [], dry, yards, F.NONE),
-    )) {
+  let ribbons = 0;
+  for (const p of sale) {
+    const looks = fieldLook(after.land.plot, w, h, p.plot, tilesOf.get(p.plot) ?? [], dry, yards, F.NONE);
+    if (ribbon(looks)) ribbons++;
+    for (const [name, past] of fieldExcess(looks)) {
       fails.set(name, (fails.get(name) ?? 0) + 1);
       worst.set(name, Math.max(worst.get(name) ?? 0, past));
     }
+  }
   return {
     fails,
     worst,
+    ribbons,
     moat: moatOf(after.land.plot, w, h, F.NONE, (p) => F.isPlot(p) && after.plots.includes(p)),
     pockets: pocketsOf(after.land.plot, after.land.water, w, h, F.NONE, theirs),
   };
@@ -889,9 +895,21 @@ export function lostOf(
   const after = F.decode(made.text, landsOf(made.text, bodies));
   if (before === null || after === null) return ["unreadable"];
   const lost = gateOf(before, after, gates).lost;
-  // With `output` (the sweep's, not a claim's or a move's, where roads change routes): ten minutes run on, no less made.
-  return lost.length > 0 || !output ? lost : outputLost(before, after);
+  return lost.length > 0 || !output ? lost : sweepHolds(before, after);
 }
+
+/**
+ * What else the sweep holds a laying for, not a claim or a move: kept for good, and holding costs its player nothing
+ * (12-12, the lead), so any look count more than `SWEEP_LOOK` past its bound (`look`), laid again on a later release;
+ * then ten minutes run on, no less made, where roads change routes (`outputLost`).
+ */
+export function sweepHolds(before: F.Yard, after: F.Yard): readonly string[] {
+  if ([...lookOf(after).worst.values()].some((past) => past > SWEEP_LOOK)) return ["look"];
+  return outputLost(before, after);
+}
+
+/** How far past its bound any look count of a sweep's laying may be (`lostOf`): a quarter. */
+export const SWEEP_LOOK = 0.25;
 
 /** Ten minutes of play. */
 const TEN_MINUTES = 10 * 60 * 1000;

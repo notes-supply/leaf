@@ -42,7 +42,7 @@ import {
 } from "./first.ts";
 import { SEED, type SiteGround, siteGround, treesAround } from "./ground.ts";
 import { besideOf, type Grown, growPlots } from "./grow.ts";
-import { faultsOf, fieldExcess, fieldLook, LOOK, moatOf, pocketsOf } from "./look.ts";
+import { faultsOf, fieldExcess, fieldLook, LOOK, moatOf, pocketsOf, ribbon } from "./look.ts";
 import { type Facts, Namer } from "./names.ts";
 import { bumped, poolsOn, roundedOut, shoresOn, SLIGHT, wave } from "./pools.ts";
 import { pricesOf } from "./rings.ts";
@@ -547,7 +547,8 @@ function relaidParts(g: SiteGround, rule: SiteRule, b: Built): HomeParts {
     ];
     if (now0.water < was0.water || [...was0.worked].some(([d, k]) => (now0.worked.get(d) ?? 0) < k)) continue;
     reached = true;
-    if (!laid.whole) continue;
+    // Whole, and no field a ribbon: land a player pays for and cannot build on is never laid (12-12, the lead).
+    if (!laid.whole || laid.ribbons > 0) continue;
     if (laid.faults.failing === 0) crown = laid;
     else if (
       best === null ||
@@ -1485,8 +1486,6 @@ const REPAIRS = 6;
 const FILL = 6;
 /** Rows of ground next to the land behind a plot's front that no other plot grows over, about (`crownOn`). */
 const KEEP_FRONT = 4;
-/** The shortest front a plot it could buy is laid with on the last sizing, where `FRONT` finds no room (`crownOn`). */
-const FRONT_LAST = 2;
 
 /** Smooth unevenness over the ground, 0 to 1, with knots `apart` tiles apart, by `salt`. */
 const smoothOf =
@@ -1544,6 +1543,8 @@ interface Crown {
   readonly whole: boolean;
   /** How near its fields come to the look (`look.ts`): how many fail it, and by how much past its bounds all told. */
   readonly faults: { readonly failing: number; readonly excess: number };
+  /** How many of its fields are ribbons (`ribbon`, `look.ts`): one, and the chance is not laid. */
+  readonly ribbons: number;
 }
 
 /**
@@ -1655,7 +1656,7 @@ function crownOn(
     }
   if (edge.length === 0) {
     if (wanted.length > 0) throw new Refusal("This site has no room for the land your yard could buy next. #2");
-    return { offers: [], fields: [], whole: true, faults: { failing: 0, excess: 0 } };
+    return { offers: [], fields: [], whole: true, ribbons: 0, faults: { failing: 0, excess: 0 } };
   }
   // The edge taken round the land, from its middle.
   let [cx, cz, cn] = [0, 0, 0];
@@ -1802,11 +1803,7 @@ function crownOn(
     // Its share of the edge the land's depot reaches, in proportion to its tiles, and no less than a front.
     const share = Math.max(FRONT, Math.floor((0.9 * reachedEdge * o.tiles) / Math.max(1, asked)));
     const least =
-      deeper === 0
-        ? Math.min(sideOf(o.tiles, k), share)
-        : deeper < 2
-          ? Math.min(sideMost(o.tiles), share)
-          : frontLeast(deeper);
+      deeper === 0 ? Math.min(sideOf(o.tiles, k), share) : deeper < 2 ? Math.min(sideMost(o.tiles), share) : FRONT;
     let [len, held] = [0, 0];
     const ask = o.tiles * (deeper < 3 ? SPARE : 1);
     for (
@@ -1820,9 +1817,6 @@ function crownOn(
       held += within(t0 + len, deep);
     return len;
   };
-  // A front of `FRONT` tiles at least (the look's bound), but for the last sizing: one shorter is a look fault, where a
-  // home with too little edge for them all would refuse.
-  const frontLeast = (deeper: number): number => (deeper >= 5 ? FRONT_LAST : FRONT);
   const start = pos;
   for (let deeper = 0; ; deeper++) {
     sizing.apart = deeper >= 3;
@@ -1848,7 +1842,7 @@ function crownOn(
       lens.push(lengthAt(t, o, k, deeper));
       t += lens[k] ?? 0;
     }
-    if (t - start > round.length || lens.some((l) => l < frontLeast(deeper))) continue;
+    if (t - start > round.length || lens.some((l) => l < FRONT)) continue;
     // Laid with the gaps as they lay round the land, else end to end with the gap after the last.
     const share = round.length - (t - start);
     let laid = false;
@@ -1866,7 +1860,7 @@ function crownOn(
         using(pos, o);
         const len = lengthAt(pos, o, k, deeper);
         const rest = lens.slice(k + 1).reduce((a, l) => a + l, 0);
-        if (len < frontLeast(deeper) || pos + len + (spare === 0 ? 0 : rest) > end) {
+        if (len < FRONT || pos + len + (spare === 0 ? 0 : rest) > end) {
           laid = false;
           break;
         }
@@ -2200,22 +2194,22 @@ function crownOn(
     p === NONE && g.inside[i] === 1 && on.water[i] === 0 ? NONE - 1 : p,
   );
   // How near each field comes to the look: the fields failing it, and by how much past its bounds all told.
-  let [failing, excess] = [0, 0];
+  let [failing, excess, ribbons] = [0, 0, 0];
   fronts.forEach((_f, c) => {
     const tiles = tilesOf[c] ?? [];
     if (tiles.length === 0) return;
-    const past = fieldExcess(
-      fieldLook(
-        toCome,
-        g.w,
-        g.h,
-        on.plot[tiles[0] ?? 0] ?? NONE,
-        tiles,
-        dry,
-        (i) => owned(i) || (claim[i] ?? -1) >= 0,
-        NONE,
-      ),
+    const looks = fieldLook(
+      toCome,
+      g.w,
+      g.h,
+      on.plot[tiles[0] ?? 0] ?? NONE,
+      tiles,
+      dry,
+      (i) => owned(i) || (claim[i] ?? -1) >= 0,
+      NONE,
     );
+    if (ribbon(looks)) ribbons++;
+    const past = fieldExcess(looks);
     if (past.size === 0) return;
     failing++;
     for (const v of past.values()) excess += v;
@@ -2223,6 +2217,7 @@ function crownOn(
   const whole = !short && moatOf(on.plot, g.w, g.h, NONE, (p) => p < from) <= LOOK.moat;
   return {
     whole,
+    ribbons,
     faults: { failing, excess },
     offers: offers.map(({ k }): Carried => {
       const p = order[k]?.p ?? -1;

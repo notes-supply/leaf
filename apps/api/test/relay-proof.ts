@@ -265,6 +265,7 @@ bad += fuzzed.over + fuzzed.lost;
 for (const [kind, said] of SHAPES) console.log(`${said}: ${shapeFails.get(kind) ?? 0} (must be 0)`);
 // The look, aimed at and counted, never held for (12-12, the lead).
 for (const line of lookTally(looks)) console.log(line);
+bad += looks.filter((l) => l.ribbons > 0).length;
 for (const l of explained) console.log(l);
 console.log(JSON.stringify({ bad }));
 process.exit(bad > 0 ? 1 : 0);

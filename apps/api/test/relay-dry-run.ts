@@ -18,7 +18,7 @@ import * as F from "@sequoia-leaf/factory";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { type Home, houseFor, landsOf, preWorld, relaid, worldGround } from "../src/world/land.ts";
-import { gateIn, outputLost } from "../src/world/relay-gate.ts";
+import { gateIn, sweepHolds } from "../src/world/relay-gate.ts";
 import { forSale, lookTally, type Relay, relayOf, SHAPES, spread, WATER_SIDE } from "./relay-check.ts";
 
 const path = process.argv[2];
@@ -142,8 +142,8 @@ for (const { player, state } of rows) {
     console.log(`yard ${said.yards}:`);
     for (const line of r.explain) console.log(`  ${line}`);
   }
-  // What the sweep would hold it for: the gate, and ten minutes of output (the sweep's own, `lostOf`).
-  const holds = r.lost.length > 0 ? r.lost : outputLost(before, after);
+  // What the sweep would hold it for: the gate, then its look and ten minutes of output (the sweep's own, `lostOf`).
+  const holds = r.lost.length > 0 ? r.lost : sweepHolds(before, after);
   if (holds.length > 0) gate.held++;
   for (const f of holds) heldBy.set(f, (heldBy.get(f) ?? 0) + 1);
   smaller += r.offers.smaller;
