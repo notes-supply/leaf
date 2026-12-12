@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import type { Box } from "./ground-source.ts";
-import { partsIn, readBy } from "./made-ground.ts";
+import { nextAhead, partsIn, readBy } from "./made-ground.ts";
 
 const f = Math.fround;
 /** The art pixel the floor's shaders give a frame's pixel `i` along one side (`ART_HERE`), in the card's 32-bit floats. */
@@ -41,4 +41,54 @@ test("the parts made for a view hold every art pixel of the ground its frame rea
   expect(missed((view, bounds) => partsIn(readBy(view), bounds))).toBe(0);
   // The view alone misses the art pixel past its edge that the camera's fraction reads: the sweep finds it.
   expect(missed(partsIn)).toBeGreaterThan(0);
+});
+
+test("nextAhead picks one nearest part inside the one-cell margin and skips land outside the ring", () => {
+  const bounds = { x: 0, y: 0, w: 4352, h: 4352 }; // 17x17 = 289 parts (estate-sized)
+  const view = readBy({ x: 2000, y: 2000, w: 384, h: 191 });
+  const seen = partsIn(view, bounds);
+  const key = (p: Box): string => `${p.x},${p.y}`;
+  const done = new Set(seen.map(key));
+  const ring = { x: view.x - 256, y: view.y - 256, w: view.w + 512, h: view.h + 512 };
+  const expectedMargin = partsIn(ring, bounds).filter((p) => !done.has(key(p)));
+
+  const picked: Box[] = [];
+  for (;;) {
+    const next = nextAhead(view, bounds, (p) => !done.has(key(p)));
+    if (next === null) break;
+    expect(done.has(key(next))).toBe(false);
+    done.add(key(next));
+    picked.push(next);
+  }
+  expect(picked.length).toBe(expectedMargin.length);
+  expect(done.size).toBe(seen.length + expectedMargin.length);
+  expect(done.size).toBeLessThan(289);
+  const [cx, cy] = [view.x + view.w / 2, view.y + view.h / 2];
+  const dist = (p: Box): number => Math.hypot(p.x + p.w / 2 - cx, p.y + p.h / 2 - cy);
+  for (let i = 1; i < picked.length; i++) {
+    const prev = picked[i - 1];
+    const cur = picked[i];
+    if (prev && cur) expect(dist(cur)).toBeGreaterThanOrEqual(dist(prev) - 1e-9);
+  }
+});
+
+test("nextAhead clamps at ground edges and skips disjoint views", () => {
+  const bounds = { x: -56, y: -88, w: 2416, h: 1872 };
+  const corner = readBy({ x: -56, y: -88, w: 100, h: 100 });
+  const key = (p: Box): string => `${p.x},${p.y}`;
+  const done = new Set(partsIn(corner, bounds).map(key));
+  const picked: Box[] = [];
+  for (;;) {
+    const next = nextAhead(corner, bounds, (p) => !done.has(key(p)));
+    if (next === null) break;
+    done.add(key(next));
+    picked.push(next);
+  }
+  // Top-left corner has only 3 adjacent margin cells (east, south, south-east).
+  expect(picked.length).toBe(3);
+  for (const p of picked) {
+    expect(p.x).toBeGreaterThanOrEqual(bounds.x);
+    expect(p.y).toBeGreaterThanOrEqual(bounds.y);
+  }
+  expect(nextAhead({ x: 5000, y: 5000, w: 200, h: 200 }, bounds, () => true)).toBeNull();
 });

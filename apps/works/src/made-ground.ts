@@ -227,6 +227,24 @@ const clearedToo = (land: Land, n: number, hands: Hands): Hands =>
  */
 export const readBy = (view: Box): Box => ({ x: view.x, y: view.y, w: view.w + 1, h: view.h + 1 });
 
+/**
+ * The single nearest incomplete part in the one-cell margin round `box`, or null when every part
+ * in that ring is done. Callers ensure `due` is already false for visible parts so only margin
+ * parts match and land outside the ring is never touched.
+ */
+export function nextAhead(box: Box, bounds: Box, due: (part: Box) => boolean): Box | null {
+  const margin: Box = { x: box.x - CELL, y: box.y - CELL, w: box.w + CELL * 2, h: box.h + CELL * 2 };
+  const [cx, cy] = [box.x + box.w / 2, box.y + box.h / 2];
+  let best: Box | null = null;
+  let bestDist = Infinity;
+  for (const p of partsIn(margin, bounds)) {
+    if (!due(p)) continue;
+    const d = Math.hypot(p.x + p.w / 2 - cx, p.y + p.h / 2 - cy);
+    if (d < bestDist) [bestDist, best] = [d, p];
+  }
+  return best;
+}
+
 /** The parts of a ground within `bounds` that meet `box`: `side` art pixels a side from the ground's corner, smaller at its far edges. */
 export function partsIn(box: Box, bounds: Box, side = CELL): Box[] {
   const out: Box[] = [];
@@ -384,15 +402,10 @@ export class ShaderGround implements GroundOnCard {
     const due = (part: Box): boolean => !made.parts.has(keyOf(part)) || made.bare.has(keyOf(part));
     const seen = partsIn(box, b);
     const queue = seen.filter(due);
-    if (ahead && (made.bare.size > 0 || made.parts.size < partsIn(b, b).length)) {
-      const [cx, cy] = [box.x + box.w / 2, box.y + box.h / 2];
-      const far = (p: Box): number => Math.hypot(p.x + p.w / 2 - cx, p.y + p.h / 2 - cy);
-      const inView = new Set(seen.map(keyOf));
-      queue.push(
-        ...partsIn(b, b)
-          .filter((p) => !inView.has(keyOf(p)) && due(p))
-          .toSorted((p, q) => far(p) - far(q)),
-      );
+    // Speculative work runs only once visible parts are complete and the card is not behind, one margin part at most.
+    if (ahead && seen.length > 0 && queue.length === 0 && this.#p.behind !== true) {
+      const next = nextAhead(box, b, due);
+      if (next) queue.push(next);
     }
     if (queue.length === 0) return 0;
     // Cleared once, when it is first drawn into; after that each part is drawn over what is kept.
