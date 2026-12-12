@@ -42,6 +42,8 @@ import {
   type Claim,
   type Claims,
   homeFor,
+  keptList,
+  type Label,
   labelsOf,
   type Lays,
   marksOf,
@@ -49,6 +51,7 @@ import {
   nextCard,
   onHall,
   type Picked,
+  PLATES_FROM,
   type Refusal,
   refusalOf,
   saidOf,
@@ -69,6 +72,7 @@ import {
   openPick,
   pickHooks,
   picking,
+  pickInputs,
   pickLabels,
   pickPress,
   pickSend,
@@ -552,8 +556,10 @@ function over(p: Painter, corner: Pt): void {
 
 /** Each world's sites' places in its list, by id. */
 const placesOf = new WeakMap<World, ReadonlyMap<number, number>>();
-/** The marks as last worked out, and what they were worked out from: worked out again only when one of those changes. */
-const marksKept: { inputs: readonly unknown[]; all: readonly SiteMark[] } = { inputs: [], all: [] };
+/** The marks, worked out again only when what they say changes. */
+const keptMarks = keptList<readonly SiteMark[]>();
+/** The map's labels (`joined.labels`), made again only when what they say changes. */
+const keptLabels = keptList<readonly Label[]>();
 
 /** The marks over the map now: the same list, and no work a home, until what they say changes. */
 function marksNow(w: World): readonly SiteMark[] {
@@ -561,8 +567,11 @@ function marksNow(w: World): readonly SiteMark[] {
   const yards = TILE * S.view.z >= YARDS_FROM;
   const grown = countryWorld();
   const inputs = [w, grown, on.claims, need(), mapShown(), yards, yards ? neighboursVersion() : -1, on.picked];
-  if (inputs.length === marksKept.inputs.length && inputs.every((x, k) => x === marksKept.inputs[k]))
-    return marksKept.all;
+  return keptMarks(inputs, () => marksFor(w, grown, yards));
+}
+
+/** The marks over the map, worked out (`marksNow`). */
+function marksFor(w: World, grown: ReturnType<typeof countryWorld>, yards: boolean): readonly SiteMark[] {
   let places = placesOf.get(w);
   if (places === undefined) placesOf.set(w, (places = new Map(w.sites.map((s, k) => [s.id, k]))));
   // A site by its region and its place in that region's sites, as sites.png names it.
@@ -595,7 +604,6 @@ function marksNow(w: World): readonly SiteMark[] {
   }
   const picked = on.picked !== null && "site" in on.picked ? box(on.picked.site) : undefined;
   if (picked !== undefined) all.push({ ...picked, wash: NO_WASH, edge: CREAM, px: 3 });
-  Object.assign(marksKept, { inputs, all });
   return all;
 }
 
@@ -625,13 +633,20 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
   joined.behind = () => !homeless.alone && (mapShown() || runningHome(w) !== undefined);
   joined.over = over;
   joined.top = top;
+  // The labels made once for what they say (the world, the claims, what is picked, the zoom's plates and signs, a dock
+  // picking a town) and the same list handed out till that changes: a still or panning frame makes none.
   joined.labels = (world) => {
-    const all = labelsOf(world, on.claims, on.picked, TILE * S.view.z, signsAt(S.view.z));
-    if (!picking()) return all;
-    // While a dock picks a town, each town it can send to is named by its mark, first (`pick.ts`).
-    const marks = pickLabels(world);
-    const marked = new Set(marks.map((m) => m.text));
-    return [...marks, ...all.filter((l) => !marked.has(l.text))];
+    const scale = TILE * S.view.z;
+    const signs = signsAt(S.view.z);
+    const picks = picking() ? pickInputs() : [];
+    return keptLabels([world, on.claims, on.picked, scale >= PLATES_FROM, signs, picking(), ...picks], () => {
+      const all = labelsOf(world, on.claims, on.picked, scale, signs);
+      if (!picking()) return all;
+      // While a dock picks a town, each town it can send to is named by its mark, first (`pick.ts`).
+      const marks = pickLabels(world);
+      const marked = new Set(marks.map((m) => m.text));
+      return [...marks, ...all.filter((l) => !marked.has(l.text))];
+    });
   };
   joined.under = drawWay;
   sendHooks.pick = openPick;

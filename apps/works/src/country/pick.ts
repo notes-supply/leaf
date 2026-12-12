@@ -301,6 +301,15 @@ const markOf = (t: PickTown): { name: string; time: string; wants: readonly Item
 });
 
 /** The towns' marks for the Map's labels (`joined.labels`), nearest first, each over its square and kept, lit where shown or pointed at. */
+/** What `pickLabels` reads besides the world: the labels are the same while these are. */
+export const pickInputs = (): readonly unknown[] => [
+  up.ask,
+  up.shown,
+  up.pointed,
+  up.picked,
+  framing.k < 1 ? markScale() : 0,
+];
+
 export function pickLabels(w: World): Label[] {
   const ask = up.ask;
   if (ask === null) return [];

@@ -124,12 +124,13 @@ async function askStill(c: Claim, held: Held): Promise<void> {
     giveLands(held.lands);
     held.lands = taken.ids;
     const rev = typeof body.rev === "number" ? body.rev : c.rev;
-    on.version++;
     held.still = { yard, at: { x: 0, y: 0 }, t: S.t, lead: 0, runs: false, art: null, tag: `${held.player}:${rev}` };
     held.laid = held.ground = false;
   } finally {
     held.asking = false;
     on.asking--;
+    // A request ended, with a still or without: what is drawn, and who may be asked next, are worked out again.
+    on.version++;
   }
 }
 

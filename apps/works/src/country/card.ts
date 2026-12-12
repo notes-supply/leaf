@@ -435,6 +435,22 @@ export function placeLabels(
   return out;
 }
 
+/**
+ * What is worked out from `inputs` (compared one by one), handed out again, the same, till one of them changes: so a
+ * frame whose inputs held does no work for it, and whoever keeps something by it (`labelIndex`) keeps it too.
+ */
+export function keptList<T>(): (inputs: readonly unknown[], make: () => T) => T {
+  const kept: { inputs: readonly unknown[] | null; made: T | null } = { inputs: null, made: null };
+  return (inputs, make) => {
+    const was = kept.inputs;
+    if (kept.made !== null && was !== null && was.length === inputs.length && inputs.every((x, k) => x === was[k]))
+      return kept.made;
+    const made = make();
+    Object.assign(kept, { inputs, made });
+    return made;
+  };
+}
+
 /** The widest name of each kind of site among `labels` (`Label.room`). */
 export function widestOf(
   labels: readonly Label[],

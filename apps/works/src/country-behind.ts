@@ -257,7 +257,7 @@ const indexed: { labels: readonly Label[] | null; k: number; index: LabelIndex |
  * The index of the labels the names are placed from, made again only when the list (`joined.labels` keeps the same one
  * while what it says holds) or the signs' size changes: a frame then sizes and places only the labels on the screen.
  */
-function labelIndex(labels: readonly Label[], k: number, sizeOf: (l: Label) => LabelSize): LabelIndex {
+export function labelIndex(labels: readonly Label[], k: number, sizeOf: (l: Label) => LabelSize): LabelIndex {
   if (indexed.labels === labels && indexed.k === k && indexed.index !== null) return indexed.index;
   const sizes = new Map(labels.map((l) => [l, sizeOf(l)] as const));
   const cells = new Map<number, number[]>();
