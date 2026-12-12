@@ -36,7 +36,7 @@ test("no card has a Clock section until the yard may set clocks, and then a piec
   expect(printOf(clockRef(mill))).toBeNull();
   expect(markedClocks()).toBe(false);
   clocking(S.world, {});
-  expect(standing(mill).clock).toMatchObject({ ref: clockRef(mill), says: "100%" });
+  expect(standing(mill).clock).toEqual({ ref: clockRef(mill), says: "100%" });
   expect(printOf(clockRef(mill))).toMatchObject({ card: "clock", of: { kind: MILL } });
   expect(standing(belt).clock).toBeNull();
   expect(printOf(clockRef(belt))).toBeNull();

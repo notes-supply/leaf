@@ -46,7 +46,7 @@ import { fellAt } from "../trees.ts";
 import { mouthAt } from "../tunnel.ts";
 import { doNow } from "../yard.ts";
 import { cardOf, type Face, type Hands, rowFace } from "./cards.ts";
-import { clockBusy, clockNode, clockWanted, feedClock, keepClock } from "./clocks.ts";
+import { clockBusy, clockNode, feedClock, keepClock } from "./clocks.ts";
 import { coverBoxes, coverVersion } from "./covers.ts";
 import { setFaces } from "./goal.ts";
 import { togglePanel } from "./panels.ts";
@@ -265,8 +265,6 @@ export function openCard(x: number, y: number, held = false): boolean {
   if (!cardLearnt()) keepText(LEARNT, "1");
   const b = tileBox(x, y, ref);
   Object.assign(asked, { ref, x, y, at: b, hud: coverVersion() });
-  // A piece's card is the one its Clock section may stand on.
-  clockWanted(ref.startsWith("tile:") ? (at(S.world, x, y) < 0 ? null : pieceOf(S.world, at(S.world, x, y))) : null);
   // A plot spans many tiles. Its sheet can use the space over the one tapped, unlike a piece's.
   const foot = ref.startsWith("plot:") && lastVia() === "touch" && sheetScreen();
   return pick(ref, b.x, b.y, b.w, b.h, foot ? { foot: true } : b.keep);
@@ -300,7 +298,6 @@ export function openMarked(): boolean {
   if (!b) return false;
   const ref = clockRef("marked");
   Object.assign(asked, { ref, at: b, hud: coverVersion() });
-  clockWanted("marked");
   return pick(ref, b.x, b.y, b.w, b.h, lastVia() === "touch" && sheetScreen() ? { foot: true } : b.keep);
 }
 

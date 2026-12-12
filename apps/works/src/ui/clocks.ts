@@ -1,10 +1,8 @@
 /**
- * The Clock section (`clock/section.ts`) on the card that is up: one section at a time, for one
- * clock (`refs.ts`'s `clockRef`: a piece's, or the marked area's), made when a card that holds it is
- * first drawn (`clockNode`, a block of it) and let go when none is up (`feedClock`). Where a card has
- * the room the section stands on the piece's own card, once the yard has asked for that card by a
- * press (`clockWanted`: a card glanced at in passing has none); on a phone's sheet, which has not, it
- * is the clock's own card, opened by the piece's Clock button. Each frame the section is shown the yard as
+ * The Clock section (`clock/section.ts`) on the clock's own card: one section at a time, for one
+ * clock (`refs.ts`'s `clockRef`: a piece's, or the marked area's), made when its card is first drawn
+ * (`clockNode`, a block of it: the card a piece's Clock button opens, or Select's) and let go once
+ * neither that card nor its piece's is up (`feedClock`). Each frame the section is shown the yard as
  * it stands, made again of the yard when a command has changed it and once a second besides; the card
  * is not drawn again while the section is typed in or held (`clockBusy`), and is drawn again through
  * `keepClock`.
@@ -33,7 +31,7 @@ import { type ClockHands, clockView, mayClock } from "../clock/view.ts";
 import { yardSfx } from "../sound.ts";
 import { S, toolHooks } from "../state.ts";
 import { doNow } from "../yard.ts";
-import { clockRef, tileRef } from "./refs.ts";
+import { tileRef } from "./refs.ts";
 
 /** Ticks in a second of the yard's clock, and seconds counted over. */
 const EVERY = 10;
@@ -56,7 +54,7 @@ interface Up {
   tick: number;
 }
 
-const up: { now: Up | null; wanted: string | null } = { now: null, wanted: null };
+const up: { now: Up | null } = { now: null };
 
 /** The clock a reference names, by what it is of: a piece's own tile, or the area marked; null for any other reference. */
 function clockOf(ref: string): number | "marked" | null {
@@ -70,7 +68,7 @@ function tilesOf(ref: string): readonly number[] {
   return of === null ? [] : of === "marked" ? (S.mark?.tiles ?? []) : [of];
 }
 
-/** The cards a clock's section stands on: its own, and for a piece's, the piece's. */
+/** The cards a clock's section is kept for: its own, and for a piece's, the piece's, which leads to it and back. */
 const cardsOf = (ref: string): string[] => {
   const of = clockOf(ref);
   return typeof of === "number" ? [ref, tileRef(of)] : [ref];
@@ -124,18 +122,8 @@ const HANDS: ClockHands = {
 const viewOf = (ref: string, counts: Up["counts"]): ReturnType<typeof clockView> =>
   clockView(S.world, tilesOf(ref), (i) => workedOf(counts.get(i)), S.visiting === null ? HANDS : null);
 
-/** The clock of the card the yard is asked for by a press (a tile's, or the marked area's; none for a press that asks for none): its section may stand on that card. */
-export function clockWanted(of: number | "marked" | null): void {
-  up.wanted = of === null ? null : clockRef(of);
-}
-
-/**
- * The Clock section's element for the clock `ref`, where it has clocks to show: made the first time,
- * the same one after. On a piece's own card only for the clock asked for by a press; on the clock's
- * own card (`own`) whenever a card is pinned, as it is pressed for from one.
- */
-export function clockNode(ref: string, own: boolean): Node | null {
-  if (ref !== up.wanted && !(own && deck.open?.pinned === true)) return null;
+/** The Clock section's element for the clock `ref`, where it has clocks to show: made the first time its card is drawn, the same one after. */
+export function clockNode(ref: string): Node | null {
   if (up.now?.ref === ref) return up.now.section.node;
   const counts: Up["counts"] = new Map();
   const view = viewOf(ref, counts);
@@ -148,7 +136,6 @@ export function clockNode(ref: string, own: boolean): Node | null {
 /** Each frame: the section is let go once its card is no longer up; else its pieces' last ticks are counted, and it is shown the yard where that has changed. */
 export function feedClock(): void {
   const stack = deck.open?.pinned === true ? deck.open.stack : [];
-  if (stack.length === 0) up.wanted = null;
   const now = up.now;
   if (!now) return;
   if (!cardsOf(now.ref).some((card) => stack.includes(card))) {
