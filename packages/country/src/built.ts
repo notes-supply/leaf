@@ -9,10 +9,12 @@ import {
   DY,
   isItem,
   itemName,
+  locked,
   NONE,
   piecesOf,
   reachedPlots,
   SPANS,
+  TUNNEL,
   tunnelOf,
   type Wants,
   type Yard,
@@ -87,6 +89,8 @@ export interface Built {
   readonly fresh: boolean;
   /** Whether it has run at all: a yard made a moment ago, at its first take, has not. */
   readonly ran: boolean;
+  /** How far its tunnels run under, where it may build them (0 where not): the ground they reach across. */
+  readonly span: number;
 }
 
 /** What a yard has built (see the head of this file). */
@@ -191,6 +195,7 @@ export function builtOf(y: Yard): Built {
     next,
     fresh,
     ran: y.tick > 0,
+    span: locked(y.open, { build: TUNNEL }) === null ? y.open.span : 0,
   };
 }
 
