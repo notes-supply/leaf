@@ -3,9 +3,12 @@
  * the browser. Run from this checkout, without an outer lock. Two fresh launches of each timed view
  * check repeatability under load. A spread over 5% gets one retry with both slots held.
  * bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress] [--seconds 2]
- *     [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom] [--size 1920x953] [--px 3] [--dpr 1|2]
+ *     [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom|door-floor] [--size 1920x953] [--px 3] [--dpr 1|2]
  *     [--out dir] [--shots] [--gc] [--profile] [--uncapped] [--settle 2.5] [--exclusive]
  * --scene door --shots also captures Town and the standalone yard after recording.
+ * --scene door-floor records the first jump to 16 px/tile inside Town. It seeds a slow previous
+ * floor link. Firefox without parallel shader compilation then uses the CPU floor, as in play.
+ * Use --size 2560x1307 --seconds 6. Browsers with parallel link keep using the card.
  * --scene bench --pieces 4836|14508|24180|48360 stages a running yard (1, 3, 5 or 10 times the
  * largest saved on 12 December). Add --rules for the page and server hour, tick and encode costs.
  * Use --size 1920x1080 to fit the 10x yard, if the whole view reports it was cropped.
@@ -120,6 +123,7 @@ if (
     "door",
     "door-walk",
     "door-zoom",
+    "door-floor",
   ].includes(scene) ||
   !(settle >= 2100 && settle <= 60000) ||
   (values.uncapped && machine === "firefox") ||
@@ -127,7 +131,7 @@ if (
   !(ms >= 500 && ms <= 120000)
 )
   throw new Error(
-    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom] [--tiles --px 4]",
+    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom|door-floor] [--tiles --px 4]",
   );
 if (machine === "gl" && process.platform === "linux" && !process.env["DISPLAY"])
   throw new Error("ANGLE GL on Linux needs an X display");
@@ -209,7 +213,7 @@ const port = (): number => {
 };
 const base = "http://127.0.0.1:" + (process.env["COST_PORT"] ?? port());
 const path = "/play/works/index.html" + (pieces ? "?running=" + pieces : scene === "bench" ? "?pieces=5500" : "");
-const door = scene === "door" || scene === "door-walk" || scene === "door-zoom";
+const door = scene.startsWith("door");
 const omissions: string[] = [];
 const includeDoor = door || scene === "all" || scene === "near";
 
@@ -295,6 +299,8 @@ function steps(visit: string, country: boolean): unknown[][] {
       ev("(location.href='/play/town/',true)");
       list.push(["wait", 1200]);
     }
+    if (scene === "door-floor")
+      ev('(localStorage.setItem("works.floor-link.v1",JSON.stringify({ms:1181,at:Date.now()})),true)');
     ev(`(async () => {
       const end = Date.now()+30000;
       const wait = async (test) => {while(!test()){if (Date.now()>end) throw Error('Door never opened '+JSON.stringify([window.town?.door(),window.town?.link?.()?.state?.at, document.querySelector('.door-frame')?.contentWindow.works?.view()?.opening, location.pathname])); await new Promise(r=>setTimeout(r,100))}};
@@ -308,7 +314,18 @@ function steps(visit: string, country: boolean): unknown[][] {
     const frame = "document.querySelector('.door-frame').contentWindow.cost.";
     ev(frame + `ready(${settle})`);
     if (scene === "door-zoom") zooms(frame);
-    else {
+    else if (scene === "door-floor") {
+      const steps = countryRests([], natural(width * Number(values.dpr), height * Number(values.dpr))).length - 1;
+      if (steps < 1) throw Error("The view already opens at 16 px");
+      // Change rung and begin recording in one turn, before the first frame paints the exposed land.
+      ev(`(() => {
+        const w = document.querySelector('.door-frame').contentWindow;
+        w.works.zoom(-${steps});
+        if (w.works.view().z !== 1) throw Error('The yard did not reach 16 px');
+        return w.cost.measure("door-floor",${ms});
+      })()`);
+      shot("door-floor");
+    } else {
       ev(frame + 'measure("door",' + ms + ")");
       shot("door");
     }
