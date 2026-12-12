@@ -568,8 +568,40 @@ function relaidParts(g: SiteGround, rule: SiteRule, b: Built): HomeParts {
   });
   const count = grown.count + crown.fields.length;
   const parts = naturalOn(g, on, { of, count, last }, { plots: first, depot }, rule, salt);
-  // No moat and no pocket on the land as made, the natural plots past the crown laid too; else the home refuses.
+  // No moat and no pocket on the land as made, the natural plots past the crown laid too: dry ground on no plot inside
+  // the site, beside the yard's land or closed in by plots, joins the plot it meets most (by construction: a plot ends a
+  // few tiles larger, never smaller); one still left makes the home refuse.
   const mine = (p: number): boolean => p < ours.length;
+  const plot = parts.plot;
+  const loose = (i: number): boolean => g.inside[i] === 1 && plot[i] === NONE && parts.water[i] !== 1;
+  const seenLoose = new Uint8Array(g.w * g.h);
+  for (let i = 0; i < g.w * g.h; i++) {
+    if (seenLoose[i] === 1 || !loose(i)) continue;
+    seenLoose[i] = 1;
+    const piece = [i];
+    let open = false;
+    for (let k = 0; k < piece.length; k++)
+      for (const j of besideOf(piece[k] ?? 0, g.w, g.h, near4)) {
+        if (j < 0 || g.inside[j] !== 1) open = true;
+        else if (loose(j) && seenLoose[j] === 0) {
+          seenLoose[j] = 1;
+          piece.push(j);
+        }
+      }
+    const byLand = piece.some((t) => besideOf(t, g.w, g.h, near4).some((j) => j >= 0 && mine(plot[j] ?? NONE)));
+    if (open && !byLand) continue;
+    // To the plot not its own it meets most; closed in by its own land alone, to the plot of its own it meets most.
+    const [theirs, ours0] = [new Map<number, number>(), new Map<number, number>()];
+    for (const t of piece)
+      for (const j of besideOf(t, g.w, g.h, near4)) {
+        const q = j >= 0 ? (plot[j] ?? NONE) : NONE;
+        const to = mine(q) ? ours0 : theirs;
+        if (q !== NONE) to.set(q, (to.get(q) ?? 0) + 1);
+      }
+    const most = (m: Map<number, number>) => [...m].toSorted((a, z) => z[1] - a[1] || a[0] - z[0])[0]?.[0];
+    const to = most(theirs) ?? (open ? undefined : most(ours0));
+    if (to !== undefined) for (const t of piece) plot[t] = to;
+  }
   const touching = new Set<number>();
   parts.plot.forEach((q, i) => {
     if (!mine(q) && besideOf(i, g.w, g.h, near4).some((j) => j >= 0 && mine(parts.plot[j] ?? NONE))) touching.add(q);
@@ -586,7 +618,7 @@ function relaidParts(g: SiteGround, rule: SiteRule, b: Built): HomeParts {
 /** How many chances a re-lay lays what a yard owns and could buy with, at most, before its home refuses (`relaidParts`). */
 const LAYS = 8;
 /** The steps of work a re-lay may take over all its chances: a chance as many as the tiles the yard owns (`relaidParts`). */
-const WORK = 150_000;
+const WORK = 100_000;
 
 /** A laying's arrays as they were, to lay again from (`keptLaying`, `laidBack`). */
 interface KeptLaying {
