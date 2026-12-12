@@ -185,7 +185,6 @@ describe("the gate names land a yard should not get (Astra round 7, 12-12), and 
             F.isPlot(q) &&
             !owns(after, q) &&
             !after.land.plots[q]?.id.startsWith("n-") &&
-            after.land.deposit[j] === F.NONE &&
             after.land.water[j] !== 1 &&
             [j - 1, j + 1, j - w, j + w].some((n) => n >= 0 && plotAt(after, n) === p.plot),
         );

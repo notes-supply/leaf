@@ -2792,11 +2792,22 @@ function naturalOn(
         a - b,
     );
   const namer = new Namer(first.plots);
+  // Round a re-laid yard, no natural plot is put up for sale at a lower step than it could buy before (12-12, the lead);
+  // its price is its kind's.
+  const built = rule.home?.built;
+  const floor =
+    built === undefined || built === null || built.fresh || !Number.isFinite(built.lowest) ? 0 : built.lowest;
   const natural = order.map((p): PlotParts => {
     const [f, cost] = [facts[p], priced[p]];
     if (f === undefined || cost === undefined) throw new Error(`No plot ${p}.`);
     const named = namer.name(f, hashU(salt, p));
-    return { ...named, price: cost.price, ring: rings[p] ?? 0, step: cost.step, clearing: cost.clearing };
+    return {
+      ...named,
+      price: cost.price,
+      ring: rings[p] ?? 0,
+      step: Math.max(cost.step, floor),
+      clearing: cost.clearing,
+    };
   });
   const place = new Int32Array(grown.count);
   order.forEach((p, k) => (place[p] = first.plots.length + k));

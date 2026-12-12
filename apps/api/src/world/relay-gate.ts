@@ -442,9 +442,9 @@ export function lookOf(after: F.Yard): {
 
 /**
  * How much larger a plot for sale carried on may come out of a laying, at most, as a share of its tiles before: a
- * tripwire for a bug (12-12, the lead), above the most main's walk grows one.
+ * tripwire for a bug (12-12, the lead): main's walk grows one 3.05 times at most (12-12), rounded up to the next quarter.
  */
-export const GROWN_TRIPWIRE = 2;
+export const GROWN_TRIPWIRE = 3.25;
 
 /** What a laying on a home is gated by there: the lane from its site's gate, and the site's outline (`Gates`). */
 export const gatesAt = (home: Home): Gates => ({
