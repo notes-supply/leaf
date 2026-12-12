@@ -26,6 +26,7 @@ export function startSettings(scope: Scope, refresh: () => void): Menu {
       sounds: [{ name: "The Works", sounds: WORKS_SOUNDS }],
       keys: KEYS_SHOWN,
       tabs: [VIEW_TAB],
+      page: () => "works",
       opened: (open) => {
         if (open) letGo();
       },

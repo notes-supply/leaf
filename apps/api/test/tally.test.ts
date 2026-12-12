@@ -468,6 +468,7 @@ describe("the counters' first counts", () => {
         "title_choices",
         "works_founders",
         "works_relaid",
+        "feedback",
         "tuning",
         "talk_lines",
         "talk_mutes",

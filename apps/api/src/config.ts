@@ -54,6 +54,10 @@ export interface Settings {
    * no rate card is kept.
    */
   readonly ratesWebhook: Redacted.Redacted | undefined;
+  /**
+   * A Discord webhook each member's "Tell us what broke" is also posted to (`feedback/`). Unset, they are only kept.
+   */
+  readonly feedbackWebhook: Redacted.Redacted | undefined;
   /** The bucket snapshots are copied to. Without it they stay on this machine only. */
   readonly offsite: BucketConfig | undefined;
   /** The `BACKUP_S3_*` variables that are set, when some but not all of them are. */
@@ -218,6 +222,7 @@ export const settings: Config.Config<Settings> = Config.all({
   ),
   sierraUrl: optional(Config.String("SIERRA_URL")),
   ratesWebhook: optional(Config.Redacted("LEAF_RATES_WEBHOOK_URL")),
+  feedbackWebhook: optional(Config.Redacted("FEEDBACK_WEBHOOK")),
   endpoint: optional(Config.String("BACKUP_S3_ENDPOINT")),
   bucket: optional(Config.String("BACKUP_S3_BUCKET")),
   accessKeyId: optional(Config.String("BACKUP_S3_ACCESS_KEY_ID")),
@@ -277,6 +282,7 @@ export const settings: Config.Config<Settings> = Config.all({
       internalFrom: read.internalFrom,
       sierraUrl: read.sierraUrl,
       ratesWebhook: read.ratesWebhook,
+      feedbackWebhook: read.feedbackWebhook,
       offsite,
       offsitePartlySet: offsite === undefined ? set : [],
       publicOrigin: read.publicOrigin,

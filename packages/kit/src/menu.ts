@@ -1,3 +1,5 @@
+import type { FeedbackPage } from "@sequoia-leaf/core";
+
 import { accountPage } from "./account.ts";
 import { leafSite, openOutside } from "./call.ts";
 import { type Choices, choices } from "./choices.ts";
@@ -11,6 +13,7 @@ import { where } from "./live.ts";
 import type { Scope } from "./scope.ts";
 import { LOUDEST, type Settings, settings } from "./settings.ts";
 import { sample, sfx, SHARED_SOUNDS, type SoundKind, unlock } from "./sound.ts";
+import { TELL, tellPage } from "./tell.ts";
 import { retip, tip } from "./tip.ts";
 import { townWay } from "./townway.ts";
 
@@ -29,6 +32,8 @@ export interface MenuOf {
   readonly sounds: readonly SoundShelf[];
   readonly keys: KeyList;
   readonly tabs?: readonly MenuTab[];
+  /** Which page "Tell us what broke" says it was sent from, asked as it is sent. */
+  readonly page: () => FeedbackPage;
   readonly opened?: (open: boolean) => void;
   readonly leave?: () => void;
 }
@@ -112,6 +117,7 @@ class SettingsMenu implements Menu {
       { id: "keys", name: "Keys", draw: (keep) => this.#keys.draw(keep) },
       ...account,
       ...(of.tabs ?? []),
+      { id: "tell", name: TELL.tab, draw: () => tellPage(of.page()) },
     ];
     this.#at = "sound";
     this.#tabs = choices(this.#tabsOf, {
@@ -350,7 +356,20 @@ class SettingsMenu implements Menu {
   }
 }
 
+/** The page's menu, for what opens one of its tabs from elsewhere (`openTell`). */
+const made: { menu: Menu | null } = { menu: null };
+
 export function settingsMenu(of: MenuOf, scope: Scope): Menu {
   settings.follow(scope);
-  return new SettingsMenu(of, scope);
+  const menu = new SettingsMenu(of, scope);
+  made.menu = menu;
+  scope.hold(() => {
+    if (made.menu === menu) made.menu = null;
+  });
+  return menu;
+}
+
+/** Opens the page's menu at "Tell us what broke", as the Works' cat does when asked. */
+export function openTell(): void {
+  made.menu?.open("tell");
 }

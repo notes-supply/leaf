@@ -18,6 +18,7 @@ import { DiscordTrades } from "./discord/trades.ts";
 import { Renderer } from "./discord/videos.ts";
 import { Credits } from "./earning/run.ts";
 import { Events } from "./events/store.ts";
+import { Feedback } from "./feedback/feedback.ts";
 import { Mojang } from "./game/mojang.ts";
 import { PlayerNames } from "./game/names.ts";
 import { Skins } from "./game/skins.ts";
@@ -118,6 +119,7 @@ export const Stores = Layer.mergeAll(
   WorldClaims.layer,
   TownOrders.layer.pipe(Layer.provide(Coins.layer)),
   Rides.layer,
+  Feedback.layer,
   Layer.mergeAll(Talk.layer, Moderator.layer, Items.layer).pipe(Layer.provideMerge(Tuning.layer)),
 ).pipe(
   Layer.provideMerge(WorldRegions.layer),

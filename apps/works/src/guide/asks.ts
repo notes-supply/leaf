@@ -63,7 +63,8 @@ export const FIKA = folk("embertoe");
 /**
  * Where "Show me" goes: a tile's card with the button on it to light (none: the card alone), a panel, a view of the
  * yard's sheet, a button of the page, the towns on the map, or the map picking a town for the loading dock on a tile
- * (`sends/offering.ts`), which sends nothing till a town is sent.
+ * (`sends/offering.ts`), which sends nothing till a town is sent; or the settings menu at "Tell us what broke", where
+ * nothing is sent till the player presses Send.
  */
 export type Show =
   | { readonly card: number; readonly button: string | null }
@@ -71,7 +72,8 @@ export type Show =
   | { readonly view: View }
   | { readonly part: string }
   | { readonly towns: true }
-  | { readonly send: number };
+  | { readonly send: number }
+  | { readonly tell: true };
 
 /** An answer: two or three short sentences, and where the page can show the thing. */
 export interface Answer {
@@ -553,6 +555,18 @@ const town: Ask = {
   }),
 };
 
+const tell: Ask = {
+  id: "tell",
+  ask: "tell you what broke?",
+  has: () => true,
+  about: () => false,
+  opens: () => 0,
+  answer: () => ({
+    lines: ["Open Settings and pick Tell us, or press Show me.", "We read every one."],
+    show: { tell: true },
+  }),
+};
+
 /** Every question, in the order they are listed when nothing else orders them. */
 export const ASKS: readonly Ask[] = [
   carts,
@@ -572,6 +586,7 @@ export const ASKS: readonly Ask[] = [
   moveHome,
   undo,
   town,
+  tell,
 ];
 
 /** How many questions show at once; "More" shows the rest. */
