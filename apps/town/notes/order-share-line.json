@@ -1,0 +1,9 @@
+{
+  "id": "order-share-line",
+  "at": "2026-12-12T09:56Z",
+  "title": "orders now show your cut",
+  "lines": [
+    "a town's order card says what you'd get paid when it fills. it shows your share so far and the most you can earn.",
+    "it says \"up to\" because if other members give more than the order needs, your share shrinks."
+  ]
+}
