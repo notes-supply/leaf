@@ -48,6 +48,7 @@ import {
   type Picked,
   type Refusal,
   refusalOf,
+  saidOf,
   secondsLeft,
   signOf,
   suggestHome,
@@ -89,6 +90,7 @@ const NONE: Claims = {
   housed: false,
   returned: [],
   gift: null,
+  refund: null,
 };
 const clock = (): number => Date.now() / 1000;
 
@@ -183,6 +185,7 @@ function readClaims(v: unknown): Claims | null {
         )
       : [],
     gift: isRecord(v.gift) && typeof v.gift.coins === "number" ? { coins: v.gift.coins } : null,
+    refund: isRecord(v.refund) && typeof v.refund.coins === "number" ? { coins: v.refund.coins } : null,
   };
 }
 
@@ -653,7 +656,7 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     draw();
     return why;
   };
-  /** A founder's gift's button: the card closed as its close closes it (`pickCard`). */
+  /** A card said once's button (a founder's gift, a land refund): the card closed as its close closes it (`pickCard`). */
   const told = (): void => {
     pickCard(null);
     draw();
@@ -802,28 +805,39 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
       : null;
   if (firstHome.on || homeless.on) suggestFirst(w);
   else if (housed !== null) on.picked = { site: housed };
-  // A founder's gift said first, once Leaf has paid it, till it is left (`pickCard`); a card due this open waits behind it.
-  const paid = on.claims.gift;
-  if (paid !== null && paid !== undefined && !firstHome.on && !homeless.on) {
-    Object.assign(gift, { after: on.picked, housed });
-    on.picked = { gift: paid.coins };
+  // Cards said once, once Leaf has paid what they say, each till it is left (`pickCard`): a founder's gift, then a land
+  // refund; a card due this open waits behind them.
+  const { gift: given, refund } = on.claims;
+  const once: Picked[] = [...(given ? [{ gift: given.coins }] : []), ...(refund ? [{ refund: refund.coins }] : [])];
+  const [first, ...rest] = once;
+  if (first !== undefined && !firstHome.on && !homeless.on) {
+    Object.assign(waiting, { queue: [...rest, on.picked], housed });
+    on.picked = first;
   } else if (housed !== null && !firstHome.on && !homeless.on) keepText(HOUSED_KEY, String(housed));
   draw();
 }
 
-/** The card a founder's gift card holds back till it is left (`pickCard`), and the home whose housed card that is. */
-const gift: { after: Picked; housed: number | null } = { after: null, housed: null };
+/**
+ * What the cards said once hold back till each is left (`pickCard`): the next of them, then the card due this open; and
+ * the home whose housed card that is.
+ */
+const waiting: { queue: Picked[]; housed: number | null } = { queue: [], housed: null };
 
 /**
- * The card the page shows, picked: the one way it changes while a founder's gift is up, so that leaving the gift however
- * it is left tells Leaf once, and the card it held back shows when it is closed or waits for a later open (`nextCard`).
+ * The card the page shows, picked: the one way it changes while a card said once is up, so that leaving it however it is
+ * left tells Leaf once, and the card it held back shows when it is closed or waits for a later open (`nextCard`).
  */
 function pickCard(p: Picked): void {
-  const next = nextCard(on.picked, p, gift.after);
-  if (next.told) {
-    void ask("/v1/game/world/gift", { method: "POST" });
-    if (next.shown && gift.housed !== null) keepText(HOUSED_KEY, String(gift.housed));
-    Object.assign(gift, { after: null, housed: null });
+  const [after = null, ...rest] = waiting.queue;
+  const next = nextCard(on.picked, p, after);
+  if (next.told !== null) {
+    void ask(`/v1/game/world/${next.told}`, { method: "POST" });
+    // The next card said once shows, the rest still behind it; or the card held back, and nothing more is held.
+    if (next.shown && saidOf(next.picked) !== null) waiting.queue = rest;
+    else {
+      if (next.shown && waiting.housed !== null) keepText(HOUSED_KEY, String(waiting.housed));
+      Object.assign(waiting, { queue: [], housed: null });
+    }
   }
   on.picked = next.picked;
 }

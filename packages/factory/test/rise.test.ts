@@ -83,4 +83,20 @@ describe("the rise, by worth", () => {
     expect(F.riseLine(y, dearest.plot)).toBe("Buying it makes the rest of your land 26% dearer.");
     expect(F.RISE_LINE).toBe("Every 500,000 Coins of land you buy, at its starting price, makes the rest 8% dearer.");
   });
+  test("what the land a yard owns costs today is what buying it all from none charges, laid again at no price or not", () => {
+    const y = F.emptyYard(F.LAND, 10);
+    const order = [...NEAR.filter((p) => p.price > 0), ...RISING.slice(0, 12)];
+    let paid = 0;
+    for (const p of order) {
+      paid += F.plotPrice(y, p.plot);
+      y.plots.push(p.plot);
+    }
+    expect(F.landCost(y)).toBe(paid);
+    const ids = order.map((p) => p.plot);
+    // The other way round: within each rising plot's whole thousand.
+    expect(Math.abs(F.ownedCost(F.LAND, ids.toReversed()) - paid)).toBeLessThan(12_000);
+    // Laid again at no price, each counts for what it was worth.
+    const relaid = { ...F.LAND, plots: F.LAND.plots.map((p) => ({ ...p, price: 0, worth: p.price })) };
+    expect(F.ownedCost(relaid, ids)).toBe(paid);
+  });
 });

@@ -30,7 +30,7 @@ const Count = Schema.Struct({ n: Schema.Int });
  * moves over; where both have one, the one played last stays and the other is kept in save history,
  * for staff to bring back. Coins, counters and time add up; likes, stays, events and the places and
  * answers at the raid's sittings move (`sittings/merge.ts`); the world home site follows the Works yard
- * kept (`moveHome`); items held add up (`moveItems`); a founder stays one (`moveFounder`); `into`'s name and skin stay. The merge is recorded in `merges`. Run it in the transaction that links the
+ * kept (`moveHome`); items held add up (`moveItems`); a founder stays one (`moveFounder`); a land refund settled stays so (`moveRefund`); `into`'s name and skin stay. The merge is recorded in `merges`. Run it in the transaction that links the
  * account. A database failure is a defect.
  */
 export const mergeInto = Effect.fnUntraced(function* (
@@ -85,6 +85,7 @@ export const mergeInto = Effect.fnUntraced(function* (
   yield* moveItems(sql, from, into);
   yield* moveHome(sql, from, into, fromPlaced && games["works"] !== "older");
   yield* moveFounder(sql, from, into);
+  yield* moveRefund(sql, from, into);
   yield* sql`
     INSERT INTO merges (from_id, into_id, account, moved, merged_at)
     VALUES (${from}, ${into}, ${account}, ${JSON.stringify({ games })}, ${now})
@@ -160,6 +161,23 @@ const moveFounder = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId) =
           THEN gift_key ELSE excluded.gift_key END
     `;
     yield* sql`DELETE FROM works_founders WHERE player_id = ${from}`;
+  });
+
+/**
+ * A land refund settled (`works_land_refunds`) follows the yard: `from`'s row becomes `into`'s, its Coins added to any
+ * `into` was paid, told if either was, so the one player is never worked out and paid again for the same land.
+ */
+const moveRefund = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId) =>
+  Effect.gen(function* () {
+    yield* sql`
+      INSERT INTO works_land_refunds (player_id, coins, at, told_at)
+      SELECT ${into}, coins, at, told_at FROM works_land_refunds WHERE player_id = ${from}
+      ON CONFLICT (player_id) DO UPDATE SET
+        coins = coins + excluded.coins,
+        at = min(at, excluded.at),
+        told_at = coalesce(told_at, excluded.told_at)
+    `;
+    yield* sql`DELETE FROM works_land_refunds WHERE player_id = ${from}`;
   });
 
 /**

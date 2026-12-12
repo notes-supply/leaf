@@ -433,6 +433,23 @@ export function raisesBy(y: { readonly land: Land; readonly plots: readonly Plot
 }
 
 /**
+ * What the plots `order` of a land cost bought one by one in that order from owning none, under today's rule: each at
+ * what it counts for (`plotWorth`, its price or, laid again at no price, what it was worth), a plot that rises risen from
+ * the land that rises bought before it. Any order comes to the same, but for each rising plot's whole thousand.
+ */
+export function ownedCost(land: Land, order: readonly Plot[]): number {
+  let [coins, worth] = [0, 0];
+  for (const id of order) {
+    const p = land.plots[id];
+    if (p === undefined) continue;
+    const base = plotWorth(p);
+    coins += rises(p) ? risen(base, worth) : base;
+    if (rises(p)) worth += base;
+  }
+  return coins;
+}
+
+/**
  * What a plot costs a yard that owns `plots`: its base price, or for a plot that rises, risen from the
  * land that rises the yard owns (`risen`, `risingWorth`). Nothing for a plot the land does not have.
  */
