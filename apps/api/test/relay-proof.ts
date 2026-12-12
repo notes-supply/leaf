@@ -16,7 +16,7 @@ import { readWorld } from "@sequoia-leaf/world";
 
 import { type Home, houseFor, landsOf, placing, relaid, worldGround } from "../src/world/land.ts";
 import { gateIn, gateOf } from "../src/world/relay-gate.ts";
-import { forSale, type Relay, relayOf, SHAPES, spread, WATER_SIDE } from "./relay-check.ts";
+import { forSale, lookTally, type Relay, relayOf, SHAPES, spread, WATER_SIDE } from "./relay-check.ts";
 import { fuzzWater } from "./relay-fuzz.ts";
 
 const at = process.argv.indexOf("--sites");
@@ -98,6 +98,8 @@ function yards(): [string, F.Yard][] {
 
 /** Yards failing each shape check, by its name. */
 const shapeFails = new Map<string, number>();
+/** The look of each yard laid (`lookOf`). */
+const looks: Relay["look"][] = [];
 let bad = 0;
 /** Plots for sale before, and how many were gone, dearer or cheaper after; moves made, refused, and any that lost. */
 const prices = { plots: 0, gone: 0, dearer: 0, cheaper: 0 };
@@ -139,6 +141,7 @@ for (const [stage, y] of yards()) {
     }
     tally.laid++;
     const r = relayOf(before, after, home === null ? {} : { after: gateIn(home.site) });
+    looks.push(r.look);
     for (const [kind] of SHAPES) if (r.lost.includes(kind)) shapeFails.set(kind, (shapeFails.get(kind) ?? 0) + 1);
     // The gate: no progress lost, no land and no owned resource less.
     if (r.lost.length > 0) bad++;
@@ -234,6 +237,8 @@ console.log(
 );
 bad += fuzzed.over + fuzzed.lost;
 for (const [kind, said] of SHAPES) console.log(`${said}: ${shapeFails.get(kind) ?? 0} (must be 0)`);
+// The look, aimed at and counted, never held for (12-12, the lead).
+for (const line of lookTally(looks)) console.log(line);
 for (const l of explained) console.log(l);
 console.log(JSON.stringify({ bad }));
 process.exit(bad > 0 ? 1 : 0);

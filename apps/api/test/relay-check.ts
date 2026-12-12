@@ -6,7 +6,7 @@
 import * as F from "@sequoia-leaf/factory";
 import { sameLine } from "@sequoia-leaf/factory/review/placed.ts";
 
-import { copyOf, depotGain, type Gate, gateOf, type Gates, tenMinutesOf } from "../src/world/relay-gate.ts";
+import { copyOf, depotGain, type Gate, gateOf, type Gates, lookOf, tenMinutesOf } from "../src/world/relay-gate.ts";
 
 // The shape of its land and what a player can do with it (12-12, the lead), each must be 0, as the gate counts it.
 export const SHAPES: readonly [string, string][] = [
@@ -24,11 +24,6 @@ export const SHAPES: readonly [string, string][] = [
   ["reach water", "yards drawing from less water"],
   ["reach plots", "yards reaching fewer of the plots they own"],
   ["offer worked", "yards with a plot for sale holding a thing that cannot be worked once bought"],
-  ["offer thin", "yards with a plot for sale with a part under 3 wide"],
-  ["offer band", "yards with a plot for sale that is a band"],
-  ["offer tail", "yards with a plot for sale with a tail"],
-  ["offer front", "yards with a plot for sale meeting the land along under 4 tiles"],
-  ["offer straight", "yards with a plot for sale with an outer edge straight over 12 tiles"],
   ["moat", "yards with over 8 tiles on no plot between the land and the plots round it"],
   ["pockets", "yards with dry ground on no plot closed in by their plots"],
 ];
@@ -37,6 +32,29 @@ export { NEAR, WATER_SIDE } from "../src/world/relay-gate.ts";
 
 export interface Relay extends Gate {
   readonly output: { readonly machines: number; readonly depot: boolean };
+  /** The look of the plots it could buy (`lookOf`): aimed at, counted, never held for. */
+  readonly look: ReturnType<typeof lookOf>;
+}
+
+/** The look's bounds, by name, as the proof and the dry run count them: never "must be 0" (12-12, the lead). */
+export const LOOKS: readonly [string, string][] = [
+  ["thin", "plots for sale with a part under 3 wide"],
+  ["band", "plots for sale that are bands"],
+  ["tail", "plots for sale with a tail"],
+  ["front", "plots for sale meeting the land along under 4 tiles"],
+  ["straight", "plots for sale with an outer edge straight over 12 tiles"],
+];
+
+/** Look counts over yards: plots failing each bound and the most any is past it, and yards with any fault. */
+export function lookTally(looks: readonly ReturnType<typeof lookOf>[]): string[] {
+  const out: string[] = [];
+  for (const [name, said] of LOOKS) {
+    const n = looks.reduce((a, l) => a + (l.fails.get(name) ?? 0), 0);
+    const worst = Math.max(0, ...looks.map((l) => l.worst.get(name) ?? 0));
+    out.push(`${said}: ${n}${n > 0 ? `, the most ${Math.round(worst * 100)}% past the bound` : ""}`);
+  }
+  out.push(`yards laid with any look fault: ${looks.filter((l) => l.fails.size > 0).length} of ${looks.length}`);
+  return out;
 }
 
 /** A yard's pieces from its origin, as the placed check lists them: each a line of where it stands and what it holds. */
@@ -94,6 +112,7 @@ export function relayOf(before: F.Yard, after: F.Yard, gates: Gates = {}): Relay
     ...gate,
     explain: [...gate.explain, ...(machines > 0 || reached ? [said] : [])],
     output: { machines, depot: reached },
+    look: lookOf(after),
   };
 }
 

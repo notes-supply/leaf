@@ -42,7 +42,7 @@ import {
 } from "./first.ts";
 import { SEED, type SiteGround, siteGround, treesAround } from "./ground.ts";
 import { besideOf, type Grown, growPlots } from "./grow.ts";
-import { faultsOf, fieldFails, fieldLook, LOOK, moatOf, pocketsOf } from "./look.ts";
+import { faultsOf, fieldExcess, fieldLook, LOOK, moatOf, pocketsOf } from "./look.ts";
 import { type Facts, Namer } from "./names.ts";
 import { bumped, poolsOn, roundedOut, shoresOn, SLIGHT, wave } from "./pools.ts";
 import { pricesOf } from "./rings.ts";
@@ -514,26 +514,42 @@ function relaidParts(g: SiteGround, rule: SiteRule, b: Built): HomeParts {
   const was = keptLaying(on, own, carried);
   // Owned ground it did not reach before anything is laid (land it owned apart, across water): never more after.
   const apart = reachOn(g, on, ours.length, 0, depot).apart;
+  // Each chance whole (every plot it could buy at its tiles, holding all it held, no moat) and reaching all it did is
+  // laid; the first that also gives every field the look (`look.ts`) at once, else the one coming nearest it (fewest
+  // fields failing it, then least past its bounds): the look is aimed at, never refused for (12-12, the lead).
   let crown: Crown | null = null;
-  let looks = true;
+  let best: { readonly crown: Crown; readonly laid: KeptLaying } | null = null;
+  let reached = false;
   // A fixed budget of work, in steps, not seconds, so a yard is laid the same every time: each chance as many steps as
   // the tiles it owns, `WORK` steps in all, `LAYS` chances at most and one at least.
   let owns = 0;
   for (let i = 0; i < on.plot.length; i++) if ((on.plot[i] ?? NONE) < ours.length) owns++;
   const chances = Math.max(1, Math.min(LAYS, Math.floor(WORK / Math.max(1, owns))));
-  for (let t = 0; crown === null; t++) {
-    if (t === chances)
-      throw new Refusal(
-        looks
-          ? "This site has no room to lay what your yard owns and could buy where it can reach all of it."
-          : "This site has no room for the land your yard could buy next.",
-      );
+  for (let t = 0; t < chances && crown === null; t++) {
     if (t > 0) laidBack(was, on, own, carried);
     const laid = layAll(lay, b, own, fell, ours, [dx, dy], rule, t === 0 ? salt : hashU(salt, t, 0x1a75));
     const reach = reachOn(g, on, ours.length, laid.offers.length, depot);
-    looks = laid.looks;
-    if (reach.apart <= apart && reach.offers && laid.looks) crown = laid;
+    if (reach.apart > apart || !reach.offers) continue;
+    reached = true;
+    if (!laid.whole) continue;
+    if (laid.faults.failing === 0) crown = laid;
+    else if (
+      best === null ||
+      laid.faults.failing < best.crown.faults.failing ||
+      (laid.faults.failing === best.crown.faults.failing && laid.faults.excess < best.crown.faults.excess)
+    )
+      best = { crown: laid, laid: keptLaying(on, own, carried) };
   }
+  if (crown === null && best !== null) {
+    laidBack(best.laid, on, own, carried);
+    crown = best.crown;
+  }
+  if (crown === null)
+    throw new Refusal(
+      reached
+        ? "This site has no room for the land your yard could buy next."
+        : "This site has no room to lay what your yard owns and could buy where it can reach all of it.",
+    );
   // Past them, natural plots of about a guild plot's size, as the guild land's plots near it were: the crown's natural
   // fields round its land first, as laid (`crownOn`), then grown over the rest.
   for (const t of crown.fields.flat()) on.plot[t] = NONE;
@@ -655,7 +671,7 @@ function layAll(
       !across(i) &&
       !cutsAt(i, q),
   );
-  return whole ? crown : { ...crown, looks: false };
+  return whole ? crown : { ...crown, whole: false };
 }
 
 /**
@@ -1215,8 +1231,10 @@ const smoothOf =
 interface Crown {
   readonly offers: Carried[];
   readonly fields: readonly (readonly number[])[];
-  /** Whether every field of it looks a field and there is no moat (`look.ts`). */
-  readonly looks: boolean;
+  /** Whether every plot it could buy is laid whole, at its tiles, and there is no moat (`look.ts`). */
+  readonly whole: boolean;
+  /** How near its fields come to the look (`look.ts`): how many fail it, and by how much past its bounds all told. */
+  readonly faults: { readonly failing: number; readonly excess: number };
 }
 
 /**
@@ -1326,7 +1344,7 @@ function crownOn(
     }
   if (edge.length === 0) {
     if (wanted.length > 0) throw new Refusal("This site has no room for the land your yard could buy next. #2");
-    return { offers: [], fields: [], looks: true };
+    return { offers: [], fields: [], whole: true, faults: { failing: 0, excess: 0 } };
   }
   // The edge taken round the land, from its middle.
   let [cx, cz, cn] = [0, 0, 0];
@@ -1791,30 +1809,31 @@ function crownOn(
   const toCome = Uint8Array.from(on.plot, (p, i) =>
     p === NONE && g.inside[i] === 1 && on.water[i] === 0 ? NONE - 1 : p,
   );
-  const looks =
-    !short &&
-    fronts.every((_f, c) => {
-      const tiles = tilesOf[c] ?? [];
-      const ff =
-        tiles.length === 0
-          ? []
-          : fieldFails(
-              fieldLook(
-                toCome,
-                g.w,
-                g.h,
-                on.plot[tiles[0] ?? 0] ?? NONE,
-                tiles,
-                dry,
-                (i) => owned(i) || (claim[i] ?? -1) >= 0,
-                NONE,
-              ),
-            );
-      return ff.length === 0;
-    }) &&
-    moatOf(on.plot, g.w, g.h, NONE, (p) => p < from) <= LOOK.moat;
+  // How near each field comes to the look: the fields failing it, and by how much past its bounds all told.
+  let [failing, excess] = [0, 0];
+  fronts.forEach((_f, c) => {
+    const tiles = tilesOf[c] ?? [];
+    if (tiles.length === 0) return;
+    const past = fieldExcess(
+      fieldLook(
+        toCome,
+        g.w,
+        g.h,
+        on.plot[tiles[0] ?? 0] ?? NONE,
+        tiles,
+        dry,
+        (i) => owned(i) || (claim[i] ?? -1) >= 0,
+        NONE,
+      ),
+    );
+    if (past.size === 0) return;
+    failing++;
+    for (const v of past.values()) excess += v;
+  });
+  const whole = !short && moatOf(on.plot, g.w, g.h, NONE, (p) => p < from) <= LOOK.moat;
   return {
-    looks,
+    whole,
+    faults: { failing, excess },
     offers: offers.map(({ k }): Carried => {
       const p = order[k]?.p ?? -1;
       const was = b.plots[p];

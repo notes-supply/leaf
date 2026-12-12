@@ -17,7 +17,7 @@
 import {
   builtOf,
   DEPOSITS,
-  fieldFails,
+  fieldExcess,
   fieldLook,
   groundIn,
   LOOK,
@@ -397,12 +397,14 @@ export function reachLost(before: F.Yard, after: F.Yard): [string, string][] {
  */
 export function lookOf(after: F.Yard): {
   readonly fails: ReadonlyMap<string, number>;
+  /** Of each bound failed, the most any plot is past it, as a share of the bound (`fieldExcess`). */
+  readonly worst: ReadonlyMap<string, number>;
   readonly moat: number;
   readonly pockets: number;
 } {
   const fails = new Map<string, number>();
   if (!after.land.plots.some((p) => p.id.startsWith("r-") || p.id.startsWith("n-")))
-    return { fails, moat: 0, pockets: 0 };
+    return { fails, worst: new Map(), moat: 0, pockets: 0 };
   const { w, h } = after.land;
   const tilesOf = new Map<number, number[]>();
   after.land.plot.forEach((p, i) => {
@@ -415,13 +417,17 @@ export function lookOf(after: F.Yard): {
   const theirs = (p: number): boolean =>
     F.isPlot(p) && (owns(p) || sale.some((o) => o.plot === p) || (after.land.touch[p] ?? []).some((q) => owns(q)));
   const yards = (i: number): boolean => theirs(after.land.plot[i] ?? F.NONE);
+  const worst = new Map<string, number>();
   for (const p of sale)
-    for (const name of fieldFails(
+    for (const [name, past] of fieldExcess(
       fieldLook(after.land.plot, w, h, p.plot, tilesOf.get(p.plot) ?? [], dry, yards, F.NONE),
-    ))
+    )) {
       fails.set(name, (fails.get(name) ?? 0) + 1);
+      worst.set(name, Math.max(worst.get(name) ?? 0, past));
+    }
   return {
     fails,
+    worst,
     moat: moatOf(after.land.plot, w, h, F.NONE, (p) => F.isPlot(p) && after.plots.includes(p)),
     pockets: pocketsOf(after.land.plot, after.land.water, w, h, F.NONE, theirs),
   };
@@ -606,9 +612,8 @@ export function shapeOf(before: F.Yard, after: F.Yard, gates: Gates = {}): [stri
   if (wet > 0) out.push(["wet", `tiles of its plots with a thing in the ground or a redwood in water: ${wet}`]);
   // What a player can do with it (12-12, the lead): reach no less, and every plot it could buy a field.
   out.push(...reachLost(before, after));
+  // The look of the plots it could buy is aimed at, never held for (12-12, the lead): a moat or a pocket is.
   const look = lookOf(after);
-  for (const [name, n] of look.fails)
-    out.push([`offer ${name}`, `plots it could buy that fail the look's ${name}: ${n}`]);
   if (look.moat > LOOK.moat)
     out.push(["moat", `tiles on no plot between its land and the plots round it: ${look.moat}`]);
   return out;

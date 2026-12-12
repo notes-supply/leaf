@@ -19,7 +19,7 @@ import { readWorld } from "@sequoia-leaf/world";
 
 import { type Home, houseFor, landsOf, preWorld, relaid, worldGround } from "../src/world/land.ts";
 import { gateIn, outputLost } from "../src/world/relay-gate.ts";
-import { forSale, type Relay, relayOf, SHAPES, spread, WATER_SIDE } from "./relay-check.ts";
+import { forSale, lookTally, type Relay, relayOf, SHAPES, spread, WATER_SIDE } from "./relay-check.ts";
 
 const path = process.argv[2];
 // `--explain`: each yard that fails a line, what failed, in counts and kinds only.
@@ -56,6 +56,8 @@ const shapes: Relay[] = [];
 const tally = { yards: rows.length, old: 0, unreadable: 0, laid: 0, offWorld: 0, housed: 0 };
 /** Yards failing each shape check, by its name. */
 const shapeFails = new Map<string, number>();
+/** The look of each yard laid (`lookOf`). */
+const looks: Relay["look"][] = [];
 const gate = { lost: 0, held: 0 };
 /** What the sweep would hold yards for, by kind. */
 const heldBy = new Map<string, number>();
@@ -133,6 +135,7 @@ for (const { player, state } of rows) {
   }
   tally.laid++;
   const r = relayOf(before, after, home === null ? {} : { after: gateIn(home.site) });
+  looks.push(r.look);
   for (const [kind] of SHAPES) if (r.lost.includes(kind)) shapeFails.set(kind, (shapeFails.get(kind) ?? 0) + 1);
   if (explain && r.explain.length > 0) {
     said.yards++;
@@ -194,6 +197,8 @@ console.log(
   `the sweep would hold: ${gate.held} yards${heldBy.size === 0 ? "" : `, for ${[...heldBy].map(([f, n]) => `${f} ${n}`).join(", ")}`}`,
 );
 for (const [kind, said] of SHAPES) console.log(`${said}: ${shapeFails.get(kind) ?? 0} (must be 0)`);
+// The look, aimed at and counted, never held for (12-12, the lead).
+for (const line of lookTally(looks)) console.log(line);
 console.log(`plots it could buy laid smaller after: ${smaller}; with less in them after: ${fewer} (must be 0 each)`);
 console.log(
   `exposed: ${exposed.clearing} clearing a plot, ${exposed.cleared} with a plot cleared and not bought, ${exposed.planTunnel} whose plans hold a tunnel, ${exposed.tickZero} at tick 0`,

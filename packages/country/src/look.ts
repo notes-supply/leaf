@@ -6,8 +6,9 @@
  * with its own body along a front (`front`: its tiles beside the yard's dry land, in one stretch); no outer edge straight
  * for long (`straight`: where it meets a plot not the yard's; its sides between fields, its front along the land and
  * the site's own outline are not counted). And no moat: no tile on no plot between the yard's land and the plots round it
- * (`moatOf`); nor any pocket of dry ground on no plot closed in by the yard's plots (`pocketsOf`). The land maker lays
- * plots so (`site.ts`), and the gate holds a land that is not.
+ * (`moatOf`); nor any pocket of dry ground on no plot closed in by the yard's plots (`pocketsOf`). The land maker aims
+ * at the look and lays the chance that comes nearest it (12-12, the lead: a ranking, not a gate); a moat or a pocket the
+ * gate holds.
  */
 
 /**
@@ -51,6 +52,23 @@ export function fieldFails(f: FieldLook): string[] {
   if (f.tail > Math.max(LOOK.few, f.tiles * LOOK.tail)) out.push("tail");
   if (f.front < LOOK.front) out.push("front");
   if (f.straight > LOOK.straight) out.push("straight");
+  return out;
+}
+
+/**
+ * How far past its bounds a plot's look is, by the name of each bound it fails: each as a share of its bound (tiles of a
+ * narrow part or a tail past their allowance, over it; a band's ratio past its bound, over it; tiles of front short of
+ * it, over it; an outer edge past its length, over it).
+ */
+export function fieldExcess(f: FieldLook): Map<string, number> {
+  const out = new Map<string, number>();
+  const few = (share: number) => Math.max(LOOK.few, f.tiles * share);
+  if (f.narrow > few(LOOK.narrow)) out.set("thin", (f.narrow - few(LOOK.narrow)) / few(LOOK.narrow));
+  const band = f.tiles / Math.max(1, f.width * f.width);
+  if (band > LOOK.band) out.set("band", (band - LOOK.band) / LOOK.band);
+  if (f.tail > few(LOOK.tail)) out.set("tail", (f.tail - few(LOOK.tail)) / few(LOOK.tail));
+  if (f.front < LOOK.front) out.set("front", (LOOK.front - f.front) / LOOK.front);
+  if (f.straight > LOOK.straight) out.set("straight", (f.straight - LOOK.straight) / LOOK.straight);
   return out;
 }
 
