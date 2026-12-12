@@ -133,10 +133,15 @@ export const WorldShown = Schema.Struct({
   returned: Schema.Array(Schema.Struct({ piece: Schema.String, count: Schema.Int })),
   /** A founder's gift their page has yet to say (`world/founders.ts`): the Coins it paid. Said till `POST /world/gift`. */
   gift: Schema.optionalKey(Schema.Struct({ coins: Schema.Int })),
+  /** A land refund their page has yet to say (`world/land-refund.ts`): the Coins it paid. Said till `POST /world/refund`. */
+  refund: Schema.optionalKey(Schema.Struct({ coins: Schema.Int })),
 });
 
 /** `POST /world/gift`: whether there was a founder's gift to say, now said. */
 export const GiftTold = Schema.Struct({ told: Schema.Boolean });
+
+/** `POST /world/refund`: whether there was a land refund to say, now said. */
+export const RefundTold = Schema.Struct({ told: Schema.Boolean });
 
 /**
  * The yard on a held site as it was kept, for any page to draw: the rules' still of the stored state

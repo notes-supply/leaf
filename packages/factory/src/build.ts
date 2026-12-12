@@ -12,7 +12,7 @@ import type { Setters } from "./kinds/kind.ts";
 import { RULES } from "./kinds/list.ts";
 import { keepsFor } from "./kinds/maker.ts";
 import { digs, exitOf } from "./kinds/tunnel.ts";
-import { type Land, plotPrice } from "./land.ts";
+import { type Land, ownedCost, plotPrice } from "./land.ts";
 import { join } from "./lines.ts";
 import { isBig, pieceOf } from "./sizes.ts";
 import {
@@ -593,6 +593,10 @@ export function fell(y: Yard, x: number, z: number, shown: number, coins: number
   y.felled[standingTree(y, at(y, x, z))] = 1;
   return { ok: true, cost };
 }
+
+/** What the land a yard owns costs today, its home's and each outpost's, bought from none in the order owned (`ownedCost`). */
+export const landCost = (y: Yard): number =>
+  [y, ...y.outposts].reduce((n, place) => n + ownedCost(place.land, place.plots), 0);
 
 /** Buys a plot at the price the player was shown, and says what it cost. */
 export function buyPlot(y: Yard, id: Plot, shown: number, coins: number): Spent {

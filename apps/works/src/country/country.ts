@@ -32,7 +32,7 @@ export interface CountryOut {
   later(): void;
   /** The map out over the member's home and the capital, to choose another home. */
   map(): void;
-  /** A founder's gift said: Leaf is told, and its card goes. */
+  /** A card said once (a founder's gift, a land refund) said: Leaf is told, and its card goes. */
   told(): void;
   /** A founder's gift's pictures, as its card shows them: their banner and their trap. */
   gift(): { readonly banner: HTMLCanvasElement; readonly trap: HTMLCanvasElement };
@@ -63,7 +63,17 @@ const TONE: Readonly<Record<Button["tone"], string>> = {
 };
 /** A question asked or a refusal said is for the thing picked when it was: picking another forgets it. */
 const keyOf = (p: Picked): string =>
-  p === null ? "" : "site" in p ? `s${p.site}` : "town" in p ? `t${p.town}` : "gift" in p ? "gift" : "nowhere";
+  p === null
+    ? ""
+    : "site" in p
+      ? `s${p.site}`
+      : "town" in p
+        ? `t${p.town}`
+        : "gift" in p
+          ? "gift"
+          : "refund" in p
+            ? "refund"
+            : "nowhere";
 
 /** The interface in `root`; `draw` shows it as `s` says, as often as the page likes (each second while riding). */
 /** A town's order bar: filled as far as all who gave have given, its count beside it. */
