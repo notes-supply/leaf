@@ -1,9 +1,13 @@
 // The country's interface over the map: one status line with Go home and the way back to your yard, and one docked card
 // for what is picked. The map draws itself and says what was pressed (`select`); this never measures it. Its look is `country.css`.
 import { whole } from "@sequoia-leaf/core";
-import { el, icon } from "@sequoia-leaf/kit/dom.ts";
+import { itemNamed } from "@sequoia-leaf/factory";
+import { link } from "@sequoia-leaf/kit/card.ts";
+import { el, icon, pic } from "@sequoia-leaf/kit/dom.ts";
 import { playerName } from "@sequoia-leaf/kit/name.ts";
 
+import { makeItems } from "../art/items.ts";
+import { itemRef } from "../ui/refs.ts";
 import {
   type Asked,
   type Button,
@@ -66,7 +70,6 @@ const TONE: Readonly<Record<Button["tone"], string>> = {
 const keyOf = (p: Picked): string =>
   p === null ? "" : "site" in p ? `s${p.site}` : "town" in p ? `t${p.town}` : "gift" in p ? "gift" : "nowhere";
 
-/** The interface in `root`; `draw` shows it as `s` says, as often as the page likes (each second while riding). */
 /** A town's order bar: filled as far as all who gave have given, its count beside it. */
 function barOf(bar: { readonly done: number; readonly of: number }): HTMLElement {
   const share = bar.of === 0 ? 0 : Math.min(1, bar.done / bar.of);
@@ -83,14 +86,105 @@ function barOf(bar: { readonly done: number; readonly of: number }): HTMLElement
       "aria-label": "The order filled so far",
     },
     el("span", "c-bar-track", {}, fill),
-    el("span", "c-bar-n k-d", {}, `${whole(bar.done)} of ${whole(bar.of)}`),
+    el("span", "c-bar-n k-dim", {}, `${whole(bar.done)} of ${whole(bar.of)}`),
   );
 }
 
+const stat = (label: string | Text, value: string | Text): HTMLElement =>
+  el("div", "k-info-stat", {}, el("span", "k-label", {}, label), el("b", "", {}, value));
+
+/** Keep the same two counts in the same columns across all the goods, including ones you haven't sent yet. */
+function townRows(
+  town: NonNullable<Card["town"]>,
+  picture: (item: string) => Node | null,
+  travel: HTMLElement,
+): HTMLElement[] {
+  const { homes, order } = town;
+  const last = el("div", "c-pair", {}, stat("Homes free", `${whole(homes.free)} of ${whole(homes.of)}`), travel);
+  if (!order) return [last];
+  const { n, members, filled, goods, pay, share, next } = order;
+  const progress = el("div", "c-goods");
+  for (const g of goods) {
+    progress.append(
+      el(
+        "div",
+        "c-pair",
+        {},
+        el("span", "c-good", {}, picture(g.item), g.name),
+        el("span", "c-count", {}, `${whole(g.given)} / ${whole(g.want)}`),
+        el("span", "k-s", {}, `you ${whole(g.yours)} / ${whole(g.cap)}`),
+      ),
+    );
+  }
+  const paid = stat("Pays", `${whole(pay)} Coins`);
+  const mine = stat("Your share", `up to ${whole(share.most)}`);
+  paid.append(el("span", "k-label", {}, "When full, by goods given"));
+  mine.append(
+    el(
+      "span",
+      "k-label",
+      {},
+      share.now === 0
+        ? "If you give all you can"
+        : share.now >= share.most
+          ? "You've given all you can"
+          : `so far up to ${whole(share.now)}`,
+    ),
+  );
+  const rows = [
+    el(
+      "div",
+      "c-pair k-s k-dim",
+      {},
+      `Order ${whole(n)}`,
+      el(
+        "span",
+        "",
+        {},
+        `${whole(members)} ${members === 1 ? "member" : "members"} gave${filled ? ` · ${whole(filled)} ${filled === 1 ? "order" : "orders"} filled` : ""}`,
+      ),
+    ),
+    progress,
+    el("div", "c-pair c-pay", {}, paid, mine),
+  ];
+  if (next.length)
+    rows.push(
+      el(
+        "div",
+        "k-wrap c-next",
+        {},
+        el("span", "k-label", {}, "Next"),
+        ...next.map((g) => {
+          const good = el(
+            "span",
+            "c-good",
+            { "aria-label": `${whole(g.count)} ${g.name}` },
+            picture(g.item) ?? g.name,
+            whole(g.count),
+          );
+          const item = itemNamed(g.item);
+          if (item !== null) link(good, itemRef(item));
+          return good;
+        }),
+      ),
+    );
+  return [...rows, el("p", "k-read", {}, "Send it by cart from a loading dock."), last];
+}
+
+/** The interface in `root`; `draw` shows it as `s` says, as often as the page likes (each second while riding). */
 export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown): void; clear(): DOMRect[] } {
   const line = el("div", "c-status k-plaque", { role: "status" });
-  const body = el("div", "c-body");
-  const dock = el("section", "c-dock k-panel", { "aria-label": "Picked on the map" }, body);
+  const body = el("div", "c-body k-scroll");
+  const buttons = el("div", "k-wrap c-buttons");
+  const travelLabel = document.createTextNode("");
+  const travelTime = document.createTextNode("");
+  const travel = stat(travelLabel, travelTime);
+  let items: ReturnType<typeof makeItems> | undefined;
+  const goodPicture = (name: string): Node | null => {
+    const item = itemNamed(name);
+    return item === null ? null : pic((items ??= makeItems())(item));
+  };
+  const dock = el("section", "c-dock k-panel inset", { "aria-label": "Picked on the map" }, body, buttons);
   const key = el(
     "aside",
     "c-key k-panel",
@@ -108,7 +202,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     asked: NOTHING_ASKED,
     busy: false,
     keyed: false,
-    // Keep an unchanged pick or title on the page under the player's finger or keyboard focus.
+    // Keep unchanged picks, titles and town goods on the page under the player's finger or keyboard focus.
     drawn: "",
   };
 
@@ -165,16 +259,15 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
   let pictured: ReturnType<CountryOut["gift"]> | null = null;
   const giftRow = (gift: NonNullable<Card["gift"]>): HTMLElement => {
     pictured ??= out.gift();
-    const figure = (art: HTMLElement, says: string): HTMLElement =>
-      el("figure", "c-gift-one", {}, art, el("figcaption", "k-read k-d", {}, says));
-    const coins = el("div", "c-gift-coins", {}, icon("coin", 2), el("span", "k-title", {}, whole(gift.coins)));
+    const figure = (art: HTMLElement, label: string | HTMLElement): HTMLElement =>
+      el("figure", "", {}, art, el("figcaption", "k-read", {}, label));
     return el(
       "div",
-      "c-gift-row",
+      "k-figures",
       {},
-      figure(pictured.banner, gift.says[0]),
-      figure(pictured.trap, gift.says[1]),
-      figure(coins, gift.says[2]),
+      figure(pictured.banner, gift.banner),
+      figure(pictured.trap, gift.trap),
+      figure(icon("coin", 2), el("span", "k-title", {}, gift.coins)),
     );
   };
   const cardBody = (card: Card): Node[] =>
@@ -183,7 +276,15 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
         "header",
         "c-head",
         {},
-        el("div", "k-col", {}, el("h2", "k-title", {}, card.title), el("span", "k-d", {}, card.under)),
+        el(
+          "div",
+          "k-col",
+          {},
+          el("h2", "k-title", {}, card.title),
+          card.under
+            ? el("div", "c-sub k-dim", {}, card.under, card.town?.order ? barOf(card.town.order.bar) : null)
+            : null,
+        ),
         el(
           "button",
           "k-btn icon sm slate",
@@ -191,17 +292,16 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
           icon("close"),
         ),
       ),
-      card.bar === undefined ? null : barOf(card.bar),
       ...card.lines.map((l) =>
         typeof l === "string"
           ? el("p", "k-read", {}, l)
           : el("p", "k-read", {}, "Home of ", el("span", "k-pix", {}, playerName(l))),
       ),
+      ...(card.town ? townRows(card.town, goodPicture, travel) : []),
       card.gift === undefined ? null : giftRow(card.gift),
       card.said === null ? null : el("p", "k-read k-coral", { role: "alert" }, card.said),
       card.land === undefined ? null : landOf(card.land),
       card.question === null ? null : el("p", "k-read c-question", {}, card.question),
-      el("div", "k-wrap c-buttons", {}, ...card.buttons.map(button)),
     ].filter((n): n is HTMLElement => n !== null);
 
   function draw(s: Shown): void {
@@ -244,16 +344,27 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
       );
     const card = pick === null ? cardOf(s, state.asked) : pick.card;
     dock.hidden = card === null;
-    dock.classList.toggle("c-gift", card?.gift !== undefined);
+    dock.classList.toggle("moment", card?.gift !== undefined);
     key.hidden = s.view !== "map" || pick !== null;
     line.hidden = s.view !== "map" && pick === null;
     root.classList.toggle("carded", card !== null);
     // While a card is open the yard's own bars give way to it on a narrow or short screen (`country.css`).
     document.body.classList.toggle("carded", card !== null);
     root.classList.toggle("keyed", state.keyed);
-    const keep = pick !== null || card?.lines.some((l) => typeof l !== "string");
-    const drawn = keep ? JSON.stringify(card) : "";
-    if (!keep || drawn !== state.drawn) body.replaceChildren(...(card === null ? [] : cardBody(card)));
+    let drawn = "";
+    if (card?.town) {
+      // A ride changes just the travel stat. Replacing the Next links would close a good's open card.
+      const { away, riding, ...town } = card.town;
+      const label = away === 0 ? "Your trap" : riding ? "On the way" : "Away";
+      const time = away === 0 ? "Here" : `${whole(away)} s`;
+      if (travelLabel.textContent !== label) travelLabel.textContent = label;
+      if (travelTime.textContent !== time) travelTime.textContent = time;
+      drawn = JSON.stringify([state.busy, { ...card, town }]);
+    } else if (pick !== null || card?.lines.some((l) => typeof l !== "string")) drawn = JSON.stringify(card);
+    if (drawn === "" || drawn !== state.drawn) {
+      body.replaceChildren(...(card === null ? [] : cardBody(card)));
+      buttons.replaceChildren(...(card?.buttons ?? []).map(button));
+    }
     state.drawn = drawn;
   }
   const pickLine = (): HTMLElement[] => [

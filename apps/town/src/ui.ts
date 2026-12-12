@@ -196,7 +196,7 @@ function newsTab(list: HTMLElement): void {
         {},
         el("div", "k-label", { text: noteWhen(n.at) }),
         el("div", "k-title", { text: n.title }),
-        ...n.lines.map((text) => el("div", "k-read", {}, ...noteWords(text))),
+        ...n.lines.map((text) => el("div", "note-body", {}, ...noteWords(text))),
         ...(n.more ? fullNotes(n.more) : []),
       ),
     ),

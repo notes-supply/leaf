@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { fits, yardNeeds } from "@sequoia-leaf/country";
+import { aPage } from "@sequoia-leaf/kit/standin.ts";
 import { readWorld, type Site, STAND } from "@sequoia-leaf/world";
 import { go, seconds } from "@sequoia-leaf/world/ride";
 
@@ -11,7 +12,6 @@ import {
   type Claims,
   type Country,
   FIRST_HOME,
-  GIFT_SAYS,
   hasRoom,
   homeFor,
   KEEPS,
@@ -34,13 +34,14 @@ import {
   rideTo,
   ROOM_MARGIN,
   SEEING,
-  shareLine,
+  shareOf,
   signOf,
   statusOf,
   suggestHome,
   tooSmall,
   townLabel,
 } from "./card.ts";
+import type { Shown } from "./country.ts";
 import { townStands } from "./squares.ts";
 
 const world = readWorld(await Bun.file(new URL("../../../../packages/world/data/world.json", import.meta.url)).text());
@@ -169,7 +170,15 @@ describe("what the card offers", () => {
   test("a town: its free home sites of all, and Go to the square unless the trap is there", () => {
     const homes = world.sites.filter((s) => s.town === town.id && s.kind === "home").length;
     const c = at(NONE, { town: town.id });
-    expect(cardOf(c)?.lines[0]).toBe(`${homes} of ${homes} home sites free.`);
+    expect(cardOf(c)?.town).toEqual({
+      homes: { free: homes, of: homes },
+      away: rideTo(c, town.node),
+      riding: false,
+      order: null,
+    });
+    const empty = { town: world.towns.indexOf(town), order: null, next: null, filled: 0, paid: null };
+    expect(cardOf({ ...c, boards: [empty] })?.town?.order).toBeNull();
+    expect(cardOf(at(NONE, { town: capital.id }))?.town?.away).toBe(0);
     expect(labels(c)).toEqual(["Go to the square"]);
     expect(labels(at(NONE, { town: capital.id }))).toEqual([]);
   });
@@ -194,34 +203,88 @@ describe("what the card offers", () => {
       expect(onHall(stands, middle(house))).toBeFalse();
   });
 
+  const board: Board = {
+    town: world.towns.indexOf(town),
+    order: {
+      n: 3,
+      want: { pipe: 40, pot: 20 },
+      given: { pipe: 30, pot: 5 },
+      members: 3,
+      yours: { pipe: 10 },
+      cap: { pipe: 10, pot: 5 },
+      pay: 1_000,
+    },
+    next: { plank: 400 },
+    filled: 2,
+    paid: null,
+  };
+
   test("a town with an order: what it wants and how far along, how many gave and yours, its pay and the next, a bar; no names", () => {
-    const place = world.towns.indexOf(town);
-    const board: Board = {
-      town: place,
-      order: {
-        n: 3,
-        want: { pipe: 40, pot: 20 },
-        given: { pipe: 30, pot: 5 },
-        members: 3,
-        yours: { pipe: 10 },
-        cap: { pipe: 10, pot: 5 },
-        pay: 1_000,
-      },
-      next: { plank: 400 },
-      filled: 2,
-      paid: null,
-    };
     const card = cardOf({ ...at(NONE, { town: town.id }), boards: [board], many });
-    expect(card?.bar).toEqual({ done: 35, of: 60 });
-    expect(card?.lines.slice(0, 7)).toEqual([
-      "Order 3 wants 40 pipes and 20 pots. No deadline.",
-      "So far: 30 of 40 pipes, 5 of 20 pots. 3 members have given.",
-      "You have given 10 pipes. Each member gives at most 10 pipes and 5 pots.",
-      "Pays 1,000 Coins when it fills, shared by what each member gave.",
-      "Your share so far: up to 166 Coins. Up to 250 if you give all you can.",
-      "Next: 400 planks.",
-      "Orders filled here: 2.",
-    ]);
+    expect(card?.town?.order).toEqual({
+      n: 3,
+      bar: { done: 35, of: 60 },
+      members: 3,
+      filled: 2,
+      goods: [
+        { item: "pipe", name: "pipes", want: 40, given: 30, yours: 10, cap: 10 },
+        { item: "pot", name: "pots", want: 20, given: 5, yours: 0, cap: 5 },
+      ],
+      pay: 1_000,
+      share: { now: 166, most: 250 },
+      next: [{ item: "plank", name: "planks", count: 400 }],
+    });
+  });
+
+  test("a ride tick changes the seconds and keeps the focused Next good in place until the order changes", async () => {
+    const page = aPage();
+    try {
+      const { countryUi } = await import("./country.ts");
+      const idle = (): never => expect.unreachable("no action pressed");
+      const ui = countryUi(document.body, {
+        select: idle,
+        go: idle,
+        claim: idle,
+        giveUp: idle,
+        again: idle,
+        yard: idle,
+        later: idle,
+        map: idle,
+        told: idle,
+        gift: idle,
+        land: idle,
+        hall: idle,
+        send: idle,
+        back: idle,
+      });
+      const ride = go(world, square, town.node, 0);
+      const shown: Shown = {
+        ...at(NONE, { town: town.id }, { ride }),
+        boards: [board],
+        many,
+        view: "map",
+        pick: null,
+      };
+      ui.draw(shown);
+      const next = () => document.body.querySelector(".c-next")?.querySelector<HTMLElement>(".k-link");
+      const good = next() ?? expect.unreachable("a link to the next good");
+      good.focus();
+      const left = Math.ceil(seconds(world, ride));
+      const time = page.body.querySelectorAll("b").find((b) => b.childNodes[0]?.textContent === `${left} s`);
+      if (!time) throw new Error("no travel time");
+      ui.draw({ ...shown, now: 1 });
+      expect(time.childNodes[0]?.textContent).toBe(`${left - 1} s`);
+      expect(next()).toBe(good);
+      expect(good.isConnected).toBeTrue();
+      expect(document.activeElement).toBe(good);
+      ui.draw({ ...shown, now: left, trap: { at: town.node } });
+      expect(time.childNodes[0]?.textContent).toBe("Here");
+      expect(next()).toBe(good);
+      ui.draw({ ...shown, now: left, boards: [{ ...board, next: null }] });
+      expect(next()).toBeUndefined();
+    } finally {
+      page.done();
+    }
   });
 });
 
@@ -238,19 +301,15 @@ describe("what an order pays you", () => {
   };
 
   test("says your share of what you gave so far and of all you may give, by the rule Leaf pays by", () => {
-    expect(shareLine(order)).toBe("Your share so far: up to 141 Coins. Up to 352 if you give all you can.");
+    expect(shareOf(order)).toEqual({ now: 141, most: 352 });
   });
 
-  test("a member who has given nothing sees only the most", () => {
-    expect(shareLine({ ...order, given: {}, members: 0, yours: {} })).toBe(
-      "Your share: up to 352 Coins if you give all you can.",
-    );
+  test("a member who has given nothing can see what is possible", () => {
+    expect(shareOf({ ...order, given: {}, members: 0, yours: {} })).toEqual({ now: 0, most: 352 });
   });
 
-  test("a member who has given all they may is told so; more than the cap counts no more", () => {
-    expect(shareLine({ ...order, yours: { ingot: 200, gear: 88, hamper: 58 } })).toBe(
-      "Your share: up to 352 Coins. You have given all you can.",
-    );
+  test("more than the cap counts no more", () => {
+    expect(shareOf({ ...order, yours: { ingot: 200, gear: 88, hamper: 58 } })).toEqual({ now: 352, most: 352 });
   });
 });
 
@@ -642,8 +701,8 @@ describe("a founder", () => {
   test("is told their gift once: its pictures, the Coins it paid, a line under each, and one button", () => {
     const card = cardOf(at(founders, { gift: 12_400 }));
     expect(card?.title).toBe("A founder's gift");
-    expect(card?.lines).toEqual(["Title: Founder"]);
-    expect(card?.gift).toEqual({ coins: 12_400, says: GIFT_SAYS });
+    expect(card?.lines).toEqual(["Thank you for testing Leaf."]);
+    expect(card?.gift).toEqual({ banner: "Banner", trap: "Trap", coins: "12,400" });
     expect(card?.buttons).toEqual([{ label: "Thanks", does: { told: true }, tone: "yes" }]);
   });
 });

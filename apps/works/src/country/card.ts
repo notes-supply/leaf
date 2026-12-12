@@ -1,5 +1,5 @@
 // What the country's interface says and offers, worked out from what the page knows: no DOM, no clock of its own.
-import { clamp, type PlayerName, titleOf, whole } from "@sequoia-leaf/core";
+import { clamp, type PlayerName, whole } from "@sequoia-leaf/core";
 import { fits, suggestedHome } from "@sequoia-leaf/country";
 import { countedOf, mostShareOf, untally } from "@sequoia-leaf/factory";
 import { type Site, STAND, type Stand, type Town, type World } from "@sequoia-leaf/world";
@@ -135,10 +135,14 @@ export interface Card {
   readonly buttons: readonly Button[];
   /** The site whose land is shown on the card, as a yard made there would stand on it (a first home's). */
   readonly land?: number;
-  /** A town's order bar: how much of it all who gave have given, of all it wants. */
-  readonly bar?: { readonly done: number; readonly of: number };
-  /** A founder's gift, shown: the Coins, and the line under each of its pictures (the banner, the trap, the Coins). */
-  readonly gift?: { readonly coins: number; readonly says: readonly [string, string, string] };
+  readonly town?: {
+    readonly homes: { readonly free: number; readonly of: number };
+    readonly away: number;
+    readonly riding: boolean;
+    readonly order: ReturnType<typeof orderOf>;
+  };
+  /** The captions under the three pictures of a founder's gift. */
+  readonly gift?: { readonly banner: string; readonly trap: string; readonly coins: string };
 }
 export interface Status {
   readonly text: string;
@@ -572,46 +576,43 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
   };
 }
 
-/** Goods as a sentence lists them: "40 pipes, 20 pots and 8 lanterns"; `many` names each good as many. */
-export function goodsWords(goods: Readonly<Record<string, number>>, many: (name: string) => string): string {
-  const parts = Object.entries(goods)
-    .filter(([, n]) => n > 0)
-    .map(([name, n]) => `${whole(n)} ${many(name)}`);
-  return parts.length <= 1 ? (parts[0] ?? "nothing") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}`;
-}
 const sum = (goods: Readonly<Record<string, number>>): number => Object.values(goods).reduce((a, b) => a + b, 0);
 
 /**
  * What an order pays this member when it fills (`mostShareOf`, the rule Leaf pays by): for what they have given, and
  * for all a member may give. Others may give past what it wants, so each is the most it pays, not a promise.
  */
-export function shareLine(o: NonNullable<Board["order"]>): string {
+export function shareOf(o: NonNullable<Board["order"]>): { now: number; most: number } {
   const want = untally(o.want, 1e9);
   const cap = untally(o.cap, 1e9);
   const now = mostShareOf(want, o.pay, countedOf(want, cap, untally(o.yours, 1e9)));
   const most = mostShareOf(want, o.pay, countedOf(want, cap, cap));
-  if (now === 0) return `Your share: up to ${whole(most)} Coins if you give all you can.`;
-  if (now >= most) return `Your share: up to ${whole(now)} Coins. You have given all you can.`;
-  return `Your share so far: up to ${whole(now)} Coins. Up to ${whole(most)} if you give all you can.`;
+  return { now, most };
 }
 
-/** A town's order as its card says it: what it wants and how far along, how many gave, yours, its pay, and the next. No names. */
-export function orderLines(b: Board, many: (name: string) => string): string[] {
+/** A row per good, with the whole town's progress beside the member's. */
+function orderOf(b: Board, many: (name: string) => string) {
   const o = b.order;
-  if (o === null) return ["No order on the board yet."];
-  const each = Object.entries(o.want).map(([name, n]) => `${whole(o.given[name] ?? 0)} of ${whole(n)} ${many(name)}`);
-  const gave = sum(o.yours);
-  return [
-    `Order ${whole(o.n)} wants ${goodsWords(o.want, many)}. No deadline.`,
-    `So far: ${each.join(", ")}. ${o.members === 0 ? "Nobody has given yet" : o.members === 1 ? "1 member has given" : `${whole(o.members)} members have given`}.`,
-    gave > 0
-      ? `You have given ${goodsWords(o.yours, many)}. Each member gives at most ${goodsWords(o.cap, many)}.`
-      : `Send it by cart from a loading dock. Each member gives at most ${goodsWords(o.cap, many)}.`,
-    `Pays ${whole(o.pay)} Coins when it fills, shared by what each member gave.`,
-    shareLine(o),
-    ...(b.next === null ? [] : [`Next: ${goodsWords(b.next, many)}.`]),
-    ...(b.filled > 0 ? [`Orders filled here: ${whole(b.filled)}.`] : []),
-  ];
+  if (o === null) return null;
+  return {
+    n: o.n,
+    bar: { done: sum(o.given), of: sum(o.want) },
+    members: o.members,
+    filled: b.filled,
+    goods: Object.entries(o.want).map(([item, want]) => ({
+      item,
+      name: many(item),
+      want,
+      given: o.given[item] ?? 0,
+      yours: o.yours[item] ?? 0,
+      cap: o.cap[item] ?? 0,
+    })),
+    pay: o.pay,
+    share: shareOf(o),
+    next: Object.entries(b.next ?? {})
+      .filter(([, n]) => n > 0)
+      .map(([item, count]) => ({ item, name: many(item), count })),
+  };
 }
 
 function townCard(c: Country, town: Town): Card {
@@ -619,15 +620,17 @@ function townCard(c: Country, town: Town): Card {
   const held = new Set(c.claims.claims.map((k) => k.site));
   const free = homes.filter((s) => !held.has(s.id)).length;
   const board = c.boards?.find((b) => b.town === c.world.towns.indexOf(town));
-  const order = board?.order ?? null;
+  const away = rideTo(c, town.node);
   return {
     title: town.name,
     under: town.kind === "capital" ? "The capital" : "A town",
-    lines: [
-      ...(board === undefined ? [] : orderLines(board, c.many ?? ((name) => name))),
-      `${whole(free)} of ${whole(homes.length)} home sites free.`,
-      rideLine(c, town.node),
-    ],
+    lines: board?.order === null ? ["No order on the board yet."] : [],
+    town: {
+      homes: { free, of: homes.length },
+      away,
+      riding: away > 0 && "ride" in c.trap && c.trap.ride.to === town.node,
+      order: board === undefined ? null : orderOf(board, c.many ?? ((name) => name)),
+    },
     said: null,
     question: null,
     buttons: [
@@ -636,7 +639,6 @@ function townCard(c: Country, town: Town): Card {
         ? [{ label: "Town hall", does: { hall: true }, tone: "plain" } as const]
         : []),
     ],
-    ...(order === null ? {} : { bar: { done: sum(order.given), of: sum(order.want) } }),
   };
 }
 
@@ -652,11 +654,11 @@ export function giftCard(coins: number): Card {
   return {
     title: "A founder's gift",
     under: "",
-    lines: [`Title: ${titleOf("founder")?.title}`],
+    lines: ["Thank you for testing Leaf."],
     said: null,
     question: null,
     buttons: [{ label: "Thanks", does: { told: true }, tone: "yes" }],
-    gift: { coins, says: GIFT_SAYS },
+    gift: { banner: "Banner", trap: "Trap", coins: whole(coins) },
   };
 }
 /**
@@ -675,13 +677,6 @@ export function nextCard(
     ? { picked: after, told: true, shown: after !== null }
     : { picked: next, told: true, shown: false };
 }
-
-/** The line under each of the gift card's pictures: the banner, the trap, the Coins. */
-export const GIFT_SAYS = [
-  "Over your gate. Everyone sees it.",
-  "Your trap. Everyone sees it on the road.",
-  "For your next plot.",
-] as const;
 
 /** Said on the card of a home Leaf picked for a yard as it laid it on the world. */
 export const PICKED =
