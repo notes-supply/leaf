@@ -12,6 +12,7 @@ import {
   canvasCard,
   close,
   cut,
+  lastVia,
   moveCard,
   pick,
   pinnedBeside,
@@ -22,7 +23,7 @@ import {
   watch,
 } from "@sequoia-leaf/kit/card.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
-import { sheetsWhere } from "@sequoia-leaf/kit/measure.ts";
+import { sheetScreen, sheetsWhere } from "@sequoia-leaf/kit/measure.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 
@@ -233,7 +234,9 @@ export function openCard(x: number, y: number, held = false): boolean {
   if (!cardLearnt()) keepText(LEARNT, "1");
   const b = tileBox(x, y, ref);
   Object.assign(asked, { ref, x, y, at: b });
-  return pick(ref, b.x, b.y, b.w, b.h);
+  // A plot spans many tiles. Its sheet can use the space over the one tapped, unlike a piece's.
+  const foot = ref.startsWith("plot:") && lastVia() === "touch" && sheetScreen();
+  return pick(ref, b.x, b.y, b.w, b.h, foot ? { foot: true } : undefined);
 }
 
 /**
