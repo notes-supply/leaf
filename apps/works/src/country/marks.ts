@@ -140,13 +140,14 @@ interface Held {
 interface Pass {
   readonly p: WebGLProgram;
   readonly held: readonly [Held, Held];
-  /** The marks last sent, and which of the two buffers holds them. */
-  sent: { v: Float32Array; at: 0 | 1 };
+  /** The marks last sent (the list, and its floats), and which of the two buffers holds them. */
+  sent: { marks: readonly SiteMark[] | null; v: Float32Array; at: 0 | 1 };
 }
-/** Every mark but the banded ones, and the banded (\`SiteMark.hatch\`). */
+/** Every mark but the banded ones, and the banded (\`SiteMark.hatch\`); and the last list of marks split between them. */
 interface Made {
   readonly plain: Pass;
   readonly band: Pass;
+  split: { all: readonly SiteMark[]; plain: readonly SiteMark[]; band: readonly SiteMark[] } | null;
 }
 const made = new WeakMap<WebGL2RenderingContext, Made>();
 /** Floats an instance: box 4, wash 4, edge 4, its site's byte in sites.png, its edge's width, its region and its place in the world's, and whether it is hatched. */
@@ -183,9 +184,10 @@ function make(gl: WebGL2RenderingContext): Made {
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
   const pass = (band: boolean): Pass => {
     const p = program(gl, VS, FS(band));
-    return { p, held: [held(gl, p, corners), held(gl, p, corners)], sent: { v: new Float32Array(0), at: 0 } };
+    const sent = { marks: null, v: new Float32Array(0), at: 0 as const };
+    return { p, held: [held(gl, p, corners), held(gl, p, corners)], sent };
   };
-  const m: Made = { plain: pass(false), band: pass(true) };
+  const m: Made = { plain: pass(false), band: pass(true), split: null };
   made.set(gl, m);
   return m;
 }
@@ -209,10 +211,14 @@ export function drawMarks(
   if (all.length === 0) return;
   const m = made.get(gl) ?? make(gl);
   const view = { cam, w, h, sites, hatching };
+  // Split again only when the marks are another list (`wired.ts` keeps the same one while what they say holds).
+  if (m.split?.all !== all) {
+    const band = all.filter((o) => o.hatch === "band");
+    m.split = { all, band, plain: band.length === 0 ? all : all.filter((o) => o.hatch !== "band") };
+  }
   // The banded first: your home's edge and the picked site's, which come last, lie over them as over the rest.
-  const banded = all.filter((o) => o.hatch === "band");
-  drawPass(gl, m.band, view, banded);
-  drawPass(gl, m.plain, view, banded.length === 0 ? all : all.filter((o) => o.hatch !== "band"));
+  drawPass(gl, m.band, view, m.split.band);
+  drawPass(gl, m.plain, view, m.split.plain);
 }
 
 /** One program's marks, drawn: none where it has none. */
@@ -224,20 +230,23 @@ function drawPass(
 ): void {
   if (marks.length === 0) return;
   const { cam, w, h, sites, hatching } = view;
-  const v = new Float32Array(marks.length * STRIDE);
-  marks.forEach((o, i) => {
-    const hatched = o.hatch === undefined ? 0 : 1;
-    v.set(
-      [o.x, o.y, o.w, o.h, ...o.wash, ...o.edge, o.place + 1, Math.min(3, o.px), o.region, o.at + 1, hatched],
-      i * STRIDE,
-    );
-  });
-  // Sent only when they change, to the buffer the card did not read last.
-  if (!same(v, pass.sent.v)) {
-    const at = pass.sent.at === 0 ? 1 : 0;
-    gl.bindBuffer(gl.ARRAY_BUFFER, pass.held[at].buf);
-    gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW);
-    pass.sent = { v, at };
+  // Another list's floats, sent only where they differ, to the buffer the card did not read last.
+  if (marks !== pass.sent.marks) {
+    const v = new Float32Array(marks.length * STRIDE);
+    marks.forEach((o, i) => {
+      const hatched = o.hatch === undefined ? 0 : 1;
+      v.set(
+        [o.x, o.y, o.w, o.h, ...o.wash, ...o.edge, o.place + 1, Math.min(3, o.px), o.region, o.at + 1, hatched],
+        i * STRIDE,
+      );
+    });
+    if (same(v, pass.sent.v)) pass.sent.marks = marks;
+    else {
+      const at = pass.sent.at === 0 ? 1 : 0;
+      gl.bindBuffer(gl.ARRAY_BUFFER, pass.held[at].buf);
+      gl.bufferData(gl.ARRAY_BUFFER, v, gl.DYNAMIC_DRAW);
+      pass.sent = { marks, v, at };
+    }
   }
   const { p } = pass;
   gl.useProgram(p);

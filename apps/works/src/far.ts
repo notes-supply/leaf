@@ -38,7 +38,7 @@ import { type Layout, layout } from "./layout.ts";
 import { countryFar } from "./map/country.ts";
 import { countryMarkers, yardLamplight } from "./map/markers.ts";
 import { drawMarked } from "./map/pressed.ts";
-import { FarYards } from "./map/yards.ts";
+import { type FarYard, FarYards } from "./map/yards.ts";
 import { dashes } from "./marks.ts";
 import { fromCountry, origin, toCountry } from "./origin.ts";
 import { markedTiles, pinPulse } from "./pinned.ts";
@@ -135,30 +135,35 @@ export function drawPlan(
   // In the country, the land round the yard, the towns and the country under it (`map/country.ts`);
   // out past 2 screen pixels a tile, the yard is its site on that map, and its plan is not drawn.
   const country = countryFar.now;
+  let near: readonly FarYard[] = [];
   if (country !== null && view) {
     const o = origin();
     const c = { x: Math.round((eyeX() + cornerX + o.x) * z), y: Math.round((eyeY() + cornerY + o.y) * z) };
     country.ownLand(y.land, L.owned);
-    const near = neighboursFar(dx, dy, z);
-    country.stillLands(near);
+    const stills = neighboursFar(dx, dy, z);
+    country.stillLands(stills);
     lap("plan");
     country.frame(g, { s: TILE * z, c, w: view[0], h: view[1] }, performance.now());
     lap("far tiles");
     if (P < 2) return [dx, dy];
-    // The neighbours' yards the page holds still, as your own is drawn, under it.
-    farYards.draw(g, near, P);
+    near = stills;
   }
-  // The neighbours' yards on their sites, as your own is drawn: one plan a still, kept (`map/yards.ts`).
-  if (P >= 2 && neighbours.length > 0)
+  // The neighbours' yards as your own is drawn, under it: those the page holds still, then those on their sites round
+  // the view, each a plan of its own kept while in view (`map/yards.ts`), in one draw.
+  if (P >= 2 && near.length + neighbours.length > 0)
     farYards.draw(
       g,
-      neighbours.map((d) => ({
-        yard: d.yard,
-        layout: layout(d.yard),
-        x: Math.round(dx + d.at.x * z),
-        y: Math.round(dy + d.at.y * z),
-      })),
+      [
+        ...near,
+        ...neighbours.map((d) => ({
+          yard: d.yard,
+          layout: layout(d.yard),
+          x: Math.round(dx + d.at.x * z),
+          y: Math.round(dy + d.at.y * z),
+        })),
+      ],
       P,
+      view,
     );
   const plan = planFor(P);
   const painted = paintPlan(plan, y, L);

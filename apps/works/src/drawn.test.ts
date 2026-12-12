@@ -17,6 +17,7 @@ import { must as sure } from "@sequoia-leaf/kit/util.ts";
 
 import { drawPlan } from "./far.ts";
 import { layout } from "./layout.ts";
+import { FarYards } from "./map/yards.ts";
 import { dashes } from "./marks.ts";
 import { makePlan, paintPlan, planShown } from "./plan.ts";
 import { S } from "./state.ts";
@@ -221,5 +222,28 @@ describe("a plan's picture", () => {
     paintPlan(whole, y, layout(y));
     expect(planShown(again, y)).toBe(true);
     expect([...again.drawn]).toEqual([...whole.drawn]);
+  });
+});
+
+describe("neighbours' plans far out", () => {
+  test("twenty in view are each painted and put on the card once, not again each frame; one out of view is never drawn", () => {
+    const yards = Array.from({ length: 21 }, (_, k) => {
+      const y = create({ land: bareLand(18, 9, [[2, 4, "deadfall"]], [12, 4]), tier: 4, seed: k + 1 });
+      // Twenty in a grid in a 600 by 400 view, 4 pixels a tile; the last past its right edge.
+      return { yard: y, layout: layout(y), x: k < 20 ? (k % 5) * 80 : 700, y: Math.floor(k / 5) * 40 };
+    });
+    const p = sure(Painter.open(document.createElement("canvas"), scope()), "painter");
+    const far = new FarYards();
+    /** A frame: how many plans were put on the card. */
+    const frame = (): number => {
+      card.clear();
+      p.begin(null);
+      far.draw(p, yards, 4, [600, 400]);
+      p.end();
+      return card.copied.filter((c) => c.w === 18 * 4).length;
+    };
+    expect(frame()).toBe(20);
+    expect(frame()).toBe(0);
+    expect(frame()).toBe(0);
   });
 });

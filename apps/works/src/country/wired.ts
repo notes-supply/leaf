@@ -29,7 +29,7 @@ import { tellGate } from "../figure/gate.ts";
 import { SKINS } from "../figure/skins.ts";
 import { youAt } from "../figure/you.ts";
 import { WORKS_KEYS } from "../keymap.ts";
-import { neighbourDrawn } from "../neighbours.ts";
+import { neighbourDrawn, neighboursVersion } from "../neighbours.ts";
 import { sendHooks } from "../sends/offering.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
@@ -546,17 +546,33 @@ function over(p: Painter, corner: Pt): void {
   if (w === null) return;
   const sites = countrySites();
   if (sites === undefined) return;
-  // A site by its region and its place in that region's sites, as sites.png names it.
+  const all = marksNow(w);
+  inWorld(p, corner, (gl, cam, fw, fh) => drawMarks(gl, cam, fw, fh, sites, all, hatching(S.view.dpr)));
+}
+
+/** Each world's sites' places in its list, by id. */
+const placesOf = new WeakMap<World, ReadonlyMap<number, number>>();
+/** The marks as last worked out, and what they were worked out from: worked out again only when one of those changes. */
+const marksKept: { inputs: readonly unknown[]; all: readonly SiteMark[] } = { inputs: [], all: [] };
+
+/** The marks over the map now: the same list, and no work a home, until what they say changes. */
+function marksNow(w: World): readonly SiteMark[] {
+  // From `YARDS_FROM` a neighbour's yard is drawn on its site, once it has come.
+  const yards = TILE * S.view.z >= YARDS_FROM;
   const grown = countryWorld();
+  const inputs = [w, grown, on.claims, need(), mapShown(), yards, yards ? neighboursVersion() : -1, on.picked];
+  if (inputs.length === marksKept.inputs.length && inputs.every((x, k) => x === marksKept.inputs[k]))
+    return marksKept.all;
+  let places = placesOf.get(w);
+  if (places === undefined) placesOf.set(w, (places = new Map(w.sites.map((s, k) => [s.id, k]))));
+  // A site by its region and its place in that region's sites, as sites.png names it.
   const box = (id: number): (Site & { region: number; place: number; at: number }) | undefined => {
-    const at = w.sites.findIndex((s) => s.id === id);
+    const at = places.get(id) ?? -1;
     const s = w.sites[at];
     const r = grown === null ? undefined : regionOfSite(grown, at);
     return s && r && { ...s, region: r.region, place: at - r.from.sites, at };
   };
   const all: SiteMark[] = [];
-  // From `YARDS_FROM` a neighbour's yard is drawn on its site, once it has come.
-  const yards = TILE * S.view.z >= YARDS_FROM;
   // The marks, which the key reads, out where the key shows; the site picked at every step.
   for (const m of mapShown() ? marksOf(w, on.claims, need()) : []) {
     const b = box(m.site);
@@ -579,7 +595,8 @@ function over(p: Painter, corner: Pt): void {
   }
   const picked = on.picked !== null && "site" in on.picked ? box(on.picked.site) : undefined;
   if (picked !== undefined) all.push({ ...picked, wash: NO_WASH, edge: CREAM, px: 3 });
-  inWorld(p, corner, (gl, cam, fw, fh) => drawMarks(gl, cam, fw, fh, sites, all, hatching(S.view.dpr)));
+  Object.assign(marksKept, { inputs, all });
+  return all;
 }
 
 /** The trap, over everything else of the frame (the yard's own picture, the towns' names): where its ride has it, or standing at its node facing the way a ride from there sets off; the member drives. */

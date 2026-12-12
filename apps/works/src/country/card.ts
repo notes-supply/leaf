@@ -387,12 +387,14 @@ export const LABEL_GAP = 4;
  * cut it. One that would come within `LABEL_GAP` of a label placed before it, or of what `clear` keeps clear, tries
  * its `otherwise` spots (one to `keep` on posts up to two boards taller too), then each with its `small` board, and is
  * dropped where none is free, but one to `keep`, which stands at its first spot on the screen. A site's name needs room for the widest of its kind here.
+ * `widest`, where given, is the widest name of each kind among more labels than these (those off the screen left out).
  */
 export function placeLabels(
   labels: readonly Label[],
   screen: { readonly w: number; readonly h: number; readonly clear: readonly Box[]; readonly pxPerTile: number },
   sizeOf: (l: Label) => LabelSize,
   toScreen: (x: number, y: number) => { readonly x: number; readonly y: number },
+  widestGiven?: { readonly held: number; readonly free: number },
 ): Placed[] {
   const taken = [...screen.clear];
   const apart = (a: Box, b: Box): boolean =>
@@ -400,8 +402,7 @@ export function placeLabels(
     b[0] + b[2] + LABEL_GAP <= a[0] ||
     a[1] + a[3] + LABEL_GAP <= b[1] ||
     b[1] + b[3] + LABEL_GAP <= a[1];
-  const widest = { held: 0, free: 0 };
-  for (const l of labels) if (l.room) widest[l.room.among] = Math.max(widest[l.room.among], sizeOf(l).w);
+  const widest = widestGiven ?? widestOf(labels, sizeOf);
   const out: Placed[] = [];
   // A mark to keep may stand on a taller post, a board's height and a gap at a time, before it gives way.
   const standsOf = (l: Label): { board: Box; post: Box | null }[] => {
@@ -432,6 +433,16 @@ export function placeLabels(
     out.push({ text: l.text, ...put.at, ...(put.look.sign ? { sign: put.look.sign } : {}) });
   }
   return out;
+}
+
+/** The widest name of each kind of site among `labels` (`Label.room`). */
+export function widestOf(
+  labels: readonly Label[],
+  sizeOf: (l: Label) => LabelSize,
+): { readonly held: number; readonly free: number } {
+  const widest = { held: 0, free: 0 };
+  for (const l of labels) if (l.room) widest[l.room.among] = Math.max(widest[l.room.among], sizeOf(l).w);
+  return widest;
 }
 
 function standAt(
