@@ -31,8 +31,9 @@ export interface SiteMark {
 /**
  * Where a frame `w` by `h` pixels through `cam` starts on the hatching: the world point at a pixel's middle, its two
  * axes summed at the scale, is that pixel's whole place plus this; computed exactly here, where the card's floats would
- * round a sum that falls on a whole number either way. One on a whole number counts as just under it, as the card
- * rounded it before (the camera sits on whole pixels, so every frame's sums do): the stripes where they were.
+ * round a sum that falls on a whole number either way: the exact sum's whole part, as main's floats give it wherever
+ * they are exact (a camera on whole pixels at a whole tile, the scale a power of two). Where they are not, main put the
+ * stripes either side of a tie by its floats' error; here they are always where the exact sum puts them.
  */
 export function hatchOrigin(cam: Camera, w: number, h: number): number {
   // On the tiles' pixels as the kept tiles below 8 pixels a tile are (`steady`): the same sums, frame and tile.
@@ -40,7 +41,7 @@ export function hatchOrigin(cam: Camera, w: number, h: number): number {
   const by = steady(cam.y * cam.scale - h / 2);
   const nx = Math.floor(bx);
   const ny = Math.floor(by);
-  return nx + ny + Math.ceil(bx - nx + (by - ny));
+  return nx + ny + 1 + Math.floor(bx - nx + (by - ny));
 }
 
 /** A held home's hatching, in the frame's pixels: a line of its colour and the line's shadow every `period` pixels, and how far in from its edge a band of it reaches. */

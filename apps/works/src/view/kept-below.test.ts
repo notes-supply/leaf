@@ -40,7 +40,7 @@ describe("the country below 8 pixels a tile, from kept tiles", () => {
         }
   });
 
-  test("a pixel's place in the hatching is the same whole number in a frame and in the kept tile that holds it, the world point's own, just under it on a tie (as the card rounded it)", () => {
+  test("a pixel's place in the hatching is the same whole number in a frame and in the kept tile that holds it, and the world point's own, ties included", () => {
     for (const scale of RUNGS)
       for (const [w, h] of [
         [1440, 900],
@@ -69,7 +69,7 @@ describe("the country below 8 pixels a tile, from kept tiles", () => {
             expect(tile + (ax - tx * TILE_SIDE) + (ay - ty * TILE_SIDE)).toBe(frame + i + j);
             const sum = (cam.x + (i + 0.5 - w / 2) / scale + cam.y + (j + 0.5 - h / 2) / scale) * scale;
             const tie = Math.abs(sum - Math.round(sum)) < 1e-6;
-            expect(frame + i + j).toBe(tie ? Math.round(sum) - 1 : Math.floor(sum));
+            expect(frame + i + j).toBe(tie ? Math.round(sum) : Math.floor(sum));
           }
         }
   });
