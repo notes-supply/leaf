@@ -15,7 +15,7 @@
 import { whole as said } from "@sequoia-leaf/core";
 
 import { at, clearCarrier, costOf, remove, type Spent, worthAt } from "./build.ts";
-import { type Clock, clockAt, placeClocks, sameClock } from "./clocks.ts";
+import { type Clock, clockAt, hasClock, placeClocks, sameClock } from "./clocks.ts";
 import { type Piece, pieceRefusal, piecesAt, piecesOf, printOf, refusals, stand, tilesOf } from "./pieces.ts";
 import { pieceOf } from "./sizes.ts";
 import { locked, NONE, SPAN_MOST } from "./tables.ts";
@@ -37,6 +37,8 @@ export interface YardPlan {
   readonly tiles: readonly number[];
   /** The plan's pieces that stand as it has them, by their own tiles, each with the clock it has them at (`clocks.ts`). */
   readonly stays: readonly (readonly [number, Clock | null])[];
+  /** Every piece of the plan with a clock, in the plan's order, by its tile, with the clock the plan has it at. */
+  readonly clocks: readonly (readonly [number, Clock | null])[];
   /** The plan's pieces that do not stand as it has them, to be stood; and why each cannot, or nothing. */
   readonly stood: readonly Piece[];
   readonly why: readonly (string | null)[];
@@ -71,7 +73,8 @@ export function yardPlan(y: Yard, print: Print): YardPlan {
     price += costOf(y, p.kind, p.grade, spare, p.span);
     if ((spare[p.kind] ?? 0) > 0) spare[p.kind] = (spare[p.kind] ?? 0) - 1;
   }
-  return { up, tiles, stays: [...stays], stood, why: refusals(y, stood, tiles), price };
+  const clocks = plan.flatMap((p) => (hasClock(p.kind) ? [[at(y, p.x, p.y), p.clock ?? null] as const] : []));
+  return { up, tiles, stays: [...stays], clocks, stood, why: refusals(y, stood, tiles), price };
 }
 
 /** Whether any carrier standing in the yard holds an item. */
@@ -104,9 +107,9 @@ export function placeYard(y: Yard, print: Print, coins: number): Spent {
   // Everything that can refuse has been asked: what is taken up leaves its tiles bare for what is stood.
   for (const p of plan.up) remove(y, p.x, p.y);
   for (let i = 0; i < y.kind.length; i++) clearCarrier(y, i);
-  stand(y, plan.stood, Infinity);
-  // The pieces that stay are given the plan's clocks after those stood (`placeClocks`).
-  placeClocks(y, plan.stays);
+  stand(y, plan.stood, Infinity, false, undefined, false);
+  // Every piece is given the plan's clock in the plan's order, standing before or stood now (`placeClocks`).
+  placeClocks(y, plan.clocks);
   return { ok: true, cost: plan.price };
 }
 

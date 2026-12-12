@@ -191,6 +191,33 @@ function clockedOn(y: Yard, tiles: readonly number[]): number[] {
   return [...own];
 }
 
+/**
+ * Puts back the clocks an Undo had (`history.ts`), each on a piece's own tile, judged on the yard as
+ * it puts it back, not on each step on the way: first each that uses no more overclock slots than its
+ * piece does now, then each that uses more, in order, while the yard's slots hold them. A yard past its
+ * slots raises none, and a clock not put back stays as it is. One count of the slots for the whole Undo.
+ */
+export function restoreClocks(y: Yard, asked: readonly (readonly [number, Clock | null])[]): void {
+  if (asked.length === 0) return;
+  const h = y.holders;
+  let used = slotsUsed(y);
+  const raises: [number, Clock | null, number][] = [];
+  for (const [i, c] of asked) {
+    const more = slotsFor(c) - slotsFor(clockAt(h, holderOf(y, i)));
+    if (more > 0) raises.push([i, c, more]);
+    else {
+      setClock(y, i, c);
+      used += more;
+    }
+  }
+  for (const [i, c, more] of raises)
+    if (used + more <= y.open.slots) {
+      setClock(y, i, c);
+      used += more;
+    }
+  changed(y);
+}
+
 /** Sets the pieces with a clock on some tiles to it, all of them, once `clocksRefusal` has let it. */
 export function setClocks(y: Yard, tiles: readonly number[], c: Clock): void {
   for (const i of clockedOn(y, tiles)) setClock(y, i, c);

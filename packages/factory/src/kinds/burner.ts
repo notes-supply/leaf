@@ -98,7 +98,9 @@ function words(k: Kit, y: Yard, i: number, state: string): Words {
   const b = burnsAt(k, y, i);
   const first = b?.fuels[0];
   if (!b || !first) return { line: "" };
-  const power = b.gives / k.POWER;
+  // At its clock, as the tick gives it (`givesAt`).
+  const c = k.clockAt(y.holders, k.holderOf(y, i));
+  const power = (c ? Math.floor((b.gives * c.n) / c.d) : b.gives) / k.POWER;
   if (state !== "giving") return { line: `Out of fuel. It makes power only while it has ${anyOf(k, b)}.` };
   if (b.fuels.length === 1) {
     const has = k.held(y.holders, k.holderOf(y, i), first.fuel);

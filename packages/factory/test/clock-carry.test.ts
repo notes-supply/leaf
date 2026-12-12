@@ -282,3 +282,56 @@ describe("what a clocked piece carries, over random play", () => {
     }
   }, 300_000);
 });
+
+describe("Undo", () => {
+  test("never puts a clock back past the yard's slots: that clock stays as it is", () => {
+    const y = yard(3);
+    const a = piece(y, "bench", 10, 10);
+    lit(y);
+    expect(clocked(y, a, 5, 2)).toBe("done");
+    // What gave the yard its slots went; the bench is set back to 100%, and the yard read back.
+    y.open = { ...y.open, slots: 0 };
+    expect(clocked(y, a, 1, 1)).toBe("done");
+    const back = F.decode(F.encode(y), y.land);
+    if (!back) throw new Error("does not read");
+    must(back, { id: "u1", do: "undo", entry: back.history.at(-1)?.id });
+    expect([F.slotsUsed(back), clockOf(back, a)]).toEqual([0, null]);
+  });
+});
+
+describe("Undo of a moved overclock", () => {
+  test("puts the yard back as it was where that fits its slots: the lowering first, then the raise", () => {
+    const y = yard(1);
+    const [a, b] = [piece(y, "bench", 10, 10), piece(y, "bench", 14, 10)];
+    lit(y);
+    expect(clocked(y, a, 3, 2)).toBe("done");
+    expect(F.saveYard(y, 0)).toBeNull();
+    // The plan, taken with A at 150%, is changed to B at 150% by hand and saved over; A is set back first.
+    expect(clocked(y, a, 1, 1)).toBe("done");
+    expect(clocked(y, b, 3, 2)).toBe("done");
+    expect(F.saveYard(y, 1)).toBeNull();
+    expect(clocked(y, b, 1, 1)).toBe("done");
+    expect(clocked(y, a, 3, 2)).toBe("done");
+    // One command sets A to 100% and B to 150%; Undo puts A at 150% and B at 100% again.
+    must(y, { id: "p1", do: "placeBlueprint", slot: 1, turns: 0, x: 0, y: 0 });
+    expect([clockOf(y, a), clockOf(y, b)]).toEqual([null, { n: 3, d: 2 }]);
+    must(y, { id: "u1", do: "undo", entry: "p1" });
+    expect([clockOf(y, a), clockOf(y, b), F.slotsUsed(y)]).toEqual([{ n: 3, d: 2 }, null, 1]);
+  });
+});
+
+describe("a plan of the whole yard", () => {
+  test("gives its clocks in its own order, to a piece standing or stood alike", () => {
+    const y = yard(2);
+    const [a, b] = [piece(y, "bench", 10, 10), piece(y, "bench", 14, 10)];
+    lit(y);
+    expect([clocked(y, a, 3, 2), clocked(y, b, 3, 2)]).toEqual(["done", "done"]);
+    expect(F.saveYard(y, 0)).toBeNull();
+    // One slot now; the first bench in the plan's order stands at 100%, the second is gone.
+    y.open = { ...y.open, slots: 1 };
+    expect(clocked(y, a, 1, 1)).toBe("done");
+    must(y, { do: "remove", x: 14, y: 10 });
+    must(y, { do: "placeBlueprint", slot: 0, turns: 0, x: 0, y: 0 });
+    expect([clockOf(y, a), clockOf(y, b)]).toEqual([{ n: 3, d: 2 }, null]);
+  });
+});

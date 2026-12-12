@@ -264,3 +264,27 @@ describe("work in step with what stands", () => {
     );
   }, 60_000);
 });
+
+describe("Undo of the whole yard's clocks", () => {
+  test("puts every clock back in one count of the slots, however many pieces: timed on the generated yard", () => {
+    const y = F.decode(F.encode(running()), land);
+    if (!y) throw new Error("does not read");
+    y.open = { ...y.open, underclock: true, overclock: true, slots: 1e6 };
+    const every = Array.from({ length: y.kind.length }, (_, i) => i);
+    // Every piece with a clock to 150%, then to 1/3 in one command; Undo puts each back at 150%.
+    const play = (c: Record<string, unknown>): void => {
+      const read = F.readCommand({ tick: y.tick, ...c });
+      if (!read || "refused" in F.play(y, read)) throw new Error(`${JSON.stringify(c).slice(0, 80)} was refused`);
+    };
+    play({ id: "c1", do: "clock", tiles: every, n: 3, d: 2 });
+    const clocked = F.slotsUsed(y);
+    play({ id: "c2", do: "clock", tiles: every, n: 1, d: 3 });
+    const t = Bun.nanoseconds();
+    play({ id: "u1", do: "undo", entry: "c2" });
+    const ms = (Bun.nanoseconds() - t) / 1e6;
+    expect(F.slotsUsed(y)).toBe(clocked);
+    const set = Array.from(y.holders.den.subarray(0, y.holders.size)).filter((d) => d !== 0).length;
+    console.log(`Undo of ${set} pieces' clocks on ${pieces(y)} pieces: ${ms.toFixed(1)} ms`);
+    expect(ms).toBeLessThan(500);
+  });
+});
