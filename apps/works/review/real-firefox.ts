@@ -26,6 +26,11 @@
  *   with frames resting, or drawn lowered, that its scene did not ask for is refused too. Every frame
  *   row says the picture's pixels to an art pixel (`scale`) beside the screen's (`z`).
  * - **The scenes.**
+ *   - `cost`: open the full URL given as `<base>`, with `<out-dir>/init.js` run before the page's
+ *     scripts in every document. Run `<out-dir>/steps.json` (eval, wait, keyDown/keyUp for D, shot)
+ *     in place of a tour and recording. Only eval results go to stdout, one JSON value a line.
+ *     `WxH` is the CSS size at either `COST_DPR=1` (default) or `2`. The steps set their own timing.
+ *     With `PROFILE=<file>`, Firefox records GC markers for the page and its workers.
  *   - `yard`: the staged yard as it opens, for a card or other action in `BEFORE`.
  *   - `stand`: you stand among the capital's home sites.
  *   - `drive-home`: you stand there, call the trap, get up and press Home: Guild Town's gate with no yard
@@ -93,10 +98,13 @@ const SCENES = [
 ] as const;
 type Scene = (typeof SCENES)[number];
 const isScene = (s: string): s is Scene => SCENES.some((n) => n === s);
-if (base === "" || !isScene(scene))
-  throw new Error(`Usage: real-firefox.ts <base> <${SCENES.join("|")}> [WxH] [seconds] [out-dir]`);
-const [w, h] = size.split("x").map(Number);
-if (w === undefined || h === undefined || !(w > 0 && h > 0)) throw new Error(`No size in ${size}`);
+if (base === "" || (scene !== "cost" && !isScene(scene)))
+  throw new Error(`Usage: real-firefox.ts <base> <cost|${SCENES.join("|")}> [WxH] [seconds] [out-dir]`);
+const [w = 0, h = 0] = size.split("x").map(Number);
+if (!(Number.isInteger(w) && w > 0 && Number.isInteger(h) && h > 0)) throw new Error(`No size in ${size}`);
+const dpr = scene === "cost" ? Number(process.env.COST_DPR ?? 1) : 1;
+if (dpr !== 1 && dpr !== 2) throw new Error("COST_DPR must be 1 or 2");
+if (scene === "cost" && outDir === "") throw new Error("cost needs an out-dir with init.js and steps.json");
 const seconds = Number(secondsText);
 const out = outDir === "" ? mkdtempSync(join(tmpdir(), "real-firefox-")) : outDir;
 mkdirSync(out, { recursive: true });
@@ -111,6 +119,7 @@ const COMMAND_MS = 30_000;
  */
 class Bidi {
   readonly #ws: WebSocket;
+  readonly errors: string[] = [];
   #id = 0;
   #closed: string | null = null;
   readonly #waiting = new Map<number, { ok: (m: Record<string, unknown>) => void; bad: (e: Error) => void }>();
@@ -118,7 +127,12 @@ class Bidi {
     this.#ws = ws;
     ws.addEventListener("message", (e) => {
       const m: unknown = JSON.parse(String(e.data));
-      if (typeof m !== "object" || m === null || !("id" in m) || typeof m.id !== "number") return;
+      if (typeof m !== "object" || m === null) return;
+      if ("method" in m && m.method === "log.entryAdded") {
+        const entry = Reflect.get(m, "params");
+        if (entry.type === "javascript" && entry.level === "error") this.errors.push(String(entry.text));
+      }
+      if (!("id" in m) || typeof m.id !== "number") return;
       const answer: Record<string, unknown> = { ...m };
       this.#waiting.get(m.id)?.ok(answer);
       this.#waiting.delete(m.id);
@@ -251,8 +265,9 @@ const profilerEnv = (file: string): Record<string, string> => ({
   MOZ_PROFILER_STARTUP: "1",
   MOZ_PROFILER_STARTUP_ENTRIES: "16777216",
   MOZ_PROFILER_STARTUP_INTERVAL: "1",
-  MOZ_PROFILER_STARTUP_FEATURES: "js,stackwalk,cpu",
-  MOZ_PROFILER_STARTUP_FILTERS: "GeckoMain,Compositor,Renderer,CanvasRenderer",
+  MOZ_PROFILER_STARTUP_FEATURES: scene === "cost" ? "js" : "js,stackwalk,cpu",
+  MOZ_PROFILER_STARTUP_FILTERS:
+    scene === "cost" ? "GeckoMain,DOM Worker" : "GeckoMain,Compositor,Renderer,CanvasRenderer",
   MOZ_PROFILER_SHUTDOWN: file,
 });
 
@@ -273,12 +288,11 @@ async function startBrowser(): Promise<{
   const run = join(dir, "run");
   mkdirSync(profile);
   mkdirSync(run, { mode: 0o700 });
-  // A CSS pixel to a screen pixel, and no first-run pages.
+  // Keep the desktop's text scale out of the requested pixel ratio, even in a sway of our own.
   writeFileSync(
     join(profile, "user.js"),
-    // The desktop's own text scale (GNOME's, read even in a sway of its own) left out: a CSS pixel is a screen pixel.
     [
-      'user_pref("layout.css.devPixelsPerPx", "1.0");',
+      `user_pref("layout.css.devPixelsPerPx", "${dpr}.0");`,
       'user_pref("ui.textScaleFactor", 100);',
       'user_pref("browser.shell.checkDefaultBrowser", false);',
     ].join("\n"),
@@ -286,11 +300,10 @@ async function startBrowser(): Promise<{
   writeFileSync(
     join(dir, "sway.cfg"),
     [
-      `output HEADLESS-1 mode ${w}x${h}${process.env.REFRESH ? `@${process.env.REFRESH}Hz` : ""} position 0 0 scale 1`,
+      `output HEADLESS-1 mode ${w * dpr}x${h * dpr}${process.env.REFRESH ? `@${process.env.REFRESH}Hz` : ""} position 0 0 scale 1`,
       "default_border none",
     ].join("\n"),
   );
-  const port = 9400 + Math.floor(Math.random() * 400);
   const sway = Bun.spawn(["sway", "--unsupported-gpu", "-c", join(dir, "sway.cfg")], {
     env: envWith({
       XDG_RUNTIME_DIR: run,
@@ -317,7 +330,7 @@ async function startBrowser(): Promise<{
       throw new Error("Sway never opened its display: is sway installed, and the render node right (RENDER)?");
     const profiled = process.env.PROFILE;
     firefox = Bun.spawn(
-      ["firefox", "--kiosk", "--no-remote", "--profile", profile, `--remote-debugging-port=${port}`, "about:blank"],
+      ["firefox", "--kiosk", "--no-remote", "--profile", profile, "--remote-debugging-port=0", "about:blank"],
       {
         // The display by its socket's whole path: a client takes one as it is.
         env: envWith({
@@ -329,8 +342,13 @@ async function startBrowser(): Promise<{
         stderr: "ignore",
       },
     );
+    // Let Firefox bind a free port and read it from this profile only.
+    const server = Bun.file(join(profile, "WebDriverBiDiServer.json"));
     for (let k = 0; k < 120 && firefox.exitCode === null; k++) {
-      const bidi = await Bidi.open(`ws://127.0.0.1:${port}/session`).catch(() => null);
+      const info: unknown = await server.json().catch(() => null);
+      const port = typeof info === "object" && info !== null && "ws_port" in info ? info.ws_port : null;
+      const bidi =
+        typeof port === "number" ? await Bidi.open(`ws://127.0.0.1:${port}/session`).catch(() => null) : null;
       if (bidi !== null) {
         await bidi.send("session.new", { capabilities: {} });
         // A tab of its own: the window's first never takes the focus in sway, and a page without it rests.
@@ -356,6 +374,25 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
     void (stopping.now?.() ?? Promise.resolve()).finally(() => process.exit(130));
   });
 
+type CostStep = ["eval" | "shot", string] | ["wait", number] | ["keyDown" | "keyUp", "d", "KeyD"];
+
+function isCostStep(step: unknown): step is CostStep {
+  if (!Array.isArray(step)) return false;
+  const [kind, arg, code] = step;
+  if (kind === "keyDown" || kind === "keyUp") return step.length === 3 && arg === "d" && code === "KeyD";
+  if (step.length !== 2) return false;
+  if (kind === "wait") return typeof arg === "number" && Number.isFinite(arg) && arg >= 0;
+  return typeof arg === "string" && arg.trim() !== "" && (kind === "eval" || (kind === "shot" && !arg.includes("/")));
+}
+
+function costSteps(): CostStep[] {
+  const parsed: unknown = JSON.parse(readFileSync(join(out, "steps.json"), "utf8"));
+  if (!Array.isArray(parsed) || !parsed.every(isCostStep)) throw new Error("Invalid cost steps in steps.json");
+  return parsed;
+}
+
+const steps = scene === "cost" ? costSteps() : [];
+const init = scene === "cost" ? readFileSync(join(out, "init.js"), "utf8") : "";
 const browser = await startBrowser();
 const { bidi, context } = browser;
 /** D pressed or let go: a real key from the browser's own input (a walk east). */
@@ -380,6 +417,33 @@ async function until(expr: string, most: number): Promise<boolean> {
     await Bun.sleep(250);
   }
   return false;
+}
+
+/** A timing run uses the caller's page and probes, including in its frames. */
+async function cost(): Promise<void> {
+  // Firefox reports exceptions in a preload as page errors, after addPreloadScript has succeeded.
+  await bidi.send("session.subscribe", { events: ["log.entryAdded"], contexts: [context] });
+  await bidi.send("script.addPreloadScript", { functionDeclaration: `() => {\n${init}\n}` });
+  await bidi.send("browsingContext.navigate", { context, url: base, wait: "complete" });
+  if (
+    !(await until(
+      `document.hasFocus() && innerWidth === ${w} && innerHeight === ${h} && devicePixelRatio === ${dpr}`,
+      5,
+    ))
+  )
+    throw new Error(`Expected a focused ${size}@${dpr} tab`);
+  if (bidi.errors.length) throw new Error(bidi.errors.join("\n"));
+  for (const [kind, arg] of steps) {
+    if (kind === "eval") console.log(JSON.stringify(await ev<unknown>(arg, seconds * 1000 + COMMAND_MS)));
+    else if (kind === "wait") await Bun.sleep(arg);
+    else if (kind === "shot") {
+      const shot = await bidi.send("browsingContext.captureScreenshot", { context });
+      const data = Reflect.get(Reflect.get(shot, "result") ?? {}, "data");
+      if (typeof data !== "string") throw new Error(`No screenshot for ${arg}`);
+      writeFileSync(join(out, `${arg}.png`), Buffer.from(data, "base64"));
+    } else await keyD(kind);
+    if (bidi.errors.length) throw new Error(bidi.errors.join("\n"));
+  }
 }
 
 /** The scene up to its moment: you among the capital's home sites, and for a drive, up in the trap with Home pressed. */
@@ -595,7 +659,8 @@ const ASKS: Readonly<Record<Scene, Omit<Asked, "screen">>> = {
   court: {},
 };
 
-try {
+const run = async (): Promise<void> => {
+  if (scene === "cost") return cost();
   await play();
   // What the review sets on the page first: the pixel cap lifted, or no lowering.
   if (process.env.BEFORE) console.log(`before: ${JSON.stringify(await ev<unknown>(process.env.BEFORE))}`);
@@ -687,6 +752,10 @@ try {
     if (process.env.PROFILE !== undefined)
       console.log(`the page's clock began at ${await ev<number>("performance.timeOrigin")} ms from the epoch`);
   }
+};
+
+try {
+  await run();
 } finally {
   // Closed by itself, Firefox writes its profiler's profile as it goes (`PROFILE`): the rig's own Firefox is waited for.
   if (process.env.PROFILE !== undefined) {
