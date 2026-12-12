@@ -77,6 +77,8 @@ mkdirSync(outDir, { recursive: true });
 
 const port = Number(process.env["DRIVE_PORT"] ?? "") || 9400 + Math.floor(Math.random() * 400);
 const paced = process.env["DRIVE_PACED"] === "1";
+// On Linux, ANGLE's GL backend opens the default X display even in headless mode. Vulkan needs no X server.
+const angle = process.env["DRIVE_ANGLE"] ?? (process.platform === "linux" ? "vulkan" : "gl");
 // Chromium's profile, about 15 MB, and an empty config folder, so the machine's own Chromium flags and extensions stay out of it.
 const home = `${process.env["TMPDIR"] ?? `${homedir()}/.cache`}/grove-drive-${port}-${process.pid}`;
 mkdirSync(`${home}/config`, { recursive: true });
@@ -88,9 +90,9 @@ const browser = Bun.spawn(
     `--user-data-dir=${home}/profile`,
     "--hide-scrollbars",
     // `DRIVE_ANGLE=swiftshader` draws on the CPU, as a slow phone's card is timed here; the machine's card otherwise.
-    ...(process.env["DRIVE_ANGLE"] === "swiftshader"
-      ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
-      : ["--use-angle=gl"]),
+    `--use-angle=${angle}`,
+    ...(angle === "vulkan" ? ["--enable-features=Vulkan"] : []),
+    ...(angle === "swiftshader" ? ["--enable-unsafe-swiftshader"] : []),
     "--disable-renderer-backgrounding",
     "--disable-backgrounding-occluded-windows",
     "--disable-background-timer-throttling",
@@ -477,8 +479,31 @@ async function profile(name: string, ms: number): Promise<void> {
   console.log(JSON.stringify({ profile: name, top: lines.slice(0, 12) }));
 }
 
+/** A hardware proof needs the renderer Chromium actually gave this tab. */
+async function requireCard(): Promise<void> {
+  const result = await send("Runtime.evaluate", {
+    expression: `(() => {
+      const gl = document.createElement("canvas").getContext("webgl2");
+      if (!gl) return "no WebGL 2";
+      const info = gl.getExtension("WEBGL_debug_renderer_info");
+      const name = info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL);
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      return name;
+    })()`,
+    returnByValue: true,
+  });
+  const name = isRecord(result) && isRecord(result.result) ? result.result.value : null;
+  if (
+    typeof name !== "string" ||
+    !name ||
+    /no WebGL 2|SwiftShader|llvmpipe|softpipe|lavapipe|Basic Render|software/i.test(name)
+  )
+    throw new Error(`Expected hardware WebGL 2, got ${typeof name === "string" && name ? name : "no renderer name"}`);
+}
+
 let failed: unknown = null;
 try {
+  if (angle !== "swiftshader") await requireCard();
   await steps.reduce<Promise<void>>((prev, step) => prev.then(() => run(step)), Promise.resolve());
 } catch (e) {
   failed = e;
