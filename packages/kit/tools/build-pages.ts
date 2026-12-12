@@ -18,6 +18,9 @@ export function withGuard(html: string, tag: string): string {
 
 export const workersOf = (app: string): string[] => [...new Bun.Glob("src/**/*.worker.ts").scanSync(app)].toSorted();
 
+/** With `PAGES_KEEP_NAMES=1`, minified but with the code's own names, so a profile of the page reads (`pair.ts --profile`). */
+const keepNames = process.env["PAGES_KEEP_NAMES"] === "1";
+
 export async function buildWorkers(app: string, out: string): Promise<void> {
   const entrypoints = workersOf(app).map((w) => join(app, w));
   if (entrypoints.length === 0) return;
@@ -26,14 +29,15 @@ export async function buildWorkers(app: string, out: string): Promise<void> {
     outdir: out,
     target: "browser",
     format: "iife",
-    minify: true,
+    minify: keepNames ? { whitespace: true, syntax: true, identifiers: false } : true,
     naming: "[name].js",
   });
   if (!built.success) throw new AggregateError(built.logs, `The workers of ${app} did not build`);
 }
 
 export async function buildPage(app: string, html: string, out: string, page: Page): Promise<void> {
-  run([process.execPath, "build", html, "--outdir", out, "--minify", "--splitting"], app);
+  const minify = keepNames ? ["--minify-whitespace", "--minify-syntax"] : ["--minify"];
+  run([process.execPath, "build", html, "--outdir", out, ...minify, "--splitting"], app);
   const built = join(out, html.replace(/^.*\//, ""));
   writeFileSync(built, withGuard(readFileSync(built, "utf8"), guardTag(page, rulesVersions()[GAME_OF[page]])));
   await buildWorkers(app, out);
