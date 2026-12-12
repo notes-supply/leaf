@@ -55,7 +55,7 @@ import { DEPOT as DEPOT_ART, lookOf } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
 import { depotOf, depotWears, notesOn } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, markCovers, pointersOn } from "./big.ts";
-import { overYard } from "./borders.ts";
+import { drawPlanBorders, overYard } from "./borders.ts";
 import {
   countryShown,
   drawCountry,
@@ -689,6 +689,8 @@ export function drawYard(art: Art, now: Moment): boolean {
           const a = clamp((b.ttl - b.life) / (b.ttl * 0.4), 0, 1);
           g.rect(Math.round((b.x - seen.x) * z), Math.round((b.y - seen.y) * z), 1, 1, b.col, a);
         }
+      // Drawn back from kept pictures, the yard has no plan to lay its plot borders over (`overPlan`): laid here.
+      if (back && S.borders) drawPlanBorders(g, w, dx, dy, Math.round(TILE * z), [W, H]);
       lap("plan");
       drawPlanMarks(g, w, dx, dy);
       lap("marks");

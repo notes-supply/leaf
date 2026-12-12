@@ -118,7 +118,7 @@ const timing = given("--time");
 const playPath = offers ? "/play/works-tour/tour.html" : `/play/works/${timing ? "?meter" : ""}`;
 const thanks = given("--thanks");
 const swiftshader = given("--swiftshader");
-/** `--borders`: plot borders turned on (B) each time the page opens afresh, so every view shows them. */
+/** `--borders`: plot borders turned on (B) as the page opens and each time it opens afresh, so every view shows them. */
 const borders = given("--borders");
 const [leftRef = "", rightRef = "", outGiven] = args;
 if (leftRef === "" || rightRef === "" || !(W > 0 && H > 0))
@@ -917,6 +917,12 @@ async function drive(base: string, vs: readonly View[], dir: string, site?: stri
     ["eval", asPlayer ? SHOWN : READY],
     ["wait", 3000],
     ["eval", RENDERER],
+    ...(borders
+      ? [
+          ["key", "b", "KeyB"],
+          ["wait", 1500],
+        ]
+      : []),
   ];
   for (const v of vs)
     steps.push(
