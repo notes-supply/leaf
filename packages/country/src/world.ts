@@ -141,6 +141,8 @@ export function offWorldGround(need: { readonly w: number; readonly h: number },
     high: new Uint8Array(n).fill(128),
     wet: new Uint8Array(n).fill(1),
     gate: [Math.floor(w / 2), h - 1],
+    // Its yard in the middle, with room all round for every plot it could buy (12-11): no road comes to it.
+    yard: [Math.floor((w - need.w) / 2), Math.floor((h - need.h) / 2), need.w, need.h],
     salt,
   };
 }
