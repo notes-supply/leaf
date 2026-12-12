@@ -60,7 +60,9 @@ export function paidFor(g: F.Goal): number {
 
 /** The goals past what the last Leaf of version 10 knew that a yard made at a later tier knows. */
 const LATER_KNOWN: ReadonlySet<F.Goal> = new Set(
-  ["longreach", "longerreach", "rollers", "gearedlines", "woundlines", "tarlines", "launchlines"].map((id) => F.goal(id)),
+  ["longreach", "longerreach", "rollers", "gearedlines", "woundlines", "tarlines", "launchlines"].map((id) =>
+    F.goal(id),
+  ),
 );
 
 /** A yard as it would be had it not done some goals that nothing it has done needs: each forgotten, and what is open worked out again. */
