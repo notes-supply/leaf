@@ -341,6 +341,10 @@ button.k-label:hover {
   border-color: transparent;
   color: var(--k-cream);
 }
+/* A shelf carries one tightly spaced strip of controls inside its rails. */
+.k-shelf {
+  padding: var(--k-label-gap);
+}
 /* A panel owns all four edges. A header makes it a stack of full-width sections. Give each
  * section the same side inset, so the scroll bar can reach the timber and the words cannot. */
 .k-panel {
@@ -1867,6 +1871,7 @@ button.k-info-stat:hover .k-label,
 }
 .k-settings-page {
   flex: 1;
+  gap: var(--k-label-gap);
   min-height: 0;
   padding-block: var(--k-row-gap) var(--k-inline-gap);
 }
@@ -1891,7 +1896,7 @@ button.k-info-stat:hover .k-label,
 }
 /* A heading over a list: the game's name, or Every game, in gold on its rule. */
 .k-settings-shelf {
-  margin-top: var(--k-inline-gap);
+  margin-top: var(--k-label-gap);
   font: var(--f-name);
   color: var(--k-gold);
   text-shadow: 0 var(--u) 0 var(--k-ink);
@@ -2184,11 +2189,7 @@ button.k-cap.waiting {
     padding: var(--k-row-gap) 0;
   }
   .k-settings-page {
-    gap: var(--k-label-gap);
     padding-block: var(--k-label-gap);
-  }
-  .k-settings-shelf {
-    margin-top: var(--k-label-gap);
   }
   .k-settings-key {
     /* Room for four keys in a row: W, A, S and D. */

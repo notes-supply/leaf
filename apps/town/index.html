@@ -207,7 +207,6 @@
         bottom: var(--bottom);
         display: flex;
         gap: var(--k-label-gap);
-        padding: var(--k-label-gap);
       }
       #dock button {
         /* Use the actual number of places. Reserve one gap between each pair and two at the ends. */
@@ -234,13 +233,14 @@
         z-index: 8;
         right: var(--edge);
         top: calc(var(--top) + var(--u) * 30);
-        width: min(calc(var(--u) * 234), 46vw);
+        width: min(calc(var(--u) * 238), 46vw);
         max-height: calc(100dvh - var(--top) - var(--u) * 34 - var(--dock));
         display: flex;
         flex-direction: column;
       }
       #panel > .k-body {
         flex: 1;
+        gap: var(--k-label-gap);
         min-height: 0;
       }
       #panel.slide {
@@ -1196,9 +1196,6 @@
           bottom: calc(var(--dock) + var(--u) * 2);
           max-height: min(52dvh, calc(100dvh - var(--dock) - var(--top) - var(--u) * 30));
         }
-        #panel > .k-body {
-          gap: var(--k-label-gap);
-        }
         #panel.slide {
           animation-name: slide-up;
         }
@@ -1234,6 +1231,8 @@
         }
         /* The Market's four tabs share the width, each word whole. */
         #panel[data-panel="market"] .k-tabs > .k-btn {
+          flex-basis: auto;
+          font: var(--f-ui);
           min-width: 0;
           padding-inline: var(--k-label-gap);
         }

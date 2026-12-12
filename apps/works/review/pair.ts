@@ -1016,7 +1016,7 @@ const gutters = act(`(() => {
   // Count whole tools, including both rows on wide screens. A partially exposed slot is a
   // scroll cue, not another tool. The tools use display:contents when the dock itself wraps.
   const strips = [];
-  for (const selector of ['#tools', '#dock:not(:has(#tools))', '.cr-dock', '.cr-sortbar .k-tabs', '.k-settings > .k-tabs', '#panel .k-tabs', '.menu .k-tabs', '#hand .grades', '#hand .tints', '#hand .places', '.cr-table .cr-grid']) {
+  for (const selector of ['#tools', '#stall', '#dock:not(:has(#tools))', '.cr-dock', '.cr-sortbar .k-tabs', '.k-settings > .k-tabs', '#panel .k-tabs', '.menu .k-tabs', '#hand .grades', '#hand .tints', '#hand .places', '.cr-table .cr-grid']) {
     for (const row of document.querySelectorAll(selector)) {
       const area = getComputedStyle(row).display === 'contents' ? row.parentElement : row;
       if (!area.clientWidth || !area.checkVisibility({visibilityProperty:true,opacityProperty:true})) continue;
@@ -1048,7 +1048,7 @@ function typeViews(world: WorldData, home: number, after: boolean): View[] {
         ["wait", 450],
         act("document.fonts.ready.then(() => true)"),
         act(`({ scene: '${name}', width: innerWidth, text: document.body.innerText.slice(-650),
-          cards: [...document.querySelectorAll('.c-dock,.c-body,.k-info,.k-info-mid,.k-info-acts,.c-buttons,.k-body,.k-scroll,.k-panel,.k-head,#catsay,.cat-body,.cr-shelf,.co,.k-tabs,#dock,#chat,.k-settings-page')]
+          cards: [...document.querySelectorAll('.c-dock,.c-body,.k-info,.k-info-mid,.k-info-acts,.c-buttons,.k-body,.k-scroll,.k-panel,#shop,.k-head,#catsay,.cat-body,.cr-shelf,.co,.k-tabs,#dock,#chat,.k-settings-page')]
             .filter(e => e.clientHeight).map(e => [e.className,e.offsetHeight,e.scrollHeight-e.clientHeight,Math.round(e.getBoundingClientRect().bottom)]),
           fields: [...document.querySelectorAll('.k-field')].filter(e => e.clientWidth).map(e => [
             e.getAttribute('aria-label'),e.value.length,getComputedStyle(e).font,getComputedStyle(e,'::placeholder').fontFamily,
@@ -1203,6 +1203,15 @@ function typeViews(world: WorldData, home: number, after: boolean): View[] {
   ]);
   if (spacing) {
     scene("raid", [act("(setTimeout(() => location.href = '/play/battler/', 30), true)"), ["wait", 5000]]);
+    // The shop also has a frame and a strip of controls. Enter it as the raid's stallfit tour does.
+    scene("stall", [
+      act(
+        "(async () => { const r = window.raid; await r.fresh(); r.hold(true); await r.start(11, 0); r.taught(); await r.settled(); return true; })()",
+      ),
+      ["click", "[data-pick='0']"],
+      act("window.raid.settled()"),
+      ["move", 2, 2],
+    ]);
     return shots;
   }
   for (const w of [W, 1920]) {
@@ -1545,6 +1554,11 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
     console.log(`${s.side}: ${s.ref} ${s.sha.slice(0, 8)}: install and build`);
     run(["bun", "install", "--frozen-lockfile"], tree);
     if (typeGiven) run(["bun", "packages/kit/tools/build-pages.ts", site], tree);
+    if (spacing)
+      run(
+        ["bun", "build", "review/index.html", "--outdir", join(site, "battler"), "--minify"],
+        join(tree, "apps/battler"),
+      );
     if (touring) {
       // Both refs get the same tour handles, each calling that ref's own cards.
       const handles = "apps/works/review/handles.ts";

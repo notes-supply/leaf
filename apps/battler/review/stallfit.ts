@@ -5,6 +5,8 @@ import { join, resolve } from "node:path";
 const SIZES = [
   ["desktop", 1280, 760],
   ["phone", 390, 844],
+  ["narrow", 360, 800],
+  ["widephone", 412, 915],
   ["large", 1920, 1080],
 ] as const;
 const given = process.argv.slice(2);

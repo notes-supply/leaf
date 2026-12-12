@@ -1674,7 +1674,7 @@ body[data-rule] #says {
 .page.front {
   position: relative;
   min-width: 0;
-  width: min(100%, calc(var(--u) * 480));
+  width: min(100%, calc(var(--u) * 484));
   height: min(calc(100dvh - var(--u) * 8), calc(var(--u) * 380));
 }
 /* Taller than the window lets it be (two runs laid out, a long card), the panel's body scrolls: nothing in it is cut. */
@@ -1968,8 +1968,8 @@ body[data-rule] #says {
  */
 @media (max-aspect-ratio: 4/5), (max-width: 959px) {
   #plan {
-    /* A card: the row of trait signs, the figure clear under it, and the level's and the cost's tabs: 60 units. */
-    --card-h: calc(var(--u) * 60);
+    /* Leave room for both shelf rails without taking it from the board or the controls. */
+    --card-h: calc(var(--u) * 56);
     grid-template-columns: 1fr 1fr 1fr calc(var(--u) * 20);
     grid-template-rows: auto calc(var(--u) * 20) calc(var(--u) * 20);
     grid-template-areas:
@@ -1989,17 +1989,16 @@ body[data-rule] #says {
     --half: calc(var(--u) / 2);
   }
   /*
-   * Its art kept clear: the trait signs in one row along its top, a CSS pixel to each of theirs (half
-   * the unit, so three and the count fit a phone's card), the count at the row's right, neither on a
-   * backing; the signs' own ink edge parts them from the picture.
+   * On a phone the three trait signs and the count form a square over the art. Each sign is
+   * one CSS pixel per art pixel, with the same gap between them as the controls.
    */
   @container stall (width < 35.3em) {
     .offer .traits {
       --u: var(--half);
-      flex-direction: row;
+      display: grid;
+      grid-template-columns: repeat(2, max-content);
       gap: var(--k-label-gap);
     }
-    /* Leave the full first line for three signs. The count sits beneath their ink. */
     .offer .have {
       top: calc(var(--in) + var(--half) * 11 + var(--k-label-gap));
       padding: 0;
@@ -2339,7 +2338,8 @@ body[data-rule] #says {
     height: calc(100dvh - var(--u) * 8);
   }
   .page.front > .menu,
-  .page.front .menu-cols {
+  .page.front .menu-cols,
+  .page.front .mode-opts {
     gap: var(--k-label-gap);
   }
   .menu-cols {
@@ -2356,7 +2356,6 @@ body[data-rule] #says {
   }
   /* Tabs fit across a phone: the categories by their names alone, every tab as narrow as its name. */
   .menu .k-tabs > .k-btn {
-    flex-basis: auto;
     min-width: 0;
     padding-inline: var(--k-label-gap);
   }

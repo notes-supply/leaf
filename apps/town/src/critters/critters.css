@@ -1159,14 +1159,27 @@ button.cr-bagged {
   .cr-dock {
     justify-self: stretch;
     gap: var(--k-label-gap);
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-bottom: max(var(--k-label-gap), env(safe-area-inset-bottom));
   }
   .cr-tab,
   .cr-tab.narrow {
     display: inline-flex;
     flex: 1;
     min-width: 0;
-    padding: var(--k-label-gap) 0;
+    min-height: calc(var(--u) * 33);
+    padding: 0;
+  }
+  /* The hit area also covers half of each gap, without drawing over the neighbouring tab. */
+  .cr-tab::after {
+    content: "";
+    position: absolute;
+    inset: 0 calc(var(--u) * -3);
+  }
+  @media (max-width: 449px) {
+    /* The eight pictures fit at two screen pixels per art pixel. */
+    .cr-tab > canvas {
+      --u: 1px;
+    }
   }
   .cr-tabname {
     font: var(--f-small);
@@ -1359,11 +1372,10 @@ button.cr-bagged {
   #critters .co {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto;
-    padding-top: max(var(--k-gutter), var(--top));
-  }
-  /* Keep the close button and arrows on the same plane when the profile scrolls. */
-  #critters .co-x {
-    position: absolute;
+    /* Keep the fixed close button above the scrolling arrows. The arrows are beside the
+     * picture here, so the collection's reserved strip at the bottom can go. */
+    top: calc(max(var(--k-gutter), var(--top)) + var(--u) * 20);
+    padding-block: var(--k-gutter);
   }
   #critters .co-prev,
   #critters .co-next {

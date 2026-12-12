@@ -192,7 +192,7 @@ export function buildTable(a: Asks): void {
       el("div", "", { id: "says", role: "status", "aria-atomic": "false" }),
       el("div", "", { id: "traits" }),
       el("div", "", { id: "rack" }),
-      el("div", "k-panel", { id: "shop" }, plan, fightbar),
+      el("div", "k-shelf", { id: "shop" }, plan, fightbar),
     ),
   );
   watch(() => renderPurse());

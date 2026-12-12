@@ -275,18 +275,30 @@ function coach(n: Nudge | null): void {
   if (box.textContent !== n.text) box.textContent = n.text;
   box.hidden = false;
   const r = at.getBoundingClientRect();
+  const hand = $("hand");
+  const tool = part === "tool" && shown(hand);
+  // A tool hint sits over the instruction line, between Fika and the column of books.
+  const cat = $("cat");
+  const ask = cat.querySelector(".ask");
+  const left =
+    tool && shown(cat) ? Math.max(cat.getBoundingClientRect().right, ask?.getBoundingClientRect().right ?? 0) + 6 : 8;
+  const side = $("side");
+  const column = getComputedStyle(side).position === "fixed" ? side : $("books");
+  const right =
+    tool && getComputedStyle(column).position === "fixed"
+      ? column.getBoundingClientRect().left - 6
+      : window.innerWidth - 8;
+  box.style.setProperty("--room", `${right - left}px`);
   const b = box.getBoundingClientRect();
   // Under what is at the top of the page, over what is at the bottom; over a card's ways, whose buttons are under them.
   const below = part !== "ways" && r.top < window.innerHeight / 2;
-  const x = Math.round(Math.min(Math.max(8, r.left + r.width / 2 - b.width / 2), window.innerWidth - b.width - 8));
-  // A hint pointing to a tool also clears the instruction line above the shelf.
-  const hand = $("hand");
-  const above = part === "tool" && shown(hand) ? Math.min(r.top, hand.getBoundingClientRect().top) : r.top;
+  const x = Math.round(Math.min(Math.max(left, r.left + r.width / 2 - b.width / 2), right - b.width));
+  const above = tool ? Math.min(r.top, hand.getBoundingClientRect().top) : r.top;
   const y = Math.round(below ? r.bottom + 10 : above - b.height - 10);
   box.classList.toggle("below", below);
   box.classList.toggle("on-card", part === "ways");
   box.style.transform = `translate(${x}px, ${y}px)`;
-  box.style.setProperty("--tail", `${Math.round(r.left + r.width / 2 - x - 6)}px`);
+  box.style.setProperty("--tail", `${Math.round(Math.max(0, Math.min(b.width - 18, r.left + r.width / 2 - x - 6)))}px`);
 }
 
 /** The middle of the depot, in the yard's pixels: where the camera starts. */
