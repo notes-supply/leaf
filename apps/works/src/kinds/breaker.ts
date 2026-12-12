@@ -12,6 +12,7 @@ import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../art/belts.ts";
 import { CLAY, IRON } from "../art/pal.ts";
+import { clockShare } from "../clock/view.ts";
 import { puff } from "../fx.ts";
 import type { KindPage } from "./kind.ts";
 import { mixPace, mixRows } from "./mix.ts";
@@ -112,7 +113,7 @@ function mouth(x: number, top: number, ox: number, oy: number, way: number): rea
 
 export const breaker: KindPage = {
   picture: (_p, n) => pictureOf(n, 1, 0, 0, 0),
-  draw(art, _y, at) {
+  draw(art, y, at) {
     const [ox, oy, way] = outOf(at.d);
     const phase = at.working ? Math.floor(at.t * 10) % FRAMES : 0;
     at.put(pictureOf(at.grade, ox, oy, way, phase), at.x - PAD, at.top - PAD - TALL, at.z, at.a);
@@ -124,7 +125,8 @@ export const breaker: KindPage = {
     }
     // Each thing it breaks lets go a puff of smoke.
     if (at.real && at.working && !lessMotion() && at.t > (at.mem.puffAt[at.i] ?? 0)) {
-      at.mem.puffAt[at.i] = at.t + 60 / Math.max(1, mixPerMinute(BREAKER, at.grade)) / Math.max(0.1, at.pace);
+      const rate = mixPerMinute(BREAKER, at.grade) * clockShare(y, at.i);
+      at.mem.puffAt[at.i] = at.t + 60 / Math.max(1, rate) / Math.max(0.1, at.pace);
       puff(at.cx + at.seenX, at.top - TALL + 4 + at.seenY, 1, IRON[3], 6);
     }
     return at.top - TALL;

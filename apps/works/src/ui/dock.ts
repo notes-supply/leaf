@@ -79,7 +79,8 @@ import { aimedSpan } from "../tunnel.ts";
 import { undoSays } from "../undo-where.ts";
 import { CATCHING_UP, catchingUp, coins } from "../yard.ts";
 import { type Belted, belted, beltsButton } from "./belt-upgrade.ts";
-import { cardLearnt, machineRef } from "./card.ts";
+import { cardLearnt, machineRef, openMarked } from "./card.ts";
+import { markedClocks } from "./clocks.ts";
 import { copyButton, pasteButton } from "./code.ts";
 import { coversMoved } from "./covers.ts";
 import { awayButton, builtLine, fingerLine, putsAway } from "./finger.ts";
@@ -305,6 +306,8 @@ interface HandPrint {
   /** Move, Copy, Remove and Save, for an area marked. */
   readonly acting: boolean;
   readonly save: boolean;
+  /** Clock, for an area marked with a piece that has one, in a yard that may set clocks: its card (`card.ts`'s `openMarked`). */
+  readonly clock: boolean;
   /** Upgrade, for an area marked or with nothing marked the whole yard (`all`): its price, and whether it asks to be pressed again; and Upgrade belts beside it. */
   readonly upgrade: Belted<Upgrade> | null;
   readonly turn: boolean;
@@ -404,6 +407,7 @@ export function handPrint(): HandPrint {
     place: yardPress(),
     acting,
     save: acting && S.world.open.blueprints > 0,
+    clock: acting && markedClocks(),
     upgrade: belted(upgradeOf(stage)),
     turn: builds(tool) || turnsInHand(g),
     flip: flipsInHand(tool),
@@ -525,6 +529,7 @@ function rowGroups(p: HandPrint): HTMLElement[] {
         action("Copy", "paint", () => hold("copy")),
         action("Remove", "clear", clearMark),
         ...(p.save ? [button("sm", ["Save"], askSave)] : []),
+        ...(p.clock ? [button("sm", ["Clock"], () => void openMarked())] : []),
       ]
     : [];
   const tools = [...turning(p), ...copyButton(p.copy), ...binButton(p.bin)];

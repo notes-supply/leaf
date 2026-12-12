@@ -22,7 +22,7 @@ export const study: KindPage = {
   spot: "study",
   dot: GOLD[1],
   dock: 8,
-  pace: (k, grade) => ({ label: "Takes in", value: perMinute(makes(k, grade, null)) }),
+  pace: (k, grade, clock = 1) => ({ label: "Takes in", value: perMinute(makes(k, grade, null) * clock) }),
   standing: {
     more: (_art, p, hands) => (p.research ? [{ label: "Research", on: () => hands.panel("research") }] : []),
   },

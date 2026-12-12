@@ -26,8 +26,8 @@ const besideEach = (k: Item): string => {
  * What a machine makes a minute at a grade: from its slowest recipe to its quickest, said as by
  * recipe where they differ. A machine standing says its own, of what it is making (`cards.ts`).
  */
-export function makesA(k: Kind, grade: number): Stat {
-  const often = (MADE_BY[k] ?? []).map((r) => makes(k, grade, r));
+export function makesA(k: Kind, grade: number, clock = 1): Stat {
+  const often = (MADE_BY[k] ?? []).map((r) => makes(k, grade, r) * clock);
   const [least, most] = [Math.min(...often), Math.max(...often)];
   return { label: least === most ? "Makes" : "Makes, by recipe", value: perMinute([least, most]) };
 }

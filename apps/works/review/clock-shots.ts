@@ -1,13 +1,15 @@
 /**
- * Pictures of the Clock section on its review page (`review/clock.ts`), with what it shows checked
- * at each step, in Chromium and in Firefox:
+ * Pictures of the Clock section on the page's own cards (`review/clock.ts`: a small yard of the page's
+ * own, told it may set clocks), with what it shows checked at each step, in Chromium and in Firefox:
  *
  *     bun apps/works/review/clock-shots.ts <out-dir> [chromium|firefox]
  *
  * It builds the page, serves it on this machine, and plays one plan at 360, 412 and 1440 pixels
- * wide: each made-up piece, a drag held, a sum typed, a sum that is none, a clock past the yard's
- * slots, a selection. Chromium is driven by the kit's driver (`packages/kit/tools/drive.ts`),
- * Firefox over WebDriver BiDi here, headless. Pictures land in `<out-dir>/<browser>/<width>-<name>.png`.
+ * wide: a mill's card, a workshop's, a boiler's and a gatherer's; five mills marked; a change refused
+ * for slots; under 100% locked; a drag held, a sum typed, a field typed in while the yard ticks,
+ * copies; and the yard as every player's is today, with none of it. Chromium is driven by the kit's
+ * driver (`packages/kit/tools/drive.ts`), Firefox over WebDriver BiDi here, headless. Pictures land
+ * in `<out-dir>/<browser>/ui-<width>-<name>.png`.
  */
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -24,10 +26,7 @@ const repo = resolve(app, "..", "..");
 // ---------- the plan ----------
 
 const SAY: Step = ["eval", "clock.say()"];
-const stage = (to: Record<string, unknown>): Step[] => [
-  ["eval", `(clock.stage(${JSON.stringify(to)}), 0)`],
-  ["wait", 150],
-];
+const does = (js: string): Step => ["eval", `(${js}, 0)`];
 const type = (text: string): Step[] => text.split("").map((key): Step => ["key", key]);
 /** A field pressed, which selects what it holds, and typed over. */
 const typeIn = (field: number, text: string): Step[] => [
@@ -43,11 +42,8 @@ const dragTo = (from: number, ...to: number[]): Step[] => [
   ]),
   ["wait", 60],
 ];
-/** A key of the slider's with Shift, which the drivers' own key steps do not hold. */
-const shifted = (key: string): Step => [
-  "eval",
-  `(["keydown", "keyup"].forEach((t) => document.querySelector(".clk-slide").dispatchEvent(new KeyboardEvent(t, { key: "${key}", shiftKey: true, bubbles: true }))), 0)`,
-];
+/** Every clock at 100%, as the rules hold them: the four named pieces, then the five mills. */
+const FULL = "clocks 1/1,1/1,1/1,1/1 five 1/1,1/1,1/1,1/1,1/1";
 
 const WIDTHS = [
   [360, 800],
@@ -57,130 +53,126 @@ const WIDTHS = [
 
 function planAt(w: number, h: number): Checked[] {
   const shot = (name: string): Step => ["shot", `ui-${w}-${name}`];
+  // A phone's card is asked for by a finger, and is a sheet: it names the clock, and is pressed for the clock's own card.
+  const touch = w < 660;
+  const card = (name: string, label = name): Step[] => [
+    // The mouse off the card first: resting on a button, it would show the button's tip.
+    ["move", 2, 2],
+    does(`clock.card("${name}", ${touch})`),
+    ["wait", 250],
+    ...(touch ? ([shot(`${label}-card`), does("clock.open()"), ["wait", 250]] satisfies Step[]) : []),
+  ];
+  const marked: Step[] = [does(`clock.marked(${touch})`), ["wait", 250]];
+  const stage = (to: Record<string, unknown>): Step[] => [does(`clock.stage(${JSON.stringify(to)})`), ["wait", 150]];
   return [
     ["size", w, h],
-    ["wait", 300],
-    // Each made-up piece, as its card opens.
-    ...stage({ piece: "mill", free: 2 }),
-    [SAY, "100 | 40 | 20 ; 4 0 2 of 6 100% ; peg 100 ; pips free,free,shut ; plain ; sent none"],
+    ["wait", 400],
+    // Each piece's own card, as it opens.
+    ...stage({ slots: 6 }),
+    ...card("mill"),
+    [SAY, `100 | 50 | 50 ; 3 0 6 of 6 ; peg 100 ; pips free,free,free ; plain ; ${FULL}`],
+    [["eval", "clock.named()"], "true"],
     shot("mill"),
-    ...stage({ piece: "workshop", free: 6 }),
-    [SAY, "100 | 45 | 30 | 7.5 | 15 | 3.3333… ; 12 0 6 of 6 87% ; peg 100 ; pips free,free,free ; plain ; sent none"],
+    ...card("workshop"),
+    [SAY, `100 | 20 | 40 | 20 | 20 ; 8 0 6 of 6 ; peg 100 ; pips free,free,free ; plain ; ${FULL}`],
     shot("workshop"),
-    ...stage({ piece: "gatherer", free: 0 }),
-    [SAY, "100 | 30 ; 2 0 0 of 6 100% ; peg 100 ; pips shut,shut,shut ; plain ; sent none"],
+    ...card("boiler"),
+    [SAY, `100 | 30 ; 30 0 6 of 6 ; peg 100 ; pips free,free,free ; plain ; ${FULL}`],
+    shot("boiler"),
+    ...card("gatherer"),
+    [SAY, `100 | 40 ; 1 0 6 of 6 ; peg 100 ; pips free,free,free ; plain ; ${FULL}`],
     shot("gatherer"),
-    ...stage({ piece: "boiler", free: 2, under: true }),
-    [SAY, "100 | 6 ; 20 0 2 of 6 100% ; peg 100 ; pips free,free,shut ; plain ; sent none"],
-    shot("boiler-under-locked"),
-    ...stage({ piece: "workshop", free: 2, match: true }),
-    shot("match-seat"),
-    // A drag held: every number is the new clock's at once, and the yard is asked only when it is let go.
-    ...stage({ piece: "mill", free: 6 }),
-    ...dragTo(100, 120, 137),
-    [SAY, "137 | 54.8 | 27.4 ; 6.1 1 5 of 6 100% ; peg 137 ; pips used,free,free ; plain ; sent none"],
-    shot("drag"),
-    ["upAt", "clock.at(137)"],
-    [SAY, "137 | 54.8 | 27.4 ; 6.1 1 5 of 6 100% ; peg 137 ; pips used,free,free ; plain ; sent 137/1"],
-    // It holds at a mark: 4 pixels short of 200 is 200.
-    ["downAt", "(({ x, y }) => ({ x: x - 4, y }))(clock.at(200))"],
-    ["wait", 60],
-    ["upAt", "(({ x, y }) => ({ x: x - 4, y }))(clock.at(200))"],
-    [SAY, "200 | 80 | 40 ; 10 2 4 of 6 100% ; peg 200 ; pips used,used,free ; plain ; sent 137/1,200/1"],
-    // The arrows step by 1, with Shift by 10; a double click is 100.
-    ["key", "ArrowRight"],
-    [SAY, "201 | 80.4 | 40.2 ; 10 3 3 of 6 100% ; peg 201 ; pips used,used,used ; plain ; sent 137/1,200/1,201/1"],
-    shifted("ArrowLeft"),
-    [
-      SAY,
-      "191 | 76.4 | 38.2 ; 9.4 2 4 of 6 100% ; peg 191 ; pips used,used,free ; plain ; sent 137/1,200/1,201/1,191/1",
-    ],
-    ["eval", `(document.querySelector(".clk-slide").dispatchEvent(new MouseEvent("dblclick", { bubbles: true })), 0)`],
-    [
-      SAY,
-      "100 | 40 | 20 ; 4 0 6 of 6 100% ; peg 100 ; pips free,free,free ; plain ; sent 137/1,200/1,201/1,191/1,100/1",
-    ],
-    // A sum typed where the planks are: everything else is its clock at once, exactly.
-    ...stage({ piece: "mill", free: 2 }),
-    ...typeIn(2, "45/2"),
-    [SAY, "112.5 | 45 | 45/2 ; 4.7 1 1 of 6 100% ; peg 113 ; pips used,free,shut ; plain ; sent none"],
-    shot("sum"),
-    ["key", "Enter"],
-    [SAY, "112.5 | 45 | 22.5 ; 4.7 1 1 of 6 100% ; peg 113 ; pips used,free,shut ; plain ; sent 225/2"],
-    // A third of its pace holds for good, and is shown as going on.
-    ...typeIn(0, "100/3"),
-    ["key", "Enter"],
-    ["key", "Tab"],
-    [
-      SAY,
-      "33.3333… | 13.3333… | 6.6666… ; 0.9 0 2 of 6 100% ; peg 33 ; pips free,free,shut ; plain ; sent 225/2,100/3",
-    ],
-    shot("repeating"),
-    // What is no sum changes nothing: the field says so, and Enter is refused.
-    ...typeIn(1, "45/(2x"),
-    ["key", "Enter"],
-    [SAY, "33.3333… | 45/(2x! | 6.6666… ; 0.9 0 2 of 6 100% ; peg 33 ; pips free,free,shut ; plain ; sent 225/2,100/3"],
-    shot("bad-sum"),
-    ["key", "Escape"],
-    [
-      SAY,
-      "33.3333… | 13.3333… | 6.6666… ; 0.9 0 2 of 6 100% ; peg 33 ; pips free,free,shut ; plain ; sent 225/2,100/3",
-    ],
-    [["eval", "String(clock.up())"], "true"],
-    // Past what the yard's slots allow: the peg stops at 200, and the slots say what 250 would need.
-    ...stage({ piece: "mill", free: 2 }),
-    ...dragTo(100, 180, 240),
-    [SAY, "200 | 80 | 40 ; 10 3 2 of 6 100% ; peg 200 ; pips used,used,shut ; refused ; sent none"],
-    shot("past-the-slots"),
-    ["upAt", "clock.at(240)"],
-    [SAY, "200 | 80 | 40 ; 10 2 0 of 6 100% ; peg 200 ; pips used,used,shut ; plain ; sent 200/1"],
-    ...stage({ piece: "mill", free: 2 }),
-    ...typeIn(0, "250"),
-    [SAY, "250! | 40 | 20 ; 4 3 2 of 6 100% ; peg 100 ; pips free,free,shut ; refused ; sent none"],
-    shot("past-the-slots-typed"),
-    ["key", "Escape"],
-    // A selection: one mark where its pieces differ, and the whole change counted against the yard's slots.
-    ...stage({ piece: "five", free: 5 }),
-    [SAY, "Mixed | 173.3333… | 86.6666… ; 17 1 5 of 6 62–100% ; peg 100 ; pips free,shut,shut ; mixed ; sent none"],
+    // Five mills marked: their card, from the line's Clock button.
+    ...marked,
+    [["eval", "clock.line()"], "5 pieces, 100 Coins [Move Copy Remove Save Clock]"],
+    [SAY, `100 | 250 | 250 ; 15 0 6 of 6 ; peg 100 ; pips free,shut,shut ; plain ; ${FULL}`],
     shot("five"),
-    ...typeIn(0, "200"),
-    [
-      SAY,
-      "200! | 173.3333… | 86.6666… ; 17 10 6 of 6 62–100% ; peg 100 ; pips free,shut,shut ; refused,mixed ; sent none",
-    ],
+    // With 2 slots, 150% for all five is refused, in the rules' words.
+    ...stage({ slots: 2 }),
+    ...marked,
+    ...typeIn(0, "150"),
+    [SAY, `150! | 250 | 250 ; 15 5 2 of 2 ; peg 100 ; pips shut,shut,shut ; refused ; ${FULL}`],
+    ["key", "Enter"],
+    ["wait", 100],
+    [["eval", "clock.line().split(' [')[0]"], "That uses 5 overclock slots. The yard has 2 free."],
     shot("five-refused"),
     ["key", "Escape"],
-    ...stage({ piece: "alike", free: 6 }),
-    ...typeIn(2, "150"),
+    [SAY, `100 | 250 | 250 ; 15 0 2 of 2 ; peg 100 ; pips shut,shut,shut ; plain ; ${FULL}`],
+    [["eval", "String(clock.up())"], "true"],
+    // Under 100% locked: the stretch is shut, and the row names what opens it.
+    ...stage({ slots: 6, under: false }),
+    ...card("mill", "under-locked"),
+    [["eval", "clock.locked()"], "Under 100%A drawing board"],
+    shot("under-locked"),
+    // The row itself, at the section's foot, on one line.
+    does("document.querySelector('.clk-locked').scrollIntoView({ block: 'nearest' })"),
+    [["eval", "String(document.querySelector('.clk-locked').getBoundingClientRect().height <= 24)"], "true"],
+    shot("under-locked-row"),
+    ...dragTo(100, 60),
+    [SAY, `100 | 50 | 50 ; 3 0 6 of 6 ; peg 100 ; pips free,free,free ; plain ; ${FULL}`],
+    ["upAt", "clock.at(60)"],
+    // A drag held: every number is the new clock's at once, and the yard is asked when it is let go.
+    ...stage({ slots: 6 }),
+    ...card("mill", "drag"),
+    ...dragTo(100, 120, 137),
+    [SAY, `137 | 68.5 | 68.5 ; 4.5 1 5 of 6 ; peg 137 ; pips used,free,free ; plain ; ${FULL}`],
+    shot("drag"),
+    ["upAt", "clock.at(137)"],
+    ["wait", 150],
+    [
+      SAY,
+      `137 | 68.5 | 68.5 ; 4.5 1 5 of 6 ; peg 137 ; pips used,free,free ; plain ; clocks 1/1,137/100,1/1,1/1 five 1/1,1/1,1/1,1/1,1/1`,
+    ],
+    // A sum typed where the planks are; while it is typed in the yard ticks on, and the field keeps what was typed.
+    ...typeIn(2, "75/2"),
+    ["wait", 1500],
+    [
+      [
+        "eval",
+        "String(document.activeElement === document.querySelectorAll('.clk-field')[2]) + ' ' + document.activeElement.value",
+      ],
+      "true 75/2",
+    ],
+    [
+      SAY,
+      `75 | 37.5 | 75/2 ; 2.1 0 6 of 6 ; peg 75 ; pips free,free,free ; plain ; clocks 1/1,137/100,1/1,1/1 five 1/1,1/1,1/1,1/1,1/1`,
+    ],
+    shot("sum"),
     ["key", "Enter"],
-    ["key", "Tab"],
-    [SAY, "150 | 300 | 150 ; 34 5 1 of 6 100% ; peg 150 ; pips used,shut,shut ; plain ; sent 150/1"],
-    shot("five-set"),
-    // A touch screen's field: the signs a number pad lacks stand where the slider was.
-    ...(w > 659
-      ? []
-      : ([
-          ...stage({ piece: "workshop", free: 2 }),
-          [
-            "eval",
-            `(document.querySelector(".clk-field").dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch", bubbles: true })), document.querySelectorAll(".clk-field")[3].focus(), 0)`,
-          ],
-          ["wait", 80],
-          ["click", ".clk-keys > :nth-child(3)"],
-          [
-            SAY,
-            "100 | 45 | 30 | - | 15 | 3.3333… ; 12 0 2 of 6 87% ; peg 100 ; pips free,free,shut ; typing ; sent none",
-          ],
-          shot("keys"),
-          ["key", "Escape"],
-        ] satisfies Checked[])),
+    ["wait", 150],
+    [
+      SAY,
+      `75 | 37.5 | 37.5 ; 2.1 0 6 of 6 ; peg 75 ; pips free,free,free ; plain ; clocks 1/1,3/4,1/1,1/1 five 1/1,1/1,1/1,1/1,1/1`,
+    ],
+    // Undo undoes it, as any command.
+    ["key", "Escape"],
+    does("works.pick(null)"),
+    // Copies keep the clock: Another, and a copy set down.
+    does("clock.card('mill')"),
+    [["eval", "clock.set('mill', 3, 2)"], "3/2"],
+    [["eval", "clock.another()"], "stood at 3/2"],
+    [["eval", "clock.pasted()"], "stood at 3/2"],
+    ...card("mill", "copies"),
+    [
+      SAY,
+      `150 | 75 | 75 ; 5.1 1 3 of 6 ; peg 150 ; pips used,free,free ; plain ; clocks 1/1,3/2,1/1,1/1 five 1/1,1/1,1/1,1/1,1/1`,
+    ],
+    shot("copies"),
+    // The yard as every player's is today: no section on a card, and no Clock on the line.
+    ...stage({ dark: true }),
+    ...card("mill", "dark-mill"),
+    [["eval", "String(document.querySelector('.clk') === null) + ' ' + String(clock.up())"], "true true"],
+    shot("dark-mill"),
+    ...marked,
+    [["eval", "clock.line() + ' ' + String(clock.up())"], "5 pieces, 100 Coins [Move Copy Remove Save] false"],
+    does("works.pick(null)"),
   ];
 }
 
-/** The page's handles are there once its art is made: waited for, 15 seconds at most. */
+/** The page's handles are there once its yard is drawn: waited for, 20 seconds at most. */
 const READY: Step = [
   "eval",
-  `new Promise((ready, never) => { const began = Date.now(); const t = setInterval(() => { if (window.clock) { clearInterval(t); ready(0); } else if (window.clockFault || Date.now() - began > 15000) { clearInterval(t); never(new Error("the review page did not open: " + (window.clockFault ?? "nothing said"))); } }, 50); })`,
+  `new Promise((ready, never) => { const began = Date.now(); const t = setInterval(() => { if (window.clock && window.works) { clearInterval(t); ready(0); } else if (window.clockFault || Date.now() - began > 20000) { clearInterval(t); never(new Error("the review page did not open: " + (window.clockFault ?? "nothing said"))); } }, 50); })`,
 ];
 const plan: Checked[] = [READY, ...WIDTHS.flatMap(([w, h]) => planAt(w, h))];
 const isChecked = (p: Checked): p is readonly [Step, string] => typeof p[1] === "string" && Array.isArray(p[0]);
@@ -355,7 +347,8 @@ async function firefox(to: string): Promise<string[]> {
             },
           ],
         });
-      } else if (kind === "downAt" || kind === "moveAt" || kind === "upAt" || kind === "tapAt" || kind === "click") {
+      } else if (kind === "move") await mouse([{ type: "pointerMove", x: Number(a), y: Number(b) }]);
+      else if (kind === "downAt" || kind === "moveAt" || kind === "upAt" || kind === "tapAt" || kind === "click") {
         const p = await where(kind === "click" ? middleOf(String(a)) : String(a));
         const move = { type: "pointerMove", x: p.x, y: p.y };
         await mouse(

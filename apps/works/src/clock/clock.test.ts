@@ -1,16 +1,20 @@
 import { expect, test } from "bun:test";
 
+import { type Clock, slotsFor } from "@sequoia-leaf/factory";
+
 import {
+  asRules,
   type Clocked,
   clockFor,
   type ClockView,
   floor,
+  HOLDS,
   judge,
   pointed,
   reach,
   reading,
   shared,
-  slotsFor,
+  slotsAt,
   stepped,
   used,
 } from "./clock.ts";
@@ -22,39 +26,58 @@ const piece = (clock: Ratio, over: Partial<Clocked> = {}): Clocked => ({
     { ref: "item:1", label: "Takes", perMinute: ratio(40) },
     { ref: "item:2", label: "Makes", perMinute: ratio(20) },
   ],
-  power: { gives: false, base: 4 },
+  draws: (c) => (4 * c.n) / c.d,
+  gives: null,
   worked: 1,
   ...over,
 });
-const view = (pieces: readonly Clocked[], free: number, under: string | null = null): ClockView => ({
-  pieces,
-  slots: { free, of: 6 },
-  under,
-  set: null,
+
+/** A view whose yard refuses as the rules do, in words of the test's own: a side of 100 that is locked, then slots. */
+function view(pieces: readonly Clocked[], free: number, locked: { under?: boolean; above?: boolean } = {}): ClockView {
+  const own = pieces.reduce((n, p) => n + slotsAt(p.clock), 0);
+  const refusal = (c: Clock): string | null => {
+    if (c.n < c.d && locked.under) return "under is locked";
+    if (c.n > c.d && locked.above) return "above is locked";
+    return slotsFor(c) * pieces.length > free + own ? "too few slots" : null;
+  };
+  return {
+    pieces,
+    slots: { free, of: 6 },
+    under: locked.under ? { open: false, by: "node:7" } : { open: true },
+    above: locked.above ? { open: false, by: null } : { open: true },
+    refusal,
+    refuse: () => undefined,
+    set: null,
+  };
+}
+
+test("a percent is the rules' clock, a share of a piece's own pace in its lowest terms", () => {
+  expect(asRules(ratio(100, 3))).toEqual({ n: 1, d: 3 });
+  expect(asRules(ratio(75, 2))).toEqual({ n: 3, d: 8 });
+  expect(asRules(ratio(100))).toEqual({ n: 1, d: 1 });
+  expect(asRules(ratio(250))).toEqual({ n: 5, d: 2 });
+  // Below 1%, past 250%, and finer than the rules keep.
+  expect(asRules(ratio(1, 2))).toBeNull();
+  expect(asRules(ratio(2501, 10))).toBeNull();
+  expect(asRules(ratio(100_000_000_001n, 1_000_000_000n))).toBeNull();
 });
 
-const slots = (n: number, d = 1): number => slotsFor(ratio(n, d));
-
-test("a piece uses a slot for each 50 points begun over 100", () => {
-  expect([1, 50, 100].map((c) => slots(c))).toEqual([0, 0, 0]);
-  expect([slots(1001, 10), slots(150), slots(1501, 10), slots(200), slots(2001, 10), slots(250)]).toEqual([
+test("the slots at a percent are the rules': one for each 50 points begun over 100", () => {
+  expect([1, 50, 100].map((p) => slotsAt(ratio(p)))).toEqual([0, 0, 0]);
+  expect([ratio(1001, 10), ratio(150), ratio(1501, 10), ratio(200), ratio(2001, 10), ratio(250)].map(slotsAt)).toEqual([
     1, 1, 2, 2, 3, 3,
   ]);
+  expect(HOLDS).toEqual([50, 100, 150, 200, 250]);
 });
 
-test("what a piece takes and makes goes with its clock exactly, and what it draws by the curve", () => {
+test("what a piece takes and makes goes with its clock exactly, and what it draws is asked of the piece", () => {
   const third = reading(view([piece(ratio(100, 3))], 0), null);
   expect(third.totals.map((t) => shown(t.perMinute))).toEqual(["13.3333…", "6.6666…"]);
   expect(third.totals[0]?.perMinute).toEqual(ratio(40, 3));
-  const half = reading(view([piece(ratio(50))], 0), null);
-  expect(half.draws).toBeCloseTo(4 * 0.4, 5);
-  const twice = reading(view([piece(ratio(200))], 0), null);
-  expect(twice.draws).toBeCloseTo(4 * 2.5, 5);
-  expect(twice.slots).toBe(2);
-});
-
-test("a burner gives power in a straight line with its clock", () => {
-  const burner = piece(ratio(50), { power: { gives: true, base: 20 } });
+  expect(third.draws).toBeCloseTo(4 / 3, 9);
+  const twice = reading(view([piece(ratio(100))], 6), ratio(200));
+  expect(twice).toMatchObject({ draws: 8, gives: 0, slots: 2 });
+  const burner = piece(ratio(50), { draws: null, gives: (c) => (20 * c.n) / c.d });
   expect(reading(view([burner], 0), null)).toMatchObject({ gives: 10, draws: 0 });
 });
 
@@ -63,8 +86,7 @@ test("a number typed for a thing is the clock that takes or makes exactly that m
   const [takes, makes] = reading(v, null).totals;
   expect(takes && clockFor(takes, ratio(75, 2))).toEqual(ratio(375, 4));
   expect(makes && clockFor(makes, ratio(20, 3))).toEqual(ratio(100, 3));
-  const back = reading(v, ratio(100, 3)).totals[1];
-  expect(back?.perMinute).toEqual(ratio(20, 3));
+  expect(reading(v, ratio(100, 3)).totals[1]?.perMinute).toEqual(ratio(20, 3));
 });
 
 test("a selection is counted together: its things, its power and its slots", () => {
@@ -84,31 +106,26 @@ test("a selection is counted together: its things, its power and its slots", () 
   expect(shared(view([piece(ratio(100, 3)), piece(ratio(200, 6))], 0))).toEqual(ratio(100, 3));
 });
 
-test("a clock is refused below 1, above 250, under 100 while that is locked, and past the yard's slots", () => {
-  const v = view([piece(ratio(100))], 1, "node:7");
-  expect(judge(v, ratio(1, 2))).toEqual({ ok: false, why: "low" });
-  expect(judge(v, ratio(2501, 10))).toEqual({ ok: false, why: "high" });
-  expect(judge(v, ratio(99))).toEqual({ ok: false, why: "under" });
-  expect(judge(view([piece(ratio(100))], 1), ratio(1))).toEqual({ ok: true, n: 1, d: 1 });
-  expect(judge(v, ratio(150))).toEqual({ ok: true, n: 150, d: 1 });
-  expect(judge(v, ratio(1501, 10))).toEqual({ ok: false, why: "slots", needs: 2 });
-  expect(judge(v, ratio(2n ** 60n + 1n, 2n ** 53n))).toEqual({ ok: false, why: "inexact" });
+test("whether a clock may be set is the yard's to say, in its words, with the slots it would use", () => {
+  const v = view([piece(ratio(100))], 1, { under: true });
+  expect(judge(v, ratio(99))).toEqual({ ok: false, why: "under is locked", needs: 0 });
+  expect(judge(v, ratio(150))).toEqual({ ok: true, clock: { n: 3, d: 2 } });
+  expect(judge(v, ratio(1501, 10))).toEqual({ ok: false, why: "too few slots", needs: 2 });
+  // What the rules do not keep has no words of theirs.
+  expect(judge(v, ratio(2501, 10))).toEqual({ ok: false, why: null, needs: 0 });
+  expect(judge(v, ratio(1, 2))).toEqual({ ok: false, why: null, needs: 0 });
 });
 
-test("the slots a piece uses already count toward what it may be set to", () => {
-  const v = view([piece(ratio(200))], 0);
-  expect(judge(v, ratio(175))).toEqual({ ok: true, n: 175, d: 1 });
-  expect(judge(v, ratio(250))).toEqual({ ok: false, why: "slots", needs: 3 });
-  expect(reach(v)).toBe(200);
-});
-
-test("the slider reaches as far as the slots allow every piece at once", () => {
+test("the slider reaches as far as the yard would set every piece at once, and as low", () => {
   expect([0, 1, 2, 6].map((free) => reach(view([piece(ratio(100))], free)))).toEqual([100, 150, 200, 250]);
   const five = [1, 2, 3, 4, 5].map(() => piece(ratio(100)));
   expect([0, 4, 5, 6].map((free) => reach(view(five, free)))).toEqual([100, 100, 150, 150]);
-  expect(judge(view(five, 6), ratio(200))).toEqual({ ok: false, why: "slots", needs: 10 });
+  expect(judge(view(five, 6), ratio(200))).toEqual({ ok: false, why: "too few slots", needs: 10 });
+  // The slots a piece uses already count toward what it may be set to.
+  expect(reach(view([piece(ratio(200))], 0))).toBe(200);
+  expect(reach(view(five, 6, { above: true }))).toBe(100);
   expect(floor(view(five, 0))).toBe(1);
-  expect(floor(view(five, 0, "node:7"))).toBe(100);
+  expect(floor(view(five, 0, { under: true }))).toBe(100);
 });
 
 test("a point along the slider is the nearest whole percent, held at 50, 100, 150, 200 and 250", () => {

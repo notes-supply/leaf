@@ -12,7 +12,9 @@
  * - `tool:<tool>` a tool a goal unlocks;
  * - `perk:<what>.<number>` a number a goal raises, as it will be (`perk:blueprints.<count>.<pieces>`,
  *   `perk:board`, `perk:tracks`, and a rocket a launch pad may be set to, `perk:rocket.<n>`);
- * - `tier:<n>` a tier, and `gift:<goal>` what a finished goal leaves in town.
+ * - `tier:<n>` a tier, and `gift:<goal>` what a finished goal leaves in town;
+ * - `clock:<index>` the clock of whatever stands on a tile, and `clock:marked` the clocks of the
+ *   area Select has marked: the Clock section, as a card of its own.
  *
  * What each prints is in `prints.ts`, and how each is drawn in `cards.ts`.
  */
@@ -46,6 +48,8 @@ export const toolRef = (tool: Tool): string => `tool:${tool}`;
 export const tierRef = (tier: number): string => `tier:${tier}`;
 /** What a finished goal leaves in town. */
 export const giftRef = (g: Goal): string => `gift:${g}`;
+/** The clock of the piece on a tile, or the clocks of the area Select has marked. */
+export const clockRef = (of: number | "marked"): string => `clock:${of}`;
 
 /** The unlocks that are one thing or none, each its own card. */
 type Flag = Extract<Unlock, { is: "board" | "first" | "ins" | "felling" | "mouths" | "autohand" | "tracks" }>;

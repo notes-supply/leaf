@@ -189,8 +189,8 @@ export interface KindPage {
   readonly line?: number;
   /** Whether what it is handed is drawn going into it, as into a cart stop's cart. */
   readonly cart?: true;
-  /** What its card says it does a minute at a grade's pace, flat out (`paceOf`). */
-  readonly pace?: (k: Kind, grade: number) => Stat | null;
+  /** What its card says it does a minute at a grade's pace, flat out (`paceOf`): for a standing piece, at `clock`, the share of that pace its clock sets (`MachinePrint.clock`). */
+  readonly pace?: (k: Kind, grade: number, clock?: number) => Stat | null;
   /** Its card's own rows, as a kind: what it can make, gathers, burns. */
   readonly rows?: (p: MachinePrint) => Row[];
   /** What standing in the yard adds to its card. */

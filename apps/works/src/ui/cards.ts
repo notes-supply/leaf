@@ -66,6 +66,7 @@ import { amount, el } from "@sequoia-leaf/kit/dom.ts";
 import { exact, num, whole } from "@sequoia-leaf/kit/say.ts";
 
 import type { Art } from "../art/index.ts";
+import { CLOCK_BUTTON } from "../clock/names.ts";
 import { pageOf } from "../kinds/index.ts";
 import type { Standing } from "../kinds/kind.ts";
 import { yardSfx } from "../sound.ts";
@@ -128,6 +129,8 @@ export interface MachinePrint {
   readonly graded: boolean;
   /** A kind this page does not draw (`DRAWN`): its card says only what it is. */
   readonly later: boolean;
+  /** The share of its grade's pace a standing piece runs at, as the rules hold its clock (`clockAt`): 1 for a kind's card, and with no clock. */
+  readonly clock: number;
   /** What one more costs now, as setting it down charges it: the pieces to hand counted (`costOf`). */
   readonly price: number;
   /** For a tunnel standing, the tiles it passes under, which its prices go by; 0 for any other. */
@@ -213,7 +216,22 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly counted: { readonly took: number; readonly gave: number; readonly seconds: number } | null;
   /** For a charger or a launch pad: the ticks to the next beat, and a pad's reading and what the page counted of it (`launch.ts`). */
   readonly launch: LaunchPrint | null;
+  /**
+   * Its clock, where it has one and the yard may set clocks (never in a visit): the clock's own card
+   * (`ClockPrint`); whether the Clock section stands on this card itself (`inline`: where a card has
+   * the room, not a phone's sheet), and what the clock is, said on the button of a card that only names it.
+   */
+  readonly clock: { readonly ref: string; readonly inline: boolean; readonly says: string } | null;
+  /** With a clock other than 100%: what it draws, and a burner gives, at it, in power. */
+  readonly clocked: { readonly draws: number; readonly gives: number | null } | null;
   readonly visiting: boolean;
+}
+
+/** The clock of a piece, or the clocks of the area Select has marked, as a card of its own: its reference, and whose it is (the piece, or how many pieces). */
+export interface ClockPrint {
+  readonly card: "clock";
+  readonly ref: string;
+  readonly of: MachinePrint | number;
 }
 
 /** A goal: a lesson, a project, a commission or a piece of research. */
@@ -282,7 +300,8 @@ export type Print =
   | ToolPrint
   | PerkPrint
   | TierPrint
-  | GiftPrint;
+  | GiftPrint
+  | ClockPrint;
 
 /** What a card's buttons do: the page's own tools, handed in, so that drawing a card reaches no yard. */
 export interface Hands extends LandHands {
@@ -308,6 +327,14 @@ export interface Hands extends LandHands {
   /** Puts a piece of research in the line, or takes it out. */
   study(g: Goal, into: boolean): void;
   panel(id: "orders" | "tier" | "research" | "depot"): void;
+  /** Shows another card in place of the one that is up, with a way back to it. */
+  follow(ref: string): void;
+  /**
+   * The Clock section of the clock `ref` (`clocks.ts`): one element, the same each time a card is
+   * drawn. `own`: for the clock's own card; else for the piece's, which has it only once the yard
+   * has asked for that card by a press.
+   */
+  clock(ref: string, own: boolean): Node | null;
 }
 
 // ---------- drawing a card from its print ----------
@@ -390,7 +417,7 @@ function itemCard(art: Art, p: ItemPrint): Description {
  * says (`KindPage.pace`): what a gatherer gathers, a machine makes (from its quickest recipe to its
  * slowest), a Study takes in, a boiler burns, and a belt or what stands in a line of belt carries.
  */
-export const paceOf = (k: Kind, grade: number): Stat | null => pageOf(k)?.pace?.(k, grade) ?? null;
+export const paceOf = (k: Kind, grade: number, clock = 1): Stat | null => pageOf(k)?.pace?.(k, grade, clock) ?? null;
 
 /** A kind's own blocks: how many are free to place. A price needs no sentence: the card shows it, and taking a piece away gives all of it back. */
 const spareBlocks = (p: MachinePrint): Block[] => (p.spare > 0 ? [{ body: `${p.spare} free to place.` }] : []);
@@ -406,7 +433,7 @@ function machineCard(art: Art, p: MachinePrint): Description {
   if (draw > 0) stats.push({ label: "Draws", value: num(draw) });
   if ((GIVES[k] ?? 0) > 0) stats.push({ label: "Gives", value: String(p.gives) });
   if (p.stops) stats.push({ label: "Built", value: `${p.stops[0]} of ${p.stops[1]}` });
-  const pace = paceOf(k, grade);
+  const pace = paceOf(k, grade, p.clock);
   if (pace) stats.push(pace);
   if (p.key) stats.push({ label: "Key", value: p.key });
   const rows: Row[] = pageOf(k)?.rows?.(p) ?? [];
@@ -473,12 +500,25 @@ function heldRows(p: StandingPrint, k: Kind): Row[] {
   return [{ label, things: holding.map(([t, c]) => ({ ref: itemRef(t), count: `×${c}` })) }];
 }
 
+/**
+ * A standing piece's own power in place of its kind's: at a clock other than 100%, what it draws and
+ * what a burner gives at it; and with the Clock section on the card, neither, as the section says them.
+ */
+const ownPower = (stats: Description["stats"], p: StandingPrint, section: boolean): (Stat | string)[] =>
+  (stats ?? []).flatMap((st) => {
+    if (typeof st === "string" || (st.label !== "Draws" && st.label !== "Gives")) return [st];
+    if (section) return [];
+    const now = st.label === "Draws" ? p.clocked?.draws : p.clocked?.gives;
+    return [now === null || now === undefined ? st : { ...st, value: num(now) }];
+  });
+
 /** A machine standing in the yard: its kind's card, with what this one is doing and holds, and what can be done with it. */
 function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   const { machine: m, x, y } = p;
   const k = m.kind;
   const base = machineCard(art, m);
   if (m.later) return base;
+  const clock = p.clock?.inline ? hands.clock(p.clock.ref, false) : null;
   const rows: Row[] = heldRows(p, k);
   // Once the card says what it gathers a minute in a sentence, the row names the thing and no more.
   const per = p.numbers.length === 0 ? p.perMinute : null;
@@ -505,6 +545,11 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
       },
     });
   actions.push(...(own?.more?.(art, p, hands) ?? []));
+  // Where its card has no room for the Clock section (a phone's sheet), a button names the clock and opens its own card:
+  // a card's buttons stay on it however short it is, which what is between its head and them does not.
+  const named = p.clock && !p.clock.inline ? p.clock : null;
+  if (named)
+    actions.push({ label: `Clock ${named.says}`, look: `wood sm ${CLOCK_BUTTON}`, on: () => hands.follow(named.ref) });
   // The depot is land: it is neither raised, turned, taken up nor taken away.
   if (FIXED[k] !== 1) {
     // A piece of a grade the yard may build higher is raised where it stands, for the difference.
@@ -535,7 +580,10 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   const advice = adviceOf(p);
   return {
     ...base,
-    stats: [...ownPace(base.stats, p.flow, paceNow(own, p)), ...(own?.stats?.(p, hands) ?? [])],
+    stats: [
+      ...ownPace(ownPower(base.stats, p, clock !== null), p.flow, paceNow(own, p)),
+      ...(own?.stats?.(p, hands) ?? []),
+    ],
     tag: el("span", p.trouble ? "k-coral" : "", { text: saidOf(p) }),
     // What is wrong and what to do about it comes first, straight under the status; the numbers and rows are under it.
     trouble: [...(own?.trouble?.(p, hands) ?? []), ...(advice ? [{ body: advice }] : [])],
@@ -543,6 +591,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
       ...spareBlocks(m),
       ...(own?.blocks?.(p, hands) ?? []),
       ...(p.flow ? [{ body: flowNode(art, p.flow) }] : []),
+      ...(clock ? [{ body: clock }] : []),
       ...lines(p.numbers),
       ...wayBlocks(art, m.grade, p, hands),
     ],
@@ -636,6 +685,17 @@ function giftCard(p: GiftPrint): Description | null {
   return gift ? { name: "In town", icon: yardIcon("town"), tag: gift.line } : null;
 }
 
+/** A clock's own card: the Clock section, under whose it is. Nothing, where the page has no section for it. */
+function clockCard(art: Art, p: ClockPrint, hands: Hands): Description | null {
+  const clock = hands.clock(p.ref, true);
+  if (!clock) return null;
+  const face =
+    typeof p.of === "number"
+      ? { icon: yardIcon(TOOL_ICON.select), tag: `${p.of} piece${p.of === 1 ? "" : "s"}` }
+      : { icon: machinePic(art, p.of.kind, p.of.grade), tag: gradedName(p.of) };
+  return { name: "Clock", ...face, blocks: [{ body: clock }] };
+}
+
 /**
  * What a row shows of a thing, from its print: its name and picture without the rest of its card,
  * for an item, a kind of piece or a goal (whose picture is the face of its own `pictureRef`, through
@@ -675,5 +735,7 @@ export function cardOf(art: Art, p: Print, hands: Hands): Description | null {
       return tierCard(p);
     case "gift":
       return giftCard(p);
+    case "clock":
+      return clockCard(art, p, hands);
   }
 }

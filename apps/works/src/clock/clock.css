@@ -3,6 +3,9 @@
  * number. Every number is at the right of the same column and every field is the same width, so
  * nothing moves as a clock is dragged or typed. A group's label says its unit, once.
  */
+.clk {
+  container-type: inline-size;
+}
 .clk-rows {
   display: grid;
   grid-template-columns: minmax(0, 1fr) calc(var(--u) * 62);
@@ -73,15 +76,28 @@
   height: var(--u);
   background: #8a5a22;
 }
-/* Under 100% while it is locked: what unlocks it, at the right. */
+/*
+ * One side of 100% while it is locked, on one line at any width: a lock, the side in a label's small
+ * face, and at the right the name of what opens it, which is its card. The name alone, with no
+ * picture, so the longest ("A drawing board") stands whole on a phone.
+ */
 .clk-locked {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--k-label-gap) var(--k-inline-gap);
+  gap: var(--k-inline-gap);
+  white-space: nowrap;
 }
 .clk-locked > .k-thing {
   margin-left: auto;
+  min-width: 0;
+}
+.clk-locked .k-thing-pic {
+  display: none;
+}
+.clk-locked .k-thing-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /*
@@ -228,9 +244,14 @@
   display: none;
 }
 /* The kit's lock at half its size, still a whole number of pixels to each of its own. */
-.clk-pip > .k-i {
+.clk-pip > .k-i,
+.clk-locked > .k-i {
   width: calc(var(--w) * (var(--u) - 1px));
   height: calc(var(--h) * (var(--u) - 1px));
+}
+/* Until the yard may go above 100% it has no slots to say. */
+.clk.slotless .clk-pip {
+  display: none;
 }
 .clk-pip.shut > .k-i {
   display: block;
@@ -257,6 +278,23 @@
 }
 .clk.typing .clk-slide {
   visibility: hidden;
+}
+
+/*
+ * A card narrower than a field beside a thing's name (a phone's sheet beside a wide side column): the
+ * section's head and each thing stand over their fields, which take the whole width.
+ */
+@container (max-width: 269px) {
+  .clk-head,
+  .clk-field,
+  .clk-what:has(> .k-thing) {
+    grid-column: 1 / -1;
+  }
+  /* Under so short a groove the pips keep their counts, and 150 and 200 go unsaid. */
+  .clk-tick:nth-of-type(3),
+  .clk-tick:nth-of-type(4) {
+    display: none;
+  }
 }
 
 /*

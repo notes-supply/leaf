@@ -3,7 +3,17 @@
  * would send (by the rules, and by reach: `figure/reach.ts`), and the press sends that command, so
  * what is shown and what is done can never differ.
  */
-import { type Act, at, boxOf, type Dir, type Kind, type Leg, type Piece, TUNNEL } from "@sequoia-leaf/factory";
+import {
+  type Act,
+  at,
+  boxOf,
+  type Dir,
+  hasClock,
+  type Kind,
+  type Leg,
+  type Piece,
+  TUNNEL,
+} from "@sequoia-leaf/factory";
 
 import type { Tile } from "./hand.ts";
 import { flips } from "./kinds/index.ts";
@@ -36,6 +46,8 @@ export const buildAct = (kind: Kind, x: number, y: number): Act => ({
   dir: S.dir,
   grade: gradeOn(kind, at(S.world, x, y)),
   ...sideInHand(kind),
+  // Another's clock, of the piece the kind was picked from: the rules give it as far as the yard allows.
+  ...(S.clock && hasClock(kind) ? { clock: S.clock } : {}),
 });
 
 /** Laying a run of belt, and turning the belt it starts from to meet it, all of it or none. */

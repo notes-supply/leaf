@@ -27,7 +27,7 @@
 import { BURNS } from "./burns.ts";
 import { RULES } from "./kinds/list.ts";
 import { pieceOf } from "./sizes.ts";
-import { ALL_KINDS, drawnAt, HALF_POWER, isGraded, NONE } from "./tables.ts";
+import { ALL_GOALS, ALL_KINDS, drawnAt, type Goal, GOALS, HALF_POWER, isGraded, NONE } from "./tables.ts";
 import { changed, holderOf, type Holders, type Yard } from "./yard.ts";
 
 /** A clock as a fraction of 100%, in its lowest terms: 1/1 is 100%, which no piece keeps. */
@@ -38,6 +38,10 @@ export interface Clock {
 
 /** The largest denominator a clock has, in its lowest terms. */
 export const DEN_MOST = 100_000_000;
+/** The least and the most a clock is, in percent, and the points past 100% one overclock slot gives. */
+export const CLOCK_LEAST = 1;
+export const CLOCK_MOST = 250;
+export const SLOT_POINTS = 50;
 
 /** Whether a kind has a clock: one that works at its grade's pace, or burns for power. */
 const CLOCKS = Uint8Array.from(ALL_KINDS, (k) =>
@@ -62,7 +66,7 @@ export function asClock(n: unknown, d: unknown): Clock | null {
   if (n < 1 || d < 1) return null;
   const g = gcd(n, d);
   const c = { n: n / g, d: d / g };
-  return c.d <= DEN_MOST && c.n * 100 >= c.d && c.n * 2 <= c.d * 5 ? c : null;
+  return c.d <= DEN_MOST && c.n * 100 >= c.d * CLOCK_LEAST && c.n * 100 <= c.d * CLOCK_MOST ? c : null;
 }
 
 /** A clock as a record has it, `{ n, d }`: null for none, or for one that is not (`asClock`). */
@@ -108,7 +112,8 @@ export function setClock(y: Yard, i: number, c: Clock | null): void {
 }
 
 /** The overclock slots a clock uses: one for each 50 points past 100% begun. */
-export const slotsFor = (c: Clock | null): number => (c && c.n > c.d ? Math.ceil((2 * (c.n - c.d)) / c.d) : 0);
+export const slotsFor = (c: Clock | null): number =>
+  c && c.n > c.d ? Math.ceil((100 * (c.n - c.d)) / (SLOT_POINTS * c.d)) : 0;
 
 /** The overclock slots a yard's pieces use, as they stand. */
 export function slotsUsed(y: Yard): number {
@@ -153,15 +158,20 @@ export function curveAt(c: Clock): number {
   return past === 0 ? at : at + Math.floor((((CURVE[p + 1] ?? at) - at) * past) / c.d);
 }
 
+/** What a piece that draws `base` at 100% draws at a clock, in the same thousandths: on the curve, rounded down; its own at none. */
+export const drawAt = (base: number, c: Clock | null): number =>
+  c === null ? base : Math.floor((base * curveAt(c)) / MILLION);
+
 /** What the piece on its own tile `i` draws where power reaches it, in thousandths of a power: its grade's draw, on its clock's curve. */
-export function drawOf(y: Yard, i: number): number {
-  const base = drawnAt(y.kind[i] ?? NONE, y.grade[i] ?? 0);
-  const c = clockAt(y.holders, holderOf(y, i));
-  return c === null ? base : Math.floor((base * curveAt(c)) / MILLION);
-}
+export const drawOf = (y: Yard, i: number): number =>
+  drawAt(drawnAt(y.kind[i] ?? NONE, y.grade[i] ?? 0), clockAt(y.holders, holderOf(y, i)));
 
 /** What a burner that gives `gives` a tick gives at a clock: as much times the clock, rounded down to the thousandth. */
 export const givesAt = (gives: number, c: Clock): number => Math.floor((gives * c.n) / c.d);
+
+/** The goal that opens clocks below 100% (`underclock`), or above it (`overclock`), for a card to name it: null while none does. */
+export const clockOpenedBy = (flag: "underclock" | "overclock"): Goal | null =>
+  ALL_GOALS.find((g) => GOALS[g]?.unlocks[flag] === true) ?? null;
 
 /**
  * Why a yard may not set the pieces on some tiles to a clock, or nothing if it may: refused whole
@@ -182,7 +192,7 @@ export function clocksRefusal(y: Yard, tiles: readonly number[], c: Clock): stri
 }
 
 /** The pieces with a clock on some tiles, each once, by its own tile. */
-function clockedOn(y: Yard, tiles: readonly number[]): number[] {
+export function clockedOn(y: Yard, tiles: readonly number[]): number[] {
   const own = new Set<number>();
   for (const t of tiles) {
     const i = t >= 0 && t < y.kind.length ? pieceOf(y, t) : -1;

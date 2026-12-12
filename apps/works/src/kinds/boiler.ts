@@ -36,7 +36,7 @@ export const boiler: KindPage = {
   map: [CLAY[1], CLAY[0]],
   dot: WATER[3],
   dock: 14,
-  pace: () => ({ label: "Burns", value: perMinute(burned()) }),
+  pace: (_k, _grade, clock = 1) => ({ label: "Burns", value: perMinute(burned() * clock) }),
   rows: () => [{ label: "Burns", things: [{ ref: itemRef(DEADFALL) }] }],
   holdsUp: () => FUEL,
 };

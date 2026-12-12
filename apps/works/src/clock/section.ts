@@ -4,21 +4,25 @@
  * the piece draws and the slots it uses beside them; the yard is asked once, when the change is
  * finished (`ClockView.set`). What it shows and means is `clock.ts`; a field's sum is `ratio.ts`.
  *
- * Mounting it: one section for the card that is up, its `node` a block of the card
- * (`{ body: section.node }`), `show` called with each new view. The section is one element for as
- * long as it is up, so what is typed and held stay: the card is not drawn again while it is `busy`,
- * and is drawn again through `kept`, which gives the slider its focus back. `review/clock.ts` mounts
- * it so.
+ * Mounting it (`ui/clocks.ts` does, for the card that is up): its `node` is a block of the card
+ * (`{ body: section.node }`), and `show` is called with each new view. The section is one element
+ * for as long as it is up, so what is typed and held stay: the card is not drawn again while it is
+ * `busy`, and is drawn again through `kept`, which gives the slider its focus back.
  *
  * A field at rest shows its number (`shown`); typed in, it shows the sum that says it exactly
  * (`typed`). Text that is no sum, or a clock the yard would refuse, turns the field coral and
- * changes nothing; Enter on it shakes the field, and Escape drops what was typed and leaves the card
- * up. On a touch screen the slider gives its place to the signs a number pad lacks while a field is
- * typed in.
+ * changes nothing; Enter on it shakes the field and says the rules' why, and Escape drops what was
+ * typed and leaves the card up. On a touch screen the slider gives its place to the signs a number
+ * pad lacks while a field is typed in.
  *
  * The slider snaps to whole percents and holds within `HOLD_PX` of its marks. A drag, or a key held,
  * is shown as it goes and sent when it is let go; a double click, or the 100% button, is 100.
+ *
+ * The section's own element has the id `CLOCK_ID`, and its percent field `PERCENT_ID` (`names.ts`,
+ * with the class of the button that opens the clock's own card): the names another module points at
+ * it by, which stay as they are whatever the clock is.
  */
+import { CLOCK_MOST, SLOT_POINTS } from "@sequoia-leaf/factory";
 import { lastVia, thing } from "@sequoia-leaf/kit/card.ts";
 import { layer } from "@sequoia-leaf/kit/dialog.ts";
 import { el, icon, replay } from "@sequoia-leaf/kit/dom.ts";
@@ -32,7 +36,7 @@ import {
   type ClockView,
   floor,
   FULL,
-  HIGHEST,
+  type Gate,
   HOLDS,
   judge,
   MOST_SLOTS,
@@ -41,11 +45,11 @@ import {
   type Reading,
   reading,
   shared,
-  SLOT_SPAN,
-  slotsFor,
+  slotsAt,
   stepped,
   used,
 } from "./clock.ts";
+import { CLOCK_ID, PERCENT_ID } from "./names.ts";
 import { asNumber, type Ratio, ratio, same, shown, sum, typed } from "./ratio.ts";
 
 /** How near a hold the pointer is held to it, in CSS pixels each side. */
@@ -80,13 +84,13 @@ interface Field {
   readonly asks: (typed: Ratio, r: Reading) => Ratio | null;
 }
 
-/** A number typed in a field, as a clock: one the yard takes, one it refuses (for slots, how many it needs), or nothing yet. */
+/** A number typed in a field, as a clock: one the yard takes; one it refuses, with the rules' why and the slots it would use; or nothing yet. */
 type Asked =
   | { readonly is: "fits"; readonly clock: Ratio }
   | { readonly is: "unfinished" }
-  | { readonly is: "refused"; readonly needs: number | null };
+  | { readonly is: "refused"; readonly why: string | null; readonly needs: number };
 
-const at = (percent: number): string => String(percent / HIGHEST);
+const at = (percent: number): string => String(percent / CLOCK_MOST);
 const placed = (node: HTMLElement, percent: number): HTMLElement => {
   node.style.setProperty("--at", at(percent));
   return node;
@@ -94,14 +98,22 @@ const placed = (node: HTMLElement, percent: number): HTMLElement => {
 
 const cell = (cls: string, ...kids: (Node | string | null)[]): HTMLElement => el("span", cls, {}, ...kids);
 
+const gateOf = (g: Gate): string | boolean | null => (g.open ? true : g.by);
 /** What the rows list of a view: they are made again only when this differs. */
 const shapeOf = (v: ClockView): string =>
   JSON.stringify([
     reading(v, null).totals.map((t) => [t.label, t.ref]),
-    v.pieces.map((p) => [p.power.gives, p.power.base > 0, p.worked === null]),
-    v.under,
+    v.pieces.map((p) => [p.draws !== null, p.gives !== null]),
+    gateOf(v.under),
+    gateOf(v.above),
     v.set === null,
   ]);
+
+/** One side of 100 while it is locked, as a row: what opens it, by its name, at the right. Nothing where nothing is said to open it. */
+function lockedRow(label: string, gate: Gate): Node[] {
+  if (gate.open || gate.by === null) return [];
+  return [el("div", "clk-wide clk-locked", {}, icon("lock"), el("span", "k-label", { text: label }), thing(gate.by))];
+}
 
 export function clockSection(first: ClockView): ClockSection {
   const life = scope();
@@ -148,7 +160,7 @@ export function clockSection(first: ClockView): ClockSection {
     const count = el("span", "clk-count");
     const pip = placed(
       el("span", "clk-pip", {}, el("i", "clk-socket"), icon("lock"), count),
-      100 + SLOT_SPAN * (i + 0.5),
+      100 + SLOT_POINTS * (i + 0.5),
     );
     return { pip, count };
   });
@@ -167,7 +179,7 @@ export function clockSection(first: ClockView): ClockSection {
     ...SIGNS.map((sign) => el("button", "k-btn slate sm", { type: "button", tabindex: -1, text: sign })),
   );
   const rows = el("div", "clk-rows");
-  const node = el("div", "clk");
+  const node = el("div", "clk", { id: CLOCK_ID });
 
   // ---------- fields ----------
 
@@ -231,12 +243,18 @@ export function clockSection(first: ClockView): ClockSection {
 
   function askedOf(f: Field): Asked {
     const got = sum(f.input.value);
-    if (!got.ok) return got.why === "bad" ? { is: "refused", needs: null } : { is: "unfinished" };
+    if (!got.ok) return got.why === "bad" ? { is: "refused", why: null, needs: 0 } : { is: "unfinished" };
     const clock = f.asks(got.value, reading(s.view, null));
     const verdict = clock === null ? null : judge(s.view, clock);
     if (clock !== null && verdict?.ok) return { is: "fits", clock };
-    return { is: "refused", needs: verdict && !verdict.ok && verdict.why === "slots" ? verdict.needs : null };
+    return verdict && !verdict.ok
+      ? { is: "refused", why: verdict.why, needs: verdict.needs }
+      : { is: "refused", why: null, needs: 0 };
   }
+
+  /** The slots a refused clock would use, where slots are what it is short of: more than the yard has for these pieces. */
+  const short = (needs: number): number | null =>
+    s.view.above.open && needs > s.view.slots.free + used(s.view) ? needs : null;
 
   /** A field's text changed: the clock it asks for is shown in everything else at once. */
   function typedIn(f: Field): void {
@@ -245,17 +263,18 @@ export function clockSection(first: ClockView): ClockSection {
     f.input.classList.toggle("bad", asked.is === "refused");
     if (asked.is === "fits") s.draft = asked.clock;
     else if (asked.is === "refused") s.draft = null;
-    s.wants = asked.is === "refused" ? asked.needs : null;
+    s.wants = asked.is === "refused" ? short(asked.needs) : null;
     paint();
   }
 
-  /** Enter in a field: what it asks for is sent, or the field shakes. A finger's field is put away; a keyboard's stays, to be typed over. */
+  /** Enter in a field: what it asks for is sent, or the field shakes, with the rules' why where they have one. A finger's field is put away; a keyboard's stays, to be typed over. */
   function entered(f: Field): void {
     const asked = s.dirty === f ? askedOf(f) : null;
     if (asked !== null && asked.is !== "fits") {
       f.input.classList.add("bad");
       replay(f.input, "shake");
-      yardSfx.no();
+      if (asked.is === "refused" && asked.why !== null) s.view.refuse(asked.why);
+      else yardSfx.no();
       return;
     }
     if (lastVia() === "touch") return f.input.blur();
@@ -281,13 +300,13 @@ export function clockSection(first: ClockView): ClockSection {
     }
     s.draft = clock;
     paint();
-    s.view.set?.(verdict.n, verdict.d);
+    s.view.set?.(verdict.clock);
   }
 
-  /** A whole percent the slider is put at, kept within what the yard allows; out of reach, what it would need is said. */
+  /** A whole percent the slider is put at, kept within what the yard allows; out of reach for slots, what it would need is said. */
   function put(percent: number): number {
     const to = Math.min(reach(s.view), Math.max(floor(s.view), percent));
-    s.wants = percent > to ? slotsFor(ratio(percent)) * s.view.pieces.length : null;
+    s.wants = percent > to ? short(slotsAt(ratio(percent)) * s.view.pieces.length) : null;
     s.draft = ratio(to);
     paint();
     return to;
@@ -370,14 +389,15 @@ export function clockSection(first: ClockView): ClockSection {
     return [cell("clk-what", label), el("b", `clk-val ${cls}`.trim(), {}, before, said)];
   }
 
-  /** How much of the last minute the pieces worked: one number, or from the least to the most. */
+  /** How much of the last minute the pieces worked: one number, or from the least to the most; a dash before any of it is counted. */
   function workedSays(): string {
     const worked = s.view.pieces.flatMap((p) => (p.worked === null ? [] : [Math.round(p.worked * 100)]));
+    if (worked.length === 0) return "–";
     const [lo, hi] = [Math.min(...worked), Math.max(...worked)];
     return `${lo === hi ? whole(lo) : `${whole(lo)}–${whole(hi)}`}%`;
   }
 
-  /** The rows, made again only when what they list differs: the things, what is drawn or given, and what is locked. */
+  /** The rows, made again only when what they list differs: the things, what is drawn or given, the slots, and what is locked. */
   function build(shape: string): void {
     const v = s.view;
     const own = made(shape);
@@ -388,6 +408,7 @@ export function clockSection(first: ClockView): ClockSection {
       (clock) => clock,
       (asked) => asked,
     );
+    clockField.input.id = PERCENT_ID;
     clockField.input.placeholder = "Mixed";
     s.fields = [clockField];
     const cells: Node[] = [head, clockField.input, el("div", "clk-top", {}, slide, keys)];
@@ -405,19 +426,19 @@ export function clockSection(first: ClockView): ClockSection {
       cells.push(cell("clk-what", thing(t.ref)), f.input);
     });
     cells.push(el("i", "clk-rule clk-wide"));
-    if (v.pieces.some((p) => !p.power.gives && p.power.base > 0))
+    if (v.pieces.some((p) => p.draws !== null))
       cells.push(...reads("Draws", (now) => num(now.draws), yardIcon("bolt")));
-    if (v.pieces.some((p) => p.power.gives)) cells.push(...reads("Gives", (now) => num(now.gives), yardIcon("bolt")));
-    // Refused for slots, the two rows say what the change needs and what there is; else what it uses and leaves.
+    if (v.pieces.some((p) => p.gives !== null))
+      cells.push(...reads("Gives", (now) => num(now.gives), yardIcon("bolt")));
+    // Slots are said once the yard may go above 100. Refused for them, the two rows say what the change needs and what there is; else what it uses and leaves.
     const spare = (now: Reading): number => s.view.slots.free + used(s.view) - (s.wants === null ? now.slots : 0);
-    cells.push(
-      ...reads("Slots used", (now) => String(s.wants ?? now.slots), null, "clk-slots"),
-      ...reads("Slots free", (now) => `${spare(now)} of ${s.view.slots.of}`, null, "clk-slots"),
-    );
-    if (v.pieces.some((p) => p.worked !== null))
-      cells.push(el("div", "k-label clk-wide", { text: "Last minute" }), ...reads("Worked", workedSays));
-    if (v.under !== null)
-      cells.push(el("div", "clk-wide clk-locked", {}, icon("lock"), cell("clk-what", "Under 100%"), thing(v.under)));
+    if (v.above.open)
+      cells.push(
+        ...reads("Slots used", (now) => String(s.wants ?? now.slots), null, "clk-slots"),
+        ...reads("Slots free", (now) => `${spare(now)} of ${s.view.slots.of}`, null, "clk-slots"),
+      );
+    cells.push(el("div", "k-label clk-wide", { text: "Last minute" }), ...reads("Worked", workedSays));
+    cells.push(...lockedRow("Under 100%", v.under), ...lockedRow("Over 100%", v.above));
     rows.replaceChildren(...cells);
   }
 
@@ -436,17 +457,18 @@ export function clockSection(first: ClockView): ClockSection {
     node.classList.toggle("refused", s.wants !== null);
     node.classList.toggle("mixed", clock === null);
     node.classList.toggle("ro", !may());
+    node.classList.toggle("slotless", !v.above.open);
     for (const f of s.fields) f.input.readOnly = !may();
     reset.disabled = !may() || (clock !== null && same(clock, FULL));
     // The slider: its peg and its gold where the clock is, the stretches it may not go, and a pip for each slot.
     const percent = clock === null ? 100 : asNumber(clock);
     slide.style.setProperty("--at", at(percent));
     const top = reach(v);
-    low.hidden = floor(v) <= 1;
-    placed(high, top).hidden = top >= HIGHEST;
-    const each = clock === null ? Math.min(...v.pieces.map((p) => slotsFor(p.clock))) : slotsFor(clock);
+    low.hidden = floor(v) < 100;
+    placed(high, top).hidden = top >= CLOCK_MOST;
+    const each = clock === null ? Math.min(...v.pieces.map((p) => slotsAt(p.clock))) : slotsAt(clock);
     pips.forEach(({ pip, count }, i) => {
-      const shut = 100 + SLOT_SPAN * (i + 1) > top;
+      const shut = 100 + SLOT_POINTS * (i + 1) > top;
       pip.className = `clk-pip${shut ? " shut" : i < each ? " used" : ""}`;
       count.textContent = String((i + 1) * v.pieces.length);
     });

@@ -9,24 +9,31 @@ import {
   ALL_ITEMS,
   arrivalOf,
   besideOf,
+  BURNS,
   clearingState,
   clearingWant,
+  clockAt,
+  clockedOn,
   costOf,
+  drawOf,
   farDir,
   fellPrice,
   fellRefusal,
   FIXED,
   GATHERING,
   GIVES,
+  givesAt,
   type Goal,
   GOALS,
   goodsText,
+  hasClock,
   held,
   highest,
   holderOf,
   isBare,
   isDir,
   isFilled,
+  isFull,
   isGoal,
   isGraded,
   isItem,
@@ -54,6 +61,7 @@ import {
   type Plot,
   plotPrice,
   plotState,
+  POWER,
   priceAt,
   ready,
   RECIPE,
@@ -75,9 +83,12 @@ import {
   unlocked,
   worthAt,
 } from "@sequoia-leaf/factory";
+import { sheetScreen } from "@sequoia-leaf/kit/measure.ts";
 import { perMinute, whole } from "@sequoia-leaf/kit/say.ts";
 
 import { clearsAt } from "../belt-line.ts";
+import { shown } from "../clock/ratio.ts";
+import { clockShare, mayClock, percentAt } from "../clock/view.ts";
 import { countedAt } from "../grown.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { pageOf } from "../kinds/index.ts";
@@ -86,6 +97,7 @@ import { draws, S } from "../state.ts";
 import { usable } from "../tools.ts";
 import { coins } from "../yard.ts";
 import type {
+  ClockPrint,
   GiftPrint,
   ItemPrint,
   MachinePrint,
@@ -102,7 +114,7 @@ import { givenIn } from "./goal.ts";
 import type { ClearingPrint, GroundPrint, PlotPrint } from "./land.ts";
 import { launchPrint } from "./launch.ts";
 import { flowOf, numbersOf, saysNumbers } from "./numbers.ts";
-import { orderRef, rocketUnlock } from "./refs.ts";
+import { clockRef, orderRef, rocketUnlock } from "./refs.ts";
 import type { FarOutPrint, MouthInPrint, WaysPrint } from "./splitter.ts";
 import { given, givenTo, lockOf, needsOf, nextUp, researchOpen, tierOpen } from "./standing.ts";
 
@@ -163,7 +175,7 @@ function itemPrint(k: Item): ItemPrint {
 }
 
 /** A kind of piece at a grade: the first, unless the card names a higher or the piece stands at one; a tunnel priced by the tiles it runs under (`span`). */
-function machinePrint(k: Kind, grade = 1, span = 0): MachinePrint {
+function machinePrint(k: Kind, grade = 1, span = 0, clock = 1): MachinePrint {
   const w = S.world;
   const key = S.visiting ? null : WORKS_KEYS.names("tool")[openTools().indexOf(k)];
   return {
@@ -172,6 +184,7 @@ function machinePrint(k: Kind, grade = 1, span = 0): MachinePrint {
     grade,
     graded: isGraded(k) && (grade > 1 || highest(w.open, k) > 1),
     later: !draws(k),
+    clock,
     price: costOf(w, k, grade, w.spare, span),
     span: Math.abs(span),
     // The depot's power is what is open says it makes.
@@ -261,7 +274,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     card: "standing",
     x,
     y,
-    machine: machinePrint(k, Math.max(1, grade), w.span[i]),
+    machine: machinePrint(k, Math.max(1, grade), w.span[i], clockShare(w, i)),
     line: st?.line ?? null,
     turns: takesTurns(w, i),
     trouble: st?.trouble ?? false,
@@ -299,8 +312,39 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     mix: mixAt(k, r),
     counted: countedAt(w, i),
     launch: launchPrint(w, i),
+    clock: clocks(i, k) ? { ref: clockRef(i), inline: roomy(), says: `${shown(percentAt(w, i))}%` } : null,
+    clocked: clockedPrint(i, k),
     visiting: S.visiting !== null,
   };
+}
+
+/** What a piece with a clock other than 100% draws, and a burner gives, at it (the rules' numbers, in power): null at 100%, or with no clock. */
+function clockedPrint(i: number, k: Kind): StandingPrint["clocked"] {
+  const w = S.world;
+  const c = hasClock(k) ? clockAt(w.holders, holderOf(w, i)) : null;
+  if (c === null || isFull(c)) return null;
+  const burns = BURNS[k];
+  return { draws: drawOf(w, i) / POWER, gives: burns ? givesAt(burns.gives, c) / POWER : null };
+}
+
+/** Whether a card has the room for the Clock section on it: any but a phone's, whose card is a sheet (`screens.ts`). */
+const roomy = (): boolean => typeof window === "undefined" || !sheetScreen();
+
+/** Whether the piece on its own tile `i` has a clock to set: a kind with one, in a yard that may set clocks, and not in a visit. */
+const clocks = (i: number, k: Kind): boolean =>
+  hasClock(k) && holderOf(S.world, i) >= 0 && mayClock(S.world) && S.visiting === null;
+
+/** A clock's own card: a piece's, by its own tile, or the marked area's, where it has anything to set. */
+function clockPrint(id: string): ClockPrint | null {
+  const w = S.world;
+  if (id === "marked") {
+    const pieces = S.mark && mayClock(w) && S.visiting === null ? clockedOn(w, S.mark.tiles).length : 0;
+    return pieces === 0 ? null : { card: "clock", ref: clockRef("marked"), of: pieces };
+  }
+  const i = numberIn(id);
+  const k = i < 0 ? NONE : (w.kind[i] ?? NONE);
+  if (!isKind(k) || !clocks(i, k)) return null;
+  return { card: "clock", ref: clockRef(i), of: machinePrint(k, Math.max(1, w.grade[i] ?? 0), w.span[i]) };
 }
 
 /** The tips of a standing piece's buttons, each with its key where it has one: Another's only where it can be picked up. */
@@ -490,6 +534,8 @@ export function printOf(ref: string): Print | null {
       return n >= 0 ? tierPrint(n) : null;
     case "gift":
       return isGoal(n) ? giftPrint(n) : null;
+    case "clock":
+      return clockPrint(id);
     default:
       return null;
   }
