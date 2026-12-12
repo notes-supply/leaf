@@ -36,6 +36,7 @@ import {
   GROVE,
   groveState,
   nextFree,
+  type Odds,
   offers,
   onward,
   owedLine,
@@ -188,14 +189,23 @@ test("the chances shown are what RATES makes of a pull with no guarantee near", 
   expect([percent(0.008), percent(0.05952), percent(0.5)]).toEqual(["0.8%", "5.952%", "50%"]);
 });
 
-const numbers = (line: string): number[] =>
-  [...line.matchAll(/(\d+(?:\.\d+)?)(%| percentage points)?/g)].map(([, n = "", pc]) => Number(n) / (pc ? 100 : 1));
+/** The number a row shows, by its place in its part of the odds: a percentage as a share. */
+const number = (odds: Odds | undefined, at: number): number => {
+  const m = /(\d+(?:\.\d+)?)(%| percentage points)?(?!.*\d)/.exec(odds?.rows[at]?.[1] ?? "");
+  return m ? Number(m[1]) / (m[2] ? 100 : 1) : Number.NaN;
+};
 
 test("the rules' numbers are what a million seeded pulls in a banner do", () => {
-  const [topLine = "", fiftyLine = "", midLine = ""] = rules("Mossback");
-  const [base = 0, rampFrom = 0, rise = 0, first = 0, , certainAt = 0] = numbers(topLine);
-  const [fifty = 0] = numbers(fiftyLine);
-  const [midShare = 0, midAtStart = 0, , , midEvery = 0] = numbers(midLine);
+  const [topOdds, fiftyOdds, midOdds] = rules("Mossback");
+  const [base, rampFrom, rise, first, certainAt] = [
+    number(topOdds, 0),
+    number(topOdds, 1),
+    number(topOdds, 2),
+    number(topOdds, 3),
+    number(topOdds, 4),
+  ];
+  const fifty = number(fiftyOdds, 0);
+  const [midShare, midAtStart, midEvery] = [number(midOdds, 0), number(midOdds, 1), number(midOdds, 2)];
 
   const c = { top: 0, mid: 0, owed: false };
   const stream = { rng: 20_261_122 };

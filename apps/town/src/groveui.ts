@@ -26,7 +26,7 @@ import type { Era } from "@sequoia-leaf/raid/content/releases.ts";
 import { openCollection } from "./collection.ts";
 import { askButton, closeButton, FAQ_TITLE, makeFaq } from "./grovefaq.ts";
 import { bannerHead, rulesFor } from "./grovefeatured.ts";
-import { $, button, pic, slot } from "./hud.ts";
+import { $, button, pic, sheet, slot } from "./hud.ts";
 import {
   bookCount,
   cannotPull,
@@ -326,7 +326,9 @@ export function makeGroveUi(host: GroveHost) {
       ),
     );
     body.append(el("div", "k-d", { text: FIGURES_PLAY }));
-    if (ruled) for (const line of rulesFor(v, b)) body.append(el("div", "k-read", { text: line }));
+    if (ruled)
+      for (const odds of rulesFor(v, b))
+        body.append(sheet(odds.head, odds.rows), ...(odds.note ? [el("div", "k-read", { text: odds.note })] : []));
     for (const [rarity, list] of listed.toReversed()) {
       body.append(
         el("div", "k-row", {}, plate(rarity), el("span", "k-dim", { text: percent(shown[rarity]) })),

@@ -23,6 +23,8 @@ import { type Catalog, catalogOf, rarityIn } from "@sequoia-leaf/raid/content/ca
 import { type FigureId, figureIn } from "@sequoia-leaf/raid/content/figures.ts";
 import { eraAt } from "@sequoia-leaf/raid/content/releases.ts";
 
+import type { Count } from "./guild.ts";
+
 export { GROVE };
 export { EVERGREEN, pityLine, poolName, prizeName, refusedLine, setHeadliner };
 
@@ -117,24 +119,74 @@ const either = (names: readonly string[]): string =>
   names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names.at(-1)}` : (names[0] ?? "");
 const named = (tier: Tier): string => either(RARITY_NAMES.filter((r) => tierOf(r) === tier));
 
-export function rules(headliner: string | null, featured: readonly Rarity[] = []): string[] {
+/** A part of the Grove's odds: its heading, a row for each number, and a line where a rule is not a number. */
+export interface Odds {
+  readonly head: string;
+  readonly rows: readonly Count[];
+  readonly note?: string;
+}
+
+export function rules(headliner: string | null, featured: readonly Rarity[] = []): Odds[] {
   const { top, mid, seeds: s, free } = RATES;
   const ramp = top.rampAfter + 1;
   return [
-    `Top prize (${headliner === null ? "Treant" : named("top")}): ${percent(top.chance)} a pull. From pull ${ramp} since the last top prize, ${pc(topChance(ramp + 1) - topChance(ramp))} percentage points more each pull: ${percent(topChance(ramp))} on pull ${ramp}. Pull ${top.certainAt} is always a top prize.`,
+    {
+      head: `Top prize (${headliner === null ? "Treant" : named("top")})`,
+      rows: [
+        ["A pull", percent(top.chance)],
+        ["Rises from pull, since the last top prize", `${ramp}`],
+        ["Each pull after", `+${pc(topChance(ramp + 1) - topChance(ramp))} percentage points`],
+        [`Pull ${ramp}`, percent(topChance(ramp))],
+        ["Always a top prize", `pull ${top.certainAt}`],
+      ],
+    },
     ...(headliner === null
       ? []
       : [
-          `Here a top prize is ${headliner} or a Treant, ${percent(top.headliner)} each. After a Treant, the next top prize here is ${headliner}.`,
+          {
+            head: "Here a top prize is",
+            rows: [
+              [headliner, percent(top.headliner)],
+              ["Treant", percent(1 - top.headliner)],
+              ["After a Treant, the next top prize here is", headliner],
+            ] satisfies Count[],
+          },
         ]),
     ...(featured.length === 0
       ? []
       : [
-          `Featured: ${percent(RATES.featured)} of the ${either(featured)} drawn here are featured figures, and ${percent(1 - RATES.featured)} are the other figures of that rarity, each as likely as the others in its half.`,
+          {
+            head: `Of the ${either(featured)} drawn here`,
+            rows: [
+              ["Featured figures", percent(RATES.featured)],
+              ["The others of that rarity", percent(1 - RATES.featured)],
+            ] satisfies Count[],
+            note: "Each as likely as the others in its half.",
+          },
         ]),
-    `${named("mid")}: ${percent(mid.chance)} of the pulls that are not a top prize, so ${percent((1 - top.chance) * mid.chance)} a pull while a top prize is ${percent(top.chance)}. At least 1 pull in every ${mid.certainAt} is ${RARITY_NAMES.find((r) => tierOf(r) === "mid")} or better.`,
-    `Seeds: ${s.filler} for ${named("filler")}, ${s.mid} for ${named("mid")}, ${s.top} for a top prize.`,
-    `Free pull: 1 every ${free.every / 3_600_000} hours. Up to ${free.most} wait.`,
+    {
+      head: named("mid"),
+      rows: [
+        ["Of pulls that are not a top prize", percent(mid.chance)],
+        [`A pull, while a top prize is ${percent(top.chance)}`, percent((1 - top.chance) * mid.chance)],
+        [`${RARITY_NAMES.find((r) => tierOf(r) === "mid")} or better`, `at least 1 in every ${mid.certainAt}`],
+      ],
+    },
+    {
+      head: "Seeds",
+      rows: [
+        [named("filler"), `${s.filler}`],
+        [named("mid"), `${s.mid}`],
+        ["Top prize", `${s.top}`],
+      ],
+    },
+    {
+      head: "Free pull",
+      rows: [
+        ["One every", `${free.every / 3_600_000} hours`],
+        ["Most that wait", `${free.most}`],
+      ],
+    },
   ];
 }
 
