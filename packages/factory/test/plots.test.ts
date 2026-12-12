@@ -43,7 +43,7 @@ const PLOTS: readonly F.PlotParts[] = [
 const LETTERS = "YLHIC";
 const [W, H] = [ROWS[0]?.length ?? 0, ROWS.length];
 
-/** The land's parts, from the rows. */
+/** The land's parts, from the rows: nothing in its ground and no stream, so every plot is bare land, at half price (`isBare`). */
 function parts(rows: readonly string[] = ROWS, plots: readonly F.PlotParts[] = PLOTS): F.LandParts {
   const plot = new Uint8Array(W * H).fill(F.NONE);
   rows.forEach((row, y) => {
@@ -122,18 +122,18 @@ describe("a land of plots that are not rectangles", () => {
     });
     expect(F.plotState(y, CORNER).why).toBe("The Corner does not touch the yard's land yet");
     const later = fresh();
-    must(later, { do: "buyPlot", plot: "ell", price: 300 });
+    must(later, { do: "buyPlot", plot: "ell", price: 150 });
     // The corner meets the L at one corner only.
     expect(F.plotState(later, CORNER).state).toBe("not yet");
     expect(F.plotState(later, ISLAND).why).toBe("The Island does not touch the yard's land yet");
-    must(later, { do: "buyPlot", plot: "ring", price: 500 });
+    must(later, { do: "buyPlot", plot: "ring", price: 250 });
     expect(states(later)).toMatchObject({ ring: "owned", island: "for sale", corner: "not yet" });
   });
 
   test("a plot in a hole is cleared and bought through the plot round it, at its price, which rises as rings 2 and out do", () => {
     const y = fresh();
     expect(give(y, { do: "clearPlot", plot: "island" })).toMatchObject({ refused: "cannot_clear" });
-    must(y, { do: "buyPlot", plot: "ring", price: 500 });
+    must(y, { do: "buyPlot", plot: "ring", price: 250 });
     expect(give(y, { do: "buyPlot", plot: "island", price: 40_000 })).toMatchObject({
       why: "The Island must be cleared first",
     });
@@ -141,8 +141,8 @@ describe("a land of plots that are not rectangles", () => {
     expect([y.clearing?.plot, F.clearingWant(y, ISLAND)?.[F.item("plank")]]).toEqual([ISLAND, 10]);
     y.clearing?.filled.set(y.clearing.want);
     must(y, { do: "handClearing", plot: "island", start: y.clearing?.start });
-    expect(F.plotPrice(y, ISLAND)).toBe(40_000);
-    must(y, { do: "buyPlot", plot: "island", price: 40_000 });
+    expect(F.plotPrice(y, ISLAND)).toBe(20_000);
+    must(y, { do: "buyPlot", plot: "island", price: 20_000 });
     expect([y.plots, y.cleared]).toEqual([[YARD, RING, ISLAND], [ISLAND]]);
     // A yard kept and read back owns and has cleared the same plots, by their ids on its land.
     const kept: unknown = JSON.parse(F.encode(y));
@@ -163,7 +163,7 @@ describe("a land of plots that are not rectangles", () => {
 
   test("a machine across the border of two plots of any shape deals each its share of its smog by its tiles on each", () => {
     const y = fresh();
-    must(y, { do: "buyPlot", plot: "ring", price: 500 });
+    must(y, { do: "buyPlot", plot: "ring", price: 250 });
     // A breaker, two by two, with its top half on the yard and its bottom half on the ring.
     must(y, { do: "build", kind: "breaker", x: 1, y: 3, dir: 0 });
     const i = F.at(y, 1, 3);
@@ -185,8 +185,8 @@ describe("a land of plots that are not rectangles", () => {
       "outside",
       "outside",
     ]);
-    must(y, { do: "buyPlot", plot: "ell", price: 300 });
-    must(y, { do: "buyPlot", plot: "ring", price: 500 });
+    must(y, { do: "buyPlot", plot: "ell", price: 150 });
+    must(y, { do: "buyPlot", plot: "ring", price: 250 });
     // The L's arm, and the ring all round the island it holds, which is not the yard's.
     expect([on(6, 3), on(8, 0), on(0, 8), on(5, 6), on(2, 6)]).toEqual([null, null, null, null, "outside"]);
   });

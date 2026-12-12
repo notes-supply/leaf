@@ -29,7 +29,8 @@ function pitLand(): F.Land {
   const parts = {
     w,
     h,
-    deposit: new Uint8Array(w * h).fill(F.NONE),
+    // Something in the Pit's far corner, so it is not bare land (`isBare`) and costs its price.
+    deposit: Uint8Array.from({ length: w * h }, (_, i) => (i === w * h - 1 ? F.item("stone") : F.NONE)),
     water: new Uint8Array(w * h),
     trunk: new Uint8Array(w * h),
     plot,

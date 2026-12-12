@@ -50,6 +50,7 @@ import { buyLand } from "../src/plots.ts";
 import { resolution } from "../src/resolution.ts";
 import { corner } from "../src/scene.ts";
 import { sendFrom } from "../src/sends/offering.ts";
+import { innerPoints } from "../src/shapes.ts";
 import { lap, spent } from "../src/spent.ts";
 import { builds, eyeX, eyeY, gradeInHand, S, type Tool, toPage } from "../src/state.ts";
 import {
@@ -67,6 +68,7 @@ import {
 import { troubled } from "../src/trouble.ts";
 import { closeCard, openCard, riderAt } from "../src/ui/card.ts";
 import { refreshDock } from "../src/ui/dock.ts";
+import { landForSale } from "../src/ui/land-list.ts";
 import { closeBanner } from "../src/ui/notes.ts";
 import { closePanel, openPanel, type PanelId } from "../src/ui/panels.ts";
 import { $ } from "../src/ui/parts.ts";
@@ -180,6 +182,11 @@ declare global {
       zoom: (by: number) => void;
       plot: (id: string) => boolean;
       forSale: () => Pt | null;
+      /**
+       * A plot brought into view at its sign (at its middle where it is not for sale), or with `open`, once the view has
+       * come there, its card opened there: where that is on the page.
+       */
+      seePlot: (id: string, open?: boolean) => Pt | null;
       taught: (ids: string[]) => void;
       page: (x: number, y: number) => Pt;
       /** What is riding a belt on a tile, as a card's reference, if anything. */
@@ -479,6 +486,21 @@ export function installHandles(p: Page): void {
     plot(id) {
       const plot = plotNamed(S.world.land, id);
       return plot !== null && buyLand(plot, plotPrice(S.world, plot));
+    },
+    seePlot(id, open = false) {
+      const w = S.world;
+      const plot = plotNamed(w.land, id);
+      const name = plot === null ? undefined : w.land.plots[plot]?.name;
+      // At its sign where it is for sale; else at its middle.
+      const middle = plot === null ? undefined : innerPoints(w.land)[plot];
+      const tile =
+        landForSale(w).find((q) => q.name === name)?.tile ??
+        (middle === undefined ? undefined : middle.y * w.land.w + middle.x);
+      if (tile === undefined) return null;
+      const [x, y] = [tile % w.land.w, Math.floor(tile / w.land.w)];
+      if (!open) look(x * TILE + 8, y * TILE + 8, true);
+      else if (!openCard(x, y)) return null;
+      return toPage(x * TILE + 8, y * TILE + 8);
     },
     taught(ids) {
       p.restaged(ids);

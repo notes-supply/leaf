@@ -225,7 +225,7 @@ describe("every plot is of use whatever order the land is bought in", () => {
 });
 
 describe("the price of land", () => {
-  test("bought cheapest first, each the cheapest that touches the yard's land, and all 40 for 39,804,000", () => {
+  test("bought cheapest first, each the cheapest that touches the yard's land, and all 40 for 38,059,000", () => {
     const y = nine();
     const paid: [string, number][] = [];
     for (;;) {
@@ -252,8 +252,8 @@ describe("the price of land", () => {
       ["The Mere", 62_000],
     ]);
     expect(paid.length).toBe(40);
-    expect(paid.at(-1)).toEqual(["The Crater", 7_799_000]);
-    expect(paid.reduce((sum, [, coins]) => sum + coins, 0)).toBe(39_804_000);
+    expect(paid.at(-1)).toEqual(["The Crater", 7_504_000]);
+    expect(paid.reduce((sum, [, coins]) => sum + coins, 0)).toBe(38_059_000);
   });
 
   test("the cheapest way to The Crater after The Old Workings, each plot bought touching the land before it, costs 2,106,000; Skyfall Edge as the second, third and fourth plot", () => {

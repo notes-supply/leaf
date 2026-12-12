@@ -19,6 +19,7 @@ import {
   GOALS,
   highest,
   HOUSE,
+  isBare,
   isGraded,
   ITEM_INFO,
   type Kind,
@@ -537,6 +538,36 @@ const dearer: Ask = {
   },
 };
 
+/** The cheapest bare plot for sale (`isBare`), with the tile Show me brings into view; null for none. */
+function bareForSale(): { readonly name: string; readonly tile: number } | null {
+  const w = S.world;
+  const bare = new Set(w.land.plots.filter((p) => isBare(w.land, p.plot)).map((p) => p.name));
+  const sale = landForSale(w).filter((p) => bare.has(p.name));
+  return sale.reduce<(typeof sale)[number] | null>((a, p) => (a === null || p.price < a.price ? p : a), null);
+}
+
+const bare: Ask = {
+  id: "bare",
+  ask: "know why some land is cheaper?",
+  has: () => out() !== null && bareForSale() !== null,
+  about: (o) => {
+    const p = o.picked < 0 ? undefined : S.world.land.plots[S.world.land.plot[o.picked] ?? -1];
+    return p !== undefined && isBare(S.world.land, p.plot) && !S.world.plots.includes(p.plot);
+  },
+  opens: () => 0,
+  answer: () => {
+    const tile = bareForSale()?.tile;
+    return {
+      lines: [
+        "Bare land has nothing in the ground and no stream. It is only room to build.",
+        "So it costs half, and makes the rest of your land dearer by half as much.",
+        "Redwoods do not count: a plot with only redwoods is still bare.",
+      ],
+      show: tile === undefined ? { view: "land" } : { card: tile, button: null },
+    };
+  },
+};
+
 const town: Ask = {
   id: "town",
   ask: "get back to town?",
@@ -563,6 +594,7 @@ export const ASKS: readonly Ask[] = [
   feed,
   land,
   dearer,
+  bare,
   faster,
   tierUp,
   more,

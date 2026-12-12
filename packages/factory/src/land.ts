@@ -416,9 +416,37 @@ export const rises = (p: Plotted): boolean => p.ring >= RISE.from;
  */
 export const plotWorth = (p: Plotted): number => p.worth ?? p.price;
 
-/** What the land that rises a yard owns is worth, as the rise counts it (`plotWorth`). */
+/** Which plots of each land have something in the ground or the stream on a tile of theirs, by number: worked out once. */
+const RICH = new WeakMap<Land, Uint8Array>();
+
+/**
+ * Whether a plot is bare land (12-12, the lead): no tile of it has anything in the ground (`Land.deposit`) or the stream
+ * (`Land.water`). Redwoods do not count: they are in the way, not something to work. Bare land is only room to build,
+ * so it counts for half (`counted`): half its price, and half toward the rise.
+ */
+export function isBare(land: Land, id: Plot): boolean {
+  let rich = RICH.get(land);
+  if (rich === undefined) {
+    rich = new Uint8Array(land.plots.length);
+    for (let i = 0; i < land.plot.length; i++) {
+      const q = land.plot[i] ?? NONE;
+      if (q < rich.length && ((land.deposit[i] ?? NONE) !== NONE || land.water[i] === 1)) rich[q] = 1;
+    }
+    RICH.set(land, rich);
+  }
+  return rich[id] !== 1;
+}
+
+/** What a plot counts for, of `coins` of it (its price, or its worth): half, rounded down, for bare land (`isBare`). */
+const counted = (land: Land, p: Plotted, coins: number): number =>
+  isBare(land, p.plot) ? Math.floor(coins / 2) : coins;
+
+/** What an owned plot counts for in the rise (`plotWorth`, halved for bare land). */
+export const riseWorth = (land: Land, p: Plotted): number => counted(land, p, plotWorth(p));
+
+/** What the land that rises a yard owns is worth, as the rise counts it (`riseWorth`). */
 export function risingWorth(y: { readonly land: Land; readonly plots: readonly Plot[] }): number {
-  return y.land.plots.reduce((sum, q) => sum + (rises(q) && y.plots.includes(q.plot) ? plotWorth(q) : 0), 0);
+  return y.land.plots.reduce((sum, q) => sum + (rises(q) && y.plots.includes(q.plot) ? riseWorth(y.land, q) : 0), 0);
 }
 
 /**
@@ -429,15 +457,20 @@ export function raisesBy(y: { readonly land: Land; readonly plots: readonly Plot
   const p = y.land.plots[id];
   if (!p || !rises(p)) return 0;
   const n = risingWorth(y) / RISE.worth;
-  return (rise(n + plotWorth(p) / RISE.worth) / rise(n) - 1) * 100;
+  return (rise(n + riseWorth(y.land, p) / RISE.worth) / rise(n) - 1) * 100;
 }
 
+/** A plot's price before any rise: its base price, half of it for bare land (`isBare`). */
+export const basePrice = (land: Land, p: Plotted): number => counted(land, p, p.price);
+
 /**
- * What a plot costs a yard that owns `plots`: its base price, or for a plot that rises, risen from the
- * land that rises the yard owns (`risen`, `risingWorth`). Nothing for a plot the land does not have.
+ * What a plot costs a yard that owns `plots`: its base price (`basePrice`, half for bare land), or for a plot that rises,
+ * that risen from the land that rises the yard owns (`risen`, `risingWorth`). Bare land counts for half in both, so any
+ * order of buying still comes to the same. Nothing for a plot the land does not have.
  */
 export function plotPrice(y: { readonly land: Land; readonly plots: readonly Plot[] }, id: Plot): number {
   const p = y.land.plots[id];
   if (!p) return 0;
-  return rises(p) ? risen(p.price, risingWorth(y)) : p.price;
+  const base = basePrice(y.land, p);
+  return rises(p) ? risen(base, risingWorth(y)) : base;
 }
