@@ -26,11 +26,12 @@ import {
   ribbon,
   straightSide,
 } from "@sequoia-leaf/country";
+import { worldSiteGround } from "@sequoia-leaf/country/world";
 import * as F from "@sequoia-leaf/factory";
 import { fromBase64 } from "@sequoia-leaf/factory/bytes.ts";
 import { type KeptPiece, unpackCells } from "@sequoia-leaf/factory/cells.ts";
 
-import { landsOf } from "./land.ts";
+import { type Home, landsOf } from "./land.ts";
 
 /** Tiles round what a yard built that count as room to grow next to it. */
 export const NEAR = 6;
@@ -439,6 +440,18 @@ export function lookOf(after: F.Yard): {
   };
 }
 
+/**
+ * How much larger a plot for sale carried on may come out of a laying, at most, as a share of its tiles before: a
+ * tripwire for a bug (12-12, the lead): main's walk grows one 3.05 times at most (12-12), rounded up to the next quarter.
+ */
+export const GROWN_TRIPWIRE = 3.25;
+
+/** What a laying on a home is gated by there: the lane from its site's gate, and the site's outline (`Gates`). */
+export const gatesAt = (home: Home): Gates => ({
+  after: gateIn(home.site),
+  inside: worldSiteGround(home.ground, home.site, home.place).inside,
+});
+
 /** Where a yard's lane starts, before and after, as each land's own tiles: its site's gate, where it has one. */
 export const gateIn = (site: {
   readonly x: number;
@@ -449,6 +462,8 @@ export const gateIn = (site: {
 export interface Gates {
   readonly before?: readonly [number, number];
   readonly after?: readonly [number, number];
+  /** The outline of the site laid on, as its land's tiles (1 inside): no plot tile lies past it. */
+  readonly inside?: ArrayLike<number>;
 }
 
 /** Whether tile `i` is on a plot the yard owns. */
@@ -622,6 +637,27 @@ export function shapeOf(before: F.Yard, after: F.Yard, gates: Gates = {}): [stri
   const look = lookOf(after);
   if (look.moat > LOOK.moat)
     out.push(["moat", `tiles on no plot between its land and the plots round it: ${look.moat}`]);
+  // Land it should not get (12-12, Astra round 7): a plot for sale at a lower step than it could buy before (or a player
+  // could move to buy land early; by step, not Coins: bare land at half price and the rise by worth are the price rules'
+  // business); a plot carried on grown past `GROWN_TRIPWIRE` (a tripwire for a bug: main's walk never comes near it); a
+  // plot's tile past the site's outline.
+  const lowest = (y: F.Yard): number =>
+    Math.min(...y.land.plots.filter((p) => F.plotState(y, p.plot).state === "for sale").map((p) => p.step));
+  const [sb, sa] = [lowest(before), lowest(after)];
+  if (Number.isFinite(sb) && sa < sb)
+    out.push(["cheaper", `the lowest step of a plot for sale: ${sb} before, ${sa} after`]);
+  const tilesIn = (y: F.Yard, p: number): number => y.land.plot.reduce((n, q) => n + (q === p ? 1 : 0), 0);
+  const larger = pairsOf(before, after).filter(
+    ([p, q]) => q !== undefined && tilesIn(after, q.plot) > GROWN_TRIPWIRE * tilesIn(before, p.plot),
+  );
+  if (larger.length > 0) out.push(["larger", `plots for sale grown past the tripwire: ${larger.length}`]);
+  const { inside } = gates;
+  if (inside !== undefined) {
+    let past = 0;
+    after.land.plot.forEach((p, i) => (past += p !== F.NONE && inside[i] !== 1 ? 1 : 0));
+    if (past > 0) out.push(["outside", `plot tiles past the site's outline: ${past}`]);
+  }
+
   return out;
 }
 

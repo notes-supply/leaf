@@ -7,7 +7,7 @@ import { bought, clearedFor, must } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { landsOf, placing, relaid, worldGround } from "../src/world/land.ts";
-import { gateOf, lostOf } from "../src/world/relay-gate.ts";
+import { gateOf, GROWN_TRIPWIRE, lostOf } from "../src/world/relay-gate.ts";
 
 const world = readWorld(
   readFileSync(fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/world.json")), "utf8"),
@@ -117,5 +117,81 @@ describe("a yard of before the world laid again", () => {
     const there = F.decode(moved.text, landsOf(moved.text, new Map([[moved.record.id, moved.record.body]])));
     if (there === null) throw new Error("does not read there");
     expect(gateOf(after, there).worth).toEqual([worth[0], worth[0]]);
+  });
+});
+
+describe("the gate names land a yard should not get (Astra round 7, 12-12), and nothing else", () => {
+  /** A clean laying off the world, and the gate's lines for it with the land changed by `change`. */
+  function brokenBy(change: (after: F.Yard) => void, inside?: (after: F.Yard) => Uint8Array) {
+    const before = streamYard(10005);
+    bought(before, "farbank");
+    const { after } = laidAgain(before);
+    expect(gateOf(before, after).lost).toEqual([]);
+    change(after);
+    return gateOf(before, after, inside === undefined ? {} : { inside: inside(after) }).lost;
+  }
+  const owns = (y: F.Yard, p: number): boolean => F.isPlot(p) && y.plots.includes(p);
+  const plotAt = (y: F.Yard, i: number): number => y.land.plot[i] ?? F.NONE;
+
+  /** A natural plot set beside its land, open: at `step`, priced `price`, bare where `bare`. */
+  const opened = (after: F.Yard, step: (low: number) => number, bare: boolean): void => {
+    const low = Math.min(
+      ...after.land.plots.filter((q) => F.plotState(after, q.plot).state === "for sale").map((q) => q.step),
+    );
+    const p = after.land.plots.find((q) => !q.id.startsWith("n-") && !owns(after, q.plot));
+    const mine = after.plots[0];
+    if (p === undefined || mine === undefined) throw new Error("no natural plot");
+    Object.assign(after.land.touch, { [p.plot]: [...(after.land.touch[p.plot] ?? []), mine] });
+    Object.assign(p, { step: step(low) });
+    if (bare)
+      after.land.plot.forEach((q, i) => {
+        if (q !== p.plot) return;
+        after.land.deposit[i] = F.NONE;
+        after.land.water[i] = 0;
+      });
+  };
+
+  it("'cheaper': a plot for sale at a lower step than it could buy before", () => {
+    expect(brokenBy((after) => opened(after, (low) => low - 1, false))).toEqual(["cheaper"]);
+  });
+
+  it("not 'cheaper': a bare plot at the same step, half the Coins (bare land's price rule)", () => {
+    expect(brokenBy((after) => opened(after, (low) => low, true))).toEqual([]);
+  });
+
+  it("'outside': a plot's tile past the site's outline", () => {
+    const lost = brokenBy(
+      () => {},
+      (after) => {
+        const inside = new Uint8Array(after.land.plot.length).fill(1);
+        const i = after.land.plot.findIndex((p) => p !== F.NONE && !owns(after, p));
+        inside[i] = 0;
+        return inside;
+      },
+    );
+    expect(lost).toEqual(["outside"]);
+  });
+
+  it("'larger': a plot it could buy carried on grown past the tripwire", () => {
+    const lost = brokenBy((after) => {
+      const p = after.land.plots.find((q) => q.id.startsWith("n-") && F.plotState(after, q.plot).state === "for sale");
+      if (p === undefined) throw new Error("no plot for sale carried on");
+      const { w } = after.land;
+      // Grown over the natural ground beside it, one tile at a time, past the tripwire.
+      const want = Math.ceil(after.land.plot.filter((q) => q === p.plot).length * (GROWN_TRIPWIRE - 1)) + 1;
+      for (let k = 0; k < want; k++) {
+        const i = after.land.plot.findIndex(
+          (q, j) =>
+            F.isPlot(q) &&
+            !owns(after, q) &&
+            !after.land.plots[q]?.id.startsWith("n-") &&
+            after.land.water[j] !== 1 &&
+            [j - 1, j + 1, j - w, j + w].some((n) => n >= 0 && plotAt(after, n) === p.plot),
+        );
+        if (i < 0) throw new Error("no natural ground beside it");
+        after.land.plot[i] = p.plot;
+      }
+    });
+    expect(lost).toEqual(["larger"]);
   });
 });

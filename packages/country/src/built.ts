@@ -12,6 +12,7 @@ import {
   locked,
   NONE,
   piecesOf,
+  plotState,
   reachedPlots,
   SPANS,
   TUNNEL,
@@ -85,6 +86,9 @@ export interface Built {
   readonly pieces: number;
   /** The ring of the plots it could buy next: the least of the plots it does not own that touch its land. */
   readonly next: number;
+  /** The lowest step of the plots it could buy now, Infinity where none is for sale: no plot round its land laid again
+   * is put up for sale at a lower step (12-12, the lead: a laying never lets a yard buy land at a lower step). */
+  readonly lowest: number;
   /** Whether it has built nothing but its depot and owns no plot but its yard plot. */
   readonly fresh: boolean;
   /** Whether it has run at all: a yard made a moment ago, at its first take, has not. */
@@ -154,6 +158,8 @@ export function builtOf(y: Yard): Built {
     touching.length > 0
       ? Math.min(...touching.map((p) => p.ring))
       : Math.max(0, ...y.plots.map((p) => land.plots[p]?.ring ?? 0)) + 1;
+  const steps = land.plots.flatMap((p) => (plotState(y, p.plot).state === "for sale" ? [p.step] : []));
+  const lowest = steps.length > 0 ? Math.min(...steps) : Infinity;
   const fresh =
     y.plots.every((p) => land.plots[p]?.id === YARD_PLOT) &&
     [...held].every((id) => id === YARD_PLOT) &&
@@ -193,6 +199,7 @@ export function builtOf(y: Yard): Built {
     owned,
     pieces: landPieces((i) => y.plots.some((q) => q === land.plot[i]), w, h),
     next,
+    lowest,
     fresh,
     ran: y.tick > 0,
     span: locked(y.open, { build: TUNNEL }) === null ? y.open.span : 0,

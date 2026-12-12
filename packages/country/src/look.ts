@@ -244,8 +244,11 @@ export function pocketsOf(
   h: number,
   none: number,
   yards: (p: number) => boolean,
+  inside?: ArrayLike<number>,
 ): number {
-  const empty = (i: number): boolean => plot[i] === none && water[i] !== 1;
+  // Ground past the site's outline (`inside` 0) is no pocket, and a hollow touching it is open.
+  const past = (i: number): boolean => inside !== undefined && inside[i] !== 1;
+  const empty = (i: number): boolean => plot[i] === none && water[i] !== 1 && !past(i);
   const seen = new Uint8Array(w * h);
   let n = 0;
   for (let i = 0; i < w * h; i++) {
@@ -255,7 +258,7 @@ export function pocketsOf(
     let closed = true;
     for (let k = 0; k < pocket.length; k++)
       for (const j of besides(pocket[k] ?? 0, w, h)) {
-        if (j < 0) closed = false;
+        if (j < 0 || past(j)) closed = false;
         else if (empty(j)) {
           if (seen[j] === 0) {
             seen[j] = 1;
