@@ -126,10 +126,10 @@ describe("what the card offers", () => {
   });
 
   test("somebody else's home, and an outpost: only Go", () => {
-    expect(cardOf(at(NONE, { site: takenSite.id }))?.lines[0]).toBe("Bob's home.");
+    expect(cardOf(at(NONE, { site: takenSite.id }))?.lines[0]).toEqual({ name: "Bob" });
     expect(labels(at(NONE, { site: takenSite.id }))).toEqual(["Go"]);
     const nameless = { ...NONE, claims: [{ site: takenSite.id, player: "bob", name: null }] };
-    expect(cardOf(at(nameless, { site: takenSite.id }))?.lines[0]).toBe("A member's home.");
+    expect(cardOf(at(nameless, { site: takenSite.id }))?.lines[0]).toEqual({ name: null });
     expect(cardOf(at(NONE, { site: outpost.id }))?.lines[0]).toBe("Outposts come later.");
     expect(labels(at(HOME, { site: outpost.id }))).toEqual(["Go"]);
   });
@@ -628,7 +628,7 @@ describe("a founder", () => {
     const title = { id: "founder", at: 1 } as const;
     const wearing = { ...founders, claims: founders.claims.map((c) => ({ ...c, title })) };
     expect(cardOf(at(wearing, { site: takenSite.id }))?.lines[0]).toEqual({ name: "Bob", title });
-    expect(cardOf(at(founders, { site: takenSite.id }))?.lines[0]).toBe("Bob's home.");
+    expect(cardOf(at(founders, { site: takenSite.id }))?.lines[0]).toEqual({ name: "Bob" });
   });
 
   test("leaves the gift card however it is left, told once: closed, the card behind it shows; a press elsewhere keeps it", () => {

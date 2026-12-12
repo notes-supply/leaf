@@ -472,9 +472,7 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
         ? "Your home."
         : claim === undefined
           ? "Free."
-          : claim.title
-            ? { name: claim.name, title: claim.title }
-            : `${claim.name ?? "A member"}'s home.`;
+          : { name: claim.name, ...(claim.title && { title: claim.title }) };
   const refused = asked.refused;
   // A first home refused, the next is suggested: its card says why the last one was not made.
   const said =

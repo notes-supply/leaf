@@ -211,6 +211,7 @@ function sheetsRead(): {
     const e = document.querySelector<HTMLElement>(`.c-root > ${q}`);
     return e !== null && shown(e) ? e.getBoundingClientRect() : undefined;
   });
+  const onMap = document.body.classList.contains("on-map");
   return {
     props: {
       ...bars,
@@ -220,7 +221,8 @@ function sheetsRead(): {
       "--sheet-floor": `${Math.round(window.innerHeight - floor)}px`,
       // The country's bar, which the key to the outlines stands over on a phone (`ui/outline-key.ts`).
       "--abroadh": `${Math.round(abroad.getBoundingClientRect().height)}px`,
-      "--sheet-top": `${Math.round(Math.max(top.bottom, track.bottom, study.bottom, walk.bottom))}px`,
+      // On the map the yard's bars are put away: a finger's card there (a title's accolade) hangs under the map's line.
+      "--sheet-top": `${Math.round(onMap ? (across(status) ? (status?.bottom ?? 0) : 0) : Math.max(top.bottom, track.bottom, study.bottom, walk.bottom))}px`,
     },
     inset: {
       top: Math.max(
