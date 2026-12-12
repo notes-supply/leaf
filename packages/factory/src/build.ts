@@ -539,6 +539,28 @@ export function plotRefusal(y: Yard, id: Plot, shown: number, coins: number): st
 }
 
 /**
+ * A founder's Coins (the gift of a member whose yard was here before the country opened): what the cheapest plot the
+ * yard can buy next costs now. Of the plots for sale (one to be cleared first among them, as it is bought once cleared);
+ * with none for sale, of every plot it does not own yet; and for a yard that owns every plot, what its dearest would cost
+ * it bought last, the rest owned.
+ */
+export function founderCoins(y: Yard): number {
+  let forSale = Number.POSITIVE_INFINITY;
+  let notOwned = Number.POSITIVE_INFINITY;
+  let dearest = 0;
+  for (const p of y.land.plots) {
+    if (y.plots.includes(p.plot)) {
+      dearest = Math.max(dearest, plotPrice({ land: y.land, plots: y.plots.filter((q) => q !== p.plot) }, p.plot));
+      continue;
+    }
+    const costs = plotPrice(y, p.plot);
+    notOwned = Math.min(notOwned, costs);
+    if (plotState(y, p.plot).state === "for sale") forSale = Math.min(forSale, costs);
+  }
+  return Number.isFinite(forSale) ? forSale : Number.isFinite(notOwned) ? notOwned : dearest;
+}
+
+/**
  * What the next redwood costs to fell, by how many the yard has felled (every one, whenever): the
  * first `FELLING.first`, each after half as much again, rounded down to a whole `FELLING.round`.
  */

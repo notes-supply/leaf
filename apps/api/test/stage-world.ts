@@ -1,17 +1,21 @@
 /**
  * The world's home sites on the play server (`play.ts`): whoever asks takes a home, moves it or gives it up
- * (`POST /test/play/world`), and `--world <n>` seeds neighbours with homes over every town and a staged
- * yard each. A home is taken as the claim route takes it (`homes`, `take.ts`): the yard placed on its site's land.
+ * (`POST /test/play/world`), is made a founder or sent on a ride, and `--world <n>` seeds neighbours with homes over
+ * every town and a staged yard each. A home is taken as the claim route takes it (`homes`, `take.ts`): the yard placed
+ * on its site's land.
  */
 import { readFileSync } from "node:fs";
 
-import type { PlayerId } from "@sequoia-leaf/core";
+import { parsePlayerId, type PlayerId } from "@sequoia-leaf/core";
 import { readWorld } from "@sequoia-leaf/world";
+import { go } from "@sequoia-leaf/world/ride";
 import { Clock, Effect } from "effect";
+import { SqlClient } from "effect/sql";
 
 import { PlayerNames } from "../src/game/names.ts";
 import { WorldClaims, WorldFile } from "../src/world/claims.ts";
 import { WorldRegions } from "../src/world/regions.ts";
+import { Rides } from "../src/world/rides.ts";
 import { homes } from "../src/world/take.ts";
 import { stageWorks } from "./stage-works.ts";
 
@@ -29,17 +33,37 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 
 /**
  * Stages the asker's home: `{ "home": <site> }` takes or moves it there, `{ "home": { "town": <id> } }`
- * to that town's first free home site, `{ "home": null }` gives it up. Answers what the last claim came to.
+ * to that town's first free home site, `{ "home": null }` gives it up. `{ "founder": true }` makes them a founder, as
+ * the re-lay of a yard of before the world does (`works_relaid`, `world/relay.ts`), and `{ "ride": { "from": <node>,
+ * "to": <node> } }` sends their trap from one node of the world to another now, as their page would (another member's,
+ * with `"by": <player id>, "name": <name>`). Answers what the last claim came to.
  */
-export const stageWorld = (player: PlayerId, ops: readonly unknown[]) =>
+export const stageWorld = (who: { readonly id: PlayerId; readonly name: string }, ops: readonly unknown[]) =>
   Effect.gen(function* () {
     const claims = yield* WorldClaims;
     const { take } = yield* homes;
+    const sql = yield* SqlClient.SqlClient;
+    const rides = yield* Rides;
+    const player = who.id;
     const member = { playerId: player, guest: false };
     const now = yield* Clock.currentTimeMillis;
     let said: unknown = null;
     for (const op of ops) {
-      if (!isRecord(op) || !("home" in op)) continue;
+      if (!isRecord(op)) continue;
+      if (op.founder === true)
+        yield* sql`
+          INSERT INTO works_relaid (player_id, state, housed, returned, at) VALUES (${player}, '', 0, '[]', ${now})
+          ON CONFLICT (player_id) DO NOTHING
+        `;
+      const world = rides.world();
+      const ride = op.ride;
+      if (isRecord(ride) && typeof ride.from === "number" && typeof ride.to === "number" && world !== null) {
+        const by = typeof ride.by === "string" ? parsePlayerId(ride.by) : undefined;
+        const [rider, name] =
+          by === undefined ? [player, who.name] : [by, typeof ride.name === "string" ? ride.name : ""];
+        rides.keep(rider, name, { from: go(world, ride.from, ride.to, now / 1000).from, to: ride.to, ago: 0 }, now);
+      }
+      if (!("home" in op)) continue;
       const home = op.home;
       if (home === null) {
         yield* claims.giveUp(player);

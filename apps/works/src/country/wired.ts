@@ -7,7 +7,7 @@ import { ITEM_INFO, itemNamed } from "@sequoia-leaf/factory";
 import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
-import { member, worldOpen } from "@sequoia-leaf/kit/live.ts";
+import { member, refreshLeaf, worldOpen } from "@sequoia-leaf/kit/live.ts";
 import { ask, isRecord, outside, put } from "@sequoia-leaf/kit/net.ts";
 import { aheadUntil } from "@sequoia-leaf/kit/pace.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
@@ -54,6 +54,7 @@ import {
 } from "./card.ts";
 import { cartsShown, drawCarts, heardAll, ownCarts } from "./carts.ts";
 import { countryUi, type Shown } from "./country.ts";
+import { giftPictures } from "./gift.ts";
 import { drawMarks, type SiteMark } from "./marks.ts";
 import {
   closePick,
@@ -67,7 +68,7 @@ import {
   pickShown,
   unpick,
 } from "./pick.ts";
-import { drawRiders, heardRides, ridersShown } from "./riders.ts";
+import { drawRiders, foundersRiding, heardRides, ridersShown } from "./riders.ts";
 import { siteLands } from "./site-lands.ts";
 import { townStands } from "./squares.ts";
 import { openThanks, readThanks, type Thanks } from "./thanks.ts";
@@ -78,7 +79,15 @@ const TRAP_KEY = "works.trap.v1";
 const RIDES_EVERY = 3000;
 /** How often the page asks Leaf for everyone's carts on the roads to the towns (ms): their timetables run on without asking. */
 const CARTS_EVERY = 30_000;
-const NONE: Claims = { claims: [], mine: null, placed: false, settled: false, housed: false, returned: [] };
+const NONE: Claims = {
+  claims: [],
+  mine: null,
+  placed: false,
+  settled: false,
+  housed: false,
+  returned: [],
+  gift: null,
+};
 const clock = (): number => Date.now() / 1000;
 
 const on: {
@@ -150,7 +159,7 @@ export function mapShown(): boolean {
 
 const readClaim = (v: unknown): Claim | null =>
   isRecord(v) && typeof v.site === "number" && typeof v.player === "string"
-    ? { site: v.site, player: v.player, name: typeof v.name === "string" ? v.name : null }
+    ? { site: v.site, player: v.player, name: typeof v.name === "string" ? v.name : null, founder: v.founder === true }
     : null;
 function readClaims(v: unknown): Claims | null {
   if (!isRecord(v) || !Array.isArray(v.claims)) return null;
@@ -168,6 +177,7 @@ function readClaims(v: unknown): Claims | null {
             : [],
         )
       : [],
+    gift: isRecord(v.gift) && typeof v.gift.coins === "number" ? { coins: v.gift.coins } : null,
   };
 }
 
@@ -311,6 +321,7 @@ async function refresh(): Promise<void> {
   const got = readClaims((await ask("/v1/game/world")).body);
   if (w === null || got === null) return;
   [on.claims, on.read] = [got, true];
+  foundersRiding(new Set(got.claims.flatMap((c) => (c.founder === true ? [c.player] : []))));
   placeYard(w);
   on.rebound();
   draw();
@@ -544,7 +555,8 @@ function top(p: Painter, corner: Pt): void {
   drawRiders(p, corner, clock(), aheadUntil(on.began));
   const t = "at" in on.trap ? seen(w, go(w, on.trap.at, on.trap.at, 0), 0) : seen(w, on.trap.ride, clock());
   const me = member();
-  drawTrap(p, corner, t, clock(), me === null ? null : SKINS.of(me.id, me.name));
+  const founder = on.claims.claims.some((c) => c.player === me?.id && c.founder === true);
+  drawTrap(p, corner, t, clock(), me === null ? null : SKINS.of(me.id, me.name), founder);
 }
 
 /** Joins the interface to the page once the country's world is open, if Leaf has it open; `rebound` sets the camera's bounds again. */
@@ -591,7 +603,10 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
       (on.boards.find((b) => b.town === w.towns.findIndex((t) => t.id === town))?.filled ?? 0)
     );
   };
-  joined.sign = (s) => ({ text: signOf(s, on.claims), held: on.claims.claims.some((c) => c.site === s.id) });
+  joined.sign = (s) => {
+    const claim = on.claims.claims.find((c) => c.site === s.id);
+    return { text: signOf(s, on.claims), held: claim !== undefined, founder: claim?.founder === true };
+  };
   joined.clear = () => on.ui?.clear() ?? [];
   const root = el("div", "c-root");
   document.body.append(root);
@@ -631,10 +646,19 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     draw();
     return why;
   };
+  /** A founder's gift said (its button, or its card closed): Leaf told once, and the card that waited for it shown. */
+  const told = (): void => {
+    if (on.picked === null || !("gift" in on.picked)) return;
+    void ask("/v1/game/world/gift", { method: "POST" });
+    on.picked = gift.after;
+    gift.after = null;
+    draw();
+  };
   on.ui = countryUi(root, {
     select: (p) => {
       // While a dock picks a town, the card's close puts that town's card away.
       if (picking()) return unpick();
+      if (p === null && on.picked !== null && "gift" in on.picked) return told();
       on.picked = p;
       draw();
     },
@@ -655,6 +679,11 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
       const home = w.sites.find((s) => s.id === on.claims.mine);
       if (home !== undefined) overHome(w, home);
       draw();
+    },
+    told,
+    gift: () => {
+      const me = member();
+      return giftPictures(me === null ? null : SKINS.of(me.id, me.name));
     },
     later: () => {
       on.picked = null;
@@ -770,8 +799,19 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     keepText(HOUSED_KEY, String(on.claims.mine));
     on.picked = { site: on.claims.mine };
   }
+  // A founder's gift said first, once Leaf has paid it, till its button (`told`); a card due this open waits behind it.
+  const paid = on.claims.gift;
+  if (paid !== null && paid !== undefined && !firstHome.on && !homeless.on) {
+    gift.after = on.picked;
+    on.picked = { gift: paid.coins };
+    // Paid as the world was asked for: the purse heard again, so the Coins on the bar are the gift's too.
+    void refreshLeaf();
+  }
   draw();
 }
+
+/** The card a founder's gift card holds back till it is said (`told`). */
+const gift: { after: Picked } = { after: null };
 
 /** Where this device keeps the home whose picked card it has shown (`PICKED`). */
 const HOUSED_KEY = "works.home-picked-shown.v1";

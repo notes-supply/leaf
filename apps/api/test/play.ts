@@ -749,7 +749,16 @@ const stagingRoute = (
   ) => Effect.Effect<
     unknown,
     unknown,
-    SqlClient.SqlClient | Quests | Coins | WorldClaims | WorldRegions | PlayerNames | Play | PlayStore | TownOrders
+    | SqlClient.SqlClient
+    | Quests
+    | Coins
+    | WorldClaims
+    | WorldRegions
+    | PlayerNames
+    | Play
+    | PlayStore
+    | TownOrders
+    | Rides
   >,
 ) =>
   HttpRouter.add(
@@ -864,7 +873,7 @@ const served = await leaf.serve(
     stagingRoute("critters", (ops, who) => stageCritters(who.id, ops, clock.now)),
     stagingRoute("tally", () => stageTally(tester.id, others, clock.now)),
     stagingRoute("sittings", stageTheSittings),
-    stagingRoute("world", (ops, who) => stageWorld(who.id, ops)),
+    stagingRoute("world", (ops, who) => stageWorld(who, ops)),
     stagingRoute("orders", (_ops, who) => stageOrders(who.id)),
   ),
 );

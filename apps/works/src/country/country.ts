@@ -32,6 +32,10 @@ export interface CountryOut {
   later(): void;
   /** The map out over the member's home and the capital, to choose another home. */
   map(): void;
+  /** A founder's gift said: Leaf is told, and its card goes. */
+  told(): void;
+  /** A founder's gift's pictures, as its card shows them: their banner and their trap. */
+  gift(): { readonly banner: HTMLCanvasElement; readonly trap: HTMLCanvasElement };
   /** A site's land as a yard made there would stand on it, once made (a moment after it is first asked for); till then, or where it has none, what to say instead. */
   land(site: number): HTMLCanvasElement | string;
   /** The board in the capital's hall up. */
@@ -59,7 +63,7 @@ const TONE: Readonly<Record<Button["tone"], string>> = {
 };
 /** A question asked or a refusal said is for the thing picked when it was: picking another forgets it. */
 const keyOf = (p: Picked): string =>
-  p === null ? "" : "site" in p ? `s${p.site}` : "town" in p ? `t${p.town}` : "nowhere";
+  p === null ? "" : "site" in p ? `s${p.site}` : "town" in p ? `t${p.town}` : "gift" in p ? "gift" : "nowhere";
 
 /** The interface in `root`; `draw` shows it as `s` says, as often as the page likes (each second while riding). */
 /** A town's order bar: filled as far as all who gave have given, its count beside it. */
@@ -136,6 +140,9 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     } else if ("map" in d) {
       ask(NOTHING_ASKED);
       out.map();
+    } else if ("told" in d) {
+      ask(NOTHING_ASKED);
+      out.told();
     } else ask(NOTHING_ASKED);
   };
 
@@ -153,6 +160,22 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
       ? el("p", "k-read k-d c-land", {}, picture)
       : el("figure", "c-land", { "aria-label": "The land your yard would stand on" }, picture);
   };
+  // The gift's pictures, made the first time its card is shown and kept: the card is drawn again each second.
+  let pictured: ReturnType<CountryOut["gift"]> | null = null;
+  const giftRow = (gift: NonNullable<Card["gift"]>): HTMLElement => {
+    pictured ??= out.gift();
+    const figure = (art: HTMLElement, says: string): HTMLElement =>
+      el("figure", "c-gift-one", {}, art, el("figcaption", "k-read k-d", {}, says));
+    const coins = el("div", "c-gift-coins", {}, icon("coin", 2), el("span", "k-title", {}, whole(gift.coins)));
+    return el(
+      "div",
+      "c-gift-row",
+      {},
+      figure(pictured.banner, gift.says[0]),
+      figure(pictured.trap, gift.says[1]),
+      figure(coins, gift.says[2]),
+    );
+  };
   const cardBody = (card: Card): Node[] =>
     [
       el(
@@ -169,6 +192,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
       ),
       card.bar === undefined ? null : barOf(card.bar),
       ...card.lines.map((l) => el("p", "k-read", {}, l)),
+      card.gift === undefined ? null : giftRow(card.gift),
       card.said === null ? null : el("p", "k-read k-coral", { role: "alert" }, card.said),
       card.land === undefined ? null : landOf(card.land),
       card.question === null ? null : el("p", "k-read c-question", {}, card.question),
@@ -214,6 +238,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
       );
     const card = pick === null ? cardOf(s, state.asked) : pick.card;
     dock.hidden = card === null;
+    dock.classList.toggle("c-gift", card?.gift !== undefined);
     key.hidden = s.view !== "map" || pick !== null;
     line.hidden = s.view !== "map" && pick === null;
     root.classList.toggle("carded", card !== null);

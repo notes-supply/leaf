@@ -55,8 +55,8 @@ const FACES: readonly Face[] = [
 ].map((f) => f ?? side(0, false));
 /** Moments drawn (at rest, the trot's two halves, idle) and the spokes' two places. */
 const [MOMENTS, SPOKES] = [4, 2];
-/** A cell of the atlas, in art pixels, and where the trap's spot (the ground under its middle) is in it. */
-const [CELL_W, CELL_H, SPOT_X, SPOT_Y] = [40, 44, 20, 34];
+/** A cell of the atlas, in art pixels, and where the trap's spot (the ground under its middle) is in it: room over it for a founder's banner (`BANNER_TOP`) on a slanted side. */
+const [CELL_W, CELL_H, SPOT_X, SPOT_Y] = [40, 58, 20, 48];
 /** The fewest CSS pixels to an art pixel at which the trap reads (about 28 across); fewer, the marker instead. */
 const READS = 0.75;
 /** The marker's square in CSS pixels (its drop about 16 long and 11 across), and the square its pulse fills. */
@@ -78,20 +78,21 @@ function seat(face: Face): { x: number; up: number; dir: Dir } {
 
 /**
  * The trap's two layers for each face and moment, as its atlas draws them (slanted on a slope, turned over to its left
- * side): the same for every driver, so made once, as a face is first drawn, and drawn from for every figure after.
+ * side), plain or a founder's: the same for every driver, so made once, as a face is first drawn, and drawn from for
+ * every figure after.
  */
 const CELLS: (Layers | undefined)[] = [];
-function cellOf(face: Face, k: number, row: number): Layers {
-  const at = k * MOMENTS * SPOKES + row;
+function cellOf(face: Face, k: number, row: number, founder: boolean): Layers {
+  const at = (founder ? FACES.length * MOMENTS * SPOKES : 0) + k * MOMENTS * SPOKES + row;
   const kept = CELLS[at];
   if (kept !== undefined) return kept;
   const [moment, turned] = [row % MOMENTS, row >= MOMENTS];
   const picture: Layers =
     face.view === "front"
-      ? trapFront(moment, turned)
+      ? trapFront(moment, turned, founder)
       : face.view === "back"
-        ? trapBack(moment, turned)
-        : trapSide(moment, turned);
+        ? trapBack(moment, turned, founder)
+        : trapSide(moment, turned, founder);
   const shown =
     face.slope === 0 ? picture : { under: slanted(picture.under, face.slope), over: slanted(picture.over, face.slope) };
   const made = face.left ? { under: mirror(shown.under), over: mirror(shown.over) } : shown;
@@ -99,14 +100,14 @@ function cellOf(face: Face, k: number, row: number): Layers {
   return made;
 }
 
-/** One face's cells (each moment and place of the spokes: a column of the atlas) drawn into `g` at `x` across, its driver sitting between the trap's two layers. */
-function faceInto(g: CanvasRenderingContext2D, x: number, k: number, driver: Body | null): void {
+/** One face's cells (each moment and place of the spokes: a column of the atlas) drawn into `g` at `x` across, its driver sitting between the trap's two layers; a founder's trap. */
+function faceInto(g: CanvasRenderingContext2D, x: number, k: number, driver: Body | null, founder: boolean): void {
   const face = FACES[k];
   if (face === undefined) return;
   const s = seat(face);
   const sitting = driver === null ? undefined : posed(driver, s.dir, POSE.sit);
   for (let row = 0; row < MOMENTS * SPOKES; row++) {
-    const { under, over } = cellOf(face, k, row);
+    const { under, over } = cellOf(face, k, row, founder);
     const [ox, oy] = [x + SPOT_X, row * CELL_H + SPOT_Y];
     g.drawImage(under.c, ox - under.ax, oy - under.ay);
     if (sitting) g.drawImage(sitting, ox + s.x - FOOT_X, oy - s.up - FOOT_Y);
@@ -115,9 +116,9 @@ function faceInto(g: CanvasRenderingContext2D, x: number, k: number, driver: Bod
 }
 
 /** Every face, moment and place of the spokes in one canvas (`faceInto`, a face a column). */
-function atlas(driver: Body | null): HTMLCanvasElement {
+function atlas(driver: Body | null, founder: boolean): HTMLCanvasElement {
   const { c, g } = makeCanvas(CELL_W * FACES.length, CELL_H * MOMENTS * SPOKES);
-  for (let k = 0; k < FACES.length; k++) faceInto(g, k * CELL_W, k, driver);
+  for (let k = 0; k < FACES.length; k++) faceInto(g, k * CELL_W, k, driver, founder);
   return c;
 }
 
@@ -210,7 +211,11 @@ interface OnCard {
 }
 /** Made on each card the first time the trap is drawn on it (a card lost and restored is a new context). */
 const cards = new WeakMap<WebGL2RenderingContext, OnCard>();
-const drawn: { atlas: HTMLCanvasElement | null; driver: Body | null | undefined } = { atlas: null, driver: undefined };
+const drawn: { atlas: HTMLCanvasElement | null; driver: Body | null | undefined; founder: boolean } = {
+  atlas: null,
+  driver: undefined,
+  founder: false,
+};
 
 function shader(gl: WebGL2RenderingContext, p: WebGLProgram, type: number, src: string): void {
   const s = gl.createShader(type);
@@ -220,10 +225,12 @@ function shader(gl: WebGL2RenderingContext, p: WebGLProgram, type: number, src: 
   if (gl.getShaderParameter(s, gl.COMPILE_STATUS) !== true) throw new Error(gl.getShaderInfoLog(s) ?? "shader");
   gl.attachShader(p, s);
 }
-function onCard(gl: WebGL2RenderingContext, driver: Body | null): OnCard {
+function onCard(gl: WebGL2RenderingContext, driver: Body | null, founder: boolean): OnCard {
   const kept = cards.get(gl);
-  if (kept !== undefined && drawn.driver === driver) return kept;
-  if (drawn.driver !== driver || drawn.atlas === null) [drawn.atlas, drawn.driver] = [atlas(driver), driver];
+  const same = drawn.driver === driver && drawn.founder === founder;
+  if (kept !== undefined && same) return kept;
+  if (!same || drawn.atlas === null)
+    [drawn.atlas, drawn.driver, drawn.founder] = [atlas(driver, founder), driver, founder];
   const program = kept?.program ?? gl.createProgram();
   if (kept === undefined) {
     shader(gl, program, gl.VERTEX_SHADER, VS);
@@ -282,7 +289,7 @@ export const artReads = (screen: number): boolean => screen / TILE >= READS;
 /**
  * Draws the trap into a frame `w` by `h` pixels seen through `cam`, `now` seconds on any clock (its idle moments and
  * pulse), on a screen showing `screen` CSS pixels a tile; `driver`, the member's own figure on its bench (none: the
- * bench empty). Art or marker goes by the screen, which changes only with the zoom's step: the frame may be drawn
+ * bench empty), a `founder`'s trap flying the founder's banner. Art or marker goes by the screen, which changes only with the zoom's step: the frame may be drawn
  * coarser than the screen (the page resting, a device drawing art pixels only, a lowered budget), so its own pixels
  * (`cam.scale` a tile) only size what is drawn.
  */
@@ -295,6 +302,7 @@ export function drawTrapOn(
   now: number,
   screen: number,
   driver: Body | null = null,
+  founder = false,
 ): void {
   const [fx, fy] = toScreen(cam, w, h, seen.x, seen.y);
   const [sx, sy] = [Math.round(fx), Math.round(fy)];
@@ -303,7 +311,7 @@ export function drawTrapOn(
   const [px, css] = [far ? 0 : Math.max(1, Math.round(cam.scale / TILE)), cam.scale / screen];
   const reach = far ? PULSE * css : CELL_W * px;
   if (sx < -reach || sy < -reach || sx > w + reach || sy > h + reach) return;
-  const c = onCard(gl, driver);
+  const c = onCard(gl, driver, founder);
   gl.viewport(0, 0, w, h);
   gl.useProgram(c.program);
   gl.bindVertexArray(c.quad);
@@ -366,11 +374,18 @@ export function blendOf(heading: number): { face: number; weight: number }[] {
         ];
 }
 
-/** The trap where a ride has it, drawn into the painter's frame in world tiles (`inWorld`), the picture's corner at `corner`. */
-export function drawTrap(p: Painter, corner: Pt, seen: Seen, now: number, driver: Body | null = null): void {
+/** The trap where a ride has it, drawn into the painter's frame in world tiles (`inWorld`), the picture's corner at `corner`; a `founder`'s flies the banner. */
+export function drawTrap(
+  p: Painter,
+  corner: Pt,
+  seen: Seen,
+  now: number,
+  driver: Body | null = null,
+  founder = false,
+): void {
   // CSS pixels a tile on the screen, as the world's camera has it (`worldCamera`).
   const screen = (S.view.z / S.view.dpr) * TILE;
-  inWorld(p, corner, (gl, cam, w, h) => drawTrapOn(gl, cam, w, h, seen, now, screen, driver));
+  inWorld(p, corner, (gl, cam, w, h) => drawTrapOn(gl, cam, w, h, seen, now, screen, driver, founder));
 }
 
 /**
@@ -388,6 +403,8 @@ const DRIVERS_KEPT = 32;
  */
 interface Figure {
   body: Body | null;
+  /** On a founder's trap (`founderBanner`). */
+  founder: boolean;
   readonly art: WebGLTexture;
   faces: number;
   used: number;
@@ -419,7 +436,7 @@ interface Riding {
 const ridingCards = new WeakMap<WebGL2RenderingContext, Riding>();
 
 /** A figure's texture, the atlas's size, none of its faces made yet. */
-function figureOn(gl: WebGL2RenderingContext, body: Body | null): Figure {
+function figureOn(gl: WebGL2RenderingContext, body: Body | null, founder = false): Figure {
   const art = gl.createTexture();
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, art);
@@ -427,14 +444,14 @@ function figureOn(gl: WebGL2RenderingContext, body: Body | null): Figure {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, aw, ah, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-  return { body, art, faces: 0, used: 0 };
+  return { body, founder, art, faces: 0, used: 0 };
 }
 
 /** The figure's next face drawn into the column, and made into its texture there. */
 function bakeFace(gl: WebGL2RenderingContext, c: Riding, f: Figure): void {
   const { c: column, g } = c.column;
   g.clearRect(0, 0, column.width, column.height);
-  faceInto(g, 0, f.faces, f.body);
+  faceInto(g, 0, f.faces, f.body, f.founder);
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, f.art);
   // Colours with their alpha multiplied in, as the painter blends; the card's own setting put back after.
@@ -445,10 +462,10 @@ function bakeFace(gl: WebGL2RenderingContext, c: Riding, f: Figure): void {
   f.faces++;
 }
 
-/** The rider's own figure for `body`, to be made: the one kept for them (started again if their look has come since), or the one drawn longest ago made over. */
-function figureFor(gl: WebGL2RenderingContext, c: Riding, id: string, body: Body): Figure {
+/** The rider's own figure for `body` on their trap (a founder's or not), to be made: the one kept for them (started again if their look has come since), or the one drawn longest ago made over. */
+function figureFor(gl: WebGL2RenderingContext, c: Riding, id: string, body: Body, founder: boolean): Figure {
   const kept = c.drivers.get(id);
-  if (kept !== undefined && kept.body === body) return kept;
+  if (kept !== undefined && kept.body === body && kept.founder === founder) return kept;
   let f = kept;
   if (f === undefined && c.drivers.size >= DRIVERS_KEPT) {
     let oldest = "";
@@ -461,8 +478,9 @@ function figureFor(gl: WebGL2RenderingContext, c: Riding, id: string, body: Body
     f = c.drivers.get(oldest);
     c.drivers.delete(oldest);
   }
-  if (f === undefined) f = figureOn(gl, body);
+  if (f === undefined) f = figureOn(gl, body, founder);
   f.body = body;
+  f.founder = founder;
   f.faces = 0;
   f.used = c.frame;
   c.drivers.set(id, f);
@@ -523,6 +541,8 @@ export interface Riders {
   readonly ids: readonly string[];
   driverOf(i: number): Body | null;
   plain(): Body | null;
+  /** Whether a rider is a founder: their trap flies the founder's banner. */
+  founder(i: number): boolean;
   readonly order: Int32Array;
   /** How many of `order` to draw. */
   count: number;
@@ -563,9 +583,10 @@ export function drawRidersOn(
   gl.uniform2f(loc.size, w, h);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  // The nearest rider drawn close in whose own figure is not made, and their look.
+  // The nearest rider drawn close in whose own figure is not made, their look, and whether their trap is a founder's.
   let want = -1;
   let wanted: Body | null = null;
+  let wantedFounder = false;
   const aw = CELL_W * FACES.length;
   const ah = CELL_H * MOMENTS * SPOKES;
   for (let n = 0; n < riders.count; n++) {
@@ -579,14 +600,16 @@ export function drawRidersOn(
     let art: WebGLTexture | null = null;
     if (!far) {
       const body = riders.driverOf(i);
+      const founder = riders.founder(i);
       const own = c.drivers.get(riders.ids[i] ?? "");
-      if (own !== undefined && own.body === body && ready(own)) {
+      if (own !== undefined && own.body === body && own.founder === founder && ready(own)) {
         own.used = c.frame;
         art = own.art;
       } else {
         if (want < 0 && body !== null) {
           want = i;
           wanted = body;
+          wantedFounder = founder;
         }
         art = ready(c.plain) ? c.plain.art : ready(c.bench) ? c.bench.art : null;
       }
@@ -648,7 +671,7 @@ export function drawRidersOn(
     : c.plain !== null && !ready(c.plain)
       ? c.plain
       : want >= 0 && wanted !== null
-        ? figureFor(gl, c, riders.ids[want] ?? "", wanted)
+        ? figureFor(gl, c, riders.ids[want] ?? "", wanted, wantedFounder)
         : null;
   if (making === null) return;
   do bakeFace(gl, c, making);

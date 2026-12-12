@@ -14,6 +14,7 @@ import { Play } from "../../play/service.ts";
 import { PlayStore } from "../../play/store.ts";
 import { Tuning } from "../../tuning/tuning.ts";
 import { WorldClaims } from "../../world/claims.ts";
+import { founderGift, founderTold } from "../../world/founders.ts";
 import { WorldGrowth } from "../../world/growth.ts";
 import { TownOrders } from "../../world/orders.ts";
 import { WorldRegions } from "../../world/regions.ts";
@@ -89,10 +90,13 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
                 player: c.playerId,
                 name: named.get(c.playerId) ?? null,
                 rev: c.rev,
+                ...(c.founder ? { founder: true } : {}),
               })),
               mine: all.find((c) => c.playerId === playerId)?.site ?? null,
               ...(yield* standing(playerId)),
               ...(yield* relays.housed(playerId)),
+              // A founder's gift is paid the first time they ask after their yard was laid again, and said till told.
+              ...(yield* founderGift(playerId)),
             };
           }),
         )
@@ -169,6 +173,14 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             yield* counted(worldRides, payload.ride === null ? "ended" : "kept");
             return { kept: payload.ride !== null };
           }).pipe(Effect.tapError((e) => counted(worldRides, e.code))),
+        )
+        // The founder's page said their gift: it is not said again.
+        .handle("gift", () =>
+          Effect.gen(function* () {
+            yield* open;
+            const { playerId } = yield* CurrentIdentity;
+            return yield* founderTold(playerId);
+          }),
         )
         // Every other member's ride, while it goes on and they are present.
         .handle("rides", () =>

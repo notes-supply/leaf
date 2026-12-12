@@ -10,7 +10,13 @@ import { WorldRegions } from "./regions.ts";
 
 export { type Sited, WorldFile } from "./regions.ts";
 
-const Claim = Schema.Struct({ site: Schema.Int, playerId: PlayerUuid, rev: Schema.Int });
+/** A claim, with its holder's Works `rev` and whether they are a founder (`works_founders`), read with it as a name is. */
+const Claim = Schema.Struct({
+  site: Schema.Int,
+  playerId: PlayerUuid,
+  rev: Schema.Int,
+  founder: Schema.BooleanFromBit,
+});
 /** The yard on a held site as stored: its `rev` and text, or none (0 and null) for a holder who has no Works yard yet. */
 const Kept = Schema.Struct({ playerId: PlayerUuid, rev: Schema.Int, state: Schema.NullOr(Schema.String) });
 
@@ -46,7 +52,7 @@ export interface SiteCarts {
 export class WorldClaims extends Context.Service<
   WorldClaims,
   {
-    /** Every claim, by site, with its holder's Works `rev` (0 for none yet). */
+    /** Every claim, by site, with its holder's Works `rev` (0 for none yet) and whether they are a founder. */
     readonly all: Effect.Effect<readonly (typeof Claim.Type)[]>;
     /** The yard of whoever holds `site`, as stored: a read, never a write. */
     readonly yard: (site: number) => Effect.Effect<Standing>;
@@ -116,8 +122,9 @@ export class WorldClaims extends Context.Service<
         Request: Schema.Void,
         Result: Claim,
         execute: () => sql`
-          SELECT h.site, h.player_id AS playerId, coalesce(s.rev, 0) AS rev
+          SELECT h.site, h.player_id AS playerId, coalesce(s.rev, 0) AS rev, f.player_id IS NOT NULL AS founder
           FROM world_homes h LEFT JOIN play_state s ON s.player_id = h.player_id AND s.game = 'works'
+          LEFT JOIN works_founders f ON f.player_id = h.player_id
           ORDER BY h.site
         `,
       })(undefined).pipe(Effect.orDie);

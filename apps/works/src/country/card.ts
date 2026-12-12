@@ -9,6 +9,8 @@ export interface Claim {
   readonly site: number;
   readonly player: string;
   readonly name: string | null;
+  /** A founder's (here before the country opened): their gate flies the founder's banner, and their trap. */
+  readonly founder?: boolean;
 }
 /** `GET /v1/game/world`. */
 export interface Claims {
@@ -22,6 +24,8 @@ export interface Claims {
   readonly housed: boolean;
   /** Pieces the yard's new land could not hold where they stood, given back as it was laid there: said once, on its card. */
   readonly returned: readonly { readonly piece: string; readonly count: number }[];
+  /** A founder's gift their page has yet to say: the Coins it paid; none (or null) for none. */
+  readonly gift?: { readonly coins: number } | null;
 }
 /** A town's board as Leaf tells it (`GET /v1/game/world/towns`): its open order, its next, how many have filled, what you were paid. */
 export interface Board {
@@ -41,8 +45,12 @@ export interface Board {
 }
 /** Where the trap is: standing at a node, or on a ride (`left` on the same clock as `now`). */
 export type Trap = { readonly at: number } | { readonly ride: Ride };
-/** A site, a town, nothing, or `nowhere`: a built yard on no site for which no free home fits (its card says so). */
-export type Picked = { readonly site: number } | { readonly town: number } | { readonly nowhere: true } | null;
+/**
+ * A site, a town, nothing, `nowhere` (a built yard on no site for which no free home fits: its card says so), or a
+ * founder's `gift`, said once.
+ */
+export type Picked =
+  { readonly site: number } | { readonly town: number } | { readonly nowhere: true } | { readonly gift: number } | null;
 export type View = "yard" | "map";
 const REFUSALS = [
   "taken",
@@ -105,7 +113,8 @@ export type Does =
   | { readonly hall: true }
   /** A loading dock's carts sent to the town (its place among the world's towns) while it picks one (`pick.ts`). */
   | { readonly send: number }
-  | { readonly map: true };
+  | { readonly map: true }
+  | { readonly told: true };
 export interface Button {
   readonly label: string;
   readonly does: Does;
@@ -122,6 +131,8 @@ export interface Card {
   readonly land?: number;
   /** A town's order bar: how much of it all who gave have given, of all it wants. */
   readonly bar?: { readonly done: number; readonly of: number };
+  /** A founder's gift, shown: the Coins, and the line under each of its pictures (the banner, the trap, the Coins). */
+  readonly gift?: { readonly coins: number; readonly says: readonly [string, string, string] };
 }
 export interface Status {
   readonly text: string;
@@ -468,11 +479,13 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
           : null;
   // A yard that has bought a plot of its site's land stays: said once, on a free site it could otherwise have moved to.
   const stays = home !== undefined && !mine && claim === undefined && site.kind === "home" && c.claims.settled;
+  // A founder's home says so, to everyone, under whose it is.
+  const whose = claim?.founder === true ? [who, FOUNDER] : [who];
   const card = {
     title: site.name,
     under: townOf(c.world, site.town)?.name ?? "",
     lines: [
-      who,
+      ...whose,
       ...(stays ? [`You have bought a plot of ${home.name}'s land, so your yard stays there.`] : []),
       rideLine(c, site.node),
     ],
@@ -526,7 +539,7 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
     return {
       ...card,
       lines: [
-        who,
+        ...whose,
         ...(picked ? [PICKED] : []),
         ...(c.claims.returned.length > 0 ? [givenBack(c.claims.returned)] : []),
         rideLine(c, site.node),
@@ -620,6 +633,28 @@ export const KEEPS = "Your yard keeps its plots, machines and items.";
 /** The status line while a built yard stands on no site. */
 export const NO_HOME_YET = "Your yard has no home yet. Press a site that fits to move it there.";
 
+/** Said on a founder's home's card, to everyone. */
+export const FOUNDER = "A founder: here before the country opened.";
+
+/** The card a founder is shown once, the first time they open the Works after their gift was paid: what they got, drawn. */
+export function giftCard(coins: number): Card {
+  return {
+    title: "A founder's gift",
+    under: "",
+    lines: ["You were here before the country opened."],
+    said: null,
+    question: null,
+    buttons: [{ label: "Thanks", does: { told: true }, tone: "yes" }],
+    gift: { coins, says: GIFT_SAYS },
+  };
+}
+/** The line under each of the gift card's pictures: the banner, the trap, the Coins. */
+export const GIFT_SAYS = [
+  "Over your gate. Everyone sees it.",
+  "Your trap. Everyone sees it on the road.",
+  "For your next plot.",
+] as const;
+
 /** Said on the card of a home Leaf picked for a yard as it laid it on the world. */
 export const PICKED =
   "Leaf picked this home for your yard. You can move it to any free site that fits until you buy your first plot here.";
@@ -662,6 +697,7 @@ export const NO_FIT = "No free site holds your yard yet. More homes come as the 
 /** The card for what is picked, or null for nothing (or something the world does not have). */
 export function cardOf(c: Country, asked: Asked = NOTHING_ASKED): Card | null {
   if (c.picked === null) return null;
+  if ("gift" in c.picked) return giftCard(c.picked.gift);
   if ("nowhere" in c.picked)
     return {
       title: "No home yet",
