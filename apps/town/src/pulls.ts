@@ -134,7 +134,7 @@ export function rules(headliner: string | null, featured: readonly Rarity[] = []
       head: `Top prize (${headliner === null ? "Treant" : named("top")})`,
       rows: [
         ["A pull", percent(top.chance)],
-        ["Rises from pull", `${ramp}`],
+        ["Rises from pull, since the last top prize", `${ramp}`],
         ["Each pull after", `+${pc(topChance(ramp + 1) - topChance(ramp))} percentage points`],
         [`Pull ${ramp}`, percent(topChance(ramp))],
         ["Always a top prize", `pull ${top.certainAt}`],
@@ -148,7 +148,7 @@ export function rules(headliner: string | null, featured: readonly Rarity[] = []
             rows: [
               [headliner, percent(top.headliner)],
               ["Treant", percent(1 - top.headliner)],
-              ["After a Treant", headliner],
+              ["After a Treant, the next top prize here is", headliner],
             ] satisfies Count[],
           },
         ]),
@@ -156,7 +156,7 @@ export function rules(headliner: string | null, featured: readonly Rarity[] = []
       ? []
       : [
           {
-            head: `Featured ${either(featured)}`,
+            head: `Of the ${either(featured)} drawn here`,
             rows: [
               ["Featured figures", percent(RATES.featured)],
               ["The others of that rarity", percent(1 - RATES.featured)],
@@ -168,7 +168,7 @@ export function rules(headliner: string | null, featured: readonly Rarity[] = []
       head: named("mid"),
       rows: [
         ["Of pulls that are not a top prize", percent(mid.chance)],
-        ["A pull", percent((1 - top.chance) * mid.chance)],
+        [`A pull, while a top prize is ${percent(top.chance)}`, percent((1 - top.chance) * mid.chance)],
         [`${RARITY_NAMES.find((r) => tierOf(r) === "mid")} or better`, `at least 1 in every ${mid.certainAt}`],
       ],
     },
