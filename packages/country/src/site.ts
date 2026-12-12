@@ -1016,14 +1016,20 @@ interface Lay {
  */
 function layWants(
   { g, on, kept, carried }: Lay,
-  ok: (i: number) => boolean,
+  ok: (i: number, w: Want) => boolean,
   wants: readonly Want[],
   salt: number,
   cuts: (tiles: readonly number[]) => boolean = () => false,
   among: readonly number[] | null = null,
 ): Want[] {
+  let now: Want | undefined = wants[0];
   const free = (i: number): boolean =>
-    ok(i) && kept[i] !== 1 && on.deposit[i] === NONE && on.water[i] === 0 && on.trunk[i] === 0;
+    now !== undefined &&
+    ok(i, now) &&
+    kept[i] !== 1 &&
+    on.deposit[i] === NONE &&
+    on.water[i] === 0 &&
+    on.trunk[i] === 0;
   const clear = (x: number, z: number): boolean => {
     for (let b = z - 1; b <= z + 2; b++)
       for (let a = x - 1; a <= x + 2; a++)
@@ -1033,6 +1039,7 @@ function layWants(
   const short: Want[] = [];
   let k = 0;
   for (const w of wants) {
+    now = w;
     if (w.kind === "water") {
       const left = poolsOn(g, on, carried, free, w.n, hashU(salt, k++, 0xb0d), cuts);
       if (left > 0) short.push({ ...w, n: left });
@@ -1088,7 +1095,8 @@ function carryOn(
   const meets = (i: number): boolean =>
     !grows &&
     besideOf(i, g.w, g.h, lay.near).some((k) => k >= 0 && (on.plot[k] ?? NONE) < lay.owns && on.water[k] === 0);
-  const mine = (i: number): boolean => on.plot[i] === q && !meets(i);
+  // Things in the ground may lie where it meets the land: they leave it dry.
+  const mine = (i: number, w?: Want): boolean => on.plot[i] === q && (w?.kind === "deposit" || !meets(i));
   const room = ofQ.reduce(
     (a, i) =>
       a + (mine(i) && kept[i] !== 1 && on.deposit[i] === NONE && on.water[i] === 0 && on.trunk[i] === 0 ? 1 : 0),
