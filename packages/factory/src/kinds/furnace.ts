@@ -32,7 +32,7 @@ export const furnace = kind({
     cost: 250_000,
     draw: 120,
     gives: 0,
-    what: "Makes steel from 2 ingots, 2 coal and 1 oxygen, with 1 slag out of its right side. Or annealed copper from 2 copper and 1 coal. It stops while its slag cannot leave.",
+    what: "Makes steel or annealed copper. It stops while its slag cannot leave.",
   },
   graded: true,
   holds: true,

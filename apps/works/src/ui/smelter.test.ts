@@ -106,7 +106,7 @@ test("the smelter's card says it smelts 100 salvage a minute at grade I and give
     [`${itemRef(COPPER)} 50 /min`, `${itemRef(INGOT)} 30 /min`, `${itemRef(SLAG)} 20 /min`],
   ]);
   expect(KIND_INFO[SMELTER]?.what).toBe(
-    "Smelts salvage into copper, ingots and slag: 10, 6 and 4 of every 20. It gives no glass or gears. They leave one at a time, mixed. It stops while the next one cannot leave.",
+    "Smelts salvage into copper, ingots and slag. It gives no glass or gears. They leave one at a time, mixed. It stops while the next one cannot leave.",
   );
 });
 

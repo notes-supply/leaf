@@ -174,7 +174,7 @@ export const grower = kind({
     cost: 12000,
     draw: 80,
     gives: 0,
-    what: "Grows star crystals: for each one it takes in, with 1 crystal feed, it gives 2. Send 1 of every 2 back into it.",
+    what: "Grows star crystals from star crystals and crystal feed. Send some of what it gives back into it.",
   },
   graded: true,
   holds: true,

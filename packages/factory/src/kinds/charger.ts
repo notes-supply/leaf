@@ -104,7 +104,7 @@ export const charger = kind({
     cost: 6000,
     draw: 60,
     gives: 0,
-    what: "Charges a cell to 3 bars. Takes cells of any charge. Every minute every charged cell loses 1 bar, wherever it is.",
+    what: "Charges a cell. Takes cells of any charge.",
   },
   graded: true,
   holds: true,

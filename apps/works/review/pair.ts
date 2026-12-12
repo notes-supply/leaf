@@ -81,6 +81,8 @@ const given = (name: string): boolean => {
   return at >= 0;
 };
 const offers = given("--offers");
+/** `--machines`: the breaker's and the charger's cards from the dock, on the hall yard with tier 9 done, at 412 and the desktop. */
+const machines = given("--machines");
 const spacing = given("--spacing");
 const typeGiven = given("--type") || spacing;
 const plotAt = args.indexOf("--plot");
@@ -113,6 +115,13 @@ function yardNow(): F.Yard {
     F.reopen(y);
     const [x, z] = y.land.depot;
     must(y, { do: "build", kind: "tunnel", x: x + 2, y: z - 4, dir: 3, grade: 8, span: 1 });
+    return y;
+  }
+  if (machines) {
+    // The hall yard with tier 9 done, as `--tunnel` stages it: every machine whose card is pictured unlocked.
+    const y = staged("hall");
+    y.done = F.create({ tier: 9, seed: 3 }).done;
+    F.reopen(y);
     return y;
   }
   if (plotShown === "sale") return Object.assign(staged("hall"), { till: 0 });
@@ -200,6 +209,29 @@ async function watchHand(check: boolean) {
   return result;
 }
 
+function machineViews(): View[] {
+  const fonts = ["eval", "document.fonts.ready.then(() => true)"];
+  // A kind's button in the dock, brought into view: pointing at it, or a finger kept on it, shows its card.
+  const button = (name: string): string =>
+    `(() => { const b = document.querySelector('#dock [aria-label="${name}"]'); b.scrollIntoView({ block: 'nearest', inline: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`;
+  const closed = ["eval", "(works.close(), 'closed')"];
+  const desk = { w: W, h: H, ratio: 1 };
+  return ["Breaker", "Charger"].flatMap((name): View[] => [
+    {
+      name: `desk-${name.toLowerCase()}`,
+      what: `The ${name.toLowerCase()}'s card, pointed at in the dock`,
+      ...desk,
+      acts: [closed, ["wait", 800], ["moveAt", button(name)], ["wait", 900], fonts],
+    },
+    {
+      name: `p412-${name.toLowerCase()}`,
+      what: `The ${name.toLowerCase()}'s card, a finger kept on it in the dock`,
+      ...PHONE,
+      acts: [closed, ["wait", 800], ["finger", "down", button(name)], ["wait", 900], fonts],
+    },
+  ]);
+}
+
 function handViews(check: boolean): View[] {
   const open = [
     "eval",
@@ -284,7 +316,7 @@ const only = onlyAt >= 0 ? new RegExp(args.splice(onlyAt, 2)[1] ?? "") : null;
 const timing = given("--time");
 const cat = given("--cat");
 /** The tour's page, with its handles (`handles.ts`), for the views that act through them. */
-const touring = offers || cat || typeGiven || plotShown !== null || hand || tunnel;
+const touring = offers || cat || typeGiven || plotShown !== null || hand || tunnel || machines;
 const playPath = touring ? "/play/works-tour/tour.html" : `/play/works/${timing ? "?meter" : ""}`;
 const thanks = given("--thanks");
 const ordersGiven = given("--orders");
@@ -1676,14 +1708,18 @@ function views(world: WorldData, home: number): View[] {
  * Where Tester's yard is staged: a mid yard on the capital's first free home site; any other on the first home site,
  * the capital's first and then each town's in the map's order, that fits it, as the page would offer it.
  */
-function homeFor(world: WorldData): number | { readonly town: number } {
-  if (homeGiven !== null) return homeGiven;
-  if (!hand && !tunnel && yardStage === "mid") return { town: 0 };
+/**
+ * The homes to try for Tester's yard, in order: the one given, the capital's next free one for a mid yard, else every
+ * home site whose box fits it (the move's own rule may still refuse a site that fits, so the next is tried).
+ */
+function homesFor(world: WorldData): readonly (number | { readonly town: number })[] {
+  if (homeGiven !== null) return [homeGiven];
+  if (!hand && !tunnel && !machines && yardStage === "mid") return [{ town: 0 }];
   const need = yardNeeds(yardNow());
   const order = world.towns.flatMap((t) => world.sites.filter((s) => s.kind === "home" && s.town === t.id));
-  const site = order.find((s) => fits(s, need));
-  if (site === undefined) throw new Error(`no home site fits a ${yardStage} yard (${need.w} by ${need.h})`);
-  return site.id;
+  const sites = order.filter((s) => fits(s, need)).map((s) => s.id);
+  if (sites.length === 0) throw new Error(`no home site fits a ${yardStage} yard (${need.w} by ${need.h})`);
+  return sites;
 }
 
 /** A port nothing on this machine listens on now. */
@@ -2025,8 +2061,13 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
     // Staged as its text, made by this checkout's stages: a side whose own list lacks the stage stages it all the same.
     await stage("works", [{ text: F.encode(yardNow()) }]);
     const world: WorldData = JSON.parse(readFileSync(join(tree, "packages/world/data/world.json"), "utf8"));
-    const made = await stage("world", [{ home: homeFor(world) }]);
-    const home = placed(made);
+    let made: unknown = null;
+    let home: ReturnType<typeof placed> = null;
+    for (const at of homesFor(world).slice(0, 40)) {
+      made = await stage("world", [{ home: at }]);
+      home = placed(made);
+      if (home !== null) break;
+    }
     if (home === null) throw new Error(`no home taken: ${JSON.stringify(made)}`);
     if (thanks) await stageThanks(base);
     if (plotShown === "sale") await stage("town", [{ coins: 1500 }]);
@@ -2069,17 +2110,19 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
             ? orderViews(world, { w: W, h: H, ratio: 1 })
             : offers
               ? offerViews()
-              : timing
-                ? looks.length > 0
-                  ? timedLooks()
-                  : timedViews()
-                : asPlayer
-                  ? yardViews(world, home)
-                  : hand
-                    ? handViews(s.side === "right")
-                    : tunnel
-                      ? tunnelViews(s.side === "right")
-                      : views(world, home);
+              : machines
+                ? machineViews()
+                : timing
+                  ? looks.length > 0
+                    ? timedLooks()
+                    : timedViews()
+                  : asPlayer
+                    ? yardViews(world, home)
+                    : hand
+                      ? handViews(s.side === "right")
+                      : tunnel
+                        ? tunnelViews(s.side === "right")
+                        : views(world, home);
     // Only the PR's page has the hooks a drag aims by; main's may not.
     const wanted = all.filter((v) => only === null || only.test(v.name));
     const vs = s.side === "left" ? wanted.filter((v) => v.pan === undefined && v.mine === undefined) : wanted;

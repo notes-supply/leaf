@@ -16,7 +16,7 @@ export const smelter = kind({
     cost: 300_000,
     draw: 100,
     gives: 0,
-    what: "Smelts salvage into copper, ingots and slag: 10, 6 and 4 of every 20. It gives no glass or gears. They leave one at a time, mixed. It stops while the next one cannot leave.",
+    what: "Smelts salvage into copper, ingots and slag. It gives no glass or gears. They leave one at a time, mixed. It stops while the next one cannot leave.",
   },
   graded: true,
   holds: true,
