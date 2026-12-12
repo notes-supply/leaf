@@ -32,6 +32,8 @@ export interface Plotted {
   readonly tiles: number;
   /** What it was worth (`PlotParts.worth`), where its parts say. */
   readonly worth?: number;
+  /** Whether it counts as bare land (`PlotParts.bare`), where its parts say; else by its ground (`isBare`). */
+  readonly bare?: boolean;
   /** The box round its tiles, for the camera and the labels: its north-west corner and its size. */
   readonly x: number;
   readonly y: number;
@@ -98,6 +100,12 @@ export interface PlotParts {
    * again round what it built (`packages/country`), where it is owned at no price. Absent on every other plot.
    */
   readonly worth?: number;
+  /**
+   * Whether it counts as bare land (`isBare`: half its price, half toward the rise), carried with the plot when its land
+   * is laid again round a yard (12-12, the lead: what a plot counts for goes with it, not worked out again from where
+   * it now lies). Absent, by its ground.
+   */
+  readonly bare?: boolean;
 }
 
 /**
@@ -206,8 +214,12 @@ function plottedOf(parts: LandParts): Plotted[] {
       w: b.x1 - b.x0 + 1,
       h: b.y1 - b.y0 + 1,
     };
-    // What it was worth, only where its parts say.
-    return p.worth === undefined ? plotted : Object.assign(plotted, { worth: p.worth });
+    // What it was worth, and whether it counts as bare, only where its parts say.
+    return Object.assign(
+      plotted,
+      p.worth === undefined ? {} : { worth: p.worth },
+      p.bare === undefined ? {} : { bare: p.bare },
+    );
   });
 }
 
@@ -420,11 +432,14 @@ export const plotWorth = (p: Plotted): number => p.worth ?? p.price;
 const RICH = new WeakMap<Land, Uint8Array>();
 
 /**
- * Whether a plot is bare land (12-12, the lead): no tile of it has anything in the ground (`Land.deposit`) or the stream
- * (`Land.water`). Redwoods do not count: they are in the way, not something to work. Bare land is only room to build,
+ * Whether a plot is bare land (12-12, the lead): as its land keeps it (`PlotParts.bare`, a plot carried on to a land laid
+ * again), else no tile of it has anything in the ground (`Land.deposit`) or the stream (`Land.water`). Redwoods do not count: they are in the way, not something to work. Bare land is only room to build,
  * so it counts for half (`counted`): half its price, and half toward the rise.
  */
 export function isBare(land: Land, id: Plot): boolean {
+  // Carried with the plot where its land says (`PlotParts.bare`).
+  const kept = land.plots[id]?.bare;
+  if (kept !== undefined) return kept;
   let rich = RICH.get(land);
   if (rich === undefined) {
     rich = new Uint8Array(land.plots.length);

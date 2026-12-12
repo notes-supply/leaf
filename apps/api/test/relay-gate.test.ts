@@ -211,4 +211,28 @@ describe("a yard laid again keeps what its land counts for (12-12: bare land at 
     expect(F.risingWorth(after)).toBe(F.risingWorth(before));
     expect(gateOf(before, after).lost).toEqual([]);
   }, 120_000);
+
+  it("and keeps it over moves back and forth: whether a plot counts as bare goes with the plot", () => {
+    const before = staged("large");
+    for (const p of before.land.plots) if (p.ring <= 3 && !before.plots.includes(p.plot)) before.plots.push(p.plot);
+    const ground = worldGround(world.size);
+    const home = (id: number) => {
+      const site = world.sites.find((s) => s.id === id);
+      if (site === undefined) throw new Error(`no site ${id}`);
+      return { ground, site, place: world.sites.indexOf(site) };
+    };
+    let [text, bodies] = [F.encode(before), new Map<string, string>()];
+    const worth: number[] = [F.risingWorth(before)];
+    for (const id of [189, 188, 189, 188]) {
+      const at = home(id);
+      const made = bodies.size === 0 ? relaid(at, text, bodies) : placing(ground, at.site, at.place, text, bodies);
+      if ("refused" in made) throw new Error(made.why);
+      bodies = new Map([[made.record.id, made.record.body]]);
+      text = made.text;
+      const y = F.decode(text, landsOf(text, bodies));
+      if (y === null) throw new Error("does not read back");
+      worth.push(F.risingWorth(y));
+    }
+    expect(new Set(worth).size).toBe(1);
+  }, 240_000);
 });

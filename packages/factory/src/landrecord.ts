@@ -79,6 +79,7 @@ const keptPlot = (p: PlotParts): Record<string, unknown> => ({
   ...(p.clearing ? { clearing: keptWants(p.clearing) } : {}),
   ...(p.area === undefined ? {} : { area: p.area }),
   ...(p.worth === undefined ? {} : { worth: p.worth }),
+  ...(p.bare === undefined ? {} : { bare: p.bare }),
 });
 
 /** The things that lie in a land's ground, in the tables' order. */
@@ -147,6 +148,8 @@ function plotOf(v: unknown): PlotParts | null {
   if (area === null || area === 0) return null;
   const worth = v.worth === undefined ? undefined : whole(v.worth, 1e12);
   if (worth === null) return null;
+  if (v.bare !== undefined && typeof v.bare !== "boolean") return null;
+  const bare = v.bare;
   return withClearing(
     {
       id: v.id,
@@ -157,6 +160,7 @@ function plotOf(v: unknown): PlotParts | null {
       step,
       ...(area === undefined ? {} : { area }),
       ...(worth === undefined ? {} : { worth }),
+      ...(bare === undefined ? {} : { bare }),
     },
     v.clearing,
   );
