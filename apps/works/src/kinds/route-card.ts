@@ -30,7 +30,7 @@ import {
   TICK_MS,
 } from "@sequoia-leaf/factory";
 import { amount } from "@sequoia-leaf/kit/dom.ts";
-import type { Action, Block } from "@sequoia-leaf/kit/face.ts";
+import type { Action, Block, Stat } from "@sequoia-leaf/kit/face.ts";
 import { tilesText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 
 /** A yard of yours as a sentence goes from it (`nameWords`): "home", "the outpost in Stonehill". */
@@ -99,26 +99,48 @@ const every = (r: RouteView, carts: number): string => timeText(cartEvery(r.leng
 /** "5 s": a cart's stand at each end. */
 const STAND = timeText((CART_STANDS * TICK_MS) / 1000);
 
-/** The route's numbers: the road, the carts and how often one leaves, what is on the road and at the far end. */
-function joinedBlocks(r: RouteView, load: boolean): Block[] {
-  const farName = r.town ? r.far : fromWords(r.far);
-  const way = load ? `Sends to ${farName}` : `Comes from ${farName}`;
-  const far = r.town
-    ? `${r.far} takes each load at its square as it comes.${r.wants ? ` Its order wants ${r.wants}.` : ""}${
-        r.half ? ` ${r.far} is not asking for ${r.half}, so it sells for half.` : ""
-      }`
+/** The route's numbers, a row each: where it goes, the road, the carts and how often one leaves, what is on the road and at the far end. */
+function joinedStats(r: RouteView, load: boolean): Stat[] {
+  const far: Stat[] = r.town
+    ? [
+        ...(r.wants ? [{ label: "Wants", value: r.wants }] : []),
+        ...(r.half ? [{ label: "Sells for half", value: r.half }] : []),
+      ]
     : load
-      ? `At the cart dock there, waiting to go on: ${whole(r.arrived)}.`
-      : `At the loading dock there, waiting for a cart: ${whole(r.waiting)} of ${whole(CART_HOLDS)}.`;
+      ? [{ label: "At the cart dock there", value: whole(r.arrived) }]
+      : [{ label: "Waiting there", value: `${whole(r.waiting)} of ${whole(CART_HOLDS)}` }];
   return [
-    { body: `${way}: ${tilesText(r.length)} of road.` },
-    {
-      body: `${whole(r.carts)} carts. A cart carries ${whole(CART_HOLDS)} things and takes ${timeText(r.round)} there and back, standing ${STAND} at each end, so one leaves every ${every(r, r.carts)}.`,
-    },
-    ...(r.begins > 0 ? [{ body: `The first cart leaves in ${timeText(r.begins)}.` }] : []),
-    { body: `On the road: ${whole(r.onRoad)} things. ${far}` },
+    { label: load ? "Sends to" : "Comes from", value: r.far },
+    { label: "Road", value: tilesText(r.length) },
+    { label: "Carts", value: whole(r.carts) },
+    { label: "A cart carries", value: whole(CART_HOLDS) },
+    { label: "There and back", value: timeText(r.round) },
+    { label: "Stands at each end", value: STAND },
+    { label: "A cart leaves", value: `every ${every(r, r.carts)}` },
+    ...(r.begins > 0 ? [{ label: "First cart leaves in", value: timeText(r.begins) }] : []),
+    { label: "On the road", value: whole(r.onRoad) },
+    ...far,
+  ];
+}
+
+/** What the route's rows cannot hold: that a town takes each load as it comes, and the most carts a road takes. */
+function joinedBlocks(r: RouteView): Block[] {
+  return [
+    ...(r.town ? [{ body: `${r.far} takes each load at its square as it comes.` }] : []),
     ...(r.price === null ? [{ body: `${cartsMostWords(r.length)}.` }] : []),
   ];
+}
+
+/** Why a cart dock is stopped, for the top of its card; nothing while it hands on, or for a loading dock. */
+export function routeTrouble(x: number, y: number, load: boolean, hands: RouteHands): Block[] {
+  const stops = load ? null : (hands.dockAt(x, y, load).joined?.stops ?? null);
+  return stops === null ? [] : [{ body: stopWords(stops) }];
+}
+
+/** A dock's route in rows: none while it is not joined. */
+export function routeStats(x: number, y: number, load: boolean, hands: RouteHands): Stat[] {
+  const d = hands.dockAt(x, y, load);
+  return d.joined === null ? [] : joinedStats(d.joined, load);
 }
 
 /** Which way a cart dock hands its load, and how it does: said on its card, joined or not. */
@@ -138,12 +160,10 @@ export function stopWords(s: Stop): string {
   return `Stopped: the ${name} ahead does not take ${ITEM_INFO[s.thing]?.many ?? "it"}.`;
 }
 
-/** What a cart dock's card says of how it hands on: what stops it first, then its route, its way, and at an outpost how the house is fed. */
+/** What a cart dock's card says of how it hands on: its route, its way, and at an outpost how the house is fed (what stops it is `routeTrouble`). */
 function cartDockBlocks(d: DockView): Block[] {
-  const stops = d.joined?.stops ?? null;
   return [
-    ...(stops === null ? [] : [{ body: stopWords(stops) }]),
-    ...(d.joined === null ? notJoined(d.loading) : joinedBlocks(d.joined, false)),
+    ...(d.joined === null ? notJoined(d.loading) : joinedBlocks(d.joined)),
     { body: HANDS_AHEAD },
     ...(d.outpost ? [{ body: FEEDING_THE_HOUSE }] : []),
   ];
@@ -153,7 +173,7 @@ function cartDockBlocks(d: DockView): Block[] {
 export function routeBlocks(x: number, y: number, load: boolean, hands: RouteHands): Block[] {
   const d = hands.dockAt(x, y, load);
   if (!load) return cartDockBlocks(d);
-  if (d.joined !== null) return joinedBlocks(d.joined, load);
+  if (d.joined !== null) return joinedBlocks(d.joined);
   return [
     { body: "Not sending anywhere yet. Send to… opens the map: pick a town there." },
     { body: `The first cart leaves ${CARTS_WAIT_WORDS} after you send it.` },

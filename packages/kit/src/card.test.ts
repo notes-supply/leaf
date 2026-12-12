@@ -69,6 +69,15 @@ describe("registering and describing", () => {
     expect(partsOf(full, false)).toEqual(["head", "glance", "chips", "stats", "sections", "blocks", "rows"]);
     expect(partsOf(full, true, true)).toEqual(["head", "glance"]);
   });
+  test("what is wrong comes first, straight under the head, above the numbers and rows", () => {
+    const stopped: Description = {
+      name: "Cart dock",
+      trouble: [{ body: "Stopped: nothing stands ahead of it to take what it holds." }],
+      stats: [{ label: "Road", value: "40 tiles" }],
+      blocks: [{ body: "It hands its load out of its front." }],
+    };
+    expect(partsOf(stopped, true)).toEqual(["head", "trouble", "stats", "blocks"]);
+  });
 });
 
 describe("one card at a time", () => {

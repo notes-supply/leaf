@@ -4,7 +4,7 @@
  * sale. A part of the yard's cards (`cards.ts`).
  */
 import type { Item, Plot } from "@sequoia-leaf/factory";
-import { type Action, type Block, close, type Description, type Row } from "@sequoia-leaf/kit/card.ts";
+import { type Action, type Block, close, type Description, type Row, type Section } from "@sequoia-leaf/kit/card.ts";
 import { amount, el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { coinsText, num, tilesText, whole } from "@sequoia-leaf/kit/say.ts";
 
@@ -123,14 +123,21 @@ const clearButton = (plot: Plot, other: string | null, hands: Pick<LandHands, "c
   on: () => (other === null ? void hands.clear(plot) : hands.refuse(`You are clearing ${other} already`)),
 });
 
-/** How an outpost's clearing gets its goods, said on a plot's card there. */
-export const BY_CART =
-  "They come by cart from home: a loading dock at home sends them to a cart dock here, which hands them into the house, facing it or by a belt.";
+/** How an outpost's clearing gets its goods, on a plot's card there: the way from home, a numbered row each step. */
+export const BY_CART: Section = {
+  s: "says",
+  label: "By cart from home",
+  lines: [
+    { text: "1. A loading dock at home" },
+    { text: "2. A cart dock here" },
+    { text: "3. The house, facing it or by a belt" },
+  ],
+};
 
 /** What a plot's clearing says on its card: what it wants before it is taken on (at an outpost, how its goods come), or that it is being cleared. */
 function clearingBlocks(c: ClearingPrint | null): Block[] {
   if (c?.state === "to clear" && c.cart)
-    return [{ body: `Clear it: ${c.words}, delivered to the house. ${BY_CART} Then it can be bought.` }];
+    return [{ body: `Clear it: ${c.words}, delivered to the house. Then it can be bought.` }];
   if (c?.state === "to clear")
     return [{ body: `Clear it: ${c.words}, delivered to the depot. Then it can be bought.` }];
   if (c?.state === "clearing") return [{ body: "Being cleared. Hand it over in Orders once everything is delivered." }];
@@ -213,6 +220,7 @@ export function plotCard(p: PlotPrint, hands: Pick<LandHands, "buy" | "clear" | 
     tag: p.why,
     ...plotAside(p),
     blocks: plotBlocks(p, buys),
+    ...(c?.state === "to clear" && c.cart ? { sections: [BY_CART] } : {}),
     rows: [...deliveredRow(c), ground],
     actions: buys ? [buyButton(p, hands)] : clears,
   };

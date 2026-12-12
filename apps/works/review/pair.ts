@@ -413,6 +413,21 @@ function offerViews(): View[] {
   ];
   const saltby = "worksScreenAt(2011, 3235)";
   const dock = "(() => { const d = works.where('loading')[0]; return works.page(d.x, d.y); })()";
+  const troubled =
+    "(() => { const d = works.trouble()[0] ?? works.where('gatherer')[0]; return works.page(d.x, d.y); })()";
+  // A machine waiting on its output: the first gatherer, the tiles round it taken up, left to fill; then its card.
+  const toTrouble = [
+    [
+      "eval",
+      "(() => { works.close(); const g = works.where('gatherer')[0]; if (!g) return 'no gatherer'; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) works.remove(g.x + dx, g.y + dy); works.look(g.x, g.y); return 'cut off'; })()",
+    ],
+    ["wait", 20000],
+    [
+      "eval",
+      "(() => { const g = works.trouble()[0] ?? works.where('gatherer')[0]; works.look(g.x, g.y); return works.trouble().length + ' in trouble'; })()",
+    ],
+    ["wait", 1500],
+  ];
   // Each view puts away the last one's card first: a press on the dock while its card is pinned would put it away.
   // Sent once (the nearest town: the list's first "Send here", or the map's first town), Send to is refused after.
   const routed = [
@@ -482,6 +497,14 @@ function offerViews(): View[] {
         ["wait", 1500],
       ],
     },
+    {
+      name: "p360-town",
+      what: "Saltby tapped, a small phone",
+      w: 360,
+      h: 800,
+      ratio: 3,
+      acts: [...back, ...send, ["finger", "down", saltby], ["wait", 60], ["finger", "up", saltby], ["wait", 1500]],
+    },
     { name: "side-send", what: "Send to a town", ...SIDE, acts: [...back, ...send] },
     {
       name: "home",
@@ -494,9 +517,23 @@ function offerViews(): View[] {
         fonts,
       ],
     },
+    {
+      name: "p412-trouble",
+      what: "The first piece in trouble, by a finger",
+      ...PHONE,
+      acts: [...back, ...toTrouble, ["finger", "down", troubled], ["wait", 60], ["finger", "up", troubled], ...cardUp],
+    },
+    {
+      name: "desk-trouble",
+      what: "The first piece in trouble, by a mouse",
+      ...desk,
+      acts: [...back, ...toTrouble, ["downAt", troubled], ["upAt", troubled], ...cardUp],
+    },
     { name: "dock", what: "A loading dock's card, by a mouse", ...narrow, acts: byMouse },
     { name: "phone-dock", what: "A loading dock's card, by a finger", w: 390, h: 844, ratio: 3, acts: byFinger },
     { name: "desk-dock", what: "A loading dock's card, by a mouse", w: W, h: H, ratio: 1, acts: byMouse },
+    { name: "p360-dock", what: "A loading dock's card, a small phone", w: 360, h: 800, ratio: 3, acts: byFinger },
+    { name: "p412-dock", what: "A loading dock's card, a phone", ...PHONE, acts: byFinger },
     {
       name: "dock-cat",
       what: 'The cat asked "get more carts?", and Show me pressed',

@@ -101,9 +101,8 @@ test("a plot to clear at an outpost: its goods go to the house, and its card say
   await opened(nine(), 1_000_000);
   const home = card("workings");
   const p = { ...home, clearing: home.clearing && { ...home.clearing, cart: true } };
-  expect(bodies(p)[0]).toBe(
-    `Clear it: 600 lanterns and 900 pipes, delivered to the house. ${BY_CART} Then it can be bought.`,
-  );
+  expect(bodies(p)[0]).toBe("Clear it: 600 lanterns and 900 pipes, delivered to the house. Then it can be bought.");
+  expect(plotCard(p, hands).sections).toEqual([BY_CART]);
   expect(plotCard(p, hands).actions?.map((a) => a.label)).toEqual(["Clear it"]);
   page.done();
 });

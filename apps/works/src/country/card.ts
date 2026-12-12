@@ -157,6 +157,8 @@ export interface Card {
   readonly gift?: { readonly banner: string; readonly trap: string; readonly coins: string };
   /** Coins the card gives, shown under the coin picture as `coinsGiven` says them: a land refund. */
   readonly given?: number;
+  /** Facts of one value each, a row each under the lines: a town's road from the dock that picks it. */
+  readonly facts?: readonly (readonly [label: string, value: string])[];
 }
 export interface Status {
   readonly text: string;

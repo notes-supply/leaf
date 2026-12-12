@@ -308,6 +308,16 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
           ? el("p", "k-read", {}, l)
           : el("p", "k-read", {}, "Home of ", el("span", "k-pix", {}, playerName(l))),
       ),
+      card.facts === undefined
+        ? null
+        : el(
+            "div",
+            "c-goods",
+            {},
+            ...card.facts.map(([label, value]) =>
+              el("div", "c-pair", {}, el("span", "k-label", {}, label), el("b", "", {}, value)),
+            ),
+          ),
       ...(card.town ? townRows(card.town, goodPicture, travel) : []),
       card.gift === undefined ? null : giftRow(card.gift),
       // Coins a card gives (a land refund): the coin picture over its value, as the gift's Coins are drawn.
