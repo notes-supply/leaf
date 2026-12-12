@@ -1,40 +1,45 @@
 name: News
 
 # The patch notes in the town's News tab (apps/town/notes/<id>.json) reach Discord as one digest a
-# day, at 17:00 UTC: each note's title and first sentence, newest first, for every note out since the
-# channel's last digest; with nothing new there is no post. A note marked `"post": "now"` is posted
-# alone and in full once it is out, and is left out of the digest. Each goes to Discord by each webhook kept as the secrets NEWS_WEBHOOK, NEWS_WEBHOOK_2 and NEWS_WEBHOOK_3 (Sequoia's
-# #leafing-in-the-wind), each in its own job, so one that fails or hangs never keeps the notes from
-# the others. A secret that is not set is skipped. A channel added later takes only notes dated from
-# its `since`, so it is not sent the week before it.
+# day: each note's title and first sentence, newest first, for every note out since the channel's
+# last digest. A note marked `"post": "now"` is posted alone and in full once it is out, and is left
+# out of the digest. Each goes to Discord by each webhook kept as the secrets NEWS_WEBHOOK,
+# NEWS_WEBHOOK_2 and NEWS_WEBHOOK_3 (Sequoia's #leafing-in-the-wind), each in its own job, so one that
+# fails or hangs never keeps the notes from the others. A secret that is not set is skipped. A
+# channel added later takes only notes dated from its `since`, so it is not sent the week before it.
 # A note is out from its `at`, so one merged ahead of its day (a banner's) waits for it.
 #
 # Each channel keeps its own record: a note it took is marked on the commit that added the note, as
 # the commit status `news/<channel>/<note id>`, whether it went alone or in a digest. Each run, on a
 # merge and twice an hour, posts every `"post": "now"` note that is out, in the last week, and not yet
-# marked for that channel; the digest run posts the rest of those too. It marks only what the
-# channel took (posted with ?wait=true, so a 2xx means Discord saved it): a 429, a 5xx or no answer
-# is tried again on the next run that posts it, the next day's digest for a digest's notes. A digest
-# past Discord's 2,000 characters goes on in a second post, between notes. A mark that cannot be written fails the job once the rest are
-# posted. Which notes is `toPost`'s to say, how they are posted `postsOf`'s and what counts as taken `deliver`'s
-# (apps/town/src/notes.ts, tested there); apps/town/review/news.ts runs them. A note changed after
-# it was posted is not posted again. A note's record is on the commit that first added its id, to its
-# own file or, for the notes older than the files, to apps/town/src/notes.json.
+# marked for that channel. From 17:00 UTC the day's digest is due: the first run after that sends the
+# rest of those too (GitHub drops many timed runs, so a merge or a later timed run catches it up) and
+# marks the day as `news/<channel>/digest/<date>` on the commit that began the record, which every
+# run already finds; later runs that day send no second digest. A day with nothing to send is not
+# marked. A run before 17:00, or after the day's mark, reads no note's marks unless a `"post": "now"`
+# note is due. It marks only what the channel took (posted with ?wait=true, so a 2xx means Discord
+# saved it): a 429, a 5xx or no answer leaves the day unmarked, and the next run tries again. A
+# digest past Discord's 2,000 characters goes on in a second post, between notes. A mark that cannot
+# be written fails the job once the rest are posted. Which notes is `toPost`'s to say, what a run
+# posts `planRun`'s, how `postsOf`'s and what counts as taken `deliver`'s (apps/town/src/notes.ts,
+# tested there); apps/town/review/news.ts runs them. A note changed after it was posted is not posted
+# again. A note's record is on the commit that first added its id, to its own file or, for the notes
+# older than the files, to apps/town/src/notes.json.
 on:
   push:
     branches: [main]
     paths: [apps/town/notes/**]
   schedule:
     - cron: "11,41 * * * *"
-    # The day's digest. Its notes are the channel's unmarked ones, so a late run still posts each once.
+    # The first chance at the day's digest; any later run that day sends it if this one is dropped.
     - cron: "0 17 * * *"
   # GitHub may start a timed run late or not at all; a note due at a moment (a banner's) can also be
-  # posted by starting this by hand or from a scheduled job (`gh workflow run news.yml`), and a missed
-  # digest with `-f digest=true`.
+  # posted by starting this by hand or from a scheduled job (`gh workflow run news.yml`), and the
+  # digest with `-f digest=true`, which sends it even before 17:00 (as the day of the last 17:00).
   workflow_dispatch:
     inputs:
       digest:
-        description: Post the digest of the notes not yet posted
+        description: Post the digest of the notes not yet posted, even before 17:00 UTC
         type: boolean
         default: false
 
@@ -89,7 +94,7 @@ jobs:
           NAME: ${{ matrix.webhook }}
           WEBHOOK: ${{ secrets[matrix.webhook] }}
           SINCE: ${{ matrix.since }}
-          DIGEST: ${{ github.event.schedule == '0 17 * * *' || inputs.digest == true }}
+          DIGEST: ${{ inputs.digest == true }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail

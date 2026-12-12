@@ -1,4 +1,14 @@
-import { deliver, everyPage, type Note, NOTES, patiently, type Post, postsOf, toPost } from "../src/notes.ts";
+import {
+  deliver,
+  digestSent,
+  everyPage,
+  type Note,
+  NOTES,
+  patiently,
+  planRun,
+  type Post,
+  toPost,
+} from "../src/notes.ts";
 import { addedBy, unrecorded } from "./added.ts";
 
 const WORKFLOW = ".github/workflows/news.yml";
@@ -16,10 +26,12 @@ function git(...args: string[]): string {
 }
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
-function recordSince(): number {
-  const first = git("log", "--reverse", "--format=%ct", `-S${RECORDS}`, "--", WORKFLOW).split("\n")[0] ?? "";
-  if (first === "") throw new Error("news.ts: no commit of the workflow keeps a record. Is the history fetched?");
-  return Number(first) * 1000;
+/** The commit that began the record, and when: each channel's day marks are on it, so every run finds them. */
+function recordStart(): { sha: string; at: number } {
+  const first = git("log", "--reverse", "--format=%H %ct", `-S${RECORDS}`, "--", WORKFLOW).split("\n")[0] ?? "";
+  const [sha = "", at = ""] = first.split(" ");
+  if (sha === "") throw new Error("news.ts: no commit of the workflow keeps a record. Is the history fetched?");
+  return { sha, at: Number(at) * 1000 };
 }
 
 const API = `https://api.github.com/repos/${env("GITHUB_REPOSITORY")}`;
@@ -30,10 +42,11 @@ const HEADERS = {
 };
 const CHANNEL = env("NAME");
 const DRY = process.argv.includes("--dry");
-// The day's digest run (17:00 UTC, or by hand): the notes not posted at once go out together.
-const DIGEST = process.env["DIGEST"] === "true";
+// Started by hand to send the digest, even before 17:00 UTC.
+const FORCED = process.env["DIGEST"] === "true";
 const PAGE = 100;
 const contextOf = (id: string): string => `news/${CHANNEL}/${id}`;
+const dayContext = (day: string): string => `news/${CHANNEL}/digest/${day}`;
 
 // GitHub refuses a burst of reads (its secondary rate limit): each is asked in turn and waits out a refusal.
 const github = (url: string, init: RequestInit = {}): Promise<Response> =>
@@ -55,45 +68,55 @@ async function marked(sha: string): Promise<ReadonlySet<string>> {
 }
 
 const added = addedBy(process.cwd());
+const record = recordStart();
 const from = process.env["SINCE"] ? Date.parse(process.env["SINCE"]) : Number.NEGATIVE_INFINITY;
 if (Number.isNaN(from)) throw new Error("news.ts: SINCE is not a time");
+const now = Date.now();
 const due = toPost(NOTES, {
-  now: Date.now(),
-  since: recordSince(),
+  now,
+  since: record.at,
   from,
   merged: (id) => added.get(id)?.at ?? Number.NEGATIVE_INFINITY,
   taken: () => false,
 });
-// Off the digest run only a "post": "now" note can go out; with none due, no mark is read.
-const sendable = DIGEST ? due : due.filter((n) => n.post === "now");
-if (sendable.length === 0) {
-  console.log(`${CHANNEL}: ${due.length} due, none posts before the digest; nothing read or posted.`);
-  process.exit(0);
+
+// The day marks are the newest statuses on the record's commit (3 a day), so its first page holds today's.
+async function sent(day: string): Promise<boolean> {
+  return (await statusesOf(record.sha, 1)).some(
+    (s) => isRecord(s) && s.state === "success" && s.context === dayContext(day),
+  );
 }
-const lost = unrecorded(
-  sendable.map((n) => n.id),
-  added,
-);
-if (lost.length > 0) {
-  for (const id of lost) console.log(`::error::No commit is known to have added the note ${id}: nothing is posted.`);
-  process.exit(1);
+async function takenOf(notes: readonly Note[]): Promise<ReadonlySet<string>> {
+  const lost = unrecorded(
+    notes.map((n) => n.id),
+    added,
+  );
+  if (lost.length > 0) {
+    for (const id of lost) console.log(`::error::No commit is known to have added the note ${id}: nothing is posted.`);
+    process.exit(1);
+  }
+  const contexts = new Set<string>();
+  for (const sha of new Set(notes.flatMap((n) => added.get(n.id)?.sha ?? []))) {
+    // oxlint-disable-next-line no-await-in-loop -- one read at a time, as GitHub asks of automated clients
+    for (const context of await marked(sha)) contexts.add(context);
+  }
+  return new Set(notes.filter((n) => contexts.has(contextOf(n.id))).map((n) => n.id));
 }
-const shas = [...new Set(sendable.flatMap((n) => added.get(n.id)?.sha ?? []))];
-const taken = new Set<string>();
-for (const sha of shas) {
-  // oxlint-disable-next-line no-await-in-loop -- one read at a time, as GitHub asks of automated clients
-  for (const context of await marked(sha)) taken.add(context);
-}
-const untaken = sendable.filter((n) => !taken.has(contextOf(n.id)));
-const posts = postsOf(untaken, DIGEST);
-const waiting = due.length - sendable.length;
+
+const plan = await planRun(due, { now, forced: FORCED, sent, taken: takenOf });
+const { posts, waiting } = plan;
+const digest = plan.day === null ? "no digest" : `the digest of ${plan.day}`;
 
 if (DRY) {
   const would = posts.map((p) => p.notes.map((n) => n.id).join(" + ")).join(", ") || "none";
   console.log(
-    `${CHANNEL}: ${due.length} due, ${sendable.length - untaken.length} marked taken, ${waiting} waiting for the digest; would post ${posts.length} (${would}).`,
+    `${CHANNEL}: ${due.length} due, ${digest}, ${plan.had} marked taken, ${waiting} waiting; would post ${posts.length} (${would}).`,
   );
   for (const p of posts) console.log(JSON.stringify(p.message, null, 2));
+  process.exit(0);
+}
+if (posts.length === 0) {
+  console.log(`${CHANNEL}: ${due.length} due, ${digest}, ${waiting} waiting; nothing to post.`);
   process.exit(0);
 }
 
@@ -113,21 +136,27 @@ async function send(p: Post): Promise<number> {
   await Bun.sleep(1000);
   return answer;
 }
-async function keep(n: Note): Promise<boolean> {
-  const sha = added.get(n.id)?.sha;
+async function mark(sha: string, context: string, description: string): Promise<boolean> {
   const res = await github(`${API}/statuses/${sha}`, {
     method: "POST",
-    body: JSON.stringify({ state: "success", context: contextOf(n.id), description: "Posted to Discord" }),
+    body: JSON.stringify({ state: "success", context, description }),
   }).catch(() => null);
   return res?.ok === true;
 }
+const keep = (n: Note): Promise<boolean> => mark(added.get(n.id)?.sha ?? "", contextOf(n.id), "Posted to Discord");
 
 const { took, left, unmarked } = await deliver(posts, send, keep);
+const day = digestSent(plan, left);
+const dayKept = day === null || (await mark(record.sha, dayContext(day), "The day's digest, posted to Discord"));
 console.log(
-  `${CHANNEL}: took ${took.length} in ${posts.length} posts (${took.join(", ") || "none"}); left ${left.length}; ${waiting} wait for the digest.`,
+  `${CHANNEL}: ${digest}; took ${took.length} in ${posts.length} posts (${took.join(", ") || "none"}); left ${left.length}; ${waiting} wait.`,
 );
+if (!dayKept)
+  console.log(
+    `::error::${CHANNEL} had the digest of ${day}, but the day could not be marked; a later run that day may send another.`,
+  );
 for (const id of left)
   console.log(`::error::${CHANNEL} did not take the note ${id}; the next run that posts it tries it again.`);
 for (const id of unmarked)
   console.log(`::error::${CHANNEL} took the note ${id}, but it could not be marked; the next run may post it again.`);
-process.exitCode = left.length + unmarked.length > 0 ? 1 : 0;
+process.exitCode = left.length + unmarked.length > 0 || !dayKept ? 1 : 0;
