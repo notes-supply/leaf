@@ -623,7 +623,7 @@ export function overPlan(
   view?: readonly [number, number],
 ): void {
   hazeOnPlan(g, y, dx, dy, p.px);
-  if (borders && !p.sited) drawPlanBorders(g, y, dx, dy, p.px, view);
+  if (borders) drawPlanBorders(g, y, dx, dy, p.px, view);
   const W = y.land.w;
   // The depot: a pale line round its nine tiles.
   const [cx, cy] = y.land.depot;

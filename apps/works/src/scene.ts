@@ -642,7 +642,7 @@ export function drawYard(art: Art, now: Moment): boolean {
     lap("standing");
     lampLayer(f, others, live.length === 0 ? stills : stills.filter((d) => !live.includes(d)));
     lap("dusk");
-    overYard(g, w, cx, cy, W, H, S.t, seamsShown());
+    overYard(g, w, cx, cy, W, H, S.t, S.borders);
     for (const o of others) overYard(g, o.d.yard, o.f.cx, o.f.cy, W, H, o.d.t, false, o.d.runs);
     marksLayer(f);
     lap("marks");
@@ -1122,12 +1122,6 @@ interface Still {
 /** The still being drawn, if any: what is the running yard's alone (the pinned tile, a plot being cleared) is not looked at for it. */
 const stillNow: { of: Still | null } = { of: null };
 /** A plot being cleared before the member's eyes: the running yard's alone. */
-/**
- * Whether the seams between the yard's own plots are drawn (`S.borders`, the B key): on a yard on its site only while a
- * tool is in hand, so the land it owns reads as one piece of ground and the plots show when you build.
- */
-const seamsShown = (): boolean => S.borders && (S.hand.is !== "idle" || !yardOnCountry(S.world.land));
-
 const clearingOf = (p: Plot) => (stillNow.of === null ? S.clearing.get(p) : undefined);
 /** What the screen remembers of each still's pieces, by its yard; and its art, the running yard's with its land's own. */
 const stillMem = new WeakMap<Yard, Memory>();
