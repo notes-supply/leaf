@@ -1,9 +1,12 @@
 /**
  * Neighbours' yards far out: from 2 pixels a tile in, a yard is its plan (`plan.ts`), its whole land
- * as your own is drawn (`far.ts`), where its site lies. The plans are few and used again, one a still
- * held, each painted again only when its yard changed.
+ * as your own is drawn (`far.ts`), where its site lies. Each yard in view has a plan of its own, painted
+ * again only when its yard changed; a yard out of view is not drawn. When a frame makes a plan, those
+ * not drawn lately go once they hold more than `SPARE_PIXELS` past what the frame draws, the least
+ * lately drawn first: what is kept is bounded by the screen, not by how many homes there are, and a
+ * frame that makes none looks at no other.
  */
-import type { Yard } from "@sequoia-leaf/factory";
+import type { Land, Yard } from "@sequoia-leaf/factory";
 import type { Painter, Sheet } from "@sequoia-leaf/kit/painter.ts";
 
 import type { Layout } from "../layout.ts";
@@ -17,89 +20,84 @@ export interface FarYard {
   readonly y: number;
 }
 
-/** One plan in hand: whose it is, its cut picture as last made, and the sheet the painter keeps it on. */
+/** One yard's plan in hand at a size: its picture as last put on the card, the sheet the painter keeps it on, and the frame it was last drawn in. */
 interface InHand {
   readonly plan: Plan;
-  yard: Yard | null;
-  cut: { c: HTMLCanvasElement; painted: number } | null;
-  /** How many times its cut picture was made, and which of them its sheet holds. */
-  made: number;
   sheet: Sheet | null;
+  /** Which painting of the plan the sheet holds; -1 once the card took it back. */
   put: number;
   used: number;
 }
 
-/** The most neighbours' plans kept at a size: one a still the page holds (`STILLS_HELD`). */
-const PLANS_HELD = 12;
+/** Pixels of plans kept past those a frame draws, for the yards just out of view as it moves: four large screens. */
+const SPARE_PIXELS = 4 * 2560 * 1440;
+
+const pixelsOf = (hand: InHand): number => hand.plan.c.width * hand.plan.c.height;
 
 export class FarYards {
-  /** The plans in hand, by their pixels a tile. */
-  readonly #hands = new Map<number, InHand[]>();
+  /** The plans in hand, by their pixels a tile, then by the yard's land. */
+  readonly #hands = new Map<number, Map<Land, InHand>>();
   /** The painter the plans' sheets are on: every sheet in hand is its. */
   #painter: Painter | null = null;
   #frame = 0;
 
-  /** A neighbour's still let go (its yard): its plans in hand are free again, holding nothing of it, and their sheets go off the card at once. */
+  /** A neighbour's still let go (its yard): its plans go, and their sheets off the card at once. */
   forget(yard: Yard): void {
-    for (const hands of this.#hands.values())
-      for (const hand of hands) {
-        if (hand.yard !== yard) continue;
-        if (hand.sheet !== null) this.#painter?.drop(hand.sheet);
-        Object.assign(hand, { yard: null, cut: null, sheet: null, put: -1, used: 0 });
-        // Its plan holds nothing of the land it painted: painted again whole for whoever takes it next.
-        Object.assign(hand.plan, { land: null, window: null, drawn: new Uint32Array(0), turn: -1 });
-      }
+    for (const hands of this.#hands.values()) {
+      const hand = hands.get(yard.land);
+      if (hand === undefined) continue;
+      if (hand.sheet !== null) this.#painter?.drop(hand.sheet);
+      hands.delete(yard.land);
+    }
   }
 
-  /** Draws each yard's plan at `P` pixels a tile, its whole land, its corner where the yard says. */
-  draw(g: Painter, yards: readonly FarYard[], P: number): void {
+  /** Draws each yard's plan at `P` pixels a tile, its whole land, its corner where the yard says; none out of a `view` that big. */
+  draw(g: Painter, yards: readonly FarYard[], P: number, view?: readonly [number, number]): void {
     this.#frame++;
     this.#painter = g;
+    const hands = this.#hands.get(P) ?? new Map<Land, InHand>();
+    this.#hands.set(P, hands);
+    let made = false;
     for (const y of yards) {
-      const hand = this.#handFor(g, P, y.yard);
-      const pic = this.#pictureOf(hand, y);
+      const { w, h } = y.yard.land;
+      if (view !== undefined && (y.x >= view[0] || y.y >= view[1] || y.x + w * P <= 0 || y.y + h * P <= 0)) continue;
+      let hand = hands.get(y.yard.land);
+      if (hand === undefined) {
+        hands.set(y.yard.land, (hand = { plan: makePlan(P, true), sheet: null, put: -1, used: 0 }));
+        made = true;
+      }
+      hand.used = this.#frame;
+      const pic = paintPlan(hand.plan, y.yard, y.layout);
       if (hand.sheet?.w !== pic.width || hand.sheet.h !== pic.height) {
         if (hand.sheet !== null) g.drop(hand.sheet);
         // The card may take back what the sheet holds: then the plan is put on it again at the next frame.
+        const held = hand;
         hand.sheet = g.sheet(pic.width, pic.height, () => {
-          hand.put = -1;
+          held.put = -1;
         });
         hand.put = -1;
       }
-      if (hand.put !== hand.made) {
-        hand.put = hand.made;
+      if (hand.put !== hand.plan.painted) {
+        hand.put = hand.plan.painted;
         hand.sheet.put(pic, 0, 0);
       }
       g.from(hand.sheet, 0, 0, pic.width, pic.height, y.x, y.y);
     }
+    if (made) this.#trim(g);
   }
 
-  /** The plan a yard is drawn with: its own as last time, else one free or the least lately used, taken over. */
-  #handFor(g: Painter, P: number, yard: Yard): InHand {
-    const hands = this.#hands.get(P) ?? [];
-    this.#hands.set(P, hands);
-    let hand = hands.find((h) => h.yard?.land === yard.land);
-    if (hand === undefined) {
-      if (hands.length < PLANS_HELD) {
-        hand = { plan: makePlan(P, true), yard: null, cut: null, made: 0, sheet: null, put: -1, used: 0 };
-        hands.push(hand);
-      } else hand = hands.toSorted((a, b) => a.used - b.used)[0] ?? hands[0];
-      if (hand === undefined) throw new Error("No plan in hand");
+  /** After a plan was made: the plans not drawn this frame, least lately drawn first, let go while all held hold more than this frame's and `SPARE_PIXELS`. */
+  #trim(g: Painter): void {
+    const all: InHand[] = [];
+    for (const hands of this.#hands.values()) all.push(...hands.values());
+    const drawn = all.reduce((n, hand) => n + (hand.used === this.#frame ? pixelsOf(hand) : 0), 0);
+    let held = all.reduce((n, hand) => n + pixelsOf(hand), 0);
+    if (held <= drawn + SPARE_PIXELS) return;
+    for (const hand of all.filter((x) => x.used !== this.#frame).toSorted((a, b) => a.used - b.used)) {
+      if (held <= drawn + SPARE_PIXELS) break;
+      held -= pixelsOf(hand);
       if (hand.sheet !== null) g.drop(hand.sheet);
-      Object.assign(hand, { cut: null, sheet: null, put: -1 });
+      for (const hands of this.#hands.values()) for (const [land, x] of hands) if (x === hand) hands.delete(land);
     }
-    hand.yard = yard;
-    hand.used = this.#frame;
-    return hand;
-  }
-
-  /** A yard's plan, its whole land: a picture made again only when the plan was painted again. */
-  #pictureOf(hand: InHand, y: FarYard): HTMLCanvasElement {
-    const pic = paintPlan(hand.plan, y.yard, y.layout);
-    if (hand.cut?.painted !== hand.plan.painted) {
-      hand.cut = { c: pic, painted: hand.plan.painted };
-      hand.made++;
-    }
-    return pic;
   }
 }

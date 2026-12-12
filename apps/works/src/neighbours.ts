@@ -58,8 +58,34 @@ const on: {
   mine: number | null;
   readAt: number;
   held: Map<number, Held>;
+  /** How many stills are being asked for now. */
+  asking: number;
+  /** Counts each change to a neighbour held: a still come, or more of one made ready (`neighboursVersion`). */
+  version: number;
   near: { key: string; sites: ReadonlyMap<number, Box> };
-} = { claims: [], mine: null, readAt: -CLAIMS_MS, held: new Map(), near: { key: "", sites: new Map() } };
+  /**
+   * The claims on the sites in or beside the view, nearest its middle first, found again only when the claims or those
+   * sites change (the view crosses a `STEP`); and once every one of them is drawn, the list drawn, at the version it was.
+   */
+  claimed: {
+    claims: readonly Claim[];
+    sites: ReadonlyMap<number, Box>;
+    in: readonly { c: Claim; box: Box }[];
+    drawn: { list: readonly StillDrawn[]; version: number } | null;
+  };
+} = {
+  claims: [],
+  mine: null,
+  readAt: -CLAIMS_MS,
+  held: new Map(),
+  asking: 0,
+  version: 0,
+  near: { key: "", sites: new Map() },
+  claimed: { claims: [], sites: new Map(), in: [], drawn: null },
+};
+
+/** Changes when a neighbour held changes: a still come, or more of one made ready, so whether it is drawn (`neighbourDrawn`). */
+export const neighboursVersion = (): number => on.version;
 
 /** The world's home sites, found once. */
 const homes = new WeakMap<World, readonly Site[]>();
@@ -79,6 +105,7 @@ async function readClaims(): Promise<void> {
 /** A neighbour's yard asked of Leaf for the claim `c`, decoded and kept by its holder and the revision Leaf handed back. */
 async function askStill(c: Claim, held: Held): Promise<void> {
   held.asking = true;
+  on.asking++;
   // Asked once a claim's revision: one that fails, or comes back later than asked, is not asked again till the claim moves.
   held.asked = c.rev;
   try {
@@ -101,6 +128,9 @@ async function askStill(c: Claim, held: Held): Promise<void> {
     held.laid = held.ground = false;
   } finally {
     held.asking = false;
+    on.asking--;
+    // A request ended, with a still or without: what is drawn, and who may be asked next, are worked out again.
+    on.version++;
   }
 }
 
@@ -149,17 +179,24 @@ export function neighboursIn(view: Box): readonly StillDrawn[] {
     on.readAt = performance.now();
     void readClaims();
   }
-  const [mx, my] = [view.x + view.w / 2, view.y + view.h / 2];
-  const away = (b: Box): number => Math.hypot(b.x + b.w / 2 - mx, b.y + b.h / 2 - my);
-  let asking = [...on.held.values()].filter((h) => h.asking).length;
-  const until = performance.now() + READY_MS;
-  const out: StillDrawn[] = [];
-  for (const { c, box } of on.claims
-    .flatMap((claim) => {
+  // The claims round the view, nearest its middle first, worked out as the view crosses a step or the claims change; and
+  // once all of them are drawn, the same list till then or till a neighbour changes: a frame does no work a home.
+  if (on.claimed.claims !== on.claims || on.claimed.sites !== near) {
+    const [mx, my] = [view.x + view.w / 2, view.y + view.h / 2];
+    const away = (b: Box): number => Math.hypot(b.x + b.w / 2 - mx, b.y + b.h / 2 - my);
+    const claims = on.claims;
+    const round = claims.flatMap((claim) => {
       const site = near.get(claim.site);
       return site ? [{ c: claim, box: site }] : [];
-    })
-    .toSorted((a, b) => away(a.box) - away(b.box))) {
+    });
+    on.claimed = { claims, sites: near, in: round.toSorted((a, b) => away(a.box) - away(b.box)), drawn: null };
+  }
+  const kept = on.claimed.drawn;
+  if (kept !== null && kept.version === on.version) return kept.list;
+  let asking = on.asking;
+  const until = performance.now() + READY_MS;
+  const out: StillDrawn[] = [];
+  for (const { c, box } of on.claimed.in) {
     // Who holds a site is part of what is kept for it: a new holder's yard is asked for afresh.
     let held = on.held.get(c.site);
     if (held?.player !== c.player) {
@@ -179,6 +216,7 @@ export function neighboursIn(view: Box): readonly StillDrawn[] {
     const still = ready(held, box, until);
     if (still) out.push(still);
   }
+  if (out.length === on.claimed.in.length) on.claimed.drawn = { list: out, version: on.version };
   return out;
 }
 
@@ -202,17 +240,20 @@ function ready(held: Held, at: Box, until: number): StillDrawn | null {
     const art = performance.now() < until ? artOf(still.yard.land, until) : null;
     if (art === null) return null;
     held.still = { ...still, art };
+    on.version++;
     return null;
   }
   if (performance.now() >= until) return null;
   if (!held.laid) {
     layout(still.yard);
     held.laid = true;
+    on.version++;
     return null;
   }
   if (!held.ground) {
     groundOf(still.yard.land);
     held.ground = true;
+    on.version++;
     return null;
   }
   return still;

@@ -15,8 +15,11 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { must as sure } from "@sequoia-leaf/kit/util.ts";
 
+import { labelIndex } from "./country-behind.ts";
+import { keptList, type Label, type LabelSize } from "./country/card.ts";
 import { drawPlan } from "./far.ts";
 import { layout } from "./layout.ts";
+import { FarYards } from "./map/yards.ts";
 import { dashes } from "./marks.ts";
 import { makePlan, paintPlan, planShown } from "./plan.ts";
 import { S } from "./state.ts";
@@ -221,5 +224,68 @@ describe("a plan's picture", () => {
     paintPlan(whole, y, layout(y));
     expect(planShown(again, y)).toBe(true);
     expect([...again.drawn]).toEqual([...whole.drawn]);
+  });
+});
+
+describe("neighbours' plans far out", () => {
+  test("twenty in view are each painted and put on the card once, not again each frame; one out of view is never drawn", () => {
+    const yards = Array.from({ length: 21 }, (_, k) => {
+      const y = create({ land: bareLand(18, 9, [[2, 4, "deadfall"]], [12, 4]), tier: 4, seed: k + 1 });
+      // Twenty in a grid in a 600 by 400 view, 4 pixels a tile; the last past its right edge.
+      return { yard: y, layout: layout(y), x: k < 20 ? (k % 5) * 80 : 700, y: Math.floor(k / 5) * 40 };
+    });
+    const p = sure(Painter.open(document.createElement("canvas"), scope()), "painter");
+    const far = new FarYards();
+    /** A frame: how many plans were put on the card. */
+    const frame = (): number => {
+      card.clear();
+      p.begin(null);
+      far.draw(p, yards, 4, [600, 400]);
+      p.end();
+      return card.copied.filter((c) => c.w === 18 * 4).length;
+    };
+    expect(frame()).toBe(20);
+    expect(frame()).toBe(0);
+    expect(frame()).toBe(0);
+  });
+});
+
+describe("the map's labels", () => {
+  test("are made once and indexed once across ten still frames and ten panning ones, and again only when what they say changes", () => {
+    const world = { towns: [] };
+    const claims = { claims: [] };
+    // Forty sites' names, eight to a row a hundred tiles apart.
+    const labels: Label[] = Array.from({ length: 40 }, (_, n) => ({
+      text: `Site ${n}`,
+      x: (n % 8) * 100,
+      y: Math.floor(n / 8) * 100,
+      room: { tiles: 50, among: n % 2 === 0 ? "free" : "held" },
+    }));
+    const counted = { made: 0, sized: 0 };
+    const kept = keptList<readonly Label[]>();
+    const sizeOf = (): LabelSize => {
+      counted.sized++;
+      return { w: 40, h: 10, ax: 20, post: 5, postW: 2, postX: -1 };
+    };
+    /** A frame looking at the tiles from `x0` across: the labels it is handed and those it tries. */
+    const frame = (x0: number, of: unknown = claims): { list: readonly Label[]; tried: readonly Label[] } => {
+      const list = kept([world, of, null, true, false, false], () => {
+        counted.made++;
+        return labels;
+      });
+      return { list, tried: labelIndex(list, 1, sizeOf).within(x0, 0, x0 + 300, 200) };
+    };
+    const first = frame(0);
+    for (let k = 0; k < 10; k++) expect(frame(0).list).toBe(first.list);
+    for (let k = 0; k < 10; k++) frame(k * 37);
+    expect(counted).toEqual({ made: 1, sized: 40 });
+    // A frame tries every name whose foot is in its view, in the list's order.
+    const tried = frame(250).tried;
+    const inView = labels.filter((l) => l.x >= 250 && l.x <= 550 && l.y <= 200);
+    expect(inView.every((l) => tried.includes(l))).toBe(true);
+    expect(tried.map((l) => labels.indexOf(l))).toEqual(tried.map((l) => labels.indexOf(l)).toSorted((a, b) => a - b));
+    // Claims read again: made again.
+    frame(0, { claims: [] });
+    expect(counted.made).toBe(2);
   });
 });

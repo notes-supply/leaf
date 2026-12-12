@@ -1,0 +1,9 @@
+{
+  "id": "map-smooth-with-homes",
+  "at": "2026-12-12T16:49Z",
+  "title": "the map stopped stalling over everyone's yards",
+  "lines": [
+    "zoomed out on the map with lots of neighbours' homes in view, it used to chug. now it stays smooth.",
+    "the pictures look the same as before, it just stopped repainting every yard every frame."
+  ]
+}

@@ -15,7 +15,7 @@ import { TILE } from "./art/belts.ts";
 import { gatePost, gateSign, signPost, signSize } from "./art/gate-sign.ts";
 import { gate } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
-import { type Box, type Label, type LabelSize, type Placed, placeLabels } from "./country/card.ts";
+import { type Box, type Label, type LabelSize, type Placed, placeLabels, widestOf } from "./country/card.ts";
 import type { Country, SiteIn } from "./country/regions.ts";
 import { framing, inWorld, madeBox, place, signsAt } from "./view/camera.ts";
 import { CountryView, type SiteTiles } from "./view/country.ts";
@@ -234,6 +234,59 @@ function signposts(corner: Pt, z: number, view: { readonly w: number; readonly h
   }
 }
 
+/** Tiles along a side of a cell of the grid the sites' names are found by (`labelIndex`). */
+const LABEL_CELL = 64;
+
+/** The cell of the grid a point in tiles is in (`LABEL_CELL`). */
+const cellOf = (x: number, y: number): number => Math.floor(y / LABEL_CELL) * 4096 + Math.floor(x / LABEL_CELL);
+
+/** A list of labels as the names are placed from it: each one's size, the widest name of each kind, and where each site's name stands. */
+interface LabelIndex {
+  readonly sizes: ReadonlyMap<Label, LabelSize>;
+  readonly widest: { readonly held: number; readonly free: number };
+  /** The labels, in the list's order, of those that are not a site's name and those of sites' names that stand in a box of tiles. */
+  within(x0: number, y0: number, x1: number, y1: number): readonly Label[];
+}
+const indexed: { labels: readonly Label[] | null; k: number; index: LabelIndex | null } = {
+  labels: null,
+  k: 0,
+  index: null,
+};
+
+/**
+ * The index of the labels the names are placed from, made again only when the list (`joined.labels` keeps the same one
+ * while what it says holds) or the signs' size changes: a frame then sizes and places only the labels on the screen.
+ */
+export function labelIndex(labels: readonly Label[], k: number, sizeOf: (l: Label) => LabelSize): LabelIndex {
+  if (indexed.labels === labels && indexed.k === k && indexed.index !== null) return indexed.index;
+  const sizes = new Map(labels.map((l) => [l, sizeOf(l)] as const));
+  const cells = new Map<number, number[]>();
+  const always: number[] = [];
+  labels.forEach((l, n) => {
+    // A site's name stands only at its foot; any other label may stand elsewhere (`Label.otherwise`), so it is always tried.
+    if (l.room === undefined || l.otherwise !== undefined) always.push(n);
+    else {
+      const key = cellOf(l.x, l.y);
+      const at = cells.get(key);
+      if (at === undefined) cells.set(key, [n]);
+      else at.push(n);
+    }
+  });
+  const index: LabelIndex = {
+    sizes,
+    widest: widestOf(labels, (l) => sizes.get(l) ?? sizeOf(l)),
+    within(x0, y0, x1, y1) {
+      const found = [...always];
+      for (let j = Math.floor(y0 / LABEL_CELL); j <= Math.floor(y1 / LABEL_CELL); j++)
+        for (let i = Math.floor(x0 / LABEL_CELL); i <= Math.floor(x1 / LABEL_CELL); i++)
+          found.push(...(cells.get(cellOf(i * LABEL_CELL, j * LABEL_CELL)) ?? []));
+      return found.toSorted((a, b) => a - b).flatMap((n) => labels[n] ?? []);
+    },
+  };
+  Object.assign(indexed, { labels, k, index });
+  return index;
+}
+
 /**
  * The names over the country, in the yard's own sign (`gateSign`), placed by `placeLabels` in the order
  * `joined.labels` gives them, clear of what `joined.clear` keeps clear. Close in, a pixel of the sign to the yard's;
@@ -271,7 +324,13 @@ function names(p: Painter, corner: Pt): void {
   });
   const screen = { w: W, h: H, clear, pxPerTile: TILE * framing.k };
   joined.under(p, toScreen, k);
-  const placed = placeLabels(joined.labels(world), screen, sizeOf, toScreen);
+  // The labels whose foot may be on the screen, in their order, each one's size worked out once for the list.
+  const index = labelIndex(joined.labels(world), k, sizeOf);
+  const tile = TILE * framing.k;
+  const [x0, y0] = [place.x + corner.x / TILE, place.y + corner.y / TILE];
+  const onScreen = index.within(x0 - 1, y0 - 1, x0 + W / tile + 1, y0 + H / tile + 1);
+  const sized = (l: Label): LabelSize => index.sizes.get(l) ?? sizeOf(l);
+  const placed = placeLabels(onScreen, screen, sized, toScreen, index.widest);
   for (const l of placed) {
     p.stretch(l.sign ?? gateSign(l.text, false).c, ...l.board);
     // Over the board's edge, as the whole sign's post runs, and to its own edge past the foot.
