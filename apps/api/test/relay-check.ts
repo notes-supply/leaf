@@ -6,7 +6,7 @@
 import * as F from "@sequoia-leaf/factory";
 import { sameLine } from "@sequoia-leaf/factory/review/placed.ts";
 
-import { copyOf, depotGain, type Gate, gateOf, tenMinutesOf } from "../src/world/relay-gate.ts";
+import { copyOf, depotGain, type Gate, gateOf, type Gates, tenMinutesOf } from "../src/world/relay-gate.ts";
 
 export { NEAR, WATER_SIDE } from "../src/world/relay-gate.ts";
 
@@ -56,8 +56,8 @@ const kindOf = (line: string): number => {
 };
 
 /** What laying `before` again as `after` changed: the gate, and what it made after ten minutes. */
-export function relayOf(before: F.Yard, after: F.Yard): Relay {
-  const gate = gateOf(before, after);
+export function relayOf(before: F.Yard, after: F.Yard, gates: Gates = {}): Relay {
+  const gate = gateOf(before, after, gates);
   const [a, b] = [tenMinutesOf(copyOf(before)), tenMinutesOf(copyOf(after))];
   const [la, lb] = [new Set(pieceLines(a)), new Set(pieceLines(b))];
   const differ = [...la].filter((l) => !lb.has(l));

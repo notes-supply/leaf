@@ -336,6 +336,165 @@ export function offersOf(before: F.Yard, after: F.Yard): Offers {
   return out;
 }
 
+/** Where a yard's lane starts, before and after, as each land's own tiles: its site's gate, where it has one. */
+export const gateIn = (site: {
+  readonly x: number;
+  readonly y: number;
+  readonly gate: { readonly x: number; readonly y: number };
+}): readonly [number, number] => [site.gate.x - site.x, site.gate.y - site.y];
+
+export interface Gates {
+  readonly before?: readonly [number, number];
+  readonly after?: readonly [number, number];
+}
+
+/** Whether tile `i` is on a plot the yard owns. */
+const ownsAt = (y: F.Yard, i: number): boolean => {
+  const p = y.land.plot[i] ?? F.NONE;
+  return F.isPlot(p) && y.plots.includes(p);
+};
+
+/** A tile a player can build on: on a plot the yard owns, nothing standing on it, no water, no redwood. */
+const buildable = (y: F.Yard, i: number): boolean =>
+  ownsAt(y, i) && y.kind[i] === F.NONE && y.land.water[i] !== 1 && !F.redwoodAt(y, i);
+
+/** The tiles a yard owns, and those it can build on. */
+const ownedTiles = (y: F.Yard): number =>
+  Array.from(y.land.plot.keys()).reduce((n, i) => n + (ownsAt(y, i) ? 1 : 0), 0);
+const canBuild = (y: F.Yard): number =>
+  Array.from(y.land.plot.keys()).reduce((n, i) => n + (buildable(y, i) ? 1 : 0), 0);
+
+/** The pieces a mask is in, joined across and down. */
+function piecesIn(mask: (i: number) => boolean, w: number, h: number): number {
+  const seen = new Uint8Array(w * h);
+  let n = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (seen[i] === 1 || !mask(i)) continue;
+    n++;
+    seen[i] = 1;
+    const todo = [i];
+    for (let k = 0; k < todo.length; k++) {
+      const t = todo[k] ?? 0;
+      const [x, z] = [t % w, Math.floor(t / w)];
+      for (const j of [x > 0 ? t - 1 : -1, x < w - 1 ? t + 1 : -1, z > 0 ? t - w : -1, z < h - 1 ? t + w : -1])
+        if (j >= 0 && seen[j] === 0 && mask(j)) {
+          seen[j] = 1;
+          todo.push(j);
+        }
+    }
+  }
+  return n;
+}
+
+/** How far from the site's gate, in tiles, a lane may start. */
+const GATE_REACH = 8;
+
+/**
+ * Whether a cart could reach the depot's door (the tile two south of its middle) from the site's gate, as the page's
+ * lane goes (`apps/works/src/lane.ts`): over the site's land, crossing nothing that stands but what carries (a belt),
+ * no redwood, the stream only at a ford.
+ */
+function laneReaches(y: F.Yard, gate: readonly [number, number]): boolean {
+  const { w, h } = y.land;
+  const door = (y.land.depot[1] + 2) * w + y.land.depot[0];
+  const passes = (i: number): boolean =>
+    (y.land.plot[i] ?? F.NONE) !== F.NONE &&
+    (y.kind[i] === F.NONE || F.CARRIES[y.kind[i] ?? F.NONE] === 1) &&
+    !F.redwoodAt(y, i) &&
+    (y.land.water[i] !== 1 || y.land.ford[i] === 1);
+  const [gx, gz] = [Math.min(w - 1, Math.max(0, gate[0])), Math.min(h - 1, Math.max(0, gate[1]))];
+  const seen = new Uint8Array(w * h);
+  const todo: number[] = [];
+  // From the tile a cart passes nearest the gate, which lies on the outline's edge, often just off the land.
+  let start = -1;
+  for (let r = 0; r <= GATE_REACH && start < 0; r++)
+    for (let dz = -r; dz <= r && start < 0; dz++)
+      for (let dx = -r; dx <= r; dx++) {
+        const [x, z] = [gx + dx, gz + dz];
+        if (Math.max(Math.abs(dx), Math.abs(dz)) !== r || x < 0 || z < 0 || x >= w || z >= h) continue;
+        if (passes(z * w + x)) {
+          start = z * w + x;
+          break;
+        }
+      }
+  if (start < 0) return false;
+  seen[start] = 1;
+  todo.push(start);
+  for (let k = 0; k < todo.length; k++) {
+    const t = todo[k] ?? 0;
+    if (t === door) return true;
+    const [x, z] = [t % w, Math.floor(t / w)];
+    for (const j of [x > 0 ? t - 1 : -1, x < w - 1 ? t + 1 : -1, z > 0 ? t - w : -1, z < h - 1 ? t + w : -1])
+      if (j >= 0 && seen[j] === 0 && passes(j)) {
+        seen[j] = 1;
+        todo.push(j);
+      }
+  }
+  return false;
+}
+
+/**
+ * The shape of a yard's land a player relies on, after a laying (12-12, the lead), each a check, each failure by name
+ * with what it says: no fewer tiles owned, nor fewer it can build on; each plot it owns or could buy one piece; its
+ * owned land in no more pieces; each plot it could buy next to its land along ground it can build on; where the lane
+ * reached the depot's door from the gate, it still does; each plot's id kept apart once; nothing standing off its own
+ * land; nothing lying in water on its plots.
+ */
+export function shapeOf(before: F.Yard, after: F.Yard, gates: Gates = {}): [string, string][] {
+  const out: [string, string][] = [];
+  const { w, h } = after.land;
+  const [tb, ta] = [ownedTiles(before), ownedTiles(after)];
+  if (ta < tb) out.push(["owned tiles", `tiles owned: ${tb} before, ${ta} after`]);
+  const [bb, ba] = [canBuild(before), canBuild(after)];
+  if (ba < bb) out.push(["buildable", `owned tiles free to build on: ${bb} before, ${ba} after`]);
+  // Each plot it owns or could buy, one piece.
+  const theirs = after.land.plots.filter((p) => after.plots.includes(p.plot) || p.id.startsWith("n-"));
+  const split = theirs.filter((p) => piecesIn((i) => after.land.plot[i] === p.plot, w, h) > 1);
+  if (split.length > 0) out.push(["plot pieces", `plots owned or for sale in more than one piece: ${split.length}`]);
+  const [pb, pa] = [
+    piecesIn((i) => ownsAt(before, i), before.land.w, before.land.h),
+    piecesIn((i) => ownsAt(after, i), w, h),
+  ];
+  if (pa > pb) out.push(["owned pieces", `owned land in ${pb} pieces before, ${pa} after`]);
+  // Each plot it could buy that it carried, beside its land along ground it can build on (no water, no redwood, both sides).
+  const ground = (i: number): boolean => after.land.water[i] !== 1 && !F.redwoodAt(after, i);
+  const apart = offered(after)
+    .filter((p) => p.id.startsWith("n-"))
+    .filter((p) => {
+      for (let i = 0; i < w * h; i++) {
+        if (after.land.plot[i] !== p.plot || !ground(i)) continue;
+        const [x, z] = [i % w, Math.floor(i / w)];
+        for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, z > 0 ? i - w : -1, z < h - 1 ? i + w : -1])
+          if (j >= 0 && ownsAt(after, j) && ground(j)) return false;
+      }
+      return true;
+    });
+  if (apart.length > 0) out.push(["offer ground", `plots for sale not beside its land on dry ground: ${apart.length}`]);
+  // The lane, where it reached (on land of before the world with no gate told, taken as reaching).
+  const reached = gates.before === undefined || laneReaches(before, gates.before);
+  if (gates.after !== undefined && reached && !laneReaches(after, gates.after))
+    out.push(["lane", "the lane reached the depot's door from the gate before, and does not after"]);
+  // Each id kept apart once (`r-`, `n-`), never again on a move.
+  const twice = after.land.plots.filter((p) => /^(r|n)-(r|n)-/.test(p.id));
+  if (twice.length > 0) out.push(["ids", `plot ids kept apart twice: ${twice.length}`]);
+  // Nothing standing off its land, nothing lying in water on its plots.
+  let off = 0;
+  let wet = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (after.kind[i] !== F.NONE && !ownsAt(after, i)) off++;
+    const mine = theirs.some((p) => p.plot === after.land.plot[i]);
+    if (
+      mine &&
+      after.land.water[i] === 1 &&
+      ((after.land.deposit[i] ?? F.NONE) !== F.NONE || (after.land.tree[i] ?? -1) >= 0)
+    )
+      wet++;
+  }
+  if (off > 0) out.push(["off land", `tiles of pieces off its own land: ${off}`]);
+  if (wet > 0) out.push(["wet", `tiles of its plots with a thing in the ground or a redwood in water: ${wet}`]);
+  return out;
+}
+
 /** A kept piece as a line, where it stands from its land's origin: its settings and what it holds. */
 const lineOf = (y: F.Yard, o: KeptPiece): string => JSON.stringify({ ...o, tile: whereOf(y, o) });
 
@@ -399,7 +558,7 @@ function termsOf(y: F.Yard): string {
 }
 
 /** What laying `before` again as `after` changed of what the gate holds (see the head of this file). */
-export function gateOf(before: F.Yard, after: F.Yard): Gate {
+export function gateOf(before: F.Yard, after: F.Yard, gates: Gates = {}): Gate {
   const [kb, ka] = [keptOf(before), keptOf(after)];
   const stands = new Set(ka.pieces.map((o) => whereOf(after, o)));
   const back = kb.pieces.filter((o) => !stands.has(whereOf(before, o)));
@@ -514,6 +673,12 @@ export function gateOf(before: F.Yard, after: F.Yard): Gate {
       `plans of the whole yard that no longer stand where they were saved: ${unusable.length}, ${unusable.reduce((x, n) => x + n, 0)} pieces refused`,
     );
   }
+  // The shape of its land (12-12, the lead): what a player relies on of it, each a check (`shapeOf`).
+  const shape = shapeOf(before, after, gates);
+  for (const [name, said] of shape) {
+    lost.push(name);
+    explain.push(said);
+  }
   // Every plot it could buy, was clearing or had cleared: whole, at the same Coin (12-11, the lead).
   const offers = offersOf(before, after);
   if (offers.gone + offers.price + offers.smaller + offers.fewer > 0) {
@@ -582,12 +747,13 @@ export function lostOf(
   records: ReadonlyMap<string, string>,
   made: { readonly text: string; readonly record: { readonly id: string; readonly body: string } },
   output = false,
+  gates: Gates = {},
 ): readonly string[] {
   const before = F.decode(text, landsOf(text, records));
   const bodies = new Map([...records, [made.record.id, made.record.body]]);
   const after = F.decode(made.text, landsOf(made.text, bodies));
   if (before === null || after === null) return ["unreadable"];
-  const lost = gateOf(before, after).lost;
+  const lost = gateOf(before, after, gates).lost;
   // With `output` (the sweep's, not a claim's or a move's, where roads change routes): ten minutes run on, no less made.
   return lost.length > 0 || !output ? lost : outputLost(before, after);
 }

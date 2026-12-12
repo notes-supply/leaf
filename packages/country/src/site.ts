@@ -189,7 +189,10 @@ export function landParts(g: SiteGround, rule: SiteRule): HomeParts {
 }
 
 /** The id a plot a yard owned before the world carries on under on its land laid again: kept apart from the guild's. */
-export const relaidId = (id: string): string => (id === YARD_PLOT ? id : `r-${id}`);
+export const relaidId = (id: string): string => (id === YARD_PLOT ? id : `r-${baseId(id)}`);
+
+/** A plot's id with what a re-lay kept it apart by (`relaidId`, `offerId`) taken off: kept apart once, on every move. */
+const baseId = (id: string): string => id.replace(/^(?:[rn]-)+/, "");
 
 /**
  * What a yard keeps on its land (`placeOn`): each plot it owned, and each it could buy next, as the plot carrying it on,
@@ -206,6 +209,86 @@ export function holdsOn(b: Built | null, parts: HomeParts): Holds {
       }),
     ),
   };
+}
+
+/** Each piece of the land `own` marks, by its tiles, the largest first. */
+function ownPiecesOf(g: SiteGround, own: Uint8Array): number[][] {
+  const seen = new Uint8Array(own.length);
+  const near = new Int32Array(4);
+  const out: number[][] = [];
+  for (let i = 0; i < own.length; i++) {
+    if (own[i] !== 1 || seen[i] === 1) continue;
+    seen[i] = 1;
+    const todo = [i];
+    for (let k = 0; k < todo.length; k++)
+      for (const j of besideOf(todo[k] ?? 0, g.w, g.h, near))
+        if (j >= 0 && own[j] === 1 && seen[j] === 0) {
+          seen[j] = 1;
+          todo.push(j);
+        }
+    out.push(todo);
+  }
+  return out.toSorted((a, b) => b.length - a.length);
+}
+
+/**
+ * Joins the pieces of the land `own` marks till there are no more than `most`: each time the largest to the nearest
+ * other, by the shortest way over the site's free ground (no water, no plot), every tile of it owned. Where none is (the
+ * site's water between them), it stops: the gate holds such a yard.
+ */
+function joinedUp(g: SiteGround, on: Laying, own: Uint8Array, most: number): void {
+  const near = new Int32Array(4);
+  for (let pieces = ownPiecesOf(g, own); pieces.length > Math.max(1, most); pieces = ownPiecesOf(g, own)) {
+    const main = new Set(pieces[0]);
+    const back = new Map<number, number>();
+    const todo = [...main];
+    for (const i of todo) back.set(i, -1);
+    let reached = -1;
+    for (let k = 0; k < todo.length && reached < 0; k++)
+      for (const j of besideOf(todo[k] ?? 0, g.w, g.h, near)) {
+        if (j < 0 || back.has(j)) continue;
+        if (own[j] === 1 && !main.has(j)) {
+          reached = todo[k] ?? -1;
+          break;
+        }
+        if (g.inside[j] !== 1 || on.water[j] === 1 || on.plot[j] !== NONE) continue;
+        back.set(j, todo[k] ?? -1);
+        todo.push(j);
+      }
+    if (reached < 0) return;
+    for (let t = reached; t >= 0 && !main.has(t); t = back.get(t) ?? -1) own[t] = 1;
+  }
+}
+
+/**
+ * Each plot of the yard's own (numbered below `owns`) one piece (12-12, the lead): of a plot in more, the largest kept,
+ * and each tile of the rest given to an owned plot it lies beside, till none is left apart.
+ */
+function onePiece(g: SiteGround, on: Laying, owns: number): void {
+  const near = new Int32Array(4);
+  for (let round = 0; round < 8; round++) {
+    let moved = false;
+    for (let q = 0; q < owns; q++) {
+      const mask = Uint8Array.from(on.plot, (p) => (p === q ? 1 : 0));
+      const pieces = ownPiecesOf(g, mask);
+      for (const stray of pieces.slice(1)) {
+        // Given out from its edge in: each tile to the owned plot beside it, the others after.
+        const left = new Set(stray);
+        for (let pass = 0; left.size > 0 && pass < stray.length; pass++)
+          for (const i of left) {
+            const to = besideOf(i, g.w, g.h, near).find((j) => {
+              const r = j >= 0 ? (on.plot[j] ?? NONE) : NONE;
+              return r !== NONE && r < owns && r !== q;
+            });
+            if (to === undefined) continue;
+            on.plot[i] = on.plot[to] ?? q;
+            left.delete(i);
+            moved = true;
+          }
+      }
+    }
+    if (!moved) return;
+  }
 }
 
 /** How far, in tiles, a built yard's land sways in and out as it grows round what it built: lobes about a plot's side long. */
@@ -343,10 +426,13 @@ function relaidParts(g: SiteGround, rule: SiteRule, b: Built): HomeParts {
   roundedOut(g, on, own, salt);
   growOwn(g, on, own, b.owned, salt);
   bumped(g, on, own, salt);
+  // Its owned land in no more pieces than it was (12-12, the lead): pieces apart joined by the shortest way over the site.
+  joinedUp(g, on, own, b.pieces);
   const carried = new Uint8Array(g.w * g.h);
   const depot: [number, number] = [b.depot[0] + dx, b.depot[1] + dy];
   const ours = ownPlotsOn(g, on, own, b, [dx, dy], salt);
-  const lay: Lay = { g, on, kept, carried };
+  onePiece(g, on, ours.length);
+  const lay: Lay = { g, on, kept, carried, owns: ours.length, near: new Int32Array(4) };
   const rest = ours.flatMap((p, q) => carryOn(lay, own, fell, q, p.holds, salt, true));
   carryRest(lay, own, ours.length, summed(rest), salt);
   // The fords its owned plots had, all told, on the water carried on to them.
@@ -356,6 +442,16 @@ function relaidParts(g: SiteGround, rule: SiteRule, b: Built): HomeParts {
   fordsOn(lay, owned, fordsHad - fordsHas);
   const offers = offersOn(g, on, b, [dx, dy], ours.length);
   offers.forEach((p, k) => carryOn(lay, own, fell, ours.length + k, p.holds, salt, false));
+  // Where a plot it could buy meets its own land, either side: kept dry, so each stays beside it on ground it can build.
+  const sale = ours.length + offers.length;
+  const across = (i: number): boolean => {
+    const q = on.plot[i] ?? NONE;
+    if (q === NONE || q >= sale) return false;
+    return besideOf(i, g.w, g.h, lay.near).some((k) => {
+      const r = k >= 0 ? (on.plot[k] ?? NONE) : NONE;
+      return r !== NONE && r < sale && r < ours.length !== q < ours.length;
+    });
+  };
   // Last, no straight shore left on the water carried on: a bay or a spit where one is.
   shoresOn(
     g,
@@ -367,7 +463,8 @@ function relaidParts(g: SiteGround, rule: SiteRule, b: Built): HomeParts {
       kept[i] !== 1 &&
       on.water[i] === 0 &&
       on.deposit[i] === NONE &&
-      on.trunk[i] === 0,
+      on.trunk[i] === 0 &&
+      !across(i),
   );
   // Past them, natural plots of about a guild plot's size, as the guild land's plots near it were.
   const near = grownBy(own, g.w, g.h, NEAR_PLOTS);
@@ -452,6 +549,9 @@ interface Lay {
   readonly on: Laying;
   readonly kept: Uint8Array;
   readonly carried: Uint8Array;
+  /** How many plots are the yard's own (numbered below), and a buffer for the tiles beside one. */
+  readonly owns: number;
+  readonly near: Int32Array;
 }
 
 /**
@@ -524,7 +624,11 @@ function carryOn(
   const { g, on, kept } = lay;
   const wants = lacks(g, on, q, want, fell);
   if (wants.length === 0) return [];
-  const mine = (i: number): boolean => on.plot[i] === q;
+  // A plot it could buy keeps the tiles where it meets the yard's dry land free of water and redwoods: it stays beside it.
+  const meets = (i: number): boolean =>
+    !grows &&
+    besideOf(i, g.w, g.h, lay.near).some((k) => k >= 0 && (on.plot[k] ?? NONE) < lay.owns && on.water[k] === 0);
+  const mine = (i: number): boolean => on.plot[i] === q && !meets(i);
   const room = on.plot.reduce(
     (a, _v, i) =>
       a + (mine(i) && kept[i] !== 1 && on.deposit[i] === NONE && on.water[i] === 0 && on.trunk[i] === 0 ? 1 : 0),
@@ -697,11 +801,14 @@ function ownPlotsOn(
   });
 }
 
+/** The tiles a plot a yard could buy is first grown along the yard's land, so it meets it along a stretch (`offersOn`). */
+const CONTACT = 8;
+
 /** The ways a re-lay tries to lay the plots a yard could buy whole before it holds the yard (`offersOn`). */
 const LAYINGS = 8;
 
 /** The id a plot a yard could buy next carries on under on its land laid again. */
-export const offerId = (id: string): string => `n-${id}`;
+export const offerId = (id: string): string => `n-${baseId(id)}`;
 
 /**
  * The plots a re-laid yard could buy next, and those it holds and does not own (cleared, being cleared), carried on
@@ -716,7 +823,9 @@ function offersOn(g: SiteGround, on: Laying, b: Built, [dx, dy]: readonly [numbe
   // it is asked inside loops over `near`.
   const nearMine = new Int32Array(4);
   const mine = (j: number): boolean =>
-    besideOf(j, g.w, g.h, nearMine).some((k) => k >= 0 && (on.plot[k] ?? NONE) < from);
+    besideOf(j, g.w, g.h, nearMine).some(
+      (k) => k >= 0 && (on.plot[k] ?? NONE) < from && on.water[k] === 0 && on.trunk[k] === 0,
+    );
   // How many free tiles a seed reaches, up to `most`, through tiles free now.
   const reaches = (seed: number, most: number): number => {
     const seen = new Set([seed]);
@@ -869,12 +978,14 @@ function offersOn(g: SiteGround, on: Laying, b: Built, [dx, dy]: readonly [numbe
       seeded.forEach(({ tiles }, k) => {
         const todo = grown[k] ?? [];
         for (let turn = bySize ? Math.max(1, Math.round(tiles / least)) : 1; turn > 0 && todo.length < tiles; turn--) {
-          // Away from the yard's land first, so its edge is left for the others' tiles next to it.
+          // Along the yard's land for its first tiles (`CONTACT`), so it meets the land along a stretch a pond or a
+          // redwood cannot close; then away from it, so the land's edge is left for the others' tiles next to it.
+          const along = todo.length < CONTACT;
           let [outward, edge] = [-1, -1];
           for (const i of todo) {
             for (const j of besideOf(i, g.w, g.h, near))
               if (open(j)) {
-                if (!mine(j)) {
+                if (mine(j) === along) {
                   outward = j;
                   break;
                 }

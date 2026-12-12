@@ -79,6 +79,8 @@ export interface Built {
   }[];
   /** How many tiles it owns. */
   readonly owned: number;
+  /** How many pieces its owned land is in, joined across and down: a laying makes no more. */
+  readonly pieces: number;
   /** The ring of the plots it could buy next: the least of the plots it does not own that touch its land. */
   readonly next: number;
   /** Whether it has built nothing but its depot and owns no plot but its yard plot. */
@@ -125,7 +127,8 @@ export function builtOf(y: Yard): Built {
     if (near[i] === 1 && p !== undefined && y.plots.includes(p.plot)) kept[i] = 1;
   }
   const held = new Set(reachedPlots(y));
-  const owned = y.plots.reduce((n, p) => n + (land.plots[p]?.tiles ?? 0), 0);
+  // The tiles it owns as they lie (12-12, the lead), not the size the rules count them: a laying owns no fewer.
+  const owned = land.plot.reduce((n, p) => n + (y.plots.some((q) => q === p) ? 1 : 0), 0);
   // What lies on each plot: each thing in the ground, stream, ford, and its standing redwoods.
   const holds = land.plots.map(() => ({ deposit: new Map<number, number>(), water: 0, ford: 0, trees: 0 }));
   for (let i = 0; i < w * h; i++) {
@@ -184,6 +187,7 @@ export function builtOf(y: Yard): Built {
       held: !y.plots.includes(p.plot) && held.has(p.id),
     })),
     owned,
+    pieces: landPieces((i) => y.plots.some((q) => q === land.plot[i]), w, h),
     next,
     fresh,
     ran: y.tick > 0,
@@ -195,6 +199,28 @@ function wantsOf(counts: ArrayLike<number>): Wants {
   const out: Record<string, number> = {};
   for (let k = 0; k < counts.length; k++) if ((counts[k] ?? 0) > 0 && isItem(k)) out[itemName(k)] = counts[k] ?? 0;
   return out;
+}
+
+/** The pieces the tiles `mask` says are in, joined across and down. */
+export function landPieces(mask: (i: number) => boolean, w: number, h: number): number {
+  const seen = new Uint8Array(w * h);
+  let n = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (seen[i] === 1 || !mask(i)) continue;
+    n++;
+    seen[i] = 1;
+    const todo = [i];
+    for (let k = 0; k < todo.length; k++) {
+      const t = todo[k] ?? 0;
+      const [x, z] = [t % w, Math.floor(t / w)];
+      for (const j of [x > 0 ? t - 1 : -1, x < w - 1 ? t + 1 : -1, z > 0 ? t - w : -1, z < h - 1 ? t + w : -1])
+        if (j >= 0 && seen[j] === 0 && mask(j)) {
+          seen[j] = 1;
+          todo.push(j);
+        }
+    }
+  }
+  return n;
 }
 
 /** A mask grown by `k` tiles every way, corners and all. */
