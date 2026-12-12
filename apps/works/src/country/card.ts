@@ -88,6 +88,8 @@ export interface Country {
   readonly homeless?: boolean;
   /** The box the member's yard needs on a site (`yardNeeds`): a free site that does not fit it is not offered. */
   readonly need: Size;
+  /** Whether the member's yard lays on a free home that fits it, as the move there lays it: Move is offered only where it does. */
+  readonly lays?: (site: number) => Lays;
   /** The towns' boards, by the town's place, once Leaf has told them. */
   readonly boards?: readonly Board[];
   /** A good's name as many of it ("pipes"); its own name where none is given. */
@@ -95,6 +97,11 @@ export interface Country {
   /** Whether the board in the capital's hall has plaques: the capital's card opens it. */
   readonly hall?: boolean;
 }
+/** Whether a yard lays on a site: still being seen, it lays, or why not in Leaf's words. */
+export type Lays = "seeing" | "lays" | { readonly refused: string };
+/** Said on a free home's card while the page lays the member's yard there. */
+export const SEEING = "Seeing if your yard fits here…";
+
 /** What the card is in the middle of: a question asked once, and the last refusal, each for one site. */
 export interface Asked {
   readonly asking: { readonly move: number } | { readonly giveUp: number } | null;
@@ -499,16 +506,19 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
       question: null,
       buttons: goButton(c, site.node, "Go"),
     };
+  // Whether the member's yard lays on a free home it could be moved to: seen first, as the move lays it.
+  const layable = site.kind === "home" && claim === undefined && !stays && (home !== undefined || c.homeless === true);
+  const lays = layable && c.lays !== undefined ? c.lays(site.id) : "lays";
+  const layLine = lays === "lays" ? [] : [lays === "seeing" ? SEEING : lays.refused];
+  const moveYard: Button[] =
+    lays === "lays" ? [{ label: "Move my yard here", does: { claim: site.id }, tone: "yes" }] : [];
   // A built yard on no site yet: moved whole to a home that fits it (its own, where a merge left one unplaced), or later.
   if (c.homeless === true && site.kind === "home" && (claim === undefined || mine))
     return {
       ...card,
-      lines: [MOVE_HERE, KEEPS, rideLine(c, site.node)],
+      lines: [MOVE_HERE, KEEPS, ...layLine, rideLine(c, site.node)],
       question: null,
-      buttons: [
-        { label: "Move my yard here", does: { claim: site.id }, tone: "yes" },
-        { label: "Later", does: { later: true }, tone: "no" },
-      ],
+      buttons: [...moveYard, { label: "Later", does: { later: true }, tone: "no" }],
     };
   if (c.first === true && site.kind === "home" && claim === undefined)
     return {
@@ -554,8 +564,15 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
         ? [{ label: "Give up this home", does: { askGiveUp: site.id }, tone: "plain" }]
         : home === undefined
           ? [{ label: "Make this my home", does: { claim: site.id }, tone: "yes" }]
-          : [{ label: "Move my home here", does: { askMove: site.id }, tone: "yes" }];
-  return { ...card, question: null, buttons: [...goButton(c, site.node, "Go"), ...offer] };
+          : lays === "lays"
+            ? [{ label: "Move my home here", does: { askMove: site.id }, tone: "yes" }]
+            : [];
+  return {
+    ...card,
+    lines: [...card.lines.slice(0, -1), ...layLine, ...card.lines.slice(-1)],
+    question: null,
+    buttons: [...goButton(c, site.node, "Go"), ...offer],
+  };
 }
 
 /** Goods as a sentence lists them: "40 pipes, 20 pots and 8 lanterns"; `many` names each good as many. */
