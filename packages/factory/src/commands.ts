@@ -25,6 +25,7 @@ import {
 } from "./build.ts";
 import { clearRefusal, handClearing, stopClearing, takeClearing } from "./clearing.ts";
 import { CLEAR_LINE } from "./clearline.ts";
+import { asClock, type Clock, clockIn, clocksRefusal, placeClocks, setClocks } from "./clocks.ts";
 import { STAND_MOST } from "./content/machines.ts";
 import { CRATE_COMMANDS, type CrateCarries } from "./crates.ts";
 import { type Did, done, doneUnless, payIn, priced, refunded, spent, type Turned } from "./did.ts";
@@ -99,7 +100,14 @@ import type { Yard } from "./yard.ts";
 
 /** What each command carries, by its name; the sorter's are in `sorters.ts`, the crate's in `crates.ts`, those that keep blueprints in `printcommands.ts`, and raising a track of endless research in `raisetrack.ts`. */
 interface Carries extends SorterCarries, CrateCarries, PrintCarries, TrackCarries {
-  build: At & { readonly kind: Kind; readonly dir: Dir; readonly grade: number; readonly right?: boolean };
+  /** `clock`: what the piece runs at, as far as the yard allows it (`placeClocks`): Another's, of the piece it was picked from. */
+  build: At & {
+    readonly kind: Kind;
+    readonly dir: Dir;
+    readonly grade: number;
+    readonly right?: boolean;
+    readonly clock?: Clock;
+  };
   lay: { readonly legs: readonly Leg[]; readonly turn?: At & { readonly dir: Dir } };
   stand: { readonly pieces: readonly Piece[] };
   placeBlueprint: At & { readonly slot: number; readonly turns: Dir };
@@ -115,6 +123,11 @@ interface Carries extends SorterCarries, CrateCarries, PrintCarries, TrackCarrie
    */
   upgrade: { readonly tiles: readonly number[]; readonly raise?: Raise; readonly price: number };
   turn: At & { readonly dir: Dir };
+  /**
+   * Sets the pieces with a clock on some tiles (one, or a selection) to `n/d` of their grade's pace,
+   * in its lowest terms (`clocks.ts`): all of them or none.
+   */
+  clock: { readonly tiles: readonly number[]; readonly n: number; readonly d: number };
   /** `onto`: the stroke this adds to, by its first command's id: the newest entry (`history.ts`). */
   paint: At & { readonly tint: number; readonly onto?: string };
   /** `was`: for a launch pad, the rocket its card showed it set to, by what it counts as (`kinds/launchpad.ts`). */
@@ -209,8 +222,9 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       const grade = gradeOf(v.grade);
       // Which side a sorter sends to is said for a kind that has a side alone, and kept as it is where it is not said.
       const side = k !== null && RULES[k]?.set.side && typeof v.right === "boolean" ? { right: v.right } : {};
-      return f.spot && k !== null && isDir(v.dir) && grade !== null
-        ? { do: "build", kind: k, dir: v.dir, grade, ...side, ...f.spot }
+      const clock = v.clock === undefined ? undefined : clockIn(v.clock);
+      return f.spot && k !== null && isDir(v.dir) && grade !== null && clock !== null
+        ? { do: "build", kind: k, dir: v.dir, grade, ...side, ...(clock ? { clock } : {}), ...f.spot }
         : null;
     },
     write: (a) => ({
@@ -219,12 +233,14 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       dir: a.dir,
       ...(a.grade === 1 ? {} : { grade: a.grade }),
       ...(a.right === undefined ? {} : { right: a.right }),
+      ...(a.clock === undefined ? {} : { clock: { n: a.clock.n, d: a.clock.d } }),
     }),
     act: (y, a, coins, no) => {
       const did = build(y, a.kind, a.x, a.y, a.dir, coins, {
         grade: a.grade,
         ...(a.right === undefined ? {} : { right: a.right }),
       });
+      if (did.ok && a.clock) placeClocks(y, [[at(y, a.x, a.y), a.clock]]);
       return did.ok ? done(priced(y, did.cost, REASON.build)) : no(did.why);
     },
   },
@@ -334,6 +350,16 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     read: (v, f) => (f.spot && isDir(v.dir) ? { do: "turn", dir: v.dir, ...f.spot } : null),
     write: (a) => ({ dir: a.dir, ...spot(a) }),
     act: (y, a, _coins, no) => (turn(y, a.x, a.y, a.dir) ? done() : no("That cannot be turned")),
+  },
+  clock: {
+    refused: "cannot_clock",
+    lock: (a) => (a.n < a.d ? { underclock: true } : a.n > a.d ? { overclock: true } : null),
+    read: (v, f) => {
+      const c = asClock(v.n, v.d);
+      return f.tiles && c ? { do: "clock", tiles: f.tiles, n: c.n, d: c.d } : null;
+    },
+    write: (a) => ({ tiles: tilesOnWire(a.tiles), n: a.n, d: a.d }),
+    act: (y, a, _coins, no) => doneUnless(clocksRefusal(y, a.tiles, a), no, () => setClocks(y, a.tiles, a)),
   },
   paint: {
     refused: "nothing_to_paint",

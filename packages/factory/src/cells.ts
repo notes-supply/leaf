@@ -18,7 +18,8 @@
  *   16384 a kind past 15: its bits above the first byte's four (byte)   32768 a by-product held (byte)
  *   65536 more of its finished thing waiting behind the first (byte, `Holders.more`)
  *   131072 its place in a mix (byte, `Holders.mix`)   262144 a byte kept while smog slowed pieces
- *        (until 2026-12-12), read past and never written
+ *        (until 2026-12-12), read past and never written   524288 its clock (`clocks.ts`): its numerator,
+ *        its denominator and what it carries (varints)
  *
  * A piece of more than one tile is kept once, on its own tile (`sizes.ts`), and stands over the rest
  * of its tiles again as it is read back. A yard with no kind past 15 and no by-product has exactly the
@@ -34,6 +35,7 @@
  * than tunnels go is a piece that cannot stand.
  */
 import { NEWER, type Newer, Reader, spanByte, spanOfByte, Writer } from "./bytes.ts";
+import { type Clock, clockAt, clockIn, hasClock, isFull } from "./clocks.ts";
 import { RULES } from "./kinds/list.ts";
 import { waysOn } from "./pieces.ts";
 import { OWN } from "./sizes.ts";
@@ -72,7 +74,7 @@ function packAlong(along: number): number {
 }
 
 /** The parts a piece's bytes may say follow, a bit each: any other is a newer Leaf's. */
-export const PARTS = 0x7fffe;
+export const PARTS = 0xffffe;
 /** The parts kept since a kind could pass 15 and a piece hold a by-product, after all the others. */
 const HIGH = 0x4000;
 const ALSO = 0x8000;
@@ -84,6 +86,8 @@ const MIX = 0x20000;
 const QUARTER = 0x40000;
 /** The parts a reader here passes over, which no Leaf writes now. */
 export const PASSED = QUARTER;
+/** A piece's clock, kept only by a yard of version 27 (`CLOCKED`). */
+const CLOCK = 0x80000;
 /** The most kinds of thing, and of one thing, a piece's bytes may say it holds: past these the bytes are no yard's. */
 const KINDS_MOST = 255;
 const MANY_MOST = 1_000_000;
@@ -114,6 +118,8 @@ export interface KeptPiece {
   readonly tint?: number;
   readonly ways?: number;
   readonly grade?: number;
+  readonly clock?: Clock;
+  readonly carry?: number;
 }
 type Building = { -readonly [K in keyof KeptPiece]: KeptPiece[K] };
 
@@ -147,7 +153,13 @@ function heldOut(h: Holders, r: number): Partial<Building> {
 /** What a holder's row holds and is doing, as kept: only what there is. */
 function heldBy(h: Holders, r: number): Partial<Building> {
   const kinds = ALL_ITEMS.filter((n) => held(h, r, n) > 0);
-  const [out, work, making, fuel] = [h.out[r] ?? NONE, h.work[r] ?? 0, h.making[r] ?? NONE, h.fuel[r] ?? 0];
+  const [out, work, making, fuel, carry] = [
+    h.out[r] ?? NONE,
+    h.work[r] ?? 0,
+    h.making[r] ?? NONE,
+    h.fuel[r] ?? 0,
+    h.carry[r] ?? 0,
+  ];
   return {
     ...(kinds.length > 0 ? { held: kinds.map((n): [number, number] => [n, held(h, r, n)]) } : {}),
     ...(out === NONE ? {} : { out }),
@@ -155,6 +167,7 @@ function heldBy(h: Holders, r: number): Partial<Building> {
     ...(work === 0 ? {} : { work }),
     ...(making === NONE ? {} : { making }),
     ...(fuel === 0 ? {} : { fuel }),
+    ...(carry === 0 ? {} : { carry }),
   };
 }
 
@@ -165,6 +178,7 @@ function heldBy(h: Holders, r: number): Partial<Building> {
  */
 export function setAt(y: Yard, i: number): Partial<Building> {
   const [recipe, tint, ways, grade] = [y.set[i] ?? NONE, y.tint[i] ?? 0, waysOn(y, i), y.grade[i] ?? 0];
+  const clock = clockAt(y.holders, holderOf(y, i));
   return {
     ...(recipe === NONE ? {} : { recipe }),
     ...(SHUTS[y.kind[i] ?? NONE] === 1 && y.holders.open[holderOf(y, i)] === 0 ? { closed: true } : {}),
@@ -172,6 +186,7 @@ export function setAt(y: Yard, i: number): Partial<Building> {
     ...(tint === 0 ? {} : { tint }),
     ...(ways === 0 ? {} : { ways }),
     ...(grade > 1 ? { grade } : {}),
+    ...(clock === null ? {} : { clock }),
   };
 }
 
@@ -229,6 +244,7 @@ function partsOf(p: KeptPiece): number {
     [ALSO, p.also],
     [MORE, p.more],
     [MIX, p.mix],
+    [CLOCK, p.clock],
   ];
   return has.reduce((f, [bit, v]) => (v === undefined || v === false ? f : f | bit), 0);
 }
@@ -279,6 +295,11 @@ function writeKept(o: Writer, p: KeptPiece): void {
   if (p.also !== undefined) o.byte(p.also);
   if (p.more !== undefined) o.byte(p.more);
   if (p.mix !== undefined) o.byte(p.mix);
+  if (p.clock !== undefined) {
+    o.varint(p.clock.n);
+    o.varint(p.clock.d);
+    o.varint(p.carry ?? 0);
+  }
 }
 
 /** Pieces as kept (in tile order, none twice) as bytes: `unpackCells` reads back the same. */
@@ -343,6 +364,7 @@ function readHeldOut(r: Reader, p: Building, f: number): void {
   if (f & MORE) p.more = r.byte();
   if (f & MIX) p.mix = r.byte();
   if (f & QUARTER) r.byte();
+  if (f & CLOCK) Object.assign(p, { clock: { n: r.varint(), d: r.varint() }, carry: r.varint() });
 }
 
 /** Reads a kind's bits past four onto a piece, as only a kind past 15 has; false for none, which no Leaf keeps. Past 15 they make a kind past 255, which no Leaf here has. */
@@ -434,4 +456,19 @@ export function keptOnto(y: Yard, i: number, o: KeptPiece, studied: Goal | undef
   const r = holderOf(y, i);
   RULES[y.kind[i] ?? NONE]?.onto(KIT, y, i, r, o, studied);
   underOnto(y, i, o);
+  clockOnto(y, i, r, o);
+}
+
+/**
+ * Puts back a piece's clock as it was kept, and what it carried, below its denominator, for a kind
+ * with one: a clock the yard may no longer set is kept all the same (`clocksRefusal` lets it lower,
+ * never raise, what that uses past the yard's slots).
+ */
+function clockOnto(y: Yard, i: number, r: number, o: KeptPiece): void {
+  const c = r >= 0 && hasClock(y.kind[i] ?? NONE) ? clockIn(o.clock) : null;
+  if (c === null || isFull(c)) return;
+  const h = y.holders;
+  h.num[r] = c.n;
+  h.den[r] = c.d;
+  h.carry[r] = whole(o.carry, c.d - 1) ?? 0;
 }

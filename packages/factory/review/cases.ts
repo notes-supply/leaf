@@ -56,8 +56,9 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.OUTPOSTS,
     F.NAMED_ROUTES,
     F.CRATE_SIZE,
+    F.CLOCKED,
   ],
-  cells: [F.VERSION],
+  cells: [F.VERSION, F.CLOCKED],
   standing: [1],
   postcard: [1, 2, 3],
   [LOGGED.worksPlot]: [1],
@@ -509,6 +510,8 @@ interface Part {
    * yet): what the row must read as is the piece before it was set, and the part is held by its bytes alone.
    */
   readonly wire?: true;
+  /** The version whose pieces' bytes first keep it, past the first that kept parts (`F.VERSION`). */
+  readonly version?: number;
 }
 /** A machine told to make a thing and making it, holding what its recipe takes, `work` half-ticks on. */
 function making(y: F.Yard, i: number, r: number, n: F.Item, work: number): void {
@@ -557,6 +560,16 @@ export const PART_CASES: readonly Part[] = [
   },
   { bit: 131072, name: "mix", kind: "breaker", set: (y, _, r) => (y.holders.mix[r] = 2) },
   { bit: 131072, name: "mix-still", kind: "still", set: (y, _, r) => (y.holders.mix[r] = 2) },
+  {
+    bit: 524288,
+    name: "clock",
+    kind: "mill",
+    version: F.CLOCKED,
+    set: (y, _, r) => {
+      F.setClock(y, y.holders.tile[r] ?? 0, { n: 3, d: 8 });
+      y.holders.carry[r] = 5;
+    },
+  },
 ];
 
 /**
@@ -647,7 +660,7 @@ export function cases(seen: Seen): void {
     const { y, read } = partYard(part);
     watch(seen, y, `part-${part.name}`, read);
     const { hex } = bytesOf(F.FACTORY.encode(partYard(part, PART_LAND).y));
-    seen.saw("cells", F.VERSION, { [`${part.name}: ${hex}`]: 1 });
+    seen.saw("cells", part.version ?? F.VERSION, { [`${part.name}: ${hex}`]: 1 });
   }
   // What the Works logs: a plot bought, an order handed over, a story node finished.
   const plotted = F.create({ seed: 5, tier: 5 });

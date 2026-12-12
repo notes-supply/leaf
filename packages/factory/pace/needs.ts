@@ -55,7 +55,7 @@ export function capacity(u: Unit): number {
 
 /** The power a unit draws, every piece in it. */
 export function drawOf(u: Unit): number {
-  const own = ((F.DRAW[u.kind] ?? 0) * (F.DRAWN[u.grade] ?? F.HALF)) / F.HALF;
+  const own = ((F.DRAW[u.kind] ?? 0) * (F.DRAWN[u.grade] ?? F.POWER)) / F.POWER;
   return u.count * (own + u.parts.reduce((sum, p) => sum + drawOf(p), 0));
 }
 

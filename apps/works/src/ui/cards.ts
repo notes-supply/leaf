@@ -31,7 +31,6 @@ import {
   type Goal,
   GOALS,
   gradeSays,
-  HALF,
   isFolio,
   isNode,
   type Item,
@@ -44,6 +43,7 @@ import {
   NODES,
   numeral,
   type Plot,
+  POWER,
   RECIPES_N,
   type Rocket,
   STUDYING,
@@ -402,7 +402,7 @@ function machineCard(art: Art, p: MachinePrint): Description {
   const what = grade > 1 ? gradeSays(k, grade, p.span) : (KIND_INFO[k]?.what ?? "");
   if (p.later) return { ...machineFace(art, p), tag: what };
   const stats: Stat[] = [];
-  const draw = drawnAt(k, grade) / HALF;
+  const draw = drawnAt(k, grade) / POWER;
   if (draw > 0) stats.push({ label: "Draws", value: num(draw) });
   if ((GIVES[k] ?? 0) > 0) stats.push({ label: "Gives", value: String(p.gives) });
   if (p.stops) stats.push({ label: "Built", value: `${p.stops[0]} of ${p.stops[1]}` });

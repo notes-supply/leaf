@@ -6,6 +6,7 @@ import type * as Beat from "../beat.ts";
  * rules adds it here and there, where the rest of the rules can see it.
  */
 import type * as Burning from "../burns.ts";
+import type * as Clocks from "../clocks.ts";
 import type * as Land from "../land.ts";
 import type * as Launch from "../launch.ts";
 import type * as Orders from "../orders.ts";
@@ -32,7 +33,7 @@ export interface Kit {
   readonly DEADFALL: typeof Tables.DEADFALL;
   readonly PACE: typeof Tables.PACE;
   readonly ACROSS: typeof Tables.ACROSS;
-  readonly HALF: typeof Tables.HALF;
+  readonly POWER: typeof Tables.POWER;
   readonly TOP: typeof Tables.TOP;
   readonly TINTS: typeof Tables.TINTS;
   readonly SPAN_MOST: typeof Tables.SPAN_MOST;
@@ -55,6 +56,9 @@ export interface Kit {
   readonly isFolio: typeof Tables.isFolio;
   readonly isMaker: typeof Tables.isMaker;
   readonly drawnAt: typeof Tables.drawnAt;
+  readonly PACE_MOST: typeof Tables.PACE_MOST;
+  readonly drawOf: typeof Clocks.drawOf;
+  readonly clockAt: typeof Clocks.clockAt;
   readonly holdsMost: typeof Tables.holdsMost;
   readonly timesOf: typeof Tables.timesOf;
   readonly makesThing: typeof Tables.makesThing;

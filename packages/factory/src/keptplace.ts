@@ -10,6 +10,7 @@ import { build, isDir, plotClearing, refusal } from "./build.ts";
 import { fromBase64, toBase64 } from "./bytes.ts";
 import { keptOnto, type KeptPiece, keptPieces, packKept, unpackCells } from "./cells.ts";
 import { clearRefusal, isStart } from "./clearing.ts";
+import { chargeOf, keptCharge } from "./clocks.ts";
 import { tally, untally } from "./counted.ts";
 import { isLandId, type KeptLand, keptLandOf, keptOn, type Lands, piecesOn, tileOn } from "./keptland.ts";
 import { type Land, plotName, plotNamed } from "./land.ts";
@@ -185,14 +186,14 @@ export function roomFor(land: Land, pieces: readonly KeptPiece[]): Yard {
 
 // ---------- outposts ----------
 
-/** A home's outposts as kept, each its place by its site, in the order taken: nothing for a home with none. */
-export function keptOutposts(y: Yard): { outposts?: Rec[] } {
+/** A home's outposts as kept, each its place by its site, in the order taken: nothing for a home with none. `clocked`: as version 27 keeps them. */
+export function keptOutposts(y: Yard, clocked: boolean): { outposts?: Rec[] } {
   if (y.outposts.length === 0) return {};
   return {
     outposts: y.outposts.map((o) => ({
       site: o.site,
       land: o.land.id ?? keptLandOf(o.land),
-      charge: o.charge,
+      charge: keptCharge(o.charge, clocked),
       plots: o.plots.map((p) => plotName(o.land, p)),
       ...(o.felled.includes(1) ? { felled: felledTiles(o) } : {}),
       ...keptClearing(o),
@@ -208,7 +209,13 @@ export function keptOutposts(y: Yard): { outposts?: Rec[] } {
  * none. Says false for any that cannot be read (a land not given, pieces that are not pieces, two of
  * one site, or anything this Leaf does not know): the state is then not read at all.
  */
-export function outpostsOnto(home: Yard, kept: unknown, lands: Lands, studied: Goal | undefined): boolean {
+export function outpostsOnto(
+  home: Yard,
+  kept: unknown,
+  lands: Lands,
+  studied: Goal | undefined,
+  clocked: boolean,
+): boolean {
   if (kept === undefined) return true;
   if (!Array.isArray(kept) || kept.length > OUTPOSTS_MOST) return false;
   for (const o of kept) {
@@ -217,7 +224,7 @@ export function outpostsOnto(home: Yard, kept: unknown, lands: Lands, studied: G
     const { site, land, on, pieces } = read;
     const outpost = standHouse(outpostOf(home, { ...emptyPlace(land), site }));
     reserve(outpost, pieces.filter((p) => HOLDS[p.kind] === 1).length, pieces.filter((p) => (p.span ?? 0) > 0).length);
-    outpost.charge = whole(o.charge, 1e9) ?? 0;
+    outpost.charge = chargeOf(o.charge, clocked) ?? 0;
     for (const name of Array.isArray(o.plots) ? o.plots : []) {
       const p = plotNamed(land, name);
       if (p !== null && !outpost.plots.includes(p)) outpost.plots.push(p);

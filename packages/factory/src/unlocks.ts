@@ -22,7 +22,6 @@ import {
   drawnAt,
   type Goal,
   GOALS,
-  HALF,
   type Item,
   item,
   ITEM_INFO,
@@ -36,6 +35,7 @@ import {
   PACE,
   PER_TILE,
   type Plot,
+  POWER,
   price,
   RECIPE,
 } from "./tables.ts";
@@ -200,7 +200,7 @@ export function recipeSays(out: Item): string {
 export function gradeSays(k: Kind, grade: number, span = 0): string {
   const cost = `${PER_TILE[k] === 1 ? "A tile costs" : "Costs"} ${coinsText(price(k, grade, span))}.`;
   if (carries(k)) return `Carries up to ${perMinute(carried(grade), "items")}${upFrom(carried(grade - 1))}. ${cost}`;
-  const draw = (g: number): number => drawnAt(k, g) / HALF;
+  const draw = (g: number): number => drawnAt(k, g) / POWER;
   const power = `draws ${num(draw(grade))} power${upFrom(draw(grade - 1))}`;
   const does = DOES[k];
   if (does)

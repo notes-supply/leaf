@@ -11,26 +11,35 @@ import type { Print } from "./yard.ts";
 const isRec = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /**
- * A blueprint as kept: each piece in its order, as its kind, x and y (a byte each, or `wide`, two
- * each, the low byte first), then its way with a bit for each part that follows (4 span, 8 tint, 16
- * a splitter's ways, 32 a shut crate, 64 recipe, 128 a grade above 1), then those, a byte each.
+ * A blueprint as kept: each piece in its order, as its kind (with 128 for a clock, which follows its
+ * parts), x and y (a byte each, or `wide`, two each, the low byte first), then its way with a bit for
+ * each part that follows (4 span, 8 tint, 16 a splitter's ways, 32 a shut crate, 64 recipe, 128 a
+ * grade above 1), then those, a byte each; then for a clock its numerator and denominator, varints
+ * (`clocks.ts`: only in a yard of version 27). Every kind is below 128.
  */
-export function packPrint(b: Uint16Array, wide = false): Uint8Array {
+export function packPrint(b: Uint16Array, wide = false, clocks?: Uint32Array): Uint8Array {
   const o = new Writer();
   const at = (v: number): void => {
     o.byte(v & 255);
     if (wide) o.byte(v >> 8);
   };
-  for (const p of piecesOf(b)) {
-    o.byte(p.kind);
+  for (const p of piecesOf(b, clocks)) {
+    o.byte(p.kind | (p.clock ? CLOCKED : 0));
     at(p.x);
     at(p.y);
     const parts = partsOf(p);
     o.byte(p.dir | (p.open === false ? 32 : 0) | parts.reduce((f, [bit, v]) => (v === undefined ? f : f | bit), 0));
     for (const [, v] of parts) if (v !== undefined) o.byte(v);
+    if (p.clock) {
+      o.varint(p.clock.n);
+      o.varint(p.clock.d);
+    }
   }
   return o.bytes();
 }
+
+/** In a piece's kind byte: a clock follows its parts. */
+const CLOCKED = 128;
 
 /** The parts of a piece that follow its way, a byte each, in their order and each with its bit: a part it has not, undefined. */
 function partsOf(p: Piece): readonly (readonly [number, number | undefined])[] {
@@ -55,6 +64,8 @@ export type KeptPrint = readonly {
   readonly open: boolean;
   readonly tint: number;
   readonly ways: number;
+  /** Its clock, unchecked, where it is kept (`clocks.ts`). */
+  readonly clock?: { readonly n: number; readonly d: number };
   /** Its grade, where it is kept: above the first. */
   readonly grade?: number;
 }[];
@@ -73,7 +84,7 @@ export function unpackPrint(bytes: Uint8Array | null, wide = false): KeptPrint |
   const at = (): number => (wide ? r.byte() | (r.byte() << 8) : r.byte());
   const out: KeptPrint[number][] = [];
   while (!r.done) {
-    const kind = r.byte();
+    const k = r.byte();
     const x = at();
     const y = at();
     const f = r.byte();
@@ -82,6 +93,8 @@ export function unpackPrint(bytes: Uint8Array | null, wide = false): KeptPrint |
     const ways = f & 16 ? r.byte() : 0;
     const recipe = f & 64 ? r.byte() : NONE;
     const grade = f & 128 ? r.byte() : undefined;
+    const clock = k & CLOCKED ? { n: r.varint(), d: r.varint() } : undefined;
+    const kind = k & ~CLOCKED;
     if (r.over) return null;
     out.push({
       kind,
@@ -94,6 +107,7 @@ export function unpackPrint(bytes: Uint8Array | null, wide = false): KeptPrint |
       tint,
       ways,
       ...(grade === undefined ? {} : { grade }),
+      ...(clock === undefined ? {} : { clock }),
     });
   }
   return out;
@@ -114,14 +128,14 @@ const PLANS = new WeakMap<Uint16Array, { readonly whole: string; readonly wide?:
  */
 export function keptPrint(b: Print): string | { readonly whole: string; readonly wide?: true; readonly site?: number } {
   if (!b.whole) {
-    const text = KEPT.get(b.pieces) ?? toBase64(packPrint(b.pieces));
+    const text = KEPT.get(b.pieces) ?? toBase64(packPrint(b.pieces, false, b.clocks));
     KEPT.set(b.pieces, text);
     return text;
   }
   let plan = PLANS.get(b.pieces);
   if (plan === undefined) {
     const wide = widePast(b.pieces);
-    plan = { whole: toBase64(packPrint(b.pieces, wide)), ...(wide ? { wide: true as const } : {}) };
+    plan = { whole: toBase64(packPrint(b.pieces, wide, b.clocks)), ...(wide ? { wide: true as const } : {}) };
     PLANS.set(b.pieces, plan);
   }
   return b.site === undefined ? plan : { ...plan, site: b.site };

@@ -15,9 +15,11 @@
 import { whole as said } from "@sequoia-leaf/core";
 
 import { at, clearCarrier, costOf, remove, type Spent, worthAt } from "./build.ts";
-import { packPieces, type Piece, pieceRefusal, piecesAt, piecesOf, refusals, stand, tilesOf } from "./pieces.ts";
+import { type Clock, clockAt, placeClocks, sameClock } from "./clocks.ts";
+import { type Piece, pieceRefusal, piecesAt, piecesOf, printOf, refusals, stand, tilesOf } from "./pieces.ts";
+import { pieceOf } from "./sizes.ts";
 import { locked, NONE, SPAN_MOST } from "./tables.ts";
-import type { Print, Yard } from "./yard.ts";
+import { holderOf, type Print, type Yard } from "./yard.ts";
 
 /** Every tile of a yard's land. */
 const everyTile = (y: Yard): number[] => Array.from({ length: y.kind.length }, (_, i) => i);
@@ -33,6 +35,8 @@ export interface YardPlan {
   readonly up: readonly Piece[];
   /** The tiles they stand on, both mouths of a tunnel. */
   readonly tiles: readonly number[];
+  /** The plan's pieces that stand as it has them, by their own tiles, each with the clock it has them at (`clocks.ts`). */
+  readonly stays: readonly (readonly [number, Clock | null])[];
   /** The plan's pieces that do not stand as it has them, to be stood; and why each cannot, or nothing. */
   readonly stood: readonly Piece[];
   readonly why: readonly (string | null)[];
@@ -42,15 +46,15 @@ export interface YardPlan {
 
 /** What putting a plan of the whole yard back would do: what is taken up, what is stood, why any of it cannot be, and the net price. */
 export function yardPlan(y: Yard, print: Print): YardPlan {
-  const plan = piecesOf(print.pieces);
+  const plan = piecesOf(print.pieces, print.clocks);
   const now = piecesAt(y, everyTile(y));
   const standing = new Map(now.map((p) => [at(y, p.x, p.y), p]));
-  const stays = new Set<number>();
+  const stays = new Map<number, Clock | null>();
   const stood: Piece[] = [];
   for (const p of plan) {
     const i = at(y, p.x, p.y);
     const there = standing.get(i);
-    if (i >= 0 && there && same(there, p) && !stays.has(i)) stays.add(i);
+    if (i >= 0 && there && same(there, p) && !stays.has(i)) stays.set(i, p.clock ?? null);
     else stood.push(p);
   }
   const up = now.filter((p) => !stays.has(at(y, p.x, p.y)));
@@ -67,7 +71,7 @@ export function yardPlan(y: Yard, print: Print): YardPlan {
     price += costOf(y, p.kind, p.grade, spare, p.span);
     if ((spare[p.kind] ?? 0) > 0) spare[p.kind] = (spare[p.kind] ?? 0) - 1;
   }
-  return { up, tiles, stood, why: refusals(y, stood, tiles), price };
+  return { up, tiles, stays: [...stays], stood, why: refusals(y, stood, tiles), price };
 }
 
 /** Whether any carrier standing in the yard holds an item. */
@@ -85,7 +89,8 @@ export function yardRefusal(y: Yard, plan: YardPlan, coins: number): string | nu
   if (lock !== null) return lock;
   const why = plan.why.find((r) => r !== null);
   if (why !== undefined) return why;
-  if (plan.up.length === 0 && plan.stood.length === 0 && !anyCarrying(y))
+  const retimed = plan.stays.some(([i, c]) => !sameClock(clockAt(y.holders, holderOf(y, pieceOf(y, i))), c));
+  if (plan.up.length === 0 && plan.stood.length === 0 && !retimed && !anyCarrying(y))
     return "The yard already stands as this plan has it";
   const short = plan.price - coins;
   return short > 0 ? `Not enough Coins: ${said(short)} short` : null;
@@ -100,6 +105,8 @@ export function placeYard(y: Yard, print: Print, coins: number): Spent {
   for (const p of plan.up) remove(y, p.x, p.y);
   for (let i = 0; i < y.kind.length; i++) clearCarrier(y, i);
   stand(y, plan.stood, Infinity);
+  // The pieces that stay are given the plan's clocks after those stood (`placeClocks`).
+  placeClocks(y, plan.stays);
   return { ok: true, cost: plan.price };
 }
 
@@ -113,7 +120,6 @@ export function saveYard(y: Yard, slot: number): string | null {
     pieces.map((p) => pieceRefusal(y.open, p)).find((r) => r !== null) ??
     null;
   // A plan of an outpost names it: its tiles are its land's (`outposts.ts`).
-  if (why === null)
-    y.blueprints[slot] = { pieces: packPieces(pieces), whole: true, ...(y.site === null ? {} : { site: y.site }) };
+  if (why === null) y.blueprints[slot] = { ...printOf(pieces, true), ...(y.site === null ? {} : { site: y.site }) };
   return why;
 }

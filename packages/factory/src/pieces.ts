@@ -23,6 +23,7 @@ import {
   stops,
   turn,
 } from "./build.ts";
+import { type Clock, clockAt, clockIn, hasClock, isFull, placeClocks } from "./clocks.ts";
 import { RULES } from "./kinds/list.ts";
 import { join } from "./lines.ts";
 import { cornerOf, FACING, isBig, OWN, pieceOf, sizeOf } from "./sizes.ts";
@@ -67,6 +68,8 @@ export interface Kept {
   readonly ins?: number;
   /** Its grade, when it is above 1. */
   readonly grade?: number;
+  /** Its clock, where it has one other than 100% (`clocks.ts`). */
+  readonly clock?: Clock;
 }
 
 /** A piece as it is asked for: what, on which tile, which way, and what it keeps. */
@@ -87,8 +90,12 @@ export function waysTo(y: Yard, i: number, k: Kind, kept: Kept): void {
   RULES[k]?.waysTo(KIT, y, i, kept);
 }
 
-/** What a record has of what a piece keeps, if that kind of piece may keep it, as its kind says (`Hooks.keeps`). */
-export const keptOf = (v: { readonly [K in keyof Kept]?: unknown }, k: Kind): Kept => RULES[k]?.keeps(KIT, k, v) ?? {};
+/** What a record has of what a piece keeps, if that kind of piece may keep it, as its kind says (`Hooks.keeps`); and a clock, for a kind with one. */
+export function keptOf(v: { readonly [K in keyof Kept]?: unknown }, k: Kind): Kept {
+  const kept = RULES[k]?.keeps(KIT, k, v) ?? {};
+  const c = hasClock(k) ? clockIn(v.clock) : null;
+  return c === null || isFull(c) ? kept : { ...kept, clock: c };
+}
 
 /** What the piece standing on a tile keeps. */
 export function keptAt(y: Yard, i: number): Kept {
@@ -106,6 +113,7 @@ export function keptAt(y: Yard, i: number): Kept {
       first: (y.first[i] ?? 0) - 1,
       ins: y.ins[i],
       grade: y.grade[i],
+      clock: clockAt(h, r),
     },
     k,
   );
@@ -380,6 +388,8 @@ export function stand(
   if (bend) turn(y, bend.x, bend.y, bend.dir);
   let cost = 0;
   const laid: number[] = [];
+  // Each piece's clock as it was asked for, none for 100%, given once all stand (`placeClocks`).
+  const clocks: [number, Clock | null][] = [];
   for (const p of pieces) {
     const did = setDown(y, p.kind, p.x, p.y, p.dir, Infinity, joins ? laidAs(p) : { ...laidAs(p), paste: true });
     if (!did.ok) continue;
@@ -387,8 +397,10 @@ export function stand(
     const kept = keptOf(p, p.kind);
     for (const i of did.laid) if (applyKept(y, i, p, kept, joins)) laid.push(i);
     if (!joins) clearCarrier(y, at(y, p.x, p.y));
+    if (hasClock(p.kind)) clocks.push([at(y, p.x, p.y), kept.clock ?? null]);
   }
   join(y, laid);
+  placeClocks(y, clocks);
   return { ok: true, cost };
 }
 
@@ -483,6 +495,21 @@ export function blueprintRefusal(open: Open, slot: number, pieces: readonly Piec
   return locked(open, { blueprint: slot, pieces: pieces.length, w, h });
 }
 
+/** A blueprint's pieces' clocks, a numerator and a denominator each (0 and 0 for none), or none where no piece has one (`Print.clocks`). */
+export function clocksOf(pieces: readonly Piece[]): Uint32Array | undefined {
+  if (!pieces.some((p) => p.clock)) return undefined;
+  return Uint32Array.from(pieces.flatMap((p) => [p.clock?.n ?? 0, p.clock?.d ?? 0]));
+}
+
+/** A blueprint as its pieces: their numbers (`packPieces`), and their clocks where any has one. */
+export function printOf(
+  pieces: readonly Piece[],
+  whole: boolean,
+): { pieces: Uint16Array; whole: boolean; clocks?: Uint32Array } {
+  const clocks = clocksOf(pieces);
+  return { pieces: packPieces(pieces), whole, ...(clocks ? { clocks } : {}) };
+}
+
 /** A blueprint's pieces as numbers, `PIECE_PARTS` a piece. */
 export function packPieces(pieces: readonly Piece[]): Uint16Array {
   const out = new Uint16Array(pieces.length * PIECE_PARTS);
@@ -506,20 +533,22 @@ export function packPieces(pieces: readonly Piece[]): Uint16Array {
   return out;
 }
 
-/** A blueprint's pieces read back from its numbers. */
-export function piecesOf(bytes: Uint16Array): Piece[] {
+/** A blueprint's pieces read back from its numbers, and its clocks where it keeps any (`Print.clocks`). */
+export function piecesOf(bytes: Uint16Array, clocks?: Uint32Array): Piece[] {
   const out: Piece[] = [];
-  for (let from = 0; from + PIECE_PARTS <= bytes.length; from += PIECE_PARTS) {
+  for (let from = 0, n = 0; from + PIECE_PARTS <= bytes.length; from += PIECE_PARTS, n++) {
     const [k = NONE, x = 0, z = 0, d = 0, span = 0, recipe = NONE, open = 1, tint = 0, ways = 0, grade = 1] =
       bytes.subarray(from, from + PIECE_PARTS);
     if (!isKind(k) || !isDir(d)) continue;
+    const clock =
+      clocks && (clocks[2 * n + 1] ?? 0) > 0 ? { n: clocks[2 * n] ?? 0, d: clocks[2 * n + 1] ?? 1 } : undefined;
     out.push({
       kind: k,
       x,
       y: z,
       dir: d,
       span,
-      ...keptOf({ recipe, open: open === 0 ? false : undefined, tint, ...unpackWays(ways), grade }, k),
+      ...keptOf({ recipe, open: open === 0 ? false : undefined, tint, ...unpackWays(ways), grade, clock }, k),
     });
   }
   return out;
@@ -529,7 +558,7 @@ export function piecesOf(bytes: Uint16Array): Piece[] {
 export function saveBlueprint(y: Yard, slot: number, tiles: readonly number[]): string | null {
   const pieces = placed(piecesAt(y, tiles), 0, 0, 0);
   const why = blueprintRefusal(y.open, slot, pieces);
-  if (why === null) y.blueprints[slot] = { pieces: packPieces(pieces), whole: false };
+  if (why === null) y.blueprints[slot] = printOf(pieces, false);
   return why;
 }
 
@@ -541,7 +570,8 @@ export function saveBlueprint(y: Yard, slot: number, tiles: readonly number[]): 
 export function blueprintAt(y: Yard, slot: number, turns: number, x: number, z: number): Piece[] | null {
   const print = y.blueprints[slot];
   if (!print) return null;
-  return print.whole ? piecesOf(print.pieces) : placed(piecesOf(print.pieces), turns, x, z);
+  const pieces = piecesOf(print.pieces, print.clocks);
+  return print.whole ? pieces : placed(pieces, turns, x, z);
 }
 
 /** Throws away the blueprint in a place. Says whether there was one. */

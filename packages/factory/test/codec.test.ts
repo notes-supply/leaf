@@ -160,7 +160,7 @@ describe("decode refuses whole", () => {
       "",
       "not json",
       "[]",
-      JSON.stringify({ ...rec, v: F.TOWN_GIFTS + 1 }),
+      JSON.stringify({ ...rec, v: F.CLOCKED + 1 }),
       JSON.stringify({ ...rec, v: 5 }),
       JSON.stringify({ ...rec, cells: undefined }),
       JSON.stringify({ ...rec, cells: "!!!!" }),
@@ -228,7 +228,7 @@ describe("decode refuses whole", () => {
     const good = F.encode(F.create({ seed: 1 }));
     // The lowest bit; the one past the highest this Leaf keeps, as a newer Leaf keeps a part after
     // them all; and one no Leaf has ever kept. What follows each is past reading.
-    for (const bit of [1, 0x80000, 0x100000, 2 ** 40]) {
+    for (const bit of [1, 0x100000, 0x200000, 2 ** 40]) {
       const text = withCells(good, [1, 5, F.BELT | 128, ...varint(bit), 7, 7, 7]);
       expect([bit, F.decode(text), F.keptLater(text)]).toEqual([bit, null, true]);
     }
@@ -369,6 +369,9 @@ const LEFT_OUT = new Set([
   "holders.idle",
   // Worked out from the research gone with smog it names, which is mixed in, at the depot's price as the yard is read.
   "retired.owed",
+  // A clock's numerator and what it carries: mixed in with its denominator where a piece has a clock, and 0 where none has.
+  "holders.num",
+  "holders.carry",
   // Read only by a screen, and never kept: the recipe a machine last began.
   "holders.last",
   // Which row of a side table holds a piece's parts: reading a yard back may change it.

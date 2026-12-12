@@ -120,7 +120,7 @@ export function relayOf(before: F.Yard, after: F.Yard, gates: Gates = {}): Relay
   const machines = Math.ceil(apart(pieceLines(a), pieceLines(b)) / 2);
   // What reached the depot in the ten minutes, from where each started.
   const reached = depotGain(before, a) !== depotGain(after, b);
-  const said = `output: machines apart ${kindsSaid(differ.map(kindOf))}; depot sold ${a.sold} before, ${b.sold} after; power made ${a.supply} and ${b.supply}, asked ${a.demand} and ${b.demand}; giving power at the end ${giversOf(a)}, and ${giversOf(b)}; redwoods standing on owned plots ${redwoodsOf(before)} and ${redwoodsOf(after)}; away ${before.seen.tick} and ${after.seen.tick}`;
+  const said = `output: machines apart ${kindsSaid(differ.map(kindOf))}; depot sold ${a.sold} before, ${b.sold} after; power made ${a.supply / F.POWER} and ${b.supply / F.POWER}, asked ${a.demand / F.POWER} and ${b.demand / F.POWER}; giving power at the end ${giversOf(a)}, and ${giversOf(b)}; redwoods standing on owned plots ${redwoodsOf(before)} and ${redwoodsOf(after)}; away ${before.seen.tick} and ${after.seen.tick}`;
   return {
     ...gate,
     explain: [...gate.explain, ...(machines > 0 || reached ? [said] : [])],

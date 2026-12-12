@@ -77,8 +77,8 @@ describe("whole numbers", () => {
     const drawn = power + 12;
     const { y, r } = short(drawn);
     F.rewire(y);
-    // Power is counted in halves.
-    expect([y.supply, y.demand]).toEqual([2 * power, 2 * drawn]);
+    // Power is counted in thousandths.
+    expect([y.supply, y.demand]).toEqual([F.POWER * power, F.POWER * drawn]);
     const covered = (n: number): number => Math.floor((n * power) / drawn);
     expect(worked(y, r, 1000)).toBe(covered(1000));
     expect(worked(y, r, 3)).toBe(covered(1003) - covered(1000));

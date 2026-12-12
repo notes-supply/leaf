@@ -61,6 +61,7 @@ import type { CoinChange } from "@sequoia-leaf/core";
 
 import { at, type Dir, insTo, isDir, otherMouth, tunnelExit } from "./build.ts";
 import { fromBase64, NEWER, type Newer, Reader, spanByte, spanOfByte, toBase64, Writer } from "./bytes.ts";
+import { setClock } from "./clocks.ts";
 import type { Act, ActOf } from "./commands.ts";
 import { SIDE_MOST } from "./land.ts";
 import { lineOf } from "./lines.ts";
@@ -115,7 +116,9 @@ const TOO_BIG = 4;
 /** The bits of an entry's flags this Leaf keeps: any other is a newer Leaf's. */
 export const ENTRY_FLAGS = MOVED | STROKE | TOO_BIG;
 /** The bits of the byte saying which parts of a piece's settings follow (`packSettings`): any other is a newer Leaf's. */
-export const SETTING_PARTS = 127;
+export const SETTING_PARTS = 255;
+/** In that byte: a clock follows, its numerator and denominator (varints), after the parts of a byte each. */
+const CLOCK_PART = 128;
 
 /** Why an Undo is refused. */
 const UNDO_SAYS = {
@@ -178,6 +181,9 @@ function settingAt(y: Yard, i: number): Setting | null {
   return { tile: i, kind: k, dir: d, span: y.span[i] ?? 0, free: y.free[i] === 1, kept: keptAt(y, i) };
 }
 
+/** Sets a piece's clock back as a setting had it, whichever of its two numbers changed (`setClock`). */
+const clockTo = (y: Yard, i: number, _v: number, s: Setting): void => setClock(y, i, s.kept.clock ?? null);
+
 /**
  * The settings a command may change on a piece where it stands, each as the yard holds it on a tile
  * (`at`), as a kept piece has it (`of`), and set back as the command that changes it sets it (`to`):
@@ -186,7 +192,7 @@ function settingAt(y: Yard, i: number): Setting | null {
 const SETTINGS: readonly {
   readonly at: (y: Yard, i: number) => number;
   readonly of: (s: Setting) => number;
-  readonly to: (y: Yard, i: number, v: number) => void;
+  readonly to: (y: Yard, i: number, v: number, s: Setting) => void;
 }[] = [
   // A piece of more than one tile is laid over the tiles it covers that way by `putBack`, once all are set.
   { at: (y, i) => y.dir[i] ?? 0, of: (s) => s.dir, to: (y, i, v) => (y.dir[i] = v) },
@@ -203,6 +209,9 @@ const SETTINGS: readonly {
       if (SHUTS[y.kind[i] ?? NONE] === 1) y.holders.open[holderOf(y, i)] = v;
     },
   },
+  // A clock, as its numerator and denominator, both 0 for none (`clocks.ts`): set back whole, as the clock command sets it, what it carries kept.
+  { at: (y, i) => y.holders.num[holderOf(y, i)] ?? 0, of: (s) => s.kept.clock?.n ?? 0, to: clockTo },
+  { at: (y, i) => y.holders.den[holderOf(y, i)] ?? 0, of: (s) => s.kept.clock?.d ?? 0, to: clockTo },
 ];
 /** The bits of what a command did to a piece (`masks`) this Leaf keeps: `UP`, and one for each setting. */
 export const MASK_BITS = (2 << SETTINGS.length) - 1;
@@ -236,10 +245,14 @@ function packSettings(o: Writer, was: readonly Setting[]): void {
       [32, s.span === 0 ? undefined : spanByte(s.span)],
       [64, s.kind > 15 ? s.kind >> 4 : undefined],
     ];
-    const f = parts.reduce((m, [bit, v]) => (v === undefined ? m : m | bit), 0);
+    const f = parts.reduce((m, [bit, v]) => (v === undefined ? m : m | bit), k.clock ? CLOCK_PART : 0);
     o.byte((keptKind(s.kind) & 15) | (s.dir << 4) | (s.free ? 64 : 0) | (f === 0 ? 0 : 128));
     if (f !== 0) o.byte(f);
     for (const [, v] of parts) if (v !== undefined) o.byte(v);
+    if (k.clock) {
+      o.varint(k.clock.n);
+      o.varint(k.clock.d);
+    }
   }
 }
 
@@ -250,6 +263,8 @@ export interface Named {
   readonly recipe: number | undefined;
   readonly grade: number | undefined;
   readonly ways: number | undefined;
+  /** Whether it keeps a clock (`clocks.ts`). */
+  readonly clock: boolean;
 }
 /** Told each piece an entry names, and `NEWER` for a bit no reader here knows. */
 type Seen = (piece: Named | Newer) => void;
@@ -274,13 +289,14 @@ function readSetting(r: Reader, tile: number, seen?: Seen): Setting | null {
     f & bit ? r.byte() : undefined,
   );
   // A kind's bits past four that are none no Leaf keeps; past 15 they make a kind no Leaf here has.
+  const clock = f & CLOCK_PART ? { n: r.varint(), d: r.varint() } : undefined;
   const [kind, dir] = [(kd & 15) | (high << 4), (kd >> 4) & 3];
   if (r.over || (f & 64 && high === 0) || !isDir(dir)) return null;
   const spans = span === undefined ? 0 : spanOfByte(span);
-  seen?.({ kind, span: spans, recipe, grade, ways });
+  seen?.({ kind, span: spans, recipe, grade, ways, clock: clock !== undefined });
   if (!standsBack(kind, spans)) return null;
   const kept = keptOf(
-    { ...unpackWays(ways ?? 0), recipe, tint, grade, open: closed === undefined ? undefined : false },
+    { ...unpackWays(ways ?? 0), recipe, tint, grade, open: closed === undefined ? undefined : false, clock },
     kind,
   );
   return { tile, kind, dir, span: spans, free: (kd & 64) !== 0, kept };
@@ -338,6 +354,7 @@ const REACH: { readonly [D in Name]?: (y: Yard, a: ActOf<D>) => readonly number[
   clear: inArea,
   upgrade: inArea,
   turn: (y, a) => [tileOf(y, a), ...turnedTo(y, a)],
+  clock: inArea,
   paint: (y, a) => lineOf(y, tileOf(y, a)),
   side: one,
   sortBut: one,
@@ -694,7 +711,7 @@ function takeAway(y: Yard, t: number): void {
  */
 function standBack(y: Yard, s: Setting): void {
   place(y, s.tile, s.kind, s.dir, s.kept.grade ?? 1);
-  for (const part of SETTINGS) part.to(y, s.tile, part.of(s));
+  for (const part of SETTINGS) part.to(y, s.tile, part.of(s), s);
   y.span[s.tile] = s.span;
   if (s.span > 0) tunnelRow(y, s.tile);
   if (s.free) {
@@ -717,7 +734,7 @@ function putBack(y: Yard, u: Undoing): void {
   u.was.forEach((s, k) => {
     const mask = u.masks[k] ?? 0;
     if (!kept.has(s.tile)) return standBack(y, s);
-    SETTINGS.forEach((part, n) => (mask >> 1) & (1 << n) && part.to(y, s.tile, part.of(s)));
+    SETTINGS.forEach((part, n) => (mask >> 1) & (1 << n) && part.to(y, s.tile, part.of(s), s));
     cover(y, s.tile, s.kind, y.dir[s.tile] ?? 0);
   });
 }

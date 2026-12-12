@@ -72,6 +72,14 @@ export interface Holders {
   kinds: Uint8Array;
   count: Uint16Array;
   stock: Uint16Array;
+  /**
+   * Its clock as a fraction of its grade's pace (`clocks.ts`), `den` 0 for none (100%), and the work
+   * past the whole units it has done, in `1/den` units, carried to the next tick (for a burner, the
+   * fuel it has burned past whole ticks).
+   */
+  num: Uint32Array;
+  den: Uint32Array;
+  carry: Uint32Array;
 }
 
 /** What is under the ground in each tunnel, a row for each way-in mouth: a thing and its progress for each tile passed under. */
@@ -123,6 +131,22 @@ export interface Seen {
 /** Compact tile index list: `Uint16Array` on lands up to 65,535 tiles, `Int32Array` beyond. */
 export type TileList = Uint16Array | Int32Array;
 
+/**
+ * The plumbing's pieces that work and burn as the tick runs them (`tick.ts`): apart by whether they
+ * have a clock (`clocks.ts`), so that a piece at 100% runs as it always has. With none clocked the
+ * plain lists are `Wire.work` and `Wire.burners` themselves. For each clocked burner, the power it
+ * gives a tick it burns, and whether it gave it on the last tick (1), as the tick leaves it, or as
+ * it stands (`alight`) when the plumbing is worked out: what the power book counts it by.
+ */
+export interface Paced {
+  readonly plain: TileList;
+  readonly clocked: TileList;
+  readonly burners: TileList;
+  readonly fired: TileList;
+  readonly gives: Int32Array;
+  readonly gave: Uint8Array;
+}
+
 /** The yard's plumbing, worked out from what stands where (`wire.ts`, `transport.ts`). */
 export interface Wire {
   /**
@@ -130,15 +154,21 @@ export interface Wire {
    * appears once at its head tile, and each tunnel once at its far mouth (`transport.ts`).
    */
   readonly order: TileList;
+  /**
+   * Every piece that works, and every piece that burns for power, in reach, in the plumbing's order,
+   * with a clock or none: what everything but the tick reads of them (`flow`).
+   */
   readonly work: TileList;
   readonly burners: TileList;
+  /** The same, as the tick runs them (`Paced`): read by the tick, and by the power book for what burned. */
+  readonly paced: Paced;
   /** For each tile, the sides it takes things in from, a bit each (`sidesTaken`). */
   readonly taken: Uint8Array;
   /** For each kind of machine, the recipes it may make (`recipesFor`): all a machine reads of what is unlocked. */
   readonly recipes: readonly (readonly Recipe[])[];
   /** Bitset (`(ITEM_COUNT + 7) >> 3` bytes per kind) where bit `out` is 1 if kind `k` may make output `out`. */
   readonly allowsRecipe: Uint8Array;
-  /** Power always there (the depot, and what gives it steadily: the waterwheels), and power drawn. */
+  /** Power always there (the depot, and what gives it steadily: the waterwheels), and power drawn, in thousandths (`POWER`). */
   readonly steady: number;
   readonly demand: number;
   /**
@@ -220,6 +250,8 @@ export const PIECE_PARTS = 10;
  */
 export interface Print {
   readonly pieces: Uint16Array;
+  /** Its pieces' clocks, a numerator and a denominator each (0 and 0 for none), where any has one (`clocks.ts`). */
+  readonly clocks?: Uint32Array;
   readonly whole: boolean;
   /** For a plan of the whole yard taken in an outpost, its site: it is put back only there (`outposts.ts`). */
   readonly site?: number;
@@ -399,6 +431,9 @@ export const holders = (cap: number): Holders => ({
   kinds: new Uint8Array(cap),
   count: new Uint16Array(cap),
   stock: new Uint16Array(cap * ITEM_COUNT),
+  num: new Uint32Array(cap),
+  den: new Uint32Array(cap),
+  carry: new Uint32Array(cap),
 });
 export const tunnels = (cap: number): Tunnels => ({
   size: 0,
@@ -526,6 +561,9 @@ const ROW_PARTS = [
   "fuel",
   "kinds",
   "count",
+  "num",
+  "den",
+  "carry",
 ] as const;
 
 /** A new row in a side table for the piece on a tile, the table grown if it is full. */
@@ -551,6 +589,9 @@ export function holderRow(y: Yard, tile: number): number {
   h.fuel[r] = 0;
   h.kinds[r] = 0;
   h.count[r] = 0;
+  h.num[r] = 0;
+  h.den[r] = 0;
+  h.carry[r] = 0;
   h.stock.fill(0, r * ITEM_COUNT, (r + 1) * ITEM_COUNT);
   return r;
 }

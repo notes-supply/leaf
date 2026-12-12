@@ -173,17 +173,21 @@ export function work(k: Kit, y: Yard, i: number, r: number, speed: number, wire:
   const rec = k.RECIPE[h.making[r] ?? k.NONE];
   if (!rec) return false;
   h.work[r] = (h.work[r] ?? 0) + speed * k.timesOf(y.kind[i] ?? k.NONE, rec);
-  if ((h.work[r] ?? 0) >= rec.work) {
-    h.work[r] = (h.work[r] ?? 0) - rec.work;
-    for (let p = 0; p < rec.from.length; p++) k.take(h, r, rec.from[p] ?? k.NONE, rec.need[p] ?? 1);
-    // One already finished waits to leave: this one waits behind it (`Holders.more`).
-    if (h.out[r] === k.NONE) h.out[r] = rec.out;
-    else h.more[r] = (h.more[r] ?? 0) + 1;
-    h.also[r] = rec.also;
-    h.making[r] = k.NONE;
-    k.roomBeside(y, i, wire.waiting);
-  }
+  if ((h.work[r] ?? 0) >= rec.work) finish(k, y, i, r, rec, wire);
   return true;
+}
+
+/** A machine whose work has reached its recipe's finishes it: uses its parts, and holds what it made out to leave, or behind one already finished. */
+export function finish(k: Kit, y: Yard, i: number, r: number, rec: Recipe, wire: Wire): void {
+  const h = y.holders;
+  h.work[r] = (h.work[r] ?? 0) - rec.work;
+  for (let p = 0; p < rec.from.length; p++) k.take(h, r, rec.from[p] ?? k.NONE, rec.need[p] ?? 1);
+  // One already finished waits to leave: this one waits behind it (`Holders.more`).
+  if (h.out[r] === k.NONE) h.out[r] = rec.out;
+  else h.more[r] = (h.more[r] ?? 0) + 1;
+  h.also[r] = rec.also;
+  h.making[r] = k.NONE;
+  k.roomBeside(y, i, wire.waiting);
 }
 
 /**
@@ -192,7 +196,7 @@ export function work(k: Kit, y: Yard, i: number, r: number, speed: number, wire:
  * by-product begins nothing until that has left too, nor one holding finished things other than
  * what its card now says to make.
  */
-function begin(k: Kit, y: Yard, i: number, r: number, wire: Wire): boolean {
+export function begin(k: Kit, y: Yard, i: number, r: number, wire: Wire): boolean {
   const h = y.holders;
   if (h.idle[r] === 1 || h.also[r] !== k.NONE) return false;
   const held = h.out[r] ?? k.NONE;
@@ -369,8 +373,10 @@ function onto(k: Kit, y: Yard, i: number, r: number, o: KeptPiece): void {
     // What a machine is making is what it last began (`lastRecipe`), though no save keeps that apart.
     h.last[r] = making;
   }
-  const fastest = Math.max(...k.PACE) * (k.TIMES_MOST[y.kind[i] ?? k.NONE] ?? 1);
-  workOnto(k, y, r, o, making === k.NONE ? fastest : (k.RECIPE[making]?.work ?? 0));
+  // Past a finished thing, a clocked machine may hold up to one go's work (`PACE_MOST`), and may have
+  // begun the next recipe on it (an assembler that went on to one of another pace, `tick.ts`).
+  const fastest = k.PACE_MOST * (k.TIMES_MOST[y.kind[i] ?? k.NONE] ?? 1);
+  workOnto(k, y, r, o, Math.max(fastest, making === k.NONE ? 0 : (k.RECIPE[making]?.work ?? 0)));
 }
 
 /**

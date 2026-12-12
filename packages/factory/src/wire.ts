@@ -11,6 +11,7 @@
  */
 import { toBeat } from "./beat.ts";
 import { BURNS } from "./burns.ts";
+import { clockAt, drawOf, givesAt } from "./clocks.ts";
 import { BUFFER } from "./content/machines.ts";
 import { alight } from "./kinds/burner.ts";
 import { keep } from "./kinds/holder.ts";
@@ -49,7 +50,6 @@ import {
   GOALS,
   GRADED,
   GROW_OF,
-  HALF,
   holdsMost,
   isFolio,
   isItem,
@@ -66,8 +66,10 @@ import {
   MIX_OF,
   NONE,
   PACE,
+  PACE_MOST,
   placeAfter,
   places,
+  POWER,
   RECIPE,
   recipesFor,
   SINKS,
@@ -119,9 +121,11 @@ import {
   holderOf,
   type Holders,
   insTo,
+  type Paced,
   place,
   put,
   take,
+  type TileList,
   tunnelOf,
   tunnelRow,
   type Wire,
@@ -439,8 +443,14 @@ export function rewire(y: Yard): Wire {
   const n = kind.length;
   const work: number[] = [];
   const burners: number[] = [];
-  // Power in halves: a piece draws its kind's power once for each half its grade draws (`drawnAt`).
-  let steady = y.open.depot * HALF;
+  // As the tick runs them (`Paced`): those with no clock, and those with one.
+  const plain: number[] = [];
+  const cold: number[] = [];
+  const clocked: number[] = [];
+  const fired: number[] = [];
+  const gives: number[] = [];
+  // Power in thousandths: a piece draws its kind's power once for each power its grade draws (`drawnAt`), on its clock's curve (`drawOf`).
+  let steady = y.open.depot * POWER;
   let demand = 0;
   for (let i = 0; i < n; i++) {
     const k = kind[i] ?? NONE;
@@ -448,12 +458,23 @@ export function rewire(y: Yard): Wire {
     // A piece of more than one tile is listed once, by its own tile, and has power if any of its tiles has.
     if (!r || !isOwn(y, i) || carries(k)) continue;
     if ((y.part[i] === 0 ? lit[i] : litBig(y, lit, i)) !== 1) continue;
+    const c = clockAt(y.holders, holderOf(y, i));
+    const burns = BURNS[k];
     if (r.work !== null) {
       work.push(i);
-      demand += drawnAt(k, y.grade[i] ?? 0);
+      (c ? clocked : plain).push(i);
+      demand += drawOf(y, i);
     } else if (r.steady !== null) steady += r.steady(KIT, y, i);
-    else if (BURNS[k]) burners.push(i);
+    else if (burns) {
+      burners.push(i);
+      if (!c) cold.push(i);
+      else {
+        fired.push(i);
+        gives.push(givesAt(burns.gives, c));
+      }
+    }
   }
+  const every = { work: tileList(work, n), burners: tileList(burners, n) };
   const taken = new Uint8Array(n);
   for (let i = 0; i < n; i++) if (kind[i] !== NONE) taken[i] = sidesTaken(y, i);
   const transport = compileTransport(y, taken, DELIVERY);
@@ -461,8 +482,9 @@ export function rewire(y: Yard): Wire {
   const wire: Wire = {
     ...transport,
     taken,
-    work: tileList(work, n),
-    burners: tileList(burners, n),
+    work: every.work,
+    burners: every.burners,
+    paced: pacedOf(y, every, { plain, cold, clocked, fired, gives }),
     recipes,
     allowsRecipe: allowedRecipes(recipes, ITEM_COUNT),
     steady,
@@ -473,14 +495,41 @@ export function rewire(y: Yard): Wire {
   };
   y.wire = wire;
   y.demand = demand;
-  y.supply = steady + burningNow(y, burners);
+  const { paced } = wire;
+  y.supply = steady + burningNow(y, paced.burners);
+  for (let b = 0; b < paced.fired.length; b++) if (paced.gave[b] === 1) y.supply += paced.gives[b] ?? 0;
   return wire;
 }
 
-/** The power what burns gives as it stands, in halves: each burning now (`alight`), as its kind says (`KindDef.burns`). */
-function burningNow(y: Yard, burners: readonly number[]): number {
+/**
+ * The tick's lists (`Paced`): with no piece clocked, the plain ones are every one (`every`); else
+ * those with none, and those with one apart, each clocked burner with what it gives and whether it
+ * burns as it stands (`alight`).
+ */
+function pacedOf(
+  y: Yard,
+  every: { readonly work: TileList; readonly burners: TileList },
+  lists: Readonly<Record<"plain" | "cold" | "clocked" | "fired" | "gives", readonly number[]>>,
+): Paced {
+  const n = y.kind.length;
+  const { plain, cold, clocked, fired, gives } = lists;
+  return {
+    plain: clocked.length === 0 ? every.work : tileList(plain, n),
+    clocked: tileList(clocked, n),
+    burners: fired.length === 0 ? every.burners : tileList(cold, n),
+    fired: tileList(fired, n),
+    gives: Int32Array.from(gives),
+    gave: Uint8Array.from(fired, (i) => (alight(KIT, y, i) ? 1 : 0)),
+  };
+}
+
+/** The power what burns gives as it stands, in thousandths: each burning now (`alight`), as its kind says (`KindDef.burns`). */
+function burningNow(y: Yard, burners: TileList): number {
   let burning = 0;
-  for (const i of burners) if (alight(KIT, y, i)) burning += BURNS[y.kind[i] ?? NONE]?.halves ?? 0;
+  for (let b = 0; b < burners.length; b++) {
+    const i = burners[b] ?? 0;
+    if (alight(KIT, y, i)) burning += BURNS[y.kind[i] ?? NONE]?.gives ?? 0;
+  }
   return burning;
 }
 
@@ -510,7 +559,7 @@ export interface Power {
   readonly pace: number;
   /**
    * The whole per cent of ticks they work, rounded down, so a yard a little short is at 99%, never
-   * at 100%: worked out in whole halves of power, which no rounding of a fraction moves.
+   * at 100%: worked out in whole thousandths of power, which no rounding of a fraction moves.
    */
   readonly speed: number;
 }
@@ -519,8 +568,8 @@ export function power(y: Yard): Power {
   if (!y.wire) rewire(y);
   const short = y.demand > y.supply;
   return {
-    supply: y.supply / HALF,
-    demand: y.demand / HALF,
+    supply: y.supply / POWER,
+    demand: y.demand / POWER,
     pace: short ? y.supply / y.demand : 1,
     speed: short ? Math.floor((y.supply * 100) / y.demand) : 100,
   };
@@ -548,8 +597,9 @@ export const KIT: Kit = {
   FOLIOS,
   DEADFALL,
   PACE,
+  PACE_MOST,
   ACROSS,
-  HALF,
+  POWER,
   TOP,
   TINTS,
   SPAN_MOST,
@@ -572,6 +622,8 @@ export const KIT: Kit = {
   isFolio,
   isMaker,
   drawnAt,
+  drawOf,
+  clockAt,
   holdsMost,
   timesOf,
   makesThing,

@@ -47,7 +47,7 @@ class Digest {
    */
   add(y: F.Yard): void {
     this.hash.update(
-      `${F.check({ ...y, history: [] })}\n${placeless(y)}\n${JSON.stringify(F.drain(y))}\n${y.supply}\n`,
+      `${F.check({ ...y, history: [] })}\n${placeless(y)}\n${JSON.stringify(F.drain(y))}\n${y.supply / F.HALF_POWER}\n`,
     );
   }
   /** Ends a line. */

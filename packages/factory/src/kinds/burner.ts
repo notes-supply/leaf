@@ -53,13 +53,18 @@ export function fuelNow(k: Kit, y: Yard, i: number): Fuel | undefined {
 }
 
 /**
- * Whether the burner on a tile is burning: a piece alight, or one of its fuels held, which it takes
- * the moment the last burns out (`tick.ts`'s `power`), so that it gives power on every tick with no
- * gap. One that holds nothing to burn, with the last piece burnt out, is cold. Makes nothing.
+ * Whether the burner on a tile is burning: a piece alight (for a clocked one, enough of one left for
+ * its clock's share of a tick), or one of its fuels held, which it takes the moment the last burns out
+ * (`tick.ts`'s `power`), so that it gives power on every tick with no gap. One that holds nothing to
+ * burn, with the last piece burnt out, is cold. Makes nothing.
  */
 export function alight(k: Kit, y: Yard, i: number): boolean {
   const r = k.holderOf(y, i);
-  if ((y.holders.fuel[r] ?? 0) > 0) return true;
+  const h = y.holders;
+  // A clocked one burns its clock's share of a tick a tick: while what it has left covers that (`tick.ts`).
+  const den = h.den[r] ?? 0;
+  const left = den === 0 ? (h.fuel[r] ?? 0) : (h.fuel[r] ?? 0) * den - (h.carry[r] ?? 0);
+  if (left >= (den === 0 ? 1 : (h.num[r] ?? 1))) return true;
   const fuels = burnsAt(k, y, i)?.fuels ?? NO_FUELS;
   for (let f = 0; f < fuels.length; f++) {
     const fuel = fuels[f];
@@ -93,7 +98,7 @@ function words(k: Kit, y: Yard, i: number, state: string): Words {
   const b = burnsAt(k, y, i);
   const first = b?.fuels[0];
   if (!b || !first) return { line: "" };
-  const power = b.halves / k.HALF;
+  const power = b.gives / k.POWER;
   if (state !== "giving") return { line: `Out of fuel. It makes power only while it has ${anyOf(k, b)}.` };
   if (b.fuels.length === 1) {
     const has = k.held(y.holders, k.holderOf(y, i), first.fuel);

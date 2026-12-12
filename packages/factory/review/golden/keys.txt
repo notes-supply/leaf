@@ -18,6 +18,8 @@ cells 11
   turn: 01 90 02 85 20 02
   ways: 01 90 02 85 80 20 02
   work: 01 90 02 82 5a 01 00 01 03 06 06
+cells 27
+  clock: 01 90 02 82 80 80 20 03 08 05
 postcard 1
   till
   waiting
@@ -1636,6 +1638,54 @@ yard 24
   serial
   sold
   stamp
+  swapAt
+  tick
+  till
+  told
+  v
+yard 27
+  at
+  bank
+  board
+  board[].filled
+  board[].from
+  board[].id
+  board[].line
+  board[].pay
+  board[].starts
+  board[].title
+  board[].want
+  board[].want.*
+  cells
+  cells[].carry
+  cells[].clock
+  cells[].clock.d
+  cells[].clock.n
+  cells[].dir
+  cells[].kind
+  cells[].tile
+  charge
+  depot
+  done
+  got
+  got.*
+  hand
+  handed
+  land
+  land.h
+  land.w
+  land.x
+  land.y
+  line
+  paid
+  plots
+  seed
+  seen
+  seen.depot
+  seen.tick
+  seen.till
+  serial
+  sold
   swapAt
   tick
   till

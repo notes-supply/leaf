@@ -195,7 +195,9 @@ describe("a grower's place in its runs", () => {
     const text = F.encode(y);
     const cells = unpackCells(F.fromBase64(String(record(text).cells)) ?? new Uint8Array(), y.land.w * y.land.h);
     const kept = Array.isArray(cells) ? cells.find((p) => p.kind === F.kind("grower")) : undefined;
-    expect([kept?.mix, kept?.more, kept?.out, PARTS]).toEqual([1, 1, F.item("crystal"), 0x7fffe]);
+    // The only part past those is a clock's, which only a yard of version 27 keeps.
+    expect([kept?.mix, kept?.more, kept?.out, PARTS]).toEqual([1, 1, F.item("crystal"), 0xffffe]);
+    expect(JSON.parse(text).v).not.toBe(F.CLOCKED);
     const back = F.decode(text, y.land);
     const r2 = back ? F.holderOf(back, F.at(back, 4, 4)) : -1;
     expect([back?.holders.mix[r2], back?.holders.more[r2], back && F.check(back)]).toEqual([1, 1, F.check(y)]);

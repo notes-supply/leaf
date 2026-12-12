@@ -397,7 +397,7 @@ describe("the powerhouse", () => {
     fill(y, i, CREOSOTE, 2);
     F.step(y);
     expect([y.supply - steady, F.status(y, i)?.line]).toEqual([
-      600,
+      300 * F.POWER,
       "Running. Makes 300 power. Burning pitch; holds 4 pitch, 2 creosote and 0 spirit.",
     ]);
     expect(F.status(y, i)?.trouble).toBe(false);
@@ -415,7 +415,7 @@ describe("the powerhouse", () => {
     let gaps = 0;
     for (let k = 0; k < 70; k++) {
       F.step(y);
-      if (y.supply - steady !== 600 + 60) gaps++;
+      if (y.supply - steady !== (300 + 30) * F.POWER) gaps++;
       for (const i of [p, b]) {
         const st = F.status(y, i);
         said.add(`${st?.state ?? ""}${st?.trouble === true ? " in trouble" : ""}`);
