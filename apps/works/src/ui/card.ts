@@ -12,6 +12,7 @@ import {
   canvasCard,
   close,
   cut,
+  deck,
   lastVia,
   moveCard,
   pick,
@@ -45,11 +46,12 @@ import { fellAt } from "../trees.ts";
 import { mouthAt } from "../tunnel.ts";
 import { doNow } from "../yard.ts";
 import { cardOf, type Face, type Hands, rowFace } from "./cards.ts";
+import { clockBusy, clockNode, clockWanted, feedClock, keepClock } from "./clocks.ts";
 import { coverBoxes, coverVersion } from "./covers.ts";
 import { setFaces } from "./goal.ts";
 import { togglePanel } from "./panels.ts";
 import { printOf } from "./prints.ts";
-import { itemRef, plotRef, tileRef } from "./refs.ts";
+import { clockRef, itemRef, plotRef, tileRef } from "./refs.ts";
 import { SMALL } from "./screens.ts";
 import { showView } from "./views.ts";
 
@@ -141,6 +143,8 @@ const HANDS: Hands = {
     close();
     showView("needs");
   },
+  follow: (ref) => void deck.follow(ref),
+  clock: clockNode,
 };
 
 /** The art the cards are drawn with, once the page has it (`initCard`). */
@@ -159,7 +163,7 @@ export function initCard(art: Art): void {
   setFaces(rowFaceOf);
   // A name the player typed may need to wrap in the middle of a word.
   register("blueprint", (name) => ({ name, member: true }));
-  for (const kind of ["item", "machine", "tile", "plot", "node", "order", "tool", "perk", "tier", "gift"]) {
+  for (const kind of ["item", "machine", "tile", "plot", "node", "order", "tool", "perk", "tier", "gift", "clock"]) {
     register(kind, (id) => {
       const p = printOf(`${kind}:${id}`);
       return p && cardOf(art, p, HANDS);
@@ -230,6 +234,16 @@ export function pointTile(mouse: At, t: At, empty: boolean): void {
 /** The tile a card was last asked for on, what it was asked about, and where the tile stood on the page when the card was last placed beside it. */
 const asked = { ref: "", x: 0, y: 0, at: { x: 0, y: 0, w: 0, h: 0 }, hud: -1 };
 
+/** Where the area Select has marked is on the page, a card beside it keeping clear of the HUD; nothing, with none marked. */
+function markBox(): Spot | null {
+  const m = S.mark;
+  return m && { ...onPage({ x: m.x0, y: m.y0, w: m.x1 - m.x0 + 1, h: m.y1 - m.y0 + 1 }), keep: hud };
+}
+
+/** Where what a card was asked about stands on the page now: its tile, or the area marked. */
+const askedBox = (): Spot =>
+  (asked.ref === clockRef("marked") ? markBox() : null) ?? tileBox(asked.x, asked.y, asked.ref);
+
 /** Kept on this device once a card has been asked for from the yard: the line over the dock stops saying how (`dock.ts`). */
 const LEARNT = "works.card.v1";
 /** Whether a card has been asked for from the yard on this device. */
@@ -251,6 +265,8 @@ export function openCard(x: number, y: number, held = false): boolean {
   if (!cardLearnt()) keepText(LEARNT, "1");
   const b = tileBox(x, y, ref);
   Object.assign(asked, { ref, x, y, at: b, hud: coverVersion() });
+  // A piece's card is the one its Clock section may stand on.
+  clockWanted(ref.startsWith("tile:") ? (at(S.world, x, y) < 0 ? null : pieceOf(S.world, at(S.world, x, y))) : null);
   // A plot spans many tiles. Its sheet can use the space over the one tapped, unlike a piece's.
   const foot = ref.startsWith("plot:") && lastVia() === "touch" && sheetScreen();
   return pick(ref, b.x, b.y, b.w, b.h, foot ? { foot: true } : b.keep);
@@ -263,7 +279,7 @@ export function openCard(x: number, y: number, held = false): boolean {
  */
 export function keepCardBeside(): void {
   if (!pinnedBeside(asked.ref)) return;
-  const b = tileBox(asked.x, asked.y, asked.ref);
+  const b = askedBox();
   const a = asked.at;
   if (b.x === a.x && b.y === a.y && b.w === a.w && b.h === a.h && asked.hud === coverVersion()) return;
   asked.hud = coverVersion();
@@ -275,13 +291,30 @@ export function closeCard(): void {
   close();
 }
 
+/**
+ * Pins the card of the area Select has marked beside it, a sheet for a finger: what is set on all of
+ * it at once, its pieces' clocks (`clocks.ts`). Asked again with the card up, it is put away.
+ */
+export function openMarked(): boolean {
+  const b = markBox();
+  if (!b) return false;
+  const ref = clockRef("marked");
+  Object.assign(asked, { ref, at: b, hud: coverVersion() });
+  clockWanted("marked");
+  return pick(ref, b.x, b.y, b.w, b.h, lastVia() === "touch" && sheetScreen() ? { foot: true } : b.keep);
+}
+
 let lastKey = "";
-/** The card that is up says again what its thing is, when what it prints has changed. */
+/**
+ * The card that is up says again what its thing is, when what it prints has changed: never while its
+ * Clock section is typed in or held, which keeps the section as the player has it (`clocks.ts`).
+ */
 export function refreshCard(): void {
+  feedClock();
   const key = cardKey(shown()?.ref ?? null);
-  if (key === lastKey) return;
+  if (key === lastKey || clockBusy()) return;
   lastKey = key;
-  refresh();
+  keepClock(refresh);
 }
 
 /**

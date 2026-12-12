@@ -58,7 +58,7 @@ test` over several files stops at once and says so; one file alone runs as it is
 | endless research (tier 10), on Research     | `ui/tracks.ts`; a launch pad's rockets in `kinds/launchpad.ts`                     |
 | the yard's sheet: map, trouble, makes/needs | `ui/views.ts`, `ui/table.ts`, `trouble.ts`, `walk.ts`, `flows.ts`, `arrivals.ts`   |
 | numbers a minute on a card                  | `ui/numbers.ts`                                                                    |
-| a piece's clock: its section, sums, slots   | `clock/section.ts`, `clock/clock.ts`, `clock/ratio.ts`, `review/clock.ts` (judged) |
+| a piece's clock: the section, on its card   | `clock/section.ts`, `clock/view.ts` (a yard's clocks), `ui/clocks.ts` (the mount)  |
 | lessons and nudges                          | `teach.ts` (`nudge`, and `stepLessons` for when one is taken)                      |
 | Fika: the questions, answers, Show me       | `guide/asks.ts` (each question and its answer), `guide/cat.ts` (where it sits)     |
 | moments, walkers, sparks, sounds            | `events.ts`, `actors.ts`, `fx.ts`, `sound.ts`                                      |
@@ -291,8 +291,9 @@ bun apps/works/review/pair.ts <left> <right>        # a tier-2 pair: the same vi
   twenty or so plots grown over a noisy ground), with `own`, `clearing` and `hold` to stage
   borders, signs and a clearing on them.
 - `review/sheet-page.ts`: the art laid out with names (`?sheet=machines`, `items`, `grades`).
-- `review/clock.ts`: the Clock section of a piece's card (`src/clock/`) on made-up pieces in a made-up
-  yard, in the kit's own card, which no card of the page shows until the rules have a clock.
+- `review/clock.ts`: the Clock section on the page's own cards (`src/clock/`, mounted by
+  `ui/clocks.ts`), on a small yard of the page's own (`test/clock-yard.ts`) that the review alone
+  tells it may set clocks: no goal gives a yard that yet, so no player's card shows it.
   `bun review/clock-shots.ts <out-dir> [chromium|firefox]` builds it, plays one plan on it at 360, 412
   and 1440 pixels wide in both browsers, checks what the section shows at each step, and leaves the
   pictures.

@@ -5,6 +5,7 @@
 
 import {
   ALL_KINDS,
+  type Clock,
   type Dir,
   emptyYard,
   FIXED,
@@ -194,7 +195,8 @@ export const toolHooks: { changed: () => void; said: (text: string) => void } = 
 /** The tile whose card is pinned open, as the kit's cards have it: the one source of what the yard marks. -1 for none. */
 function pinnedTile(): number {
   const card = shown();
-  const id = card?.pinned && card.ref.startsWith("tile:") ? card.ref.slice(5) : "";
+  // A piece's clock, pressed for from its card, is still about its tile.
+  const id = card?.pinned ? (/^(?:tile|clock):(\d+)$/.exec(card.ref)?.[1] ?? "") : "";
   return /^\d+$/.test(id) ? Number(id) : -1;
 }
 
@@ -251,6 +253,8 @@ export const S: {
   /** The way a piece in hand faces, and for a sorter, whether it sends the thing it is set to to its right. */
   dir: Dir;
   right: boolean;
+  /** The clock of the piece the kind in hand was picked from (Another): what the next ones are stood at; null for 100%, or a kind picked from the dock. */
+  clock: Clock | null;
   /** The grade each kind of piece is built at when it is in hand, by kind: 0 for one never chosen, which is the first (`gradeInHand`). */
   grades: Uint8Array;
   /** The colour on the brush, 1 to 6, or 0 to take colour off: kept while the page is open. */
@@ -324,6 +328,7 @@ export const S: {
   },
   dir: 0,
   right: false,
+  clock: null,
   grades: new Uint8Array(KIND_COUNT),
   tint: 1,
   hover: null,

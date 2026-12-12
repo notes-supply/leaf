@@ -9,6 +9,7 @@ import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 
 import { IRON } from "../art/pal.ts";
 import { columnTop, PAD, stillIcon, stillOf, TALL } from "../art/still.ts";
+import { clockShare } from "../clock/view.ts";
 import { puff } from "../fx.ts";
 import type { KindPage } from "./kind.ts";
 import { mixPace, mixRows } from "./mix.ts";
@@ -20,7 +21,7 @@ const COPPER = ["#b86a4a", "#7a3f2e"] as const;
 
 export const still: KindPage = {
   picture: (_p, n) => stillIcon(n),
-  draw(_art, _y, at) {
+  draw(_art, y, at) {
     // Stopped with a thing finished, the tap it leaves by is plugged.
     const plug =
       at.real && !at.working && isItem(at.out) ? outsAs(STILL, at.d).findIndex((o) => o.only === at.out) : -1;
@@ -30,7 +31,8 @@ export const still: KindPage = {
     at.put(stillOf(at.grade, at.d, plug, fire, drop), at.x - PAD, at.top - PAD - TALL, at.z, at.a);
     // Each thing it gives lets go a puff of smoke from the top of its column.
     if (at.real && !at.still && at.working && !lessMotion() && at.t > (at.mem.puffAt[at.i] ?? 0)) {
-      at.mem.puffAt[at.i] = at.t + 60 / Math.max(1, mixPerMinute(STILL, at.grade)) / Math.max(0.1, at.pace);
+      const rate = mixPerMinute(STILL, at.grade) * clockShare(y, at.i);
+      at.mem.puffAt[at.i] = at.t + 60 / Math.max(1, rate) / Math.max(0.1, at.pace);
       const [u, v] = columnTop(at.d);
       puff(at.x + u + at.seenX, at.top + v + at.seenY, 1, IRON[3], 6);
     }

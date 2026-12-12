@@ -1,33 +1,33 @@
 /**
- * What a clock means, as plain values: nothing of the page is here, and nothing of a yard. A clock
- * is a percent kept as a fraction (`ratio.ts`): 100 is a piece's own pace. What a piece takes and
- * makes a minute goes with its clock in a straight line; what it draws follows the curve
- * (`POWER`), and what a burner gives goes in a straight line with its fuel. Over 100 a piece uses
- * the yard's slots, 1 for each 50 points begun (`slotsFor`).
+ * What the Clock section shows, as plain values: nothing of the page is here. A clock is a percent
+ * kept as a fraction (`ratio.ts`): 100 is a piece's own pace. What a clock is, how far it goes, what
+ * a piece draws at one and the slots it uses are the rules' (`@sequoia-leaf/factory`'s `clocks.ts`);
+ * whether the yard would take one is asked of whoever mounts the section (`ClockView.refusal`),
+ * which asks the rules. What a piece takes and makes a minute goes with its clock in a straight line.
  *
- * The section (`section.ts`) shows a `ClockView`, and asks only `set` of whoever mounts it.
+ * The section (`section.ts`) shows a `ClockView`; `view.ts` makes one of a yard.
  */
-import { asNumber, compare, over, pair, plus, type Ratio, ratio, same, times } from "./ratio.ts";
+import { asClock, type Clock, CLOCK_LEAST, CLOCK_MOST, SLOT_POINTS, slotsFor } from "@sequoia-leaf/factory";
 
-/** A clock goes no lower and no higher, in percent. */
-export const LOWEST = 1;
-export const HIGHEST = 250;
-/** A piece's own pace. */
+import { asNumber, over, pair, plus, type Ratio, ratio, same, times } from "./ratio.ts";
+
+/** A piece's own pace, in percent. */
 export const FULL = ratio(100);
-/** Where the slider holds: half pace, a piece's own, and the most each slot gives. */
-export const HOLDS: readonly number[] = [50, 100, 150, 200, 250];
-/** The points over 100 one slot gives, and the most slots a piece uses. */
-export const SLOT_SPAN = 50;
-export const MOST_SLOTS = (HIGHEST - 100) / SLOT_SPAN;
-/** What a piece draws goes with its clock to this power: at half pace 40%, at twice 2.5 times. */
-export const POWER = 1.321928;
+/** The most slots a piece uses, and where the slider holds: half pace, a piece's own, and the most each slot gives. */
+export const MOST_SLOTS = (CLOCK_MOST - 100) / SLOT_POINTS;
+export const HOLDS: readonly number[] = [
+  50,
+  ...Array.from({ length: MOST_SLOTS + 1 }, (_, k) => 100 + k * SLOT_POINTS),
+];
 
-/** The slots a piece at a clock uses: none up to 100, then 1 for each 50 points begun. */
-export function slotsFor(clock: Ratio): number {
-  const past = clock.n - 100n * clock.d;
-  const span = BigInt(SLOT_SPAN) * clock.d;
-  return past <= 0n ? 0 : Number((past + span - 1n) / span);
+/** A percent as the rules' clock (a share of a piece's own pace, in its lowest terms): null for one they do not keep. */
+export function asRules(percent: Ratio): Clock | null {
+  const sent = pair(ratio(percent.n, percent.d * 100n));
+  return sent ? asClock(sent[0], sent[1]) : null;
 }
+
+/** The slots a piece at a percent uses, as the rules count them. */
+export const slotsAt = (percent: Ratio): number => slotsFor(asRules(percent));
 
 /** One thing a piece takes or makes a minute at its own pace, under what its card calls that ("Takes", "Makes", "Gathers", "Burns"). */
 export interface Rate {
@@ -43,29 +43,37 @@ export interface Clocked {
   readonly clock: Ratio;
   /** What it takes and makes a minute at 100, in the order its card lists them. */
   readonly rates: readonly Rate[];
-  /** What it draws at 100, or for a burner what it gives. */
-  readonly power: { readonly gives: boolean; readonly base: number };
-  /** How much of the last minute it worked, 0 to 1; null where a minute has not been counted. */
+  /** What it draws at a clock, and what a burner gives, in power: the rules' own numbers. Null for one that does neither. */
+  readonly draws: ((clock: Clock) => number) | null;
+  readonly gives: ((clock: Clock) => number) | null;
+  /** How much of the last minute it worked, 0 to 1; null where none of it has been counted. */
   readonly worked: number | null;
 }
+
+/** Whether the yard may set a clock one side of 100, and where it may not, the card of what opens it (null where nothing is said to). */
+export type Gate = { readonly open: true } | { readonly open: false; readonly by: string | null };
 
 /** What the section shows and sets: one piece, or a selection of them set together. */
 export interface ClockView {
   readonly pieces: readonly Clocked[];
-  /** The yard's slots: how many no piece uses now, of how many it has. */
+  /** The yard's overclock slots: how many no piece uses now, of how many it has. */
   readonly slots: { readonly free: number; readonly of: number };
-  /** Under 100: null once the yard may, else the card of what unlocks it. */
-  readonly under: string | null;
+  /** Below 100, and above it. */
+  readonly under: Gate;
+  readonly above: Gate;
+  /** Why the yard would not set every piece to a clock, in the rules' words; null if it would, or they are all at it already. */
+  readonly refusal: (clock: Clock) => string | null;
+  /** Says why something was refused, as the page says any refusal. */
+  readonly refuse: (why: string) => void;
   /**
-   * Sets every piece's clock to `n / d` percent. Called once for each change a player finishes (a
-   * drag let go, a key let go, a field entered), never while one is made. Null where nothing may
-   * be set (a visit).
+   * Sets every piece to a clock. Called once for each change a player finishes (a drag let go, a key
+   * let go, a field entered), never while one is made. Null where nothing may be set.
    */
-  readonly set: ((n: number, d: number) => void) | null;
+  readonly set: ((clock: Clock) => void) | null;
 }
 
 /** The slots the view's pieces use now. */
-export const used = (v: ClockView): number => v.pieces.reduce((n, p) => n + slotsFor(p.clock), 0);
+export const used = (v: ClockView): number => v.pieces.reduce((n, p) => n + slotsAt(p.clock), 0);
 
 /** The one clock the pieces share, or null where they differ. */
 export function shared(v: ClockView): Ratio | null {
@@ -73,29 +81,21 @@ export function shared(v: ClockView): Ratio | null {
   return first !== undefined && others.every((p) => same(p.clock, first.clock)) ? first.clock : null;
 }
 
-/** The highest whole clock the yard's slots allow every piece at once: 100, 150, 200 or 250. */
-export function reach(v: ClockView): number {
-  const each = Math.floor((v.slots.free + used(v)) / Math.max(1, v.pieces.length));
-  return 100 + SLOT_SPAN * Math.min(MOST_SLOTS, each);
-}
+/** The highest hold the yard would set every piece to at once, and the lowest clock: each asked of the rules. */
+export const reach = (v: ClockView): number => HOLDS.toReversed().find((p) => p > 100 && fits(v, ratio(p))) ?? 100;
+export const floor = (v: ClockView): number => (fits(v, ratio(CLOCK_LEAST)) ? CLOCK_LEAST : 100);
+const fits = (v: ClockView, percent: Ratio): boolean => judge(v, percent).ok;
 
-/** The lowest clock the yard may set. */
-export const floor = (v: ClockView): number => (v.under === null ? LOWEST : 100);
-
-/** Whether a clock may be set on every piece of a view, and with how many slots; else why not, and for slots how many it needs. */
+/** A percent as the yard would take it; or not, with the rules' why where they have one, and the slots it would use. */
 export type Verdict =
-  | { readonly ok: true; readonly n: number; readonly d: number }
-  | { readonly ok: false; readonly why: "low" | "high" | "under" | "inexact" }
-  | { readonly ok: false; readonly why: "slots"; readonly needs: number };
+  | { readonly ok: true; readonly clock: Clock }
+  | { readonly ok: false; readonly why: string | null; readonly needs: number };
 
-export function judge(v: ClockView, clock: Ratio): Verdict {
-  if (compare(clock, ratio(LOWEST)) < 0) return { ok: false, why: "low" };
-  if (compare(clock, ratio(HIGHEST)) > 0) return { ok: false, why: "high" };
-  if (v.under !== null && compare(clock, FULL) < 0) return { ok: false, why: "under" };
-  const needs = slotsFor(clock) * v.pieces.length;
-  if (needs > v.slots.free + used(v)) return { ok: false, why: "slots", needs };
-  const sent = pair(clock);
-  return sent === null ? { ok: false, why: "inexact" } : { ok: true, n: sent[0], d: sent[1] };
+export function judge(v: ClockView, percent: Ratio): Verdict {
+  const clock = asRules(percent);
+  if (clock === null) return { ok: false, why: null, needs: 0 };
+  const why = v.refusal(clock);
+  return why === null ? { ok: true, clock } : { ok: false, why, needs: slotsFor(clock) * v.pieces.length };
 }
 
 /** One thing's total a minute over the pieces. */
@@ -117,15 +117,18 @@ export interface Reading {
 
 export function reading(v: ClockView, clock: Ratio | null): Reading {
   const totals = new Map<string, Total>();
+  const all = clock === null ? null : asRules(clock);
   let draws = 0;
   let gives = 0;
   let slots = 0;
   for (const p of v.pieces) {
     const at = clock ?? p.clock;
-    const share = asNumber(at) / 100;
-    if (p.power.gives) gives += p.power.base * share;
-    else draws += p.power.base * share ** POWER;
-    slots += slotsFor(at);
+    const kept = all ?? asRules(p.clock);
+    if (kept) {
+      draws += p.draws?.(kept) ?? 0;
+      gives += p.gives?.(kept) ?? 0;
+      slots += slotsFor(kept);
+    }
     for (const r of p.rates) {
       const key = `${r.label}|${r.ref}`;
       const now = times(r.perMinute, ratio(at.n, at.d * 100n));
@@ -147,13 +150,13 @@ export const clockFor = (total: Pick<Total, "base">, perMinute: Ratio): Ratio | 
 
 /**
  * The whole percent a point along the slider comes to (`at`, 0 at its start to 1 at its end, the
- * track running from 0 to 250): the nearest, or a hold's where the point is within `hold` of one
- * (the same measure). Never below 1.
+ * track running from 0 to the most a clock is): the nearest, or a hold's where the point is within
+ * `hold` of one (the same measure). Never below the least.
  */
 export function pointed(at: number, hold: number): number {
-  const raw = Math.max(0, Math.min(1, at)) * HIGHEST;
-  const held = HOLDS.find((mark) => Math.abs(raw - mark) <= hold * HIGHEST);
-  return Math.max(LOWEST, held ?? Math.round(raw));
+  const raw = Math.max(0, Math.min(1, at)) * CLOCK_MOST;
+  const held = HOLDS.find((mark) => Math.abs(raw - mark) <= hold * CLOCK_MOST);
+  return Math.max(CLOCK_LEAST, held ?? Math.round(raw));
 }
 
 /** A whole percent a step on from a clock: from between two, the next whole one that way. */

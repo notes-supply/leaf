@@ -5,12 +5,13 @@
  * Its card is a machine's: it can be told one of its two recipes and says what it makes a minute; and
  * it says what comes out of its right side beside a thing, steel's slag.
  */
-import { isItem, ITEM_INFO, kind, makes, RECIPE } from "@sequoia-leaf/factory";
+import { isItem, ITEM_INFO, kind, makes, RECIPE, type Yard } from "@sequoia-leaf/factory";
 import type { Row } from "@sequoia-leaf/kit/card.ts";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 
 import { furnaceIcon, furnaceOf, PAD, TALL, throatTop } from "../art/furnace.ts";
 import { IRON } from "../art/pal.ts";
+import { clockShare } from "../clock/view.ts";
 import { puff } from "../fx.ts";
 import type { MachinePrint } from "../ui/cards.ts";
 import { itemRef } from "../ui/refs.ts";
@@ -38,10 +39,10 @@ function plugOf(at: Drawn): number {
 }
 
 /** Each thing it makes lets go a puff of smoke from its throat, as fast as it makes them. */
-function puffs(at: Drawn): void {
+function puffs(y: Yard, at: Drawn): void {
   if (!at.real || at.still || !at.working || !isItem(at.making) || lessMotion() || at.t <= (at.mem.puffAt[at.i] ?? 0))
     return;
-  const rate = makes(FURNACE, at.grade, RECIPE[at.making] ?? null);
+  const rate = makes(FURNACE, at.grade, RECIPE[at.making] ?? null) * clockShare(y, at.i);
   at.mem.puffAt[at.i] = at.t + 60 / Math.max(1, rate) / Math.max(0.1, at.pace);
   const [u, v] = throatTop;
   puff(at.x + u + at.seenX, at.top + v + at.seenY, 2, IRON[3], 8);
@@ -50,11 +51,11 @@ function puffs(at: Drawn): void {
 export const furnace: KindPage = {
   ...MACHINE,
   picture: (_p, n) => furnaceIcon(n),
-  draw(_art, _y, at) {
+  draw(_art, y, at) {
     const plug = plugOf(at);
     const fire = at.working ? 2 + (lessMotion() ? 0 : Math.floor(at.t * 6) % 2) : plug >= 0 ? 1 : 0;
     at.put(furnaceOf(at.grade, at.d, plug, fire), at.x - PAD, at.top - PAD - TALL, at.z, at.a);
-    puffs(at);
+    puffs(y, at);
     // Its trouble is marked over its hearth, inside its own box: its stack reaches into the tiles behind it.
     return at.top + 14;
   },

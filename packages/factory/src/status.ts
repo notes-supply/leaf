@@ -9,6 +9,7 @@ import { clockAt } from "./clocks.ts";
  */
 import { alight, fuelNow } from "./kinds/burner.ts";
 import { type Growth, growth } from "./kinds/grower.ts";
+import type { Kit } from "./kinds/kit.ts";
 import { type PadReading, padReading, secondsTo } from "./kinds/launchpad.ts";
 import { RULES } from "./kinds/list.ts";
 import { holding as holdingOf, type MachineRate, rateOf, type State, STATES, TROUBLE } from "./kinds/say.ts";
@@ -142,6 +143,27 @@ const BURNING: readonly Kind[] = ALL_KINDS.filter((k) => BURNS[k] !== null);
 /** What the piece on a tile adds a minute to what the yard makes and needs, as its kind says. */
 const flowAt = (y: Yard, i: number, made: Counts, needed: Counts): void =>
   RULES[y.kind[i] ?? NONE]?.flow(KIT, y, i, made, needed);
+
+/** The kit with power everywhere, room ahead of everything and no clock: what a piece does flat out at 100%. */
+const FLAT_OUT: Kit = {
+  ...KIT,
+  litAt: () => true,
+  pace: () => 1,
+  clockAt: () => null,
+  carries: (_kind: number): _kind is Kind => false,
+};
+
+/**
+ * What the piece on a tile makes and needs a minute at 100%, with power and room, added to `made` and
+ * `needed`: what its clock is a share of, as its kind counts it (`flow` counts it as it runs now).
+ * What burns needs the fuel it burns now (`fuelNow`).
+ */
+export function flowAtFull(y: Yard, i: number, made: Counts, needed: Counts): void {
+  const own = pieceOf(y, i);
+  RULES[y.kind[own] ?? NONE]?.flow(FLAT_OUT, y, own, made, needed);
+  const fuel = fuelNow(KIT, y, own);
+  if (fuel) needed[fuel.fuel] = (needed[fuel.fuel] ?? 0) + KIT.MINUTE / fuel.ticks;
+}
 
 /**
  * How the piece on a tile stands: its state's place in `STATES`, and `TROUBLE` more while it is in

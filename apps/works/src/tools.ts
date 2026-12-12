@@ -20,12 +20,14 @@ import {
   BELT,
   boxOf,
   carrying,
+  clockAt,
   type Dir,
   DX,
   DY,
   FIXED,
   gradeOf,
   highest,
+  holderOf,
   isGraded,
   isKind,
   type Kind,
@@ -126,6 +128,7 @@ export function usable(tool: Tool): boolean {
 
 export function setTool(tool: Tool): void {
   if (!usable(tool)) return;
+  S.clock = null;
   go({ do: "pick", tool });
   // Taking up a tool closes the card pinned open.
   if (tool !== null) closeCards();
@@ -478,6 +481,8 @@ export function pickFrom(tx: number, ty: number): boolean {
   if (flips(k)) S.right = sendsRight(S.world, i);
   if (isGraded(k)) S.grades[k] = S.world.grade[i] ?? 1;
   setTool(k);
+  // Another stands at the clock of the piece it was picked from.
+  S.clock = clockAt(S.world.holders, holderOf(S.world, i));
   yardSfx.pick();
   return true;
 }

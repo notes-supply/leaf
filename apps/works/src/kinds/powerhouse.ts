@@ -14,6 +14,7 @@ import { hash } from "@sequoia-leaf/kit/util.ts";
 import { CLAY, IRON } from "../art/pal.ts";
 import { PAD, powerhouseIcon, powerhouseOf, STACK_TOP, TALL } from "../art/powerhouse.ts";
 import { smoke } from "../fx.ts";
+import type { MachinePrint } from "../ui/cards.ts";
 import { itemRef } from "../ui/refs.ts";
 import type { KindPage } from "./kind.ts";
 
@@ -29,8 +30,8 @@ const SMOKE: readonly (readonly [number, number, string])[] = [
 const BRICK = ["#9a4a3c", CLAY[0]] as const;
 
 /** Its fuels a minute, heaviest first: what it burns of each. */
-function fuelRows(): Row[] {
-  const things = FUELS.map((f) => ({ ref: itemRef(f.fuel), note: perMinute(MINUTE / f.ticks) }));
+function fuelRows(p: MachinePrint): Row[] {
+  const things = FUELS.map((f) => ({ ref: itemRef(f.fuel), note: perMinute((MINUTE / f.ticks) * p.clock) }));
   return [{ label: "Burns, heaviest first", things }];
 }
 
