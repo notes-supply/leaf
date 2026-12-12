@@ -9,7 +9,7 @@
  *
  * Both copies of a yard clear alike, from the tables and the commands: nothing is drawn from the seed.
  */
-import { plotState } from "./build.ts";
+import { plotClearing, plotState } from "./build.ts";
 import { goodsIn } from "./kinds/say.ts";
 import { isFilled } from "./orders.ts";
 import { ALL_ITEMS, type Plot } from "./tables.ts";
@@ -25,8 +25,8 @@ export function clearingState(y: Yard, p: Plot): ClearingState {
   return y.clearing?.plot === p ? "clearing" : "to clear";
 }
 
-/** What a plot asks to have delivered before it is bought (`Plotted.clearing`): null for one Coins alone buy. */
-const clearingOf = (y: Yard, p: Plot): Float64Array | null => y.land.plots[p]?.clearing ?? null;
+/** What a plot asks to have delivered before it is bought (`plotClearing`): null for one Coins alone buy. */
+const clearingOf = (y: Yard, p: Plot): Float64Array | null => plotClearing(y.land, p);
 
 /** A plot's name on the yard's land. */
 const nameOf = (y: Yard, p: Plot): string => y.land.plots[p]?.name ?? "That plot";

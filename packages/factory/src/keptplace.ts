@@ -6,7 +6,7 @@
  * its own land, every piece built again through the rules as a home's are, before the player's
  * history is read (`docs/COUNTRY.md` 10).
  */
-import { build, isDir, refusal } from "./build.ts";
+import { build, isDir, plotClearing, refusal } from "./build.ts";
 import { fromBase64, toBase64 } from "./bytes.ts";
 import { keptOnto, type KeptPiece, keptPieces, packKept, unpackCells } from "./cells.ts";
 import { clearRefusal, isStart } from "./clearing.ts";
@@ -144,7 +144,7 @@ export function landOnto(y: Yard, raw: Rec, on: KeptLand): void {
 function clearedOnto(y: Yard, cleared: unknown): void {
   for (const name of Array.isArray(cleared) ? cleared.slice(0, y.land.plots.length) : []) {
     const p = plotNamed(y.land, name);
-    if (p !== null && y.land.plots[p]?.clearing && !y.cleared.includes(p)) y.cleared.push(p);
+    if (p !== null && plotClearing(y.land, p) && !y.cleared.includes(p)) y.cleared.push(p);
   }
 }
 
