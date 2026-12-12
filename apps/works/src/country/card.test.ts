@@ -22,6 +22,7 @@ import {
   marksOf,
   MOVE_HERE,
   movesOn,
+  nextCard,
   NO_FIT,
   NO_HOME_YET,
   onHall,
@@ -605,6 +606,14 @@ describe("a founder", () => {
     expect(cardOf(at(founders, { site: takenSite.id }))?.lines.slice(0, 2)).toEqual(["Bob's home.", FOUNDER]);
     expect(cardOf(at(founders, { site: homeSite.id }))?.lines.slice(0, 2)).toEqual(["Your home.", FOUNDER]);
     expect(cardOf(at(HOME, { site: takenSite.id }))?.lines).not.toContain(FOUNDER);
+  });
+
+  test("leaves the gift card however it is left, told once: closed, the card behind it shows; a press elsewhere keeps it", () => {
+    const [gift, home, other] = [{ gift: 1000 }, { site: homeSite.id }, { site: takenSite.id }] as const;
+    expect(nextCard(gift, null, home)).toEqual({ picked: home, told: true, shown: true });
+    expect(nextCard(gift, other, home)).toEqual({ picked: other, told: true, shown: false });
+    expect(nextCard(gift, null, null)).toEqual({ picked: null, told: true, shown: false });
+    expect(nextCard(home, other, null)).toEqual({ picked: other, told: false, shown: false });
   });
 
   test("is told their gift once: its pictures, the Coins it paid, a line under each, and one button", () => {

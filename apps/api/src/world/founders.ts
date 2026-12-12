@@ -18,10 +18,10 @@ import { landsOf } from "./land.ts";
 /** What the Coins entry of a founder's gift says. */
 export const FOUNDER_GIFT = "A founder's gift";
 
-/** The key of a founder's gift: one a player, so it is paid once. */
+/** The key of a founder's gift as their row first has it (`gift_key`): one a player, so it is paid once. */
 export const giftKey = (player: PlayerId): string => `works:founder:${player}`;
 
-const Founder = Schema.Struct({ paid: Schema.NullOr(Schema.Int), told: Schema.BooleanFromBit });
+const Founder = Schema.Struct({ key: Schema.String, paid: Schema.NullOr(Schema.Int), told: Schema.BooleanFromBit });
 
 /**
  * A founder's gift, paid now if it has not been (from their yard as stored); and, until their page has said it, its Coins
@@ -31,17 +31,17 @@ const Founder = Schema.Struct({ paid: Schema.NullOr(Schema.Int), told: Schema.Bo
 export const founderGift = (player: PlayerId) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const key = giftKey(player);
     const founder = yield* SqlSchema.findOneOption({
       Request: Schema.String,
       Result: Founder,
       execute: (id) => sql`
-        SELECT (SELECT amount FROM coin_entries WHERE key = ${key}) AS paid, told_at IS NOT NULL AS told
+        SELECT gift_key AS key, (SELECT amount FROM coin_entries WHERE key = gift_key) AS paid, told_at IS NOT NULL AS told
         FROM works_founders WHERE player_id = ${id}
       `,
     })(player).pipe(Effect.orDie);
     if (Option.isNone(founder) || founder.value.told) return {};
-    if (founder.value.paid !== null) return { gift: { coins: founder.value.paid } };
+    const { key, paid } = founder.value;
+    if (paid !== null) return { gift: { coins: paid } };
     const store = yield* PlayStore;
     const stored = yield* store.read(player, GAMES.works.id);
     if (Option.isNone(stored)) return {};
@@ -63,7 +63,7 @@ export const founderTold = (player: PlayerId) =>
     const now = yield* Clock.currentTimeMillis;
     const rows = yield* sql`
       UPDATE works_founders SET told_at = ${now}
-      WHERE player_id = ${player} AND told_at IS NULL AND EXISTS (SELECT 1 FROM coin_entries WHERE key = ${giftKey(player)})
+      WHERE player_id = ${player} AND told_at IS NULL AND EXISTS (SELECT 1 FROM coin_entries WHERE key = gift_key)
       RETURNING player_id
     `.pipe(Effect.orDie);
     return { told: rows.length > 0 };

@@ -619,7 +619,10 @@ export class InternalApi extends HttpApiGroup.make("internal")
  */
 export class GameWorldApi extends HttpApiGroup.make("gameWorld")
   .add(
-    HttpApiEndpoint.get("world", "/world", { success: WorldShown, error: WorldMissing }),
+    HttpApiEndpoint.get("world", "/world", {
+      success: HttpApiSchema.WithHeaders(WorldShown, PurseBeside),
+      error: WorldMissing,
+    }),
     HttpApiEndpoint.post("claim", "/world/claim", {
       payload: ClaimBody,
       success: MySite,

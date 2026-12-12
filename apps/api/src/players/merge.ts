@@ -30,7 +30,7 @@ const Count = Schema.Struct({ n: Schema.Int });
  * moves over; where both have one, the one played last stays and the other is kept in save history,
  * for staff to bring back. Coins, counters and time add up; likes, stays, events and the places and
  * answers at the raid's sittings move (`sittings/merge.ts`); the world home site follows the Works yard
- * kept (`moveHome`); items held add up (`moveItems`); `into`'s name and skin stay. The merge is recorded in `merges`. Run it in the transaction that links the
+ * kept (`moveHome`); items held add up (`moveItems`); a founder stays one (`moveFounder`); `into`'s name and skin stay. The merge is recorded in `merges`. Run it in the transaction that links the
  * account. A database failure is a defect.
  */
 export const mergeInto = Effect.fnUntraced(function* (
@@ -84,6 +84,7 @@ export const mergeInto = Effect.fnUntraced(function* (
   yield* moveSittings(sql, from, into);
   yield* moveItems(sql, from, into);
   yield* moveHome(sql, from, into, fromPlaced && games["works"] !== "older");
+  yield* moveFounder(sql, from, into);
   yield* sql`
     INSERT INTO merges (from_id, into_id, account, moved, merged_at)
     VALUES (${from}, ${into}, ${account}, ${JSON.stringify({ games })}, ${now})
@@ -141,6 +142,24 @@ const moveHome = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId, from
     const [kept, freed] = fromsYard ? [from, into] : [into, from];
     yield* sql`DELETE FROM world_homes WHERE player_id = ${freed} AND EXISTS (SELECT 1 FROM world_homes WHERE player_id = ${kept})`;
     yield* sql`UPDATE world_homes SET player_id = ${into} WHERE player_id = ${from}`;
+  });
+
+/**
+ * A founder is one for good (`works_founders`): `from`'s row becomes `into`'s, the earlier of the two times, told if
+ * either was, and the gift's key one already paid where either is (else `from`'s), so the one player is paid once.
+ */
+const moveFounder = (sql: SqlClient.SqlClient, from: PlayerId, into: PlayerId) =>
+  Effect.gen(function* () {
+    yield* sql`
+      INSERT INTO works_founders (player_id, at, told_at, gift_key)
+      SELECT ${into}, at, told_at, gift_key FROM works_founders WHERE player_id = ${from}
+      ON CONFLICT (player_id) DO UPDATE SET
+        at = min(at, excluded.at),
+        told_at = coalesce(told_at, excluded.told_at),
+        gift_key = CASE WHEN EXISTS (SELECT 1 FROM coin_entries WHERE key = works_founders.gift_key)
+          THEN gift_key ELSE excluded.gift_key END
+    `;
+    yield* sql`DELETE FROM works_founders WHERE player_id = ${from}`;
   });
 
 /**

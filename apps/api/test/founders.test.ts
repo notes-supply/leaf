@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { type PlayerId, playerId } from "@sequoia-leaf/core";
+import { minecraftId, type PlayerId, playerId, PURSE_HEADER } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
@@ -10,6 +10,7 @@ import { Effect, Option, Schema } from "effect";
 
 import { WorldShown } from "../src/api/schemas.ts";
 import { PlayStore } from "../src/play/store.ts";
+import { mergeInto } from "../src/players/merge.ts";
 import { giftKey } from "../src/world/founders.ts";
 import { landsOf } from "../src/world/land.ts";
 import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
@@ -121,6 +122,36 @@ describe("a founder", () => {
     expect(asks.map((a) => a.gift)).toEqual([{ coins }, { coins }, { coins }]);
     expect(await seen(alice)).toMatchObject({ gift: { coins } });
     expect(await paid(alice)).toEqual([{ amount: coins, reason: "A founder's gift", game: "works" }]);
+  });
+
+  it("sees the gift on their Coins at once: the answer that pays it carries the purse as it stands after", async () => {
+    const { leaf, send, relaid } = await open();
+    await relaid(alice);
+    const res = await send("GET", "/v1/game/world", alice);
+    const { gift } = shown(await res.json());
+    const purse: unknown = JSON.parse(res.headers.get(PURSE_HEADER) ?? "null");
+    const [held] = await leaf.query<{ balance: number }>(
+      (sql) => sql`SELECT balance FROM coins WHERE player_id = ${alice}`,
+    );
+    expect(purse).toMatchObject({ coins: held?.balance });
+    expect(held?.balance).toBeGreaterThanOrEqual(gift?.coins ?? Number.POSITIVE_INFINITY);
+  });
+
+  it("stays one when they link another account, their gift carried and paid once", async () => {
+    const { leaf, seen, relaid } = await open();
+    await relaid(alice);
+    const { gift } = await seen(alice);
+    await leaf.run(mergeInto(alice, bob, minecraftId("b0b0b0b0-0000-4000-8000-000000000721"), T0));
+    expect(await leaf.query((sql) => sql`SELECT player_id AS player, gift_key AS key, at FROM works_founders`)).toEqual(
+      [{ player: bob, key: giftKey(alice), at: T0 }],
+    );
+    // Bob's page says the gift Alice's was paid, and pays nothing more.
+    const after = await seen(bob);
+    expect(after.gift).toEqual(gift);
+    expect(after.claims.filter((c) => c.player === bob)).toEqual([expect.objectContaining({ founder: true })]);
+    expect(
+      await leaf.query((sql) => sql`SELECT count(*) AS n FROM coin_entries WHERE key LIKE ${"works:founder:%"}`),
+    ).toEqual([{ n: 1 }]);
   });
 
   it("is told once: after the card's button, the gift is not said again, nor paid again", async () => {

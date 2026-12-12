@@ -1,3 +1,4 @@
+import { PURSE_HEADER } from "@sequoia-leaf/core";
 import { Clock, Effect, Metric } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
@@ -9,6 +10,7 @@ import { ClaimRefused, Invalid, SlowDown, StateUnreadable, WorldMissing } from "
 import { AppConfig } from "../../config.ts";
 import { PlayerNames } from "../../game/names.ts";
 import { worldClaims, worldGiveUps, worldRides } from "../../metrics.ts";
+import { Coins } from "../../play/coins.ts";
 import { GAMES } from "../../play/games.ts";
 import { Play } from "../../play/service.ts";
 import { PlayStore } from "../../play/store.ts";
@@ -73,6 +75,7 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
     for (const result of ["held", "moved", "again", ...REFUSALS, "state_unreadable"])
       yield* Metric.update(worldClaims({ result }), 0);
     const relays = yield* Relays;
+    const coins = yield* Coins;
     return (
       handlers
         .handle("world", () =>
@@ -84,7 +87,7 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             yield* relays.due(playingOf(identity));
             const all = yield* claims.all;
             const named = yield* names.of(all.map((c) => c.playerId));
-            return {
+            const body = {
               claims: all.map((c) => ({
                 site: c.site,
                 player: c.playerId,
@@ -98,6 +101,8 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
               // A founder's gift is paid the first time they ask after their yard was laid again, and said till told.
               ...(yield* founderGift(playerId)),
             };
+            // With the purse as it stands after: a gift paid here is on the page's Coins at once.
+            return HttpApiSchema.withHeaders({ body, headers: { [PURSE_HEADER]: yield* coins.balances(playerId) } });
           }),
         )
         .handle("claim", ({ payload }) =>

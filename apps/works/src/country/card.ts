@@ -648,6 +648,23 @@ export function giftCard(coins: number): Card {
     gift: { coins, says: GIFT_SAYS },
   };
 }
+/**
+ * The card as `next` is picked over `now`, `after` the card a founder's gift held back. Leaving the gift however it is
+ * left (its button, its close, a press on the map) tells Leaf once (`told`); closed, the card that waited shows
+ * (`shown`); something else picked instead, the one that waited is kept for a later open.
+ */
+export function nextCard(
+  now: Picked,
+  next: Picked,
+  after: Picked,
+): { readonly picked: Picked; readonly told: boolean; readonly shown: boolean } {
+  const leaving = now !== null && "gift" in now && (next === null || !("gift" in next));
+  if (!leaving) return { picked: next, told: false, shown: false };
+  return next === null
+    ? { picked: after, told: true, shown: after !== null }
+    : { picked: next, told: true, shown: false };
+}
+
 /** The line under each of the gift card's pictures: the banner, the trap, the Coins. */
 export const GIFT_SAYS = [
   "Over your gate. Everyone sees it.",

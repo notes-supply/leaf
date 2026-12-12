@@ -7,7 +7,7 @@ import { ITEM_INFO, itemNamed } from "@sequoia-leaf/factory";
 import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
-import { member, refreshLeaf, worldOpen } from "@sequoia-leaf/kit/live.ts";
+import { member, worldOpen } from "@sequoia-leaf/kit/live.ts";
 import { ask, isRecord, outside, put } from "@sequoia-leaf/kit/net.ts";
 import { aheadUntil } from "@sequoia-leaf/kit/pace.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
@@ -42,6 +42,7 @@ import {
   labelsOf,
   marksOf,
   movesOn,
+  nextCard,
   onHall,
   type Picked,
   type Refusal,
@@ -275,7 +276,7 @@ const HOMESTEAD = yardNeeds(null);
 function seeYard(id: number): void {
   const s = on.world?.sites.find((x) => x.id === id);
   if (s === undefined) return;
-  on.picked = { site: s.id };
+  pickCard({ site: s.id });
   draw();
   const { w, h } = HOMESTEAD;
   const [y, room] = [s.yard, { w: innerWidth - inset.left - inset.right, h: innerHeight - inset.top - inset.bottom }];
@@ -440,7 +441,7 @@ export function countryPress(pageX: number, pageY: number): boolean {
   }
   const site = siteUnder(w, at);
   const town = site === undefined ? townAt(w, at, pageX, pageY) : null;
-  on.picked = site !== undefined ? { site: site.id } : town !== null ? { town } : null;
+  pickCard(site !== undefined ? { site: site.id } : town !== null ? { town } : null);
   draw();
   return true;
 }
@@ -646,20 +647,16 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     draw();
     return why;
   };
-  /** A founder's gift said (its button, or its card closed): Leaf told once, and the card that waited for it shown. */
+  /** A founder's gift's button: the card closed as its close closes it (`pickCard`). */
   const told = (): void => {
-    if (on.picked === null || !("gift" in on.picked)) return;
-    void ask("/v1/game/world/gift", { method: "POST" });
-    on.picked = gift.after;
-    gift.after = null;
+    pickCard(null);
     draw();
   };
   on.ui = countryUi(root, {
     select: (p) => {
       // While a dock picks a town, the card's close puts that town's card away.
       if (picking()) return unpick();
-      if (p === null && on.picked !== null && "gift" in on.picked) return told();
-      on.picked = p;
+      pickCard(p);
       draw();
     },
     go: (node) => {
@@ -686,7 +683,7 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
       return giftPictures(me === null ? null : SKINS.of(me.id, me.name));
     },
     later: () => {
-      on.picked = null;
+      pickCard(null);
       homeless.alone = true;
       on.alone();
       draw();
@@ -774,7 +771,7 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
   // For a review page: a town's card up, by the town's place; and where a tile of your yard is on the page, after looking at it.
   Reflect.set(globalThis, "worksTownCard", (town: number): string => {
     const t = w.towns[town];
-    on.picked = t === undefined ? null : { town: t.id };
+    pickCard(t === undefined ? null : { town: t.id });
     draw();
     return t?.name ?? "no such town";
   });
@@ -788,30 +785,40 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
       scale: TILE * S.view.z,
     };
   });
+  // A home Leaf picked for the yard, or pieces given back as it was laid there: its card shown once on this device (kept
+  // as shown when it shows), the yard opening as it always does.
+  const mine = on.claims.mine;
+  const housed =
+    (on.claims.housed || on.claims.returned.length > 0) && mine !== null && keptText(HOUSED_KEY) !== String(mine)
+      ? mine
+      : null;
   if (firstHome.on || homeless.on) suggestFirst(w);
-  else if (
-    (on.claims.housed || on.claims.returned.length > 0) &&
-    on.claims.mine !== null &&
-    keptText(HOUSED_KEY) !== String(on.claims.mine)
-  ) {
-    // A home Leaf picked for the yard, or pieces given back as it was laid there: its card shown once on this device, the
-    // yard opening as it always does.
-    keepText(HOUSED_KEY, String(on.claims.mine));
-    on.picked = { site: on.claims.mine };
-  }
-  // A founder's gift said first, once Leaf has paid it, till its button (`told`); a card due this open waits behind it.
+  else if (housed !== null) on.picked = { site: housed };
+  // A founder's gift said first, once Leaf has paid it, till it is left (`pickCard`); a card due this open waits behind it.
   const paid = on.claims.gift;
   if (paid !== null && paid !== undefined && !firstHome.on && !homeless.on) {
-    gift.after = on.picked;
+    Object.assign(gift, { after: on.picked, housed });
     on.picked = { gift: paid.coins };
-    // Paid as the world was asked for: the purse heard again, so the Coins on the bar are the gift's too.
-    void refreshLeaf();
-  }
+  } else if (housed !== null && !firstHome.on && !homeless.on) keepText(HOUSED_KEY, String(housed));
   draw();
 }
 
-/** The card a founder's gift card holds back till it is said (`told`). */
-const gift: { after: Picked } = { after: null };
+/** The card a founder's gift card holds back till it is left (`pickCard`), and the home whose housed card that is. */
+const gift: { after: Picked; housed: number | null } = { after: null, housed: null };
+
+/**
+ * The card the page shows, picked: the one way it changes while a founder's gift is up, so that leaving the gift however
+ * it is left tells Leaf once, and the card it held back shows when it is closed or waits for a later open (`nextCard`).
+ */
+function pickCard(p: Picked): void {
+  const next = nextCard(on.picked, p, gift.after);
+  if (next.told) {
+    void ask("/v1/game/world/gift", { method: "POST" });
+    if (next.shown && gift.housed !== null) keepText(HOUSED_KEY, String(gift.housed));
+    Object.assign(gift, { after: null, housed: null });
+  }
+  on.picked = next.picked;
+}
 
 /** Where this device keeps the home whose picked card it has shown (`PICKED`). */
 const HOUSED_KEY = "works.home-picked-shown.v1";
