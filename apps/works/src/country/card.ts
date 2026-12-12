@@ -98,7 +98,7 @@ export interface Country {
   /** A built yard that stands on no site yet (with the world open): the site suggested offers to move it there, or later. */
   readonly homeless?: boolean;
   /** The box the member's yard needs on a site (`yardNeeds`): a free site that does not fit it is not offered. */
-  readonly need: Size;
+  readonly need: Need;
   /** Whether the member's yard lays on a free home that fits it, as the move there lays it: Move is offered only where it does. */
   readonly lays?: (site: number) => Lays;
   /** The towns' boards, by the town's place, once Leaf has told them. */
@@ -168,6 +168,8 @@ export interface Size {
   readonly w: number;
   readonly h: number;
 }
+/** What the member's yard needs of a site (`yardNeeds`): the box it must have, and the yard box that holds it with room. */
+export type Need = Size & { readonly room?: Size };
 export interface Mark {
   readonly site: number;
   /** `small`: free, but too small for the member's yard (`fits`). */
@@ -517,7 +519,7 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
   if (site.kind === "home" && claim === undefined && !mine && !fits(site, c.need))
     return {
       ...card,
-      lines: [who, tooSmall(site.yard, c.need), rideLine(c, site.node)],
+      lines: [who, tooSmall(site, c.need), rideLine(c, site.node)],
       question: null,
       buttons: goButton(c, site.node, "Go"),
     };
@@ -725,7 +727,7 @@ export const tooSmall = (holds: Size, need: Size): string =>
 export const suggestHome = (
   w: World,
   claims: Claims,
-  need: Size,
+  need: Need,
   skip: ReadonlySet<number> = new Set(),
 ): Site | undefined => suggestedHome(w, need, (s) => skip.has(s.id) || claimOn(claims, s.id) !== undefined);
 
@@ -733,7 +735,7 @@ export const suggestHome = (
  * The home suggested to a built yard on no site (`homeless`): the site it already holds, where a merge left it unplaced,
  * if that holds it; else the nearest free home that does. None where no free home fits it.
  */
-export function homeFor(w: World, claims: Claims, need: Size): Site | undefined {
+export function homeFor(w: World, claims: Claims, need: Need): Site | undefined {
   const held = claims.mine === null ? undefined : siteOf(w, claims.mine);
   return held !== undefined && fits(held, need) ? held : suggestHome(w, claims, need);
 }

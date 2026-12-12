@@ -22,6 +22,8 @@ export {
 } from "./rule.ts";
 export {
   fits,
+  type Needs,
+  roomy,
   type HomeParts,
   holdsOn,
   landOr,

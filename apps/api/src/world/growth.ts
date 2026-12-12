@@ -4,7 +4,7 @@
  * (`WorldRegions.add`) and looks again. It looks as Leaf starts, after each home taken (`nudge`), and every ten minutes,
  * one region at a time; a member never waits for it, the reserve being there for them meanwhile.
  */
-import { fits, yardNeeds } from "@sequoia-leaf/country";
+import { roomy, yardNeeds } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
 import { WORLD_SEED } from "@sequoia-leaf/world/regions";
 import { Clock, Context, Duration, Effect, Layer, Metric, Queue, Schema, Semaphore } from "effect";
@@ -77,10 +77,10 @@ export class WorldGrowth extends Context.Service<
       })(undefined).pipe(Effect.orDie);
       // The box every yard there is fits, each yard's need read through `yardNeeds` alone.
       const largest = Effect.gen(function* () {
-        const needs = [yardNeeds(null)];
+        const needs = [yardNeeds(null).room];
         for (const { state } of yield* yards) {
           const y = F.decode(state, landsOf(state, yield* store.lands(F.landsNamed(state))));
-          if (y !== null) needs.push(yardNeeds(y));
+          if (y !== null) needs.push(yardNeeds(y).room);
         }
         return estateBox(needs);
       });
@@ -91,8 +91,8 @@ export class WorldGrowth extends Context.Service<
         const estate = yield* largest;
         const homes = country.world.sites.filter((s) => s.kind === "home" && !taken.has(s.id));
         return {
-          homes: homes.filter((s) => fits(s, yardNeeds(null))).length,
-          estates: homes.filter((s) => fits(s, estate)).length,
+          homes: homes.filter((s) => roomy(s, yardNeeds(null).room)).length,
+          estates: homes.filter((s) => roomy(s, estate)).length,
           estate,
         };
       });

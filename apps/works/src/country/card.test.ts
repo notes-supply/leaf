@@ -23,6 +23,7 @@ import {
   marksOf,
   MOVE_HERE,
   movesOn,
+  type Need,
   nextCard,
   NO_FIT,
   NO_HOME_YET,
@@ -395,9 +396,9 @@ describe("a yard too large for most home sites", () => {
   test("a free home too small for it says both sizes and offers no take, first home or not", () => {
     for (const first of [true, false]) {
       const card = cardOf({ ...at(NONE, { site: small.id }), need: LARGE, first }) ?? expect.unreachable("a card");
-      expect(card.lines).toContain(tooSmall(small.yard, LARGE));
+      expect(card.lines).toContain(tooSmall(small, LARGE));
       expect(card.lines).toContain(
-        `Too small for your yard. It holds a yard up to ${small.yard.w} by ${small.yard.h}; yours is 120 by 92.`,
+        `Too small for your yard. It holds a yard up to ${small.w} by ${small.h}; yours is 120 by 92.`,
       );
       expect(card.buttons.filter((b) => "claim" in b.does || "askMove" in b.does)).toEqual([]);
     }
@@ -412,7 +413,7 @@ const holding = (site: Site): Claims => ({
 });
 
 /** The country for a built yard that stands on no site yet. */
-const homeless = (picked: Country["picked"], need = NEW_YARD): Country => ({
+const homeless = (picked: Country["picked"], need: Need = NEW_YARD): Country => ({
   ...at(NONE, picked),
   homeless: true,
   need,
@@ -431,7 +432,7 @@ describe("a built yard that stands on no site yet", () => {
   test("a free home too small for it says so and offers no move; a held one offers nothing of it", () => {
     const small = world.sites.find((s) => s.kind === "home" && !fits(s, LARGE)) ?? expect.unreachable("a small site");
     const card = cardOf(homeless({ site: small.id }, LARGE)) ?? expect.unreachable("a card");
-    expect(card.lines).toContain(tooSmall(small.yard, LARGE));
+    expect(card.lines).toContain(tooSmall(small, LARGE));
     expect(card.buttons.filter((b) => "claim" in b.does)).toEqual([]);
     const held = cardOf(homeless({ site: takenSite.id })) ?? expect.unreachable("a card");
     expect(held.buttons.filter((b) => "claim" in b.does || "later" in b.does)).toEqual([]);
