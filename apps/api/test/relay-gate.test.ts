@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import * as F from "@sequoia-leaf/factory";
-import { bought, clearedFor, must } from "@sequoia-leaf/factory/test/yards.ts";
+import { bought, clearedFor, must, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { landsOf, placing, relaid, worldGround } from "../src/world/land.ts";
@@ -194,4 +194,21 @@ describe("the gate names land a yard should not get (Astra round 7, 12-12), and 
     });
     expect(lost).toEqual(["larger"]);
   });
+});
+
+describe("a yard laid again keeps what its land counts for (12-12: bare land at half, worth carried with the plot)", () => {
+  it("its rising worth and the price of each plot it could buy, the same after as before, nothing bought", () => {
+    // The proof's ring-3 yard on site 189: before the fix its rising worth moved and plots for sale changed price.
+    const before = staged("large");
+    for (const p of before.land.plots) if (p.ring <= 3 && !before.plots.includes(p.plot)) before.plots.push(p.plot);
+    const site = world.sites.find((s) => s.id === 189);
+    if (site === undefined) throw new Error("no site 189");
+    const text = F.encode(before);
+    const made = relaid({ ground: worldGround(world.size), site, place: world.sites.indexOf(site) }, text, new Map());
+    if ("refused" in made) throw new Error(made.why);
+    const after = F.decode(made.text, landsOf(made.text, new Map([[made.record.id, made.record.body]])));
+    if (after === null) throw new Error("does not read back");
+    expect(F.risingWorth(after)).toBe(F.risingWorth(before));
+    expect(gateOf(before, after).lost).toEqual([]);
+  }, 120_000);
 });
