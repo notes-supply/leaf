@@ -21,6 +21,7 @@ export interface Sample {
   bytes: number;
   messages: number;
   lowered: boolean;
+  tiles?: typeof tiles;
 }
 
 // Include the town's connection too when it owns Live for a game inside a door.
@@ -124,6 +125,21 @@ function add(s: Sample, row: FrameRow): void {
 
 const px = () => yard().view().z * 16;
 
+const tiles = { start: 0, firstMs: -1, kept: false, warm: 0, warmLive: 0, streak: 0, waitMs: 0, draws: 0, live: 0 };
+function tileDraw(baked: boolean | null): void {
+  if (!tiles.start) return;
+  if (tiles.waitMs) {
+    tiles.draws++;
+    if (!baked) tiles.live++;
+    return;
+  }
+  tiles.kept = baked !== null;
+  tiles.warm++;
+  if (!baked) tiles.warmLive++;
+  if (baked && tiles.firstMs < 0) tiles.firstMs = performance.now() - tiles.start;
+  tiles.streak = baked ? tiles.streak + 1 : 0;
+}
+
 /** Drive the same motion for a frame recording and for the separate CPU profile. */
 function pan(): () => void {
   const w = yard();
@@ -166,12 +182,14 @@ async function measure(view: string, ms: number): Promise<Sample> {
     lowered: false,
   };
   const first = performance.now();
+  if (tiles.start) tiles.waitMs = first - tiles.start;
   const traffic = { ...live };
   const stop = view === "rest" ? () => {} : card(s.gpu);
   const stopPan = view === "pan" ? pan() : null;
   const name = view + "/" + s.px;
   performance.mark(name + ":start");
   const rec = await w.record(ms);
+  if (tiles.start) s.tiles = { ...tiles };
   performance.mark(name + ":end");
   stop();
   stopPan?.();
@@ -203,7 +221,7 @@ async function ready(settle: number): Promise<{ facts: PlayerFacts; opened: numb
 
 let done = false;
 let steps = 0;
-async function out(only: number | null, diagnose = false): Promise<boolean> {
+async function out(only: number | null, diagnose = false, checkTiles = false): Promise<boolean> {
   if (diagnose) {
     // Uncapped SwiftShader can queue seconds of frames in one burst. A knockout measures
     // throughput with a one-pixel readback per frame. Never sync production timing runs.
@@ -220,11 +238,18 @@ async function out(only: number | null, diagnose = false): Promise<boolean> {
   for (let i = 0; i < 50; i++) {
     const was = px();
     yard().zoom(-1);
+    if (checkTiles && only === px()) tiles.start = performance.now();
     if (!diagnose) await sleep(350);
     if (px() === was) break;
     steps++;
     if (only !== null && px() !== only) continue;
-    if (px() >= 2 && px() <= 8) await sleep(1600);
+    if (checkTiles) {
+      if (!tiles.start) throw Error("Zoom did not step immediately");
+      while (performance.now() - tiles.start < 8000 || tiles.warm === 0 || (tiles.kept && tiles.streak < 12)) {
+        if (performance.now() - tiles.start > 20000) throw Error("Map never settled " + JSON.stringify(tiles));
+        await sleep(100);
+      }
+    } else if (px() >= 2 && px() <= 8) await sleep(1600);
     done = only !== null;
     return true;
   }
@@ -273,4 +298,4 @@ async function omit(stage: string): Promise<boolean> {
   return true;
 }
 
-Object.assign(window, { cost: { omit, ready, measure, pan, out, rest, live, resetZoom } });
+Object.assign(window, { cost: { omit, ready, measure, pan, out, rest, live, resetZoom, tileDraw } });

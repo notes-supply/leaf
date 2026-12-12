@@ -15,6 +15,9 @@
  * --drawn with --px uses the same one-pixel readback on the unmodified page, with both A/A
  * launches. Compare like with like. This includes the readback and prevents frames queuing up.
  * --patch <file> applies a local git diff to the measured ref. Both controls must use the same diff.
+ * --tiles with --scene zoom or door-zoom and one --px below 8 waits at least eight seconds on the
+ * rung, then records after 12 consecutive draws from kept tiles. Prints time to the first such draw
+ * and counts live draws before and during the sample. Older refs with no tile cache draw live.
  * --exclusive goes straight to the both-slots retry after an interrupted or noisy run.
  * --settle sets seconds between the first frame and recording (the page itself uses the first two).
  * Chromium runs paced at 60 Hz unless --uncapped is given. Firefox takes REFRESH and RENDER as in
@@ -58,6 +61,7 @@ const {
     pieces: { type: "string" },
     rules: { type: "boolean" },
     knockout: { type: "boolean" },
+    tiles: { type: "boolean" },
     drawn: { type: "boolean" },
     detail: { type: "boolean" },
     patch: { type: "string" },
@@ -79,6 +83,8 @@ const pieces = Number(values.pieces ?? 0);
 const zoom = scene === "zoom" || scene === "door-zoom";
 const settle = Number(values.settle) * 1000;
 if (
+  (values.tiles &&
+    (!zoom || !(Number(values.px) < 8) || values.knockout || values.drawn || values.gc || values.profile)) ||
   (values.pieces !== undefined && (scene !== "bench" || ![4836, 14508, 24180, 48360].includes(pieces))) ||
   (values.rules && (!pieces || values.profile || values.gc)) ||
   (values.detail && !values.knockout) ||
@@ -114,7 +120,7 @@ if (
   !(ms >= 500 && ms <= 120000)
 )
   throw new Error(
-    "Usage: bun apps/works/review/cost.ts <ref> vulkan|swiftshader|firefox [--world 1|10|stress] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom]",
+    "Usage: bun apps/works/review/cost.ts <ref> vulkan|swiftshader|firefox [--world 1|10|stress] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom] [--tiles --px 4]",
   );
 if (values.profile) {
   if (machine === "firefox" || scene === "all" || scene === "near" || values.gc || (zoom && !values.px))
@@ -135,6 +141,7 @@ function checkHold(): void {
   // The waits after a Works navigation may overlap its settling time. Count only those in town.
   if (group) waits += 2 * 1200 + 600;
   else if (scene.startsWith("door")) waits += 600;
+  if (values.tiles) waits += 8000;
   if (values.knockout) {
     views = omissionsFor(!!values.detail).length;
     waits += views * 600;
@@ -178,9 +185,8 @@ const git = (...args: string[]) => run(root, "git", ...args);
 const sha = git("rev-parse", "--verify", ref + "^{commit}");
 const patch = values.patch ? resolve(values.patch) : null;
 const patchId = patch ? git("hash-object", patch) : null;
-const out = resolve(
-  values.out ?? join(tmpdir(), "cost-" + sha.slice(0, 9) + "-" + machine + "-" + scale + "-" + scene),
-);
+const part = values.tiles ? `${scene}-tiles-${values.px}` : scene;
+const out = resolve(values.out ?? join(tmpdir(), `cost-${sha.slice(0, 9)}-${machine}-${scale}-${part}`));
 mkdirSync(out, { recursive: true });
 const scratch = mkdtempSync(join(tmpdir(), "works-cost-"));
 const tree = join(scratch, "ref");
@@ -250,7 +256,7 @@ function steps(visit: string, country: boolean): unknown[][] {
     const only = values.px ? Number(values.px) : null;
     for (let i = 0; i < (only === null ? 40 : 1); i++) {
       ev(
-        `${frame}out(${JSON.stringify(only)},${Boolean(values.drawn || values.knockout)}).then(next => window.toMeasure = next)`,
+        `${frame}out(${JSON.stringify(only)},${Boolean(values.drawn || values.knockout)},${Boolean(values.tiles)}).then(next => window.toMeasure = next)`,
       );
       if (omissions.length) {
         for (const stage of omissions) {
@@ -371,6 +377,7 @@ function table(samples: Sample[], gc: GcView[]): void {
     "view px frames s fps | gap p50 p95 | work ms p50 p95 max | gpu p50 gap-work ms/frame behind % | >50/min max-gap | work ms/s task ms/s | Live B/s msg/s | heaviest ms/frame",
   );
   for (const s of samples) {
+    if (s.tiles) console.log("Tiles", JSON.stringify(s.tiles));
     const work = s.work.toSorted((a, b) => a - b);
     const gaps = s.gaps.toSorted((a, b) => a - b);
     const gpu = s.gpu.toSorted((a, b) => a - b);
@@ -713,6 +720,16 @@ async function measure(population: 1 | 10 | "stress"): Promise<void> {
       if (zoom) await splitMapLaps();
     }
     if (values.knockout) omissions.push(...stages(tree, Boolean(values.detail)));
+    if (values.tiles) {
+      // Check the draw itself. The camera can be at the right scale for seconds before the map
+      // stops drawing live. The hook exists only in this temporary staging tree.
+      const file = join(tree, "apps/works/src/country-behind.ts");
+      const source = await Bun.file(file).text();
+      const draw = "joined.over(p, corner);";
+      if (source.split(draw).length !== 2) throw Error("Cannot locate the country draw");
+      const probe = source.includes("export const countryBaked =") ? "countryBaked()" : "null";
+      writeFileSync(file, source.replace(draw, draw + ` window.cost.tileDraw(${probe});`));
+    }
     if (values.drawn || values.knockout) console.log("One pixel read back per frame");
     if (includeDoor) run(tree, "bun", builder, site);
     run(tree, "bun", "apps/works/review/build-tour.ts", site);
