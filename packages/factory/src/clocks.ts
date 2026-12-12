@@ -191,6 +191,17 @@ function clockedOn(y: Yard, tiles: readonly number[]): number[] {
   return [...own];
 }
 
+/**
+ * Whether the piece on its own tile `i` may be given a clock without the yard using more overclock
+ * slots than it has, or than it uses now if that is more (`clocksRefusal`'s rule): what Undo asks
+ * before it puts a clock back.
+ */
+export function mayClock(y: Yard, i: number, c: Clock | null): boolean {
+  const used = slotsUsed(y);
+  const next = used - slotsFor(clockAt(y.holders, holderOf(y, i))) + slotsFor(c);
+  return next <= used || next <= y.open.slots;
+}
+
 /** Sets the pieces with a clock on some tiles to it, all of them, once `clocksRefusal` has let it. */
 export function setClocks(y: Yard, tiles: readonly number[], c: Clock): void {
   for (const i of clockedOn(y, tiles)) setClock(y, i, c);

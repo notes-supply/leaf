@@ -9,12 +9,24 @@ import type { Hooks } from "./kind.ts";
 import type { Kit } from "./kit.ts";
 import { MAKER } from "./maker.ts";
 
-/** It hands on by each of its ways out what that way sends, where it has it and the tile there takes it. */
+/**
+ * It hands on by each of its ways out what that way sends, where it has it and the tile there takes it.
+ * One with a clock may make more than one a tick (`tick.ts`): onto a line it hands on as many as the
+ * line takes, up to as many as a holder of one tile does (`handOut`), so what it makes arrives.
+ */
 export function handPorts(k: Kit, y: Yard, i: number, wire: Wire): void {
   const r = k.holderOf(y, i);
   const n = k.outsOf(y, i).length;
   for (let p = 0; p < n; p++) k.sendPort(y, i, r, p, wire);
+  if ((y.holders.den[r] ?? 0) === 0) return;
+  for (let p = 0; p < n; p++) {
+    if (!k.carries(y.kind[k.portTo(y, i, p)] ?? k.NONE)) continue;
+    for (let sent = 1; sent < SENDS_MOST && k.sendPort(y, i, r, p, wire); sent++);
+  }
 }
+
+/** The most things a holder hands onto a line a tick (`handOut`). */
+const SENDS_MOST = 8;
 
 /** Whether it has something for the tile `to`: a way out to it, holding what that way sends. */
 export function readyPorts(k: Kit, y: Yard, i: number, to: number): boolean {

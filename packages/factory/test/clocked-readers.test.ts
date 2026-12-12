@@ -179,6 +179,24 @@ describe("a yard of clocked pieces, as its screens read it", () => {
     }
   });
 
+  test("every reader of a piece a card shows says it at its clock: its rate and draw (`machineRate`), a burner's power (`status`)", () => {
+    const { y, tiles } = clockedYard();
+    for (const i of tiles) {
+      const k = y.kind[i] ?? F.NONE;
+      if (!F.isKind(k)) throw new Error("no piece");
+      const c = F.clockAt(y.holders, F.holderOf(y, i)) ?? { n: 1, d: 1 };
+      const rate = F.machineRate(y, i);
+      expect([F.kindName(k), rate.draw]).toEqual([F.kindName(k), F.drawOf(y, i) / F.POWER]);
+      const line = F.status(y, i)?.line ?? "";
+      const gives = F.BURNS[k]?.gives;
+      if (gives !== undefined)
+        expect([F.kindName(k), line]).toEqual([
+          F.kindName(k),
+          expect.stringContaining(`Makes ${Math.floor((gives * c.n) / c.d) / F.POWER} power`),
+        ]);
+    }
+  });
+
   test("the power panel's rows add up to the supply and the demand, each burner as it gave", () => {
     const { y } = clockedYard();
     const p = F.powerSummary(y);

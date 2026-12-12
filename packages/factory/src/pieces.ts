@@ -372,6 +372,8 @@ function canBend(y: Yard, x: number, z: number, d: Dir): boolean {
  * was asked to and nothing else. With `joins`, as a run is laid, a new belt or tunnel asked for no
  * colour takes the colour of the line it joins; without it (a blueprint or copy), any overlapping
  * carrier is cleared of what it carried. `bend` is a belt (or far mouth with wide mouths) already standing where a run starts, turned to meet it.
+ * Each is given the clock it was asked for, as far as the yard allows (`placeClocks`), unless `clocked`
+ * is false: a plan of the whole yard gives them in its own order (`whole.ts`).
  */
 export function stand(
   y: Yard,
@@ -379,6 +381,7 @@ export function stand(
   coins: number,
   joins = false,
   bend?: Pick<Piece, "x" | "y" | "dir">,
+  clocked = true,
 ): Spent {
   const why =
     bend && !canBend(y, bend.x, bend.y, bend.dir)
@@ -400,7 +403,7 @@ export function stand(
     if (hasClock(p.kind)) clocks.push([at(y, p.x, p.y), kept.clock ?? null]);
   }
   join(y, laid);
-  placeClocks(y, clocks);
+  if (clocked) placeClocks(y, clocks);
   return { ok: true, cost };
 }
 

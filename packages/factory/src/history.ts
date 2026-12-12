@@ -61,7 +61,7 @@ import type { CoinChange } from "@sequoia-leaf/core";
 
 import { at, type Dir, insTo, isDir, otherMouth, tunnelExit } from "./build.ts";
 import { fromBase64, NEWER, type Newer, Reader, spanByte, spanOfByte, toBase64, Writer } from "./bytes.ts";
-import { setClock } from "./clocks.ts";
+import { mayClock, setClock } from "./clocks.ts";
 import type { Act, ActOf } from "./commands.ts";
 import { SIDE_MOST } from "./land.ts";
 import { lineOf } from "./lines.ts";
@@ -181,8 +181,15 @@ function settingAt(y: Yard, i: number): Setting | null {
   return { tile: i, kind: k, dir: d, span: y.span[i] ?? 0, free: y.free[i] === 1, kept: keptAt(y, i) };
 }
 
-/** Sets a piece's clock back as a setting had it, whichever of its two numbers changed (`setClock`). */
-const clockTo = (y: Yard, i: number, _v: number, s: Setting): void => setClock(y, i, s.kept.clock ?? null);
+/**
+ * Sets a piece's clock back as a setting had it, whichever of its two numbers changed (`setClock`):
+ * but not where that would raise the overclock slots the yard uses past what it has (`mayClock`).
+ * Such a clock stays as it is, and the rest of the Undo is done.
+ */
+function clockTo(y: Yard, i: number, _v: number, s: Setting): void {
+  const c = s.kept.clock ?? null;
+  if (mayClock(y, i, c)) setClock(y, i, c);
+}
 
 /**
  * The settings a command may change on a piece where it stands, each as the yard holds it on a tile
