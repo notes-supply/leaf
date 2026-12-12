@@ -1044,7 +1044,7 @@ const gutters = act(`(() => {
   const groups = new Map();
   for (const selector of ['body', '#tools', '#books', '#corner', '#bar', '#stall', '#plan', '#dock:not(:has(#tools))',
     '.cr-dock', '.cr-tray', '.cr-party', '.cr-sortbar', '.cr-sortbar .k-tabs', '.k-settings > .k-tabs', '#panel .k-tabs', '.menu .k-tabs',
-    '#hand .grades', '#hand .tints', '#hand .places', '.cr-grid', '#stall .offer .traits', '#tray .list', '#tray .grid']) {
+    '#hand .grades', '#hand .tints', '#hand .places', '.cr-grid', '.k-info-acts', '#stall .offer .traits', '#tray .list', '#tray .grid']) {
     for (const row of document.querySelectorAll(selector)) groups.set(row, selector);
   }
   for (const e of document.body.querySelectorAll('*')) {
@@ -1135,7 +1135,9 @@ function typeViews(world: WorldData, home: number, after: boolean): View[] {
     ]);
   };
   panel("gift");
-  scene("hud", [click(".c-dock .c-buttons button"), ["move", 1, 1]]);
+  // Let the belt hover finish opening before dismissing it. Otherwise one side can
+  // measure its brief preview and the other the expanded card with two extra stats.
+  scene("hud", [click(".c-dock .c-buttons button"), ["move", 1, 1], ["wait", 900], act("(works.close(), true)")]);
   scene("tip", [], () => [
     ["move", 1, 1],
     [
@@ -1525,12 +1527,18 @@ interface Strip {
 /** Keep the names as well as the counts. One restored name cannot pay for losing another. */
 function compareStrips(before: Map<string, Strip>, after: Map<string, Strip>): void {
   const rows = [
-    "View\tStrip\tWhole before\tWhole after\tTotal before\tTotal after\tWidth before\tWidth after\tHeight before\tHeight after\tEllipses before\tEllipses after\tCut before\tCut after\tNew cuts\tPictures before\tPictures after\tChanged pictures\tRows before\tRows after\tItems per row before\tItems per row after",
+    "View\tStrip\tWhole before\tWhole after\tTotal before\tTotal after\tWidth before\tWidth after\tHeight before\tHeight after\tEllipses before\tEllipses after\tCut before\tCut after\tNew cuts\tPictures before\tPictures after\tChanged pictures\tRows before\tRows after\tItems per row before\tItems per row after\tReason for a change",
   ];
   const changedRows = [...after.keys()].filter((key) => !before.has(key));
   for (const [key, a] of before) {
     const b = after.get(key);
-    if (!b || a.rows.join() !== b.rows.join()) changedRows.push(key);
+    const from = a.rows.join("+");
+    const to = b?.rows.join("+");
+    const reason =
+      key === "piece 360\t.k-info-acts" && from === "6+3+2+1" && to === "7+3+2"
+        ? "The Mill keeps all 12 actions pinned. The smaller gap gives its description another row of space."
+        : "";
+    if (!b || (from !== to && !reason)) changedRows.push(key);
     const old = [...a.cut];
     const added = b?.cut.filter((name) => {
       const i = old.indexOf(name);
@@ -1558,8 +1566,9 @@ function compareStrips(before: Map<string, Strip>, after: Map<string, Strip>): v
       changed.length,
       a.rows.length,
       b?.rows.length,
-      a.rows.join("+"),
-      b?.rows.join("+"),
+      from,
+      to,
+      reason,
     ].join("\t");
     rows.push(row);
     if (!b || added?.length || changed.length || (a.selector !== "body" && b.whole < a.whole))
