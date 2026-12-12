@@ -479,13 +479,11 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
           : null;
   // A yard that has bought a plot of its site's land stays: said once, on a free site it could otherwise have moved to.
   const stays = home !== undefined && !mine && claim === undefined && site.kind === "home" && c.claims.settled;
-  // A founder's home says so, to everyone, under whose it is.
-  const whose = claim?.founder === true ? [who, FOUNDER] : [who];
   const card = {
     title: site.name,
     under: townOf(c.world, site.town)?.name ?? "",
     lines: [
-      ...whose,
+      who,
       ...(stays ? [`You have bought a plot of ${home.name}'s land, so your yard stays there.`] : []),
       rideLine(c, site.node),
     ],
@@ -539,7 +537,7 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
     return {
       ...card,
       lines: [
-        ...whose,
+        who,
         ...(picked ? [PICKED] : []),
         ...(c.claims.returned.length > 0 ? [givenBack(c.claims.returned)] : []),
         rideLine(c, site.node),
@@ -632,9 +630,6 @@ export const MOVE_HERE =
 export const KEEPS = "Your yard keeps its plots, machines and items.";
 /** The status line while a built yard stands on no site. */
 export const NO_HOME_YET = "Your yard has no home yet. Press a site that fits to move it there.";
-
-/** Said on a founder's home's card, to everyone. */
-export const FOUNDER = "A founder: here before the country opened.";
 
 /** The card a founder is shown once, the first time they open the Works after their gift was paid: what they got, drawn. */
 export function giftCard(coins: number): Card {

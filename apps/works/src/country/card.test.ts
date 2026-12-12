@@ -11,7 +11,6 @@ import {
   type Claims,
   type Country,
   FIRST_HOME,
-  FOUNDER,
   GIFT_SAYS,
   hasRoom,
   homeFor,
@@ -602,10 +601,11 @@ describe("a founder", () => {
     claims: HOME.claims.map((c) => ({ ...c, founder: true })),
   };
 
-  test("is said on their home's card, to everyone, under whose it is; nobody else's says it", () => {
-    expect(cardOf(at(founders, { site: takenSite.id }))?.lines.slice(0, 2)).toEqual(["Bob's home.", FOUNDER]);
-    expect(cardOf(at(founders, { site: homeSite.id }))?.lines.slice(0, 2)).toEqual(["Your home.", FOUNDER]);
-    expect(cardOf(at(HOME, { site: takenSite.id }))?.lines).not.toContain(FOUNDER);
+  test("has a home's card like anybody's: no line about being a founder", () => {
+    expect(cardOf(at(founders, { site: takenSite.id }))?.lines).toEqual(
+      cardOf(at(HOME, { site: takenSite.id }))?.lines,
+    );
+    expect(cardOf(at(founders, { site: homeSite.id }))?.lines).toEqual(cardOf(at(HOME, { site: homeSite.id }))?.lines);
   });
 
   test("leaves the gift card however it is left, told once: closed, the card behind it shows; a press elsewhere keeps it", () => {
