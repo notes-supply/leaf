@@ -192,14 +192,30 @@ function clockedOn(y: Yard, tiles: readonly number[]): number[] {
 }
 
 /**
- * Whether the piece on its own tile `i` may be given a clock without the yard using more overclock
- * slots than it has, or than it uses now if that is more (`clocksRefusal`'s rule): what Undo asks
- * before it puts a clock back.
+ * Puts back the clocks an Undo had (`history.ts`), each on a piece's own tile, judged on the yard as
+ * it puts it back, not on each step on the way: first each that uses no more overclock slots than its
+ * piece does now, then each that uses more, in order, while the yard's slots hold them. A yard past its
+ * slots raises none, and a clock not put back stays as it is. One count of the slots for the whole Undo.
  */
-export function mayClock(y: Yard, i: number, c: Clock | null): boolean {
-  const used = slotsUsed(y);
-  const next = used - slotsFor(clockAt(y.holders, holderOf(y, i))) + slotsFor(c);
-  return next <= used || next <= y.open.slots;
+export function restoreClocks(y: Yard, asked: readonly (readonly [number, Clock | null])[]): void {
+  if (asked.length === 0) return;
+  const h = y.holders;
+  let used = slotsUsed(y);
+  const raises: [number, Clock | null, number][] = [];
+  for (const [i, c] of asked) {
+    const more = slotsFor(c) - slotsFor(clockAt(h, holderOf(y, i)));
+    if (more > 0) raises.push([i, c, more]);
+    else {
+      setClock(y, i, c);
+      used += more;
+    }
+  }
+  for (const [i, c, more] of raises)
+    if (used + more <= y.open.slots) {
+      setClock(y, i, c);
+      used += more;
+    }
+  changed(y);
 }
 
 /** Sets the pieces with a clock on some tiles to it, all of them, once `clocksRefusal` has let it. */
