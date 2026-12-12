@@ -234,7 +234,11 @@ function steps(visit: string, country: boolean): unknown[][] {
     ev('(function(){if(works.state().you?.x===window.feet) throw Error("Did not walk"); return true})()');
   }
   if (yard || scene === "pan") call(`measure("pan",${ms})`);
-  if (scene === "pan") shot("pan");
+  if (scene === "pan") {
+    if (values.profile) ev("(window.stopPan = cost.pan(), true)");
+    shot("pan");
+    if (values.profile) ev("(window.stopPan(), true)");
+  }
   if (yard || scene === "rest") {
     call("rest(true)");
     list.push(["wait", 2400]);
