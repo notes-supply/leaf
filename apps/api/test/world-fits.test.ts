@@ -190,20 +190,27 @@ describe("one rule for a yard's land (leaf#697's bot: a card refused site 4 whil
 const idOf = (body: string): string => new Bun.CryptoHasher("sha256").update(body).digest("hex");
 
 describe("a home's card asks the generator (whether a yard lays where `fits` lets it)", () => {
+  // A yard of 20 guild plots past the homestead: the move refuses it on 11 of the 24 sites its box fits, 1 among them, and
+  // lays it on 174. With FITS_ALL=1, the whole guild land too: refused on 193, laid on 201.
+  const cases = [
+    { yard: () => reaching(SIZES[4].reached), refused: "1", laid: "174" },
+    ...(sampled === homes ? [{ yard: () => reachingFirst(F.LAND.plots.length), refused: "193", laid: "201" }] : []),
+  ];
   it(
-    "answers as the move does for the whole guild land, on a tight site and an open one",
+    "answers as the move does, on a site whose land refuses the yard and on one that lays it",
     () => {
-      const y = reachingFirst(F.LAND.plots.length);
-      const text = F.encode(y);
-      // 193: its box holds the yard, but its land has no room for the plots it could buy next; 201 lays it.
-      const answers = ["193", "201"].map((id) => {
-        const at = homes.find((h) => String(h.site.id) === id);
-        if (at === undefined) throw new Error(`no site ${id}`);
-        const took = placing(ground, at.site, at.place, text, new Map());
-        return { site: id, card: yardLays(ground, at.site, at.place, y), move: "refused" in took ? took.why : null };
-      });
-      expect(answers.map((a) => a.card)).toEqual(answers.map((a) => a.move));
-      expect(answers.map((a) => a.card === null)).toEqual([false, true]);
+      for (const { yard, refused, laid } of cases) {
+        const y = yard();
+        const text = F.encode(y);
+        const answers = [refused, laid].map((id) => {
+          const at = homes.find((h) => String(h.site.id) === id);
+          if (at === undefined) throw new Error(`no site ${id}`);
+          const took = placing(ground, at.site, at.place, text, new Map());
+          return { site: id, card: yardLays(ground, at.site, at.place, y), move: "refused" in took ? took.why : null };
+        });
+        expect(answers.map((a) => a.card)).toEqual(answers.map((a) => a.move));
+        expect(answers.map((a) => a.card === null)).toEqual([false, true]);
+      }
     },
     LIMIT,
   );
