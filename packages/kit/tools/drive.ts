@@ -2,6 +2,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 
 import { audit } from "./audit.ts";
+import { gcStart } from "./gc.ts";
 
 type Step =
   | ["size", number, number, number?]
@@ -17,7 +18,7 @@ type Step =
   | ["look", string, number]
   | ["panTo", string]
   | ["click", string]
-  | ["key", string, string?]
+  | ["key" | "keyDown" | "keyUp", string, string?]
   | ["hold", string, number, string?]
   | ["shot", string]
   | ["record", string, number]
@@ -51,7 +52,8 @@ function isStep(v: unknown): v is Step {
   if (kind === "wait") return typeof a === "number";
   if (kind === "hold")
     return typeof a === "string" && typeof b === "number" && (c === undefined || typeof c === "string");
-  if (kind === "key") return typeof a === "string" && (b === undefined || typeof b === "string");
+  if (kind === "key" || kind === "keyDown" || kind === "keyUp")
+    return typeof a === "string" && (b === undefined || typeof b === "string");
   if (kind === "finger") return (a === "down" || a === "move" || a === "up") && typeof b === "string";
   if (kind === "audit") return a === undefined || typeof a === "string";
   if (kind === "media") return typeof a === "string" && typeof b === "string";
@@ -77,6 +79,7 @@ mkdirSync(outDir, { recursive: true });
 
 const port = Number(process.env["DRIVE_PORT"] ?? "") || 9400 + Math.floor(Math.random() * 400);
 const paced = process.env["DRIVE_PACED"] === "1";
+const quiet = paced || Boolean(process.env["DRIVE_INIT"]);
 // On Linux, ANGLE's GL backend opens the default X display even in headless mode. Vulkan needs no X server.
 const angle = process.env["DRIVE_ANGLE"] ?? (process.platform === "linux" ? "vulkan" : "gl");
 // Chromium's profile, about 15 MB, and an empty config folder, so the machine's own Chromium flags and extensions stay out of it.
@@ -98,9 +101,8 @@ const browser = Bun.spawn(
     "--disable-background-timer-throttling",
     // `DRIVE_PACED=1` keeps frames at the screen's 60 a second, as a player's are, with no extension's tab before the
     // page's (one opens in every new profile here, and the page is then not the first tab); uncapped otherwise.
-    ...(paced
-      ? ["--disable-extensions", "--disable-background-networking"]
-      : ["--disable-gpu-vsync", "--disable-frame-rate-limit"]),
+    ...(quiet ? ["--disable-extensions", "--disable-background-networking"] : []),
+    ...(paced ? [] : ["--disable-gpu-vsync", "--disable-frame-rate-limit"]),
     "about:blank",
   ],
   { stdout: "ignore", stderr: "pipe", env: { ...process.env, XDG_CONFIG_HOME: `${home}/config` } },
@@ -113,7 +115,7 @@ process.on("exit", () => {
 async function target(tries = 80): Promise<string> {
   try {
     // Paced, the browser's own first tab: headless Chromium gives a tab opened after it a frame a second.
-    const res = paced
+    const res = quiet
       ? await fetch(`http://127.0.0.1:${port}/json/list`)
       : await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" });
     const got: unknown = await res.json();
@@ -168,7 +170,13 @@ const metrics = (w: number, h: number, ratio = 1): Promise<unknown> =>
 await send("Page.enable");
 await send("Page.bringToFront");
 await send("Emulation.setFocusEmulationEnabled", { enabled: true });
-await metrics(1440, 900);
+const init = process.env["DRIVE_INIT"];
+if (init) await send("Page.addScriptToEvaluateOnNewDocument", { source: await Bun.file(init).text() });
+const cores = Number(process.env["DRIVE_CORES"]);
+if (cores > 0) await send("Emulation.setHardwareConcurrencyOverride", { hardwareConcurrency: cores });
+const [width = 1440, height = 900] = (process.env["DRIVE_SIZE"] ?? "1440x900").split("x").map(Number);
+await metrics(width, height, Number(process.env["DRIVE_DPR"] ?? 1));
+if (init) await send("Performance.enable");
 if (siteDir) await send("Fetch.enable", { patterns: [{ urlPattern: `${new URL(url).origin}/*` }] });
 await send("Page.navigate", { url });
 await Bun.sleep(1500);
@@ -332,6 +340,17 @@ async function panTo(expression: string): Promise<void> {
   }
 }
 
+/** Total time on the renderer's main thread, including a same-origin frame and the town outside it. */
+async function tasks(): Promise<number> {
+  const got = await send("Performance.getMetrics");
+  const task =
+    isRecord(got) && Array.isArray(got.metrics)
+      ? got.metrics.find((m: unknown) => isRecord(m) && m.name === "TaskDuration")
+      : null;
+  if (!isRecord(task) || typeof task.value !== "number") throw new Error("Missing TaskDuration");
+  return task.value;
+}
+
 async function run(step: Step): Promise<void> {
   switch (step[0]) {
     case "down":
@@ -383,10 +402,13 @@ async function run(step: Step): Promise<void> {
         throw new Error(`nothing to tap for ${step[1]}`);
       return tap(value.x, value.y);
     }
+    case "keyDown":
+    case "keyUp":
     case "key": {
       const down = keyDown(step[1], step[2]);
-      await send("Input.dispatchKeyEvent", down);
-      await send("Input.dispatchKeyEvent", { type: "keyUp", key: down.key, code: down.code });
+      if (step[0] !== "keyUp") await send("Input.dispatchKeyEvent", down);
+      if (step[0] !== "keyDown")
+        await send("Input.dispatchKeyEvent", { type: "keyUp", key: down.key, code: down.code });
       return;
     }
     case "hold": {
@@ -413,6 +435,7 @@ async function run(step: Step): Promise<void> {
       return;
     }
     case "eval": {
+      const before = init ? await tasks() : null;
       const res = await send("Runtime.evaluate", { expression: step[1], awaitPromise: true, returnByValue: true });
       const threw = isRecord(res) && isRecord(res.exceptionDetails) ? res.exceptionDetails : null;
       if (threw) {
@@ -422,6 +445,7 @@ async function run(step: Step): Promise<void> {
         );
       }
       const value = isRecord(res) && isRecord(res.result) ? res.result.value : res;
+      if (before !== null && isRecord(value) && "frames" in value) value.taskMs = ((await tasks()) - before) * 1000;
       console.log(JSON.stringify(value));
       return;
     }
@@ -479,8 +503,8 @@ async function profile(name: string, ms: number): Promise<void> {
   got.samples.forEach((n, k) => own.set(n, (own.get(n) ?? 0) + (got.timeDeltas[k] ?? 0)));
   const byFn = new Map<string, number>();
   for (const node of got.nodes) {
-    const { functionName, url, lineNumber } = node.callFrame;
-    const key = `${functionName || "(anonymous)"} ${url.split("/").at(-1) ?? ""}:${lineNumber + 1}`;
+    const { functionName, url: source, lineNumber } = node.callFrame;
+    const key = `${functionName || "(anonymous)"} ${source.split("/").at(-1) ?? ""}:${lineNumber + 1}`;
     byFn.set(key, (byFn.get(key) ?? 0) + (own.get(node.id) ?? 0));
   }
   const lines = [...byFn]
@@ -516,7 +540,10 @@ async function requireCard(): Promise<void> {
 let failed: unknown = null;
 try {
   if (angle !== "swiftshader") await requireCard();
+  const gc = process.env["DRIVE_GC"];
+  const finish = gc ? await gcStart(port) : null;
   await steps.reduce<Promise<void>>((prev, step) => prev.then(() => run(step)), Promise.resolve());
+  if (gc && finish) await Bun.write(gc, JSON.stringify(await finish()));
 } catch (e) {
   failed = e;
 }

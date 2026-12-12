@@ -1,0 +1,716 @@
+/**
+ * One ref at a time, as pair.ts builds it. The launcher (cost-run.sh) holds a heavy slot and pins
+ * the browser. Run from this checkout, without an outer lock. Two fresh launches of each timed view
+ * check repeatability under load. A spread over 5% gets one retry with both slots held.
+ * bun apps/works/review/cost.ts <ref> vulkan|swiftshader|firefox [--world 1|10|stress] [--seconds 2]
+ *     [--scene all|near|yard|rest|walk|large|bench|zoom|visit|door|door-walk|door-zoom] [--size 1920x953] [--px 3] [--dpr 1|2]
+ *     [--out dir] [--shots] [--gc] [--profile] [--uncapped] [--settle 2.5] [--exclusive]
+ * --scene bench --pieces 4836|14508|24180|48360 stages a running yard (1, 3, 5 or 10 times the
+ * largest saved on 12 December). Add --rules for the page and server hour, tick and encode costs.
+ * Use --size 1920x1080 to fit the 10x yard, if the whole view reports it was cropped.
+ * --scene door-zoom --px 4 --knockout omits ground, sites, far tiles and dusk in turn, then
+ * ground and sites together (land), then all map draws. --detail excludes land and varies each
+ * overlay, then excludes ground and varies each site pass. Knockouts read one pixel back per frame
+ * to count completed draws with an uncapped software renderer. Use for attribution only.
+ * --drawn with --px uses the same one-pixel readback on the unmodified page, with both A/A
+ * launches. Compare like with like. This includes the readback and prevents frames queuing up.
+ * --patch <file> applies a local git diff to the measured ref. Both controls must use the same diff.
+ * --exclusive goes straight to the both-slots retry after an interrupted or noisy run.
+ * --settle sets seconds between the first frame and recording (the page itself uses the first two).
+ * Chromium runs paced at 60 Hz unless --uncapped is given. Firefox takes REFRESH and RENDER as in
+ * real-firefox.ts. The rest row includes the deliberate 20 Hz gaps. * means resolution lowered.
+ * Work is the page's laps. Task ms/s in Chromium includes the rest of the renderer's main thread.
+ * The gap less frame work includes renderer wait, browser scheduling and other callbacks.
+ * Behind is the percentage of late renderer fences at the start of the frame.
+ * The GC run estimates V8 heap growth or Firefox nursery allocations, interpolated at view edges.
+ * The default is 46 occupied sites, --world 10 is 460 on ten times the land, --world stress is
+ * 215 on the smallest country they fit. Reuse COST_REGION_CACHE for the play server's grown regions.
+ * Repeat with --gc for allocation and collection rates or --profile for a Chromium CPU profile
+ * of one view (e.g. --scene door or --scene zoom --px 3). Only the profiling build splits the
+ * page’s plan and card laps at the painter calls. The profiler affects frame times.
+ * A pre-country ref plays its own yard with the country closed. Each ref uses its own rules,
+ * tour, workers and play server. Use --scene to lengthen a sample without a long browser run.
+ */
+/* oxlint-disable no-await-in-loop -- wait for this server before starting its browser */
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { loadavg, tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+
+import { firefoxViews, type GcView } from "../../../packages/kit/tools/gc.ts";
+import type { PlayerFacts } from "./as-players.ts";
+import type { Sample } from "./cost-page.ts";
+import { stages } from "./cost-stages.ts";
+
+const {
+  values,
+  positionals: [ref, machine],
+} = parseArgs({
+  args: process.argv.slice(2),
+  allowPositionals: true,
+  options: {
+    size: { type: "string", default: "1920x953" },
+    world: { type: "string", default: "1" },
+    seconds: { type: "string", default: "2" },
+    scene: { type: "string", default: "all" },
+    px: { type: "string" },
+    pieces: { type: "string" },
+    rules: { type: "boolean" },
+    knockout: { type: "boolean" },
+    drawn: { type: "boolean" },
+    detail: { type: "boolean" },
+    patch: { type: "string" },
+    dpr: { type: "string", default: "1" },
+    out: { type: "string" },
+    shots: { type: "boolean" },
+    uncapped: { type: "boolean" },
+    exclusive: { type: "boolean" },
+    settle: { type: "string", default: "2.5" },
+    gc: { type: "boolean" },
+    profile: { type: "boolean" },
+  },
+});
+const [width, height] = values.size.split("x").map(Number);
+const ms = Number(values.seconds) * 1000;
+const scale = values.world === "stress" ? "stress" : Number(values.world);
+const scene = values.scene;
+const pieces = Number(values.pieces ?? 0);
+const zoom = scene === "zoom" || scene === "door-zoom";
+const settle = Number(values.settle) * 1000;
+if (
+  (values.pieces !== undefined && (scene !== "bench" || ![4836, 14508, 24180, 48360].includes(pieces))) ||
+  (values.rules && (!pieces || values.profile || values.gc)) ||
+  (values.detail && !values.knockout) ||
+  (values.drawn && (!values.px || values.profile || values.gc)) ||
+  (values.knockout &&
+    (scene !== "door-zoom" || Number(values.px) !== 4 || values.gc || values.profile || values.shots)) ||
+  !width ||
+  !height ||
+  !ref ||
+  !machine ||
+  !["vulkan", "swiftshader", "firefox"].includes(machine) ||
+  (scale !== 1 && scale !== 10 && scale !== "stress") ||
+  !["1", "2"].includes(values.dpr) ||
+  ![
+    "all",
+    "near",
+    "yard",
+    "rest",
+    "walk",
+    "large",
+    "bench",
+    "zoom",
+    "visit",
+    "door",
+    "door-walk",
+    "door-zoom",
+  ].includes(scene) ||
+  !(settle >= 2100 && settle <= 60000) ||
+  (values.uncapped && machine === "firefox") ||
+  (values.px !== undefined && (!(Number(values.px) > 0) || !zoom)) ||
+  !(ms >= 500 && ms <= 120000)
+)
+  throw new Error(
+    "Usage: bun apps/works/review/cost.ts <ref> vulkan|swiftshader|firefox [--world 1|10|stress] [--scene yard|rest|walk|large|zoom|visit|door|door-walk|door-zoom]",
+  );
+if (values.profile) {
+  if (machine === "firefox" || scene === "all" || scene === "near" || values.gc || (zoom && !values.px))
+    throw new Error("Use --profile on a single Chromium view, without --gc");
+  process.env["PAGES_KEEP_NAMES"] = "1";
+}
+if (!process.env["COST_SCOPED"]) {
+  const cmd = Bun.spawn(["bash", join(import.meta.dir, "cost-run.sh"), ...process.argv.slice(2)], {
+    stdin: "inherit",
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  process.exit(await cmd.exited);
+}
+const root = resolve(import.meta.dir, "../../..");
+function run(cwd: string, ...args: string[]): string {
+  const p = Bun.spawnSync(args, { cwd, stderr: "pipe", stdout: "pipe" });
+  if (p.exitCode) throw new Error(args.join(" ") + "\n" + (p.stdout.toString() + p.stderr.toString()).slice(-2500));
+  return p.stdout.toString().trim();
+}
+const git = (...args: string[]) => run(root, "git", ...args);
+const sha = git("rev-parse", "--verify", ref + "^{commit}");
+const patch = values.patch ? resolve(values.patch) : null;
+const patchId = patch ? git("hash-object", patch) : null;
+const out = resolve(
+  values.out ?? join(tmpdir(), "cost-" + sha.slice(0, 9) + "-" + machine + "-" + scale + "-" + scene),
+);
+mkdirSync(out, { recursive: true });
+const scratch = mkdtempSync(join(tmpdir(), "works-cost-"));
+const tree = join(scratch, "ref");
+const site = join(scratch, "site");
+const port = (): number => {
+  const socket = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data: () => undefined } });
+  const n = socket.port;
+  socket.stop(true);
+  return n;
+};
+const base = "http://127.0.0.1:" + (process.env["COST_PORT"] ?? port());
+const path = "/play/works/index.html" + (pieces ? "?running=" + pieces : scene === "bench" ? "?pieces=5500" : "");
+const door = scene === "door" || scene === "door-walk" || scene === "door-zoom";
+const omissions: string[] = [];
+const includeDoor = door || scene === "all" || scene === "near";
+
+function steps(visit: string, country: boolean): unknown[][] {
+  const list: unknown[][] = [];
+  const ev = (expr: string) => list.push(["eval", expr]);
+  const call = (expr: string) => ev("window.cost." + expr);
+  if (!door) call(`ready(${settle})`);
+  const shot = (name: string) => {
+    if (values.shots) list.push(["shot", "ui-" + name]);
+    if (values.profile) list.push(["profile", name, ms]);
+  };
+  if (pieces) {
+    ev("window.startTick = works.state().tick");
+    call(`measure("bench",${ms})`);
+    shot("bench");
+    call(`measure("pan",${ms})`);
+    ev('(()=>{if(works.state().tick<=window.startTick) throw Error("The factory did not run");return true})()');
+    ev("window.whole = bench.whole().fits");
+    list.push(["wait", 1500]);
+    ev(`cost.measure(window.whole ? "whole" : "cropped",${ms})`);
+    shot("whole");
+    ev(`({factory:bench.facts(), holds:works.holds(), page:${values.rules ? "bench.cost()" : "null"}})`);
+    return list;
+  }
+  const yard = scene === "all" || scene === "near" || scene === "yard" || scene === "large" || scene === "bench";
+  if (yard) {
+    const name = scene === "large" || scene === "bench" ? scene : "small";
+    call(`measure("${name}",${ms})`);
+    shot(name);
+  }
+  if (yard || scene === "walk") {
+    ev("window.feet = works.state().you?.x");
+    list.push(["keyDown", "d", "KeyD"]);
+    if (scene === "walk" && values.profile) shot("walk");
+    call(`measure("walk",${ms})`);
+    if (scene === "walk" && !values.profile) shot("walk");
+    list.push(["keyUp", "d", "KeyD"]);
+    ev('(function(){if(works.state().you?.x===window.feet) throw Error("Did not walk"); return true})()');
+  }
+  if (yard) call(`measure("pan",${ms})`);
+  if (yard || scene === "rest") {
+    call("rest(true)");
+    list.push(["wait", 2400]);
+    call(`measure("rest",${ms})`);
+    if (scene === "rest") shot("rest");
+    call("rest(false)");
+  }
+  const zooms = (frame: string): void => {
+    const only = values.px ? Number(values.px) : null;
+    for (let i = 0; i < (only === null ? 40 : 1); i++) {
+      ev(
+        `${frame}out(${JSON.stringify(only)},${Boolean(values.drawn || values.knockout)}).then(next => window.toMeasure = next)`,
+      );
+      if (omissions.length) {
+        for (const stage of omissions) {
+          ev(`(document.querySelector('.door-frame').focus(), ${frame}omit("${stage}"))`);
+          ev(`${frame}measure("${stage}",${ms})`);
+        }
+      } else ev(`window.toMeasure ? ${frame}measure("zoom",${ms}) : null`);
+    }
+    shot("zoom");
+  };
+  if (scene === "all" || scene === "zoom") {
+    zooms("window.cost.");
+    if (scene === "all") call("resetZoom()");
+  }
+  if (scene === "all" || scene === "near" || scene === "visit") {
+    ev(`(location.href=${JSON.stringify(path + "?of=" + encodeURIComponent(visit))},true)`);
+    list.push(["wait", 1200]);
+    call(`ready(${settle})`);
+    ev(`(async()=>{const before=works.state(); const result=await cost.measure("visit",${ms});
+      const after=works.state(); if(!before.visit || after.tick<=before.tick) throw Error("Visited yard did not run");
+      return result})()`);
+    shot("visit");
+  }
+  if (includeDoor) {
+    if (!door) {
+      ev("(location.href='/play/town/',true)");
+      list.push(["wait", 1200]);
+    }
+    ev(`(async () => {
+      const end = Date.now()+30000;
+      const wait = async (test) => {while(!test()){if (Date.now()>end) throw Error('Door never opened '+JSON.stringify([window.town?.door(),window.town?.link?.()?.state?.at, document.querySelector('.door-frame')?.contentWindow.works?.view()?.opening, location.pathname])); await new Promise(r=>setTimeout(r,100))}};
+      await wait(()=>window.town);
+      town.enter(); document.querySelector('#arrival .k-btn')?.click();
+      await new Promise(r=>setTimeout(r,600));
+      await wait(()=>town.link().state?.at==='in'); town.tp(380,145); town.inside('works');
+      await wait(()=>town.door()==='inside');
+      return true;
+    })()`);
+    const frame = "document.querySelector('.door-frame').contentWindow.cost.";
+    ev(frame + `ready(${settle})`);
+    if (scene === "door-zoom") zooms(frame);
+    else {
+      ev(frame + 'measure("door",' + ms + ")");
+      shot("door");
+    }
+    if (scene === "door-walk") {
+      const w = "document.querySelector('.door-frame').contentWindow.works";
+      ev(`(document.querySelector('.door-frame').focus(), window.feet = ${w}.state().you?.x)`);
+      list.push(["keyDown", "d", "KeyD"]);
+      ev(frame + 'measure("walk",' + ms + ")");
+      list.push(["keyUp", "d", "KeyD"]);
+      ev(
+        `(function(){if(${w}.state().you?.x===window.feet) throw Error("Did not walk inside the door"); return true})()`,
+      );
+      for (const step of [1, 2]) {
+        ev(frame + 'out(null).then(ok=>{if(!ok) throw Error("No zoom step"); return true})');
+        ev(frame + `measure("out${step}",${ms})`);
+        shot("out" + step);
+      }
+    }
+  }
+  if (scene === "all" || scene === "near") {
+    // Close the live yard before replacing it on the play server.
+    ev("(location.href='/play/town/', true)");
+    list.push(["wait", 1200]);
+    ev(`(async () => {
+      const post = async (game, op) => {
+        const res = await fetch('/test/play/'+game, {method: "POST", headers:{"content-type":"application/json"}, body: JSON.stringify({stage:[op]})});
+        if(!res.ok) throw Error("Could not stage large yard");
+        return (await res.json()).made;
+      };
+      const home = ${country ? "(await (await fetch('/v1/game/world')).json()).mine" : "null"};
+      await post("works", {yard:"large"});
+      if(home!==null && (await post("world",{home})).is!=="held") throw Error("Could not place large yard");
+      return true;
+    })()`);
+    ev("(location.href='/play/works/index.html',true)");
+    list.push(["wait", 1200]);
+    call(`ready(${settle})`);
+    call(`measure("large",${ms})`);
+    shot("large");
+  }
+  return list;
+}
+
+const n = (v: number) => v.toFixed(2);
+const fps = (s: Sample) => (1000 * s.frames) / s.gaps.reduce((a, b) => a + b, 0);
+const spread = (a: number, b: number) => (a === b ? 0 : (100 * Math.abs(a - b)) / Math.max(a, b));
+function compare(a: Sample, b: Sample, key: "gaps" | "work"): number[] {
+  const x = a[key].toSorted((l, r) => l - r);
+  const y = b[key].toSorted((l, r) => l - r);
+  return [0.5, 0.95].map((p) => spread(x[Math.floor(p * x.length)] ?? 0, y[Math.floor(p * y.length)] ?? 0));
+}
+
+function table(samples: Sample[], gc: GcView[]): void {
+  if (values.gc) {
+    console.log("profile only, frame times excluded");
+    console.log("view px | allocation MB/min minor/min major/min GC-ms/min | worker MB/min");
+    for (const s of samples) {
+      const match = gc.find((g) => g.view === s.view + "/" + s.px);
+      if (!match) throw new Error("No GC markers for " + s.view + "/" + s.px);
+      const minute = 60000 / match.ms;
+      console.log(
+        s.view,
+        n(s.px),
+        "|",
+        n((match.allocated * minute) / 1e6),
+        n(match.minor * minute),
+        n(match.major * minute),
+        n(match.pauseMs * minute),
+        "|",
+        n((match.workers.allocated * minute) / 1e6),
+      );
+    }
+    return;
+  }
+  console.log(
+    "view px frames s fps | gap p50 p95 | work ms p50 p95 max | gpu p50 gap-work ms/frame behind % | >50/min max-gap | work ms/s task ms/s | Live B/s msg/s | heaviest ms/frame",
+  );
+  for (const s of samples) {
+    const work = s.work.toSorted((a, b) => a - b);
+    const gaps = s.gaps.toSorted((a, b) => a - b);
+    const gpu = s.gpu.toSorted((a, b) => a - b);
+    const at = (a: number[], p: number) => n(a[Math.min(a.length - 1, Math.floor(a.length * p))] ?? NaN);
+    const second = 1000 / s.ms;
+    const top = Object.entries(s.parts)
+      .toSorted((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([k, v]) => k + " " + n(v / s.frames));
+    console.log(
+      [
+        s.view + (s.lowered ? "*" : ""),
+        n(s.px),
+        s.frames,
+        n(s.ms / 1000),
+        n(fps(s)),
+        "|",
+        at(gaps, 0.5),
+        at(gaps, 0.95),
+        "|",
+        at(work, 0.5),
+        at(work, 0.95),
+        at(work, 1),
+        "|",
+        gpu.length ? at(gpu, 0.5) : "-",
+        n(s.outside / s.frames),
+        s.fences === 0 ? "-" : n((100 * s.behind) / s.fences),
+        "|",
+        n(s.slow * 60 * second),
+        n(s.worst),
+        "|",
+        n(work.reduce((a, b) => a + b, 0) * second),
+        s.taskMs === undefined ? "-" : n(s.taskMs * second),
+        "|",
+        Math.round(s.bytes * second),
+        n(s.messages * second),
+        "|",
+        top.join(", "),
+      ].join(" "),
+    );
+  }
+}
+
+async function drive(visit: string, country: boolean): Promise<void> {
+  const url = base + "/sign-in?return_to=" + encodeURIComponent(base + (door ? "/play/town/" : path));
+  const file = join(out, "steps.json");
+  writeFileSync(file, JSON.stringify(steps(visit, country)));
+  const init = await Bun.build({
+    entrypoints: [join(import.meta.dir, "cost-page.ts")],
+    target: "browser",
+    format: "iife",
+  });
+  if (!init.success || !init.outputs[0]) throw new AggregateError(init.logs, "Preload failed");
+  const script = join(out, "init.js");
+  await Bun.write(script, init.outputs[0]);
+  const cmd =
+    machine === "firefox"
+      ? ["bun", "apps/works/review/real-firefox.ts", url, "cost", values.size, "1", out]
+      : ["bun", "packages/kit/tools/drive.ts", url, out, file];
+  const load = [loadavg()[0] ?? 0];
+  const watch = setInterval(() => load.push(loadavg()[0] ?? 0), 1000);
+  const trace = join(scratch, "profile.json");
+  const proc = Bun.spawn(cmd, {
+    cwd: root,
+    env: {
+      ...process.env,
+      ...(values.gc ? { [machine === "firefox" ? "PROFILE" : "DRIVE_GC"]: trace } : {}),
+      DRIVE_PORT: String(port()),
+      DRIVE_ANGLE: machine,
+      DRIVE_PACED: values.uncapped ? "0" : "1",
+      DRIVE_DPR: values.dpr,
+      DRIVE_SIZE: values.size,
+      DRIVE_CORES: machine === "swiftshader" ? "6" : "",
+      COST_DPR: values.dpr,
+      DRIVE_INIT: script,
+    },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [said, err, code] = await Promise.all([
+    (async () => {
+      const decode = new TextDecoder();
+      let result = "";
+      let read = 0;
+      let since = 0;
+      for await (const chunk of proc.stdout) {
+        result += decode.decode(chunk, { stream: true });
+        if (values.knockout) {
+          writeFileSync(join(out, "stages.log"), result);
+          const end = result.lastIndexOf("\n") + 1;
+          for (const line of result.slice(read, end).split("\n")) {
+            if (!line.startsWith('{"view":')) continue;
+            const row: Sample = JSON.parse(line);
+            console.log(
+              "Omit",
+              row.view,
+              n(fps(row)),
+              "fps",
+              "peak",
+              Math.max(...load.slice(since), loadavg()[0] ?? 0),
+            );
+            since = load.length;
+          }
+          read = end;
+        }
+      }
+      return result + decode.decode();
+    })(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  clearInterval(watch);
+  const peak = Math.max(...load);
+  console.log("load at start", load[0], "peak", peak, process.env["COST_MODE"], "slot mode");
+  if (err) console.warn(err.slice(0, 1500));
+  if (code) throw new Error("Driver failed: " + said.slice(-350) + "\n" + err.slice(-2000));
+  const samples: Sample[] = [];
+  const openings = [];
+  const study = [];
+  for (const line of said.split("\n")) {
+    if (!line.startsWith("{")) continue;
+    const value:
+      | Sample
+      | { factory: unknown; holds: unknown; page: unknown }
+      | { facts: PlayerFacts; opened: number; pieces: number }
+      | { profile: string; top: string[] } = JSON.parse(line);
+    if ("factory" in value) {
+      console.log("factory", JSON.stringify(value));
+      study.push(value);
+      continue;
+    }
+    if ("profile" in value) {
+      console.log(value.profile, "CPU profile", ...value.top);
+      continue;
+    }
+    if ("facts" in value) {
+      const { facts: f, opened } = value;
+      openings.push(value);
+      console.log("open", Math.round(opened), "ms", value.pieces, "pieces", JSON.stringify(f));
+      if (
+        !f.focus ||
+        f.resting ||
+        !f.guard ||
+        !f.painter?.webgl ||
+        f.screen.dpr !== Number(values.dpr) ||
+        f.screen.w !== width ||
+        f.screen.h !== height ||
+        (machine === "swiftshader") !== /swiftshader/i.test(f.painter.renderer) ||
+        (machine !== "swiftshader" && !f.painter.fine)
+      )
+        throw new Error("Unexpected page or renderer");
+    } else samples.push(value);
+  }
+  if (!samples.length) throw new Error("No measurements");
+  if (values.px && samples.some((s) => s.px !== Number(values.px))) throw Error("Zoom did not reach " + values.px);
+  const home = samples.find((s) => s.view === "small");
+  if (home && samples.some((s) => s.view !== "zoom" && s.px !== home.px))
+    throw new Error("Expected the opening zoom in every close view");
+  const gc: GcView[] = values.gc
+    ? machine === "firefox"
+      ? firefoxViews(await Bun.file(trace).json())
+      : await Bun.file(trace).json()
+    : [];
+  const data = {
+    sha,
+    patchId,
+    machine,
+    scale,
+    scene,
+    settle,
+    uncapped: Boolean(values.uncapped),
+    readback: Boolean(values.drawn || values.knockout),
+    study,
+    load,
+    openings,
+    samples,
+    gc,
+  };
+  const first = process.env["COST_FIRST"];
+  if (first && process.env["COST_PASS"] === "1") {
+    writeFileSync(first, JSON.stringify(data));
+    return;
+  }
+  writeFileSync(join(out, values.gc ? "gc.json" : values.profile ? "cpu.json" : "result.json"), JSON.stringify(data));
+  if (first) {
+    const other: typeof data = await Bun.file(first).json();
+    copyFileSync(first, join(out, "repeat.json"));
+    if (other.sha !== sha || other.patchId !== patchId || other.samples.length !== samples.length)
+      throw Error("The control changed between runs");
+    let worst = 0;
+    for (const [i, s] of samples.entries()) {
+      const t = other.samples[i];
+      if (!t || s.px !== t.px || s.view !== t.view) throw Error("The control changed view");
+      const work = compare(s, t, "work");
+      const gaps = compare(s, t, "gaps");
+      const rate = spread(fps(s), fps(t));
+      console.log(
+        "A/A",
+        s.view,
+        n(s.px),
+        "spread % work p50/p95",
+        work.map(n).join("/"),
+        "gap p50/p95",
+        gaps.map(n).join("/"),
+        "fps",
+        n(rate),
+      );
+      // In an uncapped run the question is how fast the renderer can deliver frames. At 60 Hz
+      // the screen sets their pace, so compare the measured work instead.
+      worst = Math.max(worst, ...(values.uncapped ? [...gaps, rate] : work));
+    }
+    console.log(
+      "A/A",
+      values.uncapped ? "gap and fps" : "work",
+      "max spread %",
+      n(worst),
+      "peak load",
+      Math.max(peak, ...other.load),
+      worst > 5 ? "NOISY" : "pass",
+    );
+    if (worst > 5) process.exitCode = 42;
+  }
+  if (values.knockout) {
+    const a = samples[0];
+    const b = samples.at(-1);
+    if (!a || !b) throw Error("Missing controls");
+    console.log(
+      "A/A controls spread % fps",
+      n(spread(fps(a), fps(b))),
+      "gap p50/p95",
+      compare(a, b, "gaps").map(n).join("/"),
+      "peak load",
+      peak,
+    );
+  }
+  if (values.profile) {
+    for (const sample of samples) console.log("attribution only", sample.view, JSON.stringify(sample.parts));
+  } else table(samples, gc);
+}
+
+async function oldYard(): Promise<string> {
+  for (const other of [false, true]) {
+    const res = await fetch(base + "/test/play/works", {
+      method: "POST",
+      headers: {
+        origin: base,
+        "content-type": "application/json",
+        cookie: other ? "seq_session=as-birchwood" : "seq_session=tester",
+      },
+      body: JSON.stringify({
+        stage: [{ yard: other ? "mid" : scene === "large" ? "large" : "small" }],
+      }),
+    });
+    if (!res.ok) throw new Error("Could not stage old yard " + res.status);
+  }
+  return "7e570000-0000-4000-8000-000000000002";
+}
+
+/** Split a profile's anonymous time on either side of the last batch. Never change timed builds. */
+async function splitMapLaps(): Promise<void> {
+  const sceneFile = join(tree, "apps/works/src/scene.ts");
+  const source = await Bun.file(sceneFile).text();
+  const behind = join(tree, "apps/works/src/country-behind.ts");
+  if (!(await Bun.file(behind).exists())) return;
+  const country = await Bun.file(behind).text();
+  writeFileSync(
+    behind,
+    'import {lap as costLap} from "./spent.ts";\n' +
+      country
+        .replace("  joined.over(p, corner);", '  costLap("country below"); joined.over(p, corner); costLap("sites");')
+        .replace("  names(p, corner);", '  costLap("signposts"); names(p, corner); costLap("names");'),
+  );
+  const top = "inFrame(() => drawCountryTop(g, at));";
+  writeFileSync(
+    sceneFile,
+    source
+      .replace(top, top + ' lap("carts and trap");')
+      .replace("  g.end();", '  lap("release"); g.end();')
+      .replace('lap("card");', 'lap("last batch");'),
+  );
+}
+
+async function measure(population: 1 | 10 | "stress"): Promise<void> {
+  let server: Bun.Subprocess<"ignore", "ignore", "inherit"> | undefined;
+  try {
+    git("worktree", "add", "--detach", tree, sha);
+    if (patch) {
+      run(tree, "git", "apply", "--", patch);
+      console.log("Applied patch", patchId);
+    }
+    run(tree, "bun", "install", "--frozen-lockfile");
+    const country = scene !== "bench" && (await Bun.file(join(tree, "packages/world/src/regions.ts")).exists());
+    const fixture = country ? await import("./cost-world.ts") : null;
+    if (fixture) {
+      // The play server named its crowd inline before home colours.
+      for (const f of ["apps/api/test/stage-world.ts", "packages/factory/test/crowd.ts"])
+        copyFileSync(join(root, f), join(tree, f));
+      // Older play servers passed the member's id alone to this staging helper.
+      const play = join(tree, "apps/api/test/play.ts");
+      const source = await Bun.file(play).text();
+      if (source.includes("stageWorld(who.id, ops)"))
+        writeFileSync(play, source.replace("stageWorld(who.id, ops)", "stageWorld(who, ops)"));
+    }
+    const flags = fixture
+      ? await fixture.prepareWorld(tree, process.env["COST_REGION_CACHE"] ?? scratch, population)
+      : [];
+    if (!flags) {
+      // The launcher gives the slot back between batches of region growth.
+      process.exitCode = 43;
+      return;
+    }
+    if (pieces) {
+      for (const f of [
+        "apps/works/review/bench.ts",
+        "packages/factory/test/running.ts",
+        "packages/factory/review/size.ts",
+      ])
+        copyFileSync(join(root, f), join(tree, f));
+      if (values.rules) {
+        const load = [loadavg()[0] ?? 0];
+        const watch = setInterval(() => load.push(loadavg()[0] ?? 0), 1000);
+        const proc = Bun.spawn(["bun", "packages/factory/review/size.ts", String(pieces)], {
+          cwd: tree,
+          stdout: "pipe",
+          stderr: "inherit",
+        });
+        const text = await new Response(proc.stdout).text();
+        const code = await proc.exited;
+        clearInterval(watch);
+        if (code) throw new Error("Rules study failed");
+        console.log("server", text.trim(), "peak load", Math.max(...load));
+        writeFileSync(join(out, "server-" + process.env["COST_PASS"] + ".json"), text);
+      }
+    }
+    if (scene === "bench")
+      copyFileSync(join(tree, "apps/works/review/bench.ts"), join(tree, "apps/works/review/tour.ts"));
+    const builder = "packages/kit/tools/build-pages.ts";
+    if (values.profile) {
+      copyFileSync(join(root, builder), join(tree, builder));
+      if (zoom) await splitMapLaps();
+    }
+    if (values.knockout) omissions.push(...stages(tree, Boolean(values.detail)));
+    if (values.drawn || values.knockout) console.log("One pixel read back per frame");
+    if (includeDoor) run(tree, "bun", builder, site);
+    run(tree, "bun", "apps/works/review/build-tour.ts", site);
+    mkdirSync(join(site, "works"), { recursive: true });
+    for (const f of new Bun.Glob("*").scanSync(join(site, "works-tour")))
+      copyFileSync(join(site, "works-tour", f), join(site, "works", f === "tour.html" ? "index.html" : f));
+    console.log(
+      sha.slice(0, 9),
+      machine,
+      scene,
+      country
+        ? population === "stress"
+          ? "215 homes"
+          : "country " + population + "x"
+        : scene === "bench"
+          ? (pieces || 5500) + " pieces"
+          : "pre-country",
+    );
+    server = Bun.spawn(["bun", "apps/api/test/play.ts", new URL(base).port, site, ...flags], {
+      cwd: tree,
+      stdout: "ignore",
+      stderr: "inherit",
+    });
+    const deadline = Date.now() + 90000;
+    while (
+      !(await fetch(base + path).then(
+        (r) => r.ok,
+        () => false,
+      ))
+    ) {
+      if (server.exitCode !== null || Date.now() > deadline) throw new Error("Play server unavailable");
+      await Bun.sleep(200);
+    }
+    if (fixture) {
+      const world = await fixture.stageWorld(base, population);
+      if (scene === "large") await fixture.largeYard(base);
+      console.log(world.yards, "yards", world.homes, "homes");
+      await drive(world.visit, true);
+    } else await drive(scene === "bench" ? "" : await oldYard(), false);
+  } finally {
+    server?.kill();
+    await server?.exited;
+    if (await Bun.file(join(tree, ".git")).exists()) git("worktree", "remove", "--force", tree);
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+await measure(scale);

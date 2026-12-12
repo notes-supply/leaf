@@ -6,7 +6,10 @@
  */
 import { readFileSync } from "node:fs";
 
-import { parsePlayerId, type PlayerId } from "@sequoia-leaf/core";
+import { parsePlayerId, type PlayerId, playerId } from "@sequoia-leaf/core";
+import { encode } from "@sequoia-leaf/factory";
+import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
+import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
 import { go } from "@sequoia-leaf/world/ride";
 import { Clock, Effect } from "effect";
@@ -22,7 +25,6 @@ import { stageWorks } from "./stage-works.ts";
 /** The staged yards neighbours are given in turn, small to large. */
 const SIZES = ["small", "short", "mid", "hall", "study", "gate", "large"] as const;
 
-/** Each town's home sites, by id, towns in the map's order (the capital first). */
 /** Each town's home sites, in every region grown so far (the first region's alone while the world is shut). */
 const homesByTown = Effect.gen(function* () {
   const world = (yield* WorldRegions).now()?.world ?? readWorld(readFileSync(yield* WorldFile, "utf8"));
@@ -50,6 +52,10 @@ export const stageWorld = (who: { readonly id: PlayerId; readonly name: string }
     let said: unknown = null;
     for (const op of ops) {
       if (!isRecord(op)) continue;
+      if (typeof op.neighbours === "number" && typeof op.total === "number") {
+        said = yield* populate(player, op.neighbours, op.total);
+        continue;
+      }
       if (op.founder === true)
         yield* sql`
           INSERT INTO works_relaid (player_id, state, housed, returned, at) VALUES (${player}, '', 0, '[]', ${now})
@@ -104,4 +110,35 @@ export const seedNeighbours = (neighbours: readonly { readonly id: PlayerId; rea
       if (taken.is !== "held")
         yield* Effect.logWarning(`Neighbour ${who.name} has no home on site ${site}: ${JSON.stringify(taken)}`);
     }
+  });
+
+/**
+ * The cost run stages the population in batches. Give each neighbour a share of the sites to try,
+ * in map order, leaving Tester's capital estate alone. The first is a visit to a working mid yard.
+ */
+const populate = (player: PlayerId, count: number, total: number) =>
+  Effect.gen(function* () {
+    const claims = yield* WorldClaims;
+    const mine = yield* claims.mine(player);
+    const held = (yield* claims.all).length;
+    const sites = (yield* homesByTown).flat().filter((s) => s !== mine);
+    if (sites.length < total - 1) return { is: "full", sites: sites.length, total };
+    const { take } = yield* homes;
+    const names = yield* PlayerNames;
+    const now = yield* Clock.currentTimeMillis;
+    const sizes = [encode(staged("small")), encode(staged("short"))];
+    const start = (i: number) => Math.floor((i * sites.length) / (total - 1));
+    for (let n = held; n < held + count; n++) {
+      const id = playerId(`50000000-0000-4000-8000-${String(n).padStart(12, "0")}`);
+      yield* names.remember(id, crowdName(n), now);
+      yield* stageWorks(id, [n === 1 ? { yard: "mid" } : { text: sizes[n % sizes.length] }], []);
+      const tried = sites.slice(start(n - 1), start(n));
+      for (const site of tried) {
+        const result = yield* take({ playerId: id, guest: false }, site, now);
+        if (result.is === "held") break;
+        if (result.is !== "refused") return result;
+      }
+      if ((yield* claims.mine(id)) === null) return { is: "no_room", neighbour: n, tried };
+    }
+    return { is: "held" };
   });
