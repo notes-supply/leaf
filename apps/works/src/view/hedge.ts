@@ -9,7 +9,7 @@
  * near the line (`placeBushes`); the card draws each as an instance, shades first, then the bushes in the cells' order
  * (a later one in front), so a pixel with no bush on it costs nothing; the CPU floor (`YardBushes`) the same bushes.
  */
-import type { Land } from "@sequoia-leaf/factory";
+import { type Land, NONE } from "@sequoia-leaf/factory";
 import { BARK, GREEN } from "@sequoia-leaf/kit/palette.ts";
 import { hash, vnoise } from "@sequoia-leaf/kit/util.ts";
 import { SIZE } from "@sequoia-leaf/world";
@@ -367,6 +367,29 @@ function bushColour(b: Bush, x: number, y: number): string | null {
   return null;
 }
 
+/** These two maps cover the entire land. A zoom can ask for hundreds of parts of the
+ * same floor at once. Keep only the last clearing, never the lane or individual bushes. */
+interface Hedge {
+  readonly cleared: boolean[];
+  readonly outside: boolean;
+  readonly near: Uint8Array;
+  readonly reach: Uint8Array;
+}
+const hedges = new WeakMap<Land, Hedge>();
+
+function hedgeOf(land: Land, cleared: Cleared): Hedge {
+  const last = hedges.get(land);
+  // The same function can read new ownership as clearing finishes. Include
+  // NONE, the tiles outside all the plots, alongside the plots themselves.
+  const outside = cleared(NONE);
+  if (last && last.outside === outside && last.cleared.every((was, i) => was === cleared(i))) return last;
+  const mask = land.plots.map((p) => cleared(p.plot));
+  const near = nearCleared(land, (plot) => (plot === NONE ? outside : mask[plot] === true));
+  const next = { cleared: mask, outside, near, reach: within(near, land.w, land.h, 4) };
+  hedges.set(land, next);
+  return next;
+}
+
 /** The bushes of a yard's land on its site, made as they are first asked for, by cell. */
 export class YardBushes {
   readonly #cells = new Map<number, Bush | null>();
@@ -377,9 +400,9 @@ export class YardBushes {
   readonly #h: number;
 
   constructor(land: Land, cleared: Cleared, lane?: Uint8Array) {
-    const near = nearCleared(land, cleared);
+    const { near, reach } = hedgeOf(land, cleared);
     [this.#w, this.#h] = [land.w, land.h];
-    this.#near = within(near, land.w, land.h, 4);
+    this.#near = reach;
     this.#row = yardRow(land, near, lane);
   }
 
