@@ -1995,23 +1995,18 @@ body[data-rule] #says {
     --fs: 1;
     --half: calc(var(--u) / 2);
   }
-  /*
-   * On a phone the three trait signs and the count form a square over the art. Each sign is
-   * one CSS pixel per art pixel, with the same gap between them as the controls.
-   */
+  /* A single row at the art's scale. Leave one art pixel between signs
+   * and the smallest inset on both sides for the name and the price. */
   @container stall (width < 35.3em) {
-    /* Keep a whole name beside the price when the shelf needs room between offers. */
     .offer {
       --in: var(--k-label-gap);
     }
     .offer .traits {
       --u: var(--half);
-      display: grid;
-      grid-template-columns: repeat(2, max-content);
-      gap: var(--k-label-gap);
+      flex-direction: row;
+      gap: var(--u);
     }
     .offer .have {
-      top: calc(var(--in) + var(--half) * 11 + var(--k-label-gap));
       padding: 0;
       background: none;
     }
@@ -2019,6 +2014,14 @@ body[data-rule] #says {
   /* The plaque over the middle of the cards, which are the panel's whole width; without what the next room pays. */
   #shop {
     margin-top: calc(var(--u) * 12);
+  }
+  /* Five 64px offers and four gaps need 336px inside the shelf. When the
+   * outside margins would take that space, run the rails to the safe edges. */
+  @media (width < 368px) {
+    #shop {
+      align-self: center;
+      width: calc(100vw - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right)));
+    }
   }
   #acorns {
     left: 50%;

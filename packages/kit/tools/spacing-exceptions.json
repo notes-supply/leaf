@@ -4,6 +4,7 @@
   "apps/battler/src/screen/raid.css #shop margin-top: calc(var(--u) * 11)": "Clear the currency plaque with the thin frame.",
   "apps/battler/src/screen/raid.css #shop margin-top: calc(var(--u) * 12)": "Clear the currency plaque on a phone.",
   "apps/battler/src/screen/raid.css #shop margin-top: calc(var(--u) * 9)": "Clear the currency plaque above the shop.",
+  "apps/battler/src/screen/raid.css .offer .traits gap: var(--u)": "One art pixel between trait signs keeps all three beside the count on a phone.",
   "apps/battler/src/screen/raid.css .tv-head padding-left: calc(var(--u) * 20)": "Align with the portrait column in fight rows.",
   "apps/battler/src/screen/raid.css :is(.makes, .k-info-make) .k-thing > .wantedby padding-left: calc(var(--u) * 14)": "Reserve the item icon column.",
   "apps/town/index.html .grove-go margin-bottom: calc(var(--g) * 14)": "Clear the illustrated plinth at the Grove art scale.",

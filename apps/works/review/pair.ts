@@ -48,7 +48,8 @@
  * is a new yard with every goal below tier 6 done, so land past the first ring is for sale.
  * `--spacing` takes the same game views and the raid, each with a second copy outlining the
  * visible content boxes in cyan. Each side's type.log records section height and scroll, plus the
- * visible items, clipped labels and rendered picture sizes for each strip. Compare these in strips.tsv.
+ * visible items, clipped labels and rendered picture sizes for each strip. The run writes strips.tsv
+ * and fails if a strip or grid wraps differently, including the trays in Storage and each offer's signs.
  * `--orders` stages the towns' orders as the play server's `orders` stage does (three neighbours have given to Saltby's,
  * Tester's carts on the road there), waits for Tester's first carts to give, and opens Saltby's card on the desktop and
  * on a phone: what the order wants, has, and pays.
@@ -978,7 +979,7 @@ const gutters = act(`(() => {
   const box = document.createElement('div');
   box.id = 'gutter';
   box.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647;overflow:hidden';
-  const selector = '.k-panel:not(:has(> .k-head)),.k-panel > .k-head,.k-body,.k-settings > :not(.k-head),.k-card,.k-info,.k-tip,.k-shelf,.k-plaque,.k-say,#chat .chat-line,.cr-dock,.co-say,.cr-tray,.cr-sortbar,.k-paper';
+  const selector = '.k-panel:not(:has(> .k-head)),.k-panel > .k-head,.k-body,.k-settings > :not(.k-head),.k-card,.k-info,.k-tip,.k-shelf,.k-plaque,.k-say,#chat .chat-line,.cr-dock,.co-say,.cr-tray,.cr-sortbar,.k-paper,#tray,#tray .grid';
   for (const e of document.querySelectorAll(selector)) {
     if (!e.clientWidth || !e.checkVisibility({visibilityProperty:true,opacityProperty:true})) continue;
     const rect = e.getBoundingClientRect();
@@ -1038,24 +1039,49 @@ const gutters = act(`(() => {
     }
   }
   const pictures = [...document.querySelectorAll('canvas.k-px, img, svg, .k-i, .offer canvas, button canvas')].filter(visible);
+  // The outer strip alone misses wrapping inside a tool or card. Keep repeated strips separate,
+  // then pick up other grids, wrapped rows and horizontal scrollers in every scene.
+  const groups = new Map();
   for (const selector of ['body', '#tools', '#books', '#corner', '#bar', '#stall', '#plan', '#dock:not(:has(#tools))',
-    '.cr-dock', '.cr-tray', '.cr-party', '.cr-sortbar .k-tabs', '.k-settings > .k-tabs', '#panel .k-tabs', '.menu .k-tabs',
-    '#hand .grades', '#hand .tints', '#hand .places', '.cr-table .cr-grid']) {
-    for (const row of document.querySelectorAll(selector)) {
-      const area = getComputedStyle(row).display === 'contents' ? row.parentElement : row;
-      if (!area.clientWidth || !visible(area)) continue;
-      const frame = area.getBoundingClientRect();
-      const items = [...row.children].filter(e => e.clientWidth && visible(e)).map(e => e.getBoundingClientRect());
-      const whole = items.filter(r => r.left >= Math.max(0, frame.left) - .1 && r.right <= Math.min(innerWidth, frame.right) + .1);
-      const labels = cuts.filter(([e]) => row.contains(e));
-      const art = pictures.filter(e => row.contains(e)).map(e => {
-        const r = e.getBoundingClientRect();
-        const intrinsic = e instanceof HTMLCanvasElement ? [e.width,e.height] : e instanceof HTMLImageElement ? [e.naturalWidth,e.naturalHeight] : [];
-        return [r.width, r.height, ...intrinsic].join('x');
-      });
-      if (items.length) strips.push({selector, whole:whole.length, total:items.length, width:items[0].width, height:items[0].height,
-        ellipses:labels.filter(c => c[2]).length, cut:labels.map(c => c[1]), art});
+    '.cr-dock', '.cr-tray', '.cr-party', '.cr-sortbar', '.cr-sortbar .k-tabs', '.k-settings > .k-tabs', '#panel .k-tabs', '.menu .k-tabs',
+    '#hand .grades', '#hand .tints', '#hand .places', '.cr-grid', '#stall .offer .traits', '#tray .list', '#tray .grid']) {
+    for (const row of document.querySelectorAll(selector)) groups.set(row, selector);
+  }
+  for (const e of document.body.querySelectorAll('*')) {
+    if (groups.has(e) || e.childElementCount < 2 || !e.clientWidth || !visible(e)) continue;
+    const s = getComputedStyle(e);
+    if (s.display.endsWith('grid') || (s.display.endsWith('flex') && s.flexWrap !== 'nowrap') ||
+        (['auto','scroll'].includes(s.overflowX) && e.scrollWidth > e.clientWidth)) {
+      groups.set(e, e.id ? '#' + e.id : e.classList.length ? '.' + e.classList[0] : e.localName);
     }
+  }
+  const occurrences = new Map();
+  for (const [row, name] of groups) {
+    const area = getComputedStyle(row).display === 'contents' ? row.parentElement : row;
+    if (!area.clientWidth || !visible(area)) continue;
+    const frame = area.getBoundingClientRect();
+    const children = [...row.children].filter(e => e.clientWidth && visible(e));
+    if (!children.length) continue;
+    const items = children.map(e => e.getBoundingClientRect());
+    const whole = items.filter(r => r.left >= Math.max(0, frame.left) - .1 && r.right <= Math.min(innerWidth, frame.right) + .1);
+    // Layout offsets ignore the hover, drag and idle transforms on individual pictures.
+    const lines = new Map();
+    for (const child of children) {
+      if (row === document.body || ['absolute','fixed'].includes(getComputedStyle(child).position)) continue;
+      lines.set(child.offsetTop, (lines.get(child.offsetTop) || 0) + 1);
+    }
+    const rows = [...lines.keys()].sort((a,b) => a-b).map(top => lines.get(top));
+    const labels = cuts.filter(([e]) => row.contains(e));
+    const art = pictures.filter(e => row.contains(e)).map(e => {
+      const r = e.getBoundingClientRect();
+      const intrinsic = e instanceof HTMLCanvasElement ? [e.width,e.height] : e instanceof HTMLImageElement ? [e.naturalWidth,e.naturalHeight] : [];
+      return [r.width, r.height, ...intrinsic].join('x');
+    });
+    const index = (occurrences.get(name) || 0) + 1;
+    occurrences.set(name, index);
+    const selector = index === 1 ? name : name + ' [' + index + ']';
+    strips.push({selector, rows, whole:whole.length, total:items.length, width:items[0].width, height:items[0].height,
+      ellipses:labels.filter(c => c[2]).length, cut:labels.map(c => c[1]), art});
   }
   document.documentElement.append(box);
   return {outlines:box.childElementCount, close:[...close], strips};
@@ -1079,7 +1105,7 @@ function typeViews(world: WorldData, home: number, after: boolean): View[] {
         ["wait", 450],
         act("document.fonts.ready.then(() => true)"),
         act(`({ scene: '${name}', width: innerWidth, text: document.body.innerText.slice(-650),
-          cards: [...document.querySelectorAll('.c-dock,.c-body,.k-info,.k-info-mid,.k-info-acts,.c-buttons,.k-body,.k-scroll,.k-panel,#shop,.k-head,#catsay,.cat-body,.cr-shelf,.co,.k-tabs,#dock,#chat,.k-settings-page')]
+          cards: [...document.querySelectorAll('.c-dock,.c-body,.k-info,.k-info-mid,.k-info-acts,.c-buttons,.k-body,.k-scroll,.k-panel,#shop,#tray,#tray .list,.k-head,#catsay,.cat-body,.cr-shelf,.co,.k-tabs,#dock,#chat,.k-settings-page')]
             .filter(e => e.clientHeight).map(e => [e.className,e.offsetHeight,e.scrollHeight-e.clientHeight,Math.round(e.getBoundingClientRect().bottom)]),
           fields: [...document.querySelectorAll('.k-field')].filter(e => e.clientWidth).map(e => [
             e.getAttribute('aria-label'),e.value.length,getComputedStyle(e).font,getComputedStyle(e,'::placeholder').fontFamily,
@@ -1233,6 +1259,30 @@ function typeViews(world: WorldData, home: number, after: boolean): View[] {
     ["wait", 2000],
   ]);
   if (spacing) {
+    // Stage the first two home items and five different seats with the town tour's tray operation.
+    scene(
+      "storage",
+      [
+        act(`fetch('/test/play/town', { method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({stage:[{tray:7}]}) }).then(() => (setTimeout(() => location.href = '/play/town/', 30), true))`),
+        ["wait", 5000],
+        act("(document.querySelector('#arrival .k-btn')?.click(), town.skip(5), town.camp.go(), town.skip(4), true)"),
+        ["wait", 500],
+        act("(town.skip(2), town.camp.choose('cat'), town.close(), town.skip(5), true)"),
+        ["wait", 900],
+        ["click", "#corner .k-btn[aria-label='Decorate']"],
+        ["wait", 900],
+        act("(town.skip(0.5), true)"),
+      ],
+      () => [
+        act(`(() => {
+        const grid = [...document.querySelectorAll('#tray .grid')].find(e => e.childElementCount >= 5);
+        if (!grid) throw new Error('Storage needs five items of one kind');
+        grid.parentElement.scrollIntoView({block:'start'});
+        return grid.childElementCount;
+      })()`),
+      ],
+    );
     scene("raid", [act("(setTimeout(() => location.href = '/play/battler/', 30), true)"), ["wait", 5000]]);
     // The shop also has a frame and a strip of controls. Enter it as the raid's stallfit tour does.
     scene("stall", [
@@ -1462,6 +1512,7 @@ const RENDERER =
 
 interface Strip {
   selector: string;
+  rows: number[];
   whole: number;
   total: number;
   width: number;
@@ -1474,10 +1525,12 @@ interface Strip {
 /** Keep the names as well as the counts. One restored name cannot pay for losing another. */
 function compareStrips(before: Map<string, Strip>, after: Map<string, Strip>): void {
   const rows = [
-    "View\tStrip\tWhole before\tWhole after\tTotal before\tTotal after\tWidth before\tWidth after\tHeight before\tHeight after\tEllipses before\tEllipses after\tCut before\tCut after\tNew cuts\tPictures before\tPictures after\tChanged pictures",
+    "View\tStrip\tWhole before\tWhole after\tTotal before\tTotal after\tWidth before\tWidth after\tHeight before\tHeight after\tEllipses before\tEllipses after\tCut before\tCut after\tNew cuts\tPictures before\tPictures after\tChanged pictures\tRows before\tRows after\tItems per row before\tItems per row after",
   ];
+  const changedRows = [...after.keys()].filter((key) => !before.has(key));
   for (const [key, a] of before) {
     const b = after.get(key);
+    if (!b || a.rows.join() !== b.rows.join()) changedRows.push(key);
     const old = [...a.cut];
     const added = b?.cut.filter((name) => {
       const i = old.indexOf(name);
@@ -1503,12 +1556,17 @@ function compareStrips(before: Map<string, Strip>, after: Map<string, Strip>): v
       a.art.length,
       b?.art.length,
       changed.length,
+      a.rows.length,
+      b?.rows.length,
+      a.rows.join("+"),
+      b?.rows.join("+"),
     ].join("\t");
     rows.push(row);
     if (!b || added?.length || changed.length || (a.selector !== "body" && b.whole < a.whole))
       console.warn("Inspect strip:", row);
   }
   writeFileSync(join(out, "strips.tsv"), rows.join("\n") + "\n");
+  if (changedRows.length) throw new Error("Strip rows changed (see strips.tsv):\n" + changedRows.join("\n"));
 }
 
 interface Taken {
