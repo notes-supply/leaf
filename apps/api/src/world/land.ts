@@ -8,7 +8,17 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { builtOf, fits, holdsOn, homeRule, landOr, ruleNeeds, suggestedHome, yardNeeds } from "@sequoia-leaf/country";
+import {
+  builtOf,
+  fits,
+  holdsOn,
+  homeRule,
+  landOr,
+  ruleNeeds,
+  suggestedHome,
+  yardNeeds,
+  yardRule,
+} from "@sequoia-leaf/country";
 import { offWorldGround, type WorldGround, worldSiteGround } from "@sequoia-leaf/country/world";
 import * as F from "@sequoia-leaf/factory";
 import type { Site, World } from "@sequoia-leaf/world";
@@ -96,10 +106,7 @@ export function placing(
   const y = F.decode(text, landsOf(text, bodies));
   if (y === null) return { refused: "unreadable", why: "That yard does not read" };
   if (settled(y)) return { refused: "settled", why: "Your yard has bought a plot of its site's land: it stays there" };
-  // A yard that has run is laid round what it has, every tile it owns kept (12-12, the lead); only one made a moment ago,
-  // at a new member's first take, takes a new yard's land.
-  const built = builtOf(y);
-  const rule = homeRule(built.ran ? { ...built, fresh: false } : built);
+  const rule = yardRule(y);
   // The page's own rule (`fits`), asked before any land is made: a site it does not offer is never built to refuse it.
   if (!fits(site, ruleNeeds(rule)))
     return { refused: "too_small", why: "That site cannot hold all your yard has built" };

@@ -125,8 +125,15 @@ export function landOr(g: SiteGround, rule: SiteRule): HomeParts | { readonly re
 export const siteLandOr = (region: Region, site: Parcel, rule: SiteRule): HomeParts | { readonly refused: string } =>
   landOr(siteGround(region, site), rule);
 
-/** The rule a yard's land is made under: what it has built (`builtOf`); a new yard's for none. */
-export const yardRule = (y: Yard | null): SiteRule => homeRule(y === null ? null : builtOf(y));
+/**
+ * The rule a yard's land is made under, the one the page shows and the move lays: a new yard's for none. A yard that has
+ * run is laid round what it has, every tile it owns kept (12-12, the lead); only one made a moment ago, at a new member's
+ * first take, takes a new yard's land.
+ */
+export function yardRule(y: Yard | null): SiteRule {
+  const built = y === null ? null : builtOf(y);
+  return homeRule(built?.ran === true ? { ...built, fresh: false } : built);
+}
 
 /**
  * The box a rule's yard needs on a site: round what it built and the ground kept round it (`builtNeeds`); a new yard's
