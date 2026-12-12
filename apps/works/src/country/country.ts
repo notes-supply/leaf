@@ -129,7 +129,6 @@ function townRows(town: NonNullable<Card["town"]>, picture: (item: string) => No
     ),
   );
   const rows = [
-    barOf(order.bar),
     el(
       "div",
       "c-pair k-s k-dim",
@@ -254,16 +253,15 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
   let pictured: ReturnType<CountryOut["gift"]> | null = null;
   const giftRow = (gift: NonNullable<Card["gift"]>): HTMLElement => {
     pictured ??= out.gift();
-    const figure = (art: HTMLElement, says: string): HTMLElement =>
-      el("figure", "", {}, art, el("figcaption", "k-read", {}, says));
-    const coins = el("div", "c-gift-coins", {}, icon("coin", 2), el("span", "k-title", {}, whole(gift.coins)));
+    const figure = (art: HTMLElement, ...label: (string | HTMLElement)[]): HTMLElement =>
+      el("figure", "", {}, art, el("figcaption", "k-read", {}, ...label));
     return el(
       "div",
       "k-figures",
       {},
       figure(pictured.banner, gift.says[0]),
       figure(pictured.trap, gift.says[1]),
-      figure(coins, gift.says[2]),
+      figure(icon("coin", 2), el("span", "k-title", {}, whole(gift.coins)), " ", gift.says[2]),
     );
   };
   const cardBody = (card: Card): Node[] =>
@@ -277,7 +275,9 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
           "k-col",
           {},
           el("h2", "k-title", {}, card.title),
-          card.under ? el("span", "k-dim", {}, card.under) : null,
+          card.under
+            ? el("div", "c-sub k-dim", {}, card.under, card.town?.order ? barOf(card.town.order.bar) : null)
+            : null,
         ),
         el(
           "button",
@@ -338,7 +338,7 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
       );
     const card = pick === null ? cardOf(s, state.asked) : pick.card;
     dock.hidden = card === null;
-    dock.classList.toggle("c-gift", card?.gift !== undefined);
+    dock.classList.toggle("moment", card?.gift !== undefined);
     key.hidden = s.view !== "map" || pick !== null;
     line.hidden = s.view !== "map" && pick === null;
     root.classList.toggle("carded", card !== null);

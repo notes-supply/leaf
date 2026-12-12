@@ -1,5 +1,5 @@
 // What the country's interface says and offers, worked out from what the page knows: no DOM, no clock of its own.
-import { clamp, type PlayerName, titleOf, whole } from "@sequoia-leaf/core";
+import { clamp, type PlayerName, whole } from "@sequoia-leaf/core";
 import { fits, suggestedHome } from "@sequoia-leaf/country";
 import { countedOf, mostShareOf, untally } from "@sequoia-leaf/factory";
 import { type Site, STAND, type Stand, type Town, type World } from "@sequoia-leaf/world";
@@ -654,11 +654,11 @@ export function giftCard(coins: number): Card {
   return {
     title: "A founder's gift",
     under: "",
-    lines: [`Title: ${titleOf("founder")?.title}`],
+    lines: ["Thank you for testing Leaf."],
     said: null,
     question: null,
     buttons: [{ label: "Thanks", does: { told: true }, tone: "yes" }],
-    gift: { coins, says: GIFT_SAYS },
+    gift: { coins, says: ["Gate banner", "Your trap", "Coins"] },
   };
 }
 /**
@@ -677,13 +677,6 @@ export function nextCard(
     ? { picked: after, told: true, shown: after !== null }
     : { picked: next, told: true, shown: false };
 }
-
-/** The line under each of the gift card's pictures: the banner, the trap, the Coins. */
-export const GIFT_SAYS = [
-  "Over your gate. Everyone sees it.",
-  "Your trap. Everyone sees it on the road.",
-  "For your next plot.",
-] as const;
 
 /** Said on the card of a home Leaf picked for a yard as it laid it on the world. */
 export const PICKED =

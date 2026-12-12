@@ -7,11 +7,6 @@ import { root } from "./graph.ts";
 // Phrases a player never reads (docs/game-text.md). Exact phrases only: a check that guesses at style is worse than none.
 const BANNED = ["everyone sees it", "that's for good", "here before the country opened", "you were here"] as const;
 
-// Lines still shipped that an open rewrite cuts. Each entry fails once its phrase is gone, so the list only shrinks.
-const WAITING: readonly (readonly [file: string, phrase: string])[] = [
-  ["apps/works/src/country/card.ts", "everyone sees it"],
-];
-
 // What ships to players: every page's and package's source and page HTML, not tests, review tools or demos.
 const SHIPPED = ["{apps,packages}/*/src/**/*.ts", "apps/*/index.html"];
 
@@ -37,13 +32,8 @@ const found = (): string[] =>
   });
 
 describe("the game's words", () => {
-  const all = found();
-  const waiting = WAITING.map(([f, b]) => `${f}: ${b}`);
   test("no line a player reads has a banned phrase", () => {
-    expect(all.filter((f) => !waiting.includes(f))).toEqual([]);
-  });
-  test("every line waiting on a rewrite is still there", () => {
-    expect(waiting.filter((w) => !all.includes(w))).toEqual([]);
+    expect(found()).toEqual([]);
   });
   test("reads strings and leaves comments", () => {
     const ts = readable(

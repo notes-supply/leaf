@@ -185,7 +185,9 @@ body.on-map.c-picking #power * {
   gap: var(--k-group-gap);
 }
 .c-head .k-col {
-  gap: var(--k-tight);
+  flex: 1;
+  min-width: 0;
+  gap: var(--k-label-gap);
 }
 .c-question {
   color: var(--k-gold);
@@ -228,35 +230,25 @@ body.on-map.c-picking #power * {
     display: none;
   }
 }
-/* A founder's gift: room for three captions, or a full row for each on a phone. */
-.c-dock.c-gift {
-  top: 50%;
-  left: 50%;
-  right: auto;
-  transform: translate(-50%, -50%);
-  width: min(34em, 100%);
-  max-height: calc(100% - var(--u) * 16);
+/* The moment stays centred on the map even on a phone. */
+.c-dock.moment {
+  inset: 0;
+  margin: auto;
+  width: min(27em, 100%);
+  height: fit-content;
+  max-height: calc(100% - var(--k-gutter) * 2);
 }
-.c-gift-coins {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--k-tight);
-}
-@media (max-width: 760px) {
-  /* The gift is drawn at four pixels per art pixel. Three fit beside a phone caption. */
-  .c-gift canvas {
+/* Each illustration is drawn at four pixels per art pixel. Step down together to three or two
+ * where the trap (38 art pixels across) would meet the next picture. */
+@container figures (width < 476px) {
+  .c-dock .k-figures canvas {
     zoom: 0.75;
     image-rendering: pixelated;
   }
-  .c-dock.c-gift {
-    top: auto;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    transform: none;
-    width: auto;
-    max-height: 85%;
+}
+@container figures (width < 362px) {
+  .c-dock .k-figures canvas {
+    zoom: 0.5;
   }
 }
 /*
@@ -281,18 +273,18 @@ body.on-map.c-picking #power * {
 }
 
 /* The town's rows share the mill's small label and value. The two counts line up even when a name wraps. */
-.c-body:has(.c-goods) {
-  gap: var(--k-inline-gap);
+.c-body:has(.c-goods) > .k-read {
+  margin-block: var(--k-label-gap);
 }
 .c-pair {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: var(--k-row-gap);
+  gap: var(--k-inline-gap);
 }
 .c-goods {
   display: grid;
-  gap: var(--k-inline-gap);
+  gap: var(--k-row-gap);
 }
 .c-goods > .c-pair,
 .c-good,
@@ -316,27 +308,35 @@ body.on-map.c-picking #power * {
   display: grid;
   grid-template-columns: 1fr 1fr;
   border-block: var(--u) solid var(--k-edge);
-  padding-block: var(--k-inline-gap);
+  padding-block: var(--k-label-gap);
 }
 .c-pay .k-info-stat {
   flex-direction: column;
-  gap: var(--k-tight);
+  gap: var(--k-label-gap);
 }
 .c-next {
-  gap: var(--k-row-gap) var(--k-group-gap);
+  gap: var(--k-row-gap) var(--k-gutter);
 }
 
 /* A town's order bar: a dark track, gold as far as the members have given, the count beside it. */
+.c-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--k-label-gap) var(--k-inline-gap);
+}
 .c-bar {
+  flex: 1 1 max-content;
   display: flex;
   align-items: center;
   gap: var(--k-inline-gap);
 }
 .c-bar-track {
   flex: 1;
+  min-width: 2em;
   height: calc(var(--u) * 3);
   background: var(--k-plum);
-  box-shadow: 0 0 0 var(--u) var(--k-bark);
+  border: var(--u) solid var(--k-bark);
 }
 .c-bar-fill {
   display: block;

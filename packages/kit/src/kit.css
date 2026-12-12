@@ -4,7 +4,7 @@
  *
  * Sizes are counted in `--u`, one art pixel of the interface (two CSS pixels, three on a very large
  * window), so frames land on whole pixels. Minecraft is the game's voice, down to the last line of a card.
- * Inter is for News articles and what members type.
+ * Inter is for News bodies and legal text.
  */
 @import "./frames.css";
 
@@ -13,7 +13,7 @@
   src: url("./fonts/inter-variable.woff2") format("woff2");
   font-style: normal;
   font-weight: 100 900;
-  /* A slow first download must not rewrap a note or move the caret. */
+  /* A slow first download must not rewrap a note. */
   font-display: optional;
 }
 /* Also drawn on canvas. Each game waits for all three faces in `fontsReady` before it opens. */
@@ -44,7 +44,7 @@
 
 :root {
   --u: 2px;
-  /* Inter, for News and member text. */
+  /* Inter, for News bodies and legal text. */
   --t-r: calc(var(--u) * 7);
   --k-font-read: Inter, system-ui, sans-serif;
   /* Minecraft. It is drawn ten pixels to the em, so it is sharp only at whole multiples of ten pixels. */
@@ -58,15 +58,15 @@
   --f-ui: 400 var(--t-m) / 1.2 var(--k-font);
   --f-small: 400 var(--t-s) / 1.2 var(--k-font);
   --f-read: 400 var(--t-m) / 1.3 var(--k-font);
-  --f-news: 500 var(--t-r) / 1.4 var(--k-font-read);
-  /* What is typed into a field: never under 16 pixels, or a phone zooms the page to it. */
-  --f-typed: 500 max(16px, var(--t-r)) / 1.4 var(--k-font-read);
+  --f-prose: 500 var(--t-r) / 1.4 var(--k-font-read);
+  /* A whole two pixels per art pixel, even on a large screen. */
+  --f-typed: 400 20px / 1.2 var(--k-font);
 
-  /* A label with its value, things in a row, rows, groups, then the space inside the frame. */
-  --k-tight: var(--u);
-  --k-inline-gap: calc(var(--u) * 2);
+  /* A label above its value, rows, neighbours in a row, groups, then the space inside the frame. */
+  --k-label-gap: calc(var(--u) * 2);
   --k-row-gap: calc(var(--u) * 3);
-  --k-group-gap: calc(var(--u) * 4);
+  --k-inline-gap: calc(var(--u) * 4);
+  --k-group-gap: calc(var(--u) * 5);
   --k-gutter: calc(var(--u) * 6);
 
   /* Darkness in steps: the edge of everything, a well, a panel, a raised thing, a quiet line, a brighter one. */
@@ -216,45 +216,6 @@ img.k-px {
 .k-d {
   color: var(--k-dim);
 }
-/* About 18 characters (10em) per caption. Where three cannot fit, put the words beside the art. */
-.k-figures {
-  container: figures / inline-size;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10em), 1fr));
-  gap: var(--k-group-gap);
-  margin-block: var(--k-row-gap);
-}
-.k-figures > figure {
-  margin: 0;
-  display: grid;
-  grid-row: span 2;
-  grid-template-rows: subgrid;
-  justify-items: center;
-}
-.k-figures > figure > :first-child {
-  align-self: end;
-}
-.k-figures figcaption {
-  text-align: center;
-  text-wrap: balance;
-}
-@container figures (width < 31em) {
-  .k-figures > figure {
-    grid-column: 1 / -1;
-    grid-row: auto;
-    grid-template-rows: auto;
-    grid-template-columns: min(6em, 36%) 1fr;
-    column-gap: var(--k-inline-gap);
-    align-items: center;
-  }
-  .k-figures > figure > :first-child {
-    align-self: center;
-  }
-  .k-figures figcaption {
-    justify-self: start;
-    text-align: left;
-  }
-}
 /* Somebody's name among words that are read: in the pixel face, sitting on the same line as the words. */
 .k-pix {
   font: var(--f-name);
@@ -384,6 +345,63 @@ button.k-label:hover {
  * A panel with edge-to-edge sections still gives its head and scrolling body their own insets. */
 .k-panel.inset {
   padding: var(--k-gutter);
+}
+/* A gift or award marks one moment. Keep the title over the centre of the pictures, independent
+ * of the close button, and the action on that same axis. Short captions share a baseline. */
+.k-panel.moment {
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  gap: var(--k-gutter);
+}
+.k-panel.moment > .k-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: var(--k-group-gap);
+}
+.k-panel.moment header {
+  display: grid;
+  grid-template-columns: calc(var(--u) * 16) minmax(0, 1fr) calc(var(--u) * 16);
+  align-items: center;
+  gap: var(--k-inline-gap);
+}
+.k-panel.moment header > :first-child {
+  grid-column: 2;
+}
+.k-panel.moment .k-read {
+  margin-inline: auto;
+  text-wrap: balance;
+}
+.k-panel.moment > .k-wrap {
+  justify-content: center;
+  margin: 0;
+}
+.k-panel.moment > .k-wrap > .k-btn {
+  flex: none;
+  min-width: min(8em, 100%);
+}
+.k-figures {
+  container: figures / inline-size;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-template-rows: auto auto;
+  gap: var(--k-group-gap);
+  margin-block: var(--k-row-gap);
+}
+.k-figures > figure {
+  margin: 0;
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  justify-items: center;
+}
+.k-figures > figure > :first-child {
+  align-self: end;
+}
+.k-figures figcaption {
+  text-align: center;
+  text-wrap: balance;
 }
 :is(.k-panel, .k-shelf)::before,
 :is(.k-panel, .k-shelf)::after {
@@ -848,7 +866,7 @@ button.k-slot:hover {
   flex: none;
   min-width: calc(var(--u) * 26);
   min-height: calc(var(--u) * 26);
-  padding: var(--k-tight);
+  padding: var(--k-label-gap);
 }
 /*
  * The name and what is at its right (a price): the name's column takes the room, never narrower than
@@ -868,7 +886,7 @@ button.k-slot:hover {
   min-width: min-content;
   display: flex;
   flex-direction: column;
-  gap: var(--k-inline-gap);
+  gap: var(--k-label-gap);
 }
 .k-info-aside {
   flex: none;
@@ -913,7 +931,7 @@ button.k-slot:hover {
 .k-info-part {
   display: flex;
   flex-direction: column;
-  gap: var(--k-inline-gap);
+  gap: var(--k-row-gap);
 }
 .k-info-chips {
   flex-direction: row;
@@ -924,7 +942,7 @@ button.k-slot:hover {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--k-tight);
+  gap: var(--k-label-gap);
   padding: 0;
   border: 0;
   background: none;
@@ -951,7 +969,7 @@ button.k-info-chip:hover .k-chip {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0 var(--k-inline-gap);
+  gap: var(--k-label-gap) var(--k-inline-gap);
 }
 .k-info-stat > b {
   font: var(--f-name);
@@ -1015,7 +1033,7 @@ button.k-info-stat:hover .k-label,
 }
 .k-info-table {
   display: grid;
-  gap: var(--k-tight) var(--k-group-gap);
+  gap: var(--k-label-gap) var(--k-group-gap);
   align-items: baseline;
 }
 /* A line of a table is no box of its own: its cells are the grid's, so every column lines up. */
@@ -1062,8 +1080,8 @@ button.k-info-stat:hover .k-label,
 .k-info-block {
   display: flex;
   flex-direction: column;
-  gap: var(--k-tight);
-  padding: var(--k-group-gap) var(--k-group-gap);
+  gap: var(--k-label-gap);
+  padding: var(--k-group-gap);
   background: var(--k-deep);
   box-shadow: 0 0 0 var(--u) var(--k-ink);
 }
@@ -1154,7 +1172,7 @@ button.k-info-stat:hover .k-label,
   display: flex;
   align-items: center;
   gap: var(--k-inline-gap);
-  padding: 0 var(--k-tight);
+  padding: 0 var(--k-label-gap);
 }
 .k-info-make.lit {
   background: #ffc24726;
@@ -1170,9 +1188,9 @@ button.k-info-stat:hover .k-label,
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--k-tight);
+  gap: var(--k-label-gap);
   min-height: calc(var(--u) * 42);
-  padding: var(--k-inline-gap) var(--k-tight);
+  padding: var(--k-inline-gap) var(--k-label-gap);
   text-align: center;
 }
 .k-info-tile-pic {
@@ -1185,14 +1203,14 @@ button.k-info-stat:hover .k-label,
   line-height: 1.1;
 }
 .k-info-tile .k-cur {
-  gap: var(--k-tight);
+  gap: var(--k-label-gap);
 }
 .k-info-tile.locked {
   opacity: 0.8;
 }
 /* A small tag on a thing: "have", "bench", "stall". */
 .k-info-tagged {
-  padding: var(--k-tight) var(--k-inline-gap);
+  padding: var(--k-label-gap) var(--k-inline-gap);
   background: var(--k-edge);
   color: var(--k-gold-lt);
   font: var(--f-small);
@@ -1228,6 +1246,10 @@ button.k-info-stat:hover .k-label,
   gap: calc(var(--u) * 2);
   min-width: 0;
   font: var(--f-name);
+}
+.k-info .k-thing,
+.k-info .k-cur {
+  gap: var(--k-inline-gap);
 }
 .k-thing-pic {
   display: grid;

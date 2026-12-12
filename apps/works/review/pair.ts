@@ -875,7 +875,10 @@ function typeViews(world: WorldData, home: number, after: boolean): View[] {
         act(`({ scene: '${name}', width: innerWidth, text: document.body.innerText.slice(-650),
           cards: [...document.querySelectorAll('.c-dock,.c-body,.k-info,.k-info-mid,.k-info-acts,.c-buttons,.k-body,.k-scroll')]
             .filter(e => e.clientHeight).map(e => [e.className,e.offsetHeight,e.scrollHeight-e.clientHeight,Math.round(e.getBoundingClientRect().bottom)]),
-          overflow: [...document.querySelectorAll('.k-read,.k-d,.k-info,.c-body,.c-goods,.k-figures,.k-body,.k-tip,.k-card')]
+          fields: [...document.querySelectorAll('.k-field')].filter(e => e.clientWidth).map(e => [
+            e.getAttribute('aria-label'),e.value.length,getComputedStyle(e).font,getComputedStyle(e,'::placeholder').fontFamily,
+            e.clientWidth,e.scrollWidth-e.clientWidth,Math.round(e.getBoundingClientRect().right)]),
+          overflow: [...document.querySelectorAll('.k-read,.k-d,.k-info,.c-body,.c-goods,.k-figures,.k-body,.k-tip,.k-card,#chat .line,.chat-line,.cr-manage,.cr-trayhead')]
             .filter(e => e.clientWidth && e.scrollWidth > e.clientWidth + 1).map(e => [e.className,e.scrollWidth-e.clientWidth]) })`),
       ];
       shots.push({ ...s, name: `${s.name}-${name}`, what: name, ratio: 1, acts });
@@ -897,7 +900,7 @@ function typeViews(world: WorldData, home: number, after: boolean): View[] {
     ]);
   };
   panel("gift");
-  scene("hud", [click(".c-gift .c-buttons button"), ["move", 1, 1]]);
+  scene("hud", [click(".c-dock .c-buttons button"), ["move", 1, 1]]);
   scene("tip", [], () => [
     ["move", 1, 1],
     [
@@ -982,10 +985,12 @@ function typeViews(world: WorldData, home: number, after: boolean): View[] {
     ["wait", 350],
     ["key", "t"],
     ["wait", 350],
-    draft("Who wants to walk to the Market? I have 3,000 Coins."),
+    draft(
+      "Who wants to walk to the Market? I have 3,000 Coins and a spare jar. Meet me by the fire when you get back from Saltby. We can take the path through Birch Meadow and stop at the dock on our way home.",
+    ),
     ["key", "Enter"],
     ["wait", 2000],
-    draft("Meet me at the fire"),
+    draft("I can bring the extra jars if you need them."),
   ]);
   scene("party", [
     ["key", "Escape"],
@@ -995,7 +1000,22 @@ function typeViews(world: WorldData, home: number, after: boolean): View[] {
     ["wait", 350],
     click("[data-keep=edit-party]"),
   ]);
+  scene(
+    "field",
+    [click("[data-keep=edit-party]"), click("[data-keep=seat-0]"), ["wait", 500], click(".cr-manage summary")],
+    () => [
+      act(`(() => {
+        const field = document.querySelector('.cr-manage .k-field');
+        field.value = 'Wanderer of the Mist';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        field.closest('details').scrollIntoView({block:'center'});
+        return field.value.length;
+      })()`),
+    ],
+  );
   scene("result", [
+    click(".co-x"),
+    ["wait", 450],
     ["media", "prefers-reduced-motion", "reduce"],
     click("[data-tab=battles]"),
     ["wait", 500],

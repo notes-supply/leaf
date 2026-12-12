@@ -11,7 +11,6 @@ import {
   type Claims,
   type Country,
   FIRST_HOME,
-  GIFT_SAYS,
   hasRoom,
   homeFor,
   KEEPS,
@@ -649,8 +648,8 @@ describe("a founder", () => {
   test("is told their gift once: its pictures, the Coins it paid, a line under each, and one button", () => {
     const card = cardOf(at(founders, { gift: 12_400 }));
     expect(card?.title).toBe("A founder's gift");
-    expect(card?.lines).toEqual(["Title: Founder"]);
-    expect(card?.gift).toEqual({ coins: 12_400, says: GIFT_SAYS });
+    expect(card?.lines).toEqual(["Thank you for testing Leaf."]);
+    expect(card?.gift).toEqual({ coins: 12_400, says: ["Gate banner", "Your trap", "Coins"] });
     expect(card?.buttons).toEqual([{ label: "Thanks", does: { told: true }, tone: "yes" }]);
   });
 });

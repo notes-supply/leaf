@@ -1081,6 +1081,10 @@ button.cr-bagged {
   display: grid;
   gap: calc(var(--u) * 4);
 }
+/* Allow a full 20-character nickname plus the field edges before fitting Save beside it. */
+.cr-manage .k-field {
+  flex-basis: 22ch;
+}
 .cr-manage .k-btn.coral {
   justify-self: start;
 }
