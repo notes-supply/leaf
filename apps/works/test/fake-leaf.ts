@@ -176,7 +176,10 @@ export async function opened(yard?: Yard, coins = 0): Promise<FakeLeaf> {
   net.world = standin(fake.routes);
   expect(await openYard("p", () => undefined)).toBeNull();
   if (!("window" in globalThis))
-    Object.defineProperty(globalThis, "window", { value: { setTimeout: () => 0 }, configurable: true });
+    Object.defineProperty(globalThis, "window", {
+      value: { setTimeout: () => 0, matchMedia: () => ({ matches: false }) },
+      configurable: true,
+    });
   return fake;
 }
 

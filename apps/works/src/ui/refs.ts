@@ -52,8 +52,21 @@ export const giftRef = (g: Goal): string => `gift:${g}`;
 export const clockRef = (of: number | "marked"): string => `clock:${of}`;
 
 /** The unlocks that are one thing or none, each its own card. */
-type Flag = Extract<Unlock, { is: "board" | "first" | "ins" | "felling" | "mouths" | "autohand" | "tracks" }>;
-const FLAGS: ReadonlySet<string> = new Set(["board", "first", "ins", "felling", "mouths", "autohand", "tracks"]);
+type Flag = Extract<
+  Unlock,
+  { is: "board" | "first" | "ins" | "felling" | "mouths" | "autohand" | "tracks" | "underclock" | "overclock" }
+>;
+const FLAGS: ReadonlySet<string> = new Set([
+  "board",
+  "first",
+  "ins",
+  "felling",
+  "mouths",
+  "autohand",
+  "tracks",
+  "underclock",
+  "overclock",
+]);
 const isFlag = (u: Unlock): u is Flag => FLAGS.has(u.is);
 
 /** The card of a thing unlocked: a kind's, an item's, a plot's (of plots, the cheapest's), a tool's, or the card of a number as it will be. */
@@ -78,6 +91,9 @@ export function unlockRef(u: Unlock): string {
       return `perk:blueprints.${u.count}.${u.pieces}`;
     case "number":
       return `perk:${u.of}.${u.to}`;
+    // Overclock slots, as many as it adds.
+    case "slots":
+      return `perk:slots.${u.slots}`;
     // A rocket a launch pad may be set to: its own card, by its place among the rockets.
     case "rocket":
       return `perk:rocket.${u.rocket}`;

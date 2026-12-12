@@ -131,7 +131,7 @@ describe("raising a track of endless research in the Works", () => {
     expect(launchesOf(after)).toEqual([
       [80, 30, 30, 30, 30],
       [3, 1, 0, 0, 0],
-      [0, 1, 0, 2],
+      [0, 1, 0, 2, 0],
     ]);
     expect([after.open.crate, after.open.depot]).toEqual([4096 + 409, 1000 + 50]);
     expect(await ledger()).toEqual(ledgerBefore);
@@ -146,7 +146,7 @@ describe("raising a track of endless research in the Works", () => {
     const again = await batch([command]);
     expect(again.results).toEqual(firstAnswer.results);
     const y = await kept();
-    expect(launchesOf(y)[2]).toEqual([1, 0, 0, 0]);
+    expect(launchesOf(y)[2]).toEqual([1, 0, 0, 0, 0]);
     const fresh = await batch([{ ...command, id: "sidings-2", from: 1, tick: y.tick }]);
     expect(fresh.results).toEqual([{ id: "sidings-2", notes: [] }]);
     expect(launchesOf(await kept())[1]).toEqual([0, 0, 3, 0, 0]);
@@ -172,7 +172,7 @@ describe("raising a track of endless research in the Works", () => {
     expect(await moss.json()).toMatchObject({ code: "invalid_command" });
     stepTo(before, tick);
     expect(check(await kept())).toBe(check(before));
-    expect(launchesOf(await kept())[2]).toEqual([0, 0, 10, 0]);
+    expect(launchesOf(await kept())[2]).toEqual([0, 0, 10, 0, 0]);
   });
 
   it("before the scholars' log of launches, is refused as locked; and a launch pad is refused a rocket its yard has not researched", async () => {

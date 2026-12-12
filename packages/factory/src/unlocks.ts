@@ -7,6 +7,7 @@
  */
 import { coinsText, num, perMinute } from "@sequoia-leaf/core";
 
+import { CLOCK_LEAST, CLOCK_MOST, drawAt, SLOT_POINTS } from "./clocks.ts";
 import { REACH } from "./content/machines.ts";
 import { ANYWHERE, START, type Tool, type Unlocks } from "./content/nodes.ts";
 import { FELLING, RISE } from "./content/plots.ts";
@@ -97,6 +98,11 @@ export type Unlock = Said &
     | { readonly is: "felling" }
     | { readonly is: "mouths" }
     | { readonly is: "autohand" }
+    /** A piece's clock below 100%, and above it (`clocks.ts`): the range as shown. */
+    | { readonly is: "underclock"; readonly amount: string }
+    | { readonly is: "overclock"; readonly amount: string }
+    /** Overclock slots added to each of the player's yards: they add up, unlike a number (`Open.slots`). */
+    | { readonly is: "slots"; readonly slots: number; readonly amount: string }
     /** A rocket a launch pad may be set to, by its place in `ROCKETS_N`. */
     | { readonly is: "rocket"; readonly rocket: number }
     | { readonly is: "tracks" }
@@ -110,6 +116,10 @@ export function riseLine(y: { readonly land: Land; readonly plots: readonly Plot
   const by = raisesBy(y, id);
   return `Buying it makes the rest of your land ${by < 1 ? "less than 1" : num(Math.round(by))}% dearer.`;
 }
+
+/** What a piece draws at half its pace, in per cent of its own, and at twice it, in times its own (`drawAt`). */
+const HALF_DRAWS = (100 * drawAt(POWER, { n: 1, d: 2 })) / POWER;
+const TWICE_DRAWS = drawAt(POWER, { n: 2, d: 1 }) / POWER;
 
 /** What each unlock that is one thing or none lets the yard do, as they are listed: a splitter's flags and ways in, felling, wide mouths, the order clerk's hand-over. */
 const FLAGS = [
@@ -137,6 +147,18 @@ const FLAGS = [
     is: "autohand",
     name: "Automatic hand-over",
     says: "The switch in Orders can hand each filled side order over for you, while the Works is open.",
+  },
+  {
+    is: "underclock",
+    name: "Clock",
+    amount: `${num(CLOCK_LEAST)}% to 100%`,
+    says: `A machine, gatherer or burner can run slower, set on its card. At half its pace it draws ${num(HALF_DRAWS)}% of the power.`,
+  },
+  {
+    is: "overclock",
+    name: "Clock",
+    amount: `up to ${num(CLOCK_MOST)}%`,
+    says: `A machine, gatherer or burner can run faster, set on its card. At twice its pace it draws ${num(TWICE_DRAWS)} times the power.`,
   },
   {
     is: "tracks",
@@ -270,6 +292,15 @@ function number(of: Numbered, to: number): Unlock {
 const ofKind = (of: Numbered): Kind | undefined => ALL_KINDS.find((k) => OWNS[k]?.includes(of));
 const NUMBERED: readonly Numbered[] = ["stops", "crate", "reach", "depot", "span", "away", "hooks", "range"];
 
+/** The overclock slots an unlock adds to each yard: a clock past 100% uses one for each 50 points begun (`clocks.ts`). */
+const slotsLine = (n: number): Unlock => ({
+  is: "slots",
+  slots: n,
+  name: "Overclock slots",
+  amount: `${num(n)} more`,
+  says: `Each of your yards has ${num(n)} more overclock slot${s(n)}. A clock past 100% uses one for each ${num(SLOT_POINTS)} points begun.`,
+});
+
 /** The line of blueprints an unlock gives: how many, of how many pieces each, in a box of so many tiles where it says. */
 function blueprintsLine(b: NonNullable<Unlocks["blueprints"]>): Unlock {
   const { count, pieces, w, h } = b;
@@ -338,6 +369,7 @@ export function unlocked(u: Unlocks, land: Land): Unlock[] {
   }
   out.push(...rocketsOf(u));
   out.push(...FLAGS.filter((flag) => u[flag.is] === true));
+  if (u.slots) out.push(slotsLine(u.slots));
   out.push(...plotsFor(land, u.land));
   return out;
 }

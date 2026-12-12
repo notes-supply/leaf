@@ -294,6 +294,8 @@ describe("Undo", () => {
     expect(clocked(y, a, 1, 1)).toBe("done");
     const back = F.decode(F.encode(y), y.land);
     if (!back) throw new Error("does not read");
+    // Read back, its goals give it slots again: still none, as what gave them went.
+    back.open = { ...back.open, slots: 0 };
     must(back, { id: "u1", do: "undo", entry: back.history.at(-1)?.id });
     expect([F.slotsUsed(back), clockOf(back, a)]).toEqual([0, null]);
   });

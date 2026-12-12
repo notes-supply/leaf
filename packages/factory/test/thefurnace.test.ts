@@ -166,11 +166,12 @@ describe("tier 9's tables", () => {
     const research = ids.indexOf("airworks2");
     expect(ids.slice(research, research + 7)).toEqual(HOURS.slice(-7).map(([id]) => id));
     expect(research).toBe(ids.indexOf("clerk") + 1);
-    // After them only what was put on the end since: scrap smelting's, tier 10's (`thelongroad.test.ts`), the plan archive.
+    // After them only what was put on the end since: scrap smelting's, tier 10's (`thelongroad.test.ts`), the plan archive, Overclocking.
     expect(ids.slice(research + 7)).toEqual([
       ...LATER,
       ...F.RESEARCH.filter((r) => r.tier === 10).map((r) => r.id),
       "planarchive",
+      "overclocking",
     ]);
   });
 

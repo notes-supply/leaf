@@ -3,9 +3,8 @@
  * a gatherer, a mill, a workshop, a boiler, five mills in a row), run ten ticks a second. Nothing is
  * opened from Leaf (`S.alone`): a clock set here is set on that yard by the rules, and sent nowhere.
  *
- * No goal lets a yard set clocks yet, so the page shows none of this to a player. Here the yard is
- * told it may (`clocking`), by this file alone; and so that a locked side has something to name, the
- * goal that gives the drawing board is given clocks below 100%, as the unlocks are to give it.
+ * The yard has every goal done but its clock shut; `clocking` says which sides it may set and how many
+ * slots, as each picture needs.
  *
  * It is the page's own entry with this file in place of `src/main.ts`, built and photographed by
  * `review/clock-shots.ts`. `window.clock` works it: `stage` says what the yard may do and puts every
@@ -29,10 +28,6 @@ import { installHandles } from "./handles.ts";
 const fault = (why: unknown): void => void Object.assign(window, { clockFault: String(why) });
 window.addEventListener("error", (e) => fault(e.error ?? e.message));
 window.addEventListener("unhandledrejection", (e) => fault(e.reason));
-
-const board = F.ALL_GOALS.find((g) => F.GOALS[g]?.title === "A drawing board");
-const unlocks = board === undefined ? undefined : F.GOALS[board]?.unlocks;
-if (unlocks) Reflect.set(unlocks, "underclock", true);
 
 const asked = new URLSearchParams(location.search);
 S.world = clockYard();

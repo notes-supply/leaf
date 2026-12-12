@@ -61,6 +61,9 @@ function pictured(u: Unlock): boolean {
     case "mouths":
     case "autohand":
     case "tracks":
+    case "underclock":
+    case "overclock":
+    case "slots":
       return typeof PERK_ART[u.is] === "function";
     // A rocket is pictured by what a launch of it counts as.
     case "rocket": {

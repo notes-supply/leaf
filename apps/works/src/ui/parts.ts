@@ -299,6 +299,8 @@ const ICONS = {
     "w...y.....",
     "ww.ww.ww..",
   ],
+  // A piece's clock: a dial, its needle past the middle.
+  dial: ["..wwwww..", ".w.....w.", "w.......w", "w.....y.w", "w....y..w", "w...y...w", ".w.....w.", "..wwwww.."],
   // The yard at night, while nobody watches it: a moon and a star.
   moon: [
     "..yYY.....",

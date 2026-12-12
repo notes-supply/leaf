@@ -250,7 +250,7 @@ export const NODES: readonly NodeInfo[] = [
     from: "Tindra",
     say: "Tindra draws everything before she builds it. Yours is next.",
     want: { plank: 150, glass: 100 },
-    unlocks: { blueprints: { count: 1, pieces: 150 } },
+    unlocks: { blueprints: { count: 1, pieces: 150 }, underclock: true },
     needs: ["chain"],
   },
   {

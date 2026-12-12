@@ -97,8 +97,8 @@ describe("tier 10's tables", () => {
     expect(ids.indexOf("hullplates")).toBe(ids.indexOf("tower") + 1);
     // After tier 9's research and its scrap smelting's.
     expect(ids.indexOf("wirepad")).toBe(ids.indexOf("smelter3") + 1);
-    // Only the plan archive, tier 8's, comes after its research.
-    expect(ids.slice(-5)).toEqual([...HOURS.slice(-4).map(([id]) => id), "planarchive"]);
+    // Only the plan archive, tier 8's, and Overclocking, tier 7's, come after its research.
+    expect(ids.slice(-6)).toEqual([...HOURS.slice(-4).map(([id]) => id), "planarchive", "overclocking"]);
     expect(
       F.ALL_GOALS.filter((g) => F.GOALS[g]?.tier === 10 && F.GOALS[g]?.kind !== "research").map(
         (g) => F.GOALS[g]?.kind,
@@ -236,16 +236,17 @@ describe("tier 10's tables", () => {
       expect(u?.is).toBe("rocket");
     }
     expect(F.unlockedBy(F.goal("heavypad"), F.LAND)[0]?.says).toBe(
-      "A launch pad can be set to the heavy rocket. It takes 2,000 steel hulls, 8,000 rocket fuel and 2,500 charged cells at once. Its launches feed Crates.",
+      "A launch pad can be set to the heavy rocket. It takes 2,000 steel hulls, 8,000 rocket fuel and 2,500 charged cells at once. Its launches feed Mainspring.",
     );
   });
 
-  test("the tracks: four, each fed by one kind of launch, each level a step of the yard's own number, Nights and Crates with a top", () => {
+  test("the tracks: five, each fed by one kind of launch, each level a step of the yard's own number or so many, Nights and Crates with a top", () => {
     expect(F.TRACKS.map((t) => [t.id, t.name, t.fed, t.raises, t.step, t.top])).toEqual([
       ["sidings", "Sidings", "road", "stops", { each: 1 }, null],
       ["flywheel", "Flywheel", "wire", "depot", { percent: 5 }, null],
       ["nights", "Nights", "dish", "away", { percent: 5 }, 10],
       ["crates", "Crates", "any", "crate", { percent: 5 }, 200],
+      ["mainspring", "Mainspring", "heavy", "slots", { each: 2 }, null],
     ]);
     expect(F.TRACKS.map((t) => t.id)).toEqual([...F.TRACK_IDS]);
     // Level n costs n launches: n(n + 1) / 2 to reach it.
@@ -323,7 +324,7 @@ describe("a launch pad and the rockets of tier 10", () => {
       ["dish", [1, 0, 0, 1, 0], "1"],
       ["heavy", [1, 0, 0, 0, 1], "1"],
     ]);
-    expect([...y.launches.spent, ...y.launches.levels]).toEqual(Array(9).fill(0));
+    expect([...y.launches.spent, ...y.launches.levels]).toEqual(Array(10).fill(0));
   });
 
   test("a real bench makes steel hulls of hull sections and girders, 40 ticks each at grade I", () => {
@@ -379,7 +380,7 @@ describe("endless research", () => {
     must(y, { do: "raiseTrack", track: "crates", from: 0 });
     expect([[...y.launches.spent], [...y.launches.levels]]).toEqual([
       [1, 1, 0, 0, 0],
-      [0, 1, 0, 1],
+      [0, 1, 0, 1, 0],
     ]);
   });
 
@@ -465,13 +466,13 @@ describe("endless research", () => {
   test("what is open is the goals' with each level on top: the same however the yard came to it, and as read back", () => {
     const y = raised(ready(), ["crates", "flywheel", "sidings", "nights", "crates"]);
     const own = F.openOf(y.done);
-    expect(F.raisedBy(own, new Uint32Array(4))).toBe(own);
+    expect(F.raisedBy(own, new Uint32Array(5))).toBe(own);
     expect(F.raisedBy(own, y.launches.levels)).toEqual(y.open);
     const back = F.decode(F.encode(y), y.land);
     expect([back?.open, back && F.check(back), back && [...back.launches.levels]]).toEqual([
       y.open,
       F.check(y),
-      [1, 1, 1, 2],
+      [1, 1, 1, 2, 0],
     ]);
     // Every track's reading: its level, the number now and next, what the next level costs and how many are unspent.
     expect(
@@ -481,6 +482,8 @@ describe("endless research", () => {
       [1, 1050, 1100, 2, 29],
       [1, 2_268_000, 2_376_000, 2, 29],
       [2, 4505, 4710, 3, 77],
+      // Mainspring, raised by none: the 24 slots of Overclocking, Three more lights and the foundry, and 2 a level.
+      [0, own.slots, own.slots + 2, 1, 30],
     ]);
   });
 });
@@ -625,7 +628,7 @@ describe("Leaf's copy and the page's", () => {
       F.stepTo(copy, after.tick);
       expect([batch[0]?.do, F.check(copy)]).toEqual([batch[0]?.do, after.check]);
     }
-    expect([...copy.launches.levels]).toEqual([0, 1, 1, 2]);
+    expect([...copy.launches.levels]).toEqual([0, 1, 1, 2, 0]);
   }, 60_000);
 });
 

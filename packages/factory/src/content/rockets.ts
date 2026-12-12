@@ -17,7 +17,7 @@ export const LAUNCH_KINDS = ["any", "wire", "road", "dish", "heavy"] as const;
 export type LaunchKind = (typeof LAUNCH_KINDS)[number];
 
 /** The tracks of endless research, each a level the yard keeps, in the order kept and checked: what a level costs and gives is `content/tracks.ts`. */
-export const TRACK_IDS = ["sidings", "flywheel", "nights", "crates"] as const;
+export const TRACK_IDS = ["sidings", "flywheel", "nights", "crates", "mainspring"] as const;
 export type TrackId = (typeof TRACK_IDS)[number];
 
 /** A launch pad takes no charged cell while it holds this many plain cells: those that lost their last bar in it. */

@@ -143,7 +143,7 @@ describe("Roots", () => {
     expect([[...back.launches.ever], [...back.launches.spent], [...back.launches.levels]]).toEqual([
       [40, 0, 0, 0, 12],
       [3, 0, 0, 0, 0],
-      [0, 0, 0, 2],
+      [0, 0, 0, 2, 0],
     ]);
     expect(record(back).launches).toEqual({ ever: { any: 40, heavy: 12 }, spent: { any: 3 }, levels: { crates: 2 } });
   });

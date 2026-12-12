@@ -1,0 +1,27 @@
+{
+  "id": "works-machine-clocks",
+  "at": "2026-12-12T21:54Z",
+  "post": "now",
+  "title": "every machine has a clock now",
+  "lines": [
+    "click a machine, gatherer or burner in the Works and set its clock, as a percent or as items a minute.",
+    "slow it down once you have the drawing board. speed it up to 250% once you study Overclocking."
+  ],
+  "more": [
+    {
+      "head": "speeding up",
+      "points": [
+        "past 100% a machine uses an overclock slot for each 50 points started.",
+        "Overclocking gives each of your yards 6 slots. Three more lights gives 6 more, and the foundry 12.",
+        "Mainspring, a new endless track fed by heavy rocket launches, adds 2 slots a level."
+      ]
+    },
+    {
+      "head": "power",
+      "points": [
+        "half the speed draws 40% of the power. twice the speed draws 2.5 times as much.",
+        "a boiler or a powerhouse burns its fuel and gives its power at its clock."
+      ]
+    }
+  ]
+}

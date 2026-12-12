@@ -28,13 +28,13 @@ function stepOf(g: F.Goal, of: F.Numbered | "blueprints"): number | undefined {
 }
 
 describe("tier 8 and 9's works unlock a step further", () => {
-  test("every node of tiers 8 and 9 unlocks something but the two whose step was the ground's, each of these the step named", () => {
+  test("every node of tiers 8 and 9 unlocks something, each of these the step named", () => {
     const empty = F.ALL_GOALS.filter((g) => {
       const info = F.GOALS[g];
       return info && F.isNode(g) && (info.tier === 8 || info.tier === 9) && F.unlockedBy(g, F.LAND).length === 0;
     });
-    // Their step made each plot's ground clear more smog, which went on 2026-12-12.
-    expect(empty.map((g) => F.GOALS[g]?.id)).toEqual(["threelights", "foundry"]);
+    // The two whose step made each plot's ground clear more smog, which went on 2026-12-12, give overclock slots.
+    expect(empty.map((g) => F.GOALS[g]?.id)).toEqual([]);
     expect(STEPS.map(([id, of]) => [id, stepOf(F.goal(id), of)])).toEqual(STEPS.map(([id, , to]) => [id, to]));
   });
 

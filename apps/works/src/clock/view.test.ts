@@ -9,7 +9,7 @@ import { expect, test } from "bun:test";
 import * as F from "@sequoia-leaf/factory";
 
 import { AT, clocking, clockYard } from "../../test/clock-yard.ts";
-import { itemRef } from "../ui/refs.ts";
+import { itemRef, nodeRef } from "../ui/refs.ts";
 import { asRules, type ClockView, reading } from "./clock.ts";
 import { type Ratio, ratio, shown } from "./ratio.ts";
 import { clockShare, clockView, fraction, mayClock } from "./view.ts";
@@ -122,9 +122,9 @@ test("the slots are the yard's, and what opens a locked side is named only where
   expect(v.slots).toEqual({ free: 2, of: 6 });
   expect(v.pieces.length).toBe(5);
   expect(v.above).toEqual({ open: true });
-  // No goal gives either side yet, so a locked one has no card to name.
-  expect(F.clockOpenedBy("underclock")).toBeNull();
-  expect(v.under).toEqual({ open: false, by: null });
+  // A locked side names the card of the goal that opens it.
+  expect(F.clockOpenedBy("underclock")).toBe(F.goal("drawing"));
+  expect(v.under).toEqual({ open: false, by: nodeRef(F.goal("drawing")) });
 });
 
 test("a clock is sent as a share of the piece's own pace, to the pieces with a clock among the tiles", () => {
