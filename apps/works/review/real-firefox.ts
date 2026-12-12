@@ -54,7 +54,8 @@
  *   is evaluated in the page before it is judged, and what it gives printed: `works.pixelCap(1e9)` to
  *   measure the picture at the screen's resolution where the pixel cap holds it below, and
  *   `works.noLowering()` to hold a resolution whatever the frames (a player's page lowers).
- *   `AFTER=<expression>` is evaluated once the recording ends, and what it gives printed;
+ *   `AFTER=<expression>` is evaluated once the recording ends, and what it gives printed. With
+ *   `BEFORE_SHOT=1`, keep a picture just before that expression too, as `before.png`.
  *   `TOUR_QUERY=&workers=1` is added to the tour page's address (`review/tour.ts`).
  * - **What it gives.** The page's own frames for `seconds` (2 unless given), each its length (to the
  *   next frame: the wait its work caused) beside its work by part (`works.record`), the picture's size,
@@ -542,13 +543,16 @@ async function clips(frames: number): Promise<void> {
   await keyD("keyDown");
   for (let k = 0; k < frames; k++) {
     await ev(`window.works.frame(${1 / hz})`);
-    const shot = await bidi.send("browsingContext.captureScreenshot", { context });
-    const data = Reflect.get(Reflect.get(shot, "result") ?? {}, "data");
-    if (typeof data === "string")
-      writeFileSync(join(dir, `${String(k).padStart(4, "0")}.png`), Buffer.from(data, "base64"));
+    await screenshot(join(dir, `${String(k).padStart(4, "0")}.png`));
   }
   await keyD("keyUp");
   console.log(`clip at ${scale} to an art pixel: ${frames} frames in ${dir}`);
+}
+
+async function screenshot(file: string): Promise<void> {
+  const shot = await bidi.send("browsingContext.captureScreenshot", { context });
+  const data = Reflect.get(Reflect.get(shot, "result") ?? {}, "data");
+  if (typeof data === "string") writeFileSync(file, Buffer.from(data, "base64"));
 }
 
 /**
@@ -626,6 +630,7 @@ try {
     if (scene === "walk") await keyD("keyUp");
     // What the review reads of the page once it has recorded (`AFTER=<expression>`): the floor's counts, say.
     if (process.env.AFTER) {
+      if (process.env.BEFORE_SHOT) await screenshot(join(out, "before.png"));
       const read = await ev<unknown>(process.env.AFTER).catch((e: unknown) => `not read (${String(e).slice(0, 80)})`);
       console.log(`after: ${JSON.stringify(read)}`);
     }
@@ -643,9 +648,7 @@ try {
       writeFileSync(join(out, "refused-frames.json"), JSON.stringify({ clock, rows }, null, 1));
     if (late.length > 0) throw new Error(`The recording is not of a player's page: ${late.join("; ")}.`);
     writeFileSync(join(out, "frames.json"), JSON.stringify({ clock, rows }, null, 1));
-    const shot = await bidi.send("browsingContext.captureScreenshot", { context });
-    const data = Reflect.get(Reflect.get(shot, "result") ?? {}, "data");
-    if (typeof data === "string") writeFileSync(join(out, "end.png"), Buffer.from(data, "base64"));
+    await screenshot(join(out, "end.png"));
     const dts = rows.map((r) => r.dt).toSorted((a, b) => a - b);
     const q = (p: number): number => dts[Math.min(dts.length - 1, Math.floor(p * dts.length))] ?? 0;
     const start = rows[0]?.t ?? 0;

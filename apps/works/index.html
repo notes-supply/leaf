@@ -1693,14 +1693,6 @@
         box-sizing: border-box;
         pointer-events: none;
       }
-      #coach::after {
-        left: var(--tail, calc(var(--u) * 5));
-      }
-      #coach.below::after {
-        bottom: auto;
-        top: calc(var(--u) * -5);
-        transform: scaleY(-1);
-      }
       /* Said about a part of a card, it is over the card. */
       #coach.on-card {
         z-index: 91;
@@ -1783,9 +1775,6 @@
       #catsay[hidden] {
         display: none;
       }
-      #catsay::after {
-        left: var(--tail, calc(var(--u) * 5));
-      }
       #catsay .cat-body {
         display: flex;
         flex-direction: column;
@@ -1793,33 +1782,14 @@
         overflow-y: auto;
         overscroll-behavior: contain;
       }
-      #catsay p {
-        margin: 0;
-        font: var(--f-read);
-      }
-      #catsay .cat-title {
-        color: #6a2a7c;
-      }
-      #catsay .cat-asks {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: calc(var(--u) * 2);
-      }
-      /* A question too long for the bubble's width wraps inside its button. */
-      #catsay .cat-asks .k-btn {
-        max-width: 100%;
-        justify-content: flex-start;
-        padding-block: var(--u);
-        line-height: calc(var(--t-m) - var(--u) * 2);
-        white-space: normal;
-        text-align: left;
-      }
       #catsay .cat-foot {
         display: flex;
-        flex-wrap: wrap;
+        align-items: center;
         justify-content: flex-end;
         gap: calc(var(--u) * 2);
+      }
+      #catsay .cat-foot .k-btn {
+        margin-right: auto;
       }
       /* What "Show me" found: lit for a moment. */
       .cat-lit {
@@ -2713,7 +2683,7 @@
     <div id="abroad" class="k-plaque" hidden></div>
     <aside id="panel" class="k-panel" role="dialog" aria-labelledby="panel-title" hidden></aside>
     <div id="banner" class="k-panel" hidden></div>
-    <div id="coach" class="k-say" hidden></div>
+    <div id="coach" class="k-say k-tip" hidden></div>
     <!-- `data-cards`: a press on the cat or in its bubble leaves the card that is up as it is, so its questions come first. -->
     <button id="cat" type="button" aria-expanded="false" data-cards hidden></button>
     <div id="catsay" class="k-say" role="dialog" aria-label="Fika" data-cards hidden></div>

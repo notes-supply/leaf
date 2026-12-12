@@ -55,7 +55,7 @@ import { firstHome, homeless, openWorldUi, tickCountry } from "./country/wired.t
 import { atTheGate, callers, handOver, onNews, yardFirsts } from "./events.ts";
 import { arrive, onTheWay } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
-import { initCat, placeCat } from "./guide/cat.ts";
+import { catSpeaking, initCat, placeCat } from "./guide/cat.ts";
 import { initInput, inputHooks, pointInFrame, stepInput } from "./input.ts";
 import { floorOn, tellFloor } from "./made-ground.ts";
 import { opening } from "./opened.ts";
@@ -274,14 +274,34 @@ function coach(n: Nudge | null): void {
   box.hidden = false;
   const r = at.getBoundingClientRect();
   const b = box.getBoundingClientRect();
-  // Under what is at the top of the page, over what is at the bottom; over a card's ways, whose buttons are under them.
-  const below = part !== "ways" && r.top < window.innerHeight / 2;
-  const x = Math.round(Math.min(Math.max(8, r.left + r.width / 2 - b.width / 2), window.innerWidth - b.width - 8));
-  const y = Math.round(below ? r.bottom + 10 : r.top - b.height - 10);
+  // Beside a splitter's ways, outside the card. On a narrow screen point at the sheet from its free side.
+  const cardBox = part === "ways" ? at.closest(".k-info")?.getBoundingClientRect() : undefined;
+  const gap = unit() * 5;
+  const room = b.width + gap + 8;
+  const right = !!cardBox && cardBox.left >= room;
+  const left = !!cardBox && !right && window.innerWidth - cardBox.right >= room;
+  const below = cardBox
+    ? !left && !right && cardBox.top < window.innerHeight - cardBox.bottom
+    : r.top < window.innerHeight / 2;
+  box.classList.toggle("on-card", !!cardBox);
+  box.classList.toggle("right", right);
+  box.classList.toggle("left", left);
   box.classList.toggle("below", below);
-  box.classList.toggle("on-card", part === "ways");
+  if (cardBox && (left || right)) {
+    const x = right ? cardBox.left - gap - b.width : cardBox.right + gap;
+    const y = Math.min(Math.max(cardBox.top, r.top + (r.height - b.height) / 2), cardBox.bottom - b.height);
+    box.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    return;
+  }
+  // Point at the slot or grade, but leave the whole line above the tools readable.
+  const hand = $("hand");
+  const overHand =
+    part === "grades" || (part === "tool" && shown(hand) && getComputedStyle(hand).borderImageSource !== "none");
+  const top = overHand ? hand.getBoundingClientRect().top : (cardBox ?? r).top;
+  const x = Math.round(Math.min(Math.max(8, r.left + r.width / 2 - b.width / 2), window.innerWidth - b.width - 8));
+  const y = Math.round(below ? (cardBox ?? r).bottom + gap : top - b.height - gap);
   box.style.transform = `translate(${x}px, ${y}px)`;
-  box.style.setProperty("--tail", `${Math.round(r.left + r.width / 2 - x - 6)}px`);
+  box.style.setProperty("--tail", `${Math.round(r.left + r.width / 2 - x)}px`);
 }
 
 /** The middle of the depot, in the yard's pixels: where the camera starts. */
@@ -569,13 +589,14 @@ async function boot(): Promise<Page | null> {
   /** When the lessons were last moved on, and where they stand (`teach.ts`). */
   let nudgeAt = 0;
   let lessons = NO_LESSONS;
+  let talking = false;
   function nudges(): void {
-    if (S.t < nudgeAt) return;
+    if (S.t < nudgeAt && talking === catSpeaking()) return;
+    talking = catSpeaking();
     nudgeAt = S.t + 0.4;
     const step = stepLessons(lessons, S.world, new Set(screen.taught), {
       t: S.t,
-      // One thing at a time: while a home is asked of a new member, the lesson waits.
-      hidden: letter.reading() || S.visiting !== null || isBare(),
+      hidden: talking || letter.reading() || S.visiting !== null || isBare(),
       finger: S.finger,
       looking: { picked: S.picked, hand: builds(S.tool) ? S.tool : null },
     });

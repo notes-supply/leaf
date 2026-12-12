@@ -588,14 +588,14 @@ button.k-slot:hover {
  * or is dark itself wherever it stands (a card, a chip). The
  * first rule lists plain classes only, so that the green of Leaf under it still wins.
  */
-:is(.k-paper, .k-say)
+:is(.k-paper, .k-say:where(:not(.k-tip)))
   :is(.k-cur, .k-gold, .k-thing-count, .k-settings-percent, .k-settings-shelf):not(.k-chip *, .k-btn *) {
   color: #96560a;
 }
-:is(.k-paper, .k-say) :is(.k-cur.leaf, .k-leafy, .k-folk):not(.k-chip *, .k-btn *) {
+:is(.k-paper, .k-say:where(:not(.k-tip))) :is(.k-cur.leaf, .k-leafy, .k-folk):not(.k-chip *, .k-btn *) {
   color: #2f6b24;
 }
-:is(.k-paper, .k-say) .k-thing.lit .k-thing-name {
+:is(.k-paper, .k-say:where(:not(.k-tip))) .k-thing.lit .k-thing-name {
   color: #96560a;
 }
 .k-paper hr,
@@ -609,11 +609,13 @@ button.k-slot:hover {
 /* Somebody speaking: in the pixel face, as speech over a head in the world is. Who it is comes first, on a line of its own. */
 .k-say {
   position: relative;
+  font: var(--f-ui);
+}
+.k-say:where(:not(.k-tip)) {
   border: calc(var(--u) * 3) solid transparent;
   border-image: var(--k-f-bubble) 3 fill;
   padding: calc(var(--u) * 2) calc(var(--u) * 4);
   color: var(--k-ink);
-  font: var(--f-ui);
 }
 .k-say :is(b, .k-pix, .k-folk):first-child {
   display: flex;
@@ -639,6 +641,64 @@ button.k-slot:hover {
 .k-say b {
   display: block;
   color: #6a2a7c;
+}
+/* Speech in a card's frame. --tail is the point measured from the outside of the frame. */
+.k-say.k-tip::after {
+  left: clamp(var(--u), calc(var(--tail, var(--u) * 11) - var(--u) * 4), 100% - var(--u));
+  translate: -50% 0;
+  bottom: calc(var(--u) * -8);
+  width: calc(var(--u) * 10);
+  height: calc(var(--u) * 7);
+  background-image: var(--k-f-tip-tail);
+}
+.k-say.k-tip.below::after {
+  bottom: auto;
+  top: calc(var(--u) * -8);
+  transform: scaleY(-1);
+  background-image: var(--k-f-tip-tail-up);
+}
+/* Turn the same point about the middle of the side, its base three pixels inside the rim. */
+.k-say.k-tip:is(.left, .right)::after {
+  top: 50%;
+  bottom: auto;
+  left: calc(100% + var(--u) * 4);
+  translate: -45% -50%;
+  transform: rotate(-90deg);
+}
+.k-say.k-tip.left::after {
+  left: calc(var(--u) * -4);
+  translate: -55% -50%;
+  transform: rotate(90deg);
+  background-image: var(--k-f-tip-tail-up);
+}
+/* Replies in a dark bubble: one menu, with a rule between choices. */
+.k-replies {
+  display: grid;
+}
+.k-reply {
+  border: 0;
+  background: none;
+  padding: calc(var(--u) * 2) calc(var(--u) * 3);
+  min-height: calc(var(--u) * 20);
+  text-align: left;
+  white-space: normal;
+  color: var(--k-dim);
+}
+.k-replies > .k-reply {
+  color: var(--k-cream);
+}
+.k-replies > .k-reply + .k-reply {
+  border-top: var(--u) solid var(--k-edge);
+}
+.k-reply:is(:hover, :focus-visible) {
+  background: var(--k-edge);
+  color: var(--k-cream);
+}
+/* Keep the focus ring inside a scrolling list. */
+.k-reply:focus-visible {
+  outline: var(--u) solid var(--k-cream);
+  outline-offset: calc(var(--u) * -1);
+  box-shadow: none;
 }
 
 /* What a thing is, shown while pointing at it: a small panel. */
@@ -1015,7 +1075,8 @@ button.k-info-stat:hover .k-label,
   justify-content: space-between;
   gap: calc(var(--u) * 3);
 }
-.k-info-title {
+.k-info-title,
+.k-say.k-tip > b:first-child {
   font: var(--f-name);
   color: var(--k-gold);
 }
