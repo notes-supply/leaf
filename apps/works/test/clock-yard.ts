@@ -2,8 +2,8 @@
  * A small yard for the clock's tests and its review page (`review/clock.ts`), built by the rules: a
  * gatherer feeding a mill that saws planks for the depot, under power; a workshop told to make
  * lanterns; a boiler fed deadfall by a gatherer of its own; and five mills in a row, to mark together. Every goal is done, so
- * whatever the rules unlock is open. The yard may set no clock until `clocking` says so: that is the
- * review's and the tests' alone, as no goal gives it yet.
+ * whatever the rules unlock is open but the clock: the yard may set none until `clocking` says which sides
+ * and how many slots, as each test needs.
  */
 import * as F from "@sequoia-leaf/factory";
 import { bareLand } from "@sequoia-leaf/factory/test/land.ts";
@@ -36,6 +36,7 @@ export function clockYard(): F.Yard {
   const y = F.create({ land, tier: F.TIERS.length, seed: 1 });
   y.done = [...F.ALL_GOALS];
   F.reopen(y);
+  y.open = { ...y.open, underclock: false, overclock: false, slots: 0 };
   const build = (kind: F.KindName, x: number, z: number, dir: F.Dir = 0): number => {
     const did = F.build(y, F.kind(kind), x, z, dir, Infinity);
     if (!did.ok) throw new Error(`${kind} at ${x}, ${z}: ${did.why}`);
