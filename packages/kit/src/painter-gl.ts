@@ -138,6 +138,7 @@ export class GlPainter {
   #plain = false;
   #sheet: Program | null | undefined;
   #wash: Program | null | undefined;
+  plainFallback: ((program: "sheet" | "wash") => void) | undefined;
   readonly #atlas: Atlas<object>;
   readonly #slots = new Map<
     HTMLCanvasElement,
@@ -480,6 +481,15 @@ export class GlPainter {
     return this.#plain && !this.#lost && !this.#onto && this.#disc[2] < 0;
   }
 
+  #plainProgram(name: "sheet" | "wash"): Program | null {
+    const program = link(this.#gl, artVertex, name === "sheet" ? sheetFragment : washFragment);
+    if (!program) {
+      this.plainFallback?.(name);
+      this.plainFallback = undefined;
+    }
+    return program;
+  }
+
   /** Draw the one box between its neighbours, with the usual vertices, colour rounding and blend. */
   #single(p: Program, tex: Tex, x: number, y: number, w: number, h: number, tint: Rgba, a: number): void {
     this.#flush();
@@ -494,7 +504,7 @@ export class GlPainter {
   rect(x: number, y: number, w: number, h: number, colour: string, a = 1): void {
     if (this.#plainView && x === 0 && y === 0 && w === this.#c.width && h === this.#c.height) {
       if (a === 0) return;
-      if (this.#wash === undefined) this.#wash = link(this.#gl, artVertex, washFragment);
+      if (this.#wash === undefined) this.#wash = this.#plainProgram("wash");
       if (this.#wash) return this.#single(this.#wash, this.#made.atlas, x, y, w, h, rgba(colour), a);
     }
     this.#box(this.#made.atlas, 0, 0, 1, 1, x, y, w, h, rgba(colour), a);
@@ -528,7 +538,7 @@ export class GlPainter {
   from(src: Sheet | Layer, sx: number, sy: number, w: number, h: number, x: number, y: number, a = 1): void {
     const tex = "put" in src ? this.#sheets.get(src) : this.#layers.get(src);
     if (this.#plainView && tex && sx === 0 && sy === 0 && w === tex.w && h === tex.h && a === 1) {
-      if (this.#sheet === undefined) this.#sheet = link(this.#gl, artVertex, sheetFragment);
+      if (this.#sheet === undefined) this.#sheet = this.#plainProgram("sheet");
       if (this.#sheet) return this.#single(this.#sheet, tex, x, y, w, h, WHOLE, 1);
     }
     if (tex) this.#box(tex, sx, sy, w, h, x, y, w, h, WHOLE, a);

@@ -101,7 +101,8 @@ describe("the painter", () => {
 
   test("a sheet and a wash keep their placement, tint and order even if the card refuses the plain programs", () => {
     for (const refuses of [null, "compile", "link"] as const) {
-      const p = open();
+      const failures: string[] = [];
+      const p = must(Painter.open(pic(200, 100), scope(), { plainFallback: (name) => failures.push(name) }), "painter");
       const sheet = p.sheet(64, 64, () => {});
       const draw = (plain: boolean) => {
         card.clear();
@@ -118,6 +119,8 @@ describe("the painter", () => {
       card.refuses = refuses;
       try {
         expect(draw(true)).toEqual(usual);
+        expect(draw(true)).toEqual(usual);
+        expect(failures).toEqual(refuses ? ["sheet"] : []);
       } finally {
         card.refuses = null;
       }
