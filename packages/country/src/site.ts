@@ -42,7 +42,7 @@ import {
 } from "./first.ts";
 import { SEED, type SiteGround, siteGround, treesAround } from "./ground.ts";
 import { besideOf, type Grown, growPlots } from "./grow.ts";
-import { edgesOf, faultsOf, fieldFails, fieldLook, LOOK, moatOf } from "./look.ts";
+import { faultsOf, fieldFails, fieldLook, LOOK, moatOf, pocketsOf } from "./look.ts";
 import { type Facts, Namer } from "./names.ts";
 import { bumped, poolsOn, roundedOut, shoresOn, SLIGHT, wave } from "./pools.ts";
 import { pricesOf } from "./rings.ts";
@@ -552,6 +552,18 @@ function relaidParts(g: SiteGround, rule: SiteRule, b: Built): HomeParts {
   });
   const count = grown.count + crown.fields.length;
   const parts = naturalOn(g, on, { of, count, last }, { plots: first, depot }, rule, salt);
+  // No moat and no pocket on the land as made, the natural plots past the crown laid too; else the home refuses.
+  const mine = (p: number): boolean => p < ours.length;
+  const touching = new Set<number>();
+  parts.plot.forEach((q, i) => {
+    if (!mine(q) && besideOf(i, g.w, g.h, near4).some((j) => j >= 0 && mine(parts.plot[j] ?? NONE))) touching.add(q);
+  });
+  const round = (p: number): boolean => p !== NONE && (mine(p) || p < first.length || touching.has(p));
+  if (
+    moatOf(parts.plot, g.w, g.h, NONE, mine) > LOOK.moat ||
+    pocketsOf(parts.plot, parts.water, g.w, g.h, NONE, round) > 0
+  )
+    throw new Refusal("This site has no room for the land your yard could buy next.");
   return { ...parts, origin: [b.origin[0] + dx, b.origin[1] + dy], owns: ours.length };
 }
 
@@ -1156,7 +1168,7 @@ const KNOT = 6;
 /** Ground behind the land's edge shallower than this, in tiles, holds no plot it could buy (`crownOn`). */
 const SHALLOW = 6;
 /** How far a field's far edge wanders in and out, at most, in tiles (`crownOn`). */
-const DEPTH_SWAY = 2.5;
+const DEPTH_SWAY = 4;
 /** How far round the edge the sides between fields wander, at most, in tiles (`crownOn`). */
 const SIDE_SWAY = 5;
 /** How much more ground than its tiles a plot's front must have behind it, as deep as it may lie (`crownOn`). */
@@ -1464,16 +1476,14 @@ function crownOn(
   for (let i = 0; i < n; i++) {
     const r = place.get(src[i] ?? -1);
     if (r === undefined) continue;
-    // No more than a third of its own front, so a field stays behind its front.
-    const most = Math.min(SIDE_SWAY, (fronts[fieldRound[r] ?? 0]?.edge.length ?? 0) / 3);
     const rows = Math.min(1, (dist[i] ?? 0) / 5.5 / 4);
-    const shift = Math.round(most * rows * (2 * sway(i % g.w, Math.floor(i / g.w)) - 1));
+    const shift = Math.round(SIDE_SWAY * rows * (2 * sway(i % g.w, Math.floor(i / g.w)) - 1));
     const c = fieldRound[(((r + shift) % round.length) + round.length) % round.length] ?? -1;
     if (c >= 0) regionOf[c]?.push(i);
     regionAt[i] = c;
   }
   // Nearest the land first, its far edge a little uneven (`DEPTH_SWAY` tiles, smoothly), so depths wander.
-  const deepSway = smoothOf(hashU(salt, 0xdee9, 0), KNOT - 1);
+  const deepSway = smoothOf(hashU(salt, 0xdee9, 0), KNOT - 2);
   const keyOf = (i: number): number =>
     (dist[i] ?? 0) + 5.5 * DEPTH_SWAY * (2 * deepSway(i % g.w, Math.floor(i / g.w)) - 1);
   for (const tiles of regionOf) tiles.sort((a, z) => keyOf(a) - keyOf(z) || a - z);
@@ -1518,7 +1528,7 @@ function crownOn(
       let [best, score] = [-1, -Infinity];
       for (const j of edgeOf) {
         const has = besideOf(j, g.w, g.h, by).filter((k) => k >= 0 && claim[k] === c).length;
-        const here = has + (regionAt[j] === c ? 2 : 0) - (dist[j] ?? 0) / 22 - j * 1e-9;
+        const here = has + (regionAt[j] === c ? 2 : 0) - keyOf(j) / 8 - j * 1e-9;
         if (here > score) [best, score] = [j, here];
       }
       edgeOf.delete(best);
@@ -1641,8 +1651,8 @@ function crownOn(
     if ((tilesOf[c]?.length ?? 0) < (fronts[c]?.least ?? want)) short = true;
   }
   // Mended to the look (`look.ts`), `REPAIRS` times at most: of each field, its narrow and tail tiles let go (never its
-  // front), and the middle of each edge straight for too long, kept from it; then grown back as a blob to its size.
-  const kept = new Set<number>();
+  // front), then grown back as a blob to its size. A side runs straight where there is no room to wander; no tile is
+  // ever let go to break one.
   for (let pass = 0; pass < REPAIRS; pass++) {
     let any = false;
     fronts.forEach((f, c) => {
@@ -1650,16 +1660,6 @@ function crownOn(
       if (tiles.length === 0) return;
       const faults = faultsOf(claim, g.w, g.h, c, tiles);
       const bad = new Set([...faults.narrow, ...faults.tail].filter((t) => (dist[t] ?? 0) > 0));
-      const mine = (x: number, z: number): boolean =>
-        x >= 0 && z >= 0 && x < g.w && z < g.h && claim[z * g.w + x] === c;
-      for (const run of edgesOf(mine, g.w, g.h, LOOK.straight, tiles))
-        for (const at3 of [1 / 3, 2 / 3]) {
-          const t = run[Math.floor(run.length * at3)] ?? -1;
-          if (t >= 0 && (dist[t] ?? 0) > 0) {
-            bad.add(t);
-            kept.add(c * n + t);
-          }
-        }
       if (bad.size === 0) return;
       any = true;
       const had = [...tiles];
@@ -1673,8 +1673,7 @@ function crownOn(
       tilesOf[c] = [...best];
       for (const rows of f.k >= 0 ? [KEEP_FRONT, 1.5] : [Infinity]) {
         const ok = f.k >= 0 ? freeFor(c, rows) : unclaimed;
-        if ((tilesOf[c]?.length ?? 0) < f.tiles)
-          growTo(c, f.tiles, (j) => ok(j) && !kept.has(c * n + j) && !bad.has(j));
+        if ((tilesOf[c]?.length ?? 0) < f.tiles) growTo(c, f.tiles, (j) => ok(j) && !bad.has(j));
       }
       // One it cannot grow back to its size is left as it was.
       if (f.k >= 0 && (tilesOf[c]?.length ?? 0) < (f.least ?? f.tiles)) {
@@ -1729,6 +1728,34 @@ function crownOn(
     fill.filter((i) => claim[i] === -1 && besideLand(i)),
     (j) => claim[j] === -1 && byLand[j] === 1,
   );
+  // No pocket: dry ground on no field closed in by its land and its fields joins the field it meets most (its land where
+  // it meets no field), so no tile inside land a player pays for is on no plot. A field ends a tile or two larger for
+  // the same Coin, never smaller.
+  const seenFree = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    if (seenFree[i] === 1 || !open(i) || claim[i] !== -1) continue;
+    seenFree[i] = 1;
+    const pocket = [i];
+    let closed = true;
+    for (let k = 0; k < pocket.length; k++)
+      for (const j of besideOf(pocket[k] ?? 0, g.w, g.h, by)) {
+        if (j < 0) closed = false;
+        else if (open(j) && claim[j] === -1) {
+          if (seenFree[j] === 0) {
+            seenFree[j] = 1;
+            pocket.push(j);
+          }
+        } else if (!owned(j) && (claim[j] ?? -1) < 0) closed = false;
+      }
+    if (!closed) continue;
+    const count = new Map<number, number>();
+    for (const t of pocket)
+      for (const j of besideOf(t, g.w, g.h, by))
+        if (j >= 0 && (claim[j] ?? -1) >= 0) count.set(claim[j] ?? 0, (count.get(claim[j] ?? 0) ?? 0) + 1);
+    const to = [...count].toSorted((a, z) => z[1] - a[1] || a[0] - z[0])[0]?.[0];
+    if (to === undefined) giveToLand(pocket.filter(besideLand), (j) => pocket.includes(j));
+    else for (const t of pocket) take(to, t);
+  }
   // Numbered: the plots it could buy from `from`, in their order round the land; the natural fields after them.
   const offers = fronts.filter((f) => f.k >= 0);
   const naturals = fronts.flatMap((f, c) => (f.k < 0 && (tilesOf[c]?.length ?? 0) > 0 ? [c] : []));
@@ -1738,14 +1765,30 @@ function crownOn(
     for (const t of tilesOf[c] ?? []) on.plot[t] = q;
   });
   // Whether each field looks a field, and the land has no moat (`look.ts`): where not, it is laid again by another chance.
+  // The ground past the crown, on no plot yet, is the natural plots' to come: not its own, so an edge on it is outer.
+  const toCome = Uint8Array.from(on.plot, (p, i) =>
+    p === NONE && g.inside[i] === 1 && on.water[i] === 0 ? NONE - 1 : p,
+  );
   const looks =
     !short &&
     fronts.every((_f, c) => {
       const tiles = tilesOf[c] ?? [];
-      return (
-        tiles.length === 0 ||
-        fieldFails(fieldLook(on.plot, g.w, g.h, on.plot[tiles[0] ?? 0] ?? NONE, tiles, dry)).length === 0
-      );
+      const ff =
+        tiles.length === 0
+          ? []
+          : fieldFails(
+              fieldLook(
+                toCome,
+                g.w,
+                g.h,
+                on.plot[tiles[0] ?? 0] ?? NONE,
+                tiles,
+                dry,
+                (i) => owned(i) || (claim[i] ?? -1) >= 0,
+                NONE,
+              ),
+            );
+      return ff.length === 0;
     }) &&
     moatOf(on.plot, g.w, g.h, NONE, (p) => p < from) <= LOOK.moat;
   return {

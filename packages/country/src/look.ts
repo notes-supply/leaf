@@ -3,9 +3,11 @@
  * Nowhere under three tiles wide, bar a few tiles in a hundred (`narrow`: tiles in no three-by-three square of it); no
  * band (`band`: its tiles over its width squared, its width twice the furthest any of its tiles lies from its edge);
  * no tail (`tail`: tiles more than a few steps from its body, where a ribbon runs off a field); meeting the yard's land
- * with its own body along a front (`front`: its tiles beside the yard's dry land, in one stretch); no edge straight for
- * long (`straight`). And no moat: no tile on no plot between the yard's land and the plots round it (`moatOf`). The land
- * maker lays plots so (`site.ts`), and the gate holds a land that is not.
+ * with its own body along a front (`front`: its tiles beside the yard's dry land, in one stretch); no outer edge straight
+ * for long (`straight`: where it meets a plot not the yard's; its sides between fields, its front along the land and
+ * the site's own outline are not counted). And no moat: no tile on no plot between the yard's land and the plots round it
+ * (`moatOf`); nor any pocket of dry ground on no plot closed in by the yard's plots (`pocketsOf`). The land maker lays
+ * plots so (`site.ts`), and the gate holds a land that is not.
  */
 
 /**
@@ -22,7 +24,7 @@ export const LOOK = {
   band: 5,
   /** Its longest stretch of tiles beside the yard's dry land, at least. */
   front: 4,
-  /** Its longest straight edge, at most. */
+  /** Its longest straight outer edge, at most. */
   straight: 12,
   /** Tiles on no plot between the yard's land and the plots round it, at most, a land. */
   moat: 8,
@@ -118,7 +120,8 @@ export function faultsOf(
 
 /**
  * The look of plot `q` of a land (`plot`: each tile's plot), `dry` saying which tiles are the yard's own dry land (no
- * water, no redwood). Its tiles are given, as the land maker has them at hand.
+ * water, no redwood), `yards` which are on any of the yard's plots (owned or for sale), `none` the number of no plot.
+ * Its tiles are given, as the land maker has them at hand.
  */
 export function fieldLook(
   plot: ArrayLike<number>,
@@ -127,8 +130,12 @@ export function fieldLook(
   q: number,
   tiles: readonly number[],
   dry: (i: number) => boolean,
+  yards: (i: number) => boolean,
+  none: number,
 ): FieldLook {
   const on = (x: number, z: number): boolean => x >= 0 && z >= 0 && x < w && z < h && plot[z * w + x] === q;
+  const outer = (x: number, z: number): boolean =>
+    x >= 0 && z >= 0 && x < w && z < h && plot[z * w + x] !== none && !yards(z * w + x);
   const faults = faultsOf(plot, w, h, q, tiles);
   // Front: its longest stretch of tiles beside the yard's dry land, joined across, down or corner to corner.
   const meets = new Set(tiles.filter((i) => !dry(i) && besides(i, w, h).some((j) => j >= 0 && dry(j))));
@@ -157,36 +164,29 @@ export function fieldLook(
     narrow: faults.narrow.length,
     width: 2 * faults.deepest,
     front,
-    straight: edgeOf(on, w, h, tiles),
+    straight: edgeOf(on, outer, w, h, tiles),
     tail: faults.tail.length,
   };
 }
 
-/** The longest straight edge of the tiles `on` says: a run along a row or a column of them with none on the same side. */
-function edgeOf(on: (x: number, z: number) => boolean, w: number, h: number, tiles: readonly number[]): number {
-  let best = 0;
-  for (const run of edgesOf(on, w, h, 0, tiles)) best = Math.max(best, run.length);
-  return best;
-}
-
 /**
- * The straight edges of the tiles `on` says longer than `most`, each its tiles: runs along a row or a column of them
- * with none on the same side.
+ * The longest straight outer edge of the tiles `on` says: a run along a row or a column of them with, on the same side,
+ * each tile `outer` (none of the yard's plots).
  */
-export function edgesOf(
+function edgeOf(
   on: (x: number, z: number) => boolean,
+  outer: (x: number, z: number) => boolean,
   w: number,
   h: number,
-  most: number,
   tiles: readonly number[],
-): number[][] {
-  const out: number[][] = [];
+): number {
   // Within the box of its tiles.
   let [x0, z0, x1, z1] = [w, h, -1, -1];
   for (const i of tiles) {
     const [x, z] = [i % w, Math.floor(i / w)];
     [x0, z0, x1, z1] = [Math.min(x0, x), Math.min(z0, z), Math.max(x1, x), Math.max(z1, z)];
   }
+  let best = 0;
   for (const [sx, sz] of [
     [0, -1],
     [0, 1],
@@ -195,18 +195,50 @@ export function edgesOf(
   ] as const) {
     const across = sx === 0;
     for (let l = across ? z0 : x0; l <= (across ? z1 : x1); l++) {
-      let run: number[] = [];
-      for (let t = across ? x0 : z0; t <= (across ? x1 : z1) + 1; t++) {
+      let run = 0;
+      for (let t = across ? x0 : z0; t <= (across ? x1 : z1); t++) {
         const [x, z] = across ? [t, l] : [l, t];
-        if (t <= (across ? x1 : z1) && on(x, z) && !on(x + sx, z + sz)) run.push(z * w + x);
-        else {
-          if (run.length > most) out.push(run);
-          run = [];
-        }
+        run = on(x, z) && outer(x + sx, z + sz) ? run + 1 : 0;
+        best = Math.max(best, run);
       }
     }
   }
-  return out;
+  return best;
+}
+
+/**
+ * The tiles of dry ground on no plot (`none`, no `water`) in pockets closed in by the yard's plots (`yards`, owned or
+ * for sale): ground inside land a player pays for that is on no plot.
+ */
+export function pocketsOf(
+  plot: ArrayLike<number>,
+  water: ArrayLike<number>,
+  w: number,
+  h: number,
+  none: number,
+  yards: (p: number) => boolean,
+): number {
+  const empty = (i: number): boolean => plot[i] === none && water[i] !== 1;
+  const seen = new Uint8Array(w * h);
+  let n = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (seen[i] === 1 || !empty(i)) continue;
+    seen[i] = 1;
+    const pocket = [i];
+    let closed = true;
+    for (let k = 0; k < pocket.length; k++)
+      for (const j of besides(pocket[k] ?? 0, w, h)) {
+        if (j < 0) closed = false;
+        else if (empty(j)) {
+          if (seen[j] === 0) {
+            seen[j] = 1;
+            pocket.push(j);
+          }
+        } else if (!yards(plot[j] ?? none)) closed = false;
+      }
+    if (closed) n += pocket.length;
+  }
+  return n;
 }
 
 /**

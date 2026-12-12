@@ -28,8 +28,9 @@ export const SHAPES: readonly [string, string][] = [
   ["offer band", "yards with a plot for sale that is a band"],
   ["offer tail", "yards with a plot for sale with a tail"],
   ["offer front", "yards with a plot for sale meeting the land along under 4 tiles"],
-  ["offer straight", "yards with a plot for sale with an edge straight over 12 tiles"],
+  ["offer straight", "yards with a plot for sale with an outer edge straight over 12 tiles"],
   ["moat", "yards with over 8 tiles on no plot between the land and the plots round it"],
+  ["pockets", "yards with dry ground on no plot closed in by their plots"],
 ];
 
 export { NEAR, WATER_SIDE } from "../src/world/relay-gate.ts";

@@ -14,7 +14,17 @@
  * `cleared`); the land it could buy next, never dearer (`price`); room next to what it built, never less (`room`);
  * water carried on natural (`water shape`); and what its rising land was worth (`worth`).
  */
-import { builtOf, DEPOSITS, fieldFails, fieldLook, groundIn, LOOK, moatOf, straightSide } from "@sequoia-leaf/country";
+import {
+  builtOf,
+  DEPOSITS,
+  fieldFails,
+  fieldLook,
+  groundIn,
+  LOOK,
+  moatOf,
+  pocketsOf,
+  straightSide,
+} from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
 import { fromBase64 } from "@sequoia-leaf/factory/bytes.ts";
 import { type KeptPiece, unpackCells } from "@sequoia-leaf/factory/cells.ts";
@@ -381,22 +391,40 @@ export function reachLost(before: F.Yard, after: F.Yard): [string, string][] {
 
 /**
  * How the plots a re-laid yard could buy look (12-12, the lead; `look.ts`): of each plot for sale, held or cleared that
- * is not its own, each bound it fails, by name, and how many plots fail it; and the tiles on no plot between its land
- * and the plots round it (`moat`). A land not laid round a yard (a new yard's) has none of these.
+ * is not its own, each bound it fails, by name, and how many plots fail it; the tiles on no plot between its land and
+ * the plots round it (`moat`); and the tiles of dry ground on no plot closed in by its plots (`pockets`). A land not
+ * laid round a yard (a new yard's) has none of these.
  */
-export function lookOf(after: F.Yard): { readonly fails: ReadonlyMap<string, number>; readonly moat: number } {
+export function lookOf(after: F.Yard): {
+  readonly fails: ReadonlyMap<string, number>;
+  readonly moat: number;
+  readonly pockets: number;
+} {
   const fails = new Map<string, number>();
-  if (!after.land.plots.some((p) => p.id.startsWith("r-") || p.id.startsWith("n-"))) return { fails, moat: 0 };
+  if (!after.land.plots.some((p) => p.id.startsWith("r-") || p.id.startsWith("n-")))
+    return { fails, moat: 0, pockets: 0 };
   const { w, h } = after.land;
   const tilesOf = new Map<number, number[]>();
   after.land.plot.forEach((p, i) => {
     if (p !== F.NONE) (tilesOf.get(p) ?? tilesOf.set(p, []).get(p) ?? []).push(i);
   });
   const dry = (i: number): boolean => ownsAt(after, i) && after.land.water[i] !== 1 && !F.redwoodAt(after, i);
-  for (const p of offered(after))
-    for (const name of fieldFails(fieldLook(after.land.plot, w, h, p.plot, tilesOf.get(p.plot) ?? [], dry)))
+  const sale = offered(after);
+  // Its plots: those it owns, could buy, and every plot round its land, as the land maker lays them (its crown's fields).
+  const owns = (p: number): boolean => F.isPlot(p) && after.plots.includes(p);
+  const theirs = (p: number): boolean =>
+    F.isPlot(p) && (owns(p) || sale.some((o) => o.plot === p) || (after.land.touch[p] ?? []).some((q) => owns(q)));
+  const yards = (i: number): boolean => theirs(after.land.plot[i] ?? F.NONE);
+  for (const p of sale)
+    for (const name of fieldFails(
+      fieldLook(after.land.plot, w, h, p.plot, tilesOf.get(p.plot) ?? [], dry, yards, F.NONE),
+    ))
       fails.set(name, (fails.get(name) ?? 0) + 1);
-  return { fails, moat: moatOf(after.land.plot, w, h, F.NONE, (p) => F.isPlot(p) && after.plots.includes(p)) };
+  return {
+    fails,
+    moat: moatOf(after.land.plot, w, h, F.NONE, (p) => F.isPlot(p) && after.plots.includes(p)),
+    pockets: pocketsOf(after.land.plot, after.land.water, w, h, F.NONE, theirs),
+  };
 }
 
 /** Where a yard's lane starts, before and after, as each land's own tiles: its site's gate, where it has one. */
