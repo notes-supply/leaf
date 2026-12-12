@@ -4,7 +4,9 @@ import { sentences } from "./notes-words.ts";
 import {
   CONTENT_MOST,
   deliver,
+  digestDay,
   digestOf,
+  digestSent,
   everyPage,
   KEPT_FOR,
   messageOf,
@@ -14,6 +16,7 @@ import {
   NOTES,
   notesAt,
   patiently,
+  planRun,
   type Post,
   type Posting,
   postsOf,
@@ -226,6 +229,96 @@ describe("the day's digest", () => {
     await runAt(Date.UTC(2026, 11, 10, 17), true);
     expect(sent).toEqual([["works-rebuilt"], ["map-word", "card-buttons"], ["late-one", "map-word", "card-buttons"]]);
     expect(taken.toSorted()).toEqual(["card-buttons", "late-one", "map-word", "works-rebuilt"]);
+  });
+});
+
+describe("the day's digest catches up", () => {
+  const at = (day: number, h: number, m = 0): number => Date.UTC(2026, 11, day, h, m);
+  const hhmm = (ms: number): string => new Date(ms).toISOString().slice(0, 16) + "Z";
+  const NOON = note("noon-fix", hhmm(at(12, 12)));
+  const GIFT: Note = { ...note("a-gift", hhmm(at(12, 13))), post: "now" };
+  const EVENING = note("evening-fix", hhmm(at(12, 18)));
+
+  /** One channel's record across runs, and what each run sent and read. */
+  const channel = (notes: readonly Note[]) => {
+    const taken = new Set<string>();
+    const days = new Set<string>();
+    const sent: string[][] = [];
+    const reads = { notes: 0, days: 0 };
+    const runAt = async (now: number, { answer = 200, forced = false } = {}): Promise<string[][]> => {
+      const due = toPost(notes, { now, since: SINCE, merged: () => SINCE, taken: () => false });
+      const plan = await planRun(due, {
+        now,
+        forced,
+        sent: async (day) => (reads.days++, days.has(day)),
+        taken: async (ns) => ((reads.notes += ns.length), new Set(ns.filter((n) => taken.has(n.id)).map((n) => n.id))),
+      });
+      const before = sent.length;
+      const { left } = await deliver(
+        plan.posts,
+        async (p) => (sent.push(ids(p.notes)), answer),
+        async (n) => taken.add(n.id).has(n.id),
+      );
+      const day = digestSent(plan, left);
+      if (day !== null) days.add(day);
+      return sent.slice(before);
+    };
+    return { runAt, days, reads, taken };
+  };
+
+  test("the day of a digest is the date of the last 17:00 UTC", () => {
+    expect([digestDay(at(12, 16, 59)), digestDay(at(12, 17)), digestDay(at(12, 23, 59))]).toEqual([
+      "2026-12-11",
+      "2026-12-12",
+      "2026-12-12",
+    ]);
+  });
+
+  test("with the 17:00 run dropped, a push at 19:30 sends the day's digest, and a second run that day sends nothing", async () => {
+    const ch = channel([NOON, GIFT]);
+    expect(await ch.runAt(at(12, 16, 41))).toEqual([["a-gift"]]);
+    expect(await ch.runAt(at(12, 19, 30))).toEqual([["noon-fix"]]);
+    expect([...ch.days]).toEqual(["2026-12-12"]);
+    expect(await ch.runAt(at(12, 20, 11))).toEqual([]);
+  });
+
+  test("a note out at 18:00, after the day's digest, waits for the next day's", async () => {
+    const ch = channel([NOON, EVENING]);
+    expect(await ch.runAt(at(12, 17, 11))).toEqual([["noon-fix"]]);
+    expect(await ch.runAt(at(12, 18, 41))).toEqual([]);
+    expect(await ch.runAt(at(13, 9, 11))).toEqual([]);
+    expect(await ch.runAt(at(13, 17, 41))).toEqual([["evening-fix"]]);
+    expect([...ch.days]).toEqual(["2026-12-12", "2026-12-13"]);
+  });
+
+  test("a digest Discord did not take marks no day, and the next run tries again; no note goes twice", async () => {
+    const ch = channel([NOON, EVENING]);
+    expect(await ch.runAt(at(12, 17, 11), { answer: 429 })).toEqual([["noon-fix"]]);
+    expect([...ch.days]).toEqual([]);
+    expect(await ch.runAt(at(12, 18, 41))).toEqual([["evening-fix", "noon-fix"]]);
+    expect(await ch.runAt(at(12, 19, 11))).toEqual([]);
+    expect(await ch.runAt(at(13, 17, 11))).toEqual([]);
+    expect([...ch.days]).toEqual(["2026-12-12"]);
+  });
+
+  test("a day with nothing new marks nothing; runs before 17:00 and after the day's mark read no note's marks", async () => {
+    const ch = channel([NOON]);
+    await ch.runAt(at(12, 10));
+    expect(ch.reads).toEqual({ notes: 0, days: 0 });
+    await ch.runAt(at(12, 17, 11));
+    const after = { ...ch.reads };
+    await ch.runAt(at(12, 19));
+    expect(ch.reads).toEqual({ notes: after.notes, days: after.days + 1 });
+    expect(await ch.runAt(at(13, 17, 11))).toEqual([]);
+    expect([...ch.days]).toEqual(["2026-12-12"]);
+  });
+
+  test("a digest started by hand goes even before 17:00, as the day of the last 17:00, and today's still comes", async () => {
+    const ch = channel([NOON, EVENING]);
+    expect(await ch.runAt(at(12, 14), { forced: true })).toEqual([["noon-fix"]]);
+    expect([...ch.days]).toEqual(["2026-12-11"]);
+    expect(await ch.runAt(at(12, 18, 11))).toEqual([["evening-fix"]]);
+    expect([...ch.days]).toEqual(["2026-12-11", "2026-12-12"]);
   });
 });
 

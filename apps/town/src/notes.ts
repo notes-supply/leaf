@@ -114,6 +114,60 @@ export function postsOf(due: readonly Note[], digest: boolean): Post[] {
   return digest ? [...alone, ...digestOf(due.filter((n) => n.post !== "now"))] : alone;
 }
 
+/** The hour, in UTC, from which a channel's digest for the day is due. */
+export const DIGEST_HOUR = 17;
+const HOUR = 3_600_000;
+
+/** The day whose digest a run at `now` may send: the date of the last 17:00 UTC at or before it. */
+export const digestDay = (now: number): string => new Date(now - DIGEST_HOUR * HOUR).toISOString().slice(0, 10);
+
+/** A channel's run as it reads its record. */
+export interface Run {
+  readonly now: number;
+  /** Started by hand to send the digest: sends it even before 17:00, for the day of the last 17:00. */
+  readonly forced: boolean;
+  /** Whether the channel has had the day's digest: one read of its record. */
+  readonly sent: (day: string) => Promise<boolean>;
+  /** Which of these notes the channel has taken: reads their marks. */
+  readonly taken: (notes: readonly Note[]) => Promise<ReadonlySet<string>>;
+}
+
+export interface Plan {
+  /** The day whose digest this run sends, or null when it sends none. */
+  readonly day: string | null;
+  readonly posts: Post[];
+  /** Notes due that wait for a later digest. */
+  readonly waiting: number;
+  /** Notes due that the channel has already taken. */
+  readonly had: number;
+}
+
+/**
+ * What a channel's run posts. From 17:00 UTC the day's digest is due until the channel has had it, so any later run that
+ * day sends it; after that, and before 17:00, only `"post": "now"` notes go. A run that can send nothing reads nothing.
+ */
+export async function planRun(due: readonly Note[], run: Run): Promise<Plan> {
+  const later = due.filter((n) => n.post !== "now");
+  const today = digestDay(run.now);
+  const due17 = today === new Date(run.now).toISOString().slice(0, 10);
+  const day = run.forced || (due17 && later.length > 0 && !(await run.sent(today))) ? today : null;
+  const sendable = day === null ? due.filter((n) => n.post === "now") : due;
+  const waiting = due.length - sendable.length;
+  if (sendable.length === 0) return { day, posts: [], waiting, had: 0 };
+  const taken = await run.taken(sendable);
+  const untaken = sendable.filter((n) => !taken.has(n.id));
+  return { day, posts: postsOf(untaken, day !== null), waiting, had: sendable.length - untaken.length };
+}
+
+/**
+ * Whether a run's digest went out whole, so the day is marked: every post of it taken. A day with nothing to send is
+ * not, and neither is one with a post left, so a later run that day tries again and its notes' own marks keep the rest.
+ */
+export const digestSent = (plan: Plan, left: readonly string[]): string | null => {
+  const sent = plan.posts.flatMap((p) => p.notes.filter((n) => n.post !== "now").map((n) => n.id));
+  return plan.day !== null && sent.length > 0 && !sent.some((id) => left.includes(id)) ? plan.day : null;
+};
+
 /** Sends each post in order, and marks every note of a post the channel took; a post it did not take leaves all its notes. */
 export async function deliver(
   posts: readonly Post[],
