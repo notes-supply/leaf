@@ -12,39 +12,58 @@ export const TILE_SIDE = 256;
 
 /** A box of kept tiles, its first and last a side. */
 export interface Span {
-  readonly tx0: number;
-  readonly tx1: number;
-  readonly ty0: number;
-  readonly ty1: number;
+  tx0: number;
+  tx1: number;
+  ty0: number;
+  ty1: number;
 }
 
 /** A view below 8 pixels a tile on its rung's tiles: their scale, the fraction of a pixel the camera sits at, and the tiles it reads. */
 export interface Below {
   /** Screen pixels a tile of the world: the rung's, the tiles' too. */
-  readonly at: number;
+  at: number;
   /** Where the frame's first pixel lies among the tiles' pixels: whole pixels, and the fraction of one left over. */
-  readonly first: readonly [number, number];
-  readonly phase: readonly [number, number];
+  readonly first: [number, number];
+  readonly phase: [number, number];
   readonly span: Span;
 }
 
-/** Where a view of `w` by `h` pixels, its camera at `x`, `y` (world tiles) at `scale` pixels a tile, lies on its rung's tiles. */
+/** Parts of a pixel a camera's place on the tiles is kept to. */
+const PARTS = 1024;
+
+/**
+ * A place among the tiles' pixels kept to a 1024th of a pixel: a camera on whole pixels reaches the frame through a
+ * division and a product, and lands either side of the pixel by a hair. Kept, frames on the same pixels agree to the
+ * bit (the same tiles, the hatching on the same pixels), and no frame lets the tiles go over a hair.
+ */
+export const steady = (b: number): number => Math.round(b * PARTS) / PARTS;
+
+/**
+ * Where a view of `w` by `h` pixels, its camera at `x`, `y` (world tiles) at `scale` pixels a tile, lies on its rung's
+ * tiles; written into `into` where given, so a frame makes nothing.
+ */
 export function below(
   cam: { readonly x: number; readonly y: number; readonly scale: number },
   w: number,
   h: number,
+  into: Below = { at: 0, first: [0, 0], phase: [0, 0], span: { tx0: 0, tx1: 0, ty0: 0, ty1: 0 } },
 ): Below {
   const at = cam.scale;
-  const [bx, by] = [cam.x * at - w / 2, cam.y * at - h / 2];
-  const first = [Math.floor(bx), Math.floor(by)] as const;
+  const bx = steady(cam.x * at - w / 2);
+  const by = steady(cam.y * at - h / 2);
+  const fx = Math.floor(bx);
+  const fy = Math.floor(by);
+  into.at = at;
+  into.first[0] = fx;
+  into.first[1] = fy;
+  into.phase[0] = bx - fx;
+  into.phase[1] = by - fy;
   // A pixel either side, as a frame's own reading of its edge pixels may round either way.
-  const span = {
-    tx0: Math.floor((first[0] - 1) / TILE_SIDE),
-    tx1: Math.floor((first[0] + w + 1) / TILE_SIDE),
-    ty0: Math.floor((first[1] - 1) / TILE_SIDE),
-    ty1: Math.floor((first[1] + h + 1) / TILE_SIDE),
-  };
-  return { at, first, phase: [bx - first[0], by - first[1]], span };
+  into.span.tx0 = Math.floor((fx - 1) / TILE_SIDE);
+  into.span.tx1 = Math.floor((fx + w + 1) / TILE_SIDE);
+  into.span.ty0 = Math.floor((fy - 1) / TILE_SIDE);
+  into.span.ty1 = Math.floor((fy + h + 1) / TILE_SIDE);
+  return into;
 }
 
 /** The camera a kept tile is made by: its middle, moved by the view's fraction of a pixel, at the rung's scale. */
@@ -63,20 +82,9 @@ export const tileBox = (tx: number, ty: number, at: number): { x: number; y: num
 /** A kept tile's key by its place, and back. */
 const KEY_OFF = 1 << 15;
 export const tileKey = (tx: number, ty: number): number => (ty + KEY_OFF) * 2 * KEY_OFF + tx + KEY_OFF;
-export const tileOfKey = (key: number): [number, number] => [
-  (key % (2 * KEY_OFF)) - KEY_OFF,
-  Math.floor(key / (2 * KEY_OFF)) - KEY_OFF,
-];
-
-/**
- * The store's book: what the tiles kept were made for (`key`; null for none, or the store's last made at 8 pixels a
- * tile or more), each tile's layer by its key, least lately drawn first, and the layers free.
- */
-export interface Book {
-  key: string | null;
-  readonly at: Map<number, number>;
-  readonly free: number[];
-}
+const keyX = (key: number): number => (key % (2 * KEY_OFF)) - KEY_OFF;
+const keyY = (key: number): number => Math.floor(key / (2 * KEY_OFF)) - KEY_OFF;
+export const tileOfKey = (key: number): [number, number] => [keyX(key), keyY(key)];
 
 /** A frame's plan of the tiles below 8 pixels a tile: those to make now (each with its layer), each tile's layer in view (-1 none yet), and whether all in view are made. */
 export interface Planned {
@@ -85,75 +93,131 @@ export interface Planned {
   readonly complete: boolean;
 }
 
+/** The last plan, and what it was made over: its span, and how many tiles were kept once it was made. */
+interface Last {
+  readonly span: Span;
+  readonly kept: number;
+  readonly planned: Planned;
+}
+
+/**
+ * The store's book: what the tiles kept were made for (`key`; null for none, or the store's last made at 8 pixels a
+ * tile or more), each tile's layer by its key, least lately drawn first, and the layers free; and the last plan, while
+ * it left nothing to make.
+ */
+export interface Book {
+  key: string | null;
+  at: Map<number, number>;
+  free: number[];
+  last: Last | null;
+}
+
+/** A book of no tiles. */
+export const emptyBook = (): Book => ({ key: null, at: new Map(), free: [], last: null });
+
+/** Lets every tile go, for tiles made for `key` from now. */
+function anew(b: Book, key: string): void {
+  for (const layer of b.at.values()) b.free.push(layer);
+  b.at.clear();
+  b.key = key;
+  b.last = null;
+}
+
 /**
  * Plans a frame of a view's `span`: every tile let go if what they are made for changed (`key`); those in view not made
  * yet made, nearest the middle first, then the ring round the view, `most` at most; a layer from the free ones, else
  * the one least lately drawn that is neither in view nor in the ring; none where there is none.
+ *
+ * A frame on the same key and span as the last plan, which left nothing to make, with no tile let go since, plans
+ * nothing and makes nothing: it is the last plan, the same object (a still view, or one dragged by whole pixels
+ * within its tiles).
  */
-export function plan(book: Book, key: string, span: Span, most: number): Planned {
-  if (book.key !== key) {
-    book.free.push(...book.at.values());
-    book.at.clear();
-    book.key = key;
-  }
+export function plan(b: Book, key: string, span: Span, most: number): Planned {
+  if (b.key !== key) anew(b, key);
+  const last = b.last;
   const { tx0, tx1, ty0, ty1 } = span;
-  const [gw, gh] = [tx1 - tx0 + 1, ty1 - ty0 + 1];
-  const [mx, my] = [(tx0 + tx1) / 2, (ty0 + ty1) / 2];
-  const near = (a: readonly [number, number], b: readonly [number, number]): number =>
-    Math.hypot(a[0] - mx, a[1] - my) - Math.hypot(b[0] - mx, b[1] - my);
-  const inView: [number, number][] = [];
-  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) inView.push([tx, ty]);
-  const ring: [number, number][] = [];
-  for (let ty = ty0 - 1; ty <= ty1 + 1; ty++)
-    for (let tx = tx0 - 1; tx <= tx1 + 1; tx++) if (tx < tx0 || tx > tx1 || ty < ty0 || ty > ty1) ring.push([tx, ty]);
+  if (
+    last !== null &&
+    last.kept === b.at.size &&
+    last.span.tx0 === tx0 &&
+    last.span.tx1 === tx1 &&
+    last.span.ty0 === ty0 &&
+    last.span.ty1 === ty1
+  )
+    return last.planned;
   // Those in view and in the ring are drawn lately: kept last in line to go.
-  const kept = (t: readonly [number, number]): boolean => {
-    const k = tileKey(t[0], t[1]);
-    const layer = book.at.get(k);
+  for (let ty = ty0 - 1; ty <= ty1 + 1; ty++)
+    for (let tx = tx0 - 1; tx <= tx1 + 1; tx++) {
+      const k = tileKey(tx, ty);
+      const layer = b.at.get(k);
+      if (layer === undefined) continue;
+      b.at.delete(k);
+      b.at.set(k, layer);
+    }
+  const make: { tx: number; ty: number; layer: number }[] = [];
+  // The nearest the middle not made, in view or in the ring, given a layer: false where there is none, or no layer.
+  const next = (ring: boolean): boolean => {
+    let best = -1;
+    let bx = 0;
+    let by = 0;
+    for (let ty = ty0 - 1; ty <= ty1 + 1; ty++)
+      for (let tx = tx0 - 1; tx <= tx1 + 1; tx++) {
+        if ((tx < tx0 || tx > tx1 || ty < ty0 || ty > ty1) !== ring || b.at.has(tileKey(tx, ty))) continue;
+        const d = (2 * tx - tx0 - tx1) ** 2 + (2 * ty - ty0 - ty1) ** 2;
+        if (best >= 0 && d >= best) continue;
+        best = d;
+        bx = tx;
+        by = ty;
+      }
+    if (best < 0) return false;
+    let layer = b.free.pop();
+    if (layer === undefined)
+      for (const k of b.at.keys()) {
+        const x = keyX(k);
+        const y = keyY(k);
+        if (x >= tx0 - 1 && x <= tx1 + 1 && y >= ty0 - 1 && y <= ty1 + 1) continue;
+        layer = b.at.get(k);
+        b.at.delete(k);
+        break;
+      }
     if (layer === undefined) return false;
-    book.at.delete(k);
-    book.at.set(k, layer);
+    b.at.set(tileKey(bx, by), layer);
+    make.push({ tx: bx, ty: by, layer });
     return true;
   };
-  const keep = new Set([...inView, ...ring].map(([tx, ty]) => tileKey(tx, ty)));
-  const layerFor = (): number | undefined => {
-    const free = book.free.pop();
-    if (free !== undefined) return free;
-    for (const [k, layer] of book.at)
-      if (!keep.has(k)) {
-        book.at.delete(k);
-        return layer;
-      }
-    return undefined;
-  };
-  const make: { tx: number; ty: number; layer: number }[] = [];
-  for (const t of [...inView.filter((t) => !kept(t)).toSorted(near), ...ring.filter((t) => !kept(t)).toSorted(near)]) {
-    if (make.length >= most) break;
-    const layer = layerFor();
-    if (layer === undefined) break;
-    book.at.set(tileKey(t[0], t[1]), layer);
-    make.push({ tx: t[0], ty: t[1], layer });
-  }
-  const index = new Int16Array(gw * gh).fill(-1);
-  for (const [tx, ty] of inView) index[(ty - ty0) * gw + tx - tx0] = book.at.get(tileKey(tx, ty)) ?? -1;
-  return { make, index, complete: !index.includes(-1) };
+  while (make.length < most && next(false));
+  while (make.length < most && next(true));
+  const gw = tx1 - tx0 + 1;
+  const index = new Int16Array(gw * (ty1 - ty0 + 1));
+  let complete = true;
+  for (let ty = ty0; ty <= ty1; ty++)
+    for (let tx = tx0; tx <= tx1; tx++) {
+      const layer = b.at.get(tileKey(tx, ty)) ?? -1;
+      index[(ty - ty0) * gw + tx - tx0] = layer;
+      complete &&= layer >= 0;
+    }
+  const planned = { make, index, complete };
+  b.last = make.length === 0 ? { span: { tx0, tx1, ty0, ty1 }, kept: b.at.size, planned } : null;
+  return planned;
 }
 
 /** Lets go of the tiles kept (made `at` pixels a tile) on any of `boxes` of the world, each widened by `margin` tiles. */
 export function letGo(
-  book: Book,
+  b: Book,
   boxes: readonly { x: number; y: number; w: number; h: number }[],
   at: number,
   margin: number,
 ): void {
-  for (const [k, layer] of book.at) {
-    const t = tileBox(...tileOfKey(k), at);
+  const side = TILE_SIDE / at;
+  for (const k of b.at.keys()) {
+    const x = keyX(k) * side;
+    const y = keyY(k) * side;
     const meets = boxes.some(
-      (b) =>
-        t.x < b.x + b.w + margin && t.y < b.y + b.h + margin && t.x + t.w > b.x - margin && t.y + t.h > b.y - margin,
+      (o) => x < o.x + o.w + margin && y < o.y + o.h + margin && x + side > o.x - margin && y + side > o.y - margin,
     );
     if (!meets) continue;
-    book.at.delete(k);
-    book.free.push(layer);
+    b.free.push(b.at.get(k) ?? 0);
+    b.at.delete(k);
+    b.last = null;
   }
 }

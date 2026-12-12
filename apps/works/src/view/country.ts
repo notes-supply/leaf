@@ -17,7 +17,18 @@ import type { Country } from "../country/regions.ts";
 import { squaresOf, townStands } from "../country/squares.ts";
 import { type Camera, toScreen } from "./camera.ts";
 import { Hedges } from "./hedge.ts";
-import { below, type Book, letGo, plan, TILE_SIDE, tileCamera, tileKey, tileOfKey } from "./kept-below.ts";
+import {
+  type Below,
+  below,
+  type Book,
+  emptyBook,
+  letGo,
+  plan,
+  TILE_SIDE,
+  tileCamera,
+  tileKey,
+  tileOfKey,
+} from "./kept-below.ts";
 import { MARK, Roads } from "./roads.ts";
 import { Stands } from "./stands.ts";
 import { laidOver, Woods } from "./woods.ts";
@@ -704,8 +715,12 @@ export class CountryView {
   baked = false;
   /** What the tiles kept below 8 pixels a tile were made for (`kept-below.ts`); null while those kept are of 8 or more. */
   #lowKey: string | null = null;
-  /** The key the last frame below 8 pixels a tile wanted. */
+  /** The key the last frame below 8 pixels a tile wanted, and what it was made of, kept so a still frame makes none. */
   #lastKey: string | null = null;
+  #keyParts = { at: Number.NaN, px: Number.NaN, py: Number.NaN, wide: false, bake: "", key: "" };
+  /** Where the last frame below 8 pixels a tile lay on its tiles, and the book of those kept (`kept-below.ts`). */
+  readonly #below: Below = below({ x: 0, y: 0, scale: 1 }, 1, 1);
+  readonly #book: Book = emptyBook();
   readonly #quad: WebGLVertexArrayObject;
   /** The scale the kept tiles are made at: one scale's at a time. */
   #at = 16;
@@ -1271,12 +1286,21 @@ export class CountryView {
       set(this.#tinted);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
-    this.#was = { x: cam.x, y: cam.y };
+    this.#wasAt(cam);
     // Up to 16 pixels a tile, the frame on the tiles' pixels: a quad a tile where the card holds all in view (past it,
     // the land drawn back for each pixel, `KEPT`).
     if (at === cam.scale && holds) {
-      const first = [Math.round(cam.x * at - w / 2), Math.round(cam.y * at - h / 2)] as const;
-      this.#drawTiles(k.tiles, first, { tx0, ty0, gw }, index, w, h);
+      this.#drawTiles(
+        k.tiles,
+        Math.round(cam.x * at - w / 2),
+        Math.round(cam.y * at - h / 2),
+        tx0,
+        ty0,
+        gw,
+        index,
+        w,
+        h,
+      );
       return true;
     }
     gl.activeTexture(gl.TEXTURE5);
@@ -1310,30 +1334,35 @@ export class CountryView {
   ): boolean {
     if (LIVE_BELOW) return false;
     const gl = this.#gl;
-    const v = below(cam, w, h);
+    const v = below(cam, w, h, this.#below);
     const { tx0, tx1, ty0, ty1 } = v.span;
-    const [gw, gh] = [tx1 - tx0 + 1, ty1 - ty0 + 1];
+    const gw = tx1 - tx0 + 1;
+    const gh = ty1 - ty0 + 1;
     const k = this.#keep((gw + 2) * (gh + 2));
     if (!k) return false;
     const wide = v.at < 1 && !holds;
-    const book: Book = { key: this.#lowKey, at: k.at, free: k.free };
     const now = performance.now();
     const until = this.#rate.until(now);
     const most = this.#rate.allow(now, TILES_A_FRAME_BELOW, cam.scale);
-    const key = [v.at, v.phase[0], v.phase[1], wide, this.bake?.key() ?? ""].join(" ");
+    const key = this.#keyOf(v, wide);
     // A zoom easing, or a camera moving by parts of a pixel, wants new tiles every frame: none are made for it, and
     // those kept stay, till a frame comes on the same key as the last.
     const still = key === this.#lowKey || key === this.#lastKey;
     this.#lastKey = key;
     if (!still) return false;
+    // A still frame, or one dragged by whole pixels within its tiles, plans nothing: the last plan, as it was.
+    const book = this.#bookOf(k);
     const planned = plan(book, key, v.span, most);
     // The 8 step's own let go of these as it comes back (`#fromKept`), and these of its.
-    [this.#lowKey, this.#at] = [book.key, v.at];
-    const index = planned.index;
+    this.#lowKey = book.key;
+    this.#at = v.at;
+    const { index, make } = planned;
     const look = v.at < 1 ? this.#far : this.#tinted;
-    const was = drawingInto(gl);
+    let was: WebGLFramebuffer | null = null;
     let made = 0;
-    for (const t of planned.make) {
+    for (let n = 0; n < make.length; n++) {
+      const t = make[n];
+      if (t === undefined) continue;
       if (made > 0 && performance.now() > until) {
         // Out of the frame's time: given back, made in a later frame.
         k.at.delete(keyOf(t.tx, t.ty));
@@ -1343,6 +1372,7 @@ export class CountryView {
       }
       this.#rate.made();
       if (made++ === 0) {
+        was = drawingInto(gl);
         gl.bindFramebuffer(gl.FRAMEBUFFER, k.into);
         gl.viewport(0, 0, KEPT_SIDE, KEPT_SIDE);
       }
@@ -1364,45 +1394,83 @@ export class CountryView {
       gl.viewport(0, 0, w, h);
       gl.bindVertexArray(this.#quad);
     }
-    this.#was = { x: cam.x, y: cam.y };
+    this.#wasAt(cam);
     if (index.includes(-1)) {
       if (look === this.#far) gl.uniform1i(gl.getUniformLocation(look, "filled"), wide ? 0 : this.#filled);
       return false;
     }
-    this.#drawTiles(k.tiles, v.first, { tx0, ty0, gw }, index, w, h);
+    this.#drawTiles(k.tiles, v.first[0], v.first[1], tx0, ty0, gw, index, w, h);
     this.baked = true;
     return true;
   }
 
+  /** What the tiles below 8 pixels a tile are made for: the rung, the camera's fraction of a pixel, the land past the window or not, what is painted in. Made again only when one changes. */
+  #keyOf(v: Below, wide: boolean): string {
+    const bake = this.bake?.key() ?? "";
+    const p = this.#keyParts;
+    if (p.at !== v.at || p.px !== v.phase[0] || p.py !== v.phase[1] || p.wide !== wide || p.bake !== bake) {
+      [p.at, p.px, p.py, p.wide, p.bake] = [v.at, v.phase[0], v.phase[1], wide, bake];
+      p.key = `${v.at} ${v.phase[0]} ${v.phase[1]} ${wide} ${bake}`;
+    }
+    return p.key;
+  }
+
+  /** The book of the tiles kept below 8 pixels a tile, on the store `k` as it is now. */
+  #bookOf(k: Kept): Book {
+    const b = this.#book;
+    if (b.at !== k.at) [b.at, b.free, b.last] = [k.at, k.free, null];
+    b.key = this.#lowKey;
+    return b;
+  }
+
+  /** Where the camera was at the last frame drawn from kept tiles (`#next`), kept in place. */
+  #wasAt(cam: Camera): void {
+    if (this.#was === null) this.#was = { x: cam.x, y: cam.y };
+    else {
+      this.#was.x = cam.x;
+      this.#was.y = cam.y;
+    }
+  }
+
   /**
-   * Tiles kept on the frame's own pixels (each of its pixels one of theirs; `first`, its first pixel among theirs) drawn
-   * a quad a tile (`TILE`), those of `index` made (its layer, -1 for none, a row of `gw` from `tx0`, `ty0`). The list
-   * of them sent to the card again only when the tiles in view or their layers change.
+   * Tiles kept on the frame's own pixels (each of its pixels one of theirs; `fx`, `fy`, its first pixel among theirs)
+   * drawn a quad a tile (`TILE`), those of `index` made (its layer, -1 for none, rows of `gw` from `tx0`, `ty0`). The
+   * list of them is sent to the card again only when the tiles in view or their layers change, and made only then.
    */
   #drawTiles(
     tiles: WebGLTexture,
-    first: readonly [number, number],
-    from: { tx0: number; ty0: number; gw: number },
+    fx: number,
+    fy: number,
+    tx0: number,
+    ty0: number,
+    gw: number,
     index: Int16Array,
     w: number,
     h: number,
   ): void {
     const gl = this.#gl;
-    const list = new Int32Array(3 * index.length);
+    const listed = this.#tilesListed;
     let n = 0;
+    let same = true;
     for (let i = 0; i < index.length; i++) {
       const layer = index[i] ?? -1;
       if (layer < 0) continue;
-      list[3 * n] = from.tx0 + (i % from.gw);
-      list[3 * n + 1] = from.ty0 + Math.floor(i / from.gw);
-      list[3 * n++ + 2] = layer;
+      const at = 3 * n++;
+      same &&= listed[at] === tx0 + (i % gw) && listed[at + 1] === ty0 + Math.floor(i / gw) && listed[at + 2] === layer;
     }
-    const now = list.subarray(0, 3 * n);
-    const listed = this.#tilesListed;
-    if (listed.length !== now.length || now.some((m, i) => m !== listed[i])) {
+    if (!same || listed.length !== 3 * n) {
+      const list = new Int32Array(3 * n);
+      let at = 0;
+      for (let i = 0; i < index.length; i++) {
+        const layer = index[i] ?? -1;
+        if (layer < 0) continue;
+        list[at++] = tx0 + (i % gw);
+        list[at++] = ty0 + Math.floor(i / gw);
+        list[at++] = layer;
+      }
       gl.bindBuffer(gl.ARRAY_BUFFER, this.#tileList);
-      gl.bufferData(gl.ARRAY_BUFFER, now, gl.DYNAMIC_DRAW);
-      this.#tilesListed = now;
+      gl.bufferData(gl.ARRAY_BUFFER, list, gl.DYNAMIC_DRAW);
+      this.#tilesListed = list;
     }
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, tiles);
@@ -1410,7 +1478,7 @@ export class CountryView {
     const p = this.#keptTiles;
     gl.useProgram(p);
     gl.uniform1i(gl.getUniformLocation(p, "kept"), 4);
-    gl.uniform2i(gl.getUniformLocation(p, "first"), first[0], first[1]);
+    gl.uniform2i(gl.getUniformLocation(p, "first"), fx, fy);
     gl.uniform2f(gl.getUniformLocation(p, "size"), w, h);
     gl.bindVertexArray(this.#tileQuads);
     // Every pixel opaque, each drawn once: nothing under it read (the painter blends again after).
@@ -1422,7 +1490,7 @@ export class CountryView {
   letMarksGo(boxes: readonly Box[]): void {
     const k = this.#tiles;
     if (k === null || this.#lowKey === null || boxes.length === 0) return;
-    letGo({ key: this.#lowKey, at: k.at, free: k.free }, boxes, this.#at, 4 / this.#at + 1);
+    letGo(this.#bookOf(k), boxes, this.#at, 4 / this.#at + 1);
   }
 
   /** Whether a kept tile (`tx`, `ty`, made `at` pixels a tile) lies on a square the card holds. */

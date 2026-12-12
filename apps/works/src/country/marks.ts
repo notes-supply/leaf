@@ -6,6 +6,7 @@ import { REGION } from "@sequoia-leaf/world/regions";
 
 import type { Camera } from "../view/camera.ts";
 import { program, type SiteTiles } from "../view/country.ts";
+import { steady } from "../view/kept-below.ts";
 import { WIDE_BLOCK } from "./colours.ts";
 
 /** A site's mark: its box and its place in `sites` (sites.png names it so), a wash over its tiles and an edge round them. */
@@ -34,8 +35,11 @@ export interface SiteMark {
  * rounded it before (the camera sits on whole pixels, so every frame's sums do): the stripes where they were.
  */
 export function hatchOrigin(cam: Camera, w: number, h: number): number {
-  const [bx, by] = [cam.x * cam.scale - w / 2, cam.y * cam.scale - h / 2];
-  const [nx, ny] = [Math.floor(bx), Math.floor(by)];
+  // On the tiles' pixels as the kept tiles below 8 pixels a tile are (`steady`): the same sums, frame and tile.
+  const bx = steady(cam.x * cam.scale - w / 2);
+  const by = steady(cam.y * cam.scale - h / 2);
+  const nx = Math.floor(bx);
+  const ny = Math.floor(by);
   return nx + ny + Math.ceil(bx - nx + (by - ny));
 }
 
