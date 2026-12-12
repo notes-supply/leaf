@@ -16,6 +16,7 @@ import {
   cartEvery,
   CARTS_FIRST,
   cartsMost,
+  dirtyAt,
   GOALS,
   highest,
   HOUSE,
@@ -27,6 +28,7 @@ import {
   kindName,
   LOADING,
   locked,
+  madeOn,
   nextCart,
   OUTPOST_TIERS,
   outpostPrice,
@@ -37,15 +39,17 @@ import {
   rises,
   type Route,
   routeAt,
+  smogClearsRate,
   TICK_MS,
   UNDO_MOST,
   wayTo,
 } from "@sequoia-leaf/factory";
 import { GRADES } from "@sequoia-leaf/factory/content/machines.ts";
 import { countryOpen } from "@sequoia-leaf/kit/live.ts";
-import { coinsText, num, timeText, whole } from "@sequoia-leaf/kit/say.ts";
+import { aMinute, coinsText, num, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 import { folk } from "@sequoia-leaf/town/folk.ts";
 
+import { isSpark, SPARK } from "../era.ts";
 import { out } from "../figure/out.ts";
 import { offered } from "../home/offer.ts";
 import { CARTS_WAIT_WORDS } from "../kinds/route-card.ts";
@@ -598,6 +602,40 @@ const tell: Ask = {
   }),
 };
 
+/** The owned plot whose pieces make the most smog a minute now (`madeOn`), by its place in the land's list; -1 for none making any. */
+function smokiest(): number {
+  const w = S.world;
+  let best = -1;
+  let most = 0;
+  w.land.plots.forEach((p, n) => {
+    const made = w.plots.includes(p.plot) ? madeOn(w, n) : 0;
+    if (made > most) [best, most] = [n, made];
+  });
+  return best;
+}
+
+const smog: Ask = {
+  id: "smog",
+  ask: "see what makes smog?",
+  has: () => isSpark(S.world),
+  about: (o) => o.picked >= 0 && dirtyAt(S.world, o.picked),
+  opens: () => SPARK,
+  answer: () => {
+    const n = smokiest();
+    const plot = S.world.land.plots[n];
+    return {
+      lines: [
+        "Open a machine's card: its Smog row says what it makes a minute.",
+        "Press Plot borders: each plot shows what its pieces make and what it clears.",
+        plot
+          ? `On ${plot.name}, pieces make ${aMinute(madeOn(S.world, n))} and the plot clears ${num(smogClearsRate(S.world, n))}.`
+          : "Nothing here makes smog yet.",
+      ],
+      show: { part: '[data-toggle="borders"]' },
+    };
+  },
+};
+
 /** Every question, in the order they are listed when nothing else orders them. */
 export const ASKS: readonly Ask[] = [
   carts,
@@ -610,6 +648,7 @@ export const ASKS: readonly Ask[] = [
   dearer,
   bare,
   faster,
+  smog,
   tierUp,
   more,
   stopped,

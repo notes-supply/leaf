@@ -118,4 +118,19 @@ describe("the answers", () => {
     // Saltby has no order: everything sells at full price.
     expect(said?.lines[1]).toBe("A town with no order buys everything at full price.");
   });
+
+  test("what makes smog: asked from tier 5, when smog starts; the card and Plot borders say it, and Show me lights Plot borders", () => {
+    S.world = create({ seed: 3, tier: 4 });
+    expect(ids(NOTHING_OPEN)).not.toContain("smog");
+    S.world = create({ seed: 3, tier: 5 });
+    expect(ids(NOTHING_OPEN)).toContain("smog");
+    expect(ASKS.find((a) => a.id === "smog")?.answer(NOTHING_OPEN)).toEqual({
+      lines: [
+        "Open a machine's card: its Smog row says what it makes a minute.",
+        "Press Plot borders: each plot shows what its pieces make and what it clears.",
+        "Nothing here makes smog yet.",
+      ],
+      show: { part: '[data-toggle="borders"]' },
+    });
+  });
 });

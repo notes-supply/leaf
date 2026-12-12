@@ -7,7 +7,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import type { Ctx } from "@sequoia-leaf/core";
+import { type Ctx, perMinute, whole } from "@sequoia-leaf/core";
 
 import * as F from "../src/index.ts";
 import { CLEAN_GROUND, fill, forget, idOf, learn } from "./goals.ts";
@@ -234,6 +234,23 @@ describe("smog on a plot", () => {
     // Never more than the most, whatever a record says.
     const record = { ...JSON.parse(F.encode(y)), smog: { workings: [99999, 3] } };
     expect(F.decode(JSON.stringify(record))?.smog.level[WORKINGS]).toBe(0);
+  });
+
+  test("a plot's plate gives what its pieces make and what it clears a minute as rows, and its smog and pace once slowed", () => {
+    const y = workings();
+    const cleared: F.PlateRow = ["Cleared", perMinute(F.smogClearsRate(y, WORKINGS))];
+    expect(F.plateSmog(y, WORKINGS)).toEqual([cleared]);
+    breakers(y, 2);
+    const made = F.madeOn(y, WORKINGS);
+    expect(made).toBeGreaterThan(0);
+    expect(F.plateSmog(y, WORKINGS)).toEqual([["Made", perMinute(made)], cleared]);
+    F.setLevel(y, WORKINGS, F.SMOG.steps[0]);
+    expect(F.plateSmog(y, WORKINGS)).toEqual([
+      ["Made", perMinute(F.madeOn(y, WORKINGS))],
+      cleared,
+      ["Smog", whole(F.SMOG.steps[0])],
+      ["Pace", "75%"],
+    ]);
   });
 
   test("smog words explain sources, thresholds, and counterplay plainly", () => {

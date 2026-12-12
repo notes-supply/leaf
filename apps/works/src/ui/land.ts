@@ -270,13 +270,14 @@ export function machineRates(
   if (rate > 0) stats.push({ label: "Smog", value: perMinute(rate), hint });
 }
 
-/** Replaces or appends the live Smog stat on a standing piece, linking straight to its plot card. */
-export function standingSmogStats(stats: readonly (Stat | string)[], smog: StandingSmog | null): (Stat | string)[] {
-  if (!smog || smog.makes === null) return [...stats];
-  const live: Stat = { label: "Smog", value: smog.makes, ref: plotRef(smog.plot) };
-  const has = stats.some((st) => typeof st !== "string" && st.label === "Smog");
-  return has ? stats.map((st) => (typeof st !== "string" && st.label === "Smog" ? live : st)) : [...stats, live];
-}
+/**
+ * Adds a standing smoky piece's live figure, linking straight to its plot card: "Smog now", what it makes a minute
+ * as it works now, after its kind's "Smog" row, what it makes at its grade running flat out (`machineRates`).
+ */
+export const standingSmogStats = (stats: readonly (Stat | string)[], smog: StandingSmog | null): (Stat | string)[] =>
+  !smog || smog.makes === null
+    ? [...stats]
+    : [...stats, { label: "Smog now", value: smog.makes, ref: plotRef(smog.plot) }];
 
 /** On a dirty machine across more than one plot: each plot its smog goes to, with its share a minute. */
 export const standingSmogRows = (smog: StandingSmog | null): Row[] =>

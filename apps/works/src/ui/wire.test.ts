@@ -303,12 +303,12 @@ test("slowed machine, dirty machine, plot, and redwood cards explain smog clearl
   const standing = printOf(tileRef(at(S.world, x, z)));
   expect(standing?.card === "standing" && standing.smog?.plot).toBe(WORKINGS);
   if (standing?.card !== "standing") throw new Error("no standing print");
-  const liveStats = standingSmogStats([], standing.smog);
-  expect(liveStats.find((s) => typeof s !== "string" && s.label === "Smog")).toEqual({
-    label: "Smog",
-    value: "50 /min",
-    ref: plotRef(WORKINGS),
-  });
+  // Its kind's Smog row, flat out at its grade, stays; what it makes now, slowed to half, is a second row.
+  const kindRow = { label: "Smog", value: "100 /min" };
+  expect(standingSmogStats([kindRow], standing.smog)).toEqual([
+    kindRow,
+    { label: "Smog now", value: "50 /min", ref: plotRef(WORKINGS) },
+  ]);
   const smogSec = standingSmogSections(standing.smog)[0];
   expect(smogSec?.s).toBe("says");
   if (smogSec?.s === "says") {
@@ -388,7 +388,7 @@ test("a breaker across two plots is on both plots' cards with its share, and its
         tag: "shared",
       });
       const n = S.world.land.plots.findIndex((q) => q.plot === plotOn(LAND, name));
-      expect(plotLabel(S.world, n)?.detail).toContain("Smog 50 / ");
+      expect(plotLabel(S.world, n)?.detail?.[0]).toEqual(["Made", "50 /min"]);
     }
   } finally {
     page.done();
