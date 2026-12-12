@@ -33,6 +33,8 @@
  * `--offers` uses the tour on a hall yard for the loading dock's Send to and a short home-site offer, then the dock
  * sending to a town and its card (`offerViews`). Give each server `--regions <dir>:<n>` for a grown world's towns.
  * `dock-end` scrolls the right side to the end.
+ * `--guide` puts the cat's questions and the lesson over a tool and a card side by side, then the
+ * town and raid's paper bubbles (`guide.ts`). The map and keyboard are on the right alone.
  * `--thanks` stages eleven invented plaques on the board in Guild Town's hall through the tuning route (the play server
  * as staff, `--admin`), and looks at the hall close in on both sides; then, on the PR's side alone, the board opened by
  * a press on the hall and scrolled to its end (desktop and phone), and from the capital's card, a plaque's See their
@@ -50,6 +52,8 @@ import { fits, yardNeeds } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
 import { docked, isStage, type Stage, staged, STAGES } from "@sequoia-leaf/factory/test/yards.ts";
 
+import { guideViews } from "./guide.ts";
+
 const args = process.argv.slice(2);
 /** A bare flag: whether it was given, taken out of the arguments. */
 const given = (name: string): boolean => {
@@ -57,7 +61,9 @@ const given = (name: string): boolean => {
   if (at >= 0) args.splice(at, 1);
   return at >= 0;
 };
-const offers = given("--offers");
+// The guide follows the same hall yard and loading dock as the offers tour.
+const guide = given("--guide");
+const offers = given("--offers") || guide;
 const sizeAt = args.indexOf("--size");
 const yardAt = args.indexOf("--yard");
 const yardGiven = yardAt >= 0 ? (args.splice(yardAt, 2)[1] ?? "") : offers ? "hall" : "mid";
@@ -177,7 +183,7 @@ interface WorldData {
  * A named view: the window, and the world point looked at at the step nearest `scale` (screen pixels a tile; 0
  * furthest out), or none: `open` is the page as it opens, a member with a home on their yard at the yard's step.
  */
-interface View {
+export interface View {
   readonly name: string;
   readonly what: string;
   readonly w: number;
@@ -212,6 +218,7 @@ const FOLD = { w: 904, h: 1000, ratio: 2 } as const;
  * moves nothing under it.
  */
 function offerViews(): View[] {
+  if (guide) return guideViews();
   const narrow = { w: 510, h: 780, ratio: 1 };
   const desk = { w: W, h: H, ratio: 1 };
   const SIDE = { w: PHONE.h, h: PHONE.w, ratio: PHONE.ratio };
@@ -1016,6 +1023,7 @@ async function drive(base: string, vs: readonly View[], dir: string, tour: reado
     drove.exited,
   ]);
   if (code !== 0) throw new Error(`drive.ts failed:\n${said}\n${err}`.slice(-4000));
+  if (guide) console.log(said);
   let renderer = "?";
   let view = "";
   const scales = new Map<string, number>();
@@ -1055,6 +1063,10 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
       const handles = "apps/works/review/handles.ts";
       copyFileSync(join(repo, handles), join(tree, handles));
       run(["bun", "apps/works/review/build-tour.ts", site], tree);
+      if (guide) {
+        run(["bun", "build", "apps/town/index.html", "--outdir", join(site, "town"), "--minify"], tree);
+        run(["bun", "build", "apps/battler/review/index.html", "--outdir", join(site, "battler"), "--minify"], tree);
+      }
     } else run(["bun", "packages/kit/tools/build-pages.ts", site], tree);
     const port = freePort();
     const base = `http://127.0.0.1:${port}`;

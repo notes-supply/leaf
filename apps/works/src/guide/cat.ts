@@ -72,6 +72,9 @@ const cat: {
 
 const visible = (e: HTMLElement): boolean => shows(e, (x) => getComputedStyle(x).visibility);
 
+/** While the cat is answering, the lesson waits. */
+export const catSpeaking = (): boolean => cat.open !== null;
+
 /** What is open now, for the order of the questions. */
 const openNow = (): Open => ({ picked: S.picked, panel: S.panel, lists: hasViews() });
 
@@ -191,6 +194,7 @@ export function initCat(): void {
   b.setAttribute("aria-haspopup", "dialog");
   b.classList.toggle("new", keptText(KEPT) === null);
   life.on(b, "click", () => (cat.open === null ? open() : shut()));
+  $("catsay").classList.add("k-tip");
   // A card's sheet coming or going, and the page stepping out to the map or back, move the bar it sits on.
   const again = (): void => {
     if (cat.due) return;
@@ -214,17 +218,16 @@ function placeBubble(): void {
   const box = $("catsay");
   const c = $("cat").getBoundingClientRect();
   const edge = 8;
-  const body = box.querySelector<HTMLElement>(".cat-body");
-  if (body !== null) body.style.maxHeight = `${Math.max(140, Math.round(c.top - edge * 2 - unit() * 16))}px`;
+  box.style.maxHeight = `${Math.round(c.top - edge - unit() * 4)}px`;
   const b = box.getBoundingClientRect();
   const x = Math.round(Math.min(Math.max(edge, c.left), window.innerWidth - b.width - edge));
   const y = Math.round(Math.max(edge, c.top - b.height - unit() * 4));
   box.style.transform = `translate(${x}px, ${y}px)`;
-  box.style.setProperty("--tail", `${Math.round(c.left + c.width / 2 - x - unit() * 3)}px`);
+  box.style.setProperty("--tail", `${Math.round(c.left + c.width / 2 - x)}px`);
 }
 
-const reply = (text: string, on: () => void, look = "wood sm"): HTMLButtonElement =>
-  el("button", `k-btn ${look}`, {
+const reply = (text: string, on: () => void, look = "k-reply"): HTMLButtonElement =>
+  el("button", look, {
     type: "button",
     text,
     onclick: () => {
@@ -241,6 +244,20 @@ function showable(s: Show | null): s is Show {
   return e !== null && visible(e);
 }
 
+/** The instruction, the figure from the yard, and sometimes an aside. */
+function answerLine(line: string, i: number): HTMLElement {
+  const n = /\b\d+(?:[,.]\d+)*%?/.exec(line);
+  if (!n) return el("div", i === 2 ? "k-info-line" : "", { text: line });
+  return el(
+    "div",
+    "",
+    {},
+    line.slice(0, n.index),
+    el("span", "k-gold", { text: n[0] }),
+    line.slice(n.index + n[0].length),
+  );
+}
+
 /** Draws what the bubble shows. */
 function draw(p: Page): void {
   const box = $("catsay");
@@ -250,21 +267,21 @@ function draw(p: Page): void {
   if (p.at === "asks") {
     const all = asked(openNow());
     const list = p.more ? all : all.slice(0, SHOWN);
-    if (cat.hello) body.append(el("p", "cat-hello", { text: HELLO }));
+    if (cat.hello) body.append(el("div", "", { text: HELLO }));
     body.append(
-      el("p", "k-d cat-title", { text: TITLE }),
-      el("div", "cat-asks", {}, ...list.map((a) => reply(a.ask, () => draw({ at: "answer", ask: a })))),
+      el("p", "k-info-line", { text: TITLE }),
+      el("div", "k-replies", {}, ...list.map((a) => reply(a.ask, () => draw({ at: "answer", ask: a })))),
     );
     if (!p.more && all.length > SHOWN) foot.append(reply("More", () => draw({ at: "asks", more: true })));
   } else {
     const said = p.ask.answer(openNow());
     body.append(
-      el("p", "k-d cat-title", { text: `${TITLE.replace(" ...", "")} ${p.ask.ask}` }),
-      ...said.lines.map((line) => el("p", "cat-line", { text: line })),
+      el("p", "k-info-line", { text: `${TITLE.replace(" ...", "")} ${p.ask.ask}` }),
+      ...said.lines.map(answerLine),
     );
     if (showable(said.show)) {
       const where = said.show;
-      foot.append(reply("Show me", () => showMe(where), "gold sm"));
+      foot.append(reply("Show me", () => showMe(where), "k-btn gold sm"));
     }
     foot.append(reply("Back", () => draw({ at: "asks", more: false })));
   }

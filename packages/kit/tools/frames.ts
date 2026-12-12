@@ -496,6 +496,14 @@ function toggle(on: boolean): Grid {
 const cap = (): Grid => button({ light: CREAM, face: PAPER[1], foot: PAPER[0] }, false);
 
 const tail = (): Grid => rows(["kwwwwk", ".kwwk.", "..kk.."], { k: INK, w: CREAM });
+// The three rows of a tip's rim turn down to a point. Its upper edge catches the light.
+const tipTail = (above: boolean): Grid =>
+  rows(["dffffffffd", "wdffffffdw", "kwdffffdwk", ".kwdffdwk.", "..kwddwk..", "...kwwk...", "....kk...."], {
+    f: FIELD,
+    d: WOOD[0],
+    w: above ? WOOD[3] : WOOD[1],
+    k: INK,
+  });
 
 const ICON_PAL: Readonly<Record<string, string>> = {
   k: INK,
@@ -765,6 +773,8 @@ const frames: Readonly<Record<string, Grid>> = {
   paper: paper(),
   bubble: bubble(),
   tail: tail(),
+  "tip-tail": tipTail(false),
+  "tip-tail-up": tipTail(true),
   chip: chip(),
   "chip-lit": chipLit(),
   tab: tab(TONES.wood, 0, false),
