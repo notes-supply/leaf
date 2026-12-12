@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  CONTENT_MOST,
   deliver,
+  digestOf,
   everyPage,
   KEPT_FOR,
   messageOf,
@@ -10,7 +12,9 @@ import {
   noteAt,
   NOTES,
   notesAt,
+  type Post,
   type Posting,
+  postsOf,
   toPost,
 } from "./notes.ts";
 
@@ -34,6 +38,12 @@ const run = (now: number, taken: readonly string[] = []): Posting => ({
   taken: (id) => taken.includes(id),
 });
 const ids = (notes: readonly Note[]): string[] => notes.map((n) => n.id);
+const alone = (notes: readonly Note[]): Post[] => notes.map((n) => ({ notes: [n], message: messageOf(n) }));
+const carried = (posts: readonly Post[]): string[][] => posts.map((p) => ids(p.notes));
+const contentOf = (p: Post): string => {
+  const m = p.message;
+  return typeof m === "object" && m !== null && "content" in m && typeof m.content === "string" ? m.content : "";
+};
 const early = (id: string): number => (id === "groot-night" ? SINCE - 1 : merged(id));
 const shown = (moment: number): string[] => ids(notesAt(moment));
 const outAt = (now: number): string[] => ids(toPost(NOTES, { now, since: 0, merged: () => now, taken: () => false }));
@@ -59,9 +69,9 @@ describe("the poster", () => {
     const tried: string[] = [];
     const keep = async (n: Note): Promise<boolean> => taken.push(n.id) > 0;
     const first = await deliver(
-      [PLAIN, NIGHT, note("third", "2026-12-08T00:00Z")],
-      async (n) => {
-        tried.push(n.id);
+      alone([PLAIN, NIGHT, note("third", "2026-12-08T00:00Z")]),
+      async (p) => {
+        tried.push(...ids(p.notes));
         return answers.shift() ?? 200;
       },
       keep,
@@ -73,11 +83,11 @@ describe("the poster", () => {
     ]);
     const next = toPost([...NOTES_THEN, note("third", "2026-12-08T00:00Z")], run(OPENS + 30 * 60_000, taken));
     expect(ids(next)).toEqual(["plain", "third"]);
-    const second = await deliver(next, async () => 200, keep);
+    const second = await deliver(alone(next), async () => 200, keep);
     expect(second).toEqual({ took: ["plain", "third"], left: [], unmarked: [] });
     expect(
       await deliver(
-        [PLAIN],
+        alone([PLAIN]),
         async () => 0,
         async () => true,
       ),
@@ -88,8 +98,8 @@ describe("the poster", () => {
     const sent: string[] = [];
     const marks = [false, true];
     const done = await deliver(
-      [PLAIN, NIGHT],
-      async (n) => sent.push(n.id) && 200,
+      alone([PLAIN, NIGHT]),
+      async (p) => sent.push(...ids(p.notes)) && 200,
       async () => marks.shift() ?? true,
     );
     expect([done, sent]).toEqual([
@@ -140,6 +150,72 @@ describe("the poster", () => {
     expect(outAt(ALL_OPEN - 1).filter((id) => four.includes(id))).toEqual([]);
     expect(outAt(ALL_OPEN).filter((id) => four.includes(id))).toEqual(four.toReversed());
     expect(ids(notesAt(ALL_OPEN)).slice(0, 4)).toEqual(four);
+  });
+});
+
+describe("the day's digest", () => {
+  const NOW: Note = { ...note("works-rebuilt", "2026-12-08T09:00Z"), post: "now" };
+  const A = note("card-buttons", "2026-12-08T10:00Z");
+  const B = note("map-word", "2026-12-08T12:00Z");
+
+  test("a note marked to post now goes alone on any run; the rest wait for the digest, which takes them newest first", () => {
+    expect(carried(postsOf([NOW, A, B], false))).toEqual([["works-rebuilt"]]);
+    expect(carried(postsOf([NOW, A, B], true))).toEqual([["works-rebuilt"], ["map-word", "card-buttons"]]);
+    expect(postsOf([NOW, A], true)[0]?.message).toEqual(messageOf(NOW));
+    expect(carried(postsOf([NOW], true))).toEqual([["works-rebuilt"]]);
+    expect(postsOf([], true)).toEqual([]);
+  });
+
+  test("the digest gives each note's title and first line under one head, with the News tab at the foot", () => {
+    const [only] = digestOf([A, { ...B, lines: ["say it in #playtesting.", "a second line."] }]);
+    expect(only && contentOf(only)).toBe(
+      [
+        "**what changed in town**",
+        "- **map-word**: say it in [#playtesting](https://discord.com/channels/564411360314654722/1574050278737707029) ([join](https://discord.gg/3qMfM68SxH)).",
+        "- **card-buttons**: card-buttons happened.",
+        "the rest of each is in the [News tab](<https://leaf.seqwawa.com/play/town/>).",
+      ].join("\n"),
+    );
+    expect(only?.message).toMatchObject({ allowed_mentions: { parse: [] } });
+  });
+
+  test("a digest past Discord's 2,000 characters goes on in a second post, between notes, every note whole and once", () => {
+    const long = Array.from({ length: 30 }, (_, i) => ({
+      ...note(
+        `note-${String(i).padStart(2, "0")}`,
+        `2026-12-08T${String(i % 24).padStart(2, "0")}:${String(i).padStart(2, "0")}Z`,
+      ),
+      lines: [`${"word ".repeat(19)}end ${i}.`],
+    }));
+    const posts = digestOf(long);
+    expect(posts.length).toBe(2);
+    for (const p of posts) expect(contentOf(p).length).toBeLessThanOrEqual(CONTENT_MOST);
+    expect(posts.flatMap((p) => ids(p.notes)).toSorted()).toEqual(ids(long).toSorted());
+    for (const p of posts) for (const n of p.notes) expect(contentOf(p)).toContain(`${n.lines[0]}`);
+    expect(contentOf(posts[0] ?? { notes: [], message: null })).toStartWith("**what changed in town**");
+    expect(contentOf(posts[0] ?? { notes: [], message: null })).not.toContain("News tab");
+    expect(contentOf(posts[1] ?? { notes: [], message: null })).toEndWith("(<https://leaf.seqwawa.com/play/town/>).");
+  });
+
+  test("a note is posted to a channel once, across its own post, a digest, a failed digest and the runs after", async () => {
+    const C = note("late-one", "2026-12-08T18:00Z");
+    const notes = [NOW, A, B, C];
+    const taken: string[] = [];
+    const sent: string[][] = [];
+    const keep = async (n: Note): Promise<boolean> => taken.push(n.id) > 0;
+    const runAt = async (now: number, digest: boolean, answer = 200): Promise<void> => {
+      const due = toPost(notes, { now, since: SINCE, merged: () => now, taken: (id) => taken.includes(id) });
+      await deliver(postsOf(due, digest), async (p) => sent.push(ids(p.notes)) && answer, keep);
+    };
+    await runAt(Date.UTC(2026, 11, 8, 12, 11), false);
+    await runAt(Date.UTC(2026, 11, 8, 12, 41), false);
+    await runAt(Date.UTC(2026, 11, 8, 17), true, 429);
+    await runAt(Date.UTC(2026, 11, 8, 17, 11), false);
+    await runAt(Date.UTC(2026, 11, 9, 17), true);
+    await runAt(Date.UTC(2026, 11, 9, 17, 11), false);
+    await runAt(Date.UTC(2026, 11, 10, 17), true);
+    expect(sent).toEqual([["works-rebuilt"], ["map-word", "card-buttons"], ["late-one", "map-word", "card-buttons"]]);
+    expect(taken.toSorted()).toEqual(["card-buttons", "late-one", "map-word", "works-rebuilt"]);
   });
 });
 
