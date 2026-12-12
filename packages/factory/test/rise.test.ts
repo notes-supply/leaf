@@ -55,7 +55,7 @@ describe("the rise, by worth", () => {
     ].map(total);
     const [least, most] = [Math.min(...totals), Math.max(...totals)];
     expect(most - least).toBeLessThanOrEqual(72_000);
-    expect(Math.round(least / 1e6)).toBe(984);
+    expect(Math.round(least / 1e6)).toBe(946);
   });
 
   test("counts what the land owned was worth, not how many plots: the three cheapest raise the rest less than the dearest alone", () => {

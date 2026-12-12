@@ -13,7 +13,7 @@ import { FELLING, RISE } from "./content/plots.ts";
 import { LAUNCH_KINDS, ROCKETS } from "./content/rockets.ts";
 import { TIERS } from "./content/tiers.ts";
 import { TRACKS } from "./content/tracks.ts";
-import { type Land, type Plotted, raisesBy, risen, rises } from "./land.ts";
+import { basePrice, type Land, type Plotted, raisesBy, risen, rises } from "./land.ts";
 import { type Rocket, ROCKETS_N } from "./launch.ts";
 import { carried, makes } from "./planner.ts";
 import { groundRate } from "./smogwords.ts";
@@ -393,12 +393,13 @@ function plotsFor(land: Land, step: number | undefined): Unlock[] {
   const alone = rising.length > 1 ? named.filter((p) => !rises(p)) : named;
   const out = alone.map((p): Unlock => {
     const rest = rises(p) ? ` ${RISE_LINE}` : "";
+    const price = basePrice(land, p);
     return {
       is: "plot",
       plot: p.plot,
-      price: p.price,
+      price,
       name: p.name,
-      says: p.price > 0 ? `${p.name} is for sale, for ${coinsText(p.price)}.${rest}` : `${p.name} is the yard's.`,
+      says: price > 0 ? `${p.name} is for sale, for ${coinsText(price)}.${rest}` : `${p.name} is the yard's.`,
     };
   });
   return rising.length > 1 ? [...out, together(land, rising)] : out;
@@ -417,10 +418,10 @@ function atBase(land: Land, plots: readonly Plotted[]): boolean {
 
 /** Plots that rise in price, put up for sale together: how many, and the cheapest of them. */
 function together(land: Land, plots: readonly Plotted[]): Unlock {
-  const first = plots.reduce((a, b) => (b.price < a.price ? b : a));
+  const first = plots.reduce((a, b) => (basePrice(land, b) < basePrice(land, a) ? b : a));
   const n = num(plots.length);
   const base = atBase(land, plots);
-  const price = risen(first.price, 0);
+  const price = risen(basePrice(land, first), 0);
   return {
     is: "land",
     plots: plots.map((p) => p.plot),

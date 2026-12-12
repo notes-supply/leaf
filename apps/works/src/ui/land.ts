@@ -78,6 +78,8 @@ export interface PlotPrint {
   readonly not: string | null;
   /** The stream runs through it. */
   readonly bank: boolean;
+  /** Bare land (`isBare`): nothing in the ground and no stream, so half price. */
+  readonly bare: boolean;
   /** What lies in its ground: each thing, and how many tiles. */
   readonly ground: readonly (readonly [Item, number])[];
   /** How many Coins more than there are it costs, or 0. */
@@ -294,6 +296,9 @@ export function standingSmogSections(smog: StandingSmog | null): Section[] {
   ];
 }
 
+/** Said under a bare plot's price (`isBare`). */
+export const BARE_LINE = "Half price for bare land";
+
 /**
  * What a plot's card says: the stream through it, why it is not for sale yet, its clearing, and its
  * price where it has no Buy (beside its name, a price of land squeezes a long name onto more lines on
@@ -306,6 +311,7 @@ function plotBlocks(p: PlotPrint, buys: boolean): Block[] {
     ...clearingBlocks(p.clearing),
     ...plotSmogBlock(p),
     ...(p.state !== "owned" && !buys ? [{ body: `It costs ${coinsText(p.price)}.` }] : []),
+    ...(p.state !== "owned" && p.bare ? [{ body: BARE_LINE }] : []),
     ...(p.rise === null ? [] : [{ body: p.rise }]),
     ...(p.state === "for sale" && p.short > 0 ? [{ body: `You need ${coinsText(p.short)} more.` }] : []),
   ];

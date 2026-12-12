@@ -2,7 +2,7 @@
  * A tier-2 pair of the Works: the same views at two commits, side by side at native size.
  *
  *     bun apps/works/review/pair.ts <left-ref> <right-ref> [out-dir] [--size WxH] [--yard <stage>|docks] [--serve <side>=<flags>]...
- *         [--titles] [--offers] [--cat] [--type] [--as-player] [--time [--swiftshader]] [--only <pattern>] [--borders]
+ *         [--titles] [--offers] [--cat] [--type] [--as-player] [--time [--swiftshader]] [--only <pattern>] [--borders] [--plot <id>] [--home <site>]
  *
  * Each ref is checked out in a worktree of its own (`git worktree add --detach`), installed, its pages
  * built with its own world data, and played on a play server of its own (`apps/api/test/play.ts --world
@@ -43,6 +43,9 @@
  * `--type` compares the kit's text in the Works, town and Critters, one browser per ref, a CSS pixel to a screen
  * pixel. Run the whole sequence on the hall yard (the default): views share state. The extra News view tries
  * Minecraft on the right. Each side's type.log records the card class, height, scroll distance and bottom in px.
+ * `--plot <id>` uses the tour to bring that plot into view at its sign (its middle, where not for sale) and open its card, on the desktop and
+ * on a phone (`seePlot`); `--home <site>` takes Tester's home on that site instead of the first that fits; `--yard tier6`
+ * is a new yard with every goal below tier 6 done, so land past the first ring is for sale.
  * `--orders` stages the towns' orders as the play server's `orders` stage does (three neighbours have given to Saltby's,
  * Tester's carts on the road there), waits for Tester's first carts to give, and opens Saltby's card on the desktop and
  * on a phone: what the order wants, has, and pays.
@@ -68,6 +71,12 @@ const given = (name: string): boolean => {
 };
 const offers = given("--offers");
 const typeGiven = given("--type");
+const plotAt = args.indexOf("--plot");
+/** `--plot <id>`: the views are that plot's card, opened at its sign (`plotViews`). */
+const plotShown = plotAt >= 0 ? (args.splice(plotAt, 2)[1] ?? "") : null;
+const homeAt = args.indexOf("--home");
+/** `--home <site>`: Tester's home taken there. */
+const homeGiven = homeAt >= 0 ? Number(args.splice(homeAt, 2)[1]) : null;
 const sizeAt = args.indexOf("--size");
 const yardAt = args.indexOf("--yard");
 const yardGiven = yardAt >= 0 ? (args.splice(yardAt, 2)[1] ?? "") : offers || typeGiven ? "hall" : "mid";
@@ -75,7 +84,7 @@ const yardGiven = yardAt >= 0 ? (args.splice(yardAt, 2)[1] ?? "") : offers || ty
  * Yards staged by their text besides the stages: `docks` (`docked`: the large one with three docks at its south end);
  * and of before the world, one that built nothing but its depot, on two plots, and one owning every guild plot.
  */
-const MORE = ["docks", "bare", "guild"] as const;
+const MORE = ["docks", "bare", "guild", "tier6"] as const;
 const isMore = (v: string): v is (typeof MORE)[number] => MORE.some((m) => m === v);
 if (!isStage(yardGiven) && !isMore(yardGiven)) throw new Error(`--yard: one of ${[...STAGES, ...MORE].join(", ")}`);
 const yardStage: Stage | (typeof MORE)[number] = yardGiven;
@@ -84,6 +93,7 @@ const yardStage: Stage | (typeof MORE)[number] = yardGiven;
 function yardNow(): F.Yard {
   if (isStage(yardStage)) return staged(yardStage);
   if (yardStage === "docks") return docked();
+  if (yardStage === "tier6") return F.create({ tier: 6, seed: 3 });
   if (yardStage === "guild") {
     const y = staged("large");
     for (const p of y.land.plots) if (!y.plots.includes(p.plot)) y.plots.push(p.plot);
@@ -131,7 +141,9 @@ const onlyAt = args.indexOf("--only");
 const only = onlyAt >= 0 ? new RegExp(args.splice(onlyAt, 2)[1] ?? "") : null;
 const timing = given("--time");
 const cat = given("--cat");
-const playPath = offers || cat || typeGiven ? "/play/works-tour/tour.html" : `/play/works/${timing ? "?meter" : ""}`;
+/** The tour's page, with its handles (`handles.ts`), for the views that act through them. */
+const touring = offers || cat || typeGiven || plotShown !== null;
+const playPath = touring ? "/play/works-tour/tour.html" : `/play/works/${timing ? "?meter" : ""}`;
 const thanks = given("--thanks");
 const ordersGiven = given("--orders");
 const titles = given("--titles");
@@ -211,6 +223,22 @@ interface View {
   /** The PR's side alone, and what is done before the picture (drive steps): the Map button pressed, Yard to come back. */
   readonly mine?: true;
   readonly acts?: readonly unknown[];
+}
+
+/** A plot's card opened at its sign (`seePlot`), on the desktop and on a phone. */
+function plotViews(id: string): View[] {
+  const named = JSON.stringify(id);
+  const acts = [
+    ["eval", `(works.close(), JSON.stringify(works.seePlot(${named})))`],
+    ["wait", 2500],
+    ["eval", `JSON.stringify(works.seePlot(${named}, true))`],
+    ["wait", 1200],
+    ["eval", "document.fonts.ready.then(() => true)"],
+  ];
+  return [
+    { name: "plot-desk", what: `The card of ${id}, at its sign`, w: W, h: H, ratio: 1, acts },
+    { name: "plot-phone", what: `The card of ${id}, at its sign`, ...PHONE, acts },
+  ];
 }
 
 const middle = (b: Box): { x: number; y: number } => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
@@ -1160,6 +1188,7 @@ function views(world: WorldData, home: number): View[] {
  * the capital's first and then each town's in the map's order, that fits it, as the page would offer it.
  */
 function homeFor(world: WorldData): number | { readonly town: number } {
+  if (homeGiven !== null) return homeGiven;
   if (yardStage === "mid") return { town: 0 };
   const need = yardNeeds(yardNow());
   const order = world.towns.flatMap((t) => world.sites.filter((s) => s.kind === "home" && s.town === t.id));
@@ -1356,7 +1385,7 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
     console.log(`${s.side}: ${s.ref} ${s.sha.slice(0, 8)}: install and build`);
     run(["bun", "install", "--frozen-lockfile"], tree);
     if (typeGiven) run(["bun", "packages/kit/tools/build-pages.ts", site], tree);
-    if (offers || cat || typeGiven) {
+    if (touring) {
       // Both refs get the same tour handles, each calling that ref's own cards.
       const handles = "apps/works/review/handles.ts";
       copyFileSync(join(repo, handles), join(tree, handles));
@@ -1456,17 +1485,19 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
       ? await titleHomes()
       : typeGiven
         ? typeViews(world, home, s.side === "right")
-        : ordersGiven
-          ? orderViews(world, { w: W, h: H, ratio: 1 })
-          : offers
-            ? offerViews()
-            : timing
-              ? looks.length > 0
-                ? timedLooks()
-                : timedViews()
-              : asPlayer
-                ? yardViews(world, home)
-                : views(world, home);
+        : plotShown !== null
+          ? plotViews(plotShown)
+          : ordersGiven
+            ? orderViews(world, { w: W, h: H, ratio: 1 })
+            : offers
+              ? offerViews()
+              : timing
+                ? looks.length > 0
+                  ? timedLooks()
+                  : timedViews()
+                : asPlayer
+                  ? yardViews(world, home)
+                  : views(world, home);
     // Only the PR's page has the hooks a drag aims by; main's may not.
     const wanted = all.filter((v) => only === null || only.test(v.name));
     const vs = s.side === "left" ? wanted.filter((v) => v.pan === undefined && v.mine === undefined) : wanted;
