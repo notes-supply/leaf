@@ -995,33 +995,39 @@ function offersOn(g: SiteGround, on: Laying, b: Built, [dx, dy]: readonly [numbe
       for (let i = 0; i < todo.length && failed === null; i++) {
         const u = todo[i] ?? 0;
         if (u !== k) {
-          const onto = free(u);
-          if (onto >= 0) {
+          if (free(u) >= 0) {
             // The chain back to `k`: each plot gives the one before it a tile beside it.
             const chain: number[] = [u];
             for (let v = back.get(u) ?? -1; v >= 0; v = back.get(v) ?? -1) chain.push(v);
+            // Each give made before the next is chosen, so none takes the tile that joins one just given; all undone
+            // where the chain cannot finish.
             const moves: [number, number, number][] = [];
+            const give = (giver: number, taker: number, t: number): void => {
+              grown[giver] = (grown[giver] ?? []).filter((x) => x !== t);
+              grown[taker]?.push(t);
+              on.plot[t] = from + taker;
+            };
             for (let c = 0; c + 1 < chain.length; c++) {
               const [giver, taker] = [chain[c] ?? 0, chain[c + 1] ?? 0];
               const t = (grown[giver] ?? []).find(
-                (j) => besideOf(j, g.w, g.h, near).some(ours(taker)) && spares(giver, j),
+                (x) => besideOf(x, g.w, g.h, near).some(ours(taker)) && spares(giver, x),
               );
               if (t === undefined) {
                 failed = `${giver},${taker}`;
                 break;
               }
+              give(giver, taker, t);
               moves.push([giver, taker, t]);
             }
-            if (failed === null) {
-              for (const [giver, taker, t] of moves) {
-                grown[giver] = (grown[giver] ?? []).filter((j) => j !== t);
-                grown[taker]?.push(t);
-                on.plot[t] = from + taker;
-              }
+            // Onto free ground beside a tile it keeps, so it stays one piece.
+            const onto = failed === null ? free(u) : -1;
+            if (onto >= 0) {
               on.plot[onto] = from + u;
               grown[u]?.push(onto);
               return true;
             }
+            for (const [giver, taker, t] of moves.toReversed()) give(taker, giver, t);
+            failed ??= `${chain[1] ?? -1},${u}`;
             continue;
           }
         }
