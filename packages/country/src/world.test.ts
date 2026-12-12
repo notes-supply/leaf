@@ -130,7 +130,7 @@ describe("a site's land made from the world's files", () => {
     onItsOutline(landParts(gL, homeRule()), gL.inside);
 
     const streamed = drawn((x) => (x >= 190 && x < 193 ? "water" : "grass"));
-    const S = site(100, 100, 200, 160, ruleNeeds(homeRule(builtOf(builtYard(1)))));
+    const S = site(70, 80, 260, 200, ruleNeeds(homeRule(builtOf(builtYard(1)))));
     const gS = worldSiteGround(streamed, S, 0);
     const sParts = landParts(gS, homeRule(builtOf(builtYard(1))));
     onItsOutline(sParts, gS.inside);
