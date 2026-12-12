@@ -1,0 +1,275 @@
+/*
+ * A piece's clock on its card (`section.ts`): a sheet of two columns, what a row is about and its
+ * number. Every number is at the right of the same column and every field is the same width, so
+ * nothing moves as a clock is dragged or typed. A group's label says its unit, once.
+ */
+.clk-rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(var(--u) * 62);
+  align-items: center;
+  gap: var(--k-row-gap) var(--k-inline-gap);
+  color: var(--k-cream);
+  font: var(--f-ui);
+  overflow-wrap: normal;
+}
+.clk-wide,
+.clk-top {
+  grid-column: 1 / -1;
+}
+.clk-rows .k-label {
+  white-space: nowrap;
+}
+/* The section's name on its rule, and what sets the clock at a press. */
+.clk-head {
+  display: flex;
+  align-items: center;
+  gap: var(--k-inline-gap);
+  min-width: 0;
+}
+.clk-head > .k-label {
+  flex: 1;
+}
+.clk-what {
+  min-width: 0;
+  color: var(--k-dim);
+  white-space: nowrap;
+}
+/* A thing's name wraps between its words, as it does anywhere. */
+.clk-what > .k-thing {
+  color: var(--k-cream);
+  white-space: normal;
+}
+/* A number that is read ends where a field's does: a field's edge and its own space in. */
+.clk-val {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--k-label-gap);
+  padding-right: var(--k-inline-gap);
+  font: var(--f-name);
+  white-space: nowrap;
+}
+.clk-field {
+  width: 100%;
+  min-width: 0;
+  text-align: right;
+}
+/* Text that is no sum, or a clock the yard would refuse. */
+.clk-field.bad {
+  border-color: var(--k-coral);
+  color: var(--k-coral);
+}
+.clk-field.shake {
+  animation: k-shake 0.3s;
+}
+.clk-field:read-only {
+  border-color: var(--k-edge);
+}
+.clk.refused .clk-slots {
+  color: var(--k-coral);
+}
+/* Between what is set and what is read: the rule a label sits on, without a label. */
+.clk-rule {
+  height: var(--u);
+  background: #8a5a22;
+}
+/* Under 100% while it is locked: what unlocks it, at the right. */
+.clk-locked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--k-label-gap) var(--k-inline-gap);
+}
+.clk-locked > .k-thing {
+  margin-left: auto;
+}
+
+/*
+ * The slider: a groove from 0 to 250 with a peg to drag, gold up to the peg. `--at` is where
+ * something is along it, 0 to 1, put on a whole art pixel. Marks stand at 50, 100, 150, 200 and
+ * 250, where the peg holds; each stretch between the last four is one slot, with its pip under it.
+ * Where the clock may not go (under 100 while that is locked, past what the yard's slots allow) the
+ * groove is dark and dotted.
+ */
+.clk-top {
+  display: grid;
+}
+.clk-top > * {
+  grid-area: 1 / 1;
+}
+.clk-slide,
+.clk-slide * {
+  --x: round(nearest, calc(var(--at) * 100%), var(--u));
+}
+.clk-slide {
+  /* Half a peg at each end, so the peg at either end is whole. */
+  padding-inline: var(--k-group-gap);
+  cursor: pointer;
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.clk-rail {
+  position: relative;
+  height: calc(var(--u) * 14);
+}
+.clk-rail > i,
+.clk-pegs > i {
+  position: absolute;
+}
+.clk-groove {
+  inset: calc(var(--u) * 3) calc(var(--u) * -5);
+  border: calc(var(--u) * 2) solid transparent;
+  border-image: var(--k-f-groove) 2 / calc(var(--u) * 2);
+  background: var(--k-edge) padding-box;
+  image-rendering: pixelated;
+}
+.clk-fill {
+  left: calc(var(--u) * -3);
+  top: calc(var(--u) * 5);
+  width: calc(var(--x) + var(--u) * 3);
+  height: calc(var(--u) * 4);
+  background: linear-gradient(var(--k-gold-lt) 0 var(--u), var(--k-gold) 0 calc(100% - var(--u)), var(--k-gold-dk) 0);
+}
+.clk-shut {
+  top: calc(var(--u) * 5);
+  height: calc(var(--u) * 4);
+  background:
+    conic-gradient(var(--k-edge) 25%, transparent 0 50%, var(--k-edge) 0 75%, transparent 0) 0 0 / calc(var(--u) * 2)
+      calc(var(--u) * 2),
+    var(--k-ink);
+}
+/* From the groove's start up to 100, and from as far as the slots allow to its end: each to the frame's own edge. */
+.clk-shut.low {
+  left: calc(var(--u) * -3);
+  width: calc(var(--x) + var(--u) * 3);
+}
+.clk-shut.high {
+  left: var(--x);
+  right: calc(var(--u) * -3);
+}
+.clk-mark {
+  left: calc(var(--x) - var(--u));
+  top: calc(var(--u) * 2);
+  width: calc(var(--u) * 2);
+  height: calc(var(--u) * 10);
+  background: var(--k-cream);
+  box-shadow: 0 0 0 var(--u) var(--k-ink);
+}
+/* Half pace, quieter; and where each slot ends, in brass. */
+.clk-mark.half {
+  background: var(--k-faint);
+}
+.clk-mark.slot {
+  background: var(--k-brass);
+}
+.clk-peg {
+  left: calc(var(--x) - var(--u) * 5);
+  top: var(--u);
+  width: calc(var(--u) * 10);
+  height: calc(var(--u) * 12);
+  background: var(--k-f-knob) 0 0 / 100% 100%;
+  image-rendering: pixelated;
+}
+.clk-slide:hover .clk-peg {
+  filter: brightness(1.12);
+}
+.clk-slide:active .clk-peg {
+  translate: 0 var(--u);
+}
+/* Pieces whose clocks differ: no peg to hold and no gold, a hollow peg where each one's clock is. */
+.clk.mixed .clk-rail > :is(.clk-peg, .clk-fill) {
+  display: none;
+}
+.clk-peg.hollow {
+  filter: grayscale(1) brightness(0.7);
+}
+.clk.ro .clk-slide {
+  cursor: default;
+}
+
+/* Under the groove: the number at each mark, and between the last four a pip for each slot. */
+.clk-ticks {
+  position: relative;
+  height: calc(var(--u) * 8);
+  color: var(--k-faint);
+  font: var(--f-small);
+}
+.clk-tick,
+.clk-pip {
+  position: absolute;
+  left: var(--x);
+  top: 0;
+  height: 100%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: var(--k-label-gap);
+  white-space: nowrap;
+}
+/* A pip: a socket and how many slots the clock uses from there on. Empty, lit while used, and locked where the yard has none left for it. */
+.clk-socket {
+  width: calc(var(--u) * 4);
+  height: calc(var(--u) * 4);
+  box-shadow: inset 0 0 0 var(--u) var(--k-dim);
+}
+.clk-pip {
+  color: var(--k-dim);
+}
+.clk-pip.used {
+  color: var(--k-gold-lt);
+}
+.clk-pip.used > .clk-socket {
+  background: var(--k-gold);
+  box-shadow: inset 0 0 0 var(--u) var(--k-gold-dk);
+}
+.clk-pip > .k-i,
+.clk-pip.shut > .clk-socket {
+  display: none;
+}
+/* The kit's lock at half its size, still a whole number of pixels to each of its own. */
+.clk-pip > .k-i {
+  width: calc(var(--w) * (var(--u) - 1px));
+  height: calc(var(--h) * (var(--u) - 1px));
+}
+.clk-pip.shut > .k-i {
+  display: block;
+}
+.clk-pip.shut {
+  color: var(--k-faint);
+}
+.clk.refused .clk-pip.shut {
+  color: var(--k-coral);
+}
+
+/* A touch screen's number pad has no signs: while a field is typed in there, their keys stand where the slider was. */
+.clk-keys {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--k-label-gap);
+}
+.clk-keys > .k-btn {
+  flex: 1;
+}
+.clk.typing .clk-keys {
+  display: flex;
+}
+.clk.typing .clk-slide {
+  visibility: hidden;
+}
+
+/*
+ * A phone: a field is 40 pixels to the finger, as a small button is; and the section stands on the
+ * sheet itself, not in a well, whose edges would take the width a thing's name needs.
+ */
+@media (max-width: 659px), (max-height: 500px) {
+  .clk-field {
+    min-height: 40px;
+  }
+  .k-info-block:has(> .k-info-body > .clk) {
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+}
