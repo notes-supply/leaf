@@ -1,6 +1,7 @@
 import { fromMacro } from "@sequoia-leaf/core";
 
 import { type Listed, notesListed } from "../build/notes.ts" with { type: "macro" };
+import { sentences } from "./notes-words.ts";
 
 export interface Note {
   id: string;
@@ -8,6 +9,8 @@ export interface Note {
   title: string;
   lines: readonly string[];
   more?: readonly Part[];
+  /** Posted to Discord alone as soon as it is out, not in the day's digest. Rare: a break, a gift, something every player must act on. */
+  post?: "now";
 }
 
 export interface Part {
@@ -28,7 +31,15 @@ function readNote(v: unknown): Note {
   if (!isRecord(v) || typeof v.id !== "string" || typeof v.at !== "string" || typeof v.title !== "string")
     throw new Error(`notes: a note that does not read: ${JSON.stringify(v)}`);
   if (!isWords(v.lines)) throw new Error(`notes: the lines of ${v.id} do not read`);
-  const note: Note = { id: v.id, at: v.at, title: v.title, lines: v.lines };
+  if (v.post !== undefined && v.post !== "now")
+    throw new Error(`notes: ${v.id} has "post": ${JSON.stringify(v.post)}; only "now" reads`);
+  const note: Note = {
+    id: v.id,
+    at: v.at,
+    title: v.title,
+    lines: v.lines,
+    ...(v.post === "now" ? { post: v.post } : {}),
+  };
   if (v.more === undefined) return note;
   if (!Array.isArray(v.more)) throw new Error(`notes: the full notes of ${v.id} do not read`);
   return { ...note, more: v.more.map(readPart) };
@@ -88,24 +99,42 @@ export function toPost(notes: readonly Note[], run: Posting): Note[] {
   return due.toReversed().toSorted((a, b) => noteAt(a) - noteAt(b));
 }
 
+/** One message to a channel and the notes it carries: a note alone, or part of a digest. */
+export interface Post {
+  readonly notes: readonly Note[];
+  readonly message: unknown;
+}
+
+/**
+ * What a run posts of the notes due to a channel: each `"post": "now"` note alone, oldest first, and, on the day's digest
+ * run, the rest as one digest. Off the digest run the rest wait; nothing else marks them, so the next digest takes them.
+ */
+export function postsOf(due: readonly Note[], digest: boolean): Post[] {
+  const alone = due.filter((n) => n.post === "now").map((n) => ({ notes: [n], message: messageOf(n) }));
+  return digest ? [...alone, ...digestOf(due.filter((n) => n.post !== "now"))] : alone;
+}
+
+/** Sends each post in order, and marks every note of a post the channel took; a post it did not take leaves all its notes. */
 export async function deliver(
-  notes: readonly Note[],
-  send: (n: Note) => Promise<number>,
+  posts: readonly Post[],
+  send: (p: Post) => Promise<number>,
   keep: (n: Note) => Promise<boolean>,
 ): Promise<{ took: string[]; left: string[]; unmarked: string[] }> {
   const took: string[] = [];
   const left: string[] = [];
   const unmarked: string[] = [];
-  for (const n of notes) {
+  for (const p of posts) {
     // oxlint-disable-next-line no-await-in-loop -- in order
-    const answer = await send(n);
+    const answer = await send(p);
     if (answer < 200 || answer >= 300) {
-      left.push(n.id);
+      left.push(...p.notes.map((n) => n.id));
       continue;
     }
-    took.push(n.id);
-    // oxlint-disable-next-line no-await-in-loop -- in order
-    if (!(await keep(n))) unmarked.push(n.id);
+    for (const n of p.notes) {
+      took.push(n.id);
+      // oxlint-disable-next-line no-await-in-loop -- in order
+      if (!(await keep(n))) unmarked.push(n.id);
+    }
   }
   return { took, left, unmarked };
 }
@@ -133,6 +162,8 @@ export const PLAYTESTING = {
   invite: "https://discord.gg/3qMfM68SxH",
 } as const;
 
+const TOWN = "https://leaf.seqwawa.com/play/town/";
+
 const inDiscord = (text: string): string =>
   text.replaceAll(PLAYTESTING.word, `[${PLAYTESTING.word}](${PLAYTESTING.channel}) ([join](${PLAYTESTING.invite}))`);
 
@@ -140,7 +171,7 @@ export const messageOf = (n: Note): unknown => ({
   embeds: [
     {
       title: n.title,
-      url: "https://leaf.seqwawa.com/play/town/",
+      url: TOWN,
       description: [
         ...n.lines,
         ...(n.more ?? []).map((p) => `**${p.head}**\n${p.points.map((t) => `- ${t}`).join("\n")}`),
@@ -153,3 +184,38 @@ export const messageOf = (n: Note): unknown => ({
     },
   ],
 });
+
+/** Discord's most characters in a message's content. */
+export const CONTENT_MOST = 2000;
+const DIGEST_HEAD = "**what changed in town**";
+const DIGEST_FOOT = `the rest of each is in the [News tab](<${TOWN}>).`;
+
+const digestLine = (n: Note): string =>
+  inDiscord(`- **${n.title}**: ${sentences(n.lines[0] ?? "")[0] ?? ""}`.trimEnd());
+
+/**
+ * The day's digest: each note's title and first sentence, newest first, under one head and over a link to the News tab. One
+ * that would pass Discord's 2,000 characters goes on in a second post, between notes, never through one.
+ */
+export function digestOf(notes: readonly Note[]): Post[] {
+  const room = CONTENT_MOST - DIGEST_HEAD.length - DIGEST_FOOT.length - 2;
+  const parts: { notes: Note[]; lines: string[]; size: number }[] = [];
+  for (const n of notes.toSorted(newestFirst)) {
+    const line = digestLine(n).slice(0, room);
+    const last = parts.at(-1);
+    if (last && last.size + 1 + line.length <= room) {
+      last.notes.push(n);
+      last.lines.push(line);
+      last.size += 1 + line.length;
+    } else parts.push({ notes: [n], lines: [line], size: line.length });
+  }
+  return parts.map((p, i) => ({
+    notes: p.notes,
+    message: {
+      content: [...(i === 0 ? [DIGEST_HEAD] : []), ...p.lines, ...(i === parts.length - 1 ? [DIGEST_FOOT] : [])].join(
+        "\n",
+      ),
+      allowed_mentions: { parse: [] },
+    },
+  }));
+}

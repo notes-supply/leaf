@@ -7,7 +7,7 @@ export const JARGON = /\b(?:way in|far mouth|as at a)\b/i;
 
 const heldFrom = (n: Note, since: number): boolean => n.at === "TBD" || Date.parse(n.at) >= since;
 
-const sentences = (line: string): string[] => line.split(/(?<=[.!?])\s+/).filter((s) => s.length > 0);
+export const sentences = (line: string): string[] => line.split(/(?<=[.!?])\s+/).filter((s) => s.length > 0);
 
 const words = (s: string): number => s.split(/\s+/).filter((w) => w.length > 0).length;
 

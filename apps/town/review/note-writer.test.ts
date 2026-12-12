@@ -6,6 +6,7 @@ import {
   type Change,
   DIFF_MOST,
   promptFor,
+  type Reading,
   readReply,
   readVoice,
   type Reply,
@@ -106,6 +107,11 @@ describe("the answer", () => {
         lines: ["there's a chat in town. press Enter, type, regret."],
       },
     });
+  });
+
+  test("a note the writer says must post now is marked to post alone; any other waits for the digest", () => {
+    const at = (now: boolean): Reading => readReply(reply({ why: "a gift", note: note({ now }) }), NOW, free);
+    expect([at(true), at(false)].map((r) => r.kind === "note" && r.note.post)).toEqual(["now", undefined]);
   });
 
   test("a bad id and a taken id are faults", () => {

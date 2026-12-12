@@ -1,6 +1,6 @@
 # Patch notes
 
-Each file here (`<id>.json`) is one entry in the in-game News tab and one announcement in Discord (`.github/workflows/news.yml`). Never delete an old note.
+Each file here (`<id>.json`) is one entry in the in-game News tab. In Discord it is a line in the day's digest, or, with `"post": "now"`, a post of its own as soon as it is out (`.github/workflows/news.yml`). Never delete an old note.
 
 ## Writing style
 

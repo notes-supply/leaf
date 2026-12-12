@@ -1,4 +1,4 @@
-import { deliver, everyPage, messageOf, type Note, NOTES, toPost } from "../src/notes.ts";
+import { deliver, everyPage, type Note, NOTES, type Post, postsOf, toPost } from "../src/notes.ts";
 import { addedBy, unrecorded } from "./added.ts";
 
 const WORKFLOW = ".github/workflows/news.yml";
@@ -30,6 +30,8 @@ const HEADERS = {
 };
 const CHANNEL = env("NAME");
 const DRY = process.argv.includes("--dry");
+// The day's digest run (17:00 UTC, or by hand): the notes not posted at once go out together.
+const DIGEST = process.env["DIGEST"] === "true";
 const PAGE = 100;
 const contextOf = (id: string): string => `news/${CHANNEL}/${id}`;
 
@@ -68,23 +70,26 @@ const shas = [...new Set(due.flatMap((n) => added.get(n.id)?.sha ?? []))];
 const taken = new Set<string>();
 for (const set of await Promise.all(shas.map(marked))) for (const context of set) taken.add(context);
 const untaken = due.filter((n) => !taken.has(contextOf(n.id)));
+const posts = postsOf(untaken, DIGEST);
+const waiting = untaken.length - posts.reduce((sum, p) => sum + p.notes.length, 0);
 
 if (DRY) {
-  const would = untaken.map((n) => n.id).join(", ") || "none";
+  const would = posts.map((p) => p.notes.map((n) => n.id).join(" + ")).join(", ") || "none";
   console.log(
-    `${CHANNEL}: ${due.length} due, ${due.length - untaken.length} marked taken; would post ${untaken.length} (${would}).`,
+    `${CHANNEL}: ${due.length} due, ${due.length - untaken.length} marked taken, ${waiting} waiting for the digest; would post ${posts.length} (${would}).`,
   );
+  for (const p of posts) console.log(JSON.stringify(p.message, null, 2));
   process.exit(0);
 }
 
 const WEBHOOK = new URL(env("WEBHOOK"));
 WEBHOOK.searchParams.set("wait", "true");
 
-async function send(n: Note): Promise<number> {
+async function send(p: Post): Promise<number> {
   const answer = await fetch(WEBHOOK, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(messageOf(n)),
+    body: JSON.stringify(p.message),
     signal: AbortSignal.timeout(15_000),
   }).then(
     (res) => res.status,
@@ -103,9 +108,12 @@ async function keep(n: Note): Promise<boolean> {
   return res?.ok === true;
 }
 
-const { took, left, unmarked } = await deliver(untaken, send, keep);
-console.log(`${CHANNEL}: took ${took.length} (${took.join(", ") || "none"}); left ${left.length} for the next run.`);
-for (const id of left) console.log(`::error::${CHANNEL} did not take the note ${id}; the next run tries it again.`);
+const { took, left, unmarked } = await deliver(posts, send, keep);
+console.log(
+  `${CHANNEL}: took ${took.length} in ${posts.length} posts (${took.join(", ") || "none"}); left ${left.length}; ${waiting} wait for the digest.`,
+);
+for (const id of left)
+  console.log(`::error::${CHANNEL} did not take the note ${id}; the next run that posts it tries it again.`);
 for (const id of unmarked)
   console.log(`::error::${CHANNEL} took the note ${id}, but it could not be marked; the next run may post it again.`);
 process.exitCode = left.length + unmarked.length > 0 ? 1 : 0;
