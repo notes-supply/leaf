@@ -200,9 +200,14 @@ export function homesFor(world: World, text: string, bodies: Bodies, taken: (sit
   return tried;
 }
 
+/** What the sweep would hold a laying on a home for (`lostOf`, the sweep's), none where it lays it. */
+export type Holds = (home: Home, laid: Exclude<Placing, { readonly refused: unknown }>) => readonly string[];
+
 /**
- * The first of `homes` (as `homesFor` orders them) with room for all the land the yard owns, and the yard laid there,
- * each refusal said in `said`; null where none takes it: it is laid off the world.
+ * The first of `homes` (as `homesFor` orders them) with room for all the land the yard owns and a laying there the
+ * sweep would not hold (`holds`: its look, a gate line, all of that site's laying), and the yard laid there; where each
+ * that has room holds it, the first of those, held (12-12, the lead). Each refusal and hold said in `said`; null where
+ * none has room: it is laid off the world.
  */
 export function firstTaking(
   homes: readonly (Home | null)[],
@@ -210,14 +215,23 @@ export function firstTaking(
   bodies: Bodies,
   said: string[] = [],
   pace: () => void = still,
-): { readonly index: number; readonly laid: Placing } | null {
+  holds: Holds = () => [],
+): { readonly index: number; readonly laid: Placing; readonly held: readonly string[] } | null {
+  let first: { readonly index: number; readonly laid: Placing; readonly held: readonly string[] } | null = null;
   for (const [index, home] of homes.entries()) {
     if (home === null) continue;
     const laid = relaid(home, text, bodies, pace);
-    if (!("refused" in laid)) return { index, laid };
-    said.push(`a ${home.site.yard.w}x${home.site.yard.h} yard box: ${laid.refused}, ${laid.why}`);
+    const box = `a ${home.site.yard.w}x${home.site.yard.h} yard box`;
+    if ("refused" in laid) {
+      said.push(`${box}: ${laid.refused}, ${laid.why}`);
+      continue;
+    }
+    const held = holds(home, laid);
+    if (held.length === 0) return { index, laid, held };
+    said.push(`${box}: held, ${held.join(", ")}`);
+    first ??= { index, laid, held };
   }
-  return null;
+  return first;
 }
 
 /** The home Leaf picks for a yard of before the world that has none, and the yard laid there (`homesFor`, `firstTaking`); null where none takes it. */
@@ -228,9 +242,10 @@ export function houseFor(
   bodies: Bodies,
   taken: (site: Site) => boolean,
   said: string[] = [],
-): { readonly site: Site; readonly laid: Placing } | null {
+  holds: Holds = () => [],
+): { readonly site: Site; readonly laid: Placing; readonly held: readonly string[] } | null {
   const sites = homesFor(world, text, bodies, taken);
-  const took = firstTaking(sites.map(homeOf), text, bodies, said);
+  const took = firstTaking(sites.map(homeOf), text, bodies, said, still, holds);
   const site = took === null ? undefined : sites[took.index];
-  return took === null || site === undefined ? null : { site, laid: took.laid };
+  return took === null || site === undefined ? null : { site, laid: took.laid, held: took.held };
 }

@@ -414,7 +414,8 @@ export function lookOf(after: F.Yard): {
     if (p !== F.NONE) (tilesOf.get(p) ?? tilesOf.set(p, []).get(p) ?? []).push(i);
   });
   const dry = (i: number): boolean => ownsAt(after, i) && after.land.water[i] !== 1 && !F.redwoodAt(after, i);
-  const sale = offered(after);
+  // Those carried on (kept apart, `n-`): a natural plot round the land, for sale or not, is the ground's own (12-12, the lead).
+  const sale = offered(after).filter((p) => p.id.startsWith("n-"));
   // Its plots: those it owns, could buy, and every plot round its land, as the land maker lays them (its crown's fields).
   const owns = (p: number): boolean => F.isPlot(p) && after.plots.includes(p);
   const theirs = (p: number): boolean =>

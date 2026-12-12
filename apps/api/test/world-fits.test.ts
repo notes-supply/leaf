@@ -8,7 +8,7 @@ import * as F from "@sequoia-leaf/factory";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
-import { houseFor, placing, relaid, worldGround } from "../src/world/land.ts";
+import { homesFor, houseFor, placing, relaid, worldGround } from "../src/world/land.ts";
 
 const world = readWorld(
   readFileSync(fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/world.json")), "utf8"),
@@ -188,3 +188,34 @@ describe("one rule for a yard's land (leaf#697's bot: a card refused site 4 whil
 });
 
 const idOf = (body: string): string => new Bun.CryptoHasher("sha256").update(body).digest("hex");
+describe("the sweep houses a yard where it would not hold it (12-12, the lead)", () => {
+  const text = F.encode(staged("small"));
+  const homeAt = ({ site, place }: (typeof homes)[number]) => ({ ground, site, place });
+  const at = (site: (typeof world.sites)[number]) => homeAt({ site, place: world.sites.indexOf(site) });
+  const suggested = homesFor(world, text, new Map(), () => false);
+  it("lays it on the next home suggested where the first would hold it", () => {
+    const [first, second] = suggested;
+    const got = houseFor(
+      world,
+      at,
+      text,
+      new Map(),
+      () => false,
+      [],
+      (h) => (h.site.id === first?.id ? ["look"] : []),
+    );
+    expect([got?.site.id, got?.held]).toEqual([second?.id, []]);
+  });
+  it("holds it on the first where every home would", () => {
+    const got = houseFor(
+      world,
+      at,
+      text,
+      new Map(),
+      () => false,
+      [],
+      () => ["look"],
+    );
+    expect([got?.site.id, got?.held]).toEqual([suggested[0]?.id, ["look"]]);
+  });
+});

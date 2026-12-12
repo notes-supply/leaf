@@ -1493,6 +1493,11 @@ const REPAIRS = 6;
 const FILL = 6;
 /** Rows of ground next to the land behind a plot's front that no other plot grows over, about (`crownOn`). */
 const KEEP_FRONT = 4;
+/** How many plots for sale past the next a stretch of edge too small for it may take instead (`crownOn`). */
+const LOOK_AHEAD = 4;
+/** Of a plot for sale's tiles, how many the ground behind a stretch of edge must hold for its front there: it grows over
+ * the natural ground beside for the rest (`crownOn`). */
+const FIT = 0.7;
 
 /** Smooth unevenness over the ground, 0 to 1, with knots `apart` tiles apart, by `salt`. */
 const smoothOf =
@@ -1550,7 +1555,7 @@ interface Crown {
   readonly whole: boolean;
   /** How near its fields come to the look (`look.ts`): how many fail it, and by how much past its bounds all told. */
   readonly faults: { readonly failing: number; readonly excess: number };
-  /** How many of its fields are ribbons (`ribbon`, `look.ts`): one, and the chance is not laid. */
+  /** How many of its fields are ribbons (`ribbon`, `look.ts`) or plots it could buy past `LOOK.most`: one, and the chance is not laid. */
   readonly ribbons: number;
 }
 
@@ -1722,6 +1727,7 @@ function crownOn(
   // site's edge): a plot it could buy fronts none with less left than it is laid to, the plots before it counted.
   const partOf = new Int32Array(n).fill(-1);
   const sizes: number[] = [];
+  const outer: boolean[] = [];
   for (let i = 0; i < n; i++) {
     if (partOf[i] !== -1 || dist[i] === -1) continue;
     const piece = [i];
@@ -1733,6 +1739,8 @@ function crownOn(
           piece.push(j);
         }
     sizes.push(piece.length);
+    // Ground reaching the site's edge (or the land's), not a hollow its own land closes in.
+    outer.push(piece.some((t) => besideOf(t, g.w, g.h, near).some((j) => j < 0 || g.inside[j] !== 1)));
   }
   let left = sizes.slice();
   const cramped = (t: number, o: { readonly tiles: number }): boolean => (left[partOf[at(t)] ?? -1] ?? 0) < o.tiles;
@@ -1785,11 +1793,12 @@ function crownOn(
       pos += len;
     }
   };
-  // Each a front long enough that the ground behind it where it lies, as deep as a field of its size may be, holds it
-  // and some (`SPARE`): at least its side, about, at first; then deeper fields with fronts of two thirds their side,
-  // then of `FRONT`, where the edge is too short. Shallow ground before one goes to natural fields; the gaps between
-  // them, shares of the edge left as wide as they lay round the land before.
-  const sideMost = (tiles: number): number => Math.max(FRONT, Math.round(0.65 * Math.sqrt(tiles)));
+  // Each plot it could buy a front by the room behind it (12-12, the lead), not by its share of the edge: the ground
+  // behind the edge out to the least depth that holds them all and some (`SPARE`), counted along the edge, a front cut
+  // where the count reaches its plot's size. Where the site's outline or water lies close behind (under a half of that
+  // depth, about) the edge goes to natural fields; the ground left over, to natural fields between them, by how far
+  // round the next lay before. Taken in the order they lay round the land; where that leaves one no room, those worked
+  // from the land first (`reorderedBy`); then deeper; then land apart (`apart`). None found, the home refuses.
   const deeps = new Map<number, Float64Array>();
   for (const [e, cell] of cellOf) deeps.set(e, Float64Array.from(cell, (i) => dist[i] ?? 0).toSorted());
   const within = (t: number, deep: number): number => {
@@ -1803,86 +1812,166 @@ function crownOn(
     }
     return lo;
   };
-  const reachedEdge = Math.max(1, round.filter((_e, t) => !shallow(t)).length);
-  const asked = order.reduce((a, o) => a + o.tiles, 0);
-  const lengthAt = (t0: number, o: (typeof order)[number], k: number, deeper: number): number => {
-    const deep = 5.5 * Math.sqrt(o.tiles) * 1.6 * 1.25 ** deeper;
-    // Its share of the edge the land's depot reaches, in proportion to its tiles, and no less than a front.
-    const share = Math.max(FRONT, Math.floor((0.9 * reachedEdge * o.tiles) / Math.max(1, asked)));
-    const least =
-      deeper === 0 ? Math.min(sideOf(o.tiles, k), share) : deeper < 2 ? Math.min(sideMost(o.tiles), share) : FRONT;
-    let [len, held] = [0, 0];
-    const ask = o.tiles * (deeper < 3 ? SPARE : 1);
-    for (
-      ;
-      (len < least || held < ask) &&
-      len < round.length &&
-      !unreached(t0 + len) &&
-      !(o.reach && sizing.apart && cutOff(t0 + len));
-      len++
-    )
-      held += within(t0 + len, deep);
-    return len;
+  let deepest = 0;
+  for (let i = 0; i < n; i++) deepest = Math.max(deepest, dist[i] ?? 0);
+  const askOf = (o: { readonly tiles: number }): number => o.tiles * SPARE;
+  const asked = order.reduce((a, o) => a + askOf(o), 0);
+  // Ground behind a stretch of edge (five tiles of it) shallower than about a half of `deep`, or of a square field of a
+  // plot's size where that is less: no front there.
+  const fieldDeep = Math.sqrt(order.reduce((a, o) => a + o.tiles, 0) / Math.max(1, order.length));
+  const thin = (t: number, deep: number): boolean => {
+    let held = 0;
+    for (let r = t - 2; r <= t + 2; r++) held += within(r, deep);
+    return held < 5 * 0.5 * Math.min(deep / 5.5, fieldDeep);
   };
-  const start = pos;
-  for (let deeper = 0; ; deeper++) {
-    sizing.apart = deeper >= 3;
-    if (deeper === 6) throw new Refusal("This site has no room for the land your yard could buy next.");
-    // Last, where the land its depot reaches is short: those worked from it before on it as it comes round, the others on
-    // the rest, each kind in the order they lay, so no edge is passed over for want of one.
-    if (deeper === 5)
-      order = reorderedBy(
-        order,
-        start,
-        (t) => shallow(t),
-        (t) => cutOff(t),
-        (t, o, k) => lengthAt(t, o, k, 4),
-        round.length,
-      );
-    // How much edge they take, laid end to end.
-    let t = start;
-    left = sizes.slice();
-    const lens: number[] = [];
-    for (const [k, o] of order.entries()) {
-      while ((shallow(t) || cramped(t, o) || (o.reach && sizing.apart && cutOff(t))) && t - start < round.length) t++;
-      using(t, o);
-      lens.push(lengthAt(t, o, k, deeper));
-      t += lens[k] ?? 0;
+  // No front in a hollow its own land closes in: natural fields there.
+  const hollow = (t: number): boolean => outer[partOf[at(t)] ?? -1] === false;
+  const open1 = (t: number, deep: number): boolean => !shallow(t) && !hollow(t) && !thin(t, deep);
+  const capOf = (deep: number): number => {
+    let c = 0;
+    for (let t = start; t < start + round.length; t++) if (open1(t, deep)) c += within(t, deep);
+    return c;
+  };
+  // The least depth (in the flood's steps) whose ground along the edge holds them all.
+  const leastDeep = (): number => {
+    let [lo, hi] = [0, deepest];
+    if (capOf(hi) < asked) return -1;
+    while (lo < hi) {
+      const m = (lo + hi) >> 1;
+      if (capOf(m) >= asked) hi = m;
+      else lo = m + 1;
     }
-    if (t - start > round.length || lens.some((l) => l < FRONT)) continue;
-    // Laid with the gaps as they lay round the land, else end to end with the gap after the last.
-    const share = round.length - (t - start);
-    let laid = false;
-    for (const spare of [share, 0]) {
-      fronts.length = 0;
-      pos = start;
-      laid = true;
-      left = sizes.slice();
-      for (const [k, o] of order.entries()) {
+    return lo;
+  };
+  type Wanted = (typeof order)[number];
+  let laidOrder: Wanted[] = [];
+  const layAt = (deep: number, ord: readonly Wanted[], gaps: boolean): boolean => {
+    fronts.length = 0;
+    pos = start;
+    left = sizes.slice();
+    const usable = (t: number, o: Wanted): boolean =>
+      open1(t, deep) && !cramped(t, o) && !(o.reach && sizing.apart && cutOff(t));
+    // The ground still to come along the edge, from each tile of it on.
+    const after = new Float64Array(round.length + 1);
+    for (let u = round.length - 1; u >= 0; u--)
+      after[u] = (after[u + 1] ?? 0) + (open1(start + u, deep) ? within(start + u, deep) : 0);
+    const still = (t: number): number => after[Math.min(round.length, Math.max(0, t - start))] ?? 0;
+    const spare = Math.max(0, capOf(deep) - asked);
+    let need = asked;
+    // In the order they lay, but a stretch too small for the next goes to the first of the few after it it holds.
+    const queue = [...ord];
+    const placed: Wanted[] = [];
+    while (queue.length > 0) {
+      let o: Wanted | undefined;
+      for (;;) {
+        const head = queue[0];
+        if (head === undefined) return false;
         let skip = 0;
-        // One whose things were worked from the land before fronts the land its depot reaches, wherever it lies.
-        const apartFor = (t: number): boolean => o.reach && sizing.apart && cutOff(t);
-        while ((shallow(pos + skip) || cramped(pos + skip, o) || apartFor(pos + skip)) && pos + skip < end) skip++;
+        while (pos + skip < end && !queue.slice(0, LOOK_AHEAD).some((q) => usable(pos + skip, q))) skip++;
         if (skip > 0) fieldsIn(skip);
-        using(pos, o);
-        const len = lengthAt(pos, o, k, deeper);
-        const rest = lens.slice(k + 1).reduce((a, l) => a + l, 0);
-        if (len < FRONT || pos + len + (spare === 0 ? 0 : rest) > end) {
-          laid = false;
+        if (pos >= end) return false;
+        // The ground behind the stretch from here, for each of the next few.
+        const fits = queue.slice(0, LOOK_AHEAD).find((q) => {
+          let [len, held] = [0, 0];
+          while (pos + len < end && usable(pos + len, q) && (held < q.tiles || len < FRONT))
+            held += within(pos + len++, deep);
+          return held >= FIT * q.tiles && len >= FRONT;
+        });
+        if (fits !== undefined) {
+          o = fits;
           break;
         }
-        fronts.push({ k, tiles: o.tiles, least: o.least, edge: Array.from({ length: len }, (_, u) => at(pos + u)) });
-        pos += len;
-        const next = order[k + 1] ?? first;
-        if (next === undefined || spare === 0) continue;
-        const turn = (bearing(next.mx, next.mz) - bearing(o.mx, o.mz) + 4 * Math.PI) % (2 * Math.PI) || 2 * Math.PI;
-        const gap = k === order.length - 1 ? end - pos : Math.round((spare * turn) / (2 * Math.PI));
-        fieldsIn(Math.max(0, Math.min(gap, end - pos - rest)));
+        let len = 0;
+        while (pos + len < end && queue.slice(0, LOOK_AHEAD).some((q) => usable(pos + len, q))) len++;
+        fieldsIn(Math.max(1, len));
+      }
+      queue.splice(queue.indexOf(o), 1);
+      let [len, held] = [0, 0];
+      while (pos + len < end && (len < FRONT || held < askOf(o)) && usable(pos + len, o)) {
+        held += within(pos + len, deep);
+        len++;
+      }
+      using(pos, o);
+      fronts.push({
+        k: placed.length,
+        tiles: o.tiles,
+        least: o.least,
+        edge: Array.from({ length: len }, (_, u) => at(pos + u)),
+      });
+      placed.push(o);
+      pos += len;
+      need -= askOf(o);
+      const next = queue[0] ?? first;
+      if (!gaps || next === undefined || queue.length === 0) continue;
+      // Natural fields after it, out of the ground to spare, as far round as the next lay before: never what the rest need.
+      const turn = (bearing(next.mx, next.mz) - bearing(o.mx, o.mz) + 4 * Math.PI) % (2 * Math.PI) || 2 * Math.PI;
+      let [gap, kept] = [0, 0];
+      const want = (spare * turn) / (2 * Math.PI);
+      while (pos + gap < end && kept < want && still(pos + gap + 1) >= need) {
+        kept += open1(pos + gap, deep) ? within(pos + gap, deep) : 0;
+        gap++;
+      }
+      fieldsIn(gap);
+    }
+    laidOrder = placed;
+    return true;
+  };
+  const start = pos;
+  let laid = order.length === 0;
+  for (const apart of [false, true]) {
+    if (laid) break;
+    sizing.apart = apart;
+    const least = leastDeep();
+    if (least < 0) continue;
+    const reordered = (): Wanted[] =>
+      reorderedBy(
+        order,
+        start,
+        (t) => !open1(t, least),
+        cutOff,
+        (t, o) => {
+          let [len, held] = [0, 0];
+          while (len < round.length && (len < FRONT || held < askOf(o)) && open1(t + len, least)) {
+            held += within(t + len, least);
+            len++;
+          }
+          return len;
+        },
+        round.length,
+      );
+    // Last, each the stretch of edge with most ground left, the largest first; along each stretch as they lay.
+    const packed = (deep: number): Wanted[] => {
+      const stretches: { from: number; room: number }[] = [];
+      for (let t = start; t < start + round.length; t++) {
+        if (!open1(t, deep)) continue;
+        if (t === start || !open1(t - 1, deep)) stretches.push({ from: t, room: 0 });
+        const last = stretches.at(-1);
+        if (last) last.room += within(t, deep);
+      }
+      const into = new Map<Wanted, number>();
+      for (const o of order.toSorted((a, c) => c.tiles - a.tiles || a.p - c.p)) {
+        let best = 0;
+        stretches.forEach((st, k) => {
+          if (st.room > (stretches[best]?.room ?? -Infinity)) best = k;
+        });
+        into.set(o, best);
+        const st = stretches[best];
+        if (st) st.room -= askOf(o);
+      }
+      return order.toSorted((a, c) => (into.get(a) ?? 0) - (into.get(c) ?? 0));
+    };
+    for (const deep of [least * 1.25, least, least * 1.6, least * 2.2].map((d) => Math.min(deepest, Math.round(d)))) {
+      for (const ord of [order, reordered(), packed(deep)]) {
+        for (const gaps of [true, false]) if (!laid) laid = layAt(deep, ord, gaps);
+        if (laid) {
+          order = laidOrder;
+          break;
+        }
       }
       if (laid) break;
     }
-    if (laid) break;
   }
+  if (!laid) throw new Refusal("This site has no room for the land your yard could buy next.");
   if (order.length === 0) fieldsIn(round.length);
   if (pos < end) fieldsIn(end - pos);
   // Each tile to the field whose front its nearest edge tile is on, moved round the edge by a little that grows with its
@@ -2202,9 +2291,10 @@ function crownOn(
   );
   // How near each field comes to the look: the fields failing it, and by how much past its bounds all told.
   let [failing, excess, ribbons] = [0, 0, 0];
-  fronts.forEach((_f, c) => {
+  // Of the plots it could buy alone: a natural field round the land is the site's own (12-12, the lead).
+  fronts.forEach((f, c) => {
     const tiles = tilesOf[c] ?? [];
-    if (tiles.length === 0) return;
+    if (tiles.length === 0 || f.k < 0) return;
     const looks = fieldLook(
       toCome,
       g.w,
@@ -2215,8 +2305,9 @@ function crownOn(
       (i) => owned(i) || (claim[i] ?? -1) >= 0,
       NONE,
     );
-    if (ribbon(looks)) ribbons++;
     const past = fieldExcess(looks);
+    // A ribbon, or a plot it could buy any count of whose look is past twice its bound (12-12, the lead): not a field.
+    if (ribbon(looks) || [...past.values()].some((v) => v > LOOK.most)) ribbons++;
     if (past.size === 0) return;
     failing++;
     for (const v of past.values()) excess += v;

@@ -29,6 +29,8 @@ export const LOOK = {
   straight: 12,
   /** Tiles on no plot between the yard's land and the plots round it, at most, a land. */
   moat: 8,
+  /** How far past its bound any count of a plot for sale's look may be, as a share of it: past it, no laying has it. */
+  most: 1,
 } as const;
 
 export interface FieldLook {

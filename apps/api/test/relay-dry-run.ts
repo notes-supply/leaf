@@ -18,7 +18,7 @@ import * as F from "@sequoia-leaf/factory";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { type Home, houseFor, landsOf, preWorld, relaid, worldGround } from "../src/world/land.ts";
-import { gateIn, sweepHolds } from "../src/world/relay-gate.ts";
+import { gateIn, lostOf, sweepHolds } from "../src/world/relay-gate.ts";
 import { forSale, lookTally, type Relay, relayOf, SHAPES, spread, WATER_SIDE } from "./relay-check.ts";
 
 const path = process.argv[2];
@@ -97,7 +97,17 @@ for (const { player, state } of rows) {
   const held = homeOf.get(player);
   const tried: string[] = [];
   const pick =
-    held === undefined ? houseFor(world, homeAt, state, have, (s) => taken.has(s.id), tried)?.site : undefined;
+    held === undefined
+      ? houseFor(
+          world,
+          homeAt,
+          state,
+          have,
+          (s) => taken.has(s.id),
+          tried,
+          (h, laid) => lostOf(state, have, laid, true, { after: gateIn(h.site) }),
+        )?.site
+      : undefined;
   if (pick !== undefined) {
     taken.add(pick.id);
     tally.housed++;
