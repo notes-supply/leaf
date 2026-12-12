@@ -882,7 +882,7 @@ const CONTACT = 8;
 const CHAINS = 24;
 
 /** The ways a re-lay tries to lay the plots a yard could buy whole before it holds the yard (`offersOn`). */
-const LAYINGS = 8;
+const LAYINGS = 16;
 
 /** The id a plot a yard could buy next carries on under on its land laid again. */
 export const offerId = (id: string): string => `n-${baseId(id)}`;
@@ -944,7 +944,7 @@ function offersOn(g: SiteGround, on: Laying, b: Built, [dx, dy]: readonly [numbe
     const laid = layOffers(
       wanted.toSorted((x, z) => Number(z.held) - Number(x.held) || way(x, z)),
       n % 2 === 1,
-      n >= LAYINGS / 2,
+      n >= 4 ? (n - 4) / (LAYINGS - 4) : -1,
     );
     if (laid !== null) return laid;
     // Taken up again for the next way.
@@ -1041,11 +1041,11 @@ function offersOn(g: SiteGround, on: Laying, b: Built, [dx, dy]: readonly [numbe
   }
 
   /** The plots in `order` laid whole (`bySize`: each grows by its size a turn, else a tile), or null where one is not. */
-  function layOffers(order: readonly (typeof wanted)[number][], bySize: boolean, spread: boolean): Carried[] | null {
-    // Spread (`spread`): each its own stretch of the land's edge, the stretches round it in the order the plots lay round
-    // it, so none is crowded into a corner by the outline.
+  function layOffers(order: readonly (typeof wanted)[number][], bySize: boolean, spread: number): Carried[] | null {
+    // Spread (`spread`, 0 or more: how far round the stretches start, in stretches): each its own stretch of the land's
+    // edge, the stretches round it in the order the plots lay round it, so none is crowded into a corner by the outline.
     const spot = new Map<number, number>();
-    if (spread) {
+    if (spread >= 0) {
       let [cx, cz, cn] = [0, 0, 0];
       on.plot.forEach((q, j) => {
         if ((q ?? NONE) < from) [cx, cz, cn] = [cx + (j % g.w), cz + Math.floor(j / g.w), cn + 1];
@@ -1057,7 +1057,8 @@ function offersOn(g: SiteGround, on: Laying, b: Built, [dx, dy]: readonly [numbe
         .toSorted((a, b) => bearing(a % g.w, Math.floor(a / g.w)) - bearing(b % g.w, Math.floor(b / g.w)) || a - b);
       const round = order.toSorted((a, b) => bearing(a.mx, a.mz) - bearing(b.mx, b.mz) || a.p - b.p);
       round.forEach(({ p }, k) => {
-        const at = edge[Math.floor(((k + 0.5) * edge.length) / Math.max(1, round.length))];
+        const at =
+          edge[Math.floor(((k + 0.5 + spread) * edge.length) / Math.max(1, round.length)) % Math.max(1, edge.length)];
         if (at !== undefined) spot.set(p, at);
       });
     }
