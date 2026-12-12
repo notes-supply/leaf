@@ -50,7 +50,7 @@ function heardInside(msg: Exclude<ToTown, { town: "ready" | "leave" }>, asks: As
 export function goIn(game: Game, asks: Asks): Visit {
   closeCard();
   const root = must(document.getElementById("door"), "door");
-  const frame = el("iframe", "door-frame", { title: game.name, src: withLaunch(game.url, location.href) });
+  const frame = el("iframe", "door-frame", { title: game.name, src: withLaunch(game.url, location.href), inert: true });
   const sign = el("div", "door-sign k-over", { text: "Knocking..." });
   root.replaceChildren(frame, sign);
   root.hidden = false;
@@ -72,7 +72,7 @@ export function goIn(game: Game, asks: Asks): Visit {
     window.clearTimeout(signIn);
     sign.hidden = true;
     root.querySelector(".door-note")?.remove();
-    frame.classList.add("open");
+    frame.inert = false;
     const at = spot;
     frame.animate([{ clipPath: clip(0, at) }, { clipPath: clip(reach(at), at) }], {
       duration: OPENING,
