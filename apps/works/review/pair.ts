@@ -2,7 +2,7 @@
  * A tier-2 pair of the Works: the same views at two commits, side by side at native size.
  *
  *     bun apps/works/review/pair.ts <left-ref> <right-ref> [out-dir] [--size WxH] [--yard <stage>|docks] [--serve <side>=<flags>]...
- *         [--titles] [--offers] [--cat] [--type | --spacing] [--as-player] [--time [--swiftshader]] [--only <pattern>] [--borders] [--plot <id>] [--home <site>]
+ *         [--titles] [--offers] [--cat] [--type | --spacing] [--as-player] [--time [--swiftshader]] [--only <pattern>] [--borders] [--plot <id>] [--home <site>] [--sign]
  *
  * Each ref is checked out in a worktree of its own (`git worktree add --detach`), installed, its pages
  * built with its own world data, and played on a play server of its own (`apps/api/test/play.ts --world
@@ -364,6 +364,8 @@ const secondsAt = args.indexOf("--seconds");
 const seconds = secondsAt < 0 ? 20 : Number(args.splice(secondsAt, 2)[1]);
 if (!(Number.isInteger(seconds) && seconds > 0)) throw new Error("--seconds: a whole number");
 const profiling = given("--profile");
+/** `--sign` (with `--as-player`): a plot for sale's sign pressed, by a mouse on the desktop and a finger on the phone. */
+const sign = given("--sign");
 const [leftRef = "", rightRef = "", outGiven] = args;
 if (leftRef === "" || rightRef === "" || !(W > 0 && H > 0))
   throw new Error(
@@ -669,6 +671,42 @@ function yardViews(world: WorldData, home: number): View[] {
           pan: d.at,
         })),
   );
+  // A plot for sale's sign pressed (`--sign`), as the yard opens: the PR's side alone (its hook `worksSaleSigns`).
+  const SIGN_AT = "(() => { const s = worksSaleSigns()[0]; return s ? worksScreenAt(s.x, s.y) : null; })()";
+  const signed = sign
+    ? [
+        {
+          name: "desk-sign",
+          what: "a plot for sale's sign clicked",
+          w: W,
+          h: H,
+          ratio: 1,
+          fresh: true,
+          mine: true as const,
+          acts: [
+            ["panTo", SIGN_AT],
+            ["wait", 2500],
+            ["tapAt", SIGN_AT],
+            ["wait", 1500],
+          ],
+        },
+        {
+          name: "phone-sign",
+          what: "a plot for sale's sign tapped",
+          ...PHONE,
+          fresh: true,
+          mine: true as const,
+          acts: [
+            ["panTo", SIGN_AT],
+            ["wait", 2500],
+            ["finger", "down", SIGN_AT],
+            ["wait", 60],
+            ["finger", "up", SIGN_AT],
+            ["wait", 1500],
+          ],
+        },
+      ]
+    : [];
   // A neighbour's yard visited (`?of=`), as it opens, on the desktop.
   const visit = {
     name: "desk-visit",
@@ -770,7 +808,7 @@ function yardViews(world: WorldData, home: number): View[] {
       ],
     },
   ];
-  return [...stepped, ...panned, visit, ...mapped, ...carded];
+  return [...stepped, ...panned, visit, ...mapped, ...carded, ...signed];
 }
 
 /** The visible button whose first line is `text`, as a point to press; null while there is none. */

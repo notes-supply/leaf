@@ -43,6 +43,7 @@ import { dashes } from "./marks.ts";
 import { fromCountry, origin, toCountry } from "./origin.ts";
 import { markedTiles, pinPulse } from "./pinned.ts";
 import { alarm, blockColour, makePlan, overPlan, paintPlan, type Plan } from "./plan.ts";
+import { plotAsked } from "./press.ts";
 import { lap } from "./spent.ts";
 import { builds, eyeX, eyeY, type Group, S, standsOn, tileNudge, type Tool } from "./state.ts";
 import { type StillDrawn, stillsShown } from "./stills/drawn.ts";
@@ -163,7 +164,7 @@ export function drawPlan(
   const painted = paintPlan(plan, y, L);
   const pic = country?.cut(painted, y, L.owned, P, plan.painted) ?? painted;
   g.from(onCard(g, plan, pic), 0, 0, pic.width, pic.height, dx, dy);
-  overPlan(g, plan, y, dx, dy, S.borders, view);
+  overPlan(g, plan, y, dx, dy, S.borders, view, plotAsked(y));
   // In the country, the yard's own lamplight over its plan, as the land round it has its towns' (`map/markers.ts`).
   if (country !== null) yardLamplight(g, y, L, dx, dy, z);
   return [dx, dy];

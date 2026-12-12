@@ -49,6 +49,7 @@ import { countryOpen } from "@sequoia-leaf/kit/live.ts";
 import { aMinute, coinsText, num, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 import { folk } from "@sequoia-leaf/town/folk.ts";
 
+import { bordersAvailable } from "../borders.ts";
 import { isSpark, SPARK } from "../era.ts";
 import { out } from "../figure/out.ts";
 import { offered } from "../home/offer.ts";
@@ -502,6 +503,30 @@ const land: Ask = {
   }),
 };
 
+const ground: Ask = {
+  id: "ground",
+  ask: "see what ground a plot covers?",
+  has: () => out() !== null && landForSale(S.world).length > 0,
+  about: (o) => {
+    const p = o.picked < 0 ? undefined : S.world.land.plots[S.world.land.plot[o.picked] ?? -1];
+    return p !== undefined && !S.world.plots.includes(p.plot);
+  },
+  opens: () => 0,
+  answer: () => {
+    const sale = landForSale(S.world);
+    const first = sale[0];
+    return {
+      lines: [
+        "Point at a plot's price sign, or tap it. A dashed line goes round the ground you would get.",
+        ...(bordersAvailable(S.world)
+          ? ["Plot borders (B) outline every plot for sale at once, dimmer than your own."]
+          : []),
+      ],
+      show: first === undefined ? null : { card: first.tile, button: null },
+    };
+  },
+};
+
 /** The cheapest plot for sale that rises in price (`RISE`); null for none. */
 function risingForSale(): { readonly name: string; readonly price: number } | null {
   const w = S.world;
@@ -639,6 +664,7 @@ export const ASKS: readonly Ask[] = [
   outpost,
   feed,
   land,
+  ground,
   dearer,
   bare,
   faster,

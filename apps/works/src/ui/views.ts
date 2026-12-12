@@ -39,6 +39,7 @@ import { out } from "../figure/out.ts";
 import { cellOf, flowRows, said, SHORT, yardFlows } from "../flows.ts";
 import { layout } from "../layout.ts";
 import { alarm, makePlan, overPlan, paintPlan, type Plan } from "../plan.ts";
+import { plotAsked } from "../press.ts";
 import { innerPoints } from "../shapes.ts";
 import { eyeX, eyeY, S } from "../state.ts";
 import { smoggy, troubled, troubleGroups } from "../trouble.ts";
@@ -280,7 +281,7 @@ function mapView(_art: Art, host: HTMLElement): () => void {
     const plan = mapPlan(px);
     g.clearRect(0, 0, c.width, c.height);
     g.drawImage(paintPlan(plan, y, layout(y)), 0, 0);
-    overPlan(pen, plan, y, 0, 0, S.borders, [c.width, c.height]);
+    overPlan(pen, plan, y, 0, 0, S.borders, [c.width, c.height], plotAsked(y));
     const wrong = troubled(y);
     for (let n = 0; n < wrong.count; n++) {
       const i = wrong.tiles[n] ?? 0;

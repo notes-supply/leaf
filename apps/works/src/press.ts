@@ -23,7 +23,8 @@ import { out } from "./figure/out.ts";
 import { layout } from "./layout.ts";
 import { type OutpostSign, pressedOffer } from "./outposts/offer.ts";
 import { pressedSquare } from "./square-press.ts";
-import { tileAt, toYard } from "./state.ts";
+import { S, tileAt, toYard } from "./state.ts";
+import { place } from "./view/camera.ts";
 import { crossFirst } from "./yours.ts";
 
 /** How far round a sign's post a press is on the sign, in the yard's pixels: its board is about forty wide, over the post. */
@@ -50,6 +51,28 @@ export function signAt(w: Yard, p: Place): Tile | null {
     if (Math.abs(p.x - s.x) <= SIGN.half && p.y >= s.y - SIGN.up && p.y <= s.y + SIGN.down)
       return { x: Math.floor(s.x / TILE), y: Math.floor(s.y / TILE) };
   return null;
+}
+
+/** The tile of the plot whose sign the mouse is over, on foot round a yard on its site (`pointSign`), or null. */
+const pointed: { sign: Tile | null } = { sign: null };
+
+/** Where the mouse is (`p`, the yard's pixels; null for off the yard), as each frame is hit-tested: the sign it is over. */
+export function pointSign(p: Place | null): void {
+  pointed.sign = p !== null && pressingNow() === "foot" ? signAt(S.world, p) : null;
+}
+
+/** For a review page (`worksSaleSigns`): the middle of each plot for sale's sign board, in world tiles. */
+export const saleSigns = (): { x: number; y: number }[] =>
+  layout(S.world).signs.map((s) => ({ x: place.x + s.x / TILE, y: place.y + (s.y - SIGN.up / 2 - 4) / TILE }));
+
+/**
+ * The plot asked about, by its place in the land's list, or -1: the one whose sign the mouse is over, else the one whose
+ * card is up. What outlines a plot for sale with plot borders off (`borders.ts`, `saleOutlined`).
+ */
+export function plotAsked(w: Yard): number {
+  const { land } = w;
+  const t = pointed.sign ?? (S.picked >= 0 ? { x: S.picked % land.w, y: Math.floor(S.picked / land.w) } : null);
+  return t === null ? -1 : (land.plot[at(w, t.x, t.y)] ?? -1);
 }
 
 /**
