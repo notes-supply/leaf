@@ -114,7 +114,7 @@ const countUnworked = (y: F.Yard): void => {
   unworked.plots += n;
   unworked.yards += n > 0 ? 1 : 0;
 };
-const tally = { laid: 0, whole: 0, output: 0, goalHarder: 0, dearer: 0, lessRoom: 0 };
+const tally = { cheaper: 0, laid: 0, whole: 0, output: 0, goalHarder: 0, dearer: 0, lessRoom: 0 };
 const explained: string[] = [];
 const returned: number[] = [];
 const [goalUp, cheapUp] = [[] as number[], [] as number[]];
@@ -161,6 +161,8 @@ for (const [stage, y] of yards()) {
       tally.goalHarder++;
       goalUp.push(r.goal[1] - r.goal[0]);
     }
+    // Cheaper after: land given away beside it (12-12, the lead: a natural field priced as the ring's cheapest).
+    if (r.cheapest[0] >= 0 && r.cheapest[1] >= 0 && r.cheapest[1] < r.cheapest[0]) tally.cheaper++;
     if (r.cheapest[0] >= 0 && (r.cheapest[1] < 0 || r.cheapest[1] > r.cheapest[0])) {
       tally.dearer++;
       cheapUp.push(r.cheapest[1] < 0 ? Infinity : r.cheapest[1] - r.cheapest[0]);
@@ -214,6 +216,8 @@ console.log(`whole layout kept: ${tally.whole}; pieces given back: ${returned.le
 console.log(`output after ten minutes otherwise: ${tally.output}`);
 console.log(`goal in hand harder: ${tally.goalHarder}, by Coins ${spread(goalUp)}`);
 console.log(`cheapest land next dearer: ${tally.dearer}, by Coins ${spread(cheapUp)}`);
+console.log(`yards whose cheapest plot for sale is cheaper after than before: ${tally.cheaper} (must be 0)`);
+bad += tally.cheaper;
 console.log(`less free owned land next to what it built: ${tally.lessRoom}`);
 // Each yard's carried water and owned land, in the order laid (12-11, the lead): its longest straight shore, its pools and the largest.
 // What the owned land that rises was worth, after less before, each yard: 0 for every one (12-11, the lead).

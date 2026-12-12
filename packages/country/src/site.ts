@@ -2811,7 +2811,10 @@ function naturalOn(
   const rings = grown.rings ?? ringsOf(grown.of, grown.count, on.plot, g, grown.last, ringAt);
   // Prices and steps by size, ring and place, which nothing laid changes: first places are chosen by the steps the land
   // will have. What a plot holds chooses only its clearing.
-  const guild = new Set(first.plots.map((p) => p.id));
+  // The guild plots its first plots are, by their guild ids (a re-laid yard's kept apart, `relaidId`, `offerId`): out of
+  // their ring's line, so a natural plot round a re-laid yard costs what the ring's land it does not have yet costs, not
+  // the ring's cheapest (12-12, the lead: no field for 340 Coins beside a yard whose next plot costs thousands).
+  const guild = new Set(first.plots.map((p) => baseId(p.id)));
   const sized = middlesOf(grown.of, grown.count, g.w).map((m, p) => ({
     ring: rings[p] ?? 0,
     tiles: m.n,

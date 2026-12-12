@@ -70,7 +70,7 @@ const exposed = { clearing: 0, cleared: 0, planTunnel: 0, tickZero: 0 };
 const prices = { plots: 0, gone: 0, dearer: 0, cheaper: 0 };
 const lostBy = new Map<string, number>();
 const layout = { whole: 0, returned: [] as number[], output: 0, machines: [] as number[] };
-const seen = { goalHarder: 0, dearer: 0, lessRoom: 0 };
+const seen = { cheaper: 0, goalHarder: 0, dearer: 0, lessRoom: 0 };
 const [goalUp, cheapUp, ownedChange] = [[] as number[], [] as number[], [] as number[]];
 const boxes: string[] = [];
 const taken = new Set(homeOf.values());
@@ -176,6 +176,8 @@ for (const { player, state } of rows) {
     seen.goalHarder++;
     goalUp.push(r.goal[1] - r.goal[0]);
   }
+  // Cheaper after: land given away beside it (12-12, the lead: a natural field priced as the ring's cheapest).
+  if (r.cheapest[0] >= 0 && r.cheapest[1] >= 0 && r.cheapest[1] < r.cheapest[0]) seen.cheaper++;
   if (r.cheapest[0] >= 0 && (r.cheapest[1] < 0 || r.cheapest[1] > r.cheapest[0])) {
     seen.dearer++;
     cheapUp.push(r.cheapest[1] < 0 ? Infinity : r.cheapest[1] - r.cheapest[0]);
@@ -222,6 +224,7 @@ console.log(
 console.log(`output after ten minutes otherwise: ${layout.output} yards (machines apart: ${spread(layout.machines)})`);
 console.log(`goal in hand harder: ${seen.goalHarder} yards, by Coins ${spread(goalUp)}`);
 console.log(`cheapest land next dearer: ${seen.dearer} yards, by Coins ${spread(cheapUp)} (must be 0)`);
+console.log(`yards whose cheapest plot for sale is cheaper after than before: ${seen.cheaper} (must be 0)`);
 console.log(`less free owned land next to what it built: ${seen.lessRoom} yards (must be 0)`);
 // Each yard's carried water and owned land, in the order laid (12-11, the lead): its longest straight shore, its pools and the largest.
 // What the owned land that rises was worth, after less before, each yard: 0 for every one (12-11, the lead).
