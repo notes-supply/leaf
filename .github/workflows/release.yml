@@ -62,6 +62,7 @@ jobs:
           provenance: false
           sbom: false
           tags: ${{ env.IMAGE }}:${{ github.sha }}
+          build-args: LEAF_PAGE_BUILD=${{ github.sha }}
           labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

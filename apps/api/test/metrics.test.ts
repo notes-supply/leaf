@@ -308,6 +308,7 @@ describe("pages' reports of their frames", () => {
     const { leaf, app } = start(0, {}, "Info");
     const quiet = {
       ...frameReport,
+      build: "0123456789abcdef0123456789abcdef01234567",
       watchedSeconds: 600,
       frames: 36000,
       slow: { 50: 0, 100: 0, 250: 0, 500: 0, 1000: 0 },
@@ -326,6 +327,7 @@ describe("pages' reports of their frames", () => {
     ]);
 
     const text = await leaf.metrics();
+    expect(text).not.toContain(quiet.build);
     const labels = { page: "works", browser: "chrome" };
     for (const [bucket, count] of Object.entries(frameReport.slow)) {
       expect(sample(text, "leaf_page_slow_frames_total", { ...labels, bucket })).toBe(count);
@@ -338,6 +340,7 @@ describe("pages' reports of their frames", () => {
   it("rejects malformed or oversized reports and reports from other origins", async () => {
     const { leaf, app } = start();
     const bad = [
+      { ...frameReport, build: "not-a-commit" },
       { ...frameReport, browser: "attacker-controlled" },
       { ...frameReport, frames: -1 },
       { ...frameReport, slow: { ...frameReport.slow, 250: 4 } },

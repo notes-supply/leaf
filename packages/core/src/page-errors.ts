@@ -33,22 +33,26 @@ export function browserOf(agent: string): Browser {
 
 export const PAGE_ERROR_MESSAGE = 300;
 export const PAGE_ERROR_STACK = 1024;
+export const PAGE_BUILD_SHA = /^[0-9a-f]{40}$/;
 
-export interface PageError {
+export interface PageReport {
   readonly page: Page;
-  readonly kind: PageErrorKind;
+  /** The game's rules hash. */
   readonly version: string;
+  /** The commit the page was built from, absent on older pages and local builds. */
+  readonly build?: string;
   readonly browser: Browser;
+}
+
+export interface PageError extends PageReport {
+  readonly kind: PageErrorKind;
   readonly message: string;
   readonly stack: string;
 }
 
 /** A page's word that no free home fits its member's yard (the world's first-home card): counted, never logged. */
-export interface NowhereReport {
+export interface NowhereReport extends PageReport {
   readonly kind: "nowhere";
-  readonly page: Page;
-  readonly version: string;
-  readonly browser: Browser;
 }
 
 export const SLOW_BUCKETS = [50, 100, 250, 500, 1000] as const;
@@ -88,11 +92,8 @@ export interface LongFrame {
   } | null;
 }
 
-export interface FrameReport {
+export interface FrameReport extends PageReport {
   readonly kind: "slow";
-  readonly page: Page;
-  readonly version: string;
-  readonly browser: Browser;
   readonly watchedSeconds: number;
   readonly frames: number;
   readonly slow: Readonly<Record<SlowBucket, number>>;

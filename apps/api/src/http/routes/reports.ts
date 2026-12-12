@@ -53,12 +53,10 @@ const logFrames = Effect.fnUntraced(function* (payload: FrameReport, player: str
  * A page's report of a failure, as a warning (`page_error`); but how greeting Discord went in a call,
  * from before anyone signed in, as one of the call's steps (`call_trouble`, beside `call_entry`, `call_sign_in`).
  */
-const logError = ({ page, kind, version, browser, message, stack }: PageError, player: string | null) =>
+const logError = ({ kind, message, stack, ...page }: PageError, player: string | null) =>
   kind === "call"
-    ? Effect.logInfo("call_trouble").pipe(Effect.annotateLogs({ player, page, browser, version, trouble: message }))
-    : Effect.logWarning("page_error").pipe(
-        Effect.annotateLogs({ player, page, kind, version, browser, message, stack }),
-      );
+    ? Effect.logInfo("call_trouble").pipe(Effect.annotateLogs({ player, ...page, trouble: message }))
+    : Effect.logWarning("page_error").pipe(Effect.annotateLogs({ player, ...page, kind, message, stack }));
 
 /** Reports from Leaf's own pages, capped by sort, whether the player has signed in or not. */
 export const GameReportsHandlers = HttpApiBuilder.group(LeafApi, "gameReports", (handlers) =>

@@ -3,11 +3,16 @@ import { join, resolve } from "node:path";
 
 import { GAME_OF, type Page, PAGES } from "@sequoia-leaf/core";
 import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts";
+import { PAGE_BUILD_SHA } from "@sequoia-leaf/core/page-errors.ts";
 
 const root = resolve(import.meta.dir, "..", "..", "..");
+const build = process.env["LEAF_PAGE_BUILD"] || undefined;
+if (build && !PAGE_BUILD_SHA.test(build)) throw new Error("LEAF_PAGE_BUILD must be a full Git commit SHA");
 
 export function guardTag(page: Page, version: string): string {
-  return `<script src="../guard.js" data-guard data-page="${page}" data-version="${version.replace(/[^\w.-]/g, "")}"></script>`;
+  // The shared guard.js may be newer than the page whose assets failed.
+  const stamp = build ? ` data-build="${build}"` : "";
+  return `<script src="../guard.js" data-guard data-page="${page}" data-version="${version.replace(/[^\w.-]/g, "")}"${stamp}></script>`;
 }
 
 export function withGuard(html: string, tag: string): string {
@@ -37,7 +42,8 @@ export async function buildWorkers(app: string, out: string): Promise<void> {
 
 export async function buildPage(app: string, html: string, out: string, page: Page): Promise<void> {
   const minify = keepNames ? ["--minify-whitespace", "--minify-syntax"] : ["--minify"];
-  run([process.execPath, "build", html, "--outdir", out, ...minify, "--splitting"], app);
+  const define = `LEAF_PAGE_BUILD=${JSON.stringify(build)}`;
+  run([process.execPath, "build", html, "--outdir", out, ...minify, "--splitting", "--define", define], app);
   const built = join(out, html.replace(/^.*\//, ""));
   writeFileSync(built, withGuard(readFileSync(built, "utf8"), guardTag(page, rulesVersions()[GAME_OF[page]])));
   await buildWorkers(app, out);

@@ -10,7 +10,7 @@ import {
   type PageErrorKind,
 } from "@sequoia-leaf/core";
 import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts" with { type: "macro" };
-import type { FrameReport, NowhereReport } from "@sequoia-leaf/core/page-errors.ts";
+import type { FrameReport, NowhereReport, PageReport } from "@sequoia-leaf/core/page-errors.ts";
 
 import { watchFrames } from "./frame-report.ts";
 import { start, type Where } from "./live.ts";
@@ -20,6 +20,7 @@ import type { LiveStatus } from "./realtime.ts";
 
 // The version of each game's rules this page was built with, made as it was built.
 const RULES = fromMacro("rulesVersions", () => rulesVersions());
+declare const LEAF_PAGE_BUILD: string;
 
 export const MOST = 5;
 export const LIVE_DOWN_MS = 60_000;
@@ -58,11 +59,11 @@ export function report(kind: PageErrorKind, message: string, stack = ""): void {
   });
 }
 
-/** The page as Leaf is told of it: which, its build (its game's rules) and the browser's family. */
-export function pageReport(page: Page): Pick<PageError, "page" | "version" | "browser"> {
+export function pageReport(page: Page): PageReport {
   return {
     page,
     version: RULES[GAME_OF[page]].slice(0, 64),
+    ...(typeof LEAF_PAGE_BUILD === "undefined" ? {} : { build: LEAF_PAGE_BUILD }),
     browser: browserOf(typeof navigator === "undefined" ? "" : navigator.userAgent),
   };
 }
