@@ -18,6 +18,7 @@ import {
   type Label,
   type LabelSize,
   labelsOf,
+  type Lays,
   marksOf,
   MOVE_HERE,
   movesOn,
@@ -32,6 +33,7 @@ import {
   refusalOf,
   rideTo,
   ROOM_MARGIN,
+  SEEING,
   shareLine,
   signOf,
   statusOf,
@@ -97,6 +99,20 @@ describe("what the card offers", () => {
       ["Move", { claim: freeSite.id }],
       ["Cancel", { cancel: true }],
     ]);
+  });
+
+  test("a free home site offers Move only once the member's yard is seen to lay there, and says why where it does not", () => {
+    const told = (lays: Lays) => cardOf({ ...at(HOME, { site: freeSite.id }), lays: () => lays });
+    expect([told("seeing")?.lines, told("seeing")?.buttons.map((b) => b.label)]).toEqual([
+      ["Free.", SEEING, expect.any(String)],
+      ["Go"],
+    ]);
+    const why = "This site has no room for the land your yard could buy next.";
+    expect([told({ refused: why })?.lines[1], told({ refused: why })?.buttons.map((b) => b.label)]).toEqual([
+      why,
+      ["Go"],
+    ]);
+    expect(told("lays")?.buttons.map((b) => b.label)).toEqual(["Go", "Move my home here"]);
   });
 
   test("a yard that has bought a plot of its site's land says so on a free site, in one line, and offers no move; at home, no giving up", () => {

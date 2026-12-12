@@ -8,8 +8,14 @@
  * index in its region's sites, `urls` its region's pictures (null for the first region's). Answers:
  * `["land", id, text | null, refused | null, ms]`, the land's record or why the site cannot carry it, and the
  * milliseconds it took. One job at a time, in the order asked.
+ *
+ * Asked `["lays", id, site, place, urls, text, lands]` for a member with a yard (its state and the land records it names
+ * as `[id, land]` pairs): whether it lays there as the move lays it (`yardLays`, seconds for a large yard). Answers
+ * `["lays", id, why | null, fault]`. Only the last asked is laid: one
+ * asked before it, or dropped (`["drop"]`, its card closed), is skipped when its turn comes.
  */
-import { siteLandText, type WorldGround } from "@sequoia-leaf/country/world";
+import { siteLandText, type WorldGround, yardLays } from "@sequoia-leaf/country/world";
+import { decode, type Land } from "@sequoia-leaf/factory";
 import { workerSide } from "@sequoia-leaf/kit/worker.ts";
 import groundUrl from "@sequoia-leaf/world/data/ground.png";
 import heightUrl from "@sequoia-leaf/world/data/height.png";
@@ -19,9 +25,11 @@ import { grey } from "../grey.ts";
 import { type JobSite, siteOf } from "./site-job.ts";
 
 /** Each region's ground read, the first region's and the last other's kept; and the jobs, one after another. */
-const held: { grounds: Map<string, Promise<WorldGround>>; last: Promise<void> } = {
+const held: { grounds: Map<string, Promise<WorldGround>>; last: Promise<void>; wanted: number | null } = {
   grounds: new Map(),
   last: Promise.resolve(),
+  // The site whose laying is still wanted: the last asked, none once dropped.
+  wanted: null,
 };
 const groundOf = (urls: readonly string[] | null): Promise<WorldGround> => {
   const [g = groundUrl, h = heightUrl, s = sitesUrl] = urls ?? [];
@@ -54,11 +62,47 @@ async function make(id: number, site: JobSite, place: number, urls: readonly str
   }
 }
 
+/** A yard laid on a site and answered, if it is still wanted when its turn comes; a fault answered as one. */
+async function lay(
+  id: number,
+  site: JobSite,
+  place: number,
+  urls: readonly string[] | null,
+  yard: Yarded,
+): Promise<void> {
+  if (held.wanted !== id) return;
+  try {
+    const world = await groundOf(urls);
+    const y = decode(yard.text, new Map(yard.lands));
+    if (held.wanted !== id) return;
+    answer(y === null ? ["lays", id, null, true] : ["lays", id, yardLays(world, site, place, y), false]);
+  } catch (error) {
+    console.error(`The site-land worker could not lay a yard on site ${id}`, error);
+    held.grounds.clear();
+    answer(["lays", id, null, true]);
+  }
+}
+
+/** A member's yard as a job sends it: its state, and the land records it names as `[id, land]` pairs. */
+interface Yarded {
+  readonly text: string;
+  readonly lands: [string, Land][];
+}
+/** Whether a message's lands are `[id, land]` pairs. */
+const isLands = (v: unknown): v is [string, Land][] =>
+  Array.isArray(v) && v.every((p) => Array.isArray(p) && typeof p[0] === "string");
+
 const answer = workerSide((said) => {
-  if (!Array.isArray(said) || said[0] !== "land") return;
-  const [, id, raw, place, given] = said;
+  if (!Array.isArray(said)) return;
+  if (said[0] === "drop") held.wanted = null;
+  if (said[0] !== "land" && said[0] !== "lays") return;
+  const [kind, id, raw, place, given, text, lands] = said;
   const site = siteOf(raw);
   const urls = Array.isArray(given) && given.every((u) => typeof u === "string") ? given : null;
   if (typeof id !== "number" || typeof place !== "number" || site === null) return;
-  held.last = held.last.then(() => make(id, site, place, urls));
+  if (kind === "land") held.last = held.last.then(() => make(id, site, place, urls));
+  else if (typeof text === "string" && isLands(lands)) {
+    held.wanted = id;
+    held.last = held.last.then(() => lay(id, site, place, urls, { text, lands }));
+  }
 });

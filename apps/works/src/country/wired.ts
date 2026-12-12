@@ -40,6 +40,7 @@ import {
   type Claims,
   homeFor,
   labelsOf,
+  type Lays,
   marksOf,
   movesOn,
   nextCard,
@@ -113,6 +114,8 @@ const on: {
   began: number;
   /** The country put away for this open: the yard framed alone, as with no country (`main.ts`). */
   alone: () => void;
+  /** Whether the member's yard lays on a site, laid in the site-land worker (`siteLands`); none till the country is up. */
+  lays: ((site: number) => Lays) | null;
 } = {
   world: null,
   claims: NONE,
@@ -129,6 +132,7 @@ const on: {
   began: 0,
   rebound: () => undefined,
   alone: () => undefined,
+  lays: null,
 };
 
 /** Screen pixels a tile from which your yard's building is to hand, while your land is in view. */
@@ -251,6 +255,7 @@ function draw(): void {
     first: firstHome.on,
     homeless: homeless.on,
     need: need(),
+    ...(on.lays === null || firstHome.on ? {} : { lays: on.lays }),
     boards: on.boards,
     many: manyOf,
     hall: hallOpens(),
@@ -623,7 +628,8 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     mapButton.now = map;
   }
   // Each site's land as a first yard would stand on it, made in a worker: the card says so till it comes.
-  const land = siteLands(w, life, draw, countrySiteIn);
+  const sited = siteLands(w, life, draw, countrySiteIn);
+  on.lays = (site) => sited.lays(site, S.home);
   // A first home refused, the next nearest free one is suggested, but none already refused.
   const refused = new Set<number>();
   const claim = async (site: number): Promise<Refusal | null> => {
@@ -656,6 +662,8 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     select: (p) => {
       // While a dock picks a town, the card's close puts that town's card away.
       if (picking()) return unpick();
+      // A card put away drops the laying it waits on.
+      if (p === null || !("site" in p)) sited.drop();
       pickCard(p);
       draw();
     },
@@ -689,7 +697,7 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
       draw();
       toYard();
     },
-    land,
+    land: (site) => sited.land(site),
     hall: toHall,
     send: pickSend,
     back: closePick,

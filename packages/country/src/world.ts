@@ -5,11 +5,11 @@
  * site's place in world.json's `sites` plus 1). Until then a site is its box.
  */
 import { hashU } from "@sequoia-leaf/core/plane.ts";
-import { landText, type Yard } from "@sequoia-leaf/factory";
+import { landFromRecord, landText, placeOn, type Yard } from "@sequoia-leaf/factory";
 import { GROUNDS, HEIGHT_STEP, type Site } from "@sequoia-leaf/world";
 
 import { SEED, type SiteGround } from "./ground.ts";
-import { landOr, yardRule } from "./site.ts";
+import { holdsOn, landOr, yardRule } from "./site.ts";
 
 export interface WorldGround {
   /** Tiles a side. */
@@ -120,6 +120,31 @@ export function siteLandText(
 ): { readonly text: string } | { readonly refused: string } {
   const parts = landOr(worldSiteGround(world, site, place), yardRule(yard));
   return "refused" in parts ? parts : { text: landText(parts) };
+}
+
+/**
+ * Whether a yard lays on a world site as a move there lays it (`placing` in the api's `world/land.ts`): null where it
+ * does, else why not, in the words the move refuses it with. Asked only of a site that holds the yard (`fits`). The
+ * page's site-land worker asks it for a free home's card, so the card offers Move only where the move lays.
+ */
+export function yardLays(
+  world: WorldGround,
+  site: Pick<Site, "id" | "x" | "y" | "w" | "h" | "gate" | "yard">,
+  place: number,
+  yard: Yard,
+): string | null {
+  const rule = yardRule(yard);
+  const parts = landOr(worldSiteGround(world, site, place), rule);
+  if ("refused" in parts) return parts.refused;
+  const land = landFromRecord(landText(parts), "");
+  if (land === null) throw new Error("A land made for a yard does not read back");
+  const placed = placeOn(
+    yard,
+    land,
+    holdsOn(rule.home?.built ?? null, parts),
+    yard.routes.map((r) => r.length),
+  );
+  return "refused" in placed ? placed.refused : null;
 }
 
 /**
