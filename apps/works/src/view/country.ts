@@ -1115,7 +1115,7 @@ export class CountryView {
     // live where they cannot be: close in, each tile its colour drawing back, and far out the map's.
     this.complete = true;
     this.baked = false;
-    const kept = cam.scale < 8 ? this.#keptBelow(cam, w, h, set, holds) : this.#fromKept(cam, w, h, set);
+    const kept = cam.scale < 8 ? this.#keptBelow(cam, w, h, set, holds) : this.#fromKept(cam, w, h, set, holds);
     if (!kept) {
       const [hw, hh] = [w / 2 / cam.scale, h / 2 / cam.scale];
       const close = this.#onSquare(cam.x - hw, cam.y - hh, cam.x + hw, cam.y + hh) ? this.#square : this.#close;
@@ -1165,6 +1165,7 @@ export class CountryView {
     w: number,
     h: number,
     set: (p: WebGLProgram, c?: Camera, w?: number, h?: number) => void,
+    holds: boolean,
   ): boolean {
     const gl = this.#gl;
     const at = Math.min(16, cam.scale);
@@ -1270,6 +1271,14 @@ export class CountryView {
       set(this.#tinted);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
+    this.#was = { x: cam.x, y: cam.y };
+    // Up to 16 pixels a tile, the frame on the tiles' pixels: a quad a tile where the card holds all in view (past it,
+    // the land drawn back for each pixel, `KEPT`).
+    if (at === cam.scale && holds) {
+      const first = [Math.round(cam.x * at - w / 2), Math.round(cam.y * at - h / 2)] as const;
+      this.#drawTiles(k.tiles, first, { tx0, ty0, gw }, index, w, h);
+      return true;
+    }
     gl.activeTexture(gl.TEXTURE5);
     gl.bindTexture(gl.TEXTURE_2D, k.index);
     numbers(gl, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16I, gw, gh, 0, gl.RED_INTEGER, gl.SHORT, index));
@@ -1283,7 +1292,6 @@ export class CountryView {
     gl.uniform1f(gl.getUniformLocation(p, "tileScale"), at);
     gl.uniform2i(gl.getUniformLocation(p, "first"), tx0, ty0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    this.#was = { x: cam.x, y: cam.y };
     return true;
   }
 
@@ -1361,33 +1369,53 @@ export class CountryView {
       if (look === this.#far) gl.uniform1i(gl.getUniformLocation(look, "filled"), wide ? 0 : this.#filled);
       return false;
     }
-    // A quad a tile, its layer told once a tile: the list sent again only when the tiles in view or their layers change.
-    const list = new Int32Array(3 * gw * gh);
+    this.#drawTiles(k.tiles, v.first, { tx0, ty0, gw }, index, w, h);
+    this.baked = true;
+    return true;
+  }
+
+  /**
+   * Tiles kept on the frame's own pixels (each of its pixels one of theirs; `first`, its first pixel among theirs) drawn
+   * a quad a tile (`TILE`), those of `index` made (its layer, -1 for none, a row of `gw` from `tx0`, `ty0`). The list
+   * of them sent to the card again only when the tiles in view or their layers change.
+   */
+  #drawTiles(
+    tiles: WebGLTexture,
+    first: readonly [number, number],
+    from: { tx0: number; ty0: number; gw: number },
+    index: Int16Array,
+    w: number,
+    h: number,
+  ): void {
+    const gl = this.#gl;
+    const list = new Int32Array(3 * index.length);
+    let n = 0;
     for (let i = 0; i < index.length; i++) {
-      list[3 * i] = tx0 + (i % gw);
-      list[3 * i + 1] = ty0 + Math.floor(i / gw);
-      list[3 * i + 2] = index[i] ?? -1;
+      const layer = index[i] ?? -1;
+      if (layer < 0) continue;
+      list[3 * n] = from.tx0 + (i % from.gw);
+      list[3 * n + 1] = from.ty0 + Math.floor(i / from.gw);
+      list[3 * n++ + 2] = layer;
     }
+    const now = list.subarray(0, 3 * n);
     const listed = this.#tilesListed;
-    if (listed.length !== list.length || list.some((n, i) => n !== listed[i])) {
+    if (listed.length !== now.length || now.some((m, i) => m !== listed[i])) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.#tileList);
-      gl.bufferData(gl.ARRAY_BUFFER, list, gl.DYNAMIC_DRAW);
-      this.#tilesListed = list;
+      gl.bufferData(gl.ARRAY_BUFFER, now, gl.DYNAMIC_DRAW);
+      this.#tilesListed = now;
     }
     gl.activeTexture(gl.TEXTURE4);
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, k.tiles);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, tiles);
     gl.activeTexture(gl.TEXTURE0);
     const p = this.#keptTiles;
     gl.useProgram(p);
     gl.uniform1i(gl.getUniformLocation(p, "kept"), 4);
-    gl.uniform2i(gl.getUniformLocation(p, "first"), v.first[0], v.first[1]);
+    gl.uniform2i(gl.getUniformLocation(p, "first"), first[0], first[1]);
     gl.uniform2f(gl.getUniformLocation(p, "size"), w, h);
     gl.bindVertexArray(this.#tileQuads);
     // Every pixel opaque, each drawn once: nothing under it read (the painter blends again after).
     gl.disable(gl.BLEND);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, gw * gh);
-    this.baked = true;
-    return true;
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
   }
 
   /** The map's marks changed on `boxes` of the world: the tiles kept below 8 pixels a tile on them, with a mark's edge round them, are let go. */
