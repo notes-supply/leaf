@@ -97,6 +97,12 @@ const callWaits = (): HTMLElement[] => [
   el("p", "k-d", { text: T.asking ? "Finding this call's table." : "No table yet." }),
 ];
 
+/** Whether a table of yours is on, or you are out of one still on: its card shows the table's rows in place of its words. */
+export function tableRows(): boolean {
+  const view = liveView();
+  return view !== null && view.stage.at !== "open" && view.stage.at !== "over";
+}
+
 export function tablesBody(redraw: () => void): HTMLElement[] {
   T.redraw = redraw;
   recordIfOld();
@@ -105,14 +111,36 @@ export function tablesBody(redraw: () => void): HTMLElement[] {
   const mine = mineOf(view);
   if (view.stage.at === "open")
     return [el("div", "k-label", { id: "live-tables", text: "Your table" }), seatsOf(view.stage, view.by)];
-  const where =
-    view.stage.at === "over"
-      ? `Your table is over${mine?.place ? `: ${placeText(mine.place)}` : ""}.`
-      : mine?.place
-        ? `You are out of your table: ${placeText(mine.place)}. ${inCount(view)} of ${CHAIRS} still in.`
-        : `Your table is on: room ${view.room + 1}, health ${mine?.resolve ?? 0}. ${inCount(view)} of ${CHAIRS} still in.`;
-  return [el("p", "k-d", { id: "live-tables", text: where })];
+  if (view.stage.at === "over")
+    return [
+      el("p", "k-d", {
+        id: "live-tables",
+        text: `Your table is over${mine?.place ? `: ${placeText(mine.place)}` : ""}.`,
+      }),
+    ];
+  const still: Fact = ["Still in", `${inCount(view)} of ${CHAIRS}`];
+  return mine?.place
+    ? [
+        el("p", "k-d", { id: "live-tables", text: "You are out of your table" }),
+        facts(["Your place", placeText(mine.place)], still),
+      ]
+    : [
+        el("p", "k-d", { id: "live-tables", text: "Your table is on" }),
+        facts(["Room", `${view.room + 1}`], ["Health", `${mine?.resolve ?? 0}`], still),
+      ];
 }
+
+type Fact = readonly [label: string, value: string];
+/** Facts side by side, in the kit's small label and value. */
+const facts = (...rows: readonly Fact[]): HTMLElement =>
+  el(
+    "div",
+    "k-info-stats",
+    {},
+    ...rows.map(([label, value]) =>
+      el("span", "k-info-stat", {}, el("span", "k-label", { text: label }), el("b", "", { text: value })),
+    ),
+  );
 
 const button = (id: string, words: string, act: () => unknown, look = "", sign: HTMLElement | null = null) =>
   el("button", `k-btn ${look}`.trim(), { type: "button", id, disabled: T.asking, onclick: pressed(act) }, sign, words);
@@ -209,9 +237,9 @@ export function liveStrip(): HTMLElement | null {
       "what k-grow",
       {},
       el("b", "k-gold", { text: "Live table" }),
-      el("span", "k-dim", {
-        text: `Room ${view.room + 1}. Health ${mine.resolve}. ${inCount(view)} of ${CHAIRS} still in.`,
-      }),
+      // Room and health side by side, who is still in under them: no taller than the sentence it replaced.
+      facts(["Room", `${view.room + 1}`], ["Health", `${mine.resolve}`]),
+      facts(["Still in", `${inCount(view)} of ${CHAIRS}`]),
     ),
     el("div", "k-row acts", {}, button("live-strip-carry", "Carry on", enterTable, "sm", pic(glyph("play")))),
   );
