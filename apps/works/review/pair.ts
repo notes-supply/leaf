@@ -54,6 +54,7 @@
  * `--seconds <n>` times each view for n seconds standing and n dragged (20 unless given). `--profile` (with `--time`)
  * samples each timed view's main thread for 5 seconds first, standing, into `<side>/<view>.cpuprofile` and `.txt` (the
  * 30 functions that spent most themselves), both sides' pages built with this checkout's builder keeping their names.
+ * `--hand` checks the line over the tools and Cancel beside a running tier 7 project for five seconds at each desktop size.
  * `--smog` stages a tier 6 yard (`--yard smog`: the first ring and The Old Workings bought, three grade III breakers
  * powered on the Workings) on the tour page, and looks at a breaker's card and the breaker's card in the build bar, on
  * the desktop and on a phone.
@@ -66,7 +67,7 @@ import { join, resolve } from "node:path";
 import { fits, yardNeeds } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
-import { docked, isStage, type Stage, staged, STAGES } from "@sequoia-leaf/factory/test/yards.ts";
+import { docked, isStage, must, type Stage, staged, STAGES } from "@sequoia-leaf/factory/test/yards.ts";
 
 const args = process.argv.slice(2);
 /** A bare flag: whether it was given, taken out of the arguments. */
@@ -83,6 +84,7 @@ const plotShown = plotAt >= 0 ? (args.splice(plotAt, 2)[1] ?? "") : null;
 const homeAt = args.indexOf("--home");
 /** `--home <site>`: Tester's home taken there. */
 const homeGiven = homeAt >= 0 ? Number(args.splice(homeAt, 2)[1]) : null;
+const hand = given("--hand");
 const smog = given("--smog");
 const sizeAt = args.indexOf("--size");
 const yardAt = args.indexOf("--yard");
@@ -99,6 +101,7 @@ const yardStage: Stage | (typeof MORE)[number] = yardGiven;
 
 /** The yard staged for Tester: a stage by its name, or one of `MORE`. */
 function yardNow(): F.Yard {
+  if (hand) return counting();
   if (isStage(yardStage)) return staged(yardStage);
   if (yardStage === "docks") return docked();
   if (yardStage === "tier6") return F.create({ tier: 6, seed: 3 });
@@ -115,6 +118,123 @@ function yardNow(): F.Yard {
   for (let k = 0; k < 600; k++) F.step(y);
   return y;
 }
+/** Two crates feeding the project in hand, with enough tools unlocked to reach the tier panel. */
+function counting(): F.Yard {
+  const y = F.create({ tier: 7, seed: 3 });
+  y.done.push(F.goal("grower"), F.goal("lattices"), F.goal("starfolio"), F.goal("dishes"));
+  F.reopen(y);
+  must(y, { do: "take", node: "counting" });
+  const [x, z] = y.land.depot;
+  for (const [dx, dir, item] of [
+    [-2, 0, "clock"],
+    [2, 2, "coil"],
+  ] as const) {
+    must(y, { do: "build", kind: "crate", x: x + dx, y: z, dir });
+    const row = F.holderOf(y, F.at(y, x + dx, z));
+    for (let k = 0; k < y.open.crate; k++) F.put(y.holders, row, F.item(item));
+  }
+  F.deliver(y, F.item("clock"), 744);
+  F.deliver(y, F.item("coil"), 5072);
+  F.deliver(y, F.item("lattice"), 25000);
+  return y;
+}
+
+/** On the tour page, watch every frame from picking up a crate to aiming it at the depot.
+ * A steady box alone doesn't prove the button works: a panel can take its presses. */
+async function watchHand(check: boolean) {
+  const bars = new Set<string>();
+  const panels = new Set<string>();
+  const cancels = new Set<string>();
+  const counts = new Set<string | null>();
+  const hits = new Set<boolean>();
+  const missed = new Set<string | null>();
+  const start = performance.now();
+  let frames = 0;
+  do {
+    frames++;
+    const bar = document.querySelector("#hand");
+    const panel = document.querySelector("#panel");
+    const count = panel?.querySelector(".goals-projects .goal.lit .gl-n");
+    if (!bar || !panel || !count) throw new Error("Missing tools or project in hand");
+    bars.add(JSON.stringify(bar.getBoundingClientRect()));
+    panels.add(JSON.stringify(panel.getBoundingClientRect()));
+    counts.add(count.textContent);
+    if (!document.querySelector("#dock button")) throw new Error("Missing toolbar");
+    for (const b of document.querySelectorAll("#dock button, #hand button")) {
+      const r = b.getBoundingClientRect();
+      const hit = b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      if (!hit) missed.add(b.ariaLabel);
+      if (b.ariaLabel === "Cancel") {
+        if (!bar.querySelector('[aria-label="Rotate"]')) throw new Error("Missing Rotate");
+        cancels.add(JSON.stringify(r));
+        hits.add(hit);
+      }
+    }
+    await new Promise<void>((done) => requestAnimationFrame(() => done()));
+  } while (performance.now() - start < 5000);
+  const result = {
+    width: innerWidth,
+    frames,
+    hand: bars.size,
+    panel: panels.size,
+    cancel: cancels.size,
+    counts: counts.size,
+    hits: [...hits],
+    missed: [...missed],
+  };
+  if (counts.size < 2 || (check && (bars.size !== 1 || panels.size !== 1 || cancels.size !== 1 || missed.size)))
+    throw new Error(JSON.stringify(result));
+  return result;
+}
+
+function handViews(check: boolean): View[] {
+  const open = [
+    "eval",
+    `(() => {
+    works.close();
+    works.pick(null);
+    const [x, y] = works.state().land.depot;
+    if (!document.querySelector('#hand .undo')) works.build('belt', x + 3, y + 2);
+    works.open('tier');
+    document.querySelector('#panel .goals-projects .goal.lit').scrollIntoView({ block: 'end' });
+    return works.state().hand;
+  })()`,
+  ];
+  const pick = ["eval", "(works.pick('crate'), works.state().tool)"];
+  const ground = ["moveAt", "works.page(works.state().land.depot[0], works.state().land.depot[1] + 3)"];
+  const depot = ["moveAt", "works.page(...works.state().land.depot)"];
+  const watch = ["eval", `(window.handTest = (${watchHand.toString()})(${check}), 'watching')`];
+  const shots: View[] = [];
+  for (const [w, h] of [
+    [1440, 900],
+    [1920, 1080],
+  ] as const) {
+    const desk = { w, h, ratio: 1 };
+    shots.push(
+      { ...desk, name: "idle-" + w, what: "Nothing in hand", acts: [open, ["wait", 500]] },
+      { ...desk, name: "open-" + w, what: "A crate over open ground", acts: [watch, pick, ground, ["wait", 1000]] },
+      {
+        ...desk,
+        name: "blocked-" + w,
+        what: "A crate over the depot",
+        acts: [depot, ["wait", 500], ["eval", "window.handTest"]],
+      },
+    );
+  }
+  shots.push(
+    {
+      w: 2304,
+      h: 900,
+      ratio: 1,
+      name: "wide",
+      what: "Room beside the tools",
+      acts: [open, pick, ground, ["wait", 500]],
+    },
+    { ...PHONE, name: "phone", what: "A crate in hand", acts: [open, pick, ["wait", 500]] },
+  );
+  return shots;
+}
+
 /** Where `--smog` stands its breakers: The Old Workings, by its corner on the guild's land. */
 const WORKINGS = F.plotOn(F.LAND, "workings");
 const workingsAt = (): { x: number; y: number } => {
@@ -220,7 +340,7 @@ const only = onlyAt >= 0 ? new RegExp(args.splice(onlyAt, 2)[1] ?? "") : null;
 const timing = given("--time");
 const cat = given("--cat");
 /** The tour's page, with its handles (`handles.ts`), for the views that act through them. */
-const touring = offers || cat || typeGiven || plotShown !== null || smog;
+const touring = offers || cat || typeGiven || plotShown !== null || smog || hand;
 const playPath = touring ? "/play/works-tour/tour.html" : `/play/works/${timing ? "?meter" : ""}`;
 const thanks = given("--thanks");
 const ordersGiven = given("--orders");
@@ -1274,7 +1394,7 @@ function views(world: WorldData, home: number): View[] {
  */
 function homeFor(world: WorldData): number | { readonly town: number } {
   if (homeGiven !== null) return homeGiven;
-  if (yardStage === "mid") return { town: 0 };
+  if (!hand && yardStage === "mid") return { town: 0 };
   const need = yardNeeds(yardNow());
   const order = world.towns.flatMap((t) => world.sites.filter((s) => s.kind === "home" && s.town === t.id));
   const site = order.find((s) => fits(s, need));
@@ -1446,6 +1566,7 @@ async function drive(base: string, vs: readonly View[], dir: string, tour: reado
   for (const line of said.split("\n")) {
     const v: unknown = line.startsWith("{") ? JSON.parse(line) : null;
     if (typeof v !== "object" || v === null) continue;
+    if (hand && "cancel" in v) console.log(line);
     if ("renderer" in v) renderer = String(v.renderer);
     if ("view" in v) view = String(v.view);
     if ("scale" in v && typeof v.scale === "number") scales.set(view, v.scale);
@@ -1594,7 +1715,9 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
                     : timedViews()
                   : asPlayer
                     ? yardViews(world, home)
-                    : views(world, home);
+                    : hand
+                      ? handViews(s.side === "right")
+                      : views(world, home);
     // Only the PR's page has the hooks a drag aims by; main's may not.
     const wanted = all.filter((v) => only === null || only.test(v.name));
     const vs = s.side === "left" ? wanted.filter((v) => v.pan === undefined && v.mine === undefined) : wanted;
