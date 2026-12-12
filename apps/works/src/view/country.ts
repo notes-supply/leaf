@@ -17,6 +17,18 @@ import type { Country } from "../country/regions.ts";
 import { squaresOf, townStands } from "../country/squares.ts";
 import { type Camera, toScreen } from "./camera.ts";
 import { Hedges } from "./hedge.ts";
+import {
+  type Below,
+  below,
+  type Book,
+  emptyBook,
+  letGo,
+  plan,
+  TILE_SIDE,
+  tileCamera,
+  tileKey,
+  tileOfKey,
+} from "./kept-below.ts";
 import { MARK, Roads } from "./roads.ts";
 import { Stands } from "./stands.ts";
 import { laidOver, Woods } from "./woods.ts";
@@ -394,7 +406,7 @@ ${LIGHT}
 }`;
 
 /** How large a kept tile of the country close in is, in its pixels a side. */
-export const KEPT_SIDE = 256;
+export const KEPT_SIDE = TILE_SIDE;
 /**
  * The country close in drawn from kept tiles (`CountryView`), each made at the step's own scale below 16 pixels
  * a tile, else at 16: each pixel takes the pixel of the tile it lies in (`index`: each tile in view, the layer of
@@ -423,6 +435,36 @@ ${WORLD_HERE}
   if (layer < 0) discard;
   ivec2 at = a & ${KEPT_SIDE - 1};
   colour = vec4(texelFetch(kept, ivec3(at.x, ${KEPT_SIDE - 1} - at.y, layer), 0).rgb, 1.0);
+}`;
+/**
+ * The country below 8 pixels a tile from its kept tiles (`#keptBelow`), each made at the frame's own scale and fraction of
+ * a pixel: a quad a tile (`tile`: its place, and the layer it is kept in), each pixel of the frame the pixel of its tile
+ * it lies on, read once. Made with the land past the window and the marks painted in, so read everywhere as made.
+ */
+const TILE_QUAD = `#version 300 es
+precision highp float;
+precision highp int;
+in vec2 corner;
+in ivec3 tile;
+/** The frame's first pixel among the tiles' pixels, and its size. */
+uniform ivec2 first;
+uniform vec2 size;
+/** From the frame's pixel (from its foot) to the tile's, and the tile's layer. */
+flat out ivec3 shift;
+void main() {
+  ivec2 o = tile.xy * ${TILE_SIDE} - first;
+  vec2 p = vec2(o) + corner * ${TILE_SIDE}.0;
+  gl_Position = vec4(p.x / size.x * 2.0 - 1.0, 1.0 - p.y / size.y * 2.0, 0.0, 1.0);
+  shift = ivec3(-o.x, ${TILE_SIDE} - int(size.y) + o.y, tile.z);
+}`;
+const TILE = `#version 300 es
+precision highp float;
+precision highp int;
+uniform highp sampler2DArray kept;
+flat in ivec3 shift;
+out vec4 colour;
+void main() {
+  colour = vec4(texelFetch(kept, ivec3(ivec2(gl_FragCoord.xy) + shift.xy, shift.z), 0).rgb, 1.0);
 }`;
 /**
  * A kept tile made below 16 pixels a tile: its art and trees as made (`made`, the same pixels), faded into each
@@ -456,7 +498,7 @@ ${WORLD_POINT}
   colour = vec4(PAST * a, a);
 }`;
 /** Where each program's inputs are, fixed before it links, so that nothing waits on the link to ask. */
-const INPUTS = ["corner", "placed", "shape"] as const;
+const INPUTS = ["corner", "placed", "shape", "tile"] as const;
 
 /** A program sent to the card to be made, not waited for (`CountryView.ready`). */
 export function program(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram {
@@ -514,12 +556,8 @@ export const keptSpan = (c: number, size: number, scale: number, at = 16, lo = 0
 ];
 
 /** A kept tile's key by its place (tiles of `KEPT_SIDE` pixels, either side of the world's corner), and back. */
-const KEY_OFF = 1 << 15;
-const keyOf = (tx: number, ty: number): number => (ty + KEY_OFF) * 2 * KEY_OFF + tx + KEY_OFF;
-const placeOfKey = (key: number): [number, number] => [
-  (key % (2 * KEY_OFF)) - KEY_OFF,
-  Math.floor(key / (2 * KEY_OFF)) - KEY_OFF,
-];
+const keyOf = tileKey;
+const placeOfKey = tileOfKey;
 
 /**
  * Where a camera at `c` on a frame `size` pixels across is drawn from tiles made at its own scale `at`:
@@ -622,6 +660,18 @@ const keptBox = (tx: number, ty: number, at: number): Box => {
   return { x: tx * span, y: ty * span, w: span, h: span };
 };
 
+/**
+ * `?country=live`: the country below 8 pixels a tile drawn live every frame, as before it was kept (`kept-below.ts`):
+ * for one release, for a card that cannot be proven here.
+ */
+const LIVE_BELOW = typeof location !== "undefined" && new URLSearchParams(location.search).get("country") === "live";
+
+/** What is painted into the kept tiles below 8 pixels a tile over the ground (the map's marks), and what it is painted for (`key`). */
+export interface Bake {
+  key(): string;
+  draw(gl: WebGL2RenderingContext, cam: Camera, w: number, h: number): void;
+}
+
 /** The most squares sent to the card a frame once the country is open: a square is 8 MB of ground and sites. */
 const SENT_A_FRAME = 1;
 /** Tiles round a view the window keeps it within, so a square comes before the view reaches it. */
@@ -641,6 +691,11 @@ export class CountryView {
   readonly #far: WebGLProgram;
   /** The country from kept tiles, and a tile made below 16 pixels a tile faded as its step fades. */
   readonly #kept: WebGLProgram;
+  /** The country below 8 pixels a tile from kept tiles (`TILE`): a quad a tile, and the tiles it draws (`tile`). */
+  readonly #keptTiles: WebGLProgram;
+  readonly #tileQuads: WebGLVertexArrayObject;
+  readonly #tileList: WebGLBuffer;
+  #tilesListed = new Int32Array(0);
   readonly #fade: WebGLProgram;
   /** The haze over a tile made close in (`HAZE`). */
   readonly #haze: WebGLProgram;
@@ -655,6 +710,17 @@ export class CountryView {
   #keeps = true;
   /** Whether the last draw had every tile in view made (`TILES_A_FRAME` a frame at most): a picture taken before it has is half filled. */
   complete = true;
+  /** What is painted into the tiles kept below 8 pixels a tile over the ground; and whether the last draw came from them, the marks with it. */
+  bake: Bake | null = null;
+  baked = false;
+  /** What the tiles kept below 8 pixels a tile were made for (`kept-below.ts`); null while those kept are of 8 or more. */
+  #lowKey: string | null = null;
+  /** The key the last frame below 8 pixels a tile wanted, and what it was made of, kept so a still frame makes none. */
+  #lastKey: string | null = null;
+  #keyParts = { at: Number.NaN, px: Number.NaN, py: Number.NaN, wide: false, bake: "", key: "" };
+  /** Where the last frame below 8 pixels a tile lay on its tiles, and the book of those kept (`kept-below.ts`). */
+  readonly #below: Below = below({ x: 0, y: 0, scale: 1 }, 1, 1);
+  readonly #book: Book = emptyBook();
   readonly #quad: WebGLVertexArrayObject;
   /** The scale the kept tiles are made at: one scale's at a time. */
   #at = 16;
@@ -663,6 +729,8 @@ export class CountryView {
   readonly #rate = new TileRate();
   /** Whether both programs linked; null until asked. */
   #linked: boolean | null = null;
+  /** Whether the kept tiles' program linked (`#tilesLinked`): drawn live without it. */
+  #tilesOn = false;
   /**
    * The ground, its tints, its height, its far colours and its sites (unit 8), the haze (9) and the land past the
    * window (10), bound to their units at each draw: a painter sharing the card binds its own between.
@@ -691,6 +759,7 @@ export class CountryView {
     this.#tinted = program(gl, QUAD, TINTED);
     this.#far = program(gl, QUAD, FAR);
     this.#kept = program(gl, QUAD, KEPT);
+    this.#keptTiles = program(gl, TILE_QUAD, TILE);
     this.#fade = program(gl, QUAD, FADE);
     this.#haze = program(gl, QUAD, HAZE);
     this.#roads = new Roads(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, world);
@@ -749,6 +818,13 @@ export class CountryView {
     for (const c of cellsIn(this.#windowBox())) this.#send(c);
     this.#farMipmaps();
     this.#quad = this.#vao(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
+    this.#tileQuads = this.#vao(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
+    this.#tileList = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.#tileList);
+    const tile = INPUTS.indexOf("tile");
+    gl.enableVertexAttribArray(tile);
+    gl.vertexAttribIPointer(tile, 3, gl.INT, 0, 0);
+    gl.vertexAttribDivisor(tile, 1);
     gl.bindVertexArray(null);
   }
 
@@ -833,6 +909,8 @@ export class CountryView {
     // And those beside it, whose light and shores read across its edge.
     const e = EDGE_READ;
     this.#drop({ x: c[0] * REGION - e, y: c[1] * REGION - e, w: REGION + 2 * e, h: REGION + 2 * e });
+    // Far out the far colours' smaller sizes are made again from it (`#farMipmaps`), read far from its edge: all go.
+    if (this.#lowKey !== null && this.#at < 1) this.#lowKey = null;
     return true;
   }
 
@@ -852,8 +930,11 @@ export class CountryView {
       this.#window = win;
       for (const [slot, key] of this.#slots.entries()) {
         const [cx = 0, cy = 0] = (key ?? "").split(",").map(Number);
-        if (key !== null && !inWindow(win, [cx, cy]))
-          [this.#slots[slot], this.#filled] = [null, this.#filled & ~(1 << slot)];
+        if (key === null || inWindow(win, [cx, cy])) continue;
+        [this.#slots[slot], this.#filled] = [null, this.#filled & ~(1 << slot)];
+        // Its land is drawn back from the land past the window from now: the tiles kept on it, and beside it, go.
+        const e = EDGE_READ;
+        this.#drop({ x: cx * REGION - e, y: cy * REGION - e, w: REGION + 2 * e, h: REGION + 2 * e });
       }
     }
     const country = this.#country;
@@ -974,6 +1055,8 @@ export class CountryView {
       gl.bindTexture(gl.TEXTURE_2D, this.#textures[10] ?? null);
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.activeTexture(gl.TEXTURE0);
+      // Its smaller sizes made again, read wherever the view is past the window: the tiles kept below 8 go.
+      if (this.#lowKey !== null) this.#lowKey = null;
     }
   }
 
@@ -999,18 +1082,25 @@ export class CountryView {
     if (this.#linked !== null) return this.#linked;
     const ext = gl.getExtension("KHR_parallel_shader_compile");
     const programs = this.#programs();
-    if (ext && programs.some((p) => gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR) !== true)) return false;
+    if (
+      ext &&
+      [...programs, this.#keptTiles].some((p) => gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR) !== true)
+    )
+      return false;
     this.#linked = programs.every((p) => gl.getProgramParameter(p, gl.LINK_STATUS) === true);
     const failed = programs.find((p) => gl.getProgramParameter(p, gl.LINK_STATUS) !== true);
     if (failed) report("error", `Works country: the card could not make it: ${gl.getProgramInfoLog(failed) ?? ""}`);
+    this.#tilesLinked();
     return this.#linked;
   }
 
   /** The ground, for a camera on a view `w` by `h` device pixels. */
   draw(cam: Camera, w: number, h: number): void {
     const gl = this.#gl;
-    if (this.#linked === null)
+    if (this.#linked === null) {
       this.#linked = this.#programs().every((p) => gl.getProgramParameter(p, gl.LINK_STATUS) === true);
+      this.#tilesLinked();
+    }
     if (!this.#linked) return;
     this.#follow(cam, w, h);
     gl.viewport(0, 0, w, h);
@@ -1045,9 +1135,12 @@ export class CountryView {
       gl.useProgram(this.#far);
       gl.uniform1i(gl.getUniformLocation(this.#far, "filled"), 0);
     }
-    // Close in, 8 pixels a tile or more, the country is drawn from tiles kept (made as it is drawn where they cannot be); drawing back, each tile its colour; far out, the map's.
+    // Drawn from tiles kept, the map's marks painted in below 8 pixels a tile (made as it is drawn till they are);
+    // live where they cannot be: close in, each tile its colour drawing back, and far out the map's.
     this.complete = true;
-    if (cam.scale < 8 || !this.#fromKept(cam, w, h, set)) {
+    this.baked = false;
+    const kept = cam.scale < 8 ? this.#keptBelow(cam, w, h, set, holds) : this.#fromKept(cam, w, h, set, holds);
+    if (!kept) {
       const [hw, hh] = [w / 2 / cam.scale, h / 2 / cam.scale];
       const close = this.#onSquare(cam.x - hw, cam.y - hh, cam.x + hw, cam.y + hh) ? this.#square : this.#close;
       const look = cam.scale < 1 ? this.#far : cam.scale < 8 ? this.#tinted : close;
@@ -1096,6 +1189,7 @@ export class CountryView {
     w: number,
     h: number,
     set: (p: WebGLProgram, c?: Camera, w?: number, h?: number) => void,
+    holds: boolean,
   ): boolean {
     const gl = this.#gl;
     const at = Math.min(16, cam.scale);
@@ -1113,10 +1207,11 @@ export class CountryView {
     const k = this.#keep(ring <= MOST_LAYERS ? Math.max(ring, Math.min(room, MOST_LAYERS)) : gw * gh);
     if (!k) return false;
     // One scale's tiles kept at a time: a step to another scale lets go of the last one's.
-    if (this.#at !== at) {
+    if (this.#at !== at || this.#lowKey !== null) {
       for (const layer of k.at.values()) k.free.push(layer);
       k.at.clear();
       this.#at = at;
+      this.#lowKey = null;
     }
     const ahead = k.layers >= ring;
     const keep = { tx0: tx0 - 1, tx1: tx1 + 1, ty0: ty0 - 1, ty1: ty1 + 1 };
@@ -1200,6 +1295,23 @@ export class CountryView {
       set(this.#tinted);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
+    this.#wasAt(cam);
+    // Up to 16 pixels a tile, the frame on the tiles' pixels: a quad a tile where the card holds all in view (past it,
+    // the land drawn back for each pixel, `KEPT`).
+    if (at === cam.scale && holds && this.#tilesOn) {
+      this.#drawTiles(
+        k.tiles,
+        Math.round(cam.x * at - w / 2),
+        Math.round(cam.y * at - h / 2),
+        tx0,
+        ty0,
+        gw,
+        index,
+        w,
+        h,
+      );
+      return true;
+    }
     gl.activeTexture(gl.TEXTURE5);
     gl.bindTexture(gl.TEXTURE_2D, k.index);
     numbers(gl, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16I, gw, gh, 0, gl.RED_INTEGER, gl.SHORT, index));
@@ -1213,8 +1325,181 @@ export class CountryView {
     gl.uniform1f(gl.getUniformLocation(p, "tileScale"), at);
     gl.uniform2i(gl.getUniformLocation(p, "first"), tx0, ty0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    this.#was = { x: cam.x, y: cam.y };
     return true;
+  }
+
+  /**
+   * Below 8 pixels a tile, the country from tiles kept (`kept-below.ts`): made at the rung's scale and the camera's own
+   * fraction of a pixel, by the rung's look (`TINTED`, or `FAR` below a pixel a tile, from the land past the window where
+   * the view is not all within it), the map's marks painted in (`bake`). Drawn from them (the marks with them) only once
+   * every tile in view is made: till then false, and the country is drawn live, as are the marks.
+   */
+  #keptBelow(
+    cam: Camera,
+    w: number,
+    h: number,
+    set: (p: WebGLProgram, c?: Camera, w?: number, h?: number) => void,
+    holds: boolean,
+  ): boolean {
+    if (LIVE_BELOW || !this.#tilesOn) return false;
+    const gl = this.#gl;
+    const v = below(cam, w, h, this.#below);
+    const { tx0, tx1, ty0, ty1 } = v.span;
+    const gw = tx1 - tx0 + 1;
+    const gh = ty1 - ty0 + 1;
+    const k = this.#keep((gw + 2) * (gh + 2));
+    if (!k) return false;
+    const wide = v.at < 1 && !holds;
+    const now = performance.now();
+    const until = this.#rate.until(now);
+    const most = this.#rate.allow(now, TILES_A_FRAME_BELOW, cam.scale);
+    const key = this.#keyOf(v, wide);
+    // A zoom easing, or a camera moving by parts of a pixel, wants new tiles every frame: none are made for it, and
+    // those kept stay, till a frame comes on the same key as the last.
+    const still = key === this.#lowKey || key === this.#lastKey;
+    this.#lastKey = key;
+    if (!still) return false;
+    // A still frame, or one dragged by whole pixels within its tiles, plans nothing: the last plan, as it was.
+    const book = this.#bookOf(k);
+    const planned = plan(book, key, v.span, most);
+    // The 8 step's own let go of these as it comes back (`#fromKept`), and these of its.
+    this.#lowKey = book.key;
+    this.#at = v.at;
+    const { index, make } = planned;
+    const look = v.at < 1 ? this.#far : this.#tinted;
+    let was: WebGLFramebuffer | null = null;
+    let made = 0;
+    for (let n = 0; n < make.length; n++) {
+      const t = make[n];
+      if (t === undefined) continue;
+      if (made > 0 && performance.now() > until) {
+        // Out of the frame's time: given back, made in a later frame.
+        k.at.delete(keyOf(t.tx, t.ty));
+        k.free.push(t.layer);
+        if (t.tx >= tx0 && t.tx <= tx1 && t.ty >= ty0 && t.ty <= ty1) index[(t.ty - ty0) * gw + t.tx - tx0] = -1;
+        continue;
+      }
+      this.#rate.made();
+      if (made++ === 0) {
+        was = drawingInto(gl);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, k.into);
+        gl.viewport(0, 0, KEPT_SIDE, KEPT_SIDE);
+      }
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, k.tiles, 0, t.layer);
+      const c = tileCamera(t.tx, t.ty, v);
+      set(look, c, KEPT_SIDE, KEPT_SIDE);
+      if (look === this.#far) gl.uniform1i(gl.getUniformLocation(look, "filled"), wide ? 0 : this.#filled);
+      gl.bindVertexArray(this.#quad);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if (this.bake !== null) {
+        // Over the ground as the painter lays them over the frame: premultiplied.
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        this.bake.draw(gl, c, KEPT_SIDE, KEPT_SIDE);
+      }
+    }
+    if (made > 0) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, was);
+      gl.viewport(0, 0, w, h);
+      gl.bindVertexArray(this.#quad);
+    }
+    this.#wasAt(cam);
+    if (index.includes(-1)) {
+      if (look === this.#far) gl.uniform1i(gl.getUniformLocation(look, "filled"), wide ? 0 : this.#filled);
+      return false;
+    }
+    this.#drawTiles(k.tiles, v.first[0], v.first[1], tx0, ty0, gw, index, w, h);
+    this.baked = true;
+    return true;
+  }
+
+  /** What the tiles below 8 pixels a tile are made for: the rung, the camera's fraction of a pixel, the land past the window or not, what is painted in. Made again only when one changes. */
+  #keyOf(v: Below, wide: boolean): string {
+    const bake = this.bake?.key() ?? "";
+    const p = this.#keyParts;
+    if (p.at !== v.at || p.px !== v.phase[0] || p.py !== v.phase[1] || p.wide !== wide || p.bake !== bake) {
+      [p.at, p.px, p.py, p.wide, p.bake] = [v.at, v.phase[0], v.phase[1], wide, bake];
+      p.key = `${v.at} ${v.phase[0]} ${v.phase[1]} ${wide} ${bake}`;
+    }
+    return p.key;
+  }
+
+  /** The book of the tiles kept below 8 pixels a tile, on the store `k` as it is now. */
+  #bookOf(k: Kept): Book {
+    const b = this.#book;
+    if (b.at !== k.at) [b.at, b.free, b.last] = [k.at, k.free, null];
+    b.key = this.#lowKey;
+    return b;
+  }
+
+  /** Where the camera was at the last frame drawn from kept tiles (`#next`), kept in place. */
+  #wasAt(cam: Camera): void {
+    if (this.#was === null) this.#was = { x: cam.x, y: cam.y };
+    else {
+      this.#was.x = cam.x;
+      this.#was.y = cam.y;
+    }
+  }
+
+  /**
+   * Tiles kept on the frame's own pixels (each of its pixels one of theirs; `fx`, `fy`, its first pixel among theirs)
+   * drawn a quad a tile (`TILE`), those of `index` made (its layer, -1 for none, rows of `gw` from `tx0`, `ty0`). The
+   * list of them is sent to the card again only when the tiles in view or their layers change, and made only then.
+   */
+  #drawTiles(
+    tiles: WebGLTexture,
+    fx: number,
+    fy: number,
+    tx0: number,
+    ty0: number,
+    gw: number,
+    index: Int16Array,
+    w: number,
+    h: number,
+  ): void {
+    const gl = this.#gl;
+    const listed = this.#tilesListed;
+    let n = 0;
+    let same = true;
+    for (let i = 0; i < index.length; i++) {
+      const layer = index[i] ?? -1;
+      if (layer < 0) continue;
+      const at = 3 * n++;
+      same &&= listed[at] === tx0 + (i % gw) && listed[at + 1] === ty0 + Math.floor(i / gw) && listed[at + 2] === layer;
+    }
+    if (!same || listed.length !== 3 * n) {
+      const list = new Int32Array(3 * n);
+      let at = 0;
+      for (let i = 0; i < index.length; i++) {
+        const layer = index[i] ?? -1;
+        if (layer < 0) continue;
+        list[at++] = tx0 + (i % gw);
+        list[at++] = ty0 + Math.floor(i / gw);
+        list[at++] = layer;
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.#tileList);
+      gl.bufferData(gl.ARRAY_BUFFER, list, gl.DYNAMIC_DRAW);
+      this.#tilesListed = list;
+    }
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, tiles);
+    gl.activeTexture(gl.TEXTURE0);
+    const p = this.#keptTiles;
+    gl.useProgram(p);
+    gl.uniform1i(gl.getUniformLocation(p, "kept"), 4);
+    gl.uniform2i(gl.getUniformLocation(p, "first"), fx, fy);
+    gl.uniform2f(gl.getUniformLocation(p, "size"), w, h);
+    gl.bindVertexArray(this.#tileQuads);
+    // Every pixel opaque, each drawn once: nothing under it read (the painter blends again after).
+    gl.disable(gl.BLEND);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+  }
+
+  /** The map's marks changed on `boxes` of the world: the tiles kept below 8 pixels a tile on them, with a mark's edge round them, are let go. */
+  letMarksGo(boxes: readonly Box[]): void {
+    const k = this.#tiles;
+    if (k === null || this.#lowKey === null || boxes.length === 0) return;
+    letGo(this.#bookOf(k), boxes, this.#at, 4 / this.#at + 1);
   }
 
   /** Whether a kept tile (`tx`, `ty`, made `at` pixels a tile) lies on a square the card holds. */
@@ -1256,6 +1541,17 @@ export class CountryView {
   /** Whether a box of the country (in tiles) meets a town's square: drawn by the square's look, dearer than the plain. */
   #onSquare(x0: number, y0: number, x1: number, y1: number): boolean {
     return this.#squares.some((q) => q.x < x1 && q.y < y1 && q.x + q.w > x0 && q.y + q.h > y0);
+  }
+
+  /**
+   * Whether the kept tiles' own program (`TILE`) linked: where it did not, the country is drawn as it was before the
+   * tiles were kept (live below 8 pixels a tile, the indexed pass from 8 up), and the page is told once.
+   */
+  #tilesLinked(): void {
+    const gl = this.#gl;
+    this.#tilesOn = gl.getProgramParameter(this.#keptTiles, gl.LINK_STATUS) === true;
+    if (!this.#tilesOn)
+      report("error", `Works country: kept tiles off, drawn live: ${gl.getProgramInfoLog(this.#keptTiles) ?? ""}`);
   }
 
   #programs(): WebGLProgram[] {

@@ -18,7 +18,7 @@ import type { Sprite } from "./art/pal.ts";
 import { type Box, type Label, type LabelSize, type Placed, placeLabels, widestOf } from "./country/card.ts";
 import type { Country, SiteIn } from "./country/regions.ts";
 import { framing, inWorld, madeBox, place, signsAt } from "./view/camera.ts";
-import { CountryView, type SiteTiles } from "./view/country.ts";
+import { type Bake, CountryView, type SiteTiles } from "./view/country.ts";
 
 const shown: {
   view: CountryView | null;
@@ -57,6 +57,10 @@ export const joined: {
   heldIn: (town: number) => number;
   /** Drawn under the names, in the frame's pixels (`names`): a loading dock's way to a town (`country/pick.ts`). */
   under: (p: Painter, toScreen: (x: number, y: number) => Pt, unit: number) => void;
+  /** Before the country is drawn: what changed of the marks painted into its kept tiles is said (`countryMarksMoved`). */
+  before: () => void;
+  /** The marks painted into the country's kept tiles below 8 pixels a tile (`CountryView.bake`); null for none. */
+  bake: Bake | null;
 } = {
   behind: () => true,
   over: () => undefined,
@@ -71,6 +75,14 @@ export const joined: {
   sign: (site) => ({ text: site.name, held: false, founder: false }),
   heldIn: () => 0,
   under: () => undefined,
+  before: () => undefined,
+  bake: null,
+};
+
+/** The view's tiles kept below 8 pixels a tile are painted with whatever `joined.bake` paints, as it is set. */
+const bakeJoined: Bake = {
+  key: () => joined.bake?.key() ?? "",
+  draw: (gl, cam, w, h) => joined.bake?.draw(gl, cam, w, h),
 };
 
 /** The names as the last frame placed them, and where its pixels lie on the page: what a press on a town's mark finds. */
@@ -114,6 +126,7 @@ async function openCountry(p: Painter): Promise<Grown> {
     shown.view = null;
     p.custom((gl) => {
       shown.view = new CountryView(gl, country, place);
+      shown.view.bake = bakeJoined;
     });
   };
   lay();
@@ -128,9 +141,18 @@ export function drawCountry(p: Painter, corner: Pt): void {
   go?.();
   const v = shown.view;
   const ready = v !== null && v.ready() && joined.behind();
+  if (v !== null) v.baked = false;
+  joined.before();
   if (ready) inWorld(p, corner, (_, cam, w, h) => v.draw(cam, w, h));
   joined.over(p, corner);
 }
+
+/** Whether this frame's country came from tiles kept with the map's marks painted in: then only the marks not painted are drawn over it. */
+export const countryBaked = (): boolean => shown.view?.baked === true;
+
+/** The marks painted into the country's kept tiles changed on `boxes` of the world: the tiles there are made again. */
+export const countryMarksMoved = (boxes: readonly { x: number; y: number; w: number; h: number }[]): void =>
+  shown.view?.letMarksGo(boxes);
 
 /** Each tile's site on the card, for the map's marks; undefined until the country is laid. */
 export const countrySites = (): SiteTiles | undefined => shown.view?.sites;

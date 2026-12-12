@@ -6,6 +6,7 @@ import { REGION } from "@sequoia-leaf/world/regions";
 
 import type { Camera } from "../view/camera.ts";
 import { program, type SiteTiles } from "../view/country.ts";
+import { steady } from "../view/kept-below.ts";
 import { WIDE_BLOCK } from "./colours.ts";
 
 /** A site's mark: its box and its place in `sites` (sites.png names it so), a wash over its tiles and an edge round them. */
@@ -25,6 +26,22 @@ export interface SiteMark {
   readonly px: number;
   /** Hatched in the edge's colour instead of washed: over the whole site, or a band of it just inside the edge. */
   readonly hatch?: "over" | "band";
+}
+
+/**
+ * Where a frame `w` by `h` pixels through `cam` starts on the hatching: the world point at a pixel's middle, its two
+ * axes summed at the scale, is that pixel's whole place plus this; computed exactly here, where the card's floats would
+ * round a sum that falls on a whole number either way: the exact sum's whole part, as main's floats give it wherever
+ * they are exact (a camera on whole pixels at a whole tile, the scale a power of two). Where they are not, main put the
+ * stripes either side of a tie by its floats' error; here they are always where the exact sum puts them.
+ */
+export function hatchOrigin(cam: Camera, w: number, h: number): number {
+  // On the tiles' pixels as the kept tiles below 8 pixels a tile are (`steady`): the same sums, frame and tile.
+  const bx = steady(cam.x * cam.scale - w / 2);
+  const by = steady(cam.y * cam.scale - h / 2);
+  const nx = Math.floor(bx);
+  const ny = Math.floor(by);
+  return nx + ny + 1 + Math.floor(bx - nx + (by - ny));
 }
 
 /** A held home's hatching, in the frame's pixels: a line of its colour and the line's shadow every `period` pixels, and how far in from its edge a band of it reaches. */
@@ -80,6 +97,13 @@ uniform bool wideOn;
 uniform vec4 extent;
 /** The hatching: its period, its line, the line's shadow and the band, in the frame's pixels. */
 uniform vec4 hatch;
+/**
+ * The frame's pixels as whole pixels of the world at its scale: its first pixel's (\`hatchOrigin\`, both axes summed,
+ * as the hatching reads them) and its size, so each pixel's place in the hatching is a whole number, the same for a
+ * frame and for a kept tile that holds the same pixel.
+ */
+uniform float hatchOrigin;
+uniform vec2 frame;
 in vec2 w;
 flat in vec4 washC;
 flat in vec4 edgeC;
@@ -109,8 +133,10 @@ void main() {
   bool hatched = hatchedF > 0.5;
   if (ours(w)) {
     if (hatched) {
-      // Lines down to the left, held to the land as it pans; a line, then its shadow, then the land.
-      float at = mod(floor((w.x + w.y) * scale), hatch.x);
+      // Lines down to the left, held to the land as it pans; a line, then its shadow, then the land. Counted in whole
+      // pixels: the world point's own sum lands on whole numbers where the camera sits on whole pixels, and its rounding
+      // there is the frame's and not the same in a kept tile.
+      float at = mod(hatchOrigin + floor(gl_FragCoord.x) + floor(frame.y - gl_FragCoord.y), hatch.x);
       if (at >= hatch.y + hatch.z || (BAND && !nearEdge(w, hatch.w))) discard;
       colour = at < hatch.y ? edgeC : SHADOW;
       return;
@@ -149,7 +175,14 @@ interface Made {
   readonly band: Pass;
   split: { all: readonly SiteMark[]; plain: readonly SiteMark[]; band: readonly SiteMark[] } | null;
 }
-const made = new WeakMap<WebGL2RenderingContext, Made>();
+/** Who draws the marks: the frame (`live`), or the country's kept tiles they are painted into (`bake`), each with buffers of its own. */
+export type MarksUse = "live" | "bake";
+const made = new WeakMap<WebGL2RenderingContext, Map<MarksUse, Made>>();
+/** The two programs and the quad's corners, made once a card for every use. */
+const programs = new WeakMap<
+  WebGL2RenderingContext,
+  { readonly plain: WebGLProgram; readonly band: WebGLProgram; readonly corners: WebGLBuffer }
+>();
 /** Floats an instance: box 4, wash 4, edge 4, its site's byte in sites.png, its edge's width, its region and its place in the world's, and whether it is hatched. */
 const STRIDE = 17;
 
@@ -178,17 +211,24 @@ function held(gl: WebGL2RenderingContext, p: WebGLProgram, corners: WebGLBuffer)
   return { vao, buf };
 }
 
-function make(gl: WebGL2RenderingContext): Made {
-  const corners = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, corners);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
-  const pass = (band: boolean): Pass => {
-    const p = program(gl, VS, FS(band));
+function make(gl: WebGL2RenderingContext, use: MarksUse): Made {
+  let shared = programs.get(gl);
+  if (shared === undefined) {
+    const corners = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, corners);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+    shared = { plain: program(gl, VS, FS(false)), band: program(gl, VS, FS(true)), corners };
+    programs.set(gl, shared);
+  }
+  const { corners } = shared;
+  const pass = (p: WebGLProgram): Pass => {
     const sent = { marks: null, v: new Float32Array(0), at: 0 as const };
     return { p, held: [held(gl, p, corners), held(gl, p, corners)], sent };
   };
-  const m: Made = { plain: pass(false), band: pass(true), split: null };
-  made.set(gl, m);
+  const m: Made = { plain: pass(shared.plain), band: pass(shared.band), split: null };
+  const uses = made.get(gl) ?? new Map<MarksUse, Made>();
+  uses.set(use, m);
+  made.set(gl, uses);
   return m;
 }
 
@@ -207,9 +247,10 @@ export function drawMarks(
   sites: SiteTiles,
   all: readonly SiteMark[],
   hatching: Hatching,
+  use: MarksUse = "live",
 ): void {
   if (all.length === 0) return;
-  const m = made.get(gl) ?? make(gl);
+  const m = made.get(gl)?.get(use) ?? make(gl, use);
   const view = { cam, w, h, sites, hatching };
   // Split again only when the marks are another list (`wired.ts` keeps the same one while what they say holds).
   if (m.split?.all !== all) {
@@ -255,6 +296,8 @@ function drawPass(
   gl.uniform1f(gl.getUniformLocation(p, "scale"), cam.scale);
   const { period, line, shadow, band } = hatching;
   gl.uniform4f(gl.getUniformLocation(p, "hatch"), period, line, shadow, band);
+  gl.uniform1f(gl.getUniformLocation(p, "hatchOrigin"), hatchOrigin(cam, w, h));
+  gl.uniform2f(gl.getUniformLocation(p, "frame"), w, h);
   gl.uniform1i(gl.getUniformLocation(p, "sites"), 8);
   gl.uniform2i(gl.getUniformLocation(p, "win"), sites.win[0], sites.win[1]);
   const [r0 = -1, r1 = -1, r2 = -1, r3 = -1] = sites.regions;
@@ -271,4 +314,23 @@ function drawPass(
   gl.bindVertexArray(pass.held[pass.sent.at].vao);
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, marks.length);
   gl.bindVertexArray(null);
+}
+
+/** What a mark paints, to tell it from another's (its site's place is the key). */
+const paints = (m: SiteMark): string => [m.x, m.y, m.w, m.h, ...m.wash, ...m.edge, m.px, m.hatch ?? ""].join(" ");
+
+/** The sites' boxes whose painted mark differs between `was` and `now`: one there and not here, or painted otherwise. */
+export function marksMoved(
+  was: readonly SiteMark[],
+  now: readonly SiteMark[],
+): { x: number; y: number; w: number; h: number }[] {
+  const before = new Map(was.map((m) => [m.at, m]));
+  const after = new Map(now.map((m) => [m.at, m]));
+  const boxes: { x: number; y: number; w: number; h: number }[] = [];
+  for (const [at, m] of before) {
+    const n = after.get(at);
+    if (n === undefined || paints(n) !== paints(m)) boxes.push({ x: m.x, y: m.y, w: m.w, h: m.h });
+  }
+  for (const [at, n] of after) if (!before.has(at)) boxes.push({ x: n.x, y: n.y, w: n.w, h: n.h });
+  return boxes;
 }
