@@ -41,7 +41,7 @@ import { type Ask, asked, FIKA, type Open, type Show, SHOWN } from "./asks.ts";
 /** Kept on this device once the cat has been tapped: it wears its "?" until then. */
 export const KEPT = "works.cat.v2";
 /** What it says the first time it is tapped: who it is, and what it does here. */
-export const HELLO = `${FIKA.name}, the Works' cat. Ask how to do a thing here. Meow.`;
+export const HELLO = `${FIKA.name}, the Works' cat. Ask how to do a thing here.`;
 export const TITLE = "How do I ...";
 
 /** How long a button "Show me" found stays lit, in milliseconds. */

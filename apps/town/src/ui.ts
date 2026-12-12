@@ -487,7 +487,7 @@ function campWaiting(): string {
   if (letters > 0) parts.push(`${many(letters, "letter", "letters")} in the mailbox.`);
   if (fresh > 0) parts.push(`${many(fresh, "new thing", "new things")} in Storage.`);
   if (!camp.first) parts.push("Somebody small has been waiting for you.");
-  return parts.length > 0 ? parts.join(" ") : "The fire is lit. Nothing needs doing.";
+  return parts.length > 0 ? parts.join(" ") : "Nothing needs doing.";
 }
 
 function campCard(body: HTMLElement): () => void {
@@ -580,13 +580,7 @@ function profile(body: HTMLElement): null {
       "div",
       "k-card",
       {},
-      el(
-        "div",
-        "k-grow",
-        {},
-        "Your collection",
-        el("div", "k-d", { text: "Every figure from the Grove: the ones you have, and the ones you do not." }),
-      ),
+      el("div", "k-grow", {}, "Your collection", el("div", "k-d", { text: "Every figure from the Grove." })),
       button("blue sm", ["Collection"], () => {
         closePanel();
         openCollection();
@@ -726,7 +720,7 @@ export function townDock(): void {
           {
             id: "bag",
             name: "Bag",
-            about: "Gadgets you hold. Everyone nearby sees you use them.",
+            about: "Gadgets you hold.",
             art: pic(bagIcon(), 1),
             press: (): void => {
               if (G.panel === "bag") closePanel();

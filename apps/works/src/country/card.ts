@@ -533,7 +533,7 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
   if (c.homeless === true && site.kind === "home" && (claim === undefined || mine))
     return {
       ...card,
-      lines: [MOVE_HERE, KEEPS, ...layLine, rideLine(c, site.node)],
+      lines: [MOVE_HERE, ...layLine, rideLine(c, site.node)],
       question: null,
       buttons: [...moveYard, { label: "Later", does: { later: true }, tone: "no" }],
     };
@@ -661,7 +661,6 @@ function townCard(c: Country, town: Town): Card {
 /** Said on the card of a home that fits a built yard on no site yet: what moving it there does, and what it keeps. */
 export const MOVE_HERE =
   "Your yard will stand here, with everything on it. You can move it until you buy your first plot of its land.";
-export const KEEPS = "Your yard keeps its plots, machines and items.";
 /** The status line while a built yard stands on no site. */
 export const NO_HOME_YET = "Your yard has no home yet. Press a site that fits to move it there.";
 
@@ -714,7 +713,7 @@ export const PICKED =
 
 /** What the card of a yard's home says of the pieces its new land could not hold: which came back, and how. */
 export const givenBack = (pieces: readonly { readonly piece: string; readonly count: number }[]): string =>
-  `Your yard's new land could not hold ${pieces.map((p) => `${whole(p.count)} ${p.piece}`).join(", ")} where they stood, so they came back to you: pieces you had to hand are in your hand again, and the rest were paid back in Coins.`;
+  `Your yard's new land could not hold ${pieces.map((p) => `${whole(p.count)} ${p.piece}`).join(", ")}: pieces you had to hand are in your hand again, and the rest were paid back in Coins.`;
 
 /** Said on a free home's card to a member with no yard yet: what taking it does. */
 export const FIRST_HOME = "Your yard will stand here. You can move it until you buy your first plot.";

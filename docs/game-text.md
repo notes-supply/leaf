@@ -25,8 +25,9 @@ Before a line ships, ask what the player would do differently for having read it
 
 - A joke, a creature's line or a piece of lore may stay where it is the point: a side order's blurb, a thing's description, what a character says when nothing is being asked.
 - It never stands where an instruction or a value belongs. A commission's ask is a row ("Bring" 12 planks); the giver's line is beside it, not wrapped round it.
-- An instruction carries no quip. "The News tab says what changed in town. I read it for the gossip." is "The News tab says what changed in town."
+- Text with no speaker carries no quip: a card, a row, a button, a refusal. A character who is speaking (the tour, Fika's answers) may add an aside after the instruction, as its own sentence: "The News tab says what changed in town. I read it for the gossip." The instruction comes first and is whole without it.
 - The test above is for lines that tell or ask. For flavour the test is whether the line is worth reading twice.
+- A quip stays when only this speaker or place could say it: "I nap on the stock." A stock tag that could follow any sentence goes: "Mostly.", "Mind the gold.", "It means well.", "checked twice", "Meow.". One aside an answer at most.
 
 ## How a line is written
 

@@ -155,9 +155,7 @@ export function copiesLines(copies: number): string[] {
   if (level >= LEVELS.most)
     return [`You have ${whole(copies)}: level ${level}, the highest. ${boost(level)} ${where}.`];
   const now =
-    level === 0
-      ? `You have 1. Level 0: as it comes.`
-      : `You have ${whole(copies)}: level ${level}, ${boost(level)} ${where}.`;
+    level === 0 ? `You have 1. Level 0.` : `You have ${whole(copies)}: level ${level}, ${boost(level)} ${where}.`;
   return [now, `The next copy makes it level ${level + 1}: ${boost(level + 1)} ${where}.`];
 }
 

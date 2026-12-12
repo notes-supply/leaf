@@ -120,7 +120,7 @@ export const NOTES = {
   closed: "Leaf cannot be spent here yet.",
   members: "For guild members.",
   soldOut: "Sold out.",
-  kept: "In your bag, for good.",
+  kept: "In your bag.",
 } as const;
 
 const shortBy = (price: number, leaf: number): string => `Not enough Leaf. It costs ${price}, you have ${leaf}.`;

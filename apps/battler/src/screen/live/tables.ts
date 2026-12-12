@@ -59,7 +59,7 @@ function openList(): HTMLElement[] {
   if (T.open.length === 0)
     return [
       el("p", "k-d", {
-        text: "No tables are open. Open one: others can sit down, and you start it when you like. With 2 or more, it starts by itself after 1 minute.",
+        text: "No tables are open.",
       }),
     ];
   return [
@@ -167,7 +167,7 @@ function openFoot(view: SittingView, stage: Extract<SittingView["stage"], { at: 
   const handed = handedOn(stage, view.by);
   const seats = `Regulars take the ${empty} empty seat${empty === 1 ? "" : "s"}.`;
   const line = opener
-    ? `${handed ? "You start the table now." : "Start when you like."} ${seats}`
+    ? `${handed ? "You start the table now. " : ""}${seats}`
     : `${handed ? `${who} starts the table now.` : `Waiting for ${who} to start.`} ${seats}`;
   const starts = startsAt(stage);
   const under =
