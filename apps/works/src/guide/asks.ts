@@ -17,6 +17,7 @@ import {
   CARTS_FIRST,
   cartsMost,
   GOALS,
+  hasClock,
   highest,
   HOUSE,
   isBare,
@@ -37,6 +38,7 @@ import {
   rises,
   type Route,
   routeAt,
+  slotsUsed,
   TICK_MS,
   UNDO_MOST,
   wayTo,
@@ -402,6 +404,30 @@ const tierUp: Ask = {
   }),
 };
 
+/** The tier of the first goal that lets a piece's clock be set, either way; past every tier for none. */
+const clockTier = (): number => GOALS.find((g) => g.unlocks.underclock || g.unlocks.overclock)?.tier ?? 99;
+
+const speed: Ask = {
+  id: "speed",
+  ask: "change a machine's speed?",
+  has: () => S.world.open.underclock || S.world.open.overclock,
+  about: (o) => hasClock(kindOpen(o) ?? -1),
+  opens: clockTier,
+  answer: (o) => {
+    const k = kindOpen(o);
+    const { overclock, slots } = S.world.open;
+    return {
+      lines: [
+        "Click a machine, gatherer or burner and set its Clock on its card, as a percent or as items a minute.",
+        overclock
+          ? `Past 100% it uses an overclock slot for each 50 points started. This yard uses ${num(slotsUsed(S.world))} of ${num(slots)}.`
+          : "It runs from 1% to 100%. At half its pace it draws 40% of the power.",
+      ],
+      show: k !== undefined && hasClock(k) ? { card: o.picked, button: "Clock" } : null,
+    };
+  },
+};
+
 const faster: Ask = {
   id: "faster",
   ask: "make a machine faster?",
@@ -624,6 +650,7 @@ export const ASKS: readonly Ask[] = [
   ground,
   dearer,
   bare,
+  speed,
   faster,
   tierUp,
   more,

@@ -414,4 +414,13 @@ export const RESEARCH: readonly ResearchInfo[] = [
     needs: ["planroom"],
     unlocks: { blueprints: { count: 12, pieces: 1200, w: 40, h: 30 } },
   },
+  // Tier 7's overclocking, last for the same reason: priced at the median of tier 7's research, in Star folios.
+  {
+    id: "overclocking",
+    tier: 7,
+    name: "Overclocking",
+    cost: { star: 25000 },
+    needs: ["starfolio"],
+    unlocks: { overclock: true, slots: 6 },
+  },
 ];

@@ -474,7 +474,17 @@ function orderPrint(id: string): NodePrint | OrderPrint | null {
 
 const NUMBERED = ["stops", "crate", "reach", "depot", "span", "ground", "away", "hooks", "range"] as const;
 /** The unlocks that are one thing or none: the board, a splitter's flags and its ways in, felling, wide mouths, the order clerk's hand-over. */
-const FLAGGED = ["board", "first", "ins", "felling", "mouths", "autohand", "tracks"] as const;
+const FLAGGED = [
+  "board",
+  "first",
+  "ins",
+  "felling",
+  "mouths",
+  "autohand",
+  "tracks",
+  "underclock",
+  "overclock",
+] as const;
 
 /** A kind, or a kind at a grade, or a tunnel at a grade under so many tiles, as `machineRef` names it. */
 function machineOf(id: string): MachinePrint | null {
@@ -491,6 +501,7 @@ function perkOf(id: string): Unlock | null {
   if (of === "blueprints" && numberIn(a) >= 0 && numberIn(b) >= 0)
     return unlocked({ blueprints: { count: numberIn(a), pieces: numberIn(b) } }, S.world.land)[0] ?? null;
   if (of === "rocket") return rocketUnlock(numberIn(a), S.world.land);
+  if (of === "slots") return numberIn(a) > 0 ? (unlocked({ slots: numberIn(a) }, S.world.land)[0] ?? null) : null;
   const numbered = NUMBERED.find((f) => f === of);
   return numbered !== undefined && numberIn(a) >= 0
     ? (unlocked({ [numbered]: numberIn(a) }, S.world.land)[0] ?? null)

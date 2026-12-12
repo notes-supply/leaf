@@ -97,6 +97,11 @@ export type Unlock = Said &
     | { readonly is: "felling" }
     | { readonly is: "mouths" }
     | { readonly is: "autohand" }
+    /** A piece's clock below 100%, and above it (`clocks.ts`): the range as shown. */
+    | { readonly is: "underclock"; readonly amount: string }
+    | { readonly is: "overclock"; readonly amount: string }
+    /** Overclock slots added to each of the player's yards: they add up, unlike a number (`Open.slots`). */
+    | { readonly is: "slots"; readonly slots: number; readonly amount: string }
     /** A rocket a launch pad may be set to, by its place in `ROCKETS_N`. */
     | { readonly is: "rocket"; readonly rocket: number }
     | { readonly is: "tracks" }
@@ -137,6 +142,18 @@ const FLAGS = [
     is: "autohand",
     name: "Automatic hand-over",
     says: "The switch in Orders can hand each filled side order over for you, while the Works is open.",
+  },
+  {
+    is: "underclock",
+    name: "Clock",
+    amount: "1% to 100%",
+    says: "A machine, gatherer or burner can run slower, set on its card. At half its pace it draws 40% of the power.",
+  },
+  {
+    is: "overclock",
+    name: "Clock",
+    amount: "up to 250%",
+    says: "A machine, gatherer or burner can run faster, set on its card. At twice its pace it draws 2.5 times the power.",
   },
   {
     is: "tracks",
@@ -270,6 +287,15 @@ function number(of: Numbered, to: number): Unlock {
 const ofKind = (of: Numbered): Kind | undefined => ALL_KINDS.find((k) => OWNS[k]?.includes(of));
 const NUMBERED: readonly Numbered[] = ["stops", "crate", "reach", "depot", "span", "away", "hooks", "range"];
 
+/** The overclock slots an unlock adds to each yard: a clock past 100% uses one for each 50 points begun (`clocks.ts`). */
+const slotsLine = (n: number): Unlock => ({
+  is: "slots",
+  slots: n,
+  name: "Overclock slots",
+  amount: `${num(n)} more`,
+  says: `Each of your yards has ${num(n)} more overclock slot${s(n)}. A clock past 100% uses one for each 50 points begun.`,
+});
+
 /** The line of blueprints an unlock gives: how many, of how many pieces each, in a box of so many tiles where it says. */
 function blueprintsLine(b: NonNullable<Unlocks["blueprints"]>): Unlock {
   const { count, pieces, w, h } = b;
@@ -338,6 +364,7 @@ export function unlocked(u: Unlocks, land: Land): Unlock[] {
   }
   out.push(...rocketsOf(u));
   out.push(...FLAGS.filter((flag) => u[flag.is] === true));
+  if (u.slots) out.push(slotsLine(u.slots));
   out.push(...plotsFor(land, u.land));
   return out;
 }

@@ -24,8 +24,20 @@ import { yardIcon } from "./parts.ts";
 
 const ROCKET = item("rocket");
 
-/** The unlocks shown as a perk that are not a number: blueprints, and each that is one thing or none. */
-const FLAGS = ["blueprints", "board", "first", "ins", "felling", "mouths", "autohand", "tracks"] as const;
+/** The unlocks shown as a perk that are not a number: blueprints, each that is one thing or none, and overclock slots. */
+const FLAGS = [
+  "blueprints",
+  "board",
+  "first",
+  "ins",
+  "felling",
+  "mouths",
+  "autohand",
+  "tracks",
+  "underclock",
+  "overclock",
+  "slots",
+] as const;
 type Flag = (typeof FLAGS)[number];
 const isFlag = (is: string): is is Flag => FLAGS.some((f) => f === is);
 
@@ -53,6 +65,9 @@ export const PERK_ART: Readonly<Record<Numbered | Flag, (art: Art) => HTMLCanvas
   mouths: (art) => art.icon(TUNNEL),
   autohand: () => yardIcon("orders"),
   tracks: () => yardIcon("research"),
+  underclock: () => yardIcon("dial"),
+  overclock: () => yardIcon("dial"),
+  slots: () => yardIcon("dial"),
 };
 
 /** A number a goal raises, as it will be: the picture of what it changes, and the rules' sentence for it, which says what it was before. */

@@ -79,6 +79,8 @@ function says(raises: Raised, n: number): string {
       return `The yard runs ${+(n / 36_000).toFixed(1)} hours after you leave.`;
     case "crate":
       return `A crate holds ${num(n)} items.`;
+    case "slots":
+      return `Each of your yards has ${num(n)} overclock slots.`;
   }
 }
 

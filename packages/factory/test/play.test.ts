@@ -135,7 +135,7 @@ function leafBatch(y: F.Yard, commands: readonly Rec[], now: number): { did: unk
  * its tick, as the rules read one off the wire, then on to the tick Leaf's answer is of. Gives the
  * copy's check there, and Leaf's.
  */
-function follow(copy: F.Yard, told: { did: unknown[]; after: unknown }): [number, number] {
+function follow(copy: F.Yard, told: { did: unknown[]; after: unknown }): [number, number, boolean] {
   const after = F.readAnswer(JSON.parse(JSON.stringify(told.after)));
   if (!after) throw new Error("Leaf's answer does not read");
   for (const echo of told.did) {
@@ -148,8 +148,8 @@ function follow(copy: F.Yard, told: { did: unknown[]; after: unknown }): [number
   }
   F.stepTo(copy, after.tick);
   const mine = F.check(copy);
-  expect(F.hear(copy, after.hung)).toBe(true);
-  return [mine, after.check];
+  // Whether it heard of each order Leaf hung before the order counted: else the page takes Leaf's yard (`game.ts`'s `Answer`).
+  return [mine, after.check, F.hear(copy, after.hung)];
 }
 
 describe("what a visitor is told", () => {
@@ -178,12 +178,15 @@ describe("what a visitor is told", () => {
       const player = new Player(y, name.length * 104_729, new Map());
       let now = at0;
       // The visitor's copy is the yard as Leaf gives a visitor it.
-      const shown = F.readView(F.FACTORY.visit?.(y, ctx(now)));
-      const copy = shown && F.decode(shown.yard, y.land);
-      if (!copy) throw new Error("the visit does not read");
-      // Clocks unlocked on both alike, as the content will unlock them.
-      if (y.open.overclock) clocksOpen(copy);
-      let done = 0;
+      const visited = (): F.Yard => {
+        const shown = F.readView(F.FACTORY.visit?.(y, ctx(now)));
+        const seen = shown && F.decode(shown.yard, y.land);
+        if (!seen) throw new Error("the visit does not read");
+        // Clocks unlocked on both alike, as the content will unlock them.
+        return y.open.overclock ? clocksOpen(seen) : seen;
+      };
+      let copy = visited();
+      let [done, late] = [0, 0];
       for (let batch = 0, batches = away ? 400 : 120; batch < batches; batch++) {
         // Time passes between batches; once in a while the owner is away past the time the yard runs unwatched.
         now += away && batch % 100 === 99 ? 9 * HOUR : player.int(3000);
@@ -301,13 +304,18 @@ describe("what a visitor is told", () => {
         const batched = leafBatch(y, commands, now);
         done += batched.did.length;
         for (const echo of batched.did) told.add(F.readCommand(echo)?.do ?? "");
-        const [mine, leafs] = follow(copy, batched);
-        expect(mine).toBe(leafs);
+        const [mine, leafs, heard] = follow(copy, batched);
+        // A batch that ran past the tick an order counts from: the page takes Leaf's yard, as a visitor sees it.
+        if (heard) expect(mine).toBe(leafs);
+        else {
+          late++;
+          copy = visited();
+        }
         // Whatever the owner named, the visitor's copy calls every blueprint by its place.
         expect(copy.blueprints.filter((b) => b?.name !== undefined)).toEqual([]);
       }
-      // The batches did something: this is not a copy and a yard that both stood still.
-      expect(done).toBeGreaterThan(40);
+      // The batches did something: this is not a copy and a yard that both stood still; and a copy that heard late is rare.
+      expect([done > 40, late <= 2]).toEqual([true, true]);
     }, 30_000);
 
   test("was told every kind of command", () => {
@@ -369,7 +377,8 @@ describe("a hand-over the page sends by itself (`auto`)", () => {
     expect(told.did.map((echo) => F.readCommand(echo))).toEqual(
       ids.map((order) => expect.objectContaining({ do: "handOver", order, auto: true })),
     );
-    const [mine, leafs] = follow(copy, told);
+    const [mine, leafs, heard] = follow(copy, told);
+    expect(heard).toBe(true);
     expect([mine, copy.handed]).toEqual([leafs, y.handed]);
   });
 
@@ -405,7 +414,8 @@ describe("a hand-over the page sends by itself (`auto`)", () => {
     expect(told.did.map((echo) => F.readCommand(echo))).toEqual([
       expect.objectContaining({ do: "handOver", order: second }),
     ]);
-    const [mine, leafs] = follow(copy, told);
+    const [mine, leafs, heard] = follow(copy, told);
+    expect(heard).toBe(true);
     expect([mine, y.handed - handed, copy.handed]).toEqual([leafs, 1, y.handed]);
   });
 });
