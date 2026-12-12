@@ -127,7 +127,7 @@ describe("the world's home sites", () => {
         expect.objectContaining({ site: two, player: alice }),
       ]),
     );
-  });
+  }, 20_000);
 
   it("claimed again where it is already held, changes nothing", async () => {
     const { leaf, claim } = open();

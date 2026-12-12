@@ -211,6 +211,73 @@ export function holdsOn(b: Built | null, parts: HomeParts): Holds {
   };
 }
 
+/**
+ * The way a cart would take from the site's gate to the depot's door (`door`) over the land as laid so far, as the
+ * page's lane starts and steps (`apps/works/src/lane.ts`): the gate's tile stepped onto the land, the first tile a
+ * cart may cross in from it, then across, down or corner to corner over tiles of the site with nothing standing (`stands`),
+ * no water but a ford, no redwood; with the tiles beside each, a way three wide. None where no way is.
+ */
+function laneWay(g: SiteGround, on: Laying, stands: Uint8Array, door: readonly [number, number]): number[] {
+  const { w, h } = g;
+  const passes = (i: number): boolean =>
+    g.inside[i] === 1 && stands[i] !== 1 && (on.water[i] !== 1 || on.ford[i] === 1) && on.trunk[i] !== 1;
+  let [tx, tz] = g.gate;
+  const [dx0, dz0] = [door[0] - tx, door[1] - 2 - tz];
+  const onLand = (x: number, z: number): boolean => x >= 0 && z >= 0 && x < w && z < h && g.inside[z * w + x] === 1;
+  for (let k = 0; k < 6 && !onLand(tx, tz); k++)
+    if (Math.abs(dx0) >= Math.abs(dz0)) tx += Math.sign(dx0);
+    else tz += Math.sign(dz0);
+  let out: readonly [number, number] =
+    Math.abs(dx0) >= Math.abs(dz0) ? [-Math.sign(dx0) || 1, 0] : [0, -Math.sign(dz0) || 1];
+  let best = -Infinity;
+  for (const d of [
+    [0, 1],
+    [0, -1],
+    [1, 0],
+    [-1, 0],
+  ] as const) {
+    if (onLand(tx + d[0], tz + d[1])) continue;
+    const away = -(d[0] * (door[0] - tx) + d[1] * (door[1] - 2 - tz));
+    if (away > best) [best, out] = [away, d];
+  }
+  let start = -1;
+  for (let d = 0; d <= 3 && start < 0; d++)
+    for (const side of [0, 1, -1, 2, -2]) {
+      const [x, z] = [tx - out[0] * d + out[1] * side, tz - out[1] * d + out[0] * side];
+      if (x >= 0 && z >= 0 && x < w && z < h && passes(z * w + x)) {
+        start = z * w + x;
+        break;
+      }
+    }
+  const end = door[1] * w + door[0];
+  if (start < 0) return [];
+  const back = new Int32Array(w * h).fill(-2);
+  back[start] = -1;
+  const todo = [start];
+  for (let k = 0; k < todo.length && back[end] === -2; k++) {
+    const t = todo[k] ?? 0;
+    const [x, z] = [t % w, Math.floor(t / w)];
+    for (let dz = -1; dz <= 1; dz++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const [a, c] = [x + dx, z + dz];
+        const j = c * w + a;
+        if ((dx === 0 && dz === 0) || a < 0 || c < 0 || a >= w || c >= h || back[j] !== -2 || !passes(j)) continue;
+        if (dx !== 0 && dz !== 0 && (!passes(z * w + a) || !passes(c * w + x))) continue;
+        back[j] = t;
+        todo.push(j);
+      }
+  }
+  if (back[end] === -2) return [];
+  const way: number[] = [];
+  for (let t = end; t >= 0; t = back[t] ?? -1)
+    for (let dz = -1; dz <= 1; dz++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const [a, c] = [(t % w) + dx, Math.floor(t / w) + dz];
+        if (a >= 0 && c >= 0 && a < w && c < h) way.push(c * w + a);
+      }
+  return way;
+}
+
 /** Each piece of the land `own` marks, by its tiles, the largest first. */
 function ownPiecesOf(g: SiteGround, own: Uint8Array): number[][] {
   const seen = new Uint8Array(own.length);
@@ -432,6 +499,13 @@ function relaidParts(g: SiteGround, rule: SiteRule, b: Built): HomeParts {
   const depot: [number, number] = [b.depot[0] + dx, b.depot[1] + dy];
   const ours = ownPlotsOn(g, on, own, b, [dx, dy], salt);
   onePiece(g, on, ours.length);
+  // The lane's way from the site's gate to the depot's door kept free of what is laid from here on (12-12, the lead):
+  // where a cart could go before the water and redwoods it carries are laid, it still can after.
+  const stands = new Uint8Array(g.w * g.h);
+  b.stand.forEach((v, i) => {
+    if (v === 1) stands[(Math.floor(i / b.w) + dy) * g.w + (i % b.w) + dx] = 1;
+  });
+  for (const i of laneWay(g, on, stands, [b.depot[0] + dx, b.depot[1] + dy + 2])) kept[i] = 1;
   const lay: Lay = { g, on, kept, carried, owns: ours.length, near: new Int32Array(4) };
   const rest = ours.flatMap((p, q) => carryOn(lay, own, fell, q, p.holds, salt, true));
   carryRest(lay, own, ours.length, summed(rest), salt);

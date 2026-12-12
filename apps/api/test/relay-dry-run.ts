@@ -18,7 +18,7 @@ import * as F from "@sequoia-leaf/factory";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { type Home, houseFor, landsOf, preWorld, relaid, worldGround } from "../src/world/land.ts";
-import { outputLost } from "../src/world/relay-gate.ts";
+import { gateIn, outputLost } from "../src/world/relay-gate.ts";
 import { forSale, type Relay, relayOf, spread, WATER_SIDE } from "./relay-check.ts";
 
 const path = process.argv[2];
@@ -54,6 +54,20 @@ const refused = new Map<string, number>();
 /** Each yard laid, as the check measured it. */
 const shapes: Relay[] = [];
 const tally = { yards: rows.length, old: 0, unreadable: 0, laid: 0, offWorld: 0, housed: 0 };
+// The shape of its land (12-12, the lead), each must be 0, as the gate counts it.
+const SHAPES: readonly [string, string][] = [
+  ["owned tiles", "yards with fewer real owned tiles"],
+  ["buildable", "yards with fewer owned tiles to build on"],
+  ["owned pieces", "yards with owned land in more pieces"],
+  ["plot pieces", "yards with a plot in more than one piece"],
+  ["lane", "yards with a lane to the depot's door before and none after"],
+  ["offer ground", "yards with a plot for sale not beside its dry land"],
+  ["ids", "yards with a plot id kept apart twice"],
+  ["off land", "yards with a piece off its own land"],
+  ["wet", "yards with a thing or a redwood in water"],
+];
+/** Yards failing each shape check, by its name. */
+const shapeFails = new Map<string, number>();
 const gate = { lost: 0, held: 0 };
 /** What the sweep would hold yards for, by kind. */
 const heldBy = new Map<string, number>();
@@ -130,7 +144,8 @@ for (const { player, state } of rows) {
     continue;
   }
   tally.laid++;
-  const r = relayOf(before, after);
+  const r = relayOf(before, after, home === null ? {} : { after: gateIn(home.site) });
+  for (const [kind] of SHAPES) if (r.lost.includes(kind)) shapeFails.set(kind, (shapeFails.get(kind) ?? 0) + 1);
   if (explain && r.explain.length > 0) {
     said.yards++;
     console.log(`yard ${said.yards}:`);
@@ -190,6 +205,7 @@ console.log(
 console.log(
   `the sweep would hold: ${gate.held} yards${heldBy.size === 0 ? "" : `, for ${[...heldBy].map(([f, n]) => `${f} ${n}`).join(", ")}`}`,
 );
+for (const [kind, said] of SHAPES) console.log(`${said}: ${shapeFails.get(kind) ?? 0} (must be 0)`);
 console.log(`plots it could buy laid smaller after: ${smaller}; with less in them after: ${fewer} (must be 0 each)`);
 console.log(
   `exposed: ${exposed.clearing} clearing a plot, ${exposed.cleared} with a plot cleared and not bought, ${exposed.planTunnel} whose plans hold a tunnel, ${exposed.tickZero} at tick 0`,

@@ -96,7 +96,10 @@ export function placing(
   const y = F.decode(text, landsOf(text, bodies));
   if (y === null) return { refused: "unreadable", why: "That yard does not read" };
   if (settled(y)) return { refused: "settled", why: "Your yard has bought a plot of its site's land: it stays there" };
-  const rule = homeRule(builtOf(y));
+  // A yard that has run is laid round what it has, every tile it owns kept (12-12, the lead); only one made a moment ago,
+  // at a new member's first take, takes a new yard's land.
+  const built = builtOf(y);
+  const rule = homeRule(built.ran ? { ...built, fresh: false } : built);
   // The page's own rule (`fits`), asked before any land is made: a site it does not offer is never built to refuse it.
   if (!fits(site, ruleNeeds(rule)))
     return { refused: "too_small", why: "That site cannot hold all your yard has built" };

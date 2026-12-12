@@ -15,7 +15,7 @@ import { bought, must, staged, STAGES } from "@sequoia-leaf/factory/test/yards.t
 import { readWorld } from "@sequoia-leaf/world";
 
 import { type Home, houseFor, landsOf, placing, relaid, worldGround } from "../src/world/land.ts";
-import { gateOf } from "../src/world/relay-gate.ts";
+import { gateIn, gateOf } from "../src/world/relay-gate.ts";
 import { forSale, type Relay, relayOf, spread, WATER_SIDE } from "./relay-check.ts";
 import { fuzzWater } from "./relay-fuzz.ts";
 
@@ -96,6 +96,20 @@ function yards(): [string, F.Yard][] {
   return out;
 }
 
+// The shape of its land (12-12, the lead), each must be 0, as the gate counts it.
+const SHAPES: readonly [string, string][] = [
+  ["owned tiles", "yards with fewer real owned tiles"],
+  ["buildable", "yards with fewer owned tiles to build on"],
+  ["owned pieces", "yards with owned land in more pieces"],
+  ["plot pieces", "yards with a plot in more than one piece"],
+  ["lane", "yards with a lane to the depot's door before and none after"],
+  ["offer ground", "yards with a plot for sale not beside its dry land"],
+  ["ids", "yards with a plot id kept apart twice"],
+  ["off land", "yards with a piece off its own land"],
+  ["wet", "yards with a thing or a redwood in water"],
+];
+/** Yards failing each shape check, by its name. */
+const shapeFails = new Map<string, number>();
 let bad = 0;
 /** Plots for sale before, and how many were gone, dearer or cheaper after; moves made, refused, and any that lost. */
 const prices = { plots: 0, gone: 0, dearer: 0, cheaper: 0 };
@@ -136,7 +150,8 @@ for (const [stage, y] of yards()) {
       continue;
     }
     tally.laid++;
-    const r = relayOf(before, after);
+    const r = relayOf(before, after, home === null ? {} : { after: gateIn(home.site) });
+    for (const [kind] of SHAPES) if (r.lost.includes(kind)) shapeFails.set(kind, (shapeFails.get(kind) ?? 0) + 1);
     // The gate: no progress lost, no land and no owned resource less.
     if (r.lost.length > 0) bad++;
     if (r.explain.length > 0) explained.push(`${stage} on ${site}:`, ...r.explain.map((l) => `  ${l}`));
@@ -230,6 +245,7 @@ console.log(
   `water fuzz: ${fuzzed.cases} cases, longest laid shore ${fuzzed.side} (${fuzzed.over} over ${WATER_SIDE}), water lost by the shore pass in ${fuzzed.lost}, laid short in ${fuzzed.short} (by ${fuzzed.shortBy} at most), ${fuzzed.laid} tiles laid`,
 );
 bad += fuzzed.over + fuzzed.lost;
+for (const [kind, said] of SHAPES) console.log(`${said}: ${shapeFails.get(kind) ?? 0} (must be 0)`);
 for (const l of explained) console.log(l);
 console.log(JSON.stringify({ bad }));
 process.exit(bad > 0 ? 1 : 0);

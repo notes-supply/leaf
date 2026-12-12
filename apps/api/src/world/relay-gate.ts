@@ -386,13 +386,10 @@ function piecesIn(mask: (i: number) => boolean, w: number, h: number): number {
   return n;
 }
 
-/** How far from the site's gate, in tiles, a lane may start. */
-const GATE_REACH = 8;
-
 /**
  * Whether a cart could reach the depot's door (the tile two south of its middle) from the site's gate, as the page's
  * lane goes (`apps/works/src/lane.ts`): over the site's land, crossing nothing that stands but what carries (a belt),
- * no redwood, the stream only at a ford.
+ * no redwood, the stream only at a ford; across, down or corner to corner, from the gate's tile whatever lies there.
  */
 function laneReaches(y: F.Yard, gate: readonly [number, number]): boolean {
   const { w, h } = y.land;
@@ -402,21 +399,39 @@ function laneReaches(y: F.Yard, gate: readonly [number, number]): boolean {
     (y.kind[i] === F.NONE || F.CARRIES[y.kind[i] ?? F.NONE] === 1) &&
     !F.redwoodAt(y, i) &&
     (y.land.water[i] !== 1 || y.land.ford[i] === 1);
-  const [gx, gz] = [Math.min(w - 1, Math.max(0, gate[0])), Math.min(h - 1, Math.max(0, gate[1]))];
   const seen = new Uint8Array(w * h);
   const todo: number[] = [];
-  // From the tile a cart passes nearest the gate, which lies on the outline's edge, often just off the land.
+  // The gate's tile, stepped toward the depot till it is on the land, and its way out, as the page's gate does (`siteGate`).
+  let [tx, tz] = [gate[0], gate[1]];
+  const [dx0, dz0] = [y.land.depot[0] - tx, y.land.depot[1] - tz];
+  const onLand = (x: number, z: number): boolean =>
+    x >= 0 && z >= 0 && x < w && z < h && (y.land.plot[z * w + x] ?? F.NONE) !== F.NONE;
+  for (let k = 0; k < 6 && !onLand(tx, tz); k++)
+    if (Math.abs(dx0) >= Math.abs(dz0)) tx += Math.sign(dx0);
+    else tz += Math.sign(dz0);
+  let out: readonly [number, number] =
+    Math.abs(dx0) >= Math.abs(dz0) ? [-Math.sign(dx0) || 1, 0] : [0, -Math.sign(dz0) || 1];
+  let best = -Infinity;
+  for (const d of [
+    [0, 1],
+    [0, -1],
+    [1, 0],
+    [-1, 0],
+  ] as const) {
+    if (onLand(tx + d[0], tz + d[1])) continue;
+    const away = -(d[0] * (y.land.depot[0] - tx) + d[1] * (y.land.depot[1] - tz));
+    if (away > best) [best, out] = [away, d];
+  }
+  // The lane starts at the first tile it may cross, in from the gate and to either side (`startOf`).
   let start = -1;
-  for (let r = 0; r <= GATE_REACH && start < 0; r++)
-    for (let dz = -r; dz <= r && start < 0; dz++)
-      for (let dx = -r; dx <= r; dx++) {
-        const [x, z] = [gx + dx, gz + dz];
-        if (Math.max(Math.abs(dx), Math.abs(dz)) !== r || x < 0 || z < 0 || x >= w || z >= h) continue;
-        if (passes(z * w + x)) {
-          start = z * w + x;
-          break;
-        }
+  for (let d = 0; d <= 3 && start < 0; d++)
+    for (const side of [0, 1, -1, 2, -2]) {
+      const [x, z] = [tx - out[0] * d + out[1] * side, tz - out[1] * d + out[0] * side];
+      if (x >= 0 && z >= 0 && x < w && z < h && passes(z * w + x)) {
+        start = z * w + x;
+        break;
       }
+    }
   if (start < 0) return false;
   seen[start] = 1;
   todo.push(start);
@@ -424,8 +439,14 @@ function laneReaches(y: F.Yard, gate: readonly [number, number]): boolean {
     const t = todo[k] ?? 0;
     if (t === door) return true;
     const [x, z] = [t % w, Math.floor(t / w)];
-    for (const j of [x > 0 ? t - 1 : -1, x < w - 1 ? t + 1 : -1, z > 0 ? t - w : -1, z < h - 1 ? t + w : -1])
-      if (j >= 0 && seen[j] === 0 && passes(j)) {
+    for (let dz = -1; dz <= 1; dz++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const [a, b] = [x + dx, z + dz];
+        const j = b * w + a;
+        if ((dx === 0 && dz === 0) || a < 0 || b < 0 || a >= w || b >= h || seen[j] === 1 || !passes(j)) continue;
+        // No corner cut past what stands, and none through a fence (between land it owns and not), as a cart goes.
+        if (dx !== 0 && dz !== 0 && (!passes(z * w + a) || !passes(b * w + x) || ownsAt(y, t) !== ownsAt(y, j)))
+          continue;
         seen[j] = 1;
         todo.push(j);
       }
