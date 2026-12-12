@@ -201,6 +201,61 @@ body.on-map.c-picking #power * {
     display: none;
   }
 }
+/* A founder's gift: in the middle of the page, its pictures in a row on one line along their feet and a line under each. */
+.c-dock.c-gift {
+  top: 50%;
+  left: 50%;
+  right: auto;
+  transform: translate(-50%, -50%);
+  width: calc(var(--u) * 240);
+  max-height: calc(100% - var(--u) * 16);
+}
+.c-gift-row {
+  display: grid;
+  grid-template-rows: auto auto;
+  grid-auto-flow: column;
+  justify-content: center;
+  column-gap: calc(var(--u) * 5);
+  row-gap: calc(var(--u) * 3);
+  margin-block: calc(var(--u) * 3);
+}
+.c-gift-one {
+  display: contents;
+}
+.c-gift-one > :first-child {
+  align-self: end;
+  justify-self: center;
+}
+.c-gift-one > canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+.c-gift-one > figcaption {
+  align-self: start;
+  justify-self: center;
+  max-width: calc(var(--u) * 66);
+  text-align: center;
+}
+.c-gift-coins {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--u) * 1);
+}
+@media (max-width: 760px) {
+  .c-dock.c-gift {
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    width: auto;
+    max-height: 85%;
+  }
+  .c-gift-one > figcaption {
+    max-width: calc(var(--u) * 46);
+  }
+}
 /*
  * Where a card would meet them (a narrow screen's sheet along the bottom, a short screen's card down the side), the yard's
  * tool bar, its line, the lesson, the goal and the walk step aside while a card is open, and come back when it closes.

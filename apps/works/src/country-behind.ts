@@ -51,8 +51,8 @@ export const joined: {
   /** The names to draw, best first; and what of the page they keep clear of (the status line, the card, the key). */
   labels: (world: World) => readonly Label[];
   clear: () => readonly DOMRect[];
-  /** What a site's signpost says, and whether somebody holds it (its gate is drawn over the yard). */
-  sign: (site: Site) => { readonly text: string; readonly held: boolean };
+  /** What a site's signpost says, whether somebody holds it (its gate is drawn over the yard), and whether a founder does. */
+  sign: (site: Site) => { readonly text: string; readonly held: boolean; readonly founder: boolean };
   /** How many homes are held in a town (by its id), from the claims the page has read. */
   heldIn: (town: number) => number;
   /** Drawn under the names, in the frame's pixels (`names`): a loading dock's way to a town (`country/pick.ts`). */
@@ -68,7 +68,7 @@ export const joined: {
       .map((s) => ({ text: s.name, x: s.x + s.w / 2, y: s.y + s.h / 2 })),
   ],
   clear: () => [],
-  sign: (site) => ({ text: site.name, held: false }),
+  sign: (site) => ({ text: site.name, held: false, founder: false }),
   heldIn: () => 0,
   under: () => undefined,
 };
@@ -221,13 +221,14 @@ function signposts(corner: Pt, z: number, view: { readonly w: number; readonly h
     // Nothing of a site far from the frame is asked for: its sign's words are a picture of their own.
     const [gx, gy] = [((g.x - place.x) * TILE - corner.x) * fk, ((g.y - place.y) * TILE - corner.y) * fk];
     if (gx < -view.w || gy < -view.h || gx > 2 * view.w || gy > 2 * view.h) continue;
-    const { text, held } = joined.sign(site);
+    const { text, held, founder } = joined.sign(site);
     if (held && (site.faces === "n" || site.faces === "s"))
       put((pictures.arch ??= gate()), g.x, g.y, fk, (g.y - place.y) * TILE);
     else if (held)
       for (const dy of [-1.05, 1.3])
         put((pictures.post ??= gatePost()), g.x, g.y + dy, fk, (g.y + dy - place.y) * TILE);
-    const s = gateSign(text);
+    // A founder's sign flies the founder's banner over its board.
+    const s = gateSign(text, true, founder);
     const at = signpostAt(site, (s.ax * by) / fk / TILE);
     put(s, at.x, at.y, by, OVER_ALL + (at.y - place.y) * TILE);
   }

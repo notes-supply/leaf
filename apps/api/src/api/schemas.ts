@@ -116,6 +116,8 @@ export const WorldClaim = Schema.Struct({
   name: Schema.NullOr(Schema.String),
   /** The holder's Works yard's revision as stored (0 before they have one): a page asks again for a yard only when it moved. */
   rev: Schema.Int,
+  /** Said, as true, only for a founder (`works_founders`): their gate flies a founder's banner, their trap a pennant. */
+  founder: Schema.optionalKey(Schema.Boolean),
 });
 
 /** Every claim on the world's home sites, by site, and the caller's own site (null for none). */
@@ -129,7 +131,12 @@ export const WorldShown = Schema.Struct({
   settled: Schema.Boolean,
   picked: Schema.Boolean,
   returned: Schema.Array(Schema.Struct({ piece: Schema.String, count: Schema.Int })),
+  /** A founder's gift their page has yet to say (`world/founders.ts`): the Coins it paid. Said till `POST /world/gift`. */
+  gift: Schema.optionalKey(Schema.Struct({ coins: Schema.Int })),
 });
+
+/** `POST /world/gift`: whether there was a founder's gift to say, now said. */
+export const GiftTold = Schema.Struct({ told: Schema.Boolean });
 
 /**
  * The yard on a held site as it was kept, for any page to draw: the rules' still of the stored state

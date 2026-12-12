@@ -78,6 +78,8 @@ export const rideMoment = (r: Rider, now: number): number => now - (r.shown - r.
 
 const held: {
   riders: readonly Rider[];
+  /** Founders, by player, from the claims (`foundersRiding`): their traps fly the founder's banner. */
+  founders: ReadonlySet<string>;
   world: World | null;
   now: number;
   last: number;
@@ -85,6 +87,7 @@ const held: {
   until: number;
 } = {
   riders: [],
+  founders: new Set(),
   world: null,
   now: 0,
   last: 0,
@@ -110,9 +113,15 @@ const riders: Riders = {
     return r === undefined ? null : SKINS.of(r.id, r.name);
   },
   plain: () => SKINS.plain(),
+  founder: (i) => held.founders.has(held.riders[i]?.id ?? ""),
   order: new Int32Array(KEPT),
   count: 0,
 };
+
+/** The founders among the members, from the claims as last read: whose traps fly the founder's banner. */
+export function foundersRiding(players: ReadonlySet<string>): void {
+  held.founders = players;
+}
 
 /** Leaf's rides heard at `now` (seconds, this page's clock), kept for the frames to draw. */
 export function heardRides(w: World, body: unknown, now: number): void {

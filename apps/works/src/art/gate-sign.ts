@@ -8,6 +8,7 @@ import { R } from "@sequoia-leaf/kit/pix.ts";
 import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
+import { founderBanner } from "./founder.ts";
 import { CLAY, spr, type Sprite } from "./pal.ts";
 
 const made = new Map<string, Sprite>();
@@ -32,30 +33,38 @@ export function gatePost(): Sprite {
   return spr(c, 3, 23);
 }
 
-/** The sign with `name` on it, its foot at the foot of its post; without `post`, its board alone (a Map label's, `names`). */
-export function gateSign(name: string, post = true): Sprite {
-  const key = post ? name : `${name}\u0000`;
+/** Rows a founder's banner (`founderBanner`) stands over a sign's board. */
+export const BANNER_UP = 15;
+
+/**
+ * The sign with `name` on it, its foot at the foot of its post; without `post`, its board alone (a Map label's, `names`).
+ * A `founder`'s post runs on up through its board to fly the founder's banner over it (`founderBanner`), its foot where it was.
+ */
+export function gateSign(name: string, post = true, founder = false): Sprite {
+  const key = `${name}\u0000${post ? 1 : 0}${founder ? 1 : 0}`;
   const had = made.get(key);
   if (had) return had;
   const probe = makeCanvas(4, 4).g;
   const w = widthOf(probe, name, 1) + 14;
-  const { c, g } = makeCanvas(w, post ? 22 : 12);
+  const up = founder ? BANNER_UP : 0;
+  const { c, g } = makeCanvas(w, (post ? 22 : 12) + up);
   const at = Math.floor(w / 2) - 1;
+  if (founder) founderBanner(g, at + 1, 0, up, { w: 9, h: 12, side: 0 });
   if (post) {
-    R(g, at, 11, 3, 11, BARK[1]);
-    R(g, at, 11, 1, 11, BARK[3]);
+    R(g, at, 11 + up, 3, 11, BARK[1]);
+    R(g, at, 11 + up, 1, 11, BARK[3]);
   }
-  R(g, 0, 0, w, 12, BARK[1]);
-  R(g, 1, 1, w - 2, 10, PAPER[1]);
-  R(g, 1, 10, w - 2, 1, PAPER[0]);
+  R(g, 0, up, w, 12, BARK[1]);
+  R(g, 1, 1 + up, w - 2, 10, PAPER[1]);
+  R(g, 1, 10 + up, w - 2, 1, PAPER[0]);
   // A small roof over a door, where a price sign has its coin.
-  R(g, 4, 3, 1, 1, CLAY[1]);
-  R(g, 3, 4, 3, 1, CLAY[1]);
-  R(g, 2, 5, 5, 1, CLAY[2]);
-  R(g, 3, 6, 3, 3, BARK[2]);
-  R(g, 4, 7, 1, 2, BARK[0]);
-  write(g, name, 10, 2, { px: 1, colour: INK, shadow: false });
-  const s = spr(c, at + 1, post ? 22 : 12);
+  R(g, 4, 3 + up, 1, 1, CLAY[1]);
+  R(g, 3, 4 + up, 3, 1, CLAY[1]);
+  R(g, 2, 5 + up, 5, 1, CLAY[2]);
+  R(g, 3, 6 + up, 3, 3, BARK[2]);
+  R(g, 4, 7 + up, 1, 2, BARK[0]);
+  write(g, name, 10, 2 + up, { px: 1, colour: INK, shadow: false });
+  const s = spr(c, at + 1, (post ? 22 : 12) + up);
   made.set(key, s);
   return s;
 }

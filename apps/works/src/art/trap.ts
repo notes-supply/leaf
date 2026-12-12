@@ -14,7 +14,8 @@ import { BARK, CREAM, EARTH, GOLD, PAPER } from "@sequoia-leaf/kit/palette.ts";
 import { flipped, R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-import { IRON, spr, type Sprite } from "./pal.ts";
+import { founderBanner } from "./founder.ts";
+import { CLAY, IRON, spr, type Sprite } from "./pal.ts";
 
 /** Moments of its going: at rest, and the two halves of a trot; and standing with its tail and lantern swung (`IDLE`). */
 export const TURNS = 3;
@@ -149,68 +150,146 @@ export interface Layers {
   readonly under: Sprite;
   readonly over: Sprite;
 }
-function layered(w: number, h: number, draw: (under: Ctx, over: Ctx) => void): Layers {
-  const [u, o] = [makeCanvas(w, h), makeCanvas(w, h)];
+/** Two layers `w` by `h`, `up` rows more over the top for what stands above it (a founder's banner), drawn from the same corner. */
+function layered(w: number, h: number, draw: (under: Ctx, over: Ctx) => void, up = 0): Layers {
+  const [u, o] = [makeCanvas(w, h + up), makeCanvas(w, h + up)];
+  u.g.translate(0, up);
+  o.g.translate(0, up);
   draw(u.g, o.g);
-  return { under: spr(u.c, w / 2, h), over: spr(o.c, w / 2, h) };
+  return { under: spr(u.c, w / 2, h + up), over: spr(o.c, w / 2, h + up) };
 }
 
-/** The trap from its right side: the bench's back and the lantern's pole behind the sitters; the cart's planks, the pack, the shaft, a wheel and the pony before them. */
-export function trapSide(moment: number, turned = moment === 1): Layers {
-  const sway = swung(moment);
-  return layered(38, 24, (u, o) => {
-    R(u, 3, 7, 2, 5, BARK[2]);
-    lantern(u, 16, 1, 11, 1, sway);
-    R(u, 18 + sway, 5, 2, 1, IRON[1]);
-    R(o, 3, 11, 13, 5, BARK[3]);
-    R(o, 3, 11, 13, 1, BARK[4]);
-    R(o, 3, 15, 13, 1, BARK[1]);
-    R(o, 12, 16, 5, 3, BARK[0]);
-    for (const x of [6, 9, 12]) R(o, x, 12, 1, 3, BARK[1]);
-    R(o, 0, 8, 3, 5, PAPER[0]);
-    R(o, 0, 8, 3, 1, PAPER[1]);
-    R(o, 1, 8, 1, 5, BARK[2]);
-    R(o, 16, 14, 12, 1, BARK[2]);
-    cartWheel(o, 9, 18, turned);
-    ponySide(o, 0, 0, moment);
-  });
+/**
+ * How far above its spot a founder's banner's gold top stands: its cloth (7 down) hangs clear over the lantern and the
+ * driver's head (23 to 26 up, by the way it faces) with room between, the trap's outline changed whichever way it goes.
+ */
+export const BANNER_TOP = 37;
+/** The rows a founder's trap picture `h` down needs over it for its banner. */
+const above = (h: number, founder: boolean): number => (founder ? Math.max(0, BANNER_TOP - h) : 0);
+/** A founder's banner on its pole, from its gold top over a picture `h` down to `foot`, the cloth across it. */
+const flown = (g: Ctx, x: number, h: number, foot: number): void =>
+  founderBanner(g, x, h - BANNER_TOP, foot - (h - BANNER_TOP), { w: 5, h: 7, side: 0 });
+/** A gold hub on a wheel seen edge on (`wheelEnd`), whose top is at `x`, `y`. */
+const goldEnd = (g: Ctx, x: number, y: number): void => {
+  R(g, x, y + 5, 3, 3, GOLD[1]);
+  R(g, x + 1, y + 6, 1, 1, GOLD[3]);
+};
+
+/**
+ * A founder's trappings (`founderCloth`), the pony's from its right side: a clay saddle cloth edged in gold over its
+ * back, and a clay rosette at its brow, where `y` is its back's row and `ox` its picture's left.
+ */
+function trappedSide(g: Ctx, ox: number, y: number): void {
+  R(g, ox + 22, y, 6, 4, CLAY[1]);
+  R(g, ox + 22, y, 6, 1, CLAY[2]);
+  R(g, ox + 22, y + 4, 6, 1, GOLD[0]);
+  R(g, ox + 25, y, 1, 4, CLAY[0]);
+  R(g, ox + 32, y - 6, 1, 1, CLAY[2]);
 }
 
-/** The trap coming: the bench's back behind the sitters; the front board between the wheels, the lantern and the pony before them. */
-export function trapFront(moment: number, turned = moment === 1): Layers {
+/**
+ * The trap from its right side: the bench's back and the lantern's pole behind the sitters; the cart's planks, the pack,
+ * the shaft, a wheel and the pony before them. A `founder`'s flies the founder's banner high on a pole at the bench's
+ * back (`BANNER_TOP`), its wheel has a gold hub and its pony wears a saddle cloth.
+ */
+export function trapSide(moment: number, turned = moment === 1, founder = false): Layers {
   const sway = swung(moment);
-  return layered(24, 28, (u, o) => {
-    R(u, 5, 7, 14, 4, BARK[2]);
-    R(u, 5, 7, 14, 1, BARK[3]);
-    for (const x of [0, 21]) wheelEnd(o, x, 13, turned);
-    R(o, 4, 12, 16, 7, BARK[3]);
-    R(o, 4, 12, 16, 1, BARK[4]);
-    R(o, 4, 18, 16, 2, BARK[0]);
-    for (const x of [8, 12, 16]) R(o, x, 13, 1, 5, BARK[1]);
-    lantern(o, 20, 2, 11, -1, sway);
-    ponyFront(o, 0, 0, moment);
-  });
+  return layered(
+    38,
+    24,
+    (u, o) => {
+      if (founder) flown(u, 3, 24, 7);
+      R(u, 3, 7, 2, 5, BARK[2]);
+      lantern(u, 16, 1, 11, 1, sway);
+      R(u, 18 + sway, 5, 2, 1, IRON[1]);
+      R(o, 3, 11, 13, 5, BARK[3]);
+      R(o, 3, 11, 13, 1, BARK[4]);
+      R(o, 3, 15, 13, 1, BARK[1]);
+      R(o, 12, 16, 5, 3, BARK[0]);
+      for (const x of [6, 9, 12]) R(o, x, 12, 1, 3, BARK[1]);
+      R(o, 0, 8, 3, 5, PAPER[0]);
+      R(o, 0, 8, 3, 1, PAPER[1]);
+      R(o, 1, 8, 1, 5, BARK[2]);
+      R(o, 16, 14, 12, 1, BARK[2]);
+      cartWheel(o, 9, 18, turned);
+      ponySide(o, 0, 0, moment);
+      if (founder) {
+        trappedSide(o, 0, 11 - lifted(moment));
+        R(o, 8, 17, 3, 3, GOLD[1]);
+        R(o, 9, 18, 1, 1, GOLD[3]);
+      }
+    },
+    above(24, founder),
+  );
 }
 
-/** The trap going away: the pony and the lantern beyond the sitters; the bench's back, the back board with its pack and the wheels before them. */
-export function trapBack(moment: number, turned = moment === 1): Layers {
+/** The trap coming: the bench's back behind the sitters; the front board between the wheels, the lantern and the pony before them. A `founder`'s flies the banner high from its far left corner, its wheels have gold hubs, and its pony wears a saddle cloth. */
+export function trapFront(moment: number, turned = moment === 1, founder = false): Layers {
   const sway = swung(moment);
-  return layered(24, 26, (u, o) => {
-    ponyBack(u, 0, 0, moment);
-    lantern(u, 20, 0, 12, -1, sway);
-    R(o, 5, 8, 14, 3, BARK[2]);
-    R(o, 5, 8, 14, 1, BARK[3]);
-    for (const x of [0, 21]) wheelEnd(o, x, 12, turned);
-    R(o, 4, 11, 16, 7, BARK[3]);
-    R(o, 4, 11, 16, 1, BARK[4]);
-    R(o, 4, 17, 16, 1, BARK[1]);
-    R(o, 4, 18, 16, 2, BARK[0]);
-    for (const x of [6, 18]) R(o, x, 12, 1, 5, BARK[1]);
-    R(o, 8, 12, 8, 5, PAPER[0]);
-    R(o, 8, 12, 8, 1, PAPER[1]);
-    R(o, 10, 12, 1, 5, BARK[2]);
-    R(o, 13, 12, 1, 5, BARK[2]);
-  });
+  return layered(
+    24,
+    28,
+    (u, o) => {
+      if (founder) flown(u, 4, 28, 7);
+      R(u, 5, 7, 14, 4, BARK[2]);
+      R(u, 5, 7, 14, 1, BARK[3]);
+      for (const x of [0, 21]) wheelEnd(o, x, 13, turned);
+      R(o, 4, 12, 16, 7, BARK[3]);
+      R(o, 4, 12, 16, 1, BARK[4]);
+      R(o, 4, 18, 16, 2, BARK[0]);
+      for (const x of [8, 12, 16]) R(o, x, 13, 1, 5, BARK[1]);
+      lantern(o, 20, 2, 11, -1, sway);
+      ponyFront(o, 0, 0, moment);
+      if (founder) {
+        // The saddle cloth's two sides either side of its chest, and the rosette at its brow.
+        const y = 15 - lifted(moment);
+        R(o, 7, y + 1, 1, 5, CLAY[1]);
+        R(o, 16, y + 1, 1, 5, CLAY[1]);
+        R(o, 7, y + 6, 1, 1, GOLD[0]);
+        R(o, 16, y + 6, 1, 1, GOLD[0]);
+        R(o, 11, y - 4, 2, 1, CLAY[2]);
+        for (const x of [0, 21]) goldEnd(o, x, 13);
+      }
+    },
+    above(28, founder),
+  );
+}
+
+/** The trap going away: the pony and the lantern beyond the sitters; the bench's back, the back board with its pack and the wheels before them. A `founder`'s flies the banner high from its near left corner, its wheels have gold hubs, and its pony wears a saddle cloth. */
+export function trapBack(moment: number, turned = moment === 1, founder = false): Layers {
+  const sway = swung(moment);
+  return layered(
+    24,
+    26,
+    (u, o) => {
+      ponyBack(u, 0, 0, moment);
+      if (founder) {
+        // The saddle cloth over its rump, under its tail, edged in gold.
+        R(u, 9, 6, 6, 3, CLAY[1]);
+        R(u, 9, 6, 6, 1, CLAY[2]);
+        R(u, 9, 9, 6, 1, GOLD[0]);
+        R(u, 11 - sway, 6, 2, 6, BARK[0]);
+      }
+      lantern(u, 20, 0, 12, -1, sway);
+      R(o, 5, 8, 14, 3, BARK[2]);
+      R(o, 5, 8, 14, 1, BARK[3]);
+      for (const x of [0, 21]) wheelEnd(o, x, 12, turned);
+      R(o, 4, 11, 16, 7, BARK[3]);
+      R(o, 4, 11, 16, 1, BARK[4]);
+      R(o, 4, 17, 16, 1, BARK[1]);
+      R(o, 4, 18, 16, 2, BARK[0]);
+      for (const x of [6, 18]) R(o, x, 12, 1, 5, BARK[1]);
+      R(o, 8, 12, 8, 5, PAPER[0]);
+      R(o, 8, 12, 8, 1, PAPER[1]);
+      R(o, 10, 12, 1, 5, BARK[2]);
+      R(o, 13, 12, 1, 5, BARK[2]);
+      if (founder) {
+        for (const x of [0, 21]) goldEnd(o, x, 12);
+        flown(o, 4, 26, 11);
+      }
+    },
+    above(26, founder),
+  );
 }
 
 /** How far the far end of a trap seen between two ways is lowered (coming toward you) or raised (going away): a pixel for each four along it. */

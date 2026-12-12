@@ -53,6 +53,7 @@ import {
   ClaimBody,
   Events,
   GameMe,
+  GiftTold,
   GrantBody,
   Granted,
   GuildEvents,
@@ -618,7 +619,10 @@ export class InternalApi extends HttpApiGroup.make("internal")
  */
 export class GameWorldApi extends HttpApiGroup.make("gameWorld")
   .add(
-    HttpApiEndpoint.get("world", "/world", { success: WorldShown, error: WorldMissing }),
+    HttpApiEndpoint.get("world", "/world", {
+      success: HttpApiSchema.WithHeaders(WorldShown, PurseBeside),
+      error: WorldMissing,
+    }),
     HttpApiEndpoint.post("claim", "/world/claim", {
       payload: ClaimBody,
       success: MySite,
@@ -636,6 +640,7 @@ export class GameWorldApi extends HttpApiGroup.make("gameWorld")
       error: [Invalid, WorldMissing, SlowDown],
     }).middleware(RideBodyErrors),
     HttpApiEndpoint.get("rides", "/world/rides", { success: RidesShown, error: WorldMissing }),
+    HttpApiEndpoint.post("gift", "/world/gift", { success: GiftTold, error: WorldMissing }),
     HttpApiEndpoint.get("carts", "/world/carts", { success: CartsShown, error: WorldMissing }),
     HttpApiEndpoint.get("towns", "/world/towns", { success: TownsShown, error: WorldMissing }),
     HttpApiEndpoint.get("thanks", "/world/thanks", { success: [ThanksShown, ThanksUnchanged], error: WorldMissing }),

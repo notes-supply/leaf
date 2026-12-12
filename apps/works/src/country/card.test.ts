@@ -11,6 +11,8 @@ import {
   type Claims,
   type Country,
   FIRST_HOME,
+  FOUNDER,
+  GIFT_SAYS,
   hasRoom,
   homeFor,
   KEEPS,
@@ -20,6 +22,7 @@ import {
   marksOf,
   MOVE_HERE,
   movesOn,
+  nextCard,
   NO_FIT,
   NO_HOME_YET,
   onHall,
@@ -590,5 +593,34 @@ describe("a free site's name, by room", () => {
     expect(hasRoom(140, 144, 1)).toBeFalse();
     expect(hasRoom(144 - 2 * ROOM_MARGIN, 144, 1)).toBeTrue();
     expect(hasRoom(145 - 2 * ROOM_MARGIN, 144, 1)).toBeFalse();
+  });
+});
+
+describe("a founder", () => {
+  const founders: Claims = {
+    ...HOME,
+    claims: HOME.claims.map((c) => ({ ...c, founder: true })),
+  };
+
+  test("is said on their home's card, to everyone, under whose it is; nobody else's says it", () => {
+    expect(cardOf(at(founders, { site: takenSite.id }))?.lines.slice(0, 2)).toEqual(["Bob's home.", FOUNDER]);
+    expect(cardOf(at(founders, { site: homeSite.id }))?.lines.slice(0, 2)).toEqual(["Your home.", FOUNDER]);
+    expect(cardOf(at(HOME, { site: takenSite.id }))?.lines).not.toContain(FOUNDER);
+  });
+
+  test("leaves the gift card however it is left, told once: closed, the card behind it shows; a press elsewhere keeps it", () => {
+    const [gift, home, other] = [{ gift: 1000 }, { site: homeSite.id }, { site: takenSite.id }] as const;
+    expect(nextCard(gift, null, home)).toEqual({ picked: home, told: true, shown: true });
+    expect(nextCard(gift, other, home)).toEqual({ picked: other, told: true, shown: false });
+    expect(nextCard(gift, null, null)).toEqual({ picked: null, told: true, shown: false });
+    expect(nextCard(home, other, null)).toEqual({ picked: other, told: false, shown: false });
+  });
+
+  test("is told their gift once: its pictures, the Coins it paid, a line under each, and one button", () => {
+    const card = cardOf(at(founders, { gift: 12_400 }));
+    expect(card?.title).toBe("A founder's gift");
+    expect(card?.lines).toEqual(["You were here before the country opened."]);
+    expect(card?.gift).toEqual({ coins: 12_400, says: GIFT_SAYS });
+    expect(card?.buttons).toEqual([{ label: "Thanks", does: { told: true }, tone: "yes" }]);
   });
 });

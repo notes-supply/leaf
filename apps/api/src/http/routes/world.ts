@@ -1,3 +1,4 @@
+import { PURSE_HEADER } from "@sequoia-leaf/core";
 import { Clock, Effect, Metric } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
@@ -9,11 +10,13 @@ import { ClaimRefused, Invalid, SlowDown, StateUnreadable, WorldMissing } from "
 import { AppConfig } from "../../config.ts";
 import { PlayerNames } from "../../game/names.ts";
 import { worldClaims, worldGiveUps, worldRides } from "../../metrics.ts";
+import { Coins } from "../../play/coins.ts";
 import { GAMES } from "../../play/games.ts";
 import { Play } from "../../play/service.ts";
 import { PlayStore } from "../../play/store.ts";
 import { Tuning } from "../../tuning/tuning.ts";
 import { WorldClaims } from "../../world/claims.ts";
+import { founderGift, founderTold } from "../../world/founders.ts";
 import { WorldGrowth } from "../../world/growth.ts";
 import { TownOrders } from "../../world/orders.ts";
 import { WorldRegions } from "../../world/regions.ts";
@@ -72,6 +75,7 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
     for (const result of ["held", "moved", "again", ...REFUSALS, "state_unreadable"])
       yield* Metric.update(worldClaims({ result }), 0);
     const relays = yield* Relays;
+    const coins = yield* Coins;
     return (
       handlers
         .handle("world", () =>
@@ -83,17 +87,22 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             yield* relays.due(playingOf(identity));
             const all = yield* claims.all;
             const named = yield* names.of(all.map((c) => c.playerId));
-            return {
+            const body = {
               claims: all.map((c) => ({
                 site: c.site,
                 player: c.playerId,
                 name: named.get(c.playerId) ?? null,
                 rev: c.rev,
+                ...(c.founder ? { founder: true } : {}),
               })),
               mine: all.find((c) => c.playerId === playerId)?.site ?? null,
               ...(yield* standing(playerId)),
               ...(yield* relays.housed(playerId)),
+              // A founder's gift is paid the first time they ask after their yard was laid again, and said till told.
+              ...(yield* founderGift(playerId)),
             };
+            // With the purse as it stands after: a gift paid here is on the page's Coins at once.
+            return HttpApiSchema.withHeaders({ body, headers: { [PURSE_HEADER]: yield* coins.balances(playerId) } });
           }),
         )
         .handle("claim", ({ payload }) =>
@@ -169,6 +178,14 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             yield* counted(worldRides, payload.ride === null ? "ended" : "kept");
             return { kept: payload.ride !== null };
           }).pipe(Effect.tapError((e) => counted(worldRides, e.code))),
+        )
+        // The founder's page said their gift: it is not said again.
+        .handle("gift", () =>
+          Effect.gen(function* () {
+            yield* open;
+            const { playerId } = yield* CurrentIdentity;
+            return yield* founderTold(playerId);
+          }),
         )
         // Every other member's ride, while it goes on and they are present.
         .handle("rides", () =>

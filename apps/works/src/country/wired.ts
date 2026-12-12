@@ -42,6 +42,7 @@ import {
   labelsOf,
   marksOf,
   movesOn,
+  nextCard,
   onHall,
   type Picked,
   type Refusal,
@@ -54,6 +55,7 @@ import {
 } from "./card.ts";
 import { cartsShown, drawCarts, heardAll, ownCarts } from "./carts.ts";
 import { countryUi, type Shown } from "./country.ts";
+import { giftPictures } from "./gift.ts";
 import { drawMarks, type SiteMark } from "./marks.ts";
 import {
   closePick,
@@ -67,7 +69,7 @@ import {
   pickShown,
   unpick,
 } from "./pick.ts";
-import { drawRiders, heardRides, ridersShown } from "./riders.ts";
+import { drawRiders, foundersRiding, heardRides, ridersShown } from "./riders.ts";
 import { siteLands } from "./site-lands.ts";
 import { townStands } from "./squares.ts";
 import { openThanks, readThanks, type Thanks } from "./thanks.ts";
@@ -78,7 +80,15 @@ const TRAP_KEY = "works.trap.v1";
 const RIDES_EVERY = 3000;
 /** How often the page asks Leaf for everyone's carts on the roads to the towns (ms): their timetables run on without asking. */
 const CARTS_EVERY = 30_000;
-const NONE: Claims = { claims: [], mine: null, placed: false, settled: false, housed: false, returned: [] };
+const NONE: Claims = {
+  claims: [],
+  mine: null,
+  placed: false,
+  settled: false,
+  housed: false,
+  returned: [],
+  gift: null,
+};
 const clock = (): number => Date.now() / 1000;
 
 const on: {
@@ -150,7 +160,7 @@ export function mapShown(): boolean {
 
 const readClaim = (v: unknown): Claim | null =>
   isRecord(v) && typeof v.site === "number" && typeof v.player === "string"
-    ? { site: v.site, player: v.player, name: typeof v.name === "string" ? v.name : null }
+    ? { site: v.site, player: v.player, name: typeof v.name === "string" ? v.name : null, founder: v.founder === true }
     : null;
 function readClaims(v: unknown): Claims | null {
   if (!isRecord(v) || !Array.isArray(v.claims)) return null;
@@ -168,6 +178,7 @@ function readClaims(v: unknown): Claims | null {
             : [],
         )
       : [],
+    gift: isRecord(v.gift) && typeof v.gift.coins === "number" ? { coins: v.gift.coins } : null,
   };
 }
 
@@ -265,7 +276,7 @@ const HOMESTEAD = yardNeeds(null);
 function seeYard(id: number): void {
   const s = on.world?.sites.find((x) => x.id === id);
   if (s === undefined) return;
-  on.picked = { site: s.id };
+  pickCard({ site: s.id });
   draw();
   const { w, h } = HOMESTEAD;
   const [y, room] = [s.yard, { w: innerWidth - inset.left - inset.right, h: innerHeight - inset.top - inset.bottom }];
@@ -311,6 +322,7 @@ async function refresh(): Promise<void> {
   const got = readClaims((await ask("/v1/game/world")).body);
   if (w === null || got === null) return;
   [on.claims, on.read] = [got, true];
+  foundersRiding(new Set(got.claims.flatMap((c) => (c.founder === true ? [c.player] : []))));
   placeYard(w);
   on.rebound();
   draw();
@@ -429,7 +441,7 @@ export function countryPress(pageX: number, pageY: number): boolean {
   }
   const site = siteUnder(w, at);
   const town = site === undefined ? townAt(w, at, pageX, pageY) : null;
-  on.picked = site !== undefined ? { site: site.id } : town !== null ? { town } : null;
+  pickCard(site !== undefined ? { site: site.id } : town !== null ? { town } : null);
   draw();
   return true;
 }
@@ -544,7 +556,8 @@ function top(p: Painter, corner: Pt): void {
   drawRiders(p, corner, clock(), aheadUntil(on.began));
   const t = "at" in on.trap ? seen(w, go(w, on.trap.at, on.trap.at, 0), 0) : seen(w, on.trap.ride, clock());
   const me = member();
-  drawTrap(p, corner, t, clock(), me === null ? null : SKINS.of(me.id, me.name));
+  const founder = on.claims.claims.some((c) => c.player === me?.id && c.founder === true);
+  drawTrap(p, corner, t, clock(), me === null ? null : SKINS.of(me.id, me.name), founder);
 }
 
 /** Joins the interface to the page once the country's world is open, if Leaf has it open; `rebound` sets the camera's bounds again. */
@@ -591,7 +604,10 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
       (on.boards.find((b) => b.town === w.towns.findIndex((t) => t.id === town))?.filled ?? 0)
     );
   };
-  joined.sign = (s) => ({ text: signOf(s, on.claims), held: on.claims.claims.some((c) => c.site === s.id) });
+  joined.sign = (s) => {
+    const claim = on.claims.claims.find((c) => c.site === s.id);
+    return { text: signOf(s, on.claims), held: claim !== undefined, founder: claim?.founder === true };
+  };
   joined.clear = () => on.ui?.clear() ?? [];
   const root = el("div", "c-root");
   document.body.append(root);
@@ -631,11 +647,16 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
     draw();
     return why;
   };
+  /** A founder's gift's button: the card closed as its close closes it (`pickCard`). */
+  const told = (): void => {
+    pickCard(null);
+    draw();
+  };
   on.ui = countryUi(root, {
     select: (p) => {
       // While a dock picks a town, the card's close puts that town's card away.
       if (picking()) return unpick();
-      on.picked = p;
+      pickCard(p);
       draw();
     },
     go: (node) => {
@@ -656,8 +677,13 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
       if (home !== undefined) overHome(w, home);
       draw();
     },
+    told,
+    gift: () => {
+      const me = member();
+      return giftPictures(me === null ? null : SKINS.of(me.id, me.name));
+    },
     later: () => {
-      on.picked = null;
+      pickCard(null);
       homeless.alone = true;
       on.alone();
       draw();
@@ -745,7 +771,7 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
   // For a review page: a town's card up, by the town's place; and where a tile of your yard is on the page, after looking at it.
   Reflect.set(globalThis, "worksTownCard", (town: number): string => {
     const t = w.towns[town];
-    on.picked = t === undefined ? null : { town: t.id };
+    pickCard(t === undefined ? null : { town: t.id });
     draw();
     return t?.name ?? "no such town";
   });
@@ -759,18 +785,39 @@ export async function openWorldUi(w: World, rebound: () => void, alone: () => vo
       scale: TILE * S.view.z,
     };
   });
+  // A home Leaf picked for the yard, or pieces given back as it was laid there: its card shown once on this device (kept
+  // as shown when it shows), the yard opening as it always does.
+  const mine = on.claims.mine;
+  const housed =
+    (on.claims.housed || on.claims.returned.length > 0) && mine !== null && keptText(HOUSED_KEY) !== String(mine)
+      ? mine
+      : null;
   if (firstHome.on || homeless.on) suggestFirst(w);
-  else if (
-    (on.claims.housed || on.claims.returned.length > 0) &&
-    on.claims.mine !== null &&
-    keptText(HOUSED_KEY) !== String(on.claims.mine)
-  ) {
-    // A home Leaf picked for the yard, or pieces given back as it was laid there: its card shown once on this device, the
-    // yard opening as it always does.
-    keepText(HOUSED_KEY, String(on.claims.mine));
-    on.picked = { site: on.claims.mine };
-  }
+  else if (housed !== null) on.picked = { site: housed };
+  // A founder's gift said first, once Leaf has paid it, till it is left (`pickCard`); a card due this open waits behind it.
+  const paid = on.claims.gift;
+  if (paid !== null && paid !== undefined && !firstHome.on && !homeless.on) {
+    Object.assign(gift, { after: on.picked, housed });
+    on.picked = { gift: paid.coins };
+  } else if (housed !== null && !firstHome.on && !homeless.on) keepText(HOUSED_KEY, String(housed));
   draw();
+}
+
+/** The card a founder's gift card holds back till it is left (`pickCard`), and the home whose housed card that is. */
+const gift: { after: Picked; housed: number | null } = { after: null, housed: null };
+
+/**
+ * The card the page shows, picked: the one way it changes while a founder's gift is up, so that leaving the gift however
+ * it is left tells Leaf once, and the card it held back shows when it is closed or waits for a later open (`nextCard`).
+ */
+function pickCard(p: Picked): void {
+  const next = nextCard(on.picked, p, gift.after);
+  if (next.told) {
+    void ask("/v1/game/world/gift", { method: "POST" });
+    if (next.shown && gift.housed !== null) keepText(HOUSED_KEY, String(gift.housed));
+    Object.assign(gift, { after: null, housed: null });
+  }
+  on.picked = next.picked;
 }
 
 /** Where this device keeps the home whose picked card it has shown (`PICKED`). */
