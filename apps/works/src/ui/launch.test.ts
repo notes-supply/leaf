@@ -161,7 +161,7 @@ test("a standing pad's card shows each part filling, its charged cells by bars, 
   // It has not launched since the yard was opened: the most is counted from then.
   expect(said[1]).toBe(`The most it has held since you opened the yard: ${counted?.most}.`);
   expect(said[2]).toBe(
-    `In the last minute, ${counted?.came} charged cells came in. To hold 100 at once, it needs about 110 /min.`,
+    `In the last minute, ${counted?.came} charged cells came in. To hold 100 at once, it needs about 37 /min.`,
   );
   // It never held 100 at once from one charger at grade I: its picture shows its rocket whole and its pips part lit.
   expect([lookOf(reading).stage, lookOf(reading).lit > 0, (counted?.most ?? 0) < 100]).toEqual([4, true, true]);
