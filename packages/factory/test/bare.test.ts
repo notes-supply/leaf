@@ -5,6 +5,7 @@
  */
 import { describe, expect, test } from "bun:test";
 
+import { sitedParts } from "../review/sited.ts";
 import * as F from "../src/index.ts";
 
 const RISING = F.LAND.plots.filter(F.rises);
@@ -82,5 +83,37 @@ describe("bare land", () => {
     };
     const some = RISING.slice(0, 20).includes(ONE) ? RISING.slice(0, 20) : [ONE, ...RISING.slice(0, 19)];
     expect(Math.abs(total(some) - total(some.toReversed()))).toBeLessThanOrEqual(1000 * some.length);
+  });
+});
+
+describe("bare land kept on a land record (a plot carried on to a land laid again keeps how it counts)", () => {
+  const parts = sitedParts({ w: 300, h: 260, ring: 2, at: [100, 90] });
+  // A plot with something in the ground: bare by its ground it is not.
+  const rich = parts.plots.findIndex((_p, q) => parts.plot.some((v, i) => v === q && parts.deposit[i] !== F.NONE));
+  const read = (text: string) => {
+    const land = F.landFromRecord(text, "c".repeat(64));
+    if (land === null) throw new Error("the record does not read");
+    const p = land.plots[rich];
+    if (p === undefined) throw new Error("no such plot");
+    return { land, p };
+  };
+
+  test("a record whose plot keeps `bare` reads, and the plot counts as it keeps, whatever its ground", () => {
+    const { land, p } = read(
+      F.landText({ ...parts, plots: parts.plots.map((q, k) => (k === rich ? { ...q, bare: true } : q)) }),
+    );
+    expect([p.bare, F.isBare(land, p.plot)]).toEqual([true, true]);
+  });
+
+  test("a record without it reads as before: bare by its ground", () => {
+    const { land, p } = read(F.landText(parts));
+    expect([p.bare, F.isBare(land, p.plot)]).toEqual([undefined, false]);
+  });
+
+  test("a field the reader does not know is let be, as the release before this one lets `bare` be", () => {
+    const body = JSON.parse(F.landText(parts)) as { plots: Record<string, unknown>[] };
+    for (const p of body.plots) p.later = true;
+    const { land, p } = read(JSON.stringify(body));
+    expect([land.plots.length, p.bare, F.isBare(land, p.plot)]).toEqual([parts.plots.length, undefined, false]);
   });
 });
