@@ -153,11 +153,16 @@ function list(
     else if (count) {
       const fill = el("i");
       const bar = el("div", "k-bar", {}, fill);
-      const counted = el("span");
-      end.append(bar, el("span", "gl-n gl-cell", {}, counted, ...shadows(widest)));
+      const counted = document.createTextNode("");
+      end.append(bar, el("span", "gl-n gl-cell", {}, el("span", "", {}, counted), ...shadows(widest)));
+      let lastGot: number | undefined;
+      let lastOf: number | undefined;
       live.push(() => {
         const { have, of } = count();
         const got = Math.min(have, of);
+        if (got === lastGot && of === lastOf) return;
+        lastGot = got;
+        lastOf = of;
         fill.style.setProperty("--v", `${of > 0 ? (got / of) * 100 : 0}%`);
         counted.textContent = `${whole(got)} / ${whole(of)}`;
         bar.classList.toggle("leaf", got >= of);
