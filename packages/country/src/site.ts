@@ -539,6 +539,13 @@ function relaidParts(g: SiteGround, rule: SiteRule, b: Built): HomeParts {
     }
     const reach = reachOn(g, on, ours.length, laid.offers.length, depot, b.span);
     if (closedOff(before, reach, g, on) || !reach.offers) continue;
+    // Nor any plot, water or worked thing its old land reached, as the gate holds (`relay-gate.ts`).
+    if ([...plotsReachedBefore(b)].some((p) => !reach.plots.has(p))) continue;
+    const [was0, now0] = [
+      drawnBefore(b),
+      drawnOf(g.w, g.h, (i) => (on.plot[i] ?? NONE) < ours.length, on.water, on.trunk, on.deposit, reach.reached),
+    ];
+    if (now0.water < was0.water || [...was0.worked].some(([d, k]) => (now0.worked.get(d) ?? 0) < k)) continue;
     reached = true;
     if (!laid.whole) continue;
     if (laid.faults.failing === 0) crown = laid;
@@ -1312,6 +1319,102 @@ function workedBefore(b: Built, p: number): boolean {
 const workedOf = new WeakMap<Built, Map<number, boolean>>();
 
 function workedFrom(b: Built, p: number): boolean {
+  const reached = oldReached(b, p);
+  const near = new Int32Array(4);
+  for (let i = 0; i < reached.length; i++)
+    if (
+      b.plot[i] === p &&
+      (b.deposit[i] ?? NONE) !== NONE &&
+      besideOf(i, b.w, b.h, near).some((j) => j >= 0 && reached[j] === 1)
+    )
+      return true;
+  return false;
+}
+
+/**
+ * The plots it owned that its old land reached, numbered as laid again (its yard plot first, then as they lay,
+ * `ownPlotsOn`): a laying reaching fewer is the gate's to hold (`relay-gate.ts`), so no chance lays one.
+ */
+function plotsReachedBefore(b: Built): ReadonlySet<number> {
+  const had = plotsBefore.get(b);
+  if (had !== undefined) return had;
+  const reached = oldReached(b, -1);
+  const ours = b.plots
+    .flatMap((p, k) => (p.owned ? [k] : []))
+    .toSorted((x, z) => {
+      const [px, pz] = [b.plots[x]?.id === YARD_PLOT ? 0 : 1, b.plots[z]?.id === YARD_PLOT ? 0 : 1];
+      return px - pz || x - z;
+    });
+  const out = new Set<number>();
+  for (let i = 0; i < reached.length; i++) if (reached[i] === 1) out.add(ours.indexOf(b.plot[i] ?? NONE));
+  out.delete(-1);
+  plotsBefore.set(b, out);
+  return out;
+}
+const plotsBefore = new WeakMap<Built, ReadonlySet<number>>();
+
+/** Of a land's own tiles: the water it draws from (pools with a reached tile beside) and, of each thing, the tiles worked. */
+function drawnOf(
+  w: number,
+  h: number,
+  owned: (i: number) => boolean,
+  water: ArrayLike<number>,
+  trunk: ArrayLike<number>,
+  deposit: ArrayLike<number>,
+  reached: ArrayLike<number>,
+): { readonly water: number; readonly worked: ReadonlyMap<number, number> } {
+  const near = new Int32Array(4);
+  const worked = new Map<number, number>();
+  const seen = new Uint8Array(w * h);
+  let drawn = 0;
+  for (let i = 0; i < w * h; i++) {
+    if (!owned(i)) continue;
+    const d = deposit[i] ?? NONE;
+    if (
+      d !== NONE &&
+      water[i] !== 1 &&
+      trunk[i] !== 1 &&
+      besideOf(i, w, h, near).some((j) => j >= 0 && reached[j] === 1)
+    )
+      worked.set(d, (worked.get(d) ?? 0) + 1);
+    if (water[i] !== 1 || seen[i] === 1) continue;
+    seen[i] = 1;
+    const pool = [i];
+    let by = false;
+    for (let k = 0; k < pool.length; k++)
+      for (const j of besideOf(pool[k] ?? 0, w, h, near)) {
+        if (j < 0) continue;
+        if (reached[j] === 1) by = true;
+        if (seen[j] === 0 && water[j] === 1 && owned(j)) {
+          seen[j] = 1;
+          pool.push(j);
+        }
+      }
+    if (by) drawn += pool.length;
+  }
+  return { water: drawn, worked };
+}
+
+/** What its old land drew from and worked (`drawnOf`), once a yard. */
+function drawnBefore(b: Built): ReturnType<typeof drawnOf> {
+  const had = drawnWas.get(b);
+  if (had !== undefined) return had;
+  const out = drawnOf(
+    b.w,
+    b.h,
+    (i) => b.plots[b.plot[i] ?? NONE]?.owned === true,
+    b.water,
+    b.trunk,
+    b.deposit,
+    oldReached(b, -1),
+  );
+  drawnWas.set(b, out);
+  return out;
+}
+const drawnWas = new WeakMap<Built, ReturnType<typeof drawnOf>>();
+
+/** What a built yard's old land reached from its depot over its own plots and `p` (`workedBefore`). */
+function oldReached(b: Built, p: number): Uint8Array {
   const n = b.w * b.h;
   const mine = (i: number): boolean => {
     const q = b.plot[i] ?? NONE;
@@ -1349,14 +1452,7 @@ function workedFrom(b: Built, p: number): boolean {
       }
     }
   }
-  for (let i = 0; i < n; i++)
-    if (
-      b.plot[i] === p &&
-      (b.deposit[i] ?? NONE) !== NONE &&
-      besideOf(i, b.w, b.h, near).some((j) => j >= 0 && reached[j] === 1)
-    )
-      return true;
-  return false;
+  return reached;
 }
 
 /** The id a plot a yard could buy next carries on under on its land laid again. */
@@ -1381,6 +1477,8 @@ const REPAIRS = 6;
 const FILL = 6;
 /** Rows of ground next to the land behind a plot's front that no other plot grows over, about (`crownOn`). */
 const KEEP_FRONT = 4;
+/** The shortest front a plot it could buy is laid with on the last sizing, where `FRONT` finds no room (`crownOn`). */
+const FRONT_LAST = 2;
 
 /** Smooth unevenness over the ground, 0 to 1, with knots `apart` tiles apart, by `salt`. */
 const smoothOf =
@@ -1604,6 +1702,28 @@ function crownOn(
   const sizing = { apart: false };
   const cutOff = (t: number): boolean => !besideOf(at(t), g.w, g.h, near).some((j) => j >= 0 && reachedOwn[j] === 1);
   const unreached = (t: number): boolean => !sizing.apart && cutOff(t);
+  // The free ground behind each edge tile, all told, as one stretch of ground (closed in by its land, water and the
+  // site's edge): a plot it could buy fronts none with less left than it is laid to, the plots before it counted.
+  const partOf = new Int32Array(n).fill(-1);
+  const sizes: number[] = [];
+  for (let i = 0; i < n; i++) {
+    if (partOf[i] !== -1 || dist[i] === -1) continue;
+    const piece = [i];
+    partOf[i] = sizes.length;
+    for (let k = 0; k < piece.length; k++)
+      for (const j of besideOf(piece[k] ?? 0, g.w, g.h, near))
+        if (j >= 0 && partOf[j] === -1 && (dist[j] ?? -1) >= 0) {
+          partOf[j] = sizes.length;
+          piece.push(j);
+        }
+    sizes.push(piece.length);
+  }
+  let left = sizes.slice();
+  const cramped = (t: number, o: { readonly tiles: number }): boolean => (left[partOf[at(t)] ?? -1] ?? 0) < o.tiles;
+  const using = (t: number, o: { readonly tiles: number }): void => {
+    const p = partOf[at(t)] ?? -1;
+    if (p >= 0) left[p] = (left[p] ?? 0) - o.tiles;
+  };
   const shallow = (t: number): boolean => {
     if (unreached(t)) return true;
     // A stretch of edge by reached land shorter than a front is no place for one.
@@ -1674,7 +1794,11 @@ function crownOn(
     // Its share of the edge the land's depot reaches, in proportion to its tiles, and no less than a front.
     const share = Math.max(FRONT, Math.floor((0.9 * reachedEdge * o.tiles) / Math.max(1, asked)));
     const least =
-      deeper === 0 ? Math.min(sideOf(o.tiles, k), share) : deeper < 2 ? Math.min(sideMost(o.tiles), share) : FRONT;
+      deeper === 0
+        ? Math.min(sideOf(o.tiles, k), share)
+        : deeper < 2
+          ? Math.min(sideMost(o.tiles), share)
+          : frontLeast(deeper);
     let [len, held] = [0, 0];
     const ask = o.tiles * (deeper < 3 ? SPARE : 1);
     for (
@@ -1688,6 +1812,9 @@ function crownOn(
       held += within(t0 + len, deep);
     return len;
   };
+  // A front of `FRONT` tiles at least (the look's bound), but for the last sizing: one shorter is a look fault, where a
+  // home with too little edge for them all would refuse.
+  const frontLeast = (deeper: number): number => (deeper >= 5 ? FRONT_LAST : FRONT);
   const start = pos;
   for (let deeper = 0; ; deeper++) {
     sizing.apart = deeper >= 3;
@@ -1705,13 +1832,15 @@ function crownOn(
       );
     // How much edge they take, laid end to end.
     let t = start;
+    left = sizes.slice();
     const lens: number[] = [];
     for (const [k, o] of order.entries()) {
-      while ((shallow(t) || (o.reach && sizing.apart && cutOff(t))) && t - start < round.length) t++;
+      while ((shallow(t) || cramped(t, o) || (o.reach && sizing.apart && cutOff(t))) && t - start < round.length) t++;
+      using(t, o);
       lens.push(lengthAt(t, o, k, deeper));
       t += lens[k] ?? 0;
     }
-    if (t - start > round.length || lens.some((l) => l < FRONT)) continue;
+    if (t - start > round.length || lens.some((l) => l < frontLeast(deeper))) continue;
     // Laid with the gaps as they lay round the land, else end to end with the gap after the last.
     const share = round.length - (t - start);
     let laid = false;
@@ -1719,15 +1848,17 @@ function crownOn(
       fronts.length = 0;
       pos = start;
       laid = true;
+      left = sizes.slice();
       for (const [k, o] of order.entries()) {
         let skip = 0;
         // One whose things were worked from the land before fronts the land its depot reaches, wherever it lies.
         const apartFor = (t: number): boolean => o.reach && sizing.apart && cutOff(t);
-        while ((shallow(pos + skip) || apartFor(pos + skip)) && pos + skip < end) skip++;
+        while ((shallow(pos + skip) || cramped(pos + skip, o) || apartFor(pos + skip)) && pos + skip < end) skip++;
         if (skip > 0) fieldsIn(skip);
+        using(pos, o);
         const len = lengthAt(pos, o, k, deeper);
         const rest = lens.slice(k + 1).reduce((a, l) => a + l, 0);
-        if (len < FRONT || pos + len + (spare === 0 ? 0 : rest) > end) {
+        if (len < frontLeast(deeper) || pos + len + (spare === 0 ? 0 : rest) > end) {
           laid = false;
           break;
         }
@@ -1851,7 +1982,7 @@ function crownOn(
     (j: number): boolean => {
       const r = regionAt[j] ?? -1;
       const near = (dist[j] ?? 0) < 1.5 * 5.5;
-      const theirs = r >= 0 && r !== c && ((fronts[r]?.k ?? -1) >= 0 ? (dist[j] ?? 0) < rows * 5.5 : near);
+      const theirs = r >= 0 && r !== c && ((fronts[r]?.k ?? -1) >= 0 ? (dist[j] ?? 0) < rows * 5.5 : near && rows > 0);
       const held = claim[j] ?? -1;
       const free = held === -1 || (held !== c && (fronts[held]?.k ?? 0) < 0 && (!near || rows === 0));
       return open(j) && free && (dist[j] ?? -1) >= 0 && !theirs;
