@@ -2,7 +2,7 @@
  * A tier-2 pair of the Works: the same views at two commits, side by side at native size.
  *
  *     bun apps/works/review/pair.ts <left-ref> <right-ref> [out-dir] [--size WxH] [--yard <stage>|docks] [--serve <side>=<flags>]...
- *         [--titles] [--offers] [--cat] [--type] [--as-player] [--time [--swiftshader]] [--only <pattern>] [--borders] [--plot <id>] [--home <site>]
+ *         [--titles] [--offers] [--cat] [--type | --spacing] [--as-player] [--time [--swiftshader]] [--only <pattern>] [--borders] [--plot <id>] [--home <site>]
  *
  * Each ref is checked out in a worktree of its own (`git worktree add --detach`), installed, its pages
  * built with its own world data, and played on a play server of its own (`apps/api/test/play.ts --world
@@ -46,6 +46,8 @@
  * `--plot <id>` uses the tour to bring that plot into view at its sign (its middle, where not for sale) and open its card, on the desktop and
  * on a phone (`seePlot`); `--home <site>` takes Tester's home on that site instead of the first that fits; `--yard tier6`
  * is a new yard with every goal below tier 6 done, so land past the first ring is for sale.
+ * `--spacing` takes the same game views and the raid, each with a second copy outlining the
+ * visible content boxes in cyan. Each side's type.log also records the height and scroll of each section.
  * `--orders` stages the towns' orders as the play server's `orders` stage does (three neighbours have given to Saltby's,
  * Tester's carts on the road there), waits for Tester's first carts to give, and opens Saltby's card on the desktop and
  * on a phone: what the order wants, has, and pays.
@@ -76,7 +78,8 @@ const given = (name: string): boolean => {
   return at >= 0;
 };
 const offers = given("--offers");
-const typeGiven = given("--type");
+const spacing = given("--spacing");
+const typeGiven = given("--type") || spacing;
 const plotAt = args.indexOf("--plot");
 /** `--plot <id>`: the views are that plot's card, opened at its sign (`plotViews`). */
 const plotShown = plotAt >= 0 ? (args.splice(plotAt, 2)[1] ?? "") : null;
@@ -968,6 +971,52 @@ function orderViews(world: WorldData, desk: { w: number; h: number; ratio: numbe
 
 const act = (code: string) => ["eval", code];
 
+/** Outline the actual inset of each frame and its sections, clipped to their scroll windows.
+ * A fixed overlay on the document keeps the outlines out of the measured layout. */
+const gutters = act(`(() => {
+  const box = document.createElement('div');
+  box.id = 'gutter';
+  box.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647;overflow:hidden';
+  const selector = '.k-panel:not(:has(> .k-head)),.k-panel > .k-head,.k-body,.k-settings > :not(.k-head),.k-card,.k-info,.k-tip,.k-shelf,.k-plaque,.k-say,#chat .chat-line,.cr-dock,.co-say,.cr-tray,.cr-sortbar,.k-paper';
+  for (const e of document.querySelectorAll(selector)) {
+    if (!e.clientWidth || !e.checkVisibility({visibilityProperty:true,opacityProperty:true})) continue;
+    const rect = e.getBoundingClientRect();
+    const s = getComputedStyle(e);
+    let x = rect.left + e.clientLeft + parseFloat(s.paddingLeft);
+    let y = rect.top + e.clientTop + parseFloat(s.paddingTop);
+    let end = rect.left + e.clientLeft + e.clientWidth - parseFloat(s.paddingRight);
+    let foot = rect.top + e.clientTop + e.clientHeight - parseFloat(s.paddingBottom);
+    for (let p = e.parentElement; p; p = p.parentElement) {
+      if (getComputedStyle(p).overflow === 'visible') continue;
+      const r = p.getBoundingClientRect();
+      x = Math.max(x, r.left); y = Math.max(y, r.top);
+      end = Math.min(end, r.right); foot = Math.min(foot, r.bottom);
+    }
+    if (foot <= y || end <= x) continue;
+    const line = document.createElement('div');
+    line.style.cssText = 'position:absolute;outline:1px solid #53edff';
+    Object.assign(line.style, {left:x+'px', top:y+'px', width:(end-x)+'px', height:(foot-y)+'px'});
+    box.append(line);
+  }
+  // Flag close controls for inspection. Measure the button faces, excluding their extended touch areas.
+  const close = new Set();
+  const minimum = 2 * parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--u'));
+  const controls = 'button,input,textarea,select,summary,[role=button]';
+  for (const a of document.querySelectorAll(controls)) {
+    if (!a.clientWidth || !a.checkVisibility({visibilityProperty:true,opacityProperty:true})) continue;
+    const r = a.getBoundingClientRect();
+    for (const b of a.parentElement.children) {
+      if (b === a || !b.matches(controls) || !b.clientWidth || !b.checkVisibility({visibilityProperty:true,opacityProperty:true})) continue;
+      const s = b.getBoundingClientRect();
+      if (s.left < r.left || (s.left === r.left && s.top <= r.top)) continue;
+      const distance = Math.max(s.left-r.right, r.top-s.bottom, s.top-r.bottom);
+      if (distance + 0.1 < minimum) close.add([a.parentElement.id || a.parentElement.className, a.className, b.className, distance].join(' '));
+    }
+  }
+  document.documentElement.append(box);
+  return {outlines:box.childElementCount, close:[...close]};
+})()`);
+
 /** The same live cards across sizes, including actions in reach and words in narrow columns. */
 function typeViews(world: WorldData, home: number, after: boolean): View[] {
   const shots: View[] = [];
@@ -986,20 +1035,23 @@ function typeViews(world: WorldData, home: number, after: boolean): View[] {
         ["wait", 450],
         act("document.fonts.ready.then(() => true)"),
         act(`({ scene: '${name}', width: innerWidth, text: document.body.innerText.slice(-650),
-          cards: [...document.querySelectorAll('.c-dock,.c-body,.k-info,.k-info-mid,.k-info-acts,.c-buttons,.k-body,.k-scroll')]
+          cards: [...document.querySelectorAll('.c-dock,.c-body,.k-info,.k-info-mid,.k-info-acts,.c-buttons,.k-body,.k-scroll,.k-panel,.k-head,#catsay,.cat-body,.cr-shelf,.co,.k-tabs,#dock,#chat,.k-settings-page')]
             .filter(e => e.clientHeight).map(e => [e.className,e.offsetHeight,e.scrollHeight-e.clientHeight,Math.round(e.getBoundingClientRect().bottom)]),
           fields: [...document.querySelectorAll('.k-field')].filter(e => e.clientWidth).map(e => [
             e.getAttribute('aria-label'),e.value.length,getComputedStyle(e).font,getComputedStyle(e,'::placeholder').fontFamily,
             e.clientWidth,e.scrollWidth-e.clientWidth,Math.round(e.getBoundingClientRect().right)]),
-          overflow: [...document.querySelectorAll('.k-read,.k-d,.k-info,.c-body,.c-goods,.k-figures,.k-body,.k-tip,.k-card,#chat .line,.chat-line,.cr-manage,.cr-trayhead')]
+          overflow: [...document.querySelectorAll('.k-read,.k-d,.k-info,.c-body,.c-goods,.k-figures,.k-body,.k-tip,#chat .line,.chat-line,.cr-manage,.cr-trayhead,.k-head,.k-card,.k-btn,.k-tabs,.k-field,.cr-sortbar,.cr-grid')]
             .filter(e => e.clientWidth && e.scrollWidth > e.clientWidth + 1).map(e => [e.className,e.scrollWidth-e.clientWidth]) })`),
       ];
-      shots.push({ ...s, name: `${s.name}-${name}`, what: name, ratio: 1, acts });
+      const view = { ...s, name: `${s.name}-${name}`, what: name, ratio: 1, acts };
+      shots.push(view);
+      if (spacing) shots.push({ ...view, name: view.name + "-gutter", acts: [gutters] });
     }
   };
   // An extra copy shows the panel's actual content box, inside both the timber and the padding.
   const panel = (name: string, start: unknown[] = []) => {
     scene(name, start);
+    if (spacing) return;
     scene(name + "-gutter", [], () => [
       act(`(() => {
         const card = document.querySelector('.c-dock');
@@ -1059,7 +1111,7 @@ function typeViews(world: WorldData, home: number, after: boolean): View[] {
   ]);
   // The next order's second good, on the full map where the yard's controls are put away.
   scene("next", [act(`worksTownCard(${world.towns.indexOf(saltby)})`)], (phone) => {
-    if (!after) return [];
+    if (!after && !spacing) return [];
     const point = `(() => { const r = document.querySelectorAll('.c-next .k-link')[1].getBoundingClientRect();
       return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`;
     return [
@@ -1085,7 +1137,8 @@ function typeViews(world: WorldData, home: number, after: boolean): View[] {
   ]);
   scene("market", [act("(town.visit('market'), town.skip(6), true)")]);
   scene("news", [act(`(town.close(), town.open('quests'), ${button("News")}.click(), true)`)]);
-  scene("news-choice", [act("document.querySelectorAll('.note-body').forEach(e => e.className = 'k-read')")]);
+  if (!spacing)
+    scene("news-choice", [act("document.querySelectorAll('.note-body').forEach(e => e.className = 'k-read')")]);
   scene("settings", [act("(town.close(), true)"), ["key", "Escape"]]);
   const draft = (words: string) =>
     act(`(() => {
@@ -1135,6 +1188,10 @@ function typeViews(world: WorldData, home: number, after: boolean): View[] {
     click(".cr-finds .k-btn.wide"),
     ["wait", 2000],
   ]);
+  if (spacing) {
+    scene("raid", [act("(setTimeout(() => location.href = '/play/battler/', 30), true)"), ["wait", 5000]]);
+    return shots;
+  }
   for (const w of [W, 1920]) {
     shots.push({
       name: `letters-${w}`,

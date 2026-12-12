@@ -10,11 +10,11 @@
       html body {
         min-height: 100vh;
         background: linear-gradient(#b84d84, #e67967 18%, #2f5c34 18%, #3b7340);
-        padding: calc(var(--u) * 8);
+        padding: var(--k-gutter);
         box-sizing: border-box;
         display: flex;
         flex-wrap: wrap;
-        gap: calc(var(--u) * 10);
+        gap: var(--k-gutter);
         align-items: flex-start;
       }
       .w {
@@ -26,8 +26,8 @@
         flex: 1 1 100%;
         display: flex;
         flex-wrap: wrap;
-        gap: calc(var(--u) * 8);
-        padding-top: calc(var(--u) * 6);
+        gap: var(--k-gutter);
+        padding-top: var(--k-gutter);
       }
       .tier {
         flex: 1 1 calc(var(--u) * 80);
@@ -35,8 +35,8 @@
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: calc(var(--u) * 4);
-        padding: calc(var(--u) * 6) calc(var(--u) * 5) calc(var(--u) * 5);
+        gap: var(--k-inline-gap);
+        padding: var(--k-gutter) var(--k-group-gap) var(--k-group-gap);
         text-align: center;
       }
       .tier .k-info-block {
@@ -44,15 +44,15 @@
         text-align: left;
       }
       /* A row of its own, with room beside the list of things for the card the page pins open. */
-      #cards {
-        margin-right: calc(100% - var(--u) * 194);
-        margin-bottom: calc(var(--u) * 60);
+      .examples {
+        flex-basis: 100%;
+        min-width: 0;
       }
     </style>
   </head>
   <body>
     <div class="k-col">
-      <div class="k-plaque hung k-row" style="padding: var(--u) calc(var(--u) * 4)">
+      <div class="k-plaque hung k-row" style="padding: var(--k-label-gap) var(--k-inline-gap)">
         <span class="k-cur leaf"><i class="k-i k-i-leaf"></i>69</span>
         <span class="k-cur"><i class="k-i k-i-coin"></i>1,532</span>
       </div>
@@ -62,7 +62,7 @@
         <button class="k-btn coral icon" aria-label="Home"><i class="k-i k-i-home"></i></button>
         <button class="k-btn wood icon sm" aria-label="Close"><i class="k-i k-i-close"></i></button>
       </div>
-      <div class="k-shelf k-row" style="padding: var(--u); gap: var(--u); align-self: flex-start">
+      <div class="k-shelf k-row k-tight" style="padding: var(--k-label-gap); align-self: flex-start">
         <button class="k-slot" aria-label="Acorns" style="width: calc(var(--u) * 21); height: calc(var(--u) * 21)">
           <i class="k-i k-i-acorn"></i>
         </button>
@@ -79,7 +79,7 @@
       </div>
       <div class="k-over">Sootpaw <span class="k-gold">Warden</span></div>
       <div class="k-say">you're here!</div>
-      <div class="k-tip" style="margin-top: calc(var(--u) * 4)">
+      <div class="k-tip" style="margin-top: var(--k-inline-gap)">
         <b class="k-name">Jar of fireflies</b>
         <div class="k-dim">They follow whoever<br />opens the lid.</div>
       </div>
@@ -191,7 +191,7 @@
       </div>
       <hr />
       <div class="k-label">Sootpaw left you a note</div>
-      <p style="margin: calc(var(--u) * 2) 0 calc(var(--u) * 4)">The crab count is off again. It is always off.</p>
+      <p style="margin: var(--k-label-gap) 0 var(--k-inline-gap)">The crab count is off again. It is always off.</p>
       <button class="k-btn wide">Into town</button>
     </section>
 
@@ -221,15 +221,19 @@
       </div>
     </section>
 
-    <section id="cards" class="k-panel w">
-      <header class="k-head">
-        <i class="k-i k-i-more"></i>
-        <h2 class="k-title">Cards</h2>
-      </header>
-      <div class="k-body">
-        <div class="k-d">Every thing named in any game is one of these: point at it for its card, click to pin it.</div>
-        <div id="things" class="k-col"></div>
-      </div>
-    </section>
+    <div class="examples">
+      <section id="cards" class="k-panel w">
+        <header class="k-head">
+          <i class="k-i k-i-more"></i>
+          <h2 class="k-title">Cards</h2>
+        </header>
+        <div class="k-body">
+          <div class="k-d">
+            Every thing named in any game is one of these: point at it for its card, click to pin it.
+          </div>
+          <div id="things" class="k-col"></div>
+        </div>
+      </section>
+    </div>
   </body>
 </html>

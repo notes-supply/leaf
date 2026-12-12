@@ -12,9 +12,9 @@
     <style>
       /* Only where the yard puts things; how they look is the kit's. */
       :root {
-        --edge: max(calc(var(--u) * 4), env(safe-area-inset-left), env(safe-area-inset-right));
-        --top: max(calc(var(--u) * 4), var(--k-safe-top));
-        --bottom: max(calc(var(--u) * 4), env(safe-area-inset-bottom));
+        --edge: max(var(--k-inline-gap), env(safe-area-inset-left), env(safe-area-inset-right));
+        --top: max(var(--k-inline-gap), var(--k-safe-top));
+        --bottom: max(var(--k-inline-gap), env(safe-area-inset-bottom));
       }
       html,
       body {
@@ -78,7 +78,7 @@
         right: var(--edge);
         bottom: calc(var(--bottom) + var(--dockh, 0px) + var(--handh, 0px) + var(--u) * 4);
         margin: 0;
-        padding: calc(var(--u) * 2) calc(var(--u) * 3);
+        padding: var(--k-label-gap) var(--k-row-gap);
         pointer-events: none;
       }
 
@@ -95,7 +95,7 @@
         right: var(--edge);
         display: flex;
         align-items: flex-start;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
         pointer-events: none;
       }
       #bar {
@@ -114,14 +114,14 @@
       }
       #purse {
         display: flex;
-        gap: calc(var(--u) * 6);
-        padding: var(--u) calc(var(--u) * 4);
+        gap: var(--k-gutter);
+        padding: var(--k-label-gap) var(--k-inline-gap);
       }
       #power {
         display: flex;
         align-items: center;
-        gap: calc(var(--u) * 3);
-        padding: var(--u) calc(var(--u) * 4);
+        gap: var(--k-row-gap);
+        padding: var(--k-label-gap) var(--k-inline-gap);
         background: none;
         color: inherit;
       }
@@ -150,10 +150,10 @@
       /* Undo, where its entry is in another of your yards: what and where, beside its icon (`undo-where.ts`). */
       .k-btn.icon.undo.says {
         width: auto;
-        padding-inline: calc(var(--u) * 3);
+        padding-inline: var(--k-row-gap);
       }
       .undo .undo-where {
-        margin-left: calc(var(--u) * 2);
+        margin-left: var(--k-label-gap);
         white-space: nowrap;
       }
       /* The books and the way out, together: at the right end of the first row here, a column on a phone (below). */
@@ -162,11 +162,11 @@
       #corner {
         display: flex;
         flex: none;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
       }
       /* Back to town says so in words beside its doorway, wherever the corner is a row. */
       #corner > .way-out {
-        padding-inline: calc(var(--u) * 3) calc(var(--u) * 5);
+        padding-inline: var(--k-row-gap) var(--k-group-gap);
       }
       .pip {
         position: relative;
@@ -212,10 +212,10 @@
         left: var(--edge);
         width: min(calc(var(--u) * 132), calc(100vw - var(--edge) * 2));
         box-sizing: border-box;
-        padding: var(--u) var(--u) calc(var(--u) * 2) calc(var(--u) * 3);
+        padding: var(--k-label-gap) var(--k-label-gap) var(--k-label-gap) var(--k-row-gap);
         display: flex;
         align-items: flex-start;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
         /* It hangs under the top bar's signs, on ropes half as long. */
         --hang: calc(var(--k-hang) / 2);
       }
@@ -236,7 +236,7 @@
       #track .full {
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
       }
       /*
        * Folded, it is the square button in its place alone (`hud.ts`), in the top bar's row after the
@@ -261,7 +261,7 @@
       /* The line over the order's title keeps to one line: what is to hand over goes under it where both do not fit. */
       #track .k-row {
         flex-wrap: wrap;
-        gap: var(--u) calc(var(--u) * 3);
+        gap: var(--k-label-gap) var(--k-row-gap);
       }
       #track .k-label {
         flex: 1 0 auto;
@@ -269,7 +269,7 @@
       /* How many orders wait to be handed over: a tag on the small line over the title, as small as it. */
       #track .k-chip {
         min-height: calc(var(--u) * 9);
-        padding-inline: calc(var(--u) * 2);
+        padding-inline: var(--k-label-gap);
         font: var(--f-small);
       }
       /* What comes into hand next, in one line. */
@@ -288,8 +288,8 @@
         box-sizing: border-box;
         display: flex;
         align-items: center;
-        gap: calc(var(--u) * 3);
-        padding: var(--u) calc(var(--u) * 3);
+        gap: var(--k-row-gap);
+        padding: var(--k-label-gap) var(--k-row-gap);
       }
       #visit .who {
         min-width: 0;
@@ -299,7 +299,7 @@
       #visit .owner-btn {
         display: flex;
         align-items: center;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
         min-width: 0;
         padding: 0;
         border: 0;
@@ -367,12 +367,12 @@
       .land-list {
         display: flex;
         flex-direction: column;
-        gap: var(--u);
+        gap: var(--k-label-gap);
       }
       .land-list .land {
         display: flex;
         align-items: center;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
       }
       .land-list .what {
         flex: 1;
@@ -395,7 +395,7 @@
         display: flex;
         flex-direction: column;
         align-items: stretch;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
       }
       .rungs[hidden],
       .rungs > [hidden] {
@@ -412,7 +412,7 @@
         text-align: center;
         /* Two lines a letter's height apart (one line keeps the button's own, `kit.css`). */
         line-height: var(--t-m);
-        padding-block: var(--u);
+        padding-block: var(--k-label-gap);
       }
       /* The key to the outlines at the Town rung (`ui/outline-key.ts`): the bottom right corner, which the rung bar does not use. */
       .outline-key {
@@ -421,7 +421,7 @@
         right: var(--edge);
         bottom: calc(var(--bottom) + var(--u) * 4);
         display: none;
-        padding: calc(var(--u) * 2) calc(var(--u) * 3);
+        padding: var(--k-label-gap) var(--k-row-gap);
         font: var(--f-small);
       }
       body.town-rung .outline-key {
@@ -435,16 +435,16 @@
         margin: 0;
         padding: 0;
         display: grid;
-        gap: var(--u);
+        gap: var(--k-label-gap);
       }
       .outline-key-list li {
         display: flex;
         align-items: center;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
       }
       .outline-key .swatches {
         display: inline-flex;
-        gap: var(--u);
+        gap: var(--k-label-gap);
       }
       .outline-key .swatch {
         width: calc(var(--u) * 4);
@@ -466,11 +466,11 @@
         }
         .outline-key.open .outline-key-list {
           display: grid;
-          padding: calc(var(--u) * 2) calc(var(--u) * 3);
+          padding: var(--k-label-gap) var(--k-row-gap);
         }
       }
       .rungs .back-to-you {
-        margin-top: calc(var(--u) * 3);
+        margin-top: var(--k-row-gap);
       }
       /* The button that names the rung, on a phone near in, opening the ladder: none elsewhere. */
       .rungs > .rung-now {
@@ -489,11 +489,11 @@
           display: flex;
         }
         .rungs {
-          gap: var(--u);
+          gap: var(--k-label-gap);
         }
         .rungs .k-btn {
           min-height: calc(var(--u) * 13);
-          padding: 0 calc(var(--u) * 3);
+          padding: 0 var(--k-row-gap);
           font: var(--f-small);
         }
       }
@@ -511,8 +511,8 @@
         flex-wrap: wrap;
         align-items: center;
         justify-content: center;
-        gap: calc(var(--u) * 3) calc(var(--u) * 5);
-        padding: calc(var(--u) * 2) calc(var(--u) * 4);
+        gap: var(--k-row-gap) var(--k-group-gap);
+        padding: var(--k-label-gap) var(--k-inline-gap);
         animation: slide-up 0.18s ease-out;
       }
       #abroad .where {
@@ -523,7 +523,7 @@
       #abroad .acts,
       #abroad .people {
         display: flex;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
       }
       #abroad .acts .k-btn {
         display: flex;
@@ -541,8 +541,8 @@
       #abroad .person {
         display: flex;
         align-items: center;
-        gap: calc(var(--u) * 2);
-        padding-inline: calc(var(--u) * 2) calc(var(--u) * 3);
+        gap: var(--k-label-gap);
+        padding-inline: var(--k-label-gap) var(--k-row-gap);
       }
       /* The research being studied, under the order in hand: its folio, its name, and how far it has come. */
       #study {
@@ -554,8 +554,8 @@
         box-sizing: border-box;
         display: flex;
         align-items: center;
-        gap: calc(var(--u) * 3);
-        padding: var(--u) calc(var(--u) * 3);
+        gap: var(--k-row-gap);
+        padding: var(--k-label-gap) var(--k-row-gap);
         background: none;
         color: inherit;
         text-align: left;
@@ -591,7 +591,7 @@
       .gl {
         display: flex;
         flex-direction: column;
-        gap: var(--u);
+        gap: var(--k-label-gap);
         min-width: 0;
         font: var(--f-ui);
         color: var(--k-cream);
@@ -604,7 +604,7 @@
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: var(--u) calc(var(--u) * 4);
+        gap: var(--k-label-gap) var(--k-inline-gap);
         min-height: calc(var(--u) * 16);
       }
       .gl-what {
@@ -615,7 +615,7 @@
         max-width: max-content;
         grid-template-columns: calc(var(--u) * 16) auto;
         align-items: center;
-        column-gap: calc(var(--u) * 3);
+        column-gap: var(--k-row-gap);
         text-align: left;
       }
       .gl-pic {
@@ -654,7 +654,7 @@
         display: flex;
         align-items: center;
         justify-content: flex-end;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
       }
       /* A bar takes what the row leaves, and is never under 10. */
       .gl-end .k-bar {
@@ -677,13 +677,13 @@
        * These are the measures the corner had before there were lists, to the pixel.
        */
       .gl.tight {
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
       }
       .gl.tight .gl-row {
         display: flex;
         flex-wrap: nowrap;
         align-items: center;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
         min-height: 0;
       }
       .gl.tight .gl-what,
@@ -710,7 +710,7 @@
         flex-wrap: wrap;
         align-items: center;
         justify-content: flex-end;
-        gap: calc(var(--u) * 2) calc(var(--u) * 4);
+        gap: var(--k-label-gap) var(--k-inline-gap);
       }
       /*
        * What is at the right goes on a line under the name where the name would be left narrower than
@@ -726,13 +726,13 @@
       .gh-side {
         display: flex;
         align-items: center;
-        gap: calc(var(--u) * 4);
+        gap: var(--k-inline-gap);
       }
       .gh-what {
         display: grid;
         grid-template-columns: calc(var(--u) * 22) auto;
         align-items: center;
-        column-gap: calc(var(--u) * 4);
+        column-gap: var(--k-inline-gap);
         text-align: left;
       }
       .gh-pic {
@@ -769,7 +769,7 @@
         display: flex;
         flex-direction: column;
         align-items: stretch;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
       }
       /* What kind of goal it is and who asks, over its head, is not over a group: no rule after it. */
       .k-card.goal > .k-label:first-child::after {
@@ -784,13 +784,13 @@
       .goals-projects {
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
       }
       .goals-done {
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 2);
-        padding-inline: calc(var(--u) * 6);
+        gap: var(--k-label-gap);
+        padding-inline: var(--k-gutter);
         opacity: 0.8;
       }
       /*
@@ -798,7 +798,7 @@
        * card's head; and the way to the research screen, at the right as a card's buttons are.
        */
       .research-idle {
-        padding-inline: calc(var(--u) * 6);
+        padding-inline: var(--k-gutter);
       }
       .k-btn.all-research {
         align-self: flex-end;
@@ -807,7 +807,7 @@
       .said {
         display: flex;
         flex-direction: column;
-        gap: var(--u);
+        gap: var(--k-label-gap);
       }
       /*
        * A machine's recipe (`ui/flow.ts`): its parts' slots, an arrow, and the thing it makes. Over a
@@ -818,24 +818,24 @@
         display: flex;
         align-items: flex-start;
         justify-content: center;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
       }
       .flow .fl-in {
         display: flex;
         flex-wrap: wrap;
         justify-content: center;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
       }
       .flow .fl-part {
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
         min-width: calc(var(--u) * 32);
       }
       .flow .fl-dots {
         display: flex;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
         height: calc(var(--u) * 4);
       }
       .flow .fl-dot {
@@ -889,7 +889,7 @@
       .flow .fl-made {
         display: inline-flex;
         align-items: center;
-        gap: var(--u);
+        gap: var(--k-label-gap);
       }
       .flow .fl-upto {
         color: var(--k-dim);
@@ -900,7 +900,10 @@
       #dock {
         /* A tool's slot, and how many of them go in a row (the dock says how many it has). */
         --per: 13;
-        --slot: min(calc(var(--u) * 21), calc((100vw - var(--edge) * 2 - var(--u) * 12) / var(--per)));
+        --slot: min(
+          calc(var(--u) * 21),
+          calc((100vw - var(--edge) * 2 - var(--u) * 6 - var(--k-label-gap) * (var(--per) + 1)) / var(--per))
+        );
         position: fixed;
         z-index: 6;
         left: var(--edge);
@@ -911,8 +914,8 @@
         display: flex;
         flex-wrap: wrap;
         justify-content: center;
-        gap: var(--u);
-        padding: var(--u);
+        gap: var(--k-label-gap);
+        padding: var(--k-label-gap);
         box-sizing: border-box;
       }
       /* The tools' row: on a phone it scrolls sideways (below); elsewhere its tools are the dock's own. */
@@ -926,7 +929,7 @@
         flex-direction: column;
         align-items: center;
         justify-content: flex-end;
-        gap: 0;
+        gap: var(--k-label-gap);
         color: var(--k-cream);
         font: var(--f-small);
       }
@@ -986,8 +989,8 @@
         flex-wrap: wrap;
         justify-content: flex-start;
         align-items: center;
-        gap: calc(var(--u) * 2) calc(var(--u) * 3);
-        padding: calc(var(--u) * 2) calc(var(--u) * 3) calc(var(--u) * 2) calc(var(--u) * 4);
+        gap: var(--k-label-gap) var(--k-row-gap);
+        padding: var(--k-label-gap) var(--k-row-gap) var(--k-label-gap) var(--k-inline-gap);
         box-sizing: border-box;
         font: var(--f-ui);
       }
@@ -1015,7 +1018,7 @@
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
         align-items: center;
-        gap: calc(var(--u) * 2) calc(var(--u) * 3);
+        gap: var(--k-label-gap) var(--k-row-gap);
       }
       #hand:has(.places) > .say {
         grid-column: 1;
@@ -1035,7 +1038,7 @@
         grid-row: 2;
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
         min-width: 0;
       }
       #hand:has(.places) .row {
@@ -1043,14 +1046,14 @@
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: calc(var(--u) * 2) calc(var(--u) * 3);
+        gap: var(--k-label-gap) var(--k-row-gap);
         min-width: 0;
       }
       #hand .places {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 84), 1fr));
         align-items: center;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
         min-width: 0;
       }
       #hand .places > .place {
@@ -1063,13 +1066,13 @@
       /* The brush's colours. */
       #hand .tints {
         display: flex;
-        gap: var(--u);
+        gap: var(--k-label-gap);
       }
       /* The grades a kind in hand may be built at: a numeral over the price of one. */
       #hand .grades {
         flex: none;
         display: flex;
-        gap: var(--u);
+        gap: var(--k-label-gap);
       }
       #hand .grades button {
         width: calc(var(--u) * 20);
@@ -1078,7 +1081,7 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: var(--u);
+        gap: var(--k-label-gap);
         color: var(--k-cream);
         font: var(--f-name);
       }
@@ -1086,7 +1089,7 @@
         flex: none;
         display: flex;
         align-items: center;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
       }
       /* A blueprint's place (filled, empty or asking): one uniform card size so slots align cleanly. */
       :is(#hand, #code) .place {
@@ -1094,8 +1097,8 @@
         width: calc(var(--u) * 80);
         height: calc(var(--u) * 20);
         min-height: calc(var(--u) * 20);
-        padding-inline: calc(var(--u) * 2);
-        gap: calc(var(--u) * 2);
+        padding-inline: var(--k-label-gap);
+        gap: var(--k-label-gap);
         justify-content: center;
         box-sizing: border-box;
       }
@@ -1122,7 +1125,7 @@
         flex-direction: column;
         align-items: flex-start;
         justify-content: center;
-        gap: var(--u);
+        gap: var(--k-label-gap);
         font: var(--f-small);
         line-height: 1;
         text-align: left;
@@ -1152,13 +1155,13 @@
          why a name was not kept, wrapping onto a second line where the line is narrow. */
       #hand > .say:is(.naming, .saving) {
         flex-wrap: wrap;
-        gap: calc(var(--u) * 2) calc(var(--u) * 3);
+        gap: var(--k-label-gap) var(--k-row-gap);
       }
       #hand .k-field.name {
         flex: 1 1 calc(var(--u) * 60);
         min-width: 0;
         max-width: calc(var(--u) * 110);
-        padding-block: var(--u);
+        padding-block: var(--k-label-gap);
       }
       #hand .say > .left {
         font: var(--f-small);
@@ -1191,7 +1194,7 @@
         overscroll-behavior: contain;
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
         box-sizing: border-box;
         font: var(--f-ui);
       }
@@ -1214,7 +1217,7 @@
       #code .places {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
       }
       #code .places > .place {
         width: auto;
@@ -1293,7 +1296,7 @@
       .views > .k-tabs > .k-btn:active {
         flex: 1 1 auto;
         min-width: 0;
-        padding: var(--u) calc(var(--u) * 3);
+        padding: var(--k-label-gap) var(--k-row-gap);
         line-height: 1.1;
         white-space: normal;
       }
@@ -1305,7 +1308,7 @@
         min-height: 0;
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 4);
+        gap: var(--k-inline-gap);
       }
       /* The map: a whole number of screen pixels to each of its own, in the middle of the sheet. */
       .view[data-view="map"] {
@@ -1321,8 +1324,8 @@
       .walk {
         display: flex;
         align-items: center;
-        gap: calc(var(--u) * 2);
-        padding: var(--u) calc(var(--u) * 2) var(--u) calc(var(--u) * 4);
+        gap: var(--k-label-gap);
+        padding: var(--k-label-gap) var(--k-label-gap) var(--k-label-gap) var(--k-inline-gap);
         box-sizing: border-box;
       }
       .walk[hidden] {
@@ -1350,14 +1353,14 @@
       .wrong {
         display: flex;
         align-items: center;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
         min-width: 0;
       }
       .wrong .kinds {
         flex: none;
         display: flex;
         align-items: center;
-        gap: var(--u);
+        gap: var(--k-label-gap);
       }
 
       /*
@@ -1372,7 +1375,7 @@
         flex: none;
         display: grid;
         grid-template-columns: minmax(min-content, 1fr) repeat(var(--cols), max-content);
-        gap: calc(var(--u) * 2) calc(var(--u) * 3);
+        gap: var(--k-label-gap) var(--k-row-gap);
       }
       .tbl > .tbl-head,
       .tbl > .tbl-row {
@@ -1380,7 +1383,7 @@
         display: grid;
         grid-template-columns: subgrid;
         align-items: center;
-        gap: 0 calc(var(--u) * 3);
+        gap: 0 var(--k-row-gap);
       }
       .tbl[hidden] {
         display: none;
@@ -1425,7 +1428,7 @@
         min-width: 0;
         display: flex;
         flex-direction: column;
-        gap: var(--u);
+        gap: var(--k-label-gap);
       }
       /*
        * A table that may stack (the Items table) gives each name a line of its own, and its numbers
@@ -1440,7 +1443,7 @@
       }
       @container tbl (width < 17em) {
         .tbl.stack > * {
-          row-gap: var(--u);
+          row-gap: var(--k-label-gap);
         }
         .tbl.stack > * > :first-child {
           grid-column: 1 / -1;
@@ -1451,7 +1454,7 @@
       }
       @container tbl (width < 17.5em) {
         .tbl.long > * {
-          row-gap: var(--u);
+          row-gap: var(--k-label-gap);
         }
         .tbl.long > * > :first-child {
           grid-column: 1 / -1;
@@ -1475,7 +1478,7 @@
         grid-template-columns: minmax(0, 1fr) repeat(var(--cols), var(--col));
       }
       .tbl.cards > .tbl-head {
-        padding-inline: calc(var(--u) * 6);
+        padding-inline: var(--k-gutter);
       }
       button.tbl-row {
         min-height: calc(var(--u) * 24);
@@ -1488,7 +1491,7 @@
         display: flex;
         flex-direction: column;
         align-items: stretch;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
       }
       /* What it pays and its button go under the title where the title would be left narrower than this. */
       .order > .k-row {
@@ -1533,20 +1536,20 @@
        * number needs, with less room either side of it than a button has, so five fit on a phone.
        */
       .crate-size > .k-tabs {
-        column-gap: var(--u);
+        column-gap: var(--k-label-gap);
         padding-inline: 0;
       }
       .crate-size > .k-tabs > .k-btn,
       .crate-size > .k-tabs > .k-btn:active {
         flex: 1 1 auto;
         min-width: 0;
-        padding-inline: var(--u);
+        padding-inline: var(--k-label-gap);
       }
       /* Research, as the small tree it is: each row a piece of it, the later hanging off the earlier. */
       .branch {
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
       }
       /* The later plan hangs off the earlier one by a dowel. */
       .branch > .twig {
@@ -1572,7 +1575,7 @@
         display: grid;
         grid-template-columns: auto 1fr auto auto;
         align-items: center;
-        gap: calc(var(--u) * 2) calc(var(--u) * 4);
+        gap: var(--k-label-gap) var(--k-inline-gap);
       }
       .rows .num {
         text-align: right;
@@ -1585,7 +1588,7 @@
       .board {
         display: flex;
         flex-direction: column;
-        gap: var(--u);
+        gap: var(--k-label-gap);
       }
       .board > .k-btn {
         align-self: flex-start;
@@ -1594,8 +1597,8 @@
         display: grid;
         grid-template-columns: calc(var(--u) * 10) auto 1fr auto;
         align-items: center;
-        gap: calc(var(--u) * 3);
-        padding: var(--u) calc(var(--u) * 3);
+        gap: var(--k-row-gap);
+        padding: var(--k-label-gap) var(--k-row-gap);
         border-style: solid;
         border-color: transparent;
         border-width: calc(var(--u) * 2);
@@ -1622,7 +1625,7 @@
         display: flex;
         align-items: center;
         flex-wrap: wrap;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
       }
       .recipe .k-slot {
         width: calc(var(--u) * 16);
@@ -1642,7 +1645,7 @@
       .pins {
         display: flex;
         flex-wrap: wrap;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
       }
       .pins button {
         width: calc(var(--u) * 18);
@@ -1655,8 +1658,8 @@
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
         align-items: center;
-        gap: calc(var(--u) * 4);
-        padding-top: calc(var(--u) * 2);
+        gap: var(--k-inline-gap);
+        padding-top: var(--k-label-gap);
       }
       .ways canvas {
         grid-area: 2 / 2;
@@ -1665,7 +1668,7 @@
       .way-cell {
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 4);
+        gap: var(--k-inline-gap);
       }
       #feed {
         position: fixed;
@@ -1675,7 +1678,7 @@
         width: min(calc(var(--u) * 150), calc(50vw - var(--u) * 150));
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
         pointer-events: none;
       }
       #feed .gone {
@@ -1758,7 +1761,7 @@
         position: absolute;
         left: calc(100% + var(--u));
         top: calc(var(--u) * -9);
-        padding: 0 var(--u);
+        padding: 0 var(--k-label-gap);
         border: var(--u) solid var(--k-ink);
         background: #fff3cf;
         color: var(--k-ink);
@@ -1778,7 +1781,7 @@
         box-sizing: border-box;
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
       }
       #catsay[hidden] {
         display: none;
@@ -1787,9 +1790,6 @@
         left: var(--tail, calc(var(--u) * 5));
       }
       #catsay .cat-body {
-        display: flex;
-        flex-direction: column;
-        gap: calc(var(--u) * 2);
         overflow-y: auto;
         overscroll-behavior: contain;
       }
@@ -1801,16 +1801,13 @@
         color: #6a2a7c;
       }
       #catsay .cat-asks {
-        display: flex;
-        flex-direction: column;
         align-items: flex-start;
-        gap: calc(var(--u) * 2);
       }
       /* A question too long for the bubble's width wraps inside its button. */
       #catsay .cat-asks .k-btn {
         max-width: 100%;
         justify-content: flex-start;
-        padding-block: var(--u);
+        padding-block: 0;
         line-height: calc(var(--t-m) - var(--u) * 2);
         white-space: normal;
         text-align: left;
@@ -1819,7 +1816,7 @@
         display: flex;
         flex-wrap: wrap;
         justify-content: flex-end;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
       }
       /* What "Show me" found: lit for a moment. */
       .cat-lit {
@@ -1843,7 +1840,7 @@
         box-sizing: border-box;
       }
       #banner .k-body {
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
       }
 
       /* The letter about an absence. */
@@ -1883,12 +1880,12 @@
       .made {
         display: flex;
         flex-wrap: wrap;
-        gap: calc(var(--u) * 2) calc(var(--u) * 5);
+        gap: var(--k-label-gap) var(--k-group-gap);
       }
       .made span {
         display: inline-flex;
         align-items: center;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
       }
 
       @media (max-width: 1100px) {
@@ -1918,8 +1915,8 @@
           display: grid;
           grid-template-columns: minmax(0, 1fr) auto;
           align-items: center;
-          gap: calc(var(--u) * 2) calc(var(--u) * 3);
-          padding: calc(var(--u) * 2) calc(var(--u) * 3);
+          gap: var(--k-label-gap) var(--k-row-gap);
+          padding: var(--k-label-gap) var(--k-row-gap);
           max-height: min(44dvh, calc(100dvh - var(--toph, 96px) - var(--dockh, 72px) - var(--bottom) - var(--u) * 14));
           overflow-y: auto;
           overscroll-behavior: contain;
@@ -1938,7 +1935,7 @@
           flex: none;
           flex-wrap: nowrap;
           justify-content: flex-end;
-          gap: calc(var(--u) * 3);
+          gap: var(--k-row-gap);
           margin-left: 0;
         }
         #hand > .end .k-btn.icon.sm {
@@ -1958,7 +1955,7 @@
           grid-row: 2;
           display: flex;
           flex-direction: column;
-          gap: calc(var(--u) * 2);
+          gap: var(--k-label-gap);
           min-width: 0;
         }
         #hand .row {
@@ -1966,7 +1963,7 @@
           display: flex;
           flex-wrap: wrap;
           align-items: center;
-          gap: calc(var(--u) * 3);
+          gap: var(--k-row-gap);
           min-width: 0;
         }
         /* Keep Rotate/Flip beside the scrollable grades strip on one row. */
@@ -1977,7 +1974,7 @@
           flex: 1 1 auto;
           flex-wrap: wrap;
           justify-content: flex-start;
-          gap: calc(var(--u) * 3);
+          gap: var(--k-row-gap);
         }
         #hand .row .acts > .k-btn.sm {
           min-height: calc(var(--u) * 18);
@@ -1990,10 +1987,10 @@
         }
         #hand .acts.tight {
           flex: 1 0 100%;
-          gap: calc(var(--u) * 2);
+          gap: var(--k-label-gap);
         }
         #hand .acts.tight .k-btn:not(.icon) {
-          padding-inline: calc(var(--u) * 2);
+          padding-inline: var(--k-label-gap);
         }
         #hand .grades,
         #hand .tints {
@@ -2003,8 +2000,8 @@
           overflow-x: auto;
           overscroll-behavior-x: contain;
           scrollbar-width: none;
-          padding-block: var(--u);
-          margin-block: calc(var(--u) * -1);
+          padding-block: var(--k-label-gap);
+          margin-block: calc(var(--k-label-gap) * -1);
         }
         #hand .grades > button,
         #hand .tints > button {
@@ -2013,14 +2010,14 @@
         #hand .places {
           display: flex;
           flex-wrap: nowrap;
-          gap: calc(var(--u) * 3);
+          gap: var(--k-row-gap);
           min-width: 0;
           overflow-x: auto;
           overscroll-behavior-x: contain;
           scroll-snap-type: x proximity;
           scrollbar-width: none;
-          padding: var(--u);
-          margin: calc(var(--u) * -1);
+          padding: var(--k-label-gap);
+          margin: calc(var(--k-label-gap) * -1);
         }
         #hand .places > .place {
           flex: 0 0 calc(var(--u) * 70);
@@ -2028,10 +2025,10 @@
           scroll-snap-align: start;
         }
         #top {
-          gap: calc(var(--u) * 2);
+          gap: var(--k-label-gap);
         }
         #purse {
-          gap: calc(var(--u) * 4);
+          gap: var(--k-inline-gap);
         }
         #power .k-bar {
           width: calc(var(--u) * 20);
@@ -2089,22 +2086,23 @@
         #dock {
           --slot: calc(var(--u) * 21);
           max-width: calc(100vw - var(--edge) * 2);
-          /* Whole tools (a slot and a gap each) and half of one more, inside the frame and padding (8 units). */
+          /* Whole tools and half of one more, inside the frame and padding. */
+          --ends: calc(var(--u) * 6 + var(--k-label-gap) * 2);
           max-width: calc(
-            round(down, 100vw - var(--edge) * 2 - var(--u) * 8 - var(--slot) / 2, var(--slot) + var(--u)) +
-              var(--slot) / 2 + var(--u) * 8
+            round(down, 100vw - var(--edge) * 2 - var(--ends) - var(--slot) / 2, var(--slot) + var(--k-label-gap)) +
+              var(--slot) / 2 + var(--ends)
           );
         }
         #tools {
           display: flex;
-          gap: var(--u);
+          gap: var(--k-label-gap);
           min-width: 0;
           overflow-x: auto;
           overscroll-behavior-x: contain;
           scrollbar-width: none;
           /* Room in it for a tool that bobs, and for the keyboard's ring. */
-          padding-block: calc(var(--u) * 3);
-          margin-block: calc(var(--u) * -3);
+          padding-block: var(--k-row-gap);
+          margin-block: calc(var(--k-row-gap) * -1);
         }
         #tools > button {
           flex: none;
@@ -2126,7 +2124,7 @@
           grid-auto-flow: column;
           grid-template-rows: repeat(auto-fit, calc(var(--u) * 20));
           grid-auto-columns: calc(var(--u) * 20);
-          gap: calc(var(--u) * 3);
+          gap: var(--k-row-gap);
           direction: rtl;
           pointer-events: none;
         }
@@ -2195,8 +2193,8 @@
          */
         :is(body.abroad, body.far) > .k-tip.k-info.sheet:not(.top) {
           width: 100%;
-          padding-inline: max(calc(var(--u) * 5), env(safe-area-inset-left, 0px))
-            max(calc(var(--u) * 5), env(safe-area-inset-right, 0px));
+          padding-inline: max(var(--k-group-gap), env(safe-area-inset-left, 0px))
+            max(var(--k-group-gap), env(safe-area-inset-right, 0px));
           max-height: min(
             72vh,
             calc(100dvh - var(--floor) - max(var(--sheet-top, 0px), var(--sideb, 0px)) - var(--u) * 2)
@@ -2264,8 +2262,8 @@
         }
         /* Ten million Leaf fits across the narrowest phone. */
         #purse {
-          gap: calc(var(--u) * 3);
-          padding-inline: calc(var(--u) * 3);
+          gap: var(--k-row-gap);
+          padding-inline: var(--k-row-gap);
         }
         /* The purse alone on the first row, however little it holds, and the power under it. */
         #bar {
@@ -2292,14 +2290,14 @@
           display: grid;
           grid-template-columns: minmax(0, 1fr) auto;
           align-items: center;
-          gap: calc(var(--u) * 2) calc(var(--u) * 3);
+          gap: var(--k-label-gap) var(--k-row-gap);
           width: fit-content;
           min-width: min(max(var(--dockw, 0px), calc(var(--u) * 300)), var(--most));
           max-width: var(--most);
           max-height: calc(100dvh - var(--toph, 52px) - var(--dockh, 72px) - var(--bottom) - var(--u) * 8);
           overflow-y: auto;
           overscroll-behavior: contain;
-          padding: calc(var(--u) * 2) calc(var(--u) * 2) calc(var(--u) * 2) calc(var(--u) * 3);
+          padding: var(--k-label-gap) var(--k-label-gap) var(--k-label-gap) var(--k-row-gap);
         }
         /* A panel beside the yard stops short of the books, which stay there to switch between panels. */
         #panel:not(.full) {
@@ -2366,12 +2364,12 @@
           flex-direction: row;
           flex-wrap: nowrap;
           align-items: center;
-          gap: calc(var(--u) * 3);
+          gap: var(--k-row-gap);
           overflow-x: auto;
           overscroll-behavior-x: contain;
           scrollbar-width: none;
-          padding: var(--u);
-          margin: calc(var(--u) * -1);
+          padding: var(--k-label-gap);
+          margin: calc(var(--k-label-gap) * -1);
         }
         #hand .row,
         #hand:has(.places) .row,
@@ -2381,7 +2379,7 @@
           flex: none;
           flex-wrap: nowrap;
           align-items: center;
-          gap: calc(var(--u) * 2);
+          gap: var(--k-label-gap);
           overflow: visible;
           padding: 0;
           margin: 0;
@@ -2444,7 +2442,7 @@
         bottom: calc(var(--u) * 3);
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 2);
+        gap: var(--k-label-gap);
       }
       .choose-side {
         flex: none;
@@ -2458,7 +2456,7 @@
         min-height: 0;
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 4);
+        gap: var(--k-inline-gap);
       }
       .choose-side p {
         margin: 0;
@@ -2469,13 +2467,13 @@
       .choose-rows {
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
       }
       .choose-foot {
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 3);
-        padding: calc(var(--u) * 4);
+        gap: var(--k-row-gap);
+        padding: var(--k-inline-gap);
         border-top: calc(var(--u) * 1) solid var(--k-ink);
       }
       .choose-foot[hidden] {
@@ -2487,7 +2485,7 @@
       .choose-acts {
         display: flex;
         flex-wrap: wrap;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
       }
       /*
        * The gold button names the site, on a line of its own (Back under it) where its words do not fit
@@ -2496,7 +2494,7 @@
        */
       .choose-acts > .k-btn.gold {
         flex: 1 1 auto;
-        padding-block: calc(var(--u) * 2);
+        padding-block: var(--k-label-gap);
         white-space: normal;
         text-align: center;
         line-height: var(--t-m);
@@ -2506,9 +2504,9 @@
         display: flex;
         flex-direction: column;
         align-items: flex-start;
-        gap: calc(var(--u) * 1);
+        gap: var(--k-label-gap);
         width: 100%;
-        padding-block: calc(var(--u) * 2);
+        padding-block: var(--k-label-gap);
         white-space: normal;
         text-align: left;
       }
@@ -2536,12 +2534,12 @@
       .choose-facts {
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 1);
+        gap: var(--k-label-gap);
       }
       .choose-lies {
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 1);
+        gap: var(--k-label-gap);
         margin: 0;
         padding: 0;
         list-style: none;
@@ -2549,13 +2547,13 @@
       .choose-legend {
         display: flex;
         flex-wrap: wrap;
-        gap: calc(var(--u) * 2) calc(var(--u) * 5);
+        gap: var(--k-label-gap) var(--k-group-gap);
       }
       .choose .swatch {
         display: inline-block;
         width: calc(var(--u) * 5);
         height: calc(var(--u) * 5);
-        margin-right: calc(var(--u) * 2);
+        margin-right: var(--k-label-gap);
         border: calc(var(--u) * 0.5) solid var(--k-ink);
         vertical-align: middle;
       }
@@ -2596,7 +2594,7 @@
         overscroll-behavior: contain;
       }
       .here-foot {
-        padding: calc(var(--u) * 4);
+        padding-top: var(--k-inline-gap);
       }
       /* In a short window, leave room for the site's facts by putting Back beside the gold button. */
       @media (max-height: 320px) {
@@ -2609,21 +2607,21 @@
       .here-foot {
         display: flex;
         flex-direction: column;
-        gap: calc(var(--u) * 4);
+        gap: var(--k-inline-gap);
       }
       .home-card p {
         margin: 0;
       }
       .home-card-acts {
         display: flex;
-        gap: calc(var(--u) * 3);
+        gap: var(--k-row-gap);
       }
       #corner > .home-out {
-        padding-inline: calc(var(--u) * 3) calc(var(--u) * 5);
+        padding-inline: var(--k-row-gap) var(--k-group-gap);
       }
       /* Map, beside Back to town: a word, as the map's Yard is, on every screen. */
       #corner > .map-out {
-        padding-inline: calc(var(--u) * 4);
+        padding-inline: var(--k-inline-gap);
       }
       /* Under a wide window the home's button is its picture alone (its tip says the words), so the way back to town and the gear stay on the screen. */
       @media (max-width: 1100px) {
@@ -2646,7 +2644,7 @@
       @media (max-width: 659px), (max-height: 500px) {
         .choose {
           flex-direction: column;
-          gap: calc(var(--u) * 2);
+          gap: var(--k-label-gap);
         }
         .choose-side {
           width: auto;

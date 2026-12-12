@@ -1,8 +1,8 @@
 /* Only where The Little Raid puts things; how they look is the kit's. */
 :root {
-  --edge: max(calc(var(--u) * 3), env(safe-area-inset-left), env(safe-area-inset-right));
-  --top: max(calc(var(--u) * 3), var(--k-safe-top));
-  --bottom: max(calc(var(--u) * 3), env(safe-area-inset-bottom));
+  --edge: max(var(--k-row-gap), env(safe-area-inset-left), env(safe-area-inset-right));
+  --top: max(var(--k-row-gap), var(--k-safe-top));
+  --bottom: max(var(--k-row-gap), env(safe-area-inset-bottom));
   /* How many interface units a figure's pixel is, where figures are shown on the page. */
   --fs: 2;
 }
@@ -39,7 +39,7 @@ button.k-chip {
   color: inherit;
 }
 .tight {
-  gap: var(--u);
+  gap: var(--k-label-gap);
 }
 .wide-only {
   display: inline;
@@ -59,7 +59,7 @@ button.k-chip {
   right: var(--edge);
   display: flex;
   align-items: flex-start;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
   pointer-events: none;
 }
 #hud > * {
@@ -69,26 +69,26 @@ button.k-chip {
 #purse {
   flex-shrink: 0;
   display: flex;
-  gap: calc(var(--u) * 5);
-  padding: var(--u) calc(var(--u) * 3);
+  gap: var(--k-group-gap);
+  padding: var(--k-label-gap) var(--k-row-gap);
 }
 #track {
   display: flex;
   align-items: center;
-  gap: var(--u);
-  padding: var(--u) calc(var(--u) * 2);
+  gap: var(--k-label-gap);
+  padding: var(--k-label-gap);
 }
 #way {
   min-width: 0;
   overflow: hidden;
-  padding: calc(var(--u) * 2) calc(var(--u) * 3);
+  padding: var(--k-label-gap) var(--k-row-gap);
   font: var(--f-ui);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 /* Past the fifteenth room of an endless run, the room it is in, before the pips; at a live table, the round. */
 #track > .where {
-  padding-right: calc(var(--u) * 2);
+  padding-right: var(--k-label-gap);
   font: var(--f-ui);
   white-space: nowrap;
 }
@@ -106,7 +106,7 @@ button.k-chip {
   opacity: 0.5;
 }
 .pip.wing {
-  margin-left: calc(var(--u) * 4);
+  margin-left: var(--k-inline-gap);
 }
 .pip.won {
   background: #3b7340;
@@ -138,14 +138,14 @@ button.k-chip {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: calc(var(--u) * 2);
-  padding: var(--u) calc(var(--u) * 3);
+  gap: var(--k-label-gap);
+  padding: var(--k-label-gap) var(--k-row-gap);
   background: none;
 }
 #corner {
   flex-shrink: 0;
   display: flex;
-  gap: calc(var(--u) * 2);
+  gap: var(--k-label-gap);
 }
 #foe {
   position: fixed;
@@ -153,7 +153,7 @@ button.k-chip {
   display: flex;
   flex-direction: column;
   width: max-content;
-  padding: var(--u) calc(var(--u) * 3);
+  padding: var(--k-label-gap) var(--k-row-gap);
   max-width: calc(var(--u) * 130);
   pointer-events: none;
 }
@@ -167,7 +167,7 @@ body[data-picking="yes"] #foe {
 #foe .brought {
   display: flex;
   align-items: center;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
   white-space: nowrap;
 }
 
@@ -181,8 +181,8 @@ body[data-picking="yes"] #foe {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: calc(var(--u) * 2);
-  padding: var(--u);
+  gap: var(--k-label-gap);
+  padding: var(--k-label-gap);
   max-height: calc(100dvh - var(--u) * 140);
   overflow: hidden auto;
   scrollbar-width: none;
@@ -190,7 +190,7 @@ body[data-picking="yes"] #foe {
 /* A trait's badge and count sit straight over the forest, so they are on the kit's wooden tag. */
 .trait {
   min-height: calc(var(--u) * 18);
-  padding: 0 calc(var(--u) * 4) 0 calc(var(--u) * 2);
+  padding: 0 var(--k-inline-gap) 0 var(--k-label-gap);
   border: var(--u) solid transparent;
   cursor: pointer;
 }
@@ -232,13 +232,13 @@ body[data-picking="yes"] #foe {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: calc(var(--u) * 2);
+  gap: var(--k-label-gap);
 }
 #rack .k-plaque {
   display: grid;
   grid-template-columns: repeat(2, auto);
-  gap: var(--u);
-  padding: var(--u);
+  gap: var(--k-label-gap);
+  padding: var(--k-label-gap);
 }
 /*
  * The rack: a tile per kind. The components in a row of their own, always all five in their places;
@@ -248,21 +248,21 @@ body[data-picking="yes"] #foe {
 #rack .k-plaque.items {
   display: flex;
   flex-direction: column;
-  gap: var(--u);
+  gap: var(--k-label-gap);
 }
 #rack .parts {
   display: grid;
   grid-template-columns: repeat(5, calc(var(--u) * 18));
-  gap: var(--u);
+  gap: var(--k-label-gap);
 }
 #rack .made {
   display: grid;
   grid-template-columns: repeat(5, calc(var(--u) * 18));
   grid-auto-rows: calc(var(--u) * 18);
   align-content: start;
-  gap: var(--u);
+  gap: var(--k-label-gap);
   height: calc(var(--u) * 56);
-  padding: var(--u) 0;
+  padding: var(--k-label-gap) 0;
   overflow: hidden auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -316,7 +316,7 @@ body.rack-folded.rack-open #rack {
   flex-direction: column;
   align-items: stretch;
   justify-content: center;
-  padding: var(--u);
+  padding: var(--k-label-gap);
   box-sizing: border-box;
   background: #1a0f1ef2;
 }
@@ -351,7 +351,7 @@ body.rack-open #rack .made .item {
   position: absolute;
   right: 0;
   bottom: calc(var(--u) * -1);
-  padding: 0 calc(var(--u) * 0.5);
+  padding: 0 var(--k-label-gap);
   font: var(--f-small);
   color: var(--k-cream);
   text-shadow:
@@ -445,7 +445,7 @@ body.rack-open #rack .made .item {
   width: min(calc(100vw - var(--edge) * 2), calc(var(--u) * 620));
   display: flex;
   flex-direction: column;
-  gap: calc(var(--u) * 2);
+  gap: var(--k-label-gap);
   pointer-events: none;
 }
 #bottom > * {
@@ -455,10 +455,10 @@ body.rack-open #rack .made .item {
   position: absolute;
   left: 0;
   bottom: 100%;
-  margin-bottom: calc(var(--u) * 3);
+  margin-bottom: var(--k-row-gap);
   display: flex;
   flex-direction: column;
-  gap: var(--u);
+  gap: var(--k-label-gap);
   pointer-events: none;
 }
 /* A line that has had its moment keeps its room until every line has: one going moves nothing. */
@@ -497,8 +497,7 @@ body.rack-open #rack .made .item {
     "level stall hold"
     "rustle stall setout"
     "levelup stall setout";
-  gap: calc(var(--u) * 2) calc(var(--u) * 3);
-  padding: calc(var(--u) * 2);
+  gap: var(--k-label-gap) var(--k-row-gap);
 }
 #plan > :not(#stall, #acorns) {
   contain: size;
@@ -519,7 +518,7 @@ body.rack-open #rack .made .item {
 #rustle,
 #levelup {
   justify-content: space-between;
-  padding-inline: calc(var(--u) * 5);
+  padding-inline: var(--k-group-gap);
 }
 #plan > .k-btn {
   min-height: 0;
@@ -531,15 +530,14 @@ body.rack-open #rack .made .item {
  * name face, which every measure of a card follows at either unit.
  */
 #stall {
-  --gap: calc(var(--u) * 2);
   container: stall / inline-size;
   grid-area: stall;
   display: grid;
   grid-template-columns: repeat(
     var(--n, 5),
-    round(down, calc((100% - (var(--n, 5) - 1) * var(--gap)) / var(--n, 5)), 1px)
+    round(down, calc((100% - (var(--n, 5) - 1) * var(--k-label-gap)) / var(--n, 5)), 1px)
   );
-  gap: var(--gap);
+  gap: var(--k-label-gap);
   font: var(--f-name);
 }
 
@@ -556,7 +554,7 @@ body.rack-open #rack .made .item {
  * and name, the name in the name face.
  */
 .offer {
-  --in: calc(var(--u) * 3);
+  --in: var(--k-row-gap);
   --foot: color-mix(in srgb, var(--k-tier) 32%, var(--k-deep));
   display: flex;
   flex-direction: column;
@@ -584,7 +582,7 @@ button.offer:active {
   min-height: 0;
   display: grid;
   place-items: end center;
-  padding-left: calc(var(--u) * 5);
+  padding-left: var(--k-group-gap);
   overflow: hidden;
 }
 .offer .art > canvas {
@@ -615,7 +613,7 @@ button.offer:active {
   align-items: center;
   box-sizing: border-box;
   height: calc(var(--u) * 11);
-  gap: calc(var(--u) * 2);
+  gap: var(--k-label-gap);
   font: var(--f-small);
   white-space: nowrap;
   text-shadow:
@@ -636,7 +634,7 @@ button.offer:active {
   z-index: 1;
   top: var(--in);
   right: var(--in);
-  padding: var(--u) calc(var(--u) * 2);
+  padding: var(--k-label-gap);
   font: var(--f-small);
   color: var(--k-dim);
 }
@@ -651,11 +649,11 @@ button.offer:active {
   bottom: 0;
   display: inline-flex;
   align-items: center;
-  padding: var(--u) calc(var(--u) * 2) 0;
+  padding: var(--k-label-gap) var(--k-label-gap) 0;
 }
 .offer .cost {
   flex: none;
-  gap: var(--u);
+  gap: var(--k-label-gap);
   font: var(--f-small);
 }
 .offer .cost > .k-i {
@@ -673,10 +671,10 @@ button.offer:active {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: calc(var(--u) * 2);
+  gap: var(--k-label-gap);
   box-sizing: border-box;
   height: calc(var(--u) * 9);
-  padding: var(--u) var(--in) var(--in);
+  padding: var(--k-label-gap) var(--in) var(--in);
   background: var(--foot);
 }
 .offer .name {
@@ -747,9 +745,9 @@ button.offer:active {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--u);
+  gap: var(--k-label-gap);
   min-width: 0;
-  padding: var(--u) calc(var(--u) * 3);
+  padding: var(--k-label-gap) var(--k-row-gap);
   background: var(--k-deep);
   box-shadow: 0 0 0 var(--u) var(--k-ink);
 }
@@ -772,8 +770,8 @@ button.offer:active {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: calc(var(--u) * 5);
-  padding: 0 calc(var(--u) * 2);
+  gap: var(--k-group-gap);
+  padding: 0 var(--k-label-gap);
   color: inherit;
   background: none;
   border: calc(var(--u) * 4) solid transparent;
@@ -800,7 +798,7 @@ button.offer:active {
   align-content: center;
   align-items: center;
   justify-items: center;
-  gap: var(--u) calc(var(--u) * 2);
+  gap: var(--k-label-gap);
 }
 #level > b {
   grid-column: 1 / -1;
@@ -812,7 +810,7 @@ button.offer:active {
   grid-column: 1 / -1;
   display: inline-flex;
   align-items: center;
-  gap: var(--u);
+  gap: var(--k-label-gap);
 }
 /* On the board and in no chair: a Stowaway, in a crab's coral. */
 #level .stowed {
@@ -822,7 +820,7 @@ button.offer:active {
 #level > .odds {
   grid-column: 1 / -1;
   display: flex;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
   font: var(--f-small);
 }
 /* Every word in the column one line of its face tall, so its four lines fit at every size. */
@@ -855,7 +853,7 @@ button.offer:active {
   display: grid;
   grid-template-columns: calc(var(--u) * 36) calc(var(--u) * 14);
   align-items: center;
-  gap: calc(var(--u) * 2);
+  gap: var(--k-label-gap);
 }
 #acorns .count > .k-cur {
   justify-content: flex-start;
@@ -863,7 +861,7 @@ button.offer:active {
 #acorns .streak {
   display: inline-flex;
   align-items: center;
-  gap: var(--u);
+  gap: var(--k-label-gap);
   font: var(--f-name);
   white-space: nowrap;
 }
@@ -875,7 +873,7 @@ button.offer:active {
 }
 .piles {
   display: flex;
-  gap: calc(var(--u) * 2);
+  gap: var(--k-label-gap);
 }
 .pile {
   width: calc(var(--u) * 4);
@@ -895,15 +893,15 @@ button.offer:active {
   display: none;
   align-items: stretch;
   justify-content: center;
-  gap: calc(var(--u) * 6);
-  padding: calc(var(--u) * 3) calc(var(--u) * 4);
+  gap: var(--k-gutter);
+  padding: var(--k-gutter);
 }
 #fightbar .controls {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: calc(var(--u) * 4);
+  gap: var(--k-inline-gap);
 }
 #tally {
   flex: 1;
@@ -926,14 +924,14 @@ button.offer:active {
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 calc(var(--u) * 8);
+  gap: 0 var(--k-gutter);
 }
 .tv-side {
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--u);
+  gap: var(--k-label-gap);
 }
 .tv-head {
   display: flex;
@@ -956,7 +954,7 @@ button.offer:active {
   display: grid;
   grid-template-columns: calc(var(--u) * 18) minmax(0, 1.15fr) minmax(0, 1fr) calc(var(--u) * 27) calc(var(--u) * 13);
   align-items: center;
-  gap: 0 calc(var(--u) * 2);
+  gap: 0 var(--k-label-gap);
   height: calc(var(--u) * 12);
   outline-offset: calc(var(--u) * -1);
   contain: layout style;
@@ -1041,7 +1039,7 @@ button.offer:active {
 #fsheet .k-head {
   display: flex;
   align-items: center;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
 }
 #fsheet .k-title {
   flex: 1;
@@ -1050,7 +1048,7 @@ button.offer:active {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
   overflow: hidden auto;
 }
 .fs-tabs {
@@ -1059,7 +1057,7 @@ button.offer:active {
 .fs-main {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: calc(var(--u) * 6);
+  gap: var(--k-gutter);
 }
 /* What the room paid, in a column as wide whatever it paid, so the tally beside it never moves. */
 #fsheet.after .fs-main {
@@ -1067,8 +1065,8 @@ button.offer:active {
 }
 .fs-aside {
   justify-content: flex-start;
-  gap: calc(var(--u) * 2);
-  padding-left: calc(var(--u) * 5);
+  gap: var(--k-label-gap);
+  padding-left: var(--k-group-gap);
   border-left: var(--u) solid var(--k-mid);
 }
 .fs-aside .takings {
@@ -1076,7 +1074,7 @@ button.offer:active {
   min-height: calc(var(--u) * 20);
 }
 .fs-aside .pay {
-  gap: calc(var(--u) * 2);
+  gap: var(--k-label-gap);
 }
 /* A line not counted out yet keeps its place (`openSheet`). "Win streak 3" fits on one line; a longer one wraps. */
 .fs-aside .pay.due {
@@ -1127,7 +1125,7 @@ body[data-busy="yes"] #plan > :not(#acorns, #level, #sellhint) {
   place-items: center;
   place-content: center;
   grid-auto-flow: column;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
   font: var(--f-head);
   background: #1a0f1ed9;
   pointer-events: none;
@@ -1144,7 +1142,7 @@ body.sell-hot #sellhint {
   grid-auto-flow: column;
   place-items: center;
   place-content: center;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
 }
 #sellhint .feed.full {
   opacity: 0.7;
@@ -1163,9 +1161,9 @@ body.sell-hot #sellhint {
   justify-content: center;
   align-content: flex-end;
   align-items: center;
-  column-gap: calc(var(--u) * 2);
+  column-gap: var(--k-label-gap);
   height: 100%;
-  padding: 0 calc(var(--u) * 2) calc(var(--u) * 8);
+  padding: 0 var(--k-label-gap) var(--k-gutter);
   box-sizing: border-box;
   font: var(--f-name);
   white-space: nowrap;
@@ -1211,19 +1209,19 @@ body.no-run :is(#track, #resolve, #traits, #rack, #rackbtn, #foe, #bottom, #door
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
 }
 #picks .head {
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding: var(--u) calc(var(--u) * 5);
+  padding: var(--k-label-gap) var(--k-group-gap);
 }
 #picks .foot {
   order: 1;
   justify-content: center;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
 }
 /* The cards put down: the table is in view, and the title and Show wait at the top. */
 #picks.down :is(.cards, #redraw) {
@@ -1233,15 +1231,15 @@ body.no-run :is(#track, #resolve, #traits, #rack, #rackbtn, #foe, #bottom, #door
   order: 2;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
   width: 100%;
 }
 .pick {
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: calc(var(--u) * 2);
-  padding: calc(var(--u) * 4) calc(var(--u) * 3);
+  gap: var(--k-label-gap);
+  padding: var(--k-inline-gap) var(--k-row-gap);
   box-shadow: 0 calc(var(--u) * 3) 0 #0007;
 }
 .pick .k-wrap {
@@ -1267,10 +1265,10 @@ body.no-run :is(#track, #resolve, #traits, #rack, #rackbtn, #foe, #bottom, #door
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: var(--u);
+  gap: var(--k-label-gap);
 }
 .k-row.tight {
-  gap: calc(var(--u) * 2);
+  gap: var(--k-label-gap);
 }
 /* The words on a card: numbers bold and gold, heals and shields green, the kinds of damage their own colour. */
 b.n {
@@ -1296,15 +1294,15 @@ b.dmg.true {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: var(--u);
+  gap: var(--k-label-gap);
   width: 100%;
-  margin-top: var(--u);
+  margin-top: var(--k-label-gap);
 }
 .makes {
   display: flex;
   align-items: center;
-  gap: calc(var(--u) * 2);
-  padding: 0 calc(var(--u) * 2);
+  gap: var(--k-label-gap);
+  padding: 0 var(--k-label-gap);
   text-align: left;
 }
 /* A long name wraps under itself rather than running off the pick. */
@@ -1320,7 +1318,7 @@ b.dmg.true {
 :is(.makes, .k-info-make) > .k-thing:not(.bare) {
   flex: 1 1 auto;
   flex-wrap: wrap;
-  row-gap: var(--u);
+  row-gap: var(--k-label-gap);
   min-width: auto;
 }
 :is(.makes, .k-info-make, .suit) .k-thing-name {
@@ -1346,7 +1344,7 @@ b.dmg.true {
   display: inline-flex;
   flex: none;
   align-items: flex-end;
-  gap: var(--u);
+  gap: var(--k-label-gap);
 }
 .pick .wantedby {
   justify-content: center;
@@ -1356,21 +1354,21 @@ b.dmg.true {
 .suits {
   display: flex;
   flex-direction: column;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
   width: 100%;
 }
 .suits .k-info-things {
   flex-direction: column;
   align-items: stretch;
-  gap: var(--u);
+  gap: var(--k-label-gap);
 }
 .suit {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
   min-height: calc(var(--u) * 16);
-  padding: 0 var(--u);
+  padding: 0 var(--k-label-gap);
 }
 .suit.lit {
   background: #f5b95e26;
@@ -1380,7 +1378,7 @@ b.dmg.true {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: calc(var(--u) * 2);
+  gap: var(--k-label-gap);
   font: var(--f-small);
 }
 .suit .needs .k-thing {
@@ -1422,7 +1420,7 @@ b.dmg.true {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--u);
+  gap: var(--k-label-gap);
   pointer-events: none;
 }
 #nudge .k-say::after {
@@ -1453,7 +1451,7 @@ b.dmg.true {
   z-index: 40;
   display: grid;
   place-items: center;
-  padding: calc(var(--u) * 4);
+  padding: var(--k-inline-gap);
   box-sizing: border-box;
   background: #1a0f1ea6;
 }
@@ -1481,20 +1479,20 @@ b.dmg.true {
 .page .leaf.k-scroll {
   display: flex;
   flex-direction: column;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
   min-height: 0;
   max-height: calc(100dvh - var(--u) * 80);
 }
 .trails {
   display: flex;
   flex-direction: column;
-  gap: calc(var(--u) * 2);
+  gap: var(--k-label-gap);
 }
 .party {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: calc(var(--u) * 2);
+  gap: var(--k-label-gap);
 }
 .who {
   display: flex;
@@ -1504,7 +1502,7 @@ b.dmg.true {
 .tiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 46), 1fr));
-  gap: calc(var(--u) * 2);
+  gap: var(--k-label-gap);
 }
 /* A figure's picture is up to 48 units wide: its tile always has room for it. */
 .tiles:not(.small) {
@@ -1515,8 +1513,8 @@ b.dmg.true {
   flex-direction: column;
   justify-content: flex-end;
   text-align: center;
-  gap: var(--u);
-  padding: calc(var(--u) * 2) var(--u);
+  gap: var(--k-label-gap);
+  padding: var(--k-label-gap);
   min-height: calc(var(--u) * 46);
   line-height: 1.2;
 }
@@ -1536,34 +1534,34 @@ b.dmg.true {
 }
 .tile .pair {
   display: flex;
-  gap: var(--u);
+  gap: var(--k-label-gap);
   opacity: 0.6;
 }
 .how .line {
   align-items: flex-start;
-  margin-top: calc(var(--u) * 3);
+  margin-top: var(--k-row-gap);
 }
 .summary {
   width: min(100%, calc(var(--u) * 330));
   overflow: hidden auto;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
 }
 .summary .cols {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: calc(var(--u) * 8);
+  gap: var(--k-gutter);
   align-items: start;
 }
 .summary .party {
   --fs: 1;
 }
 .summary .k-label {
-  margin-top: calc(var(--u) * 2);
+  margin-top: var(--k-label-gap);
 }
 .pips {
   display: flex;
   flex-wrap: wrap;
-  gap: calc(var(--u) * 2);
+  gap: var(--k-label-gap);
 }
 .pips .pip:not(.won, .lost, .drawn) {
   background: #c9aa72;
@@ -1571,18 +1569,18 @@ b.dmg.true {
 .news {
   display: flex;
   flex-wrap: wrap;
-  gap: calc(var(--u) * 2) calc(var(--u) * 5);
+  gap: var(--k-label-gap) var(--k-group-gap);
 }
 .new {
   display: inline-flex;
   align-items: center;
-  gap: calc(var(--u) * 2);
+  gap: var(--k-label-gap);
 }
 .pay.total {
-  margin-top: calc(var(--u) * 2);
+  margin-top: var(--k-label-gap);
 }
 .ends {
-  margin-top: calc(var(--u) * 3);
+  margin-top: var(--k-row-gap);
 }
 .ends > .k-btn {
   flex: 1 1 auto;
@@ -1627,19 +1625,19 @@ b.dmg.true {
   margin-inline: auto;
   width: fit-content;
   max-width: min(calc(100vw - var(--u) * 8), calc(var(--u) * 300));
-  padding: var(--u) calc(var(--u) * 3);
+  padding: var(--k-label-gap) var(--k-row-gap);
   font: var(--f-ui);
   text-align: center;
   pointer-events: none;
 }
 body[data-rule] #says {
-  margin-bottom: calc(var(--rule-band, 0px) + var(--u) * 5);
+  margin-bottom: calc(var(--rule-band, 0px) + var(--k-group-gap));
 }
 /* A rule as a line with its picture before it: on the room's card, the fight's line, and the card that picks a run back up. */
 .rule-said {
   display: flex;
   align-items: center;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
   text-align: left;
 }
 .rule-said > canvas {
@@ -1650,8 +1648,8 @@ body[data-rule] #says {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: calc(var(--u) * 2);
-  padding: calc(var(--u) * 3);
+  gap: var(--k-label-gap);
+  padding: var(--k-row-gap);
   text-align: center;
 }
 /* The card that picks a run of the Wilds back up: its buttons along the bottom, Carry on the widest. */
@@ -1661,7 +1659,7 @@ body[data-rule] #says {
 }
 .back-foot {
   flex-wrap: wrap;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
 }
 .back-foot > .k-btn {
   flex: 1 1 auto;
@@ -1697,7 +1695,7 @@ body[data-rule] #says {
   overflow: hidden auto;
   display: flex;
   flex-direction: column;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
 }
 .menu-foot {
   flex: none;
@@ -1705,7 +1703,7 @@ body[data-rule] #says {
 .runs {
   display: flex;
   flex-direction: column;
-  gap: calc(var(--u) * 2);
+  gap: var(--k-label-gap);
 }
 /*
  * A Deep Woods notice can take space from the title. Leave and Settings stay in reach.
@@ -1741,7 +1739,7 @@ body[data-rule] #says {
   flex: none;
 }
 .run {
-  padding-block: var(--u);
+  padding-block: var(--k-label-gap);
 }
 .run .acts {
   justify-content: flex-end;
@@ -1752,7 +1750,7 @@ body[data-rule] #says {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0 calc(var(--u) * 4);
+  gap: 0 var(--k-inline-gap);
 }
 /* The name and the line never narrower than a line each: cut at the row's edge rather than one word to a line. */
 .run .what > * {
@@ -1777,13 +1775,13 @@ body[data-rule] #says {
   grid-template-rows: minmax(0, 1fr);
   display: grid;
   grid-template-columns: calc(var(--u) * 84) minmax(0, 1fr) calc(var(--u) * 136);
-  gap: calc(var(--u) * 4);
+  gap: var(--k-inline-gap);
 }
 .picker,
 .modes {
   display: flex;
   flex-direction: column;
-  gap: calc(var(--u) * 2);
+  gap: var(--k-label-gap);
 }
 .picker {
   overflow: hidden auto;
@@ -1796,20 +1794,20 @@ body[data-rule] #says {
   flex: none;
   justify-content: flex-start;
   min-height: calc(var(--u) * 24);
-  padding-bottom: calc(var(--u) * 2);
+  padding-bottom: var(--k-label-gap);
 }
 .mode,
 .board {
   flex-direction: column;
   align-items: stretch;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
 }
 /* The picture and the words from the top: the words of every mode are held here (`card`), so the head is one height. */
 .mode-head {
   --fs: 1;
   display: flex;
   align-items: flex-start;
-  gap: calc(var(--u) * 4);
+  gap: var(--k-inline-gap);
 }
 .mode p {
   margin: 0;
@@ -1821,7 +1819,7 @@ body[data-rule] #says {
   overflow: hidden auto;
   display: flex;
   flex-direction: column;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
 }
 /* The rooms held this week keep their line while they are fetched, or when none are: what is under them stays where it is. */
 .mode-opts .held:empty::before {
@@ -1840,15 +1838,15 @@ body[data-rule] #says {
 .mode-foot {
   position: sticky;
   bottom: 0;
-  margin-bottom: calc(var(--u) * -3);
-  padding-bottom: calc(var(--u) * 3);
+  margin-bottom: calc(var(--k-row-gap) * -1);
+  padding-bottom: var(--k-row-gap);
   background: var(--k-mid);
 }
 /* Its line is there when it is empty too, room for two lines of words or New raid beside them: a reason or New raid coming or going moves nothing. */
 .mode-foot > .line {
   align-items: flex-start;
   min-height: calc(var(--t-r) * 2.8);
-  margin-top: calc(var(--u) * 2);
+  margin-top: var(--k-label-gap);
 }
 .mode-foot > .line > p {
   flex: 1;
@@ -1857,13 +1855,13 @@ body[data-rule] #says {
 /* The live tables' foot (`live/tables.ts`): its line under its buttons, as much room as the others'. */
 .mode-foot > p {
   min-height: calc(var(--t-r) * 2.8);
-  margin: calc(var(--u) * 2) 0 0;
+  margin: var(--k-label-gap) 0 0;
 }
 .board-row {
   display: flex;
   align-items: center;
-  gap: calc(var(--u) * 3);
-  padding: var(--u) calc(var(--u) * 2);
+  gap: var(--k-row-gap);
+  padding: var(--k-label-gap);
 }
 .board-row .place {
   min-width: calc(var(--u) * 10);
@@ -1879,7 +1877,7 @@ body[data-rule] #says {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
   overflow: hidden auto;
 }
 .board > .spans {
@@ -1899,7 +1897,7 @@ body[data-rule] #says {
  */
 @media (min-width: 621px) and (max-width: 959px) and (min-aspect-ratio: 4/5) {
   #hud {
-    gap: calc(var(--u) * 2);
+    gap: var(--k-label-gap);
   }
   #lastfight > span {
     position: absolute;
@@ -1924,7 +1922,7 @@ body[data-rule] #says {
  */
 @media (min-width: 621px) and (max-width: 839px) and (min-aspect-ratio: 4/5) {
   #hud {
-    gap: var(--u);
+    gap: var(--k-label-gap);
   }
   body:not([data-live]) #track {
     flex: none;
@@ -1978,11 +1976,7 @@ body[data-rule] #says {
       "stall stall stall stall"
       "level level level hold"
       "rustle levelup setout setout";
-    gap: calc(var(--u) * 2);
-    padding: var(--u);
-  }
-  #stall {
-    --gap: var(--u);
+    gap: var(--k-label-gap);
   }
   /* A phone's card wears the thin frame: the full one leaves its tabs no room. */
   #stall > .offer {
@@ -2003,7 +1997,7 @@ body[data-rule] #says {
     .offer .traits {
       --u: var(--half);
       flex-direction: row;
-      gap: var(--u);
+      gap: var(--k-label-gap);
     }
     .offer .have {
       padding: 0;
@@ -2026,7 +2020,7 @@ body[data-rule] #says {
     display: flex;
     flex-direction: row;
     flex-wrap: wrap;
-    gap: var(--u) calc(var(--u) * 3);
+    gap: var(--k-label-gap) var(--k-row-gap);
   }
   #level .k-bar {
     width: calc(var(--u) * 24);
@@ -2037,7 +2031,7 @@ body[data-rule] #says {
   }
   #plan > .k-btn {
     min-height: calc(var(--u) * 20);
-    padding-inline: calc(var(--u) * 2);
+    padding-inline: var(--k-label-gap);
   }
   #plan > :is(#rustle, #levelup) {
     justify-content: center;
@@ -2084,7 +2078,7 @@ body[data-rule] #says {
   }
   #hud {
     flex-wrap: wrap;
-    gap: calc(var(--u) * 2);
+    gap: var(--k-label-gap);
   }
   #purse {
     order: 1;
@@ -2114,7 +2108,7 @@ body[data-rule] #says {
     height: calc(var(--u) * 34);
     max-height: none;
     overflow: hidden;
-    padding: var(--u);
+    padding: var(--k-label-gap);
   }
   #traits > .k-chip.trait {
     flex: 0 1 auto;
@@ -2124,7 +2118,7 @@ body[data-rule] #says {
   .k-chip.trait {
     grid-auto-flow: row;
     justify-items: center;
-    padding: var(--u) calc(var(--u) * 2);
+    padding: var(--k-label-gap);
   }
   .trait .name {
     display: none;
@@ -2140,7 +2134,7 @@ body[data-rule] #says {
   }
   #rack .k-plaque {
     grid-template-columns: auto;
-    padding: calc(var(--u) * 0.5);
+    padding: var(--k-label-gap);
   }
   #rack .parts {
     grid-template-columns: calc(var(--u) * 13);
@@ -2178,10 +2172,9 @@ body[data-rule] #says {
     max-width: calc(var(--u) * 30);
   }
   #fightbar {
-    gap: calc(var(--u) * 2);
+    gap: var(--k-label-gap);
     flex-direction: column-reverse;
     justify-content: flex-start;
-    padding: calc(var(--u) * 2);
   }
   /* The switch beside the speeds, the tabs under them, so that six rows still show. */
   #fightbar .controls {
@@ -2190,7 +2183,7 @@ body[data-rule] #says {
     grid-template-areas:
       "switch speed"
       "tabs tabs";
-    gap: calc(var(--u) * 2);
+    gap: var(--k-label-gap);
     align-items: center;
   }
   #fightbar .tv-switch {
@@ -2203,14 +2196,14 @@ body[data-rule] #says {
   #fightbar .speedrow {
     grid-area: speed;
     justify-content: flex-end;
-    gap: calc(var(--u) * 2);
+    gap: var(--k-label-gap);
   }
   #fightbar #speeds > .k-btn {
     min-width: 0;
-    padding-inline: calc(var(--u) * 2);
+    padding-inline: var(--k-label-gap);
   }
   #fightbar .tv-switch > .k-btn {
-    padding-inline: calc(var(--u) * 2);
+    padding-inline: var(--k-label-gap);
   }
   #tally {
     flex: 1;
@@ -2232,7 +2225,7 @@ body[data-rule] #says {
   }
   .fs-tabs {
     flex-direction: column;
-    gap: calc(var(--u) * 2);
+    gap: var(--k-label-gap);
   }
   .fs-aside > .k-label {
     display: none;
@@ -2260,14 +2253,14 @@ body[data-rule] #says {
 
   #picks {
     top: calc(var(--top) + var(--u) * 46);
-    gap: calc(var(--u) * 2);
+    gap: var(--k-label-gap);
   }
   #pickhide {
     min-height: calc(var(--u) * 20);
   }
   #picks .cards {
     grid-template-columns: minmax(0, 1fr);
-    gap: calc(var(--u) * 2);
+    gap: var(--k-label-gap);
   }
   .pick {
     display: grid;
@@ -2275,8 +2268,8 @@ body[data-rule] #says {
     align-items: center;
     justify-items: start;
     text-align: left;
-    gap: var(--u) calc(var(--u) * 4);
-    padding: calc(var(--u) * 2) calc(var(--u) * 3);
+    gap: var(--k-label-gap) var(--k-inline-gap);
+    padding: var(--k-label-gap) var(--k-row-gap);
   }
   .pick .art {
     grid-row: 1 / span 5;
@@ -2284,7 +2277,7 @@ body[data-rule] #says {
   /* The boss ahead of the rules, in a row of its own under them. */
   #picks .ahead {
     flex-direction: row;
-    padding: calc(var(--u) * 2) calc(var(--u) * 3);
+    padding: var(--k-label-gap) var(--k-row-gap);
   }
   .pick .k-wrap {
     justify-content: flex-start;
@@ -2303,7 +2296,7 @@ body[data-rule] #says {
   }
   .summary .cols {
     grid-template-columns: minmax(0, 1fr);
-    gap: calc(var(--u) * 2);
+    gap: var(--k-label-gap);
   }
   .swatch {
     --fs: 2;
@@ -2357,7 +2350,7 @@ body[data-rule] #says {
   /* Tabs fit across a phone: the categories by their names alone, every tab as narrow as its name. */
   .menu .k-tabs > .k-btn {
     min-width: 0;
-    padding-inline: calc(var(--u) * 2);
+    padding-inline: var(--k-label-gap);
   }
   .cats > .k-btn {
     flex: 1;
@@ -2393,15 +2386,15 @@ body[data-rule] #says {
   }
   /* The run's two buttons small, side by side under its words. */
   .run {
-    padding-inline: calc(var(--u) * 2);
+    padding-inline: var(--k-label-gap);
   }
   .run .acts {
-    gap: var(--u);
+    gap: var(--k-label-gap);
   }
   .acts > .k-btn {
     flex: 1;
     min-height: calc(var(--u) * 16);
-    padding-inline: calc(var(--u) * 2);
+    padding-inline: var(--k-label-gap);
   }
   /* A picture of the table one screen pixel to each of its own, beside the mode's name. */
   .mode-head {

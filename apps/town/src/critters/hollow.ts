@@ -305,14 +305,14 @@ export function makeHollow(h: Host, root: HTMLElement, of: { show(): void; walki
     return [
       el(
         "div",
-        "cr-trayhead",
+        "k-row cr-trayhead",
         {},
         el("b", "cr-name k-grow", { text: `Party ${v.party.length}/${NUMBERS.party}` }),
         walking ? null : toggle,
       ),
       ...(hint ? [el("span", "k-read k-dim", { text: hint })] : []),
       tray,
-      el("div", "cr-sortbar", {}, search, count, sort.el),
+      el("div", "k-row cr-sortbar", {}, search, count, sort.el),
       shelf,
     ];
   }

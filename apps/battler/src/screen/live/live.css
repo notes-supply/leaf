@@ -60,7 +60,7 @@ body[data-live] #track {
   width: calc(var(--u) * 204);
   margin-inline: auto;
   box-sizing: border-box;
-  padding-bottom: calc(var(--u) * 3);
+  padding-bottom: var(--k-row-gap);
 }
 /* Of one health width, so that the tracker beside it stays where it is. */
 body[data-live] #resolve {
@@ -86,7 +86,7 @@ body[data-live] #track > .where {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: calc(var(--u) * 2);
+  gap: var(--k-label-gap);
   font: var(--f-ui);
 }
 #track > .when .stage {
@@ -200,8 +200,8 @@ body[data-live] #track .pip.now::after {
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: calc(var(--u) * 3);
-  padding: var(--u) var(--u) var(--u) calc(var(--u) * 4);
+  gap: var(--k-row-gap);
+  padding: var(--k-label-gap) var(--k-label-gap) var(--k-label-gap) var(--k-inline-gap);
   font: var(--f-ui);
 }
 #live-scouting[hidden],
@@ -227,8 +227,8 @@ body:not([data-live]) #live-scouting {
   box-sizing: border-box;
   display: grid;
   justify-items: center;
-  gap: var(--u);
-  padding: calc(var(--u) * 3) calc(var(--u) * 6);
+  gap: var(--k-label-gap);
+  padding: var(--k-row-gap) var(--k-gutter);
   pointer-events: none;
   text-align: center;
 }
@@ -253,8 +253,7 @@ body:not([data-live]) #live-scouting {
   width: calc(var(--u) * 100);
   box-sizing: border-box;
   flex-direction: column;
-  gap: var(--u);
-  padding: calc(var(--u) * 3);
+  gap: var(--k-label-gap);
 }
 .player {
   position: relative;
@@ -264,9 +263,9 @@ body:not([data-live]) #live-scouting {
     "face name n"
     "face hp n";
   align-items: center;
-  column-gap: calc(var(--u) * 2);
-  row-gap: calc(var(--u) / 2);
-  padding: var(--u) calc(var(--u) * 2);
+  column-gap: var(--k-label-gap);
+  row-gap: var(--k-label-gap);
+  padding: var(--k-label-gap);
   border: 0;
   background: none;
   text-align: left;
@@ -364,7 +363,7 @@ body[data-live] #live-say:not([hidden]) {
   translate: -50% -50%;
   max-width: calc(100vw - var(--u) * 8);
   margin: 0;
-  padding: calc(var(--u) / 2) calc(var(--u) * 3);
+  padding: var(--k-label-gap) var(--k-row-gap);
   font: var(--f-small);
   white-space: nowrap;
   overflow: hidden;
@@ -409,7 +408,7 @@ body[data-live] #live-say:not([hidden]) {
   z-index: 45;
   display: grid;
   place-items: center;
-  padding: calc(var(--u) * 4);
+  padding: var(--k-inline-gap);
   box-sizing: border-box;
   background: #1a0f1ea6;
 }
@@ -424,8 +423,8 @@ body[data-live] #live-say:not([hidden]) {
 .live-list .board-row {
   display: flex;
   align-items: center;
-  gap: calc(var(--u) * 3);
-  padding: var(--u) calc(var(--u) * 2);
+  gap: var(--k-row-gap);
+  padding: var(--k-label-gap);
 }
 /* A listed table's seats and, with two or more sat, its countdown: one under the other, never wrapped. */
 .live-list .live-meta {
@@ -488,7 +487,7 @@ body[data-live] #live-say:not([hidden]) {
   }
   /* Under the row of chips, over the far half of the board. */
   #live-scouting {
-    top: calc(var(--top) + var(--u) * 98);
+    top: calc(var(--top) + var(--u) * 119);
     width: calc(100vw - var(--edge) * 2);
     max-width: calc(var(--u) * 150);
   }
@@ -498,10 +497,7 @@ body[data-live] #live-say:not([hidden]) {
     left: var(--edge);
     right: var(--edge);
     width: auto;
-    height: calc(var(--u) * 26);
     flex-direction: row;
-    gap: calc(var(--u) / 2);
-    padding: var(--u);
   }
   .player {
     flex: 1 1 0;
@@ -512,8 +508,8 @@ body[data-live] #live-say:not([hidden]) {
       "n"
       "hp";
     justify-items: center;
-    row-gap: 0;
-    padding: calc(var(--u) / 2);
+    row-gap: var(--k-label-gap);
+    padding: 0;
     min-height: 0;
   }
   .player .face {

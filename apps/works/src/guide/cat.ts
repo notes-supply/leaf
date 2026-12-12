@@ -247,14 +247,14 @@ function draw(p: Page): void {
   const box = $("catsay");
   const head = el("b", "", { text: FIKA.name });
   const foot = el("div", "cat-foot");
-  const body = el("div", "cat-body");
+  const body = el("div", "cat-body k-col k-tight");
   if (p.at === "asks") {
     const all = asked(openNow());
     const list = p.more ? all : all.slice(0, SHOWN);
     if (cat.hello) body.append(el("p", "cat-hello", { text: HELLO }));
     body.append(
       el("p", "k-d cat-title", { text: TITLE }),
-      el("div", "cat-asks", {}, ...list.map((a) => reply(a.ask, () => draw({ at: "answer", ask: a })))),
+      el("div", "cat-asks k-col k-tight", {}, ...list.map((a) => reply(a.ask, () => draw({ at: "answer", ask: a })))),
     );
     if (!p.more && all.length > SHOWN) foot.append(reply("More", () => draw({ at: "asks", more: true })));
   } else {

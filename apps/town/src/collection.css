@@ -10,9 +10,9 @@
   inset: 0;
   display: grid;
   grid-template-columns: calc(var(--u) * 170) minmax(0, 1fr);
-  gap: calc(var(--u) * 6);
+  gap: var(--k-gutter);
   box-sizing: border-box;
-  padding: max(calc(var(--u) * 6), var(--top)) max(calc(var(--u) * 6), var(--edge)) 0;
+  padding: max(var(--k-gutter), var(--top)) max(var(--k-gutter), var(--edge)) 0;
   background: var(--k-deep);
   color: var(--k-cream);
   animation: cl-in 0.22s ease-out;
@@ -33,24 +33,24 @@
 .cl-rail > .k-body {
   display: flex;
   flex-direction: column;
-  gap: calc(var(--u) * 5);
+  gap: var(--k-group-gap);
   min-height: 0;
 }
 .cl-count {
   display: flex;
   align-items: baseline;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
 }
 /* A sheet: one line a rarity, its count at the right. Pressed, the shelf goes to it. */
 .cl-tally {
   display: grid;
-  gap: var(--u);
+  gap: var(--k-label-gap);
 }
 .cl-tally > button {
   display: flex;
   align-items: center;
-  gap: calc(var(--u) * 3);
-  padding: var(--u) 0;
+  gap: var(--k-row-gap);
+  padding: var(--k-label-gap) 0;
   border: 0;
   background: none;
   text-align: left;
@@ -82,18 +82,18 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: calc(var(--u) * 3) calc(var(--u) * 8);
-  padding: 0 0 calc(var(--u) * 4);
+  gap: var(--k-row-gap) var(--k-gutter);
+  padding: 0 0 var(--k-inline-gap);
 }
 .cl-asks > label,
 .cl-asks > div {
   display: flex;
   align-items: center;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
 }
 .cl-asks .k-tabs {
   padding: 0;
-  gap: var(--u);
+  gap: var(--k-label-gap);
 }
 .cl-asks .k-tabs > .k-btn {
   flex: none;
@@ -101,13 +101,13 @@
 .cl-case-head {
   display: flex;
   align-items: center;
-  gap: calc(var(--u) * 3);
+  gap: var(--k-row-gap);
 }
 .cl-slots {
   display: grid;
   grid-template-columns: repeat(3, calc(var(--u) * var(--gw)));
   justify-content: space-between;
-  gap: calc(var(--u) * 4) calc(var(--u) * 3);
+  gap: var(--k-inline-gap) var(--k-row-gap);
   touch-action: pan-y;
 }
 .cl-slot-empty {
@@ -138,14 +138,14 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--k-edge) transparent;
-  padding: 0 calc(var(--u) * 4) calc(var(--u) * 16) var(--u);
+  padding: 0 var(--k-inline-gap) var(--k-gutter) var(--k-label-gap);
   position: relative;
 }
 .cl-group {
-  padding-bottom: calc(var(--u) * 8);
+  padding-bottom: var(--k-gutter);
 }
 .cl-group > .k-label {
-  margin: calc(var(--u) * 2) 0 calc(var(--u) * 5);
+  margin: var(--k-label-gap) 0 var(--k-group-gap);
   color: var(--k-cream);
 }
 .cl-group > .k-label > span {
@@ -153,7 +153,7 @@
 }
 .cl-rarity {
   flex: none;
-  padding: var(--u) calc(var(--u) * 3);
+  padding: var(--k-label-gap) var(--k-row-gap);
   background: var(--c);
   color: #1a0f1e;
   font: var(--f-name);
@@ -162,17 +162,17 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, calc(var(--u) * var(--gw)));
   justify-content: space-between;
-  gap: calc(var(--u) * 6) calc(var(--u) * 4);
+  gap: var(--k-gutter) var(--k-inline-gap);
 }
 .cl-none,
 .cl-picking {
   display: flex;
   align-items: center;
-  gap: calc(var(--u) * 4);
-  padding: calc(var(--u) * 3) 0 calc(var(--u) * 6);
+  gap: var(--k-inline-gap);
+  padding: var(--k-row-gap) 0 var(--k-gutter);
 }
 .cl-picking {
-  padding: 0 0 calc(var(--u) * 4);
+  padding: 0 0 var(--k-inline-gap);
   color: var(--k-gold-lt);
 }
 
@@ -349,7 +349,7 @@
   position: absolute;
   top: calc(var(--u) * 5);
   right: calc(var(--u) * 5);
-  padding: 0 calc(var(--u) * 2);
+  padding: 0 var(--k-label-gap);
   background: var(--k-gold);
   box-shadow: 0 0 0 var(--u) var(--k-ink);
   color: #2b1705;
@@ -361,7 +361,7 @@
 .cs.small .cc-new {
   top: calc(var(--u) * 4);
   right: calc(var(--u) * 4);
-  padding: 0 var(--u);
+  padding: 0 var(--k-label-gap);
   font: var(--f-small);
 }
 .cs.seen .cc-new {
@@ -410,7 +410,7 @@
   justify-content: center;
   align-content: center;
   align-items: center;
-  gap: calc(var(--u) * 12);
+  gap: var(--k-gutter);
   box-sizing: border-box;
   padding: calc(var(--u) * 24) calc(var(--u) * 30) calc(var(--u) * 14);
 }
@@ -431,7 +431,7 @@
 .co-stage {
   display: grid;
   justify-items: center;
-  gap: calc(var(--u) * 5);
+  gap: var(--k-group-gap);
 }
 .co-card {
   /* The slot travels from the shelf by its top left. The face tilts around its own centre. */
@@ -470,7 +470,7 @@
   max-height: 100%;
   display: flex;
   flex-direction: column;
-  gap: calc(var(--u) * 4);
+  gap: var(--k-inline-gap);
   animation: co-say 0.3s 0.08s ease-out both;
 }
 @keyframes co-say {
@@ -485,7 +485,7 @@
 .co-trait {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--u) calc(var(--u) * 4);
+  gap: var(--k-label-gap) var(--k-inline-gap);
   align-items: start;
 }
 .co-trait > .k-d {
@@ -519,7 +519,7 @@
   grid-column: 1 / -1;
   display: grid;
   justify-items: center;
-  gap: calc(var(--u) * 5);
+  gap: var(--k-group-gap);
 }
 .co-share canvas {
   max-width: 100%;
@@ -531,8 +531,8 @@
 .cl-shown {
   display: flex;
   flex-wrap: wrap;
-  gap: calc(var(--u) * 2);
-  padding-top: calc(var(--u) * 3);
+  gap: var(--k-label-gap);
+  padding-top: var(--k-row-gap);
 }
 
 /* ---------- a phone held upright, or any narrow window: one column that scrolls as a page ---------- */
@@ -542,22 +542,22 @@
     display: block;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding-inline: max(calc(var(--u) * 4), var(--edge));
+    padding-inline: max(var(--k-inline-gap), var(--edge));
   }
   .cl-rail {
     max-height: none;
-    margin-bottom: calc(var(--u) * 6);
+    margin-bottom: var(--k-gutter);
   }
   .cl-shelf {
     overflow: visible;
-    padding: 0 0 calc(var(--u) * 20);
+    padding: 0 0 var(--k-gutter);
   }
   .cl-tally {
     display: flex;
-    gap: calc(var(--u) * 8);
+    gap: var(--k-gutter);
     overflow-x: auto;
     scrollbar-width: none;
-    padding-bottom: var(--u);
+    padding-bottom: var(--k-label-gap);
   }
   .cl-tally > button {
     flex: none;
@@ -570,19 +570,19 @@
     position: static;
   }
   .cl-asks {
-    gap: calc(var(--u) * 3) calc(var(--u) * 5);
+    gap: var(--k-row-gap) var(--k-group-gap);
   }
   /* The shelf is far down the page from the showcase: what is being picked stays in sight. */
   .picking .cl-picking {
     position: sticky;
     z-index: 4;
     top: 0;
-    padding: calc(var(--u) * 3) 0;
+    padding: var(--k-row-gap) 0;
     background: var(--k-deep);
   }
   .cl-grid {
     justify-content: space-evenly;
-    gap: calc(var(--u) * 4) calc(var(--u) * 2);
+    gap: var(--k-inline-gap) var(--k-label-gap);
   }
   .co {
     position: fixed;
@@ -591,7 +591,7 @@
     align-content: start;
     align-items: start;
     justify-items: center;
-    gap: calc(var(--u) * 6);
+    gap: var(--k-gutter);
     overflow-x: hidden;
     overflow-y: auto;
     padding: calc(var(--u) * 26) max(calc(var(--u) * 5), var(--edge)) calc(var(--u) * 34);

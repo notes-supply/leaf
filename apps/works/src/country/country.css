@@ -57,8 +57,8 @@ body.on-map #power * {
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: calc(var(--u) * 2) calc(var(--u) * 4);
-  padding: calc(var(--u) * 2) calc(var(--u) * 4);
+  gap: var(--k-label-gap) var(--k-inline-gap);
+  padding: var(--k-label-gap) var(--k-inline-gap);
 }
 /* The key's own button, on a narrow screen only (below), where the key opens from it. */
 .c-status > .c-keyed {
@@ -80,12 +80,6 @@ body.on-map #power * {
   .c-dock:has(.c-goods) {
     width: 22em;
   }
-}
-/* The panel's frame is drawn outside it, so what scrolls is inside. */
-.c-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--k-row-gap);
 }
 .c-body p {
   margin: 0;
@@ -126,9 +120,6 @@ body.on-map.c-picking #power * {
   position: absolute;
   left: calc(var(--u) * 4);
   bottom: calc(var(--u) * 4);
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--u) * 2);
 }
 /* Each mark over a patch of the map's grass, as it is seen there. */
 .c-mark {
@@ -194,7 +185,6 @@ body.on-map.c-picking #power * {
 }
 .c-buttons {
   flex: none;
-  gap: var(--k-row-gap);
   margin-top: var(--k-group-gap);
 }
 .c-buttons:empty {
@@ -365,12 +355,11 @@ body.on-map.c-picking #power * {
 /* The head keeps its height, the title wrapping on a phone; the wall gives way under it. */
 .t-board > .k-head {
   flex: none;
-  padding-block: calc(var(--u) * 3);
 }
 .t-head {
   flex: 1 1 0;
   min-width: 0;
-  gap: calc(var(--u) * 2);
+  gap: var(--k-label-gap);
 }
 .t-from {
   margin: 0;
@@ -386,8 +375,8 @@ body.on-map.c-picking #power * {
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 130), 1fr));
-  gap: calc(var(--u) * 7) calc(var(--u) * 6);
-  padding: calc(var(--u) * 7) calc(var(--u) * 6) calc(var(--u) * 7 + var(--fade));
+  gap: var(--k-gutter);
+  padding: var(--k-gutter) 0 calc(var(--k-gutter) + var(--fade));
   background:
     repeating-linear-gradient(90deg, transparent 0 calc(var(--u) * 23), #0b071080 0 calc(var(--u) * 24)), var(--k-mid);
   -webkit-mask-image: linear-gradient(#000 calc(100% - var(--fade)), transparent);
@@ -397,15 +386,15 @@ body.on-map.c-picking #power * {
   border-image-source: var(--k-f-brass);
   display: flex;
   flex-direction: column;
-  gap: calc(var(--u) * 4);
+  gap: var(--k-inline-gap);
   margin: 0;
-  padding: calc(var(--u) * 2) calc(var(--u) * 2) calc(var(--u) * 3);
+  padding: var(--k-label-gap) var(--k-label-gap) var(--k-row-gap);
 }
 .t-plate {
   align-self: center;
   max-width: 100%;
   box-sizing: border-box;
-  padding: calc(var(--u) * 2) calc(var(--u) * 5);
+  padding: var(--k-label-gap) var(--k-group-gap);
   background: linear-gradient(#f6cf7a 0 var(--u), var(--k-brass) 0 calc(100% - var(--u)), #8a5a22 0);
   box-shadow:
     0 0 0 var(--u) var(--k-ink),
@@ -425,10 +414,10 @@ body.on-map.c-picking #power * {
 }
 @media (max-width: 659px) {
   .t-scrim {
-    padding: calc(var(--u) * 3);
+    padding: var(--k-row-gap);
   }
   .t-wall {
     grid-template-columns: minmax(0, 1fr);
-    padding: calc(var(--u) * 5) calc(var(--u) * 4) calc(var(--u) * 5 + var(--fade));
+    padding: var(--k-group-gap) 0 calc(var(--k-group-gap) + var(--fade));
   }
 }

@@ -185,7 +185,7 @@ function townRows(
 /** The interface in `root`; `draw` shows it as `s` says, as often as the page likes (each second while riding). */
 export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown): void; clear(): DOMRect[] } {
   const line = el("div", "c-status k-plaque", { role: "status" });
-  const body = el("div", "c-body k-scroll");
+  const body = el("div", "c-body k-scroll k-col");
   const buttons = el("div", "k-wrap c-buttons");
   const travelLabel = document.createTextNode("");
   const travelTime = document.createTextNode("");
@@ -195,10 +195,10 @@ export function countryUi(root: HTMLElement, out: CountryOut): { draw(s: Shown):
     const item = itemNamed(name);
     return item === null ? null : pic((items ??= makeItems())(item));
   };
-  const dock = el("section", "c-dock k-panel inset", { "aria-label": "Picked on the map" }, body, buttons);
+  const dock = el("section", "c-dock k-panel", { "aria-label": "Picked on the map" }, body, buttons);
   const key = el(
     "aside",
-    "c-key k-panel",
+    "c-key k-panel k-col k-tight",
     { "aria-label": "Key to the map", hidden: true },
     keyLine("free", "Free"),
     keyLine("small", "Too small for your yard"),
