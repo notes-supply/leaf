@@ -1338,7 +1338,7 @@ function ownPlotsOn(
     // What it was worth is kept, as it is priced at nothing now: none for a plot it owned at no price.
     // What it was worth carried on from land to land: its base price the first time, as kept after.
     const worth = was.worth ?? was.price;
-    return { parts: { ...parts, area: was.tiles, ...(worth > 0 ? { worth } : {}) }, holds: was.holds };
+    return { parts: { ...parts, area: was.tiles, bare: was.bare, ...(worth > 0 ? { worth } : {}) }, holds: was.holds };
   });
 }
 
@@ -2263,7 +2263,12 @@ function crownOn(
         step: was.step,
       };
       return {
-        parts: { ...parts, ...(was.clearing === null ? {} : { clearing: was.clearing }), area: was.tiles },
+        parts: {
+          ...parts,
+          ...(was.clearing === null ? {} : { clearing: was.clearing }),
+          area: was.tiles,
+          bare: was.bare,
+        },
         holds: was.holds,
       };
     }),

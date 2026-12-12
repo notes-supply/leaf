@@ -7,6 +7,7 @@ import {
   cellsOf,
   DX,
   DY,
+  isBare,
   isItem,
   itemName,
   locked,
@@ -74,6 +75,8 @@ export interface Built {
     readonly tiles: number;
     /** What it was worth (`PlotParts.worth`), where its land keeps it. */
     readonly worth: number | undefined;
+    /** Whether it counts as bare land (`isBare`): carried with it when its land is laid again. */
+    readonly bare: boolean;
     readonly holds: Holding;
     readonly owned: boolean;
     readonly offer: boolean;
@@ -189,6 +192,7 @@ export function builtOf(y: Yard): Built {
       clearing: p.clearing === null ? null : wantsOf(p.clearing),
       tiles: p.tiles,
       worth: p.worth,
+      bare: isBare(land, p.plot),
       holds: holds[p.plot] ?? { deposit: new Map(), water: 0, ford: 0, trees: 0 },
       owned: y.plots.includes(p.plot),
       // Next to what it owns, or held besides: cleared or being cleared.
