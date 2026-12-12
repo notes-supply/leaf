@@ -12,8 +12,18 @@
  * which names the rocket the card showed it set to. Setting it to another takes nothing out, so a
  * button says nothing more than its rocket's name. Its kind's card lists what each such rocket takes.
  */
-import { CHARGED, kind, outsAs, padAt, type PadReading, type Rocket, secondsTo } from "@sequoia-leaf/factory";
-import type { Action, Block, Row } from "@sequoia-leaf/kit/card.ts";
+import {
+  CHARGED,
+  goal,
+  GOALS,
+  kind,
+  outsAs,
+  padAt,
+  type PadReading,
+  type Rocket,
+  secondsTo,
+} from "@sequoia-leaf/factory";
+import type { Action, Block, Row, Stat } from "@sequoia-leaf/kit/card.ts";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { perMinute, whole } from "@sequoia-leaf/kit/say.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
@@ -84,6 +94,17 @@ function holding(p: StandingPrint): Row[] {
       ? [{ label: "Leaving by its front", things: [{ ref: itemRef(CHARGED.plain), note: whole(pad.plain) }] }]
       : []),
   ];
+}
+
+/** The goal a yard's launches count toward until it keeps its log, by its own title. */
+const LOG = GOALS[goal("launchlog")]?.title ?? "";
+
+/** What a launch is for: the rockets the yard has launched, and, until it keeps its log, the goal they count toward. */
+function launches(p: StandingPrint): Stat[] {
+  const l = p.launch;
+  if (!l?.pad) return [];
+  const counted: Stat[] = [{ label: "Launched", value: whole(l.launched) }];
+  return l.logged ? counted : [...counted, { label: "Counts toward", value: LOG }];
 }
 
 /** How long a cell charged to its last bar lives, in minutes: a beat for each bar (600 ticks a minute). */
@@ -160,7 +181,7 @@ export const launchpad: KindPage = {
   },
   pointer: "bare",
   rows: rockets,
-  standing: { rows: holding, blocks: said, actions: (_art, p, hands) => rocketButtons(p, hands) },
+  standing: { rows: holding, blocks: said, stats: launches, actions: (_art, p, hands) => rocketButtons(p, hands) },
   holdsOwn: true,
   map: [LILAC[2], LILAC[1]],
   mapMid: { colour: LILAC[4], lit: (y, i) => padAt(y, i)?.ready === true },

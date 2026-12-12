@@ -549,7 +549,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   const advice = adviceOf(p);
   return {
     ...base,
-    stats: standingSmogStats(ownPace(base.stats, p.flow, paceNow(own, p)), p.smog),
+    stats: [...standingSmogStats(ownPace(base.stats, p.flow, paceNow(own, p)), p.smog), ...(own?.stats?.(p) ?? [])],
     sections: standingSmogSections(p.smog),
     tag: el("span", p.trouble ? "k-coral" : "", { text: saidOf(p) }),
     // What is wrong and what to do about it comes first; the numbers are under it.

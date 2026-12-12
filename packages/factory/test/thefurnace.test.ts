@@ -312,11 +312,13 @@ describe("tier 9's lessons", () => {
     const research = F.RESEARCH.filter((r) => r.tier === 9);
     for (const r of research) expect([r.id, (r.cost.steelfolio ?? 0) > 0]).toEqual([r.id, true]);
     const y = F.create({ seed: 1, tier: 10 });
+    // Past tier 9 the depot makes 1,000, "Power for the town"'s step past the heavier main's (12-12).
     expect([y.open.kinds[AIRWORKS], y.open.kinds[FURNACE], y.open.depot, y.open.hooks, y.open.crate]).toEqual([
-      3, 3, 750, 9, 4096,
+      3, 3, 1000, 9, 4096,
     ]);
+    // At tier 9's opening a crate holds the first launch's 3,072 (12-12).
     const before = F.create({ seed: 1, tier: 9 });
-    expect([before.open.depot, before.open.hooks, before.open.crate]).toEqual([500, 8, 2048]);
+    expect([before.open.depot, before.open.hooks, before.open.crate]).toEqual([500, 8, 3072]);
     expect(F.unlockedBy(F.goal("mains"), F.LAND).map((u) => u.says)).toEqual([
       "The depot makes 750 power, up from 500.",
     ]);
@@ -407,23 +409,24 @@ describe("the air works", () => {
     ]);
   });
 
-  test("short of power, works as every powered machine does: 10 drawing 1,000 of the depot's 750 work 3 ticks in 4", () => {
+  test("short of power, works as every powered machine does: 20 drawing 2,000 of the depot's 1,000 work 1 tick in 2", () => {
+    // A yard past tier 9: its depot makes 1,000 power ("Power for the town").
     const y = bareYard(40, 20, [36, 16], 10);
-    // In two rows, clear of the tiles the pylons stand on (every fourth across and down, from 1).
-    const at: [number, number][] = Array.from({ length: 10 }, (_, k) => [2 + (k % 5) * 4, 2 + Math.floor(k / 5) * 4]);
+    // In four rows, clear of the tiles the pylons stand on (every fourth across and down, from 1).
+    const at: [number, number][] = Array.from({ length: 20 }, (_, k) => [2 + (k % 5) * 4, 2 + Math.floor(k / 5) * 4]);
     for (const [x, z] of at) {
       put(y, "airworks", [x, z], 0);
       crate(y, [x + 2, z], 0, OXYGEN, 0, true);
     }
     pylons(y);
     expect(at.map(([x, z]) => F.litAt(y, F.at(y, x, z))).every(Boolean)).toBe(true);
-    expect([F.power(y).supply, F.power(y).demand, F.power(y).speed]).toEqual([750, 1000, 75]);
+    expect([F.power(y).supply, F.power(y).demand, F.power(y).speed]).toEqual([1000, 2000, 50]);
     until(y, y.tick + 2000);
     const made = at.reduce((s, [x, z]) => s + inCrate(y, [x + 2, z], OXYGEN), 0);
-    // 10 air works for 2,000 ticks at 1 every 20 would make 1,000; at 750 of 1,000, 750, give or take one each.
-    expect(Math.abs(made - 750)).toBeLessThanOrEqual(10);
+    // 20 air works for 2,000 ticks at 1 every 20 would make 2,000; at 1,000 of 2,000, 1,000, give or take one each.
+    expect(Math.abs(made - 1000)).toBeLessThanOrEqual(20);
     expect(said(y, F.at(y, 2, 2)).line).toBe(
-      "Making oxygen from power alone, at 75% of its pace: the yard is short of power.",
+      "Making oxygen from power alone, at 50% of its pace: the yard is short of power.",
     );
   });
 

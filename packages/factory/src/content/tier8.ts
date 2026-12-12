@@ -102,7 +102,7 @@ export const TIER_8: readonly NodeInfo[] = [
     say: "The gnomes have heard that a cell can be made warm. They would like one each, for their hats, and will see to the warming.",
     want: { cell: 3000 },
     pay: 100000,
-    unlocks: {},
+    unlocks: { stops: 7 },
     needs: ["cells"],
   },
   {
@@ -114,7 +114,7 @@ export const TIER_8: readonly NodeInfo[] = [
     say: "Pipwick wants to see the fuel burn before anything sits on it. From further away than last time.",
     want: { testrocket: 1 },
     pay: 150000,
-    unlocks: {},
+    unlocks: { reach: 180 },
     needs: ["launchpad"],
   },
   {
@@ -126,7 +126,7 @@ export const TIER_8: readonly NodeInfo[] = [
     say: "The dish heard something further off than the far camp. The guild has always answered with a beacon.",
     want: { rocket: 1 },
     pay: 250000,
-    unlocks: {},
+    unlocks: { crate: 3072 },
     needs: ["launchpad", "testfiring"],
     gift: { id: "sky-beacon", line: "A light from the Works crosses the town's sky." },
   },
@@ -139,7 +139,7 @@ export const TIER_8: readonly NodeInfo[] = [
     say: "Greg has heard there are shiny lumps on the moon. Greg has packed.",
     want: { rocket: 5 },
     pay: 500000,
-    unlocks: {},
+    unlocks: { blueprints: { count: 16, pieces: 1200, w: 40, h: 30 } },
     gift: { id: "moon-lump", line: "A shiny lump from the moon sits on Greg's shelf." },
   },
   {
@@ -162,7 +162,7 @@ export const TIER_8: readonly NodeInfo[] = [
     say: "One light crosses the sky and the raid parties keep missing it. They would like more lights, closer together.",
     want: { rocket: 15 },
     pay: 2000000,
-    unlocks: {},
+    unlocks: { ground: 115 },
     needs: ["moonlumps"],
   },
   {
@@ -174,7 +174,7 @@ export const TIER_8: readonly NodeInfo[] = [
     say: "The beacon road went to the far camp. This one goes on.",
     want: { rocket: 18, dish: 10000 },
     pay: 6000000,
-    unlocks: {},
+    unlocks: { away: 54 },
     needs: ["threelights"],
     gift: { id: "sky-road", line: "A road of lights from the Works crosses the town's sky." },
   },

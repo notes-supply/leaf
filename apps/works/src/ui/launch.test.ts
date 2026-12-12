@@ -158,6 +158,16 @@ test("a standing pad's card shows each part filling, its charged cells by bars, 
     true,
   ]);
   expect(said[0]).toMatch(/^Every charged cell loses a bar in \d+ seconds?\.$/);
+  // What a launch is for, as a label and a value each: none yet, and the log in tier 10 they count toward.
+  const stats = (launch: typeof print.launch) => launchpad.standing?.stats?.({ ...print, launch }) ?? [];
+  expect(stats(print.launch)).toEqual([
+    { label: "Launched", value: "0" },
+    { label: "Counts toward", value: "A log of every launch" },
+  ]);
+  // Once the yard keeps its log, the second goes.
+  const launch = print.launch;
+  if (!launch) throw new Error("no launch print");
+  expect(stats({ ...launch, launched: 1, logged: true })).toEqual([{ label: "Launched", value: "1" }]);
   // It has not launched since the yard was opened: the most is counted from then.
   expect(said[1]).toBe(`The most it has held since you opened the yard: ${counted?.most}.`);
   expect(said[2]).toBe(

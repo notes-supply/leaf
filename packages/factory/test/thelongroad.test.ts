@@ -413,9 +413,10 @@ describe("endless research", () => {
   test("Flywheel: the depot makes 5% more power a level, of what the yard's research gives it", () => {
     const y = ready();
     const before = F.power(y).supply;
-    expect(y.open.depot).toBe(750);
+    // 1,000 from "Power for the town" (12-12).
+    expect(y.open.depot).toBe(1000);
     raised(y, ["flywheel", "flywheel"]);
-    expect([y.open.depot, F.power(y).supply - before]).toEqual([825, 75]);
+    expect([y.open.depot, F.power(y).supply - before]).toEqual([1100, 100]);
   });
 
   test("Sidings: one more cart stop a level", () => {
@@ -430,13 +431,14 @@ describe("endless research", () => {
     must(y, { do: "build", kind: "stop", x: 2 + stops, y: 2, dir: 0 });
   });
 
-  test("Nights: the yard runs 5% longer after its owner leaves a level, up to its top, level 10, 72 hours; past it, refused as full", () => {
+  test("Nights: the yard runs 5% longer after its owner leaves a level, up to its top, level 10, 90 hours; past it, refused as full", () => {
+    // 60 hours from "A tower of steel" (12-12).
     const y = ready([0, 0, 0, 60, 0]);
-    expect(y.open.away).toBe(48 * 36_000);
+    expect(y.open.away).toBe(60 * 36_000);
     raised(y, ["nights"]);
-    expect([y.open.away, F.stillAt(y) - y.seen.tick]).toEqual([48 * 36_000 + 86_400, 48 * 36_000 + 86_400]);
+    expect([y.open.away, F.stillAt(y) - y.seen.tick]).toEqual([60 * 36_000 + 108_000, 60 * 36_000 + 108_000]);
     raised(y, Array(9).fill("nights"));
-    expect([y.launches.levels[track("nights")], y.open.away / 36_000]).toEqual([10, 72]);
+    expect([y.launches.levels[track("nights")], y.open.away / 36_000]).toEqual([10, 90]);
     expect(give(y, { do: "raiseTrack", track: "nights", from: 10 })).toMatchObject({
       refused: "cannot_raise",
       why: "Nights is full: level 10 is its top",
@@ -449,9 +451,10 @@ describe("endless research", () => {
     const y = ready([0, 0, 0, 0, 3]);
     const p = y.plots[0] ?? 0;
     const tiles = y.land.plots[p]?.tiles ?? 0;
-    expect(F.groundClears(y, p)).toBe(Math.floor((100 * tiles) / F.SMOG.area));
+    // 130 from "The foundry" (12-12).
+    expect(F.groundClears(y, p)).toBe(Math.floor((130 * tiles) / F.SMOG.area));
     raised(y, ["roots", "roots"]);
-    expect([y.open.ground, F.groundClears(y, p)]).toEqual([110, Math.floor((110 * tiles) / F.SMOG.area)]);
+    expect([y.open.ground, F.groundClears(y, p)]).toEqual([143, Math.floor((143 * tiles) / F.SMOG.area)]);
     // A plot at 1,000 smog falls by what it clears at the next count.
     y.smog.level[p] = 1000;
     until(y, Math.ceil((y.tick + 1) / F.SMOG.every) * F.SMOG.every + 1);
@@ -492,10 +495,10 @@ describe("endless research", () => {
       F.ALL_TRACKS.map((n) => F.trackOf(y, n, own)).map((t) => [t.level, t.now, t.next, t.cost, t.unspent]),
     ).toEqual([
       [1, own.stops + 1, own.stops + 2, 2, 29],
-      [1, 787, 825, 2, 29],
-      [1, 1_814_400, 1_900_800, 2, 29],
+      [1, 1050, 1100, 2, 29],
+      [1, 2_268_000, 2_376_000, 2, 29],
       [2, 4505, 4710, 3, 77],
-      [1, 105, 110, 2, 29],
+      [1, 136, 143, 2, 29],
     ]);
   });
 });
@@ -570,7 +573,7 @@ const AT0 = 1_800_000_000_000;
 const MINUTE_MS = 60_000;
 
 describe("Leaf's copy and the page's", () => {
-  test("a tier 10 yard with every track raised, its owner gone 47 hours, tended by Leaf and run on by the page, gives one check at every mark, and stands still at Nights' longer time away", () => {
+  test("a tier 10 yard with every track raised, its owner gone 59 hours, tended by Leaf and run on by the page, gives one check at every mark, and stands still at Nights' longer time away", () => {
     const start = raised(launched(longRoadYard()), [
       "crates",
       "crates",
@@ -586,8 +589,8 @@ describe("Leaf's copy and the page's", () => {
     const page = F.decode(text, start.land);
     if (!leaf || !page) throw new Error("does not read back");
     leaf.at = AT0;
-    // Its owner's last command 47 hours of ticks ago: past 48 hours, it runs on only with Nights.
-    const seen = leaf.tick - 47 * 36_000;
+    // Its owner's last command 59 hours of ticks ago: past 60 hours ("A tower of steel"), it runs on only with Nights.
+    const seen = leaf.tick - 59 * 36_000;
     leaf.seen = { ...F.here(leaf), tick: seen };
     page.seen = { ...F.here(page), tick: seen };
     const marks = [
@@ -602,8 +605,8 @@ describe("Leaf's copy and the page's", () => {
       F.stepTo(page, leaf.tick);
       expect([after, F.check(page)]).toEqual([after, F.check(leaf)]);
     }
-    // Nights at level 2 runs it 52.8 hours, not 48: it stood still after that on both copies.
-    expect([leaf.tick - seen, page.tick]).toEqual([1_900_800, leaf.tick]);
+    // Nights at level 2 runs it 66 hours, not 60: it stood still after that on both copies.
+    expect([leaf.tick - seen, page.tick]).toEqual([2_376_000, leaf.tick]);
   }, 120_000);
 
   test("a visitor's copy that does each batch's commands at the ticks Leaf did them has Leaf's check: tracks raised, a pad set to each rocket", () => {

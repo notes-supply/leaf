@@ -181,8 +181,13 @@ export function smogStepsLine(y: Yard, n: number): string {
   return `Slows machines here at ${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}.`;
 }
 
-/** The research that makes the ground clear more, in the table's order: each step after the one before. */
-const CLEANING = ALL_GOALS.filter((g) => (GOALS[g]?.unlocks.ground ?? 0) > SMOG.ground);
+/**
+ * The research that makes the ground clear more, in the table's order: each step after the one before.
+ * Research alone: the works of tiers 8 and 9 that raise it too are done, not studied.
+ */
+const CLEANING = ALL_GOALS.filter(
+  (g) => GOALS[g]?.kind === "research" && (GOALS[g]?.unlocks.ground ?? 0) > SMOG.ground,
+);
 const POWERHOUSE = kindOf("powerhouse");
 
 /** The research that would next make each plot's ground clear more, once it may be studied (`ready`: its tier open, what it needs known); else none. */
