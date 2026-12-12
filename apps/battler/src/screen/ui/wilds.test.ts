@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 
 import { LEGACY_ERA, type Party, type RaidNote, type RunView, startRun, wayOn, wingOf } from "@sequoia-leaf/raid";
 
-import { backLines, bossOfWing, ruleLine, ruleTitle, shiftedLine } from "./wilds.ts";
+import { type BackLines, backLines, bossOfWing, ruleLine, ruleTitle, shiftedLine } from "./wilds.ts";
+
+/** A row of the card by its label: its value, or null where the card has no such row. */
+const fact = (b: BackLines, label: string): string | null => b.facts.find(([l]) => l === label)?.[1] ?? null;
 
 const party = (who: string, title: string, boss = false): Party => ({
   who,
@@ -28,46 +31,47 @@ describe("the card that picks a run of the Wilds back up", () => {
     const run = runAt(36, party("Hodge", "brought Moss Fangs"));
     run.wing = { rule: "fog", at: wingOf(36), stumps: [] };
     expect(backLines(run, 44)).toEqual({
-      where: "Room 37 of the wing ending at 40. Health 9.",
+      facts: [
+        ["Room", "37"],
+        ["Health", "9"],
+        ["Boss waiting", "Swipe, room 40"],
+        ["Best ever", "room 44"],
+        ["Last room", "lost to Hodge's party"],
+      ],
       rule: "Fog: No attack reaches further than 2 hexes.",
-      boss: "The boss waiting: Swipe, room 40.",
-      best: "Best ever: room 44.",
-      last: "Last room: lost to Hodge's party.",
     });
   });
   test("before the first rule, with a rule to pick, and with none in an old run's wing, it says when one is picked", () => {
-    expect(backLines(runAt(2, null), 0)).toMatchObject({
-      rule: "After the boss in room 5, you pick a rule for each 5 rooms.",
-      boss: "The boss waiting: Snag, room 5.",
-      best: null,
-      last: null,
-    });
+    const first = backLines(runAt(2, null), 0);
+    expect(first.rule).toBe("After the boss in room 5, you pick a rule for each 5 rooms.");
+    expect([fact(first, "Boss waiting"), fact(first, "Best ever"), fact(first, "Last room")]).toEqual([
+      "Snag, room 5",
+      null,
+      null,
+    ]);
     const picking = runAt(5, party("Greg", "brought Mist Fangs"), "win");
     picking.stage = { phase: "plan", picks: [{ kind: "rule", options: ["fog", "long"] }] };
-    expect(backLines(picking, 5)).toMatchObject({
-      rule: "You pick the rule for rooms 6 to 10 next.",
-      last: "Last room: won against Greg's party.",
-    });
-    expect(backLines(runAt(22, party("Crab #7", "brought Ember Slingers"), "draw"), 22)).toMatchObject({
-      rule: "No rule in these rooms. You pick one after the boss in room 25.",
-      last: "Last room: a draw with Crab #7's party.",
-    });
-    expect(backLines(runAt(22, party("a Barrow Gnome", "brought Moss Fangs")), 22).last).toBe(
-      "Last room: lost to Hodge's party.",
+    expect(backLines(picking, 5).rule).toBe("You pick the rule for rooms 6 to 10 next.");
+    expect(fact(backLines(picking, 5), "Last room")).toBe("won against Greg's party");
+    const drawn = backLines(runAt(22, party("Crab #7", "brought Ember Slingers"), "draw"), 22);
+    expect(drawn.rule).toBe("No rule in these rooms. You pick one after the boss in room 25.");
+    expect(fact(drawn, "Last room")).toBe("a draw with Crab #7's party");
+    expect(fact(backLines(runAt(22, party("a Barrow Gnome", "brought Moss Fangs")), 22), "Last room")).toBe(
+      "lost to Hodge's party",
     );
-    expect(backLines(runAt(5, party("The forest", "Old Bramble", true)), 0).last).toBe("Last room: lost to Snag.");
-    expect(backLines(runAt(22, party("Nipper", "brought Ember Slingers")), 22).last).toBe(
-      "Last room: lost to Crab #7's party.",
+    expect(fact(backLines(runAt(5, party("The forest", "Old Bramble", true)), 0), "Last room")).toBe("lost to Snag");
+    expect(fact(backLines(runAt(22, party("Nipper", "brought Ember Slingers")), 22), "Last room")).toBe(
+      "lost to Crab #7's party",
     );
-    expect(backLines(runAt(5, party("The forest", "Zero", true)), 0).last).toBe(
-      "Last room: lost to The Crab Nobody Counted.",
+    expect(fact(backLines(runAt(5, party("The forest", "Zero", true)), 0), "Last room")).toBe(
+      "lost to The Crab Nobody Counted",
     );
   });
   test("names the forest's party by its plan: a boss by its name, the rest as words", () => {
-    expect(backLines(runAt(8, party("The forest", "Gnats in the brambles")), 0).last).toBe(
-      "Last room: lost to gnats in the brambles.",
+    expect(fact(backLines(runAt(8, party("The forest", "Gnats in the brambles")), 0), "Last room")).toBe(
+      "lost to gnats in the brambles",
     );
-    expect(backLines(runAt(5, party("The forest", "Snag", true)), 0).last).toBe("Last room: lost to Snag.");
+    expect(fact(backLines(runAt(5, party("The forest", "Snag", true)), 0), "Last room")).toBe("lost to Snag");
   });
 });
 

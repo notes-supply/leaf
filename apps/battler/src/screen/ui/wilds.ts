@@ -55,12 +55,12 @@ function whose(party: Party): string {
 }
 const HOW: Readonly<Record<FightResult, string>> = { win: "won against", loss: "lost to", draw: "a draw with" };
 
+/** A label and its value: a row of the card. */
+export type Fact = readonly [label: string, value: string];
+/** The card that picks a run of the Wilds back up: its numbers a row each, and the wing's rule in words. */
 export interface BackLines {
-  readonly where: string;
+  readonly facts: readonly Fact[];
   readonly rule: string;
-  readonly boss: string;
-  readonly best: string | null;
-  readonly last: string | null;
 }
 export function backLines(run: RunView, best: number): BackLines {
   const [, to] = wingRooms(run.room);
@@ -76,10 +76,13 @@ export function backLines(run: RunView, best: number): BackLines {
   const last = run.record.at(-1);
   const across = run.last?.sides[1];
   return {
-    where: `Room ${run.room + 1} of the wing ending at ${to}. Health ${run.resolve}.`,
+    facts: [
+      ["Room", `${run.room + 1}`],
+      ["Health", `${run.resolve}`],
+      ["Boss waiting", `${boss.name}, room ${boss.room}`],
+      ...(best > 0 ? [["Best ever", `room ${best}`] as const] : []),
+      ...(last && across ? [["Last room", `${HOW[last.result]} ${whose(across)}`] as const] : []),
+    ],
     rule,
-    boss: `The boss waiting: ${boss.name}, room ${boss.room}.`,
-    best: best > 0 ? `Best ever: room ${best}.` : null,
-    last: last && across ? `Last room: ${HOW[last.result]} ${whose(across)}.` : null,
   };
 }

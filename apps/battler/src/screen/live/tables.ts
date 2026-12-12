@@ -105,14 +105,36 @@ export function tablesBody(redraw: () => void): HTMLElement[] {
   const mine = mineOf(view);
   if (view.stage.at === "open")
     return [el("div", "k-label", { id: "live-tables", text: "Your table" }), seatsOf(view.stage, view.by)];
-  const where =
-    view.stage.at === "over"
-      ? `Your table is over${mine?.place ? `: ${placeText(mine.place)}` : ""}.`
-      : mine?.place
-        ? `You are out of your table: ${placeText(mine.place)}. ${inCount(view)} of ${CHAIRS} still in.`
-        : `Your table is on: room ${view.room + 1}, health ${mine?.resolve ?? 0}. ${inCount(view)} of ${CHAIRS} still in.`;
-  return [el("p", "k-d", { id: "live-tables", text: where })];
+  if (view.stage.at === "over")
+    return [
+      el("p", "k-d", {
+        id: "live-tables",
+        text: `Your table is over${mine?.place ? `: ${placeText(mine.place)}` : ""}.`,
+      }),
+    ];
+  const still: Fact = ["Still in", `${inCount(view)} of ${CHAIRS}`];
+  return mine?.place
+    ? [
+        el("p", "k-d", { id: "live-tables", text: "You are out of your table" }),
+        facts("listed", ["Your place", placeText(mine.place)], still),
+      ]
+    : [
+        el("p", "k-d", { id: "live-tables", text: "Your table is on" }),
+        facts("listed", ["Room", `${view.room + 1}`], ["Health", `${mine?.resolve ?? 0}`], still),
+      ];
 }
+
+type Fact = readonly [label: string, value: string];
+/** Facts a row each, in the kit's small label and value (`listed`: one under another). */
+const facts = (look: "listed" | "", ...rows: readonly Fact[]): HTMLElement =>
+  el(
+    "div",
+    `k-info-stats ${look}`.trim(),
+    {},
+    ...rows.map(([label, value]) =>
+      el("span", "k-info-stat", {}, el("span", "k-label", { text: label }), el("b", "", { text: value })),
+    ),
+  );
 
 const button = (id: string, words: string, act: () => unknown, look = "", sign: HTMLElement | null = null) =>
   el("button", `k-btn ${look}`.trim(), { type: "button", id, disabled: T.asking, onclick: pressed(act) }, sign, words);
@@ -209,9 +231,12 @@ export function liveStrip(): HTMLElement | null {
       "what k-grow",
       {},
       el("b", "k-gold", { text: "Live table" }),
-      el("span", "k-dim", {
-        text: `Room ${view.room + 1}. Health ${mine.resolve}. ${inCount(view)} of ${CHAIRS} still in.`,
-      }),
+      facts(
+        "",
+        ["Room", `${view.room + 1}`],
+        ["Health", `${mine.resolve}`],
+        ["Still in", `${inCount(view)} of ${CHAIRS}`],
+      ),
     ),
     el("div", "k-row acts", {}, button("live-strip-carry", "Carry on", enterTable, "sm", pic(glyph("play")))),
   );
