@@ -1,0 +1,9 @@
+{
+  "id": "firefox-door-fix",
+  "at": "2026-12-12T22:54Z",
+  "title": "firefox stopped dragging its feet at the door",
+  "lines": [
+    "going from town into The Works on Firefox was slow, sometimes several seconds before the yard showed up. it should open much faster now.",
+    "other browsers look the same as before."
+  ]
+}
