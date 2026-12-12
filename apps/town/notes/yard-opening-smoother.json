@@ -1,0 +1,9 @@
+{
+  "id": "yard-opening-smoother",
+  "at": "2026-12-12T21:52Z",
+  "title": "opening a yard stopped hitching",
+  "lines": [
+    "opening a yard in The Works no longer stutters right after the first picture. the floor used to get built all at once, including parts you never looked at.",
+    "now it only prepares what's just past the edge of your view. on a slow graphics setup it went from about 48 to a steady 60 fps."
+  ]
+}
