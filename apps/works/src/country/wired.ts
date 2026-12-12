@@ -10,6 +10,7 @@ import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { member, worldOpen } from "@sequoia-leaf/kit/live.ts";
 import { ask, isRecord, outside, put } from "@sequoia-leaf/kit/net.ts";
 import { aheadUntil } from "@sequoia-leaf/kit/pace.ts";
+import { rgba } from "@sequoia-leaf/kit/painter-gl.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { reportNowhere } from "@sequoia-leaf/kit/report.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
@@ -57,7 +58,8 @@ import {
 import { cartsShown, drawCarts, heardAll, ownCarts } from "./carts.ts";
 import { countryUi, type Shown } from "./country.ts";
 import { giftPictures } from "./gift.ts";
-import { drawMarks, type SiteMark } from "./marks.ts";
+import { HOME_COLOURS, homeColourOf } from "./home-colours.ts";
+import { drawMarks, type Hatching, type SiteMark } from "./marks.ts";
 import {
   closePick,
   drawWay,
@@ -504,9 +506,30 @@ function need(): ReturnType<typeof yardNeeds> {
 const GOLD = [1, 0.76, 0.28, 1] as const;
 const LEAF = [0.66, 0.94, 0.49, 1] as const;
 const CREAM = [1, 0.96, 0.89, 1] as const;
-/** Somebody else's: the bark of a fence over a wash of it, never the free sites' green nor the home's gold. */
-const BARK = [0.33, 0.2, 0.12, 1] as const;
-const BARK_WASH = [0.2, 0.12, 0.07, 0.4] as const;
+/** Somebody else's: hatched in their colour (`HOME_COLOURS`), an edge of it round it. */
+const HELD = HOME_COLOURS.map(rgba);
+/** Each held site's colour, by its holder (`homeColourOf`): worked out again only when the claims are read again. */
+const heldBy = new WeakMap<Claims, ReadonlyMap<number, (typeof HELD)[number]>>();
+function heldColour(claims: Claims, site: number): (typeof HELD)[number] | undefined {
+  let by = heldBy.get(claims);
+  if (by === undefined) {
+    by = new Map(
+      claims.claims.flatMap((c) => {
+        const colour = HELD[homeColourOf(c.player)];
+        return colour === undefined ? [] : [[c.site, colour] as const];
+      }),
+    );
+    heldBy.set(claims, by);
+  }
+  return by.get(site);
+}
+/** A held home's hatching in CSS pixels (`Hatching`): a line of 2 and its shadow of 1 every 6, a band of 12 in from the edge. */
+const hatching = (dpr: number): Hatching => ({
+  period: Math.round(6 * dpr),
+  line: Math.max(1, Math.round(2 * dpr)),
+  shadow: Math.max(1, Math.round(dpr)),
+  band: Math.round(12 * dpr),
+});
 /** Free but too small for your yard (premultiplied): a grey edge over a dimming wash. */
 const SMALL = [0.42, 0.42, 0.4, 0.75] as const;
 const SMALL_WASH = [0, 0, 0, 0.35] as const;
@@ -527,14 +550,18 @@ function over(p: Painter, corner: Pt): void {
     return s && r && { ...s, region: r.region, place: at - r.from.sites, at };
   };
   const all: SiteMark[] = [];
-  // Until a neighbour's yard is drawn on its site (from `YARDS_FROM`, once it has come), a held site's mark says it is held.
+  // From `YARDS_FROM` a neighbour's yard is drawn on its site, once it has come.
   const yards = TILE * S.view.z >= YARDS_FROM;
   // The marks, which the key reads, out where the key shows; the site picked at every step.
   for (const m of mapShown() ? marksOf(w, on.claims, need()) : []) {
     const b = box(m.site);
     if (b === undefined) continue;
     if (m.is === "held") {
-      if (!yards || !neighbourDrawn(m.site)) all.push({ ...b, wash: BARK_WASH, edge: BARK, px: 2 });
+      // In its holder's colour: hatched over until their yard is drawn on it, then a band of it round the yard.
+      const edge = heldColour(on.claims, m.site);
+      if (edge === undefined) continue;
+      // An edge of 1 and its dark line: two rings round it, as the brown held mark had.
+      all.push({ ...b, wash: NO_WASH, edge, px: 1, hatch: yards && neighbourDrawn(m.site) ? "band" : "over" });
       continue;
     }
     // Free but too small for your yard: dimmed, a grey edge, neither the free sites' green nor a holder's bark.
@@ -547,7 +574,7 @@ function over(p: Painter, corner: Pt): void {
   }
   const picked = on.picked !== null && "site" in on.picked ? box(on.picked.site) : undefined;
   if (picked !== undefined) all.push({ ...picked, wash: NO_WASH, edge: CREAM, px: 3 });
-  inWorld(p, corner, (gl, cam, fw, fh) => drawMarks(gl, cam, fw, fh, sites, all));
+  inWorld(p, corner, (gl, cam, fw, fh) => drawMarks(gl, cam, fw, fh, sites, all, hatching(S.view.dpr)));
 }
 
 /** The trap, over everything else of the frame (the yard's own picture, the towns' names): where its ride has it, or standing at its node facing the way a ride from there sets off; the member drives. */

@@ -27,7 +27,8 @@
  * `--time` (with `--as-player`) times instead: the phone's yard opened afresh three times (milliseconds from the
  * page's start to its first picture), then 20 seconds of its frames standing at the zoom it opens at, by the page's
  * own meter (`?meter`), then some 20 seconds of them dragged back and forth across the middle (the meter, and each
- * frame's interval), into `<side>/timing.json`; `--swiftshader` draws on the CPU, as a slow phone's card is timed.
+ * frame's interval), into `<side>/timing.json`; `--swiftshader` draws on the CPU, as a slow phone's card is timed. With
+ * `--looks`, `--time` times each look instead, on the desktop and on a phone, standing and dragged the same way.
  * `--cat` plays each ref's `cat.json` (it stages its own yard and resets that cat's greeting) and pairs the cat at
  * rest, the questions and the answer about carts. The tour's remaining pictures stay in each side's folder.
  * `--offers` uses the tour on a hall yard for the loading dock's Send to and a short home-site offer, then the dock
@@ -40,6 +41,8 @@
  * `--orders` stages the towns' orders as the play server's `orders` stage does (three neighbours have given to Saltby's,
  * Tester's carts on the road there), waits for Tester's first carts to give, and opens Saltby's card on the desktop and
  * on a phone: what the order wants, has, and pays.
+ * `--homes <n>` gives so many of the crowd a home each (the server's `--crowd`, as themselves), the capital's free sites
+ * first in their order, then each town's: a country lived in, as many homes as a busy one holds.
  */
 /* oxlint-disable no-await-in-loop -- one ref after the other, and a server waited on until it answers */
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -48,6 +51,7 @@ import { join, resolve } from "node:path";
 
 import { fits, yardNeeds } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
+import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { docked, isStage, type Stage, staged, STAGES } from "@sequoia-leaf/factory/test/yards.ts";
 
 const args = process.argv.slice(2);
@@ -127,6 +131,10 @@ const ordersGiven = given("--orders");
 const swiftshader = given("--swiftshader");
 /** `--borders`: plot borders turned on (B) as the page opens and each time it opens afresh, so every view shows them. */
 const borders = given("--borders");
+const homesAt = args.indexOf("--homes");
+/** `--homes <n>`: so many of the crowd with a home each. */
+const homes = homesAt < 0 ? 0 : Number(args.splice(homesAt, 2)[1]);
+if (!(Number.isInteger(homes) && homes >= 0 && homes <= 200)) throw new Error("--homes: a whole number up to 200");
 const [leftRef = "", rightRef = "", outGiven] = args;
 if (leftRef === "" || rightRef === "" || !(W > 0 && H > 0))
   throw new Error(
@@ -353,6 +361,13 @@ const timedViews = (): View[] =>
     fresh: true,
     time: n === 2,
   }));
+
+/** Each `--looks` look timed standing and dragged, on the desktop and on a phone: `--time --looks`. */
+const timedLooks = (): View[] =>
+  looks.flatMap(({ name, ...look }) => [
+    { name: `time-${name}`, what: "timed", w: W, h: H, ratio: 1, look, time: true },
+    { name: `time-phone-${name}`, what: "timed", ...PHONE, look, time: true },
+  ]);
 
 /** The middle of each side of a box (a page expression naming one, `b`), as page expressions of world points. */
 const sideMiddles = (b: string): { dir: string; at: string }[] => [
@@ -1059,8 +1074,9 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
     const port = freePort();
     const base = `http://127.0.0.1:${port}`;
     const admin = thanks ? ["--admin"] : [];
+    const crowd = homes > 0 ? ["--crowd", String(homes)] : [];
     server = Bun.spawn(
-      ["bun", "apps/api/test/play.ts", String(port), site, "--world", "14", ...admin, ...serve[s.side]],
+      ["bun", "apps/api/test/play.ts", String(port), site, "--world", "14", ...admin, ...crowd, ...serve[s.side]],
       {
         cwd: tree,
         env,
@@ -1094,10 +1110,14 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
       const taken = await drive(url, [], join(out, s.side), tour);
       return { vs, taken };
     }
-    const stage = async (game: string, ops: unknown[]): Promise<unknown> => {
+    const stage = async (game: string, ops: unknown[], as?: string): Promise<unknown> => {
       const res = await fetch(`${base}/test/play/${game}`, {
         method: "POST",
-        headers: { "content-type": "application/json", origin: base },
+        headers: {
+          "content-type": "application/json",
+          origin: base,
+          ...(as === undefined ? {} : { cookie: `seq_session=as-${as.toLowerCase()}` }),
+        },
         body: JSON.stringify({ stage: ops }),
       });
       if (!res.ok) throw new Error(`staging ${game}: ${res.status}`);
@@ -1114,12 +1134,20 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
     if (ordersGiven) {
       console.log(`orders staged: ${JSON.stringify(await stage("orders", []))}`);
     }
+    // The crowd's homes, a town's free sites at a time until it is full; past the last town, none.
+    for (let n = 0, town = 0; n < homes && town < 64;) {
+      const took = await stage("world", [{ home: { town } }], crowdName(n));
+      if (placed(took) === null) town++;
+      else n++;
+    }
     const all = ordersGiven
       ? orderViews(world, { w: W, h: H, ratio: 1 })
       : offers
         ? offerViews()
         : timing
-          ? timedViews()
+          ? looks.length > 0
+            ? timedLooks()
+            : timedViews()
           : asPlayer
             ? yardViews(world, home)
             : views(world, home);

@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { CLIENT_HZ, Flag, leaf as leafOf, type PlayerId, playerId, TALK_DEFAULT, utcDay } from "@sequoia-leaf/core";
+import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { go, seconds } from "@sequoia-leaf/world/ride";
 import { Effect, Layer, Redacted, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
@@ -214,32 +215,6 @@ const away: readonly Member[] = [
 const warden = { id: playerId("7e570000-0000-4000-8000-000000000007"), name: "Warden" } as const;
 const STAFF = "staff";
 
-const CROWD_NAMES = [
-  "Thistledown",
-  "Brackenfoot",
-  "Hollyhock",
-  "Larkspur",
-  "Cobblestep",
-  "Dewberry",
-  "Nettlebrook",
-  "Rushlight",
-  "Mapleshade",
-  "Tansy",
-  "Sorrelby",
-  "Hazelnook",
-  "Ashgrove",
-  "Moonpetal",
-  "Burrowby",
-  "Clovermere",
-  "Duskmoth",
-  "Elderleaf",
-  "Foxglove",
-  "Gorseby",
-  "Heathertop",
-  "Primrose",
-  "Juniper",
-  "Kindlewood",
-] as const;
 const CROWD_RANKS = ["Recruit", "Recruiter", "Captain", "Strategist", "Chief"] as const;
 
 const shade = (n: number, part: number): Rgba => {
@@ -248,7 +223,7 @@ const shade = (n: number, part: number): Rgba => {
 };
 const crowd: readonly Member[] = Array.from({ length: crowdSize }, (_, n) => ({
   id: playerId(`7e570000-0000-4000-8000-${String(100 + n).padStart(12, "0")}`),
-  name: `${CROWD_NAMES[n % CROWD_NAMES.length] ?? "Crowd"}${n < CROWD_NAMES.length ? "" : String(Math.floor(n / CROWD_NAMES.length) + 1)}`,
+  name: crowdName(n),
   rank: CROWD_RANKS[n % CROWD_RANKS.length] ?? "Recruit",
   look: { skin: shade(n, 0), hair: shade(n, 1), shirt: shade(n, 2), legs: shade(n, 3) },
 }));
