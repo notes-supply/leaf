@@ -382,7 +382,7 @@ describe("endless research", () => {
     must(y, { do: "raiseTrack", track: "crates", from: 0 });
     expect([[...y.launches.spent], [...y.launches.levels]]).toEqual([
       [1, 1, 0, 0, 0],
-      [0, 1, 0, 1, 0],
+      [0, 1, 0, 1],
     ]);
   });
 
@@ -628,7 +628,7 @@ describe("Leaf's copy and the page's", () => {
       F.stepTo(copy, after.tick);
       expect([batch[0]?.do, F.check(copy)]).toEqual([batch[0]?.do, after.check]);
     }
-    expect([...copy.launches.levels]).toEqual([0, 1, 1, 2, 0]);
+    expect([...copy.launches.levels]).toEqual([0, 1, 1, 2]);
   }, 60_000);
 });
 

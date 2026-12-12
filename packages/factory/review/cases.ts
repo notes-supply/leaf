@@ -266,7 +266,7 @@ function fullV12(): F.Yard {
   y.launches.ever[0] = 2;
   y.launches.ever[3] = 1;
   y.launches.spent[0] = 1;
-  y.launches.levels[4] = 1;
+  y.launches.levels[3] = 1;
   opened(y, ["launch"]);
   return y;
 }

@@ -82,6 +82,8 @@ const MORE = 0x10000;
 const MIX = 0x20000;
 /** A slowed piece's work past a whole half-tick, kept while smog was (tier 5 to 2026-12-12): a yard kept then still reads. */
 const QUARTER = 0x40000;
+/** The parts a reader here passes over, which no Leaf writes now. */
+export const PASSED = QUARTER;
 /** The most kinds of thing, and of one thing, a piece's bytes may say it holds: past these the bytes are no yard's. */
 const KINDS_MOST = 255;
 const MANY_MOST = 1_000_000;
