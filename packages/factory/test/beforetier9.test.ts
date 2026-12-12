@@ -62,7 +62,7 @@ function onDowns(y: F.Yard): string[] {
 }
 
 describe("a yard kept before tier 9's groundwork, past its first launch", () => {
-  test("reads, at tier 9, with every plot, piece and launch it was kept with, and the check it was kept with", () => {
+  test("reads, at tier 9, with every plot, piece and launch it was kept with, and the check it reads with since Clean ground and Cleaner ground went", () => {
     const y = read();
     expect(F.keptLater(BEFORE.text)).toBe(false);
     expect([BEFORE.read.version, y.open.tier, F.GOALS[y.hand]?.id]).toEqual([12, 9, "skyroad"]);
@@ -76,6 +76,7 @@ describe("a yard kept before tier 9's groundwork, past its first launch", () => 
   });
 
   test("its pieces on The Downs stand on what is coal now as they stood, and nothing was paid back for them", () => {
+    // Only Clean ground and Cleaner ground, gone with smog (2026-12-12), are paid back: their folios, 435,760 Coins.
     const y = read();
     expect(onDowns(y)).toEqual(BEFORE.read.downs);
     expect(BEFORE.read.downs).toHaveLength(8);
@@ -84,7 +85,7 @@ describe("a yard kept before tier 9's groundwork, past its first launch", () => 
       const [x = 0, z = 0] = (piece.split(" ")[1] ?? "").split(",").map(Number);
       expect([piece, rows[z]?.[x]]).toEqual([piece, "k"]);
     }
-    expect(y.till).toBe(JSON.parse(BEFORE.text).till);
+    expect(y.till - JSON.parse(BEFORE.text).till).toBe(435_760 * F.MILLI);
   });
 
   test("a gatherer may not stand where one of its pieces stands on the coal; moved, the tile is coal, and a gatherer may stand there", () => {
