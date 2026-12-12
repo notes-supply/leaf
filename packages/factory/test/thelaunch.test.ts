@@ -42,16 +42,15 @@ const HOURS: readonly (readonly [string, number])[] = [
   ["towncells", 28],
   ["threelights", 27],
   ["skyroad", 43],
-  // Tier 8's research at half SPEC-2's since 12-12 (the late game's research costs half).
-  ["cells", 5.5],
-  ["charging", 8.5],
-  ["hulls", 5.5],
-  ["rocketfuel", 5.5],
-  ["launchpad", 28],
-  ["charger2", 11],
-  ["charger3", 28],
+  ["cells", 11],
+  ["charging", 17],
+  ["hulls", 11],
+  ["rocketfuel", 11],
+  ["launchpad", 56],
+  ["charger2", 22],
+  ["charger3", 56],
   // Not SPEC-2's: the order clerk (automatic hand-over), at twice the dearest of tier 8's research before it.
-  ["clerk", 55.5],
+  ["clerk", 111],
 ];
 
 /** A goal's grade III line-hours: each thing it wants, as the planner counts it (`lineHours`: a rocket as its parts). */

@@ -16,7 +16,7 @@ export const TIER_8_RESEARCH: readonly ResearchInfo[] = [
     tier: 8,
     name: "Cells",
     what: "A bench makes a cell from 1 star crystal and 1 coil.",
-    cost: { star: 10000 },
+    cost: { star: 20000 },
     needs: ["windings"],
     unlocks: { recipes: ["cell"] },
   },
@@ -25,7 +25,7 @@ export const TIER_8_RESEARCH: readonly ResearchInfo[] = [
     tier: 8,
     name: "The charger",
     what: "Unlocks the charger: 2 by 2 tiles. It charges a cell to 3 bars. Every minute every charged cell loses 1 bar, wherever it is. With none left it is a cell again.",
-    cost: { star: 15000 },
+    cost: { star: 30000 },
     needs: ["cells"],
     unlocks: { kinds: ["charger"] },
   },
@@ -34,7 +34,7 @@ export const TIER_8_RESEARCH: readonly ResearchInfo[] = [
     tier: 8,
     name: "Hull sections",
     what: "A workshop makes a hull section from 2 copper, 1 pitch and 1 frame.",
-    cost: { star: 10000 },
+    cost: { star: 20000 },
     unlocks: { recipes: ["hull"] },
   },
   {
@@ -42,7 +42,7 @@ export const TIER_8_RESEARCH: readonly ResearchInfo[] = [
     tier: 8,
     name: "Rocket fuel",
     what: "A bench makes rocket fuel from 2 spirit and 1 creosote.",
-    cost: { star: 10000 },
+    cost: { star: 20000 },
     needs: ["cracker"],
     unlocks: { recipes: ["fuel"] },
   },
@@ -51,7 +51,7 @@ export const TIER_8_RESEARCH: readonly ResearchInfo[] = [
     tier: 8,
     name: "The launch pad",
     what: "Unlocks the launch pad: 5 by 5 tiles. It launches a rocket at the moment it holds the rocket's hull sections, its rocket fuel and all of its cells, charged, at the same time.",
-    cost: { star: 30000, spark: 20000 },
+    cost: { star: 60000, spark: 40000 },
     needs: ["charging", "hulls", "rocketfuel"],
     unlocks: { kinds: ["launchpad"] },
   },
@@ -60,7 +60,7 @@ export const TIER_8_RESEARCH: readonly ResearchInfo[] = [
     tier: 8,
     name: "Second-tier chargers",
     what: "Unlocks grade 2 chargers.",
-    cost: { star: 20000 },
+    cost: { star: 40000 },
     needs: ["charging"],
     unlocks: { grades: { charger: 2 } },
   },
@@ -69,7 +69,7 @@ export const TIER_8_RESEARCH: readonly ResearchInfo[] = [
     tier: 8,
     name: "Third-tier chargers",
     what: "Unlocks grade 3 chargers.",
-    cost: { star: 50000 },
+    cost: { star: 100000 },
     needs: ["charger2"],
     unlocks: { grades: { charger: 3 } },
   },
@@ -79,7 +79,7 @@ export const TIER_8_RESEARCH: readonly ResearchInfo[] = [
  * Tier 8's late research, put on the very end of `RESEARCH`, after every other table there, so that no
  * goal's number moves (a yard's check mixes research in by its number). The order clerk lets the page
  * hand filled side orders over by itself (`Unlocks.autohand`): a late and costly unlock on purpose, at
- * twice the Star folios of the dearest tier 8 research before it (the third-tier chargers', 50,000).
+ * twice the Star folios of the dearest tier 8 research before it (the third-tier chargers', 100,000).
  */
 export const TIER_8_LATE_RESEARCH: readonly ResearchInfo[] = [
   {
@@ -87,7 +87,7 @@ export const TIER_8_LATE_RESEARCH: readonly ResearchInfo[] = [
     tier: 8,
     name: "The order clerk",
     what: "The switch in Orders can hand each filled side order over for you, while the Works is open.",
-    cost: { star: 100000 },
+    cost: { star: 200000 },
     unlocks: { autohand: true },
   },
 ];

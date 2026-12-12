@@ -132,7 +132,7 @@ describe("tier 9's tables", () => {
     expect([F.TIERS[9]?.name, F.tierName(9)]).toEqual(["The furnace", "Tier 9: The furnace"]);
   });
 
-  test("its nodes take 150 to 180 line-hours and its research 225 to 250 (half since 12-12), about 1.4 times tier 8's of each", () => {
+  test("its nodes take 150 to 180 line-hours, about 1.4 times tier 8's, and its research 225 to 250, halved on 12-12 where tier 8's was not", () => {
     const [eight, nine] = [tierHours(8), tierHours(9)];
     console.log(
       `line-hours, nodes and research: tier 8 ${eight.nodes.toFixed(1)} and ${eight.research.toFixed(1)}; tier 9 ${nine.nodes.toFixed(1)} and ${nine.research.toFixed(1)}`,
@@ -142,13 +142,15 @@ describe("tier 9's tables", () => {
     expect(nine.research).toBeGreaterThan(225);
     expect(nine.research).toBeLessThan(250);
     expect(nine.nodes / eight.nodes).toBeGreaterThan(1.35);
-    expect(nine.research / eight.research).toBeGreaterThan(1.35);
+    expect(nine.research / eight.research).toBeGreaterThan(0.65);
+    expect(nine.research / eight.research).toBeLessThan(0.75);
   });
 
-  test("the planner's estimate from tier 9's opening is 1.5 times tier 8's: the research its commission waits on", () => {
+  test("the planner's estimate from tier 9's opening is 0.75 times tier 8's: the research its commission waits on, halved on 12-12 where tier 8's was not", () => {
     const [eight, nine] = [estimate(8), estimate(9)];
     console.log(`the planner's estimate: tier 8 ${eight.minutes} minutes, tier 9 ${nine.minutes}`);
-    expect(nine.minutes / eight.minutes).toBeCloseTo(1.5, 5);
+    // Tuned to 1.5 times; tier 9's research at half since 12-12, so its commission waits on half as long.
+    expect(nine.minutes / eight.minutes).toBeCloseTo(0.75, 5);
     expect(nine.rows.map((r) => r.goal)).toEqual([
       ...LESSONS.map(([id]) => id),
       "foundry",
