@@ -199,11 +199,18 @@ export const PACE: readonly number[] = [0, ...halves((g) => g.pace)];
  * At 0, a kind with no grade.
  */
 export const CARRY: readonly number[] = [0, ...GRADES.map((g) => g.carry)];
-/** Power is counted in halves: a power is 2, and a piece of each grade draws this many halves for each power its kind draws. */
-export const HALF = 2;
-export const DRAWN: readonly number[] = [HALF, ...halves((g) => g.draw)];
-/** The power a piece of a kind at a grade draws where power reaches it, in halves: its kind's, once for each half its grade draws. */
-export const drawnAt = (k: number, grade: number): number => (DRAW[k] ?? 0) * (DRAWN[isGraded(k) ? grade : 0] ?? HALF);
+/**
+ * Power is counted in thousandths: a power is 1000, fine enough that a clocked piece's draw is a whole
+ * number of them (`clocks.ts`). Until the clock it was counted in halves; every count of a yard with no
+ * clock is still a whole number of halves (`HALF_POWER`), and a yard is kept in them (`codec.ts`).
+ * A piece of each grade draws this many for each power its kind draws.
+ */
+export const POWER = 1000;
+/** Half a power: the unit power was counted in before the clock. */
+export const HALF_POWER = POWER / 2;
+export const DRAWN: readonly number[] = [POWER, ...GRADES.map((g) => g.draw * POWER)];
+/** The power a piece of a kind at a grade draws where power reaches it, in thousandths: its kind's, once for each power its grade draws. */
+export const drawnAt = (k: number, grade: number): number => (DRAW[k] ?? 0) * (DRAWN[isGraded(k) ? grade : 0] ?? POWER);
 /** The work in gathering one thing and in studying one folio, in half-ticks. */
 export const WORK = { gather: TICKS.gather * 2, study: TICKS.study * 2 } as const;
 /** For each kind that runs under tiles, what each tile past so many adds to its cost (`KindDef.deeper`). */
@@ -575,6 +582,10 @@ export interface Open {
   readonly rockets: number;
   /** Whether launches may be spent on endless research (`Unlocks.tracks`, `tracks.ts`). */
   readonly tracks: boolean;
+  /** Whether a piece's clock may be set below 100%, and above it; and the overclock slots a yard has (`clocks.ts`). */
+  readonly underclock: boolean;
+  readonly overclock: boolean;
+  readonly slots: number;
 }
 
 /** A tool's bit in `Open.tools`. */
@@ -646,6 +657,9 @@ export function openOf(goals: readonly Goal[]): Open {
     range: top((u) => u.range),
     rockets: rocketsOpen(unlocks),
     tracks: unlocks.some((u) => u.tracks === true),
+    underclock: unlocks.some((u) => u.underclock === true),
+    overclock: unlocks.some((u) => u.overclock === true),
+    slots: unlocks.reduce((n, u) => n + (u.slots ?? 0), 0),
   };
 }
 
@@ -669,6 +683,9 @@ export type Lock =
   | { readonly autohand: true }
   /** Spend launches on endless research. */
   | { readonly tracks: true }
+  /** Set a piece's clock below 100%, or above it. */
+  | { readonly underclock: true }
+  | { readonly overclock: true }
   /** Set a launch pad to a rocket, by its place in `ROCKETS_N`. */
   | { readonly rocket: number }
   /** Have this many cart stops standing. */
@@ -690,6 +707,8 @@ const FLAG_LOCKS = [
   { ask: "mouths", open: "mouths", why: "Wide mouths are not unlocked yet" },
   { ask: "autohand", open: "autohand", why: "Handing orders over automatically is not unlocked yet" },
   { ask: "tracks", open: "tracks", why: "Endless research is not unlocked yet" },
+  { ask: "underclock", open: "underclock", why: "Clocks below 100% are not unlocked yet" },
+  { ask: "overclock", open: "overclock", why: "Clocks above 100% are not unlocked yet" },
 ] as const;
 
 /** A tool used with another: an area is raised, and the whole yard kept, with Select. */

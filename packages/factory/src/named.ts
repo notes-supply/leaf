@@ -24,7 +24,7 @@
 import { NEWER, type Newer } from "./bytes.ts";
 import type { KeptPiece } from "./cells.ts";
 import { PLOTS } from "./content/plots.ts";
-import { historyNamed } from "./history.ts";
+import { historyNamed, keptEntry } from "./history.ts";
 import { sizeOfByte } from "./kinds/cratesize.ts";
 import { ALL_BUT, sortsAllBut } from "./kinds/sorter.ts";
 import { KNOWN_AT_10 } from "./known10.ts";
@@ -39,6 +39,7 @@ import {
   CRATE,
   goalNamed,
   GOALS,
+  HALF_POWER,
   isItem,
   isKind,
   itemName,
@@ -294,6 +295,22 @@ export function needsCrateSizes(y: Yard, rec: Rec): boolean {
   }
   if (y.history.length === 0) return false;
   return historyNamed(rec.history, y.land.w * y.land.h).some((p) => p !== NEWER && sized(p.kind, p.recipe));
+}
+
+/**
+ * Whether a player requires version 27 (`CLOCKED`): a piece with a clock standing in the home or an
+ * outpost, kept in a blueprint or a plan of the whole yard, or in an Undo entry; or a store of power
+ * that is not a whole number of halves, as only a clock leaves.
+ */
+export function needsClocks(y: Yard): boolean {
+  for (const yard of [y, ...y.outposts]) {
+    if (yard.charge % HALF_POWER !== 0) return true;
+    const h = yard.holders;
+    for (let r = 0; r < h.size; r++) if ((h.den[r] ?? 0) !== 0) return true;
+  }
+  if (y.blueprints.some((b) => b?.clocks !== undefined)) return true;
+  if (y.history.length === 0) return false;
+  return historyNamed(y.history.map(keptEntry), y.land.w * y.land.h).some((p) => p !== NEWER && p.clock);
 }
 
 /**

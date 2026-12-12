@@ -8,7 +8,7 @@ import { BURNS } from "./burns.ts";
 import { RULES } from "./kinds/list.ts";
 import { litAt, litOf } from "./power.ts";
 import { OWN } from "./sizes.ts";
-import { ALL_KINDS, DRAW, drawnAt, GIVES, HALF, type Kind, NONE } from "./tables.ts";
+import { ALL_KINDS, DRAW, drawnAt, GIVES, type Kind, NONE, POWER } from "./tables.ts";
 import { KIT, type Power, power, rewire } from "./wire.ts";
 import type { Yard } from "./yard.ts";
 
@@ -78,8 +78,8 @@ export function powerSummary(y: Yard): PowerSummary {
       kind: k,
       lit: of(t.lit, k),
       dark: of(t.dark, k),
-      drawn: of(t.drawn, k) / HALF,
-      each: [of(t.least, k) / HALF, of(t.most, k) / HALF],
+      drawn: of(t.drawn, k) / POWER,
+      each: [of(t.least, k) / POWER, of(t.most, k) / POWER],
     })),
   };
 }
@@ -93,24 +93,24 @@ export function powerSummary(y: Yard): PowerSummary {
 function burntBy(t: Tally, beyond: number): Int32Array {
   const out = new Int32Array(ALL_KINDS.length);
   const kinds = ALL_KINDS.filter((k) => BURNS[k] && of(t.lit, k) > 0).toSorted(
-    (a, b) => (BURNS[b]?.halves ?? 0) - (BURNS[a]?.halves ?? 0),
+    (a, b) => (BURNS[b]?.gives ?? 0) - (BURNS[a]?.gives ?? 0),
   );
   const [only] = kinds;
   if (kinds.length === 1 && only !== undefined) {
-    const halves = BURNS[only]?.halves ?? 0;
-    out[only] = halves > 0 ? Math.min(of(t.lit, only), Math.max(0, Math.round(beyond / halves))) : 0;
+    const gives = BURNS[only]?.gives ?? 0;
+    out[only] = gives > 0 ? Math.min(of(t.lit, only), Math.max(0, Math.round(beyond / gives))) : 0;
     return out;
   }
   let left = beyond;
   for (const k of kinds) {
     out[k] = Math.min(of(t.lit, k), of(t.fuelled, k));
-    left -= of(out, k) * (BURNS[k]?.halves ?? 0);
+    left -= of(out, k) * (BURNS[k]?.gives ?? 0);
   }
   for (const k of kinds) {
-    const halves = BURNS[k]?.halves ?? 0;
-    const more = halves > 0 ? Math.min(of(t.lit, k) - of(out, k), Math.max(0, Math.floor(left / halves))) : 0;
+    const gives = BURNS[k]?.gives ?? 0;
+    const more = gives > 0 ? Math.min(of(t.lit, k) - of(out, k), Math.max(0, Math.floor(left / gives))) : 0;
     out[k] = of(out, k) + more;
-    left -= more * halves;
+    left -= more * gives;
   }
   return out;
 }

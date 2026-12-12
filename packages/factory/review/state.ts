@@ -162,7 +162,7 @@ function outpostMaterial(o: F.Yard): Material {
   return {
     site: o.site,
     land: o.land.id ?? null,
-    charge: o.charge,
+    charge: o.charge / F.HALF_POWER,
     plots: o.plots.map((p) => F.plotName(o.land, p)),
     cleared: o.cleared.map((p) => F.plotName(o.land, p)),
     clearing: c && {
@@ -182,7 +182,7 @@ export function yardState(y: F.Yard): Readonly<Record<string, unknown>> {
   const away = F.awayOf(y);
   return {
     ...material(y),
-    clock: { tick: y.tick, at: y.at, charge: y.charge },
+    clock: { tick: y.tick, at: y.at, charge: y.charge / F.HALF_POWER },
     // The power as the page reads it (`power`), worked out again if the yard has not since it was read.
     power: F.power(y),
     history: y.history.map((e) => (e.site === null ? e.id : `${e.site}:${e.id}`)),

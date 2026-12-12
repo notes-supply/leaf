@@ -11,6 +11,7 @@
  */
 import { toBeat } from "./beat.ts";
 import { BURNS } from "./burns.ts";
+import { clockAt, drawOf, givesAt } from "./clocks.ts";
 import { BUFFER } from "./content/machines.ts";
 import { alight } from "./kinds/burner.ts";
 import { keep } from "./kinds/holder.ts";
@@ -49,7 +50,6 @@ import {
   GOALS,
   GRADED,
   GROW_OF,
-  HALF,
   holdsMost,
   isFolio,
   isItem,
@@ -68,6 +68,7 @@ import {
   PACE,
   placeAfter,
   places,
+  POWER,
   RECIPE,
   recipesFor,
   SINKS,
@@ -439,8 +440,11 @@ export function rewire(y: Yard): Wire {
   const n = kind.length;
   const work: number[] = [];
   const burners: number[] = [];
-  // Power in halves: a piece draws its kind's power once for each half its grade draws (`drawnAt`).
-  let steady = y.open.depot * HALF;
+  const clocked: number[] = [];
+  const fired: number[] = [];
+  const firedGives: number[] = [];
+  // Power in thousandths: a piece draws its kind's power once for each power its grade draws (`drawnAt`), on its clock's curve (`drawOf`).
+  let steady = y.open.depot * POWER;
   let demand = 0;
   for (let i = 0; i < n; i++) {
     const k = kind[i] ?? NONE;
@@ -448,11 +452,15 @@ export function rewire(y: Yard): Wire {
     // A piece of more than one tile is listed once, by its own tile, and has power if any of its tiles has.
     if (!r || !isOwn(y, i) || carries(k)) continue;
     if ((y.part[i] === 0 ? lit[i] : litBig(y, lit, i)) !== 1) continue;
+    const c = clockAt(y.holders, holderOf(y, i));
     if (r.work !== null) {
-      work.push(i);
-      demand += drawnAt(k, y.grade[i] ?? 0);
+      (c ? clocked : work).push(i);
+      demand += drawOf(y, i);
     } else if (r.steady !== null) steady += r.steady(KIT, y, i);
-    else if (BURNS[k]) burners.push(i);
+    else if (BURNS[k] && c) {
+      fired.push(i);
+      firedGives.push(givesAt(BURNS[k].gives, c));
+    } else if (BURNS[k]) burners.push(i);
   }
   const taken = new Uint8Array(n);
   for (let i = 0; i < n; i++) if (kind[i] !== NONE) taken[i] = sidesTaken(y, i);
@@ -463,6 +471,9 @@ export function rewire(y: Yard): Wire {
     taken,
     work: tileList(work, n),
     burners: tileList(burners, n),
+    clocked: tileList(clocked, n),
+    fired: tileList(fired, n),
+    firedGives: Int32Array.from(firedGives),
     recipes,
     allowsRecipe: allowedRecipes(recipes, ITEM_COUNT),
     steady,
@@ -473,14 +484,16 @@ export function rewire(y: Yard): Wire {
   };
   y.wire = wire;
   y.demand = demand;
-  y.supply = steady + burningNow(y, burners);
+  y.supply = steady + burningNow(y, burners) + burningNow(y, fired, firedGives);
   return wire;
 }
 
-/** The power what burns gives as it stands, in halves: each burning now (`alight`), as its kind says (`KindDef.burns`). */
-function burningNow(y: Yard, burners: readonly number[]): number {
+/** The power what burns gives as it stands, in thousandths: each burning now (`alight`), as its kind says (`KindDef.burns`), or as its clock has it (`gives`). */
+function burningNow(y: Yard, burners: readonly number[], gives?: readonly number[]): number {
   let burning = 0;
-  for (const i of burners) if (alight(KIT, y, i)) burning += BURNS[y.kind[i] ?? NONE]?.halves ?? 0;
+  burners.forEach((i, b) => {
+    if (alight(KIT, y, i)) burning += gives?.[b] ?? BURNS[y.kind[i] ?? NONE]?.gives ?? 0;
+  });
   return burning;
 }
 
@@ -510,7 +523,7 @@ export interface Power {
   readonly pace: number;
   /**
    * The whole per cent of ticks they work, rounded down, so a yard a little short is at 99%, never
-   * at 100%: worked out in whole halves of power, which no rounding of a fraction moves.
+   * at 100%: worked out in whole thousandths of power, which no rounding of a fraction moves.
    */
   readonly speed: number;
 }
@@ -519,8 +532,8 @@ export function power(y: Yard): Power {
   if (!y.wire) rewire(y);
   const short = y.demand > y.supply;
   return {
-    supply: y.supply / HALF,
-    demand: y.demand / HALF,
+    supply: y.supply / POWER,
+    demand: y.demand / POWER,
     pace: short ? y.supply / y.demand : 1,
     speed: short ? Math.floor((y.supply * 100) / y.demand) : 100,
   };
@@ -549,7 +562,7 @@ export const KIT: Kit = {
   DEADFALL,
   PACE,
   ACROSS,
-  HALF,
+  POWER,
   TOP,
   TINTS,
   SPAN_MOST,
@@ -572,6 +585,8 @@ export const KIT: Kit = {
   isFolio,
   isMaker,
   drawnAt,
+  drawOf,
+  clockAt,
   holdsMost,
   timesOf,
   makesThing,

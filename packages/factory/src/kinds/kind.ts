@@ -107,7 +107,7 @@ export interface Hooks {
    * it gathers, makes, studies or breaks): not when it has nothing to work on.
    */
   readonly work?: (k: Kit, y: Yard, i: number, r: number, speed: number, wire: Wire) => boolean;
-  /** Power it gives every tick where power reaches it, in halves: counted when the plumbing is worked out. */
+  /** Power it gives every tick where power reaches it, in thousandths: counted when the plumbing is worked out. */
   readonly steady?: (k: Kit, y: Yard, i: number) => number;
 
   /** Why it cannot be set down on the tile `i` facing `d`, beyond the ground, its lock, its limit and the price; or nothing. */

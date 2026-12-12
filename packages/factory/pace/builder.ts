@@ -136,7 +136,7 @@ export function powerOf(y: F.Yard): { gives: number; draws: number } {
     if (k === F.WHEEL && F.besideWater(y.land, i)) gives += F.GIVES[F.WHEEL] ?? 0;
     else if (k === F.BOILER) gives += F.GIVES[F.BOILER] ?? 0;
     else if (k === F.GATHERER || k === F.STUDY || F.isMaker(k))
-      draws += ((F.DRAW[k] ?? 0) * (F.DRAWN[y.grade[i] ?? 0] ?? F.HALF)) / F.HALF;
+      draws += ((F.DRAW[k] ?? 0) * (F.DRAWN[y.grade[i] ?? 0] ?? F.POWER)) / F.POWER;
   }
   return { gives, draws };
 }

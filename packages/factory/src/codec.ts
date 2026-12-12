@@ -28,6 +28,7 @@ import { isDir, plotState } from "./build.ts";
 import { fromBase64, toBase64 } from "./bytes.ts";
 import { type KeptPiece, keptPieces, packKept, unpackCells } from "./cells.ts";
 import { here } from "./clock.ts";
+import { chargeOf, keptCharge } from "./clocks.ts";
 import { NODES } from "./content/nodes.ts";
 import { tally, untally } from "./counted.ts";
 import { historyOf, keptEntry } from "./history.ts";
@@ -52,6 +53,7 @@ import {
   keptNames,
   knownAt10,
   knownHere,
+  needsClocks,
   needsCrateSizes,
   needsMouths,
   needsMouthWays,
@@ -63,7 +65,7 @@ import {
 } from "./named.ts";
 import { emptyYard } from "./newyard.ts";
 import { arrivalOf, fillBoard, goalsOnto } from "./orders.ts";
-import { keptOf, packPieces, type Piece, placed, unpackWays } from "./pieces.ts";
+import { keptOf, type Piece, placed, printOf, unpackWays } from "./pieces.ts";
 import { keptNames as keptPrintNames, namesOnto } from "./printname.ts";
 import { type KeptBlueprint, keptBlueprint, keptPrint } from "./prints.ts";
 import { retiredOf, toldKept } from "./retired.ts";
@@ -205,6 +207,16 @@ export const TO_TOWNS = 25;
  * as a newer Leaf's. Every other state is kept as before. The newest version this Leaf writes and reads.
  */
 export const TOWN_GIFTS = 26;
+/**
+ * 27: a player with a piece's clock anywhere (`clocks.ts`): standing in the home or an outpost, in a
+ * blueprint or a plan of the whole yard, or in Undo (`needsClocks`); or with a store of power that is
+ * not a whole number of halves, as only a clock leaves. Its pieces keep their clocks, and its stores
+ * of power (`charge`, an outpost's too) are kept in thousandths of a power, where every version
+ * before keeps them in halves. A Leaf of version 26 would run every clocked piece at 100% and let its
+ * clock go; it leaves this state as a newer Leaf's. Every other state is kept as before. The newest
+ * version this Leaf writes and reads.
+ */
+export const CLOCKED = 27;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -265,8 +277,9 @@ export interface Keep {
  */
 export function encode(y: Yard, keep: Keep = {}): string {
   const pieces = keptPieces(y);
-  const rec = record(y, keep, pieces);
-  return JSON.stringify({ v: versionFor(y, rec, pieces), ...rec });
+  const clocked = needsClocks(y);
+  const rec = record(y, keep, pieces, clocked);
+  return JSON.stringify({ v: clocked ? CLOCKED : versionFor(y, rec, pieces), ...rec });
 }
 
 /**
@@ -316,14 +329,14 @@ const toTown = (y: Yard): boolean => y.routes.some((r) => r.town !== null);
 const keptPrints = (raw: Rec): KeptBlueprint[] =>
   (Array.isArray(raw.blueprints) ? raw.blueprints : []).map(keptBlueprint);
 
-/** A yard as kept, but for its version. */
-function record(y: Yard, keep: Keep, pieces: readonly KeptPiece[]): Rec {
+/** A yard as kept, but for its version: `clocked`, as version 27 keeps it (`CLOCKED`). */
+function record(y: Yard, keep: Keep, pieces: readonly KeptPiece[], clocked: boolean): Rec {
   const away = keep.away === undefined ? y.away : keep.away;
   return {
     land: y.land.id ?? keptLandOf(y.land),
     ...(y.seed === null || keep.seed === false ? {} : { seed: y.seed }),
     tick: y.tick,
-    charge: y.charge,
+    charge: keptCharge(y.charge, clocked),
     at: y.at,
     till: y.till,
     bank: y.bank,
@@ -361,7 +374,7 @@ function record(y: Yard, keep: Keep, pieces: readonly KeptPiece[]): Rec {
       : {}),
     ...(keep.names === false ? {} : keptPrintNames(y)),
     ...(y.history.length > 0 ? { history: y.history.map(keptEntry), stamp: stampsOf(y) } : {}),
-    ...keptOutposts(y),
+    ...keptOutposts(y, clocked),
     ...keptRoutes(y),
     ...(y.towns.ways.length > 0 && (keep.towns === true || toTown(y)) ? { towns: townsKept(y.towns) } : {}),
     ...(y.gifts.length > 0 ? { gifts: giftsKept(y.gifts) } : {}),
@@ -490,6 +503,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  CLOCKED,
   TOWN_GIFTS,
   TO_TOWNS,
   CRATE_SIZE,
@@ -605,7 +619,7 @@ function blueprint(
   const [sx, sy] = planShift(print, shift);
   const line = (): number => Math.max(1, ...v.flatMap((p) => (LINED[p.kind] === 1 ? [p.grade ?? 1] : [])));
   const pieces: Piece[] = [];
-  for (const { kind: k, x: kx, y: ky, dir: d, span, recipe, open: lets, tint, ways, grade: kept } of v) {
+  for (const { kind: k, x: kx, y: ky, dir: d, span, recipe, open: lets, tint, ways, grade: kept, clock } of v) {
     const grade = regraded(k, kept, ungraded, preTransport, REGRADED, line);
     const [x, z] = [kx + sx, ky + sy];
     if (!isKind(k) || FIXED[k] === 1 || !isDir(d)) return null;
@@ -616,12 +630,12 @@ function blueprint(
       y: z,
       dir: d,
       span,
-      ...keptOf({ recipe, open: lets ? undefined : false, tint, ...unpackWays(ways), grade }, k),
+      ...keptOf({ recipe, open: lets ? undefined : false, tint, ...unpackWays(ways), grade, clock }, k),
     });
   }
   if (pieces.length === 0) return null;
   const all = print.whole;
-  return { pieces: packPieces(all ? pieces : placed(pieces, 0, 0, 0)), whole: all, ...planSite(print) };
+  return { ...printOf(all ? pieces : placed(pieces, 0, 0, 0), all), ...planSite(print) };
 }
 
 function keptAway(v: unknown): Away | null {
@@ -646,7 +660,7 @@ export function vouch(
   lands: Lands = NO_LANDS,
 ): Yard | null {
   const seed = "seed" in raw ? whole(raw.seed, 0xffffffff) : null;
-  const charge = whole(raw.charge, 1e9);
+  const charge = chargeOf(raw.charge, raw.v === CLOCKED);
   const tick = whole(raw.tick, 1e12);
   const at = whole(raw.at, 8.64e15);
   const till = whole(raw.till, TILL_MOST);
@@ -715,7 +729,7 @@ export function vouch(
   landOnto(y, raw, on);
   earn(y, stand(y, pieces, studied, ungraded, preTransport));
   // Its outposts, each on its own land, before its board is filled and its history read (`OUTPOSTS`).
-  return outpostsOnto(y, raw.outposts, lands, studied) ? finished(y, raw, tick) : null;
+  return outpostsOnto(y, raw.outposts, lands, studied, raw.v === CLOCKED) ? finished(y, raw, tick) : null;
 }
 
 /** A yard read back made whole, once its pieces and its outposts stand: its board filled, when its owner last saw it, its history and no news. */

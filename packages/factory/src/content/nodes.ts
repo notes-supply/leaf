@@ -75,6 +75,11 @@ export interface Unlocks {
   readonly rockets?: readonly string[];
   /** Launches may be spent on endless research (`content/tracks.ts`). */
   readonly tracks?: true;
+  /** A piece's clock may be set below 100%, and above it (`clocks.ts`). */
+  readonly underclock?: true;
+  readonly overclock?: true;
+  /** Overclock slots this adds to every yard of the player's: each unlock's add up (`clocks.ts`). */
+  readonly slots?: number;
 }
 
 /** A range that takes in every plot of any land: building from anywhere. */

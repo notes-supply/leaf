@@ -289,14 +289,16 @@ export function rateOf(k: Kit, y: Yard, i: number, recipe: Recipe | null): Machi
   const grade = y.grade[i] ?? 0;
   const lit = kind !== k.NONE && k.litAt(y, i);
   const share = lit ? k.pace(y) : 0;
-  const nominal = flatOut(k, y, i, kind, grade, recipe);
+  // A clock makes it turn out its share of its grade's flat out (`clocks.ts`).
+  const c = i < 0 ? null : k.clockAt(y.holders, k.holderOf(y, i));
+  const nominal = flatOut(k, y, i, kind, grade, recipe) * (c ? c.n / c.d : 1);
   const ahead = nominal > 0 ? carriedAhead(k, y, i) : Infinity;
   const effective = Math.min(nominal * share, ahead);
   return {
     nominal,
     share,
     effective,
-    draw: lit ? k.drawnAt(kind, grade) / k.HALF : 0,
+    draw: lit ? k.drawOf(y, i) / k.POWER : 0,
     most: nominal * share > ahead ? ahead : null,
   };
 }

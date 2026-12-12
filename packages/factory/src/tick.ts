@@ -13,11 +13,13 @@
  *
  * Every number is whole. Work is counted in half-ticks: a machine at grade 1 does 2 a tick, at grade
  * 2 3 and at grade 3 4, a gatherer at grade 4 5 (`PACE`), and a recipe of 12 ticks wants 24. A line
- * carries in eighths of a tile (`CARRY`): 2 a tick at grade 1, and 8 at grade 4. Power is counted in halves. When the yard is short of power the machines work on only some
+ * carries in twenty-fourths of a tile (`CARRY`). Power is counted in thousandths. A piece with a clock
+ * runs apart from the rest, after them (`clocks.ts`). When the yard is short of power the machines work on only some
  * ticks: each tick the power there is goes into a store (`charge`), and when the store holds all
  * that is drawn it is spent and every gatherer and machine works that tick. So with 3 power of every
- * 4 drawn they work 3 ticks in 4, exactly, and nothing is lost over time. A yard with power enough
- * works every tick and keeps nothing in the store.
+ * 4 drawn they work 3 ticks in 4, exactly, and nothing is lost over time; a clocked piece's share of
+ * the ticks it works multiplies that. A yard with power enough works every tick and keeps nothing in
+ * the store.
  *
  * A machine makes, and takes parts in for, only the recipes the plumbing says it may (`Wire.recipes`,
  * asked of `locked` when the plumbing is worked out).
@@ -44,7 +46,7 @@ import { BURNS, type Burns } from "./burns.ts";
 import { handOut } from "./kinds/holder.ts";
 import { carryOn } from "./kinds/line.ts";
 import { RULES } from "./kinds/list.ts";
-import { work as make } from "./kinds/maker.ts";
+import { begin, finish, work as make } from "./kinds/maker.ts";
 import { moveCarts } from "./routes.ts";
 import { ITEM_COUNT, NONE, PACE, RECIPE, SPANS, SPLITTER, TIMES_MOST, timesOf } from "./tables.ts";
 import {
@@ -58,7 +60,7 @@ import {
   stepTunnelPlain,
 } from "./transport.ts";
 import { DELIVERY, KIT, rewire, roomAt, sendOut } from "./wire.ts";
-import { holderOf, take, type Wire, type Yard } from "./yard.ts";
+import { holderOf, type Holders, take, type Wire, type Yard } from "./yard.ts";
 
 /**
  * Each kind's steps, by its number: in work and in handing on. A step many kinds share (a
@@ -92,7 +94,10 @@ export function step(y: Yard): void {
 /** One yard's part of a tick, at the tick its clock now says. */
 function run(y: Yard, wire: Wire, waiting: Uint8Array): void {
   const works = power(y, wire, waiting);
-  if (works) working(y, wire);
+  if (works) {
+    working(y, wire);
+    if (wire.clocked.length > 0) clocked(y, wire);
+  }
   handOn(y, wire, waiting);
   if (beats(y)) beat(y, wire);
 }
@@ -114,9 +119,10 @@ function power(y: Yard, wire: Wire, waiting: Uint8Array): boolean {
     if ((h.fuel[r] ?? 0) <= 0) takeFuel(y, i, r, burns, waiting);
     if ((h.fuel[r] ?? 0) > 0) {
       h.fuel[r] = (h.fuel[r] ?? 1) - 1;
-      supply += burns.halves;
+      supply += burns.gives;
     }
   }
+  if (wire.fired.length > 0) supply += fire(y, wire, waiting);
   y.supply = supply;
   const demand = wire.demand;
   const store = y.charge + supply;
@@ -140,6 +146,106 @@ function takeFuel(y: Yard, i: number, r: number, burns: Burns, waiting: Uint8Arr
     if (fuels.length > 1) h.making[r] = fuel.fuel;
     roomAt(y, i, waiting);
     return;
+  }
+}
+
+/**
+ * What the burners with a clock give, each as `power` has one burn: while it burns it gives its power
+ * times its clock (`Wire.firedGives`) and burns as many ticks of its fuel as its clock earns, carried
+ * exactly (`Holders.carry`), taking another piece as one burns out. What it owes past the fuel it has
+ * is carried, and burned from the next it takes.
+ */
+function fire(y: Yard, wire: Wire, waiting: Uint8Array): number {
+  const h = y.holders;
+  const { fired, firedGives } = wire;
+  let supply = 0;
+  for (let b = 0; b < fired.length; b++) {
+    const i = fired[b] ?? 0;
+    const burns = BURNS[y.kind[i] ?? NONE];
+    if (!burns) continue;
+    const r = holderOf(y, i);
+    if ((h.fuel[r] ?? 0) <= 0) takeFuel(y, i, r, burns, waiting);
+    if ((h.fuel[r] ?? 0) <= 0) continue;
+    supply += firedGives[b] ?? 0;
+    const d = h.den[r] ?? 1;
+    let owed = (h.carry[r] ?? 0) + (h.num[r] ?? 0);
+    while (owed >= d && (h.fuel[r] ?? 0) > 0) {
+      h.fuel[r] = (h.fuel[r] ?? 1) - 1;
+      owed -= d;
+      if ((h.fuel[r] ?? 0) === 0 && owed >= d) takeFuel(y, i, r, burns, waiting);
+    }
+    h.carry[r] = owed;
+  }
+  return supply;
+}
+
+/** Whether a piece holds as many finished things as it may, so does no work: one, or one for each machine it stands in for (`Holders.more`). */
+const full = (h: Holders, r: number, k: number): boolean =>
+  h.out[r] !== NONE && (h.more[r] ?? 0) + 1 >= (TIMES_MOST[k] ?? 1);
+
+/** The work a clocked row earns this tick, at `per` a tick unclocked: the whole units of it, the rest carried. */
+function earn(h: Holders, r: number, per: number): number {
+  const d = h.den[r] ?? 1;
+  const all = per * (h.num[r] ?? 0) + (h.carry[r] ?? 0);
+  const whole = Math.floor(all / d);
+  h.carry[r] = all - whole * d;
+  return whole;
+}
+
+/** The most steps a clocked machine that holds several finished things takes in a tick: each is at most an unclocked tick's work, and 250% is two and a half. */
+const STEPS = 3;
+
+/**
+ * The pieces with a clock do their work, after the rest, in the plumbing's order (`Wire.clocked`):
+ * each earns its unclocked tick's work times its clock (`earn`), but one holding as many finished
+ * things as it may, which does nothing, as in `working`. A machine works in units of its recipe's work
+ * (`clockedMaker`); any other does what it earned in one call of its kind's step, which finishes at
+ * most one thing and keeps what is past it in its work for the next: none can finish one a tick, even
+ * at 250% (`clocks.test.ts`).
+ */
+function clocked(y: Yard, wire: Wire): void {
+  const workers = wire.clocked;
+  const h = y.holders;
+  for (let c = 0; c < workers.length; c++) {
+    const i = workers[c] ?? 0;
+    const r = holderOf(y, i);
+    const k = y.kind[i] ?? NONE;
+    if (full(h, r, k)) continue;
+    const speed = PACE[y.grade[i] ?? 0] ?? 0;
+    const work = WORK[k];
+    if (work === make) clockedMaker(y, wire, i, r, k, speed);
+    else {
+      const whole = earn(h, r, speed);
+      if (whole > 0) work?.(KIT, y, i, r, whole, wire);
+    }
+  }
+}
+
+/**
+ * A clocked machine's work: it earns in its recipe's own units (half-ticks times the machines it
+ * stands in for, `timesOf`), so the carry is exact for an assembler too. One that holds a single
+ * finished thing adds it all and finishes at most one; one that holds several (an assembler) works in
+ * steps of an unclocked tick's work, at most `STEPS`, each finishing at most one, and before each
+ * after the first asks again that it has room for what it makes and the parts to begin the next,
+ * and that the next is a recipe of the same pace. What a step stopped would have done is not carried.
+ */
+function clockedMaker(y: Yard, wire: Wire, i: number, r: number, k: number, speed: number): void {
+  const h = y.holders;
+  if (h.making[r] === NONE && (h.idle[r] === 1 || !begin(KIT, y, i, r, wire))) return;
+  const rec = RECIPE[h.making[r] ?? NONE];
+  if (!rec) return;
+  const times = timesOf(k, rec);
+  const tickWork = speed * times;
+  let left = earn(h, r, tickWork);
+  const most = (TIMES_MOST[k] ?? 1) > 1 ? tickWork : left;
+  for (let s = 0; left > 0 && s < STEPS; s++) {
+    if (s > 0 && (full(h, r, k) || (h.making[r] === NONE && (h.idle[r] === 1 || !begin(KIT, y, i, r, wire))))) return;
+    const now = RECIPE[h.making[r] ?? NONE];
+    if (!now || timesOf(k, now) !== times) return;
+    const w = Math.min(left, most);
+    left -= w;
+    h.work[r] = (h.work[r] ?? 0) + w;
+    if ((h.work[r] ?? 0) >= now.work) finish(KIT, y, i, r, now, wire);
   }
 }
 

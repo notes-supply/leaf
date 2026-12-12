@@ -32,7 +32,7 @@ import { yardAt } from "./outposts.ts";
 import { waysOn } from "./pieces.ts";
 import { RETIRED_RESEARCH } from "./retired.ts";
 import { mixRoutes } from "./routes.ts";
-import { BLUEPRINTS_BEFORE, ITEM_COUNT, NODE_COUNT, NONE, SPAN_MOST } from "./tables.ts";
+import { BLUEPRINTS_BEFORE, HALF_POWER, ITEM_COUNT, NODE_COUNT, NONE, SPAN_MOST } from "./tables.ts";
 import { type Counts, holderOf, type Holders, PIECE_PARTS, tunnelOf, type Tunnels, type Yard } from "./yard.ts";
 
 /** The kinds a kind's first four bits name: what every yard's check was taken over before kinds went past them. */
@@ -117,6 +117,12 @@ function mixKept(y: Yard, mix: (v: number) => void): void {
     } else {
       mix(-3);
       mixBytes(b.pieces, mix);
+    }
+    // Its clocks, where any piece has one (`clocks.ts`).
+    const clocks = b?.clocks;
+    if (clocks) {
+      mix(-11);
+      for (let k = 0; k < clocks.length; k++) mix(clocks[k] ?? 0);
     }
   }
   mix(y.history.length);
@@ -266,7 +272,7 @@ export function check(y: Yard): number {
     h = Math.imul(h ^ v, 0x01000193);
   };
   mixNum(mix, y.tick);
-  mix(y.charge);
+  mixCharge(mix, y.charge);
   mixNum(mix, y.till);
   mixNum(mix, y.bank);
   mix(y.told);
@@ -290,7 +296,7 @@ export function check(y: Yard): number {
     if (!o) continue;
     mix(-5);
     mixNum(mix, o.site ?? 0);
-    mix(o.charge);
+    mixCharge(mix, o.charge);
     mixLand(o, mix);
     mixPieces(o, mix);
   }
@@ -346,6 +352,21 @@ function mixExtras(hs: Yard["holders"], r: number, mix: (n: number) => void): vo
   if (hs.also[r] !== NONE) mix(0x10000 | (hs.also[r] ?? 0));
   if ((hs.more[r] ?? 0) > 0) mix(0x20000 | (hs.more[r] ?? 0));
   if ((hs.mix[r] ?? 0) !== 0) mix(0x50000 | (hs.mix[r] ?? 0));
+  if ((hs.den[r] ?? 0) !== 0) {
+    mix(0x70000);
+    mix(hs.num[r] ?? 0);
+    mix(hs.den[r] ?? 0);
+    mix(hs.carry[r] ?? 0);
+  }
+}
+
+/** Mixes in a store of power: in halves, as every yard's was before the clock, while it is a whole number of them; else in thousandths, after a mark. */
+function mixCharge(mix: (v: number) => void, charge: number): void {
+  if (charge % HALF_POWER === 0) mix(charge / HALF_POWER);
+  else {
+    mix(-10);
+    mixNum(mix, charge);
+  }
 }
 
 /** A holder's row: what it is doing and holding, its work, and how many of each thing. */
