@@ -19,7 +19,6 @@ import {
   FUEL,
   heavyPad,
   holding,
-  HULL,
   ONE,
   PAD,
   put,
@@ -50,12 +49,10 @@ function apart(y: F.Yard, ticks: number): number {
   return -1;
 }
 
-test("a test pad fed by one charger at grade II with no way out clogs past 1,000 plain cells, and reads back as it was across the beats after", () => {
+test("a rocket's pad fed by one charger at grade II with no way out clogs past 1,000 plain cells, and reads back as it was across the beats after", () => {
   const y = bareYard(32, 30, [27, 25]);
-  const pad = put(y, "launchpad", [14, 14], 0);
-  fill(y, pad, HULL, 60);
-  fill(y, pad, FUEL, 240);
-  // The charger against its back, fed from a crate of cells behind it kept full: 90 a minute never holds the test rocket's 100 at once.
+  const pad = rocketPad(y);
+  // The charger against its back, fed from a crate of cells behind it kept full: 90 a minute never holds the rocket's 1,000 at once.
   put(y, "charger", [10, 14], 0, 2);
   const c = crate(y, [9, 14], 0, CELL, 0);
   pylons(y);
@@ -65,12 +62,12 @@ test("a test pad fed by one charger at grade II with no way out clogs past 1,000
     F.step(y);
   };
   while (plain() <= F.CLOGGED && y.tick < 20_000) run();
-  // A beat took it past: here 1,019 plain cells at tick 7,200.
+  // A beat took it past 1,000 plain cells.
   const past = y.tick;
   expect([
     past % F.CHARGED.beat,
     plain() > F.CLOGGED,
-    y.depot[F.item("testrocket")] ?? 0,
+    y.depot[F.item("rocket")] ?? 0,
     F.padAt(y, pad)?.clogged,
   ]).toEqual([0, true, 0, true]);
   // Kept and read back on every tick through the next two beats, then run on beside its copy.

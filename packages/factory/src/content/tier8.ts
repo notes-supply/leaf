@@ -1,6 +1,6 @@
 /**
  * Tier 8, the launch: its research, put on the end of `RESEARCH` (`research.ts`), and its nodes, put on
- * the end of `NODES` (`nodes.ts`), each in this order. A charged cell does not keep: every 20 seconds
+ * the end of `NODES` (`nodes.ts`), each in this order. A charged cell does not keep: every minute
  * every one in the yard loses a bar (`charge.ts`), and a launch pad launches only at a moment when it
  * holds all of its rocket's cells charged (`rockets.ts`). The gnomes' hats want plain cells, which keep;
  * Pipwick's test rocket wants 100 charged at once, and the commission a rocket, 1,000. The long works
@@ -24,7 +24,7 @@ export const TIER_8_RESEARCH: readonly ResearchInfo[] = [
     id: "charging",
     tier: 8,
     name: "The charger",
-    what: "Unlocks the charger: 2 by 2 tiles. It charges a cell to 3 bars. Every 20 seconds every charged cell loses 1 bar, wherever it is. With none left it is a cell again.",
+    what: "Unlocks the charger: 2 by 2 tiles. It charges a cell to 3 bars. Every minute every charged cell loses 1 bar, wherever it is. With none left it is a cell again.",
     cost: { star: 30000 },
     needs: ["cells"],
     unlocks: { kinds: ["charger"] },

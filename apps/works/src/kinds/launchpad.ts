@@ -86,6 +86,9 @@ function holding(p: StandingPrint): Row[] {
   ];
 }
 
+/** How long a cell charged to its last bar lives, in minutes: a beat for each bar (600 ticks a minute). */
+const CELL_LIFE = (CHARGED.bars.length * CHARGED.beat) / 600;
+
 /** The beat to come, the most it has held since its last launch or since the yard was opened, and what came in over the last minute, as its card says them. */
 function said(p: StandingPrint): Block[] {
   const l = p.launch;
@@ -100,7 +103,7 @@ function said(p: StandingPrint): Block[] {
     const over = c.seconds >= 60 ? "the last minute" : `the last ${c.seconds} second${c.seconds === 1 ? "" : "s"}`;
     const holds = whole(pad.rocket.cells);
     blocks.push({
-      body: `In ${over}, ${whole(c.came)} charged cells came in. To hold ${holds} at once, it needs about ${perMinute(pad.rocket.cells * 1.1)}.`,
+      body: `In ${over}, ${whole(c.came)} charged cells came in. To hold ${holds} at once, it needs about ${perMinute((pad.rocket.cells * 1.1) / CELL_LIFE)}.`,
     });
   }
   return blocks;
