@@ -29,10 +29,10 @@ function lit(y: F.Yard): void {
   F.changed(y);
 }
 /** A piece of a kind and grade at (x, z), facing east, told to make tools where it makes them: its own tile. */
-function piece(y: F.Yard, kind: string, x: number, z: number, grade = 1): number {
-  const did = F.build(y, F.kind(kind as F.KindName), x, z, 0, Infinity, { grade });
+function piece(y: F.Yard, kind: F.KindName, x: number, z: number, grade = 1): number {
+  const did = F.build(y, F.kind(kind), x, z, 0, Infinity, { grade });
   if (!did.ok) throw new Error(did.why);
-  if (F.makesThing(F.kind(kind as F.KindName), TOOL)) expect(F.setRecipe(y, x, z, TOOL)).toBeNull();
+  if (F.makesThing(F.kind(kind), TOOL)) expect(F.setRecipe(y, x, z, TOOL)).toBeNull();
   return F.at(y, x, z);
 }
 const clockOf = (y: F.Yard, i: number): F.Clock | null => F.clockAt(y.holders, F.holderOf(y, F.pieceOf(y, i)));
@@ -200,7 +200,7 @@ describe("what a clocked piece carries, over random play", () => {
   test("is conserved: done never past earned, and short of it by less than a unit a clock change; fuel burned never short of power given; every reload the yard it was", () => {
     for (let run = 0; run < 240; run++) {
       const r = seeded(run + 1);
-      const pick = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)] as T;
+      const pick = (): readonly [number, number] => CLOCKS[Math.floor(r() * CLOCKS.length)] ?? [1, 1];
       const [kind, grade, x, z] = KINDS[run % KINDS.length] ?? KINDS[0];
       let y = yard();
       const i = piece(y, kind, x, z, grade);
@@ -219,7 +219,7 @@ describe("what a clocked piece carries, over random play", () => {
       };
       for (let t = 0; t < 300; t++) {
         const roll = r();
-        const [n, d] = pick(CLOCKS);
+        const [n, d] = pick();
         const before = clockNow();
         if (roll < 0.05) clocked(y, i, n, d);
         else if (roll < 0.08)
