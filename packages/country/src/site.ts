@@ -1267,6 +1267,59 @@ function ownPlotsOn(
   });
 }
 
+/**
+ * Whether any thing in the ground on plot `p` of a built yard's old land was worked from its land, the plot counted as
+ * bought: a tile of it with a tile beside it reached from the depot, across and down over its own plots and `p` (no
+ * water, no redwood), and under anything by tunnel as far as its tunnels ran (`span`).
+ */
+function workedBefore(b: Built, p: number): boolean {
+  const n = b.w * b.h;
+  const mine = (i: number): boolean => {
+    const q = b.plot[i] ?? NONE;
+    return (q === p || b.plots[q]?.owned === true) && b.water[i] === 0 && b.trunk[i] === 0;
+  };
+  const reached = new Uint8Array(n);
+  const start = b.depot[1] * b.w + b.depot[0];
+  const todo = mine(start) ? [start] : [];
+  for (const i of todo) reached[i] = 1;
+  const near = new Int32Array(4);
+  for (let k = 0; k < todo.length; k++) {
+    const i = todo[k] ?? 0;
+    const [x, z] = [i % b.w, Math.floor(i / b.w)];
+    for (const j of besideOf(i, b.w, b.h, near))
+      if (j >= 0 && reached[j] === 0 && mine(j)) {
+        reached[j] = 1;
+        todo.push(j);
+      }
+    for (const [sx, sz] of [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+    ] as const) {
+      const [ax, az] = [x + sx, z + sz];
+      if (ax < 0 || az < 0 || ax >= b.w || az >= b.h || !mine(az * b.w + ax)) continue;
+      for (let s = 1; s <= b.span; s++) {
+        const [ex, ez] = [x + sx * (s + 2), z + sz * (s + 2)];
+        if (ex < 0 || ez < 0 || ex >= b.w || ez >= b.h) break;
+        const e = ez * b.w + ex;
+        if (mine(e) && reached[e] === 0) {
+          reached[e] = 1;
+          todo.push(e);
+        }
+      }
+    }
+  }
+  for (let i = 0; i < n; i++)
+    if (
+      b.plot[i] === p &&
+      (b.deposit[i] ?? NONE) !== NONE &&
+      besideOf(i, b.w, b.h, near).some((j) => j >= 0 && reached[j] === 1)
+    )
+      return true;
+  return false;
+}
+
 /** The id a plot a yard could buy next carries on under on its land laid again. */
 export const offerId = (id: string): string => `n-${baseId(id)}`;
 
@@ -1396,15 +1449,17 @@ function crownOn(
     // Room for its water and redwoods to lie clear of its ground's ways through (as many tiles again as its water, two a redwood).
     const room = was.holds.water + 2 * was.holds.trees;
     const least = Math.max(was.tiles, sn);
-    return sn === 0 ? [] : [{ p, mx: sx / sn, mz: sz / sn, tiles: least + room, least }];
+    return sn === 0 ? [] : [{ p, mx: sx / sn, mz: sz / sn, tiles: least + room, least, reach: workedBefore(b, p) }];
   });
   // The land's edge: free tiles beside its dry ground. One flood from it: each free tile's distance, a little uneven, and
   // the tile of the edge it is nearest.
   const dist = new Int32Array(n).fill(-1);
   const src = new Int32Array(n).fill(-1);
   const uneven = smoothOf(salt);
-  const cost = (i: number): number => 5 + Math.floor(2 * uneven(i % g.w, Math.floor(i / g.w)));
-  const edge = Array.from(on.plot.keys()).filter((i) => open(i) && besideOf(i, g.w, g.h, near).some((j) => dry(j)));
+  const costs = new Uint8Array(n);
+  const cost = (i: number): number => (costs[i] ||= 5 + Math.floor(2 * uneven(i % g.w, Math.floor(i / g.w))));
+  const edge: number[] = [];
+  for (let i = 0; i < n; i++) if (open(i) && besideOf(i, g.w, g.h, near).some((j) => dry(j))) edge.push(i);
   const steps: number[][] = [[...edge]];
   for (const e of edge) [dist[e], src[e]] = [0, e];
   for (let d = 0; d < steps.length; d++)
@@ -1469,11 +1524,12 @@ function crownOn(
   const deepAt = round.map((e) => Math.max(0, ...(cellOf.get(e) ?? []).map((i) => dist[i] ?? 0)) / 5.5);
   // Nor beside land of its own its depot does not reach (across water from it): a plot bought there could not be worked.
   const reachedOwn = ownReached(g, on, from, [b.depot[0] + dx, b.depot[1] + dy], b.span);
-  // Where the land its depot reaches has too little edge for them all (land of its own across water, no tunnel yet), the
-  // rest lie by the land apart, as they lay by it before: `apart` lets them, from the fourth sizing on.
+  // Where the land its depot reaches has too little edge for them all (land of its own across water, no tunnel yet), those
+  // whose things were not worked from its land before lie by the land apart, as they did: `apart` lets them, from the
+  // fourth sizing on (`workedBefore`).
   const sizing = { apart: false };
-  const unreached = (t: number): boolean =>
-    !sizing.apart && !besideOf(at(t), g.w, g.h, near).some((j) => j >= 0 && reachedOwn[j] === 1);
+  const cutOff = (t: number): boolean => !besideOf(at(t), g.w, g.h, near).some((j) => j >= 0 && reachedOwn[j] === 1);
+  const unreached = (t: number): boolean => !sizing.apart && cutOff(t);
   const shallow = (t: number): boolean => {
     if (unreached(t)) return true;
     // A stretch of edge by reached land shorter than a front is no place for one.
@@ -1547,7 +1603,14 @@ function crownOn(
       deeper === 0 ? Math.min(sideOf(o.tiles, k), share) : deeper < 2 ? Math.min(sideMost(o.tiles), share) : FRONT;
     let [len, held] = [0, 0];
     const ask = o.tiles * (deeper < 3 ? SPARE : 1);
-    for (; (len < least || held < ask) && len < round.length && !unreached(t0 + len); len++)
+    for (
+      ;
+      (len < least || held < ask) &&
+      len < round.length &&
+      !unreached(t0 + len) &&
+      !(o.reach && sizing.apart && cutOff(t0 + len));
+      len++
+    )
       held += within(t0 + len, deep);
     return len;
   };
@@ -1559,7 +1622,7 @@ function crownOn(
     let t = start;
     const lens: number[] = [];
     for (const [k, o] of order.entries()) {
-      while (shallow(t) && t - start < round.length) t++;
+      while ((shallow(t) || (o.reach && sizing.apart && cutOff(t))) && t - start < round.length) t++;
       lens.push(lengthAt(t, o, k, deeper));
       t += lens[k] ?? 0;
     }
@@ -1573,7 +1636,9 @@ function crownOn(
       laid = true;
       for (const [k, o] of order.entries()) {
         let skip = 0;
-        while (shallow(pos + skip) && pos + skip < end) skip++;
+        // One whose things were worked from the land before fronts the land its depot reaches, wherever it lies.
+        const apartFor = (t: number): boolean => o.reach && sizing.apart && cutOff(t);
+        while ((shallow(pos + skip) || apartFor(pos + skip)) && pos + skip < end) skip++;
         if (skip > 0) fieldsIn(skip);
         const len = lengthAt(pos, o, k, deeper);
         const rest = lens.slice(k + 1).reduce((a, l) => a + l, 0);
@@ -1617,8 +1682,14 @@ function crownOn(
   }
   // Nearest the land first, its far edge a little uneven (`DEPTH_SWAY` tiles, smoothly), so depths wander.
   const deepSway = smoothOf(hashU(salt, 0xdee9, 0), KNOT - 2);
-  const keyOf = (i: number): number =>
-    (dist[i] ?? 0) + 5.5 * DEPTH_SWAY * (2 * deepSway(i % g.w, Math.floor(i / g.w)) - 1);
+  const keys = new Float64Array(n).fill(NaN);
+  const keyOf = (i: number): number => {
+    const k = keys[i] ?? NaN;
+    if (!Number.isNaN(k)) return k;
+    const key = (dist[i] ?? 0) + 5.5 * DEPTH_SWAY * (2 * deepSway(i % g.w, Math.floor(i / g.w)) - 1);
+    keys[i] = key;
+    return key;
+  };
   for (const tiles of regionOf) tiles.sort((a, z) => keyOf(a) - keyOf(z) || a - z);
   const claim = new Int32Array(n).fill(-1);
   const tilesOf: number[][] = fronts.map(() => []);
@@ -2244,6 +2315,156 @@ const fieldOf = (g: SiteGround, on: Laying, free: Uint8Array) => ({
 });
 
 /**
+ * Each thing laid on a natural plot workable once the plot is bought, the plots bought in the order their steps open
+ * them (12-12, the lead): a plot beside owned land bought alone, any other with the plots of the steps up to its own
+ * (`unworkedPlots`); from the depot, a gatherer on a tile of a thing must have a tile beside it reached to put out on. A bed tile that could not be worked
+ * moves to a free tile of its own plot that can, beside its bed where one is; where its plot has none, to the nearest
+ * plot of the same step that has. Plots are `of`'s natural plots (each `steps`) and the first plots the yard does not
+ * own (`on.plot`'s, as places in `firsts`); the yard owns its own plot and those relaid round what it built.
+ */
+function workableBeds(
+  g: SiteGround,
+  on: Laying,
+  of: Int32Array,
+  steps: readonly number[],
+  firsts: readonly PlotParts[],
+  depot: readonly [number, number],
+  laid: Laid[],
+): void {
+  const n = g.w * g.h;
+  const near = new Int32Array(4);
+  const count = steps.length;
+  // Each tile's plot as one number: a natural plot as itself, a first plot not owned after them; owned land -1.
+  const owned = (q: number): boolean => firsts[q]?.id === YARD_PLOT || (firsts[q]?.id.startsWith("r-") ?? false);
+  const plotAt = (i: number): number => {
+    const q = on.plot[i] ?? NONE;
+    if (q < firsts.length) return owned(q) ? -1 : count + q;
+    const p = of[i] ?? -1;
+    return p < 0 ? -2 : p;
+  };
+  const stepOf = (p: number): number => (p < count ? (steps[p] ?? Infinity) : (firsts[p - count]?.step ?? Infinity));
+  const stepAt = (i: number): number => {
+    const p = plotAt(i);
+    return p === -1 ? -1 : p < 0 ? Infinity : stepOf(p);
+  };
+  const walks = (i: number): boolean => g.inside[i] === 1 && on.water[i] === 0 && on.trunk[i] === 0;
+  // When each tile is first reached: by the step its plots are bought at.
+  const when = new Float64Array(n).fill(Infinity);
+  const start = depot[1] * g.w + depot[0];
+  const order = [-1, ...new Set(steps)].toSorted((a, b) => a - b);
+  let frontier = walks(start) ? [start] : [];
+  for (const i of frontier) when[i] = -1;
+  const waiting: number[] = [];
+  for (const s of order) {
+    const todo = [...frontier, ...waiting.splice(0)];
+    for (let k = 0; k < todo.length; k++) {
+      const i = todo[k] ?? 0;
+      for (const j of besideOf(i, g.w, g.h, near)) {
+        if (j < 0 || when[j] !== Infinity || !walks(j)) continue;
+        if (stepAt(j) > s) {
+          waiting.push(i);
+          continue;
+        }
+        when[j] = s;
+        todo.push(j);
+      }
+    }
+    frontier = [];
+  }
+  const tilesOf = new Map<number, number[]>();
+  for (let i = 0; i < n; i++) {
+    const p = plotAt(i);
+    if (p >= 0) (tilesOf.get(p) ?? tilesOf.set(p, []).get(p) ?? []).push(i);
+  }
+  const reachedIn = new Map<number, { readonly got: Set<number>; readonly base: (j: number) => boolean }>();
+  const reachOf = (p: number): { readonly got: Set<number>; readonly base: (j: number) => boolean } => {
+    const had = reachedIn.get(p);
+    if (had !== undefined) return had;
+    const tiles = tilesOf.get(p) ?? [];
+    const sp = stepOf(p);
+    const byFirst = tiles.some((i) => besideOf(i, g.w, g.h, near).some((j) => j >= 0 && plotAt(j) === -1));
+    const base = (j: number): boolean => (byFirst ? when[j] === -1 : (when[j] ?? Infinity) <= sp && plotAt(j) !== p);
+    const mine = new Set(tiles);
+    const got = new Set(tiles.filter((i) => walks(i) && besideOf(i, g.w, g.h, near).some((j) => j >= 0 && base(j))));
+    const todo = [...got];
+    for (let k = 0; k < todo.length; k++)
+      for (const j of besideOf(todo[k] ?? 0, g.w, g.h, near))
+        if (j >= 0 && mine.has(j) && !got.has(j) && walks(j)) {
+          got.add(j);
+          todo.push(j);
+        }
+    const out = { got, base };
+    reachedIn.set(p, out);
+    return out;
+  };
+  const workedIn = (i: number, p: number): boolean => {
+    const r = reachOf(p);
+    return besideOf(i, g.w, g.h, near).some((j) => j >= 0 && (r.got.has(j) || r.base(j)));
+  };
+  const nameOf = (d: number): DepositName | undefined => DEPOSITS.find((x) => item(x) === d);
+  const middle = (tiles: readonly number[]): [number, number] => {
+    let [x, z] = [0, 0];
+    for (const t of tiles) [x, z] = [x + (t % g.w), z + Math.floor(t / g.w)];
+    return [x / Math.max(1, tiles.length), z / Math.max(1, tiles.length)];
+  };
+  // Each plot's free tiles a gatherer could work, found once; a tile given a thing is skipped after.
+  const freeIn = new Map<number, number[]>();
+  const freeOf = (p: number): number[] => {
+    const had = freeIn.get(p);
+    if (had !== undefined) return had;
+    const out = (tilesOf.get(p) ?? []).filter((t) => on.deposit[t] === NONE && walks(t) && workedIn(t, p));
+    freeIn.set(p, out);
+    return out;
+  };
+  const middles = new Map([...tilesOf].map(([p, ts]) => [p, middle(ts)]));
+  for (const [p, tiles] of tilesOf) {
+    const s = stepOf(p);
+    const bad = tiles.filter((i) => on.deposit[i] !== NONE && !(walks(i) && workedIn(i, p)));
+    for (const d of new Set(bad.map((i) => on.deposit[i] ?? NONE))) {
+      const moving = bad.filter((i) => on.deposit[i] === d);
+      const name = nameOf(d);
+      // Beside its bed where it can: of the free tiles that can be worked, the nearest the bed's middle.
+      const bed = tiles.filter((t) => on.deposit[t] === d && !moving.includes(t));
+      const [mx, mz] = middle(bed.length > 0 ? bed : moving);
+      const far = (t: number): number => ((t % g.w) - mx) ** 2 + (Math.floor(t / g.w) - mz) ** 2;
+      // Its own plot first, then the plots of the same step, the nearest first.
+      const others = [...tilesOf.keys()]
+        .filter((o) => o !== p && o < count === p < count && stepOf(o) === s)
+        .map((o) => {
+          const [ox, oz] = middles.get(o) ?? [0, 0];
+          return { o, far: (ox - mx) ** 2 + (oz - mz) ** 2 };
+        })
+        .toSorted((x, c) => x.far - c.far || x.o - c.o)
+        .map((x) => x.o);
+      let k = 0;
+      for (const q of [p, ...others]) {
+        if (k >= moving.length) break;
+        const room = freeOf(q)
+          .filter((t) => on.deposit[t] === NONE)
+          .toSorted((x, c) => far(x) - far(c) || x - c);
+        for (const to of room) {
+          if (k >= moving.length) break;
+          const i = moving[k++] ?? 0;
+          on.deposit[i] = NONE;
+          on.deposit[to] = d;
+          if (name !== undefined && q !== p) {
+            const [from, into] = [p < count ? laid[p] : undefined, q < count ? laid[q] : undefined];
+            if (from) from.tiles[name]--;
+            if (into) into.tiles[name]++;
+          }
+        }
+      }
+      // Nowhere to go: a tile no one could work is no tile of it.
+      for (; k < moving.length; k++) {
+        on.deposit[moving[k] ?? 0] = NONE;
+        const from = p < count && name !== undefined ? laid[p] : undefined;
+        if (from && name !== undefined) from.tiles[name]--;
+      }
+    }
+  }
+}
+
+/**
  * The natural plots grown on a site (`of`, `count`), round the plots laid first (`first`: a home's
  * stamp, or an outpost's house plot, the last ring among them `last`): their rings, deposits, prices
  * and names, numbered after the first, the nearest the depot first ring by ring; and the land's parts.
@@ -2293,6 +2514,7 @@ function naturalOn(
     steps,
     heldOf(on, first.plots),
   );
+  workableBeds(g, on, grown.of, steps, first.plots, first.depot, laid);
   const facts = factsOf(g, grown.of, laid, on.water, first.depot, rule.plots.about);
   const priced = pricesOf(
     facts.map((f, p) => ({

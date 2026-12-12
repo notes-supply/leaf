@@ -335,9 +335,10 @@ function mendOnce(field: Field, of: Int32Array, count: number): boolean {
 /** Each plot's tiles, in order. */
 function tilesOf(of: Int32Array, count: number): number[][] {
   const tiles: number[][] = Array.from({ length: count }, () => []);
-  of.forEach((p, i) => {
+  for (let i = 0; i < of.length; i++) {
+    const p = of[i] ?? -1;
     if (p >= 0) tiles[p]?.push(i);
-  });
+  }
   return tiles;
 }
 

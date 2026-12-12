@@ -1,5 +1,4 @@
 import type { PlayerId } from "@sequoia-leaf/core";
-import { builtOf } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
 import { Effect, Option } from "effect";
 
@@ -55,12 +54,12 @@ export const homes = Effect.gen(function* () {
       const placed = yield* play.place(
         playing,
         GAMES.works,
-        // Its land made from its own region's ground, the site set in that region's tiles: a yard that has built nothing
-        // but its depot (a new member's first take, or a move of one) here at once, a new yard's small land, gated as the
-        // worker gates a claim; any other in a worker (`layInWorker`).
+        // Its land made from its own region's ground, the site set in that region's tiles: a yard that has bought no plot
+        // (a new member's first take, or a move of a small yard) here at once, its land small, gated as the worker gates
+        // a claim; any other in a worker (`layInWorker`).
         (text, bodies) => {
           const y = F.decode(text, landsOf(text, bodies));
-          if (y !== null && builtOf(y).fresh)
+          if (y !== null && y.plots.length <= 1)
             return Effect.sync(() => {
               const { ground, site: local } = regions.ground(sited);
               const made = placing(ground, local, sited.place, text, bodies, claims.waysFrom(site) ?? []);

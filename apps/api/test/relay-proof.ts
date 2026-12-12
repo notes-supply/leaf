@@ -107,6 +107,13 @@ const moves = { made: 0, refused: 0, bad: 0 };
 const boxes: string[] = [];
 /** Each yard laid, as the check measured it. */
 const shapes: Relay[] = [];
+// Natural plots holding a thing a gatherer cannot work once bought (12-12, the lead), laid and moved.
+const unworked = { plots: 0, yards: 0 };
+const countUnworked = (y: F.Yard): void => {
+  const n = F.unworkedPlots(y).length;
+  unworked.plots += n;
+  unworked.yards += n > 0 ? 1 : 0;
+};
 const tally = { laid: 0, whole: 0, output: 0, goalHarder: 0, dearer: 0, lessRoom: 0 };
 const explained: string[] = [];
 const returned: number[] = [];
@@ -140,6 +147,7 @@ for (const [stage, y] of yards()) {
       continue;
     }
     tally.laid++;
+    countUnworked(after);
     const r = relayOf(before, after, home === null ? {} : { after: gateIn(home.site) });
     looks.push(r.look);
     for (const [kind] of SHAPES) if (r.lost.includes(kind)) shapeFails.set(kind, (shapeFails.get(kind) ?? 0) + 1);
@@ -182,6 +190,7 @@ for (const [stage, y] of yards()) {
       if (there === null) moves.refused++;
       else {
         moves.made++;
+        countUnworked(there);
         const g = gateOf(after, there);
         const sale = forSale(after, there);
         if (g.worth[1] !== g.worth[0] || g.lost.length > 0 || sale.gone + sale.dearer + sale.cheaper > 0) {
@@ -230,6 +239,23 @@ console.log(
 console.log(
   `moved to another home after: ${moves.made} moves (${moves.refused} refused there), ${moves.bad} lost worth, progress or a price (must be 0)`,
 );
+// And a fresh claim on every home site.
+const claimed = F.encode(F.create({ seed: 68117 }));
+const fresh = { sites: 0, plots: 0, yards: 0 };
+for (const { site, place } of homes) {
+  const z = placing(ground, site, place, claimed, new Map());
+  if ("refused" in z) continue;
+  const y = F.decode(z.text, landsOf(z.text, new Map([[z.record.id, z.record.body]])));
+  if (y === null) continue;
+  fresh.sites++;
+  const n = F.unworkedPlots(y).length;
+  fresh.plots += n;
+  fresh.yards += n > 0 ? 1 : 0;
+}
+console.log(
+  `natural plots holding a thing that cannot be worked once bought: ${unworked.plots} in ${unworked.yards} yards laid or moved, ${fresh.plots} in ${fresh.yards} of ${fresh.sites} fresh claims (must be 0)`,
+);
+bad += unworked.plots + fresh.plots;
 // Random carried water (12-11, the lead): the pond layer holds the bound however the ground lies.
 const fuzzed = fuzzWater(2000);
 console.log(

@@ -111,3 +111,20 @@ describe("the largest yards (12-10: three members' needed more than any site had
     expect(holding.length - refused.length).toBeGreaterThanOrEqual(12);
   }, 300_000);
 });
+
+describe("a fresh claim's plots (Astra 12-12: site 103's Tar Pits could not be worked once bought)", () => {
+  it("lays each thing in a plot where a gatherer can work it once the plot is bought", () => {
+    const at = homes.find((h) => String(h.site.id) === "103");
+    if (at === undefined) throw new Error("no site 103");
+    const z = placing(ground, at.site, at.place, F.encode(F.create({ seed: 68117 })), new Map());
+    if ("refused" in z) throw new Error(z.why);
+    const land = F.landFromRecord(z.record.body, z.record.id);
+    const y = land === null ? null : F.decode(z.text, new Map([[z.record.id, land]]));
+    if (y === null) throw new Error("did not decode");
+    const tar = y.land.plots.find((p) => p.id === "tar-pits");
+    expect(
+      tar && Array.from(y.land.plot.keys()).some((i) => y.land.plot[i] === tar.plot && y.land.deposit[i] !== F.NONE),
+    ).toBe(true);
+    expect(F.unworkedPlots(y).map((p) => y.land.plots[p]?.id)).toEqual([]);
+  });
+});

@@ -127,3 +127,49 @@ export function workedIn(y: Yard, p: Plot): Map<number, number> {
     if (!owned) y.plots.splice(y.plots.indexOf(p), 1);
   }
 }
+
+/**
+ * The plots a yard does not own holding a thing in the ground a gatherer cannot work once the plot is bought, the plots
+ * bought in the order the land's steps open them (12-12, the lead): a plot beside its land bought alone, any other with
+ * the plots bought before it (`boughtBefore`); each tile of a thing in it workable from what the yard then reaches.
+ */
+export function unworkedPlots(y: Yard): Plot[] {
+  const owned = [...y.plots];
+  const out: Plot[] = [];
+  const { land } = y;
+  try {
+    for (const p of land.plots) {
+      if (owned.includes(p.plot)) continue;
+      const tiles = Array.from(land.plot.keys()).filter((i) => land.plot[i] === p.plot);
+      if (!tiles.some((i) => (land.deposit[i] ?? NONE) !== NONE)) continue;
+      const byLand = (land.touch[p.plot] ?? []).some((q) => owned.includes(q));
+      const before = byLand ? [] : boughtBefore(y, owned, p.plot);
+      y.plots.splice(0, y.plots.length, ...owned, ...before, p.plot);
+      const reached = reachedOf(y);
+      if (tiles.some((i) => (land.deposit[i] ?? NONE) !== NONE && !workable(y, reached, i))) out.push(p.plot);
+    }
+  } finally {
+    y.plots.splice(0, y.plots.length, ...owned);
+  }
+  return out;
+}
+
+/**
+ * The plots bought before plot `p`, not beside the yard's land: every plot of the steps up to its own that can be bought
+ * by then, a plot bought only touching the yard's land (`plotState`), in whatever order within a step.
+ */
+function boughtBefore(y: Yard, owned: readonly Plot[], p: Plot): Plot[] {
+  const { land } = y;
+  const step = land.plots[p]?.step ?? 0;
+  const have = new Set([...owned, p]);
+  const out: Plot[] = [];
+  const todo = [...owned];
+  for (let k = 0; k < todo.length; k++)
+    for (const r of land.touch[todo[k] ?? p] ?? [])
+      if (!have.has(r) && (land.plots[r]?.step ?? Infinity) <= step) {
+        have.add(r);
+        out.push(r);
+        todo.push(r);
+      }
+  return out;
+}
