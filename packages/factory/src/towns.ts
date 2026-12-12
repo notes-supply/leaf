@@ -262,3 +262,24 @@ export function capOf(want: Counts, givers: number): Counts {
   for (const k of ALL_ITEMS) if ((want[k] ?? 0) > 0) cap[k] = Math.ceil((want[k] ?? 0) / Math.max(1, givers));
   return cap;
 }
+
+/** How much of a member's gift to an order counts toward their share: of each good it wants, no more than `cap` (`capOf`). */
+export function countedOf(want: Counts, cap: Counts, gave: Counts): number {
+  let n = 0;
+  for (const k of ALL_ITEMS) if ((want[k] ?? 0) > 0) n += Math.min(gave[k] ?? 0, cap[k] ?? 0);
+  return n;
+}
+
+/** A member's Coins when an order that pays `pay` fills: their part of all that counted (`counted` of `total`), rounded down. */
+export const shareOf = (pay: number, counted: number, total: number): number =>
+  total <= 0 ? 0 : Math.floor((pay * counted) / total);
+
+/**
+ * The most a member's `counted` can bring when an order fills. An order fills only when each good it wants is made, so
+ * all that counts is never less than all it wants, and the share never more than `shareOf` that.
+ */
+export function mostShareOf(want: Counts, pay: number, counted: number): number {
+  let all = 0;
+  for (const k of ALL_ITEMS) all += want[k] ?? 0;
+  return shareOf(pay, counted, all);
+}

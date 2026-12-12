@@ -313,3 +313,28 @@ describe("drawing an order", () => {
     );
   });
 });
+
+describe("a member's share of an order", () => {
+  const order = (goods: Record<string, number>): F.Counts => F.untally(goods, 1e9);
+  const want = order({ ingot: 390, gear: 350, hamper: 230 });
+  const cap = F.capOf(want, 4);
+
+  it("counts each good the order wants up to the cap, and nothing it does not want", () => {
+    expect(F.countedOf(want, cap, order({ ingot: 120, gear: 10, plank: 500 }))).toBe(98 + 10);
+  });
+
+  it("pays a member their part of all that counted, rounded down, and nothing when nothing counted", () => {
+    expect(F.shareOf(1_400, 98, 970)).toBe(141);
+    expect(F.shareOf(1_400, 0, 970)).toBe(0);
+    expect(F.shareOf(1_400, 5, 0)).toBe(0);
+  });
+
+  it("is at most the share of all the order wants, the least that can count when it fills", () => {
+    expect(F.mostShareOf(want, 1_400, 98)).toBe(141);
+    expect(F.mostShareOf(want, 1_400, F.countedOf(want, cap, cap))).toBe(352);
+    // Four members each giving all they may fill it, and each is paid no more than that.
+    const total = 4 * F.countedOf(want, cap, cap);
+    expect(total).toBeGreaterThanOrEqual(970);
+    expect(F.shareOf(1_400, F.countedOf(want, cap, cap), total)).toBeLessThanOrEqual(352);
+  });
+});

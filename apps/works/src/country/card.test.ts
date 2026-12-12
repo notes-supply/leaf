@@ -30,6 +30,7 @@ import {
   refusalOf,
   rideTo,
   ROOM_MARGIN,
+  shareLine,
   signOf,
   statusOf,
   suggestHome,
@@ -194,14 +195,44 @@ describe("what the card offers", () => {
     };
     const card = cardOf({ ...at(NONE, { town: town.id }), boards: [board], many });
     expect(card?.bar).toEqual({ done: 35, of: 60 });
-    expect(card?.lines.slice(0, 6)).toEqual([
+    expect(card?.lines.slice(0, 7)).toEqual([
       "Order 3 wants 40 pipes and 20 pots. No deadline.",
       "So far: 30 of 40 pipes, 5 of 20 pots. 3 members have given.",
       "You have given 10 pipes. Each member gives at most 10 pipes and 5 pots.",
       "Pays 1,000 Coins when it fills, shared by what each member gave.",
+      "Your share so far: up to 166 Coins. Up to 250 if you give all you can.",
       "Next: 400 planks.",
       "Orders filled here: 2.",
     ]);
+  });
+});
+
+describe("what an order pays you", () => {
+  // Guild Town's order from a tester's screenshot: 1,400 Coins for 970 goods, 98 ingots given of 244 a member may.
+  const order = {
+    n: 1,
+    want: { ingot: 390, gear: 350, hamper: 230 },
+    given: { ingot: 98 },
+    members: 1,
+    yours: { ingot: 98 },
+    cap: { ingot: 98, gear: 88, hamper: 58 },
+    pay: 1_400,
+  };
+
+  test("says your share of what you gave so far and of all you may give, by the rule Leaf pays by", () => {
+    expect(shareLine(order)).toBe("Your share so far: up to 141 Coins. Up to 352 if you give all you can.");
+  });
+
+  test("a member who has given nothing sees only the most", () => {
+    expect(shareLine({ ...order, given: {}, members: 0, yours: {} })).toBe(
+      "Your share: up to 352 Coins if you give all you can.",
+    );
+  });
+
+  test("a member who has given all they may is told so; more than the cap counts no more", () => {
+    expect(shareLine({ ...order, yours: { ingot: 200, gear: 88, hamper: 58 } })).toBe(
+      "Your share: up to 352 Coins. You have given all you can.",
+    );
   });
 });
 
