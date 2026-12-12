@@ -123,6 +123,28 @@ function add(s: Sample, row: FrameRow): void {
 }
 
 const px = () => yard().view().z * 16;
+
+/** Drive the same motion for a frame recording and for the separate CPU profile. */
+function pan(): () => void {
+  const w = yard();
+  const start = w.view();
+  const x = (start.x + start.w / 2 - 8) / 16;
+  const y = (start.y + start.h / 2 - 8) / 16;
+  const first = performance.now();
+  let moved = false;
+  let id = 0;
+  const move = (): void => {
+    w.look(x + 8 * Math.sin((performance.now() - first) / 450), y);
+    moved ||= w.view().x !== start.x;
+    id = requestAnimationFrame(move);
+  };
+  id = requestAnimationFrame(move);
+  return () => {
+    cancelAnimationFrame(id);
+    if (!moved) throw new Error("Camera did not pan");
+  };
+}
+
 async function measure(view: string, ms: number): Promise<Sample> {
   const w = yard();
   const s: Sample = {
@@ -143,28 +165,19 @@ async function measure(view: string, ms: number): Promise<Sample> {
     messages: 0,
     lowered: false,
   };
-  const start = w.view();
-  const x = (start.x + start.w / 2 - 8) / 16;
-  const y = (start.y + start.h / 2 - 8) / 16;
   const first = performance.now();
   const traffic = { ...live };
-  let id = 0;
-  const move = (): void => {
-    w.look(x + 8 * Math.sin((performance.now() - first) / 450), y);
-    id = requestAnimationFrame(move);
-  };
   const stop = view === "rest" ? () => {} : card(s.gpu);
-  if (view === "pan") id = requestAnimationFrame(move);
+  const stopPan = view === "pan" ? pan() : null;
   const name = view + "/" + s.px;
   performance.mark(name + ":start");
   const rec = await w.record(ms);
   performance.mark(name + ":end");
   stop();
-  cancelAnimationFrame(id);
+  stopPan?.();
   s.ms = performance.now() - first;
   s.bytes = live.bytes - traffic.bytes;
   s.messages = live.messages - traffic.messages;
-  if (view === "pan" && w.view().x === start.x) throw new Error("Camera did not pan");
   if (rec.clock !== "page" || rec.rows.length === 0) throw new Error("No timed frames for " + view);
   for (const row of rec.rows) {
     if (row.resting !== (view === "rest"))
@@ -260,4 +273,4 @@ async function omit(stage: string): Promise<boolean> {
   return true;
 }
 
-Object.assign(window, { cost: { omit, ready, measure, out, rest, live, resetZoom } });
+Object.assign(window, { cost: { omit, ready, measure, pan, out, rest, live, resetZoom } });
