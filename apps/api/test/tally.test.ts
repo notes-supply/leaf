@@ -466,6 +466,7 @@ describe("the counters' first counts", () => {
         "item_holdings",
         "item_worn",
         "title_choices",
+        "works_land_refunds",
         "works_founders",
         "works_relaid",
         "feedback",
@@ -492,6 +493,7 @@ describe("the counters' first counts", () => {
         // oxlint-disable-next-line no-await-in-loop -- one after another
         await before.query((sql) => sql`DROP TABLE ${sql(table)}`);
       }
+      await before.query((sql) => sql`DROP INDEX coin_entries_plots`);
       await before.query((sql) => sql`DROP INDEX play_kept_slot`);
       await before.query((sql) => sql`ALTER TABLE play_state DROP COLUMN placed`);
       await before.query((sql) => sql`DROP INDEX play_state_unstood`);

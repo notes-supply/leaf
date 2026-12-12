@@ -34,7 +34,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 /**
  * Stages the asker's home: `{ "home": <site> }` takes or moves it there, `{ "home": { "town": <id> } }`
  * to that town's first free home site, `{ "home": null }` gives it up. `{ "founder": true }` makes them a founder, as
- * the re-lay of a yard of before the world does (`works_relaid`, `world/relay.ts`), and `{ "ride": { "from": <node>,
+ * the re-lay of a yard of before the world does (`works_relaid`, `world/relay.ts`), `{ "refund": <coins> }` gives them a land refund to be told, and `{ "ride": { "from": <node>,
  * "to": <node> } }` sends their trap from one node of the world to another now, as their page would (another member's,
  * with `"by": <player id>, "name": <name>`). Answers what the last claim came to.
  */
@@ -54,6 +54,12 @@ export const stageWorld = (who: { readonly id: PlayerId; readonly name: string }
         yield* sql`
           INSERT INTO works_relaid (player_id, state, housed, returned, at) VALUES (${player}, '', 0, '[]', ${now})
           ON CONFLICT (player_id) DO NOTHING
+        `;
+      // A land refund paid and not yet said, as `landRefund` keeps one (`world/land-refund.ts`).
+      if (typeof op.refund === "number")
+        yield* sql`
+          INSERT INTO works_land_refunds (player_id, coins, at) VALUES (${player}, ${op.refund}, ${now})
+          ON CONFLICT (player_id) DO UPDATE SET coins = excluded.coins, told_at = NULL
         `;
       const world = rides.world();
       const ride = op.ride;
