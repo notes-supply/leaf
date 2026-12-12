@@ -165,7 +165,8 @@ function fire(y: Yard, wire: Wire, waiting: Uint8Array): number {
     const i = fired[b] ?? 0;
     const burns = BURNS[y.kind[i] ?? NONE];
     const r = holderOf(y, i);
-    const [n, d] = [h.num[r] ?? 0, h.den[r] ?? 1];
+    const n = h.num[r] ?? 0;
+    const d = h.den[r] ?? 1;
     let left = (h.fuel[r] ?? 0) * d - (h.carry[r] ?? 0);
     if (left < n && burns && addFuel(y, i, r, burns, waiting)) left = (h.fuel[r] ?? 0) * d - (h.carry[r] ?? 0);
     gave[b] = left >= n ? 1 : 0;
