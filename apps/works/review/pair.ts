@@ -46,6 +46,8 @@
  * `--plot <id>` uses the tour to bring that plot into view at its sign (its middle, where not for sale) and open its card, on the desktop and
  * on a phone (`seePlot`); `--home <site>` takes Tester's home on that site instead of the first that fits; `--yard tier6`
  * is a new yard with every goal below tier 6 done, so land past the first ring is for sale.
+ * `--plot sale` taps Resin Grove at 320, 360 and 412 wide, then buys the quarry and taps the grove
+ * again with too few Coins. The right side must show the whole card without scrolling.
  * `--spacing` takes the same game views and the raid, each with a second copy outlining the
  * visible content boxes in cyan. Each side's type.log records section height and scroll, plus the
  * visible items, clipped labels and rendered picture sizes for each strip. The run writes strips.tsv
@@ -107,6 +109,7 @@ const yardStage: Stage | (typeof MORE)[number] = yardGiven;
 /** The yard staged for Tester: a stage by its name, or one of `MORE`. */
 function yardNow(): F.Yard {
   if (hand) return counting();
+  if (plotShown === "sale") return Object.assign(staged("hall"), { till: 0 });
   if (isStage(yardStage)) return staged(yardStage);
   if (yardStage === "docks") return docked();
   if (yardStage === "tier6") return F.create({ tier: 6, seed: 3 });
@@ -438,7 +441,8 @@ interface View {
 }
 
 /** A plot's card opened at its sign (`seePlot`), on the desktop and on a phone. */
-function plotViews(id: string): View[] {
+function plotViews(id: string, check: boolean): View[] {
+  if (id === "sale") return saleViews(check);
   const named = JSON.stringify(id);
   const acts = [
     ["eval", `(works.close(), JSON.stringify(works.seePlot(${named})))`],
@@ -1245,6 +1249,53 @@ const gutters = act(`(() => {
   return {outlines:box.childElementCount, close:[...close], strips};
 })()`);
 
+const openTile = (tile: string) => (phone: boolean) => {
+  const point = `(() => { const {x,y} = ${tile}; return works.page(x,y) })()`;
+  return [
+    act(`(works.close(), (({x,y}) => works.look(x,y))(${tile}), true)`),
+    ["wait", 500],
+    ...(phone
+      ? [
+          ["finger", "down", point],
+          ["wait", 60],
+          ["finger", "up", point],
+        ]
+      : [["tapAt", point]]),
+  ];
+};
+
+function saleViews(check: boolean): View[] {
+  const shots: View[] = [];
+  for (const short of [false, true]) {
+    const spend = short ? [act("(works.close(), works.plot('n-quarry'))")] : [];
+    for (const w of [320, 360, 412]) {
+      const name = `plot-${w}-${short ? "short" : "buy"}`;
+      if (only && !only.test(name)) continue;
+      const acts = [
+        ...spend.splice(0),
+        ...openTile("works.forSale()")(true),
+        ["wait", 450],
+        act(`(async () => {
+          await document.fonts.ready;
+          const card = document.querySelector('.k-info.sheet');
+          const middle = card.querySelector('.k-info-mid');
+          const buy = card.querySelector('.k-info-acts button');
+          const ground = card.querySelector('.k-info-row');
+          const scroll = Math.max(...[card, middle].map(e => e.scrollHeight - e.clientHeight));
+          if (!card.querySelector('.k-info-tag') || !ground || buy.classList.contains('off') !== ${short}
+              || !!card.querySelector('.k-info-block') !== ${short})
+            throw new Error('Wrong plot or purse at ${name}: ' + card.innerText);
+          if (${check} && (scroll > 1 || ground.getBoundingClientRect().bottom > buy.getBoundingClientRect().top))
+            throw new Error('Plot cut at ${name}: ' + scroll);
+          return {plot: '${name}', scroll, height: card.offsetHeight};
+        })()`),
+      ];
+      shots.push({ name, what: short ? "Short of Coins" : "Can buy", w, h: w === 412 ? 915 : 800, ratio: 1, acts });
+    }
+  }
+  return shots;
+}
+
 /** The same live cards across sizes, including actions in reach and words in narrow columns. */
 function typeViews(world: WorldData, home: number, after: boolean): View[] {
   const shots: View[] = [];
@@ -1304,22 +1355,8 @@ function typeViews(world: WorldData, home: number, after: boolean): View[] {
     ],
   ]);
   scene("cat", [["move", 1, 1], click("#cat")]);
-  const card = (tile: string) => (phone: boolean) => {
-    const point = `(() => { const {x,y} = ${tile}; return works.page(x,y) })()`;
-    return [
-      act(`(works.close(), (({x,y}) => works.look(x,y))(${tile}), true)`),
-      ["wait", 500],
-      ...(phone
-        ? [
-            ["finger", "down", point],
-            ["wait", 60],
-            ["finger", "up", point],
-          ]
-        : [["tapAt", point]]),
-    ];
-  };
-  scene("piece", [["key", "Escape"]], card("works.where('mill')[0]"));
-  scene("plot", [], card("works.forSale()"));
+  scene("piece", [["key", "Escape"]], openTile("works.where('mill')[0]"));
+  scene("plot", [], openTile("works.forSale()"));
   const saltby = world.towns.find((t) => t.name === "Saltby");
   if (!saltby) throw new Error("no Saltby");
   const { x, y } = middle(saltby.square);
@@ -1834,7 +1871,7 @@ async function drive(base: string, vs: readonly View[], dir: string, tour: reado
   for (const line of said.split("\n")) {
     const v: unknown = line.startsWith("{") ? JSON.parse(line) : null;
     if (typeof v !== "object" || v === null) continue;
-    if (hand && "cancel" in v) console.log(line);
+    if ((hand && "cancel" in v) || (plotShown === "sale" && "plot" in v)) console.log(line);
     if ("renderer" in v) renderer = String(v.renderer);
     if ("view" in v) view = String(v.view);
     if ("scene" in v && "width" in v) view = String(v.scene) + " " + String(v.width);
@@ -1945,6 +1982,7 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
     const home = placed(made);
     if (home === null) throw new Error(`no home taken: ${JSON.stringify(made)}`);
     if (thanks) await stageThanks(base);
+    if (plotShown === "sale") await stage("town", [{ coins: 1500 }]);
     if (typeGiven) {
       await stage("world", [{ founder: true }]);
       await stage("town", [{ fresh: true }, { coins: 3000 }]);
@@ -1979,7 +2017,7 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
       : typeGiven
         ? typeViews(world, home, s.side === "right")
         : plotShown !== null
-          ? plotViews(plotShown)
+          ? plotViews(plotShown, s.side === "right")
           : ordersGiven
             ? orderViews(world, { w: W, h: H, ratio: 1 })
             : offers

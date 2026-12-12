@@ -1,0 +1,9 @@
+{
+  "id": "plot-card-phones",
+  "at": "2026-12-12T17:30Z",
+  "title": "plot cards fit on phones now",
+  "lines": [
+    "tapping a plot in The Works on a phone now opens its card above the tools.",
+    "the description, both resources and the Buy button all show without scrolling."
+  ]
+}
