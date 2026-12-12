@@ -628,16 +628,17 @@ function layAll(
   };
   // Last, no straight shore left on the water carried on: a bay or a spit where one is, none closing ground off.
   const own0 = ownCuts(lay);
+  const reachedNow = ownReached(g, on, ours.length, lay.depot);
   const cutsAt = (i: number, q: number): boolean => {
     if (q < ours.length) return own0([i]);
     if (q >= sale) return false;
     const walks = (j: number): boolean =>
       j >= 0 && g.inside[j] === 1 && on.water[j] === 0 && on.trunk[j] === 0 && on.plot[j] === q;
-    const dryOwn = (j: number): boolean =>
-      j >= 0 && g.inside[j] === 1 && on.water[j] === 0 && on.trunk[j] === 0 && (on.plot[j] ?? NONE) < ours.length;
     const near = new Int32Array(4);
     const fromLand = (): number[] =>
-      Array.from(on.plot.keys()).filter((j) => walks(j) && besideOf(j, g.w, g.h, near).some(dryOwn));
+      Array.from(on.plot.keys()).filter(
+        (j) => walks(j) && besideOf(j, g.w, g.h, near).some((k) => k >= 0 && reachedNow[k] === 1),
+      );
     return closes(g, walks, fromLand)([i]);
   };
   shoresOn(
@@ -708,16 +709,33 @@ function single(g: SiteGround, walks: (i: number) => boolean, i: number): boolea
 /** How many chances a plot for sale's things are laid with, at most, before the yard is laid again (`carryOn`). */
 const FIELD_LAYS = 6;
 
+/** The yard's own tiles a piece may stand on (no water, no redwood) reached from its depot, across and down: 1 on each. */
+function ownReached(g: SiteGround, on: Laying, owns: number, depot: readonly [number, number]): Uint8Array {
+  const near = new Int32Array(4);
+  const mine = (i: number): boolean =>
+    i >= 0 && g.inside[i] === 1 && on.water[i] === 0 && on.trunk[i] === 0 && (on.plot[i] ?? NONE) < owns;
+  const out = new Uint8Array(g.w * g.h);
+  const start = depot[1] * g.w + depot[0];
+  const todo = mine(start) ? [start] : [];
+  for (const i of todo) out[i] = 1;
+  for (let k = 0; k < todo.length; k++)
+    for (const j of besideOf(todo[k] ?? 0, g.w, g.h, near))
+      if (j >= 0 && out[j] === 0 && mine(j)) {
+        out[j] = 1;
+        todo.push(j);
+      }
+  return out;
+}
+
 /**
  * Whether every tile of plot `q` (its `tiles`) a piece may stand on (no water, no redwood) is reached from the yard's own
- * dry land (plots numbered below `owns`), across and down through such tiles of it.
+ * land its depot reaches (`reached`), across and down through such tiles of it.
  */
-function fieldReached(g: SiteGround, on: Laying, owns: number, q: number, tiles: readonly number[]): boolean {
+function fieldReached(g: SiteGround, on: Laying, reached: Uint8Array, q: number, tiles: readonly number[]): boolean {
   const near = new Int32Array(4);
   const walks = (i: number): boolean =>
     i >= 0 && g.inside[i] === 1 && on.water[i] === 0 && on.trunk[i] === 0 && (on.plot[i] ?? NONE) === q;
-  const mine = (i: number): boolean =>
-    i >= 0 && g.inside[i] === 1 && on.water[i] === 0 && on.trunk[i] === 0 && (on.plot[i] ?? NONE) < owns;
+  const mine = (i: number): boolean => i >= 0 && reached[i] === 1;
   const all = tiles.filter(walks);
   const got = new Set(all.filter((i) => besideOf(i, g.w, g.h, near).some(mine)));
   const round = [...got];
@@ -770,7 +788,7 @@ function reachOn(
     const q = on.plot[i] ?? NONE;
     if (q >= owns && q < owns + offers) (tilesOf.get(q) ?? tilesOf.set(q, []).get(q) ?? []).push(i);
   }
-  for (const [q, tiles] of tilesOf) if (!fieldReached(g, on, owns, q, tiles)) return { apart, offers: false };
+  for (const [q, tiles] of tilesOf) if (!fieldReached(g, on, reached, q, tiles)) return { apart, offers: false };
   return { apart, offers: true };
 }
 
@@ -983,13 +1001,13 @@ function carryOn(
       });
     const walks = (i: number): boolean =>
       i >= 0 && g.inside[i] === 1 && on.water[i] === 0 && on.trunk[i] === 0 && on.plot[i] === q;
-    const dryOwn = (i: number): boolean =>
-      i >= 0 && g.inside[i] === 1 && on.water[i] === 0 && on.trunk[i] === 0 && (on.plot[i] ?? NONE) < lay.owns;
-    const fromLand = (): number[] => tiles.filter((i) => besideOf(i, g.w, g.h, lay.near).some(dryOwn));
+    const reached = ownReached(g, on, lay.owns, lay.depot);
+    const fromLand = (): number[] =>
+      tiles.filter((i) => besideOf(i, g.w, g.h, lay.near).some((j) => j >= 0 && reached[j] === 1));
     const short = layWants(lay, mine, here, hashU(salt, q, 0xca1 + t), closes(g, walks, fromLand));
     // What it has no room for, the last chance: given back, so the yard is laid again by another (`relaidParts`).
     if (short.length > 0 && t === FIELD_LAYS - 1) return short;
-    if (short.length === 0 && fieldReached(g, on, lay.owns, q, tiles)) break;
+    if (short.length === 0 && fieldReached(g, on, reached, q, tiles)) break;
   }
   fordsOn(lay, mine, want.ford - holdingOf(g, on, q, fell).ford);
   return [];
@@ -1355,7 +1373,11 @@ function crownOn(
   // Where the ground behind the edge is shallower than a field (`SHALLOW` tiles, about, over a few tiles of edge), no
   // plot it could buy has its front: natural fields take it.
   const deepAt = round.map((e) => Math.max(0, ...(cellOf.get(e) ?? []).map((i) => dist[i] ?? 0)) / 5.5);
+  // Nor beside land of its own its depot does not reach (across water from it): a plot bought there could not be worked.
+  const reachedOwn = ownReached(g, on, from, [b.depot[0] + dx, b.depot[1] + dy]);
+  const unreached = (t: number): boolean => !besideOf(at(t), g.w, g.h, near).some((j) => j >= 0 && reachedOwn[j] === 1);
   const shallow = (t: number): boolean => {
+    if (unreached(t)) return true;
     let most = 0;
     for (let r = t - 2; r <= t + 2; r++)
       most = Math.max(most, deepAt[((r % round.length) + round.length) % round.length] ?? 0);
