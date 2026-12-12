@@ -13,3 +13,6 @@ export const REASON = {
   outpost: "An outpost for the Works",
   cart: "A cart for the Works",
 } as const;
+
+/** What a command pays in beside its own price (`payIn` in `did.ts`): the till, and what research gone with smog is owed. Undo takes neither back. */
+export const PAID_IN: ReadonlySet<string> = new Set([REASON.till, REASON.back]);

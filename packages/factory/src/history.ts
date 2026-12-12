@@ -78,7 +78,7 @@ import {
   tilesOf,
   unpackWays,
 } from "./pieces.ts";
-import { REASON } from "./reasons.ts";
+import { PAID_IN } from "./reasons.ts";
 import { legPiece } from "./route.ts";
 import { OWN, pieceOf, piecesTiles, tilesAt } from "./sizes.ts";
 import { stampsOf } from "./stamps.ts";
@@ -494,7 +494,7 @@ function undoing(y: Yard, b: Before, id: string, stroke: Undoing | null, coins: 
 
 /**
  * Keeps an entry for a command done (`a`, its id `id`, `b` taken before it), which made `changes` to
- * the Coins: the till paid in with them is not undone. A command with no Undo that changes a piece or
+ * the Coins: what was paid in with them (the till, and research gone with smog: `PAID_IN`) is not undone. A command with no Undo that changes a piece or
  * the Coins forgets them all. A stroke of the brush that names the newest entry (`onto`) adds to it.
  */
 export function after(y: Yard, a: Act, b: Before | null, changes: readonly CoinChange[], id: string): void {
@@ -505,7 +505,7 @@ export function after(y: Yard, a: Act, b: Before | null, changes: readonly CoinC
   const stroke = strokeOf(y, a);
   // A stroke over the cap goes on as one that cannot be undone: no part of it is undone.
   if (stroke && stroke.flags & TOO_BIG) return;
-  const coins = changes.reduce((n, c) => n + (c.reason === REASON.till ? 0 : c.amount), 0);
+  const coins = changes.reduce((n, c) => n + (PAID_IN.has(c.reason) ? 0 : c.amount), 0);
   const u = undoing(y, b, id, stroke, coins, a.do);
   if (u.tiles.length === 0 && u.coins === 0) return;
   const bytes = written(y, u);

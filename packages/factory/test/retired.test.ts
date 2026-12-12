@@ -15,6 +15,7 @@ import type { CoinChange } from "@sequoia-leaf/core";
 import * as F from "../src/index.ts";
 import { REASON } from "../src/reasons.ts";
 import { roadbedYard } from "./roadbed.ts";
+import { give } from "./yards.ts";
 
 type Rec = Record<string, unknown>;
 const record = (y: F.Yard): Rec => JSON.parse(F.encode(y));
@@ -96,6 +97,22 @@ describe("the research gone with smog", () => {
     expect(F.decode(F.encode(back), y.land)?.till).toBe(till);
     expect(collected(back)).toEqual({ [REASON.till]: Math.floor(till / F.MILLI), [REASON.back]: 435_760 });
     expect(F.decode(F.encode(back), y.land)).not.toBeNull();
+  });
+});
+
+describe("Undo after the pay-in that paid the research back", () => {
+  test("gives back that command's own price, and never takes the payback back", () => {
+    const { y, rec } = withBoth(0);
+    const back = read(rec, y.land);
+    const [x0, z0] = F.LAND.origin;
+    const built = give(back, { id: "p1", do: "build", kind: "pylon", x: x0 + 10, y: z0 + 10, dir: 0 });
+    if (!built || "refused" in built) throw new Error("the pylon was refused");
+    const bought = Object.fromEntries((built.coins ?? []).map((m) => [m.reason, m.amount]));
+    expect(bought).toEqual({ [REASON.back]: 435_760, [REASON.build]: -6 });
+    const undone = give(back, { id: "u1", do: "undo", entry: "p1" });
+    if (!undone || "refused" in undone) throw new Error("Undo was refused");
+    // Only the pylon's 6 Coins come back; the 435,760 stay in the ledger.
+    expect((undone.coins ?? []).map((m) => [m.reason, m.amount])).toEqual([[REASON.undo, 6]]);
   });
 });
 
