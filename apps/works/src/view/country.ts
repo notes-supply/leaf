@@ -403,15 +403,14 @@ export const KEPT_SIDE = TILE_SIDE;
  * ground's left out: a renderer that runs every branch of a shader (a software one) would otherwise make the
  * country again under it every frame.
  */
-const KEPT = (everywhere: boolean): string => `#version 300 es
+const KEPT = `#version 300 es
 precision highp float;
 precision highp int;
 uniform highp sampler2DArray kept;
 uniform highp isampler2D index;
 uniform ivec2 first;
-/** The tiles' pixels to a tile of the world, and the fraction of one the camera sits at below 8 (0 from 8 up). */
+/** The tiles' pixels to a tile of the world. */
 uniform float tileScale;
-uniform vec2 phase;
 uniform vec2 centre;
 uniform float scale;
 uniform vec2 size;
@@ -419,12 +418,42 @@ out vec4 colour;
 const float N = ${SIZE}.0;
 ${HELD}
 void main() {
-${everywhere ? WORLD_POINT : WORLD_HERE}
-  ivec2 a = ivec2(floor(w * tileScale - phase));
+${WORLD_HERE}
+  ivec2 a = ivec2(floor(w * tileScale));
   int layer = texelFetch(index, (a >> ${Math.log2(KEPT_SIDE)}) - first, 0).r;
   if (layer < 0) discard;
   ivec2 at = a & ${KEPT_SIDE - 1};
   colour = vec4(texelFetch(kept, ivec3(at.x, ${KEPT_SIDE - 1} - at.y, layer), 0).rgb, 1.0);
+}`;
+/**
+ * The country below 8 pixels a tile from its kept tiles (`#keptBelow`), each made at the frame's own scale and fraction of
+ * a pixel: a quad a tile (`tile`: its place, and the layer it is kept in), each pixel of the frame the pixel of its tile
+ * it lies on, read once. Made with the land past the window and the marks painted in, so read everywhere as made.
+ */
+const TILE_QUAD = `#version 300 es
+precision highp float;
+precision highp int;
+in vec2 corner;
+in ivec3 tile;
+/** The frame's first pixel among the tiles' pixels, and its size. */
+uniform ivec2 first;
+uniform vec2 size;
+/** From the frame's pixel (from its foot) to the tile's, and the tile's layer. */
+flat out ivec3 shift;
+void main() {
+  ivec2 o = tile.xy * ${TILE_SIDE} - first;
+  vec2 p = vec2(o) + corner * ${TILE_SIDE}.0;
+  gl_Position = vec4(p.x / size.x * 2.0 - 1.0, 1.0 - p.y / size.y * 2.0, 0.0, 1.0);
+  shift = ivec3(-o.x, ${TILE_SIDE} - int(size.y) + o.y, tile.z);
+}`;
+const TILE = `#version 300 es
+precision highp float;
+precision highp int;
+uniform highp sampler2DArray kept;
+flat in ivec3 shift;
+out vec4 colour;
+void main() {
+  colour = vec4(texelFetch(kept, ivec3(ivec2(gl_FragCoord.xy) + shift.xy, shift.z), 0).rgb, 1.0);
 }`;
 /**
  * A kept tile made below 16 pixels a tile: its art and trees as made (`made`, the same pixels), faded into each
@@ -458,7 +487,7 @@ ${WORLD_POINT}
   colour = vec4(PAST * a, a);
 }`;
 /** Where each program's inputs are, fixed before it links, so that nothing waits on the link to ask. */
-const INPUTS = ["corner", "placed", "shape"] as const;
+const INPUTS = ["corner", "placed", "shape", "tile"] as const;
 
 /** A program sent to the card to be made, not waited for (`CountryView.ready`). */
 export function program(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram {
@@ -651,8 +680,11 @@ export class CountryView {
   readonly #far: WebGLProgram;
   /** The country from kept tiles, and a tile made below 16 pixels a tile faded as its step fades. */
   readonly #kept: WebGLProgram;
-  /** The country below 8 pixels a tile from kept tiles, every pixel its tile's (past the window too, the marks painted in). */
-  readonly #keptAll: WebGLProgram;
+  /** The country below 8 pixels a tile from kept tiles (`TILE`): a quad a tile, and the tiles it draws (`tile`). */
+  readonly #keptTiles: WebGLProgram;
+  readonly #tileQuads: WebGLVertexArrayObject;
+  readonly #tileList: WebGLBuffer;
+  #tilesListed = new Int32Array(0);
   readonly #fade: WebGLProgram;
   /** The haze over a tile made close in (`HAZE`). */
   readonly #haze: WebGLProgram;
@@ -672,6 +704,8 @@ export class CountryView {
   baked = false;
   /** What the tiles kept below 8 pixels a tile were made for (`kept-below.ts`); null while those kept are of 8 or more. */
   #lowKey: string | null = null;
+  /** The key the last frame below 8 pixels a tile wanted. */
+  #lastKey: string | null = null;
   readonly #quad: WebGLVertexArrayObject;
   /** The scale the kept tiles are made at: one scale's at a time. */
   #at = 16;
@@ -707,8 +741,8 @@ export class CountryView {
     this.#squares = squares.map((q) => q.square);
     this.#tinted = program(gl, QUAD, TINTED);
     this.#far = program(gl, QUAD, FAR);
-    this.#kept = program(gl, QUAD, KEPT(false));
-    this.#keptAll = program(gl, QUAD, KEPT(true));
+    this.#kept = program(gl, QUAD, KEPT);
+    this.#keptTiles = program(gl, TILE_QUAD, TILE);
     this.#fade = program(gl, QUAD, FADE);
     this.#haze = program(gl, QUAD, HAZE);
     this.#roads = new Roads(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, world);
@@ -767,6 +801,13 @@ export class CountryView {
     for (const c of cellsIn(this.#windowBox())) this.#send(c);
     this.#farMipmaps();
     this.#quad = this.#vao(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
+    this.#tileQuads = this.#vao(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]));
+    this.#tileList = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.#tileList);
+    const tile = INPUTS.indexOf("tile");
+    gl.enableVertexAttribArray(tile);
+    gl.vertexAttribIPointer(tile, 3, gl.INT, 0, 0);
+    gl.vertexAttribDivisor(tile, 1);
     gl.bindVertexArray(null);
   }
 
@@ -1240,7 +1281,6 @@ export class CountryView {
     gl.uniform1i(gl.getUniformLocation(p, "kept"), 4);
     gl.uniform1i(gl.getUniformLocation(p, "index"), 5);
     gl.uniform1f(gl.getUniformLocation(p, "tileScale"), at);
-    gl.uniform2f(gl.getUniformLocation(p, "phase"), 0, 0);
     gl.uniform2i(gl.getUniformLocation(p, "first"), tx0, ty0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     this.#was = { x: cam.x, y: cam.y };
@@ -1272,7 +1312,13 @@ export class CountryView {
     const now = performance.now();
     const until = this.#rate.until(now);
     const most = this.#rate.allow(now, TILES_A_FRAME_BELOW, cam.scale);
-    const planned = plan(book, [v.at, v.phase[0], v.phase[1], wide, this.bake?.key() ?? ""].join(" "), v.span, most);
+    const key = [v.at, v.phase[0], v.phase[1], wide, this.bake?.key() ?? ""].join(" ");
+    // A zoom easing, or a camera moving by parts of a pixel, wants new tiles every frame: none are made for it, and
+    // those kept stay, till a frame comes on the same key as the last.
+    const still = key === this.#lowKey || key === this.#lastKey;
+    this.#lastKey = key;
+    if (!still) return false;
+    const planned = plan(book, key, v.span, most);
     // The 8 step's own let go of these as it comes back (`#fromKept`), and these of its.
     [this.#lowKey, this.#at] = [book.key, v.at];
     const index = planned.index;
@@ -1315,20 +1361,31 @@ export class CountryView {
       if (look === this.#far) gl.uniform1i(gl.getUniformLocation(look, "filled"), wide ? 0 : this.#filled);
       return false;
     }
-    gl.activeTexture(gl.TEXTURE5);
-    gl.bindTexture(gl.TEXTURE_2D, k.index);
-    numbers(gl, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16I, gw, gh, 0, gl.RED_INTEGER, gl.SHORT, index));
+    // A quad a tile, its layer told once a tile: the list sent again only when the tiles in view or their layers change.
+    const list = new Int32Array(3 * gw * gh);
+    for (let i = 0; i < index.length; i++) {
+      list[3 * i] = tx0 + (i % gw);
+      list[3 * i + 1] = ty0 + Math.floor(i / gw);
+      list[3 * i + 2] = index[i] ?? -1;
+    }
+    const listed = this.#tilesListed;
+    if (listed.length !== list.length || list.some((n, i) => n !== listed[i])) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.#tileList);
+      gl.bufferData(gl.ARRAY_BUFFER, list, gl.DYNAMIC_DRAW);
+      this.#tilesListed = list;
+    }
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, k.tiles);
     gl.activeTexture(gl.TEXTURE0);
-    const p = this.#keptAll;
-    set(p, cam);
+    const p = this.#keptTiles;
+    gl.useProgram(p);
     gl.uniform1i(gl.getUniformLocation(p, "kept"), 4);
-    gl.uniform1i(gl.getUniformLocation(p, "index"), 5);
-    gl.uniform1f(gl.getUniformLocation(p, "tileScale"), v.at);
-    gl.uniform2f(gl.getUniformLocation(p, "phase"), v.phase[0], v.phase[1]);
-    gl.uniform2i(gl.getUniformLocation(p, "first"), tx0, ty0);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.uniform2i(gl.getUniformLocation(p, "first"), v.first[0], v.first[1]);
+    gl.uniform2f(gl.getUniformLocation(p, "size"), w, h);
+    gl.bindVertexArray(this.#tileQuads);
+    // Every pixel opaque, each drawn once: nothing under it read (the painter blends again after).
+    gl.disable(gl.BLEND);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, gw * gh);
     this.baked = true;
     return true;
   }
@@ -1388,7 +1445,7 @@ export class CountryView {
       this.#tinted,
       this.#far,
       this.#kept,
-      this.#keptAll,
+      this.#keptTiles,
       this.#fade,
       this.#haze,
       this.#roads.program,

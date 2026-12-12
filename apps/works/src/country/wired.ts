@@ -561,7 +561,8 @@ function over(p: Painter, corner: Pt): void {
   // Where the country came from its kept tiles, the marks are painted into them: only the picked site's is drawn.
   const marks = marksNow(w);
   const live = countryBaked() ? marks.picked : marks.all;
-  inWorld(p, corner, (gl, cam, fw, fh) => drawMarks(gl, cam, fw, fh, sites, live, hatching(S.view.dpr)));
+  if (live.length > 0)
+    inWorld(p, corner, (gl, cam, fw, fh) => drawMarks(gl, cam, fw, fh, sites, live, hatching(S.view.dpr)));
 }
 
 /** The marks over the map: all of them, those painted into the country's kept tiles (all but the picked site's), and the picked site's. */
