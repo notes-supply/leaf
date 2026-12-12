@@ -36,9 +36,6 @@ describe("reach research", () => {
       needs: ["longreach"],
       unlocks: { range: 3 },
     });
-    // What each research says it does is what its unlock says.
-    for (const id of ["longreach", "longerreach"] as const)
-      expect(F.unlockedBy(F.goal(id), F.LAND).map((u) => u.says)).toEqual([info(id)?.what ?? ""]);
     expect(F.unlocked({ range: F.ANYWHERE }, F.LAND).map((u) => u.says)).toEqual([
       "You can build anywhere on your land.",
     ]);

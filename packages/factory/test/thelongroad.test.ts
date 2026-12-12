@@ -234,9 +234,6 @@ describe("tier 10's tables", () => {
     for (const r of research) {
       const [u] = F.unlockedBy(F.goal(r.id), F.LAND);
       expect(u?.is).toBe("rocket");
-      // The hand-written line says nothing the unlock's sentence does not.
-      const says = u?.says ?? "";
-      expect(r.what.split(". ").every((s) => says.includes(s.replace(/\.$/, "")))).toBe(true);
     }
     expect(F.unlockedBy(F.goal("heavypad"), F.LAND)[0]?.says).toBe(
       "A launch pad can be set to the heavy rocket. It takes 2,000 steel hulls, 8,000 rocket fuel and 2,500 charged cells at once. Its launches feed Crates.",

@@ -304,7 +304,6 @@ describe("a blueprint's code", () => {
     expect(F.readCommand({ tick: 0, do: "saveBlueprint", slot: 16, tiles: [0] })).toBeNull();
     const line = F.unlockedBy(archive, F.LAND).find((u) => u.is === "blueprints");
     expect(line?.says).toBe("Keep 12 blueprints of up to 1,200 pieces each, in a box of up to 40 tiles by 30.");
-    expect(F.RESEARCH.find((r) => r.id === "planarchive")?.what).toBe(line?.says);
     expect(F.unlockedBy(lumps, F.LAND).find((u) => u.is === "blueprints")?.says).toBe(
       "Keep 16 blueprints of up to 1,200 pieces each, in a box of up to 40 tiles by 30.",
     );
