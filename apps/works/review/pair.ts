@@ -49,8 +49,11 @@
  * `--orders` stages the towns' orders as the play server's `orders` stage does (three neighbours have given to Saltby's,
  * Tester's carts on the road there), waits for Tester's first carts to give, and opens Saltby's card on the desktop and
  * on a phone: what the order wants, has, and pays.
- * `--homes <n>` gives so many of the crowd a home each (the server's `--crowd`, as themselves), the capital's free sites
- * first in their order, then each town's: a country lived in, as many homes as a busy one holds.
+ * `--homes <n>` holds n homes in all: Tester's, the 14 neighbours' and one each for n - 15 of the crowd (the server's
+ * `--crowd`, staged as themselves), the capital's free sites first in their order, then each town's (at most 215).
+ * `--seconds <n>` times each view for n seconds standing and n dragged (20 unless given). `--profile` (with `--time`)
+ * samples each timed view's main thread for 5 seconds first, standing, into `<side>/<view>.cpuprofile` and `.txt` (the
+ * 30 functions that spent most themselves), both sides' pages built with this checkout's builder keeping their names.
  * `--smog` stages a tier 6 yard (`--yard smog`: the first ring and The Old Workings bought, three grade III breakers
  * powered on the Workings) on the tour page, and looks at a breaker's card and the breaker's card in the build bar, on
  * the desktop and on a phone.
@@ -226,9 +229,16 @@ const swiftshader = given("--swiftshader");
 /** `--borders`: plot borders turned on (B) as the page opens and each time it opens afresh, so every view shows them. */
 const borders = given("--borders");
 const homesAt = args.indexOf("--homes");
-/** `--homes <n>`: so many of the crowd with a home each. */
-const homes = homesAt < 0 ? 0 : Number(args.splice(homesAt, 2)[1]);
-if (!(Number.isInteger(homes) && homes >= 0 && homes <= 200)) throw new Error("--homes: a whole number up to 200");
+/** `--homes <n>`: n homes held in all, so n less Tester's and the 14 neighbours' of the crowd with a home each. */
+const homesAll = homesAt < 0 ? 0 : Number(args.splice(homesAt, 2)[1]);
+if (!(Number.isInteger(homesAll) && (homesAll === 0 || (homesAll >= 15 && homesAll <= 215))))
+  throw new Error("--homes: the homes held in all, from 15 (Tester's and the neighbours') to 215");
+const homes = Math.max(0, homesAll - 15);
+const secondsAt = args.indexOf("--seconds");
+/** `--seconds <n>`: how long each view is timed standing, and dragged. */
+const seconds = secondsAt < 0 ? 20 : Number(args.splice(secondsAt, 2)[1]);
+if (!(Number.isInteger(seconds) && seconds > 0)) throw new Error("--seconds: a whole number");
+const profiling = given("--profile");
 const [leftRef = "", rightRef = "", outGiven] = args;
 if (leftRef === "" || rightRef === "" || !(W > 0 && H > 0))
   throw new Error(
@@ -1280,8 +1290,8 @@ function freePort(): number {
   return port;
 }
 
-function run(cmd: string[], cwd: string): string {
-  const done = Bun.spawnSync(cmd, { cwd, env, stdout: "pipe", stderr: "pipe" });
+function run(cmd: string[], cwd: string, more: Record<string, string> = {}): string {
+  const done = Bun.spawnSync(cmd, { cwd, env: { ...env, ...more }, stdout: "pipe", stderr: "pipe" });
   if (done.exitCode !== 0)
     throw new Error(
       `${cmd.join(" ")} in ${cwd} failed:\n${done.stdout.toString()}\n${done.stderr.toString()}`.slice(-4000),
@@ -1317,20 +1327,19 @@ const VISIT =
   "(async () => { const b = await (await fetch('/v1/game/world')).json(); const c = b.claims.find((x) => x.site !== b.mine); location.href = '/play/works/?of=' + encodeURIComponent(c.player); return { visiting: c.player, site: c.site }; })()";
 /** As `SHOWN`, answering when the page showed its first picture, in milliseconds from its start. */
 const OPENED = SHOWN.replace("ok('shown')", "ok({ opened: Math.round(performance.now()) })");
-/** The page's own meter (`?meter`) read each second for 20 seconds: frames a second, the longest, and the parts. */
-const METER =
-  "new Promise((ok) => { const rows = []; const t = setInterval(() => { const m = document.getElementById('meter'); if (m) rows.push(m.textContent); if (rows.length >= 20) { clearInterval(t); ok({ meter: rows }); } }, 1000); })";
+/** The page's own meter (`?meter`) read each second for `--seconds`: frames a second, the longest, and the parts. */
+const METER = `new Promise((ok) => { const rows = []; const t = setInterval(() => { const m = document.getElementById('meter'); if (m) rows.push(m.textContent); if (rows.length >= ${seconds}) { clearInterval(t); ok({ meter: rows }); } }, 1000); })`;
 /** The page's frames timed while it is dragged (`--time`): the meter each second, each frame's interval, and how far the view moved. */
 const PAN_START =
   "(() => { const p = { rows: [], gaps: [], t0: performance.now(), on: true, lo: Infinity, hi: -Infinity }; window.__pan = p; let last = p.t0; const tick = (t) => { p.gaps.push(t - last); last = t; const x = worksScreenAt(0, 0).x; p.lo = Math.min(p.lo, x); p.hi = Math.max(p.hi, x); if (p.on) requestAnimationFrame(tick); }; requestAnimationFrame(tick); p.timer = setInterval(() => { const m = document.getElementById('meter'); if (m) p.rows.push(m.textContent); }, 1000); return 'panning'; })()";
 const PAN_STOP =
   "(() => { const p = window.__pan; clearInterval(p.timer); p.on = false; const g = p.gaps.slice(1).sort((a, b) => a - b); const q = (f) => Math.round(g[Math.min(g.length - 1, Math.floor(f * g.length))] * 10) / 10; return { pan: { meter: p.rows, ms: Math.round(performance.now() - p.t0), frames: g.length, p50: q(0.5), p95: q(0.95), p99: q(0.99), worst: q(1), moved: Math.round(p.hi - p.lo) } }; })()";
-/** A drag back and forth across the middle of a `w` by `h` window, 8 pixels a step, for some 20 seconds. */
+/** A drag back and forth across the middle of a `w` by `h` window, 8 pixels a step, for some `--seconds`. */
 function dragged(w: number, h: number): unknown[] {
   const [y, lo, hi] = [Math.round(h * 0.57), 60, w - 60];
   const steps: unknown[] = [["down", w / 2, y]];
   let [x, d] = [w / 2, -8];
-  for (let n = 0; n < 950; n++) {
+  for (let n = 0; n < Math.round(47.5 * seconds); n++) {
     x += d;
     if (x <= lo || x >= hi) d = -d;
     steps.push(["move", x, y], ["wait", 14]);
@@ -1406,7 +1415,13 @@ async function drive(base: string, vs: readonly View[], dir: string, tour: reado
           ]
         : []),
       ...(v.time
-        ? [["eval", METER], ["eval", PAN_START], ...dragged(v.w, v.h), ["eval", PAN_STOP]]
+        ? [
+            ...(profiling ? [["profile", v.name, 5000]] : []),
+            ["eval", METER],
+            ["eval", PAN_START],
+            ...dragged(v.w, v.h),
+            ["eval", PAN_STOP],
+          ]
         : timing
           ? []
           : [["shot", v.name]]),
@@ -1465,7 +1480,12 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
       const handles = "apps/works/review/handles.ts";
       copyFileSync(join(repo, handles), join(tree, handles));
       run(["bun", "apps/works/review/build-tour.ts", site], tree);
-    } else run(["bun", "packages/kit/tools/build-pages.ts", site], tree);
+    } else {
+      // Profiled, each ref's pages are built by this checkout's builder, keeping their names.
+      const builder = "packages/kit/tools/build-pages.ts";
+      if (profiling) copyFileSync(join(repo, builder), join(tree, builder));
+      run(["bun", builder, site], tree, profiling ? { PAGES_KEEP_NAMES: "1" } : {});
+    }
     const port = freePort();
     const base = `http://127.0.0.1:${port}`;
     const flags = thanks ? ["--admin"] : typeGiven ? ["--talk"] : [];

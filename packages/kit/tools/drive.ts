@@ -21,6 +21,7 @@ type Step =
   | ["hold", string, number, string?]
   | ["shot", string]
   | ["record", string, number]
+  | ["profile", string, number]
   | ["audit", string?]
   | ["media", string, string]
   | ["eval", string];
@@ -41,7 +42,7 @@ function isStep(v: unknown): v is Step {
   if (kind === "wheel") return [a, b, c].every((n) => typeof n === "number");
   if (kind === "wheelAt") return typeof a === "string" && typeof b === "number";
   if (kind === "pinch") return [a, b, c, d].every((n) => typeof n === "number");
-  if (kind === "look" || kind === "record") return typeof a === "string" && typeof b === "number";
+  if (kind === "look" || kind === "record" || kind === "profile") return typeof a === "string" && typeof b === "number";
   if (kind === "panTo") return typeof a === "string";
   if (kind === "size")
     return typeof a === "number" && typeof b === "number" && (c === undefined || typeof c === "number");
@@ -412,6 +413,8 @@ async function run(step: Step): Promise<void> {
     }
     case "record":
       return record(step[1], step[2]);
+    case "profile":
+      return profile(step[1], step[2]);
     case "shot": {
       // A page that draws with WebGL hands over a finished frame itself; a screenshot taken from outside can land in the middle of one.
       const own = await send("Runtime.evaluate", {
@@ -435,6 +438,43 @@ async function run(step: Step): Promise<void> {
       console.log(`${outDir}/${step[1]}.png`);
     }
   }
+}
+
+/** A sampled CPU profile node, as the browser's profiler gives it. */
+interface ProfileNode {
+  readonly id: number;
+  readonly callFrame: { readonly functionName: string; readonly url: string; readonly lineNumber: number };
+}
+const isProfile = (v: unknown): v is { nodes: ProfileNode[]; samples: number[]; timeDeltas: number[] } =>
+  isRecord(v) && Array.isArray(v.nodes) && Array.isArray(v.samples) && Array.isArray(v.timeDeltas);
+
+/**
+ * The page's main thread sampled by the browser's own profiler for `ms` (every 100 µs), into `<name>.cpuprofile` (open it
+ * in the browser's DevTools), with the 30 functions that spent the most time themselves said and kept in `<name>.txt`.
+ */
+async function profile(name: string, ms: number): Promise<void> {
+  await send("Profiler.enable");
+  await send("Profiler.setSamplingInterval", { interval: 100 });
+  await send("Profiler.start");
+  await Bun.sleep(ms);
+  const res = await send("Profiler.stop");
+  const got = isRecord(res) ? res.profile : null;
+  if (!isProfile(got)) throw new Error("the profiler gave no profile");
+  await Bun.write(`${outDir}/${name}.cpuprofile`, JSON.stringify(got));
+  const own = new Map<number, number>();
+  got.samples.forEach((n, k) => own.set(n, (own.get(n) ?? 0) + (got.timeDeltas[k] ?? 0)));
+  const byFn = new Map<string, number>();
+  for (const node of got.nodes) {
+    const { functionName, url, lineNumber } = node.callFrame;
+    const key = `${functionName || "(anonymous)"} ${url.split("/").at(-1) ?? ""}:${lineNumber + 1}`;
+    byFn.set(key, (byFn.get(key) ?? 0) + (own.get(node.id) ?? 0));
+  }
+  const lines = [...byFn]
+    .toSorted((a, b) => b[1] - a[1])
+    .slice(0, 30)
+    .map(([key, us]) => `${(us / 1000).toFixed(1).padStart(8)} ms  ${key}`);
+  await Bun.write(`${outDir}/${name}.txt`, `${lines.join("\n")}\n`);
+  console.log(JSON.stringify({ profile: name, top: lines.slice(0, 12) }));
 }
 
 let failed: unknown = null;
