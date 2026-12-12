@@ -1110,6 +1110,11 @@ button.k-info-stat:hover .k-label,
   font: var(--f-ui);
   color: var(--k-dim);
 }
+/* A value too long to sit beside its label goes to the line below it, still at the right. */
+.k-info-stats.listed .k-info-stat > b {
+  margin-left: auto;
+  text-align: right;
+}
 /* A block is a well: its title in gold, a note at its right, and its words under them. */
 .k-info-block {
   display: flex;
