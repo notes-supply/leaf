@@ -6,6 +6,7 @@ import {
   BodyLimit,
   ClaimBodyErrors,
   CurrentIdentity,
+  FeedbackBodyErrors,
   GrantBodyErrors,
   type Identity,
   isGuest,
@@ -451,6 +452,16 @@ export const MuteBodyErrorsLive = Layer.succeed(MuteBodyErrors)(
     new Invalid({
       code: "invalid_mute",
       message: 'Send { "minutes": <whole minutes, 1 to 527040> }, with "why" if you like (200 characters at most)',
+    }),
+  ),
+);
+
+/** A "Tell us what broke" whose body does not decode, or whose text is empty or too long, gets `invalid_feedback`. */
+export const FeedbackBodyErrorsLive = Layer.succeed(FeedbackBodyErrors)(
+  payloadError(
+    new Invalid({
+      code: "invalid_feedback",
+      message: 'Send { "text": 1 to 1000 characters, "page", "version", "browser" } as Leaf\'s pages do',
     }),
   ),
 );

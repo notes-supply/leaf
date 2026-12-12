@@ -58,7 +58,8 @@ export function report(kind: PageErrorKind, message: string, stack = ""): void {
   });
 }
 
-function pageReport(page: Page): Pick<PageError, "page" | "version" | "browser"> {
+/** The page as Leaf is told of it: which, its build (its game's rules) and the browser's family. */
+export function pageReport(page: Page): Pick<PageError, "page" | "version" | "browser"> {
   return {
     page,
     version: RULES[GAME_OF[page]].slice(0, 64),

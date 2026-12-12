@@ -12,6 +12,7 @@ export function startSettings(scope: Scope, lookBack: () => void): Menu {
     {
       sounds: [{ name: "The Little Raid", sounds: RAID_SOUNDS }],
       keys: RAID_KEYS,
+      page: () => "battler",
       opened: (open) => {
         if (open) letGoHand();
       },

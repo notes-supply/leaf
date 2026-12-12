@@ -117,6 +117,13 @@ README of its own.
   `POST /v1/game/talk/reports` (`{ "n" }`). Watch `leaf_talk_lines_total{outcome}`,
   `leaf_talk_judged_total{how}` and `leaf_talk_tokens_total`. Pages read `GET /v1/game/talk`
   (`open`, `who`, `most`) to know whether to show the talk box: `open` is false while no moderator is set.
+- "Tell us what broke" (`apps/api/src/feedback/`, the box in `packages/kit/src/tell.ts`): a tab of every
+  page's settings menu, and a question to the Works' cat. A guild member signed in sends `POST /v1/game/feedback`
+  (`{ "text", "page", "version", "browser" }`, 1,000 characters at most), kept in `feedback`; five an hour and
+  twenty a day at most (`429` `hour_full`, `day_full`), guests `403` `members_only`. The text is never logged.
+  Staff read them newest first at `GET /v1/game/admin/feedback?before=<id>`. Where `FEEDBACK_WEBHOOK` is set (a
+  Discord webhook), each is also posted there with the name and page, pinging nobody and unfurling no link; its
+  failing never fails the send.
 - Items players buy with Leaf (rules in `packages/core/src/items.ts`, the use in
   `apps/api/src/live/items.ts`, holdings in `apps/api/src/items/`). An item is a row of the `items`
   data of a kind; a kind (`KINDS`) is worn in a slot (`plate`, `bubble`, `trail`) or used in a room

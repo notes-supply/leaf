@@ -20,6 +20,7 @@ import { CAT_BLINK, CAT_SIT, catColours } from "@sequoia-leaf/kit/cat.ts";
 import { layer } from "@sequoia-leaf/kit/dialog.ts";
 import { $, el, shown, unit } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
+import { openTell } from "@sequoia-leaf/kit/menu.ts";
 import { bitmap } from "@sequoia-leaf/kit/pix.ts";
 import { type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
@@ -363,6 +364,7 @@ function showMe(s: Show): void {
   } else if ("view" in s) showView(s.view);
   else if ("towns" in s) showTheTowns();
   else if ("send" in s) showSend(s.send);
+  else if ("tell" in s) openTell();
   else light(() => document.querySelector<HTMLElement>(s.part));
 }
 

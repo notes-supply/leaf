@@ -43,15 +43,20 @@ function onFile<A, E>(path: string, program: Effect.Effect<A, E, SqlClient.SqlCl
   return Effect.runPromise(program.pipe(Effect.provide(database)));
 }
 
-/** Undoes migrations 68 to 66: no founders, and no yard of before the world kept as it was laid again. */
+/** Undoes migrations 69 to 66: nothing told us, no titles chosen, no founders, and no yard of before the world kept as it was laid again. */
 const beforeRelaid = (sql: SqlClient.SqlClient) =>
-  Effect.all([sql`DROP TABLE title_choices`, sql`DROP TABLE works_founders`, sql`DROP TABLE works_relaid`]);
+  Effect.all([
+    sql`DROP TABLE feedback`,
+    sql`DROP TABLE title_choices`,
+    sql`DROP TABLE works_founders`,
+    sql`DROP TABLE works_relaid`,
+  ]);
 
-/** Undoes migrations 68 to 65: no founders, nothing kept of a re-lay, and no towns' orders. */
+/** Undoes migrations 69 to 65: no founders, nothing kept of a re-lay, and no towns' orders. */
 const beforeTownOrders = (sql: SqlClient.SqlClient) =>
   Effect.all([beforeRelaid(sql), sql`DROP TABLE town_gifts`, sql`DROP TABLE town_orders`]);
 
-/** Undoes migrations 68 to 64: no towns' orders, no trades. */
+/** Undoes migrations 69 to 64: no towns' orders, no trades. */
 const beforeTrades = (sql: SqlClient.SqlClient) =>
   Effect.all([
     beforeTownOrders(sql),
@@ -60,15 +65,15 @@ const beforeTrades = (sql: SqlClient.SqlClient) =>
     sql`DROP TABLE trade_offers`,
   ]);
 
-/** Undoes migrations 68 to 63: no orders, no trades, and no regions grown past the first. */
+/** Undoes migrations 69 to 63: no orders, no trades, and no regions grown past the first. */
 const beforeWorldRegions = (sql: SqlClient.SqlClient) =>
   Effect.andThen(beforeTrades(sql), sql`DROP TABLE world_regions`);
 
-/** Undoes migrations 68 to 62: no orders, no trades, no regions grown and no items held. */
+/** Undoes migrations 69 to 62: no orders, no trades, no regions grown and no items held. */
 const beforeItems = (sql: SqlClient.SqlClient) =>
   Effect.all([beforeWorldRegions(sql), sql`DROP TABLE item_holdings`, sql`DROP TABLE item_worn`]);
 
-/** Undoes migrations 68 to 60: no items, no talk kept, and no runtime data. */
+/** Undoes migrations 69 to 60: no items, no talk kept, and no runtime data. */
 const beforeTalk = (sql: SqlClient.SqlClient) =>
   Effect.all([
     beforeItems(sql),
@@ -358,6 +363,7 @@ describe("the database", () => {
       { migration_id: 66, name: "works_relaid" },
       { migration_id: 67, name: "works_founders" },
       { migration_id: 68, name: "titles" },
+      { migration_id: 69, name: "feedback" },
     ]);
     expect(await query(path, (sql) => sql`SELECT name, started_at, cursor FROM sync_state ORDER BY name`)).toEqual([
       { name: "achievements", started_at: null, cursor: null },
@@ -373,6 +379,7 @@ describe("the database", () => {
         const sql = yield* SqlClient.SqlClient;
         yield* sql`DROP TRIGGER founder_award`;
         yield* sql`DROP TABLE title_choices`;
+        yield* sql`DROP TABLE feedback`;
         yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id >= 68`;
         yield* sql`INSERT INTO works_founders VALUES (${alice}, ${FOUGHT_AT}, ${LATER}, 'original')`;
         yield* sql`INSERT INTO awards VALUES (${alice}, 'model-crab', ${LATER})`;
@@ -460,6 +467,7 @@ describe("the database", () => {
           "trade_offers",
           "works_founders",
           "works_relaid",
+          "feedback",
         ]) {
           yield* sql`DROP TABLE ${sql(table)}`;
         }
@@ -474,7 +482,7 @@ describe("the database", () => {
 
     expect(account.balance).toBe(110);
     expect(await query(path, (sql) => sql`SELECT max(migration_id) AS latest FROM effect_sql_migrations`)).toEqual([
-      { latest: 68 },
+      { latest: 69 },
     ]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM announcements`)).toEqual([{ n: 0 }]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM saves`)).toEqual([{ n: 0 }]);

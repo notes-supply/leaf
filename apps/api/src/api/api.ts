@@ -12,12 +12,14 @@ import {
 } from "effect/http-api";
 
 import type { Asker } from "../backend/requests.ts";
+import { FeedbackBody, FeedbackRead, FeedbackSent } from "../feedback/wire.ts";
 import { OfferBody, OfferShown, TradeableShown, TradeShown, TradesShown } from "../trade/wire.ts";
 import type { DiscordId } from "../wire.ts";
 import {
   BadOrigin,
   BodyTooLarge,
   ClaimRefused,
+  FeedbackFull,
   GrantRefused,
   IdentityUnavailable,
   InternalError,
@@ -228,6 +230,10 @@ export class TalkReportBodyErrors extends HttpApiMiddleware.Service<TalkReportBo
   "leaf/api/TalkReportBodyErrors",
   { error: Invalid },
 ) {}
+
+export class FeedbackBodyErrors extends HttpApiMiddleware.Service<FeedbackBodyErrors>()("leaf/api/FeedbackBodyErrors", {
+  error: Invalid,
+}) {}
 
 export class PageErrorBodyErrors extends HttpApiMiddleware.Service<PageErrorBodyErrors>()(
   "leaf/api/PageErrorBodyErrors",
@@ -535,6 +541,23 @@ export class GameTalkApi extends HttpApiGroup.make("gameTalk")
   .middleware(Player)
   .prefix("/v1/game") {}
 
+/** "Tell us what broke": a member's message from a page, and the staff's reading of them, newest first. */
+export class GameFeedbackApi extends HttpApiGroup.make("gameFeedback")
+  .add(
+    HttpApiEndpoint.post("feedback", "/feedback", {
+      payload: FeedbackBody,
+      success: FeedbackSent,
+      error: [Invalid, MembersOnly, FeedbackFull],
+    }).middleware(FeedbackBodyErrors),
+    HttpApiEndpoint.get("feedbackRead", "/admin/feedback", {
+      query: { before: Schema.optional(Schema.String) },
+      success: FeedbackRead,
+      error: [Invalid, StaffOnly],
+    }),
+  )
+  .middleware(Player)
+  .prefix("/v1/game") {}
+
 /** Items players buy with Leaf (`items/`): what there is and what they hold, a purchase, what they wear, and staff's grants. */
 export class GameItemsApi extends HttpApiGroup.make("gameItems")
   .add(
@@ -685,6 +708,7 @@ export class LeafApi extends HttpApi.make("sequoia-leaf")
   .add(GameAdminApi)
   .add(GameTuningApi)
   .add(GameTalkApi)
+  .add(GameFeedbackApi)
   .add(GameItemsApi)
   .add(GameTradesApi)
   .add(GameWorldApi)

@@ -357,6 +357,9 @@ export class Part extends EventTarget {
   get childNodes(): Part[] {
     return [...this.kids];
   }
+  get children(): Part[] {
+    return [...this.kids];
+  }
   get parentElement(): Part | null {
     return this.holder;
   }

@@ -25,6 +25,11 @@ export class StaffOnly extends Schema.Error<StaffOnly>("StaffOnly")(answer("staf
 
 export class SlowDown extends Schema.Error<SlowDown>("SlowDown")(answer("slow_down"), { httpApiStatus: 429 }) {}
 
+/** A member's "Tell us what broke" over five this hour (`hour_full`) or twenty today (`day_full`). */
+export class FeedbackFull extends Schema.Error<FeedbackFull>("FeedbackFull")(answer("hour_full", "day_full"), {
+  httpApiStatus: 429,
+}) {}
+
 export class BadOrigin extends Schema.Error<BadOrigin>("BadOrigin")(answer("bad_origin"), { httpApiStatus: 403 }) {}
 
 export class Invalid extends Schema.Error<Invalid>("Invalid")(
@@ -51,6 +56,7 @@ export class Invalid extends Schema.Error<Invalid>("Invalid")(
     "invalid_line",
     "invalid_item",
     "invalid_offer",
+    "invalid_feedback",
   ),
   { httpApiStatus: 400 },
 ) {}

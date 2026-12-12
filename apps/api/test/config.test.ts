@@ -33,6 +33,7 @@ describe("settings", () => {
       internalFrom: [],
       sierraUrl: undefined,
       ratesWebhook: undefined,
+      feedbackWebhook: undefined,
       offsite: undefined,
       offsitePartlySet: [],
       publicOrigin: "https://leaf.seqwawa.com",
