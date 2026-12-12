@@ -150,7 +150,7 @@ function checkHold(): void {
   // The waits after a Works navigation may overlap its settling time. Count only those in town.
   if (group) waits += 2 * 1200 + 600;
   else if (scene.startsWith("door")) waits += 600;
-  if (scene === "door" && values.shots) waits += 500 + 1200 + settle;
+  if (scene === "door" && values.shots) waits += 500 + 400 + 1200 + settle;
   if (values.tiles) waits += from ? 16000 : 8000;
   if (values.knockout) {
     views = omissionsFor(!!values.detail).length;
@@ -322,7 +322,10 @@ function steps(visit: string, country: boolean): unknown[][] {
         }
         return true;
       })()`);
-      list.push(["wait", 500], ["shot", "ui-town"]);
+      // Use the Town picture tool's pose with both clocks held between runs.
+      list.push(["wait", 500]);
+      ev("(town.pose(240, 214, 100000, Date.UTC(2026, 11, 12, 12)), true)");
+      list.push(["wait", 400], ["shot", "ui-town"]);
       ev(`(location.href=${JSON.stringify(path)}, true)`);
       list.push(["wait", 1200]);
       call(`ready(${settle})`);

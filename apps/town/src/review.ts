@@ -174,13 +174,13 @@ function lookCloser(o: Lent): Pick<Outside, "track" | "tracked" | "follow" | "po
     pose(x, y, t, now) {
       o.hold(true);
       o.town.handles.tp(x, y);
-      // Ten seconds for what the page's opening and the move stirred to settle: visitors walking to their spots,
-      // lamps brushed past, greetings, names.
-      for (let i = 0; i < 300; i++) o.tick(1 / 30);
-      for (const a of [G.player, G.cinfy, ...G.folk, ...G.visitors]) if (a) a.say = "";
-      clearFx();
       let quiet = now;
       while (FOLK.some((f) => folkAt(SEED, f, quiet).say !== null)) quiet += 250;
+      // Ten seconds for what the page's opening and the move stirred to settle: visitors walking to their spots,
+      // lamps brushed past, greetings, names.
+      for (let i = 0; i < 300; i++) o.tick(1 / 30, quiet);
+      for (const a of [G.player, G.cinfy, ...G.folk, ...G.visitors]) if (a) a.say = "";
+      clearFx();
       G.t = t;
       o.tick(0, quiet);
       o.snap();
