@@ -20,17 +20,20 @@ import {
   refresh,
   register,
   shown,
+  type Spot,
   watch,
 } from "@sequoia-leaf/kit/card.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { sheetScreen, sheetsWhere } from "@sequoia-leaf/kit/measure.ts";
+import { GAP, sheetMinimum } from "@sequoia-leaf/kit/place.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 
 import { TILE } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
 import { clearLineAt } from "../belt-line.ts";
-import { pieceBox } from "../big.ts";
+import { type Box, pieceBox } from "../big.ts";
+import { partnerOf } from "../kinds/index.ts";
 import { giveUpHere } from "../outposts/offer.ts";
 import { buyLand, clearLand, takeInHand } from "../plots.ts";
 import { buyCartHere, dockSays, dockView } from "../sends/docks.ts";
@@ -173,12 +176,20 @@ function routeSays(ref: string): string {
 export const cardKey = (ref: string | null): string =>
   ref ? `${ref}|${JSON.stringify(printOf(ref))}|${routeSays(ref)}` : "";
 
-/** Where a tile is on the page, for a card to sit beside. */
-export function tileBox(x: number, y: number, ref?: string): { x: number; y: number; w: number; h: number } {
-  const piece = ref?.startsWith("tile:") ? pieceBox(S.world, at(S.world, x, y)) : null;
-  const a = toPage((piece?.x ?? x) * TILE, (piece?.y ?? y) * TILE);
+/** A box of tiles in page pixels, at the current zoom. */
+function onPage(b: Box): Spot {
   const scale = (TILE * S.view.z) / S.view.dpr;
-  return { x: a.x, y: a.y, w: (piece?.w ?? 1) * scale, h: (piece?.h ?? 1) * scale };
+  return { ...toPage(b.x * TILE, b.y * TILE), w: b.w * scale, h: b.h * scale };
+}
+
+/** The two ends of a piece leave the ground between them free for its card. */
+export function tileBox(x: number, y: number, ref?: string): Spot {
+  if (!ref?.startsWith("tile:")) return onPage({ x, y, w: 1, h: 1 });
+  const w = S.world;
+  const i = at(w, x, y);
+  const box = onPage(pieceBox(w, i));
+  const other = partnerOf(w, i);
+  return other < 0 ? box : { ...box, keep: { partner: onPage(pieceBox(w, other)) } };
 }
 
 /**
@@ -207,7 +218,7 @@ export function pointTile(mouse: At, t: At, empty: boolean): void {
   const ref = empty && stilled.at === null ? (riderAt(t.x, t.y) ?? refAt(t.x, t.y)) : null;
   if (!ref || ref.startsWith("plot:")) return point(null, 0, 0);
   const b = tileBox(t.x, t.y, ref);
-  point(ref, b.x, b.y, b.w, b.h);
+  point(ref, b.x, b.y, b.w, b.h, b.keep);
 }
 
 /** The tile a card was last asked for on, what it was asked about, and where the tile stood on the page when the card was last placed beside it. */
@@ -236,13 +247,13 @@ export function openCard(x: number, y: number, held = false): boolean {
   Object.assign(asked, { ref, x, y, at: b });
   // A plot spans many tiles. Its sheet can use the space over the one tapped, unlike a piece's.
   const foot = ref.startsWith("plot:") && lastVia() === "touch" && sheetScreen();
-  return pick(ref, b.x, b.y, b.w, b.h, foot ? { foot: true } : undefined);
+  return pick(ref, b.x, b.y, b.w, b.h, foot ? { foot: true } : b.keep);
 }
 
 /**
  * The card pinned beside a tile stays beside it as the view moves (a drag, a pinch, a zoom, the view
  * carried along with the member), a card followed to from it as well: each frame it is placed again
- * if the tile has moved on the page. A sheet along an edge keeps its edge.
+ * if the tile has moved on the page. A sheet follows only a piece with two ends.
  */
 export function keepCardBeside(): void {
   if (!pinnedBeside(asked.ref)) return;
@@ -270,7 +281,8 @@ export function refreshCard(): void {
  * Keeps the yard in step with the cards: the tile whose card is pinned is marked on the yard, with a
  * tap. A finger's card is a sheet the kit keeps off its tile (along the bottom, or the top); where
  * that leaves it too short to show whole (`cut`), the yard moves the tile up under the top bar, and the card
- * is placed again beside it, whole along the bottom.
+ * is placed again beside it, whole along the bottom. For a piece with two ends, make room for both
+ * above the sheet, or for the other end first if the run is too long.
  */
 export function followCards(pan: (dx: number, dy: number) => void): void {
   let was = -1;
@@ -283,11 +295,26 @@ export function followCards(pan: (dx: number, dy: number) => void): void {
     sfx.tap();
     own.frame(() => {
       const sheet = document.querySelector(".k-info.sheet");
-      if (!sheet || S.picked < 0 || !cut(sheet)) return;
+      if (!sheet || S.picked < 0) return;
+      const ref = partnerOf(S.world, S.picked) < 0 ? undefined : tileRef(S.picked);
+      const short = cut(sheet);
+      if (!short && !ref) return;
       const w = S.world.land.w;
-      const box = (): ReturnType<typeof tileBox> => tileBox(S.picked % w, Math.floor(S.picked / w));
-      const top = Number.parseFloat(getComputedStyle(document.body).getPropertyValue("--sheet-top")) || 0;
-      pan(0, top + 16 - box().y);
+      const box = (): Spot => tileBox(S.picked % w, Math.floor(S.picked / w), ref);
+      const here = box();
+      const other = here.keep?.partner;
+      const style = getComputedStyle(document.body);
+      const top = (Number.parseFloat(style.getPropertyValue("--sheet-top")) || 0) + 16;
+      let y = here.y;
+      if (other) {
+        const floor = window.innerHeight - (Number.parseFloat(style.getPropertyValue("--sheet-floor")) || 0);
+        const first = Math.min(here.y, other.y);
+        const last = Math.max(here.y + here.h, other.y + other.h);
+        const r = sheet.getBoundingClientRect();
+        if (!short && first >= top && last <= floor && (last <= r.top || first >= r.bottom)) return;
+        y = last - first + sheetMinimum(r.height, window.innerHeight) + GAP <= floor - top ? first : other.y;
+      }
+      pan(0, top - y);
       moveCard(canvasCard, box());
     });
   });

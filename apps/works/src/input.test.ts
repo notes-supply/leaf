@@ -17,6 +17,7 @@ import { WALKS } from "./figure/feel.ts";
 import { leave, placeYou, you } from "./figure/you.ts";
 import { aimOf } from "./hand.ts";
 import { WORKS_KEYS } from "./keymap.ts";
+import { hoverTiles } from "./pinned.ts";
 import { S, toPage } from "./state.ts";
 import { confirm, rotate, setTool } from "./tools.ts";
 import { refAt, tileBox } from "./ui/card.ts";
@@ -105,6 +106,26 @@ describe("the mouse over the yard", () => {
     // Still again: what is under the mouse now is pointed at.
     stepInput(1 / 60);
     expect([deck.pointed, S.hover]).toEqual([refAt(b.x, b.y), b]);
+  });
+
+  test("pointing at either mouth marks both and keeps the other clear of the card", async () => {
+    const yard = create({ tier: 9, seed: 3 });
+    const a = near(2, -4);
+    const b = near(2, -6);
+    expect(build(yard, TUNNEL, a.x, a.y, 3, Infinity, { grade: 8, span: 1 }).ok).toBe(true);
+    await opened(yard);
+    setTool(null);
+    const canvas = canvasPage();
+    for (const [here, other] of [
+      [a, b],
+      [b, a],
+    ] as const) {
+      const p = toPage(here.x * 16 + 8, here.y * 16 + 8);
+      mouseTo(canvas, p.x, p.y);
+      expect(hoverTiles(S.world)).toEqual([at(S.world, here.x, here.y), at(S.world, other.x, other.y)]);
+      const box = tileBox(here.x, here.y, refAt(here.x, here.y) ?? "");
+      expect(box.keep?.partner).toEqual(tileBox(other.x, other.y));
+    }
   });
 
   test("any of a depot's nine tiles gives the same whole box for its card", async () => {

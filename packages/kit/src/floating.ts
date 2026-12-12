@@ -70,8 +70,7 @@ function keptPlace(
   keptBeside.spot = spot;
   if (!moved || c === null || side === null || was === null) return roomiest(size, spot, r0, off);
   const at = { x: c.x + spot.x - was.x, y: c.y + spot.y - was.y, w: size.w, h: size.h };
-  const inside = at.x >= EDGE && at.y >= EDGE && at.x + at.w <= r0.w - EDGE && at.y + at.h <= r0.h - EDGE;
-  const fits = inside && !overlaps(at, spot) && !off.some((b) => overlaps(b, at));
+  const fits = clear(at, size, spot, r0) && !off.some((b) => overlaps(b, at));
   return fits ? { x: at.x, y: at.y, side, most: size.h } : roomiest(size, spot, r0, off);
 }
 

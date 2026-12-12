@@ -5,6 +5,7 @@ import {
   farDir,
   KIND_INFO,
   LEFT,
+  otherMouth,
   RIGHT,
   takes,
   toward,
@@ -137,6 +138,7 @@ export const tunnel: KindPage = {
     if (s) at.stand(s, at.cx, at.foot + 1, at.z - 2, at.a);
     return at.foot - 16;
   },
+  partner: otherMouth,
   arms: mouthArms,
   aimArms: (d) => withArm(0, BACK[d], 1),
   far: (art, grade, d) => art.m.hood[hoodOf(grade)]?.[BACK[d]],

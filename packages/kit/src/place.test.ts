@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { beside, type Box, clear, EDGE, GAP, type Room, roomiest, sheet } from "./place.ts";
+import { beside, type Box, clear, EDGE, GAP, overlaps, type Room, roomiest, sheet } from "./place.ts";
 
 const ROOMS: readonly Room[] = [
   { w: 1280, h: 760 },
@@ -74,6 +74,53 @@ describe("a box beside a thing", () => {
     expect(p.y).toBeGreaterThanOrEqual(EDGE);
     expect(p.x + 300).toBeLessThanOrEqual(390 - EDGE);
     expect(p.y + Math.min(200, p.most)).toBeLessThanOrEqual(844 - EDGE);
+  });
+});
+
+describe("a piece with two ends", () => {
+  test("a tunnel's card clears both mouths where an ordinary card would hide the exit", () => {
+    const room = { w: 1440, h: 900 };
+    const size = { w: 440, h: 558 };
+    const exit = { x: 680, y: 450, w: 80, h: 80 };
+    const entrance = { ...exit, y: 610, keep: { partner: exit } };
+    expect(overlaps({ ...beside(size, entrance, room), ...size }, exit)).toBe(true);
+    const card = { ...roomiest(size, entrance, room, []), ...size };
+    expect([overlaps(card, entrance), overlaps(card, exit)]).toEqual([false, false]);
+  });
+
+  test("uses the space between the ends, then favours the far one if neither side fits both", () => {
+    const size = { w: 392, h: 330 };
+    const far = { x: 100, y: 80, w: 32, h: 32 };
+    const near = { ...far, y: 510, keep: { partner: far } };
+    const between = { ...roomiest(size, near, { w: 400, h: 600 }, []), ...size };
+    expect([overlaps(between, near), overlaps(between, far)]).toEqual([false, false]);
+    const close = { ...near, y: 270 };
+    const card = { ...roomiest(size, close, { w: 400, h: 480 }, []), ...size };
+    expect([overlaps(card, close), overlaps(card, far)]).toEqual([true, false]);
+  });
+
+  test("a tall touch sheet lets its middle scroll before covering either mouth", () => {
+    const room = { w: 412, h: 915, ceiling: 198, floor: 118 };
+    const a = { x: 190, y: 214, w: 32, h: 32 };
+    const b = { ...a, y: 278 };
+    for (const [near, far] of [
+      [a, b],
+      [b, a],
+    ] as const) {
+      const s = sheet(558, { ...near, keep: { partner: far } }, room);
+      const y = s.edge === "top" ? room.ceiling : room.h - room.floor - s.most;
+      const card = { x: 0, y, w: room.w, h: s.most };
+      expect([overlaps(card, near), overlaps(card, far)]).toEqual([false, false]);
+      expect(s.most).toBeGreaterThanOrEqual(room.h / 3);
+    }
+  });
+
+  test("the sheet changes edges to leave both ends clear, or the far end if it must", () => {
+    const room = { w: 412, h: 915, ceiling: 170, floor: 120 };
+    const far = { x: 190, y: 620, w: 32, h: 32 };
+    const near = { ...far, y: 470, keep: { partner: far } };
+    expect(sheet(240, near, room).edge).toBe("top");
+    expect(sheet(240, { ...near, y: 260 }, room).edge).toBe("top");
   });
 });
 

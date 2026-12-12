@@ -7,6 +7,8 @@ export interface Box {
 }
 
 export interface Keep {
+  /** A separate part of the thing. If both cannot stay visible, leave this part clear first. */
+  readonly partner?: Box;
   readonly clear?: () => readonly Box[];
   readonly foot?: boolean;
   readonly placed?: (at: Box, sheet: boolean) => void;
@@ -120,12 +122,12 @@ function slide(p: Placed, s: Side, size: { w: number; h: number }, room: Room, o
   return null;
 }
 
-export function roomiest(
+function fitsBeside(
   size: { readonly w: number; readonly h: number },
   thing: Box,
   room: Room,
   off: readonly Box[],
-): Placed {
+): Placed | null {
   const t = within(thing, room);
   const space = rooms(t, room);
   const area = (s: Side): number => space[s].w * space[s].h;
@@ -136,7 +138,25 @@ export function roomiest(
     const p = slide(put(s, size, t, room, false), s, size, room, off);
     if (p !== null) return p;
   }
-  return beside(size, thing, room);
+  return null;
+}
+
+/** Keep the gap round both ends, but allow a card between them. */
+const around = (b: Box): Box => ({ x: b.x - GAP, y: b.y - GAP, w: b.w + 2 * GAP, h: b.h + 2 * GAP });
+
+export function roomiest(
+  size: { readonly w: number; readonly h: number },
+  thing: Box,
+  room: Room,
+  off: readonly Box[],
+): Placed {
+  const other = thing.keep?.partner;
+  if (!other) return fitsBeside(size, thing, room, off) ?? beside(size, thing, room);
+  return (
+    fitsBeside(size, thing, room, [...off, around(other)]) ??
+    fitsBeside(size, other, room, [...off, around(thing)]) ??
+    beside(size, other, room)
+  );
 }
 
 export function clear(
@@ -152,8 +172,13 @@ export function clear(
     corner.x + size.w <= room.w - EDGE + 0.5 &&
     corner.y + size.h <= room.h - EDGE + 0.5;
   const apart = corner.x >= t.x1 || corner.x + size.w <= t.x0 || corner.y >= t.y1 || corner.y + size.h <= t.y0;
-  return inside && apart;
+  const other = thing.keep?.partner;
+  return inside && apart && (!other || !overlaps({ ...corner, ...size }, around(other)));
 }
+
+/** A long sheet can scroll its middle to expose both ends. Leave it the third of the screen
+ * reserved for sheets above the Works' tools before giving up the nearer end. */
+export const sheetMinimum = (h: number, screen: number): number => Math.min(h, screen / 3);
 
 export function sheet(h: number, thing: Box | null, room: Room): Sheeted {
   const floor = room.floor ?? 0;
@@ -161,10 +186,13 @@ export function sheet(h: number, thing: Box | null, room: Room): Sheeted {
   const full = room.h - floor - EDGE;
   if (!thing || thing.keep?.foot === true) return { edge: "bottom", most: Math.floor(full) };
   const t = within(thing, room);
-  const under = room.h - floor - (t.y1 + GAP);
-  const over = t.y0 - GAP - ceiling;
+  const partner = thing.keep?.partner;
+  const other = partner ? within(partner, room) : t;
+  const under = room.h - floor - (Math.max(t.y1, other.y1) + GAP);
+  const over = Math.min(t.y0, other.y0) - GAP - ceiling;
   if (h <= under) return { edge: "bottom", most: Math.floor(Math.min(full, under)) };
   if (h <= over) return { edge: "top", most: Math.floor(Math.min(full, over)) };
+  if (partner && Math.max(under, over) < sheetMinimum(h, room.h)) return sheet(h, partner, room);
   return under >= over
     ? { edge: "bottom", most: Math.floor(Math.max(0, under)) }
     : { edge: "top", most: Math.floor(over) };

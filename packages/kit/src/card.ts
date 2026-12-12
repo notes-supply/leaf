@@ -622,15 +622,15 @@ export function link(target: HTMLElement, ref: Ref | (() => Ref), opts: LinkOpts
   );
 }
 
-export function point(ref: Ref | null, x: number, y: number, w = 0, h = 0): void {
+export function point(ref: Ref | null, x: number, y: number, w = 0, h = 0, keep?: Keep): void {
   if (ref === page.pointing) {
     const a = page.pointAt;
     if (ref === null || sameBox(a, x, y, w, h)) return;
-    page.pointAt = { x, y, w, h };
+    page.pointAt = { x, y, w, h, ...(keep && { keep }) };
     if (!deck.open?.pinned && deck.shown() === ref) moveCard(CANVAS, page.pointAt);
     return;
   }
-  const spot = { x, y, w, h };
+  const spot = { x, y, w, h, ...(keep && { keep }) };
   const was = page.pointing;
   page.pointing = ref;
   page.pointWait();
@@ -684,7 +684,10 @@ export function moveCard(from: object, spot: Spot): void {
 }
 
 export const pinnedBeside = (ref: Ref): boolean =>
-  deck.open?.stack[0] === ref && deck.open.pinned && deck.open.from === CANVAS && !page.node?.matches(".sheet");
+  deck.open?.stack[0] === ref &&
+  deck.open.pinned &&
+  deck.open.from === CANVAS &&
+  (!page.node?.matches(".sheet") || spotOf(deck.open.at)?.keep?.partner !== undefined);
 
 function sweep(on: EventTarget | null): void {
   if (page.peek && !page.peek.by.isConnected) unpeek();
