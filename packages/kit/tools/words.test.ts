@@ -10,8 +10,6 @@ const BANNED = ["everyone sees it", "that's for good", "here before the country 
 // Lines still shipped that an open rewrite cuts. Each entry fails once its phrase is gone, so the list only shrinks.
 const WAITING: readonly (readonly [file: string, phrase: string])[] = [
   ["apps/works/src/country/card.ts", "everyone sees it"],
-  ["apps/works/src/country/card.ts", "you were here"],
-  ["apps/works/src/country/card.ts", "here before the country opened"],
 ];
 
 // What ships to players: every page's and package's source and page HTML, not tests, review tools or demos.

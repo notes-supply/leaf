@@ -116,5 +116,38 @@
       "ask_link": false,
       "leaf_role": "on"
     }
+  },
+  "GET /v1/game/me/titles": {
+    "request": {
+      "method": "GET",
+      "path": "/v1/game/me/titles"
+    },
+    "status": 200,
+    "body": {
+      "held": ["founder"],
+      "worn": "founder"
+    }
+  },
+  "DELETE /v1/game/me/title": {
+    "request": {
+      "method": "DELETE",
+      "path": "/v1/game/me/title"
+    },
+    "status": 200,
+    "body": {
+      "held": ["founder"],
+      "worn": null
+    }
+  },
+  "PUT /v1/game/me/title/founder": {
+    "request": {
+      "method": "PUT",
+      "path": "/v1/game/me/title/founder"
+    },
+    "status": 200,
+    "body": {
+      "held": ["founder"],
+      "worn": "founder"
+    }
   }
 }

@@ -13,13 +13,17 @@
   pointer-events: auto;
 }
 /* On the country (anywhere but over your own land close in) the yard's interface is put away, as `body.bare` puts it (`index.html`), all but the country's own. */
-body.on-map > :not(canvas, .k-scrim, .c-root),
-body.on-map > :not(canvas, .k-scrim, .c-root) * {
+body.on-map > :not(canvas, .k-scrim, .c-root, .k-info),
+body.on-map > :not(canvas, .k-scrim, .c-root, .k-info) * {
   visibility: hidden !important;
   pointer-events: none !important;
 }
 body.on-map #words {
   opacity: 0;
+}
+/* A kit card over the map (a title's accolade): the side column is put away, so a finger's sheet runs edge to edge. */
+body.on-map > .k-tip.k-info.sheet {
+  width: 100%;
 }
 /* All but your Coins and your power, kept small in the top bar to read; pressed, they do nothing out here. */
 body.on-map #purse,
