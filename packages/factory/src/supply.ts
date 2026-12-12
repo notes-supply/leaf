@@ -1,4 +1,5 @@
 import { BURNS } from "./burns.ts";
+import { drawOf } from "./clocks.ts";
 /**
  * The yard's power book: where its power comes from and goes, counted once from what stands, as every
  * screen says it. What gives power is counted by kind, by how it gives (`kinds/`): what gives it
@@ -8,7 +9,7 @@ import { BURNS } from "./burns.ts";
 import { RULES } from "./kinds/list.ts";
 import { litAt, litOf } from "./power.ts";
 import { OWN } from "./sizes.ts";
-import { ALL_KINDS, DRAW, drawnAt, GIVES, type Kind, NONE, POWER } from "./tables.ts";
+import { ALL_KINDS, DRAW, GIVES, type Kind, NONE, POWER } from "./tables.ts";
 import { KIT, type Power, power, rewire } from "./wire.ts";
 import type { Yard } from "./yard.ts";
 
@@ -153,7 +154,7 @@ function tally(y: Yard): Tally {
     const counts = reached ? t.lit : t.dark;
     counts[k] = of(counts, k) + 1;
     givers(t, y, i, k, reached);
-    const d = drawnAt(k, y.grade[i] ?? 0);
+    const d = drawOf(y, i);
     if (!reached) continue;
     t.drawn[k] = of(t.drawn, k) + d;
     if (d > 0) widen(t, k, d);

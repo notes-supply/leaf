@@ -45,12 +45,14 @@ describe("what the page writes for an act", () => {
     { do: "build", kind: F.GATHERER, x: 1, y: 2, dir: 3, grade: 2 },
     { do: "build", kind: F.SORTER, x: 3, y: 2, dir: 1, grade: 1, right: true },
     { do: "build", kind: F.SORTER, x: 3, y: 2, dir: 1, grade: 1, right: false },
+    { do: "build", kind: F.MILL, x: 20, y: 15, dir: 2, grade: 1, clock: { n: 3, d: 8 } },
     { do: "lay", legs: [leg, { tunnel: true, x: 4, y: 4, dir: 0, span: 2, grade: 2 }] },
     { do: "lay", legs: [leg], turn: { x: 3, y: 3, dir: 1 } },
     {
       do: "stand",
       pieces: [
         { kind: F.BENCH, x: 1, y: 1, dir: 0, span: 0, recipe: F.item("tool"), grade: 3 },
+        { kind: F.BENCH, x: 9, y: 1, dir: 0, span: 0, clock: { n: 1, d: 3 } },
         { kind: F.CRATE, x: 2, y: 1, dir: 1, span: 0, open: false },
         { kind: F.CRATE, x: 8, y: 1, dir: 0, span: 0, recipe: SIXTEEN },
         { kind: F.SPLITTER, x: 3, y: 1, dir: 2, span: 0, tint: 4, shut: 5, first: 1 },
@@ -77,6 +79,7 @@ describe("what the page writes for an act", () => {
     { do: "namePrint", slot: 2, name: "Glass works" },
     { do: "namePrint", slot: 2, name: "" },
     { do: "turn", dir: 3, x: 47, y: 0 },
+    { do: "clock", tiles: [12, 13], n: 5, d: 2 },
     { do: "paint", tint: 6, x: 2, y: 2 },
     { do: "paint", tint: 0, x: 2, y: 2 },
     { do: "paint", tint: 3, x: 2, y: 2, onto: "0h5c3g4e0o0y-1" },

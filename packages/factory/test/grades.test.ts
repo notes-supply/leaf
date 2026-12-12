@@ -48,7 +48,7 @@ function gathering(grade: number): { every: number; demand: number } {
   F.rewire(y);
   for (let k = 0; k < 600; k++) F.step(y);
   const crate = y.row[F.at(y, 4, 4)] ?? -1;
-  return { every: 600 / F.held(y.holders, crate, F.item("deadfall")), demand: y.demand };
+  return { every: 600 / F.held(y.holders, crate, F.item("deadfall")), demand: y.demand / F.HALF_POWER };
 }
 
 /** A run naming both mouths of the tunnel from (1, 7) to (3, 7), the far one at a grade. */
